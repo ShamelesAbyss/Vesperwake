@@ -123,6 +123,7 @@ fun main() {
     checkFarEastSaveBoundary()
     checkNaturalChimeArch()
     checkRasterIndex()
+    checkRainWindow()
     checkLongReplay()
     checkReturnScaffold()
     checkFaultListening()

@@ -1221,7 +1221,7 @@ internal data class DrawnBuildPreview(val material:Tile,val x:Int?,val y:Int?,va
 private data class Frame(val area: Area, val left: Int, val top: Int, val rasterEpoch:Long, val terrainRaster:FrameTerrainRaster, val cells: IntArray, val index:RasterIndex, val oreAppearance:ByteArray, val wetLampTiles:IntArray,
                          val x0: Double, val y0: Double, val x: Double, val y: Double,
                          val time: Long, val earth: Int, val lumen: Int, val moss: Int, val stone: Int, val saveNotice: String?,
-                         val clockTicks: Long, val day: Double, val weather: Weather,
+                         val clockTicks: Long, val day: Double, val weather: Weather,val rainWindow:RainWindow,
                          val animals: List<Sighting>, val reach: ListeningReach?,
                          val upgraded: Boolean, val target: Dig?, val build:BuildPreview?, val committedBuild:BuildCommitNotice?, val progress: Float,
                          val lights: LightField?, val biome: Biome, val warning: StrikeWarning?,
@@ -2087,6 +2087,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             }
         }
         val phase=g.dayPhase; val weather=g.weatherAt(sx)
+        val rainWindow=previous?.rainWindow?.takeIf { it.matches(g,left,a.cols) } ?: RainWindow.sample(g,left,a.cols)
         if(phase !in .44.. .66) {
             if(moths.isNotEmpty()) moths=emptyList()
         } else if(mothTerrain!=g.terrainEpoch || g.clockTicks-mothTick>=4L) {
@@ -2100,7 +2101,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             buildCommitNotice=null
         if(mineReceipt?.label(g.clockTicks,controlsGeneration,buildModeRevision)==null)
             mineReceipt=null
-        latest = Frame(a,left,top,rasterEpoch,terrainRaster,raster,rasterIndex,oreAppearance,wetLampTiles,x0,y0,g.x,g.y,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,phase,weather,animals,reach,g.ownsMossboundPick,dig,building,buildCommitNotice,
+        latest = Frame(a,left,top,rasterEpoch,terrainRaster,raster,rasterIndex,oreAppearance,wetLampTiles,x0,y0,g.x,g.y,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,phase,weather,rainWindow,animals,reach,g.ownsMossboundPick,dig,building,buildCommitNotice,
             miningFraction,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,g.currentSurveyStep(),selected,trailSnapshot,refreshTrailSurvey(g).route,surveyLine,camps,echoMark,camera,landmark,moths,strataWindow.sample(g,left,a.cols),twoLights.page,mineNotice,mineReceipt,mineFocus,seamFace,bellBelow.view.takeIf { bellBelow.active || g.clockTicks<bellNoticeUntil },wisps.list(),holdPreview)
     }
     fun applyProfile(profile:ControlProfile) {
@@ -2388,7 +2389,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val weatherMotionReduced=controlProfile.reduceWeatherMotion
         val cosmeticTier=quality.tier
         val rainStreaks=cosmeticTier.rainStreaks(weatherMotionReduced)
-        if (p.weather == Weather.RAIN && rainStreaks>0) {
+        if (p.rainWindow.any && rainStreaks>0) {
             paint.color=0x668cbbde
             val h=max(1,height); val w=max(1,width)
             val shift=(p.clockTicks%1800).toInt()
@@ -2397,8 +2398,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 val ry=((i*173+shift*11)%h).toFloat()
                 val tx=floor(cx+(rx-mx)/u).toInt()
                 val ty=floor(cy+(ry-my)/u).toInt()
+                val ex=rx-3*scale; val ey=ry+12*scale
                 val ix=tx-p.left; val iy=ty-p.top
-                if(p.index.rainReaches(ix,iy)) c.drawLine(rx,ry,rx-3*scale,ry+12*scale,paint)
+                val jx=floor(cx+(ex-mx)/u).toInt()-p.left
+                val jy=floor(cy+(ey-my)/u).toInt()-p.top
+                if(p.rainWindow.streakVisible(p.index,ix,iy,jx,jy)) c.drawLine(rx,ry,ex,ey,paint)
             }
         }
         // Retain natural crystal marks and draw fitted lamps only for installed tiles from the worker.
