@@ -8,12 +8,16 @@ import kotlin.math.abs
 fun checkMoonwake() {
     check(Moonwake.from(Double.NaN,Weather.RAIN)==Moonwake.QUIET)
     check(Moonwake.from(.3,Weather.CLEAR)==Moonwake.QUIET)
+    check(Moonwake.from(0.0,Weather.CLEAR)==Moonwake.FIRST_COLOR)
+    check(Moonwake.from(.139,Weather.CLEAR)==Moonwake.FIRST_COLOR)
+    check(Moonwake.from(.14,Weather.CLEAR)==Moonwake.QUIET)
+    check(Moonwake.from(.08,Weather.RAIN)==Moonwake.RAIN)
     check(Moonwake.from(.55,Weather.CLEAR)==Moonwake.CLEAR_NIGHT)
     check(Moonwake.from(.93,Weather.CLEAR)==Moonwake.QUIET)
     check(Moonwake.from(.75,Weather.RAIN)==Moonwake.RAIN)
     check(runCatching { MoonwakeSynthesis.encode(Moonwake.QUIET) }.isFailure)
     val hashes = mutableSetOf<String>()
-    for(cue in listOf(Moonwake.CLEAR_NIGHT,Moonwake.RAIN)) {
+    for(cue in Moonwake.entries.filter { it!=Moonwake.QUIET }) {
         val a=MoonwakeSynthesis.encode(cue)
         check(a.contentEquals(MoonwakeSynthesis.encode(cue)))
         val b=ByteBuffer.wrap(a).order(ByteOrder.LITTLE_ENDIAN)

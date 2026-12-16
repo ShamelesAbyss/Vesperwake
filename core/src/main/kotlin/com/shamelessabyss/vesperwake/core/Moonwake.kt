@@ -1,11 +1,12 @@
 package com.shamelessabyss.vesperwake.core
 
 enum class Moonwake(val gain:Float) {
-    QUIET(0f), CLEAR_NIGHT(.26f), RAIN(.20f);
+    QUIET(0f), CLEAR_NIGHT(.26f), RAIN(.20f), FIRST_COLOR(.18f);
     companion object {
         fun from(phase:Double, weather:Weather):Moonwake = when {
             phase !in 0.0..<1.0 -> QUIET
             weather == Weather.RAIN -> RAIN
+            phase < .14 -> FIRST_COLOR
             phase >= .55 && phase < .93 -> CLEAR_NIGHT
             else -> QUIET
         }
@@ -21,6 +22,10 @@ object MoonwakeSynthesis {
     private fun mod(hz:Double,t:Double)=StrictMath.cos(2.0*StrictMath.PI*hz*t)
     internal fun signal(cue:Moonwake,t:Double):Double = when(cue) {
         Moonwake.QUIET -> 0.0
+        // First Color: a low open fifth, with a faint upper answer in a slower phase.
+        Moonwake.FIRST_COLOR -> (.63-.29*mod(.25,t))*
+            (.036*wave(98.0,t)+.022*wave(147.0,t)+.018*wave(196.0,t)+.011*wave(294.0,t))+
+            (.46-.38*mod(.5,t))*(.014*wave(261.75,t)+.008*wave(392.0,t))
         Moonwake.CLEAR_NIGHT -> (.72+.24*mod(.25,t))*(.064*wave(55.0,t)+.052*wave(82.5,t)+.023*wave(165.0,t))+.026*wave(220.25,t)
         Moonwake.RAIN -> {
             var sparkle=0.0

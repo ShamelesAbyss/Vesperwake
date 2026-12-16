@@ -134,7 +134,7 @@ internal class GlassSound(context:Context) {
             themes[cue.ordinal]=-1
             io.execute {
                 val newFile=runCatching {
-                    // Two bounded original generated loops. Units never leave the process.
+                    // Bounded original generated loops; only the selected mood occupies a playing stream.
                     AtomicCueCache.publish(cache.toPath(),"vesper-moonwake-v1-${cue.name}.wav",MoonwakeSynthesis.encode(cue)).toFile()
                 }.getOrNull()
                 handler.post {

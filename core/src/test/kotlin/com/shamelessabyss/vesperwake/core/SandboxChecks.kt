@@ -102,6 +102,7 @@ fun main() {
     checkStarterLumen()
     checkDeepLumenReturn()
     checkPilotCut()
+    checkEarnedPilotCut()
     checkMiningCapacity()
     checkDualCapacityRecovery()
     checkQuickUseChoices()
