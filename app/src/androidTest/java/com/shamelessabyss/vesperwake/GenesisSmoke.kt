@@ -2542,6 +2542,7 @@ class GenesisSmoke : Instrumentation() {
                 finish(Activity.RESULT_OK,result); return
             }
             if(scenario=="fieldPack") {
+                runOnMainSync { verifyHotbarFocusPaint() }
                 verifyFieldPack()
                 result.putString("stream","\nFIELD_PACK_ANDROID_PASS\n")
                 finish(Activity.RESULT_OK,result); return

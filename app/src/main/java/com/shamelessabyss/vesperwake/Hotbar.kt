@@ -3,6 +3,7 @@ package com.shamelessabyss.vesperwake
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Rect
 import android.view.Gravity
 import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
@@ -58,7 +59,14 @@ internal class Hotbar(context:Context,private val openBackpack:()->Unit,private 
         private val text=Paint(Paint.ANTI_ALIAS_FLAG)
         private var count=-1
         private var selected=false
-        init { isFocusable=true; isClickable=true; importantForAccessibility=IMPORTANT_FOR_ACCESSIBILITY_YES }
+        init {
+            isFocusable=true; isClickable=true; importantForAccessibility=IMPORTANT_FOR_ACCESSIBILITY_YES
+            defaultFocusHighlightEnabled=false // Our focus corners are distinct from the equipped border.
+        }
+        override fun onFocusChanged(gainFocus:Boolean,direction:Int,previouslyFocusedRect:Rect?) {
+            super.onFocusChanged(gainFocus,direction,previouslyFocusedRect)
+            invalidate()
+        }
         fun state(quantity:Int,isActive:Boolean) {
             if(count==quantity && selected==isActive) return
             count=quantity; selected=isActive; isSelected=isActive
@@ -74,7 +82,7 @@ internal class Hotbar(context:Context,private val openBackpack:()->Unit,private 
         override fun onDraw(canvas:Canvas) {
             super.onDraw(canvas)
             val edge=(minOf(width,height)*.96f).coerceAtLeast(1f)
-            painter.draw(canvas,(width-edge)/2,(height-edge)/2,edge,glyph,selected||hasFocus(),count<=0)
+            painter.draw(canvas,(width-edge)/2,(height-edge)/2,edge,glyph,selected,count<=0,focused=hasFocus())
             if(glyph==HotbarGlyph.PICK) return
             val value=if(count>999) "999+" else count.coerceAtLeast(0).toString()
             text.textAlign=Paint.Align.RIGHT; text.textSize=edge*.22f
