@@ -26,6 +26,10 @@ A bare Trail Camp has a dark fitting, not a pretend lamp.
   relative position without claiming there's a way to walk there.
   **Under the Eaves** records an actual mirror moth sheltering at a surveyed
   lamp in rain. Both are local session observations rather than saved rewards.
+- **Two optional routes.** First Light Below and Vitrial Road fill the
+  editable seed field, but neither starts a world. Vitrial Road starts in
+  the Fen, with the Steppe lying east. It does not grant equipment or
+  guarantee clear weather. Only Create commits a new vacant slot.
 - **The Two Lights.** The intact natural Chime Arch and your own Lantern Perch
   can both be reached during one expedition. Preserve the arch's stone
   shoulders and find separate Lumen for your lamp.

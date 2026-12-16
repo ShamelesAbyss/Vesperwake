@@ -5,6 +5,8 @@ import android.app.AlertDialog
 import android.content.Context
 import android.graphics.*
 import android.os.Bundle
+import android.text.Editable
+import android.text.TextWatcher
 import android.util.AtomicFile
 import android.view.*
 import android.widget.*
@@ -748,28 +750,49 @@ class MainActivity : Activity() {
                 inputType=android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_SIGNED
                 filters=arrayOf(android.text.InputFilter.LengthFilter(20))
             }
-            val route=Button(this).apply {
-                text="Choose field route · First Light Below"
-                isAllCaps=false
-                minHeight=(48*resources.displayMetrics.density+.5f).toInt()
+            val routes=FieldRoutePreset.entries.associateWith { route ->
+                Button(this).apply {
+                    text="Choose field route · ${route.title}"
+                    isAllCaps=false
+                    minHeight=(48*resources.displayMetrics.density+.5f).toInt()
+                    setSingleLine(false)
+                }
+            }
+            val hint=TextView(this).apply {
+                visibility=View.GONE
+                accessibilityLiveRegion=View.ACCESSIBILITY_LIVE_REGION_POLITE
             }
             val pane=LinearLayout(this).apply {
                 orientation=LinearLayout.VERTICAL
                 val pad=(18*resources.displayMetrics.density).toInt()
                 setPadding(pad,0,pad,0); addView(edit,LinearLayout.LayoutParams(-1,-2))
-                addView(route,LinearLayout.LayoutParams(-1,-2))
+                routes.values.forEach { addView(it,LinearLayout.LayoutParams(-1,-2)) }
+                addView(hint,LinearLayout.LayoutParams(-1,-2))
             }
             val scroll=ScrollView(this).apply { addView(pane) }
             val prompt=AlertDialog.Builder(this).setTitle("Start ${entry.slot.displayName}")
-                .setMessage("Enter a signed seed, use a random one, or fill in the field route seed. Choosing a seed doesn’t start an expedition. Other worlds are kept.")
+                .setMessage("Enter a signed seed, use a random one, or choose a field route. Choosing only fills in the seed. Other worlds are kept.")
                 .setView(scroll).setPositiveButton("Create",null)
                 .setNeutralButton("Random seed",null).setNegativeButton("Cancel",null).create()
             replaceDialog(prompt)
-            route.setOnClickListener {
-                if(ownsModal(prompt)) {
-                    edit.error=null
-                    edit.setText(FirstLightRoute.SEED.toString())
-                    edit.setSelection(edit.length())
+            edit.addTextChangedListener(object:TextWatcher {
+                override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int) {}
+                override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int) {
+                    val preset=FieldRoutePreset.fromSeedField(s?.toString().orEmpty())
+                    val message=preset?.hint.orEmpty()
+                    if(hint.text!=message) hint.text=message
+                    hint.visibility=if(preset==null) View.GONE else View.VISIBLE
+                }
+                override fun afterTextChanged(s:Editable?) {}
+            })
+            routes.forEach { (route,button) ->
+                button.setOnClickListener {
+                    if(ownsModal(prompt)) {
+                        edit.error=null
+                        edit.setText(route.seed.toString())
+                        edit.setSelection(edit.length())
+                        scroll.scrollTo(0,0)
+                    }
                 }
             }
             prompt.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {

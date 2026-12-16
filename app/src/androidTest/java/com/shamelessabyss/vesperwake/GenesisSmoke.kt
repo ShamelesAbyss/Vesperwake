@@ -494,8 +494,10 @@ class GenesisSmoke : Instrumentation() {
         launch(); button("Jump")
         val original=checkNotNull(resumed as? MainActivity)
         openEmpty()
-        dialogAction("Choose field route")
-        awaitEditable(guideSeed.toString())
+        scrollDialogTo("Choose field route · Vitrial Road")
+        dialogAction("Choose field route · Vitrial Road")
+        awaitEditable("-8")
+        check(vacant() && !prefs.contains("active") && resumed===original)
         enterSignedSeed(-42L)
         awaitEditable("-42")
         check(vacant() && !prefs.contains("active") && resumed===original)
@@ -507,14 +509,14 @@ class GenesisSmoke : Instrumentation() {
             "The field route prefill or Cancel created a slot or switched the active world"
         }
         openEmpty()
-        dialogAction("Choose field route")
+        dialogAction("Choose field route · First Light Below")
         awaitEditable(guideSeed.toString())
         check(vacant())
         dialogAction("Create")
         switchObserved(original,slot.name)
         val created=awaitSlot(slot.basename,"explicitly created field route") { it.seed==guideSeed }
         check(created.world.x==Sandbox.begin(guideSeed).x)
-        checkpoint("native-field-route-filled-editable-seed-cancelled-with-no-world-then-created-exact-six")
+        checkpoint("native-vitrial-prefill-cancelled-with-no-world-then-first-light-created-exact-six")
     }
 
     private fun verifyStaleFieldRouteSeed() {
@@ -533,7 +535,7 @@ class GenesisSmoke : Instrumentation() {
         val original=checkNotNull(resumed as? MainActivity)
         worlds()
         dialogAction("World 1 · empty"); target("Start World 1")
-        dialogAction("Choose field route")
+        dialogAction("Choose field route · First Light Below")
         val seed=com.shamelessabyss.vesperwake.core.FirstLightRoute.SEED
         val seedEditor=target(seed.toString())
         check(seed==6L && seedEditor.isEditable && seedEditor.text.toString()==seed.toString())

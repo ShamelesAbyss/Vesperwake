@@ -5,7 +5,7 @@ import kotlin.math.floor
 
 /** Real surface approach and clear-night biome handoffs, not audio playback. */
 fun checkNaturalVitrialNightHandoff() {
-    val world=Sandbox.begin(-8L)
+    val world=Sandbox.begin(FieldRoutePreset.VITRIAL_ROAD.seed)
     val gate=ShelterScoreStability()
     fun col()=floor(world.x).toInt()
     fun cue()=Moonwake.atColumn(world.dayPhase,world.weatherAt(col()),col())
