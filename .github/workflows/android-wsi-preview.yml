@@ -1,7 +1,7 @@
 name: Isolated Android WSI preview
 on:
   pull_request:
-    paths: ['app/src/main/cpp/wsi_preview.cpp','app/src/main/cpp/wsi_atlas.hpp','shaders/terrain_atlas.comp','app/src/wsiPreview/**','app/src/wsiPreviewTest/**','.github/workflows/android-wsi-preview.yml','tools/smoke_wsi.sh','app/build.gradle.kts','app/src/main/AndroidManifest.xml','app/src/main/cpp/CMakeLists.txt','app/src/main/java/com/shamelessabyss/vesperwake/MainActivity.kt']
+    paths: ['app/src/main/cpp/wsi_preview.cpp','app/src/main/cpp/wsi_atlas.hpp','shaders/terrain_atlas.comp','app/src/wsiPreview/**','app/src/wsiPreviewTest/**','.github/workflows/android-wsi-preview.yml','tools/smoke_wsi.sh','tools/smoke_emulator_target.sh','tools/verify_android_capture_png.py','tools/test_verify_android_capture_png.py','tools/test_wsi_target_guard.py','app/build.gradle.kts','app/src/main/AndroidManifest.xml','app/src/main/cpp/CMakeLists.txt','app/src/main/java/com/shamelessabyss/vesperwake/MainActivity.kt']
 permissions:
   contents: read
 jobs:
@@ -10,6 +10,11 @@ jobs:
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Check ADB target and PNG intake using local mocks only
+        run: |
+          bash -n tools/smoke_wsi.sh
+          python3 tools/test_wsi_target_guard.py
+          python3 tools/test_verify_android_capture_png.py
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
         with:
           distribution: temurin
