@@ -48,3 +48,5 @@ The mining indicator belongs to the exact block receiving work. If you shift fro
 ## What a wall can stop
 
 A Glassback’s ordinary warning needs a clear tile path. If you put solid cover in that path while the warning is active, the warning runs its course and the strike can be stopped without costing Resolve; the HUD says **Cover stopped the strike** only when a live strike was stopped. Removing the cover first reopens the path rather than keeping protection. Existing dodge and open-ground warning timing stay unchanged. This is a local checked interaction, not a guarantee that a camp is safe or a change to the separate Bell Below encounter.
+
+Wildlife still uses the same first non-air tile in each nearby column, including player construction and excavations. Ground searches reuse the column’s terrain height instead of evaluating it for every row. A host differential checked 42,752 signed, natural, edited, and boundary columns. This change does not move creatures differently and is not a measured device frame-rate improvement.

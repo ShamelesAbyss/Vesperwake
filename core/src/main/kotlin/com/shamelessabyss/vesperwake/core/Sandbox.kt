@@ -161,9 +161,11 @@ class Sandbox(val seed: Long) {
         val a = hash(c, 0, 7) % 9 - 4; val b = hash(c + 1, 0, 7) % 9 - 4
         return 8 + Math.floorDiv(a * (16 - offset) + b * offset, 16)
     }
-    private fun natural(x: Int, y: Int): Tile {
-        if (!editable(x, y)) return Tile.BEDROCK
-        val depth = y - surface(x)
+    private fun natural(x: Int, y: Int): Tile =
+        if(!editable(x,y)) Tile.BEDROCK else naturalAtDatum(x,y,surface(x))
+
+    private fun naturalAtDatum(x:Int,y:Int,datum:Int):Tile {
+        val depth=y-datum
         if (depth < 0) return Tile.AIR
         if (depth == 0) return Tile.MOSS
         if (depth <= 4) return Tile.EARTH
@@ -172,6 +174,20 @@ class Sandbox(val seed: Long) {
         if (depth >= 8 && hash(cx, cy, 83) % 3 == 0 && lx*lx + 2*ly*ly < 20) return Tile.AIR
         return if (hash(x, y, 41) % 57 < 3) Tile.LUMEN else Tile.STONE
     }
+    internal data class WildlifeGround(val y:Int,val tile:Tile)
+
+    /** Exact first non-air in Wildlife's historical -96..18 scan, with one surface evaluation. */
+    internal fun firstWildlifeGround(x:Int):WildlifeGround? {
+        if(!editable(x,-96)) return WildlifeGround(-96,Tile.BEDROCK)
+        val datum=surface(x)
+        val start=if(edits.isEmpty()) maxOf(-96,datum) else -96
+        for(y in start..18) {
+            val candidate=edits[key(x,y)] ?: naturalAtDatum(x,y,datum)
+            if(candidate!=Tile.AIR) return WildlifeGround(y,candidate)
+        }
+        return null
+    }
+
     private fun key(x: Int, y: Int) = (x.toLong() shl 32) or (y.toLong() and 0xffffffffL)
     private fun editable(x: Int, y: Int) = x > -LIMIT && x < LIMIT && y in -96..127
     fun tile(x: Int, y: Int): Tile = edits[key(x, y)] ?: natural(x, y)

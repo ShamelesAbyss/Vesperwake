@@ -31,6 +31,7 @@ fun main() {
     checkEarnedBatch()
     checkEnvironment()
     checkWildlife()
+    checkWildlifeGroundColumnParity()
     checkViewport()
     checkAudio()
     checkWorkshopCue()

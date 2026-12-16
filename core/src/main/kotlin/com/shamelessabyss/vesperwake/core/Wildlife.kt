@@ -16,16 +16,13 @@ object Wildlife {
         return n xor (n ushr 31)
     }
     private fun ground(w: Sandbox, x: Int, species: Species): Int? {
-        for (y in -96..18) {
-            val t=w.tile(x,y)
-            if(t==Tile.AIR) continue
-            if(y < 1) return null
-            return when {
-                t==Tile.MOSS || (species==Species.GLASSBACK && (t==Tile.EARTH || t==Tile.STONE)) -> y
-                else -> null
-            }
+        val first=w.firstWildlifeGround(x) ?: return null
+        if(first.y<1) return null
+        return when {
+            first.tile==Tile.MOSS || (species==Species.GLASSBACK &&
+                (first.tile==Tile.EARTH || first.tile==Tile.STONE)) -> first.y
+            else -> null
         }
-        return null
     }
     fun nearby(w: Sandbox): List<Sighting> {
         val out=ArrayList<Sighting>(MAX)
