@@ -126,3 +126,26 @@ The script rejects unreviewed overlaps and protected file changes.
 If the referenced heads change, do not treat this former virtual tree
 as permission or evidence to merge a newer result. First read and
 test the intended actual integration.
+
+### Paced closeout and distribution checks
+
+The exact final app core also passed a six-minute wall-clock host replay:
+21,600 fixed ticks in each lane at a 16.666667 ms target period,
+22 byte-identical save/reopen comparisons, and 197 read-only Camp forecast
+observations on only one lane. Both lanes matched all movement and gameplay
+outcomes: 85 mined, two placed, and one crafted. The final save was
+839 bytes (its SHA-256 is in the [raw result](evidence/genesis/closeout/paced-replay.txt)).
+The two-lane Kotlin workload measured p95 84.5 microseconds and p99 417.2
+microseconds in this environment. Sampled JVM heap peaked at 22,071,384
+bytes with a 64 MiB heap limit. It is a single host replay, not a memory
+leak proof, Android frame timing, actual rendering, device temperature, or
+sustained Pixel performance. Reproduce with `tests/host/PacedReplay.kt`
+against the core build and no argument for the full 21,600-tick run.
+
+The actual Android SDK also admitted the correct standard-debug and
+side-by-side preview APKs as their own development types, then refused
+both as official releases. It refused the unsigned `0.0.1` rehearsal
+and refused a standard package presented as side-by-side. The
+[raw distribution checks](evidence/genesis/closeout/distribution-boundaries.txt)
+are executable via `tools/test_android_distribution_boundaries.py`.
+No install, owner key access, new signer, or release was involved.

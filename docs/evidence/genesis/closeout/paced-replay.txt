@@ -1,0 +1,4 @@
+wallNs=360000920978 ticksPerLane=21600 targetPeriodNs=16666667 comparedCheckpoints=22 exercisedReadOnlyCampForecasts=197
+seed=-117 mined=85 placed=2 crafted=1 saveBytes=839 sourceSaveSHA256=aafc7d785000899d843b9af25d13b7ac64b03b531cbc9882bbcfa99fef103310
+hostDualLaneWorkP95Ns=84455 hostDualLaneWorkP99Ns=417246 hostScheduleSlipP95Ns=154515 heapInitialBytes=4245592 heapMaxSampledBytes=22071384
+PACED_GENESIS_REPLAY_PASS: CPU host only; deterministic gameplay/save, not Android scheduling/rendering

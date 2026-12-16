@@ -1,0 +1,7 @@
+standard debug as development: expected admission
+side-by-side APK as preview: expected admission
+standard debug in the release gate: expected rejection
+side-by-side APK in the release gate: expected rejection
+unsigned 0.0.1 rehearsal in the release gate: expected rejection
+standard package presented as side-by-side: expected rejection
+GENESIS_REAL_SDK_DISTRIBUTION_BOUNDARIES_PASS: two admissions, four rejections; no device
