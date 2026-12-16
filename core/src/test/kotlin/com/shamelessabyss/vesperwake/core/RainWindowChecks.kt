@@ -13,11 +13,16 @@ fun checkRainWindow() {
     check(!rain.matches(world,left-1,4) && !rain.matches(world,left,3))
     for(x in 0..3) check(rain.raining(x)==(world.weatherAt(left+x)==Weather.RAIN))
     check(rain.raining(1)!=rain.raining(2) && !rain.raining(-1) && !rain.raining(4))
+    check(rain.nearestFront(seam-1)==RainWindow.Front(RainWindow.Direction.EAST,1,world.weatherAt(seam)))
+    check(rain.nearestFront(seam)==RainWindow.Front(RainWindow.Direction.WEST,1,world.weatherAt(seam-1)))
+    check(rain.nearestFront(seam-2)==RainWindow.Front(RainWindow.Direction.EAST,2,world.weatherAt(seam)))
+    check(rain.nearestFront(seam+3)==null && rain.nearestFront(Int.MIN_VALUE)==null)
     val allAir=RasterIndex.build(IntArray(16),4,4,world,left,-50)
     check(!rain.streakVisible(allAir,1,0,2,1)) // would cross the real weather seam
     val wet=if(rain.raining(1)) 0 else 2
     check(rain.streakVisible(allAir,wet+1,0,wet,1) && allAir.skyDepth(wet)==4)
-    check(!RainWindow.sample(world,left+wet,2).mixed)
+    val wholeWet=RainWindow.sample(world,left+wet,2)
+    check(!wholeWet.mixed && wholeWet.nearestFront(left+wet)==null)
     val cover=IntArray(16)
     cover[wet+1+4]=Tile.STONE.ordinal
     val clipped=RasterIndex.build(cover,4,4,world,left,-50)
