@@ -1073,7 +1073,7 @@ private data class Frame(val area: Area, val left: Int, val top: Int, val raster
                          val upgraded: Boolean, val target: Dig?, val build:BuildPreview?, val committedBuild:BuildCommitNotice?, val progress: Float,
                          val lights: LightField?, val biome: Biome, val warning: StrikeWarning?,
                          val resolve: Int, val exhausted: Boolean, val reaction: EncounterEvent, val survey: SurveyStep, val guideMode:Tile,
-                         val pins:List<Trailmark>, val route:TrailRoute?, val surveyLine:SurveyLine?, val camps:List<Dig>,val echo:EchoDiscovery?,val look:Look,val landmark:FieldLandmark?,val moths:List<MirrorMoth>,val strata:StrataSlice?,val twoLights:JournalPage,val mineNotice:String?,val mineFocus:MiningRefusalFocus?,val seamFace:Dig?,val bell:BellView?,val wisps:List<WispView>,val heldBuild:HeldBuildWorker.Preview?)
+                         val pins:List<Trailmark>, val route:TrailRoute?, val surveyLine:SurveyLine?, val camps:List<Dig>,val echo:EchoDiscovery?,val look:Look,val landmark:FieldLandmark?,val moths:List<MirrorMoth>,val strata:StrataSlice?,val twoLights:JournalPage,val mineNotice:String?,val mineReceipt:MiningReceipt?,val mineFocus:MiningRefusalFocus?,val seamFace:Dig?,val bell:BellView?,val wisps:List<WispView>,val heldBuild:HeldBuildWorker.Preview?)
 
 private object WorldLane {
     // One ordered lane for every slot. Each Field retains its original slot and store.
@@ -1266,6 +1266,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private var reactionUntil=0L
     private var saveNotice: String? = null
     private var mineNotice:String?=null
+    private var mineReceipt:MiningReceipt?=null
     private var mineFocus:MiningRefusalFocus?=null
     private val capacityNotice=MiningCapacityNotice()
     private var seamFace:Dig?=null
@@ -1519,6 +1520,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         if(menuSeen!=gate.revision) {
             menuSeen=gate.revision
             buildCommitNotice=null
+            mineReceipt=null
             g.cancelMining()
             time=0L
             if(BuildConfig.DEBUG) {
@@ -1798,6 +1800,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     MiningRefusalFocus.update(mineFocus,outcome,mineNotice,mineInputGeneration,mineModeRevision,
                         gesture.aimX,gesture.aimY,aimStrength(gesture)) else null
                 if(outcome==MineResult.MINED) {
+                    mineReceipt=MiningReceipt.read(was,outcome,g.clockTicks,mineInputGeneration,mineModeRevision)
                     changed=true
                     post { chime(if(was==Tile.LUMEN) GlassCue.LUMEN else GlassCue.STONE); tactile() }
                 }
@@ -1904,8 +1907,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val commit=buildCommitNotice
         if(commit!=null && (!canShowBuildCommit(commit.edit) || g.clockTicks>=commit.expiresAt))
             buildCommitNotice=null
+        if(mineReceipt?.label(g.clockTicks,controlsGeneration,buildModeRevision)==null)
+            mineReceipt=null
         latest = Frame(a,left,top,rasterEpoch,terrainRaster,raster,rasterIndex,oreAppearance,wetLampTiles,x0,y0,g.x,g.y,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,phase,weather,animals,reach,g.ownsMossboundPick,dig,building,buildCommitNotice,
-            miningFraction,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,g.currentSurveyStep(),selected,trailSnapshot,refreshTrailSurvey(g).route,surveyLine,camps,echoMark,camera,landmark,moths,strataWindow.sample(g,left,a.cols),twoLights.page,mineNotice,mineFocus,seamFace,bellBelow.view.takeIf { bellBelow.active || g.clockTicks<bellNoticeUntil },wisps.list(),holdPreview)
+            miningFraction,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,g.currentSurveyStep(),selected,trailSnapshot,refreshTrailSurvey(g).route,surveyLine,camps,echoMark,camera,landmark,moths,strataWindow.sample(g,left,a.cols),twoLights.page,mineNotice,mineReceipt,mineFocus,seamFace,bellBelow.view.takeIf { bellBelow.active || g.clockTicks<bellNoticeUntil },wisps.list(),holdPreview)
     }
     fun applyProfile(profile:ControlProfile) {
         controlProfile=profile.normalized()
@@ -2442,7 +2447,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             currentHoldScope(holdScope())) "Hold Tool to keep build aim" else null
         fieldStatus.draw(c,width,scale,if(p.biome==Biome.LANTERNFEN) "Lanternfen" else "Vitrial Steppe",
             p.weather==Weather.RAIN,p.resolve,p.saveNotice ?: if(wispArmed) action
-                else (if(drawMode==Tile.AIR) p.mineNotice else null) ?: committed?.label?.visual ?: holdHint ?: action,warning?:bearing?:holdHelp,
+                else (if(drawMode==Tile.AIR) p.mineNotice ?: miningReceiptCaption(p) else null)
+                    ?: committed?.label?.visual ?: holdHint ?: action,warning?:bearing?:holdHelp,
             p.warning!=null || p.exhausted)
         // Mining and camp controls retain their prior geometric preview. Build uses the worker verdict instead.
         if(!menuGate.open && (campAction!=null || drawMode==Tile.AIR))
@@ -2477,6 +2483,12 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             if(tag!==s) tag=s
         }
     }
+    private fun miningReceiptCaption(frame:Frame):String? =
+        if(active && hasWindowFocus() && !menuGate.open && mode==Tile.AIR && armedCamp==null &&
+            atPlayerCamera() && !frame.exhausted && frame.warning==null && frame.saveNotice==null && frame.mineNotice==null)
+            frame.mineReceipt?.label(frame.clockTicks,controlsGeneration,buildModeRevision)
+        else null
+
     override fun onInitializeAccessibilityNodeInfo(info:android.view.accessibility.AccessibilityNodeInfo) {
         super.onInitializeAccessibilityNodeInfo(info)
         val refusal=latest?.mineFocus
@@ -2490,6 +2502,12 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     return
                 }
             }
+        }
+        val received=latest?.let(::miningReceiptCaption)
+        if(received!=null) {
+            // Expose on query without generating a stream of automatic announcements.
+            info.contentDescription="${info.contentDescription ?: "Vesperwake world."} $received."
+            return
         }
         val hint=lastBuildHint
         if(!menuGate.open && atPlayerCamera() && lastBuildMode==mode && hint!=null &&

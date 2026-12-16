@@ -30,6 +30,8 @@ fun main() {
     checkStaleWorkshopAdmission()
     checkEarnedBatch()
     checkEarnedKindleBuildRoundTrip()
+    checkCatalystAcrossLightModes()
+    checkMiningReceipts()
     checkNaturalLumenPlacementDistinction()
     checkEnvironment()
     checkWildlife()
