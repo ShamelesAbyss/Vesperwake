@@ -77,3 +77,25 @@ bytes in both documents before a trusted release build.
    audible playback and thermal performance still need direct acceptance
    runs. Continue with real backpack item slots and deeper exploration
    only after the foundation is qualified.
+
+### Exercising the detached device cases when a runner returns
+
+The local disposable runner recognizes the six newer instrumentation
+scenarios directly: `campFootprintCanvas`, `controlsVisibilityPreset`,
+`surveySealPanel`, `fieldActorsCanvas`, `surveyorStrideCanvas`,
+and `mosskipperCanvas`. It treats them as detached fixtures and refuses
+compact/wide gameplay attribution. Use a fresh, explicitly disposable
+emulator and the exact ordinary debug/app-test pair with its checksum
+manifest:
+
+```sh
+VESPER_EXPLORATION_DISPOSABLE_EMULATOR=1 bash tools/smoke_exploration.sh \
+    campFootprintCanvas VERIFIED_APK_PAIR_DIRECTORY NEW_EVIDENCE_DIRECTORY
+```
+
+The tool will not clear existing saves, uninstall packages, or accept a
+physical device or an existing Vesperwake package. A fresh disposable
+target is required for each invocation. The updated 58-case fake-ADB suite
+checks the dispatch and refusals without a real installation. These
+scenarios cannot qualify the installed production APK or claim fold,
+TalkBack, actual gameplay, or hardware rendering.

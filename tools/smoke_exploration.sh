@@ -15,7 +15,15 @@ case "$scenario" in
   rainfrontCanvas) marker=RAINFRONT_NATIVE_CANVAS_PASS; scope=detached-native-fixture ;;
   portableDocumentContract) marker=PORTABLE_DOCUMENT_CONTRACT_SMOKE_PASS; scope=detached-native-fixture ;;
   fieldControlsDetached) marker=FIELD_CONTROLS_DETACHED_NATIVE_PASS; scope=detached-native-fixture ;;
-  *) echo 'Choose heldBuildTouch, focusedTrailmark, miningStatusA11y, trailCampCanvas, rainfrontCanvas, portableDocumentContract, or fieldControlsDetached' >&2; exit 2 ;;
+  campFootprintCanvas) marker=CAMP_FOOTPRINT_NATIVE_CANVAS_PASS; scope=detached-native-fixture ;;
+  controlsVisibilityPreset) marker=CONTROLS_VISIBILITY_PRESET_NATIVE_PASS; scope=detached-native-fixture ;;
+  surveySealPanel) marker=SURVEY_SEAL_PANEL_PASS; scope=detached-native-fixture ;;
+  fieldActorsCanvas) marker=FIELD_ACTORS_CANVAS_PASS; scope=detached-native-fixture ;;
+  surveyorStrideCanvas) marker=SURVEYOR_STRIDE_CANVAS_PASS; scope=detached-native-fixture ;;
+  mosskipperCanvas) marker=MOSSKIPPER_CANVAS_PASS; scope=detached-native-fixture ;;
+  *)
+    echo 'Unknown exploration scenario. Choose heldBuildTouch, focusedTrailmark, miningStatusA11y, trailCampCanvas, rainfrontCanvas, portableDocumentContract, fieldControlsDetached, campFootprintCanvas, controlsVisibilityPreset, surveySealPanel, fieldActorsCanvas, surveyorStrideCanvas, or mosskipperCanvas.' >&2
+    exit 2 ;;
 esac
 geometry=${VESPER_EXPLORATION_GEOMETRY:-observed}
 case "$geometry" in

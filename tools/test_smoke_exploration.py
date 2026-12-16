@@ -9,6 +9,11 @@ import subprocess
 import tempfile
 
 RUNNER = Path(__file__).with_name("smoke_exploration.sh")
+DETACHED = {
+    "rainfrontCanvas", "trailCampCanvas", "portableDocumentContract", "fieldControlsDetached",
+    "campFootprintCanvas", "controlsVisibilityPreset", "surveySealPanel",
+    "fieldActorsCanvas", "surveyorStrideCanvas", "mosskipperCanvas",
+}
 FAKE = r'''#!/bin/bash
 set -eu
 [[ $1 == -s && $2 == emulator-5554 ]] || exit 99
@@ -28,7 +33,9 @@ case "$*" in
       if [[ $CASE == fakeAspect ]]; then actual=compact-1000x820-sw412-dpi160; fi
       fixture=no
       case "$*" in
-        *"scenario rainfrontCanvas "*|*"scenario trailCampCanvas "*|*"scenario portableDocumentContract "*|*"scenario fieldControlsDetached "*) fixture=yes ;;
+        *"scenario rainfrontCanvas "*|*"scenario trailCampCanvas "*|*"scenario portableDocumentContract "*|*"scenario fieldControlsDetached "*|\
+        *"scenario campFootprintCanvas "*|*"scenario controlsVisibilityPreset "*|*"scenario surveySealPanel "*|\
+        *"scenario fieldActorsCanvas "*|*"scenario surveyorStrideCanvas "*|*"scenario mosskipperCanvas "*) fixture=yes ;;
       esac
       if [[ ($fixture == no && $CASE != missingGeometry) || $CASE == fabricatedDetachedGeometry ]]; then
         if [[ $CASE == reversedGeometry ]]; then
@@ -47,6 +54,12 @@ case "$*" in
       elif [[ "$*" == *"scenario rainfrontCanvas "* ]]; then echo RAINFRONT_NATIVE_CANVAS_PASS
       elif [[ "$*" == *"scenario trailCampCanvas "* ]]; then echo TRAIL_CAMP_NATIVE_CANVAS_PASS
       elif [[ "$*" == *"scenario portableDocumentContract "* ]]; then echo PORTABLE_DOCUMENT_CONTRACT_SMOKE_PASS
+      elif [[ "$*" == *"scenario campFootprintCanvas "* ]]; then echo CAMP_FOOTPRINT_NATIVE_CANVAS_PASS
+      elif [[ "$*" == *"scenario controlsVisibilityPreset "* ]]; then echo CONTROLS_VISIBILITY_PRESET_NATIVE_PASS
+      elif [[ "$*" == *"scenario surveySealPanel "* ]]; then echo SURVEY_SEAL_PANEL_PASS
+      elif [[ "$*" == *"scenario fieldActorsCanvas "* ]]; then echo FIELD_ACTORS_CANVAS_PASS
+      elif [[ "$*" == *"scenario surveyorStrideCanvas "* ]]; then echo SURVEYOR_STRIDE_CANVAS_PASS
+      elif [[ "$*" == *"scenario mosskipperCanvas "* ]]; then echo MOSSKIPPER_CANVAS_PASS
       else echo FOCUSED_TRAILMARK_NATIVE_SMOKE_PASS; fi
       if [[ $CASE == wrongCode ]]; then echo 'INSTRUMENTATION_CODE: 0'
       else echo 'INSTRUMENTATION_CODE: -1'; fi ;;
@@ -142,13 +155,13 @@ def check(case, scenario, expected, installs=False, geometry="observed"):
         assert not any(" clear " in call or "uninstall" in call or "install -r" in call for call in calls)
         if expected:
             assert (out / "instrumentation.txt").is_file()
-            detached=scenario in ("rainfrontCanvas","trailCampCanvas","portableDocumentContract","fieldControlsDetached")
+            detached=scenario in DETACHED
             scope=(out / "evidence-scope.txt").read_text().strip()
             assert scope==("detached-native-fixture" if detached else "measured-world-viewport")
             assert ("exploration-viewport-" in (out / "instrumentation.txt").read_text()) != detached
             assert json.loads((out / "apk-pair.json").read_text())["instrumentation"]["runner"].endswith(".GenesisSmoke")
             assert all(str(out / "apk-pair") in call for call in calls if call.startswith("install "))
-        if case in ("fabricatedDetachedGeometry", "foreignMarker"):
+        if case in ("fabricatedDetachedGeometry", "foreignMarker", "wrongMarker", "wrongCode"):
             assert not (out / "evidence-scope.txt").exists()
         if case in ("noConsent", "unknown", "invalidGeometry", "detachedGeometryAssertion"):
             assert not calls
@@ -161,6 +174,14 @@ def main():
     check("ok", "trailCampCanvas", True, True)
     check("ok", "portableDocumentContract", True, True)
     check("ok", "fieldControlsDetached", True, True)
+    for scenario in ("campFootprintCanvas", "controlsVisibilityPreset", "surveySealPanel",
+                     "fieldActorsCanvas", "surveyorStrideCanvas", "mosskipperCanvas"):
+        check("ok", scenario, True, True)
+    for scenario in ("campFootprintCanvas", "controlsVisibilityPreset", "surveySealPanel"):
+        check("foreignMarker", scenario, False, True)
+        check("fabricatedDetachedGeometry", scenario, False, True)
+        check("detachedGeometryAssertion", scenario, False, geometry="wide")
+    check("unknown", "campFootprintCanvas-extra", False)
     check("foreignMarker", "fieldControlsDetached", False, True)
     check("fabricatedDetachedGeometry", "fieldControlsDetached", False, True)
     check("detachedGeometryAssertion", "fieldControlsDetached", False, geometry="wide")
@@ -188,7 +209,7 @@ def main():
                  "notDebuggable", "testPermission", "mismatchedSigner", "badSignature",
                  "multiSigner", "notDebugSigner", "missingSdk", "unexpectedService"):
         check(case, "heldBuildTouch", False)
-    print("EXPLORATION_RUNNER_TEST_PASS: 42 fake-ADB checks, zero devices or real installations")
+    print("EXPLORATION_RUNNER_TEST_PASS: 58 fake-ADB checks, zero devices or real installations")
 
 if __name__ == "__main__":
     main()
