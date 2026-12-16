@@ -81,3 +81,19 @@ installable or publishable artifact. The signed APK, approved
 exact-source hosted check, install and original gameplay screenshots are
 still separate requirements. Local debug build evidence does not satisfy any
 owner-signature requirement.
+
+The component verifier also requires the standard MainActivity launcher to
+declare only its MAIN/LAUNCHER filter. Its only allowed tooling receiver is the
+observed AndroidX profile installer, guarded by Android's `DUMP` permission
+and its exact existing actions. Services, aliases, extra activities or
+receivers, additional launcher filters, and a missing caller guard are
+rejected. The real standard debug, separate preview and unsigned APK
+manifests passed this static check. This has not run the app, caller guard,
+or any signed publication workflow.
+
+The later unsigned build noted in the [verification ledger](GENESIS_VERIFICATION_LEDGER.md)
+also reproduced byte-for-byte in a fresh project directory. All 356 checked
+source and build inputs matched the exact private Git tree at
+`82fd64955305d3a1a74a589a4f8a2f67f8d398fb` before the rebuild. It used the
+same pinned local toolchain, not an independent hosted runner. Its SHA-256 is
+`86ed46e395db3c8a7b0409ed5a72d87061138de6dd02f961293882541352c642`.

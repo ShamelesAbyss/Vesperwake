@@ -59,7 +59,8 @@ elif tool=="aapt":
         version="0.0.9" if case=="wrong_version" else "0.0.1"
         code="2" if case=="wrong_code" else "1"
         print(f"package: name='com.shamelessabyss.vesperwake' versionCode='{code}' versionName='{version}'")
-    else: print("E: manifest")
+    else:
+        print("\n".join(['  E: manifest (line=2)', '    E: application (line=17)', '      E: activity (line=26)', '        A: android:name(0x01010003)="com.shamelessabyss.vesperwake.MainActivity"', '        A: android:exported(0x01010010)=(type 0x12)0xffffffff', '        E: intent-filter (line=31)', '          E: action (line=32)', '            A: android:name(0x01010003)="android.intent.action.MAIN"', '          E: category (line=34)', '            A: android:name(0x01010003)="android.intent.category.LAUNCHER"']))
 else: sys.exit(97)
 '''
 

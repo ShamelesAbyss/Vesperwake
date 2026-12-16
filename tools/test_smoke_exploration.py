@@ -74,6 +74,21 @@ elif test:
     target=pkg+(".wsi" if mode=='wrongTarget' else "")
     print('      A: android:name(0x01010003)="'+name+'"')
     print('      A: android:targetPackage(0x01010021)="'+target+'"')
+else:
+    print("""  E: manifest (line=2)
+    E: application (line=17)
+      E: activity (line=26)
+        A: android:name(0x01010003)="com.shamelessabyss.vesperwake.MainActivity"
+        A: android:exported(0x01010010)=(type 0x12)0xffffffff
+        E: intent-filter (line=31)
+          E: action (line=32)
+            A: android:name(0x01010003)="android.intent.action.MAIN"
+          E: category (line=34)
+            A: android:name(0x01010003)="android.intent.category.LAUNCHER"
+""")
+    if mode=='unexpectedService':
+        print('      E: service (line=45)')
+        print('        A: android:name(0x01010003)="fixture.UnapprovedService"')
 '''
 
 SDK_SIGNER = r'''#!/usr/bin/env python3
@@ -171,9 +186,9 @@ def main():
     check("invalidGeometry", "heldBuildTouch", False, geometry="halfOpen")
     for case in ("wrongTestPackage", "wrongGamePackage", "wrongRunner", "wrongTarget",
                  "notDebuggable", "testPermission", "mismatchedSigner", "badSignature",
-                 "multiSigner", "notDebugSigner", "missingSdk"):
+                 "multiSigner", "notDebugSigner", "missingSdk", "unexpectedService"):
         check(case, "heldBuildTouch", False)
-    print("EXPLORATION_RUNNER_TEST_PASS: 41 fake-ADB checks, zero devices or real installations")
+    print("EXPLORATION_RUNNER_TEST_PASS: 42 fake-ADB checks, zero devices or real installations")
 
 if __name__ == "__main__":
     main()
