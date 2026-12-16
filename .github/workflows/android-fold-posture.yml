@@ -20,7 +20,7 @@ jobs:
         with:
           gradle-version: '8.11.1'
       - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
-      - run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "system-images;android-35;google_apis;x86_64"
       - name: Build ordinary Android and instrumentation APKs
         run: |
           set -euo pipefail
@@ -30,6 +30,18 @@ jobs:
           cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk evidence/Vesperwake-instrumentation.apk
           avdmanager list device > evidence/fold/known-emulator-profiles.txt
           grep -F '"pixel_fold"' evidence/fold/known-emulator-profiles.txt
+      - name: Precreate and verify the actual Pixel Fold hardware profile
+        run: |
+          set -euo pipefail
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          id=$(sed -nE 's/.*id: ([0-9]+) or "pixel_fold".*/\1/p' evidence/fold/known-emulator-profiles.txt)
+          [[ "$id" =~ ^[0-9]+$ ]]
+          printf 'no\n' | avdmanager create avd --force -n vesper-pixel-fold \
+            --package 'system-images;android-35;google_apis;x86_64' --device "$id"
+          cp "$ANDROID_AVD_HOME/vesper-pixel-fold.avd/config.ini" evidence/fold/fold-avd-config.txt
+          grep -Ei 'hw\.device\.name=(pixel_fold|Pixel Fold)$' evidence/fold/fold-avd-config.txt
       - name: Enable KVM on this disposable GitHub runner
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -38,9 +50,10 @@ jobs:
       - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         with:
           api-level: 35
-          target: default
+          target: google_apis
           arch: x86_64
-          profile: pixel_fold
+          avd-name: vesper-pixel-fold
+          force-avd-creation: false
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot-save
           disable-animations: true
           script: bash tools/smoke_fold_console.sh
