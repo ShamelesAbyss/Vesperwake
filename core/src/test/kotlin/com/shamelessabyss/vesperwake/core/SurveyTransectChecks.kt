@@ -23,11 +23,23 @@ fun main() {
         check(runCatching{sparse.height01(1)}.exceptionOrNull() is IllegalArgumentException)
         check(runCatching{SurveyContour.fromColumns(r,endpoints+endpoints.first(),-19,37)}.exceptionOrNull() is IllegalArgumentException)
         val full=SurveyContour.fromColumns(r,combined,-19,37)
+        val cursor=SurveyColumnCursor.fromTransect(r,combined)
+        val sparseCursor=SurveyColumnCursor.fromTransect(r,endpoints)
+        val inset=SurveyColumnLayout.inset(520,167)
+        val width=(520-2f*inset)/n
+        check(!sparseCursor.touch(inset+width*1.5f,520,167))
+        check(sparseCursor.move(SurveyColumnCursor.Step.RIGHT) && sparseCursor.current?.worldX==sorted.first().x)
+        check(sparseCursor.move(SurveyColumnCursor.Step.RIGHT) && sparseCursor.current?.worldX==sorted.last().x)
+        check(!sparseCursor.has(SurveyColumnCursor.Step.RIGHT))
+        check(runCatching{SurveyColumnCursor.fromTransect(r,endpoints+endpoints.first())}.isFailure)
         for(c in sorted) {
             check(c.surfaceY==b.column(c.x).surfaceY && c.belt==b.column(c.x).belt)
             check(c.shallow==p.tile(c.x,c.surfaceY+4) && c.deep==p.tile(c.x,c.surfaceY+28))
             check(full.sampled(c.index) && full.height01(c.index) in 0f..1f)
             check(full.deep(c.index)==c.deep?.signal?.dampingPotential)
+            check(cursor.touch(inset+width*(c.index+.5f),520,167))
+            check(cursor.current==SurveyObservedColumn(c.x,c.surfaceY,full.belt(c.index),
+                full.shallow(c.index),full.deep(c.index)))
             tested++
         }
         check(runCatching{t.slice(n-1,2)}.exceptionOrNull() is IllegalArgumentException)

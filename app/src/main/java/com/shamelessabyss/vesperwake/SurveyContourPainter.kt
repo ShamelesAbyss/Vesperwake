@@ -4,6 +4,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
 import com.shamelessabyss.vesperwake.core.SurveyContour
+import com.shamelessabyss.vesperwake.core.SurveyColumnLayout
 import kotlin.math.min
 
 /**
@@ -27,7 +28,7 @@ internal class SurveyContourPainter {
 
     /** Draw at the caller's current origin. Labels and accessibility belong to the parent view. */
     fun draw(c:Canvas,frame:SurveyContour,w:Int,h:Int) {
-        if(w !in (frame.columns*3)..4096 || h !in 105..2048 || w-2f*min(w,h)*.055f<frame.columns*3f) return
+        if(!SurveyColumnLayout.drawable(w,h,frame.columns)) return
         if(cached!==frame || w!=width || h!=height) {
             rebuild(frame,w,h); cached=frame; width=w; height=h
         }
@@ -58,7 +59,7 @@ internal class SurveyContourPainter {
     private fun rebuild(frame:SurveyContour,w:Int,h:Int) {
         fill.rewind(); ground.rewind(); grid.rewind(); crust.rewind(); hush.rewind()
         for(i in 0..2) belts[i].rewind()
-        val inset=min(w,h)*.055f
+        val inset=SurveyColumnLayout.inset(w,h)
         val dx=(w-2f*inset)/frame.columns
         val terrainFloor=h*.63f
         val shallowLine=h*.753f

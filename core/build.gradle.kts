@@ -95,3 +95,15 @@ tasks.register<JavaExec>("checkSurveyTransect") {
     mainClass.set("com.shamelessabyss.vesperwake.core.SurveyTransectChecksKt")
 }
 tasks.check { dependsOn("checkSurveyTransect") }
+
+tasks.register<JavaExec>("checkSurveyColumnCursor") {
+    dependsOn(tasks.testClasses)
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass.set("com.shamelessabyss.vesperwake.core.SurveyColumnCursorChecksKt")
+}
+tasks.register<JavaExec>("checkSurveyTapGate") {
+    dependsOn(tasks.testClasses)
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass.set("com.shamelessabyss.vesperwake.core.SurveyTapGateChecksKt")
+}
+tasks.check { dependsOn("checkSurveyColumnCursor", "checkSurveyTapGate") }
