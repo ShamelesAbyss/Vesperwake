@@ -159,7 +159,7 @@ class GenesisSmoke : Instrumentation() {
                 id=points[i].id; toolType=MotionEvent.TOOL_TYPE_FINGER
             }}
             val coords=Array(points.size){i->MotionEvent.PointerCoords().apply {
-                x=points[i].x; y=points[i].y; pressure=1f; size=.08f
+                this.x=points[i].x; this.y=points[i].y; this.pressure=1f; this.size=.08f
             }}
             val e=MotionEvent.obtain(downAt,SystemClock.uptimeMillis(),masked or (index shl MotionEvent.ACTION_POINTER_INDEX_SHIFT),
                 points.size,props,coords,0,0,1f,1f,0,0,InputDevice.SOURCE_TOUCHSCREEN,0)
