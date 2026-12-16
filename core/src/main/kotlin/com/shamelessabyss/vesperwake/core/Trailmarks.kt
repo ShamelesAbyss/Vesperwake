@@ -17,6 +17,8 @@ class Trailmarks {
     private val pins = ArrayList<Trailmark>(CAPACITY)
     private var nextId = 1
     private var revision = 0L
+    var focusedId:Int?=null
+        private set
     private var routeWorld: Sandbox? = null
     private var routeX = 0
     private var routeY = 0
@@ -32,10 +34,19 @@ class Trailmarks {
         if (pins.size >= CAPACITY || nextId == Int.MAX_VALUE) return null
         return Trailmark(nextId++, x, y).also { pins.add(it); revision++ }
     }
+    /** Select a session destination. An invalid request leaves the previous choice intact. */
+    fun focus(id:Int?):Boolean {
+        if(id!=null && pins.none { it.id==id }) return false
+        if(focusedId!=id) { focusedId=id; revision++ }
+        return true
+    }
+
     fun remove(id: Int): Boolean {
         val index = pins.indexOfFirst { it.id == id }
         if (index < 0) return false
-        pins.removeAt(index); revision++
+        pins.removeAt(index)
+        if(focusedId==id) focusedId=null
+        revision++
         return true
     }
     fun route(world: Sandbox): TrailRoute? {
@@ -58,7 +69,7 @@ class Trailmarks {
         var nearest: Trailmark? = null
         var distance = RADIUS + 1
         for (pin in pins) {
-            if (pin.y != y || pin.x !in west..east) continue
+            if ((focusedId!=null && pin.id!=focusedId) || pin.y != y || pin.x !in west..east) continue
             val steps = abs(pin.x - x)
             if (steps < distance) { nearest = pin; distance = steps }
         }

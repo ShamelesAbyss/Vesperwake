@@ -20,6 +20,13 @@ import kotlin.math.*
 
 data class DrawnBell(val tick:Long,val trial:BellView,val x:Float,val y:Float)
 
+private data class TrailSurveyView(val pins:List<Trailmark>,val focused:Int?,val route:TrailRoute?)
+private sealed interface TrailMenuAction {
+    data class Follow(val id:Int):TrailMenuAction
+    data class Remove(val id:Int):TrailMenuAction
+    data object Nearest:TrailMenuAction
+}
+
 class MainActivity : Activity() {
     private lateinit var field: Field
     private lateinit var posture: FoldLayout
@@ -31,9 +38,11 @@ class MainActivity : Activity() {
     private var panel: Panel? = null
     private var dialog: AlertDialog? = null
     private var scaffoldLease:AtomicBoolean?=null
+    private var trailMenuLease:AtomicBoolean?=null
 
-    private fun releaseScaffoldRead() {
+    private fun releaseModalReads() {
         scaffoldLease?.set(false); scaffoldLease=null
+        trailMenuLease?.set(false); trailMenuLease=null
     }
     private lateinit var controls:ControlStore
     private lateinit var hardware:ExternalControls
@@ -44,8 +53,9 @@ class MainActivity : Activity() {
 
     private fun showPanel(next: Panel) {
         if(next==Panel.WORLDS) { worldMenu(); return }
+        if(next==Panel.MARKS) { showTrailmarks(); return }
         if(next==Panel.BLUEPRINT && !BuildConfig.DEBUG) return
-        releaseScaffoldRead()
+        releaseModalReads()
         field.setMenuOpen(true)
         hardware.reset()
         val old=dialog
@@ -120,15 +130,7 @@ class MainActivity : Activity() {
                 .setPositiveButton("Mark footing") { _,_ -> field.requestTrailmark(0) }
                 .setNeutralButton("Manage") { _,_ -> showPanel(Panel.MARKS) }
                 .setNegativeButton("Close",null)
-            Panel.MARKS -> {
-                val pins=field.surveyPins()
-                builder.setTitle("Session trailmarks").setNegativeButton("Close",null)
-                    .setNeutralButton("Worlds") { _,_ -> worldMenu() }
-                if(pins.isEmpty()) builder.setMessage("No trailmarks. Mark a spot with solid footing.")
-                else builder.setItems(pins.map { "Remove trailmark ${it.id}: ${it.x}, ${it.y}" }.toTypedArray()) { _,index ->
-                    field.requestTrailmark(pins[index].id)
-                }
-            }
+            Panel.MARKS -> Unit // Routed above to the owned trailmark panel.
             Panel.INFO -> builder.setTitle("Field diagnostics").setMessage(field.diagnostics())
                 .setPositiveButton("Close",null).setNegativeButton("Controls") { _,_-> showPanel(Panel.CONTROLS) }.apply {
                     val copy=Button(this@MainActivity).apply {
@@ -249,13 +251,60 @@ class MainActivity : Activity() {
         chooser.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled=false
     }
 
+    private fun replaceTrailmarkDialog(window:AlertDialog) {
+        dialog?.setOnDismissListener(null); dialog?.dismiss()
+        presentModal(window,Panel.MARKS)
+    }
+
+    private fun showTrailmarks(action:TrailMenuAction?=null) {
+        val owner=field
+        val loading=AlertDialog.Builder(this).setTitle("Session trailmarks")
+            .setMessage("Reading current trailmarks…").setNegativeButton("Close",null)
+            .setNeutralButton("Worlds") { origin,_->if(ownsModal(origin)) worldMenu() }.create()
+        replaceTrailmarkDialog(loading)
+        val lease=AtomicBoolean(true)
+        trailMenuLease=lease
+        owner.readTrailmarks(lease,action) { view,notice ->
+            if(!lease.get() || owner!==field || !ownsModal(loading)) return@readTrailmarks
+            val menu=AlertDialog.Builder(this).setTitle("Session trailmarks").setNegativeButton("Close",null)
+                .setNeutralButton("Worlds") { origin,_->if(ownsModal(origin)) worldMenu() }
+                .setPositiveButton("Survey") { origin,_->if(ownsModal(origin)) showPanel(Panel.SURVEY) }
+            if(view.pins.isEmpty()) menu.setMessage("No trailmarks. Mark a spot with solid footing.")
+            else {
+                val nearest=if(view.focused==null) "Nearest mark · active" else "Use nearest mark"
+                val labels=listOf(nearest)+view.pins.map { pin ->
+                    "Trailmark ${pin.id}: ${pin.x}, ${pin.y}"+if(view.focused==pin.id) " · following" else ""
+                }
+                menu.setItems(labels.toTypedArray()) { origin,index ->
+                    if(owner===field && ownsModal(origin)) {
+                        if(index==0) showTrailmarks(TrailMenuAction.Nearest)
+                        else view.pins.getOrNull(index-1)?.let { trailmarkActions(owner,it) }
+                    }
+                }
+            }
+            val ready=menu.create()
+            replaceTrailmarkDialog(ready)
+            if(notice!=null && ownsModal(ready)) ready.window?.decorView?.announceForAccessibility(notice)
+        }
+    }
+
+    private fun trailmarkActions(owner:Field,pin:Trailmark) {
+        val target=AlertDialog.Builder(this).setTitle("Trailmark ${pin.id}")
+            .setMessage("Map tile ${pin.x}, ${pin.y}. Guidance checks flat footing only.")
+            .setNegativeButton("Back") { origin,_->if(owner===field && ownsModal(origin)) showTrailmarks() }
+            .setPositiveButton("Follow") { origin,_->if(owner===field && ownsModal(origin)) showTrailmarks(TrailMenuAction.Follow(pin.id)) }
+            .setNeutralButton("Remove") { origin,_->if(owner===field && ownsModal(origin)) showTrailmarks(TrailMenuAction.Remove(pin.id)) }
+            .create()
+        replaceTrailmarkDialog(target)
+    }
+
     private fun presentModal(window:AlertDialog,next:Panel) {
-        releaseScaffoldRead()
+        releaseModalReads()
         field.setMenuOpen(true)
         panel=next; dialog=window
         window.setOnDismissListener {
             if(dialog===window) {
-                releaseScaffoldRead()
+                releaseModalReads()
                 dialog=null; panel=null
                 field.setMenuOpen(false)
             }
@@ -745,7 +794,7 @@ class MainActivity : Activity() {
     override fun onResume() { super.onResume(); glass.resume(); field.resume() }
     override fun onPause() {
         if(scaffoldLease!=null) dialog?.setMessage("Reading paused. Reopen the check from the Journal for a current observation.")
-        releaseScaffoldRead(); hardware.reset(); field.pause(); glass.pause(); super.onPause()
+        releaseModalReads(); hardware.reset(); field.pause(); glass.pause(); super.onPause()
     }
     /** Instrumentation may wait for already queued writes; does not mutate the world or expose saves. */
     fun afterWorldLaneForDebug(probe:Runnable) {
@@ -753,7 +802,7 @@ class MainActivity : Activity() {
         WorldLane.worker.execute(probe)
     }
     override fun onDestroy() {
-        releaseScaffoldRead()
+        releaseModalReads()
         dialog?.setOnDismissListener(null)
         dialog?.dismiss()
         dialog=null
@@ -904,6 +953,34 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val trailmarks=Trailmarks()
     private val trailRequests=ArrayBlockingQueue<Int>(8)
     private var trailSnapshot:List<Trailmark> = emptyList()
+    @Volatile private var trailSurvey=TrailSurveyView(emptyList(),null,null)
+
+    private fun refreshTrailSurvey(g:Sandbox?):TrailSurveyView {
+        val route=if(trailSnapshot.isEmpty() || g==null) null else trailmarks.route(g)
+        val chosen=trailmarks.focusedId
+        val prior=trailSurvey
+        if(prior.pins===trailSnapshot && prior.focused==chosen && prior.route===route) return prior
+        return TrailSurveyView(trailSnapshot,chosen,route).also { trailSurvey=it }
+    }
+
+    fun readTrailmarks(lease:AtomicBoolean,action:TrailMenuAction?,
+                       onResult:(TrailSurveyView,String?)->Unit) {
+        val opened=menuGate
+        fun stillOwned()=lease.get() && active && opened.open && menuGate===opened
+        thread.execute {
+            if(!stillOwned()) return@execute
+            val notice=when(action) {
+                is TrailMenuAction.Follow -> if(trailmarks.focus(action.id)) "Following trailmark ${action.id}" else "Trailmark no longer exists"
+                is TrailMenuAction.Remove -> if(trailmarks.remove(action.id)) {
+                    trailSnapshot=trailmarks.list(); "Trailmark ${action.id} removed"
+                } else "Trailmark no longer exists"
+                TrailMenuAction.Nearest -> { trailmarks.focus(null); "Using nearest trailmark" }
+                null -> null
+            }
+            val snapshot=refreshTrailSurvey(world)
+            if(stillOwned()) post { if(stillOwned()) onResult(snapshot,notice) }
+        }
+    }
     private var surveyLine:SurveyLine?=null
     private var landmark:FieldLandmark?=null
     private val landmarkPainter=FieldLandmarkPainter()
@@ -1047,7 +1124,6 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             (frame?.twoLights ?: TwoLightsChallenge.initialPage) +
             listOfNotNull(MechanicsJournal.insert(frame?.bell,frame?.landmark,placedLampThisVisit))
     }
-    fun surveyPins():List<Trailmark> = latest?.pins ?: emptyList()
     fun requestTrailmark(id:Int) {
         if(!trailRequests.offer(id)) Toast.makeText(context,"Survey queue is busy",Toast.LENGTH_SHORT).show()
     }
@@ -1082,9 +1158,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     fun surveyHint():String {
         val frame=latest
         val hint=frame?.survey?.hint ?: SurveyStep.EARTH.hint
-        val route=frame?.route
+        val local=trailSurvey
+        val route=local.route
         val direction=when {
-            route==null && frame?.pins?.isNotEmpty()==true -> "No flat route within 16 tiles."
+            route==null && local.focused!=null -> "Following trailmark ${local.focused}. No clear level route within 16 tiles."
+            route==null && local.pins.isNotEmpty() -> "No flat route within 16 tiles."
             route==null -> "Mark safe footing to find your way back."
             route.steps==0 -> "You’re at trailmark ${route.mark.id}."
             else -> "Trailmark ${route.mark.id}: ${route.steps} walking tiles ${if(route.direction<0) "left" else "right"}."
@@ -1504,7 +1582,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         if(commit!=null && (!canShowBuildCommit(commit.edit) || g.clockTicks>=commit.expiresAt))
             buildCommitNotice=null
         latest = Frame(a,left,top,rasterEpoch,terrainRaster,raster,rasterIndex,oreAppearance,wetLampTiles,x0,y0,g.x,g.y,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,phase,weather,animals,reach,g.ownsMossboundPick,dig,building,buildCommitNotice,
-            if(required>0) g.miningProgress.toFloat()/required else 0f,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,g.currentSurveyStep(),selected,trailSnapshot,if(trailSnapshot.isEmpty()) null else trailmarks.route(g),surveyLine,camps,echoMark,camera,landmark,moths,strataWindow.sample(g,left,a.cols),twoLights.page,mineNotice,mineFocus,seamFace,bellBelow.view.takeIf { bellBelow.active || g.clockTicks<bellNoticeUntil },wisps.list())
+            if(required>0) g.miningProgress.toFloat()/required else 0f,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,g.currentSurveyStep(),selected,trailSnapshot,refreshTrailSurvey(g).route,surveyLine,camps,echoMark,camera,landmark,moths,strataWindow.sample(g,left,a.cols),twoLights.page,mineNotice,mineFocus,seamFace,bellBelow.view.takeIf { bellBelow.active || g.clockTicks<bellNoticeUntil },wisps.list())
     }
     fun applyProfile(profile:ControlProfile) {
         controlProfile=profile.normalized()
@@ -1908,9 +1986,14 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             val x=mx+((pin.x+.5-cx)*u).toFloat()
             val y=my+((pin.y+.65-cy)*u).toFloat()
             if(x < -u || y < -u || x > width+u || y > height+u) continue
-            paint.color=if(p.route?.mark==pin) 0xffffd787.toInt() else 0xffb2eafb.toInt()
+            val reachable=p.route?.mark==pin
+            paint.color=if(reachable) 0xffffd787.toInt() else 0xffb2eafb.toInt()
             c.drawRect(x-u*.026f,y-u*.68f,x+u*.026f,y,paint)
-            form.rewind(); form.moveTo(x,y-u*.68f); form.lineTo(x+u*.38f,y-u*.58f)
+            form.rewind(); form.moveTo(x,y-u*.68f)
+            if(reachable) {
+                form.lineTo(x+u*.38f,y-u*.68f); form.lineTo(x+u*.28f,y-u*.58f)
+                form.lineTo(x+u*.38f,y-u*.47f)
+            } else form.lineTo(x+u*.38f,y-u*.58f)
             form.lineTo(x,y-u*.47f); form.close(); c.drawPath(form,paint)
         }
         artwork.surveyor(c,mx+(playerX-cx).toFloat()*u,my+(playerY-cy).toFloat()*u,u,playerFacesLeft)

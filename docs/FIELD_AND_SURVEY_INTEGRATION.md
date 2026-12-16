@@ -24,3 +24,11 @@ A collapsed graph also loses keyboard focus while native text navigation
 remains available. This native assertion and a neutral-control resume
 check compile; a physical fold and hinge-aware modal placement have not
 been qualified.
+
+## Follow a trailmark
+
+From **Survey → Manage**, choose a trailmark by its number and map position, then choose **Follow**. Return to Survey for the current hint. **Use nearest mark** clears the selection; choosing **Remove** on the mark clears it only if it was followed. These choices last for the current play session and do not change a save.
+
+The hint covers up to 16 tiles on the same level with clear body and head space and solid support. If that route is unavailable, Survey names the followed mark and says there is no clear level route instead of choosing a different mark. A visible forked flag identifies the reachable mark without relying on color. This is local walking guidance, not a promise of safety, a jump route, or navigation between levels.
+
+A host regression uses a real seed-two walk: after passing a nearer mark, the chosen mark remains the destination. A placed wall blocks the route without changing the selection; removing the wall restores the hint. The Android dialog and Canvas behavior still require a device test.

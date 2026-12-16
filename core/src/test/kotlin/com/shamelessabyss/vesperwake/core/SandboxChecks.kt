@@ -51,6 +51,7 @@ fun main() {
     checkRecovery()
     checkLightWindow()
     checkTrailmarks()
+    checkFocusedTrailmark()
     checkSurveyLine()
     checkNewSpawn()
     checkMobileInput()
