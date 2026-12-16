@@ -1,13 +1,18 @@
 #!/usr/bin/env bash
 set -euo pipefail
-pkg=com.shamelessabyss.vesperwake
+ns=com.shamelessabyss.vesperwake
+pkg="${VESPER_TEST_PACKAGE:-$ns}"
+case "$pkg" in
+  "$ns"|"$ns.preview.genesis") ;;
+  *) echo 'Unexpected Android smoke package' >&2; exit 1 ;;
+esac
 adb shell am start -W -a android.settings.SETTINGS
 adb shell am force-stop com.android.launcher3
 adb shell pm clear "$pkg" | grep -q Success
 adb shell wm size 540x1200
 adb shell wm density 210
 trap 'adb shell wm size reset || true; adb shell wm density reset || true' EXIT
-if ! timeout 185s adb shell am instrument -w -r -e scenario optionalInput -e geometry compact "$pkg.test/$pkg.GenesisSmoke" | tee evidence/optional-input.txt \
+if ! timeout 185s adb shell am instrument -w -r -e scenario optionalInput -e geometry compact "$pkg.test/$ns.GenesisSmoke" | tee evidence/optional-input.txt \
     || ! grep -Fq OPTIONAL_INPUT_SMOKE_PASS evidence/optional-input.txt \
     || ! grep -Fq 'INSTRUMENTATION_CODE: -1' evidence/optional-input.txt; then
     adb logcat -d -t 1200 > evidence/optional-input-logcat.txt || true
