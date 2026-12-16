@@ -780,7 +780,7 @@ internal data class DrawnBuildPreview(val material:Tile,val x:Int?,val y:Int?,va
                                      val tick:Long,val stock:Int,val hint:String,
                                      val committedTick:Long?=null,val committed:Boolean?=null,
                                      val committedStatus:PlacementStatus?=null,val committedCaption:String?=null)
-private data class Frame(val area: Area, val left: Int, val top: Int, val cells: IntArray, val index:RasterIndex, val oreAppearance:ByteArray, val wetLampTiles:IntArray,
+private data class Frame(val area: Area, val left: Int, val top: Int, val rasterEpoch:Long, val terrainRaster:FrameTerrainRaster, val cells: IntArray, val index:RasterIndex, val oreAppearance:ByteArray, val wetLampTiles:IntArray,
                          val x0: Double, val y0: Double, val x: Double, val y: Double,
                          val time: Long, val earth: Int, val lumen: Int, val moss: Int, val stone: Int, val saveNotice: String?,
                          val clockTicks: Long, val day: Double, val weather: Weather,
@@ -1180,7 +1180,6 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         if (now - time < PERIOD && !gate.open) return
         time = max(time, now - PERIOD*4)
         var x0 = g.x; var y0 = g.y; var changed = false
-        val oldEpoch = g.terrainEpoch
         val tickBefore=g.clockTicks
         while (now - time >= PERIOD) {
             if(!active || menuGate!==gate || gate.open) { time=0L; break }
@@ -1422,8 +1421,13 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val left = floor(g.x+camera.x).toInt() - a.cols/2
         val top = floor(g.y+camera.y).toInt() - a.rows/2
         val previous = latest
-        val raster = if (!changed && oldEpoch == g.terrainEpoch && previous != null && previous.area == a && previous.left == left && previous.top == top)
-            previous.cells else IntArray(a.cols*a.rows) { i -> g.tile(left+i%a.cols, top+i/a.cols).ordinal }
+        val rasterEpoch=g.terrainEpoch
+        // World identity is fixed for this Field; stock/sound/weather are not terrain.
+        val reusable=previous?.takeIf {
+            fieldRasterReusable(it.rasterEpoch,rasterEpoch,it.area==a && it.left==left && it.top==top)
+        }
+        val raster=reusable?.cells ?: IntArray(a.cols*a.rows) { i -> g.tile(left+i%a.cols,top+i/a.cols).ordinal }
+        val terrainRaster=reusable?.terrainRaster ?: FrameTerrainRaster(g,rasterEpoch,left,top,a.cols,a.rows,raster)
         if (savedAt == 0L) savedAt = now
         if (now - savedAt >= 15_000_000_000L) { save(); savedAt = now }
         if (lastWildlife == Long.MIN_VALUE || g.clockTicks-lastWildlife>=12 || changed) {
@@ -1446,7 +1450,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             }
         }
         val rasterIndex=if(previous?.cells===raster) previous.index else RasterIndex.build(raster,a.cols,a.rows)
-        val lit=caveLight.sample(g,left,top,a.cols,a.rows,emitters=wisps.emitters())
+        val lit=caveLight.sampleWithRaster(g,left,top,a.cols,a.rows,terrainRaster,emitters=wisps.emitters())
         val oreAppearance=if(raster === previous?.cells && lit === previous.lights) previous.oreAppearance else {
             ByteArray(raster.size).also { appearance ->
                 for (ore in 0 until rasterIndex.oreCount) {
@@ -1489,7 +1493,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val commit=buildCommitNotice
         if(commit!=null && (!canShowBuildCommit(commit.edit) || g.clockTicks>=commit.expiresAt))
             buildCommitNotice=null
-        latest = Frame(a,left,top,raster,rasterIndex,oreAppearance,wetLampTiles,x0,y0,g.x,g.y,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,phase,weather,animals,reach,g.ownsMossboundPick,dig,building,buildCommitNotice,
+        latest = Frame(a,left,top,rasterEpoch,terrainRaster,raster,rasterIndex,oreAppearance,wetLampTiles,x0,y0,g.x,g.y,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,phase,weather,animals,reach,g.ownsMossboundPick,dig,building,buildCommitNotice,
             if(required>0) g.miningProgress.toFloat()/required else 0f,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,g.currentSurveyStep(),selected,trailSnapshot,if(trailSnapshot.isEmpty()) null else trailmarks.route(g),surveyLine,camps,echoMark,camera,landmark,moths,strataWindow.sample(g,left,a.cols),twoLights.page,mineNotice,seamFace,bellBelow.view.takeIf { bellBelow.active || g.clockTicks<bellNoticeUntil },wisps.list())
     }
     fun applyProfile(profile:ControlProfile) {

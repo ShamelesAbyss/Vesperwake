@@ -134,3 +134,21 @@ with no mutation from the queries. It does not establish a safe walking route.
 The software emulator needed 7,372.8 MB free to create its userdata partition
 and never booted on the test host. Installing, capturing gameplay, and
 checking the owner-signed package remain separate gates.
+
+### Reusing the terrain already on screen
+
+The simulation lane keeps its row-major terrain cells across stock-only
+changes when the terrain epoch and viewport agree. An earned Wisp launch
+spent its Lumen without changing a single tile in the 24×24 host fixture,
+so that rebuild can skip 576 tile lookups. Mining the next real tile changed
+the raster checksum and forced invalidation; shifting the view still rebuilds.
+
+On a cold lighting calculation, the same stamped raster supplies the central
+tiles. Lighting looks up the surrounding halo directly and still checks actual
+installed-lamp identity; a glowing tile type is not evidence of a fitted lamp.
+The independent comparison matched all 12,708 central cells across three window
+sizes in both lighting modes, including a placed lamp and repeated Wisp inputs.
+At 78×62, the lighting fill made 2,496 halo tile lookups instead of 7,332 full
+tile lookups, eliminating 4,836 repeat lookups. Cache invalidation rejects a
+different world, epoch, or window. These are measured host query counts and
+exact output comparisons, not frame rate, battery, or hardware claims.
