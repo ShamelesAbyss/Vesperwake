@@ -64,7 +64,7 @@ class GenesisSmoke : Instrumentation() {
         var steps=0
         while(queue.isNotEmpty() && steps++<512) {
             val n=queue.removeFirst()
-            if(n.isVisibleToUser && n.text?.toString()?.contains(text)==true) return n
+            if(n.isVisibleToUser && n.text?.toString()?.contains(text,ignoreCase=true)==true) return n
             for(i in 0 until n.childCount.coerceAtMost(64)) n.getChild(i)?.let { queue.add(it) }
         }
         return null
@@ -314,7 +314,7 @@ class GenesisSmoke : Instrumentation() {
         error("No native Activity recreation into slot $flag")
     }
     private fun worlds() {
-        touch("Survey")
+        touch("Survey"); target("A Light to Come Back To")
         dialogAction("Manage"); target("Session trailmarks")
         dialogAction("Worlds"); target("Expeditions")
         // Do not mistake the loading dialog, which has the same title, for the ready list.
@@ -431,6 +431,7 @@ class GenesisSmoke : Instrumentation() {
             result.putString("stream","\nGENESIS_SMOKE_PASS: actual two-thumb move and aim, crafting and survey dialogs, diagnostics, sound preference, screenshot, local save and Activity reopen\n")
             finish(Activity.RESULT_OK,result)
         } catch(t:Throwable) {
+            if(scenario=="slots") runCatching { capture("genesis-world-slots-failure.png") }
             result.putString("stream","\nGENESIS_SMOKE_FAIL: ${t.stackTraceToString()}\n")
             finish(Activity.RESULT_CANCELED,result)
         } finally { owner.unregisterActivityLifecycleCallbacks(observer) }
