@@ -70,6 +70,14 @@ if ! timeout 150s adb -s "$serial" shell am instrument -w -r -e scenario materia
     adb -s "$serial" logcat -d -t 1000 > evidence/field-pack/material-inspection-logcat.txt || true
     exit 1
 fi
+# Verify the optional seed-six scaffold note against real earned inventory.
+adb -s "$serial" shell pm clear "$pkg" | grep -Fx Success
+if ! timeout 155s adb -s "$serial" shell am instrument -w -r -e scenario scaffoldCheck -e geometry compact "$pkg.test/$pkg.GenesisSmoke" | tee evidence/field-pack/scaffold-check.txt \
+    || ! grep -Fxq SCAFFOLD_CHECK_SMOKE_PASS evidence/field-pack/scaffold-check.txt \
+    || ! grep -Fq 'INSTRUMENTATION_CODE: -1' evidence/field-pack/scaffold-check.txt; then
+    adb -s "$serial" logcat -d -t 1000 > evidence/field-pack/scaffold-check-logcat.txt || true
+    exit 1
+fi
 # Read-only navigation and short large-text widgets; no additional save fixture here.
 if ! timeout 110s adb -s "$serial" shell am instrument -w -r -e scenario materialNavigation -e geometry compact "$pkg.test/$pkg.GenesisSmoke" | tee evidence/field-pack/material-navigation.txt \
     || ! grep -Fxq MATERIAL_NAVIGATION_SMOKE_PASS evidence/field-pack/material-navigation.txt \

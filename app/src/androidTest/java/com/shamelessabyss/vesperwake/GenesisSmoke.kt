@@ -1308,6 +1308,72 @@ class GenesisSmoke : Instrumentation() {
         }
     }
 
+    private fun verifyScaffoldCheck() {
+        val slot=com.shamelessabyss.vesperwake.core.WorldSlot.TWO
+        val prefs=targetContext.getSharedPreferences("vesper_worlds_v1",Context.MODE_PRIVATE)
+        val folder=targetContext.filesDir
+        check(BuildConfig.DEBUG && !prefs.contains("active") && checkNotNull(folder.list()).none { f ->
+            com.shamelessabyss.vesperwake.core.WorldSlot.entries.any { f.startsWith(it.basename) }
+        }) { "Scaffold verification requires fresh disposable app data" }
+        val world=Sandbox.begin(com.shamelessabyss.vesperwake.core.FirstLightRoute.SEED)
+        val ray=com.shamelessabyss.vesperwake.core.ToolRay
+        val earth=com.shamelessabyss.vesperwake.core.Tile.EARTH
+        repeat(9) { world.tick(com.shamelessabyss.vesperwake.core.Input(1)) }
+        val x=kotlin.math.floor(world.x).toInt()
+        check(x==-2)
+        for(row in 8..12) {
+            val expected=if(row==8) com.shamelessabyss.vesperwake.core.Tile.MOSS else earth
+            check(world.tile(x,row)==expected)
+            val work=world.requiredMiningTicks(expected)
+            repeat(work) { i ->
+                world.tick()
+                check(ray.trace(world.x,world.y,0.0,1.0,1.0,world::tile).mine==com.shamelessabyss.vesperwake.core.ToolRay.Cell(x,row))
+                check(world.workMine(x,row)==if(i==work-1) com.shamelessabyss.vesperwake.core.MineResult.MINED
+                    else com.shamelessabyss.vesperwake.core.MineResult.WORKING)
+            }
+        }
+        repeat(32) { world.tick() }
+        check(world.craft(com.shamelessabyss.vesperwake.core.Recipe.PRESS_STONE))
+        check(world.count(earth)==2)
+        val bytes=world.encode()
+        check(com.shamelessabyss.vesperwake.core.FirstLightScaffold.sample(world,earth).observation==
+            com.shamelessabyss.vesperwake.core.FirstLightScaffold.Observation.ONE_STEP_WITNESS)
+        check(world.encode().contentEquals(bytes))
+        java.nio.channels.FileChannel.open(File(folder,slot.basename).toPath(),java.nio.file.StandardOpenOption.CREATE_NEW,
+            java.nio.file.StandardOpenOption.WRITE).use { channel ->
+            val data=java.nio.ByteBuffer.wrap(bytes)
+            while(data.hasRemaining()) check(channel.write(data)>0)
+            channel.force(true)
+        }
+        check(prefs.edit().putString("active",slot.name).commit())
+        val clock=java.util.concurrent.atomic.AtomicReference<MenuClockObservation>()
+        MenuClockProbe.attach(clock)
+        try {
+            launch(); button("Jump"); waitForStableDock()
+            val held=descriptiveView("Earth, 2 available")
+            val xy=IntArray(2)
+            runOnMainSync { held.getLocationOnScreen(xy); xy[0]+=held.width/2;xy[1]+=held.height/2 }
+            pointTap(PointF(xy[0].toFloat(),xy[1].toFloat()))
+            descriptiveView("Earth, 2 available, selected")
+            touch("Info"); target("Field diagnostics")
+            val until=SystemClock.uptimeMillis()+4_000L
+            while(clock.get()?.paused!=true && SystemClock.uptimeMillis()<until) SystemClock.sleep(35L)
+            val hold=checkNotNull(clock.get()); check(hold.paused)
+            dialogAction("Journal"); target("Field journal")
+            dialogAction(SCAFFOLD_JOURNAL_ROW)
+            target("One support placement was possible")
+            target("Measured at world tick ${hold.tick}.")
+            target("No blocks spent. Not a route or a safe-landing promise.")
+            check(clock.get()?.let {it.paused && it.tick==hold.tick && it.modalRevision==hold.modalRevision}==true)
+            dialogAction("Return to journal"); target("Field journal")
+            check(clock.get()?.let {it.paused && it.tick==hold.tick && it.modalRevision==hold.modalRevision}==true)
+            dismissDialog("Field journal","Jump")
+            descriptiveView("Earth, 2 available, selected")
+            requireRendered("scaffold check kept native controls neutral") { it[6]==0.0 && it[7]==0.0 && it[8]==0.0 }
+            checkpoint("native-seed-six-scaffold-measured-one-step-without-spending-or-advancing-clock")
+        } finally { MenuClockProbe.detach(clock) }
+    }
+
     private fun verifyFirstFieldShift() {
         val proof=java.util.concurrent.atomic.AtomicReference<MenuClockObservation>()
         MenuClockProbe.attach(proof)
@@ -1649,6 +1715,11 @@ class GenesisSmoke : Instrumentation() {
             if(scenario=="fieldRouteSeed") {
                 verifyFieldRouteSeed()
                 result.putString("stream","\nFIELD_ROUTE_SEED_SMOKE_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="scaffoldCheck") {
+                verifyScaffoldCheck()
+                result.putString("stream","\nSCAFFOLD_CHECK_SMOKE_PASS\n")
                 finish(Activity.RESULT_OK,result); return
             }
             if(scenario=="firstFieldShift") {

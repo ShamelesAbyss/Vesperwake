@@ -30,3 +30,5 @@ navigation, and the pause/resume boundary. The Android test is separate
 from the host route and must pass on an actual emulator before claiming
 Android validation of the new Journal entry.
 
+
+[Scaffold check](FIRST_LIGHT_SCAFFOLD.md) is an optional in-game Journal reading for one possible supported step. It does not solve the route for you.

@@ -13,6 +13,7 @@ import java.io.File
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.*
@@ -29,6 +30,11 @@ class MainActivity : Activity() {
     private val handler=android.os.Handler(android.os.Looper.getMainLooper())
     private var panel: Panel? = null
     private var dialog: AlertDialog? = null
+    private var scaffoldLease:AtomicBoolean?=null
+
+    private fun releaseScaffoldRead() {
+        scaffoldLease?.set(false); scaffoldLease=null
+    }
     private lateinit var controls:ControlStore
     private lateinit var hardware:ExternalControls
     private lateinit var hotbar:Hotbar
@@ -39,6 +45,7 @@ class MainActivity : Activity() {
     private fun showPanel(next: Panel) {
         if(next==Panel.WORLDS) { worldMenu(); return }
         if(next==Panel.BLUEPRINT && !BuildConfig.DEBUG) return
+        releaseScaffoldRead()
         field.setMenuOpen(true)
         hardware.reset()
         val old=dialog
@@ -147,12 +154,21 @@ class MainActivity : Activity() {
                     else setNeutralButton("Journal") { _,_-> showPanel(Panel.JOURNAL) }
                 }
             Panel.JOURNAL -> {
-                val notes=field.journal()
-                val names=listOf(FIRST_SHIFT_TITLE)+notes.map { it.title }
+                val owner=field
+                val notes=owner.journal()
+                val includeScaffold=owner.hasFirstLightScaffold
+                val names=buildList {
+                    add(FIRST_SHIFT_TITLE)
+                    if(includeScaffold) add(SCAFFOLD_JOURNAL_ROW)
+                    notes.forEach { add(it.title) }
+                }
                 builder.setTitle("Field journal").setItems(names.toTypedArray()) { origin,index ->
-                    if(ownsModal(origin)) {
-                        if(index==0) showFirstFieldShift()
-                        else notes.getOrNull(index-1)?.let(::showJournalNote)
+                    if(owner===field && ownsModal(origin)) {
+                        when {
+                            index==0 -> showFirstFieldShift()
+                            includeScaffold && index==1 -> showScaffoldCheck()
+                            else -> notes.getOrNull(index-if(includeScaffold) 2 else 1)?.let(::showJournalNote)
+                        }
                     }
                 }.setNegativeButton("Close",null)
                     .setPositiveButton("Echo · 1 lumen") { origin,_ -> if(ownsModal(origin)) field.requestEcho() }
@@ -234,10 +250,12 @@ class MainActivity : Activity() {
     }
 
     private fun presentModal(window:AlertDialog,next:Panel) {
+        releaseScaffoldRead()
         field.setMenuOpen(true)
         panel=next; dialog=window
         window.setOnDismissListener {
             if(dialog===window) {
+                releaseScaffoldRead()
                 dialog=null; panel=null
                 field.setMenuOpen(false)
             }
@@ -438,6 +456,26 @@ class MainActivity : Activity() {
                     .setMessage(denial)
                     .setPositiveButton("Back to worlds") { origin,_ -> if(ownsModal(origin)) worldMenu() }.create())
             }
+        }
+    }
+
+    private fun showScaffoldCheck() {
+        val owner=field
+        if(!owner.hasFirstLightScaffold) return
+        val lease=AtomicBoolean(true)
+        val note=AlertDialog.Builder(this).setTitle(SCAFFOLD_TITLE)
+            .setMessage("Measuring one local support step…")
+            .setNegativeButton("Close") { _,_-> lease.set(false) }
+            .setPositiveButton("Return to journal") { origin,_->
+                lease.set(false)
+                if(owner===field && ownsModal(origin)) showPanel(Panel.JOURNAL)
+            }.create()
+        note.setOnCancelListener { lease.set(false) }
+        dialog?.setOnDismissListener(null); dialog?.dismiss()
+        presentModal(note,Panel.JOURNAL)
+        scaffoldLease=lease
+        if(ownsModal(note)) owner.readFirstLightScaffold(lease) { observation ->
+            if(lease.get() && owner===field && ownsModal(note)) note.setMessage(scaffoldReadText(observation))
         }
     }
 
@@ -691,13 +729,17 @@ class MainActivity : Activity() {
     override fun onStart() { super.onStart(); posture.start(); hardware.start() }
     override fun onStop() { hardware.stop(); posture.stop(); super.onStop() }
     override fun onResume() { super.onResume(); glass.resume(); field.resume() }
-    override fun onPause() { hardware.reset(); field.pause(); glass.pause(); super.onPause() }
+    override fun onPause() {
+        if(scaffoldLease!=null) dialog?.setMessage("Reading paused. Reopen the check from the Journal for a current observation.")
+        releaseScaffoldRead(); hardware.reset(); field.pause(); glass.pause(); super.onPause()
+    }
     /** Instrumentation may wait for already queued writes; does not mutate the world or expose saves. */
     fun afterWorldLaneForDebug(probe:Runnable) {
         check(BuildConfig.DEBUG)
         WorldLane.worker.execute(probe)
     }
     override fun onDestroy() {
+        releaseScaffoldRead()
         dialog?.setOnDismissListener(null)
         dialog?.dismiss()
         dialog=null
@@ -813,6 +855,17 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private var observedControls=-1L
     private val autoHop=AutoHop()
     private var world: Sandbox? = null
+    @Volatile var hasFirstLightScaffold=false
+        private set
+    fun readFirstLightScaffold(lease:AtomicBoolean,onResult:(FirstLightScaffold.Hint?)->Unit) {
+        val opened=menuGate
+        fun stillOwned()=lease.get() && active && opened.open && menuGate===opened
+        thread.execute {
+            if(!stillOwned()) return@execute
+            val sample=world?.let { FirstLightScaffold.sample(it,mode) }
+            if(stillOwned()) post { if(stillOwned()) onResult(sample) }
+        }
+    }
     private var time = 0L
     @Volatile private var menuGate=MenuGate()
     private var menuSeen=-1L
@@ -1089,7 +1142,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     }
     private fun pulse() {
         if (!active) return
-        val g = world ?: load().also { world = it }
+        val g = world ?: load().also {
+            world=it
+            hasFirstLightScaffold=it.seed==FirstLightRoute.SEED
+        }
         val gate=menuGate
         if(menuSeen!=gate.revision) {
             menuSeen=gate.revision

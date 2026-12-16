@@ -74,6 +74,7 @@ fun main() {
     checkBuildCommitText()
     checkFirstShiftGuide()
     checkFirstLightRoute()
+    checkFirstLightScaffold()
     checkMaterialInspection()
     checkMaterialAffordability()
     checkEarnedInspectionStock()
