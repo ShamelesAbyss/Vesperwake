@@ -1,0 +1,38 @@
+# Lantern stride: the surveyor's movement becomes visible
+
+The surveyor keeps the original hood, coat, visor and lantern. Only the
+boots and lantern shift with the stride. The source of the phase is
+horizontal distance the player really traveled on confirmed contact
+ticks, not pointer displacement, camera movement, render time, or an
+input attempt that is blocked by a wall. A short stationary interval
+settles the boots back to idle. Airborne ticks tuck both boots instead
+of playing a walking cycle.
+
+The world worker records the positive/downward collision already being
+resolved by physics. It performs no additional collision or tile
+queries and does not use that cosmetic flag to make a movement or save
+decision. The renderer blends the last two bounded pose values only.
+Reduced Android animations, closed world panes, modal menus, focus
+changes and paused/replaced worlds fence decorative pose history. Idle
+is the original shape, not a new stand-in.
+
+The host tried real seed-6 movement, stopping, jumping and a blocked
+wall. It checked duplicate and missed ticks, world replacement,
+reduced motion and save neutrality. In an independent paired replay,
+the old and new physics produced identical ordered v3 save bytes
+through 3,072 fixed ticks, three seeds and repeated reopen cycles:
+
+`9ef74dd00fe366fdcc785512534fd95d0c83369811fe28df828a85b7d66bf647`
+
+The debug `surveyorStrideCanvas` scenario compiles a detached pixel
+comparison against the legacy idle shape plus signed boot/lamp movement,
+bounds, invalid inputs and Canvas restore checks. It has not executed
+in Android for this checkpoint. The native app still uses Canvas; this
+is neither physical device performance nor a gameplay capture.
+
+To repeat the paired test, compile
+`tests/SurveyorStrideReplay.kt` as a separate Kotlin 2.1.21/JVM17 program
+against the core jar from before the stride change and against the core
+jar after it. It hashes every ordered saved snapshot as raw bytes and
+decodes a snapshot every 117 ticks. Compare the two exact output hashes;
+the test does not estimate frames, wall time or visual quality.

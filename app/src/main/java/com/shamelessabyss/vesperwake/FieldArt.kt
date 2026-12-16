@@ -63,21 +63,39 @@ internal class FieldArt {
         c.drawLine(f,fy,f+u*.16f,fy-u*.05f,p)
         c.drawRect(x+u*.28f,y+u*(.67f-.21f*b),x+u*.34f,y+u*(.73f-.21f*b),p)
     }
-    fun surveyor(c:Canvas,x:Float,y:Float,u:Float,facingLeft:Boolean) {
-        c.save(); c.translate(x,y); c.scale(if (facingLeft) -u else u,u)
-        p.color=0xff1d152b.toInt()
-        box.set(-.30f,.59f,-.04f,.72f); c.drawRoundRect(box,.028f,.028f,p)
-        box.set(.06f,.59f,.30f,.72f); c.drawRoundRect(box,.028f,.028f,p)
-        shape.rewind(); shape.moveTo(-.15f,-.36f); shape.lineTo(.16f,-.36f); shape.lineTo(.33f,.57f)
-        shape.lineTo(-.02f,.50f); shape.lineTo(-.30f,.63f); shape.close()
-        p.color=0xff9b719d.toInt(); c.drawPath(shape,p)
-        p.color=0xffe1bdd2.toInt(); c.drawCircle(.02f,-.43f,.245f,p)
-        p.color=0xff302541.toInt(); box.set(-.01f,-.56f,.29f,-.33f); c.drawRoundRect(box,.075f,.075f,p)
-        p.color=0xfff9cd91.toInt(); c.drawRect(.10f,-.49f,.24f,-.445f,p)
-        p.color=0xffe4bb96.toInt(); c.drawLine(-.18f,-.12f,-.43f,.23f,p)
-        box.set(-.47f,.15f,-.27f,.42f); c.drawRoundRect(box,.048f,.048f,p)
-        p.color=0xffffe5a7.toInt(); c.drawRect(-.423f,.214f,-.314f,.36f,p)
-        c.restore()
+    /** Visual-only player pose. Invalid or disabled phase uses the exact historic idle geometry. */
+    fun surveyor(c:Canvas,x:Float,y:Float,u:Float,facingLeft:Boolean,swing:Float=0f,tuck:Float=0f) {
+        val valid=swing >= -1f && swing <= 1f && tuck >= 0f && tuck <= 1f
+        val stride=if(valid) swing else 0f
+        val lift=if(valid) tuck else 0f
+        val strength=kotlin.math.abs(stride)
+        val leftShift=strength*(if(stride>0f) .026f else .073f)+lift*.012f
+        val rightShift=strength*(if(stride<0f) .026f else .073f)+lift*.012f
+        val leftLift=lift*.105f+(if(stride>0f) strength*.078f else 0f)
+        val rightLift=lift*.105f+(if(stride<0f) strength*.078f else 0f)
+        // Lantern can swing only inward from its original outer edge, with signed vertical sway.
+        val lampIn=strength*(if(stride>0f) .036f else .013f)+lift*.015f
+        val lampUp=stride*.027f+lift*.031f
+        val checkpoint=c.save()
+        try {
+            c.translate(x,y); c.scale(if(facingLeft) -u else u,u)
+            p.color=0xff1d152b.toInt()
+            box.set(-.30f+leftShift,.59f-leftLift,-.04f+leftShift,.72f-leftLift)
+            c.drawRoundRect(box,.028f,.028f,p)
+            box.set(.06f-rightShift,.59f-rightLift,.30f-rightShift,.72f-rightLift)
+            c.drawRoundRect(box,.028f,.028f,p)
+            shape.rewind(); shape.moveTo(-.15f,-.36f); shape.lineTo(.16f,-.36f); shape.lineTo(.33f,.57f)
+            shape.lineTo(-.02f,.50f); shape.lineTo(-.30f,.63f); shape.close()
+            p.color=0xff9b719d.toInt(); c.drawPath(shape,p)
+            p.color=0xffe1bdd2.toInt(); c.drawCircle(.02f,-.43f,.245f,p)
+            p.color=0xff302541.toInt(); box.set(-.01f,-.56f,.29f,-.33f); c.drawRoundRect(box,.075f,.075f,p)
+            p.color=0xfff9cd91.toInt(); c.drawRect(.10f,-.49f,.24f,-.445f,p)
+            p.color=0xffe4bb96.toInt(); c.drawLine(-.18f,-.12f,-.43f+lampIn,.23f-lampUp,p)
+            box.set(-.47f+lampIn,.15f-lampUp,-.27f+lampIn,.42f-lampUp); c.drawRoundRect(box,.048f,.048f,p)
+            p.color=0xffffe5a7.toInt(); c.drawRect(-.423f+lampIn,.214f-lampUp,-.314f+lampIn,.36f-lampUp,p)
+        } finally {
+            c.restoreToCount(checkpoint)
+        }
     }
 }
 

@@ -2604,6 +2604,11 @@ class GenesisSmoke : Instrumentation() {
         val owner=targetContext.applicationContext as Application
         owner.registerActivityLifecycleCallbacks(observer)
         try {
+            if(scenario=="surveyorStrideCanvas") {
+                runOnMainSync { verifySurveyorStride() }
+                result.putString("stream","\nSURVEYOR_STRIDE_CANVAS_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
             if(scenario=="mosskipperCanvas") {
                 runOnMainSync { verifyMosskipperPainter() }
                 result.putString("stream","\nMOSSKIPPER_CANVAS_PASS\n")

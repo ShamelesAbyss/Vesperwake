@@ -118,6 +118,9 @@ class Sandbox(val seed: Long) {
     var x = 0.5; private set
     var y = surface(0) - 1.0; private set
     private var vy = 0.0
+    /** Cosmetic observation from the last completed tick; not stored or consulted by physics. */
+    internal var groundedLastTick=false
+        private set
     private var jumpHeld = false
     var clockTicks = 0L; private set
     /** 0 at dawn, .25 at noon, .5 at dusk, .75 at midnight. */
@@ -428,9 +431,13 @@ class Sandbox(val seed: Long) {
         if (input.jump && !jumpHeld && blocked(x, y+.04)) vy = -.30
         jumpHeld = input.jump
         vy = (vy + .018).coerceAtMost(.42)
+        groundedLastTick=false
         repeat(4) {
             val step = vy / 4
-            if (!blocked(x, y + step)) y += step else vy = 0.0
+            if (!blocked(x, y + step)) y += step else {
+                if(step>0.0) groundedLastTick=true
+                vy = 0.0
+            }
         }
         if (clockTicks < Long.MAX_VALUE) clockTicks++
         if (clockTicks % HZ == 0L) regrowMossInRain()
