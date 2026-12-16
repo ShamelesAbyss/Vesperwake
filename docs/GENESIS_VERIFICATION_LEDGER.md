@@ -1,0 +1,49 @@
+# Genesis verification ledger
+
+Checkpoint: December 16, 2026, 10:28 a.m. Pacific.
+This is a record of a private development branch, not a release announcement.
+
+## Integration and qualification boundary
+
+- GitHub readback: repository **private**; `main` unchanged at
+  `07ba8ac29d82adff1b2a9da624eaaa1179876c52`; no GitHub release record.
+- Seven intentional drafts remain: #28 (side-by-side preview), #32 and #35
+  (optional Vulkan work), #43 (fold setup), #55 (actual capture checks), #61
+  (owner signing), and #64 (consolidated game). This checkpoint creates no
+  extra pull request, and does not force, merge or delete a branch.
+- `genesis/staged-verification` contains newer verified local work, based on
+  `8cb1f57f416238abdc3d5d92053dc80d7f87d00a` before this document-only checkpoint.
+  No current staging checkpoint inherits a hosted pass from an older commit.
+- The previous hosted baseline [49763354405](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/49763354405)
+  passed on older main. Six workflows for #64's exact
+  `41feffc5851e14c63b214f36832d6ba3bec3abb1` reported failure before job
+  steps. In [Android foundation](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/49850167489)
+  and [software Vulkan](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/49850167251),
+  the needed logs were unavailable. The cause was not established. Neither a
+  new deployment nor an unchanged retry is a substitute for qualifying the
+  exact intended source.
+- The official signing workflow remains separate. Current standard and
+  side-by-side builds are developer artifacts. Owner signing and release
+  publication were not attempted. Nothing here passed an on-device run of the
+  current integrated candidate. No physical Tensor, PowerVR, sound, hinge,
+  temperature, battery, or frame-rate measurement is claimed.
+
+## Executed proofs
+
+| Area | Executed evidence | Scope |
+| --- | --- | --- |
+| Expedition | Earned seed-6 camp, lamp and separate Light Kept return; natural seed −8 paired lights; seed −117 Pilot Cut and traversable save/reopen. Selected trailmark gives a bearing but does not promise a route through a wall. | Real deterministic terrain and player actions in the Kotlin host simulation. |
+| Inventory | Pilot Cut with 8,192 terrain edits can replace one edit with another while gaining two Stone, and refuses if only one fits. | Success and refusal exercise exact stock, edit ledger and save bytes. |
+| Portable saves | Earned version-3 Mossbound Pick and held jump survived copying into a vacant slot. The restored world matched 62 live ticks, including Stone mining in seven work ticks. | On-disk host save paths, not Android's system picker. |
+| Endurance | Three actual routes of 524,288 fixed ticks each; 192 byte-identical comparison points; largest test save 1,496 bytes. | Deterministic host save/reopen, not mobile real-time duration. |
+| Rain | 368,640 paired fixed ticks and 6,144 exact save snapshots; 41 matched regrowths. Regrowth used 42.3% fewer procedural height calculations within this fixture. Single-column shelter queries matched 17,442 comparisons. | [Exact host operation counts](GENESIS_RAIN_BENCH.md), not timing or frame rate. |
+| Graphics | Shared C++ tile packing tested over 4,096 byte/position combinations. Software Vulkan field atlas compared 4,096 real terrain-derived pixels with an independent oracle. | [Field atlas](GENESIS_VULKAN_HOST.md), not an Android or gameplay screenshot. The standard game still renders with Android Canvas. |
+| Audio | Authentic terrain cover and dwell-time tests drive the original rain-score transition. Synthesized audio was checked for bounded samples and reproducibility. | [Score notes](GENESIS_SCORE.md). These are not speaker recordings. |
+| APK | Standard release variant built unsigned as version `0.1.0-dev`, APK SHA-256 `0e2599fc17ee098dba21ac7f31bc120209482492479a7f1ccc014ad5e176bda0`, reproduced byte-for-byte in a fresh path. The checked build source is `586ca852d1b946dbb408fa2bf3b284b2d275657a`, before the scalar shelter change. | [Artifact and recovery notes](GENESIS_RELEASE_RECOVERY.md). This APK is not installable or publishable. |
+| Native controls | Recent standard app and instrumentation built; detached touch-stream, slider speech state, hotbar focus and camera proofs are included. Wrapper passed 41 fake-ADB cases. | [Evidence matrix](GENESIS_UI_EVIDENCE.md). No current native assertion, fold or TalkBack session ran. |
+| Release safety | Credential-free 12 signing and nine publication mock cases; actual SDK manifest checks enforce the app's private startup provider only. | No owner key, Android installation, or publication. |
+
+The next release decision requires exact-source hosted CI with jobs that
+actually run, the owner's pinned Android signature, installation and
+save/reopen on a qualifying Android target, and gameplay captures and
+integrity readback from that same APK.
