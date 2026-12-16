@@ -56,6 +56,8 @@ fun main() {
     checkNaturalEconomy()
     checkPilotCut()
     checkMiningCapacity()
+    checkRasterIndex()
+    checkLongReplay()
     checkReturnScaffold()
     checkFaultListening()
     checkBellBelow()
