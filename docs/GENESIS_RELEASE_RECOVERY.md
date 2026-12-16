@@ -145,3 +145,44 @@ The SDK confirmed four-byte alignment, the standard launcher, development
 version `0.1.0-dev`, code 1 and the same API 26–35 manifest bounds.
 Signature verification rejected it as unsigned. This result does not
 satisfy signing, a native installation, or official publication.
+
+### Rebuilding from the exact tracked Android inputs
+
+For a controlled local comparison, obtain the recursive Git tree for one
+reviewed commit. Write the JSON result into a file, and take the expected tree
+ID independently from that pinned commit. The same private source must be
+checked out locally with the tracked file modes preserved. The copy helper
+does not fetch, execute code from the manifest, or include untracked files.
+
+```sh
+python3 tools/stage_genesis_build_inputs.py TREE.json TREE_SHA SOURCE NEW_COPY_A
+python3 tools/stage_genesis_build_inputs.py TREE.json TREE_SHA SOURCE NEW_COPY_B
+(cd NEW_COPY_A && gradle --offline :app:lintRelease :app:assembleRelease)
+(cd NEW_COPY_B && gradle --offline :app:lintRelease :app:assembleRelease)
+cmp NEW_COPY_A/app/build/outputs/apk/release/app-release-unsigned.apk \
+    NEW_COPY_B/app/build/outputs/apk/release/app-release-unsigned.apk
+```
+
+Run with the pinned Gradle, JDK, SDK and dependencies already available.
+The helper checks Git blob identities and modes before creating either copy.
+It shows what the Android developer build consumed; it does not qualify
+the GitHub workflow, independently authenticate the manifest, use the owner
+key, or prove Android installation. Run its local tests with
+`(cd tools && python3 -m unittest -v test_stage_genesis_build_inputs)`.
+
+The separated signing draft also requires complete PNG decoding at capture
+and assembly. Each fresh screenshot binds its role, hash and dimensions to
+the runtime source commit and workflow run. The assembler rejects a stale
+run, duplicated or swapped role, or valid-looking file with different
+bytes. This is transport integrity, not image attestation; the installed
+app checks, exact signer, and actual scene inspection still matter.
+
+The exact material-stack checkpoint `6e8536078e8453505fdbff3c277c8cb50f9039e7`
+matched 397 tracked Android build and verifier inputs before each of two
+clean builds. Both passed release lint and assembly in separate paths. The
+standard development APKs reproduced byte-for-byte:
+`b05989b30b70665e75a556b2b0e084aae5adae2977d6b8f87eed73d8d7ef1ec8`.
+SDK readback found the expected launcher/package, four-byte alignment, code
+1, name `0.1.0-dev`, minimum 26, and target 35. The expected unsigned
+signature rejection was observed. This proof remains distinct from any
+newer source, Android install, or release qualification.
