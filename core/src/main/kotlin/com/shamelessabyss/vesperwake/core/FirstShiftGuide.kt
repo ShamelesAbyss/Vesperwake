@@ -4,7 +4,15 @@ package com.shamelessabyss.vesperwake.core
 object FirstShiftGuide {
     enum class Step { SELECT_MINE, GATHER_EARTH, PRESS_STONE, GATHER_MOSS, CRAFT_MOSSBOUND_PICK,
                       FIND_NATURAL_LUMEN, SELECT_LUMEN, PLACE_LUMEN, COMPLETE }
-    data class Objective(val step:Step,val title:String,val actionHint:String)
+    enum class Destination { WORKSHOP, FIELD_PACK, SURVEY, NONE }
+    data class Objective(val step:Step,val title:String,val actionHint:String) {
+        val destination:Destination get()=when(step) {
+            Step.PRESS_STONE,Step.CRAFT_MOSSBOUND_PICK -> Destination.WORKSHOP
+            Step.SELECT_MINE,Step.SELECT_LUMEN -> Destination.FIELD_PACK
+            Step.COMPLETE -> Destination.SURVEY
+            Step.GATHER_EARTH,Step.GATHER_MOSS,Step.FIND_NATURAL_LUMEN,Step.PLACE_LUMEN -> Destination.NONE
+        }
+    }
     private val selectMine=Objective(Step.SELECT_MINE,"Select Mine","Choose Mine before gathering materials.")
     private val earth=Objective(Step.GATHER_EARTH,"Gather Earth","Aim at exposed Earth and hold Use. If Moss covers the soil, clear one surface tile first. Press Stone needs two Earth.")
     private val stone=Objective(Step.PRESS_STONE,"Press Stone","Open the Workshop, then choose Press Stone to turn two Earth into one Stone.")

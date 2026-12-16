@@ -133,8 +133,8 @@ class MainActivity : Activity() {
                 val names=listOf(FIRST_SHIFT_TITLE)+notes.map { it.title }
                 builder.setTitle("Field journal").setItems(names.toTypedArray()) { origin,index ->
                     if(ownsModal(origin)) {
-                        val page=if(index==0) field.firstFieldShift() else notes.getOrNull(index-1)
-                        if(page!=null) showJournalNote(page)
+                        if(index==0) showFirstFieldShift()
+                        else notes.getOrNull(index-1)?.let(::showJournalNote)
                     }
                 }.setNegativeButton("Close",null)
                     .setPositiveButton("Echo · 1 lumen") { origin,_ -> if(ownsModal(origin)) field.requestEcho() }
@@ -391,6 +391,29 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun showFirstFieldShift() {
+        val owner=field
+        val (page,destination)=owner.firstFieldShift()
+        val route=when(destination) {
+            FirstShiftGuide.Destination.WORKSHOP->"Open Workshop" to Panel.WORKSHOP
+            FirstShiftGuide.Destination.FIELD_PACK->"Open Field Pack" to Panel.BACKPACK
+            FirstShiftGuide.Destination.SURVEY->"Open Survey" to Panel.SURVEY
+            FirstShiftGuide.Destination.NONE->null
+        }
+        fun canNavigate(origin:android.content.DialogInterface)=owner===field && ownsModal(origin)
+        val builder=AlertDialog.Builder(this).setTitle(page.title)
+            .setMessage(page.observed+"\n\n"+page.actionHint).setNegativeButton("Close",null)
+        if(route==null) {
+            builder.setPositiveButton("Return to journal") { origin,_-> if(canNavigate(origin)) showPanel(Panel.JOURNAL) }
+        } else {
+            builder.setNeutralButton("Return to journal") { origin,_-> if(canNavigate(origin)) showPanel(Panel.JOURNAL) }
+            builder.setPositiveButton(route.first) { origin,_-> if(canNavigate(origin)) showPanel(route.second) }
+        }
+        field.setMenuOpen(true)
+        dialog?.setOnDismissListener(null); dialog?.dismiss()
+        presentModal(builder.create(),Panel.JOURNAL)
+    }
+
     private fun showJournalNote(page:JournalPage) {
         field.setMenuOpen(true)
         dialog?.setOnDismissListener(null); dialog?.dismiss()
@@ -634,6 +657,7 @@ class MainActivity : Activity() {
 }
 
 private const val FIRST_SHIFT_TITLE = "First field shift"
+private data class FirstShiftNote(val page:JournalPage,val destination:FirstShiftGuide.Destination)
 private const val PERIOD = 16_666_667L
 private const val SEED = 237019L
 private data class Area(val cols: Int, val rows: Int, val unit: Float)
@@ -841,14 +865,15 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         announceForAccessibility(help); Toast.makeText(context,help,Toast.LENGTH_SHORT).show()
     }
     fun requestEcho() { echoRequest.set(1) }
-    fun firstFieldShift():JournalPage {
-        val frame=latest ?: return JournalPage(FIRST_SHIFT_TITLE,
-            "The field is not ready yet.", "You can open this optional note again once the world is visible.")
+    fun firstFieldShift():FirstShiftNote {
+        val frame=latest ?: return FirstShiftNote(JournalPage(FIRST_SHIFT_TITLE,
+            "The field is not ready yet.", "You can open this optional note again once the world is visible."),
+            FirstShiftGuide.Destination.NONE)
         val stock=BackpackCatalog.fromStock(frame.earth,frame.moss,frame.stone,frame.lumen,frame.upgraded)
         val next=FirstShiftGuide.read(stock,frame.guideMode,frame.survey==SurveyStep.DONE)
-        return JournalPage(FIRST_SHIFT_TITLE,
+        return FirstShiftNote(JournalPage(FIRST_SHIFT_TITLE,
             "${next.title}\nPack: Earth ${frame.earth} · Stone ${frame.stone} · Moss ${frame.moss} · Lumen ${frame.lumen}",
-            "${next.actionHint}\n\nOptional guidance. Explore in any order.")
+            "${next.actionHint}\n\nOptional guidance. Explore in any order."),next.destination)
     }
     fun journal():List<JournalPage> {
         val frame=latest

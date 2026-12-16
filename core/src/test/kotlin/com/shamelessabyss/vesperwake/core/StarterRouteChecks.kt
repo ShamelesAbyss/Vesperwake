@@ -60,8 +60,79 @@ object StarterRouteChecks {
         val replay=Sandbox.decode(bytes)
         check(replay.ownsMossboundPick && replay.isPlacedLumen(lamp.x,lamp.y) && replay.encode().contentEquals(bytes))
         milestones.add("Aim up with full ToolRay; place installed lamp at ${lamp.x},${lamp.y}; save/reopen")
-        milestones.add("Completed in ${world.clockTicks} fixed ticks; position x=${world.x}, y=${world.y}")
+        milestones.add("First light set in ${world.clockTicks} fixed ticks; position x=${world.x}, y=${world.y}")
+        returnToSurface(replay,lamp,milestones)
         return milestones
     }
+    /** A seed-specific shaft shortcut, using standard tool rays and collision-checked supports. */
+    private fun returnToSurface(world:Sandbox,lamp:ToolRay.Cell,log:MutableList<String>) {
+        check(lamp==ToolRay.Cell(-2,12) && world.isPlacedLumen(lamp.x,lamp.y))
+        val supports=ArrayList<Pair<ToolRay.Cell,Tile>>()
+        fun waitOn(floor:Int) {
+            repeat(48){ world.tick() }
+            check(kotlin.math.abs(world.y-(floor-.72))<.11) { "Expected standing on row $floor at y=${world.y}" }
+        }
+        fun raise(x:Int,floor:Int) {
+            val goal=ToolRay.Cell(x,floor-1)
+            val material=if(world.count(Tile.STONE)>0) Tile.STONE else Tile.EARTH
+            check(world.count(material)>0 && world.tile(goal.x,goal.y)==Tile.AIR)
+            // A new grounded jump; commit only the actual aim-selected cell after feet clear it.
+            var placed=false
+            repeat(30){ i ->
+                world.tick(Input(jump=i==0))
+                if(!placed && ToolRay.trace(world.x,world.y,0.0,1.0,1.0,world::tile).build==goal &&
+                    world.placementCheck(goal.x,goal.y,material)==PlacementStatus.READY) {
+                    check(world.place(goal.x,goal.y,material))
+                    placed=true
+                    supports.add(goal to material)
+                }
+            }
+            check(placed) { "Could not place collision-safe step $goal (player=${world.x},${world.y})" }
+            waitOn(floor-1)
+        }
+        fun cut(x:Int,y:Int,expected:Tile) {
+            check(world.tile(x,y)==expected)
+            val ticks=world.requiredMiningTicks(expected)
+            repeat(ticks){ i ->
+                world.tick()
+                val target=ToolRay.trace(world.x,world.y,x+.5-world.x,y+.5-world.y,1.0,world::tile).mine
+                check(target==ToolRay.Cell(x,y)) { "Exit cut target $x,$y obstructed by $target (player=${world.x},${world.y})" }
+                check(world.workMine(x,y)==if(i+1==ticks) MineResult.MINED else MineResult.WORKING)
+            }
+            check(world.tile(x,y)==Tile.AIR)
+        }
+
+        waitOn(19)
+        for(floor in 19 downTo 16) raise(-2,floor)
+
+        // Do not mine the lamp blocking the old shaft. Open enough room for the whole body.
+        cut(-1,14,Tile.STONE)
+        cut(-1,13,Tile.STONE)
+        repeat(9){ world.tick(Input(1)) }
+        check(floor(world.x).toInt()==-1)
+        waitOn(15)
+
+        for(y in 12 downTo 9) cut(-1,y,Tile.EARTH)
+        raise(-1,15)
+        raise(-1,14)
+        cut(-1,8,Tile.MOSS)
+        for(floor in 13 downTo 9) raise(-1,floor)
+
+        // Step onto intact natural moss at the same elevation, rather than just hanging in the opening.
+        repeat(9){ world.tick(Input(1)) }
+        waitOn(8)
+        check(floor(world.x).toInt()==0 && world.groundDatum(0)==8 && world.tile(0,8)==Tile.MOSS)
+        check(world.isPlacedLumen(lamp.x,lamp.y))
+        check(supports.size==11 && supports.count{it.second==Tile.STONE}==7 && supports.count{it.second==Tile.EARTH}==4)
+        val rebuilt=world.encode()
+        val reload=Sandbox.decode(rebuilt)
+        check(reload.encode().contentEquals(rebuilt) && reload.isPlacedLumen(lamp.x,lamp.y) && reload.ownsMossboundPick)
+        check(floor(reload.x).toInt()==0 && reload.tile(0,8)==Tile.MOSS)
+        check(supports.all{ (loc,tile)->reload.tile(loc.x,loc.y)==tile })
+        log.add("Climb 11 collision-checked steps (7 earned stone, 4 earned earth); cut around the original lamp")
+        log.add("Returned to natural surface (0,8) at tick ${world.clockTicks}, player x=${world.x}, y=${world.y}; installed lamp remains at -2,12")
+    }
+
 }
+
 

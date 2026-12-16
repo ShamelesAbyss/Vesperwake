@@ -1014,11 +1014,24 @@ class GenesisSmoke : Instrumentation() {
                 target("Optional guidance. Explore in any order.")
                 val held=checkNotNull(proof.get())
                 check(held.paused && held.modalRevision==frozen.modalRevision && held.tick==frozen.tick)
-                dialogAction("Return to journal"); target("Field journal")
+                val destination=when(step) {
+                    com.shamelessabyss.vesperwake.core.FirstShiftGuide.Step.GATHER_EARTH -> {
+                        for(label in listOf("Open Field Pack","Open Survey","Open Workshop")) check(find(label)==null)
+                        dialogAction("Return to journal"); target("Field journal")
+                        "Field journal"
+                    }
+                    com.shamelessabyss.vesperwake.core.FirstShiftGuide.Step.SELECT_MINE -> {
+                        check(find("Open Survey")==null && find("Open Workshop")==null)
+                        dialogAction("Open Field Pack")
+                        target("Survey stock"); target("No materials carried"); target("Equip from pack")
+                        "Field Pack"
+                    }
+                    else->error("Unexpected starter fixture step $step")
+                }
                 val returned=checkNotNull(proof.get())
                 check(returned.paused && returned.modalRevision==frozen.modalRevision && returned.tick==frozen.tick)
-                dismissDialog("Field journal","Jump")
-                val after=clock("resumed after closing the note and Journal") {
+                dismissDialog(destination,"Jump")
+                val after=clock("resumed after closing the destination panel") {
                     !it.paused && it.modalRevision>frozen.modalRevision && it.firstResumeAfter>=0L
                 }
                 check(after.firstResumeBefore==frozen.tick && after.firstResumeAfter==frozen.tick+1L)
@@ -1040,7 +1053,7 @@ class GenesisSmoke : Instrumentation() {
                 com.shamelessabyss.vesperwake.core.FirstShiftGuide.Step.SELECT_MINE)
             descriptiveView("Moss, 0 available, selected")
             requireRendered("guide left gameplay controls neutral"){it[6]==0.0 && it[7]==0.0 && it[8]==0.0}
-            checkpoint("optional-first-field-shift-follows-real-mode-without-advancing-modal-world")
+            checkpoint("optional-first-field-shift-routed-to-pack-without-equipping-or-releasing-modal")
         } finally { MenuClockProbe.detach(proof) }
     }
 

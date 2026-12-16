@@ -3,6 +3,16 @@ package com.shamelessabyss.vesperwake.core
 import kotlin.math.floor
 
 fun checkFirstShiftGuide(){
+    val workshop=setOf(FirstShiftGuide.Step.PRESS_STONE,FirstShiftGuide.Step.CRAFT_MOSSBOUND_PICK)
+    val pack=setOf(FirstShiftGuide.Step.SELECT_MINE,FirstShiftGuide.Step.SELECT_LUMEN)
+    fun expected(step:FirstShiftGuide.Step):FirstShiftGuide.Destination = when {
+        step in workshop -> FirstShiftGuide.Destination.WORKSHOP
+        step in pack -> FirstShiftGuide.Destination.FIELD_PACK
+        step==FirstShiftGuide.Step.COMPLETE -> FirstShiftGuide.Destination.SURVEY
+        else -> FirstShiftGuide.Destination.NONE
+    }
+    for(step in FirstShiftGuide.Step.entries)
+        check(FirstShiftGuide.Objective(step,"","").destination==expected(step))
     fun state(mode:Tile=Tile.AIR,e:Int=0,m:Int=0,s:Int=0,l:Int=0,p:Boolean=false,placed:Boolean=false)=
         FirstShiftGuide.read(BackpackCatalog.fromStock(e,m,s,l,p),mode,placed).step
     check(state()==FirstShiftGuide.Step.GATHER_EARTH)
@@ -21,9 +31,10 @@ fun checkFirstShiftGuide(){
     check(w.tile(col,top+5)==Tile.LUMEN)
     fun dry(mode:Tile,want:FirstShiftGuide.Step){
         val prior=w.encode(); val epoch=w.terrainEpoch
-        check(FirstShiftGuide.read(w,mode).step==want)
+        val shown=FirstShiftGuide.read(w,mode)
+        check(shown.step==want && shown.destination==expected(want))
         check(prior.contentEquals(w.encode()) && epoch==w.terrainEpoch)
-        check(FirstShiftGuide.read(Sandbox.decode(prior),mode).step==want)
+        check(FirstShiftGuide.read(Sandbox.decode(prior),mode)==shown)
     }
     repeat(20){w.tick()}
     fun mine(x:Int,y:Int) {

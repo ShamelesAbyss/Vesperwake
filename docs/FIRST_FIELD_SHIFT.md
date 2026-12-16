@@ -5,7 +5,10 @@ This guide describes the Fieldwork development branch, not a published APK.
 For a suggestion based on what you’re carrying right now, open
 **Info → Journal → First field shift**. It updates when reopened, never spends
 stock, and does not unlock or block any actions. It does not detect ore or plot
-a route. If you remove your last installed lamp, the suggestion changes again.
+a route. When the next step uses another screen, the note offers one shortcut
+to Field Pack, Workshop, or Survey. The shortcut just opens that screen; you
+still choose and confirm any action there. The suggestion changes again if you
+remove your last installed lamp.
 
 1. **Check what you're carrying.** Tap **Craft → Field Pack** or hold a
    hotbar item. A short tap selects the tool or material instead. The pack

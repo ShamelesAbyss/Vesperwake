@@ -8,7 +8,16 @@ Exact host source revision: `629e0af6165eb0f860a3941cdf5f8fb0da881d75`.
 4. **Descend.** Mine five Stone at rows 13–17, then natural Lumen at row 18. The pick reduced work to seven ticks per Stone and ten for the ore. The player moves down through the hole via normal fixed gravity, not teleportation.
 5. **Raise your light.** Aim straight up at full range and place the one earned Lumen in the ToolRay-selected AIR tile (−2,12). Installed provenance and actual light emissions are checked; the encode/decode round trip retains lamp and equipped pick byte-for-byte.
 
-The route uses 75 simulation ticks, not a claim about a player's completion time. No terrain edits/grants, save staging, privileged mining helper, or teleportation before the recorded actions. Host core only: this does not qualify Android inputs, dialogs, visuals, live enemy interruptions, or a way back out of the shaft. It intentionally ends at the first installed lamp.
+## Return with the lamp in place
+
+Validated against core checkpoint `00f746fae7049d8f7e4aca426ae2b11ab8f11d0f`, resuming from the actual encode/decode save at the end of the first descent.
+
+1. **Build up four steps.** Let the player settle on row 19. Select Stone, jump, and aim directly down. Place only once the ray selects the cell above your current footing and your body has cleared it. Land on that block before repeating. Build in column −2 through rows 18, 17, 16, and 15. Leave the lamp at (−2,12) untouched.
+2. **Cut around the lamp.** From the row-15 support, mine the adjacent Stone at (−1,14) and then (−1,13), in that order. Move one tile right into the opening; its untouched floor is row 15.
+3. **Open and climb the return column.** Mine the Earth ceiling in column −1 from rows 12 through 9. Jump-and-place two more supports to reach floor row 13. Open the exit by mining the Moss at (−1,8), then use the same jump-and-place movement to build up through rows 12, 11, 10, 9, and 8. Use carried Stone until it is exhausted, then Earth earned from this cut.
+4. **Step onto natural ground.** Move a tile right onto untouched Moss at (0,8). The placed lamp below remains where you left it. All 11 supports, the equipped Mossbound Pick, the surface position, and the installed-lamp flag survived a second byte-identical save round trip.
+
+The first descent reached the lamp after 75 fixed ticks; the return reached natural footing at tick 1,122, including deliberately long settling checkpoints. Total scaffolding cost: 7 Stone and 4 Earth, all earned along this route. These are host test timings, not expected player completion or device performance. No grant, edited starting fixture, teleport, or privileged mining call. This specific route is verified for seed 6 only; it does not independently qualify Android build gestures, live enemy avoidance, or physical hardware.
 
 Reproduce the route and independent seed-8 guide lifecycle with
 `gradle :core:checkSandbox`. The Field Pack emulator job also includes the
@@ -16,3 +25,4 @@ Reproduce the route and independent seed-8 guide lifecycle with
 navigation, and the pause/resume boundary. The Android test is separate
 from the host route and must pass on an actual emulator before claiming
 Android validation of the new Journal entry.
+
