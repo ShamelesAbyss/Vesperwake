@@ -84,7 +84,8 @@ private data class Edit(val x: Int, val y: Int, val material: Tile)
 private data class Frame(val area: Area, val left: Int, val top: Int, val cells: IntArray,
                          val x0: Double, val y0: Double, val x: Double, val y: Double,
                          val time: Long, val earth: Int, val lumen: Int, val moss: Int, val stone: Int, val recovery: Boolean,
-                         val clockTicks: Long, val day: Double, val weather: Weather)
+                         val clockTicks: Long, val day: Double, val weather: Weather,
+                         val animals: List<Sighting>, val reach: ListeningReach?)
 
 private class Field(context: Context) : View(context) {
     private val thread = ScheduledThreadPoolExecutor(1).also { it.removeOnCancelPolicy = true }
@@ -95,10 +96,16 @@ private class Field(context: Context) : View(context) {
     private var world: Sandbox? = null
     private var time = 0L
     private var savedAt = 0L
+    private var lastWildlife = Long.MIN_VALUE
+    private var lastReach = Long.MIN_VALUE
+    private var animals: List<Sighting> = emptyList()
+    private var reach: ListeningReach? = null
     private var recovery = false
     private var allowSave = true
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val form = Path()
+    private val artwork = FieldArt()
+    private var playerFacesLeft = false
     private val light = RadialGradient(0f, 0f, 2f, intArrayOf(0x99d48aff.toInt(), 0x24a960d9, 0x00a960d9), null, Shader.TileMode.CLAMP)
     private var sky: Shader? = null
     private val scale = resources.displayMetrics.density
@@ -199,7 +206,13 @@ private class Field(context: Context) : View(context) {
             previous.cells else IntArray(a.cols*a.rows) { i -> g.tile(left+i%a.cols, top+i/a.cols).ordinal }
         if (savedAt == 0L) savedAt = now
         if (now - savedAt >= 15_000_000_000L) { save(); savedAt = now }
-        latest = Frame(a,left,top,raster,x0,y0,g.x,g.y,time,g.count(Tile.EARTH),g.count(Tile.LUMEN),g.count(Tile.MOSS),g.count(Tile.STONE),recovery,g.clockTicks,g.dayPhase,g.weatherAt(floor(g.x).toInt()))
+        if (lastWildlife == Long.MIN_VALUE || g.clockTicks-lastWildlife>=12 || changed) {
+            animals=Wildlife.nearby(g); lastWildlife=g.clockTicks
+        }
+        if (lastReach == Long.MIN_VALUE || g.clockTicks-lastReach>=60 || changed) {
+            reach=g.listeningReach(floor(g.x).toInt(),floor(g.y).toInt()); lastReach=g.clockTicks
+        }
+        latest = Frame(a,left,top,raster,x0,y0,g.x,g.y,time,g.count(Tile.EARTH),g.count(Tile.LUMEN),g.count(Tile.MOSS),g.count(Tile.STONE),recovery,g.clockTicks,g.dayPhase,g.weatherAt(floor(g.x).toInt()),animals,reach)
     }
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         if (w <= 0 || h <= 0) return
@@ -226,8 +239,7 @@ private class Field(context: Context) : View(context) {
         c.drawCircle(width*.78f,height*.19f,1.72f*u,paint)
         paint.color=0xff18122f.toInt()
         c.drawCircle(width*.78f+.60f*u,height*.19f-.35f*u,1.60f*u,paint)
-        paint.color=0xffbea9e7.toInt()
-        repeat(42) { i -> c.drawCircle((i*73%157)/157f*width,(i*61%131)/131f*height*.55f,if(i%9==0) 1.4f*scale else .65f*scale,paint) }
+        artwork.stars(c,width,height,scale,(1.0-daylight*.76).toFloat())
         repeat(2) { band ->
             paint.color = if (band==0) 0xff2e2149.toInt() else 0xff3a2a53.toInt()
             form.rewind(); form.moveTo(0f,height.toFloat())
@@ -244,8 +256,8 @@ private class Field(context: Context) : View(context) {
             val ty=my+(p.top+i/p.area.cols-cy).toFloat()*u
             paint.color=colors[tile]
             c.drawRect(tx,ty,tx+u+1,ty+u+1,paint)
-            paint.color=if(tile==1) 0xff80b58b.toInt() else 0x338f80bb
-            c.drawLine(tx,ty+1,tx+u,ty+1,paint)
+            artwork.tileDetails(c,p.left+i%p.area.cols,p.top+i/p.area.cols,tile,tx,ty,u,
+                i<p.area.cols || p.cells[i-p.area.cols]==0)
         }
         if (p.weather == Weather.RAIN) {
             paint.color=0x668cbbde
@@ -275,14 +287,32 @@ private class Field(context: Context) : View(context) {
             form.rewind(); form.moveTo(0f,-.39f); form.lineTo(.22f,.01f); form.lineTo(-.10f,.34f); form.lineTo(-.24f,-.04f); form.close()
             c.drawPath(form,paint); c.restore()
         }
-        paint.color=0xffe9bde5.toInt()
-        c.drawRoundRect(mx-.26f*u,my-.64f*u,mx+.26f*u,my+.5f*u,.13f*u,.13f*u,paint)
-        paint.color=0xff271d3b.toInt(); c.drawCircle(mx+.11f*u,my-.22f*u,.10f*u,paint)
-        paint.color=0xffffdbad.toInt(); c.drawCircle(mx-.36f*u,my+.13f*u,.11f*u,paint)
+        for (animal in p.animals) {
+            val x=mx+(animal.x+.5-cx).toFloat()*u
+            val y=my+(animal.ground-cy).toFloat()*u
+            if(x < -u || x > width+u || y < -u || y > height+u) continue
+            if(animal.species==Species.MOSSKIPPER) {
+                paint.color=0xff8dc7ae.toInt()
+                c.drawOval(x-.33f*u,y-.29f*u,x+.25f*u,y-.06f*u,paint)
+                c.drawCircle(x+.22f*u,y-.23f*u,.12f*u,paint)
+                paint.color=0xffe7ffee.toInt()
+                c.drawCircle(x+.25f*u,y-.25f*u,.033f*u,paint)
+            } else {
+                paint.color=if(animal.intent==Intent.WARN) 0xfff0a47e.toInt() else 0xffa594e7.toInt()
+                form.rewind(); form.moveTo(x-.39f*u,y-.03f*u); form.lineTo(x-.22f*u,y-.44f*u)
+                form.lineTo(x+.17f*u,y-.55f*u); form.lineTo(x+.40f*u,y-.03f*u); form.close()
+                c.drawPath(form,paint)
+                paint.color=0xff312741.toInt()
+                c.drawCircle(x+.23f*u,y-.19f*u,.06f*u,paint)
+            }
+        }
+        if(p.x != p.x0) playerFacesLeft=p.x<p.x0
+        artwork.surveyor(c,mx,my,u,playerFacesLeft)
         paint.color=0xfff9eafa.toInt(); paint.textSize=14*scale
         val modeLabel = when(mode) { Tile.AIR -> "Mine"; Tile.LUMEN -> "Build light"; Tile.STONE -> "Build stone"; else -> "Build earth" }
         c.drawText("Vesperwake · Earth ${p.earth} · Lumen ${p.lumen}",10*scale,20*scale,paint)
         c.drawText(if(p.recovery) "Save unavailable. Existing file kept." else "$modeLabel · Moss ${p.moss} · Stone ${p.stone} · ${if (p.weather==Weather.RAIN) "Rain" else "Clear"}",10*scale,40*scale,paint)
+        p.reach?.let { c.drawText("Listening Reaches · lumen " + if(it.lightX < p.x) "west" else "east",10*scale,60*scale,paint) }
     }
     override fun onTouchEvent(e: MotionEvent): Boolean {
         if(e.actionMasked==MotionEvent.ACTION_UP) {
