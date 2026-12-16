@@ -36,7 +36,7 @@ internal fun Instrumentation.qualifySteppePixels() {
     val terrain=checkNotNull(StrataWindow().sample(world,130,10))
     fun variant(x:Int):Int=SteppeSurface.variant(x,4,terrain.elevation(x-terrain.first),
         world.tile(x,4)==Tile.MOSS,world.tile(x,3)==Tile.AIR)
-    check(variant(131)==1 && variant(132)==-1 && variant(138)==0)
+    check(variant(131)==1 && variant(130)==-1 && variant(138)==0)
     FileChannel.open(store.toPath(),CREATE_NEW,WRITE).use { out ->
         val encoded=ByteBuffer.wrap(source)
         while(encoded.hasRemaining()) check(out.write(encoded)>0)
@@ -116,9 +116,9 @@ internal fun Instrumentation.qualifySteppePixels() {
                 }
                 return samples
             }
-            val tuft=count(131); val bare=count(132)
-            File(targetContext.filesDir,"genesis-steppe-pixels.txt").writeText("positive131=$tuft negative132=$bare frame=$frame\n")
-            check(tuft>=3 && bare==0) { "Actual Steppe pixels mismatch; positive131=$tuft negative132=$bare" }
+            val tuft=count(131); val bare=count(130)
+            File(targetContext.filesDir,"genesis-steppe-pixels.txt").writeText("positive131=$tuft negative130=$bare frame=$frame\n")
+            check(tuft>=3 && bare==0) { "Actual Steppe pixels mismatch; positive131=$tuft negative130=$bare" }
         } finally { capture.recycle() }
     } finally {
         runOnMainSync { field?.setTag(R.id.vesper_steppe_pixel_probe,null) }
