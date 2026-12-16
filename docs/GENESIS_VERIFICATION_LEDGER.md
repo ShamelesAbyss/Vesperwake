@@ -78,3 +78,14 @@ To generate the SVG from the same preview source:
 ```sh
 gradle --offline :core:livingStrataMap --args="42 /tmp/living-gallery-seed42-preview.svg"
 ```
+
+An independently anchored fixture does find a reversible route: Tiny seed 3,
+the west-facing mouth at preview X 179, searched in a fully inside 41×33
+rectangle. The exposed Lumen at (143,24) is reachable from the outside footing
+(180,4) by 37 geometric steps each way under SHORT_STEP; the stricter
+LEVEL_ONLY control cannot leave. Every sampled footing and head clearance
+was checked, the reverse route is exact, and maximum vertical change per step
+is one tile. A separate negative control flags an entire crop as out of bounds
+when the intended mouth falls outside Tiny, before any Tiny-plan sampling.
+This does not change gallery generation, legacy save bytes, or native player
+movement. The developer image above is seed 42, not an image of this route.

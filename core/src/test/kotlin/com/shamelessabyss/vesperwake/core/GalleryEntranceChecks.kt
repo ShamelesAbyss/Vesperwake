@@ -35,5 +35,6 @@ fun main() {
             compared++
         }
     }
+    checkTinyMirroredGalleryReturn()
     println("ENTRANCE_POLICY_PASS: $compared unchanged V1 cells; intended entrance returns, inland approach still one-way")
 }
