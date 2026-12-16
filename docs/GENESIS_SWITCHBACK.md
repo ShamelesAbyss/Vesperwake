@@ -1,0 +1,30 @@
+# Switchback Step: three-Stone construction
+
+A Switchback Step places a lower tread at the chosen tile and a higher tread
+one column to the side. The high side is a two-block stack. It uses exactly
+three carried Stone. No new tile, item instance, save field, generated
+terrain rule, or change to Camp or Pilot Cut is involved.
+
+The world preflights all three editable, reachable, empty cells. Both bases
+need support, each tread needs two cells of headroom, and none can intersect
+the player. It computes the net canonical journal change before spending.
+Restoring natural Stone removes its edit before adding new entries. Success
+changes the terrain epoch once; refusal changes neither stock nor terrain.
+
+In the host route, pristine seed −117 earned the needed Stone through
+aimed mining. One previously mined natural Stone was restored canonically.
+The player then reached both treads and returned to the original floor;
+reopening the save preserved the structure and the scripted landings exactly.
+Mirror, occupied/unsupported/headroom, body, insufficient stock, world edge,
+and journal-limit checks have separate controls. Saturated stock and edit
+tests construct their bounded fixtures explicitly; the positive route
+does not grant stock or transplant a player pose.
+
+A preview is not a transaction. The bounded one-shot lease matches the drawn
+three-cell footprint, mode, controls, pane, and fixed-tick age before
+allowing a worker to attempt exactly that target. It cannot place a block on
+its own. The detached Canvas painter draws all three cells in the supplied
+playable rectangle or none. Its native bitmap proof compiled; it has not run
+on Android. At this checkpoint the new Fieldwork action and Use wiring are
+still being integrated, and no route or device-performance guarantee is
+made by the preview.

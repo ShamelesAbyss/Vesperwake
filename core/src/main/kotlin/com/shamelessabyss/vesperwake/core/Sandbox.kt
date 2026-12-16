@@ -9,6 +9,7 @@ enum class Weather { CLEAR, RAIN }
 enum class Tile { AIR, MOSS, EARTH, STONE, LUMEN, BEDROCK }
 enum class LumenOrigin { NATURAL_ORE, INSTALLED_LAMP }
 enum class PlacementStatus { READY, INVALID_MATERIAL, OUT_OF_REACH, NO_STOCK, OCCUPIED, BODY_OVERLAP, EDIT_LIMIT }
+enum class SwitchbackStatus { READY, INVALID_DIRECTION, OUT_OF_REACH, NEEDS_STONE, OCCUPIED, UNSUPPORTED, HEADROOM, BODY_OVERLAP, EDIT_LIMIT }
 enum class CampBuildStatus { READY, OUT_OF_REACH, NEEDS_MATERIALS, OCCUPIED, EXCAVATED, UNSUPPORTED, BODY_OVERLAP, EDIT_LIMIT }
 /** One deliberate attempt; never infer a committed placement from a reticle preview. */
 sealed interface PlacementResult {
@@ -50,6 +51,7 @@ enum class Recipe(val output: Tile, val units: Int) {
 /** Tiles are sampled on demand; immutable seed plus a bounded edit journal owns terrain state. */
 class Sandbox(val seed: Long) {
     companion object {
+        const val SWITCHBACK_STONE_COST = 3
         const val HZ = 60
         const val MAX_EDITS = 8192
         const val DAY_TICKS = 14_400L
@@ -314,6 +316,49 @@ class Sandbox(val seed: Long) {
         edits[key(tx,ty)]==Tile.STONE && edits[key(tx+1,ty)]==Tile.MOSS &&
         natural(tx,ty)==Tile.AIR && natural(tx+1,ty)==Tile.AIR &&
         campFooting(tx,ty+1) && campFooting(tx+1,ty+1)
+    /** Preview one supported two-tread Stone step; the actual build rechecks before committing. */
+    fun switchbackCheck(x0:Int,y0:Int,direction:Int):SwitchbackStatus {
+        if(direction!=1 && direction!=-1) return SwitchbackStatus.INVALID_DIRECTION
+        if(!reachable(x0,y0)) return SwitchbackStatus.OUT_OF_REACH
+        val riseX=x0+direction
+        if(!reachable(riseX,y0) || !reachable(riseX,y0-1)) return SwitchbackStatus.OUT_OF_REACH
+        if(count(Tile.STONE)<SWITCHBACK_STONE_COST) return SwitchbackStatus.NEEDS_STONE
+        if(tile(x0,y0)!=Tile.AIR || tile(riseX,y0)!=Tile.AIR || tile(riseX,y0-1)!=Tile.AIR)
+            return SwitchbackStatus.OCCUPIED
+        if(!campFooting(x0,y0+1) || !campFooting(riseX,y0+1)) return SwitchbackStatus.UNSUPPORTED
+        if(tile(x0,y0-1)!=Tile.AIR || tile(x0,y0-2)!=Tile.AIR ||
+            tile(riseX,y0-2)!=Tile.AIR || tile(riseX,y0-3)!=Tile.AIR)
+            return SwitchbackStatus.HEADROOM
+        fun overlaps(tx:Int,ty:Int)=tx+1>x-.28 && tx<x+.28 && ty+1>y-.72 && ty<y+.72
+        if(overlaps(x0,y0) || overlaps(riseX,y0) || overlaps(riseX,y0-1))
+            return SwitchbackStatus.BODY_OVERLAP
+        fun changeInEdits(tx:Int,ty:Int):Int =
+            (if(natural(tx,ty)==Tile.STONE) 0 else 1)-(if(edits.containsKey(key(tx,ty))) 1 else 0)
+        val finalCount=edits.size+changeInEdits(x0,y0)+changeInEdits(riseX,y0)+changeInEdits(riseX,y0-1)
+        return if(finalCount<=MAX_EDITS) SwitchbackStatus.READY else SwitchbackStatus.EDIT_LIMIT
+    }
+
+    /** A committed step costs three Stone and changes the terrain epoch exactly once. */
+    fun buildSwitchbackStep(x0:Int,y0:Int,direction:Int):Boolean {
+        if(switchbackCheck(x0,y0,direction)!=SwitchbackStatus.READY) return false
+        val riseX=x0+direction
+        val lowerKey=key(x0,y0); val highBaseKey=key(riseX,y0); val highKey=key(riseX,y0-1)
+        val restoreLower=natural(x0,y0)==Tile.STONE
+        val restoreHighBase=natural(riseX,y0)==Tile.STONE
+        val restoreHigh=natural(riseX,y0-1)==Tile.STONE
+        // Restore first so even the transient journal does not cross its admitted final bound.
+        if(restoreLower) edits.remove(lowerKey)
+        if(restoreHighBase) edits.remove(highBaseKey)
+        if(restoreHigh) edits.remove(highKey)
+        // The preflight targets only AIR, so neither direction changes the lamp count.
+        if(!restoreLower) edits[lowerKey]=Tile.STONE
+        if(!restoreHighBase) edits[highBaseKey]=Tile.STONE
+        if(!restoreHigh) edits[highKey]=Tile.STONE
+        inventory[Tile.STONE.ordinal]-=SWITCHBACK_STONE_COST
+        terrainEpoch++
+        return true
+    }
+
     fun canRestAtCamp(tx:Int,ty:Int):Boolean {
         if(!isCamp(tx,ty) || !blocked(x,y+.04)) return false
         val dx=x-(tx+1.0); val dy=y-(ty+.28)
