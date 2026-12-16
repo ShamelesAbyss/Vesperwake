@@ -33,6 +33,7 @@ class MainActivity : Activity() {
     private lateinit var hardware:ExternalControls
     private lateinit var hotbar:Hotbar
     private var stock=Stock()
+    private var trackedRecipe:BackpackCatalog.Plan?=null
     private val surveyExhibit by lazy(LazyThreadSafetyMode.NONE) { SurveyTableExhibit.read() }
 
     private fun showPanel(next: Panel) {
@@ -55,14 +56,15 @@ class MainActivity : Activity() {
                     Tile.STONE->HotbarGlyph.STONE; Tile.LUMEN->HotbarGlyph.LUMEN; else->HotbarGlyph.PICK
                 }
                 val pack=FieldPack.read(PackSnapshot(stock.earth,stock.moss,stock.stone,stock.lumen,stock.pick,glyph))
-                val body=ScrollView(builder.context).apply { addView(FieldPackContents(builder.context,pack)) }
+                val tracked=trackedRecipe?.let { RecipeTracker.read(backpackCatalog(),it) }
+                val body=ScrollView(builder.context).apply { addView(FieldPackContents(builder.context,pack,tracked)) }
                 builder.setTitle(FieldPack.TITLE).setView(body).setNegativeButton("Close",null)
                     .setNeutralButton("Equip from pack") { origin,_-> if(ownsModal(origin)) showPackEquip() }
                     .setPositiveButton("Workshop") { origin,_-> if(ownsModal(origin)) showPanel(Panel.WORKSHOP) }
             }
             Panel.WORKSHOP -> {
                 field.resetControl()
-                val snapshot=BackpackCatalog.fromStock(stock.earth,stock.moss,stock.stone,stock.lumen,stock.pick)
+                val snapshot=backpackCatalog()
                 val owner=field
                 val body=workshopContent(builder.context,snapshot) { plan,amount ->
                     val source=workshopSource
@@ -72,7 +74,10 @@ class MainActivity : Activity() {
                     }
                 }
                 builder.setTitle("Workshop").setView(body).setNegativeButton("Close",null)
-                    .setNeutralButton(FieldPack.TITLE) { _,_-> showPanel(Panel.BACKPACK) }
+                    .setNeutralButton(FieldPack.TITLE) { origin,_-> if(ownsModal(origin)) showPanel(Panel.BACKPACK) }
+                    .setPositiveButton(if(trackedRecipe==null) "Track recipe" else "Change tracked recipe") { origin,_->
+                        if(ownsModal(origin)) showRecipeTracking()
+                    }
             }
             Panel.CRAFT -> builder.setTitle("Fieldwork").setItems(arrayOf(
                 "Press stone: 2 earth → 1 stone", "Kindle lumen: 1 moss + 1 stone + 1 lumen → 2 lumen",
@@ -155,6 +160,26 @@ class MainActivity : Activity() {
             }
         }
     }
+    private fun backpackCatalog()=BackpackCatalog.fromStock(stock.earth,stock.moss,stock.stone,stock.lumen,stock.pick)
+
+    private fun showRecipeTracking() {
+        val owner=field
+        val chooser=recipeTrackingDialog(
+            this,
+            trackedRecipe,
+            owns={ origin -> owner===field && ownsModal(origin) },
+            apply={ plan ->
+                trackedRecipe=plan
+                showPanel(Panel.BACKPACK)
+            },
+            cancel={ showPanel(Panel.WORKSHOP) }
+        )
+        dialog?.setOnDismissListener(null); dialog?.dismiss()
+        // An in-progress choice is intentionally lost on screen/world recreation.
+        presentModal(chooser,Panel.WORKSHOP)
+        chooser.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled=false
+    }
+
     /** A confirmed mode change only; no inventory or world mutation. */
     private fun showPackEquip() {
         val owner=field
@@ -613,7 +638,7 @@ private enum class CampAction { BUILD,REST,PILOT,PROSPECT,BELL }
 private data class CampRequest(val aim:MobileIntent,val action:CampAction,val generation:Long)
 private data class Look(val x:Float=0f,val y:Float=0f)
 private data class MenuGate(val open:Boolean=false,val revision:Long=0L)
-private data class Frame(val area: Area, val left: Int, val top: Int, val cells: IntArray, val index:RasterIndex, val revealedOre:BooleanArray,
+private data class Frame(val area: Area, val left: Int, val top: Int, val cells: IntArray, val index:RasterIndex, val oreAppearance:ByteArray,
                          val x0: Double, val y0: Double, val x: Double, val y: Double,
                          val time: Long, val earth: Int, val lumen: Int, val moss: Int, val stone: Int, val saveNotice: String?,
                          val clockTicks: Long, val day: Double, val weather: Weather,
@@ -743,6 +768,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val artwork = FieldArt()
     private val fieldStatus=FieldStatusPainter()
     private val steppeTufts=SteppeSplinterPainter()
+    private val installedLamps=InstalledLampPainter()
     private val wickReeds=WickReedPainter()
     private val steppeProbeOrigin=if(BuildConfig.DEBUG) IntArray(2) else null
     private var playerFacesLeft = false
@@ -1162,11 +1188,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         }
         val rasterIndex=if(previous?.cells===raster) previous.index else RasterIndex.build(raster,a.cols,a.rows)
         val lit=caveLight.sample(g,left,top,a.cols,a.rows)
-        val oreVisible=if(raster === previous?.cells && lit === previous.lights) previous.revealedOre else {
-            BooleanArray(raster.size).also { visible ->
+        val oreAppearance=if(raster === previous?.cells && lit === previous.lights) previous.oreAppearance else {
+            ByteArray(raster.size).also { appearance ->
                 for (ore in 0 until rasterIndex.oreCount) {
                     val i=rasterIndex.oreIndex(ore)
-                    visible[i]=OreVisibility.glyph(g,lit,left+i%a.cols,top+i/a.cols)
+                    appearance[i]=OreVisibility.appearance(g,lit,left+i%a.cols,top+i/a.cols)
                 }
             }
         }
@@ -1189,7 +1215,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         }
         val mood=Moonwake.from(phase,weather)
         if(mood!=lastScore) { lastScore=mood; post { score(mood) } }
-        latest = Frame(a,left,top,raster,rasterIndex,oreVisible,x0,y0,g.x,g.y,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,phase,weather,animals,reach,g.ownsMossboundPick,dig,
+        latest = Frame(a,left,top,raster,rasterIndex,oreAppearance,x0,y0,g.x,g.y,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,phase,weather,animals,reach,g.ownsMossboundPick,dig,
             if(required>0) g.miningProgress.toFloat()/required else 0f,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,g.currentSurveyStep(),trailSnapshot,if(trailSnapshot.isEmpty()) null else trailmarks.route(g),surveyLine,camps,echoMark,camera,landmark,moths,strataWindow.sample(g,left,a.cols),twoLights.page,mineNotice,seamFace,bellBelow.view.takeIf { bellBelow.active || g.clockTicks<bellNoticeUntil })
     }
     fun applyProfile(profile:ControlProfile) {
@@ -1347,7 +1373,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val visibleStrata=p.strata?.takeIf { it.first==p.left && it.columns==p.area.cols }
         for(i in p.cells.indices) {
             val actual=p.cells[i]
-            val tile=if(actual==Tile.LUMEN.ordinal && !p.revealedOre[i]) Tile.STONE.ordinal else actual
+            val tile=if(actual==Tile.LUMEN.ordinal && p.oreAppearance[i]==OreVisibility.HIDDEN) Tile.STONE.ordinal else actual
             val wx=p.left+i%p.area.cols; val wy=p.top+i/p.area.cols
             val intensity=p.lights?.at(wx,wy) ?: 0
             val tx=mx+(p.left+i%p.area.cols-cx).toFloat()*u
@@ -1402,12 +1428,13 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 if(p.index.rainReaches(ix,iy)) c.drawLine(rx,ry,rx-3*scale,ry+12*scale,paint)
             }
         }
-        // Fluorescent veins mark actual sources, while propagation is from the simulation snapshot.
+        // Retain natural crystal marks and draw fitted lamps only for installed tiles from the worker.
         for(vein in 0 until p.index.oreCount) {
             val i=p.index.oreIndex(vein)
-            if(!p.revealedOre[i]) continue
+            if(p.oreAppearance[i]==OreVisibility.HIDDEN) continue
             val tx=mx+(p.left+i%p.area.cols+.5-cx).toFloat()*u
             val ty=my+(p.top+i/p.area.cols+.5-cy).toFloat()*u
+            if(p.oreAppearance[i]==OreVisibility.INSTALLED && installedLamps.draw(c,tx,ty,u)) continue
             c.save(); c.translate(tx,ty); c.scale(u,u)
             paint.color=0xffe4a3ff.toInt()
             form.rewind(); form.moveTo(0f,-.39f); form.lineTo(.22f,.01f); form.lineTo(-.10f,.34f); form.lineTo(-.24f,-.04f); form.close()

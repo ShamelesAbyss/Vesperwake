@@ -36,13 +36,20 @@ fun checkBeaconBearing() {
         s.tick()
     }
     check(restored && s.tile(col,top+5)==Tile.LUMEN && !s.isPlacedLumen(col,top+5) && BeaconBearing.sample(s)==null)
+    fun appearance(world:Sandbox,x:Int,y:Int):Byte =
+        OreVisibility.appearance(world,CaveLight.sample(world,x-1,y-1,3,3),x,y)
+    check(appearance(s,col,top+5)==OreVisibility.NATURAL)
     repeat(20){s.tick()}
     mine(col,top+5); repeat(20){s.tick()}
     val up=checkNotNull(ToolRay.trace(s.x,s.y,0.0,-1.0,1.0,s::tile).build)
     check(s.place(up.x,up.y,Tile.LUMEN) && s.isPlacedLumen(up.x,up.y))
     val raw=s.encode(); val live=checkNotNull(BeaconBearing.sample(s))
     check(live.across==BeaconBearing.Across.SAME_COLUMN && live.depth==BeaconBearing.Depth.ABOVE)
-    check(BeaconBearing.sample(Sandbox.decode(raw))==live && s.encode().contentEquals(raw))
+    val reopened=Sandbox.decode(raw)
+    check(BeaconBearing.sample(reopened)==live && s.encode().contentEquals(raw))
+    check(appearance(s,up.x,up.y)==OreVisibility.INSTALLED)
+    check(appearance(reopened,up.x,up.y)==OreVisibility.INSTALLED)
     mine(up.x,up.y); check(BeaconBearing.sample(s)==null)
+    check(appearance(s,up.x,up.y)==OreVisibility.HIDDEN)
     println("Beacon bearing: 313-query bound, natural restoration excluded, earned placement/reload/removal passed")
 }

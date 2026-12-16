@@ -18,12 +18,17 @@ This guide describes the Fieldwork development branch, not a published APK.
    some recipes are unavailable; turn it off to see ingredients again.
    With a keyboard or D-pad the quantity buttons
    do not move focus to Craft when they reach their limits.
-4. **Bring your first Lumen home.** Kindle Lumen needs one Lumen, one Moss
+4. **Keep a short ingredient list.** In Workshop, select **Track recipe**,
+   choose one recipe, and press **Apply tracking**. Reopen Field Pack to
+   see what you still need. The choice lasts until the activity or world
+   reloads. It never crafts or reserves stock.
+5. **Bring your first Lumen home.** Kindle Lumen needs one Lumen, one Moss
    and one Stone to start. It returns two Lumen: a net gain of one. It
-   cannot create your first Lumen. If you place Lumen as a light, **Survey**
+   cannot create your first Lumen. A lamp you install gets a squared
+   fitting instead of the natural crystal shape. **Survey**
    can show its rough bearing nearby. The bearing is not a safe route,
    line-of-sight claim or detector for natural veins.
-5. **Upgrade the pick when you're ready.** One Moss and two Stone make
+6. **Upgrade the pick when you're ready.** One Moss and two Stone make
    the Mossbound Pick. You craft it once; it replaces the starter pick
    automatically in Mine mode.
 

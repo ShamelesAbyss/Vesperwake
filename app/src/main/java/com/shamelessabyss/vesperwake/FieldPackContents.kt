@@ -8,11 +8,13 @@ import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.view.ViewCompat
+import com.shamelessabyss.vesperwake.core.BackpackCatalog
+import com.shamelessabyss.vesperwake.core.RecipeTracker
 import com.shamelessabyss.vesperwake.core.FieldPack
 import com.shamelessabyss.vesperwake.core.HotbarGlyph
 
 /** Read-only contents for the modal owner. No click, quantity mutation, routing or capacity claims. */
-internal class FieldPackContents(context:Context,pack:FieldPack):LinearLayout(context) {
+internal class FieldPackContents(context:Context,pack:FieldPack,tracked:RecipeTracker.View?=null):LinearLayout(context) {
     private val painter=HotbarGlyphPainter()
     private val ink=0xfff2e9f8.toInt()
     private val soft=0xffd5c3e5.toInt()
@@ -21,6 +23,7 @@ internal class FieldPackContents(context:Context,pack:FieldPack):LinearLayout(co
     init {
         orientation=VERTICAL
         setPadding(dp(14),dp(4),dp(14),dp(12))
+        if(tracked!=null) trackedRecipe(tracked)
         section(FieldPack.MATERIALS)
         if(pack.materials.isEmpty()) addView(label(FieldPack.EMPTY,14f,soft))
         for(item in pack.materials) addView(row(item.glyph,item.count.toString(),item.note,item.spoken,item.selected))
@@ -31,6 +34,23 @@ internal class FieldPackContents(context:Context,pack:FieldPack):LinearLayout(co
         } else {
             addView(label("No crafted tools carried.",14f,soft))
         }
+    }
+
+    private fun trackedRecipe(item:RecipeTracker.View) {
+        section("Tracking: "+trackedRecipeLabel(item.plan))
+        val missing=item.missingIngredients.joinToString(", ") {
+            "${it.missing} ${it.tile.name.lowercase()}"
+        }
+        val summary=when(item.observedStatus) {
+            BackpackCatalog.Status.READY->"Ingredients currently on hand."
+            BackpackCatalog.Status.NEEDS_INGREDIENTS->"Still needed: $missing."
+            BackpackCatalog.Status.ALREADY_OWNED->"Already owned."
+            BackpackCatalog.Status.OUTPUT_STACK_FULL->"Output stack is full."
+        }
+        val inputs=item.ingredients.joinToString(" · ") {
+            "${it.tile.name.lowercase().replaceFirstChar{ ch -> ch.uppercase() }} ${it.held}/${it.required}"
+        }
+        addView(label(listOf(inputs,summary).filter(String::isNotEmpty).joinToString("\n"),14f,soft))
     }
 
     private fun label(string:String,size:Float,color:Int)=TextView(context).apply {

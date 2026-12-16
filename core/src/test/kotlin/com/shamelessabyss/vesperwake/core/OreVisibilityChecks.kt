@@ -23,5 +23,11 @@ fun main() {
     check(!OreVisibility.shown(2,0,false,{x,y->if(x==3&&y==-1) air else if(x==2&&y==0) lumen else stone},
         {_,_->true},{_,_->true}))
     check(!OreVisibility.shown(Int.MAX_VALUE,0,true,{_,_->error("out of bounds")},{_,_->true},{_,_->true}))
+    fun appearance(placed:Boolean,exposed:Boolean)=OreVisibility.classify(2,0,placed,tile,
+        { x,y -> exposed && x==3 && y==0 },{_,_->false})
+    check(appearance(placed=false,exposed=false)==OreVisibility.HIDDEN)
+    check(appearance(placed=false,exposed=true)==OreVisibility.NATURAL)
+    check(appearance(placed=true,exposed=false)==OreVisibility.INSTALLED)
+    check(OreVisibility.classify(1,0,true,tile,{_,_->true},{_,_->true})==OreVisibility.HIDDEN)
     println("ORE_VISIBILITY_PASS: blocked natural ore is camouflaged; placed, open and newly lit faces behave distinctly")
 }

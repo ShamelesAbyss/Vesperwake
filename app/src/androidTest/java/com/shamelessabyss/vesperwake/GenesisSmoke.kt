@@ -919,6 +919,53 @@ class GenesisSmoke : Instrumentation() {
         } finally { MenuClockProbe.detach(proof) }
     }
 
+    private fun verifyRecipeTracking() {
+        val proof=java.util.concurrent.atomic.AtomicReference<MenuClockObservation>()
+        MenuClockProbe.attach(proof)
+        try {
+            launch(); button("Jump"); waitForStableDock()
+            touch("Craft"); target("Fieldwork")
+            val limit=SystemClock.uptimeMillis()+5_000L
+            while(proof.get()?.paused!=true && SystemClock.uptimeMillis()<limit) SystemClock.sleep(40L)
+            val frozen=checkNotNull(proof.get())
+            check(frozen.paused)
+            fun stillFrozen() {
+                val now=checkNotNull(proof.get())
+                check(now.paused && now.tick==frozen.tick && now.modalRevision==frozen.modalRevision)
+            }
+            dialogAction("Field Pack"); target("No materials carried")
+            dialogAction("Workshop"); target("Earth 0/2")
+            fun openTrack(label:String) {
+                dialogAction(label)
+                target("Recipe tracking")
+                check(!target("Apply tracking").isEnabled)
+            }
+            openTrack("Track recipe")
+            dialogAction("Press Stone")
+            dialogAction("Cancel"); target("Earth 0/2")
+            openTrack("Track recipe")
+            target("No tracked recipe · Current")
+            dialogAction("Press Stone")
+            dialogAction("Apply tracking")
+            target("Tracking: Press Stone")
+            target("Still needed: 2 earth.")
+            target("No materials carried")
+            stillFrozen()
+            dialogAction("Workshop"); target("Earth 0/2")
+            openTrack("Change tracked recipe")
+            target("Press Stone · Current")
+            dialogAction("No tracked recipe")
+            dialogAction("Apply tracking")
+            target("No materials carried")
+            check(find("Tracking: Press Stone")==null)
+            stillFrozen()
+            dismissDialog("Field Pack","Jump")
+            descriptiveView("Earth, 0 available")
+            descriptiveView("Stone, 0 available")
+            checkpoint("native-recipe-tracker-choose-cancel-clear-without-craft")
+        } finally { MenuClockProbe.detach(proof) }
+    }
+
     private fun verifyPackQuietAndThumbs() {
         val proof=java.util.concurrent.atomic.AtomicReference<MenuClockObservation>()
         MenuClockProbe.attach(proof)
@@ -1071,6 +1118,11 @@ class GenesisSmoke : Instrumentation() {
                 result.putString("stream","\nSTEPPE_TUFT_PIXEL_PROOF_PASS\n")
                 finish(Activity.RESULT_OK,result); return
             }
+            if(scenario=="recipeTracking") {
+                verifyRecipeTracking()
+                result.putString("stream","\nRECIPE_TRACKING_SMOKE_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
             if(scenario=="packEquip") {
                 verifyPackEquip()
                 result.putString("stream","\nPACK_EQUIP_SMOKE_PASS\n")
@@ -1148,6 +1200,11 @@ class GenesisSmoke : Instrumentation() {
             if(scenario=="optionalInput") {
                 verifyOptionalInput()
                 result.putString("stream","\nOPTIONAL_INPUT_SMOKE_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="installedLamp") {
+                qualifyInstalledLampNative()
+                result.putString("stream","\nINSTALLED_LAMP_NATIVE_SMOKE_PASS\n")
                 finish(Activity.RESULT_OK,result); return
             }
             if(scenario=="windwardApron") {
