@@ -1,0 +1,7 @@
+# Isolated Vulkan frame diagnostic
+
+Default gameplay is hardware-accelerated Android Canvas. This branch adds a separately gated developer check, not a renderer replacement. Build `gradle -PvesperWsiPreview=true :app:assembleDebug` and open **Info → Vulkan frame**. The Activity is private to the app, runs in a distinct process and does not open the world save. The release variant is disabled whenever this flag is enabled. Without the flag, neither the preview Activity nor its Vulkan library is packaged.
+
+A separate Android job must observe a successful queue present, a consumed TextureView buffer, and a screenshot region containing the expected uniform violet before claiming Android presentation. An unsupported system or missing buffer leaves a real failure artifact, not a positive result. A passed emulator result still does not show Vulkan gameplay performance, physical Tensor timings, or frame pacing.
+
+The UI never waits for driver teardown. The sole preview worker owns any detached SurfaceTexture until native retirement. A temporarily wedged driver can delay that worker; Back still returns to the Canvas game. Driver waits cannot be bounded merely by destroying in-flight fences. See the [Android TextureView ownership rules](https://developer.android.com/reference/android/view/TextureView.SurfaceTextureListener) and [Vulkan acquire synchronization](https://docs.vulkan.org/refpages/latest/refpages/source/vkAcquireNextImageKHR.html).

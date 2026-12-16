@@ -1,8 +1,20 @@
 plugins { id("com.android.application"); kotlin("android") }
 val enableVulkanProbe = providers.gradleProperty("vesperVulkanProbe").map(String::toBoolean).orElse(false).get()
+val enableWsi = providers.gradleProperty("vesperWsiPreview").map(String::toBoolean).orElse(false).get()
+androidComponents {
+    // Explicitly no preview-enabled release variant.
+    beforeVariants(selector().withBuildType("release")) { if (enableWsi) it.enable = false }
+}
 android {
     buildFeatures { buildConfig = true }
-    if (enableVulkanProbe) {
+    if (enableWsi) {
+        sourceSets.getByName("debug").apply {
+            manifest.srcFile("src/wsiPreview/AndroidManifest.xml")
+            java.srcDir("src/wsiPreview/java")
+        }
+        sourceSets.getByName("androidTest").java.srcDir("src/wsiPreviewTest/java")
+    }
+    if (enableVulkanProbe || enableWsi) {
         ndkVersion = "27.2.12479018"
         externalNativeBuild {
             cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.22.1" }
@@ -15,8 +27,17 @@ android {
         minSdk = 26
         targetSdk = 35
         buildConfigField("boolean", "VULKAN_PROBE", enableVulkanProbe.toString())
-        if (enableVulkanProbe) ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
-        testInstrumentationRunner = "com.shamelessabyss.vesperwake.GenesisSmoke"
+        buildConfigField("boolean", "WSI_PREVIEW", enableWsi.toString())
+        if (enableVulkanProbe || enableWsi) {
+            ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+            externalNativeBuild {
+                cmake {
+                    arguments += listOf("-DVESPER_PROBE=${if(enableVulkanProbe) "ON" else "OFF"}",
+                        "-DVESPER_WSI=${if(enableWsi) "ON" else "OFF"}")
+                }
+            }
+        }
+        testInstrumentationRunner = if(enableWsi) "com.shamelessabyss.vesperwake.WsiSmoke" else "com.shamelessabyss.vesperwake.GenesisSmoke"
         versionCode = 1
         versionName = "0.1.0-dev"
     }
