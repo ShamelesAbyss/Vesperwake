@@ -401,7 +401,7 @@ private data class Dig(val x:Int,val y:Int)
 private enum class CampAction { BUILD,REST,PILOT,PROSPECT }
 private data class CampRequest(val aim:MobileIntent,val action:CampAction,val generation:Long)
 private data class Look(val x:Float=0f,val y:Float=0f)
-private data class Frame(val area: Area, val left: Int, val top: Int, val cells: IntArray,
+private data class Frame(val area: Area, val left: Int, val top: Int, val cells: IntArray, val index:RasterIndex,
                          val x0: Double, val y0: Double, val x: Double, val y: Double,
                          val time: Long, val earth: Int, val lumen: Int, val moss: Int, val stone: Int, val saveNotice: String?,
                          val clockTicks: Long, val day: Double, val weather: Weather,
@@ -795,6 +795,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 seamFace=null; seamOre=null
             }
         }
+        val rasterIndex=if(previous?.cells===raster) previous.index else RasterIndex.build(raster,a.cols,a.rows)
         val lit=caveLight.sample(g,left,top,a.cols,a.rows)
         val sx=floor(g.x).toInt(); val sy=floor(g.y).toInt()
         if(surveyTerrain!=g.terrainEpoch || ((surveyX!=sx || surveyY!=sy) && g.clockTicks-surveyTick>=12)) {
@@ -815,7 +816,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         }
         val mood=Moonwake.from(phase,weather)
         if(mood!=lastScore) { lastScore=mood; post { score(mood) } }
-        latest = Frame(a,left,top,raster,x0,y0,g.x,g.y,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,phase,weather,animals,reach,g.ownsMossboundPick,dig,
+        latest = Frame(a,left,top,raster,rasterIndex,x0,y0,g.x,g.y,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,phase,weather,animals,reach,g.ownsMossboundPick,dig,
             if(required>0) g.miningProgress.toFloat()/required else 0f,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,g.currentSurveyStep(),trailSnapshot,if(trailSnapshot.isEmpty()) null else trailmarks.route(g),surveyLine,camps,echoMark,camera,landmark,moths,strataWindow.sample(g,left,a.cols),twoLights.page,mineNotice,seamFace)
     }
     fun applyProfile(profile:ControlProfile) {
@@ -1000,16 +1001,12 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 val tx=floor(cx+(rx-mx)/u).toInt()
                 val ty=floor(cy+(ry-my)/u).toInt()
                 val ix=tx-p.left; val iy=ty-p.top
-                if(ix in 0 until p.area.cols && iy in 0 until p.area.rows) {
-                    var open=true
-                    for(row in iy downTo 0) if(p.cells[row*p.area.cols+ix]!=0) { open=false; break }
-                    if(open) c.drawLine(rx,ry,rx-3*scale,ry+12*scale,paint)
-                }
+                if(p.index.rainReaches(ix,iy)) c.drawLine(rx,ry,rx-3*scale,ry+12*scale,paint)
             }
         }
         // Fluorescent veins mark actual sources, while propagation is from the simulation snapshot.
-        for(i in p.cells.indices) {
-            if(p.cells[i]!=Tile.LUMEN.ordinal) continue
+        for(vein in 0 until p.index.oreCount) {
+            val i=p.index.oreIndex(vein)
             val tx=mx+(p.left+i%p.area.cols+.5-cx).toFloat()*u
             val ty=my+(p.top+i/p.area.cols+.5-cy).toFloat()*u
             c.save(); c.translate(tx,ty); c.scale(u,u)
