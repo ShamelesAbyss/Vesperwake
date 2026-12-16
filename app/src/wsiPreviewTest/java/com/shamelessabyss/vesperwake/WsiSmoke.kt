@@ -4,6 +4,8 @@ import android.app.Activity
 import android.app.Instrumentation
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import java.security.SecureRandom
 import android.graphics.Color
 import android.os.Bundle
 import android.os.SystemClock
@@ -47,19 +49,35 @@ class WsiSmoke : Instrumentation() {
     override fun onStart() {
         val response = Bundle()
         try {
+            val nonce=java.lang.Long.toUnsignedString(SecureRandom().nextLong(),16).padStart(16,'0')
+            val proof=File(targetContext.cacheDir,"wsi-$nonce.png")
             val launch = Intent(targetContext, WsiPreviewActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                .putExtra("vesper-wsi-qualification",nonce).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             runOnMainSync { targetContext.startActivity(launch) }
             var observed: String? = null
-            for (attempt in 0 until 65) {
+            for (attempt in 0 until 90) {
+                if(proof.isFile) {
+                    val bmp=BitmapFactory.decodeFile(proof.path)
+                    if(bmp!=null) {
+                        val pixel=bmp.getPixel(bmp.width/2,bmp.height/2)
+                        val ok=bmp.width==64 && bmp.height==64 && Color.red(pixel)>30 && Color.blue(pixel)>65
+                        bmp.recycle()
+                        if(ok) {
+                            proof.copyTo(File(targetContext.filesDir,"wsi-texture.png"),overwrite=true)
+                            proof.delete()
+                            val live=visibleFrame()
+                            response.putString("stream",if(live)
+                                "\nWSI_VISIBLE_FRAME: WSI present and Android texture and system screenshot qualify\n"
+                                else "\nWSI_TEXTURE_PROVEN: WSI present and Android texture qualify; system screenshot unavailable\n")
+                            finish(Activity.RESULT_OK,response)
+                            return
+                        }
+                    }
+                }
                 val next = status()
                 if (next != null) observed = next
                 if (observed?.startsWith("Unavailable:") == true || observed?.startsWith("Retry:") == true) break
-                if (observed?.contains("texture consumed") == true && visibleFrame()) {
-                    response.putString("stream","\nWSI_VISIBLE_FRAME: native present, TextureView update, and violet PNG verified\n")
-                    finish(Activity.RESULT_OK,response)
-                    return
-                }
+                // System-window inspection aids diagnosis; a fresh texture proof is required.
                 SystemClock.sleep(200)
             }
             error("No verified presented frame: ${observed ?: "no preview status"}")

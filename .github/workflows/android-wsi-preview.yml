@@ -72,6 +72,7 @@ jobs:
           name: wsi-presentation-evidence
           path: |
             evidence/wsi-preview.png
+            evidence/wsi-texture.png
             evidence/preview-log.txt
             evidence/runner-last-screen.png
             evidence/runner-logcat.txt

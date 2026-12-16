@@ -10,8 +10,6 @@ import android.graphics.PointF
 import android.graphics.Rect
 import android.os.Bundle
 import android.os.SystemClock
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.InputDevice
 import android.view.KeyCharacterMap
@@ -30,28 +28,25 @@ class GenesisSmoke : Instrumentation() {
     private fun checkpoint(text:String) {
         sendStatus(1, Bundle().apply { putString("stage",text) })
     }
-    private fun launch():Activity {
-        val app=targetContext.applicationContext as Application
-        val ready=CountDownLatch(1)
-        var result:Activity?=null
-        val observer=object:Application.ActivityLifecycleCallbacks {
-            override fun onActivityCreated(a:Activity,b:Bundle?) {}
-            override fun onActivityStarted(a:Activity) {}
-            override fun onActivityResumed(a:Activity) {
-                if(a is MainActivity) { result=a; ready.countDown() }
-            }
-            override fun onActivityPaused(a:Activity) {}
-            override fun onActivityStopped(a:Activity) {}
-            override fun onActivitySaveInstanceState(a:Activity,b:Bundle) {}
-            override fun onActivityDestroyed(a:Activity) {}
+    @Volatile private var resumed:Activity?=null
+    private val observer=object:Application.ActivityLifecycleCallbacks {
+        override fun onActivityCreated(a:Activity,b:Bundle?) {}
+        override fun onActivityStarted(a:Activity) {}
+        override fun onActivityResumed(a:Activity) { if(a is MainActivity) resumed=a }
+        override fun onActivityPaused(a:Activity) { if(resumed===a) resumed=null }
+        override fun onActivityStopped(a:Activity) {}
+        override fun onActivitySaveInstanceState(a:Activity,b:Bundle) {}
+        override fun onActivityDestroyed(a:Activity) { if(resumed===a) resumed=null }
+    }
+    private fun launch() {
+        resumed=null
+        val i=Intent(targetContext,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        runOnMainSync { targetContext.startActivity(i) }
+        repeat(60) {
+            if(resumed!=null) return
+            SystemClock.sleep(250)
         }
-        app.registerActivityLifecycleCallbacks(observer)
-        try {
-            val i=Intent(targetContext,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-            runOnMainSync { targetContext.startActivity(i) }
-            check(ready.await(15,TimeUnit.SECONDS)) { "No activity resume callback" }
-            return requireNotNull(result)
-        } finally { app.unregisterActivityLifecycleCallbacks(observer) }
+        error("No activity resume callback")
     }
     private fun find(text:String):AccessibilityNodeInfo? {
         val root=uiAutomation.rootInActiveWindow ?: return null
@@ -73,12 +68,12 @@ class GenesisSmoke : Instrumentation() {
         }
         error("No visible control: $text")
     }
-    private fun button(activity: Activity, label: String): PointF {
+    private fun button(label: String): PointF {
         repeat(50) {
             var point: PointF? = null
             runOnMainSync {
-                val adornments = activity.window.decorView
-                if (adornments.hasWindowFocus()) {
+                val adornments = resumed?.window?.decorView
+                if (adornments != null && adornments.hasWindowFocus()) {
                     val queue = ArrayDeque<View>()
                     queue.add(adornments)
                     var steps = 0
@@ -102,8 +97,8 @@ class GenesisSmoke : Instrumentation() {
         }
         error("No visible focused button: $label")
     }
-    private fun touch(activity: Activity, label: String, holdMs: Long = 0) {
-        val spot = button(activity,label)
+    private fun touch(label: String, holdMs: Long = 0) {
+        val spot = button(label)
         val now = SystemClock.uptimeMillis()
         fun send(action: Int): Boolean {
             val event = MotionEvent.obtain(now,SystemClock.uptimeMillis(),action,spot.x,spot.y,0)
@@ -114,7 +109,7 @@ class GenesisSmoke : Instrumentation() {
         if (holdMs > 0) SystemClock.sleep(holdMs)
         check(send(MotionEvent.ACTION_UP)) { "Touch up failed: $label" }
     }
-    private fun dismissDialog(activity: Activity, marker: String, restored: String) {
+    private fun dismissDialog(marker: String, restored: String) {
         target(marker)
         val now = SystemClock.uptimeMillis()
         fun back(action: Int) = KeyEvent(now, SystemClock.uptimeMillis(), action,
@@ -122,30 +117,32 @@ class GenesisSmoke : Instrumentation() {
         val down = uiAutomation.injectInputEvent(back(KeyEvent.ACTION_DOWN), true)
         val up = uiAutomation.injectInputEvent(back(KeyEvent.ACTION_UP), true)
         check(down && up) { "Could not inject Back while dialog was visible: $marker" }
-        button(activity,restored)
+        button(restored)
     }
     override fun onStart() {
         val result=Bundle()
+        val owner=targetContext.applicationContext as Application
+        owner.registerActivityLifecycleCallbacks(observer)
         try {
             checkpoint("launch-request")
-            val activity=launch()
+            launch()
             checkpoint("activity-resumed")
-            button(activity,"Left"); button(activity,"Build")
+            button("Left"); button("Build")
             checkpoint("controls-visible")
-            touch(activity,"Right",560)
+            touch("Right",560)
             checkpoint("movement-injected")
-            touch(activity,"Craft")
+            touch("Craft")
             target("Press stone"); target("Kindle lumen"); target("Mossbound Pick")
             checkpoint("craft-visible")
-            dismissDialog(activity,"Mossbound Pick", "Craft")
+            dismissDialog("Mossbound Pick", "Craft")
             checkpoint("craft-dismissed")
-            touch(activity,"Survey")
+            touch("Survey")
             target("A Light to Come Back To"); target("nearby earth")
-            dismissDialog(activity,"A Light to Come Back To", "Guard")
+            dismissDialog("A Light to Come Back To", "Guard")
             checkpoint("survey-visible-and-dismissed")
-            touch(activity,"Info")
+            touch("Info")
             target("Field diagnostics"); target("Android Canvas")
-            dismissDialog(activity,"Field diagnostics", "Sound")
+            dismissDialog("Field diagnostics", "Sound")
             checkpoint("diagnostics-visible-and-dismissed")
             val preferences=targetContext.getSharedPreferences("vesper_audio",Context.MODE_PRIVATE)
             val initial=preferences.getBoolean("cues_enabled",false)
@@ -156,8 +153,8 @@ class GenesisSmoke : Instrumentation() {
                 }
                 error("Sound toggle preference did not become $expected")
             }
-            touch(activity,"Sound"); confirmSound(!initial)
-            touch(activity,"Sound"); confirmSound(initial)
+            touch("Sound"); confirmSound(!initial)
+            touch("Sound"); confirmSound(initial)
             checkpoint("sound-toggle-verified")
             SystemClock.sleep(1300)
             val image=uiAutomation.takeScreenshot() ?: error("No emulator screenshot")
@@ -165,7 +162,7 @@ class GenesisSmoke : Instrumentation() {
                 check(image.compress(Bitmap.CompressFormat.PNG,100,out))
             }
             image.recycle()
-            runOnMainSync { activity.moveTaskToBack(true) }
+            runOnMainSync { checkNotNull(resumed) { "No active gameplay Activity to pause" }.moveTaskToBack(true) }
             val save=File(targetContext.filesDir,"vesperwake-world-v1.bin")
             var saved=false
             for(i in 0..30) {
@@ -178,8 +175,8 @@ class GenesisSmoke : Instrumentation() {
             val start=Sandbox.begin(world.seed).x
             check(world.x-start > .65) { "Touch did not move the player right: ${world.x} vs $start" }
             checkpoint("movement-verified-from-save")
-            val reopened=launch()
-            button(reopened,"Left"); button(reopened,"Info")
+            launch()
+            button("Left"); button("Info")
             checkpoint("reopen-verified")
             checkpoint("about-to-finish")
             result.putString("stream","\nGENESIS_SMOKE_PASS: actual world movement, crafting and survey dialogs, diagnostics, sound preference, screenshot, local save and Activity reopen\n")
@@ -187,6 +184,6 @@ class GenesisSmoke : Instrumentation() {
         } catch(t:Throwable) {
             result.putString("stream","\nGENESIS_SMOKE_FAIL: ${t.stackTraceToString()}\n")
             finish(Activity.RESULT_CANCELED,result)
-        }
+        } finally { owner.unregisterActivityLifecycleCallbacks(observer) }
     }
 }

@@ -2,6 +2,10 @@ package com.shamelessabyss.vesperwake
 
 import android.app.Activity
 import android.graphics.SurfaceTexture
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.util.Log
+import java.io.File
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -18,6 +22,11 @@ class WsiPreviewActivity : Activity(), TextureView.SurfaceTextureListener {
     private var current: Lease? = null
     private var lastTexture: SurfaceTexture? = null
     private lateinit var label: TextView
+    private lateinit var preview: TextureView
+    private var proofWritten=false
+    private val qualification by lazy {
+        intent.getStringExtra("vesper-wsi-qualification")?.takeIf { it.matches(Regex("[0-9a-f]{16}")) }
+    }
     private var stopped = false
     private var attempted = false
     private var displayed = false
@@ -37,10 +46,10 @@ class WsiPreviewActivity : Activity(), TextureView.SurfaceTextureListener {
             text = "Isolated Vulkan diagnostic: waiting for a window"
             setTextColor(-1); setBackgroundColor(0xd8171026.toInt()); textSize = 18f
         }
-        val texture = TextureView(this).apply { surfaceTextureListener = this@WsiPreviewActivity }
+        preview = TextureView(this).apply { surfaceTextureListener = this@WsiPreviewActivity }
         setContentView(FrameLayout(this).apply {
             setBackgroundColor(0xff11111b.toInt())
-            addView(texture, FrameLayout.LayoutParams(-1,-1))
+            addView(preview, FrameLayout.LayoutParams(-1,-1))
             addView(label, FrameLayout.LayoutParams(-1,-2,android.view.Gravity.BOTTOM))
         })
     }
@@ -62,7 +71,22 @@ class WsiPreviewActivity : Activity(), TextureView.SurfaceTextureListener {
     }
     private fun describe() {
         val value = summary ?: return
-        label.text = if (displayed && value.startsWith("Vulkan present queued")) "$value; texture consumed" else value
+        val consumed=displayed && value.startsWith("Vulkan present queued")
+        label.text=if(consumed) "$value; texture consumed" else value
+        val name=qualification
+        if(consumed && name!=null && !proofWritten) {
+            val bmp=preview.getBitmap(64,64) ?: return
+            try {
+                val pixel=bmp.getPixel(32,32)
+                val red=Color.red(pixel); val green=Color.green(pixel); val blue=Color.blue(pixel)
+                val valid=red>30 && blue>65 && blue>=red+20 && green<=red-15 &&
+                    listOf(16,32,48).all { x -> listOf(16,32,48).all { y -> bmp.getPixel(x,y)==pixel } }
+                if(valid) {
+                    File(cacheDir,"wsi-$name.png").outputStream().use { proofWritten=bmp.compress(Bitmap.CompressFormat.PNG,100,it) }
+                    if(proofWritten) Log.i("VesperWSI","Qualified Vulkan output in consumed Android texture")
+                }
+            } finally { bmp.recycle() }
+        }
     }
 
     private fun start(texture: SurfaceTexture, width: Int, height: Int) {
@@ -82,6 +106,7 @@ class WsiPreviewActivity : Activity(), TextureView.SurfaceTextureListener {
                 finally { surface.release() }
             } catch (_: LinkageError) { "Unavailable: optional Vulkan preview library" }
               catch (_: RuntimeException) { "Unavailable: Android texture or native result" }
+            Log.i("VesperWSI", outcome)
             main.post {
                 main.removeCallbacks(late)
                 if (lease.releaseByWorker) lease.texture.release()

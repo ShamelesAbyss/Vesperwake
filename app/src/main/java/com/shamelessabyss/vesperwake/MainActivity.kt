@@ -21,6 +21,47 @@ class MainActivity : Activity() {
     private lateinit var field: Field
     private lateinit var posture: FoldLayout
     private lateinit var glass: GlassSound
+    private enum class Panel { CRAFT, SURVEY, MARKS, INFO }
+    private var panel: Panel? = null
+    private var dialog: AlertDialog? = null
+
+    private fun showPanel(next: Panel) {
+        val old=dialog
+        old?.setOnDismissListener(null)
+        old?.dismiss()
+        val builder=AlertDialog.Builder(this)
+        when(next) {
+            Panel.CRAFT -> builder.setTitle("Fieldwork").setItems(arrayOf(
+                "Press stone: 2 earth → 1 stone", "Kindle lumen: 1 moss + 1 stone + 1 lumen → 2 lumen",
+                "Mossbound Pick: 1 moss + 2 stone")) { _,index -> field.requestCraft(index) }
+                .setNegativeButton("Back",null)
+            Panel.SURVEY -> builder.setTitle("A Light to Come Back To").setMessage(field.surveyHint())
+                .setPositiveButton("Mark footing") { _,_ -> field.requestTrailmark(0) }
+                .setNeutralButton("Manage") { _,_ -> showPanel(Panel.MARKS) }
+                .setNegativeButton("Close",null)
+            Panel.MARKS -> {
+                val pins=field.surveyPins()
+                builder.setTitle("Session trailmarks").setNegativeButton("Close",null)
+                if(pins.isEmpty()) builder.setMessage("No trailmarks. Mark a spot with solid footing.")
+                else builder.setItems(pins.map { "Remove trailmark ${it.id}: ${it.x}, ${it.y}" }.toTypedArray()) { _,index ->
+                    field.requestTrailmark(pins[index].id)
+                }
+            }
+            Panel.INFO -> builder.setTitle("Field diagnostics").setMessage(field.diagnostics())
+                .setPositiveButton("Close",null).apply {
+                    if(BuildConfig.VULKAN_PROBE) setNeutralButton("Check Vulkan support") { _,_-> showVulkanInfo(this@MainActivity) }
+                    if(BuildConfig.WSI_PREVIEW) setNegativeButton("Vulkan frame") { _,_ ->
+                        startActivity(android.content.Intent().setClassName(packageName,"com.shamelessabyss.vesperwake.WsiPreviewActivity"))
+                    }
+                }
+        }
+        val window=builder.create()
+        panel=next; dialog=window
+        window.setOnDismissListener {
+            if(dialog===window) { dialog=null; panel=null }
+        }
+        window.show()
+    }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         glass = GlassSound(this)
@@ -80,40 +121,14 @@ class MainActivity : Activity() {
             field.selectMode(when (field.mode) { Tile.AIR -> Tile.EARTH; Tile.EARTH -> Tile.STONE; Tile.STONE -> Tile.LUMEN; else -> Tile.EARTH })
             field.announceForAccessibility("Build with " + field.mode.name.lowercase())
         }
-        action("Craft") {
-            AlertDialog.Builder(this).setTitle("Fieldwork")
-                .setItems(arrayOf("Press stone: 2 earth → 1 stone", "Kindle lumen: 1 moss + 1 stone + 1 lumen → 2 lumen",
-                    "Mossbound Pick: 1 moss + 2 stone")) { _, index ->
-                    field.requestCraft(index)
-                }.setNegativeButton("Back", null).show()
-        }
+        action("Craft") { showPanel(Panel.CRAFT) }
         action("Sound") {
             val label=if(glass.toggle()) "Game sound on" else "Game sound off"
             field.announceForAccessibility(label); Toast.makeText(this,label,Toast.LENGTH_SHORT).show()
         }
         action("Guard") { field.guard.set(1) }
-        action("Survey") {
-            AlertDialog.Builder(this).setTitle("A Light to Come Back To").setMessage(field.surveyHint())
-                .setPositiveButton("Mark footing") { _,_ -> field.requestTrailmark(0) }
-                .setNeutralButton("Manage") { _,_ ->
-                    val pins=field.surveyPins()
-                    val dialog=AlertDialog.Builder(this).setTitle("Session trailmarks").setNegativeButton("Close",null)
-                    if(pins.isEmpty()) dialog.setMessage("No trailmarks. Mark a spot with solid footing.")
-                    else dialog.setItems(pins.map { "Remove trailmark ${it.id}: ${it.x}, ${it.y}" }.toTypedArray()) { _,index ->
-                        field.requestTrailmark(pins[index].id)
-                    }
-                    dialog.show()
-                }.setNegativeButton("Close",null).show()
-        }
-        action("Info") {
-            AlertDialog.Builder(this).setTitle("Field diagnostics").setMessage(field.diagnostics())
-                .setPositiveButton("Close",null).apply {
-                    if(BuildConfig.VULKAN_PROBE) setNeutralButton("Check Vulkan support") { _,_->showVulkanInfo(this@MainActivity) }
-                    if(BuildConfig.WSI_PREVIEW) setPositiveButton("Vulkan frame") { _,_ ->
-                        startActivity(android.content.Intent().setClassName(packageName,"com.shamelessabyss.vesperwake.WsiPreviewActivity"))
-                    }
-                }.show()
-        }
+        action("Survey") { showPanel(Panel.SURVEY) }
+        action("Info") { showPanel(Panel.INFO) }
         rebuild(resources.displayMetrics.widthPixels)
         var lastWidth=resources.displayMetrics.widthPixels
         layout.addOnLayoutChangeListener { _,l,_,r,_,_,_,_,_ ->
@@ -133,12 +148,26 @@ class MainActivity : Activity() {
         posture=FoldLayout(this,outer,layout,notice)
         setContentView(outer)
         outer.requestApplyInsets()
+        val restored=savedInstanceState?.getString("vesper-active-panel")
+        Panel.entries.firstOrNull { it.name==restored && it!=Panel.MARKS }?.let { prior ->
+            outer.post { if(!isDestroyed && !isFinishing && dialog==null) showPanel(prior) }
+        }
+    }
+    override fun onSaveInstanceState(state:Bundle) {
+        panel?.let { state.putString("vesper-active-panel",it.name) }
+        super.onSaveInstanceState(state)
     }
     override fun onStart() { super.onStart(); posture.start() }
     override fun onStop() { posture.stop(); super.onStop() }
     override fun onResume() { super.onResume(); glass.resume(); field.resume() }
     override fun onPause() { field.pause(); glass.pause(); super.onPause() }
-    override fun onDestroy() { field.close(); glass.close(); super.onDestroy() }
+    override fun onDestroy() {
+        dialog?.setOnDismissListener(null)
+        dialog?.dismiss()
+        dialog=null
+        field.close(); glass.close()
+        super.onDestroy()
+    }
 }
 
 private const val PERIOD = 16_666_667L
