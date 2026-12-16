@@ -17,6 +17,14 @@ fun checkFirstShiftGuide(){
         FirstShiftGuide.read(BackpackCatalog.fromStock(e,m,s,l,p),mode,placed).step
     check(state()==FirstShiftGuide.Step.GATHER_EARTH)
     check(state(mode=Tile.STONE)==FirstShiftGuide.Step.SELECT_MINE)
+    val needsMine=FirstShiftGuide.read(BackpackCatalog.fromStock(0,0,0,0,false),Tile.STONE,false)
+    val needsLumen=FirstShiftGuide.read(BackpackCatalog.fromStock(0,0,0,1,false),Tile.AIR,false)
+    for(objective in listOf(needsMine,needsLumen)) {
+        check(objective.destination==FirstShiftGuide.Destination.FIELD_PACK)
+        check("Equip from pack" in objective.actionHint && "tap Equip" in objective.actionHint)
+    }
+    check(needsMine.step==FirstShiftGuide.Step.SELECT_MINE && needsLumen.step==FirstShiftGuide.Step.SELECT_LUMEN)
+    println("FIELD_GUIDE_EQUIP_PASS: Mine and Lumen name the actual Pack action and explicit confirmation")
     check(state(e=2,mode=Tile.STONE)==FirstShiftGuide.Step.PRESS_STONE)
     check(state(s=2)==FirstShiftGuide.Step.GATHER_MOSS)
     check(state(s=2,m=1)==FirstShiftGuide.Step.CRAFT_MOSSBOUND_PICK)

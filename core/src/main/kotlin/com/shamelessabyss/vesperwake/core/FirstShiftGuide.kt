@@ -13,13 +13,13 @@ object FirstShiftGuide {
             Step.GATHER_EARTH,Step.GATHER_MOSS,Step.FIND_NATURAL_LUMEN,Step.PLACE_LUMEN -> Destination.NONE
         }
     }
-    private val selectMine=Objective(Step.SELECT_MINE,"Select Mine","Choose Mine before gathering materials.")
+    private val selectMine=Objective(Step.SELECT_MINE,"Select Mine","Open Field Pack, tap Equip from pack, select the Mine row, then tap Equip.")
     private val earth=Objective(Step.GATHER_EARTH,"Gather Earth","Aim at exposed Earth and hold Use. If Moss covers the soil, clear one surface tile first. Press Stone needs two Earth.")
     private val stone=Objective(Step.PRESS_STONE,"Press Stone","Open the Workshop, then choose Press Stone to turn two Earth into one Stone.")
     private val moss=Objective(Step.GATHER_MOSS,"Gather Moss","Aim at surface Moss and hold Use. The Mossbound pick uses one Moss and two Stone.")
     private val pick=Objective(Step.CRAFT_MOSSBOUND_PICK,"Craft the Mossbound pick","Open the Workshop and choose Mossbound pick. It is used automatically in Mine mode.")
     private val find=Objective(Step.FIND_NATURAL_LUMEN,"Look for natural Lumen","Explore exposed cave faces for Lumen. Keep a way back; this guide has not found a deposit or route.")
-    private val selectLumen=Objective(Step.SELECT_LUMEN,"Select Lumen","Choose Lumen in the hotbar or Field Pack.")
+    private val selectLumen=Objective(Step.SELECT_LUMEN,"Select Lumen","Tap Lumen in the hotbar, or open Equip from pack, select Lumen, and tap Equip.")
     private val place=Objective(Step.PLACE_LUMEN,"Place a Lumen light","Aim at an empty tile away from your body. Four corners mark a placement that is ready now; an X means blocked. When the corners show, tap Use once.")
     private val complete=Objective(Step.COMPLETE,"A light to come back to","You have an installed Lumen light. Check the Survey for nearby light hints.")
 
