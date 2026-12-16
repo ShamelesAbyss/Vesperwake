@@ -6,17 +6,25 @@ set -euo pipefail
   exit 2
 }
 scenario=$1
+scope=measured-world-viewport
 case "$scenario" in
   heldBuildTouch) marker=HELD_BUILD_TOUCH_SMOKE_PASS ;;
   focusedTrailmark) marker=FOCUSED_TRAILMARK_NATIVE_SMOKE_PASS ;;
   miningStatusA11y) marker=MINING_STATUS_A11Y_SMOKE_PASS ;;
-  *) echo 'Choose heldBuildTouch, focusedTrailmark, or miningStatusA11y' >&2; exit 2 ;;
+  trailCampCanvas) marker=TRAIL_CAMP_NATIVE_CANVAS_PASS; scope=detached-native-fixture ;;
+  rainfrontCanvas) marker=RAINFRONT_NATIVE_CANVAS_PASS; scope=detached-native-fixture ;;
+  portableDocumentContract) marker=PORTABLE_DOCUMENT_CONTRACT_SMOKE_PASS; scope=detached-native-fixture ;;
+  *) echo 'Choose heldBuildTouch, focusedTrailmark, miningStatusA11y, trailCampCanvas, rainfrontCanvas, or portableDocumentContract' >&2; exit 2 ;;
 esac
 geometry=${VESPER_EXPLORATION_GEOMETRY:-observed}
 case "$geometry" in
   observed|compact|wide) ;;
   *) echo 'Expected observed, compact, or wide exploration geometry' >&2; exit 2 ;;
 esac
+if [[ "$scope" == detached-native-fixture && "$geometry" != observed ]]; then
+  echo 'Detached tests do not measure an active viewport; remove the geometry assertion.' >&2
+  exit 2
+fi
 source "$(dirname "${BASH_SOURCE[0]}")/smoke_emulator_target.sh"
 pin_disposable_emulator
 pkg=com.shamelessabyss.vesperwake
@@ -70,6 +78,11 @@ pinned_adb install -t "$staged/$test"
 pinned_adb shell input keyevent KEYCODE_WAKEUP
 pinned_adb shell wm dismiss-keyguard
 verify_viewport_witness() {
+  if [[ "$scope" == detached-native-fixture ]]; then
+    # A detached bitmap or Intent check cannot qualify fold or active gameplay geometry.
+    ! grep -q '^INSTRUMENTATION_STATUS: stage=exploration-viewport-' "$out/instrumentation.txt"
+    return
+  fi
   tr -d '\r' < "$out/instrumentation.txt" | awk -v want="$geometry" '
     /^INSTRUMENTATION_STATUS: stage=exploration-viewport-/ {
       sub(/^INSTRUMENTATION_STATUS: stage=exploration-viewport-/,"")
@@ -92,4 +105,5 @@ if ! timeout 165s adb -s "$ANDROID_SERIAL" shell am instrument -w -r -e scenario
   pinned_adb logcat -d -t 1000 > "$out/logcat.txt" || true
   exit 1
 fi
-echo "Exploration smoke passed ($scenario); evidence: $out/instrumentation.txt"
+printf '%s\n' "$scope" > "$out/evidence-scope.txt"
+echo "Exploration smoke passed ($scenario; $scope); evidence: $out/instrumentation.txt"

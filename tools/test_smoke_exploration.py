@@ -26,7 +26,11 @@ case "$*" in
       actual=compact-540x1200-sw412-dpi210
       if [[ $CASE == wide ]]; then actual=wide-1000x820-sw412-dpi160; fi
       if [[ $CASE == fakeAspect ]]; then actual=compact-1000x820-sw412-dpi160; fi
-      if [[ $CASE != missingGeometry ]]; then
+      fixture=no
+      case "$*" in
+        *"scenario rainfrontCanvas "*|*"scenario trailCampCanvas "*|*"scenario portableDocumentContract "*) fixture=yes ;;
+      esac
+      if [[ ($fixture == no && $CASE != missingGeometry) || $CASE == fabricatedDetachedGeometry ]]; then
         if [[ $CASE == reversedGeometry ]]; then
           echo "INSTRUMENTATION_STATUS: stage=exploration-viewport-end-$actual"
         fi
@@ -38,6 +42,9 @@ case "$*" in
       if [[ $CASE == wrongMarker ]]; then echo NOT_A_PASS
       elif [[ "$*" == *"scenario heldBuildTouch "* ]]; then echo HELD_BUILD_TOUCH_SMOKE_PASS
       elif [[ "$*" == *"scenario miningStatusA11y "* ]]; then echo MINING_STATUS_A11Y_SMOKE_PASS
+      elif [[ "$*" == *"scenario rainfrontCanvas "* ]]; then echo RAINFRONT_NATIVE_CANVAS_PASS
+      elif [[ "$*" == *"scenario trailCampCanvas "* ]]; then echo TRAIL_CAMP_NATIVE_CANVAS_PASS
+      elif [[ "$*" == *"scenario portableDocumentContract "* ]]; then echo PORTABLE_DOCUMENT_CONTRACT_SMOKE_PASS
       else echo FOCUSED_TRAILMARK_NATIVE_SMOKE_PASS; fi
       if [[ $CASE == wrongCode ]]; then echo 'INSTRUMENTATION_CODE: 0'
       else echo 'INSTRUMENTATION_CODE: -1'; fi ;;
@@ -118,15 +125,26 @@ def check(case, scenario, expected, installs=False, geometry="observed"):
         assert not any(" clear " in call or "uninstall" in call or "install -r" in call for call in calls)
         if expected:
             assert (out / "instrumentation.txt").is_file()
+            detached=scenario in ("rainfrontCanvas","trailCampCanvas","portableDocumentContract")
+            scope=(out / "evidence-scope.txt").read_text().strip()
+            assert scope==("detached-native-fixture" if detached else "measured-world-viewport")
+            assert ("exploration-viewport-" in (out / "instrumentation.txt").read_text()) != detached
             assert json.loads((out / "apk-pair.json").read_text())["instrumentation"]["runner"].endswith(".GenesisSmoke")
             assert all(str(out / "apk-pair") in call for call in calls if call.startswith("install "))
-        if case in ("noConsent", "unknown", "invalidGeometry"):
+        if case in ("noConsent", "unknown", "invalidGeometry", "detachedGeometryAssertion"):
             assert not calls
 
 def main():
     check("ok", "heldBuildTouch", True, True)
     check("ok", "focusedTrailmark", True, True)
     check("ok", "miningStatusA11y", True, True)
+    check("ok", "rainfrontCanvas", True, True)
+    check("ok", "trailCampCanvas", True, True)
+    check("ok", "portableDocumentContract", True, True)
+    check("detachedGeometryAssertion", "rainfrontCanvas", False, geometry="compact")
+    check("fabricatedDetachedGeometry", "trailCampCanvas", False, True)
+    check("wrongMarker", "portableDocumentContract", False, True)
+    check("wrongCode", "rainfrontCanvas", False, True)
     check("nonqemu", "heldBuildTouch", False)
     check("installed", "heldBuildTouch", False)
     check("wrongHash", "heldBuildTouch", False)
@@ -147,7 +165,7 @@ def main():
                  "notDebuggable", "testPermission", "mismatchedSigner", "badSignature",
                  "multiSigner", "notDebugSigner", "missingSdk"):
         check(case, "heldBuildTouch", False)
-    print("EXPLORATION_RUNNER_TEST_PASS: 30 fake-ADB checks, zero devices or real installations")
+    print("EXPLORATION_RUNNER_TEST_PASS: 37 fake-ADB checks, zero devices or real installations")
 
 if __name__ == "__main__":
     main()

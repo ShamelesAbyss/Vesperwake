@@ -44,3 +44,11 @@ dispatch boundary. Tool must activate once on release; the gameplay controller
 probe separately verifies that native Space does not trigger a jump and that a
 game-owned Space is still released after focus changes. Compilation alone does
 not qualify this native dispatch scenario.
+
+The same guarded wrapper can run `trailCampCanvas`, `rainfrontCanvas`, or
+`portableDocumentContract` on the disposable emulator. Leave geometry set to
+`observed` for these three: they do not witness a live viewport, fold, or
+document picker. The wrapper verifies their scenario marker and successful
+instrumentation exit, refuses a claimed viewport witness, and records
+`detached-native-fixture` in `evidence-scope.txt`. A successful exploratory
+world run instead records `measured-world-viewport`.
