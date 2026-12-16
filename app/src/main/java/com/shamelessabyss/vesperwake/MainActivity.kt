@@ -1273,6 +1273,8 @@ private data class Look(val x:Float=0f,val y:Float=0f)
 private data class MenuGate(val open:Boolean=false,val revision:Long=0L)
 private data class ViewportPlayGate(val playable:Boolean=false,val revision:Long=0L)
 private data class BuildPreview(val material:Tile,val cell:Dig,val status:PlacementStatus,val generation:Long)
+private data class CampFramePreview(val arm:Any,val scope:SwitchbackPreviewLease.Scope,
+    val placement:CampFootprintPreview.View)
 private data class StepPreview(val arm:SwitchbackPreviewLease.Arm,val scope:SwitchbackPreviewLease.Scope,
     val footprint:SwitchbackPreviewLease.Footprint,val status:SwitchbackStatus)
 private data class SwitchbackCommit(val footprint:SwitchbackPreviewLease.Footprint,val tick:Long)
@@ -1295,7 +1297,7 @@ private data class Frame(val area: Area, val left: Int, val top: Int, val raster
                          val upgraded: Boolean, val target: Dig?, val build:BuildPreview?, val committedBuild:BuildCommitNotice?, val progress: Float,
                          val lights: LightField?, val biome: Biome, val warning: StrikeWarning?,
                          val resolve: Int, val exhausted: Boolean, val reaction: EncounterEvent, val survey: SurveyStep, val guideMode:Tile,
-                         val pins:List<Trailmark>, val route:TrailRoute?, val surveyLine:SurveyLine?, val camps:List<Dig>,val echo:EchoDiscovery?,val look:Look,val landmark:FieldLandmark?,val moths:List<MirrorMoth>,val strata:StrataSlice?,val twoLights:JournalPage,val mineNotice:String?,val mineReceipt:MiningReceipt?,val miningChips:MiningChipBurst?,val mineFocus:MiningRefusalFocus?,val seamFace:Dig?,val bell:BellView?,val wisps:List<WispView>,val heldBuild:HeldBuildWorker.Preview?,val step:StepPreview?,val lastStepCommit:SwitchbackCommit?)
+                         val pins:List<Trailmark>, val route:TrailRoute?, val surveyLine:SurveyLine?, val camps:List<Dig>,val echo:EchoDiscovery?,val look:Look,val landmark:FieldLandmark?,val moths:List<MirrorMoth>,val strata:StrataSlice?,val twoLights:JournalPage,val mineNotice:String?,val mineReceipt:MiningReceipt?,val miningChips:MiningChipBurst?,val mineFocus:MiningRefusalFocus?,val seamFace:Dig?,val bell:BellView?,val wisps:List<WispView>,val heldBuild:HeldBuildWorker.Preview?,val step:StepPreview?,val lastStepCommit:SwitchbackCommit?,val campFootprint:CampFramePreview?)
 
 private object WorldLane {
     // One ordered lane for every slot. Each Field retains its original slot and store.
@@ -1335,6 +1337,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private var echoMark:EchoDiscovery?=null
     private var echoUntil=0L
     @Volatile private var armedCamp:CampAction?=null
+    @Volatile private var campBuildArm:Any?=null
     @Volatile private var placedLampThisVisit=false
     @Volatile private var witnessedCover:JournalPage?=null
     private val renderedInputProof=if(BuildConfig.DEBUG) DoubleArray(9) else null
@@ -1571,6 +1574,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val installedLamps=InstalledLampPainter()
     private val visibleRainLamps=VisibleRainLamps()
     private val buildTargetPainter=BuildTargetPainter()
+    private val campFootprintPainter=CampFootprintPainter()
+    private var drawnCampFootprint:CampFramePreview?=null
+    private var drawnCampHint:String?=null
     private var lastBuildMode=Tile.AIR
     private var lastBuildHint:String?=null
     private var lastWispArmed=false
@@ -1628,7 +1634,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         heldBuildWorker?.invalidate()
         revokeWispInput()
         if(mode!=newMode) buildModeRevision++
-        mode=newMode; holdForAccessibility=false; armedCamp=null
+        mode=newMode; holdForAccessibility=false; armedCamp=null; campBuildArm=null
         hud.mining(mode==Tile.AIR); mobile=hud.intent
         mining.set(null); mineTap.set(null)
     }
@@ -1642,7 +1648,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 armedCamp=action
             }
         } else {
-            selectMode(Tile.AIR); armedCamp=action
+            selectMode(Tile.AIR)
+            if(action==CampAction.BUILD) campBuildArm=Any()
+            armedCamp=action
         }
         val help=when(action) {
             CampAction.BUILD -> "Aim at the left of two naturally open, supported tiles and press Use"
@@ -2305,6 +2313,14 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 }
             }
         } else null
+        val campArm=campBuildArm
+        val campFootprint=if(campArm!=null && armedCamp==CampAction.BUILD && !stepBusy &&
+            !menuGate.open && atPlayerCamera() && !encounter.isExhausted) {
+            val scope=stepScope()
+            CampFootprintPreview.read(g,aimed,aimStrength(aimed),scope.controls)?.let {
+                CampFramePreview(campArm,scope,it)
+            }
+        } else null
         val dig=if(armedCamp==null && !stepBusy && aimed.aimActive && atPlayerCamera() &&
             (aimed.mineRequested || controlProfile.autoMine) && selected==Tile.AIR)
             targeted(aimed,g.x,g.y,true,g::tile) else null
@@ -2349,7 +2365,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         if(miningChips?.ageAt(g.clockTicks,controlsGeneration,buildModeRevision)==null)
             miningChips=null
         latest = Frame(a,left,top,rasterEpoch,terrainRaster,raster,rasterIndex,oreAppearance,wetLampTiles,x0,y0,g.x,g.y,strideBefore,strideAfter,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,phase,weather,rainWindow,shelterSurvey.statusAt(g,sx,sy),animals,animalMotion,gate.revision,viewport.revision,motionLifecycle,reach,g.ownsMossboundPick,dig,building,buildCommitNotice,
-            miningFraction,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,g.currentSurveyStep(),selected,trailSnapshot,refreshTrailSurvey(g).route,surveyLine,camps,echoMark,camera,landmark,moths,strataWindow.sample(g,left,a.cols),twoLights.page,mineNotice,mineReceipt,miningChips,mineFocus,seamFace,bellBelow.view.takeIf { bellBelow.active || g.clockTicks<bellNoticeUntil },wisps.list(),holdPreview,stepPreview,lastStepCommit)
+            miningFraction,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,g.currentSurveyStep(),selected,trailSnapshot,refreshTrailSurvey(g).route,surveyLine,camps,echoMark,camera,landmark,moths,strataWindow.sample(g,left,a.cols),twoLights.page,mineNotice,mineReceipt,miningChips,mineFocus,seamFace,bellBelow.view.takeIf { bellBelow.active || g.clockTicks<bellNoticeUntil },wisps.list(),holdPreview,stepPreview,lastStepCommit,campFootprint)
     }
     fun applyProfile(profile:ControlProfile) {
         controlProfile=profile.normalized()
@@ -2372,7 +2388,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         hud.cancel(); mobile=hud.intent; holdForAccessibility=false
         hardware=ExternalAxes(); hardwareUse=false; buttonUse=false
         controlsGeneration++
-        edits.clear(); campRequests.clear(); armedCamp=null; walk.set(0); nudge.set(0); jump.set(0); gamepadJump.clear(); guard.set(0)
+        edits.clear(); campRequests.clear(); armedCamp=null; campBuildArm=null; walk.set(0); nudge.set(0); jump.set(0); gamepadJump.clear(); guard.set(0)
         mining.set(null); mineTap.set(null)
         contentDescription=touchRoom.baseDescription()
     }
@@ -2410,6 +2426,29 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     }
     private fun stepScope()=SwitchbackPreviewLease.Scope(
         controlsGeneration,buildModeRevision,viewportGate.revision,menuGate.revision,aimRise)
+
+    private fun campPreviewAllowed() = active && hasWindowFocus() && viewportPlaying &&
+        !menuGate.open && atPlayerCamera() && armedCamp==CampAction.BUILD && !stepLease.blocksOrdinary(aimRise)
+
+    private fun liveCampPreview(frame:Frame,intent:MobileIntent):CampFramePreview? =
+        if(!campPreviewAllowed() || frame.exhausted || frame.saveNotice!=null) null
+        else frame.campFootprint?.takeIf {
+            it.arm===campBuildArm && it.scope==stepScope() &&
+                frame.wildlifeMenu==it.scope.menu && frame.wildlifeViewport==it.scope.viewport &&
+                it.placement.matches(frame.clockTicks,frame.rasterEpoch,frame.x,frame.y,intent,
+                    aimStrength(intent),it.scope.controls)
+        }
+
+    private fun campPreviewText(status:CampBuildStatus):String=when(status) {
+        CampBuildStatus.READY -> "Camp sites ready · press Use to try"
+        CampBuildStatus.OUT_OF_REACH -> "Camp · move closer to both tiles"
+        CampBuildStatus.NEEDS_MATERIALS -> "Camp · bring 1 Moss and 1 Stone"
+        CampBuildStatus.OCCUPIED -> "Camp · both sites need empty space"
+        CampBuildStatus.EXCAVATED -> "Camp · both sites must be naturally open"
+        CampBuildStatus.UNSUPPORTED -> "Camp · both sites need solid footing"
+        CampBuildStatus.BODY_OVERLAP -> "Camp · step clear of the sites"
+        CampBuildStatus.EDIT_LIMIT -> "Camp · terrain journal full"
+    }
 
     private fun aimedSwitchback(world:Sandbox,input:MobileIntent):SwitchbackPreviewLease.Footprint? {
         if(!input.aimActive || abs(input.aimX)<.22) return null
@@ -2934,7 +2973,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         }
         artwork.surveyor(c,mx+(playerX-cx).toFloat()*u,my+(playerY-cy).toFloat()*u,u,playerFacesLeft,
             phase(p.strideBefore.swing,p.strideAfter.swing),phase(p.strideBefore.tuck,p.strideAfter.tuck),gear)
-        p.target?.takeUnless { stepBusy }?.let { d ->
+        p.target?.takeUnless { stepBusy || campAction!=null }?.let { d ->
             val x=mx+(d.x-cx).toFloat()*u
             val y=my+(d.y-cy).toFloat()*u
             paint.color=0xfff2c68b.toInt(); paint.style=Paint.Style.STROKE; paint.strokeWidth=2*scale
@@ -3023,6 +3062,23 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 committed?.let { it.receipt===PlacementResult.Placed },
                 (committed?.receipt as? PlacementResult.Rejected)?.status,committed?.label?.visual))
         }
+        drawnCampFootprint=null
+        drawnCampHint=null
+        val campHint=if(campPreviewAllowed()){
+            val check=liveCampPreview(p,controls)
+            if(p.exhausted) "Too exhausted to build a camp."
+            else if(check==null) "Camp · aim at the left of two sites"
+            else {
+                val left=check.placement.left
+                val shown=campFootprintPainter.draw(c,mx+(left.x-cx).toFloat()*u,
+                    my+(left.y-cy).toFloat()*u,u,width.toFloat(),
+                    playTouchHeight(height,dockTop,scale).toFloat(),check.placement.status==CampBuildStatus.READY)
+                drawnCampFootprint=check
+                val hint=if(shown) campPreviewText(check.placement.status) else "Camp · move so both sites fit"
+                drawnCampHint=hint
+                hint
+            }
+        } else null
         val warning=when {
             p.warning!=null -> GLASSBACK_WARNING_HUD
             p.exhausted -> "Exhausted. You can still move."
@@ -3036,13 +3092,13 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val holdHelp=if(!heldVisible && p.heldBuild==null && controls.aimActive && !p.exhausted &&
             currentHoldScope(holdScope())) "Hold Tool to keep build aim" else null
         fieldStatus.draw(c,width,scale,if(p.biome==Biome.LANTERNFEN) "Lanternfen" else "Vitrial Steppe",
-            p.weather==Weather.RAIN,p.resolve,p.saveNotice ?: lastStepHint ?: if(wispArmed) action
+            p.weather==Weather.RAIN,p.resolve,p.saveNotice ?: lastStepHint ?: campHint ?: if(wispArmed) action
                 else (if(drawMode==Tile.AIR) p.mineNotice ?: miningReceiptCaption(p) else null)
                     ?: committed?.label?.visual ?: holdHint ?: action,warning?:bearing?:holdHelp?:touchRoom.statusDetail(),
             p.warning!=null || p.exhausted)
-        // Mining and camp controls retain their prior geometric preview. Build uses the worker verdict instead.
-        if(!stepBusy && !menuGate.open && (campAction!=null || drawMode==Tile.AIR))
-            targeted(controls,playerX,playerY,campAction!=CampAction.BUILD) { tx,ty ->
+        // Camp construction has a two-site worker verdict; other camp actions retain the old target.
+        if(!stepBusy && !menuGate.open && campAction!=CampAction.BUILD && (campAction!=null || drawMode==Tile.AIR))
+            targeted(controls,playerX,playerY,true) { tx,ty ->
             val col=tx-p.left; val row=ty-p.top
             if(col in 0 until p.area.cols && row in 0 until p.area.rows) tileKinds[p.cells[row*p.area.cols+col]]
             else Tile.BEDROCK
@@ -3080,6 +3136,21 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         super.onInitializeAccessibilityNodeInfo(info)
         if(stepLease.blocksOrdinary(aimRise) && active && hasWindowFocus() && !menuGate.open && atPlayerCamera()) {
             if(lastStepScope==stepScope()) lastStepHint?.let { info.contentDescription=touchRoom.worldHint(it) }
+            return
+        }
+        if(campPreviewAllowed()) {
+            val frame=latest
+            val exact=frame?.let { liveCampPreview(it,resolvedControls()) }
+            val drawn=drawnCampFootprint
+            // A newer tick can still describe the exact same drawn verdict when standing still.
+            val same=exact!=null && drawn!=null && exact.arm===drawn.arm && exact.scope==drawn.scope &&
+                exact.placement.left==drawn.placement.left && exact.placement.right==drawn.placement.right &&
+                exact.placement.status==drawn.placement.status && exact.placement.playerX==drawn.placement.playerX &&
+                exact.placement.playerY==drawn.placement.playerY
+            val hint=if(frame?.exhausted==true) "Too exhausted to build a camp."
+                else if(same) drawnCampHint ?: "Camp · aim at the left of two sites"
+                else "Camp · aim at the left of two sites"
+            info.contentDescription=touchRoom.worldHint(hint)
             return
         }
         val refusal=latest?.mineFocus

@@ -25,3 +25,19 @@ The camp packing section independently uses the existing Press Stone
 formula to explain exact Earth or other missing material. Opening the
 recipe only opens the Workshop. The site still needs the original
 material, terrain, clearance and footing checks.
+
+### Camp site preview
+
+The two-site Camp outline uses one snapshot of the existing simulation
+placement verdict. It shows both sites or neither and uses corners for ready,
+crosses for blocked. It disappears when the input, build arm, viewport, menu,
+or camera condition changes; blocked or clipped sites give a plain-language
+hint. The accessibility read uses only the current matching rendered
+observation. It does not announce every aiming update. Actual Use still
+rechecks the live world and retains exactly the original placement rules.
+
+The host fixture uses an actual tool ray, mined ingredients, the exact
+paid placement, and byte-neutral forecast and refusal paths. It tests a
+right-hand obstacle, separately unsupported left and right sites, and stale
+world and aiming evidence. The detached bitmap fixture checks both shapes
+and rejects partial draw; it is compiled, not a device qualification.

@@ -2868,6 +2868,11 @@ class GenesisSmoke : Instrumentation() {
                 result.putString("stream","\nRAINFRONT_NATIVE_CANVAS_PASS\n")
                 finish(Activity.RESULT_OK,result); return
             }
+            if(scenario=="campFootprintCanvas") {
+                runOnMainSync { verifyCampFootprintCanvas() }
+                result.putString("stream","\nCAMP_FOOTPRINT_NATIVE_CANVAS_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
             if(scenario=="trailCampCanvas") {
                 runOnMainSync { verifyTrailCampCanvas() }
                 result.putString("stream","\nTRAIL_CAMP_NATIVE_CANVAS_PASS\n")

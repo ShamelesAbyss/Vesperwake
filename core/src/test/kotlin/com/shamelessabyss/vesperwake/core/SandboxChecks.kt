@@ -140,6 +140,7 @@ fun main() {
     StarterRouteChecks.run(keepOreForCamp=true).forEach(::println)
     checkOpenCaveRecovery()
     checkCampMaterialHints()
+    checkCampFootprintPreview()
     checkFarEastSaveBoundary()
     checkNaturalChimeArch()
     checkRasterIndex()
