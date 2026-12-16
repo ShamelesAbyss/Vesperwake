@@ -95,7 +95,7 @@ class MainActivity : Activity() {
                 field.resetControl()
                 val snapshot=backpackCatalog()
                 val owner=field
-                val body=workshopContent(builder.context,snapshot) { plan,amount ->
+                val body=workshopContent(builder.context,snapshot,owner.lastWorkshopReceipt()) { plan,amount ->
                     val source=workshopSource
                     if(source!=null && dialog===source && source.isShowing) {
                         source.dismiss()
@@ -939,6 +939,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val craftGate=Any()
     // Every read, mutation and clear is under craftGate; no second per-tick queue lock.
     private val recipes=ArrayDeque<CraftRequest>(8)
+    @Volatile private var workshopObservation:WorkshopReceipt?=null
+    fun lastWorkshopReceipt():WorkshopReceipt?=workshopObservation
     private val mining=AtomicReference<Dig?>(null)
     private val mineTap=AtomicReference<Dig?>(null)
     private val hud=MobileHud(::setZoom,::peek)
@@ -1354,36 +1356,16 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             }
             val craft=synchronized(craftGate) {
                 if(!active || menuGate!==gate || gate.open) null else recipes.removeFirstOrNull()?.let { request ->
-                    if(encounter.isExhausted) {
-                        "Too exhausted to craft. Nothing was spent." to false
-                    } else when(val result=g.craftWithResult(request.plan,request.amount)) {
-                        is CraftResult.Crafted -> {
-                            val label=when(result.plan) {
-                                BackpackCatalog.Plan.KINDLE_LUMEN -> "Kindled ${result.amount} net Lumen"
-                                BackpackCatalog.Plan.PRESS_STONE -> if(result.amount==1) "Crafted Stone"
-                                    else "Crafted ${result.amount} Stone"
-                                BackpackCatalog.Plan.MOSSBOUND_PICK -> "Crafted Mossbound Pick"
-                            }
-                            label to true
-                        }
-                        is CraftResult.Rejected -> {
-                            val reason=when(result.reason) {
-                                CraftDenial.MISSING_INGREDIENTS -> "Not enough carried materials for that quantity."
-                                CraftDenial.OUTPUT_STACK_FULL -> "Not enough room in the output stack for that quantity."
-                                CraftDenial.ALREADY_OWNED -> "You already have a Mossbound Pick."
-                                CraftDenial.INVALID_QUANTITY -> "That recipe does not allow this quantity."
-                                CraftDenial.UNAVAILABLE -> "That craft is no longer available."
-                            }
-                            "$reason Nothing was spent." to false
-                        }
-                    }
+                    val outcome=if(encounter.isExhausted) null else g.craftWithResult(request.plan,request.amount)
+                    val formula=if(outcome is CraftResult.Crafted) BackpackCatalog.read(g).formula(request.plan.key) else null
+                    workshopReceipt(request.plan,outcome,formula).also { workshopObservation=it }
                 }
             }
-            craft?.let { (label,done) -> post {
+            craft?.let { receipt -> post {
                 if(active) {
-                    announceForAccessibility(label)
-                    Toast.makeText(context,label,Toast.LENGTH_SHORT).show()
-                    if(done) { chime(GlassCue.CRAFT); tactile() }
+                    announceForAccessibility(receipt.announcement)
+                    Toast.makeText(context,receipt.announcement,Toast.LENGTH_SHORT).show()
+                    if(receipt.crafted) { chime(GlassCue.CRAFT); tactile() }
                 }
             } }
             val held = walk.get()

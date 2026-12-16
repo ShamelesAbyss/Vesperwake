@@ -52,3 +52,17 @@ A Glassback’s ordinary warning needs a clear tile path. If you put solid cover
 Wildlife still uses the same first non-air tile in each nearby column, including player construction and excavations. Ground searches reuse the column’s terrain height instead of evaluating it for every row. A host differential checked 42,752 signed, natural, edited, and boundary columns. This change does not move creatures differently and is not a measured device frame-rate improvement.
 
 Once cover actually stops an ordinary Glassback strike, the Field Journal records **Where Stone Stands** for that visit. A missed warning, a dodge, or merely standing behind a wall does not unlock the entry. It teaches the observed cover rule without changing the separate Bell Below trial.
+
+### Workshop transaction feedback
+
+The Workshop can show the last processed craft for the currently open field session. A receipt appears
+only after the simulation handles a request, never from a quantity preview. It explains what was
+spent and made, or why a refused attempt spent nothing. For Kindle Lumen, the receipt distinguishes
+gross output from additional Lumen in the pack. It is read-only and cleared when the field session is
+replaced; it is not an additional inventory or a save-format change.
+
+The core checks start from natural seed-six terrain, mine the ingredients with actual tool rays, refuse an
+oversize order without changing the save bytes, then craft and place two lamps. They reopen the exact
+committed slot, verify both sources of light, and recover one by mining. The Android scenarios separately
+cover Workshop receipt layout and successful UI transactions when run on a device; a built APK does not
+establish those results.

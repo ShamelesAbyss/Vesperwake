@@ -2100,8 +2100,30 @@ class GenesisSmoke : Instrumentation() {
         checkpoint(if(batch==1) "native-workshop-pressed-stone-and-live-counts-changed"
             else "native-workshop-pressed-two-stone-and-live-counts-changed")
         workshop()
-        val unavailable=target("Earth 0/2").text.toString()
-        check(unavailable.contains("Missing 2 Earth") && !target("Craft Press Stone").isEnabled)
+        val receipt=target("Last craft: Press Stone").text.toString()
+        check(receipt=="Last craft: Press Stone\nSpent $cost Earth\nMade $batch Stone")
+        fun scrollTo(label:String):AccessibilityNodeInfo {
+            repeat(10) {
+                find(label)?.let { return it }
+                val root=uiAutomation.rootInActiveWindow
+                val nodes=ArrayDeque<AccessibilityNodeInfo>()
+                if(root?.packageName?.toString()==targetContext.packageName) nodes.add(root)
+                var count=0
+                while(nodes.isNotEmpty() && count++<384) {
+                    val node=nodes.removeFirst()
+                    if(node.isVisibleToUser && node.className?.toString()==android.widget.ScrollView::class.java.name &&
+                        node.actionList.any { it.id==AccessibilityNodeInfo.ACTION_SCROLL_FORWARD }) {
+                        check(node.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD))
+                        break
+                    }
+                    for(i in 0 until node.childCount.coerceAtMost(48)) node.getChild(i)?.let { nodes.add(it) }
+                }
+                SystemClock.sleep(155)
+            }
+            error("No visible Workshop result: $label")
+        }
+        val unavailable=scrollTo("Earth 0/2").text.toString()
+        check(unavailable.contains("Missing 2 Earth") && !scrollTo("Craft Press Stone").isEnabled)
         capture(if(batch==1)"genesis-earned-craft.png" else "genesis-earned-batch.png")
         dismissDialog("Workshop","Jump")
         runOnMainSync { check(checkNotNull(resumed).moveTaskToBack(true)) }
@@ -2191,7 +2213,11 @@ class GenesisSmoke : Instrumentation() {
             }
             if(scenario=="workshopReadyFilter") {
                 launch()
-                runOnMainSync { verifyWorkshopReadyFilterForSmoke(checkNotNull(resumed)) }
+                runOnMainSync {
+                    val activity=checkNotNull(resumed)
+                    verifyWorkshopReadyFilterForSmoke(activity)
+                    verifyWorkshopReceiptBodyForSmoke(activity)
+                }
                 result.putString("stream","\nWORKSHOP_READY_FILTER_SMOKE_PASS\n")
                 finish(Activity.RESULT_OK,result); return
             }

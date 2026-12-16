@@ -16,6 +16,7 @@ import com.shamelessabyss.vesperwake.core.boundedWorkshopQuantityFocus
 
 /** Immersive native recipe book: snapshots are hints; the world worker rechecks every transaction. */
 internal fun workshopContent(context:Context,snapshot:BackpackCatalog.Snapshot,
+                             receipt:WorkshopReceipt?=null,
                              onCraft:(BackpackCatalog.Plan,Int)->Unit):ScrollView {
     fun tileName(t:Tile)=t.name.lowercase().replaceFirstChar{it.uppercase()}
     fun dp(n:Int)=(context.resources.displayMetrics.density*n+.5f).toInt()
@@ -23,6 +24,7 @@ internal fun workshopContent(context:Context,snapshot:BackpackCatalog.Snapshot,
         orientation=LinearLayout.VERTICAL
         setPadding(dp(18),dp(6),dp(18),dp(16))
     }
+    receipt?.let { layout.addView(workshopReceiptView(context,it)) }
     val readyCount=snapshot.recipes.count { it.status==BackpackCatalog.Status.READY && it.maxBatch>0 }
     val total=snapshot.recipes.size
     val unavailable=ArrayList<View>(total-readyCount)

@@ -29,6 +29,7 @@ fun main() {
     checkBatchCrafting()
     checkStaleWorkshopAdmission()
     checkEarnedBatch()
+    checkEarnedKindleBuildRoundTrip()
     checkEnvironment()
     checkWildlife()
     checkWildlifeGroundColumnParity()
