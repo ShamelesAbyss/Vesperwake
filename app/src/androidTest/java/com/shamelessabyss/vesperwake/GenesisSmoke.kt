@@ -21,6 +21,7 @@ import android.widget.Button
 import com.shamelessabyss.vesperwake.core.Sandbox
 import java.io.File
 import java.util.ArrayDeque
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** Test APK only: real touches at focused View bounds, visible dialog semantics, and on-disk save. */
 class GenesisSmoke : Instrumentation() {
@@ -131,18 +132,33 @@ class GenesisSmoke : Instrumentation() {
         }
         error("No visible View with description: $prefix")
     }
-    private fun witnessThumb(move:Boolean,aim:Boolean) {
+    private class FocusInterruption:Exception("Android changed window focus mid-gesture")
+    private fun witnessThumb(move:Boolean,aim:Boolean,lost:AtomicBoolean) {
+        var last=""
         repeat(30) {
+            if(lost.get()) throw FocusInterruption()
             var label=""
             val view=descriptiveView("Vesperwake world")
             runOnMainSync { label=view.contentDescription?.toString().orEmpty() }
             if(label.contains("Move active.")==move && label.contains("Aim active.")==aim) return
+            last=label
             SystemClock.sleep(70)
         }
-        error("Input witness did not show move=$move aim=$aim")
+        if(lost.get()) throw FocusInterruption()
+        error("Expected move=$move aim=$aim, actual description: $last")
     }
     private data class Thumb(val id:Int,val x:Float,val y:Float)
     private fun dualThumbWalk() {
+        repeat(2) { attempt ->
+            button("Jump") // fixture must hold real window focus before a touch starts
+            try { dualThumbAttempt(); return }
+            catch(failure:FocusInterruption) {
+                checkpoint("external-focus-interruption-${attempt+1}")
+                if(attempt==1) throw failure
+            }
+        }
+    }
+    private fun dualThumbAttempt() {
         val rect=Rect()
         val surface=descriptiveView("Vesperwake world")
         runOnMainSync {
@@ -166,6 +182,12 @@ class GenesisSmoke : Instrumentation() {
         val stride=move.copy(x=move.x+span)
         val point=aim.copy(y=aim.y+span*.50f,x=aim.x-span*.47f)
         val downAt=SystemClock.uptimeMillis()
+        val lost=AtomicBoolean(false)
+        val focus=android.view.ViewTreeObserver.OnWindowFocusChangeListener { if(!it) lost.set(true) }
+        runOnMainSync {
+            check(surface.hasWindowFocus()) { "World lost focus before touch" }
+            surface.viewTreeObserver.addOnWindowFocusChangeListener(focus)
+        }
         var fingers=arrayOf<Thumb>()
         fun inject(masked:Int,index:Int,vararg points:Thumb) {
             val props=Array(points.size){i->MotionEvent.PointerProperties().apply {
@@ -183,20 +205,23 @@ class GenesisSmoke : Instrumentation() {
             inject(MotionEvent.ACTION_DOWN,0,move); fingers=arrayOf(move)
             inject(MotionEvent.ACTION_POINTER_DOWN,1,move,aim); fingers=arrayOf(move,aim)
             inject(MotionEvent.ACTION_MOVE,0,stride,point); fingers=arrayOf(stride,point)
-            witnessThumb(move=true,aim=true)
+            witnessThumb(move=true,aim=true,lost=lost)
             checkpoint("both-thumbs-active")
             SystemClock.sleep(230)
             capture("dual-stick.png")
             SystemClock.sleep(340)
             inject(MotionEvent.ACTION_POINTER_UP,0,stride,point); fingers=arrayOf(point)
-            witnessThumb(move=false,aim=true)
+            witnessThumb(move=false,aim=true,lost=lost)
             checkpoint("aim-retained-after-move-release")
             val turn=point.copy(y=point.y+span*.30f)
             inject(MotionEvent.ACTION_MOVE,0,turn); fingers=arrayOf(turn)
             inject(MotionEvent.ACTION_UP,0,turn); fingers=emptyArray()
-            witnessThumb(move=false,aim=false)
+            witnessThumb(move=false,aim=false,lost=lost)
         } finally {
-            if(fingers.isNotEmpty()) runCatching { inject(MotionEvent.ACTION_CANCEL,0,*fingers) }
+            if(fingers.isNotEmpty() && !lost.get()) runCatching { inject(MotionEvent.ACTION_CANCEL,0,*fingers) }
+            runOnMainSync {
+                if(surface.viewTreeObserver.isAlive) surface.viewTreeObserver.removeOnWindowFocusChangeListener(focus)
+            }
         }
     }
 
@@ -267,7 +292,12 @@ class GenesisSmoke : Instrumentation() {
             }
             check(saved) { "Activity pause did not write a world save" }
             checkpoint("save-written")
-            val world=Sandbox.decode(save.readBytes())
+            val encoded=save.readBytes()
+            val world=Sandbox.decode(encoded)
+            check(encoded.size==74 && world.count(com.shamelessabyss.vesperwake.core.Tile.LUMEN)==0) {
+                "Moving and aiming without Use altered the world"
+            }
+            checkpoint("aim-alone-no-terrain-edit")
             val start=Sandbox.begin(world.seed).x
             check(world.x-start > .65) { "Touch did not move the player right: ${world.x} vs $start" }
             checkpoint("movement-verified-from-save")

@@ -111,8 +111,9 @@ class MainActivity : Activity() {
                     val bars=insets.getInsets(WindowInsets.Type.systemBars())
                     val cutout=insets.getInsetsIgnoringVisibility(WindowInsets.Type.displayCutout())
                     val gestures=insets.getInsets(WindowInsets.Type.mandatorySystemGestures())
-                    v.setPadding(maxOf(bars.left,cutout.left,gestures.left),maxOf(bars.top,cutout.top,gestures.top),
-                        maxOf(bars.right,cutout.right,gestures.right),maxOf(bars.bottom,cutout.bottom,gestures.bottom))
+                    val tappable=insets.getInsets(WindowInsets.Type.tappableElement())
+                    v.setPadding(maxOf(bars.left,cutout.left,gestures.left,tappable.left),maxOf(bars.top,cutout.top,gestures.top,tappable.top),
+                        maxOf(bars.right,cutout.right,gestures.right,tappable.right),maxOf(bars.bottom,cutout.bottom,gestures.bottom,tappable.bottom))
                 } else {
                     @Suppress("DEPRECATION")
                     v.setPadding(insets.systemWindowInsetLeft, insets.systemWindowInsetTop,
@@ -125,7 +126,7 @@ class MainActivity : Activity() {
             orientation=LinearLayout.VERTICAL
             setMotionEventSplittingEnabled(true)
             val gap=(7*resources.displayMetrics.density).toInt()
-            setPadding(gap,0,gap,gap)
+            setPadding(gap,0,gap,gap+(12*resources.displayMetrics.density).toInt())
         }
         val entries=ArrayList<Button>()
         fun rebuild(width:Int) {
@@ -500,7 +501,7 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit, privat
         val oldEpoch = g.terrainEpoch
         while (now - time >= PERIOD) {
             x0 = g.x; y0 = g.y
-            var usedTool=edits.isNotEmpty() || campRequests.isNotEmpty() || armedCamp!=null
+            var usedTool=edits.isNotEmpty() || campRequests.isNotEmpty()
             repeat(4) {
                 val e = edits.poll()
                 val tile=if(e!=null && !encounter.isExhausted) targeted(e.aim,g.x,g.y,false,g::tile) else null
