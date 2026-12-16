@@ -79,6 +79,7 @@ jobs:
             evidence/dual-stick.png
             evidence/optional-input-*.png
             evidence/optional-input.txt
+            evidence/toolbar-crossing.txt
             evidence/real-bell.txt
             evidence/real-bell-*.png
             evidence/real-bell-logcat.txt
@@ -96,6 +97,7 @@ jobs:
             evidence/world-slot.txt
             evidence/optional-input-*.png
             evidence/optional-input.txt
+            evidence/toolbar-crossing.txt
             evidence/real-bell.txt
             evidence/real-bell-*.png
             evidence/real-bell-logcat.txt
