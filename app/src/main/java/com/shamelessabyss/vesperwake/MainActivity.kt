@@ -1440,7 +1440,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         }
         val bearing=frame?.surveyLine?.let { "\nLit survey line: natural lumen at ${it.oreX}, ${it.oreY}. Not a walking route." } ?: ""
         val discovery=frame?.landmark?.kind?.let { "\n${it.title}: ${it.fieldNote}" } ?: ""
-        return "$hint\n\n$direction\nTrailmarks are kept for this play session.$bearing$discovery\nDig steps or leave a way back up. A straight shaft can be too tall to jump out."
+        return "$hint\n\n$direction\nTrailmarks are kept for this play session.$bearing$discovery\nLeave a way back up. Short on steps after a fall? Look for a reachable sidewall before digging deeper."
     }
     fun diagnostics():String {
         val thermal=quality.rawStatus

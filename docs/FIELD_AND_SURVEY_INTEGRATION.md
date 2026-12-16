@@ -166,3 +166,11 @@ A nearer fork of the same earned route verifies an open perch and nearby roof
 with a tool ray to the cell. At the same pose and lamp in clear weather, the
 moth orbits rather than sheltering. Mining that exact lamp eliminates the
 sighting. These are terrain and query results, not proof of a rendered frame.
+
+Survey’s escape hint also covers natural cavities: a fall through open air
+does not earn blocks. On seed −117, eight actual cuts drop the player to
+footing row 22. Spending those eight blocks leaves the original surface out
+of reach of a normal jump. Mining three reachable sidewall stones without
+lowering the floor gives enough steps; the player returns to intact moss at
+tick 1259. This is an earned, repeatable route on one seed, not a global
+softlock diagnosis, a route planner, or a universal escape guarantee.

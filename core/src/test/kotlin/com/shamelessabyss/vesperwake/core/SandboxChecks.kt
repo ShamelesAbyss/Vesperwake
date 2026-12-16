@@ -115,6 +115,7 @@ fun main() {
     checkWorldCreationReceipts()
     StarterRouteChecks.run().forEach(::println)
     StarterRouteChecks.run(keepOreForCamp=true).forEach(::println)
+    checkOpenCaveRecovery()
     checkRasterIndex()
     checkLongReplay()
     checkReturnScaffold()
