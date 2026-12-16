@@ -1033,13 +1033,58 @@ class GenesisSmoke : Instrumentation() {
         } finally { MenuClockProbe.detach(proof) }
     }
 
-    private fun verifyBuildTarget() {
+    private fun seedBuildCommitMoss() {
+        val slot=com.shamelessabyss.vesperwake.core.WorldSlot.TWO
+        val prefs=targetContext.getSharedPreferences("vesper_worlds_v1",Context.MODE_PRIVATE)
+        val folder=targetContext.filesDir
+        check(BuildConfig.DEBUG && !prefs.contains("active") && checkNotNull(folder.list()).none { file ->
+            com.shamelessabyss.vesperwake.core.WorldSlot.entries.any { file.startsWith(it.basename) }
+        }) { "Build-commit smoke requires fresh disposable app data" }
+        val stage=Sandbox.begin(8L)
+        val tile=com.shamelessabyss.vesperwake.core.Tile.MOSS
+        val ray=com.shamelessabyss.vesperwake.core.ToolRay
+        val mossCell=com.shamelessabyss.vesperwake.core.ToolRay.Cell(0,10)
+        repeat(20) { stage.tick() }
+        val required=stage.requiredMiningTicks(tile)
+        check(required>0 && stage.tile(0,10)==tile)
+        repeat(required) { step ->
+            check(ray.trace(stage.x,stage.y,0.0,1.0,1.0,stage::tile).mine==mossCell)
+            val expected=if(step+1==required) com.shamelessabyss.vesperwake.core.MineResult.MINED
+                else com.shamelessabyss.vesperwake.core.MineResult.WORKING
+            check(stage.workMine(0,10)==expected)
+            stage.tick()
+        }
+        repeat(20) { stage.tick() }
+        check(stage.count(tile)==1)
+        val encoded=stage.encode()
+        // Prove this fixed native fixture supports two deliberate attempts along +X.
+        // Mutate only a decoded test clone; the saved seed starts with one carried Moss.
+        val checkStage=Sandbox.decode(encoded)
+        val target=checkNotNull(ray.trace(checkStage.x,checkStage.y,1.0,0.0,1.0,checkStage::tile).build)
+        check(checkStage.placeWithResult(target.x,target.y,tile)===com.shamelessabyss.vesperwake.core.PlacementResult.Placed)
+        val second=checkNotNull(ray.trace(checkStage.x,checkStage.y,1.0,0.0,1.0,checkStage::tile).build)
+        check(checkStage.placeWithResult(second.x,second.y,tile)==
+            com.shamelessabyss.vesperwake.core.PlacementResult.Rejected(com.shamelessabyss.vesperwake.core.PlacementStatus.NO_STOCK))
+        val file=File(folder,slot.basename)
+        java.nio.channels.FileChannel.open(file.toPath(),java.nio.file.StandardOpenOption.CREATE_NEW,
+            java.nio.file.StandardOpenOption.WRITE).use { channel ->
+            val data=java.nio.ByteBuffer.wrap(encoded)
+            while(data.hasRemaining()) check(channel.write(data)>0)
+            channel.force(true)
+        }
+        check(decoded(slot.basename)?.world?.count(tile)==1)
+        check(prefs.edit().putString("active",slot.name).commit())
+    }
+
+    private fun verifyBuildTarget(commit:Boolean=false) {
+        if(commit) seedBuildCommitMoss()
+        val initialStock=if(commit) 1 else 0
         launch(); button("Jump"); waitForStableDock()
         val field=descriptiveView("Vesperwake world")
         val proof=java.util.concurrent.atomic.AtomicReference<DrawnBuildPreview>()
         runOnMainSync { field.setTag(R.id.vesper_build_target_proof,proof) }
         try {
-            val cell=descriptiveView("Moss, 0 available")
+            val cell=descriptiveView("Moss, $initialStock available")
             val where=IntArray(2)
             runOnMainSync {
                 check(cell.isShown && cell.isAttachedToWindow)
@@ -1047,7 +1092,7 @@ class GenesisSmoke : Instrumentation() {
                 where[0]+=cell.width/2; where[1]+=cell.height/2
             }
             pointTap(PointF(where[0].toFloat(),where[1].toFloat()))
-            descriptiveView("Moss, 0 available, selected")
+            descriptiveView("Moss, $initialStock available, selected")
             fun awaitDraw(label:String,passes:(DrawnBuildPreview)->Boolean):DrawnBuildPreview {
                 repeat(72) {
                     proof.get()?.let { if(passes(it)) return it }
@@ -1058,9 +1103,10 @@ class GenesisSmoke : Instrumentation() {
             val moss=com.shamelessabyss.vesperwake.core.Tile.MOSS
             val empty=com.shamelessabyss.vesperwake.core.PlacementStatus.NO_STOCK
             val noStockHint="Moss · none carried"
-            fun mossIdle(w:DrawnBuildPreview)=w.material==moss && w.stock==0 &&
-                w.x==null && w.y==null && w.status==null && w.hint==noStockHint
-            val idle=awaitDraw("selected Moss, no target before Aim",::mossIdle)
+            fun mossIdle(w:DrawnBuildPreview,stock:Int)=w.material==moss && w.stock==stock &&
+                w.x==null && w.y==null && w.status==null && w.committedTick==null &&
+                w.hint==if(stock==0) noStockHint else "Aim to place moss"
+            val idle=awaitDraw("selected Moss, no target before Aim"){mossIdle(it,initialStock)}
             waitForStableDock()
             val rect=fieldRect()
             val tray=descriptiveView("Vesperwake inventory hotbar")
@@ -1073,27 +1119,52 @@ class GenesisSmoke : Instrumentation() {
                 fingers.down(5,x,y)
                 fingers.move(5 to (x+rect.width()*.16f to y))
                 witnessThumb(false,true,AtomicBoolean(false))
-                lastAim=awaitDraw("aimed Moss resolved against worker stock") {
+                lastAim=awaitDraw("aimed Moss resolved against worker stock, with no receipt from preview") {
                     it.material==moss && it.tick>idle.tick && it.x!=null && it.y!=null &&
-                        it.status==empty && it.stock==0 && it.hint==noStockHint
+                        it.stock==initialStock && it.committedTick==null &&
+                        if(commit) it.status==com.shamelessabyss.vesperwake.core.PlacementStatus.READY
+                        else it.status==empty && it.hint==noStockHint
                 }
-                capture("genesis-build-target-moss-no-stock.png")
+                if(commit) {
+                    fun pressUse() {
+                        val use=target("Use")
+                        check(use.isVisibleToUser && use.isEnabled && use.text.toString().equals("Use",ignoreCase=true) &&
+                            use.performAction(AccessibilityNodeInfo.ACTION_CLICK)) { "Native Use action unavailable" }
+                    }
+                    pressUse()
+                    val accepted=awaitDraw("deliberate Use succeeded, spent exactly one earned Moss") {
+                        it.stock==0 && it.committed==true && it.committedStatus==null &&
+                            it.committedTick!=null && it.committedCaption=="Placed Moss"
+                    }
+                    val expiry=checkNotNull(accepted.committedTick)+120L
+                    awaitDraw("receipt expired while Aim remained an unpaid preview") {
+                        it.tick>=expiry && it.stock==0 && it.status==empty && it.committedTick==null
+                    }
+                    pressUse()
+                    val refused=awaitDraw("second deliberate Use was authoritatively denied for no Moss") {
+                        it.stock==0 && it.committed==false && it.committedStatus==empty &&
+                            it.committedTick!=null && it.committedCaption=="No Moss carried"
+                    }
+                    lastAim=refused
+                    capture("genesis-build-commit-moss-refused.png")
+                } else capture("genesis-build-target-moss-no-stock.png")
                 // Dispatch the actual Info button's native accessibility action; a second raw
                 // DOWN would not belong to the existing single-finger MotionEvent stream.
                 val info=target("Info")
                 check(info.isVisibleToUser && info.isEnabled &&
                     info.performAction(AccessibilityNodeInfo.ACTION_CLICK)) { "Info action unavailable while aiming" }
                 target("Field diagnostics")
-                awaitDraw("dialog immediately suppressed the aimed reticle",::mossIdle)
+                awaitDraw("dialog immediately suppressed the aimed reticle and receipt"){mossIdle(it,0)}
                 fingers.up(5)
             }
             dismissDialog("Field diagnostics","Jump")
-            awaitDraw("fresh gameplay frame still had no reticle or stock spend") {
-                it.tick>lastAim.tick && mossIdle(it)
+            awaitDraw("fresh gameplay frame had no stale reticle or receipt") {
+                it.tick>lastAim.tick && mossIdle(it,0)
             }
             descriptiveView("Moss, 0 available, selected")
             requireRendered("modal cancelled Aim, did not Use") { it[6]==0.0 && it[7]==0.0 && it[8]==0.0 }
-            checkpoint("real-moss-aim-resolved-no-stock-and-menu-removed-the-build-reticle")
+            checkpoint(if(commit) "real-build-use-displayed-accepted-expired-and-refused-receipts"
+                else "real-moss-aim-resolved-no-stock-and-menu-removed-the-build-reticle")
         } finally {
             runOnMainSync { field.setTag(R.id.vesper_build_target_proof,null) }
         }
@@ -1420,6 +1491,11 @@ class GenesisSmoke : Instrumentation() {
             if(scenario=="steppeVisual") {
                 qualifySteppePixels()
                 result.putString("stream","\nSTEPPE_TUFT_PIXEL_PROOF_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="buildCommit") {
+                verifyBuildTarget(commit=true)
+                result.putString("stream","\nBUILD_COMMIT_SMOKE_PASS\n")
                 finish(Activity.RESULT_OK,result); return
             }
             if(scenario=="buildTarget") {

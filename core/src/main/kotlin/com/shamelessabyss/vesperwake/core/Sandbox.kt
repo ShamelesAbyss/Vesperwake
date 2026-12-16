@@ -8,6 +8,13 @@ enum class MineResult { REJECTED, ALREADY_WORKED, WORKING, MINED, EDIT_LIMIT, ST
 enum class Weather { CLEAR, RAIN }
 enum class Tile { AIR, MOSS, EARTH, STONE, LUMEN, BEDROCK }
 enum class PlacementStatus { READY, INVALID_MATERIAL, OUT_OF_REACH, NO_STOCK, OCCUPIED, BODY_OVERLAP, EDIT_LIMIT }
+/** One deliberate attempt; never infer a committed placement from a reticle preview. */
+sealed interface PlacementResult {
+    data object Placed:PlacementResult
+    data class Rejected(val status:PlacementStatus):PlacementResult {
+        init { require(status!=PlacementStatus.READY) }
+    }
+}
 data class Input(val move: Int = 0, val jump: Boolean = false, val moveAxis: Double = move.coerceIn(-1,1).toDouble())
 
 enum class Recipe(val output: Tile, val units: Int) {
@@ -365,10 +372,14 @@ class Sandbox(val seed: Long) {
         if(edits.size>=MAX_EDITS && !edits.containsKey(key(x,y))) return PlacementStatus.EDIT_LIMIT
         return PlacementStatus.READY
     }
-    fun place(x:Int,y:Int,t:Tile):Boolean {
-        if(placementCheck(x,y,t)!=PlacementStatus.READY || !change(x,y,t)) return false
-        inventory[t.ordinal]--; return true
+    fun placeWithResult(x:Int,y:Int,t:Tile):PlacementResult {
+        val admission=placementCheck(x,y,t)
+        if(admission!=PlacementStatus.READY) return PlacementResult.Rejected(admission)
+        if(!change(x,y,t)) return PlacementResult.Rejected(PlacementStatus.EDIT_LIMIT)
+        inventory[t.ordinal]--
+        return PlacementResult.Placed
     }
+    fun place(x:Int,y:Int,t:Tile):Boolean = placeWithResult(x,y,t)==PlacementResult.Placed
     fun encode(): ByteArray {
         val bytes = ByteArray(74 + 9 * edits.size)
         val b = ByteBuffer.wrap(bytes)

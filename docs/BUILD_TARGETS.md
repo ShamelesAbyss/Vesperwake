@@ -22,3 +22,19 @@ return values, terrain epochs, and encoded saves. These fixtures do not
 change the save format. Android source scenarios check genuine Canvas
 geometry and the aimed Moss/no-stock and modal-clearing paths. They
 compiled against API 35, but haven't been run on a device or emulator.
+
+## A result after Use
+
+The corners report readiness at the current snapshot, not a promise.
+After a deliberate Use, the field reports what the worker actually
+placed, or why it refused the target. The result shares the existing
+HUD line and accessibility description; it does not announce while you
+are only aiming. The latest result lasts at most 120 active simulation
+ticks, and disappears on a tool switch, camera peek, menu, or input reset.
+
+Host tests verify that a formerly ready aim cannot spend stock after
+another action uses it, or overwrite a tile another action has occupied.
+Both refusals leave the terrain epoch and encoded save unchanged. A
+successful receipt is emitted only after placement and inventory update.
+The Android `buildCommit` scenario is distinct from the reticle smoke;
+run it on a disposable emulator to qualify the actual input and HUD.

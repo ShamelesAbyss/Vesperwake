@@ -730,21 +730,25 @@ private data class FirstShiftNote(val page:JournalPage,val destination:FirstShif
 private const val PERIOD = 16_666_667L
 private const val SEED = 237019L
 private data class Area(val cols: Int, val rows: Int, val unit: Float)
-private data class Edit(val aim:MobileIntent,val material:Tile,val generation:Long)
+private data class Edit(val aim:MobileIntent,val material:Tile,val generation:Long,val modeRevision:Long)
 private data class Dig(val x:Int,val y:Int)
 private enum class CampAction { BUILD,REST,PILOT,PROSPECT,BELL }
 private data class CampRequest(val aim:MobileIntent,val action:CampAction,val generation:Long)
 private data class Look(val x:Float=0f,val y:Float=0f)
 private data class MenuGate(val open:Boolean=false,val revision:Long=0L)
 private data class BuildPreview(val material:Tile,val cell:Dig,val status:PlacementStatus,val generation:Long)
+private data class BuildCommitNotice(val edit:Edit,val label:BuildCommitLabel,val receipt:PlacementResult,
+                                     val tick:Long,val expiresAt:Long)
 internal data class DrawnBuildPreview(val material:Tile,val x:Int?,val y:Int?,val status:PlacementStatus?,
-                                     val tick:Long,val stock:Int,val hint:String)
+                                     val tick:Long,val stock:Int,val hint:String,
+                                     val committedTick:Long?=null,val committed:Boolean?=null,
+                                     val committedStatus:PlacementStatus?=null,val committedCaption:String?=null)
 private data class Frame(val area: Area, val left: Int, val top: Int, val cells: IntArray, val index:RasterIndex, val oreAppearance:ByteArray,
                          val x0: Double, val y0: Double, val x: Double, val y: Double,
                          val time: Long, val earth: Int, val lumen: Int, val moss: Int, val stone: Int, val saveNotice: String?,
                          val clockTicks: Long, val day: Double, val weather: Weather,
                          val animals: List<Sighting>, val reach: ListeningReach?,
-                         val upgraded: Boolean, val target: Dig?, val build:BuildPreview?, val progress: Float,
+                         val upgraded: Boolean, val target: Dig?, val build:BuildPreview?, val committedBuild:BuildCommitNotice?, val progress: Float,
                          val lights: LightField?, val biome: Biome, val warning: StrikeWarning?,
                          val resolve: Int, val exhausted: Boolean, val reaction: EncounterEvent, val survey: SurveyStep, val guideMode:Tile,
                          val pins:List<Trailmark>, val route:TrailRoute?, val surveyLine:SurveyLine?, val camps:List<Dig>,val echo:EchoDiscovery?,val look:Look,val landmark:FieldLandmark?,val moths:List<MirrorMoth>,val strata:StrataSlice?,val twoLights:JournalPage,val mineNotice:String?,val seamFace:Dig?,val bell:BellView?)
@@ -808,6 +812,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private var holdForAccessibility=false
     @Volatile private var controlProfile=ControlProfile()
     @Volatile private var controlsGeneration=0L
+    @Volatile private var buildModeRevision=0L
+    // Worker-owned latest placement action notice; snapshots only copy the reference.
+    private var buildCommitNotice:BuildCommitNotice?=null
     private var observedControls=-1L
     private val autoHop=AutoHop()
     private var world: Sandbox? = null
@@ -873,6 +880,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val buildTargetPainter=BuildTargetPainter()
     private var lastBuildMode=Tile.AIR
     private var lastBuildHint:String?=null
+    private var lastBuildGeneration=0L
+    private var lastBuildModeRevision=0L
     private val wickReeds=WickReedPainter()
     private val steppeProbeOrigin=if(BuildConfig.DEBUG) IntArray(2) else null
     private var playerFacesLeft = false
@@ -918,6 +927,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         if(!queued) Toast.makeText(context,"Workbench is unavailable or busy",Toast.LENGTH_SHORT).show()
     }
     fun selectMode(newMode:Tile) {
+        if(mode!=newMode) buildModeRevision++
         mode=newMode; holdForAccessibility=false; armedCamp=null
         hud.mining(mode==Tile.AIR); mobile=hud.intent
         mining.set(null); mineTap.set(null)
@@ -1072,6 +1082,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val gate=menuGate
         if(menuSeen!=gate.revision) {
             menuSeen=gate.revision
+            buildCommitNotice=null
             g.cancelMining()
             time=0L
             if(BuildConfig.DEBUG) {
@@ -1097,10 +1108,24 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             repeat(4) {
                 val e = edits.poll()?.takeIf { it.generation==controlsGeneration }
                 val tile=if(e!=null && !encounter.isExhausted) targeted(e.aim,g.x,g.y,false,g::tile) else null
-                if(e!=null && tile!=null && g.place(tile.x,tile.y,e.material)) {
-                    changed=true
-                    if(e.material==Tile.LUMEN) placedLampThisVisit=true
-                    post { chime(GlassCue.PLACE); tactile() }
+                if(e!=null && tile!=null) {
+                    val receipt=g.placeWithResult(tile.x,tile.y,e.material)
+                    if(receipt===PlacementResult.Placed) {
+                        changed=true
+                        if(e.material==Tile.LUMEN) placedLampThisVisit=true
+                        post { chime(GlassCue.PLACE); tactile() }
+                    }
+                    if(canShowBuildCommit(e)) {
+                        val label=when(receipt) {
+                            PlacementResult.Placed -> BuildCommitText.accepted(e.material)
+                            is PlacementResult.Rejected -> BuildCommitText.refused(e.material,receipt.status)
+                        }
+                        if(label!=null) {
+                            val tick=g.clockTicks
+                            val expiresAt=if(tick>Long.MAX_VALUE-120L) Long.MAX_VALUE else tick+120L
+                            buildCommitNotice=BuildCommitNotice(e,label,receipt,tick,expiresAt)
+                        }
+                    }
                 }
             }
             val craft=synchronized(craftGate) {
@@ -1347,7 +1372,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         }
         val mood=Moonwake.from(phase,weather)
         if(mood!=lastScore) { lastScore=mood; post { score(mood) } }
-        latest = Frame(a,left,top,raster,rasterIndex,oreAppearance,x0,y0,g.x,g.y,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,phase,weather,animals,reach,g.ownsMossboundPick,dig,building,
+        val commit=buildCommitNotice
+        if(commit!=null && (!canShowBuildCommit(commit.edit) || g.clockTicks>=commit.expiresAt))
+            buildCommitNotice=null
+        latest = Frame(a,left,top,raster,rasterIndex,oreAppearance,x0,y0,g.x,g.y,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,phase,weather,animals,reach,g.ownsMossboundPick,dig,building,buildCommitNotice,
             if(required>0) g.miningProgress.toFloat()/required else 0f,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,g.currentSurveyStep(),selected,trailSnapshot,if(trailSnapshot.isEmpty()) null else trailmarks.route(g),surveyLine,camps,echoMark,camera,landmark,moths,strataWindow.sample(g,left,a.cols),twoLights.page,mineNotice,seamFace,bellBelow.view.takeIf { bellBelow.active || g.clockTicks<bellNoticeUntil })
     }
     fun applyProfile(profile:ControlProfile) {
@@ -1409,7 +1437,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         if(on && campUse(intent)) { hardwareUse=false; return }
         hardwareUse=on && intent.aimActive
         val material=mode
-        if(hardwareUse && material!=Tile.AIR && atPlayerCamera()) edits.offer(Edit(intent,material,controlsGeneration))
+        if(hardwareUse && material!=Tile.AIR && atPlayerCamera()) edits.offer(Edit(intent,material,controlsGeneration,buildModeRevision))
     }
     fun holdUse(held:Boolean) {
         if(held && campUse(resolvedControls())) { hud.holdUse(false); mobile=hud.intent; buttonUse=false; return }
@@ -1417,7 +1445,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val intent=resolvedControls()
         buttonUse=held && hardware.aiming && !mobile.aimActive
         val material=mode
-        if(held && material!=Tile.AIR && intent.aimActive && atPlayerCamera()) edits.offer(Edit(intent,material,controlsGeneration))
+        if(held && material!=Tile.AIR && intent.aimActive && atPlayerCamera()) edits.offer(Edit(intent,material,controlsGeneration,buildModeRevision))
     }
     fun accessibleUse() {
         if(campUse(resolvedControls())) return
@@ -1426,6 +1454,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         holdUse(holdForAccessibility)
         announceForAccessibility(if(holdForAccessibility) "Mining enabled while aimed" else "Aim first; mining is off")
     }
+    /** UI visibility fence only; does not change worker admission or queue semantics. */
+    private fun canShowBuildCommit(edit:Edit):Boolean=!menuGate.open && atPlayerCamera() &&
+        mode==edit.material && controlsGeneration==edit.generation && buildModeRevision==edit.modeRevision
+
     private fun atPlayerCamera():Boolean {
         val offset=look
         return offset.x==0f && offset.y==0f
@@ -1729,13 +1761,21 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val action=if(drawMode==Tile.AIR) {
             if(p.upgraded) "Mossbound pick · Hold Use to mine" else "Aim at a block and hold Use"
         } else BuildTargetText.hint(drawMode,buildStock,building?.status)
+        val committed=p.committedBuild?.takeIf {
+            p.saveNotice==null && canShowBuildCommit(it.edit) && p.clockTicks<it.expiresAt
+        }
         lastBuildMode=drawMode
-        lastBuildHint=if(drawMode==Tile.AIR || menuGate.open) null else action
+        lastBuildGeneration=controlsGeneration
+        lastBuildModeRevision=buildModeRevision
+        lastBuildHint=if(drawMode==Tile.AIR || menuGate.open || !atPlayerCamera()) null
+            else committed?.label?.spoken ?: action
         if(BuildConfig.DEBUG) {
             @Suppress("UNCHECKED_CAST")
             val probe=getTag(R.id.vesper_build_target_proof) as? AtomicReference<DrawnBuildPreview>
             if(probe!=null) probe.set(DrawnBuildPreview(drawMode,building?.cell?.x,building?.cell?.y,
-                building?.status,p.clockTicks,buildStock,action))
+                building?.status,p.clockTicks,buildStock,action,committed?.tick,
+                committed?.let { it.receipt===PlacementResult.Placed },
+                (committed?.receipt as? PlacementResult.Rejected)?.status,committed?.label?.visual))
         }
         val warning=when {
             p.warning!=null -> "Glassback ring: leave the circle"
@@ -1747,7 +1787,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val bearing=if(p.reach==null) null else if(p.reach.lightX < p.x) "Listening Reaches · lumen west"
             else "Listening Reaches · lumen east"
         fieldStatus.draw(c,width,scale,if(p.biome==Biome.LANTERNFEN) "Lanternfen" else "Vitrial Steppe",
-            p.weather==Weather.RAIN,p.resolve,p.saveNotice?:(if(drawMode==Tile.AIR) p.mineNotice else null)?:action,warning?:bearing,
+            p.weather==Weather.RAIN,p.resolve,p.saveNotice?:(if(drawMode==Tile.AIR) p.mineNotice else null)?:committed?.label?.visual?:action,warning?:bearing,
             p.warning!=null || p.exhausted)
         // Mining and camp controls retain their prior geometric preview. Build uses the worker verdict instead.
         if(!menuGate.open && (campAction!=null || drawMode==Tile.AIR))
@@ -1785,7 +1825,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     override fun onInitializeAccessibilityNodeInfo(info:android.view.accessibility.AccessibilityNodeInfo) {
         super.onInitializeAccessibilityNodeInfo(info)
         val hint=lastBuildHint
-        if(!menuGate.open && lastBuildMode==mode && hint!=null)
+        if(!menuGate.open && atPlayerCamera() && lastBuildMode==mode && hint!=null &&
+            lastBuildGeneration==controlsGeneration && lastBuildModeRevision==buildModeRevision)
             info.contentDescription="Vesperwake world. $hint"
     }
     override fun onTouchEvent(event: MotionEvent): Boolean {

@@ -24,7 +24,11 @@ fun checkPlacementStatus() {
         val epoch=g.terrainEpoch
         check(g.placementCheck(tx,ty,t)==expects)
         check(before.contentEquals(g.encode()) && epoch==g.terrainEpoch)
-        check(g.place(tx,ty,t)==(expects==PlacementStatus.READY))
+        val wrapped=Sandbox.decode(before)
+        val placed=expects==PlacementStatus.READY
+        check(g.placeWithResult(tx,ty,t)==if(placed) PlacementResult.Placed else PlacementResult.Rejected(expects))
+        check(wrapped.place(tx,ty,t)==placed)
+        check(wrapped.encode().contentEquals(g.encode()) && wrapped.terrainEpoch==g.terrainEpoch-epoch)
         if(expects!=PlacementStatus.READY) check(before.contentEquals(g.encode()) && epoch==g.terrainEpoch)
     }
     checkOne(bare,Int.MIN_VALUE,Int.MAX_VALUE,Tile.AIR,PlacementStatus.INVALID_MATERIAL)
@@ -53,5 +57,18 @@ fun checkPlacementStatus() {
     check(ByteBuffer.wrap(alternate.encode()).getInt(57)==cap && alternate.tile(a,naturalTop)==Tile.STONE)
     checkOne(capped,a,b,Tile.STONE,PlacementStatus.READY)
     check(ByteBuffer.wrap(capped.encode()).getInt(57)==cap)
-    println("Placement reasons: seven outcomes, dry check, capacity and canonical restore/replace passed")
+    check(runCatching { PlacementResult.Rejected(PlacementStatus.READY) }.exceptionOrNull() is IllegalArgumentException)
+    val obstructed=placementStock(bare,0,2,1,0)
+    check(obstructed.placementCheck(a,b,Tile.EARTH)==PlacementStatus.READY)
+    check(obstructed.placeWithResult(a,b,Tile.STONE)==PlacementResult.Placed)
+    val collision=obstructed.encode(); val e=obstructed.terrainEpoch
+    check(obstructed.placeWithResult(a,b,Tile.EARTH)==PlacementResult.Rejected(PlacementStatus.OCCUPIED))
+    check(obstructed.encode().contentEquals(collision) && obstructed.terrainEpoch==e)
+    val needStock=placementStock(bare,0,1,0,0)
+    check(needStock.placementCheck(a,b,Tile.EARTH)==PlacementStatus.READY)
+    check(needStock.placeWithResult(a,b+1,Tile.EARTH)==PlacementResult.Placed)
+    val sold=needStock.encode(); val soldEpoch=needStock.terrainEpoch
+    check(needStock.placeWithResult(a,b,Tile.EARTH)==PlacementResult.Rejected(PlacementStatus.NO_STOCK))
+    check(needStock.encode().contentEquals(sold) && needStock.terrainEpoch==soldEpoch)
+    println("Placement reasons: seven outcomes; stale preview cannot authorize an occupied target or spent stock")
 }

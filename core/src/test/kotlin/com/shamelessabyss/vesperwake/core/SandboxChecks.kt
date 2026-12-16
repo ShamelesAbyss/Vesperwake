@@ -66,6 +66,7 @@ fun main() {
     checkQuickUseChoices()
     checkRecipeTracker()
     checkPlacementStatus()
+    checkBuildCommitText()
     checkFirstShiftGuide()
     checkFirstLightRoute()
     checkMaterialInspection()

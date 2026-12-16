@@ -70,4 +70,14 @@ if ! timeout 150s adb -s "$serial" shell am instrument -w -r -e scenario materia
     adb -s "$serial" logcat -d -t 1000 > evidence/field-pack/material-inspection-logcat.txt || true
     exit 1
 fi
-sha256sum evidence/field-pack/field-pack.png evidence/field-pack/workshop.png evidence/field-pack/earned-craft.png > evidence/field-pack/SHA256SUMS.txt
+# Verify the action receipt separately from the advisory target mark.
+adb -s "$serial" shell pm clear "$pkg" | grep -Fx Success
+if ! timeout 150s adb -s "$serial" shell am instrument -w -r -e scenario buildCommit -e geometry compact "$pkg.test/$pkg.GenesisSmoke" | tee evidence/field-pack/build-commit.txt \
+    || ! grep -Fxq BUILD_COMMIT_SMOKE_PASS evidence/field-pack/build-commit.txt \
+    || ! grep -Fq 'INSTRUMENTATION_CODE: -1' evidence/field-pack/build-commit.txt; then
+    adb -s "$serial" logcat -d -t 1000 > evidence/field-pack/build-commit-logcat.txt || true
+    exit 1
+fi
+adb -s "$serial" exec-out run-as "$pkg" cat files/genesis-build-commit-moss-refused.png > evidence/field-pack/build-commit.png
+file evidence/field-pack/build-commit.png | grep -q 'PNG image'
+sha256sum evidence/field-pack/field-pack.png evidence/field-pack/workshop.png evidence/field-pack/earned-craft.png evidence/field-pack/build-commit.png > evidence/field-pack/SHA256SUMS.txt
