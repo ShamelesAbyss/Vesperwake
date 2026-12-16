@@ -1159,7 +1159,7 @@ class GenesisSmoke : Instrumentation() {
             report=manager?.primaryClip?.getItemAt(0)?.text?.toString()
         }
         val copied=checkNotNull(report) { "App-owned focused diagnostics did not reach the clipboard" }
-        check(listOf("Android Canvas","Frame callback intervals","App redraw intervals","No telemetry is sent.").all{copied.contains(it)})
+        check(listOf("Android Canvas","Frame callback intervals","App redraw intervals","App world draw wall time","Sound:","No telemetry is sent.").all { copied.contains(it) })
         checkpoint("local-clipboard-diagnostics-validated")
     }
     private fun verifyFieldPack(evidence:java.util.concurrent.atomic.AtomicReference<MenuClockObservation>?=null) {

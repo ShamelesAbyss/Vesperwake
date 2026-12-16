@@ -65,6 +65,11 @@ internal class GlassSound(context:Context) {
         }
     }
 
+    /** Snapshot on main; readiness and stream admission are not audibility claims. */
+    fun diagnostics():String=AudioDiagnosticText.describe(enabled,
+        effects.count { it>0 && it in ready },effects.size,desired,
+        playing.takeIf { stream!=0 && it!=Moonwake.QUIET },mutedBySystem || (request!=null && !canPlay))
+
     fun toggle():Boolean {
         enabled=!enabled
         preferences.edit().putBoolean("cues_enabled",enabled).apply()

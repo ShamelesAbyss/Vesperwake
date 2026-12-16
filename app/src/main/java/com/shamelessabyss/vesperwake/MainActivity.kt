@@ -154,7 +154,9 @@ class MainActivity : Activity() {
                 .setNeutralButton("Manage") { _,_ -> showPanel(Panel.MARKS) }
                 .setNegativeButton("Close",null)
             Panel.MARKS -> Unit // Routed above to the owned trailmark panel.
-            Panel.INFO -> builder.setTitle("Field diagnostics").setMessage(field.diagnostics())
+            Panel.INFO -> {
+                val report=field.diagnostics()+"\n"+glass.diagnostics()
+                builder.setTitle("Field diagnostics").setMessage(report)
                 .setPositiveButton("Close",null).setNegativeButton("Controls") { _,_-> showPanel(Panel.CONTROLS) }.apply {
                     val copy=Button(this@MainActivity).apply {
                         text="Copy diagnostics"
@@ -162,7 +164,7 @@ class MainActivity : Activity() {
                         setOnClickListener {
                             val manager=getSystemService(android.content.ClipboardManager::class.java)
                             if(manager!=null) {
-                                manager.setPrimaryClip(android.content.ClipData.newPlainText("Vesperwake diagnostics",field.diagnostics()))
+                                manager.setPrimaryClip(android.content.ClipData.newPlainText("Vesperwake diagnostics",report))
                                 text="Diagnostics copied"
                                 announceForAccessibility("Diagnostics copied")
                             } else {
@@ -178,6 +180,7 @@ class MainActivity : Activity() {
                     } else if(BuildConfig.VULKAN_PROBE) setNeutralButton("Check Vulkan support") { _,_-> showVulkanInfo(this@MainActivity) }
                     else setNeutralButton("Journal") { _,_-> showPanel(Panel.JOURNAL) }
                 }
+            }
             Panel.JOURNAL -> {
                 val owner=field
                 val notes=listOf(WorkshopJournal.page,ExpeditionJournal.saveCopy)+owner.journal()
