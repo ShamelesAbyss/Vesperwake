@@ -1435,7 +1435,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             if(bellWasActive && bell.guardWindow && !before.guardWindow)
                 post { echoTone(0); tactile(); announceForAccessibility("Bell Below: Guard now") }
             val rawEvent=if(bellWasActive) EncounterEvent.NONE
-                else encounter.step(g.clockTicks,g.x,g.y,animals,guardPressed)
+                else encounter.step(g,animals,guardPressed)
             if(rawEvent!=EncounterEvent.NONE) { reaction=rawEvent; reactionUntil=g.clockTicks+100 }
             if(g.clockTicks>=reactionUntil) reaction=EncounterEvent.NONE
             val camp=campRequests.poll()?.takeIf { it.generation==controlsGeneration }

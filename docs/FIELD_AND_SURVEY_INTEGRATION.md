@@ -44,3 +44,7 @@ The seed-six worker regression verifies that the first ready ray is on jump tick
 A **trail camp** uses one Moss and one Stone and needs two *naturally open*, supported tiles. Ordinary blocks may still be placed in suitable space you dug out, but that does not make those blocks a camp. Site refusals now distinguish reach, stock, occupation, excavation, footing, player overlap, and terrain edit capacity. Refusal does not spend materials or change the save.
 
 The mining indicator belongs to the exact block receiving work. If you shift from a partly mined Stone block to untouched Earth, the Earth indicator begins empty and advances only after its own mining ticks. This changes feedback, not mining costs or behavior.
+
+## What a wall can stop
+
+A Glassback’s ordinary warning needs a clear tile path. If you put solid cover in that path while the warning is active, the warning runs its course and the strike can be stopped without costing Resolve. Existing dodge and open-ground warning timing stay unchanged. This is a local checked interaction, not a guarantee that a camp is safe or a change to the separate Bell Below encounter.

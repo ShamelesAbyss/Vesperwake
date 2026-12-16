@@ -49,6 +49,7 @@ fun main() {
     checkMiningCapacityRemedy()
     checkFenWeatherSeam()
     checkEncounter()
+    checkSeededGlassbackCover()
     checkRecovery()
     checkLightWindow()
     checkTrailmarks()
