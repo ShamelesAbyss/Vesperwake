@@ -9,6 +9,7 @@ on:
       - 'tools/smoke_official_apk.py'
       - 'tools/assemble_official_release.py'
       - 'tools/verify_android_capture_png.py'
+      - 'tools/official_capture_metadata.py'
       - 'tools/test_official_capture_gate.py'
       - 'tools/run_official_smoke.sh'
       - 'release/v0.0.1.md'

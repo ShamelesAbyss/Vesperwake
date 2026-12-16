@@ -10,7 +10,7 @@ import time
 import xml.etree.ElementTree as ET
 import zlib
 
-from verify_android_capture_png import verify_bytes
+from official_capture_metadata import GAME, SAVE, describe_capture
 
 PKG = "com.shamelessabyss.vesperwake"
 BOUNDS = re.compile(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]\Z")
@@ -40,13 +40,16 @@ def stage(name):
 
 def save_capture(path, data):
     try:
-        verify_bytes(data)
+        descriptor = describe_capture(data)
     except (ValueError, zlib.error) as error:
         raise RuntimeError(f"Invalid Android capture {path.name}: {error}") from error
     path.write_bytes(data)
+    return descriptor
 
 
 def run(args):
+    need(re.fullmatch(r"[a-f0-9]{40}", args.source_commit) and re.fullmatch(r"[1-9][0-9]*", args.workflow_run),
+         "Expected exact source revision and workflow ID")
     need(re.fullmatch(r"emulator-\d+",args.serial) and args.apk.is_file() and not args.apk.is_symlink(),
          "Expected named disposable emulator and regular APK")
     args.out.mkdir(parents=True,exist_ok=True)
@@ -99,7 +102,7 @@ def run(args):
         return tuple(map(int,m.groups()))
     def png(name):
         b=adb("exec-out","screencap","-p",binary=True)
-        save_capture(args.out/name, b)
+        return save_capture(args.out/name, b)
     need(adb("get-state").strip()=="device","Emulator not ready")
     need(any(adb("shell","getprop",prop).strip()=="1" for prop in ("ro.kernel.qemu","ro.boot.qemu")),
          "Not a verified Android emulator")
@@ -128,16 +131,19 @@ def run(args):
         moved=position(2)
         need(moved[0]>before[0],f"Right movement not observed: {before} -> {moved}")
         stage(f"native-movement-measured:{before}->{moved}")
-        png("signed-gameplay.png")
+        gameplay=png(GAME)
         adb("shell","input","keyevent","KEYCODE_HOME"); time.sleep(2)
         adb("shell","am","force-stop",PKG)
-        launch(); world_menu(); wait(active); png("signed-restored-slot.png"); tap("Close")
+        launch(); world_menu(); wait(active); restored_slot=png(SAVE); tap("Close")
         restored=position(1)
         need(restored==moved,f"Moved position not restored: {moved} -> {restored}")
         with args.apk.open("rb") as f:
             digest=hashlib.file_digest(f,"sha256").hexdigest()
+        need(gameplay["sha256"]!=restored_slot["sha256"], "Expected two distinct role captures")
         data=dict(package=PKG,sha256=digest,seed=8,before=before,moved=moved,restored=restored,
-                  instrumented=False,physical_device=False)
+                  instrumented=False,physical_device=False,
+                  source_commit=args.source_commit,workflow_run=args.workflow_run,
+                  captures={"gameplay":gameplay,"restored_slot":restored_slot})
         (args.out/"signed-runtime.json").write_text(json.dumps(data,indent=2)+"\n")
         stage("SIGNED_ANDROID_SMOKE_PASS")
     except (RuntimeError,subprocess.TimeoutExpired,ET.ParseError):
@@ -148,4 +154,5 @@ def run(args):
 if __name__=="__main__":
     p=argparse.ArgumentParser()
     p.add_argument("apk",type=Path);p.add_argument("--serial",required=True);p.add_argument("--out",type=Path,required=True)
+    p.add_argument("--source-commit",required=True);p.add_argument("--workflow-run",required=True)
     run(p.parse_args())

@@ -8,13 +8,12 @@ import shutil
 import sys
 import zlib
 
-from verify_android_capture_png import verify as verify_png
+from official_capture_metadata import CAPTURE_ROLES, describe_capture, matches_capture
+from verify_android_capture_png import MAX_FILE
 
 CERT = "229a11de29138dc68d5f974153c34fdc4ab8f7e6b6f71baf88cef7acd1a187e0"
 APK = "Vesperwake-v0.0.1-android.apk"
 PKG = "com.shamelessabyss.vesperwake"
-GAME = "signed-gameplay.png"
-SAVE = "signed-restored-slot.png"
 REPO = "ShamelesAbyss/Vesperwake"
 
 def require(ok, message):
@@ -39,6 +38,7 @@ def assemble(signed, device, note, out, sha, run):
             "APK metadata does not match owner release requirements")
     runtime = json.loads((device / "signed-runtime.json").read_text())
     require(runtime.get("sha256")==apk_hash and runtime.get("package")==PKG and runtime.get("seed")==8 and
+            runtime.get("source_commit")==sha and runtime.get("workflow_run")==run and
             runtime.get("instrumented") is False and runtime.get("physical_device") is False,
             "Missing matching black-box signed Android result")
     before,moved,restored=(runtime.get(k) for k in ("before","moved","restored"))
@@ -47,18 +47,33 @@ def assemble(signed, device, note, out, sha, run):
             "Missing actual movement and restored position")
     require("SIGNED_ANDROID_STAGE: SIGNED_ANDROID_SMOKE_PASS" in (device/"official-smoke.log").read_text().splitlines(),
             "Missing completion sentinel")
-    for name in (GAME,SAVE):
+    expected_captures=runtime.get("captures")
+    require(isinstance(expected_captures,dict) and expected_captures.keys()==CAPTURE_ROLES.keys(),
+            "Missing exact signed capture roles")
+    verified_captures={}
+    for role,name in CAPTURE_ROLES.items():
+        path=device/name
+        require(path.is_file() and not path.is_symlink(), f"Invalid signed capture {name}")
         try:
-            verify_png(device/name)
+            with path.open("rb") as capture:
+                raw_capture=capture.read(MAX_FILE+1)
+            measured=describe_capture(raw_capture)
         except (OSError, ValueError, zlib.error) as error:
             raise SystemExit(f"Invalid signed capture {name}: {error}") from error
+        require(matches_capture(expected_captures[role],measured), f"Signed capture differs from runtime role {role}")
+        verified_captures[name]=(raw_capture,measured["sha256"])
+    require(len({sha for _,sha in verified_captures.values()})==len(CAPTURE_ROLES),
+            "Signed capture roles must be distinct")
     out.mkdir()
     sources=[signed/APK,signed/"APK-QUALIFICATION.json",signed/"SOURCE-COMMIT.txt",
-             device/"signed-runtime.json",device/GAME,device/SAVE]
+             device/"signed-runtime.json"]
     for source in sources:
         digest(source)
         shutil.copyfile(source,out/source.name)
-    (out/"SHA256SUMS.txt").write_text("".join(f"{digest(out/x.name)}  {x.name}\n" for x in sources))
+    for name,(raw_capture,_) in verified_captures.items():
+        (out/name).write_bytes(raw_capture)
+    (out/"SHA256SUMS.txt").write_text("".join(
+        f"{digest(out/name)}  {name}\n" for name in [*(x.name for x in sources),*verified_captures]))
     raw=note.read_bytes()
     boundary=b"## In memory\n"
     require(raw.count(boundary)==1,"No exact memorial boundary")
