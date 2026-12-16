@@ -193,6 +193,29 @@ internal fun Instrumentation.qualifyPackLargeTextBody() {
             action.performClick()
             check(siteSelections==held)
         }
+        var campRecipeOpens=0
+        for((earth,stone) in listOf(0 to 0, 2 to 0, 2 to 1)) {
+            val catalog=BackpackCatalog.fromStock(earth,0,stone,0,false)
+            val quote=camp.quote(catalog)
+            val pack=FieldPack.read(PackSnapshot(earth,0,stone,0,false))
+            val contents=FieldPackContents(ctx,pack,construction=quote,
+                onChooseCamp={error("Site remains unavailable without Moss")},
+                campGuidance=com.shamelessabyss.vesperwake.core.campMaterialGuidance(catalog),
+                onPressCampStone={campRecipeOpens++})
+            val body=ScrollView(ctx).apply { addView(contents) }
+            val buttons=measure(body).filterIsInstance<Button>()
+            val site=buttons.single { it.text=="Choose camp site" }
+            check(!site.isEnabled)
+            val press=buttons.singleOrNull { it.text=="Open Press Stone for camp" }
+            check((press!=null)==(stone==0))
+            if(press!=null) {
+                check(press.height>=dp(48) && press.isEnabled && press.performClick())
+                val labels=effectiveLabels(body)
+                check(labels.any { it.contains("Mine surface Moss") })
+                check(labels.any { it.contains(if(earth==0) "2 more Earth" else "enough Earth") })
+            }
+        }
+        check(campRecipeOpens==2)
         // Only one route is shown: read the recipe with short stock, or select a site with materials.
         var stepSites=0
         var pressCards=0

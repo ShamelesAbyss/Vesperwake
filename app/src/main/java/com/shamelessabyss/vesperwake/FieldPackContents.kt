@@ -17,6 +17,7 @@ import com.shamelessabyss.vesperwake.core.FieldConstruction
 import com.shamelessabyss.vesperwake.core.FieldPack
 import com.shamelessabyss.vesperwake.core.HotbarGlyph
 import com.shamelessabyss.vesperwake.core.materialHint
+import com.shamelessabyss.vesperwake.core.CampMaterialGuidance
 
 /** Read-only stock rows. Buttons navigate or ask the modal owner to arm a field action. */
 internal class FieldPackContents(context:Context,pack:FieldPack,tracked:RecipeTracker.View?=null,
@@ -26,6 +27,8 @@ internal class FieldPackContents(context:Context,pack:FieldPack,tracked:RecipeTr
                                  stepPacking:SwitchbackPacking.Quote?=null,
                                  onChooseStep:(()->Unit)?=null,
                                  onPressStone:(()->Unit)?=null,
+                                 campGuidance:CampMaterialGuidance?=null,
+                                 onPressCampStone:(()->Unit)?=null,
                                  onInspect:(()->Unit)?=null):LinearLayout(context) {
     private val painter=HotbarGlyphPainter()
     private val ink=0xfff2e9f8.toInt()
@@ -58,8 +61,17 @@ internal class FieldPackContents(context:Context,pack:FieldPack,tracked:RecipeTr
         if(construction!=null) {
             section("Build a Trail Camp")
             val needed="Moss ${construction.moss.held}/${construction.moss.required} · Stone ${construction.stone.held}/${construction.stone.required}"
-            val state=construction.materialHint()
+            val state=campGuidance?.text ?: construction.materialHint()
             addView(label("$needed\n$state",14f,soft))
+            if(campGuidance?.showPressStone==true && !construction.materialsReady &&
+                construction.stone.missing>0 && onPressCampStone!=null) addView(Button(context).apply {
+                text="Open Press Stone for camp"
+                isAllCaps=false
+                minHeight=dp(48)
+                ViewCompat.setStateDescription(this,"Opens recipe only. No materials spent.")
+                FieldworkSkin.craftButton(this)
+                setOnClickListener { onPressCampStone() }
+            })
             if(onChooseCamp!=null) addView(Button(context).apply {
                 text="Choose camp site"
                 isAllCaps=false

@@ -16,5 +16,23 @@ fun checkCampMaterialHints() {
         check(quote.materialsReady==(expected==3))
         check(catalog.material(Tile.MOSS)?.count==moss && catalog.material(Tile.STONE)?.count==stoneCount)
     }
-    println("CAMP_MATERIAL_HINT_PASS: checked nine stock combinations and exact Workshop cost")
+    val rate=Recipe.PRESS_STONE.cost(Tile.EARTH)
+    for(earth in 0..rate+1) for(moss in 0..2) for(stoneCount in 0..2) {
+        val catalog=BackpackCatalog.fromStock(earth,moss,stoneCount,0,false)
+        val guide=campMaterialGuidance(catalog)
+        val quote=FieldConstruction.TRAIL_CAMP.quote(catalog)
+        check(guide.showPressStone==(stoneCount==0))
+        check(guide.text.contains("Materials ready")==quote.materialsReady)
+        if(stoneCount==0) {
+            check(guide.text.contains("Mine surface Moss") == (moss==0))
+            check(guide.text.contains("enough Earth") == (earth>=rate))
+            check(guide.text.contains("${rate-earth} more Earth") == (earth<rate))
+            check(!guide.text.contains("footing"))
+        }
+    }
+    val world=Sandbox.begin(6)
+    val pristine=world.encode()
+    check(campMaterialGuidance(BackpackCatalog.read(world)).showPressStone)
+    check(world.encode().contentEquals(pristine))
+    println("CAMP_MATERIAL_HINT_PASS: checked nine original stock combinations, 36 adaptive observations, exact Workshop cost and byte-neutral pristine world")
 }

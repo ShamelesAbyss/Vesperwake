@@ -124,6 +124,10 @@ class MainActivity : Activity() {
                             if(source!=null && owner===field && ownsModal(source))
                                 showPanel(Panel.WORKSHOP,BackpackCatalog.Plan.PRESS_STONE,
                                     suggestSwitchbackQuantity=true)
+                        },campGuidance=campMaterialGuidance(catalog),onPressCampStone={
+                            val source=packSource
+                            if(source!=null && owner===field && ownsModal(source))
+                                showPanel(Panel.WORKSHOP,BackpackCatalog.Plan.PRESS_STONE)
                         }) {
                             val source=packSource
                             if(source!=null && owner===field && ownsModal(source)) {
