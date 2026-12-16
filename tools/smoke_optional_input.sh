@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
-pkg=com.shamelessabyss.vesperwake
+serial=$(adb -e get-serialno | tr -d '\r')
+[[ "$serial" =~ ^emulator-[0-9]+$ ]]
+export ANDROID_SERIAL="$serial"
+ns=com.shamelessabyss.vesperwake
+pkg="$ns"
 adb shell am start -W -a android.settings.SETTINGS
 adb shell am force-stop com.android.launcher3
 adb shell pm clear "$pkg" | grep -q Success
