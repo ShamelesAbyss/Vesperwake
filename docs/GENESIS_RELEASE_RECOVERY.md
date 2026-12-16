@@ -106,3 +106,28 @@ the private Git tree. The SHA-256 is
 `20a7ee12cfb1835457af82186f6e27315afae2c2971b6120a7a1700f6f662fd9`.
 It is still unsigned, standard (no preview package), and has not been
 installed or qualified for release.
+
+### Switchback unsigned and compile-only checkpoints
+
+Two clean local builds from the exact 369 matched source/build inputs at
+`9a46fccd3e824a3e806726a568cab6e7adbde28e` passed standard release lint.
+Their unsigned APKs compared byte-for-byte:
+
+`9c26f0eae690b19c06d9b1252de01ac579e31916b5c3ffe8e98d93993f54a4f7`
+
+SDK 35 readback confirmed the expected standard package, launcher,
+version code 1, development version name `0.1.0-dev`, minimum API 26,
+target API 35, and four-byte ZIP alignment. Signing verification refused
+this APK, as expected for an unsigned development build. The official
+`0.0.1` signing workflow would reject this development version name.
+The reviewed release tree must include the official version, rebuild
+from that exact source, and pass native install and fresh gameplay
+capture before publication. Earlier preview footage does not fill that
+gate.
+
+Separately, the compile-only fallback was rerun against all 187 Kotlin
+source files at `f05975bbb143b23c813dcac11768bbf4b9dbefc7` with the
+declared Switchback resource ID mapped in the fallback resource stub.
+Pinned Kotlin 2.1.21, JVM 17 and Android API 35 produced core, app, and
+instrumentation source modules with all checksum readbacks matching.
+This fallback is not Gradle packaging, installation, or runtime evidence.

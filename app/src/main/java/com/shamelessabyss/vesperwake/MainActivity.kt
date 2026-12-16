@@ -25,7 +25,7 @@ import kotlin.math.*
 data class DrawnBell(val tick:Long,val trial:BellView,val x:Float,val y:Float)
 
 private data class TrailSurveyView(
-    val pins:List<Trailmark>,val focused:Int?,val route:TrailRoute?,val bearing:TrailmarkBearing?=null,
+    val pins:List<Trailmark>,val focused:Int?,val route:TrailRoute?,val bearing:TrailmarkBearing?=null, val arrival:Trailmark?=null,
 )
 private sealed interface TrailMenuAction {
     data class Follow(val id:Int):TrailMenuAction
@@ -1447,10 +1447,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val route=if(trailSnapshot.isEmpty() || g==null) null else trailmarks.route(g)
         val chosen=trailmarks.focusedId
         val bearing=if(route==null && chosen!=null && g!=null) trailmarks.focusedBearing(g) else null
+        val arrival=if(route?.steps==0 && g!=null) trailmarks.arrival(g) else null
         val prior=trailSurvey
         if(prior.pins===trailSnapshot && prior.focused==chosen && prior.route===route &&
-            prior.bearing===bearing) return prior
-        return TrailSurveyView(trailSnapshot,chosen,route,bearing).also { trailSurvey=it }
+            prior.bearing===bearing && prior.arrival===arrival) return prior
+        return TrailSurveyView(trailSnapshot,chosen,route,bearing,arrival).also { trailSurvey=it }
     }
 
     fun readTrailmarks(lease:AtomicBoolean,action:TrailMenuAction?,
@@ -1724,7 +1725,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             route==null && local.focused!=null -> "Following trailmark ${local.focused}. No clear level route within 16 tiles."
             route==null && local.pins.isNotEmpty() -> "No flat route within 16 tiles."
             route==null -> "Mark safe footing to find your way back."
-            route.steps==0 -> "You’re at trailmark ${route.mark.id}."
+            route.steps==0 && local.arrival===route.mark -> "You’re standing at trailmark ${route.mark.id}."
+            route.steps==0 -> "Trailmark ${route.mark.id} is on this map tile. Settle on its footing."
             else -> "Trailmark ${route.mark.id}: ${route.steps} walking tiles ${if(route.direction<0) "left" else "right"}."
         }
         val bearing=frame?.surveyLine?.let { "\nLit survey line: natural lumen at ${it.oreX}, ${it.oreY}. Not a walking route." } ?: ""

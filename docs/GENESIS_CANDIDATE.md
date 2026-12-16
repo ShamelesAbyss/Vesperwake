@@ -106,3 +106,12 @@ See the separate [installation and backup instructions](GENESIS_INSTALL_AND_SAVE
    SHA-256 checksums together. Download and verify the published bytes.
 
 Until those gates pass, keep the existing main and release history intact.
+
+### Survey guidance detail
+
+A map-tile match is not necessarily arrival. Survey distinguishes “on this
+map tile” from “standing at” a trailmark, using live player footing.
+The host test checks same-tile jumping, return to the original mark,
+following a different mark and removing its footing. The corresponding
+standard Android scenario compiles; current device execution is still
+required. Trailmarks remain session-only.

@@ -60,6 +60,7 @@ fun main() {
     checkRecovery()
     checkLightWindow()
     checkTrailmarks()
+    checkFocusedTrailmarkArrival()
     checkFocusedTrailmark()
     checkFocusedTrailmarkBearing()
     checkNearTerrainOffsets()

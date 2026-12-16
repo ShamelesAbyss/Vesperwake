@@ -73,6 +73,17 @@ class Trailmarks {
         return lastBearing
     }
 
+    /** A route endpoint's exact grounded arrival, never inferred from zero walking tiles. */
+    fun arrival(world:Sandbox):Trailmark? {
+        if(bearingOwner!==world) return null
+        val route=route(world)?.takeIf { it.steps==0 } ?:return null
+        val support=world.groundedCell()
+        if(support==Long.MIN_VALUE) return null
+        return route.mark.takeIf {
+            (support shr 32).toInt()==it.x && support.toInt()==it.y+1
+        }
+    }
+
     fun route(world: Sandbox): TrailRoute? {
         val x = floor(world.x).toInt()
         val y = floor(world.y).toInt()

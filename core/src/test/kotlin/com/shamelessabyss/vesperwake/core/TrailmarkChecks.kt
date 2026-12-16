@@ -33,3 +33,39 @@ fun checkTrailmarks() {
     check(Trailmarks().route(Sandbox.decode(rain.encode())) == null)
     println("Trailmarks: range, capacity, route bounds and real mine/regrowth invalidation passed")
 }
+
+fun checkFocusedTrailmarkArrival() {
+    val world=Sandbox.begin(-117)
+    repeat(40) { world.tick() }
+    val marks=Trailmarks()
+    check(marks.arrival(world)==null)
+    val pin=checkNotNull(marks.place(world))
+    check(marks.arrival(world)==pin)
+    check(marks.focus(pin.id) && marks.arrival(world)==pin)
+    val exact=world.encode()
+    check(marks.arrival(Sandbox.decode(exact))==null)
+    world.tick(Input(jump=true))
+    var ambiguousFrames=0
+    repeat(40) {
+        val bearing=marks.focusedBearing(world)
+        if(world.groundedCell()==Long.MIN_VALUE && bearing?.columns==0 && bearing.depth==0) {
+            check(marks.arrival(world)==null)
+            ambiguousFrames++
+        }
+        world.tick()
+    }
+    check(ambiguousFrames>0)
+    val settled=world.encode()
+    check(marks.arrival(world)==pin && world.encode().contentEquals(settled))
+    repeat(30) {
+        world.tick(Input(moveAxis=((4.5-world.x)/.11).coerceIn(-1.0,1.0)))
+    }
+    val alternate=checkNotNull(marks.place(world))
+    check(alternate.id!=pin.id && marks.arrival(world)==null)
+    check(marks.focus(alternate.id) && marks.arrival(world)==alternate)
+    check(marks.focus(pin.id) && marks.arrival(world)==null)
+    check(marks.focus(alternate.id) && marks.arrival(world)==alternate)
+    check(world.mine(alternate.x,alternate.y+1) && marks.arrival(world)==null)
+    check(marks.remove(alternate.id) && marks.arrival(world)==null)
+    println("TRAILMARK_ARRIVAL_PASS: seed -117 grounded return, same-cell jump and foreign world denied")
+}

@@ -30,6 +30,7 @@ object R {
         const val vesper_bell_proof = 0x7f010001
         const val vesper_steppe_pixel_probe = 0x7f010002
         const val vesper_build_target_proof = 0x7f010003
+        const val vesper_switchback_proof = 0x7f010004
     }
     object style { const val VesperFieldworkDialog = 0x7f020001 }
 }

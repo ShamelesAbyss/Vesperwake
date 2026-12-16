@@ -1351,10 +1351,18 @@ class GenesisSmoke : Instrumentation() {
                 requireRendered("movement released") { it[6]==0.0 }
             }
             markHere()
+            touch("Survey")
+            target("You’re standing at trailmark 1.") // Exact settled center of pristine seed-two spawn.
+            dismissDialog("A Light to Come Back To","Jump")
             moveUntil(KeyEvent.KEYCODE_D,"walked a few tiles east") { it in 3.0..3.85 }
             markHere()
             moveUntil(KeyEvent.KEYCODE_A,"walked back under the first mark") { it in .27.. .88 }
-            touch("Survey"); target("You’re at trailmark 1.")
+            fun nearbyFirstMarkText():String {
+                val report=target("trailmark 1").text.toString()
+                return listOf("You’re standing at trailmark 1.",
+                    "Trailmark 1 is on this map tile. Settle on its footing.").single { report.contains(it) }
+            }
+            touch("Survey"); val localMarkText=nearbyFirstMarkText()
             val until=SystemClock.uptimeMillis()+4_000L
             while(proof.get()?.paused!=true && SystemClock.uptimeMillis()<until) SystemClock.sleep(40)
             val held=checkNotNull(proof.get()).also { check(it.paused) }
@@ -1371,7 +1379,7 @@ class GenesisSmoke : Instrumentation() {
             check(target("Trailmark 2:").text.toString().contains("walking tiles right"))
             unchanged()
             dialogAction("Manage"); dialogAction("Use nearest mark"); target("Nearest mark · active")
-            dialogAction("Survey"); target("You’re at trailmark 1.")
+            dialogAction("Survey"); check(nearbyFirstMarkText()==localMarkText)
             unchanged()
             dismissDialog("A Light to Come Back To","Jump")
             requireRendered("after closing Survey game resumed with neutral controls") {
