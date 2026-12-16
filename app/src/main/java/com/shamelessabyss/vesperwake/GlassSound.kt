@@ -9,6 +9,7 @@ import android.os.Handler
 import android.os.Looper
 import com.shamelessabyss.vesperwake.core.AtomicCueCache
 import com.shamelessabyss.vesperwake.core.ChimeSynthesis
+import com.shamelessabyss.vesperwake.core.EffectWarmup
 import com.shamelessabyss.vesperwake.core.GlassCue
 import com.shamelessabyss.vesperwake.core.Moonwake
 import com.shamelessabyss.vesperwake.core.MoonwakeSynthesis
@@ -27,6 +28,7 @@ internal class GlassSound(context:Context) {
     private val pool=SoundPool.Builder().setMaxStreams(4).setAudioAttributes(attrs).build()
     private val ready=HashSet<Int>()
     private val effects=IntArray(GlassCue.entries.size)
+    private val effectWarmup=EffectWarmup()
     private val themes=IntArray(Moonwake.entries.size) // 0 absent; -1 generation pending.
     private var active=false
     private var closed=false
@@ -49,6 +51,10 @@ internal class GlassSound(context:Context) {
                 if(themes[desired.ordinal]==id) syncScore()
             }
         }
+    }
+
+    private fun warmEffectsIfEnabled() {
+        if(closed || !effectWarmup.claim(active,enabled)) return
         io.execute {
             for(cue in GlassCue.entries) {
                 val file=runCatching {
@@ -62,7 +68,7 @@ internal class GlassSound(context:Context) {
     fun toggle():Boolean {
         enabled=!enabled
         preferences.edit().putBoolean("cues_enabled",enabled).apply()
-        if(!enabled) stopAll() else { mutedBySystem=false; syncScore() }
+        if(!enabled) stopAll() else { mutedBySystem=false; warmEffectsIfEnabled(); syncScore() }
         return enabled
     }
 
@@ -154,7 +160,7 @@ internal class GlassSound(context:Context) {
         stream=0; playing=Moonwake.QUIET
     }
 
-    fun resume() { active=true; mutedBySystem=false; syncScore() }
+    fun resume() { active=true; mutedBySystem=false; warmEffectsIfEnabled(); syncScore() }
     fun pause() { active=false; stopAll() }
 
     private fun stopAll() {
