@@ -10,5 +10,6 @@
 - Hold-to-mine material hardness and a craftable Mossbound Pick. Tools survive save v3; prior worlds load with the starter tool.
 - Lumen light travels through air and around openings, blocked by solid rock. Lanternfen and Vitrial Steppe differ in rain likelihood and moss recovery, not just color.
 - Optional Survey guide follows real actions; nocturnal Glassbacks can telegraph fixed strikes, which the player can dodge or stagger with Guard. Exhaustion is temporary, with no item loss.
+- Save recovery validates primary and legacy backup files before choosing one; ambiguous or corrupt originals remain read-only and are never overwritten.
 - Native Android viewport, local atomic persistence, adaptive screen bounds, and original procedural visuals.
 - First GitHub Actions compile, test, emulator smoke, and development artifact pipeline.

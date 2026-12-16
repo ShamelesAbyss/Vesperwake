@@ -136,7 +136,7 @@ private data class Edit(val x: Int, val y: Int, val material: Tile)
 private data class Dig(val x:Int,val y:Int)
 private data class Frame(val area: Area, val left: Int, val top: Int, val cells: IntArray,
                          val x0: Double, val y0: Double, val x: Double, val y: Double,
-                         val time: Long, val earth: Int, val lumen: Int, val moss: Int, val stone: Int, val recovery: Boolean,
+                         val time: Long, val earth: Int, val lumen: Int, val moss: Int, val stone: Int, val saveNotice: String?,
                          val clockTicks: Long, val day: Double, val weather: Weather,
                          val animals: List<Sighting>, val reach: ListeningReach?,
                          val upgraded: Boolean, val target: Dig?, val progress: Float,
@@ -144,7 +144,13 @@ private data class Frame(val area: Area, val left: Int, val top: Int, val cells:
                          val resolve: Int, val exhausted: Boolean, val reaction: EncounterEvent, val survey: SurveyStep)
 
 private class Field(context: Context, private val chime:(GlassCue)->Unit) : View(context) {
-    private val thread = ScheduledThreadPoolExecutor(1).also { it.removeOnCancelPolicy = true }
+    private companion object {
+        // One ordered lane for the store. An old Activity's pause save is queued
+        // before the replacement Activity's first load, rather than racing it.
+        val thread=ScheduledThreadPoolExecutor(1) { work ->
+            Thread(work,"vesper-world").apply { isDaemon=true }
+        }.also { it.removeOnCancelPolicy=true }
+    }
     private var loop: java.util.concurrent.ScheduledFuture<*>? = null
     private val store = AtomicFile(File(context.filesDir, "vesperwake-world-v1.bin"))
     private val edits = ArrayBlockingQueue<Edit>(24)
@@ -172,7 +178,7 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit) : View
     private val encounter=GlassbackEncounter()
     private var reaction=EncounterEvent.NONE
     private var reactionUntil=0L
-    private var recovery = false
+    private var saveNotice: String? = null
     private var allowSave = true
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val form = Path()
@@ -236,27 +242,32 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit) : View
         walk.set(0); nudge.set(0); jump.set(0); guard.set(0); edits.clear(); recipes.clear(); mining.set(null); mineTap.set(null); pointer=-1
         thread.execute { time = 0; save() }
     }
-    fun close() { thread.shutdown() }
+    fun close() { active=false; loop?.cancel(false); loop=null }
 
-    private fun load(): Sandbox {
-        val base = store.baseFile
-        if (!base.exists() && !File(base.path + ".bak").exists()) return Sandbox(SEED)
-        return try {
-            val bytes = store.openRead().use { src ->
-                val buffer = ByteArray(Sandbox.MAX_SAVE_LENGTH + 1)
-                var pos = 0
-                while (pos < buffer.size) {
-                    val n = src.read(buffer, pos, buffer.size - pos)
-                    if (n <= 0) break
-                    pos += n
+    private fun readCandidate(file:File):SaveCandidate {
+        if(!file.exists()) return SaveCandidate(false,null)
+        val blob=try {
+            file.inputStream().use { input ->
+                val b=ByteArray(Sandbox.MAX_SAVE_LENGTH+1)
+                var pos=0
+                while(pos<b.size) {
+                    val n=input.read(b,pos,b.size-pos)
+                    if(n<=0) break
+                    pos+=n
                 }
-                buffer.copyOf(pos)
+                if(pos>Sandbox.MAX_SAVE_LENGTH) null else b.copyOf(pos)
             }
-            Sandbox.decode(bytes)
-        } catch (_: Exception) {
-            recovery = true; allowSave = false
-            Sandbox(SEED)
-        }
+        } catch(_:Exception) { null }
+        return SaveCandidate(true,blob)
+    }
+    private fun load():Sandbox {
+        val file=store.baseFile
+        // AtomicFile.openRead() can promote a legacy backup before validation.
+        // Inspect candidates without mutating any of them.
+        val decision=SaveRecovery.choose(SEED,readCandidate(file),readCandidate(File(file.path+".bak")),File(file.path+".new").exists())
+        allowSave=decision.mode.canWrite
+        saveNotice=decision.mode.notice
+        return decision.world
     }
     private fun save() {
         val g = world ?: return
@@ -266,7 +277,7 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit) : View
             val out = store.startWrite()
             try { out.write(bytes); store.finishWrite(out) }
             catch (e: Exception) { store.failWrite(out); throw e }
-        } catch (_: Exception) { recovery = true }
+        } catch (_: Exception) { saveNotice = "Save failed. Previous file retained." }
     }
     private fun pulse() {
         if (!active) return
@@ -338,7 +349,7 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit) : View
         }
         val dig=mining.get()
         val required=if(dig==null) 0 else g.requiredMiningTicks(g.tile(dig.x,dig.y))
-        latest = Frame(a,left,top,raster,x0,y0,g.x,g.y,time,g.count(Tile.EARTH),g.count(Tile.LUMEN),g.count(Tile.MOSS),g.count(Tile.STONE),recovery,g.clockTicks,g.dayPhase,g.weatherAt(floor(g.x).toInt()),animals,reach,g.ownsMossboundPick,dig,
+        latest = Frame(a,left,top,raster,x0,y0,g.x,g.y,time,g.count(Tile.EARTH),g.count(Tile.LUMEN),g.count(Tile.MOSS),g.count(Tile.STONE),saveNotice,g.clockTicks,g.dayPhase,g.weatherAt(floor(g.x).toInt()),animals,reach,g.ownsMossboundPick,dig,
             if(required>0) g.miningProgress.toFloat()/required else 0f,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,journal.step)
     }
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
@@ -472,7 +483,7 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit) : View
         paint.color=0xfff9eafa.toInt(); paint.textSize=14*scale
         val modeLabel = when(mode) { Tile.AIR -> if(p.upgraded) "Pick equipped" else "Hold to mine"; Tile.LUMEN -> "Build light"; Tile.STONE -> "Build stone"; else -> "Build earth" }
         c.drawText("Vesperwake · Earth ${p.earth} · Lumen ${p.lumen}",10*scale,20*scale,paint)
-        c.drawText(if(p.recovery) "Save unavailable. Existing file kept." else "$modeLabel · Moss ${p.moss} · Stone ${p.stone} · ${if (p.weather==Weather.RAIN) "Rain" else "Clear"}",10*scale,40*scale,paint)
+        c.drawText(p.saveNotice ?: "$modeLabel · Moss ${p.moss} · Stone ${p.stone} · ${if (p.weather==Weather.RAIN) "Rain" else "Clear"}",10*scale,40*scale,paint)
         val warningText=when {
             p.warning!=null -> "Glassback warning: step outside the circle"
             p.exhausted -> "Exhausted. You can still move."
