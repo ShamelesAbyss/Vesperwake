@@ -1284,7 +1284,8 @@ private data class Frame(val area: Area, val left: Int, val top: Int, val raster
                          val x0: Double, val y0: Double, val x: Double, val y: Double,
                          val time: Long, val earth: Int, val lumen: Int, val moss: Int, val stone: Int, val saveNotice: String?,
                          val clockTicks: Long, val day: Double, val weather: Weather,val rainWindow:RainWindow,
-                         val animals: List<Sighting>, val reach: ListeningReach?,
+                         val animals: List<Sighting>, val animalMotion:MosskipperMotion.Frame,
+                         val wildlifeMenu:Long,val wildlifeViewport:Long,val wildlifeLifecycle:Long,val reach: ListeningReach?,
                          val upgraded: Boolean, val target: Dig?, val build:BuildPreview?, val committedBuild:BuildCommitNotice?, val progress: Float,
                          val lights: LightField?, val biome: Biome, val warning: StrikeWarning?,
                          val resolve: Int, val exhausted: Boolean, val reaction: EncounterEvent, val survey: SurveyStep, val guideMode:Tile,
@@ -1433,11 +1434,24 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     }
     private var savedAt = 0L
     private val wildlifeSnapshot=WildlifeSnapshotCache()
+    private val wildlifeSampleTicks=12
+    private val mosskipperMotion=MosskipperMotion(normalSamplePeriod=wildlifeSampleTicks)
+    private var animalMotion=mosskipperMotion.clear() // World-lane immutable publication.
+    private var animalMotionEpoch=-1L
+    @Volatile private var wildlifeLifecycle=0L
+    private var wildlifeLifecycleSeen=-1L
+    @Volatile private var reduceAmbientMotion=false
     private val mosskipperPainter=MosskipperPainter()
     private var lastWildlife = Long.MIN_VALUE
     private var lastReach = Long.MIN_VALUE
     private var animals: List<Sighting> = emptyList()
     private var reach: ListeningReach? = null
+    private fun refreshWildlife(g:Sandbox) {
+        animals=wildlifeSnapshot.read(g)
+        lastWildlife=g.clockTicks
+        animalMotion=mosskipperMotion.observeCached(g,animals,wildlifeSnapshot,reduceAmbientMotion)
+        animalMotionEpoch=g.terrainEpoch
+    }
     private var publishedStock=Stock()
     private val trailmarks=Trailmarks()
     private val trailRequests=ArrayBlockingQueue<Int>(8)
@@ -1767,6 +1781,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             "Local app timing only. Not GPU execution, display timing, FPS, CPU utilization, or a hardware benchmark. No telemetry is sent."
     }
     fun resume() {
+        wildlifeLifecycle++
+        reduceAmbientMotion=!android.animation.ValueAnimator.areAnimatorsEnabled()
         synchronized(craftGate) {
             if(active) return
             active=true
@@ -1778,21 +1794,26 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         postInvalidateOnAnimation()
     }
     fun pause() {
+        wildlifeLifecycle++
         revokeWispInput()
         synchronized(craftGate) { active=false; recipes.clear() }
         choreographer.removeFrameCallback(frameCallback)
         removeCallbacks(thermalPoll); thermals.interruptSampling()
         loop?.cancel(false); loop = null
         resetControl(); trailRequests.clear(); echoRequest.set(0)
-        thread.execute { bellBelow.cancel(); bellNoticeUntil=0; wisps.clear(); time = 0; save() }
+        thread.execute {
+            animalMotion=mosskipperMotion.clear()
+            bellBelow.cancel(); bellNoticeUntil=0; wisps.clear(); time = 0; save()
+        }
     }
     fun close() {
+        wildlifeLifecycle++
         clearSwitchback()
         heldBuildWorker?.invalidate()
         revokeWispInput()
         synchronized(craftGate) { active=false; recipes.clear() }
         loop?.cancel(false); loop=null
-        thread.execute { wisps.clear() }
+        thread.execute { animalMotion=mosskipperMotion.clear(); wisps.clear() }
     }
 
     private fun load():Sandbox {
@@ -1814,9 +1835,15 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     }
     private fun pulse() {
         if (!active) return
+        val motionLifecycle=wildlifeLifecycle
+        if(wildlifeLifecycleSeen!=motionLifecycle) {
+            wildlifeLifecycleSeen=motionLifecycle
+            animalMotion=mosskipperMotion.clear()
+        }
         val viewport=viewportGate
         if(viewportSeen!=viewport.revision) {
             viewportSeen=viewport.revision
+            animalMotion=mosskipperMotion.clear()
             buildCommitNotice=null
             mineReceipt=null
             world?.cancelMining()
@@ -1834,6 +1861,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val gate=menuGate
         if(menuSeen!=gate.revision) {
             menuSeen=gate.revision
+            animalMotion=mosskipperMotion.clear()
             buildCommitNotice=null
             mineReceipt=null
             g.cancelMining()
@@ -1936,8 +1964,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             val assisted=if(manual || !controlProfile.autoHop) { autoHop.reset(); false }
                 else autoHop.request(g,axis,usedTool)
             g.tick(Input(jump=manual||assisted,moveAxis=axis))
-            if(lastWildlife==Long.MIN_VALUE || g.clockTicks-lastWildlife>=12 || changed) {
-                animals=wildlifeSnapshot.read(g); lastWildlife=g.clockTicks
+            if(lastWildlife==Long.MIN_VALUE || g.clockTicks-lastWildlife>=wildlifeSampleTicks || changed) {
+                refreshWildlife(g)
             }
             trailRequests.poll()?.let { id ->
                 val label=if(id==0) trailmarks.place(g)?.let { "Trailmark ${it.id} placed" }
@@ -2174,8 +2202,13 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val terrainRaster=reusable?.terrainRaster ?: FrameTerrainRaster(g,rasterEpoch,left,top,a.cols,a.rows,raster)
         if (savedAt == 0L) savedAt = now
         if (now - savedAt >= 15_000_000_000L) { save(); savedAt = now }
-        if (lastWildlife == Long.MIN_VALUE || g.clockTicks-lastWildlife>=12 || changed) {
-            animals=wildlifeSnapshot.read(g); lastWildlife=g.clockTicks
+        if (lastWildlife == Long.MIN_VALUE || g.clockTicks-lastWildlife>=wildlifeSampleTicks || changed) {
+            refreshWildlife(g)
+        }
+        if(animalMotionEpoch!=rasterEpoch) {
+            // Passive regrowth can change the raster without the explicit edit flag.
+            animalMotion=mosskipperMotion.clear()
+            animalMotionEpoch=rasterEpoch
         }
         if (lastReach == Long.MIN_VALUE || g.clockTicks-lastReach>=60 || changed) {
             reach=g.listeningReach(floor(g.x).toInt(),floor(g.y).toInt()); lastReach=g.clockTicks
@@ -2269,7 +2302,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             buildCommitNotice=null
         if(mineReceipt?.label(g.clockTicks,controlsGeneration,buildModeRevision)==null)
             mineReceipt=null
-        latest = Frame(a,left,top,rasterEpoch,terrainRaster,raster,rasterIndex,oreAppearance,wetLampTiles,x0,y0,g.x,g.y,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,phase,weather,rainWindow,animals,reach,g.ownsMossboundPick,dig,building,buildCommitNotice,
+        latest = Frame(a,left,top,rasterEpoch,terrainRaster,raster,rasterIndex,oreAppearance,wetLampTiles,x0,y0,g.x,g.y,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,phase,weather,rainWindow,animals,animalMotion,gate.revision,viewport.revision,motionLifecycle,reach,g.ownsMossboundPick,dig,building,buildCommitNotice,
             miningFraction,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,g.currentSurveyStep(),selected,trailSnapshot,refreshTrailSurvey(g).route,surveyLine,camps,echoMark,camera,landmark,moths,strataWindow.sample(g,left,a.cols),twoLights.page,mineNotice,mineReceipt,mineFocus,seamFace,bellBelow.view.takeIf { bellBelow.active || g.clockTicks<bellNoticeUntil },wisps.list(),holdPreview,stepPreview,lastStepCommit)
     }
     fun applyProfile(profile:ControlProfile) {
@@ -2299,7 +2332,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     }
     override fun onWindowFocusChanged(hasFocus:Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if(!hasFocus) resetControl()
+        if(!hasFocus) {
+            wildlifeLifecycle++
+            resetControl()
+        } else reduceAmbientMotion=!android.animation.ValueAnimator.areAnimatorsEnabled()
     }
     private fun aimStrength(input:MobileIntent):Double = input.aimStick?.let {
         (hypot(it.dx,it.dy)/it.radius).coerceIn(0.0,1.0)
@@ -2715,13 +2751,19 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 mothPainter.draw(c,x,y,.34f*u,wing,moth.behavior==MothBehavior.SHELTER)
             }
         }
+        val canAnimateMosskipper=active && viewportPlaying && hasWindowFocus() && !menuGate.open &&
+            !reduceAmbientMotion && p.wildlifeMenu==menuGate.revision && p.wildlifeViewport==viewportGate.revision &&
+            p.wildlifeLifecycle==wildlifeLifecycle
         for (animal in p.animals) {
-            val x=mx+(animal.x+.5-cx).toFloat()*u
+            val position=if(canAnimateMosskipper && animal.species==Species.MOSSKIPPER)
+                p.animalMotion.visualX(animal,p.clockTicks,t) else animal.x.toDouble()
+            val x=mx+(position+.5-cx).toFloat()*u
             val y=my+(animal.ground-cy).toFloat()*u
             if(x < -u || x > width+u || y < -u || y > height+u) continue
             if(animal.species==Species.MOSSKIPPER) {
-                val facingAway=animal.intent==Intent.FLEE && animal.x+.5<p.x
-                mosskipperPainter.draw(c,x,y,u,facingAway)
+                val left=if(position!=animal.x.toDouble()) position>animal.x else
+                    animal.intent==Intent.FLEE && animal.x+.5<p.x
+                mosskipperPainter.draw(c,x,y,u,left)
             } else {
                 paint.color=if(animal.intent==Intent.WARN) 0xfff0a47e.toInt() else 0xffa594e7.toInt()
                 form.rewind(); form.moveTo(x-.39f*u,y-.03f*u); form.lineTo(x-.22f*u,y-.44f*u)

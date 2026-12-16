@@ -117,6 +117,7 @@ fun main() {
     checkEarnedSwitchbackStep()
     checkSwitchbackGeneratedAtomicity()
     checkSwitchbackGroundingParity()
+    checkMosskipperMotion()
     checkSwitchbackPacking()
     checkMiningCapacity()
     checkDualCapacityRecovery()

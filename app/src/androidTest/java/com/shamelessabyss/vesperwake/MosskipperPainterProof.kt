@@ -16,7 +16,7 @@ internal fun verifyMosskipperPainter() {
             check(canvas.saveCount==original)
             val eyeX=if(left) 41 else 79
             check(image.getPixel(eyeX,40)==MosskipperPainter.EYE)
-            check(image.getPixel(120-eyeX,40)!=MosskipperPainter.EYE)
+            check(image.getPixel(119-eyeX,40)!=MosskipperPainter.EYE)
             var pixels=0
             var primary=0
             for(y in 0 until image.height) for(x in 0 until image.width) {
