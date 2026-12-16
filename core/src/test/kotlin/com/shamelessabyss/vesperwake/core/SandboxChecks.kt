@@ -116,6 +116,7 @@ fun main() {
     StarterRouteChecks.run().forEach(::println)
     StarterRouteChecks.run(keepOreForCamp=true).forEach(::println)
     checkOpenCaveRecovery()
+    checkCampMaterialHints()
     checkRasterIndex()
     checkLongReplay()
     checkReturnScaffold()

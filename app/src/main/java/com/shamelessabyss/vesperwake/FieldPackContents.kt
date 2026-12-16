@@ -14,6 +14,7 @@ import com.shamelessabyss.vesperwake.core.RecipeTracker
 import com.shamelessabyss.vesperwake.core.FieldConstruction
 import com.shamelessabyss.vesperwake.core.FieldPack
 import com.shamelessabyss.vesperwake.core.HotbarGlyph
+import com.shamelessabyss.vesperwake.core.materialHint
 
 /** Read-only stock rows. Buttons navigate or ask the modal owner to arm a field action. */
 internal class FieldPackContents(context:Context,pack:FieldPack,tracked:RecipeTracker.View?=null,
@@ -51,8 +52,7 @@ internal class FieldPackContents(context:Context,pack:FieldPack,tracked:RecipeTr
         if(construction!=null) {
             section("Build a Trail Camp")
             val needed="Moss ${construction.moss.held}/${construction.moss.required} · Stone ${construction.stone.held}/${construction.stone.required}"
-            val state=if(construction.materialsReady) "Materials ready. Find two naturally open tiles with solid footing."
-                else "Missing materials. Craft stone in the Workshop or gather more moss."
+            val state=construction.materialHint()
             addView(label("$needed\n$state",14f,soft))
             if(onChooseCamp!=null) addView(Button(context).apply {
                 text="Choose camp site"
