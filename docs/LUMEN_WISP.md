@@ -40,3 +40,8 @@ suites remain active.
 Host results and source-only Android results do not establish performance or
 native gestures. Native input and Canvas tests must separately execute on a
 disposable emulator before qualifying an APK.
+
+A separate shortest-path oracle independently lights one source at a time
+and combines their maximum contribution. It matched all 26,184 cells over
+512 deterministic windows, including duplicate sources, stronger lamps,
+solids, ordinary player glow, and emitters outside the window.
