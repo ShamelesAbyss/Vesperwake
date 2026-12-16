@@ -698,6 +698,11 @@ class GenesisSmoke : Instrumentation() {
         val owner=targetContext.applicationContext as Application
         owner.registerActivityLifecycleCallbacks(observer)
         try {
+            if(scenario=="steppeVisual") {
+                qualifySteppePixels()
+                result.putString("stream","\nSTEPPE_TUFT_PIXEL_PROOF_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
             if(scenario=="toolbar") {
                 verifyToolbarCrossing()
                 result.putString("stream","\nTOOLBAR_CROSSING_PASS\n")
@@ -779,6 +784,8 @@ class GenesisSmoke : Instrumentation() {
             result.putString("stream","\nGENESIS_SMOKE_PASS: actual two-thumb move and aim, crafting and survey dialogs, diagnostics, sound preference, screenshot, local save and Activity reopen\n")
             finish(Activity.RESULT_OK,result)
         } catch(t:Throwable) {
+            if(scenario=="steppeVisual" && !File(targetContext.filesDir,"genesis-steppe-actual.png").exists())
+                runCatching { capture("genesis-steppe-failure.png") }
             if(scenario=="slots") runCatching { capture("genesis-world-slots-failure.png") }
             if(scenario=="bell") runCatching { capture("genesis-bell-failure.png") }
             if(scenario=="optionalInput") runCatching { capture("optional-input-failure.png") }
@@ -787,3 +794,4 @@ class GenesisSmoke : Instrumentation() {
         } finally { owner.unregisterActivityLifecycleCallbacks(observer) }
     }
 }
+

@@ -540,6 +540,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val form = Path()
     private val artwork = FieldArt()
     private val steppeTufts=SteppeSplinterPainter()
+    private val steppeProbeOrigin=if(BuildConfig.DEBUG) IntArray(2) else null
     private var playerFacesLeft = false
     private val caveLight=CaveLightWindow()
     private var skyBiome:Biome?=null
@@ -1036,6 +1037,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         if(p.biome==Biome.VITRIAL_STEPPE) steppeVeil.draw(c,width.toFloat(),height.toFloat(),daylight.toFloat())
         skyline.draw(c,width,height,if(p.biome==Biome.LANTERNFEN) BiomeSkyline.LANTERNFEN else BiomeSkyline.VITRIAL_STEPPE)
         p.strata?.let { strataPainter.draw(c,it,mx+(p.left-cx).toFloat()*u,my-cy.toFloat()*u,u) }
+        @Suppress("UNCHECKED_CAST")
+        val steppeProbe=if(BuildConfig.DEBUG && p.biome==Biome.VITRIAL_STEPPE)
+            getTag(R.id.vesper_steppe_pixel_probe) as? AtomicReference<SteppeDrawProbe> else null
+        var steppeSeen=0
         val visibleStrata=p.strata?.takeIf { it.first==p.left && it.columns==p.area.cols }
         for(i in p.cells.indices) {
             val tile=p.cells[i]
@@ -1060,12 +1065,22 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             if(tile==Tile.MOSS.ordinal && visibleStrata!=null && u>=14f &&
                 i>=p.area.cols && p.cells[i-p.area.cols]==Tile.AIR.ordinal) {
                 val variant=SteppeSurface.variant(wx,wy,visibleStrata.elevation(i%p.area.cols),true,true)
-                if(variant>=0) steppeTufts.draw(c,variant,tx,ty,u)
+                if(variant>=0) {
+                    steppeTufts.draw(c,variant,tx,ty,u)
+                    if(steppeProbe!=null && wy==4) {
+                        if(wx==131 && variant==1) steppeSeen=steppeSeen or 1
+                        if(wx==138 && variant==0) steppeSeen=steppeSeen or 2
+                    }
+                }
             }
             if(intensity>0) {
                 paint.color=gleams[intensity]
                 c.drawRect(tx,ty,tx+u+1,ty+u+1,paint)
             }
+        }
+        if(steppeProbe!=null && steppeProbeOrigin!=null) {
+            getLocationOnScreen(steppeProbeOrigin)
+            steppeProbe.set(SteppeDrawProbe(cx,cy,u,mx,my,steppeProbeOrigin[0],steppeProbeOrigin[1],steppeSeen))
         }
         if (p.weather == Weather.RAIN) {
             paint.color=0x668cbbde
