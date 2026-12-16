@@ -529,11 +529,53 @@ class GenesisSmoke : Instrumentation() {
         check(later[5]==stopped[5]) { "Player drift after modal canceled input" }
         checkpoint("modal-canceled-held-input")
     }
+    private fun verifyToolbarCrossing() {
+        launch(); button("Jump")
+        val rect=fieldRect()
+        val tray=descriptiveView("Vesperwake inventory hotbar")
+        val loc=IntArray(2)
+        runOnMainSync { tray.getLocationOnScreen(loc) }
+        val gripY=loc[1]-24f
+        check(gripY>rect.top+rect.height()*.60f) { "Fixture is not a playable lower thumb area" }
+        val l=rect.left+rect.width()*.17f; val r=rect.left+rect.width()*.83f
+        val craft=button("Craft"); val use=button("Use")
+        val seen=AtomicBoolean(false)
+        val before=requireRendered("toolbar baseline") { it[4]>0 && it[6]==0.0 && it[7]==0.0 }
+        TouchSession { uiAutomation.injectInputEvent(it,true) }.use { touch ->
+            touch.down(3,l,gripY); touch.down(14,r,gripY)
+            touch.move(3 to (l+rect.width()*.13f to gripY),14 to (r-rect.width()*.09f to gripY+6f))
+            witnessThumb(true,true,seen)
+            touch.move(3 to (use.x to use.y)) // Existing thumb moved over Use; not a new contact.
+            requireRendered("aim stays active across the dock without Use") { it[4]>before[4]+3 && it[7]==1.0 && it[8]==0.0 }
+            touch.move(3 to (craft.x to craft.y))
+            check(find("Fieldwork")==null) { "Existing world drag opened Craft" }
+            touch.up(3)
+            witnessThumb(false,true,seen)
+            requireRendered("only Aim remains after movement thumb lifted over Craft") { it[7]==1.0 && it[8]==0.0 }
+            touch.down(19,craft.x,craft.y); touch.up(19) // Fresh contact belongs to the actual button.
+            target("Fieldwork")
+            touch.up(14)
+            dismissDialog("Fieldwork","Jump")
+        }
+        requireRendered("neutral after the deliberate panel") { it[6]==0.0 && it[7]==0.0 && it[8]==0.0 }
+        runOnMainSync { checkNotNull(resumed).moveTaskToBack(true) }
+        val saved=awaitSlot("vesperwake-world-v1.bin","toolbar-only fixture") { it.clockTicks>before[4] }.world
+        check(saved.count(com.shamelessabyss.vesperwake.core.Tile.EARTH)==0 &&
+            saved.count(com.shamelessabyss.vesperwake.core.Tile.MOSS)==0 &&
+            saved.count(com.shamelessabyss.vesperwake.core.Tile.STONE)==0 &&
+            saved.count(com.shamelessabyss.vesperwake.core.Tile.LUMEN)==0) { "Toolbar crossing triggered mining" }
+        checkpoint("dock-crossing-retained-aim-without-mining")
+    }
     override fun onStart() {
         val result=Bundle()
         val owner=targetContext.applicationContext as Application
         owner.registerActivityLifecycleCallbacks(observer)
         try {
+            if(scenario=="toolbar") {
+                verifyToolbarCrossing()
+                result.putString("stream","\nTOOLBAR_CROSSING_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
             if(scenario=="optionalInput") {
                 verifyOptionalInput()
                 result.putString("stream","\nOPTIONAL_INPUT_SMOKE_PASS\n")

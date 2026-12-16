@@ -124,8 +124,11 @@ internal class MobileHud(private val zoomChanged:(Float)->Unit,private val lookC
             else if(released!=null && now-whenReleased in 0..159)
                 drawGrip(canvas,released,label,color,(160-(now-whenReleased))/160f)
         }
+        val frame=canvas.save()
+        canvas.clipRect(0f,0f,width,height)
         grip(controls.moveStick,fadeMove,moveReleased,"MOVE",0xffd8bfeb.toInt())
         grip(controls.aimStick,fadeAim,aimReleased,"AIM",0xffa9e7ce.toInt())
+        canvas.restoreToCount(frame)
     }
     private fun drawGrip(canvas:Canvas,stick:StickPose,label:String,accent:Int,opacity:Float) {
         val radius=stick.radius.toFloat()
