@@ -22,7 +22,21 @@ class RegionCaves(private val world:RegionBlueprint,val version:Int=VERSION) {
 
     private fun inCorridor(y:Int,top:Int?)=top!=null && y>=top && y<top+HEIGHT
 
-    internal fun corridorTop(x:Int):Int? {
+    data class Mouth(val x:Int,val direction:Int) {
+        init { require(direction==1 || direction==-1) }
+    }
+
+    /** Intended portal metadata, not a traversability or safety assertion. */
+    fun mouthAt(x:Int):Mouth? = withMouth(x) { m,d -> Mouth(m,d) }
+
+    internal fun originalSurfaceY(x:Int)=world.column(x).surfaceY
+
+    internal fun corridorTop(x:Int):Int? = withMouth(x) { mouth,direction ->
+        val along=(x-mouth)*direction
+        if(along !in 0 until LENGTH) null else originalSurfaceY(mouth)-2+along/2
+    }
+
+    private inline fun <T> withMouth(x:Int, use:(Int,Int)->T?):T? {
         if(x !in RegionBlueprint.MIN_X..RegionBlueprint.MAX_X) return null
         val district=Math.floorDiv(x,DISTRICT)
         val layout=layout(district)
@@ -30,9 +44,7 @@ class RegionCaves(private val world:RegionBlueprint,val version:Int=VERSION) {
         val direction=if((layout and 4L)==0L) 1 else -1
         val mouth=district*DISTRICT+(if(direction==1)12 else 83)
         if(mouth !in RegionBlueprint.MIN_X..RegionBlueprint.MAX_X) return null
-        val along=(x-mouth)*direction
-        if(along !in 0 until LENGTH) return null
-        return world.column(mouth).surfaceY-2+along/2
+        return use(mouth,direction)
     }
 
     private fun layout(district:Int):Long {

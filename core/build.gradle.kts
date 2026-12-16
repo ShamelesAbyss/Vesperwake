@@ -75,3 +75,16 @@ tasks.register<JavaExec>("livingStrataMap") {
     classpath = sourceSets.test.get().runtimeClasspath
     mainClass.set("com.shamelessabyss.vesperwake.core.LivingStrataMapKt")
 }
+
+tasks.register<JavaExec>("checkGalleryEntrances") {
+    dependsOn(tasks.testClasses)
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass.set("com.shamelessabyss.vesperwake.core.GalleryEntranceChecksKt")
+}
+tasks.check { dependsOn("checkGalleryEntrances") }
+
+tasks.register<JavaExec>("surveyLivingReturns") {
+    dependsOn(tasks.testClasses)
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass.set("com.shamelessabyss.vesperwake.core.LivingReturnSurveyKt")
+}
