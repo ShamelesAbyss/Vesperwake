@@ -13,7 +13,7 @@ adb shell wm density 210
 adb shell settings put global hide_error_dialogs 1
 trap 'adb shell wm size reset || true; adb shell wm density reset || true; adb shell settings delete global hide_error_dialogs || true' EXIT
 sleep 4
-if ! timeout 150s adb shell am instrument -w "$pkg.test/$pkg.GenesisSmoke" | tee evidence/instrumentation.txt \
+if ! timeout 150s adb shell am instrument -w -r "$pkg.test/$pkg.GenesisSmoke" | tee evidence/instrumentation.txt \
   || ! grep -q 'GENESIS_SMOKE_PASS' evidence/instrumentation.txt \
   || ! grep -q 'INSTRUMENTATION_CODE: -1' evidence/instrumentation.txt; then
   adb exec-out screencap -p > evidence/smoke-failed.png || true
