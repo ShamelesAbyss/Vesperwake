@@ -89,3 +89,12 @@ is one tile. A separate negative control flags an entire crop as out of bounds
 when the intended mouth falls outside Tiny, before any Tiny-plan sampling.
 This does not change gallery generation, legacy save bytes, or native player
 movement. The developer image above is seed 42, not an image of this route.
+
+The optional Living World preview accessor applies a conservative footprint
+check before looking at planned tiles. It reports disabled galleries, requests
+whose mouth or full study rectangle would leave the preview, or the existing
+bounded geometric report. It does not clamp a small-world crop and has no
+player-controller or save path. Tiny seed 3 and Medium seed 42 match the
+existing reports, with a ceiling of 1,362 tile reads per study (41×33 cells
+plus up to nine footing reads) and no more than eight candidate targets.
+Out-of-footprint negative cases use zero plan tile reads.

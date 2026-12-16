@@ -10,6 +10,11 @@ object GalleryEntranceSurvey {
     data class Report(val status:Status,val start:TrailAccessWitness.Cell?=null,
                       val box:TrailAccessWitness.Box?=null,val exposed:Int=0,val assessed:Int=0,
                       val ore:TrailAccessWitness.Cell?=null,val witness:TrailAccessWitness.Evidence?=null)
+    sealed interface Preview {
+        data object Disabled:Preview
+        data object OutsideFootprint:Preview
+        data class Surveyed(val report:Report):Preview
+    }
     private val neighbors=listOf(1 to 0,-1 to 0,0 to 1,0 to -1)
 
     internal fun orientedBox(foot:TrailAccessWitness.Cell,direction:Int):TrailAccessWitness.Box {
@@ -23,16 +28,47 @@ object GalleryEntranceSurvey {
     fun inspect(gallery:RegionCaves,requestedX:Int):Report {
         require(requestedX in RegionBlueprint.MIN_X..RegionBlueprint.MAX_X)
         val mouth=gallery.mouthAt(requestedX)?:return Report(Status.NO_MOUTH)
-        val air=RegionBlueprint.Stratum.AIR
-        val candidates=(1..3).mapNotNull { k->
+        val foot=candidates(gallery,mouth).firstOrNull{ supported(it,gallery::stratum) }
+            ?:return Report(Status.NO_FOOTING)
+        return scan(foot,orientedBox(foot,mouth.direction),gallery::stratum)
+    }
+
+    internal fun inspectPreview(gallery:RegionCaves?,size:LivingWorldDescriptor.Size,requestedX:Int,
+                                stratum:(Int,Int)->RegionBlueprint.Stratum):Preview {
+        if(!size.containsCell(requestedX,0)) return Preview.OutsideFootprint
+        if(gallery==null) return Preview.Disabled
+        val mouth=gallery.mouthAt(requestedX) ?:return Preview.Surveyed(Report(Status.NO_MOUTH))
+        if(!size.containsCell(mouth.x,0)) return Preview.OutsideFootprint
+        val ranked=candidates(gallery,mouth)
+        val planned=ranked.map{it to orientedBox(it,mouth.direction)}
+        // No terrain or crop reads until all possible anchor windows have passed the footprint gate.
+        if(planned.any{(foot,box)->
+            !size.containsCell(foot.x,foot.y-1) || !size.containsCell(foot.x,foot.y+1) ||
+                !size.containsCell(box.left,box.top) ||
+                !size.containsCell(box.left+box.width-1,box.top+box.height-1)
+        }) return Preview.OutsideFootprint
+        val chosen=planned.firstOrNull{ supported(it.first,stratum) }
+            ?:return Preview.Surveyed(Report(Status.NO_FOOTING))
+        return Preview.Surveyed(scan(chosen.first,chosen.second,stratum))
+    }
+
+    private fun candidates(gallery:RegionCaves,mouth:RegionCaves.Mouth)=
+        (1..3).mapNotNull { k->
             val x=mouth.x-k*mouth.direction
             if(x !in RegionBlueprint.MIN_X..RegionBlueprint.MAX_X) null
             else TrailAccessWitness.Cell(x,gallery.originalSurfaceY(x)-1)
         }
-        val foot=candidates.firstOrNull{(x,y)->gallery.stratum(x,y)==air && gallery.stratum(x,y-1)==air &&
-            gallery.stratum(x,y+1)==RegionBlueprint.Stratum.SILT} ?: return Report(Status.NO_FOOTING)
-        val box=orientedBox(foot,mouth.direction)
-        val cells=Array(box.width*box.height){gallery.stratum(box.left+it%box.width,box.top+it/box.width)}
+
+    private fun supported(foot:TrailAccessWitness.Cell,stratum:(Int,Int)->RegionBlueprint.Stratum):Boolean {
+        val (x,y)=foot
+        val air=RegionBlueprint.Stratum.AIR
+        return stratum(x,y)==air && stratum(x,y-1)==air && stratum(x,y+1)==RegionBlueprint.Stratum.SILT
+    }
+
+    private fun scan(foot:TrailAccessWitness.Cell,box:TrailAccessWitness.Box,
+                     stratum:(Int,Int)->RegionBlueprint.Stratum):Report {
+        val air=RegionBlueprint.Stratum.AIR
+        val cells=Array(box.width*box.height){stratum(box.left+it%box.width,box.top+it/box.width)}
         fun inside(x:Int,y:Int)=x in box.left until box.left+box.width && y in box.top until box.top+box.height
         fun tile(x:Int,y:Int):RegionBlueprint.Stratum {
             check(inside(x,y)); return cells[(y-box.top)*box.width+x-box.left]

@@ -36,6 +36,10 @@ class LivingWorldPlan(
         return base.column(x)
     }
 
+    /** Developer-only, bounded geometric evidence: never a player route or traversability guarantee. */
+    fun surveyGallery(requestedX:Int):GalleryEntranceSurvey.Preview =
+        GalleryEntranceSurvey.inspectPreview(galleries,descriptor.size,requestedX){x,y->tile(x,y).stratum}
+
     fun tile(x:Int,y:Int):Cell {
         require(descriptor.size.containsCell(x,y)){ "Tile is outside the selected footprint" }
         return Cell(galleries?.stratum(x,y)?:base.stratum(x,y),anomalies.signal(x,y))
