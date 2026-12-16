@@ -20,7 +20,7 @@ object FirstShiftGuide {
     private val pick=Objective(Step.CRAFT_MOSSBOUND_PICK,"Craft the Mossbound pick","Open the Workshop and choose Mossbound pick. It is used automatically in Mine mode.")
     private val find=Objective(Step.FIND_NATURAL_LUMEN,"Look for natural Lumen","Explore exposed cave faces for Lumen. Keep a way back; this guide has not found a deposit or route.")
     private val selectLumen=Objective(Step.SELECT_LUMEN,"Select Lumen","Choose Lumen in the hotbar or Field Pack.")
-    private val place=Objective(Step.PLACE_LUMEN,"Place a Lumen light","Aim at a nearby empty tile away from your body and press Use.")
+    private val place=Objective(Step.PLACE_LUMEN,"Place a Lumen light","Aim at an empty tile away from your body. Four corners mark a placement that is ready now; an X means blocked. When the corners show, tap Use once.")
     private val complete=Objective(Step.COMPLETE,"A light to come back to","You have an installed Lumen light. Check the Survey for nearby light hints.")
 
     /** Call on the storage/simulation lane, or use the immutable snapshot overload. */
