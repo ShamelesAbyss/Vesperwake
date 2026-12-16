@@ -131,3 +131,17 @@ declared Switchback resource ID mapped in the fallback resource stub.
 Pinned Kotlin 2.1.21, JVM 17 and Android API 35 produced core, app, and
 instrumentation source modules with all checksum readbacks matching.
 This fallback is not Gradle packaging, installation, or runtime evidence.
+
+After grounded Survey arrival, Mosskipper motion, rain shelter and the
+unlit camp fallback were integrated, the standard development release
+variant at `3c3d2a9500d15947cfa290da81fdb098d9b40360` reproduced from two
+fresh local paths. All 376 tracked build inputs matched the exact
+private source tree before both builds. Release lint passed in each and
+the APKs compared byte-for-byte:
+
+`231eb8179cba8de04be5d8cc02e165ab4d58d83d84c1f06bd41a9243605b6fc0`
+
+The SDK confirmed four-byte alignment, the standard launcher, development
+version `0.1.0-dev`, code 1 and the same API 26–35 manifest bounds.
+Signature verification rejected it as unsigned. This result does not
+satisfy signing, a native installation, or official publication.

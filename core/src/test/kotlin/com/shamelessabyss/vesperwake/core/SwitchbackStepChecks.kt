@@ -5,7 +5,8 @@ import java.util.zip.CRC32
 import kotlin.math.abs
 import kotlin.math.floor
 
-fun checkEarnedSwitchbackStep() {
+/** Shared actual mining sequence for the traversal proof and terrain atlas. */
+internal fun prepareEarnedSwitchback(beforeObstruction:(Sandbox)->Unit={}):Sandbox {
     val w=Sandbox.begin(-117L)
     repeat(40){w.tick()}
     val launchPhysics=w.x
@@ -23,11 +24,18 @@ fun checkEarnedSwitchbackStep() {
     }
     for(y in 9..16){earn(ToolRay.Cell(3,y),true);repeat(45){w.tick()}}
     check(launchPhysics==3.5 && floor(w.y+.76).toInt()==22 && w.count(Tile.STONE)==3)
-    val lower=ToolRay.Cell(2,21); val upper=ToolRay.Cell(1,20)
+    val lower=ToolRay.Cell(2,21)
     check(w.tile(1,21)==Tile.STONE && w.switchbackCheck(lower.x,lower.y,-1)==SwitchbackStatus.OCCUPIED)
+    beforeObstruction(w)
     earn(ToolRay.Cell(1,21))
     check(w.count(Tile.STONE)==4 && w.count(Tile.MOSS)==1)
     check(ToolRay.trace(w.x,w.y,-1.0,.4,0.0,w::tile).build==lower)
+    return w
+}
+
+fun checkEarnedSwitchbackStep() {
+    val w=prepareEarnedSwitchback()
+    val lower=ToolRay.Cell(2,21); val upper=ToolRay.Cell(1,20)
     val ready=w.encode()
     val epoch=w.terrainEpoch
     check(w.switchbackCheck(lower.x,lower.y,-1)==SwitchbackStatus.READY && w.encode().contentEquals(ready))

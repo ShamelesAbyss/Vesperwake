@@ -52,13 +52,17 @@ def main():
     parser.add_argument("output",type=Path)
     parser.add_argument("--manifest",type=Path)
     parser.add_argument("--expect-source")
+    parser.add_argument("--expect-switchback-reopen",action="store_true")
     options=parser.parse_args()
     if (options.manifest is None)!=(options.expect_source is None):
         parser.error("--manifest and --expect-source must be supplied together")
+    if options.expect_switchback_reopen and options.manifest is None:
+        parser.error("--expect-switchback-reopen requires the pinned manifest")
     manifest=None
     if options.manifest is not None:
         try:
-            manifest=load_manifest(options.manifest,options.expect_source)
+            manifest=load_manifest(options.manifest,options.expect_source,
+                                   switchback_reopen=options.expect_switchback_reopen)
         except (OSError,ValueError) as exc:
             parser.error(str(exc))
     command,shader=(f.resolve(strict=True) for f in (options.readback,options.shader))

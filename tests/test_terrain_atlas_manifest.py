@@ -55,6 +55,30 @@ class TerrainManifestChecks(unittest.TestCase):
                 data=sample(); data["grids"][0][field]=value
                 with self.assertRaises(ValueError): parse_manifest(raw(data),PIN)
 
+    def test_switchback_opt_in_and_exact_paid_lineage(self):
+        grids=("03000000030000000303000003030303","03000000030000000300000003030303",
+               "03000000030300000303030003030303","03000000030300000303030003030303")
+        keys=("step_before_cut","step_materials_earned","step_built","step_reopened")
+        def switchback():
+            data=sample()
+            data["grids"]=[dict(key=key,seed="-117",x=0,y=19,stage="earned-edit",tiles=tiles)
+                           for key,tiles in zip(keys,grids)]
+            return data
+        exact=switchback()
+        with self.assertRaises(ValueError):
+            parse_manifest(raw(exact),PIN)
+        with self.assertRaises(ValueError):
+            parse_manifest(raw(sample()),PIN,switchback_reopen=True)
+        checked=parse_manifest(raw(exact),PIN,switchback_reopen=True)
+        self.assertEqual(checked.grids[2].tiles,checked.grids[3].tiles)
+        for i,key,value in [(0,"key","wrong_order"),(1,"seed","-118"),(1,"x",1),(1,"y",18),
+                            (1,"tiles",grids[0]),(2,"tiles",grids[1]),(3,"tiles",grids[0])]:
+            with self.subTest(i=i,key=key,value=value):
+                bad=switchback()
+                bad["grids"][i][key]=value
+                with self.assertRaises(ValueError):
+                    parse_manifest(raw(bad),PIN,switchback_reopen=True)
+
     def test_malformed_json(self):
         correct=raw(sample())
         for data in [b"", b"x"*4097,b"\xff",correct+b"{}",b"["*1000+b"]"*1000,

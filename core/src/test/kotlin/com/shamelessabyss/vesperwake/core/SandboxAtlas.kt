@@ -56,19 +56,51 @@ private fun actualAtlas():List<AtlasGrid> {
     return all
 }
 
+/** Terrain-only lineage from one exact earned seed, without reproducing gameplay rendering. */
+private fun actualSwitchbackAtlas():List<AtlasGrid> {
+    lateinit var before:AtlasGrid
+    val world=prepareEarnedSwitchback {
+        before=grid(it,"step_before_cut",0,19,"earned-edit")
+    }
+    val poised=grid(world,"step_materials_earned",0,19,"earned-edit")
+    val spent=Sandbox.SWITCHBACK_STONE_COST
+    check(world.count(Tile.STONE)==spent+1)
+    val epoch=world.terrainEpoch
+    check(world.buildSwitchbackStep(2,21,-1))
+    check(world.count(Tile.STONE)==1 && world.terrainEpoch==epoch+1)
+    val built=grid(world,"step_built",0,19,"earned-edit")
+    val bytes=world.encode()
+    val restored=Sandbox.decode(bytes)
+    check(restored.encode().contentEquals(bytes))
+    val reopened=grid(restored,"step_reopened",0,19,"earned-edit")
+
+    fun changed(a:AtlasGrid,b:AtlasGrid)=a.ids.indices.filter { a.ids[it]!=b.ids[it] }.toSet()
+    val dug=(21-19)*4+1
+    val treads=setOf((21-19)*4+2,(20-19)*4+1,dug)
+    check(changed(before,poised)==setOf(dug) && before.ids[dug]==Tile.STONE && poised.ids[dug]==Tile.AIR)
+    check(changed(poised,built)==treads && treads.all { poised.ids[it]==Tile.AIR && built.ids[it]==Tile.STONE })
+    check(built.ids==reopened.ids && restored.count(Tile.STONE)==1)
+    return listOf(before,poised,built,reopened)
+}
+
 fun checkSandboxAtlas() {
     val first=actualAtlas()
     check(first==actualAtlas())
+    val switchback=actualSwitchbackAtlas()
+    check(switchback==actualSwitchbackAtlas())
+    println("SWITCHBACK_ATLAS_HOST_PASS: four earned seed −117 layers, one removed cell, three paid cells, identical reopen")
     println("SANDBOX_ATLAS_HOST_PASS: four real 4×4 grids, exact natural silhouettes, and one earned roof before/after reopen")
 }
 
 fun main(args:Array<String>) {
-    require(args.size==1 && args[0].matches(Regex("[0-9a-f]{40}"))) { "Pass one pinned full Git commit SHA." }
-    val grids=actualAtlas()
+    val switchback=args.firstOrNull()=="--switchback"
+    val pin=if(switchback && args.size==2) args[1] else if(args.size==1) args[0] else ""
+    require(pin.matches(Regex("[0-9a-f]{40}"))) { "Pass [--switchback] and one declared full Git commit SHA." }
+    val grids=if(switchback) actualSwitchbackAtlas() else actualAtlas()
     println("{")
     println("  \"format\": \"vesperwake-terrain-grid\",")
     println("  \"version\": 1,")
-    println("  \"source_commit\": \"${args[0]}\",")
+    println("  \"source_commit\": \"${pin}\",")
     println("  \"grids\": [")
     println(grids.joinToString(",\n") { grid->
         "    {\"key\":\"${grid.key}\",\"seed\":\"${grid.seed}\",\"x\":${grid.x},\"y\":${grid.y},"+
