@@ -184,8 +184,7 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit) : View
     private val form = Path()
     private val artwork = FieldArt()
     private var playerFacesLeft = false
-    private var lit:LightField?=null
-    private var lastLight=Long.MIN_VALUE
+    private val caveLight=CaveLightWindow()
     private var skyBiome:Biome?=null
     private val gleams=IntArray(9) { l -> (l*17 shl 24) or 0x9b5ce9 }
     private var sky: Shader? = null
@@ -344,9 +343,7 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit) : View
         if (lastReach == Long.MIN_VALUE || g.clockTicks-lastReach>=60 || changed) {
             reach=g.listeningReach(floor(g.x).toInt(),floor(g.y).toInt()); lastReach=g.clockTicks
         }
-        if(lastLight==Long.MIN_VALUE || g.clockTicks-lastLight>=8 || changed || oldEpoch!=g.terrainEpoch) {
-            lit=CaveLight.sample(g,left,top,a.cols,a.rows); lastLight=g.clockTicks
-        }
+        val lit=caveLight.sample(g,left,top,a.cols,a.rows)
         val dig=mining.get()
         val required=if(dig==null) 0 else g.requiredMiningTicks(g.tile(dig.x,dig.y))
         latest = Frame(a,left,top,raster,x0,y0,g.x,g.y,time,g.count(Tile.EARTH),g.count(Tile.LUMEN),g.count(Tile.MOSS),g.count(Tile.STONE),saveNotice,g.clockTicks,g.dayPhase,g.weatherAt(floor(g.x).toInt()),animals,reach,g.ownsMossboundPick,dig,

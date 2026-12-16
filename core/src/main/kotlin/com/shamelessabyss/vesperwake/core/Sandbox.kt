@@ -158,9 +158,16 @@ class Sandbox(val seed: Long) {
     }
     private fun change(x: Int, y: Int, t: Tile): Boolean {
         val k = key(x, y)
-        if (t == natural(x, y)) { edits.remove(k); return true }
-        if (k !in edits && edits.size >= MAX_EDITS) return false
-        edits[k] = t; return true
+        val base = natural(x, y)
+        val previous = edits[k]
+        if ((previous ?: base) == t) return true
+        if (t == base) edits.remove(k)
+        else {
+            if (previous == null && edits.size >= MAX_EDITS) return false
+            edits[k] = t
+        }
+        terrainEpoch++
+        return true
     }
     var ownsMossboundPick=false; private set
     private var miningX=0

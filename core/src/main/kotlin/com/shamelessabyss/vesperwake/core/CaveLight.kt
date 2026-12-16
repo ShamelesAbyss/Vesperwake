@@ -46,6 +46,28 @@ object CaveLight {
     }
 }
 
+/** Simulation-thread cache, with no allocation on a repeat view. The world owns invalidation. */
+class CaveLightWindow {
+    private var field: LightField? = null
+    private var world: Sandbox? = null
+    private var epoch = -1L
+    private var playerX = 0
+    private var playerY = 0
+
+    fun sample(current: Sandbox, left: Int, top: Int, width: Int, height: Int): LightField {
+        val x = floor(current.x).toInt()
+        val y = floor(current.y).toInt()
+        val cached = field
+        if (current === world && epoch == current.terrainEpoch && x == playerX && y == playerY &&
+            cached != null && cached.left == left && cached.top == top &&
+            cached.width == width && cached.height == height) return cached
+        val output = CaveLight.sample(current, left, top, width, height)
+        world = current; epoch = current.terrainEpoch; playerX = x; playerY = y
+        field = output
+        return output
+    }
+}
+
 enum class Biome(val topColor:Int,val horizon:Int,val grain:Int,val rainThreshold:Int,val regrowTicks:Long) {
     LANTERNFEN(0xff130f28.toInt(),0xff694b6b.toInt(),0x648e7593,3,60),
     VITRIAL_STEPPE(0xff0c192d.toInt(),0xff416771.toInt(),0x657ab4bb,1,240);
