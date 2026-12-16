@@ -46,6 +46,10 @@ class MainActivity : Activity() {
     private data class PendingSaveDocument(val request:Int,val owner:Field,val dialog:AlertDialog,val envelope:ByteArray)
     private var pendingSaveDocument:PendingSaveDocument?=null
     private var saveDocumentSignal:PortableExpeditionDocument.Stop?=null
+    private data class PendingImportDocument(val request:Int,val owner:Field,val dialog:AlertDialog)
+    private var pendingImportDocument:PendingImportDocument?=null
+    private var importDocumentSignal:PortableExpeditionDocument.Stop?=null
+    private var importCommitLease:AtomicBoolean?=null
 
     private fun releaseModalReads() {
         scaffoldLease?.set(false); scaffoldLease=null
@@ -414,6 +418,7 @@ class MainActivity : Activity() {
                     .setAdapter(rows) { origin,i ->
                         if(ownsModal(origin) && rows.isEnabled(i)) selectWorld(entries[i])
                     }.setNegativeButton("Close",null)
+                    .setPositiveButton("Restore a copy") { origin,_->if(ownsModal(origin)) openSaveImport() }
                     .setNeutralButton("Export save copy") { origin,_->if(ownsModal(origin)) showExportSources() }.create())
             }
         }
@@ -502,6 +507,12 @@ class MainActivity : Activity() {
     @Deprecated("Uses the platform Activity result to avoid a storage-permission dependency")
     override fun onActivityResult(requestCode:Int,resultCode:Int,data:android.content.Intent?) {
         super.onActivityResult(requestCode,resultCode,data)
+        val incoming=pendingImportDocument
+        if(incoming!=null && incoming.request==requestCode) {
+            pendingImportDocument=null
+            inspectSaveImport(incoming,resultCode,data)
+            return
+        }
         val copy=pendingSaveDocument ?: return // cleared on process/activity replacement; never replay
         if(requestCode!=copy.request) return // a stopped picker can never target a later export
         pendingSaveDocument=null
@@ -558,6 +569,139 @@ class MainActivity : Activity() {
 
     private fun saveExportResult(message:String) {
         replaceDialog(AlertDialog.Builder(this).setTitle("Export save copy").setMessage(message)
+            .setPositiveButton("Back to worlds") { origin,_->if(ownsModal(origin)) worldMenu() }.create())
+    }
+
+    @Suppress("DEPRECATION")
+    private fun openSaveImport() {
+        if(PortableExpeditionDocument.busy()) {
+            saveImportResult("The previous document provider is still closing. Your worlds are unchanged.")
+            return
+        }
+        if(pendingImportDocument!=null || importDocumentSignal!=null) return
+        if(nextSaveDocumentRequest>32000) {
+            saveImportResult("This session cannot open another file picker. Close and reopen Vesperwake.")
+            return
+        }
+        val owner=field
+        val waiting=AlertDialog.Builder(this).setTitle("Restore save copy")
+            .setMessage("Choose a .vwse copy to inspect. The picker pauses play, ending active Bell trials and temporary Wisps. Nothing is imported until you confirm an empty slot.")
+            .setNegativeButton("Stop restore",null).setCancelable(false).create()
+        replaceDialog(waiting)
+        waiting.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener {
+            if(!ownsModal(waiting)) return@setOnClickListener
+            pendingImportDocument=null
+            importDocumentSignal?.cancel()
+            importDocumentSignal=null
+            saveImportResult("Restore stopped. No expedition was changed.")
+        }
+        val request=nextSaveDocumentRequest++
+        pendingImportDocument=PendingImportDocument(request,owner,waiting)
+        try {
+            startActivityForResult(PortableExpeditionDocument.openIntent(),request)
+        } catch(_:android.content.ActivityNotFoundException) {
+            pendingImportDocument=null
+            saveImportResult("No system file picker is available. No expedition was changed.")
+        } catch(_:SecurityException) {
+            pendingImportDocument=null
+            saveImportResult("Android did not allow a system file picker. No expedition was changed.")
+        }
+    }
+
+    private fun inspectSaveImport(pending:PendingImportDocument,resultCode:Int,data:android.content.Intent?) {
+        if(pending.owner!==field || !ownsModal(pending.dialog)) return
+        if(resultCode!=RESULT_OK) {
+            saveImportResult("Restore canceled. No expedition was changed.")
+            return
+        }
+        val uri=PortableExpeditionDocument.selectedUri(data)
+        if(uri==null) {
+            saveImportResult("Android did not return a valid document. No expedition was changed.")
+            return
+        }
+        pending.dialog.setMessage("Reading and verifying the selected save copy…")
+        val stop=PortableExpeditionDocument.Stop()
+        importDocumentSignal=stop
+        val resolver=applicationContext.contentResolver
+        val timeout=Runnable {
+            if(importDocumentSignal===stop && ownsModal(pending.dialog)) {
+                importDocumentSignal=null
+                stop.cancel()
+                saveImportResult("The selected provider took too long. No expedition was changed.")
+            }
+        }
+        val started=PortableExpeditionDocument.begin {
+            val saved=runCatching { PortableExpeditionDocument.readVerified(resolver,uri,stop) }.getOrNull()
+            handler.post {
+                handler.removeCallbacks(timeout)
+                if(importDocumentSignal!==stop) return@post
+                importDocumentSignal=null
+                if(pending.owner!==field || !ownsModal(pending.dialog)) return@post
+                if(saved==null) saveImportResult("This document did not verify as a Vesperwake save. No expedition was changed.")
+                else chooseImportSlot(pending.owner,pending.dialog,saved)
+            }
+        }
+        if(started) handler.postDelayed(timeout,30_000L) else {
+            importDocumentSignal=null
+            saveImportResult("Another document is still closing. No expedition was changed.")
+        }
+    }
+
+    private fun chooseImportSlot(owner:Field,waiting:AlertDialog,verified:PortableWorldSave.Verified) {
+        waiting.setMessage("Verified seed ${verified.seed}. Checking for empty slots…")
+        val activeSlot=currentSlot
+        WorldLane.worker.execute {
+            val targets=WorldSlot.entries.filter { it!=WorldSlot.LEGACY && it!=activeSlot &&
+                runCatching { slotDirectory.files(it).vacant }.getOrDefault(false) }
+            handler.post {
+                if(owner!==field || !ownsModal(waiting)) return@post
+                if(targets.isEmpty()) {
+                    saveImportResult("Seed ${verified.seed} verified, but there is no empty slot. No expedition was changed.")
+                    return@post
+                }
+                replaceDialog(AlertDialog.Builder(this).setTitle("Restore seed ${verified.seed}")
+                    .setItems(targets.map { "${it.displayName} · empty" }.toTypedArray()) { origin,i ->
+                        if(ownsModal(origin)) targets.getOrNull(i)?.let { confirmSaveImport(owner,it,verified) }
+                    }
+                    .setNegativeButton("Cancel") { origin,_->if(ownsModal(origin)) worldMenu() }.create())
+            }
+        }
+    }
+
+    private fun confirmSaveImport(owner:Field,slot:WorldSlot,verified:PortableWorldSave.Verified) {
+        if(owner!==field || slot==currentSlot || slot==WorldSlot.LEGACY) return
+        replaceDialog(AlertDialog.Builder(this).setTitle("Restore to ${slot.displayName}?")
+            .setMessage("Verified seed ${verified.seed}, save format ${verified.saveVersion}. This copies it into an empty slot. It does not replace or open another expedition.")
+            .setNegativeButton("Cancel") { origin,_->if(ownsModal(origin)) worldMenu() }
+            .setPositiveButton("Restore copy") { origin,_->if(ownsModal(origin)) commitSaveImport(owner,slot,verified) }
+            .create())
+    }
+
+    private fun commitSaveImport(owner:Field,slot:WorldSlot,verified:PortableWorldSave.Verified) {
+        if(owner!==field || slot==currentSlot || slot==WorldSlot.LEGACY) return
+        val waiting=AlertDialog.Builder(this).setTitle("Restoring ${slot.displayName}")
+            .setMessage("Copying into the empty slot and verifying the saved bytes…").setCancelable(false).create()
+        replaceDialog(waiting)
+        val live=AtomicBoolean(true)
+        importCommitLease=live
+        WorldLane.worker.execute {
+            val result=runCatching { slotDirectory.importPortable(slot,verified) { !live.get() } }.getOrNull()
+            handler.post {
+                if(importCommitLease!==live) return@post
+                importCommitLease=null
+                if(owner!==field || !ownsModal(waiting)) return@post
+                saveImportResult(when(result?.status) {
+                    PortableImportStatus.IMPORTED -> "Restored ${slot.displayName}, seed ${verified.seed}. It is ready to open from Expeditions."
+                    PortableImportStatus.REFUSED_DESTINATION -> "That slot is no longer empty. No existing expedition was replaced."
+                    PortableImportStatus.INTERRUPTED -> "Restore was interrupted. Any files created are preserved for inspection; no existing expedition was replaced."
+                    else -> "The copy could not be saved. No existing expedition was replaced."
+                })
+            }
+        }
+    }
+
+    private fun saveImportResult(message:String) {
+        replaceDialog(AlertDialog.Builder(this).setTitle("Restore save copy").setMessage(message)
             .setPositiveButton("Back to worlds") { origin,_->if(ownsModal(origin)) worldMenu() }.create())
     }
 
@@ -1041,6 +1185,9 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         pendingSaveDocument=null
         saveDocumentSignal?.cancel(); saveDocumentSignal=null
+        pendingImportDocument=null
+        importDocumentSignal?.cancel(); importDocumentSignal=null
+        importCommitLease?.set(false); importCommitLease=null
         releaseModalReads()
         dialog?.setOnDismissListener(null)
         dialog?.dismiss()

@@ -22,5 +22,6 @@ object WorkshopJournal {
 object ExpeditionJournal {
     val saveCopy=JournalPage("Save a Copy",
         "Open Survey, then Manage, then Worlds. Choose Export save copy and create a new .vwse file.",
-        "The copy holds the last committed save, not unsaved changes. Light Kept is a visit record and is not included.")
+        "The copy holds the last committed save, not unsaved changes. Light Kept is a visit record and is not included. " +
+        "To restore, choose Restore a copy in Worlds, pick your .vwse file, then confirm an empty slot.")
 }

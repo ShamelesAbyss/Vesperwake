@@ -52,7 +52,7 @@ class SlotDirectory(private val root:Path) {
         val staged=staged(slot)
         try {
             writeNew(staged,bytes)
-            if(candidate(staged).bytes?.contentEquals(bytes)!=true || exists(previous(slot))) return false
+            if(candidate(staged).bytes?.contentEquals(bytes)!=true || exists(previous(slot)) || canceled()) return false
             // Android app data does not permit hard links. Never rename over, truncate or overwrite
             // an existing name. Keep the independent staged bytes until primary readback succeeds.
             writeNew(base(slot),bytes)

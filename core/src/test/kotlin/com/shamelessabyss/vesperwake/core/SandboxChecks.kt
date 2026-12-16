@@ -136,6 +136,7 @@ fun main() {
     checkBoundedRecoveryCopy()
     checkPortableWorldSave()
     checkPortableSlotImport()
+    checkPortableImportPreservesLateOccupant()
     checkPortableSlotExport()
     checkPortableWorldSaveInput()
     checkPortableWorldSaveOutput()

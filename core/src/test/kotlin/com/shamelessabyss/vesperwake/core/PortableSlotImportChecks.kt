@@ -35,16 +35,40 @@ fun checkPortableSlotImport() {
         check(immediate.status==PortableImportStatus.CANCELED && immediate.slotState==SlotState.VACANT)
         noTarget()
         var checkpoints=0
-        val stopped=slots.importPortable(target,verified) {
-            checkpoints++
-            if(checkpoints==1) { noTarget(); false }
-            else {
-                check(checkpoints==2)
-                check(Files.readAllBytes(primary).contentEquals(exact) && Files.readAllBytes(pending).contentEquals(exact))
-                true
+        val stopAtStage=slots.importPortable(target,verified) {
+            when(++checkpoints) {
+                1 -> { noTarget(); false }
+                2 -> {
+                    check(Files.notExists(primary) && Files.notExists(backup))
+                    check(Files.readAllBytes(pending).contentEquals(exact))
+                    true
+                }
+                else -> error("Unexpected write after staged cancellation")
             }
         }
-        check(checkpoints==2 && stopped.status==PortableImportStatus.INTERRUPTED)
+        check(checkpoints==2 && stopAtStage.status==PortableImportStatus.INTERRUPTED)
+        check(stopAtStage.slotState==SlotState.INTERRUPTED && stopAtStage.seed==null)
+        check(Files.notExists(primary) && Files.notExists(backup) && Files.readAllBytes(pending).contentEquals(exact))
+        check(slots.importPortable(target,verified).status==PortableImportStatus.REFUSED_DESTINATION)
+        Files.delete(pending) // Test reset only.
+        noTarget()
+
+        checkpoints=0
+        val stopped=slots.importPortable(target,verified) {
+            when(++checkpoints) {
+                1 -> { noTarget(); false }
+                2 -> {
+                    check(Files.notExists(primary) && Files.readAllBytes(pending).contentEquals(exact))
+                    false
+                }
+                3 -> {
+                    check(Files.readAllBytes(primary).contentEquals(exact) && Files.readAllBytes(pending).contentEquals(exact))
+                    true
+                }
+                else -> error("Unexpected publication checkpoint")
+            }
+        }
+        check(checkpoints==3 && stopped.status==PortableImportStatus.INTERRUPTED)
         check(stopped.slotState==SlotState.READ_ONLY && stopped.seed==-19L)
         check(slots.open(target).state==SlotState.READ_ONLY && slots.open(target).world?.clockTicks==97L)
         check(Files.readAllBytes(primary).contentEquals(exact) && Files.readAllBytes(pending).contentEquals(exact))
@@ -61,5 +85,5 @@ fun checkPortableSlotImport() {
         Files.newDirectoryStream(root).use { files -> files.forEach{Files.deleteIfExists(it)} }
         Files.deleteIfExists(root)
     }
-    println("Portable slot import: exact v2, same-byte refusal, pre-write cancellation, interrupted valid-primary preservation, sibling unchanged")
+    println("Portable slot import: exact v2, same-byte refusal, pre-write and post-stage cancellation, interrupted valid-primary preservation, sibling unchanged")
 }

@@ -63,6 +63,27 @@ internal object PortableExpeditionDocument {
         putExtra(Intent.EXTRA_LOCAL_ONLY,true)
     }
 
+    fun openIntent()=Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+        addCategory(Intent.CATEGORY_OPENABLE)
+        // Different local providers may classify .vwse differently; verify content, not MIME or extension.
+        type="*/*"
+        putExtra(Intent.EXTRA_LOCAL_ONLY,true)
+        putExtra(Intent.EXTRA_ALLOW_MULTIPLE,false)
+    }
+
+    fun readVerified(resolver:ContentResolver,uri:Uri,stop:Stop):PortableWorldSave.Verified {
+        require(accepts(uri))
+        stop.checkpoint()
+        val descriptor=resolver.openFileDescriptor(uri,"r",stop.remote)
+            ?: throw IOException("Could not open the selected copy")
+        val verified=ParcelFileDescriptor.AutoCloseInputStream(descriptor).use { source ->
+            require(descriptor.statSize<=PortableWorldSave.MAX_ENVELOPE_BYTES) { "Portable world document is too large" }
+            PortableWorldSaveInput.read(source,stop::stopped)
+        }
+        stop.checkpoint()
+        return verified
+    }
+
     fun accepts(uri:Uri?):Boolean=uri?.scheme==ContentResolver.SCHEME_CONTENT &&
         uri.isHierarchical && !uri.authority.isNullOrBlank() && uri.pathSegments.isNotEmpty()
 

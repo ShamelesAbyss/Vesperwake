@@ -24,7 +24,20 @@ The game reopens the new document and checks it against the exact approved
 snapshot before reporting success. If the document provider errors, times out,
 or the activity is replaced, the original remains intact, but the destination
 may retain an empty, incomplete or unverified file. The game does not remove that file
-automatically. Import from the picker is not yet exposed in the app.
+automatically.
+
+## Restoring into a new slot
+
+In **Expeditions → Restore a copy**, select a local `.vwse` document. The
+selected document is read-only. The game checks the envelope, checksum, save
+format and decoded world before offering any destination. Review the seed and
+confirm an empty, nonlegacy slot. This does not switch expeditions, overwrite
+a save, rewrite the original source file, or normalize an older save's bytes.
+A slot becoming occupied before the restore is refused; interrupted new files
+are preserved for inspection. No account, network permission or broad storage
+access is required. The real Android picker and provider still require device
+qualification; local host tests cover the byte-exact import and no-overwrite
+storage semantics.
 
 
 ### Android qualification still required
