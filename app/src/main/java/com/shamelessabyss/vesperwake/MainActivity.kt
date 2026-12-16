@@ -307,7 +307,29 @@ class MainActivity : Activity() {
             val label=if(glass.toggle()) "Game sound on" else "Game sound off"
             field.announceForAccessibility(label); Toast.makeText(this,label,Toast.LENGTH_SHORT).show()
         }
-        action("Guard") { field.guard.set(1) }
+        var touchGuard=false
+        val guardButton=nativeControl("Guard") { if(!touchGuard) field.guard.set(1) }
+        guardButton.setOnTouchListener { button,event ->
+            when(event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    button.isPressed=true
+                    field.guard.set(1)
+                }
+                MotionEvent.ACTION_MOVE -> if(event.x !in 0f..button.width.toFloat() || event.y !in 0f..button.height.toFloat())
+                    button.isPressed=false
+                MotionEvent.ACTION_UP -> {
+                    val pressed=button.isPressed
+                    button.isPressed=false
+                    if(pressed) {
+                        touchGuard=true
+                        try { button.performClick() } finally { touchGuard=false }
+                    }
+                }
+                MotionEvent.ACTION_CANCEL -> button.isPressed=false
+            }
+            true
+        }
+        entries.add(guardButton)
         action("Survey") { showPanel(Panel.SURVEY) }
         action("Info") { showPanel(Panel.INFO) }
         rebuild(resources.displayMetrics.widthPixels)
@@ -728,7 +750,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         hypot(g.x-it.x-.5,g.y-it.ground+.5)<=7.0 }
                     if(target!=null && horizontal && !nearbyEnemy && !encounter.isExhausted &&
                         encounter.warning==null && bellBelow.begin(g,BellSite(target.x-toward,target.y,target.x),
-                            if(accessibility?.isTouchExplorationEnabled==true) 24 else 10)) {
+                            if(accessibility?.isTouchExplorationEnabled==true) 32 else 20)) {
                         post { echoTone(0) }
                         "The Bell Below awakens. Guard at the bright warning, dodge, or shelter behind stone."
                     } else "A nearby player-placed lamp, clear air, and a safe area are required."

@@ -612,7 +612,7 @@ class GenesisSmoke : Instrumentation() {
                         com.shamelessabyss.vesperwake.core.BellState.TELLS ->
                             if(trial.guardWindow && trial.remaining>=3 && pressed.add(trial.resonance)) {
                                 pointTap(guard)
-                                checkpoint("bell-native-guard-${trial.resonance}-remaining-${trial.remaining}")
+                                checkpoint("bell-native-guard-${trial.resonance}-remaining-${trial.remaining}-drawtick-${drawn.tick}")
                             }
                         com.shamelessabyss.vesperwake.core.BellState.STAGGERED -> reflected.add(trial.resonance)
                         com.shamelessabyss.vesperwake.core.BellState.QUIET -> {

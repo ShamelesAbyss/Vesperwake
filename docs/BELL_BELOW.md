@@ -4,6 +4,8 @@ An optional fictional Guard trial awakens at a lumen lamp you placed. Select The
 
 Core fixtures use legal placement and real terrain. They verify successful timing vs. held Guard, blocked pulses, lamp withdrawal and missed-tick cancellation. Android presentation is qualified separately.
 
-The journal adds at most one concise contextual page with accurate controls. Android Touch Exploration extends the local guard window from ten to 24 game ticks in addition to the shape, audio and optional haptic prompts. This is not a claim of real screen-reader usability certification.
+The journal adds at most one concise contextual page with accurate controls. Android Touch Exploration extends the local guard window from twenty to 32 game ticks in addition to the shape, audio and optional haptic prompts. This is not a claim of real screen-reader usability certification.
 
 A complete host replay from natural seed 8 took 435 fixed ticks: eight actual aim-directed extractions, earned lamp, three timed guards, no Focus lost. It did not relocate the avatar or inject inventory. This is not a touchscreen replay or evidence that this cave has a universal exit.
+
+The first native runtime fixture saw the warning and issued a Guard touch, but a 10-tick window plus release-trigger timing yielded a missed pulse under the emulator. Standard play now gives a 20-tick telegraph window and fires Guard on touch-down. Accessibility activation remains available via the native button click. The same actual-tap harness is still required; model timing is not substituted for device input.
