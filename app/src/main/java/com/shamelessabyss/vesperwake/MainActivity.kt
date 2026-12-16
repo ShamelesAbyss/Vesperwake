@@ -93,7 +93,9 @@ class MainActivity : Activity() {
         }
         action("Info") {
             AlertDialog.Builder(this).setTitle("Field diagnostics").setMessage(field.diagnostics())
-                .setPositiveButton("Close",null).show()
+                .setPositiveButton("Close",null).apply {
+                    if(BuildConfig.VULKAN_PROBE) setNeutralButton("Check Vulkan support") { _,_->showVulkanInfo(this@MainActivity) }
+                }.show()
         }
         rebuild(resources.displayMetrics.widthPixels)
         var lastWidth=resources.displayMetrics.widthPixels
