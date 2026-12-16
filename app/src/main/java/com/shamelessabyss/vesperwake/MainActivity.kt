@@ -402,7 +402,7 @@ private data class Frame(val area: Area, val left: Int, val top: Int, val cells:
                          val upgraded: Boolean, val target: Dig?, val progress: Float,
                          val lights: LightField?, val biome: Biome, val warning: StrikeWarning?,
                          val resolve: Int, val exhausted: Boolean, val reaction: EncounterEvent, val survey: SurveyStep,
-                         val pins:List<Trailmark>, val route:TrailRoute?, val surveyLine:SurveyLine?, val camps:List<Dig>,val echo:EchoDiscovery?,val look:Look)
+                         val pins:List<Trailmark>, val route:TrailRoute?, val surveyLine:SurveyLine?, val camps:List<Dig>,val echo:EchoDiscovery?,val look:Look,val landmark:FieldLandmark?)
 
 private object WorldLane {
     // One ordered lane for every slot. Each Field retains its original slot and store.
@@ -473,6 +473,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val trailRequests=ArrayBlockingQueue<Int>(8)
     private var trailSnapshot:List<Trailmark> = emptyList()
     private var surveyLine:SurveyLine?=null
+    private var landmark:FieldLandmark?=null
+    private val landmarkPainter=FieldLandmarkPainter()
     private var surveyX=Int.MIN_VALUE
     private var surveyY=Int.MIN_VALUE
     private var surveyTerrain=-1L
@@ -543,7 +545,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             else -> "Trailmark ${route.mark.id}: ${route.steps} walking tiles ${if(route.direction<0) "left" else "right"}."
         }
         val bearing=frame?.surveyLine?.let { "\nLit survey line: natural lumen at ${it.oreX}, ${it.oreY}. Not a walking route." } ?: ""
-        return "$hint\n\n$direction\nTrailmarks are kept for this play session.$bearing"
+        val discovery=frame?.landmark?.kind?.let { "\n${it.title}: ${it.fieldNote}" } ?: ""
+        return "$hint\n\n$direction\nTrailmarks are kept for this play session.$bearing$discovery"
     }
     fun diagnostics():String {
         val thermal=quality.rawStatus
@@ -725,6 +728,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val sx=floor(g.x).toInt(); val sy=floor(g.y).toInt()
         if(surveyTerrain!=g.terrainEpoch || ((surveyX!=sx || surveyY!=sy) && g.clockTicks-surveyTick>=12)) {
             surveyLine=g.surveyLine(sx,sy)
+            landmark=g.fieldLandmark(sx,sy)
             surveyX=sx; surveyY=sy; surveyTerrain=g.terrainEpoch; surveyTick=g.clockTicks
         }
         val dig=resolvedControls().let { if(armedCamp==null && it.aimActive && (it.mineRequested || controlProfile.autoMine) && mode==Tile.AIR) targeted(it,g.x,g.y,true,g::tile) else null }
@@ -735,7 +739,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val mood=Moonwake.from(phase,weather)
         if(mood!=lastScore) { lastScore=mood; post { score(mood) } }
         latest = Frame(a,left,top,raster,x0,y0,g.x,g.y,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,phase,weather,animals,reach,g.ownsMossboundPick,dig,
-            if(required>0) g.miningProgress.toFloat()/required else 0f,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,journal.step,trailSnapshot,if(trailSnapshot.isEmpty()) null else trailmarks.route(g),surveyLine,camps,echoMark,camera)
+            if(required>0) g.miningProgress.toFloat()/required else 0f,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,journal.step,trailSnapshot,if(trailSnapshot.isEmpty()) null else trailmarks.route(g),surveyLine,camps,echoMark,camera,landmark)
     }
     fun applyProfile(profile:ControlProfile) {
         controlProfile=profile.normalized()
@@ -921,6 +925,12 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             paint.color=0xffe4a3ff.toInt()
             form.rewind(); form.moveTo(0f,-.39f); form.lineTo(.22f,.01f); form.lineTo(-.10f,.34f); form.lineTo(-.24f,-.04f); form.close()
             c.drawPath(form,paint); c.restore()
+        }
+        p.landmark?.let { mark ->
+            val lx=mx+(mark.x-cx).toFloat()*u
+            val ly=my+(mark.y-cy).toFloat()*u
+            if(lx >= -2*u && lx <= width+2*u && ly >= -u && ly <= height+u)
+                landmarkPainter.draw(c,mark.kind,lx,ly,u)
         }
         for (animal in p.animals) {
             val x=mx+(animal.x+.5-cx).toFloat()*u
