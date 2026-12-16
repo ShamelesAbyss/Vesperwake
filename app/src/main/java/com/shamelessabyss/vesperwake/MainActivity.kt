@@ -14,6 +14,7 @@ import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.*
 
 class MainActivity : Activity() {
@@ -74,15 +75,16 @@ class MainActivity : Activity() {
         action("Left", -1) { field.nudge.set(-1) }
         action("Right", 1) { field.nudge.set(1) }
         action("Jump") { field.jump.set(1) }
-        action("Mine") { field.mode = Tile.AIR; field.announceForAccessibility("Mine mode") }
+        action("Mine") { field.selectMode(Tile.AIR); field.announceForAccessibility("Mine mode. Hold a nearby tile.") }
         action("Build") {
-            field.mode = when (field.mode) { Tile.AIR -> Tile.EARTH; Tile.EARTH -> Tile.STONE; Tile.STONE -> Tile.LUMEN; else -> Tile.EARTH }
+            field.selectMode(when (field.mode) { Tile.AIR -> Tile.EARTH; Tile.EARTH -> Tile.STONE; Tile.STONE -> Tile.LUMEN; else -> Tile.EARTH })
             field.announceForAccessibility("Build with " + field.mode.name.lowercase())
         }
         action("Craft") {
             AlertDialog.Builder(this).setTitle("Fieldwork")
-                .setItems(arrayOf("Press stone: 2 earth → 1 stone", "Kindle lumen: 1 moss + 1 stone + 1 lumen → 2 lumen")) { _, index ->
-                    field.requestCraft(Recipe.entries[index])
+                .setItems(arrayOf("Press stone: 2 earth → 1 stone", "Kindle lumen: 1 moss + 1 stone + 1 lumen → 2 lumen",
+                    "Mossbound Pick: 1 moss + 2 stone")) { _, index ->
+                    field.requestCraft(index)
                 }.setNegativeButton("Back", null).show()
         }
         action("Sound") {
@@ -124,11 +126,13 @@ private const val PERIOD = 16_666_667L
 private const val SEED = 237019L
 private data class Area(val cols: Int, val rows: Int, val unit: Float)
 private data class Edit(val x: Int, val y: Int, val material: Tile)
+private data class Dig(val x:Int,val y:Int)
 private data class Frame(val area: Area, val left: Int, val top: Int, val cells: IntArray,
                          val x0: Double, val y0: Double, val x: Double, val y: Double,
                          val time: Long, val earth: Int, val lumen: Int, val moss: Int, val stone: Int, val recovery: Boolean,
                          val clockTicks: Long, val day: Double, val weather: Weather,
-                         val animals: List<Sighting>, val reach: ListeningReach?)
+                         val animals: List<Sighting>, val reach: ListeningReach?,
+                         val upgraded: Boolean, val target: Dig?, val progress: Float)
 
 private class Field(context: Context, private val chime:(GlassCue)->Unit) : View(context) {
     private val thread = ScheduledThreadPoolExecutor(1).also { it.removeOnCancelPolicy = true }
@@ -144,7 +148,10 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit) : View
             choreographer.postFrameCallback(this)
         }
     }
-    private val recipes = ArrayBlockingQueue<Recipe>(8)
+    private val recipes = ArrayBlockingQueue<Int>(8)
+    private val mining=AtomicReference<Dig?>(null)
+    private val mineTap=AtomicReference<Dig?>(null)
+    private var pointer=-1
     private var world: Sandbox? = null
     private var time = 0L
     private var savedAt = 0L
@@ -166,7 +173,7 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit) : View
     @Volatile private var area = Area(10, 10, 24f)
     @Volatile private var latest: Frame? = null
     @Volatile private var active = false
-    @Volatile var mode = Tile.AIR
+    @Volatile var mode = Tile.AIR; private set
     val walk = AtomicInteger()
     val nudge = AtomicInteger()
     val jump = AtomicInteger()
@@ -175,8 +182,11 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit) : View
         isFocusable = true
         contentDescription = "Vesperwake world. Choose Mine or Build, then tap within reach."
     }
-    fun requestCraft(recipe: Recipe) {
-        if (!recipes.offer(recipe)) Toast.makeText(context,"Workbench is busy",Toast.LENGTH_SHORT).show()
+    fun requestCraft(index: Int) {
+        if (index !in 0..Recipe.entries.size || !recipes.offer(index)) Toast.makeText(context,"Workbench is busy",Toast.LENGTH_SHORT).show()
+    }
+    fun selectMode(newMode:Tile) {
+        mode=newMode; mining.set(null); mineTap.set(null); pointer=-1
     }
     fun diagnostics():String {
         val power=context.getSystemService(android.os.PowerManager::class.java)
@@ -205,7 +215,7 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit) : View
         active = false
         choreographer.removeFrameCallback(frameCallback)
         loop?.cancel(false); loop = null
-        walk.set(0); nudge.set(0); jump.set(0); edits.clear(); recipes.clear()
+        walk.set(0); nudge.set(0); jump.set(0); edits.clear(); recipes.clear(); mining.set(null); mineTap.set(null); pointer=-1
         thread.execute { time = 0; save() }
     }
     fun close() { thread.shutdown() }
@@ -253,28 +263,34 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit) : View
             x0 = g.x; y0 = g.y
             repeat(4) {
                 val e = edits.poll()
-                if(e!=null) {
-                    val was=g.tile(e.x,e.y)
-                    val edited=if(e.material==Tile.AIR) g.mine(e.x,e.y) else g.place(e.x,e.y,e.material)
-                    if(edited) {
-                        changed=true
-                        val cue=if(e.material!=Tile.AIR) GlassCue.PLACE else if(was==Tile.LUMEN) GlassCue.LUMEN else GlassCue.STONE
-                        post { chime(cue) }
-                    }
+                if(e!=null && g.place(e.x,e.y,e.material)) {
+                    changed=true
+                    post { chime(GlassCue.PLACE) }
                 }
             }
-            recipes.poll()?.let { recipe ->
-                val crafted = g.craft(recipe)
+            recipes.poll()?.let { index ->
+                val recipe=Recipe.entries.getOrNull(index)
+                val crafted=if(recipe!=null) g.craft(recipe) else g.craftMossboundPick()
                 post {
-                    val label = if (crafted) "Crafted " + recipe.output.name.lowercase()
-                        else "Missing materials or inventory full"
-                    Toast.makeText(context, label, Toast.LENGTH_SHORT).show()
+                    val label=if(crafted) "Crafted " + (recipe?.output?.name?.lowercase() ?: "Mossbound Pick")
+                        else "Already crafted, missing materials, or inventory full"
+                    Toast.makeText(context,label,Toast.LENGTH_SHORT).show()
                     if(crafted) chime(GlassCue.PLACE)
                 }
             }
             val held = walk.get()
             val tap = nudge.getAndSet(0)
             g.tick(Input(if (held != 0) held else tap, jump.getAndSet(0) != 0))
+            val shortTap=mineTap.getAndSet(null)
+            val aim=mining.get() ?: shortTap
+            if(aim==null) g.cancelMining()
+            else {
+                val was=g.tile(aim.x,aim.y)
+                if(g.workMine(aim.x,aim.y)==MineResult.MINED) {
+                    changed=true
+                    post { chime(if(was==Tile.LUMEN) GlassCue.LUMEN else GlassCue.STONE) }
+                }
+            }
             time += PERIOD
         }
         val a = area
@@ -291,7 +307,10 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit) : View
         if (lastReach == Long.MIN_VALUE || g.clockTicks-lastReach>=60 || changed) {
             reach=g.listeningReach(floor(g.x).toInt(),floor(g.y).toInt()); lastReach=g.clockTicks
         }
-        latest = Frame(a,left,top,raster,x0,y0,g.x,g.y,time,g.count(Tile.EARTH),g.count(Tile.LUMEN),g.count(Tile.MOSS),g.count(Tile.STONE),recovery,g.clockTicks,g.dayPhase,g.weatherAt(floor(g.x).toInt()),animals,reach)
+        val dig=mining.get()
+        val required=if(dig==null) 0 else g.requiredMiningTicks(g.tile(dig.x,dig.y))
+        latest = Frame(a,left,top,raster,x0,y0,g.x,g.y,time,g.count(Tile.EARTH),g.count(Tile.LUMEN),g.count(Tile.MOSS),g.count(Tile.STONE),recovery,g.clockTicks,g.dayPhase,g.weatherAt(floor(g.x).toInt()),animals,reach,g.ownsMossboundPick,dig,
+            if(required>0) g.miningProgress.toFloat()/required else 0f)
     }
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         if (w <= 0 || h <= 0) return
@@ -387,19 +406,44 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit) : View
         }
         if(p.x != p.x0) playerFacesLeft=p.x<p.x0
         artwork.surveyor(c,mx,my,u,playerFacesLeft)
+        p.target?.let { d ->
+            val x=mx+(d.x-cx).toFloat()*u
+            val y=my+(d.y-cy).toFloat()*u
+            paint.color=0xfff2c68b.toInt(); paint.style=Paint.Style.STROKE; paint.strokeWidth=2*scale
+            c.drawRect(x+2,y+2,x+u-2,y+u-2,paint); paint.style=Paint.Style.FILL
+            if(p.progress>0) c.drawRect(x+2,y+u-5*scale,x+2+(u-4)*p.progress,y+u-2*scale,paint)
+        }
         paint.color=0xfff9eafa.toInt(); paint.textSize=14*scale
-        val modeLabel = when(mode) { Tile.AIR -> "Mine"; Tile.LUMEN -> "Build light"; Tile.STONE -> "Build stone"; else -> "Build earth" }
+        val modeLabel = when(mode) { Tile.AIR -> if(p.upgraded) "Pick equipped" else "Hold to mine"; Tile.LUMEN -> "Build light"; Tile.STONE -> "Build stone"; else -> "Build earth" }
         c.drawText("Vesperwake · Earth ${p.earth} · Lumen ${p.lumen}",10*scale,20*scale,paint)
         c.drawText(if(p.recovery) "Save unavailable. Existing file kept." else "$modeLabel · Moss ${p.moss} · Stone ${p.stone} · ${if (p.weather==Weather.RAIN) "Rain" else "Clear"}",10*scale,40*scale,paint)
         p.reach?.let { c.drawText("Listening Reaches · lumen " + if(it.lightX < p.x) "west" else "east",10*scale,60*scale,paint) }
     }
-    override fun onTouchEvent(e: MotionEvent): Boolean {
-        if(e.actionMasked==MotionEvent.ACTION_UP) {
-            val p=latest ?: return true
-            val t=blend(p)
-            val x=floor(p.x0+(p.x-p.x0)*t+(e.x-width/2f)/p.area.unit).toInt()
-            val y=floor(p.y0+(p.y-p.y0)*t+(e.y-height/2f)/p.area.unit).toInt()
-            edits.offer(Edit(x,y,mode)); performClick()
+    private fun aim(e:MotionEvent,index:Int):Dig? {
+        val p=latest ?: return null
+        val t=blend(p)
+        val x=floor(p.x0+(p.x-p.x0)*t+(e.getX(index)-width/2f)/p.area.unit).toInt()
+        val y=floor(p.y0+(p.y-p.y0)*t+(e.getY(index)-height/2f)/p.area.unit).toInt()
+        return Dig(x,y)
+    }
+    override fun onTouchEvent(e:MotionEvent):Boolean {
+        when(e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                pointer=e.getPointerId(0)
+                if(mode==Tile.AIR) aim(e,0)?.let { mining.set(it); mineTap.set(it) }
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val index=e.findPointerIndex(pointer)
+                if(mode==Tile.AIR && index>=0) mining.set(aim(e,index))
+            }
+            MotionEvent.ACTION_CANCEL -> { mining.set(null); mineTap.set(null); pointer=-1 }
+            MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_UP -> {
+                if(e.getPointerId(e.actionIndex)==pointer) {
+                    if(mode!=Tile.AIR) aim(e,e.actionIndex)?.let { edits.offer(Edit(it.x,it.y,mode)) }
+                    mining.set(null); pointer=-1
+                    performClick()
+                }
+            }
         }
         return true
     }

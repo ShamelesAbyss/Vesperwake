@@ -5,7 +5,7 @@ import java.util.zip.CRC32
 
 fun checkEnvironment() {
     fun legacy(world: Sandbox): ByteArray {
-        val b = world.encode().copyOf(world.encode().size - 8)
+        val b = world.encode().copyOf(world.encode().size - 9)
         val buf = ByteBuffer.wrap(b)
         buf.putInt(4, 1)
         buf.putInt(b.size - 4, CRC32().also { it.update(b, 0, b.size - 4) }.value.toInt())

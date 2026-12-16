@@ -7,5 +7,6 @@
 - Original Saltglass Surveyor art, clustered sky and seeded material marks; local Mosskippers and nocturnal Glassbacks; real cave/lumen landmarks.
 - Hinge-aware AndroidX safe-pane policy with adaptive controls and optional local diagnostics for frame callback pacing, thermal status and advertised Vulkan support. Physical fold testing pending.
 - Opt-in Glass Dusk sounds generated on-device, with bounded audio focus and three short cues.
+- Hold-to-mine material hardness and a craftable Mossbound Pick. Tools survive save v3; prior worlds load with the starter tool.
 - Native Android viewport, local atomic persistence, adaptive screen bounds, and original procedural visuals.
 - First GitHub Actions compile, test, emulator smoke, and development artifact pipeline.

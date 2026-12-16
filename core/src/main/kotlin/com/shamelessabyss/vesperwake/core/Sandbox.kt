@@ -4,6 +4,7 @@ import java.nio.ByteBuffer
 import java.util.zip.CRC32
 import kotlin.math.floor
 
+enum class MineResult { REJECTED, ALREADY_WORKED, WORKING, MINED }
 enum class Weather { CLEAR, RAIN }
 enum class Tile { AIR, MOSS, EARTH, STONE, LUMEN, BEDROCK }
 data class Input(val move: Int = 0, val jump: Boolean = false)
@@ -24,7 +25,7 @@ class Sandbox(val seed: Long) {
         const val MAX_EDITS = 8192
         const val DAY_TICKS = 14_400L
         const val WEATHER_TICKS = 1_800L
-        const val MAX_SAVE_LENGTH = 73 + 9 * MAX_EDITS
+        const val MAX_SAVE_LENGTH = 74 + 9 * MAX_EDITS
         private const val LIMIT = 1_000_000
         private const val MAGIC = 0x56535052
         private val tiles = Tile.entries
@@ -34,7 +35,7 @@ class Sandbox(val seed: Long) {
             val b = ByteBuffer.wrap(bytes)
             require(b.getInt(bytes.size - 4) == crc(bytes, bytes.size - 4))
             require(b.int == MAGIC)
-            val version = b.int; require(version == 1 || version == 2)
+            val version = b.int; require(version in 1..3)
             val world = Sandbox(b.long)
             world.x = b.double; world.y = b.double; world.vy = b.double
             val jump = b.get().toInt()
@@ -43,13 +44,17 @@ class Sandbox(val seed: Long) {
                 val count = b.int; require(count in 0..MAX_EDITS); world.inventory[i] = count
             }
             val n = b.int
-            require(n in 0..MAX_EDITS && bytes.size == (if (version == 1) 65 else 73) + n * 9)
+            require(n in 0..MAX_EDITS && bytes.size == (when(version) { 1 -> 65; 2 -> 73; else -> 74 }) + n * 9)
             repeat(n) {
                 val x = b.int; val y = b.int; val t = b.get().toInt()
                 require(world.editable(x, y) && t in 0..Tile.LUMEN.ordinal && world.natural(x, y) != tiles[t])
                 require(world.edits.put(world.key(x, y), tiles[t]) == null)
             }
-            if (version == 2) { world.clockTicks = b.long; require(world.clockTicks >= 0) }
+            if (version >= 2) { world.clockTicks = b.long; require(world.clockTicks >= 0) }
+            if (version >= 3) {
+                val owns = b.get().toInt(); require(owns in 0..1)
+                world.ownsMossboundPick = owns == 1
+            }
             require(world.x in (-LIMIT + .28)..(LIMIT - .28) && world.y in -96.0..128.0 && world.vy in -.30.. .42)
             require(!world.blocked(world.x, world.y))
             return world
@@ -156,7 +161,41 @@ class Sandbox(val seed: Long) {
         if (k !in edits && edits.size >= MAX_EDITS) return false
         edits[k] = t; return true
     }
-    fun mine(x: Int, y: Int): Boolean {
+    var ownsMossboundPick=false; private set
+    private var miningX=0
+    private var miningY=0
+    private var miningTile=Tile.AIR
+    var miningProgress=0; private set
+    private var lastMiningTick=-1L
+    fun cancelMining() { miningProgress=0; miningTile=Tile.AIR }
+    fun requiredMiningTicks(t:Tile):Int=when(t) {
+        Tile.AIR,Tile.BEDROCK -> 0
+        Tile.MOSS -> 1
+        Tile.EARTH -> if(ownsMossboundPick) 3 else 5
+        Tile.STONE -> if(ownsMossboundPick) 7 else 15
+        Tile.LUMEN -> if(ownsMossboundPick) 10 else 22
+    }
+    fun workMine(x:Int,y:Int):MineResult {
+        if(!reachable(x,y)) { cancelMining(); return MineResult.REJECTED }
+        val t=tile(x,y)
+        val need=requiredMiningTicks(t)
+        if(need==0 || count(t)>=MAX_EDITS) { cancelMining(); return MineResult.REJECTED }
+        if(lastMiningTick==clockTicks) return MineResult.ALREADY_WORKED
+        if(miningX!=x || miningY!=y || miningTile!=t || lastMiningTick!=clockTicks-1L) cancelMining()
+        lastMiningTick=clockTicks; miningX=x; miningY=y; miningTile=t
+        miningProgress++
+        if(miningProgress<need) return MineResult.WORKING
+        cancelMining()
+        return if(mine(x,y)) MineResult.MINED else MineResult.REJECTED
+    }
+    fun craftMossboundPick():Boolean {
+        if(ownsMossboundPick || count(Tile.STONE)<2 || count(Tile.MOSS)<1) return false
+        inventory[Tile.STONE.ordinal]-=2; inventory[Tile.MOSS.ordinal]--
+        ownsMossboundPick=true
+        cancelMining()
+        return true
+    }
+    internal fun mine(x: Int, y: Int): Boolean {
         if (!reachable(x, y)) return false
         val t = tile(x, y)
         if (t == Tile.AIR || t == Tile.BEDROCK || count(t) >= MAX_EDITS || !change(x, y, Tile.AIR)) return false
@@ -169,13 +208,13 @@ class Sandbox(val seed: Long) {
         inventory[t.ordinal]--; return true
     }
     fun encode(): ByteArray {
-        val bytes = ByteArray(73 + 9 * edits.size)
+        val bytes = ByteArray(74 + 9 * edits.size)
         val b = ByteBuffer.wrap(bytes)
-        b.putInt(MAGIC).putInt(2).putLong(seed).putDouble(x).putDouble(y).putDouble(vy).put((if (jumpHeld) 1 else 0).toByte())
+        b.putInt(MAGIC).putInt(3).putLong(seed).putDouble(x).putDouble(y).putDouble(vy).put((if (jumpHeld) 1 else 0).toByte())
         for (i in Tile.MOSS.ordinal..Tile.LUMEN.ordinal) b.putInt(inventory[i])
         b.putInt(edits.size)
         for ((k, v) in edits.toSortedMap()) b.putInt((k shr 32).toInt()).putInt(k.toInt()).put(v.ordinal.toByte())
-        b.putLong(clockTicks)
+        b.putLong(clockTicks).put((if(ownsMossboundPick) 1 else 0).toByte())
         b.putInt(crc(bytes, b.position()))
         return bytes
     }
