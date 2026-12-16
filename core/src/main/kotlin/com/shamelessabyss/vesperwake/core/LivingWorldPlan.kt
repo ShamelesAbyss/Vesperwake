@@ -30,6 +30,12 @@ class LivingWorldPlan(
         }
     }
 
+    /** Surface metadata on the horizontal projection of the selected footprint. */
+    fun surveyColumn(x:Int):RegionBlueprint.Column {
+        require(descriptor.size.containsCell(x,0))
+        return base.column(x)
+    }
+
     fun tile(x:Int,y:Int):Cell {
         require(descriptor.size.containsCell(x,y)){ "Tile is outside the selected footprint" }
         return Cell(galleries?.stratum(x,y)?:base.stratum(x,y),anomalies.signal(x,y))

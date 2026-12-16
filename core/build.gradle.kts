@@ -88,3 +88,10 @@ tasks.register<JavaExec>("surveyLivingReturns") {
     classpath = sourceSets.test.get().runtimeClasspath
     mainClass.set("com.shamelessabyss.vesperwake.core.LivingReturnSurveyKt")
 }
+
+tasks.register<JavaExec>("checkSurveyTransect") {
+    dependsOn(tasks.testClasses)
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass.set("com.shamelessabyss.vesperwake.core.SurveyTransectChecksKt")
+}
+tasks.check { dependsOn("checkSurveyTransect") }
