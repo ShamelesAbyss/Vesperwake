@@ -41,6 +41,7 @@ class MainActivity : Activity() {
     private var dialog: AlertDialog? = null
     private var scaffoldLease:AtomicBoolean?=null
     private var trailMenuLease:AtomicBoolean?=null
+    private var beaconMenuLease:SurveyNoticeLease?=null
     private var nextSaveDocumentRequest=7400
     private data class PendingSaveDocument(val request:Int,val owner:Field,val dialog:AlertDialog,val envelope:ByteArray)
     private var pendingSaveDocument:PendingSaveDocument?=null
@@ -49,6 +50,7 @@ class MainActivity : Activity() {
     private fun releaseModalReads() {
         scaffoldLease?.set(false); scaffoldLease=null
         trailMenuLease?.set(false); trailMenuLease=null
+        beaconMenuLease?.revoke(); beaconMenuLease=null
     }
     private lateinit var controls:ControlStore
     private var updateHoldTool:((Boolean)->Unit)?=null
@@ -212,9 +214,15 @@ class MainActivity : Activity() {
         if(next==Panel.WORKSHOP) workshopSource=window
         presentModal(window,next)
         if(themed && dialog===window && window.isShowing) FieldworkSkin.decorateShown(window)
-        if(next==Panel.SURVEY) field.readBeaconBearing { bearing ->
-            if(!isDestroyed && !isFinishing && dialog===window && window.isShowing) {
-                window.setMessage(field.surveyHint()+"\n\n"+bearing)
+        if(next==Panel.SURVEY) {
+            val owner=field
+            val lease=SurveyNoticeLease()
+            beaconMenuLease=lease
+            owner.readBeaconBearing(lease) { bearing,shown ->
+                if(owner===field && ownsModal(window) && lease.isOpen()) {
+                    window.setMessage(owner.surveyHint()+"\n\n"+bearing)
+                    shown()
+                }
             }
         }
     }
@@ -1231,6 +1239,15 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val accessibility=context.getSystemService(android.view.accessibility.AccessibilityManager::class.java)
     private var bellNoticeUntil=0L
     private val twoLights=TwoLightsChallenge()
+    private val lightKept=LightKept()
+    private var lightKeptPhase=LightKept.Phase.SEEK_PERCH
+    @Volatile private var lightKeptPage:JournalPage?=null
+    private fun publishLightKept() {
+        val phase=lightKept.phase
+        if(phase==lightKeptPhase) return
+        lightKeptPhase=phase
+        lightKeptPage=if(phase==LightKept.Phase.SEEK_PERCH) null else lightKept.journalPage()
+    }
     private var reaction=EncounterEvent.NONE
     private var lastScore=Moonwake.QUIET
     private val skyline=SkylinePainter()
@@ -1358,16 +1375,20 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val bearing=frame?.surveyLine?.let { "Your lamp reveals natural lumen at ${it.oreX}, ${it.oreY}." }
         return FieldJournal.pages(SurveyFacts(frame?.upgraded==true,placedLampThisVisit,bearing)) +
             (frame?.twoLights ?: TwoLightsChallenge.initialPage) +
-            listOfNotNull(MechanicsJournal.insert(frame?.bell,frame?.landmark,placedLampThisVisit),witnessedCover)
+            listOfNotNull(MechanicsJournal.insert(frame?.bell,frame?.landmark,placedLampThisVisit),witnessedCover,lightKeptPage)
     }
     fun requestTrailmark(id:Int) {
         if(!trailRequests.offer(id)) Toast.makeText(context,"Survey queue is busy",Toast.LENGTH_SHORT).show()
     }
-    /** Explicitly requested once per opening; never samples terrain on the render thread. */
-    fun readBeaconBearing(onResult:(String)->Unit) {
+    /** Sample once. Only the same still-visible Survey panel can acknowledge the reading. */
+    fun readBeaconBearing(lease:SurveyNoticeLease,onResult:(String,()->Unit)->Unit) {
+        val opened=menuGate
+        fun live()=active && opened.open && menuGate===opened && lease.isOpen()
         thread.execute {
+            if(!live()) return@execute
             val source=world
-            val hint=source?.let(BeaconBearing::sample)
+            val observation=source?.let(BeaconBearing::observe)
+            val hint=observation?.hint
             val message=if(source==null) "Installed light survey is not ready."
                 else if(hint==null) "No installed light within 12 map tiles."
                 else {
@@ -1388,7 +1409,16 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     }
                     "Your installed light: $across, $depth ($range map tiles). No route calculated."
                 }
-            post { onResult(message) }
+            post {
+                if(live()) onResult(message) {
+                    if(live() && source!=null && observation!=null) thread.execute {
+                        if(live() && world===source && lease.acknowledge()) {
+                            lightKept.observeBearing(source,observation)
+                            publishLightKept()
+                        }
+                    }
+                }
+            }
         }
     }
     fun surveyHint():String {
@@ -1710,7 +1740,12 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         val recovered=encounter.restAtCamp(g,anchor,target.y,local)
                         if(recovered) { reaction=EncounterEvent.RECOVERED; reactionUntil=g.clockTicks+100 }
                         val observed=twoLights.recordCampRest(g,anchor,target.y)
+                        val changedJourney=lightKept.recordAcceptedRest(g,anchor,target.y)
+                        publishLightKept()
+                        val home=changedJourney && lightKept.phase==LightKept.Phase.COMPLETE
+                        if(home) post { if(active) { chime(GlassCue.HOME_TONE); tactile() } }
                         when {
+                            home -> "Light Kept recorded in the Field Journal."
                             observed && twoLights.complete -> TwoLightsChallenge.COMPLETE
                             observed -> "Lantern Perch witnessed."
                             recovered -> "Restored your resolve."
@@ -1762,6 +1797,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 }
             }
             if(wispsAvailable) wisps.step(g)
+            lightKept.observeTravel(g)
+            publishLightKept()
             time += PERIOD
         }
         if(BuildConfig.DEBUG && !gate.open && resumePending && g.clockTicks>tickBefore) {

@@ -81,7 +81,7 @@ internal class GlassSound(context:Context) {
         pool.play(id,.42f,.42f,1,0,rate)
         if(kind==Focus.CUE) {
             handler.removeCallbacks(releaseCueFocus)
-            handler.postDelayed(releaseCueFocus,400)
+            handler.postDelayed(releaseCueFocus,ChimeSynthesis.focusHoldMillis(cue,rate))
         }
     }
 

@@ -10,24 +10,30 @@ object BeaconBearing {
     enum class Depth { ABOVE, SAME_LEVEL, BELOW }
     enum class Range { NEAR, MID, OUTER }
     data class Hint(val across:Across,val depth:Depth,val range:Range)
+    class Observation internal constructor(val hint:Hint,internal val owner:Sandbox,internal val observerX:Int,
+        internal val observerY:Int,internal val sourceX:Int,internal val sourceY:Int,internal val tick:Long,
+        internal val epoch:Long)
     fun sample(world:Sandbox):Hint? = around(floor(world.x).toInt(),floor(world.y).toInt(),world::isPlacedLumen)
-    internal fun around(x:Int,y:Int,isInstalled:(Int,Int)->Boolean):Hint? {
+    fun observe(world:Sandbox):Observation? {
+        val x=floor(world.x).toInt(); val y=floor(world.y).toInt()
+        return winner(x,y,world::isPlacedLumen){ hint,sx,sy -> Observation(hint,world,x,y,sx,sy,world.clockTicks,world.terrainEpoch) }
+    }
+    internal fun around(x:Int,y:Int,isInstalled:(Int,Int)->Boolean):Hint? = winner(x,y,isInstalled){hint,_,_->hint}
+    private inline fun <T> winner(x:Int,y:Int,isInstalled:(Int,Int)->Boolean,found:(Hint,Int,Int)->T):T? {
         if(x !in -999_999..999_999 || y !in -96..127) return null
         for(r in 0..RADIUS) for(dy in -r..r) {
             val ax=r-abs(dy); val ny=y+dy
             if(ny !in -96..127) continue
-            fun accepts(dx:Int):Boolean {
-                val nx=x+dx
-                return nx in -999_999..999_999 && isInstalled(nx,ny)
-            }
+            val left=x-ax; val right=x+ax
             val dx=when {
-                accepts(-ax) -> -ax
-                ax>0 && accepts(ax) -> ax
+                left in -999_999..999_999 && isInstalled(left,ny) -> -ax
+                ax>0 && right in -999_999..999_999 && isInstalled(right,ny) -> ax
                 else -> continue
             }
-            return Hint(when{dx<0->Across.LEFT;dx>0->Across.RIGHT;else->Across.SAME_COLUMN},
+            val hint=Hint(when{dx<0->Across.LEFT;dx>0->Across.RIGHT;else->Across.SAME_COLUMN},
                 when{dy<0->Depth.ABOVE;dy>0->Depth.BELOW;else->Depth.SAME_LEVEL},
                 when{r<=4->Range.NEAR;r<=8->Range.MID;else->Range.OUTER})
+            return found(hint,x+dx,ny)
         }
         return null
     }

@@ -114,3 +114,22 @@ In a fixed host sample of 7,210 scan positions over 48 seeds, the result was
 identical for all 399 discoveries and tile reads fell from 344,918 to 129,761.
 Placed lamps were excluded as before. This is query work for Echo, not a
 device, audio or rendering performance result.
+
+### Light Kept
+
+A safe, deliberate rest at a Lantern Perch opens a small journal trail. Travel
+beyond the installed lamp’s pulse, open the Survey at its mid or outer bearing,
+then return and rest at the same perch. This uses the existing one-pass survey
+and bears no claim about a traversable route. The lamp must still be part of
+the registered perch; another lamp, a natural vein, or an out-of-date Survey
+reading cannot count. The journal is scoped to the current play session and
+changes no save bytes or rewards.
+
+The seed-four host fixture stages starting position and supplies, then uses actual
+construction, movement, installed bearings, and safe-rest admission. Native UI
+wiring compiles but has not been exercised on an Android device.
+
+Home Tone is the procedural sound cue reserved for the completed return. The
+0.44-second calibrated WAV has quiet endpoints and a lower measured sample
+peak than the lamp placement chime. It uses the existing sound and haptic
+controls. The local waveform test is not a playback measurement.

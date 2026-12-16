@@ -86,6 +86,8 @@ fun main() {
     checkCaveStrata()
     checkCavePixelGeometry()
     checkTwoLights()
+    checkLightKept()
+    checkHomeTone()
     checkNaturalEconomy()
     checkStarterLumen()
     checkDeepLumenReturn()

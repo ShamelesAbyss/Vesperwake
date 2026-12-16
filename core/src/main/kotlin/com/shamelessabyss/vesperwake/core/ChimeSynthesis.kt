@@ -4,11 +4,18 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.roundToInt
 
-enum class GlassCue(val frames:Int) { STONE(3528), LUMEN(7497), PLACE(4410), ECHO(6615), ARCH(7938), CRAFT(7938), LAMP_SETTLE(7056) }
+enum class GlassCue(val frames:Int) { STONE(3528), LUMEN(7497), PLACE(4410), ECHO(6615), ARCH(7938), CRAFT(7938), LAMP_SETTLE(7056), HOME_TONE(9702) }
 
 /** Original, deterministic 22.05 kHz mono PCM. No sample or codec dependency. */
 object ChimeSynthesis {
     const val RATE=22_050
+
+    /** Keep the existing transient focus window, extending it only for a longer cue. */
+    fun focusHoldMillis(cue:GlassCue,playbackRate:Float):Long {
+        require(playbackRate.isFinite() && playbackRate in .5f..2f)
+        val duration=kotlin.math.ceil(cue.frames*1000.0/(RATE*playbackRate.toDouble())).toLong()
+        return maxOf(400L,duration+25L)
+    }
     /** Only a successful material placement can request a one-shot. */
     fun placementCue(material:Tile,result:PlacementResult,lumen:LumenOrigin?=null):GlassCue? {
         if(result!==PlacementResult.Placed) return null
@@ -64,6 +71,18 @@ object ChimeSynthesis {
                         .034*light(.081,130.8125,10.0,.053)
                     val seam=if(i<24 || i>=count-24) 0.0 else minOf(1.0,(i-24)/125.0,(count-25-i)/420.0)
                     seam*(tap+chamber)
+                }
+                GlassCue.HOME_TONE -> {
+                    fun bell(delay:Double,hz:Double,decay:Double,attack:Double):Double {
+                        val age=t-delay
+                        if(age<=0.0) return 0.0
+                        val rise=minOf(1.0,age/attack)
+                        return rise*rise*wave(age,hz,decay)
+                    }
+                    val pair=.079*bell(.015,439.5,17.0,.018)+.068*bell(.098,329.625,13.0,.021)
+                    val hearth=.071*bell(.161,219.75,7.4,.036)+.023*bell(.161,109.875,6.9,.043)
+                    val seam=if(i<24 || i>=count-24) 0.0 else minOf(1.0,(i-24)/140.0,(count-25-i)/470.0)
+                    seam*(pair+hearth)
                 }
                 GlassCue.ECHO -> .22*wave(t,293.66,12.0)+.11*wave(t,587.33,18.0)+.05*wave(t,880.0,25.0)
             }
