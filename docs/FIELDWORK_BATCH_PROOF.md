@@ -14,12 +14,20 @@ existing one-Lumen prerequisite is reusable and each craft adds one net Lumen.
 Press Stone has no such catalyst. Mossbound Pick remains one-time.
 
 Tests compare 8,750 cases to a literal sequential recipe oracle and verify a
-stale-view rejection leaves the entire encoded Sandbox unchanged. The app
-still offers the existing single-craft action until quantity controls and
-worker admission have their own validation.
+stale-view rejection leaves the entire encoded Sandbox unchanged. The native Workshop preserves the one-craft action and adds bounded quantity
+controls when useful, including Set max, which never submits a craft.
+The current dialog can submit to only its own Field's bounded queue. The
+worker rechecks exact quantity under the live menu and lifecycle gate.
+Kindle's text separates gross output from net stock gain.
 
 Field Pack headings and grouped, non-clickable inventory summaries use
 AndroidX accessibility roles on supported versions. Workshop actions expose
 a spoken readiness or shortage separately from their labels. Native node
 assertions are part of the Field Pack smoke; compiling those assertions
 is not a TalkBack or device result.
+
+The earned seed-8 check follows five legal aimed extractions, rejects an
+oversubscribed order without changing bytes, crafts exactly two Stone, and
+restores those counts with an unchanged terrain edit ledger. The parallel
+Android probe requires an actual Set max and Craft ×2 tap sequence before
+checking live counts and the save. It compiles but has not run on a device.

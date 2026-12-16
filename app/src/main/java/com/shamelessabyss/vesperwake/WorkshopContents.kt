@@ -1,6 +1,7 @@
 package com.shamelessabyss.vesperwake
 
 import android.content.Context
+import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -11,7 +12,7 @@ import com.shamelessabyss.vesperwake.core.Tile
 
 /** Immersive native recipe book: snapshots are hints; the world worker rechecks every transaction. */
 internal fun workshopContent(context:Context,snapshot:BackpackCatalog.Snapshot,
-                             onCraft:(BackpackCatalog.Plan)->Unit):ScrollView {
+                             onCraft:(BackpackCatalog.Plan,Int)->Unit):ScrollView {
     fun tileName(t:Tile)=t.name.lowercase().replaceFirstChar{it.uppercase()}
     fun dp(n:Int)=(context.resources.displayMetrics.density*n+.5f).toInt()
     val layout=LinearLayout(context).apply {
@@ -32,6 +33,8 @@ internal fun workshopContent(context:Context,snapshot:BackpackCatalog.Snapshot,
         })
         val requirements=recipe.ingredients.joinToString(" · "){ "${tileName(it.tile)} ${it.held}/${it.required}" }
         val yield=recipe.outputTile?.let { "${recipe.outputQuantity} ${tileName(it)}" } ?: "Mossbound Pick"
+        val reused=recipe.outputTile?.let { target -> recipe.ingredients.firstOrNull { it.tile==target }?.required }?:0
+        val outputName=recipe.outputTile?.let(::tileName).orEmpty()
         val status=when(recipe.status) {
             BackpackCatalog.Status.READY -> "Ready to craft"
             BackpackCatalog.Status.NEEDS_INGREDIENTS -> "Missing "+recipe.ingredients.filter{it.missing>0}
@@ -40,17 +43,65 @@ internal fun workshopContent(context:Context,snapshot:BackpackCatalog.Snapshot,
             BackpackCatalog.Status.ALREADY_OWNED -> "Already owned"
         }
         layout.addView(TextView(context).apply {
-            text="$requirements\nProduces: $yield\n$status"
+            val produced=if(reused==0) "Produces: $yield" else
+                "Gross output: $yield\nUses $reused $outputName you already carry. Net pack gain: +"+(recipe.outputQuantity-reused)+" $outputName."
+            text="$requirements\n$produced\n$status"
             textSize=15f
             FieldworkSkin.recipeBody(this)
         })
-        layout.addView(Button(context).apply {
+        var amount=1
+        val available=recipe.status==BackpackCatalog.Status.READY && recipe.maxBatch>0
+        val stack=recipe.outputTool==null
+        val craft=Button(context).apply {
             text="Craft $title"
-            isEnabled=recipe.status==BackpackCatalog.Status.READY
+            isEnabled=available
             ViewCompat.setStateDescription(this,status)
             FieldworkSkin.craftButton(this)
-            setOnClickListener { onCraft(recipe.plan) }
-        })
+            setOnClickListener {
+                if(available && amount in 1..recipe.maxBatch && (stack || amount==1)) onCraft(recipe.plan,amount)
+            }
+        }
+        if(stack && available && recipe.maxBatch>1) {
+            val quantity=TextView(context).apply {
+                textSize=15f
+                FieldworkSkin.recipeBody(this)
+                accessibilityLiveRegion=View.ACCESSIBILITY_LIVE_REGION_POLITE
+            }
+            fun step(symbol:String,label:String)=Button(context).apply {
+                text=symbol; textSize=19f
+                contentDescription=label
+                FieldworkSkin.craftButton(this)
+                minWidth=dp(48)
+            }
+            val minus=step("−","Decrease $title quantity")
+            val plus=step("+","Increase $title quantity")
+            val max=step("Set max: $title","Set $title quantity to maximum").apply { textSize=15f }
+            fun refresh() {
+                val limit=recipe.maxBatch
+                val output=recipe.outputQuantity*amount
+                val material=tileName(requireNotNull(recipe.outputTile))
+                val net=(recipe.outputQuantity-reused)*amount
+                quantity.text=if(reused==0) "Quantity $amount of $limit" else
+                    "Quantity $amount of $limit\nGross output: $output $material\nNet pack gain: +$net $material"
+                minus.isEnabled=amount>1; plus.isEnabled=amount<limit; max.isEnabled=amount<limit
+                craft.text=if(amount==1) "Craft $title" else "Craft $title ×$amount"
+                val summary=if(reused==0) "$amount batches, produces $output $material"
+                    else "$amount batches, gross output $output $material, net pack gain +$net $material"
+                ViewCompat.setStateDescription(craft,if(amount==1) status else summary)
+            }
+            minus.setOnClickListener { if(amount>1) { amount--; refresh() } }
+            plus.setOnClickListener { if(amount<recipe.maxBatch) { amount++; refresh() } }
+            layout.addView(quantity)
+            layout.addView(LinearLayout(context).apply {
+                orientation=LinearLayout.HORIZONTAL
+                addView(minus,LinearLayout.LayoutParams(0,-2,1f).apply { marginEnd=dp(4) })
+                addView(plus,LinearLayout.LayoutParams(0,-2,1f).apply { marginStart=dp(4) })
+            })
+            max.setOnClickListener { if(amount<recipe.maxBatch) { amount=recipe.maxBatch; refresh() } }
+            layout.addView(max)
+            refresh()
+        }
+        layout.addView(craft)
     }
     return ScrollView(context).apply { addView(layout) }
 }

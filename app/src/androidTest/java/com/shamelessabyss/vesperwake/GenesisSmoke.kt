@@ -825,16 +825,18 @@ class GenesisSmoke : Instrumentation() {
         } finally { MenuClockProbe.detach(proof) }
     }
 
-    private fun craftEditJournal(bytes:ByteArray):List<Triple<Int,Int,Int>> {
+    private fun craftEditJournal(bytes:ByteArray,expectedCount:Int):List<Triple<Int,Int,Int>> {
         val b=java.nio.ByteBuffer.wrap(bytes)
         check(b.int==0x56535052 && b.int==3) { "Expected an explicit version-3 test fixture" }
         b.position(57)
         val n=b.int
-        check(n==3 && bytes.size==74+n*9) { "Unexpected terrain edit count $n" }
+        check(n==expectedCount && bytes.size==74+n*9) { "Unexpected terrain edit count $n" }
         return List(n) { Triple(b.int,b.int,b.get().toInt()) }
     }
 
-    private fun verifyEarnedCraft() {
+    private fun verifyEarnedCraft(batch:Int=1) {
+        check(batch==1 || batch==2)
+        val cost=2*batch
         val slot=com.shamelessabyss.vesperwake.core.WorldSlot.TWO
         val prefs=targetContext.getSharedPreferences("vesper_worlds_v1",Context.MODE_PRIVATE)
         check(!prefs.contains("active") &&
@@ -861,13 +863,14 @@ class GenesisSmoke : Instrumentation() {
             }
             repeat(20) { stage.tick() }
         }
-        earn(10,moss); earn(11,earth); earn(12,earth)
+        earn(10,moss)
+        for(y in 11..(10+cost)) earn(y,earth)
         fun has(w:Sandbox,e:Int,s:Int)=w.seed==8L && w.count(earth)==e && w.count(stone)==s &&
             w.count(moss)==1 && w.count(lumen)==0 && !w.ownsMossboundPick
-        check(has(stage,2,0))
+        check(has(stage,cost,0))
         val before=stage.encode()
-        val edits=craftEditJournal(before)
-        check(edits==(10..12).map { Triple(0,it,com.shamelessabyss.vesperwake.core.Tile.AIR.ordinal) })
+        val edits=craftEditJournal(before,cost+1)
+        check(edits==(10..(10+cost)).map { Triple(0,it,com.shamelessabyss.vesperwake.core.Tile.AIR.ordinal) })
         val file=File(targetContext.filesDir,slot.basename)
         java.nio.channels.FileChannel.open(file.toPath(),java.nio.file.StandardOpenOption.CREATE_NEW,
             java.nio.file.StandardOpenOption.WRITE).use { channel ->
@@ -875,9 +878,10 @@ class GenesisSmoke : Instrumentation() {
             while(bytes.hasRemaining()) check(channel.write(bytes)>0)
             channel.force(true)
         }
-        check(decoded(slot.basename)?.world?.let { has(it,2,0) }==true)
+        check(decoded(slot.basename)?.world?.let { has(it,cost,0) }==true)
         check(prefs.edit().putString("active",slot.name).commit())
-        checkpoint("field-craft-ingredients-earned-by-three-aimed-core-extractions")
+        checkpoint(if(batch==1) "field-craft-ingredients-earned-by-three-aimed-core-extractions"
+            else "field-batch-ingredients-earned-by-five-aimed-core-extractions")
         fun counts(e:Int,s:Int) {
             descriptiveView("Earth, $e available"); descriptiveView("Stone, $s available")
             descriptiveView("Moss, 1 available"); descriptiveView("Lumen, 0 available")
@@ -886,23 +890,32 @@ class GenesisSmoke : Instrumentation() {
             waitForStableDock(); touch("Craft"); target("Fieldwork"); dialogAction("Field Pack")
             target("Survey stock"); dialogAction("Workshop"); target("Workshop")
         }
-        launch(); button("Jump"); counts(2,0); workshop()
-        val ready=target("Earth 2/2").text.toString()
+        launch(); button("Jump"); counts(cost,0); workshop()
+        val ready=target("Earth $cost/2").text.toString()
         check(ready.contains("Produces: 1 Stone") && ready.contains("Ready to craft"))
-        val commit=target("Craft Press Stone")
+        if(batch==2) {
+            val max=target("Set max: Press Stone")
+            val spot=Rect(); max.getBoundsInScreen(spot)
+            check(max.isVisibleToUser && max.isEnabled && !spot.isEmpty)
+            pointTap(PointF(spot.exactCenterX(),spot.exactCenterY()))
+            target("Quantity 2 of 2"); target("Earth 4/2")
+        }
+        val commit=target(if(batch==1) "Craft Press Stone" else "Craft Press Stone ×2")
         check(commit.isVisibleToUser && commit.isEnabled && commit.isClickable)
         val rect=Rect(); commit.getBoundsInScreen(rect); check(!rect.isEmpty)
         pointTap(PointF(rect.exactCenterX(),rect.exactCenterY()))
-        button("Jump"); counts(0,1)
-        checkpoint("native-workshop-pressed-stone-and-live-counts-changed")
+        button("Jump"); counts(0,batch)
+        checkpoint(if(batch==1) "native-workshop-pressed-stone-and-live-counts-changed"
+            else "native-workshop-pressed-two-stone-and-live-counts-changed")
         workshop()
         val unavailable=target("Earth 0/2").text.toString()
         check(unavailable.contains("Missing 2 Earth") && !target("Craft Press Stone").isEnabled)
-        capture("genesis-earned-craft.png"); dismissDialog("Workshop","Jump")
+        capture(if(batch==1)"genesis-earned-craft.png" else "genesis-earned-batch.png")
+        dismissDialog("Workshop","Jump")
         runOnMainSync { check(checkNotNull(resumed).moveTaskToBack(true)) }
-        val after=awaitSlot(slot.basename,"crafted World 2 save") { has(it,0,1) && it.clockTicks>stage.clockTicks }
-        check(after.world.x==stage.x && craftEditJournal(after.bytes)==edits)
-        launch(); button("Jump"); counts(0,1)
+        val after=awaitSlot(slot.basename,"crafted World 2 save") { has(it,0,batch) && it.clockTicks>stage.clockTicks }
+        check(after.world.x==stage.x && craftEditJournal(after.bytes,cost+1)==edits)
+        launch(); button("Jump"); counts(0,batch)
         checkpoint("native-craft-restored-exact-ingredients-output-and-terrain-journal")
     }
 
@@ -914,6 +927,11 @@ class GenesisSmoke : Instrumentation() {
             if(scenario=="steppeVisual") {
                 qualifySteppePixels()
                 result.putString("stream","\nSTEPPE_TUFT_PIXEL_PROOF_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="earnedBatch") {
+                verifyEarnedCraft(2)
+                result.putString("stream","\nEARNED_BATCH_SMOKE_PASS\n")
                 finish(Activity.RESULT_OK,result); return
             }
             if(scenario=="earnedCraft") {

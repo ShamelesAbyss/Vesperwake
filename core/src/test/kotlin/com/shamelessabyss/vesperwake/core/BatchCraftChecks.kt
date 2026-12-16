@@ -29,6 +29,15 @@ fun checkBatchCrafting() {
     val full=fixture(0,6,max-2,0)
     check(full.maxCraftBatch(press)==2 && !full.craft(press,3) && full.count(Tile.EARTH)==6)
     check(full.craft(press,2) && full.count(Tile.EARTH)==2 && full.count(Tile.STONE)==max)
+    val mountain=fixture(max,0,max,1)
+    check(mountain.maxCraftBatch(kindle)==max-1)
+    val mountainStart=mountain.encode()
+    check(!mountain.craft(kindle,max) && mountain.encode().contentEquals(mountainStart))
+    check(mountain.craft(kindle,max-1) && mountain.count(Tile.LUMEN)==max &&
+        mountain.count(Tile.MOSS)==1 && mountain.count(Tile.STONE)==1)
+    val quarry=fixture(0,max,0,0)
+    check(quarry.maxCraftBatch(press)==max/2 && quarry.craft(press,max/2) &&
+        quarry.count(Tile.EARTH)==0 && quarry.count(Tile.STONE)==max/2)
     var checked=0
     for(m in 0..4) for(e in 0..6) for(s in listOf(0,1,4,max-1,max))
         for(l in listOf(0,1,4,max-1,max)) for(r in Recipe.entries) {

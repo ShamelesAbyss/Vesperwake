@@ -28,6 +28,7 @@ fun main() {
     checkCrafting()
     checkBatchCrafting()
     checkStaleWorkshopAdmission()
+    checkEarnedBatch()
     checkEnvironment()
     checkWildlife()
     checkViewport()

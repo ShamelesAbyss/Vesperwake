@@ -44,6 +44,7 @@ class MainActivity : Activity() {
         val themed=next==Panel.BACKPACK || next==Panel.WORKSHOP
         val builder=if(themed) AlertDialog.Builder(this,R.style.VesperFieldworkDialog)
             else AlertDialog.Builder(this)
+        var workshopSource:AlertDialog?=null
         when(next) {
             Panel.BACKPACK -> {
                 field.resetControl()
@@ -59,13 +60,13 @@ class MainActivity : Activity() {
             Panel.WORKSHOP -> {
                 field.resetControl()
                 val snapshot=BackpackCatalog.fromStock(stock.earth,stock.moss,stock.stone,stock.lumen,stock.pick)
-                val body=workshopContent(builder.context,snapshot) { plan ->
-                    dialog?.dismiss()
-                    field.requestCraft(when(plan) {
-                        BackpackCatalog.Plan.PRESS_STONE->0
-                        BackpackCatalog.Plan.KINDLE_LUMEN->1
-                        BackpackCatalog.Plan.MOSSBOUND_PICK->2
-                    })
+                val owner=field
+                val body=workshopContent(builder.context,snapshot) { plan,amount ->
+                    val source=workshopSource
+                    if(source!=null && dialog===source && source.isShowing) {
+                        source.dismiss()
+                        owner.requestCraft(plan,amount)
+                    }
                 }
                 builder.setTitle("Workshop").setView(body).setNegativeButton("Close",null)
                     .setNeutralButton(FieldPack.TITLE) { _,_-> showPanel(Panel.BACKPACK) }
@@ -137,6 +138,7 @@ class MainActivity : Activity() {
             }
         }
         val window=builder.create()
+        if(next==Panel.WORKSHOP) workshopSource=window
         presentModal(window,next)
         if(themed && dialog===window && window.isShowing) FieldworkSkin.decorateShown(window)
     }
@@ -549,7 +551,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             choreographer.postFrameCallback(this)
         }
     }
-    private val recipes = ArrayBlockingQueue<Int>(8)
+    private data class CraftRequest(val plan:BackpackCatalog.Plan,val amount:Int)
+    private val craftGate=Any()
+    // Every read, mutation and clear is under craftGate; no second per-tick queue lock.
+    private val recipes=ArrayDeque<CraftRequest>(8)
     private val mining=AtomicReference<Dig?>(null)
     private val mineTap=AtomicReference<Dig?>(null)
     private val hud=MobileHud(::setZoom,::peek)
@@ -573,9 +578,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private var resumedThrough=-1L
     private var resumePending=false
     fun setMenuOpen(open:Boolean) {
-        val old=menuGate
-        if(old.open==open) return
-        menuGate=MenuGate(open,old.revision+1)
+        synchronized(craftGate) {
+            val old=menuGate
+            if(old.open==open) return
+            menuGate=MenuGate(open,old.revision+1)
+        }
         if(open) resetControl()
     }
     private var savedAt = 0L
@@ -645,8 +652,25 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         isFocusable = true
         contentDescription = "Vesperwake world. Move and aim with floating thumb controls, and hold Use to mine."
     }
-    fun requestCraft(index: Int) {
-        if (index !in 0..Recipe.entries.size || !recipes.offer(index)) Toast.makeText(context,"Workbench is busy",Toast.LENGTH_SHORT).show()
+    fun requestCraft(index:Int) {
+        val plan=when(index) {
+            0->BackpackCatalog.Plan.PRESS_STONE
+            1->BackpackCatalog.Plan.KINDLE_LUMEN
+            2->BackpackCatalog.Plan.MOSSBOUND_PICK
+            else->return
+        }
+        requestCraft(plan,1)
+    }
+    fun requestCraft(plan:BackpackCatalog.Plan,amount:Int) {
+        if(amount !in 1..Sandbox.MAX_EDITS || (plan==BackpackCatalog.Plan.MOSSBOUND_PICK && amount!=1)) {
+            announceForAccessibility("Invalid craft quantity")
+            return
+        }
+        val queued=synchronized(craftGate) {
+            if(!active || recipes.size>=8) false
+            else { recipes.addLast(CraftRequest(plan,amount)); true }
+        }
+        if(!queued) Toast.makeText(context,"Workbench is unavailable or busy",Toast.LENGTH_SHORT).show()
     }
     fun selectMode(newMode:Tile) {
         mode=newMode; holdForAccessibility=false; armedCamp=null
@@ -711,8 +735,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             "Neither measurement is GPU execution or display presentation timing. No telemetry is sent."
     }
     fun resume() {
-        if (active) return
-        active = true
+        synchronized(craftGate) {
+            if(active) return
+            active=true
+        }
         frameTimes.reset(); drawTimes.reset(); thermals.interruptSampling()
         post(thermalPoll)
         choreographer.postFrameCallback(frameCallback)
@@ -720,14 +746,17 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         postInvalidateOnAnimation()
     }
     fun pause() {
-        active = false
+        synchronized(craftGate) { active=false; recipes.clear() }
         choreographer.removeFrameCallback(frameCallback)
         removeCallbacks(thermalPoll); thermals.interruptSampling()
         loop?.cancel(false); loop = null
-        resetControl(); recipes.clear(); trailRequests.clear(); echoRequest.set(0)
+        resetControl(); trailRequests.clear(); echoRequest.set(0)
         thread.execute { bellBelow.cancel(); bellNoticeUntil=0; time = 0; save() }
     }
-    fun close() { active=false; loop?.cancel(false); loop=null }
+    fun close() {
+        synchronized(craftGate) { active=false; recipes.clear() }
+        loop?.cancel(false); loop=null
+    }
 
     private fun load():Sandbox {
         val inspected=slotDirectory.open(slot)
@@ -783,16 +812,33 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     post { chime(GlassCue.PLACE); tactile() }
                 }
             }
-            recipes.poll()?.let { index ->
-                val recipe=Recipe.entries.getOrNull(index)
-                val crafted=!encounter.isExhausted && (if(recipe!=null) g.craft(recipe) else g.craftMossboundPick())
-                post {
-                    val label=if(crafted) "Crafted " + (recipe?.output?.name?.lowercase() ?: "Mossbound Pick")
-                        else "Already crafted, missing materials, or inventory full"
-                    Toast.makeText(context,label,Toast.LENGTH_SHORT).show()
-                    if(crafted) { chime(GlassCue.PLACE); tactile() }
+            val craft=synchronized(craftGate) {
+                if(!active || menuGate!==gate || gate.open) null else recipes.removeFirstOrNull()?.let { request ->
+                    val recipe=when(request.plan) {
+                        BackpackCatalog.Plan.PRESS_STONE->Recipe.PRESS_STONE
+                        BackpackCatalog.Plan.KINDLE_LUMEN->Recipe.KINDLE_LUMEN
+                        BackpackCatalog.Plan.MOSSBOUND_PICK->null
+                    }
+                    // Sandbox rechecks live capacity and applies the exact batch or no mutation.
+                    val done=!encounter.isExhausted && if(recipe!=null) g.craft(recipe,request.amount)
+                        else request.amount==1 && g.craftMossboundPick()
+                    val label=when {
+                        !done -> "Craft not available at this quantity; nothing was spent"
+                        recipe==Recipe.KINDLE_LUMEN -> "Kindled ${request.amount} net Lumen"
+                        recipe==Recipe.PRESS_STONE && request.amount>1 -> "Crafted ${request.amount} Stone"
+                        recipe==Recipe.PRESS_STONE -> "Crafted Stone"
+                        else -> "Crafted Mossbound Pick"
+                    }
+                    label to done
                 }
             }
+            craft?.let { (label,done) -> post {
+                if(active) {
+                    announceForAccessibility(label)
+                    Toast.makeText(context,label,Toast.LENGTH_SHORT).show()
+                    if(done) { chime(GlassCue.PLACE); tactile() }
+                }
+            } }
             val held = walk.get()
             val tap = nudge.getAndSet(0)
             val gesture=resolvedControls()

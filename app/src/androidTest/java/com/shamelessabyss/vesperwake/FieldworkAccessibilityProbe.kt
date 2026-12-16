@@ -27,8 +27,45 @@ internal fun verifyFieldworkAccessibilityForSmoke(context:Context) {
         info.contentDescription?.toString()?.contains("Selected for building.")==true) {
         "Read-only Earth row lost grouped quantity/selection semantics"
     }
+    val sent=mutableListOf<Pair<BackpackCatalog.Plan,Int>>()
+    val batch=workshopContent(context,BackpackCatalog.fromStock(6,0,0,0,false)) { plan,amount ->
+        sent.add(plan to amount)
+    }
+    val controls=walk(batch).filterIsInstance<Button>().toList()
+    val minus=controls.single { it.contentDescription=="Decrease Press Stone quantity" }
+    val plus=controls.single { it.contentDescription=="Increase Press Stone quantity" }
+    val commit=controls.single { it.text=="Craft Press Stone" }
+    val max=controls.single { it.contentDescription=="Set Press Stone quantity to maximum" }
+    check(!minus.isEnabled && plus.isEnabled && max.isEnabled)
+    check(walk(batch).filterIsInstance<TextView>().any { it.text=="Quantity 1 of 3" &&
+        it.accessibilityLiveRegion==View.ACCESSIBILITY_LIVE_REGION_POLITE })
+    check(plus.performClick() && commit.text=="Craft Press Stone ×2")
+    check(max.performClick() && sent.isEmpty())
+    check(!plus.isEnabled && !max.isEnabled && commit.text=="Craft Press Stone ×3")
+    max.performClick()
+    check(sent.isEmpty())
+    plus.performClick()
+    check(commit.text=="Craft Press Stone ×3" &&
+        node(commit).stateDescription?.toString()=="3 batches, produces 3 Stone")
+    check(commit.performClick())
+    check(sent==listOf(BackpackCatalog.Plan.PRESS_STONE to 3))
+    check(minus.performClick() && minus.performClick())
+    minus.performClick()
+    check(!minus.isEnabled && commit.text=="Craft Press Stone")
+    check(node(commit).stateDescription?.toString()=="Ready to craft")
+    check(controls.none { it.contentDescription?.toString()?.contains("Mossbound Pick quantity")==true })
+    val kindle=workshopContent(context,BackpackCatalog.fromStock(0,2,2,1,false)) { _,_ ->
+        error("Kindle availability inspection must not craft")
+    }
+    check(walk(kindle).filterIsInstance<TextView>().any {
+        it.text.contains("Gross output: 2 Lumen") && it.text.contains("Net pack gain: +1 Lumen")
+    })
+    val kindleMax=walk(kindle).filterIsInstance<Button>().first { it.contentDescription=="Set Kindle Lumen quantity to maximum" }
+    check(kindleMax.performClick())
+    val kindleCommit=walk(kindle).filterIsInstance<Button>().first { it.text=="Craft Kindle Lumen ×2" }
+    check(node(kindleCommit).stateDescription?.toString()=="2 batches, gross output 4 Lumen, net pack gain +2 Lumen")
     for(earth in listOf(0,2)) {
-        val workshop=workshopContent(context,BackpackCatalog.fromStock(earth,0,0,0,false)) {
+        val workshop=workshopContent(context,BackpackCatalog.fromStock(earth,0,0,0,false)) { _,_ ->
             error("Accessibility inspection must not craft")
         }
         val action=walk(workshop).filterIsInstance<Button>().first { it.text.toString()=="Craft Press Stone" }
