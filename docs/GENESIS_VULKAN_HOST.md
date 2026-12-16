@@ -49,3 +49,28 @@ and a truncated capture both exercise the rollback in fake-ADB tests. The
 complete PNG transport check is not a visual oracle, and runner diagnostics are
 not qualified screenshots. No Android target received any of these commands
 during the host verification.
+
+## Four-layer atlas prototype
+
+The host oracle's opt-in `--batch` path sends four different 4×4 terrain
+grids with a 64-byte push constant block, then drives a 32×32 RGBA8 image
+array with one `vkCmdDispatch(4,4,4)`. It reads all four layers back through
+one readback buffer. The original shader, single-atlas path, Android WSI
+preview and standard Canvas renderer are unchanged.
+
+The new shader also validates as Vulkan 1.0 SPIR-V and has SHA-256
+`8aceb4b0a94c51e2fa45fca393c8f0dd730c829b8fa5bb5d93da1229d99439c1`.
+On Linux CPU Vulkan, three independent batched runs checked 12,288 exact
+RGBA8 pixels against the Python terrain reference. The matched reference
+digest was `c4ee8cb3e5f0dd24c16f15a69b84a0632995b440f74ffa781b81cb8e5ca104ea`.
+Swapped layers, a changed pixel byte in a later layer, and invalid hex all
+failed. The single-atlas matrix and clear test still pass. This validates
+batch semantics without measuring speed or enabling them in the Android game.
+
+Reproduce after building the same C++ oracle and pinning the CPU ICD:
+
+```sh
+glslangValidator -V --target-env vulkan1.0 -S comp shaders/terrain_atlas_batch.comp -o /tmp/atlas-batch.spv
+spirv-val --target-env vulkan1.0 /tmp/atlas-batch.spv
+VK_DRIVER_FILES=/path/to/lavapipe-icd.json python3 tests/vulkan_atlas_batch.py ./vesper-vk-test /tmp/atlas-batch.spv
+```

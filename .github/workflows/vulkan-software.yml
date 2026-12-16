@@ -2,9 +2,9 @@ name: Software Vulkan evidence
 on:
   push:
     branches: [main]
-    paths: ['tests/vulkan_readback.cpp', 'tests/terrain_atlas_reference.py', 'tests/vulkan_atlas_matrix.py', 'shaders/terrain_atlas.comp', '.github/workflows/vulkan-software.yml']
+    paths: ['tests/vulkan_readback.cpp', 'tests/terrain_atlas_reference.py', 'tests/vulkan_atlas_matrix.py', 'tests/vulkan_atlas_batch.py', 'shaders/terrain_atlas.comp', 'shaders/terrain_atlas_batch.comp', '.github/workflows/vulkan-software.yml']
   pull_request:
-    paths: ['tests/vulkan_readback.cpp', 'tests/terrain_atlas_reference.py', 'tests/vulkan_atlas_matrix.py', 'shaders/terrain_atlas.comp', '.github/workflows/vulkan-software.yml']
+    paths: ['tests/vulkan_readback.cpp', 'tests/terrain_atlas_reference.py', 'tests/vulkan_atlas_matrix.py', 'tests/vulkan_atlas_batch.py', 'shaders/terrain_atlas.comp', 'shaders/terrain_atlas_batch.comp', '.github/workflows/vulkan-software.yml']
 permissions:
   contents: read
 jobs:
@@ -32,3 +32,6 @@ jobs:
           test "$rejected" = 1
           grep -Fx "readback mismatch at byte 4" /tmp/negative.log
           timeout 90s env VK_DRIVER_FILES="${icds[0]}" python3 tests/vulkan_atlas_matrix.py /tmp/vesper-vk-test /tmp/atlas.spv
+          glslangValidator -V --target-env vulkan1.0 -S comp shaders/terrain_atlas_batch.comp -o /tmp/atlas-batch.spv
+          spirv-val --target-env vulkan1.0 /tmp/atlas-batch.spv
+          timeout 70s env VK_DRIVER_FILES="${icds[0]}" python3 tests/vulkan_atlas_batch.py /tmp/vesper-vk-test /tmp/atlas-batch.spv
