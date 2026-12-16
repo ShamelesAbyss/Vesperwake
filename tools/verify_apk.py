@@ -29,6 +29,38 @@ def run(tool, *args):
     enforce(result.returncode == 0, f"{Path(tool).name} rejected the APK (exit {result.returncode})")
     return result.stdout
 
+def inspect_provider_surface(manifest, package):
+    """Document picker is a client; no custom ContentProvider belongs in the app APK."""
+    lines = manifest.splitlines()
+    providers = [(i, len(match.group(1))) for i, line in enumerate(lines)
+                 if (match := re.match(r"^( *)E: provider(?:\s|$)", line))]
+    enforce(len(providers) <= 1, "unexpected APK content provider")
+    for start, indentation in providers:
+        body = []
+        for line in lines[start+1:]:
+            if line.strip() and len(line)-len(line.lstrip(" ")) <= indentation:
+                break
+            body.append(line)
+        attrs = {}
+        direct = " " * (indentation + 2)
+        for line in body:
+            if not line.startswith(direct + "A:"):
+                continue
+            match = re.fullmatch(r"A: android:(name|authorities|exported)(?:\(0x[0-9a-fA-F]+\))?=(.*)",
+                                 line[len(direct):])
+            enforce(match and match.group(1) not in attrs, "unexpected APK provider attribute")
+            attrs[match.group(1)] = match.group(2)
+        def declares(name, expected):
+            value = re.escape(expected)
+            return re.fullmatch(rf'"{value}"(?: \(Raw: "{value}"\))?', attrs.get(name, ""))
+        enforce(declares("name", "androidx.startup.InitializationProvider") and
+                declares("authorities", package + ".androidx-startup") and
+                attrs.get("exported") == "(type 0x12)0x0",
+                "unexpected or accessible APK content provider")
+        enforce(not any(re.match(r"^ +E: (?:grant-uri-permission|path-permission)\b", line)
+                        for line in body), "APK provider declares URI grants")
+
+
 def inspect_text(badging, manifest, signature, kind, pinned=None):
     package = PACKAGE.search(badging)
     expected = GENESIS_PREVIEW if kind == "preview" else PKG
@@ -45,6 +77,7 @@ def inspect_text(badging, manifest, signature, kind, pinned=None):
                 "AndroidX self permission must be app-defined and signature-protected")
     enforce(not re.search(r"\b(?:WsiPreviewActivity|GenesisSmoke|WsiSmoke)\b", manifest), "experimental or test components bundled")
     enforce("E: instrumentation" not in manifest, "instrumentation bundled with the game")
+    inspect_provider_surface(manifest, expected)
     debuggable = "application-debuggable" in badging.splitlines()
     enforce(debuggable == (kind in ("debug", "preview")), f"{kind} declaration conflicts with manifest debuggability")
     certificates = CERT.findall(signature)

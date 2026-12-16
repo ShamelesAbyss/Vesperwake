@@ -60,3 +60,24 @@ The suite checks repository, ref and trigger inputs, missing credentials, alias 
 refusals, signer failure, certificate pin and debug identity rejection, Android
 version mismatches, checksums, and temporary cleanup. It cannot test owner-key
 availability, actual signing, device installation, or GitHub publication.
+
+## Preflight evidence is not a signed release
+
+The offline standard-APK verifier allows the app's private AndroidX startup
+provider, or no provider. A document-picker client needs no app-owned file or
+documents provider. A different provider, public authority, or URI grant
+declaration requires a deliberate policy review; it does not pass by default.
+Tests reject an accidentally bundled fixture provider and multiple or
+ambiguous provider declarations. Inspection uses the actual SDK manifest dump
+and does not exercise the Android system picker.
+
+The standard release variant at source
+`586ca852d1b946dbb408fa2bf3b284b2d275657a` built locally as a non-debuggable,
+**unsigned** APK with development version `0.1.0-dev`:
+`0e2599fc17ee098dba21ac7f31bc120209482492479a7f1ccc014ad5e176bda0`.
+A fresh source directory built the same APK byte-for-byte, and SDK 35
+verified the private provider declaration in its manifest. This is not an
+installable or publishable artifact. The signed APK, approved
+exact-source hosted check, install and original gameplay screenshots are
+still separate requirements. Local debug build evidence does not satisfy any
+owner-signature requirement.

@@ -67,6 +67,31 @@ class Qualification(unittest.TestCase):
         with self.assertRaises(ValueError):
             inspect_text(metadata, xml.replace("(type 0x11)0x2","(type 0x11)0x0"), SIG, "debug")
 
+    def test_android_document_picker_does_not_package_a_provider(self):
+        startup = (
+            '      E: provider (line=44)\n'
+            '        A: android:name(0x01010003)="androidx.startup.InitializationProvider" '
+            '(Raw: "androidx.startup.InitializationProvider")\n'
+            '        A: android:exported(0x01010010)=(type 0x12)0x0\n'
+            '        A: android:authorities(0x01010018)="com.shamelessabyss.vesperwake.androidx-startup" '
+            '(Raw: "com.shamelessabyss.vesperwake.androidx-startup")\n'
+            '        E: meta-data (line=48)\n'
+            '          A: android:name(0x01010003)="androidx.profileinstaller.ProfileInstallerInitializer"\n'
+        )
+        self.assertEqual(inspect_text(BADGING, startup, SIG, "release", CERT)["version_code"], 1)
+        for manifest in (
+            startup.replace("androidx.startup.InitializationProvider", "test.FixtureDocumentsProvider"),
+            startup.replace("(type 0x12)0x0", "(type 0x12)0xffffffff"),
+            startup.replace('vesperwake.androidx-startup','vesperwake.share'),
+            startup + startup,
+            startup + '        E: grant-uri-permission (line=50)\n',
+            startup + '        E: path-permission (line=50)\n',
+            startup + '        A: android:grantUriPermissions(0x0101001b)=(type 0x12)0xffffffff\n',
+            startup.replace('        A: android:exported','          A: android:exported'),
+        ):
+            with self.subTest(manifest=manifest), self.assertRaises(ValueError):
+                inspect_text(BADGING, manifest, SIG, "release", CERT)
+
     def test_missing_and_multiple_signers_rejected(self):
         for signatures in ("", SIG + SIG):
             with self.assertRaises(ValueError):
