@@ -16,7 +16,7 @@ cleanup() {
     adb shell wm density reset || true
 }
 trap cleanup EXIT
-timeout 120s adb shell am instrument -w "$pkg.test/$pkg.WsiSmoke" | tee evidence/preview-log.txt
+timeout 120s adb shell am instrument -w -r "$pkg.test/$pkg.WsiSmoke" | tee evidence/preview-log.txt
 grep -Eq 'WSI_(VISIBLE_FRAME|TEXTURE_PROVEN)' evidence/preview-log.txt
 grep -q 'INSTRUMENTATION_CODE: -1' evidence/preview-log.txt
 adb exec-out run-as "$pkg" cat files/wsi-texture.png > evidence/wsi-texture.png
