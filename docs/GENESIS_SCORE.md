@@ -71,3 +71,26 @@ roof made the stale reading invalid at the same tick. A fresh read then
 reported exposure; later clear weather was reported as dry. Copied
 world, wrong cell and advanced-tick samples were rejected. This is a host
 test and a packaged Android test, not an emulator or phone run.
+
+### Source-sample headroom, final app checkpoint
+
+The latest five original 4-second loops regenerated at 22,050 Hz mono PCM16
+with their established hashes. The largest absolute sample was 3,887 in
+Clear Night. Comparing each loop's last sample to its first gave wrap steps
+of 157, 93, 48, 50, and 124 for Clear Night, Rain, First Color, Under Stone,
+and Vitrial Hush respectively; each was no larger than that loop's biggest
+interior adjacent-sample change. Silence is the Quiet state, not a WAV.
+
+The offline `tests/host/AudioMixBound.kt` additionally checked the nine
+cues and five loops against the actual configured four-stream limit and
+same-channel effect gain (0.42). Using linear addition of source sample
+peaks, four maximal effect streams or three effects plus one admitted
+ambient stream stay at or below 0.686 of full scale. This bound assumes the
+declared application gains and source samples; it is not a measurement of
+Android mixing, resampling, hardware gain, focus behavior, other apps,
+speaker output, or audibility.
+
+Run the Kotlin/JVM fixture against the verified core classes with the
+`app/src/main/java/com/shamelessabyss/vesperwake/GlassSound.kt` path
+as its argument. The fixture reads the active stream count and gain from
+that source rather than treating copied constants as new evidence.
