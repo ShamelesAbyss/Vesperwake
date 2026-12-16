@@ -43,9 +43,10 @@ class MainActivity : Activity() {
             Panel.CRAFT -> builder.setTitle("Fieldwork").setItems(arrayOf(
                 "Press stone: 2 earth → 1 stone", "Kindle lumen: 1 moss + 1 stone + 1 lumen → 2 lumen",
                 "Mossbound Pick: 1 moss + 2 stone", "Build trail camp: 1 moss + 1 stone",
-                "Rest at trail camp", "Pilot Cut: clear two supported stone tiles · 1 moss")) { _,index ->
+                "Rest at trail camp", "Pilot Cut: clear two supported stone tiles · 1 moss", "Fault Listening: read a deep stone seam")) { _,index ->
                     when(index) { 3 -> field.chooseCamp(CampAction.BUILD); 4 -> field.chooseCamp(CampAction.REST)
                         5 -> field.chooseCamp(CampAction.PILOT)
+                        6 -> field.chooseCamp(CampAction.PROSPECT)
                         else -> field.requestCraft(index) }
                 }
                 .setNegativeButton("Back",null)
@@ -392,7 +393,7 @@ private const val SEED = 237019L
 private data class Area(val cols: Int, val rows: Int, val unit: Float)
 private data class Edit(val aim:MobileIntent,val material:Tile,val generation:Long)
 private data class Dig(val x:Int,val y:Int)
-private enum class CampAction { BUILD,REST,PILOT }
+private enum class CampAction { BUILD,REST,PILOT,PROSPECT }
 private data class CampRequest(val aim:MobileIntent,val action:CampAction,val generation:Long)
 private data class Look(val x:Float=0f,val y:Float=0f)
 private data class Frame(val area: Area, val left: Int, val top: Int, val cells: IntArray,
@@ -403,7 +404,7 @@ private data class Frame(val area: Area, val left: Int, val top: Int, val cells:
                          val upgraded: Boolean, val target: Dig?, val progress: Float,
                          val lights: LightField?, val biome: Biome, val warning: StrikeWarning?,
                          val resolve: Int, val exhausted: Boolean, val reaction: EncounterEvent, val survey: SurveyStep,
-                         val pins:List<Trailmark>, val route:TrailRoute?, val surveyLine:SurveyLine?, val camps:List<Dig>,val echo:EchoDiscovery?,val look:Look,val landmark:FieldLandmark?,val moths:List<MirrorMoth>,val strata:StrataSlice?,val twoLights:JournalPage,val mineNotice:String?)
+                         val pins:List<Trailmark>, val route:TrailRoute?, val surveyLine:SurveyLine?, val camps:List<Dig>,val echo:EchoDiscovery?,val look:Look,val landmark:FieldLandmark?,val moths:List<MirrorMoth>,val strata:StrataSlice?,val twoLights:JournalPage,val mineNotice:String?,val seamFace:Dig?)
 
 private object WorldLane {
     // One ordered lane for every slot. Each Field retains its original slot and store.
@@ -493,6 +494,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private var reactionUntil=0L
     private var saveNotice: String? = null
     private var mineNotice:String?=null
+    private var seamFace:Dig?=null
+    private var seamOre:SeamProspect?=null
+    private var seamUntil=0L
     private var allowSave = true
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val form = Path()
@@ -532,6 +536,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             CampAction.BUILD -> "Aim at the supported left camp tile and press Use"
             CampAction.REST -> "Aim at either part of your camp and press Use"
             CampAction.PILOT -> "With the Mossbound Pick, aim sideways at the near stone and press Use"
+            CampAction.PROSPECT -> "Stand against a deep stone face, aim into it and press Use with the Mossbound Pick"
         }
         announceForAccessibility(help); Toast.makeText(context,help,Toast.LENGTH_SHORT).show()
     }
@@ -679,7 +684,21 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             val camp=campRequests.poll()?.takeIf { it.generation==controlsGeneration }
             camp?.let { request ->
                 val target=targeted(request.aim,g.x,g.y,request.action!=CampAction.BUILD,g::tile)
-                val result=if(request.action==CampAction.PILOT) {
+                val result=if(request.action==CampAction.PROSPECT) {
+                    val sideways=abs(request.aim.aimX)>=abs(request.aim.aimY)
+                    val dx=if(sideways) if(request.aim.aimX>0) 1 else -1 else 0
+                    val dy=if(sideways) 0 else if(request.aim.aimY>0) 1 else -1
+                    val signal=if(target!=null && !encounter.isExhausted) g.prospectSeam(target.x,target.y,dx,dy) else null
+                    if(signal!=null && target!=null) {
+                        seamFace=target
+                        seamOre=signal
+                        seamUntil=if(g.clockTicks>Long.MAX_VALUE-120) Long.MAX_VALUE else g.clockTicks+120
+                        val tone=if(dx<0 || dy<0) 1 else 2
+                        post { echoTone(tone); tactile() }
+                        "Lumen answers one tile behind the face."
+                    } else if(!g.ownsMossboundPick) "Fault Listening needs the Mossbound Pick."
+                    else "No reply here. Examine an adjacent deep stone face."
+                } else if(request.action==CampAction.PILOT) {
                     val horizontal=abs(request.aim.aimX)>=abs(request.aim.aimY)
                     val direction=if(request.aim.aimX>0.0) 1 else -1
                     if(target!=null && horizontal && !encounter.isExhausted && g.pilotCut(target.x,target.y,direction)) {
@@ -763,6 +782,12 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 if(g.isCamp(tx,ty)) add(Dig(tx,ty))
             }
         }
+        seamFace?.let { face ->
+            val ore=seamOre
+            if(g.clockTicks>=seamUntil || g.tile(face.x,face.y)!=Tile.STONE || ore==null || g.tile(ore.x,ore.y)!=Tile.LUMEN) {
+                seamFace=null; seamOre=null
+            }
+        }
         val lit=caveLight.sample(g,left,top,a.cols,a.rows)
         val sx=floor(g.x).toInt(); val sy=floor(g.y).toInt()
         if(surveyTerrain!=g.terrainEpoch || ((surveyX!=sx || surveyY!=sy) && g.clockTicks-surveyTick>=12)) {
@@ -784,7 +809,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val mood=Moonwake.from(phase,weather)
         if(mood!=lastScore) { lastScore=mood; post { score(mood) } }
         latest = Frame(a,left,top,raster,x0,y0,g.x,g.y,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,phase,weather,animals,reach,g.ownsMossboundPick,dig,
-            if(required>0) g.miningProgress.toFloat()/required else 0f,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,g.currentSurveyStep(),trailSnapshot,if(trailSnapshot.isEmpty()) null else trailmarks.route(g),surveyLine,camps,echoMark,camera,landmark,moths,strataWindow.sample(g,left,a.cols),twoLights.page,mineNotice)
+            if(required>0) g.miningProgress.toFloat()/required else 0f,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,g.currentSurveyStep(),trailSnapshot,if(trailSnapshot.isEmpty()) null else trailmarks.route(g),surveyLine,camps,echoMark,camera,landmark,moths,strataWindow.sample(g,left,a.cols),twoLights.page,mineNotice,seamFace)
     }
     fun applyProfile(profile:ControlProfile) {
         controlProfile=profile.normalized()
@@ -1021,6 +1046,16 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             form.rewind(); form.moveTo(x-u*.10f,y+u*.20f); form.lineTo(x+u,y-u*.72f)
             form.lineTo(x+u*2.10f,y+u*.20f); form.close(); c.drawPath(form,paint)
             paint.color=0xffffd58b.toInt(); c.drawCircle(x+u,y+u*.46f,u*.17f,paint)
+        }
+        p.seamFace?.let { face ->
+            val x=mx+(face.x-cx).toFloat()*u; val y=my+(face.y-cy).toFloat()*u
+            if(x>=-u && x<=width+u && y>=-u && y<=height+u) {
+                paint.style=Paint.Style.STROKE
+                paint.strokeWidth=(u*.07f).coerceAtLeast(1f)
+                paint.color=0xffa7d9e3.toInt()
+                c.drawRoundRect(x+u*.16f,y+u*.16f,x+u*.84f,y+u*.84f,u*.09f,u*.09f,paint)
+                paint.style=Paint.Style.FILL
+            }
         }
         p.echo?.let { mark ->
             val x=mx+(mark.x+.5-cx).toFloat()*u
