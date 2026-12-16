@@ -97,3 +97,12 @@ source and build inputs matched the exact private Git tree at
 `82fd64955305d3a1a74a589a4f8a2f67f8d398fb` before the rebuild. It used the
 same pinned local toolchain, not an independent hosted runner. Its SHA-256 is
 `86ed46e395db3c8a7b0409ed5a72d87061138de6dd02f961293882541352c642`.
+
+After the tracked-recipe shortcut and Vitrial Road preset, the standard
+unsigned development APK at `293afbb2e5a77f00802a9415de19b79193fc57f8` was
+also reproduced byte-for-byte in a fresh source path. Both builds passed
+local release lint; the snapshot's 357 relevant source/build inputs matched
+the private Git tree. The SHA-256 is
+`20a7ee12cfb1835457af82186f6e27315afae2c2971b6120a7a1700f6f662fd9`.
+It is still unsigned, standard (no preview package), and has not been
+installed or qualified for release.
