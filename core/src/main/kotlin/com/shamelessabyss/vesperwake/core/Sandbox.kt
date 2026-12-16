@@ -1,0 +1,126 @@
+package com.shamelessabyss.vesperwake.core
+
+import java.nio.ByteBuffer
+import java.util.zip.CRC32
+import kotlin.math.floor
+
+enum class Tile { AIR, MOSS, EARTH, STONE, LUMEN, BEDROCK }
+data class Input(val move: Int = 0, val jump: Boolean = false)
+
+/** Tiles are sampled on demand; immutable seed plus a bounded edit journal owns terrain state. */
+class Sandbox(val seed: Long) {
+    companion object {
+        const val HZ = 60
+        const val MAX_EDITS = 8192
+        const val MAX_SAVE_LENGTH = 65 + 9 * MAX_EDITS
+        private const val LIMIT = 1_000_000
+        private const val MAGIC = 0x56535052
+        private val tiles = Tile.entries
+        private fun crc(bytes: ByteArray, length: Int) = CRC32().apply { update(bytes, 0, length) }.value.toInt()
+        fun decode(bytes: ByteArray): Sandbox {
+            require(bytes.size in 65..MAX_SAVE_LENGTH)
+            val b = ByteBuffer.wrap(bytes)
+            require(b.getInt(bytes.size - 4) == crc(bytes, bytes.size - 4))
+            require(b.int == MAGIC && b.int == 1)
+            val world = Sandbox(b.long)
+            world.x = b.double; world.y = b.double; world.vy = b.double
+            val jump = b.get().toInt()
+            require(jump in 0..1); world.jumpHeld = jump == 1
+            for (i in Tile.MOSS.ordinal..Tile.LUMEN.ordinal) {
+                val count = b.int; require(count in 0..MAX_EDITS); world.inventory[i] = count
+            }
+            val n = b.int
+            require(n in 0..MAX_EDITS && bytes.size == 65 + n * 9)
+            repeat(n) {
+                val x = b.int; val y = b.int; val t = b.get().toInt()
+                require(world.editable(x, y) && t in 0..Tile.LUMEN.ordinal && world.natural(x, y) != tiles[t])
+                require(world.edits.put(world.key(x, y), tiles[t]) == null)
+            }
+            require(world.x in (-LIMIT + .28)..(LIMIT - .28) && world.y in -96.0..128.0 && world.vy in -.30.. .42)
+            require(!world.blocked(world.x, world.y))
+            return world
+        }
+    }
+    private val inventory = IntArray(tiles.size)
+    private val edits = mutableMapOf<Long, Tile>()
+    var x = 0.5; private set
+    var y = surface(0) - 1.0; private set
+    private var vy = 0.0
+    private var jumpHeld = false
+
+    private fun hash(x: Int, y: Int, salt: Int): Int {
+        var v = seed xor (x.toLong() * -7046029254386353131L) xor (y.toLong() * -4658895280553007687L) xor salt.toLong()
+        v = (v xor (v ushr 30)) * -4658895280553007687L
+        v = (v xor (v ushr 27)) * -7723592293110705685L
+        return ((v xor (v ushr 31)).toInt() ushr 1)
+    }
+    private fun surface(x: Int): Int {
+        val c = Math.floorDiv(x, 16); val offset = Math.floorMod(x, 16)
+        val a = hash(c, 0, 7) % 9 - 4; val b = hash(c + 1, 0, 7) % 9 - 4
+        return 8 + Math.floorDiv(a * (16 - offset) + b * offset, 16)
+    }
+    private fun natural(x: Int, y: Int): Tile {
+        if (!editable(x, y)) return Tile.BEDROCK
+        val depth = y - surface(x)
+        if (depth < 0) return Tile.AIR
+        if (depth == 0) return Tile.MOSS
+        if (depth <= 4) return Tile.EARTH
+        val cx = Math.floorDiv(x, 12); val cy = Math.floorDiv(y, 8)
+        val lx = Math.floorMod(x, 12) - 5; val ly = Math.floorMod(y, 8) - 3
+        if (depth >= 8 && hash(cx, cy, 83) % 3 == 0 && lx*lx + 2*ly*ly < 20) return Tile.AIR
+        return if (hash(x, y, 41) % 57 < 3) Tile.LUMEN else Tile.STONE
+    }
+    private fun key(x: Int, y: Int) = (x.toLong() shl 32) or (y.toLong() and 0xffffffffL)
+    private fun editable(x: Int, y: Int) = x > -LIMIT && x < LIMIT && y in -96..127
+    fun tile(x: Int, y: Int): Tile = edits[key(x, y)] ?: natural(x, y)
+    fun count(tile: Tile): Int = inventory[tile.ordinal]
+    private fun blocked(px: Double, py: Double): Boolean {
+        for (ty in floor(py-.72).toInt()..floor(py+.719999).toInt())
+            for (tx in floor(px-.28).toInt()..floor(px+.279999).toInt())
+                if (tile(tx, ty) != Tile.AIR) return true
+        return false
+    }
+    fun tick(input: Input = Input()) {
+        val next = x + input.move.coerceIn(-1, 1) * .11
+        if (!blocked(next, y)) x = next
+        if (input.jump && !jumpHeld && blocked(x, y+.04)) vy = -.30
+        jumpHeld = input.jump
+        vy = (vy + .018).coerceAtMost(.42)
+        repeat(4) {
+            val step = vy / 4
+            if (!blocked(x, y + step)) y += step else vy = 0.0
+        }
+    }
+    private fun reachable(tx: Int, ty: Int): Boolean {
+        val dx = tx + .5 - x; val dy = ty + .5 - y
+        return editable(tx, ty) && dx*dx + dy*dy <= 25.0
+    }
+    private fun change(x: Int, y: Int, t: Tile): Boolean {
+        val k = key(x, y)
+        if (t == natural(x, y)) { edits.remove(k); return true }
+        if (k !in edits && edits.size >= MAX_EDITS) return false
+        edits[k] = t; return true
+    }
+    fun mine(x: Int, y: Int): Boolean {
+        if (!reachable(x, y)) return false
+        val t = tile(x, y)
+        if (t == Tile.AIR || t == Tile.BEDROCK || count(t) >= MAX_EDITS || !change(x, y, Tile.AIR)) return false
+        inventory[t.ordinal]++; return true
+    }
+    fun place(x: Int, y: Int, t: Tile): Boolean {
+        if (t == Tile.AIR || t == Tile.BEDROCK || !reachable(x, y) || count(t) == 0 || tile(x, y) != Tile.AIR) return false
+        if (x + 1 > this.x-.28 && x < this.x+.28 && y + 1 > this.y-.72 && y < this.y+.72) return false
+        if (!change(x, y, t)) return false
+        inventory[t.ordinal]--; return true
+    }
+    fun encode(): ByteArray {
+        val bytes = ByteArray(65 + 9 * edits.size)
+        val b = ByteBuffer.wrap(bytes)
+        b.putInt(MAGIC).putInt(1).putLong(seed).putDouble(x).putDouble(y).putDouble(vy).put((if (jumpHeld) 1 else 0).toByte())
+        for (i in Tile.MOSS.ordinal..Tile.LUMEN.ordinal) b.putInt(inventory[i])
+        b.putInt(edits.size)
+        for ((k, v) in edits.toSortedMap()) b.putInt((k shr 32).toInt()).putInt(k.toInt()).put(v.ordinal.toByte())
+        b.putInt(crc(bytes, b.position()))
+        return bytes
+    }
+}

@@ -1,0 +1,258 @@
+package com.shamelessabyss.vesperwake
+
+import android.app.Activity
+import android.content.Context
+import android.graphics.*
+import android.os.Bundle
+import android.util.AtomicFile
+import android.view.*
+import android.widget.*
+import com.shamelessabyss.vesperwake.core.*
+import java.io.File
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.ScheduledThreadPoolExecutor
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.math.*
+
+class MainActivity : Activity() {
+    private lateinit var field: Field
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        field = Field(this)
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(0xff181026.toInt())
+            setOnApplyWindowInsetsListener { v, insets ->
+                if (android.os.Build.VERSION.SDK_INT >= 30) {
+                    val sides = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+                    v.setPadding(sides.left, sides.top, sides.right, sides.bottom)
+                } else {
+                    @Suppress("DEPRECATION")
+                    v.setPadding(insets.systemWindowInsetLeft, insets.systemWindowInsetTop,
+                        insets.systemWindowInsetRight, insets.systemWindowInsetBottom)
+                }
+                insets
+            }
+        }
+        val bar = LinearLayout(this)
+        fun action(label: String, dir: Int = 0, click: () -> Unit) {
+            val b = Button(this).apply {
+                text = label
+                isAllCaps = false
+                minWidth = 0
+                setPadding(0, 0, 0, 0)
+                setOnClickListener { click() }
+                if (dir != 0) setOnTouchListener { _, e ->
+                    when (e.actionMasked) {
+                        MotionEvent.ACTION_DOWN -> field.walk.set(dir)
+                        MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> field.walk.compareAndSet(dir, 0)
+                    }
+                    false
+                }
+            }
+            bar.addView(b, LinearLayout.LayoutParams(0, -2, 1f))
+        }
+        action("Left", -1) { field.nudge.set(-1) }
+        action("Right", 1) { field.nudge.set(1) }
+        action("Jump") { field.jump.set(1) }
+        action("Mine") { field.mode = Tile.AIR; field.announceForAccessibility("Mine mode") }
+        action("Build") {
+            field.mode = when (field.mode) { Tile.AIR -> Tile.EARTH; Tile.EARTH -> Tile.LUMEN; else -> Tile.EARTH }
+            field.announceForAccessibility(if (field.mode == Tile.LUMEN) "Build with lumen" else "Build with earth")
+        }
+        layout.addView(field, LinearLayout.LayoutParams(-1, 0, 1f))
+        layout.addView(bar, LinearLayout.LayoutParams(-1, -2))
+        setContentView(layout)
+    }
+    override fun onResume() { super.onResume(); field.resume() }
+    override fun onPause() { field.pause(); super.onPause() }
+    override fun onDestroy() { field.close(); super.onDestroy() }
+}
+
+private const val PERIOD = 16_666_667L
+private const val SEED = 237019L
+private data class Area(val cols: Int, val rows: Int, val unit: Float)
+private data class Edit(val x: Int, val y: Int, val material: Tile)
+private data class Frame(val area: Area, val left: Int, val top: Int, val cells: IntArray,
+                         val x0: Double, val y0: Double, val x: Double, val y: Double,
+                         val time: Long, val earth: Int, val lumen: Int, val recovery: Boolean)
+
+private class Field(context: Context) : View(context) {
+    private val thread = ScheduledThreadPoolExecutor(1).also { it.removeOnCancelPolicy = true }
+    private var loop: java.util.concurrent.ScheduledFuture<*>? = null
+    private val store = AtomicFile(File(context.filesDir, "vesperwake-world-v1.bin"))
+    private val edits = ArrayBlockingQueue<Edit>(24)
+    private var world: Sandbox? = null
+    private var time = 0L
+    private var savedAt = 0L
+    private var recovery = false
+    private var allowSave = true
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val form = Path()
+    private val light = RadialGradient(0f, 0f, 2f, intArrayOf(0x99d48aff.toInt(), 0x24a960d9, 0x00a960d9), null, Shader.TileMode.CLAMP)
+    private var sky: Shader? = null
+    private val scale = resources.displayMetrics.density
+    private val colors = intArrayOf(0, 0xff437e70.toInt(), 0xff4c3255.toInt(), 0xff27233f.toInt(), 0xff472f62.toInt(), 0xff17112a.toInt())
+    private val tileKinds = Tile.entries
+    @Volatile private var area = Area(10, 10, 24f)
+    @Volatile private var latest: Frame? = null
+    @Volatile private var active = false
+    @Volatile var mode = Tile.AIR
+    val walk = AtomicInteger()
+    val nudge = AtomicInteger()
+    val jump = AtomicInteger()
+
+    init {
+        isFocusable = true
+        contentDescription = "Vesperwake world. Choose Mine or Build, then tap within reach."
+    }
+    fun resume() {
+        if (active) return
+        active = true
+        loop = thread.scheduleWithFixedDelay({ pulse() }, 0, 8, TimeUnit.MILLISECONDS)
+        postInvalidateOnAnimation()
+    }
+    fun pause() {
+        active = false
+        loop?.cancel(false); loop = null
+        walk.set(0); nudge.set(0); jump.set(0); edits.clear()
+        thread.execute { time = 0; save() }
+    }
+    fun close() { thread.shutdown() }
+
+    private fun load(): Sandbox {
+        val base = store.baseFile
+        if (!base.exists() && !File(base.path + ".bak").exists()) return Sandbox(SEED)
+        return try {
+            val bytes = store.openRead().use { src ->
+                val buffer = ByteArray(Sandbox.MAX_SAVE_LENGTH + 1)
+                var pos = 0
+                while (pos < buffer.size) {
+                    val n = src.read(buffer, pos, buffer.size - pos)
+                    if (n <= 0) break
+                    pos += n
+                }
+                buffer.copyOf(pos)
+            }
+            Sandbox.decode(bytes)
+        } catch (_: Exception) {
+            recovery = true; allowSave = false
+            Sandbox(SEED)
+        }
+    }
+    private fun save() {
+        val g = world ?: return
+        if (!allowSave) return
+        try {
+            val bytes = g.encode()
+            val out = store.startWrite()
+            try { out.write(bytes); store.finishWrite(out) }
+            catch (e: Exception) { store.failWrite(out); throw e }
+        } catch (_: Exception) { recovery = true }
+    }
+    private fun pulse() {
+        if (!active) return
+        val g = world ?: load().also { world = it }
+        val now = System.nanoTime()
+        if (time == 0L) time = now - PERIOD
+        if (now - time < PERIOD) return
+        time = max(time, now - PERIOD*4)
+        var x0 = g.x; var y0 = g.y; var changed = false
+        while (now - time >= PERIOD) {
+            x0 = g.x; y0 = g.y
+            repeat(4) {
+                val e = edits.poll()
+                if (e != null) changed = (if (e.material == Tile.AIR) g.mine(e.x,e.y) else g.place(e.x,e.y,e.material)) || changed
+            }
+            val held = walk.get()
+            val tap = nudge.getAndSet(0)
+            g.tick(Input(if (held != 0) held else tap, jump.getAndSet(0) != 0))
+            time += PERIOD
+        }
+        val a = area
+        val left = floor(g.x).toInt() - a.cols/2
+        val top = floor(g.y).toInt() - a.rows/2
+        val previous = latest
+        val raster = if (!changed && previous != null && previous.area == a && previous.left == left && previous.top == top)
+            previous.cells else IntArray(a.cols*a.rows) { i -> g.tile(left+i%a.cols, top+i/a.cols).ordinal }
+        if (savedAt == 0L) savedAt = now
+        if (now - savedAt >= 15_000_000_000L) { save(); savedAt = now }
+        latest = Frame(a,left,top,raster,x0,y0,g.x,g.y,time,g.count(Tile.EARTH),g.count(Tile.LUMEN),recovery)
+    }
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        if (w <= 0 || h <= 0) return
+        // The wider display reveals more world instead of enlarging the player.
+        val unit = max(20f * scale, max(w/70f, h/50f))
+        area = Area(ceil(w/unit).toInt()+4, ceil(h/unit).toInt()+4, unit)
+        sky = LinearGradient(0f,0f,0f,h.toFloat(),0xff0b0921.toInt(),0xff61466b.toInt(),Shader.TileMode.CLAMP)
+    }
+    private fun blend(p: Frame) = ((System.nanoTime()-p.time).toDouble()/PERIOD).coerceIn(0.0,1.0)
+
+    override fun onDraw(c: Canvas) {
+        super.onDraw(c)
+        if (active) postInvalidateOnAnimation()
+        paint.shader = sky
+        c.drawRect(0f,0f,width.toFloat(),height.toFloat(),paint)
+        paint.shader = null
+        val p = latest ?: return
+        val t = blend(p)
+        val cx=p.x0+(p.x-p.x0)*t; val cy=p.y0+(p.y-p.y0)*t
+        val u=p.area.unit; val mx=width/2f; val my=height/2f
+        paint.color=0xfff0dcf3.toInt()
+        c.drawCircle(width*.78f,height*.19f,1.72f*u,paint)
+        paint.color=0xff18122f.toInt()
+        c.drawCircle(width*.78f+.60f*u,height*.19f-.35f*u,1.60f*u,paint)
+        paint.color=0xffbea9e7.toInt()
+        repeat(42) { i -> c.drawCircle((i*73%157)/157f*width,(i*61%131)/131f*height*.55f,if(i%9==0) 1.4f*scale else .65f*scale,paint) }
+        repeat(2) { band ->
+            paint.color = if (band==0) 0xff2e2149.toInt() else 0xff3a2a53.toInt()
+            form.rewind(); form.moveTo(0f,height.toFloat())
+            for(i in 0..16) {
+                val f=i/16f
+                val h=(height*(.55+.09*band)+sin(f*13+cx*(.02+band*.016))*u*(2.4+band)).toFloat()
+                form.lineTo(f*width,h)
+            }
+            form.lineTo(width.toFloat(),height.toFloat()); form.close(); c.drawPath(form,paint)
+        }
+        for(i in p.cells.indices) {
+            val tile=p.cells[i]; if(tile==0) continue
+            val tx=mx+(p.left+i%p.area.cols-cx).toFloat()*u
+            val ty=my+(p.top+i/p.area.cols-cy).toFloat()*u
+            paint.color=colors[tile]
+            c.drawRect(tx,ty,tx+u+1,ty+u+1,paint)
+            paint.color=if(tile==1) 0xff80b58b.toInt() else 0x338f80bb
+            c.drawLine(tx,ty+1,tx+u,ty+1,paint)
+        }
+        // Crystals light nearby tiles with a reusable gradient; placing one changes the scene.
+        for(i in p.cells.indices) {
+            if(p.cells[i]!=Tile.LUMEN.ordinal) continue
+            val tx=mx+(p.left+i%p.area.cols+.5-cx).toFloat()*u
+            val ty=my+(p.top+i/p.area.cols+.5-cy).toFloat()*u
+            c.save(); c.translate(tx,ty); c.scale(u,u); paint.shader=light
+            c.drawCircle(0f,0f,2f,paint); paint.shader=null
+            paint.color=0xffe4a3ff.toInt()
+            form.rewind(); form.moveTo(0f,-.39f); form.lineTo(.22f,.01f); form.lineTo(-.10f,.34f); form.lineTo(-.24f,-.04f); form.close()
+            c.drawPath(form,paint); c.restore()
+        }
+        paint.color=0xffe9bde5.toInt()
+        c.drawRoundRect(mx-.26f*u,my-.64f*u,mx+.26f*u,my+.5f*u,.13f*u,.13f*u,paint)
+        paint.color=0xff271d3b.toInt(); c.drawCircle(mx+.11f*u,my-.22f*u,.10f*u,paint)
+        paint.color=0xffffdbad.toInt(); c.drawCircle(mx-.36f*u,my+.13f*u,.11f*u,paint)
+        paint.color=0xfff9eafa.toInt(); paint.textSize=14*scale
+        val modeLabel = when(mode) { Tile.AIR -> "Mine"; Tile.LUMEN -> "Build light"; else -> "Build earth" }
+        c.drawText("Vesperwake · Earth ${p.earth} · Lumen ${p.lumen}",10*scale,20*scale,paint)
+        c.drawText(if(p.recovery) "Save unavailable. Existing file kept." else modeLabel,10*scale,40*scale,paint)
+    }
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+        if(e.actionMasked==MotionEvent.ACTION_UP) {
+            val p=latest ?: return true
+            val t=blend(p)
+            val x=floor(p.x0+(p.x-p.x0)*t+(e.x-width/2f)/p.area.unit).toInt()
+            val y=floor(p.y0+(p.y-p.y0)*t+(e.y-height/2f)/p.area.unit).toInt()
+            edits.offer(Edit(x,y,mode)); performClick()
+        }
+        return true
+    }
+    override fun performClick(): Boolean { super.performClick(); return true }
+}

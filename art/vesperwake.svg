@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 420" role="img">
+  <title>Vesperwake, the moon left memories in the stone</title>
+  <defs>
+    <linearGradient id="sky" x2=".1" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#0b0819"/><stop offset="1" stop-color="#634369"/></linearGradient>
+    <radialGradient id="lumen"><stop stop-color="#cf83f6" stop-opacity=".5"/><stop offset="1" stop-color="#cf83f6" stop-opacity="0"/></radialGradient>
+    <mask id="moon"><rect width="1120" height="420" fill="white"/><circle cx="866" cy="110" r="64" fill="black"/></mask>
+  </defs>
+  <rect width="1120" height="420" rx="24" fill="url(#sky)"/>
+  <circle cx="830" cy="134" r="72" fill="#f9dcf5" mask="url(#moon)"/>
+  <path d="M0 282 92 250 169 266 263 219 357 241 445 196 518 250 610 226 735 261 815 205 913 244 987 208 1120 256V420H0Z" fill="#322044"/>
+  <path d="M0 312 124 305 175 331 286 280 374 317 511 291 624 333 740 275 911 312 978 265 1120 300V420H0Z" fill="#181029"/>
+  <path d="M0 341Q190 300 329 360T610 349T866 374T1120 334M0 385Q138 345 301 402T620 380T920 396T1120 362" stroke="#694779" stroke-opacity=".6" fill="none"/>
+  <ellipse cx="866" cy="332" rx="145" ry="86" fill="url(#lumen)"/>
+  <path d="M866 298 893 330 858 372 836 334ZM930 331 941 349 921 372 915 355Z" fill="#df9efa"/>
+  <path d="M866 298 874 338 858 372 893 330Z" fill="#b15ddb"/>
+  <g fill="#e4c6f1"><circle cx="78" cy="84" r="2"/><circle cx="318" cy="58" r="2"/><circle cx="554" cy="92" r="3"/><circle cx="711" cy="58" r="2"/><circle cx="1008" cy="95" r="3"/><circle cx="968" cy="158" r="2"/></g>
+  <text x="88" y="168" fill="#f8e8f7" font-family="serif" font-size="76" letter-spacing="9">VESPERWAKE</text>
+  <text x="93" y="210" fill="#d5b5dd" font-family="sans-serif" font-size="18" letter-spacing="5">THE MOON LEFT MEMORIES IN THE STONE</text>
+  <path d="M94 241H392" stroke="#a379b7" stroke-width="2"/>
+</svg>
