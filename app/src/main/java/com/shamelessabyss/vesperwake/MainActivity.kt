@@ -402,7 +402,7 @@ private data class Frame(val area: Area, val left: Int, val top: Int, val cells:
                          val upgraded: Boolean, val target: Dig?, val progress: Float,
                          val lights: LightField?, val biome: Biome, val warning: StrikeWarning?,
                          val resolve: Int, val exhausted: Boolean, val reaction: EncounterEvent, val survey: SurveyStep,
-                         val pins:List<Trailmark>, val route:TrailRoute?, val surveyLine:SurveyLine?, val camps:List<Dig>,val echo:EchoDiscovery?,val look:Look,val landmark:FieldLandmark?,val moths:List<MirrorMoth>)
+                         val pins:List<Trailmark>, val route:TrailRoute?, val surveyLine:SurveyLine?, val camps:List<Dig>,val echo:EchoDiscovery?,val look:Look,val landmark:FieldLandmark?,val moths:List<MirrorMoth>,val strata:StrataSlice?)
 
 private object WorldLane {
     // One ordered lane for every slot. Each Field retains its original slot and store.
@@ -487,6 +487,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private var reaction=EncounterEvent.NONE
     private var lastScore=Moonwake.QUIET
     private val skyline=SkylinePainter()
+    private val strataWindow=StrataWindow()
+    private val strataPainter=CaveStrataPainter()
     private var reactionUntil=0L
     private var saveNotice: String? = null
     private var allowSave = true
@@ -749,7 +751,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val mood=Moonwake.from(phase,weather)
         if(mood!=lastScore) { lastScore=mood; post { score(mood) } }
         latest = Frame(a,left,top,raster,x0,y0,g.x,g.y,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,phase,weather,animals,reach,g.ownsMossboundPick,dig,
-            if(required>0) g.miningProgress.toFloat()/required else 0f,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,journal.step,trailSnapshot,if(trailSnapshot.isEmpty()) null else trailmarks.route(g),surveyLine,camps,echoMark,camera,landmark,moths)
+            if(required>0) g.miningProgress.toFloat()/required else 0f,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,journal.step,trailSnapshot,if(trailSnapshot.isEmpty()) null else trailmarks.route(g),surveyLine,camps,echoMark,camera,landmark,moths,strataWindow.sample(g,left,a.cols))
     }
     fun applyProfile(profile:ControlProfile) {
         controlProfile=profile.normalized()
@@ -884,6 +886,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         c.drawCircle(width*.78f+.60f*u,height*.19f-.35f*u,1.60f*u,paint)
         artwork.stars(c,width,height,scale,(1.0-daylight*.76).toFloat())
         skyline.draw(c,width,height,if(p.biome==Biome.LANTERNFEN) BiomeSkyline.LANTERNFEN else BiomeSkyline.VITRIAL_STEPPE)
+        p.strata?.let { strataPainter.draw(c,it,mx+(p.left-cx).toFloat()*u,my-cy.toFloat()*u,u) }
         for(i in p.cells.indices) {
             val tile=p.cells[i]
             val wx=p.left+i%p.area.cols; val wy=p.top+i/p.area.cols
@@ -891,7 +894,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             val tx=mx+(p.left+i%p.area.cols-cx).toFloat()*u
             val ty=my+(p.top+i/p.area.cols-cy).toFloat()*u
             if(tile==0) {
-                if(wy>13) {
+                if(p.strata==null && wy>13) {
                     paint.color=0xc0161029.toInt()
                     c.drawRect(tx,ty,tx+u+1,ty+u+1,paint)
                 }

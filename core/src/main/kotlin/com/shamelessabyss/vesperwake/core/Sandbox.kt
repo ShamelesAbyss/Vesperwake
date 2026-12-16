@@ -116,6 +116,8 @@ class Sandbox(val seed: Long) {
         v = (v xor (v ushr 27)) * -7723592293110705685L
         return ((v xor (v ushr 31)).toInt() ushr 1)
     }
+    /** Immutable generated elevation; edits do not shift the geological datum. */
+    internal fun groundDatum(column:Int):Int = surface(column)
     private fun surface(x: Int): Int {
         val c = Math.floorDiv(x, 16); val offset = Math.floorMod(x, 16)
         val a = hash(c, 0, 7) % 9 - 4; val b = hash(c + 1, 0, 7) % 9 - 4
