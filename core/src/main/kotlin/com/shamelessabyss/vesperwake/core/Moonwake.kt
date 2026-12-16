@@ -1,0 +1,35 @@
+package com.shamelessabyss.vesperwake.core
+
+enum class Moonwake(val gain:Float) {
+    QUIET(0f), CLEAR_NIGHT(.26f), RAIN(.20f);
+    companion object {
+        fun from(phase:Double, weather:Weather):Moonwake = when {
+            phase !in 0.0..<1.0 -> QUIET
+            weather == Weather.RAIN -> RAIN
+            phase >= .55 && phase < .93 -> CLEAR_NIGHT
+            else -> QUIET
+        }
+    }
+}
+
+/** Original four-second modal loops. Carriers and modulation are phase-periodic. */
+object MoonwakeSynthesis {
+    const val SECONDS=4
+    const val FRAMES=Pcm22.RATE*SECONDS
+    private val rainPartial=doubleArrayOf(224.0,288.0,384.0,496.0,544.0,672.0)
+    private fun wave(hz:Double,t:Double)=StrictMath.sin(2.0*StrictMath.PI*hz*t)
+    private fun mod(hz:Double,t:Double)=StrictMath.cos(2.0*StrictMath.PI*hz*t)
+    internal fun signal(cue:Moonwake,t:Double):Double = when(cue) {
+        Moonwake.QUIET -> 0.0
+        Moonwake.CLEAR_NIGHT -> (.72+.24*mod(.25,t))*(.064*wave(55.0,t)+.052*wave(82.5,t)+.023*wave(165.0,t))+.026*wave(220.25,t)
+        Moonwake.RAIN -> {
+            var sparkle=0.0
+            for(f in rainPartial) sparkle+=wave(f+f/16,t)-wave(f-f/16,t)
+            (.56+.38*mod(.5,t))*(.036*wave(73.5,t)+.030*wave(110.25,t)+.015*wave(220.5,t)+.004*sparkle)
+        }
+    }
+    fun encode(cue:Moonwake):ByteArray {
+        require(cue!=Moonwake.QUIET)
+        return Pcm22.encode(FRAMES) { 32767*signal(cue,it.toDouble()/Pcm22.RATE) }
+    }
+}

@@ -17,7 +17,7 @@ fun checkWildlife() {
         val day=Sandbox(seed); val animals=Wildlife.nearby(day)
         check(animals.none { it.species==Species.GLASSBACK })
         animals.firstOrNull { it.x>=0 }?.let { flee=flee || Wildlife.nearby(near(day,it)).any { it.intent==Intent.FLEE } }
-        val night=patch(day) { b -> b.putLong(b.capacity()-12,Sandbox.DAY_TICKS*3/4) }
+        val night=patch(day) { b -> b.putLong(b.capacity()-13,Sandbox.DAY_TICKS*3/4) }
         val dark=Wildlife.nearby(night)
         check(dark.size<=Wildlife.MAX && dark.map { it.id }.distinct().size==dark.size)
         check(dark==Wildlife.nearby(Sandbox.decode(night.encode())))

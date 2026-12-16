@@ -13,13 +13,7 @@ object ChimeSynthesis {
         StrictMath.sin(2.0*StrictMath.PI*hz*t)*StrictMath.exp(-decay*t)
     fun encode(cue:GlassCue):ByteArray {
         val count=cue.frames
-        val data=ByteArray(44+count*2)
-        val b=ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN)
-        fun tag(s:String) { for(c in s) b.put(c.code.toByte()) }
-        tag("RIFF"); b.putInt(data.size-8); tag("WAVE")
-        tag("fmt "); b.putInt(16); b.putShort(1); b.putShort(1); b.putInt(RATE)
-        b.putInt(RATE*2); b.putShort(2); b.putShort(16); tag("data"); b.putInt(count*2)
-        for(i in 0 until count) {
+        return Pcm22.encode(count) { i ->
             val t=i.toDouble()/RATE
             val e=minOf(1.0,i/100.0,(count-1-i)/220.0)
             val sound=when(cue) {
@@ -27,8 +21,23 @@ object ChimeSynthesis {
                 GlassCue.LUMEN -> .23*wave(t,523.25,10.0)+.13*wave(t,783.99,17.0)+.09*wave(t,1046.50,23.0)
                 GlassCue.PLACE -> .31*wave(t,174.0,32.0)+.14*wave(t,261.0,54.0)+.07*wave(t,367.0,72.0)
             }
-            b.putShort((32767*e*sound).roundToInt().coerceIn(-32768,32767).toShort())
+            32767*e*sound
         }
+    }
+}
+
+internal object Pcm22 {
+    const val RATE=22_050
+    fun encode(count:Int,scaledSample:(Int)->Double):ByteArray {
+        require(count in 1..RATE*4)
+        val data=ByteArray(44+count*2)
+        val b=ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN)
+        fun tag(s:String) { for(c in s) b.put(c.code.toByte()) }
+        tag("RIFF"); b.putInt(data.size-8); tag("WAVE")
+        tag("fmt "); b.putInt(16); b.putShort(1); b.putShort(1); b.putInt(RATE)
+        b.putInt(RATE*2); b.putShort(2); b.putShort(16); tag("data"); b.putInt(count*2)
+        for(i in 0 until count)
+            b.putShort(scaledSample(i).roundToInt().coerceIn(-32768,32767).toShort())
         return data
     }
 }

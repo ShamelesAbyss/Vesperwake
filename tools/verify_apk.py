@@ -1,0 +1,100 @@
+#!/usr/bin/env python3
+"""Read-only qualification for standard Vesperwake APKs, not the preview renderer."""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import re
+import subprocess
+import zipfile
+
+PKG = "com.shamelessabyss.vesperwake"
+HEX = re.compile(r"[0-9a-fA-F]{64}\Z")
+PACKAGE = re.compile(r"^package: name='([^']+)' versionCode='([1-9][0-9]*)' versionName='([^'\r\n]+)'", re.M)
+SELF_PERMISSION = PKG + ".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+PERMISSION = re.compile(r"^uses-permission(?:-sdk-\d+)?: name='([^']+)'", re.M)
+CERT = re.compile(r"^Signer #\d+ certificate SHA-256 digest:\s*([0-9a-fA-F]{64})\s*$", re.M)
+PROBE = re.compile(r"(^|/)libvesper_(?:wsi|probe)\.so$")
+MAX_APK_BYTES = 64 * 1024 * 1024
+
+def enforce(condition, why):
+    if not condition:
+        raise ValueError(why)
+
+def run(tool, *args):
+    result = subprocess.run([str(tool), *map(str, args)], check=False,
+                            text=True, capture_output=True, timeout=45)
+    enforce(result.returncode == 0, f"{Path(tool).name} rejected the APK (exit {result.returncode})")
+    return result.stdout
+
+def inspect_text(badging, manifest, signature, kind, pinned=None):
+    package = PACKAGE.search(badging)
+    enforce(package and package.group(1) == PKG, "wrong Android package")
+    requested = PERMISSION.findall(badging)
+    enforce(all(name == SELF_PERMISSION for name in requested), "unexpected runtime or network permission")
+    if requested:
+        declared = re.findall(r"(?m)^    E: permission\b[^\n]*\n((?:      [^\n]+\n)+)", manifest)
+        enforce(any(f'"{SELF_PERMISSION}"' in block and
+                    re.search(r"android:protectionLevel[^\n]*\b0x2\s*$", block, re.M) for block in declared),
+                "AndroidX self permission must be app-defined and signature-protected")
+    enforce(not re.search(r"\b(?:WsiPreviewActivity|GenesisSmoke|WsiSmoke)\b", manifest), "experimental or test components bundled")
+    enforce("E: instrumentation" not in manifest, "instrumentation bundled with the game")
+    debuggable = "application-debuggable" in badging.splitlines()
+    enforce(debuggable == (kind == "debug"), f"{kind} declaration conflicts with manifest debuggability")
+    certificates = CERT.findall(signature)
+    enforce(len(certificates) == 1, "expected exactly one verified signing certificate")
+    certificate = certificates[0].lower()
+    if kind == "release":
+        enforce(pinned is not None and HEX.fullmatch(pinned), "release requires owner-pinned SHA-256 certificate")
+        enforce(pinned.lower() == certificate, "release signing certificate differs from owner pin")
+        enforce("Android Debug" not in signature, "debug signing identity cannot qualify as release")
+        enforce(not package.group(3).endswith("-dev"), "development version cannot qualify as release")
+    return {"package": package.group(1), "version_code": int(package.group(2)),
+            "version_name": package.group(3), "debuggable": debuggable, "certificate_sha256": certificate,
+            "requested_permissions": requested}
+
+def inspect_archive(apk):
+    enforce(apk.is_file() and not apk.is_symlink() and 0 < apk.stat().st_size <= MAX_APK_BYTES,
+            "APK unavailable or outside the bounded size policy")
+    with zipfile.ZipFile(apk) as archive:
+        entries = archive.infolist()
+        names = {entry.filename for entry in entries}
+        enforce(len(names) == len(entries), "duplicate ZIP paths")
+        enforce(len(entries) <= 20000 and sum(entry.file_size for entry in entries) <= 128 * 1024 * 1024,
+                "APK expansion exceeds the bounded size policy")
+        for name in names:
+            enforce(not (name.startswith("/") or "\\" in name or ".." in name.split("/")), "unsafe ZIP path")
+        enforce({"AndroidManifest.xml", "classes.dex"} <= names, "missing Android app payload")
+        enforce(not any(PROBE.search(name) for name in names), "optional Vulkan libraries in a standard APK")
+        enforce(archive.testzip() is None, "corrupt ZIP member")
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("apk", type=Path)
+    parser.add_argument("--build-tools", required=True, type=Path)
+    parser.add_argument("--kind", choices=["debug", "release"], required=True)
+    parser.add_argument("--owner-cert")
+    parser.add_argument("--result", type=Path)
+    params = parser.parse_args()
+    try:
+        full_path = params.apk.absolute()
+        inspect_archive(full_path)
+        aapt = params.build_tools / "aapt"
+        signer = params.build_tools / "apksigner"
+        out = inspect_text(run(aapt, "dump", "badging", full_path),
+                           run(aapt, "dump", "xmltree", full_path, "AndroidManifest.xml"),
+                           run(signer, "verify", "--print-certs", full_path),
+                           params.kind, params.owner_cert)
+        with full_path.open("rb") as file:
+            digest = hashlib.file_digest(file, "sha256").hexdigest()
+        out.update({"file": full_path.name, "sha256": digest, "bytes": full_path.stat().st_size,
+                    "distribution": params.kind, "installation_verified_by_this_check": False})
+        record = json.dumps(out, indent=2, sort_keys=True) + "\n"
+        if params.result is not None:
+            params.result.write_text(record, encoding="utf-8")
+        print(record, end="")
+    except (ValueError, OSError, subprocess.SubprocessError, zipfile.BadZipFile) as error:
+        parser.exit(1, f"APK rejected: {error}\n")
+
+if __name__ == "__main__":
+    main()

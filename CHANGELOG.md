@@ -1,5 +1,9 @@
 # Changelog
 
+### Survey trailmarks (development)
+
+- Mark safe footing, see the mark as a field flag, and remove it through Survey. The nearest reachable mark gets a flat walking hint within 16 tiles. Eight marks are kept per Field session; they are not part of world saves. A blocked, missing, or too-distant path never produces a direction.
+
 ## Unreleased · Ember Survey
 - Seeded coordinate-based terrain and fixed-tick movement, collision, excavation, placement, inventory, and checked saves.
 - Fieldwork crafting: press stone from earth and kindle additional lumen with moss, stone and an existing crystal.
@@ -7,5 +11,22 @@
 - Original Saltglass Surveyor art, clustered sky and seeded material marks; local Mosskippers and nocturnal Glassbacks; real cave/lumen landmarks.
 - Hinge-aware AndroidX safe-pane policy with adaptive controls and optional local diagnostics for frame callback pacing, thermal status and advertised Vulkan support. Physical fold testing pending.
 - Opt-in Glass Dusk sounds generated on-device, with bounded audio focus and three short cues.
+- Hold-to-mine material hardness and a craftable Mossbound Pick. Tools survive save v3; prior worlds load with the starter tool.
+- Lumen light travels through air and around openings, blocked by solid rock. Lanternfen and Vitrial Steppe differ in rain likelihood and moss recovery, not just color.
+- Optional Survey guide follows real actions; nocturnal Glassbacks can telegraph fixed strikes, which the player can dodge or stagger with Guard. Exhaustion is temporary, with no item loss.
+- Save recovery validates primary and legacy backup files before choosing one; ambiguous or corrupt originals remain read-only and are never overwritten.
 - Native Android viewport, local atomic persistence, adaptive screen bounds, and original procedural visuals.
 - First GitHub Actions compile, test, emulator smoke, and development artifact pipeline.
+
+### Genesis qualification candidate
+- New expeditions pick nearby natural walking ground without changing generated terrain. Restored worlds keep their saved location.
+- A hand-placed lumen near a roofed alcove reveals a nearby natural ore bearing. Mining the ore or taking away the light clears it. This is not a guaranteed route.
+- Android smoke testing now injects real touchscreen input at measured live control bounds and verifies rightward movement from the decoded save. Dialog labels and screenshots remain required.
+- Software Vulkan readback and Android capability probing are diagnostics; the game still renders through Canvas.
+
+### Mobile expedition candidate
+- Independent floating Move/Aim, aim-aware Use, accessible inventory cells, profile tuning, keyboard/controller mapping, and optional compact landscape.
+- Trail Camp can be built and restored as actual terrain. Rest only succeeds on solid footing after immediate danger clears.
+- Moonwake and Glass Rain respond to the actual world clock and weather. The Sound control remains off by default.
+- Original Lanternfen ridges and Vitrial Steppe spires and a field journal with live evidence.
+- APK qualification emits an independent signing and hash record. Compact and wide hosted Android smoke checks remain required.

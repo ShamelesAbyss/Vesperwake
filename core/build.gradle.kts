@@ -7,3 +7,17 @@ tasks.register<JavaExec>("checkSandbox") {
     mainClass.set("com.shamelessabyss.vesperwake.core.SandboxChecksKt")
 }
 tasks.check { dependsOn("checkSandbox") }
+
+tasks.register<JavaExec>("benchmarkSandbox") {
+    dependsOn(tasks.testClasses)
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass.set("com.shamelessabyss.vesperwake.core.SandboxBenchKt")
+    jvmArgs("-Xms256m", "-Xmx256m")
+}
+
+tasks.register<JavaExec>("benchmarkLightWindow") {
+    dependsOn(tasks.testClasses)
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass.set("com.shamelessabyss.vesperwake.core.BenchWindowKt")
+    jvmArgs("-Xms256m", "-Xmx256m")
+}

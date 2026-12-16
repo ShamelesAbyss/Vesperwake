@@ -4,9 +4,10 @@ import java.nio.ByteBuffer
 import java.util.zip.CRC32
 import kotlin.math.floor
 
+enum class MineResult { REJECTED, ALREADY_WORKED, WORKING, MINED }
 enum class Weather { CLEAR, RAIN }
 enum class Tile { AIR, MOSS, EARTH, STONE, LUMEN, BEDROCK }
-data class Input(val move: Int = 0, val jump: Boolean = false)
+data class Input(val move: Int = 0, val jump: Boolean = false, val moveAxis: Double = move.coerceIn(-1,1).toDouble())
 
 enum class Recipe(val output: Tile, val units: Int) {
     PRESS_STONE(Tile.STONE, 1), KINDLE_LUMEN(Tile.LUMEN, 2);
@@ -24,17 +25,36 @@ class Sandbox(val seed: Long) {
         const val MAX_EDITS = 8192
         const val DAY_TICKS = 14_400L
         const val WEATHER_TICKS = 1_800L
-        const val MAX_SAVE_LENGTH = 73 + 9 * MAX_EDITS
+        const val MAX_SAVE_LENGTH = 74 + 9 * MAX_EDITS
         private const val LIMIT = 1_000_000
         private const val MAGIC = 0x56535052
         private val tiles = Tile.entries
         private fun crc(bytes: ByteArray, length: Int) = CRC32().apply { update(bytes, 0, length) }.value.toInt()
+        /** New expeditions start on nearby natural footing. Decoded positions are never relocated. */
+        fun begin(seed: Long): Sandbox {
+            val world = Sandbox(seed)
+            for (width in 3 downTo 1) {
+                for (distance in 0..48) {
+                    for (direction in -1..1 step 2) {
+                        if (distance == 0 && direction == 1) continue
+                        val x = distance * direction
+                        val surface = world.surface(x)
+                        if ((x-width..x+width).all { world.surface(it) == surface }) {
+                            world.x = x + .5
+                            world.y = surface - 1.0
+                            return world
+                        }
+                    }
+                }
+            }
+            return world
+        }
         fun decode(bytes: ByteArray): Sandbox {
             require(bytes.size in 65..MAX_SAVE_LENGTH)
             val b = ByteBuffer.wrap(bytes)
             require(b.getInt(bytes.size - 4) == crc(bytes, bytes.size - 4))
             require(b.int == MAGIC)
-            val version = b.int; require(version == 1 || version == 2)
+            val version = b.int; require(version in 1..3)
             val world = Sandbox(b.long)
             world.x = b.double; world.y = b.double; world.vy = b.double
             val jump = b.get().toInt()
@@ -43,13 +63,17 @@ class Sandbox(val seed: Long) {
                 val count = b.int; require(count in 0..MAX_EDITS); world.inventory[i] = count
             }
             val n = b.int
-            require(n in 0..MAX_EDITS && bytes.size == (if (version == 1) 65 else 73) + n * 9)
+            require(n in 0..MAX_EDITS && bytes.size == (when(version) { 1 -> 65; 2 -> 73; else -> 74 }) + n * 9)
             repeat(n) {
                 val x = b.int; val y = b.int; val t = b.get().toInt()
                 require(world.editable(x, y) && t in 0..Tile.LUMEN.ordinal && world.natural(x, y) != tiles[t])
                 require(world.edits.put(world.key(x, y), tiles[t]) == null)
             }
-            if (version == 2) { world.clockTicks = b.long; require(world.clockTicks >= 0) }
+            if (version >= 2) { world.clockTicks = b.long; require(world.clockTicks >= 0) }
+            if (version >= 3) {
+                val owns = b.get().toInt(); require(owns in 0..1)
+                world.ownsMossboundPick = owns == 1
+            }
             require(world.x in (-LIMIT + .28)..(LIMIT - .28) && world.y in -96.0..128.0 && world.vy in -.30.. .42)
             require(!world.blocked(world.x, world.y))
             return world
@@ -68,11 +92,12 @@ class Sandbox(val seed: Long) {
         val episode = clockTicks / WEATHER_TICKS
         val mixed = (episode xor (episode ushr 32)).toInt()
         val region = Math.floorDiv(column, 96)
-        return if (hash(region, mixed, 0x57454154) % 5 < 2) Weather.RAIN else Weather.CLEAR
+        return if (RegionClimate.at(column).rainForRoll(hash(region, mixed, 0x57454154) % 5)) Weather.RAIN else Weather.CLEAR
     }
     private fun regrowMossInRain() {
         val center = floor(x).toInt()
         for (column in center - 12..center + 12) {
+            if(!RegionClimate.at(column).isGrowthTick(clockTicks)) continue
             val top = surface(column)
             val key = key(column, top)
             if (edits[key] != Tile.AIR || tile(column, top + 1) != Tile.EARTH || weatherAt(column) != Weather.RAIN) continue
@@ -110,6 +135,9 @@ class Sandbox(val seed: Long) {
     private fun key(x: Int, y: Int) = (x.toLong() shl 32) or (y.toLong() and 0xffffffffL)
     private fun editable(x: Int, y: Int) = x > -LIMIT && x < LIMIT && y in -96..127
     fun tile(x: Int, y: Int): Tile = edits[key(x, y)] ?: natural(x, y)
+    // Restoring already-natural ore does not create an artificial survey beacon.
+    internal fun isPlacedLumen(x: Int, y: Int): Boolean =
+        edits[key(x, y)] == Tile.LUMEN && natural(x, y) != Tile.LUMEN
     fun count(tile: Tile): Int = inventory[tile.ordinal]
     fun canCraft(recipe: Recipe): Boolean {
         for (i in Tile.MOSS.ordinal..Tile.LUMEN.ordinal) {
@@ -127,14 +155,69 @@ class Sandbox(val seed: Long) {
         inventory[recipe.output.ordinal] += recipe.units
         return true
     }
+    /** Builds a shelter atomically from the same materials used for ordinary construction. */
+    fun buildCamp(x0:Int,y0:Int):Boolean {
+        if(!reachable(x0,y0) || !reachable(x0+1,y0) || count(Tile.MOSS)==0 || count(Tile.STONE)==0) return false
+        for(col in x0..x0+1) {
+            if(tile(col,y0)!=Tile.AIR || natural(col,y0)!=Tile.AIR || !campFooting(col,y0+1)) return false
+            if(col+1>x-.28 && col<x+.28 && y0+1>y-.72 && y0<y+.72) return false
+        }
+        if(edits.size>MAX_EDITS-2) return false
+        edits[key(x0,y0)]=Tile.STONE; edits[key(x0+1,y0)]=Tile.MOSS
+        inventory[Tile.STONE.ordinal]--; inventory[Tile.MOSS.ordinal]--
+        terrainEpoch++
+        return true
+    }
+    private fun campFooting(tx:Int,ty:Int):Boolean =
+        editable(tx,ty) && tile(tx,ty)!=Tile.AIR
+    fun isCamp(tx:Int,ty:Int):Boolean = editable(tx,ty) && editable(tx+1,ty) &&
+        edits[key(tx,ty)]==Tile.STONE && edits[key(tx+1,ty)]==Tile.MOSS &&
+        natural(tx,ty)==Tile.AIR && natural(tx+1,ty)==Tile.AIR &&
+        campFooting(tx,ty+1) && campFooting(tx+1,ty+1)
+    fun canRestAtCamp(tx:Int,ty:Int):Boolean {
+        if(!isCamp(tx,ty) || !blocked(x,y+.04)) return false
+        val dx=x-(tx+1.0); val dy=y-(ty+.28)
+        return dx*dx+dy*dy<=9.0
+    }
     private fun blocked(px: Double, py: Double): Boolean {
         for (ty in floor(py-.72).toInt()..floor(py+.719999).toInt())
             for (tx in floor(px-.28).toInt()..floor(px+.279999).toInt())
                 if (tile(tx, ty) != Tile.AIR) return true
         return false
     }
+    /** Bounded non-mutating preview uses the same physics order as tick. */
+    internal fun assistedStep(rawAxis:Double):HopStep? {
+        if(!rawAxis.isFinite() || kotlin.math.abs(rawAxis)<.22 || jumpHeld || vy<0.0 || !blocked(x,y+.04)) return null
+        val axis=rawAxis.coerceIn(-1.0,1.0)
+        if(!blocked(x+axis*.11,y)) return null
+        val dir=if(axis>0) 1 else -1
+        val col=floor(x).toInt(); val stepCol=col+dir; val floorY=floor(y+.76).toInt()
+        if(tile(col,floorY)==Tile.AIR || tile(stepCol,floorY)==Tile.AIR ||
+            tile(stepCol,floorY-1)==Tile.AIR || tile(stepCol,floorY-2)!=Tile.AIR ||
+            tile(stepCol,floorY-3)!=Tile.AIR || tile(stepCol+dir,floorY-1)==Tile.AIR) return null
+        var px=x; var py=y; var velocity=0.0
+        repeat(38) { tick ->
+            val next=px+axis*.11
+            if(!blocked(next,py)) px=next
+            if(tick==0) velocity=-.30
+            velocity=(velocity+.018).coerceAtMost(.42)
+            repeat(4) {
+                val piece=velocity/4
+                if(!blocked(px,py+piece)) py+=piece
+                else if(piece<0.0) return null
+                else if(piece>0.0) {
+                    val land=floor(px).toInt(); val support=floor(py+.76).toInt()
+                    val ahead=(land-stepCol)*dir
+                    return if(ahead in 0..2 && support==floorY-1 && tile(land,support)!=Tile.AIR)
+                        HopStep(stepCol,floorY-1,dir) else null
+                }
+            }
+        }
+        return null
+    }
     fun tick(input: Input = Input()) {
-        val next = x + input.move.coerceIn(-1, 1) * .11
+        val axis=if(input.moveAxis.isFinite()) input.moveAxis.coerceIn(-1.0,1.0) else 0.0
+        val next = x + axis * .11
         if (!blocked(next, y)) x = next
         if (input.jump && !jumpHeld && blocked(x, y+.04)) vy = -.30
         jumpHeld = input.jump
@@ -152,11 +235,52 @@ class Sandbox(val seed: Long) {
     }
     private fun change(x: Int, y: Int, t: Tile): Boolean {
         val k = key(x, y)
-        if (t == natural(x, y)) { edits.remove(k); return true }
-        if (k !in edits && edits.size >= MAX_EDITS) return false
-        edits[k] = t; return true
+        val base = natural(x, y)
+        val previous = edits[k]
+        if ((previous ?: base) == t) return true
+        if (t == base) edits.remove(k)
+        else {
+            if (previous == null && edits.size >= MAX_EDITS) return false
+            edits[k] = t
+        }
+        terrainEpoch++
+        return true
     }
-    fun mine(x: Int, y: Int): Boolean {
+    var ownsMossboundPick=false; private set
+    private var miningX=0
+    private var miningY=0
+    private var miningTile=Tile.AIR
+    var miningProgress=0; private set
+    private var lastMiningTick=-1L
+    fun cancelMining() { miningProgress=0; miningTile=Tile.AIR }
+    fun requiredMiningTicks(t:Tile):Int=when(t) {
+        Tile.AIR,Tile.BEDROCK -> 0
+        Tile.MOSS -> 1
+        Tile.EARTH -> if(ownsMossboundPick) 3 else 5
+        Tile.STONE -> if(ownsMossboundPick) 7 else 15
+        Tile.LUMEN -> if(ownsMossboundPick) 10 else 22
+    }
+    fun workMine(x:Int,y:Int):MineResult {
+        if(!reachable(x,y)) { cancelMining(); return MineResult.REJECTED }
+        val t=tile(x,y)
+        val need=requiredMiningTicks(t)
+        if(need==0 || count(t)>=MAX_EDITS) { cancelMining(); return MineResult.REJECTED }
+        if(lastMiningTick==clockTicks) return MineResult.ALREADY_WORKED
+        if(miningX!=x || miningY!=y || miningTile!=t || lastMiningTick!=clockTicks-1L) cancelMining()
+        lastMiningTick=clockTicks; miningX=x; miningY=y; miningTile=t
+        miningProgress++
+        if(miningProgress<need) return MineResult.WORKING
+        cancelMining()
+        return if(mine(x,y)) MineResult.MINED else MineResult.REJECTED
+    }
+    fun craftMossboundPick():Boolean {
+        if(ownsMossboundPick || count(Tile.STONE)<2 || count(Tile.MOSS)<1) return false
+        inventory[Tile.STONE.ordinal]-=2; inventory[Tile.MOSS.ordinal]--
+        ownsMossboundPick=true
+        cancelMining()
+        return true
+    }
+    internal fun mine(x: Int, y: Int): Boolean {
         if (!reachable(x, y)) return false
         val t = tile(x, y)
         if (t == Tile.AIR || t == Tile.BEDROCK || count(t) >= MAX_EDITS || !change(x, y, Tile.AIR)) return false
@@ -169,13 +293,13 @@ class Sandbox(val seed: Long) {
         inventory[t.ordinal]--; return true
     }
     fun encode(): ByteArray {
-        val bytes = ByteArray(73 + 9 * edits.size)
+        val bytes = ByteArray(74 + 9 * edits.size)
         val b = ByteBuffer.wrap(bytes)
-        b.putInt(MAGIC).putInt(2).putLong(seed).putDouble(x).putDouble(y).putDouble(vy).put((if (jumpHeld) 1 else 0).toByte())
+        b.putInt(MAGIC).putInt(3).putLong(seed).putDouble(x).putDouble(y).putDouble(vy).put((if (jumpHeld) 1 else 0).toByte())
         for (i in Tile.MOSS.ordinal..Tile.LUMEN.ordinal) b.putInt(inventory[i])
         b.putInt(edits.size)
         for ((k, v) in edits.toSortedMap()) b.putInt((k shr 32).toInt()).putInt(k.toInt()).put(v.ordinal.toByte())
-        b.putLong(clockTicks)
+        b.putLong(clockTicks).put((if(ownsMossboundPick) 1 else 0).toByte())
         b.putInt(crc(bytes, b.position()))
         return bytes
     }

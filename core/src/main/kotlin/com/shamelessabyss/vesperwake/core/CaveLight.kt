@@ -1,0 +1,82 @@
+package com.shamelessabyss.vesperwake.core
+
+import kotlin.math.floor
+
+class LightField internal constructor(val left:Int,val top:Int,val width:Int,val height:Int,private val levels:ByteArray) {
+    fun at(x:Int,y:Int):Int {
+        val dx=x.toLong()-left; val dy=y.toLong()-top
+        if(dx<0 || dy<0 || dx>=width || dy>=height) return 0
+        return levels[dy.toInt()*width+dx.toInt()].toInt()
+    }
+}
+
+object CaveLight {
+    const val LUMEN=8
+    const val PLAYER=4
+    fun sample(world:Sandbox,left:Int,top:Int,width:Int,height:Int):LightField =
+        sampleTiles(left,top,width,height,floor(world.x).toInt(),floor(world.y).toInt(),world::tile)
+    internal fun sampleTiles(left:Int,top:Int,width:Int,height:Int,playerX:Int,playerY:Int,tile:(Int,Int)->Tile):LightField {
+        require(width in 1..96 && height in 1..64)
+        require(left>=Int.MIN_VALUE+LUMEN && left<=Int.MAX_VALUE-width-LUMEN)
+        require(top>=Int.MIN_VALUE+LUMEN && top<=Int.MAX_VALUE-height-LUMEN)
+        val w=width+2*LUMEN; val h=height+2*LUMEN
+        val light=ByteArray(w*h); val air=BooleanArray(w*h)
+        for(r in 0 until h) for(c in 0 until w) {
+            val x=left-LUMEN+c; val y=top-LUMEN+r
+            val t=tile(x,y); val i=r*w+c
+            air[i]=t==Tile.AIR
+            if(t==Tile.LUMEN) light[i]=LUMEN.toByte()
+            else if(air[i]&&x==playerX&&y==playerY) light[i]=PLAYER.toByte()
+        }
+        for(level in LUMEN downTo 2) for(r in 0 until h) for(c in 0 until w) {
+            val i=r*w+c
+            if(light[i].toInt()!=level) continue
+            val next=(level-1).toByte()
+            if(c>0 && air[i-1] && light[i-1]<next) light[i-1]=next
+            if(c+1<w && air[i+1] && light[i+1]<next) light[i+1]=next
+            if(r>0 && air[i-w] && light[i-w]<next) light[i-w]=next
+            if(r+1<h && air[i+w] && light[i+w]<next) light[i+w]=next
+        }
+        val crop=ByteArray(width*height)
+        for(row in 0 until height) {
+            val start=(row+LUMEN)*w+LUMEN
+            light.copyInto(crop,row*width,start,start+width)
+        }
+        return LightField(left,top,width,height,crop)
+    }
+}
+
+/** Simulation-thread cache, with no allocation on a repeat view. The world owns invalidation. */
+class CaveLightWindow {
+    private var field: LightField? = null
+    private var world: Sandbox? = null
+    private var epoch = -1L
+    private var playerX = 0
+    private var playerY = 0
+
+    fun sample(current: Sandbox, left: Int, top: Int, width: Int, height: Int): LightField {
+        val x = floor(current.x).toInt()
+        val y = floor(current.y).toInt()
+        val cached = field
+        if (current === world && epoch == current.terrainEpoch && x == playerX && y == playerY &&
+            cached != null && cached.left == left && cached.top == top &&
+            cached.width == width && cached.height == height) return cached
+        val output = CaveLight.sample(current, left, top, width, height)
+        world = current; epoch = current.terrainEpoch; playerX = x; playerY = y
+        field = output
+        return output
+    }
+}
+
+enum class Biome(val topColor:Int,val horizon:Int,val grain:Int,val rainThreshold:Int,val regrowTicks:Long) {
+    LANTERNFEN(0xff130f28.toInt(),0xff694b6b.toInt(),0x648e7593,3,60),
+    VITRIAL_STEPPE(0xff0c192d.toInt(),0xff416771.toInt(),0x657ab4bb,1,240);
+    fun rainForRoll(roll:Int)=roll in 0 until rainThreshold
+    fun isGrowthTick(tick:Long)=tick>0 && tick%regrowTicks==0L
+}
+object RegionClimate {
+    fun at(x:Int)=when(Math.floorMod(Math.floorDiv(x,96)+1,4)) {
+        0,1 -> Biome.LANTERNFEN
+        else -> Biome.VITRIAL_STEPPE
+    }
+}

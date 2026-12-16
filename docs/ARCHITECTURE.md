@@ -2,7 +2,7 @@
 
 The Android application owns touch, window insets, accessibility controls, lifecycle events, and private atomic save files. A single simulation thread owns mutable world state at 60 ticks/s. Render code consumes immutable viewport snapshots; interpolation works on the last two poses. Input has a bounded queue and the clock drops catch-up after four ticks, rather than stalling the UI indefinitely.
 
-The current generator samples coordinates from a seed on demand. Rendering never queries the whole world. Only changed tiles are serialized, sorted into a versioned snapshot with bounds, checksum and corruption validation. CRC detects accidental corruption, not malicious tampering. The first build has one save slot, a v1→v2 migration, and no import/export support. V2 appends the fixed-tick world clock before the checksum without changing terrain IDs.
+The current generator samples coordinates from a seed on demand. Rendering never queries the whole world. Only changed tiles are serialized, sorted into a versioned snapshot with bounds, checksum and corruption validation. CRC detects accidental corruption, not malicious tampering. The first build has one save slot, v1 and v2 backward reads into v3, and no import/export support. V2 appends the fixed-tick world clock before the checksum without changing terrain IDs. V3 adds one byte for tool ownership. Mining progress is transient; a simulation tick can do at most one unit of mining work.
 
 ## Rendering and language boundary
 
