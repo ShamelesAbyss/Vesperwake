@@ -9,6 +9,7 @@ internal class SurveyConfirmedTap(
     private val select:(Float)->Boolean,
 ) {
     private val gate=SurveyTapGate(slopPx)
+    fun cancel() = gate.cancel()
     /** Returns true only when an actual new sample is selected. Not a dispatch/consume flag. */
     fun observe(event:MotionEvent):Boolean {
         if(event.pointerCount!=1) { gate.cancel(); return false }

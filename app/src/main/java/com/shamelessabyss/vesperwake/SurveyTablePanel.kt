@@ -15,7 +15,7 @@ import com.shamelessabyss.vesperwake.core.SurveyColumnLayout
 import com.shamelessabyss.vesperwake.core.SurveyContour
 import com.shamelessabyss.vesperwake.core.SurveyTableExhibit
 
-/** Standalone read-only panel for developer/debug uses. Not connected to any launcher or save. */
+/** Read-only debug panel entered from the Journal; owns no world, save or gameplay input. */
 internal fun surveyTablePanel(context:Context,exhibit:SurveyTableExhibit=SurveyTableExhibit.read()):ScrollView {
     fun dp(n:Int)=(n*context.resources.displayMetrics.density+.5f).toInt()
     val root=LinearLayout(context).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(14),dp(12),dp(14),dp(18)) }
@@ -56,7 +56,7 @@ internal class SurveyExhibitView(context:Context,private val contour:SurveyConto
     private var tap:SurveyConfirmedTap?=null
 
     init {
-        isFocusable=true
+        isFocusable=false // Enabled only once there is a drawable specimen.
         importantForAccessibility=IMPORTANT_FOR_ACCESSIBILITY_NO // exact data is available through accessible native controls
     }
     fun select(slot:Int?) { if(selected!=slot) { selected=slot; invalidate() } }
@@ -71,6 +71,20 @@ internal class SurveyExhibitView(context:Context,private val contour:SurveyConto
         super.onMeasure(widthMeasureSpec,heightMeasureSpec)
         if(!SurveyColumnLayout.drawable(measuredWidth,measuredHeight,contour.columns)) setMeasuredDimension(measuredWidth,0) // Native text/controls remain.
     }
+    override fun onSizeChanged(w:Int,h:Int,oldw:Int,oldh:Int) {
+        super.onSizeChanged(w,h,oldw,oldh)
+        // A pointer anchored to the old pixels must not select a different column after resize.
+        tap?.cancel()
+        isFocusable=SurveyColumnLayout.drawable(w,h,contour.columns)
+    }
+    override fun onWindowFocusChanged(hasWindowFocus:Boolean) {
+        super.onWindowFocusChanged(hasWindowFocus)
+        if(!hasWindowFocus) tap?.cancel()
+    }
+    override fun onDetachedFromWindow() {
+        tap?.cancel()
+        super.onDetachedFromWindow()
+    }
     override fun onDraw(canvas:Canvas) {
         super.onDraw(canvas)
         if(!SurveyColumnLayout.drawable(width,height,contour.columns)) return
@@ -82,7 +96,7 @@ internal class SurveyExhibitView(context:Context,private val contour:SurveyConto
     }
     override fun onTouchEvent(event:MotionEvent):Boolean {
         val gate=tap ?: return false
-        if(!SurveyColumnLayout.drawable(width,height,contour.columns)) return false
+        if(!SurveyColumnLayout.drawable(width,height,contour.columns)) { gate.cancel(); return false }
         if(gate.observe(event)) performClick()
         // ScrollView may intercept a scroll and issue CANCEL; no parent interception is blocked.
         return true

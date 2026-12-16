@@ -18,3 +18,9 @@ two supported placements each used four naturally earned Stone and four
 Earth. One final jump returned to original moss at tick 582, with both the
 ore and harvested moss retained. This proves one planned round trip, not
 a general climb guarantee or human touch-input timing.
+
+A specimen resize invalidates any pointer anchored to the old geometry.
+A collapsed graph also loses keyboard focus while native text navigation
+remains available. This native assertion and a neutral-control resume
+check compile; a physical fold and hinge-aware modal placement have not
+been qualified.

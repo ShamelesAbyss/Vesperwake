@@ -805,6 +805,7 @@ class GenesisSmoke : Instrumentation() {
             val held=awaitClock("field modal pause"){it.paused && it.modalRevision>initial.modalRevision}
             dialogAction("Journal"); target("Field journal")
             dialogAction("Survey table"); target("Blueprint preview, not an active world")
+            runOnMainSync { checkSurveySpecimenGeometryForSmoke(checkNotNull(resumed)) }
             repeat(6) {
                 val now=proof.get()
                 check(now?.paused==true && now.tick==held.tick && now.modalRevision==held.modalRevision)
@@ -815,6 +816,9 @@ class GenesisSmoke : Instrumentation() {
             dismissDialog("Field journal","Jump")
             val resumed=awaitClock("one normal resume tick"){!it.paused && it.firstResumeAfter>=0}
             check(resumed.firstResumeBefore==held.tick && resumed.firstResumeAfter==held.tick+1)
+            requireRendered("Survey closed with neutral gameplay controls") {
+                it[4]>held.tick && it[6]==0.0 && it[7]==0.0 && it[8]==0.0
+            }
             checkpoint("read-only-blueprint-held-world-clock-through-native-entry")
         } finally { MenuClockProbe.detach(proof) }
     }
