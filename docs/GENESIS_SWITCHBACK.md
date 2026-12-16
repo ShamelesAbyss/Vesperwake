@@ -85,3 +85,35 @@ full missing amount can be pressed and requires more than one batch. It
 sets the shown quote; it does not submit a craft or affect other recipes.
 A separate Craft button still requires an explicit action and a valid
 worker-side recheck.
+
+### Checking the ground without scanning the same collision twice
+
+The observer only accepts a settled body whose left and right collision
+edges are in one column. If the already-read non-air footing is inside
+the exact integer interval used by the downwards collision probe, it
+already proves that the probe would hit. The old query remains the
+fallback outside that interval, preserving floating-point edge behavior.
+An independent reference compared 7,488 real fixed-tick poses from 13
+seeds, including 1,466 confirmed grounded poses, 4,520 with nonzero
+vertical velocity and 3,893 straddling a column boundary. These categories
+overlap. Every result and save matched; no physics rule changed.
+
+A separate host counter experiment used disposable Kotlin 2.1.21/JVM17
+copies. It incremented counters on entry to `tile`, `natural`, and
+`blocked`, leaving their prior logic intact. It reused the exact earned
+seed −117 fixture in `SwitchbackStepChecks`, ran four 31-steering + 30-idle
+legs, and reset the counters after arming. The sample called the observer
+twice per tick and required the second call to be inert. The six measured
+host figures are method entries, not time or physical frame rate:
+
+| 244 ticks | Tile lookups | Natural queries | Collision calls |
+| --- | ---: | ---: | ---: |
+| Same built save; observer unarmed | 2,950 | 2,808 | 1,222 |
+| Active observer, old full collision probe | 3,462 | 3,066 | 1,350 |
+| Active observer, known-solid interval check | 3,078 | 2,809 | 1,222 |
+
+Both active variants completed the same entry once and preserved exactly
+the same terminal save (body CRC32 488641673). An idle unarmed control
+and a deliberately once-per-tick invalid preview probe did not change
+between variants. Their counts do not imply Android's display callback
+frequency, visual frame pacing, or Tensor performance.

@@ -382,7 +382,12 @@ class Sandbox(val seed: Long) {
         val column=floor(x-.28).toInt()
         if(column!=floor(x+BODY_RIGHT_EDGE).toInt()) return Long.MIN_VALUE
         val row=floor(y+.72+.04).toInt()
-        if(tile(column,row)==Tile.AIR || !blocked(x,y+.04)) return Long.MIN_VALUE
+        if(tile(column,row)==Tile.AIR) return Long.MIN_VALUE
+        val probe=y+.04
+        // A known solid in the exact single-column collision interval already proves the hit.
+        // Keep the original full probe outside that interval, including rounding-edge poses.
+        if(row !in floor(probe-.72).toInt()..floor(probe+.719999).toInt() &&
+            !blocked(x,probe)) return Long.MIN_VALUE
         return key(column,row)
     }
 
