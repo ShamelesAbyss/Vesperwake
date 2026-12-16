@@ -4,6 +4,11 @@ serial=$(adb -e get-serialno | tr -d '\r')
 [[ "$serial" =~ ^emulator-[0-9]+$ ]]
 export ANDROID_SERIAL="$serial"
 pkg=com.shamelessabyss.vesperwake
+(cd evidence; sha256sum -c SHA256SUMS.txt)
+adb install -r evidence/Vesperwake-debug.apk
+adb install -r -t evidence/Vesperwake-instrumentation.apk
+adb shell input keyevent KEYCODE_WAKEUP
+adb shell wm dismiss-keyguard
 adb shell am start -W -a android.settings.SETTINGS
 adb shell am force-stop com.android.launcher3
 adb shell pm clear "$pkg" | grep -q Success

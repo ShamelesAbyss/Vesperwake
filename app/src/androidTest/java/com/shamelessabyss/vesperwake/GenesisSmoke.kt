@@ -150,9 +150,35 @@ class GenesisSmoke : Instrumentation() {
         error("Expected move=$move aim=$aim, actual description: $last")
     }
     private data class Thumb(val id:Int,val x:Float,val y:Float)
+    private data class DockSample(val surface:Rect,val trayTop:Int)
+    private fun waitForStableDock() {
+        val surface=descriptiveView("Vesperwake world")
+        val tray=descriptiveView("Vesperwake inventory hotbar")
+        var prior:DockSample?=null
+        var stableFrom=-1L
+        repeat(100) {
+            var current:DockSample?=null
+            runOnMainSync {
+                if(!surface.isAttachedToWindow || !surface.hasWindowFocus() || !tray.isShown) return@runOnMainSync
+                val pane=Rect(); val loc=IntArray(2)
+                if(surface.width<=1 || surface.height<=1 || !surface.getLocalVisibleRect(pane)) return@runOnMainSync
+                surface.getLocationOnScreen(loc); pane.offset(loc[0],loc[1])
+                tray.getLocationOnScreen(loc)
+                if(loc[1]>pane.top && loc[1]<pane.bottom && surface.rootWindowInsets!=null)
+                    current=DockSample(pane,loc[1])
+            }
+            val now=SystemClock.uptimeMillis()
+            if(current==null || current!=prior) stableFrom=now
+            else if(now-stableFrom>=1_500) { checkpoint("stable-thumb-dock"); return }
+            prior=current
+            SystemClock.sleep(70)
+        }
+        error("No stable focused world and toolbar geometry for touch injection")
+    }
     private fun dualThumbWalk() {
         repeat(2) { attempt ->
             button("Jump") // fixture must hold real window focus before a touch starts
+            waitForStableDock()
             try { dualThumbAttempt(); return }
             catch(failure:FocusInterruption) {
                 checkpoint("external-focus-or-layout-interruption-${attempt+1}")
@@ -586,6 +612,7 @@ class GenesisSmoke : Instrumentation() {
         try {
             touch("Craft"); dialogAction("The Bell Below:")
             val guard=button("Guard"); val use=button("Use")
+            waitForStableDock()
             val rect=fieldRect()
             val tray=descriptiveView("Vesperwake inventory hotbar")
             val loc=IntArray(2); runOnMainSync { tray.getLocationOnScreen(loc) }
