@@ -21,16 +21,21 @@ internal class ExternalControls(context:Context,private val update:(ExternalAxes
     private val handler=Handler(Looper.getMainLooper())
     private var owner:Int?=null
     private var joystick=ExternalAxes()
+    private val analogLease=ExternalAnalogLease()
     private var pad=0
     private var keyboard:Int?=null
     private var keys=0
     private val listener=object:InputManager.InputDeviceListener {
         override fun onInputDeviceAdded(id:Int)=Unit
-        override fun onInputDeviceChanged(id:Int)=remove(id)
-        override fun onInputDeviceRemoved(id:Int)=remove(id)
-        private fun remove(id:Int) {
+        override fun onInputDeviceChanged(id:Int)=release(id,removed=false)
+        override fun onInputDeviceRemoved(id:Int)=release(id,removed=true)
+        private fun release(id:Int,removed:Boolean) {
             val prior=using()
-            if(owner==id) { owner=null; joystick=ExternalAxes(); pad=0 }
+            if(removed) analogLease.forget(id)
+            if(owner==id) {
+                if(!removed) analogLease.revoke(id,joystick)
+                owner=null; joystick=ExternalAxes(); pad=0
+            }
             if(keyboard==id) { keyboard=null; keys=0 }
             publish()
             if(prior && !using()) use(false)
@@ -39,6 +44,7 @@ internal class ExternalControls(context:Context,private val update:(ExternalAxes
     fun start() { manager?.registerInputDeviceListener(listener,handler) }
     fun stop() { manager?.unregisterInputDeviceListener(listener); reset() }
     fun reset() {
+        owner?.let { analogLease.revoke(it,joystick) }
         owner=null; joystick=ExternalAxes(); pad=0; keys=0; keyboard=null
         clear(); publish()
     }
@@ -55,7 +61,6 @@ internal class ExternalControls(context:Context,private val update:(ExternalAxes
     fun motion(e:MotionEvent):Boolean {
         if(e.actionMasked!=MotionEvent.ACTION_MOVE || !e.isFromSource(InputDevice.SOURCE_JOYSTICK)) return false
         val device=e.device ?: return false
-        if(owner!=null && owner!=device.id) return true
         val x=axis(e,device,MotionEvent.AXIS_X).takeUnless{it==0.0} ?: axis(e,device,MotionEvent.AXIS_HAT_X)
         val matched=device.getMotionRange(MotionEvent.AXIS_RX,e.source)!=null && device.getMotionRange(MotionEvent.AXIS_RY,e.source)!=null
         val zx=if(matched) MotionEvent.AXIS_RX else MotionEvent.AXIS_Z
@@ -65,10 +70,15 @@ internal class ExternalControls(context:Context,private val update:(ExternalAxes
         var aimY=if(centered(zx)&&centered(zy)) axis(e,device,zy) else 0.0
         val mag=hypot(aimX,aimY)
         if(mag>1.0) { aimX/=mag; aimY/=mag }
-        joystick=ExternalAxes(x,aimX,aimY)
-        if(joystick!=ExternalAxes()) owner=device.id else if(pad==0) owner=null
-        publish()
+        onJoystickPacket(device.id,ExternalAxes(x,aimX,aimY))
         return true
+    }
+    /** Normalized packet boundary; buttons remain on their own key path. */
+    internal fun onJoystickPacket(deviceId:Int,axes:ExternalAxes) {
+        if(!analogLease.accept(deviceId,axes) || (owner!=null && owner!=deviceId)) return
+        joystick=axes
+        if(joystick!=ExternalAxes()) owner=deviceId else if(pad==0) owner=null
+        publish()
     }
     fun key(e:KeyEvent,buttonFocused:Boolean=false):Boolean {
         if(e.action!=KeyEvent.ACTION_DOWN && e.action!=KeyEvent.ACTION_UP) return false

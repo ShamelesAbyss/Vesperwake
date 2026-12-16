@@ -11,7 +11,8 @@ internal fun verifyExternalRepeatEvents(activity:Activity) {
     var axes=ExternalAxes()
     var startedUse=0
     var jumps=0
-    val controls=ExternalControls(activity,{ axes=it },{ jumps++ },{ held->if(held) startedUse++ },{})
+    var completedUse=0
+    val controls=ExternalControls(activity,{ axes=it },{ jumps++ },{ held->if(held) startedUse++ else completedUse++ },{})
     fun packet(key:Int,source:Int,repeat:Int=0):KeyEvent {
         val now=SystemClock.uptimeMillis()
         return KeyEvent(now,now,KeyEvent.ACTION_DOWN,key,repeat,0,KeyCharacterMap.VIRTUAL_KEYBOARD,0,0,source)
@@ -38,5 +39,41 @@ internal fun verifyExternalRepeatEvents(activity:Activity) {
     check(controls.key(packet(KeyEvent.KEYCODE_DPAD_RIGHT,pad)) && axes.move>0.0)
     check(controls.key(packet(KeyEvent.KEYCODE_BUTTON_R1,pad)) && startedUse==4)
     check(controls.key(packet(KeyEvent.KEYCODE_BUTTON_A,pad)) && jumps==1)
+    controls.reset()
+    val old=42
+    val fresh=43
+    val deflected=ExternalAxes(.8,-.6,.25)
+    // Normalized adapter packets, not synthetic proof of a physical joystick.
+    controls.onJoystickPacket(old,deflected)
+    check(axes==deflected)
+    controls.reset()
+    controls.onJoystickPacket(old,deflected)
+    controls.reset()
+    controls.onJoystickPacket(old,deflected.copy(move=0.0))
+    check(axes==ExternalAxes())
+    controls.onJoystickPacket(fresh,deflected)
+    check(axes==deflected)
+    controls.onJoystickPacket(old,ExternalAxes())
+    controls.onJoystickPacket(old,deflected.copy(move=-.9))
+    check(axes==deflected)
+    controls.onJoystickPacket(fresh,ExternalAxes())
+    controls.onJoystickPacket(old,deflected)
+    check(axes==deflected)
+    controls.reset()
+
+    val buttonPad=KeyCharacterMap.VIRTUAL_KEYBOARD
+    controls.onJoystickPacket(buttonPad,deflected)
+    controls.reset()
+    val beforeUse=startedUse
+    val beforeRelease=completedUse
+    check(controls.key(packet(KeyEvent.KEYCODE_BUTTON_R1,pad)) && startedUse==beforeUse+1)
+    controls.onJoystickPacket(buttonPad,deflected)
+    check(axes==ExternalAxes())
+    val now=SystemClock.uptimeMillis()
+    val up=KeyEvent(now,now,KeyEvent.ACTION_UP,KeyEvent.KEYCODE_BUTTON_R1,0,0,buttonPad,0,0,pad)
+    check(controls.key(up) && axes==ExternalAxes() && completedUse==beforeRelease+1)
+    controls.onJoystickPacket(buttonPad,ExternalAxes())
+    controls.onJoystickPacket(buttonPad,deflected)
+    check(axes==deflected)
     controls.reset()
 }

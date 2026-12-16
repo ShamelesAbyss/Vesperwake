@@ -220,7 +220,13 @@ class Sandbox(val seed: Long) {
     fun canRestAtCamp(tx:Int,ty:Int):Boolean {
         if(!isCamp(tx,ty) || !blocked(x,y+.04)) return false
         val dx=x-(tx+1.0); val dy=y-(ty+.28)
-        return dx*dx+dy*dy<=9.0
+        if(dx*dx+dy*dy>9.0) return false
+        // Recovery must occur on the accessible side of terrain, not through a wall or floor.
+        for(col in tx..tx+1) {
+            val hit=ToolRay.trace(x,y,col+.5-x,ty+.5-y,1.0,::tile).mine ?: continue
+            if(hit.y==ty && hit.x in tx..tx+1) return true
+        }
+        return false
     }
     private fun blocked(px: Double, py: Double): Boolean {
         for (ty in floor(py-.72).toInt()..floor(py+.719999).toInt())

@@ -53,6 +53,7 @@ fun main() {
     checkAutoHop()
     checkHotbar()
     checkCamp()
+    checkCampAccess()
     checkMoonwake()
     checkFieldJournal()
     checkBiomeSkyline()
