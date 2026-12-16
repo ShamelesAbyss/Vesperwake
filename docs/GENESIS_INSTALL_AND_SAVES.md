@@ -72,3 +72,11 @@ The far-east wall has a dedicated save round-trip regression: a legal analog
 position at the collision boundary reopens byte-for-byte, and positions that
 touch or cross bedrock are still refused. This changes neither the save
 format nor the wall's collision behavior.
+
+The host suite also exports an earned version 3 world while its player is
+mid-jump with the Mossbound Pick equipped. It imports a byte-identical copy
+into a vacant slot and compares 62 live ticks against the uninterrupted
+world. The held jump lands without immediately retriggering, and the same
+Stone tile takes seven work ticks in both worlds. The donor, unrelated sibling,
+and imported on-disk checkpoint stay untouched during the comparison. This
+tests the game’s save layer, not Android's document-picker behavior.

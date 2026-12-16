@@ -150,6 +150,7 @@ fun main() {
     checkPortableWorldSaveInput()
     checkPortableWorldSaveOutput()
     checkPortableDonorRecipientRoundTrip()
+    checkPortableMossboundJumpReplay()
     checkWorkshopQuantityFocus()
     checkRecoveredPickProjection()
     println("512 seeds passed deterministic terrain, boundaries, jump, mining, placement, replay and corruption checks")
