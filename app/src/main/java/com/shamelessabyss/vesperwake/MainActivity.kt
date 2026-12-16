@@ -1014,11 +1014,11 @@ class MainActivity : Activity() {
         applyControlProfile()
     }
     override fun dispatchGenericMotionEvent(event:MotionEvent):Boolean {
-        if(::hardware.isInitialized && dialog==null && hasWindowFocus() && hardware.motion(event)) return true
+        if(::hardware.isInitialized && dialog==null && hasWindowFocus() && field.isShown && hardware.motion(event)) return true
         return super.dispatchGenericMotionEvent(event)
     }
     override fun dispatchKeyEvent(event:KeyEvent):Boolean {
-        if(::hardware.isInitialized && dialog==null && hasWindowFocus() && hardware.key(event,currentFocus is Button)) return true
+        if(::hardware.isInitialized && dialog==null && hasWindowFocus() && field.isShown && hardware.key(event,currentFocus is Button)) return true
         return super.dispatchKeyEvent(event)
     }
     override fun onStart() { super.onStart(); posture.start(); hardware.start() }

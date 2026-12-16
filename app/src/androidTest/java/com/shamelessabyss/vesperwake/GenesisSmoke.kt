@@ -2019,8 +2019,35 @@ class GenesisSmoke : Instrumentation() {
         }
     }
 
+    private fun verifyHiddenFoldPaneRejectsFreshKeys() {
+        val game=checkNotNull(resumed)
+        val surface=descriptiveView("Vesperwake world")
+        val pane=surface.parent as View
+        val started=SystemClock.uptimeMillis()
+        fun key(code:Int,action:Int)=KeyEvent(started,SystemClock.uptimeMillis(),action,code,0,0,
+            KeyCharacterMap.VIRTUAL_KEYBOARD,0,0,InputDevice.SOURCE_KEYBOARD)
+        runOnMainSync {
+            check(game.hasWindowFocus() && surface.isShown && pane.visibility==View.VISIBLE)
+            try {
+                // Same actual parent visibility set by FoldLayout when there is no safe pane.
+                // Synthetic visibility, not a physical hinge/posture event.
+                pane.visibility=View.INVISIBLE
+                check(game.hasWindowFocus() && !surface.isShown)
+                for(code in listOf(KeyEvent.KEYCODE_D,KeyEvent.KEYCODE_E)) {
+                    check(!game.dispatchKeyEvent(key(code,KeyEvent.ACTION_DOWN))) { "Hidden field captured key $code" }
+                    check(!game.dispatchKeyEvent(key(code,KeyEvent.ACTION_UP)))
+                }
+            } finally { pane.visibility=View.VISIBLE }
+            check(surface.isShown && game.hasWindowFocus())
+            check(game.dispatchKeyEvent(key(KeyEvent.KEYCODE_D,KeyEvent.ACTION_DOWN)))
+            check(game.dispatchKeyEvent(key(KeyEvent.KEYCODE_D,KeyEvent.ACTION_UP)))
+        }
+        checkpoint("native-key-dispatch-ignores-hidden-play-pane-and-resumes-when-visible")
+    }
+
     private fun verifyKeyLeaseAfterMenu() {
         launch(); button("Jump"); waitForStableDock()
+        verifyHiddenFoldPaneRejectsFreshKeys()
         runOnMainSync { verifyExternalRepeatEvents(checkNotNull(resumed)) }
         verifySpaceActivatesFocusedTool()
         val downAt=SystemClock.uptimeMillis()
