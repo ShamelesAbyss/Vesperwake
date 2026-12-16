@@ -1366,6 +1366,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         if(open) resetControl()
     }
     private var savedAt = 0L
+    private val wildlifeSnapshot=WildlifeSnapshotCache()
     private var lastWildlife = Long.MIN_VALUE
     private var lastReach = Long.MIN_VALUE
     private var animals: List<Sighting> = emptyList()
@@ -1840,7 +1841,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 else autoHop.request(g,axis,usedTool)
             g.tick(Input(jump=manual||assisted,moveAxis=axis))
             if(lastWildlife==Long.MIN_VALUE || g.clockTicks-lastWildlife>=12 || changed) {
-                animals=Wildlife.nearby(g); lastWildlife=g.clockTicks
+                animals=wildlifeSnapshot.read(g); lastWildlife=g.clockTicks
             }
             trailRequests.poll()?.let { id ->
                 val label=if(id==0) trailmarks.place(g)?.let { "Trailmark ${it.id} placed" }
@@ -1967,7 +1968,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     }
                 } else {
                     val anchor=if(target!=null && g.isCamp(target.x,target.y)) target.x else (target?.x ?: 0)-1
-                    val local=if(target!=null) Wildlife.nearby(g) else emptyList()
+                    val local=if(target!=null) wildlifeSnapshot.read(g) else emptyList()
                     if(target!=null && encounter.canPauseAtCamp(g,anchor,target.y,local)) {
                         val recovered=encounter.restAtCamp(g,anchor,target.y,local)
                         if(recovered) { reaction=EncounterEvent.RECOVERED; reactionUntil=g.clockTicks+100 }
@@ -2060,7 +2061,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         if (savedAt == 0L) savedAt = now
         if (now - savedAt >= 15_000_000_000L) { save(); savedAt = now }
         if (lastWildlife == Long.MIN_VALUE || g.clockTicks-lastWildlife>=12 || changed) {
-            animals=Wildlife.nearby(g); lastWildlife=g.clockTicks
+            animals=wildlifeSnapshot.read(g); lastWildlife=g.clockTicks
         }
         if (lastReach == Long.MIN_VALUE || g.clockTicks-lastReach>=60 || changed) {
             reach=g.listeningReach(floor(g.x).toInt(),floor(g.y).toInt()); lastReach=g.clockTicks

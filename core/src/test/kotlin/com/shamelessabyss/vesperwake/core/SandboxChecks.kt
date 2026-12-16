@@ -35,6 +35,7 @@ fun main() {
     checkNaturalLumenPlacementDistinction()
     checkEnvironment()
     checkWildlife()
+    checkWildlifeExactSnapshotCache()
     checkWildlifeGroundColumnParity()
     checkViewport()
     checkDrawWallSamples()

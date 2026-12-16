@@ -3,7 +3,10 @@ package com.shamelessabyss.vesperwake
 import android.app.Instrumentation
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.content.Context
+import android.os.SystemClock
 import android.view.ContextThemeWrapper
+import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -71,5 +74,69 @@ internal fun Instrumentation.qualifySurveyPanelNative() {
                 check(status.text.contains("Column -256"))
             }
         }
+        verifySurveyParentScroll(ctx)
     }
+}
+
+/** A real detached ScrollView owns intercepted gestures; direct child taps alone cannot prove it. */
+private fun verifySurveyParentScroll(context:Context) {
+    val panel=surveyTablePanel(context)
+    val density=context.resources.displayMetrics.density
+    val width=(400*density).roundToInt()
+    val height=(205*density).roundToInt()
+    panel.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY),
+        View.MeasureSpec.makeMeasureSpec(height,View.MeasureSpec.EXACTLY))
+    panel.layout(0,0,panel.measuredWidth,panel.measuredHeight)
+    val body=panel.getChildAt(0) as ViewGroup
+    val children=(0 until body.childCount).map(body::getChildAt)
+    val contour=children.filterIsInstance<SurveyExhibitView>().single()
+    val status=children.filterIsInstance<TextView>().single {
+        it.accessibilityLiveRegion==View.ACCESSIBILITY_LIVE_REGION_POLITE
+    }
+    check(contour.isFocusable && contour.height>0)
+    val initialText=status.text.toString()
+    fun locatePlot() {
+        panel.scrollTo(0,(body.top+contour.top-(20*density).roundToInt()).coerceAtLeast(0))
+    }
+    locatePlot()
+    val before=panel.scrollY
+    check(before>0)
+    var downs=0
+    var cancellations=0
+    contour.setOnTouchListener { _,event ->
+        when(event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> downs++
+            MotionEvent.ACTION_CANCEL -> cancellations++
+        }
+        false // Observe real routing, never consume it.
+    }
+    val inset=SurveyColumnLayout.inset(contour.width,contour.height)
+    val x=body.left+contour.left+inset+(contour.width-2*inset)*.5f/48f
+    fun plotY()=body.top+contour.top-panel.scrollY+contour.height*.63f
+    fun send(down:Long,elapsed:Long,action:Int,y:Float) {
+        val e=MotionEvent.obtain(down,down+elapsed,action,x,y,0).apply {
+            source=InputDevice.SOURCE_TOUCHSCREEN
+        }
+        try { check(panel.dispatchTouchEvent(e)) } finally { e.recycle() }
+    }
+    val y=plotY()
+    val middle=y-45*density
+    val end=y-80*density
+    check(y in 0f..height.toFloat() && end>=0)
+    val base=(SystemClock.uptimeMillis()-1_000L).coerceAtLeast(0)
+    send(base,0,MotionEvent.ACTION_DOWN,y)
+    send(base,30,MotionEvent.ACTION_MOVE,middle)
+    send(base,50,MotionEvent.ACTION_MOVE,end)
+    // Stay still before lifting so the positive control cannot be captured by a fling.
+    send(base,700,MotionEvent.ACTION_MOVE,end)
+    send(base,1_000,MotionEvent.ACTION_UP,end)
+    check(downs==1 && cancellations==1 && panel.scrollY>before) {
+        "Expected ScrollView ownership: downs=$downs cancels=$cancellations scrollY=${panel.scrollY} before=$before"
+    }
+    check(status.text.toString()==initialText) { "A scroll changed the sampled column" }
+    locatePlot()
+    val fresh=SystemClock.uptimeMillis()
+    send(fresh,0,MotionEvent.ACTION_DOWN,plotY())
+    send(fresh,0,MotionEvent.ACTION_UP,plotY())
+    check(downs==2 && cancellations==1 && status.text.contains("Column -256"))
 }

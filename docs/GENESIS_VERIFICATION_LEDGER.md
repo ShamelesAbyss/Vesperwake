@@ -116,3 +116,18 @@ python3 tools/verify_tiny_gallery_svg.py /tmp/tiny-gallery-witness.svg
 Use a new output path: the generator refuses to overwrite an existing SVG.
 The checked 598×626 PNG is SHA-256
 `ff0cf7e4baaae44bb67ca6358762c6e1da0379819f809df364d5e16a2e7893b4`.
+
+### Later local checks
+
+- Exact wildlife samples can be reused only for the same world instance,
+  tick, terrain epoch and player pose. The simulation still chooses when to
+  refresh. A controlled duplicate-reader trace produced identical lists for
+  all 390 reference reads and needed 195 sampled evaluations. A real same-tick
+  terrain placement changed a Mosskipper sighting and caused an immediate
+  cache miss. This does not measure app-level cache hit rate or mobile speed.
+- The developer Survey Table includes detached Android regressions for
+  keyboard-focus handoff at the first and last samples and for parent
+  ScrollView interception. A drag must scroll rather than select a cell,
+  then a distinct tap must still select the expected sample. These native
+  tests have compiled; their runtime assertions have not been executed
+  on Android.
