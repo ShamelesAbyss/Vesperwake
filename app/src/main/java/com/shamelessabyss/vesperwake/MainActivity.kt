@@ -931,6 +931,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private var reactionUntil=0L
     private var saveNotice: String? = null
     private var mineNotice:String?=null
+    private val capacityNotice=MiningCapacityNotice()
     private var seamFace:Dig?=null
     private var seamOre:SeamProspect?=null
     private var seamUntil=0L
@@ -1402,7 +1403,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 val outcome=g.workMine(aim.x,aim.y)
                 mineNotice=when(outcome) {
                     MineResult.EDIT_LIMIT -> "Terrain journal full. Remove a placed block or restore a mined tile."
-                    MineResult.STOCK_LIMIT -> "This material stack is full. Use or place some first."
+                    MineResult.STOCK_LIMIT -> capacityNotice.read(g,was)
                     else -> null
                 }
                 if(outcome==MineResult.MINED) {

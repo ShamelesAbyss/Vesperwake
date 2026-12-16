@@ -44,6 +44,7 @@ fun main() {
     checkCaveLightRasterParity()
     checkCraftReceipts()
     checkKindleLampRecoveryAtCap()
+    checkMiningCapacityRemedy()
     checkFenWeatherSeam()
     checkEncounter()
     checkRecovery()
