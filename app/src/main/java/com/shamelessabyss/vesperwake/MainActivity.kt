@@ -1283,7 +1283,7 @@ internal data class DrawnBuildPreview(val material:Tile,val x:Int?,val y:Int?,va
 private data class Frame(val area: Area, val left: Int, val top: Int, val rasterEpoch:Long, val terrainRaster:FrameTerrainRaster, val cells: IntArray, val index:RasterIndex, val oreAppearance:ByteArray, val wetLampTiles:IntArray,
                          val x0: Double, val y0: Double, val x: Double, val y: Double,
                          val time: Long, val earth: Int, val lumen: Int, val moss: Int, val stone: Int, val saveNotice: String?,
-                         val clockTicks: Long, val day: Double, val weather: Weather,val rainWindow:RainWindow,
+                         val clockTicks: Long, val day: Double, val weather: Weather,val rainWindow:RainWindow,val shelter:RainShelterStatus,
                          val animals: List<Sighting>, val animalMotion:MosskipperMotion.Frame,
                          val wildlifeMenu:Long,val wildlifeViewport:Long,val wildlifeLifecycle:Long,val reach: ListeningReach?,
                          val upgraded: Boolean, val target: Dig?, val build:BuildPreview?, val committedBuild:BuildCommitNotice?, val progress: Float,
@@ -1523,6 +1523,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private var reaction=EncounterEvent.NONE
     private var lastScore=Moonwake.QUIET
     private val rainShelter=RainShelterProbe()
+    private val shelterSurvey=RainShelterSurvey()
     private val rainScoreStability=ShelterScoreStability()
     private val skyline=SkylinePainter()
     private val moon=MoonCrescentPainter()
@@ -1751,7 +1752,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             val columns=if(front.distance==1) "column" else "columns"
             "\nOutside: $weather ${front.distance} map $columns ${front.direction.label}. Roofs can block rain."
         }.orEmpty()
-        return "$hint\n\n$direction\nTrailmarks are kept for this play session.$bearing$discovery$weatherFront\nLeave a way back up. Short on steps after a fall? Look for a reachable sidewall before digging deeper."
+        val holding=(frame?.shelter ?: RainShelterStatus.NOT_READY).text
+        return "$hint\n\n$direction\nTrailmarks are kept for this play session.$bearing$discovery\n$holding$weatherFront\nLeave a way back up. Short on steps after a fall? Look for a reachable sidewall before digging deeper."
     }
     fun diagnostics():String {
         val thermal=quality.rawStatus
@@ -2163,8 +2165,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             lightKept.observeTravel(g)
             publishLightKept()
             val scoreX=floor(g.x).toInt()
+            val scoreY=floor(g.y).toInt()
             val weatherHere=g.weatherAt(scoreX)
-            val sheltered=weatherHere==Weather.RAIN && rainShelter.sheltered(g,scoreX,floor(g.y).toInt())
+            val sheltered=weatherHere==Weather.RAIN && rainShelter.sheltered(g,scoreX,scoreY)
+            shelterSurvey.record(g,scoreX,scoreY,weatherHere,sheltered)
             val proposedScore=Moonwake.atColumn(g.dayPhase,weatherHere,scoreX,sheltered)
             val admittedScore=rainScoreStability.observe(g.clockTicks,proposedScore)
             if(switchbackJournal.observe(g)) {
@@ -2302,7 +2306,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             buildCommitNotice=null
         if(mineReceipt?.label(g.clockTicks,controlsGeneration,buildModeRevision)==null)
             mineReceipt=null
-        latest = Frame(a,left,top,rasterEpoch,terrainRaster,raster,rasterIndex,oreAppearance,wetLampTiles,x0,y0,g.x,g.y,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,phase,weather,rainWindow,animals,animalMotion,gate.revision,viewport.revision,motionLifecycle,reach,g.ownsMossboundPick,dig,building,buildCommitNotice,
+        latest = Frame(a,left,top,rasterEpoch,terrainRaster,raster,rasterIndex,oreAppearance,wetLampTiles,x0,y0,g.x,g.y,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,phase,weather,rainWindow,shelterSurvey.statusAt(g,sx,sy),animals,animalMotion,gate.revision,viewport.revision,motionLifecycle,reach,g.ownsMossboundPick,dig,building,buildCommitNotice,
             miningFraction,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,g.currentSurveyStep(),selected,trailSnapshot,refreshTrailSurvey(g).route,surveyLine,camps,echoMark,camera,landmark,moths,strataWindow.sample(g,left,a.cols),twoLights.page,mineNotice,mineReceipt,mineFocus,seamFace,bellBelow.view.takeIf { bellBelow.active || g.clockTicks<bellNoticeUntil },wisps.list(),holdPreview,stepPreview,lastStepCommit)
     }
     fun applyProfile(profile:ControlProfile) {

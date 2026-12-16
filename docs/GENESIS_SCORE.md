@@ -55,3 +55,19 @@ play session. It records observed travel and terrain, not whether a person
 heard the score. Muting is not a penalty or a requirement. An unfinished
 attempt resets on rain, daylight, a missing observed tick, or world
 replacement. The route grants no item and does not change the save format.
+
+### Read the same roof the score uses
+
+Survey now reports dry, raining and exposed, or raining with overhead
+terrain shelter. The panel reuses the exact weather/roof observation
+already sampled for sound. It does not run a second sky query, infer a
+forecast, or imply that a lamp or camp creates shelter or stops a strike.
+It says the reading is not ready if the player cell, terrain revision,
+world or fixed tick no longer matches the sample.
+
+On actual seed 6, the existing earned route verified cover, exposure
+one column away, and cover again in the same rain episode. Removing the
+roof made the stale reading invalid at the same tick. A fresh read then
+reported exposure; later clear weather was reported as dry. Copied
+world, wrong cell and advanced-tick samples were rejected. This is a host
+test and a packaged Android test, not an emulator or phone run.

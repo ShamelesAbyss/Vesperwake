@@ -1353,6 +1353,9 @@ class GenesisSmoke : Instrumentation() {
             markHere()
             touch("Survey")
             target("You’re standing at trailmark 1.") // Exact settled center of pristine seed-two spawn.
+            val weatherLabels=com.shamelessabyss.vesperwake.core.RainShelterStatus.entries
+                .filter { it!=com.shamelessabyss.vesperwake.core.RainShelterStatus.NOT_READY }
+            check(weatherLabels.count { find(it.text)!=null }==1) // One actual current spot reading.
             dismissDialog("A Light to Come Back To","Jump")
             moveUntil(KeyEvent.KEYCODE_D,"walked a few tiles east") { it in 3.0..3.85 }
             markHere()
