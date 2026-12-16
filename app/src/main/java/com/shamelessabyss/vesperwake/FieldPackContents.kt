@@ -27,12 +27,15 @@ internal class FieldPackContents(context:Context,pack:FieldPack,tracked:RecipeTr
         setPadding(dp(14),dp(4),dp(14),dp(12))
         if(tracked!=null) trackedRecipe(tracked)
         section(FieldPack.MATERIALS)
-        if(onInspect!=null) addView(Button(context).apply {
-            text="Inspect materials"
-            isAllCaps=false
-            FieldworkSkin.craftButton(this)
-            setOnClickListener { onInspect() }
-        })
+        if(onInspect!=null) {
+            addView(Button(context).apply {
+                text="Inspect materials"
+                isAllCaps=false
+                FieldworkSkin.craftButton(this)
+                setOnClickListener { onInspect() }
+            })
+            addView(label("Browse all four materials, even with an empty pack. Your inventory stays unchanged.",13f,soft))
+        }
         if(pack.materials.isEmpty()) addView(label(FieldPack.EMPTY,14f,soft))
         for(item in pack.materials) addView(row(item.glyph,item.count.toString(),item.note,item.spoken,item.selected))
         section(FieldPack.TOOLS)

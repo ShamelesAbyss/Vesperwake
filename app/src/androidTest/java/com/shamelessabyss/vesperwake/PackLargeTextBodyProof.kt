@@ -70,6 +70,9 @@ internal fun Instrumentation.qualifyPackLargeTextBody() {
         check(browse.height>=dp(48))
         check(effectiveLabels(emptyScroll).count { it=="Inspect materials" }==1)
         check(effectiveLabels(emptyScroll).none { it.contains("Equip",ignoreCase=true) })
+        check(effectiveLabels(emptyScroll).count {
+            it=="Browse all four materials, even with an empty pack. Your inventory stays unchanged."
+        }==1)
         check(browse.performClick() && browseRequests==1)
         check(emptyViews.filterIsInstance<TextView>().count{it.text==FieldPack.EMPTY}==1)
 

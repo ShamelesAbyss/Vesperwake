@@ -1197,22 +1197,29 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             }
             val craft=synchronized(craftGate) {
                 if(!active || menuGate!==gate || gate.open) null else recipes.removeFirstOrNull()?.let { request ->
-                    val recipe=when(request.plan) {
-                        BackpackCatalog.Plan.PRESS_STONE->Recipe.PRESS_STONE
-                        BackpackCatalog.Plan.KINDLE_LUMEN->Recipe.KINDLE_LUMEN
-                        BackpackCatalog.Plan.MOSSBOUND_PICK->null
+                    if(encounter.isExhausted) {
+                        "Too exhausted to craft. Nothing was spent." to false
+                    } else when(val result=g.craftWithResult(request.plan,request.amount)) {
+                        is CraftResult.Crafted -> {
+                            val label=when(result.plan) {
+                                BackpackCatalog.Plan.KINDLE_LUMEN -> "Kindled ${result.amount} net Lumen"
+                                BackpackCatalog.Plan.PRESS_STONE -> if(result.amount==1) "Crafted Stone"
+                                    else "Crafted ${result.amount} Stone"
+                                BackpackCatalog.Plan.MOSSBOUND_PICK -> "Crafted Mossbound Pick"
+                            }
+                            label to true
+                        }
+                        is CraftResult.Rejected -> {
+                            val reason=when(result.reason) {
+                                CraftDenial.MISSING_INGREDIENTS -> "Not enough carried materials for that quantity."
+                                CraftDenial.OUTPUT_STACK_FULL -> "Not enough room in the output stack for that quantity."
+                                CraftDenial.ALREADY_OWNED -> "You already have a Mossbound Pick."
+                                CraftDenial.INVALID_QUANTITY -> "That recipe does not allow this quantity."
+                                CraftDenial.UNAVAILABLE -> "That craft is no longer available."
+                            }
+                            "$reason Nothing was spent." to false
+                        }
                     }
-                    // Sandbox rechecks live capacity and applies the exact batch or no mutation.
-                    val done=!encounter.isExhausted && if(recipe!=null) g.craft(recipe,request.amount)
-                        else request.amount==1 && g.craftMossboundPick()
-                    val label=when {
-                        !done -> "Craft not available at this quantity; nothing was spent"
-                        recipe==Recipe.KINDLE_LUMEN -> "Kindled ${request.amount} net Lumen"
-                        recipe==Recipe.PRESS_STONE && request.amount>1 -> "Crafted ${request.amount} Stone"
-                        recipe==Recipe.PRESS_STONE -> "Crafted Stone"
-                        else -> "Crafted Mossbound Pick"
-                    }
-                    label to done
                 }
             }
             craft?.let { (label,done) -> post {

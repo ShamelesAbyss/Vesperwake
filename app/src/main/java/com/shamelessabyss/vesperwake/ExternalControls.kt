@@ -85,6 +85,8 @@ internal class ExternalControls(context:Context,private val update:(ExternalAxes
             }
             if(owner!=null && owner!=e.deviceId) return true
             if(!down && owner==null) return true
+            // A repeat can continue an owned key, but cannot relatch one cleared by a transition.
+            if(down && e.repeatCount>0 && (pad and bit)==0) return true
             if(down) owner=e.deviceId
             jumpNow=bit==8 && down && (pad and bit)==0 && e.repeatCount==0
             pad=if(down) pad or bit else pad and bit.inv()
@@ -98,6 +100,7 @@ internal class ExternalControls(context:Context,private val update:(ExternalAxes
             }
             if(keyboard!=null && keyboard!=e.deviceId) return true
             if(!down && keyboard==null) return false
+            if(down && e.repeatCount>0 && (keys and bit)==0) return true
             if(down) keyboard=e.deviceId
             jumpNow=bit==128 && down && (keys and bit)==0 && e.repeatCount==0
             keys=if(down) keys or bit else keys and bit.inv()

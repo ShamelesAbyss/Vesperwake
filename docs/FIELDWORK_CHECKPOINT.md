@@ -56,3 +56,23 @@ the app as its friend module and cannot accidentally use core internals.
 Only generated Android R/BuildConfig identifiers are stubbed; Gradle
 resource processing, APK packaging, signing, and all native assertions
 still require the real Android qualification path.
+
+### Workshop receipts and control ownership
+
+- The Workshop now reports what the live transaction found: insufficient
+  carried materials, insufficient room for the whole output batch, an already
+  owned pick, an invalid quantity, or exhaustion. The simulation still
+  commits the exact requested batch or nothing; stale previews never grant
+  supplies, retry a smaller batch, or change the v3 save format.
+- The host suite compares 6,000 receipt outcomes and resulting save bytes
+  against the prior craft mutators, including one route using mined ingredients.
+  The existing independent 8,750-case sequential batch oracle is unchanged.
+- Only a fresh keyboard or gamepad button press can claim a key cleared by
+  menu, focus, or pane changes. Repeat packets cannot restart movement, aim,
+  or use from a cleared state. Analog controller axes keep their existing
+  handling. The optional `keyLease` instrumentation scenario checks native
+  menu transitions and exact repeat packets at the activity boundary; source
+  compilation alone does not qualify this on an emulator or physical foldable.
+- The Field Pack describes read-only material inspection even with empty
+  stock. The detached large-text Android scenario covers the visible hint
+  and the short scrollable body; source compilation is not a device run.

@@ -40,6 +40,7 @@ fun main() {
     checkEarnedWispRoute()
     checkWispPort()
     checkWispLightOracle()
+    checkCraftReceipts()
     checkEncounter()
     checkRecovery()
     checkLightWindow()

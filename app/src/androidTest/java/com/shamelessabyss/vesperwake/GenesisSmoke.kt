@@ -1446,6 +1446,47 @@ class GenesisSmoke : Instrumentation() {
         } finally { MenuClockProbe.detach(proof) }
     }
 
+    private fun verifyKeyLeaseAfterMenu() {
+        launch(); button("Jump"); waitForStableDock()
+        runOnMainSync { verifyExternalRepeatEvents(checkNotNull(resumed)) }
+        val downAt=SystemClock.uptimeMillis()
+        fun key(code:Int,action:Int,repeat:Int=0) {
+            val e=KeyEvent(downAt,SystemClock.uptimeMillis(),action,code,repeat,0,
+                KeyCharacterMap.VIRTUAL_KEYBOARD,0,0,InputDevice.SOURCE_KEYBOARD)
+            check(uiAutomation.injectInputEvent(e,true)) { "Native keyboard event was refused: $code/$action/$repeat" }
+        }
+        val move=KeyEvent.KEYCODE_D
+        val aim=KeyEvent.KEYCODE_J
+        val use=KeyEvent.KEYCODE_E
+        try {
+            key(move,KeyEvent.ACTION_DOWN); key(aim,KeyEvent.ACTION_DOWN)
+            requireRendered("fresh key presses own movement and aim") {it[6]>0.0 && it[7]==1.0}
+            touch("Info"); target("Field diagnostics")
+            dismissDialog("Field diagnostics","Jump")
+            val neutral=requireRendered("menu returned with released keys") {it[6]==0.0 && it[7]==0.0 && it[8]==0.0}
+            // Let Android dispatch fresh keys normally; supply exact old repeat packets at the
+            // Activity boundary so InputDispatcher cannot normalize the stored repeatCount.
+            runOnMainSync {
+                val game=checkNotNull(resumed)
+                check(game.hasWindowFocus())
+                for(code in intArrayOf(move,aim,use)) {
+                    val old=KeyEvent(downAt,SystemClock.uptimeMillis(),KeyEvent.ACTION_DOWN,code,1,0,
+                        KeyCharacterMap.VIRTUAL_KEYBOARD,0,0,InputDevice.SOURCE_KEYBOARD)
+                    check(game.dispatchKeyEvent(old))
+                }
+            }
+            requireRendered("old repeats did not revive keyboard ownership") {
+                it[4]>neutral[4]+2 && it[6]==0.0 && it[7]==0.0 && it[8]==0.0
+            }
+            key(move,KeyEvent.ACTION_UP); key(aim,KeyEvent.ACTION_UP); key(use,KeyEvent.ACTION_UP)
+            key(aim,KeyEvent.ACTION_DOWN)
+            requireRendered("fresh key still works after menu transition") {it[7]==1.0 && it[8]==0.0}
+        } finally {
+            key(move,KeyEvent.ACTION_UP); key(aim,KeyEvent.ACTION_UP); key(use,KeyEvent.ACTION_UP)
+        }
+        checkpoint("native-repeated-keys-did-not-revive-gameplay-after-menu")
+    }
+
     private fun verifyMaterialInspection() {
         val proof=java.util.concurrent.atomic.AtomicReference<MenuClockObservation>()
         MenuClockProbe.attach(proof)
@@ -1715,6 +1756,11 @@ class GenesisSmoke : Instrumentation() {
             if(scenario=="fieldRouteSeed") {
                 verifyFieldRouteSeed()
                 result.putString("stream","\nFIELD_ROUTE_SEED_SMOKE_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="keyLease") {
+                verifyKeyLeaseAfterMenu()
+                result.putString("stream","\nKEY_LEASE_SMOKE_PASS\n")
                 finish(Activity.RESULT_OK,result); return
             }
             if(scenario=="scaffoldCheck") {

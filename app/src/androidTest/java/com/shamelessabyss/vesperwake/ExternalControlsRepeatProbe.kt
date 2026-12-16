@@ -1,0 +1,42 @@
+package com.shamelessabyss.vesperwake
+
+import android.app.Activity
+import android.os.SystemClock
+import android.view.InputDevice
+import android.view.KeyCharacterMap
+import android.view.KeyEvent
+
+/** Real Android KeyEvent routing into the controller; no actual hardware claims. Main thread only. */
+internal fun verifyExternalRepeatEvents(activity:Activity) {
+    var axes=ExternalAxes()
+    var startedUse=0
+    var jumps=0
+    val controls=ExternalControls(activity,{ axes=it },{ jumps++ },{ held->if(held) startedUse++ },{})
+    fun packet(key:Int,source:Int,repeat:Int=0):KeyEvent {
+        val now=SystemClock.uptimeMillis()
+        return KeyEvent(now,now,KeyEvent.ACTION_DOWN,key,repeat,0,KeyCharacterMap.VIRTUAL_KEYBOARD,0,0,source)
+    }
+    val keyboard=InputDevice.SOURCE_KEYBOARD
+    val pad=InputDevice.SOURCE_GAMEPAD
+    check(controls.key(packet(KeyEvent.KEYCODE_D,keyboard)) && axes.move>0.0)
+    check(controls.key(packet(KeyEvent.KEYCODE_J,keyboard)) && axes.aiming)
+    check(controls.key(packet(KeyEvent.KEYCODE_E,keyboard)) && startedUse==1)
+    controls.reset()
+    for(key in listOf(KeyEvent.KEYCODE_D,KeyEvent.KEYCODE_J,KeyEvent.KEYCODE_E,KeyEvent.KEYCODE_SPACE))
+        check(controls.key(packet(key,keyboard,repeat=1)))
+    check(axes==ExternalAxes() && startedUse==1 && jumps==0)
+    check(controls.key(packet(KeyEvent.KEYCODE_J,keyboard)) && axes.aiming)
+    check(controls.key(packet(KeyEvent.KEYCODE_E,keyboard)) && startedUse==2)
+    controls.reset()
+
+    check(controls.key(packet(KeyEvent.KEYCODE_DPAD_RIGHT,pad)) && axes.move>0.0)
+    check(controls.key(packet(KeyEvent.KEYCODE_BUTTON_R1,pad)) && startedUse==3)
+    controls.reset()
+    for(key in listOf(KeyEvent.KEYCODE_DPAD_RIGHT,KeyEvent.KEYCODE_BUTTON_R1,KeyEvent.KEYCODE_BUTTON_A))
+        check(controls.key(packet(key,pad,repeat=1)))
+    check(axes==ExternalAxes() && startedUse==3 && jumps==0)
+    check(controls.key(packet(KeyEvent.KEYCODE_DPAD_RIGHT,pad)) && axes.move>0.0)
+    check(controls.key(packet(KeyEvent.KEYCODE_BUTTON_R1,pad)) && startedUse==4)
+    check(controls.key(packet(KeyEvent.KEYCODE_BUTTON_A,pad)) && jumps==1)
+    controls.reset()
+}
