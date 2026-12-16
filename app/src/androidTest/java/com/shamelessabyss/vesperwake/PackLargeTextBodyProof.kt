@@ -146,6 +146,31 @@ internal fun Instrumentation.qualifyPackLargeTextBody() {
             action.performClick()
             check(siteSelections==held)
         }
+        // Only one route is shown: read the recipe with short stock, or select a site with materials.
+        var stepSites=0
+        var pressCards=0
+        val stepCost=com.shamelessabyss.vesperwake.core.Sandbox.SWITCHBACK_STONE_COST
+        for(stone in listOf(0,stepCost-1,stepCost+2)) {
+            val earth=if(stone==stepCost-1) 2 else 0
+            val quote=com.shamelessabyss.vesperwake.core.SwitchbackPacking.read(
+                BackpackCatalog.fromStock(earth,0,stone,0,false))
+            val pack=FieldPack.read(PackSnapshot(earth,0,stone,0,false))
+            val body=ScrollView(ctx).apply {
+                addView(FieldPackContents(ctx,pack,stepPacking=quote,onChooseStep={stepSites++},
+                    onPressStone={pressCards++}))
+            }
+            val views=measure(body)
+            val labels=effectiveLabels(body)
+            check(labels.count { it.contains("$stone Stone carried · $stepCost required") }==1)
+            check(labels.any { it=="Build a Switchback Step" })
+            val action=views.filterIsInstance<Button>().single()
+            check(action.height>=dp(48) && action.isEnabled && action.performClick())
+            check(action.text==if(quote.materialsReady) "Choose step site" else "Open Press Stone recipe")
+            if(quote.materialsReady) check(labels.any { it.contains("Check both treads for footing and headroom") })
+            else if(quote.canPressMissingNow) check(labels.any { it.contains("Earth to press it") })
+            else check(labels.any { it.contains("more Earth to press it") })
+        }
+        check(stepSites==1 && pressCards==2)
         for(stack in zero.materials) {
             val card=checkNotNull(MaterialInspection.read(zero,stack.tile,Tile.AIR))
             val detail=materialInspectionContents(ctx,card)

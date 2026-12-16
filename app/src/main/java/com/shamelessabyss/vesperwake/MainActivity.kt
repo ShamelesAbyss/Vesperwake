@@ -96,6 +96,7 @@ class MainActivity : Activity() {
                 val catalog=backpackCatalog()
                 val tracked=trackedRecipe?.let { RecipeTracker.read(catalog,it) }
                 val construction=FieldConstruction.TRAIL_CAMP.quote(catalog)
+                val step=SwitchbackPacking.read(catalog)
                 val owner=field
                 val body=ScrollView(builder.context).apply {
                     addView(FieldPackContents(builder.context,pack,tracked,construction,
@@ -111,6 +112,16 @@ class MainActivity : Activity() {
                             if(source!=null && owner===field && ownsModal(source) && trackedRecipe==plan) {
                                 showPanel(Panel.WORKSHOP,plan)
                             }
+                        },stepPacking=step,onChooseStep={
+                            val source=packSource
+                            if(source!=null && owner===field && ownsModal(source)) {
+                                owner.chooseSwitchback()
+                                source.dismiss()
+                            }
+                        },onPressStone={
+                            val source=packSource
+                            if(source!=null && owner===field && ownsModal(source))
+                                showPanel(Panel.WORKSHOP,BackpackCatalog.Plan.PRESS_STONE)
                         }) {
                             val source=packSource
                             if(source!=null && owner===field && ownsModal(source)) {

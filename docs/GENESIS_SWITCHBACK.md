@@ -43,3 +43,9 @@ Fieldwork row, aim touch and Use action, and checks canonical save readback.
 The setup is not a native mining proof. A compiled test is not a passing
 test: look for both `SWITCHBACK_WORLD_NATIVE_PASS` and successful
 instrumentation on the exact app/test pair before recording runtime evidence.
+
+The Field Pack distinguishes carried Stone, missing Stone and the actual
+Press Stone recipe cost. A short pack can open that exact Workshop card;
+a sufficient pack can arm a site preview. Both are read-only until the
+player explicitly crafts or commits construction. Stock readiness does not
+imply that a particular site is reachable, supported, or clear.

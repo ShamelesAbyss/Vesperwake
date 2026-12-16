@@ -11,6 +11,7 @@ import android.widget.TextView
 import androidx.core.view.ViewCompat
 import com.shamelessabyss.vesperwake.core.BackpackCatalog
 import com.shamelessabyss.vesperwake.core.RecipeTracker
+import com.shamelessabyss.vesperwake.core.SwitchbackPacking
 import com.shamelessabyss.vesperwake.core.Tile
 import com.shamelessabyss.vesperwake.core.FieldConstruction
 import com.shamelessabyss.vesperwake.core.FieldPack
@@ -22,6 +23,9 @@ internal class FieldPackContents(context:Context,pack:FieldPack,tracked:RecipeTr
                                  construction:FieldConstruction.Quote?=null,
                                  onChooseCamp:(()->Unit)?=null,
                                  onOpenTrackedRecipe:((BackpackCatalog.Plan)->Unit)?=null,
+                                 stepPacking:SwitchbackPacking.Quote?=null,
+                                 onChooseStep:(()->Unit)?=null,
+                                 onPressStone:(()->Unit)?=null,
                                  onInspect:(()->Unit)?=null):LinearLayout(context) {
     private val painter=HotbarGlyphPainter()
     private val ink=0xfff2e9f8.toInt()
@@ -65,6 +69,26 @@ internal class FieldPackContents(context:Context,pack:FieldPack,tracked:RecipeTr
                 setOnClickListener { if(isEnabled) onChooseCamp() }
             })
         }
+        stepPacking?.let { switchbackPacking(it,onChooseStep,onPressStone) }
+    }
+
+    private fun switchbackPacking(quote:SwitchbackPacking.Quote,onChoose:(()->Unit)?,onPress:(()->Unit)?) {
+        section("Build a Switchback Step")
+        val summary=when {
+            quote.materialsReady -> "Materials ready. Check both treads for footing and headroom."
+            quote.canPressMissingNow -> "Need ${quote.stoneMissing} Stone. You have the ${quote.earthForMissing} Earth to press it."
+            else -> "Need ${quote.stoneMissing} Stone. Mine Stone, or gather ${quote.additionalEarthNeeded} more Earth to press it."
+        }
+        addView(label("${quote.stoneCarried} Stone carried · ${quote.stoneRequired} required\n$summary",14f,soft))
+        val action=if(quote.materialsReady) onChoose else onPress
+        if(action!=null) addView(Button(context).apply {
+            text=if(quote.materialsReady) "Choose step site" else "Open Press Stone recipe"
+            isAllCaps=false
+            minHeight=dp(48)
+            ViewCompat.setStateDescription(this, "Does not spend materials")
+            FieldworkSkin.craftButton(this)
+            setOnClickListener { action() }
+        })
     }
 
     private fun trackedRecipe(item:RecipeTracker.View,onOpen:((BackpackCatalog.Plan)->Unit)?) {
