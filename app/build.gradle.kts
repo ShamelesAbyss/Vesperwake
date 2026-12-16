@@ -15,4 +15,8 @@ android {
     }
 }
 kotlin { compilerOptions.jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17 }
-dependencies { implementation(project(":core")) }
+dependencies {
+    implementation(project(":core"))
+    implementation("androidx.window:window-java:1.4.0")
+    implementation("androidx.core:core:1.13.1")
+}

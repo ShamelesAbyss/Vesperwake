@@ -1,0 +1,65 @@
+package com.shamelessabyss.vesperwake
+
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
+
+internal class FieldArt {
+    private val p=Paint(Paint.ANTI_ALIAS_FLAG)
+    private val shape=Path()
+    private val box=RectF()
+    private val borders=intArrayOf(0,0xff9fc2a0.toInt(),0xff966c99.toInt(),0xff696286.toInt(),0xffa972bc.toInt(),0xff4c4561.toInt())
+    private fun bits(x:Int,y:Int,s:Int):Int {
+        var h=x*0x1f123bb5 xor y*0x159a55e5 xor s
+        h=(h xor (h ushr 16))*0x45d9f3b
+        h=(h xor (h ushr 16))*0x45d9f3b
+        return h xor (h ushr 16)
+    }
+    private fun sample(h:Int)=((h ushr 8) and 65535)/65536f
+    fun stars(c:Canvas,w:Int,h:Int,density:Float,visibility:Float) {
+        for(i in 0 until 85) {
+            val a=sample(bits(i,0,173)); val b=sample(bits(i,7,947)); val q=sample(bits(i,11,349))
+            val cluster=i>=39
+            val x=w*(if(cluster) (.36f+(a+b)*.32f) else a)
+            val y=h*(if(cluster) (.065f+q*q*.31f) else b*.48f)
+            val bright=i%13==0
+            p.color=if(bright) 0xfff2d9f7.toInt() else if(cluster) 0x779db2de else 0x888e83bd.toInt()
+            p.alpha=(p.alpha*visibility).toInt().coerceIn(0,255)
+            c.drawCircle(x,y,density*(if(bright) 1.35f else .35f+q*.45f),p)
+            if(bright) { c.drawLine(x-2*density,y,x+2*density,y,p); c.drawLine(x,y-density*2,x,y+density*2,p) }
+        }
+    }
+    fun tileDetails(c:Canvas,wx:Int,wy:Int,tile:Int,x:Float,y:Float,u:Float,cap:Boolean) {
+        if(tile !in 1..5) return
+        val a=sample(bits(wx,wy,271)); val b=sample(bits(wx,wy,699)); val f=x+u*(.14f+.52f*a)
+        if(cap) {
+            p.color=borders[tile]
+            c.drawRect(x,y,x+u,y+u*(if(tile==1) .13f else .055f),p)
+            if(tile==1) {
+                c.drawLine(f,y+.10f*u,f-.04f*u,y-.12f*u,p)
+                c.drawLine(f,y+.10f*u,f+.13f*u,y-.06f*u,p)
+            }
+        }
+        p.color=if(tile==2 || tile==1) 0x558e7593 else 0x426f6a94
+        val fy=y+u*(.32f+.42f*b)
+        c.drawLine(f,fy,f+u*.16f,fy-u*.05f,p)
+        c.drawRect(x+u*.28f,y+u*(.67f-.21f*b),x+u*.34f,y+u*(.73f-.21f*b),p)
+    }
+    fun surveyor(c:Canvas,x:Float,y:Float,u:Float,facingLeft:Boolean) {
+        c.save(); c.translate(x,y); c.scale(if (facingLeft) -u else u,u)
+        p.color=0xff1d152b.toInt()
+        box.set(-.30f,.59f,-.04f,.72f); c.drawRoundRect(box,.028f,.028f,p)
+        box.set(.06f,.59f,.30f,.72f); c.drawRoundRect(box,.028f,.028f,p)
+        shape.rewind(); shape.moveTo(-.15f,-.36f); shape.lineTo(.16f,-.36f); shape.lineTo(.33f,.57f)
+        shape.lineTo(-.02f,.50f); shape.lineTo(-.30f,.63f); shape.close()
+        p.color=0xff9b719d.toInt(); c.drawPath(shape,p)
+        p.color=0xffe1bdd2.toInt(); c.drawCircle(.02f,-.43f,.245f,p)
+        p.color=0xff302541.toInt(); box.set(-.01f,-.56f,.29f,-.33f); c.drawRoundRect(box,.075f,.075f,p)
+        p.color=0xfff9cd91.toInt(); c.drawRect(.10f,-.49f,.24f,-.445f,p)
+        p.color=0xffe4bb96.toInt(); c.drawLine(-.18f,-.12f,-.43f,.23f,p)
+        box.set(-.47f,.15f,-.27f,.42f); c.drawRoundRect(box,.048f,.048f,p)
+        p.color=0xffffe5a7.toInt(); c.drawRect(-.423f,.214f,-.314f,.36f,p)
+        c.restore()
+    }
+}

@@ -2,5 +2,10 @@
 
 ## Unreleased · Ember Survey
 - Seeded coordinate-based terrain and fixed-tick movement, collision, excavation, placement, inventory, and checked saves.
+- Fieldwork crafting: press stone from earth and kindle additional lumen with moss, stone and an existing crystal.
+- Seeded regional weather and a four-minute day cycle; rain regrows exposed harvested moss. Save v2 reads v1 worlds, starting their weather clock at dawn.
+- Original Saltglass Surveyor art, clustered sky and seeded material marks; local Mosskippers and nocturnal Glassbacks; real cave/lumen landmarks.
+- Hinge-aware AndroidX safe-pane policy with adaptive controls and optional local diagnostics for frame callback pacing, thermal status and advertised Vulkan support. Physical fold testing pending.
+- Opt-in Glass Dusk sounds generated on-device, with bounded audio focus and three short cues.
 - Native Android viewport, local atomic persistence, adaptive screen bounds, and original procedural visuals.
 - First GitHub Actions compile, test, emulator smoke, and development artifact pipeline.

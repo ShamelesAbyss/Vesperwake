@@ -25,5 +25,10 @@ fun main() {
         check(runCatching { Sandbox.decode(corrupt) }.exceptionOrNull() is IllegalArgumentException)
         check(runCatching { Sandbox.decode(saved.copyOf(saved.size-1)) }.exceptionOrNull() is IllegalArgumentException)
     }
+    checkCrafting()
+    checkEnvironment()
+    checkWildlife()
+    checkViewport()
+    checkAudio()
     println("512 seeds passed deterministic terrain, boundaries, jump, mining, placement, replay and corruption checks")
 }

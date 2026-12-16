@@ -1,0 +1,26 @@
+package com.shamelessabyss.vesperwake.core
+
+fun checkViewport() {
+    val area=Pane(10,20,1010,620)
+    val center=Fold(Pane(510,0,510,700),true)
+    val thick=Fold(Pane(470,0,530,700),true)
+    val horizontal=Fold(Pane(0,320,1100,330),false)
+    check(safePane(area,emptyList())==area)
+    check(safePane(area,listOf(center))==Pane(10,20,510,620))
+    check(safePane(area,listOf(thick))==Pane(530,20,1010,620))
+    check(safePane(area,listOf(horizontal))==Pane(10,20,1010,320))
+    check(safePane(area,listOf(thick,horizontal))==Pane(530,20,1010,320))
+    check(safePane(area,listOf(Fold(Pane(10,0,10,700),true)))==area)
+    check(safePane(area,listOf(center),minWidth=501)==null)
+    check(safePane(area,listOf(Fold(Pane(1,0,1100,700),true)))==null)
+    check(safePane(area,List(9){center})==null)
+    val w=FrameWindow(4)
+    check(w.percentileMs(95)==null)
+    for(ms in listOf(0L,8L,24L,40L,72L)) w.frame(ms*1_000_000L)
+    check(w.samples==4 && w.percentileMs(50)==16 && w.percentileMs(95)==32)
+    w.frame(104_000_000); check(w.percentileMs(1)==16)
+    w.frame(103_000_000); w.frame(404_000_000)
+    check(w.percentileMs(100)==250)
+    w.reset(); check(w.percentileMs(50)==null)
+    println("Safe viewport and bounded frame histogram checks passed")
+}

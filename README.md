@@ -10,7 +10,8 @@ Vesperwake is an original, offline Android sandbox about making a home in a worl
 
 - **Explore:** Walk and jump across seeded terrain, then descend through buried chambers.
 - **Excavate:** Select **Mine** and tap a nearby tile. Earth and luminous crystal enter your inventory.
-- **Build:** Choose **Build** for earth; press it again to switch to lumen. A placed lumen crystal lights the surrounding tiles.
+- **Build:** Press **Build** to cycle earth, stone, and lumen. A placed lumen crystal lights the surrounding tiles.
+- **Craft:** Press earth into stone or kindle more lumen from one mined lumen, moss, and stone. Crafting never changes the inventory when materials are missing.
 - **Return:** The current local slot saves after 15 seconds of play and on pause. No account, connection, microphone, or location permissions.
 
 The display adjusts its viewport to the screen width; a physical fold/unfold session and sustained Tensor performance have **not** been qualified. The development slice uses native Android Canvas; Vulkan is a separate rendering program, not a capability of this build.

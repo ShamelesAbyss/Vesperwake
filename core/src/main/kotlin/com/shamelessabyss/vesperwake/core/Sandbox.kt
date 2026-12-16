@@ -4,15 +4,27 @@ import java.nio.ByteBuffer
 import java.util.zip.CRC32
 import kotlin.math.floor
 
+enum class Weather { CLEAR, RAIN }
 enum class Tile { AIR, MOSS, EARTH, STONE, LUMEN, BEDROCK }
 data class Input(val move: Int = 0, val jump: Boolean = false)
+
+enum class Recipe(val output: Tile, val units: Int) {
+    PRESS_STONE(Tile.STONE, 1), KINDLE_LUMEN(Tile.LUMEN, 2);
+    fun cost(tile: Tile): Int = when (this) {
+        PRESS_STONE -> if (tile == Tile.EARTH) 2 else 0
+        KINDLE_LUMEN -> if (tile == Tile.MOSS || tile == Tile.STONE || tile == Tile.LUMEN) 1 else 0
+    }
+}
+
 
 /** Tiles are sampled on demand; immutable seed plus a bounded edit journal owns terrain state. */
 class Sandbox(val seed: Long) {
     companion object {
         const val HZ = 60
         const val MAX_EDITS = 8192
-        const val MAX_SAVE_LENGTH = 65 + 9 * MAX_EDITS
+        const val DAY_TICKS = 14_400L
+        const val WEATHER_TICKS = 1_800L
+        const val MAX_SAVE_LENGTH = 73 + 9 * MAX_EDITS
         private const val LIMIT = 1_000_000
         private const val MAGIC = 0x56535052
         private val tiles = Tile.entries
@@ -21,7 +33,8 @@ class Sandbox(val seed: Long) {
             require(bytes.size in 65..MAX_SAVE_LENGTH)
             val b = ByteBuffer.wrap(bytes)
             require(b.getInt(bytes.size - 4) == crc(bytes, bytes.size - 4))
-            require(b.int == MAGIC && b.int == 1)
+            require(b.int == MAGIC)
+            val version = b.int; require(version == 1 || version == 2)
             val world = Sandbox(b.long)
             world.x = b.double; world.y = b.double; world.vy = b.double
             val jump = b.get().toInt()
@@ -30,12 +43,13 @@ class Sandbox(val seed: Long) {
                 val count = b.int; require(count in 0..MAX_EDITS); world.inventory[i] = count
             }
             val n = b.int
-            require(n in 0..MAX_EDITS && bytes.size == 65 + n * 9)
+            require(n in 0..MAX_EDITS && bytes.size == (if (version == 1) 65 else 73) + n * 9)
             repeat(n) {
                 val x = b.int; val y = b.int; val t = b.get().toInt()
                 require(world.editable(x, y) && t in 0..Tile.LUMEN.ordinal && world.natural(x, y) != tiles[t])
                 require(world.edits.put(world.key(x, y), tiles[t]) == null)
             }
+            if (version == 2) { world.clockTicks = b.long; require(world.clockTicks >= 0) }
             require(world.x in (-LIMIT + .28)..(LIMIT - .28) && world.y in -96.0..128.0 && world.vy in -.30.. .42)
             require(!world.blocked(world.x, world.y))
             return world
@@ -47,6 +61,29 @@ class Sandbox(val seed: Long) {
     var y = surface(0) - 1.0; private set
     private var vy = 0.0
     private var jumpHeld = false
+    var clockTicks = 0L; private set
+    /** 0 at dawn, .25 at noon, .5 at dusk, .75 at midnight. */
+    val dayPhase: Double get() = (clockTicks % DAY_TICKS).toDouble() / DAY_TICKS
+    fun weatherAt(column: Int): Weather {
+        val episode = clockTicks / WEATHER_TICKS
+        val mixed = (episode xor (episode ushr 32)).toInt()
+        val region = Math.floorDiv(column, 96)
+        return if (hash(region, mixed, 0x57454154) % 5 < 2) Weather.RAIN else Weather.CLEAR
+    }
+    private fun regrowMossInRain() {
+        val center = floor(x).toInt()
+        for (column in center - 12..center + 12) {
+            val top = surface(column)
+            val key = key(column, top)
+            if (edits[key] != Tile.AIR || tile(column, top + 1) != Tile.EARTH || weatherAt(column) != Weather.RAIN) continue
+            if (column + 1 > x - .28 && column < x + .28 && top + 1 > y - .72 && top < y + .72) continue
+            var exposed = true
+            for (ty in top - 1 downTo -96) if (tile(column, ty) != Tile.AIR) { exposed = false; break }
+            if (exposed) { edits.remove(key); terrainEpoch++ }
+        }
+    }
+    var terrainEpoch = 0L; private set
+
 
     private fun hash(x: Int, y: Int, salt: Int): Int {
         var v = seed xor (x.toLong() * -7046029254386353131L) xor (y.toLong() * -4658895280553007687L) xor salt.toLong()
@@ -74,6 +111,22 @@ class Sandbox(val seed: Long) {
     private fun editable(x: Int, y: Int) = x > -LIMIT && x < LIMIT && y in -96..127
     fun tile(x: Int, y: Int): Tile = edits[key(x, y)] ?: natural(x, y)
     fun count(tile: Tile): Int = inventory[tile.ordinal]
+    fun canCraft(recipe: Recipe): Boolean {
+        for (i in Tile.MOSS.ordinal..Tile.LUMEN.ordinal) {
+            val tile = tiles[i]
+            val have = inventory[i]
+            val cost = recipe.cost(tile)
+            if (have < cost) return false
+            if (tile == recipe.output && have - cost + recipe.units > MAX_EDITS) return false
+        }
+        return true
+    }
+    fun craft(recipe: Recipe): Boolean {
+        if (!canCraft(recipe)) return false
+        for (i in Tile.MOSS.ordinal..Tile.LUMEN.ordinal) inventory[i] -= recipe.cost(tiles[i])
+        inventory[recipe.output.ordinal] += recipe.units
+        return true
+    }
     private fun blocked(px: Double, py: Double): Boolean {
         for (ty in floor(py-.72).toInt()..floor(py+.719999).toInt())
             for (tx in floor(px-.28).toInt()..floor(px+.279999).toInt())
@@ -90,6 +143,8 @@ class Sandbox(val seed: Long) {
             val step = vy / 4
             if (!blocked(x, y + step)) y += step else vy = 0.0
         }
+        if (clockTicks < Long.MAX_VALUE) clockTicks++
+        if (clockTicks % HZ == 0L) regrowMossInRain()
     }
     private fun reachable(tx: Int, ty: Int): Boolean {
         val dx = tx + .5 - x; val dy = ty + .5 - y
@@ -114,12 +169,13 @@ class Sandbox(val seed: Long) {
         inventory[t.ordinal]--; return true
     }
     fun encode(): ByteArray {
-        val bytes = ByteArray(65 + 9 * edits.size)
+        val bytes = ByteArray(73 + 9 * edits.size)
         val b = ByteBuffer.wrap(bytes)
-        b.putInt(MAGIC).putInt(1).putLong(seed).putDouble(x).putDouble(y).putDouble(vy).put((if (jumpHeld) 1 else 0).toByte())
+        b.putInt(MAGIC).putInt(2).putLong(seed).putDouble(x).putDouble(y).putDouble(vy).put((if (jumpHeld) 1 else 0).toByte())
         for (i in Tile.MOSS.ordinal..Tile.LUMEN.ordinal) b.putInt(inventory[i])
         b.putInt(edits.size)
         for ((k, v) in edits.toSortedMap()) b.putInt((k shr 32).toInt()).putInt(k.toInt()).put(v.ordinal.toByte())
+        b.putLong(clockTicks)
         b.putInt(crc(bytes, b.position()))
         return bytes
     }
