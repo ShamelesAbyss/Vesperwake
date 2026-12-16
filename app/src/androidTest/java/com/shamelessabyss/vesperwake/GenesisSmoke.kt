@@ -1815,6 +1815,11 @@ class GenesisSmoke : Instrumentation() {
                 result.putString("stream","\nSTEPPE_TUFT_PIXEL_PROOF_PASS\n")
                 finish(Activity.RESULT_OK,result); return
             }
+            if(scenario=="heldBuildCore") {
+                verifyHeldBuildWorkerCore()
+                result.putString("stream","\nHELD_BUILD_WORKER_SEED6_HOST_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
             if(scenario=="buildCommit") {
                 verifyBuildTarget(commit=true)
                 result.putString("stream","\nBUILD_COMMIT_SMOKE_PASS\n")
