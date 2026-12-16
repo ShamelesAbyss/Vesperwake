@@ -140,3 +140,10 @@ count, reconstructed from canonical terrain on v1–v3 load. Natural ore cannot
 open the path. The unoptimized empty dusk scan used 221 membership checks;
 two-lamp placement, both removals and cold save reload give the same sightings
 and bearing as the full scans. No device-frame claim is implied.
+
+A separate seed-six replay starts at the natural spawn at tick zero, with no
+supplies, transplanted pose or clock edits. It earns the pick and natural Lumen,
+climbs back on eleven tool-ray-validated steps, presses camp Stone, builds the
+actual lit camp, leaves its pulse and safely returns. The observed rests fall
+at ticks 1245 and 1427. This verifies the engine sequence, not touch input or
+the route a newly learning player would choose.

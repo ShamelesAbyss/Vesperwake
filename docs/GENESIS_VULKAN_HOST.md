@@ -31,3 +31,21 @@ VK_DRIVER_FILES=/path/to/lavapipe-icd.json python3 tests/vulkan_atlas_matrix.py 
 This is a Linux CPU Vulkan **offscreen compute** and readback test. It is
 not a gameplay screenshot, Android presentation or swapchain proof for this
 checkpoint, Tensor hardware measurement, or frame-rate benchmark.
+
+## Independent private checkpoint replay
+
+The same shader, C++ readback and Python matrix blobs were replayed from private
+commit `f8cdfd2b3c4772df93fbe4a66c8e8fd7178f3190`. Temporary, hash-verified
+Debian trixie packages supplied Mesa 25.0.7, Vulkan headers and loader
+1.4.309.0, glslang 15.1.0 and SPIR-V Tools 2025.1 RC1. A single CPU ICD
+reported llvmpipe (LLVM 19.1.7). The 16-pixel flat clear, 1,024 default atlas
+pixels, all 22,528 matrix pixels, and both deliberate rejection cases
+passed again. Shader, oracle and matrix digests stayed exactly as above.
+
+The isolated Android WSI script now verifies the emulator target before any
+installation, display-size or launcher change, pins it throughout and registers
+viewport rollback before the first geometry setting. Failing to change density
+and a truncated capture both exercise the rollback in fake-ADB tests. The
+complete PNG transport check is not a visual oracle, and runner diagnostics are
+not qualified screenshots. No Android target received any of these commands
+during the host verification.

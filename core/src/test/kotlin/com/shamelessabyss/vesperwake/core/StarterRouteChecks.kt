@@ -5,7 +5,7 @@ import kotlin.math.floor
 /** Deterministic tutorial-route evidence; no grant, save staging, editor, or hidden tile action. */
 object StarterRouteChecks {
     @JvmStatic fun main(args:Array<String>) { run().forEach(::println) }
-    fun run():List<String> {
+    fun run(keepOreForCamp:Boolean=false):List<String> {
         val milestones=ArrayList<String>()
         val world=Sandbox.begin(FirstLightRoute.SEED)
         check(world.clockTicks==0L && !world.ownsMossboundPick)
@@ -62,6 +62,10 @@ object StarterRouteChecks {
         check(world.count(Tile.LUMEN)==1)
         milestones.add("Mine stone y=13…17 with 7-tick strokes; earn natural Lumen y=18 in 10 ticks")
 
+        if(keepOreForCamp) {
+            returnToSurface(world,null,milestones)
+            return milestones+earnedLightKept(world)
+        }
         val lamp=checkNotNull(ToolRay.trace(world.x,world.y,0.0,-1.0,1.0,world::tile).build)
         check(lamp.x==shaft && lamp.y in 8..17)
         check(world.placementCheck(lamp.x,lamp.y,Tile.LUMEN)==PlacementStatus.READY)
@@ -78,8 +82,8 @@ object StarterRouteChecks {
         return milestones
     }
     /** A seed-specific shaft shortcut, using standard tool rays and collision-checked supports. */
-    private fun returnToSurface(world:Sandbox,lamp:ToolRay.Cell,log:MutableList<String>) {
-        check(lamp==ToolRay.Cell(-2,12) && world.isPlacedLumen(lamp.x,lamp.y))
+    private fun returnToSurface(world:Sandbox,lamp:ToolRay.Cell?,log:MutableList<String>) {
+        if(lamp!=null) check(lamp==ToolRay.Cell(-2,12) && world.isPlacedLumen(lamp.x,lamp.y))
         val supports=ArrayList<Pair<ToolRay.Cell,Tile>>()
         fun waitOn(floor:Int) {
             repeat(48){ world.tick() }
@@ -123,12 +127,19 @@ object StarterRouteChecks {
         waitOn(19)
         for(floor in 19 downTo 16) raise(-2,floor)
 
-        // Aimed at the cell above the light, the generated tool ray still stops at the light.
-        // We do not issue Use: this proves occlusion, not that lamps cannot ordinarily be mined.
-        val beforeAimedLamp=world.encode()
-        val ceiling=ToolRay.trace(world.x,world.y,0.0,-1.0,1.0,world::tile)
-        check(ceiling.mine==lamp)
-        check(world.encode().contentEquals(beforeAimedLamp) && world.isPlacedLumen(lamp.x,lamp.y))
+        if(lamp==null) {
+            // This branch keeps the mined Lumen for a later camp; take two legal side cuts for steps.
+            cut(-3,14,Tile.STONE)
+            cut(-3,15,Tile.STONE)
+        } else {
+            // Aimed at the cell above the light, the generated tool ray still stops at the light.
+            // We do not issue Use: this proves occlusion, not that lamps cannot ordinarily be mined.
+            val beforeAimedLamp=world.encode()
+            val ceiling=ToolRay.trace(world.x,world.y,0.0,-1.0,1.0,world::tile)
+            check(ceiling.mine==lamp)
+            check(world.encode().contentEquals(beforeAimedLamp) && world.isPlacedLumen(lamp.x,lamp.y))
+
+        }
 
         // Do not mine the lamp blocking the old shaft. Open enough room for the whole body.
         cut(-1,14,Tile.STONE)
@@ -147,6 +158,13 @@ object StarterRouteChecks {
         repeat(9){ world.tick(Input(1)) }
         waitOn(8)
         check(floor(world.x).toInt()==0 && world.groundDatum(0)==8 && world.tile(0,8)==Tile.MOSS)
+        if(lamp==null) {
+            check(supports.size==11)
+            check(listOf(Tile.MOSS,Tile.EARTH,Tile.STONE,Tile.LUMEN).map(world::count)==listOf(1,2,0,1))
+            check(world.craft(Recipe.PRESS_STONE,1))
+            log.add("Returned to intact surface on earned supports at tick ${world.clockTicks}")
+            return
+        }
         check(world.isPlacedLumen(lamp.x,lamp.y))
         check(supports.size==11 && supports.count{it.second==Tile.STONE}==7 && supports.count{it.second==Tile.EARTH}==4)
         val rebuilt=world.encode()
@@ -171,6 +189,55 @@ object StarterRouteChecks {
         log.add("Returned to natural surface (0,8) at tick ${world.clockTicks}, player x=${world.x}, y=${world.y}; installed lamp remains at -2,12")
     }
 
+
+    private fun earnedLightKept(w:Sandbox):List<String> {
+        var walk=0
+        while(w.x<7.35 && walk++<120) w.tick(Input(1,jump=walk in 4..12))
+        repeat(25){w.tick()}
+        val camp=ToolRay.Cell(4,6); val lamp=ToolRay.Cell(4,5)
+        fun centerBuild(cell:ToolRay.Cell):ToolRay.Cell? {
+            val dx=cell.x+.5-w.x; val dy=cell.y+.5-w.y
+            val strength=(kotlin.math.hypot(dx,dy)-ToolRay.MIN_RANGE)/(ToolRay.MAX_RANGE-ToolRay.MIN_RANGE)
+            check(strength in 0.0..1.0)
+            return ToolRay.trace(w.x,w.y,dx,dy,strength,w::tile).build
+        }
+        check(centerBuild(camp)==camp && w.buildCamp(camp.x,camp.y))
+        check(centerBuild(lamp)==lamp && w.place(lamp.x,lamp.y,Tile.LUMEN))
+        check(w.landmarkAt(camp.x,camp.y)?.kind==LandmarkKind.LANTERN_PERCH)
+        val journal=LightKept(); val encounter=GlassbackEncounter()
+        fun rest():Boolean {
+            val face=checkNotNull(ToolRay.trace(w.x,w.y,camp.x+1.5-w.x,camp.y+.5-w.y,1.0,w::tile).mine)
+            check(face==ToolRay.Cell(camp.x+1,camp.y))
+            val animals=Wildlife.nearby(w)
+            check(encounter.canPauseAtCamp(w,camp.x,camp.y,animals))
+            check(!encounter.restAtCamp(w,camp.x,camp.y,animals))
+            return journal.recordAcceptedRest(w,camp.x,camp.y)
+        }
+        while(w.x>6.8 && walk++<150) w.tick(Input(-1))
+        repeat(10){w.tick()}
+        check(rest())
+        val first=w.clockTicks
+        var away=0
+        while(journal.phase!=LightKept.Phase.TAKE_BEARING && away++<160) {
+            w.tick(Input(1)); journal.observeTravel(w)
+        }
+        check(journal.phase==LightKept.Phase.TAKE_BEARING && BeaconBearing.observe(w)==null)
+        val departed=w.clockTicks
+        var home=0
+        var observed:BeaconBearing.Observation?=null
+        while(w.x>6.8 && home++<160) {
+            w.tick(Input(-1)); journal.observeTravel(w)
+            if(observed==null) BeaconBearing.observe(w)?.let { sample ->
+                check(sample.hint==BeaconBearing.Hint(BeaconBearing.Across.LEFT,BeaconBearing.Depth.ABOVE,BeaconBearing.Range.OUTER))
+                check(journal.observeBearing(w,sample))
+                observed=sample
+            }
+        }
+        repeat(12){w.tick()}
+        check(rest() && journal.phase==LightKept.Phase.COMPLETE)
+        check(first==1245L && departed==1330L && w.clockTicks==1427L)
+        return listOf("Earned Light Kept: rest tick $first, departed tick $departed, inspected ${observed?.hint}, completed tick ${w.clockTicks}")
+    }
 }
 
 

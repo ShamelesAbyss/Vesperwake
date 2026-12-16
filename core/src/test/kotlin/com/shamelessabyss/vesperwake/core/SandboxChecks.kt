@@ -108,6 +108,7 @@ fun main() {
     checkEarnedInspectionStock()
     checkWorldCreationReceipts()
     StarterRouteChecks.run().forEach(::println)
+    StarterRouteChecks.run(keepOreForCamp=true).forEach(::println)
     checkRasterIndex()
     checkLongReplay()
     checkReturnScaffold()
