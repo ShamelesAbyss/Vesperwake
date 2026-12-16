@@ -957,13 +957,13 @@ class MainActivity : Activity() {
         bar.addOnLayoutChangeListener { _,_,top,_,_,_,_,_,_ -> field.updateDock(top) }
         outer.addView(layout,FrameLayout.LayoutParams(-1,-1))
         val notice=TextView(this).apply {
-            text="Not enough room to play. Enlarge or unfold the window."
+            text="Play paused. Enlarge or unfold the window."
             setTextColor(0xfff9eafa.toInt())
             gravity=Gravity.CENTER
             visibility=View.GONE
         }
         outer.addView(notice,FrameLayout.LayoutParams(-1,-1))
-        posture=FoldLayout(this,outer,layout,notice,hardware::reset)
+        posture=FoldLayout(this,outer,layout,notice,hardware::reset,field::setViewportPlayable)
         setContentView(outer)
         outer.requestApplyInsets()
         val restored=savedInstanceState?.getString("vesper-active-panel")
@@ -1014,11 +1014,11 @@ class MainActivity : Activity() {
         applyControlProfile()
     }
     override fun dispatchGenericMotionEvent(event:MotionEvent):Boolean {
-        if(::hardware.isInitialized && dialog==null && hasWindowFocus() && field.isShown && hardware.motion(event)) return true
+        if(::hardware.isInitialized && dialog==null && hasWindowFocus() && field.isShown && field.viewportPlaying && hardware.motion(event)) return true
         return super.dispatchGenericMotionEvent(event)
     }
     override fun dispatchKeyEvent(event:KeyEvent):Boolean {
-        if(::hardware.isInitialized && dialog==null && hasWindowFocus() && field.isShown && hardware.key(event,currentFocus is Button)) return true
+        if(::hardware.isInitialized && dialog==null && hasWindowFocus() && field.isShown && field.viewportPlaying && hardware.key(event,currentFocus is Button)) return true
         return super.dispatchKeyEvent(event)
     }
     override fun onStart() { super.onStart(); posture.start(); hardware.start() }
@@ -1027,6 +1027,11 @@ class MainActivity : Activity() {
     override fun onPause() {
         if(scaffoldLease!=null) dialog?.setMessage("Reading paused. Reopen the check from the Journal for a current observation.")
         releaseModalReads(); hardware.reset(); field.pause(); glass.pause(); super.onPause()
+    }
+    /** Exercise the real worker gate without pretending the fixture is a physical posture. */
+    internal fun viewportGateForDebug(visible:Boolean) {
+        check(BuildConfig.DEBUG && android.os.Looper.myLooper()==android.os.Looper.getMainLooper())
+        field.setViewportPlayable(visible)
     }
     /** Instrumentation may wait for already queued writes; does not mutate the world or expose saves. */
     fun afterWorldLaneForDebug(probe:Runnable) {
@@ -1058,6 +1063,7 @@ private enum class CampAction { BUILD,REST,PILOT,PROSPECT,BELL,WISP }
 private data class CampRequest(val aim:MobileIntent,val action:CampAction,val generation:Long,val wispLease:Long=-1L)
 private data class Look(val x:Float=0f,val y:Float=0f)
 private data class MenuGate(val open:Boolean=false,val revision:Long=0L)
+private data class ViewportPlayGate(val playable:Boolean=false,val revision:Long=0L)
 private data class BuildPreview(val material:Tile,val cell:Dig,val status:PlacementStatus,val generation:Long)
 private data class BuildCommitNotice(val edit:Edit,val label:BuildCommitLabel,val receipt:PlacementResult,
                                      val tick:Long,val expiresAt:Long)
@@ -1176,6 +1182,22 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     }
     private var time = 0L
     @Volatile private var menuGate=MenuGate()
+    @Volatile private var viewportGate=ViewportPlayGate()
+    private var viewportSeen=-1L
+    val viewportPlaying get()=viewportGate.playable
+    fun setViewportPlayable(playable:Boolean) {
+        synchronized(craftGate) {
+            val old=viewportGate
+            if(old.playable==playable) return
+            viewportGate=ViewportPlayGate(playable,old.revision+1)
+            if(!playable) recipes.clear()
+        }
+        if(!playable) {
+            resetControl()
+            echoRequest.set(0)
+            trailRequests.clear()
+        }
+    }
     private var menuSeen=-1L
     private var resumeFrom=-1L
     private var resumedThrough=-1L
@@ -1325,7 +1347,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             return
         }
         val queued=synchronized(craftGate) {
-            if(!active || recipes.size>=8) false
+            if(!active || !viewportPlaying || recipes.size>=8) false
             else { recipes.addLast(CraftRequest(plan,amount)); true }
         }
         if(!queued) Toast.makeText(context,"Workbench is unavailable or busy",Toast.LENGTH_SHORT).show()
@@ -1359,7 +1381,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         }
         announceForAccessibility(help); Toast.makeText(context,help,Toast.LENGTH_SHORT).show()
     }
-    fun requestEcho() { echoRequest.set(1) }
+    fun requestEcho() { if(viewportPlaying) echoRequest.set(1) }
     fun materialCards():List<MaterialInspection.Card>? {
         val frame=latest ?: return null
         val stock=BackpackCatalog.fromStock(frame.earth,frame.moss,frame.stone,frame.lumen,frame.upgraded)
@@ -1386,6 +1408,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             listOfNotNull(MechanicsJournal.insert(frame?.bell,frame?.landmark,placedLampThisVisit),witnessedCover,lightKeptPage,mothShelterPage)
     }
     fun requestTrailmark(id:Int) {
+        if(!viewportPlaying) return
         if(!trailRequests.offer(id)) Toast.makeText(context,"Survey queue is busy",Toast.LENGTH_SHORT).show()
     }
     /** Sample once. Only the same still-visible Survey panel can acknowledge the reading. */
@@ -1511,6 +1534,18 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     }
     private fun pulse() {
         if (!active) return
+        val viewport=viewportGate
+        if(viewportSeen!=viewport.revision) {
+            viewportSeen=viewport.revision
+            buildCommitNotice=null
+            mineReceipt=null
+            world?.cancelMining()
+            time=0L
+        }
+        if(!viewport.playable) {
+            if(BuildConfig.DEBUG) ViewportClockProbe.publish(world?.clockTicks ?: -1L,viewport.revision,false,menuGate.open)
+            return
+        }
         val g = world ?: load().also {
             world=it
             heldBuildWorker=HeldBuildWorker(it)
@@ -1529,7 +1564,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             }
         }
         if(gate.open && latest!=null) {
-            if(BuildConfig.DEBUG) MenuClockProbe.publish(g.clockTicks,gate.revision,true)
+            if(BuildConfig.DEBUG) {
+                MenuClockProbe.publish(g.clockTicks,gate.revision,true)
+                ViewportClockProbe.publish(g.clockTicks,viewport.revision,true,true)
+            }
             return
         }
         val now = System.nanoTime()
@@ -1539,10 +1577,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         var x0 = g.x; var y0 = g.y; var changed = false
         val tickBefore=g.clockTicks
         while (now - time >= PERIOD) {
-            if(!active || menuGate!==gate || gate.open) { time=0L; break }
+            if(!active || viewportGate!==viewport || menuGate!==gate || gate.open) { time=0L; break }
             x0 = g.x; y0 = g.y
             var usedTool=!atPlayerCamera() || edits.isNotEmpty() || campRequests.isNotEmpty()
             repeat(4) {
+                if(viewportGate!==viewport) return@repeat
                 val e = edits.poll()?.takeIf { it.generation==controlsGeneration }
                 if(e==null) return@repeat
                 val request=e.held
@@ -1588,7 +1627,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 }
             }
             val craft=synchronized(craftGate) {
-                if(!active || menuGate!==gate || gate.open) null else recipes.removeFirstOrNull()?.let { request ->
+                if(!active || viewportGate!==viewport || menuGate!==gate || gate.open) null else recipes.removeFirstOrNull()?.let { request ->
                     val outcome=if(encounter.isExhausted) null else g.craftWithResult(request.plan,request.amount)
                     val formula=if(outcome is CraftResult.Crafted) BackpackCatalog.read(g).formula(request.plan.key) else null
                     workshopReceipt(request.plan,outcome,formula).also { workerWorkshopReceipt=it }
@@ -1601,6 +1640,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     if(receipt.crafted) { chime(GlassCue.CRAFT); tactile() }
                 }
             } }
+            if(viewportGate!==viewport) { time=0L; break }
             val held = walk.get()
             val tap = nudge.getAndSet(0)
             val mineInputGeneration=controlsGeneration
@@ -1657,19 +1697,19 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             if(rawEvent==EncounterEvent.COVERED) {
                 witnessedCover=MechanicsJournal.afterEncounter(rawEvent)
                 post {
-                    if(active && menuGate===gate && !gate.open)
+                    if(active && viewportGate===viewport && menuGate===gate && !gate.open)
                         announceForAccessibility("Cover stopped the Glassback’s strike.")
                 }
             }
             if(rawEvent==EncounterEvent.TELEGRAPH) post {
-                if(active && menuGate===gate && !gate.open)
+                if(active && viewportGate===viewport && menuGate===gate && !gate.open)
                     announceForAccessibility("Glassback warning. Dodge or take cover.")
             }
             if(g.clockTicks>=reactionUntil) reaction=EncounterEvent.NONE
             val camp=campRequests.poll()?.takeIf { it.generation==controlsGeneration }
             if(camp?.action==CampAction.WISP) {
                 val launched=synchronized(wispGate) {
-                    if(!active || !wispsAvailable || gate.open || menuGate!==gate || !atPlayerCamera() ||
+                    if(!active || !wispsAvailable || viewportGate!==viewport || gate.open || menuGate!==gate || !atPlayerCamera() ||
                         camp.generation!=controlsGeneration || camp.wispLease!=wispLease) null
                     else !encounter.isExhausted && !bellBelow.active &&
                         wisps.launch(g,camp.aim.aimX,camp.aim.aimY)
@@ -1678,7 +1718,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     if(launched) changed=true
                     post {
                         val stillCurrent=synchronized(wispGate) {
-                            active && !menuGate.open && menuGate===gate &&
+                            active && viewportGate===viewport && !menuGate.open && menuGate===gate &&
                                 controlsGeneration==camp.generation && wispLease==camp.wispLease
                         }
                         if(stillCurrent) {
@@ -1813,7 +1853,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         if(BuildConfig.DEBUG && !gate.open && resumePending && g.clockTicks>tickBefore) {
             resumeFrom=tickBefore; resumedThrough=g.clockTicks; resumePending=false
         }
-        if(BuildConfig.DEBUG) MenuClockProbe.publish(g.clockTicks,gate.revision,gate.open,resumeFrom,resumedThrough)
+        if(BuildConfig.DEBUG) {
+            MenuClockProbe.publish(g.clockTicks,gate.revision,gate.open,resumeFrom,resumedThrough)
+            if(viewportGate===viewport) ViewportClockProbe.publish(g.clockTicks,viewport.revision,true,gate.open)
+        }
         val a = area
         val camera=look
         val left = floor(g.x+camera.x).toInt() - a.cols/2
@@ -2516,7 +2559,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             info.contentDescription="Vesperwake world. $hint"
     }
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        if(menuGate.open) return false
+        if(menuGate.open || !viewportPlaying) return false
         val prior=mobile
         if(BuildConfig.DEBUG && (event.actionMasked==MotionEvent.ACTION_POINTER_UP || event.actionMasked==MotionEvent.ACTION_CANCEL))
             android.util.Log.i("VesperInputProof","dispatch " + event.actionMasked + " pointers=" + event.pointerCount +

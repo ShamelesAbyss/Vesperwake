@@ -2045,9 +2045,56 @@ class GenesisSmoke : Instrumentation() {
         checkpoint("native-key-dispatch-ignores-hidden-play-pane-and-resumes-when-visible")
     }
 
+    private fun verifyViewportClockWithModal() {
+        val game=checkNotNull(resumed as? MainActivity)
+        val view=java.util.concurrent.atomic.AtomicReference<ViewportClockProbe.Pulse>()
+        val menu=java.util.concurrent.atomic.AtomicReference<MenuClockObservation>()
+        ViewportClockProbe.attach(view)
+        fun await(test:(ViewportClockProbe.Pulse)->Boolean):ViewportClockProbe.Pulse {
+            repeat(60) {
+                view.get()?.takeIf(test)?.let { return it }
+                SystemClock.sleep(50L)
+            }
+            error("No matching viewport pulse: ${view.get()}")
+        }
+        try {
+            MenuClockProbe.attach(menu)
+            val visibleBefore=await { it.playable && !it.modal }
+            await { it.playable && !it.modal && it.tick>visibleBefore.tick }
+            runOnMainSync { game.viewportGateForDebug(false) }
+            val hiddenWithoutMenu=await { !it.playable && !it.modal && it.revision>visibleBefore.revision }
+            val afterHidden=await { !it.playable && !it.modal && it.number>=hiddenWithoutMenu.number+2 }
+            check(afterHidden.revision==hiddenWithoutMenu.revision && afterHidden.tick==hiddenWithoutMenu.tick)
+            runOnMainSync { game.viewportGateForDebug(true) }
+            val firstVisible=await {
+                it.playable && !it.modal && it.revision>hiddenWithoutMenu.revision && it.firstVisibleBefore>=0L
+            }
+            check(firstVisible.firstVisibleBefore==hiddenWithoutMenu.tick &&
+                firstVisible.firstVisibleAfter==hiddenWithoutMenu.tick+1)
+            touch("Info"); target("Field diagnostics")
+            val opening=await { it.playable && it.modal }
+            runOnMainSync { game.viewportGateForDebug(false) }
+            val hidden=await { !it.playable && it.modal && it.revision>opening.revision }
+            val later=await { !it.playable && it.modal && it.number>=hidden.number+2 }
+            check(later.revision==hidden.revision && later.tick==hidden.tick && hidden.tick==opening.tick)
+            runOnMainSync { game.viewportGateForDebug(true) }
+            val stillPaused=await { it.playable && it.modal && it.revision>hidden.revision }
+            check(stillPaused.tick==hidden.tick)
+            dismissDialog("Field diagnostics","Jump")
+            await { it.playable && !it.modal && it.tick>stillPaused.tick }
+            val resumed=checkNotNull(menu.get())
+            check(resumed.firstResumeBefore==stillPaused.tick && resumed.firstResumeAfter==stillPaused.tick+1)
+            checkpoint("viewport-worker-frozen-on-hidden-pulses-and-open-modal-resumed-one-tick")
+        } finally {
+            runOnMainSync { game.viewportGateForDebug(true) }
+            ViewportClockProbe.detach(view); MenuClockProbe.detach(menu)
+        }
+    }
+
     private fun verifyKeyLeaseAfterMenu() {
         launch(); button("Jump"); waitForStableDock()
         verifyHiddenFoldPaneRejectsFreshKeys()
+        verifyViewportClockWithModal()
         runOnMainSync { verifyExternalRepeatEvents(checkNotNull(resumed)) }
         verifySpaceActivatesFocusedTool()
         val downAt=SystemClock.uptimeMillis()
