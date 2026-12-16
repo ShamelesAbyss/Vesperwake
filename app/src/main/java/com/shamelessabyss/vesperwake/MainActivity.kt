@@ -911,6 +911,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private var echoUntil=0L
     @Volatile private var armedCamp:CampAction?=null
     @Volatile private var placedLampThisVisit=false
+    @Volatile private var witnessedCover:JournalPage?=null
     private val renderedInputProof=if(BuildConfig.DEBUG) DoubleArray(9) else null
     private val caveProbeOrigin=if(BuildConfig.DEBUG) IntArray(2) else null
     private val frameTimes=FrameWindow()
@@ -1167,7 +1168,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val bearing=frame?.surveyLine?.let { "Your lamp reveals natural lumen at ${it.oreX}, ${it.oreY}." }
         return FieldJournal.pages(SurveyFacts(frame?.upgraded==true,placedLampThisVisit,bearing)) +
             (frame?.twoLights ?: TwoLightsChallenge.initialPage) +
-            listOfNotNull(MechanicsJournal.insert(frame?.bell,frame?.landmark,placedLampThisVisit))
+            listOfNotNull(MechanicsJournal.insert(frame?.bell,frame?.landmark,placedLampThisVisit),witnessedCover)
     }
     fun requestTrailmark(id:Int) {
         if(!trailRequests.offer(id)) Toast.makeText(context,"Survey queue is busy",Toast.LENGTH_SHORT).show()
@@ -1438,9 +1439,12 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             val rawEvent=if(bellWasActive) EncounterEvent.NONE
                 else encounter.step(g,animals,guardPressed)
             if(rawEvent!=EncounterEvent.NONE) { reaction=rawEvent; reactionUntil=g.clockTicks+100 }
-            if(rawEvent==EncounterEvent.COVERED) post {
-                if(active && menuGate===gate && !gate.open)
-                    announceForAccessibility("Cover stopped the Glassback’s strike.")
+            if(rawEvent==EncounterEvent.COVERED) {
+                witnessedCover=MechanicsJournal.afterEncounter(rawEvent)
+                post {
+                    if(active && menuGate===gate && !gate.open)
+                        announceForAccessibility("Cover stopped the Glassback’s strike.")
+                }
             }
             if(g.clockTicks>=reactionUntil) reaction=EncounterEvent.NONE
             val camp=campRequests.poll()?.takeIf { it.generation==controlsGeneration }

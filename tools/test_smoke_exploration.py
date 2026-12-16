@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Credential-free fake-ADB checks; does not run Android or install any APK."""
 import hashlib
+import json
+import zipfile
 import os
 from pathlib import Path
 import subprocess
@@ -44,20 +46,60 @@ case "$*" in
 esac
 '''
 
+SDK_AAPT = r'''#!/usr/bin/env python3
+import os,sys
+mode=os.environ['CASE']
+test="instrumentation" in sys.argv[3]
+pkg='com.shamelessabyss.vesperwake'
+if sys.argv[2]=='badging':
+    name=(pkg+'.test') if test else pkg
+    if test and mode=='wrongTestPackage': name=pkg+'.wsi.test'
+    if not test and mode=='wrongGamePackage': name=pkg+'.preview.genesis'
+    print("package: name='"+name+"' versionCode='"+("" if test else "1")+
+          "' versionName='"+("" if test else "0.1.0-dev")+"'")
+    if not (test and mode=='notDebuggable'): print('application-debuggable')
+    if test and mode=='testPermission': print("uses-permission: name='android.permission.INTERNET'")
+elif test:
+    print("    E: instrumentation (line=3)")
+    name=pkg+(".WsiSmoke" if mode=='wrongRunner' else ".GenesisSmoke")
+    target=pkg+(".wsi" if mode=='wrongTarget' else "")
+    print('      A: android:name(0x01010003)="'+name+'"')
+    print('      A: android:targetPackage(0x01010021)="'+target+'"')
+'''
+
+SDK_SIGNER = r'''#!/usr/bin/env python3
+import os,sys
+mode=os.environ['CASE']
+test="instrumentation" in sys.argv[-1]
+if mode=='badSignature' and test: sys.exit(1)
+print('Signer #1 certificate DN: C=US, O=Android, CN='+('Other' if mode=='notDebugSigner' else 'Android Debug'))
+print('Signer #1 certificate SHA-256 digest: '+ ('1' if mode=='mismatchedSigner' and test else 'a')*64)
+if mode=='multiSigner' and test:
+    print('Signer #2 certificate SHA-256 digest: '+'2'*64)
+'''
+
 def check(case, scenario, expected, installs=False, geometry="observed"):
     with tempfile.TemporaryDirectory(prefix="vesper-exploration-fixture-") as temporary:
         root = Path(temporary)
         fake = root / "adb"
         fake.write_text(FAKE)
         fake.chmod(0o700)
+        tools=root / "sdk-tools"
+        tools.mkdir()
+        for name, body in (("aapt",SDK_AAPT),("apksigner",SDK_SIGNER)):
+            exe=tools / name
+            if case!="missingSdk":
+                exe.write_text(body)
+                exe.chmod(0o700)
         log = root / "called"
         artifacts = root / "artifacts"
         artifacts.mkdir()
         hashes = []
         for name in ("Vesperwake-debug.apk", "Vesperwake-instrumentation.apk"):
-            payload = ("TEST BYTES, NOT APK: " + name).encode()
-            (artifacts / name).write_bytes(payload)
-            hashes.append(f"{hashlib.sha256(payload).hexdigest()}  {name}")
+            with zipfile.ZipFile(artifacts / name,"w") as apk:
+                apk.writestr("AndroidManifest.xml","Synthetic fake-SDK manifest")
+                apk.writestr("classes.dex","Synthetic, never a real APK")
+            hashes.append(f"{hashlib.sha256((artifacts / name).read_bytes()).hexdigest()}  {name}")
         if case == "wrongHash":
             (artifacts / "Vesperwake-debug.apk").write_bytes(b"modified fixture")
         (artifacts / "SHA256SUMS.txt").write_text("\n".join(hashes) + "\n")
@@ -66,7 +108,7 @@ def check(case, scenario, expected, installs=False, geometry="observed"):
             out.mkdir()
         env = {**os.environ, "PATH": str(root) + ":" + os.environ["PATH"], "FAKE_LOG": str(log),
                "CASE": case, "ANDROID_SERIAL": "emulator-5554",
-               "VESPER_EXPLORATION_GEOMETRY": geometry,
+               "VESPER_EXPLORATION_GEOMETRY": geometry,"VESPER_EXPLORATION_BUILD_TOOLS":str(tools),
                "VESPER_EXPLORATION_DISPOSABLE_EMULATOR": "0" if case == "noConsent" else "1"}
         result = subprocess.run([str(RUNNER), scenario, str(artifacts), str(out)], env=env,
                                 capture_output=True, text=True, timeout=8)
@@ -76,6 +118,8 @@ def check(case, scenario, expected, installs=False, geometry="observed"):
         assert not any(" clear " in call or "uninstall" in call or "install -r" in call for call in calls)
         if expected:
             assert (out / "instrumentation.txt").is_file()
+            assert json.loads((out / "apk-pair.json").read_text())["instrumentation"]["runner"].endswith(".GenesisSmoke")
+            assert all(str(out / "apk-pair") in call for call in calls if call.startswith("install "))
         if case in ("noConsent", "unknown", "invalidGeometry"):
             assert not calls
 
@@ -99,7 +143,11 @@ def main():
     check("fakeAspect", "focusedTrailmark", False, True)
     check("reversedGeometry", "heldBuildTouch", False, True)
     check("invalidGeometry", "heldBuildTouch", False, geometry="halfOpen")
-    print("EXPLORATION_RUNNER_TEST_PASS: 19 fake-ADB checks, zero devices or real installations")
+    for case in ("wrongTestPackage", "wrongGamePackage", "wrongRunner", "wrongTarget",
+                 "notDebuggable", "testPermission", "mismatchedSigner", "badSignature",
+                 "multiSigner", "notDebugSigner", "missingSdk"):
+        check(case, "heldBuildTouch", False)
+    print("EXPLORATION_RUNNER_TEST_PASS: 30 fake-ADB checks, zero devices or real installations")
 
 if __name__ == "__main__":
     main()

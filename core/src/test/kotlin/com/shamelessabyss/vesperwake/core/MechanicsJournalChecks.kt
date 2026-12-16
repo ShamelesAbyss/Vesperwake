@@ -10,4 +10,10 @@ fun checkMechanicsJournal() {
     check(visible!!.actionHint.contains("release Guard") && visible.actionHint.contains("move while aiming"))
     check(MechanicsJournal.insert(BellView(BellState.BLOCKED),null,false)===visible)
     println("Mechanics Journal PASS: six priority, existence and reuse checks")
+    val shelter=checkNotNull(MechanicsJournal.afterEncounter(EncounterEvent.COVERED))
+    check(shelter.title=="Where Stone Stands" && shelter.observed.contains("ordinary Glassback"))
+    check(MechanicsJournal.afterEncounter(EncounterEvent.COVERED)===shelter)
+    for(event in EncounterEvent.entries.filter{it!=EncounterEvent.COVERED})
+        check(MechanicsJournal.afterEncounter(event)==null)
+
 }

@@ -27,22 +27,46 @@ test=Vesperwake-instrumentation.apk
 for name in "$app" "$test" SHA256SUMS.txt; do
   [[ -f "$in/$name" && ! -L "$in/$name" ]] || { echo "Missing regular artifact: $name" >&2; exit 2; }
 done
+[[ $(stat -c %s -- "$in/SHA256SUMS.txt") -le 16384 ]] || {
+  echo 'Exploration checksum manifest too large.' >&2; exit 2
+}
+pinned_adb() { adb -s "$ANDROID_SERIAL" "$@"; }
+reject_existing_game() {
+  local installed
+  installed=$(pinned_adb shell pm list packages -u "$pkg" | tr -d '\r')
+  if grep -Eq '^package:com\.shamelessabyss\.vesperwake(\.|$)' <<<"$installed"; then
+    echo 'Existing standard, test, or preview Vesperwake package detected; refusing without changing it.' >&2
+    exit 2
+  fi
+}
+reject_existing_game
+mkdir -m 700 -- "$out" # evidence must be a new directory
+mkdir -m 700 -- "$out/apk-pair"
+staged=$(realpath -e -- "$out/apk-pair")
+# Verify the same private snapshot that adb will use, not mutable build output paths.
+# Read at most the shared 64 MiB APK limit + one byte per source.
+for name in "$app" "$test"; do
+  head -c 67108865 -- "$in/$name" > "$staged/$name"
+done
 (
-  cd -- "$in"
+  cd -- "$staged"
   for name in "$app" "$test"; do
-    awk -v name="$name" 'NF == 2 && length($1) == 64 && $1 !~ /[^0-9a-fA-F]/ && ($2 == name || $2 == "*" name) { print $1 "  " name; n++ } END { if (n != 1) exit 1 }' SHA256SUMS.txt |
+    awk -v name="$name" 'NF == 2 && length($1) == 64 && $1 !~ /[^0-9a-fA-F]/ && ($2 == name || $2 == "*" name) { print $1 "  " name; n++ } END { if (n != 1) exit 1 }' "$in/SHA256SUMS.txt" |
       sha256sum --strict --check -
   done
 )
-pinned_adb() { adb -s "$ANDROID_SERIAL" "$@"; }
-installed=$(pinned_adb shell pm list packages -u "$pkg" | tr -d '\r')
-if grep -Eq '^package:com\.shamelessabyss\.vesperwake(\.|$)' <<<"$installed"; then
-  echo 'Existing standard, test, or preview Vesperwake package detected; refusing without changing it.' >&2
+sdk=${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}
+build_tools=${VESPER_EXPLORATION_BUILD_TOOLS:-${sdk:+$sdk/build-tools/35.0.0}}
+[[ -n "$build_tools" && -x "$build_tools/aapt" && -x "$build_tools/apksigner" ]] || {
+  echo 'Android SDK build-tools 35.0.0 are required to verify the APK pair; no APK installed.' >&2
   exit 2
-fi
-mkdir -- "$out" # evidence must be a new directory
-pinned_adb install "$in/$app"
-pinned_adb install -t "$in/$test"
+}
+python3 "$(dirname "${BASH_SOURCE[0]}")/verify_exploration_apks.py"   "$staged/$app" "$staged/$test" --build-tools "$build_tools" > "$out/apk-pair.json"
+# Close the long verification window before accessing disposable application state.
+pin_disposable_emulator
+reject_existing_game
+pinned_adb install "$staged/$app"
+pinned_adb install -t "$staged/$test"
 pinned_adb shell input keyevent KEYCODE_WAKEUP
 pinned_adb shell wm dismiss-keyguard
 verify_viewport_witness() {

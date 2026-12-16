@@ -1,6 +1,6 @@
 package com.shamelessabyss.vesperwake.core
 
-/** At most one short supplemental card; no fresh prose or allocations while resolving a page. */
+/** Static supplemental cards; observations do not generate new prose. */
 object MechanicsJournal {
     private val ring=JournalPage(
         "The Bell Below",
@@ -17,6 +17,15 @@ object MechanicsJournal {
         "This Vitrial Steppe roof has natural lumen between two stone shoulders.",
         "Get directly beneath the lumen in its two-row opening. A lamp placed in ordinary rock does not count; the opening must still be clear."
     )
+
+    private val shelter=JournalPage(
+        "Where Stone Stands",
+        "Solid cover stopped an ordinary Glassback strike in this expedition.",
+        "The warning marks a committed strike. Step away from the ring or keep solid terrain between you and where the warning began. Opening the lane before the strike lands removes that protection. The Bell Below is a separate trial."
+    )
+
+    fun afterEncounter(event:EncounterEvent):JournalPage? =
+        if(event==EncounterEvent.COVERED) shelter else null
 
     fun insert(trial:BellView?,nearby:FieldLandmark?,placedLampThisVisit:Boolean):JournalPage? =
         when {
