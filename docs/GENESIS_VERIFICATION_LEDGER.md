@@ -131,3 +131,14 @@ The checked 598×626 PNG is SHA-256
   then a distinct tap must still select the expected sample. These native
   tests have compiled; their runtime assertions have not been executed
   on Android.
+
+**Vitrial Hush** is a four-second original Steppe score with a
+decoded PCM peak of 2,141, and the four established cue files are
+byte-identical. An actual pristine seed −8 route moved from Lanternfen to
+Vitrial Steppe and back in the same clear night. The switch was admitted
+on the 24th consecutive completed tick each way, with no edits, pickups,
+or save changes. The current scored build passed local release lint and
+assembly as a **non-debuggable unsigned development APK**, SHA-256
+`86ed46e395db3c8a7b0409ed5a72d87061138de6dd02f961293882541352c642`.
+It does not satisfy the official signing, installation, screenshots or
+Android audio gates.

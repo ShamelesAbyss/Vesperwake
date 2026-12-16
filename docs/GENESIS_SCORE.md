@@ -40,3 +40,11 @@ copy with:
 ```sh
 gradle --offline :core:renderMoonwakeSample --args="VITRIAL_HUSH /tmp/vitrial-hush-new.wav"
 ```
+
+A separate host regression actually walks from pristine seed −8 to the
+Fen/Steppe boundary, using regular movement and jumps and no terrain or
+inventory edits. It waits for clear night in both adjacent columns and
+crosses each direction. The sound proposal changes at the exact boundary;
+the admitted cue changes only after 24 completed ticks on that side. These
+checks establish simulation timing and the unchanged save, not audio output
+on Android.

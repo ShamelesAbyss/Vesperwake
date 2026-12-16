@@ -80,6 +80,7 @@ fun main() {
     checkMoonwake()
     checkShelterScoreStability()
     checkNightBiomeScore()
+    checkNaturalVitrialNightHandoff()
     checkFieldJournal()
     checkBiomeSkyline()
     checkCaveFrontier()
