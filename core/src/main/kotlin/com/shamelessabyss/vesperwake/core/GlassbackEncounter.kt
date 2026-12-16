@@ -21,6 +21,18 @@ class GlassbackEncounter {
     private var recover=0L
     private var previous=-1L
     private var held=false
+    fun restAtCamp(world:Sandbox, tx:Int, ty:Int, animals:List<Sighting>):Boolean {
+        val now=world.clockTicks
+        if(resolve==3 || isExhausted || warning!=null || now<previous || now<nextTell || !world.canRestAtCamp(tx,ty)) return false
+        for(enemy in animals) {
+            if(enemy.species!=Species.GLASSBACK) continue
+            val dx=world.x-(enemy.x+.5); val dy=world.y-(enemy.ground-.5)
+            if(dx*dx+dy*dy<=36.0) return false
+        }
+        resolve=3
+        nextTell=after(now,96)
+        return true
+    }
     fun step(t:Long,x:Double,y:Double,animals:List<Sighting>,guard:Boolean=false):EncounterEvent {
         require(t>=0 && x.isFinite() && y.isFinite())
         if(t<=previous) return EncounterEvent.NONE
@@ -67,10 +79,10 @@ class GlassbackEncounter {
 }
 
 enum class SurveyStep(val hint:String) {
-    EARTH("Hold Mine on nearby earth until you have two handfuls."),
+    EARTH("Aim at nearby earth, then hold Use until you have two handfuls."),
     STONE("Open Craft and choose Press Stone."),
-    CRYSTAL("Find a violet glint below the ridge and mine a lumen tile."),
-    LIGHT("Cycle Build to lumen and place your light in an empty tile."),
+    CRYSTAL("Aim for a violet glint below the ridge, then hold Use on exposed lumen."),
+    LIGHT("Select lumen on the hotbar, aim at an empty tile, then press Use."),
     DONE("The light you placed now belongs to this world.")
 }
 class SurveyGuide(earth:Int,stone:Int,lumen:Int) {
@@ -85,3 +97,4 @@ class SurveyGuide(earth:Int,stone:Int,lumen:Int) {
     }
     fun placed(tile:Tile) { if(step==SurveyStep.LIGHT && tile==Tile.LUMEN) step=SurveyStep.DONE }
 }
+

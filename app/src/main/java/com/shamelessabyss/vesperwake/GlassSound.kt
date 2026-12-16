@@ -9,80 +9,159 @@ import android.os.Handler
 import android.os.Looper
 import com.shamelessabyss.vesperwake.core.ChimeSynthesis
 import com.shamelessabyss.vesperwake.core.GlassCue
+import com.shamelessabyss.vesperwake.core.Moonwake
+import com.shamelessabyss.vesperwake.core.MoonwakeSynthesis
 import java.io.File
 import java.util.concurrent.Executors
 
-/** Local, optional short cues. Public methods and load callbacks are main-thread owned. */
+/** Optional local effects and one quiet background stream. All state mutations are on main. */
 internal class GlassSound(context:Context) {
+    private enum class Focus { CUE, SCORE }
     private val handler=Handler(Looper.getMainLooper())
     private val io=Executors.newSingleThreadExecutor()
     private val preferences=context.getSharedPreferences("vesper_audio",Context.MODE_PRIVATE)
     private val manager=context.getSystemService(AudioManager::class.java)
+    private val cache=context.cacheDir
     private val attrs=AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME)
-        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
-    private val pool=SoundPool.Builder().setMaxStreams(3).setAudioAttributes(attrs).build()
+        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build()
+    private val pool=SoundPool.Builder().setMaxStreams(4).setAudioAttributes(attrs).build()
     private val ready=HashSet<Int>()
-    private val ids=IntArray(GlassCue.entries.size)
+    private val effects=IntArray(GlassCue.entries.size)
+    private val themes=IntArray(Moonwake.entries.size) // 0 absent; -1 generation pending.
     private var active=false
-    private var hold=false
     private var closed=false
+    private var desired=Moonwake.QUIET
+    private var playing=Moonwake.QUIET
+    private var stream=0
+    private var kind:Focus?=null
+    private var request:AudioFocusRequest?=null
+    private var generation=0L
+    private var canPlay=false
+    private var mutedBySystem=false
     var enabled=preferences.getBoolean("cues_enabled",false); private set
-    private val releaseFocus=Runnable {
-        if(hold) manager?.abandonAudioFocusRequest(focus())
-        hold=false
-    }
-    private var focusRequest:AudioFocusRequest?=null
-    private fun focus():AudioFocusRequest {
-        focusRequest?.let { return it }
-        return AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
-            .setAudioAttributes(attrs)
-            .setOnAudioFocusChangeListener({ change ->
-                if(change<0 && !closed) {
-                    pool.autoPause()
-                    releaseFocus.run()
-                }
-            },handler).build().also { focusRequest=it }
-    }
+
+    private val releaseCueFocus=Runnable { if(kind==Focus.CUE) dropFocus() }
+
     init {
-        pool.setOnLoadCompleteListener { _,id,status -> if(!closed && status==0) ready.add(id) }
-        val sandbox=context.cacheDir
+        pool.setOnLoadCompleteListener { _,id,status ->
+            if(!closed && status==0) {
+                ready.add(id)
+                if(themes[desired.ordinal]==id) syncScore()
+            }
+        }
         io.execute {
-            // Only these short generated files are ever written; no media permissions.
             for(cue in GlassCue.entries) {
-                val blob=runCatching {
-                    File(sandbox,"vesper-glass-v1-${cue.name}.wav").also { it.writeBytes(ChimeSynthesis.encode(cue)) }
+                val file=runCatching {
+                    File(cache,"vesper-glass-v1-${cue.name}.wav").also { it.writeBytes(ChimeSynthesis.encode(cue)) }
                 }.getOrNull() ?: continue
-                handler.post { if(!closed) ids[cue.ordinal]=pool.load(blob.path,1) }
+                handler.post { if(!closed) effects[cue.ordinal]=pool.load(file.path,1) }
             }
         }
     }
+
     fun toggle():Boolean {
         enabled=!enabled
         preferences.edit().putBoolean("cues_enabled",enabled).apply()
-        if(!enabled) stop()
+        if(!enabled) stopAll() else { mutedBySystem=false; syncScore() }
         return enabled
     }
-    fun play(cue:GlassCue) {
-        if(closed || !enabled || !active) return
-        val id=ids[cue.ordinal]
-        if(id==0 || id !in ready) return
-        if(!hold) hold=manager?.requestAudioFocus(focus())==AudioManager.AUDIOFOCUS_REQUEST_GRANTED
-        if(!hold) return
-        pool.play(id,.42f,.42f,1,0,1f)
-        handler.removeCallbacks(releaseFocus)
-        handler.postDelayed(releaseFocus,400)
+
+    fun score(cue:Moonwake) {
+        if(desired==cue) return
+        desired=cue
+        syncScore()
     }
-    fun resume() { active=true }
-    fun pause() { active=false; stop() }
-    private fun stop() {
-        handler.removeCallbacks(releaseFocus)
-        pool.autoPause()
-        releaseFocus.run()
+
+    fun play(cue:GlassCue) {
+        if(closed || !enabled || !active || mutedBySystem) return
+        val id=effects[cue.ordinal]
+        if(id !in ready || (!canPlay && !focus(Focus.CUE))) return
+        pool.play(id,.42f,.42f,1,0,1f)
+        if(kind==Focus.CUE) {
+            handler.removeCallbacks(releaseCueFocus)
+            handler.postDelayed(releaseCueFocus,400)
+        }
+    }
+
+    private fun focus(wanted: Focus):Boolean {
+        if(kind==wanted) return canPlay
+        dropFocus()
+        if(mutedBySystem) return false
+        val ticket=++generation
+        val newRequest=AudioFocusRequest.Builder(if(wanted==Focus.SCORE) AudioManager.AUDIOFOCUS_GAIN
+            else AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+            .setAudioAttributes(attrs).setWillPauseWhenDucked(true)
+            .setOnAudioFocusChangeListener({ change ->
+                if(ticket==generation && !closed) when {
+                    change==AudioManager.AUDIOFOCUS_GAIN -> {
+                        mutedBySystem=false; canPlay=true; syncScore()
+                    }
+                    change<0 -> {
+                        canPlay=false
+                        pool.autoPause(); stopScore()
+                        if(change==AudioManager.AUDIOFOCUS_LOSS) {
+                            mutedBySystem=true
+                            dropFocus()
+                        }
+                    }
+                }
+            },handler).build()
+        val granted=runCatching { manager?.requestAudioFocus(newRequest)==AudioManager.AUDIOFOCUS_REQUEST_GRANTED }.getOrDefault(false)
+        if(granted) { request=newRequest; kind=wanted; canPlay=true }
+        return granted
+    }
+
+    private fun dropFocus() {
+        handler.removeCallbacks(releaseCueFocus)
+        val old=request
+        request=null; kind=null; canPlay=false; generation++
+        if(old!=null) manager?.abandonAudioFocusRequest(old)
+    }
+
+    private fun syncScore() {
+        if(closed || !active || !enabled || mutedBySystem) return
+        if(playing!=desired) stopScore()
+        if(desired==Moonwake.QUIET) {
+            if(kind==Focus.SCORE) dropFocus()
+            return
+        }
+        if(stream!=0) return
+        val cue=desired
+        val id=themes[cue.ordinal]
+        if(id==0) {
+            themes[cue.ordinal]=-1
+            io.execute {
+                val newFile=runCatching {
+                    // Two bounded original generated loops. Units never leave the process.
+                    File(cache,"vesper-moonwake-v1-${cue.name}.wav").also {
+                        it.writeBytes(MoonwakeSynthesis.encode(cue))
+                    }
+                }.getOrNull()
+                handler.post {
+                    if(closed) return@post
+                    themes[cue.ordinal]=if(newFile==null) -2 else pool.load(newFile.path,1).takeIf { it!=0 } ?: -2
+                }
+            }
+            return
+        }
+        if(id !in ready || !focus(Focus.SCORE)) return
+        stream=pool.play(id,cue.gain,cue.gain,2,-1,1f)
+        if(stream!=0) playing=cue else dropFocus()
+    }
+
+    private fun stopScore() {
+        if(stream!=0) pool.stop(stream)
+        stream=0; playing=Moonwake.QUIET
+    }
+
+    fun resume() { active=true; mutedBySystem=false; syncScore() }
+    fun pause() { active=false; stopAll() }
+
+    private fun stopAll() {
+        pool.autoPause(); stopScore(); dropFocus()
     }
     fun close() {
         if(closed) return
-        pause(); closed=true
-        io.shutdown()
-        pool.release()
+        pause(); closed=true; io.shutdown(); pool.release()
     }
 }

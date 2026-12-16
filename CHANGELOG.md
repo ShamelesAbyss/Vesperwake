@@ -23,3 +23,10 @@
 - A hand-placed lumen near a roofed alcove reveals a nearby natural ore bearing. Mining the ore or taking away the light clears it. This is not a guaranteed route.
 - Android smoke testing now injects real touchscreen input at measured live control bounds and verifies rightward movement from the decoded save. Dialog labels and screenshots remain required.
 - Software Vulkan readback and Android capability probing are diagnostics; the game still renders through Canvas.
+
+### Mobile expedition candidate
+- Independent floating Move/Aim, aim-aware Use, accessible inventory cells, profile tuning, keyboard/controller mapping, and optional compact landscape.
+- Trail Camp can be built and restored as actual terrain. Rest only succeeds on solid footing after immediate danger clears.
+- Moonwake and Glass Rain respond to the actual world clock and weather. The Sound control remains off by default.
+- Original Lanternfen ridges and Vitrial Steppe spires and a field journal with live evidence.
+- APK qualification emits an independent signing and hash record. Compact and wide hosted Android smoke checks remain required.
