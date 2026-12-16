@@ -987,7 +987,8 @@ class MainActivity : Activity() {
         }
         hotbar=Hotbar(this,{ showPanel(Panel.BACKPACK) }) { material -> selectTool(material) }
         controls=ControlStore(this)
-        hardware=ExternalControls(this,field::hardwareAxes,{field.jump.set(1)},field::holdHardware,field::resetControl)
+        hardware=ExternalControls(this,field::hardwareAxes,{field.jump.set(1)},field::holdHardware,field::resetControl,
+            field::queueGamepadJump,field::revokeGamepadJump)
         applyControlProfile()
         val layout = FrameLayout(this).apply { setMotionEventSplittingEnabled(true) }
         val outer = FrameLayout(this).apply {
@@ -1593,6 +1594,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     val walk = AtomicInteger()
     val nudge = AtomicInteger()
     val jump = AtomicInteger()
+    private val gamepadJump = QueuedGamepadJump()
+    fun queueGamepadJump(deviceId:Int)=gamepadJump.offer(deviceId)
+    fun revokeGamepadJump(deviceId:Int)=gamepadJump.revoke(deviceId)
     val guard = AtomicInteger()
 
     init {
@@ -1983,7 +1987,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             val axis=if(gesture.moveAxis!=0.0) gesture.moveAxis else digital.toDouble()
             val currentGeneration=controlsGeneration
             if(observedControls!=currentGeneration) { autoHop.reset(); observedControls=currentGeneration }
-            val manual=jump.getAndSet(0)!=0
+            val directJump=jump.getAndSet(0)!=0
+            val manual=gamepadJump.take() || directJump
             usedTool=usedTool || (gesture.aimActive && (gesture.mineRequested || controlProfile.autoMine) && mode==Tile.AIR)
             val assisted=if(manual || !controlProfile.autoHop) { autoHop.reset(); false }
                 else autoHop.request(g,axis,usedTool)
@@ -2367,7 +2372,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         hud.cancel(); mobile=hud.intent; holdForAccessibility=false
         hardware=ExternalAxes(); hardwareUse=false; buttonUse=false
         controlsGeneration++
-        edits.clear(); campRequests.clear(); armedCamp=null; walk.set(0); nudge.set(0); jump.set(0); guard.set(0)
+        edits.clear(); campRequests.clear(); armedCamp=null; walk.set(0); nudge.set(0); jump.set(0); gamepadJump.clear(); guard.set(0)
         mining.set(null); mineTap.set(null)
         contentDescription=touchRoom.baseDescription()
     }

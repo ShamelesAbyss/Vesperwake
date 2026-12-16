@@ -12,7 +12,9 @@ internal fun verifyExternalRepeatEvents(activity:Activity) {
     var startedUse=0
     var jumps=0
     var completedUse=0
-    val controls=ExternalControls(activity,{ axes=it },{ jumps++ },{ held->if(held) startedUse++ else completedUse++ },{})
+    val padJump=QueuedGamepadJump()
+    val controls=ExternalControls(activity,{ axes=it },{ jumps++ },{ held->if(held) startedUse++ else completedUse++ },
+        { padJump.clear() },padJump::offer,padJump::revoke)
     fun packet(key:Int,source:Int,repeat:Int=0):KeyEvent {
         val now=SystemClock.uptimeMillis()
         return KeyEvent(now,now,KeyEvent.ACTION_DOWN,key,repeat,0,KeyCharacterMap.VIRTUAL_KEYBOARD,0,0,source)
@@ -52,7 +54,7 @@ internal fun verifyExternalRepeatEvents(activity:Activity) {
     check(axes==ExternalAxes() && startedUse==3 && jumps==0)
     check(controls.key(packet(KeyEvent.KEYCODE_DPAD_RIGHT,pad)) && axes.move>0.0)
     check(controls.key(packet(KeyEvent.KEYCODE_BUTTON_R1,pad)) && startedUse==4)
-    check(controls.key(packet(KeyEvent.KEYCODE_BUTTON_A,pad)) && jumps==1)
+    check(controls.key(packet(KeyEvent.KEYCODE_BUTTON_A,pad)) && jumps==0 && padJump.take() && !padJump.take())
     controls.reset()
     val old=42
     val fresh=43
@@ -90,4 +92,23 @@ internal fun verifyExternalRepeatEvents(activity:Activity) {
     controls.onJoystickPacket(buttonPad,deflected)
     check(axes==deflected)
     controls.reset()
+
+    val jumpPacket=packet(KeyEvent.KEYCODE_BUTTON_A,pad)
+    check(controls.key(jumpPacket))
+    // A release can clear analog ownership before Android reports that the device was removed.
+    val jumpUp=KeyEvent(now,now,KeyEvent.ACTION_UP,KeyEvent.KEYCODE_BUTTON_A,0,0,buttonPad,0,0,pad)
+    check(controls.key(jumpUp))
+    controls.onDeviceLost(buttonPad,removed=true)
+    check(!padJump.take())
+    check(controls.key(jumpPacket))
+    controls.onDeviceLost(fresh,removed=false)
+    check(padJump.take() && !padJump.take())
+    check(controls.key(jumpUp))
+    check(controls.key(jumpPacket))
+    check(controls.key(packet(KeyEvent.KEYCODE_SPACE,keyboard)))
+    controls.onDeviceLost(buttonPad,removed=false)
+    check(!padJump.take() && jumps==1) // keyboard and touch share separate direct path in Field.
+    check(controls.key(jumpPacket))
+    controls.reset()
+    check(!padJump.take())
 }

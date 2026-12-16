@@ -52,3 +52,20 @@ values and verifying that repeated application is idempotent. The
 detached native proof checks actual slider/screen-reader states, basic
 large-text layout and the absence of preferences access from the editor
 button. It compiled but did not run on Android here.
+
+### Disconnect before the next jump tick
+
+A gamepad jump has a one-event queue associated with the device that
+offered it. Losing that same device cancels the queued jump even if A
+was already released. Losing an unrelated device must not cancel it.
+Focus, menus and viewport resets cancel both input queues; device loss
+only cancels its pending gamepad jump. Touch, accessibility and keyboard
+continue through the existing separate direct path. A tick consumes both
+queues once, so simultaneous input cannot accidentally jump on the
+following tick.
+
+The bounded host runner samples the actual queue on a worker thread:
+`kotlinc -jvm-target 17 app/src/main/java/com/shamelessabyss/vesperwake/QueuedGamepadJump.kt tests/host/GamepadJumpCheck.kt -include-runtime -d /tmp/vesper-jump.jar && java -jar /tmp/vesper-jump.jar`.
+The extended detached Android input-event probe also builds with the
+instrumentation package. A queued synthetic remove event is not physical
+controller testing.

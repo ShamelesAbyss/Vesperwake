@@ -17,7 +17,8 @@ internal data class ExternalAxes(val move:Double=0.0,val aimX:Double=0.0,val aim
 
 /** Android input events only. No BLE discovery, permission, device identity storage, or network. */
 internal class ExternalControls(context:Context,private val update:(ExternalAxes)->Unit,
-    private val jump:()->Unit,private val use:(Boolean)->Unit,private val clear:()->Unit) {
+    private val jump:()->Unit,private val use:(Boolean)->Unit,private val clear:()->Unit,
+    private val padJump:(Int)->Unit,private val revokePadJump:(Int)->Unit) {
     private val manager=context.getSystemService(InputManager::class.java)
     private val handler=Handler(Looper.getMainLooper())
     private var owner:Int?=null
@@ -29,19 +30,21 @@ internal class ExternalControls(context:Context,private val update:(ExternalAxes
     private val spaceJumpBit=1 shl 7
     private val listener=object:InputManager.InputDeviceListener {
         override fun onInputDeviceAdded(id:Int)=Unit
-        override fun onInputDeviceChanged(id:Int)=release(id,removed=false)
-        override fun onInputDeviceRemoved(id:Int)=release(id,removed=true)
-        private fun release(id:Int,removed:Boolean) {
-            val prior=using()
-            if(removed) analogLease.forget(id)
-            if(owner==id) {
-                if(!removed) analogLease.revoke(id,joystick)
-                owner=null; joystick=ExternalAxes(); pad=0
-            }
-            if(keyboard==id) { keyboard=null; keys=0 }
-            publish()
-            if(prior && !using()) use(false)
+        override fun onInputDeviceChanged(id:Int)=onDeviceLost(id,removed=false)
+        override fun onInputDeviceRemoved(id:Int)=onDeviceLost(id,removed=true)
+    }
+    // Revocation happens even if the A key-up already released ownership before this callback.
+    internal fun onDeviceLost(id:Int,removed:Boolean) {
+        revokePadJump(id)
+        val prior=using()
+        if(removed) analogLease.forget(id)
+        if(owner==id) {
+            if(!removed) analogLease.revoke(id,joystick)
+            owner=null; joystick=ExternalAxes(); pad=0
         }
+        if(keyboard==id) { keyboard=null; keys=0 }
+        publish()
+        if(prior && !using()) use(false)
     }
     fun start() { manager?.registerInputDeviceListener(listener,handler) }
     fun stop() { manager?.unregisterInputDeviceListener(listener); reset() }
@@ -121,7 +124,7 @@ internal class ExternalControls(context:Context,private val update:(ExternalAxes
         }
         publish()
         if(prior!=using()) use(using())
-        if(jumpNow) jump()
+        if(jumpNow) { if(devicePad) padJump(e.deviceId) else jump() }
         return true
     }
     private fun side(bits:Int,left:Int,right:Int)=((if(bits and right!=0)1 else 0)-(if(bits and left!=0)1 else 0)).toDouble()
