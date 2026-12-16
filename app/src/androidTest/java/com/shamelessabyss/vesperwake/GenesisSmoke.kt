@@ -1977,6 +1977,8 @@ class GenesisSmoke : Instrumentation() {
 
     private fun verifySpaceActivatesFocusedTool() {
         val game=checkNotNull(resumed)
+        // Mine mode selects no material cell (the optional owned Pick is separate).
+        val materials=listOf("Earth,","Moss,","Stone,","Lumen,").map(::descriptiveView)
         var tool:Button?=null
         var changedTool=false
         var touchMode=true
@@ -1988,6 +1990,7 @@ class GenesisSmoke : Instrumentation() {
         try {
             runOnMainSync {
                 check(game.hasWindowFocus())
+                check(materials.all { it.isShown && !it.isSelected }) { "Space proof must begin in Mine mode" }
                 fun findTool(view:View):Button? {
                     if(view is Button && view.text.toString()=="Tool" && view.isShown) return view
                     if(view is ViewGroup) for(i in 0 until view.childCount) findTool(view.getChildAt(i))?.let { return it }
@@ -1999,6 +2002,7 @@ class GenesisSmoke : Instrumentation() {
                 check(game.dispatchKeyEvent(packet(KeyEvent.KEYCODE_D,KeyEvent.ACTION_DOWN)))
                 check(game.dispatchKeyEvent(packet(KeyEvent.KEYCODE_SPACE,KeyEvent.ACTION_DOWN)))
                 check(game.dispatchKeyEvent(packet(KeyEvent.KEYCODE_SPACE,KeyEvent.ACTION_UP)))
+                check(game.dispatchKeyEvent(packet(KeyEvent.KEYCODE_D,KeyEvent.ACTION_UP)))
             }
             descriptiveView("Earth, 0 available, selected")
             changedTool=true

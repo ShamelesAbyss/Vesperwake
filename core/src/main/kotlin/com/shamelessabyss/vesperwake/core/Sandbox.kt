@@ -56,6 +56,8 @@ class Sandbox(val seed: Long) {
         const val WEATHER_TICKS = 1_800L
         const val MAX_SAVE_LENGTH = 74 + 9 * MAX_EDITS
         private const val LIMIT = 1_000_000
+        // Match the inclusive right-edge collision sample on freshly decoded poses.
+        private const val BODY_RIGHT_EDGE = .279999
         private const val MAGIC = 0x56535052
         private val tiles = Tile.entries
         private fun crc(bytes: ByteArray, length: Int) = CRC32().apply { update(bytes, 0, length) }.value.toInt()
@@ -104,7 +106,7 @@ class Sandbox(val seed: Long) {
                 val owns = b.get().toInt(); require(owns in 0..1)
                 world.ownsMossboundPick = owns == 1
             }
-            require(world.x in (-LIMIT + .28)..(LIMIT - .28) && world.y in -96.0..128.0 && world.vy in -.30.. .42)
+            require(world.x in (-LIMIT + .28)..(LIMIT - BODY_RIGHT_EDGE) && world.y in -96.0..128.0 && world.vy in -.30.. .42)
             require(!world.blocked(world.x, world.y))
             return world
         }
@@ -266,7 +268,7 @@ class Sandbox(val seed: Long) {
     }
     private fun blocked(px: Double, py: Double): Boolean {
         for (ty in floor(py-.72).toInt()..floor(py+.719999).toInt())
-            for (tx in floor(px-.28).toInt()..floor(px+.279999).toInt())
+            for (tx in floor(px-.28).toInt()..floor(px+BODY_RIGHT_EDGE).toInt())
                 if (tile(tx, ty) != Tile.AIR) return true
         return false
     }
