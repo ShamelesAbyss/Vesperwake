@@ -1,6 +1,6 @@
 # Portable one-world envelope prototype
 
-This core codec is a prerequisite for a possible user-driven transfer. It does not add Android import/export, change an existing save, or make differently signed apps share data.
+The core codec and local slot transaction are prerequisites for a possible user-driven transfer. They do not add Android import/export, change an existing save, or make differently signed apps share data.
 
 Envelope version 1 is exactly 41 bytes of big-endian header followed by one verbatim supported Sandbox save:
 
@@ -15,3 +15,5 @@ Envelope version 1 is exactly 41 bytes of big-endian header followed by one verb
 The full envelope is at most 73,843 bytes. No padding, paths, device IDs or transfer origin are stored. The codec checks bounds and checksum and then runs the actual Sandbox decoder. A checksum is not encryption, authentication or proof of where the save came from. The codec preserves valid v1–v3 payloads byte-for-byte instead of re-encoding them.
 
 A future document flow must read at most the bound plus one byte, require explicit approval before publication, refuse any occupied or staged destination, leave the active slot and the source untouched, and verify the committed copy. It must guard against canceled or stale document results and disclose normal lifecycle effects before opening the picker. No player-facing migration is supported until that real application flow is tested.
+
+The core transaction accepts a verified envelope only for a vacant nonlegacy slot. It uses exclusive file creation and compares the original raw bytes after writing. Cancellation before publication leaves the vacant slot untouched. Cancellation after primary readback leaves both files as interrupted evidence, and the slot reopens read-only. The returned result carries only status, slot state and seed; it cannot activate a world. These are host-tested outcomes, not an Android or power-loss guarantee.

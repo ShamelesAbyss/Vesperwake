@@ -10,6 +10,9 @@ import java.nio.file.StandardOpenOption
 enum class WorldCreationStatus { CREATED, NOT_CREATED }
 data class WorldCreation(val status:WorldCreationStatus,val opening:SlotOpening)
 
+enum class PortableImportStatus { IMPORTED, REFUSED_DESTINATION, CANCELED, INTERRUPTED, NOT_PUBLISHED }
+data class PortableImport(val status:PortableImportStatus,val slotState:SlotState,val seed:Long?)
+
 /** All callers use the one simulation/storage lane and app-private directory. */
 class SlotDirectory(private val root:Path) {
     private fun base(slot:WorldSlot)=root.resolve(slot.basename)
@@ -45,7 +48,7 @@ class SlotDirectory(private val root:Path) {
     }
 
     /** Reserve names exclusively. A partial primary is never treated as a valid publication. */
-    private fun publish(slot:WorldSlot,bytes:ByteArray):Boolean {
+    private fun publish(slot:WorldSlot,bytes:ByteArray,canceled:()->Boolean={false}):Boolean {
         val staged=staged(slot)
         try {
             writeNew(staged,bytes)
@@ -53,7 +56,7 @@ class SlotDirectory(private val root:Path) {
             // Android app data does not permit hard links. Never rename over, truncate or overwrite
             // an existing name. Keep the independent staged bytes until primary readback succeeds.
             writeNew(base(slot),bytes)
-            if(candidate(base(slot)).bytes?.contentEquals(bytes)!=true) return false
+            if(candidate(base(slot)).bytes?.contentEquals(bytes)!=true || canceled()) return false
             Files.delete(staged)
             return true
         } catch(_:Exception) {
@@ -93,5 +96,27 @@ class SlotDirectory(private val root:Path) {
         return if(observed.primary.bytes?.contentEquals(plan.bytes)==true &&
             WorldSlots.inspect(target,observed).mayAutosave) RecoveredSlotCopy.COPIED
         else RecoveredSlotCopy.NOT_PUBLISHED
+    }
+
+    /** Copy to a vacant, nonlegacy slot without activating it. The cancellation probe must be side-effect free. */
+    fun importPortable(target:WorldSlot,verified:PortableWorldSave.Verified,
+                       canceled:()->Boolean={false}):PortableImport {
+        val initial=files(target)
+        if(target==WorldSlot.LEGACY || !initial.vacant) {
+            val observed=WorldSlots.inspect(target,initial)
+            return PortableImport(PortableImportStatus.REFUSED_DESTINATION,observed.state,observed.seed)
+        }
+        if(canceled()) return PortableImport(PortableImportStatus.CANCELED,SlotState.VACANT,null)
+        val bytes=verified.originalBytes()
+        val published=publish(target,bytes,canceled)
+        val evidence=files(target)
+        val observed=WorldSlots.inspect(target,evidence)
+        val status=when {
+            published && observed.mayAutosave && !evidence.uncommitted && !evidence.backup.exists &&
+                evidence.primary.bytes?.contentEquals(bytes)==true -> PortableImportStatus.IMPORTED
+            !evidence.vacant -> PortableImportStatus.INTERRUPTED
+            else -> PortableImportStatus.NOT_PUBLISHED
+        }
+        return PortableImport(status,observed.state,observed.seed)
     }
 }
