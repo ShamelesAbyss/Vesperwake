@@ -27,8 +27,12 @@ internal object PortableExpeditionDocument {
         }
         fun cancel() {
             if(!requested.compareAndSet(false,true) || !cancelBusy.compareAndSet(false,true)) return
-            daemon("vesper-cancel-document") {
-                try { remote.cancel() } finally { cancelBusy.set(false) }
+            try {
+                daemon("vesper-cancel-document") {
+                    try { runCatching { remote.cancel() } } finally { cancelBusy.set(false) }
+                }
+            } catch(_:RuntimeException) {
+                cancelBusy.set(false) // local stop was already observed even if remote cancel cannot start
             }
         }
     }
@@ -45,9 +49,9 @@ internal object PortableExpeditionDocument {
             daemon("vesper-save-document") {
                 try { action() } finally { ioBusy.set(false) }
             }
-        } catch(e:RuntimeException) {
+        } catch(_:RuntimeException) {
             ioBusy.set(false)
-            throw e
+            return false
         }
         return true
     }
@@ -64,8 +68,10 @@ internal object PortableExpeditionDocument {
 
     fun selectedUri(data:Intent?):Uri? {
         val uri=data?.data?.takeIf(::accepts) ?: return null
-        val extras=data.clipData
-        return uri.takeIf { extras==null || (extras.itemCount==1 && extras.getItemAt(0).uri==uri) }
+        val extras=data.clipData ?: return uri
+        if(extras.itemCount!=1) return null
+        val item=extras.getItemAt(0)
+        return uri.takeIf { item.uri==uri && item.intent==null && item.text==null && item.htmlText==null }
     }
 
     enum class Outcome { VERIFIED, NONEMPTY_DESTINATION, UNKNOWN_DESTINATION_LENGTH, READBACK_MISMATCH }

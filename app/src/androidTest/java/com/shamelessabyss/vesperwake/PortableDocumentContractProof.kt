@@ -23,6 +23,15 @@ internal fun verifyPortableDocumentContractForSmoke() {
     check(PortableExpeditionDocument.selectedUri(Intent().setData(fixture).apply {
         clipData=ClipData.newRawUri("wrong",another)
     })==null)
+    check(PortableExpeditionDocument.selectedUri(Intent().apply {
+        clipData=ClipData.newRawUri("only",fixture)
+    })==null)
+    for(item in listOf(ClipData.Item(null,null,Intent().setData(another),fixture),
+        ClipData.Item("unrelated",null,null,fixture))) {
+        check(PortableExpeditionDocument.selectedUri(Intent().setData(fixture).apply {
+            clipData=ClipData("ambiguous",arrayOf("text/uri-list"),item)
+        })==null)
+    }
     check(PortableExpeditionDocument.selectedUri(Intent().setData(fixture).apply {
         clipData=ClipData.newRawUri("mixed",fixture).apply { addItem(ClipData.Item(another)) }
     })==null)
@@ -41,6 +50,7 @@ internal fun verifyPortableDocumentContractForSmoke() {
         check(!stop.stopped())
         stop.cancel(); stop.cancel()
         check(stop.stopped() && PortableExpeditionDocument.busy())
+        check(runCatching { stop.checkpoint() }.exceptionOrNull() is java.util.concurrent.CancellationException)
     } finally {
         leave.countDown()
     }
@@ -49,4 +59,6 @@ internal fun verifyPortableDocumentContractForSmoke() {
         android.os.SystemClock.sleep(20)
     }
     check(!PortableExpeditionDocument.busy())
+    val fresh=java.util.concurrent.CountDownLatch(1)
+    check(PortableExpeditionDocument.begin { fresh.countDown() } && fresh.await(2,seconds))
 }
