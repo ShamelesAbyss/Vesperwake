@@ -33,8 +33,16 @@ jobs:
       - name: Precreate and verify the actual Pixel Fold hardware profile
         run: |
           set -euo pipefail
-          export ANDROID_AVD_HOME="$HOME/.android/avd"
-          mkdir -p "$ANDROID_AVD_HOME"
+          mkdir -p "$HOME/.android"
+          best=0; bestdir=
+          for base in "$HOME/.android" "$RUNNER_TEMP" /mnt; do
+            [[ -d "$base" && -w "$base" ]] || continue
+            free=$(df -Pk "$base" | awk 'NR==2 {print $4}')
+            printf '%s\t%s KiB available\n' "$base" "$free" >> evidence/fold/runner-volume.txt
+            if [[ "$free" =~ ^[0-9]+$ && "$free" -gt "$best" ]]; then best=$free; bestdir=$base; fi
+          done
+          [[ -n "$bestdir" && "$best" -ge 5500000 ]] || { echo 'NOT_EXERCISED: insufficient disposable AVD volume'; exit 77; }
+          export ANDROID_AVD_HOME=$(mktemp -d "$bestdir/vesper-fold-avd.XXXXXX")
           echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
           id=$(sed -nE 's/.*id: ([0-9]+) or "pixel_fold".*/\1/p' evidence/fold/known-emulator-profiles.txt)
           [[ "$id" =~ ^[0-9]+$ ]]
@@ -43,8 +51,8 @@ jobs:
           cfg="$ANDROID_AVD_HOME/vesper-pixel-fold.avd/config.ini"
           # This small game fixture does not need the device profile's default 12 GiB writable image.
           sed -i '/^disk\.dataPartition\.size[[:space:]]*=/d' "$cfg"
-          printf 'disk.dataPartition.size=3072M\n' >> "$cfg"
-          test "$(grep -Fc 'disk.dataPartition.size=3072M' "$cfg")" -eq 1
+          printf 'disk.dataPartition.size=2048M\n' >> "$cfg"
+          test "$(grep -Fc 'disk.dataPartition.size=2048M' "$cfg")" -eq 1
           cp "$cfg" evidence/fold/fold-avd-config.txt
           grep -Ei 'hw\.device\.name=(pixel_fold|Pixel Fold)$' evidence/fold/fold-avd-config.txt
       - name: Enable KVM on this disposable GitHub runner
@@ -59,7 +67,8 @@ jobs:
           arch: x86_64
           avd-name: vesper-pixel-fold
           force-avd-creation: false
-          emulator-options: -no-window -partition-size 3072 -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot-save
+          emulator-boot-timeout: 240
+          emulator-options: -no-window -partition-size 2048 -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot-save
           disable-animations: true
           script: bash tools/smoke_fold_console.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
