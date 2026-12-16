@@ -2344,6 +2344,11 @@ class GenesisSmoke : Instrumentation() {
                 result.putString("stream","\nPACK_EQUIP_SMOKE_PASS\n")
                 finish(Activity.RESULT_OK,result); return
             }
+            if(scenario=="portableDocumentContract") {
+                verifyPortableDocumentContractForSmoke()
+                result.putString("stream","\nPORTABLE_DOCUMENT_CONTRACT_SMOKE_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
             if(scenario=="workshopReadyFilter") {
                 launch()
                 runOnMainSync {

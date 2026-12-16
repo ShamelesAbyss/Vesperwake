@@ -5,3 +5,20 @@
 - **Genesis or Vulkan preview:** Builds with their distinct preview app IDs can coexist with the standard release. Their saves remain separate and do not automatically transfer.
 
 If a world appears damaged, leave the app and its save files intact. You can report the exact message and your build name without sharing a save file.
+
+## Exporting a save copy
+
+In **Expeditions → Export save copy**, choose the expedition and review the seed.
+The game copies the last valid committed primary save, not unsaved live movement
+or a recovered backup. It checks that the approved source has not changed before
+opening Android's create-document picker. Opening that picker pauses play, which
+ends any active Bell trial and temporary Wisps. The copy is a single `.vwse` file;
+the game does not replace an existing world or ask for broad storage access.
+
+Choose an on-device destination if you want the file kept offline. The game
+requests local documents, but the Android provider controls what it offers.
+The game reopens the new document and checks it against the exact approved
+snapshot before reporting success. If the document provider errors, times out,
+or the activity is replaced, the original remains intact, but the destination
+may retain an empty, incomplete or unverified file. The game does not remove that file
+automatically. Import from the picker is not yet exposed in the app.

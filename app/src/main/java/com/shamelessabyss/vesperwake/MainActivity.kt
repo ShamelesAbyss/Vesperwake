@@ -41,6 +41,10 @@ class MainActivity : Activity() {
     private var dialog: AlertDialog? = null
     private var scaffoldLease:AtomicBoolean?=null
     private var trailMenuLease:AtomicBoolean?=null
+    private var nextSaveDocumentRequest=7400
+    private data class PendingSaveDocument(val request:Int,val owner:Field,val dialog:AlertDialog,val envelope:ByteArray)
+    private var pendingSaveDocument:PendingSaveDocument?=null
+    private var saveDocumentSignal:PortableExpeditionDocument.Stop?=null
 
     private fun releaseModalReads() {
         scaffoldLease?.set(false); scaffoldLease=null
@@ -397,10 +401,149 @@ class MainActivity : Activity() {
                 replaceDialog(AlertDialog.Builder(this).setTitle("Expeditions")
                     .setAdapter(rows) { origin,i ->
                         if(ownsModal(origin) && rows.isEnabled(i)) selectWorld(entries[i])
-                    }.setNegativeButton("Close",null).create())
+                    }.setNegativeButton("Close",null)
+                    .setNeutralButton("Export save copy") { origin,_->if(ownsModal(origin)) showExportSources() }.create())
             }
         }
     }
+
+    private fun showExportSources() {
+        val waiting=AlertDialog.Builder(this).setTitle("Export save copy")
+            .setMessage("Checking which last-saved expeditions can be copied…")
+            .setNegativeButton("Back") { origin,_->if(ownsModal(origin)) worldMenu() }.create()
+        replaceDialog(waiting)
+        WorldLane.worker.execute {
+            val available=WorldSlot.entries.mapNotNull { slot ->
+                runCatching { slotDirectory.previewPortableExport(slot) }.getOrNull()
+                    ?.takeIf { it.origin==RecoveryCopyOrigin.COMMITTED_PRIMARY }
+            }
+            handler.post {
+                if(!ownsModal(waiting)) return@post
+                if(available.isEmpty()) {
+                    saveExportResult("No committed primary save is available. Nothing was copied.")
+                    return@post
+                }
+                val labels=available.map { "${it.source.displayName} · seed ${it.seed}" }.toTypedArray()
+                replaceDialog(AlertDialog.Builder(this).setTitle("Choose an expedition")
+                    .setItems(labels) { origin,i->
+                        if(ownsModal(origin)) confirmSaveExport(available[i])
+                    }
+                    .setNegativeButton("Back") { origin,_->if(ownsModal(origin)) worldMenu() }.create())
+            }
+        }
+    }
+
+    private fun confirmSaveExport(preview:PortableExportPreview) {
+        replaceDialog(AlertDialog.Builder(this).setTitle("Export ${preview.source.displayName}")
+            .setMessage("Copy the last committed save for seed ${preview.seed}. Current unsaved changes are not included. " +
+                "Choose an on-device location for an offline copy. The file picker pauses play; active Bell trials and temporary Wisps end. Export does not overwrite world saves.")
+            .setNegativeButton("Cancel") { origin,_->if(ownsModal(origin)) worldMenu() }
+            .setPositiveButton("Choose file") { origin,_->if(ownsModal(origin)) prepareSaveDocument(preview) }
+            .create())
+    }
+
+    @Suppress("DEPRECATION")
+    private fun prepareSaveDocument(preview:PortableExportPreview) {
+        if(PortableExpeditionDocument.busy()) {
+            saveExportResult("The previous document provider is still closing. Your worlds are safe.")
+            return
+        }
+        if(pendingSaveDocument!=null || saveDocumentSignal!=null) return
+        if(nextSaveDocumentRequest>32000) {
+            saveExportResult("This session cannot open another file picker. Close and reopen Vesperwake.")
+            return
+        }
+        val owner=field
+        val waiting=AlertDialog.Builder(this).setTitle("Export save copy")
+            .setMessage("Choose where to create the copy. Export does not overwrite world saves.")
+            .setNegativeButton("Stop export",null).setCancelable(false).create()
+        replaceDialog(waiting)
+        waiting.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener {
+            if(ownsModal(waiting)) stopSaveExport(waiting,"Export stopped. Export did not replace any world save.")
+        }
+        WorldLane.worker.execute {
+            // Pin before the system picker pauses this Activity and may cause a later autosave.
+            val saved=runCatching { slotDirectory.exportPortable(preview.source,preview) }.getOrNull()
+            handler.post {
+                if(owner!==field || !ownsModal(waiting)) return@post
+                if(saved !is PortableExportResult.Exported) {
+                    saveExportResult("The save no longer matches the reviewed snapshot. Reopen Expeditions and try again.")
+                    return@post
+                }
+                val request=nextSaveDocumentRequest++
+                pendingSaveDocument=PendingSaveDocument(request,owner,waiting,saved.envelopeBytes())
+                val name="Vesperwake-${preview.source.name.lowercase()}-${preview.seed}.vwse"
+                try {
+                    startActivityForResult(PortableExpeditionDocument.createIntent(name),request)
+                } catch(_:android.content.ActivityNotFoundException) {
+                    pendingSaveDocument=null
+                    saveExportResult("No system file picker is available. No copy was written.")
+                } catch(_:SecurityException) {
+                    pendingSaveDocument=null
+                    saveExportResult("Android did not allow a system file picker. No copy was written.")
+                }
+            }
+        }
+    }
+
+    @Deprecated("Uses the platform Activity result to avoid a storage-permission dependency")
+    override fun onActivityResult(requestCode:Int,resultCode:Int,data:android.content.Intent?) {
+        super.onActivityResult(requestCode,resultCode,data)
+        val copy=pendingSaveDocument ?: return // cleared on process/activity replacement; never replay
+        if(requestCode!=copy.request) return // a stopped picker can never target a later export
+        pendingSaveDocument=null
+        if(copy.owner!==field || !ownsModal(copy.dialog)) return
+        if(resultCode!=RESULT_OK) {
+            saveExportResult("Export canceled. No Vesperwake bytes were written.")
+            return
+        }
+        val uri=PortableExpeditionDocument.selectedUri(data)
+        if(uri==null) {
+            saveExportResult("Android did not return a valid document. No Vesperwake bytes were written.")
+            return
+        }
+        copy.dialog.setMessage("Writing and reopening the copy to verify it…")
+        val signal=PortableExpeditionDocument.Stop()
+        saveDocumentSignal=signal
+        val resolver=applicationContext.contentResolver
+        val timeout=Runnable {
+            if(saveDocumentSignal===signal && ownsModal(copy.dialog)) {
+                stopSaveExport(copy.dialog,"The selected provider took too long. Export did not replace any world save.")
+            }
+        }
+        val started=PortableExpeditionDocument.begin {
+            val verified=runCatching { PortableExpeditionDocument.writeAndVerify(resolver,uri,copy.envelope,signal) }.getOrDefault(false)
+            handler.post {
+                handler.removeCallbacks(timeout)
+                if(saveDocumentSignal!==signal) return@post
+                saveDocumentSignal=null
+                if(copy.owner===field && ownsModal(copy.dialog)) {
+                    saveExportResult(if(verified) "Save copy exported and verified. Export did not replace any world save."
+                    else "The copy could not be verified. Export did not replace any world save. The chosen location may contain an incomplete or unverified copy.")
+                }
+            }
+        }
+        if(started) handler.postDelayed(timeout,30_000L) else {
+            saveDocumentSignal=null
+            saveExportResult("Another export is still closing. The chosen location may contain an empty document.")
+        }
+    }
+
+    private fun stopSaveExport(waiting:AlertDialog,message:String) {
+        if(!ownsModal(waiting)) return
+        pendingSaveDocument=null
+        val signal=saveDocumentSignal
+        saveDocumentSignal=null
+        signal?.cancel()
+        saveExportResult(if(signal==null) message
+            else "$message The chosen location may contain an incomplete or unverified copy.")
+    }
+
+    private fun saveExportResult(message:String) {
+        replaceDialog(AlertDialog.Builder(this).setTitle("Export save copy").setMessage(message)
+            .setPositiveButton("Back to worlds") { origin,_->if(ownsModal(origin)) worldMenu() }.create())
+    }
+
     private fun ownsModal(origin:android.content.DialogInterface):Boolean =
         !isDestroyed && !isFinishing && dialog===origin && dialog?.isShowing==true
 
@@ -612,6 +755,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        nextSaveDocumentRequest=savedInstanceState?.getInt("vesper-save-document-next",7400)?.coerceIn(7400,32001) ?: 7400
         glass = GlassSound(this)
         val remembered=runCatching { slotPrefs().getString("active",null) }.getOrNull()
         currentSlot=WorldSlot.entries.firstOrNull { it.name==remembered } ?: WorldSlot.LEGACY
@@ -811,6 +955,7 @@ class MainActivity : Activity() {
         }
     }
     override fun onSaveInstanceState(state:Bundle) {
+        state.putInt("vesper-save-document-next",nextSaveDocumentRequest) // only request cursor, never URI or bytes
         panel?.let { state.putString("vesper-active-panel",it.name) }
         super.onSaveInstanceState(state)
     }
@@ -872,6 +1017,8 @@ class MainActivity : Activity() {
         WorldLane.worker.execute(probe)
     }
     override fun onDestroy() {
+        pendingSaveDocument=null
+        saveDocumentSignal?.cancel(); saveDocumentSignal=null
         releaseModalReads()
         dialog?.setOnDismissListener(null)
         dialog?.dismiss()
