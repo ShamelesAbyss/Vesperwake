@@ -1763,6 +1763,12 @@ class GenesisSmoke : Instrumentation() {
                 result.putString("stream","\nRAIN_LAMP_ACCENT_SMOKE_PASS\n")
                 finish(Activity.RESULT_OK,result); return
             }
+            if(scenario=="caveVisual") {
+                qualifyCurrentCavePixels({ launch(); button("Jump") },::checkpoint)
+                runOnMainSync { verifyCaveStrataCanvas() }
+                result.putString("stream","\nCAVE_PIXEL_PROOF_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
             if(scenario=="wispRuntime") {
                 verifyWispRuntime()
                 qualifyLumenWispNativePaint()

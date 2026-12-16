@@ -60,6 +60,7 @@ fun main() {
     checkFieldLandmarks()
     checkMirrorMoths()
     checkCaveStrata()
+    checkCavePixelGeometry()
     checkTwoLights()
     checkNaturalEconomy()
     checkStarterLumen()

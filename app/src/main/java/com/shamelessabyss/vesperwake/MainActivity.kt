@@ -768,6 +768,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     @Volatile private var armedCamp:CampAction?=null
     @Volatile private var placedLampThisVisit=false
     private val renderedInputProof=if(BuildConfig.DEBUG) DoubleArray(9) else null
+    private val caveProbeOrigin=if(BuildConfig.DEBUG) IntArray(2) else null
     private val frameTimes=FrameWindow()
     private val drawTimes=FrameWindow()
     private val thermals=VisualThermals()
@@ -1573,6 +1574,24 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         if(p.biome==Biome.VITRIAL_STEPPE) steppeVeil.draw(c,width.toFloat(),height.toFloat(),daylight.toFloat())
         skyline.draw(c,width,height,if(p.biome==Biome.LANTERNFEN) BiomeSkyline.LANTERNFEN else BiomeSkyline.VITRIAL_STEPPE)
         p.strata?.let { strataPainter.draw(c,it,mx+(p.left-cx).toFloat()*u,my-cy.toFloat()*u,u) }
+        if(BuildConfig.DEBUG && caveProbeOrigin!=null) {
+            val output=CaveFrameProbe.current()
+            val layers=p.strata
+            val lighting=p.lights
+            if(output!=null && layers!=null && lighting!=null && p.biome==Biome.LANTERNFEN &&
+                layers.first==p.left && layers.columns==p.area.cols) {
+                fun airLight(x:Int,y:Int):Int {
+                    val col=x-p.left; val row=y-p.top
+                    return if(col in 0 until p.area.cols && row in 0 until p.area.rows &&
+                        p.cells[row*p.area.cols+col]==Tile.AIR.ordinal) lighting.at(x,y) else -1
+                }
+                getLocationOnScreen(caveProbeOrigin)
+                output.set(CavePixelFrame(cx,cy,u,mx,my,caveProbeOrigin[0],caveProbeOrigin[1],
+                    airLight(CaveFrameProbe.UPPER_X,CaveFrameProbe.UPPER_Y),
+                    airLight(CaveFrameProbe.LOWER_X,CaveFrameProbe.LOWER_Y),
+                    airLight(CaveFrameProbe.LIT_X,CaveFrameProbe.LIT_Y)))
+            } else output?.set(null)
+        }
         @Suppress("UNCHECKED_CAST")
         val steppeProbe=if(BuildConfig.DEBUG && p.biome==Biome.VITRIAL_STEPPE)
             getTag(R.id.vesper_steppe_pixel_probe) as? AtomicReference<SteppeDrawProbe> else null
