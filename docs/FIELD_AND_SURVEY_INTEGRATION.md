@@ -9,3 +9,12 @@ The compiled Android `surveyEntry` scenario opens the real debug route, samples 
 Local verification: combined source compiled against Android API 35 with generated resource identifier stubs. Fifteen actual Kotlin host entrypoints passed, including 512 seeded Sandbox regressions, 864 real contour values, 338,325 unchanged V1 cells, batch/save integrity and the sampled return-route controls. This is not a production APK, device or performance qualification.
 
 No remembered user saves, signing keys, release assets, README or memorial content was modified.
+
+## The Deep Stair
+
+In the targeted seed -19 controller test, the starter pick reached the
+first natural Lumen nine tiles below its original surface. Four jumps with
+two supported placements each used four naturally earned Stone and four
+Earth. One final jump returned to original moss at tick 582, with both the
+ore and harvested moss retained. This proves one planned round trip, not
+a general climb guarantee or human touch-input timing.

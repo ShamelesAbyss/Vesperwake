@@ -59,6 +59,7 @@ fun main() {
     checkTwoLights()
     checkNaturalEconomy()
     checkStarterLumen()
+    checkDeepLumenReturn()
     checkPilotCut()
     checkMiningCapacity()
     checkRasterIndex()
