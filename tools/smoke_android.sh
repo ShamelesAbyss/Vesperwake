@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
-pkg=com.shamelessabyss.vesperwake
+pkg="${VESPER_TEST_PACKAGE:-com.shamelessabyss.vesperwake}"
+case "$pkg" in
+  com.shamelessabyss.vesperwake|com.shamelessabyss.vesperwake.preview) ;;
+  *) echo "Unexpected application ID" >&2; exit 1 ;;
+esac
+namespace=com.shamelessabyss.vesperwake
 (cd evidence; sha256sum --strict -c SHA256SUMS.txt)
 adb install -r evidence/Vesperwake-debug.apk
 adb install -r -t evidence/Vesperwake-instrumentation.apk
@@ -22,7 +27,7 @@ adb shell am start -W -a android.settings.SETTINGS
 adb shell am force-stop com.android.launcher3
 trap 'adb shell wm size reset || true; adb shell wm density reset || true' EXIT
 sleep 3
-if ! timeout 150s adb shell am instrument -w -r -e geometry "$geometry" "$pkg.test/$pkg.GenesisSmoke" | tee evidence/instrumentation.txt \
+if ! timeout 150s adb shell am instrument -w -r -e geometry "$geometry" "$pkg.test/$namespace.GenesisSmoke" | tee evidence/instrumentation.txt \
   || ! grep -q 'GENESIS_SMOKE_PASS' evidence/instrumentation.txt \
   || ! grep -q 'INSTRUMENTATION_CODE: -1' evidence/instrumentation.txt; then
   adb exec-out screencap -p > evidence/smoke-failed.png || true
@@ -51,5 +56,5 @@ clock,tool,crc=struct.unpack_from('>qBI',b,len(b)-13)
 assert clock>0 and tool in (0,1) and crc==zlib.crc32(b[:-4])
 PY
 adb shell am force-stop "$pkg"
-adb shell am start -W -n "$pkg/.MainActivity"
+adb shell am start -W -n "$pkg/$namespace.MainActivity"
 adb shell pidof "$pkg" | grep -Eq '[0-9]'

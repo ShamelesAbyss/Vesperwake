@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 import unittest
-from verify_apk import inspect_text, SELF_PERMISSION
+from verify_apk import inspect_text, SELF_PERMISSION, PKG, SIDE_PREVIEW
 
 CERT = "ab" * 32
 BADGING = "package: name='com.shamelessabyss.vesperwake' versionCode='1' versionName='0.1.0'\n"
@@ -36,6 +36,17 @@ class Qualification(unittest.TestCase):
         self.assertEqual(inspect_text(metadata, xml, SIG, "debug")["requested_permissions"], [SELF_PERMISSION])
         with self.assertRaises(ValueError):
             inspect_text(metadata, xml.replace("(type 0x11)0x2","(type 0x11)0x0"), SIG, "debug")
+
+    def test_preview_is_separate_and_cannot_be_release(self):
+        preview = DEBUG.replace(PKG, SIDE_PREVIEW).replace("versionName='0.1.0'", "versionName='0.1.0-preview.dev'")
+        with self.assertRaises(ValueError):
+            inspect_text(preview, "", SIG, "preview")
+        preview += "application-label:'Vesperwake Preview'\n"
+        self.assertEqual(inspect_text(preview, "", SIG, "preview")["package"], SIDE_PREVIEW)
+        with self.assertRaises(ValueError):
+            inspect_text(preview, "", SIG, "release", CERT)
+        with self.assertRaises(ValueError):
+            inspect_text(preview, "", SIG, "debug")
 
     def test_missing_and_multiple_signers_rejected(self):
         for signatures in ("", SIG + SIG):

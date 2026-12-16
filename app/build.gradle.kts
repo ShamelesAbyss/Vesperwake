@@ -1,5 +1,9 @@
 plugins { id("com.android.application"); kotlin("android") }
 val enableVulkanProbe = providers.gradleProperty("vesperVulkanProbe").map(String::toBoolean).orElse(false).get()
+val sidePreview = providers.gradleProperty("vesperSidePreview").map(String::toBoolean).orElse(false).get()
+androidComponents {
+    beforeVariants(selector().withBuildType("release")) { if(sidePreview) it.enable=false }
+}
 android {
     buildFeatures { buildConfig = true }
     if (enableVulkanProbe) {
@@ -11,14 +15,15 @@ android {
     namespace = "com.shamelessabyss.vesperwake"
     compileSdk = 35
     defaultConfig {
-        applicationId = "com.shamelessabyss.vesperwake"
+        applicationId = if(sidePreview) "com.shamelessabyss.vesperwake.preview" else "com.shamelessabyss.vesperwake"
+        manifestPlaceholders["vesperLabel"] = if(sidePreview) "Vesperwake Preview" else "Vesperwake"
         minSdk = 26
         targetSdk = 35
         buildConfigField("boolean", "VULKAN_PROBE", enableVulkanProbe.toString())
         if (enableVulkanProbe) ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
         testInstrumentationRunner = "com.shamelessabyss.vesperwake.GenesisSmoke"
         versionCode = 1
-        versionName = "0.1.0-dev"
+        versionName = if(sidePreview) "0.1.0-preview.dev" else "0.1.0-dev"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

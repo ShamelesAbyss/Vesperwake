@@ -9,6 +9,7 @@ import subprocess
 import zipfile
 
 PKG = "com.shamelessabyss.vesperwake"
+SIDE_PREVIEW = PKG + ".preview"
 HEX = re.compile(r"[0-9a-fA-F]{64}\Z")
 PACKAGE = re.compile(r"^package: name='([^']+)' versionCode='([1-9][0-9]*)' versionName='([^'\r\n]+)'", re.M)
 SELF_PERMISSION = PKG + ".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
@@ -29,18 +30,22 @@ def run(tool, *args):
 
 def inspect_text(badging, manifest, signature, kind, pinned=None):
     package = PACKAGE.search(badging)
-    enforce(package and package.group(1) == PKG, "wrong Android package")
+    expected = SIDE_PREVIEW if kind == "preview" else PKG
+    enforce(package and package.group(1) == expected, "wrong Android package")
+    if kind == "preview":
+        enforce("application-label:'Vesperwake Preview'" in badging.splitlines(), "preview must have a visibly distinct launcher label")
+    receiver_guard = expected + ".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
     requested = PERMISSION.findall(badging)
-    enforce(all(name == SELF_PERMISSION for name in requested), "unexpected runtime or network permission")
+    enforce(all(name == receiver_guard for name in requested), "unexpected runtime or network permission")
     if requested:
         declared = re.findall(r"(?m)^    E: permission\b[^\n]*\n((?:      [^\n]+\n)+)", manifest)
-        enforce(any(f'"{SELF_PERMISSION}"' in block and
+        enforce(any(f'"{receiver_guard}"' in block and
                     re.search(r"android:protectionLevel[^\n]*\b0x2\s*$", block, re.M) for block in declared),
                 "AndroidX self permission must be app-defined and signature-protected")
     enforce(not re.search(r"\b(?:WsiPreviewActivity|GenesisSmoke|WsiSmoke)\b", manifest), "experimental or test components bundled")
     enforce("E: instrumentation" not in manifest, "instrumentation bundled with the game")
     debuggable = "application-debuggable" in badging.splitlines()
-    enforce(debuggable == (kind == "debug"), f"{kind} declaration conflicts with manifest debuggability")
+    enforce(debuggable == (kind in ("debug", "preview")), f"{kind} declaration conflicts with manifest debuggability")
     certificates = CERT.findall(signature)
     enforce(len(certificates) == 1, "expected exactly one verified signing certificate")
     certificate = certificates[0].lower()
@@ -72,7 +77,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("apk", type=Path)
     parser.add_argument("--build-tools", required=True, type=Path)
-    parser.add_argument("--kind", choices=["debug", "release"], required=True)
+    parser.add_argument("--kind", choices=["debug", "preview", "release"], required=True)
     parser.add_argument("--owner-cert")
     parser.add_argument("--result", type=Path)
     params = parser.parse_args()
