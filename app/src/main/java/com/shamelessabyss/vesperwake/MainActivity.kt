@@ -1240,6 +1240,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private var bellNoticeUntil=0L
     private val twoLights=TwoLightsChallenge()
     private val lightKept=LightKept()
+    private val mothShelterSurvey=MothShelterSurvey()
+    @Volatile private var mothShelterPage:JournalPage?=null
     private var lightKeptPhase=LightKept.Phase.SEEK_PERCH
     @Volatile private var lightKeptPage:JournalPage?=null
     private fun publishLightKept() {
@@ -1375,7 +1377,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val bearing=frame?.surveyLine?.let { "Your lamp reveals natural lumen at ${it.oreX}, ${it.oreY}." }
         return FieldJournal.pages(SurveyFacts(frame?.upgraded==true,placedLampThisVisit,bearing)) +
             (frame?.twoLights ?: TwoLightsChallenge.initialPage) +
-            listOfNotNull(MechanicsJournal.insert(frame?.bell,frame?.landmark,placedLampThisVisit),witnessedCover,lightKeptPage)
+            listOfNotNull(MechanicsJournal.insert(frame?.bell,frame?.landmark,placedLampThisVisit),witnessedCover,lightKeptPage,mothShelterPage)
     }
     fun requestTrailmark(id:Int) {
         if(!trailRequests.offer(id)) Toast.makeText(context,"Survey queue is busy",Toast.LENGTH_SHORT).show()
@@ -1388,6 +1390,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             if(!live()) return@execute
             val source=world
             val observation=source?.let(BeaconBearing::observe)
+            val sheltered=source?.let { mothShelterSurvey.inspect(it,observation) }
             val hint=observation?.hint
             val message=if(source==null) "Installed light survey is not ready."
                 else if(hint==null) "No installed light within 12 map tiles."
@@ -1409,12 +1412,14 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     }
                     "Your installed light: $across, $depth ($range map tiles). No route calculated."
                 }
+            val report=if(sheltered!=null) "$message\nThe survey found a moth sheltering beside that lamp." else message
             post {
-                if(live()) onResult(message) {
+                if(live()) onResult(report) {
                     if(live() && source!=null && observation!=null) thread.execute {
                         if(live() && world===source && lease.acknowledge()) {
                             lightKept.observeBearing(source,observation)
                             publishLightKept()
+                            if(mothShelterSurvey.record(source,sheltered)) mothShelterPage=mothShelterSurvey.page
                         }
                     }
                 }

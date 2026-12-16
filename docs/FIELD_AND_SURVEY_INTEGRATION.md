@@ -147,3 +147,22 @@ climbs back on eleven tool-ray-validated steps, presses camp Stone, builds the
 actual lit camp, leaves its pulse and safely returns. The observed rests fall
 at ticks 1245 and 1427. This verifies the engine sequence, not touch input or
 the route a newly learning player would choose.
+
+### Under the Eaves
+
+An explicit Survey can add a session journal observation when the same installed
+lamp behind its bearing has a real sheltered mirror moth. It samples the
+existing ecology only on that request, shares the pause- and owner-bound Survey
+acknowledgment, and grants no inventory or permanent progress. The message is
+a simulation observation, not a line-of-sight or on-screen visibility claim.
+
+The seed-six natural-spawn replay keeps its original earned lamp while
+advancing the real world clock. The local lamp column is rainy at tick 6480 and
+has a qualifying sheltered moth; at tick 7200 the player is in rain but the
+lamp's column is clear and does not qualify. An unlit world and a stale sample
+also fail. Reading and recording the sighting do not change save bytes.
+
+A nearer fork of the same earned route verifies an open perch and nearby roof
+with a tool ray to the cell. At the same pose and lamp in clear weather, the
+moth orbits rather than sheltering. Mining that exact lamp eliminates the
+sighting. These are terrain and query results, not proof of a rendered frame.

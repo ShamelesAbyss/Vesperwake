@@ -147,6 +147,7 @@ object StarterRouteChecks {
         repeat(9){ world.tick(Input(1)) }
         check(floor(world.x).toInt()==-1)
         waitOn(15)
+        if(lamp!=null) checkMothAtCloseRange(Sandbox.decode(world.encode()),lamp,log)
 
         for(y in 12 downTo 9) cut(-1,y,Tile.EARTH)
         raise(-1,15)
@@ -187,8 +188,61 @@ object StarterRouteChecks {
         check(supports.all{ (loc,tile)->reload.tile(loc.x,loc.y)==tile })
         log.add("Climb 11 collision-checked steps (7 earned stone, 4 earned earth); cut around the original lamp")
         log.add("Returned to natural surface (0,8) at tick ${world.clockTicks}, player x=${world.x}, y=${world.y}; installed lamp remains at -2,12")
+        checkEavesFromSurface(Sandbox.decode(rebuilt),lamp,log)
     }
 
+
+    private fun checkMothAtCloseRange(w:Sandbox,lamp:ToolRay.Cell,log:MutableList<String>) {
+        while(w.clockTicks<6480) w.tick()
+        val rain=MirrorMoths.nearby(w).single()
+        check(rain.behavior==MothBehavior.SHELTER && w.weatherAt(lamp.x)==Weather.RAIN)
+        val perch=ToolRay.Cell(floor(rain.x).toInt(),floor(rain.y).toInt())
+        check(perch==ToolRay.Cell(-1,13) && w.tile(perch.x,perch.y)==Tile.AIR && w.tile(perch.x,perch.y-1)!=Tile.AIR)
+        val ray=ToolRay.trace(w.x,w.y,rain.x-w.x,rain.y-w.y,0.0,w::tile)
+        check(ray.build==perch)
+        val fork=Sandbox.decode(w.encode())
+        val needed=fork.requiredMiningTicks(Tile.LUMEN)
+        repeat(needed) { i ->
+            val extraction=ToolRay.trace(fork.x,fork.y,lamp.x+.5-fork.x,lamp.y+.5-fork.y,1.0,fork::tile)
+            check(extraction.mine==lamp)
+            check(fork.workMine(lamp.x,lamp.y)==if(i+1==needed) MineResult.MINED else MineResult.WORKING)
+            fork.tick()
+        }
+        check(MirrorMoths.nearby(fork).isEmpty())
+        while(w.clockTicks<7200) w.tick()
+        val clear=MirrorMoths.nearby(w).single()
+        check(clear.behavior==MothBehavior.ORBIT && w.weatherAt(lamp.x)==Weather.CLEAR)
+        check(MothShelterSurvey().inspect(w,BeaconBearing.observe(w))==null)
+        log.add("Moth route: actual open covered perch during rain; same lamp orbits in clear weather; ray-mined lamp removes sighting")
+    }
+
+    private fun checkEavesFromSurface(w:Sandbox,lamp:ToolRay.Cell,log:MutableList<String>) {
+        // Keep the earned installation and same player. Actual world clock, no staged rain or edits.
+        fun advance(to:Long) {
+            check(w.clockTicks<=to)
+            while(w.clockTicks<to) w.tick()
+        }
+        advance(6480)
+        check(w.weatherAt(lamp.x)==Weather.RAIN)
+        check(MirrorMoths.nearby(w).any { it.lanternX==lamp.x && it.lanternY==lamp.y && it.behavior==MothBehavior.SHELTER })
+        val notes=MothShelterSurvey()
+        val before=w.encode(); val epoch=w.terrainEpoch
+        val old=checkNotNull(notes.inspect(w,BeaconBearing.observe(w)))
+        check(notes.page==null && w.encode().contentEquals(before) && w.terrainEpoch==epoch)
+        w.tick()
+        check(!notes.record(w,old)) // An old survey may not become a new observation.
+        val live=checkNotNull(notes.inspect(w,BeaconBearing.observe(w)))
+        val read=w.encode()
+        check(notes.record(w,live) && notes.page?.title=="Under the Eaves" && !notes.record(w,live))
+        check(w.encode().contentEquals(read))
+        advance(7200)
+        check(w.weatherAt(floor(w.x).toInt())==Weather.RAIN && w.weatherAt(lamp.x)==Weather.CLEAR)
+        check(MothShelterSurvey().inspect(w,BeaconBearing.observe(w))==null)
+        val unlit=Sandbox.begin(w.seed)
+        repeat(6480) { unlit.tick() }
+        check(MothShelterSurvey().inspect(unlit,BeaconBearing.observe(unlit))==null)
+        log.add("Under the Eaves: earned seed6 lamp SHELTER at tick6480; stale, clear lamp column and no lamp refused, save unchanged by Survey")
+    }
 
     private fun earnedLightKept(w:Sandbox):List<String> {
         var walk=0
