@@ -161,6 +161,36 @@ class Sandbox(val seed: Long) {
                 if (tile(tx, ty) != Tile.AIR) return true
         return false
     }
+    /** Bounded non-mutating preview uses the same physics order as tick. */
+    internal fun assistedStep(rawAxis:Double):HopStep? {
+        if(!rawAxis.isFinite() || kotlin.math.abs(rawAxis)<.22 || jumpHeld || vy<0.0 || !blocked(x,y+.04)) return null
+        val axis=rawAxis.coerceIn(-1.0,1.0)
+        if(!blocked(x+axis*.11,y)) return null
+        val dir=if(axis>0) 1 else -1
+        val col=floor(x).toInt(); val stepCol=col+dir; val floorY=floor(y+.76).toInt()
+        if(tile(col,floorY)==Tile.AIR || tile(stepCol,floorY)==Tile.AIR ||
+            tile(stepCol,floorY-1)==Tile.AIR || tile(stepCol,floorY-2)!=Tile.AIR ||
+            tile(stepCol,floorY-3)!=Tile.AIR || tile(stepCol+dir,floorY-1)==Tile.AIR) return null
+        var px=x; var py=y; var velocity=0.0
+        repeat(38) { tick ->
+            val next=px+axis*.11
+            if(!blocked(next,py)) px=next
+            if(tick==0) velocity=-.30
+            velocity=(velocity+.018).coerceAtMost(.42)
+            repeat(4) {
+                val piece=velocity/4
+                if(!blocked(px,py+piece)) py+=piece
+                else if(piece<0.0) return null
+                else if(piece>0.0) {
+                    val land=floor(px).toInt(); val support=floor(py+.76).toInt()
+                    val ahead=(land-stepCol)*dir
+                    return if(ahead in 0..2 && support==floorY-1 && tile(land,support)!=Tile.AIR)
+                        HopStep(stepCol,floorY-1,dir) else null
+                }
+            }
+        }
+        return null
+    }
     fun tick(input: Input = Input()) {
         val axis=if(input.moveAxis.isFinite()) input.moveAxis.coerceIn(-1.0,1.0) else 0.0
         val next = x + axis * .11

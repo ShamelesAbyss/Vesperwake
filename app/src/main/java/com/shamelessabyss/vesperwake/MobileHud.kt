@@ -3,6 +3,7 @@ package com.shamelessabyss.vesperwake
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.view.MotionEvent
+import com.shamelessabyss.vesperwake.core.ControlProfile
 import com.shamelessabyss.vesperwake.core.MobileInput
 import com.shamelessabyss.vesperwake.core.MobileIntent
 import com.shamelessabyss.vesperwake.core.StickPose
@@ -20,16 +21,24 @@ internal class MobileHud(private val zoomChanged:(Float)->Unit) {
     private var height=0f
     private var thumbTop=.58
     private var inMineMode=true
+    private var preferences=ControlProfile()
+    private var lastDensity=1f
     var intent=MobileIntent(); private set
 
     fun size(w:Int,h:Int,density:Float) {
         cancel()
-        width=w.toFloat(); height=h.toFloat()
+        width=w.toFloat(); height=h.toFloat(); lastDensity=density
         if(w<2 || h<2) return
-        val r=min(53f*density,min(width*.14f,height*.17f)).coerceAtLeast(1f)
-        thumbTop=(1.0-3.15*r/height).coerceIn(.42,.82)
-        reducer.configure(width.toDouble(),height.toDouble(),r.toDouble(),thumbTopFraction=thumbTop)
+        val r=min(preferences.sizeDp*density,min(width*.14f,height*.17f)).coerceAtLeast(1f)
+        thumbTop=preferences.activationStart/100.0
+        reducer.configure(width.toDouble(),height.toDouble(),r.toDouble(),mirrored=preferences.mirrored,
+            thumbTopFraction=thumbTop,thumbSideFraction=preferences.activationWidth/100.0,
+            deadZone=preferences.deadZonePercent/100.0,gain=preferences.sensitivity/100.0,fixed=preferences.fixed)
         publish()
+    }
+    fun profile(value:ControlProfile) {
+        preferences=value.normalized()
+        size(width.toInt(),height.toInt(),lastDensity)
     }
     fun mining(enabled:Boolean) {
         inMineMode=enabled
@@ -57,7 +66,7 @@ internal class MobileHud(private val zoomChanged:(Float)->Unit) {
                 val i=event.actionIndex
                 val id=event.getPointerId(i)
                 val x=event.getX(i).toDouble(); val y=event.getY(i).toDouble()
-                if(!reducer.down(id,x,y) && y<height*thumbTop) {
+                if(!reducer.down(id,x,y) && preferences.pinch && y<height*thumbTop) {
                     val slot=camera.indexOfFirst { it<0 }
                     if(slot>=0 && reducer.downSpare(id,x,y)) {
                         camera[slot]=id
@@ -91,10 +100,11 @@ internal class MobileHud(private val zoomChanged:(Float)->Unit) {
         val radius=stick.radius.toFloat()
         val x=stick.originX.toFloat(); val y=stick.originY.toFloat()
         val dx=(stick.dx*.70).toFloat(); val dy=(stick.dy*.70).toFloat()
-        brush.style=Paint.Style.FILL; brush.color=0xa8201831.toInt()
+        val alpha=(255*preferences.opacity/100).coerceIn(0,255)
+        brush.style=Paint.Style.FILL; brush.color=(alpha*2/3 shl 24) or 0x201831
         canvas.drawCircle(x,y,radius,brush)
         brush.style=Paint.Style.STROKE; brush.strokeWidth=(.038f*radius).coerceAtLeast(1f)
-        brush.color=accent
+        brush.color=(alpha shl 24) or (accent and 0xffffff)
         canvas.drawCircle(x,y,radius-brush.strokeWidth,brush)
         brush.style=Paint.Style.FILL
         canvas.drawCircle(x+dx,y+dy,.23f*radius,brush)

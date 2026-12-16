@@ -15,18 +15,18 @@ class MobileInput {
     private val contacts=LinkedHashMap<Int,Contact>(MAX_POINTERS)
     private var width=0.0; private var height=0.0; private var reach=1.0; private var mirror=false
     private var thumbTop=.58; private var thumbSide=.42
-    private var dead=DEAD_ZONE; private var sensitivity=1.0
+    private var dead=DEAD_ZONE; private var sensitivity=1.0; private var fixed=false
     private var armed=false; private var mineHeld=false; private var pinchBase=0.0
 
     fun configure(width:Double,height:Double,radius:Double,mirrored:Boolean=false,
-        thumbTopFraction:Double=.58,thumbSideFraction:Double=.42,deadZone:Double=DEAD_ZONE,gain:Double=1.0) {
-        require(width.isFinite() && height.isFinite() && radius.isFinite() && width>0 && height>0 && radius>0)
+        thumbTopFraction:Double=.58,thumbSideFraction:Double=.42,deadZone:Double=DEAD_ZONE,gain:Double=1.0,fixed:Boolean=false) {
+        require(width.isFinite() && height.isFinite() && radius.isFinite() && width in 1.0..1_000_000.0 && height in 1.0..1_000_000.0 && radius>0)
         require(thumbTopFraction in 0.0..0.95 && thumbSideFraction in .05.. .49 && deadZone in .02.. .60 && gain in .5..2.0)
         val next=radius.coerceAtMost(minOf(width,height)/2)
         if(this.width!=width || this.height!=height || reach!=next || mirror!=mirrored ||
-            thumbTop!=thumbTopFraction || thumbSide!=thumbSideFraction || dead!=deadZone || sensitivity!=gain) cancel()
+            thumbTop!=thumbTopFraction || thumbSide!=thumbSideFraction || dead!=deadZone || sensitivity!=gain || this.fixed!=fixed) cancel()
         this.width=width; this.height=height; reach=next; mirror=mirrored
-        thumbTop=thumbTopFraction; thumbSide=thumbSideFraction; dead=deadZone; sensitivity=gain
+        thumbTop=thumbTopFraction; thumbSide=thumbSideFraction; dead=deadZone; sensitivity=gain; this.fixed=fixed
     }
 
     fun armMining(enabled:Boolean) { armed=enabled; if(!enabled) mineHeld=false }
@@ -37,7 +37,9 @@ class MobileInput {
         if(!left && x<width*(1-thumbSide)) return false
         val role=if(left!=mirror) Role.MOVE else Role.AIM
         if(contacts.values.any{it.role==role}) return false
-        contacts[id]=Contact(role,x,y,x,y)
+        val anchor=if(fixed) anchor(left) else StickPose(x,y,0.0,0.0,reach)
+        if(fixed && hypot(x-anchor.originX,y-anchor.originY)>reach*1.5) return false
+        contacts[id]=Contact(role,anchor.originX,anchor.originY,x,y)
         return true
     }
     /** Opt-in pinch pointer. The caller must have excluded UI buttons before claiming it. */
@@ -46,6 +48,11 @@ class MobileInput {
         contacts[id]=Contact(Role.SPARE,x,y,x,y)
         pinchBase=spareDistance()
         return true
+    }
+    private fun anchor(left:Boolean):StickPose {
+        val x=width*thumbSide*.46
+        val y=height*(thumbTop+.74*(1-thumbTop))
+        return StickPose(if(left) x else width-x,y,0.0,0.0,reach)
     }
     private fun eligible(id:Int,x:Double,y:Double)=id>=0 && id !in contacts && contacts.size<MAX_POINTERS &&
         finite(x,y) && x>=0 && y>=0 && x<width && y<height
@@ -74,7 +81,8 @@ class MobileInput {
     }
     fun snapshot():MobileIntent {
         var move=0.0; var ax=0.0; var ay=0.0; var active=false
-        var motion:StickPose?=null; var aim:StickPose?=null
+        var motion:StickPose?=if(fixed && width>0) anchor(!mirror) else null
+        var aim:StickPose?=if(fixed && width>0) anchor(mirror) else null
         for(c in contacts.values) {
             if(c.role==Role.SPARE) continue
             val dx=c.x-c.ox; val dy=c.y-c.oy; val len=hypot(dx,dy)

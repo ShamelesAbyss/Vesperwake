@@ -37,6 +37,17 @@ fun checkMobileInput() {
     check(input.snapshot().moveAxis>0.9 && input.snapshot().aimStick==null)
     check(!input.move(2,Double.NaN,250.0) && !input.down(-1,500.0,280.0))
 
+    val unusual=ControlProfile(sizeDp=0,opacity=200,deadZonePercent=2,sensitivity=800,activationStart=-1,activationWidth=100).normalized()
+    check(unusual.sizeDp==34 && unusual.opacity==100 && unusual.deadZonePercent==5 && unusual.sensitivity==175)
+    check(unusual.activationStart==42 && unusual.activationWidth==48 && !unusual.autoMine && !unusual.autoHop)
+    input.configure(400.0,300.0,50.0,fixed=true)
+    val anchor=checkNotNull(input.snapshot().moveStick)
+    check(input.snapshot().moveAxis==0.0 && !input.snapshot().aimActive)
+    check(!input.down(9,5.0,299.0))
+    check(input.down(9,anchor.originX,anchor.originY))
+    input.move(9,anchor.originX+20.0,anchor.originY)
+    check(input.snapshot().moveAxis in .24.. .29)
+    input.cancel(); check(input.snapshot().moveAxis==0.0 && input.snapshot().moveStick!=null)
     val a=Sandbox.begin(237019); val b=Sandbox.begin(237019); val c=Sandbox.begin(237019)
     repeat(40) { a.tick(); b.tick(); c.tick() }
     val x=a.x

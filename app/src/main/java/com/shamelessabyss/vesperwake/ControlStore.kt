@@ -1,0 +1,84 @@
+package com.shamelessabyss.vesperwake
+
+import android.content.Context
+import android.view.View
+import android.widget.CheckBox
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.SeekBar
+import android.widget.TextView
+import com.shamelessabyss.vesperwake.core.ControlProfile
+
+/** UI preferences, never mixed with or allowed to overwrite a world save. */
+internal class ControlStore(context:Context) {
+    private val data=context.getSharedPreferences("vesper_controls_v1",Context.MODE_PRIVATE)
+    fun read():ControlProfile = try {
+        ControlProfile(
+            sizeDp=data.getInt("size",53),opacity=data.getInt("opacity",75),
+            deadZonePercent=data.getInt("dead_zone",18),sensitivity=data.getInt("sensitivity",100),
+            activationStart=data.getInt("activation_start",61),activationWidth=data.getInt("activation_width",42),
+            fixed=data.getBoolean("fixed",false),mirrored=data.getBoolean("mirrored",false),
+            pinch=data.getBoolean("pinch",true),autoMine=data.getBoolean("auto_mine",false),
+            haptics=data.getBoolean("haptics",true),autoHop=data.getBoolean("auto_hop",false)
+        ).normalized()
+    } catch(_:ClassCastException) { ControlProfile() }
+    fun write(value:ControlProfile) {
+        val v=value.normalized()
+        data.edit().putInt("size",v.sizeDp).putInt("opacity",v.opacity)
+            .putInt("dead_zone",v.deadZonePercent).putInt("sensitivity",v.sensitivity)
+            .putInt("activation_start",v.activationStart).putInt("activation_width",v.activationWidth)
+            .putBoolean("fixed",v.fixed).putBoolean("mirrored",v.mirrored)
+            .putBoolean("pinch",v.pinch).putBoolean("auto_mine",v.autoMine)
+            .putBoolean("haptics",v.haptics).putBoolean("auto_hop",v.autoHop).apply()
+    }
+}
+
+internal class ControlsEditor(context:Context,start:ControlProfile) {
+    private var profile=start.normalized()
+    private val group=LinearLayout(context).apply {
+        orientation=LinearLayout.VERTICAL
+        val pad=(18*resources.displayMetrics.density).toInt()
+        setPadding(pad,pad/2,pad,pad/2)
+    }
+    val scroll=ScrollView(context).apply { addView(group) }
+    init {
+        slider("Stick size",34,76,profile.sizeDp," dp") { profile=profile.copy(sizeDp=it) }
+        slider("Stick opacity",35,100,profile.opacity,"%") { profile=profile.copy(opacity=it) }
+        slider("Dead zone",5,50,profile.deadZonePercent,"%") { profile=profile.copy(deadZonePercent=it) }
+        slider("Movement sensitivity",50,175,profile.sensitivity,"%") { profile=profile.copy(sensitivity=it) }
+        slider("Thumb zone starts",42,82,profile.activationStart,"% down") { profile=profile.copy(activationStart=it) }
+        slider("Thumb zone width",18,48,profile.activationWidth,"% per side") { profile=profile.copy(activationWidth=it) }
+        check("Fixed grips",profile.fixed) { profile=profile.copy(fixed=it) }
+        check("Left-handed layout",profile.mirrored) { profile=profile.copy(mirrored=it) }
+        check("Pinch to zoom",profile.pinch) { profile=profile.copy(pinch=it) }
+        check("Auto-mine while aiming in Mine mode",profile.autoMine) { profile=profile.copy(autoMine=it) }
+        check("Single-step jump assist",profile.autoHop) { profile=profile.copy(autoHop=it) }
+        check("Tactile feedback",profile.haptics) { profile=profile.copy(haptics=it) }
+    }
+    private fun slider(label:String,low:Int,high:Int,value:Int,unit:String,select:(Int)->Unit) {
+        val caption=TextView(group.context)
+        val seek=SeekBar(group.context).apply {
+            id=View.generateViewId(); min=low; max=high; progress=value
+            contentDescription=label
+        }
+        caption.labelFor=seek.id
+        fun update(next:Int) { caption.text="$label: $next$unit" }
+        update(value); group.addView(caption); group.addView(seek)
+        seek.setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener {
+            override fun onStartTrackingTouch(bar:SeekBar) {}
+            override fun onStopTrackingTouch(bar:SeekBar) {}
+            override fun onProgressChanged(bar:SeekBar,progress:Int,fromUser:Boolean) {
+                update(progress); if(fromUser) select(progress)
+            }
+        })
+    }
+    private fun check(label:String,initial:Boolean,select:(Boolean)->Unit) {
+        val row=CheckBox(group.context).apply {
+            text=label; isChecked=initial
+            minHeight=(48*resources.displayMetrics.density).toInt()
+            setOnCheckedChangeListener { _,checked -> select(checked) }
+        }
+        group.addView(row)
+    }
+    fun result():ControlProfile=profile.normalized()
+}

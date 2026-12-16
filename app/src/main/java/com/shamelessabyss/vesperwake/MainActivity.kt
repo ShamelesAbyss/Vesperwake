@@ -21,9 +21,10 @@ class MainActivity : Activity() {
     private lateinit var field: Field
     private lateinit var posture: FoldLayout
     private lateinit var glass: GlassSound
-    private enum class Panel { CRAFT, SURVEY, MARKS, INFO }
+    private enum class Panel { CRAFT, SURVEY, MARKS, INFO, CONTROLS }
     private var panel: Panel? = null
     private var dialog: AlertDialog? = null
+    private lateinit var controls:ControlStore
 
     private fun showPanel(next: Panel) {
         field.resetControl()
@@ -49,9 +50,17 @@ class MainActivity : Activity() {
                 }
             }
             Panel.INFO -> builder.setTitle("Field diagnostics").setMessage(field.diagnostics())
-                .setPositiveButton("Close",null).apply {
+                .setPositiveButton("Close",null).setNegativeButton("Controls") { _,_-> showPanel(Panel.CONTROLS) }.apply {
                     if(BuildConfig.VULKAN_PROBE) setNeutralButton("Check Vulkan support") { _,_-> showVulkanInfo(this@MainActivity) }
                 }
+            Panel.CONTROLS -> {
+                val current=controls.read()
+                val content=ControlsEditor(this,current)
+                builder.setTitle("Mobile controls").setView(content.scroll)
+                    .setPositiveButton("Apply") { _,_ -> controls.write(content.result()); field.applyProfile(controls.read()) }
+                    .setNeutralButton("Defaults") { _,_ -> controls.write(ControlProfile()); field.applyProfile(controls.read()) }
+                    .setNegativeButton("Cancel",null)
+            }
         }
         val window=builder.create()
         panel=next; dialog=window
@@ -64,6 +73,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         glass = GlassSound(this)
         field = Field(this,glass::play)
+        controls=ControlStore(this); field.applyProfile(controls.read())
         val layout = FrameLayout(this).apply { setMotionEventSplittingEnabled(true) }
         val outer = FrameLayout(this).apply {
             setBackgroundColor(0xff181026.toInt())
@@ -88,7 +98,9 @@ class MainActivity : Activity() {
         val entries=ArrayList<Button>()
         fun rebuild(width:Int) {
             val scale=resources.displayMetrics.density
-            val per=(width/(52*scale)).toInt().coerceIn(3,8)
+            val maxPer=(width/(52*scale)).toInt().coerceIn(3,8)
+            val rows=(entries.size+maxPer-1)/maxPer
+            val per=(entries.size+rows-1)/rows
             bar.removeAllViews()
             for (part in entries.chunked(per)) {
                 val row=LinearLayout(this).apply { setMotionEventSplittingEnabled(true) }
@@ -238,6 +250,10 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit) : View
     @Volatile private var mobile=MobileIntent()
     private var zoom=1f
     private var holdForAccessibility=false
+    @Volatile private var controlProfile=ControlProfile()
+    @Volatile private var controlsGeneration=0L
+    private var observedControls=-1L
+    private val autoHop=AutoHop()
     private var world: Sandbox? = null
     private var time = 0L
     private var savedAt = 0L
@@ -387,12 +403,13 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit) : View
         val oldEpoch = g.terrainEpoch
         while (now - time >= PERIOD) {
             x0 = g.x; y0 = g.y
+            var usedTool=edits.isNotEmpty()
             repeat(4) {
                 val e = edits.poll()
                 val tile=if(e!=null && !encounter.isExhausted) targeted(e.aim,g.x,g.y,false,g::tile) else null
                 if(e!=null && tile!=null && g.place(tile.x,tile.y,e.material)) {
                     changed=true; journal.placed(e.material)
-                    post { chime(GlassCue.PLACE) }
+                    post { chime(GlassCue.PLACE); tactile() }
                 }
             }
             recipes.poll()?.let { index ->
@@ -403,7 +420,7 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit) : View
                     val label=if(crafted) "Crafted " + (recipe?.output?.name?.lowercase() ?: "Mossbound Pick")
                         else "Already crafted, missing materials, or inventory full"
                     Toast.makeText(context,label,Toast.LENGTH_SHORT).show()
-                    if(crafted) chime(GlassCue.PLACE)
+                    if(crafted) { chime(GlassCue.PLACE); tactile() }
                 }
             }
             val held = walk.get()
@@ -411,7 +428,13 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit) : View
             val gesture=mobile
             val digital=if(held!=0) held else tap
             val axis=if(gesture.moveAxis!=0.0) gesture.moveAxis else digital.toDouble()
-            g.tick(Input(jump=jump.getAndSet(0)!=0,moveAxis=axis))
+            val currentGeneration=controlsGeneration
+            if(observedControls!=currentGeneration) { autoHop.reset(); observedControls=currentGeneration }
+            val manual=jump.getAndSet(0)!=0
+            usedTool=usedTool || (gesture.aimActive && (gesture.mineRequested || controlProfile.autoMine) && mode==Tile.AIR)
+            val assisted=if(manual || !controlProfile.autoHop) { autoHop.reset(); false }
+                else autoHop.request(g,axis,usedTool)
+            g.tick(Input(jump=manual||assisted,moveAxis=axis))
             if(lastWildlife==Long.MIN_VALUE || g.clockTicks-lastWildlife>=12 || changed) {
                 animals=Wildlife.nearby(g); lastWildlife=g.clockTicks
             }
@@ -425,13 +448,13 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit) : View
             val rawEvent=encounter.step(g.clockTicks,g.x,g.y,animals,guard.getAndSet(0)!=0)
             if(rawEvent!=EncounterEvent.NONE) { reaction=rawEvent; reactionUntil=g.clockTicks+100 }
             if(g.clockTicks>=reactionUntil) reaction=EncounterEvent.NONE
-            val aim=if(gesture.mineRequested && mode==Tile.AIR) targeted(gesture,g.x,g.y,true,g::tile) else null
+            val aim=if(gesture.aimActive && (gesture.mineRequested || controlProfile.autoMine) && mode==Tile.AIR) targeted(gesture,g.x,g.y,true,g::tile) else null
             if(aim==null || encounter.isExhausted) g.cancelMining()
             else {
                 val was=g.tile(aim.x,aim.y)
                 if(g.workMine(aim.x,aim.y)==MineResult.MINED) {
                     changed=true; journal.mined(was,g.count(was))
-                    post { chime(if(was==Tile.LUMEN) GlassCue.LUMEN else GlassCue.STONE) }
+                    post { chime(if(was==Tile.LUMEN) GlassCue.LUMEN else GlassCue.STONE); tactile() }
                 }
             }
             time += PERIOD
@@ -456,13 +479,25 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit) : View
             surveyLine=g.surveyLine(sx,sy)
             surveyX=sx; surveyY=sy; surveyTerrain=g.terrainEpoch; surveyTick=g.clockTicks
         }
-        val dig=mobile.let { if(it.mineRequested && mode==Tile.AIR) targeted(it,g.x,g.y,true,g::tile) else null }
+        val dig=mobile.let { if(it.aimActive && (it.mineRequested || controlProfile.autoMine) && mode==Tile.AIR) targeted(it,g.x,g.y,true,g::tile) else null }
         val required=if(dig==null) 0 else g.requiredMiningTicks(g.tile(dig.x,dig.y))
         latest = Frame(a,left,top,raster,x0,y0,g.x,g.y,time,g.count(Tile.EARTH),g.count(Tile.LUMEN),g.count(Tile.MOSS),g.count(Tile.STONE),saveNotice,g.clockTicks,g.dayPhase,g.weatherAt(floor(g.x).toInt()),animals,reach,g.ownsMossboundPick,dig,
             if(required>0) g.miningProgress.toFloat()/required else 0f,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,journal.step,trailSnapshot,if(trailSnapshot.isEmpty()) null else trailmarks.route(g),surveyLine)
     }
+    fun applyProfile(profile:ControlProfile) {
+        controlProfile=profile.normalized()
+        resetControl()
+        hud.profile(controlProfile)
+        mobile=hud.intent
+    }
+    private fun tactile() {
+        if(controlProfile.haptics)
+            performHapticFeedback(if(android.os.Build.VERSION.SDK_INT>=30)
+                HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY)
+    }
     fun resetControl() {
         hud.cancel(); mobile=hud.intent; holdForAccessibility=false
+        controlsGeneration++
         edits.clear(); walk.set(0); nudge.set(0); jump.set(0); guard.set(0)
         mining.set(null); mineTap.set(null)
         contentDescription="Vesperwake world. Move and aim with floating thumb controls, and hold Use to mine."
