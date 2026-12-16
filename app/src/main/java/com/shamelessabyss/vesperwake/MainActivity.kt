@@ -743,7 +743,7 @@ internal data class DrawnBuildPreview(val material:Tile,val x:Int?,val y:Int?,va
                                      val tick:Long,val stock:Int,val hint:String,
                                      val committedTick:Long?=null,val committed:Boolean?=null,
                                      val committedStatus:PlacementStatus?=null,val committedCaption:String?=null)
-private data class Frame(val area: Area, val left: Int, val top: Int, val cells: IntArray, val index:RasterIndex, val oreAppearance:ByteArray,
+private data class Frame(val area: Area, val left: Int, val top: Int, val cells: IntArray, val index:RasterIndex, val oreAppearance:ByteArray, val wetLampTiles:IntArray,
                          val x0: Double, val y0: Double, val x: Double, val y: Double,
                          val time: Long, val earth: Int, val lumen: Int, val moss: Int, val stone: Int, val saveNotice: String?,
                          val clockTicks: Long, val day: Double, val weather: Weather,
@@ -777,7 +777,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val frameTimes=FrameWindow()
     private val drawTimes=FrameWindow()
     private val thermals=VisualThermals()
-    private var quality=ThermalVisuals(CosmeticTier.FULL,ThermalReport.UNAVAILABLE,null)
+    @Volatile private var quality=ThermalVisuals(CosmeticTier.FULL,ThermalReport.UNAVAILABLE,null)
     private val power=context.getSystemService(android.os.PowerManager::class.java)
     private val thermalPoll=object:Runnable {
         override fun run() {
@@ -877,6 +877,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val fieldStatus=FieldStatusPainter()
     private val steppeTufts=SteppeSplinterPainter()
     private val installedLamps=InstalledLampPainter()
+    private val visibleRainLamps=VisibleRainLamps()
     private val buildTargetPainter=BuildTargetPainter()
     private var lastBuildMode=Tile.AIR
     private var lastBuildHint:String?=null
@@ -1343,6 +1344,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 }
             }
         }
+        val wetLampTiles=visibleRainLamps.read(g,raster,oreAppearance,rasterIndex,left,top,a.cols,
+            quality.tier==CosmeticTier.FULL && a.unit>=28f)
         val sx=floor(g.x).toInt(); val sy=floor(g.y).toInt()
         if(surveyTerrain!=g.terrainEpoch || ((surveyX!=sx || surveyY!=sy) && g.clockTicks-surveyTick>=12)) {
             surveyLine=g.surveyLine(sx,sy)
@@ -1375,7 +1378,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val commit=buildCommitNotice
         if(commit!=null && (!canShowBuildCommit(commit.edit) || g.clockTicks>=commit.expiresAt))
             buildCommitNotice=null
-        latest = Frame(a,left,top,raster,rasterIndex,oreAppearance,x0,y0,g.x,g.y,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,phase,weather,animals,reach,g.ownsMossboundPick,dig,building,buildCommitNotice,
+        latest = Frame(a,left,top,raster,rasterIndex,oreAppearance,wetLampTiles,x0,y0,g.x,g.y,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,phase,weather,animals,reach,g.ownsMossboundPick,dig,building,buildCommitNotice,
             if(required>0) g.miningProgress.toFloat()/required else 0f,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,g.currentSurveyStep(),selected,trailSnapshot,if(trailSnapshot.isEmpty()) null else trailmarks.route(g),surveyLine,camps,echoMark,camera,landmark,moths,strataWindow.sample(g,left,a.cols),twoLights.page,mineNotice,seamFace,bellBelow.view.takeIf { bellBelow.active || g.clockTicks<bellNoticeUntil })
     }
     fun applyProfile(profile:ControlProfile) {
@@ -1593,12 +1596,14 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             }
         }
         // Retain natural crystal marks and draw fitted lamps only for installed tiles from the worker.
+        val wetLampArt=quality.tier==CosmeticTier.FULL && u>=28f
         for(vein in 0 until p.index.oreCount) {
             val i=p.index.oreIndex(vein)
             if(p.oreAppearance[i]==OreVisibility.HIDDEN) continue
             val tx=mx+(p.left+i%p.area.cols+.5-cx).toFloat()*u
             val ty=my+(p.top+i/p.area.cols+.5-cy).toFloat()*u
-            if(p.oreAppearance[i]==OreVisibility.INSTALLED && installedLamps.draw(c,tx,ty,u)) continue
+            if(p.oreAppearance[i]==OreVisibility.INSTALLED &&
+                installedLamps.draw(c,tx,ty,u,wetLampArt && i in p.wetLampTiles)) continue
             c.save(); c.translate(tx,ty); c.scale(u,u)
             paint.color=0xffe4a3ff.toInt()
             form.rewind(); form.moveTo(0f,-.39f); form.lineTo(.22f,.01f); form.lineTo(-.10f,.34f); form.lineTo(-.24f,-.04f); form.close()

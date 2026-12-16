@@ -83,6 +83,7 @@ fun main() {
     checkWorldSlots()
     checkBeaconBearing()
     checkWickReeds()
+    checkRainLampAccents()
     checkRecoveryCopies()
     checkWorkshopQuantityFocus()
     checkRecoveredPickProjection()

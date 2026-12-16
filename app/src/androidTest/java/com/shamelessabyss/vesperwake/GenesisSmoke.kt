@@ -1612,6 +1612,11 @@ class GenesisSmoke : Instrumentation() {
                 result.putString("stream","\nBUILD_TARGET_PIXELS_PASS\n")
                 finish(Activity.RESULT_OK,result); return
             }
+            if(scenario=="rainLampAccent") {
+                qualifyWetLampNative(verifyWetLampBindingHostChecks())
+                result.putString("stream","\nRAIN_LAMP_ACCENT_SMOKE_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
             if(scenario=="installedLamp") {
                 qualifyInstalledLampNative()
                 result.putString("stream","\nINSTALLED_LAMP_NATIVE_SMOKE_PASS\n")

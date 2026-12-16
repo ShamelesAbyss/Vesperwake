@@ -21,9 +21,15 @@ internal class InstalledLampPainter {
         moveTo(-.29f,.175f); lineTo(-.17f,.175f); lineTo(-.17f,.22f); lineTo(-.29f,.22f); close()
         moveTo(.17f,.175f); lineTo(.29f,.175f); lineTo(.29f,.22f); lineTo(.17f,.22f); close()
     }
+    // One low, cool reflection on the lower edge of the installed housing.
+    // It stays inside the fitting and does not behave like a light or a liquid.
+    private val wetEdge=Path().apply {
+        moveTo(-.21f,.129f); lineTo(.20f,.125f)
+        lineTo(.13f,.166f); lineTo(-.17f,.168f); close()
+    }
     private val paint=Paint(Paint.ANTI_ALIAS_FLAG)
     /** Center on the world tile, never the tap or selected HUD location. */
-    fun draw(canvas:Canvas,centerX:Float,centerY:Float,tile:Float):Boolean {
+    fun draw(canvas:Canvas,centerX:Float,centerY:Float,tile:Float,rainExposed:Boolean=false):Boolean {
         if(!centerX.isFinite() || !centerY.isFinite() || !tile.isFinite() || tile !in 14f..256f) return false
         val saved=canvas.save()
         try {
@@ -33,6 +39,10 @@ internal class InstalledLampPainter {
             canvas.drawPath(bracket,paint)
             paint.color=0xfff2d3a0.toInt()
             canvas.drawPath(panel,paint)
+            if(rainExposed && tile>=28f) {
+                paint.color=0xb397a9a6.toInt()
+                canvas.drawPath(wetEdge,paint)
+            }
         } finally {
             canvas.restoreToCount(saved)
         }

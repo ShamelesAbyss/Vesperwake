@@ -80,4 +80,11 @@ if ! timeout 150s adb -s "$serial" shell am instrument -w -r -e scenario buildCo
 fi
 adb -s "$serial" exec-out run-as "$pkg" cat files/genesis-build-commit-moss-refused.png > evidence/field-pack/build-commit.png
 file evidence/field-pack/build-commit.png | grep -q 'PNG image'
+# This probe has no on-disk game fixture: run the exact Canvas and cache controls.
+if ! timeout 70s adb -s "$serial" shell am instrument -w -r -e scenario rainLampAccent -e geometry compact "$pkg.test/$pkg.GenesisSmoke" | tee evidence/field-pack/rain-lamp-accent.txt \
+    || ! grep -Fxq RAIN_LAMP_ACCENT_SMOKE_PASS evidence/field-pack/rain-lamp-accent.txt \
+    || ! grep -Fq 'INSTRUMENTATION_CODE: -1' evidence/field-pack/rain-lamp-accent.txt; then
+    adb -s "$serial" logcat -d -t 1000 > evidence/field-pack/rain-lamp-accent-logcat.txt || true
+    exit 1
+fi
 sha256sum evidence/field-pack/field-pack.png evidence/field-pack/workshop.png evidence/field-pack/earned-craft.png evidence/field-pack/build-commit.png > evidence/field-pack/SHA256SUMS.txt
