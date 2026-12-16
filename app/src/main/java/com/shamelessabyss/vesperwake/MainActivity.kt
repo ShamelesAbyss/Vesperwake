@@ -923,6 +923,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private var reaction=EncounterEvent.NONE
     private var lastScore=Moonwake.QUIET
     private val skyline=SkylinePainter()
+    private val moon=MoonCrescentPainter()
     private val steppeVeil=SteppeVeil()
     private val bellPainter=BellBelowPainter()
     private val strataWindow=StrataWindow()
@@ -1647,10 +1648,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val playerX=p.x0+(p.x-p.x0)*t; val playerY=p.y0+(p.y-p.y0)*t
         val cx=playerX+p.look.x; val cy=playerY+p.look.y
         val u=p.area.unit; val mx=width/2f; val my=height/2f
-        paint.color=0xfff0dcf3.toInt()
-        c.drawCircle(width*.78f,height*.19f,1.72f*u,paint)
-        paint.color=0xff18122f.toInt()
-        c.drawCircle(width*.78f+.60f*u,height*.19f-.35f*u,1.60f*u,paint)
+        moon.draw(c,width*.78f,height*.19f,u,daylight)
         artwork.stars(c,width,height,scale,(1.0-daylight*.76).toFloat())
         if(p.biome==Biome.VITRIAL_STEPPE) steppeVeil.draw(c,width.toFloat(),height.toFloat(),daylight.toFloat())
         skyline.draw(c,width,height,if(p.biome==Biome.LANTERNFEN) BiomeSkyline.LANTERNFEN else BiomeSkyline.VITRIAL_STEPPE)

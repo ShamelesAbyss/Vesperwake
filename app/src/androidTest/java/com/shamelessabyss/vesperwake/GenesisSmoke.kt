@@ -275,6 +275,57 @@ class GenesisSmoke : Instrumentation() {
             }
         } finally { image.recycle() }
     }
+    private fun evidenceClock(body:(java.util.concurrent.atomic.AtomicReference<MenuClockObservation>)->Unit) {
+        val clock=java.util.concurrent.atomic.AtomicReference<MenuClockObservation>()
+        MenuClockProbe.attach(clock)
+        try { body(clock) } finally { MenuClockProbe.detach(clock) }
+    }
+
+    private fun capturePausedModal(name:String,clock:java.util.concurrent.atomic.AtomicReference<MenuClockObservation>,
+                                   vararg labels:String) {
+        // One native window must expose every required visible label simultaneously.
+        fun witness():Pair<Int,MenuClockObservation>? {
+            val before=clock.get()?.takeIf { it.paused } ?: return null
+            val root=uiAutomation.rootInActiveWindow ?: return null
+            if(root.packageName?.toString()!=targetContext.packageName) return null
+            val window=root.windowId
+            val pending=labels.toMutableSet()
+            val queue=ArrayDeque<AccessibilityNodeInfo>()
+            queue.add(root)
+            var inspected=0
+            while(queue.isNotEmpty() && pending.isNotEmpty() && inspected++<512) {
+                val item=queue.removeFirst()
+                if(item.windowId!=window) continue
+                val value=item.text?.toString()
+                if(item.isVisibleToUser && value!=null) pending.removeAll { value.contains(it,ignoreCase=true) }
+                for(i in 0 until item.childCount.coerceAtMost(64)) item.getChild(i)?.let(queue::add)
+            }
+            val after=clock.get()
+            if(pending.isNotEmpty() || after==null || !after.paused || before.modalRevision!=after.modalRevision ||
+                before.tick!=after.tick || uiAutomation.rootInActiveWindow?.windowId!=window) return null
+            return window to after
+        }
+        var pre:Pair<Int,MenuClockObservation>?=null
+        for(attempt in 0 until 40) {
+            pre=witness()
+            if(pre!=null) break
+            SystemClock.sleep(65L)
+        }
+        val first=checkNotNull(pre) { "No single paused Vesperwake window for ${labels.joinToString()}" }
+        val image=checkNotNull(uiAutomation.takeScreenshot()) { "No composited image for $name" }
+        try {
+            val last=checkNotNull(witness()) { "Modal no longer visible immediately after $name capture" }
+            check(first.first==last.first && first.second.modalRevision==last.second.modalRevision &&
+                first.second.tick==last.second.tick) { "Modal window or paused tick changed during $name capture" }
+            val path=File(targetContext.filesDir,name).toPath()
+            java.nio.file.Files.newOutputStream(path,java.nio.file.StandardOpenOption.CREATE_NEW,
+                java.nio.file.StandardOpenOption.WRITE).use { out ->
+                check(image.compress(Bitmap.CompressFormat.PNG,100,out))
+            }
+            checkpoint("qualified-modal-$name-window-${first.first}-revision-${first.second.modalRevision}-tick-${first.second.tick}")
+        } finally { image.recycle() }
+    }
+
     private fun dismissDialog(marker: String, restored: String) {
         target(marker)
         val now = SystemClock.uptimeMillis()
@@ -1049,7 +1100,7 @@ class GenesisSmoke : Instrumentation() {
         check(listOf("Android Canvas","Frame callback intervals","App redraw intervals","No telemetry is sent.").all{copied.contains(it)})
         checkpoint("local-clipboard-diagnostics-validated")
     }
-    private fun verifyFieldPack() {
+    private fun verifyFieldPack(evidence:java.util.concurrent.atomic.AtomicReference<MenuClockObservation>?=null) {
         launch(); waitForStableDock()
         runOnMainSync { verifyFieldworkAccessibilityForSmoke(checkNotNull(resumed)) }
         checkpoint("fieldwork-compat-accessibility-roles")
@@ -1058,7 +1109,9 @@ class GenesisSmoke : Instrumentation() {
         dialogAction("Workshop")
         target("Workshop"); target("Earth 0/2"); target("Missing 2 Earth")
         check(!target("Craft Press Stone").isEnabled) { "Crafting accepted materials the player does not have" }
-        capture("genesis-field-workshop.png")
+        if(evidence==null) capture("genesis-field-workshop.png")
+        else capturePausedModal("genesis-empty-workshop-qualified.png",evidence,
+            "Workshop","Missing 2 Earth","Craft Press Stone")
         dismissDialog("Workshop","Jump")
         waitForStableDock()
         val earth=descriptiveView("Earth, 0 available")
@@ -1082,7 +1135,9 @@ class GenesisSmoke : Instrumentation() {
             send(MotionEvent.ACTION_UP)
         }
         check(earth.contentDescription.toString()==first && !earth.isSelected) { "Long press changed hotbar selection" }
-        capture("genesis-field-pack.png")
+        if(evidence==null) capture("genesis-field-pack.png")
+        else capturePausedModal("genesis-field-pack-qualified.png",evidence,
+            "Field Pack","Survey stock","Tool roll","Equip from pack")
         dismissDialog("Field Pack","Jump")
         checkpoint("field-pack-long-touch-and-workshop-validated")
     }
@@ -1661,7 +1716,7 @@ class GenesisSmoke : Instrumentation() {
         return List(n) { Triple(b.int,b.int,b.get().toInt()) }
     }
 
-    private fun verifyEarnedCraft(batch:Int=1) {
+    private fun verifyEarnedCraft(batch:Int=1,evidence:java.util.concurrent.atomic.AtomicReference<MenuClockObservation>?=null) {
         check(batch==1 || batch==2)
         val cost=2*batch
         val slot=com.shamelessabyss.vesperwake.core.WorldSlot.TWO
@@ -1728,6 +1783,8 @@ class GenesisSmoke : Instrumentation() {
             val quote=target("Quantity 2 of 2").text.toString()
             check(quote.contains("Uses: 4 Earth") && quote.contains("Produces: 2 Stone"))
             target("Earth 4/2") // changing the preview still hasn't spent any Earth
+            if(evidence!=null) capturePausedModal("genesis-batch-before-use-qualified.png",evidence,
+                "Workshop","Quantity 2 of 2","Uses: 4 Earth","Produces: 2 Stone","Craft Press Stone ×2")
         }
         val commit=target(if(batch==1) "Craft Press Stone" else "Craft Press Stone ×2")
         check(commit.isVisibleToUser && commit.isEnabled && commit.isClickable)
@@ -1829,6 +1886,16 @@ class GenesisSmoke : Instrumentation() {
                 result.putString("stream","\nWORKSHOP_KEYBOARD_SMOKE_PASS\n")
                 finish(Activity.RESULT_OK,result); return
             }
+            if(scenario=="earnedBatchEvidence") {
+                evidenceClock { verifyEarnedCraft(2,it) }
+                result.putString("stream","\nEARNED_BATCH_EVIDENCE_SMOKE_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="fieldPackEvidence") {
+                evidenceClock { verifyFieldPack(it) }
+                result.putString("stream","\nFIELD_PACK_EVIDENCE_SMOKE_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
             if(scenario=="earnedBatch") {
                 verifyEarnedCraft(2)
                 result.putString("stream","\nEARNED_BATCH_SMOKE_PASS\n")
@@ -1898,6 +1965,11 @@ class GenesisSmoke : Instrumentation() {
             if(scenario=="rainLampAccent") {
                 qualifyWetLampNative(verifyWetLampBindingHostChecks())
                 result.putString("stream","\nRAIN_LAMP_ACCENT_SMOKE_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="moonCanvas") {
+                runOnMainSync { verifyMoonCrescentCanvas() }
+                result.putString("stream","\nMOON_CRESCENT_CANVAS_PASS\n")
                 finish(Activity.RESULT_OK,result); return
             }
             if(scenario=="caveVisual") {

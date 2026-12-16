@@ -1,0 +1,20 @@
+# Genesis Android evidence scenarios
+
+These optional scenarios add stricter evidence capture without changing the ordinary smoke paths. They require a freshly booted, disposable Android emulator with the exact matching debug app and instrumentation APKs. Do not run them on a player's install or existing save. A compiled test APK is not a test pass.
+
+After using the existing emulator-target check and installing the matching test pair, run one scenario on the disposable emulator using:
+
+```sh
+adb -s "$serial" shell am instrument -w -r -e scenario FIELD -e geometry compact \
+  com.shamelessabyss.vesperwake.test/com.shamelessabyss.vesperwake.GenesisSmoke
+```
+
+Replace `FIELD` with one of these names. Use fresh app data for each scenario; do not re-use an evidence file. Save the full instrumentation stream and require both the scenario-specific marker and `INSTRUMENTATION_CODE: -1`.
+
+| Scenario | Required marker | Evidence and scope |
+| --- | --- | --- |
+| `fieldPackEvidence` | `FIELD_PACK_EVIDENCE_SMOKE_PASS` | `genesis-empty-workshop-qualified.png` and `genesis-field-pack-qualified.png`. The active app window must retain its visible modal labels, paused tick and modal revision across capture, including after the pack touch is released. |
+| `earnedBatchEvidence` | `EARNED_BATCH_EVIDENCE_SMOKE_PASS` | `genesis-batch-before-use-qualified.png` with the exact two-item quote before activation. The same scenario confirms the real tap and subsequent live and saved inventory values. |
+| `moonCanvas` | `MOON_CRESCENT_CANVAS_PASS` | Native software Canvas bitmap assertions using two sky colors. No screenshot artifact, live traversal, GPU measurement, or foldable claim. |
+
+The qualified screenshots are created only after the modal witnesses pass and are not sufficient without successful instrumentation completion. The standard APK must not carry the instrumentation or evidence files; retain screenshots and logs separately with the exact commit and APK SHA-256 values.
