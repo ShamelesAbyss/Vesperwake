@@ -6,6 +6,9 @@ from pathlib import Path
 import re
 import shutil
 import sys
+import zlib
+
+from verify_android_capture_png import verify as verify_png
 
 CERT = "229a11de29138dc68d5f974153c34fdc4ab8f7e6b6f71baf88cef7acd1a187e0"
 APK = "Vesperwake-v0.0.1-android.apk"
@@ -45,8 +48,10 @@ def assemble(signed, device, note, out, sha, run):
     require("SIGNED_ANDROID_STAGE: SIGNED_ANDROID_SMOKE_PASS" in (device/"official-smoke.log").read_text().splitlines(),
             "Missing completion sentinel")
     for name in (GAME,SAVE):
-        with (device/name).open("rb") as f:
-            require(f.read(16)==b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR", "Missing actual PNG evidence")
+        try:
+            verify_png(device/name)
+        except (OSError, ValueError, zlib.error) as error:
+            raise SystemExit(f"Invalid signed capture {name}: {error}") from error
     out.mkdir()
     sources=[signed/APK,signed/"APK-QUALIFICATION.json",signed/"SOURCE-COMMIT.txt",
              device/"signed-runtime.json",device/GAME,device/SAVE]

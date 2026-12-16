@@ -8,6 +8,9 @@ import re
 import subprocess
 import time
 import xml.etree.ElementTree as ET
+import zlib
+
+from verify_android_capture_png import verify_bytes
 
 PKG = "com.shamelessabyss.vesperwake"
 BOUNDS = re.compile(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]\Z")
@@ -34,6 +37,14 @@ def find(nodes, label, prefix=False):
 
 def stage(name):
     print("SIGNED_ANDROID_STAGE:",name,flush=True)
+
+def save_capture(path, data):
+    try:
+        verify_bytes(data)
+    except (ValueError, zlib.error) as error:
+        raise RuntimeError(f"Invalid Android capture {path.name}: {error}") from error
+    path.write_bytes(data)
+
 
 def run(args):
     need(re.fullmatch(r"emulator-\d+",args.serial) and args.apk.is_file() and not args.apk.is_symlink(),
@@ -88,8 +99,7 @@ def run(args):
         return tuple(map(int,m.groups()))
     def png(name):
         b=adb("exec-out","screencap","-p",binary=True)
-        need(b.startswith(b"\x89PNG\r\n\x1a\n") and len(b)>512,"Missing actual Android PNG")
-        (args.out/name).write_bytes(b)
+        save_capture(args.out/name, b)
     need(adb("get-state").strip()=="device","Emulator not ready")
     need(any(adb("shell","getprop",prop).strip()=="1" for prop in ("ro.kernel.qemu","ro.boot.qemu")),
          "Not a verified Android emulator")

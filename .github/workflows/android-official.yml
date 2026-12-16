@@ -7,6 +7,9 @@ on:
       - '.github/workflows/android-official.yml'
       - 'tools/sign_official_apk.sh'
       - 'tools/smoke_official_apk.py'
+      - 'tools/assemble_official_release.py'
+      - 'tools/verify_android_capture_png.py'
+      - 'tools/test_official_capture_gate.py'
       - 'tools/run_official_smoke.sh'
       - 'release/v0.0.1.md'
 permissions:
@@ -37,7 +40,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          (cd tools && python3 -m unittest -v test_verify_apk.py)
+          (cd tools && python3 -m unittest -v test_verify_apk.py test_official_capture_gate.py)
           bash -n tools/sign_official_apk.sh
           python3 -m py_compile tools/smoke_official_apk.py
           gradle --no-daemon :core:check :app:lintRelease :app:assembleRelease
