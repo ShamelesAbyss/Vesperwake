@@ -41,3 +41,37 @@ tasks.register<JavaExec>("checkRegionCaves") {
     mainClass.set("com.shamelessabyss.vesperwake.core.RegionCaveChecksKt")
 }
 tasks.check { dependsOn("checkRegionCaves") }
+
+tasks.register<JavaExec>("checkLivingDescriptor") {
+    dependsOn(tasks.testClasses)
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass.set("com.shamelessabyss.vesperwake.core.LivingDescriptorChecksKt")
+}
+tasks.check { dependsOn("checkLivingDescriptor") }
+
+tasks.register<JavaExec>("checkLivingPlan") {
+    dependsOn(tasks.testClasses)
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass.set("com.shamelessabyss.vesperwake.core.LivingWorldPlanChecksKt")
+}
+tasks.check { dependsOn("checkLivingPlan") }
+
+tasks.register<JavaExec>("checkLivingChunkAccess") {
+    dependsOn(tasks.testClasses)
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass.set("com.shamelessabyss.vesperwake.core.LivingChunkAccessChecksKt")
+}
+tasks.check { dependsOn("checkLivingChunkAccess") }
+
+tasks.register<JavaExec>("checkTrailAccess") {
+    dependsOn(tasks.testClasses)
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass.set("com.shamelessabyss.vesperwake.core.TrailAccessWitnessChecksKt")
+}
+tasks.check { dependsOn("checkTrailAccess") }
+
+tasks.register<JavaExec>("livingStrataMap") {
+    dependsOn(tasks.testClasses)
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass.set("com.shamelessabyss.vesperwake.core.LivingStrataMapKt")
+}
