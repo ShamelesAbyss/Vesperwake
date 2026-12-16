@@ -35,6 +35,23 @@ jobs:
           cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk evidence/Vesperwake-instrumentation.apk
           avdmanager list device > evidence/fold/known-emulator-profiles.txt
           grep -F '"pixel_fold"' evidence/fold/known-emulator-profiles.txt
+      - name: Reclaim only disposable build outputs before creating Fold userdata
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_ACTIONS" == true && "$RUNNER_ENVIRONMENT" == github-hosted ]]
+          [[ "$PWD" == "$GITHUB_WORKSPACE" && "$GITHUB_REPOSITORY" == ShamelesAbyss/Vesperwake ]]
+          test -s evidence/Vesperwake-debug.apk && test -s evidence/Vesperwake-instrumentation.apk
+          {
+            df -Pk "$HOME/.android"
+            du -sm app/build core/build .gradle "$HOME/.gradle/caches" || true
+          } > evidence/fold/disposable-space.txt
+          gradle --stop
+          rm -rf -- app/build core/build .gradle
+          # This one-use job has already exported both APKs. No Gradle work remains.
+          if [[ -d "$HOME/.gradle/caches" && ! -L "$HOME/.gradle/caches" ]]; then
+            rm -rf -- "$HOME/.gradle/caches"
+          fi
+          df -Pk "$HOME/.android" >> evidence/fold/disposable-space.txt
       - name: Precreate and verify the actual Pixel Fold hardware profile
         run: |
           set -euo pipefail
@@ -46,7 +63,7 @@ jobs:
             printf '%s\t%s KiB available\n' "$base" "$free" >> evidence/fold/runner-volume.txt
             if [[ "$free" =~ ^[0-9]+$ && "$free" -gt "$best" ]]; then best=$free; bestdir=$base; fi
           done
-          [[ -n "$bestdir" && "$best" -ge 5500000 ]] || { echo 'NOT_EXERCISED: insufficient disposable AVD volume'; exit 77; }
+          [[ -n "$bestdir" && "$best" -ge 8300000 ]] || { echo 'NOT_EXERCISED: insufficient disposable AVD volume'; exit 77; }
           export ANDROID_AVD_HOME=$(mktemp -d "$bestdir/vesper-fold-avd.XXXXXX")
           echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
           id=$(sed -nE 's/.*id: ([0-9]+) or "pixel_fold".*/\1/p' evidence/fold/known-emulator-profiles.txt)
