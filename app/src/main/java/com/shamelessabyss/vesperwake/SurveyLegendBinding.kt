@@ -46,8 +46,19 @@ internal class SurveyLegendBinding(
         render(); return true
     }
     private fun render() {
-        previous.isEnabled=cursor.has(SurveyColumnCursor.Step.LEFT)
-        next.isEnabled=cursor.has(SurveyColumnCursor.Step.RIGHT)
+        val canPrevious=cursor.has(SurveyColumnCursor.Step.LEFT)
+        val canNext=cursor.has(SurveyColumnCursor.Step.RIGHT)
+        // A D-pad or keyboard move to the end of the evidence must leave navigation reachable.
+        // Touch-mode clicks do not request input focus; never request accessibility focus here.
+        if(!canPrevious && canNext && previous.isFocused && !previous.isInTouchMode) {
+            next.isEnabled=true
+            next.requestFocus()
+        } else if(!canNext && canPrevious && next.isFocused && !next.isInTouchMode) {
+            previous.isEnabled=true
+            previous.requestFocus()
+        }
+        previous.isEnabled=canPrevious
+        next.isEnabled=canNext
         val column=cursor.current
         status.text=if(column==null) {
             if(next.isEnabled) "World blueprint preview. Select a sampled column."

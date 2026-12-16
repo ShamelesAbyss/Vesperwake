@@ -19,8 +19,12 @@ internal fun Instrumentation.qualifySurveyLegendNative() {
         val ctx=ContextThemeWrapper(targetContext,android.R.style.Theme_Material)
         val root=LinearLayout(ctx).apply { orientation=LinearLayout.VERTICAL }
         val status=TextView(ctx)
-        val previous=Button(ctx)
-        val next=Button(ctx)
+        // Detached focus fixture models the non-touch keyboard branch only.
+        fun keyboardButton()=object:Button(ctx) {
+            override fun isInTouchMode()=false
+        }.apply { isFocusableInTouchMode=true }
+        val previous=keyboardButton()
+        val next=keyboardButton()
         root.addView(status); root.addView(previous); root.addView(next)
         val records=List(48) { i ->
             when(i) {
@@ -36,6 +40,13 @@ internal fun Instrumentation.qualifySurveyLegendNative() {
         check(next.performClick() && selections.last()==3)
         check(status.text.contains("Column -10") && status.text.contains("Not sampled") && status.text.contains("0 out of 100"))
         check(!previous.isEnabled && next.isEnabled)
+        // Real native Button clicks and hierarchy focus, no Activity or hardware required by this fixture.
+        root.measure(View.MeasureSpec.makeMeasureSpec(320,View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(400,View.MeasureSpec.AT_MOST))
+        root.layout(0,0,root.measuredWidth,root.measuredHeight)
+        check(next.requestFocus() && next.isFocused)
+        check(next.performClick() && previous.isFocused && !next.isEnabled)
+        check(previous.performClick() && next.isFocused && !previous.isEnabled)
         check(binding.onKey(KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_DPAD_RIGHT)))
         check(status.text.contains("Column 512") && status.text.contains("55 out of 100") && !status.text.contains("Column -10"))
         check(previous.isEnabled && !next.isEnabled)
