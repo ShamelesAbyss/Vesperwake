@@ -1535,6 +1535,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     }
     private var reaction=EncounterEvent.NONE
     private var lastScore=Moonwake.QUIET
+    private val weatheredIn=WeatheredIn()
+    @Volatile private var weatheredInPage:JournalPage?=null
     private val rainShelter=RainShelterProbe()
     private val shelterSurvey=RainShelterSurvey()
     private val rainScoreStability=ShelterScoreStability()
@@ -1687,7 +1689,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val bearing=frame?.surveyLine?.let { "Your lamp reveals natural lumen at ${it.oreX}, ${it.oreY}." }
         return FieldJournal.pages(SurveyFacts(frame?.upgraded==true,placedLampThisVisit,bearing)) +
             (frame?.twoLights ?: TwoLightsChallenge.initialPage) +
-            listOfNotNull(MechanicsJournal.insert(frame?.bell,frame?.landmark,placedLampThisVisit),witnessedCover,lightKeptPage,mothShelterPage,vitrialRoadPage,switchbackPage)
+            listOfNotNull(MechanicsJournal.insert(frame?.bell,frame?.landmark,placedLampThisVisit),witnessedCover,lightKeptPage,mothShelterPage,vitrialRoadPage,switchbackPage,weatheredInPage)
     }
     fun requestTrailmark(id:Int) {
         if(!viewportPlaying) return
@@ -2119,6 +2121,15 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     val local=if(target!=null) wildlifeSnapshot.read(g) else emptyList()
                     if(target!=null && encounter.canPauseAtCamp(g,anchor,target.y,local)) {
                         val recovered=encounter.restAtCamp(g,anchor,target.y,local)
+                        if(weatheredInPage==null) {
+                            val restX=floor(g.x).toInt()
+                            val restY=floor(g.y).toInt()
+                            val restWeather=g.weatherAt(restX)
+                            shelterSurvey.record(g,restX,restY,restWeather,
+                                restWeather==Weather.RAIN && rainShelter.sheltered(g,restX,restY))
+                            if(weatheredIn.recordAcceptedRest(g,anchor,target.y,shelterSurvey))
+                                weatheredInPage=weatheredIn.page
+                        }
                         if(recovered) { reaction=EncounterEvent.RECOVERED; reactionUntil=g.clockTicks+100 }
                         val observed=twoLights.recordCampRest(g,anchor,target.y)
                         val changedJourney=lightKept.recordAcceptedRest(g,anchor,target.y)

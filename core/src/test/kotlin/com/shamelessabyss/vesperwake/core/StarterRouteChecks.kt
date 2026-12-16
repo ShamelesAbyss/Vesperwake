@@ -294,6 +294,7 @@ object StarterRouteChecks {
         val failed=Sandbox.decode(unlitBytes)
         check(failed.mine(camp.x+1,camp.y) && UnlitCampBearing.sample(failed)==null)
 
+        checkWeatheredInEarned(Sandbox.decode(unlitBytes),camp)
         check(centerBuild(lamp)==lamp && w.place(lamp.x,lamp.y,Tile.LUMEN))
         check(UnlitCampBearing.sample(w)==null && BeaconBearing.sample(w)!=null)
         println("UNLIT_CAMP_BEARING_PASS: earned seed 6 camp, exact signed displacement, reopen, broken camp, lamp exclusion, bounded scan")
