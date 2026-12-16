@@ -43,6 +43,7 @@ fun main() {
     checkWispLightOracle()
     checkCaveLightRasterParity()
     checkCraftReceipts()
+    checkKindleLampRecoveryAtCap()
     checkFenWeatherSeam()
     checkEncounter()
     checkRecovery()

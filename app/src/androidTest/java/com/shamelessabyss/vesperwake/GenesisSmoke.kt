@@ -1122,6 +1122,7 @@ class GenesisSmoke : Instrumentation() {
         } finally { MenuClockProbe.detach(proof) }
     }
     private fun verifyPackEquip() {
+        runOnMainSync { qualifyPackEquipWrapping(targetContext) }
         val proof=java.util.concurrent.atomic.AtomicReference<MenuClockObservation>()
         MenuClockProbe.attach(proof)
         try {
