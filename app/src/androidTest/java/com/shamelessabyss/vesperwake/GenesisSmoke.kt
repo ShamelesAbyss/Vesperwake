@@ -823,6 +823,87 @@ class GenesisSmoke : Instrumentation() {
         } finally { MenuClockProbe.detach(proof) }
     }
 
+    private fun craftEditJournal(bytes:ByteArray):List<Triple<Int,Int,Int>> {
+        val b=java.nio.ByteBuffer.wrap(bytes)
+        check(b.int==0x56535052 && b.int==3) { "Expected an explicit version-3 test fixture" }
+        b.position(57)
+        val n=b.int
+        check(n==3 && bytes.size==74+n*9) { "Unexpected terrain edit count $n" }
+        return List(n) { Triple(b.int,b.int,b.get().toInt()) }
+    }
+
+    private fun verifyEarnedCraft() {
+        val slot=com.shamelessabyss.vesperwake.core.WorldSlot.TWO
+        val prefs=targetContext.getSharedPreferences("vesper_worlds_v1",Context.MODE_PRIVATE)
+        check(!prefs.contains("active") &&
+            targetContext.filesDir.list()?.none { it.startsWith(slot.basename) }==true) {
+            "Requires fresh disposable APK data and an empty World 2"
+        }
+        val stage=Sandbox.begin(8L)
+        val moss=com.shamelessabyss.vesperwake.core.Tile.MOSS
+        val earth=com.shamelessabyss.vesperwake.core.Tile.EARTH
+        val stone=com.shamelessabyss.vesperwake.core.Tile.STONE
+        val lumen=com.shamelessabyss.vesperwake.core.Tile.LUMEN
+        repeat(20) { stage.tick() }
+        fun earn(y:Int,material:com.shamelessabyss.vesperwake.core.Tile) {
+            val ray=com.shamelessabyss.vesperwake.core.ToolRay
+            val cell=com.shamelessabyss.vesperwake.core.ToolRay.Cell(0,y)
+            val required=stage.requiredMiningTicks(material)
+            check(required>0 && stage.tile(0,y)==material)
+            repeat(required) { step ->
+                check(ray.trace(stage.x,stage.y,0.0,1.0,1.0,stage::tile).mine==cell)
+                val expected=if(step+1==required) com.shamelessabyss.vesperwake.core.MineResult.MINED
+                    else com.shamelessabyss.vesperwake.core.MineResult.WORKING
+                check(stage.workMine(0,y)==expected)
+                stage.tick()
+            }
+            repeat(20) { stage.tick() }
+        }
+        earn(10,moss); earn(11,earth); earn(12,earth)
+        fun has(w:Sandbox,e:Int,s:Int)=w.seed==8L && w.count(earth)==e && w.count(stone)==s &&
+            w.count(moss)==1 && w.count(lumen)==0 && !w.ownsMossboundPick
+        check(has(stage,2,0))
+        val before=stage.encode()
+        val edits=craftEditJournal(before)
+        check(edits==(10..12).map { Triple(0,it,com.shamelessabyss.vesperwake.core.Tile.AIR.ordinal) })
+        val file=File(targetContext.filesDir,slot.basename)
+        java.nio.channels.FileChannel.open(file.toPath(),java.nio.file.StandardOpenOption.CREATE_NEW,
+            java.nio.file.StandardOpenOption.WRITE).use { channel ->
+            val bytes=java.nio.ByteBuffer.wrap(before)
+            while(bytes.hasRemaining()) check(channel.write(bytes)>0)
+            channel.force(true)
+        }
+        check(decoded(slot.basename)?.world?.let { has(it,2,0) }==true)
+        check(prefs.edit().putString("active",slot.name).commit())
+        checkpoint("field-craft-ingredients-earned-by-three-aimed-core-extractions")
+        fun counts(e:Int,s:Int) {
+            descriptiveView("Earth, $e available"); descriptiveView("Stone, $s available")
+            descriptiveView("Moss, 1 available"); descriptiveView("Lumen, 0 available")
+        }
+        fun workshop() {
+            waitForStableDock(); touch("Craft"); target("Fieldwork"); dialogAction("Field Pack")
+            target("Survey stock"); dialogAction("Workshop"); target("Workshop")
+        }
+        launch(); button("Jump"); counts(2,0); workshop()
+        val ready=target("Earth 2/2").text.toString()
+        check(ready.contains("Produces: 1 Stone") && ready.contains("Ready to craft"))
+        val commit=target("Craft Press Stone")
+        check(commit.isVisibleToUser && commit.isEnabled && commit.isClickable)
+        val rect=Rect(); commit.getBoundsInScreen(rect); check(!rect.isEmpty)
+        pointTap(PointF(rect.exactCenterX(),rect.exactCenterY()))
+        button("Jump"); counts(0,1)
+        checkpoint("native-workshop-pressed-stone-and-live-counts-changed")
+        workshop()
+        val unavailable=target("Earth 0/2").text.toString()
+        check(unavailable.contains("Missing 2 Earth") && !target("Craft Press Stone").isEnabled)
+        capture("genesis-earned-craft.png"); dismissDialog("Workshop","Jump")
+        runOnMainSync { check(checkNotNull(resumed).moveTaskToBack(true)) }
+        val after=awaitSlot(slot.basename,"crafted World 2 save") { has(it,0,1) && it.clockTicks>stage.clockTicks }
+        check(after.world.x==stage.x && craftEditJournal(after.bytes)==edits)
+        launch(); button("Jump"); counts(0,1)
+        checkpoint("native-craft-restored-exact-ingredients-output-and-terrain-journal")
+    }
+
     override fun onStart() {
         val result=Bundle()
         val owner=targetContext.applicationContext as Application
@@ -831,6 +912,11 @@ class GenesisSmoke : Instrumentation() {
             if(scenario=="steppeVisual") {
                 qualifySteppePixels()
                 result.putString("stream","\nSTEPPE_TUFT_PIXEL_PROOF_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="earnedCraft") {
+                verifyEarnedCraft()
+                result.putString("stream","\nEARNED_CRAFT_SMOKE_PASS\n")
                 finish(Activity.RESULT_OK,result); return
             }
             if(scenario=="fieldPack") {

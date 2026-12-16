@@ -25,4 +25,17 @@ adb exec-out run-as "$pkg" cat files/genesis-field-pack.png > evidence/field-pac
 adb exec-out run-as "$pkg" cat files/genesis-field-workshop.png > evidence/field-pack/workshop.png
 file evidence/field-pack/workshop.png | grep -q 'PNG image'
 file evidence/field-pack/field-pack.png | grep -q 'PNG image'
-sha256sum evidence/field-pack/field-pack.png evidence/field-pack/workshop.png > evidence/field-pack/SHA256SUMS.txt
+# Separate real transaction, on fresh disposable app state only after capturing read-only proof.
+qemu=$(adb -s "$serial" shell getprop ro.kernel.qemu | tr -d '\r')
+boot=$(adb -s "$serial" shell getprop ro.boot.qemu | tr -d '\r')
+[[ "$qemu" == 1 || "$boot" == 1 ]] || exit 2
+adb -s "$serial" shell pm clear "$pkg" | grep -Fx Success
+if ! timeout 155s adb -s "$serial" shell am instrument -w -r -e scenario earnedCraft -e geometry compact "$pkg.test/$pkg.GenesisSmoke" | tee evidence/field-pack/earned-craft.txt \
+    || ! grep -Fxq EARNED_CRAFT_SMOKE_PASS evidence/field-pack/earned-craft.txt \
+    || ! grep -Fq 'INSTRUMENTATION_CODE: -1' evidence/field-pack/earned-craft.txt; then
+    adb -s "$serial" logcat -d -t 1000 > evidence/field-pack/earned-craft-logcat.txt || true
+    exit 1
+fi
+adb -s "$serial" exec-out run-as "$pkg" cat files/genesis-earned-craft.png > evidence/field-pack/earned-craft.png
+file evidence/field-pack/earned-craft.png | grep -q 'PNG image'
+sha256sum evidence/field-pack/field-pack.png evidence/field-pack/workshop.png evidence/field-pack/earned-craft.png > evidence/field-pack/SHA256SUMS.txt

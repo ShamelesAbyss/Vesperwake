@@ -1,0 +1,5 @@
+# Workshop appearance and earned crafting
+
+This isolated development checkpoint adds a native obsidian and violet skin only to Field Pack and Workshop. Existing menu ownership and clickable Android controls stay intact. Text status and focus do not depend on color alone, disabled recipes remain readable, and stack rows and craft targets retain their own accessible labels. Static palette contrast estimates are not a measurement of a rendered phone screen.
+
+A separate native test fixture begins in a disposable world. Three actual aimed Kotlin mining transactions earn two Earth (no inventory injection). The test requires a real native Workshop tap to spend exactly those two Earth, produce one Stone, and retain the unchanged canonical terrain edit journal on Android reopen. The analogous core transaction already passed on the host. The themed build and full native test source compiled against API 35, but this source checkpoint has not run on the emulator and is not a production release. The earlier gray Workshop capture is evidence for the earlier first pass, not for this new skin.

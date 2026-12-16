@@ -41,7 +41,9 @@ class MainActivity : Activity() {
         val old=dialog
         old?.setOnDismissListener(null)
         old?.dismiss()
-        val builder=AlertDialog.Builder(this)
+        val themed=next==Panel.BACKPACK || next==Panel.WORKSHOP
+        val builder=if(themed) AlertDialog.Builder(this,R.style.VesperFieldworkDialog)
+            else AlertDialog.Builder(this)
         when(next) {
             Panel.BACKPACK -> {
                 field.resetControl()
@@ -50,14 +52,14 @@ class MainActivity : Activity() {
                     Tile.STONE->HotbarGlyph.STONE; Tile.LUMEN->HotbarGlyph.LUMEN; else->HotbarGlyph.PICK
                 }
                 val pack=FieldPack.read(PackSnapshot(stock.earth,stock.moss,stock.stone,stock.lumen,stock.pick,glyph))
-                val body=ScrollView(this).apply { addView(FieldPackContents(this@MainActivity,pack)) }
+                val body=ScrollView(builder.context).apply { addView(FieldPackContents(builder.context,pack)) }
                 builder.setTitle(FieldPack.TITLE).setView(body).setNegativeButton("Close",null)
                     .setPositiveButton("Workshop") { _,_-> showPanel(Panel.WORKSHOP) }
             }
             Panel.WORKSHOP -> {
                 field.resetControl()
                 val snapshot=BackpackCatalog.fromStock(stock.earth,stock.moss,stock.stone,stock.lumen,stock.pick)
-                val body=workshopContent(this,snapshot) { plan ->
+                val body=workshopContent(builder.context,snapshot) { plan ->
                     dialog?.dismiss()
                     field.requestCraft(when(plan) {
                         BackpackCatalog.Plan.PRESS_STONE->0
@@ -134,7 +136,9 @@ class MainActivity : Activity() {
                     .setNegativeButton("Cancel",null)
             }
         }
-        presentModal(builder.create(),next)
+        val window=builder.create()
+        presentModal(window,next)
+        if(themed && dialog===window && window.isShowing) FieldworkSkin.decorateShown(window)
     }
     private fun presentModal(window:AlertDialog,next:Panel) {
         field.setMenuOpen(true)

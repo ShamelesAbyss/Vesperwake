@@ -26,6 +26,7 @@ internal fun workshopContent(context:Context,snapshot:BackpackCatalog.Snapshot,
         }
         layout.addView(TextView(context).apply {
             text=title; textSize=18f
+            FieldworkSkin.recipeHeading(this)
             setPadding(0,dp(10),0,0)
             ViewCompat.setAccessibilityHeading(this,true)
         })
@@ -41,10 +42,12 @@ internal fun workshopContent(context:Context,snapshot:BackpackCatalog.Snapshot,
         layout.addView(TextView(context).apply {
             text="$requirements\nProduces: $yield\n$status"
             textSize=15f
+            FieldworkSkin.recipeBody(this)
         })
         layout.addView(Button(context).apply {
             text="Craft $title"
             isEnabled=recipe.status==BackpackCatalog.Status.READY
+            FieldworkSkin.craftButton(this)
             setOnClickListener { onCraft(recipe.plan) }
         })
     }
