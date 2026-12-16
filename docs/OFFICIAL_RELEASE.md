@@ -7,3 +7,5 @@ Production signing is restricted to the original GitHub repository's verified ma
 `22:9A:11:DE:29:13:8D:C6:8D:5F:97:41:53:C3:4F:DC:4A:B8:F7:E6:B6:F7:1B:AF:88:CE:F7:AC:D1:A1:87:E0`
 
 No test build or development key can stand in for the owner release. The signed Android job uses the finished APK, not a debug build or a separately signed instrumentation package. After gameplay and save-reopen pass: check the output checksums, attach the actual screenshot and install evidence, tag the tested source SHA, publish a normal GitHub **development** release, and download the published bytes to compare their hash with the qualified APK. Do not retarget, force-push, or replace any existing published tag or asset. Keep the memorial unchanged.
+
+The smoke reads and validates both complete PNGs; the assembly stage requires each exact role, SHA-256, dimensions, source revision and CI run again before packaging. This prevents stale or mismatched capture transport from qualifying. It is not image attestation. Keep the same signed APK runtime, results and fresh gameplay evidence coupled throughout the release.

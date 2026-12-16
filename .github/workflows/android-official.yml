@@ -10,6 +10,8 @@ on:
       - 'tools/assemble_official_release.py'
       - 'tools/verify_android_capture_png.py'
       - 'tools/official_capture_metadata.py'
+      - 'tools/check_release_memorial.py'
+      - 'tools/test_check_release_memorial.py'
       - 'tools/test_official_capture_gate.py'
       - 'tools/run_official_smoke.sh'
       - 'release/v0.0.1.md'
@@ -42,6 +44,8 @@ jobs:
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           (cd tools && python3 -m unittest -v test_verify_apk.py test_official_capture_gate.py)
+          (cd tools && python3 -m unittest -v test_check_release_memorial.py)
+          python3 tools/check_release_memorial.py README.md release/v0.0.1.md
           bash -n tools/sign_official_apk.sh
           python3 -m py_compile tools/smoke_official_apk.py
           gradle --no-daemon :core:check :app:lintRelease :app:assembleRelease
