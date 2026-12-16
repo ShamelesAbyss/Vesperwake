@@ -44,6 +44,20 @@ fun checkRecoveredPickProjection() {
         check(p.equippedPick==if(owned) BackpackCatalog.Tool.MOSSBOUND_PICK else BackpackCatalog.Tool.FIELD_PICK)
         check(p.formula("mossbound-pick")?.status==if(owned) BackpackCatalog.Status.ALREADY_OWNED else BackpackCatalog.Status.READY)
         check(p.formula("mossbound-pick")?.maxBatch==if(owned)0 else 1)
+        val inventory=PackEquipment.read(p)
+        val expectedKeys=listOf("material.earth","material.moss","material.stone","material.lumen")
+        check(inventory.materials.map{it.id.key}==expectedKeys)
+        check(inventory.materials.map{it.count}==if(owned) listOf(0,0,0,0) else listOf(0,1,2,0))
+        check(inventory.materials.all{it.capacity==Sandbox.MAX_EDITS && it.placeable})
+        val effective=inventory.tools.single{it.role==PackEquipment.ToolRole.EFFECTIVE_IN_MINE}
+        check(effective.id.key==if(owned) "tool.mossbound-pick" else "tool.field-pick")
+        check(inventory.tools.any{it.role==PackEquipment.ToolRole.STARTER_REPLACED &&
+            it.id==PackEquipment.ItemId.FIELD_PICK}==owned)
+        check(inventory.tools.none{it.id==PackEquipment.ItemId.MOSSBOUND_PICK}==!owned)
+        val cap=Sandbox.MAX_EDITS
+        val fullView=PackEquipment.read(BackpackCatalog.fromStock(cap,cap,cap,cap,owned))
+        check(fullView.materials.map{it.id.key}==expectedKeys &&
+            fullView.materials.all{it.count==cap && it.capacity==cap} && fullView.tools==inventory.tools)
         for(selected in HotbarGlyph.entries) {
             val pack=FieldPack.read(PackSnapshot(w.count(Tile.EARTH),w.count(Tile.MOSS),w.count(Tile.STONE),
                 w.count(Tile.LUMEN),w.ownsMossboundPick,selected))
@@ -87,5 +101,5 @@ fun checkRecoveredPickProjection() {
     } finally {
         Files.deleteIfExists(p); Files.deleteIfExists(b); Files.deleteIfExists(dir)
     }
-    println("Earned Mossbound pick: natural input, v1/v2 stock, v3 retention, CRC recovery and conflict projections passed")
+    println("Earned Mossbound pick: natural input, v1/v2 stock, v3 retention, CRC recovery and conflict projections passed (typed stock, stable identities and one effective pick)")
 }

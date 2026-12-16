@@ -18,6 +18,7 @@ import com.shamelessabyss.vesperwake.core.FieldPack
 import com.shamelessabyss.vesperwake.core.HotbarGlyph
 import com.shamelessabyss.vesperwake.core.materialHint
 import com.shamelessabyss.vesperwake.core.CampMaterialGuidance
+import com.shamelessabyss.vesperwake.core.PackEquipment
 
 /** Read-only stock rows. Buttons navigate or ask the modal owner to arm a field action. */
 internal class FieldPackContents(context:Context,pack:FieldPack,tracked:RecipeTracker.View?=null,
@@ -52,11 +53,17 @@ internal class FieldPackContents(context:Context,pack:FieldPack,tracked:RecipeTr
         if(pack.materials.isEmpty()) addView(label(FieldPack.EMPTY,14f,soft))
         for(item in pack.materials) addView(row(item.glyph,item.count.toString(),item.note,item.spoken,item.selected))
         section(FieldPack.TOOLS)
-        if(pack.hasMossboundPick) {
-            addView(row(HotbarGlyph.PICK,"Owned","Used automatically in Mine mode.",
-                "Mossbound pick, owned. Used automatically in Mine mode.",false))
-        } else {
-            addView(label("Field pick · Starter tool\nUsed automatically in Mine mode. No crafting needed.",14f,soft))
+        val effective=pack.tools.single { it.role==PackEquipment.ToolRole.EFFECTIVE_IN_MINE }
+        when(effective.id) {
+            PackEquipment.ItemId.MOSSBOUND_PICK -> {
+                addView(row(HotbarGlyph.PICK,"Owned","Used automatically in Mine mode.",
+                    "Mossbound pick, owned. Used automatically in Mine mode.",false))
+                if(pack.tools.any { it.role==PackEquipment.ToolRole.STARTER_REPLACED })
+                    addView(label("Field pick replaced by Mossbound. No separate tool selection.",13f,soft))
+            }
+            PackEquipment.ItemId.FIELD_PICK ->
+                addView(label("Field pick · Starter tool\nUsed automatically in Mine mode. No crafting needed.",14f,soft))
+            else -> error("Material stacks cannot be used as mining tools")
         }
         if(construction!=null) {
             section("Build a Trail Camp")

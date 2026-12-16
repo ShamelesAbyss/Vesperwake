@@ -93,8 +93,8 @@ class MainActivity : Activity() {
                     Tile.EARTH->HotbarGlyph.EARTH; Tile.MOSS->HotbarGlyph.MOSS
                     Tile.STONE->HotbarGlyph.STONE; Tile.LUMEN->HotbarGlyph.LUMEN; else->HotbarGlyph.PICK
                 }
-                val pack=FieldPack.read(PackSnapshot(stock.earth,stock.moss,stock.stone,stock.lumen,stock.pick,glyph))
                 val catalog=backpackCatalog()
+                val pack=FieldPack.read(catalog,glyph)
                 val tracked=trackedRecipe?.let { RecipeTracker.read(catalog,it) }
                 val construction=FieldConstruction.TRAIL_CAMP.quote(catalog)
                 val step=SwitchbackPacking.read(catalog)
