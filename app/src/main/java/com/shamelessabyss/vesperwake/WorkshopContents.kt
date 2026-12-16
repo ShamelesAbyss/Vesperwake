@@ -10,6 +10,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import androidx.core.view.ViewCompat
 import com.shamelessabyss.vesperwake.core.BackpackCatalog
+import com.shamelessabyss.vesperwake.core.SwitchbackPacking
 import com.shamelessabyss.vesperwake.core.Tile
 import com.shamelessabyss.vesperwake.core.WorkshopQuantityKey
 import com.shamelessabyss.vesperwake.core.boundedWorkshopQuantityFocus
@@ -17,6 +18,7 @@ import com.shamelessabyss.vesperwake.core.boundedWorkshopQuantityFocus
 /** Immersive native recipe book: snapshots are hints; the world worker rechecks every transaction. */
 internal fun workshopContent(context:Context,snapshot:BackpackCatalog.Snapshot,
                              receipt:WorkshopReceipt?=null,
+                             suggestSwitchbackQuantity:Boolean=false,
                              onCraft:(BackpackCatalog.Plan,Int)->Unit):ScrollView {
     fun tileName(t:Tile)=t.name.lowercase().replaceFirstChar{it.uppercase()}
     fun dp(n:Int)=(context.resources.displayMetrics.density*n+.5f).toInt()
@@ -28,6 +30,9 @@ internal fun workshopContent(context:Context,snapshot:BackpackCatalog.Snapshot,
     val readyCount=snapshot.recipes.count { it.status==BackpackCatalog.Status.READY && it.maxBatch>0 }
     val total=snapshot.recipes.size
     val unavailable=ArrayList<View>(total-readyCount)
+    val switchbackQuantity=if(suggestSwitchbackQuantity) SwitchbackPacking.read(snapshot)
+        .takeIf { it.stoneMissing>1 && it.canPressMissingNow && it.pressBatchesForMissing>1 }
+        ?.pressBatchesForMissing else null
     if(readyCount in 1 until total) {
         layout.addView(CheckBox(context).apply {
             text="Ready recipes only ($readyCount of $total)"
@@ -133,6 +138,21 @@ internal fun workshopContent(context:Context,snapshot:BackpackCatalog.Snapshot,
                 if(amount<recipe.maxBatch) { amount++; refresh(WorkshopQuantityKey.MORE,button.isFocused && !button.isInTouchMode) }
             }
             card.addView(quantity)
+            val suggested=switchbackQuantity?.takeIf {
+                recipe.plan==BackpackCatalog.Plan.PRESS_STONE && it in 2..recipe.maxBatch
+            }
+            if(suggested!=null) card.addView(Button(context).apply {
+                text="Set quantity for Switchback"
+                isAllCaps=false
+                textSize=15f
+                minHeight=dp(48)
+                FieldworkSkin.craftButton(this)
+                val quote=workshopBatchQuote(recipe,suggested)
+                ViewCompat.setStateDescription(this,"${quote.spend}. ${quote.output}. Sets quantity only.")
+                setOnClickListener {
+                    if(amount!=suggested) { amount=suggested; refresh() }
+                }
+            })
             card.addView(LinearLayout(context).apply {
                 orientation=LinearLayout.HORIZONTAL
                 addView(minus,LinearLayout.LayoutParams(0,-2,1f).apply { marginEnd=dp(4) })

@@ -68,7 +68,8 @@ class MainActivity : Activity() {
     private var trackedRecipe:BackpackCatalog.Plan?=null
     private val surveyExhibit by lazy(LazyThreadSafetyMode.NONE) { SurveyTableExhibit.read() }
 
-    private fun showPanel(next: Panel,workshopPlan:BackpackCatalog.Plan?=null) {
+    private fun showPanel(next: Panel,workshopPlan:BackpackCatalog.Plan?=null,
+                          suggestSwitchbackQuantity:Boolean=false) {
         if(next==Panel.WORLDS) { worldMenu(); return }
         if(next==Panel.MARKS) { showTrailmarks(); return }
         if(next==Panel.BLUEPRINT && !BuildConfig.DEBUG) return
@@ -121,7 +122,8 @@ class MainActivity : Activity() {
                         },onPressStone={
                             val source=packSource
                             if(source!=null && owner===field && ownsModal(source))
-                                showPanel(Panel.WORKSHOP,BackpackCatalog.Plan.PRESS_STONE)
+                                showPanel(Panel.WORKSHOP,BackpackCatalog.Plan.PRESS_STONE,
+                                    suggestSwitchbackQuantity=true)
                         }) {
                             val source=packSource
                             if(source!=null && owner===field && ownsModal(source)) {
@@ -137,7 +139,9 @@ class MainActivity : Activity() {
                 field.resetControl()
                 val snapshot=backpackCatalog()
                 val owner=field
-                val body=workshopContent(builder.context,snapshot,owner.lastWorkshopReceipt()) { plan,amount ->
+                val body=workshopContent(builder.context,snapshot,owner.lastWorkshopReceipt(),
+                    suggestSwitchbackQuantity=suggestSwitchbackQuantity &&
+                        workshopPlan==BackpackCatalog.Plan.PRESS_STONE) { plan,amount ->
                     val source=workshopSource
                     if(source!=null && dialog===source && source.isShowing) {
                         source.dismiss()

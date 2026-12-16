@@ -131,6 +131,38 @@ internal fun Instrumentation.qualifyPackLargeTextBody() {
         check(!revealWorkshopRecipe(workshop,kindle))
         check(craftCalls==0)
 
+        val suggestionName="Set quantity for Switchback"
+        for((earth,stone,amount) in listOf(Triple(8,0,3),Triple(8,1,2))) {
+            var submitted:Pair<BackpackCatalog.Plan,Int>?=null
+            val suggestedWorkshop=workshopContent(ctx,BackpackCatalog.fromStock(earth,1,stone,1,false),
+                suggestSwitchbackQuantity=true) { plan,qty -> check(submitted==null); submitted=plan to qty }
+            val views=measure(suggestedWorkshop)
+            val suggestion=views.filterIsInstance<Button>().single { it.text==suggestionName }
+            val pressCard=views.filterIsInstance<ViewGroup>().single { it.tag==press }
+            check(suggestion.parent===pressCard && suggestion.height>=dp(48) && suggestion.isEnabled)
+            val craft=descendants(pressCard).filterIsInstance<Button>().single { it.text=="Craft Press Stone" }
+            val single="Quantity 1 of ${earth/2}\nUses: 2 Earth\nProduces: 1 Stone"
+            check(descendants(pressCard).filterIsInstance<TextView>().count { it.text==single }==1)
+            val speech=ViewCompat.getStateDescription(suggestion)?.toString()
+            check(speech=="Uses: ${2*amount} Earth. Produces: $amount Stone. Sets quantity only.")
+            check(suggestion.performClick() && submitted==null && craft.text=="Craft Press Stone ×$amount")
+            val picked="Quantity $amount of ${earth/2}\nUses: ${2*amount} Earth\nProduces: $amount Stone"
+            check(measure(suggestedWorkshop).filterIsInstance<TextView>().count { it.text==picked }==1)
+            check(suggestion.performClick() && submitted==null) // repeat never crafts either
+            check(craft.performClick() && submitted==(press to amount))
+        }
+        for((earth,stone,fromShortcut) in listOf(
+            Triple(8,0,false), // normal Workshop launch
+            Triple(4,0,true),  // only two batches available, needs all three
+            Triple(2,1,true),  // only one batch available, needs two
+            Triple(8,2,true),  // one missing; normal quantity already one
+            Triple(8,3,true),  // already packed
+        )) {
+            val noSuggestion=workshopContent(ctx,BackpackCatalog.fromStock(earth,1,stone,1,false),
+                suggestSwitchbackQuantity=fromShortcut) { _,_-> error("Packing quote invoked craft") }
+            check(measure(noSuggestion).filterIsInstance<Button>().none { it.text==suggestionName })
+        }
+
         val zero=BackpackCatalog.fromStock(0,0,0,0,false)
         check(zero.materials.map { it.tile }==listOf(Tile.EARTH,Tile.MOSS,Tile.STONE,Tile.LUMEN))
         val camp=com.shamelessabyss.vesperwake.core.FieldConstruction.TRAIL_CAMP

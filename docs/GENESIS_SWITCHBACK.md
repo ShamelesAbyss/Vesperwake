@@ -78,3 +78,10 @@ endpoints. All eight pre-existing cues are byte-identical. This cue is
 requested only on the newly witnessed return, not on placement, preview,
 load, or a failed attempt. Android still uses its optional foreground
 audio/focus path. The file is generated audio, not a device recording.
+
+When opened from that specific Field Pack shortcut, Press Stone may
+offer **Set quantity for Switchback**. This button appears only when the
+full missing amount can be pressed and requires more than one batch. It
+sets the shown quote; it does not submit a craft or affect other recipes.
+A separate Craft button still requires an explicit action and a valid
+worker-side recheck.
