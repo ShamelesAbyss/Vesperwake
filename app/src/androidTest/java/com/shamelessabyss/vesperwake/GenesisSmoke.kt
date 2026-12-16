@@ -360,11 +360,171 @@ class GenesisSmoke : Instrumentation() {
         capture("genesis-world-slots.png")
         checkpoint("slot-switch-back-both-saves-verified")
     }
+    private class TouchSession(private val send:(MotionEvent)->Boolean):AutoCloseable {
+        private data class Pointer(val id:Int,val x:Float,val y:Float)
+        private val ordered=ArrayList<Pointer>(4)
+        private var started=0L
+        fun down(id:Int,x:Float,y:Float) {
+            require(id in 0..31 && ordered.none { it.id==id } && ordered.size<4)
+            if(ordered.isEmpty()) started=SystemClock.uptimeMillis()
+            ordered.add(Pointer(id,x,y))
+            emit(if(ordered.size==1) MotionEvent.ACTION_DOWN else MotionEvent.ACTION_POINTER_DOWN,ordered.lastIndex)
+        }
+        fun move(vararg positions:Pair<Int,Pair<Float,Float>>) {
+            require(ordered.isNotEmpty())
+            for((id,pos) in positions) {
+                val i=ordered.indexOfFirst { it.id==id }
+                require(i>=0); ordered[i]=Pointer(id,pos.first,pos.second)
+            }
+            emit(MotionEvent.ACTION_MOVE,0)
+        }
+        fun up(id:Int) {
+            val i=ordered.indexOfFirst { it.id==id }; require(i>=0)
+            emit(if(ordered.size==1) MotionEvent.ACTION_UP else MotionEvent.ACTION_POINTER_UP,i)
+            ordered.removeAt(i)
+        }
+        private fun emit(mask:Int,index:Int) {
+            val props=Array(ordered.size){i->MotionEvent.PointerProperties().apply{id=ordered[i].id;toolType=MotionEvent.TOOL_TYPE_FINGER}}
+            val coords=Array(ordered.size){i->MotionEvent.PointerCoords().apply{x=ordered[i].x;y=ordered[i].y;pressure=1f;size=.08f}}
+            val event=MotionEvent.obtain(started,SystemClock.uptimeMillis(),mask or (index shl MotionEvent.ACTION_POINTER_INDEX_SHIFT),
+                ordered.size,props,coords,0,0,1f,1f,0,0,InputDevice.SOURCE_TOUCHSCREEN,0)
+            try { check(send(event)) { "Gesture injection was refused: $mask/$index" } }
+            finally { event.recycle() }
+        }
+        override fun close(){if(ordered.isNotEmpty())try{emit(MotionEvent.ACTION_CANCEL,0)}finally{ordered.clear()}}
+    }
+    private fun fieldRect():Rect {
+        val view=descriptiveView("Vesperwake world")
+        var r:Rect?=null
+        runOnMainSync {
+            val rect=Rect(); val where=IntArray(2)
+            check(view.isLaidOut && view.hasWindowFocus() && view.getLocalVisibleRect(rect))
+            view.getLocationOnScreen(where); rect.offset(where[0],where[1]); r=rect
+        }
+        return requireNotNull(r)
+    }
+    private fun requireRendered(why:String,match:(DoubleArray)->Boolean):DoubleArray {
+        val view=descriptiveView("Vesperwake world")
+        var last:DoubleArray?=null
+        repeat(60) {
+            runOnMainSync { last=(view.tag as? DoubleArray)?.copyOf() }
+            val s=last
+            if(s!=null && s.size==9 && match(s)) return s
+            SystemClock.sleep(90)
+        }
+        error("No rendered input witness: $why; last=${last?.contentToString()}")
+    }
+    private fun settingsRow(label:String):AccessibilityNodeInfo {
+        repeat(12) {
+            val root=uiAutomation.rootInActiveWindow
+            val q=ArrayDeque<AccessibilityNodeInfo>()
+            if(root?.packageName?.toString()==targetContext.packageName) q.add(root)
+            var scroll:AccessibilityNodeInfo?=null; var count=0
+            while(q.isNotEmpty() && count++<384) {
+                val node=q.removeFirst()
+                if(node.isVisibleToUser && node.isCheckable &&
+                    (node.text?.toString()==label || node.contentDescription?.toString()==label)) return node
+                if(node.isVisibleToUser && node.isScrollable &&
+                    node.actionList.any { it.id==AccessibilityNodeInfo.ACTION_SCROLL_FORWARD }) scroll=node
+                for(i in 0 until node.childCount.coerceAtMost(48)) node.getChild(i)?.let { q.add(it) }
+            }
+            if(scroll!=null) check(scroll.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)) { "No further options before $label" }
+            SystemClock.sleep(140)
+        }
+        error("No visible checkable option: $label")
+    }
+    private fun assertOption(label:String,mutate:Boolean) {
+        val choice=settingsRow(label)
+        if(choice.isChecked) return
+        check(mutate && choice.performAction(AccessibilityNodeInfo.ACTION_CLICK)) { "Option remained unchecked: $label" }
+        repeat(20) {
+            if(settingsRow(label).isChecked) return
+            SystemClock.sleep(80)
+        }
+        error("Option did not become checked: $label")
+    }
+    private fun openControls() {
+        touch("Info"); target("Field diagnostics"); dialogAction("Controls"); target("Mobile controls")
+    }
+    private fun verifyOptionalInput() {
+        launch(); button("Jump")
+        openControls()
+        assertOption("Pinch to zoom",true); assertOption("Upper screen camera peek",true)
+        dialogAction("Apply"); button("Jump")
+        val beforeRecreate=checkNotNull(resumed)
+        runOnMainSync { beforeRecreate.recreate() }
+        for(i in 0 until 70) { if(resumed!=null && resumed!==beforeRecreate) break; SystemClock.sleep(100) }
+        check(resumed!=null && resumed!==beforeRecreate) { "Controls scenario Activity did not recreate" }
+        button("Jump"); openControls()
+        assertOption("Pinch to zoom",false); assertOption("Upper screen camera peek",false)
+        dismissDialog("Mobile controls","Jump")
+        checkpoint("settings-persisted-after-recreation")
+        val file="vesperwake-world-v1.bin"
+        runOnMainSync { checkNotNull(resumed).moveTaskToBack(true) }
+        val saved=awaitSlot(file,"before optional gestures") { it.clockTicks>0 }.world
+        launch(); button("Jump")
+        fun neutral(s:DoubleArray)=s[6]==0.0 && s[7]==0.0 && s[8]==0.0
+        val initial=requireRendered("fresh neutral viewport") { it[4]>saved.clockTicks && it[1]==0.0 && it[2]==0.0 && neutral(it) }
+        val b=fieldRect(); val w=b.width().toFloat(); val h=b.height().toFloat()
+        fun pt(x:Float,y:Float)=Pair(b.left+w*x,b.top+h*y)
+        fun TouchSession.place(id:Int,p:Pair<Float,Float>)=down(id,p.first,p.second)
+        fun session()=TouchSession { uiAutomation.injectInputEvent(it,true) }
+        session().use { touch ->
+            touch.place(5,pt(.39f,.28f)); touch.move(5 to pt(.63f,.36f))
+            val peek=requireRendered("upper drag changes drawn camera") { it[4]>initial[4] && (it[1]!=0.0||it[2]!=0.0) && neutral(it) }
+            capture("optional-camera-peek.png")
+            touch.up(5)
+            requireRendered("peek release recentered") { it[4]>peek[4] && it[1]==0.0 && it[2]==0.0 && neutral(it) }
+        }
+        checkpoint("camera-peek-visible-and-recentered")
+        val zoomed=session().use { touch ->
+            touch.place(5,pt(.40f,.29f)); touch.place(12,pt(.60f,.29f))
+            touch.move(5 to pt(.24f,.29f),12 to pt(.76f,.29f))
+            val spread=requireRendered("larger drawn units from two upper fingers") {
+                it[0]>initial[0]*1.10 && it[3]<initial[3] && it[1]==0.0 && it[2]==0.0 && neutral(it)
+            }
+            touch.up(5); touch.up(12)
+            requireRendered("pinch retained without stuck controls") { it[4]>spread[4] && it[0]==spread[0] && neutral(it) }
+                .also { capture("optional-pinch-zoom.png") }
+        }
+        checkpoint("pinch-visible-and-retained")
+        runOnMainSync { checkNotNull(resumed).moveTaskToBack(true) }
+        val unchanged=awaitSlot(file,"after optional gestures") {
+            it.clockTicks>=zoomed[4] && it.clockTicks>saved.clockTicks
+        }.world
+        check(unchanged.seed==saved.seed && unchanged.x==saved.x) { "Camera-only input moved the player" }
+        for(tile in com.shamelessabyss.vesperwake.core.Tile.entries)
+            check(unchanged.count(tile)==saved.count(tile)) { "Camera-only input changed $tile inventory" }
+        val tx=kotlin.math.floor(saved.x).toInt(); val ty=kotlin.math.floor(saved.y).toInt()
+        for(dx in -6..6) for(dy in -6..6)
+            check(unchanged.tile(tx+dx,ty+dy)==saved.tile(tx+dx,ty+dy)) { "Camera-only input changed nearby terrain" }
+        checkpoint("camera-gestures-did-not-edit-save")
+        launch(); button("Info")
+        val visible=fieldRect(); val y=visible.top+.72f*visible.height()
+        val x=visible.left+.17f*visible.width(); val step=visible.width()*.13f
+        val info=button("Info")
+        session().use { touch ->
+            touch.down(3,x,y); touch.move(3 to (x+step to y))
+            requireRendered("movement before modal") { it[6]>0 && it[7]==0.0 }
+            touch.down(15,info.x,info.y); touch.up(15)
+            target("Field diagnostics"); touch.up(3)
+            dismissDialog("Field diagnostics","Jump")
+        }
+        val stopped=requireRendered("modal cleared held movement") { neutral(it) }
+        val later=requireRendered("no movement across simulation ticks") { it[4]>=stopped[4]+12 && neutral(it) }
+        check(later[5]==stopped[5]) { "Player drift after modal canceled input" }
+        checkpoint("modal-canceled-held-input")
+    }
     override fun onStart() {
         val result=Bundle()
         val owner=targetContext.applicationContext as Application
         owner.registerActivityLifecycleCallbacks(observer)
         try {
+            if(scenario=="optionalInput") {
+                verifyOptionalInput()
+                result.putString("stream","\nOPTIONAL_INPUT_SMOKE_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
             if(scenario=="slots") {
                 verifyWorldSlots()
                 result.putString("stream","\nWORLD_SLOTS_SMOKE_PASS: signed seed, separate movement, switch back and preserved original bytes\n")
@@ -432,6 +592,7 @@ class GenesisSmoke : Instrumentation() {
             finish(Activity.RESULT_OK,result)
         } catch(t:Throwable) {
             if(scenario=="slots") runCatching { capture("genesis-world-slots-failure.png") }
+            if(scenario=="optionalInput") runCatching { capture("optional-input-failure.png") }
             result.putString("stream","\nGENESIS_SMOKE_FAIL: ${t.stackTraceToString()}\n")
             finish(Activity.RESULT_CANCELED,result)
         } finally { owner.unregisterActivityLifecycleCallbacks(observer) }
