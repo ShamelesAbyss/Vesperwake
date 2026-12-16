@@ -27,10 +27,12 @@ import java.util.concurrent.atomic.AtomicBoolean
 class GenesisSmoke : Instrumentation() {
     private var geometry="compact"
     private var scenario="default"
+    private var switchbackEvidence=false
     override fun onCreate(arguments:Bundle?) {
         super.onCreate(arguments)
         geometry=arguments?.getString("geometry") ?: "compact"
         scenario=arguments?.getString("scenario") ?: "default"
+        switchbackEvidence=arguments?.getString("switchbackEvidence")=="true"
         start()
     }
     private fun checkpoint(text:String) {
@@ -1813,7 +1815,7 @@ class GenesisSmoke : Instrumentation() {
                 node.text?.toString().equals("Use",ignoreCase=true) &&
                 node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) { "Native Use action unavailable" }
         }
-        try {
+        fun chooseFieldwork() {
             touch("Craft"); target("Fieldwork")
             val rowLabel="Switchback Step: 3 Stone · two treads"
             var chosen=false
@@ -1844,14 +1846,8 @@ class GenesisSmoke : Instrumentation() {
             }
             check(chosen) { "No visible enabled Switchback Fieldwork row" }
             button("Jump"); waitForStableDock()
-            val inert=draw("explicit arming without aim") {
-                it.armed && it.drawn==null && it.stone==4 && it.accepted==null
-            }
-            use()
-            val unpaid=draw("Use without a drawn footprint retained stock and arm") {
-                it.tick>=inert.tick+2 && it.armed && it.drawn==null && it.stone==4 && it.accepted==null
-            }
-            checkpoint("switchback-native-no-preview-use-inert")
+        }
+        fun aim(fingers:TouchSession) {
             val r=fieldRect()
             val tray=descriptiveView("Vesperwake inventory hotbar")
             val pos=IntArray(2)
@@ -1864,13 +1860,37 @@ class GenesisSmoke : Instrumentation() {
             val dx=-.56f*radius
             val dy=-.70f*dx
             check(free>=144f*density && y+dy<pos[1] && x+dx>r.left)
+            fingers.down(5,x,y)
+            fingers.move(5 to ((x+dx) to (y+dy)))
+            witnessThumb(false,true,java.util.concurrent.atomic.AtomicBoolean(false))
+        }
+        fun readyAfter(tick:Long)=draw("full ready three-cell preview, without spending") {
+            it.tick>tick && it.armed && it.drawn==footprint && it.stone==4 && it.accepted==null
+        }
+        try {
+            chooseFieldwork()
+            val inert=draw("explicit arming without aim") {
+                it.armed && it.drawn==null && it.stone==4 && it.accepted==null
+            }
+            use()
+            val unpaid=draw("Use without a drawn footprint retained stock and arm") {
+                it.tick>=inert.tick+2 && it.armed && it.drawn==null && it.stone==4 && it.accepted==null
+            }
+            checkpoint("switchback-native-no-preview-use-inert")
+            val canceled=TouchSession { uiAutomation.injectInputEvent(it,true) }.use { fingers ->
+                aim(fingers)
+                // No UP is sent. TouchSession's finally emits a real touchscreen ACTION_CANCEL.
+                readyAfter(unpaid.tick)
+            }
+            val disarmed=draw("native Cancel removed arm and exact draw stamp without spending") {
+                it.tick>canceled.tick && !it.armed && it.drawn==null && it.stone==4 && it.accepted==null
+            }
+            witnessThumb(false,false,java.util.concurrent.atomic.AtomicBoolean(false))
+            checkpoint("switchback-native-action-cancel-cleared-ready-preview")
+            chooseFieldwork()
             val receipt=TouchSession { uiAutomation.injectInputEvent(it,true) }.use { fingers ->
-                fingers.down(5,x,y)
-                fingers.move(5 to ((x+dx) to (y+dy)))
-                witnessThumb(false,true,java.util.concurrent.atomic.AtomicBoolean(false))
-                val shown=draw("full ready three-cell preview, without spending") {
-                    it.tick>unpaid.tick && it.armed && it.drawn==footprint && it.stone==4 && it.accepted==null
-                }
+                aim(fingers)
+                val shown=readyAfter(disarmed.tick)
                 use()
                 val accepted=draw("one native Use committed exact drawn footprint") {
                     it.accepted==footprint && (it.acceptedTick ?: -1L)>=shown.tick && it.stone==1
@@ -1880,6 +1900,21 @@ class GenesisSmoke : Instrumentation() {
             }
             checkpoint("switchback-native-drawn-exact-three-stone-commit")
             descriptiveView("Stone, 1 available")
+            if(switchbackEvidence) {
+                fun settledScene() {
+                    runOnMainSync {
+                        check(world.isAttachedToWindow && world.isShown && world.hasWindowFocus() &&
+                            resumed is MainActivity && world.getTag(R.id.vesper_switchback_proof)===proof)
+                        val current=checkNotNull(proof.get())
+                        check(current.accepted==footprint && current.acceptedTick==receipt.acceptedTick &&
+                            current.stone==1 && !current.armed && current.drawn==null)
+                    }
+                }
+                settledScene()
+                capture("genesis-switchback-world.png")
+                settledScene()
+                checkpoint("switchback-native-committed-scene-captured")
+            }
             runOnMainSync { check(checkNotNull(resumed).moveTaskToBack(true)) }
             val saved=awaitSlot(slot.basename,"Switchback pause save, exact paid footprint") {
                 it.seed==stage.seed && it.clockTicks>=checkNotNull(receipt.acceptedTick) &&

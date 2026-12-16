@@ -113,6 +113,7 @@ fun main() {
     checkPilotCutMixedLedgerAtCap()
     checkSwitchbackPreviewLease()
     checkEarnedSwitchbackStep()
+    checkSwitchbackGeneratedAtomicity()
     checkSwitchbackPacking()
     checkMiningCapacity()
     checkDualCapacityRecovery()

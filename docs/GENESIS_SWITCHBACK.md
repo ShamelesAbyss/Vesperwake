@@ -49,3 +49,14 @@ Press Stone recipe cost. A short pack can open that exact Workshop card;
 a sufficient pack can arm a site preview. Both are read-only until the
 player explicitly crafts or commits construction. Stock readiness does not
 imply that a particular site is reachable, supported, or clear.
+
+A separate deterministic property sweep used 48 signed seeds with naturally
+mined Stone: among 6,052 bounded site attempts there were 26 builds and
+6,026 refusals. All refusals preserved the exact save bytes and terrain
+epoch. All builds spent exactly three Stone, preserved unrelated stock and
+pose, and reopened byte-for-byte. Four restored one naturally mined Stone
+to the canonical terrain; the other 22 added three edits. These counts
+describe the enumerated host fixtures, not the probability of finding a
+site in normal play. The dedicated Android scenario adds an actual
+touchscreen cancel branch and an optional capture after a witnessed build;
+its package compiled, but neither that cancellation nor capture has run.
