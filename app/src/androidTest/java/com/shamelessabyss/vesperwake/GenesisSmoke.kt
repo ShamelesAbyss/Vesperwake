@@ -1381,6 +1381,100 @@ class GenesisSmoke : Instrumentation() {
         }
     }
 
+    private fun verifyHeldBuildTouch() {
+        val slot=com.shamelessabyss.vesperwake.core.WorldSlot.TWO
+        val prefs=targetContext.getSharedPreferences("vesper_worlds_v1",Context.MODE_PRIVATE)
+        val tools=ControlStore(targetContext)
+        check(BuildConfig.DEBUG && !prefs.contains("active") && !tools.read().holdBuildAim &&
+            checkNotNull(targetContext.filesDir.list()).none { file ->
+                com.shamelessabyss.vesperwake.core.WorldSlot.entries.any { file.startsWith(it.basename) }
+            }) { "Held-build smoke needs fresh disposable app data" }
+        val earth=com.shamelessabyss.vesperwake.core.Tile.EARTH
+        val stage=Sandbox.begin(8L)
+        val ray=com.shamelessabyss.vesperwake.core.ToolRay
+        repeat(20){stage.tick()}
+        fun mineDown(tile:com.shamelessabyss.vesperwake.core.Tile) {
+            val hit=checkNotNull(ray.trace(stage.x,stage.y,0.0,1.0,1.0,stage::tile).mine)
+            check(stage.tile(hit.x,hit.y)==tile)
+            repeat(stage.requiredMiningTicks(tile)) { i ->
+                val expected=if(i+1==stage.requiredMiningTicks(tile)) com.shamelessabyss.vesperwake.core.MineResult.MINED
+                    else com.shamelessabyss.vesperwake.core.MineResult.WORKING
+                check(stage.workMine(hit.x,hit.y)==expected)
+                stage.tick()
+            }
+            repeat(20){stage.tick()}
+        }
+        mineDown(com.shamelessabyss.vesperwake.core.Tile.MOSS)
+        repeat(2){mineDown(earth)}
+        val witness=checkNotNull(ray.trace(stage.x,stage.y,0.0,-1.0,.8,stage::tile).build)
+        check(stage.count(earth)==2 && stage.placementCheck(witness.x,witness.y,earth)==
+            com.shamelessabyss.vesperwake.core.PlacementStatus.READY)
+        val save=File(targetContext.filesDir,slot.basename)
+        java.nio.file.Files.write(save.toPath(),stage.encode(),java.nio.file.StandardOpenOption.CREATE_NEW)
+        check(prefs.edit().putString("active",slot.name).commit())
+        tools.write(tools.read().copy(holdBuildAim=true))
+        launch(); button("Jump"); waitForStableDock()
+        touch("Tool") // The ordinary tap must still cycle Mine to Earth with opt-in enabled.
+        descriptiveView("Earth, 2 available, selected")
+        val field=descriptiveView("Vesperwake world")
+        val proof=java.util.concurrent.atomic.AtomicReference<DrawnBuildPreview>()
+        runOnMainSync { field.setTag(R.id.vesper_build_target_proof,proof) }
+        try {
+            fun rendered(label:String,passes:(DrawnBuildPreview)->Boolean):DrawnBuildPreview {
+                repeat(60) {
+                    proof.get()?.let { if(passes(it)) return it }
+                    SystemClock.sleep(42)
+                }
+                error("No held-build renderer witness for $label: ${proof.get()}")
+            }
+            val rect=fieldRect()
+            val tray=descriptiveView("Vesperwake inventory hotbar")
+            val trayTop=IntArray(2); runOnMainSync { tray.getLocationOnScreen(trayTop) }
+            val x=rect.left+rect.width()*.78f
+            val y=minOf(rect.top+rect.height()*.83f,trayTop[1]-24f)
+            check(y>=rect.top+rect.height()*.63f)
+            val tool=button("Tool")
+            var aimed:DrawnBuildPreview?=null
+            TouchSession { uiAutomation.injectInputEvent(it,true) }.use { fingers ->
+                fingers.down(5,x,y)
+                fingers.move(5 to (x to (y-rect.height()*.16f)))
+                aimed=rendered("right-thumb ready, no placement") {
+                    it.material==earth && it.stock==2 && it.x!=null && it.y!=null &&
+                        it.status==com.shamelessabyss.vesperwake.core.PlacementStatus.READY && it.committedTick==null
+                }
+                fingers.down(7,tool.x,tool.y)
+                SystemClock.sleep(android.view.ViewConfiguration.getLongPressTimeout().toLong()+160L)
+                fingers.up(7)
+                fingers.up(5)
+            }
+            val latch=checkNotNull(aimed)
+            requireRendered("live aim released while held reticle remains") { it[7]==0.0 && it[4]>latch.tick }
+            rendered("same target, no EARTH spent by long-press") {
+                it.tick>latch.tick && it.material==earth && it.x==latch.x && it.y==latch.y && it.stock==2 &&
+                    it.status==com.shamelessabyss.vesperwake.core.PlacementStatus.READY && it.committedTick==null
+            }
+            dialogAction("Use")
+            rendered("one explicit use placed Earth") {
+                it.material==earth && it.stock==1 && it.committed==true && it.committedCaption=="Placed Earth"
+            }
+            dialogAction("Use") // With no new aim, a second Use must not change the world.
+            touch("Survey"); target("A Light to Come Back To")
+            dismissDialog("A Light to Come Back To","Jump")
+            requireRendered("held build left normal input neutral after modal") { it[6]==0.0 && it[7]==0.0 && it[8]==0.0 }
+            val old=checkNotNull(resumed)
+            runOnMainSync { old.recreate() }
+            val until=SystemClock.uptimeMillis()+8_000L
+            while((resumed==null || resumed===old) && SystemClock.uptimeMillis()<until) SystemClock.sleep(50)
+            check(resumed!=null && resumed!==old) { "Build hold test activity did not recreate" }
+            val cx=checkNotNull(latch.x); val cy=checkNotNull(latch.y)
+            awaitSlot(slot.basename,"verified actual held placement, no second spend") {
+                it.count(earth)==1 && it.tile(cx,cy)==earth
+            }
+            descriptiveView("Earth, 1 available")
+            checkpoint("real-split-touch-tool-long-press-once-held-build-exact-placed-tile")
+        } finally { runOnMainSync { field.setTag(R.id.vesper_build_target_proof,null) } }
+    }
+
     private fun verifyScaffoldCheck() {
         val slot=com.shamelessabyss.vesperwake.core.WorldSlot.TWO
         val prefs=targetContext.getSharedPreferences("vesper_worlds_v1",Context.MODE_PRIVATE)
@@ -1813,6 +1907,11 @@ class GenesisSmoke : Instrumentation() {
             if(scenario=="steppeVisual") {
                 qualifySteppePixels()
                 result.putString("stream","\nSTEPPE_TUFT_PIXEL_PROOF_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="heldBuildTouch") {
+                verifyHeldBuildTouch()
+                result.putString("stream","\nHELD_BUILD_TOUCH_SMOKE_PASS\n")
                 finish(Activity.RESULT_OK,result); return
             }
             if(scenario=="heldBuildCore") {
