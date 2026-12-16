@@ -11,6 +11,11 @@ case "$scenario" in
   focusedTrailmark) marker=FOCUSED_TRAILMARK_NATIVE_SMOKE_PASS ;;
   *) echo 'Choose heldBuildTouch or focusedTrailmark' >&2; exit 2 ;;
 esac
+geometry=${VESPER_EXPLORATION_GEOMETRY:-observed}
+case "$geometry" in
+  observed|compact|wide) ;;
+  *) echo 'Expected observed, compact, or wide exploration geometry' >&2; exit 2 ;;
+esac
 source "$(dirname "${BASH_SOURCE[0]}")/smoke_emulator_target.sh"
 pin_disposable_emulator
 pkg=com.shamelessabyss.vesperwake
@@ -39,9 +44,25 @@ pinned_adb install "$in/$app"
 pinned_adb install -t "$in/$test"
 pinned_adb shell input keyevent KEYCODE_WAKEUP
 pinned_adb shell wm dismiss-keyguard
-if ! timeout 165s adb -s "$ANDROID_SERIAL" shell am instrument -w -r -e scenario "$scenario" -e geometry compact "$pkg.test/$pkg.GenesisSmoke" |
+verify_viewport_witness() {
+  tr -d '\r' < "$out/instrumentation.txt" | awk -v want="$geometry" '
+    /^INSTRUMENTATION_STATUS: stage=exploration-viewport-/ {
+      sub(/^INSTRUMENTATION_STATUS: stage=exploration-viewport-/,"")
+      if($0 !~ /^(begin|end)-(compact|wide|portrait|square)-[1-9][0-9]*x[1-9][0-9]*-sw[1-9][0-9]*-dpi[1-9][0-9]*$/) exit 1
+      n=split($0,p,"-"); split(p[3],axis,"x")
+      width=axis[1]+0; height=axis[2]+0; dp=substr(p[4],3)+0
+      actual=width>height ? "wide" : (width==height ? "square" : (dp<600 ? "compact" : "portrait"))
+      if(n!=5 || actual!=p[2] || (want!="observed" && actual!=want)) exit 1
+      if((p[1]=="end" && seen["begin"]!=1) || ++seen[p[1]]!=1) exit 1
+      value[p[1]]=p[2] "-" p[3] "-" p[4] "-" p[5]
+    }
+    END { if(seen["begin"]!=1 || seen["end"]!=1 || value["begin"]!=value["end"]) exit 1 }
+  '
+}
+if ! timeout 165s adb -s "$ANDROID_SERIAL" shell am instrument -w -r -e scenario "$scenario" -e geometry "$geometry" "$pkg.test/$pkg.GenesisSmoke" |
     tee "$out/instrumentation.txt" ||
     ! grep -Fxq "$marker" < <(tr -d '\r' < "$out/instrumentation.txt") ||
+    ! verify_viewport_witness ||
     ! grep -Fxq 'INSTRUMENTATION_CODE: -1' < <(tr -d '\r' < "$out/instrumentation.txt"); then
   pinned_adb logcat -d -t 1000 > "$out/logcat.txt" || true
   exit 1

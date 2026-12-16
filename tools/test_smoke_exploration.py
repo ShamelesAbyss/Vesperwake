@@ -21,6 +21,18 @@ case "$*" in
   install\ *) [[ $CASE != installDenied ]] ;;
   'shell input keyevent KEYCODE_WAKEUP'|'shell wm dismiss-keyguard') : ;;
   'shell am instrument -w -r -e scenario '*) 
+      actual=compact-540x1200-sw412-dpi210
+      if [[ $CASE == wide ]]; then actual=wide-1000x820-sw412-dpi160; fi
+      if [[ $CASE == fakeAspect ]]; then actual=compact-1000x820-sw412-dpi160; fi
+      if [[ $CASE != missingGeometry ]]; then
+        if [[ $CASE == reversedGeometry ]]; then
+          echo "INSTRUMENTATION_STATUS: stage=exploration-viewport-end-$actual"
+        fi
+        echo "INSTRUMENTATION_STATUS: stage=exploration-viewport-begin-$actual"
+        end=$actual
+        if [[ $CASE == changedGeometry ]]; then end=compact-550x1200-sw412-dpi210; fi
+        echo "INSTRUMENTATION_STATUS: stage=exploration-viewport-end-$end"
+      fi
       if [[ $CASE == wrongMarker ]]; then echo NOT_A_PASS
       elif [[ "$*" == *"scenario heldBuildTouch "* ]]; then echo HELD_BUILD_TOUCH_SMOKE_PASS
       else echo FOCUSED_TRAILMARK_NATIVE_SMOKE_PASS; fi
@@ -31,7 +43,7 @@ case "$*" in
 esac
 '''
 
-def check(case, scenario, expected, installs=False):
+def check(case, scenario, expected, installs=False, geometry="observed"):
     with tempfile.TemporaryDirectory(prefix="vesper-exploration-fixture-") as temporary:
         root = Path(temporary)
         fake = root / "adb"
@@ -53,6 +65,7 @@ def check(case, scenario, expected, installs=False):
             out.mkdir()
         env = {**os.environ, "PATH": str(root) + ":" + os.environ["PATH"], "FAKE_LOG": str(log),
                "CASE": case, "ANDROID_SERIAL": "emulator-5554",
+               "VESPER_EXPLORATION_GEOMETRY": geometry,
                "VESPER_EXPLORATION_DISPOSABLE_EMULATOR": "0" if case == "noConsent" else "1"}
         result = subprocess.run([str(RUNNER), scenario, str(artifacts), str(out)], env=env,
                                 capture_output=True, text=True, timeout=8)
@@ -62,7 +75,7 @@ def check(case, scenario, expected, installs=False):
         assert not any(" clear " in call or "uninstall" in call or "install -r" in call for call in calls)
         if expected:
             assert (out / "instrumentation.txt").is_file()
-        if case in ("noConsent", "unknown"):
+        if case in ("noConsent", "unknown", "invalidGeometry"):
             assert not calls
 
 def main():
@@ -77,7 +90,14 @@ def main():
     check("installDenied", "heldBuildTouch", False, True)
     check("unknown", "unlisted", False)
     check("noConsent", "heldBuildTouch", False)
-    print("EXPLORATION_RUNNER_TEST_PASS: 11 fake-ADB checks, zero devices or real installations")
+    check("wide", "heldBuildTouch", True, True, "wide")
+    check("wide", "heldBuildTouch", False, True, "compact")
+    check("missingGeometry", "heldBuildTouch", False, True)
+    check("changedGeometry", "heldBuildTouch", False, True)
+    check("fakeAspect", "focusedTrailmark", False, True)
+    check("reversedGeometry", "heldBuildTouch", False, True)
+    check("invalidGeometry", "heldBuildTouch", False, geometry="halfOpen")
+    print("EXPLORATION_RUNNER_TEST_PASS: 18 fake-ADB checks, zero devices or real installations")
 
 if __name__ == "__main__":
     main()

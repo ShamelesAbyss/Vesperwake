@@ -656,6 +656,24 @@ class GenesisSmoke : Instrumentation() {
         }
         override fun close(){if(ordered.isNotEmpty())try{emit(MotionEvent.ACTION_CANCEL,0)}finally{ordered.clear()}}
     }
+    private fun explorationViewport(phase:String) {
+        if(phase=="begin") verifyExplorationViewportBuckets()
+        val surface=descriptiveView("Vesperwake world")
+        runOnMainSync {
+            val rect=Rect()
+            check(surface.isShown && surface.isAttachedToWindow && surface.isLaidOut &&
+                surface.hasWindowFocus() && surface.getLocalVisibleRect(rect)) {
+                "No visible focused gameplay viewport for $phase"
+            }
+            val config=surface.resources.configuration
+            val witness=ExplorationViewport(rect.width(),rect.height(),config.smallestScreenWidthDp,
+                surface.resources.displayMetrics.densityDpi)
+            check(witness.supports(geometry)) {
+                "Expected $geometry exploration viewport; measured ${witness.checkpoint(phase)}"
+            }
+            checkpoint(witness.checkpoint(phase))
+        }
+    }
     private fun fieldRect():Rect {
         val view=descriptiveView("Vesperwake world")
         var r:Rect?=null
@@ -1159,6 +1177,7 @@ class GenesisSmoke : Instrumentation() {
         try {
             launch(); button("Jump"); waitForStableDock()
             requireRendered("seed-two field settled") { it[4]>=20.0 }
+            explorationViewport("begin")
             fun markHere() {
                 touch("Survey"); target("A Light to Come Back To")
                 val tick=checkNotNull(proof.get()).tick
@@ -1204,6 +1223,7 @@ class GenesisSmoke : Instrumentation() {
             requireRendered("after closing Survey game resumed with neutral controls") {
                 it[4]>held.tick+1 && it[6]==0.0 && it[7]==0.0 && it[8]==0.0
             }
+            explorationViewport("end")
             checkpoint("native-focused-trailmark-held-modal-clock-and-explicit-nearest-reset")
         } finally { MenuClockProbe.detach(proof) }
     }
@@ -1480,6 +1500,7 @@ class GenesisSmoke : Instrumentation() {
         check(prefs.edit().putString("active",slot.name).commit())
         tools.write(tools.read().copy(holdBuildAim=true))
         launch(); button("Jump"); waitForStableDock()
+        explorationViewport("begin")
         touch("Tool") // The ordinary tap must still cycle Mine to Earth with opt-in enabled.
         descriptiveView("Earth, 2 available, selected")
         val field=descriptiveView("Vesperwake world")
@@ -1537,6 +1558,7 @@ class GenesisSmoke : Instrumentation() {
                 it.count(earth)==1 && it.tile(cx,cy)==earth
             }
             descriptiveView("Earth, 1 available")
+            explorationViewport("end")
             checkpoint("real-split-touch-tool-long-press-once-held-build-exact-placed-tile")
         } finally { runOnMainSync { field.setTag(R.id.vesper_build_target_proof,null) } }
     }
