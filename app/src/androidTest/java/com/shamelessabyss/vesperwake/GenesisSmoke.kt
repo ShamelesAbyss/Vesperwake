@@ -919,6 +919,72 @@ class GenesisSmoke : Instrumentation() {
         } finally { MenuClockProbe.detach(proof) }
     }
 
+    private fun verifyBuildTarget() {
+        launch(); button("Jump"); waitForStableDock()
+        val field=descriptiveView("Vesperwake world")
+        val proof=java.util.concurrent.atomic.AtomicReference<DrawnBuildPreview>()
+        runOnMainSync { field.setTag(R.id.vesper_build_target_proof,proof) }
+        try {
+            val cell=descriptiveView("Moss, 0 available")
+            val where=IntArray(2)
+            runOnMainSync {
+                check(cell.isShown && cell.isAttachedToWindow)
+                cell.getLocationOnScreen(where)
+                where[0]+=cell.width/2; where[1]+=cell.height/2
+            }
+            pointTap(PointF(where[0].toFloat(),where[1].toFloat()))
+            descriptiveView("Moss, 0 available, selected")
+            fun awaitDraw(label:String,passes:(DrawnBuildPreview)->Boolean):DrawnBuildPreview {
+                repeat(72) {
+                    proof.get()?.let { if(passes(it)) return it }
+                    SystemClock.sleep(65L)
+                }
+                error("No rendered build witness for $label; last=${proof.get()}")
+            }
+            val moss=com.shamelessabyss.vesperwake.core.Tile.MOSS
+            val empty=com.shamelessabyss.vesperwake.core.PlacementStatus.NO_STOCK
+            val noStockHint="Moss · none carried"
+            fun mossIdle(w:DrawnBuildPreview)=w.material==moss && w.stock==0 &&
+                w.x==null && w.y==null && w.status==null && w.hint==noStockHint
+            val idle=awaitDraw("selected Moss, no target before Aim",::mossIdle)
+            waitForStableDock()
+            val rect=fieldRect()
+            val tray=descriptiveView("Vesperwake inventory hotbar")
+            val trayTop=IntArray(2); runOnMainSync { tray.getLocationOnScreen(trayTop) }
+            val x=rect.left+rect.width()*.78f
+            val y=minOf(rect.top+rect.height()*.83f,trayTop[1]-24f)
+            check(y>=rect.top+rect.height()*.63f)
+            var lastAim=idle
+            TouchSession { uiAutomation.injectInputEvent(it,true) }.use { fingers ->
+                fingers.down(5,x,y)
+                fingers.move(5 to (x+rect.width()*.16f to y))
+                witnessThumb(false,true,AtomicBoolean(false))
+                lastAim=awaitDraw("aimed Moss resolved against worker stock") {
+                    it.material==moss && it.tick>idle.tick && it.x!=null && it.y!=null &&
+                        it.status==empty && it.stock==0 && it.hint==noStockHint
+                }
+                capture("genesis-build-target-moss-no-stock.png")
+                // Dispatch the actual Info button's native accessibility action; a second raw
+                // DOWN would not belong to the existing single-finger MotionEvent stream.
+                val info=target("Info")
+                check(info.isVisibleToUser && info.isEnabled &&
+                    info.performAction(AccessibilityNodeInfo.ACTION_CLICK)) { "Info action unavailable while aiming" }
+                target("Field diagnostics")
+                awaitDraw("dialog immediately suppressed the aimed reticle",::mossIdle)
+                fingers.up(5)
+            }
+            dismissDialog("Field diagnostics","Jump")
+            awaitDraw("fresh gameplay frame still had no reticle or stock spend") {
+                it.tick>lastAim.tick && mossIdle(it)
+            }
+            descriptiveView("Moss, 0 available, selected")
+            requireRendered("modal cancelled Aim, did not Use") { it[6]==0.0 && it[7]==0.0 && it[8]==0.0 }
+            checkpoint("real-moss-aim-resolved-no-stock-and-menu-removed-the-build-reticle")
+        } finally {
+            runOnMainSync { field.setTag(R.id.vesper_build_target_proof,null) }
+        }
+    }
+
     private fun verifyRecipeTracking() {
         val proof=java.util.concurrent.atomic.AtomicReference<MenuClockObservation>()
         MenuClockProbe.attach(proof)
@@ -1118,6 +1184,11 @@ class GenesisSmoke : Instrumentation() {
                 result.putString("stream","\nSTEPPE_TUFT_PIXEL_PROOF_PASS\n")
                 finish(Activity.RESULT_OK,result); return
             }
+            if(scenario=="buildTarget") {
+                verifyBuildTarget()
+                result.putString("stream","\nBUILD_TARGET_SMOKE_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
             if(scenario=="recipeTracking") {
                 verifyRecipeTracking()
                 result.putString("stream","\nRECIPE_TRACKING_SMOKE_PASS\n")
@@ -1200,6 +1271,11 @@ class GenesisSmoke : Instrumentation() {
             if(scenario=="optionalInput") {
                 verifyOptionalInput()
                 result.putString("stream","\nOPTIONAL_INPUT_SMOKE_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="buildTargetPixels") {
+                qualifyBuildTargetNative()
+                result.putString("stream","\nBUILD_TARGET_PIXELS_PASS\n")
                 finish(Activity.RESULT_OK,result); return
             }
             if(scenario=="installedLamp") {

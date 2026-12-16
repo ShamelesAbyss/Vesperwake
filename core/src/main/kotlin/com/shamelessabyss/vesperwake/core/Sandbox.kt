@@ -7,6 +7,7 @@ import kotlin.math.floor
 enum class MineResult { REJECTED, ALREADY_WORKED, WORKING, MINED, EDIT_LIMIT, STOCK_LIMIT }
 enum class Weather { CLEAR, RAIN }
 enum class Tile { AIR, MOSS, EARTH, STONE, LUMEN, BEDROCK }
+enum class PlacementStatus { READY, INVALID_MATERIAL, OUT_OF_REACH, NO_STOCK, OCCUPIED, BODY_OVERLAP, EDIT_LIMIT }
 data class Input(val move: Int = 0, val jump: Boolean = false, val moveAxis: Double = move.coerceIn(-1,1).toDouble())
 
 enum class Recipe(val output: Tile, val units: Int) {
@@ -352,10 +353,20 @@ class Sandbox(val seed: Long) {
         if (t == Tile.AIR || t == Tile.BEDROCK || count(t) >= MAX_EDITS || !change(x, y, Tile.AIR)) return false
         inventory[t.ordinal]++; return true
     }
-    fun place(x: Int, y: Int, t: Tile): Boolean {
-        if (t == Tile.AIR || t == Tile.BEDROCK || !reachable(x, y) || count(t) == 0 || tile(x, y) != Tile.AIR) return false
-        if (x + 1 > this.x-.28 && x < this.x+.28 && y + 1 > this.y-.72 && y < this.y+.72) return false
-        if (!change(x, y, t)) return false
+    /** Read-only estimate for the current simulation state; place rechecks before mutation. */
+    fun placementCheck(x:Int,y:Int,t:Tile):PlacementStatus {
+        if(t==Tile.AIR || t==Tile.BEDROCK) return PlacementStatus.INVALID_MATERIAL
+        if(!reachable(x,y)) return PlacementStatus.OUT_OF_REACH
+        if(count(t)==0) return PlacementStatus.NO_STOCK
+        if(tile(x,y)!=Tile.AIR) return PlacementStatus.OCCUPIED
+        if(x+1>this.x-.28 && x<this.x+.28 && y+1>this.y-.72 && y<this.y+.72)
+            return PlacementStatus.BODY_OVERLAP
+        // Existing AIR edits can be restored canonically or replaced at the cap.
+        if(edits.size>=MAX_EDITS && !edits.containsKey(key(x,y))) return PlacementStatus.EDIT_LIMIT
+        return PlacementStatus.READY
+    }
+    fun place(x:Int,y:Int,t:Tile):Boolean {
+        if(placementCheck(x,y,t)!=PlacementStatus.READY || !change(x,y,t)) return false
         inventory[t.ordinal]--; return true
     }
     fun encode(): ByteArray {

@@ -65,6 +65,7 @@ fun main() {
     checkDualCapacityRecovery()
     checkQuickUseChoices()
     checkRecipeTracker()
+    checkPlacementStatus()
     checkRasterIndex()
     checkLongReplay()
     checkReturnScaffold()

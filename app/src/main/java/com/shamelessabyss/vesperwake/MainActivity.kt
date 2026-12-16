@@ -638,12 +638,15 @@ private enum class CampAction { BUILD,REST,PILOT,PROSPECT,BELL }
 private data class CampRequest(val aim:MobileIntent,val action:CampAction,val generation:Long)
 private data class Look(val x:Float=0f,val y:Float=0f)
 private data class MenuGate(val open:Boolean=false,val revision:Long=0L)
+private data class BuildPreview(val material:Tile,val cell:Dig,val status:PlacementStatus,val generation:Long)
+internal data class DrawnBuildPreview(val material:Tile,val x:Int?,val y:Int?,val status:PlacementStatus?,
+                                     val tick:Long,val stock:Int,val hint:String)
 private data class Frame(val area: Area, val left: Int, val top: Int, val cells: IntArray, val index:RasterIndex, val oreAppearance:ByteArray,
                          val x0: Double, val y0: Double, val x: Double, val y: Double,
                          val time: Long, val earth: Int, val lumen: Int, val moss: Int, val stone: Int, val saveNotice: String?,
                          val clockTicks: Long, val day: Double, val weather: Weather,
                          val animals: List<Sighting>, val reach: ListeningReach?,
-                         val upgraded: Boolean, val target: Dig?, val progress: Float,
+                         val upgraded: Boolean, val target: Dig?, val build:BuildPreview?, val progress: Float,
                          val lights: LightField?, val biome: Biome, val warning: StrikeWarning?,
                          val resolve: Int, val exhausted: Boolean, val reaction: EncounterEvent, val survey: SurveyStep,
                          val pins:List<Trailmark>, val route:TrailRoute?, val surveyLine:SurveyLine?, val camps:List<Dig>,val echo:EchoDiscovery?,val look:Look,val landmark:FieldLandmark?,val moths:List<MirrorMoth>,val strata:StrataSlice?,val twoLights:JournalPage,val mineNotice:String?,val seamFace:Dig?,val bell:BellView?)
@@ -769,6 +772,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val fieldStatus=FieldStatusPainter()
     private val steppeTufts=SteppeSplinterPainter()
     private val installedLamps=InstalledLampPainter()
+    private val buildTargetPainter=BuildTargetPainter()
+    private var lastBuildMode=Tile.AIR
+    private var lastBuildHint:String?=null
     private val wickReeds=WickReedPainter()
     private val steppeProbeOrigin=if(BuildConfig.DEBUG) IntArray(2) else null
     private var playerFacesLeft = false
@@ -1202,7 +1208,17 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             landmark=g.fieldLandmark(sx,sy)
             surveyX=sx; surveyY=sy; surveyTerrain=g.terrainEpoch; surveyTick=g.clockTicks
         }
-        val dig=resolvedControls().let { if(armedCamp==null && it.aimActive && (it.mineRequested || controlProfile.autoMine) && mode==Tile.AIR) targeted(it,g.x,g.y,true,g::tile) else null }
+        val aimed=resolvedControls()
+        val selected=mode
+        val previewGeneration=controlsGeneration
+        val dig=if(armedCamp==null && aimed.aimActive && atPlayerCamera() &&
+            (aimed.mineRequested || controlProfile.autoMine) && selected==Tile.AIR)
+            targeted(aimed,g.x,g.y,true,g::tile) else null
+        val building=if(armedCamp==null && aimed.aimActive && atPlayerCamera() && !menuGate.open &&
+            !encounter.isExhausted && selected!=Tile.AIR)
+            targeted(aimed,g.x,g.y,false,g::tile)?.let { cell ->
+                BuildPreview(selected,cell,g.placementCheck(cell.x,cell.y,selected),previewGeneration)
+            } else null
         val required=if(dig==null) 0 else g.requiredMiningTicks(g.tile(dig.x,dig.y))
         val stock=Stock(g.count(Tile.EARTH),g.count(Tile.MOSS),g.count(Tile.STONE),g.count(Tile.LUMEN),g.ownsMossboundPick)
         if(stock!=publishedStock) { publishedStock=stock; post { inventoryChanged(stock) } }
@@ -1215,7 +1231,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         }
         val mood=Moonwake.from(phase,weather)
         if(mood!=lastScore) { lastScore=mood; post { score(mood) } }
-        latest = Frame(a,left,top,raster,rasterIndex,oreAppearance,x0,y0,g.x,g.y,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,phase,weather,animals,reach,g.ownsMossboundPick,dig,
+        latest = Frame(a,left,top,raster,rasterIndex,oreAppearance,x0,y0,g.x,g.y,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,phase,weather,animals,reach,g.ownsMossboundPick,dig,building,
             if(required>0) g.miningProgress.toFloat()/required else 0f,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,g.currentSurveyStep(),trailSnapshot,if(trailSnapshot.isEmpty()) null else trailmarks.route(g),surveyLine,camps,echoMark,camera,landmark,moths,strataWindow.sample(g,left,a.cols),twoLights.page,mineNotice,seamFace,bellBelow.view.takeIf { bellBelow.active || g.clockTicks<bellNoticeUntil })
     }
     fun applyProfile(profile:ControlProfile) {
@@ -1579,11 +1595,31 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             c.drawRect(x+2,y+2,x+u-2,y+u-2,paint); paint.style=Paint.Style.FILL
             if(p.progress>0) c.drawRect(x+2,y+u-5*scale,x+2+(u-4)*p.progress,y+u-2*scale,paint)
         }
-        val action=when(mode) {
-            Tile.AIR -> if(p.upgraded) "Mossbound pick · Hold Use to mine" else "Aim at a block and hold Use"
-            Tile.LUMEN -> "Aim at an empty tile · Place lumen"
-            Tile.STONE -> "Aim at an empty tile · Place stone"
-            else -> "Aim at an empty tile · Place earth"
+        val controls=resolvedControls()
+        val drawMode=mode
+        val campAction=armedCamp
+        val building=p.build?.takeIf {
+            !menuGate.open && controls.aimActive && atPlayerCamera() && campAction==null &&
+                it.material==drawMode && it.generation==controlsGeneration
+        }
+        val buildStock=when(drawMode) {
+            Tile.EARTH->p.earth; Tile.MOSS->p.moss; Tile.STONE->p.stone; Tile.LUMEN->p.lumen; else->0
+        }
+        building?.let {
+            val x=mx+(it.cell.x-cx).toFloat()*u
+            val y=my+(it.cell.y-cy).toFloat()*u
+            buildTargetPainter.draw(c,x,y,u,it.status==PlacementStatus.READY)
+        }
+        val action=if(drawMode==Tile.AIR) {
+            if(p.upgraded) "Mossbound pick · Hold Use to mine" else "Aim at a block and hold Use"
+        } else BuildTargetText.hint(drawMode,buildStock,building?.status)
+        lastBuildMode=drawMode
+        lastBuildHint=if(drawMode==Tile.AIR || menuGate.open) null else action
+        if(BuildConfig.DEBUG) {
+            @Suppress("UNCHECKED_CAST")
+            val probe=getTag(R.id.vesper_build_target_proof) as? AtomicReference<DrawnBuildPreview>
+            if(probe!=null) probe.set(DrawnBuildPreview(drawMode,building?.cell?.x,building?.cell?.y,
+                building?.status,p.clockTicks,buildStock,action))
         }
         val warning=when {
             p.warning!=null -> "Glassback ring: leave the circle"
@@ -1595,10 +1631,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val bearing=if(p.reach==null) null else if(p.reach.lightX < p.x) "Listening Reaches · lumen west"
             else "Listening Reaches · lumen east"
         fieldStatus.draw(c,width,scale,if(p.biome==Biome.LANTERNFEN) "Lanternfen" else "Vitrial Steppe",
-            p.weather==Weather.RAIN,p.resolve,p.saveNotice?:p.mineNotice?:action,warning?:bearing,
+            p.weather==Weather.RAIN,p.resolve,p.saveNotice?:(if(drawMode==Tile.AIR) p.mineNotice else null)?:action,warning?:bearing,
             p.warning!=null || p.exhausted)
-        val controls=resolvedControls()
-        targeted(controls,playerX,playerY,(armedCamp!=null && armedCamp!=CampAction.BUILD) || (armedCamp==null && mode==Tile.AIR)) { tx,ty ->
+        // Mining and camp controls retain their prior geometric preview. Build uses the worker verdict instead.
+        if(!menuGate.open && (campAction!=null || drawMode==Tile.AIR))
+            targeted(controls,playerX,playerY,campAction!=CampAction.BUILD) { tx,ty ->
             val col=tx-p.left; val row=ty-p.top
             if(col in 0 until p.area.cols && row in 0 until p.area.rows) tileKinds[p.cells[row*p.area.cols+col]]
             else Tile.BEDROCK
@@ -1614,7 +1651,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 form.moveTo(x+a,y); form.lineTo(x,y); form.lineTo(x,y+b)
             }
             c.drawPath(form,paint)
-            paint.strokeWidth=2*scale; paint.color=if(mode==Tile.AIR) 0xffa9e7ce.toInt() else 0xffffd787.toInt()
+            paint.strokeWidth=2*scale; paint.color=if(drawMode==Tile.AIR) 0xffa9e7ce.toInt() else 0xffffd787.toInt()
             c.drawPath(form,paint); paint.style=Paint.Style.FILL
         }
         if(hud.touchesReady) hud.draw(c,mobile) else {
@@ -1628,6 +1665,12 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             s[8]=if(controls.mineRequested) 1.0 else 0.0
             if(tag!==s) tag=s
         }
+    }
+    override fun onInitializeAccessibilityNodeInfo(info:android.view.accessibility.AccessibilityNodeInfo) {
+        super.onInitializeAccessibilityNodeInfo(info)
+        val hint=lastBuildHint
+        if(!menuGate.open && lastBuildMode==mode && hint!=null)
+            info.contentDescription="Vesperwake world. $hint"
     }
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if(menuGate.open) return false
