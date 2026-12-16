@@ -14,6 +14,10 @@ fun checkRecoveryCopies() {
     val pending=dir.resolve(source.basename+".new")
     val destination=dir.resolve(target.basename)
     val uncommittedTarget=dir.resolve(target.basename+".new")
+    val targetBackup=dir.resolve(target.basename+".bak")
+    val other=WorldSlot.THREE
+    val otherPrimary=dir.resolve(other.basename)
+    val otherBackup=dir.resolve(other.basename+".bak")
     val original=Sandbox.begin(-19).also { repeat(40){_->it.tick()} }.encode()
     // An original legacy-format payload, not a serialised approximation of the opened Sandbox.
     val oldest=original.copyOf(original.size-9)
@@ -23,7 +27,7 @@ fun checkRecoveryCopies() {
     check(Sandbox.decode(oldest).seed==-19L)
     val divergent=Sandbox.begin(42).encode()
     val damage=original.copyOf().apply { this[16]=(this[16].toInt() xor 9).toByte() }
-    val standin=RecoveryCopyPreview(-19,RecoveryCopyOrigin.COMMITTED_PRIMARY,original)
+    val standin=RecoveryCopyPreview(source,-19,RecoveryCopyOrigin.COMMITTED_PRIMARY,original)
     fun copy(destination:WorldSlot=target,preview:RecoveryCopyPreview=slots.previewRecoveryCopy(source)?:standin)=
         slots.copyRecovered(source,destination,preview)
     try {
@@ -55,6 +59,16 @@ fun checkRecoveryCopies() {
         check(copy(preview=backupPlan)==RecoveredSlotCopy.STALE_SOURCE && Files.notExists(destination))
         check(Files.readAllBytes(bak).contentEquals(laterSameSeed))
         Files.write(bak,oldest)
+        Files.write(otherPrimary,damage)
+        Files.write(otherBackup,oldest)
+        check(slots.copyRecovered(other,target,backupPlan)==RecoveredSlotCopy.STALE_SOURCE)
+        check(Files.notExists(destination) && Files.notExists(uncommittedTarget))
+        check(Files.readAllBytes(otherPrimary).contentEquals(damage) && Files.readAllBytes(otherBackup).contentEquals(oldest))
+        Files.write(targetBackup,divergent)
+        check(copy()==RecoveredSlotCopy.REFUSED_DESTINATION)
+        check(Files.notExists(destination) && Files.notExists(uncommittedTarget) &&
+            Files.readAllBytes(targetBackup).contentEquals(divergent))
+        Files.delete(targetBackup)
         Files.write(uncommittedTarget,divergent)
         check(copy()==RecoveredSlotCopy.REFUSED_DESTINATION)
         check(Files.notExists(destination) && Files.readAllBytes(uncommittedTarget).contentEquals(divergent))
@@ -74,7 +88,7 @@ fun checkRecoveryCopies() {
         check(Files.readAllBytes(destination).contentEquals(divergent))
         check(Files.readAllBytes(bak).contentEquals(oldest) && Files.notExists(uncommittedTarget))
     } finally {
-        for(f in listOf(a,bak,pending,destination,uncommittedTarget)) Files.deleteIfExists(f)
+        for(f in listOf(a,bak,pending,destination,uncommittedTarget,targetBackup,otherPrimary,otherBackup)) Files.deleteIfExists(f)
         Files.delete(dir)
     }
     println("Recovery fork: exact legacy backup/committed primary, originals unchanged, no overwrite, stale confirmation or pending-only promotion")

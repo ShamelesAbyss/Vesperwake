@@ -67,13 +67,13 @@ class SlotDirectory(private val root:Path) {
      * edited, and an uncommitted file is never treated as evidence of a committed save.
      * Callers must present which source this operation will copy before invoking it.
      */
-    fun previewRecoveryCopy(source:WorldSlot):RecoveryCopyPreview?=WorldSlots.planRecoveryCopy(files(source))?.preview
+    fun previewRecoveryCopy(source:WorldSlot):RecoveryCopyPreview?=WorldSlots.planRecoveryCopy(source,files(source))?.preview
 
     fun copyRecovered(source:WorldSlot,target:WorldSlot,confirmed:RecoveryCopyPreview):RecoveredSlotCopy {
         if(source==target || target==WorldSlot.LEGACY) return RecoveredSlotCopy.REFUSED_DESTINATION
         if(!files(target).vacant) return RecoveredSlotCopy.REFUSED_DESTINATION
         val evidence=files(source)
-        val plan=WorldSlots.planRecoveryCopy(evidence) ?: return RecoveredSlotCopy.NO_RECOVERABLE_SOURCE
+        val plan=WorldSlots.planRecoveryCopy(source,evidence) ?: return RecoveredSlotCopy.NO_RECOVERABLE_SOURCE
         if(!plan.preview.matches(confirmed)) return RecoveredSlotCopy.STALE_SOURCE
         publish(target,plan.bytes)
         val observed=files(target)

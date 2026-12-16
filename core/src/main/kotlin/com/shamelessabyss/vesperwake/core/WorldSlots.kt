@@ -18,9 +18,9 @@ data class SlotOpening(val slot:WorldSlot,val state:SlotState,val seed:Long?,val
 
 enum class RecoveredSlotCopy { COPIED, REFUSED_DESTINATION, NO_RECOVERABLE_SOURCE, STALE_SOURCE, NOT_PUBLISHED }
 enum class RecoveryCopyOrigin { COMMITTED_PRIMARY, COMMITTED_BACKUP }
-class RecoveryCopyPreview internal constructor(val seed:Long,val origin:RecoveryCopyOrigin,bytes:ByteArray) {
+class RecoveryCopyPreview internal constructor(val source:WorldSlot,val seed:Long,val origin:RecoveryCopyOrigin,bytes:ByteArray) {
     private val fingerprint=MessageDigest.getInstance("SHA-256").digest(bytes)
-    internal fun matches(other:RecoveryCopyPreview):Boolean=seed==other.seed && origin==other.origin &&
+    internal fun matches(other:RecoveryCopyPreview):Boolean=source==other.source && seed==other.seed && origin==other.origin &&
         MessageDigest.isEqual(fingerprint,other.fingerprint)
 }
 internal class RecoveryCopyPlan(val preview:RecoveryCopyPreview,val bytes:ByteArray)
@@ -46,7 +46,7 @@ object WorldSlots {
         }
     }
     /** Derived from the same read-only recovery preference as opening the source. */
-    internal fun planRecoveryCopy(files:SlotFiles):RecoveryCopyPlan? {
+    internal fun planRecoveryCopy(source:WorldSlot,files:SlotFiles):RecoveryCopyPlan? {
         val selection=SaveRecovery.choose(0L,files.primary,files.backup,files.uncommitted)
         val origin=when(selection.mode) {
             SaveMode.BACKUP -> RecoveryCopyOrigin.COMMITTED_BACKUP
@@ -59,7 +59,7 @@ object WorldSlots {
             RecoveryCopyOrigin.COMMITTED_BACKUP -> files.backup.bytes
         } ?: return null
         val exact=bytes.copyOf()
-        return RecoveryCopyPlan(RecoveryCopyPreview(selection.world.seed,origin,exact),exact)
+        return RecoveryCopyPlan(RecoveryCopyPreview(source,selection.world.seed,origin,exact),exact)
     }
 
     fun draft(slot:WorldSlot,files:SlotFiles,input:String):Sandbox? =

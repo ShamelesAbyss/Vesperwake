@@ -1,6 +1,6 @@
-package com.shamelessabyss.vesperwake
+package com.shamelessabyss.vesperwake.core
 
-fun main() {
+fun checkWorkshopQuantityFocus() {
     val inputs=listOf(null)+WorkshopQuantityKey.entries
     var compared=0
     for(capacity in listOf(0,1,2,3,16,8192)) for(focused in listOf(false,true)) for(origin in inputs) {

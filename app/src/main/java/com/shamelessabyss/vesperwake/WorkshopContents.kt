@@ -9,6 +9,8 @@ import android.widget.TextView
 import androidx.core.view.ViewCompat
 import com.shamelessabyss.vesperwake.core.BackpackCatalog
 import com.shamelessabyss.vesperwake.core.Tile
+import com.shamelessabyss.vesperwake.core.WorkshopQuantityKey
+import com.shamelessabyss.vesperwake.core.boundedWorkshopQuantityFocus
 
 /** Immersive native recipe book: snapshots are hints; the world worker rechecks every transaction. */
 internal fun workshopContent(context:Context,snapshot:BackpackCatalog.Snapshot,

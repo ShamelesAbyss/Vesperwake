@@ -12,8 +12,8 @@ memorial, release configuration, or default sound preference changes.
   beacon direction and a 0–4, 5–8, or 9–12 map-tile band from the simulation
   lane. It samples only player-placed Lumen in the current committed terrain
   state, never natural veins. It does not calculate a safe route or claim
-  line of sight. The read timeout is governed by dismissal of the modal:
-  an obsolete callback cannot change a different dialog.
+  line of sight. If the modal closes before the read returns, its callback cannot change
+  a different dialog.
 - **Workshop input focus:** when a keyboard or D-pad reaches a quantity
   boundary, native input focus shifts to the remaining adjustment, not to
   the Craft action. Touch and screen-reader focus are separate.
@@ -27,9 +27,20 @@ memorial, release configuration, or default sound preference changes.
   active until the player asks to open it.
 
 The Kotlin host suites passed the existing 512-seed regression, 768 Fen
-columns, the installed-beacon natural-ore/control/regrowth tests, and
+columns, the installed-beacon natural-ore controls, and
 file-level recovery with legacy bytes, interrupted files, and staleness.
-The 224-case standalone Workshop keyboard decision test also passed.
+The 224-case Workshop keyboard decision test also passed in the core suite.
 The actual Android API 35 application/instrumentation source compiled
 with resource identifier stubs. The separate `recoveryCopy` native smoke
 scenario is ready but has not been executed on a device or emulator.
+
+A copy confirmation is bound to its named source slot, candidate origin,
+and fingerprint. Identical backup bytes in a different slot do not authorize
+that source. A backup-only destination is never vacant. Both negative cases
+passed on an actual temporary filesystem.
+
+The native `wickReeds` test checks the real painter's foliage pixels,
+quiet rejection and reflected silhouettes. `workshopKeyboard` attaches a
+real dialog configured for 1.6× font and 300×220 dp: D-pad actions verify
+focus transfers but never craft. These Android tests compile; neither
+has been executed on a device or used to produce a screenshot.

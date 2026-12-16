@@ -1004,6 +1004,13 @@ class GenesisSmoke : Instrumentation() {
                 result.putString("stream","\nSTEPPE_TUFT_PIXEL_PROOF_PASS\n")
                 finish(Activity.RESULT_OK,result); return
             }
+            if(scenario=="workshopKeyboard") {
+                launch()
+                verifyWorkshopKeyboardBoundaryForSmoke(checkNotNull(resumed))
+                checkpoint("native-workshop-dpad-boundaries-retained-adjustment-focus-without-craft")
+                result.putString("stream","\nWORKSHOP_KEYBOARD_SMOKE_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
             if(scenario=="earnedBatch") {
                 verifyEarnedCraft(2)
                 result.putString("stream","\nEARNED_BATCH_SMOKE_PASS\n")
@@ -1063,6 +1070,11 @@ class GenesisSmoke : Instrumentation() {
             if(scenario=="optionalInput") {
                 verifyOptionalInput()
                 result.putString("stream","\nOPTIONAL_INPUT_SMOKE_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="wickReeds") {
+                result.putAll(qualifyWickReedsNative())
+                result.putString("stream","\nWICK_REEDS_NATIVE_SMOKE_PASS\n")
                 finish(Activity.RESULT_OK,result); return
             }
             if(scenario=="recoveryCopy") {
