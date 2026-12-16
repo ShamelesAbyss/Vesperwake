@@ -139,6 +139,12 @@ class Sandbox(val seed: Long) {
     internal fun isPlacedLumen(x: Int, y: Int): Boolean =
         edits[key(x, y)] == Tile.LUMEN && natural(x, y) != Tile.LUMEN
     fun count(tile: Tile): Int = inventory[tile.ordinal]
+    internal fun spendLumenCharge():Boolean {
+        val slot=Tile.LUMEN.ordinal
+        if(inventory[slot]<=0) return false
+        inventory[slot]--
+        return true
+    }
     fun canCraft(recipe: Recipe): Boolean {
         for (i in Tile.MOSS.ordinal..Tile.LUMEN.ordinal) {
             val tile = tiles[i]
