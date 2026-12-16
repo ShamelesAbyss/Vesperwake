@@ -218,6 +218,19 @@ internal fun Instrumentation.qualifyPackLargeTextBody() {
             else check(labels.any { it.contains("more Earth to press it") })
         }
         check(stepSites==1 && pressCards==2)
+        // Detail is a per-material capacity readout, not a shared backpack or terrain-edit limit.
+        val cap=com.shamelessabyss.vesperwake.core.Sandbox.MAX_EDITS
+        val format=java.text.NumberFormat.getIntegerInstance(ctx.resources.configuration.locales[0])
+        for(held in listOf(cap-1,cap)) {
+            val snapshot=BackpackCatalog.fromStock(2,1,1,held,false)
+            val card=checkNotNull(MaterialInspection.read(snapshot,Tile.LUMEN,Tile.AIR))
+            val detail=materialInspectionContents(ctx,card)
+            measure(detail)
+            val capacity=effectiveLabels(detail).single { it.startsWith("Per-material limit:") }
+            val state=if(held==cap) "Stack full. Use some before gathering more."
+                else "Room for ${format.format(1)} more."
+            check(capacity=="Per-material limit: ${format.format(cap)}. $state")
+        }
         for(stack in zero.materials) {
             val card=checkNotNull(MaterialInspection.read(zero,stack.tile,Tile.AIR))
             val detail=materialInspectionContents(ctx,card)

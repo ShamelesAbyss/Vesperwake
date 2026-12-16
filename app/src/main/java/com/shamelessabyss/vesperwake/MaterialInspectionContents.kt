@@ -36,6 +36,10 @@ internal fun materialInspectionContents(context:Context,card:MaterialInspection.
     line(material,heading=true)
     val selection=if(card.selected) " · Selected for building" else ""
     line("${card.count} carried$selection\nRead-only. Inspecting does not select, reserve, or spend stock.")
+    val numbers=java.text.NumberFormat.getIntegerInstance(context.resources.configuration.locales[0])
+    val room=if(card.stackRoom==0) "Stack full. Use some before gathering more."
+        else "Room for ${numbers.format(card.stackRoom)} more."
+    line("Per-material limit: ${numbers.format(card.stackCapacity)}. $room")
     if(card.links.isEmpty()) line("No Workshop recipes reference this material.")
     for(link in card.links) {
         line(trackedRecipeLabel(link.formula.plan),heading=true)

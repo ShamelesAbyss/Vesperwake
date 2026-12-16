@@ -31,6 +31,15 @@ fun checkMaterialInspection(){
     check(card(full,Tile.MOSS).usedIn.single{it.formula.plan==pick}.formula.status==BackpackCatalog.Status.ALREADY_OWNED)
     val ready=BackpackCatalog.fromStock(0,1,1,cap-1,false)
     check(card(ready,Tile.LUMEN).links.single().formula.status==BackpackCatalog.Status.READY)
+    for(tile in listOf(Tile.EARTH,Tile.MOSS,Tile.STONE,Tile.LUMEN)) {
+        check(card(empty,tile).let { it.stackCapacity==cap && it.stackRoom==cap })
+        for(held in listOf(1,cap-1,cap)) {
+            val materialOnly=BackpackCatalog.fromStock(
+                if(tile==Tile.EARTH) held else 0,if(tile==Tile.MOSS) held else 0,
+                if(tile==Tile.STONE) held else 0,if(tile==Tile.LUMEN) held else 0,false)
+            check(card(materialOnly,tile).let { it.count==held && it.stackCapacity==cap && it.stackRoom==cap-held })
+        }
+    }
     val real=Sandbox.begin(8)
     repeat(20){real.tick()}
     val x=floor(real.x).toInt(); val y=(0..20).first{real.tile(x,it)==Tile.MOSS}
@@ -42,6 +51,6 @@ fun checkMaterialInspection(){
     val snapshot=BackpackCatalog.read(real)
     val later=card(snapshot,Tile.MOSS,Tile.MOSS)
     check(later.count==1 && later.selected && earlier.count==0 && later.links.all{it.formula==snapshot.formula(it.formula.plan.key)})
-    check(real.encode().contentEquals(after))
+    check(real.encode().contentEquals(after) && later.stackRoom==cap-1)
     println("Material cards: four types, zero stock, exact recipe links/catalyst, owned/full, real Moss and byte-neutral reads")
 }

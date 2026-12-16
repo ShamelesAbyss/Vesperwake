@@ -17,6 +17,8 @@ object MaterialInspection {
         }
     }
     data class Card(val tile:Tile,val count:Int,val selected:Boolean,val placeable:Boolean,val links:List<RecipeLink>) {
+        val stackCapacity:Int get()=Sandbox.MAX_EDITS
+        val stackRoom:Int get()=(stackCapacity-count).coerceAtLeast(0)
         val usedIn:List<RecipeLink> get()=links.filter{it.required>0}
         val producedBy:List<RecipeLink> get()=links.filter{it.produced>0}
     }
