@@ -1,0 +1,83 @@
+package com.shamelessabyss.vesperwake
+
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.view.Gravity
+import android.view.View
+import android.view.accessibility.AccessibilityNodeInfo
+import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
+import android.widget.LinearLayout
+import com.shamelessabyss.vesperwake.core.HotbarGlyph
+import com.shamelessabyss.vesperwake.core.Tile
+
+internal data class Stock(val earth:Int=0,val moss:Int=0,val stone:Int=0,val lumen:Int=0,val pick:Boolean=false)
+
+internal class Hotbar(context:Context,private val choose:(Tile)->Unit):FrameLayout(context) {
+    private val dp=resources.displayMetrics.density
+    private val row=LinearLayout(context).apply { gravity=Gravity.CENTER_VERTICAL }
+    private val compact=HorizontalScrollView(context).apply {
+        isHorizontalScrollBarEnabled=false
+        overScrollMode=View.OVER_SCROLL_NEVER
+        addView(row,LayoutParams(-2,-2))
+    }
+    private val cells=HotbarGlyph.entries.map { glyph ->
+        Cell(context,glyph).apply {
+            setOnClickListener {
+                val material=when(glyph) {
+                    HotbarGlyph.EARTH->Tile.EARTH; HotbarGlyph.MOSS->Tile.MOSS
+                    HotbarGlyph.STONE->Tile.STONE; HotbarGlyph.LUMEN->Tile.LUMEN; HotbarGlyph.PICK->Tile.AIR
+                }
+                choose(material)
+            }
+            row.addView(this,LinearLayout.LayoutParams((48*dp).toInt(),(48*dp).toInt()))
+        }
+    }
+    init {
+        contentDescription="Vesperwake inventory hotbar"
+        addView(compact,LayoutParams(-2,-2,Gravity.CENTER_HORIZONTAL))
+        refresh(Stock(),Tile.AIR)
+    }
+    fun refresh(stock:Stock,mode:Tile) {
+        val counts=intArrayOf(stock.earth,stock.moss,stock.stone,stock.lumen,if(stock.pick) 1 else 0)
+        val selected=when(mode) {
+            Tile.EARTH->0; Tile.MOSS->1; Tile.STONE->2; Tile.LUMEN->3; else->4
+        }
+        for((i,c) in cells.withIndex()) {
+            c.visibility=if(i==4 && !stock.pick) View.GONE else View.VISIBLE
+            c.state(counts[i],mode!=Tile.AIR && i==selected || i==4 && stock.pick && mode==Tile.AIR)
+        }
+    }
+    private class Cell(context:Context, private val glyph:HotbarGlyph):View(context) {
+        private val painter=HotbarGlyphPainter()
+        private val text=Paint(Paint.ANTI_ALIAS_FLAG)
+        private var count=-1
+        private var selected=false
+        init { isFocusable=true; isClickable=true; importantForAccessibility=IMPORTANT_FOR_ACCESSIBILITY_YES }
+        fun state(quantity:Int,isActive:Boolean) {
+            if(count==quantity && selected==isActive) return
+            count=quantity; selected=isActive; isSelected=isActive
+            val ownership=if(glyph==HotbarGlyph.PICK) "owned; select Mine" else "$count available"
+            contentDescription="${glyph.label}, $ownership"+(if(selected) ", selected" else "")
+            invalidate()
+        }
+        override fun onInitializeAccessibilityNodeInfo(info:AccessibilityNodeInfo) {
+            super.onInitializeAccessibilityNodeInfo(info)
+            info.className="android.widget.Button"
+            info.isSelected=selected
+        }
+        override fun onDraw(canvas:Canvas) {
+            super.onDraw(canvas)
+            val edge=(minOf(width,height)*.96f).coerceAtLeast(1f)
+            painter.draw(canvas,(width-edge)/2,(height-edge)/2,edge,glyph,selected||hasFocus(),count<=0)
+            if(glyph==HotbarGlyph.PICK) return
+            val value=if(count>999) "999+" else count.coerceAtLeast(0).toString()
+            text.textAlign=Paint.Align.RIGHT; text.textSize=edge*.22f
+            text.color=0xff110b1f.toInt(); text.style=Paint.Style.STROKE; text.strokeWidth=edge*.075f
+            canvas.drawText(value,width-edge*.08f,height-edge*.10f,text)
+            text.color=0xfff5edfb.toInt(); text.style=Paint.Style.FILL
+            canvas.drawText(value,width-edge*.08f,height-edge*.10f,text)
+        }
+    }
+}

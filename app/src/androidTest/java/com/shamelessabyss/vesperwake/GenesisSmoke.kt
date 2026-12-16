@@ -24,7 +24,12 @@ import java.util.ArrayDeque
 
 /** Test APK only: real touches at focused View bounds, visible dialog semantics, and on-disk save. */
 class GenesisSmoke : Instrumentation() {
-    override fun onCreate(arguments:Bundle?) { super.onCreate(arguments); start() }
+    private var geometry="compact"
+    override fun onCreate(arguments:Bundle?) {
+        super.onCreate(arguments)
+        geometry=arguments?.getString("geometry") ?: "compact"
+        start()
+    }
     private fun checkpoint(text:String) {
         sendStatus(1, Bundle().apply { putString("stage",text) })
     }
@@ -109,13 +114,13 @@ class GenesisSmoke : Instrumentation() {
         if (holdMs > 0) SystemClock.sleep(holdMs)
         check(send(MotionEvent.ACTION_UP)) { "Touch up failed: $label" }
     }
-    private fun fieldNode():View {
+    private fun descriptiveView(prefix:String):View {
         repeat(48) {
             var out:View?=null
             runOnMainSync {
                 fun find(view:View?):View? {
                     if(view==null) return null
-                    if(view.isShown && view.contentDescription?.toString()?.startsWith("Vesperwake world")==true) return view
+                    if(view.isShown && view.contentDescription?.toString()?.startsWith(prefix)==true) return view
                     if(view is ViewGroup) for(i in 0 until view.childCount) find(view.getChildAt(i))?.let { return it }
                     return null
                 }
@@ -124,12 +129,12 @@ class GenesisSmoke : Instrumentation() {
             out?.let { return it }
             SystemClock.sleep(150)
         }
-        error("No visible Vesperwake world View")
+        error("No visible View with description: $prefix")
     }
     private fun witnessThumb(move:Boolean,aim:Boolean) {
         repeat(30) {
             var label=""
-            val view=fieldNode()
+            val view=descriptiveView("Vesperwake world")
             runOnMainSync { label=view.contentDescription?.toString().orEmpty() }
             if(label.contains("Move active.")==move && label.contains("Aim active.")==aim) return
             SystemClock.sleep(70)
@@ -139,19 +144,27 @@ class GenesisSmoke : Instrumentation() {
     private data class Thumb(val id:Int,val x:Float,val y:Float)
     private fun dualThumbWalk() {
         val rect=Rect()
-        val surface=fieldNode()
+        val surface=descriptiveView("Vesperwake world")
         runOnMainSync {
+            check(surface.isShown && surface.isAttachedToWindow && surface.isLaidOut && surface.getLocalVisibleRect(rect))
             val pixels=IntArray(2); surface.getLocationOnScreen(pixels)
-            rect.set(pixels[0],pixels[1],pixels[0]+surface.width,pixels[1]+surface.height)
+            rect.offset(pixels[0],pixels[1])
         }
         check(rect.width()>=160 && rect.height()>=180)
+        if(geometry=="wide") check(rect.width()>rect.height()) { "Expected actual wide Field: $rect" }
+        else check(rect.height()>rect.width()) { "Expected actual compact Field: $rect" }
+        checkpoint("viewport-$geometry-${rect.width()}x${rect.height()}")
         val w=rect.width().toFloat(); val h=rect.height().toFloat()
-        val y=rect.top+.85f*h
+        val tray=descriptiveView("Vesperwake inventory hotbar")
+        val trayLocation=IntArray(2)
+        runOnMainSync { tray.getLocationOnScreen(trayLocation) }
+        val y=minOf(rect.top+.83f*h,trayLocation[1]-14f)
+        check(y>=rect.top+.63f*h) { "Not enough room above the hotbar for independent sticks" }
         val move=Thumb(2,rect.left+.16f*w,y)
         val aim=Thumb(9,rect.left+.84f*w,y)
         val span=minOf(w,h)*.14f
         val stride=move.copy(x=move.x+span)
-        val point=aim.copy(y=aim.y-span*.68f,x=aim.x-span*.42f)
+        val point=aim.copy(y=aim.y+span*.50f,x=aim.x-span*.47f)
         val downAt=SystemClock.uptimeMillis()
         var fingers=arrayOf<Thumb>()
         fun inject(masked:Int,index:Int,vararg points:Thumb) {
@@ -172,7 +185,9 @@ class GenesisSmoke : Instrumentation() {
             inject(MotionEvent.ACTION_MOVE,0,stride,point); fingers=arrayOf(stride,point)
             witnessThumb(move=true,aim=true)
             checkpoint("both-thumbs-active")
-            SystemClock.sleep(570)
+            SystemClock.sleep(230)
+            capture("dual-stick.png")
+            SystemClock.sleep(340)
             inject(MotionEvent.ACTION_POINTER_UP,0,stride,point); fingers=arrayOf(point)
             witnessThumb(move=false,aim=true)
             checkpoint("aim-retained-after-move-release")
@@ -185,6 +200,14 @@ class GenesisSmoke : Instrumentation() {
         }
     }
 
+    private fun capture(name:String) {
+        val image=uiAutomation.takeScreenshot() ?: error("Missing $name emulator screenshot")
+        try {
+            File(targetContext.filesDir,name).outputStream().use { out ->
+                check(image.compress(Bitmap.CompressFormat.PNG,100,out))
+            }
+        } finally { image.recycle() }
+    }
     private fun dismissDialog(marker: String, restored: String) {
         target(marker)
         val now = SystemClock.uptimeMillis()
@@ -204,6 +227,7 @@ class GenesisSmoke : Instrumentation() {
             launch()
             checkpoint("activity-resumed")
             button("Jump"); button("Tool"); button("Use")
+            descriptiveView("Earth, 0 available"); descriptiveView("Lumen, 0 available")
             checkpoint("controls-visible")
             dualThumbWalk()
             checkpoint("movement-injected")
@@ -233,11 +257,7 @@ class GenesisSmoke : Instrumentation() {
             touch("Sound"); confirmSound(initial)
             checkpoint("sound-toggle-verified")
             SystemClock.sleep(1300)
-            val image=uiAutomation.takeScreenshot() ?: error("No emulator screenshot")
-            File(targetContext.filesDir,"genesis-smoke.png").outputStream().use { out ->
-                check(image.compress(Bitmap.CompressFormat.PNG,100,out))
-            }
-            image.recycle()
+            capture("genesis-smoke.png")
             runOnMainSync { checkNotNull(resumed) { "No active gameplay Activity to pause" }.moveTaskToBack(true) }
             val save=File(targetContext.filesDir,"vesperwake-world-v1.bin")
             var saved=false

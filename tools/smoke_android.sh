@@ -7,13 +7,19 @@ adb install -r -t evidence/Vesperwake-instrumentation.apk
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
 # Disposable hosted emulator only: same compact dp size with one-quarter of the software pixels.
-adb shell wm size 540x1200
-adb shell wm density 210
+geometry="${VESPER_TEST_GEOMETRY:-compact}"
+case "$geometry" in
+  compact) screen=540x1200; density=210 ;;
+  wide) screen=1000x820; density=160 ;;
+  *) echo "Unknown test viewport: $geometry" >&2; exit 1 ;;
+esac
+adb shell wm size "$screen"
+adb shell wm density "$density"
 # A documented Quickstep ANR covered the app on the software runner. Real game ANRs still fail below.
 adb shell settings put global hide_error_dialogs 1
 trap 'adb shell wm size reset || true; adb shell wm density reset || true; adb shell settings delete global hide_error_dialogs || true' EXIT
 sleep 4
-if ! timeout 150s adb shell am instrument -w -r "$pkg.test/$pkg.GenesisSmoke" | tee evidence/instrumentation.txt \
+if ! timeout 150s adb shell am instrument -w -r -e geometry "$geometry" "$pkg.test/$pkg.GenesisSmoke" | tee evidence/instrumentation.txt \
   || ! grep -q 'GENESIS_SMOKE_PASS' evidence/instrumentation.txt \
   || ! grep -q 'INSTRUMENTATION_CODE: -1' evidence/instrumentation.txt; then
   adb exec-out screencap -p > evidence/smoke-failed.png || true
@@ -28,12 +34,14 @@ if grep -E 'am_anr.*com[.]shamelessabyss[.]vesperwake' evidence/android-events.t
   exit 1
 fi
 adb exec-out run-as "$pkg" cat files/genesis-smoke.png > evidence/gameplay.png
+adb exec-out run-as "$pkg" cat files/dual-stick.png > evidence/dual-stick.png
 adb exec-out run-as "$pkg" cat files/vesperwake-world-v1.bin > evidence/saved.bin
 python3 - <<'PY'
 from pathlib import Path
 import struct,zlib
-png=Path('evidence/gameplay.png')
-assert png.stat().st_size>10000 and png.open('rb').read(8)==b'\x89PNG\r\n\x1a\n'
+for path in ['evidence/gameplay.png','evidence/dual-stick.png']:
+    png=Path(path)
+    assert png.stat().st_size>10000 and png.open('rb').read(8)==b'\x89PNG\r\n\x1a\n'
 b=Path('evidence/saved.bin').read_bytes()
 assert len(b)>=74 and struct.unpack_from('>II',b)==(0x56535052,3)
 clock,tool,crc=struct.unpack_from('>qBI',b,len(b)-13)

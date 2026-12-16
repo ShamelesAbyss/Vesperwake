@@ -26,6 +26,8 @@ class MainActivity : Activity() {
     private var dialog: AlertDialog? = null
     private lateinit var controls:ControlStore
     private lateinit var hardware:ExternalControls
+    private lateinit var hotbar:Hotbar
+    private var stock=Stock()
 
     private fun showPanel(next: Panel) {
         hardware.reset()
@@ -73,7 +75,11 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         glass = GlassSound(this)
-        field = Field(this,glass::play)
+        field = Field(this,glass::play) { found ->
+            stock=found
+            if(::hotbar.isInitialized) hotbar.refresh(found,field.mode)
+        }
+        hotbar=Hotbar(this) { material -> selectTool(material) }
         controls=ControlStore(this)
         hardware=ExternalControls(this,field::hardwareAxes,{field.jump.set(1)},field::holdHardware,field::resetControl)
         applyControlProfile()
@@ -108,6 +114,7 @@ class MainActivity : Activity() {
             val rows=(entries.size+maxPer-1)/maxPer
             val per=(entries.size+rows-1)/rows
             bar.removeAllViews()
+            bar.addView(hotbar,LinearLayout.LayoutParams(-1,-2))
             for (part in entries.chunked(per)) {
                 val row=LinearLayout(this).apply { setMotionEventSplittingEnabled(true) }
                 for(button in part) {
@@ -160,10 +167,7 @@ class MainActivity : Activity() {
         entries.add(use)
         action("Tool") {
             val next=when(field.mode) { Tile.AIR -> Tile.EARTH; Tile.EARTH -> Tile.STONE; Tile.STONE -> Tile.LUMEN; else -> Tile.AIR }
-            field.selectMode(next)
-            val title=if(next==Tile.AIR) "Mine" else "Build with ${next.name.lowercase()}"
-            field.announceForAccessibility(title)
-            Toast.makeText(this,title,Toast.LENGTH_SHORT).show()
+            selectTool(next)
         }
         action("Craft") { showPanel(Panel.CRAFT) }
         action("Sound") {
@@ -200,6 +204,13 @@ class MainActivity : Activity() {
     override fun onSaveInstanceState(state:Bundle) {
         panel?.let { state.putString("vesper-active-panel",it.name) }
         super.onSaveInstanceState(state)
+    }
+    private fun selectTool(material:Tile) {
+        field.selectMode(material)
+        hotbar.refresh(stock,material)
+        val title=if(material==Tile.AIR) "Mine" else "Build with ${material.name.lowercase()}"
+        field.announceForAccessibility(title)
+        Toast.makeText(this,title,Toast.LENGTH_SHORT).show()
     }
     private fun applyControlProfile() {
         if(!::controls.isInitialized) return
@@ -266,7 +277,8 @@ private data class Frame(val area: Area, val left: Int, val top: Int, val cells:
                          val resolve: Int, val exhausted: Boolean, val reaction: EncounterEvent, val survey: SurveyStep,
                          val pins:List<Trailmark>, val route:TrailRoute?, val surveyLine:SurveyLine?)
 
-private class Field(context: Context, private val chime:(GlassCue)->Unit) : View(context) {
+private class Field(context: Context, private val chime:(GlassCue)->Unit,
+    private val inventoryChanged:(Stock)->Unit) : View(context) {
     private companion object {
         // One ordered lane for the store. An old Activity's pause save is queued
         // before the replacement Activity's first load, rather than racing it.
@@ -308,6 +320,7 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit) : View
     private var animals: List<Sighting> = emptyList()
     private var reach: ListeningReach? = null
     private var guide:SurveyGuide?=null
+    private var publishedStock=Stock()
     private val trailmarks=Trailmarks()
     private val trailRequests=ArrayBlockingQueue<Int>(8)
     private var trailSnapshot:List<Trailmark> = emptyList()
@@ -527,7 +540,9 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit) : View
         }
         val dig=resolvedControls().let { if(it.aimActive && (it.mineRequested || controlProfile.autoMine) && mode==Tile.AIR) targeted(it,g.x,g.y,true,g::tile) else null }
         val required=if(dig==null) 0 else g.requiredMiningTicks(g.tile(dig.x,dig.y))
-        latest = Frame(a,left,top,raster,x0,y0,g.x,g.y,time,g.count(Tile.EARTH),g.count(Tile.LUMEN),g.count(Tile.MOSS),g.count(Tile.STONE),saveNotice,g.clockTicks,g.dayPhase,g.weatherAt(floor(g.x).toInt()),animals,reach,g.ownsMossboundPick,dig,
+        val stock=Stock(g.count(Tile.EARTH),g.count(Tile.MOSS),g.count(Tile.STONE),g.count(Tile.LUMEN),g.ownsMossboundPick)
+        if(stock!=publishedStock) { publishedStock=stock; post { inventoryChanged(stock) } }
+        latest = Frame(a,left,top,raster,x0,y0,g.x,g.y,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,g.dayPhase,g.weatherAt(floor(g.x).toInt()),animals,reach,g.ownsMossboundPick,dig,
             if(required>0) g.miningProgress.toFloat()/required else 0f,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,journal.step,trailSnapshot,if(trailSnapshot.isEmpty()) null else trailmarks.route(g),surveyLine)
     }
     fun applyProfile(profile:ControlProfile) {
