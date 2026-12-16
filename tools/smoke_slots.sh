@@ -12,6 +12,7 @@ if ! timeout 210s adb shell am instrument -w -r -e scenario slots -e geometry co
   || ! grep -q 'WORLD_SLOTS_SMOKE_PASS' evidence/world-slot.txt \
   || ! grep -q 'INSTRUMENTATION_CODE: -1' evidence/world-slot.txt; then
   adb logcat -d -t 1200 > evidence/world-slot-failure-log.txt || true
+  adb exec-out run-as "$pkg" cat files/genesis-world-slots-failure.png > evidence/world-slot-failure.png || true
   exit 1
 fi
 adb exec-out run-as "$pkg" cat files/genesis-world-slots.png > evidence/world-slot.png
