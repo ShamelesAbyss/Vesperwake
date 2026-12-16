@@ -7,12 +7,16 @@ preview=$ns.preview.genesis
 [[ "$(adb -e get-serialno | tr -d '\r')" =~ ^emulator-[0-9]+$ ]]
 cp evidence/Vesperwake-debug.apk evidence/Preview-debug.apk
 cp evidence/Vesperwake-instrumentation.apk evidence/Preview-instrumentation.apk
+cp evidence/SHA256SUMS.txt evidence/SHA256SUMS.preview.txt
+(cd evidence; sha256sum -c SHA256SUMS.standard.txt)
+sed 's/  Standard-/  Vesperwake-/' evidence/SHA256SUMS.standard.txt > evidence/SHA256SUMS.txt
 cp evidence/Standard-debug.apk evidence/Vesperwake-debug.apk
 cp evidence/Standard-instrumentation.apk evidence/Vesperwake-instrumentation.apk
 VESPER_TEST_PACKAGE="$ns" bash tools/smoke_android.sh
 adb shell am force-stop "$ns"
 adb exec-out run-as "$ns" cat files/vesperwake-world-v1.bin > evidence/standard-original.bin
 test -s evidence/standard-original.bin
+cp evidence/SHA256SUMS.preview.txt evidence/SHA256SUMS.txt
 cp evidence/Preview-debug.apk evidence/Vesperwake-debug.apk
 cp evidence/Preview-instrumentation.apk evidence/Vesperwake-instrumentation.apk
 bash tools/smoke_android.sh
