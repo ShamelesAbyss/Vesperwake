@@ -33,19 +33,30 @@ class SlotDirectory(private val root:Path) {
     fun files(slot:WorldSlot)=SlotFiles(candidate(base(slot)),candidate(previous(slot)),exists(staged(slot)))
     fun open(slot:WorldSlot)=WorldSlots.inspect(slot,files(slot))
 
-    /** Publish a new complete file without overwriting any name. Interrupted bytes remain explicit. */
+    private fun writeNew(path:Path,bytes:ByteArray) {
+        FileChannel.open(path,StandardOpenOption.CREATE_NEW,StandardOpenOption.WRITE).use { output ->
+            val data=ByteBuffer.wrap(bytes)
+            while(data.hasRemaining()) check(output.write(data)>0)
+            output.force(true)
+        }
+    }
+
+    /** Reserve names exclusively. A partial primary is never treated as a valid publication. */
     fun create(slot:WorldSlot,seed:String):SlotOpening {
         val planned=WorldSlots.draft(slot,files(slot),seed) ?: return open(slot)
         val staged=staged(slot)
         try {
-            FileChannel.open(staged,StandardOpenOption.CREATE_NEW,StandardOpenOption.WRITE).use { output ->
-                val bytes=ByteBuffer.wrap(planned.encode())
-                while(bytes.hasRemaining()) check(output.write(bytes)>0)
-                output.force(true)
+            val bytes=planned.encode()
+            writeNew(staged,bytes)
+            if(candidate(staged).bytes?.contentEquals(bytes)!=true || exists(previous(slot))) return open(slot)
+            // Android app data does not permit hard links. Never rename over, truncate or overwrite
+            // an existing name. Keep the independent staged bytes until primary readback succeeds.
+            writeNew(base(slot),bytes)
+            val observed=candidate(base(slot)).bytes
+            if(observed?.contentEquals(bytes)==true &&
+                runCatching { Sandbox.decode(observed).seed==planned.seed }.getOrDefault(false)) {
+                Files.delete(staged)
             }
-            // Hard-link publication is atomic and CREATE_NEW-like. No rename or fallback overwrites.
-            Files.createLink(base(slot),staged)
-            Files.delete(staged)
         } catch(_:Exception) {
             // If creation or cleanup was interrupted, report candidate evidence as-is.
         }

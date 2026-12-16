@@ -467,7 +467,6 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private var lastReach = Long.MIN_VALUE
     private var animals: List<Sighting> = emptyList()
     private var reach: ListeningReach? = null
-    private var guide:SurveyGuide?=null
     private var publishedStock=Stock()
     private val trailmarks=Trailmarks()
     private val trailRequests=ArrayBlockingQueue<Int>(8)
@@ -609,7 +608,6 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private fun pulse() {
         if (!active) return
         val g = world ?: load().also { world = it }
-        val journal=guide ?: SurveyGuide(g.count(Tile.EARTH),g.count(Tile.STONE),g.count(Tile.LUMEN)).also { guide=it }
         val now = System.nanoTime()
         if (time == 0L) time = now - PERIOD
         if (now - time < PERIOD) return
@@ -623,7 +621,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 val e = edits.poll()?.takeIf { it.generation==controlsGeneration }
                 val tile=if(e!=null && !encounter.isExhausted) targeted(e.aim,g.x,g.y,false,g::tile) else null
                 if(e!=null && tile!=null && g.place(tile.x,tile.y,e.material)) {
-                    changed=true; journal.placed(e.material)
+                    changed=true
                     if(e.material==Tile.LUMEN) placedLampThisVisit=true
                     post { chime(GlassCue.PLACE); tactile() }
                 }
@@ -631,7 +629,6 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             recipes.poll()?.let { index ->
                 val recipe=Recipe.entries.getOrNull(index)
                 val crafted=!encounter.isExhausted && (if(recipe!=null) g.craft(recipe) else g.craftMossboundPick())
-                if(crafted && recipe!=null) journal.crafted(recipe,g.count(Tile.LUMEN))
                 post {
                     val label=if(crafted) "Crafted " + (recipe?.output?.name?.lowercase() ?: "Mossbound Pick")
                         else "Already crafted, missing materials, or inventory full"
@@ -702,7 +699,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             else {
                 val was=g.tile(aim.x,aim.y)
                 if(g.workMine(aim.x,aim.y)==MineResult.MINED) {
-                    changed=true; journal.mined(was,g.count(was))
+                    changed=true
                     post { chime(if(was==Tile.LUMEN) GlassCue.LUMEN else GlassCue.STONE); tactile() }
                 }
             }
@@ -751,7 +748,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val mood=Moonwake.from(phase,weather)
         if(mood!=lastScore) { lastScore=mood; post { score(mood) } }
         latest = Frame(a,left,top,raster,x0,y0,g.x,g.y,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,phase,weather,animals,reach,g.ownsMossboundPick,dig,
-            if(required>0) g.miningProgress.toFloat()/required else 0f,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,journal.step,trailSnapshot,if(trailSnapshot.isEmpty()) null else trailmarks.route(g),surveyLine,camps,echoMark,camera,landmark,moths,strataWindow.sample(g,left,a.cols))
+            if(required>0) g.miningProgress.toFloat()/required else 0f,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,g.currentSurveyStep(),trailSnapshot,if(trailSnapshot.isEmpty()) null else trailmarks.route(g),surveyLine,camps,echoMark,camera,landmark,moths,strataWindow.sample(g,left,a.cols))
     }
     fun applyProfile(profile:ControlProfile) {
         controlProfile=profile.normalized()
