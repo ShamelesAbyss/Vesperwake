@@ -10,6 +10,9 @@ import android.os.SystemClock
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.InputDevice
+import android.view.KeyCharacterMap
+import android.view.KeyEvent
 import java.io.File
 import java.util.ArrayDeque
 
@@ -44,6 +47,7 @@ class GenesisSmoke : Instrumentation() {
     }
     private fun find(text:String):AccessibilityNodeInfo? {
         val root=uiAutomation.rootInActiveWindow ?: return null
+        if (root.packageName?.toString() != targetContext.packageName) return null
         val queue=ArrayDeque<AccessibilityNodeInfo>()
         queue.add(root)
         var steps=0
@@ -65,6 +69,16 @@ class GenesisSmoke : Instrumentation() {
         val n=target(label)
         check(n.performAction(AccessibilityNodeInfo.ACTION_CLICK)) { "Accessibility activation failed: $label" }
     }
+    private fun dismissDialog(marker: String, restored: String) {
+        target(marker)
+        val now = SystemClock.uptimeMillis()
+        fun back(action: Int) = KeyEvent(now, SystemClock.uptimeMillis(), action,
+            KeyEvent.KEYCODE_BACK, 0, 0, KeyCharacterMap.VIRTUAL_KEYBOARD, 0, 0, InputDevice.SOURCE_KEYBOARD)
+        val down = uiAutomation.injectInputEvent(back(KeyEvent.ACTION_DOWN), true)
+        val up = uiAutomation.injectInputEvent(back(KeyEvent.ACTION_UP), true)
+        check(down && up) { "Could not inject Back while dialog was visible: $marker" }
+        target(restored)
+    }
     override fun onStart() {
         val result=Bundle()
         try {
@@ -78,16 +92,16 @@ class GenesisSmoke : Instrumentation() {
             tap("Craft")
             target("Press stone"); target("Kindle lumen"); target("Mossbound Pick")
             checkpoint("craft-visible")
-            tap("Back")
-            target("Craft")
+            dismissDialog("Mossbound Pick", "Craft")
+            checkpoint("craft-dismissed")
             tap("Survey")
             target("A Light to Come Back To"); target("nearby earth")
-            tap("Close")
-            target("Guard")
+            dismissDialog("A Light to Come Back To", "Guard")
+            checkpoint("survey-visible-and-dismissed")
             tap("Info")
             target("Field diagnostics"); target("Android Canvas")
-            tap("Close")
-            tap("Sound")
+            dismissDialog("Field diagnostics", "Sound")
+            checkpoint("diagnostics-visible-and-dismissed")
             SystemClock.sleep(350)
             tap("Sound") // leave test preferences in their original off state
             SystemClock.sleep(1300)

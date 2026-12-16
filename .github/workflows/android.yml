@@ -65,3 +65,12 @@ jobs:
           name: vesperwake-emulator-evidence
           path: evidence/gameplay.png
           if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: failure()
+        with:
+          name: vesperwake-emulator-failure-evidence
+          path: |
+            evidence/instrumentation.txt
+            evidence/logcat-on-failure.txt
+            evidence/smoke-failed.png
+          if-no-files-found: ignore

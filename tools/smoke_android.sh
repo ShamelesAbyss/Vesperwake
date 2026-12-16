@@ -6,14 +6,15 @@ adb install -r evidence/Vesperwake-debug.apk
 adb install -r -t evidence/Vesperwake-instrumentation.apk
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
-if ! timeout 150s adb shell am instrument -w "$pkg.test/$pkg.GenesisSmoke" | tee evidence/instrumentation.txt; then
+if ! timeout 150s adb shell am instrument -w "$pkg.test/$pkg.GenesisSmoke" | tee evidence/instrumentation.txt \
+  || ! grep -q 'GENESIS_SMOKE_PASS' evidence/instrumentation.txt \
+  || ! grep -q 'INSTRUMENTATION_CODE: -1' evidence/instrumentation.txt; then
+  adb exec-out screencap -p > evidence/smoke-failed.png || true
   adb logcat -d -t 1000 > evidence/logcat-on-failure.txt || true
   adb shell dumpsys activity activities | grep -E 'ResumedActivity' || true
   grep -E 'AndroidRuntime|INSTRUMENTATION|Vesperwake|FATAL EXCEPTION' evidence/logcat-on-failure.txt | tail -60 || true
   exit 1
 fi
-grep -q 'GENESIS_SMOKE_PASS' evidence/instrumentation.txt
-grep -q 'INSTRUMENTATION_CODE: -1' evidence/instrumentation.txt
 adb exec-out run-as "$pkg" cat files/genesis-smoke.png > evidence/gameplay.png
 adb exec-out run-as "$pkg" cat files/vesperwake-world-v1.bin > evidence/saved.bin
 python3 - <<'PY'
