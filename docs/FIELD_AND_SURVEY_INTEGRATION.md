@@ -98,3 +98,12 @@ test exercises both choices with genuinely mined stock and verifies their light 
 The Field Journal’s optional “Keep a Spark” reference reads its costs from the same recipe and
 construction definitions. It explains why carrying starter Lumen matters before choosing between
 a placed lamp and resupply; reading it never advances a milestone or changes stock.
+
+### Terrain clue search order
+
+Survey Line and Listening Reach enumerate only offsets on the current Manhattan ring. This
+preserves the radius, row and column priority, including ordered early returns and exact tile reads:
+a full outer search checks 145 offsets instead of visiting 969 square-loop candidates; a full
+inner search checks 40 instead of 164. The seed-four Survey Line still resolves to the same ore
+after 49 terrain/provenance reads. These are host algorithm checks, not Android frame-rate or
+device benchmarks.

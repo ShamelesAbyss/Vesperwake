@@ -59,16 +59,16 @@ object Wildlife {
 
 data class ListeningReach(val x: Int, val y: Int, val lightX: Int, val lightY: Int)
 /** Find a real ledge with headroom below a roof and trace its nearby source of lumen. */
-fun Sandbox.listeningReach(cx: Int, cy: Int): ListeningReach? {
+fun Sandbox.listeningReach(cx:Int,cy:Int):ListeningReach?=scanListeningReach(cx,cy,::tile)
+
+internal inline fun scanListeningReach(cx:Int,cy:Int,tile:(Int,Int)->Tile):ListeningReach? {
     if(cx !in -999_980..999_980 || cy !in -80..112) return null
-    for(r in 0..8) for(dy in -r..r) for(dx in -r..r) {
-        if(abs(dx)+abs(dy)!=r) continue
+    forEachManhattanOffset(0,8) outer@{ dx,dy ->
         val x=cx+dx; val y=cy+dy
         if(tile(x,y)!=Tile.AIR || tile(x+1,y)!=Tile.AIR || tile(x,y-1)==Tile.AIR ||
-           tile(x+1,y-1)==Tile.AIR || tile(x,y+1)==Tile.AIR || tile(x+1,y+1)==Tile.AIR) continue
-        for(lr in 1..4) for(ly in -lr..lr) for(lx in -lr..lr) {
-            if(abs(lx)+abs(ly)==lr && tile(x+lx,y+ly)==Tile.LUMEN)
-                return ListeningReach(x,y,x+lx,y+ly)
+           tile(x+1,y-1)==Tile.AIR || tile(x,y+1)==Tile.AIR || tile(x+1,y+1)==Tile.AIR) return@outer
+        forEachManhattanOffset(1,4) { lx,ly ->
+            if(tile(x+lx,y+ly)==Tile.LUMEN) return ListeningReach(x,y,x+lx,y+ly)
         }
     }
     return null
