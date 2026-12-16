@@ -7,6 +7,15 @@ import kotlin.math.floor
 enum class Tile { AIR, MOSS, EARTH, STONE, LUMEN, BEDROCK }
 data class Input(val move: Int = 0, val jump: Boolean = false)
 
+enum class Recipe(val output: Tile, val units: Int) {
+    PRESS_STONE(Tile.STONE, 1), KINDLE_LUMEN(Tile.LUMEN, 2);
+    fun cost(tile: Tile): Int = when (this) {
+        PRESS_STONE -> if (tile == Tile.EARTH) 2 else 0
+        KINDLE_LUMEN -> if (tile == Tile.MOSS || tile == Tile.STONE || tile == Tile.LUMEN) 1 else 0
+    }
+}
+
+
 /** Tiles are sampled on demand; immutable seed plus a bounded edit journal owns terrain state. */
 class Sandbox(val seed: Long) {
     companion object {
@@ -74,6 +83,22 @@ class Sandbox(val seed: Long) {
     private fun editable(x: Int, y: Int) = x > -LIMIT && x < LIMIT && y in -96..127
     fun tile(x: Int, y: Int): Tile = edits[key(x, y)] ?: natural(x, y)
     fun count(tile: Tile): Int = inventory[tile.ordinal]
+    fun canCraft(recipe: Recipe): Boolean {
+        for (i in Tile.MOSS.ordinal..Tile.LUMEN.ordinal) {
+            val tile = tiles[i]
+            val have = inventory[i]
+            val cost = recipe.cost(tile)
+            if (have < cost) return false
+            if (tile == recipe.output && have - cost + recipe.units > MAX_EDITS) return false
+        }
+        return true
+    }
+    fun craft(recipe: Recipe): Boolean {
+        if (!canCraft(recipe)) return false
+        for (i in Tile.MOSS.ordinal..Tile.LUMEN.ordinal) inventory[i] -= recipe.cost(tiles[i])
+        inventory[recipe.output.ordinal] += recipe.units
+        return true
+    }
     private fun blocked(px: Double, py: Double): Boolean {
         for (ty in floor(py-.72).toInt()..floor(py+.719999).toInt())
             for (tx in floor(px-.28).toInt()..floor(px+.279999).toInt())

@@ -1,6 +1,7 @@
 package com.shamelessabyss.vesperwake
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Context
 import android.graphics.*
 import android.os.Bundle
@@ -58,8 +59,14 @@ class MainActivity : Activity() {
         action("Jump") { field.jump.set(1) }
         action("Mine") { field.mode = Tile.AIR; field.announceForAccessibility("Mine mode") }
         action("Build") {
-            field.mode = when (field.mode) { Tile.AIR -> Tile.EARTH; Tile.EARTH -> Tile.LUMEN; else -> Tile.EARTH }
-            field.announceForAccessibility(if (field.mode == Tile.LUMEN) "Build with lumen" else "Build with earth")
+            field.mode = when (field.mode) { Tile.AIR -> Tile.EARTH; Tile.EARTH -> Tile.STONE; Tile.STONE -> Tile.LUMEN; else -> Tile.EARTH }
+            field.announceForAccessibility("Build with " + field.mode.name.lowercase())
+        }
+        action("Craft") {
+            AlertDialog.Builder(this).setTitle("Fieldwork")
+                .setItems(arrayOf("Press stone: 2 earth → 1 stone", "Kindle lumen: 1 moss + 1 stone + 1 lumen → 2 lumen")) { _, index ->
+                    field.requestCraft(Recipe.entries[index])
+                }.setNegativeButton("Back", null).show()
         }
         layout.addView(field, LinearLayout.LayoutParams(-1, 0, 1f))
         layout.addView(bar, LinearLayout.LayoutParams(-1, -2))
@@ -76,13 +83,14 @@ private data class Area(val cols: Int, val rows: Int, val unit: Float)
 private data class Edit(val x: Int, val y: Int, val material: Tile)
 private data class Frame(val area: Area, val left: Int, val top: Int, val cells: IntArray,
                          val x0: Double, val y0: Double, val x: Double, val y: Double,
-                         val time: Long, val earth: Int, val lumen: Int, val recovery: Boolean)
+                         val time: Long, val earth: Int, val lumen: Int, val moss: Int, val stone: Int, val recovery: Boolean)
 
 private class Field(context: Context) : View(context) {
     private val thread = ScheduledThreadPoolExecutor(1).also { it.removeOnCancelPolicy = true }
     private var loop: java.util.concurrent.ScheduledFuture<*>? = null
     private val store = AtomicFile(File(context.filesDir, "vesperwake-world-v1.bin"))
     private val edits = ArrayBlockingQueue<Edit>(24)
+    private val recipes = ArrayBlockingQueue<Recipe>(8)
     private var world: Sandbox? = null
     private var time = 0L
     private var savedAt = 0L
@@ -107,6 +115,9 @@ private class Field(context: Context) : View(context) {
         isFocusable = true
         contentDescription = "Vesperwake world. Choose Mine or Build, then tap within reach."
     }
+    fun requestCraft(recipe: Recipe) {
+        if (!recipes.offer(recipe)) Toast.makeText(context,"Workbench is busy",Toast.LENGTH_SHORT).show()
+    }
     fun resume() {
         if (active) return
         active = true
@@ -116,7 +127,7 @@ private class Field(context: Context) : View(context) {
     fun pause() {
         active = false
         loop?.cancel(false); loop = null
-        walk.set(0); nudge.set(0); jump.set(0); edits.clear()
+        walk.set(0); nudge.set(0); jump.set(0); edits.clear(); recipes.clear()
         thread.execute { time = 0; save() }
     }
     fun close() { thread.shutdown() }
@@ -165,6 +176,14 @@ private class Field(context: Context) : View(context) {
                 val e = edits.poll()
                 if (e != null) changed = (if (e.material == Tile.AIR) g.mine(e.x,e.y) else g.place(e.x,e.y,e.material)) || changed
             }
+            recipes.poll()?.let { recipe ->
+                val crafted = g.craft(recipe)
+                post {
+                    val label = if (crafted) "Crafted " + recipe.output.name.lowercase()
+                        else "Missing materials or inventory full"
+                    Toast.makeText(context, label, Toast.LENGTH_SHORT).show()
+                }
+            }
             val held = walk.get()
             val tap = nudge.getAndSet(0)
             g.tick(Input(if (held != 0) held else tap, jump.getAndSet(0) != 0))
@@ -178,7 +197,7 @@ private class Field(context: Context) : View(context) {
             previous.cells else IntArray(a.cols*a.rows) { i -> g.tile(left+i%a.cols, top+i/a.cols).ordinal }
         if (savedAt == 0L) savedAt = now
         if (now - savedAt >= 15_000_000_000L) { save(); savedAt = now }
-        latest = Frame(a,left,top,raster,x0,y0,g.x,g.y,time,g.count(Tile.EARTH),g.count(Tile.LUMEN),recovery)
+        latest = Frame(a,left,top,raster,x0,y0,g.x,g.y,time,g.count(Tile.EARTH),g.count(Tile.LUMEN),g.count(Tile.MOSS),g.count(Tile.STONE),recovery)
     }
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         if (w <= 0 || h <= 0) return
@@ -240,9 +259,9 @@ private class Field(context: Context) : View(context) {
         paint.color=0xff271d3b.toInt(); c.drawCircle(mx+.11f*u,my-.22f*u,.10f*u,paint)
         paint.color=0xffffdbad.toInt(); c.drawCircle(mx-.36f*u,my+.13f*u,.11f*u,paint)
         paint.color=0xfff9eafa.toInt(); paint.textSize=14*scale
-        val modeLabel = when(mode) { Tile.AIR -> "Mine"; Tile.LUMEN -> "Build light"; else -> "Build earth" }
+        val modeLabel = when(mode) { Tile.AIR -> "Mine"; Tile.LUMEN -> "Build light"; Tile.STONE -> "Build stone"; else -> "Build earth" }
         c.drawText("Vesperwake · Earth ${p.earth} · Lumen ${p.lumen}",10*scale,20*scale,paint)
-        c.drawText(if(p.recovery) "Save unavailable. Existing file kept." else modeLabel,10*scale,40*scale,paint)
+        c.drawText(if(p.recovery) "Save unavailable. Existing file kept." else "$modeLabel · Moss ${p.moss} · Stone ${p.stone}",10*scale,40*scale,paint)
     }
     override fun onTouchEvent(e: MotionEvent): Boolean {
         if(e.actionMasked==MotionEvent.ACTION_UP) {
