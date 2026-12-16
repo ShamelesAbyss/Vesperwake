@@ -58,3 +58,18 @@ Set `pin` to the full source commit being reproduced, not an inferred
 commit from metadata. A manifest's declared identity is not attestation.
 The test inputs and produced data have no runtime dependency on this
 developer tool.
+
+## Captured field evidence
+
+The [declared-source manifest](evidence/genesis/lumen-loom-world-atlas.json)
+and [software contact sheet](evidence/genesis/lumen-loom-software-atlas-not-gameplay.png)
+were independently verified at generator source
+`f87614d2735205bbf83625b147e557396b3d7721`.
+All 4,096 field-derived pixels matched the independent oracle. A byte flip
+in the third-layer reference prevented output. Recompiling the shader
+matched its pinned SPIR-V; two qualified software captures also produced
+identical PNG bytes. Neither is a frame from the Android game.
+
+- Manifest: `bfa6c60ce9af8c16047790f5107be8dcdcfddbfc3ab15f3a492f831fb74102b8`
+- Raw RGBA8: `e35685bae0676a07cf79263651a83e816e335554e9e8bc33cc815d5d05ae26f5`
+- PNG: `e84dceb9c2945c4224406c29a09fffe2f9bfbf443a3cb477363484a2792e4d01`
