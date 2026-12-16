@@ -1,0 +1,11 @@
+{
+  "format": "vesperwake-terrain-grid",
+  "version": 1,
+  "source_commit": "0bebcc3fd5380e86fc4c90e6ca67b73a7ef1f57e",
+  "grids": [
+    {"key":"step_before_cut","seed":"-117","x":0,"y":19,"stage":"earned-edit","tiles":"03000000030000000303000003030303"},
+    {"key":"step_materials_earned","seed":"-117","x":0,"y":19,"stage":"earned-edit","tiles":"03000000030000000300000003030303"},
+    {"key":"step_built","seed":"-117","x":0,"y":19,"stage":"earned-edit","tiles":"03000000030300000303030003030303"},
+    {"key":"step_reopened","seed":"-117","x":0,"y":19,"stage":"earned-edit","tiles":"03000000030300000303030003030303"}
+  ]
+}

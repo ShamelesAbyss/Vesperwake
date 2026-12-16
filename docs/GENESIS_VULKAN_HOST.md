@@ -138,3 +138,33 @@ pixel bytes, and two driver captures reproduced the entire PNG. The original
 synthetic capture reproduced its prior PNG separately. This is a small
 Linux software Vulkan fixture. It is **not** Android rendering, a game
 screenshot, a production GPU backend, or a physical performance result.
+
+## Switchback Step: four edits and an exact return from disk
+
+The [software Vulkan contact sheet](evidence/genesis/switchback-software-atlas-not-gameplay.png)
+uses four recorded layers from the same earned seed −117 expedition.
+The square starts at (0, 19). First there is natural Stone obstructing
+the site. Then the player mines that exact tile and holds sufficient
+Stone. The paid build adds exactly three Stone cells in the sampled
+footprint; one restores the original natural cell. The final layer is
+the same built terrain after decoding the exact saved bytes. The last
+two layers should be equal, not merely similar.
+
+The normal manifest reader still rejects duplicate tile grids.
+`--expect-switchback-reopen` permits only the deliberately matched final
+layer with the exact ordered keys, coordinates, expected edits and
+unchanged unrelated cells. Seven parser tests exercise existing and
+new refusal paths. It is an experimental developer validation tool;
+a manifest's declared source is not external attestation.
+
+The [manifest](evidence/genesis/switchback-world-atlas.json) was generated from
+the exact test source at `0bebcc3fd5380e86fc4c90e6ca67b73a7ef1f57e`.
+Reproduce it using `:core:printSandboxAtlas --args='--switchback FULLSHA'`
+and the real-terrain capture command above with both `--expect-source`
+and `--expect-switchback-reopen`. Software Vulkan matched all 4,096
+pixels, a damaged oracle emitted no bytes, and two complete captures
+reproduced byte-for-byte. This is **not gameplay or Android GPU evidence**.
+
+- Manifest SHA-256: `419db488ffebe5da12c9727e70e1608b72b189d1f8744adfe2b029ee9e808e6d`
+- Raw readback SHA-256: `9c96b03a7edadcf023019d05e0750b37382855dfef0f6937fad692f6e0f56873`
+- PNG SHA-256: `e344a249014aa3e4f3b070d6c53e5369f849b5111571eed6ab4dc10aa269ee97`
