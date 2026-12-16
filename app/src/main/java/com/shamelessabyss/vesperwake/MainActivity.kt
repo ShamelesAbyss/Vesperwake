@@ -63,7 +63,11 @@ class MainActivity : Activity() {
             }
             Panel.INFO -> builder.setTitle("Field diagnostics").setMessage(field.diagnostics())
                 .setPositiveButton("Close",null).setNegativeButton("Controls") { _,_-> showPanel(Panel.CONTROLS) }.apply {
-                    if(BuildConfig.VULKAN_PROBE) setNeutralButton("Check Vulkan support") { _,_-> showVulkanInfo(this@MainActivity) }
+                    if(BuildConfig.WSI_PREVIEW) setNeutralButton("Vulkan atlas") { _,_ ->
+                        val open=android.content.Intent().setClassName(packageName,"com.shamelessabyss.vesperwake.WsiPreviewActivity")
+                        open.putExtra("vesper-wsi-atlas",true)
+                        startActivity(open)
+                    } else if(BuildConfig.VULKAN_PROBE) setNeutralButton("Check Vulkan support") { _,_-> showVulkanInfo(this@MainActivity) }
                     else setNeutralButton("Journal") { _,_-> showPanel(Panel.JOURNAL) }
                 }
             Panel.JOURNAL -> {
