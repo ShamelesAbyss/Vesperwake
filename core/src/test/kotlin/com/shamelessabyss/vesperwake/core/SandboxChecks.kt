@@ -126,6 +126,7 @@ fun main() {
     checkRasterIndex()
     checkRainWindow()
     checkOffscreenRainRoof()
+    checkSandboxAtlas()
     checkLongReplay()
     checkReturnScaffold()
     checkFaultListening()
