@@ -218,7 +218,8 @@ class Sandbox(val seed: Long) {
     /** Read-only shelter admission; an excavated tile is not a naturally open one. */
     fun campBuildCheck(x0:Int,y0:Int):CampBuildStatus {
         if(!reachable(x0,y0) || !reachable(x0+1,y0)) return CampBuildStatus.OUT_OF_REACH
-        if(count(Tile.MOSS)==0 || count(Tile.STONE)==0) return CampBuildStatus.NEEDS_MATERIALS
+        val plan=FieldConstruction.TRAIL_CAMP
+        if(count(Tile.MOSS)<plan.mossCost || count(Tile.STONE)<plan.stoneCost) return CampBuildStatus.NEEDS_MATERIALS
         for(col in x0..x0+1) {
             if(tile(col,y0)!=Tile.AIR) return CampBuildStatus.OCCUPIED
             if(natural(col,y0)!=Tile.AIR) return CampBuildStatus.EXCAVATED
@@ -231,7 +232,9 @@ class Sandbox(val seed: Long) {
     fun buildCamp(x0:Int,y0:Int):Boolean {
         if(campBuildCheck(x0,y0)!=CampBuildStatus.READY) return false
         edits[key(x0,y0)]=Tile.STONE; edits[key(x0+1,y0)]=Tile.MOSS
-        inventory[Tile.STONE.ordinal]--; inventory[Tile.MOSS.ordinal]--
+        val plan=FieldConstruction.TRAIL_CAMP
+        inventory[Tile.STONE.ordinal]-=plan.stoneCost
+        inventory[Tile.MOSS.ordinal]-=plan.mossCost
         terrainEpoch++
         return true
     }

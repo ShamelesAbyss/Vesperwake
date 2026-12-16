@@ -77,15 +77,25 @@ class MainActivity : Activity() {
                     Tile.STONE->HotbarGlyph.STONE; Tile.LUMEN->HotbarGlyph.LUMEN; else->HotbarGlyph.PICK
                 }
                 val pack=FieldPack.read(PackSnapshot(stock.earth,stock.moss,stock.stone,stock.lumen,stock.pick,glyph))
-                val tracked=trackedRecipe?.let { RecipeTracker.read(backpackCatalog(),it) }
+                val catalog=backpackCatalog()
+                val tracked=trackedRecipe?.let { RecipeTracker.read(catalog,it) }
+                val construction=FieldConstruction.TRAIL_CAMP.quote(catalog)
                 val owner=field
                 val body=ScrollView(builder.context).apply {
-                    addView(FieldPackContents(builder.context,pack,tracked) {
-                        val source=packSource
-                        if(source!=null && owner===field && ownsModal(source)) {
-                            showMaterialIndex(owner,owner.materialCards())
-                        }
-                    })
+                    addView(FieldPackContents(builder.context,pack,tracked,construction,
+                        onChooseCamp={
+                            val source=packSource
+                            if(source!=null && owner===field && ownsModal(source)) {
+                                owner.chooseCamp(CampAction.BUILD)
+                                hotbar.refresh(stock,owner.mode)
+                                source.dismiss()
+                            }
+                        }) {
+                            val source=packSource
+                            if(source!=null && owner===field && ownsModal(source)) {
+                                showMaterialIndex(owner,owner.materialCards())
+                            }
+                        })
                 }
                 builder.setTitle(FieldPack.TITLE).setView(body).setNegativeButton("Close",null)
                     .setNeutralButton("Equip from pack") { origin,_-> if(ownsModal(origin)) showPackEquip() }

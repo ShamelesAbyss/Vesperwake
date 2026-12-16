@@ -66,3 +66,16 @@ oversize order without changing the save bytes, then craft and place two lamps. 
 committed slot, verify both sources of light, and recover one by mining. The Android scenarios separately
 cover Workshop receipt layout and successful UI transactions when run on a device; a built APK does not
 establish those results.
+
+### Trail Camp in the Field Pack
+
+The Field Pack lists held and required Moss and Stone. This stock check does not reserve materials
+or certify terrain. Choose camp site only arms the existing Aim and Use action. The simulation still
+checks the live stock, reach, both open natural tiles, structural footing and body clearance before it
+spends anything. The cost is defined once for the quote and the actual debit. No carryable camp item
+or additional save data was introduced.
+
+The host simulation test uses naturally earned Moss and Press Stone, tries an unsupported site
+without changing any save bytes, commits a valid site exactly once and checks v3 save round-trip.
+The native code includes a compact large-font probe for the two stock states; no physical fold or
+Android input claim is implied by compiling it.

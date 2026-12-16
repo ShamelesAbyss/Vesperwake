@@ -91,6 +91,19 @@ internal fun Instrumentation.qualifyPackLargeTextBody() {
 
         val zero=BackpackCatalog.fromStock(0,0,0,0,false)
         check(zero.materials.map { it.tile }==listOf(Tile.EARTH,Tile.MOSS,Tile.STONE,Tile.LUMEN))
+        val camp=com.shamelessabyss.vesperwake.core.FieldConstruction.TRAIL_CAMP
+        var siteSelections=0
+        for(held in listOf(0,1)) {
+            val quote=camp.quote(BackpackCatalog.fromStock(0,held,held,0,false))
+            val pack=FieldPack.read(PackSnapshot(0,held,held,0,false))
+            val contents=FieldPackContents(ctx,pack,construction=quote,onChooseCamp={siteSelections++})
+            val body=ScrollView(ctx).apply { addView(contents) }
+            val action=measure(body).filterIsInstance<Button>().single{it.text=="Choose camp site"}
+            check(action.height>=dp(48) && action.isEnabled==(held==1))
+            check(effectiveLabels(body).count { it.contains("Moss $held/1") && it.contains("Stone $held/1") }==1)
+            action.performClick()
+            check(siteSelections==held)
+        }
         for(stack in zero.materials) {
             val card=checkNotNull(MaterialInspection.read(zero,stack.tile,Tile.AIR))
             val detail=materialInspectionContents(ctx,card)

@@ -11,11 +11,14 @@ import android.widget.TextView
 import androidx.core.view.ViewCompat
 import com.shamelessabyss.vesperwake.core.BackpackCatalog
 import com.shamelessabyss.vesperwake.core.RecipeTracker
+import com.shamelessabyss.vesperwake.core.FieldConstruction
 import com.shamelessabyss.vesperwake.core.FieldPack
 import com.shamelessabyss.vesperwake.core.HotbarGlyph
 
-/** Read-only stock rows. The sole body action asks the modal owner to open the inspector. */
+/** Read-only stock rows. Buttons navigate or ask the modal owner to arm a field action. */
 internal class FieldPackContents(context:Context,pack:FieldPack,tracked:RecipeTracker.View?=null,
+                                 construction:FieldConstruction.Quote?=null,
+                                 onChooseCamp:(()->Unit)?=null,
                                  onInspect:(()->Unit)?=null):LinearLayout(context) {
     private val painter=HotbarGlyphPainter()
     private val ink=0xfff2e9f8.toInt()
@@ -44,6 +47,21 @@ internal class FieldPackContents(context:Context,pack:FieldPack,tracked:RecipeTr
                 "Mossbound pick, owned. Used automatically in Mine mode.",false))
         } else {
             addView(label("No crafted tools carried.",14f,soft))
+        }
+        if(construction!=null) {
+            section("Build a Trail Camp")
+            val needed="Moss ${construction.moss.held}/${construction.moss.required} · Stone ${construction.stone.held}/${construction.stone.required}"
+            val state=if(construction.materialsReady) "Materials ready. Find two naturally open tiles with solid footing."
+                else "Missing materials. Craft stone in the Workshop or gather more moss."
+            addView(label("$needed\n$state",14f,soft))
+            if(onChooseCamp!=null) addView(Button(context).apply {
+                text="Choose camp site"
+                isAllCaps=false
+                isEnabled=construction.materialsReady
+                ViewCompat.setStateDescription(this,if(isEnabled) "No materials spent until you build" else "Missing materials")
+                FieldworkSkin.craftButton(this)
+                setOnClickListener { if(isEnabled) onChooseCamp() }
+            })
         }
     }
 

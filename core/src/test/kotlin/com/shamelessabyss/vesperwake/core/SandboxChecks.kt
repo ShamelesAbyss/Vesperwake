@@ -63,6 +63,7 @@ fun main() {
     checkAutoHop()
     checkHotbar()
     checkCamp()
+    checkFieldConstructionQuote()
     checkCampOpeningAdmission()
     checkCampAccess()
     checkMoonwake()
