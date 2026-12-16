@@ -492,6 +492,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private var reaction=EncounterEvent.NONE
     private var lastScore=Moonwake.QUIET
     private val skyline=SkylinePainter()
+    private val steppeVeil=SteppeVeil()
+    private val bellPainter=BellBelowPainter()
     private val strataWindow=StrataWindow()
     private val strataPainter=CaveStrataPainter()
     private var reactionUntil=0L
@@ -977,6 +979,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         paint.color=0xff18122f.toInt()
         c.drawCircle(width*.78f+.60f*u,height*.19f-.35f*u,1.60f*u,paint)
         artwork.stars(c,width,height,scale,(1.0-daylight*.76).toFloat())
+        if(p.biome==Biome.VITRIAL_STEPPE) steppeVeil.draw(c,width.toFloat(),height.toFloat(),daylight.toFloat())
         skyline.draw(c,width,height,if(p.biome==Biome.LANTERNFEN) BiomeSkyline.LANTERNFEN else BiomeSkyline.VITRIAL_STEPPE)
         p.strata?.let { strataPainter.draw(c,it,mx+(p.left-cx).toFloat()*u,my-cy.toFloat()*u,u) }
         for(i in p.cells.indices) {
@@ -1083,14 +1086,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                             }
                         }
                     }
-                    paint.color=0xff6850a0.toInt()
-                    form.rewind(); form.moveTo(x,y-u*.60f); form.lineTo(x+u*.44f,y-u*.04f)
-                    form.lineTo(x+u*.32f,y+u*.36f); form.lineTo(x-u*.32f,y+u*.36f)
-                    form.lineTo(x-u*.44f,y-u*.04f); form.close(); c.drawPath(form,paint)
-                    for(rib in 0 until trial.resonance) {
-                        paint.color=if(trial.guardWindow) 0xffffdca4.toInt() else 0xffc49af4.toInt()
-                        c.drawCircle(x+(rib-1)*u*.19f,y,u*.063f,paint)
-                    }
+                    bellPainter.draw(c,x,y,u*.62f,trial.resonance,trial.guardWindow)
                 }
             }
             val line=when(trial.state) {
