@@ -124,3 +124,51 @@ jobs:
           path: evidence/
           if-no-files-found: error
           retention-days: 7
+
+  release:
+    needs: device
+    if: github.repository == 'ShamelesAbyss/Vesperwake' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: vesperwake-owner-signed-v0.0.1
+          path: signed
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: vesperwake-owner-signed-device-evidence
+          path: device
+      - name: Match exact APK, source, native game proof and release notes
+        run: |
+          set -euo pipefail
+          (cd signed; sha256sum --strict --check SHA256SUMS.txt)
+          (cd device; sha256sum --strict --check SHA256SUMS.txt)
+          python3 tools/assemble_official_release.py signed device release/v0.0.1.md ready "$GITHUB_SHA" "$GITHUB_RUN_ID"
+      - name: Require normal Android foundation checks on the same commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          qualified=false
+          for attempt in $(seq 1 40); do
+            states=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/android.yml/runs?head_sha=$GITHUB_SHA&event=push" \
+              --jq ".workflow_runs[] | select(.head_sha==\"$GITHUB_SHA\") | [.status,.conclusion] | join(\":\")")
+            if grep -Fxq completed:success <<< "$states"; then qualified=true; break; fi
+            if grep -Fxq completed:failure <<< "$states" && ! grep -Eq '^(queued|in_progress):' <<< "$states"; then
+              echo 'Exact main Android foundation failed; publication is blocked' >&2
+              exit 1
+            fi
+            sleep 15
+          done
+          [[ "$qualified" == true ]]
+      - name: Publish the verified development release and check downloaded bytes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash tools/publish_official_release.sh
