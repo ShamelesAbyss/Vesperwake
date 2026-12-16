@@ -142,3 +142,8 @@ assembly as a **non-debuggable unsigned development APK**, SHA-256
 `86ed46e395db3c8a7b0409ed5a72d87061138de6dd02f961293882541352c642`.
 It does not satisfy the official signing, installation, screenshots or
 Android audio gates.
+
+The [local lighting profile](GENESIS_HOST_LIGHT_PROFILE.md) records three
+fresh JVM comparisons for the repeated cave window and moving light
+frontier. It preserves the negative tail result from one moving-frontier
+fork and distinguishes the measured host workload from Android frames.
