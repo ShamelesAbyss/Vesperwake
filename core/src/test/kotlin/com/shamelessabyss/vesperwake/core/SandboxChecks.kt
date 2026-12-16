@@ -118,6 +118,7 @@ fun main() {
     checkOpenCaveRecovery()
     checkCampMaterialHints()
     checkFarEastSaveBoundary()
+    checkNaturalChimeArch()
     checkRasterIndex()
     checkLongReplay()
     checkReturnScaffold()
