@@ -4,17 +4,27 @@
 
 *The moon left memories in the stone.*
 
-Vesperwake is an original, offline Android sandbox about making a home in a world that remembers. Below the violet ridgeline lies **lumen**: mineral light you can excavate, carry, and build back into the dark. The first expedition is **Ember Survey**, a development slice rather than the complete survival game.
+Vesperwake is an original, offline Android sandbox about making a home in a world that remembers. Below the violet ridgeline lies **lumen**: mineral light you can excavate, carry, and build back into the dark. The current development expedition is **Life and Light**, part of Operation Genesis. It is not a finished survival game.
 
-## Ember Survey
+## Life and Light
 
-- **Explore:** Walk and jump across seeded terrain, then descend through buried chambers.
-- **Excavate:** Select **Mine** and tap a nearby tile. Earth and luminous crystal enter your inventory.
-- **Build:** Press **Build** to cycle earth, stone, and lumen. A placed lumen crystal lights the surrounding tiles.
-- **Craft:** Press earth into stone or kindle more lumen from one mined lumen, moss, and stone. Crafting never changes the inventory when materials are missing.
-- **Return:** The current local slot saves after 15 seconds of play and on pause. No account, connection, microphone, or location permissions.
+- **Move and aim:** Floating sticks follow your thumbs. Aim at a real block, then hold **Use** to mine or tap **Use** to place the selected hotbar material. Aiming by itself is inert by default.
+- **Build a shelter:** Collect moss and press stone; a supported Trail Camp lets the surveyor recover resolve safely between encounters.
+- **Follow light:** Player-made lumen illuminates caves and can expose a natural survey bearing. Survey flags remain in the current play session. A Lumen Echo can reveal natural ore reachable through air at the cost of one lumen on success.
+- **Make the controls yours:** **Info → Controls** includes handedness, dead zone, size, sensitivity, pinch, optional camera peek, and other adjustments. Keyboard and Android gamepad mappings are documented; physical Bluetooth and Fold behavior remain unverified.
+- **Listen, if you want:** Sound starts off. Moonwake and Glass Rain are original local pieces driven by clear night and actual rain. No account or network required.
+- **Return safely:** The local expedition survives Android pause and reopen. Damaged or ambiguous saves remain on disk without being overwritten. Historical v1–v3 world data stays supported.
 
-The display adjusts its viewport to the screen width; a physical fold/unfold session and sustained Tensor performance have **not** been qualified. The development slice uses native Android Canvas; Vulkan is a separate rendering program, not a capability of this build.
+### Captured from the running Android game
+
+<p align="center">
+  <img src="docs/evidence/genesis-compact.png" alt="Compact Android emulator gameplay with both floating controls active and the inventory hotbar visible" width="245">
+  <img src="docs/evidence/genesis-wide.png" alt="Wide Android emulator gameplay in Lanternfen with simultaneous movement, aim and the displayed hotbar" width="510">
+</p>
+
+The [compact and wide emulator checks](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/49747283784) verify real two-pointer input, isolated release of each control, aim-without-Use safety, saved movement and reopening. The shots above are from those runs. See [evidence and SHA-256](docs/evidence/README.md). Actual physical hinge, battery and sustained Tensor measurements are still pending.
+
+**Gameplay renders with Android Canvas.** A separately gated [Android Vulkan diagnostic](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/49744955100) presented a real software-rendered test frame. That is not a Vulkan game renderer or a GPU performance benchmark.
 
 ## Build and test
 
