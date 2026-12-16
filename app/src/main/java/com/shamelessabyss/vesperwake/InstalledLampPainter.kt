@@ -30,7 +30,15 @@ internal class InstalledLampPainter {
     private val paint=Paint(Paint.ANTI_ALIAS_FLAG)
     /** Center on the world tile, never the tap or selected HUD location. */
     fun draw(canvas:Canvas,centerX:Float,centerY:Float,tile:Float,rainExposed:Boolean=false):Boolean {
-        if(!centerX.isFinite() || !centerY.isFinite() || !tile.isFinite() || tile !in 14f..256f) return false
+        if(!centerX.isFinite() || !centerY.isFinite() || !tile.isFinite() || tile !in 8f..256f) return false
+        // Keep installed lamps distinct from natural ore even below bracket detail size.
+        if(tile<14f) {
+            paint.color=0xff262133.toInt()
+            canvas.drawRect(centerX-tile*.34f,centerY-tile*.21f,centerX+tile*.34f,centerY+tile*.21f,paint)
+            paint.color=0xfff2d3a0.toInt()
+            canvas.drawRect(centerX-tile*.29f,centerY-tile*.1125f,centerX+tile*.29f,centerY+tile*.1125f,paint)
+            return true
+        }
         val saved=canvas.save()
         try {
             canvas.translate(centerX,centerY)

@@ -16,5 +16,6 @@ Replace `FIELD` with one of these names. Use fresh app data for each scenario; d
 | `fieldPackEvidence` | `FIELD_PACK_EVIDENCE_SMOKE_PASS` | `genesis-empty-workshop-qualified.png` and `genesis-field-pack-qualified.png`. The active app window must retain its visible modal labels, paused tick and modal revision across capture, including after the pack touch is released. |
 | `earnedBatchEvidence` | `EARNED_BATCH_EVIDENCE_SMOKE_PASS` | `genesis-batch-before-use-qualified.png` with the exact two-item quote before activation. The same scenario confirms the real tap and subsequent live and saved inventory values. |
 | `moonCanvas` | `MOON_CRESCENT_CANVAS_PASS` | Native software Canvas bitmap assertions using two sky colors. No screenshot artifact, live traversal, GPU measurement, or foldable claim. |
+| `installedLamp` | `INSTALLED_LAMP_NATIVE_SMOKE_PASS` | Native offscreen Canvas assertions for compact 8–14 px lamp geometry, weather parity at those scales, and the full-size fitting. No live screenshot, GPU or foldable claim. |
 
 The qualified screenshots are created only after the modal witnesses pass and are not sufficient without successful instrumentation completion. The standard APK must not carry the instrumentation or evidence files; retain screenshots and logs separately with the exact commit and APK SHA-256 values.

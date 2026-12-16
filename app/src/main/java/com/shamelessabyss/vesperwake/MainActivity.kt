@@ -788,7 +788,7 @@ private data class Frame(val area: Area, val left: Int, val top: Int, val raster
                          val upgraded: Boolean, val target: Dig?, val build:BuildPreview?, val committedBuild:BuildCommitNotice?, val progress: Float,
                          val lights: LightField?, val biome: Biome, val warning: StrikeWarning?,
                          val resolve: Int, val exhausted: Boolean, val reaction: EncounterEvent, val survey: SurveyStep, val guideMode:Tile,
-                         val pins:List<Trailmark>, val route:TrailRoute?, val surveyLine:SurveyLine?, val camps:List<Dig>,val echo:EchoDiscovery?,val look:Look,val landmark:FieldLandmark?,val moths:List<MirrorMoth>,val strata:StrataSlice?,val twoLights:JournalPage,val mineNotice:String?,val seamFace:Dig?,val bell:BellView?,val wisps:List<WispView>)
+                         val pins:List<Trailmark>, val route:TrailRoute?, val surveyLine:SurveyLine?, val camps:List<Dig>,val echo:EchoDiscovery?,val look:Look,val landmark:FieldLandmark?,val moths:List<MirrorMoth>,val strata:StrataSlice?,val twoLights:JournalPage,val mineNotice:String?,val mineFocus:MiningRefusalFocus?,val seamFace:Dig?,val bell:BellView?,val wisps:List<WispView>)
 
 private object WorldLane {
     // One ordered lane for every slot. Each Field retains its original slot and store.
@@ -931,6 +931,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private var reactionUntil=0L
     private var saveNotice: String? = null
     private var mineNotice:String?=null
+    private var mineFocus:MiningRefusalFocus?=null
     private val capacityNotice=MiningCapacityNotice()
     private var seamFace:Dig?=null
     private var seamOre:SeamProspect?=null
@@ -1246,6 +1247,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             } }
             val held = walk.get()
             val tap = nudge.getAndSet(0)
+            val mineInputGeneration=controlsGeneration
+            val mineModeRevision=buildModeRevision
             val gesture=resolvedControls()
             val digital=if(held!=0) held else tap
             val axis=if(gesture.moveAxis!=0.0) gesture.moveAxis else digital.toDouble()
@@ -1397,7 +1400,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     echoMark=null
             }
             val aim=if(camp==null && armedCamp==null && atPlayerCamera() && gesture.aimActive && (gesture.mineRequested || controlProfile.autoMine) && mode==Tile.AIR) targeted(gesture,g.x,g.y,true,g::tile) else null
-            if(aim==null || encounter.isExhausted) { g.cancelMining(); mineNotice=null }
+            if(aim==null || encounter.isExhausted) { g.cancelMining(); mineNotice=null; mineFocus=null }
             else {
                 val was=g.tile(aim.x,aim.y)
                 val outcome=g.workMine(aim.x,aim.y)
@@ -1406,6 +1409,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     MineResult.STOCK_LIMIT -> capacityNotice.read(g,was)
                     else -> null
                 }
+                mineFocus=if(mineNotice!=null && mineInputGeneration==controlsGeneration &&
+                    mineModeRevision==buildModeRevision && menuGate===gate && !gate.open &&
+                    mode==Tile.AIR && armedCamp==null && camp==null && atPlayerCamera())
+                    MiningRefusalFocus.update(mineFocus,outcome,mineNotice,mineInputGeneration,mineModeRevision,
+                        gesture.aimX,gesture.aimY,aimStrength(gesture)) else null
                 if(outcome==MineResult.MINED) {
                     changed=true
                     post { chime(if(was==Tile.LUMEN) GlassCue.LUMEN else GlassCue.STONE); tactile() }
@@ -1496,7 +1504,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         if(commit!=null && (!canShowBuildCommit(commit.edit) || g.clockTicks>=commit.expiresAt))
             buildCommitNotice=null
         latest = Frame(a,left,top,rasterEpoch,terrainRaster,raster,rasterIndex,oreAppearance,wetLampTiles,x0,y0,g.x,g.y,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,phase,weather,animals,reach,g.ownsMossboundPick,dig,building,buildCommitNotice,
-            if(required>0) g.miningProgress.toFloat()/required else 0f,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,g.currentSurveyStep(),selected,trailSnapshot,if(trailSnapshot.isEmpty()) null else trailmarks.route(g),surveyLine,camps,echoMark,camera,landmark,moths,strataWindow.sample(g,left,a.cols),twoLights.page,mineNotice,seamFace,bellBelow.view.takeIf { bellBelow.active || g.clockTicks<bellNoticeUntil },wisps.list())
+            if(required>0) g.miningProgress.toFloat()/required else 0f,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,g.currentSurveyStep(),selected,trailSnapshot,if(trailSnapshot.isEmpty()) null else trailmarks.route(g),surveyLine,camps,echoMark,camera,landmark,moths,strataWindow.sample(g,left,a.cols),twoLights.page,mineNotice,mineFocus,seamFace,bellBelow.view.takeIf { bellBelow.active || g.clockTicks<bellNoticeUntil },wisps.list())
     }
     fun applyProfile(profile:ControlProfile) {
         controlProfile=profile.normalized()
@@ -1525,11 +1533,12 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         super.onWindowFocusChanged(hasFocus)
         if(!hasFocus) resetControl()
     }
+    private fun aimStrength(input:MobileIntent):Double = input.aimStick?.let {
+        (hypot(it.dx,it.dy)/it.radius).coerceIn(0.0,1.0)
+    } ?: .65
     private fun targeted(input:MobileIntent,x:Double,y:Double,mine:Boolean,tile:(Int,Int)->Tile):Dig? {
         if(!input.aimActive) return null
-        val stick=input.aimStick
-        val strength=if(stick==null) .65 else (hypot(stick.dx,stick.dy)/stick.radius).coerceIn(0.0,1.0)
-        val targets=ToolRay.trace(x,y,input.aimX,input.aimY,strength,tile)
+        val targets=ToolRay.trace(x,y,input.aimX,input.aimY,aimStrength(input),tile)
         return (if(mine) targets.mine else targets.build)?.let { Dig(it.x,it.y) }
     }
     private fun resolvedControls():MobileIntent {
@@ -1995,6 +2004,18 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     }
     override fun onInitializeAccessibilityNodeInfo(info:android.view.accessibility.AccessibilityNodeInfo) {
         super.onInitializeAccessibilityNodeInfo(info)
+        val refusal=latest?.mineFocus
+        if(refusal!=null && active && hasWindowFocus() && !menuGate.open &&
+            mode==Tile.AIR && armedCamp==null && atPlayerCamera()) {
+            val gesture=resolvedControls()
+            if(gesture.aimActive && (gesture.mineRequested || controlProfile.autoMine)) {
+                val hint=refusal.hint(controlsGeneration,buildModeRevision,gesture.aimX,gesture.aimY,aimStrength(gesture))
+                if(hint!=null) {
+                    info.contentDescription="Vesperwake world. $hint"
+                    return
+                }
+            }
+        }
         val hint=lastBuildHint
         if(!menuGate.open && atPlayerCamera() && lastBuildMode==mode && hint!=null &&
             lastBuildGeneration==controlsGeneration && lastBuildModeRevision==buildModeRevision &&
