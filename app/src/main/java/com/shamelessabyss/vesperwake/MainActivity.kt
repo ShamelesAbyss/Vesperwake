@@ -1429,6 +1429,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private var lastScore=Moonwake.QUIET
     private val skyline=SkylinePainter()
     private val moon=MoonCrescentPainter()
+    private val rainfront=RainfrontShadePainter()
     private val steppeVeil=SteppeVeil()
     private val bellPainter=BellBelowPainter()
     private val strataWindow=StrataWindow()
@@ -2039,7 +2040,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             }
         }
         val rainWindow=previous?.rainWindow?.takeIf { it.matches(g,left,a.cols) } ?: RainWindow.sample(g,left,a.cols)
-        val needsSky=rainWindow.any && !controlProfile.reduceWeatherMotion
+        val needsSky=rainWindow.any && (!controlProfile.reduceWeatherMotion || (rainWindow.mixed && quality.tier==CosmeticTier.FULL))
         val knownIndex=previous?.takeIf { it.cells===raster }?.index
         val rasterIndex=knownIndex?.takeIf { !needsSky || it.hasSkyEvidence } ?:
             if(needsSky) RasterIndex.build(raster,a.cols,a.rows,g,left,top)
@@ -2318,6 +2319,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val playerX=p.x0+(p.x-p.x0)*t; val playerY=p.y0+(p.y-p.y0)*t
         val cx=playerX+p.look.x; val cy=playerY+p.look.y
         val u=p.area.unit; val mx=width/2f; val my=height/2f
+        if(quality.tier==CosmeticTier.FULL)
+            rainfront.draw(c,p.rainWindow,p.index,p.area.rows,mx+(p.left-cx).toFloat()*u,my+(p.top-cy).toFloat()*u,u)
         moon.draw(c,width*.78f,height*.19f,u,daylight)
         artwork.stars(c,width,height,scale,(1.0-daylight*.76).toFloat())
         if(p.biome==Biome.VITRIAL_STEPPE) steppeVeil.draw(c,width.toFloat(),height.toFloat(),daylight.toFloat())

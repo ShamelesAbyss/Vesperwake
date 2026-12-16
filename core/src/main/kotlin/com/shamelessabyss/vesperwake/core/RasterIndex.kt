@@ -8,6 +8,8 @@ class RasterIndex private constructor(private val firstSolid:IntArray,private va
         column in firstSolid.indices && row in 0 until rows && row<firstSolid[column]
 
     val hasSkyEvidence:Boolean get()=skyAbove!=null
+    fun skyDepth(column:Int):Int =
+        if(column in firstSolid.indices && skyAbove?.get(column)==true) firstSolid[column] else 0
     fun rainReachesFromSky(column:Int,row:Int):Boolean =
         rainReaches(column,row) && skyAbove?.get(column)==true
 

@@ -2,7 +2,8 @@ package com.shamelessabyss.vesperwake.core
 
 /** Immutable weather cells sampled on the worker, not recalculated for every drawn rain streak. */
 class RainWindow private constructor(private val world:Sandbox,private val first:Int,private val columns:Int,
-                                     private val episode:Long,private val wet:BooleanArray,val any:Boolean) {
+                                     private val episode:Long,private val wet:BooleanArray,val any:Boolean,val mixed:Boolean) {
+    val width:Int get()=columns
     fun matches(world:Sandbox,left:Int,width:Int):Boolean=
         this.world===world && first==left && columns==width && episode==world.clockTicks/Sandbox.WEATHER_TICKS
 
@@ -23,7 +24,8 @@ class RainWindow private constructor(private val world:Sandbox,private val first
         fun sample(world:Sandbox,left:Int,columns:Int):RainWindow {
             require(columns in 1..128 && left<=Int.MAX_VALUE-columns+1)
             val wet=BooleanArray(columns) { world.weatherAt(left+it)==Weather.RAIN }
-            return RainWindow(world,left,columns,world.clockTicks/Sandbox.WEATHER_TICKS,wet,wet.any { it })
+            val count=wet.count { it }
+            return RainWindow(world,left,columns,world.clockTicks/Sandbox.WEATHER_TICKS,wet,count>0,count in 1 until columns)
         }
     }
 }

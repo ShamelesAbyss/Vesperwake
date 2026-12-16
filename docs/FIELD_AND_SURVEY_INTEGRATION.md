@@ -185,8 +185,9 @@ clear column or paint through intervening solid corners.
 When moving rain is enabled, a rainy view additionally verifies actual sky
 above the visible tile crop. A roof does not stop protecting the cave if the
 camera scrolls below it. Checked sky columns are reused with the same immutable
-raster and terrain epoch; a clear or reduced-motion view does not request the
-extra sky scan. This consumes existing world data and does not change weather,
+raster and terrain epoch. Clear views do not request the extra scan. Reduced
+motion skips animated rain but keeps a stationary sky shade at a mixed front
+when the highest visual preset has the same bounded sky evidence. This consumes existing world data and does not change weather,
 lamp provenance, growth, saves, or creature behavior.
 
 Host checks reproduced a naturally covered cave and an earned, constructed

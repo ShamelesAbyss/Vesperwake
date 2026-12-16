@@ -2617,6 +2617,11 @@ class GenesisSmoke : Instrumentation() {
                 result.putString("stream","\nHAZARD_CAPTION_NATIVE_MEASURE_PASS\n")
                 finish(Activity.RESULT_OK,result); return
             }
+            if(scenario=="rainfrontCanvas") {
+                runOnMainSync { verifyRainfrontCanvasProof() }
+                result.putString("stream","\nRAINFRONT_NATIVE_CANVAS_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
             if(scenario=="trailCampCanvas") {
                 runOnMainSync { verifyTrailCampCanvas() }
                 result.putString("stream","\nTRAIL_CAMP_NATIVE_CANVAS_PASS\n")
