@@ -115,3 +115,12 @@ The host test checks same-tile jumping, return to the original mark,
 following a different mark and removing its footing. The corresponding
 standard Android scenario compiles; current device execution is still
 required. Trailmarks remain session-only.
+
+Survey first looks for an installed Lumen beacon. If there is none within
+its 12-tile search range, it can report a structurally intact unlit Trail
+Camp within eight Manhattan tiles. It names the direction to the stone
+side, not a route or promise that a rest is currently possible. This is
+one read under the same owned Survey panel, not a per-tick search. The
+seed 6 host route verifies the earned camp, exact direction, byte-neutral
+inspection, intact reopen, missing Moss or footing, and preference for the
+installed lamp after it is added.

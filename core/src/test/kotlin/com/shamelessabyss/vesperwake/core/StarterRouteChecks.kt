@@ -256,7 +256,28 @@ object StarterRouteChecks {
             return ToolRay.trace(w.x,w.y,dx,dy,strength,w::tile).build
         }
         check(centerBuild(camp)==camp && w.buildCamp(camp.x,camp.y))
+        val unlitBytes=w.encode()
+        val hint=checkNotNull(UnlitCampBearing.sample(w))
+        check(hint.columns==camp.x-floor(w.x).toInt() && hint.rows==camp.y-floor(w.y).toInt())
+        check("not a route" in hint.text && w.encode().contentEquals(unlitBytes))
+        val unlitCopy=Sandbox.decode(unlitBytes)
+        check(UnlitCampBearing.sample(unlitCopy)==hint)
+        val start=Sandbox.begin(w.seed)
+        check(UnlitCampBearing.sample(start)==null)
+        var calls=0
+        check(UnlitCampBearing.around(0,0) { _,_->calls++;false }==null && calls==145)
+        check(UnlitCampBearing.around(0,0) { x,y->x==9 && y==0 }==null)
+        check(UnlitCampBearing.around(0,0) { x,y->y==0 && kotlin.math.abs(x)==1 }==
+            UnlitCampBearing.Hint(-1,0))
+        val unsupported=Sandbox.decode(unlitBytes)
+        check(unsupported.mine(camp.x+1,camp.y+1) && UnlitCampBearing.sample(unsupported)==null)
+        val failed=Sandbox.decode(unlitBytes)
+        check(failed.mine(camp.x+1,camp.y) && UnlitCampBearing.sample(failed)==null)
+
         check(centerBuild(lamp)==lamp && w.place(lamp.x,lamp.y,Tile.LUMEN))
+        check(UnlitCampBearing.sample(w)==null && BeaconBearing.sample(w)!=null)
+        println("UNLIT_CAMP_BEARING_PASS: earned seed 6 camp, exact signed displacement, reopen, broken camp, lamp exclusion, bounded scan")
+
         val journal=LightKept(); val encounter=GlassbackEncounter()
         val readOnly=w.encode()
         val instruction=checkNotNull(w.landmarkAt(camp.x,camp.y)).kind

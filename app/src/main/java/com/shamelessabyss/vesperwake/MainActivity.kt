@@ -1687,10 +1687,12 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             if(!live()) return@execute
             val source=world
             val observation=source?.let(BeaconBearing::observe)
+            val nearbyCamp=if(observation==null && source!=null && live()) UnlitCampBearing.sample(source) else null
             val sheltered=source?.let { mothShelterSurvey.inspect(it,observation) }
             val hint=observation?.hint
             val message=if(source==null) "Installed light survey is not ready."
-                else if(hint==null) "No installed light within ${BeaconBearing.RADIUS} map tiles."
+                else if(hint==null) "No installed light within ${BeaconBearing.RADIUS} map tiles."+
+                    nearbyCamp?.let { "\n${it.text}" }.orEmpty()
                 else {
                     val across=when(hint.across) {
                         BeaconBearing.Across.LEFT->"left"
