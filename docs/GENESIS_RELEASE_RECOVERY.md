@@ -48,3 +48,15 @@ tag mismatch, interrupted draft download, tampered draft or published bytes,
 and the successful existing-tag and newly tagged paths. A failed draft
 readback never advances to publication. A failure after promotion is reported
 as a readback failure and is not silently undone.
+
+The official signing wrapper also has a credential-free preflight:
+
+```sh
+python3 tools/test_official_signing_gate.py PATH_TO_REVIEW_PINNED_SIGNING_SCRIPT
+```
+
+It runs the wrapper with a synthetic SDK and an inert file explicitly not a key.
+The suite checks repository, ref and trigger inputs, missing credentials, alias and base64
+refusals, signer failure, certificate pin and debug identity rejection, Android
+version mismatches, checksums, and temporary cleanup. It cannot test owner-key
+availability, actual signing, device installation, or GitHub publication.
