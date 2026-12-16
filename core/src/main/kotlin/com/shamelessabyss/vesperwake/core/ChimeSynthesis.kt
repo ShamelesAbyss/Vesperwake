@@ -4,7 +4,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.roundToInt
 
-enum class GlassCue(val frames:Int) { STONE(3528), LUMEN(7497), PLACE(4410), ECHO(6615), ARCH(7938), CRAFT(7938), LAMP_SETTLE(7056), HOME_TONE(9702) }
+enum class GlassCue(val frames:Int) { STONE(3528), LUMEN(7497), PLACE(4410), ECHO(6615), ARCH(7938), CRAFT(7938), LAMP_SETTLE(7056), HOME_TONE(9702), WAY_YOU_MADE(7938) }
 
 /** Original, deterministic 22.05 kHz mono PCM. No sample or codec dependency. */
 object ChimeSynthesis {
@@ -83,6 +83,20 @@ object ChimeSynthesis {
                     val hearth=.071*bell(.161,219.75,7.4,.036)+.023*bell(.161,109.875,6.9,.043)
                     val seam=if(i<24 || i>=count-24) 0.0 else minOf(1.0,(i-24)/140.0,(count-25-i)/470.0)
                     seam*(pair+hearth)
+                }
+                GlassCue.WAY_YOU_MADE -> {
+                    // Two quiet stone landings leading into a settled low/upper pair.
+                    fun tread(delay:Double,hz:Double,decay:Double,rise:Double):Double {
+                        val age=t-delay
+                        if(age<=0.0) return 0.0
+                        val attack=minOf(1.0,age/rise)
+                        return attack*attack*wave(age,hz,decay)
+                    }
+                    val first=.09*tread(.008,196.0,28.0,.012)+.045*tread(.008,587.25,45.0,.008)
+                    val second=.077*tread(.106,246.75,23.0,.014)+.027*tread(.106,740.25,42.0,.009)
+                    val settled=.077*tread(.173,293.75,12.0,.029)+.035*tread(.173,146.875,13.0,.031)
+                    val seam=if(i<24 || i>=count-24) 0.0 else minOf(1.0,(i-24)/110.0,(count-25-i)/350.0)
+                    seam*(first+second+settled)
                 }
                 GlassCue.ECHO -> .22*wave(t,293.66,12.0)+.11*wave(t,587.33,18.0)+.05*wave(t,880.0,25.0)
             }

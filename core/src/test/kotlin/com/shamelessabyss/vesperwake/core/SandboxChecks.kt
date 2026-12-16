@@ -105,6 +105,7 @@ fun main() {
     checkTwoLights()
     checkLightKept()
     checkHomeTone()
+    checkWayYouMadeCue()
     checkNaturalEconomy()
     checkStarterLumen()
     checkDeepLumenReturn()

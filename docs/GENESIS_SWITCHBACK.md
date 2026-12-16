@@ -70,3 +70,11 @@ omitting the upper one or stopping on the steps is not enough. A missed
 simulation tick, different world or any intervening terrain edit resets
 the attempt rather than guessing what happened. The route is verified
 in the host simulation; no current Android run is implied.
+
+[Listen to the original return cue](evidence/genesis/the-way-you-made-generated.wav).
+The two rising stone taps and low settling pair are deterministic PCM:
+7,938 mono samples at 22,050 Hz (0.36 s), raw peak 2,485, with silent
+endpoints. All eight pre-existing cues are byte-identical. This cue is
+requested only on the newly witnessed return, not on placement, preview,
+load, or a failed attempt. Android still uses its optional foreground
+audio/focus path. The file is generated audio, not a device recording.

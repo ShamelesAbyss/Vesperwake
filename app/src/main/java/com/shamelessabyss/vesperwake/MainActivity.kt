@@ -2132,7 +2132,15 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             val sheltered=weatherHere==Weather.RAIN && rainShelter.sheltered(g,scoreX,floor(g.y).toInt())
             val proposedScore=Moonwake.atColumn(g.dayPhase,weatherHere,scoreX,sheltered)
             val admittedScore=rainScoreStability.observe(g.clockTicks,proposedScore)
-            if(switchbackJournal.observe(g)) switchbackPage=SwitchbackJournal.PAGE
+            if(switchbackJournal.observe(g)) {
+                switchbackPage=SwitchbackJournal.PAGE
+                post {
+                    if(active && viewportGate===viewport && menuGate===gate && !gate.open && atPlayerCamera()) {
+                        chime(GlassCue.WAY_YOU_MADE)
+                        announceForAccessibility("Journal: ${SwitchbackJournal.PAGE.title}")
+                    }
+                }
+            }
             vitrialRoad.observe(g,proposedScore,admittedScore)
             val roadPage=vitrialRoad.page
             if(vitrialRoadPage!==roadPage) vitrialRoadPage=roadPage
