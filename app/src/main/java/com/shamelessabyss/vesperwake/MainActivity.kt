@@ -19,9 +19,11 @@ import kotlin.math.*
 class MainActivity : Activity() {
     private lateinit var field: Field
     private lateinit var posture: FoldLayout
+    private lateinit var glass: GlassSound
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        field = Field(this)
+        glass = GlassSound(this)
+        field = Field(this,glass::play)
         val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val outer = FrameLayout(this).apply {
             setBackgroundColor(0xff181026.toInt())
@@ -41,7 +43,7 @@ class MainActivity : Activity() {
         val entries=ArrayList<Button>()
         fun rebuild(width:Int) {
             val scale=resources.displayMetrics.density
-            val per=if(width<420*scale) 4 else 7
+            val per=if(width<460*scale) 4 else 8
             bar.removeAllViews()
             for (part in entries.chunked(per)) {
                 val row=LinearLayout(this)
@@ -83,6 +85,10 @@ class MainActivity : Activity() {
                     field.requestCraft(Recipe.entries[index])
                 }.setNegativeButton("Back", null).show()
         }
+        action("Sound") {
+            val label=if(glass.toggle()) "Game sound on" else "Game sound off"
+            field.announceForAccessibility(label); Toast.makeText(this,label,Toast.LENGTH_SHORT).show()
+        }
         action("Info") {
             AlertDialog.Builder(this).setTitle("Field diagnostics").setMessage(field.diagnostics())
                 .setPositiveButton("Close",null).show()
@@ -109,9 +115,9 @@ class MainActivity : Activity() {
     }
     override fun onStart() { super.onStart(); posture.start() }
     override fun onStop() { posture.stop(); super.onStop() }
-    override fun onResume() { super.onResume(); field.resume() }
-    override fun onPause() { field.pause(); super.onPause() }
-    override fun onDestroy() { field.close(); super.onDestroy() }
+    override fun onResume() { super.onResume(); glass.resume(); field.resume() }
+    override fun onPause() { field.pause(); glass.pause(); super.onPause() }
+    override fun onDestroy() { field.close(); glass.close(); super.onDestroy() }
 }
 
 private const val PERIOD = 16_666_667L
@@ -124,7 +130,7 @@ private data class Frame(val area: Area, val left: Int, val top: Int, val cells:
                          val clockTicks: Long, val day: Double, val weather: Weather,
                          val animals: List<Sighting>, val reach: ListeningReach?)
 
-private class Field(context: Context) : View(context) {
+private class Field(context: Context, private val chime:(GlassCue)->Unit) : View(context) {
     private val thread = ScheduledThreadPoolExecutor(1).also { it.removeOnCancelPolicy = true }
     private var loop: java.util.concurrent.ScheduledFuture<*>? = null
     private val store = AtomicFile(File(context.filesDir, "vesperwake-world-v1.bin"))
@@ -247,7 +253,15 @@ private class Field(context: Context) : View(context) {
             x0 = g.x; y0 = g.y
             repeat(4) {
                 val e = edits.poll()
-                if (e != null) changed = (if (e.material == Tile.AIR) g.mine(e.x,e.y) else g.place(e.x,e.y,e.material)) || changed
+                if(e!=null) {
+                    val was=g.tile(e.x,e.y)
+                    val edited=if(e.material==Tile.AIR) g.mine(e.x,e.y) else g.place(e.x,e.y,e.material)
+                    if(edited) {
+                        changed=true
+                        val cue=if(e.material!=Tile.AIR) GlassCue.PLACE else if(was==Tile.LUMEN) GlassCue.LUMEN else GlassCue.STONE
+                        post { chime(cue) }
+                    }
+                }
             }
             recipes.poll()?.let { recipe ->
                 val crafted = g.craft(recipe)
@@ -255,6 +269,7 @@ private class Field(context: Context) : View(context) {
                     val label = if (crafted) "Crafted " + recipe.output.name.lowercase()
                         else "Missing materials or inventory full"
                     Toast.makeText(context, label, Toast.LENGTH_SHORT).show()
+                    if(crafted) chime(GlassCue.PLACE)
                 }
             }
             val held = walk.get()

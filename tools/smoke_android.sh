@@ -33,7 +33,7 @@ PY
   echo "No matching UI elements after bounded polling: $*" >&2
   return 1
 }
-collect_ui evidence/ui.xml Left Right Jump Mine Build Craft Info
+collect_ui evidence/ui.xml Left Right Jump Mine Build Craft Info Sound
 python3 - <<'PY'
 import re,subprocess,xml.etree.ElementTree as ET
 nodes=list(ET.parse('evidence/ui.xml').iter('node'))
@@ -48,7 +48,7 @@ subprocess.run(['adb','shell','input','tap',x,y],check=True)
 PY
 collect_ui evidence/craft.xml "Press stone" "Kindle lumen"
 adb shell input keyevent KEYCODE_BACK
-collect_ui evidence/after-craft.xml Left Right Jump Mine Build Craft Info
+collect_ui evidence/after-craft.xml Left Right Jump Mine Build Craft Info Sound
 python3 - <<'PYINNER'
 import re,subprocess,xml.etree.ElementTree as ET
 n=next(n for n in ET.parse('evidence/after-craft.xml').iter('node') if n.get('text')=='Info')
@@ -57,7 +57,7 @@ subprocess.run(['adb','shell','input','tap',str((x0+x1)//2),str((y0+y1)//2)],che
 PYINNER
 collect_ui evidence/info.xml "Field diagnostics" "Android Canvas"
 adb shell input keyevent KEYCODE_BACK
-collect_ui evidence/pre-capture.xml Left Right Jump Mine Build Craft Info
+collect_ui evidence/pre-capture.xml Left Right Jump Mine Build Craft Info Sound
 adb exec-out screencap -p > evidence/gameplay.png
 python3 - <<'PY'
 from pathlib import Path
