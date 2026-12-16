@@ -257,8 +257,13 @@ object StarterRouteChecks {
         }
         check(centerBuild(camp)==camp && w.buildCamp(camp.x,camp.y))
         check(centerBuild(lamp)==lamp && w.place(lamp.x,lamp.y,Tile.LUMEN))
-        check(w.landmarkAt(camp.x,camp.y)?.kind==LandmarkKind.LANTERN_PERCH)
         val journal=LightKept(); val encounter=GlassbackEncounter()
+        val readOnly=w.encode()
+        val instruction=checkNotNull(w.landmarkAt(camp.x,camp.y)).kind
+        check(instruction==LandmarkKind.LANTERN_PERCH &&
+            "Rest at trail camp from Craft" in instruction.fieldNote &&
+            "Stone or Moss, and press Use" in instruction.fieldNote)
+        check(journal.phase==LightKept.Phase.SEEK_PERCH && w.encode().contentEquals(readOnly))
         fun rest():Boolean {
             val face=checkNotNull(ToolRay.trace(w.x,w.y,camp.x+1.5-w.x,camp.y+.5-w.y,1.0,w::tile).mine)
             check(face==ToolRay.Cell(camp.x+1,camp.y))

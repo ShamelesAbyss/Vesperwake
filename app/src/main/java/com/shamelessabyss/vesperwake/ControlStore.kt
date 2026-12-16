@@ -7,6 +7,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
+import androidx.core.view.ViewCompat
 import com.shamelessabyss.vesperwake.core.ControlProfile
 
 /** UI preferences, never mixed with or allowed to overwrite a world save. */
@@ -48,12 +49,12 @@ internal class ControlsEditor(context:Context,start:ControlProfile) {
     }
     val scroll=ScrollView(context).apply { addView(group) }
     init {
-        slider("Stick size",34,76,profile.sizeDp," dp") { profile=profile.copy(sizeDp=it) }
-        slider("Stick opacity",35,100,profile.opacity,"%") { profile=profile.copy(opacity=it) }
-        slider("Dead zone",5,50,profile.deadZonePercent,"%") { profile=profile.copy(deadZonePercent=it) }
-        slider("Movement sensitivity",50,175,profile.sensitivity,"%") { profile=profile.copy(sensitivity=it) }
-        slider("Thumb zone starts",42,82,profile.activationStart,"% down") { profile=profile.copy(activationStart=it) }
-        slider("Thumb zone width",18,48,profile.activationWidth,"% per side") { profile=profile.copy(activationWidth=it) }
+        slider("Stick size",34,76,profile.sizeDp," dp"," density-independent pixels") { profile=profile.copy(sizeDp=it) }
+        slider("Stick opacity",35,100,profile.opacity,"%"," percent") { profile=profile.copy(opacity=it) }
+        slider("Dead zone",5,50,profile.deadZonePercent,"%"," percent") { profile=profile.copy(deadZonePercent=it) }
+        slider("Movement sensitivity",50,175,profile.sensitivity,"%"," percent") { profile=profile.copy(sensitivity=it) }
+        slider("Thumb zone starts",42,82,profile.activationStart,"% down"," percent from the top") { profile=profile.copy(activationStart=it) }
+        slider("Thumb zone width",18,48,profile.activationWidth,"% per side"," percent per side") { profile=profile.copy(activationWidth=it) }
         check("Fixed grips",profile.fixed) { profile=profile.copy(fixed=it) }
         check("Left-handed layout",profile.mirrored) { profile=profile.copy(mirrored=it) }
         check("Pinch to zoom",profile.pinch) { profile=profile.copy(pinch=it) }
@@ -69,14 +70,19 @@ internal class ControlsEditor(context:Context,start:ControlProfile) {
         check("Immersive system bars",profile.immersive) { profile=profile.copy(immersive=it) }
         check("Landscape on compact screens",profile.compactLandscape) { profile=profile.copy(compactLandscape=it) }
     }
-    private fun slider(label:String,low:Int,high:Int,value:Int,unit:String,select:(Int)->Unit) {
-        val caption=TextView(group.context)
+    private fun slider(label:String,low:Int,high:Int,value:Int,unit:String,spokenUnit:String,select:(Int)->Unit) {
+        val caption=TextView(group.context).apply {
+            importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
         val seek=SeekBar(group.context).apply {
             id=View.generateViewId(); min=low; max=high; progress=value
             contentDescription=label
         }
-        caption.labelFor=seek.id
-        fun update(next:Int) { caption.text="$label: $next$unit" }
+        fun update(next:Int) {
+            caption.text="$label: $next$unit"
+            // Android's default state is a normalized slider position, not our actual units.
+            ViewCompat.setStateDescription(seek,"$next$spokenUnit")
+        }
         update(value); group.addView(caption); group.addView(seek)
         seek.setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener {
             override fun onStartTrackingTouch(bar:SeekBar) {}

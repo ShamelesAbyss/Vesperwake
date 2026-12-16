@@ -2599,6 +2599,7 @@ class GenesisSmoke : Instrumentation() {
                 finish(Activity.RESULT_OK,result); return
             }
             if(scenario=="optionalInput") {
+                runOnMainSync { verifyControlsSliderSpeech(targetContext) }
                 runOnMainSync { verifyMobileHudStreamFence() }
                 verifyOptionalInput()
                 result.putString("stream","\nOPTIONAL_INPUT_SMOKE_PASS\n")
