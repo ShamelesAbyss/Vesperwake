@@ -21,7 +21,8 @@ internal class ControlStore(context:Context) {
             pinch=data.getBoolean("pinch",true),autoMine=data.getBoolean("auto_mine",false),
             haptics=data.getBoolean("haptics",true),autoHop=data.getBoolean("auto_hop",false),
             immersive=data.getBoolean("immersive",false),compactLandscape=data.getBoolean("landscape",false),cameraPeek=data.getBoolean("camera_peek",false),
-            holdBuildAim=data.getBoolean("hold_build_aim",false)
+            holdBuildAim=data.getBoolean("hold_build_aim",false),
+            reduceWeatherMotion=data.getBoolean("reduce_weather_motion",false)
         ).normalized()
     } catch(_:ClassCastException) { ControlProfile() }
     fun write(value:ControlProfile) {
@@ -33,7 +34,8 @@ internal class ControlStore(context:Context) {
             .putBoolean("pinch",v.pinch).putBoolean("auto_mine",v.autoMine)
             .putBoolean("haptics",v.haptics).putBoolean("auto_hop",v.autoHop)
             .putBoolean("immersive",v.immersive).putBoolean("landscape",v.compactLandscape).putBoolean("camera_peek",v.cameraPeek)
-            .putBoolean("hold_build_aim",v.holdBuildAim).apply()
+            .putBoolean("hold_build_aim",v.holdBuildAim)
+            .putBoolean("reduce_weather_motion",v.reduceWeatherMotion).apply()
     }
 }
 
@@ -60,6 +62,10 @@ internal class ControlsEditor(context:Context,start:ControlProfile) {
         check("Hold Tool to keep Earth or Stone aim for one Use",profile.holdBuildAim) { profile=profile.copy(holdBuildAim=it) }
         check("Single-step jump assist",profile.autoHop) { profile=profile.copy(autoHop=it) }
         check("Tactile feedback",profile.haptics) { profile=profile.copy(haptics=it) }
+        check("Reduce weather motion",profile.reduceWeatherMotion) { profile=profile.copy(reduceWeatherMotion=it) }
+        group.addView(TextView(group.context).apply {
+            text="Hides moving rain streaks and wet-lamp accents. Weather still affects the world."
+        })
         check("Immersive system bars",profile.immersive) { profile=profile.copy(immersive=it) }
         check("Landscape on compact screens",profile.compactLandscape) { profile=profile.copy(compactLandscape=it) }
     }

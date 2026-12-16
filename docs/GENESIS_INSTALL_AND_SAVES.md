@@ -39,3 +39,8 @@ and never display a late success after Stop. Do not replace a user's file
 to test the provider. The `portableDocumentContract` instrumentation is
 intentionally narrower, testing admission and the process lease without I/O;
 host `:core:check` exercises non-destructive file writing on synthetic files.
+
+**Controls → Reduce weather motion** is off by default. Turning it on hides the
+moving rain streaks and wet-lamp accents. Weather rules, visible lamps, terrain
+lighting and warnings are not disabled. This preference is separate from world
+saves; it is not a performance measurement or an operating-system setting.

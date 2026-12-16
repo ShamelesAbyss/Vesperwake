@@ -17,3 +17,10 @@ object WorkshopJournal {
         )
     }
 }
+
+/** Read-only guidance; viewing it never exports or opens a document. */
+object ExpeditionJournal {
+    val saveCopy=JournalPage("Save a Copy",
+        "Open Survey, then Manage, then Worlds. Choose Export save copy and create a new .vwse file.",
+        "The copy holds the last committed save, not unsaved changes. Light Kept is a visit record and is not included.")
+}

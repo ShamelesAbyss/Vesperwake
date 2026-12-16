@@ -1,7 +1,10 @@
 package com.shamelessabyss.vesperwake.core
 
 enum class CosmeticTier(val rain:Int,val redrawDelayMs:Long) {
-    FULL(48,0), REDUCED(20,22), CRITICAL(4,33)
+    FULL(48,0), REDUCED(20,22), CRITICAL(4,33);
+    fun rainStreaks(reduceWeatherMotion:Boolean):Int=if(reduceWeatherMotion) 0 else rain
+    fun wetLampAccent(reduceWeatherMotion:Boolean,tilePixels:Float):Boolean=
+        !reduceWeatherMotion && this==FULL && tilePixels>=28f
 }
 enum class ThermalReport { PLATFORM_STATUS, UNAVAILABLE, STALE_SAMPLE }
 data class ThermalVisuals(val tier:CosmeticTier,val report:ThermalReport,val rawStatus:Int?)

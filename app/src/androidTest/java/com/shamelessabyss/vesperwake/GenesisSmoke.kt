@@ -747,6 +747,30 @@ class GenesisSmoke : Instrumentation() {
     private fun openControls() {
         touch("Info"); target("Field diagnostics"); dialogAction("Controls"); target("Mobile controls")
     }
+    private fun verifyWeatherMotionPreference() {
+        val isQemu=android.os.ParcelFileDescriptor.AutoCloseInputStream(
+            uiAutomation.executeShellCommand("getprop ro.kernel.qemu")).use { it.readBytes().decodeToString().trim()=="1" }
+        check(BuildConfig.DEBUG && isQemu &&
+            targetContext.getSharedPreferences("vesper_controls_v1",Context.MODE_PRIVATE).all.isEmpty() &&
+            checkNotNull(targetContext.filesDir.list()).none { name ->
+                com.shamelessabyss.vesperwake.core.WorldSlot.entries.any { name.startsWith(it.basename) }
+            }) { "Fresh disposable DEBUG Android required" }
+        val label="Reduce weather motion"
+        launch(); button("Jump"); openControls()
+        check(!settingsRow(label).isChecked)
+        assertOption(label,true)
+        dialogAction("Apply"); button("Jump")
+        val old=checkNotNull(resumed)
+        runOnMainSync { old.recreate() }
+        repeat(60) { if(resumed===old || resumed==null) SystemClock.sleep(100) }
+        check(resumed!==old && resumed!=null)
+        button("Jump"); openControls()
+        assertOption(label,false)
+        dialogAction("Defaults"); button("Jump"); openControls()
+        check(!settingsRow(label).isChecked)
+        dismissDialog("Mobile controls","Jump")
+    }
+
     private fun verifyOptionalInput() {
         launch(); button("Jump")
         openControls()
@@ -2325,6 +2349,11 @@ class GenesisSmoke : Instrumentation() {
                 dialogAction("Keep a Spark")
                 val guide=scrollDialogTo("a net gain of 1").text.toString()
                 check(guide.contains("2 Earth into 1 Stone") && guide.contains("1 carried Lumen"))
+                dialogAction("Return to journal"); target("Field journal")
+                dialogAction("Save a Copy")
+                val exportGuide=scrollDialogTo("last committed save").text.toString()
+                check(exportGuide.contains("Manage, then Worlds") && exportGuide.contains("Light Kept"))
+                check(find("Choose file")==null)
                 dialogAction("Return to journal"); dismissDialog("Field journal","Jump")
                 result.putString("stream","\nMATERIAL_NAVIGATION_SMOKE_PASS\n")
                 finish(Activity.RESULT_OK,result); return
@@ -2342,6 +2371,11 @@ class GenesisSmoke : Instrumentation() {
             if(scenario=="packEquip") {
                 verifyPackEquip()
                 result.putString("stream","\nPACK_EQUIP_SMOKE_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="weatherMotionPreference") {
+                verifyWeatherMotionPreference()
+                result.putString("stream","\nWEATHER_MOTION_PREFERENCE_SMOKE_PASS\n")
                 finish(Activity.RESULT_OK,result); return
             }
             if(scenario=="portableDocumentContract") {

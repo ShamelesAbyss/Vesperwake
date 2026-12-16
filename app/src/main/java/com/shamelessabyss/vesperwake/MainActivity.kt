@@ -176,7 +176,7 @@ class MainActivity : Activity() {
                 }
             Panel.JOURNAL -> {
                 val owner=field
-                val notes=listOf(WorkshopJournal.page)+owner.journal()
+                val notes=listOf(WorkshopJournal.page,ExpeditionJournal.saveCopy)+owner.journal()
                 val includeScaffold=owner.hasFirstLightScaffold
                 val names=buildList {
                     add(FIRST_SHIFT_TITLE)
@@ -1849,7 +1849,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             }
         }
         val wetLampTiles=visibleRainLamps.read(g,raster,oreAppearance,rasterIndex,left,top,a.cols,
-            quality.tier==CosmeticTier.FULL && a.unit>=28f)
+            quality.tier.wetLampAccent(controlProfile.reduceWeatherMotion,a.unit))
         val sx=floor(g.x).toInt(); val sy=floor(g.y).toInt()
         if(surveyTerrain!=g.terrainEpoch || ((surveyX!=sx || surveyY!=sy) && g.clockTicks-surveyTick>=12)) {
             surveyLine=g.surveyLine(sx,sy)
@@ -2183,11 +2183,14 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             getLocationOnScreen(steppeProbeOrigin)
             steppeProbe.set(SteppeDrawProbe(cx,cy,u,mx,my,steppeProbeOrigin[0],steppeProbeOrigin[1],steppeSeen))
         }
-        if (p.weather == Weather.RAIN) {
+        val weatherMotionReduced=controlProfile.reduceWeatherMotion
+        val cosmeticTier=quality.tier
+        val rainStreaks=cosmeticTier.rainStreaks(weatherMotionReduced)
+        if (p.weather == Weather.RAIN && rainStreaks>0) {
             paint.color=0x668cbbde
             val h=max(1,height); val w=max(1,width)
             val shift=(p.clockTicks%1800).toInt()
-            repeat(quality.tier.rain) { i ->
+            repeat(rainStreaks) { i ->
                 val rx=((i*109+shift*2)%w).toFloat()
                 val ry=((i*173+shift*11)%h).toFloat()
                 val tx=floor(cx+(rx-mx)/u).toInt()
@@ -2197,7 +2200,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             }
         }
         // Retain natural crystal marks and draw fitted lamps only for installed tiles from the worker.
-        val wetLampArt=quality.tier==CosmeticTier.FULL && u>=28f
+        val wetLampArt=cosmeticTier.wetLampAccent(weatherMotionReduced,u)
         for(vein in 0 until p.index.oreCount) {
             val i=p.index.oreIndex(vein)
             if(p.oreAppearance[i]==OreVisibility.HIDDEN) continue

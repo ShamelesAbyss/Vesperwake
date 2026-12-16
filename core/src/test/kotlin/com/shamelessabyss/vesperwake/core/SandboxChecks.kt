@@ -80,6 +80,7 @@ fun main() {
     checkEchoDistinctProbes()
     checkVisualThermals()
     checkThermalSessionReplay()
+    checkWeatherMotion()
     checkFieldLandmarks()
     checkMirrorMoths()
     checkInstalledLampFastPath()
