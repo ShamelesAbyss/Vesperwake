@@ -32,6 +32,8 @@ fun checkMoonwake() {
         check(abs(MoonwakeSynthesis.signal(cue,0.0)-MoonwakeSynthesis.signal(cue,4.0))<1e-10)
         val digest=MessageDigest.getInstance("SHA-256").digest(a).joinToString("") { "%02x".format(it.toInt() and 255) }
         check(hashes.add(digest))
-        println("Moonwake ${cue.name}: peak=$peak, stable PCM SHA-256 $digest")
+        val pcm=MessageDigest.getInstance("SHA-256").digest(a.copyOfRange(44,a.size))
+            .joinToString("") { "%02x".format(it.toInt() and 255) }
+        println("Moonwake ${cue.name}: peak=$peak, WAV SHA-256 $digest; PCM payload SHA-256 $pcm")
     }
 }

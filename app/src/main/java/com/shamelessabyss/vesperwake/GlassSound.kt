@@ -7,11 +7,11 @@ import android.media.AudioManager
 import android.media.SoundPool
 import android.os.Handler
 import android.os.Looper
+import com.shamelessabyss.vesperwake.core.AtomicCueCache
 import com.shamelessabyss.vesperwake.core.ChimeSynthesis
 import com.shamelessabyss.vesperwake.core.GlassCue
 import com.shamelessabyss.vesperwake.core.Moonwake
 import com.shamelessabyss.vesperwake.core.MoonwakeSynthesis
-import java.io.File
 import java.util.concurrent.Executors
 
 /** Optional local effects and one quiet background stream. All state mutations are on main. */
@@ -52,7 +52,7 @@ internal class GlassSound(context:Context) {
         io.execute {
             for(cue in GlassCue.entries) {
                 val file=runCatching {
-                    File(cache,"vesper-glass-v1-${cue.name}.wav").also { it.writeBytes(ChimeSynthesis.encode(cue)) }
+                    AtomicCueCache.publish(cache.toPath(),"vesper-glass-v1-${cue.name}.wav",ChimeSynthesis.encode(cue)).toFile()
                 }.getOrNull() ?: continue
                 handler.post { if(!closed) effects[cue.ordinal]=pool.load(file.path,1) }
             }
@@ -135,9 +135,7 @@ internal class GlassSound(context:Context) {
             io.execute {
                 val newFile=runCatching {
                     // Two bounded original generated loops. Units never leave the process.
-                    File(cache,"vesper-moonwake-v1-${cue.name}.wav").also {
-                        it.writeBytes(MoonwakeSynthesis.encode(cue))
-                    }
+                    AtomicCueCache.publish(cache.toPath(),"vesper-moonwake-v1-${cue.name}.wav",MoonwakeSynthesis.encode(cue)).toFile()
                 }.getOrNull()
                 handler.post {
                     if(closed) return@post
