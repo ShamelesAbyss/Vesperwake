@@ -15,10 +15,13 @@ case "$geometry" in
 esac
 adb shell wm size "$screen"
 adb shell wm density "$density"
-# A documented Quickstep ANR covered the app on the software runner. Real game ANRs still fail below.
-adb shell settings put global hide_error_dialogs 1
-trap 'adb shell wm size reset || true; adb shell wm density reset || true; adb shell settings delete global hide_error_dialogs || true' EXIT
-sleep 4
+# Quickstep's widget ANR blocked focus on this disposable emulator. Use the real Settings
+# activity as the background task for the pause/reopen test and stop only the launcher.
+# Do not suppress game ANRs or bypass input dispatch.
+adb shell am start -W -a android.settings.SETTINGS
+adb shell am force-stop com.android.launcher3
+trap 'adb shell wm size reset || true; adb shell wm density reset || true' EXIT
+sleep 3
 if ! timeout 150s adb shell am instrument -w -r -e geometry "$geometry" "$pkg.test/$pkg.GenesisSmoke" | tee evidence/instrumentation.txt \
   || ! grep -q 'GENESIS_SMOKE_PASS' evidence/instrumentation.txt \
   || ! grep -q 'INSTRUMENTATION_CODE: -1' evidence/instrumentation.txt; then
