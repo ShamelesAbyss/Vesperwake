@@ -44,3 +44,27 @@ The host mined actual seed-6 Moss and Earth, checking in-progress and
 duplicate actions, exact ages, scope and bounds, and byte-neutral reads.
 The package includes a detached four-material Canvas proof, compiled
 but not yet run on Android.
+
+### Moonstitch on built camp roofs
+
+The Trail Camp painter reuses a single path for a cool roof stitch. The
+current scene daylight value blends the stitch from clear at twilight to
+opaque at night; the result stays inside the existing roof. Close views
+only, with compact and lower thermal detail skipped. This is a painted
+material cue: it does not emit light, suggest danger is absent, or change
+weather, input, stock, construction or shelter.
+
+The exact-source host proof checks 1,000 twilight increments, the smooth
+transition bound, finite input and the inside-roof geometric envelope:
+
+```sh
+kotlinc -jvm-target 17 -classpath "$ANDROID_SDK_ROOT/platforms/android-35/android.jar" \
+    app/src/main/java/com/shamelessabyss/vesperwake/TrailCampPainter.kt \
+    tests/host/CampRidgeCheck.kt -include-runtime -d /tmp/vesper-camp-ridge.jar
+java -cp "/tmp/vesper-camp-ridge.jar:$ANDROID_SDK_ROOT/platforms/android-35/android.jar" \
+    com.shamelessabyss.vesperwake.CampRidgeCheckKt
+```
+
+It executes math, not Android graphics. The separate detached Android bitmap
+proof checks daylight, low detail, silhouette bounds and absence of false
+lamp colors. That device proof compiled but was not executed.

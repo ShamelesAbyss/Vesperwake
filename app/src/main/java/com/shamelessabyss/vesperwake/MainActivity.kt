@@ -2881,7 +2881,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         for(camp in p.camps) {
             val x=mx+(camp.x-cx).toFloat()*u
             val y=my+(camp.y-cy).toFloat()*u
-            trailCampPainter.draw(c,x,y,u)
+            trailCampPainter.draw(c,x,y,u,daylight.toFloat(),cosmeticTier==CosmeticTier.FULL)
         }
         p.seamFace?.let { face ->
             val x=mx+(face.x-cx).toFloat()*u; val y=my+(face.y-cy).toFloat()*u
