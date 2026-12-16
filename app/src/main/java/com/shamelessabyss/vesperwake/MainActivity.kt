@@ -1459,6 +1459,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val twoLights=TwoLightsChallenge()
     private val lightKept=LightKept()
     private val mothShelterSurvey=MothShelterSurvey()
+    private val vitrialRoad=VitrialRoad()
+    @Volatile private var vitrialRoadPage:JournalPage?=null
     @Volatile private var mothShelterPage:JournalPage?=null
     private var lightKeptPhase=LightKept.Phase.SEEK_PERCH
     @Volatile private var lightKeptPage:JournalPage?=null
@@ -1599,7 +1601,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val bearing=frame?.surveyLine?.let { "Your lamp reveals natural lumen at ${it.oreX}, ${it.oreY}." }
         return FieldJournal.pages(SurveyFacts(frame?.upgraded==true,placedLampThisVisit,bearing)) +
             (frame?.twoLights ?: TwoLightsChallenge.initialPage) +
-            listOfNotNull(MechanicsJournal.insert(frame?.bell,frame?.landmark,placedLampThisVisit),witnessedCover,lightKeptPage,mothShelterPage)
+            listOfNotNull(MechanicsJournal.insert(frame?.bell,frame?.landmark,placedLampThisVisit),witnessedCover,lightKeptPage,mothShelterPage,vitrialRoadPage)
     }
     fun requestTrailmark(id:Int) {
         if(!viewportPlaying) return
@@ -2070,7 +2072,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             val scoreX=floor(g.x).toInt()
             val weatherHere=g.weatherAt(scoreX)
             val sheltered=weatherHere==Weather.RAIN && rainShelter.sheltered(g,scoreX,floor(g.y).toInt())
-            rainScoreStability.observe(g.clockTicks,Moonwake.atColumn(g.dayPhase,weatherHere,scoreX,sheltered))
+            val proposedScore=Moonwake.atColumn(g.dayPhase,weatherHere,scoreX,sheltered)
+            val admittedScore=rainScoreStability.observe(g.clockTicks,proposedScore)
+            vitrialRoad.observe(g,proposedScore,admittedScore)
+            val roadPage=vitrialRoad.page
+            if(vitrialRoadPage!==roadPage) vitrialRoadPage=roadPage
             time += PERIOD
         }
         if(BuildConfig.DEBUG && !gate.open && resumePending && g.clockTicks>tickBefore) {

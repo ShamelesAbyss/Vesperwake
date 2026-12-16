@@ -81,6 +81,7 @@ fun main() {
     checkShelterScoreStability()
     checkNightBiomeScore()
     checkNaturalVitrialNightHandoff()
+    checkVitrialRoad()
     checkFieldJournal()
     checkBiomeSkyline()
     checkCaveFrontier()

@@ -48,3 +48,10 @@ crosses each direction. The sound proposal changes at the exact boundary;
 the admitted cue changes only after 24 completed ticks on that side. These
 checks establish simulation timing and the unchanged save, not audio output
 on Android.
+
+A real clear-night trip that settles into the Steppe cue and then settles
+back into the Fen cue earns the **Vitrial Road** Journal page during that
+play session. It records observed travel and terrain, not whether a person
+heard the score. Muting is not a penalty or a requirement. An unfinished
+attempt resets on rain, daylight, a missing observed tick, or world
+replacement. The route grants no item and does not change the save format.
