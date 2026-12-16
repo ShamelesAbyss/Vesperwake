@@ -11,13 +11,16 @@ import android.widget.ScrollView
 import android.widget.TextView
 import androidx.core.view.ViewCompat
 import com.shamelessabyss.vesperwake.core.MaterialInspection
+import com.shamelessabyss.vesperwake.core.Tile
 
 /** One native dialog owns both inspector pages; the footer stays visible while content scrolls. */
 internal fun materialInspectorDialog(
     context:Context,
     cards:List<MaterialInspection.Card>?,
     owns:(DialogInterface)->Boolean,
-    returnToPack:()->Unit
+    returnToPack:()->Unit,
+    startOn:Tile?=null,
+    chooseTracking:((MaterialInspection.Card)->Unit)?=null
 ):AlertDialog {
     val builder=AlertDialog.Builder(context,R.style.VesperFieldworkDialog)
     val viewContext=builder.context
@@ -71,11 +74,15 @@ internal fun materialInspectorDialog(
     fun detail(card:MaterialInspection.Card,index:Int,keyboard:Boolean) {
         val token=++pageToken
         val back=button("Back to materials")
-        val body=materialInspectionContents(viewContext,card,back)
+        val track=if(card.links.isNotEmpty() && chooseTracking!=null)
+            button("Choose a recipe to track").apply {
+                setOnClickListener { if(token==pageToken && owns(dialog)) chooseTracking(card) }
+            } else null
+        val body=materialInspectionContents(viewContext,card,back,track)
         back.setOnClickListener {
             if(token==pageToken && owns(dialog)) showIndex(index,back.isFocused && !back.isInTouchMode)
         }
-        show("Material details",body,listOf(back),if(keyboard) 0 else null,
+        show("Material details",body,listOfNotNull(back,track),if(keyboard) 0 else null,
             inspectionMaterialName(card.tile)+" material information")
     }
     showIndex={ previous,keyboard ->
@@ -100,7 +107,9 @@ internal fun materialInspectorDialog(
         show("Material index",body,items,if(keyboard) previous else null,
             if(previous==null) null else "Material choices")
     }
-    showIndex(null,false)
+    val available=cards.orEmpty()
+    val first=available.indexOfFirst { it.tile==startOn }
+    if(first<0) showIndex(null,false) else detail(available[first],first,false)
     dialog.setOnShowListener {
         if(owns(dialog)) {
             wireFocus()

@@ -216,14 +216,37 @@ class MainActivity : Activity() {
     }
     private fun backpackCatalog()=BackpackCatalog.fromStock(stock.earth,stock.moss,stock.stone,stock.lumen,stock.pick)
 
-    private fun showMaterialIndex(owner:Field,cards:List<MaterialInspection.Card>?) {
+    private fun showMaterialIndex(owner:Field,cards:List<MaterialInspection.Card>?,startOn:Tile?=null) {
         val inspector=materialInspectorDialog(this,cards,
             owns={ origin -> owner===field && ownsModal(origin) },
-            returnToPack={ showPanel(Panel.BACKPACK) })
+            returnToPack={ showPanel(Panel.BACKPACK) },
+            startOn=startOn,chooseTracking={ card -> showMaterialRecipeTracking(owner,card.tile) })
         // Index and details share this exact owner. Recreate returns to the Field Pack.
         dialog?.setOnDismissListener(null); dialog?.dismiss()
         presentModal(inspector,Panel.BACKPACK)
         if(ownsModal(inspector)) FieldworkSkin.decorateShown(inspector)
+    }
+
+    private fun showMaterialRecipeTracking(owner:Field,tile:Tile) {
+        if(owner!==field) return
+        val related=owner.materialCards()?.firstOrNull { it.tile==tile }?.links?.map { it.formula.plan }.orEmpty()
+        if(related.isEmpty()) return
+        val back={ if(owner===field) showMaterialIndex(owner,owner.materialCards(),tile) }
+        val chooser=recipeTrackingDialog(this,trackedRecipe,
+            owns={ origin -> owner===field && ownsModal(origin) },
+            apply={ plan ->
+                if(plan!=null && plan in related && owner===field) {
+                    trackedRecipe=plan
+                    showPanel(Panel.BACKPACK)
+                }
+            },cancel=back,related=related)
+        chooser.setOnCancelListener {
+            if(!isDestroyed && !isFinishing && owner===field && dialog===chooser) back()
+        }
+        dialog?.setOnDismissListener(null); dialog?.dismiss()
+        presentModal(chooser,Panel.BACKPACK)
+        chooser.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled=false
+        if(ownsModal(chooser)) FieldworkSkin.decorateShown(chooser)
     }
 
     private fun showRecipeTracking() {

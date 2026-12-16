@@ -79,3 +79,10 @@ The host simulation test uses naturally earned Moss and Press Stone, tries an un
 without changing any save bytes, commits a valid site exactly once and checks v3 save round-trip.
 The native code includes a compact large-font probe for the two stock states; no physical fold or
 Android input claim is implied by compiling it.
+
+### Material-to-recipe navigation
+
+A material detail can open a filtered tracking chooser. It uses catalog recipe identities, showing
+Kindle once where Lumen is both consumed and produced. The chooser changes nothing until confirmed;
+Back returns to the same material. Tracking does not reserve ingredients, equip a tool or craft.
+The ordinary Workshop chooser keeps all recipes and its clear-tracker option.

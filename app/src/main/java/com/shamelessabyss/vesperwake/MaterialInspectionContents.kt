@@ -13,7 +13,8 @@ import com.shamelessabyss.vesperwake.core.Tile
 internal fun inspectionMaterialName(t:Tile):String=t.name.lowercase().replaceFirstChar{it.uppercase()}
 
 /** Read-only rows with one link per recipe, even when a material appears on both sides. */
-internal fun materialInspectionContents(context:Context,card:MaterialInspection.Card,back:Button?=null):ScrollView {
+internal fun materialInspectionContents(context:Context,card:MaterialInspection.Card,
+                                        back:Button?=null,track:Button?=null):ScrollView {
     fun dp(n:Int)=(context.resources.displayMetrics.density*n+.5f).toInt()
     val inner=LinearLayout(context).apply {
         orientation=LinearLayout.VERTICAL
@@ -59,6 +60,10 @@ internal fun materialInspectionContents(context:Context,card:MaterialInspection.
             }
         }
         line(detail.joinToString("\n"))
+    }
+    if(track!=null) {
+        line("Tracking does not reserve or spend materials.")
+        inner.addView(track,LinearLayout.LayoutParams(-1,-2))
     }
     return ScrollView(context).apply { addView(inner) }
 }

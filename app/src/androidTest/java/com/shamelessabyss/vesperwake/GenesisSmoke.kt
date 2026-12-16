@@ -352,6 +352,26 @@ class GenesisSmoke : Instrumentation() {
         val last=decoded(fileName)
         error("No matching $why in $fileName; last decoded seed=${last?.world?.seed}, x=${last?.world?.x}, tick=${last?.world?.clockTicks}, size=${last?.bytes?.size}")
     }
+    private fun scrollDialogTo(label:String):AccessibilityNodeInfo {
+        repeat(10) {
+            find(label)?.let { return it }
+            val root=uiAutomation.rootInActiveWindow
+            val nodes=ArrayDeque<AccessibilityNodeInfo>()
+            if(root?.packageName?.toString()==targetContext.packageName) nodes.add(root)
+            var count=0
+            while(nodes.isNotEmpty() && count++<384) {
+                val node=nodes.removeFirst()
+                if(node.isVisibleToUser && node.className?.toString()==android.widget.ScrollView::class.java.name &&
+                    node.actionList.any { it.id==AccessibilityNodeInfo.ACTION_SCROLL_FORWARD }) {
+                    check(node.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD))
+                    break
+                }
+                for(i in 0 until node.childCount.coerceAtMost(48)) node.getChild(i)?.let { nodes.add(it) }
+            }
+            SystemClock.sleep(155)
+        }
+        error("No visible scrollable dialog item: $label")
+    }
     private fun dialogAction(label:String) {
         var item:AccessibilityNodeInfo?=target(label)
         repeat(4) {
@@ -2005,8 +2025,23 @@ class GenesisSmoke : Instrumentation() {
             remainsPaused("Material details")
             dialogAction("Back to materials"); target("Material index")
             remainsPaused("Back to materials")
-            dialogAction("Return to Field Pack"); target("Survey stock")
-            target("No materials carried")
+            dialogAction("Lumen · 0 carried"); target("Material details")
+            fun related() {
+                scrollDialogTo("Choose a recipe to track")
+                dialogAction("Choose a recipe to track"); target("Related recipes")
+                check(!target("Track recipe").isEnabled)
+                check(find("Press Stone")==null && find("Mossbound Pick")==null)
+                dialogAction("Kindle Lumen")
+                check(target("Track recipe").isEnabled)
+                remainsPaused("Unconfirmed related recipe")
+            }
+            related()
+            dialogAction("Back to material")
+            target("Material details"); target("0 carried")
+            remainsPaused("Return to the same material")
+            related()
+            dialogAction("Track recipe"); target("Survey stock"); target("Tracking: Kindle Lumen")
+            scrollDialogTo("No materials carried")
             remainsPaused("Return to Field Pack")
             dismissDialog("Field Pack","Jump")
             val deadline=SystemClock.uptimeMillis()+5_000L
@@ -2208,28 +2243,8 @@ class GenesisSmoke : Instrumentation() {
         workshop()
         val receipt=target("Last craft: Press Stone").text.toString()
         check(receipt=="Last craft: Press Stone\nSpent $cost Earth\nMade $batch Stone")
-        fun scrollTo(label:String):AccessibilityNodeInfo {
-            repeat(10) {
-                find(label)?.let { return it }
-                val root=uiAutomation.rootInActiveWindow
-                val nodes=ArrayDeque<AccessibilityNodeInfo>()
-                if(root?.packageName?.toString()==targetContext.packageName) nodes.add(root)
-                var count=0
-                while(nodes.isNotEmpty() && count++<384) {
-                    val node=nodes.removeFirst()
-                    if(node.isVisibleToUser && node.className?.toString()==android.widget.ScrollView::class.java.name &&
-                        node.actionList.any { it.id==AccessibilityNodeInfo.ACTION_SCROLL_FORWARD }) {
-                        check(node.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD))
-                        break
-                    }
-                    for(i in 0 until node.childCount.coerceAtMost(48)) node.getChild(i)?.let { nodes.add(it) }
-                }
-                SystemClock.sleep(155)
-            }
-            error("No visible Workshop result: $label")
-        }
-        val unavailable=scrollTo("Earth 0/2").text.toString()
-        check(unavailable.contains("Missing 2 Earth") && !scrollTo("Craft Press Stone").isEnabled)
+        val unavailable=scrollDialogTo("Earth 0/2").text.toString()
+        check(unavailable.contains("Missing 2 Earth") && !scrollDialogTo("Craft Press Stone").isEnabled)
         capture(if(batch==1)"genesis-earned-craft.png" else "genesis-earned-batch.png")
         dismissDialog("Workshop","Jump")
         runOnMainSync { check(checkNotNull(resumed).moveTaskToBack(true)) }
