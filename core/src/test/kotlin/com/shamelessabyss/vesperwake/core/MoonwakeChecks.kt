@@ -15,6 +15,9 @@ fun checkMoonwake() {
     check(Moonwake.from(.55,Weather.CLEAR)==Moonwake.CLEAR_NIGHT)
     check(Moonwake.from(.93,Weather.CLEAR)==Moonwake.QUIET)
     check(Moonwake.from(.75,Weather.RAIN)==Moonwake.RAIN)
+    check(Moonwake.from(.75,Weather.RAIN,true)==Moonwake.UNDER_STONE)
+    check(Moonwake.from(.08,Weather.RAIN,true)==Moonwake.UNDER_STONE)
+    check(Moonwake.from(.75,Weather.CLEAR,true)==Moonwake.CLEAR_NIGHT)
     check(runCatching { MoonwakeSynthesis.encode(Moonwake.QUIET) }.isFailure)
     val hashes = mutableSetOf<String>()
     for(cue in Moonwake.entries.filter { it!=Moonwake.QUIET }) {

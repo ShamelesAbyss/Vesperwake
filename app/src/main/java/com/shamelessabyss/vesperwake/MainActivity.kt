@@ -1431,6 +1431,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     }
     private var reaction=EncounterEvent.NONE
     private var lastScore=Moonwake.QUIET
+    private val rainShelter=RainShelterProbe()
     private val skyline=SkylinePainter()
     private val moon=MoonCrescentPainter()
     private val rainfront=RainfrontShadePainter()
@@ -2115,7 +2116,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             moths=MirrorMoths.nearby(g)
             mothTick=g.clockTicks; mothTerrain=g.terrainEpoch
         }
-        val mood=Moonwake.from(phase,weather)
+        val shelteredRain=weather==Weather.RAIN &&
+            if(rasterIndex.hasSkyEvidence && sx-left in 0 until a.cols && sy-top in 0 until a.rows)
+                !rasterIndex.rainReachesFromSky(sx-left,sy-top)
+            else rainShelter.sheltered(g,sx,sy)
+        val mood=Moonwake.from(phase,weather,shelteredRain)
         if(mood!=lastScore) { lastScore=mood; post { score(mood) } }
         val commit=buildCommitNotice
         if(commit!=null && (!canShowBuildCommit(commit.edit) || g.clockTicks>=commit.expiresAt))
