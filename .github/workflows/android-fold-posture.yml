@@ -71,7 +71,9 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libpulse0
           ldd "$ANDROID_HOME/emulator/qemu/linux-x86_64/qemu-system-x86_64" | tee evidence/fold/qemu-linkage.txt
-          if grep -Fq 'not found' evidence/fold/qemu-linkage.txt; then exit 1; fi
+          # This ldd invocation does not inherit the SDK launcher's bundled Qt/NDK paths.
+          # Only gate the system libpulse dependency that actually failed through the launcher.
+          if grep -Eq 'libpulse\.so\.0.*not found' evidence/fold/qemu-linkage.txt; then exit 1; fi
       - name: Launch the verified Pixel Fold AVD directly
         run: bash tools/run_fold_emulator.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
