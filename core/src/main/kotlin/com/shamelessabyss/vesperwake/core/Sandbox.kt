@@ -73,11 +73,12 @@ class Sandbox(val seed: Long) {
         val episode = clockTicks / WEATHER_TICKS
         val mixed = (episode xor (episode ushr 32)).toInt()
         val region = Math.floorDiv(column, 96)
-        return if (hash(region, mixed, 0x57454154) % 5 < 2) Weather.RAIN else Weather.CLEAR
+        return if (RegionClimate.at(column).rainForRoll(hash(region, mixed, 0x57454154) % 5)) Weather.RAIN else Weather.CLEAR
     }
     private fun regrowMossInRain() {
         val center = floor(x).toInt()
         for (column in center - 12..center + 12) {
+            if(!RegionClimate.at(column).isGrowthTick(clockTicks)) continue
             val top = surface(column)
             val key = key(column, top)
             if (edits[key] != Tile.AIR || tile(column, top + 1) != Tile.EARTH || weatherAt(column) != Weather.RAIN) continue

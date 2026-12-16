@@ -132,7 +132,8 @@ private data class Frame(val area: Area, val left: Int, val top: Int, val cells:
                          val time: Long, val earth: Int, val lumen: Int, val moss: Int, val stone: Int, val recovery: Boolean,
                          val clockTicks: Long, val day: Double, val weather: Weather,
                          val animals: List<Sighting>, val reach: ListeningReach?,
-                         val upgraded: Boolean, val target: Dig?, val progress: Float)
+                         val upgraded: Boolean, val target: Dig?, val progress: Float,
+                         val lights: LightField?, val biome: Biome)
 
 private class Field(context: Context, private val chime:(GlassCue)->Unit) : View(context) {
     private val thread = ScheduledThreadPoolExecutor(1).also { it.removeOnCancelPolicy = true }
@@ -165,7 +166,10 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit) : View
     private val form = Path()
     private val artwork = FieldArt()
     private var playerFacesLeft = false
-    private val light = RadialGradient(0f, 0f, 2f, intArrayOf(0x99d48aff.toInt(), 0x24a960d9, 0x00a960d9), null, Shader.TileMode.CLAMP)
+    private var lit:LightField?=null
+    private var lastLight=Long.MIN_VALUE
+    private var skyBiome:Biome?=null
+    private val gleams=IntArray(9) { l -> (l*17 shl 24) or 0x9b5ce9 }
     private var sky: Shader? = null
     private val scale = resources.displayMetrics.density
     private val colors = intArrayOf(0, 0xff437e70.toInt(), 0xff4c3255.toInt(), 0xff27233f.toInt(), 0xff472f62.toInt(), 0xff17112a.toInt())
@@ -307,27 +311,34 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit) : View
         if (lastReach == Long.MIN_VALUE || g.clockTicks-lastReach>=60 || changed) {
             reach=g.listeningReach(floor(g.x).toInt(),floor(g.y).toInt()); lastReach=g.clockTicks
         }
+        if(lastLight==Long.MIN_VALUE || g.clockTicks-lastLight>=8 || changed || oldEpoch!=g.terrainEpoch) {
+            lit=CaveLight.sample(g,left,top,a.cols,a.rows); lastLight=g.clockTicks
+        }
         val dig=mining.get()
         val required=if(dig==null) 0 else g.requiredMiningTicks(g.tile(dig.x,dig.y))
         latest = Frame(a,left,top,raster,x0,y0,g.x,g.y,time,g.count(Tile.EARTH),g.count(Tile.LUMEN),g.count(Tile.MOSS),g.count(Tile.STONE),recovery,g.clockTicks,g.dayPhase,g.weatherAt(floor(g.x).toInt()),animals,reach,g.ownsMossboundPick,dig,
-            if(required>0) g.miningProgress.toFloat()/required else 0f)
+            if(required>0) g.miningProgress.toFloat()/required else 0f,lit,RegionClimate.at(floor(g.x).toInt()))
     }
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         if (w <= 0 || h <= 0) return
         // The wider display reveals more world instead of enlarging the player.
         val unit = max(20f * scale, max(w/70f, h/50f))
         area = Area(ceil(w/unit).toInt()+4, ceil(h/unit).toInt()+4, unit)
-        sky = LinearGradient(0f,0f,0f,h.toFloat(),0xff0b0921.toInt(),0xff61466b.toInt(),Shader.TileMode.CLAMP)
+        skyBiome=null
     }
     private fun blend(p: Frame) = ((System.nanoTime()-p.time).toDouble()/PERIOD).coerceIn(0.0,1.0)
 
     override fun onDraw(c: Canvas) {
         super.onDraw(c)
         if (active) postInvalidateOnAnimation()
+        val p = latest ?: return
+        if(skyBiome!=p.biome || sky==null) {
+            skyBiome=p.biome
+            sky=LinearGradient(0f,0f,0f,height.toFloat().coerceAtLeast(1f),p.biome.topColor,p.biome.horizon,Shader.TileMode.CLAMP)
+        }
         paint.shader = sky
         c.drawRect(0f,0f,width.toFloat(),height.toFloat(),paint)
         paint.shader = null
-        val p = latest ?: return
         val daylight = ((sin(2.0*PI*p.day)+1.0)*.5)
         c.drawColor(((25.0+96.0*(1.0-daylight)).toInt() shl 24) or 0x0a071d)
         val t = blend(p)
@@ -349,13 +360,29 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit) : View
             form.lineTo(width.toFloat(),height.toFloat()); form.close(); c.drawPath(form,paint)
         }
         for(i in p.cells.indices) {
-            val tile=p.cells[i]; if(tile==0) continue
+            val tile=p.cells[i]
+            val wx=p.left+i%p.area.cols; val wy=p.top+i/p.area.cols
+            val intensity=p.lights?.at(wx,wy) ?: 0
             val tx=mx+(p.left+i%p.area.cols-cx).toFloat()*u
             val ty=my+(p.top+i/p.area.cols-cy).toFloat()*u
+            if(tile==0) {
+                if(wy>13) {
+                    paint.color=0xc0161029.toInt()
+                    c.drawRect(tx,ty,tx+u+1,ty+u+1,paint)
+                }
+                if(intensity>0 && wy>3) {
+                    paint.color=gleams[intensity]
+                    c.drawRect(tx,ty,tx+u+1,ty+u+1,paint)
+                }
+                continue
+            }
             paint.color=colors[tile]
             c.drawRect(tx,ty,tx+u+1,ty+u+1,paint)
-            artwork.tileDetails(c,p.left+i%p.area.cols,p.top+i/p.area.cols,tile,tx,ty,u,
-                i<p.area.cols || p.cells[i-p.area.cols]==0)
+            artwork.tileDetails(c,wx,wy,tile,tx,ty,u,i<p.area.cols || p.cells[i-p.area.cols]==0)
+            if(intensity>0) {
+                paint.color=gleams[intensity]
+                c.drawRect(tx,ty,tx+u+1,ty+u+1,paint)
+            }
         }
         if (p.weather == Weather.RAIN) {
             paint.color=0x668cbbde
@@ -374,13 +401,12 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit) : View
                 }
             }
         }
-        // Crystals light nearby tiles with a reusable gradient; placing one changes the scene.
+        // Fluorescent veins mark actual sources, while propagation is from the simulation snapshot.
         for(i in p.cells.indices) {
             if(p.cells[i]!=Tile.LUMEN.ordinal) continue
             val tx=mx+(p.left+i%p.area.cols+.5-cx).toFloat()*u
             val ty=my+(p.top+i/p.area.cols+.5-cy).toFloat()*u
-            c.save(); c.translate(tx,ty); c.scale(u,u); paint.shader=light
-            c.drawCircle(0f,0f,2f,paint); paint.shader=null
+            c.save(); c.translate(tx,ty); c.scale(u,u)
             paint.color=0xffe4a3ff.toInt()
             form.rewind(); form.moveTo(0f,-.39f); form.lineTo(.22f,.01f); form.lineTo(-.10f,.34f); form.lineTo(-.24f,-.04f); form.close()
             c.drawPath(form,paint); c.restore()
@@ -417,7 +443,8 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit) : View
         val modeLabel = when(mode) { Tile.AIR -> if(p.upgraded) "Pick equipped" else "Hold to mine"; Tile.LUMEN -> "Build light"; Tile.STONE -> "Build stone"; else -> "Build earth" }
         c.drawText("Vesperwake · Earth ${p.earth} · Lumen ${p.lumen}",10*scale,20*scale,paint)
         c.drawText(if(p.recovery) "Save unavailable. Existing file kept." else "$modeLabel · Moss ${p.moss} · Stone ${p.stone} · ${if (p.weather==Weather.RAIN) "Rain" else "Clear"}",10*scale,40*scale,paint)
-        p.reach?.let { c.drawText("Listening Reaches · lumen " + if(it.lightX < p.x) "west" else "east",10*scale,60*scale,paint) }
+        p.reach?.let { c.drawText("Listening Reaches · lumen " + if(it.lightX < p.x) "west" else "east",10*scale,80*scale,paint) }
+        c.drawText(if(p.biome==Biome.LANTERNFEN) "Lanternfen" else "Vitrial Steppe",10*scale,60*scale,paint)
     }
     private fun aim(e:MotionEvent,index:Int):Dig? {
         val p=latest ?: return null
