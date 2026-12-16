@@ -149,3 +149,12 @@ and refused a standard package presented as side-by-side. The
 [raw distribution checks](evidence/genesis/closeout/distribution-boundaries.txt)
 are executable via `tools/test_android_distribution_boundaries.py`.
 No install, owner key access, new signer, or release was involved.
+
+### Build-variant guard exercised
+
+On the same unmerged release configuration, Gradle's actual task graph
+listed release and debug for the standard build. With Genesis preview
+selected, it listed debug but no release task. The three combinations of
+two optional flags (Genesis preview plus probe, Genesis preview plus WSI,
+probe plus WSI) were rejected before a variant could build. This is a
+branch-local configuration check, not an NDK, GPU, device or signer run.
