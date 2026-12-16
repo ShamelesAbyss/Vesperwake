@@ -113,3 +113,24 @@ gates; app execution remains a separate requirement.
 A separate host regression verifies two adjacent natural Lanternfen columns
 at -1 and 0: at tick 1800, only the newly rainy column regrows. A reopened
 world reaches byte-for-byte identical state and does not generate inventory.
+
+### Follow-up evidence: control rearming and the Lumen launcher
+
+At exact source `0d315cdda0d1ca59559131899b02253bc2836225`, the local
+debug build, instrumentation APK build, and lint passed again (47 tasks
+executed, 45 up to date). The debug APK SHA-256 is
+`6ce0008ddee39ac16dbd7d597383c395ce9a055789109b38db9aba1c362bbf0b`;
+the matching instrumentation APK SHA-256 is
+`d635bdab70725edf7012b6ab35076be3cfb6cf396a422dd17d5a9f5da12be149`.
+AAPT confirmed the Lumen launcher icon was packed as an adaptive XML resource.
+A separate unsigned, non-debug release-variant build of the same source
+passed local lint and assemble (65 tasks executed, five up to date);
+it was still version `0.1.0-dev` and is not installable or releasable.
+
+The joystick regression verifies neutral rearming in the normalized input
+adapter, not physical controller behavior. The natural seed-one camp test
+confirms that a wall prevents rest and clearing it restores line of sight,
+with no mutation from the queries. It does not establish a safe walking route.
+The software emulator needed 7,372.8 MB free to create its userdata partition
+and never booted on the test host. Installing, capturing gameplay, and
+checking the owner-signed package remain separate gates.

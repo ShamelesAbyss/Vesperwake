@@ -46,6 +46,8 @@ class LumenWisps {
     fun clear() { flights.clear(); lamps=emptyList(); lastTick=-1L }
     fun launch(world:Sandbox,ax:Double,ay:Double):Boolean {
         bind(world)
+        // The world advances before input admission. Free expired slots without moving any wisp.
+        if(flights.removeAll{expired(it,world.clockTicks)}) refreshEmitters()
         if(flights.size>=MAX_ACTIVE || world.clockTicks>Long.MAX_VALUE-FLIGHT_TICKS-LINGER_TICKS ||
             !ax.isFinite() || !ay.isFinite()) return false
         val scale=maxOf(abs(ax),abs(ay)); if(scale<=1e-12) return false
@@ -55,6 +57,14 @@ class LumenWisps {
         flights.add(Flight(world.x,world.y,dx,dy,world.clockTicks))
         return true
     }
+    private fun expired(f:Flight,t:Long):Boolean =
+        t-f.start>=FLIGHT_TICKS+LINGER_TICKS || (f.settled>=0 && t-f.settled>=LINGER_TICKS)
+
+    private fun refreshEmitters() {
+        lamps=flights.asSequence().filter{it.settled>=0}
+            .map{WispEmitter(floor(it.x).toInt(),floor(it.y).toInt())}.distinct().toList()
+    }
+
     fun step(world:Sandbox) {
         bind(world)
         val t=world.clockTicks
@@ -64,9 +74,7 @@ class LumenWisps {
         var i=0
         while(i<flights.size) {
             val f=flights[i]
-            if(t-f.start>=FLIGHT_TICKS+LINGER_TICKS ||
-                world.tile(floor(f.x).toInt(),floor(f.y).toInt())!=Tile.AIR ||
-                (f.settled>=0 && t-f.settled>=LINGER_TICKS)) {
+            if(expired(f,t) || world.tile(floor(f.x).toInt(),floor(f.y).toInt())!=Tile.AIR) {
                 if(f.settled>=0) updateLamps=true
                 flights.removeAt(i)
                 continue
@@ -82,8 +90,7 @@ class LumenWisps {
             }
             i++
         }
-        if(updateLamps) lamps=flights.asSequence().filter{it.settled>=0}
-            .map{WispEmitter(floor(it.x).toInt(),floor(it.y).toInt())}.distinct().toList()
+        if(updateLamps) refreshEmitters()
     }
     fun emitters():List<WispEmitter> = lamps
     fun list():List<WispView> =

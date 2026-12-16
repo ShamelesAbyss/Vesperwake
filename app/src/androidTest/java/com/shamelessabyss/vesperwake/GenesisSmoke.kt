@@ -402,7 +402,22 @@ class GenesisSmoke : Instrumentation() {
         }
         fun openEmpty() {
             waitForStableDock()
-            worlds(); target("Original world")
+            worlds()
+            val active=target("Original world")
+            check(active.text.toString().contains(" · active") && !active.isEnabled &&
+                active.actionList.none { it.id==AccessibilityNodeInfo.ACTION_CLICK }) {
+                "Active ordinary world must remain readable but not actionable"
+            }
+            val bounds=Rect(); active.getBoundsInScreen(bounds); check(!bounds.isEmpty)
+            val now=SystemClock.uptimeMillis()
+            for(action in listOf(MotionEvent.ACTION_DOWN,MotionEvent.ACTION_UP)) {
+                val event=MotionEvent.obtain(now,SystemClock.uptimeMillis(),action,bounds.exactCenterX(),bounds.exactCenterY(),0)
+                event.source=InputDevice.SOURCE_TOUCHSCREEN
+                try { check(uiAutomation.injectInputEvent(event,true)) }
+                finally { event.recycle() }
+            }
+            waitForIdleSync()
+            target("Expeditions")
             dialogAction("World 1 · empty"); target("Start World 1")
         }
         launch(); button("Jump")
@@ -527,6 +542,8 @@ class GenesisSmoke : Instrumentation() {
     }
     private fun verifyRecoveryCopyMenu() {
         check(BuildConfig.DEBUG)
+        check(expeditionRowActionable(active=true,readOnly=true,debug=true))
+        check(!expeditionRowActionable(active=true,readOnly=true,debug=false))
         val source=com.shamelessabyss.vesperwake.core.WorldSlot.ONE
         val dest=com.shamelessabyss.vesperwake.core.WorldSlot.TWO
         val files=targetContext.filesDir

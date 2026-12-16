@@ -297,8 +297,22 @@ class MainActivity : Activity() {
                     }
                     "${entry.slot.displayName} · $status"+(if(entry.slot==currentSlot) " · active" else "")
                 }.toTypedArray()
+                val enabled=entries.map { entry ->
+                    expeditionRowActionable(entry.slot==currentSlot,entry.state==SlotState.READ_ONLY,BuildConfig.DEBUG)
+                }
+                val rows=object:ArrayAdapter<String>(this,android.R.layout.simple_list_item_1,labels) {
+                    override fun areAllItemsEnabled()=false
+                    override fun isEnabled(position:Int)=enabled.getOrElse(position){false}
+                    override fun getView(position:Int,convertView:View?,parent:ViewGroup):View =
+                        super.getView(position,convertView,parent).apply {
+                            isEnabled=isEnabled(position)
+                            importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_YES
+                        }
+                }
                 replaceDialog(AlertDialog.Builder(this).setTitle("Expeditions")
-                    .setItems(labels) { _,i -> selectWorld(entries[i]) }.setNegativeButton("Close",null).create())
+                    .setAdapter(rows) { origin,i ->
+                        if(ownsModal(origin) && rows.isEnabled(i)) selectWorld(entries[i])
+                    }.setNegativeButton("Close",null).create())
             }
         }
     }
