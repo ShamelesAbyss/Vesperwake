@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 """Capture a qualified four-layer CPU Vulkan readback; never a gameplay screenshot."""
+import argparse
 import hashlib
 from pathlib import Path
 import struct
 import subprocess
-import sys
 import tempfile
 import zlib
 
 from terrain_atlas_reference import atlas_bytes
+from terrain_atlas_manifest import load_manifest
 
 GRIDS=(
     ("0011010022242333"),
@@ -22,7 +23,7 @@ def chunk(name, payload):
     return struct.pack(">I",len(payload))+name+payload+struct.pack(">I",zlib.crc32(name+payload))
 
 
-def png_from_readback(raw):
+def png_from_readback(raw, manifest=None):
     # Tile-aligned 2×2 contact sheet with nearest-neighbor 4× display scale.
     if len(raw)!=4*32*32*4:
         raise ValueError("four exact RGBA8 32×32 layers required")
@@ -35,17 +36,34 @@ def png_from_readback(raw):
             offset=layer*4096+y_in_layer*128
             row.extend(raw[i:i+4]*4 for i in range(offset,offset+128,4))
         rows.extend([b"".join(row)]*4)
+    provenance=b"" if manifest is None else (
+        chunk(b"tEXt",f"DeclaredSourceCommit\0{manifest.source_commit}".encode("ascii"))+
+        chunk(b"tEXt",f"TerrainManifestSHA256\0{manifest.sha256}".encode("ascii")))
     return (b"\x89PNG\r\n\x1a\n"+
         chunk(b"IHDR",struct.pack(">IIBBBBB",256,256,8,6,0,0,0))+
-        chunk(b"tEXt",b"Scope\0CPU Vulkan terrain-atlas fixture; not gameplay")+
+        chunk(b"tEXt",b"Scope\0CPU Vulkan terrain-atlas fixture; not gameplay")+provenance+
         chunk(b"IDAT",zlib.compress(b"".join(rows),9))+chunk(b"IEND",b""))
 
 
 def main():
-    if len(sys.argv)!=4:
-        raise SystemExit("usage: vulkan_atlas_capture.py VULKAN_READBACK BATCH_SHADER_SPV NEW_CAPTURE.png")
-    command,shader=(Path(arg).resolve(strict=True) for arg in sys.argv[1:3])
-    tiles=[[int(value) for value in grid] for grid in GRIDS]
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("readback",type=Path)
+    parser.add_argument("shader",type=Path)
+    parser.add_argument("output",type=Path)
+    parser.add_argument("--manifest",type=Path)
+    parser.add_argument("--expect-source")
+    options=parser.parse_args()
+    if (options.manifest is None)!=(options.expect_source is None):
+        parser.error("--manifest and --expect-source must be supplied together")
+    manifest=None
+    if options.manifest is not None:
+        try:
+            manifest=load_manifest(options.manifest,options.expect_source)
+        except (OSError,ValueError) as exc:
+            parser.error(str(exc))
+    command,shader=(f.resolve(strict=True) for f in (options.readback,options.shader))
+    tiles=(tuple(g.tiles for g in manifest.grids) if manifest is not None else
+           tuple(bytes(map(int,g)) for g in GRIDS))
     oracle_bytes=b"".join(atlas_bytes([grid[i:i+4] for i in range(0,16,4)]) for grid in tiles)
     with tempfile.TemporaryDirectory(prefix="vw-atlas-capture-") as out:
         oracle=Path(out)/"check.rgba"
@@ -62,10 +80,13 @@ def main():
         rejected=subprocess.run(args,capture_output=True,timeout=20,check=False)
         if rejected.returncode!=1 or rejected.stdout or b"readback mismatch at byte 8192" not in rejected.stderr:
             raise RuntimeError("a wrong oracle did not produce the expected no-output rejection")
-    png=png_from_readback(capture.stdout)
-    with Path(sys.argv[3]).open("xb") as image:
+    png=png_from_readback(capture.stdout,manifest)
+    with options.output.open("xb") as image:
         image.write(png)
     print("VULKAN_ATLAS_CAPTURE_PASS: qualified driver readback; corrupted oracle emitted no bytes; not gameplay")
+    if manifest is not None:
+        print("Declared source pin matched:",manifest.source_commit)
+        print("Input manifest SHA-256:",manifest.sha256)
     print("Readback SHA-256:",hashlib.sha256(capture.stdout).hexdigest())
     print("PNG SHA-256:",hashlib.sha256(png).hexdigest())
 

@@ -2,9 +2,9 @@ name: Software Vulkan evidence
 on:
   push:
     branches: [main]
-    paths: ['tests/vulkan_readback.cpp', 'tests/terrain_atlas_reference.py', 'tests/vulkan_atlas_matrix.py', 'tests/vulkan_atlas_batch.py', 'tests/vulkan_atlas_capture.py', 'shaders/terrain_atlas.comp', 'shaders/terrain_atlas_batch.comp', '.github/workflows/vulkan-software.yml']
+    paths: ['tests/vulkan_readback.cpp', 'tests/terrain_atlas_reference.py', 'tests/vulkan_atlas_matrix.py', 'tests/vulkan_atlas_batch.py', 'tests/vulkan_atlas_capture.py', 'tests/terrain_atlas_manifest.py', 'tests/test_terrain_atlas_manifest.py', 'shaders/terrain_atlas.comp', 'shaders/terrain_atlas_batch.comp', '.github/workflows/vulkan-software.yml']
   pull_request:
-    paths: ['tests/vulkan_readback.cpp', 'tests/terrain_atlas_reference.py', 'tests/vulkan_atlas_matrix.py', 'tests/vulkan_atlas_batch.py', 'tests/vulkan_atlas_capture.py', 'shaders/terrain_atlas.comp', 'shaders/terrain_atlas_batch.comp', '.github/workflows/vulkan-software.yml']
+    paths: ['tests/vulkan_readback.cpp', 'tests/terrain_atlas_reference.py', 'tests/vulkan_atlas_matrix.py', 'tests/vulkan_atlas_batch.py', 'tests/vulkan_atlas_capture.py', 'tests/terrain_atlas_manifest.py', 'tests/test_terrain_atlas_manifest.py', 'shaders/terrain_atlas.comp', 'shaders/terrain_atlas_batch.comp', '.github/workflows/vulkan-software.yml']
 permissions:
   contents: read
 jobs:
@@ -35,4 +35,5 @@ jobs:
           glslangValidator -V --target-env vulkan1.0 -S comp shaders/terrain_atlas_batch.comp -o /tmp/atlas-batch.spv
           spirv-val --target-env vulkan1.0 /tmp/atlas-batch.spv
           timeout 70s env VK_DRIVER_FILES="${icds[0]}" python3 tests/vulkan_atlas_batch.py /tmp/vesper-vk-test /tmp/atlas-batch.spv
+          python3 tests/test_terrain_atlas_manifest.py
           timeout 45s env VK_DRIVER_FILES="${icds[0]}" python3 tests/vulkan_atlas_capture.py /tmp/vesper-vk-test /tmp/atlas-batch.spv /tmp/Vesperwake-CPU-Vulkan-Terrain-Atlas-NOT-GAMEPLAY.png
