@@ -21,21 +21,32 @@ object CaveLight {
         require(top>=Int.MIN_VALUE+LUMEN && top<=Int.MAX_VALUE-height-LUMEN)
         val w=width+2*LUMEN; val h=height+2*LUMEN
         val light=ByteArray(w*h); val air=BooleanArray(w*h)
+        val frontier=IntArray(w*h)
+        var head=0; var tail=0
+        var lantern=-1
         for(r in 0 until h) for(c in 0 until w) {
             val x=left-LUMEN+c; val y=top-LUMEN+r
             val t=tile(x,y); val i=r*w+c
             air[i]=t==Tile.AIR
-            if(t==Tile.LUMEN) light[i]=LUMEN.toByte()
-            else if(air[i]&&x==playerX&&y==playerY) light[i]=PLAYER.toByte()
+            if(t==Tile.LUMEN) { light[i]=LUMEN.toByte(); frontier[tail++]=i }
+            else if(air[i] && x==playerX && y==playerY) lantern=i
         }
-        for(level in LUMEN downTo 2) for(r in 0 until h) for(c in 0 until w) {
-            val i=r*w+c
-            if(light[i].toInt()!=level) continue
+        // Process each intensity frontier once. The player's smaller source joins at its own tier,
+        // so an already brighter cell is never rescheduled and the queue needs at most w*h entries.
+        for(level in LUMEN downTo 2) {
+            if(level==PLAYER && lantern>=0 && light[lantern]<PLAYER.toByte()) {
+                light[lantern]=PLAYER.toByte(); frontier[tail++]=lantern
+            }
+            val end=tail
             val next=(level-1).toByte()
-            if(c>0 && air[i-1] && light[i-1]<next) light[i-1]=next
-            if(c+1<w && air[i+1] && light[i+1]<next) light[i+1]=next
-            if(r>0 && air[i-w] && light[i-w]<next) light[i-w]=next
-            if(r+1<h && air[i+w] && light[i+w]<next) light[i+w]=next
+            while(head<end) {
+                val i=frontier[head++]
+                val r=i/w; val c=i%w
+                if(c>0 && air[i-1] && light[i-1]==0.toByte()) { light[i-1]=next; frontier[tail++]=i-1 }
+                if(c+1<w && air[i+1] && light[i+1]==0.toByte()) { light[i+1]=next; frontier[tail++]=i+1 }
+                if(r>0 && air[i-w] && light[i-w]==0.toByte()) { light[i-w]=next; frontier[tail++]=i-w }
+                if(r+1<h && air[i+w] && light[i+w]==0.toByte()) { light[i+w]=next; frontier[tail++]=i+w }
+            }
         }
         val crop=ByteArray(width*height)
         for(row in 0 until height) {
