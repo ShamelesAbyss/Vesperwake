@@ -83,8 +83,10 @@ static std::array<uint32_t,4> readGrid(std::string_view encoded) {
 }
 int main(int argc,char** argv) try {
     const bool batch=argc>1 && std::string_view(argv[1])=="--batch";
+    const bool raw=batch && argc==9 && std::string_view(argv[8])=="--rgba-stdout";
+    if(raw) --argc;
     if(batch ? argc!=8 : (argc!=1 && argc!=3 && argc!=4))
-        throw std::runtime_error("usage: vulkan-readback [shader.spv expected.rgba [32-hex-grid]] or vulkan-readback --batch shader.spv expected.rgba grid0 grid1 grid2 grid3");
+        throw std::runtime_error("usage: vulkan-readback [shader.spv expected.rgba [32-hex-grid]] or vulkan-readback --batch shader.spv expected.rgba grid0 grid1 grid2 grid3 [--rgba-stdout]");
     const bool atlas=argc>=3;
     const uint32_t layers=batch?4:1;
     const char* shader=atlas?argv[batch?2:1]:nullptr;
@@ -246,7 +248,11 @@ int main(int argc,char** argv) try {
         std::fprintf(stderr,"readback mismatch at byte %llu\n",static_cast<unsigned long long>(nbyte));
         return 1;
     }
-    std::printf("PASS: %s software Vulkan, %u exact RGBA8 pixels (%s)\n",chosen.deviceName,side*side*layers,batch?"four atlas layers, one dispatch":atlas?"terrain atlas":"flat color ff00ffff");
+    // The evidence stream contains the mapped Vulkan readback, never the oracle bytes.
+    if(raw && (std::fwrite(data,1,static_cast<size_t>(bytes),stdout)!=bytes || std::fflush(stdout)!=0))
+        throw std::runtime_error("could not write qualified readback bytes");
+    std::fprintf(raw?stderr:stdout,"PASS: %s software Vulkan, %u exact RGBA8 pixels (%s)\n",
+        chosen.deviceName,side*side*layers,batch?"four atlas layers, one dispatch":atlas?"terrain atlas":"flat color ff00ffff");
     return 0;
 } catch(const std::exception& e) {
     std::fprintf(stderr,"FAIL: %s\n",e.what()); return 1;

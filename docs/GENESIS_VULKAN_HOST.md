@@ -84,3 +84,20 @@ with matching bytes and zero reported validation errors. This does not qualify
 presentation, Android synchronization or GPU hardware. On a host with the
 layer installed, set `VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation` for the
 same oracles. Both matrix scripts reject validation diagnostics on readback.
+
+## Capturing the tested terrain palette
+
+The batch check can export the exact mapped Vulkan readback. This is a
+256×256, nearest-neighbor contact sheet of four synthetic 32×32 test layers,
+not an Android screenshot, gameplay, physical GPU measurement, or surface
+qualification.
+
+```sh
+VK_DRIVER_FILES=/path/to/lavapipe-icd.json python3 tests/vulkan_atlas_capture.py \
+  ./vesper-vk-test /tmp/atlas-batch.spv /tmp/Vesperwake-CPU-Vulkan-Terrain-Atlas-NOT-GAMEPLAY.png
+```
+
+The executable releases raw bytes only after the full independent oracle
+comparison passes. The collector checks that a deliberately corrupted
+third-layer oracle produces no raw output, refuses to replace an existing PNG,
+and prints hashes separately for the captured bytes and their PNG encoding.
