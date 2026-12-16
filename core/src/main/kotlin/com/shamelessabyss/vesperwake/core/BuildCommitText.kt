@@ -27,8 +27,11 @@ object BuildCommitText {
     private val changed=BuildCommitLabel("Placement didn't go through","Nothing placed. Try again if the target is still clear.")
     private val exhausted=BuildCommitLabel("Too exhausted to build","Nothing placed. You're too exhausted to build.")
 
+    private val returnedOre=BuildCommitLabel("Restored natural Lumen","Lumen returned to its natural seam. No lamp installed.")
+
     /** Caller invokes only after actual `Sandbox.place` returned true. */
-    fun accepted(material:Tile):BuildCommitLabel?=materials[material.ordinal]?.accepted
+    fun accepted(material:Tile,lumen:LumenOrigin?=null):BuildCommitLabel?=
+        if(material==Tile.LUMEN && lumen==LumenOrigin.NATURAL_ORE) returnedOre else materials[material.ordinal]?.accepted
 
     /** A null verdict means there was no ray-selected target. READY here is never success. */
     fun refused(material:Tile,status:PlacementStatus?):BuildCommitLabel {

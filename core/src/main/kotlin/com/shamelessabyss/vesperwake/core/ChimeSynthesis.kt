@@ -10,10 +10,10 @@ enum class GlassCue(val frames:Int) { STONE(3528), LUMEN(7497), PLACE(4410), ECH
 object ChimeSynthesis {
     const val RATE=22_050
     /** Only a successful material placement can request a one-shot. */
-    fun placementCue(material:Tile,result:PlacementResult):GlassCue? {
+    fun placementCue(material:Tile,result:PlacementResult,lumen:LumenOrigin?=null):GlassCue? {
         if(result!==PlacementResult.Placed) return null
         return when(material) {
-            Tile.LUMEN->GlassCue.LAMP_SETTLE
+            Tile.LUMEN->if(lumen==LumenOrigin.INSTALLED_LAMP) GlassCue.LAMP_SETTLE else GlassCue.PLACE
             Tile.EARTH,Tile.MOSS,Tile.STONE->GlassCue.PLACE
             Tile.AIR,Tile.BEDROCK->null
         }

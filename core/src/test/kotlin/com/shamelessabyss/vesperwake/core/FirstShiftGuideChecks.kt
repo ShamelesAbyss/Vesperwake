@@ -72,7 +72,7 @@ fun checkFirstShiftGuide(){
     check(w.placementCheck(up.x,up.y,Tile.LUMEN)==PlacementStatus.READY)
     val committed=w.placeWithResult(up.x,up.y,Tile.LUMEN)
     check(committed===PlacementResult.Placed && w.isPlacedLumen(up.x,up.y) && w.count(Tile.LUMEN)==0)
-    check(ChimeSynthesis.placementCue(Tile.LUMEN,committed)==GlassCue.LAMP_SETTLE)
+    check(ChimeSynthesis.placementCue(Tile.LUMEN,committed,w.lumenOriginAt(up.x,up.y))==GlassCue.LAMP_SETTLE)
     dry(Tile.LUMEN,FirstShiftGuide.Step.COMPLETE)
     mine(up.x,up.y)
     dry(Tile.LUMEN,FirstShiftGuide.Step.PLACE_LUMEN)

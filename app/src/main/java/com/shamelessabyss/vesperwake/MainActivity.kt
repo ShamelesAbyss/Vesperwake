@@ -1356,6 +1356,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 val e = edits.poll()?.takeIf { it.generation==controlsGeneration }
                 if(e==null) return@repeat
                 val request=e.held
+                var committedLumen:LumenOrigin?=null
                 val receipt=if(request!=null) {
                     val scope=holdScope()
                     when(val result=heldBuildWorker?.commit(scope,request) {
@@ -1369,17 +1370,23 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     }
                 } else {
                     val tile=if(!encounter.isExhausted) e.aim?.let { targeted(it,g.x,g.y,false,g::tile) } else null
-                    tile?.let { g.placeWithResult(it.x,it.y,e.material) }
+                    tile?.let {
+                        val result=g.placeWithResult(it.x,it.y,e.material)
+                        if(result===PlacementResult.Placed && e.material==Tile.LUMEN) {
+                            committedLumen=g.lumenOriginAt(it.x,it.y)
+                        }
+                        result
+                    }
                 }
                 if(receipt!=null) {
                     if(receipt===PlacementResult.Placed) {
                         changed=true
-                        if(e.material==Tile.LUMEN) placedLampThisVisit=true
+                        if(committedLumen==LumenOrigin.INSTALLED_LAMP) placedLampThisVisit=true
                     }
-                    ChimeSynthesis.placementCue(e.material,receipt)?.let { cue -> post { chime(cue); tactile() } }
+                    ChimeSynthesis.placementCue(e.material,receipt,committedLumen)?.let { cue -> post { chime(cue); tactile() } }
                     if(canShowBuildCommit(e)) {
                         val label=when(receipt) {
-                            PlacementResult.Placed -> BuildCommitText.accepted(e.material)
+                            PlacementResult.Placed -> BuildCommitText.accepted(e.material,committedLumen)
                             is PlacementResult.Rejected -> BuildCommitText.refused(e.material,receipt.status)
                         }
                         if(label!=null) {

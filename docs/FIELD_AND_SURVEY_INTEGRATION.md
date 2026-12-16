@@ -86,3 +86,11 @@ A material detail can open a filtered tracking chooser. It uses catalog recipe i
 Kindle once where Lumen is both consumed and produced. The chooser changes nothing until confirmed;
 Back returns to the same material. Tracking does not reserve ingredients, equip a tool or craft.
 The ordinary Workshop chooser keeps all recipes and its clear-tracker option.
+
+### Returned ore versus an installed lamp
+
+Returning Lumen to the exact tile it naturally came from restores ore. It spends the carried piece
+but does not create a lamp, set the lamp journal witness or play the lamp-settle sound. Putting Lumen
+in a different valid cell creates an installed lamp. Feedback is based on the cell actually committed
+by the worker, not the reticle; the terrain, payment and save format are unchanged. A seed-six host
+test exercises both choices with genuinely mined stock and verifies their light and survey distinction.

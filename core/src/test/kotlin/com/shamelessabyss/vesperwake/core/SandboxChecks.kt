@@ -30,6 +30,7 @@ fun main() {
     checkStaleWorkshopAdmission()
     checkEarnedBatch()
     checkEarnedKindleBuildRoundTrip()
+    checkNaturalLumenPlacementDistinction()
     checkEnvironment()
     checkWildlife()
     checkWildlifeGroundColumnParity()

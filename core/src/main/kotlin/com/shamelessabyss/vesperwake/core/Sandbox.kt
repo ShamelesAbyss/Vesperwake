@@ -7,6 +7,7 @@ import kotlin.math.floor
 enum class MineResult { REJECTED, ALREADY_WORKED, WORKING, MINED, EDIT_LIMIT, STOCK_LIMIT }
 enum class Weather { CLEAR, RAIN }
 enum class Tile { AIR, MOSS, EARTH, STONE, LUMEN, BEDROCK }
+enum class LumenOrigin { NATURAL_ORE, INSTALLED_LAMP }
 enum class PlacementStatus { READY, INVALID_MATERIAL, OUT_OF_REACH, NO_STOCK, OCCUPIED, BODY_OVERLAP, EDIT_LIMIT }
 enum class CampBuildStatus { READY, OUT_OF_REACH, NEEDS_MATERIALS, OCCUPIED, EXCAVATED, UNSUPPORTED, BODY_OVERLAP, EDIT_LIMIT }
 /** One deliberate attempt; never infer a committed placement from a reticle preview. */
@@ -194,6 +195,13 @@ class Sandbox(val seed: Long) {
     // Restoring already-natural ore does not create an artificial survey beacon.
     internal fun isPlacedLumen(x: Int, y: Int): Boolean =
         edits[key(x, y)] == Tile.LUMEN && natural(x, y) != Tile.LUMEN
+
+    /** Observe the exact committed cell from the simulation lane, not the reticle or view. */
+    fun lumenOriginAt(x:Int,y:Int):LumenOrigin?=when {
+        isPlacedLumen(x,y) -> LumenOrigin.INSTALLED_LAMP
+        tile(x,y)==Tile.LUMEN -> LumenOrigin.NATURAL_ORE
+        else -> null
+    }
     fun count(tile: Tile): Int = inventory[tile.ordinal]
     internal fun spendLumenCharge():Boolean {
         val slot=Tile.LUMEN.ordinal
