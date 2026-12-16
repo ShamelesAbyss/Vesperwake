@@ -19,6 +19,7 @@ internal class MobileHud(private val zoomChanged:(Float)->Unit,private val lookC
     private val camera=IntArray(2){-1}
     private var upperX=0f; private var upperY=0f
     private var pinchStarted=false
+    private var touchStreamOpen=false
     private var fadeMove:StickPose?=null; private var fadeAim:StickPose?=null
     private var moveReleased=0L; private var aimReleased=0L
     private var zoom=1f
@@ -56,7 +57,7 @@ internal class MobileHud(private val zoomChanged:(Float)->Unit,private val lookC
         publish()
     }
     fun cancel() {
-        camera.fill(-1); pinchStarted=false
+        camera.fill(-1); pinchStarted=false; touchStreamOpen=false
         reducer.cancel()
         fadeMove=null; fadeAim=null
         lookChanged(0f,0f)
@@ -75,6 +76,9 @@ internal class MobileHud(private val zoomChanged:(Float)->Unit,private val lookC
     val touchesReady get()=width>=2f && height>=2f
     fun handle(event:MotionEvent):Boolean {
         if(width<2 || height<2) return false
+        // A View can still receive pointer packets after an external layout or focus reset.
+        // Consume that old stream but only a new local ACTION_DOWN can own a stick again.
+        if(event.actionMasked!=MotionEvent.ACTION_DOWN && !touchStreamOpen) return true
         when(event.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
                 if(event.actionMasked==MotionEvent.ACTION_DOWN) cancel()
@@ -85,6 +89,7 @@ internal class MobileHud(private val zoomChanged:(Float)->Unit,private val lookC
                     publish()
                     return event.actionMasked!=MotionEvent.ACTION_DOWN
                 }
+                if(event.actionMasked==MotionEvent.ACTION_DOWN) touchStreamOpen=true
                 if(!reducer.down(id,x,y) && (preferences.pinch || preferences.cameraPeek) && y<height*thumbTop) {
                     val slot=camera.indexOfFirst { it<0 }
                     if(slot>=0 && reducer.downSpare(id,x,y)) {
@@ -111,6 +116,7 @@ internal class MobileHud(private val zoomChanged:(Float)->Unit,private val lookC
                 reducer.up(id)
                 for(i in camera.indices) if(camera[i]==id) { camera[i]=-1; lookChanged(0f,0f) }
                 if(camera[0]<0 && camera[1]<0) pinchStarted=false
+                if(event.actionMasked==MotionEvent.ACTION_UP) touchStreamOpen=false
             }
             MotionEvent.ACTION_CANCEL -> { cancel(); return true }
         }

@@ -11,6 +11,7 @@ import android.widget.TextView
 import androidx.core.view.ViewCompat
 import com.shamelessabyss.vesperwake.core.BackpackCatalog
 import com.shamelessabyss.vesperwake.core.RecipeTracker
+import com.shamelessabyss.vesperwake.core.Tile
 import com.shamelessabyss.vesperwake.core.FieldConstruction
 import com.shamelessabyss.vesperwake.core.FieldPack
 import com.shamelessabyss.vesperwake.core.HotbarGlyph
@@ -79,7 +80,10 @@ internal class FieldPackContents(context:Context,pack:FieldPack,tracked:RecipeTr
         val inputs=item.ingredients.joinToString(" · ") {
             "${it.tile.name.lowercase().replaceFirstChar{ ch -> ch.uppercase() }} ${it.held}/${it.required}"
         }
-        addView(label(listOf(inputs,summary).filter(String::isNotEmpty).joinToString("\n"),14f,soft))
+        val needsStarter=item.plan==BackpackCatalog.Plan.KINDLE_LUMEN &&
+            item.missingIngredients.any { it.tile==Tile.LUMEN }
+        val hint=if(needsStarter) "Find natural Lumen to start Kindle." else ""
+        addView(label(listOf(inputs,summary,hint).filter(String::isNotEmpty).joinToString("\n"),14f,soft))
     }
 
     private fun label(string:String,size:Float,color:Int)=TextView(context).apply {

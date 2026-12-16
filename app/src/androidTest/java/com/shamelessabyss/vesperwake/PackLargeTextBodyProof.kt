@@ -15,6 +15,7 @@ import com.shamelessabyss.vesperwake.core.HotbarGlyph
 import com.shamelessabyss.vesperwake.core.MaterialInspection
 import com.shamelessabyss.vesperwake.core.PackSnapshot
 import com.shamelessabyss.vesperwake.core.Tile
+import com.shamelessabyss.vesperwake.core.RecipeTracker
 
 /** Detached Android body proof. Does not cover AlertDialog footer, window focus or TalkBack speech. */
 internal fun Instrumentation.qualifyPackLargeTextBody() {
@@ -88,6 +89,20 @@ internal fun Instrumentation.qualifyPackLargeTextBody() {
             check(ViewCompat.isScreenReaderFocusable(row) && !row.isClickable)
         }
         check(labels.single { it.startsWith("Lumen, ") }.contains("Selected for building"))
+
+        // Tracked Kindle explains its real catalyst only when that ingredient is missing.
+        val kindle=BackpackCatalog.Plan.KINDLE_LUMEN
+        val press=BackpackCatalog.Plan.PRESS_STONE
+        for((plan,lumen,needsStarter) in listOf(Triple(kindle,0,true),Triple(kindle,1,false),Triple(press,0,false))) {
+            val quote=RecipeTracker.read(BackpackCatalog.fromStock(0,1,1,lumen,false),plan)
+            if(needsStarter) check(quote.missingIngredients.single().tile==Tile.LUMEN)
+            val pack=FieldPack.read(PackSnapshot(0,1,1,lumen,false))
+            val body=ScrollView(ctx).apply { addView(FieldPackContents(ctx,pack,tracked=quote)) }
+            measure(body)
+            val entries=effectiveLabels(body)
+            check(entries.count { "Find natural Lumen to start Kindle." in it }==if(needsStarter) 1 else 0)
+            if(plan==kindle && lumen==1) check(entries.count { "Ingredients currently on hand." in it }==1)
+        }
 
         val zero=BackpackCatalog.fromStock(0,0,0,0,false)
         check(zero.materials.map { it.tile }==listOf(Tile.EARTH,Tile.MOSS,Tile.STONE,Tile.LUMEN))
