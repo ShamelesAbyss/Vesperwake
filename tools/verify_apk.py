@@ -14,7 +14,8 @@ PACKAGE = re.compile(r"^package: name='([^']+)' versionCode='([1-9][0-9]*)' vers
 SELF_PERMISSION = PKG + ".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
 PERMISSION = re.compile(r"^uses-permission(?:-sdk-\d+)?: name='([^']+)'", re.M)
 CERT = re.compile(r"^Signer #\d+ certificate SHA-256 digest:\s*([0-9a-fA-F]{64})\s*$", re.M)
-PROBE = re.compile(r"(^|/)libvesper_(?:wsi|probe)\.so$")
+OPTIONAL_BINARY = re.compile(r"\.(?:so(?:\.[0-9]+)*|spv)$", re.I)
+PREPACKAGED_MEDIA = re.compile(r"(?:^res/raw(?:-[^/]+)?/|\.(?:aac|aiff?|flac|m4a|mp3|oga|ogg|opus|wav|mid|midi|mp4|m4v|mov|webm|3gp|mkv)$)", re.I)
 MAX_APK_BYTES = 64 * 1024 * 1024
 
 def enforce(condition, why):
@@ -65,7 +66,8 @@ def inspect_archive(apk):
         for name in names:
             enforce(not (name.startswith("/") or "\\" in name or ".." in name.split("/")), "unsafe ZIP path")
         enforce({"AndroidManifest.xml", "classes.dex"} <= names, "missing Android app payload")
-        enforce(not any(PROBE.search(name) for name in names), "optional Vulkan libraries in a standard APK")
+        enforce(not any(OPTIONAL_BINARY.search(name) for name in names), "native libraries or SPIR-V in a standard APK")
+        enforce(not any(PREPACKAGED_MEDIA.search(name) for name in names), "bundled media/raw files in a standard APK")
         enforce(archive.testzip() is None, "corrupt ZIP member")
 
 def main():

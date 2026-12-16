@@ -63,7 +63,11 @@ class MainActivity : Activity() {
             }
             Panel.INFO -> builder.setTitle("Field diagnostics").setMessage(field.diagnostics())
                 .setPositiveButton("Close",null).setNegativeButton("Controls") { _,_-> showPanel(Panel.CONTROLS) }.apply {
-                    if(BuildConfig.VULKAN_PROBE) setNeutralButton("Check Vulkan support") { _,_-> showVulkanInfo(this@MainActivity) }
+                    if(BuildConfig.WSI_PREVIEW) setNeutralButton("Vulkan atlas") { _,_ ->
+                        val open=android.content.Intent().setClassName(packageName,"com.shamelessabyss.vesperwake.WsiPreviewActivity")
+                        open.putExtra("vesper-wsi-atlas",true)
+                        startActivity(open)
+                    } else if(BuildConfig.VULKAN_PROBE) setNeutralButton("Check Vulkan support") { _,_-> showVulkanInfo(this@MainActivity) }
                     else setNeutralButton("Journal") { _,_-> showPanel(Panel.JOURNAL) }
                 }
             Panel.JOURNAL -> {
@@ -402,7 +406,7 @@ private data class Frame(val area: Area, val left: Int, val top: Int, val cells:
                          val upgraded: Boolean, val target: Dig?, val progress: Float,
                          val lights: LightField?, val biome: Biome, val warning: StrikeWarning?,
                          val resolve: Int, val exhausted: Boolean, val reaction: EncounterEvent, val survey: SurveyStep,
-                         val pins:List<Trailmark>, val route:TrailRoute?, val surveyLine:SurveyLine?, val camps:List<Dig>,val echo:EchoDiscovery?,val look:Look,val landmark:FieldLandmark?,val moths:List<MirrorMoth>,val strata:StrataSlice?)
+                         val pins:List<Trailmark>, val route:TrailRoute?, val surveyLine:SurveyLine?, val camps:List<Dig>,val echo:EchoDiscovery?,val look:Look,val landmark:FieldLandmark?,val moths:List<MirrorMoth>,val strata:StrataSlice?,val twoLights:JournalPage)
 
 private object WorldLane {
     // One ordered lane for every slot. Each Field retains its original slot and store.
@@ -484,6 +488,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private var surveyTerrain=-1L
     private var surveyTick=-12L
     private val encounter=GlassbackEncounter()
+    private val twoLights=TwoLightsChallenge()
     private var reaction=EncounterEvent.NONE
     private var lastScore=Moonwake.QUIET
     private val skyline=SkylinePainter()
@@ -534,7 +539,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     fun journal():List<JournalPage> {
         val frame=latest
         val bearing=frame?.surveyLine?.let { "Your lamp reveals natural lumen at ${it.oreX}, ${it.oreY}." }
-        return FieldJournal.pages(SurveyFacts(frame?.upgraded==true,placedLampThisVisit,bearing))
+        return FieldJournal.pages(SurveyFacts(frame?.upgraded==true,placedLampThisVisit,bearing)) +
+            (frame?.twoLights ?: TwoLightsChallenge.initialPage)
     }
     fun surveyPins():List<Trailmark> = latest?.pins ?: emptyList()
     fun requestTrailmark(id:Int) {
@@ -659,6 +665,14 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 trailSnapshot=trailmarks.list()
                 post { announceForAccessibility(label); Toast.makeText(context,label,Toast.LENGTH_SHORT).show() }
             }
+            if(twoLights.samplePosition(g)) {
+                val report=if(twoLights.complete) TwoLightsChallenge.COMPLETE else "Chime Arch witnessed."
+                post {
+                    chime(GlassCue.ARCH)
+                    announceForAccessibility(report)
+                    Toast.makeText(context,report,Toast.LENGTH_SHORT).show()
+                }
+            }
             val rawEvent=encounter.step(g.clockTicks,g.x,g.y,animals,guard.getAndSet(0)!=0)
             if(rawEvent!=EncounterEvent.NONE) { reaction=rawEvent; reactionUntil=g.clockTicks+100 }
             if(g.clockTicks>=reactionUntil) reaction=EncounterEvent.NONE
@@ -671,9 +685,17 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     } else "Camp needs two supported empty tiles, 1 moss and 1 stone"
                 } else {
                     val anchor=if(target!=null && g.isCamp(target.x,target.y)) target.x else (target?.x ?: 0)-1
-                    if(target!=null && encounter.restAtCamp(g,anchor,target.y,Wildlife.nearby(g))) {
-                        reaction=EncounterEvent.RECOVERED; reactionUntil=g.clockTicks+100
-                        "Restored your resolve"
+                    val local=if(target!=null) Wildlife.nearby(g) else emptyList()
+                    if(target!=null && encounter.canPauseAtCamp(g,anchor,target.y,local)) {
+                        val recovered=encounter.restAtCamp(g,anchor,target.y,local)
+                        if(recovered) { reaction=EncounterEvent.RECOVERED; reactionUntil=g.clockTicks+100 }
+                        val observed=twoLights.recordCampRest(g,anchor,target.y)
+                        when {
+                            observed && twoLights.complete -> TwoLightsChallenge.COMPLETE
+                            observed -> "Lantern Perch witnessed."
+                            recovered -> "Restored your resolve."
+                            else -> "Resting safely. Resolve is already full."
+                        }
                     } else "Rest needs a nearby camp, safe footing and no immediate danger"
                 }
                 post { announceForAccessibility(result); Toast.makeText(context,result,Toast.LENGTH_SHORT).show() }
@@ -749,7 +771,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val mood=Moonwake.from(phase,weather)
         if(mood!=lastScore) { lastScore=mood; post { score(mood) } }
         latest = Frame(a,left,top,raster,x0,y0,g.x,g.y,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,phase,weather,animals,reach,g.ownsMossboundPick,dig,
-            if(required>0) g.miningProgress.toFloat()/required else 0f,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,g.currentSurveyStep(),trailSnapshot,if(trailSnapshot.isEmpty()) null else trailmarks.route(g),surveyLine,camps,echoMark,camera,landmark,moths,strataWindow.sample(g,left,a.cols))
+            if(required>0) g.miningProgress.toFloat()/required else 0f,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,g.currentSurveyStep(),trailSnapshot,if(trailSnapshot.isEmpty()) null else trailmarks.route(g),surveyLine,camps,echoMark,camera,landmark,moths,strataWindow.sample(g,left,a.cols),twoLights.page)
     }
     fun applyProfile(profile:ControlProfile) {
         controlProfile=profile.normalized()

@@ -4,7 +4,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.roundToInt
 
-enum class GlassCue(val frames:Int) { STONE(3528), LUMEN(7497), PLACE(4410), ECHO(6615) }
+enum class GlassCue(val frames:Int) { STONE(3528), LUMEN(7497), PLACE(4410), ECHO(6615), ARCH(7938) }
 
 /** Original, deterministic 22.05 kHz mono PCM. No sample or codec dependency. */
 object ChimeSynthesis {
@@ -20,6 +20,15 @@ object ChimeSynthesis {
                 GlassCue.STONE -> .38*wave(t,118.0,46.0)+.18*wave(t,417.0,94.0)+.10*wave(t,761.0,105.0)
                 GlassCue.LUMEN -> .23*wave(t,523.25,10.0)+.13*wave(t,783.99,17.0)+.09*wave(t,1046.50,23.0)
                 GlassCue.PLACE -> .31*wave(t,174.0,32.0)+.14*wave(t,261.0,54.0)+.07*wave(t,367.0,72.0)
+                GlassCue.ARCH -> {
+                    // A low stone resonator followed by two quieter wall reflections.
+                    fun reflected(delay:Double,hz:Double,decay:Double):Double {
+                        val age=t-delay
+                        return if(age<=0.0) 0.0 else minOf(1.0,age/.006)*wave(age,hz,decay)
+                    }
+                    .18*wave(t,211.0,12.0)+.095*wave(t,457.0,21.0)+.045*wave(t,732.0,53.0)+
+                        .11*reflected(.071,316.5,19.0)+.055*reflected(.139,477.0,31.0)
+                }
                 GlassCue.ECHO -> .22*wave(t,293.66,12.0)+.11*wave(t,587.33,18.0)+.05*wave(t,880.0,25.0)
             }
             32767*e*sound
@@ -42,3 +51,4 @@ internal object Pcm22 {
         return data
     }
 }
+
