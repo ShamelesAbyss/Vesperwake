@@ -1452,6 +1452,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private var wildlifeLifecycleSeen=-1L
     @Volatile private var reduceAmbientMotion=false
     private val mosskipperPainter=MosskipperPainter()
+    private val glassbackPainter=GlassbackPainter()
     private var lastWildlife = Long.MIN_VALUE
     private var lastReach = Long.MIN_VALUE
     private var animals: List<Sighting> = emptyList()
@@ -2783,12 +2784,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     animal.intent==Intent.FLEE && animal.x+.5<p.x
                 mosskipperPainter.draw(c,x,y,u,left)
             } else {
-                paint.color=if(animal.intent==Intent.WARN) 0xfff0a47e.toInt() else 0xffa594e7.toInt()
-                form.rewind(); form.moveTo(x-.39f*u,y-.03f*u); form.lineTo(x-.22f*u,y-.44f*u)
-                form.lineTo(x+.17f*u,y-.55f*u); form.lineTo(x+.40f*u,y-.03f*u); form.close()
-                c.drawPath(form,paint)
-                paint.color=0xff312741.toInt()
-                c.drawCircle(x+.23f*u,y-.19f*u,.06f*u,paint)
+                glassbackPainter.draw(c,x,y,u,animal.intent==Intent.WARN)
             }
         }
         if(p.x != p.x0) playerFacesLeft=p.x<p.x0
@@ -2885,8 +2881,16 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         }
         fun phase(before:Float,after:Float)=if(canAnimateField)
             (before+(after-before)*t).toFloat() else 0f
+        val heldMode=mode
+        val gear=if(heldMode!=p.guideMode) SurveyorGear.EMPTY else {
+            val carried=when(heldMode) {
+                Tile.EARTH->p.earth; Tile.MOSS->p.moss; Tile.STONE->p.stone; Tile.LUMEN->p.lumen
+                else->0
+            }
+            SurveyorGear.read(heldMode,p.upgraded,carried)
+        }
         artwork.surveyor(c,mx+(playerX-cx).toFloat()*u,my+(playerY-cy).toFloat()*u,u,playerFacesLeft,
-            phase(p.strideBefore.swing,p.strideAfter.swing),phase(p.strideBefore.tuck,p.strideAfter.tuck))
+            phase(p.strideBefore.swing,p.strideAfter.swing),phase(p.strideBefore.tuck,p.strideAfter.tuck),gear)
         p.target?.takeUnless { stepBusy }?.let { d ->
             val x=mx+(d.x-cx).toFloat()*u
             val y=my+(d.y-cy).toFloat()*u

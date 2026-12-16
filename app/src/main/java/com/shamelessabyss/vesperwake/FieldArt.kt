@@ -4,10 +4,12 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
+import com.shamelessabyss.vesperwake.core.SurveyorGear
 
 internal class FieldArt {
     private val p=Paint(Paint.ANTI_ALIAS_FLAG)
     private val shape=Path()
+    private val heldGear=SurveyorHeldGearPainter()
     private val box=RectF()
     private val borders=intArrayOf(0,0xff9fc2a0.toInt(),0xff966c99.toInt(),0xff696286.toInt(),0xffa972bc.toInt(),0xff4c4561.toInt())
     private fun bits(x:Int,y:Int,s:Int):Int {
@@ -64,7 +66,8 @@ internal class FieldArt {
         c.drawRect(x+u*.28f,y+u*(.67f-.21f*b),x+u*.34f,y+u*(.73f-.21f*b),p)
     }
     /** Visual-only player pose. Invalid or disabled phase uses the exact historic idle geometry. */
-    fun surveyor(c:Canvas,x:Float,y:Float,u:Float,facingLeft:Boolean,swing:Float=0f,tuck:Float=0f) {
+    fun surveyor(c:Canvas,x:Float,y:Float,u:Float,facingLeft:Boolean,swing:Float=0f,tuck:Float=0f,
+                 gear:SurveyorGear=SurveyorGear.EMPTY) {
         val valid=swing >= -1f && swing <= 1f && tuck >= 0f && tuck <= 1f
         val stride=if(valid) swing else 0f
         val lift=if(valid) tuck else 0f
@@ -93,6 +96,7 @@ internal class FieldArt {
             p.color=0xffe4bb96.toInt(); c.drawLine(-.18f,-.12f,-.43f+lampIn,.23f-lampUp,p)
             box.set(-.47f+lampIn,.15f-lampUp,-.27f+lampIn,.42f-lampUp); c.drawRoundRect(box,.048f,.048f,p)
             p.color=0xffffe5a7.toInt(); c.drawRect(-.423f+lampIn,.214f-lampUp,-.314f+lampIn,.36f-lampUp,p)
+            if(gear!=SurveyorGear.EMPTY) heldGear.draw(c,gear)
         } finally {
             c.restoreToCount(checkpoint)
         }

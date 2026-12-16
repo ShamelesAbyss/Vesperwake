@@ -39,12 +39,23 @@ object StarterRouteChecks {
         for(y in 9..12) dig(y,Tile.EARTH)
         check(world.count(Tile.MOSS)==1 && world.count(Tile.EARTH)==4)
         check(BackpackCatalog.read(world).equippedPick==BackpackCatalog.Tool.FIELD_PICK)
+        fun gear(tile:Tile)=SurveyorGear.read(tile,world.ownsMossboundPick,world.count(tile))
+        val actualOwnedBefore=world.encode()
+        check(gear(Tile.AIR)==SurveyorGear.FIELD_PICK && gear(Tile.EARTH)==SurveyorGear.EARTH &&
+            gear(Tile.MOSS)==SurveyorGear.MOSS && gear(Tile.STONE)==SurveyorGear.EMPTY &&
+            world.encode().contentEquals(actualOwnedBefore))
+
         check(BackpackCatalog.read(world).formula("press-stone")?.maxBatch==2)
         check(world.craft(Recipe.PRESS_STONE,2))
         check(world.count(Tile.STONE)==2 && world.count(Tile.EARTH)==0)
         check(world.craftMossboundPick())
         check(world.count(Tile.MOSS)==0 && world.count(Tile.STONE)==0)
         check(BackpackCatalog.read(world).equippedPick==BackpackCatalog.Tool.MOSSBOUND_PICK)
+        val actualOwnedAfter=world.encode()
+        check(gear(Tile.AIR)==SurveyorGear.MOSSBOUND_PICK && gear(Tile.STONE)==SurveyorGear.EMPTY &&
+            gear(Tile.MOSS)==SurveyorGear.EMPTY && gear(Tile.EARTH)==SurveyorGear.EMPTY &&
+            gear(Tile.LUMEN)==SurveyorGear.EMPTY && world.encode().contentEquals(actualOwnedAfter))
+
         check(world.requiredMiningTicks(Tile.STONE)==7 && world.requiredMiningTicks(Tile.LUMEN)==10)
         milestones.add("Dig moss y=8 and earth y=9…12; press 2 stone; craft and equip Mossbound Pick")
 
@@ -60,6 +71,15 @@ object StarterRouteChecks {
         milestones.add("Beacon control: exposed natural Lumen at local Manhattan range $naturalCellDistance produced no pulse")
         dig(18,Tile.LUMEN)
         check(world.count(Tile.LUMEN)==1)
+        check(gear(Tile.LUMEN)==SurveyorGear.LUMEN && gear(Tile.STONE)==SurveyorGear.STONE &&
+            gear(Tile.AIR)==SurveyorGear.MOSSBOUND_PICK)
+        for(mode in listOf(Tile.EARTH,Tile.MOSS,Tile.STONE,Tile.LUMEN)) {
+            check(SurveyorGear.read(mode,true,0)==SurveyorGear.EMPTY)
+            check(SurveyorGear.read(mode,true,-1)==SurveyorGear.EMPTY)
+        }
+        check(SurveyorGear.read(Tile.BEDROCK,true,1)==SurveyorGear.EMPTY)
+        println("SURVEYOR_GEAR_PASS: earned field and Mossbound picks, observed equipped stock and empty mode guards")
+
         milestones.add("Mine stone y=13…17 with 7-tick strokes; earn natural Lumen y=18 in 10 ticks")
 
         if(keepOreForCamp) {
