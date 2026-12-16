@@ -1,0 +1,113 @@
+package com.shamelessabyss.vesperwake
+
+import android.app.Instrumentation
+import android.content.res.Configuration
+import android.view.ContextThemeWrapper
+import android.view.View
+import android.view.ViewGroup
+import android.widget.Button
+import android.widget.ScrollView
+import android.widget.TextView
+import androidx.core.view.ViewCompat
+import com.shamelessabyss.vesperwake.core.BackpackCatalog
+import com.shamelessabyss.vesperwake.core.FieldPack
+import com.shamelessabyss.vesperwake.core.HotbarGlyph
+import com.shamelessabyss.vesperwake.core.MaterialInspection
+import com.shamelessabyss.vesperwake.core.PackSnapshot
+import com.shamelessabyss.vesperwake.core.Tile
+
+/** Detached Android body proof. Does not cover AlertDialog footer, window focus or TalkBack speech. */
+internal fun Instrumentation.qualifyPackLargeTextBody() {
+    runOnMainSync {
+        val base=targetContext
+        val override=Configuration(base.resources.configuration).apply {
+            fontScale=1.7f
+            orientation=Configuration.ORIENTATION_LANDSCAPE
+            screenWidthDp=360
+            screenHeightDp=240
+        }
+        val ctx=ContextThemeWrapper(base.createConfigurationContext(override),android.R.style.Theme_Material_Dialog_Alert)
+        check(ctx.resources.configuration.fontScale>1.5f)
+        fun dp(n:Int)=(ctx.resources.displayMetrics.density*n+.5f).toInt()
+        fun descendants(root:View):List<View> = buildList {
+            fun visit(v:View) {
+                add(v)
+                if(v is ViewGroup) for(i in 0 until v.childCount) visit(v.getChildAt(i))
+            }
+            visit(root)
+        }
+        fun effectiveLabels(root:View):List<String> = buildList {
+            fun visit(v:View) {
+                if(v.visibility!=View.VISIBLE ||
+                    v.importantForAccessibility==View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS) return
+                if(v.importantForAccessibility!=View.IMPORTANT_FOR_ACCESSIBILITY_NO) {
+                    val label=v.contentDescription?.toString() ?: (v as? TextView)?.text?.toString()
+                    if(!label.isNullOrBlank()) add(label)
+                }
+                if(v is ViewGroup) for(i in 0 until v.childCount) visit(v.getChildAt(i))
+            }
+            visit(root)
+        }
+        fun measure(container:ScrollView):List<View> {
+            container.measure(View.MeasureSpec.makeMeasureSpec(dp(320),View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(dp(158),View.MeasureSpec.EXACTLY))
+            container.layout(0,0,container.measuredWidth,container.measuredHeight)
+            val views=descendants(container)
+            for(v in views.filterIsInstance<TextView>()) {
+                val layout=checkNotNull(v.layout) { "No layout: ${v.text}" }
+                check(layout.lineCount>0 && layout.getLineEnd(layout.lineCount-1)>=v.text.length) { "Text truncated: ${v.text}" }
+                check((0 until layout.lineCount).none { layout.getEllipsisCount(it)>0 }) { "Ellipsis: ${v.text}" }
+                check(layout.height<=v.height-v.compoundPaddingTop-v.compoundPaddingBottom+1) { "Clipped native height: ${v.text}" }
+            }
+            return views
+        }
+
+        var browseRequests=0
+        val empty=FieldPackContents(ctx,FieldPack.read(PackSnapshot(0,0,0,0,false))) { browseRequests++ }
+        val emptyScroll=ScrollView(ctx).apply { addView(empty) }
+        val emptyViews=measure(emptyScroll)
+        val browse=emptyViews.filterIsInstance<Button>().single { it.text=="Inspect materials" }
+        check(browse.height>=dp(48))
+        check(effectiveLabels(emptyScroll).count { it=="Inspect materials" }==1)
+        check(effectiveLabels(emptyScroll).none { it.contains("Equip",ignoreCase=true) })
+        check(browse.performClick() && browseRequests==1)
+        check(emptyViews.filterIsInstance<TextView>().count{it.text==FieldPack.EMPTY}==1)
+
+        // A detached populated snapshot exercises stock row semantics; no living inventory is changed.
+        val populated=FieldPackContents(ctx,FieldPack.read(PackSnapshot(4,1,5,1,false,HotbarGlyph.LUMEN))) {}
+        val populatedScroll=ScrollView(ctx).apply { addView(populated) }
+        val populatedViews=measure(populatedScroll)
+        val labels=effectiveLabels(populatedScroll)
+        for(name in listOf("Earth","Moss","Stone","Lumen")) {
+            val first=labels.single { it.startsWith("$name, ") }
+            check(labels.none { it.startsWith("$name  ·") }) { "Duplicate stock text candidate for $name" }
+            val row=populatedViews.single { it.contentDescription?.toString()==first }
+            check(ViewCompat.isScreenReaderFocusable(row) && !row.isClickable)
+        }
+        check(labels.single { it.startsWith("Lumen, ") }.contains("Selected for building"))
+
+        val zero=BackpackCatalog.fromStock(0,0,0,0,false)
+        check(zero.materials.map { it.tile }==listOf(Tile.EARTH,Tile.MOSS,Tile.STONE,Tile.LUMEN))
+        for(stack in zero.materials) {
+            val card=checkNotNull(MaterialInspection.read(zero,stack.tile,Tile.AIR))
+            val detail=materialInspectionContents(ctx,card)
+            val views=measure(detail)
+            val names=effectiveLabels(detail)
+            val name=inspectionMaterialName(stack.tile)
+            check(names.count { it==name }==1)
+            check(names.count { it.startsWith("0 carried") }==1)
+            check(names.any { it.contains("Inspecting does not select, reserve, or spend stock.") })
+            check(views.none { it is Button || it.isClickable && it is TextView })
+            val head=views.filterIsInstance<TextView>().single { it.text==name }
+            check(ViewCompat.isAccessibilityHeading(head))
+            if(stack.tile==Tile.LUMEN) {
+                check(names.count { it=="Kindle Lumen" }==1)
+                check(names.any { it.contains("Uses 1 Lumen") && it.contains("Produces 2 Lumen") && it.contains("Net +1 Lumen.") })
+                val body=detail.getChildAt(0)
+                check(body.height>detail.height) { "Short test viewport unexpectedly did not exercise scrolling" }
+                detail.scrollTo(0,body.height)
+                check(detail.scrollY>0 && detail.scrollY+detail.height>=body.bottom)
+            }
+        }
+    }
+}

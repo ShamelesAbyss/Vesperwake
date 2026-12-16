@@ -177,41 +177,13 @@ class MainActivity : Activity() {
     private fun backpackCatalog()=BackpackCatalog.fromStock(stock.earth,stock.moss,stock.stone,stock.lumen,stock.pick)
 
     private fun showMaterialIndex(owner:Field,cards:List<MaterialInspection.Card>?) {
-        val builder=AlertDialog.Builder(this,R.style.VesperFieldworkDialog).setTitle("Material index")
-            .setNegativeButton("Close",null)
-            .setPositiveButton("Return to Field Pack") { origin,_->
-                if(owner===field && ownsModal(origin)) showPanel(Panel.BACKPACK)
-            }
-        if(cards==null) {
-            builder.setMessage("The field is not ready yet. Inspect again once the world is visible.")
-        } else {
-            val labels=cards.map { card ->
-                "${inspectionMaterialName(card.tile)} · ${card.count} carried"+if(card.selected) " · Selected" else ""
-            }.toTypedArray()
-            builder.setItems(labels) { origin,index ->
-                if(owner===field && ownsModal(origin)) {
-                    cards.getOrNull(index)?.let { showMaterialDetails(owner,cards,it) }
-                }
-            }
-        }
-        presentPackInspection(builder.create())
-    }
-
-    private fun showMaterialDetails(owner:Field,cards:List<MaterialInspection.Card>,card:MaterialInspection.Card) {
-        val builder=AlertDialog.Builder(this,R.style.VesperFieldworkDialog).setTitle("Material details")
-        builder.setView(materialInspectionContents(builder.context,card))
-            .setNegativeButton("Close",null)
-            .setPositiveButton("Back to materials") { origin,_->
-                if(owner===field && ownsModal(origin)) showMaterialIndex(owner,cards)
-            }
-        presentPackInspection(builder.create())
-    }
-
-    private fun presentPackInspection(next:AlertDialog) {
-        // Stay in the same pause gate; reopening after recreation drops the inspection snapshot.
+        val inspector=materialInspectorDialog(this,cards,
+            owns={ origin -> owner===field && ownsModal(origin) },
+            returnToPack={ showPanel(Panel.BACKPACK) })
+        // Index and details share this exact owner. Recreate returns to the Field Pack.
         dialog?.setOnDismissListener(null); dialog?.dismiss()
-        presentModal(next,Panel.BACKPACK)
-        if(ownsModal(next)) FieldworkSkin.decorateShown(next)
+        presentModal(inspector,Panel.BACKPACK)
+        if(ownsModal(inspector)) FieldworkSkin.decorateShown(inspector)
     }
 
     private fun showRecipeTracking() {

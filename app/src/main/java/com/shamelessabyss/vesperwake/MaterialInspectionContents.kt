@@ -1,6 +1,7 @@
 package com.shamelessabyss.vesperwake
 
 import android.content.Context
+import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -12,7 +13,7 @@ import com.shamelessabyss.vesperwake.core.Tile
 internal fun inspectionMaterialName(t:Tile):String=t.name.lowercase().replaceFirstChar{it.uppercase()}
 
 /** Read-only rows with one link per recipe, even when a material appears on both sides. */
-internal fun materialInspectionContents(context:Context,card:MaterialInspection.Card):ScrollView {
+internal fun materialInspectionContents(context:Context,card:MaterialInspection.Card,back:Button?=null):ScrollView {
     fun dp(n:Int)=(context.resources.displayMetrics.density*n+.5f).toInt()
     val inner=LinearLayout(context).apply {
         orientation=LinearLayout.VERTICAL
@@ -30,6 +31,7 @@ internal fun materialInspectionContents(context:Context,card:MaterialInspection.
         })
     }
     val material=inspectionMaterialName(card.tile)
+    if(back!=null) inner.addView(back,LinearLayout.LayoutParams(-1,-2))
     line(material,heading=true)
     val selection=if(card.selected) " · Selected for building" else ""
     line("${card.count} carried$selection\nRead-only. Inspecting does not select, reserve, or spend stock.")
@@ -44,6 +46,7 @@ internal fun materialInspectionContents(context:Context,card:MaterialInspection.
         }
         val detail=buildList {
             add(status)
+            addAll(RecipeRequirementText.lines(link,card.tile))
             val amount=listOfNotNull(
                 if(link.required>0) "Uses ${link.required} $material per craft." else null,
                 if(link.produced>0) "Produces ${link.produced} $material per craft." else null)

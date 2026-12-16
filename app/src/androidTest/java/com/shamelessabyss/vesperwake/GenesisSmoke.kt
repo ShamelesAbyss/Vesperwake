@@ -1518,6 +1518,14 @@ class GenesisSmoke : Instrumentation() {
                 result.putString("stream","\nFIRST_FIELD_SHIFT_SMOKE_PASS\n")
                 finish(Activity.RESULT_OK,result); return
             }
+            if(scenario=="materialNavigation") {
+                launch()
+                qualifyMaterialInspectorKeyboard(checkNotNull(resumed))
+                verifyRecipeRequirementCopy()
+                qualifyPackLargeTextBody()
+                result.putString("stream","\nMATERIAL_NAVIGATION_SMOKE_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
             if(scenario=="materialInspection") {
                 verifyMaterialInspection()
                 result.putString("stream","\nMATERIAL_INSPECTION_SMOKE_PASS\n")

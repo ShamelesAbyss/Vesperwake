@@ -70,6 +70,7 @@ fun main() {
     checkFirstShiftGuide()
     checkFirstLightRoute()
     checkMaterialInspection()
+    checkMaterialAffordability()
     checkEarnedInspectionStock()
     checkWorldCreationReceipts()
     StarterRouteChecks.run().forEach(::println)
