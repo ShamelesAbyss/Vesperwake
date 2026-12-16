@@ -2499,6 +2499,15 @@ class GenesisSmoke : Instrumentation() {
                 result.putString("stream","\nWEATHER_MOTION_PREFERENCE_SMOKE_PASS\n")
                 finish(Activity.RESULT_OK,result); return
             }
+            if(scenario=="fieldControlsDetached") {
+                runOnMainSync {
+                    verifyMobileHudStreamFence()
+                    verifyControlsSliderSpeech(targetContext)
+                    verifyHotbarFocusPaint()
+                }
+                result.putString("stream","\nFIELD_CONTROLS_DETACHED_NATIVE_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
             if(scenario=="portableDocumentContract") {
                 verifyPortableDocumentContractForSmoke()
                 result.putString("stream","\nPORTABLE_DOCUMENT_CONTRACT_SMOKE_PASS\n")

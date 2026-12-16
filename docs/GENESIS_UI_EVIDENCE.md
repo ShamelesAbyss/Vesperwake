@@ -16,6 +16,7 @@ Replace `FIELD` with one of these names. Use fresh app data for each scenario; d
 | `fieldPackEvidence` | `FIELD_PACK_EVIDENCE_SMOKE_PASS` | `genesis-empty-workshop-qualified.png` and `genesis-field-pack-qualified.png`. The active app window must retain its visible modal labels, paused tick and modal revision across capture, including after the pack touch is released. |
 | `earnedBatchEvidence` | `EARNED_BATCH_EVIDENCE_SMOKE_PASS` | `genesis-batch-before-use-qualified.png` with the exact two-item quote before activation. The same scenario confirms the real tap, shows the exact spent and made amounts when Workshop is reopened, then verifies live and saved inventory values. |
 | `weatherMotionPreference` | `WEATHER_MOTION_PREFERENCE_SMOKE_PASS` | Fresh DEBUG emulator: default unchecked, enable and apply, verify after Activity recreation, and restore defaults. Tests the real preference UI, not rain pixels, frame rate or device thermals. |
+| `fieldControlsDetached` | `FIELD_CONTROLS_DETACHED_NATIVE_PASS` | Detached native MotionEvent stream cancellation, SeekBar accessibility value/action, and Canvas hotbar focus vs selection checks. No activity launch, screenshot, active viewport, physical fold, hardware controller or spoken TalkBack claim. |
 | `portableDocumentContract` | `PORTABLE_DOCUMENT_CONTRACT_SMOKE_PASS` | Checks both native single-document intents, rejects ambiguous URI payload shapes and exercises the bounded cancellation/IO lease. Never opens a document provider or validates actual file-picker execution. |
 | `workshopReadyFilter` | `WORKSHOP_READY_FILTER_SMOKE_PASS` | Native Workshop checks include a wrapping, non-actionable last-craft receipt at detached 320dp and 690dp widths with 1.7× font scale. These measurements do not represent a physical fold or spoken TalkBack output. |
 | `moonCanvas` | `MOON_CRESCENT_CANVAS_PASS` | Native software Canvas bitmap assertions using two sky colors. No screenshot artifact, live traversal, GPU measurement, or foldable claim. |
@@ -45,10 +46,10 @@ probe separately verifies that native Space does not trigger a jump and that a
 game-owned Space is still released after focus changes. Compilation alone does
 not qualify this native dispatch scenario.
 
-The same guarded wrapper can run `trailCampCanvas`, `rainfrontCanvas`, or
-`portableDocumentContract` on the disposable emulator. Leave geometry set to
-`observed` for these three: they do not witness a live viewport, fold, or
-document picker. The wrapper verifies their scenario marker and successful
+The same guarded wrapper can run `trailCampCanvas`, `rainfrontCanvas`,
+`portableDocumentContract`, or `fieldControlsDetached` on the disposable emulator.
+Leave geometry set to `observed` for these detached tests: they do not
+witness a live viewport, fold, or document picker. The wrapper verifies their scenario marker and successful
 instrumentation exit, refuses a claimed viewport witness, and records
 `detached-native-fixture` in `evidence-scope.txt`. A successful exploratory
 world run instead records `measured-world-viewport`.

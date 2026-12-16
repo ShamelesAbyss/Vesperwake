@@ -14,7 +14,8 @@ case "$scenario" in
   trailCampCanvas) marker=TRAIL_CAMP_NATIVE_CANVAS_PASS; scope=detached-native-fixture ;;
   rainfrontCanvas) marker=RAINFRONT_NATIVE_CANVAS_PASS; scope=detached-native-fixture ;;
   portableDocumentContract) marker=PORTABLE_DOCUMENT_CONTRACT_SMOKE_PASS; scope=detached-native-fixture ;;
-  *) echo 'Choose heldBuildTouch, focusedTrailmark, miningStatusA11y, trailCampCanvas, rainfrontCanvas, or portableDocumentContract' >&2; exit 2 ;;
+  fieldControlsDetached) marker=FIELD_CONTROLS_DETACHED_NATIVE_PASS; scope=detached-native-fixture ;;
+  *) echo 'Choose heldBuildTouch, focusedTrailmark, miningStatusA11y, trailCampCanvas, rainfrontCanvas, portableDocumentContract, or fieldControlsDetached' >&2; exit 2 ;;
 esac
 geometry=${VESPER_EXPLORATION_GEOMETRY:-observed}
 case "$geometry" in
