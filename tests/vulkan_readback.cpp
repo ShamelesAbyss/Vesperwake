@@ -1,4 +1,5 @@
 #include <vulkan/vulkan.h>
+#include "../app/src/main/cpp/atlas_grid.hpp"
 #include <array>
 #include <cstdio>
 #include <fstream>
@@ -66,7 +67,7 @@ static std::vector<uint32_t> readSpirv(const char* path) {
     return words;
 }
 // Optional 32 hex digits encode 16 row-major tile IDs, not serialized host endianness.
-static std::array<uint32_t,4> readGrid(std::string_view encoded) {
+static vesper::atlas::PushRows readGrid(std::string_view encoded) {
     if(encoded.size()!=32) throw std::runtime_error("atlas grid needs exactly 32 hex digits");
     auto nibble=[](char c)->uint32_t {
         if(c>='0' && c<='9') return static_cast<uint32_t>(c-'0');
@@ -74,12 +75,10 @@ static std::array<uint32_t,4> readGrid(std::string_view encoded) {
         if(c>='A' && c<='F') return static_cast<uint32_t>(c-'A'+10);
         throw std::runtime_error("atlas grid contains a non-hex digit");
     };
-    std::array<uint32_t,4> rows{};
-    for(size_t i=0;i<16;++i) {
-        const uint32_t id=(nibble(encoded[i*2])<<4)|nibble(encoded[i*2+1]);
-        rows[i/4]|=id<<((i%4)*8);
-    }
-    return rows;
+    vesper::atlas::Tiles tiles{};
+    for(size_t i=0;i<tiles.size();++i)
+        tiles[i]=static_cast<uint8_t>((nibble(encoded[i*2])<<4)|nibble(encoded[i*2+1]));
+    return vesper::atlas::packRows(tiles);
 }
 int main(int argc,char** argv) try {
     const bool batch=argc>1 && std::string_view(argv[1])=="--batch";
@@ -91,8 +90,7 @@ int main(int argc,char** argv) try {
     const uint32_t layers=batch?4:1;
     const char* shader=atlas?argv[batch?2:1]:nullptr;
     const char* oraclePath=atlas?argv[batch?3:2]:nullptr;
-    const std::array<uint32_t,4> rows=!batch && argc==4 ? readGrid(argv[3]) :
-        std::array<uint32_t,4>{0x00010100u,0x02040202u,0x03030403u,0xff050505u};
+    const auto rows=!batch && argc==4 ? readGrid(argv[3]) : vesper::atlas::DiagnosticRows;
     std::array<uint32_t,16> batchRows{};
     if(batch) for(size_t layer=0;layer<4;++layer) {
         const auto grid=readGrid(argv[4+layer]);
@@ -169,7 +167,7 @@ int main(int argc,char** argv) try {
         VkWriteDescriptorSet write{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
         write.dstSet=set; write.dstBinding=0; write.descriptorCount=1; write.descriptorType=VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
         write.pImageInfo=&tex; vkUpdateDescriptorSets(s.device,1,&write,0,nullptr);
-        const VkPushConstantRange pcRange{VK_SHADER_STAGE_COMPUTE_BIT,0,batch?64u:16u};
+        const VkPushConstantRange pcRange{VK_SHADER_STAGE_COMPUTE_BIT,0,(batch?4u:1u)*vesper::atlas::PushBytes};
         VkPipelineLayoutCreateInfo ly{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
         ly.setLayoutCount=1; ly.pSetLayouts=&s.setLayout; ly.pushConstantRangeCount=1; ly.pPushConstantRanges=&pcRange;
         check(vkCreatePipelineLayout(s.device,&ly,nullptr,&s.layout),"create atlas pipeline layout");

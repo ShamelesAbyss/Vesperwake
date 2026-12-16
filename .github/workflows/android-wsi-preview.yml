@@ -1,7 +1,7 @@
 name: Isolated Android WSI preview
 on:
   pull_request:
-    paths: ['app/src/main/cpp/wsi_preview.cpp','app/src/main/cpp/wsi_atlas.hpp','shaders/terrain_atlas.comp','app/src/wsiPreview/**','app/src/wsiPreviewTest/**','.github/workflows/android-wsi-preview.yml','tools/smoke_wsi.sh','tools/smoke_emulator_target.sh','tools/verify_android_capture_png.py','tools/test_verify_android_capture_png.py','tools/test_wsi_target_guard.py','app/build.gradle.kts','app/src/main/AndroidManifest.xml','app/src/main/cpp/CMakeLists.txt','app/src/main/java/com/shamelessabyss/vesperwake/MainActivity.kt']
+    paths: ['app/src/main/cpp/wsi_preview.cpp','app/src/main/cpp/wsi_atlas.hpp','app/src/main/cpp/atlas_grid.hpp','shaders/terrain_atlas.comp','app/src/wsiPreview/**','app/src/wsiPreviewTest/**','.github/workflows/android-wsi-preview.yml','tools/smoke_wsi.sh','tools/smoke_emulator_target.sh','tools/verify_android_capture_png.py','tools/test_verify_android_capture_png.py','tools/test_wsi_target_guard.py','app/build.gradle.kts','app/src/main/AndroidManifest.xml','app/src/main/cpp/CMakeLists.txt','app/src/main/java/com/shamelessabyss/vesperwake/MainActivity.kt']
 permissions:
   contents: read
 jobs:
