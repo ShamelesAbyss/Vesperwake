@@ -6,6 +6,7 @@ import android.view.ContextThemeWrapper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.core.view.ViewCompat
@@ -103,6 +104,32 @@ internal fun Instrumentation.qualifyPackLargeTextBody() {
             check(entries.count { "Find natural Lumen to start Kindle." in it }==if(needsStarter) 1 else 0)
             if(plan==kindle && lumen==1) check(entries.count { "Ingredients currently on hand." in it }==1)
         }
+
+        // Choose an unavailable tracked recipe below the first card in a short popup.
+        val stock=BackpackCatalog.fromStock(2,0,0,0,false)
+        val tracking=RecipeTracker.read(stock,kindle)
+        var opened:BackpackCatalog.Plan?=null
+        var craftCalls=0
+        val trackedBody=ScrollView(ctx).apply {
+            addView(FieldPackContents(ctx,FieldPack.read(PackSnapshot(2,0,0,0,false)),
+                tracked=tracking,onOpenTrackedRecipe={ opened=it }))
+        }
+        val shortcut=measure(trackedBody).filterIsInstance<Button>().single { it.text=="Open tracked recipe" }
+        check(shortcut.height>=dp(48) && shortcut.performClick() && opened==kindle)
+        val workshop=workshopContent(ctx,stock){ _,_->craftCalls++ }
+        val workshopViews=measure(workshop)
+        val filter=workshopViews.filterIsInstance<CheckBox>().single()
+        val kindleCard=workshopViews.filterIsInstance<ViewGroup>().single { it.tag==kindle }
+        val content=workshop.getChildAt(0)
+        val heading=kindleCard.getChildAt(0)
+        requestWorkshopRecipeReveal(workshop,checkNotNull(opened)) { false }
+        check(workshop.scrollY==0 && revealWorkshopRecipe(workshop,checkNotNull(opened)))
+        check(workshop.scrollY>0 &&
+            content.top+kindleCard.top+heading.top-workshop.scrollY in 0 until workshop.height)
+        check(!filter.isChecked && !workshopViews.filterIsInstance<Button>().single { it.text=="Craft Kindle Lumen" }.isEnabled)
+        filter.isChecked=true
+        check(!revealWorkshopRecipe(workshop,kindle))
+        check(craftCalls==0)
 
         val zero=BackpackCatalog.fromStock(0,0,0,0,false)
         check(zero.materials.map { it.tile }==listOf(Tile.EARTH,Tile.MOSS,Tile.STONE,Tile.LUMEN))

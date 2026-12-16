@@ -48,7 +48,10 @@ internal fun workshopContent(context:Context,snapshot:BackpackCatalog.Snapshot,
         })
     }
     for(recipe in snapshot.recipes) {
-        val card=LinearLayout(context).apply { orientation=LinearLayout.VERTICAL }
+        val card=LinearLayout(context).apply {
+            orientation=LinearLayout.VERTICAL
+            tag=recipe.plan
+        }
         layout.addView(card)
         val title=when(recipe.plan) {
             BackpackCatalog.Plan.PRESS_STONE->"Press Stone"
@@ -147,4 +150,39 @@ internal fun workshopContent(context:Context,snapshot:BackpackCatalog.Snapshot,
         card.addView(craft)
     }
     return ScrollView(context).apply { addView(layout) }
+}
+
+/** Reposition an already laid-out, still-owned Workshop; never filters or crafts. */
+internal fun revealWorkshopRecipe(scroll:ScrollView,plan:BackpackCatalog.Plan):Boolean {
+    val layout=scroll.getChildAt(0) as? LinearLayout ?: return false
+    if(scroll.height<=0) return false
+    val target=(0 until layout.childCount).asSequence().map(layout::getChildAt)
+        .filterIsInstance<LinearLayout>().firstOrNull { it.tag==plan && it.visibility==View.VISIBLE }
+        ?:return false
+    val heading=target.getChildAt(0) as? TextView ?:return false
+    if(!scroll.isInTouchMode) {
+        heading.isFocusable=true
+        heading.requestFocus()
+    }
+    scroll.scrollTo(0,(layout.top+target.top).coerceAtLeast(0))
+    return true
+}
+
+/** Wait for a real layout without retaining an action after its modal is replaced. */
+internal fun requestWorkshopRecipeReveal(scroll:ScrollView,plan:BackpackCatalog.Plan,owns:()->Boolean) {
+    if(!owns()) return
+    if(scroll.isLaidOut && !scroll.isLayoutRequested && scroll.height>0) {
+        revealWorkshopRecipe(scroll,plan)
+        return
+    }
+    scroll.addOnLayoutChangeListener(object:View.OnLayoutChangeListener {
+        override fun onLayoutChange(v:View,left:Int,top:Int,right:Int,bottom:Int,
+                                    oldLeft:Int,oldTop:Int,oldRight:Int,oldBottom:Int) {
+            val current=owns()
+            if(!current || scroll.height>0) {
+                scroll.removeOnLayoutChangeListener(this)
+                if(current) revealWorkshopRecipe(scroll,plan)
+            }
+        }
+    })
 }

@@ -66,7 +66,7 @@ class MainActivity : Activity() {
     private var trackedRecipe:BackpackCatalog.Plan?=null
     private val surveyExhibit by lazy(LazyThreadSafetyMode.NONE) { SurveyTableExhibit.read() }
 
-    private fun showPanel(next: Panel) {
+    private fun showPanel(next: Panel,workshopPlan:BackpackCatalog.Plan?=null) {
         if(next==Panel.WORLDS) { worldMenu(); return }
         if(next==Panel.MARKS) { showTrailmarks(); return }
         if(next==Panel.BLUEPRINT && !BuildConfig.DEBUG) return
@@ -81,6 +81,8 @@ class MainActivity : Activity() {
             else AlertDialog.Builder(this)
         var packSource:AlertDialog?=null
         var workshopSource:AlertDialog?=null
+        val panelOwner=field
+        var workshopBody:ScrollView?=null
         when(next) {
             Panel.BACKPACK -> {
                 field.resetControl()
@@ -101,6 +103,11 @@ class MainActivity : Activity() {
                                 owner.chooseCamp(CampAction.BUILD)
                                 hotbar.refresh(stock,owner.mode)
                                 source.dismiss()
+                            }
+                        }, onOpenTrackedRecipe={ plan ->
+                            val source=packSource
+                            if(source!=null && owner===field && ownsModal(source) && trackedRecipe==plan) {
+                                showPanel(Panel.WORKSHOP,plan)
                             }
                         }) {
                             val source=packSource
@@ -124,6 +131,7 @@ class MainActivity : Activity() {
                         owner.requestCraft(plan,amount)
                     }
                 }
+                workshopBody=body
                 builder.setTitle("Workshop").setView(body).setNegativeButton("Close",null)
                     .setNeutralButton(FieldPack.TITLE) { origin,_-> if(ownsModal(origin)) showPanel(Panel.BACKPACK) }
                     .setPositiveButton(if(trackedRecipe==null) "Track recipe" else "Change tracked recipe") { origin,_->
@@ -223,6 +231,9 @@ class MainActivity : Activity() {
         if(next==Panel.WORKSHOP) workshopSource=window
         presentModal(window,next)
         if(themed && dialog===window && window.isShowing) FieldworkSkin.decorateShown(window)
+        if(next==Panel.WORKSHOP && workshopPlan!=null) workshopBody?.let { body ->
+            requestWorkshopRecipeReveal(body,workshopPlan) { panelOwner===field && ownsModal(window) }
+        }
         if(next==Panel.SURVEY) {
             val owner=field
             val lease=SurveyNoticeLease()

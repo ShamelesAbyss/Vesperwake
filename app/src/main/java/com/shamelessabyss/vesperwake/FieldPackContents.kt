@@ -21,6 +21,7 @@ import com.shamelessabyss.vesperwake.core.materialHint
 internal class FieldPackContents(context:Context,pack:FieldPack,tracked:RecipeTracker.View?=null,
                                  construction:FieldConstruction.Quote?=null,
                                  onChooseCamp:(()->Unit)?=null,
+                                 onOpenTrackedRecipe:((BackpackCatalog.Plan)->Unit)?=null,
                                  onInspect:(()->Unit)?=null):LinearLayout(context) {
     private val painter=HotbarGlyphPainter()
     private val ink=0xfff2e9f8.toInt()
@@ -30,7 +31,7 @@ internal class FieldPackContents(context:Context,pack:FieldPack,tracked:RecipeTr
     init {
         orientation=VERTICAL
         setPadding(dp(14),dp(4),dp(14),dp(12))
-        if(tracked!=null) trackedRecipe(tracked)
+        if(tracked!=null) trackedRecipe(tracked,onOpenTrackedRecipe)
         section(FieldPack.MATERIALS)
         if(onInspect!=null) {
             addView(Button(context).apply {
@@ -66,7 +67,7 @@ internal class FieldPackContents(context:Context,pack:FieldPack,tracked:RecipeTr
         }
     }
 
-    private fun trackedRecipe(item:RecipeTracker.View) {
+    private fun trackedRecipe(item:RecipeTracker.View,onOpen:((BackpackCatalog.Plan)->Unit)?) {
         section("Tracking: "+trackedRecipeLabel(item.plan))
         val missing=item.missingIngredients.joinToString(", ") {
             "${it.missing} ${it.tile.name.lowercase()}"
@@ -84,6 +85,13 @@ internal class FieldPackContents(context:Context,pack:FieldPack,tracked:RecipeTr
             item.missingIngredients.any { it.tile==Tile.LUMEN }
         val hint=if(needsStarter) "Find natural Lumen to start Kindle." else ""
         addView(label(listOf(inputs,summary,hint).filter(String::isNotEmpty).joinToString("\n"),14f,soft))
+        if(onOpen!=null) addView(Button(context).apply {
+            text="Open tracked recipe"
+            isAllCaps=false
+            minHeight=dp(48)
+            FieldworkSkin.craftButton(this)
+            setOnClickListener { onOpen(item.plan) }
+        })
     }
 
     private fun label(string:String,size:Float,color:Int)=TextView(context).apply {

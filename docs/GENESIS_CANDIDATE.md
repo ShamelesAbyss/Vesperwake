@@ -16,7 +16,9 @@ A bare Trail Camp has a dark fitting, not a pretend lamp.
 - **First field shift.** Mine, place blocks, press Stone, build a Mossbound Pick,
   and use the Workshop for real inventory transactions. Field Pack lists your
   tools and stock, explains which camp supplies are missing, and tracks a
-  selected recipe. Mining names a successful pickup even with audio muted.
+  selected recipe. Open that recipe directly in Workshop, without spending
+  or reserving anything. Mining names a successful pickup even with sound
+  off.
 - **Light Kept.** Rest at a lit Lantern Perch, travel beyond its lamp's range,
   then open Survey on your return while that same lamp is 5–12 map tiles away.
   Rest at that perch again. A bearing points toward the lamp, not along a route.

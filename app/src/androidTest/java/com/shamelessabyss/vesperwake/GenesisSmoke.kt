@@ -2185,8 +2185,14 @@ class GenesisSmoke : Instrumentation() {
             remainsPaused("Return to the same material")
             related()
             dialogAction("Track recipe"); target("Survey stock"); target("Tracking: Kindle Lumen")
-            scrollDialogTo("No materials carried")
             remainsPaused("Return to Field Pack")
+            dialogAction("Open tracked recipe")
+            target("Workshop"); target("Moss 0/1 · Stone 0/1 · Lumen 0/1")
+            check(!scrollDialogTo("Craft Kindle Lumen").isEnabled)
+            remainsPaused("Open the tracked formula without crafting")
+            dialogAction("Field Pack"); target("Tracking: Kindle Lumen")
+            scrollDialogTo("No materials carried")
+            remainsPaused("Back from the tracked formula")
             dismissDialog("Field Pack","Jump")
             val deadline=SystemClock.uptimeMillis()+5_000L
             while(proof.get()?.let { !it.paused && it.modalRevision>frozen.modalRevision && it.firstResumeAfter>=0 }!=true &&
