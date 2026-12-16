@@ -1,12 +1,14 @@
 package com.shamelessabyss.vesperwake
 
 import android.app.Activity
+import android.app.Application
 import android.app.Instrumentation
 import android.content.Intent
 import android.graphics.Bitmap
 import android.os.Bundle
 import android.os.SystemClock
-import android.view.KeyEvent
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import android.view.accessibility.AccessibilityNodeInfo
 import java.io.File
 import java.util.ArrayDeque
@@ -14,6 +16,32 @@ import java.util.ArrayDeque
 /** Runs only in the Android test APK. Uses real accessibility actions rather than screen pixel guesses. */
 class GenesisSmoke : Instrumentation() {
     override fun onCreate(arguments:Bundle?) { super.onCreate(arguments); start() }
+    private fun checkpoint(text:String) {
+        sendStatus(1, Bundle().apply { putString("stage",text) })
+    }
+    private fun launch():Activity {
+        val app=targetContext.applicationContext as Application
+        val ready=CountDownLatch(1)
+        var result:Activity?=null
+        val observer=object:Application.ActivityLifecycleCallbacks {
+            override fun onActivityCreated(a:Activity,b:Bundle?) {}
+            override fun onActivityStarted(a:Activity) {}
+            override fun onActivityResumed(a:Activity) {
+                if(a is MainActivity) { result=a; ready.countDown() }
+            }
+            override fun onActivityPaused(a:Activity) {}
+            override fun onActivityStopped(a:Activity) {}
+            override fun onActivitySaveInstanceState(a:Activity,b:Bundle) {}
+            override fun onActivityDestroyed(a:Activity) {}
+        }
+        app.registerActivityLifecycleCallbacks(observer)
+        try {
+            val i=Intent(targetContext,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+            runOnMainSync { targetContext.startActivity(i) }
+            check(ready.await(15,TimeUnit.SECONDS)) { "No activity resume callback" }
+            return requireNotNull(result)
+        } finally { app.unregisterActivityLifecycleCallbacks(observer) }
+    }
     private fun find(text:String):AccessibilityNodeInfo? {
         val root=uiAutomation.rootInActiveWindow ?: return null
         val queue=ArrayDeque<AccessibilityNodeInfo>()
@@ -40,22 +68,25 @@ class GenesisSmoke : Instrumentation() {
     override fun onStart() {
         val result=Bundle()
         try {
-            val intent=Intent(targetContext,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-            val activity=startActivitySync(intent)
+            checkpoint("launch-request")
+            val activity=launch()
+            checkpoint("activity-resumed")
             target("Left")
+            checkpoint("controls-visible")
             repeat(7) { tap("Right"); SystemClock.sleep(60) }
             target("Build")
             tap("Craft")
             target("Press stone"); target("Kindle lumen"); target("Mossbound Pick")
-            sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+            checkpoint("craft-visible")
+            tap("Back")
             target("Craft")
             tap("Survey")
             target("A Light to Come Back To"); target("nearby earth")
-            sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+            tap("Close")
             target("Guard")
             tap("Info")
             target("Field diagnostics"); target("Android Canvas")
-            sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+            tap("Close")
             tap("Sound")
             SystemClock.sleep(350)
             tap("Sound") // leave test preferences in their original off state
@@ -73,8 +104,11 @@ class GenesisSmoke : Instrumentation() {
                 SystemClock.sleep(200)
             }
             check(saved) { "Activity pause did not write a world save" }
-            startActivitySync(Intent(targetContext,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+            checkpoint("save-written")
+            launch()
             target("Left"); target("Info")
+            checkpoint("reopen-verified")
+            checkpoint("about-to-finish")
             result.putString("stream","\nGENESIS_SMOKE_PASS: controls, crafting dialog, diagnostics, sound toggle, screenshot, local save and Activity reopen\n")
             finish(Activity.RESULT_OK,result)
         } catch(t:Throwable) {
