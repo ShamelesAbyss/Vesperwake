@@ -13,9 +13,12 @@ class LightField internal constructor(val left:Int,val top:Int,val width:Int,val
 object CaveLight {
     const val LUMEN=8
     const val PLAYER=4
-    fun sample(world:Sandbox,left:Int,top:Int,width:Int,height:Int):LightField =
-        sampleTiles(left,top,width,height,floor(world.x).toInt(),floor(world.y).toInt(),world::tile)
-    internal fun sampleTiles(left:Int,top:Int,width:Int,height:Int,playerX:Int,playerY:Int,tile:(Int,Int)->Tile):LightField {
+    fun sample(world:Sandbox,left:Int,top:Int,width:Int,height:Int,placedOnly:Boolean=false):LightField =
+        sampleTiles(left,top,width,height,floor(world.x).toInt(),floor(world.y).toInt(),
+            if(placedOnly) world::isPlacedLumen else { _,_ -> true },world::tile)
+    internal fun sampleTiles(left:Int,top:Int,width:Int,height:Int,playerX:Int,playerY:Int,tile:(Int,Int)->Tile):LightField =
+        sampleTiles(left,top,width,height,playerX,playerY,{_,_->true},tile)
+    internal fun sampleTiles(left:Int,top:Int,width:Int,height:Int,playerX:Int,playerY:Int,emits:(Int,Int)->Boolean,tile:(Int,Int)->Tile):LightField {
         require(width in 1..96 && height in 1..64)
         require(left>=Int.MIN_VALUE+LUMEN && left<=Int.MAX_VALUE-width-LUMEN)
         require(top>=Int.MIN_VALUE+LUMEN && top<=Int.MAX_VALUE-height-LUMEN)
@@ -28,7 +31,7 @@ object CaveLight {
             val x=left-LUMEN+c; val y=top-LUMEN+r
             val t=tile(x,y); val i=r*w+c
             air[i]=t==Tile.AIR
-            if(t==Tile.LUMEN) { light[i]=LUMEN.toByte(); frontier[tail++]=i }
+            if(t==Tile.LUMEN && emits(x,y)) { light[i]=LUMEN.toByte(); frontier[tail++]=i }
             else if(air[i] && x==playerX && y==playerY) lantern=i
         }
         // Process each intensity frontier once. The player's smaller source joins at its own tier,
@@ -58,7 +61,7 @@ object CaveLight {
 }
 
 /** Simulation-thread cache, with no allocation on a repeat view. The world owns invalidation. */
-class CaveLightWindow {
+class CaveLightWindow(private val placedOnly:Boolean=false) {
     private var field: LightField? = null
     private var world: Sandbox? = null
     private var epoch = -1L
@@ -72,7 +75,7 @@ class CaveLightWindow {
         if (current === world && epoch == current.terrainEpoch && x == playerX && y == playerY &&
             cached != null && cached.left == left && cached.top == top &&
             cached.width == width && cached.height == height) return cached
-        val output = CaveLight.sample(current, left, top, width, height)
+        val output = CaveLight.sample(current, left, top, width, height, placedOnly)
         world = current; epoch = current.terrainEpoch; playerX = x; playerY = y
         field = output
         return output

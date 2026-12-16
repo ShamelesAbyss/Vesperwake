@@ -647,7 +647,8 @@ class GenesisSmoke : Instrumentation() {
         val d=java.util.concurrent.atomic.AtomicReference<DrawnBell>()
         runOnMainSync { field.setTag(R.id.vesper_bell_proof,d) }
         try {
-            touch("Craft"); dialogAction("The Bell Below:")
+            waitForStableDock()
+            touch("Craft"); target("Fieldwork"); dialogAction("The Bell Below:")
             val guard=button("Guard"); val use=button("Use")
             waitForStableDock()
             val rect=fieldRect()
@@ -693,19 +694,121 @@ class GenesisSmoke : Instrumentation() {
             error("No rendered Bell victory; drawn=${d.get()}, pressed=$pressed, reflected=$reflected")
         } finally { runOnMainSync { field.setTag(R.id.vesper_bell_proof,null) } }
     }
+    private fun verifyModalClock() {
+        val proof=java.util.concurrent.atomic.AtomicReference<MenuClockObservation>()
+        MenuClockProbe.attach(proof)
+        try {
+            launch(); button("Info")
+            fun waitFor(reason:String,ok:(MenuClockObservation)->Boolean):MenuClockObservation {
+                repeat(80) {
+                    val observed=proof.get()
+                    if(observed!=null && ok(observed)) return observed
+                    SystemClock.sleep(60)
+                }
+                error("No worker clock witness for $reason; last=${proof.get()}")
+            }
+            val initial=waitFor("running clock"){!it.paused && it.tick>=6}
+            touch("Info"); target("Field diagnostics")
+            val frozen=waitFor("worker acknowledged Info freeze"){it.paused && it.modalRevision>initial.modalRevision}
+            SystemClock.sleep(1_200)
+            check(proof.get()?.tick==frozen.tick && proof.get()?.paused==true)
+            dialogAction("Controls"); target("Mobile controls")
+            SystemClock.sleep(1_200)
+            check(proof.get()?.tick==frozen.tick && proof.get()?.modalRevision==frozen.modalRevision &&
+                proof.get()?.paused==true)
+            checkpoint("modal-nesting-preserved-frozen-game-tick")
+            dismissDialog("Mobile controls","Info")
+            val resumed=waitFor("post-menu first tick"){!it.paused && it.modalRevision>frozen.modalRevision && it.firstResumeAfter>=0}
+            check(resumed.firstResumeBefore==frozen.tick && resumed.firstResumeAfter==frozen.tick+1) { "Menu replayed a tick backlog: $resumed" }
+            waitFor("several normal ticks after reopening"){it.tick>=frozen.tick+3 && !it.paused}
+            requireRendered("Canvas uses a post-menu clock snapshot"){it[4]>frozen.tick}
+            checkpoint("modal-dismissal-resumed-one-normal-tick-without-catchup")
+        } finally { MenuClockProbe.detach(proof) }
+    }
+    private fun verifyClipboardDiagnostics() {
+        launch(); button("Jump"); waitForStableDock()
+        touch("Info"); target("Field diagnostics"); target("Android Canvas")
+        dialogAction("Copy diagnostics")
+        target("Diagnostics copied")
+        var report:String?=null
+        runOnMainSync {
+            val manager=targetContext.getSystemService(android.content.ClipboardManager::class.java)
+            report=manager?.primaryClip?.getItemAt(0)?.text?.toString()
+        }
+        val copied=checkNotNull(report) { "App-owned focused diagnostics did not reach the clipboard" }
+        check(listOf("Android Canvas","Frame callback intervals","App redraw intervals","No telemetry is sent.").all{copied.contains(it)})
+        checkpoint("local-clipboard-diagnostics-validated")
+    }
+    private fun verifyFieldPack() {
+        launch(); waitForStableDock()
+        touch("Craft"); target("Fieldwork"); dialogAction("Field Pack")
+        target("Survey stock"); target("No materials carried"); target("Tool roll")
+        dialogAction("Workshop")
+        target("Workshop"); target("Earth 0/2"); target("Missing 2 Earth")
+        check(!target("Craft Press Stone").isEnabled) { "Crafting accepted materials the player does not have" }
+        capture("genesis-field-workshop.png")
+        dismissDialog("Workshop","Jump")
+        waitForStableDock()
+        val earth=descriptiveView("Earth, 0 available")
+        val first=earth.contentDescription.toString()
+        val spot=IntArray(2)
+        runOnMainSync {
+            earth.getLocationOnScreen(spot)
+            spot[0]+=earth.width/2; spot[1]+=earth.height/2
+        }
+        val now=SystemClock.uptimeMillis()
+        fun send(action:Int):Boolean {
+            val motion=MotionEvent.obtain(now,SystemClock.uptimeMillis(),action,spot[0].toFloat(),spot[1].toFloat(),0)
+            motion.source=InputDevice.SOURCE_TOUCHSCREEN
+            try { return uiAutomation.injectInputEvent(motion,true) } finally { motion.recycle() }
+        }
+        check(send(MotionEvent.ACTION_DOWN))
+        try {
+            SystemClock.sleep(740)
+            target("Survey stock")
+        } finally {
+            send(MotionEvent.ACTION_UP)
+        }
+        check(earth.contentDescription.toString()==first && !earth.isSelected) { "Long press changed hotbar selection" }
+        capture("genesis-field-pack.png")
+        dismissDialog("Field Pack","Jump")
+        checkpoint("field-pack-long-touch-and-workshop-validated")
+    }
+
     override fun onStart() {
         val result=Bundle()
         val owner=targetContext.applicationContext as Application
         owner.registerActivityLifecycleCallbacks(observer)
         try {
+            if(scenario=="steppeVisual") {
+                qualifySteppePixels()
+                result.putString("stream","\nSTEPPE_TUFT_PIXEL_PROOF_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="fieldPack") {
+                verifyFieldPack()
+                result.putString("stream","\nFIELD_PACK_ANDROID_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
             if(scenario=="toolbar") {
                 verifyToolbarCrossing()
                 result.putString("stream","\nTOOLBAR_CROSSING_PASS\n")
                 finish(Activity.RESULT_OK,result); return
             }
+            if(scenario=="clipboard") {
+                verifyClipboardDiagnostics()
+                result.putString("stream","\nCLIPBOARD_SMOKE_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
             if(scenario=="bell") {
                 verifyBellRuntime()
                 result.putString("stream","\nBELL_NATIVE_SMOKE_PASS\n")
+                finish(Activity.RESULT_OK,result)
+                return
+            }
+            if(scenario=="modalClock") {
+                verifyModalClock()
+                result.putString("stream","\nMODAL_CLOCK_SMOKE_PASS\n")
                 finish(Activity.RESULT_OK,result); return
             }
             if(scenario=="optionalInput") {
@@ -779,6 +882,8 @@ class GenesisSmoke : Instrumentation() {
             result.putString("stream","\nGENESIS_SMOKE_PASS: actual two-thumb move and aim, crafting and survey dialogs, diagnostics, sound preference, screenshot, local save and Activity reopen\n")
             finish(Activity.RESULT_OK,result)
         } catch(t:Throwable) {
+            if(scenario=="steppeVisual" && !File(targetContext.filesDir,"genesis-steppe-actual.png").exists())
+                runCatching { capture("genesis-steppe-failure.png") }
             if(scenario=="slots") runCatching { capture("genesis-world-slots-failure.png") }
             if(scenario=="bell") runCatching { capture("genesis-bell-failure.png") }
             if(scenario=="optionalInput") runCatching { capture("optional-input-failure.png") }
@@ -787,3 +892,4 @@ class GenesisSmoke : Instrumentation() {
         } finally { owner.unregisterActivityLifecycleCallbacks(observer) }
     }
 }
+
