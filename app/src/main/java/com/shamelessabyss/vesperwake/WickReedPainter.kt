@@ -30,7 +30,7 @@ internal class WickReedPainter {
             c.translate(x+tile*.5f,y)
             c.scale(if(variant==0) tile else -tile,tile)
             p.style=Paint.Style.FILL
-            p.color=0xff43796c.toInt()
+            p.color=0xff528775.toInt()
             c.drawPath(leaves,p)
             p.style=Paint.Style.STROKE
             p.strokeWidth=.044f

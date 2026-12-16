@@ -205,13 +205,16 @@ class MainActivity : Activity() {
             }
         }
     }
+    private fun ownsModal(origin:android.content.DialogInterface):Boolean =
+        !isDestroyed && !isFinishing && dialog===origin && dialog?.isShowing==true
+
     private fun selectWorld(entry:SlotSummary) {
         if(BuildConfig.DEBUG && entry.state==SlotState.READ_ONLY) {
             val options=AlertDialog.Builder(this).setTitle(entry.slot.displayName)
                 .setMessage(entry.notice ?: "This world is read-only. The original files are kept.")
-                .setNegativeButton("Back to worlds") { _,_->worldMenu() }
-                .setNeutralButton("Copy to empty slot") { _,_->chooseRecoveryTarget(entry.slot) }
-            if(entry.slot!=currentSlot) options.setPositiveButton("Open read-only") { _,_->activate(entry.slot,null) }
+                .setNegativeButton("Back to worlds") { origin,_->if(ownsModal(origin)) worldMenu() }
+                .setNeutralButton("Copy to empty slot") { origin,_->if(ownsModal(origin)) chooseRecoveryTarget(entry.slot) }
+            if(entry.slot!=currentSlot) options.setPositiveButton("Open read-only") { origin,_->if(ownsModal(origin)) activate(entry.slot,null) }
             replaceDialog(options.create())
             return
         }
@@ -255,7 +258,7 @@ class MainActivity : Activity() {
         if(!BuildConfig.DEBUG) return
         val loading=AlertDialog.Builder(this).setTitle("Make a playable copy")
             .setMessage("Checking the committed save and empty slots…")
-            .setNegativeButton("Cancel") { _,_->worldMenu() }.create()
+            .setNegativeButton("Cancel") { origin,_->if(ownsModal(origin)) worldMenu() }.create()
         replaceDialog(loading)
         WorldLane.worker.execute {
             val preview=slotDirectory.previewRecoveryCopy(source)
@@ -267,13 +270,13 @@ class MainActivity : Activity() {
                     val message=if(preview==null) "There is no committed read-only save to copy."
                         else "No empty slot is available. No world was changed."
                     replaceDialog(AlertDialog.Builder(this).setTitle("Copy unavailable").setMessage(message)
-                        .setPositiveButton("Back to worlds") { _,_->worldMenu() }.create())
+                        .setPositiveButton("Back to worlds") { origin,_->if(ownsModal(origin)) worldMenu() }.create())
                     return@post
                 }
                 val titles=empty.map { it.displayName }.toTypedArray()
                 replaceDialog(AlertDialog.Builder(this).setTitle("Choose an empty slot")
-                    .setItems(titles) { _,i-> confirmRecoveryCopy(source,empty[i],preview) }
-                    .setNegativeButton("Cancel") { _,_->worldMenu() }.create())
+                    .setItems(titles) { origin,i-> if(ownsModal(origin)) confirmRecoveryCopy(source,empty[i],preview) }
+                    .setNegativeButton("Cancel") { origin,_->if(ownsModal(origin)) worldMenu() }.create())
             }
         }
     }
@@ -286,8 +289,8 @@ class MainActivity : Activity() {
         }
         replaceDialog(AlertDialog.Builder(this).setTitle("Confirm playable copy")
             .setMessage("Copy the $origin for ${source.displayName} (seed ${preview.seed}) into ${target.displayName}? The original files will not change.")
-            .setNegativeButton("Cancel") { _,_->worldMenu() }
-            .setPositiveButton("Make copy") { _,_->commitRecoveryCopy(source,target,preview) }.create())
+            .setNegativeButton("Cancel") { origin,_->if(ownsModal(origin)) worldMenu() }
+            .setPositiveButton("Make copy") { origin,_->if(ownsModal(origin)) commitRecoveryCopy(source,target,preview) }.create())
     }
 
     private fun commitRecoveryCopy(source:WorldSlot,target:WorldSlot,preview:RecoveryCopyPreview) {
@@ -308,8 +311,8 @@ class MainActivity : Activity() {
                 }
                 val report=AlertDialog.Builder(this).setTitle(if(result==RecoveredSlotCopy.COPIED)
                     "Playable copy created" else "Copy not completed").setMessage(message)
-                    .setNegativeButton("Back to worlds") { _,_->worldMenu() }
-                if(result==RecoveredSlotCopy.COPIED) report.setPositiveButton("Open copy") { _,_->activate(target,null) }
+                    .setNegativeButton("Back to worlds") { origin,_->if(ownsModal(origin)) worldMenu() }
+                if(result==RecoveredSlotCopy.COPIED) report.setPositiveButton("Open copy") { origin,_->if(ownsModal(origin)) activate(target,null) }
                 replaceDialog(report.create())
             }
         }

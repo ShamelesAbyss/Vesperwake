@@ -44,3 +44,18 @@ quiet rejection and reflected silhouettes. `workshopKeyboard` attaches a
 real dialog configured for 1.6× font and 300×220 dp: D-pad actions verify
 focus transfers but never craft. These Android tests compile; neither
 has been executed on a device or used to produce a screenshot.
+
+All Recovery Bay callbacks require the same still-visible dialog. A stale
+Confirm or Open action cannot copy or switch slots after modal replacement.
+Once a valid copy is confirmed, the storage lane can finish independently
+of the dialog.
+
+A second Deep Stair host run installs its only earned Lumen in the side
+wall, reloads, returns to the original surface without blocking the shaft,
+and retains the surface bearing after 2,048 more ticks. This only proves
+the recorded seed and controlled input sequence.
+
+The matte reed color was adjusted for the brightest modeled skyline tones
+without changing stroke geometry or adding glow. Its modeled minimum
+contrast increased from 1.94:1 to 2.35:1. These are palette calculations,
+not rendered-device contrast or accessibility certification.

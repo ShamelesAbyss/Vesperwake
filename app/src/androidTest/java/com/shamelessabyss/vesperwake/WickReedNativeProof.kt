@@ -62,7 +62,7 @@ internal fun Instrumentation.qualifyWickReedsNative():Bundle {
                 val paired=mirrorX in 0 until w && visible(reflected.getPixel(mirrorX,y))
                 if(a && paired) mirrorIntersection++
                 if(a || paired) mirrorUnion++
-                if(similar(px,0x43796c)) matte++
+                if(similar(px,0x528775)) matte++
                 if(similar(px,0x9bc4a5)) rib++
                 check(rejected.getPixel(x,y)==0) { "Absent or invalid stamp changed its transparent control." }
             }
