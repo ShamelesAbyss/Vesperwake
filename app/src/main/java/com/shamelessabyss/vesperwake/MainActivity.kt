@@ -765,6 +765,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY)
     }
     fun resetControl() {
+        if(BuildConfig.DEBUG && (mobile.moveAxis!=0.0 || mobile.aimActive))
+            android.util.Log.i("VesperInputProof","reset active controls; " +
+                Throwable().stackTrace.take(4).joinToString(" / ") { it.methodName })
         hud.cancel(); mobile=hud.intent; holdForAccessibility=false
         hardware=ExternalAxes(); hardwareUse=false; buttonUse=false
         controlsGeneration++
@@ -1082,6 +1085,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     }
     override fun onTouchEvent(event: MotionEvent): Boolean {
         val prior=mobile
+        if(BuildConfig.DEBUG && (event.actionMasked==MotionEvent.ACTION_POINTER_UP || event.actionMasked==MotionEvent.ACTION_CANCEL))
+            android.util.Log.i("VesperInputProof","dispatch " + event.actionMasked + " pointers=" + event.pointerCount +
+                " generation=" + controlsGeneration)
         val used=hud.handle(event)
         mobile=hud.intent
         if(prior.aimActive!=mobile.aimActive || (prior.moveAxis!=0.0)!=(mobile.moveAxis!=0.0)) {
