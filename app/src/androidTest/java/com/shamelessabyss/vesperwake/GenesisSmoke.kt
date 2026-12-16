@@ -109,6 +109,82 @@ class GenesisSmoke : Instrumentation() {
         if (holdMs > 0) SystemClock.sleep(holdMs)
         check(send(MotionEvent.ACTION_UP)) { "Touch up failed: $label" }
     }
+    private fun fieldNode():View {
+        repeat(48) {
+            var out:View?=null
+            runOnMainSync {
+                fun find(view:View?):View? {
+                    if(view==null) return null
+                    if(view.isShown && view.contentDescription?.toString()?.startsWith("Vesperwake world")==true) return view
+                    if(view is ViewGroup) for(i in 0 until view.childCount) find(view.getChildAt(i))?.let { return it }
+                    return null
+                }
+                out=find(resumed?.window?.decorView)
+            }
+            out?.let { return it }
+            SystemClock.sleep(150)
+        }
+        error("No visible Vesperwake world View")
+    }
+    private fun witnessThumb(move:Boolean,aim:Boolean) {
+        repeat(30) {
+            var label=""
+            val view=fieldNode()
+            runOnMainSync { label=view.contentDescription?.toString().orEmpty() }
+            if(label.contains("Move active.")==move && label.contains("Aim active.")==aim) return
+            SystemClock.sleep(70)
+        }
+        error("Input witness did not show move=$move aim=$aim")
+    }
+    private data class Thumb(val id:Int,val x:Float,val y:Float)
+    private fun dualThumbWalk() {
+        val rect=Rect()
+        val surface=fieldNode()
+        runOnMainSync {
+            val pixels=IntArray(2); surface.getLocationOnScreen(pixels)
+            rect.set(pixels[0],pixels[1],pixels[0]+surface.width,pixels[1]+surface.height)
+        }
+        check(rect.width()>=160 && rect.height()>=180)
+        val w=rect.width().toFloat(); val h=rect.height().toFloat()
+        val y=rect.top+.85f*h
+        val move=Thumb(2,rect.left+.16f*w,y)
+        val aim=Thumb(9,rect.left+.84f*w,y)
+        val span=minOf(w,h)*.14f
+        val stride=move.copy(x=move.x+span)
+        val point=aim.copy(y=aim.y-span*.68f,x=aim.x-span*.42f)
+        val downAt=SystemClock.uptimeMillis()
+        var fingers=arrayOf<Thumb>()
+        fun inject(masked:Int,index:Int,vararg points:Thumb) {
+            val props=Array(points.size){i->MotionEvent.PointerProperties().apply {
+                id=points[i].id; toolType=MotionEvent.TOOL_TYPE_FINGER
+            }}
+            val coords=Array(points.size){i->MotionEvent.PointerCoords().apply {
+                x=points[i].x; y=points[i].y; pressure=1f; size=.08f
+            }}
+            val e=MotionEvent.obtain(downAt,SystemClock.uptimeMillis(),masked or (index shl MotionEvent.ACTION_POINTER_INDEX_SHIFT),
+                points.size,props,coords,0,0,1f,1f,0,0,InputDevice.SOURCE_TOUCHSCREEN,0)
+            try { check(uiAutomation.injectInputEvent(e,true)) { "Multitouch injection rejected: $masked/$index" } }
+            finally { e.recycle() }
+        }
+        try {
+            inject(MotionEvent.ACTION_DOWN,0,move); fingers=arrayOf(move)
+            inject(MotionEvent.ACTION_POINTER_DOWN,1,move,aim); fingers=arrayOf(move,aim)
+            inject(MotionEvent.ACTION_MOVE,0,stride,point); fingers=arrayOf(stride,point)
+            witnessThumb(move=true,aim=true)
+            checkpoint("both-thumbs-active")
+            SystemClock.sleep(570)
+            inject(MotionEvent.ACTION_POINTER_UP,0,stride,point); fingers=arrayOf(point)
+            witnessThumb(move=false,aim=true)
+            checkpoint("aim-retained-after-move-release")
+            val turn=point.copy(y=point.y+span*.30f)
+            inject(MotionEvent.ACTION_MOVE,0,turn); fingers=arrayOf(turn)
+            inject(MotionEvent.ACTION_UP,0,turn); fingers=emptyArray()
+            witnessThumb(move=false,aim=false)
+        } finally {
+            if(fingers.isNotEmpty()) runCatching { inject(MotionEvent.ACTION_CANCEL,0,*fingers) }
+        }
+    }
+
     private fun dismissDialog(marker: String, restored: String) {
         target(marker)
         val now = SystemClock.uptimeMillis()
@@ -127,9 +203,9 @@ class GenesisSmoke : Instrumentation() {
             checkpoint("launch-request")
             launch()
             checkpoint("activity-resumed")
-            button("Left"); button("Build")
+            button("Jump"); button("Tool"); button("Use")
             checkpoint("controls-visible")
-            touch("Right",560)
+            dualThumbWalk()
             checkpoint("movement-injected")
             touch("Craft")
             target("Press stone"); target("Kindle lumen"); target("Mossbound Pick")
@@ -176,10 +252,10 @@ class GenesisSmoke : Instrumentation() {
             check(world.x-start > .65) { "Touch did not move the player right: ${world.x} vs $start" }
             checkpoint("movement-verified-from-save")
             launch()
-            button("Left"); button("Info")
+            button("Jump"); button("Info")
             checkpoint("reopen-verified")
             checkpoint("about-to-finish")
-            result.putString("stream","\nGENESIS_SMOKE_PASS: actual world movement, crafting and survey dialogs, diagnostics, sound preference, screenshot, local save and Activity reopen\n")
+            result.putString("stream","\nGENESIS_SMOKE_PASS: actual two-thumb move and aim, crafting and survey dialogs, diagnostics, sound preference, screenshot, local save and Activity reopen\n")
             finish(Activity.RESULT_OK,result)
         } catch(t:Throwable) {
             result.putString("stream","\nGENESIS_SMOKE_FAIL: ${t.stackTraceToString()}\n")

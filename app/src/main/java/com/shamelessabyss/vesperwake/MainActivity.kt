@@ -26,6 +26,7 @@ class MainActivity : Activity() {
     private var dialog: AlertDialog? = null
 
     private fun showPanel(next: Panel) {
+        field.resetControl()
         val old=dialog
         old?.setOnDismissListener(null)
         old?.dismiss()
@@ -63,7 +64,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         glass = GlassSound(this)
         field = Field(this,glass::play)
-        val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val layout = FrameLayout(this).apply { setMotionEventSplittingEnabled(true) }
         val outer = FrameLayout(this).apply {
             setBackgroundColor(0xff181026.toInt())
             setOnApplyWindowInsetsListener { v, insets ->
@@ -78,45 +79,73 @@ class MainActivity : Activity() {
                 insets
             }
         }
-        val bar = LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
+        val bar = LinearLayout(this).apply {
+            orientation=LinearLayout.VERTICAL
+            setMotionEventSplittingEnabled(true)
+            val gap=(7*resources.displayMetrics.density).toInt()
+            setPadding(gap,0,gap,gap)
+        }
         val entries=ArrayList<Button>()
         fun rebuild(width:Int) {
             val scale=resources.displayMetrics.density
-            val per=if(width<530*scale) 5 else 10
+            val per=(width/(52*scale)).toInt().coerceIn(3,8)
             bar.removeAllViews()
             for (part in entries.chunked(per)) {
-                val row=LinearLayout(this)
+                val row=LinearLayout(this).apply { setMotionEventSplittingEnabled(true) }
                 for(button in part) {
                     (button.parent as? LinearLayout)?.removeView(button)
-                    row.addView(button,LinearLayout.LayoutParams(0,-2,1f))
+                    row.addView(button,LinearLayout.LayoutParams(0,(48*scale).toInt(),1f).apply {
+                        val gap=(2*scale).toInt(); setMargins(gap,gap,gap,gap)
+                    })
                 }
                 bar.addView(row,LinearLayout.LayoutParams(-1,-2))
             }
         }
-        fun action(label: String, dir: Int = 0, click: () -> Unit) {
-            val b = Button(this).apply {
-                text = label
-                isAllCaps = false
-                minWidth = 0
-                setPadding(0, 0, 0, 0)
-                setOnClickListener { click() }
-                if (dir != 0) setOnTouchListener { _, e ->
-                    when (e.actionMasked) {
-                        MotionEvent.ACTION_DOWN -> field.walk.set(dir)
-                        MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> field.walk.compareAndSet(dir, 0)
-                    }
-                    false
-                }
+        fun nativeControl(label:String,click:()->Unit) = Button(this).apply {
+            text=label; isAllCaps=false; minWidth=0; minHeight=0
+            setPadding(0,0,0,0); setTextColor(0xfff4e8fa.toInt()); textSize=13f
+            val shape=android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius=20*resources.displayMetrics.density
+                setColor(0xc2211534.toInt()); setStroke((resources.displayMetrics.density).toInt().coerceAtLeast(1),0xffca9be0.toInt())
             }
-            entries.add(b)
+            background=android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(0x65d5b6eb),shape,null)
+            setOnClickListener { click() }
         }
-        action("Left", -1) { field.nudge.set(-1) }
-        action("Right", 1) { field.nudge.set(1) }
+        fun action(label:String,click:()->Unit) { entries.add(nativeControl(label,click)) }
         action("Jump") { field.jump.set(1) }
-        action("Mine") { field.selectMode(Tile.AIR); field.announceForAccessibility("Mine mode. Hold a nearby tile.") }
-        action("Build") {
-            field.selectMode(when (field.mode) { Tile.AIR -> Tile.EARTH; Tile.EARTH -> Tile.STONE; Tile.STONE -> Tile.LUMEN; else -> Tile.EARTH })
-            field.announceForAccessibility("Build with " + field.mode.name.lowercase())
+        var touchUse=false
+        val use=nativeControl("Use") { if(!touchUse) field.accessibleUse() }
+        use.setOnTouchListener { button,event ->
+            when(event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    button.isPressed=true
+                    field.holdUse(true)
+                }
+                MotionEvent.ACTION_MOVE -> if(event.x !in 0f..button.width.toFloat() || event.y !in 0f..button.height.toFloat()) {
+                    button.isPressed=false
+                    field.holdUse(false)
+                }
+                MotionEvent.ACTION_UP -> {
+                    val wasPressed=button.isPressed
+                    button.isPressed=false
+                    field.holdUse(false)
+                    if(wasPressed) {
+                        touchUse=true
+                        try { button.performClick() } finally { touchUse=false }
+                    }
+                }
+                MotionEvent.ACTION_CANCEL -> { button.isPressed=false; field.holdUse(false) }
+            }
+            true
+        }
+        entries.add(use)
+        action("Tool") {
+            val next=when(field.mode) { Tile.AIR -> Tile.EARTH; Tile.EARTH -> Tile.STONE; Tile.STONE -> Tile.LUMEN; else -> Tile.AIR }
+            field.selectMode(next)
+            val title=if(next==Tile.AIR) "Mine" else "Build with ${next.name.lowercase()}"
+            field.announceForAccessibility(title)
+            Toast.makeText(this,title,Toast.LENGTH_SHORT).show()
         }
         action("Craft") { showPanel(Panel.CRAFT) }
         action("Sound") {
@@ -132,8 +161,8 @@ class MainActivity : Activity() {
             val now=r-l
             if(now>0 && lastWidth!=now) { lastWidth=now; rebuild(now) }
         }
-        layout.addView(field, LinearLayout.LayoutParams(-1, 0, 1f))
-        layout.addView(bar, LinearLayout.LayoutParams(-1, -2))
+        layout.addView(field, FrameLayout.LayoutParams(-1,-1))
+        layout.addView(bar, FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM))
         outer.addView(layout,FrameLayout.LayoutParams(-1,-1))
         val notice=TextView(this).apply {
             text="Not enough room to play. Enlarge or unfold the window."
@@ -170,7 +199,7 @@ class MainActivity : Activity() {
 private const val PERIOD = 16_666_667L
 private const val SEED = 237019L
 private data class Area(val cols: Int, val rows: Int, val unit: Float)
-private data class Edit(val x: Int, val y: Int, val material: Tile)
+private data class Edit(val aim:MobileIntent,val material:Tile)
 private data class Dig(val x:Int,val y:Int)
 private data class Frame(val area: Area, val left: Int, val top: Int, val cells: IntArray,
                          val x0: Double, val y0: Double, val x: Double, val y: Double,
@@ -205,7 +234,10 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit) : View
     private val recipes = ArrayBlockingQueue<Int>(8)
     private val mining=AtomicReference<Dig?>(null)
     private val mineTap=AtomicReference<Dig?>(null)
-    private var pointer=-1
+    private val hud=MobileHud(::setZoom)
+    @Volatile private var mobile=MobileIntent()
+    private var zoom=1f
+    private var holdForAccessibility=false
     private var world: Sandbox? = null
     private var time = 0L
     private var savedAt = 0L
@@ -249,13 +281,15 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit) : View
 
     init {
         isFocusable = true
-        contentDescription = "Vesperwake world. Choose Mine or Build, then tap within reach."
+        contentDescription = "Vesperwake world. Move and aim with floating thumb controls, and hold Use to mine."
     }
     fun requestCraft(index: Int) {
         if (index !in 0..Recipe.entries.size || !recipes.offer(index)) Toast.makeText(context,"Workbench is busy",Toast.LENGTH_SHORT).show()
     }
     fun selectMode(newMode:Tile) {
-        mode=newMode; mining.set(null); mineTap.set(null); pointer=-1
+        mode=newMode; holdForAccessibility=false
+        hud.mining(mode==Tile.AIR); mobile=hud.intent
+        mining.set(null); mineTap.set(null)
     }
     fun surveyPins():List<Trailmark> = latest?.pins ?: emptyList()
     fun requestTrailmark(id:Int) {
@@ -301,7 +335,7 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit) : View
         active = false
         choreographer.removeFrameCallback(frameCallback)
         loop?.cancel(false); loop = null
-        walk.set(0); nudge.set(0); jump.set(0); guard.set(0); edits.clear(); recipes.clear(); trailRequests.clear(); mining.set(null); mineTap.set(null); pointer=-1
+        resetControl(); recipes.clear(); trailRequests.clear()
         thread.execute { time = 0; save() }
     }
     fun close() { active=false; loop?.cancel(false); loop=null }
@@ -355,7 +389,8 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit) : View
             x0 = g.x; y0 = g.y
             repeat(4) {
                 val e = edits.poll()
-                if(e!=null && !encounter.isExhausted && g.place(e.x,e.y,e.material)) {
+                val tile=if(e!=null && !encounter.isExhausted) targeted(e.aim,g.x,g.y,false,g::tile) else null
+                if(e!=null && tile!=null && g.place(tile.x,tile.y,e.material)) {
                     changed=true; journal.placed(e.material)
                     post { chime(GlassCue.PLACE) }
                 }
@@ -373,7 +408,10 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit) : View
             }
             val held = walk.get()
             val tap = nudge.getAndSet(0)
-            g.tick(Input(if (held != 0) held else tap, jump.getAndSet(0) != 0))
+            val gesture=mobile
+            val digital=if(held!=0) held else tap
+            val axis=if(gesture.moveAxis!=0.0) gesture.moveAxis else digital.toDouble()
+            g.tick(Input(jump=jump.getAndSet(0)!=0,moveAxis=axis))
             if(lastWildlife==Long.MIN_VALUE || g.clockTicks-lastWildlife>=12 || changed) {
                 animals=Wildlife.nearby(g); lastWildlife=g.clockTicks
             }
@@ -387,8 +425,7 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit) : View
             val rawEvent=encounter.step(g.clockTicks,g.x,g.y,animals,guard.getAndSet(0)!=0)
             if(rawEvent!=EncounterEvent.NONE) { reaction=rawEvent; reactionUntil=g.clockTicks+100 }
             if(g.clockTicks>=reactionUntil) reaction=EncounterEvent.NONE
-            val shortTap=mineTap.getAndSet(null)
-            val aim=mining.get() ?: shortTap
+            val aim=if(gesture.mineRequested && mode==Tile.AIR) targeted(gesture,g.x,g.y,true,g::tile) else null
             if(aim==null || encounter.isExhausted) g.cancelMining()
             else {
                 val was=g.tile(aim.x,aim.y)
@@ -419,17 +456,52 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit) : View
             surveyLine=g.surveyLine(sx,sy)
             surveyX=sx; surveyY=sy; surveyTerrain=g.terrainEpoch; surveyTick=g.clockTicks
         }
-        val dig=mining.get()
+        val dig=mobile.let { if(it.mineRequested && mode==Tile.AIR) targeted(it,g.x,g.y,true,g::tile) else null }
         val required=if(dig==null) 0 else g.requiredMiningTicks(g.tile(dig.x,dig.y))
         latest = Frame(a,left,top,raster,x0,y0,g.x,g.y,time,g.count(Tile.EARTH),g.count(Tile.LUMEN),g.count(Tile.MOSS),g.count(Tile.STONE),saveNotice,g.clockTicks,g.dayPhase,g.weatherAt(floor(g.x).toInt()),animals,reach,g.ownsMossboundPick,dig,
             if(required>0) g.miningProgress.toFloat()/required else 0f,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,journal.step,trailSnapshot,if(trailSnapshot.isEmpty()) null else trailmarks.route(g),surveyLine)
     }
-    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-        if (w <= 0 || h <= 0) return
-        // The wider display reveals more world instead of enlarging the player.
-        val unit = max(20f * scale, max(w/70f, h/50f))
-        area = Area(ceil(w/unit).toInt()+4, ceil(h/unit).toInt()+4, unit)
-        skyBiome=null
+    fun resetControl() {
+        hud.cancel(); mobile=hud.intent; holdForAccessibility=false
+        edits.clear(); walk.set(0); nudge.set(0); jump.set(0); guard.set(0)
+        mining.set(null); mineTap.set(null)
+        contentDescription="Vesperwake world. Move and aim with floating thumb controls, and hold Use to mine."
+    }
+    override fun onWindowFocusChanged(hasFocus:Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if(!hasFocus) resetControl()
+    }
+    private fun targeted(input:MobileIntent,x:Double,y:Double,mine:Boolean,tile:(Int,Int)->Tile):Dig? {
+        if(!input.aimActive) return null
+        val stick=input.aimStick
+        val strength=if(stick==null) .65 else (hypot(stick.dx,stick.dy)/stick.radius).coerceIn(0.0,1.0)
+        val targets=ToolRay.trace(x,y,input.aimX,input.aimY,strength,tile)
+        return (if(mine) targets.mine else targets.build)?.let { Dig(it.x,it.y) }
+    }
+    fun holdUse(held:Boolean) {
+        hud.holdUse(held); mobile=hud.intent
+        val material=mode
+        if(held && material!=Tile.AIR && mobile.aimActive)
+            edits.offer(Edit(mobile,material))
+    }
+    fun accessibleUse() {
+        if(mode!=Tile.AIR) { holdUse(true); holdUse(false); return }
+        holdForAccessibility=!holdForAccessibility && mobile.aimActive
+        holdUse(holdForAccessibility)
+        announceForAccessibility(if(holdForAccessibility) "Mining enabled while aimed" else "Aim first; mining is off")
+    }
+    private fun setZoom(factor:Float) { zoom=factor; refreshArea(width,height) }
+    private fun refreshArea(w:Int,h:Int) {
+        if(w<=0 || h<=0) return
+        val base=max(20f*scale,max(w/70f,h/50f))
+        val unit=max(base*zoom,max(w/74f,h/58f))
+        area=Area(ceil(w/unit).toInt()+4,ceil(h/unit).toInt()+4,unit)
+    }
+    override fun onSizeChanged(w:Int,h:Int,oldw:Int,oldh:Int) {
+        resetControl()
+        hud.size(w,h,scale)
+        hud.mining(mode==Tile.AIR); mobile=hud.intent
+        refreshArea(w,h); skyBiome=null
     }
     private fun blend(p: Frame) = ((System.nanoTime()-p.time).toDouble()/PERIOD).coerceIn(0.0,1.0)
 
@@ -585,34 +657,39 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit) : View
         c.drawText("Resolve ${p.resolve}/3   $warningText",10*scale,100*scale,paint)
         p.reach?.let { c.drawText("Listening Reaches · lumen " + if(it.lightX < p.x) "west" else "east",10*scale,80*scale,paint) }
         c.drawText(if(p.biome==Biome.LANTERNFEN) "Lanternfen" else "Vitrial Steppe",10*scale,60*scale,paint)
-    }
-    private fun aim(e:MotionEvent,index:Int):Dig? {
-        val p=latest ?: return null
-        val t=blend(p)
-        val x=floor(p.x0+(p.x-p.x0)*t+(e.getX(index)-width/2f)/p.area.unit).toInt()
-        val y=floor(p.y0+(p.y-p.y0)*t+(e.getY(index)-height/2f)/p.area.unit).toInt()
-        return Dig(x,y)
-    }
-    override fun onTouchEvent(e:MotionEvent):Boolean {
-        when(e.actionMasked) {
-            MotionEvent.ACTION_DOWN -> {
-                pointer=e.getPointerId(0)
-                if(mode==Tile.AIR) aim(e,0)?.let { mining.set(it); mineTap.set(it) }
+        val controls=mobile
+        targeted(controls,cx,cy,mode==Tile.AIR) { tx,ty ->
+            val col=tx-p.left; val row=ty-p.top
+            if(col in 0 until p.area.cols && row in 0 until p.area.rows) tileKinds[p.cells[row*p.area.cols+col]]
+            else Tile.BEDROCK
+        }?.let { target ->
+            val left=mx+(target.x-cx).toFloat()*u
+            val top=my+(target.y-cy).toFloat()*u
+            val pad=u*.17f; val corner=u*.19f
+            paint.color=0xff0e0b1a.toInt(); paint.strokeWidth=5*scale; paint.style=Paint.Style.STROKE
+            form.rewind()
+            for(dx in 0..1) for(dy in 0..1) {
+                val x=left+if(dx==0) pad else u-pad; val y=top+if(dy==0) pad else u-pad
+                val a=if(dx==0) corner else -corner; val b=if(dy==0) corner else -corner
+                form.moveTo(x+a,y); form.lineTo(x,y); form.lineTo(x,y+b)
             }
-            MotionEvent.ACTION_MOVE -> {
-                val index=e.findPointerIndex(pointer)
-                if(mode==Tile.AIR && index>=0) mining.set(aim(e,index))
-            }
-            MotionEvent.ACTION_CANCEL -> { mining.set(null); mineTap.set(null); pointer=-1 }
-            MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_UP -> {
-                if(e.getPointerId(e.actionIndex)==pointer) {
-                    if(mode!=Tile.AIR) aim(e,e.actionIndex)?.let { edits.offer(Edit(it.x,it.y,mode)) }
-                    mining.set(null); pointer=-1
-                    performClick()
-                }
-            }
+            c.drawPath(form,paint)
+            paint.strokeWidth=2*scale; paint.color=if(mode==Tile.AIR) 0xffa9e7ce.toInt() else 0xffffd787.toInt()
+            c.drawPath(form,paint); paint.style=Paint.Style.FILL
         }
-        return true
+        hud.draw(c,controls)
+    }
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        val prior=mobile
+        val used=hud.handle(event)
+        mobile=hud.intent
+        if(prior.aimActive!=mobile.aimActive || (prior.moveAxis!=0.0)!=(mobile.moveAxis!=0.0)) {
+            contentDescription="Vesperwake world. Hold Use to mine."+
+                (if(mobile.moveAxis!=0.0) " Move active." else "")+
+                (if(mobile.aimActive) " Aim active." else "")
+        }
+        invalidate()
+        return used
     }
     override fun performClick(): Boolean { super.performClick(); return true }
 }
