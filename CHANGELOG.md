@@ -17,3 +17,9 @@
 - Save recovery validates primary and legacy backup files before choosing one; ambiguous or corrupt originals remain read-only and are never overwritten.
 - Native Android viewport, local atomic persistence, adaptive screen bounds, and original procedural visuals.
 - First GitHub Actions compile, test, emulator smoke, and development artifact pipeline.
+
+### Genesis qualification candidate
+- New expeditions pick nearby natural walking ground without changing generated terrain. Restored worlds keep their saved location.
+- A hand-placed lumen near a roofed alcove reveals a nearby natural ore bearing. Mining the ore or taking away the light clears it. This is not a guaranteed route.
+- Android smoke testing now injects real touchscreen input at measured live control bounds and verifies rightward movement from the decoded save. Dialog labels and screenshots remain required.
+- Software Vulkan readback and Android capability probing are diagnostics; the game still renders through Canvas.

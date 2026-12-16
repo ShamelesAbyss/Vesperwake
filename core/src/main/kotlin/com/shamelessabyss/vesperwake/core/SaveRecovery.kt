@@ -20,9 +20,10 @@ object SaveRecovery {
         val previous=verify(backup)
         if(previous!=null) return SaveDecision(previous,SaveMode.BACKUP)
         return when {
-            primary.exists || backup.exists -> SaveDecision(Sandbox(seed),SaveMode.DAMAGED)
-            uncommitted -> SaveDecision(Sandbox(seed),SaveMode.INTERRUPTED)
-            else -> SaveDecision(Sandbox(seed),SaveMode.NORMAL)
+            primary.exists || backup.exists -> SaveDecision(Sandbox.begin(seed),SaveMode.DAMAGED)
+            uncommitted -> SaveDecision(Sandbox.begin(seed),SaveMode.INTERRUPTED)
+            else -> SaveDecision(Sandbox.begin(seed),SaveMode.NORMAL)
         }
     }
 }
+

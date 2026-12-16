@@ -151,7 +151,7 @@ private data class Frame(val area: Area, val left: Int, val top: Int, val cells:
                          val upgraded: Boolean, val target: Dig?, val progress: Float,
                          val lights: LightField?, val biome: Biome, val warning: StrikeWarning?,
                          val resolve: Int, val exhausted: Boolean, val reaction: EncounterEvent, val survey: SurveyStep,
-                         val pins:List<Trailmark>, val route:TrailRoute?)
+                         val pins:List<Trailmark>, val route:TrailRoute?, val surveyLine:SurveyLine?)
 
 private class Field(context: Context, private val chime:(GlassCue)->Unit) : View(context) {
     private companion object {
@@ -188,6 +188,11 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit) : View
     private val trailmarks=Trailmarks()
     private val trailRequests=ArrayBlockingQueue<Int>(8)
     private var trailSnapshot:List<Trailmark> = emptyList()
+    private var surveyLine:SurveyLine?=null
+    private var surveyX=Int.MIN_VALUE
+    private var surveyY=Int.MIN_VALUE
+    private var surveyTerrain=-1L
+    private var surveyTick=-12L
     private val encounter=GlassbackEncounter()
     private var reaction=EncounterEvent.NONE
     private var reactionUntil=0L
@@ -237,7 +242,8 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit) : View
             route.steps==0 -> "You’re at trailmark ${route.mark.id}."
             else -> "Trailmark ${route.mark.id}: ${route.steps} walking tiles ${if(route.direction<0) "left" else "right"}."
         }
-        return "$hint\n\n$direction\nTrailmarks are kept for this play session."
+        val bearing=frame?.surveyLine?.let { "\nLit survey line: natural lumen at ${it.oreX}, ${it.oreY}. Not a walking route." } ?: ""
+        return "$hint\n\n$direction\nTrailmarks are kept for this play session.$bearing"
     }
     fun diagnostics():String {
         val power=context.getSystemService(android.os.PowerManager::class.java)
@@ -379,10 +385,15 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit) : View
             reach=g.listeningReach(floor(g.x).toInt(),floor(g.y).toInt()); lastReach=g.clockTicks
         }
         val lit=caveLight.sample(g,left,top,a.cols,a.rows)
+        val sx=floor(g.x).toInt(); val sy=floor(g.y).toInt()
+        if(surveyTerrain!=g.terrainEpoch || ((surveyX!=sx || surveyY!=sy) && g.clockTicks-surveyTick>=12)) {
+            surveyLine=g.surveyLine(sx,sy)
+            surveyX=sx; surveyY=sy; surveyTerrain=g.terrainEpoch; surveyTick=g.clockTicks
+        }
         val dig=mining.get()
         val required=if(dig==null) 0 else g.requiredMiningTicks(g.tile(dig.x,dig.y))
         latest = Frame(a,left,top,raster,x0,y0,g.x,g.y,time,g.count(Tile.EARTH),g.count(Tile.LUMEN),g.count(Tile.MOSS),g.count(Tile.STONE),saveNotice,g.clockTicks,g.dayPhase,g.weatherAt(floor(g.x).toInt()),animals,reach,g.ownsMossboundPick,dig,
-            if(required>0) g.miningProgress.toFloat()/required else 0f,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,journal.step,trailSnapshot,if(trailSnapshot.isEmpty()) null else trailmarks.route(g))
+            if(required>0) g.miningProgress.toFloat()/required else 0f,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,journal.step,trailSnapshot,if(trailSnapshot.isEmpty()) null else trailmarks.route(g),surveyLine)
     }
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         if (w <= 0 || h <= 0) return
@@ -503,6 +514,16 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit) : View
             paint.color=0xfff6a976.toInt()
             paint.style=Paint.Style.STROKE;paint.strokeWidth=2*scale
             c.drawCircle(x,y,1.25f*u,paint);paint.style=Paint.Style.FILL
+        }
+        p.surveyLine?.let { line ->
+            val x=mx+(line.oreX-cx).toFloat()*u
+            val y=my+(line.oreY-cy).toFloat()*u
+            if(x in -u..(width+u) && y in -u..(height+u)) {
+                paint.color=0xffd7bfff.toInt()
+                paint.style=Paint.Style.STROKE; paint.strokeWidth=1.4f*scale
+                c.drawRect(x+1,y+1,x+u-1,y+u-1,paint)
+                paint.style=Paint.Style.FILL
+            }
         }
         for(pin in p.pins) {
             val x=mx+((pin.x+.5-cx)*u).toFloat()

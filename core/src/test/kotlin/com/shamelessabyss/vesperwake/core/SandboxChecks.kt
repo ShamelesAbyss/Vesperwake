@@ -36,5 +36,7 @@ fun main() {
     checkRecovery()
     checkLightWindow()
     checkTrailmarks()
+    checkSurveyLine()
+    checkNewSpawn()
     println("512 seeds passed deterministic terrain, boundaries, jump, mining, placement, replay and corruption checks")
 }

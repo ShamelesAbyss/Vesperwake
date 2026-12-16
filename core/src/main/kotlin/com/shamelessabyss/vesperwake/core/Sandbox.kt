@@ -30,6 +30,25 @@ class Sandbox(val seed: Long) {
         private const val MAGIC = 0x56535052
         private val tiles = Tile.entries
         private fun crc(bytes: ByteArray, length: Int) = CRC32().apply { update(bytes, 0, length) }.value.toInt()
+        /** New expeditions start on nearby natural footing. Decoded positions are never relocated. */
+        fun begin(seed: Long): Sandbox {
+            val world = Sandbox(seed)
+            for (width in 3 downTo 1) {
+                for (distance in 0..48) {
+                    for (direction in -1..1 step 2) {
+                        if (distance == 0 && direction == 1) continue
+                        val x = distance * direction
+                        val surface = world.surface(x)
+                        if ((x-width..x+width).all { world.surface(it) == surface }) {
+                            world.x = x + .5
+                            world.y = surface - 1.0
+                            return world
+                        }
+                    }
+                }
+            }
+            return world
+        }
         fun decode(bytes: ByteArray): Sandbox {
             require(bytes.size in 65..MAX_SAVE_LENGTH)
             val b = ByteBuffer.wrap(bytes)
@@ -116,6 +135,9 @@ class Sandbox(val seed: Long) {
     private fun key(x: Int, y: Int) = (x.toLong() shl 32) or (y.toLong() and 0xffffffffL)
     private fun editable(x: Int, y: Int) = x > -LIMIT && x < LIMIT && y in -96..127
     fun tile(x: Int, y: Int): Tile = edits[key(x, y)] ?: natural(x, y)
+    // Restoring already-natural ore does not create an artificial survey beacon.
+    internal fun isPlacedLumen(x: Int, y: Int): Boolean =
+        edits[key(x, y)] == Tile.LUMEN && natural(x, y) != Tile.LUMEN
     fun count(tile: Tile): Int = inventory[tile.ordinal]
     fun canCraft(recipe: Recipe): Boolean {
         for (i in Tile.MOSS.ordinal..Tile.LUMEN.ordinal) {
