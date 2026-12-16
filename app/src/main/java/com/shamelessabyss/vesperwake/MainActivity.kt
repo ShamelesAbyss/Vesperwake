@@ -65,6 +65,21 @@ class MainActivity : Activity() {
             }
             Panel.INFO -> builder.setTitle("Field diagnostics").setMessage(field.diagnostics())
                 .setPositiveButton("Close",null).setNegativeButton("Controls") { _,_-> showPanel(Panel.CONTROLS) }.apply {
+                    val copy=Button(this@MainActivity).apply {
+                        text="Copy diagnostics"
+                        isAllCaps=false
+                        setOnClickListener {
+                            val manager=getSystemService(android.content.ClipboardManager::class.java)
+                            if(manager!=null) {
+                                manager.setPrimaryClip(android.content.ClipData.newPlainText("Vesperwake diagnostics",field.diagnostics()))
+                                text="Diagnostics copied"
+                                announceForAccessibility("Diagnostics copied")
+                            } else {
+                                text="Clipboard unavailable"
+                            }
+                        }
+                    }
+                    setView(copy)
                     if(BuildConfig.WSI_PREVIEW) setNeutralButton("Vulkan atlas") { _,_ ->
                         val open=android.content.Intent().setClassName(packageName,"com.shamelessabyss.vesperwake.WsiPreviewActivity")
                         open.putExtra("vesper-wsi-atlas",true)
