@@ -43,8 +43,10 @@ class MainActivity : Activity() {
             Panel.CRAFT -> builder.setTitle("Fieldwork").setItems(arrayOf(
                 "Press stone: 2 earth → 1 stone", "Kindle lumen: 1 moss + 1 stone + 1 lumen → 2 lumen",
                 "Mossbound Pick: 1 moss + 2 stone", "Build trail camp: 1 moss + 1 stone",
-                "Rest at trail camp")) { _,index ->
+                "Rest at trail camp", "Pilot Cut: clear two supported stone tiles · 1 moss", "Fault Listening: read a deep stone seam")) { _,index ->
                     when(index) { 3 -> field.chooseCamp(CampAction.BUILD); 4 -> field.chooseCamp(CampAction.REST)
+                        5 -> field.chooseCamp(CampAction.PILOT)
+                        6 -> field.chooseCamp(CampAction.PROSPECT)
                         else -> field.requestCraft(index) }
                 }
                 .setNegativeButton("Back",null)
@@ -396,10 +398,10 @@ private const val SEED = 237019L
 private data class Area(val cols: Int, val rows: Int, val unit: Float)
 private data class Edit(val aim:MobileIntent,val material:Tile,val generation:Long)
 private data class Dig(val x:Int,val y:Int)
-private enum class CampAction { BUILD,REST }
+private enum class CampAction { BUILD,REST,PILOT,PROSPECT }
 private data class CampRequest(val aim:MobileIntent,val action:CampAction,val generation:Long)
 private data class Look(val x:Float=0f,val y:Float=0f)
-private data class Frame(val area: Area, val left: Int, val top: Int, val cells: IntArray,
+private data class Frame(val area: Area, val left: Int, val top: Int, val cells: IntArray, val index:RasterIndex,
                          val x0: Double, val y0: Double, val x: Double, val y: Double,
                          val time: Long, val earth: Int, val lumen: Int, val moss: Int, val stone: Int, val saveNotice: String?,
                          val clockTicks: Long, val day: Double, val weather: Weather,
@@ -407,7 +409,7 @@ private data class Frame(val area: Area, val left: Int, val top: Int, val cells:
                          val upgraded: Boolean, val target: Dig?, val progress: Float,
                          val lights: LightField?, val biome: Biome, val warning: StrikeWarning?,
                          val resolve: Int, val exhausted: Boolean, val reaction: EncounterEvent, val survey: SurveyStep,
-                         val pins:List<Trailmark>, val route:TrailRoute?, val surveyLine:SurveyLine?, val camps:List<Dig>,val echo:EchoDiscovery?,val look:Look,val landmark:FieldLandmark?,val moths:List<MirrorMoth>,val strata:StrataSlice?,val twoLights:JournalPage)
+                         val pins:List<Trailmark>, val route:TrailRoute?, val surveyLine:SurveyLine?, val camps:List<Dig>,val echo:EchoDiscovery?,val look:Look,val landmark:FieldLandmark?,val moths:List<MirrorMoth>,val strata:StrataSlice?,val twoLights:JournalPage,val mineNotice:String?,val seamFace:Dig?)
 
 private object WorldLane {
     // One ordered lane for every slot. Each Field retains its original slot and store.
@@ -498,6 +500,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val strataPainter=CaveStrataPainter()
     private var reactionUntil=0L
     private var saveNotice: String? = null
+    private var mineNotice:String?=null
+    private var seamFace:Dig?=null
+    private var seamOre:SeamProspect?=null
+    private var seamUntil=0L
     private var allowSave = true
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val form = Path()
@@ -533,8 +539,12 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     }
     fun chooseCamp(action:CampAction) {
         selectMode(Tile.AIR); armedCamp=action
-        val help=if(action==CampAction.BUILD) "Aim at the supported left camp tile and press Use"
-            else "Aim at either part of your camp and press Use"
+        val help=when(action) {
+            CampAction.BUILD -> "Aim at the supported left camp tile and press Use"
+            CampAction.REST -> "Aim at either part of your camp and press Use"
+            CampAction.PILOT -> "With the Mossbound Pick, aim sideways at the near stone and press Use"
+            CampAction.PROSPECT -> "Stand against a deep stone face, aim into it and press Use with the Mossbound Pick"
+        }
         announceForAccessibility(help); Toast.makeText(context,help,Toast.LENGTH_SHORT).show()
     }
     fun requestEcho() { echoRequest.set(1) }
@@ -560,7 +570,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         }
         val bearing=frame?.surveyLine?.let { "\nLit survey line: natural lumen at ${it.oreX}, ${it.oreY}. Not a walking route." } ?: ""
         val discovery=frame?.landmark?.kind?.let { "\n${it.title}: ${it.fieldNote}" } ?: ""
-        return "$hint\n\n$direction\nTrailmarks are kept for this play session.$bearing$discovery"
+        return "$hint\n\n$direction\nTrailmarks are kept for this play session.$bearing$discovery\nDig steps or leave a way back up. A straight shaft can be too tall to jump out."
     }
     fun diagnostics():String {
         val thermal=quality.rawStatus
@@ -680,8 +690,29 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             if(g.clockTicks>=reactionUntil) reaction=EncounterEvent.NONE
             val camp=campRequests.poll()?.takeIf { it.generation==controlsGeneration }
             camp?.let { request ->
-                val target=targeted(request.aim,g.x,g.y,request.action==CampAction.REST,g::tile)
-                val result=if(request.action==CampAction.BUILD) {
+                val target=targeted(request.aim,g.x,g.y,request.action!=CampAction.BUILD,g::tile)
+                val result=if(request.action==CampAction.PROSPECT) {
+                    val sideways=abs(request.aim.aimX)>=abs(request.aim.aimY)
+                    val dx=if(sideways) if(request.aim.aimX>0) 1 else -1 else 0
+                    val dy=if(sideways) 0 else if(request.aim.aimY>0) 1 else -1
+                    val signal=if(target!=null && !encounter.isExhausted) g.prospectSeam(target.x,target.y,dx,dy) else null
+                    if(signal!=null && target!=null) {
+                        seamFace=target
+                        seamOre=signal
+                        seamUntil=if(g.clockTicks>Long.MAX_VALUE-120) Long.MAX_VALUE else g.clockTicks+120
+                        val tone=if(dx<0 || dy<0) 1 else 2
+                        post { echoTone(tone); tactile() }
+                        "Lumen answers one tile behind the face."
+                    } else if(!g.ownsMossboundPick) "Fault Listening needs the Mossbound Pick."
+                    else "No reply here. Examine an adjacent deep stone face."
+                } else if(request.action==CampAction.PILOT) {
+                    val horizontal=abs(request.aim.aimX)>=abs(request.aim.aimY)
+                    val direction=if(request.aim.aimX>0.0) 1 else -1
+                    if(target!=null && horizontal && !encounter.isExhausted && g.pilotCut(target.x,target.y,direction)) {
+                        changed=true; post { chime(GlassCue.STONE); tactile() }
+                        "Pilot Cut opened two stone tiles."
+                    } else "Pilot Cut needs the pick, one moss, and two reachable supported stones below open headroom."
+                } else if(request.action==CampAction.BUILD) {
                     if(target!=null && !encounter.isExhausted && g.buildCamp(target.x,target.y)) {
                         changed=true; post { chime(GlassCue.PLACE); tactile() }; "Trail camp built"
                     } else "Camp needs two supported empty tiles, 1 moss and 1 stone"
@@ -720,10 +751,16 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     echoMark=null
             }
             val aim=if(camp==null && armedCamp==null && atPlayerCamera() && gesture.aimActive && (gesture.mineRequested || controlProfile.autoMine) && mode==Tile.AIR) targeted(gesture,g.x,g.y,true,g::tile) else null
-            if(aim==null || encounter.isExhausted) g.cancelMining()
+            if(aim==null || encounter.isExhausted) { g.cancelMining(); mineNotice=null }
             else {
                 val was=g.tile(aim.x,aim.y)
-                if(g.workMine(aim.x,aim.y)==MineResult.MINED) {
+                val outcome=g.workMine(aim.x,aim.y)
+                mineNotice=when(outcome) {
+                    MineResult.EDIT_LIMIT -> "Terrain journal full. Remove a placed block or restore a mined tile."
+                    MineResult.STOCK_LIMIT -> "This material stack is full. Use or place some first."
+                    else -> null
+                }
+                if(outcome==MineResult.MINED) {
                     changed=true
                     post { chime(if(was==Tile.LUMEN) GlassCue.LUMEN else GlassCue.STONE); tactile() }
                 }
@@ -752,6 +789,13 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 if(g.isCamp(tx,ty)) add(Dig(tx,ty))
             }
         }
+        seamFace?.let { face ->
+            val ore=seamOre
+            if(g.clockTicks>=seamUntil || g.tile(face.x,face.y)!=Tile.STONE || ore==null || g.tile(ore.x,ore.y)!=Tile.LUMEN) {
+                seamFace=null; seamOre=null
+            }
+        }
+        val rasterIndex=if(previous?.cells===raster) previous.index else RasterIndex.build(raster,a.cols,a.rows)
         val lit=caveLight.sample(g,left,top,a.cols,a.rows)
         val sx=floor(g.x).toInt(); val sy=floor(g.y).toInt()
         if(surveyTerrain!=g.terrainEpoch || ((surveyX!=sx || surveyY!=sy) && g.clockTicks-surveyTick>=12)) {
@@ -772,8 +816,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         }
         val mood=Moonwake.from(phase,weather)
         if(mood!=lastScore) { lastScore=mood; post { score(mood) } }
-        latest = Frame(a,left,top,raster,x0,y0,g.x,g.y,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,phase,weather,animals,reach,g.ownsMossboundPick,dig,
-            if(required>0) g.miningProgress.toFloat()/required else 0f,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,g.currentSurveyStep(),trailSnapshot,if(trailSnapshot.isEmpty()) null else trailmarks.route(g),surveyLine,camps,echoMark,camera,landmark,moths,strataWindow.sample(g,left,a.cols),twoLights.page)
+        latest = Frame(a,left,top,raster,rasterIndex,x0,y0,g.x,g.y,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,phase,weather,animals,reach,g.ownsMossboundPick,dig,
+            if(required>0) g.miningProgress.toFloat()/required else 0f,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,g.currentSurveyStep(),trailSnapshot,if(trailSnapshot.isEmpty()) null else trailmarks.route(g),surveyLine,camps,echoMark,camera,landmark,moths,strataWindow.sample(g,left,a.cols),twoLights.page,mineNotice,seamFace)
     }
     fun applyProfile(profile:ControlProfile) {
         controlProfile=profile.normalized()
@@ -957,16 +1001,12 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 val tx=floor(cx+(rx-mx)/u).toInt()
                 val ty=floor(cy+(ry-my)/u).toInt()
                 val ix=tx-p.left; val iy=ty-p.top
-                if(ix in 0 until p.area.cols && iy in 0 until p.area.rows) {
-                    var open=true
-                    for(row in iy downTo 0) if(p.cells[row*p.area.cols+ix]!=0) { open=false; break }
-                    if(open) c.drawLine(rx,ry,rx-3*scale,ry+12*scale,paint)
-                }
+                if(p.index.rainReaches(ix,iy)) c.drawLine(rx,ry,rx-3*scale,ry+12*scale,paint)
             }
         }
         // Fluorescent veins mark actual sources, while propagation is from the simulation snapshot.
-        for(i in p.cells.indices) {
-            if(p.cells[i]!=Tile.LUMEN.ordinal) continue
+        for(vein in 0 until p.index.oreCount) {
+            val i=p.index.oreIndex(vein)
             val tx=mx+(p.left+i%p.area.cols+.5-cx).toFloat()*u
             val ty=my+(p.top+i/p.area.cols+.5-cy).toFloat()*u
             c.save(); c.translate(tx,ty); c.scale(u,u)
@@ -1024,6 +1064,16 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             form.lineTo(x+u*2.10f,y+u*.20f); form.close(); c.drawPath(form,paint)
             paint.color=0xffffd58b.toInt(); c.drawCircle(x+u,y+u*.46f,u*.17f,paint)
         }
+        p.seamFace?.let { face ->
+            val x=mx+(face.x-cx).toFloat()*u; val y=my+(face.y-cy).toFloat()*u
+            if(x>=-u && x<=width+u && y>=-u && y<=height+u) {
+                paint.style=Paint.Style.STROKE
+                paint.strokeWidth=(u*.07f).coerceAtLeast(1f)
+                paint.color=0xffa7d9e3.toInt()
+                c.drawRoundRect(x+u*.16f,y+u*.16f,x+u*.84f,y+u*.84f,u*.09f,u*.09f,paint)
+                paint.style=Paint.Style.FILL
+            }
+        }
         p.echo?.let { mark ->
             val x=mx+(mark.x+.5-cx).toFloat()*u
             val y=my+(mark.y+.5-cy).toFloat()*u
@@ -1062,7 +1112,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         paint.color=0xfff9eafa.toInt(); paint.textSize=14*scale
         val modeLabel = when(mode) { Tile.AIR -> if(p.upgraded) "Pick equipped" else "Hold to mine"; Tile.LUMEN -> "Build light"; Tile.STONE -> "Build stone"; else -> "Build earth" }
         c.drawText("Vesperwake · Earth ${p.earth} · Lumen ${p.lumen}",10*scale,20*scale,paint)
-        c.drawText(p.saveNotice ?: "$modeLabel · Moss ${p.moss} · Stone ${p.stone} · ${if (p.weather==Weather.RAIN) "Rain" else "Clear"}",10*scale,40*scale,paint)
+        c.drawText(p.saveNotice ?: p.mineNotice ?: "$modeLabel · Moss ${p.moss} · Stone ${p.stone} · ${if (p.weather==Weather.RAIN) "Rain" else "Clear"}",10*scale,40*scale,paint)
         val warningText=when {
             p.warning!=null -> "Glassback warning: step outside the circle"
             p.exhausted -> "Exhausted. You can still move."
@@ -1074,7 +1124,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         p.reach?.let { c.drawText("Listening Reaches · lumen " + if(it.lightX < p.x) "west" else "east",10*scale,80*scale,paint) }
         c.drawText(if(p.biome==Biome.LANTERNFEN) "Lanternfen" else "Vitrial Steppe",10*scale,60*scale,paint)
         val controls=resolvedControls()
-        targeted(controls,playerX,playerY,armedCamp==CampAction.REST || (armedCamp==null && mode==Tile.AIR)) { tx,ty ->
+        targeted(controls,playerX,playerY,(armedCamp!=null && armedCamp!=CampAction.BUILD) || (armedCamp==null && mode==Tile.AIR)) { tx,ty ->
             val col=tx-p.left; val row=ty-p.top
             if(col in 0 until p.area.cols && row in 0 until p.area.rows) tileKinds[p.cells[row*p.area.cols+col]]
             else Tile.BEDROCK
