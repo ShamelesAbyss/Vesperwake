@@ -1,0 +1,34 @@
+package com.shamelessabyss.vesperwake.core
+
+import kotlin.math.abs
+import kotlin.math.floor
+
+/** Player-built beacons only. A bearing is not a route or a visibility claim. */
+object BeaconBearing {
+    const val RADIUS=12
+    enum class Across { LEFT, SAME_COLUMN, RIGHT }
+    enum class Depth { ABOVE, SAME_LEVEL, BELOW }
+    enum class Range { NEAR, MID, OUTER }
+    data class Hint(val across:Across,val depth:Depth,val range:Range)
+    fun sample(world:Sandbox):Hint? = around(floor(world.x).toInt(),floor(world.y).toInt(),world::isPlacedLumen)
+    internal fun around(x:Int,y:Int,isInstalled:(Int,Int)->Boolean):Hint? {
+        if(x !in -999_999..999_999 || y !in -96..127) return null
+        for(r in 0..RADIUS) for(dy in -r..r) {
+            val ax=r-abs(dy); val ny=y+dy
+            if(ny !in -96..127) continue
+            fun accepts(dx:Int):Boolean {
+                val nx=x+dx
+                return nx in -999_999..999_999 && isInstalled(nx,ny)
+            }
+            val dx=when {
+                accepts(-ax) -> -ax
+                ax>0 && accepts(ax) -> ax
+                else -> continue
+            }
+            return Hint(when{dx<0->Across.LEFT;dx>0->Across.RIGHT;else->Across.SAME_COLUMN},
+                when{dy<0->Depth.ABOVE;dy>0->Depth.BELOW;else->Depth.SAME_LEVEL},
+                when{r<=4->Range.NEAR;r<=8->Range.MID;else->Range.OUTER})
+        }
+        return null
+    }
+}

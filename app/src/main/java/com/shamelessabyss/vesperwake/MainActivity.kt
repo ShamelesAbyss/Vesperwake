@@ -148,6 +148,11 @@ class MainActivity : Activity() {
         if(next==Panel.WORKSHOP) workshopSource=window
         presentModal(window,next)
         if(themed && dialog===window && window.isShowing) FieldworkSkin.decorateShown(window)
+        if(next==Panel.SURVEY) field.readBeaconBearing { bearing ->
+            if(!isDestroyed && !isFinishing && dialog===window && window.isShowing) {
+                window.setMessage(field.surveyHint()+"\n\n"+bearing)
+            }
+        }
     }
     private fun presentModal(window:AlertDialog,next:Panel) {
         field.setMenuOpen(true)
@@ -201,6 +206,15 @@ class MainActivity : Activity() {
         }
     }
     private fun selectWorld(entry:SlotSummary) {
+        if(BuildConfig.DEBUG && entry.state==SlotState.READ_ONLY) {
+            val options=AlertDialog.Builder(this).setTitle(entry.slot.displayName)
+                .setMessage(entry.notice ?: "This world is read-only. The original files are kept.")
+                .setNegativeButton("Back to worlds") { _,_->worldMenu() }
+                .setNeutralButton("Copy to empty slot") { _,_->chooseRecoveryTarget(entry.slot) }
+            if(entry.slot!=currentSlot) options.setPositiveButton("Open read-only") { _,_->activate(entry.slot,null) }
+            replaceDialog(options.create())
+            return
+        }
         if(entry.slot==currentSlot) return
         if(entry.state==SlotState.DAMAGED || entry.state==SlotState.INTERRUPTED) {
             replaceDialog(AlertDialog.Builder(this).setTitle(entry.slot.displayName)
@@ -237,6 +251,70 @@ class MainActivity : Activity() {
         }
         activate(entry.slot,null)
     }
+    private fun chooseRecoveryTarget(source:WorldSlot) {
+        if(!BuildConfig.DEBUG) return
+        val loading=AlertDialog.Builder(this).setTitle("Make a playable copy")
+            .setMessage("Checking the committed save and empty slots…")
+            .setNegativeButton("Cancel") { _,_->worldMenu() }.create()
+        replaceDialog(loading)
+        WorldLane.worker.execute {
+            val preview=slotDirectory.previewRecoveryCopy(source)
+            val empty=WorldSlot.entries.filter { it!=WorldSlot.LEGACY && it!=source &&
+                slotDirectory.open(it).state==SlotState.VACANT }
+            handler.post {
+                if(isDestroyed || isFinishing || dialog!==loading || !loading.isShowing) return@post
+                if(preview==null || empty.isEmpty()) {
+                    val message=if(preview==null) "There is no committed read-only save to copy."
+                        else "No empty slot is available. No world was changed."
+                    replaceDialog(AlertDialog.Builder(this).setTitle("Copy unavailable").setMessage(message)
+                        .setPositiveButton("Back to worlds") { _,_->worldMenu() }.create())
+                    return@post
+                }
+                val titles=empty.map { it.displayName }.toTypedArray()
+                replaceDialog(AlertDialog.Builder(this).setTitle("Choose an empty slot")
+                    .setItems(titles) { _,i-> confirmRecoveryCopy(source,empty[i],preview) }
+                    .setNegativeButton("Cancel") { _,_->worldMenu() }.create())
+            }
+        }
+    }
+
+    private fun confirmRecoveryCopy(source:WorldSlot,target:WorldSlot,preview:RecoveryCopyPreview) {
+        if(!BuildConfig.DEBUG) return
+        val origin=when(preview.origin) {
+            RecoveryCopyOrigin.COMMITTED_PRIMARY->"committed primary"
+            RecoveryCopyOrigin.COMMITTED_BACKUP->"committed backup"
+        }
+        replaceDialog(AlertDialog.Builder(this).setTitle("Confirm playable copy")
+            .setMessage("Copy the $origin for ${source.displayName} (seed ${preview.seed}) into ${target.displayName}? The original files will not change.")
+            .setNegativeButton("Cancel") { _,_->worldMenu() }
+            .setPositiveButton("Make copy") { _,_->commitRecoveryCopy(source,target,preview) }.create())
+    }
+
+    private fun commitRecoveryCopy(source:WorldSlot,target:WorldSlot,preview:RecoveryCopyPreview) {
+        if(!BuildConfig.DEBUG) return
+        val waiting=AlertDialog.Builder(this).setTitle("Making playable copy")
+            .setMessage("Writing only to the confirmed empty slot…").setCancelable(false).create()
+        replaceDialog(waiting)
+        WorldLane.worker.execute {
+            val result=slotDirectory.copyRecovered(source,target,preview)
+            handler.post {
+                if(isDestroyed || isFinishing || dialog!==waiting || !waiting.isShowing) return@post
+                val message=when(result) {
+                    RecoveredSlotCopy.COPIED->"The copy is ready in ${target.displayName}. The original files are unchanged."
+                    RecoveredSlotCopy.REFUSED_DESTINATION->"That slot is not available. No existing world was replaced."
+                    RecoveredSlotCopy.NO_RECOVERABLE_SOURCE,RecoveredSlotCopy.STALE_SOURCE->
+                        "The source changed. Review it again before copying."
+                    RecoveredSlotCopy.NOT_PUBLISHED->"The copy could not be completed. The original files are kept."
+                }
+                val report=AlertDialog.Builder(this).setTitle(if(result==RecoveredSlotCopy.COPIED)
+                    "Playable copy created" else "Copy not completed").setMessage(message)
+                    .setNegativeButton("Back to worlds") { _,_->worldMenu() }
+                if(result==RecoveredSlotCopy.COPIED) report.setPositiveButton("Open copy") { _,_->activate(target,null) }
+                replaceDialog(report.create())
+            }
+        }
+    }
+
     private fun activate(slot:WorldSlot,seed:String?) {
         val loading=AlertDialog.Builder(this).setTitle(slot.displayName).setMessage("Opening the local expedition…").create()
         replaceDialog(loading)
@@ -641,6 +719,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val artwork = FieldArt()
     private val fieldStatus=FieldStatusPainter()
     private val steppeTufts=SteppeSplinterPainter()
+    private val wickReeds=WickReedPainter()
     private val steppeProbeOrigin=if(BuildConfig.DEBUG) IntArray(2) else null
     private var playerFacesLeft = false
     private val caveLight=CaveLightWindow(placedOnly=true)
@@ -711,6 +790,34 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     fun surveyPins():List<Trailmark> = latest?.pins ?: emptyList()
     fun requestTrailmark(id:Int) {
         if(!trailRequests.offer(id)) Toast.makeText(context,"Survey queue is busy",Toast.LENGTH_SHORT).show()
+    }
+    /** Explicitly requested once per opening; never samples terrain on the render thread. */
+    fun readBeaconBearing(onResult:(String)->Unit) {
+        thread.execute {
+            val source=world
+            val hint=source?.let(BeaconBearing::sample)
+            val message=if(source==null) "Installed light survey is not ready."
+                else if(hint==null) "No installed light within 12 map tiles."
+                else {
+                    val across=when(hint.across) {
+                        BeaconBearing.Across.LEFT->"left"
+                        BeaconBearing.Across.RIGHT->"right"
+                        BeaconBearing.Across.SAME_COLUMN->"same column"
+                    }
+                    val depth=when(hint.depth) {
+                        BeaconBearing.Depth.ABOVE->"above"
+                        BeaconBearing.Depth.BELOW->"below"
+                        BeaconBearing.Depth.SAME_LEVEL->"same level"
+                    }
+                    val range=when(hint.range) {
+                        BeaconBearing.Range.NEAR->"0–4"
+                        BeaconBearing.Range.MID->"5–8"
+                        BeaconBearing.Range.OUTER->"9–12"
+                    }
+                    "Your installed light: $across, $depth ($range map tiles). No route calculated."
+                }
+            post { onResult(message) }
+        }
     }
     fun surveyHint():String {
         val frame=latest
@@ -1237,7 +1344,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             artwork.tileDetails(c,wx,wy,tile,tx,ty,u,i<p.area.cols || p.cells[i-p.area.cols]==0)
             if(tile==Tile.MOSS.ordinal && visibleStrata!=null && u>=14f &&
                 i>=p.area.cols && p.cells[i-p.area.cols]==Tile.AIR.ordinal) {
-                val variant=SteppeSurface.variant(wx,wy,visibleStrata.elevation(i%p.area.cols),true,true)
+                val datum=visibleStrata.elevation(i%p.area.cols)
+                val variant=SteppeSurface.variant(wx,wy,datum,true,true)
+                val reed=FenSurface.reed(wx,wy,datum,true,true)
+                if(reed>=0) wickReeds.draw(c,reed,tx,ty,u)
                 if(variant>=0) {
                     steppeTufts.draw(c,variant,tx,ty,u)
                     if(steppeProbe!=null && wy==4) {

@@ -76,28 +76,44 @@ internal fun workshopContent(context:Context,snapshot:BackpackCatalog.Snapshot,
             val minus=step("−","Decrease $title quantity")
             val plus=step("+","Increase $title quantity")
             val max=step("Set max: $title","Set $title quantity to maximum").apply { textSize=15f }
-            fun refresh() {
+            fun refresh(source:WorkshopQuantityKey?=null, keyboardFocused:Boolean=false) {
                 val limit=recipe.maxBatch
                 val output=recipe.outputQuantity*amount
                 val material=tileName(requireNotNull(recipe.outputTile))
                 val net=(recipe.outputQuantity-reused)*amount
                 quantity.text=if(reused==0) "Quantity $amount of $limit" else
                     "Quantity $amount of $limit\nGross output: $output $material\nNet pack gain: +$net $material"
+                // Transfer hardware focus while the old button is still enabled; otherwise
+                // native traversal can escape the quantity row in a short landscape dialog.
+                when(boundedWorkshopQuantityFocus(source,amount,limit,keyboardFocused)) {
+                    WorkshopQuantityKey.LESS -> { minus.isEnabled=true; minus.requestFocus() }
+                    WorkshopQuantityKey.MORE -> { plus.isEnabled=true; plus.requestFocus() }
+                    else -> Unit
+                }
                 minus.isEnabled=amount>1; plus.isEnabled=amount<limit; max.isEnabled=amount<limit
                 craft.text=if(amount==1) "Craft $title" else "Craft $title ×$amount"
                 val summary=if(reused==0) "$amount batches, produces $output $material"
                     else "$amount batches, gross output $output $material, net pack gain +$net $material"
                 ViewCompat.setStateDescription(craft,if(amount==1) status else summary)
             }
-            minus.setOnClickListener { if(amount>1) { amount--; refresh() } }
-            plus.setOnClickListener { if(amount<recipe.maxBatch) { amount++; refresh() } }
+            minus.setOnClickListener { button ->
+                if(amount>1) { amount--; refresh(WorkshopQuantityKey.LESS,button.isFocused && !button.isInTouchMode) }
+            }
+            plus.setOnClickListener { button ->
+                if(amount<recipe.maxBatch) { amount++; refresh(WorkshopQuantityKey.MORE,button.isFocused && !button.isInTouchMode) }
+            }
             layout.addView(quantity)
             layout.addView(LinearLayout(context).apply {
                 orientation=LinearLayout.HORIZONTAL
                 addView(minus,LinearLayout.LayoutParams(0,-2,1f).apply { marginEnd=dp(4) })
                 addView(plus,LinearLayout.LayoutParams(0,-2,1f).apply { marginStart=dp(4) })
             })
-            max.setOnClickListener { if(amount<recipe.maxBatch) { amount=recipe.maxBatch; refresh() } }
+            max.setOnClickListener { button ->
+                if(amount<recipe.maxBatch) {
+                    amount=recipe.maxBatch
+                    refresh(WorkshopQuantityKey.MAXIMUM,button.isFocused && !button.isInTouchMode)
+                }
+            }
             layout.addView(max)
             refresh()
         }

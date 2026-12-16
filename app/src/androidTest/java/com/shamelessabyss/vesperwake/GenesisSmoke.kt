@@ -411,6 +411,36 @@ class GenesisSmoke : Instrumentation() {
         capture("genesis-world-slots.png")
         checkpoint("slot-switch-back-both-saves-verified")
     }
+    private fun verifyRecoveryCopyMenu() {
+        check(BuildConfig.DEBUG)
+        val source=com.shamelessabyss.vesperwake.core.WorldSlot.ONE
+        val dest=com.shamelessabyss.vesperwake.core.WorldSlot.TWO
+        val files=targetContext.filesDir
+        val prefs=targetContext.getSharedPreferences("vesper_worlds_v1",Context.MODE_PRIVATE)
+        check(!prefs.contains("active")) { "Recovery smoke needs disposable, fresh app state" }
+        for(slot in listOf(source,dest)) for(suffix in listOf("",".bak",".new")) {
+            check(!File(files,slot.basename+suffix).exists())
+        }
+        val preserved=Sandbox.begin(-19).also { w->repeat(24){w.tick()} }.encode()
+        val damaged=preserved.copyOf().apply { this[16]=(this[16].toInt() xor 9).toByte() }
+        val p=File(files,source.basename)
+        val b=File(files,source.basename+".bak")
+        java.nio.file.Files.write(p.toPath(),damaged,java.nio.file.StandardOpenOption.CREATE_NEW)
+        java.nio.file.Files.write(b.toPath(),preserved,java.nio.file.StandardOpenOption.CREATE_NEW)
+        fun filesStillOriginal()=p.readBytes().contentEquals(damaged) && b.readBytes().contentEquals(preserved)
+        launch(); button("Jump"); worlds()
+        dialogAction("World 1 · seed -19, read-only"); target("Opened a valid backup")
+        dialogAction("Copy to empty slot"); target("Choose an empty slot"); dialogAction("World 2")
+        target("Confirm playable copy"); target("committed backup")
+        check(!File(files,dest.basename).exists() && filesStillOriginal())
+        dialogAction("Make copy"); target("Playable copy created")
+        val copy=checkNotNull(decoded(dest.basename))
+        check(copy.bytes.contentEquals(preserved) && copy.world.seed==-19L && filesStillOriginal())
+        check(!prefs.contains("active"))
+        capture("genesis-recovery-copy.png")
+        checkpoint("recovered-copy-exact-source-held-and-not-self-activated")
+    }
+
     private class TouchSession(private val send:(MotionEvent)->Boolean):AutoCloseable {
         private data class Pointer(val id:Int,val x:Float,val y:Float)
         private val ordered=ArrayList<Pointer>(4)
@@ -1033,6 +1063,11 @@ class GenesisSmoke : Instrumentation() {
             if(scenario=="optionalInput") {
                 verifyOptionalInput()
                 result.putString("stream","\nOPTIONAL_INPUT_SMOKE_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="recoveryCopy") {
+                verifyRecoveryCopyMenu()
+                result.putString("stream","\nRECOVERY_COPY_NATIVE_SMOKE_PASS\n")
                 finish(Activity.RESULT_OK,result); return
             }
             if(scenario=="slots") {
