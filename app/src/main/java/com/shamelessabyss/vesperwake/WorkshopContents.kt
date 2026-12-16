@@ -1,8 +1,10 @@
 package com.shamelessabyss.vesperwake
 
 import android.content.Context
+import android.content.res.ColorStateList
 import android.view.View
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -21,13 +23,37 @@ internal fun workshopContent(context:Context,snapshot:BackpackCatalog.Snapshot,
         orientation=LinearLayout.VERTICAL
         setPadding(dp(18),dp(6),dp(18),dp(16))
     }
+    val readyCount=snapshot.recipes.count { it.status==BackpackCatalog.Status.READY && it.maxBatch>0 }
+    val total=snapshot.recipes.size
+    val unavailable=ArrayList<View>(total-readyCount)
+    if(readyCount in 1 until total) {
+        layout.addView(CheckBox(context).apply {
+            text="Ready recipes only ($readyCount of $total)"
+            textSize=15f
+            minHeight=dp(48)
+            setTextColor(FieldworkSkin.body)
+            buttonTintList=ColorStateList.valueOf(FieldworkSkin.amber)
+            setOnCheckedChangeListener { _,checked ->
+                unavailable.forEach { it.visibility=if(checked) View.GONE else View.VISIBLE }
+            }
+        })
+    } else {
+        layout.addView(TextView(context).apply {
+            text=if(readyCount==0) "No recipes ready. Check the ingredients below."
+                else "All $total recipes are ready."
+            textSize=15f
+            FieldworkSkin.recipeBody(this)
+        })
+    }
     for(recipe in snapshot.recipes) {
+        val card=LinearLayout(context).apply { orientation=LinearLayout.VERTICAL }
+        layout.addView(card)
         val title=when(recipe.plan) {
             BackpackCatalog.Plan.PRESS_STONE->"Press Stone"
             BackpackCatalog.Plan.KINDLE_LUMEN->"Kindle Lumen"
             BackpackCatalog.Plan.MOSSBOUND_PICK->"Mossbound Pick"
         }
-        layout.addView(TextView(context).apply {
+        card.addView(TextView(context).apply {
             text=title; textSize=18f
             FieldworkSkin.recipeHeading(this)
             setPadding(0,dp(10),0,0)
@@ -44,7 +70,7 @@ internal fun workshopContent(context:Context,snapshot:BackpackCatalog.Snapshot,
             BackpackCatalog.Status.OUTPUT_STACK_FULL -> "The output stack is full"
             BackpackCatalog.Status.ALREADY_OWNED -> "Already owned"
         }
-        layout.addView(TextView(context).apply {
+        card.addView(TextView(context).apply {
             val produced=if(reused==0) "Produces: $yield" else
                 "Gross output: $yield\nUses $reused $outputName you already carry. Net pack gain: +"+(recipe.outputQuantity-reused)+" $outputName."
             text="$requirements\n$produced\n$status"
@@ -53,6 +79,7 @@ internal fun workshopContent(context:Context,snapshot:BackpackCatalog.Snapshot,
         })
         var amount=1
         val available=recipe.status==BackpackCatalog.Status.READY && recipe.maxBatch>0
+        if(!available) unavailable.add(card)
         val stack=recipe.outputTool==null
         val craft=Button(context).apply {
             text="Craft $title"
@@ -104,8 +131,8 @@ internal fun workshopContent(context:Context,snapshot:BackpackCatalog.Snapshot,
             plus.setOnClickListener { button ->
                 if(amount<recipe.maxBatch) { amount++; refresh(WorkshopQuantityKey.MORE,button.isFocused && !button.isInTouchMode) }
             }
-            layout.addView(quantity)
-            layout.addView(LinearLayout(context).apply {
+            card.addView(quantity)
+            card.addView(LinearLayout(context).apply {
                 orientation=LinearLayout.HORIZONTAL
                 addView(minus,LinearLayout.LayoutParams(0,-2,1f).apply { marginEnd=dp(4) })
                 addView(plus,LinearLayout.LayoutParams(0,-2,1f).apply { marginStart=dp(4) })
@@ -116,10 +143,10 @@ internal fun workshopContent(context:Context,snapshot:BackpackCatalog.Snapshot,
                     refresh(WorkshopQuantityKey.MAXIMUM,button.isFocused && !button.isInTouchMode)
                 }
             }
-            layout.addView(max)
+            card.addView(max)
             refresh()
         }
-        layout.addView(craft)
+        card.addView(craft)
     }
     return ScrollView(context).apply { addView(layout) }
 }

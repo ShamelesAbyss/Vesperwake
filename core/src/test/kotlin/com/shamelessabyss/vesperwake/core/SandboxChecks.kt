@@ -62,6 +62,7 @@ fun main() {
     checkDeepLumenReturn()
     checkPilotCut()
     checkMiningCapacity()
+    checkDualCapacityRecovery()
     checkRasterIndex()
     checkLongReplay()
     checkReturnScaffold()

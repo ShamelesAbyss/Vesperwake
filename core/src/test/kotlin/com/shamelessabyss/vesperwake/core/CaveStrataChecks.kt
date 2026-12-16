@@ -20,5 +20,11 @@ fun checkCaveStrata() {
     }
     for(band in 0 until CaveStrata.BANDS)
         check(CaveStrata.color(Biome.LANTERNFEN,band)!=CaveStrata.color(Biome.VITRIAL_STEPPE,band))
-    println("Cave Strata PASS: 3 seeds x 389 real datum columns; save read unchanged, both biome bands distinct")
+    val bedlineWorld = Sandbox.begin(0)
+    val bedlineBefore = bedlineWorld.encode()
+    val bedlineSlice = checkNotNull(StrataWindow().sample(bedlineWorld, 15, 3))
+    check(bedlineSlice.elevation(1) + CaveStrata.depth(2) == 26)
+    check(bedlineWorld.tile(16,25) == Tile.AIR && bedlineWorld.tile(16,26) == Tile.AIR)
+    check(bedlineBefore.contentEquals(bedlineWorld.encode()))
+    println("Cave Strata PASS: 3 seeds x 389 real datum columns; seed 0 exposed-air Bedline fixture; saves unchanged")
 }

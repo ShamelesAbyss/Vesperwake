@@ -1,0 +1,35 @@
+# First Field Shift: Your Pack and Workshop
+
+This guide describes the Fieldwork development branch, not a published APK.
+
+1. **Check what you're carrying.** Tap **Craft → Field Pack** or hold a
+   hotbar item. A short tap selects the tool or material instead. The pack
+   shows your carried materials and pick separately; looking around in it
+   never spends stock. There is no drag-and-drop bag or gear grid yet.
+2. **Earn your first Stone.** Choose the pick, aim at exposed Earth, and
+   hold **Use** until the block breaks. Earn two Earth, then open
+   **Field Pack → Workshop** and choose **Press Stone**. Two Earth make one
+   Stone. The Workshop shows the amount held and required for each recipe.
+3. **Craft only what you want.** For a stackable recipe with enough stock,
+   use **−**, **+**, or **Set max** to change the quantity. Nothing is consumed
+   until you press **Craft**. **Ready recipes only** narrows the list when
+   some recipes are unavailable; turn it off to see ingredients again.
+   With a keyboard or D-pad the quantity buttons
+   do not move focus to Craft when they reach their limits.
+4. **Bring your first Lumen home.** Kindle Lumen needs one Lumen, one Moss
+   and one Stone to start. It returns two Lumen: a net gain of one. It
+   cannot create your first Lumen. If you place Lumen as a light, **Survey**
+   can show its rough bearing nearby. The bearing is not a safe route,
+   line-of-sight claim or detector for natural veins.
+5. **Upgrade the pick when you're ready.** One Moss and two Stone make
+   the Mossbound Pick. You craft it once; it replaces the starter pick
+   automatically in Mine mode.
+
+At maximum carried stock, crafting can free material space, but it does
+not free space in the world's terrain-edit journal. Returning a changed
+tile to its generated state can free a terrain edit. The game rejects
+a blocked action without spending ingredients or banking mining progress.
+
+Technical evidence: [Field Pack](FIELD_PACK.md), [batch crafting and
+first ore](FIELDWORK_BATCH_PROOF.md), and [installed light and
+recovery](RETURNING_LIGHT_AND_RECOVERY.md).

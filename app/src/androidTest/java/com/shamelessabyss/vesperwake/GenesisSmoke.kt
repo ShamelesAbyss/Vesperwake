@@ -1004,6 +1004,12 @@ class GenesisSmoke : Instrumentation() {
                 result.putString("stream","\nSTEPPE_TUFT_PIXEL_PROOF_PASS\n")
                 finish(Activity.RESULT_OK,result); return
             }
+            if(scenario=="workshopReadyFilter") {
+                launch()
+                runOnMainSync { verifyWorkshopReadyFilterForSmoke(checkNotNull(resumed)) }
+                result.putString("stream","\nWORKSHOP_READY_FILTER_SMOKE_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
             if(scenario=="workshopKeyboard") {
                 launch()
                 verifyWorkshopKeyboardBoundaryForSmoke(checkNotNull(resumed))
@@ -1070,6 +1076,11 @@ class GenesisSmoke : Instrumentation() {
             if(scenario=="optionalInput") {
                 verifyOptionalInput()
                 result.putString("stream","\nOPTIONAL_INPUT_SMOKE_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="bedline") {
+                qualifyBedlineNative()
+                result.putString("stream","\nBEDLINE_NATIVE_SMOKE_PASS\n")
                 finish(Activity.RESULT_OK,result); return
             }
             if(scenario=="wickReeds") {
