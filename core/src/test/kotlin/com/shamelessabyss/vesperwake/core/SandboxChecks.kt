@@ -33,6 +33,7 @@ fun main() {
     checkWildlife()
     checkViewport()
     checkAudio()
+    checkWorkshopCue()
     checkMining()
     checkLantern()
     checkEncounter()

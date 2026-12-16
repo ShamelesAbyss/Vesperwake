@@ -4,7 +4,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.roundToInt
 
-enum class GlassCue(val frames:Int) { STONE(3528), LUMEN(7497), PLACE(4410), ECHO(6615), ARCH(7938) }
+enum class GlassCue(val frames:Int) { STONE(3528), LUMEN(7497), PLACE(4410), ECHO(6615), ARCH(7938), CRAFT(7938) }
 
 /** Original, deterministic 22.05 kHz mono PCM. No sample or codec dependency. */
 object ChimeSynthesis {
@@ -29,6 +29,20 @@ object ChimeSynthesis {
                     .18*wave(t,211.0,12.0)+.095*wave(t,457.0,21.0)+.045*wave(t,732.0,53.0)+
                         .11*reflected(.071,316.5,19.0)+.055*reflected(.139,477.0,31.0)
                 }
+                GlassCue.CRAFT -> {
+                    // Peened stone under an emerging 3:2 and 5:4 pair; a small one-shot, not a tune.
+                    fun bloom(delay:Double,hz:Double,decay:Double,attack:Double):Double {
+                        val age=t-delay
+                        if(age<=0.0) return 0.0
+                        val rise=minOf(1.0,age/attack)
+                        return rise*rise*wave(age,hz,decay)
+                    }
+                    val tap=.13*wave(t,143.0,48.0)+.062*wave(t,659.0,91.0)
+                    val warmed=.14*bloom(.032,196.0,11.0,.040)+.088*bloom(.046,294.0,14.0,.049)+
+                        .055*bloom(.059,245.0,12.0,.052)+.022*bloom(.076,392.0,18.0,.051)
+                    val seam=if(i<24 || i>=count-24) 0.0 else minOf(1.0,(i-24)/140.0,(count-25-i)/360.0)
+                    seam*(tap+warmed)
+                }
                 GlassCue.ECHO -> .22*wave(t,293.66,12.0)+.11*wave(t,587.33,18.0)+.05*wave(t,880.0,25.0)
             }
             32767*e*sound
@@ -51,4 +65,5 @@ internal object Pcm22 {
         return data
     }
 }
+
 

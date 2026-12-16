@@ -836,7 +836,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 if(active) {
                     announceForAccessibility(label)
                     Toast.makeText(context,label,Toast.LENGTH_SHORT).show()
-                    if(done) { chime(GlassCue.PLACE); tactile() }
+                    if(done) { chime(GlassCue.CRAFT); tactile() }
                 }
             } }
             val held = walk.get()

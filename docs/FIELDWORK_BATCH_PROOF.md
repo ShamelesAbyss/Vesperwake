@@ -40,3 +40,12 @@ after ten. Six other controlled seeds had no Lumen in the sampled starting
 column and stopped at the configured bound. All ten replayed identically.
 Static ore and physically legal mining are separate observations. This is
 not a claim about overall ore rates, every world, or a safe return route.
+
+## First Hearth
+
+Accepted crafts use an original 0.36-second synthesized stone-and-overtone cue.
+It uses the existing opt-in sound, volume and focus handling. Rejected
+orders do not play it. The host PCM fixture verifies byte-level determinism,
+relative spectral gesture, six distinct cues, peak headroom and silent edges.
+Android playback routing compiled but no speaker, focus or audio-device
+measurements were made.
