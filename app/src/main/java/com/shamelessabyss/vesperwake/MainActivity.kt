@@ -24,7 +24,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         glass = GlassSound(this)
-        field = Field(this,glass::play)
+        field = Field(this,glass::play,glass::score)
         val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val outer = FrameLayout(this).apply {
             setBackgroundColor(0xff181026.toInt())
@@ -153,7 +153,7 @@ private data class Frame(val area: Area, val left: Int, val top: Int, val cells:
                          val resolve: Int, val exhausted: Boolean, val reaction: EncounterEvent, val survey: SurveyStep,
                          val pins:List<Trailmark>, val route:TrailRoute?, val surveyLine:SurveyLine?)
 
-private class Field(context: Context, private val chime:(GlassCue)->Unit) : View(context) {
+private class Field(context: Context, private val chime:(GlassCue)->Unit, private val score:(Moonwake)->Unit) : View(context) {
     private companion object {
         // One ordered lane for the store. An old Activity's pause save is queued
         // before the replacement Activity's first load, rather than racing it.
@@ -195,6 +195,7 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit) : View
     private var surveyTick=-12L
     private val encounter=GlassbackEncounter()
     private var reaction=EncounterEvent.NONE
+    private var lastScore=Moonwake.QUIET
     private var reactionUntil=0L
     private var saveNotice: String? = null
     private var allowSave = true
@@ -392,7 +393,10 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit) : View
         }
         val dig=mining.get()
         val required=if(dig==null) 0 else g.requiredMiningTicks(g.tile(dig.x,dig.y))
-        latest = Frame(a,left,top,raster,x0,y0,g.x,g.y,time,g.count(Tile.EARTH),g.count(Tile.LUMEN),g.count(Tile.MOSS),g.count(Tile.STONE),saveNotice,g.clockTicks,g.dayPhase,g.weatherAt(floor(g.x).toInt()),animals,reach,g.ownsMossboundPick,dig,
+        val phase=g.dayPhase; val weather=g.weatherAt(sx)
+        val mood=Moonwake.from(phase,weather)
+        if(mood!=lastScore) { lastScore=mood; post { score(mood) } }
+        latest = Frame(a,left,top,raster,x0,y0,g.x,g.y,time,g.count(Tile.EARTH),g.count(Tile.LUMEN),g.count(Tile.MOSS),g.count(Tile.STONE),saveNotice,g.clockTicks,phase,weather,animals,reach,g.ownsMossboundPick,dig,
             if(required>0) g.miningProgress.toFloat()/required else 0f,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,journal.step,trailSnapshot,if(trailSnapshot.isEmpty()) null else trailmarks.route(g),surveyLine)
     }
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {

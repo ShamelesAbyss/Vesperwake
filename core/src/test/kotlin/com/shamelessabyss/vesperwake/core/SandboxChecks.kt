@@ -38,5 +38,6 @@ fun main() {
     checkTrailmarks()
     checkSurveyLine()
     checkNewSpawn()
+    checkMoonwake()
     println("512 seeds passed deterministic terrain, boundaries, jump, mining, placement, replay and corruption checks")
 }
