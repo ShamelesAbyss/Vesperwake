@@ -36,3 +36,19 @@ against the core jar from before the stride change and against the core
 jar after it. It hashes every ordered saved snapshot as raw bytes and
 decodes a snapshot every 117 ticks. Compare the two exact output hashes;
 the test does not estimate frames, wall time or visual quality.
+
+## Optional high-visibility control preset
+
+Mobile Controls now offers **Load visibility preset**. This is an explicit
+editor action: it drafts larger sticks (at least 68 dp where the pane
+allows it), at least 92% opacity, and less moving weather. It preserves
+higher visibility settings, handedness, sensitivity, thumb zones, haptics,
+auto actions, camera gestures and immersive mode. It does not change the
+OS animation setting. The normal **Apply** action remains the only save
+path; closing the dialog leaves saved controls alone.
+
+The host checked 72 profile cases, preserving all unrelated canonical
+values and verifying that repeated application is idempotent. The
+detached native proof checks actual slider/screen-reader states, basic
+large-text layout and the absence of preferences access from the editor
+button. It compiled but did not run on Android here.

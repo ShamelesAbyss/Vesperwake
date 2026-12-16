@@ -121,6 +121,7 @@ fun main() {
     checkSurveyorStride()
     checkMiningChipBurst()
     checkCartographersSeal()
+    checkHighVisibilityControls()
     checkSwitchbackPacking()
     checkMiningCapacity()
     checkDualCapacityRecovery()

@@ -2604,6 +2604,11 @@ class GenesisSmoke : Instrumentation() {
         val owner=targetContext.applicationContext as Application
         owner.registerActivityLifecycleCallbacks(observer)
         try {
+            if(scenario=="controlsVisibilityPreset") {
+                runOnMainSync { verifyControlsVisibilityPreset(targetContext) }
+                result.putString("stream","\nCONTROLS_VISIBILITY_PRESET_NATIVE_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
             if(scenario=="surveySealPanel") {
                 runOnMainSync { verifySurveySealPanel(targetContext) }
                 result.putString("stream","\nSURVEY_SEAL_PANEL_PASS\n")
