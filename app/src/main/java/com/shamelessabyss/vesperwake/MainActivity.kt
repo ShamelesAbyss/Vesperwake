@@ -25,9 +25,10 @@ class MainActivity : Activity() {
     private var panel: Panel? = null
     private var dialog: AlertDialog? = null
     private lateinit var controls:ControlStore
+    private lateinit var hardware:ExternalControls
 
     private fun showPanel(next: Panel) {
-        field.resetControl()
+        hardware.reset()
         val old=dialog
         old?.setOnDismissListener(null)
         old?.dismiss()
@@ -57,8 +58,8 @@ class MainActivity : Activity() {
                 val current=controls.read()
                 val content=ControlsEditor(this,current)
                 builder.setTitle("Mobile controls").setView(content.scroll)
-                    .setPositiveButton("Apply") { _,_ -> controls.write(content.result()); field.applyProfile(controls.read()) }
-                    .setNeutralButton("Defaults") { _,_ -> controls.write(ControlProfile()); field.applyProfile(controls.read()) }
+                    .setPositiveButton("Apply") { _,_ -> controls.write(content.result()); applyControlProfile() }
+                    .setNeutralButton("Defaults") { _,_ -> controls.write(ControlProfile()); applyControlProfile() }
                     .setNegativeButton("Cancel",null)
             }
         }
@@ -73,14 +74,19 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         glass = GlassSound(this)
         field = Field(this,glass::play)
-        controls=ControlStore(this); field.applyProfile(controls.read())
+        controls=ControlStore(this)
+        hardware=ExternalControls(this,field::hardwareAxes,{field.jump.set(1)},field::holdHardware,field::resetControl)
+        applyControlProfile()
         val layout = FrameLayout(this).apply { setMotionEventSplittingEnabled(true) }
         val outer = FrameLayout(this).apply {
             setBackgroundColor(0xff181026.toInt())
             setOnApplyWindowInsetsListener { v, insets ->
                 if (android.os.Build.VERSION.SDK_INT >= 30) {
-                    val sides = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
-                    v.setPadding(sides.left, sides.top, sides.right, sides.bottom)
+                    val bars=insets.getInsets(WindowInsets.Type.systemBars())
+                    val cutout=insets.getInsetsIgnoringVisibility(WindowInsets.Type.displayCutout())
+                    val gestures=insets.getInsets(WindowInsets.Type.mandatorySystemGestures())
+                    v.setPadding(maxOf(bars.left,cutout.left,gestures.left),maxOf(bars.top,cutout.top,gestures.top),
+                        maxOf(bars.right,cutout.right,gestures.right),maxOf(bars.bottom,cutout.bottom,gestures.bottom))
                 } else {
                     @Suppress("DEPRECATION")
                     v.setPadding(insets.systemWindowInsetLeft, insets.systemWindowInsetTop,
@@ -195,10 +201,47 @@ class MainActivity : Activity() {
         panel?.let { state.putString("vesper-active-panel",it.name) }
         super.onSaveInstanceState(state)
     }
-    override fun onStart() { super.onStart(); posture.start() }
-    override fun onStop() { posture.stop(); super.onStop() }
+    private fun applyControlProfile() {
+        if(!::controls.isInitialized) return
+        val profile=controls.read()
+        field.applyProfile(profile)
+        val compact=resources.configuration.smallestScreenWidthDp in 1..599 && !isInMultiWindowMode
+        val desired=if(profile.compactLandscape && compact) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        if(requestedOrientation!=desired) requestedOrientation=desired
+        if(hasWindowFocus()) showImmersive(profile.immersive)
+    }
+    private fun showImmersive(enabled:Boolean) {
+        if(android.os.Build.VERSION.SDK_INT>=30) window.insetsController?.let {
+            it.systemBarsBehavior=WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            if(enabled) it.hide(WindowInsets.Type.systemBars()) else it.show(WindowInsets.Type.systemBars())
+        } else {
+            @Suppress("DEPRECATION")
+            window.decorView.systemUiVisibility=if(enabled) View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
+                View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION else 0
+        }
+    }
+    override fun onWindowFocusChanged(hasFocus:Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if(!::hardware.isInitialized) return
+        if(!hasFocus) hardware.reset() else if(dialog==null) showImmersive(controls.read().immersive)
+    }
+    override fun onConfigurationChanged(configuration:android.content.res.Configuration) {
+        super.onConfigurationChanged(configuration)
+        applyControlProfile()
+    }
+    override fun dispatchGenericMotionEvent(event:MotionEvent):Boolean {
+        if(::hardware.isInitialized && dialog==null && hasWindowFocus() && hardware.motion(event)) return true
+        return super.dispatchGenericMotionEvent(event)
+    }
+    override fun dispatchKeyEvent(event:KeyEvent):Boolean {
+        if(::hardware.isInitialized && dialog==null && hasWindowFocus() && hardware.key(event,currentFocus is Button)) return true
+        return super.dispatchKeyEvent(event)
+    }
+    override fun onStart() { super.onStart(); posture.start(); hardware.start() }
+    override fun onStop() { hardware.stop(); posture.stop(); super.onStop() }
     override fun onResume() { super.onResume(); glass.resume(); field.resume() }
-    override fun onPause() { field.pause(); glass.pause(); super.onPause() }
+    override fun onPause() { hardware.reset(); field.pause(); glass.pause(); super.onPause() }
     override fun onDestroy() {
         dialog?.setOnDismissListener(null)
         dialog?.dismiss()
@@ -248,6 +291,9 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit) : View
     private val mineTap=AtomicReference<Dig?>(null)
     private val hud=MobileHud(::setZoom)
     @Volatile private var mobile=MobileIntent()
+    @Volatile private var hardware=ExternalAxes()
+    @Volatile private var hardwareUse=false
+    @Volatile private var buttonUse=false
     private var zoom=1f
     private var holdForAccessibility=false
     @Volatile private var controlProfile=ControlProfile()
@@ -425,7 +471,7 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit) : View
             }
             val held = walk.get()
             val tap = nudge.getAndSet(0)
-            val gesture=mobile
+            val gesture=resolvedControls()
             val digital=if(held!=0) held else tap
             val axis=if(gesture.moveAxis!=0.0) gesture.moveAxis else digital.toDouble()
             val currentGeneration=controlsGeneration
@@ -479,7 +525,7 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit) : View
             surveyLine=g.surveyLine(sx,sy)
             surveyX=sx; surveyY=sy; surveyTerrain=g.terrainEpoch; surveyTick=g.clockTicks
         }
-        val dig=mobile.let { if(it.aimActive && (it.mineRequested || controlProfile.autoMine) && mode==Tile.AIR) targeted(it,g.x,g.y,true,g::tile) else null }
+        val dig=resolvedControls().let { if(it.aimActive && (it.mineRequested || controlProfile.autoMine) && mode==Tile.AIR) targeted(it,g.x,g.y,true,g::tile) else null }
         val required=if(dig==null) 0 else g.requiredMiningTicks(g.tile(dig.x,dig.y))
         latest = Frame(a,left,top,raster,x0,y0,g.x,g.y,time,g.count(Tile.EARTH),g.count(Tile.LUMEN),g.count(Tile.MOSS),g.count(Tile.STONE),saveNotice,g.clockTicks,g.dayPhase,g.weatherAt(floor(g.x).toInt()),animals,reach,g.ownsMossboundPick,dig,
             if(required>0) g.miningProgress.toFloat()/required else 0f,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,journal.step,trailSnapshot,if(trailSnapshot.isEmpty()) null else trailmarks.route(g),surveyLine)
@@ -497,6 +543,7 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit) : View
     }
     fun resetControl() {
         hud.cancel(); mobile=hud.intent; holdForAccessibility=false
+        hardware=ExternalAxes(); hardwareUse=false; buttonUse=false
         controlsGeneration++
         edits.clear(); walk.set(0); nudge.set(0); jump.set(0); guard.set(0)
         mining.set(null); mineTap.set(null)
@@ -513,15 +560,38 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit) : View
         val targets=ToolRay.trace(x,y,input.aimX,input.aimY,strength,tile)
         return (if(mine) targets.mine else targets.build)?.let { Dig(it.x,it.y) }
     }
+    private fun resolvedControls():MobileIntent {
+        val touch=mobile
+        val remote=hardware
+        val aiming=touch.aimActive||remote.aiming
+        return touch.copy(moveAxis=if(touch.moveAxis!=0.0) touch.moveAxis else remote.move,
+            aimX=if(touch.aimActive) touch.aimX else remote.aimX,
+            aimY=if(touch.aimActive) touch.aimY else remote.aimY,
+            aimActive=aiming,
+            mineRequested=aiming && (touch.mineRequested || hardwareUse || (buttonUse && remote.aiming)),
+            aimStick=if(touch.aimActive) touch.aimStick else null)
+    }
+    fun hardwareAxes(next:ExternalAxes) {
+        hardware=next
+        if(!next.aiming && !mobile.aimActive) hardwareUse=false
+        invalidate()
+    }
+    fun holdHardware(on:Boolean) {
+        val intent=resolvedControls()
+        hardwareUse=on && intent.aimActive
+        val material=mode
+        if(hardwareUse && material!=Tile.AIR) edits.offer(Edit(intent,material))
+    }
     fun holdUse(held:Boolean) {
         hud.holdUse(held); mobile=hud.intent
+        val intent=resolvedControls()
+        buttonUse=held && hardware.aiming && !mobile.aimActive
         val material=mode
-        if(held && material!=Tile.AIR && mobile.aimActive)
-            edits.offer(Edit(mobile,material))
+        if(held && material!=Tile.AIR && intent.aimActive) edits.offer(Edit(intent,material))
     }
     fun accessibleUse() {
         if(mode!=Tile.AIR) { holdUse(true); holdUse(false); return }
-        holdForAccessibility=!holdForAccessibility && mobile.aimActive
+        holdForAccessibility=!holdForAccessibility && resolvedControls().aimActive
         holdUse(holdForAccessibility)
         announceForAccessibility(if(holdForAccessibility) "Mining enabled while aimed" else "Aim first; mining is off")
     }
@@ -692,7 +762,7 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit) : View
         c.drawText("Resolve ${p.resolve}/3   $warningText",10*scale,100*scale,paint)
         p.reach?.let { c.drawText("Listening Reaches · lumen " + if(it.lightX < p.x) "west" else "east",10*scale,80*scale,paint) }
         c.drawText(if(p.biome==Biome.LANTERNFEN) "Lanternfen" else "Vitrial Steppe",10*scale,60*scale,paint)
-        val controls=mobile
+        val controls=resolvedControls()
         targeted(controls,cx,cy,mode==Tile.AIR) { tx,ty ->
             val col=tx-p.left; val row=ty-p.top
             if(col in 0 until p.area.cols && row in 0 until p.area.rows) tileKinds[p.cells[row*p.area.cols+col]]
@@ -712,7 +782,7 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit) : View
             paint.strokeWidth=2*scale; paint.color=if(mode==Tile.AIR) 0xffa9e7ce.toInt() else 0xffffd787.toInt()
             c.drawPath(form,paint); paint.style=Paint.Style.FILL
         }
-        hud.draw(c,controls)
+        hud.draw(c,mobile)
     }
     override fun onTouchEvent(event: MotionEvent): Boolean {
         val prior=mobile
