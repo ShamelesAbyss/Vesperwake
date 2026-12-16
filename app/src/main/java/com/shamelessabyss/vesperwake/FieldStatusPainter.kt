@@ -4,6 +4,8 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Typeface
 
+internal const val GLASSBACK_WARNING_HUD="Dodge or take cover"
+
 /** Compact, translucent field labels; materials remain on the independent interactive hotbar. */
 internal class FieldStatusPainter {
     private val panel=Paint(Paint.ANTI_ALIAS_FLAG)

@@ -1446,6 +1446,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         announceForAccessibility("Cover stopped the Glassback’s strike.")
                 }
             }
+            if(rawEvent==EncounterEvent.TELEGRAPH) post {
+                if(active && menuGate===gate && !gate.open)
+                    announceForAccessibility("Glassback warning. Dodge or take cover.")
+            }
             if(g.clockTicks>=reactionUntil) reaction=EncounterEvent.NONE
             val camp=campRequests.poll()?.takeIf { it.generation==controlsGeneration }
             if(camp?.action==CampAction.WISP) {
@@ -2197,7 +2201,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 (committed?.receipt as? PlacementResult.Rejected)?.status,committed?.label?.visual))
         }
         val warning=when {
-            p.warning!=null -> "Glassback ring: dodge or take cover"
+            p.warning!=null -> GLASSBACK_WARNING_HUD
             p.exhausted -> "Exhausted. You can still move."
             p.reaction==EncounterEvent.STAGGER -> "Glassback staggered"
             p.reaction==EncounterEvent.DODGE -> "Strike dodged"
