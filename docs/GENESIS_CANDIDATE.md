@@ -1,0 +1,82 @@
+# Lantern at the Threshold
+## Vesperwake v0.0.1 candidate · Operation Genesis
+
+**A development checkpoint, not an official release.** The owner-signed
+APK, installation evidence, and gameplay captures must be qualified and attached
+before these notes are promoted. No download link or release date is implied.
+
+### Leave a light worth finding
+
+Start in Lanternfen, learn the land by what you can reach, and turn carried
+Earth and Moss into the tools and footing that let you go deeper. Mineral light
+is part of the world rather than a decoration: naturally embedded Lumen,
+carried Lumen, a light you install, and a temporary Wisp have different rules.
+A bare Trail Camp has a dark fitting, not a pretend lamp.
+
+- **First field shift.** Mine, place blocks, press Stone, build a Mossbound Pick,
+  and use the Workshop for real inventory transactions. Field Pack lists your
+  tools and stock, explains which camp supplies are missing, and tracks a
+  selected recipe. Mining names a successful pickup even with audio muted.
+- **Light Kept.** Rest under a lamp you installed, get beyond its bearing, and
+  use Survey to find your way back. A bearing is not a walking route.
+  **Under the Eaves** records an actual mirror moth sheltering at a surveyed
+  lamp in rain. Both are local session observations rather than saved rewards.
+- **The Two Lights.** The intact natural Chime Arch and your own Lantern Perch
+  can both be reached during one expedition. Preserve the arch's stone
+  shoulders and find separate Lumen for your lamp.
+- **Work with the terrain.** A real Pilot Cut opens a supported two-cell bore
+  when its headroom and materials are present. The Bell Below is a bounded
+  expedition trial, not a claim that the entire game's combat and progression
+  are complete. Rain and dry shelter change what the local ecology does.
+- **Mobile controls.** Floating Move and Aim operate separately; normal touch,
+  gamepad, and keyboard have distinct routing. Reduce weather motion keeps the
+  weather rules while hiding moving streaks. When no safe play pane fits, play
+  pauses rather than letting the expedition advance out of view. This behavior
+  does not yet constitute physical Pixel Fold qualification.
+- **Moonwake.** Quiet night, rain, and the new **First Color** clear-dawn score
+  use original synthesized sound. Nothing is recorded or sent to a service.
+  Audio still follows the optional sound setting and Android audio focus.
+
+### Save and return
+
+Expeditions are local. Export copies the last committed file, not the unsaved
+run. Restore reads and verifies a selected `.vwse` and requires confirmation of
+a vacant nonlegacy slot. It does not open or overwrite another expedition.
+If a restore is interrupted, any new evidence is preserved. The storage
+behavior was host-tested, including older save formats, cancellation and a
+destination becoming occupied. The real Android system picker still requires
+an on-device qualification run.
+
+A debug APK signed by another key cannot update to the owner's signed APK.
+Do not uninstall or delete existing expedition data to overcome that error.
+See the separate [installation and backup instructions](GENESIS_INSTALL_AND_SAVES.md).
+
+### Evidence available before release
+
+- Kotlin host checks reproduced earned Light Kept on seed 6, the full Two
+  Lights expedition on seed −8, and a Pilot Cut that stayed traversable after
+  reopening on seed −117. The long-run save check compared 192 checkpoints
+  across three fixed-tick routes.
+- The standard Android APK builds and lints locally, including the standard
+  instrumentation package. **Compiled is not installed or device-tested.**
+- The standard app renders through Android Canvas. Vulkan has separate
+  software-driver readback evidence, including a four-layer texture batch
+  matched against an independent pixel oracle. That is not Android Vulkan
+  rendering, gameplay footage, or a Tensor/PowerVR performance measurement.
+- The application targets Android API 35 and has a minimum of API 26. A support
+  range from the manifest is not a claim that every device or fold posture has
+  been tested.
+- Night, rain and dawn waveform checks verify sample format, bounded output and
+  repeatability. They do not verify device audibility.
+
+### Required before official publication
+
+1. Pass hosted Android CI for the exact intended main source.
+2. Build the standard APK with the owner's production signing key and verify
+   the pinned signing certificate, application identity, and version code.
+3. Install that exact signed APK on the qualifying disposable Android target;
+   run gameplay and save/reopen checks, then retain actual gameplay captures.
+4. Publish the fixed source tag, detailed release notes, signed APK and
+   SHA-256 checksums together. Download and verify the published bytes.
+
+Until those gates pass, keep the existing main and release history intact.
