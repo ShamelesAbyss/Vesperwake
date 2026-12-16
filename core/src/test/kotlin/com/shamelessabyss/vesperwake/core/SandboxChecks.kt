@@ -63,6 +63,7 @@ fun main() {
     checkVisualThermals()
     checkFieldLandmarks()
     checkMirrorMoths()
+    checkMothHabitatPriority()
     checkCaveStrata()
     checkCavePixelGeometry()
     checkTwoLights()

@@ -1,0 +1,50 @@
+# Recovering an interrupted Genesis release
+
+The one-shot publication gate deliberately refuses to overwrite or resume any
+existing release record. A run that stops after creating a private draft has
+not published a release. Do not delete the draft, replace its assets, move its
+tag, make the repository public, or re-run publication merely to clear that
+error.
+
+## Recover without changing evidence
+
+1. Check that the repository remains **private**. Keep the release a draft
+   while investigating. If the record is already published, stop and assess
+   the released bytes before any remediation.
+2. From the original **qualified** workflow run, retain the signed artifact,
+   signed installed-device runtime and gameplay evidence, the exact prepared
+   release notes, and evidence that the standard Android push CI passed on
+   exactly the same main commit. Do not substitute a fresh local debug APK.
+3. Verify that the direct tag commit, the signed workflow's exact source
+   commit, and `SOURCE-COMMIT.txt` all agree. Do not change an existing tag.
+4. Download the existing draft into a new empty directory. Require exactly
+   seven assets: `Vesperwake-v0.0.1-android.apk`, `APK-QUALIFICATION.json`,
+   `SOURCE-COMMIT.txt`, `signed-runtime.json`, `signed-gameplay.png`,
+   `signed-restored-slot.png`, and `SHA256SUMS.txt`. Compare the checksum
+   file byte-for-byte with the qualified original and run a strict checksum
+   check. Recheck the pinned owner certificate and exact APK identity. Compare
+   the release title and notes with the qualified originals.
+5. If any evidence is absent, unexplained, or mismatched, leave the draft
+   alone and report the discrepancy. A matching hash does not replace the
+   signed runtime, screenshots, exact-source CI, or authorization gates.
+   Only an authorized maintainer with all gates satisfied should promote the
+   recovered draft. Verify the published status, exact asset set and complete
+   readback again afterward. Do not claim a release passed until readback does.
+
+## Offline publication-gate regression
+
+The release workflow is still tracked separately in private draft PR #61.
+The test accepts a local copy of its review-pinned
+`tools/publish_official_release.sh`. It uses temporary synthetic files and
+mock `gh` and `git`, with no inherited GitHub credentials, real releases, or
+actual APK signing:
+
+```sh
+python3 tools/test_official_publish_gate.py PATH_TO_PUBLISH_SCRIPT
+```
+
+The nine cases cover wrong visibility, existing records, unknown absence,
+tag mismatch, interrupted draft download, tampered draft or published bytes,
+and the successful existing-tag and newly tagged paths. A failed draft
+readback never advances to publication. A failure after promotion is reported
+as a readback failure and is not silently undone.

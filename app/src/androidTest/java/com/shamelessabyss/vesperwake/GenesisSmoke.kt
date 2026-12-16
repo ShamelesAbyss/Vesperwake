@@ -1724,7 +1724,9 @@ class GenesisSmoke : Instrumentation() {
             val spot=Rect(); max.getBoundsInScreen(spot)
             check(max.isVisibleToUser && max.isEnabled && !spot.isEmpty)
             pointTap(PointF(spot.exactCenterX(),spot.exactCenterY()))
-            target("Quantity 2 of 2"); target("Earth 4/2")
+            val quote=target("Quantity 2 of 2").text.toString()
+            check(quote.contains("Uses: 4 Earth") && quote.contains("Produces: 2 Stone"))
+            target("Earth 4/2") // changing the preview still hasn't spent any Earth
         }
         val commit=target(if(batch==1) "Craft Press Stone" else "Craft Press Stone ×2")
         check(commit.isVisibleToUser && commit.isEnabled && commit.isClickable)
