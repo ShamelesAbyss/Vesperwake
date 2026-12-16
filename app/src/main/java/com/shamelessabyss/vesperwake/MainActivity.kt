@@ -23,7 +23,7 @@ class MainActivity : Activity() {
     private lateinit var field: Field
     private lateinit var posture: FoldLayout
     private lateinit var glass: GlassSound
-    private enum class Panel { CRAFT, SURVEY, MARKS, INFO, CONTROLS, JOURNAL, WORLDS }
+    private enum class Panel { CRAFT, BACKPACK, WORKSHOP, SURVEY, MARKS, INFO, CONTROLS, JOURNAL, WORLDS }
     private lateinit var currentSlot:WorldSlot
     private lateinit var slotDirectory:SlotDirectory
     private val handler=android.os.Handler(android.os.Looper.getMainLooper())
@@ -42,6 +42,31 @@ class MainActivity : Activity() {
         old?.dismiss()
         val builder=AlertDialog.Builder(this)
         when(next) {
+            Panel.BACKPACK -> {
+                field.resetControl()
+                val glyph=when(field.mode) {
+                    Tile.EARTH->HotbarGlyph.EARTH; Tile.MOSS->HotbarGlyph.MOSS
+                    Tile.STONE->HotbarGlyph.STONE; Tile.LUMEN->HotbarGlyph.LUMEN; else->HotbarGlyph.PICK
+                }
+                val pack=FieldPack.read(PackSnapshot(stock.earth,stock.moss,stock.stone,stock.lumen,stock.pick,glyph))
+                val body=ScrollView(this).apply { addView(FieldPackContents(this@MainActivity,pack)) }
+                builder.setTitle(FieldPack.TITLE).setView(body).setNegativeButton("Close",null)
+                    .setPositiveButton("Workshop") { _,_-> showPanel(Panel.WORKSHOP) }
+            }
+            Panel.WORKSHOP -> {
+                field.resetControl()
+                val snapshot=BackpackCatalog.fromStock(stock.earth,stock.moss,stock.stone,stock.lumen,stock.pick)
+                val body=workshopContent(this,snapshot) { plan ->
+                    dialog?.dismiss()
+                    field.requestCraft(when(plan) {
+                        BackpackCatalog.Plan.PRESS_STONE->0
+                        BackpackCatalog.Plan.KINDLE_LUMEN->1
+                        BackpackCatalog.Plan.MOSSBOUND_PICK->2
+                    })
+                }
+                builder.setTitle("Workshop").setView(body).setNegativeButton("Close",null)
+                    .setNeutralButton(FieldPack.TITLE) { _,_-> showPanel(Panel.BACKPACK) }
+            }
             Panel.CRAFT -> builder.setTitle("Fieldwork").setItems(arrayOf(
                 "Press stone: 2 earth → 1 stone", "Kindle lumen: 1 moss + 1 stone + 1 lumen → 2 lumen",
                 "Mossbound Pick: 1 moss + 2 stone", "Build trail camp: 1 moss + 1 stone",
@@ -53,6 +78,7 @@ class MainActivity : Activity() {
                         else -> field.requestCraft(index) }
                 }
                 .setNegativeButton("Back",null)
+                .setNeutralButton(FieldPack.TITLE) { _,_-> showPanel(Panel.BACKPACK) }
             Panel.SURVEY -> builder.setTitle("A Light to Come Back To").setMessage(field.surveyHint())
                 .setPositiveButton("Mark footing") { _,_ -> field.requestTrailmark(0) }
                 .setNeutralButton("Manage") { _,_ -> showPanel(Panel.MARKS) }
@@ -211,7 +237,7 @@ class MainActivity : Activity() {
             stock=found
             if(::hotbar.isInitialized) hotbar.refresh(found,field.mode)
         }
-        hotbar=Hotbar(this) { material -> selectTool(material) }
+        hotbar=Hotbar(this,{ showPanel(Panel.BACKPACK) }) { material -> selectTool(material) }
         controls=ControlStore(this)
         hardware=ExternalControls(this,field::hardwareAxes,{field.jump.set(1)},field::holdHardware,field::resetControl)
         applyControlProfile()
@@ -1285,3 +1311,4 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     }
     override fun performClick(): Boolean { super.performClick(); return true }
 }
+

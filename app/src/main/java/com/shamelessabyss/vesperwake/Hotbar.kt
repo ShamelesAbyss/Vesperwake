@@ -14,7 +14,7 @@ import com.shamelessabyss.vesperwake.core.Tile
 
 internal data class Stock(val earth:Int=0,val moss:Int=0,val stone:Int=0,val lumen:Int=0,val pick:Boolean=false)
 
-internal class Hotbar(context:Context,private val choose:(Tile)->Unit):FrameLayout(context) {
+internal class Hotbar(context:Context,private val openBackpack:()->Unit,private val choose:(Tile)->Unit):FrameLayout(context) {
     private val dp=resources.displayMetrics.density
     private val row=LinearLayout(context).apply { gravity=Gravity.CENTER_VERTICAL }
     private val compact=HorizontalScrollView(context).apply {
@@ -31,6 +31,10 @@ internal class Hotbar(context:Context,private val choose:(Tile)->Unit):FrameLayo
                 }
                 choose(material)
             }
+            setOnLongClickListener { openBackpack(); true }
+            androidx.core.view.ViewCompat.replaceAccessibilityAction(this,
+                androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_LONG_CLICK,
+                "Open Field Pack") { _,_-> openBackpack(); true }
             row.addView(this,LinearLayout.LayoutParams((48*dp).toInt(),(48*dp).toInt()))
         }
     }
@@ -81,3 +85,4 @@ internal class Hotbar(context:Context,private val choose:(Tile)->Unit):FrameLayo
         }
     }
 }
+

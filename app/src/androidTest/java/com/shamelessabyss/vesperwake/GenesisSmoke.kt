@@ -693,11 +693,52 @@ class GenesisSmoke : Instrumentation() {
             error("No rendered Bell victory; drawn=${d.get()}, pressed=$pressed, reflected=$reflected")
         } finally { runOnMainSync { field.setTag(R.id.vesper_bell_proof,null) } }
     }
+    private fun verifyFieldPack() {
+        launch(); waitForStableDock()
+        touch("Craft"); target("Fieldwork"); dialogAction("Field Pack")
+        target("Survey stock"); target("No materials carried"); target("Tool roll")
+        dialogAction("Workshop")
+        target("Workshop"); target("Earth 0/2"); target("Missing 2 Earth")
+        check(!target("Craft Press Stone").isEnabled) { "Crafting accepted materials the player does not have" }
+        capture("genesis-field-workshop.png")
+        dismissDialog("Workshop","Jump")
+        waitForStableDock()
+        val earth=descriptiveView("Earth, 0 available")
+        val first=earth.contentDescription.toString()
+        val spot=IntArray(2)
+        runOnMainSync {
+            earth.getLocationOnScreen(spot)
+            spot[0]+=earth.width/2; spot[1]+=earth.height/2
+        }
+        val now=SystemClock.uptimeMillis()
+        fun send(action:Int):Boolean {
+            val motion=MotionEvent.obtain(now,SystemClock.uptimeMillis(),action,spot[0].toFloat(),spot[1].toFloat(),0)
+            motion.source=InputDevice.SOURCE_TOUCHSCREEN
+            try { return uiAutomation.injectInputEvent(motion,true) } finally { motion.recycle() }
+        }
+        check(send(MotionEvent.ACTION_DOWN))
+        try {
+            SystemClock.sleep(740)
+            target("Survey stock")
+        } finally {
+            send(MotionEvent.ACTION_UP)
+        }
+        check(earth.contentDescription.toString()==first && !earth.isSelected) { "Long press changed hotbar selection" }
+        capture("genesis-field-pack.png")
+        dismissDialog("Field Pack","Jump")
+        checkpoint("field-pack-long-touch-and-workshop-validated")
+    }
+
     override fun onStart() {
         val result=Bundle()
         val owner=targetContext.applicationContext as Application
         owner.registerActivityLifecycleCallbacks(observer)
         try {
+            if(scenario=="fieldPack") {
+                verifyFieldPack()
+                result.putString("stream","\nFIELD_PACK_ANDROID_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
             if(scenario=="toolbar") {
                 verifyToolbarCrossing()
                 result.putString("stream","\nTOOLBAR_CROSSING_PASS\n")
@@ -787,3 +828,4 @@ class GenesisSmoke : Instrumentation() {
         } finally { owner.unregisterActivityLifecycleCallbacks(observer) }
     }
 }
+

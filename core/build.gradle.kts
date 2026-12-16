@@ -27,3 +27,10 @@ tasks.register<JavaExec>("benchmarkLightFrontier") {
     mainClass.set("com.shamelessabyss.vesperwake.core.FrontierBenchKt")
     jvmArgs("-Xms256m", "-Xmx256m")
 }
+
+tasks.register<JavaExec>("checkBackpackCatalog") {
+    dependsOn(tasks.testClasses)
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass.set("com.shamelessabyss.vesperwake.core.BackpackCatalogChecksKt")
+}
+tasks.check { dependsOn("checkBackpackCatalog") }
