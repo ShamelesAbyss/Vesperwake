@@ -2092,6 +2092,7 @@ class GenesisSmoke : Instrumentation() {
     }
 
     private fun verifyKeyLeaseAfterMenu() {
+        runOnMainSync { verifyTouchRoomNativeProof() }
         launch(); button("Jump"); waitForStableDock()
         verifyHiddenFoldPaneRejectsFreshKeys()
         verifyViewportClockWithModal()

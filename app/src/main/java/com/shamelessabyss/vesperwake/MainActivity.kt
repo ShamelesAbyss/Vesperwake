@@ -1297,6 +1297,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val mining=AtomicReference<Dig?>(null)
     private val mineTap=AtomicReference<Dig?>(null)
     private val hud=MobileHud(::setZoom,::peek)
+    private val touchRoom=TouchRoomNotice()
     @Volatile private var look=Look()
     @Volatile private var mobile=MobileIntent()
     @Volatile private var hardware=ExternalAxes()
@@ -2124,7 +2125,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         controlsGeneration++
         edits.clear(); campRequests.clear(); armedCamp=null; walk.set(0); nudge.set(0); jump.set(0); guard.set(0)
         mining.set(null); mineTap.set(null)
-        contentDescription="Vesperwake world. Move and aim with floating thumb controls, and hold Use to mine."
+        contentDescription=touchRoom.baseDescription()
     }
     override fun onWindowFocusChanged(hasFocus:Boolean) {
         super.onWindowFocusChanged(hasFocus)
@@ -2276,18 +2277,18 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     fun updateDock(top:Int) {
         if(top==dockTop) return
         dockTop=top
-        resetControl()
-        hud.size(width,playTouchHeight(height,dockTop,scale),scale)
-        hud.mining(mode==Tile.AIR); mobile=hud.intent
-        if(!hud.touchesReady && width>0)
-            contentDescription="Vesperwake world. Not enough room for thumb controls. Unfold or enlarge the window."
+        resizeTouchHud(width,height)
         invalidate()
     }
     override fun onSizeChanged(w:Int,h:Int,oldw:Int,oldh:Int) {
-        resetControl()
-        hud.size(w,playTouchHeight(h,dockTop,scale),scale)
-        hud.mining(mode==Tile.AIR); mobile=hud.intent
+        resizeTouchHud(w,h)
         refreshArea(w,h); skyBiome=null
+    }
+    private fun resizeTouchHud(w:Int,h:Int) {
+        val touchHeight=touchRoom.update(w,h,dockTop,scale)
+        resetControl()
+        hud.size(w,touchHeight,scale)
+        hud.mining(mode==Tile.AIR); mobile=hud.intent
     }
     private fun blend(p: Frame) = ((System.nanoTime()-p.time).toDouble()/PERIOD).coerceIn(0.0,1.0)
 
@@ -2298,7 +2299,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             val delay=quality.tier.redrawDelayMs
             if(delay==0L) postInvalidateOnAnimation() else postInvalidateDelayed(delay)
         }
-        val p = latest ?: return
+        val p = latest ?: run { touchRoom.drawBeforeFrame(c,width,scale); return }
         if(skyBiome!=p.biome || sky==null) {
             skyBiome=p.biome
             sky=LinearGradient(0f,0f,0f,height.toFloat().coerceAtLeast(1f),p.biome.topColor,p.biome.horizon,Shader.TileMode.CLAMP)
@@ -2638,7 +2639,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         fieldStatus.draw(c,width,scale,if(p.biome==Biome.LANTERNFEN) "Lanternfen" else "Vitrial Steppe",
             p.weather==Weather.RAIN,p.resolve,p.saveNotice ?: if(wispArmed) action
                 else (if(drawMode==Tile.AIR) p.mineNotice ?: miningReceiptCaption(p) else null)
-                    ?: committed?.label?.visual ?: holdHint ?: action,warning?:bearing?:holdHelp,
+                    ?: committed?.label?.visual ?: holdHint ?: action,warning?:bearing?:holdHelp?:touchRoom.statusDetail(),
             p.warning!=null || p.exhausted)
         // Mining and camp controls retain their prior geometric preview. Build uses the worker verdict instead.
         if(!menuGate.open && (campAction!=null || drawMode==Tile.AIR))
@@ -2661,10 +2662,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             paint.strokeWidth=2*scale; paint.color=if(drawMode==Tile.AIR) 0xffa9e7ce.toInt() else 0xffffd787.toInt()
             c.drawPath(form,paint); paint.style=Paint.Style.FILL
         }
-        if(hud.touchesReady) hud.draw(c,mobile) else {
-            paint.textSize=13*scale; paint.color=0xffe4d9f2.toInt()
-            c.drawText("Unfold or enlarge for thumb controls",10*scale,120*scale,paint)
-        }
+        if(hud.touchesReady) hud.draw(c,mobile)
         renderedInputProof?.let { s ->
             s[0]=p.area.unit.toDouble(); s[1]=p.look.x.toDouble(); s[2]=p.look.y.toDouble()
             s[3]=p.area.cols.toDouble(); s[4]=p.clockTicks.toDouble(); s[5]=p.x
@@ -2688,7 +2686,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             if(gesture.aimActive && (gesture.mineRequested || controlProfile.autoMine)) {
                 val hint=refusal.hint(controlsGeneration,buildModeRevision,gesture.aimX,gesture.aimY,aimStrength(gesture))
                 if(hint!=null) {
-                    info.contentDescription="Vesperwake world. $hint"
+                    info.contentDescription=touchRoom.worldHint(hint)
                     return
                 }
             }
@@ -2703,7 +2701,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         if(!menuGate.open && atPlayerCamera() && lastBuildMode==mode && hint!=null &&
             lastBuildGeneration==controlsGeneration && lastBuildModeRevision==buildModeRevision &&
             (!lastWispArmed || armedCamp==CampAction.WISP))
-            info.contentDescription="Vesperwake world. $hint"
+            info.contentDescription=touchRoom.worldHint(hint)
     }
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if(menuGate.open || !viewportPlaying) return false

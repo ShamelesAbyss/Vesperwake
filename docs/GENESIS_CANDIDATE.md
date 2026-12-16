@@ -17,8 +17,9 @@ A bare Trail Camp has a dark fitting, not a pretend lamp.
   and use the Workshop for real inventory transactions. Field Pack lists your
   tools and stock, explains which camp supplies are missing, and tracks a
   selected recipe. Mining names a successful pickup even with audio muted.
-- **Light Kept.** Rest under a lamp you installed, get beyond its bearing, and
-  use Survey to find your way back. A bearing is not a walking route.
+- **Light Kept.** Rest at a lit Lantern Perch, travel beyond its lamp's range,
+  then open Survey on your return while that same lamp is 5–12 map tiles away.
+  Rest at that perch again. A bearing points toward the lamp, not along a route.
   **Under the Eaves** records an actual mirror moth sheltering at a surveyed
   lamp in rain. Both are local session observations rather than saved rewards.
 - **The Two Lights.** The intact natural Chime Arch and your own Lantern Perch
@@ -42,8 +43,8 @@ A bare Trail Camp has a dark fitting, not a pretend lamp.
 Expeditions are local. Export copies the last committed file, not the unsaved
 run. Restore reads and verifies a selected `.vwse` and requires confirmation of
 a vacant nonlegacy slot. It does not open or overwrite another expedition.
-If a restore is interrupted, any new evidence is preserved. The storage
-behavior was host-tested, including older save formats, cancellation and a
+An interrupted restore may leave files in the selected slot for inspection;
+it does not replace another expedition. Host storage tests covered older save formats, cancellation and a
 destination becoming occupied. The real Android system picker still requires
 an on-device qualification run.
 
