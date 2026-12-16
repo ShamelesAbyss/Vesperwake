@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
-from verify_apk import inspect_archive, inspect_text, SELF_PERMISSION
+from verify_apk import inspect_archive, inspect_text, SELF_PERMISSION, GENESIS_PREVIEW
 
 CERT = "ab" * 32
 BADGING = "package: name='com.shamelessabyss.vesperwake' versionCode='1' versionName='0.1.0'\n"
@@ -30,6 +30,16 @@ class Qualification(unittest.TestCase):
 
     def test_debug(self):
         self.assertEqual(inspect_text(DEBUG, "", SIG, "debug")["certificate_sha256"], CERT)
+
+    def test_genesis_preview_is_distinct_and_never_release(self):
+        art = DEBUG.replace("com.shamelessabyss.vesperwake", GENESIS_PREVIEW, 1)
+        label = "application-label:'Vesperwake Genesis Preview'\n"
+        self.assertEqual(inspect_text(art + label, "", SIG, "preview")["package"], GENESIS_PREVIEW)
+        for invalid in (art, DEBUG + label, art.replace("application-debuggable\n", "") + label):
+            with self.assertRaises(ValueError):
+                inspect_text(invalid, "", SIG, "preview")
+        with self.assertRaises(ValueError):
+            inspect_text(art + label, "", SIG, "release", CERT)
 
     def test_owner_pin(self):
         self.assertEqual(inspect_text(BADGING, "", SIG, "release", CERT.upper())["version_code"], 1)

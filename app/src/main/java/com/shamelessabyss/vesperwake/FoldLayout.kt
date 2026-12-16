@@ -13,11 +13,14 @@ import com.shamelessabyss.vesperwake.core.*
 import java.util.concurrent.Executor
 import kotlin.math.ceil
 
-internal class FoldLayout(private val activity:Activity,private val outer:FrameLayout,private val inner:View,private val notice:View) {
+internal class FoldLayout(private val activity:Activity,private val outer:FrameLayout,private val inner:View,private val notice:View,
+    private val invalidateControls:()->Unit) {
     private val adapter=WindowInfoTrackerCallbackAdapter(WindowInfoTracker.getOrCreate(activity))
     private var callback:Consumer<WindowLayoutInfo>?=null
     private var hinges:List<Fold> = emptyList()
     private val location=IntArray(2)
+    private var applied:Pane?=null
+    private var evaluated=false
     private val layout=View.OnLayoutChangeListener { _,_,_,_,_,_,_,_,_ -> apply() }
     fun start() {
         if(callback!=null) return
@@ -47,6 +50,10 @@ internal class FoldLayout(private val activity:Activity,private val outer:FrameL
             location[0]+outer.width-outer.paddingRight,location[1]+outer.height-outer.paddingBottom)
         val d=outer.resources.displayMetrics.density
         val pane=safePane(content,hinges,ceil(240*d).toInt(),ceil(200*d).toInt())
+        // Identical dimensions do not mean an unchanged coordinate space.
+        if(!evaluated || pane!=applied) {
+            evaluated=true; applied=pane; invalidateControls()
+        }
         notice.visibility=if(pane==null) View.VISIBLE else View.GONE
         inner.visibility=if(pane!=null) View.VISIBLE else View.INVISIBLE
         if(pane==null) return

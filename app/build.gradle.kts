@@ -1,9 +1,11 @@
 plugins { id("com.android.application"); kotlin("android") }
 val enableVulkanProbe = providers.gradleProperty("vesperVulkanProbe").map(String::toBoolean).orElse(false).get()
 val enableWsi = providers.gradleProperty("vesperWsiPreview").map(String::toBoolean).orElse(false).get()
+val genesisPreview = providers.gradleProperty("vesperGenesisPreview").map(String::toBoolean).orElse(false).get()
+require(listOf(enableWsi,enableVulkanProbe,genesisPreview).count { it }<=1) { "Select at most one experimental Android build flag" }
 androidComponents {
     // Explicitly no preview-enabled release variant.
-    beforeVariants(selector().withBuildType("release")) { if (enableWsi) it.enable = false }
+    beforeVariants(selector().withBuildType("release")) { if (enableWsi || genesisPreview) it.enable = false }
 }
 android {
     buildFeatures { buildConfig = true }
@@ -24,7 +26,8 @@ android {
     namespace = "com.shamelessabyss.vesperwake"
     compileSdk = 35
     defaultConfig {
-        applicationId = "com.shamelessabyss.vesperwake"
+        applicationId = if(genesisPreview) "com.shamelessabyss.vesperwake.preview.genesis" else "com.shamelessabyss.vesperwake"
+        manifestPlaceholders["vesperAppLabel"] = if(genesisPreview) "Vesperwake Genesis Preview" else "Vesperwake"
         minSdk = 26
         targetSdk = 35
         buildConfigField("boolean", "VULKAN_PROBE", enableVulkanProbe.toString())
@@ -40,7 +43,7 @@ android {
         }
         testInstrumentationRunner = if(enableWsi) "com.shamelessabyss.vesperwake.WsiSmoke" else "com.shamelessabyss.vesperwake.GenesisSmoke"
         versionCode = 1
-        versionName = "0.1.0-dev"
+        versionName = if(genesisPreview) "0.2.0-genesis-preview.dev" else "0.1.0-dev"
     }
     buildTypes.getByName("debug") {
         if(enableWsi) applicationIdSuffix = ".wsi"

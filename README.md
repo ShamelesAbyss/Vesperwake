@@ -4,7 +4,7 @@
 
 *The moon left memories in the stone.*
 
-Vesperwake is an original, offline Android sandbox about making a home in a world that remembers. Below the violet ridgeline lies **lumen**: mineral light you can excavate, carry, and build back into the dark. The current development expedition is **Life and Light**, part of Operation Genesis. It is not a finished survival game.
+Vesperwake is an original, offline Android sandbox about making a home in a world that remembers. Below the violet ridgeline lies **lumen**: mineral light you can excavate, carry, and build back into the dark. The current development expedition is **Lamplit Expeditions**, part of Operation Genesis. It is not a finished survival game.
 
 ## Life and Light
 
@@ -15,7 +15,19 @@ Vesperwake is an original, offline Android sandbox about making a home in a worl
 - **Listen, if you want:** Sound starts off. Moonwake and Glass Rain are original local pieces driven by clear night and actual rain. No account or network required.
 - **Return safely:** The local expedition survives Android pause and reopen. Damaged or ambiguous saves remain on disk without being overwritten. Historical v1–v3 world data stays supported.
 
-### Captured from the running Android game
+## Lamplit Expeditions
+
+**Survey → Manage → Worlds** keeps up to three seeded expeditions beside your original. A new seed gets its own terrain, clock, inventory, and position. The Android test played a second world, switched back, and checked that the original save bytes stayed unchanged. Interrupted or unreadable candidates are preserved, not reset.
+
+At dusk, Mirror Moths visit the lumen you place. They follow open air and shelter from rain. In Lanternfen, a lamp above a supported trail camp forms a **Lantern Perch**. In the Vitrial Steppe, a natural seam and clear passage form a **Chime Arch**. **The Two Lights** ties these places together in the field journal. The Mossbound Pick also supports a deliberate **Pilot Cut** and **Fault Listening**, which only answers from real ore behind an adjacent stone face.
+
+### Inside a running expedition
+
+<p align="center"><img src="docs/evidence/lamplit-preview-controls.png" width="300" alt="Actual Android Genesis preview: rain, violet Lanternfen, two floating grips active, and the visible mining target"></p>
+
+From the independently installable [Genesis preview emulator run](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/49756850189). The two debug app packages coexisted; the standard app's saved world was identical before and after playing the preview. This preview opens a separate world and does not yet contain every later main-branch feature.
+
+### Earlier: Life and Light on Android
 
 <p align="center">
   <img src="docs/evidence/genesis-compact.png" alt="Compact Android emulator gameplay with both floating controls active and the inventory hotbar visible" width="245">

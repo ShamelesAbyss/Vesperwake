@@ -72,6 +72,7 @@ internal class MobileHud(private val zoomChanged:(Float)->Unit,private val lookC
         }
         intent=after
     }
+    val touchesReady get()=width>=2f && height>=2f
     fun handle(event:MotionEvent):Boolean {
         if(width<2 || height<2) return false
         when(event.actionMasked) {
@@ -80,6 +81,10 @@ internal class MobileHud(private val zoomChanged:(Float)->Unit,private val lookC
                 val i=event.actionIndex
                 val id=event.getPointerId(i)
                 val x=event.getX(i).toDouble(); val y=event.getY(i).toDouble()
+                if(x<0.0 || x>=width || y<0.0 || y>=height) {
+                    publish()
+                    return event.actionMasked!=MotionEvent.ACTION_DOWN
+                }
                 if(!reducer.down(id,x,y) && (preferences.pinch || preferences.cameraPeek) && y<height*thumbTop) {
                     val slot=camera.indexOfFirst { it<0 }
                     if(slot>=0 && reducer.downSpare(id,x,y)) {
@@ -119,8 +124,11 @@ internal class MobileHud(private val zoomChanged:(Float)->Unit,private val lookC
             else if(released!=null && now-whenReleased in 0..159)
                 drawGrip(canvas,released,label,color,(160-(now-whenReleased))/160f)
         }
+        val frame=canvas.save()
+        canvas.clipRect(0f,0f,width,height)
         grip(controls.moveStick,fadeMove,moveReleased,"MOVE",0xffd8bfeb.toInt())
         grip(controls.aimStick,fadeAim,aimReleased,"AIM",0xffa9e7ce.toInt())
+        canvas.restoreToCount(frame)
     }
     private fun drawGrip(canvas:Canvas,stick:StickPose,label:String,accent:Int,opacity:Float) {
         val radius=stick.radius.toFloat()
