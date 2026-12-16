@@ -11,7 +11,7 @@ fun checkSurveyLine() {
  b.putDouble(16,4.5).putDouble(24,13.5)
  b.putInt(bytes.size-4,CRC32().apply{update(bytes,0,bytes.size-4)}.value.toInt())
  val world=Sandbox.decode(bytes)
- check(world.count(Tile.LUMEN)==0)
+ check(world.count(Tile.LUMEN)==0 && world.currentSurveyStep()==SurveyStep.EARTH)
  fun mine(w:Sandbox,x:Int,y:Int) {
    val needed=w.requiredMiningTicks(w.tile(x,y))
    repeat(needed) { index ->
@@ -21,13 +21,17 @@ fun checkSurveyLine() {
    }
  }
  mine(world,0,14)
+ check(world.count(Tile.STONE)==0 && world.currentSurveyStep()==SurveyStep.LIGHT)
  check(world.count(Tile.LUMEN)==1 && world.surveyLine(2,13)==null)
  check(world.place(1,12,Tile.LUMEN))
+ check(world.count(Tile.LUMEN)==0 && world.currentSurveyStep()==SurveyStep.DONE)
  val restored=Sandbox.decode(world.encode())
+ check(restored.currentSurveyStep()==SurveyStep.DONE)
  check(restored.surveyLine(2,13)==SurveyLine(2,13,0,15))
  mine(restored,0,15)
  check(restored.surveyLine(2,13)==null)
  mine(world,1,12)
+ check(world.currentSurveyStep()==SurveyStep.LIGHT)
  check(world.surveyLine(2,13)==null)
  println("PASS actual fixed-tick mining, placed light, reload, target and lamp removal; seed 4; relocated valid v3 player fixture")
 }

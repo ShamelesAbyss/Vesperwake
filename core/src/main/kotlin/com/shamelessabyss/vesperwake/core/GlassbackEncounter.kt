@@ -85,16 +85,3 @@ enum class SurveyStep(val hint:String) {
     LIGHT("Select lumen on the hotbar, aim at an empty tile, then press Use."),
     DONE("The light you placed now belongs to this world.")
 }
-class SurveyGuide(earth:Int,stone:Int,lumen:Int) {
-    var step=when { stone>0 && lumen>0->SurveyStep.LIGHT; stone>0->SurveyStep.CRYSTAL; earth>=2->SurveyStep.STONE; else->SurveyStep.EARTH }
-        private set
-    fun mined(tile:Tile,count:Int) {
-        if(step==SurveyStep.EARTH && tile==Tile.EARTH && count>=2) step=SurveyStep.STONE
-        if(step==SurveyStep.CRYSTAL && tile==Tile.LUMEN && count>0) step=SurveyStep.LIGHT
-    }
-    fun crafted(recipe:Recipe,lumen:Int) {
-        if(step==SurveyStep.STONE && recipe==Recipe.PRESS_STONE) step=if(lumen>0) SurveyStep.LIGHT else SurveyStep.CRYSTAL
-    }
-    fun placed(tile:Tile) { if(step==SurveyStep.LIGHT && tile==Tile.LUMEN) step=SurveyStep.DONE }
-}
-

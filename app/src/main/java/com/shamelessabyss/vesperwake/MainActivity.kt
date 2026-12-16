@@ -402,7 +402,7 @@ private data class Frame(val area: Area, val left: Int, val top: Int, val cells:
                          val upgraded: Boolean, val target: Dig?, val progress: Float,
                          val lights: LightField?, val biome: Biome, val warning: StrikeWarning?,
                          val resolve: Int, val exhausted: Boolean, val reaction: EncounterEvent, val survey: SurveyStep,
-                         val pins:List<Trailmark>, val route:TrailRoute?, val surveyLine:SurveyLine?, val camps:List<Dig>,val echo:EchoDiscovery?,val look:Look)
+                         val pins:List<Trailmark>, val route:TrailRoute?, val surveyLine:SurveyLine?, val camps:List<Dig>,val echo:EchoDiscovery?,val look:Look,val landmark:FieldLandmark?,val moths:List<MirrorMoth>,val strata:StrataSlice?)
 
 private object WorldLane {
     // One ordered lane for every slot. Each Field retains its original slot and store.
@@ -467,12 +467,17 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private var lastReach = Long.MIN_VALUE
     private var animals: List<Sighting> = emptyList()
     private var reach: ListeningReach? = null
-    private var guide:SurveyGuide?=null
     private var publishedStock=Stock()
     private val trailmarks=Trailmarks()
     private val trailRequests=ArrayBlockingQueue<Int>(8)
     private var trailSnapshot:List<Trailmark> = emptyList()
     private var surveyLine:SurveyLine?=null
+    private var landmark:FieldLandmark?=null
+    private val landmarkPainter=FieldLandmarkPainter()
+    private val mothPainter=MirrorMothPainter()
+    private var moths:List<MirrorMoth> = emptyList()
+    private var mothTick=-4L
+    private var mothTerrain=-1L
     private var surveyX=Int.MIN_VALUE
     private var surveyY=Int.MIN_VALUE
     private var surveyTerrain=-1L
@@ -481,6 +486,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private var reaction=EncounterEvent.NONE
     private var lastScore=Moonwake.QUIET
     private val skyline=SkylinePainter()
+    private val strataWindow=StrataWindow()
+    private val strataPainter=CaveStrataPainter()
     private var reactionUntil=0L
     private var saveNotice: String? = null
     private var allowSave = true
@@ -543,7 +550,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             else -> "Trailmark ${route.mark.id}: ${route.steps} walking tiles ${if(route.direction<0) "left" else "right"}."
         }
         val bearing=frame?.surveyLine?.let { "\nLit survey line: natural lumen at ${it.oreX}, ${it.oreY}. Not a walking route." } ?: ""
-        return "$hint\n\n$direction\nTrailmarks are kept for this play session.$bearing"
+        val discovery=frame?.landmark?.kind?.let { "\n${it.title}: ${it.fieldNote}" } ?: ""
+        return "$hint\n\n$direction\nTrailmarks are kept for this play session.$bearing$discovery"
     }
     fun diagnostics():String {
         val thermal=quality.rawStatus
@@ -600,7 +608,6 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private fun pulse() {
         if (!active) return
         val g = world ?: load().also { world = it }
-        val journal=guide ?: SurveyGuide(g.count(Tile.EARTH),g.count(Tile.STONE),g.count(Tile.LUMEN)).also { guide=it }
         val now = System.nanoTime()
         if (time == 0L) time = now - PERIOD
         if (now - time < PERIOD) return
@@ -614,7 +621,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 val e = edits.poll()?.takeIf { it.generation==controlsGeneration }
                 val tile=if(e!=null && !encounter.isExhausted) targeted(e.aim,g.x,g.y,false,g::tile) else null
                 if(e!=null && tile!=null && g.place(tile.x,tile.y,e.material)) {
-                    changed=true; journal.placed(e.material)
+                    changed=true
                     if(e.material==Tile.LUMEN) placedLampThisVisit=true
                     post { chime(GlassCue.PLACE); tactile() }
                 }
@@ -622,7 +629,6 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             recipes.poll()?.let { index ->
                 val recipe=Recipe.entries.getOrNull(index)
                 val crafted=!encounter.isExhausted && (if(recipe!=null) g.craft(recipe) else g.craftMossboundPick())
-                if(crafted && recipe!=null) journal.crafted(recipe,g.count(Tile.LUMEN))
                 post {
                     val label=if(crafted) "Crafted " + (recipe?.output?.name?.lowercase() ?: "Mossbound Pick")
                         else "Already crafted, missing materials, or inventory full"
@@ -693,7 +699,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             else {
                 val was=g.tile(aim.x,aim.y)
                 if(g.workMine(aim.x,aim.y)==MineResult.MINED) {
-                    changed=true; journal.mined(was,g.count(was))
+                    changed=true
                     post { chime(if(was==Tile.LUMEN) GlassCue.LUMEN else GlassCue.STONE); tactile() }
                 }
             }
@@ -725,6 +731,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val sx=floor(g.x).toInt(); val sy=floor(g.y).toInt()
         if(surveyTerrain!=g.terrainEpoch || ((surveyX!=sx || surveyY!=sy) && g.clockTicks-surveyTick>=12)) {
             surveyLine=g.surveyLine(sx,sy)
+            landmark=g.fieldLandmark(sx,sy)
             surveyX=sx; surveyY=sy; surveyTerrain=g.terrainEpoch; surveyTick=g.clockTicks
         }
         val dig=resolvedControls().let { if(armedCamp==null && it.aimActive && (it.mineRequested || controlProfile.autoMine) && mode==Tile.AIR) targeted(it,g.x,g.y,true,g::tile) else null }
@@ -732,10 +739,16 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val stock=Stock(g.count(Tile.EARTH),g.count(Tile.MOSS),g.count(Tile.STONE),g.count(Tile.LUMEN),g.ownsMossboundPick)
         if(stock!=publishedStock) { publishedStock=stock; post { inventoryChanged(stock) } }
         val phase=g.dayPhase; val weather=g.weatherAt(sx)
+        if(phase !in .44.. .66) {
+            if(moths.isNotEmpty()) moths=emptyList()
+        } else if(mothTerrain!=g.terrainEpoch || g.clockTicks-mothTick>=4L) {
+            moths=MirrorMoths.nearby(g)
+            mothTick=g.clockTicks; mothTerrain=g.terrainEpoch
+        }
         val mood=Moonwake.from(phase,weather)
         if(mood!=lastScore) { lastScore=mood; post { score(mood) } }
         latest = Frame(a,left,top,raster,x0,y0,g.x,g.y,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,phase,weather,animals,reach,g.ownsMossboundPick,dig,
-            if(required>0) g.miningProgress.toFloat()/required else 0f,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,journal.step,trailSnapshot,if(trailSnapshot.isEmpty()) null else trailmarks.route(g),surveyLine,camps,echoMark,camera)
+            if(required>0) g.miningProgress.toFloat()/required else 0f,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,g.currentSurveyStep(),trailSnapshot,if(trailSnapshot.isEmpty()) null else trailmarks.route(g),surveyLine,camps,echoMark,camera,landmark,moths,strataWindow.sample(g,left,a.cols))
     }
     fun applyProfile(profile:ControlProfile) {
         controlProfile=profile.normalized()
@@ -870,6 +883,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         c.drawCircle(width*.78f+.60f*u,height*.19f-.35f*u,1.60f*u,paint)
         artwork.stars(c,width,height,scale,(1.0-daylight*.76).toFloat())
         skyline.draw(c,width,height,if(p.biome==Biome.LANTERNFEN) BiomeSkyline.LANTERNFEN else BiomeSkyline.VITRIAL_STEPPE)
+        p.strata?.let { strataPainter.draw(c,it,mx+(p.left-cx).toFloat()*u,my-cy.toFloat()*u,u) }
         for(i in p.cells.indices) {
             val tile=p.cells[i]
             val wx=p.left+i%p.area.cols; val wy=p.top+i/p.area.cols
@@ -877,7 +891,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             val tx=mx+(p.left+i%p.area.cols-cx).toFloat()*u
             val ty=my+(p.top+i/p.area.cols-cy).toFloat()*u
             if(tile==0) {
-                if(wy>13) {
+                if(p.strata==null && wy>13) {
                     paint.color=0xc0161029.toInt()
                     c.drawRect(tx,ty,tx+u+1,ty+u+1,paint)
                 }
@@ -921,6 +935,20 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             paint.color=0xffe4a3ff.toInt()
             form.rewind(); form.moveTo(0f,-.39f); form.lineTo(.22f,.01f); form.lineTo(-.10f,.34f); form.lineTo(-.24f,-.04f); form.close()
             c.drawPath(form,paint); c.restore()
+        }
+        p.landmark?.let { mark ->
+            val lx=mx+(mark.x-cx).toFloat()*u
+            val ly=my+(mark.y-cy).toFloat()*u
+            if(lx >= -2*u && lx <= width+2*u && ly >= -u && ly <= height+u)
+                landmarkPainter.draw(c,mark.kind,lx,ly,u)
+        }
+        for(moth in p.moths) {
+            val x=mx+(moth.x-cx).toFloat()*u
+            val y=my+(moth.y-cy).toFloat()*u
+            if(x >= -u && x <= width+u && y >= -u && y <= height+u) {
+                val wing=(((p.clockTicks % 16L).toDouble()+t+(moth.lanternX and 7))%16.0/16.0).toFloat()
+                mothPainter.draw(c,x,y,.34f*u,wing,moth.behavior==MothBehavior.SHELTER)
+            }
         }
         for (animal in p.animals) {
             val x=mx+(animal.x+.5-cx).toFloat()*u

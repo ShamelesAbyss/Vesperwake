@@ -68,6 +68,7 @@ class Sandbox(val seed: Long) {
                 val x = b.int; val y = b.int; val t = b.get().toInt()
                 require(world.editable(x, y) && t in 0..Tile.LUMEN.ordinal && world.natural(x, y) != tiles[t])
                 require(world.edits.put(world.key(x, y), tiles[t]) == null)
+                if(tiles[t]==Tile.LUMEN) world.lampCount++
             }
             if (version >= 2) { world.clockTicks = b.long; require(world.clockTicks >= 0) }
             if (version >= 3) {
@@ -108,6 +109,15 @@ class Sandbox(val seed: Long) {
         }
     }
     var terrainEpoch = 0L; private set
+    private var lampCount=0
+    /** Use current inventory and saved installed edits, not the order a tutorial was clicked. */
+    fun currentSurveyStep():SurveyStep = when {
+        lampCount>0 -> SurveyStep.DONE
+        count(Tile.LUMEN)>0 -> SurveyStep.LIGHT
+        count(Tile.STONE)>0 || ownsMossboundPick -> SurveyStep.CRYSTAL
+        count(Tile.EARTH)>=2 -> SurveyStep.STONE
+        else -> SurveyStep.EARTH
+    }
 
 
     private fun hash(x: Int, y: Int, salt: Int): Int {
@@ -116,6 +126,8 @@ class Sandbox(val seed: Long) {
         v = (v xor (v ushr 27)) * -7723592293110705685L
         return ((v xor (v ushr 31)).toInt() ushr 1)
     }
+    /** Immutable generated elevation; edits do not shift the geological datum. */
+    internal fun groundDatum(column:Int):Int = surface(column)
     private fun surface(x: Int): Int {
         val c = Math.floorDiv(x, 16); val offset = Math.floorMod(x, 16)
         val a = hash(c, 0, 7) % 9 - 4; val b = hash(c + 1, 0, 7) % 9 - 4
@@ -249,6 +261,8 @@ class Sandbox(val seed: Long) {
             if (previous == null && edits.size >= MAX_EDITS) return false
             edits[k] = t
         }
+        if(previous==Tile.LUMEN) lampCount--
+        if(t==Tile.LUMEN && t!=base) lampCount++
         terrainEpoch++
         return true
     }
