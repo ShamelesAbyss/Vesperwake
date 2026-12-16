@@ -1,0 +1,46 @@
+#!/usr/bin/env python3
+import unittest
+from verify_apk import inspect_text, SELF_PERMISSION
+
+CERT = "ab" * 32
+BADGING = "package: name='com.shamelessabyss.vesperwake' versionCode='1' versionName='0.1.0'\n"
+DEBUG = BADGING + "application-debuggable\n"
+SIG = f"Signer #1 certificate SHA-256 digest: {CERT}\n"
+
+class Qualification(unittest.TestCase):
+    def test_debug(self):
+        self.assertEqual(inspect_text(DEBUG, "", SIG, "debug")["certificate_sha256"], CERT)
+
+    def test_owner_pin(self):
+        self.assertEqual(inspect_text(BADGING, "", SIG, "release", CERT.upper())["version_code"], 1)
+        for pin in (None, "cd" * 32):
+            with self.assertRaises(ValueError):
+                inspect_text(BADGING, "", SIG, "release", pin)
+
+    def test_no_debug_release(self):
+        with self.assertRaises(ValueError):
+            inspect_text(DEBUG, "", SIG, "release", CERT)
+        with self.assertRaises(ValueError):
+            inspect_text(BADGING, "", SIG + "Signer #1 certificate DN: CN=Android Debug", "release", CERT)
+
+    def test_experimental_and_permission_rejections(self):
+        for manifest in ("E: instrumentation", "A: android:name='.WsiPreviewActivity'"):
+            with self.assertRaises(ValueError):
+                inspect_text(DEBUG, manifest, SIG, "debug")
+        with self.assertRaises(ValueError):
+            inspect_text(DEBUG + "uses-permission: name='android.permission.INTERNET'\n", "", SIG, "debug")
+
+    def test_self_permission_requires_signature_protection(self):
+        metadata = DEBUG + f"uses-permission: name='{SELF_PERMISSION}'\n"
+        xml = f'    E: permission (line=12)\n      A: android:name(0x1)="{SELF_PERMISSION}"\n      A: android:protectionLevel(0x2)=(type 0x11)0x2\n'
+        self.assertEqual(inspect_text(metadata, xml, SIG, "debug")["requested_permissions"], [SELF_PERMISSION])
+        with self.assertRaises(ValueError):
+            inspect_text(metadata, xml.replace("(type 0x11)0x2","(type 0x11)0x0"), SIG, "debug")
+
+    def test_missing_and_multiple_signers_rejected(self):
+        for signatures in ("", SIG + SIG):
+            with self.assertRaises(ValueError):
+                inspect_text(DEBUG, "", signatures, "debug")
+
+if __name__ == "__main__":
+    unittest.main()
