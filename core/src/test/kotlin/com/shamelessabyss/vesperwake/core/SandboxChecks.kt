@@ -59,6 +59,7 @@ fun main() {
     checkAutoHop()
     checkHotbar()
     checkCamp()
+    checkCampOpeningAdmission()
     checkCampAccess()
     checkMoonwake()
     checkFieldJournal()

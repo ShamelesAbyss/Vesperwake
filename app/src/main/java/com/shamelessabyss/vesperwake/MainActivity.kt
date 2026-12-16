@@ -1133,7 +1133,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             selectMode(Tile.AIR); armedCamp=action
         }
         val help=when(action) {
-            CampAction.BUILD -> "Aim at the supported left camp tile and press Use"
+            CampAction.BUILD -> "Aim at the left of two naturally open, supported tiles and press Use"
             CampAction.REST -> "Aim at either part of your camp and press Use"
             CampAction.PILOT -> "With the Mossbound Pick, aim sideways at the near stone and press Use"
             CampAction.PROSPECT -> "Stand against a deep stone face, aim into it and press Use with the Mossbound Pick"
@@ -1497,9 +1497,22 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         "Pilot Cut opened two stone tiles."
                     } else "Pilot Cut needs the pick, one moss, and two reachable supported stones below open headroom."
                 } else if(request.action==CampAction.BUILD) {
-                    if(target!=null && !encounter.isExhausted && g.buildCamp(target.x,target.y)) {
-                        changed=true; post { chime(GlassCue.PLACE); tactile() }; "Trail camp built"
-                    } else "Camp needs two supported empty tiles, 1 moss and 1 stone"
+                    when {
+                        encounter.isExhausted -> "Too exhausted to build a camp."
+                        target==null -> "Aim at the left tile of a two-tile camp site."
+                        else -> when(g.campBuildCheck(target.x,target.y)) {
+                            CampBuildStatus.READY -> if(g.buildCamp(target.x,target.y)) {
+                                changed=true; post { chime(GlassCue.PLACE); tactile() }; "Trail camp built"
+                            } else "Camp could not be built. Nothing spent."
+                            CampBuildStatus.OUT_OF_REACH -> "Move closer to both camp tiles."
+                            CampBuildStatus.NEEDS_MATERIALS -> "A camp needs 1 Moss and 1 Stone."
+                            CampBuildStatus.OCCUPIED -> "Both camp tiles must be empty."
+                            CampBuildStatus.EXCAVATED -> "Use naturally open tiles. Dug-out spaces don’t count for camps."
+                            CampBuildStatus.UNSUPPORTED -> "Both camp tiles need solid footing."
+                            CampBuildStatus.BODY_OVERLAP -> "Step clear of the camp tiles before building."
+                            CampBuildStatus.EDIT_LIMIT -> "Terrain journal full. A camp needs two available edits."
+                        }
+                    }
                 } else {
                     val anchor=if(target!=null && g.isCamp(target.x,target.y)) target.x else (target?.x ?: 0)-1
                     val local=if(target!=null) Wildlife.nearby(g) else emptyList()

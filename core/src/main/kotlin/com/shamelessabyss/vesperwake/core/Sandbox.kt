@@ -8,6 +8,7 @@ enum class MineResult { REJECTED, ALREADY_WORKED, WORKING, MINED, EDIT_LIMIT, ST
 enum class Weather { CLEAR, RAIN }
 enum class Tile { AIR, MOSS, EARTH, STONE, LUMEN, BEDROCK }
 enum class PlacementStatus { READY, INVALID_MATERIAL, OUT_OF_REACH, NO_STOCK, OCCUPIED, BODY_OVERLAP, EDIT_LIMIT }
+enum class CampBuildStatus { READY, OUT_OF_REACH, NEEDS_MATERIALS, OCCUPIED, EXCAVATED, UNSUPPORTED, BODY_OVERLAP, EDIT_LIMIT }
 /** One deliberate attempt; never infer a committed placement from a reticle preview. */
 sealed interface PlacementResult {
     data object Placed:PlacementResult
@@ -198,14 +199,21 @@ class Sandbox(val seed: Long) {
         }
         return true
     }
+    /** Read-only shelter admission; an excavated tile is not a naturally open one. */
+    fun campBuildCheck(x0:Int,y0:Int):CampBuildStatus {
+        if(!reachable(x0,y0) || !reachable(x0+1,y0)) return CampBuildStatus.OUT_OF_REACH
+        if(count(Tile.MOSS)==0 || count(Tile.STONE)==0) return CampBuildStatus.NEEDS_MATERIALS
+        for(col in x0..x0+1) {
+            if(tile(col,y0)!=Tile.AIR) return CampBuildStatus.OCCUPIED
+            if(natural(col,y0)!=Tile.AIR) return CampBuildStatus.EXCAVATED
+            if(!campFooting(col,y0+1)) return CampBuildStatus.UNSUPPORTED
+            if(col+1>x-.28 && col<x+.28 && y0+1>y-.72 && y0<y+.72) return CampBuildStatus.BODY_OVERLAP
+        }
+        return if(edits.size>MAX_EDITS-2) CampBuildStatus.EDIT_LIMIT else CampBuildStatus.READY
+    }
     /** Builds a shelter atomically from the same materials used for ordinary construction. */
     fun buildCamp(x0:Int,y0:Int):Boolean {
-        if(!reachable(x0,y0) || !reachable(x0+1,y0) || count(Tile.MOSS)==0 || count(Tile.STONE)==0) return false
-        for(col in x0..x0+1) {
-            if(tile(col,y0)!=Tile.AIR || natural(col,y0)!=Tile.AIR || !campFooting(col,y0+1)) return false
-            if(col+1>x-.28 && col<x+.28 && y0+1>y-.72 && y0<y+.72) return false
-        }
-        if(edits.size>MAX_EDITS-2) return false
+        if(campBuildCheck(x0,y0)!=CampBuildStatus.READY) return false
         edits[key(x0,y0)]=Tile.STONE; edits[key(x0+1,y0)]=Tile.MOSS
         inventory[Tile.STONE.ordinal]--; inventory[Tile.MOSS.ordinal]--
         terrainEpoch++
