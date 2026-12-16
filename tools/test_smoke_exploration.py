@@ -35,6 +35,7 @@ case "$*" in
       fi
       if [[ $CASE == wrongMarker ]]; then echo NOT_A_PASS
       elif [[ "$*" == *"scenario heldBuildTouch "* ]]; then echo HELD_BUILD_TOUCH_SMOKE_PASS
+      elif [[ "$*" == *"scenario miningStatusA11y "* ]]; then echo MINING_STATUS_A11Y_SMOKE_PASS
       else echo FOCUSED_TRAILMARK_NATIVE_SMOKE_PASS; fi
       if [[ $CASE == wrongCode ]]; then echo 'INSTRUMENTATION_CODE: 0'
       else echo 'INSTRUMENTATION_CODE: -1'; fi ;;
@@ -81,6 +82,7 @@ def check(case, scenario, expected, installs=False, geometry="observed"):
 def main():
     check("ok", "heldBuildTouch", True, True)
     check("ok", "focusedTrailmark", True, True)
+    check("ok", "miningStatusA11y", True, True)
     check("nonqemu", "heldBuildTouch", False)
     check("installed", "heldBuildTouch", False)
     check("wrongHash", "heldBuildTouch", False)
@@ -97,7 +99,7 @@ def main():
     check("fakeAspect", "focusedTrailmark", False, True)
     check("reversedGeometry", "heldBuildTouch", False, True)
     check("invalidGeometry", "heldBuildTouch", False, geometry="halfOpen")
-    print("EXPLORATION_RUNNER_TEST_PASS: 18 fake-ADB checks, zero devices or real installations")
+    print("EXPLORATION_RUNNER_TEST_PASS: 19 fake-ADB checks, zero devices or real installations")
 
 if __name__ == "__main__":
     main()

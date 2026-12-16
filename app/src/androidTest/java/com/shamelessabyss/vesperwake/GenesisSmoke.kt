@@ -1228,6 +1228,130 @@ class GenesisSmoke : Instrumentation() {
         } finally { MenuClockProbe.detach(proof) }
     }
 
+    private fun verifyMiningStatusA11y() {
+        val slot=com.shamelessabyss.vesperwake.core.WorldSlot.TWO
+        val earth=com.shamelessabyss.vesperwake.core.Tile.EARTH
+        val prefs=targetContext.getSharedPreferences("vesper_worlds_v1",Context.MODE_PRIVATE)
+        check(BuildConfig.DEBUG && !prefs.contains("active") && ControlStore(targetContext).read()==com.shamelessabyss.vesperwake.core.ControlProfile() &&
+            checkNotNull(targetContext.filesDir.list()).none { file ->
+                com.shamelessabyss.vesperwake.core.WorldSlot.entries.any { file.startsWith(it.basename) }
+            }) { "Mining accessibility smoke needs fresh disposable app data" }
+        val fixture=cappedMiningFixture()
+        val save=File(targetContext.filesDir,slot.basename)
+        java.nio.file.Files.write(save.toPath(),fixture,java.nio.file.StandardOpenOption.CREATE_NEW)
+        check(prefs.edit().putString("active",slot.name).commit())
+        data class Spoken(val time:Long,val text:String)
+        val spoken=java.util.concurrent.ConcurrentLinkedQueue<Spoken>()
+        val overflow=AtomicBoolean(false)
+        val events=java.util.concurrent.atomic.AtomicInteger(0)
+        val description="Vesperwake world. Earth full. Place some or craft Press Stone."
+        uiAutomation.setOnAccessibilityEventListener { e ->
+            if(e.eventType==android.view.accessibility.AccessibilityEvent.TYPE_ANNOUNCEMENT &&
+                e.packageName?.toString()==targetContext.packageName) {
+                if(events.incrementAndGet()>128) overflow.set(true)
+                else spoken.add(Spoken(e.eventTime,e.text.joinToString(" ")))
+            }
+        }
+        try {
+            launch(); waitForStableDock()
+            explorationViewport("begin")
+            fun expectSpoken(text:String,after:Long) {
+                repeat(50) {
+                    if(spoken.any { it.time>=after && it.text.contains(text,ignoreCase=true) }) return
+                    SystemClock.sleep(52)
+                }
+                error("No native positive announcement witness: $text")
+            }
+            val beforeTool=SystemClock.uptimeMillis()
+            touch("Tool")
+            expectSpoken("Build with earth",beforeTool)
+            repeat(2){touch("Tool")}
+            val beforeMine=SystemClock.uptimeMillis()
+            touch("Tool")
+            expectSpoken("Mine",beforeMine)
+            descriptiveView("Earth, 8192 available")
+            fun hasExactDescription():Boolean {
+                val root=uiAutomation.rootInActiveWindow ?: return false
+                if(root.packageName?.toString()!=targetContext.packageName) return false
+                val queue=ArrayDeque<AccessibilityNodeInfo>()
+                queue.add(root)
+                var read=0
+                while(queue.isNotEmpty() && read++<512) {
+                    val e=queue.removeFirst()
+                    if(e.isVisibleToUser && e.contentDescription?.toString()==description) return true
+                    for(i in 0 until e.childCount.coerceAtMost(64)) e.getChild(i)?.let(queue::add)
+                }
+                return false
+            }
+            fun awaitStableNode(wanted:Boolean) {
+                repeat(60) {
+                    if(hasExactDescription()==wanted) return
+                    SystemClock.sleep(45)
+                }
+                error("Expected stock-limit accessibility caption present=$wanted")
+            }
+            val rect=fieldRect()
+            val tray=descriptiveView("Vesperwake inventory hotbar")
+            val pos=IntArray(2); runOnMainSync { tray.getLocationOnScreen(pos) }
+            val ax=rect.left+rect.width()*.78f
+            val ay=minOf(rect.top+rect.height()*.77f,pos[1]-20f)
+            check(ay>=rect.top+rect.height()*.63f)
+            val use=button("Use")
+            var began=0L
+            TouchSession { uiAutomation.injectInputEvent(it,true) }.use { fingers ->
+                fingers.down(5,ax,ay)
+                fingers.move(5 to (ax to (ay+rect.height()*.15f)))
+                requireRendered("native aim without Use") { it[7]==1.0 && it[8]==0.0 }
+                check(!hasExactDescription())
+                began=SystemClock.uptimeMillis()
+                fingers.down(7,use.x,use.y)
+                val first=requireRendered("native Aim and Use both held") { it[7]==1.0 && it[8]==1.0 }
+                awaitStableNode(true)
+                var tick=first[4]
+                repeat(30) {
+                    val next=requireRendered("advancing worker tick with both native pointers held") {
+                        it[7]==1.0 && it[8]==1.0 && it[4]>tick
+                    }
+                    tick=next[4]
+                }
+                check(tick-first[4]>=30.0)
+                awaitStableNode(true)
+                descriptiveView("Earth, 8192 available")
+                fingers.up(7)
+                requireRendered("Use released while true Aim remained") { it[7]==1.0 && it[8]==0.0 }
+                awaitStableNode(false)
+                fingers.up(5)
+            }
+            val ended=SystemClock.uptimeMillis()
+            SystemClock.sleep(180)
+            run {
+                check(!overflow.get() && spoken.none {
+                    it.time in began..ended && it.text.contains("Earth full.",ignoreCase=true)
+                }) { "Held stock refusal generated an unsolicited announcement" }
+                val positive=SystemClock.uptimeMillis()
+                touch("Tool")
+                expectSpoken("Build with earth",positive)
+            }
+            touch("Info"); target("Field diagnostics"); dismissDialog("Field diagnostics","Jump")
+            awaitStableNode(false)
+            val old=checkNotNull(resumed)
+            runOnMainSync { old.recreate() }
+            val until=SystemClock.uptimeMillis()+8_000L
+            while((resumed==null || resumed===old) && SystemClock.uptimeMillis()<until) SystemClock.sleep(50)
+            check(resumed!=null && resumed!==old)
+            val verified=awaitSlot(slot.basename,"one unchanged edit and full Earth stock after reopen") {
+                it.count(earth)==Sandbox.MAX_EDITS && it.tile(0,11)==earth
+            }
+            check(verified.bytes.size==fixture.size &&
+                verified.bytes.copyOfRange(57,70).contentEquals(fixture.copyOfRange(57,70)))
+            check(prefs.getString("active",null)==slot.name)
+            explorationViewport("end")
+            checkpoint("real-held-mining-refusal-focus-no-unwanted-voice-reopen-stock-and-edit")
+        } finally {
+            uiAutomation.setOnAccessibilityEventListener(null)
+        }
+    }
+
     private fun verifySurveyEntry() {
         val proof=java.util.concurrent.atomic.AtomicReference<MenuClockObservation>()
         MenuClockProbe.attach(proof)
@@ -2106,6 +2230,11 @@ class GenesisSmoke : Instrumentation() {
             if(scenario=="packQuiet") {
                 verifyPackQuietAndThumbs()
                 result.putString("stream","\nPACK_QUIET_SMOKE_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="miningStatusA11y") {
+                verifyMiningStatusA11y()
+                result.putString("stream","\nMINING_STATUS_A11Y_SMOKE_PASS\n")
                 finish(Activity.RESULT_OK,result); return
             }
             if(scenario=="focusedTrailmark") {

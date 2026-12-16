@@ -9,7 +9,8 @@ scenario=$1
 case "$scenario" in
   heldBuildTouch) marker=HELD_BUILD_TOUCH_SMOKE_PASS ;;
   focusedTrailmark) marker=FOCUSED_TRAILMARK_NATIVE_SMOKE_PASS ;;
-  *) echo 'Choose heldBuildTouch or focusedTrailmark' >&2; exit 2 ;;
+  miningStatusA11y) marker=MINING_STATUS_A11Y_SMOKE_PASS ;;
+  *) echo 'Choose heldBuildTouch, focusedTrailmark, or miningStatusA11y' >&2; exit 2 ;;
 esac
 geometry=${VESPER_EXPLORATION_GEOMETRY:-observed}
 case "$geometry" in
