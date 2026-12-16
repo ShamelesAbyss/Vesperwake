@@ -120,6 +120,7 @@ fun main() {
     checkMosskipperMotion()
     checkSurveyorStride()
     checkMiningChipBurst()
+    checkCartographersSeal()
     checkSwitchbackPacking()
     checkMiningCapacity()
     checkDualCapacityRecovery()
