@@ -3,5 +3,6 @@
 ## Unreleased · Ember Survey
 - Seeded coordinate-based terrain and fixed-tick movement, collision, excavation, placement, inventory, and checked saves.
 - Fieldwork crafting: press stone from earth and kindle additional lumen with moss, stone and an existing crystal.
+- Seeded regional weather and a four-minute day cycle; rain regrows exposed harvested moss. Save v2 reads v1 worlds, starting their weather clock at dawn.
 - Native Android viewport, local atomic persistence, adaptive screen bounds, and original procedural visuals.
 - First GitHub Actions compile, test, emulator smoke, and development artifact pipeline.

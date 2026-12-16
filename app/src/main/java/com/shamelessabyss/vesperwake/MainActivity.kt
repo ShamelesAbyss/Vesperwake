@@ -83,7 +83,8 @@ private data class Area(val cols: Int, val rows: Int, val unit: Float)
 private data class Edit(val x: Int, val y: Int, val material: Tile)
 private data class Frame(val area: Area, val left: Int, val top: Int, val cells: IntArray,
                          val x0: Double, val y0: Double, val x: Double, val y: Double,
-                         val time: Long, val earth: Int, val lumen: Int, val moss: Int, val stone: Int, val recovery: Boolean)
+                         val time: Long, val earth: Int, val lumen: Int, val moss: Int, val stone: Int, val recovery: Boolean,
+                         val clockTicks: Long, val day: Double, val weather: Weather)
 
 private class Field(context: Context) : View(context) {
     private val thread = ScheduledThreadPoolExecutor(1).also { it.removeOnCancelPolicy = true }
@@ -170,6 +171,7 @@ private class Field(context: Context) : View(context) {
         if (now - time < PERIOD) return
         time = max(time, now - PERIOD*4)
         var x0 = g.x; var y0 = g.y; var changed = false
+        val oldEpoch = g.terrainEpoch
         while (now - time >= PERIOD) {
             x0 = g.x; y0 = g.y
             repeat(4) {
@@ -193,11 +195,11 @@ private class Field(context: Context) : View(context) {
         val left = floor(g.x).toInt() - a.cols/2
         val top = floor(g.y).toInt() - a.rows/2
         val previous = latest
-        val raster = if (!changed && previous != null && previous.area == a && previous.left == left && previous.top == top)
+        val raster = if (!changed && oldEpoch == g.terrainEpoch && previous != null && previous.area == a && previous.left == left && previous.top == top)
             previous.cells else IntArray(a.cols*a.rows) { i -> g.tile(left+i%a.cols, top+i/a.cols).ordinal }
         if (savedAt == 0L) savedAt = now
         if (now - savedAt >= 15_000_000_000L) { save(); savedAt = now }
-        latest = Frame(a,left,top,raster,x0,y0,g.x,g.y,time,g.count(Tile.EARTH),g.count(Tile.LUMEN),g.count(Tile.MOSS),g.count(Tile.STONE),recovery)
+        latest = Frame(a,left,top,raster,x0,y0,g.x,g.y,time,g.count(Tile.EARTH),g.count(Tile.LUMEN),g.count(Tile.MOSS),g.count(Tile.STONE),recovery,g.clockTicks,g.dayPhase,g.weatherAt(floor(g.x).toInt()))
     }
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         if (w <= 0 || h <= 0) return
@@ -215,6 +217,8 @@ private class Field(context: Context) : View(context) {
         c.drawRect(0f,0f,width.toFloat(),height.toFloat(),paint)
         paint.shader = null
         val p = latest ?: return
+        val daylight = ((sin(2.0*PI*p.day)+1.0)*.5)
+        c.drawColor(((25.0+96.0*(1.0-daylight)).toInt() shl 24) or 0x0a071d)
         val t = blend(p)
         val cx=p.x0+(p.x-p.x0)*t; val cy=p.y0+(p.y-p.y0)*t
         val u=p.area.unit; val mx=width/2f; val my=height/2f
@@ -243,6 +247,23 @@ private class Field(context: Context) : View(context) {
             paint.color=if(tile==1) 0xff80b58b.toInt() else 0x338f80bb
             c.drawLine(tx,ty+1,tx+u,ty+1,paint)
         }
+        if (p.weather == Weather.RAIN) {
+            paint.color=0x668cbbde
+            val h=max(1,height); val w=max(1,width)
+            val shift=(p.clockTicks%1800).toInt()
+            repeat(48) { i ->
+                val rx=((i*109+shift*2)%w).toFloat()
+                val ry=((i*173+shift*11)%h).toFloat()
+                val tx=floor(cx+(rx-mx)/u).toInt()
+                val ty=floor(cy+(ry-my)/u).toInt()
+                val ix=tx-p.left; val iy=ty-p.top
+                if(ix in 0 until p.area.cols && iy in 0 until p.area.rows) {
+                    var open=true
+                    for(row in iy downTo 0) if(p.cells[row*p.area.cols+ix]!=0) { open=false; break }
+                    if(open) c.drawLine(rx,ry,rx-3*scale,ry+12*scale,paint)
+                }
+            }
+        }
         // Crystals light nearby tiles with a reusable gradient; placing one changes the scene.
         for(i in p.cells.indices) {
             if(p.cells[i]!=Tile.LUMEN.ordinal) continue
@@ -261,7 +282,7 @@ private class Field(context: Context) : View(context) {
         paint.color=0xfff9eafa.toInt(); paint.textSize=14*scale
         val modeLabel = when(mode) { Tile.AIR -> "Mine"; Tile.LUMEN -> "Build light"; Tile.STONE -> "Build stone"; else -> "Build earth" }
         c.drawText("Vesperwake · Earth ${p.earth} · Lumen ${p.lumen}",10*scale,20*scale,paint)
-        c.drawText(if(p.recovery) "Save unavailable. Existing file kept." else "$modeLabel · Moss ${p.moss} · Stone ${p.stone}",10*scale,40*scale,paint)
+        c.drawText(if(p.recovery) "Save unavailable. Existing file kept." else "$modeLabel · Moss ${p.moss} · Stone ${p.stone} · ${if (p.weather==Weather.RAIN) "Rain" else "Clear"}",10*scale,40*scale,paint)
     }
     override fun onTouchEvent(e: MotionEvent): Boolean {
         if(e.actionMasked==MotionEvent.ACTION_UP) {
