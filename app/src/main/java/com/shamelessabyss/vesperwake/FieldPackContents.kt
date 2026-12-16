@@ -53,7 +53,7 @@ internal class FieldPackContents(context:Context,pack:FieldPack,tracked:RecipeTr
             addView(row(HotbarGlyph.PICK,"Owned","Used automatically in Mine mode.",
                 "Mossbound pick, owned. Used automatically in Mine mode.",false))
         } else {
-            addView(label("No crafted tools carried.",14f,soft))
+            addView(label("Field pick · Starter tool\nUsed automatically in Mine mode. No crafting needed.",14f,soft))
         }
         if(construction!=null) {
             section("Build a Trail Camp")

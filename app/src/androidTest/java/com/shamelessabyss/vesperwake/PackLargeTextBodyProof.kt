@@ -77,6 +77,21 @@ internal fun Instrumentation.qualifyPackLargeTextBody() {
         }==1)
         check(browse.performClick() && browseRequests==1)
         check(emptyViews.filterIsInstance<TextView>().count{it.text==FieldPack.EMPTY}==1)
+        val starter="Field pick · Starter tool\nUsed automatically in Mine mode. No crafting needed."
+        check(emptyViews.filterIsInstance<TextView>().count { it.text==starter }==1)
+        check(effectiveLabels(emptyScroll).count { it==starter }==1)
+        check(effectiveLabels(emptyScroll).none { "Mossbound pick" in it })
+
+        val ownedScroll=ScrollView(ctx).apply {
+            addView(FieldPackContents(ctx,FieldPack.read(PackSnapshot(0,0,0,0,true))))
+        }
+        val ownedViews=measure(ownedScroll)
+        check(ownedViews.filterIsInstance<TextView>().count { it.text=="Mossbound pick  ·  Owned" }==1)
+        check(effectiveLabels(ownedScroll).count {
+            it=="Mossbound pick, owned. Used automatically in Mine mode."
+        }==1)
+        check(effectiveLabels(ownedScroll).none { it==starter })
+
 
         // A detached populated snapshot exercises stock row semantics; no living inventory is changed.
         val populated=FieldPackContents(ctx,FieldPack.read(PackSnapshot(4,1,5,1,false,HotbarGlyph.LUMEN))) {}
