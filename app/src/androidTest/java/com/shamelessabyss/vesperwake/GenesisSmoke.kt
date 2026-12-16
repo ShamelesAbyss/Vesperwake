@@ -1142,6 +1142,72 @@ class GenesisSmoke : Instrumentation() {
         checkpoint("field-pack-long-touch-and-workshop-validated")
     }
 
+    private fun verifyFocusedTrailmarkMenu() {
+        val slot=com.shamelessabyss.vesperwake.core.WorldSlot.TWO
+        val prefs=targetContext.getSharedPreferences("vesper_worlds_v1",Context.MODE_PRIVATE)
+        check(BuildConfig.DEBUG && !prefs.contains("active") && checkNotNull(targetContext.filesDir.list()).none { file ->
+            com.shamelessabyss.vesperwake.core.WorldSlot.entries.any { file.startsWith(it.basename) }
+        }) { "Trailmark smoke needs fresh disposable app data" }
+        val world=Sandbox.begin(2L)
+        fun surface(x:Int)=(-8..20).first { world.tile(x,it)!=com.shamelessabyss.vesperwake.core.Tile.AIR }
+        check((-1..4).all{surface(it)==surface(0)})
+        java.nio.file.Files.write(File(targetContext.filesDir,slot.basename).toPath(),world.encode(),
+            java.nio.file.StandardOpenOption.CREATE_NEW)
+        check(prefs.edit().putString("active",slot.name).commit())
+        val proof=java.util.concurrent.atomic.AtomicReference<MenuClockObservation>()
+        MenuClockProbe.attach(proof)
+        try {
+            launch(); button("Jump"); waitForStableDock()
+            requireRendered("seed-two field settled") { it[4]>=20.0 }
+            fun markHere() {
+                touch("Survey"); target("A Light to Come Back To")
+                val tick=checkNotNull(proof.get()).tick
+                dialogAction("Mark footing")
+                requireRendered("worker recorded a mark after closing Survey") { it[4]>tick+2 && it[6]==0.0 }
+            }
+            fun moveUntil(code:Int,label:String,test:(Double)->Boolean) {
+                val start=SystemClock.uptimeMillis()
+                fun send(action:Int) {
+                    val e=KeyEvent(start,SystemClock.uptimeMillis(),action,code,0,0,
+                        KeyCharacterMap.VIRTUAL_KEYBOARD,0,0,InputDevice.SOURCE_KEYBOARD)
+                    check(uiAutomation.injectInputEvent(e,true))
+                }
+                send(KeyEvent.ACTION_DOWN)
+                try { requireRendered(label) { test(it[5]) } }
+                finally { send(KeyEvent.ACTION_UP) }
+                requireRendered("movement released") { it[6]==0.0 }
+            }
+            markHere()
+            moveUntil(KeyEvent.KEYCODE_D,"walked a few tiles east") { it in 3.0..3.85 }
+            markHere()
+            moveUntil(KeyEvent.KEYCODE_A,"walked back under the first mark") { it in .27.. .88 }
+            touch("Survey"); target("You’re at trailmark 1.")
+            val until=SystemClock.uptimeMillis()+4_000L
+            while(proof.get()?.paused!=true && SystemClock.uptimeMillis()<until) SystemClock.sleep(40)
+            val held=checkNotNull(proof.get()).also { check(it.paused) }
+            fun unchanged() {
+                val now=checkNotNull(proof.get())
+                check(now.paused && now.tick==held.tick && now.modalRevision==held.modalRevision)
+            }
+            dialogAction("Manage"); target("Session trailmarks")
+            dialogAction("Trailmark 2:")
+            target("Guidance checks flat footing only.")
+            dialogAction("Follow"); target("· following")
+            unchanged()
+            dialogAction("Survey"); target("walking tiles right")
+            check(target("Trailmark 2:").text.toString().contains("walking tiles right"))
+            unchanged()
+            dialogAction("Manage"); dialogAction("Use nearest mark"); target("Nearest mark · active")
+            dialogAction("Survey"); target("You’re at trailmark 1.")
+            unchanged()
+            dismissDialog("A Light to Come Back To","Jump")
+            requireRendered("after closing Survey game resumed with neutral controls") {
+                it[4]>held.tick+1 && it[6]==0.0 && it[7]==0.0 && it[8]==0.0
+            }
+            checkpoint("native-focused-trailmark-held-modal-clock-and-explicit-nearest-reset")
+        } finally { MenuClockProbe.detach(proof) }
+    }
+
     private fun verifySurveyEntry() {
         val proof=java.util.concurrent.atomic.AtomicReference<MenuClockObservation>()
         MenuClockProbe.attach(proof)
@@ -2018,6 +2084,11 @@ class GenesisSmoke : Instrumentation() {
             if(scenario=="packQuiet") {
                 verifyPackQuietAndThumbs()
                 result.putString("stream","\nPACK_QUIET_SMOKE_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="focusedTrailmark") {
+                verifyFocusedTrailmarkMenu()
+                result.putString("stream","\nFOCUSED_TRAILMARK_NATIVE_SMOKE_PASS\n")
                 finish(Activity.RESULT_OK,result); return
             }
             if(scenario=="surveyEntry") {
