@@ -67,5 +67,20 @@ internal fun verifyHeldBuildWorkerCore() {
     check(actor.commit(scope,checkNotNull(ticket)){true}==HeldBuildWorker.Commit.Checked(PlacementResult.Placed))
     check(world.count(Tile.EARTH)==1 && world.tile(x,12)==Tile.EARTH)
     check(actor.commit(scope,checkNotNull(ticket)){true}==HeldBuildWorker.Commit.StaleOrMoved && world.count(Tile.EARTH)==1)
+    val idle=Sandbox.decode(afterJump)
+    val waiting=HeldBuildWorker(idle)
+    check(waiting.arm(true,scope,idle.clockTicks,0.0,1.0,1.0))
+    val old=checkNotNull(waiting.workerPreview(scope))
+    repeat(301){idle.tick()}
+    check(waiting.isLatched() && waiting.workerPreview(scope)!=null &&
+        idle.count(Tile.EARTH)==2 && idle.terrainEpoch==0L)
+    // A direction may outlast a quiet moment, but a stale rendered placement never authorizes Use.
+    check(waiting.offerUse(scope,idle.clockTicks,old){error("stale frame queued")} ==
+        HeldBuildWorker.Submission.NOT_READY)
+    check(!waiting.isLatched() && idle.count(Tile.EARTH)==2)
+    check(waiting.arm(true,scope,idle.clockTicks,0.0,1.0,1.0))
+    waiting.invalidate()
+    check(waiting.workerPreview(scope)==null && waiting.offerUse(scope,idle.clockTicks,null) {false} ==
+        HeldBuildWorker.Submission.ORDINARY_USE)
     println("HELD_BUILD_WORKER_SEED6_HOST_PASS: no pre-jump READY, first ready tick 4, one exact placement, no redirects")
 }

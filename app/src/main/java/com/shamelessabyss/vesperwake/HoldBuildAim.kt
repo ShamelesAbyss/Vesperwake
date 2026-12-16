@@ -62,10 +62,9 @@ internal class HoldBuildAim {
     @Synchronized fun discard(request:Request) { if(pending===request) pending=null }
 
     private fun valid(aim:Aim,scope:Scope,tick:Long):Boolean =
-        scope==aim.scope && tick>=aim.began && tick-aim.began<=MAX_HOLD_TICKS
+        scope==aim.scope && tick>=aim.began
 
     companion object {
-        internal const val MAX_HOLD_TICKS=300L
         internal const val MAX_PREVIEW_AGE=4L
     }
 }

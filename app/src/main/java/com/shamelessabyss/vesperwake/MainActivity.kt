@@ -695,7 +695,7 @@ class MainActivity : Activity() {
                     false // Preserve native click and long-click recognition.
                 }
                 tool.setOnLongClickListener {
-                    val token=if(toolTouch) touchLease else field.toolAimPress()
+                    val token=if(toolTouch) touchLease else null
                     field.toggleHeldBuild(token)
                     true // An opted-in long press never also cycles the current Tool on release.
                 }
@@ -1828,7 +1828,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         }
     }
     private fun setZoom(factor:Float) {
-        if(factor!=zoom) heldBuildWorker?.invalidate()
+        if(factor!=zoom) newBuildAim()
         zoom=factor; refreshArea(width,height)
     }
     private fun refreshArea(w:Int,h:Int) {
