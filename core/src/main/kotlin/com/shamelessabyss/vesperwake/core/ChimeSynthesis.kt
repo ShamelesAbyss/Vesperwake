@@ -4,11 +4,20 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.roundToInt
 
-enum class GlassCue(val frames:Int) { STONE(3528), LUMEN(7497), PLACE(4410), ECHO(6615), ARCH(7938), CRAFT(7938) }
+enum class GlassCue(val frames:Int) { STONE(3528), LUMEN(7497), PLACE(4410), ECHO(6615), ARCH(7938), CRAFT(7938), LAMP_SETTLE(7056) }
 
 /** Original, deterministic 22.05 kHz mono PCM. No sample or codec dependency. */
 object ChimeSynthesis {
     const val RATE=22_050
+    /** Only a successful material placement can request a one-shot. */
+    fun placementCue(material:Tile,result:PlacementResult):GlassCue? {
+        if(result!==PlacementResult.Placed) return null
+        return when(material) {
+            Tile.LUMEN->GlassCue.LAMP_SETTLE
+            Tile.EARTH,Tile.MOSS,Tile.STONE->GlassCue.PLACE
+            Tile.AIR,Tile.BEDROCK->null
+        }
+    }
     private fun wave(t:Double,hz:Double,decay:Double)=
         StrictMath.sin(2.0*StrictMath.PI*hz*t)*StrictMath.exp(-decay*t)
     fun encode(cue:GlassCue):ByteArray {
@@ -42,6 +51,19 @@ object ChimeSynthesis {
                         .055*bloom(.059,245.0,12.0,.052)+.022*bloom(.076,392.0,18.0,.051)
                     val seam=if(i<24 || i>=count-24) 0.0 else minOf(1.0,(i-24)/140.0,(count-25-i)/360.0)
                     seam*(tap+warmed)
+                }
+                GlassCue.LAMP_SETTLE -> {
+                    fun light(delay:Double,hz:Double,decay:Double,attack:Double):Double {
+                        val age=t-delay
+                        if(age<=0.0) return 0.0
+                        val rise=minOf(1.0,age/attack)
+                        return rise*rise*wave(age,hz,decay)
+                    }
+                    val tap=.082*wave(t,184.0,48.0)+.041*wave(t,459.0,82.0)
+                    val chamber=.119*light(.039,261.625,12.0,.041)+.057*light(.064,391.995,16.0,.049)+
+                        .034*light(.081,130.8125,10.0,.053)
+                    val seam=if(i<24 || i>=count-24) 0.0 else minOf(1.0,(i-24)/125.0,(count-25-i)/420.0)
+                    seam*(tap+chamber)
                 }
                 GlassCue.ECHO -> .22*wave(t,293.66,12.0)+.11*wave(t,587.33,18.0)+.05*wave(t,880.0,25.0)
             }

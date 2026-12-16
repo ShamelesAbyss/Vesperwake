@@ -1195,8 +1195,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     if(receipt===PlacementResult.Placed) {
                         changed=true
                         if(e.material==Tile.LUMEN) placedLampThisVisit=true
-                        post { chime(GlassCue.PLACE); tactile() }
                     }
+                    ChimeSynthesis.placementCue(e.material,receipt)?.let { cue -> post { chime(cue); tactile() } }
                     if(canShowBuildCommit(e)) {
                         val label=when(receipt) {
                             PlacementResult.Placed -> BuildCommitText.accepted(e.material)

@@ -34,6 +34,7 @@ fun main() {
     checkViewport()
     checkAudio()
     checkWorkshopCue()
+    checkLampSettle()
     checkMining()
     checkLantern()
     checkLumenWisps()
