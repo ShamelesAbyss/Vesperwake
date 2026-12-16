@@ -34,3 +34,10 @@ tasks.register<JavaExec>("checkRegionBlueprint") {
     mainClass.set("com.shamelessabyss.vesperwake.core.RegionBlueprintChecksKt")
 }
 tasks.check { dependsOn("checkRegionBlueprint") }
+
+tasks.register<JavaExec>("checkRegionCaves") {
+    dependsOn(tasks.testClasses)
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass.set("com.shamelessabyss.vesperwake.core.RegionCaveChecksKt")
+}
+tasks.check { dependsOn("checkRegionCaves") }
