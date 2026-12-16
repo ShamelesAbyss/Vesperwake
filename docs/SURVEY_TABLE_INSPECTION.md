@@ -17,3 +17,7 @@ sizes, sparse and malformed frames, distinct zero and missing values,
 touch geometry and navigation. The native offscreen layout and node
 smoke compile; device execution is still required. This developer preview
 does not change live navigation, world generation, inventory or saves.
+
+## Standalone exhibit
+
+The fixed Tiny blueprint has 48 observed columns from -256 to 255, including nine positive Glassblight readings. The native panel names the seed and footprint and stays explicitly read-only. Its keyboard and native buttons keep the exact text accessible when the drawable contour does not fit. The offscreen Android fixture is available as `-e scenario surveyPanel`; its compiled checks require compact, wide and text-only widths, live native controls, and movement of the selected-column marker. No Android execution or gameplay-screen integration is claimed.

@@ -107,3 +107,10 @@ tasks.register<JavaExec>("checkSurveyTapGate") {
     mainClass.set("com.shamelessabyss.vesperwake.core.SurveyTapGateChecksKt")
 }
 tasks.check { dependsOn("checkSurveyColumnCursor", "checkSurveyTapGate") }
+
+tasks.register<JavaExec>("checkSurveyTableExhibit") {
+    dependsOn(tasks.testClasses)
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass.set("com.shamelessabyss.vesperwake.core.SurveyTableExhibitChecksKt")
+}
+tasks.check { dependsOn("checkSurveyTableExhibit") }

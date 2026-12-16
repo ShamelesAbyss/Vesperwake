@@ -709,6 +709,11 @@ class GenesisSmoke : Instrumentation() {
         val owner=targetContext.applicationContext as Application
         owner.registerActivityLifecycleCallbacks(observer)
         try {
+            if(scenario=="surveyPanel") {
+                qualifySurveyPanelNative()
+                result.putString("stream","\nSURVEY_PANEL_NATIVE_SMOKE_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
             if(scenario=="surveyLegend") {
                 qualifySurveyLegendNative()
                 result.putString("stream","\nSURVEY_LEGEND_NATIVE_SMOKE_PASS\n")
