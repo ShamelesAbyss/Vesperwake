@@ -1,0 +1,5 @@
+# The Bell Below
+
+An optional fictional Guard trial awakens at a lumen lamp you placed. Select The Bell Below under Craft, aim sideways at the lamp from open space, and press Use. The live horizontal warning brightens just before release. A timed Guard reflects the ring and removes one of three resonances. Leaving that row dodges; an actual block between you and the Bell breaks the ring. Removing the lamp puts the Bell to sleep, not into a false victory. The trial spends a separate Focus budget and grants neither items nor permanent health changes. Natural Glassback encounters are not run concurrently with the trial. Leaving the game cancels the trial safely; no new save fields.
+
+Core fixtures use legal placement and real terrain. They verify successful timing vs. held Guard, blocked pulses, lamp withdrawal and missed-tick cancellation. Android presentation is qualified separately.
