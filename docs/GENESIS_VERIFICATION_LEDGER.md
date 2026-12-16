@@ -47,3 +47,34 @@ The next release decision requires exact-source hosted CI with jobs that
 actually run, the owner's pinned Android signature, installation and
 save/reopen on a qualifying Android target, and gameplay captures and
 integrity readback from that same APK.
+
+### Follow-up from the same work period
+
+The staged `3bbe612874aa5aa93a5eb68e34251afd7aecaeda` source passed
+`surveyLivingReturns`, `benchmarkEnduranceReplay`, `lintRelease` and
+`assembleRelease` with the scalar shelter check. Its standard unsigned APK
+SHA-256 is `76c180adbed3050fb567ce375a044e7f3e82383094f88d55ad97a67e92f25db3`;
+actual SDK inspection confirmed the expected private provider and
+non-debuggable development variant. This latest APK was not installed,
+signed with the owner key, or independently reproduced in a second path.
+
+The bounded Living World **preview** survey examined 32 fixed windows. It
+found no geometric round trip among the 22 graded exposed targets in this
+particular sample: 17 had no outbound path and five were one-way. Nine
+exposures were not graded. That is not a probability or an Android traversal
+result, and it does not rule out geometric returns from a deliberately
+anchored gallery mouth.
+
+The [developer gallery transect](evidence/genesis/living-gallery-seed42-preview.png)
+renders 23,296 actual preview cells from seed 42 with real preview-world X
+coordinates outside the map. All sediment, gallery and crust sample rectangles
+matched the previous output exactly, and the entire image above the ruler was
+pixel-identical. It shows 184 gallery air cells and 141 shallow crust signals
+in the sampled crop. It is a developer geometry plot, not gameplay or a claim
+that a particular pocket can safely be reached and left in the native game.
+
+To generate the SVG from the same preview source:
+
+```sh
+gradle --offline :core:livingStrataMap --args="42 /tmp/living-gallery-seed42-preview.svg"
+```

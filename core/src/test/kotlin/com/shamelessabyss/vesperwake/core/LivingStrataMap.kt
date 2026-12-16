@@ -73,6 +73,16 @@ fun main(args:Array<String>) {
         }
     }
     line("""<rect x="$margin" y="$top" width="${cols*unit}" height="${rows*unit}" fill="none" stroke="#66547f" stroke-width="1"/>""")
+    // World coordinates label exact cell boundaries outside the sampled terrain.
+    val axisY=top+rows*unit
+    text(16,axisY+15,11,"#b29cbf","X")
+    for(offset in 0 until cols) {
+        val wx=originX+offset
+        if(Math.floorMod(wx,32)!=0) continue
+        val sx=margin+offset*unit
+        line("""<path d="M$sx $axisY v5" stroke="#9382aa" fill="none"/>""")
+        line("""<text x="$sx" y="${axisY+15}" text-anchor="middle" font-family="monospace" font-size="11" fill="#c9bbdb">$wx</text>""")
+    }
     span(48,552,11,11,"#234854")
     text(68,562,13,"#d2bccc","Gallery air: $carved")
     span(280,552,11,11,"#f5bc80")
