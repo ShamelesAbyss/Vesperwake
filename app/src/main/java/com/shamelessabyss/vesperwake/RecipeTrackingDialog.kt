@@ -27,9 +27,10 @@ internal fun recipeTrackingDialog(
             if(plan==current) " · Current" else ""
     }.toTypedArray()
     var draftIndex:Int?=null
-    return AlertDialog.Builder(context,R.style.VesperFieldworkDialog)
+    val builder=AlertDialog.Builder(context,R.style.VesperFieldworkDialog)
+    return builder
         .setTitle(if(related==null) "Recipe tracking" else "Related recipes")
-        .setSingleChoiceItems(labels,choices.indexOf(current)) { origin,index ->
+        .setSingleChoiceItems(fieldworkChoiceRows(builder.context,labels),choices.indexOf(current)) { origin,index ->
             if(owns(origin) && index in choices.indices) {
                 draftIndex=index
                 (origin as AlertDialog).getButton(AlertDialog.BUTTON_POSITIVE).isEnabled=true

@@ -11,7 +11,7 @@ import com.shamelessabyss.vesperwake.core.QuickUseChoices
 import com.shamelessabyss.vesperwake.core.Tile
 
 /** Keep native choice semantics, but never marquee or shrink the stock/current label. */
-internal fun packEquipRows(context:Context,labels:Array<String>):ArrayAdapter<String> =
+internal fun fieldworkChoiceRows(context:Context,labels:Array<String>):ArrayAdapter<String> =
     object:ArrayAdapter<String>(context,android.R.layout.simple_list_item_single_choice,labels) {
         override fun getView(position:Int,convertView:View?,parent:ViewGroup):View =
             (super.getView(position,convertView,parent) as CheckedTextView).apply {
@@ -46,7 +46,7 @@ internal fun packEquipDialog(
     var draft:Tile?=null
     val builder=AlertDialog.Builder(context,R.style.VesperFieldworkDialog)
     return builder.setTitle("Equip from pack")
-        .setSingleChoiceItems(packEquipRows(builder.context,labels),options.indexOfFirst { it.selected }) { origin,index ->
+        .setSingleChoiceItems(fieldworkChoiceRows(builder.context,labels),options.indexOfFirst { it.selected }) { origin,index ->
             if(owns(origin)) {
                 // Zero stock is displayed, not a policy change: the Hotbar permits readying
                 // a build mode before stock is acquired, and the world still checks every use.

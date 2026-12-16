@@ -2129,6 +2129,7 @@ class GenesisSmoke : Instrumentation() {
     }
 
     private fun verifyRecipeTracking() {
+        runOnMainSync { qualifyRecipeTrackingWrapping(targetContext) }
         val proof=java.util.concurrent.atomic.AtomicReference<MenuClockObservation>()
         MenuClockProbe.attach(proof)
         try {
