@@ -23,14 +23,21 @@ class GlassbackEncounter {
     private var held=false
     fun restAtCamp(world:Sandbox, tx:Int, ty:Int, animals:List<Sighting>):Boolean {
         val now=world.clockTicks
-        if(resolve==3 || isExhausted || warning!=null || now<previous || now<nextTell || !world.canRestAtCamp(tx,ty)) return false
+        if(resolve==3 || !canPauseAtCamp(world,tx,ty,animals)) return false
+        resolve=3
+        nextTell=after(now,96)
+        return true
+    }
+
+    /** Quiet observation is also available at full resolve, without changing encounter timers. */
+    fun canPauseAtCamp(world:Sandbox,tx:Int,ty:Int,animals:List<Sighting>):Boolean {
+        val now=world.clockTicks
+        if(isExhausted || warning!=null || now<previous || now<nextTell || !world.canRestAtCamp(tx,ty)) return false
         for(enemy in animals) {
             if(enemy.species!=Species.GLASSBACK) continue
             val dx=world.x-(enemy.x+.5); val dy=world.y-(enemy.ground-.5)
             if(dx*dx+dy*dy<=36.0) return false
         }
-        resolve=3
-        nextTell=after(now,96)
         return true
     }
     fun step(t:Long,x:Double,y:Double,animals:List<Sighting>,guard:Boolean=false):EncounterEvent {

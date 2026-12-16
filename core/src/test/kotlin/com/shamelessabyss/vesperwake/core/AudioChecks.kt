@@ -20,6 +20,11 @@ fun checkAudio() {
         wav
     }
     check(waveforms.map { java.util.zip.CRC32().apply { update(it) }.value }.distinct().size==GlassCue.entries.size)
-    println("Glass Dusk cues: four distinct deterministic WAVs, bounded peaks and zero endpoints")
+    val arch=ChimeSynthesis.encode(GlassCue.ARCH)
+    check(arch.size==15920)
+    val oracle=java.security.MessageDigest.getInstance("SHA-256").digest(arch).joinToString("") { "%02x".format(it) }
+    check(oracle=="a9bdac135826ef50e733443f2c0256a8423765f5b7ce449cf1b39c1ab99bd7d8")
+    println("Glass Dusk cues: ${GlassCue.entries.size} distinct deterministic WAVs, bounded peaks and zero endpoints")
 }
+
 
