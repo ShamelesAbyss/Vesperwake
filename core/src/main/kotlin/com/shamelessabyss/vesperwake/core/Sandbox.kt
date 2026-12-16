@@ -127,15 +127,20 @@ class Sandbox(val seed: Long) {
         return if (RegionClimate.at(column).rainForRoll(hash(region, mixed, 0x57454154) % 5)) Weather.RAIN else Weather.CLEAR
     }
     private fun regrowMossInRain() {
+        if(edits.isEmpty()) return
         val center = floor(x).toInt()
         for (column in center - 12..center + 12) {
             if(!RegionClimate.at(column).isGrowthTick(clockTicks)) continue
             val top = surface(column)
             val key = key(column, top)
-            if (edits[key] != Tile.AIR || tile(column, top + 1) != Tile.EARTH || weatherAt(column) != Weather.RAIN) continue
+            // A canonical AIR edit here proves the generated Moss was dug in an editable column.
+            // The next natural layer is Earth; consult only an override for that layer.
+            if (edits[key] != Tile.AIR || (edits[key(column,top+1)] ?: Tile.EARTH) != Tile.EARTH ||
+                weatherAt(column) != Weather.RAIN) continue
             if (column + 1 > x - .28 && column < x + .28 && top + 1 > y - .72 && top < y + .72) continue
             var exposed = true
-            for (ty in top - 1 downTo -96) if (tile(column, ty) != Tile.AIR) { exposed = false; break }
+            // Above the datum the base is AIR, so a canonical override there is always solid.
+            for (ty in top - 1 downTo -96) if (edits.containsKey(key(column,ty))) { exposed = false; break }
             if (exposed) { edits.remove(key); terrainEpoch++ }
         }
     }
