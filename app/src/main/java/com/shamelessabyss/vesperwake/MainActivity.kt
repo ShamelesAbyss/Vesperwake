@@ -424,6 +424,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private var echoUntil=0L
     @Volatile private var armedCamp:CampAction?=null
     @Volatile private var placedLampThisVisit=false
+    private val renderedInputProof=if(BuildConfig.DEBUG) DoubleArray(9) else null
     private val frameTimes=FrameWindow()
     private val drawTimes=FrameWindow()
     private val thermals=VisualThermals()
@@ -1028,6 +1029,13 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             c.drawPath(form,paint); paint.style=Paint.Style.FILL
         }
         hud.draw(c,mobile)
+        renderedInputProof?.let { s ->
+            s[0]=p.area.unit.toDouble(); s[1]=p.look.x.toDouble(); s[2]=p.look.y.toDouble()
+            s[3]=p.area.cols.toDouble(); s[4]=p.clockTicks.toDouble(); s[5]=p.x
+            s[6]=controls.moveAxis; s[7]=if(controls.aimActive) 1.0 else 0.0
+            s[8]=if(controls.mineRequested) 1.0 else 0.0
+            if(tag!==s) tag=s
+        }
     }
     override fun onTouchEvent(event: MotionEvent): Boolean {
         val prior=mobile
