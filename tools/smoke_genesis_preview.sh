@@ -4,7 +4,9 @@ ns=com.shamelessabyss.vesperwake
 preview=$ns.preview.genesis
 [[ "${VESPER_TEST_PACKAGE:-}" == "$preview" ]]
 # The action runs on a disposable hosted emulator only.
-[[ "$(adb -e get-serialno | tr -d '\r')" =~ ^emulator-[0-9]+$ ]]
+serial=$(adb -e get-serialno | tr -d '\r')
+[[ "$serial" =~ ^emulator-[0-9]+$ ]] || { echo 'A disposable emulator is required; no package data was cleared' >&2; exit 2; }
+export ANDROID_SERIAL="$serial"
 cp evidence/Vesperwake-debug.apk evidence/Preview-debug.apk
 cp evidence/Vesperwake-instrumentation.apk evidence/Preview-instrumentation.apk
 cp evidence/SHA256SUMS.txt evidence/SHA256SUMS.preview.txt

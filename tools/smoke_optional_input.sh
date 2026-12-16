@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
+serial=$(adb -e get-serialno | tr -d '\r')
+[[ "$serial" =~ ^emulator-[0-9]+$ ]] || { echo 'A disposable emulator is required; no package data was cleared' >&2; exit 2; }
+export ANDROID_SERIAL="$serial"
 ns=com.shamelessabyss.vesperwake
 pkg="${VESPER_TEST_PACKAGE:-$ns}"
 case "$pkg" in
