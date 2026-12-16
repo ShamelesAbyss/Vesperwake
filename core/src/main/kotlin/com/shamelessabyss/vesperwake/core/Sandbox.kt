@@ -155,6 +155,30 @@ class Sandbox(val seed: Long) {
         inventory[recipe.output.ordinal] += recipe.units
         return true
     }
+    /** Builds a shelter atomically from the same materials used for ordinary construction. */
+    fun buildCamp(x0:Int,y0:Int):Boolean {
+        if(!reachable(x0,y0) || !reachable(x0+1,y0) || count(Tile.MOSS)==0 || count(Tile.STONE)==0) return false
+        for(col in x0..x0+1) {
+            if(tile(col,y0)!=Tile.AIR || natural(col,y0)!=Tile.AIR || !campFooting(col,y0+1)) return false
+            if(col+1>x-.28 && col<x+.28 && y0+1>y-.72 && y0<y+.72) return false
+        }
+        if(edits.size>MAX_EDITS-2) return false
+        edits[key(x0,y0)]=Tile.STONE; edits[key(x0+1,y0)]=Tile.MOSS
+        inventory[Tile.STONE.ordinal]--; inventory[Tile.MOSS.ordinal]--
+        terrainEpoch++
+        return true
+    }
+    private fun campFooting(tx:Int,ty:Int):Boolean =
+        editable(tx,ty) && tile(tx,ty)!=Tile.AIR
+    fun isCamp(tx:Int,ty:Int):Boolean = editable(tx,ty) && editable(tx+1,ty) &&
+        edits[key(tx,ty)]==Tile.STONE && edits[key(tx+1,ty)]==Tile.MOSS &&
+        natural(tx,ty)==Tile.AIR && natural(tx+1,ty)==Tile.AIR &&
+        campFooting(tx,ty+1) && campFooting(tx+1,ty+1)
+    fun canRestAtCamp(tx:Int,ty:Int):Boolean {
+        if(!isCamp(tx,ty) || !blocked(x,y+.04)) return false
+        val dx=x-(tx+1.0); val dy=y-(ty+.28)
+        return dx*dx+dy*dy<=9.0
+    }
     private fun blocked(px: Double, py: Double): Boolean {
         for (ty in floor(py-.72).toInt()..floor(py+.719999).toInt())
             for (tx in floor(px-.28).toInt()..floor(px+.279999).toInt())

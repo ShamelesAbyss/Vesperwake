@@ -33,7 +33,14 @@ class MainActivity : Activity() {
         when(next) {
             Panel.CRAFT -> builder.setTitle("Fieldwork").setItems(arrayOf(
                 "Press stone: 2 earth → 1 stone", "Kindle lumen: 1 moss + 1 stone + 1 lumen → 2 lumen",
-                "Mossbound Pick: 1 moss + 2 stone")) { _,index -> field.requestCraft(index) }
+                "Mossbound Pick: 1 moss + 2 stone", "Build trail camp: 1 moss + 1 stone",
+                "Rest at trail camp")) { _,index ->
+                    when(index) {
+                        3 -> field.chooseCamp(CampAction.BUILD)
+                        4 -> field.chooseCamp(CampAction.REST)
+                        else -> field.requestCraft(index)
+                    }
+                }
                 .setNegativeButton("Back",null)
             Panel.SURVEY -> builder.setTitle("A Light to Come Back To").setMessage(field.surveyHint())
                 .setPositiveButton("Mark footing") { _,_ -> field.requestTrailmark(0) }
@@ -172,6 +179,8 @@ private const val SEED = 237019L
 private data class Area(val cols: Int, val rows: Int, val unit: Float)
 private data class Edit(val x: Int, val y: Int, val material: Tile)
 private data class Dig(val x:Int,val y:Int)
+private enum class CampAction { BUILD, REST }
+private data class CampRequest(val target:Dig,val action:CampAction)
 private data class Frame(val area: Area, val left: Int, val top: Int, val cells: IntArray,
                          val x0: Double, val y0: Double, val x: Double, val y: Double,
                          val time: Long, val earth: Int, val lumen: Int, val moss: Int, val stone: Int, val saveNotice: String?,
@@ -180,7 +189,7 @@ private data class Frame(val area: Area, val left: Int, val top: Int, val cells:
                          val upgraded: Boolean, val target: Dig?, val progress: Float,
                          val lights: LightField?, val biome: Biome, val warning: StrikeWarning?,
                          val resolve: Int, val exhausted: Boolean, val reaction: EncounterEvent, val survey: SurveyStep,
-                         val pins:List<Trailmark>, val route:TrailRoute?, val surveyLine:SurveyLine?)
+                         val pins:List<Trailmark>, val route:TrailRoute?, val surveyLine:SurveyLine?, val camps:List<Dig>)
 
 private class Field(context: Context, private val chime:(GlassCue)->Unit) : View(context) {
     private companion object {
@@ -193,6 +202,8 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit) : View
     private var loop: java.util.concurrent.ScheduledFuture<*>? = null
     private val store = AtomicFile(File(context.filesDir, "vesperwake-world-v1.bin"))
     private val edits = ArrayBlockingQueue<Edit>(24)
+    private val campRequests=ArrayBlockingQueue<CampRequest>(4)
+    @Volatile private var armedCamp:CampAction?=null
     private val frameTimes=FrameWindow()
     private val choreographer=Choreographer.getInstance()
     private val frameCallback=object:Choreographer.FrameCallback {
@@ -255,7 +266,15 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit) : View
         if (index !in 0..Recipe.entries.size || !recipes.offer(index)) Toast.makeText(context,"Workbench is busy",Toast.LENGTH_SHORT).show()
     }
     fun selectMode(newMode:Tile) {
+        armedCamp=null
         mode=newMode; mining.set(null); mineTap.set(null); pointer=-1
+    }
+    fun chooseCamp(action:CampAction) {
+        selectMode(Tile.AIR)
+        armedCamp=action
+        val text=if(action==CampAction.BUILD) "Tap the empty left tile of a two-tile camp site" else "Tap either tile of your trail camp"
+        announceForAccessibility(text)
+        Toast.makeText(context,text,Toast.LENGTH_SHORT).show()
     }
     fun surveyPins():List<Trailmark> = latest?.pins ?: emptyList()
     fun requestTrailmark(id:Int) {
@@ -301,7 +320,7 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit) : View
         active = false
         choreographer.removeFrameCallback(frameCallback)
         loop?.cancel(false); loop = null
-        walk.set(0); nudge.set(0); jump.set(0); guard.set(0); edits.clear(); recipes.clear(); trailRequests.clear(); mining.set(null); mineTap.set(null); pointer=-1
+        walk.set(0); nudge.set(0); jump.set(0); guard.set(0); edits.clear(); recipes.clear(); trailRequests.clear(); campRequests.clear(); armedCamp=null; mining.set(null); mineTap.set(null); pointer=-1
         thread.execute { time = 0; save() }
     }
     fun close() { active=false; loop?.cancel(false); loop=null }
@@ -387,6 +406,21 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit) : View
             val rawEvent=encounter.step(g.clockTicks,g.x,g.y,animals,guard.getAndSet(0)!=0)
             if(rawEvent!=EncounterEvent.NONE) { reaction=rawEvent; reactionUntil=g.clockTicks+100 }
             if(g.clockTicks>=reactionUntil) reaction=EncounterEvent.NONE
+            campRequests.poll()?.let { request ->
+                val (x,y)=request.target
+                val text=if(request.action==CampAction.BUILD) {
+                    if(!encounter.isExhausted && g.buildCamp(x,y)) {
+                        changed=true; post { chime(GlassCue.PLACE) }; "Trail camp built"
+                    } else "Camp needs two supported empty tiles, 1 moss and 1 stone"
+                } else {
+                    val anchor=if(g.isCamp(x,y)) x else x-1
+                    if(encounter.restAtCamp(g,anchor,y,Wildlife.nearby(g))) {
+                        reaction=EncounterEvent.RECOVERED; reactionUntil=g.clockTicks+100
+                        "Restored your resolve"
+                    } else "Rest requires a nearby camp, safe footing and no immediate danger"
+                }
+                post { announceForAccessibility(text); Toast.makeText(context,text,Toast.LENGTH_SHORT).show() }
+            }
             val shortTap=mineTap.getAndSet(null)
             val aim=mining.get() ?: shortTap
             if(aim==null || encounter.isExhausted) g.cancelMining()
@@ -413,6 +447,13 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit) : View
         if (lastReach == Long.MIN_VALUE || g.clockTicks-lastReach>=60 || changed) {
             reach=g.listeningReach(floor(g.x).toInt(),floor(g.y).toInt()); lastReach=g.clockTicks
         }
+        val camps=if(previous!=null && raster===previous.cells) previous.camps else buildList {
+            for(i in 0 until raster.lastIndex) {
+                if(i%a.cols==a.cols-1 || raster[i]!=Tile.STONE.ordinal || raster[i+1]!=Tile.MOSS.ordinal) continue
+                val tx=left+i%a.cols; val ty=top+i/a.cols
+                if(g.isCamp(tx,ty)) add(Dig(tx,ty))
+            }
+        }
         val lit=caveLight.sample(g,left,top,a.cols,a.rows)
         val sx=floor(g.x).toInt(); val sy=floor(g.y).toInt()
         if(surveyTerrain!=g.terrainEpoch || ((surveyX!=sx || surveyY!=sy) && g.clockTicks-surveyTick>=12)) {
@@ -422,7 +463,7 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit) : View
         val dig=mining.get()
         val required=if(dig==null) 0 else g.requiredMiningTicks(g.tile(dig.x,dig.y))
         latest = Frame(a,left,top,raster,x0,y0,g.x,g.y,time,g.count(Tile.EARTH),g.count(Tile.LUMEN),g.count(Tile.MOSS),g.count(Tile.STONE),saveNotice,g.clockTicks,g.dayPhase,g.weatherAt(floor(g.x).toInt()),animals,reach,g.ownsMossboundPick,dig,
-            if(required>0) g.miningProgress.toFloat()/required else 0f,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,journal.step,trailSnapshot,if(trailSnapshot.isEmpty()) null else trailmarks.route(g),surveyLine)
+            if(required>0) g.miningProgress.toFloat()/required else 0f,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,journal.step,trailSnapshot,if(trailSnapshot.isEmpty()) null else trailmarks.route(g),surveyLine,camps)
     }
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         if (w <= 0 || h <= 0) return
@@ -544,6 +585,16 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit) : View
             paint.style=Paint.Style.STROKE;paint.strokeWidth=2*scale
             c.drawCircle(x,y,1.25f*u,paint);paint.style=Paint.Style.FILL
         }
+        for(camp in p.camps) {
+            val x=mx+(camp.x-cx).toFloat()*u
+            val y=my+(camp.y-cy).toFloat()*u
+            paint.color=0xffb87776.toInt()
+            form.rewind(); form.moveTo(x-u*.1f,y+u*.2f); form.lineTo(x+u,y-u*.72f)
+            form.lineTo(x+u*2.1f,y+u*.2f); form.close()
+            c.drawPath(form,paint)
+            paint.color=0xffffd58b.toInt()
+            c.drawCircle(x+u,y+u*.46f,u*.17f,paint)
+        }
         p.surveyLine?.let { line ->
             val x=mx+(line.oreX-cx).toFloat()*u
             val y=my+(line.oreY-cy).toFloat()*u
@@ -597,16 +648,22 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit) : View
         when(e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 pointer=e.getPointerId(0)
-                if(mode==Tile.AIR) aim(e,0)?.let { mining.set(it); mineTap.set(it) }
+                if(mode==Tile.AIR && armedCamp==null) aim(e,0)?.let { mining.set(it); mineTap.set(it) }
             }
             MotionEvent.ACTION_MOVE -> {
                 val index=e.findPointerIndex(pointer)
-                if(mode==Tile.AIR && index>=0) mining.set(aim(e,index))
+                if(mode==Tile.AIR && armedCamp==null && index>=0) mining.set(aim(e,index))
             }
             MotionEvent.ACTION_CANCEL -> { mining.set(null); mineTap.set(null); pointer=-1 }
             MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_UP -> {
                 if(e.getPointerId(e.actionIndex)==pointer) {
-                    if(mode!=Tile.AIR) aim(e,e.actionIndex)?.let { edits.offer(Edit(it.x,it.y,mode)) }
+                    val camp=armedCamp
+                    if(camp!=null) {
+                        armedCamp=null
+                        aim(e,e.actionIndex)?.let { target ->
+                            if(!campRequests.offer(CampRequest(target,camp))) announceForAccessibility("Camp queue is busy")
+                        }
+                    } else if(mode!=Tile.AIR) aim(e,e.actionIndex)?.let { edits.offer(Edit(it.x,it.y,mode)) }
                     mining.set(null); pointer=-1
                     performClick()
                 }
