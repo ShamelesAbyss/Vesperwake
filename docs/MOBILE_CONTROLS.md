@@ -1,0 +1,5 @@
+# Mobile input transition
+
+The first checkpoint is a pure Kotlin input model, independent of Android Views and save bytes. Two bottom thumb regions independently claim pointers by ID. A stick begins at the touch origin, applies radial dead zones and analog gain, and releases only its own identity. Mirrored and resized controls clear pending gesture state. The top and center cannot activate either stick. Two explicitly admitted spare touches can report a bounded pinch ratio without moving or aiming.
+
+Aiming is inert: mining requires the explicit mining mode and a held Use action. Losing aim clears a hold. The game receives analog horizontal input; legacy discrete callers retain exact unit semantics. The local checks cover simultaneous four-finger input, wrong IDs, dead zones, stuck input cancellation, zoom bounds, explicit mining gating, fractional movement, and save/reload. Release requires Android verification of actual two-pointer gestures, menu exclusion, folded/wide layout and controller accessibility; this checkpoint alone does not change the Android UI or claim those items.

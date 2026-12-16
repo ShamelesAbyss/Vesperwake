@@ -7,7 +7,7 @@ import kotlin.math.floor
 enum class MineResult { REJECTED, ALREADY_WORKED, WORKING, MINED }
 enum class Weather { CLEAR, RAIN }
 enum class Tile { AIR, MOSS, EARTH, STONE, LUMEN, BEDROCK }
-data class Input(val move: Int = 0, val jump: Boolean = false)
+data class Input(val move: Int = 0, val jump: Boolean = false, val moveAxis: Double = move.coerceIn(-1,1).toDouble())
 
 enum class Recipe(val output: Tile, val units: Int) {
     PRESS_STONE(Tile.STONE, 1), KINDLE_LUMEN(Tile.LUMEN, 2);
@@ -162,7 +162,8 @@ class Sandbox(val seed: Long) {
         return false
     }
     fun tick(input: Input = Input()) {
-        val next = x + input.move.coerceIn(-1, 1) * .11
+        val axis=if(input.moveAxis.isFinite()) input.moveAxis.coerceIn(-1.0,1.0) else 0.0
+        val next = x + axis * .11
         if (!blocked(next, y)) x = next
         if (input.jump && !jumpHeld && blocked(x, y+.04)) vy = -.30
         jumpHeld = input.jump
