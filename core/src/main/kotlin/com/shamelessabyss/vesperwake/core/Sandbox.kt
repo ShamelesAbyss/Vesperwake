@@ -4,7 +4,7 @@ import java.nio.ByteBuffer
 import java.util.zip.CRC32
 import kotlin.math.floor
 
-enum class MineResult { REJECTED, ALREADY_WORKED, WORKING, MINED }
+enum class MineResult { REJECTED, ALREADY_WORKED, WORKING, MINED, EDIT_LIMIT, STOCK_LIMIT }
 enum class Weather { CLEAR, RAIN }
 enum class Tile { AIR, MOSS, EARTH, STONE, LUMEN, BEDROCK }
 data class Input(val move: Int = 0, val jump: Boolean = false, val moveAxis: Double = move.coerceIn(-1,1).toDouble())
@@ -284,7 +284,9 @@ class Sandbox(val seed: Long) {
         if(!reachable(x,y)) { cancelMining(); return MineResult.REJECTED }
         val t=tile(x,y)
         val need=requiredMiningTicks(t)
-        if(need==0 || count(t)>=MAX_EDITS) { cancelMining(); return MineResult.REJECTED }
+        if(need==0) { cancelMining(); return MineResult.REJECTED }
+        if(count(t)>=MAX_EDITS) { cancelMining(); return MineResult.STOCK_LIMIT }
+        if(edits.size>=MAX_EDITS && !edits.containsKey(key(x,y))) { cancelMining(); return MineResult.EDIT_LIMIT }
         if(lastMiningTick==clockTicks) return MineResult.ALREADY_WORKED
         if(miningX!=x || miningY!=y || miningTile!=t || lastMiningTick!=clockTicks-1L) cancelMining()
         lastMiningTick=clockTicks; miningX=x; miningY=y; miningTile=t
@@ -300,6 +302,33 @@ class Sandbox(val seed: Long) {
         cancelMining()
         return true
     }
+    /** A supported two-tile bore. Preflight all costs and terrain before either block changes. */
+    fun pilotCut(tx:Int,ty:Int,direction:Int):Boolean {
+        if(direction!=1 && direction!=-1) return false
+        if(!ownsMossboundPick || count(Tile.MOSS)<1 || count(Tile.STONE)>MAX_EDITS-2 || !reachable(tx,ty)) return false
+        val farther=tx+direction; val approach=tx-direction
+        if(!reachable(farther,ty) || !editable(approach,ty) ||
+            tile(approach,ty)!=Tile.AIR || tile(approach,ty-1)!=Tile.AIR) return false
+        var finalEdits=edits.size
+        for(col in minOf(tx,farther)..maxOf(tx,farther)) {
+            if(tile(col,ty)!=Tile.STONE || tile(col,ty-1)!=Tile.AIR) return false
+            val foot=tile(col,ty+1)
+            if(foot==Tile.AIR || foot==Tile.BEDROCK) return false
+            if(edits.containsKey(key(col,ty))) finalEdits--
+            if(natural(col,ty)!=Tile.AIR) finalEdits++
+        }
+        if(finalEdits>MAX_EDITS) return false
+        for(col in minOf(tx,farther)..maxOf(tx,farther)) {
+            val k=key(col,ty)
+            if(natural(col,ty)==Tile.AIR) edits.remove(k) else edits[k]=Tile.AIR
+        }
+        inventory[Tile.MOSS.ordinal]--
+        inventory[Tile.STONE.ordinal]+=2
+        cancelMining()
+        terrainEpoch++
+        return true
+    }
+
     internal fun mine(x: Int, y: Int): Boolean {
         if (!reachable(x, y)) return false
         val t = tile(x, y)
