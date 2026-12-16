@@ -1433,6 +1433,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     }
     private var savedAt = 0L
     private val wildlifeSnapshot=WildlifeSnapshotCache()
+    private val mosskipperPainter=MosskipperPainter()
     private var lastWildlife = Long.MIN_VALUE
     private var lastReach = Long.MIN_VALUE
     private var animals: List<Sighting> = emptyList()
@@ -2719,11 +2720,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             val y=my+(animal.ground-cy).toFloat()*u
             if(x < -u || x > width+u || y < -u || y > height+u) continue
             if(animal.species==Species.MOSSKIPPER) {
-                paint.color=0xff8dc7ae.toInt()
-                c.drawOval(x-.33f*u,y-.29f*u,x+.25f*u,y-.06f*u,paint)
-                c.drawCircle(x+.22f*u,y-.23f*u,.12f*u,paint)
-                paint.color=0xffe7ffee.toInt()
-                c.drawCircle(x+.25f*u,y-.25f*u,.033f*u,paint)
+                val facingAway=animal.intent==Intent.FLEE && animal.x+.5<p.x
+                mosskipperPainter.draw(c,x,y,u,facingAway)
             } else {
                 paint.color=if(animal.intent==Intent.WARN) 0xfff0a47e.toInt() else 0xffa594e7.toInt()
                 form.rewind(); form.moveTo(x-.39f*u,y-.03f*u); form.lineTo(x-.22f*u,y-.44f*u)
