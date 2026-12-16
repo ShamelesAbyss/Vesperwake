@@ -1057,12 +1057,12 @@ class GenesisSmoke : Instrumentation() {
         repeat(20) { stage.tick() }
         check(stage.count(tile)==1)
         val encoded=stage.encode()
-        // Prove this fixed native fixture supports two deliberate attempts along +X.
+        // Prove this fixed native fixture supports two deliberate attempts aimed straight up.
         // Mutate only a decoded test clone; the saved seed starts with one carried Moss.
         val checkStage=Sandbox.decode(encoded)
-        val target=checkNotNull(ray.trace(checkStage.x,checkStage.y,1.0,0.0,1.0,checkStage::tile).build)
+        val target=checkNotNull(ray.trace(checkStage.x,checkStage.y,0.0,-1.0,1.0,checkStage::tile).build)
         check(checkStage.placeWithResult(target.x,target.y,tile)===com.shamelessabyss.vesperwake.core.PlacementResult.Placed)
-        val second=checkNotNull(ray.trace(checkStage.x,checkStage.y,1.0,0.0,1.0,checkStage::tile).build)
+        val second=checkNotNull(ray.trace(checkStage.x,checkStage.y,0.0,-1.0,1.0,checkStage::tile).build)
         check(checkStage.placeWithResult(second.x,second.y,tile)==
             com.shamelessabyss.vesperwake.core.PlacementResult.Rejected(com.shamelessabyss.vesperwake.core.PlacementStatus.NO_STOCK))
         val file=File(folder,slot.basename)
@@ -1117,7 +1117,7 @@ class GenesisSmoke : Instrumentation() {
             var lastAim=idle
             TouchSession { uiAutomation.injectInputEvent(it,true) }.use { fingers ->
                 fingers.down(5,x,y)
-                fingers.move(5 to (x+rect.width()*.16f to y))
+                fingers.move(5 to (if(commit) x to (y-rect.height()*.15f) else (x+rect.width()*.16f) to y))
                 witnessThumb(false,true,AtomicBoolean(false))
                 lastAim=awaitDraw("aimed Moss resolved against worker stock, with no receipt from preview") {
                     it.material==moss && it.tick>idle.tick && it.x!=null && it.y!=null &&
