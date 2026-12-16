@@ -402,7 +402,7 @@ private data class Frame(val area: Area, val left: Int, val top: Int, val cells:
                          val upgraded: Boolean, val target: Dig?, val progress: Float,
                          val lights: LightField?, val biome: Biome, val warning: StrikeWarning?,
                          val resolve: Int, val exhausted: Boolean, val reaction: EncounterEvent, val survey: SurveyStep,
-                         val pins:List<Trailmark>, val route:TrailRoute?, val surveyLine:SurveyLine?, val camps:List<Dig>,val echo:EchoDiscovery?,val look:Look,val landmark:FieldLandmark?)
+                         val pins:List<Trailmark>, val route:TrailRoute?, val surveyLine:SurveyLine?, val camps:List<Dig>,val echo:EchoDiscovery?,val look:Look,val landmark:FieldLandmark?,val moths:List<MirrorMoth>)
 
 private object WorldLane {
     // One ordered lane for every slot. Each Field retains its original slot and store.
@@ -475,6 +475,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private var surveyLine:SurveyLine?=null
     private var landmark:FieldLandmark?=null
     private val landmarkPainter=FieldLandmarkPainter()
+    private val mothPainter=MirrorMothPainter()
+    private var moths:List<MirrorMoth> = emptyList()
+    private var mothTick=-4L
+    private var mothTerrain=-1L
     private var surveyX=Int.MIN_VALUE
     private var surveyY=Int.MIN_VALUE
     private var surveyTerrain=-1L
@@ -736,10 +740,16 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val stock=Stock(g.count(Tile.EARTH),g.count(Tile.MOSS),g.count(Tile.STONE),g.count(Tile.LUMEN),g.ownsMossboundPick)
         if(stock!=publishedStock) { publishedStock=stock; post { inventoryChanged(stock) } }
         val phase=g.dayPhase; val weather=g.weatherAt(sx)
+        if(phase !in .44.. .66) {
+            if(moths.isNotEmpty()) moths=emptyList()
+        } else if(mothTerrain!=g.terrainEpoch || g.clockTicks-mothTick>=4L) {
+            moths=MirrorMoths.nearby(g)
+            mothTick=g.clockTicks; mothTerrain=g.terrainEpoch
+        }
         val mood=Moonwake.from(phase,weather)
         if(mood!=lastScore) { lastScore=mood; post { score(mood) } }
         latest = Frame(a,left,top,raster,x0,y0,g.x,g.y,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,phase,weather,animals,reach,g.ownsMossboundPick,dig,
-            if(required>0) g.miningProgress.toFloat()/required else 0f,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,journal.step,trailSnapshot,if(trailSnapshot.isEmpty()) null else trailmarks.route(g),surveyLine,camps,echoMark,camera,landmark)
+            if(required>0) g.miningProgress.toFloat()/required else 0f,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,journal.step,trailSnapshot,if(trailSnapshot.isEmpty()) null else trailmarks.route(g),surveyLine,camps,echoMark,camera,landmark,moths)
     }
     fun applyProfile(profile:ControlProfile) {
         controlProfile=profile.normalized()
@@ -931,6 +941,14 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             val ly=my+(mark.y-cy).toFloat()*u
             if(lx >= -2*u && lx <= width+2*u && ly >= -u && ly <= height+u)
                 landmarkPainter.draw(c,mark.kind,lx,ly,u)
+        }
+        for(moth in p.moths) {
+            val x=mx+(moth.x-cx).toFloat()*u
+            val y=my+(moth.y-cy).toFloat()*u
+            if(x >= -u && x <= width+u && y >= -u && y <= height+u) {
+                val wing=(((p.clockTicks % 16L).toDouble()+t+(moth.lanternX and 7))%16.0/16.0).toFloat()
+                mothPainter.draw(c,x,y,.34f*u,wing,moth.behavior==MothBehavior.SHELTER)
+            }
         }
         for (animal in p.animals) {
             val x=mx+(animal.x+.5-cx).toFloat()*u
