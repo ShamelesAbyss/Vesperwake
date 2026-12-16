@@ -6,6 +6,13 @@ adb install -r evidence/Vesperwake-debug.apk
 adb install -r -t evidence/Vesperwake-instrumentation.apk
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
+# Disposable hosted emulator only: same compact dp size with one-quarter of the software pixels.
+adb shell wm size 540x1200
+adb shell wm density 210
+# A documented Quickstep ANR covered the app on the software runner. Real game ANRs still fail below.
+adb shell settings put global hide_error_dialogs 1
+trap 'adb shell wm size reset || true; adb shell wm density reset || true; adb shell settings delete global hide_error_dialogs || true' EXIT
+sleep 4
 if ! timeout 150s adb shell am instrument -w "$pkg.test/$pkg.GenesisSmoke" | tee evidence/instrumentation.txt \
   || ! grep -q 'GENESIS_SMOKE_PASS' evidence/instrumentation.txt \
   || ! grep -q 'INSTRUMENTATION_CODE: -1' evidence/instrumentation.txt; then
@@ -13,6 +20,11 @@ if ! timeout 150s adb shell am instrument -w "$pkg.test/$pkg.GenesisSmoke" | tee
   adb logcat -d -t 1000 > evidence/logcat-on-failure.txt || true
   adb shell dumpsys activity activities | grep -E 'ResumedActivity' || true
   grep -E 'AndroidRuntime|INSTRUMENTATION|Vesperwake|FATAL EXCEPTION' evidence/logcat-on-failure.txt | tail -60 || true
+  exit 1
+fi
+adb logcat -d -b events > evidence/android-events.txt
+if grep -E 'am_anr.*com[.]shamelessabyss[.]vesperwake' evidence/android-events.txt; then
+  echo 'Vesperwake ANR on emulator' >&2
   exit 1
 fi
 adb exec-out run-as "$pkg" cat files/genesis-smoke.png > evidence/gameplay.png

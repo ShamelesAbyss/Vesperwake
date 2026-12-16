@@ -72,5 +72,6 @@ jobs:
           path: |
             evidence/instrumentation.txt
             evidence/logcat-on-failure.txt
+            evidence/android-events.txt
             evidence/smoke-failed.png
           if-no-files-found: ignore
