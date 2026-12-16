@@ -287,10 +287,11 @@ class MainActivity : Activity() {
 private const val PERIOD = 16_666_667L
 private const val SEED = 237019L
 private data class Area(val cols: Int, val rows: Int, val unit: Float)
-private data class Edit(val aim:MobileIntent,val material:Tile)
+private data class Edit(val aim:MobileIntent,val material:Tile,val generation:Long)
 private data class Dig(val x:Int,val y:Int)
 private enum class CampAction { BUILD,REST }
-private data class CampRequest(val aim:MobileIntent,val action:CampAction)
+private data class CampRequest(val aim:MobileIntent,val action:CampAction,val generation:Long)
+private data class Look(val x:Float=0f,val y:Float=0f)
 private data class Frame(val area: Area, val left: Int, val top: Int, val cells: IntArray,
                          val x0: Double, val y0: Double, val x: Double, val y: Double,
                          val time: Long, val earth: Int, val lumen: Int, val moss: Int, val stone: Int, val saveNotice: String?,
@@ -299,7 +300,7 @@ private data class Frame(val area: Area, val left: Int, val top: Int, val cells:
                          val upgraded: Boolean, val target: Dig?, val progress: Float,
                          val lights: LightField?, val biome: Biome, val warning: StrikeWarning?,
                          val resolve: Int, val exhausted: Boolean, val reaction: EncounterEvent, val survey: SurveyStep,
-                         val pins:List<Trailmark>, val route:TrailRoute?, val surveyLine:SurveyLine?, val camps:List<Dig>,val echo:EchoDiscovery?)
+                         val pins:List<Trailmark>, val route:TrailRoute?, val surveyLine:SurveyLine?, val camps:List<Dig>,val echo:EchoDiscovery?,val look:Look)
 
 private class Field(context: Context, private val chime:(GlassCue)->Unit, private val score:(Moonwake)->Unit, private val echoTone:(Int)->Unit,
     private val inventoryChanged:(Stock)->Unit) : View(context) {
@@ -332,7 +333,8 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit, privat
     private val recipes = ArrayBlockingQueue<Int>(8)
     private val mining=AtomicReference<Dig?>(null)
     private val mineTap=AtomicReference<Dig?>(null)
-    private val hud=MobileHud(::setZoom)
+    private val hud=MobileHud(::setZoom,::peek)
+    @Volatile private var look=Look()
     @Volatile private var mobile=MobileIntent()
     @Volatile private var hardware=ExternalAxes()
     @Volatile private var hardwareUse=false
@@ -507,9 +509,9 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit, privat
         val oldEpoch = g.terrainEpoch
         while (now - time >= PERIOD) {
             x0 = g.x; y0 = g.y
-            var usedTool=edits.isNotEmpty() || campRequests.isNotEmpty()
+            var usedTool=!atPlayerCamera() || edits.isNotEmpty() || campRequests.isNotEmpty()
             repeat(4) {
-                val e = edits.poll()
+                val e = edits.poll()?.takeIf { it.generation==controlsGeneration }
                 val tile=if(e!=null && !encounter.isExhausted) targeted(e.aim,g.x,g.y,false,g::tile) else null
                 if(e!=null && tile!=null && g.place(tile.x,tile.y,e.material)) {
                     changed=true; journal.placed(e.material)
@@ -553,7 +555,7 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit, privat
             val rawEvent=encounter.step(g.clockTicks,g.x,g.y,animals,guard.getAndSet(0)!=0)
             if(rawEvent!=EncounterEvent.NONE) { reaction=rawEvent; reactionUntil=g.clockTicks+100 }
             if(g.clockTicks>=reactionUntil) reaction=EncounterEvent.NONE
-            val camp=campRequests.poll()
+            val camp=campRequests.poll()?.takeIf { it.generation==controlsGeneration }
             camp?.let { request ->
                 val target=targeted(request.aim,g.x,g.y,request.action==CampAction.REST,g::tile)
                 val result=if(request.action==CampAction.BUILD) {
@@ -586,7 +588,7 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit, privat
                 if(g.clockTicks>=echoUntil || !echo.stillThere(g,mark))
                     echoMark=null
             }
-            val aim=if(camp==null && armedCamp==null && gesture.aimActive && (gesture.mineRequested || controlProfile.autoMine) && mode==Tile.AIR) targeted(gesture,g.x,g.y,true,g::tile) else null
+            val aim=if(camp==null && armedCamp==null && atPlayerCamera() && gesture.aimActive && (gesture.mineRequested || controlProfile.autoMine) && mode==Tile.AIR) targeted(gesture,g.x,g.y,true,g::tile) else null
             if(aim==null || encounter.isExhausted) g.cancelMining()
             else {
                 val was=g.tile(aim.x,aim.y)
@@ -598,8 +600,9 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit, privat
             time += PERIOD
         }
         val a = area
-        val left = floor(g.x).toInt() - a.cols/2
-        val top = floor(g.y).toInt() - a.rows/2
+        val camera=look
+        val left = floor(g.x+camera.x).toInt() - a.cols/2
+        val top = floor(g.y+camera.y).toInt() - a.rows/2
         val previous = latest
         val raster = if (!changed && oldEpoch == g.terrainEpoch && previous != null && previous.area == a && previous.left == left && previous.top == top)
             previous.cells else IntArray(a.cols*a.rows) { i -> g.tile(left+i%a.cols, top+i/a.cols).ordinal }
@@ -632,7 +635,7 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit, privat
         val mood=Moonwake.from(phase,weather)
         if(mood!=lastScore) { lastScore=mood; post { score(mood) } }
         latest = Frame(a,left,top,raster,x0,y0,g.x,g.y,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,phase,weather,animals,reach,g.ownsMossboundPick,dig,
-            if(required>0) g.miningProgress.toFloat()/required else 0f,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,journal.step,trailSnapshot,if(trailSnapshot.isEmpty()) null else trailmarks.route(g),surveyLine,camps,echoMark)
+            if(required>0) g.miningProgress.toFloat()/required else 0f,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,journal.step,trailSnapshot,if(trailSnapshot.isEmpty()) null else trailmarks.route(g),surveyLine,camps,echoMark,camera)
     }
     fun applyProfile(profile:ControlProfile) {
         controlProfile=profile.normalized()
@@ -682,7 +685,7 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit, privat
     }
     private fun campUse(intent:MobileIntent):Boolean {
         val action=armedCamp ?: return false
-        if(intent.aimActive && campRequests.offer(CampRequest(intent,action))) armedCamp=null
+        if(intent.aimActive && atPlayerCamera() && campRequests.offer(CampRequest(intent,action,controlsGeneration))) armedCamp=null
         return true
     }
     fun holdHardware(on:Boolean) {
@@ -690,7 +693,7 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit, privat
         if(on && campUse(intent)) { hardwareUse=false; return }
         hardwareUse=on && intent.aimActive
         val material=mode
-        if(hardwareUse && material!=Tile.AIR) edits.offer(Edit(intent,material))
+        if(hardwareUse && material!=Tile.AIR && atPlayerCamera()) edits.offer(Edit(intent,material,controlsGeneration))
     }
     fun holdUse(held:Boolean) {
         if(held && campUse(resolvedControls())) { hud.holdUse(false); mobile=hud.intent; buttonUse=false; return }
@@ -698,7 +701,7 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit, privat
         val intent=resolvedControls()
         buttonUse=held && hardware.aiming && !mobile.aimActive
         val material=mode
-        if(held && material!=Tile.AIR && intent.aimActive) edits.offer(Edit(intent,material))
+        if(held && material!=Tile.AIR && intent.aimActive && atPlayerCamera()) edits.offer(Edit(intent,material,controlsGeneration))
     }
     fun accessibleUse() {
         if(campUse(resolvedControls())) return
@@ -706,6 +709,24 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit, privat
         holdForAccessibility=!holdForAccessibility && resolvedControls().aimActive
         holdUse(holdForAccessibility)
         announceForAccessibility(if(holdForAccessibility) "Mining enabled while aimed" else "Aim first; mining is off")
+    }
+    private fun atPlayerCamera():Boolean {
+        val offset=look
+        return offset.x==0f && offset.y==0f
+    }
+    private fun peek(x:Float,y:Float) {
+        val unit=area.unit.coerceAtLeast(1f)
+        val dx=(x/unit).coerceIn(-7f,7f); val dy=(y/unit).coerceIn(-4f,4f)
+        if(dx!=look.x || dy!=look.y) {
+            val starting=atPlayerCamera() && (dx!=0f || dy!=0f)
+            look=Look(dx,dy)
+            if(starting) {
+                controlsGeneration++
+                edits.clear(); campRequests.clear()
+                hardwareUse=false; buttonUse=false
+                hud.holdUse(false); mobile=hud.intent
+            }
+        }
     }
     private fun setZoom(factor:Float) { zoom=factor; refreshArea(width,height) }
     private fun refreshArea(w:Int,h:Int) {
@@ -736,7 +757,8 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit, privat
         val daylight = ((sin(2.0*PI*p.day)+1.0)*.5)
         c.drawColor(((25.0+96.0*(1.0-daylight)).toInt() shl 24) or 0x0a071d)
         val t = blend(p)
-        val cx=p.x0+(p.x-p.x0)*t; val cy=p.y0+(p.y-p.y0)*t
+        val playerX=p.x0+(p.x-p.x0)*t; val playerY=p.y0+(p.y-p.y0)*t
+        val cx=playerX+p.look.x; val cy=playerY+p.look.y
         val u=p.area.unit; val mx=width/2f; val my=height/2f
         paint.color=0xfff0dcf3.toInt()
         c.drawCircle(width*.78f,height*.19f,1.72f*u,paint)
@@ -859,7 +881,7 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit, privat
             form.rewind(); form.moveTo(x,y-u*.68f); form.lineTo(x+u*.38f,y-u*.58f)
             form.lineTo(x,y-u*.47f); form.close(); c.drawPath(form,paint)
         }
-        artwork.surveyor(c,mx,my,u,playerFacesLeft)
+        artwork.surveyor(c,mx+(playerX-cx).toFloat()*u,my+(playerY-cy).toFloat()*u,u,playerFacesLeft)
         p.target?.let { d ->
             val x=mx+(d.x-cx).toFloat()*u
             val y=my+(d.y-cy).toFloat()*u
@@ -882,7 +904,7 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit, privat
         p.reach?.let { c.drawText("Listening Reaches · lumen " + if(it.lightX < p.x) "west" else "east",10*scale,80*scale,paint) }
         c.drawText(if(p.biome==Biome.LANTERNFEN) "Lanternfen" else "Vitrial Steppe",10*scale,60*scale,paint)
         val controls=resolvedControls()
-        targeted(controls,cx,cy,armedCamp==CampAction.REST || (armedCamp==null && mode==Tile.AIR)) { tx,ty ->
+        targeted(controls,playerX,playerY,armedCamp==CampAction.REST || (armedCamp==null && mode==Tile.AIR)) { tx,ty ->
             val col=tx-p.left; val row=ty-p.top
             if(col in 0 until p.area.cols && row in 0 until p.area.rows) tileKinds[p.cells[row*p.area.cols+col]]
             else Tile.BEDROCK

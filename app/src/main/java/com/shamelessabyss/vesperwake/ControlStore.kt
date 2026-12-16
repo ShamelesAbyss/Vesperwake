@@ -20,7 +20,7 @@ internal class ControlStore(context:Context) {
             fixed=data.getBoolean("fixed",false),mirrored=data.getBoolean("mirrored",false),
             pinch=data.getBoolean("pinch",true),autoMine=data.getBoolean("auto_mine",false),
             haptics=data.getBoolean("haptics",true),autoHop=data.getBoolean("auto_hop",false),
-            immersive=data.getBoolean("immersive",false),compactLandscape=data.getBoolean("landscape",false)
+            immersive=data.getBoolean("immersive",false),compactLandscape=data.getBoolean("landscape",false),cameraPeek=data.getBoolean("camera_peek",false)
         ).normalized()
     } catch(_:ClassCastException) { ControlProfile() }
     fun write(value:ControlProfile) {
@@ -31,7 +31,7 @@ internal class ControlStore(context:Context) {
             .putBoolean("fixed",v.fixed).putBoolean("mirrored",v.mirrored)
             .putBoolean("pinch",v.pinch).putBoolean("auto_mine",v.autoMine)
             .putBoolean("haptics",v.haptics).putBoolean("auto_hop",v.autoHop)
-            .putBoolean("immersive",v.immersive).putBoolean("landscape",v.compactLandscape).apply()
+            .putBoolean("immersive",v.immersive).putBoolean("landscape",v.compactLandscape).putBoolean("camera_peek",v.cameraPeek).apply()
     }
 }
 
@@ -53,6 +53,7 @@ internal class ControlsEditor(context:Context,start:ControlProfile) {
         check("Fixed grips",profile.fixed) { profile=profile.copy(fixed=it) }
         check("Left-handed layout",profile.mirrored) { profile=profile.copy(mirrored=it) }
         check("Pinch to zoom",profile.pinch) { profile=profile.copy(pinch=it) }
+        check("Upper screen camera peek",profile.cameraPeek) { profile=profile.copy(cameraPeek=it) }
         check("Auto-mine while aiming in Mine mode",profile.autoMine) { profile=profile.copy(autoMine=it) }
         check("Single-step jump assist",profile.autoHop) { profile=profile.copy(autoHop=it) }
         check("Tactile feedback",profile.haptics) { profile=profile.copy(haptics=it) }
