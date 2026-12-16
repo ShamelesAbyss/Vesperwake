@@ -18,11 +18,12 @@ import kotlin.math.*
 
 class MainActivity : Activity() {
     private lateinit var field: Field
+    private lateinit var posture: FoldLayout
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         field = Field(this)
-        val layout = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
+        val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val outer = FrameLayout(this).apply {
             setBackgroundColor(0xff181026.toInt())
             setOnApplyWindowInsetsListener { v, insets ->
                 if (android.os.Build.VERSION.SDK_INT >= 30) {
@@ -36,7 +37,21 @@ class MainActivity : Activity() {
                 insets
             }
         }
-        val bar = LinearLayout(this)
+        val bar = LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
+        val entries=ArrayList<Button>()
+        fun rebuild(width:Int) {
+            val scale=resources.displayMetrics.density
+            val per=if(width<420*scale) 4 else 7
+            bar.removeAllViews()
+            for (part in entries.chunked(per)) {
+                val row=LinearLayout(this)
+                for(button in part) {
+                    (button.parent as? LinearLayout)?.removeView(button)
+                    row.addView(button,LinearLayout.LayoutParams(0,-2,1f))
+                }
+                bar.addView(row,LinearLayout.LayoutParams(-1,-2))
+            }
+        }
         fun action(label: String, dir: Int = 0, click: () -> Unit) {
             val b = Button(this).apply {
                 text = label
@@ -52,7 +67,7 @@ class MainActivity : Activity() {
                     false
                 }
             }
-            bar.addView(b, LinearLayout.LayoutParams(0, -2, 1f))
+            entries.add(b)
         }
         action("Left", -1) { field.nudge.set(-1) }
         action("Right", 1) { field.nudge.set(1) }
@@ -68,10 +83,32 @@ class MainActivity : Activity() {
                     field.requestCraft(Recipe.entries[index])
                 }.setNegativeButton("Back", null).show()
         }
+        action("Info") {
+            AlertDialog.Builder(this).setTitle("Field diagnostics").setMessage(field.diagnostics())
+                .setPositiveButton("Close",null).show()
+        }
+        rebuild(resources.displayMetrics.widthPixels)
+        var lastWidth=resources.displayMetrics.widthPixels
+        layout.addOnLayoutChangeListener { _,l,_,r,_,_,_,_,_ ->
+            val now=r-l
+            if(now>0 && lastWidth!=now) { lastWidth=now; rebuild(now) }
+        }
         layout.addView(field, LinearLayout.LayoutParams(-1, 0, 1f))
         layout.addView(bar, LinearLayout.LayoutParams(-1, -2))
-        setContentView(layout)
+        outer.addView(layout,FrameLayout.LayoutParams(-1,-1))
+        val notice=TextView(this).apply {
+            text="Not enough room to play. Enlarge or unfold the window."
+            setTextColor(0xfff9eafa.toInt())
+            gravity=Gravity.CENTER
+            visibility=View.GONE
+        }
+        outer.addView(notice,FrameLayout.LayoutParams(-1,-1))
+        posture=FoldLayout(this,outer,layout,notice)
+        setContentView(outer)
+        outer.requestApplyInsets()
     }
+    override fun onStart() { super.onStart(); posture.start() }
+    override fun onStop() { posture.stop(); super.onStop() }
     override fun onResume() { super.onResume(); field.resume() }
     override fun onPause() { field.pause(); super.onPause() }
     override fun onDestroy() { field.close(); super.onDestroy() }
@@ -92,6 +129,15 @@ private class Field(context: Context) : View(context) {
     private var loop: java.util.concurrent.ScheduledFuture<*>? = null
     private val store = AtomicFile(File(context.filesDir, "vesperwake-world-v1.bin"))
     private val edits = ArrayBlockingQueue<Edit>(24)
+    private val frameTimes=FrameWindow()
+    private val choreographer=Choreographer.getInstance()
+    private val frameCallback=object:Choreographer.FrameCallback {
+        override fun doFrame(frameTimeNanos:Long) {
+            if(!active) return
+            frameTimes.frame(frameTimeNanos)
+            choreographer.postFrameCallback(this)
+        }
+    }
     private val recipes = ArrayBlockingQueue<Recipe>(8)
     private var world: Sandbox? = null
     private var time = 0L
@@ -126,14 +172,32 @@ private class Field(context: Context) : View(context) {
     fun requestCraft(recipe: Recipe) {
         if (!recipes.offer(recipe)) Toast.makeText(context,"Workbench is busy",Toast.LENGTH_SHORT).show()
     }
+    fun diagnostics():String {
+        val power=context.getSystemService(android.os.PowerManager::class.java)
+        val thermal=if(android.os.Build.VERSION.SDK_INT>=29) power?.currentThermalStatus else null
+        val refresh=display?.mode?.refreshRate
+        val vkl=context.packageManager.systemAvailableFeatures.firstOrNull {
+            it.name==android.content.pm.PackageManager.FEATURE_VULKAN_HARDWARE_LEVEL
+        }?.version
+        val tail=frameTimes.percentileMs(95)
+        return "Renderer: Android Canvas (accelerated: $isHardwareAccelerated)\n" +
+            "Display refresh: ${refresh ?: "not reported"} Hz\n" +
+            "Thermal status: ${thermal ?: "not reported"}\n" +
+            "Android-reported Vulkan level: ${vkl ?: "not reported"}\n" +
+            "Frame callback intervals: ${frameTimes.samples} samples; p95 ${if(tail==250) "250+" else tail ?: "not sampled"} ms\n" +
+            "Callback pacing is not GPU execution or display presentation timing. No telemetry is sent."
+    }
     fun resume() {
         if (active) return
         active = true
+        frameTimes.reset()
+        choreographer.postFrameCallback(frameCallback)
         loop = thread.scheduleWithFixedDelay({ pulse() }, 0, 8, TimeUnit.MILLISECONDS)
         postInvalidateOnAnimation()
     }
     fun pause() {
         active = false
+        choreographer.removeFrameCallback(frameCallback)
         loop?.cancel(false); loop = null
         walk.set(0); nudge.set(0); jump.set(0); edits.clear(); recipes.clear()
         thread.execute { time = 0; save() }
