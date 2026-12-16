@@ -48,3 +48,10 @@ tasks.register<JavaExec>("checkBackpackCatalog") {
     mainClass.set("com.shamelessabyss.vesperwake.core.BackpackCatalogChecksKt")
 }
 tasks.check { dependsOn("checkBackpackCatalog") }
+
+tasks.register<JavaExec>("benchmarkEnduranceReplay") {
+    dependsOn(tasks.testClasses)
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass.set("com.shamelessabyss.vesperwake.core.EnduranceProbeKt")
+    jvmArgs("-Xms32m","-Xmx256m")
+}

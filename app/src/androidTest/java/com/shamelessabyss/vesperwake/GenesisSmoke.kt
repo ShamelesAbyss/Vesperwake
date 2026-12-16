@@ -775,6 +775,54 @@ class GenesisSmoke : Instrumentation() {
         checkpoint("field-pack-long-touch-and-workshop-validated")
     }
 
+    private fun verifyPackQuietAndThumbs() {
+        val proof=java.util.concurrent.atomic.AtomicReference<MenuClockObservation>()
+        MenuClockProbe.attach(proof)
+        try {
+            launch(); button("Jump"); waitForStableDock()
+            fun waitClock(why:String,match:(MenuClockObservation)->Boolean):MenuClockObservation {
+                repeat(80) {
+                    proof.get()?.let { if(match(it)) return it }
+                    SystemClock.sleep(60)
+                }
+                error("No worker clock witness for $why; last=${proof.get()}")
+            }
+            val initial=waitClock("active shoreline") {!it.paused && it.tick>=6}
+            touch("Craft"); target("Fieldwork")
+            val frozen=waitClock("native Craft took modal ownership") {
+                it.paused && it.modalRevision>initial.modalRevision
+            }
+            fun sameFreeze(why:String) {
+                repeat(12) {
+                    val now=proof.get()
+                    check(now?.paused==true && now.tick==frozen.tick &&
+                        now.modalRevision==frozen.modalRevision) { "$why changed the frozen world: $now vs $frozen" }
+                    SystemClock.sleep(100)
+                }
+            }
+            dialogAction("Field Pack"); target("Survey stock"); target("Tool roll")
+            sameFreeze("Field Pack")
+            dialogAction("Workshop"); target("Workshop"); target("Earth 0/2")
+            check(!target("Craft Press Stone").isEnabled)
+            sameFreeze("nested Workshop")
+            dialogAction("Field Pack"); target("Survey stock")
+            sameFreeze("return to Field Pack")
+            checkpoint("quiet-field-pack-workshop-held-one-modal-revision")
+            dismissDialog("Field Pack","Jump")
+            val first=waitClock("first simulation tick after Field Pack") {
+                !it.paused && it.modalRevision>frozen.modalRevision && it.firstResumeAfter>=0L
+            }
+            check(first.firstResumeBefore==frozen.tick && first.firstResumeAfter==frozen.tick+1) {
+                "Field Pack released a simulation backlog: $first"
+            }
+            fun neutral(s:DoubleArray)=s[4]>frozen.tick && s[6]==0.0 && s[7]==0.0 && s[8]==0.0
+            requireRendered("Field Pack released neutral controls and fresh Canvas",::neutral)
+            dualThumbWalk()
+            requireRendered("double thumbs released after Quiet Field Pack",::neutral)
+            checkpoint("quiet-field-pack-resumed-once-and-native-dual-thumbs-worked")
+        } finally { MenuClockProbe.detach(proof) }
+    }
+
     override fun onStart() {
         val result=Bundle()
         val owner=targetContext.applicationContext as Application
@@ -788,6 +836,11 @@ class GenesisSmoke : Instrumentation() {
             if(scenario=="fieldPack") {
                 verifyFieldPack()
                 result.putString("stream","\nFIELD_PACK_ANDROID_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="packQuiet") {
+                verifyPackQuietAndThumbs()
+                result.putString("stream","\nPACK_QUIET_SMOKE_PASS\n")
                 finish(Activity.RESULT_OK,result); return
             }
             if(scenario=="toolbar") {
