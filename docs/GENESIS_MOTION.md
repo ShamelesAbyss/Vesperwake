@@ -69,3 +69,17 @@ The bounded host runner samples the actual queue on a worker thread:
 The extended detached Android input-event probe also builds with the
 instrumentation package. A queued synthetic remove event is not physical
 controller testing.
+
+A separate JVM race fixture runs two worker threads against the actual
+queue while the caller offers a jump. Across 12,000 barrier-started
+rounds it exercises matching disconnect, unrelated disconnect, empty
+queue, and coexistence with direct input. In the recorded run, the
+consumer won 1,501 matching-device races and the cancellation won 1,499.
+There was no duplicate consumption, phantom jump, or lost direct input.
+The counts are scheduling observations, not a fairness guarantee or
+Bluetooth/Android input-driver evidence.
+
+Compile `tests/host/GamepadJumpRaceCheck.kt` with
+`app/src/main/java/com/shamelessabyss/vesperwake/QueuedGamepadJump.kt`
+using Kotlin/JVM target 17; then run its main. See the
+[recorded fixture output](evidence/genesis/closeout/gamepad-queue-race.txt).
