@@ -26,6 +26,8 @@ fun main() {
         check(runCatching { Sandbox.decode(saved.copyOf(saved.size-1)) }.exceptionOrNull() is IllegalArgumentException)
     }
     checkCrafting()
+    checkBatchCrafting()
+    checkStaleWorkshopAdmission()
     checkEnvironment()
     checkWildlife()
     checkViewport()

@@ -47,6 +47,7 @@ internal fun workshopContent(context:Context,snapshot:BackpackCatalog.Snapshot,
         layout.addView(Button(context).apply {
             text="Craft $title"
             isEnabled=recipe.status==BackpackCatalog.Status.READY
+            ViewCompat.setStateDescription(this,status)
             FieldworkSkin.craftButton(this)
             setOnClickListener { onCraft(recipe.plan) }
         })

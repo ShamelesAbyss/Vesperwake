@@ -3,11 +3,11 @@ package com.shamelessabyss.vesperwake
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.drawable.GradientDrawable
-import android.os.Build
 import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.core.view.ViewCompat
 import com.shamelessabyss.vesperwake.core.FieldPack
 import com.shamelessabyss.vesperwake.core.HotbarGlyph
 
@@ -40,7 +40,7 @@ internal class FieldPackContents(context:Context,pack:FieldPack):LinearLayout(co
     private fun section(text:String) {
         val heading=label(text,14f,0xfff4cf9d.toInt())
         heading.setPadding(0,dp(10),0,dp(6))
-        if(Build.VERSION.SDK_INT>=28) heading.isAccessibilityHeading=true
+        ViewCompat.setAccessibilityHeading(heading,true)
         addView(heading)
     }
 
@@ -56,7 +56,7 @@ internal class FieldPackContents(context:Context,pack:FieldPack):LinearLayout(co
             background=bg
             layoutParams=LayoutParams(LayoutParams.MATCH_PARENT,LayoutParams.WRAP_CONTENT).apply { bottomMargin=dp(6) }
             importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_YES
-            if(Build.VERSION.SDK_INT>=28) isScreenReaderFocusable=true
+            ViewCompat.setScreenReaderFocusable(this,true)
             contentDescription=spoken
         }
         item.addView(object:View(context) {

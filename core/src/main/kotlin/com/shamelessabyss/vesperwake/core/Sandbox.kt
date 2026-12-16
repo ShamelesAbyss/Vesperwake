@@ -15,6 +15,25 @@ enum class Recipe(val output: Tile, val units: Int) {
         PRESS_STONE -> if (tile == Tile.EARTH) 2 else 0
         KINDLE_LUMEN -> if (tile == Tile.MOSS || tile == Tile.STONE || tile == Tile.LUMEN) 1 else 0
     }
+
+    internal fun batchCapacity(count:(Tile)->Int):Int {
+        var limit=Sandbox.MAX_EDITS
+        for(i in Tile.MOSS.ordinal..Tile.LUMEN.ordinal) {
+            val tile=Tile.entries[i]
+            val held=count(tile)
+            val required=cost(tile)
+            if(held<required) return 0
+            val delta=(if(tile==output) units else 0)-required
+            // Require the recipe's original input before each step. A self-producing
+            // ingredient can be a prerequisite without being depleted by every craft.
+            limit=minOf(limit,when {
+                delta>0 -> (Sandbox.MAX_EDITS-held)/delta
+                delta<0 -> 1+(held-required)/(-delta)
+                else -> Sandbox.MAX_EDITS
+            })
+        }
+        return limit
+    }
 }
 
 
@@ -157,20 +176,18 @@ class Sandbox(val seed: Long) {
         inventory[slot]--
         return true
     }
-    fun canCraft(recipe: Recipe): Boolean {
-        for (i in Tile.MOSS.ordinal..Tile.LUMEN.ordinal) {
-            val tile = tiles[i]
-            val have = inventory[i]
-            val cost = recipe.cost(tile)
-            if (have < cost) return false
-            if (tile == recipe.output && have - cost + recipe.units > MAX_EDITS) return false
+    fun maxCraftBatch(recipe:Recipe):Int = recipe.batchCapacity(::count)
+    fun canCraft(recipe:Recipe):Boolean = maxCraftBatch(recipe)>0
+    fun craft(recipe:Recipe):Boolean = craft(recipe,1)
+
+    /** Apply the exact quantity atomically, or leave all authoritative stock unchanged. */
+    fun craft(recipe:Recipe,amount:Int):Boolean {
+        if(amount !in 1..MAX_EDITS || amount>maxCraftBatch(recipe)) return false
+        for(i in Tile.MOSS.ordinal..Tile.LUMEN.ordinal) {
+            val tile=tiles[i]
+            val delta=(if(tile==recipe.output) recipe.units else 0)-recipe.cost(tile)
+            inventory[i]=(inventory[i].toLong()+delta.toLong()*amount).toInt()
         }
-        return true
-    }
-    fun craft(recipe: Recipe): Boolean {
-        if (!canCraft(recipe)) return false
-        for (i in Tile.MOSS.ordinal..Tile.LUMEN.ordinal) inventory[i] -= recipe.cost(tiles[i])
-        inventory[recipe.output.ordinal] += recipe.units
         return true
     }
     /** Builds a shelter atomically from the same materials used for ordinary construction. */

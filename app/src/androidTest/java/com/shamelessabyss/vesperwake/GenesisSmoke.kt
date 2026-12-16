@@ -741,6 +741,8 @@ class GenesisSmoke : Instrumentation() {
     }
     private fun verifyFieldPack() {
         launch(); waitForStableDock()
+        runOnMainSync { verifyFieldworkAccessibilityForSmoke(checkNotNull(resumed)) }
+        checkpoint("fieldwork-compat-accessibility-roles")
         touch("Craft"); target("Fieldwork"); dialogAction("Field Pack")
         target("Survey stock"); target("No materials carried"); target("Tool roll")
         dialogAction("Workshop")
