@@ -47,7 +47,10 @@ def run(args):
         return p.stdout
     def nodes():
         remote = "/data/local/tmp/vesperwake-signed-ui.xml"
-        adb("shell","uiautomator","dump",remote,limit=15)
+        # A failed dump can leave a previous XML file behind on Android. Never use it.
+        adb("shell","rm","-f",remote)
+        output=adb("shell","uiautomator","dump",remote,limit=15)
+        need("ERROR:" not in output, "Android UI hierarchy did not settle")
         xml=adb("exec-out","cat",remote,binary=True)
         need(0 < len(xml) <= 2_000_000,"Bad hierarchy size")
         (args.out/"latest-hierarchy.xml").write_bytes(xml)
@@ -127,7 +130,7 @@ def run(args):
                   instrumented=False,physical_device=False)
         (args.out/"signed-runtime.json").write_text(json.dumps(data,indent=2)+"\n")
         stage("SIGNED_ANDROID_SMOKE_PASS")
-    except RuntimeError:
+    except (RuntimeError,subprocess.TimeoutExpired,ET.ParseError):
         try: png("signed-runtime-failure.png")
         except (RuntimeError, subprocess.TimeoutExpired): pass
         raise
