@@ -693,6 +693,37 @@ class GenesisSmoke : Instrumentation() {
             error("No rendered Bell victory; drawn=${d.get()}, pressed=$pressed, reflected=$reflected")
         } finally { runOnMainSync { field.setTag(R.id.vesper_bell_proof,null) } }
     }
+    private fun verifyModalClock() {
+        val proof=java.util.concurrent.atomic.AtomicReference<MenuClockObservation>()
+        MenuClockProbe.attach(proof)
+        try {
+            launch(); button("Info")
+            fun waitFor(reason:String,ok:(MenuClockObservation)->Boolean):MenuClockObservation {
+                repeat(80) {
+                    val observed=proof.get()
+                    if(observed!=null && ok(observed)) return observed
+                    SystemClock.sleep(60)
+                }
+                error("No worker clock witness for $reason; last=${proof.get()}")
+            }
+            val initial=waitFor("running clock"){!it.paused && it.tick>=6}
+            touch("Info"); target("Field diagnostics")
+            val frozen=waitFor("worker acknowledged Info freeze"){it.paused && it.modalRevision>initial.modalRevision}
+            SystemClock.sleep(1_200)
+            check(proof.get()?.tick==frozen.tick && proof.get()?.paused==true)
+            dialogAction("Controls"); target("Mobile controls")
+            SystemClock.sleep(1_200)
+            check(proof.get()?.tick==frozen.tick && proof.get()?.modalRevision==frozen.modalRevision &&
+                proof.get()?.paused==true)
+            checkpoint("modal-nesting-preserved-frozen-game-tick")
+            dismissDialog("Mobile controls","Info")
+            val resumed=waitFor("post-menu first tick"){!it.paused && it.modalRevision>frozen.modalRevision && it.firstResumeAfter>=0}
+            check(resumed.firstResumeBefore==frozen.tick && resumed.firstResumeAfter==frozen.tick+1) { "Menu replayed a tick backlog: $resumed" }
+            waitFor("several normal ticks after reopening"){it.tick>=frozen.tick+3 && !it.paused}
+            requireRendered("Canvas uses a post-menu clock snapshot"){it[4]>frozen.tick}
+            checkpoint("modal-dismissal-resumed-one-normal-tick-without-catchup")
+        } finally { MenuClockProbe.detach(proof) }
+    }
     override fun onStart() {
         val result=Bundle()
         val owner=targetContext.applicationContext as Application
@@ -706,6 +737,12 @@ class GenesisSmoke : Instrumentation() {
             if(scenario=="bell") {
                 verifyBellRuntime()
                 result.putString("stream","\nBELL_NATIVE_SMOKE_PASS\n")
+                finish(Activity.RESULT_OK,result)
+                return
+            }
+            if(scenario=="modalClock") {
+                verifyModalClock()
+                result.putString("stream","\nMODAL_CLOCK_SMOKE_PASS\n")
                 finish(Activity.RESULT_OK,result); return
             }
             if(scenario=="optionalInput") {
@@ -738,6 +775,16 @@ class GenesisSmoke : Instrumentation() {
             checkpoint("survey-visible-and-dismissed")
             touch("Info")
             target("Field diagnostics"); target("Android Canvas")
+            dialogAction("Copy diagnostics")
+            target("Diagnostics copied")
+            var report:String?=null
+            runOnMainSync {
+                val manager=targetContext.getSystemService(android.content.ClipboardManager::class.java)
+                report=manager?.primaryClip?.getItemAt(0)?.text?.toString()
+            }
+            val copied=checkNotNull(report) { "App-owned focused diagnostics did not reach the clipboard" }
+            check(listOf("Android Canvas","Frame callback intervals","App redraw intervals","No telemetry is sent.").all{copied.contains(it)})
+            checkpoint("local-clipboard-diagnostics-validated")
             dismissDialog("Field diagnostics", "Sound")
             checkpoint("diagnostics-visible-and-dismissed")
             val preferences=targetContext.getSharedPreferences("vesper_audio",Context.MODE_PRIVATE)

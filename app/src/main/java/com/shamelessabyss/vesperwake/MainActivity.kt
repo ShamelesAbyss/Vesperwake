@@ -36,6 +36,7 @@ class MainActivity : Activity() {
 
     private fun showPanel(next: Panel) {
         if(next==Panel.WORLDS) { worldMenu(); return }
+        field.setMenuOpen(true)
         hardware.reset()
         val old=dialog
         old?.setOnDismissListener(null)
@@ -68,6 +69,21 @@ class MainActivity : Activity() {
             }
             Panel.INFO -> builder.setTitle("Field diagnostics").setMessage(field.diagnostics())
                 .setPositiveButton("Close",null).setNegativeButton("Controls") { _,_-> showPanel(Panel.CONTROLS) }.apply {
+                    val copy=Button(this@MainActivity).apply {
+                        text="Copy diagnostics"
+                        isAllCaps=false
+                        setOnClickListener {
+                            val manager=getSystemService(android.content.ClipboardManager::class.java)
+                            if(manager!=null) {
+                                manager.setPrimaryClip(android.content.ClipData.newPlainText("Vesperwake diagnostics",field.diagnostics()))
+                                text="Diagnostics copied"
+                                announceForAccessibility("Diagnostics copied")
+                            } else {
+                                text="Clipboard unavailable"
+                            }
+                        }
+                    }
+                    setView(copy)
                     if(BuildConfig.WSI_PREVIEW) setNeutralButton("Vulkan atlas") { _,_ ->
                         val open=android.content.Intent().setClassName(packageName,"com.shamelessabyss.vesperwake.WsiPreviewActivity")
                         open.putExtra("vesper-wsi-atlas",true)
@@ -92,20 +108,31 @@ class MainActivity : Activity() {
                     .setNegativeButton("Cancel",null)
             }
         }
-        val window=builder.create()
+        presentModal(builder.create(),next)
+    }
+    private fun presentModal(window:AlertDialog,next:Panel) {
+        field.setMenuOpen(true)
         panel=next; dialog=window
         window.setOnDismissListener {
-            if(dialog===window) { dialog=null; panel=null }
+            if(dialog===window) {
+                dialog=null; panel=null
+                field.setMenuOpen(false)
+            }
         }
-        window.show()
+        try { window.show() } catch(t:RuntimeException) {
+            if(dialog===window) {
+                dialog=null; panel=null
+                field.setMenuOpen(false)
+            }
+            throw t
+        }
     }
     private data class SlotSummary(val slot:WorldSlot,val state:SlotState,val seed:Long?,val notice:String?)
     private fun slotPrefs()=getSharedPreferences("vesper_worlds_v1",Context.MODE_PRIVATE)
     private fun replaceDialog(view:AlertDialog) {
+        field.setMenuOpen(true)
         dialog?.setOnDismissListener(null); dialog?.dismiss()
-        dialog=view; panel=Panel.WORLDS
-        view.setOnDismissListener { if(dialog===view) { dialog=null; panel=null } }
-        view.show()
+        presentModal(view,Panel.WORLDS)
     }
     private fun worldMenu() {
         hardware.reset()
@@ -183,7 +210,9 @@ class MainActivity : Activity() {
                 if(isDestroyed || isFinishing || dialog!==loading || !loading.isShowing) return@post
                 if(ready) {
                     slotPrefs().edit().putString("active",slot.name).apply()
+                    loading.setOnDismissListener(null)
                     loading.dismiss(); dialog=null; panel=null
+                    // Do not resume the old Field between slot selection and Activity replacement.
                     recreate()
                 } else replaceDialog(AlertDialog.Builder(this).setTitle(slot.displayName)
                     .setMessage(result.notice ?: "The new world could not be saved. No existing world was replaced.")
@@ -193,12 +222,12 @@ class MainActivity : Activity() {
     }
 
     private fun showJournalNote(page:JournalPage) {
+        field.setMenuOpen(true)
         dialog?.setOnDismissListener(null); dialog?.dismiss()
         val note=AlertDialog.Builder(this).setTitle(page.title)
             .setMessage(page.observed+"\n\n"+page.actionHint)
             .setPositiveButton("Return to journal") { _,_ -> showPanel(Panel.JOURNAL) }.setNegativeButton("Close",null).create()
-        dialog=note; panel=Panel.JOURNAL
-        note.setOnDismissListener { if(dialog===note) { dialog=null; panel=null } }; note.show()
+        presentModal(note,Panel.JOURNAL)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -303,10 +332,20 @@ class MainActivity : Activity() {
             selectTool(next)
         }
         action("Craft") { showPanel(Panel.CRAFT) }
-        action("Sound") {
-            val label=if(glass.toggle()) "Game sound on" else "Game sound off"
-            field.announceForAccessibility(label); Toast.makeText(this,label,Toast.LENGTH_SHORT).show()
+        lateinit var sound:Button
+        fun showSoundState() {
+            val active=glass.enabled
+            sound.setTextColor(if(active) 0xffa9e7ce.toInt() else 0xfff4e8fa.toInt())
+            if(android.os.Build.VERSION.SDK_INT>=30) sound.stateDescription=if(active) "On" else "Off"
+            else sound.contentDescription=if(active) "Sound on" else "Sound off"
         }
+        sound=nativeControl("Sound") {
+            val active=glass.toggle()
+            showSoundState()
+            field.announceForAccessibility(if(active) "Game sound on" else "Game sound off")
+        }
+        entries.add(sound)
+        showSoundState()
         var touchGuard=false
         val guardButton=nativeControl("Guard") { if(!touchGuard) field.guard.set(1) }
         guardButton.setOnTouchListener { button,event ->
@@ -427,6 +466,7 @@ private data class Dig(val x:Int,val y:Int)
 private enum class CampAction { BUILD,REST,PILOT,PROSPECT,BELL }
 private data class CampRequest(val aim:MobileIntent,val action:CampAction,val generation:Long)
 private data class Look(val x:Float=0f,val y:Float=0f)
+private data class MenuGate(val open:Boolean=false,val revision:Long=0L)
 private data class Frame(val area: Area, val left: Int, val top: Int, val cells: IntArray, val index:RasterIndex,
                          val x0: Double, val y0: Double, val x: Double, val y: Double,
                          val time: Long, val earth: Int, val lumen: Int, val moss: Int, val stone: Int, val saveNotice: String?,
@@ -497,6 +537,17 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val autoHop=AutoHop()
     private var world: Sandbox? = null
     private var time = 0L
+    @Volatile private var menuGate=MenuGate()
+    private var menuSeen=-1L
+    private var resumeFrom=-1L
+    private var resumedThrough=-1L
+    private var resumePending=false
+    fun setMenuOpen(open:Boolean) {
+        val old=menuGate
+        if(old.open==open) return
+        menuGate=MenuGate(open,old.revision+1)
+        if(open) resetControl()
+    }
     private var savedAt = 0L
     private var lastWildlife = Long.MIN_VALUE
     private var lastReach = Long.MIN_VALUE
@@ -539,6 +590,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val form = Path()
     private val artwork = FieldArt()
+    private val fieldStatus=FieldStatusPainter()
     private var playerFacesLeft = false
     private val caveLight=CaveLightWindow()
     private var skyBiome:Biome?=null
@@ -614,7 +666,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         }?.version
         val tail=frameTimes.percentileMs(95)
         val drawTail=drawTimes.percentileMs(95)
-        return "Renderer: Android Canvas (accelerated: $isHardwareAccelerated)\n" +
+        val local=latest
+        val contextLine=if(local==null) "Field not sampled\n" else
+            "${if(local.biome==Biome.LANTERNFEN) "Lanternfen" else "Vitrial Steppe"}, ${local.weather.name.lowercase()}, resolve ${local.resolve} of 3\n"
+        return "Renderer: Android Canvas (accelerated: $isHardwareAccelerated)\n" + contextLine +
+            ((local?.saveNotice ?: local?.mineNotice)?.let { "Field note: $it\n" } ?: "") +
             "Display refresh: ${refresh ?: "not reported"} Hz\n" +
             "Thermal status: ${thermal ?: "not reported"}; ${quality.tier.name.lowercase()} cosmetic budget\n" +
             "Android-reported Vulkan level: ${vkl ?: "not reported"}\n" +
@@ -661,13 +717,29 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private fun pulse() {
         if (!active) return
         val g = world ?: load().also { world = it }
+        val gate=menuGate
+        if(menuSeen!=gate.revision) {
+            menuSeen=gate.revision
+            g.cancelMining()
+            time=0L
+            if(BuildConfig.DEBUG) {
+                if(gate.open) { resumeFrom=-1L; resumedThrough=-1L; resumePending=false }
+                else if(gate.revision>0L) resumePending=true
+            }
+        }
+        if(gate.open && latest!=null) {
+            if(BuildConfig.DEBUG) MenuClockProbe.publish(g.clockTicks,gate.revision,true)
+            return
+        }
         val now = System.nanoTime()
-        if (time == 0L) time = now - PERIOD
-        if (now - time < PERIOD) return
+        if (time == 0L) time = if(gate.open) now else now - PERIOD
+        if (now - time < PERIOD && !gate.open) return
         time = max(time, now - PERIOD*4)
         var x0 = g.x; var y0 = g.y; var changed = false
         val oldEpoch = g.terrainEpoch
+        val tickBefore=g.clockTicks
         while (now - time >= PERIOD) {
+            if(!active || menuGate!==gate || gate.open) { time=0L; break }
             x0 = g.x; y0 = g.y
             var usedTool=!atPlayerCamera() || edits.isNotEmpty() || campRequests.isNotEmpty()
             repeat(4) {
@@ -835,6 +907,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             }
             time += PERIOD
         }
+        if(BuildConfig.DEBUG && !gate.open && resumePending && g.clockTicks>tickBefore) {
+            resumeFrom=tickBefore; resumedThrough=g.clockTicks; resumePending=false
+        }
+        if(BuildConfig.DEBUG) MenuClockProbe.publish(g.clockTicks,gate.revision,gate.open,resumeFrom,resumedThrough)
         val a = area
         val camera=look
         val left = floor(g.x+camera.x).toInt() - a.cols/2
@@ -1222,20 +1298,24 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             c.drawRect(x+2,y+2,x+u-2,y+u-2,paint); paint.style=Paint.Style.FILL
             if(p.progress>0) c.drawRect(x+2,y+u-5*scale,x+2+(u-4)*p.progress,y+u-2*scale,paint)
         }
-        paint.color=0xfff9eafa.toInt(); paint.textSize=14*scale
-        val modeLabel = when(mode) { Tile.AIR -> if(p.upgraded) "Pick equipped" else "Hold to mine"; Tile.LUMEN -> "Build light"; Tile.STONE -> "Build stone"; else -> "Build earth" }
-        c.drawText("Vesperwake · Earth ${p.earth} · Lumen ${p.lumen}",10*scale,20*scale,paint)
-        c.drawText(p.saveNotice ?: p.mineNotice ?: "$modeLabel · Moss ${p.moss} · Stone ${p.stone} · ${if (p.weather==Weather.RAIN) "Rain" else "Clear"}",10*scale,40*scale,paint)
-        val warningText=when {
-            p.warning!=null -> "Glassback warning: step outside the circle"
+        val action=when(mode) {
+            Tile.AIR -> if(p.upgraded) "Mossbound pick · Hold Use to mine" else "Aim at a block and hold Use"
+            Tile.LUMEN -> "Aim at an empty tile · Place lumen"
+            Tile.STONE -> "Aim at an empty tile · Place stone"
+            else -> "Aim at an empty tile · Place earth"
+        }
+        val warning=when {
+            p.warning!=null -> "Glassback ring: leave the circle"
             p.exhausted -> "Exhausted. You can still move."
             p.reaction==EncounterEvent.STAGGER -> "Glassback staggered"
             p.reaction==EncounterEvent.DODGE -> "Strike dodged"
-            else -> ""
+            else -> null
         }
-        c.drawText("Resolve ${p.resolve}/3   $warningText",10*scale,100*scale,paint)
-        p.reach?.let { c.drawText("Listening Reaches · lumen " + if(it.lightX < p.x) "west" else "east",10*scale,80*scale,paint) }
-        c.drawText(if(p.biome==Biome.LANTERNFEN) "Lanternfen" else "Vitrial Steppe",10*scale,60*scale,paint)
+        val bearing=if(p.reach==null) null else if(p.reach.lightX < p.x) "Listening Reaches · lumen west"
+            else "Listening Reaches · lumen east"
+        fieldStatus.draw(c,width,scale,if(p.biome==Biome.LANTERNFEN) "Lanternfen" else "Vitrial Steppe",
+            p.weather==Weather.RAIN,p.resolve,p.saveNotice?:p.mineNotice?:action,warning?:bearing,
+            p.warning!=null || p.exhausted)
         val controls=resolvedControls()
         targeted(controls,playerX,playerY,(armedCamp!=null && armedCamp!=CampAction.BUILD) || (armedCamp==null && mode==Tile.AIR)) { tx,ty ->
             val col=tx-p.left; val row=ty-p.top
@@ -1269,6 +1349,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         }
     }
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        if(menuGate.open) return false
         val prior=mobile
         if(BuildConfig.DEBUG && (event.actionMasked==MotionEvent.ACTION_POINTER_UP || event.actionMasked==MotionEvent.ACTION_CANCEL))
             android.util.Log.i("VesperInputProof","dispatch " + event.actionMasked + " pointers=" + event.pointerCount +

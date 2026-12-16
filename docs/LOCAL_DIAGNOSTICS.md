@@ -1,0 +1,3 @@
+# Local field diagnostics
+
+**Info → Copy diagnostics** copies the game's current in-app report to the Android clipboard on an explicit tap. It includes renderer, display-reported refresh setting, Android thermal severity, local frame-callback and app-redraw interval samples and summaries. These samples are not GPU execution timing, present timing, physical temperature, energy or battery drain. The build does not send this report anywhere and does not read existing clipboard content. The hosted test uses a disposable emulator to verify only its own newly copied text. Report movement/audio issues alongside the sample if you choose to share it.

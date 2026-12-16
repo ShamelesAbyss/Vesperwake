@@ -83,6 +83,7 @@ jobs:
             evidence/real-bell.txt
             evidence/real-bell-*.png
             evidence/real-bell-logcat.txt
+            evidence/modal-clock.txt
             evidence/world-slot.png
             evidence/world-slot.txt
           if-no-files-found: error
@@ -101,6 +102,7 @@ jobs:
             evidence/real-bell.txt
             evidence/real-bell-*.png
             evidence/real-bell-logcat.txt
+            evidence/modal-clock.txt
             evidence/optional-input-logcat.txt
             evidence/world-slot-failure.png
             evidence/world-slot-failure-log.txt

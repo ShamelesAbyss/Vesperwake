@@ -35,4 +35,15 @@ if ! timeout 155s adb shell am instrument -w -r -e scenario toolbar -e geometry 
     || ! grep -Fq 'INSTRUMENTATION_CODE: -1' evidence/toolbar-crossing.txt; then
     adb logcat -d -t 1200 > evidence/optional-input-logcat.txt || true
     exit 1
+
+fi
+
+# Fresh app state for the independent native modal clock check.
+adb shell am start -W -a android.settings.SETTINGS
+adb shell pm clear "$pkg" | grep -q Success
+if ! timeout 155s adb shell am instrument -w -r -e scenario modalClock -e geometry compact "$pkg.test/$ns.GenesisSmoke" | tee evidence/modal-clock.txt \
+  || ! grep -Fq MODAL_CLOCK_SMOKE_PASS evidence/modal-clock.txt \
+  || ! grep -Fq 'INSTRUMENTATION_CODE: -1' evidence/modal-clock.txt; then
+  adb logcat -d -t 1200 > evidence/optional-input-logcat.txt || true
+  exit 1
 fi
