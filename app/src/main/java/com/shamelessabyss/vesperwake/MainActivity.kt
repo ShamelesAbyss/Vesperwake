@@ -1706,9 +1706,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             }
             paint.color=colors[tile]
             c.drawRect(tx,ty,tx+u+1,ty+u+1,paint)
-            artwork.tileDetails(c,wx,wy,tile,tx,ty,u,i<p.area.cols || p.cells[i-p.area.cols]==0)
-            if(tile==Tile.MOSS.ordinal && visibleStrata!=null && u>=14f &&
-                i>=p.area.cols && p.cells[i-p.area.cols]==Tile.AIR.ordinal) {
+            val cap=p.index.exposedTop(p.cells,i)
+            artwork.tileDetails(c,wx,wy,tile,tx,ty,u,cap)
+            if(tile==Tile.MOSS.ordinal && visibleStrata!=null && u>=14f && cap) {
                 val datum=visibleStrata.elevation(i%p.area.cols)
                 val variant=SteppeSurface.variant(wx,wy,datum,true,true)
                 val reed=FenSurface.reed(wx,wy,datum,true,true)

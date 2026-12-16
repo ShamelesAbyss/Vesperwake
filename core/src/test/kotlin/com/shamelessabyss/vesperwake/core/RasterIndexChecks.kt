@@ -13,8 +13,12 @@ fun checkRasterIndex() {
         for(x in 0 until w) {
             var open=true
             for(y in 0 until h) {
-                if(cells[y*w+x]!=air) open=false
+                val i=y*w+x
+                if(cells[i]!=air) open=false
                 check(open==index.rainReaches(x,y))
+                // A clip does not create a surface. Only the observed neighbor authorizes a cap.
+                val observedAbove=if(y==0) null else cells[(y-1)*w+x]
+                check(index.exposedTop(cells,i)==(observedAbove==air))
             }
         }
         check(!index.rainReaches(-1,0) && !index.rainReaches(w,0) && !index.rainReaches(0,-1) && !index.rainReaches(0,h))
@@ -30,5 +34,5 @@ fun checkRasterIndex() {
     }
     check(runCatching{RasterIndex.build(IntArray(1),1,2)}.exceptionOrNull() is IllegalArgumentException)
     check(runCatching{RasterIndex.build(IntArray(1),129,128)}.exceptionOrNull() is IllegalArgumentException)
-    println("RasterIndex: 226 natural/synthetic views, exact rain visibility and lumen order")
+    println("RasterIndex: 226 natural/synthetic views, exact rain visibility, lumen order, and terrain exposure without false clip edges")
 }

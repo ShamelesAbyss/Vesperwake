@@ -7,6 +7,10 @@ class RasterIndex private constructor(private val firstSolid:IntArray,private va
     fun rainReaches(column:Int,row:Int):Boolean =
         column in firstSolid.indices && row in 0 until rows && row<firstSolid[column]
 
+    /** The unknown row outside the raster is not evidence of exposed terrain. */
+    fun exposedTop(cells:IntArray,index:Int):Boolean =
+        index in firstSolid.size until cells.size && cells[index-firstSolid.size]==Tile.AIR.ordinal
+
     companion object {
         fun build(cells:IntArray,cols:Int,rows:Int):RasterIndex {
             require(cols in 1..128 && rows in 1..128 && cells.size==cols*rows)
