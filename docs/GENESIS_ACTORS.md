@@ -68,3 +68,19 @@ java -cp "/tmp/vesper-camp-ridge.jar:$ANDROID_SDK_ROOT/platforms/android-35/andr
 It executes math, not Android graphics. The separate detached Android bitmap
 proof checks daylight, low detail, silhouette bounds and absence of false
 lamp colors. That device proof compiled but was not executed.
+
+The [Moonstitch source geometry study](evidence/genesis/moonstitch-study.svg)
+shows the same camp roof and ink geometry with the actual Kotlin alpha
+at daylight, half twilight, night, and night with detail disallowed:
+0, 128, 255 and 0. The canvas background and labels belong to the diagram;
+it is not Android output. Tool reruns from pinned painter source plus the
+four-alpha file produce the same SVG bytes.
+
+```sh
+kotlinc -jvm-target 17 -classpath "$ANDROID_SDK_ROOT/platforms/android-35/android.jar" \
+    app/src/main/java/com/shamelessabyss/vesperwake/TrailCampPainter.kt \
+    tests/host/MoonstitchSamples.kt -include-runtime -d /tmp/vesper-moonstitch.jar
+java -cp "/tmp/vesper-moonstitch.jar:$ANDROID_SDK_ROOT/platforms/android-35/android.jar" \
+    com.shamelessabyss.vesperwake.MoonstitchSamplesKt >/tmp/vesper-moonstitch.csv
+python3 tools/draw_moonstitch_study.py "$PWD" /tmp/vesper-moonstitch.csv /tmp/vesper-moonstitch.svg
+```
