@@ -62,6 +62,7 @@ fun main() {
     checkCaveFrontier()
     checkLumenEcho()
     checkVisualThermals()
+    checkThermalSessionReplay()
     checkFieldLandmarks()
     checkMirrorMoths()
     checkMothHabitatPriority()
