@@ -40,7 +40,12 @@ jobs:
           [[ "$id" =~ ^[0-9]+$ ]]
           printf 'no\n' | avdmanager create avd --force -n vesper-pixel-fold \
             --package 'system-images;android-35;google_apis;x86_64' --device "$id"
-          cp "$ANDROID_AVD_HOME/vesper-pixel-fold.avd/config.ini" evidence/fold/fold-avd-config.txt
+          cfg="$ANDROID_AVD_HOME/vesper-pixel-fold.avd/config.ini"
+          # This small game fixture does not need the device profile's default 12 GiB writable image.
+          sed -i '/^disk\.dataPartition\.size[[:space:]]*=/d' "$cfg"
+          printf 'disk.dataPartition.size=3072M\n' >> "$cfg"
+          test "$(grep -Fc 'disk.dataPartition.size=3072M' "$cfg")" -eq 1
+          cp "$cfg" evidence/fold/fold-avd-config.txt
           grep -Ei 'hw\.device\.name=(pixel_fold|Pixel Fold)$' evidence/fold/fold-avd-config.txt
       - name: Enable KVM on this disposable GitHub runner
         run: |
@@ -54,7 +59,7 @@ jobs:
           arch: x86_64
           avd-name: vesper-pixel-fold
           force-avd-creation: false
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot-save
+          emulator-options: -no-window -partition-size 3072 -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot-save
           disable-animations: true
           script: bash tools/smoke_fold_console.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
