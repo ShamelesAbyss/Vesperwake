@@ -141,3 +141,10 @@ tasks.register<JavaExec>("checkSurveyTableExhibit") {
     mainClass.set("com.shamelessabyss.vesperwake.core.SurveyTableExhibitChecksKt")
 }
 tasks.check { dependsOn("checkSurveyTableExhibit") }
+
+tasks.register<JavaExec>("benchmarkRainSky") {
+    dependsOn(tasks.testClasses)
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass.set("com.shamelessabyss.vesperwake.core.RainSkyBenchKt")
+    jvmArgs("-Xms128m", "-Xmx128m", "-XX:-UsePerfData")
+}
