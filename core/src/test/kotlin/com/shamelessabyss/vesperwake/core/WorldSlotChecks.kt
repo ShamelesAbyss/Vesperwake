@@ -56,6 +56,28 @@ fun checkWorldSlots() {
         check(slots.create(WorldSlot.THREE,"1").seed==941L)
         check(Files.readAllBytes(uncommitted).contentEquals(byteArrayOf(1,2,3)))
         check(Files.readAllBytes(three).contentEquals(previous))
+        // A separate directory witnesses start-only, partial, and fully written crash boundaries.
+        val interrupted=Files.createDirectory(root.resolve("interruptions"))
+        try {
+            val probes=SlotDirectory(interrupted)
+            val primary=interrupted.resolve(WorldSlot.TWO.basename)
+            val stage=interrupted.resolve(WorldSlot.TWO.basename+".new")
+            val good=Sandbox.begin(313L).encode()
+            Files.write(stage,good)
+            check(probes.open(WorldSlot.TWO).state==SlotState.INTERRUPTED)
+            Files.write(primary,byteArrayOf())
+            check(probes.create(WorldSlot.TWO,"17").state==SlotState.DAMAGED && Files.size(primary)==0L)
+            Files.write(primary,good.copyOf(7))
+            check(probes.create(WorldSlot.TWO,"17").state==SlotState.DAMAGED && Files.size(primary)==7L)
+            Files.write(primary,good)
+            check(probes.create(WorldSlot.TWO,"17").state==SlotState.READ_ONLY)
+            check(Files.readAllBytes(stage).contentEquals(good) && Files.readAllBytes(primary).contentEquals(good))
+            Files.delete(stage)
+            check(probes.open(WorldSlot.TWO).state==SlotState.READY && probes.open(WorldSlot.TWO).seed==313L)
+        } finally {
+            Files.newDirectoryStream(interrupted).use { it.forEach { child -> Files.deleteIfExists(child) } }
+            Files.deleteIfExists(interrupted)
+        }
     } finally {
         Files.newDirectoryStream(root).use { it.forEach { child -> Files.deleteIfExists(child) } }
         Files.deleteIfExists(root)

@@ -90,5 +90,6 @@ jobs:
             evidence/android-events.txt
             evidence/world-slot.txt
             evidence/world-slot-failure-log.txt
+            evidence/world-slot-failure.png
             evidence/smoke-failed.png
           if-no-files-found: ignore
