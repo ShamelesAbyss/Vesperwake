@@ -276,6 +276,7 @@ object StarterRouteChecks {
             w.tick(Input(1)); journal.observeTravel(w)
         }
         check(journal.phase==LightKept.Phase.TAKE_BEARING && BeaconBearing.observe(w)==null)
+        check(journal.journalPage().actionHint.contains("5–12 map tiles"))
         val departed=w.clockTicks
         var home=0
         var observed:BeaconBearing.Observation?=null
@@ -283,6 +284,7 @@ object StarterRouteChecks {
             w.tick(Input(-1)); journal.observeTravel(w)
             if(observed==null) BeaconBearing.observe(w)?.let { sample ->
                 check(sample.hint==BeaconBearing.Hint(BeaconBearing.Across.LEFT,BeaconBearing.Depth.ABOVE,BeaconBearing.Range.OUTER))
+                check(sample.hint.range.label=="9–12")
                 check(journal.observeBearing(w,sample))
                 observed=sample
             }

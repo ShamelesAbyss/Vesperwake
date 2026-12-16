@@ -1589,7 +1589,10 @@ class GenesisSmoke : Instrumentation() {
             }
             stageMoss(); unchanged("staged first selection")
             tapExact("Cancel"); target("Survey stock"); unchanged("cancelled selection")
-            stageMoss(); unchanged("staged second selection")
+            stageMoss(); unchanged("staged selection before native Back")
+            dismissDialog("Equip from pack","Workshop")
+            target("Survey stock"); unchanged("native Back returned to Field Pack")
+            stageMoss(); unchanged("staged selection before explicit Equip")
             tapExact("Equip"); target("Survey stock"); unchanged("explicit selection")
             tapExact("Equip from pack")
             exact("Moss · 0 available · Current"); check(!exact("Equip").isEnabled)

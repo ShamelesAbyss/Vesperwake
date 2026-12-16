@@ -6,9 +6,14 @@ import kotlin.math.floor
 /** Player-built beacons only. A bearing is not a route or a visibility claim. */
 object BeaconBearing {
     const val RADIUS=12
+    const val NEAR_LIMIT=4
+    private const val MID_LIMIT=8
     enum class Across { LEFT, SAME_COLUMN, RIGHT }
     enum class Depth { ABOVE, SAME_LEVEL, BELOW }
-    enum class Range { NEAR, MID, OUTER }
+    enum class Range(val minimum:Int,val maximum:Int) {
+        NEAR(0,NEAR_LIMIT), MID(NEAR_LIMIT+1,MID_LIMIT), OUTER(MID_LIMIT+1,RADIUS);
+        val label:String get()="$minimum–$maximum"
+    }
     data class Hint(val across:Across,val depth:Depth,val range:Range)
     class Observation internal constructor(val hint:Hint,internal val owner:Sandbox,internal val observerX:Int,
         internal val observerY:Int,internal val sourceX:Int,internal val sourceY:Int,internal val tick:Long,
@@ -33,7 +38,7 @@ object BeaconBearing {
             }
             val hint=Hint(when{dx<0->Across.LEFT;dx>0->Across.RIGHT;else->Across.SAME_COLUMN},
                 when{dy<0->Depth.ABOVE;dy>0->Depth.BELOW;else->Depth.SAME_LEVEL},
-                when{r<=4->Range.NEAR;r<=8->Range.MID;else->Range.OUTER})
+                when{r<=NEAR_LIMIT->Range.NEAR;r<=MID_LIMIT->Range.MID;else->Range.OUTER})
             return found(hint,x+dx,ny)
         }
         return null

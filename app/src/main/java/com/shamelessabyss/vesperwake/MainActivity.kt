@@ -293,6 +293,10 @@ class MainActivity : Activity() {
             },
             cancel={ showPanel(Panel.BACKPACK) }
         )
+        // Native Back and outside cancellation discard the draft as the Cancel button does.
+        chooser.setOnCancelListener {
+            if(!isDestroyed && !isFinishing && owner===field && dialog===chooser) showPanel(Panel.BACKPACK)
+        }
         dialog?.setOnDismissListener(null); dialog?.dismiss()
         // Recreate returns to the Pack, not to a partly confirmed chooser.
         presentModal(chooser,Panel.BACKPACK)
@@ -1393,7 +1397,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             val sheltered=source?.let { mothShelterSurvey.inspect(it,observation) }
             val hint=observation?.hint
             val message=if(source==null) "Installed light survey is not ready."
-                else if(hint==null) "No installed light within 12 map tiles."
+                else if(hint==null) "No installed light within ${BeaconBearing.RADIUS} map tiles."
                 else {
                     val across=when(hint.across) {
                         BeaconBearing.Across.LEFT->"left"
@@ -1405,11 +1409,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         BeaconBearing.Depth.BELOW->"below"
                         BeaconBearing.Depth.SAME_LEVEL->"same level"
                     }
-                    val range=when(hint.range) {
-                        BeaconBearing.Range.NEAR->"0–4"
-                        BeaconBearing.Range.MID->"5–8"
-                        BeaconBearing.Range.OUTER->"9–12"
-                    }
+                    val range=hint.range.label
                     "Your installed light: $across, $depth ($range map tiles). No route calculated."
                 }
             val report=if(sheltered!=null) "$message\nThe survey found a moth sheltering beside that lamp." else message

@@ -22,8 +22,8 @@ class MothShelterSurvey {
     fun record(world:Sandbox,seen:Sighting?):Boolean {
         if(page!=null || seen==null || !current(world,seen.light)) return false
         page=JournalPage("Under the Eaves",
-            "Survey found a mirror moth under cover beside your lamp in the rain. Its perch was close to the light.",
-            "A field observation for this play session. The lamp’s bearing does not describe a walking route.")
+            "Survey found a mirror moth sheltering beside your lamp in the rain.",
+            "Recorded for this play session only.")
         return true
     }
 }

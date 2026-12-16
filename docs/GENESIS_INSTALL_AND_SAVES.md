@@ -44,3 +44,18 @@ host `:core:check` exercises non-destructive file writing on synthetic files.
 moving rain streaks and wet-lamp accents. Weather rules, visible lamps, terrain
 lighting and warnings are not disabled. This preference is separate from world
 saves; it is not a performance measurement or an operating-system setting.
+
+### Deterministic host replay
+
+With the pinned Gradle 8.11.1 and configured Android SDK, run
+`gradle :core:benchmarkEnduranceReplay`. This drives three worlds through
+524,288 fixed ticks each, comparing repeated save/reopen with a continuous
+control every 8,192 ticks. The host run matched byte-for-byte across 192
+checkpoints; its largest test save was 1,496 bytes. These are scripted routes
+and save comparisons, not Android runtime, device performance or a guarantee
+that arbitrary player saves stay that small.
+
+The far-east wall has a dedicated save round-trip regression: a legal analog
+position at the collision boundary reopens byte-for-byte, and positions that
+touch or cross bedrock are still refused. This changes neither the save
+format nor the wall's collision behavior.

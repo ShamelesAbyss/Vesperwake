@@ -79,7 +79,7 @@ class LightKept {
     fun journalPage():JournalPage=when(phase) {
         Phase.SEEK_PERCH->JournalPage(TITLE,"No return recorded.","Rest at an installed, lit Lantern Perch.")
         Phase.GO_BEYOND_BEACON->JournalPage(TITLE,"You rested at the perch.","Travel beyond that lamp’s bearing range.")
-        Phase.TAKE_BEARING->JournalPage(TITLE,"You traveled beyond its bearing.","Open Survey while the same lamp is at a mid or outer bearing.")
+        Phase.TAKE_BEARING->JournalPage(TITLE,"You traveled beyond its bearing.","Head back toward your perch. Open Survey when its lamp is ${BeaconBearing.Range.MID.minimum}–${BeaconBearing.RADIUS} map tiles away.")
         Phase.RETURN_TO_PERCH->JournalPage(TITLE,"You took the same lamp’s bearing.","Return and rest at that perch again. A bearing is not a route.")
         Phase.COMPLETE->JournalPage(TITLE,"You found your way back to the light you kept.","Recorded for this play session only.")
     }
