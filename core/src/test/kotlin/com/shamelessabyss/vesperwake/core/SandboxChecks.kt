@@ -41,6 +41,7 @@ fun main() {
     checkWispPort()
     checkWispLightOracle()
     checkCraftReceipts()
+    checkFenWeatherSeam()
     checkEncounter()
     checkRecovery()
     checkLightWindow()

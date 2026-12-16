@@ -76,3 +76,40 @@ still require the real Android qualification path.
 - The Field Pack describes read-only material inspection even with empty
   stock. The detached large-text Android scenario covers the visible hint
   and the short scrollable body; source compilation is not a device run.
+
+### Local Android packaging evidence (2026-12-16)
+
+A full local build of exact source `b91f7e2d431db79009aa153955dc6a0168364210`
+ran with verified Gradle 8.11.1, Temurin JDK 21, Android API 35, and build
+tools 35.0.0. `:core:check :app:lintDebug :app:assembleDebug
+:app:assembleDebugAndroidTest` succeeded: **92 tasks executed**. Lint reported
+0 errors and 33 warnings. The standard app APK was confirmed debuggable;
+the development certificate is not the production certificate.
+
+| Development artifact | Bytes | SHA-256 |
+|---|---:|---|
+| Standard debug APK | 2,920,176 | `db30ee66d928defda4295934697712fae39001f485b32b0a5121ba36dd63d5e8` |
+| Instrumentation APK | 164,088 | `46d1a767bb402afc95777414a024ae3779c5ac2ebef04131e1f1676c04408586` |
+
+The APK metadata and signatures were checked, including the development
+app check with the project's verifier. The local emulator stopped at disk
+preflight before Android booted. These hashes are not evidence of an
+installation, physical-device behavior, or an official release.
+
+For a fresh disposable Android emulator and a local debug-artifact
+directory containing the matching APK pair and their `SHA256SUMS.txt`,
+run the optional key-lease scenario:
+
+```sh
+ANDROID_SERIAL=emulator-5554 VESPER_KEY_LEASE_DISPOSABLE_EMULATOR=1 \
+  bash tools/smoke_key_lease.sh ARTIFACT_DIR NEW_EVIDENCE_DIR
+```
+
+The runner checks the exact emulator identity and QEMU property, both APK
+contents, absence of either existing package, and the result marker and
+successful instrumentation code. Fifteen host mock cases exercise these
+gates; app execution remains a separate requirement.
+
+A separate host regression verifies two adjacent natural Lanternfen columns
+at -1 and 0: at tick 1800, only the newly rainy column regrows. A reopened
+world reaches byte-for-byte identical state and does not generate inventory.
