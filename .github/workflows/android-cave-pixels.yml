@@ -1,0 +1,44 @@
+name: Native cave render evidence
+on:
+  pull_request:
+    paths: ['.github/workflows/android-cave-pixels.yml', 'tools/smoke_cave_pixels.sh', 'app/src/main/res/values/vesper_cave_proof_ids.xml']
+permissions:
+  contents: read
+jobs:
+  native-cave:
+    timeout-minutes: 30
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c
+        with:
+          gradle-version: '8.11.1'
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+      - run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - run: |
+          gradle --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
+          mkdir -p evidence/cave
+          cp app/build/outputs/apk/debug/app-debug.apk evidence/Vesperwake-debug.apk
+          cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk evidence/Vesperwake-instrumentation.apk
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 35
+          target: default
+          arch: x86_64
+          profile: pixel_7
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot-save
+          disable-animations: true
+          script: bash tools/smoke_cave_pixels.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: vesperwake-actual-lanternfen-cave
+          path: evidence/cave/
+          if-no-files-found: warn

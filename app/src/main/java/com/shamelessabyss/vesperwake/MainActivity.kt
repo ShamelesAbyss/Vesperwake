@@ -17,6 +17,9 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.*
 
+data class DrawnCave(val centerX:Double,val centerY:Double,val unit:Float,val mx:Float,val my:Float,
+    val originX:Int,val originY:Int,val upperBare:Int,val lowerBare:Int,val lowerLit:Int)
+
 class MainActivity : Activity() {
     private lateinit var field: Field
     private lateinit var posture: FoldLayout
@@ -510,6 +513,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val artwork = FieldArt()
     private var playerFacesLeft = false
     private val caveLight=CaveLightWindow()
+    private val caveProbeOrigin=IntArray(2)
     private var skyBiome:Biome?=null
     private val gleams=IntArray(9) { l -> (l*17 shl 24) or 0x9b5ce9 }
     private var sky: Shader? = null
@@ -1123,6 +1127,15 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         c.drawText("Resolve ${p.resolve}/3   $warningText",10*scale,100*scale,paint)
         p.reach?.let { c.drawText("Listening Reaches · lumen " + if(it.lightX < p.x) "west" else "east",10*scale,80*scale,paint) }
         c.drawText(if(p.biome==Biome.LANTERNFEN) "Lanternfen" else "Vitrial Steppe",10*scale,60*scale,paint)
+        if(BuildConfig.DEBUG) {
+            @Suppress("UNCHECKED_CAST")
+            val output=getTag(R.id.vesper_cave_pixels) as? AtomicReference<DrawnCave>
+            if(output!=null && p.biome==Biome.LANTERNFEN && p.strata!=null && p.lights!=null) {
+                getLocationOnScreen(caveProbeOrigin)
+                output.set(DrawnCave(cx,cy,u,mx,my,caveProbeOrigin[0],caveProbeOrigin[1],
+                    p.lights.at(16,25),p.lights.at(16,26),p.lights.at(7,26)))
+            }
+        }
         val controls=resolvedControls()
         targeted(controls,playerX,playerY,(armedCamp!=null && armedCamp!=CampAction.BUILD) || (armedCamp==null && mode==Tile.AIR)) { tx,ty ->
             val col=tx-p.left; val row=ty-p.top

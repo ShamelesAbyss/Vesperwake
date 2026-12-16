@@ -566,11 +566,80 @@ class GenesisSmoke : Instrumentation() {
             saved.count(com.shamelessabyss.vesperwake.core.Tile.LUMEN)==0) { "Toolbar crossing triggered mining" }
         checkpoint("dock-crossing-retained-aim-without-mining")
     }
+    private fun qualifyCavePixels() {
+        val original=Sandbox.begin(0L).encode()
+        val data=java.nio.ByteBuffer.wrap(original).putDouble(16,13.5).putDouble(24,28.28)
+        data.putInt(original.size-4,java.util.zip.CRC32().apply { update(original,0,original.size-4) }.value.toInt())
+        val world=Sandbox.decode(original)
+        val slot=com.shamelessabyss.vesperwake.core.WorldSlot.TWO
+        val path=File(targetContext.filesDir,slot.basename)
+        val pref=targetContext.getSharedPreferences("vesper_worlds_v1",Context.MODE_PRIVATE)
+        check(!path.exists() && !pref.contains("active") && data.getInt(57)==0) {
+            "Cave proof requires a fresh disposable test installation and no terrain edits"
+        }
+        val air=com.shamelessabyss.vesperwake.core.Tile.AIR
+        check(world.tile(16,25)==air && world.tile(16,26)==air && world.tile(7,26)==air)
+        java.nio.channels.FileChannel.open(path.toPath(),java.nio.file.StandardOpenOption.CREATE_NEW,
+            java.nio.file.StandardOpenOption.WRITE).use { out ->
+            val src=java.nio.ByteBuffer.wrap(world.encode())
+            while(src.hasRemaining())check(out.write(src)>0)
+            out.force(true)
+        }
+        check(pref.edit().putString("active",slot.name).commit())
+        launch(); button("Jump")
+        val field=descriptiveView("Vesperwake world")
+        val sampled=java.util.concurrent.atomic.AtomicReference<DrawnCave>()
+        runOnMainSync { field.setTag(R.id.vesper_cave_pixels,sampled) }
+        try {
+            var good:DrawnCave?=null
+            for(i in 0 until 72) {
+                val p=sampled.get()
+                if(p!=null && p.upperBare==0 && p.lowerBare==0 && p.lowerLit>=6 &&
+                    kotlin.math.abs(p.centerX-13.5)<.01 && kotlin.math.abs(p.centerY-28.28)<.04) { good=p; break }
+                SystemClock.sleep(100)
+            }
+            val frame=checkNotNull(good) { "No drawn qualifying strata and real light cells: ${sampled.get()}" }
+            val image=checkNotNull(uiAutomation.takeScreenshot())
+            try {
+                fun pixel(x:Int,y:Int):Int {
+                    val sx=kotlin.math.round(frame.originX+frame.mx+(x+.5-frame.centerX)*frame.unit).toInt()
+                    val sy=kotlin.math.round(frame.originY+frame.my+(y+.5-frame.centerY)*frame.unit).toInt()
+                    check(sx in 0 until image.width && sy in 0 until image.height)
+                    return image.getPixel(sx,sy)
+                }
+                fun similar(a:Int,b:Int)=listOf(16,8,0).all {
+                    kotlin.math.abs(((a shr it) and 255)-((b shr it) and 255))<=3
+                }
+                val top=pixel(16,25);val bottom=pixel(16,26);val lit=pixel(7,26)
+                val palette=com.shamelessabyss.vesperwake.core.CaveStrata
+                val biome=com.shamelessabyss.vesperwake.core.Biome.LANTERNFEN
+                val upper=palette.color(biome,1);val lower=palette.color(biome,2)
+                fun blend(channel:Int,glow:Int):Int {
+                    val alpha=17*frame.lowerLit
+                    return (channel*(255-alpha)+glow*alpha+127)/255
+                }
+                val wantLit=android.graphics.Color.rgb(
+                    blend((lower shr 16) and 255,0x9b),blend((lower shr 8) and 255,0x5c),blend(lower and 255,0xe9))
+                checkpoint("strata-pixels-upper-${top.toUInt().toString(16)}-lower-${bottom.toUInt().toString(16)}-lit-${lit.toUInt().toString(16)}")
+                File(targetContext.filesDir,"genesis-cave-actual.png").outputStream().use {x->
+                    check(image.compress(Bitmap.CompressFormat.PNG,100,x))
+                }
+                check(similar(top,upper) && similar(bottom,lower) && similar(lit,wantLit)) {
+                    "Actual strata pixels differ: upper=${top.toUInt().toString(16)} lower=${bottom.toUInt().toString(16)} lit=${lit.toUInt().toString(16)} expected lit=${wantLit.toUInt().toString(16)}"
+                }
+            } finally { image.recycle() }
+        } finally { runOnMainSync { field.setTag(R.id.vesper_cave_pixels,null) } }
+    }
     override fun onStart() {
         val result=Bundle()
         val owner=targetContext.applicationContext as Application
         owner.registerActivityLifecycleCallbacks(observer)
         try {
+            if(scenario=="caveVisual") {
+                qualifyCavePixels()
+                result.putString("stream","\nCAVE_PIXEL_PROOF_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
             if(scenario=="toolbar") {
                 verifyToolbarCrossing()
                 result.putString("stream","\nTOOLBAR_CROSSING_PASS\n")
