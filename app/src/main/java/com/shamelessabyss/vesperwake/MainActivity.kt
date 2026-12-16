@@ -2038,7 +2038,12 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 seamFace=null; seamOre=null
             }
         }
-        val rasterIndex=if(previous?.cells===raster) previous.index else RasterIndex.build(raster,a.cols,a.rows)
+        val rainWindow=previous?.rainWindow?.takeIf { it.matches(g,left,a.cols) } ?: RainWindow.sample(g,left,a.cols)
+        val needsSky=rainWindow.any && !controlProfile.reduceWeatherMotion
+        val knownIndex=previous?.takeIf { it.cells===raster }?.index
+        val rasterIndex=knownIndex?.takeIf { !needsSky || it.hasSkyEvidence } ?:
+            if(needsSky) RasterIndex.build(raster,a.cols,a.rows,g,left,top)
+            else RasterIndex.build(raster,a.cols,a.rows)
         val lit=caveLight.sampleWithRaster(g,left,top,a.cols,a.rows,terrainRaster,emitters=wisps.emitters())
         val oreAppearance=if(raster === previous?.cells && lit === previous.lights) previous.oreAppearance else {
             ByteArray(raster.size).also { appearance ->
@@ -2087,7 +2092,6 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             }
         }
         val phase=g.dayPhase; val weather=g.weatherAt(sx)
-        val rainWindow=previous?.rainWindow?.takeIf { it.matches(g,left,a.cols) } ?: RainWindow.sample(g,left,a.cols)
         if(phase !in .44.. .66) {
             if(moths.isNotEmpty()) moths=emptyList()
         } else if(mothTerrain!=g.terrainEpoch || g.clockTicks-mothTick>=4L) {

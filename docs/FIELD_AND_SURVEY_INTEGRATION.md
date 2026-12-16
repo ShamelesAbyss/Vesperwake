@@ -174,3 +174,22 @@ of reach of a normal jump. Mining three reachable sidewall stones without
 lowering the floor gives enough steps; the player returns to intact moss at
 tick 1259. This is an earned, repeatable route on one seed, not a global
 softlock diagnosis, a route planner, or a universal escape guarantee.
+
+## Rain follows the land
+
+The renderer samples which nearby world columns are raining for the current
+weather episode. The player-side weather indicator and ambience still describe
+the column the player occupies. A short diagonal streak does not cross into a
+clear column or paint through intervening solid corners.
+
+When moving rain is enabled, a rainy view additionally verifies actual sky
+above the visible tile crop. A roof does not stop protecting the cave if the
+camera scrolls below it. Checked sky columns are reused with the same immutable
+raster and terrain epoch; a clear or reduced-motion view does not request the
+extra sky scan. This consumes existing world data and does not change weather,
+lamp provenance, growth, saves, or creature behavior.
+
+Host checks reproduced a naturally covered cave and an earned, constructed
+offscreen roof, including removing the roof after save/reopen. The index agreed
+with an independent vertical scan on 77,760 cells. Native rendering and
+physical-device performance have not yet been qualified for this change.

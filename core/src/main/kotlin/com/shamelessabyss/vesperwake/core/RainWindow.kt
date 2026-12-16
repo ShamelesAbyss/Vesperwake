@@ -15,8 +15,8 @@ class RainWindow private constructor(private val world:Sandbox,private val first
         val top=minOf(fromRow,toRow)
         val bottom=maxOf(fromRow,toRow)
         if(right.toLong()-left>1L || bottom.toLong()-top>1L || !raining(left) || !raining(right)) return false
-        return index.rainReaches(left,top) && index.rainReaches(right,top) &&
-            index.rainReaches(left,bottom) && index.rainReaches(right,bottom)
+        return index.rainReachesFromSky(left,top) && index.rainReachesFromSky(right,top) &&
+            index.rainReachesFromSky(left,bottom) && index.rainReachesFromSky(right,bottom)
     }
 
     companion object {

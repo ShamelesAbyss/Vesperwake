@@ -124,6 +124,7 @@ fun main() {
     checkNaturalChimeArch()
     checkRasterIndex()
     checkRainWindow()
+    checkOffscreenRainRoof()
     checkLongReplay()
     checkReturnScaffold()
     checkFaultListening()

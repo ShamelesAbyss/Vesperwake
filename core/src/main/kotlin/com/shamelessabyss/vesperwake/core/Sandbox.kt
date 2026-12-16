@@ -192,6 +192,40 @@ class Sandbox(val seed: Long) {
         return null
     }
 
+    /** True for columns whose entire sky band above the visible raster is known to be open. */
+    internal fun openSkyAbove(left:Int,top:Int,columns:Int):BooleanArray {
+        require(columns in 1..128 && left.toLong()+columns-1<=Int.MAX_VALUE)
+        val open=BooleanArray(columns)
+        if(top>128) return open
+        var stillOpen=0
+        for(i in 0 until columns) {
+            val x=left+i
+            if(!editable(x,-96)) continue
+            val datum=surface(x)
+            var clear=true
+            for(y in datum until top) {
+                if((edits[key(x,y)] ?: naturalAtDatum(x,y,datum))!=Tile.AIR) {
+                    clear=false
+                    break
+                }
+            }
+            if(clear) { open[i]=true; stillOpen++ }
+        }
+        if(stillOpen!=0 && top>-96) {
+            val right=left+(columns-1)
+            // Above the natural surface, only committed terrain edits can block sky.
+            for((packed,tile) in edits) {
+                if(tile==Tile.AIR || packed.toInt()>=top) continue
+                val x=(packed shr 32).toInt()
+                if(x in left..right && open[x-left]) {
+                    open[x-left]=false
+                    if(--stillOpen==0) break
+                }
+            }
+        }
+        return open
+    }
+
     private fun key(x: Int, y: Int) = (x.toLong() shl 32) or (y.toLong() and 0xffffffffL)
     private fun editable(x: Int, y: Int) = x > -LIMIT && x < LIMIT && y in -96..127
     fun tile(x: Int, y: Int): Tile = edits[key(x, y)] ?: natural(x, y)
