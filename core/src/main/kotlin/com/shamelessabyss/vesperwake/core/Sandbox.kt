@@ -376,6 +376,16 @@ class Sandbox(val seed: Long) {
                 if (tile(tx, ty) != Tile.AIR) return true
         return false
     }
+    /** One unambiguous ground cell under the settled player, never a midair estimate. */
+    internal fun groundedCell():Long {
+        if(vy!=0.0) return Long.MIN_VALUE
+        val column=floor(x-.28).toInt()
+        if(column!=floor(x+BODY_RIGHT_EDGE).toInt()) return Long.MIN_VALUE
+        val row=floor(y+.72+.04).toInt()
+        if(tile(column,row)==Tile.AIR || !blocked(x,y+.04)) return Long.MIN_VALUE
+        return key(column,row)
+    }
+
     /** Bounded non-mutating preview uses the same physics order as tick. */
     internal fun assistedStep(rawAxis:Double):HopStep? {
         if(!rawAxis.isFinite() || kotlin.math.abs(rawAxis)<.22 || jumpHeld || vy<0.0 || !blocked(x,y+.04)) return null

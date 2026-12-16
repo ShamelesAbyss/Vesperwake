@@ -104,6 +104,51 @@ fun checkEarnedSwitchbackStep() {
         check(mirrored.tile(side,ground-1)==Tile.STONE && mirrored.tile(side*2,ground-1)==Tile.STONE &&
             mirrored.tile(side*2,ground-2)==Tile.STONE && mirrored.count(Tile.STONE)==0)
     }
+    checkSwitchbackReturnJournal(built)
     println("SWITCHBACK_STEP_PASS: earned seed -117 climbed two treads and returned; one canonical restoration at saturated limit; mirror and atomic denials passed")
 }
 
+
+private fun checkSwitchbackReturnJournal(built:ByteArray) {
+    val route=listOf(2.5 to true,1.5 to true,2.5 to false,3.5 to false)
+    fun run(legs:List<Pair<Double,Boolean>>,breakBefore:((Sandbox,SwitchbackJournal)->Unit)?=null):Int {
+        // All copies originate in the exact real earned and paid seed −117 construction above.
+        val g=Sandbox.decode(built)
+        val journal=SwitchbackJournal()
+        val before=g.encode()
+        check(journal.armAfterBuild(g,2,21,-1) && before.contentEquals(g.encode()))
+        breakBefore?.invoke(g,journal)
+        var earned=0
+        fun observe() {
+            val save=g.encode()
+            if(journal.observe(g)) earned++
+            check(!journal.observe(g) && save.contentEquals(g.encode()))
+        }
+        for((goal,hop) in legs) {
+            repeat(31){i->
+                g.tick(Input(jump=hop&&i==0,moveAxis=((goal-g.x)/.11).coerceIn(-1.0,1.0)))
+                observe()
+            }
+            repeat(30){g.tick();observe()}
+            check(abs(g.x-goal)<.000001)
+        }
+        check(journal.completed==(earned==1))
+        if(journal.completed) {
+            check(g.count(Tile.STONE)==1)
+            check(!journal.armAfterBuild(g,2,21,-1))
+        }
+        return earned
+    }
+    check(run(route)==1)
+    check(run(route.dropLast(1))==0) // Two steps, but no return to the actual original footing.
+    check(run(listOf(route.first(),route.last()))==0) // Missed the upper tread.
+    check(run(route){ _,witness -> witness.reset() }==0)
+    check(run(route){ g,witness -> check(!witness.observe(Sandbox.decode(g.encode()))) }==0)
+    check(run(route){ g,_ -> g.tick() }==0) // Missing an observed fixed tick invalidates the visit.
+    val damaged=Sandbox.decode(built)
+    val witness=SwitchbackJournal()
+    check(witness.armAfterBuild(damaged,2,21,-1) && damaged.mine(2,21))
+    damaged.tick()
+    check(!witness.observe(damaged) && !witness.completed)
+    println("SWITCHBACK_JOURNAL_PASS: exact lower→upper→lower→origin landings, one byte-neutral witness; gap, missed tread, terrain edit, reset and replacement denied")
+}

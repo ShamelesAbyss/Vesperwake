@@ -1487,6 +1487,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val twoLights=TwoLightsChallenge()
     private val lightKept=LightKept()
     private val mothShelterSurvey=MothShelterSurvey()
+    private val switchbackJournal=SwitchbackJournal()
+    @Volatile private var switchbackPage:JournalPage?=null
     private val vitrialRoad=VitrialRoad()
     @Volatile private var vitrialRoadPage:JournalPage?=null
     @Volatile private var mothShelterPage:JournalPage?=null
@@ -1650,7 +1652,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val bearing=frame?.surveyLine?.let { "Your lamp reveals natural lumen at ${it.oreX}, ${it.oreY}." }
         return FieldJournal.pages(SurveyFacts(frame?.upgraded==true,placedLampThisVisit,bearing)) +
             (frame?.twoLights ?: TwoLightsChallenge.initialPage) +
-            listOfNotNull(MechanicsJournal.insert(frame?.bell,frame?.landmark,placedLampThisVisit),witnessedCover,lightKeptPage,mothShelterPage,vitrialRoadPage)
+            listOfNotNull(MechanicsJournal.insert(frame?.bell,frame?.landmark,placedLampThisVisit),witnessedCover,lightKeptPage,mothShelterPage,vitrialRoadPage,switchbackPage)
     }
     fun requestTrailmark(id:Int) {
         if(!viewportPlaying) return
@@ -2130,6 +2132,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             val sheltered=weatherHere==Weather.RAIN && rainShelter.sheltered(g,scoreX,floor(g.y).toInt())
             val proposedScore=Moonwake.atColumn(g.dayPhase,weatherHere,scoreX,sheltered)
             val admittedScore=rainScoreStability.observe(g.clockTicks,proposedScore)
+            if(switchbackJournal.observe(g)) switchbackPage=SwitchbackJournal.PAGE
             vitrialRoad.observe(g,proposedScore,admittedScore)
             val roadPage=vitrialRoad.page
             if(vitrialRoadPage!==roadPage) vitrialRoadPage=roadPage
@@ -2353,7 +2356,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 })
         }
         val built=result==SwitchbackPreviewLease.Result.BUILT
-        if(BuildConfig.DEBUG && built) lastStepCommit=SwitchbackCommit(request.drawn.footprint,g.clockTicks)
+        if(built) {
+            val cell=request.drawn.footprint
+            switchbackJournal.armAfterBuild(g,cell.x,cell.y,cell.direction)
+            if(BuildConfig.DEBUG) lastStepCommit=SwitchbackCommit(cell,g.clockTicks)
+        }
         val caption=if(built) "Switchback Step built. Spent 3 Stone."
             else if(reason!=null && reason!=SwitchbackStatus.READY) "${stepStatusText(checkNotNull(reason))} Nothing spent."
             else "Step target changed. Nothing spent."

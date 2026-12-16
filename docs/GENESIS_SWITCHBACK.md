@@ -60,3 +60,13 @@ describe the enumerated host fixtures, not the probability of finding a
 site in normal play. The dedicated Android scenario adds an actual
 touchscreen cancel branch and an optional capture after a witnessed build;
 its package compiled, but neither that cancellation nor capture has run.
+
+**The Way You Made** is a one-session Journal entry. It does not unlock
+anything or change a save. The observer begins only after a paid build
+while the player is standing wholly over one original ground cell. It
+records a lower tread landing, upper tread landing, lower tread landing,
+then grounded return to that original cell. Passing above the treads,
+omitting the upper one or stopping on the steps is not enough. A missed
+simulation tick, different world or any intervening terrain edit resets
+the attempt rather than guessing what happened. The route is verified
+in the host simulation; no current Android run is implied.
