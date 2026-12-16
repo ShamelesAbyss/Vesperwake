@@ -529,11 +529,116 @@ class GenesisSmoke : Instrumentation() {
         check(later[5]==stopped[5]) { "Player drift after modal canceled input" }
         checkpoint("modal-canceled-held-input")
     }
+    private fun seedBellFixture() {
+        val world=Sandbox.begin(8L)
+        val prefs=targetContext.getSharedPreferences("vesper_worlds_v1",Context.MODE_PRIVATE)
+        val slot=com.shamelessabyss.vesperwake.core.WorldSlot.THREE
+        val file=File(targetContext.filesDir,slot.basename)
+        check(!prefs.contains("active") && !file.exists()) { "Bell scenario requires fresh disposable app data" }
+        val air=com.shamelessabyss.vesperwake.core.Tile.LUMEN
+        val ground=com.shamelessabyss.vesperwake.core.Tile.EARTH
+        val moss=com.shamelessabyss.vesperwake.core.Tile.MOSS
+        val stone=com.shamelessabyss.vesperwake.core.Tile.STONE
+        fun extract(x:Int,y:Int,t:com.shamelessabyss.vesperwake.core.Tile,dx:Double,dy:Double) {
+            val target=com.shamelessabyss.vesperwake.core.ToolRay.Cell(x,y)
+            val count=world.requiredMiningTicks(t)
+            check(world.tile(x,y)==t && count>0)
+            repeat(count) { i ->
+                check(com.shamelessabyss.vesperwake.core.ToolRay.trace(world.x,world.y,dx,dy,1.0,world::tile).mine==target)
+                val got=world.workMine(x,y)
+                val expected=if(i+1==count) com.shamelessabyss.vesperwake.core.MineResult.MINED else com.shamelessabyss.vesperwake.core.MineResult.WORKING
+                check(got==expected); world.tick()
+            }
+            repeat(20){world.tick()}
+        }
+        repeat(20){world.tick()}
+        extract(0,10,moss,0.0,1.0)
+        for(y in 11..14) extract(0,y,ground,0.0,1.0)
+        repeat(2){check(world.craft(com.shamelessabyss.vesperwake.core.Recipe.PRESS_STONE))}
+        check(world.craftMossboundPick())
+        extract(0,15,air,0.0,1.0)
+        extract(1,15,stone,1.0,0.0); extract(2,15,stone,1.0,0.0)
+        check(world.place(2,15,air) && world.count(air)==0 && world.count(stone)==2)
+        java.nio.channels.FileChannel.open(file.toPath(),java.nio.file.StandardOpenOption.CREATE_NEW,
+            java.nio.file.StandardOpenOption.WRITE).use { channel ->
+            val bytes=java.nio.ByteBuffer.wrap(world.encode())
+            while(bytes.hasRemaining()) check(channel.write(bytes)>0)
+            channel.force(true)
+        }
+        check(decoded(slot.basename)?.world?.seed==8L && prefs.edit().putString("active",slot.name).commit())
+        checkpoint("bell-fixture-earned-lamp-on-real-terrain")
+    }
+    private fun pointTap(point:PointF) {
+        val now=SystemClock.uptimeMillis()
+        for(action in listOf(MotionEvent.ACTION_DOWN,MotionEvent.ACTION_UP)) {
+            val event=MotionEvent.obtain(now,SystemClock.uptimeMillis(),action,point.x,point.y,0)
+            event.source=InputDevice.SOURCE_TOUCHSCREEN
+            try { check(uiAutomation.injectInputEvent(event,true)) { "Guard tap could not be dispatched" } }
+            finally { event.recycle() }
+        }
+    }
+    private fun verifyBellRuntime() {
+        seedBellFixture()
+        launch(); button("Jump")
+        val field=descriptiveView("Vesperwake world")
+        val d=java.util.concurrent.atomic.AtomicReference<DrawnBell>()
+        runOnMainSync { field.setTag(R.id.vesper_bell_proof,d) }
+        try {
+            touch("Craft"); dialogAction("The Bell Below:")
+            val guard=button("Guard"); val use=button("Use")
+            val rect=fieldRect()
+            val tray=descriptiveView("Vesperwake inventory hotbar")
+            val loc=IntArray(2); runOnMainSync { tray.getLocationOnScreen(loc) }
+            val aimX=rect.left+rect.width()*.78f
+            val aimY=loc[1]-24f
+            TouchSession { uiAutomation.injectInputEvent(it,true) }.use { touch ->
+                touch.down(5,aimX,aimY)
+                touch.move(5 to (aimX+rect.width()*.16f to aimY))
+                witnessThumb(false,true,AtomicBoolean(false))
+                touch.down(17,use.x,use.y); touch.up(17); touch.up(5)
+            }
+            val pressed=mutableSetOf<Int>();val reflected=mutableSetOf<Int>()
+            val stop=SystemClock.uptimeMillis()+16_000
+            val forbidden=setOf(com.shamelessabyss.vesperwake.core.BellState.BLOCKED,
+                com.shamelessabyss.vesperwake.core.BellState.DODGED,com.shamelessabyss.vesperwake.core.BellState.HIT,
+                com.shamelessabyss.vesperwake.core.BellState.DORMANT,com.shamelessabyss.vesperwake.core.BellState.RETREATED)
+            while(SystemClock.uptimeMillis()<stop) {
+                val drawn=d.get()
+                if(drawn!=null) {
+                    val trial=drawn.trial
+                    check(trial.site==com.shamelessabyss.vesperwake.core.BellSite(1,15,2) && trial.focus==3 &&
+                        trial.state !in forbidden) { "Unexpected actual Bell state: $drawn" }
+                    when(trial.state) {
+                        com.shamelessabyss.vesperwake.core.BellState.TELLS ->
+                            if(trial.guardWindow && trial.remaining>=3 && pressed.add(trial.resonance)) {
+                                pointTap(guard)
+                                checkpoint("bell-native-guard-${trial.resonance}-remaining-${trial.remaining}")
+                            }
+                        com.shamelessabyss.vesperwake.core.BellState.STAGGERED -> reflected.add(trial.resonance)
+                        com.shamelessabyss.vesperwake.core.BellState.QUIET -> {
+                            check(trial.resonance==0 && pressed==setOf(3,2,1) && reflected==setOf(2,1))
+                            capture("genesis-bell-quiet.png")
+                            checkpoint("bell-quiet-all-three-touches-no-focus-loss")
+                            return
+                        }
+                        else -> Unit
+                    }
+                }
+                SystemClock.sleep(4)
+            }
+            error("No rendered Bell victory; drawn=${d.get()}, pressed=$pressed, reflected=$reflected")
+        } finally { runOnMainSync { field.setTag(R.id.vesper_bell_proof,null) } }
+    }
     override fun onStart() {
         val result=Bundle()
         val owner=targetContext.applicationContext as Application
         owner.registerActivityLifecycleCallbacks(observer)
         try {
+            if(scenario=="bell") {
+                verifyBellRuntime()
+                result.putString("stream","\nBELL_NATIVE_SMOKE_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
             if(scenario=="optionalInput") {
                 verifyOptionalInput()
                 result.putString("stream","\nOPTIONAL_INPUT_SMOKE_PASS\n")
@@ -606,6 +711,7 @@ class GenesisSmoke : Instrumentation() {
             finish(Activity.RESULT_OK,result)
         } catch(t:Throwable) {
             if(scenario=="slots") runCatching { capture("genesis-world-slots-failure.png") }
+            if(scenario=="bell") runCatching { capture("genesis-bell-failure.png") }
             if(scenario=="optionalInput") runCatching { capture("optional-input-failure.png") }
             result.putString("stream","\nGENESIS_SMOKE_FAIL: ${t.stackTraceToString()}\n")
             finish(Activity.RESULT_CANCELED,result)

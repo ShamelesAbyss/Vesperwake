@@ -70,7 +70,7 @@ jobs:
           profile: pixel_7
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot-save
           disable-animations: true
-          script: bash tools/smoke_android.sh && if [ "$VESPER_TEST_GEOMETRY" = compact ]; then bash tools/smoke_slots.sh && bash tools/smoke_optional_input.sh; fi
+          script: bash tools/smoke_android.sh && if [ "$VESPER_TEST_GEOMETRY" = compact ]; then bash tools/smoke_slots.sh && bash tools/smoke_optional_input.sh && bash tools/smoke_bell.sh; fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: vesperwake-emulator-evidence-${{ matrix.geometry }}
@@ -79,6 +79,9 @@ jobs:
             evidence/dual-stick.png
             evidence/optional-input-*.png
             evidence/optional-input.txt
+            evidence/real-bell.txt
+            evidence/real-bell-*.png
+            evidence/real-bell-logcat.txt
             evidence/world-slot.png
             evidence/world-slot.txt
           if-no-files-found: error
@@ -93,6 +96,9 @@ jobs:
             evidence/world-slot.txt
             evidence/optional-input-*.png
             evidence/optional-input.txt
+            evidence/real-bell.txt
+            evidence/real-bell-*.png
+            evidence/real-bell-logcat.txt
             evidence/optional-input-logcat.txt
             evidence/world-slot-failure.png
             evidence/world-slot-failure-log.txt

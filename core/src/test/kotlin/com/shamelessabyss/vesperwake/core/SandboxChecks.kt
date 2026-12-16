@@ -58,6 +58,9 @@ fun main() {
     checkMiningCapacity()
     checkReturnScaffold()
     checkFaultListening()
+    checkBellBelow()
+    checkMechanicsJournal()
+    checkNaturalBellBelow()
     checkWorldSlots()
     println("512 seeds passed deterministic terrain, boundaries, jump, mining, placement, replay and corruption checks")
 }
