@@ -322,6 +322,18 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit, privat
     @Volatile private var armedCamp:CampAction?=null
     @Volatile private var placedLampThisVisit=false
     private val frameTimes=FrameWindow()
+    private val drawTimes=FrameWindow()
+    private val thermals=VisualThermals()
+    private var quality=ThermalVisuals(CosmeticTier.FULL,ThermalReport.UNAVAILABLE,null)
+    private val power=context.getSystemService(android.os.PowerManager::class.java)
+    private val thermalPoll=object:Runnable {
+        override fun run() {
+            if(!active) return
+            val state=if(android.os.Build.VERSION.SDK_INT>=29) runCatching { power?.currentThermalStatus }.getOrNull() else null
+            quality=thermals.update(android.os.SystemClock.elapsedRealtime(),state)
+            postDelayed(this,1000)
+        }
+    }
     private val choreographer=Choreographer.getInstance()
     private val frameCallback=object:Choreographer.FrameCallback {
         override fun doFrame(frameTimeNanos:Long) {
@@ -431,24 +443,26 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit, privat
         return "$hint\n\n$direction\nTrailmarks are kept for this play session.$bearing"
     }
     fun diagnostics():String {
-        val power=context.getSystemService(android.os.PowerManager::class.java)
-        val thermal=if(android.os.Build.VERSION.SDK_INT>=29) power?.currentThermalStatus else null
+        val thermal=quality.rawStatus
         val refresh=display?.mode?.refreshRate
         val vkl=context.packageManager.systemAvailableFeatures.firstOrNull {
             it.name==android.content.pm.PackageManager.FEATURE_VULKAN_HARDWARE_LEVEL
         }?.version
         val tail=frameTimes.percentileMs(95)
+        val drawTail=drawTimes.percentileMs(95)
         return "Renderer: Android Canvas (accelerated: $isHardwareAccelerated)\n" +
             "Display refresh: ${refresh ?: "not reported"} Hz\n" +
-            "Thermal status: ${thermal ?: "not reported"}\n" +
+            "Thermal status: ${thermal ?: "not reported"}; ${quality.tier.name.lowercase()} cosmetic budget\n" +
             "Android-reported Vulkan level: ${vkl ?: "not reported"}\n" +
             "Frame callback intervals: ${frameTimes.samples} samples; p95 ${if(tail==250) "250+" else tail ?: "not sampled"} ms\n" +
-            "Callback pacing is not GPU execution or display presentation timing. No telemetry is sent."
+            "App redraw intervals: ${drawTimes.samples} samples; p95 ${if(drawTail==250) "250+" else drawTail ?: "not sampled"} ms\n" +
+            "Neither measurement is GPU execution or display presentation timing. No telemetry is sent."
     }
     fun resume() {
         if (active) return
         active = true
-        frameTimes.reset()
+        frameTimes.reset(); drawTimes.reset(); thermals.interruptSampling()
+        post(thermalPoll)
         choreographer.postFrameCallback(frameCallback)
         loop = thread.scheduleWithFixedDelay({ pulse() }, 0, 8, TimeUnit.MILLISECONDS)
         postInvalidateOnAnimation()
@@ -456,6 +470,7 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit, privat
     fun pause() {
         active = false
         choreographer.removeFrameCallback(frameCallback)
+        removeCallbacks(thermalPoll); thermals.interruptSampling()
         loop?.cancel(false); loop = null
         resetControl(); recipes.clear(); trailRequests.clear(); echoRequest.set(0)
         thread.execute { time = 0; save() }
@@ -745,7 +760,11 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit, privat
 
     override fun onDraw(c: Canvas) {
         super.onDraw(c)
-        if (active) postInvalidateOnAnimation()
+        if(active) {
+            drawTimes.frame(System.nanoTime())
+            val delay=quality.tier.redrawDelayMs
+            if(delay==0L) postInvalidateOnAnimation() else postInvalidateDelayed(delay)
+        }
         val p = latest ?: return
         if(skyBiome!=p.biome || sky==null) {
             skyBiome=p.biome
@@ -795,7 +814,7 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit, privat
             paint.color=0x668cbbde
             val h=max(1,height); val w=max(1,width)
             val shift=(p.clockTicks%1800).toInt()
-            repeat(48) { i ->
+            repeat(quality.tier.rain) { i ->
                 val rx=((i*109+shift*2)%w).toFloat()
                 val ry=((i*173+shift*11)%h).toFloat()
                 val tx=floor(cx+(rx-mx)/u).toInt()

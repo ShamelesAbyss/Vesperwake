@@ -1,0 +1,35 @@
+package com.shamelessabyss.vesperwake.core
+
+fun checkVisualThermals() {
+    val p=VisualThermals()
+    check(p.update(0,null)==ThermalVisuals(CosmeticTier.FULL,ThermalReport.UNAVAILABLE,null))
+    check(p.update(1000,2).tier==CosmeticTier.REDUCED)
+    check(p.update(1100,3).tier==CosmeticTier.REDUCED)
+    check(p.update(1200,6).tier==CosmeticTier.CRITICAL)
+    check(p.update(1300,7)==ThermalVisuals(CosmeticTier.CRITICAL,ThermalReport.UNAVAILABLE,null))
+    check(p.update(1299,0).report==ThermalReport.STALE_SAMPLE)
+    for(i in 2L..11L) check(p.update(i*1000,0).tier==CosmeticTier.CRITICAL)
+    check(p.update(12_000,0).tier==CosmeticTier.REDUCED)
+    for(i in 13L..27L) check(p.update(i*1000,0).tier==CosmeticTier.REDUCED)
+    check(p.update(28_000,0).tier==CosmeticTier.FULL)
+    check(p.update(30_000,5).tier==CosmeticTier.CRITICAL)
+    for(i in 31L..36L) check(p.update(i*1000,1).tier==CosmeticTier.CRITICAL)
+    p.interruptSampling()
+    check(p.update(37_000,1).tier==CosmeticTier.CRITICAL)
+    check(p.update(39_000,null).tier==CosmeticTier.CRITICAL)
+    check(p.update(60_000,0).tier==CosmeticTier.CRITICAL)
+    for(i in 61L..69L) check(p.update(i*1000,0).tier==CosmeticTier.CRITICAL)
+    check(p.update(70_000,0).tier==CosmeticTier.REDUCED)
+    check(p.update(70_010,4).tier==CosmeticTier.CRITICAL)
+    val loaded=Array(3) { Sandbox.begin(617) }
+    repeat(700) { step ->
+        val input=Input(move=step%3-1,jump=step%29==0)
+        loaded.forEachIndexed { index,world ->
+            val visual=VisualThermals().update(step.toLong(),index*2)
+            check(visual.tier==CosmeticTier.entries[index])
+            world.tick(input)
+        }
+    }
+    check(loaded.all { it.encode().contentEquals(loaded[0].encode()) })
+    println("Thermal limits: immediate degrade, controlled recovery, unknown status and identical gameplay replay passed")
+}
