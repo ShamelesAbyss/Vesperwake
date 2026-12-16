@@ -427,7 +427,7 @@ private data class Dig(val x:Int,val y:Int)
 private enum class CampAction { BUILD,REST,PILOT,PROSPECT,BELL }
 private data class CampRequest(val aim:MobileIntent,val action:CampAction,val generation:Long)
 private data class Look(val x:Float=0f,val y:Float=0f)
-private data class Frame(val area: Area, val left: Int, val top: Int, val cells: IntArray, val index:RasterIndex,
+private data class Frame(val area: Area, val left: Int, val top: Int, val cells: IntArray, val index:RasterIndex, val revealedOre:BooleanArray,
                          val x0: Double, val y0: Double, val x: Double, val y: Double,
                          val time: Long, val earth: Int, val lumen: Int, val moss: Int, val stone: Int, val saveNotice: String?,
                          val clockTicks: Long, val day: Double, val weather: Weather,
@@ -540,7 +540,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val form = Path()
     private val artwork = FieldArt()
     private var playerFacesLeft = false
-    private val caveLight=CaveLightWindow()
+    private val caveLight=CaveLightWindow(placedOnly=true)
     private var skyBiome:Biome?=null
     private val gleams=IntArray(9) { l -> (l*17 shl 24) or 0x9b5ce9 }
     private var sky: Shader? = null
@@ -865,6 +865,14 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         }
         val rasterIndex=if(previous?.cells===raster) previous.index else RasterIndex.build(raster,a.cols,a.rows)
         val lit=caveLight.sample(g,left,top,a.cols,a.rows)
+        val oreVisible=if(raster === previous?.cells && lit === previous.lights) previous.revealedOre else {
+            BooleanArray(raster.size).also { visible ->
+                for (ore in 0 until rasterIndex.oreCount) {
+                    val i=rasterIndex.oreIndex(ore)
+                    visible[i]=OreVisibility.glyph(g,lit,left+i%a.cols,top+i/a.cols)
+                }
+            }
+        }
         val sx=floor(g.x).toInt(); val sy=floor(g.y).toInt()
         if(surveyTerrain!=g.terrainEpoch || ((surveyX!=sx || surveyY!=sy) && g.clockTicks-surveyTick>=12)) {
             surveyLine=g.surveyLine(sx,sy)
@@ -884,7 +892,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         }
         val mood=Moonwake.from(phase,weather)
         if(mood!=lastScore) { lastScore=mood; post { score(mood) } }
-        latest = Frame(a,left,top,raster,rasterIndex,x0,y0,g.x,g.y,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,phase,weather,animals,reach,g.ownsMossboundPick,dig,
+        latest = Frame(a,left,top,raster,rasterIndex,oreVisible,x0,y0,g.x,g.y,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,phase,weather,animals,reach,g.ownsMossboundPick,dig,
             if(required>0) g.miningProgress.toFloat()/required else 0f,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,g.currentSurveyStep(),trailSnapshot,if(trailSnapshot.isEmpty()) null else trailmarks.route(g),surveyLine,camps,echoMark,camera,landmark,moths,strataWindow.sample(g,left,a.cols),twoLights.page,mineNotice,seamFace,bellBelow.view.takeIf { bellBelow.active || g.clockTicks<bellNoticeUntil })
     }
     fun applyProfile(profile:ControlProfile) {
@@ -1036,7 +1044,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         skyline.draw(c,width,height,if(p.biome==Biome.LANTERNFEN) BiomeSkyline.LANTERNFEN else BiomeSkyline.VITRIAL_STEPPE)
         p.strata?.let { strataPainter.draw(c,it,mx+(p.left-cx).toFloat()*u,my-cy.toFloat()*u,u) }
         for(i in p.cells.indices) {
-            val tile=p.cells[i]
+            val actual=p.cells[i]
+            val tile=if(actual==Tile.LUMEN.ordinal && !p.revealedOre[i]) Tile.STONE.ordinal else actual
             val wx=p.left+i%p.area.cols; val wy=p.top+i/p.area.cols
             val intensity=p.lights?.at(wx,wy) ?: 0
             val tx=mx+(p.left+i%p.area.cols-cx).toFloat()*u
@@ -1076,6 +1085,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         // Fluorescent veins mark actual sources, while propagation is from the simulation snapshot.
         for(vein in 0 until p.index.oreCount) {
             val i=p.index.oreIndex(vein)
+            if(!p.revealedOre[i]) continue
             val tx=mx+(p.left+i%p.area.cols+.5-cx).toFloat()*u
             val ty=my+(p.top+i/p.area.cols+.5-cy).toFloat()*u
             c.save(); c.translate(tx,ty); c.scale(u,u)
@@ -1285,3 +1295,4 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     }
     override fun performClick(): Boolean { super.performClick(); return true }
 }
+
