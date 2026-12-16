@@ -57,7 +57,8 @@ class MainActivity : Activity() {
                 val pack=FieldPack.read(PackSnapshot(stock.earth,stock.moss,stock.stone,stock.lumen,stock.pick,glyph))
                 val body=ScrollView(builder.context).apply { addView(FieldPackContents(builder.context,pack)) }
                 builder.setTitle(FieldPack.TITLE).setView(body).setNegativeButton("Close",null)
-                    .setPositiveButton("Workshop") { _,_-> showPanel(Panel.WORKSHOP) }
+                    .setNeutralButton("Equip from pack") { origin,_-> if(ownsModal(origin)) showPackEquip() }
+                    .setPositiveButton("Workshop") { origin,_-> if(ownsModal(origin)) showPanel(Panel.WORKSHOP) }
             }
             Panel.WORKSHOP -> {
                 field.resetControl()
@@ -154,6 +155,26 @@ class MainActivity : Activity() {
             }
         }
     }
+    /** A confirmed mode change only; no inventory or world mutation. */
+    private fun showPackEquip() {
+        val owner=field
+        val chooser=packEquipDialog(
+            this,
+            QuickUseChoices.options(owner.mode,stock.earth,stock.moss,stock.stone,stock.lumen),
+            stock.pick,
+            owns={ origin -> owner===field && ownsModal(origin) },
+            equip={ tile ->
+                selectTool(tile)
+                showPanel(Panel.BACKPACK)
+            },
+            cancel={ showPanel(Panel.BACKPACK) }
+        )
+        dialog?.setOnDismissListener(null); dialog?.dismiss()
+        // Recreate returns to the Pack, not to a partly confirmed chooser.
+        presentModal(chooser,Panel.BACKPACK)
+        chooser.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled=false
+    }
+
     private fun presentModal(window:AlertDialog,next:Panel) {
         field.setMenuOpen(true)
         panel=next; dialog=window

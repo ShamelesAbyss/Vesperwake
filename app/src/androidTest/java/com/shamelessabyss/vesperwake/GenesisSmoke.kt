@@ -852,6 +852,73 @@ class GenesisSmoke : Instrumentation() {
             checkpoint("read-only-blueprint-held-world-clock-through-native-entry")
         } finally { MenuClockProbe.detach(proof) }
     }
+    private fun verifyPackEquip() {
+        val proof=java.util.concurrent.atomic.AtomicReference<MenuClockObservation>()
+        MenuClockProbe.attach(proof)
+        try {
+            launch(); button("Jump"); waitForStableDock()
+            descriptiveView("Moss, 0 available")
+            fun exact(label:String):AccessibilityNodeInfo {
+                repeat(60) {
+                    val top=uiAutomation.rootInActiveWindow
+                    val nodes=ArrayDeque<AccessibilityNodeInfo>()
+                    if(top?.packageName?.toString()==targetContext.packageName) nodes.add(top)
+                    var count=0
+                    while(nodes.isNotEmpty() && count++<512) {
+                        val node=nodes.removeFirst()
+                        if(node.isVisibleToUser && node.text?.toString()?.equals(label,ignoreCase=true)==true) return node
+                        for(i in 0 until node.childCount.coerceAtMost(64)) node.getChild(i)?.let { nodes.add(it) }
+                    }
+                    SystemClock.sleep(100L)
+                }
+                error("No visible exact Equip control: $label")
+            }
+            fun tapExact(label:String) {
+                val node=exact(label)
+                val bounds=Rect(); node.getBoundsInScreen(bounds)
+                check(node.isEnabled && !bounds.isEmpty)
+                pointTap(PointF(bounds.exactCenterX(),bounds.exactCenterY()))
+            }
+            touch("Craft"); target("Fieldwork")
+            val timeout=SystemClock.uptimeMillis()+5_000L
+            while(proof.get()?.paused!=true && SystemClock.uptimeMillis()<timeout) SystemClock.sleep(40L)
+            val frozen=checkNotNull(proof.get())
+            check(frozen.paused)
+            fun unchanged(phase:String) {
+                val current=checkNotNull(proof.get())
+                check(current.paused && current.tick==frozen.tick && current.modalRevision==frozen.modalRevision) {
+                    "$phase released or advanced the modal worker: $current vs $frozen"
+                }
+            }
+            tapExact("Field Pack"); target("Survey stock")
+            fun stageMoss() {
+                tapExact("Equip from pack")
+                exact("Mine · Field pick · Current")
+                check(!exact("Equip").isEnabled)
+                tapExact("Moss · 0 available")
+                repeat(30) {
+                    if(exact("Equip").isEnabled) return
+                    SystemClock.sleep(35L)
+                }
+                error("Native selection did not enable Equip")
+            }
+            stageMoss(); unchanged("staged first selection")
+            tapExact("Cancel"); target("Survey stock"); unchanged("cancelled selection")
+            stageMoss(); unchanged("staged second selection")
+            tapExact("Equip"); target("Survey stock"); unchanged("explicit selection")
+            tapExact("Equip from pack")
+            exact("Moss · 0 available · Current"); check(!exact("Equip").isEnabled)
+            tapExact("Cancel"); target("Survey stock"); unchanged("selected mode inspected")
+            dismissDialog("Field Pack","Jump")
+            val moss=descriptiveView("Moss, 0 available, selected")
+            runOnMainSync { check(moss.isSelected) }
+            requireRendered("modal input did not reach gameplay") {
+                it[4]>frozen.tick && it[6]==0.0 && it[7]==0.0 && it[8]==0.0
+            }
+            checkpoint("native-pack-equip-cancel-and-explicit-moss-selection-kept-modal-input-neutral")
+        } finally { MenuClockProbe.detach(proof) }
+    }
+
     private fun verifyPackQuietAndThumbs() {
         val proof=java.util.concurrent.atomic.AtomicReference<MenuClockObservation>()
         MenuClockProbe.attach(proof)
@@ -1004,6 +1071,11 @@ class GenesisSmoke : Instrumentation() {
                 result.putString("stream","\nSTEPPE_TUFT_PIXEL_PROOF_PASS\n")
                 finish(Activity.RESULT_OK,result); return
             }
+            if(scenario=="packEquip") {
+                verifyPackEquip()
+                result.putString("stream","\nPACK_EQUIP_SMOKE_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
             if(scenario=="workshopReadyFilter") {
                 launch()
                 runOnMainSync { verifyWorkshopReadyFilterForSmoke(checkNotNull(resumed)) }
@@ -1076,6 +1148,11 @@ class GenesisSmoke : Instrumentation() {
             if(scenario=="optionalInput") {
                 verifyOptionalInput()
                 result.putString("stream","\nOPTIONAL_INPUT_SMOKE_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="windwardApron") {
+                qualifyWindwardApronNative()
+                result.putString("stream","\nWINDWARD_APRON_NATIVE_SMOKE_PASS\n")
                 finish(Activity.RESULT_OK,result); return
             }
             if(scenario=="bedline") {

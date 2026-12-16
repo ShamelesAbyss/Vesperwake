@@ -13,6 +13,13 @@ internal class SteppeSplinterPainter {
             moveTo(-.31f*lean,0f); lineTo(.31f*lean,0f); lineTo(.29f*lean,-.13f); lineTo(.11f*lean,-.13f)
             lineTo(.21f*lean,top); lineTo(-.055f*lean,-.19f); lineTo(-.17f*lean,-.28f)
             lineTo(-.18f*lean,-.08f); close()
+            // Wind-polished apron, flattened against this same exposed ground cell.
+            // Reuses matte fill: no new shine, hit target, path draw, or ore semantics.
+            moveTo(-.49f*lean,-.008f)
+            lineTo(-.245f*lean,-.008f)
+            lineTo(-.303f*lean,-.093f)
+            lineTo(-.366f*lean,-.115f)
+            close()
         }
     }
     private val veins=Array(4){i ->
@@ -25,7 +32,7 @@ internal class SteppeSplinterPainter {
     }
     private val ink=Paint(Paint.ANTI_ALIAS_FLAG).apply {strokeCap=Paint.Cap.ROUND;strokeJoin=Paint.Join.ROUND}
     fun draw(canvas:Canvas,variant:Int,x:Float,y:Float,tile:Float) {
-        if(variant !in 0..3 || !x.isFinite() || !y.isFinite() || !tile.isFinite() || tile<14f) return
+        if(variant !in 0..3 || !x.isFinite() || !y.isFinite() || !tile.isFinite() || tile !in 14f..256f) return
         val mark=canvas.save()
         try {
             canvas.translate(x+tile*.5f,y)
@@ -40,3 +47,4 @@ internal class SteppeSplinterPainter {
         } finally {canvas.restoreToCount(mark)}
     }
 }
+

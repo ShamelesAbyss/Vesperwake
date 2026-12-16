@@ -63,6 +63,7 @@ fun main() {
     checkPilotCut()
     checkMiningCapacity()
     checkDualCapacityRecovery()
+    checkQuickUseChoices()
     checkRasterIndex()
     checkLongReplay()
     checkReturnScaffold()

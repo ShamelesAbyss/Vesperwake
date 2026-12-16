@@ -5,7 +5,9 @@ This guide describes the Fieldwork development branch, not a published APK.
 1. **Check what you're carrying.** Tap **Craft → Field Pack** or hold a
    hotbar item. A short tap selects the tool or material instead. The pack
    shows your carried materials and pick separately; looking around in it
-   never spends stock. There is no drag-and-drop bag or gear grid yet.
+   never spends stock. **Equip from pack** lets you choose Mine or ready
+   a building material. Choose a row, then press **Equip** to confirm.
+   There is no drag-and-drop bag or gear grid yet.
 2. **Earn your first Stone.** Choose the pick, aim at exposed Earth, and
    hold **Use** until the block breaks. Earn two Earth, then open
    **Field Pack → Workshop** and choose **Press Stone**. Two Earth make one
