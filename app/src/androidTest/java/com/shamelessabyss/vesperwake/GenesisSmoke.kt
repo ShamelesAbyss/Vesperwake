@@ -26,9 +26,11 @@ import java.util.concurrent.atomic.AtomicBoolean
 /** Test APK only: real touches at focused View bounds, visible dialog semantics, and on-disk save. */
 class GenesisSmoke : Instrumentation() {
     private var geometry="compact"
+    private var scenario="default"
     override fun onCreate(arguments:Bundle?) {
         super.onCreate(arguments)
         geometry=arguments?.getString("geometry") ?: "compact"
+        scenario=arguments?.getString("scenario") ?: "default"
         start()
     }
     private fun checkpoint(text:String) {
@@ -62,7 +64,7 @@ class GenesisSmoke : Instrumentation() {
         var steps=0
         while(queue.isNotEmpty() && steps++<512) {
             val n=queue.removeFirst()
-            if(n.isVisibleToUser && n.text?.toString()?.contains(text)==true) return n
+            if(n.isVisibleToUser && n.text?.toString()?.contains(text,ignoreCase=true)==true) return n
             for(i in 0 until n.childCount.coerceAtMost(64)) n.getChild(i)?.let { queue.add(it) }
         }
         return null
@@ -243,11 +245,132 @@ class GenesisSmoke : Instrumentation() {
         check(down && up) { "Could not inject Back while dialog was visible: $marker" }
         button(restored)
     }
+    private data class SavedSlot(val bytes:ByteArray,val world:Sandbox)
+    private fun decoded(fileName:String):SavedSlot? = runCatching {
+        val file=File(targetContext.filesDir,fileName)
+        require(file.length() in 1L..Sandbox.MAX_SAVE_LENGTH.toLong())
+        val data=file.readBytes()
+        SavedSlot(data,Sandbox.decode(data))
+    }.getOrNull()
+    private fun awaitSlot(fileName:String,why:String,passed:(Sandbox)->Boolean):SavedSlot {
+        repeat(85) {
+            val current=decoded(fileName)
+            if(current!=null && passed(current.world)) return current
+            SystemClock.sleep(120)
+        }
+        error("No valid $why in $fileName")
+    }
+    private fun dialogAction(label:String) {
+        var item:AccessibilityNodeInfo?=target(label)
+        repeat(4) {
+            val n=item ?: error("No actionable dialog row: $label")
+            if(n.isVisibleToUser && n.isEnabled && n.isClickable) {
+                if(n.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return
+                val bounds=Rect(); n.getBoundsInScreen(bounds)
+                check(!bounds.isEmpty) { "Dialog row became invisible: $label" }
+                val now=SystemClock.uptimeMillis()
+                for(action in listOf(MotionEvent.ACTION_DOWN,MotionEvent.ACTION_UP)) {
+                    val event=MotionEvent.obtain(now,SystemClock.uptimeMillis(),action,bounds.exactCenterX(),bounds.exactCenterY(),0)
+                    event.source=InputDevice.SOURCE_TOUCHSCREEN
+                    try { check(uiAutomation.injectInputEvent(event,true)) { "Dialog row touch rejected: $label" } }
+                    finally { event.recycle() }
+                }
+                return
+            }
+            item=n.parent
+        }
+        error("No actionable dialog row: $label")
+    }
+    private fun enterSignedSeed(seed:Long) {
+        repeat(60) {
+            val nodes=ArrayDeque<AccessibilityNodeInfo>()
+            val root=uiAutomation.rootInActiveWindow
+            if(root?.packageName?.toString()==targetContext.packageName) nodes.add(root)
+            var visited=0
+            while(nodes.isNotEmpty() && visited++<256) {
+                val n=nodes.removeFirst()
+                if(n.isVisibleToUser && n.isEditable &&
+                    n.contentDescription?.toString()=="World seed, signed 64-bit integer") {
+                    val args=Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,seed.toString()) }
+                    check(n.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,args)) { "Signed seed editor rejected the value" }
+                    return
+                }
+                for(i in 0 until n.childCount.coerceAtMost(40)) n.getChild(i)?.let { nodes.add(it) }
+            }
+            SystemClock.sleep(150)
+        }
+        error("No visible signed seed editor")
+    }
+    private fun switchObserved(previous:Activity,flag:String) {
+        val preferences=targetContext.getSharedPreferences("vesper_worlds_v1",Context.MODE_PRIVATE)
+        repeat(90) {
+            val shown=resumed
+            if(shown!=null && shown!==previous && preferences.getString("active",null)==flag) {
+                button("Jump")
+                return
+            }
+            SystemClock.sleep(150)
+        }
+        error("No native Activity recreation into slot $flag")
+    }
+    private fun worlds() {
+        touch("Survey"); target("A Light to Come Back To")
+        dialogAction("Manage"); target("Session trailmarks")
+        dialogAction("Worlds"); target("Expeditions")
+        // Do not mistake the loading dialog, which has the same title, for the ready list.
+        target("Original world")
+    }
+    private fun verifyWorldSlots() {
+        val original="vesperwake-world-v1.bin"
+        val second="vesperwake-world-slot-1.bin"
+        val chosen=-237_019L
+        check(!File(targetContext.filesDir,second).exists()) { "World 1 scenario needs fresh app data" }
+        launch(); button("Jump"); dualThumbWalk()
+        runOnMainSync { checkNotNull(resumed).moveTaskToBack(true) }
+        val baseline=awaitSlot(original,"original after actual movement") { it.x-Sandbox.begin(it.seed).x > .65 }
+        check(baseline.world.seed!=chosen)
+        checkpoint("slot-original-decoded")
+        launch(); worlds()
+        target("Original world · seed ${baseline.world.seed} · active")
+        val old=checkNotNull(resumed)
+        dialogAction("World 1 · empty"); target("Start World 1"); enterSignedSeed(chosen); dialogAction("Create")
+        switchObserved(old,"ONE")
+        val fresh=awaitSlot(second,"chosen signed world") { it.seed==chosen }
+        check(fresh.world.x==Sandbox.begin(chosen).x)
+        worlds(); target("World 1 · seed $chosen · active"); dismissDialog("Expeditions","Survey")
+        val parked=awaitSlot(original,"parked original after switch") {
+            it.seed==baseline.world.seed && it.x==baseline.world.x
+        }
+        checkpoint("slot-new-signed-seed-decoded")
+        dualThumbWalk()
+        runOnMainSync { checkNotNull(resumed).moveTaskToBack(true) }
+        val moved=awaitSlot(second,"second world after actual movement") { it.seed==chosen && it.x-fresh.world.x > .65 }
+        check(decoded(original)?.bytes?.contentEquals(parked.bytes)==true) { "Second world changed original save bytes" }
+        checkpoint("slot-independent-movement-original-byte-identical")
+        launch(); worlds(); target("World 1 · seed $chosen · active")
+        val one=checkNotNull(resumed)
+        dialogAction("Original world · seed ${parked.world.seed}")
+        switchObserved(one,"LEGACY")
+        val retained=awaitSlot(second,"retained World 1") { it.seed==chosen && it.x==moved.world.x }
+        check(retained.world.x!=fresh.world.x)
+        worlds()
+        target("Original world · seed ${parked.world.seed} · active")
+        target("World 1 · seed $chosen")
+        check(decoded(original)?.world?.seed==parked.world.seed && decoded(original)?.world?.x==parked.world.x)
+        capture("genesis-world-slots.png")
+        checkpoint("slot-switch-back-both-saves-verified")
+    }
     override fun onStart() {
         val result=Bundle()
         val owner=targetContext.applicationContext as Application
         owner.registerActivityLifecycleCallbacks(observer)
         try {
+            if(scenario=="slots") {
+                verifyWorldSlots()
+                result.putString("stream","\nWORLD_SLOTS_SMOKE_PASS: signed seed, separate movement, switch back and preserved original bytes\n")
+                finish(Activity.RESULT_OK,result)
+                return
+            }
             checkpoint("launch-request")
             launch()
             checkpoint("activity-resumed")
@@ -308,6 +431,7 @@ class GenesisSmoke : Instrumentation() {
             result.putString("stream","\nGENESIS_SMOKE_PASS: actual two-thumb move and aim, crafting and survey dialogs, diagnostics, sound preference, screenshot, local save and Activity reopen\n")
             finish(Activity.RESULT_OK,result)
         } catch(t:Throwable) {
+            if(scenario=="slots") runCatching { capture("genesis-world-slots-failure.png") }
             result.putString("stream","\nGENESIS_SMOKE_FAIL: ${t.stackTraceToString()}\n")
             finish(Activity.RESULT_CANCELED,result)
         } finally { owner.unregisterActivityLifecycleCallbacks(observer) }

@@ -1,0 +1,7 @@
+# Independent expeditions
+
+**Survey → Manage → Worlds** shows the original world plus three new slots. The original keeps its exact legacy filename and is never re-seeded. A new slot accepts an exact signed 64-bit decimal seed or a random seed you can view and copy. Earth/stone edits, player position, inventory, and the world clock remain independent.
+
+World file names are fixed and do not come from editable text. One shared simulation and storage lane serializes loads and saves. A Field holds its own immutable slot and never writes to whichever slot happens to be highlighted later. New creation syncs and reads back an exclusively created stage file, then creates the primary exclusively. It syncs and decodes the new primary before retiring the stage or activating the slot. Android prohibits app-private hard links; there is no link, overwrite, or fallback rename. A crash during the copy can leave a partial primary and valid stage; they remain preserved and cannot be silently replaced. If both complete copies exist after interruption, the slot opens read-only. This is not a guarantee against sudden power loss.
+
+Host qualification covers exact signed limits, v1–v3 decoding, creation of three independent files, no-replace output and preservation of original and damaged bytes. App and instrumentation compiled separately against Android API 35. Android filesystem placement and the full native slot-picker interaction still need hosted or physical validation.
