@@ -57,6 +57,7 @@ fun main() {
     checkCaveStrata()
     checkTwoLights()
     checkNaturalEconomy()
+    checkStarterLumen()
     checkPilotCut()
     checkMiningCapacity()
     checkRasterIndex()

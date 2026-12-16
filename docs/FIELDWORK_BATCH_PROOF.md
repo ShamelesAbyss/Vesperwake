@@ -31,3 +31,12 @@ oversubscribed order without changing bytes, crafts exactly two Stone, and
 restores those counts with an unchanged terrain edit ledger. The parallel
 Android probe requires an actual Set max and Craft ×2 tap sequence before
 checking live counts and the save. It compiles but has not run on a device.
+
+## First Lumen is earned, not bootstrapped by Kindle
+
+A separate bounded fixture uses only the starter pick and the real ToolRay.
+Seeds 0, 8 and 9 produced natural Lumen after six aimed digs; seed -19
+after ten. Six other controlled seeds had no Lumen in the sampled starting
+column and stopped at the configured bound. All ten replayed identically.
+Static ore and physically legal mining are separate observations. This is
+not a claim about overall ore rates, every world, or a safe return route.
