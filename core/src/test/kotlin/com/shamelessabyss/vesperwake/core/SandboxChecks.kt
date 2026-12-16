@@ -68,6 +68,8 @@ fun main() {
     checkPlacementStatus()
     checkFirstShiftGuide()
     checkFirstLightRoute()
+    checkMaterialInspection()
+    checkEarnedInspectionStock()
     checkWorldCreationReceipts()
     StarterRouteChecks.run().forEach(::println)
     checkRasterIndex()

@@ -47,6 +47,7 @@ class MainActivity : Activity() {
         val themed=next==Panel.BACKPACK || next==Panel.WORKSHOP || next==Panel.BLUEPRINT
         val builder=if(themed) AlertDialog.Builder(this,R.style.VesperFieldworkDialog)
             else AlertDialog.Builder(this)
+        var packSource:AlertDialog?=null
         var workshopSource:AlertDialog?=null
         when(next) {
             Panel.BACKPACK -> {
@@ -57,7 +58,15 @@ class MainActivity : Activity() {
                 }
                 val pack=FieldPack.read(PackSnapshot(stock.earth,stock.moss,stock.stone,stock.lumen,stock.pick,glyph))
                 val tracked=trackedRecipe?.let { RecipeTracker.read(backpackCatalog(),it) }
-                val body=ScrollView(builder.context).apply { addView(FieldPackContents(builder.context,pack,tracked)) }
+                val owner=field
+                val body=ScrollView(builder.context).apply {
+                    addView(FieldPackContents(builder.context,pack,tracked) {
+                        val source=packSource
+                        if(source!=null && owner===field && ownsModal(source)) {
+                            showMaterialIndex(owner,owner.materialCards())
+                        }
+                    })
+                }
                 builder.setTitle(FieldPack.TITLE).setView(body).setNegativeButton("Close",null)
                     .setNeutralButton("Equip from pack") { origin,_-> if(ownsModal(origin)) showPackEquip() }
                     .setPositiveButton("Workshop") { origin,_-> if(ownsModal(origin)) showPanel(Panel.WORKSHOP) }
@@ -155,6 +164,7 @@ class MainActivity : Activity() {
             }
         }
         val window=builder.create()
+        if(next==Panel.BACKPACK) packSource=window
         if(next==Panel.WORKSHOP) workshopSource=window
         presentModal(window,next)
         if(themed && dialog===window && window.isShowing) FieldworkSkin.decorateShown(window)
@@ -165,6 +175,44 @@ class MainActivity : Activity() {
         }
     }
     private fun backpackCatalog()=BackpackCatalog.fromStock(stock.earth,stock.moss,stock.stone,stock.lumen,stock.pick)
+
+    private fun showMaterialIndex(owner:Field,cards:List<MaterialInspection.Card>?) {
+        val builder=AlertDialog.Builder(this,R.style.VesperFieldworkDialog).setTitle("Material index")
+            .setNegativeButton("Close",null)
+            .setPositiveButton("Return to Field Pack") { origin,_->
+                if(owner===field && ownsModal(origin)) showPanel(Panel.BACKPACK)
+            }
+        if(cards==null) {
+            builder.setMessage("The field is not ready yet. Inspect again once the world is visible.")
+        } else {
+            val labels=cards.map { card ->
+                "${inspectionMaterialName(card.tile)} · ${card.count} carried"+if(card.selected) " · Selected" else ""
+            }.toTypedArray()
+            builder.setItems(labels) { origin,index ->
+                if(owner===field && ownsModal(origin)) {
+                    cards.getOrNull(index)?.let { showMaterialDetails(owner,cards,it) }
+                }
+            }
+        }
+        presentPackInspection(builder.create())
+    }
+
+    private fun showMaterialDetails(owner:Field,cards:List<MaterialInspection.Card>,card:MaterialInspection.Card) {
+        val builder=AlertDialog.Builder(this,R.style.VesperFieldworkDialog).setTitle("Material details")
+        builder.setView(materialInspectionContents(builder.context,card))
+            .setNegativeButton("Close",null)
+            .setPositiveButton("Back to materials") { origin,_->
+                if(owner===field && ownsModal(origin)) showMaterialIndex(owner,cards)
+            }
+        presentPackInspection(builder.create())
+    }
+
+    private fun presentPackInspection(next:AlertDialog) {
+        // Stay in the same pause gate; reopening after recreation drops the inspection snapshot.
+        dialog?.setOnDismissListener(null); dialog?.dismiss()
+        presentModal(next,Panel.BACKPACK)
+        if(ownsModal(next)) FieldworkSkin.decorateShown(next)
+    }
 
     private fun showRecipeTracking() {
         val owner=field
@@ -886,6 +934,14 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         announceForAccessibility(help); Toast.makeText(context,help,Toast.LENGTH_SHORT).show()
     }
     fun requestEcho() { echoRequest.set(1) }
+    fun materialCards():List<MaterialInspection.Card>? {
+        val frame=latest ?: return null
+        val stock=BackpackCatalog.fromStock(frame.earth,frame.moss,frame.stone,frame.lumen,frame.upgraded)
+        return listOf(Tile.EARTH,Tile.MOSS,Tile.STONE,Tile.LUMEN).mapNotNull {
+            MaterialInspection.read(stock,it,frame.guideMode)
+        }
+    }
+
     fun firstFieldShift():FirstShiftNote {
         val frame=latest ?: return FirstShiftNote(JournalPage(FIRST_SHIFT_TITLE,
             "The field is not ready yet.", "You can open this optional note again once the world is visible."),

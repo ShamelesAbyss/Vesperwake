@@ -62,4 +62,12 @@ if ! timeout 150s adb -s "$serial" shell am instrument -w -r -e scenario staleFi
     adb -s "$serial" logcat -d -t 1000 > evidence/field-pack/stale-field-route-seed-logcat.txt || true
     exit 1
 fi
+# Inspect clean zero-stock entries and recipe math in the native Field Pack.
+adb -s "$serial" shell pm clear "$pkg" | grep -Fx Success
+if ! timeout 150s adb -s "$serial" shell am instrument -w -r -e scenario materialInspection -e geometry compact "$pkg.test/$pkg.GenesisSmoke" | tee evidence/field-pack/material-inspection.txt \
+    || ! grep -Fxq MATERIAL_INSPECTION_SMOKE_PASS evidence/field-pack/material-inspection.txt \
+    || ! grep -Fq 'INSTRUMENTATION_CODE: -1' evidence/field-pack/material-inspection.txt; then
+    adb -s "$serial" logcat -d -t 1000 > evidence/field-pack/material-inspection-logcat.txt || true
+    exit 1
+fi
 sha256sum evidence/field-pack/field-pack.png evidence/field-pack/workshop.png evidence/field-pack/earned-craft.png > evidence/field-pack/SHA256SUMS.txt

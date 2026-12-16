@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
+import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.view.ViewCompat
@@ -13,8 +14,9 @@ import com.shamelessabyss.vesperwake.core.RecipeTracker
 import com.shamelessabyss.vesperwake.core.FieldPack
 import com.shamelessabyss.vesperwake.core.HotbarGlyph
 
-/** Read-only contents for the modal owner. No click, quantity mutation, routing or capacity claims. */
-internal class FieldPackContents(context:Context,pack:FieldPack,tracked:RecipeTracker.View?=null):LinearLayout(context) {
+/** Read-only stock rows. The sole body action asks the modal owner to open the inspector. */
+internal class FieldPackContents(context:Context,pack:FieldPack,tracked:RecipeTracker.View?=null,
+                                 onInspect:(()->Unit)?=null):LinearLayout(context) {
     private val painter=HotbarGlyphPainter()
     private val ink=0xfff2e9f8.toInt()
     private val soft=0xffd5c3e5.toInt()
@@ -25,6 +27,12 @@ internal class FieldPackContents(context:Context,pack:FieldPack,tracked:RecipeTr
         setPadding(dp(14),dp(4),dp(14),dp(12))
         if(tracked!=null) trackedRecipe(tracked)
         section(FieldPack.MATERIALS)
+        if(onInspect!=null) addView(Button(context).apply {
+            text="Inspect materials"
+            isAllCaps=false
+            FieldworkSkin.craftButton(this)
+            setOnClickListener { onInspect() }
+        })
         if(pack.materials.isEmpty()) addView(label(FieldPack.EMPTY,14f,soft))
         for(item in pack.materials) addView(row(item.glyph,item.count.toString(),item.note,item.spoken,item.selected))
         section(FieldPack.TOOLS)

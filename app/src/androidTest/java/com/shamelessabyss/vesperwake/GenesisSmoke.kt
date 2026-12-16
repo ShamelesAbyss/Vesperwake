@@ -1171,6 +1171,58 @@ class GenesisSmoke : Instrumentation() {
         } finally { MenuClockProbe.detach(proof) }
     }
 
+    private fun verifyMaterialInspection() {
+        val proof=java.util.concurrent.atomic.AtomicReference<MenuClockObservation>()
+        MenuClockProbe.attach(proof)
+        try {
+            launch(); button("Jump"); waitForStableDock()
+            for(name in listOf("Earth","Moss","Stone","Lumen")) descriptiveView("$name, 0 available")
+            touch("Craft"); target("Fieldwork")
+            val limit=SystemClock.uptimeMillis()+5_000L
+            while(proof.get()?.paused!=true && SystemClock.uptimeMillis()<limit) SystemClock.sleep(40L)
+            val frozen=checkNotNull(proof.get())
+            check(frozen.paused)
+            fun remainsPaused(message:String) {
+                val now=checkNotNull(proof.get())
+                check(now.paused && now.tick==frozen.tick && now.modalRevision==frozen.modalRevision) {
+                    "$message changed the modal clock: $now vs $frozen"
+                }
+            }
+            dialogAction("Field Pack"); target("Survey stock")
+            dialogAction("Inspect materials"); target("Material index")
+            for(name in listOf("Earth","Moss","Stone","Lumen")) target("$name · 0 carried")
+            dialogAction("Lumen · 0 carried")
+            target("Material details"); target("0 carried")
+            target("Inspecting does not select, reserve, or spend stock.")
+            target("Kindle Lumen")
+            target("Missing ingredients.")
+            target("Uses 1 Lumen per craft.")
+            target("Produces 2 Lumen per craft.")
+            target("Net +1 Lumen.")
+            target("One carried Lumen is required to start")
+            check(find("Craft Kindle Lumen")==null && find("Equip from pack")==null)
+            remainsPaused("Material details")
+            dialogAction("Back to materials"); target("Material index")
+            remainsPaused("Back to materials")
+            dialogAction("Return to Field Pack"); target("Survey stock")
+            target("No materials carried")
+            remainsPaused("Return to Field Pack")
+            dismissDialog("Field Pack","Jump")
+            val deadline=SystemClock.uptimeMillis()+5_000L
+            while(proof.get()?.let { !it.paused && it.modalRevision>frozen.modalRevision && it.firstResumeAfter>=0 }!=true &&
+                SystemClock.uptimeMillis()<deadline) SystemClock.sleep(40L)
+            val resumedClock=checkNotNull(proof.get())
+            check(!resumedClock.paused && resumedClock.modalRevision>frozen.modalRevision &&
+                resumedClock.firstResumeBefore==frozen.tick && resumedClock.firstResumeAfter==frozen.tick+1L)
+            for(name in listOf("Earth","Moss","Stone","Lumen")) {
+                val cell=descriptiveView("$name, 0 available")
+                runOnMainSync { check(!cell.isSelected) }
+            }
+            requireRendered("material inspector left controls neutral"){it[6]==0.0 && it[7]==0.0 && it[8]==0.0}
+            checkpoint("native-material-index-and-lumen-net-read-only-through-one-modal-revision")
+        } finally { MenuClockProbe.detach(proof) }
+    }
+
     private fun verifyRecipeTracking() {
         val proof=java.util.concurrent.atomic.AtomicReference<MenuClockObservation>()
         MenuClockProbe.attach(proof)
@@ -1388,6 +1440,11 @@ class GenesisSmoke : Instrumentation() {
             if(scenario=="firstFieldShift") {
                 verifyFirstFieldShift()
                 result.putString("stream","\nFIRST_FIELD_SHIFT_SMOKE_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="materialInspection") {
+                verifyMaterialInspection()
+                result.putString("stream","\nMATERIAL_INSPECTION_SMOKE_PASS\n")
                 finish(Activity.RESULT_OK,result); return
             }
             if(scenario=="recipeTracking") {
