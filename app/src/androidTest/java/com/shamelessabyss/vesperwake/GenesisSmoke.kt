@@ -2608,6 +2608,7 @@ class GenesisSmoke : Instrumentation() {
                 runOnMainSync {
                     verifyGlassbackPainter()
                     verifySurveyorGearPainter()
+                    verifyMiningChipPainter()
                 }
                 result.putString("stream","\nFIELD_ACTORS_CANVAS_PASS\n")
                 finish(Activity.RESULT_OK,result); return

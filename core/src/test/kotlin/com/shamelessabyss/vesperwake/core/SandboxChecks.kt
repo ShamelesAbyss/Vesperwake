@@ -119,6 +119,7 @@ fun main() {
     checkSwitchbackGroundingParity()
     checkMosskipperMotion()
     checkSurveyorStride()
+    checkMiningChipBurst()
     checkSwitchbackPacking()
     checkMiningCapacity()
     checkDualCapacityRecovery()

@@ -26,3 +26,21 @@ palette, nearby footprint only, and both Glassback silhouettes, with no
 full-game or platform claim. The scenario was compiled, not executed on
 an Android device. A source-derived raster was separately used to compare
 the two Glassback outlines, not as gameplay evidence.
+
+## Groundspark: a small, honest mining cue
+
+A completed mining action can release one current receipt into a small
+cosmetic burst, colored by the actual tile. Refusal, partial work,
+canceled inputs, wrong mode or a stale control scope cannot emit one.
+The render checks the committed cell is still air and on screen, then
+draws the burst below the actors and alert overlays. It expires after
+16 fixed simulation ticks. Android's disabled-animations setting and
+the critical cosmetic budget suppress it; the reduced budget halves
+the six-fragment cap. It emits no in-world light and adds no inventory,
+physics, terrain or save work. A text receipt remains available even
+with movement effects and sound disabled.
+
+The host mined actual seed-6 Moss and Earth, checking in-progress and
+duplicate actions, exact ages, scope and bounds, and byte-neutral reads.
+The package includes a detached four-material Canvas proof, compiled
+but not yet run on Android.

@@ -1290,7 +1290,7 @@ private data class Frame(val area: Area, val left: Int, val top: Int, val raster
                          val upgraded: Boolean, val target: Dig?, val build:BuildPreview?, val committedBuild:BuildCommitNotice?, val progress: Float,
                          val lights: LightField?, val biome: Biome, val warning: StrikeWarning?,
                          val resolve: Int, val exhausted: Boolean, val reaction: EncounterEvent, val survey: SurveyStep, val guideMode:Tile,
-                         val pins:List<Trailmark>, val route:TrailRoute?, val surveyLine:SurveyLine?, val camps:List<Dig>,val echo:EchoDiscovery?,val look:Look,val landmark:FieldLandmark?,val moths:List<MirrorMoth>,val strata:StrataSlice?,val twoLights:JournalPage,val mineNotice:String?,val mineReceipt:MiningReceipt?,val mineFocus:MiningRefusalFocus?,val seamFace:Dig?,val bell:BellView?,val wisps:List<WispView>,val heldBuild:HeldBuildWorker.Preview?,val step:StepPreview?,val lastStepCommit:SwitchbackCommit?)
+                         val pins:List<Trailmark>, val route:TrailRoute?, val surveyLine:SurveyLine?, val camps:List<Dig>,val echo:EchoDiscovery?,val look:Look,val landmark:FieldLandmark?,val moths:List<MirrorMoth>,val strata:StrataSlice?,val twoLights:JournalPage,val mineNotice:String?,val mineReceipt:MiningReceipt?,val miningChips:MiningChipBurst?,val mineFocus:MiningRefusalFocus?,val seamFace:Dig?,val bell:BellView?,val wisps:List<WispView>,val heldBuild:HeldBuildWorker.Preview?,val step:StepPreview?,val lastStepCommit:SwitchbackCommit?)
 
 private object WorldLane {
     // One ordered lane for every slot. Each Field retains its original slot and store.
@@ -1446,6 +1446,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         animalMotion=mosskipperMotion.clear()
         strideAfter=surveyorStride.clear()
         strideBefore=strideAfter
+        miningChips=null
     }
     private var animalMotionEpoch=-1L
     @Volatile private var wildlifeLifecycle=0L
@@ -1453,6 +1454,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     @Volatile private var reduceAmbientMotion=false
     private val mosskipperPainter=MosskipperPainter()
     private val glassbackPainter=GlassbackPainter()
+    private val miningChipPainter=MiningChipPainter()
     private var lastWildlife = Long.MIN_VALUE
     private var lastReach = Long.MIN_VALUE
     private var animals: List<Sighting> = emptyList()
@@ -1547,6 +1549,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private var saveNotice: String? = null
     private var mineNotice:String?=null
     private var mineReceipt:MiningReceipt?=null
+    private var miningChips:MiningChipBurst?=null
     private var mineFocus:MiningRefusalFocus?=null
     private val capacityNotice=MiningCapacityNotice()
     private var seamFace:Dig?=null
@@ -2172,6 +2175,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         gesture.aimX,gesture.aimY,aimStrength(gesture)) else null
                 if(outcome==MineResult.MINED) {
                     mineReceipt=MiningReceipt.read(was,outcome,g.clockTicks,mineInputGeneration,mineModeRevision)
+                    miningChips=MiningChipBurst.read(aim.x,aim.y,was,outcome,g.clockTicks,
+                        mineInputGeneration,mineModeRevision)
                     changed=true
                     post { chime(if(was==Tile.LUMEN) GlassCue.LUMEN else GlassCue.STONE); tactile() }
                 }
@@ -2321,8 +2326,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             buildCommitNotice=null
         if(mineReceipt?.label(g.clockTicks,controlsGeneration,buildModeRevision)==null)
             mineReceipt=null
+        if(miningChips?.ageAt(g.clockTicks,controlsGeneration,buildModeRevision)==null)
+            miningChips=null
         latest = Frame(a,left,top,rasterEpoch,terrainRaster,raster,rasterIndex,oreAppearance,wetLampTiles,x0,y0,g.x,g.y,strideBefore,strideAfter,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,phase,weather,rainWindow,shelterSurvey.statusAt(g,sx,sy),animals,animalMotion,gate.revision,viewport.revision,motionLifecycle,reach,g.ownsMossboundPick,dig,building,buildCommitNotice,
-            miningFraction,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,g.currentSurveyStep(),selected,trailSnapshot,refreshTrailSurvey(g).route,surveyLine,camps,echoMark,camera,landmark,moths,strataWindow.sample(g,left,a.cols),twoLights.page,mineNotice,mineReceipt,mineFocus,seamFace,bellBelow.view.takeIf { bellBelow.active || g.clockTicks<bellNoticeUntil },wisps.list(),holdPreview,stepPreview,lastStepCommit)
+            miningFraction,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,g.currentSurveyStep(),selected,trailSnapshot,refreshTrailSurvey(g).route,surveyLine,camps,echoMark,camera,landmark,moths,strataWindow.sample(g,left,a.cols),twoLights.page,mineNotice,mineReceipt,miningChips,mineFocus,seamFace,bellBelow.view.takeIf { bellBelow.active || g.clockTicks<bellNoticeUntil },wisps.list(),holdPreview,stepPreview,lastStepCommit)
     }
     fun applyProfile(profile:ControlProfile) {
         controlProfile=profile.normalized()
@@ -2771,8 +2778,24 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             }
         }
         val canAnimateField=active && viewportPlaying && hasWindowFocus() && !menuGate.open &&
-            !reduceAmbientMotion && p.wildlifeMenu==menuGate.revision && p.wildlifeViewport==viewportGate.revision &&
+            p.clockTicks<Long.MAX_VALUE && !reduceAmbientMotion && p.wildlifeMenu==menuGate.revision && p.wildlifeViewport==viewportGate.revision &&
             p.wildlifeLifecycle==wildlifeLifecycle
+        if(canAnimateField && atPlayerCamera()) p.miningChips?.let { burst ->
+            val age=burst.ageAt(p.clockTicks,controlsGeneration,buildModeRevision) ?:return@let
+            val column=burst.x-p.left
+            val row=burst.y-p.top
+            if(column in 0 until p.area.cols && row in 0 until p.area.rows &&
+                p.cells[row*p.area.cols+column]==Tile.AIR.ordinal) {
+                val limit=when(quality.tier) {
+                    CosmeticTier.FULL->6
+                    CosmeticTier.REDUCED->3
+                    CosmeticTier.CRITICAL->0
+                }
+                if(limit>0) miningChipPainter.draw(c,mx+(burst.x-cx).toFloat()*u,
+                    my+(burst.y-cy).toFloat()*u,u,burst.material,(age+t).toFloat(),limit,
+                    burst.x*31 xor burst.y)
+            }
+        }
         for (animal in p.animals) {
             val position=if(canAnimateField && animal.species==Species.MOSSKIPPER)
                 p.animalMotion.visualX(animal,p.clockTicks,t) else animal.x.toDouble()
