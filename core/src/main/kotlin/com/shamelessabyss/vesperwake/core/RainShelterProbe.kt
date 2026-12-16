@@ -14,7 +14,7 @@ class RainShelterProbe {
             epoch=world.terrainEpoch
             cx=x
             cy=y
-            shelter=world.tile(x,y)!=Tile.AIR || !world.openSkyAbove(x,y,1)[0]
+            shelter=world.tile(x,y)!=Tile.AIR || !world.openSkyAboveColumn(x,y)
         }
         return shelter
     }

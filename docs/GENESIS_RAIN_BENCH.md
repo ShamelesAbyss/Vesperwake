@@ -90,3 +90,24 @@ java -cp "$VESPER_KOTLIN_COMPILER_CP" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler
 java -cp "$temp/pair/run.jar:$classes:$VESPER_KOTLIN_STDLIB" \
   com.shamelessabyss.vesperwake.core.RainRegrowthComparisonKt
 ```
+
+## Shelter soundtrack: bounded single-column queries
+
+The shelter soundtrack needs only the player's column. It now checks that
+column directly without allocating a BooleanArray. A small edit journal is
+still cheap to iterate; with many edits, the query checks only the bounded
+vertical sky band, ignoring edits elsewhere. The multi-column weather
+renderer keeps the existing viewport mask.
+
+The Kotlin host test matches the existing one-column mask across **17,442**
+queries: terrain boundaries, a genuinely mined shaft, an earned and placed
+roof, and sparse and saturated terrain journals read through save versions
+1–3. Queries don't change world bytes or terrain epoch. A same-seed world
+reopened with a different roof must not inherit the shelter cache.
+
+In a separately instrumented worst-case example, 128 open columns with all
+8,192 edits elsewhere made the old mask visit 1,048,576 journal entries. The
+new query made 12,288 direct key probes, 96 per column. These count different
+operations, not elapsed time; an old scan that finds a roof early can already
+end quickly. This does not establish Android audio, frame pacing, or physical
+hardware performance.

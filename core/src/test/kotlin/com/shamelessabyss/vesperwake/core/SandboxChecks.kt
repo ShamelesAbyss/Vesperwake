@@ -129,6 +129,7 @@ fun main() {
     checkRasterIndex()
     checkRainWindow()
     checkOffscreenRainRoof()
+    checkScalarSkyParity()
     checkNaturalRainShelterTransition()
     checkSandboxAtlas()
     checkLongReplay()

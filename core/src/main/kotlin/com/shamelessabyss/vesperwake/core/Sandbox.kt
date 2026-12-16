@@ -231,6 +231,26 @@ class Sandbox(val seed: Long) {
         return open
     }
 
+    /** Exact single-column sky test without allocating a viewport-sized mask. */
+    internal fun openSkyAboveColumn(x:Int,top:Int):Boolean {
+        if(top>128 || !editable(x,-96)) return false
+        if(top<=-96) return true
+        val datum=surface(x)
+        for(y in datum until top)
+            if((edits[key(x,y)] ?: naturalAtDatum(x,y,datum))!=Tile.AIR) return false
+        val airEnd=minOf(top,datum)
+        // A sparse map is cheaper to inspect directly. A dense map is irrelevant
+        // except for this one bounded column. Non-AIR overrides alone block this band.
+        if(edits.size<=airEnd+96) {
+            for((packed,tile) in edits)
+                if(tile!=Tile.AIR && (packed shr 32).toInt()==x && packed.toInt()<airEnd) return false
+        } else {
+            for(y in airEnd-1 downTo -96)
+                if(edits.containsKey(key(x,y))) return false
+        }
+        return true
+    }
+
     private fun key(x: Int, y: Int) = (x.toLong() shl 32) or (y.toLong() and 0xffffffffL)
     private fun editable(x: Int, y: Int) = x > -LIMIT && x < LIMIT && y in -96..127
     fun tile(x: Int, y: Int): Tile = edits[key(x, y)] ?: natural(x, y)
