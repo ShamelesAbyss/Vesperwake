@@ -154,3 +154,9 @@ tasks.register<JavaExec>("printSandboxAtlas") {
     classpath = sourceSets.test.get().runtimeClasspath
     mainClass.set("com.shamelessabyss.vesperwake.core.SandboxAtlasKt")
 }
+
+tasks.register<JavaExec>("drawTinyGalleryWitness") {
+    dependsOn(tasks.testClasses)
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass.set("com.shamelessabyss.vesperwake.core.TinyGalleryWitnessSvgKt")
+}

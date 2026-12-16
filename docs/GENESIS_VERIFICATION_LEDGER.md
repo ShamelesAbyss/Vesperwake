@@ -98,3 +98,21 @@ player-controller or save path. Tiny seed 3 and Medium seed 42 match the
 existing reports, with a ceiling of 1,362 tile reads per study (41×33 cells
 plus up to nine footing reads) and no more than eight candidate targets.
 Out-of-footprint negative cases use zero plan tile reads.
+
+The [Tiny seed 3 gallery detail](evidence/genesis/living-tiny3-mirrored-gallery-preview.png)
+uses that bounded preview accessor for the 1,353 sampled tiles and the actual
+reversible witness. One centerline is drawn because the outbound and return
+strokes follow the same cells. The ring, dot and square separate the start,
+sampled face and Lumen. This is an independently checked diagram of a graph
+witness, not gameplay, simulated mining or terrain rendered by Android.
+
+To reproduce its SVG, verify the cell hash and both directions of the trace:
+
+```sh
+gradle --offline :core:drawTinyGalleryWitness --args="/tmp/tiny-gallery-witness.svg"
+python3 tools/verify_tiny_gallery_svg.py /tmp/tiny-gallery-witness.svg
+```
+
+Use a new output path: the generator refuses to overwrite an existing SVG.
+The checked 598×626 PNG is SHA-256
+`ff0cf7e4baaae44bb67ca6358762c6e1da0379819f809df364d5e16a2e7893b4`.
