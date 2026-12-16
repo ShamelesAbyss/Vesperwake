@@ -298,7 +298,8 @@ class GenesisSmoke : Instrumentation() {
             if(current!=null && passed(current.world)) return current
             SystemClock.sleep(120)
         }
-        error("No valid $why in $fileName")
+        val last=decoded(fileName)
+        error("No matching $why in $fileName; last decoded seed=${last?.world?.seed}, x=${last?.world?.x}, tick=${last?.world?.clockTicks}, size=${last?.bytes?.size}")
     }
     private fun dialogAction(label:String) {
         var item:AccessibilityNodeInfo?=target(label)
@@ -360,13 +361,23 @@ class GenesisSmoke : Instrumentation() {
         // Do not mistake the loading dialog, which has the same title, for the ready list.
         target("Original world")
     }
+    private fun parkAndFenceSlotWorld() {
+        val paused=checkNotNull(resumed as? MainActivity)
+        runOnMainSync { check(paused.moveTaskToBack(true)) { "Could not park slot Activity" } }
+        val limit=SystemClock.uptimeMillis()+6_000L
+        while(resumed===paused && SystemClock.uptimeMillis()<limit) SystemClock.sleep(25L)
+        check(resumed!==paused) { "Slot Activity did not pause" }
+        val fence=java.util.concurrent.CountDownLatch(1)
+        runOnMainSync { paused.afterWorldLaneForDebug(Runnable { fence.countDown() }) }
+        check(fence.await(6L,java.util.concurrent.TimeUnit.SECONDS)) { "Paused slot save lane did not settle" }
+    }
     private fun verifyWorldSlots() {
         val original="vesperwake-world-v1.bin"
         val second="vesperwake-world-slot-1.bin"
         val chosen=-237_019L
         check(!File(targetContext.filesDir,second).exists()) { "World 1 scenario needs fresh app data" }
         launch(); button("Jump"); dualThumbWalk()
-        runOnMainSync { checkNotNull(resumed).moveTaskToBack(true) }
+        parkAndFenceSlotWorld()
         val baseline=awaitSlot(original,"original after actual movement") { it.x-Sandbox.begin(it.seed).x > .65 }
         check(baseline.world.seed!=chosen)
         checkpoint("slot-original-decoded")
@@ -383,7 +394,7 @@ class GenesisSmoke : Instrumentation() {
         }
         checkpoint("slot-new-signed-seed-decoded")
         dualThumbWalk()
-        runOnMainSync { checkNotNull(resumed).moveTaskToBack(true) }
+        parkAndFenceSlotWorld()
         val moved=awaitSlot(second,"second world after actual movement") { it.seed==chosen && it.x-fresh.world.x > .65 }
         check(decoded(original)?.bytes?.contentEquals(parked.bytes)==true) { "Second world changed original save bytes" }
         checkpoint("slot-independent-movement-original-byte-identical")
@@ -777,6 +788,36 @@ class GenesisSmoke : Instrumentation() {
         checkpoint("field-pack-long-touch-and-workshop-validated")
     }
 
+    private fun verifySurveyEntry() {
+        val proof=java.util.concurrent.atomic.AtomicReference<MenuClockObservation>()
+        MenuClockProbe.attach(proof)
+        try {
+            launch(); button("Jump"); waitForStableDock()
+            fun awaitClock(label:String,predicate:(MenuClockObservation)->Boolean):MenuClockObservation {
+                repeat(72) {
+                    proof.get()?.let { if(predicate(it)) return it }
+                    SystemClock.sleep(65)
+                }
+                error("No world clock evidence for $label")
+            }
+            val initial=awaitClock("active field"){!it.paused && it.tick>=4}
+            touch("Info"); target("Field diagnostics")
+            val held=awaitClock("field modal pause"){it.paused && it.modalRevision>initial.modalRevision}
+            dialogAction("Journal"); target("Field journal")
+            dialogAction("Survey table"); target("Blueprint preview, not an active world")
+            repeat(6) {
+                val now=proof.get()
+                check(now?.paused==true && now.tick==held.tick && now.modalRevision==held.modalRevision)
+                SystemClock.sleep(70)
+            }
+            capture("genesis-survey-table-dev.png")
+            dialogAction("Journal"); target("Field journal")
+            dismissDialog("Field journal","Jump")
+            val resumed=awaitClock("one normal resume tick"){!it.paused && it.firstResumeAfter>=0}
+            check(resumed.firstResumeBefore==held.tick && resumed.firstResumeAfter==held.tick+1)
+            checkpoint("read-only-blueprint-held-world-clock-through-native-entry")
+        } finally { MenuClockProbe.detach(proof) }
+    }
     private fun verifyPackQuietAndThumbs() {
         val proof=java.util.concurrent.atomic.AtomicReference<MenuClockObservation>()
         MenuClockProbe.attach(proof)
@@ -947,6 +988,21 @@ class GenesisSmoke : Instrumentation() {
             if(scenario=="packQuiet") {
                 verifyPackQuietAndThumbs()
                 result.putString("stream","\nPACK_QUIET_SMOKE_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="surveyEntry") {
+                verifySurveyEntry()
+                result.putString("stream","\nSURVEY_ENTRY_NATIVE_SMOKE_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="surveyPanel") {
+                qualifySurveyPanelNative()
+                result.putString("stream","\nSURVEY_PANEL_NATIVE_SMOKE_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="surveyLegend") {
+                qualifySurveyLegendNative()
+                result.putString("stream","\nSURVEY_LEGEND_NATIVE_SMOKE_PASS\n")
                 finish(Activity.RESULT_OK,result); return
             }
             if(scenario=="toolbar") {

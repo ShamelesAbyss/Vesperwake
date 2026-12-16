@@ -23,7 +23,7 @@ class MainActivity : Activity() {
     private lateinit var field: Field
     private lateinit var posture: FoldLayout
     private lateinit var glass: GlassSound
-    private enum class Panel { CRAFT, BACKPACK, WORKSHOP, SURVEY, MARKS, INFO, CONTROLS, JOURNAL, WORLDS }
+    private enum class Panel { CRAFT, BACKPACK, WORKSHOP, SURVEY, MARKS, INFO, CONTROLS, JOURNAL, BLUEPRINT, WORLDS }
     private lateinit var currentSlot:WorldSlot
     private lateinit var slotDirectory:SlotDirectory
     private val handler=android.os.Handler(android.os.Looper.getMainLooper())
@@ -33,15 +33,17 @@ class MainActivity : Activity() {
     private lateinit var hardware:ExternalControls
     private lateinit var hotbar:Hotbar
     private var stock=Stock()
+    private val surveyExhibit by lazy(LazyThreadSafetyMode.NONE) { SurveyTableExhibit.read() }
 
     private fun showPanel(next: Panel) {
         if(next==Panel.WORLDS) { worldMenu(); return }
+        if(next==Panel.BLUEPRINT && !BuildConfig.DEBUG) return
         field.setMenuOpen(true)
         hardware.reset()
         val old=dialog
         old?.setOnDismissListener(null)
         old?.dismiss()
-        val themed=next==Panel.BACKPACK || next==Panel.WORKSHOP
+        val themed=next==Panel.BACKPACK || next==Panel.WORKSHOP || next==Panel.BLUEPRINT
         val builder=if(themed) AlertDialog.Builder(this,R.style.VesperFieldworkDialog)
             else AlertDialog.Builder(this)
         var workshopSource:AlertDialog?=null
@@ -126,7 +128,12 @@ class MainActivity : Activity() {
                     showJournalNote(notes[index])
                 }.setNegativeButton("Close",null)
                     .setPositiveButton("Echo · 1 lumen") { _,_ -> field.requestEcho() }
+                if(BuildConfig.DEBUG) builder.setNeutralButton("Survey table") { _,_->showPanel(Panel.BLUEPRINT) }
             }
+            Panel.BLUEPRINT -> builder.setTitle("Field blueprint")
+                .setView(surveyTablePanel(builder.context,surveyExhibit))
+                .setNegativeButton("Close",null)
+                .setNeutralButton("Journal") { _,_-> showPanel(Panel.JOURNAL) }
             Panel.WORLDS -> Unit
             Panel.CONTROLS -> {
                 val current=controls.read()
@@ -481,6 +488,11 @@ class MainActivity : Activity() {
     override fun onStop() { hardware.stop(); posture.stop(); super.onStop() }
     override fun onResume() { super.onResume(); glass.resume(); field.resume() }
     override fun onPause() { hardware.reset(); field.pause(); glass.pause(); super.onPause() }
+    /** Instrumentation may wait for already queued writes; does not mutate the world or expose saves. */
+    fun afterWorldLaneForDebug(probe:Runnable) {
+        check(BuildConfig.DEBUG)
+        WorldLane.worker.execute(probe)
+    }
     override fun onDestroy() {
         dialog?.setOnDismissListener(null)
         dialog?.dismiss()
