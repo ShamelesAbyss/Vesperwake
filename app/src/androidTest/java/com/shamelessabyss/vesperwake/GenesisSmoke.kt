@@ -647,7 +647,8 @@ class GenesisSmoke : Instrumentation() {
         val d=java.util.concurrent.atomic.AtomicReference<DrawnBell>()
         runOnMainSync { field.setTag(R.id.vesper_bell_proof,d) }
         try {
-            touch("Craft"); dialogAction("The Bell Below:")
+            waitForStableDock()
+            touch("Craft"); target("Fieldwork"); dialogAction("The Bell Below:")
             val guard=button("Guard"); val use=button("Use")
             waitForStableDock()
             val rect=fieldRect()
@@ -724,6 +725,21 @@ class GenesisSmoke : Instrumentation() {
             checkpoint("modal-dismissal-resumed-one-normal-tick-without-catchup")
         } finally { MenuClockProbe.detach(proof) }
     }
+    private fun verifyClipboardDiagnostics() {
+        launch(); button("Jump"); waitForStableDock()
+        touch("Info"); target("Field diagnostics"); target("Android Canvas")
+        dialogAction("Copy diagnostics")
+        target("Diagnostics copied")
+        var report:String?=null
+        runOnMainSync {
+            val manager=targetContext.getSystemService(android.content.ClipboardManager::class.java)
+            report=manager?.primaryClip?.getItemAt(0)?.text?.toString()
+        }
+        val copied=checkNotNull(report) { "App-owned focused diagnostics did not reach the clipboard" }
+        check(listOf("Android Canvas","Frame callback intervals","App redraw intervals","No telemetry is sent.").all{copied.contains(it)})
+        checkpoint("local-clipboard-diagnostics-validated")
+    }
+
     override fun onStart() {
         val result=Bundle()
         val owner=targetContext.applicationContext as Application
@@ -732,6 +748,11 @@ class GenesisSmoke : Instrumentation() {
             if(scenario=="toolbar") {
                 verifyToolbarCrossing()
                 result.putString("stream","\nTOOLBAR_CROSSING_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="clipboard") {
+                verifyClipboardDiagnostics()
+                result.putString("stream","\nCLIPBOARD_SMOKE_PASS\n")
                 finish(Activity.RESULT_OK,result); return
             }
             if(scenario=="bell") {
@@ -775,16 +796,6 @@ class GenesisSmoke : Instrumentation() {
             checkpoint("survey-visible-and-dismissed")
             touch("Info")
             target("Field diagnostics"); target("Android Canvas")
-            dialogAction("Copy diagnostics")
-            target("Diagnostics copied")
-            var report:String?=null
-            runOnMainSync {
-                val manager=targetContext.getSystemService(android.content.ClipboardManager::class.java)
-                report=manager?.primaryClip?.getItemAt(0)?.text?.toString()
-            }
-            val copied=checkNotNull(report) { "App-owned focused diagnostics did not reach the clipboard" }
-            check(listOf("Android Canvas","Frame callback intervals","App redraw intervals","No telemetry is sent.").all{copied.contains(it)})
-            checkpoint("local-clipboard-diagnostics-validated")
             dismissDialog("Field diagnostics", "Sound")
             checkpoint("diagnostics-visible-and-dismissed")
             val preferences=targetContext.getSharedPreferences("vesper_audio",Context.MODE_PRIVATE)
