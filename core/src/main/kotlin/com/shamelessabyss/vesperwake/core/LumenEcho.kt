@@ -42,6 +42,9 @@ class LumenEcho {
             return null
         }
     }
+    fun stillThere(world:Sandbox,mark:EchoDiscovery):Boolean =
+        world.tile(mark.x,mark.y)==Tile.LUMEN && !world.isPlacedLumen(mark.x,mark.y)
+
     private var next=0L
     private var owner:Sandbox?=null
     fun pulse(world:Sandbox):EchoDiscovery? {

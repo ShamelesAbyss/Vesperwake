@@ -583,7 +583,7 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit, privat
                 }
             }
             echoMark?.let { mark ->
-                if(g.clockTicks>=echoUntil || g.tile(mark.x,mark.y)!=Tile.LUMEN || g.isPlacedLumen(mark.x,mark.y))
+                if(g.clockTicks>=echoUntil || !echo.stillThere(g,mark))
                     echoMark=null
             }
             val aim=if(camp==null && armedCamp==null && gesture.aimActive && (gesture.mineRequested || controlProfile.autoMine) && mode==Tile.AIR) targeted(gesture,g.x,g.y,true,g::tile) else null
