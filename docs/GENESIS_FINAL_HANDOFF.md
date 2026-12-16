@@ -99,3 +99,30 @@ target is required for each invocation. The updated 58-case fake-ADB suite
 checks the dispatch and refusals without a real installation. These
 scenarios cannot qualify the installed production APK or claim fold,
 TalkBack, actual gameplay, or hardware rendering.
+
+### Local, no-ref consolidation rehearsal
+
+For the exact unchanged main tree `fb02b254807d2450b58a4efd266800800ea4d72a`,
+game evidence tree `a552e206792499e0f050d4f0c62c9ec1f927e6d0` and
+signing tree `22d517d5f4122b18653902c2b6e61a93b7ac3b69`, a local dry
+run produced virtual combined tree `9b44b3a1d01b0a6f0ae2b58df6e70e47d8c92481`
+with 592 file paths. The sole explicit overlap was the known reviewed PNG
+validator extension. The original README and LICENSE bytes matched all
+three sources. Each source and result tree identity was independently
+recomputed in Python and with Git's object writer in a temporary bare
+repository. This did not create a real merged commit, update a ref or
+qualify any software.
+
+Fetch the complete, pinned recursive Git tree JSON for each of those
+three inputs, name them `main.json`, `game.json`, and `official.json` in a
+local directory, then run:
+
+```sh
+python3 tools/verify_genesis_merge_plan.py DIRECTORY_WITH_PINNED_TREES
+(cd tools && python3 -m unittest -v test_verify_genesis_merge_plan.py)
+```
+
+The script rejects unreviewed overlaps and protected file changes.
+If the referenced heads change, do not treat this former virtual tree
+as permission or evidence to merge a newer result. First read and
+test the intended actual integration.
