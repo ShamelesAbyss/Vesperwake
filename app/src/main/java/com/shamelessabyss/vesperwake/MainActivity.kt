@@ -1230,6 +1230,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private var landmark:FieldLandmark?=null
     private val landmarkPainter=FieldLandmarkPainter()
     private val trailFlagPainter=TrailFlagPainter()
+    private val trailCampPainter=TrailCampPainter()
     private val mothPainter=MirrorMothPainter()
     private var moths:List<MirrorMoth> = emptyList()
     private var mothTick=-4L
@@ -2332,10 +2333,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         for(camp in p.camps) {
             val x=mx+(camp.x-cx).toFloat()*u
             val y=my+(camp.y-cy).toFloat()*u
-            paint.color=0xffb87776.toInt()
-            form.rewind(); form.moveTo(x-u*.10f,y+u*.20f); form.lineTo(x+u,y-u*.72f)
-            form.lineTo(x+u*2.10f,y+u*.20f); form.close(); c.drawPath(form,paint)
-            paint.color=0xffffd58b.toInt(); c.drawCircle(x+u,y+u*.46f,u*.17f,paint)
+            trailCampPainter.draw(c,x,y,u)
         }
         p.seamFace?.let { face ->
             val x=mx+(face.x-cx).toFloat()*u; val y=my+(face.y-cy).toFloat()*u
