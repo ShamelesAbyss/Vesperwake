@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <fstream>
 #include <stdexcept>
+#include <string_view>
 #include <vector>
 
 static void check(VkResult r, const char* step) {
@@ -64,9 +65,28 @@ static std::vector<uint32_t> readSpirv(const char* path) {
         throw std::runtime_error("invalid SPIR-V header");
     return words;
 }
+// Optional 32 hex digits encode 16 row-major tile IDs, not serialized host endianness.
+static std::array<uint32_t,4> readGrid(std::string_view encoded) {
+    if(encoded.size()!=32) throw std::runtime_error("atlas grid needs exactly 32 hex digits");
+    auto nibble=[](char c)->uint32_t {
+        if(c>='0' && c<='9') return static_cast<uint32_t>(c-'0');
+        if(c>='a' && c<='f') return static_cast<uint32_t>(c-'a'+10);
+        if(c>='A' && c<='F') return static_cast<uint32_t>(c-'A'+10);
+        throw std::runtime_error("atlas grid contains a non-hex digit");
+    };
+    std::array<uint32_t,4> rows{};
+    for(size_t i=0;i<16;++i) {
+        const uint32_t id=(nibble(encoded[i*2])<<4)|nibble(encoded[i*2+1]);
+        rows[i/4]|=id<<((i%4)*8);
+    }
+    return rows;
+}
 int main(int argc,char** argv) try {
-    if(argc!=1 && argc!=3) throw std::runtime_error("usage: vulkan-readback [shader.spv expected.rgba]");
-    const bool atlas=argc==3;
+    if(argc!=1 && argc!=3 && argc!=4)
+        throw std::runtime_error("usage: vulkan-readback [shader.spv expected.rgba [32-hex-grid]]");
+    const bool atlas=argc>=3;
+    const std::array<uint32_t,4> rows=argc==4 ? readGrid(argv[3]) :
+        std::array<uint32_t,4>{0x00010100u,0x02040202u,0x03030403u,0xff050505u};
     State s;
     VkApplicationInfo app{VK_STRUCTURE_TYPE_APPLICATION_INFO};
     app.pApplicationName="Vesperwake software-only offscreen verification"; app.apiVersion=VK_API_VERSION_1_0;
@@ -172,7 +192,6 @@ int main(int argc,char** argv) try {
     i.oldLayout=VK_IMAGE_LAYOUT_UNDEFINED; i.newLayout=genLayout; i.dstAccessMask=genWrite;
     vkCmdPipelineBarrier(cmd,VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,genStage,0,0,nullptr,0,nullptr,1,&i);
     if(atlas) {
-        const std::array<uint32_t,4> rows{0x00010100u,0x02040202u,0x03030403u,0xff050505u};
         vkCmdBindPipeline(cmd,VK_PIPELINE_BIND_POINT_COMPUTE,s.pipeline);
         vkCmdBindDescriptorSets(cmd,VK_PIPELINE_BIND_POINT_COMPUTE,s.layout,0,1,&set,0,nullptr);
         vkCmdPushConstants(cmd,s.layout,VK_SHADER_STAGE_COMPUTE_BIT,0,sizeof rows,rows.data());
