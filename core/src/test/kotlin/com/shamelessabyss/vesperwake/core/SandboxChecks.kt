@@ -80,6 +80,12 @@ fun main() {
     checkEchoDistinctProbes()
     checkVisualThermals()
     checkThermalSessionReplay()
+    for(focused in listOf(false,true)) {
+        check(!spaceUsesNativePath(focused,true,true) && !spaceUsesNativePath(focused,false,true))
+        check(spaceUsesNativePath(focused,false,false))
+        check(spaceUsesNativePath(focused,true,false)==focused)
+    }
+    println("SPACE_RELEASE_ROUTE_PASS: focused native Space pairs and owned gameplay jumps stay separate")
     checkWeatherMotion()
     checkFieldLandmarks()
     checkMirrorMoths()

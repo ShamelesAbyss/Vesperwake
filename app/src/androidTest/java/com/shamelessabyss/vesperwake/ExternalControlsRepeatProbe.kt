@@ -19,6 +19,20 @@ internal fun verifyExternalRepeatEvents(activity:Activity) {
     }
     val keyboard=InputDevice.SOURCE_KEYBOARD
     val pad=InputDevice.SOURCE_GAMEPAD
+    fun up(code:Int):KeyEvent {
+        val now=SystemClock.uptimeMillis()
+        return KeyEvent(now,now,KeyEvent.ACTION_UP,code,0,0,KeyCharacterMap.VIRTUAL_KEYBOARD,0,0,keyboard)
+    }
+    check(controls.key(packet(KeyEvent.KEYCODE_D,keyboard)) && axes.move>0.0)
+    check(!controls.key(packet(KeyEvent.KEYCODE_SPACE,keyboard),buttonFocused=true))
+    check(!controls.key(up(KeyEvent.KEYCODE_SPACE),buttonFocused=true))
+    check(jumps==0 && axes.move>0.0)
+    check(controls.key(packet(KeyEvent.KEYCODE_SPACE,keyboard)) && jumps==1)
+    check(controls.key(packet(KeyEvent.KEYCODE_SPACE,keyboard,repeat=1),buttonFocused=true))
+    check(controls.key(up(KeyEvent.KEYCODE_SPACE),buttonFocused=true) && jumps==1 && axes.move>0.0)
+    check(controls.key(up(KeyEvent.KEYCODE_D)) && axes==ExternalAxes())
+    jumps=0
+
     check(controls.key(packet(KeyEvent.KEYCODE_D,keyboard)) && axes.move>0.0)
     check(controls.key(packet(KeyEvent.KEYCODE_J,keyboard)) && axes.aiming)
     check(controls.key(packet(KeyEvent.KEYCODE_E,keyboard)) && startedUse==1)

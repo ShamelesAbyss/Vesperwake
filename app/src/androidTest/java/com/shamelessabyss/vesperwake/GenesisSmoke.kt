@@ -1975,9 +1975,47 @@ class GenesisSmoke : Instrumentation() {
         } finally { MenuClockProbe.detach(proof) }
     }
 
+    private fun verifySpaceActivatesFocusedTool() {
+        val game=checkNotNull(resumed)
+        var tool:Button?=null
+        var changedTool=false
+        var touchMode=true
+        runOnMainSync { touchMode=game.window.decorView.isInTouchMode }
+        setInTouchMode(false)
+        val downAt=SystemClock.uptimeMillis()
+        fun packet(code:Int,action:Int)=KeyEvent(downAt,SystemClock.uptimeMillis(),action,code,0,0,
+            KeyCharacterMap.VIRTUAL_KEYBOARD,0,0,InputDevice.SOURCE_KEYBOARD)
+        try {
+            runOnMainSync {
+                check(game.hasWindowFocus())
+                fun findTool(view:View):Button? {
+                    if(view is Button && view.text.toString()=="Tool" && view.isShown) return view
+                    if(view is ViewGroup) for(i in 0 until view.childCount) findTool(view.getChildAt(i))?.let { return it }
+                    return null
+                }
+                val control=checkNotNull(findTool(game.window.decorView))
+                tool=control
+                check(control.requestFocus() && game.currentFocus===control)
+                check(game.dispatchKeyEvent(packet(KeyEvent.KEYCODE_D,KeyEvent.ACTION_DOWN)))
+                check(game.dispatchKeyEvent(packet(KeyEvent.KEYCODE_SPACE,KeyEvent.ACTION_DOWN)))
+                check(game.dispatchKeyEvent(packet(KeyEvent.KEYCODE_SPACE,KeyEvent.ACTION_UP)))
+            }
+            descriptiveView("Earth, 0 available, selected")
+            changedTool=true
+        } finally {
+            runOnMainSync {
+                game.dispatchKeyEvent(packet(KeyEvent.KEYCODE_D,KeyEvent.ACTION_UP))
+                // This optional fresh-data scenario began in Mine mode.
+                if(changedTool) tool?.let { control -> repeat(3) { control.performClick() } }
+            }
+            setInTouchMode(touchMode)
+        }
+    }
+
     private fun verifyKeyLeaseAfterMenu() {
         launch(); button("Jump"); waitForStableDock()
         runOnMainSync { verifyExternalRepeatEvents(checkNotNull(resumed)) }
+        verifySpaceActivatesFocusedTool()
         val downAt=SystemClock.uptimeMillis()
         fun key(code:Int,action:Int,repeat:Int=0) {
             val e=KeyEvent(downAt,SystemClock.uptimeMillis(),action,code,repeat,0,

@@ -7,6 +7,7 @@ import android.os.Looper
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
+import com.shamelessabyss.vesperwake.core.spaceUsesNativePath
 import kotlin.math.abs
 import kotlin.math.hypot
 
@@ -25,6 +26,7 @@ internal class ExternalControls(context:Context,private val update:(ExternalAxes
     private var pad=0
     private var keyboard:Int?=null
     private var keys=0
+    private val spaceJumpBit=1 shl 7
     private val listener=object:InputManager.InputDeviceListener {
         override fun onInputDeviceAdded(id:Int)=Unit
         override fun onInputDeviceChanged(id:Int)=release(id,removed=false)
@@ -102,17 +104,18 @@ internal class ExternalControls(context:Context,private val update:(ExternalAxes
             pad=if(down) pad or bit else pad and bit.inv()
             if(pad==0 && joystick==ExternalAxes()) owner=null
         } else {
-            if(buttonFocused && down && e.keyCode==KeyEvent.KEYCODE_SPACE) return false
+            if(e.keyCode==KeyEvent.KEYCODE_SPACE &&
+                spaceUsesNativePath(buttonFocused,down,keyboard==e.deviceId && keys and spaceJumpBit!=0)) return false
             val bit=when(e.keyCode) {
                 KeyEvent.KEYCODE_A->1; KeyEvent.KEYCODE_D->2; KeyEvent.KEYCODE_J->4; KeyEvent.KEYCODE_L->8
                 KeyEvent.KEYCODE_I->16; KeyEvent.KEYCODE_K->32; KeyEvent.KEYCODE_E->64
-                KeyEvent.KEYCODE_SPACE->128; else->return false
+                KeyEvent.KEYCODE_SPACE->spaceJumpBit; else->return false
             }
             if(keyboard!=null && keyboard!=e.deviceId) return true
             if(!down && keyboard==null) return false
             if(down && e.repeatCount>0 && (keys and bit)==0) return true
             if(down) keyboard=e.deviceId
-            jumpNow=bit==128 && down && (keys and bit)==0 && e.repeatCount==0
+            jumpNow=bit==spaceJumpBit && down && (keys and bit)==0 && e.repeatCount==0
             keys=if(down) keys or bit else keys and bit.inv()
             if(keys==0) keyboard=null
         }

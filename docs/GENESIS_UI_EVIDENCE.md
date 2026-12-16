@@ -35,3 +35,10 @@ For `heldBuildTouch`, `focusedTrailmark`, and `miningStatusA11y`, the local `too
 Exploration evidence records the focused world View’s visible width and height, smallest screen dp, and density both before and after the scenario. The runner defaults to `observed` and checks that the two measurements agree. Optional `VESPER_EXPLORATION_GEOMETRY=compact` or `wide` asserts a bucket from those measurements; it does not configure the device. Here “wide” only means the measured view is wider than tall. Neither the bucket nor the view alone proves a separating hinge, a physical fold, or full touch target availability.
 
 The guarded runner also needs Android SDK build-tools 35.0.0 (`ANDROID_SDK_ROOT`, `ANDROID_HOME`, or `VESPER_EXPLORATION_BUILD_TOOLS`). It stages a bounded copy of the exact pair, checks the recorded hashes, and verifies the debuggable game and instrumentation identities, target, runner, and matching SDK-verified debug signer before installation. That inspection and its mocked tests do not replace the Android run or prove the owner's production signature.
+
+The `keyLease` scenario also focuses the native Tool button, holds a separate
+movement key, and passes real Android Space down/up events through the Activity
+dispatch boundary. Tool must activate once on release; the gameplay controller
+probe separately verifies that native Space does not trigger a jump and that a
+game-owned Space is still released after focus changes. Compilation alone does
+not qualify this native dispatch scenario.
