@@ -487,6 +487,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private var surveyTick=-12L
     private val encounter=GlassbackEncounter()
     private val bellBelow=BellBelow()
+    private val accessibility=context.getSystemService(android.view.accessibility.AccessibilityManager::class.java)
     private var bellNoticeUntil=0L
     private val twoLights=TwoLightsChallenge()
     private var reaction=EncounterEvent.NONE
@@ -552,7 +553,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val frame=latest
         val bearing=frame?.surveyLine?.let { "Your lamp reveals natural lumen at ${it.oreX}, ${it.oreY}." }
         return FieldJournal.pages(SurveyFacts(frame?.upgraded==true,placedLampThisVisit,bearing)) +
-            (frame?.twoLights ?: TwoLightsChallenge.initialPage)
+            (frame?.twoLights ?: TwoLightsChallenge.initialPage) +
+            listOfNotNull(MechanicsJournal.insert(frame?.bell,frame?.landmark,placedLampThisVisit))
     }
     fun surveyPins():List<Trailmark> = latest?.pins ?: emptyList()
     fun requestTrailmark(id:Int) {
@@ -702,7 +704,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 }
             }
             if(bellWasActive && bell.guardWindow && !before.guardWindow)
-                post { echoTone(0); announceForAccessibility("Bell Below: Guard now") }
+                post { echoTone(0); tactile(); announceForAccessibility("Bell Below: Guard now") }
             val rawEvent=if(bellWasActive) EncounterEvent.NONE
                 else encounter.step(g.clockTicks,g.x,g.y,animals,guardPressed)
             if(rawEvent!=EncounterEvent.NONE) { reaction=rawEvent; reactionUntil=g.clockTicks+100 }
@@ -716,7 +718,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     val nearbyEnemy=animals.any { it.species==Species.GLASSBACK &&
                         hypot(g.x-it.x-.5,g.y-it.ground+.5)<=7.0 }
                     if(target!=null && horizontal && !nearbyEnemy && !encounter.isExhausted &&
-                        encounter.warning==null && bellBelow.begin(g,BellSite(target.x-toward,target.y,target.x))) {
+                        encounter.warning==null && bellBelow.begin(g,BellSite(target.x-toward,target.y,target.x),
+                            if(accessibility?.isTouchExplorationEnabled==true) 24 else 10)) {
                         post { echoTone(0) }
                         "The Bell Below awakens. Guard at the bright warning, dodge, or shelter behind stone."
                     } else "A nearby player-placed lamp, clear air, and a safe area are required."

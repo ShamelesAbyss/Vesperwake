@@ -39,6 +39,15 @@ fun checkBellBelow() {
     check(gap.tick(g,false).state==BellState.RETREATED && gap.view.focus==3)
     val end=BellBelow(); check(end.begin(g,gs)); end.cancel()
     check(!end.active && end.view.state==BellState.RETREATED)
+    val (assist,asite)=fixture(); val accessible=BellBelow()
+    check(accessible.begin(assist,asite,24))
+    repeat(17){assist.tick();accessible.tick(assist,false)}
+    check(!accessible.view.guardWindow)
+    assist.tick(); accessible.tick(assist,false)
+    check(accessible.view.guardWindow)
+    assist.tick(); accessible.tick(assist,true)
+    repeat(23){assist.tick();accessible.tick(assist,false)}
+    check(accessible.view.state==BellState.STAGGERED && accessible.view.focus==3)
     check(!BellBelow.clearLane({x,_ -> if(x==1)Tile.STONE else Tile.AIR},0,3,0))
     println("Bell Below: timing reflections, held input rejection, actual terrain defense and lamp withdrawal")
 }

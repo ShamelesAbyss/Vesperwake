@@ -23,6 +23,7 @@ class BellBelow {
     private var world:Sandbox?=null
     private var site:BellSite?=null
     private var ends=0L; private var last=-1L; private var restUntil=0L
+    private var guardLead=10
     private var held=false; private var primed=false; private var signals=3; private var focus=3
     var view=BellView(BellState.IDLE); private set
     val active:Boolean get()=site!=null
@@ -34,8 +35,9 @@ class BellBelow {
     }
     private fun near(w:Sandbox,s:BellSite)=abs(w.x-(s.x+.5))<=LANE_REACH && abs(w.y-(s.y+.5))<=4.0
     private fun inLane(w:Sandbox,s:BellSite)=abs(w.y-(s.y+.5))<=.68 && clearLane(w::tile,s.x,floor(w.x).toInt(),s.y)
-    fun begin(w:Sandbox,s:BellSite):Boolean {
+    fun begin(w:Sandbox,s:BellSite,warningWindow:Int=10):Boolean {
         if(active || w.clockTicks>Long.MAX_VALUE-256 || !fueled(w,s) || !near(w,s)) return false
+        guardLead=warningWindow.coerceIn(10,24)
         world=w; site=s; last=w.clockTicks; ends=last+42; restUntil=0; held=false; primed=false; signals=3; focus=3
         view=BellView(BellState.TELLS,s,signals,focus,42)
         return true
@@ -62,7 +64,7 @@ class BellBelow {
             return view
         }
         val left=ends-t
-        val window=left in 1L..10L
+        val window=left in 1L..guardLead.toLong()
         if(rising && window && inLane(w,s)) primed=true
         if(left>0) {
             view=BellView(BellState.TELLS,s,signals,focus,left,window)
