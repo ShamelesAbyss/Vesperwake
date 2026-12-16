@@ -144,6 +144,7 @@ fun main() {
     checkScalarSkyParity()
     checkNaturalRainShelterTransition()
     checkSandboxAtlas()
+    checkLumenLoomAtlas()
     checkLongReplay()
     checkReturnScaffold()
     checkFaultListening()

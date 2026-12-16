@@ -1,0 +1,39 @@
+#version 450
+// Diagnostic CPU Vulkan atlas. Four uvec4 grids (16 octets each), same host ABI as terrain_atlas_batch.
+layout(local_size_x=8, local_size_y=8, local_size_z=1) in;
+layout(set=0, binding=0, rgba8) uniform writeonly image2DArray outAtlas;
+layout(push_constant) uniform LoomGrid { uvec4 grids[4]; } inputGrid;
+const uvec3 stonework[6] = uvec3[6](uvec3(12,9,29),uvec3(46,71,61),
+    uvec3(55,35,57),uvec3(38,31,57),uvec3(63,42,91),uvec3(23,19,38));
+const uvec3 lifted[6] = uvec3[6](uvec3(3,2,7),uvec3(4,7,5),
+    uvec3(7,4,6),uvec3(6,5,8),uvec3(9,5,10),uvec3(4,4,6));
+void main() {
+    uint layer = gl_GlobalInvocationID.z;
+    uvec2 p = gl_GlobalInvocationID.xy;
+    if (any(greaterThanEqual(p,uvec2(32))) || layer >= 4u ||
+        any(greaterThanEqual(ivec3(p,layer),imageSize(outAtlas)))) return;
+    uvec2 cell = p >> 3;
+    uvec2 loc = p & uvec2(7);
+    uint octet = (inputGrid.grids[layer][cell.y] >> (8u*cell.x)) & 255u;
+    uint material = octet & 7u;
+    bool sky = (octet & 8u) != 0u;
+    uint light = octet >> 4;
+    uvec3 rgb = uvec3(255,0,255);
+    if (material < 6u && light <= 8u && (!sky || material == 0u)) {
+        rgb = stonework[material] + light*lifted[material];
+        uint weave = (3u*loc.x + 5u*loc.y + 2u*cell.x + cell.y) & 7u;
+        if (material == 0u) {
+            if (sky) {
+                rgb += uvec3(10,9,19);
+                if (weave == 0u && loc.y < 5u) rgb += uvec3(6,4,10);
+            }
+        } else {
+            if (loc.y == 0u) rgb += uvec3(13,10,16);
+            else if (material == 4u && abs(int(loc.x)-4)+abs(int(loc.y)-4) <= 2)
+                rgb += uvec3(55,32,66);
+            else if (material == 1u && loc.y == 1u) rgb += uvec3(17,21,12);
+            else if (weave == 0u) rgb += uvec3(5,4,8);
+        }
+    }
+    imageStore(outAtlas, ivec3(p,layer), vec4(uvec4(rgb,255u))/255.0);
+}

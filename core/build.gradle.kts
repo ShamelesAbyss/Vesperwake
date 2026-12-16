@@ -166,3 +166,9 @@ tasks.register<JavaExec>("renderMoonwakeSample") {
     classpath = sourceSets.test.get().runtimeClasspath
     mainClass.set("com.shamelessabyss.vesperwake.core.MoonwakeSampleKt")
 }
+
+tasks.register<JavaExec>("printLumenLoomAtlas") {
+    dependsOn(tasks.testClasses)
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass.set("com.shamelessabyss.vesperwake.core.LumenLoomAtlasKt")
+}
