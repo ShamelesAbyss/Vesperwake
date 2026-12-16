@@ -1746,6 +1746,152 @@ class GenesisSmoke : Instrumentation() {
         }
     }
 
+    /** Earns setup stock through real core mining, then performs one native construction. */
+    private fun verifySwitchbackWorld() {
+        val slot=com.shamelessabyss.vesperwake.core.WorldSlot.TWO
+        val prefs=targetContext.getSharedPreferences("vesper_worlds_v1",Context.MODE_PRIVATE)
+        val folder=targetContext.filesDir
+        check(BuildConfig.DEBUG && !prefs.contains("active") &&
+            ControlStore(targetContext).read()==com.shamelessabyss.vesperwake.core.ControlProfile() &&
+            checkNotNull(folder.list()).none { name ->
+                com.shamelessabyss.vesperwake.core.WorldSlot.entries.any { name.startsWith(it.basename) }
+            }) { "Switchback smoke needs fresh disposable debug app data" }
+        val tile=com.shamelessabyss.vesperwake.core.Tile.STONE
+        val moss=com.shamelessabyss.vesperwake.core.Tile.MOSS
+        val ray=com.shamelessabyss.vesperwake.core.ToolRay
+        val stage=Sandbox.begin(-117)
+        repeat(40) { stage.tick() }
+        fun earn(x:Int,y:Int,vertical:Boolean=false) {
+            val elapsed=stage.requiredMiningTicks(stage.tile(x,y))
+            check(elapsed>0)
+            repeat(elapsed) { i ->
+                stage.tick()
+                val dx=if(vertical) 0.0 else x+.5-stage.x
+                val dy=if(vertical) 1.0 else y+.5-stage.y
+                check(ray.trace(stage.x,stage.y,dx,dy,1.0,stage::tile).mine==com.shamelessabyss.vesperwake.core.ToolRay.Cell(x,y))
+                check(stage.workMine(x,y)==if(i+1==elapsed) com.shamelessabyss.vesperwake.core.MineResult.MINED
+                    else com.shamelessabyss.vesperwake.core.MineResult.WORKING)
+            }
+        }
+        for(y in 9..16) { earn(3,y,true); repeat(45) { stage.tick() } }
+        earn(1,21)
+        check(stage.x==3.5 && stage.clockTicks==481L && stage.count(tile)==4 && stage.count(moss)==1)
+        check(stage.switchbackCheck(2,21,-1)==com.shamelessabyss.vesperwake.core.SwitchbackStatus.READY)
+        check(ray.trace(stage.x,stage.y,-1.0,.7,.7,stage::tile).build==com.shamelessabyss.vesperwake.core.ToolRay.Cell(2,21))
+        val cells=setOf(2 to 21,1 to 21,1 to 20)
+        fun journal(bytes:ByteArray):Set<Triple<Int,Int,Int>> {
+            val count=java.nio.ByteBuffer.wrap(bytes).getInt(57)
+            check(count in 0..Sandbox.MAX_EDITS)
+            return craftEditJournal(bytes,count).toSet().also { check(it.size==count) }
+        }
+        val before=stage.encode()
+        val baseline=journal(before)
+        check(baseline.any { it.first==1 && it.second==21 }) // natural stone was actually mined
+        val expected=baseline.filterNot { (x,y,_) -> (x to y) in cells }.toMutableSet()
+        expected.add(Triple(2,21,tile.ordinal)); expected.add(Triple(1,20,tile.ordinal))
+        check(expected.size==baseline.size+1)
+        java.nio.file.Files.write(File(folder,slot.basename).toPath(),before,java.nio.file.StandardOpenOption.CREATE_NEW)
+        check(prefs.edit().putString("active",slot.name).commit())
+        runOnMainSync { verifySwitchbackCanvas() }
+        launch(); button("Jump"); waitForStableDock()
+        val world=descriptiveView("Vesperwake world")
+        val proof=java.util.concurrent.atomic.AtomicReference<DrawnSwitchbackProof>()
+        runOnMainSync { world.setTag(R.id.vesper_switchback_proof,proof) }
+        val footprint=com.shamelessabyss.vesperwake.core.SwitchbackPreviewLease.Footprint(2,21,-1)
+        fun draw(why:String,passes:(DrawnSwitchbackProof)->Boolean):DrawnSwitchbackProof {
+            val limit=SystemClock.uptimeMillis()+8_000L
+            while(SystemClock.uptimeMillis()<limit) {
+                proof.get()?.let { if(passes(it)) return it }
+                SystemClock.sleep(50L)
+            }
+            error("No switchback draw witness for $why: ${proof.get()}")
+        }
+        fun use() {
+            val node=target("Use")
+            check(node.packageName?.toString()==targetContext.packageName &&
+                node.isVisibleToUser && node.isEnabled && node.isClickable &&
+                node.text?.toString().equals("Use",ignoreCase=true) &&
+                node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) { "Native Use action unavailable" }
+        }
+        try {
+            touch("Craft"); target("Fieldwork")
+            val rowLabel="Switchback Step: 3 Stone · two treads"
+            var chosen=false
+            for(attempt in 0 until 12) {
+                val row=find(rowLabel)
+                if(row!=null) {
+                    check(row.isEnabled && row.isClickable && row.text?.toString()==rowLabel &&
+                        row.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                    chosen=true
+                    break
+                }
+                val root=uiAutomation.rootInActiveWindow
+                if(root?.packageName?.toString()==targetContext.packageName) {
+                    val nodes=ArrayDeque<AccessibilityNodeInfo>(); nodes.add(root)
+                    var seen=0
+                    while(nodes.isNotEmpty() && seen++<384) {
+                        val node=nodes.removeFirst()
+                        if(node.isVisibleToUser && node.isScrollable &&
+                            node.className?.toString()==android.widget.ListView::class.java.name &&
+                            node.actionList.any { it.id==AccessibilityNodeInfo.ACTION_SCROLL_FORWARD }) {
+                            check(node.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD))
+                            break
+                        }
+                        for(i in 0 until node.childCount.coerceAtMost(48)) node.getChild(i)?.let{nodes.add(it)}
+                    }
+                }
+                SystemClock.sleep(110L)
+            }
+            check(chosen) { "No visible enabled Switchback Fieldwork row" }
+            button("Jump"); waitForStableDock()
+            val inert=draw("explicit arming without aim") {
+                it.armed && it.drawn==null && it.stone==4 && it.accepted==null
+            }
+            use()
+            val unpaid=draw("Use without a drawn footprint retained stock and arm") {
+                it.tick>=inert.tick+2 && it.armed && it.drawn==null && it.stone==4 && it.accepted==null
+            }
+            checkpoint("switchback-native-no-preview-use-inert")
+            val r=fieldRect()
+            val tray=descriptiveView("Vesperwake inventory hotbar")
+            val pos=IntArray(2)
+            runOnMainSync { tray.getLocationOnScreen(pos) }
+            val free=(pos[1]-r.top).coerceIn(1,r.height()).toFloat()
+            val density=world.resources.displayMetrics.density
+            val radius=minOf(53f*density,r.width()*.14f,free*.17f)
+            val x=r.left+r.width()*.80f
+            val y=r.top+free*.74f
+            val dx=-.56f*radius
+            val dy=-.70f*dx
+            check(free>=144f*density && y+dy<pos[1] && x+dx>r.left)
+            val receipt=TouchSession { uiAutomation.injectInputEvent(it,true) }.use { fingers ->
+                fingers.down(5,x,y)
+                fingers.move(5 to ((x+dx) to (y+dy)))
+                witnessThumb(false,true,java.util.concurrent.atomic.AtomicBoolean(false))
+                val shown=draw("full ready three-cell preview, without spending") {
+                    it.tick>unpaid.tick && it.armed && it.drawn==footprint && it.stone==4 && it.accepted==null
+                }
+                use()
+                val accepted=draw("one native Use committed exact drawn footprint") {
+                    it.accepted==footprint && (it.acceptedTick ?: -1L)>=shown.tick && it.stone==1
+                }
+                fingers.up(5)
+                accepted
+            }
+            checkpoint("switchback-native-drawn-exact-three-stone-commit")
+            descriptiveView("Stone, 1 available")
+            runOnMainSync { check(checkNotNull(resumed).moveTaskToBack(true)) }
+            val saved=awaitSlot(slot.basename,"Switchback pause save, exact paid footprint") {
+                it.seed==stage.seed && it.clockTicks>=checkNotNull(receipt.acceptedTick) &&
+                    it.count(tile)==1 && it.count(moss)==1 && cells.all { (x,y)->it.tile(x,y)==tile }
+            }
+            check(journal(saved.bytes)==expected) { "Switchback did not preserve the exact unrelated terrain journal" }
+            checkpoint("switchback-native-canonical-save-readback")
+        } finally {
+            runOnMainSync { world.setTag(R.id.vesper_switchback_proof,null) }
+        }
+    }
+
     private fun verifyHeldBuildTouch() {
         val slot=com.shamelessabyss.vesperwake.core.WorldSlot.TWO
         val prefs=targetContext.getSharedPreferences("vesper_worlds_v1",Context.MODE_PRIVATE)
@@ -2422,6 +2568,11 @@ class GenesisSmoke : Instrumentation() {
                 verifyGlassbackCover(covered)
                 val marker=if(covered) "GLASSBACK_COVER_NATIVE_SMOKE_PASS" else "GLASSBACK_OPEN_NATIVE_SMOKE_PASS"
                 result.putString("stream","\n$marker\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="switchbackWorld") {
+                verifySwitchbackWorld()
+                result.putString("stream","\nSWITCHBACK_WORLD_NATIVE_PASS\n")
                 finish(Activity.RESULT_OK,result); return
             }
             if(scenario=="heldBuildTouch") {

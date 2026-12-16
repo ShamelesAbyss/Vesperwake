@@ -29,12 +29,18 @@ A bare Trail Camp has a dark fitting, not a pretend lamp.
 - **Two optional routes.** First Light Below and Vitrial Road fill the
   editable seed field, but neither starts a world. Vitrial Road starts in
   the Fen, with the Steppe lying east. It does not grant equipment or
-  guarantee clear weather. Only Create commits a new vacant slot.
+  guarantee clear weather. Only Create commits a new vacant slot. The
+  Vitrial Road Journal entry records a completed clear-night crossing and
+  return; it is a session observation, not inventory or a saved reward.
 - **The Two Lights.** The intact natural Chime Arch and your own Lantern Perch
   can both be reached during one expedition. Preserve the arch's stone
   shoulders and find separate Lumen for your lamp.
 - **Work with the terrain.** A real Pilot Cut opens a supported two-cell bore
-  when its headroom and materials are present. The Bell Below is a bounded
+  when its headroom and materials are present. A **Switchback Step** makes
+  two treads from three carried Stone. Aim and inspect all three sites before
+  pressing Use; no stone is spent when the footprint becomes invalid.
+  [Construction checks](GENESIS_SWITCHBACK.md) document an earned, saved
+  and reopened example. The Bell Below is a bounded
   expedition trial, not a claim that the entire game's combat and progression
   are complete. Nearby weather belongs to its actual map region. Rain stays
   outside caves even when the roof is above the camera.

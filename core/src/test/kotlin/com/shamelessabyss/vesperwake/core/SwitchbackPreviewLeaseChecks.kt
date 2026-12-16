@@ -51,7 +51,12 @@ fun checkSwitchbackPreviewLease() {
     val good=ready(70)
     check(lease.commit(good,scope,74,{ target },::place)==SwitchbackPreviewLease.Result.BUILT)
     check(committed==1 && !lease.isEngaged())
+    check(lease.blocksOrdinary(scope.aim) && !lease.blocksOrdinary(moved.aim))
+    check(lease.take(scope,74,null)==SwitchbackPreviewLease.Use.Refused)
+    check(lease.take(moved,74,null)==SwitchbackPreviewLease.Use.NotArmed)
+    lease.clear()
+    check(!lease.blocksOrdinary(scope.aim))
     check(lease.commit(good,scope,74,{ target },::place)==SwitchbackPreviewLease.Result.STALE_OR_MOVED)
     check(committed==1)
-    println("SWITCHBACK_LEASE_PASS: exact visible footprint, scope and time fence; one Use; no stale or redirected commit")
+    println("SWITCHBACK_LEASE_PASS: exact visible footprint, scope and time fence; one Use, release-to-rearm; no stale or redirected commit")
 }

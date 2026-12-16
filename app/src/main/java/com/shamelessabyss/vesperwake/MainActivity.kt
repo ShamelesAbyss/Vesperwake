@@ -147,9 +147,11 @@ class MainActivity : Activity() {
                     "Mossbound Pick: 1 moss + 2 stone", "Build trail camp: 1 moss + 1 stone",
                     "Rest at trail camp", "Pilot Cut: clear two supported stone tiles · 1 moss",
                     "Fault Listening: read a deep stone seam", "The Bell Below: awaken at a placed lamp")
-                val options=if(owner.wispsAvailable) rows+"Lumen Wisp: 1 carried Lumen · temporary light" else rows
+                val choices=if(owner.wispsAvailable) rows+"Lumen Wisp: 1 carried Lumen · temporary light" else rows
+                val options=choices+"Switchback Step: 3 Stone · two treads"
                 builder.setTitle("Fieldwork").setItems(options) { origin,index ->
                     if(owner===field && ownsModal(origin)) when(index) {
+                        choices.size -> owner.chooseSwitchback()
                         3 -> owner.chooseCamp(CampAction.BUILD)
                         4 -> owner.chooseCamp(CampAction.REST)
                         5 -> owner.chooseCamp(CampAction.PILOT)
@@ -1251,6 +1253,12 @@ private data class Look(val x:Float=0f,val y:Float=0f)
 private data class MenuGate(val open:Boolean=false,val revision:Long=0L)
 private data class ViewportPlayGate(val playable:Boolean=false,val revision:Long=0L)
 private data class BuildPreview(val material:Tile,val cell:Dig,val status:PlacementStatus,val generation:Long)
+private data class StepPreview(val arm:SwitchbackPreviewLease.Arm,val scope:SwitchbackPreviewLease.Scope,
+    val footprint:SwitchbackPreviewLease.Footprint,val status:SwitchbackStatus)
+private data class SwitchbackCommit(val footprint:SwitchbackPreviewLease.Footprint,val tick:Long)
+internal data class DrawnSwitchbackProof(val tick:Long,val armed:Boolean,
+    val drawn:SwitchbackPreviewLease.Footprint?,val stone:Int,
+    val accepted:SwitchbackPreviewLease.Footprint?=null,val acceptedTick:Long?=null)
 private data class BuildCommitNotice(val edit:Edit,val label:BuildCommitLabel,val receipt:PlacementResult,
                                      val tick:Long,val expiresAt:Long)
 internal data class DrawnBuildPreview(val material:Tile,val x:Int?,val y:Int?,val status:PlacementStatus?,
@@ -1265,7 +1273,7 @@ private data class Frame(val area: Area, val left: Int, val top: Int, val raster
                          val upgraded: Boolean, val target: Dig?, val build:BuildPreview?, val committedBuild:BuildCommitNotice?, val progress: Float,
                          val lights: LightField?, val biome: Biome, val warning: StrikeWarning?,
                          val resolve: Int, val exhausted: Boolean, val reaction: EncounterEvent, val survey: SurveyStep, val guideMode:Tile,
-                         val pins:List<Trailmark>, val route:TrailRoute?, val surveyLine:SurveyLine?, val camps:List<Dig>,val echo:EchoDiscovery?,val look:Look,val landmark:FieldLandmark?,val moths:List<MirrorMoth>,val strata:StrataSlice?,val twoLights:JournalPage,val mineNotice:String?,val mineReceipt:MiningReceipt?,val mineFocus:MiningRefusalFocus?,val seamFace:Dig?,val bell:BellView?,val wisps:List<WispView>,val heldBuild:HeldBuildWorker.Preview?)
+                         val pins:List<Trailmark>, val route:TrailRoute?, val surveyLine:SurveyLine?, val camps:List<Dig>,val echo:EchoDiscovery?,val look:Look,val landmark:FieldLandmark?,val moths:List<MirrorMoth>,val strata:StrataSlice?,val twoLights:JournalPage,val mineNotice:String?,val mineReceipt:MiningReceipt?,val mineFocus:MiningRefusalFocus?,val seamFace:Dig?,val bell:BellView?,val wisps:List<WispView>,val heldBuild:HeldBuildWorker.Preview?,val step:StepPreview?,val lastStepCommit:SwitchbackCommit?)
 
 private object WorldLane {
     // One ordered lane for every slot. Each Field retains its original slot and store.
@@ -1281,6 +1289,12 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val store = AtomicFile(File(context.filesDir, slot.basename))
     private val edits = ArrayBlockingQueue<Edit>(24)
     private val campRequests=ArrayBlockingQueue<CampRequest>(4)
+    private val stepLease=SwitchbackPreviewLease()
+    private val stepPainter=SwitchbackTargetPainter()
+    private var lastStepCommit:SwitchbackCommit?=null // World lane; only reported by the debug observer.
+    private var drawnStep:SwitchbackPreviewLease.Drawn?=null
+    private var lastStepHint:String?=null
+    private var lastStepScope:SwitchbackPreviewLease.Scope?=null
     private val echo=LumenEcho()
     val wispsAvailable=context.packageName=="com.shamelessabyss.vesperwake" &&
         !BuildConfig.VULKAN_PROBE && !BuildConfig.WSI_PREVIEW
@@ -1355,7 +1369,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val autoHop=AutoHop()
     private var world: Sandbox? = null
     @Volatile private var heldBuildWorker:HeldBuildWorker?=null
-    private var aimRise=0L
+    @Volatile private var aimRise=0L
     private var drawnHeldStamp:HeldBuildWorker.Preview?=null // UI lane only, after drawing the reticle.
     @Volatile var hasFirstLightScaffold=false
         private set
@@ -1391,7 +1405,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private var resumedThrough=-1L
     private var resumePending=false
     fun setMenuOpen(open:Boolean) {
-        if(open) revokeWispInput()
+        if(open) {
+            revokeWispInput()
+            clearSwitchback()
+        }
         synchronized(craftGate) {
             val old=menuGate
             if(old.open==open) return
@@ -1549,6 +1566,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         if(!queued) Toast.makeText(context,"Workbench is unavailable or busy",Toast.LENGTH_SHORT).show()
     }
     fun selectMode(newMode:Tile) {
+        clearSwitchback()
         heldBuildWorker?.invalidate()
         revokeWispInput()
         if(mode!=newMode) buildModeRevision++
@@ -1557,6 +1575,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         mining.set(null); mineTap.set(null)
     }
     fun chooseCamp(action:CampAction) {
+        clearSwitchback()
         heldBuildWorker?.invalidate()
         if(action==CampAction.WISP) {
             if(!wispsAvailable) return
@@ -1576,6 +1595,25 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             CampAction.WISP -> "Aim into clear air and press Use to cast a Wisp. A successful cast uses 1 Lumen."
         }
         announceForAccessibility(help); Toast.makeText(context,help,Toast.LENGTH_SHORT).show()
+    }
+    fun chooseSwitchback() {
+        if(!active || !viewportPlaying) return
+        newBuildAim()
+        revokeWispInput()
+        armedCamp=null
+        holdForAccessibility=false
+        hardwareUse=false
+        buttonUse=false
+        hud.holdUse(false); mobile=hud.intent
+        edits.clear(); campRequests.clear()
+        stepLease.arm()
+        holdFeedback("Aim left or right at the lower tread. Use places the three ready cells for 3 Stone.")
+    }
+    private fun clearSwitchback() {
+        stepLease.clear()
+        drawnStep=null
+        lastStepHint=null
+        lastStepScope=null
     }
     fun requestEcho() { if(viewportPlaying) echoRequest.set(1) }
     fun materialCards():List<MaterialInspection.Card>? {
@@ -1729,6 +1767,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         thread.execute { bellBelow.cancel(); bellNoticeUntil=0; wisps.clear(); time = 0; save() }
     }
     fun close() {
+        clearSwitchback()
         heldBuildWorker?.invalidate()
         revokeWispInput()
         synchronized(craftGate) { active=false; recipes.clear() }
@@ -1800,7 +1839,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         while (now - time >= PERIOD) {
             if(!active || viewportGate!==viewport || menuGate!==gate || gate.open) { time=0L; break }
             x0 = g.x; y0 = g.y
-            var usedTool=!atPlayerCamera() || edits.isNotEmpty() || campRequests.isNotEmpty()
+            var usedTool=!atPlayerCamera() || edits.isNotEmpty() || campRequests.isNotEmpty() ||
+                stepLease.blocksOrdinary(aimRise)
             repeat(4) {
                 if(viewportGate!==viewport) return@repeat
                 val e = edits.poll()?.takeIf { it.generation==controlsGeneration }
@@ -1927,6 +1967,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     announceForAccessibility("Glassback warning. Dodge or take cover.")
             }
             if(g.clockTicks>=reactionUntil) reaction=EncounterEvent.NONE
+            val treatedStep=stepLease.pendingRequest()?.let { request ->
+                if(commitSwitchback(g,request)) changed=true
+                true
+            } ?:false
             val camp=campRequests.poll()?.takeIf { it.generation==controlsGeneration }
             if(camp?.action==CampAction.WISP) {
                 val launched=synchronized(wispGate) {
@@ -2045,7 +2089,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 if(g.clockTicks>=echoUntil || !echo.stillThere(g,mark))
                     echoMark=null
             }
-            val aim=if(camp==null && armedCamp==null && atPlayerCamera() && gesture.aimActive && (gesture.mineRequested || controlProfile.autoMine) && mode==Tile.AIR) targeted(gesture,g.x,g.y,true,g::tile) else null
+            val aim=if(camp==null && !treatedStep && armedCamp==null && !stepLease.blocksOrdinary(aimRise) &&
+                atPlayerCamera() && gesture.aimActive && (gesture.mineRequested || controlProfile.autoMine) && mode==Tile.AIR) targeted(gesture,g.x,g.y,true,g::tile) else null
             if(aim==null || encounter.isExhausted) { g.cancelMining(); mineNotice=null; mineFocus=null }
             else {
                 val was=g.tile(aim.x,aim.y)
@@ -2057,7 +2102,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 }
                 mineFocus=if(mineNotice!=null && mineInputGeneration==controlsGeneration &&
                     mineModeRevision==buildModeRevision && menuGate===gate && !gate.open &&
-                    mode==Tile.AIR && armedCamp==null && camp==null && atPlayerCamera())
+                    mode==Tile.AIR && armedCamp==null && camp==null && !stepLease.blocksOrdinary(aimRise) && atPlayerCamera())
                     MiningRefusalFocus.update(mineFocus,outcome,mineNotice,mineInputGeneration,mineModeRevision,
                         gesture.aimX,gesture.aimY,aimStrength(gesture)) else null
                 if(outcome==MineResult.MINED) {
@@ -2145,10 +2190,19 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val aimed=resolvedControls()
         val selected=mode
         val previewGeneration=controlsGeneration
-        val dig=if(armedCamp==null && aimed.aimActive && atPlayerCamera() &&
+        val stepBusy=stepLease.blocksOrdinary(aimRise)
+        val stepPreview=if(stepBusy && !menuGate.open && atPlayerCamera() && !encounter.isExhausted) {
+            stepLease.forPreview()?.let { arm ->
+                val scope=stepScope()
+                aimedSwitchback(g,aimed)?.let { target ->
+                    StepPreview(arm,scope,target,g.switchbackCheck(target.x,target.y,target.direction))
+                }
+            }
+        } else null
+        val dig=if(armedCamp==null && !stepBusy && aimed.aimActive && atPlayerCamera() &&
             (aimed.mineRequested || controlProfile.autoMine) && selected==Tile.AIR)
             targeted(aimed,g.x,g.y,true,g::tile) else null
-        val holdPreview=if(controlProfile.holdBuildAim && !encounter.isExhausted) {
+        val holdPreview=if(!stepBusy && controlProfile.holdBuildAim && !encounter.isExhausted) {
             val scope=holdScope()
             if(currentHoldScope(scope)) heldBuildWorker?.workerPreview(scope) else null
         } else null
@@ -2156,7 +2210,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             val target=holdPreview.target
             val status=holdPreview.status
             if(target!=null && status!=null) BuildPreview(selected,Dig(target.x,target.y),status,previewGeneration) else null
-        } else if(armedCamp==null && aimed.aimActive && atPlayerCamera() && !menuGate.open &&
+        } else if(armedCamp==null && !stepBusy && aimed.aimActive && atPlayerCamera() && !menuGate.open &&
             !encounter.isExhausted && selected!=Tile.AIR)
             targeted(aimed,g.x,g.y,false,g::tile)?.let { cell ->
                 BuildPreview(selected,cell,g.placementCheck(cell.x,cell.y,selected),previewGeneration)
@@ -2187,7 +2241,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         if(mineReceipt?.label(g.clockTicks,controlsGeneration,buildModeRevision)==null)
             mineReceipt=null
         latest = Frame(a,left,top,rasterEpoch,terrainRaster,raster,rasterIndex,oreAppearance,wetLampTiles,x0,y0,g.x,g.y,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,phase,weather,rainWindow,animals,reach,g.ownsMossboundPick,dig,building,buildCommitNotice,
-            miningFraction,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,g.currentSurveyStep(),selected,trailSnapshot,refreshTrailSurvey(g).route,surveyLine,camps,echoMark,camera,landmark,moths,strataWindow.sample(g,left,a.cols),twoLights.page,mineNotice,mineReceipt,mineFocus,seamFace,bellBelow.view.takeIf { bellBelow.active || g.clockTicks<bellNoticeUntil },wisps.list(),holdPreview)
+            miningFraction,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,g.currentSurveyStep(),selected,trailSnapshot,refreshTrailSurvey(g).route,surveyLine,camps,echoMark,camera,landmark,moths,strataWindow.sample(g,left,a.cols),twoLights.page,mineNotice,mineReceipt,mineFocus,seamFace,bellBelow.view.takeIf { bellBelow.active || g.clockTicks<bellNoticeUntil },wisps.list(),holdPreview,stepPreview,lastStepCommit)
     }
     fun applyProfile(profile:ControlProfile) {
         controlProfile=profile.normalized()
@@ -2201,6 +2255,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY)
     }
     fun resetControl() {
+        clearSwitchback()
         newBuildAim()
         revokeWispInput()
         if(BuildConfig.DEBUG && (mobile.moveAxis!=0.0 || mobile.aimActive))
@@ -2242,6 +2297,76 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         if(!next.aiming && !mobile.aimActive) hardwareUse=false
         invalidate()
     }
+    private fun stepScope()=SwitchbackPreviewLease.Scope(
+        controlsGeneration,buildModeRevision,viewportGate.revision,menuGate.revision,aimRise)
+
+    private fun aimedSwitchback(world:Sandbox,input:MobileIntent):SwitchbackPreviewLease.Footprint? {
+        if(!input.aimActive || abs(input.aimX)<.22) return null
+        val aim=targeted(input,world.x,world.y,false,world::tile) ?:return null
+        return SwitchbackPreviewLease.Footprint(aim.x,aim.y,if(input.aimX<0.0) -1 else 1)
+    }
+
+    private fun stepUsable()=active && viewportPlaying && !menuGate.open && atPlayerCamera() &&
+        armedCamp==null && !encounter.isExhausted
+
+    /** Explicit Use edge only. Absence of a stamp may never fall back to build or mine. */
+    private fun useSwitchback():Boolean {
+        if(!stepLease.blocksOrdinary(aimRise)) return false
+        val frame=latest
+        val stamp=drawnStep.takeIf {
+            hasWindowFocus() && active && viewportPlaying && !menuGate.open && atPlayerCamera() &&
+                frame?.exhausted==false && resolvedControls().aimActive
+        }
+        return when(stepLease.take(stepScope(),frame?.clockTicks ?: -1L,stamp)) {
+            SwitchbackPreviewLease.Use.NotArmed -> false
+            SwitchbackPreviewLease.Use.Refused -> {
+                if(stepLease.forPreview()!=null) holdFeedback("Step preview not ready. Nothing spent.")
+                true
+            }
+            is SwitchbackPreviewLease.Use.Queued -> true
+        }
+    }
+
+    private fun commitSwitchback(g:Sandbox,request:SwitchbackPreviewLease.Request):Boolean {
+        var reason:SwitchbackStatus?=null
+        val result=synchronized(craftGate) {
+            val scope=stepScope()
+            stepLease.commit(request,scope,g.clockTicks,
+                current={ if(stepUsable()) aimedSwitchback(g,resolvedControls()) else null },
+                build={ target ->
+                    if(!stepUsable() || stepScope()!=scope) false else {
+                        val status=g.switchbackCheck(target.x,target.y,target.direction)
+                        reason=status
+                        status==SwitchbackStatus.READY && g.buildSwitchbackStep(target.x,target.y,target.direction)
+                    }
+                })
+        }
+        val built=result==SwitchbackPreviewLease.Result.BUILT
+        if(BuildConfig.DEBUG && built) lastStepCommit=SwitchbackCommit(request.drawn.footprint,g.clockTicks)
+        val caption=if(built) "Switchback Step built. Spent 3 Stone."
+            else if(reason!=null && reason!=SwitchbackStatus.READY) "${stepStatusText(checkNotNull(reason))} Nothing spent."
+            else "Step target changed. Nothing spent."
+        post {
+            if(active && !menuGate.open && stepScope()==request.drawn.scope) {
+                if(built) { chime(GlassCue.PLACE); tactile() }
+                holdFeedback(caption)
+            }
+        }
+        return built
+    }
+
+    private fun stepStatusText(status:SwitchbackStatus):String=when(status) {
+        SwitchbackStatus.READY -> "Ready · Use to place"
+        SwitchbackStatus.INVALID_DIRECTION -> "Aim left or right."
+        SwitchbackStatus.OUT_OF_REACH -> "Move closer to all three cells."
+        SwitchbackStatus.NEEDS_STONE -> "Need 3 Stone."
+        SwitchbackStatus.OCCUPIED -> "A step cell is occupied."
+        SwitchbackStatus.UNSUPPORTED -> "Both bases need solid footing."
+        SwitchbackStatus.HEADROOM -> "Both treads need two clear cells overhead."
+        SwitchbackStatus.BODY_OVERLAP -> "Step clear of the footprint."
+        SwitchbackStatus.EDIT_LIMIT -> "The terrain journal is full."
+    }
+
     private fun campUse(intent:MobileIntent):Boolean {
         val action=armedCamp ?: return false
         if(action==CampAction.WISP) return synchronized(wispGate) {
@@ -2255,10 +2380,12 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private fun holdScope()=HoldBuildAim.Scope(controlsGeneration,buildModeRevision,mode)
     private fun currentHoldScope(scope:HoldBuildAim.Scope):Boolean =
         controlProfile.holdBuildAim && active && !menuGate.open && atPlayerCamera() && armedCamp==null &&
+        !stepLease.blocksOrdinary(aimRise) &&
         scope.generation==controlsGeneration && scope.modeRevision==buildModeRevision && scope.material==mode &&
         (scope.material==Tile.EARTH || scope.material==Tile.STONE)
     private fun newBuildAim() {
         aimRise++
+        drawnStep=null
         drawnHeldStamp=null
         heldBuildWorker?.invalidate()
     }
@@ -2301,6 +2428,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         }
     }
     fun holdHardware(on:Boolean) {
+        if(on && useSwitchback()) { hardwareUse=false; return }
         if(on && useHeldBuild()) { hardwareUse=false; return }
         val intent=resolvedControls()
         if(on && campUse(intent)) { hardwareUse=false; return }
@@ -2309,6 +2437,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         if(hardwareUse && material!=Tile.AIR && atPlayerCamera()) edits.offer(Edit(intent,material,controlsGeneration,buildModeRevision))
     }
     fun holdUse(held:Boolean) {
+        if(held && useSwitchback()) { hud.holdUse(false); mobile=hud.intent; buttonUse=false; return }
         if(held && useHeldBuild()) { hud.holdUse(false); mobile=hud.intent; buttonUse=false; return }
         if(held && campUse(resolvedControls())) { hud.holdUse(false); mobile=hud.intent; buttonUse=false; return }
         hud.holdUse(held); mobile=hud.intent
@@ -2318,7 +2447,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         if(held && material!=Tile.AIR && intent.aimActive && atPlayerCamera()) edits.offer(Edit(intent,material,controlsGeneration,buildModeRevision))
     }
     fun accessibleUse() {
-        if(campUse(resolvedControls())) return
+        if(useSwitchback() || campUse(resolvedControls())) return
         if(mode!=Tile.AIR) { holdUse(true); holdUse(false); return }
         holdForAccessibility=!holdForAccessibility && resolvedControls().aimActive
         holdUse(holdForAccessibility)
@@ -2338,6 +2467,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         if(dx!=look.x || dy!=look.y) {
             val starting=atPlayerCamera() && (dx!=0f || dy!=0f)
             if(starting) {
+                clearSwitchback()
                 heldBuildWorker?.invalidate()
                 revokeWispInput()
             }
@@ -2513,6 +2643,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             c.drawPath(form,paint); c.restore()
         }
         val campAction=armedCamp
+        val stepBusy=stepLease.blocksOrdinary(aimRise)
         val wispArmed=campAction==CampAction.WISP && !menuGate.open
         val wispProbe=if(BuildConfig.DEBUG) WispFrameProbe.current() else null
         var drawnWisps=0
@@ -2663,7 +2794,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             trailFlagPainter.draw(c,x,y,u,p.route?.mark==pin)
         }
         artwork.surveyor(c,mx+(playerX-cx).toFloat()*u,my+(playerY-cy).toFloat()*u,u,playerFacesLeft)
-        p.target?.let { d ->
+        p.target?.takeUnless { stepBusy }?.let { d ->
             val x=mx+(d.x-cx).toFloat()*u
             val y=my+(d.y-cy).toFloat()*u
             paint.color=0xfff2c68b.toInt(); paint.style=Paint.Style.STROKE; paint.strokeWidth=2*scale
@@ -2678,7 +2809,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         }==true
         val building=p.build?.takeIf {
             !menuGate.open && (if(p.heldBuild!=null) heldVisible else controls.aimActive) &&
-                atPlayerCamera() && campAction==null && it.material==drawMode && it.generation==controlsGeneration
+                atPlayerCamera() && campAction==null && !stepBusy && it.material==drawMode && it.generation==controlsGeneration
         }
         val buildStock=when(drawMode) {
             Tile.EARTH->p.earth; Tile.MOSS->p.moss; Tile.STONE->p.stone; Tile.LUMEN->p.lumen; else->0
@@ -2691,6 +2822,37 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             if(heldVisible && it.status==PlacementStatus.READY &&
                 x+.5f*u>=0f && x+.5f*u<width && y+.5f*u>=0f && y+.5f*u<playTouchHeight(height,dockTop,scale))
                 drawnHeldStamp=p.heldBuild
+        }
+        drawnStep=null
+        lastStepHint=null
+        lastStepScope=null
+        if(stepBusy && hasWindowFocus() && viewportPlaying && !menuGate.open && atPlayerCamera()) {
+            val scope=stepScope()
+            val armed=stepLease.forPreview()
+            val step=p.step?.takeIf { it.scope==scope && it.arm===armed && controls.aimActive }
+            val hint=when {
+                p.exhausted -> "Too exhausted to build a step."
+                armed==null -> "Switchback Step · release aim to use ordinary tools"
+                step==null -> "Switchback Step · Aim left or right at the lower site"
+                else -> {
+                    val cell=step.footprint
+                    val visible=stepPainter.draw(c,mx+(cell.x-cx).toFloat()*u,my+(cell.y-cy).toFloat()*u,
+                        u,cell.direction,0f,0f,width.toFloat(),playTouchHeight(height,dockTop,scale).toFloat(),
+                        step.status==SwitchbackStatus.READY)
+                    if(visible && step.status==SwitchbackStatus.READY)
+                        drawnStep=stepLease.drawn(step.arm,scope,p.clockTicks,cell)
+                    if(!visible) "Switchback Step · move so all three sites are visible"
+                    else "Switchback Step · ${stepStatusText(step.status)}"
+                }
+            }
+            lastStepScope=scope
+            lastStepHint=hint
+        }
+        if(BuildConfig.DEBUG) {
+            @Suppress("UNCHECKED_CAST")
+            val proof=getTag(R.id.vesper_switchback_proof) as? AtomicReference<DrawnSwitchbackProof>
+            proof?.set(DrawnSwitchbackProof(p.clockTicks,stepLease.forPreview()!=null,
+                drawnStep?.footprint,p.stone,p.lastStepCommit?.footprint,p.lastStepCommit?.tick))
         }
         val action=if(wispArmed) "Wisp armed · Aim and press Use"
         else if(drawMode==Tile.AIR) {
@@ -2711,7 +2873,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         lastWispArmed=wispArmed
         lastBuildGeneration=controlsGeneration
         lastBuildModeRevision=buildModeRevision
-        lastBuildHint=if(menuGate.open || !atPlayerCamera() || (drawMode==Tile.AIR && !wispArmed)) null
+        lastBuildHint=if(stepBusy || menuGate.open || !atPlayerCamera() || (drawMode==Tile.AIR && !wispArmed)) null
             else if(wispArmed) action else committed?.label?.spoken ?: holdHint ?: action
         if(BuildConfig.DEBUG) {
             @Suppress("UNCHECKED_CAST")
@@ -2734,12 +2896,12 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val holdHelp=if(!heldVisible && p.heldBuild==null && controls.aimActive && !p.exhausted &&
             currentHoldScope(holdScope())) "Hold Tool to keep build aim" else null
         fieldStatus.draw(c,width,scale,if(p.biome==Biome.LANTERNFEN) "Lanternfen" else "Vitrial Steppe",
-            p.weather==Weather.RAIN,p.resolve,p.saveNotice ?: if(wispArmed) action
+            p.weather==Weather.RAIN,p.resolve,p.saveNotice ?: lastStepHint ?: if(wispArmed) action
                 else (if(drawMode==Tile.AIR) p.mineNotice ?: miningReceiptCaption(p) else null)
                     ?: committed?.label?.visual ?: holdHint ?: action,warning?:bearing?:holdHelp?:touchRoom.statusDetail(),
             p.warning!=null || p.exhausted)
         // Mining and camp controls retain their prior geometric preview. Build uses the worker verdict instead.
-        if(!menuGate.open && (campAction!=null || drawMode==Tile.AIR))
+        if(!stepBusy && !menuGate.open && (campAction!=null || drawMode==Tile.AIR))
             targeted(controls,playerX,playerY,campAction!=CampAction.BUILD) { tx,ty ->
             val col=tx-p.left; val row=ty-p.top
             if(col in 0 until p.area.cols && row in 0 until p.area.rows) tileKinds[p.cells[row*p.area.cols+col]]
@@ -2770,12 +2932,16 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     }
     private fun miningReceiptCaption(frame:Frame):String? =
         if(active && hasWindowFocus() && !menuGate.open && mode==Tile.AIR && armedCamp==null &&
-            atPlayerCamera() && !frame.exhausted && frame.warning==null && frame.saveNotice==null && frame.mineNotice==null)
+            !stepLease.blocksOrdinary(aimRise) && atPlayerCamera() && !frame.exhausted && frame.warning==null && frame.saveNotice==null && frame.mineNotice==null)
             frame.mineReceipt?.label(frame.clockTicks,controlsGeneration,buildModeRevision)
         else null
 
     override fun onInitializeAccessibilityNodeInfo(info:android.view.accessibility.AccessibilityNodeInfo) {
         super.onInitializeAccessibilityNodeInfo(info)
+        if(stepLease.blocksOrdinary(aimRise) && active && hasWindowFocus() && !menuGate.open && atPlayerCamera()) {
+            if(lastStepScope==stepScope()) lastStepHint?.let { info.contentDescription=touchRoom.worldHint(it) }
+            return
+        }
         val refusal=latest?.mineFocus
         if(refusal!=null && active && hasWindowFocus() && !menuGate.open &&
             mode==Tile.AIR && armedCamp==null && atPlayerCamera()) {
@@ -2808,7 +2974,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 " generation=" + controlsGeneration)
         val used=hud.handle(event)
         mobile=hud.intent
-        if(event.actionMasked==MotionEvent.ACTION_CANCEL || (mobile.aimActive && !prior.aimActive)) newBuildAim()
+        if(event.actionMasked==MotionEvent.ACTION_CANCEL) {
+            clearSwitchback()
+            newBuildAim()
+        } else if(mobile.aimActive && !prior.aimActive) newBuildAim()
         if(prior.aimActive!=mobile.aimActive || (prior.moveAxis!=0.0)!=(mobile.moveAxis!=0.0)) {
             contentDescription="Vesperwake world. Hold Use to mine."+
                 (if(mobile.moveAxis!=0.0) " Move active." else "")+

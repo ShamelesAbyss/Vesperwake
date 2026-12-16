@@ -1,4 +1,5 @@
 <resources>
     <item type="id" name="vesper_bell_proof"/>
     <item type="id" name="vesper_build_target_proof"/>
+    <item type="id" name="vesper_switchback_proof"/>
 </resources>

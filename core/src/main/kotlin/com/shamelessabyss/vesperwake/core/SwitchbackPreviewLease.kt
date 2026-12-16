@@ -21,11 +21,15 @@ class SwitchbackPreviewLease {
 
     private var armed:Arm?=null
     private var pending:Request?=null
+    @Volatile private var engaged=false
+    @Volatile private var heldAim=Long.MIN_VALUE
 
-    @Synchronized fun arm():Arm=Arm().also { armed=it; pending=null }
-    @Synchronized fun clear() { armed=null; pending=null }
+    @Synchronized fun arm():Arm=Arm().also { armed=it; pending=null; heldAim=Long.MIN_VALUE; engaged=true }
+    @Synchronized fun clear() { armed=null; pending=null; heldAim=Long.MIN_VALUE; engaged=false }
     @Synchronized fun forPreview():Arm?=armed
-    @Synchronized fun isEngaged():Boolean=armed!=null || pending!=null
+    fun isEngaged():Boolean=engaged
+    // A still-held aim cannot turn the same construction gesture into automatic mining.
+    fun blocksOrdinary(aim:Long):Boolean=engaged || (heldAim!=Long.MIN_VALUE && heldAim==aim)
     @Synchronized fun pendingRequest():Request?=pending
 
     /** Call only for a ready footprint actually drawn in full inside its owning pane. */
@@ -38,9 +42,10 @@ class SwitchbackPreviewLease {
     // A missing stamp consumes this Use edge; it does not fall through to an ordinary pickaxe.
     @Synchronized fun take(scope:Scope,tick:Long,stamp:Drawn?):Use {
         if(pending!=null) return Use.Refused
-        val open=armed ?:return Use.NotArmed
+        val open=armed ?:return if(blocksOrdinary(scope.aim)) Use.Refused else Use.NotArmed
         if(stamp==null || stamp.arm!==open || !valid(stamp,scope,tick)) return Use.Refused
         armed=null
+        heldAim=scope.aim
         return Use.Queued(Request(stamp).also { pending=it })
     }
 
@@ -50,8 +55,12 @@ class SwitchbackPreviewLease {
         if(pending!==request) return Result.STALE_OR_MOVED
         pending=null
         val draw=request.drawn
-        if(!valid(draw,scope,tick) || current()!=draw.footprint) return Result.STALE_OR_MOVED
-        return if(build(draw.footprint)) Result.BUILT else Result.REJECTED
+        try {
+            if(!valid(draw,scope,tick) || current()!=draw.footprint) return Result.STALE_OR_MOVED
+            return if(build(draw.footprint)) Result.BUILT else Result.REJECTED
+        } finally {
+            engaged=armed!=null || pending!=null
+        }
     }
 
     companion object { const val MAX_DRAW_AGE=4L }

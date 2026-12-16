@@ -25,6 +25,21 @@ three-cell footprint, mode, controls, pane, and fixed-tick age before
 allowing a worker to attempt exactly that target. It cannot place a block on
 its own. The detached Canvas painter draws all three cells in the supplied
 playable rectangle or none. Its native bitmap proof compiled; it has not run
-on Android. At this checkpoint the new Fieldwork action and Use wiring are
-still being integrated, and no route or device-performance guarantee is
-made by the preview.
+on Android. Fieldwork → Switchback Step arms the construction without changing the
+equipped tool. Aim at the lower tile and explicitly press Use while all
+three cells show the ready outline. While armed or queued, ordinary tools
+cannot act; after a queued use, the same held aim cannot turn into automatic
+mining. Reopening menus, leaving the playable pane, changing equipment, or
+changing to another camera view does not carry the preview across.
+No route or device-performance guarantee is made by the preview. The
+Android source and test package are compiled separately from runtime
+qualification; the host checks are not a native Android playthrough.
+
+The dedicated debug instrumentation scenario is `switchbackWorld`. It
+requires a disposable Android emulator with fresh application data; it
+rejects existing world slots and non-default control preferences. The
+scenario sets up a legitimate host-earned seed −117 save, uses the real
+Fieldwork row, aim touch and Use action, and checks canonical save readback.
+The setup is not a native mining proof. A compiled test is not a passing
+test: look for both `SWITCHBACK_WORLD_NATIVE_PASS` and successful
+instrumentation on the exact app/test pair before recording runtime evidence.
