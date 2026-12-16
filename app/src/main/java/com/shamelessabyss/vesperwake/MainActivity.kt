@@ -410,6 +410,11 @@ class MainActivity : Activity() {
     override fun onStop() { hardware.stop(); posture.stop(); super.onStop() }
     override fun onResume() { super.onResume(); glass.resume(); field.resume() }
     override fun onPause() { hardware.reset(); field.pause(); glass.pause(); super.onPause() }
+    /** Instrumentation may wait for already queued writes; does not mutate the world or expose saves. */
+    fun afterWorldLaneForDebug(probe:Runnable) {
+        check(BuildConfig.DEBUG)
+        WorldLane.worker.execute(probe)
+    }
     override fun onDestroy() {
         dialog?.setOnDismissListener(null)
         dialog?.dismiss()
