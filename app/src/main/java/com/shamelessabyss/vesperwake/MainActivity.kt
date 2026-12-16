@@ -939,7 +939,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val craftGate=Any()
     // Every read, mutation and clear is under craftGate; no second per-tick queue lock.
     private val recipes=ArrayDeque<CraftRequest>(8)
-    @Volatile private var workshopObservation:WorkshopReceipt?=null
+    private var workerWorkshopReceipt:WorkshopReceipt?=null
+    private var publishedWorkshopReceipt:WorkshopReceipt?=null
+    // Only View/main thread reads or writes this observation. Update it with the matching stock.
+    private var workshopObservation:WorkshopReceipt?=null
     fun lastWorkshopReceipt():WorkshopReceipt?=workshopObservation
     private val mining=AtomicReference<Dig?>(null)
     private val mineTap=AtomicReference<Dig?>(null)
@@ -1358,7 +1361,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 if(!active || menuGate!==gate || gate.open) null else recipes.removeFirstOrNull()?.let { request ->
                     val outcome=if(encounter.isExhausted) null else g.craftWithResult(request.plan,request.amount)
                     val formula=if(outcome is CraftResult.Crafted) BackpackCatalog.read(g).formula(request.plan.key) else null
-                    workshopReceipt(request.plan,outcome,formula).also { workshopObservation=it }
+                    workshopReceipt(request.plan,outcome,formula).also { workerWorkshopReceipt=it }
                 }
             }
             craft?.let { receipt -> post {
@@ -1645,7 +1648,15 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             } else null
         val miningFraction=dig?.let { g.miningFractionAt(it.x,it.y) } ?: 0f
         val stock=Stock(g.count(Tile.EARTH),g.count(Tile.MOSS),g.count(Tile.STONE),g.count(Tile.LUMEN),g.ownsMossboundPick)
-        if(stock!=publishedStock) { publishedStock=stock; post { inventoryChanged(stock) } }
+        val receipt=workerWorkshopReceipt
+        if(stock!=publishedStock || receipt!==publishedWorkshopReceipt) {
+            publishedStock=stock
+            publishedWorkshopReceipt=receipt
+            post {
+                workshopObservation=receipt
+                inventoryChanged(stock)
+            }
+        }
         val phase=g.dayPhase; val weather=g.weatherAt(sx)
         if(phase !in .44.. .66) {
             if(moths.isNotEmpty()) moths=emptyList()

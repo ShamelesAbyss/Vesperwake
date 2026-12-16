@@ -1160,6 +1160,112 @@ class GenesisSmoke : Instrumentation() {
         checkpoint("field-pack-long-touch-and-workshop-validated")
     }
 
+    private fun verifyGlassbackCover(cover:Boolean) {
+        fun prop(key:String)=android.os.ParcelFileDescriptor.AutoCloseInputStream(
+            uiAutomation.executeShellCommand("getprop $key")).use { it.readBytes().decodeToString().trim() }
+        check(BuildConfig.DEBUG && targetContext.packageName=="com.shamelessabyss.vesperwake" &&
+            (prop("ro.kernel.qemu")=="1" || prop("ro.boot.qemu")=="1")) { "Fresh standard DEBUG QEMU only" }
+        val slot=com.shamelessabyss.vesperwake.core.WorldSlot.TWO
+        val prefs=targetContext.getSharedPreferences("vesper_worlds_v1",Context.MODE_PRIVATE)
+        check(!prefs.contains("active") && checkNotNull(targetContext.filesDir.list()).none { file ->
+            com.shamelessabyss.vesperwake.core.WorldSlot.entries.any { file.startsWith(it.basename) }
+        })
+        val staged=glassbackNativeFixture()
+        java.nio.file.Files.write(File(targetContext.filesDir,slot.basename).toPath(),staged.bytes,
+            java.nio.file.StandardOpenOption.CREATE_NEW)
+        check(prefs.edit().putString("active",slot.name).commit())
+        launch(); button("Jump"); waitForStableDock()
+        val surface=descriptiveView("Vesperwake world")
+        // Debug-only instrumentation reflection reads the actual immutable published Frame.
+        val latest=surface.javaClass.getDeclaredField("latest").apply { isAccessible=true }
+        data class Combat(val tick:Long,val warning:com.shamelessabyss.vesperwake.core.StrikeWarning?,
+                          val result:com.shamelessabyss.vesperwake.core.EncounterEvent,val resolve:Int)
+        var fields:List<java.lang.reflect.Field> = emptyList()
+        fun awaitCombat(label:String,ok:(Combat)->Boolean):Combat {
+            val until=SystemClock.uptimeMillis()+17_000
+            while(SystemClock.uptimeMillis()<until) {
+                val frame=latest.get(surface)
+                if(frame!=null) {
+                    if(fields.isEmpty()) fields=listOf("clockTicks","warning","reaction","resolve").map {
+                        frame.javaClass.getDeclaredField(it).apply { isAccessible=true }
+                    }
+                    val sample=Combat(fields[0].getLong(frame),
+                        fields[1].get(frame) as com.shamelessabyss.vesperwake.core.StrikeWarning?,
+                        fields[2].get(frame) as com.shamelessabyss.vesperwake.core.EncounterEvent,fields[3].getInt(frame))
+                    if(ok(sample)) return sample
+                }
+                SystemClock.sleep(25)
+            }
+            error("Glassback proof did not observe $label")
+        }
+        val before=awaitCombat("open ground before the warning") {
+            it.tick in staged.tick..(staged.tick+350) && it.resolve==3 && it.warning==null
+        }
+        fun warning()=awaitCombat("actual Glassback warning") {
+            it.tick>before.tick && it.resolve==3 && it.warning!=null
+        }.also {
+            checkpoint("glassback-native-warning-${it.tick}-release-${checkNotNull(it.warning).release}")
+        }
+        val earth=com.shamelessabyss.vesperwake.core.Tile.EARTH
+        val build=java.util.concurrent.atomic.AtomicReference<DrawnBuildPreview>()
+        runOnMainSync { surface.setTag(R.id.vesper_build_target_proof,build) }
+        try {
+            val tell=if(cover) {
+                touch("Tool"); descriptiveView("Earth, 2 available, selected")
+                val rect=fieldRect()
+                val tray=descriptiveView("Vesperwake inventory hotbar")
+                val screen=IntArray(2)
+                runOnMainSync { tray.getLocationOnScreen(screen) }
+                val height=screen[1]-rect.top
+                check(height>0)
+                val radius=minOf(53f*surface.resources.displayMetrics.density,rect.width()*.14f,height*.17f)
+                val x=rect.left+rect.width()*.78f; val y=rect.top+height*.72f; val use=button("Use")
+                TouchSession { uiAutomation.injectInputEvent(it,true) }.use { contacts ->
+                    contacts.down(4,x,y)
+                    contacts.move(4 to (x+.72f*radius to y+.54f*radius))
+                    fun ready(frame:DrawnBuildPreview?)=frame?.material==earth && frame.x==staged.target.x &&
+                        frame.y==staged.target.y && frame.stock==2 &&
+                        frame.status==com.shamelessabyss.vesperwake.core.PlacementStatus.READY
+                    val aimUntil=SystemClock.uptimeMillis()+2_500
+                    while(!ready(build.get()) && SystemClock.uptimeMillis()<aimUntil) SystemClock.sleep(25)
+                    check(ready(build.get())) { "No rendered exact Earth cover target: ${build.get()}" }
+                    val seen=warning()
+                    check(ready(build.get()) && checkNotNull(seen.warning).release-seen.tick>=12L)
+                    contacts.down(9,use.x,use.y); contacts.up(9)
+                    val commitUntil=SystemClock.uptimeMillis()+3_000
+                    while(build.get()?.committed!=true && SystemClock.uptimeMillis()<commitUntil) SystemClock.sleep(20)
+                    val placed=checkNotNull(build.get()); val placedTick=checkNotNull(placed.committedTick)
+                    check(placed.committed==true && placed.stock==1 &&
+                        placedTick>=seen.tick && placedTick<checkNotNull(seen.warning).release)
+                    checkpoint("glassback-native-placed-before-release-tick-$placedTick")
+                    contacts.up(4)
+                    seen
+                }
+            } else warning()
+            val release=checkNotNull(tell.warning).release
+            val expected=if(cover) com.shamelessabyss.vesperwake.core.EncounterEvent.COVERED
+                else com.shamelessabyss.vesperwake.core.EncounterEvent.HIT
+            val end=awaitCombat("release $expected") {
+                it.tick in release..(release+65) && it.result==expected && it.warning==null
+            }
+            check(end.resolve==if(cover) 3 else 2)
+            checkpoint("glassback-native-result-${end.result}-tick-${end.tick}-resolve-${end.resolve}")
+            if(cover) {
+                touch("Info"); target("Field diagnostics"); dialogAction("Journal"); target("Where Stone Stands")
+                dialogAction("Where Stone Stands"); target("Solid cover stopped an ordinary Glassback strike")
+                dismissDialog("Where Stone Stands","Jump")
+            }
+            val old=checkNotNull(resumed)
+            runOnMainSync { old.recreate() }
+            val deadline=SystemClock.uptimeMillis()+8_000
+            while((resumed==null || resumed===old) && SystemClock.uptimeMillis()<deadline) SystemClock.sleep(50)
+            check(resumed!=null && resumed!==old)
+            awaitSlot(slot.basename,"native Glassback terrain and stock readback") {
+                it.count(earth)==(if(cover) 1 else 2) &&
+                    it.tile(staged.target.x,staged.target.y)==(if(cover) earth else com.shamelessabyss.vesperwake.core.Tile.AIR)
+            }
+        } finally { runOnMainSync { surface.setTag(R.id.vesper_build_target_proof,null) } }
+    }
     private fun verifyFocusedTrailmarkMenu() {
         val slot=com.shamelessabyss.vesperwake.core.WorldSlot.TWO
         val prefs=targetContext.getSharedPreferences("vesper_worlds_v1",Context.MODE_PRIVATE)
@@ -2141,6 +2247,13 @@ class GenesisSmoke : Instrumentation() {
             if(scenario=="steppeVisual") {
                 qualifySteppePixels()
                 result.putString("stream","\nSTEPPE_TUFT_PIXEL_PROOF_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="glassbackOpen" || scenario=="glassbackCover") {
+                val covered=scenario=="glassbackCover"
+                verifyGlassbackCover(covered)
+                val marker=if(covered) "GLASSBACK_COVER_NATIVE_SMOKE_PASS" else "GLASSBACK_OPEN_NATIVE_SMOKE_PASS"
+                result.putString("stream","\n$marker\n")
                 finish(Activity.RESULT_OK,result); return
             }
             if(scenario=="heldBuildTouch") {
