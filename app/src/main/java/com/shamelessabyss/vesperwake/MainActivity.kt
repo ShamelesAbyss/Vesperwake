@@ -94,7 +94,16 @@ class MainActivity : Activity() {
         action("Guard") { field.guard.set(1) }
         action("Survey") {
             AlertDialog.Builder(this).setTitle("A Light to Come Back To").setMessage(field.surveyHint())
-                .setPositiveButton("Close",null).show()
+                .setPositiveButton("Mark footing") { _,_ -> field.requestTrailmark(0) }
+                .setNeutralButton("Manage") { _,_ ->
+                    val pins=field.surveyPins()
+                    val dialog=AlertDialog.Builder(this).setTitle("Session trailmarks").setNegativeButton("Close",null)
+                    if(pins.isEmpty()) dialog.setMessage("No trailmarks. Mark a spot with solid footing.")
+                    else dialog.setItems(pins.map { "Remove trailmark ${it.id}: ${it.x}, ${it.y}" }.toTypedArray()) { _,index ->
+                        field.requestTrailmark(pins[index].id)
+                    }
+                    dialog.show()
+                }.setNegativeButton("Close",null).show()
         }
         action("Info") {
             AlertDialog.Builder(this).setTitle("Field diagnostics").setMessage(field.diagnostics())
@@ -141,7 +150,8 @@ private data class Frame(val area: Area, val left: Int, val top: Int, val cells:
                          val animals: List<Sighting>, val reach: ListeningReach?,
                          val upgraded: Boolean, val target: Dig?, val progress: Float,
                          val lights: LightField?, val biome: Biome, val warning: StrikeWarning?,
-                         val resolve: Int, val exhausted: Boolean, val reaction: EncounterEvent, val survey: SurveyStep)
+                         val resolve: Int, val exhausted: Boolean, val reaction: EncounterEvent, val survey: SurveyStep,
+                         val pins:List<Trailmark>, val route:TrailRoute?)
 
 private class Field(context: Context, private val chime:(GlassCue)->Unit) : View(context) {
     private companion object {
@@ -175,6 +185,9 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit) : View
     private var animals: List<Sighting> = emptyList()
     private var reach: ListeningReach? = null
     private var guide:SurveyGuide?=null
+    private val trailmarks=Trailmarks()
+    private val trailRequests=ArrayBlockingQueue<Int>(8)
+    private var trailSnapshot:List<Trailmark> = emptyList()
     private val encounter=GlassbackEncounter()
     private var reaction=EncounterEvent.NONE
     private var reactionUntil=0L
@@ -210,7 +223,22 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit) : View
     fun selectMode(newMode:Tile) {
         mode=newMode; mining.set(null); mineTap.set(null); pointer=-1
     }
-    fun surveyHint()=latest?.survey?.hint ?: SurveyStep.EARTH.hint
+    fun surveyPins():List<Trailmark> = latest?.pins ?: emptyList()
+    fun requestTrailmark(id:Int) {
+        if(!trailRequests.offer(id)) Toast.makeText(context,"Survey queue is busy",Toast.LENGTH_SHORT).show()
+    }
+    fun surveyHint():String {
+        val frame=latest
+        val hint=frame?.survey?.hint ?: SurveyStep.EARTH.hint
+        val route=frame?.route
+        val direction=when {
+            route==null && frame?.pins?.isNotEmpty()==true -> "No flat route within 16 tiles."
+            route==null -> "Mark safe footing to find your way back."
+            route.steps==0 -> "You’re at trailmark ${route.mark.id}."
+            else -> "Trailmark ${route.mark.id}: ${route.steps} walking tiles ${if(route.direction<0) "left" else "right"}."
+        }
+        return "$hint\n\n$direction\nTrailmarks are kept for this play session."
+    }
     fun diagnostics():String {
         val power=context.getSystemService(android.os.PowerManager::class.java)
         val thermal=if(android.os.Build.VERSION.SDK_INT>=29) power?.currentThermalStatus else null
@@ -238,7 +266,7 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit) : View
         active = false
         choreographer.removeFrameCallback(frameCallback)
         loop?.cancel(false); loop = null
-        walk.set(0); nudge.set(0); jump.set(0); guard.set(0); edits.clear(); recipes.clear(); mining.set(null); mineTap.set(null); pointer=-1
+        walk.set(0); nudge.set(0); jump.set(0); guard.set(0); edits.clear(); recipes.clear(); trailRequests.clear(); mining.set(null); mineTap.set(null); pointer=-1
         thread.execute { time = 0; save() }
     }
     fun close() { active=false; loop?.cancel(false); loop=null }
@@ -314,6 +342,13 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit) : View
             if(lastWildlife==Long.MIN_VALUE || g.clockTicks-lastWildlife>=12 || changed) {
                 animals=Wildlife.nearby(g); lastWildlife=g.clockTicks
             }
+            trailRequests.poll()?.let { id ->
+                val label=if(id==0) trailmarks.place(g)?.let { "Trailmark ${it.id} placed" }
+                    ?: "Find solid footing or remove a trailmark first"
+                  else if(trailmarks.remove(id)) "Trailmark $id removed" else "Trailmark already gone"
+                trailSnapshot=trailmarks.list()
+                post { announceForAccessibility(label); Toast.makeText(context,label,Toast.LENGTH_SHORT).show() }
+            }
             val rawEvent=encounter.step(g.clockTicks,g.x,g.y,animals,guard.getAndSet(0)!=0)
             if(rawEvent!=EncounterEvent.NONE) { reaction=rawEvent; reactionUntil=g.clockTicks+100 }
             if(g.clockTicks>=reactionUntil) reaction=EncounterEvent.NONE
@@ -347,7 +382,7 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit) : View
         val dig=mining.get()
         val required=if(dig==null) 0 else g.requiredMiningTicks(g.tile(dig.x,dig.y))
         latest = Frame(a,left,top,raster,x0,y0,g.x,g.y,time,g.count(Tile.EARTH),g.count(Tile.LUMEN),g.count(Tile.MOSS),g.count(Tile.STONE),saveNotice,g.clockTicks,g.dayPhase,g.weatherAt(floor(g.x).toInt()),animals,reach,g.ownsMossboundPick,dig,
-            if(required>0) g.miningProgress.toFloat()/required else 0f,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,journal.step)
+            if(required>0) g.miningProgress.toFloat()/required else 0f,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,journal.step,trailSnapshot,if(trailSnapshot.isEmpty()) null else trailmarks.route(g))
     }
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         if (w <= 0 || h <= 0) return
@@ -468,6 +503,15 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit) : View
             paint.color=0xfff6a976.toInt()
             paint.style=Paint.Style.STROKE;paint.strokeWidth=2*scale
             c.drawCircle(x,y,1.25f*u,paint);paint.style=Paint.Style.FILL
+        }
+        for(pin in p.pins) {
+            val x=mx+((pin.x+.5-cx)*u).toFloat()
+            val y=my+((pin.y+.65-cy)*u).toFloat()
+            if(x < -u || y < -u || x > width+u || y > height+u) continue
+            paint.color=if(p.route?.mark==pin) 0xffffd787.toInt() else 0xffb2eafb.toInt()
+            c.drawRect(x-u*.026f,y-u*.68f,x+u*.026f,y,paint)
+            form.rewind(); form.moveTo(x,y-u*.68f); form.lineTo(x+u*.38f,y-u*.58f)
+            form.lineTo(x,y-u*.47f); form.close(); c.drawPath(form,paint)
         }
         artwork.surveyor(c,mx,my,u,playerFacesLeft)
         p.target?.let { d ->

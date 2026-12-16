@@ -1,5 +1,9 @@
 # Changelog
 
+### Survey trailmarks (development)
+
+- Mark safe footing, see the mark as a field flag, and remove it through Survey. The nearest reachable mark gets a flat walking hint within 16 tiles. Eight marks are kept per Field session; they are not part of world saves. A blocked, missing, or too-distant path never produces a direction.
+
 ## Unreleased · Ember Survey
 - Seeded coordinate-based terrain and fixed-tick movement, collision, excavation, placement, inventory, and checked saves.
 - Fieldwork crafting: press stone from earth and kindle additional lumen with moss, stone and an existing crystal.
