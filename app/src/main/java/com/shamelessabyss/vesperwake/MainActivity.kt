@@ -282,23 +282,39 @@ class MainActivity : Activity() {
                 inputType=android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_SIGNED
                 filters=arrayOf(android.text.InputFilter.LengthFilter(20))
             }
+            val route=Button(this).apply {
+                text="Choose field route · First Light Below"
+                isAllCaps=false
+                minHeight=(48*resources.displayMetrics.density+.5f).toInt()
+            }
             val pane=LinearLayout(this).apply {
                 orientation=LinearLayout.VERTICAL
                 val pad=(18*resources.displayMetrics.density).toInt()
                 setPadding(pad,0,pad,0); addView(edit,LinearLayout.LayoutParams(-1,-2))
+                addView(route,LinearLayout.LayoutParams(-1,-2))
             }
+            val scroll=ScrollView(this).apply { addView(pane) }
             val prompt=AlertDialog.Builder(this).setTitle("Start ${entry.slot.displayName}")
-                .setMessage("Enter a signed whole-number seed, or use a random seed. Other worlds are kept.")
-                .setView(pane).setPositiveButton("Create",null)
+                .setMessage("Enter a signed seed, use a random one, or fill in the field route seed. Choosing a seed doesn’t start an expedition. Other worlds are kept.")
+                .setView(scroll).setPositiveButton("Create",null)
                 .setNeutralButton("Random seed",null).setNegativeButton("Cancel",null).create()
             replaceDialog(prompt)
+            route.setOnClickListener {
+                if(ownsModal(prompt)) {
+                    edit.error=null
+                    edit.setText(FirstLightRoute.SEED.toString())
+                    edit.setSelection(edit.length())
+                }
+            }
             prompt.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
-                edit.setText(java.security.SecureRandom().nextLong().toString())
+                if(ownsModal(prompt)) edit.setText(java.security.SecureRandom().nextLong().toString())
             }
             prompt.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val seed=edit.text.toString()
-                if(WorldSlots.parseSeed(seed)==null) edit.error="Enter a signed 64-bit whole number"
-                else activate(entry.slot,seed)
+                if(ownsModal(prompt)) {
+                    val seed=edit.text.toString()
+                    if(WorldSlots.parseSeed(seed)==null) edit.error="Enter a signed 64-bit whole number"
+                    else activate(entry.slot,seed)
+                }
             }
             return
         }

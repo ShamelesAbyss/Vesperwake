@@ -7,9 +7,14 @@ object StarterRouteChecks {
     @JvmStatic fun main(args:Array<String>) { run().forEach(::println) }
     fun run():List<String> {
         val milestones=ArrayList<String>()
-        val world=Sandbox.begin(6)
+        val world=Sandbox.begin(FirstLightRoute.SEED)
         check(world.clockTicks==0L && !world.ownsMossboundPick)
         check(listOf(Tile.MOSS,Tile.EARTH,Tile.STONE,Tile.LUMEN).all{ world.count(it)==0 })
+        val beforeUse=world.encode()
+        val emptyAim=checkNotNull(ToolRay.trace(world.x,world.y,0.0,-1.0,1.0,world::tile).build)
+        check(world.placementCheck(emptyAim.x,emptyAim.y,Tile.STONE)==PlacementStatus.NO_STOCK)
+        check(!world.place(emptyAim.x,emptyAim.y,Tile.STONE))
+        check(world.encode().contentEquals(beforeUse)) { "Aiming/failed empty-stock placement modified the expedition" }
         val origin=world.x
         repeat(9){ world.tick(Input(1)) }
         val shaft=floor(world.x).toInt()
@@ -76,6 +81,11 @@ object StarterRouteChecks {
             val goal=ToolRay.Cell(x,floor-1)
             val material=if(world.count(Tile.STONE)>0) Tile.STONE else Tile.EARTH
             check(world.count(material)>0 && world.tile(goal.x,goal.y)==Tile.AIR)
+            // Negative control: the aimed step is not buildable while the body still occupies it.
+            val beforeJump=world.encode()
+            check(world.placementCheck(goal.x,goal.y,material)==PlacementStatus.BODY_OVERLAP)
+            check(!world.place(goal.x,goal.y,material))
+            check(world.encode().contentEquals(beforeJump)) { "Denied scaffold consumed stock or edited terrain" }
             // A new grounded jump; commit only the actual aim-selected cell after feet clear it.
             var placed=false
             repeat(30){ i ->
@@ -105,6 +115,13 @@ object StarterRouteChecks {
         waitOn(19)
         for(floor in 19 downTo 16) raise(-2,floor)
 
+        // Aimed at the cell above the light, the generated tool ray still stops at the light.
+        // We do not issue Use: this proves occlusion, not that lamps cannot ordinarily be mined.
+        val beforeAimedLamp=world.encode()
+        val ceiling=ToolRay.trace(world.x,world.y,0.0,-1.0,1.0,world::tile)
+        check(ceiling.mine==lamp)
+        check(world.encode().contentEquals(beforeAimedLamp) && world.isPlacedLumen(lamp.x,lamp.y))
+
         // Do not mine the lamp blocking the old shaft. Open enough room for the whole body.
         cut(-1,14,Tile.STONE)
         cut(-1,13,Tile.STONE)
@@ -128,6 +145,15 @@ object StarterRouteChecks {
         val reload=Sandbox.decode(rebuilt)
         check(reload.encode().contentEquals(rebuilt) && reload.isPlacedLumen(lamp.x,lamp.y) && reload.ownsMossboundPick)
         check(floor(reload.x).toInt()==0 && reload.tile(0,8)==Tile.MOSS)
+        val surfaceX=floor(reload.x).toInt()
+        val surfaceY=floor(reload.y).toInt()
+        val lampDistance=kotlin.math.hypot(lamp.x+.5-reload.x,lamp.y+.5-reload.y)
+        check(lampDistance>ToolRay.MAX_RANGE && reload.surveyLine(surfaceX,surfaceY)==null) {
+            "This route did not reproduce the expected no-bearing surface condition"
+        }
+        check(reload.encode().contentEquals(rebuilt))
+        log.add("Negative controls: no-stock and 11 early placements left byte-exact worlds; aim stops at the lamp")
+        log.add("Surface check: no Survey Line from ($surfaceX,$surfaceY); lamp center sits ${"%.2f".format(java.util.Locale.ROOT,lampDistance)} tiles away")
         check(supports.all{ (loc,tile)->reload.tile(loc.x,loc.y)==tile })
         log.add("Climb 11 collision-checked steps (7 earned stone, 4 earned earth); cut around the original lamp")
         log.add("Returned to natural surface (0,8) at tick ${world.clockTicks}, player x=${world.x}, y=${world.y}; installed lamp remains at -2,12")

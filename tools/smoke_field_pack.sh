@@ -46,4 +46,12 @@ if ! timeout 150s adb -s "$serial" shell am instrument -w -r -e scenario firstFi
     adb -s "$serial" logcat -d -t 1000 > evidence/field-pack/first-field-shift-logcat.txt || true
     exit 1
 fi
+# The preset fixture fails closed on any pre-existing world or active slot.
+adb -s "$serial" shell pm clear "$pkg" | grep -Fx Success
+if ! timeout 150s adb -s "$serial" shell am instrument -w -r -e scenario fieldRouteSeed -e geometry compact "$pkg.test/$pkg.GenesisSmoke" | tee evidence/field-pack/field-route-seed.txt \
+    || ! grep -Fxq FIELD_ROUTE_SEED_SMOKE_PASS evidence/field-pack/field-route-seed.txt \
+    || ! grep -Fq 'INSTRUMENTATION_CODE: -1' evidence/field-pack/field-route-seed.txt; then
+    adb -s "$serial" logcat -d -t 1000 > evidence/field-pack/field-route-seed-logcat.txt || true
+    exit 1
+fi
 sha256sum evidence/field-pack/field-pack.png evidence/field-pack/workshop.png evidence/field-pack/earned-craft.png > evidence/field-pack/SHA256SUMS.txt

@@ -2,6 +2,8 @@
 
 Exact host source revision: `629e0af6165eb0f860a3941cdf5f8fb0da881d75`.
 
+**Start this route:** Open **Survey → Manage → Worlds**, choose an **empty** expedition slot and tap **Choose field route · First Light Below**. This fills the editable **World seed** with **6**. Press **Create** to start, edit the seed for a different world, or press **Cancel** to leave without creating anything. This is the world seed prompt, not the experimental Survey Table.
+
 1. **Walk** one tile right on natural ground. The recorded simulation uses nine full rightward ticks from x −2.5 to −1.51; stand over terrain column −2.
 2. **Aim down and mine.** Clear Moss at row 8, then four Earth at rows 9–12. Hold Use and keep the ray pointed downward; every test tick rechecks that the real ToolRay first hits the expected block.
 3. **Press and equip.** Press Stone quantity 2 costs four Earth. Craft Mossbound Pick using the one Moss and both Stone. The real tool projection records it as equipped; no synthetic equip event, because the game automatically uses an owned pick.
@@ -18,6 +20,8 @@ Validated against core checkpoint `00f746fae7049d8f7e4aca426ae2b11ab8f11d0f`, re
 4. **Step onto natural ground.** Move a tile right onto untouched Moss at (0,8). The placed lamp below remains where you left it. All 11 supports, the equipped Mossbound Pick, the surface position, and the installed-lamp flag survived a second byte-identical save round trip.
 
 The first descent reached the lamp after 75 fixed ticks; the return reached natural footing at tick 1,122, including deliberately long settling checkpoints. Total scaffolding cost: 7 Stone and 4 Earth, all earned along this route. These are host test timings, not expected player completion or device performance. No grant, edited starting fixture, teleport, or privileged mining call. This specific route is verified for seed 6 only; it does not independently qualify Android build gestures, live enemy avoidance, or physical hardware.
+
+Regression checked at `4c0d70f932f88e1c91a6a48b61b4db4e0a888108`: aiming alone and rejected placements (empty inventory or still standing in the proposed scaffold) leave save bytes unchanged. Aim only while passing the lamp: the ray hits it before a cell behind it, so don't press **Use** there. On the tested return footing the lamp remains installed, but no **Survey Line** appears from the surface.
 
 Reproduce the route and independent seed-8 guide lifecycle with
 `gradle :core:checkSandbox`. The Field Pack emulator job also includes the

@@ -67,6 +67,7 @@ fun main() {
     checkRecipeTracker()
     checkPlacementStatus()
     checkFirstShiftGuide()
+    checkFirstLightRoute()
     StarterRouteChecks.run().forEach(::println)
     checkRasterIndex()
     checkLongReplay()

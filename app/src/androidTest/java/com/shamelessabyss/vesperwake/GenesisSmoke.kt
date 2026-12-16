@@ -371,6 +371,66 @@ class GenesisSmoke : Instrumentation() {
         runOnMainSync { paused.afterWorldLaneForDebug(Runnable { fence.countDown() }) }
         check(fence.await(6L,java.util.concurrent.TimeUnit.SECONDS)) { "Paused slot save lane did not settle" }
     }
+    private fun verifyFieldRouteSeed() {
+        val slot=com.shamelessabyss.vesperwake.core.WorldSlot.ONE
+        val prefs=targetContext.getSharedPreferences("vesper_worlds_v1",Context.MODE_PRIVATE)
+        fun hasAnySlotFile():Boolean=checkNotNull(targetContext.filesDir.list()).any { file ->
+            com.shamelessabyss.vesperwake.core.WorldSlot.entries.any { file.startsWith(it.basename) }
+        }
+        fun vacant():Boolean=checkNotNull(targetContext.filesDir.list()).none { it.startsWith(slot.basename) }
+        check(!prefs.contains("active") && !hasAnySlotFile()) {
+            "Field-route smoke requires fresh disposable app data; no owner worlds were touched"
+        }
+        val guideSeed=com.shamelessabyss.vesperwake.core.FirstLightRoute.SEED
+        check(guideSeed==6L)
+        fun awaitEditable(expected:String) {
+            repeat(55) {
+                val nodes=ArrayDeque<AccessibilityNodeInfo>()
+                val root=uiAutomation.rootInActiveWindow
+                if(root?.packageName?.toString()==targetContext.packageName) nodes.add(root)
+                var count=0
+                while(nodes.isNotEmpty() && count++<256) {
+                    val node=nodes.removeFirst()
+                    if(node.isVisibleToUser && node.isEditable &&
+                        node.contentDescription?.toString()=="World seed, signed 64-bit integer" &&
+                        node.text?.toString()==expected) return
+                    for(i in 0 until node.childCount.coerceAtMost(40)) node.getChild(i)?.let { nodes.add(it) }
+                }
+                SystemClock.sleep(80L)
+            }
+            error("World seed wasn't editable with expected value $expected")
+        }
+        fun openEmpty() {
+            waitForStableDock()
+            worlds(); target("Original world")
+            dialogAction("World 1 · empty"); target("Start World 1")
+        }
+        launch(); button("Jump")
+        val original=checkNotNull(resumed as? MainActivity)
+        openEmpty()
+        dialogAction("Choose field route")
+        awaitEditable(guideSeed.toString())
+        enterSignedSeed(-42L)
+        awaitEditable("-42")
+        check(vacant() && !prefs.contains("active") && resumed===original)
+        dialogAction("Cancel"); button("Survey")
+        val drained=java.util.concurrent.CountDownLatch(1)
+        original.afterWorldLaneForDebug { drained.countDown() }
+        check(drained.await(5,java.util.concurrent.TimeUnit.SECONDS))
+        check(vacant() && !prefs.contains("active") && resumed===original) {
+            "The field route prefill or Cancel created a slot or switched the active world"
+        }
+        openEmpty()
+        dialogAction("Choose field route")
+        awaitEditable(guideSeed.toString())
+        check(vacant())
+        dialogAction("Create")
+        switchObserved(original,slot.name)
+        val created=awaitSlot(slot.basename,"explicitly created field route") { it.seed==guideSeed }
+        check(created.world.x==Sandbox.begin(guideSeed).x)
+        checkpoint("native-field-route-filled-editable-seed-cancelled-with-no-world-then-created-exact-six")
+    }
+
     private fun verifyWorldSlots() {
         val original="vesperwake-world-v1.bin"
         val second="vesperwake-world-slot-1.bin"
@@ -1259,6 +1319,11 @@ class GenesisSmoke : Instrumentation() {
             if(scenario=="buildTarget") {
                 verifyBuildTarget()
                 result.putString("stream","\nBUILD_TARGET_SMOKE_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="fieldRouteSeed") {
+                verifyFieldRouteSeed()
+                result.putString("stream","\nFIELD_ROUTE_SEED_SMOKE_PASS\n")
                 finish(Activity.RESULT_OK,result); return
             }
             if(scenario=="firstFieldShift") {
