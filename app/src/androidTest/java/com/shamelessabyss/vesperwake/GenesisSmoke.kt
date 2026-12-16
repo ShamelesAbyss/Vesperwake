@@ -134,7 +134,7 @@ class GenesisSmoke : Instrumentation() {
         }
         error("No visible View with description: $prefix")
     }
-    private class FocusInterruption:Exception("Android changed window focus mid-gesture")
+    private class FocusInterruption:Exception("Android changed window focus or geometry mid-gesture")
     private fun witnessThumb(move:Boolean,aim:Boolean,lost:AtomicBoolean) {
         var last=""
         repeat(30) {
@@ -155,7 +155,7 @@ class GenesisSmoke : Instrumentation() {
             button("Jump") // fixture must hold real window focus before a touch starts
             try { dualThumbAttempt(); return }
             catch(failure:FocusInterruption) {
-                checkpoint("external-focus-interruption-${attempt+1}")
+                checkpoint("external-focus-or-layout-interruption-${attempt+1}")
                 if(attempt==1) throw failure
             }
         }
@@ -186,9 +186,14 @@ class GenesisSmoke : Instrumentation() {
         val downAt=SystemClock.uptimeMillis()
         val lost=AtomicBoolean(false)
         val focus=android.view.ViewTreeObserver.OnWindowFocusChangeListener { if(!it) lost.set(true) }
+        val moved=View.OnLayoutChangeListener { _,x0,y0,x1,y1,px0,py0,px1,py1 ->
+            if(x0!=px0 || y0!=py0 || x1!=px1 || y1!=py1) lost.set(true)
+        }
         runOnMainSync {
             check(surface.hasWindowFocus()) { "World lost focus before touch" }
             surface.viewTreeObserver.addOnWindowFocusChangeListener(focus)
+            surface.addOnLayoutChangeListener(moved)
+            tray.addOnLayoutChangeListener(moved)
         }
         var fingers=arrayOf<Thumb>()
         fun inject(masked:Int,index:Int,vararg points:Thumb) {
@@ -220,8 +225,12 @@ class GenesisSmoke : Instrumentation() {
             inject(MotionEvent.ACTION_UP,0,turn); fingers=emptyArray()
             witnessThumb(move=false,aim=false,lost=lost)
         } finally {
-            if(fingers.isNotEmpty() && !lost.get()) runCatching { inject(MotionEvent.ACTION_CANCEL,0,*fingers) }
+            var focused=false
+            runOnMainSync { focused=surface.hasWindowFocus() }
+            if(fingers.isNotEmpty() && focused) runCatching { inject(MotionEvent.ACTION_CANCEL,0,*fingers) }
             runOnMainSync {
+                surface.removeOnLayoutChangeListener(moved)
+                tray.removeOnLayoutChangeListener(moved)
                 if(surface.viewTreeObserver.isAlive) surface.viewTreeObserver.removeOnWindowFocusChangeListener(focus)
             }
         }

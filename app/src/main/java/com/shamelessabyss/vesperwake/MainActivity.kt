@@ -309,6 +309,7 @@ class MainActivity : Activity() {
         }
         layout.addView(field, FrameLayout.LayoutParams(-1,-1))
         layout.addView(bar, FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM))
+        bar.addOnLayoutChangeListener { _,_,top,_,_,_,_,_,_ -> field.updateDock(top) }
         outer.addView(layout,FrameLayout.LayoutParams(-1,-1))
         val notice=TextView(this).apply {
             text="Not enough room to play. Enlarge or unfold the window."
@@ -317,7 +318,7 @@ class MainActivity : Activity() {
             visibility=View.GONE
         }
         outer.addView(notice,FrameLayout.LayoutParams(-1,-1))
-        posture=FoldLayout(this,outer,layout,notice)
+        posture=FoldLayout(this,outer,layout,notice,hardware::reset)
         setContentView(outer)
         outer.requestApplyInsets()
         val restored=savedInstanceState?.getString("vesper-active-panel")
@@ -456,6 +457,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     @Volatile private var hardwareUse=false
     @Volatile private var buttonUse=false
     private var zoom=1f
+    private var dockTop=-1
     private var holdForAccessibility=false
     @Volatile private var controlProfile=ControlProfile()
     @Volatile private var controlsGeneration=0L
@@ -849,9 +851,19 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val unit=max(base*zoom,max(w/74f,h/58f))
         area=Area(ceil(w/unit).toInt()+4,ceil(h/unit).toInt()+4,unit)
     }
+    fun updateDock(top:Int) {
+        if(top==dockTop) return
+        dockTop=top
+        resetControl()
+        hud.size(width,playTouchHeight(height,dockTop,scale),scale)
+        hud.mining(mode==Tile.AIR); mobile=hud.intent
+        if(!hud.touchesReady && width>0)
+            contentDescription="Vesperwake world. Not enough room for thumb controls. Unfold or enlarge the window."
+        invalidate()
+    }
     override fun onSizeChanged(w:Int,h:Int,oldw:Int,oldh:Int) {
         resetControl()
-        hud.size(w,h,scale)
+        hud.size(w,playTouchHeight(h,dockTop,scale),scale)
         hud.mining(mode==Tile.AIR); mobile=hud.intent
         refreshArea(w,h); skyBiome=null
     }
@@ -1056,7 +1068,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             paint.strokeWidth=2*scale; paint.color=if(mode==Tile.AIR) 0xffa9e7ce.toInt() else 0xffffd787.toInt()
             c.drawPath(form,paint); paint.style=Paint.Style.FILL
         }
-        hud.draw(c,mobile)
+        if(hud.touchesReady) hud.draw(c,mobile) else {
+            paint.textSize=13*scale; paint.color=0xffe4d9f2.toInt()
+            c.drawText("Unfold or enlarge for thumb controls",10*scale,120*scale,paint)
+        }
         renderedInputProof?.let { s ->
             s[0]=p.area.unit.toDouble(); s[1]=p.look.x.toDouble(); s[2]=p.look.y.toDouble()
             s[3]=p.area.cols.toDouble(); s[4]=p.clockTicks.toDouble(); s[5]=p.x

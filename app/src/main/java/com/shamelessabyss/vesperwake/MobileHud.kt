@@ -72,6 +72,7 @@ internal class MobileHud(private val zoomChanged:(Float)->Unit,private val lookC
         }
         intent=after
     }
+    val touchesReady get()=width>=2f && height>=2f
     fun handle(event:MotionEvent):Boolean {
         if(width<2 || height<2) return false
         when(event.actionMasked) {
@@ -80,6 +81,10 @@ internal class MobileHud(private val zoomChanged:(Float)->Unit,private val lookC
                 val i=event.actionIndex
                 val id=event.getPointerId(i)
                 val x=event.getX(i).toDouble(); val y=event.getY(i).toDouble()
+                if(x<0.0 || x>=width || y<0.0 || y>=height) {
+                    publish()
+                    return event.actionMasked!=MotionEvent.ACTION_DOWN
+                }
                 if(!reducer.down(id,x,y) && (preferences.pinch || preferences.cameraPeek) && y<height*thumbTop) {
                     val slot=camera.indexOfFirst { it<0 }
                     if(slot>=0 && reducer.downSpare(id,x,y)) {

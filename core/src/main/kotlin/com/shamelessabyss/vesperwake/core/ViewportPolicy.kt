@@ -51,3 +51,10 @@ class FrameWindow(private val capacity:Int=240) {
     }
     fun reset() { started=false; samples=0; slot=0; hist.fill(0) }
 }
+
+/** Actual free height, in field coordinates. Empty means the overlay consumed usable touch space. */
+fun playTouchHeight(fieldHeight:Int,hudTop:Int,pixelsPerDp:Float):Int {
+    if(fieldHeight<=0 || !pixelsPerDp.isFinite() || pixelsPerDp<=0f) return 0
+    val free=if(hudTop>=0) hudTop.coerceIn(0,fieldHeight) else fieldHeight
+    return if(free>=kotlin.math.ceil(144.0*pixelsPerDp)) free else 0
+}
