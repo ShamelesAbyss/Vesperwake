@@ -34,6 +34,7 @@ class MainActivity : Activity() {
 
     private fun showPanel(next: Panel) {
         if(next==Panel.WORLDS) { worldMenu(); return }
+        field.setMenuOpen(true)
         hardware.reset()
         val old=dialog
         old?.setOnDismissListener(null)
@@ -89,20 +90,31 @@ class MainActivity : Activity() {
                     .setNegativeButton("Cancel",null)
             }
         }
-        val window=builder.create()
+        presentModal(builder.create(),next)
+    }
+    private fun presentModal(window:AlertDialog,next:Panel) {
+        field.setMenuOpen(true)
         panel=next; dialog=window
         window.setOnDismissListener {
-            if(dialog===window) { dialog=null; panel=null }
+            if(dialog===window) {
+                dialog=null; panel=null
+                field.setMenuOpen(false)
+            }
         }
-        window.show()
+        try { window.show() } catch(t:RuntimeException) {
+            if(dialog===window) {
+                dialog=null; panel=null
+                field.setMenuOpen(false)
+            }
+            throw t
+        }
     }
     private data class SlotSummary(val slot:WorldSlot,val state:SlotState,val seed:Long?,val notice:String?)
     private fun slotPrefs()=getSharedPreferences("vesper_worlds_v1",Context.MODE_PRIVATE)
     private fun replaceDialog(view:AlertDialog) {
+        field.setMenuOpen(true)
         dialog?.setOnDismissListener(null); dialog?.dismiss()
-        dialog=view; panel=Panel.WORLDS
-        view.setOnDismissListener { if(dialog===view) { dialog=null; panel=null } }
-        view.show()
+        presentModal(view,Panel.WORLDS)
     }
     private fun worldMenu() {
         hardware.reset()
@@ -180,7 +192,9 @@ class MainActivity : Activity() {
                 if(isDestroyed || isFinishing || dialog!==loading || !loading.isShowing) return@post
                 if(ready) {
                     slotPrefs().edit().putString("active",slot.name).apply()
+                    loading.setOnDismissListener(null)
                     loading.dismiss(); dialog=null; panel=null
+                    // Do not resume the old Field between slot selection and Activity replacement.
                     recreate()
                 } else replaceDialog(AlertDialog.Builder(this).setTitle(slot.displayName)
                     .setMessage(result.notice ?: "The new world could not be saved. No existing world was replaced.")
@@ -190,12 +204,12 @@ class MainActivity : Activity() {
     }
 
     private fun showJournalNote(page:JournalPage) {
+        field.setMenuOpen(true)
         dialog?.setOnDismissListener(null); dialog?.dismiss()
         val note=AlertDialog.Builder(this).setTitle(page.title)
             .setMessage(page.observed+"\n\n"+page.actionHint)
             .setPositiveButton("Return to journal") { _,_ -> showPanel(Panel.JOURNAL) }.setNegativeButton("Close",null).create()
-        dialog=note; panel=Panel.JOURNAL
-        note.setOnDismissListener { if(dialog===note) { dialog=null; panel=null } }; note.show()
+        presentModal(note,Panel.JOURNAL)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -401,6 +415,7 @@ private data class Dig(val x:Int,val y:Int)
 private enum class CampAction { BUILD,REST,PILOT,PROSPECT }
 private data class CampRequest(val aim:MobileIntent,val action:CampAction,val generation:Long)
 private data class Look(val x:Float=0f,val y:Float=0f)
+private data class MenuGate(val open:Boolean=false,val revision:Long=0L)
 private data class Frame(val area: Area, val left: Int, val top: Int, val cells: IntArray, val index:RasterIndex,
                          val x0: Double, val y0: Double, val x: Double, val y: Double,
                          val time: Long, val earth: Int, val lumen: Int, val moss: Int, val stone: Int, val saveNotice: String?,
@@ -471,6 +486,17 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val autoHop=AutoHop()
     private var world: Sandbox? = null
     private var time = 0L
+    @Volatile private var menuGate=MenuGate()
+    private var menuSeen=-1L
+    private var resumeFrom=-1L
+    private var resumedThrough=-1L
+    private var resumePending=false
+    fun setMenuOpen(open:Boolean) {
+        val old=menuGate
+        if(old.open==open) return
+        menuGate=MenuGate(open,old.revision+1)
+        if(open) resetControl()
+    }
     private var savedAt = 0L
     private var lastWildlife = Long.MIN_VALUE
     private var lastReach = Long.MIN_VALUE
@@ -627,13 +653,29 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private fun pulse() {
         if (!active) return
         val g = world ?: load().also { world = it }
+        val gate=menuGate
+        if(menuSeen!=gate.revision) {
+            menuSeen=gate.revision
+            g.cancelMining()
+            time=0L
+            if(BuildConfig.DEBUG) {
+                if(gate.open) { resumeFrom=-1L; resumedThrough=-1L; resumePending=false }
+                else if(gate.revision>0L) resumePending=true
+            }
+        }
+        if(gate.open && latest!=null) {
+            if(BuildConfig.DEBUG) MenuClockProbe.publish(g.clockTicks,gate.revision,true)
+            return
+        }
         val now = System.nanoTime()
-        if (time == 0L) time = now - PERIOD
-        if (now - time < PERIOD) return
+        if (time == 0L) time = if(gate.open) now else now - PERIOD
+        if (now - time < PERIOD && !gate.open) return
         time = max(time, now - PERIOD*4)
         var x0 = g.x; var y0 = g.y; var changed = false
         val oldEpoch = g.terrainEpoch
+        val tickBefore=g.clockTicks
         while (now - time >= PERIOD) {
+            if(!active || menuGate!==gate || gate.open) { time=0L; break }
             x0 = g.x; y0 = g.y
             var usedTool=!atPlayerCamera() || edits.isNotEmpty() || campRequests.isNotEmpty()
             repeat(4) {
@@ -767,6 +809,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             }
             time += PERIOD
         }
+        if(BuildConfig.DEBUG && !gate.open && resumePending && g.clockTicks>tickBefore) {
+            resumeFrom=tickBefore; resumedThrough=g.clockTicks; resumePending=false
+        }
+        if(BuildConfig.DEBUG) MenuClockProbe.publish(g.clockTicks,gate.revision,gate.open,resumeFrom,resumedThrough)
         val a = area
         val camera=look
         val left = floor(g.x+camera.x).toInt() - a.cols/2
@@ -1156,6 +1202,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         }
     }
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        if(menuGate.open) return false
         val prior=mobile
         if(BuildConfig.DEBUG && (event.actionMasked==MotionEvent.ACTION_POINTER_UP || event.actionMasked==MotionEvent.ACTION_CANCEL))
             android.util.Log.i("VesperInputProof","dispatch " + event.actionMasked + " pointers=" + event.pointerCount +

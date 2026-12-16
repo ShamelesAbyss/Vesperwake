@@ -23,3 +23,11 @@ for item in camera-peek pinch-zoom; do
     adb exec-out run-as "$pkg" cat "files/optional-$item.png" > "evidence/optional-input-$item.png"
     file "evidence/optional-input-$item.png" | grep -q 'PNG image'
 done
+
+# Second in-process evidence suite reopens fresh native panels without changing any settings.
+if ! timeout 155s adb shell am instrument -w -r -e scenario modalClock -e geometry compact "$pkg.test/$ns.GenesisSmoke" | tee evidence/modal-clock.txt \
+  || ! grep -Fq MODAL_CLOCK_SMOKE_PASS evidence/modal-clock.txt \
+  || ! grep -Fq 'INSTRUMENTATION_CODE: -1' evidence/modal-clock.txt; then
+  adb logcat -d -t 1200 > evidence/optional-input-logcat.txt || true
+  exit 1
+fi

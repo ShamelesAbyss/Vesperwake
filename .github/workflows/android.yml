@@ -79,6 +79,7 @@ jobs:
             evidence/dual-stick.png
             evidence/optional-input-*.png
             evidence/optional-input.txt
+            evidence/modal-clock.txt
             evidence/world-slot.png
             evidence/world-slot.txt
           if-no-files-found: error
@@ -93,6 +94,7 @@ jobs:
             evidence/world-slot.txt
             evidence/optional-input-*.png
             evidence/optional-input.txt
+            evidence/modal-clock.txt
             evidence/optional-input-logcat.txt
             evidence/world-slot-failure.png
             evidence/world-slot-failure-log.txt

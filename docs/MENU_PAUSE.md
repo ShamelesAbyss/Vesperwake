@@ -1,0 +1,3 @@
+# Local world pause
+
+A game-owned dialog pauses the offline world clock, creatures, timed encounters, and tools. Nested panels keep the pause until the current dialog closes; the previous dialog cannot accidentally thaw a replacement. The last frame stays visible. The UI barrier cancels held input without clearing intentional queued Craft, trailmark, or Echo actions. These run on the next normal game ticks when the panel closes. The serialized world clock never includes wall time spent in menus or behind Android lifecycle pause, and no backlog is replayed. An already executing fixed tick may finish. Independent developer diagnostics that leave the game Activity use the Android lifecycle pause instead.

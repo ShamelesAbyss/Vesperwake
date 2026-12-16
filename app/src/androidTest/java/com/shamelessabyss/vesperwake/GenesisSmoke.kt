@@ -529,11 +529,47 @@ class GenesisSmoke : Instrumentation() {
         check(later[5]==stopped[5]) { "Player drift after modal canceled input" }
         checkpoint("modal-canceled-held-input")
     }
+    private fun verifyModalClock() {
+        val proof=java.util.concurrent.atomic.AtomicReference<MenuClockObservation>()
+        MenuClockProbe.attach(proof)
+        try {
+            launch(); button("Info")
+            fun waitFor(reason:String,ok:(MenuClockObservation)->Boolean):MenuClockObservation {
+                repeat(80) {
+                    val observed=proof.get()
+                    if(observed!=null && ok(observed)) return observed
+                    SystemClock.sleep(60)
+                }
+                error("No worker clock witness for $reason; last=${proof.get()}")
+            }
+            val initial=waitFor("running clock"){!it.paused && it.tick>=6}
+            touch("Info"); target("Field diagnostics")
+            val frozen=waitFor("worker acknowledged Info freeze"){it.paused && it.modalRevision>initial.modalRevision}
+            SystemClock.sleep(1_200)
+            check(proof.get()?.tick==frozen.tick && proof.get()?.paused==true)
+            dialogAction("Controls"); target("Mobile controls")
+            SystemClock.sleep(1_200)
+            check(proof.get()?.tick==frozen.tick && proof.get()?.modalRevision==frozen.modalRevision &&
+                proof.get()?.paused==true)
+            checkpoint("modal-nesting-preserved-frozen-game-tick")
+            dismissDialog("Mobile controls","Info")
+            val resumed=waitFor("post-menu first tick"){!it.paused && it.modalRevision>frozen.modalRevision && it.firstResumeAfter>=0}
+            check(resumed.firstResumeBefore==frozen.tick && resumed.firstResumeAfter==frozen.tick+1) { "Menu replayed a tick backlog: $resumed" }
+            waitFor("several normal ticks after reopening"){it.tick>=frozen.tick+3 && !it.paused}
+            requireRendered("Canvas uses a post-menu clock snapshot"){it[4]>frozen.tick}
+            checkpoint("modal-dismissal-resumed-one-normal-tick-without-catchup")
+        } finally { MenuClockProbe.detach(proof) }
+    }
     override fun onStart() {
         val result=Bundle()
         val owner=targetContext.applicationContext as Application
         owner.registerActivityLifecycleCallbacks(observer)
         try {
+            if(scenario=="modalClock") {
+                verifyModalClock()
+                result.putString("stream","\nMODAL_CLOCK_SMOKE_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
             if(scenario=="optionalInput") {
                 verifyOptionalInput()
                 result.putString("stream","\nOPTIONAL_INPUT_SMOKE_PASS\n")
