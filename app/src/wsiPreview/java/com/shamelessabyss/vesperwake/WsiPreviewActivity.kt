@@ -24,6 +24,8 @@ class WsiPreviewActivity : Activity(), TextureView.SurfaceTextureListener {
     private lateinit var label: TextView
     private lateinit var preview: TextureView
     private var proofWritten=false
+    private var computedBytes:ByteArray?=null
+    private val atlas by lazy { intent.getBooleanExtra("vesper-wsi-atlas",false) }
     private val qualification by lazy {
         intent.getStringExtra("vesper-wsi-qualification")?.takeIf { it.matches(Regex("[0-9a-f]{16}")) }
     }
@@ -43,7 +45,7 @@ class WsiPreviewActivity : Activity(), TextureView.SurfaceTextureListener {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         label = TextView(this).apply {
-            text = "Isolated Vulkan diagnostic: waiting for a window"
+            text = if(atlas) "Isolated Vulkan atlas: waiting for a window" else "Isolated Vulkan diagnostic: waiting for a window"
             setTextColor(-1); setBackgroundColor(0xd8171026.toInt()); textSize = 18f
         }
         preview = TextureView(this).apply { surfaceTextureListener = this@WsiPreviewActivity }
@@ -71,7 +73,7 @@ class WsiPreviewActivity : Activity(), TextureView.SurfaceTextureListener {
     }
     private fun describe() {
         val value = summary ?: return
-        val consumed=displayed && value.startsWith("Vulkan present queued")
+        val consumed=displayed && (value.startsWith("Vulkan present queued") || value.startsWith("Vulkan atlas queued"))
         label.text=if(consumed) "$value; texture consumed" else value
         val name=qualification
         if(consumed && name!=null && !proofWritten) {
@@ -79,9 +81,14 @@ class WsiPreviewActivity : Activity(), TextureView.SurfaceTextureListener {
             try {
                 val pixel=bmp.getPixel(32,32)
                 val red=Color.red(pixel); val green=Color.green(pixel); val blue=Color.blue(pixel)
-                val valid=red>30 && blue>65 && blue>=red+20 && green<=red-15 &&
+                val valid=if(atlas) atlasMatches(bmp) else red>30 && blue>65 && blue>=red+20 && green<=red-15 &&
                     listOf(16,32,48).all { x -> listOf(16,32,48).all { y -> bmp.getPixel(x,y)==pixel } }
                 if(valid) {
+                    if(atlas) {
+                        val bytes=computedBytes ?: return
+                        require(bytes.size==4096)
+                        File(cacheDir,"wsi-$name.rgba").writeBytes(bytes)
+                    }
                     File(cacheDir,"wsi-$name.png").outputStream().use { proofWritten=bmp.compress(Bitmap.CompressFormat.PNG,100,it) }
                     if(proofWritten) Log.i("VesperWSI","Qualified Vulkan output in consumed Android texture")
                 }
@@ -100,12 +107,16 @@ class WsiPreviewActivity : Activity(), TextureView.SurfaceTextureListener {
         lastTexture = texture; current = lease
         main.postDelayed(late,3500)
         worker.execute {
+            val bytes=if(atlas) ByteArray(4096) else null
             val outcome = try {
                 val surface = Surface(texture)
-                try { System.loadLibrary("vesper_wsi"); presentOnce(surface) }
-                finally { surface.release() }
+                try {
+                    System.loadLibrary("vesper_wsi")
+                    if(bytes!=null) presentAtlas(surface,program(),bytes) else presentOnce(surface)
+                } finally { surface.release() }
             } catch (_: LinkageError) { "Unavailable: optional Vulkan preview library" }
               catch (_: RuntimeException) { "Unavailable: Android texture or native result" }
+              catch (_: java.io.IOException) { "Unavailable: packaged atlas shader" }
             Log.i("VesperWSI", outcome)
             main.post {
                 main.removeCallbacks(late)
@@ -113,12 +124,42 @@ class WsiPreviewActivity : Activity(), TextureView.SurfaceTextureListener {
                 if (current === lease) current = null
                 busy.set(false)
                 if (!stopped && !isDestroyed && !lease.releaseByWorker && lastTexture === lease.texture) {
+                    computedBytes=if(outcome=="Vulkan atlas queued") bytes else null
                     summary = outcome
                     describe()
                 }
             }
         }
     }
+    private fun program():ByteArray=assets.open("terrain_atlas.spv").use { source ->
+        val data=ByteArray(65537)
+        var n=0
+        while(n<data.size) {
+            val read=source.read(data,n,data.size-n)
+            if(read<=0) break
+            n+=read
+        }
+        require(n in 20..65536 && n%4==0)
+        data.copyOf(n)
+    }
     private external fun presentOnce(surface: Surface): String
+    private external fun presentAtlas(surface:Surface,shader:ByteArray,evidence:ByteArray):String
     private companion object { val busy = AtomicBoolean(false) }
+}
+
+/** Safely inside tiles: positive violet ore, green moss, warm earth, invalid magenta and obsidian. */
+fun atlasMatches(b:Bitmap):Boolean {
+    if(b.width<32 || b.height<32) return false
+    val probes=listOf(
+        Triple(4,4,Color.rgb(13,9,34)), Triple(12,4,Color.rgb(84,121,104)),
+        Triple(4,12,Color.rgb(80,54,81)), Triple(20,12,Color.rgb(209,140,237)),
+        Triple(4,20,Color.rgb(41,36,63)), Triple(12,20,Color.rgb(209,140,237)),
+        Triple(4,28,Color.rgb(21,17,39)), Triple(28,28,Color.rgb(255,0,255))
+    )
+    return probes.all { (x,y,expect) ->
+        val c=b.getPixel(b.width*x/32,b.height*y/32)
+        kotlin.math.abs(Color.red(c)-Color.red(expect))<=8 &&
+            kotlin.math.abs(Color.green(c)-Color.green(expect))<=8 &&
+            kotlin.math.abs(Color.blue(c)-Color.blue(expect))<=8
+    }
 }

@@ -1,7 +1,7 @@
 name: Isolated Android WSI preview
 on:
   pull_request:
-    paths: ['app/src/main/cpp/wsi_preview.cpp','app/src/wsiPreview/**','app/src/wsiPreviewTest/**','.github/workflows/android-wsi-preview.yml','tools/smoke_wsi.sh']
+    paths: ['app/src/main/cpp/wsi_preview.cpp','app/src/main/cpp/wsi_atlas.hpp','shaders/terrain_atlas.comp','app/src/wsiPreview/**','app/src/wsiPreviewTest/**','.github/workflows/android-wsi-preview.yml','tools/smoke_wsi.sh']
 permissions:
   contents: read
 jobs:
@@ -19,6 +19,13 @@ jobs:
           gradle-version: '8.11.1'
       - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
       - run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+      - name: Compile and validate the original atlas shader for the experimental APK
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y glslang-tools spirv-tools
+          mkdir -p app/src/wsiPreview/assets
+          glslangValidator -V --target-env vulkan1.0 shaders/terrain_atlas.comp -o app/src/wsiPreview/assets/terrain_atlas.spv
+          spirv-val --target-env vulkan1.0 app/src/wsiPreview/assets/terrain_atlas.spv
       - run: gradle --no-daemon -PvesperWsiPreview=true :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Require two real JNI ABIs and no probe library
         run: |
@@ -26,11 +33,13 @@ jobs:
           apk=app/build/outputs/apk/debug/app-debug.apk
           unzip -Z1 "$apk" | grep '^lib/.*/libvesper_wsi.so$' | sort > /tmp/wsi_abis
           printf '%s\n' lib/arm64-v8a/libvesper_wsi.so lib/x86_64/libvesper_wsi.so | diff - /tmp/wsi_abis
+          unzip -p "$apk" assets/terrain_atlas.spv | cmp app/src/wsiPreview/assets/terrain_atlas.spv -
           tool="$ANDROID_HOME/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
           for abi in arm64-v8a x86_64; do
             unzip -p "$apk" "lib/$abi/libvesper_wsi.so" > "/tmp/wsi-$abi.so"
             "$tool" -Ws "/tmp/wsi-$abi.so" > "/tmp/wsi-$abi.symbols"
             grep -F 'GLOBAL DEFAULT' "/tmp/wsi-$abi.symbols" | grep -F 'Java_com_shamelessabyss_vesperwake_WsiPreviewActivity_presentOnce'
+            grep -F 'GLOBAL DEFAULT' "/tmp/wsi-$abi.symbols" | grep -F 'Java_com_shamelessabyss_vesperwake_WsiPreviewActivity_presentAtlas'
           done
           if unzip -Z1 "$apk" | grep -q libvesper_probe.so; then exit 1; fi
       - run: |
@@ -73,6 +82,12 @@ jobs:
           path: |
             evidence/wsi-preview.png
             evidence/wsi-texture.png
+            evidence/wsi-atlas-texture.png
+            evidence/wsi-atlas-preview.png
+            evidence/wsi-atlas-gpu.rgba
+            evidence/wsi-atlas-expected.rgba
+            evidence/atlas-log.txt
+            evidence/atlas-sha256.txt
             evidence/preview-log.txt
             evidence/runner-last-screen.png
             evidence/runner-logcat.txt

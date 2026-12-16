@@ -11,6 +11,7 @@ android {
         sourceSets.getByName("debug").apply {
             manifest.srcFile("src/wsiPreview/AndroidManifest.xml")
             java.srcDir("src/wsiPreview/java")
+            assets.srcDir("src/wsiPreview/assets")
         }
         sourceSets.getByName("androidTest").java.srcDir("src/wsiPreviewTest/java")
     }

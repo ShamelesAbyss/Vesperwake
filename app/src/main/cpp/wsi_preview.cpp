@@ -6,6 +6,8 @@
 #include <array>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
+#include "wsi_atlas.hpp"
 #include <initializer_list>
 #include <stdexcept>
 
@@ -26,11 +28,13 @@ struct Preview {
     VkFence acquire{}, rendered{};
     VkSemaphore handoff{};
     bool acquirePending{}, submitted{};
+    Atlas atlas;
     ~Preview() {
         // Worker-only. An external WSI acquire is not covered by vkDeviceWaitIdle.
         if (device) {
             if (acquirePending) (void)vkWaitForFences(device, 1, &acquire, VK_TRUE, UINT64_MAX);
             if (submitted) (void)vkDeviceWaitIdle(device);
+            atlas.release(device);
             if (handoff) vkDestroySemaphore(device, handoff, nullptr);
             if (acquire) vkDestroyFence(device, acquire, nullptr);
             if (rendered) vkDestroyFence(device, rendered, nullptr);
@@ -43,7 +47,7 @@ struct Preview {
         if (window) ANativeWindow_release(window);
     }
 };
-const char* draw(Preview& p) {
+const char* draw(Preview& p,const std::vector<uint32_t>* program,std::array<uint8_t,Atlas::bytes>* proof) {
     VkApplicationInfo app{VK_STRUCTURE_TYPE_APPLICATION_INFO};
     app.pApplicationName = "Vesperwake WSI preview"; app.apiVersion = VK_API_VERSION_1_0;
     const char* extensions[] = { VK_KHR_SURFACE_EXTENSION_NAME, VK_KHR_ANDROID_SURFACE_EXTENSION_NAME };
@@ -66,7 +70,8 @@ const char* draw(Preview& p) {
         if (total > queues.size()) continue;
         vkGetPhysicalDeviceQueueFamilyProperties(devices[i], &total, queues.data());
         for (uint32_t j = 0; j < total; ++j) {
-            if (!queues[j].queueCount || !(queues[j].queueFlags & VK_QUEUE_GRAPHICS_BIT)) continue;
+            if (!queues[j].queueCount || !(queues[j].queueFlags & VK_QUEUE_GRAPHICS_BIT) ||
+                (program && !(queues[j].queueFlags & VK_QUEUE_COMPUTE_BIT))) continue;
             VkBool32 supported = VK_FALSE;
             if (vkGetPhysicalDeviceSurfaceSupportKHR(devices[i], j, p.surface, &supported) == VK_SUCCESS && supported) {
                 physical = devices[i]; family = j; break;
@@ -114,6 +119,8 @@ const char* draw(Preview& p) {
     check(vkCreateDevice(physical, &init, nullptr, &p.device), "Swapchain device");
     VkQueue q{}; vkGetDeviceQueue(p.device, family, 0, &q);
 
+    if(program && !p.atlas.setup(physical,p.device,format.format,*program,check))
+        return "Unavailable: storage atlas, blit features, or coherent readback";
     VkSwapchainCreateInfoKHR swap{VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR};
     swap.surface = p.surface; swap.minImageCount = std::max(caps.minImageCount, 2u);
     if (caps.maxImageCount) swap.minImageCount = std::min(swap.minImageCount, caps.maxImageCount);
@@ -151,6 +158,8 @@ const char* draw(Preview& p) {
 
     VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
     begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT; check(vkBeginCommandBuffer(cmd, &begin), "Begin clear");
+    if(program) p.atlas.record(cmd,images[index],extent);
+    else {
     VkImageMemoryBarrier image{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
     image.srcQueueFamilyIndex = image.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
     image.image = images[index]; image.subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
@@ -163,7 +172,8 @@ const char* draw(Preview& p) {
     image.oldLayout = image.newLayout; image.newLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
     image.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT; image.dstAccessMask = 0;
     vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, 0, 0, nullptr, 0, nullptr, 1, &image);
-    check(vkEndCommandBuffer(cmd), "Finish clear");
+    }
+    check(vkEndCommandBuffer(cmd), "Finish preview");
     VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};
     submit.commandBufferCount = 1; submit.pCommandBuffers = &cmd;
     submit.signalSemaphoreCount = 1; submit.pSignalSemaphores = &p.handoff;
@@ -176,6 +186,13 @@ const char* draw(Preview& p) {
     if (result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_ERROR_SURFACE_LOST_KHR) return "Retry: present surface changed";
     if (result != VK_SUBOPTIMAL_KHR) check(result, "Queue present");
     check(vkWaitForFences(p.device, 1, &p.rendered, VK_TRUE, 500'000'000), "Clear completion");
+    if(program && proof) {
+        void* mapped=nullptr;
+        check(vkMapMemory(p.device,p.atlas.readMemory,0,Atlas::bytes,0,&mapped),"Map actual Vulkan atlas");
+        std::memcpy(proof->data(),mapped,proof->size());
+        vkUnmapMemory(p.device,p.atlas.readMemory);
+        return "Vulkan atlas queued";
+    }
     return result == VK_SUBOPTIMAL_KHR || acquired == VK_SUBOPTIMAL_KHR ? "Vulkan present queued (suboptimal)" : "Vulkan present queued";
 }
 }  // namespace
@@ -190,7 +207,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_com_shamelessabyss_vesperwake_WsiPrevi
             preview.window = ANativeWindow_fromSurface(env, surface);
             if (env->ExceptionCheck()) return nullptr;
             if (!preview.window) return env->NewStringUTF("Unavailable: unowned native window");
-            message = draw(preview);
+            message = draw(preview,nullptr,nullptr);
         }
         return env->NewStringUTF(message);
     } catch (const std::exception& failure) {
@@ -199,5 +216,38 @@ extern "C" JNIEXPORT jstring JNICALL Java_com_shamelessabyss_vesperwake_WsiPrevi
         return env->NewStringUTF(message);
     } catch (...) {
         return env->NewStringUTF("Unavailable: unknown native error");
+    }
+}
+
+extern "C" JNIEXPORT jstring JNICALL Java_com_shamelessabyss_vesperwake_WsiPreviewActivity_presentAtlas(
+    JNIEnv* env,jobject,jobject surface,jbyteArray spirv,jbyteArray proof) {
+    if(!surface || !spirv || !proof) return env->NewStringUTF("Unavailable: missing atlas arguments");
+    try {
+        const auto size=env->GetArrayLength(spirv);
+        if(size<20 || size>65536 || size%4!=0 || env->GetArrayLength(proof)!=static_cast<jsize>(Atlas::bytes))
+            return env->NewStringUTF("Unavailable: bounded SPIR-V or proof length");
+        std::vector<uint32_t> words(static_cast<size_t>(size)/sizeof(uint32_t));
+        env->GetByteArrayRegion(spirv,0,size,reinterpret_cast<jbyte*>(words.data()));
+        if(env->ExceptionCheck()) return nullptr;
+        if(words[0]!=0x07230203) return env->NewStringUTF("Unavailable: invalid SPIR-V header");
+        std::array<uint8_t,Atlas::bytes> result{};
+        const char* outcome=nullptr;
+        {
+            Preview instance;
+            instance.window=ANativeWindow_fromSurface(env,surface);
+            if(env->ExceptionCheck()) return nullptr;
+            if(!instance.window) return env->NewStringUTF("Unavailable: missing atlas window");
+            outcome=draw(instance,&words,&result);
+        }
+        if(std::strcmp(outcome,"Vulkan atlas queued")==0) {
+            env->SetByteArrayRegion(proof,0,Atlas::bytes,reinterpret_cast<const jbyte*>(result.data()));
+            if(env->ExceptionCheck()) return nullptr;
+        }
+        return env->NewStringUTF(outcome);
+    } catch(const std::exception& failure) {
+        char details[176]; std::snprintf(details,sizeof(details),"Unavailable: %s",failure.what());
+        return env->NewStringUTF(details);
+    } catch(...) {
+        return env->NewStringUTF("Unavailable: Vulkan atlas error");
     }
 }
