@@ -170,7 +170,7 @@ class MainActivity : Activity() {
                 }
             Panel.JOURNAL -> {
                 val owner=field
-                val notes=owner.journal()
+                val notes=listOf(WorkshopJournal.page)+owner.journal()
                 val includeScaffold=owner.hasFirstLightScaffold
                 val names=buildList {
                     add(FIRST_SHIFT_TITLE)

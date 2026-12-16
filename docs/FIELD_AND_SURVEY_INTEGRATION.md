@@ -94,3 +94,7 @@ but does not create a lamp, set the lamp journal witness or play the lamp-settle
 in a different valid cell creates an installed lamp. Feedback is based on the cell actually committed
 by the worker, not the reticle; the terrain, payment and save format are unchanged. A seed-six host
 test exercises both choices with genuinely mined stock and verifies their light and survey distinction.
+
+The Field Journal’s optional “Keep a Spark” reference reads its costs from the same recipe and
+construction definitions. It explains why carrying starter Lumen matters before choosing between
+a placed lamp and resupply; reading it never advances a milestone or changes stock.

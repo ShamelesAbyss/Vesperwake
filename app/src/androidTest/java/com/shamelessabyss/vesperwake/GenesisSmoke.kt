@@ -2321,6 +2321,11 @@ class GenesisSmoke : Instrumentation() {
                 qualifyMaterialInspectorKeyboard(checkNotNull(resumed))
                 verifyRecipeRequirementCopy()
                 qualifyPackLargeTextBody()
+                touch("Info"); target("Field diagnostics"); dialogAction("Journal"); target("Field journal")
+                dialogAction("Keep a Spark")
+                val guide=scrollDialogTo("a net gain of 1").text.toString()
+                check(guide.contains("2 Earth into 1 Stone") && guide.contains("1 carried Lumen"))
+                dialogAction("Return to journal"); dismissDialog("Field journal","Jump")
                 result.putString("stream","\nMATERIAL_NAVIGATION_SMOKE_PASS\n")
                 finish(Activity.RESULT_OK,result); return
             }

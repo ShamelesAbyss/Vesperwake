@@ -113,7 +113,12 @@ internal fun materialInspectorDialog(
     dialog.setOnShowListener {
         if(owns(dialog)) {
             wireFocus()
-            if(!host.isInTouchMode) controls.firstOrNull()?.requestFocus()
+            if(!host.isInTouchMode) {
+                // A return from Related recipes restores the action that opened it.
+                // Fresh index/detail navigation still starts at the first local control.
+                val reopen=if(first>=0 && controls.size==2) controls.lastOrNull() else controls.firstOrNull()
+                reopen?.requestFocus()
+            }
         }
     }
     return dialog

@@ -65,6 +65,10 @@ fun main() {
     checkHotbar()
     checkCamp()
     checkFieldConstructionQuote()
+    val spark=WorkshopJournal.page
+    check(spark.title=="Keep a Spark" && spark.observed.contains("2 Earth into 1 Stone"))
+    check(spark.observed.contains("1 Moss and 1 Stone") && spark.actionHint.contains("1 carried Lumen"))
+    check(spark.actionHint.contains("makes 2 Lumen, a net gain of 1"))
     checkCampOpeningAdmission()
     checkCampAccess()
     checkMoonwake()

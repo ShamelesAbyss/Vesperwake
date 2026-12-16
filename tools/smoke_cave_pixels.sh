@@ -31,6 +31,6 @@ if ! timeout 150s adb -s "$ANDROID_SERIAL" shell am instrument -w -r -e scenario
   exit 1
 fi
 adb -s "$ANDROID_SERIAL" exec-out run-as "$pkg" cat files/genesis-cave-actual.png > "$out/verified.partial"
-file "$out/verified.partial" | grep -q 'PNG image'
+python3 "$(dirname "${BASH_SOURCE[0]}")/verify_android_capture_png.py" "$out/verified.partial"
 mv "$out/verified.partial" "$out/lanternfen-cave.png"
 (cd "$out"; sha256sum lanternfen-cave.png > SHA256SUMS.txt)

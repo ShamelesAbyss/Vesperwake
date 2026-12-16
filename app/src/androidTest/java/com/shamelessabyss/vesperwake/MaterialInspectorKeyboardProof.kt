@@ -23,6 +23,7 @@ internal fun Instrumentation.qualifyMaterialInspectorKeyboard(activity:Activity)
     val cards=listOf(Tile.EARTH,Tile.MOSS,Tile.STONE,Tile.LUMEN).map{checkNotNull(MaterialInspection.read(stock,it,Tile.AIR))}
     lateinit var dialog:AlertDialog
     var returned=0
+    var trackingOpened=0
     lateinit var decor:View
     fun mainFind(where:View,passes:(View)->Boolean):View? {
         if(passes(where)) return where
@@ -42,14 +43,15 @@ internal fun Instrumentation.qualifyMaterialInspectorKeyboard(activity:Activity)
         }
         error("Material inspector did not reach $label")
     }
-    fun show() {
+    fun show(startOn:Tile?=null) {
         runOnMainSync {
             val context=ContextThemeWrapper(activity,R.style.VesperFieldworkDialog).apply {
                 applyOverrideConfiguration(Configuration(activity.resources.configuration).apply {fontScale=1.6f})
             }
             dialog=materialInspectorDialog(context,cards,
                 owns={ it===dialog && dialog.isShowing },
-                returnToPack={ returned++; dialog.dismiss() })
+                returnToPack={ returned++; dialog.dismiss() },
+                startOn=startOn,chooseTracking=if(startOn==null) null else { _ -> trackingOpened++ })
             dialog.show()
             val density=context.resources.displayMetrics.density
             dialog.window!!.setLayout((300*density).toInt(),(224*density).toInt())
@@ -57,7 +59,8 @@ internal fun Instrumentation.qualifyMaterialInspectorKeyboard(activity:Activity)
         }
         waitFor("attached constrained recipe index") {
             val scroll=mainFind(decor) { it is ScrollView && it.isShown } as? ScrollView
-            decor.hasWindowFocus() && native("Earth · 0 carried")?.resources?.configuration?.fontScale==1.6f &&
+            val row=if(startOn==null) "Earth · 0 carried" else "Choose a recipe to track"
+            decor.hasWindowFocus() && native(row)?.resources?.configuration?.fontScale==1.6f &&
                 scroll!=null && scroll.getChildAt(0).height>scroll.height
         }
     }
@@ -102,6 +105,15 @@ internal fun Instrumentation.qualifyMaterialInspectorKeyboard(activity:Activity)
         down("Return to Field Pack"); down("Close")
         sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER)
         waitFor("Close did not dispatch Return") {!dialog.isShowing && returned==1}
+
+        // This is the same startOn route used by Back/Cancel from Related recipes.
+        setInTouchMode(false)
+        show(Tile.LUMEN)
+        focus("Choose a recipe to track")
+        sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER)
+        waitFor("D-pad reopens related choices rather than leaving material") {
+            dialog.isShowing && returned==1 && trackingOpened==1
+        }
     } finally {
         runOnMainSync { runCatching { dialog.dismiss() } }
     }
