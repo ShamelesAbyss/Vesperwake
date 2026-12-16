@@ -60,6 +60,7 @@ fun main() {
     checkLightWindow()
     checkTrailmarks()
     checkFocusedTrailmark()
+    checkFocusedTrailmarkBearing()
     checkNearTerrainOffsets()
     checkSurveyLine()
     checkNewSpawn()

@@ -20,6 +20,8 @@ A bare Trail Camp has a dark fitting, not a pretend lamp.
 - **Light Kept.** Rest at a lit Lantern Perch, travel beyond its lamp's range,
   then open Survey on your return while that same lamp is 5–12 map tiles away.
   Rest at that perch again. A bearing points toward the lamp, not along a route.
+  Likewise a blocked route to a selected trailmark can report the mark's
+  relative position without claiming there's a way to walk there.
   **Under the Eaves** records an actual mirror moth sheltering at a surveyed
   lamp in rain. Both are local session observations rather than saved rewards.
 - **The Two Lights.** The intact natural Chime Arch and your own Lantern Perch
@@ -38,6 +40,9 @@ A bare Trail Camp has a dark fitting, not a pretend lamp.
 - **Moonwake.** Quiet night, rain, and the new **First Color** clear-dawn score
   use original synthesized sound. Nothing is recorded or sent to a service.
   Audio still follows the optional sound setting and Android audio focus.
+  **Under Stone** quiets the rain score only after 24 completed simulation
+  ticks under terrain cover, avoiding rapid changes while crossing a roof
+  edge. Exterior weather stays the same.
 
 ### Save and return
 
@@ -63,8 +68,11 @@ See the separate [installation and backup instructions](GENESIS_INSTALL_AND_SAVE
   instrumentation package. **Compiled is not installed or device-tested.**
 - The standard app renders through Android Canvas. Vulkan has separate
   software-driver readback evidence, including a four-layer texture batch
-  matched against an independent pixel oracle. That is not Android Vulkan
-  rendering, gameplay footage, or a Tensor/PowerVR performance measurement.
+  matched against an independent pixel oracle. The [Field Atlas](GENESIS_VULKAN_HOST.md#field-atlas-real-terrain-separate-software-render)
+  reproduced 4,096 exact pixels from four authoritative terrain grids,
+  including an earned, saved, and reopened roof. A shared 16-byte layout keeps
+  host and optional Android Vulkan atlas inputs consistent. This is not Android
+  Vulkan rendering, gameplay footage, or a Tensor/PowerVR performance result.
   Local Diagnostics can sample wall time spent in the app draw callback; it
   cannot measure GPU execution or display presentation.
 - The application targets Android API 35 and has a minimum of API 26. A support

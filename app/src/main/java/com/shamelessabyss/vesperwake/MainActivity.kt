@@ -22,7 +22,9 @@ import kotlin.math.*
 
 data class DrawnBell(val tick:Long,val trial:BellView,val x:Float,val y:Float)
 
-private data class TrailSurveyView(val pins:List<Trailmark>,val focused:Int?,val route:TrailRoute?)
+private data class TrailSurveyView(
+    val pins:List<Trailmark>,val focused:Int?,val route:TrailRoute?,val bearing:TrailmarkBearing?=null,
+)
 private sealed interface TrailMenuAction {
     data class Follow(val id:Int):TrailMenuAction
     data class Remove(val id:Int):TrailMenuAction
@@ -1377,9 +1379,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private fun refreshTrailSurvey(g:Sandbox?):TrailSurveyView {
         val route=if(trailSnapshot.isEmpty() || g==null) null else trailmarks.route(g)
         val chosen=trailmarks.focusedId
+        val bearing=if(route==null && chosen!=null && g!=null) trailmarks.focusedBearing(g) else null
         val prior=trailSurvey
-        if(prior.pins===trailSnapshot && prior.focused==chosen && prior.route===route) return prior
-        return TrailSurveyView(trailSnapshot,chosen,route).also { trailSurvey=it }
+        if(prior.pins===trailSnapshot && prior.focused==chosen && prior.route===route &&
+            prior.bearing===bearing) return prior
+        return TrailSurveyView(trailSnapshot,chosen,route,bearing).also { trailSurvey=it }
     }
 
     fun readTrailmarks(lease:AtomicBoolean,action:TrailMenuAction?,
@@ -1612,6 +1616,19 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val local=trailSurvey
         val route=local.route
         val direction=when {
+            route==null && local.bearing!=null -> {
+                val target=local.bearing
+                val horizontal=target.columns.takeUnless { it==0 }?.let {
+                    val quantity=abs(it)
+                    "$quantity " + (if(quantity==1) "column " else "columns ") + if(it<0) "left" else "right"
+                }
+                val vertical=target.depth.takeUnless { it==0 }?.let {
+                    val quantity=abs(it)
+                    "$quantity " + (if(quantity==1) "tile " else "tiles ") + if(it<0) "above" else "below"
+                }
+                val offset=listOfNotNull(horizontal,vertical).joinToString(" and ").ifEmpty { "on this map tile" }
+                "Trailmark ${target.markId} is $offset. Bearing only, not a walking route."
+            }
             route==null && local.focused!=null -> "Following trailmark ${local.focused}. No clear level route within 16 tiles."
             route==null && local.pins.isNotEmpty() -> "No flat route within 16 tiles."
             route==null -> "Mark safe footing to find your way back."
