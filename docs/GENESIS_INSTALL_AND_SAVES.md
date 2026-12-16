@@ -15,8 +15,11 @@ opening Android's create-document picker. Opening that picker pauses play, which
 ends any active Bell trial and temporary Wisps. The copy is a single `.vwse` file;
 the game does not replace an existing world or ask for broad storage access.
 
-Choose an on-device destination if you want the file kept offline. The game
-requests local documents, but the Android provider controls what it offers.
+Create a new on-device file if you want the copy kept offline. Do not confirm
+a Replace prompt if Android offers one. The game requests local documents, but
+the Android provider controls what it offers. The app does not request truncation
+and refuses to send save data unless the opened document reports zero bytes
+and supports a second size check.
 The game reopens the new document and checks it against the exact approved
 snapshot before reporting success. If the document provider errors, times out,
 or the activity is replaced, the original remains intact, but the destination

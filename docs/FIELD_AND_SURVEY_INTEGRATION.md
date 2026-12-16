@@ -107,3 +107,10 @@ a full outer search checks 145 offsets instead of visiting 969 square-loop candi
 inner search checks 40 instead of 164. The seed-four Survey Line still resolves to the same ore
 after 49 terrain/provenance reads. These are host algorithm checks, not Android frame-rate or
 device benchmarks.
+
+The explicit Echo scan remembers already examined cells for the duration of one
+bounded search. Ordered first matches, range, cost and cooldown stay the same.
+In a fixed host sample of 7,210 scan positions over 48 seeds, the result was
+identical for all 399 discoveries and tile reads fell from 344,918 to 129,761.
+Placed lamps were excluded as before. This is query work for Echo, not a
+device, audio or rendering performance result.

@@ -7,6 +7,7 @@ import android.os.CancellationSignal
 import android.os.ParcelFileDescriptor
 import com.shamelessabyss.vesperwake.core.PortableWorldSave
 import com.shamelessabyss.vesperwake.core.PortableWorldSaveInput
+import com.shamelessabyss.vesperwake.core.PortableWorldSaveOutput
 import java.io.IOException
 import java.util.concurrent.CancellationException
 import java.util.concurrent.atomic.AtomicBoolean
@@ -67,19 +68,21 @@ internal object PortableExpeditionDocument {
         return uri.takeIf { extras==null || (extras.itemCount==1 && extras.getItemAt(0).uri==uri) }
     }
 
+    enum class Outcome { VERIFIED, NONEMPTY_DESTINATION, UNKNOWN_DESTINATION_LENGTH, READBACK_MISMATCH }
+
     /** Caller must supply the one URI from its own create-document result. */
-    fun writeAndVerify(resolver:ContentResolver,uri:Uri,bytes:ByteArray,stop:Stop):Boolean {
+    fun writeAndVerify(resolver:ContentResolver,uri:Uri,bytes:ByteArray,stop:Stop):Outcome {
         require(accepts(uri) && bytes.size<=PortableWorldSave.MAX_ENVELOPE_BYTES)
         stop.checkpoint()
-        val output=resolver.openFileDescriptor(uri,"wt",stop.remote)
+        // Some system pickers let users select Replace. Never open the URI in truncate mode.
+        val output=resolver.openFileDescriptor(uri,"rw",stop.remote)
             ?: throw IOException("Could not open the selected document")
+        val size=output.statSize
         ParcelFileDescriptor.AutoCloseOutputStream(output).use { stream ->
-            var offset=0
-            while(offset<bytes.size) {
-                stop.checkpoint()
-                val n=minOf(8192,bytes.size-offset)
-                stream.write(bytes,offset,n)
-                offset+=n
+            when(PortableWorldSaveOutput.writeEmpty(stream.channel,size,bytes,stop::stopped)) {
+                PortableWorldSaveOutput.Result.NONEMPTY -> return Outcome.NONEMPTY_DESTINATION
+                PortableWorldSaveOutput.Result.UNKNOWN_LENGTH -> return Outcome.UNKNOWN_DESTINATION_LENGTH
+                PortableWorldSaveOutput.Result.WRITTEN -> Unit
             }
             stream.flush()
         }
@@ -90,6 +93,7 @@ internal object PortableExpeditionDocument {
             PortableWorldSaveInput.read(stream,stop::stopped)
         }
         stop.checkpoint()
-        return PortableWorldSave.encode(saved.originalBytes()).contentEquals(bytes)
+        return if(PortableWorldSave.encode(saved.originalBytes()).contentEquals(bytes))
+            Outcome.VERIFIED else Outcome.READBACK_MISMATCH
     }
 }

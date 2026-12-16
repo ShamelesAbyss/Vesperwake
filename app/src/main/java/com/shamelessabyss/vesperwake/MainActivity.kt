@@ -436,7 +436,8 @@ class MainActivity : Activity() {
     private fun confirmSaveExport(preview:PortableExportPreview) {
         replaceDialog(AlertDialog.Builder(this).setTitle("Export ${preview.source.displayName}")
             .setMessage("Copy the last committed save for seed ${preview.seed}. Current unsaved changes are not included. " +
-                "Choose an on-device location for an offline copy. The file picker pauses play; active Bell trials and temporary Wisps end. Export does not overwrite world saves.")
+                "Create a new file on this device for an offline copy; do not choose Replace. " +
+                "The picker pauses play, ending active Bell trials and temporary Wisps.")
             .setNegativeButton("Cancel") { origin,_->if(ownsModal(origin)) worldMenu() }
             .setPositiveButton("Choose file") { origin,_->if(ownsModal(origin)) prepareSaveDocument(preview) }
             .create())
@@ -512,14 +513,18 @@ class MainActivity : Activity() {
             }
         }
         val started=PortableExpeditionDocument.begin {
-            val verified=runCatching { PortableExpeditionDocument.writeAndVerify(resolver,uri,copy.envelope,signal) }.getOrDefault(false)
+            val outcome=runCatching { PortableExpeditionDocument.writeAndVerify(resolver,uri,copy.envelope,signal) }.getOrNull()
             handler.post {
                 handler.removeCallbacks(timeout)
                 if(saveDocumentSignal!==signal) return@post
                 saveDocumentSignal=null
                 if(copy.owner===field && ownsModal(copy.dialog)) {
-                    saveExportResult(if(verified) "Save copy exported and verified. Export did not replace any world save."
-                    else "The copy could not be verified. Export did not replace any world save. The chosen location may contain an incomplete or unverified copy.")
+                    saveExportResult(when(outcome) {
+                        PortableExpeditionDocument.Outcome.VERIFIED -> "Save copy exported and verified. Export did not replace any world save."
+                        PortableExpeditionDocument.Outcome.NONEMPTY_DESTINATION -> "The chosen document already contains data. No Vesperwake bytes were written."
+                        PortableExpeditionDocument.Outcome.UNKNOWN_DESTINATION_LENGTH -> "The provider could not show that the chosen document was empty. No Vesperwake bytes were written."
+                        else -> "The copy could not be verified. Export did not replace any world save. The chosen location may contain an incomplete or unverified copy."
+                    })
                 }
             }
         }
