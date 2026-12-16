@@ -37,6 +37,7 @@ fun main() {
     checkWildlife()
     checkWildlifeGroundColumnParity()
     checkViewport()
+    checkDrawWallSamples()
     checkAudio()
     checkWorkshopCue()
     checkLampSettle()

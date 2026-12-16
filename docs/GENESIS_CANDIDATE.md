@@ -28,7 +28,8 @@ A bare Trail Camp has a dark fitting, not a pretend lamp.
 - **Work with the terrain.** A real Pilot Cut opens a supported two-cell bore
   when its headroom and materials are present. The Bell Below is a bounded
   expedition trial, not a claim that the entire game's combat and progression
-  are complete. Rain and dry shelter change what the local ecology does.
+  are complete. Nearby weather belongs to its actual map region. Rain stays
+  outside caves even when the roof is above the camera.
 - **Mobile controls.** Floating Move and Aim operate separately; normal touch,
   gamepad, and keyboard have distinct routing. Reduce weather motion keeps the
   weather rules while hiding moving streaks. When no safe play pane fits, play
@@ -64,6 +65,8 @@ See the separate [installation and backup instructions](GENESIS_INSTALL_AND_SAVE
   software-driver readback evidence, including a four-layer texture batch
   matched against an independent pixel oracle. That is not Android Vulkan
   rendering, gameplay footage, or a Tensor/PowerVR performance measurement.
+  Local Diagnostics can sample wall time spent in the app draw callback; it
+  cannot measure GPU execution or display presentation.
 - The application targets Android API 35 and has a minimum of API 26. A support
   range from the manifest is not a claim that every device or fold posture has
   been tested.

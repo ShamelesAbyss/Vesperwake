@@ -69,7 +69,11 @@ class FrameWindow(private val capacity:Int=240) {
         val dt=nanos-lastNanos
         if(dt<=0) return
         lastNanos=nanos
-        val b=(dt/1_000_000L).coerceAtMost(250L).toInt()
+        duration(dt)
+    }
+    internal fun duration(nanos:Long) {
+        if(nanos<0L) return
+        val b=(nanos/1_000_000L).coerceAtMost(250L).toInt()
         if(samples==capacity) hist[ring[slot]]-- else samples++
         ring[slot]=b; hist[b]++
         if(++slot==capacity) slot=0

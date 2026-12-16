@@ -1266,6 +1266,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val caveProbeOrigin=if(BuildConfig.DEBUG) IntArray(2) else null
     private val frameTimes=FrameWindow()
     private val drawTimes=FrameWindow()
+    private val drawWall=DrawWallSamples()
     private val thermals=VisualThermals()
     @Volatile private var quality=ThermalVisuals(CosmeticTier.FULL,ThermalReport.UNAVAILABLE,null)
     private val power=context.getSystemService(android.os.PowerManager::class.java)
@@ -1629,6 +1630,12 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         }?.version
         val tail=frameTimes.percentileMs(95)
         val drawTail=drawTimes.percentileMs(95)
+        val drawWallTail=drawWall.percentileMs(95)
+        fun timingTail(value:Int?):String=when(value) {
+            null -> "not sampled"
+            250 -> "250+ ms"
+            else -> "$value ms"
+        }
         val local=latest
         val contextLine=if(local==null) "Field not sampled\n" else
             "${if(local.biome==Biome.LANTERNFEN) "Lanternfen" else "Vitrial Steppe"}, ${local.weather.name.lowercase()}, resolve ${local.resolve} of 3\n"
@@ -1637,16 +1644,17 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             "Display refresh: ${refresh ?: "not reported"} Hz\n" +
             "Thermal status: ${thermal ?: "not reported"}; ${quality.tier.name.lowercase()} cosmetic budget\n" +
             "Android-reported Vulkan level: ${vkl ?: "not reported"}\n" +
-            "Frame callback intervals: ${frameTimes.samples} samples; p95 ${if(tail==250) "250+" else tail ?: "not sampled"} ms\n" +
-            "App redraw intervals: ${drawTimes.samples} samples; p95 ${if(drawTail==250) "250+" else drawTail ?: "not sampled"} ms\n" +
-            "Neither measurement is GPU execution or display presentation timing. No telemetry is sent."
+            "Frame callback intervals: ${frameTimes.samples} samples; p95 ${timingTail(tail)}\n" +
+            "App redraw intervals: ${drawTimes.samples} samples; p95 ${timingTail(drawTail)}\n" +
+            "App world draw wall time (1 of 8 eligible draws): ${drawWall.samples} samples; p95 ${timingTail(drawWallTail)}\n" +
+            "Local app timing only. Not GPU execution, display timing, FPS, CPU utilization, or a hardware benchmark. No telemetry is sent."
     }
     fun resume() {
         synchronized(craftGate) {
             if(active) return
             active=true
         }
-        frameTimes.reset(); drawTimes.reset(); thermals.interruptSampling()
+        frameTimes.reset(); drawTimes.reset(); drawWall.reset(); thermals.interruptSampling()
         post(thermalPoll)
         choreographer.postFrameCallback(frameCallback)
         loop = thread.scheduleWithFixedDelay({ pulse() }, 0, 8, TimeUnit.MILLISECONDS)
@@ -2311,6 +2319,12 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             if(delay==0L) postInvalidateOnAnimation() else postInvalidateDelayed(delay)
         }
         val p = latest ?: run { touchRoom.drawBeforeFrame(c,width,scale); return }
+        val timed=drawWall.shouldTime(active && viewportPlaying && !menuGate.open && isShown && hasWindowFocus())
+        val began=if(timed) android.os.SystemClock.elapsedRealtimeNanos() else 0L
+        renderWorldFrame(c,p)
+        if(timed) drawWall.record(began,android.os.SystemClock.elapsedRealtimeNanos())
+    }
+    private fun renderWorldFrame(c:Canvas,p:Frame) {
         if(skyBiome!=p.biome || sky==null) {
             skyBiome=p.biome
             sky=LinearGradient(0f,0f,0f,height.toFloat().coerceAtLeast(1f),p.biome.topColor,p.biome.horizon,Shader.TileMode.CLAMP)
