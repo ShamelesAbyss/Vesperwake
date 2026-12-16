@@ -19,5 +19,8 @@ All four are exactly four seconds at 22,050 Hz, mono PCM16. The Kotlin host
 tests check repeated output, periodic seams, and bounded amplitude. Open
 readers can keep the previous complete cache file if the app verifies and
 atomically replaces it; incomplete cache writes are never used as cues.
+Under Stone and open rain require 24 consecutive completed gameplay-tick
+observations before swapping while rain persists. Repeated or skipped clocks
+cannot add evidence, and a quick doorway crossing does not restart the cue.
 The measured peak is the generated data before Android playback gain.
 These checks do not measure actual speakers, latency, or looping on a device.

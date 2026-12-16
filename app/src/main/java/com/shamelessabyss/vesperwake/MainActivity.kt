@@ -1432,6 +1432,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private var reaction=EncounterEvent.NONE
     private var lastScore=Moonwake.QUIET
     private val rainShelter=RainShelterProbe()
+    private val rainScoreStability=ShelterScoreStability()
     private val skyline=SkylinePainter()
     private val moon=MoonCrescentPainter()
     private val rainfront=RainfrontShadePainter()
@@ -2014,6 +2015,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             if(wispsAvailable) wisps.step(g)
             lightKept.observeTravel(g)
             publishLightKept()
+            val scoreX=floor(g.x).toInt()
+            val weatherHere=g.weatherAt(scoreX)
+            val sheltered=weatherHere==Weather.RAIN && rainShelter.sheltered(g,scoreX,floor(g.y).toInt())
+            rainScoreStability.observe(g.clockTicks,Moonwake.from(g.dayPhase,weatherHere,sheltered))
             time += PERIOD
         }
         if(BuildConfig.DEBUG && !gate.open && resumePending && g.clockTicks>tickBefore) {
@@ -2116,11 +2121,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             moths=MirrorMoths.nearby(g)
             mothTick=g.clockTicks; mothTerrain=g.terrainEpoch
         }
-        val shelteredRain=weather==Weather.RAIN &&
-            if(rasterIndex.hasSkyEvidence && sx-left in 0 until a.cols && sy-top in 0 until a.rows)
-                !rasterIndex.rainReachesFromSky(sx-left,sy-top)
-            else rainShelter.sheltered(g,sx,sy)
-        val mood=Moonwake.from(phase,weather,shelteredRain)
+        val mood=rainScoreStability.admitted
         if(mood!=lastScore) { lastScore=mood; post { score(mood) } }
         val commit=buildCommitNotice
         if(commit!=null && (!canShowBuildCommit(commit.edit) || g.clockTicks>=commit.expiresAt))
