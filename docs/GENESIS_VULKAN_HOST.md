@@ -74,3 +74,13 @@ glslangValidator -V --target-env vulkan1.0 -S comp shaders/terrain_atlas_batch.c
 spirv-val --target-env vulkan1.0 /tmp/atlas-batch.spv
 VK_DRIVER_FILES=/path/to/lavapipe-icd.json python3 tests/vulkan_atlas_batch.py ./vesper-vk-test /tmp/atlas-batch.spv
 ```
+
+### Validation-layer replay
+
+A separate temporary Khronos validation layer 1.4.309.0 was loaded explicitly
+on the Linux CPU ICD. The loader log confirmed the instance layer was inserted.
+The flat clear, 22 single-atlas grids, and three batched dispatches all completed
+with matching bytes and zero reported validation errors. This does not qualify
+presentation, Android synchronization or GPU hardware. On a host with the
+layer installed, set `VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation` for the
+same oracles. Both matrix scripts reject validation diagnostics on readback.

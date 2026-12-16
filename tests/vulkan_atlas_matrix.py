@@ -28,7 +28,9 @@ def main():
             manifest.update(expected)
             p=subprocess.run([readback,shader,oracle,tiles.hex()],
                              capture_output=True,text=True,timeout=15)
-            if p.returncode!=0 or "software Vulkan, 1024 exact RGBA8 pixels (terrain atlas)" not in p.stdout:
+            output=p.stdout+p.stderr
+            if ("Validation Error" in output or "VUID-" in output or p.returncode!=0 or
+                    "software Vulkan, 1024 exact RGBA8 pixels (terrain atlas)" not in p.stdout):
                 raise RuntimeError(f"atlas {tiles.hex()} failed: {p.stdout}\n{p.stderr}")
         bad_arg=subprocess.run([readback,shader,oracle,"g"*32],capture_output=True,text=True,timeout=15)
         if bad_arg.returncode!=1 or "non-hex digit" not in bad_arg.stderr:

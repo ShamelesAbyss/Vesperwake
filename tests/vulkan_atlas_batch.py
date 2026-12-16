@@ -33,7 +33,8 @@ def main():
                    *(grid.hex() if isinstance(grid, bytes) else grid for grid in grids)]
             result = subprocess.run(cmd, text=True, capture_output=True, timeout=15)
             output = result.stdout + result.stderr
-            if result.returncode != code or diagnostic not in output:
+            if ("Validation Error" in output or "VUID-" in output or
+                    result.returncode != code or diagnostic not in output):
                 raise RuntimeError(f"batch result {result.returncode}, expected {diagnostic}: {output}")
 
         for grids in cases:
