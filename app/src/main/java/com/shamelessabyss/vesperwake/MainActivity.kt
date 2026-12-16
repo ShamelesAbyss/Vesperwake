@@ -44,7 +44,7 @@ class MainActivity : Activity() {
         val entries=ArrayList<Button>()
         fun rebuild(width:Int) {
             val scale=resources.displayMetrics.density
-            val per=if(width<460*scale) 4 else 8
+            val per=if(width<530*scale) 5 else 10
             bar.removeAllViews()
             for (part in entries.chunked(per)) {
                 val row=LinearLayout(this)
@@ -91,6 +91,11 @@ class MainActivity : Activity() {
             val label=if(glass.toggle()) "Game sound on" else "Game sound off"
             field.announceForAccessibility(label); Toast.makeText(this,label,Toast.LENGTH_SHORT).show()
         }
+        action("Guard") { field.guard.set(1) }
+        action("Survey") {
+            AlertDialog.Builder(this).setTitle("A Light to Come Back To").setMessage(field.surveyHint())
+                .setPositiveButton("Close",null).show()
+        }
         action("Info") {
             AlertDialog.Builder(this).setTitle("Field diagnostics").setMessage(field.diagnostics())
                 .setPositiveButton("Close",null).apply {
@@ -135,7 +140,8 @@ private data class Frame(val area: Area, val left: Int, val top: Int, val cells:
                          val clockTicks: Long, val day: Double, val weather: Weather,
                          val animals: List<Sighting>, val reach: ListeningReach?,
                          val upgraded: Boolean, val target: Dig?, val progress: Float,
-                         val lights: LightField?, val biome: Biome)
+                         val lights: LightField?, val biome: Biome, val warning: StrikeWarning?,
+                         val resolve: Int, val exhausted: Boolean, val reaction: EncounterEvent, val survey: SurveyStep)
 
 private class Field(context: Context, private val chime:(GlassCue)->Unit) : View(context) {
     private val thread = ScheduledThreadPoolExecutor(1).also { it.removeOnCancelPolicy = true }
@@ -162,6 +168,10 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit) : View
     private var lastReach = Long.MIN_VALUE
     private var animals: List<Sighting> = emptyList()
     private var reach: ListeningReach? = null
+    private var guide:SurveyGuide?=null
+    private val encounter=GlassbackEncounter()
+    private var reaction=EncounterEvent.NONE
+    private var reactionUntil=0L
     private var recovery = false
     private var allowSave = true
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -183,6 +193,7 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit) : View
     val walk = AtomicInteger()
     val nudge = AtomicInteger()
     val jump = AtomicInteger()
+    val guard = AtomicInteger()
 
     init {
         isFocusable = true
@@ -194,6 +205,7 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit) : View
     fun selectMode(newMode:Tile) {
         mode=newMode; mining.set(null); mineTap.set(null); pointer=-1
     }
+    fun surveyHint()=latest?.survey?.hint ?: SurveyStep.EARTH.hint
     fun diagnostics():String {
         val power=context.getSystemService(android.os.PowerManager::class.java)
         val thermal=if(android.os.Build.VERSION.SDK_INT>=29) power?.currentThermalStatus else null
@@ -221,7 +233,7 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit) : View
         active = false
         choreographer.removeFrameCallback(frameCallback)
         loop?.cancel(false); loop = null
-        walk.set(0); nudge.set(0); jump.set(0); edits.clear(); recipes.clear(); mining.set(null); mineTap.set(null); pointer=-1
+        walk.set(0); nudge.set(0); jump.set(0); guard.set(0); edits.clear(); recipes.clear(); mining.set(null); mineTap.set(null); pointer=-1
         thread.execute { time = 0; save() }
     }
     fun close() { thread.shutdown() }
@@ -259,6 +271,7 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit) : View
     private fun pulse() {
         if (!active) return
         val g = world ?: load().also { world = it }
+        val journal=guide ?: SurveyGuide(g.count(Tile.EARTH),g.count(Tile.STONE),g.count(Tile.LUMEN)).also { guide=it }
         val now = System.nanoTime()
         if (time == 0L) time = now - PERIOD
         if (now - time < PERIOD) return
@@ -269,14 +282,15 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit) : View
             x0 = g.x; y0 = g.y
             repeat(4) {
                 val e = edits.poll()
-                if(e!=null && g.place(e.x,e.y,e.material)) {
-                    changed=true
+                if(e!=null && !encounter.isExhausted && g.place(e.x,e.y,e.material)) {
+                    changed=true; journal.placed(e.material)
                     post { chime(GlassCue.PLACE) }
                 }
             }
             recipes.poll()?.let { index ->
                 val recipe=Recipe.entries.getOrNull(index)
-                val crafted=if(recipe!=null) g.craft(recipe) else g.craftMossboundPick()
+                val crafted=!encounter.isExhausted && (if(recipe!=null) g.craft(recipe) else g.craftMossboundPick())
+                if(crafted && recipe!=null) journal.crafted(recipe,g.count(Tile.LUMEN))
                 post {
                     val label=if(crafted) "Crafted " + (recipe?.output?.name?.lowercase() ?: "Mossbound Pick")
                         else "Already crafted, missing materials, or inventory full"
@@ -287,13 +301,19 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit) : View
             val held = walk.get()
             val tap = nudge.getAndSet(0)
             g.tick(Input(if (held != 0) held else tap, jump.getAndSet(0) != 0))
+            if(lastWildlife==Long.MIN_VALUE || g.clockTicks-lastWildlife>=12 || changed) {
+                animals=Wildlife.nearby(g); lastWildlife=g.clockTicks
+            }
+            val rawEvent=encounter.step(g.clockTicks,g.x,g.y,animals,guard.getAndSet(0)!=0)
+            if(rawEvent!=EncounterEvent.NONE) { reaction=rawEvent; reactionUntil=g.clockTicks+100 }
+            if(g.clockTicks>=reactionUntil) reaction=EncounterEvent.NONE
             val shortTap=mineTap.getAndSet(null)
             val aim=mining.get() ?: shortTap
-            if(aim==null) g.cancelMining()
+            if(aim==null || encounter.isExhausted) g.cancelMining()
             else {
                 val was=g.tile(aim.x,aim.y)
                 if(g.workMine(aim.x,aim.y)==MineResult.MINED) {
-                    changed=true
+                    changed=true; journal.mined(was,g.count(was))
                     post { chime(if(was==Tile.LUMEN) GlassCue.LUMEN else GlassCue.STONE) }
                 }
             }
@@ -319,7 +339,7 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit) : View
         val dig=mining.get()
         val required=if(dig==null) 0 else g.requiredMiningTicks(g.tile(dig.x,dig.y))
         latest = Frame(a,left,top,raster,x0,y0,g.x,g.y,time,g.count(Tile.EARTH),g.count(Tile.LUMEN),g.count(Tile.MOSS),g.count(Tile.STONE),recovery,g.clockTicks,g.dayPhase,g.weatherAt(floor(g.x).toInt()),animals,reach,g.ownsMossboundPick,dig,
-            if(required>0) g.miningProgress.toFloat()/required else 0f,lit,RegionClimate.at(floor(g.x).toInt()))
+            if(required>0) g.miningProgress.toFloat()/required else 0f,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,journal.step)
     }
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         if (w <= 0 || h <= 0) return
@@ -433,6 +453,14 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit) : View
             }
         }
         if(p.x != p.x0) playerFacesLeft=p.x<p.x0
+        p.warning?.let { strike ->
+            val x=mx+(strike.x-cx).toFloat()*u; val y=my+(strike.y-cy).toFloat()*u
+            paint.color=0x44f98870
+            c.drawCircle(x,y,1.25f*u,paint)
+            paint.color=0xfff6a976.toInt()
+            paint.style=Paint.Style.STROKE;paint.strokeWidth=2*scale
+            c.drawCircle(x,y,1.25f*u,paint);paint.style=Paint.Style.FILL
+        }
         artwork.surveyor(c,mx,my,u,playerFacesLeft)
         p.target?.let { d ->
             val x=mx+(d.x-cx).toFloat()*u
@@ -445,6 +473,14 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit) : View
         val modeLabel = when(mode) { Tile.AIR -> if(p.upgraded) "Pick equipped" else "Hold to mine"; Tile.LUMEN -> "Build light"; Tile.STONE -> "Build stone"; else -> "Build earth" }
         c.drawText("Vesperwake · Earth ${p.earth} · Lumen ${p.lumen}",10*scale,20*scale,paint)
         c.drawText(if(p.recovery) "Save unavailable. Existing file kept." else "$modeLabel · Moss ${p.moss} · Stone ${p.stone} · ${if (p.weather==Weather.RAIN) "Rain" else "Clear"}",10*scale,40*scale,paint)
+        val warningText=when {
+            p.warning!=null -> "Glassback warning: step outside the circle"
+            p.exhausted -> "Exhausted. You can still move."
+            p.reaction==EncounterEvent.STAGGER -> "Glassback staggered"
+            p.reaction==EncounterEvent.DODGE -> "Strike dodged"
+            else -> ""
+        }
+        c.drawText("Resolve ${p.resolve}/3   $warningText",10*scale,100*scale,paint)
         p.reach?.let { c.drawText("Listening Reaches · lumen " + if(it.lightX < p.x) "west" else "east",10*scale,80*scale,paint) }
         c.drawText(if(p.biome==Biome.LANTERNFEN) "Lanternfen" else "Vitrial Steppe",10*scale,60*scale,paint)
     }
