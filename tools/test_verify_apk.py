@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 import unittest
-from verify_apk import inspect_text, SELF_PERMISSION
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from zipfile import ZipFile
+from verify_apk import inspect_archive, inspect_text, SELF_PERMISSION
 
 CERT = "ab" * 32
 BADGING = "package: name='com.shamelessabyss.vesperwake' versionCode='1' versionName='0.1.0'\n"
@@ -8,6 +11,23 @@ DEBUG = BADGING + "application-debuggable\n"
 SIG = f"Signer #1 certificate SHA-256 digest: {CERT}\n"
 
 class Qualification(unittest.TestCase):
+    def test_standard_packaging_is_kotlin_canvas_with_procedural_audio(self):
+        with TemporaryDirectory() as path:
+            apk = Path(path) / "sample.apk"
+            for extra in (None, "lib/arm64-v8a/libvulkan.so", "lib/x86_64/libWSI.SO",
+                          "assets/atlas.spv", "assets/audio/theme.OGG", "res/raw-en/wind.m4a"):
+                with self.subTest(extra=extra), ZipFile(apk, "w") as archive:
+                    archive.writestr("AndroidManifest.xml", b"test")
+                    archive.writestr("classes.dex", b"test")
+                    archive.writestr("res/drawable/logo.png", b"test")
+                    if extra:
+                        archive.writestr(extra, b"test")
+                if extra:
+                    with self.assertRaises(ValueError):
+                        inspect_archive(apk)
+                else:
+                    inspect_archive(apk)
+
     def test_debug(self):
         self.assertEqual(inspect_text(DEBUG, "", SIG, "debug")["certificate_sha256"], CERT)
 
