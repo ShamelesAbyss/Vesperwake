@@ -38,4 +38,12 @@ if ! timeout 155s adb -s "$serial" shell am instrument -w -r -e scenario earnedC
 fi
 adb -s "$serial" exec-out run-as "$pkg" cat files/genesis-earned-craft.png > evidence/field-pack/earned-craft.png
 file evidence/field-pack/earned-craft.png | grep -q 'PNG image'
+# The Journal fixture expects untouched starting stock and selected Mine.
+adb -s "$serial" shell pm clear "$pkg" | grep -Fx Success
+if ! timeout 150s adb -s "$serial" shell am instrument -w -r -e scenario firstFieldShift -e geometry compact "$pkg.test/$pkg.GenesisSmoke" | tee evidence/field-pack/first-field-shift.txt \
+    || ! grep -Fxq FIRST_FIELD_SHIFT_SMOKE_PASS evidence/field-pack/first-field-shift.txt \
+    || ! grep -Fq 'INSTRUMENTATION_CODE: -1' evidence/field-pack/first-field-shift.txt; then
+    adb -s "$serial" logcat -d -t 1000 > evidence/field-pack/first-field-shift-logcat.txt || true
+    exit 1
+fi
 sha256sum evidence/field-pack/field-pack.png evidence/field-pack/workshop.png evidence/field-pack/earned-craft.png > evidence/field-pack/SHA256SUMS.txt

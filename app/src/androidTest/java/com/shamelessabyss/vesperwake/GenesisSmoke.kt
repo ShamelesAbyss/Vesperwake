@@ -985,6 +985,65 @@ class GenesisSmoke : Instrumentation() {
         }
     }
 
+    private fun verifyFirstFieldShift() {
+        val proof=java.util.concurrent.atomic.AtomicReference<MenuClockObservation>()
+        MenuClockProbe.attach(proof)
+        try {
+            launch(); button("Jump"); waitForStableDock()
+            fun clock(label:String,test:(MenuClockObservation)->Boolean):MenuClockObservation {
+                repeat(70) {
+                    proof.get()?.let { if(test(it)) return it }
+                    SystemClock.sleep(70L)
+                }
+                error("No world clock for $label: ${proof.get()}")
+            }
+            val pack=com.shamelessabyss.vesperwake.core.BackpackCatalog.fromStock(
+                earth=0,moss=0,stone=0,lumen=0,ownsMossboundPick=false)
+            fun checkGuide(mode:com.shamelessabyss.vesperwake.core.Tile,
+                           step:com.shamelessabyss.vesperwake.core.FirstShiftGuide.Step) {
+                val expected=com.shamelessabyss.vesperwake.core.FirstShiftGuide.read(pack,mode,false)
+                check(expected.step==step)
+                val before=clock("running field"){!it.paused && it.tick>=6L}
+                touch("Info"); target("Field diagnostics")
+                val frozen=clock("Info owns the world"){it.paused && it.modalRevision>before.modalRevision}
+                dialogAction("Journal"); target("Field journal")
+                dialogAction("First field shift")
+                target(expected.title)
+                target("Pack: Earth 0 · Stone 0 · Moss 0 · Lumen 0")
+                target(expected.actionHint)
+                target("Optional guidance. Explore in any order.")
+                val held=checkNotNull(proof.get())
+                check(held.paused && held.modalRevision==frozen.modalRevision && held.tick==frozen.tick)
+                dialogAction("Return to journal"); target("Field journal")
+                val returned=checkNotNull(proof.get())
+                check(returned.paused && returned.modalRevision==frozen.modalRevision && returned.tick==frozen.tick)
+                dismissDialog("Field journal","Jump")
+                val after=clock("resumed after closing the note and Journal") {
+                    !it.paused && it.modalRevision>frozen.modalRevision && it.firstResumeAfter>=0L
+                }
+                check(after.firstResumeBefore==frozen.tick && after.firstResumeAfter==frozen.tick+1L)
+            }
+            checkGuide(com.shamelessabyss.vesperwake.core.Tile.AIR,
+                com.shamelessabyss.vesperwake.core.FirstShiftGuide.Step.GATHER_EARTH)
+            waitForStableDock()
+            val moss=descriptiveView("Moss, 0 available")
+            val center=IntArray(2)
+            runOnMainSync {
+                moss.getLocationOnScreen(center)
+                center[0]+=moss.width/2; center[1]+=moss.height/2
+            }
+            pointTap(PointF(center[0].toFloat(),center[1].toFloat()))
+            descriptiveView("Moss, 0 available, selected")
+            val selectedAt=checkNotNull(proof.get()).tick
+            clock("worker published selected Moss mode"){!it.paused && it.tick>selectedAt+1L}
+            checkGuide(com.shamelessabyss.vesperwake.core.Tile.MOSS,
+                com.shamelessabyss.vesperwake.core.FirstShiftGuide.Step.SELECT_MINE)
+            descriptiveView("Moss, 0 available, selected")
+            requireRendered("guide left gameplay controls neutral"){it[6]==0.0 && it[7]==0.0 && it[8]==0.0}
+            checkpoint("optional-first-field-shift-follows-real-mode-without-advancing-modal-world")
+        } finally { MenuClockProbe.detach(proof) }
+    }
+
     private fun verifyRecipeTracking() {
         val proof=java.util.concurrent.atomic.AtomicReference<MenuClockObservation>()
         MenuClockProbe.attach(proof)
@@ -1187,6 +1246,11 @@ class GenesisSmoke : Instrumentation() {
             if(scenario=="buildTarget") {
                 verifyBuildTarget()
                 result.putString("stream","\nBUILD_TARGET_SMOKE_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="firstFieldShift") {
+                verifyFirstFieldShift()
+                result.putString("stream","\nFIRST_FIELD_SHIFT_SMOKE_PASS\n")
                 finish(Activity.RESULT_OK,result); return
             }
             if(scenario=="recipeTracking") {

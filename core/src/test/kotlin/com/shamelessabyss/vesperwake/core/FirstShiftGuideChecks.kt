@@ -1,0 +1,57 @@
+package com.shamelessabyss.vesperwake.core
+
+import kotlin.math.floor
+
+fun checkFirstShiftGuide(){
+    fun state(mode:Tile=Tile.AIR,e:Int=0,m:Int=0,s:Int=0,l:Int=0,p:Boolean=false,placed:Boolean=false)=
+        FirstShiftGuide.read(BackpackCatalog.fromStock(e,m,s,l,p),mode,placed).step
+    check(state()==FirstShiftGuide.Step.GATHER_EARTH)
+    check(state(mode=Tile.STONE)==FirstShiftGuide.Step.SELECT_MINE)
+    check(state(e=2,mode=Tile.STONE)==FirstShiftGuide.Step.PRESS_STONE)
+    check(state(s=2)==FirstShiftGuide.Step.GATHER_MOSS)
+    check(state(s=2,m=1)==FirstShiftGuide.Step.CRAFT_MOSSBOUND_PICK)
+    check(state(p=true)==FirstShiftGuide.Step.FIND_NATURAL_LUMEN)
+    check(state(p=true,mode=Tile.LUMEN)==FirstShiftGuide.Step.SELECT_MINE)
+    check(state(l=1)==FirstShiftGuide.Step.SELECT_LUMEN)
+    check(state(l=1,mode=Tile.LUMEN)==FirstShiftGuide.Step.PLACE_LUMEN)
+    check(state(placed=true)==FirstShiftGuide.Step.COMPLETE)
+    val w=Sandbox.begin(8)
+    val col=floor(w.x).toInt()
+    val top=(0..20).first{w.tile(col,it)==Tile.MOSS}
+    check(w.tile(col,top+5)==Tile.LUMEN)
+    fun dry(mode:Tile,want:FirstShiftGuide.Step){
+        val prior=w.encode(); val epoch=w.terrainEpoch
+        check(FirstShiftGuide.read(w,mode).step==want)
+        check(prior.contentEquals(w.encode()) && epoch==w.terrainEpoch)
+        check(FirstShiftGuide.read(Sandbox.decode(prior),mode).step==want)
+    }
+    repeat(20){w.tick()}
+    fun mine(x:Int,y:Int) {
+        val need=w.requiredMiningTicks(w.tile(x,y)); check(need>0)
+        repeat(need){i->
+            check(w.workMine(x,y)==if(i==need-1)MineResult.MINED else MineResult.WORKING)
+            w.tick()
+        }
+        repeat(20){w.tick()}
+    }
+    fun mineBelow(t:Tile){
+        val down=checkNotNull(ToolRay.trace(w.x,w.y,0.0,1.0,1.0,w::tile).mine)
+        check(down.x==col && w.tile(down.x,down.y)==t)
+        mine(down.x,down.y)
+    }
+    dry(Tile.AIR,FirstShiftGuide.Step.GATHER_EARTH)
+    mineBelow(Tile.MOSS); repeat(4){mineBelow(Tile.EARTH)}
+    dry(Tile.AIR,FirstShiftGuide.Step.PRESS_STONE)
+    check(w.craft(Recipe.PRESS_STONE,2))
+    dry(Tile.AIR,FirstShiftGuide.Step.CRAFT_MOSSBOUND_PICK)
+    check(w.craftMossboundPick())
+    dry(Tile.AIR,FirstShiftGuide.Step.FIND_NATURAL_LUMEN)
+    mineBelow(Tile.LUMEN)
+    dry(Tile.AIR,FirstShiftGuide.Step.SELECT_LUMEN); dry(Tile.LUMEN,FirstShiftGuide.Step.PLACE_LUMEN)
+    val up=checkNotNull(ToolRay.trace(w.x,w.y,0.0,-1.0,1.0,w::tile).build)
+    check(w.place(up.x,up.y,Tile.LUMEN) && w.isPlacedLumen(up.x,up.y))
+    dry(Tile.LUMEN,FirstShiftGuide.Step.COMPLETE)
+    mine(up.x,up.y)
+    dry(Tile.LUMEN,FirstShiftGuide.Step.PLACE_LUMEN)
+    println("First shift: single evidence-driven step, tracked actual earned terrain/lamp lifecycle, exact reads/reloads passed")
+}

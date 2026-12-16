@@ -2,6 +2,11 @@
 
 This guide describes the Fieldwork development branch, not a published APK.
 
+For a suggestion based on what you’re carrying right now, open
+**Info → Journal → First field shift**. It updates when reopened, never spends
+stock, and does not unlock or block any actions. It does not detect ore or plot
+a route. If you remove your last installed lamp, the suggestion changes again.
+
 1. **Check what you're carrying.** Tap **Craft → Field Pack** or hold a
    hotbar item. A short tap selects the tool or material instead. The pack
    shows your carried materials and pick separately; looking around in it
@@ -40,3 +45,6 @@ a blocked action without spending ingredients or banking mining progress.
 Technical evidence: [Field Pack](FIELD_PACK.md), [batch crafting and
 first ore](FIELDWORK_BATCH_PROOF.md), and [installed light and
 recovery](RETURNING_LIGHT_AND_RECOVERY.md).
+
+[First Light Below](FIRST_LIGHT_BELOW.md) is a repeatable host test on optional
+seed 6, not a promise that other seeds expose ore in the same place.

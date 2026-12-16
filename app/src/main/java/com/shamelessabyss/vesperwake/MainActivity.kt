@@ -130,11 +130,15 @@ class MainActivity : Activity() {
                 }
             Panel.JOURNAL -> {
                 val notes=field.journal()
-                builder.setTitle("Field journal").setItems(notes.map { it.title }.toTypedArray()) { _,index ->
-                    showJournalNote(notes[index])
+                val names=listOf(FIRST_SHIFT_TITLE)+notes.map { it.title }
+                builder.setTitle("Field journal").setItems(names.toTypedArray()) { origin,index ->
+                    if(ownsModal(origin)) {
+                        val page=if(index==0) field.firstFieldShift() else notes.getOrNull(index-1)
+                        if(page!=null) showJournalNote(page)
+                    }
                 }.setNegativeButton("Close",null)
-                    .setPositiveButton("Echo · 1 lumen") { _,_ -> field.requestEcho() }
-                if(BuildConfig.DEBUG) builder.setNeutralButton("Survey table") { _,_->showPanel(Panel.BLUEPRINT) }
+                    .setPositiveButton("Echo · 1 lumen") { origin,_ -> if(ownsModal(origin)) field.requestEcho() }
+                if(BuildConfig.DEBUG) builder.setNeutralButton("Survey table") { origin,_->if(ownsModal(origin)) showPanel(Panel.BLUEPRINT) }
             }
             Panel.BLUEPRINT -> builder.setTitle("Field blueprint")
                 .setView(surveyTablePanel(builder.context,surveyExhibit))
@@ -392,7 +396,7 @@ class MainActivity : Activity() {
         dialog?.setOnDismissListener(null); dialog?.dismiss()
         val note=AlertDialog.Builder(this).setTitle(page.title)
             .setMessage(page.observed+"\n\n"+page.actionHint)
-            .setPositiveButton("Return to journal") { _,_ -> showPanel(Panel.JOURNAL) }.setNegativeButton("Close",null).create()
+            .setPositiveButton("Return to journal") { origin,_ -> if(ownsModal(origin)) showPanel(Panel.JOURNAL) }.setNegativeButton("Close",null).create()
         presentModal(note,Panel.JOURNAL)
     }
 
@@ -629,6 +633,7 @@ class MainActivity : Activity() {
     }
 }
 
+private const val FIRST_SHIFT_TITLE = "First field shift"
 private const val PERIOD = 16_666_667L
 private const val SEED = 237019L
 private data class Area(val cols: Int, val rows: Int, val unit: Float)
@@ -648,7 +653,7 @@ private data class Frame(val area: Area, val left: Int, val top: Int, val cells:
                          val animals: List<Sighting>, val reach: ListeningReach?,
                          val upgraded: Boolean, val target: Dig?, val build:BuildPreview?, val progress: Float,
                          val lights: LightField?, val biome: Biome, val warning: StrikeWarning?,
-                         val resolve: Int, val exhausted: Boolean, val reaction: EncounterEvent, val survey: SurveyStep,
+                         val resolve: Int, val exhausted: Boolean, val reaction: EncounterEvent, val survey: SurveyStep, val guideMode:Tile,
                          val pins:List<Trailmark>, val route:TrailRoute?, val surveyLine:SurveyLine?, val camps:List<Dig>,val echo:EchoDiscovery?,val look:Look,val landmark:FieldLandmark?,val moths:List<MirrorMoth>,val strata:StrataSlice?,val twoLights:JournalPage,val mineNotice:String?,val seamFace:Dig?,val bell:BellView?)
 
 private object WorldLane {
@@ -836,6 +841,15 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         announceForAccessibility(help); Toast.makeText(context,help,Toast.LENGTH_SHORT).show()
     }
     fun requestEcho() { echoRequest.set(1) }
+    fun firstFieldShift():JournalPage {
+        val frame=latest ?: return JournalPage(FIRST_SHIFT_TITLE,
+            "The field is not ready yet.", "You can open this optional note again once the world is visible.")
+        val stock=BackpackCatalog.fromStock(frame.earth,frame.moss,frame.stone,frame.lumen,frame.upgraded)
+        val next=FirstShiftGuide.read(stock,frame.guideMode,frame.survey==SurveyStep.DONE)
+        return JournalPage(FIRST_SHIFT_TITLE,
+            "${next.title}\nPack: Earth ${frame.earth} · Stone ${frame.stone} · Moss ${frame.moss} · Lumen ${frame.lumen}",
+            "${next.actionHint}\n\nOptional guidance. Explore in any order.")
+    }
     fun journal():List<JournalPage> {
         val frame=latest
         val bearing=frame?.surveyLine?.let { "Your lamp reveals natural lumen at ${it.oreX}, ${it.oreY}." }
@@ -1232,7 +1246,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val mood=Moonwake.from(phase,weather)
         if(mood!=lastScore) { lastScore=mood; post { score(mood) } }
         latest = Frame(a,left,top,raster,rasterIndex,oreAppearance,x0,y0,g.x,g.y,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,phase,weather,animals,reach,g.ownsMossboundPick,dig,building,
-            if(required>0) g.miningProgress.toFloat()/required else 0f,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,g.currentSurveyStep(),trailSnapshot,if(trailSnapshot.isEmpty()) null else trailmarks.route(g),surveyLine,camps,echoMark,camera,landmark,moths,strataWindow.sample(g,left,a.cols),twoLights.page,mineNotice,seamFace,bellBelow.view.takeIf { bellBelow.active || g.clockTicks<bellNoticeUntil })
+            if(required>0) g.miningProgress.toFloat()/required else 0f,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,g.currentSurveyStep(),selected,trailSnapshot,if(trailSnapshot.isEmpty()) null else trailmarks.route(g),surveyLine,camps,echoMark,camera,landmark,moths,strataWindow.sample(g,left,a.cols),twoLights.page,mineNotice,seamFace,bellBelow.view.takeIf { bellBelow.active || g.clockTicks<bellNoticeUntil })
     }
     fun applyProfile(profile:ControlProfile) {
         controlProfile=profile.normalized()
