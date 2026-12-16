@@ -300,10 +300,20 @@ class MainActivity : Activity() {
             selectTool(next)
         }
         action("Craft") { showPanel(Panel.CRAFT) }
-        action("Sound") {
-            val label=if(glass.toggle()) "Game sound on" else "Game sound off"
-            field.announceForAccessibility(label); Toast.makeText(this,label,Toast.LENGTH_SHORT).show()
+        lateinit var sound:Button
+        fun showSoundState() {
+            val active=glass.enabled
+            sound.setTextColor(if(active) 0xffa9e7ce.toInt() else 0xfff4e8fa.toInt())
+            if(android.os.Build.VERSION.SDK_INT>=30) sound.stateDescription=if(active) "On" else "Off"
+            else sound.contentDescription=if(active) "Sound on" else "Sound off"
         }
+        sound=nativeControl("Sound") {
+            val active=glass.toggle()
+            showSoundState()
+            field.announceForAccessibility(if(active) "Game sound on" else "Game sound off")
+        }
+        entries.add(sound)
+        showSoundState()
         action("Guard") { field.guard.set(1) }
         action("Survey") { showPanel(Panel.SURVEY) }
         action("Info") { showPanel(Panel.INFO) }
@@ -508,6 +518,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val form = Path()
     private val artwork = FieldArt()
+    private val fieldStatus=FieldStatusPainter()
     private var playerFacesLeft = false
     private val caveLight=CaveLightWindow()
     private var skyBiome:Biome?=null
@@ -580,7 +591,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         }?.version
         val tail=frameTimes.percentileMs(95)
         val drawTail=drawTimes.percentileMs(95)
-        return "Renderer: Android Canvas (accelerated: $isHardwareAccelerated)\n" +
+        val local=latest
+        val contextLine=if(local==null) "Field not sampled\n" else
+            "${if(local.biome==Biome.LANTERNFEN) "Lanternfen" else "Vitrial Steppe"}, ${local.weather.name.lowercase()}, resolve ${local.resolve} of 3\n"
+        return "Renderer: Android Canvas (accelerated: $isHardwareAccelerated)\n" + contextLine +
+            ((local?.saveNotice ?: local?.mineNotice)?.let { "Field note: $it\n" } ?: "") +
             "Display refresh: ${refresh ?: "not reported"} Hz\n" +
             "Thermal status: ${thermal ?: "not reported"}; ${quality.tier.name.lowercase()} cosmetic budget\n" +
             "Android-reported Vulkan level: ${vkl ?: "not reported"}\n" +
@@ -1109,20 +1124,24 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             c.drawRect(x+2,y+2,x+u-2,y+u-2,paint); paint.style=Paint.Style.FILL
             if(p.progress>0) c.drawRect(x+2,y+u-5*scale,x+2+(u-4)*p.progress,y+u-2*scale,paint)
         }
-        paint.color=0xfff9eafa.toInt(); paint.textSize=14*scale
-        val modeLabel = when(mode) { Tile.AIR -> if(p.upgraded) "Pick equipped" else "Hold to mine"; Tile.LUMEN -> "Build light"; Tile.STONE -> "Build stone"; else -> "Build earth" }
-        c.drawText("Vesperwake · Earth ${p.earth} · Lumen ${p.lumen}",10*scale,20*scale,paint)
-        c.drawText(p.saveNotice ?: p.mineNotice ?: "$modeLabel · Moss ${p.moss} · Stone ${p.stone} · ${if (p.weather==Weather.RAIN) "Rain" else "Clear"}",10*scale,40*scale,paint)
-        val warningText=when {
-            p.warning!=null -> "Glassback warning: step outside the circle"
+        val action=when(mode) {
+            Tile.AIR -> if(p.upgraded) "Mossbound pick · Hold Use to mine" else "Aim at a block and hold Use"
+            Tile.LUMEN -> "Aim at an empty tile · Place lumen"
+            Tile.STONE -> "Aim at an empty tile · Place stone"
+            else -> "Aim at an empty tile · Place earth"
+        }
+        val warning=when {
+            p.warning!=null -> "Glassback ring: leave the circle"
             p.exhausted -> "Exhausted. You can still move."
             p.reaction==EncounterEvent.STAGGER -> "Glassback staggered"
             p.reaction==EncounterEvent.DODGE -> "Strike dodged"
-            else -> ""
+            else -> null
         }
-        c.drawText("Resolve ${p.resolve}/3   $warningText",10*scale,100*scale,paint)
-        p.reach?.let { c.drawText("Listening Reaches · lumen " + if(it.lightX < p.x) "west" else "east",10*scale,80*scale,paint) }
-        c.drawText(if(p.biome==Biome.LANTERNFEN) "Lanternfen" else "Vitrial Steppe",10*scale,60*scale,paint)
+        val bearing=if(p.reach==null) null else if(p.reach.lightX < p.x) "Listening Reaches · lumen west"
+            else "Listening Reaches · lumen east"
+        fieldStatus.draw(c,width,scale,if(p.biome==Biome.LANTERNFEN) "Lanternfen" else "Vitrial Steppe",
+            p.weather==Weather.RAIN,p.resolve,p.saveNotice?:p.mineNotice?:action,warning?:bearing,
+            p.warning!=null || p.exhausted)
         val controls=resolvedControls()
         targeted(controls,playerX,playerY,(armedCamp!=null && armedCamp!=CampAction.BUILD) || (armedCamp==null && mode==Tile.AIR)) { tx,ty ->
             val col=tx-p.left; val row=ty-p.top
