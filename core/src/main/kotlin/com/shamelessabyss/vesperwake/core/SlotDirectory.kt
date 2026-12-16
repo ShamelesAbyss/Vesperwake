@@ -7,6 +7,9 @@ import java.nio.file.LinkOption
 import java.nio.file.Path
 import java.nio.file.StandardOpenOption
 
+enum class WorldCreationStatus { CREATED, NOT_CREATED }
+data class WorldCreation(val status:WorldCreationStatus,val opening:SlotOpening)
+
 /** All callers use the one simulation/storage lane and app-private directory. */
 class SlotDirectory(private val root:Path) {
     private fun base(slot:WorldSlot)=root.resolve(slot.basename)
@@ -42,24 +45,34 @@ class SlotDirectory(private val root:Path) {
     }
 
     /** Reserve names exclusively. A partial primary is never treated as a valid publication. */
-    private fun publish(slot:WorldSlot,bytes:ByteArray) {
+    private fun publish(slot:WorldSlot,bytes:ByteArray):Boolean {
         val staged=staged(slot)
         try {
             writeNew(staged,bytes)
-            if(candidate(staged).bytes?.contentEquals(bytes)!=true || exists(previous(slot))) return
+            if(candidate(staged).bytes?.contentEquals(bytes)!=true || exists(previous(slot))) return false
             // Android app data does not permit hard links. Never rename over, truncate or overwrite
             // an existing name. Keep the independent staged bytes until primary readback succeeds.
             writeNew(base(slot),bytes)
-            if(candidate(base(slot)).bytes?.contentEquals(bytes)==true) Files.delete(staged)
+            if(candidate(base(slot)).bytes?.contentEquals(bytes)!=true) return false
+            Files.delete(staged)
+            return true
         } catch(_:Exception) {
             // If creation or cleanup was interrupted, report candidate evidence as-is.
+            return false
         }
     }
 
-    fun create(slot:WorldSlot,seed:String):SlotOpening {
-        val planned=WorldSlots.draft(slot,files(slot),seed) ?: return open(slot)
-        publish(slot,planned.encode())
-        return open(slot)
+    /** Keep the returned opening for inspection, not as proof we created it. */
+    fun create(slot:WorldSlot,seed:String):SlotOpening=createWithReceipt(slot,seed).opening
+
+    fun createWithReceipt(slot:WorldSlot,seed:String):WorldCreation {
+        val planned=WorldSlots.draft(slot,files(slot),seed)
+            ?: return WorldCreation(WorldCreationStatus.NOT_CREATED,open(slot))
+        val bytes=planned.encode()
+        val created=publish(slot,bytes)
+        val observed=open(slot)
+        val verified=created && observed.mayAutosave && observed.world?.encode()?.contentEquals(bytes)==true
+        return WorldCreation(if(verified) WorldCreationStatus.CREATED else WorldCreationStatus.NOT_CREATED,observed)
     }
 
     /**

@@ -68,6 +68,7 @@ fun main() {
     checkPlacementStatus()
     checkFirstShiftGuide()
     checkFirstLightRoute()
+    checkWorldCreationReceipts()
     StarterRouteChecks.run().forEach(::println)
     checkRasterIndex()
     checkLongReplay()

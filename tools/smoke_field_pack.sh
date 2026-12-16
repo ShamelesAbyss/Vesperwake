@@ -54,4 +54,12 @@ if ! timeout 150s adb -s "$serial" shell am instrument -w -r -e scenario fieldRo
     adb -s "$serial" logcat -d -t 1000 > evidence/field-pack/field-route-seed-logcat.txt || true
     exit 1
 fi
+# Simulate a now-occupied same-seed slot only inside a clean disposable emulator.
+adb -s "$serial" shell pm clear "$pkg" | grep -Fx Success
+if ! timeout 150s adb -s "$serial" shell am instrument -w -r -e scenario staleFieldRouteSeed -e geometry compact "$pkg.test/$pkg.GenesisSmoke" | tee evidence/field-pack/stale-field-route-seed.txt \
+    || ! grep -Fxq STALE_FIELD_ROUTE_SEED_SMOKE_PASS evidence/field-pack/stale-field-route-seed.txt \
+    || ! grep -Fq 'INSTRUMENTATION_CODE: -1' evidence/field-pack/stale-field-route-seed.txt; then
+    adb -s "$serial" logcat -d -t 1000 > evidence/field-pack/stale-field-route-seed-logcat.txt || true
+    exit 1
+fi
 sha256sum evidence/field-pack/field-pack.png evidence/field-pack/workshop.png evidence/field-pack/earned-craft.png > evidence/field-pack/SHA256SUMS.txt

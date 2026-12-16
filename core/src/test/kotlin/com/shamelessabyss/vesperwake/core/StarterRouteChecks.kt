@@ -50,6 +50,14 @@ object StarterRouteChecks {
 
         for(y in 13..17) dig(y,Tile.STONE)
         check(!world.isPlacedLumen(shaft,18) && world.count(Tile.STONE)==5)
+        // Natural exposed Lumen may be visible and near but isn't a player-installed beacon.
+        val beforeNaturalBearing=world.encode()
+        val naturalCellDistance=kotlin.math.abs(shaft-floor(world.x).toInt())+
+            kotlin.math.abs(18-floor(world.y).toInt())
+        check(naturalCellDistance in 1..BeaconBearing.RADIUS)
+        check(OreVisibility.glyph(world,CaveLight.sample(world,shaft-2,14,5,7,placedOnly=true),shaft,18))
+        check(BeaconBearing.sample(world)==null && world.encode().contentEquals(beforeNaturalBearing))
+        milestones.add("Beacon control: exposed natural Lumen at local Manhattan range $naturalCellDistance produced no pulse")
         dig(18,Tile.LUMEN)
         check(world.count(Tile.LUMEN)==1)
         milestones.add("Mine stone y=13…17 with 7-tick strokes; earn natural Lumen y=18 in 10 ticks")
@@ -149,9 +157,13 @@ object StarterRouteChecks {
         val surfaceY=floor(reload.y).toInt()
         val lampDistance=kotlin.math.hypot(lamp.x+.5-reload.x,lamp.y+.5-reload.y)
         check(lampDistance>ToolRay.MAX_RANGE && reload.surveyLine(surfaceX,surfaceY)==null) {
-            "This route did not reproduce the expected no-bearing surface condition"
+            "This route did not reproduce the expected no-Survey-Line surface condition"
         }
-        check(reload.encode().contentEquals(rebuilt))
+        val expectedPulse=BeaconBearing.Hint(BeaconBearing.Across.LEFT,BeaconBearing.Depth.BELOW,BeaconBearing.Range.MID)
+        val lampManhattan=kotlin.math.abs(lamp.x-surfaceX)+kotlin.math.abs(lamp.y-surfaceY)
+        check(lampManhattan==7 && BeaconBearing.sample(reload)==expectedPulse)
+        check(reload.encode().contentEquals(rebuilt)) { "Read-only survey queries changed the reloaded expedition" }
+        log.add("Survey beacon pulse: left and below, mid range ($lampManhattan Manhattan tiles); not line of sight")
         log.add("Negative controls: no-stock and 11 early placements left byte-exact worlds; aim stops at the lamp")
         log.add("Surface check: no Survey Line from ($surfaceX,$surfaceY); lamp center sits ${"%.2f".format(java.util.Locale.ROOT,lampDistance)} tiles away")
         check(supports.all{ (loc,tile)->reload.tile(loc.x,loc.y)==tile })

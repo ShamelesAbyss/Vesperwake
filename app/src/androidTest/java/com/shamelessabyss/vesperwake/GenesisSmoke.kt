@@ -431,6 +431,60 @@ class GenesisSmoke : Instrumentation() {
         checkpoint("native-field-route-filled-editable-seed-cancelled-with-no-world-then-created-exact-six")
     }
 
+    private fun verifyStaleFieldRouteSeed() {
+        check(BuildConfig.DEBUG) { "A stale route needs a disposable debug test run" }
+        val slot=com.shamelessabyss.vesperwake.core.WorldSlot.ONE
+        val slots=com.shamelessabyss.vesperwake.core.WorldSlot.entries
+        val prefs=targetContext.getSharedPreferences("vesper_worlds_v1",Context.MODE_PRIVATE)
+        val folder=targetContext.filesDir
+        val fixture=File(folder,slot.basename)
+        fun folderNames()=checkNotNull(folder.list()).toList()
+        check(!prefs.contains("active") && folderNames().none { name ->
+            slots.any { name.startsWith(it.basename) }
+        }) { "This smoke requires unused test-local app data; no files were opened" }
+
+        launch(); button("Jump"); waitForStableDock()
+        val original=checkNotNull(resumed as? MainActivity)
+        worlds()
+        dialogAction("World 1 · empty"); target("Start World 1")
+        dialogAction("Choose field route")
+        val seed=com.shamelessabyss.vesperwake.core.FirstLightRoute.SEED
+        val seedEditor=target(seed.toString())
+        check(seed==6L && seedEditor.isEditable && seedEditor.text.toString()==seed.toString())
+        check(!prefs.contains("active") && resumed===original)
+        val bytes=Sandbox.begin(seed).encode()
+        val inserted=java.util.concurrent.CompletableFuture<Unit>()
+        original.afterWorldLaneForDebug {
+            try {
+                check(folderNames().none { it.startsWith(slot.basename) })
+                java.nio.channels.FileChannel.open(fixture.toPath(),
+                    java.nio.file.StandardOpenOption.CREATE_NEW,java.nio.file.StandardOpenOption.WRITE).use { channel ->
+                    val data=java.nio.ByteBuffer.wrap(bytes)
+                    while(data.hasRemaining()) check(channel.write(data)>0)
+                    channel.force(true)
+                }
+                inserted.complete(Unit)
+            } catch(t:Throwable) { inserted.completeExceptionally(t) }
+        }
+        inserted.get(5,java.util.concurrent.TimeUnit.SECONDS)
+        check(decoded(slot.basename)?.world?.seed==seed)
+        check(fixture.readBytes().contentEquals(bytes))
+        dialogAction("Create")
+        target("This slot contains a world. It was not opened.")
+        check(resumed===original && !prefs.contains("active"))
+        dialogAction("Back to worlds")
+        val listed=target("World 1 · seed $seed").text.toString()
+        check(!listed.contains(" · active"))
+        check(target("Original world").text.toString().endsWith(" · active"))
+        check(resumed===original && !prefs.contains("active"))
+        check(fixture.readBytes().contentEquals(bytes)) { "The denied action modified the fixture" }
+        check(folderNames().filter { it.startsWith(slot.basename) }==listOf(slot.basename)) {
+            "The denied action added a slot-side file"
+        }
+        dismissDialog("Expeditions","Jump")
+        checkpoint("stale-field-route-did-not-open-or-modify-existing-same-seed-world")
+    }
+
     private fun verifyWorldSlots() {
         val original="vesperwake-world-v1.bin"
         val second="vesperwake-world-slot-1.bin"
@@ -1319,6 +1373,11 @@ class GenesisSmoke : Instrumentation() {
             if(scenario=="buildTarget") {
                 verifyBuildTarget()
                 result.putString("stream","\nBUILD_TARGET_SMOKE_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="staleFieldRouteSeed") {
+                verifyStaleFieldRouteSeed()
+                result.putString("stream","\nSTALE_FIELD_ROUTE_SEED_SMOKE_PASS\n")
                 finish(Activity.RESULT_OK,result); return
             }
             if(scenario=="fieldRouteSeed") {

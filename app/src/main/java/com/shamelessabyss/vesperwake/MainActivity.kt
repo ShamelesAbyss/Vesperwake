@@ -388,10 +388,15 @@ class MainActivity : Activity() {
         val loading=AlertDialog.Builder(this).setTitle(slot.displayName).setMessage("Opening the local expedition…").create()
         replaceDialog(loading)
         WorldLane.worker.execute {
-            val result=if(seed==null) slotDirectory.open(slot) else slotDirectory.create(slot,seed)
-            val ready=if(seed!=null) result.state==SlotState.READY && result.seed==WorldSlots.parseSeed(seed)
+            val creation=seed?.let { slotDirectory.createWithReceipt(slot,it) }
+            val result=creation?.opening ?: slotDirectory.open(slot)
+            val ready=if(creation!=null) creation.status==WorldCreationStatus.CREATED
                 else result.state==SlotState.READY || result.state==SlotState.READ_ONLY ||
                     (slot==WorldSlot.LEGACY && result.state==SlotState.VACANT)
+            val denial=if(creation==null) result.notice ?: "This expedition could not be opened."
+                else if(result.state==SlotState.READY || result.state==SlotState.READ_ONLY)
+                    "This slot contains a world. It was not opened."
+                else "World creation could not be confirmed. Check the worlds list before trying again."
             handler.post {
                 if(isDestroyed || isFinishing || dialog!==loading || !loading.isShowing) return@post
                 if(ready) {
@@ -401,8 +406,8 @@ class MainActivity : Activity() {
                     // Do not resume the old Field between slot selection and Activity replacement.
                     recreate()
                 } else replaceDialog(AlertDialog.Builder(this).setTitle(slot.displayName)
-                    .setMessage(result.notice ?: "The new world could not be saved. No existing world was replaced.")
-                    .setPositiveButton("Back to worlds") { _,_ -> worldMenu() }.create())
+                    .setMessage(denial)
+                    .setPositiveButton("Back to worlds") { origin,_ -> if(ownsModal(origin)) worldMenu() }.create())
             }
         }
     }
