@@ -160,3 +160,9 @@ tasks.register<JavaExec>("drawTinyGalleryWitness") {
     classpath = sourceSets.test.get().runtimeClasspath
     mainClass.set("com.shamelessabyss.vesperwake.core.TinyGalleryWitnessSvgKt")
 }
+
+tasks.register<JavaExec>("renderMoonwakeSample") {
+    dependsOn(tasks.testClasses)
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass.set("com.shamelessabyss.vesperwake.core.MoonwakeSampleKt")
+}

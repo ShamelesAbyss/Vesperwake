@@ -79,6 +79,7 @@ fun main() {
     checkCampAccess()
     checkMoonwake()
     checkShelterScoreStability()
+    checkNightBiomeScore()
     checkFieldJournal()
     checkBiomeSkyline()
     checkCaveFrontier()

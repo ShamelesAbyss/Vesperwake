@@ -1,6 +1,6 @@
 package com.shamelessabyss.vesperwake.core
 
-/** Worker-owned: debounce only rain shelter, using completed fixed-tick observations. */
+/** Worker-owned: use completed fixed ticks to debounce roof edges and clear-night biome seams. */
 class ShelterScoreStability {
     var admitted:Moonwake=Moonwake.QUIET; private set
     private var pending:Moonwake?=null
@@ -13,12 +13,14 @@ class ShelterScoreStability {
         if(tick==last) return admitted
         val nextTick=last>=0L && tick>last && tick-last==1L
         last=tick
-        if(proposed!=Moonwake.RAIN && proposed!=Moonwake.UNDER_STONE) {
+        val rain=proposed==Moonwake.RAIN || proposed==Moonwake.UNDER_STONE
+        val night=clearNight(proposed) && clearNight(admitted)
+        if(!rain && !night) {
             admitted=proposed
             resetPending()
             return admitted
         }
-        if(admitted!=Moonwake.RAIN && admitted!=Moonwake.UNDER_STONE) admitted=Moonwake.RAIN
+        if(rain && admitted!=Moonwake.RAIN && admitted!=Moonwake.UNDER_STONE) admitted=Moonwake.RAIN
         if(proposed==admitted) {
             resetPending()
             return admitted
@@ -31,6 +33,7 @@ class ShelterScoreStability {
         }
         return admitted
     }
+    private fun clearNight(cue:Moonwake)=cue==Moonwake.CLEAR_NIGHT || cue==Moonwake.VITRIAL_HUSH
     private fun resetPending() { pending=null; consecutive=0 }
     companion object { const val STABLE_TICKS=24 }
 }

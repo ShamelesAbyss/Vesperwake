@@ -46,9 +46,16 @@ internal class GlassSound(context:Context) {
 
     init {
         pool.setOnLoadCompleteListener { _,id,status ->
-            if(!closed && status==0) {
+            if(closed || id<=0) return@setOnLoadCompleteListener
+            if(status==0) {
                 ready.add(id)
                 if(themes[desired.ordinal]==id) syncScore()
+            } else {
+                val mood=themes.indexOf(id)
+                if(mood>=0) {
+                    themes[mood]=-2
+                    pool.unload(id)
+                }
             }
         }
     }
@@ -80,6 +87,8 @@ internal class GlassSound(context:Context) {
     fun score(cue:Moonwake) {
         if(desired==cue) return
         desired=cue
+        // A later change back to this mood can retry a failed asset; a callback never self-retries.
+        if(themes[cue.ordinal]==-2) themes[cue.ordinal]=0
         syncScore()
     }
 
@@ -105,7 +114,7 @@ internal class GlassSound(context:Context) {
             else AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
             .setAudioAttributes(attrs).setWillPauseWhenDucked(true)
             .setOnAudioFocusChangeListener({ change ->
-                if(ticket==generation && !closed) when {
+                if(ticket==generation && kind==wanted && request!=null && !closed) when {
                     change==AudioManager.AUDIOFOCUS_GAIN -> {
                         mutedBySystem=false; canPlay=true; syncScore()
                     }
@@ -133,12 +142,12 @@ internal class GlassSound(context:Context) {
 
     private fun syncScore() {
         if(closed || !active || !enabled || mutedBySystem) return
-        if(playing!=desired) stopScore()
         if(desired==Moonwake.QUIET) {
+            stopScore()
             if(kind==Focus.SCORE) dropFocus()
             return
         }
-        if(stream!=0) return
+        if(stream!=0 && playing==desired) return
         val cue=desired
         val id=themes[cue.ordinal]
         if(id==0) {
@@ -156,8 +165,24 @@ internal class GlassSound(context:Context) {
             return
         }
         if(id !in ready || !focus(Focus.SCORE)) return
+        handoffScore(cue)
+    }
+
+    /** Called only after exact desired sample and SCORE focus are currently admitted on main. */
+    private fun handoffScore(cue:Moonwake) {
+        val old=playing
+        stopScore()
+        // Never schedule two ambient streams. If replacement is refused, try restoring once.
+        if(!startLoadedScore(cue) && !startLoadedScore(old)) dropFocus()
+    }
+
+    private fun startLoadedScore(cue:Moonwake):Boolean {
+        if(cue==Moonwake.QUIET || kind!=Focus.SCORE || !canPlay) return false
+        val id=themes[cue.ordinal]
+        if(id !in ready) return false
         stream=pool.play(id,cue.gain,cue.gain,2,-1,1f)
-        if(stream!=0) playing=cue else dropFocus()
+        if(stream!=0) playing=cue
+        return stream!=0
     }
 
     private fun stopScore() {

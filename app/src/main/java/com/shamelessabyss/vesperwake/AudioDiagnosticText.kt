@@ -18,5 +18,6 @@ internal object AudioDiagnosticText {
         Moonwake.RAIN -> "Rain"
         Moonwake.FIRST_COLOR -> "First Color"
         Moonwake.UNDER_STONE -> "Under Stone"
+        Moonwake.VITRIAL_HUSH -> "Vitrial Hush"
     }
 }

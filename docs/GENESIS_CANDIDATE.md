@@ -42,7 +42,9 @@ A bare Trail Camp has a dark fitting, not a pretend lamp.
   Audio still follows the optional sound setting and Android audio focus.
   **Under Stone** quiets the rain score only after 24 completed simulation
   ticks under terrain cover, avoiding rapid changes while crossing a roof
-  edge. Exterior weather stays the same.
+  edge. Exterior weather stays the same. Clear Vitrial Steppe nights have a
+  separate original glass-toned cue, **Vitrial Hush**. The score chooses one cue
+  from weather and biome state, with no overlapping ambient streams.
 
 ### Save and return
 

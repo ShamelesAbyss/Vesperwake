@@ -2036,7 +2036,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             val scoreX=floor(g.x).toInt()
             val weatherHere=g.weatherAt(scoreX)
             val sheltered=weatherHere==Weather.RAIN && rainShelter.sheltered(g,scoreX,floor(g.y).toInt())
-            rainScoreStability.observe(g.clockTicks,Moonwake.from(g.dayPhase,weatherHere,sheltered))
+            rainScoreStability.observe(g.clockTicks,Moonwake.atColumn(g.dayPhase,weatherHere,scoreX,sheltered))
             time += PERIOD
         }
         if(BuildConfig.DEBUG && !gate.open && resumePending && g.clockTicks>tickBefore) {
