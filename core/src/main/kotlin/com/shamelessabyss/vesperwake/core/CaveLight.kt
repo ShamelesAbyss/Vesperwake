@@ -13,12 +13,18 @@ class LightField internal constructor(val left:Int,val top:Int,val width:Int,val
 object CaveLight {
     const val LUMEN=8
     const val PLAYER=4
-    fun sample(world:Sandbox,left:Int,top:Int,width:Int,height:Int,placedOnly:Boolean=false):LightField =
-        sampleTiles(left,top,width,height,floor(world.x).toInt(),floor(world.y).toInt(),
-            if(placedOnly) world::isPlacedLumen else { _,_ -> true },world::tile)
+    const val WISP=6
+    fun sample(world:Sandbox,left:Int,top:Int,width:Int,height:Int,placedOnly:Boolean=false,
+               emitters:List<WispEmitter> = emptyList()):LightField =
+        sampleInternal(left,top,width,height,floor(world.x).toInt(),floor(world.y).toInt(),
+            if(placedOnly) world::isPlacedLumen else { _,_ -> true },emitters,world::tile)
     internal fun sampleTiles(left:Int,top:Int,width:Int,height:Int,playerX:Int,playerY:Int,tile:(Int,Int)->Tile):LightField =
         sampleTiles(left,top,width,height,playerX,playerY,{_,_->true},tile)
-    internal fun sampleTiles(left:Int,top:Int,width:Int,height:Int,playerX:Int,playerY:Int,emits:(Int,Int)->Boolean,tile:(Int,Int)->Tile):LightField {
+    internal fun sampleTiles(left:Int,top:Int,width:Int,height:Int,playerX:Int,playerY:Int,emits:(Int,Int)->Boolean,tile:(Int,Int)->Tile):LightField =
+        sampleInternal(left,top,width,height,playerX,playerY,emits,emptyList(),tile)
+    private fun sampleInternal(left:Int,top:Int,width:Int,height:Int,playerX:Int,playerY:Int,emits:(Int,Int)->Boolean,
+                               emitters:List<WispEmitter>,tile:(Int,Int)->Tile):LightField {
+        require(emitters.size<=LumenWisps.MAX_ACTIVE)
         require(width in 1..96 && height in 1..64)
         require(left>=Int.MIN_VALUE+LUMEN && left<=Int.MAX_VALUE-width-LUMEN)
         require(top>=Int.MIN_VALUE+LUMEN && top<=Int.MAX_VALUE-height-LUMEN)
@@ -37,6 +43,14 @@ object CaveLight {
         // Process each intensity frontier once. The player's smaller source joins at its own tier,
         // so an already brighter cell is never rescheduled and the queue needs at most w*h entries.
         for(level in LUMEN downTo 2) {
+            if(level==WISP) for(wisp in emitters) {
+                val c=wisp.x.toLong()-(left.toLong()-LUMEN)
+                val r=wisp.y.toLong()-(top.toLong()-LUMEN)
+                if(c in 0L until w.toLong() && r in 0L until h.toLong()) {
+                    val i=r.toInt()*w+c.toInt()
+                    if(air[i] && light[i]<WISP.toByte()) { light[i]=WISP.toByte(); frontier[tail++]=i }
+                }
+            }
             if(level==PLAYER && lantern>=0 && light[lantern]<PLAYER.toByte()) {
                 light[lantern]=PLAYER.toByte(); frontier[tail++]=lantern
             }
@@ -67,16 +81,23 @@ class CaveLightWindow(private val placedOnly:Boolean=false) {
     private var epoch = -1L
     private var playerX = 0
     private var playerY = 0
+    private var first:WispEmitter?=null
+    private var second:WispEmitter?=null
 
-    fun sample(current: Sandbox, left: Int, top: Int, width: Int, height: Int): LightField {
+    fun sample(current: Sandbox, left: Int, top: Int, width: Int, height: Int,
+               emitters:List<WispEmitter> = emptyList()): LightField {
+        require(emitters.size<=LumenWisps.MAX_ACTIVE)
+        val e0=emitters.getOrNull(0)
+        val e1=emitters.getOrNull(1)
         val x = floor(current.x).toInt()
         val y = floor(current.y).toInt()
         val cached = field
         if (current === world && epoch == current.terrainEpoch && x == playerX && y == playerY &&
-            cached != null && cached.left == left && cached.top == top &&
+            e0==first && e1==second && cached != null && cached.left == left && cached.top == top &&
             cached.width == width && cached.height == height) return cached
-        val output = CaveLight.sample(current, left, top, width, height, placedOnly)
+        val output = CaveLight.sample(current, left, top, width, height, placedOnly, emitters)
         world = current; epoch = current.terrainEpoch; playerX = x; playerY = y
+        first=e0; second=e1
         field = output
         return output
     }

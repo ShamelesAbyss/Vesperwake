@@ -88,18 +88,27 @@ class MainActivity : Activity() {
                         if(ownsModal(origin)) showRecipeTracking()
                     }
             }
-            Panel.CRAFT -> builder.setTitle("Fieldwork").setItems(arrayOf(
-                "Press stone: 2 earth → 1 stone", "Kindle lumen: 1 moss + 1 stone + 1 lumen → 2 lumen",
-                "Mossbound Pick: 1 moss + 2 stone", "Build trail camp: 1 moss + 1 stone",
-                "Rest at trail camp", "Pilot Cut: clear two supported stone tiles · 1 moss", "Fault Listening: read a deep stone seam", "The Bell Below: awaken at a placed lamp")) { _,index ->
-                    when(index) { 3 -> field.chooseCamp(CampAction.BUILD); 4 -> field.chooseCamp(CampAction.REST)
-                        5 -> field.chooseCamp(CampAction.PILOT)
-                        6 -> field.chooseCamp(CampAction.PROSPECT)
-                        7 -> field.chooseCamp(CampAction.BELL)
-                        else -> field.requestCraft(index) }
-                }
-                .setNegativeButton("Back",null)
-                .setNeutralButton(FieldPack.TITLE) { _,_-> showPanel(Panel.BACKPACK) }
+            Panel.CRAFT -> {
+                val owner=field
+                val rows=arrayOf(
+                    "Press stone: 2 earth → 1 stone", "Kindle lumen: 1 moss + 1 stone + 1 lumen → 2 lumen",
+                    "Mossbound Pick: 1 moss + 2 stone", "Build trail camp: 1 moss + 1 stone",
+                    "Rest at trail camp", "Pilot Cut: clear two supported stone tiles · 1 moss",
+                    "Fault Listening: read a deep stone seam", "The Bell Below: awaken at a placed lamp")
+                val options=if(owner.wispsAvailable) rows+"Lumen Wisp: 1 carried Lumen · temporary light" else rows
+                builder.setTitle("Fieldwork").setItems(options) { origin,index ->
+                    if(owner===field && ownsModal(origin)) when(index) {
+                        3 -> owner.chooseCamp(CampAction.BUILD)
+                        4 -> owner.chooseCamp(CampAction.REST)
+                        5 -> owner.chooseCamp(CampAction.PILOT)
+                        6 -> owner.chooseCamp(CampAction.PROSPECT)
+                        7 -> owner.chooseCamp(CampAction.BELL)
+                        8 -> if(owner.wispsAvailable) owner.chooseCamp(CampAction.WISP) else Unit
+                        else -> owner.requestCraft(index)
+                    }
+                }.setNegativeButton("Back",null)
+                    .setNeutralButton(FieldPack.TITLE) { origin,_-> if(ownsModal(origin)) showPanel(Panel.BACKPACK) }
+            }
             Panel.SURVEY -> builder.setTitle("A Light to Come Back To").setMessage(field.surveyHint())
                 .setPositiveButton("Mark footing") { _,_ -> field.requestTrailmark(0) }
                 .setNeutralButton("Manage") { _,_ -> showPanel(Panel.MARKS) }
@@ -704,8 +713,8 @@ private const val SEED = 237019L
 private data class Area(val cols: Int, val rows: Int, val unit: Float)
 private data class Edit(val aim:MobileIntent,val material:Tile,val generation:Long,val modeRevision:Long)
 private data class Dig(val x:Int,val y:Int)
-private enum class CampAction { BUILD,REST,PILOT,PROSPECT,BELL }
-private data class CampRequest(val aim:MobileIntent,val action:CampAction,val generation:Long)
+private enum class CampAction { BUILD,REST,PILOT,PROSPECT,BELL,WISP }
+private data class CampRequest(val aim:MobileIntent,val action:CampAction,val generation:Long,val wispLease:Long=-1L)
 private data class Look(val x:Float=0f,val y:Float=0f)
 private data class MenuGate(val open:Boolean=false,val revision:Long=0L)
 private data class BuildPreview(val material:Tile,val cell:Dig,val status:PlacementStatus,val generation:Long)
@@ -723,7 +732,7 @@ private data class Frame(val area: Area, val left: Int, val top: Int, val cells:
                          val upgraded: Boolean, val target: Dig?, val build:BuildPreview?, val committedBuild:BuildCommitNotice?, val progress: Float,
                          val lights: LightField?, val biome: Biome, val warning: StrikeWarning?,
                          val resolve: Int, val exhausted: Boolean, val reaction: EncounterEvent, val survey: SurveyStep, val guideMode:Tile,
-                         val pins:List<Trailmark>, val route:TrailRoute?, val surveyLine:SurveyLine?, val camps:List<Dig>,val echo:EchoDiscovery?,val look:Look,val landmark:FieldLandmark?,val moths:List<MirrorMoth>,val strata:StrataSlice?,val twoLights:JournalPage,val mineNotice:String?,val seamFace:Dig?,val bell:BellView?)
+                         val pins:List<Trailmark>, val route:TrailRoute?, val surveyLine:SurveyLine?, val camps:List<Dig>,val echo:EchoDiscovery?,val look:Look,val landmark:FieldLandmark?,val moths:List<MirrorMoth>,val strata:StrataSlice?,val twoLights:JournalPage,val mineNotice:String?,val seamFace:Dig?,val bell:BellView?,val wisps:List<WispView>)
 
 private object WorldLane {
     // One ordered lane for every slot. Each Field retains its original slot and store.
@@ -740,6 +749,19 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val edits = ArrayBlockingQueue<Edit>(24)
     private val campRequests=ArrayBlockingQueue<CampRequest>(4)
     private val echo=LumenEcho()
+    val wispsAvailable=context.packageName=="com.shamelessabyss.vesperwake" &&
+        !BuildConfig.VULKAN_PROBE && !BuildConfig.WSI_PREVIEW
+    private val wisps=LumenWisps()
+    private val wispPainter=LumenWispPainter()
+    // Only this paid action's lease is synchronized here. Existing edits, Echo and Guard stay untouched.
+    private val wispGate=Any()
+    private var wispLease=0L
+    private fun revokeWispInput() {
+        synchronized(wispGate) {
+            wispLease++
+            if(armedCamp==CampAction.WISP) armedCamp=null
+        }
+    }
     private val echoRequest=AtomicInteger(0)
     private var echoMark:EchoDiscovery?=null
     private var echoUntil=0L
@@ -797,6 +819,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private var resumedThrough=-1L
     private var resumePending=false
     fun setMenuOpen(open:Boolean) {
+        if(open) revokeWispInput()
         synchronized(craftGate) {
             val old=menuGate
             if(old.open==open) return
@@ -853,6 +876,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val buildTargetPainter=BuildTargetPainter()
     private var lastBuildMode=Tile.AIR
     private var lastBuildHint:String?=null
+    private var lastWispArmed=false
     private var lastBuildGeneration=0L
     private var lastBuildModeRevision=0L
     private val wickReeds=WickReedPainter()
@@ -900,19 +924,29 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         if(!queued) Toast.makeText(context,"Workbench is unavailable or busy",Toast.LENGTH_SHORT).show()
     }
     fun selectMode(newMode:Tile) {
+        revokeWispInput()
         if(mode!=newMode) buildModeRevision++
         mode=newMode; holdForAccessibility=false; armedCamp=null
         hud.mining(mode==Tile.AIR); mobile=hud.intent
         mining.set(null); mineTap.set(null)
     }
     fun chooseCamp(action:CampAction) {
-        selectMode(Tile.AIR); armedCamp=action
+        if(action==CampAction.WISP) {
+            if(!wispsAvailable) return
+            synchronized(wispGate) {
+                wispLease++
+                armedCamp=action
+            }
+        } else {
+            selectMode(Tile.AIR); armedCamp=action
+        }
         val help=when(action) {
             CampAction.BUILD -> "Aim at the supported left camp tile and press Use"
             CampAction.REST -> "Aim at either part of your camp and press Use"
             CampAction.PILOT -> "With the Mossbound Pick, aim sideways at the near stone and press Use"
             CampAction.PROSPECT -> "Stand against a deep stone face, aim into it and press Use with the Mossbound Pick"
             CampAction.BELL -> "Aim sideways into a placed lumen lamp. Press Use to awaken a local Guard trial."
+            CampAction.WISP -> "Aim into clear air and press Use to cast a Wisp. A successful cast uses 1 Lumen."
         }
         announceForAccessibility(help); Toast.makeText(context,help,Toast.LENGTH_SHORT).show()
     }
@@ -1020,16 +1054,19 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         postInvalidateOnAnimation()
     }
     fun pause() {
+        revokeWispInput()
         synchronized(craftGate) { active=false; recipes.clear() }
         choreographer.removeFrameCallback(frameCallback)
         removeCallbacks(thermalPoll); thermals.interruptSampling()
         loop?.cancel(false); loop = null
         resetControl(); trailRequests.clear(); echoRequest.set(0)
-        thread.execute { bellBelow.cancel(); bellNoticeUntil=0; time = 0; save() }
+        thread.execute { bellBelow.cancel(); bellNoticeUntil=0; wisps.clear(); time = 0; save() }
     }
     fun close() {
+        revokeWispInput()
         synchronized(craftGate) { active=false; recipes.clear() }
         loop?.cancel(false); loop=null
+        thread.execute { wisps.clear() }
     }
 
     private fun load():Sandbox {
@@ -1181,7 +1218,30 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             if(rawEvent!=EncounterEvent.NONE) { reaction=rawEvent; reactionUntil=g.clockTicks+100 }
             if(g.clockTicks>=reactionUntil) reaction=EncounterEvent.NONE
             val camp=campRequests.poll()?.takeIf { it.generation==controlsGeneration }
-            camp?.let { request ->
+            if(camp?.action==CampAction.WISP) {
+                val launched=synchronized(wispGate) {
+                    if(!active || !wispsAvailable || gate.open || menuGate!==gate || !atPlayerCamera() ||
+                        camp.generation!=controlsGeneration || camp.wispLease!=wispLease) null
+                    else !encounter.isExhausted && !bellBelow.active &&
+                        wisps.launch(g,camp.aim.aimX,camp.aim.aimY)
+                }
+                if(launched!=null) {
+                    if(launched) changed=true
+                    post {
+                        val stillCurrent=synchronized(wispGate) {
+                            active && !menuGate.open && menuGate===gate &&
+                                controlsGeneration==camp.generation && wispLease==camp.wispLease
+                        }
+                        if(stillCurrent) {
+                            val label=if(launched) "Lumen Wisp cast"
+                                else "A Wisp needs a carried Lumen, clear air, and a free wisp slot."
+                            announceForAccessibility(label)
+                            if(launched) { chime(GlassCue.LUMEN); tactile() }
+                            else Toast.makeText(context,label,Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+            } else camp?.let { request ->
                 val target=targeted(request.aim,g.x,g.y,request.action!=CampAction.BUILD,g::tile)
                 val result=if(request.action==CampAction.BELL) {
                     val horizontal=abs(request.aim.aimX)>=abs(request.aim.aimY)
@@ -1272,6 +1332,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     post { chime(if(was==Tile.LUMEN) GlassCue.LUMEN else GlassCue.STONE); tactile() }
                 }
             }
+            if(wispsAvailable) wisps.step(g)
             time += PERIOD
         }
         if(BuildConfig.DEBUG && !gate.open && resumePending && g.clockTicks>tickBefore) {
@@ -1307,7 +1368,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             }
         }
         val rasterIndex=if(previous?.cells===raster) previous.index else RasterIndex.build(raster,a.cols,a.rows)
-        val lit=caveLight.sample(g,left,top,a.cols,a.rows)
+        val lit=caveLight.sample(g,left,top,a.cols,a.rows,emitters=wisps.emitters())
         val oreAppearance=if(raster === previous?.cells && lit === previous.lights) previous.oreAppearance else {
             ByteArray(raster.size).also { appearance ->
                 for (ore in 0 until rasterIndex.oreCount) {
@@ -1351,7 +1412,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         if(commit!=null && (!canShowBuildCommit(commit.edit) || g.clockTicks>=commit.expiresAt))
             buildCommitNotice=null
         latest = Frame(a,left,top,raster,rasterIndex,oreAppearance,wetLampTiles,x0,y0,g.x,g.y,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,phase,weather,animals,reach,g.ownsMossboundPick,dig,building,buildCommitNotice,
-            if(required>0) g.miningProgress.toFloat()/required else 0f,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,g.currentSurveyStep(),selected,trailSnapshot,if(trailSnapshot.isEmpty()) null else trailmarks.route(g),surveyLine,camps,echoMark,camera,landmark,moths,strataWindow.sample(g,left,a.cols),twoLights.page,mineNotice,seamFace,bellBelow.view.takeIf { bellBelow.active || g.clockTicks<bellNoticeUntil })
+            if(required>0) g.miningProgress.toFloat()/required else 0f,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,g.currentSurveyStep(),selected,trailSnapshot,if(trailSnapshot.isEmpty()) null else trailmarks.route(g),surveyLine,camps,echoMark,camera,landmark,moths,strataWindow.sample(g,left,a.cols),twoLights.page,mineNotice,seamFace,bellBelow.view.takeIf { bellBelow.active || g.clockTicks<bellNoticeUntil },wisps.list())
     }
     fun applyProfile(profile:ControlProfile) {
         controlProfile=profile.normalized()
@@ -1365,6 +1426,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY)
     }
     fun resetControl() {
+        revokeWispInput()
         if(BuildConfig.DEBUG && (mobile.moveAxis!=0.0 || mobile.aimActive))
             android.util.Log.i("VesperInputProof","reset active controls; " +
                 Throwable().stackTrace.take(4).joinToString(" / ") { it.methodName })
@@ -1404,6 +1466,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     }
     private fun campUse(intent:MobileIntent):Boolean {
         val action=armedCamp ?: return false
+        if(action==CampAction.WISP) return synchronized(wispGate) {
+            if(armedCamp==CampAction.WISP && intent.aimActive && atPlayerCamera() && !menuGate.open &&
+                campRequests.offer(CampRequest(intent,action,controlsGeneration,wispLease))) armedCamp=null
+            true
+        }
         if(intent.aimActive && atPlayerCamera() && campRequests.offer(CampRequest(intent,action,controlsGeneration))) armedCamp=null
         return true
     }
@@ -1442,6 +1509,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val dx=(x/unit).coerceIn(-7f,7f); val dy=(y/unit).coerceIn(-4f,4f)
         if(dx!=look.x || dy!=look.y) {
             val starting=atPlayerCamera() && (dx!=0f || dy!=0f)
+            if(starting) revokeWispInput()
             look=Look(dx,dy)
             if(starting) {
                 controlsGeneration++
@@ -1581,6 +1649,31 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             form.rewind(); form.moveTo(0f,-.39f); form.lineTo(.22f,.01f); form.lineTo(-.10f,.34f); form.lineTo(-.24f,-.04f); form.close()
             c.drawPath(form,paint); c.restore()
         }
+        val campAction=armedCamp
+        val wispArmed=campAction==CampAction.WISP && !menuGate.open
+        val wispProbe=if(BuildConfig.DEBUG) WispFrameProbe.current() else null
+        var drawnWisps=0
+        var litWisps=0
+        for(w in p.wisps) {
+            val wx=floor(w.x).toInt(); val wy=floor(w.y).toInt()
+            val col=wx-p.left; val row=wy-p.top
+            if(col !in 0 until p.area.cols || row !in 0 until p.area.rows ||
+                p.cells[row*p.area.cols+col]!=Tile.AIR.ordinal) continue
+            val leftTile=mx+(wx-cx).toFloat()*u
+            val topTile=my+(wy-cy).toFloat()*u
+            val rightTile=leftTile+u; val bottomTile=topTile+u
+            if(rightTile<=0f || leftTile>=width || bottomTile<=0f || topTile>=height) continue
+            val before=c.save()
+            c.clipRect(leftTile,topTile,rightTile,bottomTile)
+            val drew=wispPainter.draw(c,mx+(w.x-cx).toFloat()*u,my+(w.y-cy).toFloat()*u,u,w.settled)
+            c.restoreToCount(before)
+            if(wispProbe!=null && drew) {
+                drawnWisps++
+                if(w.settled && (p.lights?.at(wx,wy) ?: 0)>=CaveLight.WISP) litWisps++
+            }
+        }
+        if(wispProbe!=null) wispProbe.set(DrawnWispFrame(p.clockTicks,p.lumen,
+            wispArmed,p.wisps.size,drawnWisps,litWisps))
         p.landmark?.let { mark ->
             val lx=mx+(mark.x-cx).toFloat()*u
             val ly=my+(mark.y-cy).toFloat()*u
@@ -1722,7 +1815,6 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         }
         val controls=resolvedControls()
         val drawMode=mode
-        val campAction=armedCamp
         val building=p.build?.takeIf {
             !menuGate.open && controls.aimActive && atPlayerCamera() && campAction==null &&
                 it.material==drawMode && it.generation==controlsGeneration
@@ -1735,17 +1827,19 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             val y=my+(it.cell.y-cy).toFloat()*u
             buildTargetPainter.draw(c,x,y,u,it.status==PlacementStatus.READY)
         }
-        val action=if(drawMode==Tile.AIR) {
+        val action=if(wispArmed) "Wisp armed · Aim and press Use"
+        else if(drawMode==Tile.AIR) {
             if(p.upgraded) "Mossbound pick · Hold Use to mine" else "Aim at a block and hold Use"
         } else BuildTargetText.hint(drawMode,buildStock,building?.status)
         val committed=p.committedBuild?.takeIf {
             p.saveNotice==null && canShowBuildCommit(it.edit) && p.clockTicks<it.expiresAt
         }
         lastBuildMode=drawMode
+        lastWispArmed=wispArmed
         lastBuildGeneration=controlsGeneration
         lastBuildModeRevision=buildModeRevision
-        lastBuildHint=if(drawMode==Tile.AIR || menuGate.open || !atPlayerCamera()) null
-            else committed?.label?.spoken ?: action
+        lastBuildHint=if(menuGate.open || !atPlayerCamera() || (drawMode==Tile.AIR && !wispArmed)) null
+            else if(wispArmed) action else committed?.label?.spoken ?: action
         if(BuildConfig.DEBUG) {
             @Suppress("UNCHECKED_CAST")
             val probe=getTag(R.id.vesper_build_target_proof) as? AtomicReference<DrawnBuildPreview>
@@ -1764,7 +1858,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val bearing=if(p.reach==null) null else if(p.reach.lightX < p.x) "Listening Reaches · lumen west"
             else "Listening Reaches · lumen east"
         fieldStatus.draw(c,width,scale,if(p.biome==Biome.LANTERNFEN) "Lanternfen" else "Vitrial Steppe",
-            p.weather==Weather.RAIN,p.resolve,p.saveNotice?:(if(drawMode==Tile.AIR) p.mineNotice else null)?:committed?.label?.visual?:action,warning?:bearing,
+            p.weather==Weather.RAIN,p.resolve,p.saveNotice ?: if(wispArmed) action
+                else (if(drawMode==Tile.AIR) p.mineNotice else null) ?: committed?.label?.visual ?: action,warning?:bearing,
             p.warning!=null || p.exhausted)
         // Mining and camp controls retain their prior geometric preview. Build uses the worker verdict instead.
         if(!menuGate.open && (campAction!=null || drawMode==Tile.AIR))
@@ -1803,7 +1898,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         super.onInitializeAccessibilityNodeInfo(info)
         val hint=lastBuildHint
         if(!menuGate.open && atPlayerCamera() && lastBuildMode==mode && hint!=null &&
-            lastBuildGeneration==controlsGeneration && lastBuildModeRevision==buildModeRevision)
+            lastBuildGeneration==controlsGeneration && lastBuildModeRevision==buildModeRevision &&
+            (!lastWispArmed || armedCamp==CampAction.WISP))
             info.contentDescription="Vesperwake world. $hint"
     }
     override fun onTouchEvent(event: MotionEvent): Boolean {

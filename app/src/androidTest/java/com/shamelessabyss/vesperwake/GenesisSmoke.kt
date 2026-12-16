@@ -795,6 +795,144 @@ class GenesisSmoke : Instrumentation() {
             finally { event.recycle() }
         }
     }
+    private fun seedWispWorld():com.shamelessabyss.vesperwake.core.WorldSlot {
+        val slot=com.shamelessabyss.vesperwake.core.WorldSlot.TWO
+        val prefs=targetContext.getSharedPreferences("vesper_worlds_v1",Context.MODE_PRIVATE)
+        val folder=targetContext.filesDir
+        check(BuildConfig.DEBUG && !prefs.contains("active") && checkNotNull(folder.list()).none { file ->
+            com.shamelessabyss.vesperwake.core.WorldSlot.entries.any { file.startsWith(it.basename) }
+        }) { "Wisp scenario requires fresh disposable test data" }
+        val world=Sandbox.begin(8L)
+        val ray=com.shamelessabyss.vesperwake.core.ToolRay
+        fun extract(y:Int,tile:com.shamelessabyss.vesperwake.core.Tile) {
+            val cell=com.shamelessabyss.vesperwake.core.ToolRay.Cell(0,y)
+            val duration=world.requiredMiningTicks(tile)
+            check(duration>0 && world.tile(0,y)==tile)
+            repeat(duration) { tick ->
+                check(ray.trace(world.x,world.y,0.0,1.0,1.0,world::tile).mine==cell)
+                val last=if(tick==duration-1) com.shamelessabyss.vesperwake.core.MineResult.MINED
+                    else com.shamelessabyss.vesperwake.core.MineResult.WORKING
+                check(world.workMine(0,y)==last)
+                world.tick()
+            }
+            repeat(20) { world.tick() }
+        }
+        repeat(20) { world.tick() }
+        extract(10,com.shamelessabyss.vesperwake.core.Tile.MOSS)
+        for(y in 11..14) extract(y,com.shamelessabyss.vesperwake.core.Tile.EARTH)
+        repeat(2) { check(world.craft(com.shamelessabyss.vesperwake.core.Recipe.PRESS_STONE)) }
+        check(world.craftMossboundPick())
+        extract(15,com.shamelessabyss.vesperwake.core.Tile.LUMEN)
+        check(world.count(com.shamelessabyss.vesperwake.core.Tile.LUMEN)==1)
+        val bytes=world.encode()
+        val clone=Sandbox.decode(bytes)
+        val wisp=com.shamelessabyss.vesperwake.core.LumenWisps()
+        check(wisp.launch(clone,0.0,-1.0))
+        repeat(32) { clone.tick(); wisp.step(clone) }
+        check(wisp.list().single().settled && wisp.emitters().size==1)
+        val file=File(folder,slot.basename)
+        java.nio.channels.FileChannel.open(file.toPath(),java.nio.file.StandardOpenOption.CREATE_NEW,
+            java.nio.file.StandardOpenOption.WRITE).use { channel ->
+            val body=java.nio.ByteBuffer.wrap(bytes)
+            while(body.hasRemaining()) check(channel.write(body)>0)
+            channel.force(true)
+        }
+        check(prefs.edit().putString("active",slot.name).commit())
+        return slot
+    }
+
+    private fun verifyWispRuntime() {
+        val slot=seedWispWorld()
+        val sample=java.util.concurrent.atomic.AtomicReference<DrawnWispFrame>()
+        val clock=java.util.concurrent.atomic.AtomicReference<MenuClockObservation>()
+        WispFrameProbe.attach(sample); MenuClockProbe.attach(clock)
+        try {
+            launch(); button("Jump"); waitForStableDock()
+            val control=descriptiveView("Earth, 0 available")
+            var px=0f; var py=0f
+            runOnMainSync {
+                val xy=IntArray(2); control.getLocationOnScreen(xy)
+                px=xy[0]+control.width/2f; py=xy[1]+control.height/2f
+            }
+            pointTap(PointF(px,py)); descriptiveView("Earth, 0 available, selected")
+            fun frame(why:String,passes:(DrawnWispFrame)->Boolean):DrawnWispFrame {
+                repeat(88) {
+                    sample.get()?.let { if(passes(it)) return it }
+                    SystemClock.sleep(45L)
+                }
+                error("Missing drawn Wisp witness $why: ${sample.get()}")
+            }
+            fun arm() {
+                waitForStableDock()
+                touch("Craft"); target("Fieldwork"); dialogAction("Lumen Wisp:")
+                button("Use")
+                frame("free explicit arming") { it.armed && it.carried==1 && it.live==0 }
+                val surface=descriptiveView("Vesperwake world")
+                runOnMainSync {
+                    val node=surface.createAccessibilityNodeInfo()
+                    check(node.contentDescription?.toString()?.contains("Wisp armed · Aim and press Use")==true)
+                }
+            }
+            fun nativeAction(label:String) {
+                val action=target(label)
+                check(action.isEnabled && action.isVisibleToUser && action.text.toString().equals(label,ignoreCase=true) &&
+                    action.performAction(AccessibilityNodeInfo.ACTION_CLICK)) { "Native $label action unavailable" }
+            }
+            arm()
+            // Use without Aim is not a cast; next native modal revokes the pending lease.
+            nativeAction("Use"); frame("unaimed Use did not charge") { it.armed && it.carried==1 && it.live==0 }
+            nativeAction("Info"); target("Field diagnostics")
+            frame("modal cancelled still-unspent arming") { !it.armed && it.carried==1 && it.live==0 }
+            dismissDialog("Field diagnostics","Jump")
+            arm()
+            val rect=fieldRect()
+            val tray=descriptiveView("Vesperwake inventory hotbar")
+            val y0=IntArray(2); runOnMainSync { tray.getLocationOnScreen(y0) }
+            val x=rect.left+rect.width()*.78f
+            val y=minOf(rect.top+rect.height()*.83f,y0[1]-24f)
+            check(y>=rect.top+rect.height()*.63f)
+            val armed=checkNotNull(sample.get())
+            TouchSession { uiAutomation.injectInputEvent(it,true) }.use { fingers ->
+                fingers.down(5,x,y)
+                fingers.move(5 to (x to y-rect.height()*.15f))
+                witnessThumb(false,true,AtomicBoolean(false))
+                frame("Aim alone left Lumen available") { it.tick>armed.tick && it.armed && it.carried==1 && it.live==0 }
+                nativeAction("Guard")
+                val guardAt=checkNotNull(sample.get()).tick
+                frame("Guard is not a Wisp cast") { it.tick>guardAt && it.armed && it.carried==1 && it.live==0 }
+                nativeAction("Use")
+                frame("one cast produced a rendered air glyph and charged precisely 1") {
+                    !it.armed && it.carried==0 && it.live==1 && it.drawn==1
+                }
+                fingers.up(5)
+            }
+            frame("settled Wisp contributed actual cave light") {it.carried==0 && it.live==1 && it.settledLit==1}
+            capture("genesis-wisp-settled.png")
+            nativeAction("Info"); target("Field diagnostics")
+            val until=SystemClock.uptimeMillis()+2_000L
+            while(clock.get()?.paused!=true && SystemClock.uptimeMillis()<until) SystemClock.sleep(45L)
+            val hold=checkNotNull(clock.get())
+            check(hold.paused)
+            val paused=frame("settled Wisp retained and stopped under the modal") {
+                it.tick==hold.tick && it.carried==0 && it.live==1 && it.settledLit==1
+            }
+            repeat(4) {
+                SystemClock.sleep(75L)
+                check(clock.get()?.tick==hold.tick && sample.get()?.tick==paused.tick)
+            }
+            dismissDialog("Field diagnostics","Jump")
+            descriptiveView("Earth, 0 available, selected")
+            parkAndFenceSlotWorld()
+            awaitSlot(slot.basename,"saved one-Lumen Wisp charge") { it.count(com.shamelessabyss.vesperwake.core.Tile.LUMEN)==0 }
+            sample.set(null)
+            launch(); button("Jump")
+            frame("reopening spent Lumen did not restore transient Wisps") {it.carried==0 && it.live==0}
+            checkpoint("native-wisp-guard-aim-and-menu-free-single-use-charged-and-saved-without-persisting-wisp")
+        } finally {
+            MenuClockProbe.detach(clock); WispFrameProbe.detach(sample)
+        }
+    }
+
     private fun verifyBellRuntime() {
         seedBellFixture()
         launch(); button("Jump")
@@ -1623,6 +1761,12 @@ class GenesisSmoke : Instrumentation() {
             if(scenario=="rainLampAccent") {
                 qualifyWetLampNative(verifyWetLampBindingHostChecks())
                 result.putString("stream","\nRAIN_LAMP_ACCENT_SMOKE_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="wispRuntime") {
+                verifyWispRuntime()
+                qualifyLumenWispNativePaint()
+                result.putString("stream","\nWISP_RUNTIME_SMOKE_PASS\n")
                 finish(Activity.RESULT_OK,result); return
             }
             if(scenario=="installedLamp") {

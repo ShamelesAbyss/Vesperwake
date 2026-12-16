@@ -94,4 +94,14 @@ if ! timeout 70s adb -s "$serial" shell am instrument -w -r -e scenario rainLamp
     adb -s "$serial" logcat -d -t 1000 > evidence/field-pack/rain-lamp-accent-logcat.txt || true
     exit 1
 fi
-sha256sum evidence/field-pack/field-pack.png evidence/field-pack/workshop.png evidence/field-pack/earned-craft.png evidence/field-pack/build-commit.png > evidence/field-pack/SHA256SUMS.txt
+# Use disposable seed-8 save only: native Aim and Guard are free, Use spends exactly one.
+adb -s "$serial" shell pm clear "$pkg" | grep -Fx Success
+if ! timeout 175s adb -s "$serial" shell am instrument -w -r -e scenario wispRuntime -e geometry compact "$pkg.test/$pkg.GenesisSmoke" | tee evidence/field-pack/lumen-wisp.txt \
+    || ! grep -Fxq WISP_RUNTIME_SMOKE_PASS evidence/field-pack/lumen-wisp.txt \
+    || ! grep -Fq 'INSTRUMENTATION_CODE: -1' evidence/field-pack/lumen-wisp.txt; then
+    adb -s "$serial" logcat -d -t 1000 > evidence/field-pack/lumen-wisp-logcat.txt || true
+    exit 1
+fi
+adb -s "$serial" exec-out run-as "$pkg" cat files/genesis-wisp-settled.png > evidence/field-pack/lumen-wisp.png
+file evidence/field-pack/lumen-wisp.png | grep -q 'PNG image'
+sha256sum evidence/field-pack/field-pack.png evidence/field-pack/workshop.png evidence/field-pack/earned-craft.png evidence/field-pack/build-commit.png evidence/field-pack/lumen-wisp.png > evidence/field-pack/SHA256SUMS.txt
