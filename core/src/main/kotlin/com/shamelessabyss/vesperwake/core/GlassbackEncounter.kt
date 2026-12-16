@@ -3,7 +3,7 @@ package com.shamelessabyss.vesperwake.core
 import kotlin.math.abs
 import kotlin.math.floor
 
-enum class EncounterEvent { NONE, TELEGRAPH, STAGGER, DODGE, HIT, EXHAUSTED, RECOVERED, CANCELED }
+enum class EncounterEvent { NONE, TELEGRAPH, STAGGER, DODGE, HIT, EXHAUSTED, RECOVERED, CANCELED, COVERED }
 data class StrikeWarning(val enemyId:Long,val x:Double,val y:Double,val release:Long)
 
 /** A short supercover segment in the simulated tile grid; exact endpoint ownership is by floor. */
@@ -113,7 +113,7 @@ class GlassbackEncounter {
                 nextTell=after(t,45); return EncounterEvent.DODGE
             }
             if(launch!=null && !clear(launch.x,launch.y)) {
-                nextTell=after(t,45); return EncounterEvent.CANCELED
+                nextTell=after(t,45); return EncounterEvent.COVERED
             }
             resolve-=1; nextTell=after(t,96)
             if(resolve>0) return EncounterEvent.HIT

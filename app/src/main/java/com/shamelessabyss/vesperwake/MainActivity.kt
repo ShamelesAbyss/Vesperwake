@@ -1026,6 +1026,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private var surveyLine:SurveyLine?=null
     private var landmark:FieldLandmark?=null
     private val landmarkPainter=FieldLandmarkPainter()
+    private val trailFlagPainter=TrailFlagPainter()
     private val mothPainter=MirrorMothPainter()
     private var moths:List<MirrorMoth> = emptyList()
     private var mothTick=-4L
@@ -1437,6 +1438,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             val rawEvent=if(bellWasActive) EncounterEvent.NONE
                 else encounter.step(g,animals,guardPressed)
             if(rawEvent!=EncounterEvent.NONE) { reaction=rawEvent; reactionUntil=g.clockTicks+100 }
+            if(rawEvent==EncounterEvent.COVERED) post {
+                if(active && menuGate===gate && !gate.open)
+                    announceForAccessibility("Cover stopped the Glassback’s strike.")
+            }
             if(g.clockTicks>=reactionUntil) reaction=EncounterEvent.NONE
             val camp=campRequests.poll()?.takeIf { it.generation==controlsGeneration }
             if(camp?.action==CampAction.WISP) {
@@ -2126,15 +2131,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             val x=mx+((pin.x+.5-cx)*u).toFloat()
             val y=my+((pin.y+.65-cy)*u).toFloat()
             if(x < -u || y < -u || x > width+u || y > height+u) continue
-            val reachable=p.route?.mark==pin
-            paint.color=if(reachable) 0xffffd787.toInt() else 0xffb2eafb.toInt()
-            c.drawRect(x-u*.026f,y-u*.68f,x+u*.026f,y,paint)
-            form.rewind(); form.moveTo(x,y-u*.68f)
-            if(reachable) {
-                form.lineTo(x+u*.38f,y-u*.68f); form.lineTo(x+u*.28f,y-u*.58f)
-                form.lineTo(x+u*.38f,y-u*.47f)
-            } else form.lineTo(x+u*.38f,y-u*.58f)
-            form.lineTo(x,y-u*.47f); form.close(); c.drawPath(form,paint)
+            trailFlagPainter.draw(c,x,y,u,p.route?.mark==pin)
         }
         artwork.surveyor(c,mx+(playerX-cx).toFloat()*u,my+(playerY-cy).toFloat()*u,u,playerFacesLeft)
         p.target?.let { d ->
@@ -2196,10 +2193,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 (committed?.receipt as? PlacementResult.Rejected)?.status,committed?.label?.visual))
         }
         val warning=when {
-            p.warning!=null -> "Glassback ring: leave the circle"
+            p.warning!=null -> "Glassback ring: dodge or take cover"
             p.exhausted -> "Exhausted. You can still move."
             p.reaction==EncounterEvent.STAGGER -> "Glassback staggered"
             p.reaction==EncounterEvent.DODGE -> "Strike dodged"
+            p.reaction==EncounterEvent.COVERED -> "Cover stopped the strike"
             else -> null
         }
         val bearing=if(p.reach==null) null else if(p.reach.lightX < p.x) "Listening Reaches · lumen west"

@@ -53,7 +53,7 @@ fun checkSeededGlassbackCover() {
             val next=encounter.step(g,Wildlife.nearby(g))
             val expected=if(i+1==GlassbackEncounter.TELL.toInt()) when(whenWall) {
                 -1 -> EncounterEvent.HIT
-                12 -> EncounterEvent.CANCELED
+                12 -> EncounterEvent.COVERED
                 else -> EncounterEvent.NONE
             } else EncounterEvent.NONE
             check(next==expected)
@@ -71,5 +71,39 @@ fun checkSeededGlassbackCover() {
     check(clear(.5,.5,0.0,.5,-1 to 0) && clear(0.0,.5,.5,.5,-1 to 0))
     check(!clear(.5,.5,1.0,.5,1 to 0) && !clear(1.0,.5,.5,.5,1 to 0))
     check(clear(.5,.5,1.0,1.0,0 to 1) && clear(1.0,1.0,.5,.5,0 to 1))
-    println("Glassback cover: open original tell/hit, hidden no tell, mid-warning cover cancels, endpoint/corner reciprocity")
+    val openGuard=Sandbox.decode(harvested)
+    val defended=GlassbackEncounter()
+    check(defended.step(openGuard,Wildlife.nearby(openGuard))==EncounterEvent.TELEGRAPH)
+    repeat(35){i ->
+        val elapsed=i+1
+        openGuard.tick(Input(move=if(elapsed in 31..34)1 else 0))
+        val live=Wildlife.nearby(openGuard)
+        if(elapsed==35) {
+            val threat=live.single{it.id==defended.warning?.enemyId}
+            check(abs(openGuard.x-(threat.x+.5))<=1.6 && abs(openGuard.y-(threat.ground-.5))<=1.4)
+        }
+        val result=defended.step(openGuard,live,guard=elapsed==35)
+        check(result==if(elapsed==35) EncounterEvent.STAGGER else EncounterEvent.NONE)
+    }
+    check(defended.resolve==3 && defended.warning==null)
+
+    val reopen=Sandbox.decode(harvested)
+    val restoredLane=GlassbackEncounter()
+    check(restoredLane.step(reopen,Wildlife.nearby(reopen))==EncounterEvent.TELEGRAPH)
+    val wallCell=ToolRay.Cell(x+1,y-1)
+    repeat(GlassbackEncounter.TELL.toInt()){i->
+        val elapsed=i+1
+        reopen.tick()
+        if(elapsed==12) wall(reopen)
+        if(elapsed in 13..17) {
+            check(ToolRay.trace(reopen.x,reopen.y,1.0,0.0,1.0,reopen::tile).mine==wallCell)
+            check(reopen.workMine(wallCell.x,wallCell.y)==if(elapsed==17) MineResult.MINED else MineResult.WORKING)
+        }
+        if(elapsed==17) check(reopen.tile(x+1,y-1)==Tile.AIR && reopen.tile(x+1,y-2)==Tile.EARTH)
+        val state=restoredLane.step(reopen,Wildlife.nearby(reopen))
+        check(state==if(elapsed==GlassbackEncounter.TELL.toInt()) EncounterEvent.HIT else EncounterEvent.NONE)
+    }
+    check(restoredLane.resolve==2)
+    println("Seeded guard and reopening: actual Guard stagger tick35; lower Earth mined tick17, live open hit tick42")
+    println("Glassback cover: open original tell/hit, hidden no tell, mid-warning cover distinct result, endpoint/corner reciprocity")
 }

@@ -2142,6 +2142,11 @@ class GenesisSmoke : Instrumentation() {
                 result.putString("stream","\nRAIN_LAMP_ACCENT_SMOKE_PASS\n")
                 finish(Activity.RESULT_OK,result); return
             }
+            if(scenario=="trailFlagCanvas") {
+                runOnMainSync { verifyTrailFlagCanvas() }
+                result.putString("stream","\nTRAIL_FLAG_CANVAS_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
             if(scenario=="moonCanvas") {
                 runOnMainSync { verifyMoonCrescentCanvas() }
                 result.putString("stream","\nMOON_CRESCENT_CANVAS_PASS\n")
