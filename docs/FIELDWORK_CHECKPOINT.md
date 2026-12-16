@@ -35,3 +35,24 @@ Android source checks, and an actual install.
 
 Prioritize a working native Android job with real screen and interaction
 evidence before promoting the current branch or signing a release.
+
+### Repeat the source-only fallback
+
+With JDK 21, Android SDK platform 35, and the project's pinned Kotlin 2.1.21
+dependencies already available offline, set these environment variables
+to absolute paths:
+
+- `VESPER_KOTLIN_COMPILER_CP`: compiler-embeddable and its Kotlin/annotations
+  dependencies, as a Java classpath.
+- `VESPER_KOTLIN_STDLIB`: the exact Kotlin 2.1.21 standard-library jar.
+- `VESPER_ANDROID_API35_CP`: API 35 `android.jar`, AndroidX Core 1.13.1,
+  Window 1.4.0, Window Java 1.4.0 extracted `classes.jar` entries, and the
+  required coroutines jar.
+
+Run `bash tools/check_kotlin_modules.sh NEW_OUTPUT_DIRECTORY`. Use a
+non-existing output directory. The script writes separate core, app, and
+instrumentation source jars and SHA-256 checksums. Instrumentation uses
+the app as its friend module and cannot accidentally use core internals.
+Only generated Android R/BuildConfig identifiers are stubbed; Gradle
+resource processing, APK packaging, signing, and all native assertions
+still require the real Android qualification path.
