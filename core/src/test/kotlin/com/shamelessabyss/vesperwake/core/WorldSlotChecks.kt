@@ -1,0 +1,64 @@
+package com.shamelessabyss.vesperwake.core
+
+import java.nio.ByteBuffer
+import java.nio.file.Files
+import java.util.zip.CRC32
+
+fun checkWorldSlots() {
+    val absent=SaveCandidate(false,null)
+    val noFiles=SlotFiles(absent,absent,false)
+    check(WorldSlot.entries.map { it.basename }.toSet().size==4)
+    check(WorldSlot.LEGACY.basename=="vesperwake-world-v1.bin")
+    check(WorldSlot.entries.all { '/' !in it.basename && '\\' !in it.basename })
+    check(WorldSlots.parseSeed("-9223372036854775808")==Long.MIN_VALUE)
+    check(WorldSlots.parseSeed("+9223372036854775807")==Long.MAX_VALUE)
+    for(s in listOf("", "+", "--1", " 1", "1\n", "1e3","0xFF","١","9223372036854775808","-9223372036854775809"))
+        check(WorldSlots.parseSeed(s)==null)
+    check(WorldSlots.draft(WorldSlot.LEGACY,noFiles,"19")==null)
+    val seed=-525L
+    val specimen=Sandbox.begin(seed).encode()
+    for(version in 1..3) {
+        val fixture=when(version) { 1 -> specimen.copyOf(specimen.size-9); 2 -> specimen.copyOf(specimen.size-1); else -> specimen.clone() }
+        val b=ByteBuffer.wrap(fixture); b.putInt(4,version)
+        val crc=CRC32().apply { update(fixture,0,fixture.size-4) }
+        b.putInt(fixture.size-4,crc.value.toInt())
+        val before=fixture.clone()
+        val existing=SlotFiles(SaveCandidate(true,fixture),absent,false)
+        val found=WorldSlots.inspect(WorldSlot.ONE,existing)
+        check(found.seed==seed && found.state==SlotState.READY && found.mayAutosave)
+        check(WorldSlots.draft(WorldSlot.ONE,existing,"999")==null && before.contentEquals(fixture))
+    }
+    val root=Files.createTempDirectory("vesper-slot-test-")
+    try {
+        val slots=SlotDirectory(root)
+        val legacy=root.resolve(WorldSlot.LEGACY.basename)
+        Files.write(legacy,specimen)
+        check(slots.create(WorldSlot.LEGACY,"99").seed==seed)
+        check(slots.create(WorldSlot.ONE,"131").seed==131L)
+        check(slots.create(WorldSlot.TWO,Long.MIN_VALUE.toString()).seed==Long.MIN_VALUE)
+        check(slots.create(WorldSlot.THREE,"941").seed==941L)
+        val one=root.resolve(WorldSlot.ONE.basename)
+        val first=Files.readAllBytes(one)
+        check(slots.create(WorldSlot.ONE,"999").seed==131L && first.contentEquals(Files.readAllBytes(one)))
+        check(specimen.contentEquals(Files.readAllBytes(legacy)))
+        val backup=root.resolve(WorldSlot.ONE.basename+".bak")
+        Files.write(backup,first)
+        val corrupt=first.clone().also { it[11]=(it[11].toInt() xor 4).toByte() }
+        Files.write(one,corrupt)
+        val recovery=slots.open(WorldSlot.ONE)
+        check(recovery.seed==131L && recovery.state==SlotState.READ_ONLY && !recovery.mayAutosave)
+        check(slots.create(WorldSlot.ONE,"833").seed==131L && corrupt.contentEquals(Files.readAllBytes(one)))
+        val three=root.resolve(WorldSlot.THREE.basename)
+        val uncommitted=root.resolve(WorldSlot.THREE.basename+".new")
+        val previous=Files.readAllBytes(three)
+        Files.write(uncommitted,byteArrayOf(1,2,3))
+        check(slots.open(WorldSlot.THREE).state==SlotState.READ_ONLY)
+        check(slots.create(WorldSlot.THREE,"1").seed==941L)
+        check(Files.readAllBytes(uncommitted).contentEquals(byteArrayOf(1,2,3)))
+        check(Files.readAllBytes(three).contentEquals(previous))
+    } finally {
+        Files.newDirectoryStream(root).use { it.forEach { child -> Files.deleteIfExists(child) } }
+        Files.deleteIfExists(root)
+    }
+    println("World slots: exact signed seeds, v1-v3 read, no-replace publication and damaged/save preservation passed")
+}

@@ -21,7 +21,10 @@ class MainActivity : Activity() {
     private lateinit var field: Field
     private lateinit var posture: FoldLayout
     private lateinit var glass: GlassSound
-    private enum class Panel { CRAFT, SURVEY, MARKS, INFO, CONTROLS, JOURNAL }
+    private enum class Panel { CRAFT, SURVEY, MARKS, INFO, CONTROLS, JOURNAL, WORLDS }
+    private lateinit var currentSlot:WorldSlot
+    private lateinit var slotDirectory:SlotDirectory
+    private val handler=android.os.Handler(android.os.Looper.getMainLooper())
     private var panel: Panel? = null
     private var dialog: AlertDialog? = null
     private lateinit var controls:ControlStore
@@ -30,6 +33,7 @@ class MainActivity : Activity() {
     private var stock=Stock()
 
     private fun showPanel(next: Panel) {
+        if(next==Panel.WORLDS) { worldMenu(); return }
         hardware.reset()
         val old=dialog
         old?.setOnDismissListener(null)
@@ -51,6 +55,7 @@ class MainActivity : Activity() {
             Panel.MARKS -> {
                 val pins=field.surveyPins()
                 builder.setTitle("Session trailmarks").setNegativeButton("Close",null)
+                    .setNeutralButton("Worlds") { _,_ -> worldMenu() }
                 if(pins.isEmpty()) builder.setMessage("No trailmarks. Mark a spot with solid footing.")
                 else builder.setItems(pins.map { "Remove trailmark ${it.id}: ${it.x}, ${it.y}" }.toTypedArray()) { _,index ->
                     field.requestTrailmark(pins[index].id)
@@ -68,6 +73,7 @@ class MainActivity : Activity() {
                 }.setNegativeButton("Close",null)
                     .setPositiveButton("Echo · 1 lumen") { _,_ -> field.requestEcho() }
             }
+            Panel.WORLDS -> Unit
             Panel.CONTROLS -> {
                 val current=controls.read()
                 val content=ControlsEditor(this,current)
@@ -84,6 +90,99 @@ class MainActivity : Activity() {
         }
         window.show()
     }
+    private data class SlotSummary(val slot:WorldSlot,val state:SlotState,val seed:Long?,val notice:String?)
+    private fun slotPrefs()=getSharedPreferences("vesper_worlds_v1",Context.MODE_PRIVATE)
+    private fun replaceDialog(view:AlertDialog) {
+        dialog?.setOnDismissListener(null); dialog?.dismiss()
+        dialog=view; panel=Panel.WORLDS
+        view.setOnDismissListener { if(dialog===view) { dialog=null; panel=null } }
+        view.show()
+    }
+    private fun worldMenu() {
+        hardware.reset()
+        val loading=AlertDialog.Builder(this).setTitle("Expeditions").setMessage("Checking local world saves…")
+            .setNegativeButton("Close",null).create()
+        replaceDialog(loading)
+        WorldLane.worker.execute {
+            val entries=WorldSlot.entries.map { slot ->
+                val x=slotDirectory.open(slot)
+                SlotSummary(slot,x.state,x.seed,x.notice)
+            }
+            handler.post {
+                if(isDestroyed || isFinishing || dialog!==loading || !loading.isShowing) return@post
+                val labels=entries.map { entry ->
+                    val status=when(entry.state) {
+                        SlotState.VACANT -> if(entry.slot==WorldSlot.LEGACY) "default seed" else "empty"
+                        SlotState.READY -> "seed ${entry.seed}"
+                        SlotState.READ_ONLY -> "seed ${entry.seed}, read-only"
+                        SlotState.DAMAGED -> "damaged, preserved"
+                        SlotState.INTERRUPTED -> "interrupted, preserved"
+                    }
+                    "${entry.slot.displayName} · $status"+(if(entry.slot==currentSlot) " · active" else "")
+                }.toTypedArray()
+                replaceDialog(AlertDialog.Builder(this).setTitle("Expeditions")
+                    .setItems(labels) { _,i -> selectWorld(entries[i]) }.setNegativeButton("Close",null).create())
+            }
+        }
+    }
+    private fun selectWorld(entry:SlotSummary) {
+        if(entry.slot==currentSlot) return
+        if(entry.state==SlotState.DAMAGED || entry.state==SlotState.INTERRUPTED) {
+            replaceDialog(AlertDialog.Builder(this).setTitle(entry.slot.displayName)
+                .setMessage(entry.notice ?: "The original files are preserved.")
+                .setPositiveButton("Back to worlds") { _,_ -> worldMenu() }.create())
+            return
+        }
+        if(entry.state==SlotState.VACANT && entry.slot!=WorldSlot.LEGACY) {
+            val edit=EditText(this).apply {
+                hint="World seed"
+                contentDescription="World seed, signed 64-bit integer"
+                inputType=android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_SIGNED
+                filters=arrayOf(android.text.InputFilter.LengthFilter(20))
+            }
+            val pane=LinearLayout(this).apply {
+                orientation=LinearLayout.VERTICAL
+                val pad=(18*resources.displayMetrics.density).toInt()
+                setPadding(pad,0,pad,0); addView(edit,LinearLayout.LayoutParams(-1,-2))
+            }
+            val prompt=AlertDialog.Builder(this).setTitle("Start ${entry.slot.displayName}")
+                .setMessage("Enter a signed whole-number seed, or use a random seed. Other worlds are kept.")
+                .setView(pane).setPositiveButton("Create",null)
+                .setNeutralButton("Random seed",null).setNegativeButton("Cancel",null).create()
+            replaceDialog(prompt)
+            prompt.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                edit.setText(java.security.SecureRandom().nextLong().toString())
+            }
+            prompt.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val seed=edit.text.toString()
+                if(WorldSlots.parseSeed(seed)==null) edit.error="Enter a signed 64-bit whole number"
+                else activate(entry.slot,seed)
+            }
+            return
+        }
+        activate(entry.slot,null)
+    }
+    private fun activate(slot:WorldSlot,seed:String?) {
+        val loading=AlertDialog.Builder(this).setTitle(slot.displayName).setMessage("Opening the local expedition…").create()
+        replaceDialog(loading)
+        WorldLane.worker.execute {
+            val result=if(seed==null) slotDirectory.open(slot) else slotDirectory.create(slot,seed)
+            val ready=if(seed!=null) result.state==SlotState.READY && result.seed==WorldSlots.parseSeed(seed)
+                else result.state==SlotState.READY || result.state==SlotState.READ_ONLY ||
+                    (slot==WorldSlot.LEGACY && result.state==SlotState.VACANT)
+            handler.post {
+                if(isDestroyed || isFinishing || dialog!==loading || !loading.isShowing) return@post
+                if(ready) {
+                    slotPrefs().edit().putString("active",slot.name).apply()
+                    loading.dismiss(); dialog=null; panel=null
+                    recreate()
+                } else replaceDialog(AlertDialog.Builder(this).setTitle(slot.displayName)
+                    .setMessage(result.notice ?: "The new world could not be saved. No existing world was replaced.")
+                    .setPositiveButton("Back to worlds") { _,_ -> worldMenu() }.create())
+            }
+        }
+    }
+
     private fun showJournalNote(page:JournalPage) {
         dialog?.setOnDismissListener(null); dialog?.dismiss()
         val note=AlertDialog.Builder(this).setTitle(page.title)
@@ -96,7 +195,10 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         glass = GlassSound(this)
-        field = Field(this,glass::play,glass::score,glass::echo) { found ->
+        val remembered=runCatching { slotPrefs().getString("active",null) }.getOrNull()
+        currentSlot=WorldSlot.entries.firstOrNull { it.name==remembered } ?: WorldSlot.LEGACY
+        slotDirectory=SlotDirectory(filesDir.toPath())
+        field = Field(this,currentSlot,slotDirectory,glass::play,glass::score,glass::echo) { found ->
             stock=found
             if(::hotbar.isInitialized) hotbar.refresh(found,field.mode)
         }
@@ -302,17 +404,18 @@ private data class Frame(val area: Area, val left: Int, val top: Int, val cells:
                          val resolve: Int, val exhausted: Boolean, val reaction: EncounterEvent, val survey: SurveyStep,
                          val pins:List<Trailmark>, val route:TrailRoute?, val surveyLine:SurveyLine?, val camps:List<Dig>,val echo:EchoDiscovery?,val look:Look)
 
-private class Field(context: Context, private val chime:(GlassCue)->Unit, private val score:(Moonwake)->Unit, private val echoTone:(Int)->Unit,
+private object WorldLane {
+    // One ordered lane for every slot. Each Field retains its original slot and store.
+    val worker=ScheduledThreadPoolExecutor(1) { work ->
+        Thread(work,"vesper-world").apply { isDaemon=true }
+    }.also { it.removeOnCancelPolicy=true }
+}
+private class Field(context: Context, private val slot:WorldSlot, private val slotDirectory:SlotDirectory,
+    private val chime:(GlassCue)->Unit, private val score:(Moonwake)->Unit, private val echoTone:(Int)->Unit,
     private val inventoryChanged:(Stock)->Unit) : View(context) {
-    private companion object {
-        // One ordered lane for the store. An old Activity's pause save is queued
-        // before the replacement Activity's first load, rather than racing it.
-        val thread=ScheduledThreadPoolExecutor(1) { work ->
-            Thread(work,"vesper-world").apply { isDaemon=true }
-        }.also { it.removeOnCancelPolicy=true }
-    }
+    private val thread=WorldLane.worker
     private var loop: java.util.concurrent.ScheduledFuture<*>? = null
-    private val store = AtomicFile(File(context.filesDir, "vesperwake-world-v1.bin"))
+    private val store = AtomicFile(File(context.filesDir, slot.basename))
     private val edits = ArrayBlockingQueue<Edit>(24)
     private val campRequests=ArrayBlockingQueue<CampRequest>(4)
     private val echo=LumenEcho()
@@ -477,30 +580,12 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit, privat
     }
     fun close() { active=false; loop?.cancel(false); loop=null }
 
-    private fun readCandidate(file:File):SaveCandidate {
-        if(!file.exists()) return SaveCandidate(false,null)
-        val blob=try {
-            file.inputStream().use { input ->
-                val b=ByteArray(Sandbox.MAX_SAVE_LENGTH+1)
-                var pos=0
-                while(pos<b.size) {
-                    val n=input.read(b,pos,b.size-pos)
-                    if(n<=0) break
-                    pos+=n
-                }
-                if(pos>Sandbox.MAX_SAVE_LENGTH) null else b.copyOf(pos)
-            }
-        } catch(_:Exception) { null }
-        return SaveCandidate(true,blob)
-    }
     private fun load():Sandbox {
-        val file=store.baseFile
-        // AtomicFile.openRead() can promote a legacy backup before validation.
-        // Inspect candidates without mutating any of them.
-        val decision=SaveRecovery.choose(SEED,readCandidate(file),readCandidate(File(file.path+".bak")),File(file.path+".new").exists())
-        allowSave=decision.mode.canWrite
-        saveNotice=decision.mode.notice
-        return decision.world
+        val inspected=slotDirectory.open(slot)
+        allowSave=inspected.mayAutosave || (slot==WorldSlot.LEGACY && inspected.state==SlotState.VACANT)
+        saveNotice=if(inspected.world==null && !allowSave)
+            "Original save files kept. Playing a temporary world; saving is paused." else inspected.notice
+        return inspected.world ?: Sandbox.begin(SEED)
     }
     private fun save() {
         val g = world ?: return
