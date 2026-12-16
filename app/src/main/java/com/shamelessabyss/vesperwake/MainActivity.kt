@@ -66,6 +66,7 @@ class MainActivity : Activity() {
                 builder.setTitle("Field journal").setItems(notes.map { it.title }.toTypedArray()) { _,index ->
                     showJournalNote(notes[index])
                 }.setNegativeButton("Close",null)
+                    .setPositiveButton("Echo · 1 lumen") { _,_ -> field.requestEcho() }
             }
             Panel.CONTROLS -> {
                 val current=controls.read()
@@ -95,7 +96,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         glass = GlassSound(this)
-        field = Field(this,glass::play,glass::score) { found ->
+        field = Field(this,glass::play,glass::score,glass::echo) { found ->
             stock=found
             if(::hotbar.isInitialized) hotbar.refresh(found,field.mode)
         }
@@ -298,9 +299,9 @@ private data class Frame(val area: Area, val left: Int, val top: Int, val cells:
                          val upgraded: Boolean, val target: Dig?, val progress: Float,
                          val lights: LightField?, val biome: Biome, val warning: StrikeWarning?,
                          val resolve: Int, val exhausted: Boolean, val reaction: EncounterEvent, val survey: SurveyStep,
-                         val pins:List<Trailmark>, val route:TrailRoute?, val surveyLine:SurveyLine?, val camps:List<Dig>)
+                         val pins:List<Trailmark>, val route:TrailRoute?, val surveyLine:SurveyLine?, val camps:List<Dig>,val echo:EchoDiscovery?)
 
-private class Field(context: Context, private val chime:(GlassCue)->Unit, private val score:(Moonwake)->Unit,
+private class Field(context: Context, private val chime:(GlassCue)->Unit, private val score:(Moonwake)->Unit, private val echoTone:(Int)->Unit,
     private val inventoryChanged:(Stock)->Unit) : View(context) {
     private companion object {
         // One ordered lane for the store. An old Activity's pause save is queued
@@ -313,6 +314,10 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit, privat
     private val store = AtomicFile(File(context.filesDir, "vesperwake-world-v1.bin"))
     private val edits = ArrayBlockingQueue<Edit>(24)
     private val campRequests=ArrayBlockingQueue<CampRequest>(4)
+    private val echo=LumenEcho()
+    private val echoRequest=AtomicInteger(0)
+    private var echoMark:EchoDiscovery?=null
+    private var echoUntil=0L
     @Volatile private var armedCamp:CampAction?=null
     @Volatile private var placedLampThisVisit=false
     private val frameTimes=FrameWindow()
@@ -400,6 +405,7 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit, privat
             else "Aim at either part of your camp and press Use"
         announceForAccessibility(help); Toast.makeText(context,help,Toast.LENGTH_SHORT).show()
     }
+    fun requestEcho() { echoRequest.set(1) }
     fun journal():List<JournalPage> {
         val frame=latest
         val bearing=frame?.surveyLine?.let { "Your lamp reveals natural lumen at ${it.oreX}, ${it.oreY}." }
@@ -449,7 +455,7 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit, privat
         active = false
         choreographer.removeFrameCallback(frameCallback)
         loop?.cancel(false); loop = null
-        resetControl(); recipes.clear(); trailRequests.clear()
+        resetControl(); recipes.clear(); trailRequests.clear(); echoRequest.set(0)
         thread.execute { time = 0; save() }
     }
     fun close() { active=false; loop?.cancel(false); loop=null }
@@ -563,6 +569,23 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit, privat
                 }
                 post { announceForAccessibility(result); Toast.makeText(context,result,Toast.LENGTH_SHORT).show() }
             }
+            if(echoRequest.getAndSet(0)!=0 && !encounter.isExhausted) {
+                val result=echo.pulse(g)
+                if(result!=null) {
+                    echoMark=result
+                    echoUntil=if(g.clockTicks>Long.MAX_VALUE-180) Long.MAX_VALUE else g.clockTicks+180
+                }
+                post {
+                    val label=if(result==null) "Echo needs one lumen and a nearby exposed vein"
+                        else "Echo found natural lumen ${result.airDistance} connected air steps away"
+                    announceForAccessibility(label); Toast.makeText(context,label,Toast.LENGTH_SHORT).show()
+                    if(result!=null) { echoTone(result.toneIndex); tactile() }
+                }
+            }
+            echoMark?.let { mark ->
+                if(g.clockTicks>=echoUntil || g.tile(mark.x,mark.y)!=Tile.LUMEN || g.isPlacedLumen(mark.x,mark.y))
+                    echoMark=null
+            }
             val aim=if(camp==null && armedCamp==null && gesture.aimActive && (gesture.mineRequested || controlProfile.autoMine) && mode==Tile.AIR) targeted(gesture,g.x,g.y,true,g::tile) else null
             if(aim==null || encounter.isExhausted) g.cancelMining()
             else {
@@ -609,7 +632,7 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit, privat
         val mood=Moonwake.from(phase,weather)
         if(mood!=lastScore) { lastScore=mood; post { score(mood) } }
         latest = Frame(a,left,top,raster,x0,y0,g.x,g.y,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,phase,weather,animals,reach,g.ownsMossboundPick,dig,
-            if(required>0) g.miningProgress.toFloat()/required else 0f,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,journal.step,trailSnapshot,if(trailSnapshot.isEmpty()) null else trailmarks.route(g),surveyLine,camps)
+            if(required>0) g.miningProgress.toFloat()/required else 0f,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,journal.step,trailSnapshot,if(trailSnapshot.isEmpty()) null else trailmarks.route(g),surveyLine,camps,echoMark)
     }
     fun applyProfile(profile:ControlProfile) {
         controlProfile=profile.normalized()
@@ -808,6 +831,14 @@ private class Field(context: Context, private val chime:(GlassCue)->Unit, privat
             form.rewind(); form.moveTo(x-u*.10f,y+u*.20f); form.lineTo(x+u,y-u*.72f)
             form.lineTo(x+u*2.10f,y+u*.20f); form.close(); c.drawPath(form,paint)
             paint.color=0xffffd58b.toInt(); c.drawCircle(x+u,y+u*.46f,u*.17f,paint)
+        }
+        p.echo?.let { mark ->
+            val x=mx+(mark.x+.5-cx).toFloat()*u
+            val y=my+(mark.y+.5-cy).toFloat()*u
+            if(x in -u..(width+u) && y in -u..(height+u)) {
+                paint.color=0xffc4b8ff.toInt(); paint.style=Paint.Style.STROKE; paint.strokeWidth=2*scale
+                c.drawCircle(x,y,u*.58f,paint); paint.style=Paint.Style.FILL
+            }
         }
         p.surveyLine?.let { line ->
             val x=mx+(line.oreX-cx).toFloat()*u

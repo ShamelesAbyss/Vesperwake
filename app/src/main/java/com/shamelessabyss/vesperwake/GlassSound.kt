@@ -72,11 +72,13 @@ internal class GlassSound(context:Context) {
         syncScore()
     }
 
-    fun play(cue:GlassCue) {
+    fun echo(tone:Int) = playWithRate(GlassCue.ECHO,1f+tone.coerceIn(0,6)*.075f)
+    fun play(cue:GlassCue) = playWithRate(cue,1f)
+    private fun playWithRate(cue:GlassCue,rate:Float) {
         if(closed || !enabled || !active || mutedBySystem) return
         val id=effects[cue.ordinal]
         if(id !in ready || (!canPlay && !focus(Focus.CUE))) return
-        pool.play(id,.42f,.42f,1,0,1f)
+        pool.play(id,.42f,.42f,1,0,rate)
         if(kind==Focus.CUE) {
             handler.removeCallbacks(releaseCueFocus)
             handler.postDelayed(releaseCueFocus,400)

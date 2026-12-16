@@ -4,7 +4,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.roundToInt
 
-enum class GlassCue(val frames:Int) { STONE(3528), LUMEN(7497), PLACE(4410) }
+enum class GlassCue(val frames:Int) { STONE(3528), LUMEN(7497), PLACE(4410), ECHO(6615) }
 
 /** Original, deterministic 22.05 kHz mono PCM. No sample or codec dependency. */
 object ChimeSynthesis {
@@ -20,6 +20,7 @@ object ChimeSynthesis {
                 GlassCue.STONE -> .38*wave(t,118.0,46.0)+.18*wave(t,417.0,94.0)+.10*wave(t,761.0,105.0)
                 GlassCue.LUMEN -> .23*wave(t,523.25,10.0)+.13*wave(t,783.99,17.0)+.09*wave(t,1046.50,23.0)
                 GlassCue.PLACE -> .31*wave(t,174.0,32.0)+.14*wave(t,261.0,54.0)+.07*wave(t,367.0,72.0)
+                GlassCue.ECHO -> .22*wave(t,293.66,12.0)+.11*wave(t,587.33,18.0)+.05*wave(t,880.0,25.0)
             }
             32767*e*sound
         }

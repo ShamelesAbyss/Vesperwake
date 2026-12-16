@@ -19,6 +19,7 @@ fun checkAudio() {
         check(peak in 301..22_999)
         wav
     }
-    check(waveforms.map { java.util.zip.CRC32().apply { update(it) }.value }.distinct().size==3)
-    println("Glass Dusk cues: 3 distinct deterministic WAVs, bounded peaks and zero endpoints")
+    check(waveforms.map { java.util.zip.CRC32().apply { update(it) }.value }.distinct().size==GlassCue.entries.size)
+    println("Glass Dusk cues: four distinct deterministic WAVs, bounded peaks and zero endpoints")
 }
+
