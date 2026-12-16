@@ -13,8 +13,9 @@ object BeaconBearing {
     class Observation internal constructor(val hint:Hint,internal val owner:Sandbox,internal val observerX:Int,
         internal val observerY:Int,internal val sourceX:Int,internal val sourceY:Int,internal val tick:Long,
         internal val epoch:Long)
-    fun sample(world:Sandbox):Hint? = around(floor(world.x).toInt(),floor(world.y).toInt(),world::isPlacedLumen)
+    fun sample(world:Sandbox):Hint? = if(!world.hasInstalledLumen) null else around(floor(world.x).toInt(),floor(world.y).toInt(),world::isPlacedLumen)
     fun observe(world:Sandbox):Observation? {
+        if(!world.hasInstalledLumen) return null
         val x=floor(world.x).toInt(); val y=floor(world.y).toInt()
         return winner(x,y,world::isPlacedLumen){ hint,sx,sy -> Observation(hint,world,x,y,sx,sy,world.clockTicks,world.terrainEpoch) }
     }

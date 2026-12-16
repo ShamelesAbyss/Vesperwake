@@ -133,3 +133,10 @@ Home Tone is the procedural sound cue reserved for the completed return. The
 0.44-second calibrated WAV has quiet endpoints and a lower measured sample
 peak than the lamp placement chime. It uses the existing sound and haptic
 controls. The local waveform test is not a playback measurement.
+
+Before an expedition has any installed lamps, dusk moth sightings and beacon
+queries skip their spatial searches. This uses the original installed-lamp
+count, reconstructed from canonical terrain on v1–v3 load. Natural ore cannot
+open the path. The unoptimized empty dusk scan used 221 membership checks;
+two-lamp placement, both removals and cold save reload give the same sightings
+and bearing as the full scans. No device-frame claim is implied.

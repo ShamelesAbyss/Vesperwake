@@ -139,6 +139,7 @@ class Sandbox(val seed: Long) {
     }
     var terrainEpoch = 0L; private set
     private var lampCount=0
+    internal val hasInstalledLumen:Boolean get()=lampCount>0
     /** Use current inventory and saved installed edits, not the order a tutorial was clicked. */
     fun currentSurveyStep():SurveyStep = when {
         lampCount>0 -> SurveyStep.DONE

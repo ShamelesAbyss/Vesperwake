@@ -10,7 +10,7 @@ object MirrorMoths {
     private val dx=intArrayOf(-1,0,1,1,1,0,-1,-1)
     private val dy=intArrayOf(-1,-1,-1,0,1,1,1,0)
     private data class Qualified(val sighting:MirrorMoth,val squared:Int)
-    fun nearby(w:Sandbox):List<MirrorMoth> = sample(w.seed,w.clockTicks,w.dayPhase,
+    fun nearby(w:Sandbox):List<MirrorMoth> = if(!w.hasInstalledLumen) emptyList() else sample(w.seed,w.clockTicks,w.dayPhase,
         floor(w.x).toInt(),floor(w.y).toInt(),w::weatherAt,w::isPlacedLumen,w::tile)
 
     internal fun sample(seed:Long,tick:Long,phase:Double,px:Int,py:Int,weather:(Int)->Weather,

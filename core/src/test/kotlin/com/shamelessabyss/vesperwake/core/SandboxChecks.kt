@@ -82,6 +82,7 @@ fun main() {
     checkThermalSessionReplay()
     checkFieldLandmarks()
     checkMirrorMoths()
+    checkInstalledLampFastPath()
     checkMothHabitatPriority()
     checkCaveStrata()
     checkCavePixelGeometry()

@@ -25,3 +25,17 @@ snapshot before reporting success. If the document provider errors, times out,
 or the activity is replaced, the original remains intact, but the destination
 may retain an empty, incomplete or unverified file. The game does not remove that file
 automatically. Import from the picker is not yet exposed in the app.
+
+
+### Android qualification still required
+
+Use only a disposable device and synthetic expeditions. Export one reviewed
+primary snapshot through the real system picker to a uniquely named local
+document. Reopen it and verify the original seed, source bytes and envelope
+integrity independently. Repeat for cancel, bad results, a nonempty target and
+failed or delayed provider readback. The UI must leave all original slots
+alone apart from ordinary lifecycle autosave, recover from a blocked provider,
+and never display a late success after Stop. Do not replace a user's file
+to test the provider. The `portableDocumentContract` instrumentation is
+intentionally narrower, testing admission and the process lease without I/O;
+host `:core:check` exercises non-destructive file writing on synthetic files.
