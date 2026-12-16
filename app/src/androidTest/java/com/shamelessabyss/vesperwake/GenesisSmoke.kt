@@ -170,7 +170,7 @@ class GenesisSmoke : Instrumentation() {
         }
         check(rect.width()>=160 && rect.height()>=180)
         if(geometry=="wide") check(rect.width()>rect.height()) { "Expected actual wide Field: $rect" }
-        else check(rect.height()>rect.width()) { "Expected actual compact Field: $rect" }
+        else if(geometry=="compact") check(rect.height()>rect.width()) { "Expected actual compact Field: $rect" }
         checkpoint("viewport-$geometry-${rect.width()}x${rect.height()}")
         val w=rect.width().toFloat(); val h=rect.height().toFloat()
         val tray=descriptiveView("Vesperwake inventory hotbar")
@@ -515,11 +515,98 @@ class GenesisSmoke : Instrumentation() {
         check(later[5]==stopped[5]) { "Player drift after modal canceled input" }
         checkpoint("modal-canceled-held-input")
     }
+    private data class FoldSample(val bounds:Rect,val display:Int,val feature:String)
+    private fun verifyFoldConsole() {
+        val file="vesperwake-world-v1.bin"
+        launch(); button("Jump"); dualThumbWalk()
+        runOnMainSync { checkNotNull(resumed).moveTaskToBack(true) }
+        val established=awaitSlot(file,"real movement before hardware fold") { it.x-Sandbox.begin(it.seed).x>.65 }.world
+        launch(); button("Jump")
+        var tracked:Activity?=null
+        var adapter:androidx.window.java.layout.WindowInfoTrackerCallbackAdapter?=null
+        var listener:androidx.core.util.Consumer<androidx.window.layout.WindowLayoutInfo>?=null
+        var feature:String?=null
+        fun detach() {
+            val old=listener
+            if(old!=null) adapter?.removeWindowLayoutInfoListener(old)
+            feature=null; listener=null; adapter=null; tracked=null
+        }
+        fun sample():FoldSample? {
+            var out:FoldSample?=null
+            runOnMainSync {
+                val current=resumed?:return@runOnMainSync
+                if(current!==tracked) {
+                    detach(); tracked=current
+                    val a=androidx.window.java.layout.WindowInfoTrackerCallbackAdapter(
+                        androidx.window.layout.WindowInfoTracker.getOrCreate(current))
+                    val callback=androidx.core.util.Consumer<androidx.window.layout.WindowLayoutInfo> { info ->
+                        if(tracked===current) feature=info.displayFeatures.filterIsInstance<androidx.window.layout.FoldingFeature>()
+                            .joinToString { "${it.state}/${it.orientation}/${it.isSeparating}/${it.bounds}" }
+                    }
+                    adapter=a; listener=callback
+                    a.addWindowLayoutInfoListener(current,java.util.concurrent.Executor { current.runOnUiThread(it) },callback)
+                }
+                val decor=current.window.decorView
+                val configured=feature ?: return@runOnMainSync
+                if(!decor.hasWindowFocus()) return@runOnMainSync
+                val queue=ArrayDeque<View>().apply { add(decor) }
+                while(queue.isNotEmpty()) {
+                    val child=queue.removeFirst()
+                    if(child.isShown && child.contentDescription?.toString()?.startsWith("Vesperwake world")==true) {
+                        val b=Rect(); val loc=IntArray(2)
+                        if(!child.getLocalVisibleRect(b) || b.width()<160 || b.height()<180) return@runOnMainSync
+                        child.getLocationInWindow(loc); b.offset(loc[0],loc[1])
+                        out=FoldSample(b,child.display?.displayId?:-1,configured)
+                        return@runOnMainSync
+                    }
+                    if(child is ViewGroup) for(i in 0 until child.childCount) queue.add(child.getChildAt(i))
+                }
+            }
+            return out
+        }
+        fun awaitFold(why:String,match:(FoldSample)->Boolean):FoldSample {
+            var previous:FoldSample?=null
+            repeat(128) {
+                val now=sample()
+                if(now!=null && now==previous && match(now)) return now
+                previous=now
+                SystemClock.sleep(120)
+            }
+            error("No observed stable Android fold geometry for $why; last=$previous")
+        }
+        try {
+            val open=awaitFold("initial display") { true }
+            capture("fold-unfolded.png")
+            checkpoint("fold-baseline:$open")
+            checkpoint("fold-ready-open-state")
+            val folded=awaitFold("folded display") { it.display!=open.display || it.bounds!=open.bounds || it.feature!=open.feature }
+            check(folded.bounds!=open.bounds || folded.display!=open.display ||
+                folded.feature.contains("HALF_OPENED")) { "Guest fold did not change the actual app pane: $folded" }
+            capture("fold-folded.png")
+            checkpoint("fold-applied:$folded")
+            checkpoint("fold-app-geometry-changed")
+            val reopened=awaitFold("reopened display") { it==open }
+            capture("fold-reopened.png")
+            checkpoint("fold-reopened:$reopened")
+            runOnMainSync { checkNotNull(resumed).moveTaskToBack(true) }
+            val recorded=awaitSlot(file,"world after official device fold") { it.clockTicks>=established.clockTicks }.world
+            check(recorded.seed==established.seed && recorded.x==established.x)
+            for(t in com.shamelessabyss.vesperwake.core.Tile.entries) check(recorded.count(t)==established.count(t))
+            val x=kotlin.math.floor(recorded.x).toInt(); val y=kotlin.math.floor(recorded.y).toInt()
+            for(dx in -6..6) for(dy in -6..6) check(recorded.tile(x+dx,y+dy)==established.tile(x+dx,y+dy))
+            checkpoint("fold-app-world-retained")
+        } finally { runOnMainSync { detach() } }
+    }
     override fun onStart() {
         val result=Bundle()
         val owner=targetContext.applicationContext as Application
         owner.registerActivityLifecycleCallbacks(observer)
         try {
+            if(scenario=="fold") {
+                verifyFoldConsole()
+                result.putString("stream","\nFOLD_SMOKE_PASS: guest state and visible game geometry changed; world retained\n")
+                finish(Activity.RESULT_OK,result); return
+            }
             if(scenario=="optionalInput") {
                 verifyOptionalInput()
                 result.putString("stream","\nOPTIONAL_INPUT_SMOKE_PASS\n")

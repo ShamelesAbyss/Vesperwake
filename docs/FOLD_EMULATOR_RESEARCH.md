@@ -1,0 +1,3 @@
+# Fold posture experiment
+
+This separate hosted research lane requests official emulator console fold and unfold transitions on the emulator's installed Pixel Fold profile. It does not change window size to simulate a hinge and never commands a physical device. The shell requires a changed guest DeviceState and a round trip back to the original state. The instrumented game independently observes layout/display, and may distinguish a geometry change from a separating hinge feature. It verifies the same seed, player position, nearby terrain and inventory after reopening. Unexpected profile behavior or missing capabilities fail with evidence; they are not a qualifying pass. Any success is emulator-only, not physical Pixel, Tensor, or Bluetooth validation.
