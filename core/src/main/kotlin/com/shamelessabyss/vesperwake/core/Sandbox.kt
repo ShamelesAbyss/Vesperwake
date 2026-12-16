@@ -319,6 +319,15 @@ class Sandbox(val seed: Long) {
         Tile.STONE -> if(ownsMossboundPick) 7 else 15
         Tile.LUMEN -> if(ownsMossboundPick) 10 else 22
     }
+    /** Draw only the work belonging to the current reachable tile, not the previous reticle. */
+    fun miningFractionAt(tx:Int,ty:Int):Float {
+        if(miningProgress<=0 || tx!=miningX || ty!=miningY ||
+            lastMiningTick<clockTicks-1L || !reachable(tx,ty)) return 0f
+        val now=tile(tx,ty)
+        if(now!=miningTile) return 0f
+        val needed=requiredMiningTicks(now)
+        return if(needed>0) (miningProgress.toFloat()/needed).coerceIn(0f,1f) else 0f
+    }
     fun workMine(x:Int,y:Int):MineResult {
         if(!reachable(x,y)) { cancelMining(); return MineResult.REJECTED }
         val t=tile(x,y)

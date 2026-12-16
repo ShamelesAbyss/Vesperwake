@@ -1648,7 +1648,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             targeted(aimed,g.x,g.y,false,g::tile)?.let { cell ->
                 BuildPreview(selected,cell,g.placementCheck(cell.x,cell.y,selected),previewGeneration)
             } else null
-        val required=if(dig==null) 0 else g.requiredMiningTicks(g.tile(dig.x,dig.y))
+        val miningFraction=dig?.let { g.miningFractionAt(it.x,it.y) } ?: 0f
         val stock=Stock(g.count(Tile.EARTH),g.count(Tile.MOSS),g.count(Tile.STONE),g.count(Tile.LUMEN),g.ownsMossboundPick)
         if(stock!=publishedStock) { publishedStock=stock; post { inventoryChanged(stock) } }
         val phase=g.dayPhase; val weather=g.weatherAt(sx)
@@ -1664,7 +1664,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         if(commit!=null && (!canShowBuildCommit(commit.edit) || g.clockTicks>=commit.expiresAt))
             buildCommitNotice=null
         latest = Frame(a,left,top,rasterEpoch,terrainRaster,raster,rasterIndex,oreAppearance,wetLampTiles,x0,y0,g.x,g.y,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,phase,weather,animals,reach,g.ownsMossboundPick,dig,building,buildCommitNotice,
-            if(required>0) g.miningProgress.toFloat()/required else 0f,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,g.currentSurveyStep(),selected,trailSnapshot,refreshTrailSurvey(g).route,surveyLine,camps,echoMark,camera,landmark,moths,strataWindow.sample(g,left,a.cols),twoLights.page,mineNotice,mineFocus,seamFace,bellBelow.view.takeIf { bellBelow.active || g.clockTicks<bellNoticeUntil },wisps.list(),holdPreview)
+            miningFraction,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,g.currentSurveyStep(),selected,trailSnapshot,refreshTrailSurvey(g).route,surveyLine,camps,echoMark,camera,landmark,moths,strataWindow.sample(g,left,a.cols),twoLights.page,mineNotice,mineFocus,seamFace,bellBelow.view.takeIf { bellBelow.active || g.clockTicks<bellNoticeUntil },wisps.list(),holdPreview)
     }
     fun applyProfile(profile:ControlProfile) {
         controlProfile=profile.normalized()

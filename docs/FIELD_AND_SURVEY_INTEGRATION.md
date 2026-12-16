@@ -42,3 +42,5 @@ The held direction is temporary; changing tools, starting a new aim, opening a m
 The seed-six worker regression verifies that the first ready ray is on jump tick four, and an intervening terrain change causes rejection without Earth being spent. The opt-in instrumentation `heldBuildCore` executes the same worker fixture. It does not exercise long-press or multitouch routing; those, TalkBack, and physical folding still require device tests.
 
 A **trail camp** uses one Moss and one Stone and needs two *naturally open*, supported tiles. Ordinary blocks may still be placed in suitable space you dug out, but that does not make those blocks a camp. Site refusals now distinguish reach, stock, occupation, excavation, footing, player overlap, and terrain edit capacity. Refusal does not spend materials or change the save.
+
+The mining indicator belongs to the exact block receiving work. If you shift from a partly mined Stone block to untouched Earth, the Earth indicator begins empty and advances only after its own mining ticks. This changes feedback, not mining costs or behavior.

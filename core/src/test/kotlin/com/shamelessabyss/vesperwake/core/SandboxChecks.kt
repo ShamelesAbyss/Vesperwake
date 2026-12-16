@@ -36,6 +36,7 @@ fun main() {
     checkWorkshopCue()
     checkLampSettle()
     checkMining()
+    checkMiningFractionAt()
     checkLantern()
     checkLumenWisps()
     checkEarnedWispRoute()
