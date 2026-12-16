@@ -314,6 +314,7 @@ class MainActivity : Activity() {
                 MotionEvent.ACTION_DOWN -> {
                     button.isPressed=true
                     field.guard.set(1)
+                    if(BuildConfig.DEBUG) android.util.Log.i("VesperInputProof","native Guard touch down")
                 }
                 MotionEvent.ACTION_MOVE -> if(event.x !in 0f..button.width.toFloat() || event.y !in 0f..button.height.toFloat())
                     button.isPressed=false
@@ -794,7 +795,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         }
                     } else "Rest needs a nearby camp, safe footing and no immediate danger"
                 }
-                post { announceForAccessibility(result); Toast.makeText(context,result,Toast.LENGTH_SHORT).show() }
+                val fieldFeedbackOnly=request.action==CampAction.BELL && bellBelow.active
+                post {
+                    announceForAccessibility(result)
+                    if(!fieldFeedbackOnly) Toast.makeText(context,result,Toast.LENGTH_SHORT).show()
+                }
             }
             if(echoRequest.getAndSet(0)!=0 && !encounter.isExhausted) {
                 val result=echo.pulse(g)

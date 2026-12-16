@@ -9,3 +9,5 @@ The journal adds at most one concise contextual page with accurate controls. And
 A complete host replay from natural seed 8 took 435 fixed ticks: eight actual aim-directed extractions, earned lamp, three timed guards, no Focus lost. It did not relocate the avatar or inject inventory. This is not a touchscreen replay or evidence that this cave has a universal exit.
 
 The first native runtime fixture saw the warning and issued a Guard touch, but a 10-tick window plus release-trigger timing yielded a missed pulse under the emulator. Standard play now gives a 20-tick telegraph window and fires Guard on touch-down. Accessibility activation remains available via the native button click. The same actual-tap harness is still required; model timing is not substituted for device input.
+
+A successful awakening uses the actual HUD warning, rather than placing a long system toast over the toolbar during the first guard window.
