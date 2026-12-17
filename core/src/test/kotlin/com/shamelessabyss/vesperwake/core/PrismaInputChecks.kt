@@ -112,10 +112,18 @@ private fun checkAutomaticStickMining() {
     input.setMineHeld(false)
     check(!input.snapshot().mineRequested)
     input.armMining(true,automatic=true)
-    check(input.snapshot().mineRequested)
+    check(!input.snapshot().mineRequested) { "Enabling automatic mode under a held deflection must not mine" }
+    repeat(3) { input.armMining(true,automatic=true); check(!input.snapshot().mineRequested) }
     check(input.move(2,334.0,226.0))
     check(!input.snapshot().aimActive && !input.snapshot().mineRequested) { "Neutralizing aim must immediately stop automatic mining" }
-    check(input.move(2,380.0,226.0) && input.up(2))
+    check(input.move(2,380.0,226.0) && input.snapshot().mineRequested)
+    input.armMining(false,automatic=true)
+    input.armMining(true,automatic=true)
+    check(input.snapshot().aimActive && !input.snapshot().mineRequested) { "Build-to-Mine needs neutral or a new aim gesture" }
+    check(input.move(2,390.0,226.0) && !input.snapshot().mineRequested) { "Further deflection must not bypass the fence" }
+    check(input.up(2) && input.down(2,334.0,226.0) && input.move(2,380.0,226.0))
+    check(input.snapshot().mineRequested) { "A released and replanted aim gesture may mine" }
+    check(input.up(2))
     check(!input.snapshot().mineRequested && input.snapshot().moveStick!=null)
     input.cancel()
     check(input.down(2,334.0,226.0) && input.move(2,380.0,226.0))

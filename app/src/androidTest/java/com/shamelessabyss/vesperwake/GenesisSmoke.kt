@@ -613,7 +613,6 @@ class GenesisSmoke : Instrumentation() {
             .getBoolean("cues_enabled",true))
         launch(); button("Craft"); button("Guard"); button("Pause")
         val proof=java.util.concurrent.atomic.AtomicReference<DrawnPrisma>()
-        fun attach() = runOnMainSync { descriptiveView("Vesperwake world").setTag(R.id.vesper_prisma_proof,proof) }
         // Resolve the View outside runOnMainSync: descriptiveView itself calls main.
         val firstField=descriptiveView("Vesperwake world")
         runOnMainSync {
@@ -653,6 +652,17 @@ class GenesisSmoke : Instrumentation() {
             val neutral=await("neutral aim contact") { it.tick>=initial.tick+12 }
             check(neutral.moss==0 && neutral.earth==0 && neutral.lumen==0)
             requireRendered("touch alone has no action") { it[7]==0.0 && it[8]==0.0 }
+            val earth=descriptiveView("Earth,")
+            runOnMainSync { check(earth.performClick()) }
+            touch.move(5 to (aimX to y+radius))
+            requireRendered("deflected build mode never automatically spends") { it[7]==1.0 && it[8]==0.0 }
+            val mine=descriptiveView("Mossbound pick,")
+            runOnMainSync { check(mine.performClick()) }
+            requireRendered("selecting Mine under held aim stays fenced") { it[7]==1.0 && it[8]==0.0 }
+            val fenced=await("held Mine transition for twelve ticks") { it.tick>=neutral.tick+12 }
+            check(fenced.moss==0 && fenced.earth==0 && fenced.lumen==0)
+            touch.move(5 to (aimX to y))
+            requireRendered("neutral rearms automatic Mine") { it[7]==0.0 && it[8]==0.0 }
             touch.move(5 to (aimX to y+radius))
             requireRendered("default deflection automatically mines") { it[7]==1.0 && it[8]==1.0 }
             await("real earned lumen and soil") { it.moss>=1 && it.earth>=4 && it.lumen>=1 }
@@ -870,7 +880,7 @@ class GenesisSmoke : Instrumentation() {
             checkpoint("launch-request")
             launch()
             checkpoint("activity-resumed")
-            button("Jump"); descriptiveView("Pick,"); button("Use")
+            button("Jump"); descriptiveView("Mossbound pick,"); button("Use")
             descriptiveView("Earth, 0 available"); descriptiveView("Lumen, 0 available")
             checkpoint("controls-visible")
             dualThumbWalk()

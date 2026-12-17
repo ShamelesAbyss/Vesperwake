@@ -498,6 +498,22 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     var actionVisibility:((Boolean,Boolean)->Unit)?=null
     fun refreshActions() {
         actionVisibility?.invoke(mode!=Tile.AIR || armedCamp!=null || !controlProfile.autoMine,!controlProfile.stickJump)
+        updateSpokenControls()
+    }
+    private fun controlsHint():String {
+        val movement=if(controlProfile.stickJump) "Lift the move stick to jump." else "Move with the left stick; press Jump to jump."
+        val action=when {
+            armedCamp!=null -> "Aim at the camp target and press Use."
+            mode!=Tile.AIR -> "Build ${mode.name.lowercase()}: aim, then press Use to place."
+            controlProfile.autoMine -> "Deflect the aim stick to mine; return to neutral after selecting Mine."
+            else -> "Aim with the right stick and hold Use to mine."
+        }
+        return "$movement $action"+(if(controlProfile.autoHop) " Held movement enables auto-hop." else "")
+    }
+    private fun updateSpokenControls() {
+        contentDescription="Vesperwake world. "+controlsHint()+
+            (if(mobile.moveAxis!=0.0) " Move active." else "")+
+            (if(mobile.aimActive) " Aim active." else "")
     }
     private var dockTop=-1
     private var holdForAccessibility=false
@@ -965,7 +981,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         controlsGeneration++
         edits.clear(); campRequests.clear(); armedCamp=null; walk.set(0); nudge.set(0); jump.set(0); guard.set(0)
         mining.set(null); mineTap.set(null)
-        contentDescription="Vesperwake world. Move and aim with floating thumb controls, and hold Use to mine."
+        refreshActions()
     }
     override fun onWindowFocusChanged(hasFocus:Boolean) {
         super.onWindowFocusChanged(hasFocus)
@@ -1309,7 +1325,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             if(p.progress>0) c.drawRect(x+2,y+u-5*scale,x+2+(u-4)*p.progress,y+u-2*scale,paint)
         }
         paint.color=0xfff9eafa.toInt(); paint.textSize=14*scale
-        val modeLabel = when(mode) { Tile.AIR -> if(controlProfile.autoMine) "Aim to mine" else "Aim + Use to mine"; Tile.LUMEN -> "Build light · tap ⊕"; Tile.STONE -> "Build stone · tap ⊕"; else -> "Build ${mode.name.lowercase()} · tap ⊕" }
+        val modeLabel = if(armedCamp!=null) "Camp action · aim + Use" else when(mode) { Tile.AIR -> if(controlProfile.autoMine) "Aim to mine" else "Aim + Use to mine"; Tile.LUMEN -> "Build light · tap ⊕"; Tile.STONE -> "Build stone · tap ⊕"; else -> "Build ${mode.name.lowercase()} · tap ⊕" }
         val badgeRight=minOf(250*scale,(width-164*scale).coerceAtLeast(75*scale))
         paint.color=0xd51b152c.toInt()
         c.drawRoundRect(8*scale,8*scale,badgeRight,62*scale,10*scale,10*scale,paint)
@@ -1327,8 +1343,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             else -> ""
         }
         val hint=p.saveNotice ?: p.mineNotice ?: warningText.takeIf { it.isNotEmpty() }
-            ?: if(mode!=Tile.AIR || !controlProfile.autoMine) modeLabel
-            else if(p.clockTicks<240) "Left: lift to jump · Right: aim to mine" else null
+            ?: if(mode!=Tile.AIR || armedCamp!=null || !controlProfile.autoMine) modeLabel
+            else if(p.clockTicks<240) "Left: ${if(controlProfile.stickJump) "lift to jump" else "move + Jump"} · Right: aim to mine" else null
         if(hint!=null) {
             paint.color=0xffebd9f3.toInt(); paint.textSize=11*scale
             c.drawText(hint,12*scale,(if(dockTop>0) dockTop.toFloat() else height-56*scale)-12*scale,paint)
@@ -1379,9 +1395,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val used=hud.handle(event)
         mobile=hud.intent
         if(prior.aimActive!=mobile.aimActive || (prior.moveAxis!=0.0)!=(mobile.moveAxis!=0.0)) {
-            contentDescription="Vesperwake world. Lift the move stick to jump; deflect the aim stick to mine."+
-                (if(mobile.moveAxis!=0.0) " Move active." else "")+
-                (if(mobile.aimActive) " Aim active." else "")
+            updateSpokenControls()
         }
         invalidate()
         return used

@@ -23,6 +23,7 @@ class MobileInput {
     private var thumbTop=.58; private var thumbSide=.42
     private var dead=DEAD_ZONE; private var sensitivity=1.0; private var fixed=false
     private var armed=false; private var automaticMining=false; private var mineHeld=false; private var pinchBase=0.0
+    private var automaticReady=true
 
     fun configure(width:Double,height:Double,radius:Double,mirrored:Boolean=false,
         thumbTopFraction:Double=.58,thumbSideFraction:Double=.42,deadZone:Double=DEAD_ZONE,gain:Double=1.0,fixed:Boolean=false) {
@@ -37,7 +38,11 @@ class MobileInput {
 
     /** Only Mine mode may arm this reducer. Legacy callers retain explicit hold-to-mine. */
     fun armMining(enabled:Boolean,automatic:Boolean=false) {
-        armed=enabled; automaticMining=enabled && automatic
+        val nextAutomatic=enabled && automatic
+        if(nextAutomatic && !automaticMining) {
+            automaticReady=contacts.values.none { it.role==Role.AIM && hypot(it.x-it.ox,it.y-it.oy)>reach*dead }
+        }
+        armed=enabled; automaticMining=nextAutomatic
         if(!enabled) mineHeld=false
     }
     fun setMineHeld(held:Boolean) { mineHeld=held && armed }
@@ -70,16 +75,17 @@ class MobileInput {
         val c=contacts[id] ?: return false
         if(!finite(x,y)) return false
         c.x=x.coerceIn(-width,2*width); c.y=y.coerceIn(-height,2*height)
+        if(c.role==Role.AIM && hypot(c.x-c.ox,c.y-c.oy)<=reach*dead) automaticReady=true
         if(c.role==Role.SPARE && pinchBase<=1.0) pinchBase=spareDistance()
         return true
     }
     fun up(id:Int):Boolean {
         val role=contacts.remove(id)?.role ?: return false
         if(role==Role.SPARE) pinchBase=spareDistance()
-        if(role==Role.AIM) mineHeld=false
+        if(role==Role.AIM) { mineHeld=false; automaticReady=true }
         return true
     }
-    fun cancel() { contacts.clear(); pinchBase=0.0; armed=false; automaticMining=false; mineHeld=false }
+    fun cancel() { contacts.clear(); pinchBase=0.0; armed=false; automaticMining=false; mineHeld=false; automaticReady=true }
     private fun finite(x:Double,y:Double)=x.isFinite() && y.isFinite()
     private fun spareDistance():Double {
         var p:Contact?=null
@@ -112,7 +118,7 @@ class MobileInput {
             }
         }
         val pinch=if(pinchBase>1.0) (spareDistance()/pinchBase).coerceIn(.7,1.6) else 1.0
-        return MobileIntent(move,ax,ay,active,active&&armed&&(mineHeld || (automaticMining && autoMine)),
+        return MobileIntent(move,ax,ay,active,active&&armed&&(mineHeld || (automaticMining && automaticReady && autoMine)),
             pinch,motion,aim,vertical)
-    }
+        }
 }
