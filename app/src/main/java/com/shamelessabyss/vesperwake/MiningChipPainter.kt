@@ -3,6 +3,8 @@ package com.shamelessabyss.vesperwake
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
+import com.shamelessabyss.vesperwake.core.MiningChipEffect
+import com.shamelessabyss.vesperwake.core.MiningChipProfile
 import com.shamelessabyss.vesperwake.core.Tile
 
 /** Groundspark is display-only. The caller supplies elapsed ticks and the committed cell. */
@@ -17,6 +19,7 @@ internal class MiningChipPainter {
         // Guard intermediate coordinates before resetting any graphics state.
         if (!(x - tilePx).isFinite() || !(y - tilePx).isFinite() ||
             !(x + 2f * tilePx).isFinite() || !(y + 2f * tilePx).isFinite()) return
+        val profile = MiningChipEffect.profile(material) ?: return
         val color = when (material) {
             Tile.MOSS -> 0xff9eb685.toInt()
             Tile.EARTH -> 0xffc99a79.toInt()
@@ -27,31 +30,59 @@ internal class MiningChipPainter {
         val time = age / 16f
         val fade = 1f - time
         var state = salt xor 0x54a26df5
-        for (index in 0 until limit.coerceAtMost(6)) {
-            // Schedule positions, not visibility, from the deterministic cell salt.
+        val count = limit.coerceAtMost(profile.particleCount)
+        for (index in 0 until count) {
+            // Advance every stable particle slot even while a material's cadence delays it.
             state = state * 1664525 + 1013904223
             val seed = state ushr 8
-            val offsetX = ((seed and 31) - 15f) / 100f
-            val offsetY = ((seed ushr 5 and 31) - 15f) / 125f
-            val direction = if (index and 1 == 0) -1f else 1f
-            val speed = .24f + (seed ushr 10 and 15) / 40f
-            val lift = .82f + (seed ushr 14 and 15) / 37.5f
-            val rx = (.102f - (seed ushr 18 and 7) * .005f) * (1f - time * .37f)
-            val ry = rx * .72f
-            val cx = x + tilePx * (.5f + offsetX + direction * time * speed)
-            val cy = y + tilePx * (.52f + offsetY - time * (lift - .96f * time))
+            if (!profile.isActive(index, age)) continue
+            val randomX = (seed and 0xffff) / 65535f
+            val randomY = (seed ushr 8 and 0xffff) / 65535f
+            val cx = x + tilePx * (.5f + profile.offsetX(index, randomX, time))
+            val cy = y + tilePx * (.52f + profile.offsetY(index, randomY, time))
+            val w = tilePx * profile.width(index, randomX, time)
+            val h = w * profile.heightRatio
             fill.color = color
             fill.alpha = ((211 - index * 12) * fade * fade).toInt()
-            val w = tilePx * rx
-            val h = tilePx * ry
-            // Irregular, compact splinter: no ray, bloom, shadow or light contribution.
-            chip.rewind()
-            chip.moveTo(cx - w, cy + h * .45f)
-            chip.lineTo(cx - w * .28f, cy - h)
-            chip.lineTo(cx + w, cy - h * .24f)
-            chip.lineTo(cx + w * .48f, cy + h)
-            chip.close()
+            drawShape(profile.shape, cx, cy, w, h)
             canvas.drawPath(chip, fill)
         }
+    }
+
+    private fun drawShape(shape: MiningChipProfile.Shape, cx: Float, cy: Float, w: Float, h: Float) {
+        chip.rewind()
+        when (shape) {
+            MiningChipProfile.Shape.EARTH -> {
+                chip.moveTo(cx - w, cy - h * .28f)
+                chip.lineTo(cx - w * .22f, cy - h)
+                chip.lineTo(cx + w * .78f, cy - h * .62f)
+                chip.lineTo(cx + w, cy + h * .18f)
+                chip.lineTo(cx + w * .42f, cy + h)
+                chip.lineTo(cx - w * .72f, cy + h * .68f)
+            }
+            MiningChipProfile.Shape.MOSS -> {
+                chip.moveTo(cx - w, cy)
+                chip.cubicTo(cx - w * .5f, cy - h, cx + w * .42f, cy - h * .9f, cx + w, cy)
+                chip.cubicTo(cx + w * .42f, cy + h * .9f, cx - w * .5f, cy + h, cx - w, cy)
+            }
+            MiningChipProfile.Shape.STONE -> {
+                chip.moveTo(cx - w, cy + h * .54f)
+                chip.lineTo(cx - w * .38f, cy - h * .78f)
+                chip.lineTo(cx + w * .08f, cy - h * .25f)
+                chip.lineTo(cx + w, cy - h)
+                chip.lineTo(cx + w * .58f, cy + h)
+            }
+            MiningChipProfile.Shape.LUMEN -> {
+                chip.moveTo(cx, cy - h)
+                chip.lineTo(cx + w * .27f, cy - h * .28f)
+                chip.lineTo(cx + w, cy)
+                chip.lineTo(cx + w * .27f, cy + h * .28f)
+                chip.lineTo(cx, cy + h)
+                chip.lineTo(cx - w * .27f, cy + h * .28f)
+                chip.lineTo(cx - w, cy)
+                chip.lineTo(cx - w * .27f, cy - h * .28f)
+            }
+        }
+        chip.close()
     }
 }
