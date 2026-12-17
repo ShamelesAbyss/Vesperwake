@@ -13,7 +13,7 @@ fun checkMobileInput() {
     input.up(1)
     check(input.down(8,60.0,222.0) && input.down(2,334.0,226.0))
     val idle=input.snapshot()
-    check(idle.moveAxis==0.0 && idle.moveStick?.originX==60.0 && idle.aimStick?.originY==226.0 && !idle.aimActive)
+    check(idle.moveAxis==0.0 && idle.moveStick?.originX==60.0 && idle.aimStick?.originY==226.0 && !idle.aimActive && !idle.mineRequested)
     check(!input.down(8,100.0,250.0) && !input.down(11,90.0,240.0))
     input.move(8,68.5,222.0); check(input.snapshot().moveAxis==0.0)
     input.move(8,85.0,222.0); input.move(2,320.0,205.0)
@@ -47,7 +47,8 @@ fun checkMobileInput() {
 
     val unusual=ControlProfile(sizeDp=0,opacity=200,deadZonePercent=2,sensitivity=800,activationStart=-1,activationWidth=100).normalized()
     check(unusual.sizeDp==34 && unusual.opacity==100 && unusual.deadZonePercent==5 && unusual.sensitivity==175)
-    check(unusual.activationStart==42 && unusual.activationWidth==48 && !unusual.pinch && !unusual.autoMine && !unusual.autoHop)
+    check(unusual.activationStart==42 && unusual.activationWidth==48 && !unusual.pinch && unusual.autoMine && !unusual.autoHop)
+    check(ControlProfile().autoMine && !ControlProfile(autoMine=false).autoMine)
     input.configure(400.0,300.0,50.0,fixed=true)
     val anchor=checkNotNull(input.snapshot().moveStick)
     check(input.snapshot().moveAxis==0.0 && !input.snapshot().aimActive)

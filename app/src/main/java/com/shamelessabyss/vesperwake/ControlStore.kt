@@ -21,7 +21,7 @@ internal class ControlStore(context:Context) {
             deadZonePercent=data.getInt("dead_zone",18),sensitivity=data.getInt("sensitivity",100),
             activationStart=data.getInt("activation_start",61),activationWidth=data.getInt("activation_width",42),
             fixed=data.getBoolean("fixed",false),mirrored=data.getBoolean("mirrored",false),
-            pinch=data.getBoolean("pinch",ControlProfile().pinch),autoMine=data.getBoolean("auto_mine",false),
+            pinch=data.getBoolean("pinch",ControlProfile().pinch),autoMine=data.getBoolean("auto_mine",ControlProfile().autoMine),
             haptics=data.getBoolean("haptics",true),autoHop=data.getBoolean("auto_hop",false),
             immersive=data.getBoolean("immersive",false),compactLandscape=data.getBoolean("landscape",false),cameraPeek=data.getBoolean("camera_peek",false),
             holdBuildAim=data.getBoolean("hold_build_aim",false),
@@ -70,7 +70,7 @@ internal class ControlsEditor(context:Context,start:ControlProfile) {
         check("Left-handed layout",profile.mirrored) { profile=profile.copy(mirrored=it) }
         check("Pinch to zoom",profile.pinch) { profile=profile.copy(pinch=it) }
         check("Upper screen camera peek",profile.cameraPeek) { profile=profile.copy(cameraPeek=it) }
-        check("Auto-mine while aiming in Mine mode",profile.autoMine) { profile=profile.copy(autoMine=it) }
+        check("Auto-mine on right-stick deflection in Mine mode",profile.autoMine) { profile=profile.copy(autoMine=it) }
         check("Hold Tool to keep Earth or Stone aim for one Use",profile.holdBuildAim) { profile=profile.copy(holdBuildAim=it) }
         check("Single-step jump assist",profile.autoHop) { profile=profile.copy(autoHop=it) }
         check("Tactile feedback",profile.haptics) { profile=profile.copy(haptics=it) }
