@@ -8,6 +8,7 @@ import android.graphics.SurfaceTexture
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.Surface
 import android.view.TextureView
 import android.widget.LinearLayout
@@ -21,8 +22,8 @@ class EidolithStrataFixtureActivity : Activity() {
         Thread(job, "eidolith-strata-fixture").apply { isDaemon = true }
     }
     private lateinit var panes: List<Pane>
-    private var render: ((Int, Surface) -> ByteArray)? = null
-    private var done: ((Result<Unit>) -> Unit)? = null
+    private var render: ((Int, Int, Surface) -> ByteArray)? = null
+    private var done: ((Result<List<Observation>>) -> Unit)? = null
     private var closed = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -35,15 +36,17 @@ class EidolithStrataFixtureActivity : Activity() {
         })
     }
 
+    data class Observation(val pane: Int, val step: Int, val coldTransactionNanos: Long)
+
     /** Call once on main; renderer runs serially off main, reply runs on main. */
-    fun begin(draw: (Int, Surface) -> ByteArray, completed: (Result<Unit>) -> Unit) {
+    fun begin(draw: (Int, Int, Surface) -> ByteArray, completed: (Result<List<Observation>>) -> Unit) {
         check(Looper.myLooper() === Looper.getMainLooper() && !closed && render == null)
         render = draw
         done = completed
         for (pane in panes) pane.view.surfaceTexture?.let { pane.start(it) }
     }
 
-    private fun finishFixture(result: Result<Unit>) {
+    private fun finishFixture(result: Result<List<Observation>>) {
         val callback = done ?: return
         done = null
         callback(result)
@@ -62,23 +65,29 @@ class EidolithStrataFixtureActivity : Activity() {
 
     private inner class Pane(private val index: Int) : TextureView.SurfaceTextureListener {
         val view = TextureView(this@EidolithStrataFixtureActivity).apply { surfaceTextureListener = this@Pane }
-        private var attempted = false
+        val observations = mutableListOf<Observation>()
+        private val frameCount = if (index == 0) 1 else 5
         private var lease: Lease? = null
-        private var sampled = false
-        private var consumed = false
+        private var updates = 0
+        private var submissionEpoch = 0
+        private var startedAt = 0L
         private var pixels: ByteArray? = null
+
+        fun complete() = observations.size == frameCount
 
         fun start(texture: SurfaceTexture) {
             val draw = render ?: return
-            if (attempted || closed || done == null || !view.isAvailable) return
-            attempted = true
+            if (complete() || lease != null || pixels != null || closed || done == null || !view.isAvailable) return
+            val step = observations.size
+            submissionEpoch = updates
+            startedAt = SystemClock.elapsedRealtimeNanos()
             val active = Lease(texture)
             lease = active
             worker.execute {
                 val frame = runCatching {
                     val surface = Surface(texture)
                     try {
-                        draw(index, surface)
+                        draw(index, step, surface)
                     } finally {
                         surface.release()
                     }
@@ -98,12 +107,18 @@ class EidolithStrataFixtureActivity : Activity() {
 
         private fun sample() {
             val raw = pixels ?: return
-            if (closed || done == null || sampled || !consumed || !view.isAvailable) return
+            if (closed || done == null || updates == submissionEpoch || !view.isAvailable) return
             val bitmap = view.getBitmap(64, 64) ?: return
             try {
                 if (matches(bitmap, raw)) {
-                    sampled = true
-                    if (panes.all { it.sampled }) finishFixture(Result.success(Unit))
+                    observations += Observation(index, observations.size, SystemClock.elapsedRealtimeNanos() - startedAt)
+                    pixels = null
+                    if (panes.all { it.complete() }) {
+                        finishFixture(Result.success(panes.flatMap { it.observations }))
+                    } else {
+                        // Submit again only after Android has consumed the previous image.
+                        view.surfaceTexture?.let(::start)
+                    }
                 }
             } finally {
                 bitmap.recycle()
@@ -113,7 +128,8 @@ class EidolithStrataFixtureActivity : Activity() {
         override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) = start(texture)
         override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, width: Int, height: Int) = Unit
         override fun onSurfaceTextureUpdated(texture: SurfaceTexture) {
-            consumed = true
+            if (view.surfaceTexture !== texture) return
+            ++updates
             sample()
         }
         override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean {

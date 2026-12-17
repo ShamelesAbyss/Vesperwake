@@ -18,3 +18,18 @@ revealed=$("$RUNNER_TEMP/strata-cpu" 00010203050404040102000503000302 | sha256su
 grep -Fq "$hidden" evidence/android-rust-strata.txt
 grep -Fq "$revealed" evidence/android-rust-strata.txt
 printf '%s\n%s\n' "$hidden" "$revealed" > evidence/independent-strata-oracle-sha256.txt
+
+# Cross-check the complete ordered traverse, including a return to the initial crop.
+grids=(
+  00010203050404040102000503000302
+  01020300040404000200050000030200
+  00000000010203000404040002000500
+  00000000000102030504040401020005
+  00010203050404040102000503000302
+)
+for grid in "${grids[@]}"; do
+  "$RUNNER_TEMP/strata-cpu" "$grid" | sha256sum | cut -d ' ' -f1
+done > evidence/independent-strata-traverse-sha256.txt
+traverse=$(paste -sd, evidence/independent-strata-traverse-sha256.txt)
+grep -Fxq "EIDOLITH_ANDROID_RUST_STRATA_TRAVERSE: $traverse" evidence/android-rust-strata.txt
+grep -Eq '^EIDOLITH_ANDROID_RUST_STRATA_COLD_OBSERVATION_NS: [1-9][0-9]*(,[1-9][0-9]*){5}$' evidence/android-rust-strata.txt

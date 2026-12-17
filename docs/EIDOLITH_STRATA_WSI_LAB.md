@@ -32,3 +32,29 @@ Stone; the current shader intentionally renders both revealed variants alike.
   The host JNI guard test does not create an Android window. The existing
   `tools/check_eidolith_frame_strata.sh --vulkan` qualifies Rust material
   translation and exact shader readback independently of Android WSI.
+
+## Camera traverse: correctness before pacing
+
+A single-surface traverse is a correctness gate for the next checkpoint, not
+evidence that the engine can yet drive a game at display rate. Move a bounded
+crop across a fixed material fixture and advance only after Android consumes the current
+frame and its sampled texture matches the independently expected image. Prove
+the route includes visible changes: a reused prior frame must not satisfy the
+next sample. Keep the existing two-image hidden/revealed gate. Neither test
+opens a player world, starts gameplay or invokes production audio.
+
+The current Vulkan lab creates and destroys its device, swapchain and pipeline
+per submission and synchronizes GPU readback. Android `TextureView.getBitmap`
+also introduces a readback. Time through that path, if recorded, is cold
+diagnostic transaction latency, not render time, FPS, or display presentation;
+`onSurfaceTextureUpdated` indicates consumer observation, not panel scanout.
+
+For steady-state measurements, first retain a Vulkan device and resources in
+an opt-in debug session with bounded lifetime, explicit cancellation and
+surface-loss handling. Run correctness separately from timing. Compare the
+same ordered route, resolution, shader and presentation mode in repeated
+AB/BA pairs, with a fixed warmup and raw monotonic timestamps. Identify each
+backend/device and report p50/p95/p99 and missed frame budget only when the
+trace supplies the relevant stage. Keep native preparation, GPU submission,
+Android consumption and display presentation separate. Emulator results must
+not be used as Pixel Fold performance measurements.
