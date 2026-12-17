@@ -905,6 +905,7 @@ class GenesisSmoke : Instrumentation() {
         val proof=java.util.concurrent.atomic.AtomicReference<DrawnPrisma>()
         // Resolve the View outside runOnMainSync: descriptiveView itself calls main.
         val firstField=descriptiveView("Vesperwake world")
+        runOnMainSync { verifyPrismaTouchRoomCallbacks(firstField,profile) }
         runOnMainSync {
             firstField.setTag(R.id.vesper_prisma_proof,proof)
             val q=ArrayDeque<View>(); q.add(checkNotNull(resumed).window.decorView)
@@ -923,6 +924,11 @@ class GenesisSmoke : Instrumentation() {
                 SystemClock.sleep(50)
             }
             error("No rendered Prisma witness: $why; ${proof.get()}")
+        }
+        fun sameWorld(before:DrawnPrisma,after:DrawnPrisma) {
+            check(after.terrainEpoch==before.terrainEpoch && after.moss==before.moss &&
+                after.earth==before.earth && after.stone==before.stone && after.lumen==before.lumen &&
+                after.miningProgress==0f) { "Fenced aim mutated world: $before -> $after" }
         }
         val initial=await("natural launch") { it.tick>20 && it.grounded }
         check(initial.moss==0 && initial.earth==0 && initial.lumen==0 && initial.terrainBatches>0 && initial.cacheBytes in 1..4L*1024*1024)
@@ -946,18 +952,40 @@ class GenesisSmoke : Instrumentation() {
             runOnMainSync { check(earth.performClick()) }
             touch.move(5 to (aimX to y+radius))
             requireRendered("deflected build mode never automatically spends") { it[7]==1.0 && it[8]==0.0 }
+            val beforeMine=await("world before second-pointer Mine selection") { it.tick>neutral.tick }
             val mine=descriptiveView("Mossbound pick,")
-            runOnMainSync { check(mine.performClick()) }
+            val mineBounds=Rect()
+            runOnMainSync { check(mine.getGlobalVisibleRect(mineBounds)) }
+            touch.down(17,mineBounds.exactCenterX(),mineBounds.exactCenterY()); touch.up(17)
             requireRendered("selecting Mine under held aim stays fenced") { it[7]==1.0 && it[8]==0.0 }
-            val fenced=await("held Mine transition for twelve ticks") { it.tick>=neutral.tick+12 }
-            check(fenced.moss==0 && fenced.earth==0 && fenced.lumen==0)
+            val fenced=await("actual world unchanged for twenty-four held ticks") { it.tick>=beforeMine.tick+24 }
+            sameWorld(beforeMine,fenced)
             touch.move(5 to (aimX to y))
             requireRendered("neutral rearms automatic Mine") { it[7]==0.0 && it[8]==0.0 }
             touch.move(5 to (aimX to y+radius))
             requireRendered("default deflection automatically mines") { it[7]==1.0 && it[8]==1.0 }
+            await("deliberate re-aim changes actual terrain") { it.moss>=1 && it.terrainEpoch>fenced.terrainEpoch }
+            touch.move(5 to (aimX to y)); touch.up(5)
+        }
+        checkpoint("prisma-second-pointer-mine-fence-authoritative-world")
+        touch("Craft"); dialogAction("Rest at trail camp")
+        val campUse=button("Use")
+        val beforeCamp=await("camp interaction armed") { it.grounded }
+        TouchSession { uiAutomation.injectInputEvent(it,true) }.use { touch ->
+            touch.down(5,aimX,y); touch.move(5 to (aimX to y+radius))
+            requireRendered("camp aim is not automatic mining") { it[7]==1.0 && it[8]==0.0 }
+            touch.down(17,campUse.x,campUse.y); touch.up(17)
+            requireRendered("ending camp with held aim stays fenced") { it[7]==1.0 && it[8]==0.0 }
+            val afterCamp=await("camp ended without mining for twenty-four ticks") { it.tick>=beforeCamp.tick+24 }
+            sameWorld(beforeCamp,afterCamp)
+            touch.move(5 to (aimX to y))
+            requireRendered("neutral after camp rearms Mine") { it[7]==0.0 && it[8]==0.0 }
+            touch.move(5 to (aimX to y+radius))
+            requireRendered("deliberate re-aim after camp authorizes Mine") { it[7]==1.0 && it[8]==1.0 }
             await("real earned lumen and soil") { it.moss>=1 && it.earth>=4 && it.lumen>=1 }
             touch.up(5)
         }
+        checkpoint("prisma-camp-end-fence-authoritative-world")
         requireRendered("release stops automatic action") { it[7]==0.0 && it[8]==0.0 }
         val mined=await("mining stopped") { it.grounded && it.lumen>=1 }
         val stationary=await("no action for twelve ticks") { it.tick>=mined.tick+12 }
@@ -1021,6 +1049,7 @@ class GenesisSmoke : Instrumentation() {
             audio.resumeAudio(); check(audio.diagnostics().contains("route blocked: false"))
         }
         checkpoint("prisma-native-audio-latch-hook-not-physical-disconnect")
+        verifyPrismaAdmittedPlayback(descriptiveView("Vesperwake world"))
         val completed=await("settled completed expedition") { it.grounded }
         File(targetContext.filesDir,"prisma-runtime.txt").writeText("seed=8\nstart=$initial\nmined=$mined\ncrafted=$crafted\ncompleted=$completed\n")
         for((name,command) in listOf(
@@ -1041,6 +1070,82 @@ class GenesisSmoke : Instrumentation() {
         val reopened=await("save reopen with original position and inventory") { it.tick>saved.clockTicks && it.grounded }
         check(reopened.x==saved.x && reopened.y==saved.y && reopened.lumen==saved.count(com.shamelessabyss.vesperwake.core.Tile.LUMEN))
         capture("prisma-reopen.png"); checkpoint("prisma-settings-and-authoritative-save-reopen")
+    }
+    /** Real attached View callbacks; no physical focus, fold or device delivery is implied. */
+    private fun verifyPrismaTouchRoomCallbacks(field:View,profile:com.shamelessabyss.vesperwake.core.ControlProfile) {
+        val owner=field.javaClass
+        val dock=owner.getDeclaredField("dockTop").apply { isAccessible=true }
+        val original=dock.getInt(field)
+        val update=owner.getDeclaredMethod("updateDock",Int::class.javaPrimitiveType).apply { isAccessible=true }
+        val apply=owner.getDeclaredMethod("applyProfile",profile.javaClass).apply { isAccessible=true }
+        val refresh=owner.getDeclaredMethod("refreshActions").apply { isAccessible=true }
+        val boundary=kotlin.math.ceil(144.0*field.resources.displayMetrics.density).toInt()
+        fun checkLimited() {
+            val description=field.contentDescription.toString()
+            check(description.contains("Not enough room for thumb controls") && description.contains("keyboard or controller"))
+            check(description.contains("press Jump to jump") && description.contains("hold Use to mine"))
+        }
+        try {
+            update.invoke(field,boundary-1)
+            apply.invoke(field,profile.copy(autoMine=false,stickJump=false))
+            checkLimited()
+            field.onWindowFocusChanged(false); field.onWindowFocusChanged(true)
+            refresh.invoke(field); checkLimited()
+            update.invoke(field,boundary)
+            apply.invoke(field,profile.copy(autoMine=false,stickJump=false))
+            check(!field.contentDescription.toString().contains("Not enough room"))
+            check(field.contentDescription.toString().contains("press Jump to jump"))
+        } finally {
+            update.invoke(field,original)
+            apply.invoke(field,profile)
+        }
+        checkpoint("prisma-attached-low-dock-profile-and-focus-callbacks")
+    }
+    /** Inject already-admitted cues into the real Field callback; observe actual MediaPlayer state. */
+    private fun verifyPrismaAdmittedPlayback(field:View) {
+        val owner=field.javaClass
+        val menu=owner.getDeclaredMethod("setMenuOpen",Boolean::class.javaPrimitiveType).apply { isAccessible=true }
+        val environment=owner.getDeclaredField("lastEnvironment").apply { isAccessible=true }
+        val callback=owner.getDeclaredField("score").apply { isAccessible=true }
+        @Suppress("UNCHECKED_CAST")
+        val publish=callback.get(field) as (Double,com.shamelessabyss.vesperwake.core.Weather,Boolean,
+            com.shamelessabyss.vesperwake.core.Biome,com.shamelessabyss.vesperwake.core.Moonwake)->Unit
+        var audio:GlassSound?=null
+        runOnMainSync {
+            val member=MainActivity::class.java.getDeclaredField("glass").apply { isAccessible=true }
+            audio=member.get(checkNotNull(resumed)) as GlassSound
+            menu.invoke(field,true)
+        }
+        // Let the existing gate consume in-flight worker publication; no second mixer is created.
+        SystemClock.sleep(100)
+        val lines=StringBuilder("Injected admitted-cue callback wiring, not physical audibility.\n")
+        try {
+            for((cue,key) in listOf(
+                com.shamelessabyss.vesperwake.core.Moonwake.FIRST_COLOR to "moonwake-FIRST_COLOR",
+                com.shamelessabyss.vesperwake.core.Moonwake.UNDER_STONE to "moonwake-UNDER_STONE",
+                com.shamelessabyss.vesperwake.core.Moonwake.RAIN to "music-RAIN")) {
+                runOnMainSync { publish(.05,com.shamelessabyss.vesperwake.core.Weather.RAIN,false,
+                    com.shamelessabyss.vesperwake.core.Biome.LANTERNFEN,cue) }
+                var observed=""
+                var playing=false
+                for(attempt in 0 until 160) {
+                    runOnMainSync { observed=checkNotNull(audio).diagnostics() }
+                    if(observed.contains("Music: target=$key; current=$key; playing=true; pending=false")) {
+                        playing=true; break
+                    }
+                    SystemClock.sleep(50)
+                }
+                check(playing) { "Admitted $cue did not reach actual player: $observed" }
+                lines.append("$cue\n$observed\n")
+            }
+        } finally {
+            runOnMainSync {
+                environment.set(field,null) // Next real worker snapshot restores its own admitted cue.
+                menu.invoke(field,false)
+            }
+        }
+        File(targetContext.filesDir,"prisma-admitted-audio.txt").writeText(lines.toString())
+        checkpoint("prisma-admitted-cue-reaches-native-player-not-audibility")
     }
     private fun verifyPrismaRenderBudget() {
         val cols=96; val rows=80

@@ -63,6 +63,7 @@ for shot in surface cave lamp two-thumb reopen; do
 done
 adb exec-out run-as "$pkg" cat files/prisma-runtime.txt > evidence/prisma-runtime.txt || true
 adb exec-out run-as "$pkg" cat files/prisma-render-stress.json > evidence/prisma-render-stress.json || true
+adb exec-out run-as "$pkg" cat files/prisma-admitted-audio.txt > evidence/prisma-admitted-audio.txt || true
 for name in frame-stats memory audio-flinger; do
   adb exec-out run-as "$pkg" cat "files/prisma-live-$name.txt" > "evidence/prisma-live-$name.txt" || true
 done

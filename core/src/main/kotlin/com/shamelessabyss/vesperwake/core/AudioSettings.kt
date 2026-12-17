@@ -44,16 +44,65 @@ enum class AudioChannel { MASTER, MUSIC, AMBIENCE, SFX }
 enum class PrismaTheme(val gain: Float) { SILENT(0f), DAY(.48f), NIGHT(.40f), CAVE(.44f), RAIN(.42f) }
 enum class PrismaAmbience(val gain: Float) { SILENT(0f), FIELD(.34f), NIGHT(.32f), CAVE(.36f), RAIN(.40f) }
 
-data class AudioEnvironment(val music: PrismaTheme, val ambience: PrismaAmbience) {
+/** A single music-channel target, shared by core selection and the native streaming owner. */
+sealed interface AudioMusic {
+    val key: String
+    val gain: Float
+    fun encode(): ByteArray
+
+    data class Prisma(val theme: PrismaTheme) : AudioMusic {
+        init { require(theme != PrismaTheme.SILENT) }
+        override val key = "music-${theme.name}"
+        override val gain = theme.gain
+        override fun encode() = PrismaSynthesis.encode(theme)
+    }
+
+    data class MoonwakeScore(val cue: Moonwake) : AudioMusic {
+        init { require(cue != Moonwake.QUIET) }
+        override val key = "moonwake-${cue.name}"
+        override val gain = cue.gain
+        override fun encode() = MoonwakeSynthesis.encode(cue)
+    }
+}
+
+data class AudioEnvironment(val music: PrismaTheme, val ambience: PrismaAmbience,
+    val moonwake: Moonwake? = null) {
+    /** Special Genesis phrases replace, never stack with, the PRISMA music voice. */
+    val musicStream: AudioMusic? = when {
+        moonwake == Moonwake.QUIET -> null
+        moonwake != null -> AudioMusic.MoonwakeScore(moonwake)
+        music != PrismaTheme.SILENT -> AudioMusic.Prisma(music)
+        else -> null
+    }
+
     companion object {
         val SILENT = AudioEnvironment(PrismaTheme.SILENT, PrismaAmbience.SILENT)
-        /** Weather currently has CLEAR and RAIN. Cave takes priority over outdoor weather. */
-        fun from(phase: Double, weather: Weather, underground: Boolean = false): AudioEnvironment = when {
-            !phase.isFinite() || phase !in 0.0..<1.0 -> SILENT
-            underground -> AudioEnvironment(PrismaTheme.CAVE, PrismaAmbience.CAVE)
-            weather == Weather.RAIN -> AudioEnvironment(PrismaTheme.RAIN, PrismaAmbience.RAIN)
-            phase >= .55 && phase < .93 -> AudioEnvironment(PrismaTheme.NIGHT, PrismaAmbience.NIGHT)
-            else -> AudioEnvironment(PrismaTheme.DAY, PrismaAmbience.FIELD)
+        /**
+         * Without an admission, retain the raw PRISMA context API (including cave priority).
+         * With one, rain/roof and clear-night biome transitions belong to the worker's gate:
+         * never re-derive them from instantaneous depth, weather, or biome on the audio thread.
+         * PRISMA night/rain already contain their Moonwake beds; the other phrases stream intact.
+         */
+        fun from(phase: Double, weather: Weather, underground: Boolean = false,
+            admittedCue: Moonwake? = null): AudioEnvironment {
+            if (!phase.isFinite() || phase !in 0.0..<1.0) return SILENT
+            val cave = AudioEnvironment(PrismaTheme.CAVE, PrismaAmbience.CAVE)
+            val day = AudioEnvironment(PrismaTheme.DAY, PrismaAmbience.FIELD)
+            return when (admittedCue) {
+                Moonwake.RAIN -> AudioEnvironment(PrismaTheme.RAIN, PrismaAmbience.RAIN)
+                Moonwake.UNDER_STONE -> AudioEnvironment(PrismaTheme.SILENT, PrismaAmbience.CAVE, admittedCue)
+                Moonwake.FIRST_COLOR -> AudioEnvironment(PrismaTheme.SILENT,
+                    if (underground) PrismaAmbience.CAVE else PrismaAmbience.FIELD, admittedCue)
+                Moonwake.VITRIAL_HUSH -> AudioEnvironment(PrismaTheme.SILENT, PrismaAmbience.NIGHT, admittedCue)
+                Moonwake.CLEAR_NIGHT -> if (underground) cave else AudioEnvironment(PrismaTheme.NIGHT, PrismaAmbience.NIGHT)
+                Moonwake.QUIET -> if (underground) cave else day
+                null -> when {
+                    underground -> cave
+                    weather == Weather.RAIN -> AudioEnvironment(PrismaTheme.RAIN, PrismaAmbience.RAIN)
+                    phase >= .55 && phase < .93 -> AudioEnvironment(PrismaTheme.NIGHT, PrismaAmbience.NIGHT)
+                    else -> day
+                }
+            }
         }
     }
 }

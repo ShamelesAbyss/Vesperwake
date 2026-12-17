@@ -24,7 +24,7 @@ import kotlin.math.*
 
 data class DrawnBell(val tick:Long,val trial:BellView,val x:Float,val y:Float)
 data class DrawnPrisma(val tick:Long,val x:Double,val y:Double,val moss:Int,val earth:Int,val stone:Int,val lumen:Int,
-    val grounded:Boolean,val terrainBatches:Int,val cacheBytes:Long)
+    val grounded:Boolean,val terrainBatches:Int,val cacheBytes:Long,val terrainEpoch:Long,val miningProgress:Float)
 
 private data class TrailSurveyView(
     val pins:List<Trailmark>,val focused:Int?,val route:TrailRoute?,val bearing:TrailmarkBearing?=null, val arrival:Trailmark?=null,
@@ -1004,7 +1004,7 @@ class MainActivity : Activity() {
         val remembered=runCatching { slotPrefs().getString("active",null) }.getOrNull()
         currentSlot=WorldSlot.entries.firstOrNull { it.name==remembered } ?: WorldSlot.LEGACY
         slotDirectory=SlotDirectory(filesDir.toPath())
-        field = Field(this,currentSlot,slotDirectory,glass::play,{day,weather,cave,biome -> glass.environment(day,weather,cave,biome)},glass::echo) { found ->
+        field = Field(this,currentSlot,slotDirectory,glass::play,{day,weather,cave,biome,cue -> glass.environment(day,weather,cave,biome,cue)},glass::echo) { found ->
             stock=found
             if(::hotbar.isInitialized) hotbar.refresh(found,field.mode)
         }
@@ -1304,7 +1304,7 @@ private object WorldLane {
     }.also { it.removeOnCancelPolicy=true }
 }
 private class Field(context: Context, private val slot:WorldSlot, private val slotDirectory:SlotDirectory,
-    private val chime:(GlassCue)->Unit, private val score:(Double,Weather,Boolean,Biome)->Unit, private val echoTone:(Int)->Unit,
+    private val chime:(GlassCue)->Unit, private val score:(Double,Weather,Boolean,Biome,Moonwake)->Unit, private val echoTone:(Int)->Unit,
     private val inventoryChanged:(Stock)->Unit) : View(context) {
     private val thread=WorldLane.worker
     private var loop: java.util.concurrent.ScheduledFuture<*>? = null
@@ -1383,6 +1383,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private var zoom=1f
     var actionVisibility:((Boolean,Boolean)->Unit)?=null
     fun refreshActions() {
+        // Context entry disarms; returning to Mine under a held aim requires neutral again.
+        hud.mining(mode==Tile.AIR && armedCamp==null && stepLease.forPreview()==null,rearm=false)
+        mobile=hud.intent
         actionVisibility?.invoke(mode!=Tile.AIR || armedCamp!=null || stepLease.forPreview()!=null || !controlProfile.autoMine,!controlProfile.stickJump)
         updateSpokenControls()
     }
@@ -1397,9 +1400,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         return "$movement $action"+(if(controlProfile.autoHop) " Held movement enables auto-hop." else "")
     }
     private fun updateSpokenControls() {
-        contentDescription="Vesperwake world. "+controlsHint()+
+        contentDescription=touchRoom.worldHint(controlsHint()+
             (if(mobile.moveAxis!=0.0) " Move active." else "")+
-            (if(mobile.aimActive) " Aim active." else "")
+            (if(mobile.aimActive) " Aim active." else ""))
     }
     private var dockTop=-1
     private var holdForAccessibility=false
@@ -1563,6 +1566,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private var reaction=EncounterEvent.NONE
     private var lastEnvironment:AudioEnvironment?=null
     private var lastAudioBiome:Biome?=null
+    private var lastAdmittedScore=Moonwake.QUIET // World lane: never re-derived from raw UI weather.
     private var lastFootstep=0L
     private val weatheredIn=WeatheredIn()
     @Volatile private var weatheredInPage:JournalPage?=null
@@ -2235,7 +2239,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     echoMark=null
             }
             val aim=if(camp==null && !treatedStep && armedCamp==null && !stepLease.blocksOrdinary(aimRise) &&
-                atPlayerCamera() && gesture.aimActive && (gesture.mineRequested || controlProfile.autoMine) && mode==Tile.AIR) targeted(gesture,g.x,g.y,true,g::tile) else null
+                atPlayerCamera() && gesture.aimActive && gesture.mineRequested && mode==Tile.AIR) targeted(gesture,g.x,g.y,true,g::tile) else null
             if(aim==null || encounter.isExhausted) { g.cancelMining(); mineNotice=null; mineFocus=null }
             else {
                 val was=g.tile(aim.x,aim.y)
@@ -2270,6 +2274,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             shelterSurvey.record(g,scoreX,scoreY,weatherHere,sheltered)
             val proposedScore=Moonwake.atColumn(g.dayPhase,weatherHere,scoreX,sheltered)
             val admittedScore=rainScoreStability.observe(g.clockTicks,proposedScore)
+            lastAdmittedScore=admittedScore
             if(switchbackJournal.observe(g)) {
                 switchbackPage=SwitchbackJournal.PAGE
                 post {
@@ -2375,7 +2380,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             }
         } else null
         val dig=if(armedCamp==null && !stepBusy && aimed.aimActive && atPlayerCamera() &&
-            (aimed.mineRequested || controlProfile.autoMine) && selected==Tile.AIR)
+            aimed.mineRequested && selected==Tile.AIR)
             targeted(aimed,g.x,g.y,true,g::tile) else null
         val holdPreview=if(!stepBusy && controlProfile.holdBuildAim && !encounter.isExhausted) {
             val scope=holdScope()
@@ -2410,9 +2415,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         }
         val biome=RegionClimate.at(sx)
         val underground=g.y>g.groundElevation(sx)+5
-        val mood=AudioEnvironment.from(phase,weather,underground)
+        val admittedCue=lastAdmittedScore
+        val mood=AudioEnvironment.from(phase,weather,underground,admittedCue)
         if(mood!=lastEnvironment || biome!=lastAudioBiome) {
-            lastEnvironment=mood; lastAudioBiome=biome; post { score(phase,weather,underground,biome) }
+            lastEnvironment=mood; lastAudioBiome=biome; post { score(phase,weather,underground,biome,admittedCue) }
         }
         val commit=buildCommitNotice
         if(commit!=null && (!canShowBuildCommit(commit.edit) || g.clockTicks>=commit.expiresAt))
@@ -2478,6 +2484,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             aimX=if(touch.aimActive) touch.aimX else remote.aimX,
             aimY=if(touch.aimActive) touch.aimY else remote.aimY,
             aimActive=aiming,
+            // Controllers retain explicit trigger/Use admission; touch auto-mine belongs only to its reducer.
             mineRequested=aiming && (touch.mineRequested || hardwareUse || (buttonUse && remote.aiming)),
             aimStick=if(touch.aimActive) touch.aimStick else null)
     }
@@ -3207,7 +3214,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     ?: committed?.label?.visual ?: holdHint ?: action,warning?:bearing?:holdHelp?:touchRoom.statusDetail(),
             p.warning!=null || p.exhausted)
         // Camp construction has a two-site worker verdict; other camp actions retain the old target.
-        if(!stepBusy && !menuGate.open && campAction!=CampAction.BUILD && (campAction!=null || drawMode==Tile.AIR))
+        if(!stepBusy && !menuGate.open && campAction!=CampAction.BUILD && (campAction!=null || (drawMode==Tile.AIR && controls.mineRequested)))
             targeted(controls,playerX,playerY,true) { tx,ty ->
             val col=tx-p.left; val row=ty-p.top
             if(col in 0 until p.area.cols && row in 0 until p.area.rows) tileKinds[p.cells[row*p.area.cols+col]]
@@ -3235,7 +3242,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             @Suppress("UNCHECKED_CAST")
             val proof=getTag(R.id.vesper_prisma_proof) as? AtomicReference<DrawnPrisma>
             proof?.set(DrawnPrisma(p.clockTicks,p.x,p.y,p.moss,p.earth,p.stone,p.lumen,p.grounded,
-                terrainSprites?.bitmapDraws ?: 0,terrainSprites?.cachedBytes ?: 0L))
+                terrainSprites?.bitmapDraws ?: 0,terrainSprites?.cachedBytes ?: 0L,p.rasterEpoch,p.progress))
         }
         renderedInputProof?.let { s ->
             s[0]=p.area.unit.toDouble(); s[1]=p.look.x.toDouble(); s[2]=p.look.y.toDouble()
@@ -3276,7 +3283,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         if(refusal!=null && active && hasWindowFocus() && !menuGate.open &&
             mode==Tile.AIR && armedCamp==null && atPlayerCamera()) {
             val gesture=resolvedControls()
-            if(gesture.aimActive && (gesture.mineRequested || controlProfile.autoMine)) {
+            if(gesture.aimActive && gesture.mineRequested) {
                 val hint=refusal.hint(controlsGeneration,buildModeRevision,gesture.aimX,gesture.aimY,aimStrength(gesture))
                 if(hint!=null) {
                     info.contentDescription=touchRoom.worldHint(hint)

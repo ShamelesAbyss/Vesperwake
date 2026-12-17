@@ -47,7 +47,8 @@ internal class MobileHud(private val zoomChanged:(Float)->Unit,private val lookC
         preferences=value.normalized()
         size(width.toInt(),height.toInt(),lastDensity)
     }
-    fun mining(enabled:Boolean) {
+    fun mining(enabled:Boolean,rearm:Boolean=true) {
+        if(enabled==inMineMode && !rearm) return
         reducer.armMining(false)
         inMineMode=enabled
         reducer.setMineHeld(false)

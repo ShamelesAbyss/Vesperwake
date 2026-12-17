@@ -12,8 +12,10 @@ object PrismaAudioChecks {
         policy()
         noisyRouteLifecycle()
         environment()
+        admittedScores()
+        stabilizedScores()
         synthesis()
-        println("Prisma audio: settings migration, channel isolation, focus/route lifecycle latch, bounded original PCM OK")
+        println("Prisma audio: settings migration, channel isolation, focus/route lifecycle latch, admitted Genesis stream selection, bounded original PCM OK")
     }
 
     private fun settings() {
@@ -112,11 +114,88 @@ object PrismaAudioChecks {
         check(AudioEvent.FOOTSTEP.cue == GlassCue.STEP && AudioEvent.HURT.cue == GlassCue.HIT)
     }
 
+    private fun admittedScores() {
+        // Dawn and noon share the raw PRISMA DAY mood; the admitted cue must still change playback.
+        val dawn = AudioEnvironment.from(.08, Weather.CLEAR, admittedCue = Moonwake.FIRST_COLOR)
+        val noon = AudioEnvironment.from(.3, Weather.CLEAR, admittedCue = Moonwake.QUIET)
+        check(AudioEnvironment.from(.08, Weather.CLEAR) == AudioEnvironment.from(.3, Weather.CLEAR))
+        check(dawn != noon && dawn.musicStream == AudioMusic.MoonwakeScore(Moonwake.FIRST_COLOR))
+        check(noon.musicStream == AudioMusic.Prisma(PrismaTheme.DAY))
+        check(noon.ambience == PrismaAmbience.FIELD)
+
+        // These are the exact key/gain/encoder targets consumed by GlassSound.sync(), not labels.
+        for (cue in listOf(Moonwake.FIRST_COLOR, Moonwake.UNDER_STONE, Moonwake.VITRIAL_HUSH)) {
+            val environment = AudioEnvironment.from(.08, Weather.RAIN, underground = true, admittedCue = cue)
+            val stream = checkNotNull(environment.musicStream)
+            check(stream == AudioMusic.MoonwakeScore(cue))
+            check(stream.key == "moonwake-${cue.name}" && stream.gain == cue.gain)
+            check(stream.encode().contentEquals(MoonwakeSynthesis.encode(cue)))
+            check(stream.encode().size == 44 + MoonwakeSynthesis.FRAMES * 2)
+        }
+        check(dawn.ambience == PrismaAmbience.FIELD)
+        val sheltered = AudioEnvironment.from(.8, Weather.RAIN, admittedCue = Moonwake.UNDER_STONE)
+        check(sheltered.ambience == PrismaAmbience.CAVE)
+        check(sheltered.music != PrismaTheme.RAIN)
+        val vitrial = AudioEnvironment.from(.8, Weather.CLEAR, admittedCue = Moonwake.VITRIAL_HUSH)
+        check(vitrial.ambience == PrismaAmbience.NIGHT && vitrial != AudioEnvironment.from(.8, Weather.CLEAR))
+
+        // Retain the longer PRISMA scores where their Moonwake beds already match the admission.
+        val rain = AudioEnvironment.from(.3, Weather.CLEAR, underground = true, admittedCue = Moonwake.RAIN)
+        check(rain.musicStream == AudioMusic.Prisma(PrismaTheme.RAIN) && rain.ambience == PrismaAmbience.RAIN)
+        val night = AudioEnvironment.from(.3, Weather.CLEAR, admittedCue = Moonwake.CLEAR_NIGHT)
+        check(night.musicStream == AudioMusic.Prisma(PrismaTheme.NIGHT) && night.ambience == PrismaAmbience.NIGHT)
+        val cave = AudioEnvironment.from(.3, Weather.CLEAR, underground = true, admittedCue = Moonwake.QUIET)
+        check(cave.musicStream == AudioMusic.Prisma(PrismaTheme.CAVE) && cave.ambience == PrismaAmbience.CAVE)
+        check(AudioEnvironment.SILENT.musicStream == null)
+        for (phase in listOf(Double.NaN, Double.POSITIVE_INFINITY, -1.0, 1.0)) {
+            for (cue in Moonwake.entries)
+                check(AudioEnvironment.from(phase, Weather.RAIN, true, cue) == AudioEnvironment.SILENT)
+        }
+        check(runCatching { AudioMusic.Prisma(PrismaTheme.SILENT) }.isFailure)
+        check(runCatching { AudioMusic.MoonwakeScore(Moonwake.QUIET) }.isFailure)
+    }
+
+    private fun stabilizedScores() {
+        val gate = ShelterScoreStability()
+        fun observed(tick: Long, proposed: Moonwake): AudioEnvironment {
+            val admitted = gate.observe(tick, proposed)
+            // Raw depth flicker cannot bypass either direction of the roof admission gate.
+            return AudioEnvironment.from(.8, Weather.RAIN, tick % 2L == 0L, admitted)
+        }
+        val rain = AudioMusic.Prisma(PrismaTheme.RAIN)
+        val roof = AudioMusic.MoonwakeScore(Moonwake.UNDER_STONE)
+        check(observed(0, Moonwake.RAIN).musicStream == rain)
+        for (tick in 1L until ShelterScoreStability.STABLE_TICKS.toLong()) {
+            check(observed(tick, Moonwake.UNDER_STONE).musicStream == rain)
+            check(observed(tick, Moonwake.UNDER_STONE).musicStream == rain) // Duplicate frame, not a tick.
+        }
+        val covered = observed(24, Moonwake.UNDER_STONE)
+        check(covered.musicStream == roof && covered.ambience == PrismaAmbience.CAVE)
+        for (tick in 25L..47L) check(observed(tick, Moonwake.RAIN) == covered)
+        check(observed(48, Moonwake.RAIN).musicStream == rain)
+        // Clear-night biome admissions must also survive raw biome/context changes.
+        check(observed(49, Moonwake.CLEAR_NIGHT).musicStream == AudioMusic.Prisma(PrismaTheme.NIGHT))
+        for (tick in 50L..72L) {
+            val admitted = gate.observe(tick, Moonwake.VITRIAL_HUSH)
+            check(AudioEnvironment.from(.8, Weather.CLEAR, admittedCue = admitted).musicStream ==
+                AudioMusic.Prisma(PrismaTheme.NIGHT))
+        }
+        val admitted = gate.observe(73, Moonwake.VITRIAL_HUSH)
+        check(AudioEnvironment.from(.8, Weather.CLEAR, admittedCue = admitted).musicStream ==
+            AudioMusic.MoonwakeScore(Moonwake.VITRIAL_HUSH))
+        check(observed(74, Moonwake.FIRST_COLOR).musicStream == AudioMusic.MoonwakeScore(Moonwake.FIRST_COLOR))
+        check(observed(75, Moonwake.QUIET).musicStream == AudioMusic.Prisma(PrismaTheme.DAY))
+        println("ADMITTED_AUDIO_STREAM_PASS dawn, exact 24-tick roof/open and night biome admissions reach key/gain/PCM target")
+    }
+
     private fun synthesis() {
         val hashes = HashSet<String>()
         for (theme in PrismaTheme.entries.filter { it != PrismaTheme.SILENT }) {
             val wav = PrismaSynthesis.encode(theme)
             check(wav.contentEquals(PrismaSynthesis.encode(theme)))
+            val stream = AudioMusic.Prisma(theme)
+            check(stream.key == "music-${theme.name}" && stream.gain == theme.gain)
+            check(wav.contentEquals(stream.encode()))
             checkWave(wav, PrismaSynthesis.MUSIC_FRAMES)
             check(hashes.add(hash(wav)))
             check(abs(PrismaSynthesis.musicSignal(theme, 0.0) - PrismaSynthesis.musicSignal(theme, 16.0)) < 1e-12)

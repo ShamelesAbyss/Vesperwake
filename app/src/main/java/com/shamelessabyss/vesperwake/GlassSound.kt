@@ -19,6 +19,7 @@ import com.shamelessabyss.vesperwake.core.AudioChannel
 import com.shamelessabyss.vesperwake.core.AudioEnvironment
 import com.shamelessabyss.vesperwake.core.AudioEvent
 import com.shamelessabyss.vesperwake.core.AudioFocusState
+import com.shamelessabyss.vesperwake.core.AudioMusic
 import com.shamelessabyss.vesperwake.core.AudioPolicy
 import com.shamelessabyss.vesperwake.core.AudioSettings
 import com.shamelessabyss.vesperwake.core.Biome
@@ -27,10 +28,8 @@ import com.shamelessabyss.vesperwake.core.ChimeSynthesis
 import com.shamelessabyss.vesperwake.core.EffectWarmup
 import com.shamelessabyss.vesperwake.core.GlassCue
 import com.shamelessabyss.vesperwake.core.Moonwake
-import com.shamelessabyss.vesperwake.core.MoonwakeSynthesis
 import com.shamelessabyss.vesperwake.core.PrismaAmbience
 import com.shamelessabyss.vesperwake.core.PrismaSynthesis
-import com.shamelessabyss.vesperwake.core.PrismaTheme
 import com.shamelessabyss.vesperwake.core.Tile
 import com.shamelessabyss.vesperwake.core.Weather
 import java.io.File
@@ -52,7 +51,7 @@ internal class GlassSound(context: Context) {
     private val effects = IntArray(GlassCue.entries.size)
     private val ready = HashSet<Int>()
     private data class Effect(val id: Int, val expires: Long)
-    private data class Voice(val player: MediaPlayer, val baseGain: Float, var level: Float = 0f)
+    private data class Voice(val player: MediaPlayer, val key: String, val baseGain: Float, var level: Float = 0f)
     private val fileJobs = HashMap<String, MutableMap<AudioChannel, (File?) -> Unit>>()
     private val liveEffects = ArrayList<Effect>(MAX_EFFECTS)
     private val lastCue = LongArray(GlassCue.entries.size) { Long.MIN_VALUE }
@@ -143,6 +142,7 @@ internal class GlassSound(context: Context) {
         return "Audio: native SoundPool / streaming MediaPlayer\n" +
             "Enabled: ${settings.enabled}; focus: ${policy.focus}; foreground: ${policy.foreground}; route blocked: ${policy.routeBlocked}\n" +
             "Scene: ${desired.music}/${desired.ambience}; active effect handles: ${liveEffects.size}/$MAX_EFFECTS\n" +
+            "Music: ${music.diagnostics()}\n" +
             "Volumes: master ${settings.master}, music ${settings.music}, ambience ${settings.ambience}, SFX ${settings.sfx}\n" +
             "Stream state is not proof of audible output; no audio latency or underrun measurement is claimed."
     }
@@ -168,10 +168,11 @@ internal class GlassSound(context: Context) {
         return settings.enabled
     }
 
-    /** New context API. Biome is accepted for caller compatibility; current scores use cave/weather/time. */
-    @Suppress("UNUSED_PARAMETER")
-    fun environment(day: Double, weather: Weather, underground: Boolean = false, biome: Biome? = null) {
-        setEnvironment(AudioEnvironment.from(day, weather, underground))
+    /** Worker admission is authoritative; omitted admissions retain the original PRISMA context API. */
+    @Suppress("UNUSED_PARAMETER") // Biome remains accepted; the worker admits its stabilized night cue.
+    fun environment(day: Double, weather: Weather, underground: Boolean = false, biome: Biome? = null,
+        admittedCue: Moonwake? = null) {
+        setEnvironment(AudioEnvironment.from(day, weather, underground, admittedCue))
     }
 
     fun setEnvironment(value: AudioEnvironment) {
@@ -273,21 +274,23 @@ internal class GlassSound(context: Context) {
             .putInt("music", value.music).putInt("ambience", value.ambience).putInt("sfx", value.sfx).apply()
     }
 
+    private fun desiredMusic(): AudioMusic? = when (val cue = legacyScore) {
+        null -> desired.musicStream
+        Moonwake.QUIET -> null
+        else -> AudioMusic.MoonwakeScore(cue)
+    }
+
     private fun hasDesiredStreams(): Boolean = settings.enabled && settings.master > 0 &&
-        ((settings.music > 0 && !music.failed && (legacyScore?.let { it != Moonwake.QUIET } ?: (desired.music != PrismaTheme.SILENT))) ||
+        ((settings.music > 0 && !music.failed && desiredMusic() != null) ||
             (settings.ambience > 0 && !ambience.failed && desired.ambience != PrismaAmbience.SILENT))
 
     private fun sync() {
         if (closed || !policy.foreground || !settings.enabled || settings.master == 0) return
         if (hasDesiredStreams() && !ensureFocus()) return
         if (!policy.canPlay) return
-        val old = legacyScore
-        when {
-            settings.music == 0 -> music.target(null)
-            old != null && old != Moonwake.QUIET -> music.target("moonwake-${old.name}", old.gain) { MoonwakeSynthesis.encode(old) }
-            old == Moonwake.QUIET || desired.music == PrismaTheme.SILENT -> music.target(null)
-            else -> { val cue = desired.music; music.target("music-${cue.name}", cue.gain) { PrismaSynthesis.encode(cue) } }
-        }
+        val stream = desiredMusic().takeIf { settings.music > 0 }
+        if (stream == null) music.target(null)
+        else music.target(stream.key, stream.gain) { stream.encode() }
         if (settings.ambience == 0 || desired.ambience == PrismaAmbience.SILENT) ambience.target(null)
         else { val cue = desired.ambience; ambience.target("ambience-${cue.name}", cue.gain) { PrismaSynthesis.encode(cue) } }
         music.resumeVoices()
@@ -474,7 +477,7 @@ internal class GlassSound(context: Context) {
                 pending = null
                 outgoing?.let { dispose(it.player) }
                 outgoing = current
-                current = Voice(prepared, baseGain)
+                current = Voice(prepared, checkNotNull(key), baseGain)
                 if (policy.canPlay && settings.effective(channel) > 0f) {
                     runCatching { prepared.start() }.onFailure { fail() }
                     scheduleTick()
@@ -521,6 +524,8 @@ internal class GlassSound(context: Context) {
         }
         fun needsTick(): Boolean = outgoing != null || current?.level?.let { it < 1f } == true
         fun hasVoices(): Boolean = current != null || outgoing != null || pending != null
+        fun diagnostics(): String = "target=$key; current=${current?.key}; " +
+            "playing=${current?.let { runCatching { it.player.isPlaying }.getOrDefault(false) } ?: false}; pending=${pending != null}"
         fun release() {
             epoch++
             pending?.let { dispose(it) }
