@@ -207,6 +207,8 @@ class CLITests(unittest.TestCase):
             self.assertEqual(report["schema_version"], 1)
             self.assertEqual(report["traces"][0]["metadata"]["label"], "TEST DATA")
             self.assertEqual(len(report["traces"][0]["sha256"]), 64)
+            self.assertEqual(report["traces"][0]["input"], "TEST-DATA.txt")
+            self.assertNotIn(directory, out)
             self.assertNotIn("comparison", report)
             self.assertNotIn("NaN", out)
 

@@ -186,7 +186,7 @@ def parse_trace(text, budget_hz=60.0, window_filter=None):
 def analyze_file(path, metadata, budget_hz=60.0, window_filter=None):
     raw = path.read_bytes()
     result = parse_trace(raw.decode("utf-8-sig"), budget_hz, window_filter)
-    result.update(input=str(path.resolve()), sha256=hashlib.sha256(raw).hexdigest(),
+    result.update(input=path.name, sha256=hashlib.sha256(raw).hexdigest(),
                   metadata=metadata, window_filter=window_filter)
     if any(not metadata.get(field) for field in ("label", "scene", "device", "layout")):
         result["warnings"].append("Capture metadata is incomplete; add label, scene, device and layout.")

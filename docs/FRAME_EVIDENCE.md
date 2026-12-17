@@ -48,7 +48,7 @@ python3 tools/analyze_frame_evidence.py \
   --json /home/ubuntu/prisma-evidence/before-frame-analysis.json
 ```
 
-The console gives accepted sample count, empirical percentiles in milliseconds, the slow-frame count/fraction and exclusion/duplicate/filter counts. JSON includes the resolved input path, raw-file SHA-256, metadata, per-window statistics, every rejection count, parser structural issues, warnings and method definitions. Use `--json -` for JSON-only stdout. A named JSON output is created exclusively; an existing file or symlink is rejected instead of overwritten. Its parent directory must already exist.
+The console gives accepted sample count, empirical percentiles in milliseconds, the slow-frame count/fraction and exclusion/duplicate/filter counts. JSON includes only the input basename, raw-file SHA-256, metadata, per-window statistics, every rejection count, parser structural issues, warnings and method definitions. Local absolute paths are not serialized. Use distinct capture labels containing source commit and APK SHA-256 to distinguish same-named artifacts. Use `--json -` for JSON-only stdout. A named JSON output is created exclusively; an existing file or symlink is rejected instead of overwritten. Its parent directory must already exist.
 
 When there is more than one window, inspect `windows` in JSON and select the exact string after `Window:` with `--window 'EXACT WINDOW NAME'`. The same selector applies to both files during comparison. Without a selector, accepted intervals from all identified windows are pooled, with a warning for multiple identities. That pool is a distribution of captured window intervals, not an application-wide frame rate.
 
