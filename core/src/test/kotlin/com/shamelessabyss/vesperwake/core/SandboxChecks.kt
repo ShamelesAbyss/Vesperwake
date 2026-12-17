@@ -67,6 +67,7 @@ fun main() {
     checkSurveyLine()
     checkNewSpawn()
     checkMobileInput()
+    CenteredAxisChecks.run()
     checkToolRay()
     checkAutoHop()
     checkHotbar()

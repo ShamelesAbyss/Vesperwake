@@ -7,8 +7,8 @@ import android.os.Looper
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
+import com.shamelessabyss.vesperwake.core.CenteredAxis
 import com.shamelessabyss.vesperwake.core.spaceUsesNativePath
-import kotlin.math.abs
 import kotlin.math.hypot
 
 internal data class ExternalAxes(val move:Double=0.0,val aimX:Double=0.0,val aimY:Double=0.0) {
@@ -57,11 +57,8 @@ internal class ExternalControls(context:Context,private val update:(ExternalAxes
     private fun axis(e:MotionEvent,device:InputDevice,code:Int):Double {
         val range=device.getMotionRange(code,e.source) ?: return 0.0
         if(range.min>=-.1f || range.max<=.1f) return 0.0
-        val raw=e.getAxisValue(code).toDouble()
-        if(!raw.isFinite()) return 0.0
-        val normalized=raw.coerceIn(-1.0,1.0)
-        val flat=range.flat.toDouble().takeIf{it.isFinite()}?.coerceIn(.14,.50) ?: .18
-        return if(abs(normalized)<=flat) 0.0 else (normalized-kotlin.math.sign(normalized)*flat)/(1.0-flat)
+        return CenteredAxis.normalize(e.getAxisValue(code).toDouble(),range.min.toDouble(),
+            range.max.toDouble(),range.flat.toDouble())
     }
     fun motion(e:MotionEvent):Boolean {
         if(e.actionMasked!=MotionEvent.ACTION_MOVE || !e.isFromSource(InputDevice.SOURCE_JOYSTICK)) return false
