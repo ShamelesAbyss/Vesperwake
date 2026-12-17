@@ -12,7 +12,7 @@ internal fun <T> withAttachedAccessibilityFixture(
     probe: (FrameLayout) -> T,
 ): T {
     check(Looper.myLooper() === Looper.getMainLooper())
-    val content = activity.findViewById<ViewGroup>(android.R.id.content)
+    val content = checkNotNull(activity.findViewById<ViewGroup>(android.R.id.content))
     check(content.isAttachedToWindow) { "The smoke activity must already have a window" }
     val fixture = FrameLayout(activity)
     content.addView(fixture)

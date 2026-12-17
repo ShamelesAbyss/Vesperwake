@@ -1,0 +1,26 @@
+<resources>
+    <style name="VesperAwakeningTheme" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:statusBarColor">@android:color/black</item>
+        <item name="android:navigationBarColor">@android:color/black</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+
+    <string name="awakening_title">VESPERWAKE</string>
+    <string name="awakening_subtitle">The moon left memories in the stone.</string>
+    <string name="awakening_skip">Skip cinematic</string>
+    <string name="awakening_enter">Resume expedition</string>
+    <string name="awakening_choose">Choose expedition</string>
+    <string name="awakening_replay">Replay opening cinematic</string>
+    <string name="awakening_autoplay">Play cinematic on startup</string>
+    <string name="awakening_unavailable">Opening cinematic unavailable. You can still enter the world.</string>
+
+    <item name="awakening_intro" type="id" />
+    <item name="awakening_video" type="id" />
+    <item name="awakening_skip" type="id" />
+    <item name="awakening_menu" type="id" />
+    <item name="awakening_enter" type="id" />
+    <item name="awakening_choose" type="id" />
+    <item name="awakening_replay" type="id" />
+    <item name="awakening_autoplay" type="id" />
+</resources>

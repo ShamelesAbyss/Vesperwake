@@ -4,11 +4,15 @@
 
 *The moon left memories in the stone.*
 
-Vesperwake is an original, offline Android sandbox about making a home in a world that remembers. Below the violet ridgeline lies **lumen**: mineral light you can excavate, carry, and build back into the dark. The current development expedition is **Lamplit Expeditions**, part of Operation Genesis. It is not a finished survival game.
+Vesperwake is an original, offline Android sandbox about making a home in a world that remembers. Below the violet ridgeline lies **lumen**: mineral light you can excavate, carry, and build back into the dark. The **Vesper Ascension** development line adds an opening cinematic and expands the expedition through PRISMA. It is not a finished survival game.
+
+## The Awakening
+
+[Watch or download the original opening cinematic](assets/cinematics/vesperwake-opening-cinematic.mp4). The Android app plays the untouched 1080p master offline. Choose **Skip cinematic** to go straight to the menu; from there you can resume your current expedition, choose or create a world, replay the opening, or turn autoplay off. The source master runs 30.16 seconds at 25 fps and is silent.
 
 ## Life and Light
 
-- **Move and aim:** Floating sticks follow your thumbs. Aim at a real block, then hold **Use** to mine or tap **Use** to place the selected hotbar material. Aiming by itself is inert by default.
+- **Move and aim:** Floating sticks follow your thumbs. Aim at a real block, then hold **Use** to mine or tap **Use** to place the selected hotbar material. New profiles use contextual mining while aiming at eligible blocks. The aim-only option keeps aiming separate from tool use.
 - **Build a shelter:** Collect moss and press stone; a supported Trail Camp lets the surveyor recover resolve safely between encounters.
 - **Follow light:** Player-made lumen illuminates caves and can expose a natural survey bearing. Survey flags remain in the current play session. A Lumen Echo can reveal natural ore reachable through air at the cost of one lumen on success.
 - **Make the controls yours:** **Info → Controls** includes handedness, dead zone, size, sensitivity, pinch, optional camera peek, and other adjustments. Keyboard and Android gamepad mappings are documented; physical Bluetooth and Fold behavior remain unverified.

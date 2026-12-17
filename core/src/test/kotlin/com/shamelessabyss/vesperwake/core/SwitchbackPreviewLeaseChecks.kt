@@ -58,5 +58,27 @@ fun checkSwitchbackPreviewLease() {
     check(!lease.blocksOrdinary(scope.aim))
     check(lease.commit(good,scope,74,{ target },::place)==SwitchbackPreviewLease.Result.STALE_OR_MOVED)
     check(committed==1)
+    fun admittedAtLimit(drawnTick:Long):SwitchbackPreviewLease.Request {
+        val a=lease.arm()
+        val frame=checkNotNull(lease.drawn(a,scope,drawnTick,target))
+        return (lease.take(scope,drawnTick+SwitchbackPreviewLease.MAX_DRAW_AGE,frame)
+            as SwitchbackPreviewLease.Use.Queued).request
+    }
+    val lastValid=admittedAtLimit(80)
+    check(lease.commit(lastValid,scope,85,{ target },::place)==SwitchbackPreviewLease.Result.BUILT)
+    check(committed==2)
+    val late=admittedAtLimit(90)
+    check(lease.commit(late,scope,96,{ error("not the next world tick") },::place)==
+        SwitchbackPreviewLease.Result.STALE_OR_MOVED)
+    val remapped=admittedAtLimit(100)
+    check(lease.commit(remapped,moved,105,{ error("scope changed") },::place)==
+        SwitchbackPreviewLease.Result.STALE_OR_MOVED)
+    val movedFootprint=admittedAtLimit(110)
+    check(lease.commit(movedFootprint,scope,115,{ other },::place)==
+        SwitchbackPreviewLease.Result.STALE_OR_MOVED)
+    val olderWorld=admittedAtLimit(120)
+    check(lease.commit(olderWorld,scope,123,{ error("world clock precedes admission") },::place)==
+        SwitchbackPreviewLease.Result.STALE_OR_MOVED)
+    check(committed==2)
     println("SWITCHBACK_LEASE_PASS: exact visible footprint, scope and time fence; one Use, release-to-rearm; no stale or redirected commit")
 }

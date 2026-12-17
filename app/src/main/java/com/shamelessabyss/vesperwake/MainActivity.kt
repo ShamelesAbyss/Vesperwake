@@ -23,6 +23,9 @@ import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.*
 
 data class DrawnBell(val tick:Long,val trial:BellView,val x:Float,val y:Float)
+data class DrawnPrisma(val tick:Long,val x:Double,val y:Double,val moss:Int,val earth:Int,val stone:Int,val lumen:Int,
+    val grounded:Boolean,val terrainBatches:Int,val cacheBytes:Long,val terrainEpoch:Long,val miningProgress:Float,
+    val mineMode:Boolean,val contextual:Boolean)
 
 private data class TrailSurveyView(
     val pins:List<Trailmark>,val focused:Int?,val route:TrailRoute?,val bearing:TrailmarkBearing?=null, val arrival:Trailmark?=null,
@@ -37,7 +40,7 @@ class MainActivity : Activity() {
     private lateinit var field: Field
     private lateinit var posture: FoldLayout
     private lateinit var glass: GlassSound
-    private enum class Panel { CRAFT, BACKPACK, WORKSHOP, SURVEY, MARKS, INFO, CONTROLS, JOURNAL, BLUEPRINT, WORLDS }
+    private enum class Panel { CRAFT, BACKPACK, WORKSHOP, SURVEY, MARKS, INFO, CONTROLS, JOURNAL, BLUEPRINT, WORLDS, PAUSE, AUDIO, TOOLS }
     private lateinit var currentSlot:WorldSlot
     private lateinit var slotDirectory:SlotDirectory
     private val handler=android.os.Handler(android.os.Looper.getMainLooper())
@@ -87,6 +90,26 @@ class MainActivity : Activity() {
         val panelOwner=field
         var workshopBody:ScrollView?=null
         when(next) {
+            Panel.PAUSE -> builder.setTitle("Expedition paused").setItems(arrayOf(
+                "Resume expedition", "Controls", "Audio", "Field diagnostics", "Journal", "Tool management")) { _,index ->
+                when(index) {
+                    1 -> showPanel(Panel.CONTROLS); 2 -> showPanel(Panel.AUDIO)
+                    3 -> showPanel(Panel.INFO); 4 -> showPanel(Panel.JOURNAL); 5 -> showPanel(Panel.TOOLS)
+                }
+            }.setNegativeButton("Close",null)
+            Panel.AUDIO -> {
+                val editor=AudioEditor(this,glass.readSettings(),glass::resumeAudio)
+                builder.setTitle("Audio").setView(editor.scroll)
+                    .setPositiveButton("Apply") { _,_ -> glass.updateSettings(editor.result()) }
+                    .setNeutralButton("Sound") { _,_ ->
+                        val label=if(glass.toggle()) "Game sound on" else "Game sound off"
+                        field.announceForAccessibility(label)
+                    }.setNegativeButton("Close",null)
+            }
+            Panel.TOOLS -> builder.setTitle("Tool management").setItems(arrayOf(
+                "Mine · Surveyor pick", "Build earth", "Build moss", "Build stone", "Build lumen")) { _,index ->
+                selectTool(arrayOf(Tile.AIR,Tile.EARTH,Tile.MOSS,Tile.STONE,Tile.LUMEN)[index])
+            }.setNegativeButton("Close",null)
             Panel.BACKPACK -> {
                 field.resetControl()
                 val glyph=when(field.mode) {
@@ -249,6 +272,7 @@ class MainActivity : Activity() {
                     .setNegativeButton("Cancel",null)
             }
         }
+        glass.play(GlassCue.UI)
         val window=builder.create()
         if(next==Panel.BACKPACK) packSource=window
         if(next==Panel.WORKSHOP) workshopSource=window
@@ -413,7 +437,7 @@ class MainActivity : Activity() {
         }
     }
     private data class SlotSummary(val slot:WorldSlot,val state:SlotState,val seed:Long?,val notice:String?)
-    private fun slotPrefs()=getSharedPreferences("vesper_worlds_v1",Context.MODE_PRIVATE)
+    private fun slotPrefs()=expeditionPreferences(this)
     private fun replaceDialog(view:AlertDialog) {
         field.setMenuOpen(true)
         dialog?.setOnDismissListener(null); dialog?.dismiss()
@@ -981,7 +1005,7 @@ class MainActivity : Activity() {
         val remembered=runCatching { slotPrefs().getString("active",null) }.getOrNull()
         currentSlot=WorldSlot.entries.firstOrNull { it.name==remembered } ?: WorldSlot.LEGACY
         slotDirectory=SlotDirectory(filesDir.toPath())
-        field = Field(this,currentSlot,slotDirectory,glass::play,glass::score,glass::echo) { found ->
+        field = Field(this,currentSlot,slotDirectory,glass::play,{day,weather,cave,biome,cue -> glass.environment(day,weather,cave,biome,cue)},glass::echo,glass::playAt,glass::land) { found ->
             stock=found
             if(::hotbar.isInitialized) hotbar.refresh(found,field.mode)
         }
@@ -1009,46 +1033,48 @@ class MainActivity : Activity() {
                 insets
             }
         }
-        val bar = LinearLayout(this).apply {
-            orientation=LinearLayout.VERTICAL
-            setMotionEventSplittingEnabled(true)
-            val gap=(7*resources.displayMetrics.density).toInt()
-            setPadding(gap,0,gap,gap+(12*resources.displayMetrics.density).toInt())
-        }
-        val entries=ArrayList<Button>()
-        fun rebuild(width:Int) {
-            val scale=resources.displayMetrics.density
-            val maxPer=(width/(52*scale)).toInt().coerceIn(3,8)
-            val rows=(entries.size+maxPer-1)/maxPer
-            val per=(entries.size+rows-1)/rows
-            bar.removeAllViews()
-            bar.addView(hotbar,LinearLayout.LayoutParams(-1,-2))
-            for (part in entries.chunked(per)) {
-                val row=LinearLayout(this).apply { setMotionEventSplittingEnabled(true) }
-                for(button in part) {
-                    (button.parent as? LinearLayout)?.removeView(button)
-                    row.addView(button,LinearLayout.LayoutParams(0,(48*scale).toInt(),1f).apply {
-                        val gap=(2*scale).toInt(); setMargins(gap,gap,gap,gap)
-                    })
+        fun LinearLayout.protectUnclaimedTouch() {
+            // Child buttons still get first choice. Gaps in either surface
+            // cannot hand a new contact to the full-half world sticks.
+            setOnTouchListener { view,event ->
+                if(BuildConfig.DEBUG) {
+                    (view.getTag(R.id.vesper_dock_gap_proof) as? java.util.concurrent.atomic.AtomicIntegerArray)
+                        ?.let { witness ->
+                            when(event.actionMasked) {
+                                MotionEvent.ACTION_DOWN -> witness.incrementAndGet(0)
+                                MotionEvent.ACTION_MOVE -> witness.incrementAndGet(1)
+                                MotionEvent.ACTION_UP -> witness.incrementAndGet(2)
+                                else -> Unit
+                            }
+                        }
                 }
-                bar.addView(row,LinearLayout.LayoutParams(-1,-2))
+                true
             }
         }
-        fun nativeControl(label:String,click:()->Unit) = Button(this).apply {
-            text=label; isAllCaps=false; minWidth=0; minHeight=0
-            setPadding(0,0,0,0); setTextColor(0xfff4e8fa.toInt()); textSize=13f
+        val bar = LinearLayout(this).apply {
+            orientation=LinearLayout.HORIZONTAL
+            gravity=Gravity.CENTER
+            setMotionEventSplittingEnabled(true)
+            val gap=(4*resources.displayMetrics.density).toInt()
+            setPadding(gap,gap,gap,gap)
+            protectUnclaimedTouch()
+        }
+        fun nativeControl(label:String,icon:String,click:()->Unit) = Button(this).apply {
+            text=icon; contentDescription=label; tooltipText=label
+            isAllCaps=false; minWidth=0; minHeight=0
+            setPadding(0,0,0,0); setTextColor(0xfff4e8fa.toInt()); textSize=22f
             val shape=android.graphics.drawable.GradientDrawable().apply {
-                cornerRadius=20*resources.displayMetrics.density
+                cornerRadius=14*resources.displayMetrics.density
                 setColor(0xc2211534.toInt()); setStroke((resources.displayMetrics.density).toInt().coerceAtLeast(1),0xffca9be0.toInt())
             }
             background=android.graphics.drawable.RippleDrawable(
                 android.content.res.ColorStateList.valueOf(0x65d5b6eb),shape,null)
             setOnClickListener { click() }
         }
-        fun action(label:String,click:()->Unit) { entries.add(nativeControl(label,click)) }
-        action("Jump") { field.jump.set(1) }
+        val edge=(48*resources.displayMetrics.density).toInt()
+        val jumpButton=nativeControl("Jump","↑") { field.jump.set(1) }
         var touchUse=false
-        val use=nativeControl("Use") { if(!touchUse) field.accessibleUse() }
+        val use=nativeControl("Use","⊕") { if(!touchUse) field.accessibleUse() }
         use.setOnTouchListener { button,event ->
             when(event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
@@ -1072,12 +1098,10 @@ class MainActivity : Activity() {
             }
             true
         }
-        entries.add(use)
-        val tool=nativeControl("Tool") {
+        val tool=nativeControl("Tool","⚒") {
             val next=when(field.mode) { Tile.AIR -> Tile.EARTH; Tile.EARTH -> Tile.STONE; Tile.STONE -> Tile.LUMEN; else -> Tile.AIR }
             selectTool(next)
         }
-        entries.add(tool)
         var toolTouch=false
         var touchLease:ToolAimPress?=null
         val longAction=AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_LONG_CLICK
@@ -1110,23 +1134,8 @@ class MainActivity : Activity() {
             }
         }
         updateHoldTool?.invoke(controls.read().holdBuildAim)
-        action("Craft") { showPanel(Panel.CRAFT) }
-        lateinit var sound:Button
-        fun showSoundState() {
-            val active=glass.enabled
-            sound.setTextColor(if(active) 0xffa9e7ce.toInt() else 0xfff4e8fa.toInt())
-            if(android.os.Build.VERSION.SDK_INT>=30) sound.stateDescription=if(active) "On" else "Off"
-            else sound.contentDescription=if(active) "Sound on" else "Sound off"
-        }
-        sound=nativeControl("Sound") {
-            val active=glass.toggle()
-            showSoundState()
-            field.announceForAccessibility(if(active) "Game sound on" else "Game sound off")
-        }
-        entries.add(sound)
-        showSoundState()
         var touchGuard=false
-        val guardButton=nativeControl("Guard") { if(!touchGuard) field.guard.set(1) }
+        val guardButton=nativeControl("Guard","◇") { if(!touchGuard) field.guard.set(1) }
         guardButton.setOnTouchListener { button,event ->
             when(event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
@@ -1148,17 +1157,27 @@ class MainActivity : Activity() {
             }
             true
         }
-        entries.add(guardButton)
-        action("Survey") { showPanel(Panel.SURVEY) }
-        action("Info") { showPanel(Panel.INFO) }
-        rebuild(resources.displayMetrics.widthPixels)
-        var lastWidth=resources.displayMetrics.widthPixels
-        layout.addOnLayoutChangeListener { _,l,_,r,_,_,_,_,_ ->
-            val now=r-l
-            if(now>0 && lastWidth!=now) { lastWidth=now; rebuild(now) }
+        bar.addView(jumpButton,LinearLayout.LayoutParams(edge,edge))
+        bar.addView(hotbar,LinearLayout.LayoutParams(0,edge,1f))
+        bar.addView(use,LinearLayout.LayoutParams(edge,edge))
+        bar.addView(guardButton,LinearLayout.LayoutParams(edge,edge))
+        val rail=LinearLayout(this).apply {
+            setMotionEventSplittingEnabled(true)
+            protectUnclaimedTouch()
+            val gap=(4*resources.displayMetrics.density).toInt(); setPadding(gap,gap,gap,gap)
         }
+        rail.addView(tool,LinearLayout.LayoutParams(edge,edge))
+        rail.addView(nativeControl("Craft","⚒") { showPanel(Panel.CRAFT) },LinearLayout.LayoutParams(edge,edge))
+        rail.addView(nativeControl("Survey","⌖") { showPanel(Panel.SURVEY) },LinearLayout.LayoutParams(edge,edge))
+        rail.addView(nativeControl("Pause","Ⅱ") { showPanel(Panel.PAUSE) },LinearLayout.LayoutParams(edge,edge))
+        field.actionVisibility={ manualUse,manualJump ->
+            use.visibility=if(manualUse) View.VISIBLE else View.GONE
+            jumpButton.visibility=if(manualJump) View.VISIBLE else View.GONE
+        }
+        field.refreshActions()
         layout.addView(field, FrameLayout.LayoutParams(-1,-1))
         layout.addView(bar, FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM))
+        layout.addView(rail, FrameLayout.LayoutParams(-2,-2,Gravity.TOP or Gravity.RIGHT))
         bar.addOnLayoutChangeListener { _,_,top,_,_,_,_,_,_ -> field.updateDock(top) }
         outer.addView(layout,FrameLayout.LayoutParams(-1,-1))
         val notice=TextView(this).apply {
@@ -1290,6 +1309,7 @@ internal data class DrawnBuildPreview(val material:Tile,val x:Int?,val y:Int?,va
 private data class Frame(val area: Area, val left: Int, val top: Int, val rasterEpoch:Long, val terrainRaster:FrameTerrainRaster, val cells: IntArray, val index:RasterIndex, val oreAppearance:ByteArray, val wetLampTiles:IntArray,
                          val x0: Double, val y0: Double, val x: Double, val y: Double,
                          val strideBefore:SurveyorStride.Pose,val strideAfter:SurveyorStride.Pose,
+                         val flight:SurveyorFlight.Pose,val landingAge:Int,
                          val time: Long, val earth: Int, val lumen: Int, val moss: Int, val stone: Int, val saveNotice: String?,
                          val clockTicks: Long, val day: Double, val weather: Weather,val rainWindow:RainWindow,val shelter:RainShelterStatus,
                          val animals: List<Sighting>, val animalMotion:MosskipperMotion.Frame,
@@ -1297,16 +1317,21 @@ private data class Frame(val area: Area, val left: Int, val top: Int, val raster
                          val upgraded: Boolean, val target: Dig?, val build:BuildPreview?, val committedBuild:BuildCommitNotice?, val progress: Float,
                          val lights: LightField?, val biome: Biome, val warning: StrikeWarning?,
                          val resolve: Int, val exhausted: Boolean, val reaction: EncounterEvent, val survey: SurveyStep, val guideMode:Tile,
-                         val pins:List<Trailmark>, val route:TrailRoute?, val surveyLine:SurveyLine?, val camps:List<Dig>,val echo:EchoDiscovery?,val look:Look,val landmark:FieldLandmark?,val moths:List<MirrorMoth>,val strata:StrataSlice?,val twoLights:JournalPage,val mineNotice:String?,val mineReceipt:MiningReceipt?,val miningChips:MiningChipBurst?,val mineFocus:MiningRefusalFocus?,val seamFace:Dig?,val bell:BellView?,val wisps:List<WispView>,val heldBuild:HeldBuildWorker.Preview?,val step:StepPreview?,val lastStepCommit:SwitchbackCommit?,val campFootprint:CampFramePreview?)
+                         val pins:List<Trailmark>, val route:TrailRoute?, val surveyLine:SurveyLine?, val camps:List<Dig>,val echo:EchoDiscovery?,val look:Look,val landmark:FieldLandmark?,val moths:List<MirrorMoth>,val strata:StrataSlice?,val twoLights:JournalPage,val mineNotice:String?,val mineReceipt:MiningReceipt?,val miningChips:MiningChipBurst?,val mineFocus:MiningRefusalFocus?,val seamFace:Dig?,val bell:BellView?,val wisps:List<WispView>,val heldBuild:HeldBuildWorker.Preview?,val step:StepPreview?,val lastStepCommit:SwitchbackCommit?,val campFootprint:CampFramePreview?,val grounded:Boolean=false,val visibility:PrismaVisibilityMask?=null)
 
-private object WorldLane {
+internal fun expeditionPreferences(context: Context) =
+    context.getSharedPreferences("vesper_worlds_v1", Context.MODE_PRIVATE)
+
+internal object WorldLane {
     // One ordered lane for every slot. Each Field retains its original slot and store.
     val worker=ScheduledThreadPoolExecutor(1) { work ->
         Thread(work,"vesper-world").apply { isDaemon=true }
     }.also { it.removeOnCancelPolicy=true }
 }
 private class Field(context: Context, private val slot:WorldSlot, private val slotDirectory:SlotDirectory,
-    private val chime:(GlassCue)->Unit, private val score:(Moonwake)->Unit, private val echoTone:(Int)->Unit,
+    private val chime:(GlassCue)->Unit, private val score:(Double,Weather,Boolean,Biome,Moonwake)->Unit, private val echoTone:(Int)->Unit,
+    private val spatialChime:(GlassCue,Double,Double)->Unit,
+    private val landingChime:(Double)->Unit,
     private val inventoryChanged:(Stock)->Unit) : View(context) {
     private val thread=WorldLane.worker
     private var loop: java.util.concurrent.ScheduledFuture<*>? = null
@@ -1383,6 +1408,29 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     @Volatile private var hardwareUse=false
     @Volatile private var buttonUse=false
     private var zoom=1f
+    var actionVisibility:((Boolean,Boolean)->Unit)?=null
+    fun refreshActions() {
+        // Context entry disarms; returning to Mine under a held aim requires neutral again.
+        hud.mining(mode==Tile.AIR && armedCamp==null && !stepLease.isEngaged(),rearm=false)
+        mobile=hud.intent
+        actionVisibility?.invoke(mode!=Tile.AIR || armedCamp!=null || stepLease.isEngaged() || !controlProfile.autoMine,!controlProfile.stickJump)
+        updateSpokenControls()
+    }
+    private fun controlsHint():String {
+        val movement=if(controlProfile.stickJump) "Lift the move stick to jump." else "Move with the left stick; press Jump to jump."
+        val action=when {
+            armedCamp!=null -> "Aim at the camp target and press Use."
+            mode!=Tile.AIR -> "Build ${mode.name.lowercase()}: aim, then press Use to place."
+            controlProfile.autoMine -> "Deflect the aim stick to mine; return to neutral after selecting Mine."
+            else -> "Aim with the right stick and hold Use to mine."
+        }
+        return "$movement $action"+(if(controlProfile.autoHop) " Held movement enables auto-hop." else "")
+    }
+    private fun updateSpokenControls() {
+        contentDescription=touchRoom.worldHint(controlsHint()+
+            (if(mobile.moveAxis!=0.0) " Move active." else "")+
+            (if(mobile.aimActive) " Aim active." else ""))
+    }
     private var dockTop=-1
     private var holdForAccessibility=false
     @Volatile private var controlProfile=ControlProfile()
@@ -1392,6 +1440,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private var buildCommitNotice:BuildCommitNotice?=null
     private var observedControls=-1L
     private val autoHop=AutoHop()
+    private val gestureJump=GestureJump()
     private var world: Sandbox? = null
     @Volatile private var heldBuildWorker:HeldBuildWorker?=null
     @Volatile private var aimRise=0L
@@ -1446,11 +1495,13 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val wildlifeSampleTicks=12
     private val mosskipperMotion=MosskipperMotion(normalSamplePeriod=wildlifeSampleTicks)
     private var animalMotion=mosskipperMotion.clear() // World-lane immutable publication.
+    private val surveyorFlight=SurveyorFlight()
     private val surveyorStride=SurveyorStride()
     private var strideBefore=SurveyorStride.Pose.NEUTRAL
     private var strideAfter=SurveyorStride.Pose.NEUTRAL
 
     private fun clearFieldMotion() {
+        surveyorFlight.clear()
         animalMotion=mosskipperMotion.clear()
         strideAfter=surveyorStride.clear()
         strideBefore=strideAfter
@@ -1542,7 +1593,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         lightKeptPage=if(phase==LightKept.Phase.SEEK_PERCH) null else lightKept.journalPage()
     }
     private var reaction=EncounterEvent.NONE
-    private var lastScore=Moonwake.QUIET
+    private var lastEnvironment:AudioEnvironment?=null
+    private var lastAudioBiome:Biome?=null
+    private var lastAdmittedScore=Moonwake.QUIET // World lane: never re-derived from raw UI weather.
+    private var lastFootstep=0L
     private val weatheredIn=WeatheredIn()
     @Volatile private var weatheredInPage:JournalPage?=null
     private val rainShelter=RainShelterProbe()
@@ -1568,7 +1622,16 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private var allowSave = true
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val form = Path()
+    private var spriteAtlas: SpriteAtlas? = null
+    private var terrainSprites: TerrainSpritePainter? = null
+    private val terrainBuffer=PrismaTerrainBuffer()
     private val artwork = FieldArt()
+    private val startupAtlas = SpriteAtlasWarmup.claim(context.applicationContext.assets) { atlas ->
+        spriteAtlas = atlas
+        terrainSprites = TerrainSpritePainter(atlas)
+        artwork.bindSprites(atlas)
+        invalidate()
+    }
     private val fieldStatus=FieldStatusPainter()
     private val steppeTufts=SteppeSplinterPainter()
     private val installedLamps=InstalledLampPainter()
@@ -1637,6 +1700,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         mode=newMode; holdForAccessibility=false; armedCamp=null; campBuildArm=null
         hud.mining(mode==Tile.AIR); mobile=hud.intent
         mining.set(null); mineTap.set(null)
+        refreshActions()
     }
     fun chooseCamp(action:CampAction) {
         clearSwitchback()
@@ -1652,6 +1716,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             if(action==CampAction.BUILD) campBuildArm=Any()
             armedCamp=action
         }
+        refreshActions()
         val help=when(action) {
             CampAction.BUILD -> "Aim at the left of two naturally open, supported tiles and press Use"
             CampAction.REST -> "Aim at either part of your camp and press Use"
@@ -1673,6 +1738,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         hud.holdUse(false); mobile=hud.intent
         edits.clear(); campRequests.clear()
         stepLease.arm()
+        refreshActions()
         holdFeedback("Aim left or right at the lower tread. Use places the three ready cells for 3 Stone.")
     }
     private fun clearSwitchback() {
@@ -1680,6 +1746,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         drawnStep=null
         lastStepHint=null
         lastStepScope=null
+        refreshActions()
     }
     fun requestEcho() { if(viewportPlaying) echoRequest.set(1) }
     fun materialCards():List<MaterialInspection.Card>? {
@@ -1808,6 +1875,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             "${if(local.biome==Biome.LANTERNFEN) "Lanternfen" else "Vitrial Steppe"}, ${local.weather.name.lowercase()}, resolve ${local.resolve} of 3\n"
         return "Renderer: Android Canvas (accelerated: $isHardwareAccelerated)\n" + contextLine +
             ((local?.saveNotice ?: local?.mineNotice)?.let { "Field note: $it\n" } ?: "") +
+            "Original atlas: ${if(spriteAtlas!=null) "loaded" else "vector fallback"}; terrain bitmap batches: ${terrainSprites?.bitmapDraws ?: 0}\n" +
+            "Terrain bitmap builds this redraw: ${terrainSprites?.bitmapBuilds ?: 0}/2; direct atlas tiles: ${terrainSprites?.directTileDraws ?: 0}\n" +
+            "Terrain cache: ${terrainSprites?.cachedChunks ?: 0} chunks; ${terrainSprites?.cachedBytes ?: 0L} bytes (tracked bound 4 MiB)\n" +
             "Display refresh: ${refresh ?: "not reported"} Hz\n" +
             "Thermal status: ${thermal ?: "not reported"}; ${quality.tier.name.lowercase()} cosmetic budget\n" +
             "Android-reported Vulkan level: ${vkl ?: "not reported"}\n" +
@@ -1850,6 +1920,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         synchronized(craftGate) { active=false; recipes.clear() }
         loop?.cancel(false); loop=null
         thread.execute { clearFieldMotion(); wisps.clear() }
+        choreographer.removeFrameCallback(frameCallback); removeCallbacks(thermalPoll)
+        startupAtlas.close()
+        artwork.bindSprites(null); terrainSprites?.close(); spriteAtlas?.close()
+        terrainSprites = null; spriteAtlas = null
     }
 
     private fun load():Sandbox {
@@ -1994,15 +2068,36 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             val digital=if(held!=0) held else tap
             val axis=if(gesture.moveAxis!=0.0) gesture.moveAxis else digital.toDouble()
             val currentGeneration=controlsGeneration
-            if(observedControls!=currentGeneration) { autoHop.reset(); observedControls=currentGeneration }
+            if(observedControls!=currentGeneration) { autoHop.reset(); gestureJump.reset(); observedControls=currentGeneration }
             val directJump=jump.getAndSet(0)!=0
             val manual=gamepadJump.take() || directJump
-            usedTool=usedTool || (gesture.aimActive && (gesture.mineRequested || controlProfile.autoMine) && mode==Tile.AIR)
-            val assisted=if(manual || !controlProfile.autoHop) { autoHop.reset(); false }
+            val upward=if(controlProfile.stickJump) gestureJump.request(gesture,g.isGrounded)
+                else { gestureJump.reset(); false }
+            usedTool=usedTool || (gesture.aimActive && gesture.mineRequested && mode==Tile.AIR)
+            val assisted=if(manual || upward || !controlProfile.autoHop) { autoHop.reset(); false }
                 else autoHop.request(g,axis,usedTool)
-            g.tick(Input(jump=manual||assisted,moveAxis=axis))
+            val groundedBefore=g.isGrounded
+            val oldX=g.x; val oldY=g.y
+            val incomingVelocity=g.verticalVelocity
+            g.tick(Input(jump=manual||upward||assisted,moveAxis=axis))
+            when {
+                groundedBefore && !g.isGrounded && g.y<oldY -> post { chime(GlassCue.JUMP) }
+                !groundedBefore && g.isGrounded -> post {
+                    if(active && hasWindowFocus() && wildlifeLifecycle==motionLifecycle && viewportPlaying &&
+                        viewportGate===viewport && menuGate===gate && !gate.open) landingChime(incomingVelocity)
+                }
+                g.isGrounded && g.x!=oldX && g.clockTicks-lastFootstep>=12 -> {
+                    val stepCue=FootstepAudio.cue(g)
+                    lastFootstep=g.clockTicks
+                    if(stepCue!=null) post {
+                        if(active && hasWindowFocus() && wildlifeLifecycle==motionLifecycle && viewportPlaying &&
+                            viewportGate===viewport && menuGate===gate && !gate.open) chime(stepCue)
+                    }
+                }
+            }
             strideBefore=strideAfter
             strideAfter=surveyorStride.observe(g,reduceAmbientMotion)
+            surveyorFlight.observe(g)
             if(lastWildlife==Long.MIN_VALUE || g.clockTicks-lastWildlife>=wildlifeSampleTicks || changed) {
                 refreshWildlife(g)
             }
@@ -2027,7 +2122,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             val bell=if(bellWasActive) bellBelow.tick(g,guardPressed) else before
             if(bellWasActive && bell.state!=before.state) {
                 when(bell.state) {
-                    BellState.STAGGERED -> post { echoTone(2); tactile(); announceForAccessibility("Bell resonance reflected") }
+                    BellState.STAGGERED -> post { chime(GlassCue.GUARD); echoTone(2); tactile(); announceForAccessibility("Bell resonance reflected") }
                     BellState.QUIET -> {
                         bellNoticeUntil=if(g.clockTicks>Long.MAX_VALUE-180) Long.MAX_VALUE else g.clockTicks+180
                         post { chime(GlassCue.ARCH); tactile(); announceForAccessibility("The Bell Below is quiet. Trial complete.") }
@@ -2041,6 +2136,20 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 post { echoTone(0); tactile(); announceForAccessibility("Bell Below: Guard now") }
             val rawEvent=if(bellWasActive) EncounterEvent.NONE
                 else encounter.step(g,animals,guardPressed)
+            if(rawEvent==EncounterEvent.TELEGRAPH) {
+                // Warning x/y mark the player's target cell, not the creature. Capture the
+                // matching real sighting on WorldLane; never read mutable world state in post.
+                val offset=GlassbackAudio.telegraph(encounter.warning,animals,g.x,g.y)
+                if(offset!=null) post {
+                    if(active && viewportGate===viewport && menuGate===gate && !gate.open)
+                        spatialChime(GlassCue.CREATURE,offset.dx,offset.dy)
+                }
+            } else if(rawEvent!=EncounterEvent.NONE) post { chime(when(rawEvent) {
+                EncounterEvent.STAGGER -> GlassCue.GUARD
+                EncounterEvent.HIT -> GlassCue.HIT
+                EncounterEvent.EXHAUSTED -> GlassCue.DEFEAT
+                else -> GlassCue.STEP
+            }) }
             if(rawEvent!=EncounterEvent.NONE) { reaction=rawEvent; reactionUntil=g.clockTicks+100 }
             if(rawEvent==EncounterEvent.COVERED) {
                 witnessedCover=MechanicsJournal.afterEncounter(rawEvent)
@@ -2186,7 +2295,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     echoMark=null
             }
             val aim=if(camp==null && !treatedStep && armedCamp==null && !stepLease.blocksOrdinary(aimRise) &&
-                atPlayerCamera() && gesture.aimActive && (gesture.mineRequested || controlProfile.autoMine) && mode==Tile.AIR) targeted(gesture,g.x,g.y,true,g::tile) else null
+                atPlayerCamera() && gesture.aimActive && gesture.mineRequested && mode==Tile.AIR) targeted(gesture,g.x,g.y,true,g::tile) else null
             if(aim==null || encounter.isExhausted) { g.cancelMining(); mineNotice=null; mineFocus=null }
             else {
                 val was=g.tile(aim.x,aim.y)
@@ -2206,7 +2315,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     miningChips=MiningChipBurst.read(aim.x,aim.y,was,outcome,g.clockTicks,
                         mineInputGeneration,mineModeRevision)
                     changed=true
-                    post { chime(if(was==Tile.LUMEN) GlassCue.LUMEN else GlassCue.STONE); tactile() }
+                    post { chime(miningCue(was)); tactile() }
+                } else if(outcome==MineResult.WORKING && g.clockTicks%12==0L) {
+                    post { chime(miningCue(was)) }
                 }
             }
             if(wispsAvailable) wisps.step(g)
@@ -2219,6 +2330,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             shelterSurvey.record(g,scoreX,scoreY,weatherHere,sheltered)
             val proposedScore=Moonwake.atColumn(g.dayPhase,weatherHere,scoreX,sheltered)
             val admittedScore=rainScoreStability.observe(g.clockTicks,proposedScore)
+            lastAdmittedScore=admittedScore
             if(switchbackJournal.observe(g)) {
                 switchbackPage=SwitchbackJournal.PAGE
                 post {
@@ -2295,6 +2407,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         }
         val wetLampTiles=visibleRainLamps.read(g,raster,oreAppearance,rasterIndex,left,top,a.cols,
             quality.tier.wetLampAccent(controlProfile.reduceWeatherMotion,a.unit))
+        val visibility=if(previous!=null && previous.cells===raster && previous.lights===lit) previous.visibility else
+            PrismaVisibilityMask(BooleanArray(raster.size) { i -> lit.at(left+i%a.cols,top+i/a.cols)>0 })
         val sx=floor(g.x).toInt(); val sy=floor(g.y).toInt()
         if(surveyTerrain!=g.terrainEpoch || ((surveyX!=sx || surveyY!=sy) && g.clockTicks-surveyTick>=12)) {
             surveyLine=g.surveyLine(sx,sy)
@@ -2322,7 +2436,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             }
         } else null
         val dig=if(armedCamp==null && !stepBusy && aimed.aimActive && atPlayerCamera() &&
-            (aimed.mineRequested || controlProfile.autoMine) && selected==Tile.AIR)
+            aimed.mineRequested && selected==Tile.AIR)
             targeted(aimed,g.x,g.y,true,g::tile) else null
         val holdPreview=if(!stepBusy && controlProfile.holdBuildAim && !encounter.isExhausted) {
             val scope=holdScope()
@@ -2355,8 +2469,13 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             moths=MirrorMoths.nearby(g)
             mothTick=g.clockTicks; mothTerrain=g.terrainEpoch
         }
-        val mood=rainScoreStability.admitted
-        if(mood!=lastScore) { lastScore=mood; post { score(mood) } }
+        val biome=RegionClimate.at(sx)
+        val underground=g.y>g.groundElevation(sx)+5
+        val admittedCue=lastAdmittedScore
+        val mood=AudioEnvironment.from(phase,weather,underground,admittedCue,biome)
+        if(mood!=lastEnvironment || biome!=lastAudioBiome) {
+            lastEnvironment=mood; lastAudioBiome=biome; post { score(phase,weather,underground,biome,admittedCue) }
+        }
         val commit=buildCommitNotice
         if(commit!=null && (!canShowBuildCommit(commit.edit) || g.clockTicks>=commit.expiresAt))
             buildCommitNotice=null
@@ -2364,14 +2483,19 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             mineReceipt=null
         if(miningChips?.ageAt(g.clockTicks,controlsGeneration,buildModeRevision)==null)
             miningChips=null
-        latest = Frame(a,left,top,rasterEpoch,terrainRaster,raster,rasterIndex,oreAppearance,wetLampTiles,x0,y0,g.x,g.y,strideBefore,strideAfter,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,phase,weather,rainWindow,shelterSurvey.statusAt(g,sx,sy),animals,animalMotion,gate.revision,viewport.revision,motionLifecycle,reach,g.ownsMossboundPick,dig,building,buildCommitNotice,
-            miningFraction,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,g.currentSurveyStep(),selected,trailSnapshot,refreshTrailSurvey(g).route,surveyLine,camps,echoMark,camera,landmark,moths,strataWindow.sample(g,left,a.cols),twoLights.page,mineNotice,mineReceipt,miningChips,mineFocus,seamFace,bellBelow.view.takeIf { bellBelow.active || g.clockTicks<bellNoticeUntil },wisps.list(),holdPreview,stepPreview,lastStepCommit,campFootprint)
+        latest = Frame(a,left,top,rasterEpoch,terrainRaster,raster,rasterIndex,oreAppearance,wetLampTiles,x0,y0,g.x,g.y,strideBefore,strideAfter,surveyorFlight.pose,surveyorFlight.landingAge,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,phase,weather,rainWindow,shelterSurvey.statusAt(g,sx,sy),animals,animalMotion,gate.revision,viewport.revision,motionLifecycle,reach,g.ownsMossboundPick,dig,building,buildCommitNotice,
+            miningFraction,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,g.currentSurveyStep(),selected,trailSnapshot,refreshTrailSurvey(g).route,surveyLine,camps,echoMark,camera,landmark,moths,strataWindow.sample(g,left,a.cols),twoLights.page,mineNotice,mineReceipt,miningChips,mineFocus,seamFace,bellBelow.view.takeIf { bellBelow.active || g.clockTicks<bellNoticeUntil },wisps.list(),holdPreview,stepPreview,lastStepCommit,campFootprint,g.isGrounded,visibility)
+    }
+    private fun miningCue(tile:Tile)=when(tile) {
+        Tile.MOSS -> GlassCue.MOSS; Tile.EARTH -> GlassCue.EARTH
+        Tile.LUMEN -> GlassCue.LUMEN; else -> GlassCue.STONE
     }
     fun applyProfile(profile:ControlProfile) {
         controlProfile=profile.normalized()
         resetControl()
         hud.profile(controlProfile)
         mobile=hud.intent
+        refreshActions()
     }
     private fun tactile() {
         if(controlProfile.haptics)
@@ -2390,7 +2514,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         controlsGeneration++
         edits.clear(); campRequests.clear(); armedCamp=null; campBuildArm=null; walk.set(0); nudge.set(0); jump.set(0); gamepadJump.clear(); guard.set(0)
         mining.set(null); mineTap.set(null)
-        contentDescription=touchRoom.baseDescription()
+        refreshActions()
     }
     override fun onWindowFocusChanged(hasFocus:Boolean) {
         super.onWindowFocusChanged(hasFocus)
@@ -2415,6 +2539,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             aimX=if(touch.aimActive) touch.aimX else remote.aimX,
             aimY=if(touch.aimActive) touch.aimY else remote.aimY,
             aimActive=aiming,
+            // Controllers retain explicit trigger/Use admission; touch auto-mine belongs only to its reducer.
             mineRequested=aiming && (touch.mineRequested || hardwareUse || (buttonUse && remote.aiming)),
             aimStick=if(touch.aimActive) touch.aimStick else null)
     }
@@ -2470,10 +2595,16 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         return when(stepLease.take(stepScope(),frame?.clockTicks ?: -1L,stamp)) {
             SwitchbackPreviewLease.Use.NotArmed -> false
             SwitchbackPreviewLease.Use.Refused -> {
+                if(BuildConfig.DEBUG) android.util.Log.i("VesperSwitchbackProof",
+                    "Use refused tick=${frame?.clockTicks} draw=${stamp?.tick} sameScope=${stamp?.scope==stepScope()}")
                 if(stepLease.forPreview()!=null) holdFeedback("Step preview not ready. Nothing spent.")
                 true
             }
-            is SwitchbackPreviewLease.Use.Queued -> true
+            is SwitchbackPreviewLease.Use.Queued -> {
+                if(BuildConfig.DEBUG) android.util.Log.i("VesperSwitchbackProof",
+                    "Use admitted tick=${frame?.clockTicks} draw=${stamp?.tick}")
+                true
+            }
         }
     }
 
@@ -2481,8 +2612,14 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         var reason:SwitchbackStatus?=null
         val result=synchronized(craftGate) {
             val scope=stepScope()
-            stepLease.commit(request,scope,g.clockTicks,
-                current={ if(stepUsable()) aimedSwitchback(g,resolvedControls()) else null },
+            var observed:SwitchbackPreviewLease.Footprint?=null
+            var targetChecked=false
+            val outcome=stepLease.commit(request,scope,g.clockTicks,
+                current={
+                    val current=if(stepUsable()) aimedSwitchback(g,resolvedControls()) else null
+                    if(BuildConfig.DEBUG) { observed=current; targetChecked=true }
+                    current
+                },
                 build={ target ->
                     if(!stepUsable() || stepScope()!=scope) false else {
                         val status=g.switchbackCheck(target.x,target.y,target.direction)
@@ -2490,6 +2627,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         status==SwitchbackStatus.READY && g.buildSwitchbackStep(target.x,target.y,target.direction)
                     }
                 })
+            if(BuildConfig.DEBUG) android.util.Log.i("VesperSwitchbackProof",
+                "Worker $outcome tick=${g.clockTicks} admitted=${request.admittedTick} draw=${request.drawn.tick} " +
+                    "sameScope=${scope==request.drawn.scope} targetChecked=$targetChecked actual=$observed " +
+                    "expected=${request.drawn.footprint} terrain=$reason")
+            outcome
         }
         val built=result==SwitchbackPreviewLease.Result.BUILT
         if(built) {
@@ -2501,6 +2643,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             else if(reason!=null && reason!=SwitchbackStatus.READY) "${stepStatusText(checkNotNull(reason))} Nothing spent."
             else "Step target changed. Nothing spent."
         post {
+            refreshActions() // Completion releases context, but MobileHud still fences the held thumb.
             if(active && !menuGate.open && stepScope()==request.drawn.scope) {
                 if(built) { chime(GlassCue.PLACE); tactile() }
                 holdFeedback(caption)
@@ -2526,9 +2669,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         if(action==CampAction.WISP) return synchronized(wispGate) {
             if(armedCamp==CampAction.WISP && intent.aimActive && atPlayerCamera() && !menuGate.open &&
                 campRequests.offer(CampRequest(intent,action,controlsGeneration,wispLease))) armedCamp=null
+            refreshActions()
             true
         }
         if(intent.aimActive && atPlayerCamera() && campRequests.offer(CampRequest(intent,action,controlsGeneration))) armedCamp=null
+        refreshActions()
         return true
     }
     private fun holdScope()=HoldBuildAim.Scope(controlsGeneration,buildModeRevision,mode)
@@ -2694,7 +2839,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         moon.draw(c,width*.78f,height*.19f,u,daylight)
         artwork.stars(c,width,height,scale,(1.0-daylight*.76).toFloat())
         if(p.biome==Biome.VITRIAL_STEPPE) steppeVeil.draw(c,width.toFloat(),height.toFloat(),daylight.toFloat())
-        skyline.draw(c,width,height,if(p.biome==Biome.LANTERNFEN) BiomeSkyline.LANTERNFEN else BiomeSkyline.VITRIAL_STEPPE)
+        skyline.draw(c,width,height,if(p.biome==Biome.LANTERNFEN) BiomeSkyline.LANTERNFEN else BiomeSkyline.VITRIAL_STEPPE,cx,daylight.toFloat(),p.clockTicks)
         p.strata?.let { strataPainter.draw(c,it,mx+(p.left-cx).toFloat()*u,my-cy.toFloat()*u,u) }
         if(BuildConfig.DEBUG && caveProbeOrigin!=null) {
             val output=CaveFrameProbe.current()
@@ -2719,6 +2864,14 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             getTag(R.id.vesper_steppe_pixel_probe) as? AtomicReference<SteppeDrawProbe> else null
         var steppeSeen=0
         val visibleStrata=p.strata?.takeIf { it.first==p.left && it.columns==p.area.cols }
+        // Genesis is authoritative: camouflage hidden ore before atlas policy/cache work.
+        val terrainCells=terrainBuffer.prepare(p.cells,p.oreAppearance)
+        terrainSprites?.draw(c,terrainCells,p.area.cols,p.area.rows,p.left,p.top,
+            mx+(p.left-cx).toFloat()*u,my+(p.top-cy).toFloat()*u,u,visibility=p.visibility)
+        val motionContextCurrent=active && viewportPlaying && hasWindowFocus() && !menuGate.open &&
+            p.wildlifeMenu==menuGate.revision && p.wildlifeViewport==viewportGate.revision &&
+            p.wildlifeLifecycle==wildlifeLifecycle
+        val canAnimateField=motionContextCurrent && p.clockTicks<Long.MAX_VALUE && !reduceAmbientMotion
         for(i in p.cells.indices) {
             val actual=p.cells[i]
             val tile=if(actual==Tile.LUMEN.ordinal && p.oreAppearance[i]==OreVisibility.HIDDEN) Tile.STONE.ordinal else actual
@@ -2737,17 +2890,35 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 }
                 continue
             }
-            paint.color=colors[tile]
-            c.drawRect(tx,ty,tx+u+1,ty+u+1,paint)
+            if(terrainSprites==null) {
+                paint.color=colors[tile]
+                c.drawRect(tx,ty,tx+u+1,ty+u+1,paint)
+            }
+            // Surface-visible ore and installed lamps can be shown by Genesis even
+            // without the atlas's in-viewport lit-air witness. Restore their material
+            // directly, without allocating a bitmap or weakening the actual-light mask.
+            if(terrainSprites!=null && tile==Tile.LUMEN.ordinal &&
+                !PrismaAtlas.isOreVisible(terrainCells,p.area.cols,p.area.rows,i%p.area.cols,i/p.area.cols,p.visibility)) {
+                val col=i%p.area.cols; val row=i/p.area.cols
+                var mask=0
+                if(row==0 || terrainCells[i-p.area.cols]==tile) mask=mask or PrismaAtlas.NORTH
+                if(col==p.area.cols-1 || terrainCells[i+1]==tile) mask=mask or PrismaAtlas.EAST
+                if(row==p.area.rows-1 || terrainCells[i+p.area.cols]==tile) mask=mask or PrismaAtlas.SOUTH
+                if(col==0 || terrainCells[i-1]==tile) mask=mask or PrismaAtlas.WEST
+                spriteAtlas?.terrain(c,PrismaAtlas.terrainId(tile,mask,PrismaAtlas.variant(wx,wy,tile)),
+                    tx.roundToInt().toFloat(),ty.roundToInt().toFloat(),
+                    (tx+u).roundToInt().toFloat(),(ty+u).roundToInt().toFloat())
+            }
             val cap=p.index.exposedTop(p.cells,i)
-            artwork.tileDetails(c,wx,wy,tile,tx,ty,u,cap)
+            if(terrainSprites==null) artwork.tileDetails(c,wx,wy,tile,tx,ty,u,cap)
             if(tile==Tile.MOSS.ordinal && visibleStrata!=null && u>=14f && cap) {
                 val datum=visibleStrata.elevation(i%p.area.cols)
                 val variant=SteppeSurface.variant(wx,wy,datum,true,true)
                 val reed=FenSurface.reed(wx,wy,datum,true,true)
                 if(reed>=0) wickReeds.draw(c,reed,tx,ty,u)
                 if(variant>=0) {
-                    steppeTufts.draw(c,variant,tx,ty,u)
+                    val sway=SteppeTuftSway.angleDegrees(p.clockTicks,t,wx,wy,variant,canAnimateField)
+                    steppeTufts.draw(c,variant,tx,ty,u,sway)
                     if(steppeProbe!=null && wy==4) {
                         if(wx==131 && variant==1) steppeSeen=steppeSeen or 1
                         if(wx==138 && variant==0) steppeSeen=steppeSeen or 2
@@ -2836,9 +3007,6 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 mothPainter.draw(c,x,y,.34f*u,wing,moth.behavior==MothBehavior.SHELTER)
             }
         }
-        val canAnimateField=active && viewportPlaying && hasWindowFocus() && !menuGate.open &&
-            p.clockTicks<Long.MAX_VALUE && !reduceAmbientMotion && p.wildlifeMenu==menuGate.revision && p.wildlifeViewport==viewportGate.revision &&
-            p.wildlifeLifecycle==wildlifeLifecycle
         if(canAnimateField && atPlayerCamera()) p.miningChips?.let { burst ->
             val age=burst.ageAt(p.clockTicks,controlsGeneration,buildModeRevision) ?:return@let
             val column=burst.x-p.left
@@ -2856,17 +3024,26 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             }
         }
         for (animal in p.animals) {
-            val position=if(canAnimateField && animal.species==Species.MOSSKIPPER)
+            val animateAnimal=canAnimateField &&
+                (animal.species==Species.MOSSKIPPER || animal.species==Species.GLASSBACK)
+            val position=if(animateAnimal)
                 p.animalMotion.visualX(animal,p.clockTicks,t) else animal.x.toDouble()
+            val gait=if(animateAnimal)
+                p.animalMotion.gait(animal,p.clockTicks,t).toFloat() else 0f
             val x=mx+(position+.5-cx).toFloat()*u
             val y=my+(animal.ground-cy).toFloat()*u
             if(x < -u || x > width+u || y < -u || y > height+u) continue
             if(animal.species==Species.MOSSKIPPER) {
                 val left=if(position!=animal.x.toDouble()) position>animal.x else
                     animal.intent==Intent.FLEE && animal.x+.5<p.x
-                mosskipperPainter.draw(c,x,y,u,left)
+                mosskipperPainter.draw(c,x,y,u,left,gait)
             } else {
-                glassbackPainter.draw(c,x,y,u,animal.intent==Intent.WARN)
+                val admitted=if(motionContextCurrent) p.warning else null
+                val warned=GlassbackTelegraph.warningVisible(animal.intent==Intent.WARN,admitted,animal.id,p.clockTicks)
+                val crest=GlassbackTelegraph.extension(admitted,animal.id,p.clockTicks,t,canAnimateField)
+                val facingLeft=if(position!=animal.x.toDouble()) position>animal.x
+                    else animal.intent==Intent.WARN && animal.x+.5>p.x
+                glassbackPainter.draw(c,x,y,u,warned,crest,gait,facingLeft)
             }
         }
         if(p.x != p.x0) playerFacesLeft=p.x<p.x0
@@ -2961,6 +3138,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             if(x < -u || y < -u || x > width+u || y > height+u) continue
             trailFlagPainter.draw(c,x,y,u,p.route?.mark==pin)
         }
+        artwork.surveyorAnimation(p.clockTicks,p.x!=p.x0,!p.grounded,p.progress>0 && mode==Tile.AIR,
+            animate=canAnimateField,flight=SurveyorAnimation.flightForContext(p.flight,motionContextCurrent),landingAge=p.landingAge)
         fun phase(before:Float,after:Float)=if(canAnimateField)
             (before+(after-before)*t).toFloat() else 0f
         val heldMode=mode
@@ -2973,6 +3152,26 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         }
         artwork.surveyor(c,mx+(playerX-cx).toFloat()*u,my+(playerY-cy).toFloat()*u,u,playerFacesLeft,
             phase(p.strideBefore.swing,p.strideAfter.swing),phase(p.strideBefore.tuck,p.strideAfter.tuck),gear)
+        // Foreground darkness follows real air/light propagation. Enclosed ore never
+        // contributes a visible source through an opaque face. HUD stays above this pass.
+        for(i in p.cells.indices) {
+            val col=i%p.area.cols; val row=i/p.area.cols
+            val wx=p.left+col; val wy=p.top+row
+            val datum=p.strata?.elevation(col) ?: 10
+            val depth=wy-datum
+            if(depth<0) continue
+            val exposed=p.cells[i]==0 || PrismaAtlas.hasAirNeighbor(p.cells,p.area.cols,p.area.rows,col,row)
+            val level=if(!exposed) 0 else maxOf(p.lights?.at(wx,wy) ?: 0,
+                p.lights?.at(wx-1,wy) ?: 0,p.lights?.at(wx+1,wy) ?: 0,
+                p.lights?.at(wx,wy-1) ?: 0,p.lights?.at(wx,wy+1) ?: 0)
+            val underground=(depth/7f).coerceIn(0f,1f)
+            val shadow=((if(exposed) 210 else 228)*underground*(1-level/8f)).toInt().coerceIn(0,235)
+            if(shadow>0) {
+                val tx=mx+(wx-cx).toFloat()*u; val ty=my+(wy-cy).toFloat()*u
+                paint.color=(shadow shl 24) or 0x0b0918
+                c.drawRect(floor(tx.toDouble()).toFloat(),floor(ty.toDouble()).toFloat(),ceil((tx+u).toDouble()).toFloat(),ceil((ty+u).toDouble()).toFloat(),paint)
+            }
+        }
         p.target?.takeUnless { stepBusy || campAction!=null }?.let { d ->
             val x=mx+(d.x-cx).toFloat()*u
             val y=my+(d.y-cy).toFloat()*u
@@ -3097,7 +3296,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     ?: committed?.label?.visual ?: holdHint ?: action,warning?:bearing?:holdHelp?:touchRoom.statusDetail(),
             p.warning!=null || p.exhausted)
         // Camp construction has a two-site worker verdict; other camp actions retain the old target.
-        if(!stepBusy && !menuGate.open && campAction!=CampAction.BUILD && (campAction!=null || drawMode==Tile.AIR))
+        if(!stepBusy && !menuGate.open && campAction!=CampAction.BUILD && (campAction!=null || (drawMode==Tile.AIR && controls.mineRequested)))
             targeted(controls,playerX,playerY,true) { tx,ty ->
             val col=tx-p.left; val row=ty-p.top
             if(col in 0 until p.area.cols && row in 0 until p.area.rows) tileKinds[p.cells[row*p.area.cols+col]]
@@ -3117,7 +3316,17 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             paint.strokeWidth=2*scale; paint.color=if(drawMode==Tile.AIR) 0xffa9e7ce.toInt() else 0xffffd787.toInt()
             c.drawPath(form,paint); paint.style=Paint.Style.FILL
         }
-        if(hud.touchesReady) hud.draw(c,mobile)
+        if(hud.touchesReady) hud.draw(c,mobile) else {
+            paint.textSize=13*scale; paint.color=0xffe4d9f2.toInt()
+            c.drawText("Unfold or enlarge for thumb controls",10*scale,120*scale,paint)
+        }
+        if(BuildConfig.DEBUG) {
+            @Suppress("UNCHECKED_CAST")
+            val proof=getTag(R.id.vesper_prisma_proof) as? AtomicReference<DrawnPrisma>
+            proof?.set(DrawnPrisma(p.clockTicks,p.x,p.y,p.moss,p.earth,p.stone,p.lumen,p.grounded,
+                terrainSprites?.bitmapDraws ?: 0,terrainSprites?.cachedBytes ?: 0L,p.rasterEpoch,p.progress,
+                p.guideMode==Tile.AIR,armedCamp!=null || stepLease.isEngaged()))
+        }
         renderedInputProof?.let { s ->
             s[0]=p.area.unit.toDouble(); s[1]=p.look.x.toDouble(); s[2]=p.look.y.toDouble()
             s[3]=p.area.cols.toDouble(); s[4]=p.clockTicks.toDouble(); s[5]=p.x
@@ -3157,7 +3366,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         if(refusal!=null && active && hasWindowFocus() && !menuGate.open &&
             mode==Tile.AIR && armedCamp==null && atPlayerCamera()) {
             val gesture=resolvedControls()
-            if(gesture.aimActive && (gesture.mineRequested || controlProfile.autoMine)) {
+            if(gesture.aimActive && gesture.mineRequested) {
                 val hint=refusal.hint(controlsGeneration,buildModeRevision,gesture.aimX,gesture.aimY,aimStrength(gesture))
                 if(hint!=null) {
                     info.contentDescription=touchRoom.worldHint(hint)
@@ -3190,13 +3399,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             newBuildAim()
         } else if(mobile.aimActive && !prior.aimActive) newBuildAim()
         if(prior.aimActive!=mobile.aimActive || (prior.moveAxis!=0.0)!=(mobile.moveAxis!=0.0)) {
-            contentDescription="Vesperwake world. Hold Use to mine."+
-                (if(mobile.moveAxis!=0.0) " Move active." else "")+
-                (if(mobile.aimActive) " Aim active." else "")
+            updateSpokenControls()
         }
         invalidate()
         return used
     }
     override fun performClick(): Boolean { super.performClick(); return true }
 }
-

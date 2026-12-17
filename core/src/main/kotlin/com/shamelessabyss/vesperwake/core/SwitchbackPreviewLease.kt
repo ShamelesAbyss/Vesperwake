@@ -11,7 +11,7 @@ class SwitchbackPreviewLease {
     }
     class Arm internal constructor()
     class Drawn internal constructor(val arm:Arm,val scope:Scope,val tick:Long,val footprint:Footprint)
-    class Request internal constructor(val drawn:Drawn)
+    class Request internal constructor(val drawn:Drawn,val admittedTick:Long)
     sealed interface Use {
         data object NotArmed:Use
         data object Refused:Use
@@ -46,7 +46,7 @@ class SwitchbackPreviewLease {
         if(stamp==null || stamp.arm!==open || !valid(stamp,scope,tick)) return Use.Refused
         armed=null
         heldAim=scope.aim
-        return Use.Queued(Request(stamp).also { pending=it })
+        return Use.Queued(Request(stamp,tick).also { pending=it })
     }
 
     /** Only the world lane may call this. Both callbacks must be bounded. */
@@ -56,7 +56,13 @@ class SwitchbackPreviewLease {
         pending=null
         val draw=request.drawn
         try {
-            if(!valid(draw,scope,tick) || current()!=draw.footprint) return Result.STALE_OR_MOVED
+            // The world advances before processing a queued Use. An input
+            // admitted on the last valid draw tick may still commit on the very
+            // next tick, but an old queued input must never gain an open window.
+            val nextWorldTick=tick>=request.admittedTick && tick-request.admittedTick==1L
+            val eligible=tick>=request.admittedTick && draw.scope==scope &&
+                (valid(draw,scope,tick) || nextWorldTick)
+            if(!eligible || current()!=draw.footprint) return Result.STALE_OR_MOVED
             return if(build(draw.footprint)) Result.BUILT else Result.REJECTED
         } finally {
             engaged=armed!=null || pending!=null

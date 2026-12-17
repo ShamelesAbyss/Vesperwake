@@ -47,7 +47,9 @@ internal class MobileHud(private val zoomChanged:(Float)->Unit,private val lookC
         preferences=value.normalized()
         size(width.toInt(),height.toInt(),lastDensity)
     }
-    fun mining(enabled:Boolean) {
+    fun mining(enabled:Boolean,rearm:Boolean=true) {
+        if(enabled==inMineMode && !rearm) return
+        reducer.armMining(false)
         inMineMode=enabled
         reducer.setMineHeld(false)
         publish()
@@ -64,7 +66,7 @@ internal class MobileHud(private val zoomChanged:(Float)->Unit,private val lookC
         publish(false)
     }
     private fun publish(allowFade:Boolean=true) {
-        reducer.armMining(inMineMode)
+        reducer.armMining(inMineMode,automatic=preferences.autoMine)
         val before=intent; val after=reducer.snapshot()
         if(allowFade && !preferences.fixed && ValueAnimator.areAnimatorsEnabled()) {
             val now=SystemClock.uptimeMillis()
@@ -132,8 +134,8 @@ internal class MobileHud(private val zoomChanged:(Float)->Unit,private val lookC
         }
         val frame=canvas.save()
         canvas.clipRect(0f,0f,width,height)
-        grip(controls.moveStick,fadeMove,moveReleased,"MOVE",0xffd8bfeb.toInt())
-        grip(controls.aimStick,fadeAim,aimReleased,"AIM",0xffa9e7ce.toInt())
+        grip(controls.moveStick,fadeMove,moveReleased,if(preferences.stickJump) "MOVE/JUMP" else "MOVE",0xffd8bfeb.toInt())
+        grip(controls.aimStick,fadeAim,aimReleased,if(inMineMode && preferences.autoMine) "MINE" else "AIM",0xffa9e7ce.toInt())
         canvas.restoreToCount(frame)
     }
     private fun drawGrip(canvas:Canvas,stick:StickPose,label:String,accent:Int,opacity:Float) {
