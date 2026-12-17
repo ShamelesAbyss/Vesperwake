@@ -86,6 +86,8 @@ class Sandbox(val seed: Long) {
     var y = surface(0) - 1.0; private set
     private var vy = 0.0
     private var jumpHeld = false
+    /** Read-only presentation/input query; the existing tick remains physics authority. */
+    val isGrounded:Boolean get() = vy>=0.0 && blocked(x,y+.04)
     var clockTicks = 0L; private set
     /** 0 at dawn, .25 at noon, .5 at dusk, .75 at midnight. */
     val dayPhase: Double get() = (clockTicks % DAY_TICKS).toDouble() / DAY_TICKS
@@ -128,6 +130,8 @@ class Sandbox(val seed: Long) {
     }
     /** Immutable generated elevation; edits do not shift the geological datum. */
     internal fun groundDatum(column:Int):Int = surface(column)
+    /** Renderer/audio query delegates to the same generator; never creates a second world. */
+    fun groundElevation(column:Int):Int = surface(column)
     private fun surface(x: Int): Int {
         val c = Math.floorDiv(x, 16); val offset = Math.floorMod(x, 16)
         val a = hash(c, 0, 7) % 9 - 4; val b = hash(c + 1, 0, 7) % 9 - 4

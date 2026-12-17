@@ -1,1 +1,4 @@
-<resources><item type="id" name="vesper_bell_proof"/></resources>
+<resources>
+    <item type="id" name="vesper_bell_proof"/>
+    <item type="id" name="vesper_prisma_proof"/>
+</resources>

@@ -5,18 +5,24 @@ import kotlin.math.hypot
 data class StickPose(val originX:Double,val originY:Double,val dx:Double,val dy:Double,val radius:Double)
 data class MobileIntent(val moveAxis:Double=0.0,val aimX:Double=0.0,val aimY:Double=0.0,
     val aimActive:Boolean=false,val mineRequested:Boolean=false,val pinchScale:Double=1.0,
-    val moveStick:StickPose?=null,val aimStick:StickPose?=null)
+    val moveStick:StickPose?=null,val aimStick:StickPose?=null,
+    /** Normalized touch movement: negative is up, unaffected by movement sensitivity. */
+    val moveVerticalAxis:Double=0.0)
 
 /** Stable touch ownership on the Android UI lane; exchange only snapshots with simulation. */
 class MobileInput {
-    companion object { const val DEAD_ZONE=.18; const val MAX_POINTERS=4 }
+    companion object {
+        const val DEAD_ZONE=.18; const val MAX_POINTERS=4
+        /** Aim remains available below this deliberate, radial mining threshold. */
+        const val AUTO_MINE_THRESHOLD=.35
+    }
     private enum class Role { MOVE, AIM, SPARE }
     private data class Contact(val role:Role,val ox:Double,val oy:Double,var x:Double,var y:Double)
     private val contacts=LinkedHashMap<Int,Contact>(MAX_POINTERS)
     private var width=0.0; private var height=0.0; private var reach=1.0; private var mirror=false
     private var thumbTop=.58; private var thumbSide=.42
     private var dead=DEAD_ZONE; private var sensitivity=1.0; private var fixed=false
-    private var armed=false; private var mineHeld=false; private var pinchBase=0.0
+    private var armed=false; private var automaticMining=false; private var mineHeld=false; private var pinchBase=0.0
 
     fun configure(width:Double,height:Double,radius:Double,mirrored:Boolean=false,
         thumbTopFraction:Double=.58,thumbSideFraction:Double=.42,deadZone:Double=DEAD_ZONE,gain:Double=1.0,fixed:Boolean=false) {
@@ -29,7 +35,11 @@ class MobileInput {
         thumbTop=thumbTopFraction; thumbSide=thumbSideFraction; dead=deadZone; sensitivity=gain; this.fixed=fixed
     }
 
-    fun armMining(enabled:Boolean) { armed=enabled; if(!enabled) mineHeld=false }
+    /** Only Mine mode may arm this reducer. Legacy callers retain explicit hold-to-mine. */
+    fun armMining(enabled:Boolean,automatic:Boolean=false) {
+        armed=enabled; automaticMining=enabled && automatic
+        if(!enabled) mineHeld=false
+    }
     fun setMineHeld(held:Boolean) { mineHeld=held && armed }
     fun down(id:Int,x:Double,y:Double):Boolean {
         if(!eligible(id,x,y) || y<height*thumbTop) return false
@@ -69,7 +79,7 @@ class MobileInput {
         if(role==Role.AIM) mineHeld=false
         return true
     }
-    fun cancel() { contacts.clear(); pinchBase=0.0; armed=false; mineHeld=false }
+    fun cancel() { contacts.clear(); pinchBase=0.0; armed=false; automaticMining=false; mineHeld=false }
     private fun finite(x:Double,y:Double)=x.isFinite() && y.isFinite()
     private fun spareDistance():Double {
         var p:Contact?=null
@@ -80,7 +90,7 @@ class MobileInput {
         return 0.0
     }
     fun snapshot():MobileIntent {
-        var move=0.0; var ax=0.0; var ay=0.0; var active=false
+        var move=0.0; var vertical=0.0; var ax=0.0; var ay=0.0; var active=false; var autoMine=false
         var motion:StickPose?=if(fixed && width>0) anchor(!mirror) else null
         var aim:StickPose?=if(fixed && width>0) anchor(mirror) else null
         for(c in contacts.values) {
@@ -94,9 +104,15 @@ class MobileInput {
             if(c.role==Role.MOVE) {
                 val amplitude=((len/reach-dead)/(1-dead)*sensitivity).coerceIn(0.0,1.0)
                 move=dx/len*amplitude
-            } else { ax=dx/len; ay=dy/len; active=true }
+                val gestureAmplitude=((len/reach-dead)/(1-dead)).coerceIn(0.0,1.0)
+                vertical=dy/len*gestureAmplitude
+            } else {
+                ax=dx/len; ay=dy/len; active=true
+                autoMine=len/reach>=AUTO_MINE_THRESHOLD
+            }
         }
         val pinch=if(pinchBase>1.0) (spareDistance()/pinchBase).coerceIn(.7,1.6) else 1.0
-        return MobileIntent(move,ax,ay,active,active&&armed&&mineHeld,pinch,motion,aim)
+        return MobileIntent(move,ax,ay,active,active&&armed&&(mineHeld || (automaticMining && autoMine)),
+            pinch,motion,aim,vertical)
     }
 }

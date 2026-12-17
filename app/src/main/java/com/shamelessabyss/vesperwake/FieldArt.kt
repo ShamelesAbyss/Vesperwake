@@ -4,11 +4,21 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
+import com.shamelessabyss.vesperwake.core.PrismaAtlas
+import com.shamelessabyss.vesperwake.core.SurveyorPose
 
-internal class FieldArt {
+internal class FieldArt(private var sprites:SpriteAtlas?=null) {
     private val p=Paint(Paint.ANTI_ALIAS_FLAG)
     private val shape=Path()
     private val box=RectF()
+    private var surveyorFrame=0
+    fun bindSprites(atlas:SpriteAtlas?) { sprites=atlas }
+    /** Presentation only. Simulation ticks, not wall time, make pause/replay stable. */
+    fun surveyorAnimation(clockTicks:Long,moving:Boolean,airborne:Boolean,mining:Boolean=false) {
+        val pose=when { mining->SurveyorPose.MINE; airborne->SurveyorPose.AIR
+            moving->SurveyorPose.WALK; else->SurveyorPose.IDLE }
+        surveyorFrame=PrismaAtlas.animationFrame(pose,clockTicks)
+    }
     private val borders=intArrayOf(0,0xff9fc2a0.toInt(),0xff966c99.toInt(),0xff696286.toInt(),0xffa972bc.toInt(),0xff4c4561.toInt())
     private fun bits(x:Int,y:Int,s:Int):Int {
         var h=x*0x1f123bb5 xor y*0x159a55e5 xor s
@@ -33,6 +43,13 @@ internal class FieldArt {
     }
     fun tileDetails(c:Canvas,wx:Int,wy:Int,tile:Int,x:Float,y:Float,u:Float,cap:Boolean) {
         if(tile !in 1..5) return
+        sprites?.let { atlas ->
+            // Compatibility path has only the existing top-cap knowledge. The chunk
+            // renderer uses all four actual snapshot neighbors; do not call both.
+            val mask=if(cap) 14 else 15
+            atlas.terrain(c,PrismaAtlas.terrainId(tile,mask,PrismaAtlas.variant(wx,wy,tile)),x,y,x+u,y+u)
+            return
+        }
         if(tile==3 && u>=12f) {
             if(cap) {
                 p.color=borders[tile]
@@ -64,6 +81,8 @@ internal class FieldArt {
         c.drawRect(x+u*.28f,y+u*(.67f-.21f*b),x+u*.34f,y+u*(.73f-.21f*b),p)
     }
     fun surveyor(c:Canvas,x:Float,y:Float,u:Float,facingLeft:Boolean) {
+        sprites?.let { it.surveyor(c,surveyorFrame,x,y,u,facingLeft); return }
+        // Honest vector fallback if assets could not be loaded; original API retained.
         c.save(); c.translate(x,y); c.scale(if (facingLeft) -u else u,u)
         p.color=0xff1d152b.toInt()
         box.set(-.30f,.59f,-.04f,.72f); c.drawRoundRect(box,.028f,.028f,p)
@@ -80,4 +99,3 @@ internal class FieldArt {
         c.restore()
     }
 }
-

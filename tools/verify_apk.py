@@ -10,6 +10,7 @@ import zipfile
 
 PKG = "com.shamelessabyss.vesperwake"
 GENESIS_PREVIEW = PKG + ".preview.genesis"
+PRISMA_PREVIEW = PKG + ".preview.prisma"
 HEX = re.compile(r"[0-9a-fA-F]{64}\Z")
 PACKAGE = re.compile(r"^package: name='([^']+)' versionCode='([1-9][0-9]*)' versionName='([^'\r\n]+)'", re.M)
 SELF_PERMISSION = PKG + ".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
@@ -31,10 +32,12 @@ def run(tool, *args):
 
 def inspect_text(badging, manifest, signature, kind, pinned=None):
     package = PACKAGE.search(badging)
-    expected = GENESIS_PREVIEW if kind == "preview" else PKG
+    expected = {"preview":GENESIS_PREVIEW,"prisma":PRISMA_PREVIEW}.get(kind,PKG)
     enforce(package and package.group(1) == expected, "wrong Android package")
     if kind == "preview":
         enforce("application-label:'Vesperwake Genesis Preview'" in badging.splitlines(), "preview label is not distinct")
+    if kind == "prisma":
+        enforce("application-label:'Vesperwake Prisma Preview'" in badging.splitlines(), "Prisma label is not distinct")
     receiver_guard = expected + ".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
     requested = PERMISSION.findall(badging)
     enforce(all(name == receiver_guard for name in requested), "unexpected runtime or network permission")
@@ -46,7 +49,7 @@ def inspect_text(badging, manifest, signature, kind, pinned=None):
     enforce(not re.search(r"\b(?:WsiPreviewActivity|GenesisSmoke|WsiSmoke)\b", manifest), "experimental or test components bundled")
     enforce("E: instrumentation" not in manifest, "instrumentation bundled with the game")
     debuggable = "application-debuggable" in badging.splitlines()
-    enforce(debuggable == (kind in ("debug", "preview")), f"{kind} declaration conflicts with manifest debuggability")
+    enforce(debuggable == (kind in ("debug", "preview", "prisma")), f"{kind} declaration conflicts with manifest debuggability")
     certificates = CERT.findall(signature)
     enforce(len(certificates) == 1, "expected exactly one verified signing certificate")
     certificate = certificates[0].lower()
@@ -79,7 +82,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("apk", type=Path)
     parser.add_argument("--build-tools", required=True, type=Path)
-    parser.add_argument("--kind", choices=["debug", "release", "preview"], required=True)
+    parser.add_argument("--kind", choices=["debug", "release", "preview", "prisma"], required=True)
     parser.add_argument("--owner-cert")
     parser.add_argument("--result", type=Path)
     params = parser.parse_args()

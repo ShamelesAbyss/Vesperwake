@@ -1,0 +1,97 @@
+#!/usr/bin/env bash
+set -euo pipefail
+ns=com.shamelessabyss.vesperwake
+pkg="$ns.preview.prisma"
+# Never clear/install into a physical or user-owned handset. This script is for
+# a fresh, disposable hosted emulator and the explicitly isolated debug package.
+[[ "${VESPER_DISPOSABLE_EMULATOR:-}" == 1 ]] || { echo 'Disposable emulator opt-in required' >&2; exit 1; }
+[[ "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" == 1 ]] || { echo 'Not a qemu test emulator' >&2; exit 1; }
+[[ -z "$(adb shell pm path "$ns" | tr -d '\r')" ]] || { echo 'Standard package already exists; refusing to replace it' >&2; exit 1; }
+[[ -z "$(adb shell pm path "$pkg" | tr -d '\r')" ]] || { echo 'Prisma package already exists; refusing to replace it' >&2; exit 1; }
+(cd evidence; sha256sum --strict -c SHA256SUMS.txt)
+adb install evidence/Standard-debug.apk
+adb shell input keyevent KEYCODE_WAKEUP
+adb shell wm dismiss-keyguard
+case "${VESPER_TEST_GEOMETRY:-compact}" in
+  compact) adb shell wm size 540x1200; adb shell wm density 210 ;;
+  wide) adb shell wm size 1000x820; adb shell wm density 160 ;;
+  *) echo 'Unknown layout' >&2; exit 1 ;;
+esac
+adb shell am start -W -a android.settings.SETTINGS
+adb shell am force-stop com.android.launcher3
+adb shell am start -W -n "$ns/$ns.MainActivity"
+sleep 5
+adb shell am start -W -a android.settings.SETTINGS
+sleep 2
+adb exec-out run-as "$ns" cat files/vesperwake-world-v1.bin > evidence/standard-before.bin
+[[ -s evidence/standard-before.bin ]]
+adb shell am force-stop "$ns"
+adb install evidence/Vesperwake-debug.apk
+adb install -t evidence/Vesperwake-instrumentation.apk
+video_pid=''; audio_pid=''
+finish_capture() {
+  local recorders
+  recorders=$(adb shell pidof screenrecord 2>/dev/null | tr -d '\r' || true)
+  if [[ -n "$recorders" ]]; then adb shell kill -2 $recorders || true; fi
+  if [[ -n "$video_pid" ]]; then wait "$video_pid" || true; video_pid=''; fi
+  if [[ -n "$audio_pid" ]]; then kill -INT "$audio_pid" 2>/dev/null || true; wait "$audio_pid" || true; audio_pid=''; fi
+}
+cleanup() { finish_capture; adb shell wm size reset || true; adb shell wm density reset || true; }
+trap cleanup EXIT
+adb shell screenrecord --bit-rate 1500000 --time-limit 120 /sdcard/prisma-gameplay.mp4 > evidence/screenrecord.log 2>&1 &
+video_pid=$!
+if command -v ffmpeg >/dev/null && pactl list short sinks | grep -q vesperwake; then
+  ffmpeg -nostdin -y -f pulse -i vesperwake.monitor -ac 2 -ar 44100 -t 120 evidence/emulator-output.wav > evidence/audio-capture.log 2>&1 &
+  audio_pid=$!
+fi
+set +e
+timeout 200s adb shell am instrument -w -r -e scenario prisma -e geometry "${VESPER_TEST_GEOMETRY:-compact}" "$pkg.test/$ns.GenesisSmoke" | tee evidence/prisma-instrumentation.txt
+status=${PIPESTATUS[0]}
+set -e
+finish_capture
+adb pull /sdcard/prisma-gameplay.mp4 evidence/prisma-gameplay.mp4 || true
+adb logcat -d > evidence/prisma-logcat.txt
+adb shell dumpsys meminfo "$pkg" > evidence/prisma-memory.txt
+adb shell dumpsys gfxinfo "$pkg" framestats > evidence/prisma-frame-stats.txt
+adb shell dumpsys media.audio_flinger > evidence/prisma-audio-flinger.txt
+adb shell dumpsys audio > evidence/prisma-audio-routing.txt
+for shot in surface cave lamp two-thumb reopen; do
+  adb exec-out run-as "$pkg" cat "files/prisma-$shot.png" > "evidence/prisma-$shot.png" || true
+done
+adb exec-out run-as "$pkg" cat files/prisma-runtime.txt > evidence/prisma-runtime.txt || true
+if [[ $status != 0 ]] || ! grep -q PRISMA_NATIVE_SMOKE_PASS evidence/prisma-instrumentation.txt || ! grep -q 'INSTRUMENTATION_CODE: -1' evidence/prisma-instrumentation.txt; then
+  adb exec-out screencap -p > evidence/prisma-failure.png || true
+  echo 'Prisma native gameplay check failed' >&2; exit 1
+fi
+adb exec-out run-as "$ns" cat files/vesperwake-world-v1.bin > evidence/standard-after.bin
+cmp evidence/standard-before.bin evidence/standard-after.bin
+printf 'Standard and Prisma installed together; standard save byte-identical.\n' > evidence/prisma-coexistence.txt
+adb shell pm path "$ns" >> evidence/prisma-coexistence.txt
+adb shell pm path "$pkg" >> evidence/prisma-coexistence.txt
+adb exec-out run-as "$pkg" cat files/vesperwake-world-v1.bin > evidence/prisma-save.bin
+python3 - <<'PY'
+from pathlib import Path
+import json, math, struct, wave
+for name in ['surface','cave','lamp','two-thumb','reopen']:
+    p=Path(f'evidence/prisma-{name}.png')
+    assert p.stat().st_size>10000 and p.read_bytes()[:8]==b'\x89PNG\r\n\x1a\n'
+p=Path('evidence/emulator-output.wav')
+r={'method':'PulseAudio null-sink monitor of running Android emulator; not physical handset evidence', 'captured':False}
+if p.is_file():
+    try:
+        with wave.open(str(p),'rb') as w:
+            r.update(frames=w.getnframes(),rate=w.getframerate(),channels=w.getnchannels())
+            data=w.readframes(w.getnframes())
+            samples=struct.unpack('<'+'h'*(len(data)//2),data)
+            r.update(captured=True,peak=max(map(abs,samples),default=0),
+                     rms=math.sqrt(sum(x*x for x in samples)/max(1,len(samples))),
+                     clipping_samples=sum(abs(x)>=32767 for x in samples))
+            r['non_silent']=r['peak']>100
+    except (wave.Error,EOFError) as e: r['error']=str(e)
+Path('evidence/prisma-audio-capture.json').write_text(json.dumps(r,indent=2)+'\n')
+print(json.dumps(r,indent=2))
+PY
+if grep -E 'am_anr.*com[.]shamelessabyss[.]vesperwake|FATAL EXCEPTION' evidence/prisma-logcat.txt; then
+  echo 'Application crash/ANR in isolated emulator' >&2; exit 1
+fi
+printf 'PRISMA_ISOLATED_EMULATOR_PASS\n'

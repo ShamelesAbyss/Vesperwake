@@ -1,0 +1,124 @@
+package com.shamelessabyss.vesperwake.core
+
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.security.MessageDigest
+import kotlin.math.abs
+
+/** Parent can call PrismaAudioChecks.run() from its check entry point; no Android needed. */
+object PrismaAudioChecks {
+    fun run() {
+        settings()
+        policy()
+        environment()
+        synthesis()
+        println("Prisma audio: settings migration, channel isolation, focus/route policy, bounded original PCM OK")
+    }
+
+    private fun settings() {
+        val fresh = AudioSettings.fromSaved(null)
+        check(fresh.enabled)
+        check(!AudioSettings.fromSaved(false).enabled)
+        check(AudioSettings.fromSaved(true, -1, 101, Int.MIN_VALUE, Int.MAX_VALUE) ==
+            AudioSettings(true, 0, 100, 0, 100))
+        val full = AudioSettings(true, 100, 100, 100, 100)
+        for (channel in AudioChannel.entries) check(full.effective(channel) == 1f)
+        val musicOff = full.withVolume(AudioChannel.MUSIC, 0)
+        check(musicOff.effective(AudioChannel.MUSIC) == 0f)
+        check(musicOff.effective(AudioChannel.AMBIENCE) == 1f && musicOff.effective(AudioChannel.SFX) == 1f)
+        check(full.copy(master = 50, music = 50).effective(AudioChannel.MUSIC) == .25f)
+        for (channel in AudioChannel.entries) {
+            check(full.copy(enabled = false).effective(channel) == 0f)
+            check(full.copy(master = 0).effective(channel) == 0f)
+        }
+    }
+
+    private fun policy() {
+        val p = AudioPolicy()
+        check(!p.canPlay && !p.canRequestFocus)
+        p.resume(); check(p.canRequestFocus && !p.canPlay)
+        p.focusChanged(AudioFocusState.GAIN); check(p.canPlay && !p.canRequestFocus)
+        p.focusChanged(AudioFocusState.DUCK); check(p.canPlay && p.routeGain == .25f)
+        p.focusChanged(AudioFocusState.TRANSIENT_LOSS); check(!p.canPlay && !p.canRequestFocus)
+        p.focusChanged(AudioFocusState.GAIN); check(p.canPlay && p.routeGain == 1f)
+        p.noisyRoute(); check(!p.canPlay && !p.canRequestFocus)
+        p.focusChanged(AudioFocusState.GAIN); check(!p.canPlay) // A focus gain cannot undo unplug safety.
+        p.acknowledgeRoute(); check(p.canRequestFocus)
+        p.focusChanged(AudioFocusState.PERMANENT_LOSS); check(!p.canPlay && !p.canRequestFocus)
+        p.pause(); p.focusChanged(AudioFocusState.GAIN); check(!p.canPlay)
+        p.resume(); check(p.canRequestFocus)
+        p.pause(); p.acknowledgeRoute(); check(!p.canRequestFocus)
+        check(AudioPolicy.ramp(0f, 1f, 400) == .5f)
+        check(AudioPolicy.ramp(.5f, 0f, 800) == 0f)
+        check(AudioPolicy.ramp(1f, 0f, 400) == .5f)
+        check(AudioPolicy.ramp(.2f, .8f, 0) == .2f)
+        check(AudioPolicy.ramp(0f, 1f, 800) == 1f)
+        check(AudioPolicy.ramp(Float.NaN, Float.NaN, 80) == 0f)
+        var rise = 0f; var fall = 1f
+        repeat(20) {
+            rise = AudioPolicy.ramp(rise, 1f, 40)
+            fall = AudioPolicy.ramp(fall, 0f, 40)
+            check(rise in 0f..1f && fall in 0f..1f)
+            check(abs(rise + fall - 1f) < .00001f)
+        }
+        check(rise == 1f && fall == 0f)
+    }
+
+    private fun environment() {
+        check(AudioEnvironment.from(.3, Weather.CLEAR).music == PrismaTheme.DAY)
+        check(AudioEnvironment.from(.55, Weather.CLEAR).music == PrismaTheme.NIGHT)
+        check(AudioEnvironment.from(.93, Weather.CLEAR).music == PrismaTheme.DAY)
+        check(AudioEnvironment.from(.8, Weather.RAIN).music == PrismaTheme.RAIN)
+        check(AudioEnvironment.from(.8, Weather.RAIN, true).music == PrismaTheme.CAVE)
+        for (phase in listOf(Double.NaN, Double.POSITIVE_INFINITY, -1.0, 1.0))
+            check(AudioEnvironment.from(phase, Weather.RAIN, true) == AudioEnvironment.SILENT)
+        check(GlassCue.entries.take(5).map { it.name } == listOf("STONE", "LUMEN", "PLACE", "ECHO", "ARCH"))
+        check(AudioEvent.FOOTSTEP.cue == GlassCue.STEP && AudioEvent.HURT.cue == GlassCue.HIT)
+    }
+
+    private fun synthesis() {
+        val hashes = HashSet<String>()
+        for (theme in PrismaTheme.entries.filter { it != PrismaTheme.SILENT }) {
+            val wav = PrismaSynthesis.encode(theme)
+            check(wav.contentEquals(PrismaSynthesis.encode(theme)))
+            checkWave(wav, PrismaSynthesis.MUSIC_FRAMES)
+            check(hashes.add(hash(wav)))
+            check(abs(PrismaSynthesis.musicSignal(theme, 0.0) - PrismaSynthesis.musicSignal(theme, 16.0)) < 1e-12)
+        }
+        for (theme in PrismaAmbience.entries.filter { it != PrismaAmbience.SILENT }) {
+            val wav = PrismaSynthesis.encode(theme)
+            check(wav.contentEquals(PrismaSynthesis.encode(theme)))
+            checkWave(wav, PrismaSynthesis.AMBIENCE_FRAMES)
+            check(hashes.add(hash(wav)))
+            check(abs(PrismaSynthesis.ambienceSignal(theme, 0.0) - PrismaSynthesis.ambienceSignal(theme, 8.0)) < 1e-12)
+        }
+        check(runCatching { PrismaSynthesis.encode(PrismaTheme.SILENT) }.isFailure)
+        check(runCatching { PrismaSynthesis.encode(PrismaAmbience.SILENT) }.isFailure)
+        // Legacy tests include ARCH's pinned SHA-256, all cue bounds, and Moonwake's original lengths/gains.
+        checkAudio()
+        checkMoonwake()
+    }
+
+    private fun hash(bytes: ByteArray) = MessageDigest.getInstance("SHA-256").digest(bytes)
+        .joinToString("") { "%02x".format(it.toInt() and 255) }
+
+    private fun checkWave(wav: ByteArray, frames: Int) {
+        val b = ByteBuffer.wrap(wav).order(ByteOrder.LITTLE_ENDIAN)
+        check(wav.size == 44 + frames * 2 && b.getInt(40) == frames * 2)
+        check(wav.copyOfRange(0, 4).decodeToString() == "RIFF")
+        check(wav.copyOfRange(8, 12).decodeToString() == "WAVE")
+        check(b.getInt(24) == 22_050 && b.getShort(20).toInt() == 1 && b.getShort(34).toInt() == 16)
+        var peak = 0
+        var dc = 0L
+        for (offset in 44 until wav.size step 2) {
+            val sample = b.getShort(offset).toInt()
+            peak = maxOf(peak, abs(sample)); dc += sample
+        }
+        check(peak in 400..12_000) { "PCM peak $peak" }
+        check(abs(dc.toDouble() / frames) < 40) { "DC bias $dc / $frames" }
+        check(abs(b.getShort(44).toInt() - b.getShort(wav.size - 2).toInt()) < 20)
+    }
+}
+
+/** Also executable with java -cp <core + tests + kotlin runtime> ...PrismaAudioChecksKt. */
+fun main() = PrismaAudioChecks.run()

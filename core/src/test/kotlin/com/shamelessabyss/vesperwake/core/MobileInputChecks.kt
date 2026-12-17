@@ -37,7 +37,7 @@ fun checkMobileInput() {
     check(input.snapshot().moveAxis>0.9 && input.snapshot().aimStick==null)
     check(!input.move(2,Double.NaN,250.0) && !input.down(-1,500.0,280.0))
 
-    val unusual=ControlProfile(sizeDp=0,opacity=200,deadZonePercent=2,sensitivity=800,activationStart=-1,activationWidth=100).normalized()
+    val unusual=ControlProfile(sizeDp=0,opacity=200,deadZonePercent=2,sensitivity=800,activationStart=-1,activationWidth=100,autoMine=false).normalized()
     check(unusual.sizeDp==34 && unusual.opacity==100 && unusual.deadZonePercent==5 && unusual.sensitivity==175)
     check(unusual.activationStart==42 && unusual.activationWidth==48 && !unusual.autoMine && !unusual.autoHop)
     input.configure(400.0,300.0,50.0,fixed=true)

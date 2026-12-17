@@ -45,8 +45,8 @@ internal class Hotbar(context:Context,private val choose:(Tile)->Unit):FrameLayo
             Tile.EARTH->0; Tile.MOSS->1; Tile.STONE->2; Tile.LUMEN->3; else->4
         }
         for((i,c) in cells.withIndex()) {
-            c.visibility=if(i==4 && !stock.pick) View.GONE else View.VISIBLE
-            c.state(counts[i],mode!=Tile.AIR && i==selected || i==4 && stock.pick && mode==Tile.AIR)
+            c.visibility=View.VISIBLE
+            c.state(counts[i],mode!=Tile.AIR && i==selected || i==4 && mode==Tile.AIR)
         }
     }
     private class Cell(context:Context, private val glyph:HotbarGlyph):View(context) {
@@ -58,7 +58,7 @@ internal class Hotbar(context:Context,private val choose:(Tile)->Unit):FrameLayo
         fun state(quantity:Int,isActive:Boolean) {
             if(count==quantity && selected==isActive) return
             count=quantity; selected=isActive; isSelected=isActive
-            val ownership=if(glyph==HotbarGlyph.PICK) "owned; select Mine" else "$count available"
+            val ownership=if(glyph==HotbarGlyph.PICK) (if(count>0) "Mossbound upgrade; select Mine" else "Surveyor pick; select Mine") else "$count available"
             contentDescription="${glyph.label}, $ownership"+(if(selected) ", selected" else "")
             invalidate()
         }
@@ -70,7 +70,7 @@ internal class Hotbar(context:Context,private val choose:(Tile)->Unit):FrameLayo
         override fun onDraw(canvas:Canvas) {
             super.onDraw(canvas)
             val edge=(minOf(width,height)*.96f).coerceAtLeast(1f)
-            painter.draw(canvas,(width-edge)/2,(height-edge)/2,edge,glyph,selected||hasFocus(),count<=0)
+            painter.draw(canvas,(width-edge)/2,(height-edge)/2,edge,glyph,selected||hasFocus(),count<=0 && glyph!=HotbarGlyph.PICK)
             if(glyph==HotbarGlyph.PICK) return
             val value=if(count>999) "999+" else count.coerceAtLeast(0).toString()
             text.textAlign=Paint.Align.RIGHT; text.textSize=edge*.22f

@@ -1,0 +1,40 @@
+package com.shamelessabyss.vesperwake.core
+
+/**
+ * Deliberate movement-stick jump, sampled once per simulation tick, not per touch event.
+ * Android vertical axes are negative upwards. A full diagonal qualifies; horizontal
+ * movement and small upward drift do not. Keep this instance on the simulation lane.
+ *
+ * An upward edge is consumed even in the air: holding up cannot queue a landing jump.
+ * Lowering the stick below [REARM_THRESHOLD] or releasing it rearms the next edge.
+ * Manual jump buttons, external controllers and optional AutoHop remain independent.
+ */
+class GestureJump {
+    companion object {
+        const val TRIGGER_THRESHOLD=.60
+        const val REARM_THRESHOLD=.25
+    }
+    private var armed=true
+
+    /** Reset alongside the session's control generation, never serialize this latch. */
+    fun reset() { armed=true }
+
+    /** Caller gates this with ControlProfile.stickJump; reset while disabled. */
+    fun request(intent:MobileIntent,grounded:Boolean):Boolean = request(grounded,intent.moveVerticalAxis)
+
+    /**
+     * [grounded] must describe the world's actual footing immediately before tick.
+     * [verticalAxis] is MobileIntent.moveVerticalAxis, not a hardware-controller axis.
+     * A missing movement contact already supplies zero; [active] also allows explicit
+     * release/cancellation by the caller. Invalid samples never jump or rearm a hold.
+     */
+    fun request(grounded:Boolean,verticalAxis:Double,active:Boolean=true):Boolean {
+        if(!active) { reset(); return false }
+        if(!verticalAxis.isFinite() || verticalAxis !in -1.0..1.0) return false
+        val upward=-verticalAxis
+        if(upward<=REARM_THRESHOLD) { armed=true; return false }
+        if(upward<TRIGGER_THRESHOLD || !armed) return false
+        armed=false
+        return grounded
+    }
+}

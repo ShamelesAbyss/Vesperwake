@@ -64,5 +64,8 @@ fun main() {
     checkMechanicsJournal()
     checkNaturalBellBelow()
     checkWorldSlots()
+    checkPrismaInput()
+    PrismaAtlasChecks.run()
+    PrismaAudioChecks.run()
     println("512 seeds passed deterministic terrain, boundaries, jump, mining, placement, replay and corruption checks")
 }

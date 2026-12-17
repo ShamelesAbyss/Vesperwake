@@ -1,0 +1,98 @@
+package com.shamelessabyss.vesperwake
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Rect
+import com.shamelessabyss.vesperwake.core.BoundedAtlasCache
+import com.shamelessabyss.vesperwake.core.PrismaAtlas
+import kotlin.math.roundToInt
+
+/**
+ * Single UI/render-thread owner. Caches static terrain only; illumination, rain,
+ * ore pulses, landmarks, actors and HUD MUST remain later independent passes.
+ * Only the supplied actual integer viewport can become pixels. No world queries.
+ */
+internal class TerrainSpritePainter(private val atlas:SpriteAtlas,
+    cacheEntries:Int=PrismaAtlas.DEFAULT_CACHE_ENTRIES,cacheBytes:Long=PrismaAtlas.DEFAULT_CACHE_BYTES):AutoCloseable {
+    private data class Chunk(val bitmap:Bitmap,val descriptor:IntArray)
+    private val chunks=BoundedAtlasCache<Long,Chunk>(cacheEntries,cacheBytes)
+    private val scratch=IntArray(PrismaAtlas.CHUNK_TILES*PrismaAtlas.CHUNK_TILES)
+    private val paint=Paint().apply { isAntiAlias=false; isFilterBitmap=false; isDither=false }
+    private val source=Rect(0,0,PrismaAtlas.CHUNK_PIXELS,PrismaAtlas.CHUNK_PIXELS)
+    private val destination=Rect()
+    private var world:Long?=null
+    private var closed=false
+    var hits:Long=0; private set
+    var misses:Long=0; private set
+    var bitmapDraws:Int=0; private set
+    val cachedChunks:Int get()=chunks.size
+    val cachedBytes:Long get()=chunks.bytes
+
+    /**
+     * originX/Y is screen position of viewport tile (left,top), NOT world zero.
+     * cols/rows are actual raster dimensions, cells.size == cols*rows; unit is
+     * destination tile pitch. worldKey changes on world/slot reload, not each tick.
+     * Exact descriptors include all four in-viewport neighbors and partial coverage,
+     * so edits and viewport-edge connectivity invalidate without epoch/hash collisions.
+     */
+    fun draw(c:Canvas,cells:IntArray,cols:Int,rows:Int,left:Int,top:Int,
+        originX:Float,originY:Float,unit:Float,worldKey:Long=0L) {
+        check(!closed)
+        require(cols in 1..128 && rows in 1..128 && cells.size==cols*rows)
+        require(unit.isFinite() && unit>0f && originX.isFinite() && originY.isFinite())
+        require(left.toLong()+cols-1<=Int.MAX_VALUE && top.toLong()+rows-1<=Int.MAX_VALUE)
+        if(world!=worldKey) { chunks.clear(); world=worldKey }
+        bitmapDraws=0
+        val firstX=Math.floorDiv(left,PrismaAtlas.CHUNK_TILES)
+        val firstY=Math.floorDiv(top,PrismaAtlas.CHUNK_TILES)
+        val lastX=Math.floorDiv(left+cols-1,PrismaAtlas.CHUNK_TILES)
+        val lastY=Math.floorDiv(top+rows-1,PrismaAtlas.CHUNK_TILES)
+        val save=c.save()
+        // Admit only a bounded prefix of this viewport. Otherwise a large viewport
+        // walking an LRU in order evicts EVERY warm chunk before it is revisited.
+        val admissions=minOf(chunks.maxEntries.toLong(),chunks.maxBytes/PrismaAtlas.CHUNK_BYTES)
+        var ordinal=0L
+        // All chunk edges use one rounded screen lattice, avoiding gaps at fractional zoom.
+        c.clipRect(originX.roundToInt(),originY.roundToInt(),
+            (originX+cols*unit).roundToInt(),(originY+rows*unit).roundToInt())
+        for(cy in firstY..lastY) for(cx in firstX..lastX) {
+            val cacheable=ordinal++<admissions
+            PrismaAtlas.chunkDescriptor(cells,cols,rows,left,top,cx,cy,scratch)
+            val key=(cx.toLong() shl 32) xor (cy.toLong() and 0xffffffffL)
+            var chunk=chunks[key]
+            if(chunk!=null && chunk.descriptor.contentEquals(scratch)) {
+                hits++
+            } else {
+                misses++
+                // Omit empty chunks entirely; a mined-away old bitmap must not survive.
+                chunks.remove(key)
+                if(scratch.all { it<0 }) continue
+                val bitmap=Bitmap.createBitmap(PrismaAtlas.CHUNK_PIXELS,PrismaAtlas.CHUNK_PIXELS,Bitmap.Config.ARGB_8888)
+                bitmap.density=Bitmap.DENSITY_NONE
+                val target=Canvas(bitmap)
+                for(i in scratch.indices) {
+                    val id=scratch[i]
+                    if(id<0) continue
+                    val x=(i%PrismaAtlas.CHUNK_TILES*PrismaAtlas.TILE_PIXELS).toFloat()
+                    val y=(i/PrismaAtlas.CHUNK_TILES*PrismaAtlas.TILE_PIXELS).toFloat()
+                    atlas.terrain(target,id,x,y,x+PrismaAtlas.TILE_PIXELS,y+PrismaAtlas.TILE_PIXELS)
+                }
+                chunk=Chunk(bitmap,scratch.copyOf())
+                // Small custom budgets may reject ownership: draw once, then let GC release.
+                if(cacheable) chunks.put(key,chunk,bitmap.allocationByteCount.toLong())
+            }
+            val x=(cx.toLong()*PrismaAtlas.CHUNK_TILES-left).toFloat()
+            val y=(cy.toLong()*PrismaAtlas.CHUNK_TILES-top).toFloat()
+            destination.set((originX+x*unit).roundToInt(),(originY+y*unit).roundToInt(),
+                (originX+(x+PrismaAtlas.CHUNK_TILES)*unit).roundToInt(),
+                (originY+(y+PrismaAtlas.CHUNK_TILES)*unit).roundToInt())
+            c.drawBitmap(checkNotNull(chunk).bitmap,source,destination,paint)
+            bitmapDraws++
+        }
+        c.restoreToCount(save)
+    }
+    /** Full invalidation for teardown/art changes; edit invalidation is automatic. */
+    fun clear() { chunks.clear(); world=null }
+    override fun close() { clear(); closed=true }
+}
