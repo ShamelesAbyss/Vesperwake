@@ -1014,6 +1014,9 @@ class MainActivity : Activity() {
             setMotionEventSplittingEnabled(true)
             val gap=(7*resources.displayMetrics.density).toInt()
             setPadding(gap,0,gap,gap+(12*resources.displayMetrics.density).toInt())
+            // Children receive their own button touches first. Consume only the
+            // unused dock gaps so an underlying full-screen grip cannot start there.
+            setOnTouchListener { _,_ -> true }
         }
         val entries=ArrayList<Button>()
         fun rebuild(width:Int) {
@@ -3199,4 +3202,3 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     }
     override fun performClick(): Boolean { super.performClick(); return true }
 }
-

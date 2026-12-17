@@ -820,20 +820,26 @@ class GenesisSmoke : Instrumentation() {
         fun TouchSession.place(id:Int,p:Pair<Float,Float>)=down(id,p.first,p.second)
         fun session()=TouchSession { uiAutomation.injectInputEvent(it,true) }
         session().use { touch ->
-            touch.place(5,pt(.39f,.28f)); touch.move(5 to pt(.63f,.36f))
-            val peek=requireRendered("upper drag changes drawn camera") { it[4]>initial[4] && (it[1]!=0.0||it[2]!=0.0) && neutral(it) }
+            // Both gameplay roles own their half before an optional third finger
+            // can request camera peek. The spare gesture must not steal either stick.
+            touch.place(5,pt(.39f,.28f)); touch.place(12,pt(.63f,.28f))
+            touch.place(19,pt(.32f,.30f)); touch.move(19 to pt(.50f,.38f))
+            val peek=requireRendered("spare upper drag changes camera without claiming gameplay action") {
+                it[4]>initial[4] && (it[1]!=0.0||it[2]!=0.0) && neutral(it)
+            }
             capture("optional-camera-peek.png")
-            touch.up(5)
+            touch.up(19); touch.up(12); touch.up(5)
             requireRendered("peek release recentered") { it[4]>peek[4] && it[1]==0.0 && it[2]==0.0 && neutral(it) }
         }
         checkpoint("camera-peek-visible-and-recentered")
         val zoomed=session().use { touch ->
-            touch.place(5,pt(.40f,.29f)); touch.place(12,pt(.60f,.29f))
-            touch.move(5 to pt(.24f,.29f),12 to pt(.76f,.29f))
+            touch.place(5,pt(.15f,.29f)); touch.place(12,pt(.85f,.29f))
+            touch.place(19,pt(.40f,.29f)); touch.place(20,pt(.60f,.29f))
+            touch.move(19 to pt(.24f,.29f),20 to pt(.76f,.29f))
             val spread=requireRendered("larger drawn units from two upper fingers") {
                 it[0]>initial[0]*1.10 && it[3]<initial[3] && it[1]==0.0 && it[2]==0.0 && neutral(it)
             }
-            touch.up(5); touch.up(12)
+            touch.up(19); touch.up(20); touch.up(5); touch.up(12)
             requireRendered("pinch retained without stuck controls") { it[4]>spread[4] && it[0]==spread[0] && neutral(it) }
                 .also { capture("optional-pinch-zoom.png") }
         }
@@ -868,6 +874,17 @@ class GenesisSmoke : Instrumentation() {
     private fun verifyToolbarCrossing() {
         launch(); button("Jump")
         val rect=fieldRect()
+        val upperY=rect.top+rect.height()*.18f
+        val left=rect.left+rect.width()*.17f; val right=rect.left+rect.width()*.83f
+        TouchSession { uiAutomation.injectInputEvent(it,true) }.use { touch ->
+            touch.down(5,left,upperY); touch.down(12,right,upperY)
+            touch.move(5 to (left+rect.width()*.08f to upperY),12 to (right-rect.width()*.08f to upperY))
+            requireRendered("touch anywhere in upper halves starts left movement and right aim") { it[6]>0.0 && it[7]==1.0 }
+            touch.move(5 to (rect.left+rect.width()*.72f to upperY),12 to (rect.left+rect.width()*.28f to upperY))
+            requireRendered("moving fingers across center cannot exchange their latched roles") { it[6]>0.0 && it[7]==1.0 }
+            touch.up(12); touch.up(5)
+        }
+        requireRendered("upper-screen controls release to neutral") { it[6]==0.0 && it[7]==0.0 && it[8]==0.0 }
         val tray=descriptiveView("Vesperwake inventory hotbar")
         val loc=IntArray(2)
         runOnMainSync { tray.getLocationOnScreen(loc) }
@@ -3052,4 +3069,3 @@ class GenesisSmoke : Instrumentation() {
         } finally { owner.unregisterActivityLifecycleCallbacks(observer) }
     }
 }
-

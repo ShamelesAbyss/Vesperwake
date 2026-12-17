@@ -4,7 +4,7 @@ package com.shamelessabyss.vesperwake.core
 data class ControlProfile(
     val sizeDp:Int=53, val opacity:Int=75, val deadZonePercent:Int=18, val sensitivity:Int=100,
     val activationStart:Int=61, val activationWidth:Int=42, val fixed:Boolean=false, val mirrored:Boolean=false,
-    val pinch:Boolean=true, val autoMine:Boolean=false, val haptics:Boolean=true, val autoHop:Boolean=false,
+    val pinch:Boolean=false, val autoMine:Boolean=false, val haptics:Boolean=true, val autoHop:Boolean=false,
     val immersive:Boolean=false, val compactLandscape:Boolean=false, val cameraPeek:Boolean=false, val holdBuildAim:Boolean=false,
     val reduceWeatherMotion:Boolean=false
 ) {
