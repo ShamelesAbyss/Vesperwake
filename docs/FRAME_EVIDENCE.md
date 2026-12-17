@@ -4,6 +4,8 @@
 
 The interval is `FrameCompleted - IntendedVsync` for an accepted Android HWUI row. The result describes the recent HWUI frames present in that capture. It is not GPU duration, presentation timing, display FPS, input latency, or an end-to-end game benchmark.
 
+The [worked example](FRAME_EVIDENCE_WORKED_EXAMPLE.md) preserves genuine intermediate emulator captures, including slow intervals and rejected timestamps. It is separate from the synthetic unit fixtures and is not a performance pass.
+
 ## Capture a matched scene
 
 Use an authorized test device and an already-installed test build. The commands below are instructions, not measurements performed by this PR. Do not use owner signing keys, production credentials, or a production deployment to run them.

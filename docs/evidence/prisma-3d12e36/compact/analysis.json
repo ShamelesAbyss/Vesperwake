@@ -1,0 +1,79 @@
+{
+  "budget_hz": 60.0,
+  "budget_ms": 16.666666666666668,
+  "methods": {
+    "duplicates": "first valid row per (window identity, IntendedVsync, FrameCompleted); distinct windows retained",
+    "interval": "(FrameCompleted - IntendedVsync) / 1000000, in milliseconds",
+    "one_percent_low_fps": "not calculated: completion intervals do not establish presented-frame cadence",
+    "percentiles": "empirical nearest rank: sorted sample at ceil(p * n), 1-indexed",
+    "slow_fraction": "count(interval_ms > 1000 / budget_hz) / accepted_rows; equality is not slow",
+    "unknown_windows": "each unnamed PROFILEDATA section has an independent identity"
+  },
+  "schema_version": 1,
+  "traces": [
+    {
+      "input": "prisma-live-frame-stats.txt",
+      "metadata": {
+        "device": "Android SDK built for x86_64; Android/sdk_phone64_x86_64/emu64x:15/AE3A.240806.019/12368160:userdebug/test-keys; SwiftShader",
+        "label": "3d12e36999a7abdb60ab6ba6ec08bfe99404bb1d APK fa658618280e29bb3a62aa8ecbddae0e4d14d35bd7e5063590431cb10ae75f97",
+        "layout": "compact 540x1200, density 210; emulator, not physical fold",
+        "scene": "Natural seed 8 compact instrumentation; recent bounded HWUI history after gameplay and settings, no reset or baseline"
+      },
+      "metrics": {
+        "one_percent_low_fps": null,
+        "p50_ms": 175.763594,
+        "p95_ms": 306.511177,
+        "p99_ms": 342.82688,
+        "sample_count": 117,
+        "slow_frame_count": 117,
+        "slow_frame_fraction": 1.0
+      },
+      "parse": {
+        "accepted_rows": 117,
+        "candidate_rows": 120,
+        "cross_window_same_timing_rows": 0,
+        "duplicate_rows": 0,
+        "excluded_row_count": 3,
+        "excluded_rows": {
+          "completion_not_after_intended_vsync": 3,
+          "flagged": 0,
+          "malformed_csv": 0,
+          "missing_valid_header": 0,
+          "non_integer_value": 0,
+          "non_positive_timestamp": 0,
+          "pending_or_sentinel_timestamp": 0,
+          "wrong_column_count": 0
+        },
+        "invalid_headers": 0,
+        "profile_sections": 1,
+        "skipped_window_rows": 0,
+        "structural_issues": {
+          "unterminated_profile_sections": 0
+        },
+        "valid_headers": 1
+      },
+      "sha256": "4604c5fcc311efa3e96624f4b062d98cb29911ba2e9ca85ffbe5021f33666546",
+      "warnings": [
+        "Rejected rows or headers are present; inspect parse counts before comparing."
+      ],
+      "window_filter": null,
+      "windows": [
+        {
+          "metrics": {
+            "one_percent_low_fps": null,
+            "p50_ms": 175.763594,
+            "p95_ms": 306.511177,
+            "p99_ms": 342.82688,
+            "sample_count": 117,
+            "slow_frame_count": 117,
+            "slow_frame_fraction": 1.0
+          },
+          "sections": [
+            1
+          ],
+          "window": "com.shamelessabyss.vesperwake.preview.prisma/com.shamelessabyss.vesperwake.MainActivity"
+        }
+      ]
+    }
+  ]
+}
