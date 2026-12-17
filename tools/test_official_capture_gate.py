@@ -6,11 +6,12 @@ from pathlib import Path
 import struct
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 import zlib
 
 from assemble_official_release import APK, CERT, PKG, assemble
 from official_capture_metadata import GAME, SAVE
-from smoke_official_apk import save_capture
+from smoke_official_apk import find, save_capture, trailmark_coordinate
 from verify_android_capture_png import SIGNATURE
 
 
@@ -95,6 +96,23 @@ class OfficialCaptureGateTests(unittest.TestCase):
                 with self.assertRaisesRegex(SystemExit, f"Invalid signed capture {image}"):
                     self.run_assembler(sha)
                 self.assertFalse(self.output.exists())
+
+    def test_active_world_status_can_be_observed_but_not_selected(self):
+        title=ET.Element("node",{"text":"Expeditions","enabled":"true"})
+        active=ET.Element("node",{"text":"World 1 · seed 8 · active","enabled":"false"})
+        original=ET.Element("node",{"text":"Original world · default seed","enabled":"true"})
+        nodes=[title,active,original]
+        self.assertIsNone(find(nodes,"World 1 · seed 8 · active"))
+        self.assertIs(find(nodes,"World 1 · seed 8 · active",enabled=False),active)
+        self.assertIsNone(find([title],"Original world",prefix=True,enabled=None))
+        self.assertIs(find(nodes,"Original world",prefix=True,enabled=None),original)
+
+    def test_current_trailmark_label_is_observed_without_removal(self):
+        self.assertEqual(trailmark_coordinate("Trailmark 2: -21, 7",2),(-21,7))
+        self.assertEqual(trailmark_coordinate("Trailmark 2: -21, 7 · following",2),(-21,7))
+        for malformed in ("Remove trailmark 2: -21, 7", "Trailmark 20: -21, 7", "Trailmark 2: 7"):
+            with self.assertRaisesRegex(RuntimeError,"Unexpected trailmark row"):
+                trailmark_coordinate(malformed,2)
 
     def test_exact_readback_and_roles(self):
         sha,runtime=self.evidence()

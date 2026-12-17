@@ -26,14 +26,19 @@ def xy(node):
     need(l < r and t < b, "UI element is not visible")
     return l,t,r,b
 
-def find(nodes, label, prefix=False):
+def find(nodes, label, prefix=False, enabled=True):
     label = label.casefold()
     for n in nodes:
         for key in ("text", "content-desc"):
             got = n.get(key, "").casefold()
-            if (got.startswith(label) if prefix else got == label) and n.get("enabled") == "true":
+            if (got.startswith(label) if prefix else got == label) and (enabled is None or n.get("enabled") == str(enabled).lower()):
                 return n
     return None
+
+def trailmark_coordinate(label, index):
+    match=re.fullmatch(fr"Trailmark {index}: (-?\d+), (-?\d+)(?: · following)?",label,re.I)
+    need(match is not None,f"Unexpected trailmark row {label!r}")
+    return tuple(map(int,match.groups()))
 
 def stage(name):
     print("SIGNED_ANDROID_STAGE:",name,flush=True)
@@ -69,11 +74,11 @@ def run(args):
         need(0 < len(xml) <= 2_000_000,"Bad hierarchy size")
         (args.out/"latest-hierarchy.xml").write_bytes(xml)
         return [n for n in ET.fromstring(xml).iter("node") if n.get("package")==PKG]
-    def wait(label,prefix=False):
-        end=time.monotonic()+38
+    def wait(label,prefix=False,enabled=True,seconds=38):
+        end=time.monotonic()+seconds
         while time.monotonic()<end:
             try:
-                node=find(nodes(),label,prefix)
+                node=find(nodes(),label,prefix,enabled)
                 if node is not None: return node
             except (RuntimeError,ET.ParseError,subprocess.TimeoutExpired) as e:
                 print(f"Hierarchy retry for {label}: {e}",flush=True)
@@ -91,42 +96,53 @@ def run(args):
     def world_menu():
         tap("Survey"); wait("A Light to Come Back To")
         tap("Manage"); wait("Session trailmarks")
-        tap("Worlds"); wait("Expeditions")
+        tap("Worlds"); wait("Expeditions"); wait("Original world",prefix=True,enabled=None)
     def position(k):
         tap("Survey"); tap("Mark footing"); wait("Jump")
-        tap("Survey"); tap("Manage")
-        label=wait(f"Remove trailmark {k}: ",prefix=True).get("text","")
-        m=re.fullmatch(fr"Remove trailmark {k}: (-?\d+), (-?\d+)",label,re.I)
-        need(m is not None,f"Unexpected trailmark row {label!r}")
-        back(); wait("Jump")
-        return tuple(map(int,m.groups()))
+        # Mark footing queues a world-tick operation. A paused list is a
+        # snapshot; reopen it after free ticks, without creating another mark.
+        for _ in range(3):
+            time.sleep(.25)
+            tap("Survey"); tap("Manage"); wait("Session trailmarks")
+            try:
+                row=wait(f"Trailmark {k}: ",prefix=True,seconds=6)
+            except RuntimeError:
+                back(); wait("Jump")
+                continue
+            coordinate=trailmark_coordinate(row.get("text",""),k)
+            back(); wait("Jump")
+            return coordinate
+        raise RuntimeError(f"Fresh world never reported trailmark {k}")
     def png(name):
         b=adb("exec-out","screencap","-p",binary=True)
         return save_capture(args.out/name, b)
     need(adb("get-state").strip()=="device","Emulator not ready")
     need(any(adb("shell","getprop",prop).strip()=="1" for prop in ("ro.kernel.qemu","ro.boot.qemu")),
          "Not a verified Android emulator")
-    need(not adb("shell","pm","path",PKG,ok=False).strip(),"Refuse to replace installed app")
+    packages=adb("shell","pm","list","packages").splitlines()
+    need(bool(packages) and all(re.fullmatch(r"package:[A-Za-z0-9_.]+",p.strip()) for p in packages),
+         "Cannot establish clean emulator package inventory")
+    need(f"package:{PKG}" not in {p.strip() for p in packages},"Refuse to replace installed app")
     need("Success" in adb("install",args.apk,limit=95),"APK did not install")
     stage("exact-signed-apk-installed")
     try:
         adb("shell","input","keyevent","KEYCODE_WAKEUP")
         adb("shell","wm","dismiss-keyguard")
-        adb("shell","am","start","-W","-a","android.settings.SETTINGS")
-        adb("shell","am","force-stop","com.android.launcher3")
         launch(); world_menu(); tap("World 1 · empty"); wait("Start World 1")
         tap("World seed, signed 64-bit integer")
         adb("shell","input","text","8")
         wait("8"); tap("Create")
         active="World 1 · seed 8 · active"
-        wait("Jump"); world_menu(); wait(active); tap("Close"); wait("Jump")
+        wait("Jump"); world_menu(); wait(active,enabled=False); tap("Close"); wait("Jump")
         stage("native-seed-8-slot-created")
         before=position(1)
         l,t,r,b=xy(wait("Vesperwake world",prefix=True))
         _,dock_y,_,_=xy(wait("Vesperwake inventory hotbar"))
-        y=dock_y-max(22,int((b-t)*.05)); x=l+int((r-l)*.18)
-        need(t+(b-t)*.59 < y < dock_y,"No usable Field above dock")
-        adb("shell","input","touchscreen","swipe",x,y,x+int((r-l)*.18),y,850,limit=15)
+        playable=min(b,dock_y)-t
+        y=t+int(playable*.78); x=l+int((r-l)*.18); end_x=l+int((r-l)*.36)
+        need(playable>0 and t+playable*.61<y<min(b,dock_y) and l<x<end_x<l+(r-l)*.42,
+             "No usable movement grip above dock")
+        adb("shell","input","touchscreen","swipe",x,y,end_x,y,850,limit=15)
         time.sleep(.65)
         moved=position(2)
         need(moved[0]>before[0],f"Right movement not observed: {before} -> {moved}")
@@ -134,7 +150,7 @@ def run(args):
         gameplay=png(GAME)
         adb("shell","input","keyevent","KEYCODE_HOME"); time.sleep(2)
         adb("shell","am","force-stop",PKG)
-        launch(); world_menu(); wait(active); restored_slot=png(SAVE); tap("Close")
+        launch(); world_menu(); wait(active,enabled=False); restored_slot=png(SAVE); tap("Close")
         restored=position(1)
         need(restored==moved,f"Moved position not restored: {moved} -> {restored}")
         with args.apk.open("rb") as f:
