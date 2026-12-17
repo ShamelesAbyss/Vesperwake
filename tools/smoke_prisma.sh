@@ -28,6 +28,9 @@ adb exec-out run-as "$ns" cat files/vesperwake-world-v1.bin > evidence/standard-
 adb shell am force-stop "$ns"
 adb install evidence/Vesperwake-debug.apk
 adb install -t evidence/Vesperwake-instrumentation.apk
+# Only this opted-in disposable emulator: record and set a comfortable test media volume.
+adb shell media volume --stream 3 --get > evidence/emulator-media-volume-before.txt || true
+adb shell media volume --stream 3 --set 8 > evidence/emulator-media-volume-set.txt || true
 video_pid=''; audio_pid=''
 finish_capture() {
   local recorders
@@ -59,6 +62,10 @@ for shot in surface cave lamp two-thumb reopen; do
   adb exec-out run-as "$pkg" cat "files/prisma-$shot.png" > "evidence/prisma-$shot.png" || true
 done
 adb exec-out run-as "$pkg" cat files/prisma-runtime.txt > evidence/prisma-runtime.txt || true
+adb exec-out run-as "$pkg" cat files/prisma-render-stress.json > evidence/prisma-render-stress.json || true
+for name in frame-stats memory audio-flinger; do
+  adb exec-out run-as "$pkg" cat "files/prisma-live-$name.txt" > "evidence/prisma-live-$name.txt" || true
+done
 if [[ $status != 0 ]] || ! grep -q PRISMA_NATIVE_SMOKE_PASS evidence/prisma-instrumentation.txt || ! grep -q 'INSTRUMENTATION_CODE: -1' evidence/prisma-instrumentation.txt; then
   adb exec-out screencap -p > evidence/prisma-failure.png || true
   echo 'Prisma native gameplay check failed' >&2; exit 1
@@ -91,6 +98,7 @@ if p.is_file():
 Path('evidence/prisma-audio-capture.json').write_text(json.dumps(r,indent=2)+'\n')
 print(json.dumps(r,indent=2))
 PY
+pactl list short sink-inputs > evidence/host-audio-inputs-after.txt || true
 if grep -E 'am_anr.*com[.]shamelessabyss[.]vesperwake|FATAL EXCEPTION' evidence/prisma-logcat.txt; then
   echo 'Application crash/ANR in isolated emulator' >&2; exit 1
 fi

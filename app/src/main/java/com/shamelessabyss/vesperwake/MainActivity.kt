@@ -1295,7 +1295,7 @@ private data class Frame(val area: Area, val left: Int, val top: Int, val raster
                          val upgraded: Boolean, val target: Dig?, val build:BuildPreview?, val committedBuild:BuildCommitNotice?, val progress: Float,
                          val lights: LightField?, val biome: Biome, val warning: StrikeWarning?,
                          val resolve: Int, val exhausted: Boolean, val reaction: EncounterEvent, val survey: SurveyStep, val guideMode:Tile,
-                         val pins:List<Trailmark>, val route:TrailRoute?, val surveyLine:SurveyLine?, val camps:List<Dig>,val echo:EchoDiscovery?,val look:Look,val landmark:FieldLandmark?,val moths:List<MirrorMoth>,val strata:StrataSlice?,val twoLights:JournalPage,val mineNotice:String?,val mineReceipt:MiningReceipt?,val miningChips:MiningChipBurst?,val mineFocus:MiningRefusalFocus?,val seamFace:Dig?,val bell:BellView?,val wisps:List<WispView>,val heldBuild:HeldBuildWorker.Preview?,val step:StepPreview?,val lastStepCommit:SwitchbackCommit?,val campFootprint:CampFramePreview?,val grounded:Boolean=false)
+                         val pins:List<Trailmark>, val route:TrailRoute?, val surveyLine:SurveyLine?, val camps:List<Dig>,val echo:EchoDiscovery?,val look:Look,val landmark:FieldLandmark?,val moths:List<MirrorMoth>,val strata:StrataSlice?,val twoLights:JournalPage,val mineNotice:String?,val mineReceipt:MiningReceipt?,val miningChips:MiningChipBurst?,val mineFocus:MiningRefusalFocus?,val seamFace:Dig?,val bell:BellView?,val wisps:List<WispView>,val heldBuild:HeldBuildWorker.Preview?,val step:StepPreview?,val lastStepCommit:SwitchbackCommit?,val campFootprint:CampFramePreview?,val grounded:Boolean=false,val visibility:PrismaVisibilityMask?=null)
 
 private object WorldLane {
     // One ordered lane for every slot. Each Field retains its original slot and store.
@@ -1835,6 +1835,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         return "Renderer: Android Canvas (accelerated: $isHardwareAccelerated)\n" + contextLine +
             ((local?.saveNotice ?: local?.mineNotice)?.let { "Field note: $it\n" } ?: "") +
             "Original atlas: ${if(spriteAtlas!=null) "loaded" else "vector fallback"}; terrain bitmap batches: ${terrainSprites?.bitmapDraws ?: 0}\n" +
+            "Terrain bitmap builds this redraw: ${terrainSprites?.bitmapBuilds ?: 0}/2; direct atlas tiles: ${terrainSprites?.directTileDraws ?: 0}\n" +
             "Terrain cache: ${terrainSprites?.cachedChunks ?: 0} chunks; ${terrainSprites?.cachedBytes ?: 0L} bytes (tracked bound 4 MiB)\n" +
             "Display refresh: ${refresh ?: "not reported"} Hz\n" +
             "Thermal status: ${thermal ?: "not reported"}; ${quality.tier.name.lowercase()} cosmetic budget\n" +
@@ -2345,6 +2346,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         }
         val wetLampTiles=visibleRainLamps.read(g,raster,oreAppearance,rasterIndex,left,top,a.cols,
             quality.tier.wetLampAccent(controlProfile.reduceWeatherMotion,a.unit))
+        val visibility=if(previous!=null && previous.cells===raster && previous.lights===lit) previous.visibility else
+            PrismaVisibilityMask(BooleanArray(raster.size) { i -> lit.at(left+i%a.cols,top+i/a.cols)>0 })
         val sx=floor(g.x).toInt(); val sy=floor(g.y).toInt()
         if(surveyTerrain!=g.terrainEpoch || ((surveyX!=sx || surveyY!=sy) && g.clockTicks-surveyTick>=12)) {
             surveyLine=g.surveyLine(sx,sy)
@@ -2419,7 +2422,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         if(miningChips?.ageAt(g.clockTicks,controlsGeneration,buildModeRevision)==null)
             miningChips=null
         latest = Frame(a,left,top,rasterEpoch,terrainRaster,raster,rasterIndex,oreAppearance,wetLampTiles,x0,y0,g.x,g.y,strideBefore,strideAfter,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,phase,weather,rainWindow,shelterSurvey.statusAt(g,sx,sy),animals,animalMotion,gate.revision,viewport.revision,motionLifecycle,reach,g.ownsMossboundPick,dig,building,buildCommitNotice,
-            miningFraction,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,g.currentSurveyStep(),selected,trailSnapshot,refreshTrailSurvey(g).route,surveyLine,camps,echoMark,camera,landmark,moths,strataWindow.sample(g,left,a.cols),twoLights.page,mineNotice,mineReceipt,miningChips,mineFocus,seamFace,bellBelow.view.takeIf { bellBelow.active || g.clockTicks<bellNoticeUntil },wisps.list(),holdPreview,stepPreview,lastStepCommit,campFootprint,g.isGrounded)
+            miningFraction,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,g.currentSurveyStep(),selected,trailSnapshot,refreshTrailSurvey(g).route,surveyLine,camps,echoMark,camera,landmark,moths,strataWindow.sample(g,left,a.cols),twoLights.page,mineNotice,mineReceipt,miningChips,mineFocus,seamFace,bellBelow.view.takeIf { bellBelow.active || g.clockTicks<bellNoticeUntil },wisps.list(),holdPreview,stepPreview,lastStepCommit,campFootprint,g.isGrounded,visibility)
     }
     private fun miningCue(tile:Tile)=when(tile) {
         Tile.MOSS -> GlassCue.MOSS; Tile.EARTH -> GlassCue.EARTH
@@ -2781,8 +2784,13 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             getTag(R.id.vesper_steppe_pixel_probe) as? AtomicReference<SteppeDrawProbe> else null
         var steppeSeen=0
         val visibleStrata=p.strata?.takeIf { it.first==p.left && it.columns==p.area.cols }
-        terrainSprites?.draw(c,p.cells.copyOf().also { visible -> for(i in visible.indices) if(visible[i]==Tile.LUMEN.ordinal && p.oreAppearance[i]==OreVisibility.HIDDEN) visible[i]=Tile.STONE.ordinal },p.area.cols,p.area.rows,p.left,p.top,
-            mx+(p.left-cx).toFloat()*u,my+(p.top-cy).toFloat()*u,u)
+        // Genesis is authoritative: camouflage hidden ore before atlas policy/cache work.
+        val terrainCells=p.cells.copyOf().also { visible ->
+            for(i in visible.indices) if(visible[i]==Tile.LUMEN.ordinal && p.oreAppearance[i]==OreVisibility.HIDDEN)
+                visible[i]=Tile.STONE.ordinal
+        }
+        terrainSprites?.draw(c,terrainCells,p.area.cols,p.area.rows,p.left,p.top,
+            mx+(p.left-cx).toFloat()*u,my+(p.top-cy).toFloat()*u,u,visibility=p.visibility)
         for(i in p.cells.indices) {
             val actual=p.cells[i]
             val tile=if(actual==Tile.LUMEN.ordinal && p.oreAppearance[i]==OreVisibility.HIDDEN) Tile.STONE.ordinal else actual
@@ -2804,6 +2812,21 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             if(terrainSprites==null) {
                 paint.color=colors[tile]
                 c.drawRect(tx,ty,tx+u+1,ty+u+1,paint)
+            }
+            // Surface-visible ore and installed lamps can be shown by Genesis even
+            // without the atlas's in-viewport lit-air witness. Restore their material
+            // directly, without allocating a bitmap or weakening the actual-light mask.
+            if(terrainSprites!=null && tile==Tile.LUMEN.ordinal &&
+                !PrismaAtlas.isOreVisible(terrainCells,p.area.cols,p.area.rows,i%p.area.cols,i/p.area.cols,p.visibility)) {
+                val col=i%p.area.cols; val row=i/p.area.cols
+                var mask=0
+                if(row==0 || terrainCells[i-p.area.cols]==tile) mask=mask or PrismaAtlas.NORTH
+                if(col==p.area.cols-1 || terrainCells[i+1]==tile) mask=mask or PrismaAtlas.EAST
+                if(row==p.area.rows-1 || terrainCells[i+p.area.cols]==tile) mask=mask or PrismaAtlas.SOUTH
+                if(col==0 || terrainCells[i-1]==tile) mask=mask or PrismaAtlas.WEST
+                spriteAtlas?.terrain(c,PrismaAtlas.terrainId(tile,mask,PrismaAtlas.variant(wx,wy,tile)),
+                    tx.roundToInt().toFloat(),ty.roundToInt().toFloat(),
+                    (tx+u).roundToInt().toFloat(),(ty+u).roundToInt().toFloat())
             }
             val cap=p.index.exposedTop(p.cells,i)
             if(terrainSprites==null) artwork.tileDetails(c,wx,wy,tile,tx,ty,u,cap)

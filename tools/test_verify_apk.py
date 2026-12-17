@@ -56,12 +56,12 @@ class Qualification(unittest.TestCase):
     def test_prisma_preview_is_distinct_and_debug_only(self):
         art = DEBUG.replace("com.shamelessabyss.vesperwake", PRISMA_PREVIEW, 1)
         label = "application-label:'Vesperwake Prisma Preview'\n"
-        self.assertEqual(inspect_text(art + label, "", SIG, "prisma")["package"], PRISMA_PREVIEW)
+        self.assertEqual(inspect_text(art + label, LAUNCHER, SIG, "prisma")["package"], PRISMA_PREVIEW)
         for invalid in (art, DEBUG + label, art.replace("application-debuggable\n", "") + label):
             with self.assertRaises(ValueError):
-                inspect_text(invalid, "", SIG, "prisma")
+                inspect_text(invalid, LAUNCHER, SIG, "prisma")
         with self.assertRaises(ValueError):
-            inspect_text(art + label, "", SIG, "release", CERT)
+            inspect_text(art + label, LAUNCHER, SIG, "release", CERT)
 
     def test_owner_pin(self):
         self.assertEqual(inspect_text(BADGING, LAUNCHER, SIG, "release", CERT.upper())["version_code"], 1)

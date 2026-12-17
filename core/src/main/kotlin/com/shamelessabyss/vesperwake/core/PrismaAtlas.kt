@@ -6,6 +6,13 @@ data class PrismaSpriteRegion(val asset:String,val left:Int,val top:Int,val widt
 
 enum class SurveyorPose { IDLE, WALK, AIR, MINE }
 
+/** Immutable render snapshot: true means actual LightField light at that raster cell. */
+class PrismaVisibilityMask(litCells:BooleanArray) {
+    private val lit=litCells.copyOf()
+    val size:Int get()=lit.size
+    fun isLit(index:Int):Boolean=lit[index]
+}
+
 /** Render-only registry: ordinal tile/save IDs are never remapped or serialized here. */
 object PrismaAtlas {
     const val TILE_PIXELS=24
@@ -29,6 +36,7 @@ object PrismaAtlas {
     const val CHUNK_BYTES=CHUNK_PIXELS*CHUNK_PIXELS*4L
     const val DEFAULT_CACHE_ENTRIES=24
     const val DEFAULT_CACHE_BYTES=4L*1024*1024
+    const val DEFAULT_BITMAP_BUILDS_PER_FRAME=2
 
     fun terrainId(tile:Int,mask:Int,variant:Int):Int {
         require(tile in 1..5 && mask in 0..15 && variant in 0..2)
@@ -71,32 +79,52 @@ object PrismaAtlas {
         return (row>0 && cells[at-cols]==0) || (column<cols-1 && cells[at+1]==0) ||
             (row<rows-1 && cells[at+cols]==0) || (column>0 && cells[at-1]==0)
     }
+    /** Null preserves the historical exposure-only API; gameplay supplies actual light. */
+    fun isOreVisible(cells:IntArray,cols:Int,rows:Int,column:Int,row:Int,
+        visibility:PrismaVisibilityMask?=null):Boolean {
+        require(visibility==null || visibility.size==cells.size)
+        if(!hasAirNeighbor(cells,cols,rows,column,row)) return false
+        if(visibility==null) return true
+        val at=row*cols+column
+        return visibility.isLit(at) ||
+            (row>0 && cells[at-cols]==0 && visibility.isLit(at-cols)) ||
+            (column<cols-1 && cells[at+1]==0 && visibility.isLit(at+1)) ||
+            (row<rows-1 && cells[at+cols]==0 && visibility.isLit(at+cols)) ||
+            (column>0 && cells[at-1]==0 && visibility.isLit(at-1))
+    }
     /** Visual material only: saves and snapshot tile IDs remain untouched. */
-    fun renderMaterial(cells:IntArray,cols:Int,rows:Int,column:Int,row:Int):Int {
+    fun renderMaterial(cells:IntArray,cols:Int,rows:Int,column:Int,row:Int,
+        visibility:PrismaVisibilityMask?=null):Int {
+        require(cols in 1..128 && rows in 1..128 && cells.size==cols*rows)
+        require(column in 0 until cols && row in 0 until rows)
+        require(visibility==null || visibility.size==cells.size)
         val tile=cells[row*cols+column]
-        return if(tile==4 && !hasAirNeighbor(cells,cols,rows,column,row)) 3 else tile
+        return if(tile==4 && !isOreVisible(cells,cols,rows,column,row,visibility)) 3 else tile
     }
 
     /**
      * Only reads supplied raster, never a world/generator. Unknown neighbors connect to
      * avoid inventing exposure at a viewport cut. Caller owns a coherent immutable snapshot.
      */
-    fun mask(cells:IntArray,cols:Int,rows:Int,column:Int,row:Int):Int {
+    fun mask(cells:IntArray,cols:Int,rows:Int,column:Int,row:Int,
+        visibility:PrismaVisibilityMask?=null):Int {
         require(cols in 1..128 && rows in 1..128 && cells.size==cols*rows)
         require(column in 0 until cols && row in 0 until rows)
-        val tile=renderMaterial(cells,cols,rows,column,row)
+        val tile=renderMaterial(cells,cols,rows,column,row,visibility)
         if(tile==0) return 0
         var mask=0
-        if(row==0 || connects(tile,renderMaterial(cells,cols,rows,column,row-1))) mask=mask or NORTH
-        if(column==cols-1 || connects(tile,renderMaterial(cells,cols,rows,column+1,row))) mask=mask or EAST
-        if(row==rows-1 || connects(tile,renderMaterial(cells,cols,rows,column,row+1))) mask=mask or SOUTH
-        if(column==0 || connects(tile,renderMaterial(cells,cols,rows,column-1,row))) mask=mask or WEST
+        if(row==0 || connects(tile,renderMaterial(cells,cols,rows,column,row-1,visibility))) mask=mask or NORTH
+        if(column==cols-1 || connects(tile,renderMaterial(cells,cols,rows,column+1,row,visibility))) mask=mask or EAST
+        if(row==rows-1 || connects(tile,renderMaterial(cells,cols,rows,column,row+1,visibility))) mask=mask or SOUTH
+        if(column==0 || connects(tile,renderMaterial(cells,cols,rows,column-1,row,visibility))) mask=mask or WEST
         return mask
     }
 
     /** A 64-element exact descriptor; -1 is transparent/outside supplied viewport. */
-    fun chunkDescriptor(cells:IntArray,cols:Int,rows:Int,left:Int,top:Int,chunkX:Int,chunkY:Int,out:IntArray) {
+    fun chunkDescriptor(cells:IntArray,cols:Int,rows:Int,left:Int,top:Int,chunkX:Int,chunkY:Int,out:IntArray,
+        visibility:PrismaVisibilityMask?=null) {
         require(cols in 1..128 && rows in 1..128 && cells.size==cols*rows)
+        require(visibility==null || visibility.size==cells.size)
         require(out.size==CHUNK_TILES*CHUNK_TILES)
         out.fill(-1)
         val x0=chunkX.toLong()*CHUNK_TILES; val y0=chunkY.toLong()*CHUNK_TILES
@@ -105,9 +133,33 @@ object PrismaAtlas {
             if(col<0 || col>=cols || row<0 || row>=rows) continue
             val c=col.toInt(); val r=row.toInt(); val tile=cells[r*cols+c]
             require(tile in 0..5) { "Unsupported raster tile ID $tile" }
-            val material=renderMaterial(cells,cols,rows,c,r)
-            if(material!=0) out[y*CHUNK_TILES+x]=terrainId(material,mask(cells,cols,rows,c,r),variant((x0+x).toInt(),(y0+y).toInt(),material))
+            val material=renderMaterial(cells,cols,rows,c,r,visibility)
+            if(material!=0) out[y*CHUNK_TILES+x]=terrainId(material,mask(cells,cols,rows,c,r,visibility),variant((x0+x).toInt(),(y0+y).toInt(),material))
         }
+    }
+}
+
+/**
+ * One frame's pure admission/build policy. Protect every visible resident before
+ * selecting newcomers, regardless of scan order; wide views cannot sweep the LRU.
+ * The painter drops non-selected residents before building so selected ones stay pinned.
+ */
+class PrismaFrameAdmission(viewportKeys:List<Long>,residentKeys:Set<Long>,maxEntries:Int,maxBytes:Long,
+    val maxBuilds:Int=PrismaAtlas.DEFAULT_BITMAP_BUILDS_PER_FRAME) {
+    val capacity:Int
+    private val admitted=LinkedHashSet<Long>()
+    var builds:Int=0; private set
+    init {
+        require(maxEntries>0 && maxBytes>0 && maxBuilds>=0)
+        capacity=minOf(maxEntries.toLong(),maxBytes/PrismaAtlas.CHUNK_BYTES).toInt()
+        for(key in viewportKeys) if(key in residentKeys && admitted.size<capacity) admitted.add(key)
+        for(key in viewportKeys) if(admitted.size<capacity) admitted.add(key)
+    }
+    fun admits(key:Long):Boolean=key in admitted
+    fun tryBuild(key:Long):Boolean {
+        if(!admits(key) || builds>=maxBuilds) return false
+        builds++
+        return true
     }
 }
 
@@ -122,6 +174,7 @@ class BoundedAtlasCache<K:Any,V:Any>(val maxEntries:Int,val maxBytes:Long,
     private val values=LinkedHashMap<K,Entry<V>>(16,.75f,true)
     var bytes:Long=0; private set
     val size:Int get()=values.size
+    fun keysSnapshot():Set<K> = values.keys.toSet()
     init { require(maxEntries>0 && maxBytes>0) }
     operator fun get(key:K):V?=values[key]?.value
     fun put(key:K,value:V,weight:Long):Boolean {
