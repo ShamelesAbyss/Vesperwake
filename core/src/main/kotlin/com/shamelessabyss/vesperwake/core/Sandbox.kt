@@ -124,6 +124,8 @@ class Sandbox(val seed: Long) {
     private var jumpHeld = false
     /** Read-only presentation/input query; the existing tick remains physics authority. */
     val isGrounded:Boolean get() = vy>=0.0 && blocked(x,y+.04)
+    /** World-lane presentation snapshot in tiles/tick; positive falls, negative rises. */
+    val verticalVelocity:Double get() = vy
     var clockTicks = 0L; private set
     /** 0 at dawn, .25 at noon, .5 at dusk, .75 at midnight. */
     val dayPhase: Double get() = (clockTicks % DAY_TICKS).toDouble() / DAY_TICKS

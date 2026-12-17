@@ -161,6 +161,7 @@ fun main() {
     PrismaAtlasChecks.run()
     PrismaAudioChecks.run()
     PositionalAudioChecks.run()
+    LandingAudioChecks.run()
     GlassbackAudioChecks.run()
     checkBeaconBearing()
     checkWickReeds()

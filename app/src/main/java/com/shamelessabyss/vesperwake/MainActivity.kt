@@ -1005,7 +1005,7 @@ class MainActivity : Activity() {
         val remembered=runCatching { slotPrefs().getString("active",null) }.getOrNull()
         currentSlot=WorldSlot.entries.firstOrNull { it.name==remembered } ?: WorldSlot.LEGACY
         slotDirectory=SlotDirectory(filesDir.toPath())
-        field = Field(this,currentSlot,slotDirectory,glass::play,{day,weather,cave,biome,cue -> glass.environment(day,weather,cave,biome,cue)},glass::echo,glass::playAt) { found ->
+        field = Field(this,currentSlot,slotDirectory,glass::play,{day,weather,cave,biome,cue -> glass.environment(day,weather,cave,biome,cue)},glass::echo,glass::playAt,glass::land) { found ->
             stock=found
             if(::hotbar.isInitialized) hotbar.refresh(found,field.mode)
         }
@@ -1307,6 +1307,7 @@ private object WorldLane {
 private class Field(context: Context, private val slot:WorldSlot, private val slotDirectory:SlotDirectory,
     private val chime:(GlassCue)->Unit, private val score:(Double,Weather,Boolean,Biome,Moonwake)->Unit, private val echoTone:(Int)->Unit,
     private val spatialChime:(GlassCue,Double,Double)->Unit,
+    private val landingChime:(Double)->Unit,
     private val inventoryChanged:(Stock)->Unit) : View(context) {
     private val thread=WorldLane.worker
     private var loop: java.util.concurrent.ScheduledFuture<*>? = null
@@ -2042,10 +2043,14 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 else autoHop.request(g,axis,usedTool)
             val groundedBefore=g.isGrounded
             val oldX=g.x; val oldY=g.y
+            val incomingVelocity=g.verticalVelocity
             g.tick(Input(jump=manual||upward||assisted,moveAxis=axis))
             when {
                 groundedBefore && !g.isGrounded && g.y<oldY -> post { chime(GlassCue.JUMP) }
-                !groundedBefore && g.isGrounded -> post { chime(GlassCue.LAND) }
+                !groundedBefore && g.isGrounded -> post {
+                    if(active && hasWindowFocus() && wildlifeLifecycle==motionLifecycle && viewportPlaying &&
+                        viewportGate===viewport && menuGate===gate && !gate.open) landingChime(incomingVelocity)
+                }
                 g.isGrounded && g.x!=oldX && g.clockTicks-lastFootstep>=12 -> {
                     lastFootstep=g.clockTicks; post { chime(GlassCue.STEP) }
                 }

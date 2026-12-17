@@ -27,6 +27,7 @@ import com.shamelessabyss.vesperwake.core.AtomicCueCache
 import com.shamelessabyss.vesperwake.core.ChimeSynthesis
 import com.shamelessabyss.vesperwake.core.EffectWarmup
 import com.shamelessabyss.vesperwake.core.GlassCue
+import com.shamelessabyss.vesperwake.core.LandingAudio
 import com.shamelessabyss.vesperwake.core.Moonwake
 import com.shamelessabyss.vesperwake.core.PositionalAudio
 import com.shamelessabyss.vesperwake.core.PrismaAmbience
@@ -203,6 +204,9 @@ internal class GlassSound(context: Context) {
     })
     fun echo(tone: Int) = playWithRate(GlassCue.ECHO, 1f + tone.coerceIn(0, 6) * .075f)
     fun play(cue: GlassCue) = playWithRate(cue, 1f)
+
+    /** Original LAND PCM with centered impact weights retained through live volume updates. */
+    fun land(incomingVelocity: Double) = playWithRate(GlassCue.LAND, 1f, LandingAudio.gains(incomingVelocity))
 
     /** Confirmed world cue; dx/dy are source minus listener in world tiles, not screen pixels. */
     fun playAt(cue: GlassCue, dx: Double, dy: Double) = playWithRate(cue, 1f, PositionalAudio.gains(dx, dy))
