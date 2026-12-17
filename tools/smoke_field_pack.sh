@@ -71,13 +71,17 @@ if ! timeout --kill-after=5s 150s adb -s "$serial" shell am instrument -w -r -e 
     field_diagnostic -s "$serial" logcat -d -t 1000 > evidence/field-pack/stale-field-route-seed-logcat.txt || true
     exit 1
 fi
+# These independent proofs use isolated synthetic state. Record failures, run the
+# other proofs, then fail the same workflow if any required scenario failed.
+failure=0
 # Inspect clean zero-stock entries and recipe math in the native Field Pack.
 field_adb -s "$serial" shell pm clear "$pkg" | grep -Fx Success
 if ! timeout --kill-after=5s 150s adb -s "$serial" shell am instrument -w -r -e scenario materialInspection -e geometry compact "$pkg.test/$pkg.GenesisSmoke" | tee evidence/field-pack/material-inspection.txt \
     || ! grep -Fxq MATERIAL_INSPECTION_SMOKE_PASS evidence/field-pack/material-inspection.txt \
     || ! grep -Fq 'INSTRUMENTATION_CODE: -1' evidence/field-pack/material-inspection.txt; then
     field_diagnostic -s "$serial" logcat -d -t 1000 > evidence/field-pack/material-inspection-logcat.txt || true
-    exit 1
+    field_diagnostic -s "$serial" exec-out screencap -p > evidence/field-pack/material-inspection-failure.png || true
+    failure=1
 fi
 # Verify the optional seed-six scaffold note against real earned inventory.
 field_adb -s "$serial" shell pm clear "$pkg" | grep -Fx Success
@@ -87,12 +91,14 @@ if ! timeout --kill-after=5s 155s adb -s "$serial" shell am instrument -w -r -e 
     field_diagnostic -s "$serial" logcat -d -t 1000 > evidence/field-pack/scaffold-check-logcat.txt || true
     exit 1
 fi
-# Read-only navigation and short large-text widgets; no additional save fixture here.
+# Use fresh test state for the independent read-only navigation and large-text proof.
+field_adb -s "$serial" shell pm clear "$pkg" | grep -Fx Success
 if ! timeout --kill-after=5s 110s adb -s "$serial" shell am instrument -w -r -e scenario materialNavigation -e geometry compact "$pkg.test/$pkg.GenesisSmoke" | tee evidence/field-pack/material-navigation.txt \
     || ! grep -Fxq MATERIAL_NAVIGATION_SMOKE_PASS evidence/field-pack/material-navigation.txt \
     || ! grep -Fq 'INSTRUMENTATION_CODE: -1' evidence/field-pack/material-navigation.txt; then
     field_diagnostic -s "$serial" logcat -d -t 1000 > evidence/field-pack/material-navigation-logcat.txt || true
-    exit 1
+    field_diagnostic -s "$serial" exec-out screencap -p > evidence/field-pack/material-navigation-failure.png || true
+    failure=1
 fi
 # Verify the action receipt separately from the advisory target mark.
 field_adb -s "$serial" shell pm clear "$pkg" | grep -Fx Success
@@ -122,3 +128,4 @@ fi
 field_adb -s "$serial" exec-out run-as "$pkg" cat files/genesis-wisp-settled.png > evidence/field-pack/lumen-wisp.png
 file evidence/field-pack/lumen-wisp.png | grep -q 'PNG image'
 sha256sum evidence/field-pack/field-pack.png evidence/field-pack/workshop.png evidence/field-pack/earned-craft.png evidence/field-pack/build-commit.png evidence/field-pack/lumen-wisp.png > evidence/field-pack/SHA256SUMS.txt
+exit "$failure"

@@ -2391,7 +2391,17 @@ class GenesisSmoke : Instrumentation() {
                 check(!target("Track recipe").isEnabled)
                 check(find("Press Stone")==null && find("Mossbound Pick")==null)
                 dialogAction("Kindle Lumen")
-                check(target("Track recipe").isEnabled)
+                // An accessibility click being accepted is not a fresh button-state
+                // snapshot. Wait for the real dialog listener to enable confirmation.
+                val deadline=SystemClock.uptimeMillis()+5_000L
+                var confirmReady=false
+                while(!confirmReady && SystemClock.uptimeMillis()<deadline) {
+                    val confirm=find("Track recipe")
+                    confirmReady=confirm?.text?.toString()=="Track recipe" &&
+                        confirm.isEnabled && confirm.isClickable
+                    if(!confirmReady) SystemClock.sleep(40L)
+                }
+                check(confirmReady) { "Selecting Kindle Lumen never enabled Track recipe" }
                 remainsPaused("Unconfirmed related recipe")
             }
             related()
