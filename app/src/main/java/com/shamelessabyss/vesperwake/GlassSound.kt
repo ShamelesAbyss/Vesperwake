@@ -139,7 +139,7 @@ internal class GlassSound(context: Context) {
     fun readSettings(): AudioSettings { assertMain(); return settings }
     fun diagnostics():String {
         assertMain()
-        return "Audio: native SoundPool / streaming MediaPlayer\n" +
+        return "Sound: native SoundPool / streaming MediaPlayer\n" +
             "Enabled: ${settings.enabled}; focus: ${policy.focus}; foreground: ${policy.foreground}; route blocked: ${policy.routeBlocked}\n" +
             "Scene: ${desired.music}/${desired.ambience}; active effect handles: ${liveEffects.size}/$MAX_EFFECTS\n" +
             "Music: ${music.diagnostics()}\n" +

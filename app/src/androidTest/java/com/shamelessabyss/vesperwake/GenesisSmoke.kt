@@ -166,14 +166,20 @@ class GenesisSmoke : Instrumentation() {
         val tray=descriptiveView("Vesperwake inventory hotbar")
         var prior:DockSample?=null
         var stableFrom=-1L
+        var lastState="not sampled"
         repeat(100) {
             var current:DockSample?=null
             runOnMainSync {
+                lastState="activity=${resumed?.javaClass?.simpleName}; attached=${surface.isAttachedToWindow}; "+
+                    "surfaceFocus=${surface.hasWindowFocus()}; windowFocus=${resumed?.window?.decorView?.hasWindowFocus()}; "+
+                    "surfaceShown=${surface.isShown}; trayShown=${tray.isShown}; insets=${surface.rootWindowInsets}; "+
+                    "size=${surface.width}x${surface.height}"
                 if(!surface.isAttachedToWindow || !surface.hasWindowFocus() || !tray.isShown) return@runOnMainSync
                 val pane=Rect(); val loc=IntArray(2)
                 if(surface.width<=1 || surface.height<=1 || !surface.getLocalVisibleRect(pane)) return@runOnMainSync
                 surface.getLocationOnScreen(loc); pane.offset(loc[0],loc[1])
                 tray.getLocationOnScreen(loc)
+                lastState+="; visiblePane=$pane; trayTop=${loc[1]}"
                 if(loc[1]>pane.top && loc[1]<pane.bottom && surface.rootWindowInsets!=null)
                     current=DockSample(pane,loc[1])
             }
@@ -183,7 +189,7 @@ class GenesisSmoke : Instrumentation() {
             prior=current
             SystemClock.sleep(70)
         }
-        error("No stable focused world and toolbar geometry for touch injection")
+        error("No stable focused world and toolbar geometry for touch injection: $lastState; prior=$prior")
     }
     private fun dualThumbWalk() {
         repeat(2) { attempt ->
@@ -2128,7 +2134,13 @@ class GenesisSmoke : Instrumentation() {
         check(expected.size==baseline.size+1)
         java.nio.file.Files.write(File(folder,slot.basename).toPath(),before,java.nio.file.StandardOpenOption.CREATE_NEW)
         check(prefs.edit().putString("active",slot.name).commit())
-        runOnMainSync { verifySwitchbackCanvas() }
+        checkpoint("switchback-native-earned-canonical-fixture-before-painter")
+        // Keep the detached Android painter gate on main, but report assertion
+        // details through the instrumentation result instead of killing the process.
+        val canvasResult=java.util.concurrent.atomic.AtomicReference<Result<Unit>>()
+        runOnMainSync { canvasResult.set(runCatching { verifySwitchbackCanvas() }) }
+        checkNotNull(canvasResult.get()).getOrThrow()
+        checkpoint("switchback-native-detached-canvas-pass")
         launch(); button("Jump"); waitForStableDock()
         val world=descriptiveView("Vesperwake world")
         val proof=java.util.concurrent.atomic.AtomicReference<DrawnSwitchbackProof>()
@@ -3016,6 +3028,7 @@ class GenesisSmoke : Instrumentation() {
                 finish(Activity.RESULT_OK,result); return
             }
             if(scenario=="prismaSwitchback") {
+                checkpoint("prisma-switchback-instrumentation-started")
                 check(ControlStore(targetContext).read()==com.shamelessabyss.vesperwake.core.ControlProfile()) {
                     "Prisma Switchback requires untouched disposable control preferences"
                 }

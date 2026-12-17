@@ -79,13 +79,33 @@ adb shell pm path "$pkg" >> evidence/prisma-coexistence.txt
 adb exec-out run-as "$pkg" cat files/vesperwake-world-v1.bin > evidence/prisma-save.bin
 # The initial package guard and qemu opt-in above establish ownership of this
 # disposable preview. Preserve its primary evidence before this separate fixture.
-adb shell am force-stop "$pkg"
-adb shell pm clear "$pkg" | grep -q Success
-timeout 200s adb shell am instrument -w -r -e scenario prismaSwitchback -e geometry "${VESPER_TEST_GEOMETRY:-compact}" "$pkg.test/$ns.GenesisSmoke" | tee evidence/prisma-switchback-instrumentation.txt
-grep -q PRISMA_SWITCHBACK_NATIVE_SMOKE_PASS evidence/prisma-switchback-instrumentation.txt
-grep -q 'INSTRUMENTATION_CODE: -1' evidence/prisma-switchback-instrumentation.txt
-for name in canonical.bin mined.bin runtime.txt held.png reacquired.png; do
-  adb exec-out run-as "$pkg" cat "files/prisma-switchback-$name" > "evidence/prisma-switchback-$name"
+auxiliary_failures=0
+for scenario in prismaSwitchback clipboard fieldPack; do
+  case "$scenario" in
+    prismaSwitchback) label=switchback; marker=PRISMA_SWITCHBACK_NATIVE_SMOKE_PASS ;;
+    clipboard) label=clipboard; marker=CLIPBOARD_SMOKE_PASS ;;
+    fieldPack) label=field-pack; marker=FIELD_PACK_ANDROID_PASS ;;
+  esac
+  prefix="evidence/prisma-$label"
+  adb shell am force-stop "$pkg"
+  adb shell pm clear "$pkg" | grep -q Success
+  adb logcat -b crash -c
+  adb shell pm list instrumentation > "$prefix-registration.txt"
+  set +e
+  timeout 200s adb shell am instrument -w -r -e scenario "$scenario" -e geometry "${VESPER_TEST_GEOMETRY:-compact}" "$pkg.test/$ns.GenesisSmoke" | tee "$prefix-instrumentation.txt"
+  native_status=${PIPESTATUS[0]}
+  set -e
+  adb logcat -b crash -d > "$prefix-crash.txt"
+  adb logcat -b all -d > "$prefix-logcat.txt"
+  if [[ $native_status != 0 ]] || ! grep -q "$marker" "$prefix-instrumentation.txt" || ! grep -q 'INSTRUMENTATION_CODE: -1' "$prefix-instrumentation.txt"; then
+    adb exec-out screencap -p > "$prefix-failure.png" || true
+    echo "$scenario failed; fresh crash buffer and lifecycle log retained" >&2
+    auxiliary_failures=$((auxiliary_failures+1))
+  elif [[ "$scenario" == prismaSwitchback ]]; then
+    for name in canonical.bin mined.bin runtime.txt held.png reacquired.png; do
+      adb exec-out run-as "$pkg" cat "files/prisma-switchback-$name" > "evidence/prisma-switchback-$name"
+    done
+  fi
 done
 adb exec-out run-as "$ns" cat files/vesperwake-world-v1.bin > evidence/standard-after-switchback.bin
 cmp evidence/standard-before.bin evidence/standard-after-switchback.bin
@@ -115,4 +135,5 @@ pactl list short sink-inputs > evidence/host-audio-inputs-after.txt || true
 if grep -E 'am_anr.*com[.]shamelessabyss[.]vesperwake|FATAL EXCEPTION' evidence/prisma-logcat.txt; then
   echo 'Application crash/ANR in isolated emulator' >&2; exit 1
 fi
+[[ $auxiliary_failures == 0 ]] || { echo "$auxiliary_failures strict native follow-up gates failed" >&2; exit 1; }
 printf 'PRISMA_ISOLATED_EMULATOR_PASS\n'
