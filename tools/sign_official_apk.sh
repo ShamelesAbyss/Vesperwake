@@ -27,7 +27,31 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 keystore="$tmp/owner.p12"
-printf '%s' "$VESPERWAKE_KEYSTORE_BASE64" | base64 --decode > "$keystore"
+# Normalize only transport formatting from Windows/clipboard uploads. Never
+# print the secret, pass it as an argument, or ignore arbitrary garbage.
+python3 - "$keystore" <<'PY'
+import base64
+import binascii
+import os
+import sys
+from pathlib import Path
+
+value = os.environ.pop("VESPERWAKE_KEYSTORE_BASE64").strip(" \t\r\n")
+if value.startswith("\ufeff"):
+    value = value[1:]
+value = value.translate(str.maketrans("", "", " \t\r\n"))
+try:
+    encoded = value.encode("ascii")
+    if not encoded:
+        raise ValueError
+    decoded = base64.b64decode(encoded, validate=True)
+    if not decoded or base64.b64encode(decoded) != encoded:
+        raise ValueError
+except (UnicodeError, ValueError, binascii.Error):
+    raise SystemExit("Owner keystore secret is not canonical Base64 after removing transport whitespace and optional BOM; no signing attempted.")
+Path(sys.argv[1]).write_bytes(decoded)
+print("Owner keystore Base64 decoded successfully; certificate verification remains mandatory.")
+PY
 unset VESPERWAKE_KEYSTORE_BASE64
 [[ -s "$keystore" ]] || { echo 'Empty owner keystore' >&2; exit 64; }
 "$build_tools/zipalign" -f -p 4 "$1" "$tmp/aligned.apk"
