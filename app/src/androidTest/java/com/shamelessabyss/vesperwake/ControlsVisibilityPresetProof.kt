@@ -1,6 +1,6 @@
 package com.shamelessabyss.vesperwake
 
-import android.content.Context
+import android.app.Activity
 import android.content.ContextWrapper
 import android.content.SharedPreferences
 import android.content.res.Configuration
@@ -15,8 +15,8 @@ import android.widget.TextView
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import com.shamelessabyss.vesperwake.core.ControlProfile
 
-/** Detached editor only: no live dialog, persistence, TalkBack or installed-game evidence. */
-internal fun verifyControlsVisibilityPreset(context:Context) {
+/** Real window-attached editor fixture; no persistence, TalkBack or live dialog workflow. */
+internal fun verifyControlsVisibilityPreset(context:Activity) = withAttachedAccessibilityFixture(context) { fixture ->
     val configured=context.createConfigurationContext(Configuration(context.resources.configuration).apply { fontScale=2f })
     val scaled=object:ContextWrapper(configured) {
         override fun getSharedPreferences(name:String?, mode:Int):SharedPreferences {
@@ -26,6 +26,7 @@ internal fun verifyControlsVisibilityPreset(context:Context) {
     }
     val start=ControlProfile()
     val editor=ControlsEditor(scaled,start)
+    fixture.mountAccessibilityFixture(editor.scroll)
     val group=editor.scroll.getChildAt(0) as LinearLayout
     val children=(0 until group.childCount).map(group::getChildAt)
     val preset=children.filter { it.javaClass==Button::class.java }.map { it as Button }

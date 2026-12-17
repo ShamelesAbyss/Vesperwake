@@ -1,6 +1,6 @@
 package com.shamelessabyss.vesperwake
 
-import android.content.Context
+import android.app.Activity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
@@ -12,13 +12,17 @@ import com.shamelessabyss.vesperwake.core.HotbarGlyph
 import com.shamelessabyss.vesperwake.core.PackSnapshot
 
 /** Must be called on the main thread from the existing native Field Pack smoke. */
-internal fun verifyFieldworkAccessibilityForSmoke(context:Context) {
+internal fun verifyFieldworkAccessibilityForSmoke(context:Activity) = withAttachedAccessibilityFixture(context) { fixture ->
     fun walk(view:View):Sequence<View> = sequence {
         yield(view)
         if(view is ViewGroup) for(i in 0 until view.childCount) yieldAll(walk(view.getChildAt(i)))
     }
-    fun node(view:View)=AccessibilityNodeInfoCompat.wrap(view.createAccessibilityNodeInfo())
+    fun node(view:View):AccessibilityNodeInfoCompat {
+        check(view.isAttachedToWindow) { "Fieldwork accessibility probe view is detached" }
+        return AccessibilityNodeInfoCompat.wrap(view.createAccessibilityNodeInfo())
+    }
     val pack=FieldPackContents(context,FieldPack.read(PackSnapshot(2,0,0,0,false,HotbarGlyph.EARTH)))
+    fixture.mountAccessibilityFixture(pack)
     val heading=walk(pack).filterIsInstance<TextView>().first { it.text.toString()==FieldPack.MATERIALS }
     check(node(heading).isHeading) { "Survey stock is not exposed as a heading" }
     val row=walk(pack).first { it.contentDescription?.toString()?.startsWith("Earth, 2.")==true }
@@ -31,6 +35,7 @@ internal fun verifyFieldworkAccessibilityForSmoke(context:Context) {
     val batch=workshopContent(context,BackpackCatalog.fromStock(6,0,0,0,false)) { plan,amount ->
         sent.add(plan to amount)
     }
+    fixture.mountAccessibilityFixture(batch)
     val controls=walk(batch).filterIsInstance<Button>().toList()
     val minus=controls.single { it.contentDescription=="Decrease Press Stone quantity" }
     val plus=controls.single { it.contentDescription=="Increase Press Stone quantity" }
@@ -57,6 +62,7 @@ internal fun verifyFieldworkAccessibilityForSmoke(context:Context) {
     val kindle=workshopContent(context,BackpackCatalog.fromStock(0,2,2,1,false)) { _,_ ->
         error("Kindle availability inspection must not craft")
     }
+    fixture.mountAccessibilityFixture(kindle)
     check(walk(kindle).filterIsInstance<TextView>().any {
         it.text.contains("Gross output: 2 Lumen") && it.text.contains("Net pack gain: +1 Lumen")
     })
@@ -68,6 +74,7 @@ internal fun verifyFieldworkAccessibilityForSmoke(context:Context) {
         val workshop=workshopContent(context,BackpackCatalog.fromStock(earth,0,0,0,false)) { _,_ ->
             error("Accessibility inspection must not craft")
         }
+        fixture.mountAccessibilityFixture(workshop)
         val action=walk(workshop).filterIsInstance<Button>().first { it.text.toString()=="Craft Press Stone" }
         val actionNode=node(action)
         check(actionNode.isEnabled==(earth==2) &&

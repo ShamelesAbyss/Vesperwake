@@ -777,6 +777,7 @@ class GenesisSmoke : Instrumentation() {
 
     private fun verifyOptionalInput() {
         launch(); button("Jump")
+        runOnMainSync { verifyControlsSliderSpeech(checkNotNull(resumed)) }
         openControls()
         assertOption("Pinch to zoom",true); assertOption("Upper screen camera peek",true)
         dialogAction("Apply"); button("Jump")
@@ -2605,7 +2606,8 @@ class GenesisSmoke : Instrumentation() {
         owner.registerActivityLifecycleCallbacks(observer)
         try {
             if(scenario=="controlsVisibilityPreset") {
-                runOnMainSync { verifyControlsVisibilityPreset(targetContext) }
+                launch(); button("Jump")
+                runOnMainSync { verifyControlsVisibilityPreset(checkNotNull(resumed)) }
                 result.putString("stream","\nCONTROLS_VISIBILITY_PRESET_NATIVE_PASS\n")
                 finish(Activity.RESULT_OK,result); return
             }
@@ -2734,9 +2736,10 @@ class GenesisSmoke : Instrumentation() {
                 finish(Activity.RESULT_OK,result); return
             }
             if(scenario=="fieldControlsDetached") {
+                launch(); button("Jump")
                 runOnMainSync {
                     verifyMobileHudStreamFence()
-                    verifyControlsSliderSpeech(targetContext)
+                    verifyControlsSliderSpeech(checkNotNull(resumed))
                     verifyHotbarFocusPaint()
                 }
                 result.putString("stream","\nFIELD_CONTROLS_DETACHED_NATIVE_PASS\n")
@@ -2842,7 +2845,6 @@ class GenesisSmoke : Instrumentation() {
                 finish(Activity.RESULT_OK,result); return
             }
             if(scenario=="optionalInput") {
-                runOnMainSync { verifyControlsSliderSpeech(targetContext) }
                 runOnMainSync { verifyMobileHudStreamFence() }
                 verifyOptionalInput()
                 result.putString("stream","\nOPTIONAL_INPUT_SMOKE_PASS\n")

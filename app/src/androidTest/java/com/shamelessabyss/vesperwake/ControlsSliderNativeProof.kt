@@ -1,6 +1,6 @@
 package com.shamelessabyss.vesperwake
 
-import android.content.Context
+import android.app.Activity
 import android.content.res.Configuration
 import android.os.Bundle
 import android.view.View
@@ -11,16 +11,19 @@ import android.widget.TextView
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import com.shamelessabyss.vesperwake.core.ControlProfile
 
-/** Detached native SeekBar action and node evidence only; no preferences or TalkBack session. */
-internal fun verifyControlsSliderSpeech(context:Context) {
+/** Window-attached native SeekBar action and node evidence; no preference writes or TalkBack session. */
+internal fun verifyControlsSliderSpeech(context:Activity) = withAttachedAccessibilityFixture(context) { fixture ->
     val scaled=context.createConfigurationContext(Configuration(context.resources.configuration).apply { fontScale=2f })
     val editor=ControlsEditor(scaled,ControlProfile())
+    fixture.mountAccessibilityFixture(editor.scroll)
     val group=editor.scroll.getChildAt(0) as LinearLayout
     fun slider(label:String):SeekBar=(0 until group.childCount).asSequence().map { group.getChildAt(it) }
         .filterIsInstance<SeekBar>().single { it.contentDescription==label }
     fun state(slider:SeekBar,expected:String) {
         val node=AccessibilityNodeInfoCompat.wrap(slider.createAccessibilityNodeInfo())
-        check(node.stateDescription?.toString()==expected)
+        check(node.stateDescription?.toString()==expected) {
+            "${slider.contentDescription}: expected accessibility value '$expected', got '${node.stateDescription}'"
+        }
         check(node.actionList.any { it.id==AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS.id })
         val range=checkNotNull(node.rangeInfo)
         check(range.min==slider.min.toFloat() && range.max==slider.max.toFloat() &&
