@@ -40,6 +40,7 @@ fun main() {
     checkViewport()
     checkDrawWallSamples()
     checkAudio()
+    checkFootstepAudio()
     checkWorkshopCue()
     checkLampSettle()
     checkMining()

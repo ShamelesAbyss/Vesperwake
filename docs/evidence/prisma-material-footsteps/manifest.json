@@ -1,0 +1,135 @@
+{
+  "source": "Original Apache-2.0 procedural synthesis in Vesperwake PRISMA material-footstep contribution; no external recordings.",
+  "evidence": "Generated PCM samples, not captured Android playback.",
+  "legacy_pcm": "All 21 existing cue SHA-256 hashes and lengths match baseline compiled core.",
+  "samples": [
+    {
+      "file": "step_earth.wav",
+      "sha256": "9eadc5f98f6c5ec1bdad383ed81fead7b6a6ec38dbab4c08672917b92703a1cd",
+      "frames": 2425,
+      "sample_rate": 22050
+    },
+    {
+      "file": "step_moss.wav",
+      "sha256": "0c201d4ad7d87e97e78d63e009a4c80c365dbb30c6cb72ab67535cf4ea6a3917",
+      "frames": 2425,
+      "sample_rate": 22050
+    },
+    {
+      "file": "step_stone.wav",
+      "sha256": "e32e50028ca30e4a8b37f19cc01c200c1f4789f8b7a7f7ba81f3ac3323d65326",
+      "frames": 2425,
+      "sample_rate": 22050
+    }
+  ],
+  "baseline": "213c89b545f65a2b4b4bc54b8c2a120218317ed8",
+  "synthesis_source": "core/src/main/kotlin/com/shamelessabyss/vesperwake/core/ChimeSynthesis.kt",
+  "synthesis_source_sha256": "f9f258a910380d11493d812832c40941f58524dd726d6247c334fc7eae47cdf3",
+  "unchanged_legacy_wavs": [
+    {
+      "cue": "STONE",
+      "sha256": "43ca14a2e9342f80ab66ec9ffc505bb18ab3fdd81de26b313c827821c93c0415",
+      "wav_bytes": 7100
+    },
+    {
+      "cue": "LUMEN",
+      "sha256": "dcb910856249ffdbc9daf21d5d0594425e129df4754cce11a1011e66e116d068",
+      "wav_bytes": 15038
+    },
+    {
+      "cue": "PLACE",
+      "sha256": "810f7a14aca948f600219df865b5533662db7f2e72424c2537deb6a3b9b19ffa",
+      "wav_bytes": 8864
+    },
+    {
+      "cue": "ECHO",
+      "sha256": "7b3460ef4a60f1d1c0ce9de6387ba69ae342722c6e5a6d35a97fea819d847520",
+      "wav_bytes": 13274
+    },
+    {
+      "cue": "ARCH",
+      "sha256": "a9bdac135826ef50e733443f2c0256a8423765f5b7ce449cf1b39c1ab99bd7d8",
+      "wav_bytes": 15920
+    },
+    {
+      "cue": "EARTH",
+      "sha256": "40edd58beb7ecea22db92ace8747266eadc2f31496308ea4bca58d85370f1a43",
+      "wav_bytes": 6218
+    },
+    {
+      "cue": "MOSS",
+      "sha256": "185248f92182c40d211d5c4ff91b68fa7cedd2026b554d1cdf3ce70309316c0c",
+      "wav_bytes": 6658
+    },
+    {
+      "cue": "STEP",
+      "sha256": "5ff79cb9409812a0e7f97d6a917d2491c240c8029bbbba24b406c67e71a829b0",
+      "wav_bytes": 4894
+    },
+    {
+      "cue": "JUMP",
+      "sha256": "33b39d3baa89ed52cd43ea9fb18c35c488213b8195c50f2ac3e71528d8fc4b98",
+      "wav_bytes": 10628
+    },
+    {
+      "cue": "LAND",
+      "sha256": "5d0a1f06b6734ba3e2579fb4daea2117b3490b507b4d405d34222fa1ba556261",
+      "wav_bytes": 9746
+    },
+    {
+      "cue": "CRAFT",
+      "sha256": "41e7fa3085b9f5d899cdaf4ddccde5f4323b302ed92546961ba7d6a17f90cf36",
+      "wav_bytes": 15920
+    },
+    {
+      "cue": "UI",
+      "sha256": "03e938d139e69f13f3ef0a5e4ad71245ef602542ea88728002fc94f99f64c282",
+      "wav_bytes": 4894
+    },
+    {
+      "cue": "UI_BACK",
+      "sha256": "962558fbb1154955c2579711bd0c049cfba6fa5cadc1abdf30404dab86a31cf5",
+      "wav_bytes": 6218
+    },
+    {
+      "cue": "CREATURE",
+      "sha256": "4eb43865ed684cc75e0f96bc65544e5dd412b70d01091963c2d8aa90b75d2c99",
+      "wav_bytes": 22094
+    },
+    {
+      "cue": "ATTACK",
+      "sha256": "eb8da89843acecccc2f774ee7da82c05122b903066819787a8545a0df3f3432f",
+      "wav_bytes": 7100
+    },
+    {
+      "cue": "HIT",
+      "sha256": "8e281c55749b6f8b4af9793d001538a606ba7e23ce32e74f4689d1dc76fade3e",
+      "wav_bytes": 11510
+    },
+    {
+      "cue": "GUARD",
+      "sha256": "3755b92e2a7d1de851e037579ba8edc1514fa754371a4cb8bc4a67e6582aea92",
+      "wav_bytes": 12392
+    },
+    {
+      "cue": "DEFEAT",
+      "sha256": "75661685751c980efd16952e6b734565f6fa541de303c3b22e37d3fa7c9f31e8",
+      "wav_bytes": 30914
+    },
+    {
+      "cue": "LAMP_SETTLE",
+      "sha256": "a20e1156e366c5cb149f340b1061b5610f1cac4a196acce797f711b754133a31",
+      "wav_bytes": 14156
+    },
+    {
+      "cue": "HOME_TONE",
+      "sha256": "64af070954f73a7fbe0422c3b1eb5c31831e96fc8155efdf82f6b967573e1ec0",
+      "wav_bytes": 19448
+    },
+    {
+      "cue": "WAY_YOU_MADE",
+      "sha256": "1c919135aae461523da15e3e16dd62e50d7a71c5488d430b12888033fc5e22f9",
+      "wav_bytes": 15920
+    }
+  ]
+}

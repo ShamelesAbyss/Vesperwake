@@ -2046,7 +2046,12 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 groundedBefore && !g.isGrounded && g.y<oldY -> post { chime(GlassCue.JUMP) }
                 !groundedBefore && g.isGrounded -> post { chime(GlassCue.LAND) }
                 g.isGrounded && g.x!=oldX && g.clockTicks-lastFootstep>=12 -> {
-                    lastFootstep=g.clockTicks; post { chime(GlassCue.STEP) }
+                    val stepCue=FootstepAudio.cue(g)
+                    lastFootstep=g.clockTicks
+                    if(stepCue!=null) post {
+                        if(active && hasWindowFocus() && wildlifeLifecycle==motionLifecycle && viewportPlaying &&
+                            viewportGate===viewport && menuGate===gate && !gate.open) chime(stepCue)
+                    }
                 }
             }
             strideBefore=strideAfter

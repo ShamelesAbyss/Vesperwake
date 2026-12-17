@@ -27,6 +27,7 @@ import com.shamelessabyss.vesperwake.core.AtomicCueCache
 import com.shamelessabyss.vesperwake.core.ChimeSynthesis
 import com.shamelessabyss.vesperwake.core.EffectWarmup
 import com.shamelessabyss.vesperwake.core.GlassCue
+import com.shamelessabyss.vesperwake.core.FootstepAudio
 import com.shamelessabyss.vesperwake.core.Moonwake
 import com.shamelessabyss.vesperwake.core.PrismaAmbience
 import com.shamelessabyss.vesperwake.core.PrismaSynthesis
@@ -208,8 +209,9 @@ internal class GlassSound(context: Context) {
         val sound = effects[cue.ordinal]
         if (sound !in ready) return // No delayed replay of stale gameplay cues.
         val now = SystemClock.uptimeMillis()
-        val interval = when (cue) { GlassCue.STEP -> 110L; GlassCue.UI, GlassCue.UI_BACK -> 70L; else -> 45L }
-        val previous = lastCue[cue.ordinal]
+        val group = FootstepAudio.throttleCue(cue)
+        val interval = when (group) { GlassCue.STEP -> 110L; GlassCue.UI, GlassCue.UI_BACK -> 70L; else -> 45L }
+        val previous = lastCue[group.ordinal]
         if (previous != Long.MIN_VALUE && now - previous < interval) return
         if (!ensureFocus()) return
         pruneEffects()
@@ -217,7 +219,7 @@ internal class GlassSound(context: Context) {
         val gain = settings.effective(AudioChannel.SFX) * .55f * policy.routeGain
         val stream = pool.play(sound, gain, gain, 1, 0, rate.coerceIn(.5f, 2f))
         if (stream != 0) {
-            lastCue[cue.ordinal] = now
+            lastCue[group.ordinal] = now
             liveEffects.add(Effect(stream, now + (cue.frames * 1000f / ChimeSynthesis.RATE / rate).toLong() + 50))
             scheduleIdleFocus()
         }

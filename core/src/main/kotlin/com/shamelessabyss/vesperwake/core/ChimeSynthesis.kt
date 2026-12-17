@@ -9,7 +9,8 @@ enum class GlassCue(val frames:Int) {
     STONE(3528), LUMEN(7497), PLACE(4410), ECHO(6615), ARCH(7938),
     EARTH(3087), MOSS(3307), STEP(2425), JUMP(5292), LAND(4851), CRAFT(7938),
     UI(2425), UI_BACK(3087), CREATURE(11025), ATTACK(3528), HIT(5733), GUARD(6174), DEFEAT(15435),
-    LAMP_SETTLE(7056), HOME_TONE(9702), WAY_YOU_MADE(7938)
+    LAMP_SETTLE(7056), HOME_TONE(9702), WAY_YOU_MADE(7938),
+    STEP_MOSS(2425), STEP_EARTH(2425), STEP_STONE(2425)
 }
 
 /** Original, deterministic 22.05 kHz mono PCM. No sample or codec dependency. */
@@ -108,6 +109,13 @@ object ChimeSynthesis {
                 GlassCue.EARTH -> .27*wave(t,87.0,37.0)+.12*wave(t,193.0,65.0)+.08*grain(i)*StrictMath.exp(-55*t)
                 GlassCue.MOSS -> .14*wave(t,146.0,44.0)+.17*grain(i+73)*StrictMath.exp(-38*t)
                 GlassCue.STEP -> .19*wave(t,96.0,48.0)+.08*grain(i+151)*StrictMath.exp(-70*t)
+                // Original treads: damped friction/grit and low body, not pitched mining chimes.
+                GlassCue.STEP_MOSS -> .18*(grain(i+1901)+grain(i+1900))*.5*StrictMath.exp(-43*t)+
+                    .065*wave(t,63.0,74.0)
+                GlassCue.STEP_EARTH -> .19*grain(i+2903)*StrictMath.exp(-58*t)+
+                    .075*(grain(i/5+3907))*StrictMath.exp(-39*t)+.09*wave(t,79.0,65.0)
+                GlassCue.STEP_STONE -> .22*(grain(i+4909)-.35*grain(i+4908))*StrictMath.exp(-91*t)+
+                    .12*wave(t,112.0,57.0)+.035*wave(t,187.0,103.0)
                 GlassCue.JUMP -> .20*wave(t,180.0+500*t,18.0)+.075*wave(t,350.0+700*t,24.0)
                 GlassCue.LAND -> .29*wave(t,72.0,29.0)+.13*wave(t,142.0,44.0)+.06*grain(i+211)*StrictMath.exp(-52*t)
                 GlassCue.UI -> .19*wave(t,698.46,40.0)+.07*wave(t,1047.69,54.0)
