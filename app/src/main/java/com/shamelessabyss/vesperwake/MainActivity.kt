@@ -2964,7 +2964,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     animal.intent==Intent.FLEE && animal.x+.5<p.x
                 mosskipperPainter.draw(c,x,y,u,left)
             } else {
-                glassbackPainter.draw(c,x,y,u,animal.intent==Intent.WARN)
+                val crest=GlassbackTelegraph.extension(p.warning,animal.id,p.clockTicks,t,canAnimateField)
+                glassbackPainter.draw(c,x,y,u,animal.intent==Intent.WARN,crest)
             }
         }
         if(p.x != p.x0) playerFacesLeft=p.x<p.x0

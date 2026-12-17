@@ -49,7 +49,7 @@ internal class GlassbackPainter {
         moveTo(.101f,-.402f); lineTo(.225f,-.506f); lineTo(.290f,-.332f); close()
     }
 
-    fun draw(c:Canvas,x:Float,floor:Float,tile:Float,warning:Boolean) {
+    fun draw(c:Canvas,x:Float,floor:Float,tile:Float,warning:Boolean,crestExtension:Float=0f) {
         if(!x.isFinite() || !floor.isFinite() || tile !in 4f..256f) return
         val checkpoint=c.save()
         try {
@@ -60,7 +60,19 @@ internal class GlassbackPainter {
             c.drawPath(talons,paint)
             if(warning) {
                 paint.color=WARN_RIDGE
-                c.drawPath(warningCrest,paint)
+                val extension=if(crestExtension.isFinite()) crestExtension.coerceIn(0f,1f) else 0f
+                if(extension==0f) {
+                    c.drawPath(warningCrest,paint)
+                } else {
+                    // Local origin is the fixed floor; only the reused crest rises.
+                    val crestCheckpoint=c.save()
+                    try {
+                        c.scale(1f,1f+.18f*extension)
+                        c.drawPath(warningCrest,paint)
+                    } finally {
+                        c.restoreToCount(crestCheckpoint)
+                    }
+                }
             }
             paint.color=if(warning) 0xff442b3b.toInt() else 0xff2c233d.toInt()
             c.drawPath(shell,paint)
