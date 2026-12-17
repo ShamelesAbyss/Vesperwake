@@ -25,7 +25,9 @@ class WsiPreviewActivity : Activity(), TextureView.SurfaceTextureListener {
     private lateinit var preview: TextureView
     private var proofWritten=false
     private var computedBytes:ByteArray?=null
-    private val atlas by lazy { intent.getBooleanExtra("vesper-wsi-atlas",false) }
+    private val strata by lazy { intent.getBooleanExtra("vesper-wsi-strata", false) }
+    private val atlas by lazy { strata || intent.getBooleanExtra("vesper-wsi-atlas",false) }
+    private val shadingLabel get() = if (strata) "EIDOLITH Strata" else "Vulkan atlas"
     private val qualification by lazy {
         intent.getStringExtra("vesper-wsi-qualification")?.takeIf { it.matches(Regex("[0-9a-f]{16}")) }
     }
@@ -45,7 +47,7 @@ class WsiPreviewActivity : Activity(), TextureView.SurfaceTextureListener {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         label = TextView(this).apply {
-            text = if(atlas) "Isolated Vulkan atlas: waiting for a window" else "Isolated Vulkan diagnostic: waiting for a window"
+            text = if(atlas) "$shadingLabel: waiting for a window" else "Isolated Vulkan diagnostic: waiting for a window"
             setTextColor(-1); setBackgroundColor(0xd8171026.toInt()); textSize = 18f
         }
         preview = TextureView(this).apply { surfaceTextureListener = this@WsiPreviewActivity }
@@ -74,14 +76,15 @@ class WsiPreviewActivity : Activity(), TextureView.SurfaceTextureListener {
     private fun describe() {
         val value = summary ?: return
         val consumed=displayed && (value.startsWith("Vulkan present queued") || value.startsWith("Vulkan atlas queued"))
-        label.text=if(consumed) "$value; texture consumed" else value
+        label.text=if(consumed) "${if (strata) shadingLabel else value}; texture consumed" else value
         val name=qualification
         if(consumed && name!=null && !proofWritten) {
             val bmp=preview.getBitmap(64,64) ?: return
             try {
                 val pixel=bmp.getPixel(32,32)
                 val red=Color.red(pixel); val green=Color.green(pixel); val blue=Color.blue(pixel)
-                val valid=if(atlas) atlasMatches(bmp) else red>30 && blue>65 && blue>=red+20 && green<=red-15 &&
+                val valid=if(strata) computedBytes?.let { strataMatches(bmp,it) } == true
+                    else if(atlas) atlasMatches(bmp) else red>30 && blue>65 && blue>=red+20 && green<=red-15 &&
                     listOf(16,32,48).all { x -> listOf(16,32,48).all { y -> bmp.getPixel(x,y)==pixel } }
                 if(valid) {
                     if(atlas) {
@@ -131,7 +134,7 @@ class WsiPreviewActivity : Activity(), TextureView.SurfaceTextureListener {
             }
         }
     }
-    private fun program():ByteArray=assets.open("terrain_atlas.spv").use { source ->
+    private fun program():ByteArray=assets.open(if (strata) "eidolith_strata.spv" else "terrain_atlas.spv").use { source ->
         val data=ByteArray(65537)
         var n=0
         while(n<data.size) {
@@ -162,4 +165,17 @@ fun atlasMatches(b:Bitmap):Boolean {
             kotlin.math.abs(Color.green(c)-Color.green(expect))<=8 &&
             kotlin.math.abs(Color.blue(c)-Color.blue(expect))<=8
     }
+}
+
+/** Compare sampled Android-consumed texels against the submitted GPU readback, not UI labels. */
+fun strataMatches(texture: Bitmap, rgba: ByteArray): Boolean {
+    if (texture.width != 64 || texture.height != 64 || rgba.size != 4096) return false
+    for (y in intArrayOf(3, 12, 20, 28)) for (x in intArrayOf(3, 12, 20, 28)) {
+        val offset=4*(y*32+x)
+        val c=texture.getPixel(2*x+1, 2*y+1)
+        if (kotlin.math.abs(Color.red(c)-(rgba[offset].toInt() and 255)) > 10 ||
+            kotlin.math.abs(Color.green(c)-(rgba[offset+1].toInt() and 255)) > 10 ||
+            kotlin.math.abs(Color.blue(c)-(rgba[offset+2].toInt() and 255)) > 10) return false
+    }
+    return true
 }

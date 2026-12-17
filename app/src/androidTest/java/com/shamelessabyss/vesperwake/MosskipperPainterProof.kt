@@ -28,6 +28,23 @@ internal fun verifyMosskipperPainter() {
                 }
             }
             check(pixels in 650..2000 && primary>150)
+            fun scan():IntArray = IntArray(image.width*image.height).also {
+                image.getPixels(it,0,image.width,0,0,image.width,image.height)
+            }
+            val idle=scan()
+            image.eraseColor(Color.TRANSPARENT)
+            painter.draw(canvas,60f,70f,80f,left,Float.NaN)
+            check(scan().contentEquals(idle))
+            var positive:IntArray?=null
+            for(gait in listOf(1f,-1f)) {
+                image.eraseColor(Color.TRANSPARENT)
+                painter.draw(canvas,60f,70f,80f,left,gait)
+                val active=scan()
+                check(!active.contentEquals(idle))
+                check((70*image.width until active.size).all { Color.alpha(active[it])==0 })
+                if(positive==null) positive=active else check(!active.contentEquals(positive))
+                check(canvas.saveCount==original)
+            }
             image.eraseColor(Color.TRANSPARENT)
             painter.draw(canvas,Float.NaN,70f,80f,left)
             painter.draw(canvas,60f,Float.POSITIVE_INFINITY,80f,left)

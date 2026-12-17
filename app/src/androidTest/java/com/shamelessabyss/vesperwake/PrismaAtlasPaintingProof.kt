@@ -6,6 +6,8 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
+import com.shamelessabyss.vesperwake.core.EidolithMoss
+import com.shamelessabyss.vesperwake.core.PrismaAtlas
 import com.shamelessabyss.vesperwake.core.OreVisibility
 import com.shamelessabyss.vesperwake.core.PrismaTerrainBuffer
 import com.shamelessabyss.vesperwake.core.PrismaVisibilityMask
@@ -83,4 +85,51 @@ internal fun verifyPrismaAtlasPainting(assets:AssetManager) = SpriteAtlas(assets
         check(buffer.prepare(cells,appearance)===scratch)
         check(pixels(warmed,scratch).contentEquals(earth) && warmed.frameCacheMisses==1)
     } finally { warmed.close(); bitmap.recycle() }
+    verifyEidolithMossFinish(atlas)
+
+}
+
+private fun verifyEidolithMossFinish(atlas: SpriteAtlas) {
+    val n = PrismaAtlas.CHUNK_PIXELS
+    val bitmap = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bitmap)
+    val cells = IntArray(64) { Tile.STONE.ordinal }.apply {
+        this[1*8+3] = Tile.AIR.ordinal
+        this[2*8+3] = Tile.MOSS.ordinal // exposed crown
+        this[3*8+3] = Tile.MOSS.ordinal // buried crown, no decoration
+    }
+    fun snapshot() = IntArray(n*n).also { bitmap.getPixels(it, 0, n, 0, 0, n, n) }
+    fun draw(painter: TerrainSpritePainter): IntArray {
+        bitmap.eraseColor(0)
+        painter.draw(canvas,cells,8,8,0,0,0f,0f,24f)
+        return snapshot()
+    }
+    try {
+        val reference = IntArray(64)
+        PrismaAtlas.chunkDescriptor(cells,8,8,0,0,0,0,reference)
+        reference.forEachIndexed { i,id ->
+            if (id >= 0) {
+                val x = (i % 8 * 24).toFloat()
+                val y = (i / 8 * 24).toFloat()
+                atlas.terrain(canvas,id,x,y,x+24f,y+24f)
+            }
+        }
+        val unpainted = snapshot()
+        val overlay = EidolithMoss.pixels(PrismaAtlas.variant(3,2,Tile.MOSS.ordinal))
+        TerrainSpritePainter(atlas).use { cached ->
+            TerrainSpritePainter(atlas,maxBitmapBuildsPerFrame=0).use { direct ->
+                val actual = draw(cached)
+                check(cached.bitmapBuilds == 1 && draw(cached).contentEquals(actual) && cached.frameCacheHits == 1)
+                check(draw(direct).contentEquals(actual) && direct.bitmapBuilds == 0)
+                var changed=0
+                for (y in 0 until n) for (x in 0 until n) {
+                    val lx=x-3*24; val ly=y-2*24; val at=y*n+x
+                    val expected=if (lx in 0..23 && ly in 0..23) overlay[ly*24+lx] else 0
+                    check(actual[at] == if (expected == 0) unpainted[at] else expected)
+                    if (actual[at] != unpainted[at]) changed++
+                }
+                check(changed in 16..60)
+            }
+        }
+    } finally { bitmap.recycle() }
 }

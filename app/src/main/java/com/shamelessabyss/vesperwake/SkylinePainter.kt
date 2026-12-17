@@ -11,11 +11,12 @@ internal class SkylinePainter {
     private val ridges=Array(3){Path()}
     private val plants=Path()
     private val clouds=Path()
+    private val moonVeil=MoonVeilPainter()
     private val p=Paint(Paint.ANTI_ALIAS_FLAG)
     private var cw=0
     private var ch=0
     private var cached:BiomeSkyline?=null
-    fun draw(canvas:Canvas,w:Int,h:Int,biome:BiomeSkyline,cameraX:Double=0.0,daylight:Float=1f,ticks:Long=0L) {
+    fun draw(canvas:Canvas,w:Int,h:Int,biome:BiomeSkyline,cameraX:Double=0.0,daylight:Float=1f,ticks:Long=0L,allowAtmosphericVeil:Boolean=false) {
         if(w<=0 || h<=0) return
         if(cached!=biome || cw!=w || ch!=h) {
             cw=w; ch=h; cached=biome
@@ -56,6 +57,7 @@ internal class SkylinePainter {
         }
         val frame=canvas.save()
         canvas.clipRect(0f,0f,w.toFloat(),h.toFloat())
+        if(allowAtmosphericVeil) moonVeil.draw(canvas,w,h,biome,daylight)
         p.color=if(biome==BiomeSkyline.LANTERNFEN) 0x285e647f else 0x286a8a94
         p.alpha=(16+daylight.coerceIn(0f,1f)*24).toInt()
         val drift=((ticks%18000L)/50f)%w

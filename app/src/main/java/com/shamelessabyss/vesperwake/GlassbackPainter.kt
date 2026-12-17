@@ -3,6 +3,7 @@ package com.shamelessabyss.vesperwake
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
+import com.shamelessabyss.vesperwake.core.GlassbackLimbPose
 
 /** Resting shell and warning crest share the authoritative floor. This never advances an encounter. */
 internal class GlassbackPainter {
@@ -13,6 +14,8 @@ internal class GlassbackPainter {
         const val EYE=0xffffe8c7.toInt()
     }
 
+    private val limbPose=GlassbackLimbPose()
+    private val limbSegments=FloatArray(32)
     private val paint=Paint(Paint.ANTI_ALIAS_FLAG)
     private val shell=Path().apply {
         moveTo(-.385f,-.060f); lineTo(-.355f,-.254f); lineTo(-.198f,-.422f)
@@ -59,17 +62,15 @@ internal class GlassbackPainter {
             paint.style=Paint.Style.FILL
             paint.color=if(warning) 0xff724451.toInt() else 0xff514461.toInt()
             c.drawPath(talons,paint)
-            val stride=if(scuttle.isFinite()) scuttle.coerceIn(-1f,1f) else 0f
-            if(stride!=0f) {
+            val scuttleAlpha=limbPose.write(scuttle,limbSegments)
+            if(scuttleAlpha!=0) {
                 paint.style=Paint.Style.STROKE
                 paint.strokeWidth=.025f
                 paint.strokeCap=Paint.Cap.ROUND
                 paint.color=if(warning) 0xffefad8b.toInt() else 0xffbba8e5.toInt()
-                val swing=stride*.045f
-                c.drawLine(-.244f,-.055f,-.270f+swing,-.008f,paint)
-                c.drawLine(.247f,-.055f,.274f-swing,-.008f,paint)
-                c.drawLine(-.075f,-.055f,-.091f-swing,-.008f,paint)
-                c.drawLine(.095f,-.055f,.111f+swing,-.008f,paint)
+                paint.alpha=scuttleAlpha
+                c.drawLines(limbSegments,paint)
+                paint.alpha=255
                 paint.style=Paint.Style.FILL
             }
             if(warning) {

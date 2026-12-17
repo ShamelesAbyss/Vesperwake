@@ -35,6 +35,17 @@ def find(nodes, label, prefix=False, enabled=True):
                 return n
     return None
 
+def launcher_anr_wait(nodes):
+    """Identify only the disposable emulator's unrelated Quickstep ANR dialog."""
+    titles = [n.get("text") for n in nodes if n.get("package") == "android"
+              and n.get("resource-id") == "android:id/alertTitle"]
+    if titles != ["Quickstep isn't responding"]:
+        return None
+    buttons = [n for n in nodes if n.get("package") == "android"
+               and n.get("resource-id") == "android:id/aerr_wait" and n.get("text") == "Wait"
+               and n.get("clickable") == "true" and n.get("enabled") == "true"]
+    return buttons[0] if len(buttons) == 1 else None
+
 def trailmark_coordinate(label, index):
     match=re.fullmatch(fr"Trailmark {index}: (-?\d+), (-?\d+)(?: · following)?",label,re.I)
     need(match is not None,f"Unexpected trailmark row {label!r}")
@@ -64,7 +75,9 @@ def run(args):
         if ok and p.returncode:
             raise RuntimeError(f"adb {a[:3]} failed: {p.stderr} {p.stdout if not binary else b''}")
         return p.stdout
+    launcher_recovery_used = False
     def nodes():
+        nonlocal launcher_recovery_used
         remote = "/data/local/tmp/vesperwake-signed-ui.xml"
         # A failed dump can leave a previous XML file behind on Android. Never use it.
         adb("shell","rm","-f",remote)
@@ -73,7 +86,18 @@ def run(args):
         xml=adb("exec-out","cat",remote,binary=True)
         need(0 < len(xml) <= 2_000_000,"Bad hierarchy size")
         (args.out/"latest-hierarchy.xml").write_bytes(xml)
-        return [n for n in ET.fromstring(xml).iter("node") if n.get("package")==PKG]
+        hierarchy = list(ET.fromstring(xml).iter("node"))
+        blocker = launcher_anr_wait(hierarchy)
+        if blocker is not None and not launcher_recovery_used:
+            # Allowed only after run() checks a disposable emulator. Do not dismiss
+            # the game's own ANR, other crash dialogs, or any interactive approvals.
+            l,t,r,b = xy(blocker)
+            launcher_recovery_used = True
+            (args.out/"emulator-quickstep-anr.xml").write_bytes(xml)
+            adb("shell","input","tap",(l+r)//2,(t+b)//2)
+            stage("unrelated-emulator-quickstep-dialog-acknowledged")
+            return []
+        return [n for n in hierarchy if n.get("package")==PKG]
     def wait(label,prefix=False,enabled=True,seconds=38):
         end=time.monotonic()+seconds
         while time.monotonic()<end:
