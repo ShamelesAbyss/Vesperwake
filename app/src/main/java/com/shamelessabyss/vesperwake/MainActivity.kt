@@ -3059,7 +3059,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             if(x < -u || y < -u || x > width+u || y > height+u) continue
             trailFlagPainter.draw(c,x,y,u,p.route?.mark==pin)
         }
-        artwork.surveyorAnimation(p.clockTicks,p.x!=p.x0,!p.grounded,p.progress>0 && mode==Tile.AIR)
+        artwork.surveyorAnimation(p.clockTicks,p.x!=p.x0,!p.grounded,p.progress>0 && mode==Tile.AIR,
+            animate=canAnimateField)
         fun phase(before:Float,after:Float)=if(canAnimateField)
             (before+(after-before)*t).toFloat() else 0f
         val heldMode=mode

@@ -5,7 +5,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import com.shamelessabyss.vesperwake.core.PrismaAtlas
-import com.shamelessabyss.vesperwake.core.SurveyorPose
+import com.shamelessabyss.vesperwake.core.SurveyorAnimation
 import com.shamelessabyss.vesperwake.core.SurveyorGear
 
 internal class FieldArt(private var sprites:SpriteAtlas?=null) {
@@ -16,10 +16,8 @@ internal class FieldArt(private var sprites:SpriteAtlas?=null) {
     private var surveyorFrame=0
     fun bindSprites(atlas:SpriteAtlas?) { sprites=atlas }
     /** Presentation only. Simulation ticks, not wall time, make pause/replay stable. */
-    fun surveyorAnimation(clockTicks:Long,moving:Boolean,airborne:Boolean,mining:Boolean=false) {
-        val pose=when { mining->SurveyorPose.MINE; airborne->SurveyorPose.AIR
-            moving->SurveyorPose.WALK; else->SurveyorPose.IDLE }
-        surveyorFrame=PrismaAtlas.animationFrame(pose,clockTicks)
+    fun surveyorAnimation(clockTicks:Long,moving:Boolean,airborne:Boolean,mining:Boolean=false,animate:Boolean=false) {
+        surveyorFrame=SurveyorAnimation.frame(clockTicks,moving,airborne,mining,animate)
     }
     private val borders=intArrayOf(0,0xff9fc2a0.toInt(),0xff966c99.toInt(),0xff696286.toInt(),0xffa972bc.toInt(),0xff4c4561.toInt())
     private fun bits(x:Int,y:Int,s:Int):Int {

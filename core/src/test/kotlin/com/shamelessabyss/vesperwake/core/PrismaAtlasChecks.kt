@@ -47,6 +47,7 @@ object PrismaAtlasChecks {
         check(runCatching { PrismaAtlas.terrainId(0,15,0) }.isFailure)
         check(runCatching { PrismaAtlas.terrain(240) }.isFailure)
         check(runCatching { PrismaAtlas.surveyor(18) }.isFailure)
+        SurveyorAnimationChecks.run()
     }
     private fun connectivity() {
         val neighbors=intArrayOf(1,5,7,3)
