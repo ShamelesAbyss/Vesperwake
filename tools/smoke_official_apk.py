@@ -166,6 +166,7 @@ def run(args):
             from smoke_awakening import run as awaken
             awakening = awaken(dict(adb=adb, wait_id=wait_id, tap_id=tap_id, png=png, need=need))
             game_launcher = awakening.pop("launch")
+            launch_upgrade = awakening.pop("launch_upgrade")
             if args.previous:
                 # Clean slate before exercising a real same-signature v0.0.1 upgrade.
                 need("Success" in adb("uninstall",PKG,limit=35),"Could not reset disposable emulator")
@@ -201,16 +202,7 @@ def run(args):
             need(previous_digest=="d4c5f9276337083c50d06c6ef0a072a6f2695038ee4944a42d8409b919ef980b",
                  "Historical APK differs from the official v0.0.1")
             need("Success" in adb("install","-r",args.apk,limit=95),"Production upgrade failed")
-            upgrade_launcher()
-            if find(nodes(),"Skip cinematic",enabled=None) is not None:
-                tap_id("awakening_skip")
-            else:
-                # Accessibility hierarchy may not yet show intro after cold transition.
-                try:
-                    wait_id("awakening_skip",seconds=10)
-                    tap_id("awakening_skip")
-                except RuntimeError:
-                    wait_id("awakening_menu")
+            launch_upgrade()
             game_launcher=upgrade_launcher
             awakening["previous_apk_sha256"]=previous_digest
             awakening["in_place_upgrade"]=True

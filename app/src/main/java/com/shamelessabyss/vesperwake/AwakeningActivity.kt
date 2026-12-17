@@ -161,6 +161,13 @@ class AwakeningActivity : Activity() {
         view.addView(frame, FrameLayout.LayoutParams(-1, -1))
         val skip = action(getString(R.string.awakening_skip)).apply {
             id = R.id.awakening_skip
+            addOnLayoutChangeListener { button, _, _, _, _, _, _, _, _ ->
+                if (button.width > 0 && button.height > 0) {
+                    val origin = IntArray(2)
+                    button.getLocationOnScreen(origin)
+                    Log.i("VesperAwakening", "skip_center x=${origin[0] + button.width / 2} y=${origin[1] + button.height / 2}")
+                }
+            }
             setOnClickListener { showMenu() }
         }
         view.addView(skip, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END)
@@ -464,7 +471,7 @@ private class OpeningPlayback(
             }
             decoder.setOnCompletionListener { media ->
                 if (player === media && active && !closed) {
-                    Log.i(TAG, "completed position_ms=${positionMs()}")
+                    Log.i(TAG, "completed duration_ms=${media.duration}")
                     finish(null)
                 }
             }

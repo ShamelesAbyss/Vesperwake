@@ -15,15 +15,30 @@ def run(qa):
         adb("shell", "am", "force-stop", PKG)
     def media():
         return adb("logcat", "-d", "-s", "VesperAwakening:I")
-    def observed(marker, start=0, seconds=45, different=None):
+    def observed(marker, start=0, seconds=45, different=None, last=False):
         until = time.monotonic() + seconds
         while time.monotonic() < until:
             lines = media().splitlines()
-            for line in lines[start:]:
+            for line in (reversed(lines[start:]) if last else lines[start:]):
                 if marker in line and (different is None or different not in line):
                     return line
             time.sleep(.4)
         raise RuntimeError(f"Cinematic event missing: {marker}")
+
+    def skip_after(start):
+        # UIAutomator requires an idle window to dump the hierarchy; continuous video
+        # frames are not idle. The real view reports its screen-space center after layout.
+        line = observed("skip_center ",start,seconds=15,last=True)
+        point = re.search(r"skip_center x=(\d+) y=(\d+)",line)
+        need(point is not None,"Skip button has no real laid-out target")
+        adb("shell","input","tap",*point.groups())
+        wait_id("awakening_menu")
+
+    def launch_upgrade():
+        marker = len(media().splitlines())
+        launch()
+        observed("rendered first frame",marker)
+        skip_after(marker)
 
     def letterbox(line):
         match = re.search(r"fit width=(\d+) height=(\d+)",line)
@@ -34,17 +49,17 @@ def run(qa):
 
     start = len(media().splitlines())
     launch()
-    wait_id("awakening_skip")
     observed("rendered first frame", start)
     compact = letterbox(observed("fit width=", start))
     time.sleep(24)
     capture = png("signed-opening.png")
-    observed("completed position_ms=", start, seconds=48)
+    completion = observed("completed duration_ms=", start, seconds=48)
+    duration = int(completion.rsplit("=",1)[1])
+    need(abs(duration-30160)<=100,"Android played an unexpected cinematic duration")
     wait_id("awakening_menu")
 
     start = len(media().splitlines())
     tap_id("awakening_replay")
-    wait_id("awakening_skip")
     observed("rendered first frame", start)
     dimensions = f"width={compact[0]} height={compact[1]}"
     resize_start = len(media().splitlines())
@@ -59,8 +74,7 @@ def run(qa):
         observed("rendered first frame", resume_start)
         saved, resumed = (int(v.rsplit("=",1)[1]) for v in (suspended,prepared))
         need(saved>0 and abs(saved-resumed)<=500,"Playback position did not survive background/resume")
-        tap_id("awakening_skip")
-        wait_id("awakening_menu")
+        skip_after(resize_start)
     finally:
         adb("shell","wm","size","reset")
     tap_id("awakening_autoplay")
@@ -71,4 +85,4 @@ def run(qa):
          "Opening reached menu through an unexpected playback failure")
     return dict(complete=True, replay=True, skipped=True, setting_persisted=True,
                 backgrounded=True, compact_video_px=compact, expanded_video_px=expanded,
-                suspended_ms=saved, resumed_ms=resumed, capture=capture, launch=launch)
+                suspended_ms=saved, resumed_ms=resumed, capture=capture, launch=launch, launch_upgrade=launch_upgrade)
