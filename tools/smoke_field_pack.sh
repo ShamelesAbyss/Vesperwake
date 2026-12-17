@@ -81,6 +81,7 @@ if ! timeout --kill-after=5s 150s adb -s "$serial" shell am instrument -w -r -e 
     || ! grep -Fq 'INSTRUMENTATION_CODE: -1' evidence/field-pack/material-inspection.txt; then
     field_diagnostic -s "$serial" logcat -d -t 1000 > evidence/field-pack/material-inspection-logcat.txt || true
     field_diagnostic -s "$serial" exec-out screencap -p > evidence/field-pack/material-inspection-failure.png || true
+    field_diagnostic -s "$serial" exec-out run-as "$pkg" cat files/genesis-related-confirm-unavailable.png > evidence/field-pack/material-related-modal.png || true
     failure=1
 fi
 # Verify the optional seed-six scaffold note against real earned inventory.
@@ -98,6 +99,7 @@ if ! timeout --kill-after=5s 110s adb -s "$serial" shell am instrument -w -r -e 
     || ! grep -Fq 'INSTRUMENTATION_CODE: -1' evidence/field-pack/material-navigation.txt; then
     field_diagnostic -s "$serial" logcat -d -t 1000 > evidence/field-pack/material-navigation-logcat.txt || true
     field_diagnostic -s "$serial" exec-out screencap -p > evidence/field-pack/material-navigation-failure.png || true
+    field_diagnostic -s "$serial" exec-out run-as "$pkg" cat files/genesis-material-inspector-keyboard-failure.png > evidence/field-pack/material-keyboard-modal.png || true
     failure=1
 fi
 # Verify the action receipt separately from the advisory target mark.

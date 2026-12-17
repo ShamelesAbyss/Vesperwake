@@ -2387,20 +2387,32 @@ class GenesisSmoke : Instrumentation() {
             dialogAction("Lumen · 0 carried"); target("Material details")
             fun related() {
                 scrollDialogTo("Choose a recipe to track")
-                dialogAction("Choose a recipe to track"); target("Related recipes")
-                check(!target("Track recipe").isEnabled)
+                dialogAction("Choose a recipe to track")
+                val relatedWindow=target("Related recipes").windowId
+                val initialConfirm=target("Track recipe")
+                check(initialConfirm.windowId==relatedWindow && !initialConfirm.isEnabled)
                 check(find("Press Stone")==null && find("Mossbound Pick")==null)
-                dialogAction("Kindle Lumen")
-                // An accessibility click being accepted is not a fresh button-state
-                // snapshot. Wait for the real dialog listener to enable confirmation.
+                // The ListView's checked text can accept an accessibility action
+                // without selecting its host row. See the same tap a player uses.
+                val row=target("Kindle Lumen")
+                check(row.windowId==relatedWindow && row.packageName?.toString()==targetContext.packageName &&
+                    row.text?.toString()=="Kindle Lumen" && row.isVisibleToUser && row.isEnabled)
+                val bounds=Rect()
+                row.getBoundsInScreen(bounds)
+                check(!bounds.isEmpty)
+                TouchSession { uiAutomation.injectInputEvent(it,true) }.use { input ->
+                    input.down(17,bounds.exactCenterX(),bounds.exactCenterY()); input.up(17)
+                }
+                checkpoint("related-kindle-touch-delivered")
                 val deadline=SystemClock.uptimeMillis()+5_000L
                 var confirmReady=false
                 while(!confirmReady && SystemClock.uptimeMillis()<deadline) {
                     val confirm=find("Track recipe")
-                    confirmReady=confirm?.text?.toString()=="Track recipe" &&
+                    confirmReady=confirm?.windowId==relatedWindow && confirm.text?.toString()=="Track recipe" &&
                         confirm.isEnabled && confirm.isClickable
                     if(!confirmReady) SystemClock.sleep(40L)
                 }
+                if(!confirmReady) runCatching { capture("genesis-related-confirm-unavailable.png") }
                 check(confirmReady) { "Selecting Kindle Lumen never enabled Track recipe" }
                 remainsPaused("Unconfirmed related recipe")
             }

@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.app.Instrumentation
 import android.content.res.Configuration
+import android.graphics.Bitmap
 import android.graphics.Rect
 import android.os.SystemClock
 import android.view.ContextThemeWrapper
@@ -15,6 +16,7 @@ import android.widget.ScrollView
 import com.shamelessabyss.vesperwake.core.BackpackCatalog
 import com.shamelessabyss.vesperwake.core.MaterialInspection
 import com.shamelessabyss.vesperwake.core.Tile
+import java.io.File
 
 /** Actual attached native window test; does not change system font or any save data. */
 @Suppress("DEPRECATION")
@@ -25,10 +27,46 @@ internal fun Instrumentation.qualifyMaterialInspectorKeyboard(activity:Activity)
     var returned=0
     var trackingOpened=0
     lateinit var decor:View
+    var decorAvailable=false
+    val transitions=ArrayDeque<String>() // main thread only
+    fun remember(line:String) {
+        if(transitions.size>=40) transitions.removeFirst()
+        transitions.addLast(line)
+    }
+    fun viewLabel(v:View?):String=when(v) {
+        null -> "none"
+        is Button -> v.text.toString()
+        else -> v.javaClass.simpleName
+    }
     fun mainFind(where:View,passes:(View)->Boolean):View? {
         if(passes(where)) return where
         if(where is ViewGroup) for(i in 0 until where.childCount) mainFind(where.getChildAt(i),passes)?.let { return it }
         return null
+    }
+    fun focusSnapshot():String {
+        if(!decorAvailable) return "dialog decor not available"
+        val result=StringBuilder()
+        runOnMainSync {
+            val scroll=mainFind(decor) { it is ScrollView && it.isShown } as? ScrollView
+            result.append("windowFocus=${decor.hasWindowFocus()} touchMode=${decor.isInTouchMode} ")
+            result.append("focus=${viewLabel(decor.findFocus())} scrollY=${scroll?.scrollY} ")
+            result.append("viewport=${scroll?.height} content=${scroll?.getChildAt(0)?.height} ")
+            val pending=ArrayDeque<View>().apply { add(decor) }
+            var examined=0
+            while(pending.isNotEmpty() && examined++<128) {
+                val view=pending.removeFirst()
+                if(view is Button) {
+                    val bounds=Rect()
+                    val visible=view.getGlobalVisibleRect(bounds)
+                    result.append("[${view.text} id=${view.id} down=${view.nextFocusDownId} up=${view.nextFocusUpId} ")
+                    result.append("focused=${view.isFocused} focusable=${view.isFocusable} enabled=${view.isEnabled} ")
+                    result.append("visible=$visible bounds=$bounds] ")
+                }
+                if(view is ViewGroup) for(i in 0 until view.childCount) pending.addLast(view.getChildAt(i))
+            }
+            result.append("input/focus=${transitions.joinToString(" | ")}")
+        }
+        return result.toString()
     }
     fun native(label:String):Button?=mainFind(decor){ v ->
         v is Button && v.text.toString().equals(label,ignoreCase=true)
@@ -41,7 +79,7 @@ internal fun Instrumentation.qualifyMaterialInspectorKeyboard(activity:Activity)
             if(ready) return
             SystemClock.sleep(35L)
         }
-        error("Material inspector did not reach $label")
+        error("Material inspector did not reach $label; ${focusSnapshot()}")
     }
     fun show(startOn:Tile?=null) {
         runOnMainSync {
@@ -52,10 +90,18 @@ internal fun Instrumentation.qualifyMaterialInspectorKeyboard(activity:Activity)
                 owns={ it===dialog && dialog.isShowing },
                 returnToPack={ returned++; dialog.dismiss() },
                 startOn=startOn,chooseTracking=if(startOn==null) null else { _ -> trackingOpened++ })
+            dialog.setOnKeyListener { _,key,event ->
+                remember("key=$key action=${event.action} source=${event.source} focus=${viewLabel(dialog.currentFocus)}")
+                false // observe without intercepting Android's native D-pad dispatch
+            }
             dialog.show()
             val density=context.resources.displayMetrics.density
             dialog.window!!.setLayout((300*density).toInt(),(224*density).toInt())
             decor=dialog.window!!.decorView
+            decorAvailable=true
+            decor.viewTreeObserver.addOnGlobalFocusChangeListener { previous,next ->
+                remember("focus ${viewLabel(previous)} -> ${viewLabel(next)}")
+            }
         }
         waitFor("attached constrained recipe index") {
             val scroll=mainFind(decor) { it is ScrollView && it.isShown } as? ScrollView
@@ -133,6 +179,17 @@ internal fun Instrumentation.qualifyMaterialInspectorKeyboard(activity:Activity)
         waitFor("D-pad reopens related choices rather than leaving material") {
             dialog.isShowing && returned==1 && trackingOpened==1
         }
+    } catch(failure:Throwable) {
+        // Take the witness while the dialog still owns the window, not after return to launcher.
+        runCatching {
+            val shot=uiAutomation.takeScreenshot() ?: return@runCatching
+            try {
+                File(targetContext.filesDir,"genesis-material-inspector-keyboard-failure.png").outputStream().use {
+                    shot.compress(Bitmap.CompressFormat.PNG,100,it)
+                }
+            } finally { shot.recycle() }
+        }
+        throw failure
     } finally {
         runOnMainSync { runCatching { dialog.dismiss() } }
     }
