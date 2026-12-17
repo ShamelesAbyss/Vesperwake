@@ -1289,6 +1289,7 @@ internal data class DrawnBuildPreview(val material:Tile,val x:Int?,val y:Int?,va
 private data class Frame(val area: Area, val left: Int, val top: Int, val rasterEpoch:Long, val terrainRaster:FrameTerrainRaster, val cells: IntArray, val index:RasterIndex, val oreAppearance:ByteArray, val wetLampTiles:IntArray,
                          val x0: Double, val y0: Double, val x: Double, val y: Double,
                          val strideBefore:SurveyorStride.Pose,val strideAfter:SurveyorStride.Pose,
+                         val flight:SurveyorFlight.Pose,val landingAge:Int,
                          val time: Long, val earth: Int, val lumen: Int, val moss: Int, val stone: Int, val saveNotice: String?,
                          val clockTicks: Long, val day: Double, val weather: Weather,val rainWindow:RainWindow,val shelter:RainShelterStatus,
                          val animals: List<Sighting>, val animalMotion:MosskipperMotion.Frame,
@@ -1469,11 +1470,13 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val wildlifeSampleTicks=12
     private val mosskipperMotion=MosskipperMotion(normalSamplePeriod=wildlifeSampleTicks)
     private var animalMotion=mosskipperMotion.clear() // World-lane immutable publication.
+    private val surveyorFlight=SurveyorFlight()
     private val surveyorStride=SurveyorStride()
     private var strideBefore=SurveyorStride.Pose.NEUTRAL
     private var strideAfter=SurveyorStride.Pose.NEUTRAL
 
     private fun clearFieldMotion() {
+        surveyorFlight.clear()
         animalMotion=mosskipperMotion.clear()
         strideAfter=surveyorStride.clear()
         strideBefore=strideAfter
@@ -2051,6 +2054,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             }
             strideBefore=strideAfter
             strideAfter=surveyorStride.observe(g,reduceAmbientMotion)
+            surveyorFlight.observe(g)
             if(lastWildlife==Long.MIN_VALUE || g.clockTicks-lastWildlife>=wildlifeSampleTicks || changed) {
                 refreshWildlife(g)
             }
@@ -2429,7 +2433,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             mineReceipt=null
         if(miningChips?.ageAt(g.clockTicks,controlsGeneration,buildModeRevision)==null)
             miningChips=null
-        latest = Frame(a,left,top,rasterEpoch,terrainRaster,raster,rasterIndex,oreAppearance,wetLampTiles,x0,y0,g.x,g.y,strideBefore,strideAfter,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,phase,weather,rainWindow,shelterSurvey.statusAt(g,sx,sy),animals,animalMotion,gate.revision,viewport.revision,motionLifecycle,reach,g.ownsMossboundPick,dig,building,buildCommitNotice,
+        latest = Frame(a,left,top,rasterEpoch,terrainRaster,raster,rasterIndex,oreAppearance,wetLampTiles,x0,y0,g.x,g.y,strideBefore,strideAfter,surveyorFlight.pose,surveyorFlight.landingAge,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,phase,weather,rainWindow,shelterSurvey.statusAt(g,sx,sy),animals,animalMotion,gate.revision,viewport.revision,motionLifecycle,reach,g.ownsMossboundPick,dig,building,buildCommitNotice,
             miningFraction,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,g.currentSurveyStep(),selected,trailSnapshot,refreshTrailSurvey(g).route,surveyLine,camps,echoMark,camera,landmark,moths,strataWindow.sample(g,left,a.cols),twoLights.page,mineNotice,mineReceipt,miningChips,mineFocus,seamFace,bellBelow.view.takeIf { bellBelow.active || g.clockTicks<bellNoticeUntil },wisps.list(),holdPreview,stepPreview,lastStepCommit,campFootprint,g.isGrounded,visibility)
     }
     private fun miningCue(tile:Tile)=when(tile) {
@@ -3060,7 +3064,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             trailFlagPainter.draw(c,x,y,u,p.route?.mark==pin)
         }
         artwork.surveyorAnimation(p.clockTicks,p.x!=p.x0,!p.grounded,p.progress>0 && mode==Tile.AIR,
-            animate=canAnimateField)
+            animate=canAnimateField,flight=p.flight,landingAge=p.landingAge)
         fun phase(before:Float,after:Float)=if(canAnimateField)
             (before+(after-before)*t).toFloat() else 0f
         val heldMode=mode

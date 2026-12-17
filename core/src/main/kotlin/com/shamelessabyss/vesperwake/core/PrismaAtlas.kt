@@ -4,7 +4,7 @@ package com.shamelessabyss.vesperwake.core
 data class PrismaSpriteRegion(val asset:String,val left:Int,val top:Int,val width:Int,val height:Int,
     val anchorX:Int=0,val anchorY:Int=0)
 
-enum class SurveyorPose { IDLE, WALK, AIR, MINE }
+enum class SurveyorPose { IDLE, WALK, AIR, MINE, RISE, FALL, LAND }
 
 /** Immutable render snapshot: true means actual LightField light at that raster cell. */
 class PrismaVisibilityMask(litCells:BooleanArray) {
@@ -22,9 +22,15 @@ object PrismaAtlas {
     const val TERRAIN_WIDTH=448
     const val TERRAIN_HEIGHT=420
     const val SURVEYOR_COLUMNS=9
-    const val SURVEYOR_COUNT=18
-    const val SURVEYOR_WIDTH=324
-    const val SURVEYOR_HEIGHT=104
+    const val SURVEYOR_FRAME_WIDTH=32
+    const val SURVEYOR_FRAME_HEIGHT=48
+    const val LEGACY_SURVEYOR_COUNT=4+8+2+4
+    const val RISE_OFFSET=LEGACY_SURVEYOR_COUNT
+    const val FALL_OFFSET=RISE_OFFSET+2
+    const val LAND_OFFSET=FALL_OFFSET+2
+    const val SURVEYOR_COUNT=LAND_OFFSET+2
+    const val SURVEYOR_WIDTH=SURVEYOR_COLUMNS*(SURVEYOR_FRAME_WIDTH+PADDING*2)
+    const val SURVEYOR_HEIGHT=((SURVEYOR_COUNT+SURVEYOR_COLUMNS-1)/SURVEYOR_COLUMNS)*(SURVEYOR_FRAME_HEIGHT+PADDING*2)
     const val TERRAIN_ASSET="prisma/terrain_atlas.png"
     const val SURVEYOR_ASSET="prisma/surveyor_atlas.png"
     const val NORTH=1
@@ -50,8 +56,8 @@ object PrismaAtlas {
     }
     fun surveyor(id:Int):PrismaSpriteRegion {
         require(id in 0 until SURVEYOR_COUNT)
-        return PrismaSpriteRegion(SURVEYOR_ASSET,id%SURVEYOR_COLUMNS*36+PADDING,
-            id/SURVEYOR_COLUMNS*52+PADDING,32,48,16,24)
+        return PrismaSpriteRegion(SURVEYOR_ASSET,id%SURVEYOR_COLUMNS*(SURVEYOR_FRAME_WIDTH+PADDING*2)+PADDING,
+            id/SURVEYOR_COLUMNS*(SURVEYOR_FRAME_HEIGHT+PADDING*2)+PADDING,SURVEYOR_FRAME_WIDTH,SURVEYOR_FRAME_HEIGHT,16,24)
     }
     fun animationFrame(pose:SurveyorPose,ticks:Long):Int {
         val offset:Int; val count:Int; val duration:Int
@@ -60,6 +66,9 @@ object PrismaAtlas {
             SurveyorPose.WALK -> { offset=4; count=8; duration=3 }
             SurveyorPose.AIR -> { offset=12; count=2; duration=6 }
             SurveyorPose.MINE -> { offset=14; count=4; duration=3 }
+            SurveyorPose.RISE -> { offset=RISE_OFFSET; count=2; duration=6 }
+            SurveyorPose.FALL -> { offset=FALL_OFFSET; count=2; duration=6 }
+            SurveyorPose.LAND -> return LAND_OFFSET+(ticks.coerceIn(0L,5L)/3L).toInt()
         }
         return offset+Math.floorMod(Math.floorDiv(ticks,duration.toLong()),count.toLong()).toInt()
     }

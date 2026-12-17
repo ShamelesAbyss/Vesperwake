@@ -12,7 +12,7 @@ object PrismaAtlasChecks {
         oreVisibility()
         admission()
         cacheBounds()
-        println("PRISMA: 240 regions, 18 frames, 16 connections, immutable lit/exposed ore masking, exact edit invalidation, bounded builds, stable wide-pan admission, byte/entry LRU bounds")
+        println("PRISMA: 240 regions, 24 frames, 16 connections, immutable lit/exposed ore masking, exact edit invalidation, bounded builds, stable wide-pan admission, byte/entry LRU bounds")
     }
     private fun metadata() {
         val occupied=HashSet<Pair<Int,Int>>()
@@ -27,7 +27,7 @@ object PrismaAtlasChecks {
             check(r.left%28==2 && r.top%28==2)
         }
         check(occupied.size==240)
-        val poseRanges=listOf(0..3,4..11,12..13,14..17)
+        val poseRanges=listOf(0..3,4..11,12..13,14..17,18..19,20..21,22..23)
         for((i,pose) in SurveyorPose.entries.withIndex()) {
             val reached=HashSet<Int>()
             for(tick in -200L..200L) {
@@ -36,7 +36,7 @@ object PrismaAtlasChecks {
             }
             check(reached==poseRanges[i].toSet())
         }
-        for(id in 0 until 18) {
+        for(id in 0 until PrismaAtlas.SURVEYOR_COUNT) {
             val r=PrismaAtlas.surveyor(id)
             check(r.asset==PrismaAtlas.SURVEYOR_ASSET && r.width==32 && r.height==48)
             check(r.anchorX==16 && r.anchorY==24)
@@ -46,8 +46,17 @@ object PrismaAtlasChecks {
         check(PrismaAtlas.variant(Int.MIN_VALUE,Int.MAX_VALUE,3) in 0..2)
         check(runCatching { PrismaAtlas.terrainId(0,15,0) }.isFailure)
         check(runCatching { PrismaAtlas.terrain(240) }.isFailure)
-        check(runCatching { PrismaAtlas.surveyor(18) }.isFailure)
+        check(runCatching { PrismaAtlas.surveyor(24) }.isFailure)
+        // Published #71 first 18 retain exact source regions and anchors.
+        check(PrismaAtlas.LEGACY_SURVEYOR_COUNT==18 && PrismaAtlas.SURVEYOR_COUNT==24)
+        check(PrismaAtlas.SURVEYOR_WIDTH==324 && PrismaAtlas.SURVEYOR_HEIGHT==156)
+        for(id in 0 until 18) {
+            val r=PrismaAtlas.surveyor(id)
+            check(r.left==id%9*36+2 && r.top==id/9*52+2)
+            check(r.width==32 && r.height==48 && r.anchorX==16 && r.anchorY==24)
+        }
         SurveyorAnimationChecks.run()
+        SurveyorFlightChecks.run()
     }
     private fun connectivity() {
         val neighbors=intArrayOf(1,5,7,3)

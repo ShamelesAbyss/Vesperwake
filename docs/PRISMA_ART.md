@@ -62,7 +62,7 @@ artwork.surveyor(c, actorX, actorY, u, playerFacesLeft)
 | Asset | RGBA dimensions | Content |
 | --- | --- | --- |
 | `prisma/terrain_atlas.png` | 448 × 420 | Five existing material IDs, 16 cardinal connection masks and three location-stable variants: 240 tiles at 24 × 24 pixels |
-| `prisma/surveyor_atlas.png` | 324 × 104 | Saltglass Surveyor: four idle, eight walk, two airborne and four mining frames, each 32 × 48 pixels |
+| `prisma/surveyor_atlas.png` | 324 × 156 | Saltglass Surveyor: four idle, eight walk, two generic airborne, four mining, two rising, two falling and two one-shot landing frames, each 32 × 48 pixels |
 
 The tiles combine moss crowns, root-bound earth, slate plates with mica seams, saltglass facets and basalt columns. The Surveyor has a pale glass hood, amber visor, split mauve field coat, sea-green lapel, copper fittings, rolled map, sample bottle, glowing enclosed lantern and articulated boots. Walking changes leg stride, coat tails and head/lantern bob; airborne frames change the leg pose; mining frames sweep a visible pick.
 
@@ -77,7 +77,7 @@ python3 tools/generate_prisma_atlas.py --check
 
 ## Cache and lifetime invariants
 
-`TerrainSpritePainter` aligns chunks to the world with signed floor division; each chunk is 8 × 8 tiles at 192 × 192 source pixels. The default cache holds at most 24 chunk bitmaps and at most 4 MiB of tracked bitmap allocation bytes. Nominal 24-chunk storage is 3,538,944 bytes. Decoded atlas storage is approximately 0.85 MiB. These bounds describe reachable renderer-owned cache storage, not an absolute process/GPU memory cap: Android may retain pending display-list bitmaps. At most **two** chunk bitmaps are created per `draw` invocation by default (294,912 nominal bytes), even on cold, edited or oversized views. The constructor's `maxBitmapBuildsPerFrame` permits a different explicit nonnegative cap; zero is atlas-only on misses.
+`TerrainSpritePainter` aligns chunks to the world with signed floor division; each chunk is 8 × 8 tiles at 192 × 192 source pixels. The default cache holds at most 24 chunk bitmaps and at most 4 MiB of tracked bitmap allocation bytes. Nominal 24-chunk storage is 3,538,944 bytes. Decoded atlas storage is approximately 0.91 MiB. These bounds describe reachable renderer-owned cache storage, not an absolute process/GPU memory cap: Android may retain pending display-list bitmaps. At most **two** chunk bitmaps are created per `draw` invocation by default (294,912 nominal bytes), even on cold, edited or oversized views. The constructor's `maxBitmapBuildsPerFrame` permits a different explicit nonnegative cap; zero is atlas-only on misses.
 
 The viewport dimensions must be actual integers in `1..128`, and `cells.size` must equal `cols*rows`. Only IDs `0..5` are accepted. Chunks never query missing tiles; out-of-viewport slots stay transparent. Screen chunk edges share one rounded lattice for gap-free fractional zoom. Changing zoom/camera changes destination rectangles, not source chunks. A changed tile uses a fresh descriptor and either a bounded rebuild or direct atlas drawing; an all-air chunk removes its stale bitmap. No simulation object is mutated.
 

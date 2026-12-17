@@ -68,7 +68,7 @@ The permanent eight-button wall is replaced with a compact equipment row, quick 
 
 ## Original assets and bounded rendering
 
-`tools/generate_prisma_atlas.py` creates original project-specific pixel assets. The terrain sheet contains 240 regions: five materials, 16 connection masks and three deterministic variants. The Surveyor has 18 frames covering idle, walk, air and mining. Tiles use 24-pixel source density and two-pixel extrusion. Point sampling and a common rounded destination lattice avoid filtered seams.
+`tools/generate_prisma_atlas.py` creates original project-specific pixel assets. The terrain sheet contains 240 regions: five materials, 16 connection masks and three deterministic variants. The Surveyor has 24 frames covering idle, walk, generic air, mining, rise, fall and one-shot landing (the original 18 remain pixel-identical). Tiles use 24-pixel source density and two-pixel extrusion. Point sampling and a common rounded destination lattice avoid filtered seams.
 
 `PrismaAtlas` owns backend-neutral regions and connection rules. `SpriteAtlas` owns decoded Android bitmaps. `TerrainSpritePainter` owns the static-terrain cache on the UI lane. Exact descriptors invalidate changed tiles, neighbors, viewport coverage and visibility. Resident ownership is limited to 24 chunks and 4 MiB. At most two chunk bitmaps are built in one draw; unadmitted or exhausted-budget chunks draw directly from the atlas without temporary chunk bitmaps. Visible residents are protected before newcomers are admitted. Empty sky chunks cannot consume the admission prefix.
 

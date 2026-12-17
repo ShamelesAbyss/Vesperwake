@@ -8,6 +8,7 @@ All randomness is local and seeded; no timestamps enter the PNGs.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import random
 from pathlib import Path
 
@@ -21,7 +22,7 @@ VARIANTS = 3
 MASKS = 16  # connected N=1, E=2, S=4, W=8
 TERRAIN_COLS = 16
 ACTOR_COLS = 9
-POSES = (("idle", 4), ("walk", 8), ("air", 2), ("mine", 4))
+POSES = (("idle", 4), ("walk", 8), ("air", 2), ("mine", 4), ("rise", 2), ("fall", 2), ("land", 2))
 PALETTES = {
     1: ("#383644", "#514855", "#6b5a68", "#94728b", "#adc9a2", "#567b73"),
     2: ("#342733", "#53404e", "#735368", "#966b80", "#c29b9a", "#5b6473"),
@@ -111,6 +112,12 @@ def surveyor_art(pose: str, frame: int) -> Image.Image:
     if pose == "air":
         stride = 3 if frame == 0 else 2
         bob = -1
+    if pose == "rise":
+        stride, bob = (2, -2) if frame == 0 else (3, -1)
+    elif pose == "fall":
+        stride, bob = (1, 0) if frame == 0 else (2, 1)
+    elif pose == "land":
+        stride, bob = (2, 3) if frame == 0 else (1, 1)
     # Legs and two sole highlights; no frame changes the actor's physics bounds.
     d.rectangle((11 - stride, 34, 15 - stride, 43), fill=ink)
     d.rectangle((19 + stride, 34, 23 + stride, 43), fill=ink)
@@ -118,6 +125,25 @@ def surveyor_art(pose: str, frame: int) -> Image.Image:
     d.rectangle((19 + stride, 43, 26 + stride, 45), fill="#40354b")
     d.line((11 - stride, 44, 16 - stride, 44), fill=brass)
     d.line((20 + stride, 44, 25 + stride, 44), fill=brass)
+    if pose in ("rise", "fall", "land"):
+        # Original tailored flight silhouette: tucked knees on ascent, extended
+        # soles on descent, compressed coat and bent knees on contact/recovery.
+        # Keep the helmet, visor, sample pack and lantern identity unchanged.
+        d.rectangle((5, 39, 29, 47), fill=(0, 0, 0, 0))
+        if pose == "rise":
+            knees = ((10, 35, 14, 39), (21, 34, 25, 39))
+            soles = ((8, 39, 14, 41), (22, 38, 28, 40))
+        elif pose == "fall":
+            knees = ((12, 36, 16, 43), (20, 36, 24, 44))
+            soles = ((11, 43, 17, 45), (20, 44, 27, 46))
+        else:
+            knees = ((9, 38, 14, 42), (22, 38, 26, 43)) if frame == 0 else ((11, 37, 15, 43), (20, 37, 24, 43))
+            soles = ((8, 43, 15, 45), (22, 43, 29, 45)) if frame == 0 else ((10, 43, 16, 45), (20, 43, 27, 45))
+        for knee in knees:
+            d.rectangle(knee, fill=ink)
+        for sole in soles:
+            d.rectangle(sole, fill="#40354b")
+            d.line((sole[0]+1, sole[3]-1, sole[2]-1, sole[3]-1), fill=brass)
     # Backpack: metal fittings, rolled field map and bottled sea-green sample.
     d.rectangle((7, 19 + bob, 12, 31 + bob), fill=ink)
     d.rectangle((8, 20 + bob, 11, 29 + bob), fill="#66546b")
@@ -200,7 +226,16 @@ def main() -> None:
             with Image.open(OUT / name) as actual:
                 assert actual.mode == "RGBA" and actual.size == expected.size, name
                 assert actual.tobytes() == expected.tobytes(), f"{name}: regenerate assets"
-        print("PRISMA: exact pixels + two-pixel edge/corner extrusion verified; 240 tiles, 18 actor frames")
+        # Pin the complete old two rows, including extrusion, to published #71.
+        legacy = assets["surveyor_atlas.png"].crop((0, 0, 324, 104))
+        assert hashlib.sha256(legacy.tobytes()).hexdigest() == "a878c17f8a8ef76e9c5a61d11b8e1652f8d36e8f6fd6c8fb1ac02931ad8b37e5"
+        assert hashlib.sha256((OUT / "terrain_atlas.png").read_bytes()).hexdigest() == "38d4c4a7b30cdcfa10b338a70564f36a6d6afe8e83eb7ce2e926d9eee86804f3"
+        for pose in ("rise", "fall", "land"):
+            frames = [surveyor_art(pose, f) for f in range(2)]
+            assert frames[0].tobytes() != frames[1].tobytes(), pose
+            for sprite in frames:
+                assert sprite.size == (32, 48) and sprite.getbbox() is not None
+        print(f"PRISMA: exact pixels + two-pixel edge/corner extrusion verified; 240 tiles, {sum(count for _, count in POSES)} actor frames; legacy 18 pixels and terrain PNG bytes pinned")
         return
     OUT.mkdir(parents=True, exist_ok=True)
     info = PngImagePlugin.PngInfo()

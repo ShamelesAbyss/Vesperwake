@@ -14,15 +14,19 @@ object SurveyorAnimationChecks {
             val first=when(pose) {
                 SurveyorPose.IDLE->0; SurveyorPose.WALK->4
                 SurveyorPose.AIR->12; SurveyorPose.MINE->14
+                else->error("Legacy pose expected")
             }
             val count=when(pose) {
                 SurveyorPose.IDLE,SurveyorPose.MINE->4
                 SurveyorPose.WALK->8; SurveyorPose.AIR->2
+                else->error("Legacy pose expected")
             }
             fun checkTick(tick:Long) {
                 val animated=SurveyorAnimation.frame(tick,moving,airborne,mining,true)
                 val still=SurveyorAnimation.frame(tick,moving,airborne,mining,false)
                 check(animated==PrismaAtlas.animationFrame(pose,tick))
+                val duration=when(pose) { SurveyorPose.IDLE->12L; SurveyorPose.AIR->6L; else->3L }
+                check(animated==first+Math.floorMod(Math.floorDiv(tick,duration),count.toLong()).toInt())
                 check(animated in first until first+count)
                 check(still==first)
                 check(PrismaAtlas.surveyor(still).asset==PrismaAtlas.SURVEYOR_ASSET)
