@@ -12,7 +12,7 @@ PREVIEW = STANDARD + ".preview.prisma"
 
 
 class PrismaRunnerGuardTests(unittest.TestCase):
-    def reject(self, opt_in, qemu, installed, expected):
+    def reject(self, opt_in, qemu, installed, expected, inventory="valid"):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             log = root / "adb-calls.txt"
@@ -22,7 +22,17 @@ class PrismaRunnerGuardTests(unittest.TestCase):
                 'printf "%s\\n" "$*" >> "$MOCK_ADB_LOG"\n'
                 'case "$*" in\n'
                 '  "shell getprop ro.kernel.qemu") printf "%s\\n" "$MOCK_QEMU" ;;\n'
-                '  "shell pm path $MOCK_INSTALLED") printf "package:/owned.apk\\n" ;;\n'
+                '  "shell pm list packages")\n'
+                '    case "$MOCK_INVENTORY" in\n'
+                '      failed) echo "error: device offline" >&2; exit 1 ;;\n'
+                '      partial) printf "package:android\\n"; exit 1 ;;\n'
+                '      empty) exit 0 ;;\n'
+                '      malformed) printf "error: package service unavailable\\n"; exit 0 ;;\n'
+                '      mixed) printf "package:android\\nerror: guest lost\\n"; exit 0 ;;\n'
+                '    esac\n'
+                '    printf "package:android\\r\\n"\n'
+                '    if [[ -n "$MOCK_INSTALLED" ]]; then printf "package:%s\\r\\n" "$MOCK_INSTALLED"; fi\n'
+                '    ;;\n'
                 'esac\n'
             )
             stub.chmod(0o755)
@@ -32,6 +42,7 @@ class PrismaRunnerGuardTests(unittest.TestCase):
                 VESPER_DISPOSABLE_EMULATOR=opt_in,
                 MOCK_QEMU=qemu,
                 MOCK_INSTALLED=installed,
+                MOCK_INVENTORY=inventory,
                 MOCK_ADB_LOG=str(log),
             )
             result = subprocess.run(
@@ -41,10 +52,9 @@ class PrismaRunnerGuardTests(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
             self.assertIn(expected, result.stderr)
             calls = log.read_text().splitlines() if log.exists() else []
-            self.assertTrue(all(
-                call == "shell getprop ro.kernel.qemu" or call.startswith("shell pm path ")
-                for call in calls
-            ), calls)
+            self.assertTrue(all(call in (
+                "shell getprop ro.kernel.qemu", "shell pm list packages"
+            ) for call in calls), calls)
             self.assertFalse(any("install" in call or "clear" in call for call in calls), calls)
             return calls
 
@@ -57,11 +67,27 @@ class PrismaRunnerGuardTests(unittest.TestCase):
 
     def test_preserves_existing_standard_install(self):
         calls = self.reject("1", "1", STANDARD, "Standard package already exists")
-        self.assertEqual(calls[-1], "shell pm path " + STANDARD)
+        self.assertEqual(calls[-1], "shell pm list packages")
 
     def test_preserves_existing_preview_install(self):
         calls = self.reject("1", "1", PREVIEW, "Prisma package already exists")
-        self.assertEqual(calls[-1], "shell pm path " + PREVIEW)
+        self.assertEqual(calls[-1], "shell pm list packages")
+
+    def test_failed_inventory_never_installs_or_resets(self):
+        calls = self.reject("1", "1", "", "Package inventory failed", "failed")
+        self.assertEqual(calls, ["shell getprop ro.kernel.qemu", "shell pm list packages"])
+
+    def test_partial_inventory_with_nonzero_status_never_installs_or_resets(self):
+        self.reject("1", "1", "", "Package inventory failed", "partial")
+
+    def test_successful_but_empty_inventory_never_installs_or_resets(self):
+        self.reject("1", "1", "", "Package inventory empty", "empty")
+
+    def test_malformed_inventory_never_installs_or_resets(self):
+        self.reject("1", "1", "", "Package inventory malformed", "malformed")
+
+    def test_partly_valid_but_corrupt_inventory_never_installs_or_resets(self):
+        self.reject("1", "1", "", "Package inventory malformed", "mixed")
 
 
 if __name__ == "__main__":

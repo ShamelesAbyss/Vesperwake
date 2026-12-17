@@ -10,8 +10,22 @@ adb() { timeout --kill-after=5s 45s "$adb_command" "$@"; }
 # a fresh, disposable hosted emulator and the explicitly isolated debug package.
 [[ "${VESPER_DISPOSABLE_EMULATOR:-}" == 1 ]] || { echo 'Disposable emulator opt-in required' >&2; exit 1; }
 [[ "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" == 1 ]] || { echo 'Not a qemu test emulator' >&2; exit 1; }
-[[ -z "$(adb shell pm path "$ns" | tr -d '\r')" ]] || { echo 'Standard package already exists; refusing to replace it' >&2; exit 1; }
-[[ -z "$(adb shell pm path "$pkg" | tr -d '\r')" ]] || { echo 'Prisma package already exists; refusing to replace it' >&2; exit 1; }
+# A failed `pm path` and an absent package can both produce empty output. Require
+# one completed, valid inventory before interpreting absence as install authority.
+if ! package_inventory=$(adb shell pm list packages); then
+  echo 'Package inventory failed; refusing to install or reset data' >&2; exit 1
+fi
+package_inventory=${package_inventory//$'\r'/}
+[[ -n "$package_inventory" ]] || { echo 'Package inventory empty; refusing to install or reset data' >&2; exit 1; }
+while IFS= read -r entry; do
+  [[ "$entry" =~ ^package:[a-zA-Z0-9_.]+$ ]] || { echo 'Package inventory malformed; refusing to install or reset data' >&2; exit 1; }
+done <<< "$package_inventory"
+if grep -Fxq "package:$ns" <<< "$package_inventory"; then
+  echo 'Standard package already exists; refusing to replace it' >&2; exit 1
+fi
+if grep -Fxq "package:$pkg" <<< "$package_inventory"; then
+  echo 'Prisma package already exists; refusing to replace it' >&2; exit 1
+fi
 (cd evidence; sha256sum --strict -c SHA256SUMS.txt)
 adb install evidence/Standard-debug.apk
 adb shell input keyevent KEYCODE_WAKEUP
