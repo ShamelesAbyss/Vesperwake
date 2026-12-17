@@ -109,6 +109,16 @@ def run(script:Path,case:str):
         if case=="missing_secret": del env["VESPERWAKE_STORE_PASSWORD"]
         if case=="wrong_alias": env["VESPERWAKE_KEY_ALIAS"]="test-only-wrong-alias"
         if case=="bad_encoding": env["VESPERWAKE_KEYSTORE_BASE64"]="###not-base64###"
+        if case=="wrapped_base64":
+            value=env["VESPERWAKE_KEYSTORE_BASE64"]
+            env["VESPERWAKE_KEYSTORE_BASE64"]=" \r\n"+value[:16]+"\r\n"+value[16:]+"\t"
+        if case=="bom_base64":
+            env["VESPERWAKE_KEYSTORE_BASE64"]="\ufeff"+env["VESPERWAKE_KEYSTORE_BASE64"]+"\r\n"
+        if case=="truncated_base64":
+            env["VESPERWAKE_KEYSTORE_BASE64"]=env["VESPERWAKE_KEYSTORE_BASE64"][:-1]
+        if case=="embedded_bom":
+            value=env["VESPERWAKE_KEYSTORE_BASE64"]
+            env["VESPERWAKE_KEYSTORE_BASE64"]=value[:8]+"\ufeff"+value[8:]
         report=subprocess.run(["/usr/bin/bash",signing,source,output],env=env,check=False,
             text=True,capture_output=True,timeout=10)
         called=(root/"calls").read_text().splitlines() if (root/"calls").exists() else []
@@ -118,7 +128,7 @@ def run(script:Path,case:str):
         assert all(value not in combined for value in
             (DUMMY.decode("ascii"),base64.b64encode(DUMMY).decode("ascii"),
              "dummy-store-test-only","dummy-key-test-only")), (case,"dummy key or password logged")
-        if case=="expected":
+        if case in ("expected","wrapped_base64","bom_base64"):
             assert report.returncode==0,(report.returncode,combined)
             qualification=json.loads((output/"APK-QUALIFICATION.json").read_text())
             assert qualification["certificate_sha256"]==PIN and qualification["version_name"]=="0.0.1"
@@ -131,7 +141,7 @@ def run(script:Path,case:str):
         else:
             assert report.returncode!=0,(case,combined)
             assert not (output/"SHA256SUMS.txt").exists()
-            if case in ("wrong_repo","wrong_ref","wrong_event","missing_secret","wrong_alias","bad_encoding"):
+            if case in ("wrong_repo","wrong_ref","wrong_event","missing_secret","wrong_alias","bad_encoding","truncated_base64","embedded_bom"):
                 assert not called and not list(output.iterdir()),(case,called)
             else:
                 assert "apksigner:sign" in called,(case,called)
@@ -143,7 +153,8 @@ def main():
         raise SystemExit("Usage: test_official_signing_gate.py PATH_TO_REVIEWED_SIGNING_SCRIPT")
     script=Path(sys.argv[1]).resolve(strict=True)
     cases=("wrong_repo","wrong_ref","wrong_event","missing_secret","wrong_alias","bad_encoding",
-           "signer_failure","wrong_pin","debug_identity","wrong_version","wrong_code","expected")
+           "signer_failure","wrong_pin","debug_identity","wrong_version","wrong_code",
+           "truncated_base64","embedded_bom","wrapped_base64","bom_base64","expected")
     for case in cases:
         run(script,case)
     print(f"OFFICIAL_SIGNING_MOCK_PASS: {len(cases)} isolated checks, synthetic only; no owner key, actual signing, device, or release")
