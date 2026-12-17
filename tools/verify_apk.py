@@ -159,7 +159,7 @@ def inspect_text(badging, manifest, signature, kind, pinned=None):
     enforce(not re.search(r"\b(?:WsiPreviewActivity|GenesisSmoke|WsiSmoke)\b", manifest), "experimental or test components bundled")
     enforce("E: instrumentation" not in manifest, "instrumentation bundled with the game")
     inspect_provider_surface(manifest, expected)
-    inspect_component_surface(manifest, int(package.group(2)) >= 2, kind in ("debug", "preview"))
+    inspect_component_surface(manifest, int(package.group(2)) >= 2, kind in ("debug", "preview", "prisma"))
     debuggable = "application-debuggable" in badging.splitlines()
     enforce(debuggable == (kind in ("debug", "preview", "prisma")), f"{kind} declaration conflicts with manifest debuggability")
     certificates = CERT.findall(signature)

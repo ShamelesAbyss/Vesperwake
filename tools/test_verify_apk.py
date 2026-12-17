@@ -101,6 +101,14 @@ class Qualification(unittest.TestCase):
         art = DEBUG.replace("com.shamelessabyss.vesperwake", PRISMA_PREVIEW, 1)
         label = "application-label:'Vesperwake Prisma Preview'\n"
         self.assertEqual(inspect_text(art + label, LAUNCHER, SIG, "prisma")["package"], PRISMA_PREVIEW)
+        art_v2 = (art + label).replace("versionCode='1'", "versionCode='2'")
+        manifest_v2 = LAUNCHER.replace(".MainActivity", ".AwakeningActivity") + (
+            '      E: activity (line=54)\n'
+            '        A: android:name="com.shamelessabyss.vesperwake.MainActivity"\n'
+            '        A: android:exported=(type 0x12)0xffffffff\n')
+        self.assertEqual(inspect_text(art_v2,manifest_v2,SIG,"prisma")["version_code"],2)
+        with self.assertRaises(ValueError):
+            inspect_text(art_v2,manifest_v2,SIG,"release",CERT)
         for invalid in (art, DEBUG + label, art.replace("application-debuggable\n", "") + label):
             with self.assertRaises(ValueError):
                 inspect_text(invalid, LAUNCHER, SIG, "prisma")

@@ -35,6 +35,7 @@ jobs:
           python3 tools/check_release_memorial.py README.md release/v0.0.2.md
           bash -n tools/sign_official_apk.sh
           python3 tools/test_official_signing_gate.py tools/sign_official_apk.sh
+          python3 tools/test_official_publish_gate.py tools/publish_official_release.sh
           python3 -m py_compile tools/smoke_official_apk.py
           gradle --no-daemon :core:check :app:lintRelease :app:assembleRelease
           python3 tools/verify_cinematic_apk.py app/build/outputs/apk/release/app-release-unsigned.apk
