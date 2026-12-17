@@ -81,6 +81,7 @@ jobs:
             evidence/optional-input.txt
             evidence/toolbar-crossing.txt
             evidence/real-bell.txt
+            evidence/real-bell-*.txt
             evidence/real-bell-*.png
             evidence/real-bell-logcat.txt
             evidence/modal-clock.txt

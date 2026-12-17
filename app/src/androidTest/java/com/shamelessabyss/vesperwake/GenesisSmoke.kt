@@ -427,12 +427,15 @@ class GenesisSmoke : Instrumentation() {
         }
         error("No native Activity recreation into slot $flag")
     }
-    private fun worlds() {
-        touch("Survey"); target("A Light to Come Back To")
-        dialogAction("Manage"); target("Session trailmarks")
+    private fun worlds(trace:String?=null) {
+        fun mark(stage:String) { if(trace!=null) checkpoint("$trace-$stage") }
+        mark("survey-touch"); touch("Survey"); target("A Light to Come Back To")
+        mark("trailmarks-open"); dialogAction("Manage"); target("Session trailmarks")
+        mark("expeditions-open")
         dialogAction("Worlds"); target("Expeditions")
         // Do not mistake the loading dialog, which has the same title, for the ready list.
         target("Original world")
+        mark("expeditions-ready")
     }
     private fun parkAndFenceSlotWorld() {
         val paused=checkNotNull(resumed as? MainActivity)
@@ -473,35 +476,50 @@ class GenesisSmoke : Instrumentation() {
             }
             error("World seed wasn't editable with expected value $expected")
         }
-        fun openEmpty() {
+        fun openEmpty(trace:String) {
             waitForStableDock()
-            worlds()
+            worlds(trace)
             val active=target("Original world")
             check(active.text.toString().contains(" · active") && !active.isEnabled &&
                 active.actionList.none { it.id==AccessibilityNodeInfo.ACTION_CLICK }) {
                 "Active ordinary world must remain readable but not actionable"
             }
+            val ownerWindow=active.windowId
             val bounds=Rect(); active.getBoundsInScreen(bounds); check(!bounds.isEmpty)
             val now=SystemClock.uptimeMillis()
             for(action in listOf(MotionEvent.ACTION_DOWN,MotionEvent.ACTION_UP)) {
+                checkpoint("$trace-disabled-row-touch-$action")
                 val event=MotionEvent.obtain(now,SystemClock.uptimeMillis(),action,bounds.exactCenterX(),bounds.exactCenterY(),0)
                 event.source=InputDevice.SOURCE_TOUCHSCREEN
                 try { check(uiAutomation.injectInputEvent(event,true)) }
                 finally { event.recycle() }
             }
-            waitForIdleSync()
-            target("Expeditions")
+            // Continuous frames can keep the main queue from going idle. Wait
+            // for the exact modal to remain visible after actual native touch.
+            repeat(3) {
+                SystemClock.sleep(95L)
+                check(target("Expeditions").windowId==ownerWindow &&
+                    target("Original world").let { it.windowId==ownerWindow && !it.isEnabled &&
+                        it.text.toString().contains(" · active") } &&
+                    !prefs.contains("active") && vacant()) {
+                    "Touch on disabled Original world changed the active slot or modal"
+                }
+            }
+            checkpoint("$trace-disabled-row-remained-in-same-expeditions-window")
             dialogAction("World 1 · empty"); target("Start World 1")
+            checkpoint("$trace-seed-editor-opened")
         }
         launch(); button("Jump")
         val original=checkNotNull(resumed as? MainActivity)
-        openEmpty()
+        openEmpty("field-route-cancel")
         scrollDialogTo("Choose field route · Vitrial Road")
         dialogAction("Choose field route · Vitrial Road")
         awaitEditable("-8")
+        checkpoint("field-route-vitrial-prefill-visible")
         check(vacant() && !prefs.contains("active") && resumed===original)
         enterSignedSeed(-42L)
         awaitEditable("-42")
+        checkpoint("field-route-edited-signed-value-visible")
         check(vacant() && !prefs.contains("active") && resumed===original)
         dialogAction("Cancel"); button("Survey")
         val drained=java.util.concurrent.CountDownLatch(1)
@@ -510,9 +528,11 @@ class GenesisSmoke : Instrumentation() {
         check(vacant() && !prefs.contains("active") && resumed===original) {
             "The field route prefill or Cancel created a slot or switched the active world"
         }
-        openEmpty()
+        checkpoint("field-route-cancel-left-slot-vacant")
+        openEmpty("field-route-create")
         dialogAction("Choose field route · First Light Below")
         awaitEditable(guideSeed.toString())
+        checkpoint("field-route-first-light-prefill-visible")
         check(vacant())
         dialogAction("Create")
         switchObserved(original,slot.name)
