@@ -23,7 +23,7 @@ internal fun verifyMiningChipPainter() {
         val rasters = palettes.map { draw(material = it) }
         val alphas = rasters.map { raster -> raster.map { Color.alpha(it) } }
         check(alphas.indices.all { first ->
-            (first + 1 until alphas.size).all { second -> !alphas[first].contentEquals(alphas[second]) }
+            (first + 1 until alphas.size).all { second -> alphas[first] != alphas[second] }
         }) // Cadence, silhouette, and trajectory vary by material.
         check(rasters.map { raster -> raster.first { Color.alpha(it) >= 100 } }.distinct().size == 4)
         check(rasters.first().contentEquals(draw()))
