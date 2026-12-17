@@ -26,7 +26,18 @@ export PULSE_SINK=vesperwake
 emulator -help-audio > evidence/emulator-audio-help.txt 2>&1 || true
 emulator -avd "$name" -port 5554 -audio pa -no-window -gpu swiftshader_indirect -no-boot-anim -camera-back none -no-snapshot-save -no-metrics > evidence/emulator.log 2>&1 &
 emulator_pid=$!
-cleanup() { adb -s emulator-5554 emu kill >/dev/null 2>&1 || true; wait "$emulator_pid" || true; }
+cleanup() {
+  timeout --kill-after=2s 10s adb -s emulator-5554 emu kill >/dev/null 2>&1 || true
+  if kill -0 "$emulator_pid" 2>/dev/null; then
+    kill -TERM "$emulator_pid" 2>/dev/null || true
+    for attempt in $(seq 1 10); do
+      kill -0 "$emulator_pid" 2>/dev/null || break
+      sleep 1
+    done
+    kill -KILL "$emulator_pid" 2>/dev/null || true
+  fi
+  wait "$emulator_pid" || true
+}
 trap cleanup EXIT
 export ANDROID_SERIAL=emulator-5554
 for attempt in $(seq 1 90); do

@@ -2,6 +2,10 @@
 set -euo pipefail
 ns=com.shamelessabyss.vesperwake
 pkg="$ns.preview.prisma"
+# A disconnected emulator must fail diagnostics, not wait indefinitely for a
+# replacement device. Instrumentation retains its explicit 200-second budget.
+adb_command=$(command -v adb)
+adb() { timeout --kill-after=5s 45s "$adb_command" "$@"; }
 # Never clear/install into a physical or user-owned handset. This script is for
 # a fresh, disposable hosted emulator and the explicitly isolated debug package.
 [[ "${VESPER_DISPOSABLE_EMULATOR:-}" == 1 ]] || { echo 'Disposable emulator opt-in required' >&2; exit 1; }
@@ -41,14 +45,14 @@ finish_capture() {
 }
 cleanup() { finish_capture; adb shell wm size reset || true; adb shell wm density reset || true; }
 trap cleanup EXIT
-adb shell screenrecord --bit-rate 1500000 --time-limit 120 /sdcard/prisma-gameplay.mp4 > evidence/screenrecord.log 2>&1 &
+timeout --kill-after=5s 135s "$adb_command" shell screenrecord --bit-rate 1500000 --time-limit 120 /sdcard/prisma-gameplay.mp4 > evidence/screenrecord.log 2>&1 &
 video_pid=$!
 if command -v ffmpeg >/dev/null && pactl list short sinks | grep -q vesperwake; then
   ffmpeg -nostdin -y -f pulse -i vesperwake.monitor -ac 2 -ar 44100 -t 120 evidence/emulator-output.wav > evidence/audio-capture.log 2>&1 &
   audio_pid=$!
 fi
 set +e
-timeout 200s adb shell am instrument -w -r -e scenario prisma -e geometry "${VESPER_TEST_GEOMETRY:-compact}" "$pkg.test/$ns.GenesisSmoke" | tee evidence/prisma-instrumentation.txt
+timeout --kill-after=5s 200s "$adb_command" shell am instrument -w -r -e scenario prisma -e geometry "${VESPER_TEST_GEOMETRY:-compact}" "$pkg.test/$ns.GenesisSmoke" | tee evidence/prisma-instrumentation.txt
 status=${PIPESTATUS[0]}
 set -e
 finish_capture
@@ -92,7 +96,7 @@ for scenario in prismaSwitchback clipboard fieldPack; do
   adb logcat -b crash -c
   adb shell pm list instrumentation > "$prefix-registration.txt"
   set +e
-  timeout 200s adb shell am instrument -w -r -e scenario "$scenario" -e geometry "${VESPER_TEST_GEOMETRY:-compact}" "$pkg.test/$ns.GenesisSmoke" | tee "$prefix-instrumentation.txt"
+  timeout --kill-after=5s 200s "$adb_command" shell am instrument -w -r -e scenario "$scenario" -e geometry "${VESPER_TEST_GEOMETRY:-compact}" "$pkg.test/$ns.GenesisSmoke" | tee "$prefix-instrumentation.txt"
   native_status=${PIPESTATUS[0]}
   set -e
   adb logcat -b crash -d > "$prefix-crash.txt"

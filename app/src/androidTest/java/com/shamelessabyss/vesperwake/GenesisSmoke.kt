@@ -2178,10 +2178,25 @@ class GenesisSmoke : Instrumentation() {
             error("No switchback draw witness for $why: ${proof.get()}")
         }
         fun use() {
-            val node=target("Use")
+            fun exactUse():AccessibilityNodeInfo {
+                repeat(60) {
+                    val root=uiAutomation.rootInActiveWindow
+                    val nodes=ArrayDeque<AccessibilityNodeInfo>()
+                    if(root?.packageName?.toString()==targetContext.packageName) nodes.add(root)
+                    var seen=0
+                    while(nodes.isNotEmpty() && seen++<512) {
+                        val node=nodes.removeFirst()
+                        if(node.isVisibleToUser && node.contentDescription?.toString()=="Use") return node
+                        for(i in 0 until node.childCount.coerceAtMost(64)) node.getChild(i)?.let { nodes.add(it) }
+                    }
+                    SystemClock.sleep(100L)
+                }
+                error("No visible native action with exact Use accessibility label")
+            }
+            val node=exactUse()
             check(node.packageName?.toString()==targetContext.packageName &&
                 node.isVisibleToUser && node.isEnabled && node.isClickable &&
-                node.text?.toString().equals("Use",ignoreCase=true) &&
+                node.contentDescription?.toString()=="Use" &&
                 node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) { "Native Use action unavailable" }
         }
         fun chooseFieldwork() {
