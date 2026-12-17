@@ -1,0 +1,85 @@
+package com.shamelessabyss.vesperwake
+
+import android.app.Activity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.Button
+import android.widget.TextView
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
+import com.shamelessabyss.vesperwake.core.BackpackCatalog
+import com.shamelessabyss.vesperwake.core.FieldPack
+import com.shamelessabyss.vesperwake.core.HotbarGlyph
+import com.shamelessabyss.vesperwake.core.PackSnapshot
+
+/** Must be called on the main thread from the existing native Field Pack smoke. */
+internal fun verifyFieldworkAccessibilityForSmoke(context:Activity) = withAttachedAccessibilityFixture(context) { fixture ->
+    fun walk(view:View):Sequence<View> = sequence {
+        yield(view)
+        if(view is ViewGroup) for(i in 0 until view.childCount) yieldAll(walk(view.getChildAt(i)))
+    }
+    fun node(view:View):AccessibilityNodeInfoCompat {
+        check(view.isAttachedToWindow) { "Fieldwork accessibility probe view is detached" }
+        return AccessibilityNodeInfoCompat.wrap(view.createAccessibilityNodeInfo())
+    }
+    val pack=FieldPackContents(context,FieldPack.read(PackSnapshot(2,0,0,0,false,HotbarGlyph.EARTH)))
+    fixture.mountAccessibilityFixture(pack)
+    val heading=walk(pack).filterIsInstance<TextView>().first { it.text.toString()==FieldPack.MATERIALS }
+    check(node(heading).isHeading) { "Survey stock is not exposed as a heading" }
+    val row=walk(pack).first { it.contentDescription?.toString()?.startsWith("Earth, 2.")==true }
+    val info=node(row)
+    check(info.isScreenReaderFocusable && !info.isClickable &&
+        info.contentDescription?.toString()?.contains("Selected for building.")==true) {
+        "Read-only Earth row lost grouped quantity/selection semantics"
+    }
+    val sent=mutableListOf<Pair<BackpackCatalog.Plan,Int>>()
+    val batch=workshopContent(context,BackpackCatalog.fromStock(6,0,0,0,false)) { plan,amount ->
+        sent.add(plan to amount)
+    }
+    fixture.mountAccessibilityFixture(batch)
+    val controls=walk(batch).filterIsInstance<Button>().toList()
+    val minus=controls.single { it.contentDescription=="Decrease Press Stone quantity" }
+    val plus=controls.single { it.contentDescription=="Increase Press Stone quantity" }
+    val commit=controls.single { it.text=="Craft Press Stone" }
+    val max=controls.single { it.contentDescription=="Set Press Stone quantity to maximum" }
+    check(!minus.isEnabled && plus.isEnabled && max.isEnabled)
+    check(walk(batch).filterIsInstance<TextView>().any { it.text.toString()=="Quantity 1 of 3\nUses: 2 Earth\nProduces: 1 Stone" &&
+        it.accessibilityLiveRegion==View.ACCESSIBILITY_LIVE_REGION_POLITE })
+    check(plus.performClick() && commit.text=="Craft Press Stone ×2")
+    check(max.performClick() && sent.isEmpty())
+    check(!plus.isEnabled && !max.isEnabled && commit.text=="Craft Press Stone ×3")
+    max.performClick()
+    check(sent.isEmpty())
+    plus.performClick()
+    check(commit.text=="Craft Press Stone ×3" &&
+        node(commit).stateDescription?.toString()=="3 batches. Uses: 6 Earth. Produces: 3 Stone")
+    check(commit.performClick())
+    check(sent==listOf(BackpackCatalog.Plan.PRESS_STONE to 3))
+    check(minus.performClick() && minus.performClick())
+    minus.performClick()
+    check(!minus.isEnabled && commit.text=="Craft Press Stone")
+    check(node(commit).stateDescription?.toString()=="Ready to craft")
+    check(controls.none { it.contentDescription?.toString()?.contains("Mossbound Pick quantity")==true })
+    val kindle=workshopContent(context,BackpackCatalog.fromStock(0,2,2,1,false)) { _,_ ->
+        error("Kindle availability inspection must not craft")
+    }
+    fixture.mountAccessibilityFixture(kindle)
+    check(walk(kindle).filterIsInstance<TextView>().any {
+        it.text.contains("Gross output: 2 Lumen") && it.text.contains("Net pack gain: +1 Lumen")
+    })
+    val kindleMax=walk(kindle).filterIsInstance<Button>().first { it.contentDescription=="Set Kindle Lumen quantity to maximum" }
+    check(kindleMax.performClick())
+    val kindleCommit=walk(kindle).filterIsInstance<Button>().first { it.text=="Craft Kindle Lumen ×2" }
+    check(node(kindleCommit).stateDescription?.toString()=="2 batches. Uses: 2 Moss, 2 Stone, 1 starting Lumen (reused). Gross output: 4 Lumen · Net pack change: +2 Lumen")
+    for(earth in listOf(0,2)) {
+        val workshop=workshopContent(context,BackpackCatalog.fromStock(earth,0,0,0,false)) { _,_ ->
+            error("Accessibility inspection must not craft")
+        }
+        fixture.mountAccessibilityFixture(workshop)
+        val action=walk(workshop).filterIsInstance<Button>().first { it.text.toString()=="Craft Press Stone" }
+        val actionNode=node(action)
+        check(actionNode.isEnabled==(earth==2) &&
+            actionNode.stateDescription?.toString()==if(earth==2)"Ready to craft" else "Missing 2 Earth") {
+            "Press Stone did not expose spoken readiness"
+        }
+    }
+}

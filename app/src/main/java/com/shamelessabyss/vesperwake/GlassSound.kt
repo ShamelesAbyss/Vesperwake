@@ -22,7 +22,9 @@ import com.shamelessabyss.vesperwake.core.AudioFocusState
 import com.shamelessabyss.vesperwake.core.AudioPolicy
 import com.shamelessabyss.vesperwake.core.AudioSettings
 import com.shamelessabyss.vesperwake.core.Biome
+import com.shamelessabyss.vesperwake.core.AtomicCueCache
 import com.shamelessabyss.vesperwake.core.ChimeSynthesis
+import com.shamelessabyss.vesperwake.core.EffectWarmup
 import com.shamelessabyss.vesperwake.core.GlassCue
 import com.shamelessabyss.vesperwake.core.Moonwake
 import com.shamelessabyss.vesperwake.core.MoonwakeSynthesis
@@ -46,6 +48,7 @@ internal class GlassSound(context: Context) {
         .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build()
     // SoundPool is exclusively short one-shot PCM, not long-form or looped music.
     private val pool = SoundPool.Builder().setMaxStreams(MAX_EFFECTS).setAudioAttributes(attrs).build()
+    private val effectWarmup = EffectWarmup()
     private val effects = IntArray(GlassCue.entries.size)
     private val ready = HashSet<Int>()
     private data class Effect(val id: Int, val expires: Long)
@@ -120,12 +123,16 @@ internal class GlassSound(context: Context) {
         pool.setOnLoadCompleteListener { _, id, status ->
             handler.post { if (!closed && status == 0) ready.add(id) }
         }
+    }
+
+    private fun warmEffectsIfEnabled() {
+        if(closed || !effectWarmup.claim(policy.foreground,enabled)) return
         io.execute {
-            for (cue in GlassCue.entries) {
-                if (Thread.currentThread().isInterrupted) break
-                val file = runCatching { cached("effect-${cue.name}") { ChimeSynthesis.encode(cue) } }.getOrNull()
-                    ?: continue
-                handler.post { if (!closed) effects[cue.ordinal] = pool.load(file.path, 1) }
+            for(cue in GlassCue.entries) {
+                val file=runCatching {
+                    AtomicCueCache.publish(cache.toPath(),"vesper-glass-v1-${cue.name}.wav",ChimeSynthesis.encode(cue)).toFile()
+                }.getOrNull() ?: continue
+                handler.post { if(!closed) effects[cue.ordinal]=pool.load(file.path,1) }
             }
         }
     }
@@ -150,6 +157,7 @@ internal class GlassSound(context: Context) {
             return
         }
         if (settings.sfx == 0) stopEffects()
+        warmEffectsIfEnabled()
         sync()
         scheduleTick()
     }
@@ -219,6 +227,7 @@ internal class GlassSound(context: Context) {
         if (closed || policy.foreground) return
         policy.resume()
         registerRoutes()
+        warmEffectsIfEnabled()
         sync()
     }
 

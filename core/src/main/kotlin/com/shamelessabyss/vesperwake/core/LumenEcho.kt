@@ -12,12 +12,14 @@ class LumenEcho {
         const val RANGE=7
         const val COOLDOWN=90L
         private const val WIDTH=RANGE*2+1
+        private const val UNSEEN=-1
+        private const val SOLID=-2
         private val DX=intArrayOf(-1,1,0,0)
         private val DY=intArrayOf(0,0,-1,1)
 
         internal fun locate(x:Int,y:Int,tile:(Int,Int)->Tile):EchoDiscovery? {
             if(x !in -1_000_000..1_000_000 || y !in -96..127 || tile(x,y)!=Tile.AIR) return null
-            val distance=IntArray(WIDTH*WIDTH){-1}
+            val distance=IntArray(WIDTH*WIDTH){UNSEEN}
             val queue=IntArray(distance.size)
             val center=RANGE*WIDTH+RANGE
             distance[center]=0; queue[0]=center
@@ -28,14 +30,13 @@ class LumenEcho {
                 for(j in 0..3) {
                     val u=i%WIDTH+DX[j]; val v=i/WIDTH+DY[j]
                     if(u !in 0 until WIDTH || v !in 0 until WIDTH) continue
+                    val n=v*WIDTH+u
+                    if(distance[n]!=UNSEEN) continue
                     val gx=x+u-RANGE; val gy=y+v-RANGE
                     when(tile(gx,gy)) {
                         Tile.LUMEN -> return EchoDiscovery(gx,gy,steps)
-                        Tile.AIR -> {
-                            val n=v*WIDTH+u
-                            if(distance[n]<0) { distance[n]=steps; queue[tail++]=n }
-                        }
-                        else -> Unit
+                        Tile.AIR -> { distance[n]=steps; queue[tail++]=n }
+                        else -> distance[n]=SOLID
                     }
                 }
             }

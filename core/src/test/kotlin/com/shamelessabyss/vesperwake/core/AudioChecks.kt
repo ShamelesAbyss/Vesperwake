@@ -5,6 +5,8 @@ import java.nio.ByteOrder
 import kotlin.math.abs
 
 fun checkAudio() {
+    checkEffectWarmup()
+    checkAtomicCueCache()
     val waveforms=GlassCue.entries.map { cue ->
         val wav=ChimeSynthesis.encode(cue)
         check(wav.contentEquals(ChimeSynthesis.encode(cue)))

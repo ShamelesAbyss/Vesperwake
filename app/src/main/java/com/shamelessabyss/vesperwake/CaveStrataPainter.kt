@@ -12,6 +12,12 @@ import com.shamelessabyss.vesperwake.core.StrataSlice
 internal class CaveStrataPainter {
     private val p=Paint() // no AA: adjacent strata must not leave translucent seams
     private val shadows=Array(Biome.entries.size * CaveStrata.BANDS){Path()}
+    private val bedline=Path()
+    private val bedlineInk=Paint().apply {
+        color=0x33787b93
+        style=Paint.Style.STROKE
+        strokeWidth=.06f
+    }
     private var previous:StrataSlice?=null
 
     /** [originX] is the left column's screen x; [originY] is world row zero's screen y. */
@@ -21,6 +27,16 @@ internal class CaveStrataPainter {
         if(previous!==data) {
             previous=data
             for(path in shadows) path.rewind()
+            bedline.rewind()
+            val deepEdge=CaveStrata.depth(2)
+            for(i in 0 until columns) {
+                val lineY=data.elevation(i)+deepEdge+.14f
+                // A broken horizontal contour, never a vertical flash across level changes.
+                val start=if(i>0 && data.elevation(i-1)==data.elevation(i)) i.toFloat() else i+.13f
+                val end=if(i+1<columns && data.elevation(i+1)==data.elevation(i)) i+1f else i+.87f
+                bedline.moveTo(start,lineY)
+                bedline.lineTo(end,lineY)
+            }
             var a=0
             while(a<columns) {
                 val biome=RegionClimate.at(firstColumn+a)
@@ -55,6 +71,9 @@ internal class CaveStrataPainter {
                 p.color=CaveStrata.color(biome,band)
                 canvas.drawPath(path,p)
             }
+            // This is background ink. Real solid tiles and fog/light layers still draw afterward.
+            if(tile>=14f && !bedline.isEmpty) canvas.drawPath(bedline,bedlineInk)
         } finally { canvas.restoreToCount(checkpoint) }
     }
 }
+

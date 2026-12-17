@@ -10,12 +10,50 @@ class LightField internal constructor(val left:Int,val top:Int,val width:Int,val
     }
 }
 
+/** Simulation-lane raster; the caller binds immutable row-major cells to this world, epoch, and geometry. */
+class FrameTerrainRaster(private val world:Sandbox,private val epoch:Long,
+                         private val left:Int,private val top:Int,
+                         private val width:Int,private val height:Int,private val cells:IntArray) {
+    init {
+        require(width in 1..96 && height in 1..64 && cells.size==width*height)
+        require(left>=Int.MIN_VALUE+CaveLight.LUMEN && left<=Int.MAX_VALUE-width-CaveLight.LUMEN)
+        require(top>=Int.MIN_VALUE+CaveLight.LUMEN && top<=Int.MAX_VALUE-height-CaveLight.LUMEN)
+        require(epoch==world.terrainEpoch)
+    }
+    internal fun matches(current:Sandbox,left:Int,top:Int,width:Int,height:Int):Boolean =
+        current===world && epoch==current.terrainEpoch && left==this.left && top==this.top &&
+            width==this.width && height==this.height
+    internal fun tileAtOrElse(x:Int,y:Int,fallback:(Int,Int)->Tile):Tile {
+        val dx=x-left; val dy=y-top // Queried only in the checked padded rectangle.
+        return if(dx in 0 until width && dy in 0 until height) Tile.entries[cells[dy*width+dx]]
+            else fallback(x,y)
+    }
+}
+
 object CaveLight {
     const val LUMEN=8
     const val PLAYER=4
-    fun sample(world:Sandbox,left:Int,top:Int,width:Int,height:Int):LightField =
-        sampleTiles(left,top,width,height,floor(world.x).toInt(),floor(world.y).toInt(),world::tile)
-    internal fun sampleTiles(left:Int,top:Int,width:Int,height:Int,playerX:Int,playerY:Int,tile:(Int,Int)->Tile):LightField {
+    const val WISP=6
+    fun sample(world:Sandbox,left:Int,top:Int,width:Int,height:Int,placedOnly:Boolean=false,
+               emitters:List<WispEmitter> = emptyList()):LightField =
+        sampleInternal(left,top,width,height,floor(world.x).toInt(),floor(world.y).toInt(),
+            if(placedOnly) world::isPlacedLumen else { _,_ -> true },emitters,world::tile)
+    internal fun sampleRaster(current:Sandbox,left:Int,top:Int,width:Int,height:Int,
+                              raster:FrameTerrainRaster,placedOnly:Boolean,emitters:List<WispEmitter>,
+                              haloTile:(Int,Int)->Tile=current::tile):LightField {
+        require(raster.matches(current,left,top,width,height))
+        return sampleInternal(left,top,width,height,floor(current.x).toInt(),floor(current.y).toInt(),
+            if(placedOnly) current::isPlacedLumen else { _,_ -> true },emitters) { x,y ->
+            raster.tileAtOrElse(x,y,haloTile)
+        }
+    }
+    internal fun sampleTiles(left:Int,top:Int,width:Int,height:Int,playerX:Int,playerY:Int,tile:(Int,Int)->Tile):LightField =
+        sampleTiles(left,top,width,height,playerX,playerY,{_,_->true},tile)
+    internal fun sampleTiles(left:Int,top:Int,width:Int,height:Int,playerX:Int,playerY:Int,emits:(Int,Int)->Boolean,tile:(Int,Int)->Tile):LightField =
+        sampleInternal(left,top,width,height,playerX,playerY,emits,emptyList(),tile)
+    private fun sampleInternal(left:Int,top:Int,width:Int,height:Int,playerX:Int,playerY:Int,emits:(Int,Int)->Boolean,
+                               emitters:List<WispEmitter>,tile:(Int,Int)->Tile):LightField {
+        require(emitters.size<=LumenWisps.MAX_ACTIVE)
         require(width in 1..96 && height in 1..64)
         require(left>=Int.MIN_VALUE+LUMEN && left<=Int.MAX_VALUE-width-LUMEN)
         require(top>=Int.MIN_VALUE+LUMEN && top<=Int.MAX_VALUE-height-LUMEN)
@@ -28,12 +66,20 @@ object CaveLight {
             val x=left-LUMEN+c; val y=top-LUMEN+r
             val t=tile(x,y); val i=r*w+c
             air[i]=t==Tile.AIR
-            if(t==Tile.LUMEN) { light[i]=LUMEN.toByte(); frontier[tail++]=i }
+            if(t==Tile.LUMEN && emits(x,y)) { light[i]=LUMEN.toByte(); frontier[tail++]=i }
             else if(air[i] && x==playerX && y==playerY) lantern=i
         }
         // Process each intensity frontier once. The player's smaller source joins at its own tier,
         // so an already brighter cell is never rescheduled and the queue needs at most w*h entries.
         for(level in LUMEN downTo 2) {
+            if(level==WISP) for(wisp in emitters) {
+                val c=wisp.x.toLong()-(left.toLong()-LUMEN)
+                val r=wisp.y.toLong()-(top.toLong()-LUMEN)
+                if(c in 0L until w.toLong() && r in 0L until h.toLong()) {
+                    val i=r.toInt()*w+c.toInt()
+                    if(air[i] && light[i]<WISP.toByte()) { light[i]=WISP.toByte(); frontier[tail++]=i }
+                }
+            }
             if(level==PLAYER && lantern>=0 && light[lantern]<PLAYER.toByte()) {
                 light[lantern]=PLAYER.toByte(); frontier[tail++]=lantern
             }
@@ -58,22 +104,40 @@ object CaveLight {
 }
 
 /** Simulation-thread cache, with no allocation on a repeat view. The world owns invalidation. */
-class CaveLightWindow {
+class CaveLightWindow(private val placedOnly:Boolean=false) {
     private var field: LightField? = null
     private var world: Sandbox? = null
     private var epoch = -1L
     private var playerX = 0
     private var playerY = 0
+    private var first:WispEmitter?=null
+    private var second:WispEmitter?=null
 
-    fun sample(current: Sandbox, left: Int, top: Int, width: Int, height: Int): LightField {
+    fun sample(current: Sandbox, left: Int, top: Int, width: Int, height: Int,
+               emitters:List<WispEmitter> = emptyList()): LightField =
+        sampleFrame(current,left,top,width,height,null,emitters)
+
+    fun sampleWithRaster(current:Sandbox,left:Int,top:Int,width:Int,height:Int,raster:FrameTerrainRaster,
+                         emitters:List<WispEmitter> = emptyList()):LightField {
+        require(raster.matches(current,left,top,width,height))
+        return sampleFrame(current,left,top,width,height,raster,emitters)
+    }
+
+    private fun sampleFrame(current:Sandbox,left:Int,top:Int,width:Int,height:Int,
+                            raster:FrameTerrainRaster?,emitters:List<WispEmitter>):LightField {
+        require(emitters.size<=LumenWisps.MAX_ACTIVE)
+        val e0=emitters.getOrNull(0)
+        val e1=emitters.getOrNull(1)
         val x = floor(current.x).toInt()
         val y = floor(current.y).toInt()
         val cached = field
         if (current === world && epoch == current.terrainEpoch && x == playerX && y == playerY &&
-            cached != null && cached.left == left && cached.top == top &&
+            e0==first && e1==second && cached != null && cached.left == left && cached.top == top &&
             cached.width == width && cached.height == height) return cached
-        val output = CaveLight.sample(current, left, top, width, height)
+        val output = if(raster==null) CaveLight.sample(current,left,top,width,height,placedOnly,emitters)
+            else CaveLight.sampleRaster(current,left,top,width,height,raster,placedOnly,emitters)
         world = current; epoch = current.terrainEpoch; playerX = x; playerY = y
+        first=e0; second=e1
         field = output
         return output
     }

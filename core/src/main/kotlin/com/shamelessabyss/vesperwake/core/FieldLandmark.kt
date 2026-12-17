@@ -3,7 +3,7 @@ package com.shamelessabyss.vesperwake.core
 import kotlin.math.abs
 
 enum class LandmarkKind(val title:String,val fieldNote:String) {
-    LANTERN_PERCH("Lantern Perch","Your moss-and-stone shelter is marked by a lamp you placed. Rest at the camp when grounded nearby."),
+    LANTERN_PERCH("Lantern Perch","Your lamp marks this moss-and-stone shelter. Stand nearby on solid ground, choose Rest at trail camp from Craft, aim at its Stone or Moss, and press Use."),
     CHIME_ARCH("Chime Arch","Natural lumen hangs between two stone shoulders. The passage is two tiles high; the ore can be mined.")
 }
 data class FieldLandmark(val x:Int,val y:Int,val kind:LandmarkKind)

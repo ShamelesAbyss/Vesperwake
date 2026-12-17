@@ -1,0 +1,5 @@
+# Veiled Ore
+
+Native Canvas no longer advertises buried natural Lumen: its base color, texture and glyph are indistinguishable from stone until it touches a cardinal air cell exposed to the original surface or reached by a player or installed lamp. A placed lamp is always a valid visible source; buried ore cannot reveal itself by lighting the space behind it. Render masks are reused while terrain and light snapshots are unchanged. Simulation tiles, mining and placement, Fault Listening and archive bytes are unchanged.
+
+The host check distinguishes sealed veins, exposed faces and placed lamps. This does not implement distance-aware fog of war, and at a cropped view edge a lit face can remain visually hidden until it enters range. The earlier natural-glow research screenshot intentionally records the previous lighting law. Fresh Android pixel evidence and compatibility qualification follow independently.

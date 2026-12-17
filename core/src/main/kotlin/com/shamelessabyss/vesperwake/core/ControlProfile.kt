@@ -6,7 +6,8 @@ data class ControlProfile(
     val activationStart:Int=61, val activationWidth:Int=42, val fixed:Boolean=false, val mirrored:Boolean=false,
     val pinch:Boolean=true, val autoMine:Boolean=true, val haptics:Boolean=true, val autoHop:Boolean=false,
     val immersive:Boolean=false, val compactLandscape:Boolean=false, val cameraPeek:Boolean=false,
-    val stickJump:Boolean=true
+    val stickJump:Boolean=true,
+    val holdBuildAim:Boolean=false, val reduceWeatherMotion:Boolean=false
 ) {
     fun normalized()=copy(
         sizeDp=sizeDp.coerceIn(34,76), opacity=opacity.coerceIn(35,100),

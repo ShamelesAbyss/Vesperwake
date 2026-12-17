@@ -27,10 +27,12 @@ import java.util.concurrent.atomic.AtomicBoolean
 class GenesisSmoke : Instrumentation() {
     private var geometry="compact"
     private var scenario="default"
+    private var switchbackEvidence=false
     override fun onCreate(arguments:Bundle?) {
         super.onCreate(arguments)
         geometry=arguments?.getString("geometry") ?: "compact"
         scenario=arguments?.getString("scenario") ?: "default"
+        switchbackEvidence=arguments?.getString("switchbackEvidence")=="true"
         start()
     }
     private fun checkpoint(text:String) {
@@ -283,6 +285,57 @@ class GenesisSmoke : Instrumentation() {
             }
         } finally { image.recycle() }
     }
+    private fun evidenceClock(body:(java.util.concurrent.atomic.AtomicReference<MenuClockObservation>)->Unit) {
+        val clock=java.util.concurrent.atomic.AtomicReference<MenuClockObservation>()
+        MenuClockProbe.attach(clock)
+        try { body(clock) } finally { MenuClockProbe.detach(clock) }
+    }
+
+    private fun capturePausedModal(name:String,clock:java.util.concurrent.atomic.AtomicReference<MenuClockObservation>,
+                                   vararg labels:String) {
+        // One native window must expose every required visible label simultaneously.
+        fun witness():Pair<Int,MenuClockObservation>? {
+            val before=clock.get()?.takeIf { it.paused } ?: return null
+            val root=uiAutomation.rootInActiveWindow ?: return null
+            if(root.packageName?.toString()!=targetContext.packageName) return null
+            val window=root.windowId
+            val pending=labels.toMutableSet()
+            val queue=ArrayDeque<AccessibilityNodeInfo>()
+            queue.add(root)
+            var inspected=0
+            while(queue.isNotEmpty() && pending.isNotEmpty() && inspected++<512) {
+                val item=queue.removeFirst()
+                if(item.windowId!=window) continue
+                val value=item.text?.toString()
+                if(item.isVisibleToUser && value!=null) pending.removeAll { value.contains(it,ignoreCase=true) }
+                for(i in 0 until item.childCount.coerceAtMost(64)) item.getChild(i)?.let(queue::add)
+            }
+            val after=clock.get()
+            if(pending.isNotEmpty() || after==null || !after.paused || before.modalRevision!=after.modalRevision ||
+                before.tick!=after.tick || uiAutomation.rootInActiveWindow?.windowId!=window) return null
+            return window to after
+        }
+        var pre:Pair<Int,MenuClockObservation>?=null
+        for(attempt in 0 until 40) {
+            pre=witness()
+            if(pre!=null) break
+            SystemClock.sleep(65L)
+        }
+        val first=checkNotNull(pre) { "No single paused Vesperwake window for ${labels.joinToString()}" }
+        val image=checkNotNull(uiAutomation.takeScreenshot()) { "No composited image for $name" }
+        try {
+            val last=checkNotNull(witness()) { "Modal no longer visible immediately after $name capture" }
+            check(first.first==last.first && first.second.modalRevision==last.second.modalRevision &&
+                first.second.tick==last.second.tick) { "Modal window or paused tick changed during $name capture" }
+            val path=File(targetContext.filesDir,name).toPath()
+            java.nio.file.Files.newOutputStream(path,java.nio.file.StandardOpenOption.CREATE_NEW,
+                java.nio.file.StandardOpenOption.WRITE).use { out ->
+                check(image.compress(Bitmap.CompressFormat.PNG,100,out))
+            }
+            checkpoint("qualified-modal-$name-window-${first.first}-revision-${first.second.modalRevision}-tick-${first.second.tick}")
+        } finally { image.recycle() }
+    }
+
     private fun dismissDialog(marker: String, restored: String) {
         target(marker)
         val now = SystemClock.uptimeMillis()
@@ -306,7 +359,28 @@ class GenesisSmoke : Instrumentation() {
             if(current!=null && passed(current.world)) return current
             SystemClock.sleep(120)
         }
-        error("No valid $why in $fileName")
+        val last=decoded(fileName)
+        error("No matching $why in $fileName; last decoded seed=${last?.world?.seed}, x=${last?.world?.x}, tick=${last?.world?.clockTicks}, size=${last?.bytes?.size}")
+    }
+    private fun scrollDialogTo(label:String):AccessibilityNodeInfo {
+        repeat(10) {
+            find(label)?.let { return it }
+            val root=uiAutomation.rootInActiveWindow
+            val nodes=ArrayDeque<AccessibilityNodeInfo>()
+            if(root?.packageName?.toString()==targetContext.packageName) nodes.add(root)
+            var count=0
+            while(nodes.isNotEmpty() && count++<384) {
+                val node=nodes.removeFirst()
+                if(node.isVisibleToUser && node.className?.toString()==android.widget.ScrollView::class.java.name &&
+                    node.actionList.any { it.id==AccessibilityNodeInfo.ACTION_SCROLL_FORWARD }) {
+                    check(node.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD))
+                    break
+                }
+                for(i in 0 until node.childCount.coerceAtMost(48)) node.getChild(i)?.let { nodes.add(it) }
+            }
+            SystemClock.sleep(155)
+        }
+        error("No visible scrollable dialog item: $label")
     }
     private fun dialogAction(label:String) {
         var item:AccessibilityNodeInfo?=target(label)
@@ -368,13 +442,154 @@ class GenesisSmoke : Instrumentation() {
         // Do not mistake the loading dialog, which has the same title, for the ready list.
         target("Original world")
     }
+    private fun parkAndFenceSlotWorld() {
+        val paused=checkNotNull(resumed as? MainActivity)
+        runOnMainSync { check(paused.moveTaskToBack(true)) { "Could not park slot Activity" } }
+        val limit=SystemClock.uptimeMillis()+6_000L
+        while(resumed===paused && SystemClock.uptimeMillis()<limit) SystemClock.sleep(25L)
+        check(resumed!==paused) { "Slot Activity did not pause" }
+        val fence=java.util.concurrent.CountDownLatch(1)
+        runOnMainSync { paused.afterWorldLaneForDebug(Runnable { fence.countDown() }) }
+        check(fence.await(6L,java.util.concurrent.TimeUnit.SECONDS)) { "Paused slot save lane did not settle" }
+    }
+    private fun verifyFieldRouteSeed() {
+        val slot=com.shamelessabyss.vesperwake.core.WorldSlot.ONE
+        val prefs=targetContext.getSharedPreferences("vesper_worlds_v1",Context.MODE_PRIVATE)
+        fun hasAnySlotFile():Boolean=checkNotNull(targetContext.filesDir.list()).any { file ->
+            com.shamelessabyss.vesperwake.core.WorldSlot.entries.any { file.startsWith(it.basename) }
+        }
+        fun vacant():Boolean=checkNotNull(targetContext.filesDir.list()).none { it.startsWith(slot.basename) }
+        check(!prefs.contains("active") && !hasAnySlotFile()) {
+            "Field-route smoke requires fresh disposable app data; no owner worlds were touched"
+        }
+        val guideSeed=com.shamelessabyss.vesperwake.core.FirstLightRoute.SEED
+        check(guideSeed==6L)
+        fun awaitEditable(expected:String) {
+            repeat(55) {
+                val nodes=ArrayDeque<AccessibilityNodeInfo>()
+                val root=uiAutomation.rootInActiveWindow
+                if(root?.packageName?.toString()==targetContext.packageName) nodes.add(root)
+                var count=0
+                while(nodes.isNotEmpty() && count++<256) {
+                    val node=nodes.removeFirst()
+                    if(node.isVisibleToUser && node.isEditable &&
+                        node.contentDescription?.toString()=="World seed, signed 64-bit integer" &&
+                        node.text?.toString()==expected) return
+                    for(i in 0 until node.childCount.coerceAtMost(40)) node.getChild(i)?.let { nodes.add(it) }
+                }
+                SystemClock.sleep(80L)
+            }
+            error("World seed wasn't editable with expected value $expected")
+        }
+        fun openEmpty() {
+            waitForStableDock()
+            worlds()
+            val active=target("Original world")
+            check(active.text.toString().contains(" · active") && !active.isEnabled &&
+                active.actionList.none { it.id==AccessibilityNodeInfo.ACTION_CLICK }) {
+                "Active ordinary world must remain readable but not actionable"
+            }
+            val bounds=Rect(); active.getBoundsInScreen(bounds); check(!bounds.isEmpty)
+            val now=SystemClock.uptimeMillis()
+            for(action in listOf(MotionEvent.ACTION_DOWN,MotionEvent.ACTION_UP)) {
+                val event=MotionEvent.obtain(now,SystemClock.uptimeMillis(),action,bounds.exactCenterX(),bounds.exactCenterY(),0)
+                event.source=InputDevice.SOURCE_TOUCHSCREEN
+                try { check(uiAutomation.injectInputEvent(event,true)) }
+                finally { event.recycle() }
+            }
+            waitForIdleSync()
+            target("Expeditions")
+            dialogAction("World 1 · empty"); target("Start World 1")
+        }
+        launch(); button("Jump")
+        val original=checkNotNull(resumed as? MainActivity)
+        openEmpty()
+        scrollDialogTo("Choose field route · Vitrial Road")
+        dialogAction("Choose field route · Vitrial Road")
+        awaitEditable("-8")
+        check(vacant() && !prefs.contains("active") && resumed===original)
+        enterSignedSeed(-42L)
+        awaitEditable("-42")
+        check(vacant() && !prefs.contains("active") && resumed===original)
+        dialogAction("Cancel"); button("Survey")
+        val drained=java.util.concurrent.CountDownLatch(1)
+        original.afterWorldLaneForDebug { drained.countDown() }
+        check(drained.await(5,java.util.concurrent.TimeUnit.SECONDS))
+        check(vacant() && !prefs.contains("active") && resumed===original) {
+            "The field route prefill or Cancel created a slot or switched the active world"
+        }
+        openEmpty()
+        dialogAction("Choose field route · First Light Below")
+        awaitEditable(guideSeed.toString())
+        check(vacant())
+        dialogAction("Create")
+        switchObserved(original,slot.name)
+        val created=awaitSlot(slot.basename,"explicitly created field route") { it.seed==guideSeed }
+        check(created.world.x==Sandbox.begin(guideSeed).x)
+        checkpoint("native-vitrial-prefill-cancelled-with-no-world-then-first-light-created-exact-six")
+    }
+
+    private fun verifyStaleFieldRouteSeed() {
+        check(BuildConfig.DEBUG) { "A stale route needs a disposable debug test run" }
+        val slot=com.shamelessabyss.vesperwake.core.WorldSlot.ONE
+        val slots=com.shamelessabyss.vesperwake.core.WorldSlot.entries
+        val prefs=targetContext.getSharedPreferences("vesper_worlds_v1",Context.MODE_PRIVATE)
+        val folder=targetContext.filesDir
+        val fixture=File(folder,slot.basename)
+        fun folderNames()=checkNotNull(folder.list()).toList()
+        check(!prefs.contains("active") && folderNames().none { name ->
+            slots.any { name.startsWith(it.basename) }
+        }) { "This smoke requires unused test-local app data; no files were opened" }
+
+        launch(); button("Jump"); waitForStableDock()
+        val original=checkNotNull(resumed as? MainActivity)
+        worlds()
+        dialogAction("World 1 · empty"); target("Start World 1")
+        dialogAction("Choose field route · First Light Below")
+        val seed=com.shamelessabyss.vesperwake.core.FirstLightRoute.SEED
+        val seedEditor=target(seed.toString())
+        check(seed==6L && seedEditor.isEditable && seedEditor.text.toString()==seed.toString())
+        check(!prefs.contains("active") && resumed===original)
+        val bytes=Sandbox.begin(seed).encode()
+        val inserted=java.util.concurrent.CompletableFuture<Unit>()
+        original.afterWorldLaneForDebug {
+            try {
+                check(folderNames().none { it.startsWith(slot.basename) })
+                java.nio.channels.FileChannel.open(fixture.toPath(),
+                    java.nio.file.StandardOpenOption.CREATE_NEW,java.nio.file.StandardOpenOption.WRITE).use { channel ->
+                    val data=java.nio.ByteBuffer.wrap(bytes)
+                    while(data.hasRemaining()) check(channel.write(data)>0)
+                    channel.force(true)
+                }
+                inserted.complete(Unit)
+            } catch(t:Throwable) { inserted.completeExceptionally(t) }
+        }
+        inserted.get(5,java.util.concurrent.TimeUnit.SECONDS)
+        check(decoded(slot.basename)?.world?.seed==seed)
+        check(fixture.readBytes().contentEquals(bytes))
+        dialogAction("Create")
+        target("This slot contains a world. It was not opened.")
+        check(resumed===original && !prefs.contains("active"))
+        dialogAction("Back to worlds")
+        val listed=target("World 1 · seed $seed").text.toString()
+        check(!listed.contains(" · active"))
+        check(target("Original world").text.toString().endsWith(" · active"))
+        check(resumed===original && !prefs.contains("active"))
+        check(fixture.readBytes().contentEquals(bytes)) { "The denied action modified the fixture" }
+        check(folderNames().filter { it.startsWith(slot.basename) }==listOf(slot.basename)) {
+            "The denied action added a slot-side file"
+        }
+        dismissDialog("Expeditions","Jump")
+        checkpoint("stale-field-route-did-not-open-or-modify-existing-same-seed-world")
+    }
+
     private fun verifyWorldSlots() {
         val original="vesperwake-world-v1.bin"
         val second="vesperwake-world-slot-1.bin"
         val chosen=-237_019L
         check(!File(targetContext.filesDir,second).exists()) { "World 1 scenario needs fresh app data" }
         launch(); button("Jump"); dualThumbWalk()
-        runOnMainSync { checkNotNull(resumed).moveTaskToBack(true) }
+        parkAndFenceSlotWorld()
         val baseline=awaitSlot(original,"original after actual movement") { it.x-Sandbox.begin(it.seed).x > .65 }
         check(baseline.world.seed!=chosen)
         checkpoint("slot-original-decoded")
@@ -391,7 +606,7 @@ class GenesisSmoke : Instrumentation() {
         }
         checkpoint("slot-new-signed-seed-decoded")
         dualThumbWalk()
-        runOnMainSync { checkNotNull(resumed).moveTaskToBack(true) }
+        parkAndFenceSlotWorld()
         val moved=awaitSlot(second,"second world after actual movement") { it.seed==chosen && it.x-fresh.world.x > .65 }
         check(decoded(original)?.bytes?.contentEquals(parked.bytes)==true) { "Second world changed original save bytes" }
         checkpoint("slot-independent-movement-original-byte-identical")
@@ -408,6 +623,38 @@ class GenesisSmoke : Instrumentation() {
         capture("genesis-world-slots.png")
         checkpoint("slot-switch-back-both-saves-verified")
     }
+    private fun verifyRecoveryCopyMenu() {
+        check(BuildConfig.DEBUG)
+        check(expeditionRowActionable(active=true,readOnly=true,debug=true))
+        check(!expeditionRowActionable(active=true,readOnly=true,debug=false))
+        val source=com.shamelessabyss.vesperwake.core.WorldSlot.ONE
+        val dest=com.shamelessabyss.vesperwake.core.WorldSlot.TWO
+        val files=targetContext.filesDir
+        val prefs=targetContext.getSharedPreferences("vesper_worlds_v1",Context.MODE_PRIVATE)
+        check(!prefs.contains("active")) { "Recovery smoke needs disposable, fresh app state" }
+        for(slot in listOf(source,dest)) for(suffix in listOf("",".bak",".new")) {
+            check(!File(files,slot.basename+suffix).exists())
+        }
+        val preserved=Sandbox.begin(-19).also { w->repeat(24){w.tick()} }.encode()
+        val damaged=preserved.copyOf().apply { this[16]=(this[16].toInt() xor 9).toByte() }
+        val p=File(files,source.basename)
+        val b=File(files,source.basename+".bak")
+        java.nio.file.Files.write(p.toPath(),damaged,java.nio.file.StandardOpenOption.CREATE_NEW)
+        java.nio.file.Files.write(b.toPath(),preserved,java.nio.file.StandardOpenOption.CREATE_NEW)
+        fun filesStillOriginal()=p.readBytes().contentEquals(damaged) && b.readBytes().contentEquals(preserved)
+        launch(); button("Jump"); worlds()
+        dialogAction("World 1 · seed -19, read-only"); target("Opened a valid backup")
+        dialogAction("Copy to empty slot"); target("Choose an empty slot"); dialogAction("World 2")
+        target("Confirm playable copy"); target("committed backup")
+        check(!File(files,dest.basename).exists() && filesStillOriginal())
+        dialogAction("Make copy"); target("Playable copy created")
+        val copy=checkNotNull(decoded(dest.basename))
+        check(copy.bytes.contentEquals(preserved) && copy.world.seed==-19L && filesStillOriginal())
+        check(!prefs.contains("active"))
+        capture("genesis-recovery-copy.png")
+        checkpoint("recovered-copy-exact-source-held-and-not-self-activated")
+    }
+
     private class TouchSession(private val send:(MotionEvent)->Boolean):AutoCloseable {
         private data class Pointer(val id:Int,val x:Float,val y:Float)
         private val ordered=ArrayList<Pointer>(4)
@@ -440,6 +687,24 @@ class GenesisSmoke : Instrumentation() {
             finally { event.recycle() }
         }
         override fun close(){if(ordered.isNotEmpty())try{emit(MotionEvent.ACTION_CANCEL,0)}finally{ordered.clear()}}
+    }
+    private fun explorationViewport(phase:String) {
+        if(phase=="begin") verifyExplorationViewportBuckets()
+        val surface=descriptiveView("Vesperwake world")
+        runOnMainSync {
+            val rect=Rect()
+            check(surface.isShown && surface.isAttachedToWindow && surface.isLaidOut &&
+                surface.hasWindowFocus() && surface.getLocalVisibleRect(rect)) {
+                "No visible focused gameplay viewport for $phase"
+            }
+            val config=surface.resources.configuration
+            val witness=ExplorationViewport(rect.width(),rect.height(),config.smallestScreenWidthDp,
+                surface.resources.displayMetrics.densityDpi)
+            check(witness.supports(geometry)) {
+                "Expected $geometry exploration viewport; measured ${witness.checkpoint(phase)}"
+            }
+            checkpoint(witness.checkpoint(phase))
+        }
     }
     private fun fieldRect():Rect {
         val view=descriptiveView("Vesperwake world")
@@ -494,8 +759,33 @@ class GenesisSmoke : Instrumentation() {
     private fun openControls() {
         touch("Info"); target("Field diagnostics"); dialogAction("Controls"); target("Mobile controls")
     }
+    private fun verifyWeatherMotionPreference() {
+        val isQemu=android.os.ParcelFileDescriptor.AutoCloseInputStream(
+            uiAutomation.executeShellCommand("getprop ro.kernel.qemu")).use { it.readBytes().decodeToString().trim()=="1" }
+        check(BuildConfig.DEBUG && isQemu &&
+            targetContext.getSharedPreferences("vesper_controls_v1",Context.MODE_PRIVATE).all.isEmpty() &&
+            checkNotNull(targetContext.filesDir.list()).none { name ->
+                com.shamelessabyss.vesperwake.core.WorldSlot.entries.any { name.startsWith(it.basename) }
+            }) { "Fresh disposable DEBUG Android required" }
+        val label="Reduce weather motion"
+        launch(); button("Jump"); openControls()
+        check(!settingsRow(label).isChecked)
+        assertOption(label,true)
+        dialogAction("Apply"); button("Jump")
+        val old=checkNotNull(resumed)
+        runOnMainSync { old.recreate() }
+        repeat(60) { if(resumed===old || resumed==null) SystemClock.sleep(100) }
+        check(resumed!==old && resumed!=null)
+        button("Jump"); openControls()
+        assertOption(label,false)
+        dialogAction("Defaults"); button("Jump"); openControls()
+        check(!settingsRow(label).isChecked)
+        dismissDialog("Mobile controls","Jump")
+    }
+
     private fun verifyOptionalInput() {
         launch(); button("Jump")
+        runOnMainSync { verifyControlsSliderSpeech(checkNotNull(resumed)) }
         openControls()
         assertOption("Pinch to zoom",true); assertOption("Upper screen camera peek",true)
         dialogAction("Apply"); button("Jump")
@@ -790,6 +1080,144 @@ class GenesisSmoke : Instrumentation() {
             finally { event.recycle() }
         }
     }
+    private fun seedWispWorld():com.shamelessabyss.vesperwake.core.WorldSlot {
+        val slot=com.shamelessabyss.vesperwake.core.WorldSlot.TWO
+        val prefs=targetContext.getSharedPreferences("vesper_worlds_v1",Context.MODE_PRIVATE)
+        val folder=targetContext.filesDir
+        check(BuildConfig.DEBUG && !prefs.contains("active") && checkNotNull(folder.list()).none { file ->
+            com.shamelessabyss.vesperwake.core.WorldSlot.entries.any { file.startsWith(it.basename) }
+        }) { "Wisp scenario requires fresh disposable test data" }
+        val world=Sandbox.begin(8L)
+        val ray=com.shamelessabyss.vesperwake.core.ToolRay
+        fun extract(y:Int,tile:com.shamelessabyss.vesperwake.core.Tile) {
+            val cell=com.shamelessabyss.vesperwake.core.ToolRay.Cell(0,y)
+            val duration=world.requiredMiningTicks(tile)
+            check(duration>0 && world.tile(0,y)==tile)
+            repeat(duration) { tick ->
+                check(ray.trace(world.x,world.y,0.0,1.0,1.0,world::tile).mine==cell)
+                val last=if(tick==duration-1) com.shamelessabyss.vesperwake.core.MineResult.MINED
+                    else com.shamelessabyss.vesperwake.core.MineResult.WORKING
+                check(world.workMine(0,y)==last)
+                world.tick()
+            }
+            repeat(20) { world.tick() }
+        }
+        repeat(20) { world.tick() }
+        extract(10,com.shamelessabyss.vesperwake.core.Tile.MOSS)
+        for(y in 11..14) extract(y,com.shamelessabyss.vesperwake.core.Tile.EARTH)
+        repeat(2) { check(world.craft(com.shamelessabyss.vesperwake.core.Recipe.PRESS_STONE)) }
+        check(world.craftMossboundPick())
+        extract(15,com.shamelessabyss.vesperwake.core.Tile.LUMEN)
+        check(world.count(com.shamelessabyss.vesperwake.core.Tile.LUMEN)==1)
+        val bytes=world.encode()
+        val clone=Sandbox.decode(bytes)
+        val wisp=com.shamelessabyss.vesperwake.core.LumenWisps()
+        check(wisp.launch(clone,0.0,-1.0))
+        repeat(32) { clone.tick(); wisp.step(clone) }
+        check(wisp.list().single().settled && wisp.emitters().size==1)
+        val file=File(folder,slot.basename)
+        java.nio.channels.FileChannel.open(file.toPath(),java.nio.file.StandardOpenOption.CREATE_NEW,
+            java.nio.file.StandardOpenOption.WRITE).use { channel ->
+            val body=java.nio.ByteBuffer.wrap(bytes)
+            while(body.hasRemaining()) check(channel.write(body)>0)
+            channel.force(true)
+        }
+        check(prefs.edit().putString("active",slot.name).commit())
+        return slot
+    }
+
+    private fun verifyWispRuntime() {
+        val slot=seedWispWorld()
+        val sample=java.util.concurrent.atomic.AtomicReference<DrawnWispFrame>()
+        val clock=java.util.concurrent.atomic.AtomicReference<MenuClockObservation>()
+        WispFrameProbe.attach(sample); MenuClockProbe.attach(clock)
+        try {
+            launch(); button("Jump"); waitForStableDock()
+            val control=descriptiveView("Earth, 0 available")
+            var px=0f; var py=0f
+            runOnMainSync {
+                val xy=IntArray(2); control.getLocationOnScreen(xy)
+                px=xy[0]+control.width/2f; py=xy[1]+control.height/2f
+            }
+            pointTap(PointF(px,py)); descriptiveView("Earth, 0 available, selected")
+            fun frame(why:String,passes:(DrawnWispFrame)->Boolean):DrawnWispFrame {
+                repeat(88) {
+                    sample.get()?.let { if(passes(it)) return it }
+                    SystemClock.sleep(45L)
+                }
+                error("Missing drawn Wisp witness $why: ${sample.get()}")
+            }
+            fun arm() {
+                waitForStableDock()
+                touch("Craft"); target("Fieldwork"); dialogAction("Lumen Wisp:")
+                button("Use")
+                frame("free explicit arming") { it.armed && it.carried==1 && it.live==0 }
+                val surface=descriptiveView("Vesperwake world")
+                runOnMainSync {
+                    val node=surface.createAccessibilityNodeInfo()
+                    check(node.contentDescription?.toString()?.contains("Wisp armed · Aim and press Use")==true)
+                }
+            }
+            fun nativeAction(label:String) {
+                val action=target(label)
+                check(action.isEnabled && action.isVisibleToUser && action.text.toString().equals(label,ignoreCase=true) &&
+                    action.performAction(AccessibilityNodeInfo.ACTION_CLICK)) { "Native $label action unavailable" }
+            }
+            arm()
+            // Use without Aim is not a cast; next native modal revokes the pending lease.
+            nativeAction("Use"); frame("unaimed Use did not charge") { it.armed && it.carried==1 && it.live==0 }
+            nativeAction("Info"); target("Field diagnostics")
+            frame("modal cancelled still-unspent arming") { !it.armed && it.carried==1 && it.live==0 }
+            dismissDialog("Field diagnostics","Jump")
+            arm()
+            val rect=fieldRect()
+            val tray=descriptiveView("Vesperwake inventory hotbar")
+            val y0=IntArray(2); runOnMainSync { tray.getLocationOnScreen(y0) }
+            val x=rect.left+rect.width()*.78f
+            val y=minOf(rect.top+rect.height()*.83f,y0[1]-24f)
+            check(y>=rect.top+rect.height()*.63f)
+            val armed=checkNotNull(sample.get())
+            TouchSession { uiAutomation.injectInputEvent(it,true) }.use { fingers ->
+                fingers.down(5,x,y)
+                fingers.move(5 to (x to y-rect.height()*.15f))
+                witnessThumb(false,true,AtomicBoolean(false))
+                frame("Aim alone left Lumen available") { it.tick>armed.tick && it.armed && it.carried==1 && it.live==0 }
+                nativeAction("Guard")
+                val guardAt=checkNotNull(sample.get()).tick
+                frame("Guard is not a Wisp cast") { it.tick>guardAt && it.armed && it.carried==1 && it.live==0 }
+                nativeAction("Use")
+                frame("one cast produced a rendered air glyph and charged precisely 1") {
+                    !it.armed && it.carried==0 && it.live==1 && it.drawn==1
+                }
+                fingers.up(5)
+            }
+            frame("settled Wisp contributed actual cave light") {it.carried==0 && it.live==1 && it.settledLit==1}
+            capture("genesis-wisp-settled.png")
+            nativeAction("Info"); target("Field diagnostics")
+            val until=SystemClock.uptimeMillis()+2_000L
+            while(clock.get()?.paused!=true && SystemClock.uptimeMillis()<until) SystemClock.sleep(45L)
+            val hold=checkNotNull(clock.get())
+            check(hold.paused)
+            val paused=frame("settled Wisp retained and stopped under the modal") {
+                it.tick==hold.tick && it.carried==0 && it.live==1 && it.settledLit==1
+            }
+            repeat(4) {
+                SystemClock.sleep(75L)
+                check(clock.get()?.tick==hold.tick && sample.get()?.tick==paused.tick)
+            }
+            dismissDialog("Field diagnostics","Jump")
+            descriptiveView("Earth, 0 available, selected")
+            parkAndFenceSlotWorld()
+            awaitSlot(slot.basename,"saved one-Lumen Wisp charge") { it.count(com.shamelessabyss.vesperwake.core.Tile.LUMEN)==0 }
+            sample.set(null)
+            launch(); button("Jump")
+            frame("reopening spent Lumen did not restore transient Wisps") {it.carried==0 && it.live==0}
+            checkpoint("native-wisp-guard-aim-and-menu-free-single-use-charged-and-saved-without-persisting-wisp")
+        } finally {
+            MenuClockProbe.detach(clock); WispFrameProbe.detach(sample)
+        }
+    }
+
     private fun verifyBellRuntime() {
         seedBellFixture()
         launch(); button("Jump")
@@ -797,7 +1225,8 @@ class GenesisSmoke : Instrumentation() {
         val d=java.util.concurrent.atomic.AtomicReference<DrawnBell>()
         runOnMainSync { field.setTag(R.id.vesper_bell_proof,d) }
         try {
-            touch("Craft"); dialogAction("The Bell Below:")
+            waitForStableDock()
+            touch("Craft"); target("Fieldwork"); dialogAction("The Bell Below:")
             val guard=button("Guard"); val use=button("Use")
             waitForStableDock()
             val rect=fieldRect()
@@ -843,6 +1272,1484 @@ class GenesisSmoke : Instrumentation() {
             error("No rendered Bell victory; drawn=${d.get()}, pressed=$pressed, reflected=$reflected")
         } finally { runOnMainSync { field.setTag(R.id.vesper_bell_proof,null) } }
     }
+    private fun verifyModalClock() {
+        val proof=java.util.concurrent.atomic.AtomicReference<MenuClockObservation>()
+        MenuClockProbe.attach(proof)
+        try {
+            launch(); button("Info")
+            fun waitFor(reason:String,ok:(MenuClockObservation)->Boolean):MenuClockObservation {
+                repeat(80) {
+                    val observed=proof.get()
+                    if(observed!=null && ok(observed)) return observed
+                    SystemClock.sleep(60)
+                }
+                error("No worker clock witness for $reason; last=${proof.get()}")
+            }
+            val initial=waitFor("running clock"){!it.paused && it.tick>=6}
+            touch("Info"); target("Field diagnostics")
+            val frozen=waitFor("worker acknowledged Info freeze"){it.paused && it.modalRevision>initial.modalRevision}
+            SystemClock.sleep(1_200)
+            check(proof.get()?.tick==frozen.tick && proof.get()?.paused==true)
+            dialogAction("Controls"); target("Mobile controls")
+            SystemClock.sleep(1_200)
+            check(proof.get()?.tick==frozen.tick && proof.get()?.modalRevision==frozen.modalRevision &&
+                proof.get()?.paused==true)
+            checkpoint("modal-nesting-preserved-frozen-game-tick")
+            dismissDialog("Mobile controls","Info")
+            val resumed=waitFor("post-menu first tick"){!it.paused && it.modalRevision>frozen.modalRevision && it.firstResumeAfter>=0}
+            check(resumed.firstResumeBefore==frozen.tick && resumed.firstResumeAfter==frozen.tick+1) { "Menu replayed a tick backlog: $resumed" }
+            waitFor("several normal ticks after reopening"){it.tick>=frozen.tick+3 && !it.paused}
+            requireRendered("Canvas uses a post-menu clock snapshot"){it[4]>frozen.tick}
+            checkpoint("modal-dismissal-resumed-one-normal-tick-without-catchup")
+        } finally { MenuClockProbe.detach(proof) }
+    }
+    private fun verifyClipboardDiagnostics() {
+        launch(); button("Jump"); waitForStableDock()
+        touch("Info"); target("Field diagnostics"); target("Android Canvas")
+        dialogAction("Copy diagnostics")
+        target("Diagnostics copied")
+        var report:String?=null
+        runOnMainSync {
+            val manager=targetContext.getSystemService(android.content.ClipboardManager::class.java)
+            report=manager?.primaryClip?.getItemAt(0)?.text?.toString()
+        }
+        val copied=checkNotNull(report) { "App-owned focused diagnostics did not reach the clipboard" }
+        check(listOf("Android Canvas","Frame callback intervals","App redraw intervals","App world draw wall time","Sound:","No telemetry is sent.").all { copied.contains(it) })
+        checkpoint("local-clipboard-diagnostics-validated")
+    }
+    private fun verifyFieldPack(evidence:java.util.concurrent.atomic.AtomicReference<MenuClockObservation>?=null) {
+        launch(); waitForStableDock()
+        runOnMainSync { verifyFieldworkAccessibilityForSmoke(checkNotNull(resumed)) }
+        checkpoint("fieldwork-compat-accessibility-roles")
+        touch("Craft"); target("Fieldwork"); dialogAction("Field Pack")
+        target("Survey stock"); target("No materials carried"); target("Tool roll")
+        dialogAction("Workshop")
+        target("Workshop"); target("Earth 0/2"); target("Missing 2 Earth")
+        check(!target("Craft Press Stone").isEnabled) { "Crafting accepted materials the player does not have" }
+        if(evidence==null) capture("genesis-field-workshop.png")
+        else capturePausedModal("genesis-empty-workshop-qualified.png",evidence,
+            "Workshop","Missing 2 Earth","Craft Press Stone")
+        dismissDialog("Workshop","Jump")
+        waitForStableDock()
+        val earth=descriptiveView("Earth, 0 available")
+        val first=earth.contentDescription.toString()
+        val spot=IntArray(2)
+        runOnMainSync {
+            earth.getLocationOnScreen(spot)
+            spot[0]+=earth.width/2; spot[1]+=earth.height/2
+        }
+        val now=SystemClock.uptimeMillis()
+        fun send(action:Int):Boolean {
+            val motion=MotionEvent.obtain(now,SystemClock.uptimeMillis(),action,spot[0].toFloat(),spot[1].toFloat(),0)
+            motion.source=InputDevice.SOURCE_TOUCHSCREEN
+            try { return uiAutomation.injectInputEvent(motion,true) } finally { motion.recycle() }
+        }
+        check(send(MotionEvent.ACTION_DOWN))
+        try {
+            SystemClock.sleep(740)
+            target("Survey stock")
+        } finally {
+            send(MotionEvent.ACTION_UP)
+        }
+        check(earth.contentDescription.toString()==first && !earth.isSelected) { "Long press changed hotbar selection" }
+        if(evidence==null) capture("genesis-field-pack.png")
+        else capturePausedModal("genesis-field-pack-qualified.png",evidence,
+            "Field Pack","Survey stock","Tool roll","Equip from pack")
+        dismissDialog("Field Pack","Jump")
+        checkpoint("field-pack-long-touch-and-workshop-validated")
+    }
+
+    private fun verifyGlassbackCover(cover:Boolean) {
+        fun prop(key:String)=android.os.ParcelFileDescriptor.AutoCloseInputStream(
+            uiAutomation.executeShellCommand("getprop $key")).use { it.readBytes().decodeToString().trim() }
+        check(BuildConfig.DEBUG && targetContext.packageName=="com.shamelessabyss.vesperwake" &&
+            (prop("ro.kernel.qemu")=="1" || prop("ro.boot.qemu")=="1")) { "Fresh standard DEBUG QEMU only" }
+        val slot=com.shamelessabyss.vesperwake.core.WorldSlot.TWO
+        val prefs=targetContext.getSharedPreferences("vesper_worlds_v1",Context.MODE_PRIVATE)
+        check(!prefs.contains("active") && checkNotNull(targetContext.filesDir.list()).none { file ->
+            com.shamelessabyss.vesperwake.core.WorldSlot.entries.any { file.startsWith(it.basename) }
+        })
+        val staged=glassbackNativeFixture()
+        java.nio.file.Files.write(File(targetContext.filesDir,slot.basename).toPath(),staged.bytes,
+            java.nio.file.StandardOpenOption.CREATE_NEW)
+        check(prefs.edit().putString("active",slot.name).commit())
+        launch(); button("Jump"); waitForStableDock()
+        val surface=descriptiveView("Vesperwake world")
+        // Debug-only instrumentation reflection reads the actual immutable published Frame.
+        val latest=surface.javaClass.getDeclaredField("latest").apply { isAccessible=true }
+        data class Combat(val tick:Long,val warning:com.shamelessabyss.vesperwake.core.StrikeWarning?,
+                          val result:com.shamelessabyss.vesperwake.core.EncounterEvent,val resolve:Int)
+        var fields:List<java.lang.reflect.Field> = emptyList()
+        fun awaitCombat(label:String,ok:(Combat)->Boolean):Combat {
+            val until=SystemClock.uptimeMillis()+17_000
+            while(SystemClock.uptimeMillis()<until) {
+                val frame=latest.get(surface)
+                if(frame!=null) {
+                    if(fields.isEmpty()) fields=listOf("clockTicks","warning","reaction","resolve").map {
+                        frame.javaClass.getDeclaredField(it).apply { isAccessible=true }
+                    }
+                    val sample=Combat(fields[0].getLong(frame),
+                        fields[1].get(frame) as com.shamelessabyss.vesperwake.core.StrikeWarning?,
+                        fields[2].get(frame) as com.shamelessabyss.vesperwake.core.EncounterEvent,fields[3].getInt(frame))
+                    if(ok(sample)) return sample
+                }
+                SystemClock.sleep(25)
+            }
+            error("Glassback proof did not observe $label")
+        }
+        val before=awaitCombat("open ground before the warning") {
+            it.tick in staged.tick..(staged.tick+350) && it.resolve==3 && it.warning==null
+        }
+        fun warning()=awaitCombat("actual Glassback warning") {
+            it.tick>before.tick && it.resolve==3 && it.warning!=null
+        }.also {
+            checkpoint("glassback-native-warning-${it.tick}-release-${checkNotNull(it.warning).release}")
+        }
+        val earth=com.shamelessabyss.vesperwake.core.Tile.EARTH
+        val build=java.util.concurrent.atomic.AtomicReference<DrawnBuildPreview>()
+        runOnMainSync { surface.setTag(R.id.vesper_build_target_proof,build) }
+        try {
+            val tell=if(cover) {
+                touch("Tool"); descriptiveView("Earth, 2 available, selected")
+                val rect=fieldRect()
+                val tray=descriptiveView("Vesperwake inventory hotbar")
+                val screen=IntArray(2)
+                runOnMainSync { tray.getLocationOnScreen(screen) }
+                val height=screen[1]-rect.top
+                check(height>0)
+                val radius=minOf(53f*surface.resources.displayMetrics.density,rect.width()*.14f,height*.17f)
+                val x=rect.left+rect.width()*.78f; val y=rect.top+height*.72f; val use=button("Use")
+                TouchSession { uiAutomation.injectInputEvent(it,true) }.use { contacts ->
+                    contacts.down(4,x,y)
+                    contacts.move(4 to (x+.72f*radius to y+.54f*radius))
+                    fun ready(frame:DrawnBuildPreview?)=frame?.material==earth && frame.x==staged.target.x &&
+                        frame.y==staged.target.y && frame.stock==2 &&
+                        frame.status==com.shamelessabyss.vesperwake.core.PlacementStatus.READY
+                    val aimUntil=SystemClock.uptimeMillis()+2_500
+                    while(!ready(build.get()) && SystemClock.uptimeMillis()<aimUntil) SystemClock.sleep(25)
+                    check(ready(build.get())) { "No rendered exact Earth cover target: ${build.get()}" }
+                    val seen=warning()
+                    check(ready(build.get()) && checkNotNull(seen.warning).release-seen.tick>=12L)
+                    contacts.down(9,use.x,use.y); contacts.up(9)
+                    val commitUntil=SystemClock.uptimeMillis()+3_000
+                    while(build.get()?.committed!=true && SystemClock.uptimeMillis()<commitUntil) SystemClock.sleep(20)
+                    val placed=checkNotNull(build.get()); val placedTick=checkNotNull(placed.committedTick)
+                    check(placed.committed==true && placed.stock==1 &&
+                        placedTick>=seen.tick && placedTick<checkNotNull(seen.warning).release)
+                    checkpoint("glassback-native-placed-before-release-tick-$placedTick")
+                    contacts.up(4)
+                    seen
+                }
+            } else warning()
+            val release=checkNotNull(tell.warning).release
+            val expected=if(cover) com.shamelessabyss.vesperwake.core.EncounterEvent.COVERED
+                else com.shamelessabyss.vesperwake.core.EncounterEvent.HIT
+            val end=awaitCombat("release $expected") {
+                it.tick in release..(release+65) && it.result==expected && it.warning==null
+            }
+            check(end.resolve==if(cover) 3 else 2)
+            checkpoint("glassback-native-result-${end.result}-tick-${end.tick}-resolve-${end.resolve}")
+            if(cover) {
+                touch("Info"); target("Field diagnostics"); dialogAction("Journal"); target("Where Stone Stands")
+                dialogAction("Where Stone Stands"); target("Solid cover stopped an ordinary Glassback strike")
+                dismissDialog("Where Stone Stands","Jump")
+            }
+            val old=checkNotNull(resumed)
+            runOnMainSync { old.recreate() }
+            val deadline=SystemClock.uptimeMillis()+8_000
+            while((resumed==null || resumed===old) && SystemClock.uptimeMillis()<deadline) SystemClock.sleep(50)
+            check(resumed!=null && resumed!==old)
+            awaitSlot(slot.basename,"native Glassback terrain and stock readback") {
+                it.count(earth)==(if(cover) 1 else 2) &&
+                    it.tile(staged.target.x,staged.target.y)==(if(cover) earth else com.shamelessabyss.vesperwake.core.Tile.AIR)
+            }
+        } finally { runOnMainSync { surface.setTag(R.id.vesper_build_target_proof,null) } }
+    }
+    private fun verifyFocusedTrailmarkMenu() {
+        val slot=com.shamelessabyss.vesperwake.core.WorldSlot.TWO
+        val prefs=targetContext.getSharedPreferences("vesper_worlds_v1",Context.MODE_PRIVATE)
+        check(BuildConfig.DEBUG && !prefs.contains("active") && checkNotNull(targetContext.filesDir.list()).none { file ->
+            com.shamelessabyss.vesperwake.core.WorldSlot.entries.any { file.startsWith(it.basename) }
+        }) { "Trailmark smoke needs fresh disposable app data" }
+        val world=Sandbox.begin(2L)
+        fun surface(x:Int)=(-8..20).first { world.tile(x,it)!=com.shamelessabyss.vesperwake.core.Tile.AIR }
+        check((-1..4).all{surface(it)==surface(0)})
+        java.nio.file.Files.write(File(targetContext.filesDir,slot.basename).toPath(),world.encode(),
+            java.nio.file.StandardOpenOption.CREATE_NEW)
+        check(prefs.edit().putString("active",slot.name).commit())
+        val proof=java.util.concurrent.atomic.AtomicReference<MenuClockObservation>()
+        MenuClockProbe.attach(proof)
+        try {
+            launch(); button("Jump"); waitForStableDock()
+            requireRendered("seed-two field settled") { it[4]>=20.0 }
+            explorationViewport("begin")
+            fun markHere() {
+                touch("Survey"); target("A Light to Come Back To")
+                val tick=checkNotNull(proof.get()).tick
+                dialogAction("Mark footing")
+                requireRendered("worker recorded a mark after closing Survey") { it[4]>tick+2 && it[6]==0.0 }
+            }
+            fun moveUntil(code:Int,label:String,test:(Double)->Boolean) {
+                val start=SystemClock.uptimeMillis()
+                fun send(action:Int) {
+                    val e=KeyEvent(start,SystemClock.uptimeMillis(),action,code,0,0,
+                        KeyCharacterMap.VIRTUAL_KEYBOARD,0,0,InputDevice.SOURCE_KEYBOARD)
+                    check(uiAutomation.injectInputEvent(e,true))
+                }
+                send(KeyEvent.ACTION_DOWN)
+                try { requireRendered(label) { test(it[5]) } }
+                finally { send(KeyEvent.ACTION_UP) }
+                requireRendered("movement released") { it[6]==0.0 }
+            }
+            markHere()
+            touch("Survey")
+            target("You’re standing at trailmark 1.") // Exact settled center of pristine seed-two spawn.
+            val weatherLabels=com.shamelessabyss.vesperwake.core.RainShelterStatus.entries
+                .filter { it!=com.shamelessabyss.vesperwake.core.RainShelterStatus.NOT_READY }
+            check(weatherLabels.count { find(it.text)!=null }==1) // One actual current spot reading.
+            dismissDialog("A Light to Come Back To","Jump")
+            moveUntil(KeyEvent.KEYCODE_D,"walked a few tiles east") { it in 3.0..3.85 }
+            markHere()
+            moveUntil(KeyEvent.KEYCODE_A,"walked back under the first mark") { it in .27.. .88 }
+            fun nearbyFirstMarkText():String {
+                val report=target("trailmark 1").text.toString()
+                return listOf("You’re standing at trailmark 1.",
+                    "Trailmark 1 is on this map tile. Settle on its footing.").single { report.contains(it) }
+            }
+            touch("Survey"); val localMarkText=nearbyFirstMarkText()
+            val until=SystemClock.uptimeMillis()+4_000L
+            while(proof.get()?.paused!=true && SystemClock.uptimeMillis()<until) SystemClock.sleep(40)
+            val held=checkNotNull(proof.get()).also { check(it.paused) }
+            fun unchanged() {
+                val now=checkNotNull(proof.get())
+                check(now.paused && now.tick==held.tick && now.modalRevision==held.modalRevision)
+            }
+            dialogAction("Manage"); target("Session trailmarks")
+            dialogAction("Trailmark 2:")
+            target("Guidance checks flat footing only.")
+            dialogAction("Follow"); target("· following")
+            unchanged()
+            dialogAction("Survey"); target("walking tiles right")
+            check(target("Trailmark 2:").text.toString().contains("walking tiles right"))
+            unchanged()
+            dialogAction("Manage"); dialogAction("Use nearest mark"); target("Nearest mark · active")
+            dialogAction("Survey"); check(nearbyFirstMarkText()==localMarkText)
+            unchanged()
+            dismissDialog("A Light to Come Back To","Jump")
+            requireRendered("after closing Survey game resumed with neutral controls") {
+                it[4]>held.tick+1 && it[6]==0.0 && it[7]==0.0 && it[8]==0.0
+            }
+            explorationViewport("end")
+            checkpoint("native-focused-trailmark-held-modal-clock-and-explicit-nearest-reset")
+        } finally { MenuClockProbe.detach(proof) }
+    }
+
+    private fun verifyMiningStatusA11y() {
+        val slot=com.shamelessabyss.vesperwake.core.WorldSlot.TWO
+        val earth=com.shamelessabyss.vesperwake.core.Tile.EARTH
+        val prefs=targetContext.getSharedPreferences("vesper_worlds_v1",Context.MODE_PRIVATE)
+        check(BuildConfig.DEBUG && !prefs.contains("active") && ControlStore(targetContext).read()==com.shamelessabyss.vesperwake.core.ControlProfile() &&
+            checkNotNull(targetContext.filesDir.list()).none { file ->
+                com.shamelessabyss.vesperwake.core.WorldSlot.entries.any { file.startsWith(it.basename) }
+            }) { "Mining accessibility smoke needs fresh disposable app data" }
+        val fixture=cappedMiningFixture()
+        val save=File(targetContext.filesDir,slot.basename)
+        java.nio.file.Files.write(save.toPath(),fixture,java.nio.file.StandardOpenOption.CREATE_NEW)
+        check(prefs.edit().putString("active",slot.name).commit())
+        data class Spoken(val time:Long,val text:String)
+        val spoken=java.util.concurrent.ConcurrentLinkedQueue<Spoken>()
+        val overflow=AtomicBoolean(false)
+        val events=java.util.concurrent.atomic.AtomicInteger(0)
+        val description="Vesperwake world. Earth full. Place some or craft Press Stone."
+        uiAutomation.setOnAccessibilityEventListener { e ->
+            if(e.eventType==android.view.accessibility.AccessibilityEvent.TYPE_ANNOUNCEMENT &&
+                e.packageName?.toString()==targetContext.packageName) {
+                if(events.incrementAndGet()>128) overflow.set(true)
+                else spoken.add(Spoken(e.eventTime,e.text.joinToString(" ")))
+            }
+        }
+        try {
+            launch(); waitForStableDock()
+            explorationViewport("begin")
+            fun expectSpoken(text:String,after:Long) {
+                repeat(50) {
+                    if(spoken.any { it.time>=after && it.text.contains(text,ignoreCase=true) }) return
+                    SystemClock.sleep(52)
+                }
+                error("No native positive announcement witness: $text")
+            }
+            val beforeTool=SystemClock.uptimeMillis()
+            touch("Tool")
+            expectSpoken("Build with earth",beforeTool)
+            repeat(2){touch("Tool")}
+            val beforeMine=SystemClock.uptimeMillis()
+            touch("Tool")
+            expectSpoken("Mine",beforeMine)
+            descriptiveView("Earth, 8192 available")
+            fun hasExactDescription():Boolean {
+                val root=uiAutomation.rootInActiveWindow ?: return false
+                if(root.packageName?.toString()!=targetContext.packageName) return false
+                val queue=ArrayDeque<AccessibilityNodeInfo>()
+                queue.add(root)
+                var read=0
+                while(queue.isNotEmpty() && read++<512) {
+                    val e=queue.removeFirst()
+                    if(e.isVisibleToUser && e.contentDescription?.toString()==description) return true
+                    for(i in 0 until e.childCount.coerceAtMost(64)) e.getChild(i)?.let(queue::add)
+                }
+                return false
+            }
+            fun awaitStableNode(wanted:Boolean) {
+                repeat(60) {
+                    if(hasExactDescription()==wanted) return
+                    SystemClock.sleep(45)
+                }
+                error("Expected stock-limit accessibility caption present=$wanted")
+            }
+            val rect=fieldRect()
+            val tray=descriptiveView("Vesperwake inventory hotbar")
+            val pos=IntArray(2); runOnMainSync { tray.getLocationOnScreen(pos) }
+            val ax=rect.left+rect.width()*.78f
+            val ay=minOf(rect.top+rect.height()*.77f,pos[1]-20f)
+            check(ay>=rect.top+rect.height()*.63f)
+            val use=button("Use")
+            var began=0L
+            TouchSession { uiAutomation.injectInputEvent(it,true) }.use { fingers ->
+                fingers.down(5,ax,ay)
+                fingers.move(5 to (ax to (ay+rect.height()*.15f)))
+                requireRendered("native aim without Use") { it[7]==1.0 && it[8]==0.0 }
+                check(!hasExactDescription())
+                began=SystemClock.uptimeMillis()
+                fingers.down(7,use.x,use.y)
+                val first=requireRendered("native Aim and Use both held") { it[7]==1.0 && it[8]==1.0 }
+                awaitStableNode(true)
+                var tick=first[4]
+                repeat(30) {
+                    val next=requireRendered("advancing worker tick with both native pointers held") {
+                        it[7]==1.0 && it[8]==1.0 && it[4]>tick
+                    }
+                    tick=next[4]
+                }
+                check(tick-first[4]>=30.0)
+                awaitStableNode(true)
+                descriptiveView("Earth, 8192 available")
+                fingers.up(7)
+                requireRendered("Use released while true Aim remained") { it[7]==1.0 && it[8]==0.0 }
+                awaitStableNode(false)
+                fingers.up(5)
+            }
+            val ended=SystemClock.uptimeMillis()
+            SystemClock.sleep(180)
+            run {
+                check(!overflow.get() && spoken.none {
+                    it.time in began..ended && it.text.contains("Earth full.",ignoreCase=true)
+                }) { "Held stock refusal generated an unsolicited announcement" }
+                val positive=SystemClock.uptimeMillis()
+                touch("Tool")
+                expectSpoken("Build with earth",positive)
+            }
+            touch("Info"); target("Field diagnostics"); dismissDialog("Field diagnostics","Jump")
+            awaitStableNode(false)
+            val old=checkNotNull(resumed)
+            runOnMainSync { old.recreate() }
+            val until=SystemClock.uptimeMillis()+8_000L
+            while((resumed==null || resumed===old) && SystemClock.uptimeMillis()<until) SystemClock.sleep(50)
+            check(resumed!=null && resumed!==old)
+            val verified=awaitSlot(slot.basename,"one unchanged edit and full Earth stock after reopen") {
+                it.count(earth)==Sandbox.MAX_EDITS && it.tile(0,11)==earth
+            }
+            check(verified.bytes.size==fixture.size &&
+                verified.bytes.copyOfRange(57,70).contentEquals(fixture.copyOfRange(57,70)))
+            check(prefs.getString("active",null)==slot.name)
+            explorationViewport("end")
+            checkpoint("real-held-mining-refusal-focus-no-unwanted-voice-reopen-stock-and-edit")
+        } finally {
+            uiAutomation.setOnAccessibilityEventListener(null)
+        }
+    }
+
+    private fun verifySurveyEntry() {
+        val proof=java.util.concurrent.atomic.AtomicReference<MenuClockObservation>()
+        MenuClockProbe.attach(proof)
+        try {
+            launch(); button("Jump"); waitForStableDock()
+            fun awaitClock(label:String,predicate:(MenuClockObservation)->Boolean):MenuClockObservation {
+                repeat(72) {
+                    proof.get()?.let { if(predicate(it)) return it }
+                    SystemClock.sleep(65)
+                }
+                error("No world clock evidence for $label")
+            }
+            val initial=awaitClock("active field"){!it.paused && it.tick>=4}
+            touch("Info"); target("Field diagnostics")
+            val held=awaitClock("field modal pause"){it.paused && it.modalRevision>initial.modalRevision}
+            dialogAction("Journal"); target("Field journal")
+            dialogAction("Survey table"); target("Blueprint preview, not an active world")
+            runOnMainSync { checkSurveySpecimenGeometryForSmoke(checkNotNull(resumed)) }
+            repeat(6) {
+                val now=proof.get()
+                check(now?.paused==true && now.tick==held.tick && now.modalRevision==held.modalRevision)
+                SystemClock.sleep(70)
+            }
+            capture("genesis-survey-table-dev.png")
+            dialogAction("Journal"); target("Field journal")
+            dismissDialog("Field journal","Jump")
+            val resumed=awaitClock("one normal resume tick"){!it.paused && it.firstResumeAfter>=0}
+            check(resumed.firstResumeBefore==held.tick && resumed.firstResumeAfter==held.tick+1)
+            requireRendered("Survey closed with neutral gameplay controls") {
+                it[4]>held.tick && it[6]==0.0 && it[7]==0.0 && it[8]==0.0
+            }
+            checkpoint("read-only-blueprint-held-world-clock-through-native-entry")
+        } finally { MenuClockProbe.detach(proof) }
+    }
+    private fun verifyPackEquip() {
+        runOnMainSync { qualifyPackEquipWrapping(targetContext) }
+        val proof=java.util.concurrent.atomic.AtomicReference<MenuClockObservation>()
+        MenuClockProbe.attach(proof)
+        try {
+            launch(); button("Jump"); waitForStableDock()
+            descriptiveView("Moss, 0 available")
+            fun exact(label:String):AccessibilityNodeInfo {
+                repeat(60) {
+                    val top=uiAutomation.rootInActiveWindow
+                    val nodes=ArrayDeque<AccessibilityNodeInfo>()
+                    if(top?.packageName?.toString()==targetContext.packageName) nodes.add(top)
+                    var count=0
+                    while(nodes.isNotEmpty() && count++<512) {
+                        val node=nodes.removeFirst()
+                        if(node.isVisibleToUser && node.text?.toString()?.equals(label,ignoreCase=true)==true) return node
+                        for(i in 0 until node.childCount.coerceAtMost(64)) node.getChild(i)?.let { nodes.add(it) }
+                    }
+                    SystemClock.sleep(100L)
+                }
+                error("No visible exact Equip control: $label")
+            }
+            fun tapExact(label:String) {
+                val node=exact(label)
+                val bounds=Rect(); node.getBoundsInScreen(bounds)
+                check(node.isEnabled && !bounds.isEmpty)
+                pointTap(PointF(bounds.exactCenterX(),bounds.exactCenterY()))
+            }
+            touch("Craft"); target("Fieldwork")
+            val timeout=SystemClock.uptimeMillis()+5_000L
+            while(proof.get()?.paused!=true && SystemClock.uptimeMillis()<timeout) SystemClock.sleep(40L)
+            val frozen=checkNotNull(proof.get())
+            check(frozen.paused)
+            fun unchanged(phase:String) {
+                val current=checkNotNull(proof.get())
+                check(current.paused && current.tick==frozen.tick && current.modalRevision==frozen.modalRevision) {
+                    "$phase released or advanced the modal worker: $current vs $frozen"
+                }
+            }
+            tapExact("Field Pack"); target("Survey stock")
+            fun stageMoss() {
+                tapExact("Equip from pack")
+                exact("Mine · Field pick · Current")
+                check(!exact("Equip").isEnabled)
+                tapExact("Moss · 0 available")
+                repeat(30) {
+                    if(exact("Equip").isEnabled) return
+                    SystemClock.sleep(35L)
+                }
+                error("Native selection did not enable Equip")
+            }
+            stageMoss(); unchanged("staged first selection")
+            tapExact("Cancel"); target("Survey stock"); unchanged("cancelled selection")
+            stageMoss(); unchanged("staged selection before native Back")
+            dismissDialog("Equip from pack","Workshop")
+            target("Survey stock"); unchanged("native Back returned to Field Pack")
+            stageMoss(); unchanged("staged selection before explicit Equip")
+            tapExact("Equip"); target("Survey stock"); unchanged("explicit selection")
+            tapExact("Equip from pack")
+            exact("Moss · 0 available · Current"); check(!exact("Equip").isEnabled)
+            tapExact("Cancel"); target("Survey stock"); unchanged("selected mode inspected")
+            dismissDialog("Field Pack","Jump")
+            val moss=descriptiveView("Moss, 0 available, selected")
+            runOnMainSync { check(moss.isSelected) }
+            requireRendered("modal input did not reach gameplay") {
+                it[4]>frozen.tick && it[6]==0.0 && it[7]==0.0 && it[8]==0.0
+            }
+            checkpoint("native-pack-equip-cancel-and-explicit-moss-selection-kept-modal-input-neutral")
+        } finally { MenuClockProbe.detach(proof) }
+    }
+
+    private fun seedBuildCommitMoss() {
+        val slot=com.shamelessabyss.vesperwake.core.WorldSlot.TWO
+        val prefs=targetContext.getSharedPreferences("vesper_worlds_v1",Context.MODE_PRIVATE)
+        val folder=targetContext.filesDir
+        check(BuildConfig.DEBUG && !prefs.contains("active") && checkNotNull(folder.list()).none { file ->
+            com.shamelessabyss.vesperwake.core.WorldSlot.entries.any { file.startsWith(it.basename) }
+        }) { "Build-commit smoke requires fresh disposable app data" }
+        val stage=Sandbox.begin(8L)
+        val tile=com.shamelessabyss.vesperwake.core.Tile.MOSS
+        val ray=com.shamelessabyss.vesperwake.core.ToolRay
+        val mossCell=com.shamelessabyss.vesperwake.core.ToolRay.Cell(0,10)
+        repeat(20) { stage.tick() }
+        val required=stage.requiredMiningTicks(tile)
+        check(required>0 && stage.tile(0,10)==tile)
+        repeat(required) { step ->
+            check(ray.trace(stage.x,stage.y,0.0,1.0,1.0,stage::tile).mine==mossCell)
+            val expected=if(step+1==required) com.shamelessabyss.vesperwake.core.MineResult.MINED
+                else com.shamelessabyss.vesperwake.core.MineResult.WORKING
+            check(stage.workMine(0,10)==expected)
+            stage.tick()
+        }
+        repeat(20) { stage.tick() }
+        check(stage.count(tile)==1)
+        val encoded=stage.encode()
+        // Prove this fixed native fixture supports two deliberate attempts aimed straight up.
+        // Mutate only a decoded test clone; the saved seed starts with one carried Moss.
+        val checkStage=Sandbox.decode(encoded)
+        val target=checkNotNull(ray.trace(checkStage.x,checkStage.y,0.0,-1.0,1.0,checkStage::tile).build)
+        check(checkStage.placeWithResult(target.x,target.y,tile)===com.shamelessabyss.vesperwake.core.PlacementResult.Placed)
+        val second=checkNotNull(ray.trace(checkStage.x,checkStage.y,0.0,-1.0,1.0,checkStage::tile).build)
+        check(checkStage.placeWithResult(second.x,second.y,tile)==
+            com.shamelessabyss.vesperwake.core.PlacementResult.Rejected(com.shamelessabyss.vesperwake.core.PlacementStatus.NO_STOCK))
+        val file=File(folder,slot.basename)
+        java.nio.channels.FileChannel.open(file.toPath(),java.nio.file.StandardOpenOption.CREATE_NEW,
+            java.nio.file.StandardOpenOption.WRITE).use { channel ->
+            val data=java.nio.ByteBuffer.wrap(encoded)
+            while(data.hasRemaining()) check(channel.write(data)>0)
+            channel.force(true)
+        }
+        check(decoded(slot.basename)?.world?.count(tile)==1)
+        check(prefs.edit().putString("active",slot.name).commit())
+    }
+
+    private fun verifyBuildTarget(commit:Boolean=false) {
+        if(commit) seedBuildCommitMoss()
+        val initialStock=if(commit) 1 else 0
+        launch(); button("Jump"); waitForStableDock()
+        val field=descriptiveView("Vesperwake world")
+        val proof=java.util.concurrent.atomic.AtomicReference<DrawnBuildPreview>()
+        runOnMainSync { field.setTag(R.id.vesper_build_target_proof,proof) }
+        try {
+            val cell=descriptiveView("Moss, $initialStock available")
+            val where=IntArray(2)
+            runOnMainSync {
+                check(cell.isShown && cell.isAttachedToWindow)
+                cell.getLocationOnScreen(where)
+                where[0]+=cell.width/2; where[1]+=cell.height/2
+            }
+            pointTap(PointF(where[0].toFloat(),where[1].toFloat()))
+            descriptiveView("Moss, $initialStock available, selected")
+            fun awaitDraw(label:String,passes:(DrawnBuildPreview)->Boolean):DrawnBuildPreview {
+                repeat(72) {
+                    proof.get()?.let { if(passes(it)) return it }
+                    SystemClock.sleep(65L)
+                }
+                error("No rendered build witness for $label; last=${proof.get()}")
+            }
+            val moss=com.shamelessabyss.vesperwake.core.Tile.MOSS
+            val empty=com.shamelessabyss.vesperwake.core.PlacementStatus.NO_STOCK
+            val noStockHint="Moss · none carried"
+            fun mossIdle(w:DrawnBuildPreview,stock:Int)=w.material==moss && w.stock==stock &&
+                w.x==null && w.y==null && w.status==null && w.committedTick==null &&
+                w.hint==if(stock==0) noStockHint else "Aim to place moss"
+            val idle=awaitDraw("selected Moss, no target before Aim"){mossIdle(it,initialStock)}
+            waitForStableDock()
+            val rect=fieldRect()
+            val tray=descriptiveView("Vesperwake inventory hotbar")
+            val trayTop=IntArray(2); runOnMainSync { tray.getLocationOnScreen(trayTop) }
+            val x=rect.left+rect.width()*.78f
+            val y=minOf(rect.top+rect.height()*.83f,trayTop[1]-24f)
+            check(y>=rect.top+rect.height()*.63f)
+            var lastAim=idle
+            TouchSession { uiAutomation.injectInputEvent(it,true) }.use { fingers ->
+                fingers.down(5,x,y)
+                fingers.move(5 to (if(commit) x to (y-rect.height()*.15f) else (x+rect.width()*.16f) to y))
+                witnessThumb(false,true,AtomicBoolean(false))
+                lastAim=awaitDraw("aimed Moss resolved against worker stock, with no receipt from preview") {
+                    it.material==moss && it.tick>idle.tick && it.x!=null && it.y!=null &&
+                        it.stock==initialStock && it.committedTick==null &&
+                        if(commit) it.status==com.shamelessabyss.vesperwake.core.PlacementStatus.READY
+                        else it.status==empty && it.hint==noStockHint
+                }
+                if(commit) {
+                    fun pressUse() {
+                        val use=target("Use")
+                        check(use.isVisibleToUser && use.isEnabled && use.text.toString().equals("Use",ignoreCase=true) &&
+                            use.performAction(AccessibilityNodeInfo.ACTION_CLICK)) { "Native Use action unavailable" }
+                    }
+                    pressUse()
+                    val accepted=awaitDraw("deliberate Use succeeded, spent exactly one earned Moss") {
+                        it.stock==0 && it.committed==true && it.committedStatus==null &&
+                            it.committedTick!=null && it.committedCaption=="Placed Moss"
+                    }
+                    val expiry=checkNotNull(accepted.committedTick)+120L
+                    awaitDraw("receipt expired while Aim remained an unpaid preview") {
+                        it.tick>=expiry && it.stock==0 && it.status==empty && it.committedTick==null
+                    }
+                    pressUse()
+                    val refused=awaitDraw("second deliberate Use was authoritatively denied for no Moss") {
+                        it.stock==0 && it.committed==false && it.committedStatus==empty &&
+                            it.committedTick!=null && it.committedCaption=="No Moss carried"
+                    }
+                    lastAim=refused
+                    capture("genesis-build-commit-moss-refused.png")
+                } else capture("genesis-build-target-moss-no-stock.png")
+                // Dispatch the actual Info button's native accessibility action; a second raw
+                // DOWN would not belong to the existing single-finger MotionEvent stream.
+                val info=target("Info")
+                check(info.isVisibleToUser && info.isEnabled &&
+                    info.performAction(AccessibilityNodeInfo.ACTION_CLICK)) { "Info action unavailable while aiming" }
+                target("Field diagnostics")
+                awaitDraw("dialog immediately suppressed the aimed reticle and receipt"){mossIdle(it,0)}
+                fingers.up(5)
+            }
+            dismissDialog("Field diagnostics","Jump")
+            awaitDraw("fresh gameplay frame had no stale reticle or receipt") {
+                it.tick>lastAim.tick && mossIdle(it,0)
+            }
+            descriptiveView("Moss, 0 available, selected")
+            requireRendered("modal cancelled Aim, did not Use") { it[6]==0.0 && it[7]==0.0 && it[8]==0.0 }
+            checkpoint(if(commit) "real-build-use-displayed-accepted-expired-and-refused-receipts"
+                else "real-moss-aim-resolved-no-stock-and-menu-removed-the-build-reticle")
+        } finally {
+            runOnMainSync { field.setTag(R.id.vesper_build_target_proof,null) }
+        }
+    }
+
+    /** Earns setup stock through real core mining, then performs one native construction. */
+    private fun verifySwitchbackWorld() {
+        val slot=com.shamelessabyss.vesperwake.core.WorldSlot.TWO
+        val prefs=targetContext.getSharedPreferences("vesper_worlds_v1",Context.MODE_PRIVATE)
+        val folder=targetContext.filesDir
+        check(BuildConfig.DEBUG && !prefs.contains("active") &&
+            ControlStore(targetContext).read()==com.shamelessabyss.vesperwake.core.ControlProfile() &&
+            checkNotNull(folder.list()).none { name ->
+                com.shamelessabyss.vesperwake.core.WorldSlot.entries.any { name.startsWith(it.basename) }
+            }) { "Switchback smoke needs fresh disposable debug app data" }
+        val tile=com.shamelessabyss.vesperwake.core.Tile.STONE
+        val moss=com.shamelessabyss.vesperwake.core.Tile.MOSS
+        val ray=com.shamelessabyss.vesperwake.core.ToolRay
+        val stage=Sandbox.begin(-117)
+        repeat(40) { stage.tick() }
+        fun earn(x:Int,y:Int,vertical:Boolean=false) {
+            val elapsed=stage.requiredMiningTicks(stage.tile(x,y))
+            check(elapsed>0)
+            repeat(elapsed) { i ->
+                stage.tick()
+                val dx=if(vertical) 0.0 else x+.5-stage.x
+                val dy=if(vertical) 1.0 else y+.5-stage.y
+                check(ray.trace(stage.x,stage.y,dx,dy,1.0,stage::tile).mine==com.shamelessabyss.vesperwake.core.ToolRay.Cell(x,y))
+                check(stage.workMine(x,y)==if(i+1==elapsed) com.shamelessabyss.vesperwake.core.MineResult.MINED
+                    else com.shamelessabyss.vesperwake.core.MineResult.WORKING)
+            }
+        }
+        for(y in 9..16) { earn(3,y,true); repeat(45) { stage.tick() } }
+        earn(1,21)
+        check(stage.x==3.5 && stage.clockTicks==481L && stage.count(tile)==4 && stage.count(moss)==1)
+        check(stage.switchbackCheck(2,21,-1)==com.shamelessabyss.vesperwake.core.SwitchbackStatus.READY)
+        check(ray.trace(stage.x,stage.y,-1.0,.7,.7,stage::tile).build==com.shamelessabyss.vesperwake.core.ToolRay.Cell(2,21))
+        val cells=setOf(2 to 21,1 to 21,1 to 20)
+        fun journal(bytes:ByteArray):Set<Triple<Int,Int,Int>> {
+            val count=java.nio.ByteBuffer.wrap(bytes).getInt(57)
+            check(count in 0..Sandbox.MAX_EDITS)
+            return craftEditJournal(bytes,count).toSet().also { check(it.size==count) }
+        }
+        val before=stage.encode()
+        val baseline=journal(before)
+        check(baseline.any { it.first==1 && it.second==21 }) // natural stone was actually mined
+        val expected=baseline.filterNot { (x,y,_) -> (x to y) in cells }.toMutableSet()
+        expected.add(Triple(2,21,tile.ordinal)); expected.add(Triple(1,20,tile.ordinal))
+        check(expected.size==baseline.size+1)
+        java.nio.file.Files.write(File(folder,slot.basename).toPath(),before,java.nio.file.StandardOpenOption.CREATE_NEW)
+        check(prefs.edit().putString("active",slot.name).commit())
+        runOnMainSync { verifySwitchbackCanvas() }
+        launch(); button("Jump"); waitForStableDock()
+        val world=descriptiveView("Vesperwake world")
+        val proof=java.util.concurrent.atomic.AtomicReference<DrawnSwitchbackProof>()
+        runOnMainSync { world.setTag(R.id.vesper_switchback_proof,proof) }
+        val footprint=com.shamelessabyss.vesperwake.core.SwitchbackPreviewLease.Footprint(2,21,-1)
+        fun draw(why:String,passes:(DrawnSwitchbackProof)->Boolean):DrawnSwitchbackProof {
+            val limit=SystemClock.uptimeMillis()+8_000L
+            while(SystemClock.uptimeMillis()<limit) {
+                proof.get()?.let { if(passes(it)) return it }
+                SystemClock.sleep(50L)
+            }
+            error("No switchback draw witness for $why: ${proof.get()}")
+        }
+        fun use() {
+            val node=target("Use")
+            check(node.packageName?.toString()==targetContext.packageName &&
+                node.isVisibleToUser && node.isEnabled && node.isClickable &&
+                node.text?.toString().equals("Use",ignoreCase=true) &&
+                node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) { "Native Use action unavailable" }
+        }
+        fun chooseFieldwork() {
+            touch("Craft"); target("Fieldwork")
+            val rowLabel="Switchback Step: 3 Stone · two treads"
+            var chosen=false
+            for(attempt in 0 until 12) {
+                val row=find(rowLabel)
+                if(row!=null) {
+                    check(row.isEnabled && row.isClickable && row.text?.toString()==rowLabel &&
+                        row.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                    chosen=true
+                    break
+                }
+                val root=uiAutomation.rootInActiveWindow
+                if(root?.packageName?.toString()==targetContext.packageName) {
+                    val nodes=ArrayDeque<AccessibilityNodeInfo>(); nodes.add(root)
+                    var seen=0
+                    while(nodes.isNotEmpty() && seen++<384) {
+                        val node=nodes.removeFirst()
+                        if(node.isVisibleToUser && node.isScrollable &&
+                            node.className?.toString()==android.widget.ListView::class.java.name &&
+                            node.actionList.any { it.id==AccessibilityNodeInfo.ACTION_SCROLL_FORWARD }) {
+                            check(node.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD))
+                            break
+                        }
+                        for(i in 0 until node.childCount.coerceAtMost(48)) node.getChild(i)?.let{nodes.add(it)}
+                    }
+                }
+                SystemClock.sleep(110L)
+            }
+            check(chosen) { "No visible enabled Switchback Fieldwork row" }
+            button("Jump"); waitForStableDock()
+        }
+        fun aim(fingers:TouchSession) {
+            val r=fieldRect()
+            val tray=descriptiveView("Vesperwake inventory hotbar")
+            val pos=IntArray(2)
+            runOnMainSync { tray.getLocationOnScreen(pos) }
+            val free=(pos[1]-r.top).coerceIn(1,r.height()).toFloat()
+            val density=world.resources.displayMetrics.density
+            val radius=minOf(53f*density,r.width()*.14f,free*.17f)
+            val x=r.left+r.width()*.80f
+            val y=r.top+free*.74f
+            val dx=-.56f*radius
+            val dy=-.70f*dx
+            check(free>=144f*density && y+dy<pos[1] && x+dx>r.left)
+            fingers.down(5,x,y)
+            fingers.move(5 to ((x+dx) to (y+dy)))
+            witnessThumb(false,true,java.util.concurrent.atomic.AtomicBoolean(false))
+        }
+        fun readyAfter(tick:Long)=draw("full ready three-cell preview, without spending") {
+            it.tick>tick && it.armed && it.drawn==footprint && it.stone==4 && it.accepted==null
+        }
+        try {
+            chooseFieldwork()
+            val inert=draw("explicit arming without aim") {
+                it.armed && it.drawn==null && it.stone==4 && it.accepted==null
+            }
+            use()
+            val unpaid=draw("Use without a drawn footprint retained stock and arm") {
+                it.tick>=inert.tick+2 && it.armed && it.drawn==null && it.stone==4 && it.accepted==null
+            }
+            checkpoint("switchback-native-no-preview-use-inert")
+            val canceled=TouchSession { uiAutomation.injectInputEvent(it,true) }.use { fingers ->
+                aim(fingers)
+                // No UP is sent. TouchSession's finally emits a real touchscreen ACTION_CANCEL.
+                readyAfter(unpaid.tick)
+            }
+            val disarmed=draw("native Cancel removed arm and exact draw stamp without spending") {
+                it.tick>canceled.tick && !it.armed && it.drawn==null && it.stone==4 && it.accepted==null
+            }
+            witnessThumb(false,false,java.util.concurrent.atomic.AtomicBoolean(false))
+            checkpoint("switchback-native-action-cancel-cleared-ready-preview")
+            chooseFieldwork()
+            val receipt=TouchSession { uiAutomation.injectInputEvent(it,true) }.use { fingers ->
+                aim(fingers)
+                val shown=readyAfter(disarmed.tick)
+                use()
+                val accepted=draw("one native Use committed exact drawn footprint") {
+                    it.accepted==footprint && (it.acceptedTick ?: -1L)>=shown.tick && it.stone==1
+                }
+                fingers.up(5)
+                accepted
+            }
+            checkpoint("switchback-native-drawn-exact-three-stone-commit")
+            descriptiveView("Stone, 1 available")
+            if(switchbackEvidence) {
+                fun settledScene() {
+                    runOnMainSync {
+                        check(world.isAttachedToWindow && world.isShown && world.hasWindowFocus() &&
+                            resumed is MainActivity && world.getTag(R.id.vesper_switchback_proof)===proof)
+                        val current=checkNotNull(proof.get())
+                        check(current.accepted==footprint && current.acceptedTick==receipt.acceptedTick &&
+                            current.stone==1 && !current.armed && current.drawn==null)
+                    }
+                }
+                settledScene()
+                capture("genesis-switchback-world.png")
+                settledScene()
+                checkpoint("switchback-native-committed-scene-captured")
+            }
+            runOnMainSync { check(checkNotNull(resumed).moveTaskToBack(true)) }
+            val saved=awaitSlot(slot.basename,"Switchback pause save, exact paid footprint") {
+                it.seed==stage.seed && it.clockTicks>=checkNotNull(receipt.acceptedTick) &&
+                    it.count(tile)==1 && it.count(moss)==1 && cells.all { (x,y)->it.tile(x,y)==tile }
+            }
+            check(journal(saved.bytes)==expected) { "Switchback did not preserve the exact unrelated terrain journal" }
+            checkpoint("switchback-native-canonical-save-readback")
+        } finally {
+            runOnMainSync { world.setTag(R.id.vesper_switchback_proof,null) }
+        }
+    }
+
+    private fun verifyHeldBuildTouch() {
+        val slot=com.shamelessabyss.vesperwake.core.WorldSlot.TWO
+        val prefs=targetContext.getSharedPreferences("vesper_worlds_v1",Context.MODE_PRIVATE)
+        val tools=ControlStore(targetContext)
+        check(BuildConfig.DEBUG && !prefs.contains("active") && !tools.read().holdBuildAim &&
+            checkNotNull(targetContext.filesDir.list()).none { file ->
+                com.shamelessabyss.vesperwake.core.WorldSlot.entries.any { file.startsWith(it.basename) }
+            }) { "Held-build smoke needs fresh disposable app data" }
+        val earth=com.shamelessabyss.vesperwake.core.Tile.EARTH
+        val stage=Sandbox.begin(8L)
+        val ray=com.shamelessabyss.vesperwake.core.ToolRay
+        repeat(20){stage.tick()}
+        fun mineDown(tile:com.shamelessabyss.vesperwake.core.Tile) {
+            val hit=checkNotNull(ray.trace(stage.x,stage.y,0.0,1.0,1.0,stage::tile).mine)
+            check(stage.tile(hit.x,hit.y)==tile)
+            repeat(stage.requiredMiningTicks(tile)) { i ->
+                val expected=if(i+1==stage.requiredMiningTicks(tile)) com.shamelessabyss.vesperwake.core.MineResult.MINED
+                    else com.shamelessabyss.vesperwake.core.MineResult.WORKING
+                check(stage.workMine(hit.x,hit.y)==expected)
+                stage.tick()
+            }
+            repeat(20){stage.tick()}
+        }
+        mineDown(com.shamelessabyss.vesperwake.core.Tile.MOSS)
+        repeat(2){mineDown(earth)}
+        val witness=checkNotNull(ray.trace(stage.x,stage.y,0.0,-1.0,.8,stage::tile).build)
+        check(stage.count(earth)==2 && stage.placementCheck(witness.x,witness.y,earth)==
+            com.shamelessabyss.vesperwake.core.PlacementStatus.READY)
+        val save=File(targetContext.filesDir,slot.basename)
+        java.nio.file.Files.write(save.toPath(),stage.encode(),java.nio.file.StandardOpenOption.CREATE_NEW)
+        check(prefs.edit().putString("active",slot.name).commit())
+        tools.write(tools.read().copy(holdBuildAim=true))
+        launch(); button("Jump"); waitForStableDock()
+        explorationViewport("begin")
+        touch("Tool") // The ordinary tap must still cycle Mine to Earth with opt-in enabled.
+        descriptiveView("Earth, 2 available, selected")
+        val field=descriptiveView("Vesperwake world")
+        val proof=java.util.concurrent.atomic.AtomicReference<DrawnBuildPreview>()
+        runOnMainSync { field.setTag(R.id.vesper_build_target_proof,proof) }
+        try {
+            fun rendered(label:String,passes:(DrawnBuildPreview)->Boolean):DrawnBuildPreview {
+                repeat(60) {
+                    proof.get()?.let { if(passes(it)) return it }
+                    SystemClock.sleep(42)
+                }
+                error("No held-build renderer witness for $label: ${proof.get()}")
+            }
+            val rect=fieldRect()
+            val tray=descriptiveView("Vesperwake inventory hotbar")
+            val trayTop=IntArray(2); runOnMainSync { tray.getLocationOnScreen(trayTop) }
+            val x=rect.left+rect.width()*.78f
+            val y=minOf(rect.top+rect.height()*.83f,trayTop[1]-24f)
+            check(y>=rect.top+rect.height()*.63f)
+            val tool=button("Tool")
+            var aimed:DrawnBuildPreview?=null
+            TouchSession { uiAutomation.injectInputEvent(it,true) }.use { fingers ->
+                fingers.down(5,x,y)
+                fingers.move(5 to (x to (y-rect.height()*.16f)))
+                aimed=rendered("right-thumb ready, no placement") {
+                    it.material==earth && it.stock==2 && it.x!=null && it.y!=null &&
+                        it.status==com.shamelessabyss.vesperwake.core.PlacementStatus.READY && it.committedTick==null
+                }
+                fingers.down(7,tool.x,tool.y)
+                SystemClock.sleep(android.view.ViewConfiguration.getLongPressTimeout().toLong()+160L)
+                fingers.up(7)
+                fingers.up(5)
+            }
+            val latch=checkNotNull(aimed)
+            requireRendered("live aim released while held reticle remains") { it[7]==0.0 && it[4]>latch.tick }
+            rendered("same target, no EARTH spent by long-press") {
+                it.tick>latch.tick && it.material==earth && it.x==latch.x && it.y==latch.y && it.stock==2 &&
+                    it.status==com.shamelessabyss.vesperwake.core.PlacementStatus.READY && it.committedTick==null
+            }
+            dialogAction("Use")
+            rendered("one explicit use placed Earth") {
+                it.material==earth && it.stock==1 && it.committed==true && it.committedCaption=="Placed Earth"
+            }
+            dialogAction("Use") // With no new aim, a second Use must not change the world.
+            touch("Survey"); target("A Light to Come Back To")
+            dismissDialog("A Light to Come Back To","Jump")
+            requireRendered("held build left normal input neutral after modal") { it[6]==0.0 && it[7]==0.0 && it[8]==0.0 }
+            val old=checkNotNull(resumed)
+            runOnMainSync { old.recreate() }
+            val until=SystemClock.uptimeMillis()+8_000L
+            while((resumed==null || resumed===old) && SystemClock.uptimeMillis()<until) SystemClock.sleep(50)
+            check(resumed!=null && resumed!==old) { "Build hold test activity did not recreate" }
+            val cx=checkNotNull(latch.x); val cy=checkNotNull(latch.y)
+            awaitSlot(slot.basename,"verified actual held placement, no second spend") {
+                it.count(earth)==1 && it.tile(cx,cy)==earth
+            }
+            descriptiveView("Earth, 1 available")
+            explorationViewport("end")
+            checkpoint("real-split-touch-tool-long-press-once-held-build-exact-placed-tile")
+        } finally { runOnMainSync { field.setTag(R.id.vesper_build_target_proof,null) } }
+    }
+
+    private fun verifyScaffoldCheck() {
+        val slot=com.shamelessabyss.vesperwake.core.WorldSlot.TWO
+        val prefs=targetContext.getSharedPreferences("vesper_worlds_v1",Context.MODE_PRIVATE)
+        val folder=targetContext.filesDir
+        check(BuildConfig.DEBUG && !prefs.contains("active") && checkNotNull(folder.list()).none { f ->
+            com.shamelessabyss.vesperwake.core.WorldSlot.entries.any { f.startsWith(it.basename) }
+        }) { "Scaffold verification requires fresh disposable app data" }
+        val world=Sandbox.begin(com.shamelessabyss.vesperwake.core.FirstLightRoute.SEED)
+        val ray=com.shamelessabyss.vesperwake.core.ToolRay
+        val earth=com.shamelessabyss.vesperwake.core.Tile.EARTH
+        repeat(9) { world.tick(com.shamelessabyss.vesperwake.core.Input(1)) }
+        val x=kotlin.math.floor(world.x).toInt()
+        check(x==-2)
+        for(row in 8..12) {
+            val expected=if(row==8) com.shamelessabyss.vesperwake.core.Tile.MOSS else earth
+            check(world.tile(x,row)==expected)
+            val work=world.requiredMiningTicks(expected)
+            repeat(work) { i ->
+                world.tick()
+                check(ray.trace(world.x,world.y,0.0,1.0,1.0,world::tile).mine==com.shamelessabyss.vesperwake.core.ToolRay.Cell(x,row))
+                check(world.workMine(x,row)==if(i==work-1) com.shamelessabyss.vesperwake.core.MineResult.MINED
+                    else com.shamelessabyss.vesperwake.core.MineResult.WORKING)
+            }
+        }
+        repeat(32) { world.tick() }
+        check(world.craft(com.shamelessabyss.vesperwake.core.Recipe.PRESS_STONE))
+        check(world.count(earth)==2)
+        val bytes=world.encode()
+        check(com.shamelessabyss.vesperwake.core.FirstLightScaffold.sample(world,earth).observation==
+            com.shamelessabyss.vesperwake.core.FirstLightScaffold.Observation.ONE_STEP_WITNESS)
+        check(world.encode().contentEquals(bytes))
+        java.nio.channels.FileChannel.open(File(folder,slot.basename).toPath(),java.nio.file.StandardOpenOption.CREATE_NEW,
+            java.nio.file.StandardOpenOption.WRITE).use { channel ->
+            val data=java.nio.ByteBuffer.wrap(bytes)
+            while(data.hasRemaining()) check(channel.write(data)>0)
+            channel.force(true)
+        }
+        check(prefs.edit().putString("active",slot.name).commit())
+        val clock=java.util.concurrent.atomic.AtomicReference<MenuClockObservation>()
+        MenuClockProbe.attach(clock)
+        try {
+            launch(); button("Jump"); waitForStableDock()
+            val held=descriptiveView("Earth, 2 available")
+            val xy=IntArray(2)
+            runOnMainSync { held.getLocationOnScreen(xy); xy[0]+=held.width/2;xy[1]+=held.height/2 }
+            pointTap(PointF(xy[0].toFloat(),xy[1].toFloat()))
+            descriptiveView("Earth, 2 available, selected")
+            touch("Info"); target("Field diagnostics")
+            val until=SystemClock.uptimeMillis()+4_000L
+            while(clock.get()?.paused!=true && SystemClock.uptimeMillis()<until) SystemClock.sleep(35L)
+            val hold=checkNotNull(clock.get()); check(hold.paused)
+            dialogAction("Journal"); target("Field journal")
+            dialogAction(SCAFFOLD_JOURNAL_ROW)
+            target("One support placement was possible")
+            target("Measured at world tick ${hold.tick}.")
+            target("No blocks spent. Not a route or a safe-landing promise.")
+            check(clock.get()?.let {it.paused && it.tick==hold.tick && it.modalRevision==hold.modalRevision}==true)
+            dialogAction("Return to journal"); target("Field journal")
+            check(clock.get()?.let {it.paused && it.tick==hold.tick && it.modalRevision==hold.modalRevision}==true)
+            dismissDialog("Field journal","Jump")
+            descriptiveView("Earth, 2 available, selected")
+            requireRendered("scaffold check kept native controls neutral") { it[6]==0.0 && it[7]==0.0 && it[8]==0.0 }
+            checkpoint("native-seed-six-scaffold-measured-one-step-without-spending-or-advancing-clock")
+        } finally { MenuClockProbe.detach(clock) }
+    }
+
+    private fun verifyFirstFieldShift() {
+        val proof=java.util.concurrent.atomic.AtomicReference<MenuClockObservation>()
+        MenuClockProbe.attach(proof)
+        try {
+            launch(); button("Jump"); waitForStableDock()
+            fun clock(label:String,test:(MenuClockObservation)->Boolean):MenuClockObservation {
+                repeat(70) {
+                    proof.get()?.let { if(test(it)) return it }
+                    SystemClock.sleep(70L)
+                }
+                error("No world clock for $label: ${proof.get()}")
+            }
+            val pack=com.shamelessabyss.vesperwake.core.BackpackCatalog.fromStock(
+                earth=0,moss=0,stone=0,lumen=0,ownsMossboundPick=false)
+            fun checkGuide(mode:com.shamelessabyss.vesperwake.core.Tile,
+                           step:com.shamelessabyss.vesperwake.core.FirstShiftGuide.Step) {
+                val expected=com.shamelessabyss.vesperwake.core.FirstShiftGuide.read(pack,mode,false)
+                check(expected.step==step)
+                val before=clock("running field"){!it.paused && it.tick>=6L}
+                touch("Info"); target("Field diagnostics")
+                val frozen=clock("Info owns the world"){it.paused && it.modalRevision>before.modalRevision}
+                dialogAction("Journal"); target("Field journal")
+                dialogAction("First field shift")
+                target(expected.title)
+                target("Pack: Earth 0 · Stone 0 · Moss 0 · Lumen 0")
+                target(expected.actionHint)
+                target("Optional guidance. Explore in any order.")
+                val held=checkNotNull(proof.get())
+                check(held.paused && held.modalRevision==frozen.modalRevision && held.tick==frozen.tick)
+                val destination=when(step) {
+                    com.shamelessabyss.vesperwake.core.FirstShiftGuide.Step.GATHER_EARTH -> {
+                        for(label in listOf("Open Field Pack","Open Survey","Open Workshop")) check(find(label)==null)
+                        dialogAction("Return to journal"); target("Field journal")
+                        "Field journal"
+                    }
+                    com.shamelessabyss.vesperwake.core.FirstShiftGuide.Step.SELECT_MINE -> {
+                        check(find("Open Survey")==null && find("Open Workshop")==null)
+                        dialogAction("Open Field Pack")
+                        target("Survey stock"); target("No materials carried"); target("Equip from pack")
+                        "Field Pack"
+                    }
+                    else->error("Unexpected starter fixture step $step")
+                }
+                val returned=checkNotNull(proof.get())
+                check(returned.paused && returned.modalRevision==frozen.modalRevision && returned.tick==frozen.tick)
+                dismissDialog(destination,"Jump")
+                val after=clock("resumed after closing the destination panel") {
+                    !it.paused && it.modalRevision>frozen.modalRevision && it.firstResumeAfter>=0L
+                }
+                check(after.firstResumeBefore==frozen.tick && after.firstResumeAfter==frozen.tick+1L)
+            }
+            checkGuide(com.shamelessabyss.vesperwake.core.Tile.AIR,
+                com.shamelessabyss.vesperwake.core.FirstShiftGuide.Step.GATHER_EARTH)
+            waitForStableDock()
+            val moss=descriptiveView("Moss, 0 available")
+            val center=IntArray(2)
+            runOnMainSync {
+                moss.getLocationOnScreen(center)
+                center[0]+=moss.width/2; center[1]+=moss.height/2
+            }
+            pointTap(PointF(center[0].toFloat(),center[1].toFloat()))
+            descriptiveView("Moss, 0 available, selected")
+            val selectedAt=checkNotNull(proof.get()).tick
+            clock("worker published selected Moss mode"){!it.paused && it.tick>selectedAt+1L}
+            checkGuide(com.shamelessabyss.vesperwake.core.Tile.MOSS,
+                com.shamelessabyss.vesperwake.core.FirstShiftGuide.Step.SELECT_MINE)
+            descriptiveView("Moss, 0 available, selected")
+            requireRendered("guide left gameplay controls neutral"){it[6]==0.0 && it[7]==0.0 && it[8]==0.0}
+            checkpoint("optional-first-field-shift-routed-to-pack-without-equipping-or-releasing-modal")
+        } finally { MenuClockProbe.detach(proof) }
+    }
+
+    private fun verifySpaceActivatesFocusedTool() {
+        val game=checkNotNull(resumed)
+        // Mine mode selects no material cell (the optional owned Pick is separate).
+        val materials=listOf("Earth,","Moss,","Stone,","Lumen,").map(::descriptiveView)
+        var tool:Button?=null
+        var changedTool=false
+        var touchMode=true
+        runOnMainSync { touchMode=game.window.decorView.isInTouchMode }
+        setInTouchMode(false)
+        val downAt=SystemClock.uptimeMillis()
+        fun packet(code:Int,action:Int)=KeyEvent(downAt,SystemClock.uptimeMillis(),action,code,0,0,
+            KeyCharacterMap.VIRTUAL_KEYBOARD,0,0,InputDevice.SOURCE_KEYBOARD)
+        try {
+            runOnMainSync {
+                check(game.hasWindowFocus())
+                check(materials.all { it.isShown && !it.isSelected }) { "Space proof must begin in Mine mode" }
+                fun findTool(view:View):Button? {
+                    if(view is Button && view.text.toString()=="Tool" && view.isShown) return view
+                    if(view is ViewGroup) for(i in 0 until view.childCount) findTool(view.getChildAt(i))?.let { return it }
+                    return null
+                }
+                val control=checkNotNull(findTool(game.window.decorView))
+                tool=control
+                check(control.requestFocus() && game.currentFocus===control)
+                check(game.dispatchKeyEvent(packet(KeyEvent.KEYCODE_D,KeyEvent.ACTION_DOWN)))
+                check(game.dispatchKeyEvent(packet(KeyEvent.KEYCODE_SPACE,KeyEvent.ACTION_DOWN)))
+                check(game.dispatchKeyEvent(packet(KeyEvent.KEYCODE_SPACE,KeyEvent.ACTION_UP)))
+                check(game.dispatchKeyEvent(packet(KeyEvent.KEYCODE_D,KeyEvent.ACTION_UP)))
+            }
+            descriptiveView("Earth, 0 available, selected")
+            changedTool=true
+        } finally {
+            runOnMainSync {
+                game.dispatchKeyEvent(packet(KeyEvent.KEYCODE_D,KeyEvent.ACTION_UP))
+                // This optional fresh-data scenario began in Mine mode.
+                if(changedTool) tool?.let { control -> repeat(3) { control.performClick() } }
+            }
+            setInTouchMode(touchMode)
+        }
+    }
+
+    private fun verifyHiddenFoldPaneRejectsFreshKeys() {
+        val game=checkNotNull(resumed)
+        val surface=descriptiveView("Vesperwake world")
+        val pane=surface.parent as View
+        val started=SystemClock.uptimeMillis()
+        fun key(code:Int,action:Int)=KeyEvent(started,SystemClock.uptimeMillis(),action,code,0,0,
+            KeyCharacterMap.VIRTUAL_KEYBOARD,0,0,InputDevice.SOURCE_KEYBOARD)
+        runOnMainSync {
+            check(game.hasWindowFocus() && surface.isShown && pane.visibility==View.VISIBLE)
+            try {
+                // Same actual parent visibility set by FoldLayout when there is no safe pane.
+                // Synthetic visibility, not a physical hinge/posture event.
+                pane.visibility=View.INVISIBLE
+                check(game.hasWindowFocus() && !surface.isShown)
+                for(code in listOf(KeyEvent.KEYCODE_D,KeyEvent.KEYCODE_E)) {
+                    check(!game.dispatchKeyEvent(key(code,KeyEvent.ACTION_DOWN))) { "Hidden field captured key $code" }
+                    check(!game.dispatchKeyEvent(key(code,KeyEvent.ACTION_UP)))
+                }
+            } finally { pane.visibility=View.VISIBLE }
+            check(surface.isShown && game.hasWindowFocus())
+            check(game.dispatchKeyEvent(key(KeyEvent.KEYCODE_D,KeyEvent.ACTION_DOWN)))
+            check(game.dispatchKeyEvent(key(KeyEvent.KEYCODE_D,KeyEvent.ACTION_UP)))
+        }
+        checkpoint("native-key-dispatch-ignores-hidden-play-pane-and-resumes-when-visible")
+    }
+
+    private fun verifyViewportClockWithModal() {
+        val game=checkNotNull(resumed as? MainActivity)
+        val view=java.util.concurrent.atomic.AtomicReference<ViewportClockProbe.Pulse>()
+        val menu=java.util.concurrent.atomic.AtomicReference<MenuClockObservation>()
+        ViewportClockProbe.attach(view)
+        fun await(test:(ViewportClockProbe.Pulse)->Boolean):ViewportClockProbe.Pulse {
+            repeat(60) {
+                view.get()?.takeIf(test)?.let { return it }
+                SystemClock.sleep(50L)
+            }
+            error("No matching viewport pulse: ${view.get()}")
+        }
+        try {
+            MenuClockProbe.attach(menu)
+            val visibleBefore=await { it.playable && !it.modal }
+            await { it.playable && !it.modal && it.tick>visibleBefore.tick }
+            runOnMainSync { game.viewportGateForDebug(false) }
+            val hiddenWithoutMenu=await { !it.playable && !it.modal && it.revision>visibleBefore.revision }
+            val afterHidden=await { !it.playable && !it.modal && it.number>=hiddenWithoutMenu.number+2 }
+            check(afterHidden.revision==hiddenWithoutMenu.revision && afterHidden.tick==hiddenWithoutMenu.tick)
+            runOnMainSync { game.viewportGateForDebug(true) }
+            val firstVisible=await {
+                it.playable && !it.modal && it.revision>hiddenWithoutMenu.revision && it.firstVisibleBefore>=0L
+            }
+            check(firstVisible.firstVisibleBefore==hiddenWithoutMenu.tick &&
+                firstVisible.firstVisibleAfter==hiddenWithoutMenu.tick+1)
+            touch("Info"); target("Field diagnostics")
+            val opening=await { it.playable && it.modal }
+            runOnMainSync { game.viewportGateForDebug(false) }
+            val hidden=await { !it.playable && it.modal && it.revision>opening.revision }
+            val later=await { !it.playable && it.modal && it.number>=hidden.number+2 }
+            check(later.revision==hidden.revision && later.tick==hidden.tick && hidden.tick==opening.tick)
+            runOnMainSync { game.viewportGateForDebug(true) }
+            val stillPaused=await { it.playable && it.modal && it.revision>hidden.revision }
+            check(stillPaused.tick==hidden.tick)
+            dismissDialog("Field diagnostics","Jump")
+            await { it.playable && !it.modal && it.tick>stillPaused.tick }
+            val resumed=checkNotNull(menu.get())
+            check(resumed.firstResumeBefore==stillPaused.tick && resumed.firstResumeAfter==stillPaused.tick+1)
+            checkpoint("viewport-worker-frozen-on-hidden-pulses-and-open-modal-resumed-one-tick")
+        } finally {
+            runOnMainSync { game.viewportGateForDebug(true) }
+            ViewportClockProbe.detach(view); MenuClockProbe.detach(menu)
+        }
+    }
+
+    private fun verifyKeyLeaseAfterMenu() {
+        runOnMainSync { verifyTouchRoomNativeProof() }
+        launch(); button("Jump"); waitForStableDock()
+        verifyHiddenFoldPaneRejectsFreshKeys()
+        verifyViewportClockWithModal()
+        runOnMainSync { verifyExternalRepeatEvents(checkNotNull(resumed)) }
+        verifySpaceActivatesFocusedTool()
+        val downAt=SystemClock.uptimeMillis()
+        fun key(code:Int,action:Int,repeat:Int=0) {
+            val e=KeyEvent(downAt,SystemClock.uptimeMillis(),action,code,repeat,0,
+                KeyCharacterMap.VIRTUAL_KEYBOARD,0,0,InputDevice.SOURCE_KEYBOARD)
+            check(uiAutomation.injectInputEvent(e,true)) { "Native keyboard event was refused: $code/$action/$repeat" }
+        }
+        val move=KeyEvent.KEYCODE_D
+        val aim=KeyEvent.KEYCODE_J
+        val use=KeyEvent.KEYCODE_E
+        try {
+            key(move,KeyEvent.ACTION_DOWN); key(aim,KeyEvent.ACTION_DOWN)
+            requireRendered("fresh key presses own movement and aim") {it[6]>0.0 && it[7]==1.0}
+            touch("Info"); target("Field diagnostics")
+            dismissDialog("Field diagnostics","Jump")
+            val neutral=requireRendered("menu returned with released keys") {it[6]==0.0 && it[7]==0.0 && it[8]==0.0}
+            // Let Android dispatch fresh keys normally; supply exact old repeat packets at the
+            // Activity boundary so InputDispatcher cannot normalize the stored repeatCount.
+            runOnMainSync {
+                val game=checkNotNull(resumed)
+                check(game.hasWindowFocus())
+                for(code in intArrayOf(move,aim,use)) {
+                    val old=KeyEvent(downAt,SystemClock.uptimeMillis(),KeyEvent.ACTION_DOWN,code,1,0,
+                        KeyCharacterMap.VIRTUAL_KEYBOARD,0,0,InputDevice.SOURCE_KEYBOARD)
+                    check(game.dispatchKeyEvent(old))
+                }
+            }
+            requireRendered("old repeats did not revive keyboard ownership") {
+                it[4]>neutral[4]+2 && it[6]==0.0 && it[7]==0.0 && it[8]==0.0
+            }
+            key(move,KeyEvent.ACTION_UP); key(aim,KeyEvent.ACTION_UP); key(use,KeyEvent.ACTION_UP)
+            key(aim,KeyEvent.ACTION_DOWN)
+            requireRendered("fresh key still works after menu transition") {it[7]==1.0 && it[8]==0.0}
+        } finally {
+            key(move,KeyEvent.ACTION_UP); key(aim,KeyEvent.ACTION_UP); key(use,KeyEvent.ACTION_UP)
+        }
+        checkpoint("native-repeated-keys-did-not-revive-gameplay-after-menu")
+    }
+
+    private fun verifyMaterialInspection() {
+        val proof=java.util.concurrent.atomic.AtomicReference<MenuClockObservation>()
+        MenuClockProbe.attach(proof)
+        try {
+            launch(); button("Jump"); waitForStableDock()
+            for(name in listOf("Earth","Moss","Stone","Lumen")) descriptiveView("$name, 0 available")
+            touch("Craft"); target("Fieldwork")
+            val limit=SystemClock.uptimeMillis()+5_000L
+            while(proof.get()?.paused!=true && SystemClock.uptimeMillis()<limit) SystemClock.sleep(40L)
+            val frozen=checkNotNull(proof.get())
+            check(frozen.paused)
+            fun remainsPaused(message:String) {
+                val now=checkNotNull(proof.get())
+                check(now.paused && now.tick==frozen.tick && now.modalRevision==frozen.modalRevision) {
+                    "$message changed the modal clock: $now vs $frozen"
+                }
+            }
+            dialogAction("Field Pack"); target("Survey stock")
+            dialogAction("Inspect materials"); target("Material index")
+            for(name in listOf("Earth","Moss","Stone","Lumen")) target("$name · 0 carried")
+            dialogAction("Lumen · 0 carried")
+            target("Material details"); target("0 carried")
+            target("Inspecting does not select, reserve, or spend stock.")
+            target("Kindle Lumen")
+            target("Missing ingredients.")
+            target("Uses 1 Lumen per craft.")
+            target("Produces 2 Lumen per craft.")
+            target("Net +1 Lumen.")
+            target("One carried Lumen is required to start")
+            check(find("Craft Kindle Lumen")==null && find("Equip from pack")==null)
+            remainsPaused("Material details")
+            dialogAction("Back to materials"); target("Material index")
+            remainsPaused("Back to materials")
+            dialogAction("Lumen · 0 carried"); target("Material details")
+            fun related() {
+                scrollDialogTo("Choose a recipe to track")
+                dialogAction("Choose a recipe to track"); target("Related recipes")
+                check(!target("Track recipe").isEnabled)
+                check(find("Press Stone")==null && find("Mossbound Pick")==null)
+                dialogAction("Kindle Lumen")
+                check(target("Track recipe").isEnabled)
+                remainsPaused("Unconfirmed related recipe")
+            }
+            related()
+            dialogAction("Back to material")
+            target("Material details"); target("0 carried")
+            remainsPaused("Return to the same material")
+            related()
+            dialogAction("Track recipe"); target("Survey stock"); target("Tracking: Kindle Lumen")
+            remainsPaused("Return to Field Pack")
+            dialogAction("Open tracked recipe")
+            target("Workshop"); target("Moss 0/1 · Stone 0/1 · Lumen 0/1")
+            check(!scrollDialogTo("Craft Kindle Lumen").isEnabled)
+            remainsPaused("Open the tracked formula without crafting")
+            dialogAction("Field Pack"); target("Tracking: Kindle Lumen")
+            scrollDialogTo("No materials carried")
+            remainsPaused("Back from the tracked formula")
+            dismissDialog("Field Pack","Jump")
+            val deadline=SystemClock.uptimeMillis()+5_000L
+            while(proof.get()?.let { !it.paused && it.modalRevision>frozen.modalRevision && it.firstResumeAfter>=0 }!=true &&
+                SystemClock.uptimeMillis()<deadline) SystemClock.sleep(40L)
+            val resumedClock=checkNotNull(proof.get())
+            check(!resumedClock.paused && resumedClock.modalRevision>frozen.modalRevision &&
+                resumedClock.firstResumeBefore==frozen.tick && resumedClock.firstResumeAfter==frozen.tick+1L)
+            for(name in listOf("Earth","Moss","Stone","Lumen")) {
+                val cell=descriptiveView("$name, 0 available")
+                runOnMainSync { check(!cell.isSelected) }
+            }
+            requireRendered("material inspector left controls neutral"){it[6]==0.0 && it[7]==0.0 && it[8]==0.0}
+            checkpoint("native-material-index-and-lumen-net-read-only-through-one-modal-revision")
+        } finally { MenuClockProbe.detach(proof) }
+    }
+
+    private fun verifyRecipeTracking() {
+        runOnMainSync { qualifyRecipeTrackingWrapping(targetContext) }
+        val proof=java.util.concurrent.atomic.AtomicReference<MenuClockObservation>()
+        MenuClockProbe.attach(proof)
+        try {
+            launch(); button("Jump"); waitForStableDock()
+            touch("Craft"); target("Fieldwork")
+            val limit=SystemClock.uptimeMillis()+5_000L
+            while(proof.get()?.paused!=true && SystemClock.uptimeMillis()<limit) SystemClock.sleep(40L)
+            val frozen=checkNotNull(proof.get())
+            check(frozen.paused)
+            fun stillFrozen() {
+                val now=checkNotNull(proof.get())
+                check(now.paused && now.tick==frozen.tick && now.modalRevision==frozen.modalRevision)
+            }
+            dialogAction("Field Pack"); target("No materials carried")
+            dialogAction("Workshop"); target("Earth 0/2")
+            fun openTrack(label:String) {
+                dialogAction(label)
+                target("Recipe tracking")
+                check(!target("Apply tracking").isEnabled)
+            }
+            openTrack("Track recipe")
+            dialogAction("Press Stone")
+            dialogAction("Cancel"); target("Earth 0/2")
+            openTrack("Track recipe")
+            target("No tracked recipe · Current")
+            dialogAction("Press Stone")
+            dialogAction("Apply tracking")
+            target("Tracking: Press Stone")
+            target("Still needed: 2 earth.")
+            target("No materials carried")
+            stillFrozen()
+            dialogAction("Workshop"); target("Earth 0/2")
+            openTrack("Change tracked recipe")
+            target("Press Stone · Current")
+            dialogAction("No tracked recipe")
+            dialogAction("Apply tracking")
+            target("No materials carried")
+            check(find("Tracking: Press Stone")==null)
+            stillFrozen()
+            dismissDialog("Field Pack","Jump")
+            descriptiveView("Earth, 0 available")
+            descriptiveView("Stone, 0 available")
+            checkpoint("native-recipe-tracker-choose-cancel-clear-without-craft")
+        } finally { MenuClockProbe.detach(proof) }
+    }
+
+    private fun verifyPackQuietAndThumbs() {
+        val proof=java.util.concurrent.atomic.AtomicReference<MenuClockObservation>()
+        MenuClockProbe.attach(proof)
+        try {
+            launch(); button("Jump"); waitForStableDock()
+            fun waitClock(why:String,match:(MenuClockObservation)->Boolean):MenuClockObservation {
+                repeat(80) {
+                    proof.get()?.let { if(match(it)) return it }
+                    SystemClock.sleep(60)
+                }
+                error("No worker clock witness for $why; last=${proof.get()}")
+            }
+            val initial=waitClock("active shoreline") {!it.paused && it.tick>=6}
+            touch("Craft"); target("Fieldwork")
+            val frozen=waitClock("native Craft took modal ownership") {
+                it.paused && it.modalRevision>initial.modalRevision
+            }
+            fun sameFreeze(why:String) {
+                repeat(12) {
+                    val now=proof.get()
+                    check(now?.paused==true && now.tick==frozen.tick &&
+                        now.modalRevision==frozen.modalRevision) { "$why changed the frozen world: $now vs $frozen" }
+                    SystemClock.sleep(100)
+                }
+            }
+            dialogAction("Field Pack"); target("Survey stock"); target("Tool roll")
+            sameFreeze("Field Pack")
+            dialogAction("Workshop"); target("Workshop"); target("Earth 0/2")
+            check(!target("Craft Press Stone").isEnabled)
+            sameFreeze("nested Workshop")
+            dialogAction("Field Pack"); target("Survey stock")
+            sameFreeze("return to Field Pack")
+            checkpoint("quiet-field-pack-workshop-held-one-modal-revision")
+            dismissDialog("Field Pack","Jump")
+            val first=waitClock("first simulation tick after Field Pack") {
+                !it.paused && it.modalRevision>frozen.modalRevision && it.firstResumeAfter>=0L
+            }
+            check(first.firstResumeBefore==frozen.tick && first.firstResumeAfter==frozen.tick+1) {
+                "Field Pack released a simulation backlog: $first"
+            }
+            fun neutral(s:DoubleArray)=s[4]>frozen.tick && s[6]==0.0 && s[7]==0.0 && s[8]==0.0
+            requireRendered("Field Pack released neutral controls and fresh Canvas",::neutral)
+            dualThumbWalk()
+            requireRendered("double thumbs released after Quiet Field Pack",::neutral)
+            checkpoint("quiet-field-pack-resumed-once-and-native-dual-thumbs-worked")
+        } finally { MenuClockProbe.detach(proof) }
+    }
+
+    private fun craftEditJournal(bytes:ByteArray,expectedCount:Int):List<Triple<Int,Int,Int>> {
+        val b=java.nio.ByteBuffer.wrap(bytes)
+        check(b.int==0x56535052 && b.int==3) { "Expected an explicit version-3 test fixture" }
+        b.position(57)
+        val n=b.int
+        check(n==expectedCount && bytes.size==74+n*9) { "Unexpected terrain edit count $n" }
+        return List(n) { Triple(b.int,b.int,b.get().toInt()) }
+    }
+
+    private fun verifyEarnedCraft(batch:Int=1,evidence:java.util.concurrent.atomic.AtomicReference<MenuClockObservation>?=null) {
+        check(batch==1 || batch==2)
+        val cost=2*batch
+        val slot=com.shamelessabyss.vesperwake.core.WorldSlot.TWO
+        val prefs=targetContext.getSharedPreferences("vesper_worlds_v1",Context.MODE_PRIVATE)
+        check(!prefs.contains("active") &&
+            targetContext.filesDir.list()?.none { it.startsWith(slot.basename) }==true) {
+            "Requires fresh disposable APK data and an empty World 2"
+        }
+        val stage=Sandbox.begin(8L)
+        val moss=com.shamelessabyss.vesperwake.core.Tile.MOSS
+        val earth=com.shamelessabyss.vesperwake.core.Tile.EARTH
+        val stone=com.shamelessabyss.vesperwake.core.Tile.STONE
+        val lumen=com.shamelessabyss.vesperwake.core.Tile.LUMEN
+        repeat(20) { stage.tick() }
+        fun earn(y:Int,material:com.shamelessabyss.vesperwake.core.Tile) {
+            val ray=com.shamelessabyss.vesperwake.core.ToolRay
+            val cell=com.shamelessabyss.vesperwake.core.ToolRay.Cell(0,y)
+            val required=stage.requiredMiningTicks(material)
+            check(required>0 && stage.tile(0,y)==material)
+            repeat(required) { step ->
+                check(ray.trace(stage.x,stage.y,0.0,1.0,1.0,stage::tile).mine==cell)
+                val expected=if(step+1==required) com.shamelessabyss.vesperwake.core.MineResult.MINED
+                    else com.shamelessabyss.vesperwake.core.MineResult.WORKING
+                check(stage.workMine(0,y)==expected)
+                stage.tick()
+            }
+            repeat(20) { stage.tick() }
+        }
+        earn(10,moss)
+        for(y in 11..(10+cost)) earn(y,earth)
+        fun has(w:Sandbox,e:Int,s:Int)=w.seed==8L && w.count(earth)==e && w.count(stone)==s &&
+            w.count(moss)==1 && w.count(lumen)==0 && !w.ownsMossboundPick
+        check(has(stage,cost,0))
+        val before=stage.encode()
+        val edits=craftEditJournal(before,cost+1)
+        check(edits==(10..(10+cost)).map { Triple(0,it,com.shamelessabyss.vesperwake.core.Tile.AIR.ordinal) })
+        val file=File(targetContext.filesDir,slot.basename)
+        java.nio.channels.FileChannel.open(file.toPath(),java.nio.file.StandardOpenOption.CREATE_NEW,
+            java.nio.file.StandardOpenOption.WRITE).use { channel ->
+            val bytes=java.nio.ByteBuffer.wrap(before)
+            while(bytes.hasRemaining()) check(channel.write(bytes)>0)
+            channel.force(true)
+        }
+        check(decoded(slot.basename)?.world?.let { has(it,cost,0) }==true)
+        check(prefs.edit().putString("active",slot.name).commit())
+        checkpoint(if(batch==1) "field-craft-ingredients-earned-by-three-aimed-core-extractions"
+            else "field-batch-ingredients-earned-by-five-aimed-core-extractions")
+        fun counts(e:Int,s:Int) {
+            descriptiveView("Earth, $e available"); descriptiveView("Stone, $s available")
+            descriptiveView("Moss, 1 available"); descriptiveView("Lumen, 0 available")
+        }
+        fun workshop() {
+            waitForStableDock(); touch("Craft"); target("Fieldwork"); dialogAction("Field Pack")
+            target("Survey stock"); dialogAction("Workshop"); target("Workshop")
+        }
+        launch(); button("Jump"); counts(cost,0); workshop()
+        val ready=target("Earth $cost/2").text.toString()
+        check(ready.contains("Produces: 1 Stone") && ready.contains("Ready to craft"))
+        if(batch==2) {
+            val max=target("Set max: Press Stone")
+            val spot=Rect(); max.getBoundsInScreen(spot)
+            check(max.isVisibleToUser && max.isEnabled && !spot.isEmpty)
+            pointTap(PointF(spot.exactCenterX(),spot.exactCenterY()))
+            val quote=target("Quantity 2 of 2").text.toString()
+            check(quote.contains("Uses: 4 Earth") && quote.contains("Produces: 2 Stone"))
+            target("Earth 4/2") // changing the preview still hasn't spent any Earth
+            if(evidence!=null) capturePausedModal("genesis-batch-before-use-qualified.png",evidence,
+                "Workshop","Quantity 2 of 2","Uses: 4 Earth","Produces: 2 Stone","Craft Press Stone ×2")
+        }
+        val commit=target(if(batch==1) "Craft Press Stone" else "Craft Press Stone ×2")
+        check(commit.isVisibleToUser && commit.isEnabled && commit.isClickable)
+        val rect=Rect(); commit.getBoundsInScreen(rect); check(!rect.isEmpty)
+        pointTap(PointF(rect.exactCenterX(),rect.exactCenterY()))
+        button("Jump"); counts(0,batch)
+        checkpoint(if(batch==1) "native-workshop-pressed-stone-and-live-counts-changed"
+            else "native-workshop-pressed-two-stone-and-live-counts-changed")
+        workshop()
+        val receipt=target("Last craft: Press Stone").text.toString()
+        check(receipt=="Last craft: Press Stone\nSpent $cost Earth\nMade $batch Stone")
+        val unavailable=scrollDialogTo("Earth 0/2").text.toString()
+        check(unavailable.contains("Missing 2 Earth") && !scrollDialogTo("Craft Press Stone").isEnabled)
+        capture(if(batch==1)"genesis-earned-craft.png" else "genesis-earned-batch.png")
+        dismissDialog("Workshop","Jump")
+        runOnMainSync { check(checkNotNull(resumed).moveTaskToBack(true)) }
+        val after=awaitSlot(slot.basename,"crafted World 2 save") { has(it,0,batch) && it.clockTicks>stage.clockTicks }
+        check(after.world.x==stage.x && craftEditJournal(after.bytes,cost+1)==edits)
+        launch(); button("Jump"); counts(0,batch)
+        checkpoint("native-craft-restored-exact-ingredients-output-and-terrain-journal")
+    }
+
     override fun onStart() {
         val result=Bundle()
         val owner=targetContext.applicationContext as Application
@@ -856,19 +2763,326 @@ class GenesisSmoke : Instrumentation() {
             // Preserve the old aim-only/manual-button gate explicitly. New defaults
             // are exercised separately by the Prisma scenario, not silently disabled.
             ControlStore(targetContext).write(com.shamelessabyss.vesperwake.core.ControlProfile(autoMine=false,stickJump=false))
+            if(scenario=="controlsVisibilityPreset") {
+                launch(); button("Jump")
+                runOnMainSync { verifyControlsVisibilityPreset(checkNotNull(resumed)) }
+                result.putString("stream","\nCONTROLS_VISIBILITY_PRESET_NATIVE_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="surveySealPanel") {
+                runOnMainSync { verifySurveySealPanel(targetContext) }
+                result.putString("stream","\nSURVEY_SEAL_PANEL_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="fieldActorsCanvas") {
+                runOnMainSync {
+                    verifyGlassbackPainter()
+                    verifySurveyorGearPainter()
+                    verifyMiningChipPainter()
+                }
+                result.putString("stream","\nFIELD_ACTORS_CANVAS_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="surveyorStrideCanvas") {
+                runOnMainSync { verifySurveyorStride() }
+                result.putString("stream","\nSURVEYOR_STRIDE_CANVAS_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="mosskipperCanvas") {
+                runOnMainSync { verifyMosskipperPainter() }
+                result.putString("stream","\nMOSSKIPPER_CANVAS_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="steppeVisual") {
+                qualifySteppePixels()
+                result.putString("stream","\nSTEPPE_TUFT_PIXEL_PROOF_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="glassbackOpen" || scenario=="glassbackCover") {
+                val covered=scenario=="glassbackCover"
+                verifyGlassbackCover(covered)
+                val marker=if(covered) "GLASSBACK_COVER_NATIVE_SMOKE_PASS" else "GLASSBACK_OPEN_NATIVE_SMOKE_PASS"
+                result.putString("stream","\n$marker\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="switchbackWorld") {
+                verifySwitchbackWorld()
+                result.putString("stream","\nSWITCHBACK_WORLD_NATIVE_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="heldBuildTouch") {
+                verifyHeldBuildTouch()
+                result.putString("stream","\nHELD_BUILD_TOUCH_SMOKE_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="heldBuildCore") {
+                verifyHeldBuildWorkerCore()
+                result.putString("stream","\nHELD_BUILD_WORKER_SEED6_HOST_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="buildCommit") {
+                verifyBuildTarget(commit=true)
+                result.putString("stream","\nBUILD_COMMIT_SMOKE_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="buildTarget") {
+                verifyBuildTarget()
+                result.putString("stream","\nBUILD_TARGET_SMOKE_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="staleFieldRouteSeed") {
+                verifyStaleFieldRouteSeed()
+                result.putString("stream","\nSTALE_FIELD_ROUTE_SEED_SMOKE_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="fieldRouteSeed") {
+                verifyFieldRouteSeed()
+                result.putString("stream","\nFIELD_ROUTE_SEED_SMOKE_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="keyLease") {
+                verifyKeyLeaseAfterMenu()
+                result.putString("stream","\nKEY_LEASE_SMOKE_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="scaffoldCheck") {
+                verifyScaffoldCheck()
+                result.putString("stream","\nSCAFFOLD_CHECK_SMOKE_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="firstFieldShift") {
+                verifyFirstFieldShift()
+                result.putString("stream","\nFIRST_FIELD_SHIFT_SMOKE_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="materialNavigation") {
+                launch()
+                qualifyMaterialInspectorKeyboard(checkNotNull(resumed))
+                verifyRecipeRequirementCopy()
+                qualifyPackLargeTextBody()
+                touch("Info"); target("Field diagnostics"); dialogAction("Journal"); target("Field journal")
+                dialogAction("Keep a Spark")
+                val guide=scrollDialogTo("a net gain of 1").text.toString()
+                check(guide.contains("2 Earth into 1 Stone") && guide.contains("1 carried Lumen"))
+                dialogAction("Return to journal"); target("Field journal")
+                dialogAction("Save a Copy")
+                val exportGuide=scrollDialogTo("last committed save").text.toString()
+                check(exportGuide.contains("Manage, then Worlds") && exportGuide.contains("Light Kept"))
+                check(find("Choose file")==null)
+                dialogAction("Return to journal"); dismissDialog("Field journal","Jump")
+                result.putString("stream","\nMATERIAL_NAVIGATION_SMOKE_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="materialInspection") {
+                verifyMaterialInspection()
+                result.putString("stream","\nMATERIAL_INSPECTION_SMOKE_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="recipeTracking") {
+                verifyRecipeTracking()
+                result.putString("stream","\nRECIPE_TRACKING_SMOKE_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="packEquip") {
+                verifyPackEquip()
+                result.putString("stream","\nPACK_EQUIP_SMOKE_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="weatherMotionPreference") {
+                verifyWeatherMotionPreference()
+                result.putString("stream","\nWEATHER_MOTION_PREFERENCE_SMOKE_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="fieldControlsDetached") {
+                launch(); button("Jump")
+                runOnMainSync {
+                    verifyMobileHudStreamFence()
+                    verifyControlsSliderSpeech(checkNotNull(resumed))
+                    verifyHotbarFocusPaint()
+                }
+                result.putString("stream","\nFIELD_CONTROLS_DETACHED_NATIVE_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="portableDocumentContract") {
+                verifyPortableDocumentContractForSmoke()
+                result.putString("stream","\nPORTABLE_DOCUMENT_CONTRACT_SMOKE_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="workshopReadyFilter") {
+                launch()
+                runOnMainSync {
+                    val activity=checkNotNull(resumed)
+                    verifyWorkshopReadyFilterForSmoke(activity)
+                    verifyWorkshopReceiptBodyForSmoke(activity)
+                }
+                result.putString("stream","\nWORKSHOP_READY_FILTER_SMOKE_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="workshopKeyboard") {
+                launch()
+                verifyWorkshopKeyboardBoundaryForSmoke(checkNotNull(resumed))
+                checkpoint("native-workshop-dpad-boundaries-retained-adjustment-focus-without-craft")
+                result.putString("stream","\nWORKSHOP_KEYBOARD_SMOKE_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="earnedBatchEvidence") {
+                evidenceClock { verifyEarnedCraft(2,it) }
+                result.putString("stream","\nEARNED_BATCH_EVIDENCE_SMOKE_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="fieldPackEvidence") {
+                evidenceClock { verifyFieldPack(it) }
+                result.putString("stream","\nFIELD_PACK_EVIDENCE_SMOKE_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="earnedBatch") {
+                verifyEarnedCraft(2)
+                result.putString("stream","\nEARNED_BATCH_SMOKE_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="earnedCraft") {
+                verifyEarnedCraft()
+                result.putString("stream","\nEARNED_CRAFT_SMOKE_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="fieldPack") {
+                runOnMainSync { verifyHotbarFocusPaint() }
+                verifyFieldPack()
+                result.putString("stream","\nFIELD_PACK_ANDROID_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="packQuiet") {
+                verifyPackQuietAndThumbs()
+                result.putString("stream","\nPACK_QUIET_SMOKE_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="miningStatusA11y") {
+                verifyMiningStatusA11y()
+                result.putString("stream","\nMINING_STATUS_A11Y_SMOKE_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="focusedTrailmark") {
+                verifyFocusedTrailmarkMenu()
+                result.putString("stream","\nFOCUSED_TRAILMARK_NATIVE_SMOKE_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="surveyEntry") {
+                verifySurveyEntry()
+                result.putString("stream","\nSURVEY_ENTRY_NATIVE_SMOKE_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="surveyPanel") {
+                qualifySurveyPanelNative()
+                result.putString("stream","\nSURVEY_PANEL_NATIVE_SMOKE_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="surveyLegend") {
+                qualifySurveyLegendNative()
+                result.putString("stream","\nSURVEY_LEGEND_NATIVE_SMOKE_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
             if(scenario=="toolbar") {
                 verifyToolbarCrossing()
                 result.putString("stream","\nTOOLBAR_CROSSING_PASS\n")
                 finish(Activity.RESULT_OK,result); return
             }
+            if(scenario=="clipboard") {
+                verifyClipboardDiagnostics()
+                result.putString("stream","\nCLIPBOARD_SMOKE_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
             if(scenario=="bell") {
                 verifyBellRuntime()
                 result.putString("stream","\nBELL_NATIVE_SMOKE_PASS\n")
+                finish(Activity.RESULT_OK,result)
+                return
+            }
+            if(scenario=="modalClock") {
+                verifyModalClock()
+                result.putString("stream","\nMODAL_CLOCK_SMOKE_PASS\n")
                 finish(Activity.RESULT_OK,result); return
             }
             if(scenario=="optionalInput") {
+                runOnMainSync { verifyMobileHudStreamFence() }
                 verifyOptionalInput()
                 result.putString("stream","\nOPTIONAL_INPUT_SMOKE_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="buildTargetPixels") {
+                qualifyBuildTargetNative()
+                result.putString("stream","\nBUILD_TARGET_PIXELS_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="rainLampAccent") {
+                qualifyWetLampNative(verifyWetLampBindingHostChecks())
+                result.putString("stream","\nRAIN_LAMP_ACCENT_SMOKE_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="hazardCaption") {
+                runOnMainSync { verifyHazardCaptionFit() }
+                result.putString("stream","\nHAZARD_CAPTION_NATIVE_MEASURE_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="rainfrontCanvas") {
+                runOnMainSync { verifyRainfrontCanvasProof() }
+                result.putString("stream","\nRAINFRONT_NATIVE_CANVAS_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="campFootprintCanvas") {
+                runOnMainSync { verifyCampFootprintCanvas() }
+                result.putString("stream","\nCAMP_FOOTPRINT_NATIVE_CANVAS_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="trailCampCanvas") {
+                runOnMainSync { verifyTrailCampCanvas() }
+                result.putString("stream","\nTRAIL_CAMP_NATIVE_CANVAS_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="trailFlagCanvas") {
+                runOnMainSync { verifyTrailFlagCanvas() }
+                result.putString("stream","\nTRAIL_FLAG_CANVAS_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="moonCanvas") {
+                runOnMainSync { verifyMoonCrescentCanvas() }
+                result.putString("stream","\nMOON_CRESCENT_CANVAS_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="caveVisual") {
+                qualifyCurrentCavePixels({ launch(); button("Jump") },::checkpoint)
+                runOnMainSync { verifyCaveStrataCanvas() }
+                result.putString("stream","\nCAVE_PIXEL_PROOF_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="wispRuntime") {
+                verifyWispRuntime()
+                qualifyLumenWispNativePaint()
+                result.putString("stream","\nWISP_RUNTIME_SMOKE_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="installedLamp") {
+                qualifyInstalledLampNative()
+                result.putString("stream","\nINSTALLED_LAMP_NATIVE_SMOKE_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="windwardApron") {
+                qualifyWindwardApronNative()
+                result.putString("stream","\nWINDWARD_APRON_NATIVE_SMOKE_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="bedline") {
+                qualifyBedlineNative()
+                result.putString("stream","\nBEDLINE_NATIVE_SMOKE_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="wickReeds") {
+                result.putAll(qualifyWickReedsNative())
+                result.putString("stream","\nWICK_REEDS_NATIVE_SMOKE_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="recoveryCopy") {
+                verifyRecoveryCopyMenu()
+                result.putString("stream","\nRECOVERY_COPY_NATIVE_SMOKE_PASS\n")
                 finish(Activity.RESULT_OK,result); return
             }
             if(scenario=="slots") {
@@ -937,6 +3151,8 @@ class GenesisSmoke : Instrumentation() {
             result.putString("stream","\nGENESIS_SMOKE_PASS: actual two-thumb move and aim, crafting and survey dialogs, diagnostics, sound preference, screenshot, local save and Activity reopen\n")
             finish(Activity.RESULT_OK,result)
         } catch(t:Throwable) {
+            if(scenario=="steppeVisual" && !File(targetContext.filesDir,"genesis-steppe-actual.png").exists())
+                runCatching { capture("genesis-steppe-failure.png") }
             if(scenario=="slots") runCatching { capture("genesis-world-slots-failure.png") }
             if(scenario=="bell") runCatching { capture("genesis-bell-failure.png") }
             if(scenario=="optionalInput") runCatching { capture("optional-input-failure.png") }

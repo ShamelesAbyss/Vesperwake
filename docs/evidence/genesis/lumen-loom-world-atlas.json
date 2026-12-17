@@ -1,0 +1,11 @@
+{
+  "format": "vesperwake-lit-atlas",
+  "version": 1,
+  "source_commit": "f87614d2735205bbf83625b147e557396b3d7721",
+  "grids": [
+    {"name":"fen_before_roof","seed":"6","x":-3,"y":5,"samples":"28180808382818084838281801010101"},
+    {"name":"fen_earned_roof","seed":"6","x":-3,"y":5,"samples":"28180801382818004838281038010101"},
+    {"name":"steppe_chime_arch","seed":"-8","x":194,"y":10,"samples":"03030303038403036070605050605060"},
+    {"name":"switchback_reopened","seed":"-117","x":0,"y":19,"samples":"03001028030320380303034803030303"}
+  ]
+}

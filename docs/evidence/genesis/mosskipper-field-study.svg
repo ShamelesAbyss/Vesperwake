@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="800" height="420" viewBox="0 0 800 420" role="img" aria-labelledby="title desc">
+<title id="title">Vesperwake field study 01: Mosskipper</title>
+<desc id="desc">An enlarged source-vector study of the leaf-mantled Mosskipper, facing right and left. This is not a gameplay capture.</desc>
+<defs>
+ <radialGradient id="night" cx="74%" cy="32%" r="90%">
+  <stop stop-color="#29283d"/><stop offset=".5" stop-color="#1a192b"/><stop offset="1" stop-color="#100f1b"/>
+ </radialGradient>
+ <linearGradient id="line"><stop stop-color="#6cbda3"/><stop offset=".45" stop-color="#5c6b80"/><stop offset="1" stop-color="#8d72a7"/></linearGradient>
+ <g id="animal"><ellipse cx="0.0" cy="-0.032" rx="0.37" ry="0.020999999999999998" fill="#213d40"/><path d="M-.170 -.328Q-.333 -.433 -.285 -.615Q-.110 -.545 -.069 -.383Q-.096 -.382 -.170 -.328Z" fill="#579d78"/><path d="M-.266 -.551Q-.235 -.470 -.145 -.383" fill="none" stroke="#91cba4" stroke-width=".019" stroke-linecap="round"/><path d="M-.207 -.182Q-.243 -.070 -.331 -.035M.138 -.140Q.169 -.086 .250 -.038" fill="none" stroke="#79b999" stroke-width=".049" stroke-linecap="round"/><path d="M-.35 -.205C-.34 -.345 -.16 -.410 .07 -.345C.06 -.470 .115 -.542 .221 -.470C.300 -.464 .348 -.376 .315 -.280C.293 -.150 .177 -.082 .028 -.109C-.127 -.078 -.311 -.109 -.35 -.205Z" fill="#609e88"/><path d="M-.275 -.214C-.204 -.292 -.042 -.317 .115 -.264" fill="none" stroke="#c2edd5" stroke-width=".024" stroke-linecap="round"/><circle cx=".224" cy="-.369" r=".064" fill="#213d40"/><circle cx=".234" cy="-.379" r=".029" fill="#efffec"/></g>
+</defs>
+<rect width="800" height="420" fill="url(#night)"/>
+<path d="M38 36h724v348H38z" fill="none" stroke="#625875" stroke-width="1"/>
+<path d="M38 58V36h22M740 36h22v22M38 362v22h22M740 384h22v-22" fill="none" stroke="#c5b9d0" stroke-width="2"/>
+<text x="62" y="74" fill="#a7d5c4" font-family="DejaVu Sans" font-size="14" letter-spacing="3">VESPERWAKE  /  FIELD STUDY 01</text>
+<text x="60" y="131" fill="#eee6f0" font-family="DejaVu Serif" font-size="52">Mosskipper</text>
+<path d="M61 154h674" stroke="url(#line)" opacity=".72"/>
+<path d="M67 286h661m-391 0 8-6m0 12-8-6m126 0-8-6m0 12 8-6" stroke="#74637e" fill="none"/>
+<path d="M227 171v92m346-92v92" stroke="#51495e" stroke-dasharray="2 6"/>
+<use xlink:href="#animal" transform="translate(227 286) scale(163 163)"/>
+<use xlink:href="#animal" transform="translate(573 286) scale(-163 163)"/>
+<circle cx="227" cy="286" r="3.5" fill="#a9c7ae"/><circle cx="573" cy="286" r="3.5" fill="#a9c7ae"/>
+<text x="227" y="313" text-anchor="middle" fill="#bbadc7" font-family="DejaVu Sans" font-size="12" letter-spacing="2">FACING EAST</text>
+<text x="573" y="313" text-anchor="middle" fill="#bbadc7" font-family="DejaVu Sans" font-size="12" letter-spacing="2">FACING WEST</text>
+<text x="62" y="356" fill="#d2c4d7" font-family="DejaVu Sans" font-size="13">Source-vector study · grounded on a real Moss floor in game · not a gameplay capture</text>
+</svg>

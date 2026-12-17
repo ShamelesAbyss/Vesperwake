@@ -1,0 +1,24 @@
+initial-1.csv: p50 and p95 in microseconds; 180 paired rounds
+  four queue calls / four commands: enqueue [6.89, 9.765]; completion [402.149, 519.617]
+  one queue call / four commands: enqueue [6.285, 9.323]; completion [397.667, 504.485]
+  one queue call / four-layer command: enqueue [6.204, 9.795]; completion [152.28, 210.672]
+initial-2.csv: p50 and p95 in microseconds; 180 paired rounds
+  four queue calls / four commands: enqueue [7.045, 9.935]; completion [349.261, 597.613]
+  one queue call / four commands: enqueue [6.038, 9.093]; completion [342.921, 652.604]
+  one queue call / four-layer command: enqueue [6.149, 8.963]; completion [126.311, 198.654]
+initial-3.csv: p50 and p95 in microseconds; 180 paired rounds
+  four queue calls / four commands: enqueue [5.713, 9.615]; completion [323.423, 525.597]
+  one queue call / four commands: enqueue [5.368, 8.723]; completion [346.697, 547.649]
+  one queue call / four-layer command: enqueue [5.168, 9.193]; completion [141.529, 241.367]
+replay-1.csv: p50 and p95 in microseconds; 180 paired rounds
+  four queue calls / four commands: enqueue [5.187, 7.161]; completion [418.724, 501.18]
+  one queue call / four commands: enqueue [4.597, 6.299]; completion [406.411, 495.612]
+  one queue call / four-layer command: enqueue [4.802, 6.58]; completion [141.685, 192.915]
+replay-2.csv: p50 and p95 in microseconds; 180 paired rounds
+  four queue calls / four commands: enqueue [6.9, 13.53]; completion [402.56, 516.914]
+  one queue call / four commands: enqueue [6.134, 9.163]; completion [407.389, 492.378]
+  one queue call / four-layer command: enqueue [6.334, 9.214]; completion [136.052, 204.532]
+replay-3.csv: p50 and p95 in microseconds; 180 paired rounds
+  four queue calls / four commands: enqueue [5.779, 8.643]; completion [378.394, 466.309]
+  one queue call / four commands: enqueue [5.122, 9.244]; completion [380.046, 483.354]
+  one queue call / four-layer command: enqueue [5.498, 9.334]; completion [127.168, 201.928]

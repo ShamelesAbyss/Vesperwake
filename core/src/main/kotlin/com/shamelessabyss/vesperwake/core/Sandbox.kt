@@ -7,6 +7,17 @@ import kotlin.math.floor
 enum class MineResult { REJECTED, ALREADY_WORKED, WORKING, MINED, EDIT_LIMIT, STOCK_LIMIT }
 enum class Weather { CLEAR, RAIN }
 enum class Tile { AIR, MOSS, EARTH, STONE, LUMEN, BEDROCK }
+enum class LumenOrigin { NATURAL_ORE, INSTALLED_LAMP }
+enum class PlacementStatus { READY, INVALID_MATERIAL, OUT_OF_REACH, NO_STOCK, OCCUPIED, BODY_OVERLAP, EDIT_LIMIT }
+enum class SwitchbackStatus { READY, INVALID_DIRECTION, OUT_OF_REACH, NEEDS_STONE, OCCUPIED, UNSUPPORTED, HEADROOM, BODY_OVERLAP, EDIT_LIMIT }
+enum class CampBuildStatus { READY, OUT_OF_REACH, NEEDS_MATERIALS, OCCUPIED, EXCAVATED, UNSUPPORTED, BODY_OVERLAP, EDIT_LIMIT }
+/** One deliberate attempt; never infer a committed placement from a reticle preview. */
+sealed interface PlacementResult {
+    data object Placed:PlacementResult
+    data class Rejected(val status:PlacementStatus):PlacementResult {
+        init { require(status!=PlacementStatus.READY) }
+    }
+}
 data class Input(val move: Int = 0, val jump: Boolean = false, val moveAxis: Double = move.coerceIn(-1,1).toDouble())
 
 enum class Recipe(val output: Tile, val units: Int) {
@@ -15,18 +26,40 @@ enum class Recipe(val output: Tile, val units: Int) {
         PRESS_STONE -> if (tile == Tile.EARTH) 2 else 0
         KINDLE_LUMEN -> if (tile == Tile.MOSS || tile == Tile.STONE || tile == Tile.LUMEN) 1 else 0
     }
+
+    internal fun batchCapacity(count:(Tile)->Int):Int {
+        var limit=Sandbox.MAX_EDITS
+        for(i in Tile.MOSS.ordinal..Tile.LUMEN.ordinal) {
+            val tile=Tile.entries[i]
+            val held=count(tile)
+            val required=cost(tile)
+            if(held<required) return 0
+            val delta=(if(tile==output) units else 0)-required
+            // Require the recipe's original input before each step. A self-producing
+            // ingredient can be a prerequisite without being depleted by every craft.
+            limit=minOf(limit,when {
+                delta>0 -> (Sandbox.MAX_EDITS-held)/delta
+                delta<0 -> 1+(held-required)/(-delta)
+                else -> Sandbox.MAX_EDITS
+            })
+        }
+        return limit
+    }
 }
 
 
 /** Tiles are sampled on demand; immutable seed plus a bounded edit journal owns terrain state. */
 class Sandbox(val seed: Long) {
     companion object {
+        const val SWITCHBACK_STONE_COST = 3
         const val HZ = 60
         const val MAX_EDITS = 8192
         const val DAY_TICKS = 14_400L
         const val WEATHER_TICKS = 1_800L
         const val MAX_SAVE_LENGTH = 74 + 9 * MAX_EDITS
         private const val LIMIT = 1_000_000
+        // Match the inclusive right-edge collision sample on freshly decoded poses.
+        private const val BODY_RIGHT_EDGE = .279999
         private const val MAGIC = 0x56535052
         private val tiles = Tile.entries
         private fun crc(bytes: ByteArray, length: Int) = CRC32().apply { update(bytes, 0, length) }.value.toInt()
@@ -75,7 +108,7 @@ class Sandbox(val seed: Long) {
                 val owns = b.get().toInt(); require(owns in 0..1)
                 world.ownsMossboundPick = owns == 1
             }
-            require(world.x in (-LIMIT + .28)..(LIMIT - .28) && world.y in -96.0..128.0 && world.vy in -.30.. .42)
+            require(world.x in (-LIMIT + .28)..(LIMIT - BODY_RIGHT_EDGE) && world.y in -96.0..128.0 && world.vy in -.30.. .42)
             require(!world.blocked(world.x, world.y))
             return world
         }
@@ -85,6 +118,9 @@ class Sandbox(val seed: Long) {
     var x = 0.5; private set
     var y = surface(0) - 1.0; private set
     private var vy = 0.0
+    /** Cosmetic observation from the last completed tick; not stored or consulted by physics. */
+    internal var groundedLastTick=false
+        private set
     private var jumpHeld = false
     /** Read-only presentation/input query; the existing tick remains physics authority. */
     val isGrounded:Boolean get() = vy>=0.0 && blocked(x,y+.04)
@@ -98,20 +134,26 @@ class Sandbox(val seed: Long) {
         return if (RegionClimate.at(column).rainForRoll(hash(region, mixed, 0x57454154) % 5)) Weather.RAIN else Weather.CLEAR
     }
     private fun regrowMossInRain() {
+        if(edits.isEmpty()) return
         val center = floor(x).toInt()
         for (column in center - 12..center + 12) {
             if(!RegionClimate.at(column).isGrowthTick(clockTicks)) continue
             val top = surface(column)
             val key = key(column, top)
-            if (edits[key] != Tile.AIR || tile(column, top + 1) != Tile.EARTH || weatherAt(column) != Weather.RAIN) continue
+            // A canonical AIR edit here proves the generated Moss was dug in an editable column.
+            // The next natural layer is Earth; consult only an override for that layer.
+            if (edits[key] != Tile.AIR || (edits[key(column,top+1)] ?: Tile.EARTH) != Tile.EARTH ||
+                weatherAt(column) != Weather.RAIN) continue
             if (column + 1 > x - .28 && column < x + .28 && top + 1 > y - .72 && top < y + .72) continue
             var exposed = true
-            for (ty in top - 1 downTo -96) if (tile(column, ty) != Tile.AIR) { exposed = false; break }
+            // Above the datum the base is AIR, so a canonical override there is always solid.
+            for (ty in top - 1 downTo -96) if (edits.containsKey(key(column,ty))) { exposed = false; break }
             if (exposed) { edits.remove(key); terrainEpoch++ }
         }
     }
     var terrainEpoch = 0L; private set
     private var lampCount=0
+    internal val hasInstalledLumen:Boolean get()=lampCount>0
     /** Use current inventory and saved installed edits, not the order a tutorial was clicked. */
     fun currentSurveyStep():SurveyStep = when {
         lampCount>0 -> SurveyStep.DONE
@@ -137,9 +179,11 @@ class Sandbox(val seed: Long) {
         val a = hash(c, 0, 7) % 9 - 4; val b = hash(c + 1, 0, 7) % 9 - 4
         return 8 + Math.floorDiv(a * (16 - offset) + b * offset, 16)
     }
-    private fun natural(x: Int, y: Int): Tile {
-        if (!editable(x, y)) return Tile.BEDROCK
-        val depth = y - surface(x)
+    private fun natural(x: Int, y: Int): Tile =
+        if(!editable(x,y)) Tile.BEDROCK else naturalAtDatum(x,y,surface(x))
+
+    private fun naturalAtDatum(x:Int,y:Int,datum:Int):Tile {
+        val depth=y-datum
         if (depth < 0) return Tile.AIR
         if (depth == 0) return Tile.MOSS
         if (depth <= 4) return Tile.EARTH
@@ -148,12 +192,87 @@ class Sandbox(val seed: Long) {
         if (depth >= 8 && hash(cx, cy, 83) % 3 == 0 && lx*lx + 2*ly*ly < 20) return Tile.AIR
         return if (hash(x, y, 41) % 57 < 3) Tile.LUMEN else Tile.STONE
     }
+    internal data class WildlifeGround(val y:Int,val tile:Tile)
+
+    /** Exact first non-air in Wildlife's historical -96..18 scan, with one surface evaluation. */
+    internal fun firstWildlifeGround(x:Int):WildlifeGround? {
+        if(!editable(x,-96)) return WildlifeGround(-96,Tile.BEDROCK)
+        val datum=surface(x)
+        val start=if(edits.isEmpty()) maxOf(-96,datum) else -96
+        for(y in start..18) {
+            val candidate=edits[key(x,y)] ?: naturalAtDatum(x,y,datum)
+            if(candidate!=Tile.AIR) return WildlifeGround(y,candidate)
+        }
+        return null
+    }
+
+    /** True for columns whose entire sky band above the visible raster is known to be open. */
+    internal fun openSkyAbove(left:Int,top:Int,columns:Int):BooleanArray {
+        require(columns in 1..128 && left.toLong()+columns-1<=Int.MAX_VALUE)
+        val open=BooleanArray(columns)
+        if(top>128) return open
+        var stillOpen=0
+        for(i in 0 until columns) {
+            val x=left+i
+            if(!editable(x,-96)) continue
+            val datum=surface(x)
+            var clear=true
+            for(y in datum until top) {
+                if((edits[key(x,y)] ?: naturalAtDatum(x,y,datum))!=Tile.AIR) {
+                    clear=false
+                    break
+                }
+            }
+            if(clear) { open[i]=true; stillOpen++ }
+        }
+        if(stillOpen!=0 && top>-96) {
+            val right=left+(columns-1)
+            // Above the natural surface, only committed terrain edits can block sky.
+            for((packed,tile) in edits) {
+                if(tile==Tile.AIR || packed.toInt()>=top) continue
+                val x=(packed shr 32).toInt()
+                if(x in left..right && open[x-left]) {
+                    open[x-left]=false
+                    if(--stillOpen==0) break
+                }
+            }
+        }
+        return open
+    }
+
+    /** Exact single-column sky test without allocating a viewport-sized mask. */
+    internal fun openSkyAboveColumn(x:Int,top:Int):Boolean {
+        if(top>128 || !editable(x,-96)) return false
+        if(top<=-96) return true
+        val datum=surface(x)
+        for(y in datum until top)
+            if((edits[key(x,y)] ?: naturalAtDatum(x,y,datum))!=Tile.AIR) return false
+        val airEnd=minOf(top,datum)
+        // A sparse map is cheaper to inspect directly. A dense map is irrelevant
+        // except for this one bounded column. Non-AIR overrides alone block this band.
+        if(edits.size<=airEnd+96) {
+            for((packed,tile) in edits)
+                if(tile!=Tile.AIR && (packed shr 32).toInt()==x && packed.toInt()<airEnd) return false
+        } else {
+            for(y in airEnd-1 downTo -96)
+                if(edits.containsKey(key(x,y))) return false
+        }
+        return true
+    }
+
     private fun key(x: Int, y: Int) = (x.toLong() shl 32) or (y.toLong() and 0xffffffffL)
     private fun editable(x: Int, y: Int) = x > -LIMIT && x < LIMIT && y in -96..127
     fun tile(x: Int, y: Int): Tile = edits[key(x, y)] ?: natural(x, y)
     // Restoring already-natural ore does not create an artificial survey beacon.
     internal fun isPlacedLumen(x: Int, y: Int): Boolean =
         edits[key(x, y)] == Tile.LUMEN && natural(x, y) != Tile.LUMEN
+
+    /** Observe the exact committed cell from the simulation lane, not the reticle or view. */
+    fun lumenOriginAt(x:Int,y:Int):LumenOrigin?=when {
+        isPlacedLumen(x,y) -> LumenOrigin.INSTALLED_LAMP
+        tile(x,y)==Tile.LUMEN -> LumenOrigin.NATURAL_ORE
+        else -> null
+    }
     fun count(tile: Tile): Int = inventory[tile.ordinal]
     internal fun spendLumenCharge():Boolean {
         val slot=Tile.LUMEN.ordinal
@@ -161,32 +280,40 @@ class Sandbox(val seed: Long) {
         inventory[slot]--
         return true
     }
-    fun canCraft(recipe: Recipe): Boolean {
-        for (i in Tile.MOSS.ordinal..Tile.LUMEN.ordinal) {
-            val tile = tiles[i]
-            val have = inventory[i]
-            val cost = recipe.cost(tile)
-            if (have < cost) return false
-            if (tile == recipe.output && have - cost + recipe.units > MAX_EDITS) return false
+    fun maxCraftBatch(recipe:Recipe):Int = recipe.batchCapacity(::count)
+    fun canCraft(recipe:Recipe):Boolean = maxCraftBatch(recipe)>0
+    fun craft(recipe:Recipe):Boolean = craft(recipe,1)
+
+    /** Apply the exact quantity atomically, or leave all authoritative stock unchanged. */
+    fun craft(recipe:Recipe,amount:Int):Boolean {
+        if(amount !in 1..MAX_EDITS || amount>maxCraftBatch(recipe)) return false
+        for(i in Tile.MOSS.ordinal..Tile.LUMEN.ordinal) {
+            val tile=tiles[i]
+            val delta=(if(tile==recipe.output) recipe.units else 0)-recipe.cost(tile)
+            inventory[i]=(inventory[i].toLong()+delta.toLong()*amount).toInt()
         }
         return true
     }
-    fun craft(recipe: Recipe): Boolean {
-        if (!canCraft(recipe)) return false
-        for (i in Tile.MOSS.ordinal..Tile.LUMEN.ordinal) inventory[i] -= recipe.cost(tiles[i])
-        inventory[recipe.output.ordinal] += recipe.units
-        return true
+    /** Read-only shelter admission; an excavated tile is not a naturally open one. */
+    fun campBuildCheck(x0:Int,y0:Int):CampBuildStatus {
+        if(!reachable(x0,y0) || !reachable(x0+1,y0)) return CampBuildStatus.OUT_OF_REACH
+        val plan=FieldConstruction.TRAIL_CAMP
+        if(count(Tile.MOSS)<plan.mossCost || count(Tile.STONE)<plan.stoneCost) return CampBuildStatus.NEEDS_MATERIALS
+        for(col in x0..x0+1) {
+            if(tile(col,y0)!=Tile.AIR) return CampBuildStatus.OCCUPIED
+            if(natural(col,y0)!=Tile.AIR) return CampBuildStatus.EXCAVATED
+            if(!campFooting(col,y0+1)) return CampBuildStatus.UNSUPPORTED
+            if(col+1>x-.28 && col<x+.28 && y0+1>y-.72 && y0<y+.72) return CampBuildStatus.BODY_OVERLAP
+        }
+        return if(edits.size>MAX_EDITS-2) CampBuildStatus.EDIT_LIMIT else CampBuildStatus.READY
     }
     /** Builds a shelter atomically from the same materials used for ordinary construction. */
     fun buildCamp(x0:Int,y0:Int):Boolean {
-        if(!reachable(x0,y0) || !reachable(x0+1,y0) || count(Tile.MOSS)==0 || count(Tile.STONE)==0) return false
-        for(col in x0..x0+1) {
-            if(tile(col,y0)!=Tile.AIR || natural(col,y0)!=Tile.AIR || !campFooting(col,y0+1)) return false
-            if(col+1>x-.28 && col<x+.28 && y0+1>y-.72 && y0<y+.72) return false
-        }
-        if(edits.size>MAX_EDITS-2) return false
+        if(campBuildCheck(x0,y0)!=CampBuildStatus.READY) return false
         edits[key(x0,y0)]=Tile.STONE; edits[key(x0+1,y0)]=Tile.MOSS
-        inventory[Tile.STONE.ordinal]--; inventory[Tile.MOSS.ordinal]--
+        val plan=FieldConstruction.TRAIL_CAMP
+        inventory[Tile.STONE.ordinal]-=plan.stoneCost
+        inventory[Tile.MOSS.ordinal]-=plan.mossCost
         terrainEpoch++
         return true
     }
@@ -196,17 +323,81 @@ class Sandbox(val seed: Long) {
         edits[key(tx,ty)]==Tile.STONE && edits[key(tx+1,ty)]==Tile.MOSS &&
         natural(tx,ty)==Tile.AIR && natural(tx+1,ty)==Tile.AIR &&
         campFooting(tx,ty+1) && campFooting(tx+1,ty+1)
+    /** Preview one supported two-tread Stone step; the actual build rechecks before committing. */
+    fun switchbackCheck(x0:Int,y0:Int,direction:Int):SwitchbackStatus {
+        if(direction!=1 && direction!=-1) return SwitchbackStatus.INVALID_DIRECTION
+        if(!reachable(x0,y0)) return SwitchbackStatus.OUT_OF_REACH
+        val riseX=x0+direction
+        if(!reachable(riseX,y0) || !reachable(riseX,y0-1)) return SwitchbackStatus.OUT_OF_REACH
+        if(count(Tile.STONE)<SWITCHBACK_STONE_COST) return SwitchbackStatus.NEEDS_STONE
+        if(tile(x0,y0)!=Tile.AIR || tile(riseX,y0)!=Tile.AIR || tile(riseX,y0-1)!=Tile.AIR)
+            return SwitchbackStatus.OCCUPIED
+        if(!campFooting(x0,y0+1) || !campFooting(riseX,y0+1)) return SwitchbackStatus.UNSUPPORTED
+        if(tile(x0,y0-1)!=Tile.AIR || tile(x0,y0-2)!=Tile.AIR ||
+            tile(riseX,y0-2)!=Tile.AIR || tile(riseX,y0-3)!=Tile.AIR)
+            return SwitchbackStatus.HEADROOM
+        fun overlaps(tx:Int,ty:Int)=tx+1>x-.28 && tx<x+.28 && ty+1>y-.72 && ty<y+.72
+        if(overlaps(x0,y0) || overlaps(riseX,y0) || overlaps(riseX,y0-1))
+            return SwitchbackStatus.BODY_OVERLAP
+        fun changeInEdits(tx:Int,ty:Int):Int =
+            (if(natural(tx,ty)==Tile.STONE) 0 else 1)-(if(edits.containsKey(key(tx,ty))) 1 else 0)
+        val finalCount=edits.size+changeInEdits(x0,y0)+changeInEdits(riseX,y0)+changeInEdits(riseX,y0-1)
+        return if(finalCount<=MAX_EDITS) SwitchbackStatus.READY else SwitchbackStatus.EDIT_LIMIT
+    }
+
+    /** A committed step costs three Stone and changes the terrain epoch exactly once. */
+    fun buildSwitchbackStep(x0:Int,y0:Int,direction:Int):Boolean {
+        if(switchbackCheck(x0,y0,direction)!=SwitchbackStatus.READY) return false
+        val riseX=x0+direction
+        val lowerKey=key(x0,y0); val highBaseKey=key(riseX,y0); val highKey=key(riseX,y0-1)
+        val restoreLower=natural(x0,y0)==Tile.STONE
+        val restoreHighBase=natural(riseX,y0)==Tile.STONE
+        val restoreHigh=natural(riseX,y0-1)==Tile.STONE
+        // Restore first so even the transient journal does not cross its admitted final bound.
+        if(restoreLower) edits.remove(lowerKey)
+        if(restoreHighBase) edits.remove(highBaseKey)
+        if(restoreHigh) edits.remove(highKey)
+        // The preflight targets only AIR, so neither direction changes the lamp count.
+        if(!restoreLower) edits[lowerKey]=Tile.STONE
+        if(!restoreHighBase) edits[highBaseKey]=Tile.STONE
+        if(!restoreHigh) edits[highKey]=Tile.STONE
+        inventory[Tile.STONE.ordinal]-=SWITCHBACK_STONE_COST
+        terrainEpoch++
+        return true
+    }
+
     fun canRestAtCamp(tx:Int,ty:Int):Boolean {
         if(!isCamp(tx,ty) || !blocked(x,y+.04)) return false
         val dx=x-(tx+1.0); val dy=y-(ty+.28)
-        return dx*dx+dy*dy<=9.0
+        if(dx*dx+dy*dy>9.0) return false
+        // Recovery must occur on the accessible side of terrain, not through a wall or floor.
+        for(col in tx..tx+1) {
+            val hit=ToolRay.trace(x,y,col+.5-x,ty+.5-y,1.0,::tile).mine ?: continue
+            if(hit.y==ty && hit.x in tx..tx+1) return true
+        }
+        return false
     }
     private fun blocked(px: Double, py: Double): Boolean {
         for (ty in floor(py-.72).toInt()..floor(py+.719999).toInt())
-            for (tx in floor(px-.28).toInt()..floor(px+.279999).toInt())
+            for (tx in floor(px-.28).toInt()..floor(px+BODY_RIGHT_EDGE).toInt())
                 if (tile(tx, ty) != Tile.AIR) return true
         return false
     }
+    /** One unambiguous ground cell under the settled player, never a midair estimate. */
+    internal fun groundedCell():Long {
+        if(vy!=0.0) return Long.MIN_VALUE
+        val column=floor(x-.28).toInt()
+        if(column!=floor(x+BODY_RIGHT_EDGE).toInt()) return Long.MIN_VALUE
+        val row=floor(y+.72+.04).toInt()
+        if(tile(column,row)==Tile.AIR) return Long.MIN_VALUE
+        val probe=y+.04
+        // A known solid in the exact single-column collision interval already proves the hit.
+        // Keep the original full probe outside that interval, including rounding-edge poses.
+        if(row !in floor(probe-.72).toInt()..floor(probe+.719999).toInt() &&
+            !blocked(x,probe)) return Long.MIN_VALUE
+        return key(column,row)
+    }
+
     /** Bounded non-mutating preview uses the same physics order as tick. */
     internal fun assistedStep(rawAxis:Double):HopStep? {
         if(!rawAxis.isFinite() || kotlin.math.abs(rawAxis)<.22 || jumpHeld || vy<0.0 || !blocked(x,y+.04)) return null
@@ -244,9 +435,13 @@ class Sandbox(val seed: Long) {
         if (input.jump && !jumpHeld && blocked(x, y+.04)) vy = -.30
         jumpHeld = input.jump
         vy = (vy + .018).coerceAtMost(.42)
+        groundedLastTick=false
         repeat(4) {
             val step = vy / 4
-            if (!blocked(x, y + step)) y += step else vy = 0.0
+            if (!blocked(x, y + step)) y += step else {
+                if(step>0.0) groundedLastTick=true
+                vy = 0.0
+            }
         }
         if (clockTicks < Long.MAX_VALUE) clockTicks++
         if (clockTicks % HZ == 0L) regrowMossInRain()
@@ -283,6 +478,15 @@ class Sandbox(val seed: Long) {
         Tile.EARTH -> if(ownsMossboundPick) 3 else 5
         Tile.STONE -> if(ownsMossboundPick) 7 else 15
         Tile.LUMEN -> if(ownsMossboundPick) 10 else 22
+    }
+    /** Draw only the work belonging to the current reachable tile, not the previous reticle. */
+    fun miningFractionAt(tx:Int,ty:Int):Float {
+        if(miningProgress<=0 || tx!=miningX || ty!=miningY ||
+            lastMiningTick<clockTicks-1L || !reachable(tx,ty)) return 0f
+        val now=tile(tx,ty)
+        if(now!=miningTile) return 0f
+        val needed=requiredMiningTicks(now)
+        return if(needed>0) (miningProgress.toFloat()/needed).coerceIn(0f,1f) else 0f
     }
     fun workMine(x:Int,y:Int):MineResult {
         if(!reachable(x,y)) { cancelMining(); return MineResult.REJECTED }
@@ -339,12 +543,26 @@ class Sandbox(val seed: Long) {
         if (t == Tile.AIR || t == Tile.BEDROCK || count(t) >= MAX_EDITS || !change(x, y, Tile.AIR)) return false
         inventory[t.ordinal]++; return true
     }
-    fun place(x: Int, y: Int, t: Tile): Boolean {
-        if (t == Tile.AIR || t == Tile.BEDROCK || !reachable(x, y) || count(t) == 0 || tile(x, y) != Tile.AIR) return false
-        if (x + 1 > this.x-.28 && x < this.x+.28 && y + 1 > this.y-.72 && y < this.y+.72) return false
-        if (!change(x, y, t)) return false
-        inventory[t.ordinal]--; return true
+    /** Read-only estimate for the current simulation state; place rechecks before mutation. */
+    fun placementCheck(x:Int,y:Int,t:Tile):PlacementStatus {
+        if(t==Tile.AIR || t==Tile.BEDROCK) return PlacementStatus.INVALID_MATERIAL
+        if(!reachable(x,y)) return PlacementStatus.OUT_OF_REACH
+        if(count(t)==0) return PlacementStatus.NO_STOCK
+        if(tile(x,y)!=Tile.AIR) return PlacementStatus.OCCUPIED
+        if(x+1>this.x-.28 && x<this.x+.28 && y+1>this.y-.72 && y<this.y+.72)
+            return PlacementStatus.BODY_OVERLAP
+        // Existing AIR edits can be restored canonically or replaced at the cap.
+        if(edits.size>=MAX_EDITS && !edits.containsKey(key(x,y))) return PlacementStatus.EDIT_LIMIT
+        return PlacementStatus.READY
     }
+    fun placeWithResult(x:Int,y:Int,t:Tile):PlacementResult {
+        val admission=placementCheck(x,y,t)
+        if(admission!=PlacementStatus.READY) return PlacementResult.Rejected(admission)
+        if(!change(x,y,t)) return PlacementResult.Rejected(PlacementStatus.EDIT_LIMIT)
+        inventory[t.ordinal]--
+        return PlacementResult.Placed
+    }
+    fun place(x:Int,y:Int,t:Tile):Boolean = placeWithResult(x,y,t)==PlacementResult.Placed
     fun encode(): ByteArray {
         val bytes = ByteArray(74 + 9 * edits.size)
         val b = ByteBuffer.wrap(bytes)

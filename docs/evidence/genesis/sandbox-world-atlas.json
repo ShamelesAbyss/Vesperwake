@@ -1,0 +1,11 @@
+{
+  "format": "vesperwake-terrain-grid",
+  "version": 1,
+  "source_commit": "dc40692edd4c5483d469aaa1a3fca403b45e13df",
+  "grids": [
+    {"key":"fen_before_roof","seed":"6","x":-3,"y":5,"stage":"natural","tiles":"00000000000000000000000001010101"},
+    {"key":"fen_earned_roof","seed":"6","x":-3,"y":5,"stage":"earned-edit","tiles":"00000001000000000000000000010101"},
+    {"key":"natural_cave_cap","seed":"-117","x":2,"y":16,"stage":"natural","tiles":"03030303000000000000000000000000"},
+    {"key":"steppe_chime_arch","seed":"-8","x":194,"y":10,"stage":"natural","tiles":"03030303030403030000000000000000"}
+  ]
+}

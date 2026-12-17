@@ -1,6 +1,6 @@
 #pragma once
 #include <vulkan/vulkan.h>
-#include <array>
+#include "atlas_grid.hpp"
 #include <cstdint>
 #include <initializer_list>
 #include <vector>
@@ -93,7 +93,7 @@ struct Atlas {
         write.descriptorType=VK_DESCRIPTOR_TYPE_STORAGE_IMAGE; write.pImageInfo=&targetImage;
         vkUpdateDescriptorSets(dev,1,&write,0,nullptr);
 
-        VkPushConstantRange push{VK_SHADER_STAGE_COMPUTE_BIT,0,16};
+        VkPushConstantRange push{VK_SHADER_STAGE_COMPUTE_BIT,0,vesper::atlas::PushBytes};
         VkPipelineLayoutCreateInfo pl{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
         pl.setLayoutCount=1; pl.pSetLayouts=&descriptors; pl.pushConstantRangeCount=1; pl.pPushConstantRanges=&push;
         verify(vkCreatePipelineLayout(dev,&pl,nullptr,&layout),"Atlas pipeline layout");
@@ -121,8 +121,8 @@ struct Atlas {
                 VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT);
         vkCmdBindPipeline(cmd,VK_PIPELINE_BIND_POINT_COMPUTE,pipeline);
         vkCmdBindDescriptorSets(cmd,VK_PIPELINE_BIND_POINT_COMPUTE,layout,0,1,&set,0,nullptr);
-        constexpr std::array<uint32_t,4> cells{0x00010100u,0x02040202u,0x03030403u,0xff050505u};
-        vkCmdPushConstants(cmd,layout,VK_SHADER_STAGE_COMPUTE_BIT,0,16,cells.data());
+        vkCmdPushConstants(cmd,layout,VK_SHADER_STAGE_COMPUTE_BIT,0,vesper::atlas::PushBytes,
+                           vesper::atlas::DiagnosticRows.data());
         vkCmdDispatch(cmd,4,4,1);
         barrier(image,VK_IMAGE_LAYOUT_GENERAL,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,VK_ACCESS_SHADER_WRITE_BIT,VK_ACCESS_TRANSFER_READ_BIT,
                 VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,VK_PIPELINE_STAGE_TRANSFER_BIT);

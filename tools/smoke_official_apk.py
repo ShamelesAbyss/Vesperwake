@@ -1,0 +1,158 @@
+#!/usr/bin/env python3
+"""Black-box qualification of the exact official APK. Disposable emulator only."""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import re
+import subprocess
+import time
+import xml.etree.ElementTree as ET
+import zlib
+
+from official_capture_metadata import GAME, SAVE, describe_capture
+
+PKG = "com.shamelessabyss.vesperwake"
+BOUNDS = re.compile(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]\Z")
+
+def need(ok, message):
+    if not ok:
+        raise RuntimeError(message)
+
+def xy(node):
+    m = BOUNDS.fullmatch(node.get("bounds", ""))
+    need(m is not None, "UI element has no bounds")
+    l,t,r,b = map(int,m.groups())
+    need(l < r and t < b, "UI element is not visible")
+    return l,t,r,b
+
+def find(nodes, label, prefix=False):
+    label = label.casefold()
+    for n in nodes:
+        for key in ("text", "content-desc"):
+            got = n.get(key, "").casefold()
+            if (got.startswith(label) if prefix else got == label) and n.get("enabled") == "true":
+                return n
+    return None
+
+def stage(name):
+    print("SIGNED_ANDROID_STAGE:",name,flush=True)
+
+def save_capture(path, data):
+    try:
+        descriptor = describe_capture(data)
+    except (ValueError, zlib.error) as error:
+        raise RuntimeError(f"Invalid Android capture {path.name}: {error}") from error
+    path.write_bytes(data)
+    return descriptor
+
+
+def run(args):
+    need(re.fullmatch(r"[a-f0-9]{40}", args.source_commit) and re.fullmatch(r"[1-9][0-9]*", args.workflow_run),
+         "Expected exact source revision and workflow ID")
+    need(re.fullmatch(r"emulator-\d+",args.serial) and args.apk.is_file() and not args.apk.is_symlink(),
+         "Expected named disposable emulator and regular APK")
+    args.out.mkdir(parents=True,exist_ok=True)
+    command = ["adb","-s",args.serial]
+    def adb(*a,binary=False,limit=25,ok=True):
+        p = subprocess.run(command+list(map(str,a)),capture_output=True,timeout=limit,text=not binary)
+        if ok and p.returncode:
+            raise RuntimeError(f"adb {a[:3]} failed: {p.stderr}")
+        return p.stdout
+    def nodes():
+        remote = "/data/local/tmp/vesperwake-signed-ui.xml"
+        # A failed dump can leave a previous XML file behind on Android. Never use it.
+        adb("shell","rm","-f",remote)
+        output=adb("shell","uiautomator","dump",remote,limit=15)
+        need("ERROR:" not in output, "Android UI hierarchy did not settle")
+        xml=adb("exec-out","cat",remote,binary=True)
+        need(0 < len(xml) <= 2_000_000,"Bad hierarchy size")
+        (args.out/"latest-hierarchy.xml").write_bytes(xml)
+        return [n for n in ET.fromstring(xml).iter("node") if n.get("package")==PKG]
+    def wait(label,prefix=False):
+        end=time.monotonic()+38
+        while time.monotonic()<end:
+            try:
+                node=find(nodes(),label,prefix)
+                if node is not None: return node
+            except (RuntimeError,ET.ParseError,subprocess.TimeoutExpired) as e:
+                print(f"Hierarchy retry for {label}: {e}",flush=True)
+            time.sleep(.25)
+        raise RuntimeError(f"Missing visible app control: {label!r}")
+    def tap(label,prefix=False):
+        l,t,r,b=xy(wait(label,prefix))
+        adb("shell","input","tap",(l+r)//2,(t+b)//2)
+    def back():
+        adb("shell","input","keyevent","KEYCODE_BACK")
+    def launch():
+        v=adb("shell","am","start","-W","-n",PKG+"/.MainActivity")
+        need("Status: ok" in v and "Error:" not in v,v)
+        wait("Jump")
+    def world_menu():
+        tap("Survey"); wait("A Light to Come Back To")
+        tap("Manage"); wait("Session trailmarks")
+        tap("Worlds"); wait("Expeditions")
+    def position(k):
+        tap("Survey"); tap("Mark footing"); wait("Jump")
+        tap("Survey"); tap("Manage")
+        label=wait(f"Remove trailmark {k}: ",prefix=True).get("text","")
+        m=re.fullmatch(fr"Remove trailmark {k}: (-?\d+), (-?\d+)",label,re.I)
+        need(m is not None,f"Unexpected trailmark row {label!r}")
+        back(); wait("Jump")
+        return tuple(map(int,m.groups()))
+    def png(name):
+        b=adb("exec-out","screencap","-p",binary=True)
+        return save_capture(args.out/name, b)
+    need(adb("get-state").strip()=="device","Emulator not ready")
+    need(any(adb("shell","getprop",prop).strip()=="1" for prop in ("ro.kernel.qemu","ro.boot.qemu")),
+         "Not a verified Android emulator")
+    need(not adb("shell","pm","path",PKG,ok=False).strip(),"Refuse to replace installed app")
+    need("Success" in adb("install",args.apk,limit=95),"APK did not install")
+    stage("exact-signed-apk-installed")
+    try:
+        adb("shell","input","keyevent","KEYCODE_WAKEUP")
+        adb("shell","wm","dismiss-keyguard")
+        adb("shell","am","start","-W","-a","android.settings.SETTINGS")
+        adb("shell","am","force-stop","com.android.launcher3")
+        launch(); world_menu(); tap("World 1 · empty"); wait("Start World 1")
+        tap("World seed, signed 64-bit integer")
+        adb("shell","input","text","8")
+        wait("8"); tap("Create")
+        active="World 1 · seed 8 · active"
+        wait("Jump"); world_menu(); wait(active); tap("Close"); wait("Jump")
+        stage("native-seed-8-slot-created")
+        before=position(1)
+        l,t,r,b=xy(wait("Vesperwake world",prefix=True))
+        _,dock_y,_,_=xy(wait("Vesperwake inventory hotbar"))
+        y=dock_y-max(22,int((b-t)*.05)); x=l+int((r-l)*.18)
+        need(t+(b-t)*.59 < y < dock_y,"No usable Field above dock")
+        adb("shell","input","touchscreen","swipe",x,y,x+int((r-l)*.18),y,850,limit=15)
+        time.sleep(.65)
+        moved=position(2)
+        need(moved[0]>before[0],f"Right movement not observed: {before} -> {moved}")
+        stage(f"native-movement-measured:{before}->{moved}")
+        gameplay=png(GAME)
+        adb("shell","input","keyevent","KEYCODE_HOME"); time.sleep(2)
+        adb("shell","am","force-stop",PKG)
+        launch(); world_menu(); wait(active); restored_slot=png(SAVE); tap("Close")
+        restored=position(1)
+        need(restored==moved,f"Moved position not restored: {moved} -> {restored}")
+        with args.apk.open("rb") as f:
+            digest=hashlib.file_digest(f,"sha256").hexdigest()
+        need(gameplay["sha256"]!=restored_slot["sha256"], "Expected two distinct role captures")
+        data=dict(package=PKG,sha256=digest,seed=8,before=before,moved=moved,restored=restored,
+                  instrumented=False,physical_device=False,
+                  source_commit=args.source_commit,workflow_run=args.workflow_run,
+                  captures={"gameplay":gameplay,"restored_slot":restored_slot})
+        (args.out/"signed-runtime.json").write_text(json.dumps(data,indent=2)+"\n")
+        stage("SIGNED_ANDROID_SMOKE_PASS")
+    except (RuntimeError,subprocess.TimeoutExpired,ET.ParseError):
+        try: png("signed-runtime-failure.png")
+        except (RuntimeError, subprocess.TimeoutExpired): pass
+        raise
+
+if __name__=="__main__":
+    p=argparse.ArgumentParser()
+    p.add_argument("apk",type=Path);p.add_argument("--serial",required=True);p.add_argument("--out",type=Path,required=True)
+    p.add_argument("--source-commit",required=True);p.add_argument("--workflow-run",required=True)
+    run(p.parse_args())

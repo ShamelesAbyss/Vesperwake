@@ -43,7 +43,7 @@ class TwoLightsChallenge {
     companion object {
         const val TITLE="The Two Lights"
         const val FEN="Lanternfen: build a moss-and-stone camp, mount lumen over the stone, and rest there."
-        const val STEPPE="Vitrial Steppe: find naturally exposed lumen between two stone shoulders, then get directly beneath it."
+        const val STEPPE="Vitrial Steppe: find exposed Lumen between two stone shoulders. Approach from the side so the arch stays intact. Mine a separate Lumen deposit to light your camp."
         const val COMPLETE="You rested under a light you built and stood beneath one the world left for you."
         val initialPage=JournalPage(TITLE,"○ Lantern Perch  ○ Chime Arch","This record is for the current play session.\n$FEN\n$STEPPE")
     }

@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1152" height="458" viewBox="0 0 1152 458">
+<title>Moonstitch · Vesperwake renderer geometry study</title>
+<desc>Four static camp roof vectors at real measured opacity values from Kotlin. Not Android screenshots.</desc>
+<defs><linearGradient id="night" x2="0" y2="1"><stop stop-color="#1b1828"/><stop offset="1" stop-color="#0b0a13"/></linearGradient></defs>
+<rect width="1152" height="458" rx="18" fill="url(#night)"/>
+<path d="M36 131H1116 M36 408H1116" stroke="#60506d"/>
+<text x="36" y="44" font-family="DejaVu Sans" font-size="15" fill="#cfaaff">VESPERWAKE  /  OPERATION GENESIS  /  FIELD STUDY</text>
+<text x="36" y="91" font-family="DejaVu Sans" font-size="41" fill="#f2eafa">Moonstitch</text>
+<text x="38" y="116" font-family="DejaVu Sans" font-size="16" fill="#b5a9c5">A painted detail on a real camp roof. No glow, no gameplay effect.</text>
+<text x="36" y="438" font-family="DejaVu Sans" font-size="14" fill="#aaa1bc">Source-vector study · alpha sampled by production Kotlin · not a gameplay screenshot</text>
+<g transform="translate(36,154)"><rect width="258" height="226" rx="11" fill="#161422" stroke="#655671"/>
+<path d="M20 170H237" stroke="#b98582" opacity=".38"/>
+<g transform="translate(-21,4)"><polygon points="81.70,147.60 151.00,89.64 220.30,147.60" fill="#b87776"/>
+<polyline points="127.69,114.84 151.00,95.94 174.31,114.84" fill="none" stroke="#b8b2cb" stroke-width="4.095" opacity="0.000000"/>
+<rect x="138.4" y="152.0" width="25.2" height="17.64" fill="#251f31"/>
+<rect x="145.33" y="156.42" width="11.34" height="5.04" fill="#cdbfd6"/></g>
+<text x="17" y="35" font-family="DejaVu Sans" font-size="21" fill="#f2eafa">Daylight</text>
+<text x="17" y="59" font-family="DejaVu Sans" font-size="13" fill="#bdb0c6">Day value 0.8   ·   full detail</text>
+<text x="17" y="201" font-family="DejaVu Sans" font-size="16" fill="#b98582">Stitch alpha 0/255</text>
+</g>
+<g transform="translate(310,154)"><rect width="258" height="226" rx="11" fill="#161422" stroke="#655671"/>
+<path d="M20 170H237" stroke="#9e86a5" opacity=".38"/>
+<g transform="translate(-21,4)"><polygon points="81.70,147.60 151.00,89.64 220.30,147.60" fill="#b87776"/>
+<polyline points="127.69,114.84 151.00,95.94 174.31,114.84" fill="none" stroke="#b8b2cb" stroke-width="4.095" opacity="0.501961"/>
+<rect x="138.4" y="152.0" width="25.2" height="17.64" fill="#251f31"/>
+<rect x="145.33" y="156.42" width="11.34" height="5.04" fill="#cdbfd6"/></g>
+<text x="17" y="35" font-family="DejaVu Sans" font-size="21" fill="#f2eafa">Twilight</text>
+<text x="17" y="59" font-family="DejaVu Sans" font-size="13" fill="#bdb0c6">Day value 0.375   ·   full detail</text>
+<text x="17" y="201" font-family="DejaVu Sans" font-size="16" fill="#9e86a5">Stitch alpha 128/255</text>
+</g>
+<g transform="translate(584,154)"><rect width="258" height="226" rx="11" fill="#161422" stroke="#655671"/>
+<path d="M20 170H237" stroke="#9281b0" opacity=".38"/>
+<g transform="translate(-21,4)"><polygon points="81.70,147.60 151.00,89.64 220.30,147.60" fill="#b87776"/>
+<polyline points="127.69,114.84 151.00,95.94 174.31,114.84" fill="none" stroke="#b8b2cb" stroke-width="4.095" opacity="1.000000"/>
+<rect x="138.4" y="152.0" width="25.2" height="17.64" fill="#251f31"/>
+<rect x="145.33" y="156.42" width="11.34" height="5.04" fill="#cdbfd6"/></g>
+<text x="17" y="35" font-family="DejaVu Sans" font-size="21" fill="#f2eafa">Night</text>
+<text x="17" y="59" font-family="DejaVu Sans" font-size="13" fill="#bdb0c6">Day value 0.15   ·   full detail</text>
+<text x="17" y="201" font-family="DejaVu Sans" font-size="16" fill="#9281b0">Stitch alpha 255/255</text>
+</g>
+<g transform="translate(858,154)"><rect width="258" height="226" rx="11" fill="#161422" stroke="#655671"/>
+<path d="M20 170H237" stroke="#9a91aa" opacity=".38"/>
+<g transform="translate(-21,4)"><polygon points="81.70,147.60 151.00,89.64 220.30,147.60" fill="#b87776"/>
+<polyline points="127.69,114.84 151.00,95.94 174.31,114.84" fill="none" stroke="#b8b2cb" stroke-width="4.095" opacity="0.000000"/>
+<rect x="138.4" y="152.0" width="25.2" height="17.64" fill="#251f31"/>
+<rect x="145.33" y="156.42" width="11.34" height="5.04" fill="#cdbfd6"/></g>
+<text x="17" y="35" font-family="DejaVu Sans" font-size="21" fill="#f2eafa">Reduced detail</text>
+<text x="17" y="59" font-family="DejaVu Sans" font-size="13" fill="#bdb0c6">Day value 0.15   ·   detail gated</text>
+<text x="17" y="201" font-family="DejaVu Sans" font-size="16" fill="#9a91aa">Stitch alpha 0/255</text>
+</g>
+</svg>

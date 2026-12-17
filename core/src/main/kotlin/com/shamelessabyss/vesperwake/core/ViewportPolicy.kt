@@ -7,19 +7,53 @@ data class Pane(val left:Int,val top:Int,val right:Int,val bottom:Int) {
 }
 data class Fold(val bounds:Pane,val vertical:Boolean)
 
+/** Find the largest axis-aligned pane that does not cross a reported occlusion or fold line. */
 fun safePane(content:Pane,folds:List<Fold>,minWidth:Int=1,minHeight:Int=1):Pane? {
     require(minWidth>0 && minHeight>0)
     if(content.width<minWidth || content.height<minHeight || folds.size>8) return null
-    var panes=listOf(content)
+    val blockers=ArrayList<Pane>(folds.size)
+    val edges=sortedSetOf(content.left,content.right)
     for((f,vertical) in folds) {
-        if(f.right<f.left || f.bottom<f.top) return null
-        panes=panes.flatMap { p ->
-            if(f.bottom<=p.top || f.top>=p.bottom || f.right<=p.left || f.left>=p.right) listOf(p)
-            else if(vertical) listOf(p.copy(right=f.left.coerceIn(p.left,p.right)),p.copy(left=f.right.coerceIn(p.left,p.right)))
-            else listOf(p.copy(bottom=f.top.coerceIn(p.top,p.bottom)),p.copy(top=f.bottom.coerceIn(p.top,p.bottom)))
-        }.filter { it.width>=minWidth && it.height>=minHeight }
+        if(f.right<f.left || f.bottom<f.top ||
+            (vertical && f.top==f.bottom) || (!vertical && f.left==f.right)) return null
+        if(f.right<=content.left || f.left>=content.right ||
+            f.bottom<=content.top || f.top>=content.bottom) continue
+        val clipped=Pane(f.left.coerceIn(content.left,content.right),f.top.coerceIn(content.top,content.bottom),
+            f.right.coerceIn(content.left,content.right),f.bottom.coerceIn(content.top,content.bottom))
+        blockers.add(clipped)
+        edges.add(clipped.left)
+        edges.add(clipped.right)
     }
-    return panes.minWithOrNull(compareByDescending<Pane> { it.area }.thenBy { it.left }.thenBy { it.top })
+    if(blockers.isEmpty()) return content
+
+    // A largest valid rectangle may expand to content or blocker edges. For each
+    // horizontal span, its largest clear vertical gaps follow the blockers' y order.
+    // Keeping exact folds, including zero-thickness creases, avoids discarding
+    // usable space beside a partial occlusion.
+    blockers.sortBy { it.top }
+    val x=edges.toIntArray()
+    var best:Pane?=null
+    fun consider(left:Int,top:Int,right:Int,bottom:Int) {
+        if(bottom-top<minHeight) return
+        val area=(right-left).toLong()*(bottom-top)
+        val old=best
+        if(old==null || area>old.area || (area==old.area &&
+            (left<old.left || (left==old.left && (top<old.top || (top==old.top && right>old.right))))))
+            best=Pane(left,top,right,bottom)
+    }
+    for(i in 0 until x.size-1) for(j in i+1 until x.size) {
+        val left=x[i]
+        val right=x[j]
+        if(right-left<minWidth) continue
+        var clearFrom=content.top
+        for(block in blockers) {
+            if(block.right<=left || block.left>=right || block.bottom<clearFrom) continue
+            consider(left,clearFrom,right,block.top)
+            clearFrom=maxOf(clearFrom,block.bottom)
+        }
+        consider(left,clearFrom,right,content.bottom)
+    }
+    return best
 }
 
 class FrameWindow(private val capacity:Int=240) {
@@ -35,7 +69,11 @@ class FrameWindow(private val capacity:Int=240) {
         val dt=nanos-lastNanos
         if(dt<=0) return
         lastNanos=nanos
-        val b=(dt/1_000_000L).coerceAtMost(250L).toInt()
+        duration(dt)
+    }
+    internal fun duration(nanos:Long) {
+        if(nanos<0L) return
+        val b=(nanos/1_000_000L).coerceAtMost(250L).toInt()
         if(samples==capacity) hist[ring[slot]]-- else samples++
         ring[slot]=b; hist[b]++
         if(++slot==capacity) slot=0

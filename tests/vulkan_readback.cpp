@@ -1,8 +1,10 @@
 #include <vulkan/vulkan.h>
+#include "../app/src/main/cpp/atlas_grid.hpp"
 #include <array>
 #include <cstdio>
 #include <fstream>
 #include <stdexcept>
+#include <string_view>
 #include <vector>
 
 static void check(VkResult r, const char* step) {
@@ -64,9 +66,36 @@ static std::vector<uint32_t> readSpirv(const char* path) {
         throw std::runtime_error("invalid SPIR-V header");
     return words;
 }
+// Optional 32 hex digits encode 16 row-major tile IDs, not serialized host endianness.
+static vesper::atlas::PushRows readGrid(std::string_view encoded) {
+    if(encoded.size()!=32) throw std::runtime_error("atlas grid needs exactly 32 hex digits");
+    auto nibble=[](char c)->uint32_t {
+        if(c>='0' && c<='9') return static_cast<uint32_t>(c-'0');
+        if(c>='a' && c<='f') return static_cast<uint32_t>(c-'a'+10);
+        if(c>='A' && c<='F') return static_cast<uint32_t>(c-'A'+10);
+        throw std::runtime_error("atlas grid contains a non-hex digit");
+    };
+    vesper::atlas::Tiles tiles{};
+    for(size_t i=0;i<tiles.size();++i)
+        tiles[i]=static_cast<uint8_t>((nibble(encoded[i*2])<<4)|nibble(encoded[i*2+1]));
+    return vesper::atlas::packRows(tiles);
+}
 int main(int argc,char** argv) try {
-    if(argc!=1 && argc!=3) throw std::runtime_error("usage: vulkan-readback [shader.spv expected.rgba]");
-    const bool atlas=argc==3;
+    const bool batch=argc>1 && std::string_view(argv[1])=="--batch";
+    const bool raw=batch && argc==9 && std::string_view(argv[8])=="--rgba-stdout";
+    if(raw) --argc;
+    if(batch ? argc!=8 : (argc!=1 && argc!=3 && argc!=4))
+        throw std::runtime_error("usage: vulkan-readback [shader.spv expected.rgba [32-hex-grid]] or vulkan-readback --batch shader.spv expected.rgba grid0 grid1 grid2 grid3 [--rgba-stdout]");
+    const bool atlas=argc>=3;
+    const uint32_t layers=batch?4:1;
+    const char* shader=atlas?argv[batch?2:1]:nullptr;
+    const char* oraclePath=atlas?argv[batch?3:2]:nullptr;
+    const auto rows=!batch && argc==4 ? readGrid(argv[3]) : vesper::atlas::DiagnosticRows;
+    std::array<uint32_t,16> batchRows{};
+    if(batch) for(size_t layer=0;layer<4;++layer) {
+        const auto grid=readGrid(argv[4+layer]);
+        for(size_t row=0;row<4;++row) batchRows[layer*4+row]=grid[row];
+    }
     State s;
     VkApplicationInfo app{VK_STRUCTURE_TYPE_APPLICATION_INFO};
     app.pApplicationName="Vesperwake software-only offscreen verification"; app.apiVersion=VK_API_VERSION_1_0;
@@ -94,7 +123,7 @@ int main(int argc,char** argv) try {
     }
     if(!d) throw std::runtime_error("no CPU Vulkan device with graphics queue; use lavapipe");
     const uint32_t side=atlas?32:4;
-    const VkDeviceSize bytes=side*side*4;
+    const VkDeviceSize bytes=side*side*4*layers;
     const float priority=1;
     VkDeviceQueueCreateInfo qc{VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO};
     qc.queueFamilyIndex=qf; qc.queueCount=1; qc.pQueuePriorities=&priority;
@@ -103,7 +132,7 @@ int main(int argc,char** argv) try {
     VkQueue queue{}; vkGetDeviceQueue(s.device,qf,0,&queue);
     VkImageCreateInfo ii{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
     ii.imageType=VK_IMAGE_TYPE_2D; ii.format=VK_FORMAT_R8G8B8A8_UNORM; ii.extent={side,side,1};
-    ii.mipLevels=1; ii.arrayLayers=1; ii.samples=VK_SAMPLE_COUNT_1_BIT; ii.tiling=VK_IMAGE_TILING_OPTIMAL;
+    ii.mipLevels=1; ii.arrayLayers=layers; ii.samples=VK_SAMPLE_COUNT_1_BIT; ii.tiling=VK_IMAGE_TILING_OPTIMAL;
     ii.usage=VK_IMAGE_USAGE_TRANSFER_DST_BIT|VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
     if(atlas) {
         VkFormatProperties pf{};
@@ -120,8 +149,8 @@ int main(int argc,char** argv) try {
     VkDescriptorSet set{};
     if(atlas) {
         VkImageViewCreateInfo vi{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
-        vi.image=s.image; vi.viewType=VK_IMAGE_VIEW_TYPE_2D; vi.format=ii.format;
-        vi.subresourceRange={VK_IMAGE_ASPECT_COLOR_BIT,0,1,0,1};
+        vi.image=s.image; vi.viewType=batch?VK_IMAGE_VIEW_TYPE_2D_ARRAY:VK_IMAGE_VIEW_TYPE_2D; vi.format=ii.format;
+        vi.subresourceRange={VK_IMAGE_ASPECT_COLOR_BIT,0,1,0,layers};
         check(vkCreateImageView(s.device,&vi,nullptr,&s.view),"create atlas view");
         const VkDescriptorSetLayoutBinding binding{0,VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,1,VK_SHADER_STAGE_COMPUTE_BIT,nullptr};
         VkDescriptorSetLayoutCreateInfo dl{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
@@ -138,11 +167,11 @@ int main(int argc,char** argv) try {
         VkWriteDescriptorSet write{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
         write.dstSet=set; write.dstBinding=0; write.descriptorCount=1; write.descriptorType=VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
         write.pImageInfo=&tex; vkUpdateDescriptorSets(s.device,1,&write,0,nullptr);
-        const VkPushConstantRange pcRange{VK_SHADER_STAGE_COMPUTE_BIT,0,16};
+        const VkPushConstantRange pcRange{VK_SHADER_STAGE_COMPUTE_BIT,0,(batch?4u:1u)*vesper::atlas::PushBytes};
         VkPipelineLayoutCreateInfo ly{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
         ly.setLayoutCount=1; ly.pSetLayouts=&s.setLayout; ly.pushConstantRangeCount=1; ly.pPushConstantRanges=&pcRange;
         check(vkCreatePipelineLayout(s.device,&ly,nullptr,&s.layout),"create atlas pipeline layout");
-        auto spirv=readSpirv(argv[1]);
+        auto spirv=readSpirv(shader);
         VkShaderModuleCreateInfo sm{VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO};
         sm.codeSize=spirv.size()*sizeof(uint32_t); sm.pCode=spirv.data();
         check(vkCreateShaderModule(s.device,&sm,nullptr,&s.module),"create atlas shader module");
@@ -165,18 +194,18 @@ int main(int argc,char** argv) try {
     check(vkBeginCommandBuffer(cmd,&begin),"begin command buffer");
     VkImageMemoryBarrier i{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
     i.srcQueueFamilyIndex=i.dstQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED;
-    i.image=s.image; i.subresourceRange={VK_IMAGE_ASPECT_COLOR_BIT,0,1,0,1};
+    i.image=s.image; i.subresourceRange={VK_IMAGE_ASPECT_COLOR_BIT,0,1,0,layers};
     const VkImageLayout genLayout=atlas?VK_IMAGE_LAYOUT_GENERAL:VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
     const VkPipelineStageFlags genStage=atlas?VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT:VK_PIPELINE_STAGE_TRANSFER_BIT;
     const VkAccessFlags genWrite=atlas?VK_ACCESS_SHADER_WRITE_BIT:VK_ACCESS_TRANSFER_WRITE_BIT;
     i.oldLayout=VK_IMAGE_LAYOUT_UNDEFINED; i.newLayout=genLayout; i.dstAccessMask=genWrite;
     vkCmdPipelineBarrier(cmd,VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,genStage,0,0,nullptr,0,nullptr,1,&i);
     if(atlas) {
-        const std::array<uint32_t,4> rows{0x00010100u,0x02040202u,0x03030403u,0xff050505u};
         vkCmdBindPipeline(cmd,VK_PIPELINE_BIND_POINT_COMPUTE,s.pipeline);
         vkCmdBindDescriptorSets(cmd,VK_PIPELINE_BIND_POINT_COMPUTE,s.layout,0,1,&set,0,nullptr);
-        vkCmdPushConstants(cmd,s.layout,VK_SHADER_STAGE_COMPUTE_BIT,0,sizeof rows,rows.data());
-        vkCmdDispatch(cmd,4,4,1);
+        if(batch) vkCmdPushConstants(cmd,s.layout,VK_SHADER_STAGE_COMPUTE_BIT,0,sizeof batchRows,batchRows.data());
+        else vkCmdPushConstants(cmd,s.layout,VK_SHADER_STAGE_COMPUTE_BIT,0,sizeof rows,rows.data());
+        vkCmdDispatch(cmd,4,4,layers);
     } else {
         VkClearColorValue color{};
         color.float32[0]=color.float32[2]=color.float32[3]=1;
@@ -186,7 +215,7 @@ int main(int argc,char** argv) try {
     i.srcAccessMask=genWrite; i.dstAccessMask=VK_ACCESS_TRANSFER_READ_BIT;
     vkCmdPipelineBarrier(cmd,genStage,VK_PIPELINE_STAGE_TRANSFER_BIT,0,0,nullptr,0,nullptr,1,&i);
     VkBufferImageCopy copy{};
-    copy.imageSubresource={VK_IMAGE_ASPECT_COLOR_BIT,0,0,1}; copy.imageExtent={side,side,1};
+    copy.imageSubresource={VK_IMAGE_ASPECT_COLOR_BIT,0,0,layers}; copy.imageExtent={side,side,1};
     vkCmdCopyImageToBuffer(cmd,s.image,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,s.buffer,1,&copy);
     VkBufferMemoryBarrier host{VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER};
     host.srcAccessMask=VK_ACCESS_TRANSFER_WRITE_BIT; host.dstAccessMask=VK_ACCESS_HOST_READ_BIT;
@@ -206,7 +235,7 @@ int main(int argc,char** argv) try {
     constexpr std::array<unsigned char,4> expected{255,0,255,255};
     std::vector<unsigned char> oracle;
     if(atlas) {
-        std::ifstream in(argv[2],std::ios::binary|std::ios::ate);
+        std::ifstream in(oraclePath,std::ios::binary|std::ios::ate);
         if(in.tellg()!=static_cast<std::streamoff>(bytes)) throw std::runtime_error("invalid oracle length");
         oracle.resize(static_cast<size_t>(bytes));
         in.seekg(0);
@@ -217,7 +246,11 @@ int main(int argc,char** argv) try {
         std::fprintf(stderr,"readback mismatch at byte %llu\n",static_cast<unsigned long long>(nbyte));
         return 1;
     }
-    std::printf("PASS: %s software Vulkan, %u exact RGBA8 pixels (%s)\n",chosen.deviceName,side*side,atlas?"terrain atlas":"flat color ff00ffff");
+    // The evidence stream contains the mapped Vulkan readback, never the oracle bytes.
+    if(raw && (std::fwrite(data,1,static_cast<size_t>(bytes),stdout)!=bytes || std::fflush(stdout)!=0))
+        throw std::runtime_error("could not write qualified readback bytes");
+    std::fprintf(raw?stderr:stdout,"PASS: %s software Vulkan, %u exact RGBA8 pixels (%s)\n",
+        chosen.deviceName,side*side*layers,batch?"four atlas layers, one dispatch":atlas?"terrain atlas":"flat color ff00ffff");
     return 0;
 } catch(const std::exception& e) {
     std::fprintf(stderr,"FAIL: %s\n",e.what()); return 1;

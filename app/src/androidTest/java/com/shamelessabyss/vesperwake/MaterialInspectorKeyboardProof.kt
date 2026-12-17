@@ -1,0 +1,120 @@
+package com.shamelessabyss.vesperwake
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.app.Instrumentation
+import android.content.res.Configuration
+import android.graphics.Rect
+import android.os.SystemClock
+import android.view.ContextThemeWrapper
+import android.view.KeyEvent
+import android.view.View
+import android.view.ViewGroup
+import android.widget.Button
+import android.widget.ScrollView
+import com.shamelessabyss.vesperwake.core.BackpackCatalog
+import com.shamelessabyss.vesperwake.core.MaterialInspection
+import com.shamelessabyss.vesperwake.core.Tile
+
+/** Actual attached native window test; does not change system font or any save data. */
+@Suppress("DEPRECATION")
+internal fun Instrumentation.qualifyMaterialInspectorKeyboard(activity:Activity) {
+    val stock=BackpackCatalog.fromStock(earth=0,moss=0,stone=0,lumen=0,ownsMossboundPick=false)
+    val cards=listOf(Tile.EARTH,Tile.MOSS,Tile.STONE,Tile.LUMEN).map{checkNotNull(MaterialInspection.read(stock,it,Tile.AIR))}
+    lateinit var dialog:AlertDialog
+    var returned=0
+    var trackingOpened=0
+    lateinit var decor:View
+    fun mainFind(where:View,passes:(View)->Boolean):View? {
+        if(passes(where)) return where
+        if(where is ViewGroup) for(i in 0 until where.childCount) mainFind(where.getChildAt(i),passes)?.let { return it }
+        return null
+    }
+    fun native(label:String):Button?=mainFind(decor){ v ->
+        v is Button && v.text.toString().equals(label,ignoreCase=true)
+    } as? Button
+    fun waitFor(label:String,test:()->Boolean) {
+        val end=SystemClock.uptimeMillis()+5_000L
+        while(SystemClock.uptimeMillis()<end) {
+            var ready=false
+            runOnMainSync { ready=test() }
+            if(ready) return
+            SystemClock.sleep(35L)
+        }
+        error("Material inspector did not reach $label")
+    }
+    fun show(startOn:Tile?=null) {
+        runOnMainSync {
+            val context=ContextThemeWrapper(activity,R.style.VesperFieldworkDialog).apply {
+                applyOverrideConfiguration(Configuration(activity.resources.configuration).apply {fontScale=1.6f})
+            }
+            dialog=materialInspectorDialog(context,cards,
+                owns={ it===dialog && dialog.isShowing },
+                returnToPack={ returned++; dialog.dismiss() },
+                startOn=startOn,chooseTracking=if(startOn==null) null else { _ -> trackingOpened++ })
+            dialog.show()
+            val density=context.resources.displayMetrics.density
+            dialog.window!!.setLayout((300*density).toInt(),(224*density).toInt())
+            decor=dialog.window!!.decorView
+        }
+        waitFor("attached constrained recipe index") {
+            val scroll=mainFind(decor) { it is ScrollView && it.isShown } as? ScrollView
+            val row=if(startOn==null) "Earth · 0 carried" else "Choose a recipe to track"
+            decor.hasWindowFocus() && native(row)?.resources?.configuration?.fontScale==1.6f &&
+                scroll!=null && scroll.getChildAt(0).height>scroll.height
+        }
+    }
+    fun focus(label:String) {
+        waitFor("visible keyboard focus on $label") {
+            val expected=native(label)
+            expected?.isFocused==true && expected.getGlobalVisibleRect(Rect())
+        }
+    }
+    fun down(label:String) {
+        sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_DOWN)
+        focus(label)
+    }
+    fun seedEarthFocus() {
+        setInTouchMode(false)
+        runOnMainSync { check(checkNotNull(native("Earth · 0 carried")).requestFocus()) }
+        focus("Earth · 0 carried")
+    }
+    try {
+        show()
+        seedEarthFocus()
+        down("Moss · 0 carried"); down("Stone · 0 carried"); down("Lumen · 0 carried")
+        runOnMainSync {
+            val scroll=mainFind(decor) { it is ScrollView && it.isShown } as ScrollView
+            check(scroll.scrollY>0) { "Focusing the last row never scrolled the short dialog" }
+            val info=checkNotNull(native("Lumen · 0 carried")).createAccessibilityNodeInfo()
+            check(info.isClickable && info.isFocusable && info.isVisibleToUser &&
+                info.text.toString()=="Lumen · 0 carried" && info.contentDescription.isNullOrEmpty())
+        }
+        val sameWindow=decor
+        sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER); focus("Back to materials")
+        runOnMainSync { check(dialog.isShowing && dialog.window!!.decorView===sameWindow) }
+        sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER); focus("Lumen · 0 carried")
+        runOnMainSync { check(dialog.isShowing && dialog.window!!.decorView===sameWindow) }
+        down("Return to Field Pack"); down("Close")
+        sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_UP); focus("Return to Field Pack")
+        sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER)
+        waitFor("Return action closed only this inspector") {!dialog.isShowing && returned==1}
+        show()
+        seedEarthFocus()
+        down("Moss · 0 carried"); down("Stone · 0 carried"); down("Lumen · 0 carried")
+        down("Return to Field Pack"); down("Close")
+        sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER)
+        waitFor("Close did not dispatch Return") {!dialog.isShowing && returned==1}
+
+        // This is the same startOn route used by Back/Cancel from Related recipes.
+        setInTouchMode(false)
+        show(Tile.LUMEN)
+        focus("Choose a recipe to track")
+        sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER)
+        waitFor("D-pad reopens related choices rather than leaving material") {
+            dialog.isShowing && returned==1 && trackingOpened==1
+        }
+    } finally {
+        runOnMainSync { runCatching { dialog.dismiss() } }
+    }
+}

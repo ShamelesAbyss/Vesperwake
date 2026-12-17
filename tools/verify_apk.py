@@ -30,6 +30,105 @@ def run(tool, *args):
     enforce(result.returncode == 0, f"{Path(tool).name} rejected the APK (exit {result.returncode})")
     return result.stdout
 
+def inspect_provider_surface(manifest, package):
+    """Document picker is a client; no custom ContentProvider belongs in the app APK."""
+    lines = manifest.splitlines()
+    providers = [(i, len(match.group(1))) for i, line in enumerate(lines)
+                 if (match := re.match(r"^( *)E: provider(?:\s|$)", line))]
+    enforce(len(providers) <= 1, "unexpected APK content provider")
+    for start, indentation in providers:
+        body = []
+        for line in lines[start+1:]:
+            if line.strip() and len(line)-len(line.lstrip(" ")) <= indentation:
+                break
+            body.append(line)
+        attrs = {}
+        direct = " " * (indentation + 2)
+        for line in body:
+            if not line.startswith(direct + "A:"):
+                continue
+            match = re.fullmatch(r"A: android:(name|authorities|exported)(?:\(0x[0-9a-fA-F]+\))?=(.*)",
+                                 line[len(direct):])
+            enforce(match and match.group(1) not in attrs, "unexpected APK provider attribute")
+            attrs[match.group(1)] = match.group(2)
+        def declares(name, expected):
+            value = re.escape(expected)
+            return re.fullmatch(rf'"{value}"(?: \(Raw: "{value}"\))?', attrs.get(name, ""))
+        enforce(declares("name", "androidx.startup.InitializationProvider") and
+                declares("authorities", package + ".androidx-startup") and
+                attrs.get("exported") == "(type 0x12)0x0",
+                "unexpected or accessible APK content provider")
+        enforce(not any(re.match(r"^ +E: (?:grant-uri-permission|path-permission)\b", line)
+                        for line in body), "APK provider declares URI grants")
+
+
+def inspect_component_surface(manifest):
+    """Pin launcher and the observed, caller-guarded AndroidX tooling receiver."""
+    lines = manifest.splitlines()
+
+    def elements(start, stop, depth):
+        for i in range(start, stop):
+            match = re.match(r"^( *)E: ([\w-]+)(?:\s|$)", lines[i])
+            if match and len(match[1]) == depth:
+                end = i + 1
+                while end < stop and (not lines[end].strip() or
+                        len(lines[end]) - len(lines[end].lstrip(" ")) > depth):
+                    end += 1
+                yield match[2], i + 1, end
+
+    def attrs(start, end, depth):
+        result = {}
+        for line in lines[start:end]:
+            match = re.fullmatch(r" {%d}A: android:([\w-]+)(?:\(0x[0-9a-f]+\))?=(.*)" % depth, line)
+            if match:
+                enforce(match[1] not in result, "duplicate APK component attribute")
+                result[match[1]] = match[2]
+        return result
+
+    def string(value, expected):
+        value = value or ""
+        escaped = re.escape(expected)
+        return re.fullmatch(rf'"{escaped}"(?: \(Raw: "{escaped}"\))?', value) is not None
+
+    tree = list(elements(0, len(lines), 2))
+    enforce(len(tree) == 1 and tree[0][0] == "manifest", "unexpected APK manifest tree")
+    apps = [(start, end) for name, start, end in elements(*tree[0][1:], 4) if name == "application"]
+    enforce(len(apps) == 1, "expected exactly one APK application")
+    launcher = receiver = False
+    for tag, start, end in elements(*apps[0], 6):
+        if tag not in ("activity", "activity-alias", "receiver", "service"):
+            continue  # Provider has an independent authority/grant check.
+        entry = attrs(start, end, 8)
+        name = entry.get("name")
+        enforced_export = entry.get("exported") == "(type 0x12)0xffffffff"
+        if tag == "activity" and string(name, PKG + ".MainActivity"):
+            enforce(not launcher and enforced_export and "permission" not in entry,
+                    "unexpected APK launcher export or permission")
+            launcher = True
+            filters = [(("action", "android.intent.action.MAIN"),
+                        ("category", "android.intent.category.LAUNCHER"))]
+        elif tag == "receiver" and string(name, "androidx.profileinstaller.ProfileInstallReceiver"):
+            enforce(not receiver and enforced_export and string(entry.get("permission"), "android.permission.DUMP"),
+                    "unexpected profile installer caller permission or export")
+            receiver = True
+            filters = [(("action", "androidx.profileinstaller.action." + action),) for action in
+                       ("INSTALL_PROFILE", "SKIP_FILE", "SAVE_PROFILE", "BENCHMARK_OPERATION")]
+        else:
+            raise ValueError(f"unexpected APK {tag}")
+        actual = [(child_start, child_end) for kind, child_start, child_end in elements(start, end, 8)
+                  if kind == "intent-filter"]
+        enforce(len(actual) == len(filters), f"unexpected APK {tag} filter count")
+        for inner_start, inner_end in actual:
+            values = list((kind, attrs(leaf_start, leaf_end, 12).get("name"))
+                          for kind, leaf_start, leaf_end in elements(inner_start, inner_end, 10))
+            matched = next((candidate for candidate in filters if len(candidate) == len(values)
+                            and all(any(k == key and string(v, target) for k, v in values)
+                                    for key, target in candidate)), None)
+            enforce(matched is not None, f"unexpected APK {tag} intent filter")
+            filters.remove(matched)
+    enforce(launcher, "expected Vesperwake launcher activity")
+
+
 def inspect_text(badging, manifest, signature, kind, pinned=None):
     package = PACKAGE.search(badging)
     expected = {"preview":GENESIS_PREVIEW,"prisma":PRISMA_PREVIEW}.get(kind,PKG)
@@ -48,6 +147,8 @@ def inspect_text(badging, manifest, signature, kind, pinned=None):
                 "AndroidX self permission must be app-defined and signature-protected")
     enforce(not re.search(r"\b(?:WsiPreviewActivity|GenesisSmoke|WsiSmoke)\b", manifest), "experimental or test components bundled")
     enforce("E: instrumentation" not in manifest, "instrumentation bundled with the game")
+    inspect_provider_surface(manifest, expected)
+    inspect_component_surface(manifest)
     debuggable = "application-debuggable" in badging.splitlines()
     enforce(debuggable == (kind in ("debug", "preview", "prisma")), f"{kind} declaration conflicts with manifest debuggability")
     certificates = CERT.findall(signature)

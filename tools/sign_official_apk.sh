@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# Only the trusted workflow supplies signing material. Never run this with shell tracing.
+set +x
+set -euo pipefail
+umask 077
+
+readonly PIN=229a11de29138dc68d5f974153c34fdc4ab8f7e6b6f71baf88cef7acd1a187e0
+readonly EXPECTED_ALIAS=vesperwake-release
+readonly VERSION=0.0.1
+readonly CODE=1
+[[ $# == 2 ]] || { echo 'Usage: sign_official_apk.sh UNSIGNED_APK OUTPUT_DIR' >&2; exit 64; }
+[[ -n "${ANDROID_HOME:-}" && -n "${RUNNER_TEMP:-}" ]] || { echo 'Android SDK or trusted runner temp is unavailable' >&2; exit 64; }
+[[ "${GITHUB_REPOSITORY:-}" == ShamelesAbyss/Vesperwake && "${GITHUB_REF:-}" == refs/heads/main ]] ||
+  { echo 'Official signing requires the original repository and main ref' >&2; exit 64; }
+[[ "${GITHUB_EVENT_NAME:-}" == push || "${GITHUB_EVENT_NAME:-}" == workflow_dispatch ]] ||
+  { echo 'Official signing requires a trusted trigger' >&2; exit 64; }
+for name in VESPERWAKE_KEYSTORE_BASE64 VESPERWAKE_STORE_PASSWORD VESPERWAKE_KEY_PASSWORD VESPERWAKE_KEY_ALIAS; do
+  [[ -n "${!name:-}" ]] || { printf 'Signing configuration missing: %s\n' "$name" >&2; exit 64; }
+done
+[[ "$VESPERWAKE_KEY_ALIAS" == "$EXPECTED_ALIAS" ]] || { echo 'Signing alias differs from owner configuration' >&2; exit 64; }
+[[ -f "$1" && ! -L "$1" && -d "$2" && ! -L "$2" ]] || { echo 'Unexpected signing input/output' >&2; exit 64; }
+build_tools="$ANDROID_HOME/build-tools/35.0.0"
+repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+tmp=$(mktemp -d "$RUNNER_TEMP/vesperwake-sign.XXXXXX")
+cleanup(){ rm -f -- "$tmp/owner.p12" "$tmp/aligned.apk"; rmdir -- "$tmp" || true; }
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+keystore="$tmp/owner.p12"
+printf '%s' "$VESPERWAKE_KEYSTORE_BASE64" | base64 --decode > "$keystore"
+unset VESPERWAKE_KEYSTORE_BASE64
+[[ -s "$keystore" ]] || { echo 'Empty owner keystore' >&2; exit 64; }
+"$build_tools/zipalign" -f -p 4 "$1" "$tmp/aligned.apk"
+apk="$2/Vesperwake-v$VERSION-android.apk"
+"$build_tools/apksigner" sign --ks "$keystore" --ks-type PKCS12 --ks-key-alias "$EXPECTED_ALIAS" \
+  --ks-pass env:VESPERWAKE_STORE_PASSWORD --key-pass env:VESPERWAKE_KEY_PASSWORD \
+  --out "$apk" "$tmp/aligned.apk"
+unset VESPERWAKE_STORE_PASSWORD VESPERWAKE_KEY_PASSWORD VESPERWAKE_KEY_ALIAS
+rm -f -- "$keystore"
+"$build_tools/zipalign" -c -p 4 "$apk"
+python3 "$repo_root/tools/verify_apk.py" "$apk" --build-tools "$build_tools" --kind release \
+  --owner-cert "$PIN" --result "$2/APK-QUALIFICATION.json"
+python3 - "$2/APK-QUALIFICATION.json" "$VERSION" "$CODE" <<'PY'
+import json
+import sys
+from pathlib import Path
+j = json.loads(Path(sys.argv[1]).read_text())
+if j["version_name"] != sys.argv[2] or j["version_code"] != int(sys.argv[3]):
+    raise SystemExit("Owner-signed APK version does not match the release intent")
+PY
+(cd "$2"; sha256sum "Vesperwake-v$VERSION-android.apk" APK-QUALIFICATION.json > SHA256SUMS.txt)

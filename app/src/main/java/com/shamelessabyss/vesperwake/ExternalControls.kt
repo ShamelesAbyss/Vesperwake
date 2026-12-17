@@ -7,6 +7,7 @@ import android.os.Looper
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
+import com.shamelessabyss.vesperwake.core.spaceUsesNativePath
 import kotlin.math.abs
 import kotlin.math.hypot
 
@@ -16,29 +17,39 @@ internal data class ExternalAxes(val move:Double=0.0,val aimX:Double=0.0,val aim
 
 /** Android input events only. No BLE discovery, permission, device identity storage, or network. */
 internal class ExternalControls(context:Context,private val update:(ExternalAxes)->Unit,
-    private val jump:()->Unit,private val use:(Boolean)->Unit,private val clear:()->Unit) {
+    private val jump:()->Unit,private val use:(Boolean)->Unit,private val clear:()->Unit,
+    private val padJump:(Int)->Unit,private val revokePadJump:(Int)->Unit) {
     private val manager=context.getSystemService(InputManager::class.java)
     private val handler=Handler(Looper.getMainLooper())
     private var owner:Int?=null
     private var joystick=ExternalAxes()
+    private val analogLease=ExternalAnalogLease()
     private var pad=0
     private var keyboard:Int?=null
     private var keys=0
+    private val spaceJumpBit=1 shl 7
     private val listener=object:InputManager.InputDeviceListener {
         override fun onInputDeviceAdded(id:Int)=Unit
-        override fun onInputDeviceChanged(id:Int)=remove(id)
-        override fun onInputDeviceRemoved(id:Int)=remove(id)
-        private fun remove(id:Int) {
-            val prior=using()
-            if(owner==id) { owner=null; joystick=ExternalAxes(); pad=0 }
-            if(keyboard==id) { keyboard=null; keys=0 }
-            publish()
-            if(prior && !using()) use(false)
+        override fun onInputDeviceChanged(id:Int)=onDeviceLost(id,removed=false)
+        override fun onInputDeviceRemoved(id:Int)=onDeviceLost(id,removed=true)
+    }
+    // Revocation happens even if the A key-up already released ownership before this callback.
+    internal fun onDeviceLost(id:Int,removed:Boolean) {
+        revokePadJump(id)
+        val prior=using()
+        if(removed) analogLease.forget(id)
+        if(owner==id) {
+            if(!removed) analogLease.revoke(id,joystick)
+            owner=null; joystick=ExternalAxes(); pad=0
         }
+        if(keyboard==id) { keyboard=null; keys=0 }
+        publish()
+        if(prior && !using()) use(false)
     }
     fun start() { manager?.registerInputDeviceListener(listener,handler) }
     fun stop() { manager?.unregisterInputDeviceListener(listener); reset() }
     fun reset() {
+        owner?.let { analogLease.revoke(it,joystick) }
         owner=null; joystick=ExternalAxes(); pad=0; keys=0; keyboard=null
         clear(); publish()
     }
@@ -55,7 +66,6 @@ internal class ExternalControls(context:Context,private val update:(ExternalAxes
     fun motion(e:MotionEvent):Boolean {
         if(e.actionMasked!=MotionEvent.ACTION_MOVE || !e.isFromSource(InputDevice.SOURCE_JOYSTICK)) return false
         val device=e.device ?: return false
-        if(owner!=null && owner!=device.id) return true
         val x=axis(e,device,MotionEvent.AXIS_X).takeUnless{it==0.0} ?: axis(e,device,MotionEvent.AXIS_HAT_X)
         val matched=device.getMotionRange(MotionEvent.AXIS_RX,e.source)!=null && device.getMotionRange(MotionEvent.AXIS_RY,e.source)!=null
         val zx=if(matched) MotionEvent.AXIS_RX else MotionEvent.AXIS_Z
@@ -65,10 +75,15 @@ internal class ExternalControls(context:Context,private val update:(ExternalAxes
         var aimY=if(centered(zx)&&centered(zy)) axis(e,device,zy) else 0.0
         val mag=hypot(aimX,aimY)
         if(mag>1.0) { aimX/=mag; aimY/=mag }
-        joystick=ExternalAxes(x,aimX,aimY)
-        if(joystick!=ExternalAxes()) owner=device.id else if(pad==0) owner=null
-        publish()
+        onJoystickPacket(device.id,ExternalAxes(x,aimX,aimY))
         return true
+    }
+    /** Normalized packet boundary; buttons remain on their own key path. */
+    internal fun onJoystickPacket(deviceId:Int,axes:ExternalAxes) {
+        if(!analogLease.accept(deviceId,axes) || (owner!=null && owner!=deviceId)) return
+        joystick=axes
+        if(joystick!=ExternalAxes()) owner=deviceId else if(pad==0) owner=null
+        publish()
     }
     fun key(e:KeyEvent,buttonFocused:Boolean=false):Boolean {
         if(e.action!=KeyEvent.ACTION_DOWN && e.action!=KeyEvent.ACTION_UP) return false
@@ -85,27 +100,31 @@ internal class ExternalControls(context:Context,private val update:(ExternalAxes
             }
             if(owner!=null && owner!=e.deviceId) return true
             if(!down && owner==null) return true
+            // A repeat can continue an owned key, but cannot relatch one cleared by a transition.
+            if(down && e.repeatCount>0 && (pad and bit)==0) return true
             if(down) owner=e.deviceId
             jumpNow=bit==8 && down && (pad and bit)==0 && e.repeatCount==0
             pad=if(down) pad or bit else pad and bit.inv()
             if(pad==0 && joystick==ExternalAxes()) owner=null
         } else {
-            if(buttonFocused && down && e.keyCode==KeyEvent.KEYCODE_SPACE) return false
+            if(e.keyCode==KeyEvent.KEYCODE_SPACE &&
+                spaceUsesNativePath(buttonFocused,down,keyboard==e.deviceId && keys and spaceJumpBit!=0)) return false
             val bit=when(e.keyCode) {
                 KeyEvent.KEYCODE_A->1; KeyEvent.KEYCODE_D->2; KeyEvent.KEYCODE_J->4; KeyEvent.KEYCODE_L->8
                 KeyEvent.KEYCODE_I->16; KeyEvent.KEYCODE_K->32; KeyEvent.KEYCODE_E->64
-                KeyEvent.KEYCODE_SPACE->128; else->return false
+                KeyEvent.KEYCODE_SPACE->spaceJumpBit; else->return false
             }
             if(keyboard!=null && keyboard!=e.deviceId) return true
             if(!down && keyboard==null) return false
+            if(down && e.repeatCount>0 && (keys and bit)==0) return true
             if(down) keyboard=e.deviceId
-            jumpNow=bit==128 && down && (keys and bit)==0 && e.repeatCount==0
+            jumpNow=bit==spaceJumpBit && down && (keys and bit)==0 && e.repeatCount==0
             keys=if(down) keys or bit else keys and bit.inv()
             if(keys==0) keyboard=null
         }
         publish()
         if(prior!=using()) use(using())
-        if(jumpNow) jump()
+        if(jumpNow) { if(devicePad) padJump(e.deviceId) else jump() }
         return true
     }
     private fun side(bits:Int,left:Int,right:Int)=((if(bits and right!=0)1 else 0)-(if(bits and left!=0)1 else 0)).toDouble()

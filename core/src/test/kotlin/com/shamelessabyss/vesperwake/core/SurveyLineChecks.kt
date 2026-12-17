@@ -28,6 +28,10 @@ fun checkSurveyLine() {
  val restored=Sandbox.decode(world.encode())
  check(restored.currentSurveyStep()==SurveyStep.DONE)
  check(restored.surveyLine(2,13)==SurveyLine(2,13,0,15))
+ var realProbes=0
+ check(scanSurveyLine(2,13,{ x,y -> realProbes++; restored.tile(x,y) },
+   { x,y -> realProbes++; restored.isPlacedLumen(x,y) })==SurveyLine(2,13,0,15))
+ check(realProbes==49)
  mine(restored,0,15)
  check(restored.surveyLine(2,13)==null)
  mine(world,1,12)

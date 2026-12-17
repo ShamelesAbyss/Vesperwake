@@ -1,0 +1,1 @@
+GAMEPAD_JUMP_RACE_PASS: 12000 concurrent rounds; matching race consumed=1501 canceled=1499; no duplicates, unrelated cancellation, or direct-input loss

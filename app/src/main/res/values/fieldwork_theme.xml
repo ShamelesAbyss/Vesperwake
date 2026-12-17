@@ -1,0 +1,8 @@
+<resources>
+    <!-- Passed only to AlertDialog.Builder for Field Pack and Workshop. -->
+    <style name="VesperFieldworkDialog" parent="@android:style/Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">#FFDDA6</item>
+        <item name="android:textColorPrimary">#F5EAFA</item>
+        <item name="android:textColorSecondary">#E0D2EB</item>
+    </style>
+</resources>
