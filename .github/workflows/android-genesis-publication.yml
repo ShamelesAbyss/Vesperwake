@@ -1,0 +1,74 @@
+name: Publish qualified Vesperwake Genesis
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/android-genesis-publication.yml']
+permissions:
+  actions: read
+  contents: read
+concurrency:
+  group: vesperwake-official-0.0.1
+  cancel-in-progress: false
+env:
+  QUALIFIED_SHA: 1460a6a3231fc8cb22d24aa5e4d157ce89c8b82d
+  QUALIFIED_RUN: '50124478944'
+  FOUNDATION_RUN: '50124316280'
+  APK_SHA256: d4c5f9276337083c50d06c6ef0a072a6f2695038ee4944a42d8409b919ef980b
+jobs:
+  publish:
+    if: github.repository == 'ShamelesAbyss/Vesperwake' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Check exact owner-signed run and exact-source Foundation
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$QUALIFIED_RUN" |
+            jq -e --arg sha "$QUALIFIED_SHA" '.head_sha==$sha and .head_branch=="main" and .event=="workflow_dispatch" and .status=="completed" and (.path|startswith(".github/workflows/android-official.yml"))'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$QUALIFIED_RUN/jobs" |
+            jq -e '.jobs as $j | all(["unsigned","sign","device"][]; . as $n | any($j[]; .name==$n and .conclusion=="success"))'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$FOUNDATION_RUN" |
+            jq -e --arg sha "$QUALIFIED_SHA" '.head_sha==$sha and .conclusion=="success" and (.path|startswith(".github/workflows/android.yml"))'
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ env.QUALIFIED_SHA }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: vesperwake-owner-signed-v0.0.1
+          path: signed
+          github-token: ${{ github.token }}
+          run-id: ${{ env.QUALIFIED_RUN }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: vesperwake-owner-signed-device-evidence
+          path: device
+          github-token: ${{ github.token }}
+          run-id: ${{ env.QUALIFIED_RUN }}
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+      - run: sdkmanager "build-tools;35.0.0"
+      - name: Verify signed APK and exact Android evidence before publication
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$QUALIFIED_SHA"
+          (cd signed; sha256sum --strict --check SHA256SUMS.txt)
+          (cd device; sha256sum --strict --check SHA256SUMS.txt)
+          printf '%s  %s\n' "$APK_SHA256" signed/Vesperwake-v0.0.1-android.apk | sha256sum --strict --check
+          pin=$(PYTHONPATH=tools python3 -c 'from assemble_official_release import CERT; print(CERT)')
+          python3 tools/verify_apk.py signed/Vesperwake-v0.0.1-android.apk --build-tools "$ANDROID_HOME/build-tools/35.0.0" --kind release --owner-cert "$pin" --result "$RUNNER_TEMP/qualified-apk.json"
+          cmp "$RUNNER_TEMP/qualified-apk.json" signed/APK-QUALIFICATION.json
+          python3 tools/check_release_memorial.py README.md release/v0.0.1.md
+          python3 tools/assemble_official_release.py signed device release/v0.0.1.md ready "$QUALIFIED_SHA" "$QUALIFIED_RUN"
+      - name: Publish the tested artifact and verify the downloaded release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: GITHUB_SHA="$QUALIFIED_SHA" bash tools/publish_official_release.sh

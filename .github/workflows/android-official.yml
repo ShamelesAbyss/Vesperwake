@@ -151,7 +151,7 @@ jobs:
       - name: Independently reverify the downloaded signed APK before publication
         run: |
           set -euo pipefail
-          pin=$(python3 -c 'from tools.assemble_official_release import CERT; print(CERT)')
+          pin=$(PYTHONPATH=tools python3 -c 'from assemble_official_release import CERT; print(CERT)')
           python3 tools/verify_apk.py signed/Vesperwake-v0.0.1-android.apk \
             --build-tools "$ANDROID_HOME/build-tools/35.0.0" --kind release \
             --owner-cert "$pin" --result "$RUNNER_TEMP/verified-publish-apk.json"
