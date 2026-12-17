@@ -1,0 +1,82 @@
+name: Isolated Android EIDOLITH JNI lab
+on:
+  pull_request:
+    paths: ['app/src/eidolithLab/**', 'app/src/eidolithLabTest/**', 'app/build.gradle.kts',
+            'app/src/main/cpp/CMakeLists.txt', 'engine/**', '.github/workflows/eidolith-android-jni.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: eidolith-jni-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  jni-lab:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c
+        with:
+          gradle-version: '8.11.1'
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+      - run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+      - name: Cross-build the locked Rust archive and the isolated x86_64 debug lab
+        run: |
+          set -euo pipefail
+          rustup toolchain install 1.100.1 --profile minimal --target x86_64-linux-android
+          bin="$ANDROID_HOME/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          export CARGO_TARGET_X86_64_LINUX_ANDROID_LINKER="$bin/x86_64-linux-android26-clang"
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/eidolith-target"
+          cargo +1.100.1 build --offline --locked --release --target x86_64-linux-android --manifest-path engine/eidolith-ffi/Cargo.toml
+          mkdir -p "$RUNNER_TEMP/eidolith-archives/x86_64" evidence
+          cp "$CARGO_TARGET_DIR/x86_64-linux-android/release/libeidolith_ffi.a" "$RUNNER_TEMP/eidolith-archives/x86_64/"
+          gradle --no-daemon -PvesperEidolithJniLab=true -PvesperEidolithJniAbi=x86_64 \
+            "-PvesperEidolithJniArchives=$RUNNER_TEMP/eidolith-archives" :app:assembleDebug :app:assembleDebugAndroidTest
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          test=app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          aapt="$ANDROID_HOME/build-tools/35.0.0/aapt"
+          "$aapt" dump badging "$apk" > evidence/lab-badging.txt
+          "$aapt" dump badging "$test" > evidence/test-badging.txt
+          grep -F "package: name='com.shamelessabyss.vesperwake.eidolithlab'" evidence/lab-badging.txt
+          grep -F "package: name='com.shamelessabyss.vesperwake.eidolithlab.test'" evidence/test-badging.txt
+          unzip -p "$apk" lib/x86_64/libvesper_eidolith_lab.so > "$RUNNER_TEMP/lab.so"
+          "$bin/llvm-readelf" -h -Ws "$RUNNER_TEMP/lab.so" > evidence/lab-elf.txt
+          grep -Eq 'Machine:.*(X86-64|x86-64)' evidence/lab-elf.txt
+          grep -F 'GLOBAL DEFAULT' evidence/lab-elf.txt | grep -F 'Java_com_shamelessabyss_vesperwake_eidolith_EidolithJniLab_nativeFrame'
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 35
+          arch: x86_64
+          target: default
+          profile: pixel_7
+          emulator-options: -no-window -gpu software -noaudio -no-boot-anim -camera-back none -no-snapshot
+          disable-animations: true
+          script: bash tools/smoke_eidolith_jni_lab.sh
+      - name: Verify the normal distribution has no EIDOLITH JNI lab
+        run: |
+          set -euo pipefail
+          gradle --no-daemon :app:assembleRelease
+          python3 - <<'PY'
+          import zipfile
+          path = "app/build/outputs/apk/release/app-release-unsigned.apk"
+          with zipfile.ZipFile(path) as apk:
+              assert not any("libvesper_eidolith_lab" in n for n in apk.namelist())
+              assert not any(b"EidolithJniLab" in apk.read(n) for n in apk.namelist() if n.endswith(".dex"))
+          print("EIDOLITH_JNI_LAB_NOT_IN_NORMAL_RELEASE")
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: eidolith-android-jni-evidence
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 7
