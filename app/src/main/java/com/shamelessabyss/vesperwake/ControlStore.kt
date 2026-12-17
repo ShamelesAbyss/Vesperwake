@@ -21,9 +21,10 @@ internal class ControlStore(context:Context) {
             deadZonePercent=data.getInt("dead_zone",18),sensitivity=data.getInt("sensitivity",100),
             activationStart=data.getInt("activation_start",61),activationWidth=data.getInt("activation_width",42),
             fixed=data.getBoolean("fixed",false),mirrored=data.getBoolean("mirrored",false),
-            pinch=data.getBoolean("pinch",true),autoMine=data.getBoolean("auto_mine",false),
+            pinch=data.getBoolean("pinch",true),autoMine=data.getBoolean("auto_mine",ControlProfile().autoMine),
             haptics=data.getBoolean("haptics",true),autoHop=data.getBoolean("auto_hop",false),
             immersive=data.getBoolean("immersive",false),compactLandscape=data.getBoolean("landscape",false),cameraPeek=data.getBoolean("camera_peek",false),
+            stickJump=data.getBoolean("stick_jump",ControlProfile().stickJump),
             holdBuildAim=data.getBoolean("hold_build_aim",false),
             reduceWeatherMotion=data.getBoolean("reduce_weather_motion",false)
         ).normalized()
@@ -37,6 +38,7 @@ internal class ControlStore(context:Context) {
             .putBoolean("pinch",v.pinch).putBoolean("auto_mine",v.autoMine)
             .putBoolean("haptics",v.haptics).putBoolean("auto_hop",v.autoHop)
             .putBoolean("immersive",v.immersive).putBoolean("landscape",v.compactLandscape).putBoolean("camera_peek",v.cameraPeek)
+            .putBoolean("stick_jump",v.stickJump)
             .putBoolean("hold_build_aim",v.holdBuildAim)
             .putBoolean("reduce_weather_motion",v.reduceWeatherMotion).apply()
     }
@@ -70,7 +72,8 @@ internal class ControlsEditor(context:Context,start:ControlProfile) {
         check("Left-handed layout",profile.mirrored) { profile=profile.copy(mirrored=it) }
         check("Pinch to zoom",profile.pinch) { profile=profile.copy(pinch=it) }
         check("Upper screen camera peek",profile.cameraPeek) { profile=profile.copy(cameraPeek=it) }
-        check("Auto-mine while aiming in Mine mode",profile.autoMine) { profile=profile.copy(autoMine=it) }
+        check("Auto-mine with aim stick (off: aim only; hold Use to mine)",profile.autoMine) { profile=profile.copy(autoMine=it) }
+        check("Upward move-stick jump (off: manual Jump button)",profile.stickJump) { profile=profile.copy(stickJump=it) }
         check("Hold Tool to keep Earth or Stone aim for one Use",profile.holdBuildAim) { profile=profile.copy(holdBuildAim=it) }
         check("Single-step jump assist",profile.autoHop) { profile=profile.copy(autoHop=it) }
         check("Tactile feedback",profile.haptics) { profile=profile.copy(haptics=it) }

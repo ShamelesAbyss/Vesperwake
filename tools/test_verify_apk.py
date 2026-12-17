@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
-from verify_apk import inspect_archive, inspect_text, SELF_PERMISSION, GENESIS_PREVIEW
+from verify_apk import inspect_archive, inspect_text, SELF_PERMISSION, GENESIS_PREVIEW, PRISMA_PREVIEW
 
 CERT = "ab" * 32
 BADGING = "package: name='com.shamelessabyss.vesperwake' versionCode='1' versionName='0.1.0'\n"
@@ -50,6 +50,16 @@ class Qualification(unittest.TestCase):
         for invalid in (art, DEBUG + label, art.replace("application-debuggable\n", "") + label):
             with self.assertRaises(ValueError):
                 inspect_text(invalid, LAUNCHER, SIG, "preview")
+        with self.assertRaises(ValueError):
+            inspect_text(art + label, LAUNCHER, SIG, "release", CERT)
+
+    def test_prisma_preview_is_distinct_and_debug_only(self):
+        art = DEBUG.replace("com.shamelessabyss.vesperwake", PRISMA_PREVIEW, 1)
+        label = "application-label:'Vesperwake Prisma Preview'\n"
+        self.assertEqual(inspect_text(art + label, LAUNCHER, SIG, "prisma")["package"], PRISMA_PREVIEW)
+        for invalid in (art, DEBUG + label, art.replace("application-debuggable\n", "") + label):
+            with self.assertRaises(ValueError):
+                inspect_text(invalid, LAUNCHER, SIG, "prisma")
         with self.assertRaises(ValueError):
             inspect_text(art + label, LAUNCHER, SIG, "release", CERT)
 
