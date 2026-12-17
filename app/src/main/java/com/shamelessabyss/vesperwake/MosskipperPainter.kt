@@ -3,7 +3,7 @@ package com.shamelessabyss.vesperwake
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
-import kotlin.math.abs
+import com.shamelessabyss.vesperwake.core.MosskipperPose
 
 /** An original ground-anchored silhouette. Pose comes from the world snapshot, never painter-owned time. */
 internal class MosskipperPainter {
@@ -40,6 +40,7 @@ internal class MosskipperPainter {
     private val rightFoot=Path().apply {
         moveTo(.138f,-.140f); quadTo(.169f,-.086f,.250f,-.038f)
     }
+    private val swingFoot=Path()
     private val stripe=Path().apply {
         moveTo(-.275f,-.214f)
         cubicTo(-.204f,-.292f,-.042f,-.317f,.115f,-.264f)
@@ -47,8 +48,8 @@ internal class MosskipperPainter {
 
     fun draw(canvas:Canvas,x:Float,floor:Float,tile:Float,left:Boolean,gait:Float=0f) {
         if(!x.isFinite() || !floor.isFinite() || tile !in 4f..256f) return
-        val step=if(gait.isFinite()) gait.coerceIn(-1f,1f) else 0f
-        val bob=abs(step)
+        val step=MosskipperPose.phase(gait)
+        val bob=MosskipperPose.bob(step)
         val checkpoint=canvas.save()
         try {
             canvas.translate(x,floor)
@@ -56,9 +57,12 @@ internal class MosskipperPainter {
             paint.style=Paint.Style.FILL
             paint.color=SHADOW
             canvas.drawOval(-.37f,-.053f,.37f,-.011f,paint)
-            val pose=canvas.save()
+            val canopy=canvas.save()
             try {
-                canvas.translate(0f,-.014f*bob)
+                if (bob != 0f) {
+                    canvas.translate(0f,-bob)
+                    canvas.rotate(MosskipperPose.leafDegrees(step),-.137f,-.362f)
+                }
                 paint.color=0xff579d78.toInt()
                 canvas.drawPath(leaf,paint)
                 paint.strokeCap=Paint.Cap.ROUND
@@ -66,35 +70,43 @@ internal class MosskipperPainter {
                 paint.color=0xff91cba4.toInt()
                 paint.strokeWidth=.019f
                 canvas.drawPath(vein,paint)
-                paint.color=0xff79b999.toInt()
-                paint.strokeWidth=.049f
-                val leftState=canvas.save()
-                try {
-                    canvas.rotate(step*8f,-.207f,-.182f)
-                    canvas.drawPath(leftFoot,paint)
-                } finally { canvas.restoreToCount(leftState) }
-                val rightState=canvas.save()
-                try {
-                    canvas.rotate(-step*8f,.138f,-.140f)
-                    canvas.drawPath(rightFoot,paint)
-                } finally { canvas.restoreToCount(rightState) }
-                paint.style=Paint.Style.FILL
-                paint.color=BODY
-                canvas.drawPath(body,paint)
-                paint.style=Paint.Style.STROKE
-                paint.color=BROW
-                paint.strokeWidth=.024f
-                canvas.drawPath(stripe,paint)
-                paint.style=Paint.Style.FILL
-                paint.color=SHADOW
-                canvas.drawCircle(.224f,-.369f,.064f,paint)
-                paint.color=EYE
-                canvas.drawCircle(.234f,-.379f,.029f,paint)
             } finally {
-                canvas.restoreToCount(pose)
+                canvas.restoreToCount(canopy)
             }
+            paint.color=0xff79b999.toInt()
+            paint.strokeWidth=.049f
+            drawFoot(canvas,leftFoot,step,-.207f,-.182f,-.243f,-.070f,-.331f,-.035f,bob)
+            drawFoot(canvas,rightFoot,-step,.138f,-.140f,.169f,-.086f,.250f,-.038f,bob)
+            if (bob != 0f) canvas.translate(0f,-bob)
+            paint.style=Paint.Style.FILL
+            paint.color=BODY
+            canvas.drawPath(body,paint)
+            paint.style=Paint.Style.STROKE
+            paint.color=BROW
+            paint.strokeWidth=.024f
+            canvas.drawPath(stripe,paint)
+            paint.style=Paint.Style.FILL
+            paint.color=SHADOW
+            canvas.drawCircle(.224f,-.369f,.064f,paint)
+            paint.color=EYE
+            canvas.drawCircle(.234f,-.379f,.029f,paint)
         } finally {
             canvas.restoreToCount(checkpoint)
         }
+    }
+
+    private fun drawFoot(canvas:Canvas,rest:Path,phase:Float,hipX:Float,hipY:Float,
+                         bendX:Float,bendY:Float,toeX:Float,toeY:Float,bob:Float) {
+        if (bob == 0f) {
+            canvas.drawPath(rest,paint)
+            return
+        }
+        val swing=MosskipperPose.swing(phase)
+        val reach=MosskipperPose.reach(swing)
+        val lift=MosskipperPose.lift(swing)
+        swingFoot.rewind()
+        swingFoot.moveTo(hipX,hipY-bob)
+        swingFoot.quadTo(bendX+reach*.4f,bendY-lift*.55f-bob*.5f,toeX+reach,toeY-lift)
+        canvas.drawPath(swingFoot,paint)
     }
 }

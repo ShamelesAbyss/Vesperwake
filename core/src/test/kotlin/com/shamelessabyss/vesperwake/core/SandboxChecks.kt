@@ -149,6 +149,8 @@ fun main() {
     checkRasterIndex()
     checkPrismaTerrainBuffer()
     checkTwoBonePose()
+    verifyMosskipperPose()
+    verifyMoonVeilGeometry()
     checkRainWindow()
     checkOffscreenRainRoof()
     checkScalarSkyParity()

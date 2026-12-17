@@ -12,6 +12,14 @@ A Shameless Abyss Technology. EIDOLITH starts by lifting render preparation out 
 | Vulkan | Strata synthesizes banded rock, exposed edges, moss, faceted Lumen, and bounded nearby light with the existing WSI compute input layout. | This is the isolated native lab. Software Vulkan readback is not mobile gameplay or physical GPU performance. |
 | Performance evidence | A paired-run tool checks trace integrity, matched device/workload and display profiles, and counterbalanced repetitions before reporting latency deltas. | End-to-end Tensor, battery and thermal measurements remain unverified. |
 
+## Second checkpoint: world texture and movement
+
+- **Atmosphere:** Moon Veil renders three faint tapered folds behind a night skyline. The Fen uses violet and the Steppe uses ice-teal. Viewport/biome changes rebuild the cached path; ordinary draws reuse it. It is suppressed when visuals are thermally reduced or the player's motion settings ask for fewer effects.
+- **Mosskipper:** The existing locomotion signal articulates one foot at a time and bends the leaf from its root. Its body shape, collision, movement speed, quiet/idle artwork, and save data are unchanged.
+- **Streaming design:** A bounded Rust planner orders visible and adjoining 32-tile chunks with deterministic ties and independent load/eviction budgets. The host bridge clips real, validated frame materials into chunk spans, leaving concealed ore masked. It does not generate terrain or modify saves.
+- **Native bridge:** A controlled EDF1 result now feeds Strata's packed 4 × 4 material input. Software Vulkan hardware abstraction readback matches the independent reference for both concealed and revealed ore. This is not yet a live Android gameplay renderer.
+- **Feel regression:** Preserve the v0.0.2 control, ambient-sound, and movement-cue behavior. No physical-device EIDOLITH benchmark has been recorded. This checkpoint makes no changes to handling, the mixer, weather timing, or world serialization. An opt-in local tool captures paired HWUI evidence without replacing either app.
+
 ## Native viewport contract
 
 EDL1 is a renderer message, **not** a persistence format. Each byte sequence is exactly `16 + 2 × width × height` bytes. Coordinates are signed i32, axes range from 1 to 128, and exclusive edges must fit i32.
