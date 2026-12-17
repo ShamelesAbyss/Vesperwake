@@ -109,6 +109,19 @@ object PrismaAudioChecks {
         check(AudioEnvironment.from(.93, Weather.CLEAR).music == PrismaTheme.DAY)
         check(AudioEnvironment.from(.8, Weather.RAIN).music == PrismaTheme.RAIN)
         check(AudioEnvironment.from(.8, Weather.RAIN, true).music == PrismaTheme.CAVE)
+        val fen = AudioEnvironment.from(.3, Weather.CLEAR, biome = Biome.LANTERNFEN)
+        val steppe = AudioEnvironment.from(.3, Weather.CLEAR, biome = Biome.VITRIAL_STEPPE)
+        check(fen.musicStream == AudioMusic.BiomePrisma(PrismaTheme.DAY, Biome.LANTERNFEN))
+        check(steppe.musicStream == AudioMusic.BiomePrisma(PrismaTheme.DAY, Biome.VITRIAL_STEPPE))
+        check(fen.musicStream?.key != steppe.musicStream?.key)
+        check(AudioEnvironment.from(.8, Weather.CLEAR, biome = Biome.LANTERNFEN).musicStream ==
+            AudioMusic.Prisma(PrismaTheme.NIGHT))
+        check(AudioEnvironment.from(.3, Weather.RAIN, biome = Biome.VITRIAL_STEPPE).musicStream ==
+            AudioMusic.Prisma(PrismaTheme.RAIN))
+        check(AudioEnvironment.from(.3, Weather.CLEAR, underground = true,
+            biome = Biome.VITRIAL_STEPPE).musicStream == AudioMusic.Prisma(PrismaTheme.CAVE))
+        check(AudioEnvironment.from(.3, Weather.CLEAR, admittedCue = Moonwake.CLEAR_NIGHT,
+            biome = Biome.VITRIAL_STEPPE).musicStream == AudioMusic.Prisma(PrismaTheme.NIGHT))
         for (phase in listOf(Double.NaN, Double.POSITIVE_INFINITY, -1.0, 1.0))
             check(AudioEnvironment.from(phase, Weather.RAIN, true) == AudioEnvironment.SILENT)
         check(GlassCue.entries.take(5).map { it.name } == listOf("STONE", "LUMEN", "PLACE", "ECHO", "ARCH"))
@@ -237,6 +250,20 @@ object PrismaAudioChecks {
             check(hashes.add(hash(wav)))
             check(abs(PrismaSynthesis.ambienceSignal(theme, 0.0) - PrismaSynthesis.ambienceSignal(theme, 8.0)) < 1e-12)
         }
+        val biomePcm = Biome.entries.map { biome ->
+            val wav = PrismaSynthesis.encode(PrismaTheme.DAY, biome)
+            val stream = AudioMusic.BiomePrisma(PrismaTheme.DAY, biome)
+            check(wav.contentEquals(stream.encode()))
+            check(stream.key == "music-DAY-${biome.name}" && stream.gain == PrismaTheme.DAY.gain)
+            checkWave(wav, PrismaSynthesis.MUSIC_FRAMES)
+            check(wav.contentEquals(PrismaSynthesis.encode(PrismaTheme.DAY, biome)))
+            check(hashes.add(hash(wav)))
+            check(abs(PrismaSynthesis.musicSignal(PrismaTheme.DAY, 0.0, biome) -
+                PrismaSynthesis.musicSignal(PrismaTheme.DAY, 16.0, biome)) < 1e-12)
+            hash(wav)
+        }
+        check(biomePcm.distinct().size == Biome.entries.size)
+        check(runCatching { PrismaSynthesis.encode(PrismaTheme.NIGHT, Biome.LANTERNFEN) }.isFailure)
         check(runCatching { PrismaSynthesis.encode(PrismaTheme.SILENT) }.isFailure)
         check(runCatching { PrismaSynthesis.encode(PrismaAmbience.SILENT) }.isFailure)
         // Legacy tests include ARCH's pinned SHA-256, all cue bounds, and Moonwake's original lengths/gains.

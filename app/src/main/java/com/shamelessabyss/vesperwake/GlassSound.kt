@@ -173,10 +173,9 @@ internal class GlassSound(context: Context) {
     }
 
     /** Worker admission is authoritative; omitted admissions retain the original PRISMA context API. */
-    @Suppress("UNUSED_PARAMETER") // Biome remains accepted; the worker admits its stabilized night cue.
     fun environment(day: Double, weather: Weather, underground: Boolean = false, biome: Biome? = null,
         admittedCue: Moonwake? = null) {
-        setEnvironment(AudioEnvironment.from(day, weather, underground, admittedCue))
+        setEnvironment(AudioEnvironment.from(day, weather, underground, admittedCue, biome))
     }
 
     fun setEnvironment(value: AudioEnvironment) {

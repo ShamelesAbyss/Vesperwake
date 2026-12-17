@@ -65,16 +65,26 @@ object PrismaSynthesis {
         146.83, 0.0, 261.63, 220.00, 0.0, 196.00, 164.81, 0.0)
     private val rain = doubleArrayOf(293.66, 349.23, 0.0, 440.00, 392.00, 0.0, 349.23, 261.63,
         293.66, 0.0, 440.00, 523.25, 0.0, 392.00, 349.23, 293.66)
+    private val lanternfen = doubleArrayOf(261.63, 0.0, 329.63, 392.00, 440.00, 392.00, 329.63, 293.66,
+        261.63, 329.63, 392.00, 440.00, 392.00, 329.63, 293.66, 261.63)
+    private val vitrialSteppe = doubleArrayOf(293.66, 349.23, 440.00, 392.00, 349.23, 293.66, 261.63, 293.66,
+        349.23, 392.00, 440.00, 523.25, 440.00, 392.00, 349.23, 293.66)
     private fun wave(hz: Double, t: Double) = StrictMath.sin(2.0 * StrictMath.PI * hz * t)
     private fun seam(t: Double, seconds: Int) = minOf(1.0, t / .04, (seconds - t) / .04).coerceAtLeast(0.0)
 
-    internal fun musicSignal(theme: PrismaTheme, seconds: Double): Double {
+    internal fun musicSignal(theme: PrismaTheme, seconds: Double): Double = musicSignal(theme, seconds, null)
+
+    internal fun musicSignal(theme: PrismaTheme, seconds: Double, biome: Biome?): Double {
         val t = ((seconds % MUSIC_SECONDS) + MUSIC_SECONDS) % MUSIC_SECONDS
         val beat = t.toInt()
         val age = t - beat
         val notes = when (theme) {
             PrismaTheme.SILENT -> return 0.0
-            PrismaTheme.DAY -> day
+            PrismaTheme.DAY -> when (biome) {
+                Biome.LANTERNFEN -> lanternfen
+                Biome.VITRIAL_STEPPE -> vitrialSteppe
+                null -> day
+            }
             PrismaTheme.NIGHT -> night
             PrismaTheme.CAVE -> cave
             PrismaTheme.RAIN -> rain
@@ -83,7 +93,11 @@ object PrismaSynthesis {
         val note = if (hz == 0.0) 0.0 else minOf(1.0, age / .014) *
             StrictMath.exp(-4.5 * age) * (.065 * wave(hz, age) + .019 * wave(2 * hz, age))
         val bed = when (theme) {
-            PrismaTheme.DAY -> .047 * wave(65.406, t) + .024 * wave(98.0, t)
+            PrismaTheme.DAY -> when (biome) {
+                Biome.LANTERNFEN -> .047 * wave(65.406, t) + .024 * wave(98.0, t) + .010 * wave(130.81, t)
+                Biome.VITRIAL_STEPPE -> .047 * wave(73.416, t) + .024 * wave(110.0, t) + .010 * wave(146.83, t)
+                null -> .047 * wave(65.406, t) + .024 * wave(98.0, t)
+            }
             PrismaTheme.NIGHT -> .70 * MoonwakeSynthesis.signal(Moonwake.CLEAR_NIGHT, t % 4)
             PrismaTheme.CAVE -> .054 * wave(36.708, t) + .021 * wave(73.416, t) + .013 * wave(110.0, t)
             PrismaTheme.RAIN -> .75 * MoonwakeSynthesis.signal(Moonwake.RAIN, t % 4)
@@ -131,6 +145,11 @@ object PrismaSynthesis {
     fun encode(theme: PrismaTheme): ByteArray {
         require(theme != PrismaTheme.SILENT)
         return centered(MUSIC_FRAMES, MUSIC_SECONDS) { musicSignal(theme, it) }
+    }
+
+    fun encode(theme: PrismaTheme, biome: Biome): ByteArray {
+        require(theme == PrismaTheme.DAY)
+        return centered(MUSIC_FRAMES, MUSIC_SECONDS) { musicSignal(theme, it, biome) }
     }
 
     fun encode(theme: PrismaAmbience): ByteArray {

@@ -2461,7 +2461,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val biome=RegionClimate.at(sx)
         val underground=g.y>g.groundElevation(sx)+5
         val admittedCue=lastAdmittedScore
-        val mood=AudioEnvironment.from(phase,weather,underground,admittedCue)
+        val mood=AudioEnvironment.from(phase,weather,underground,admittedCue,biome)
         if(mood!=lastEnvironment || biome!=lastAudioBiome) {
             lastEnvironment=mood; lastAudioBiome=biome; post { score(phase,weather,underground,biome,admittedCue) }
         }

@@ -57,6 +57,14 @@ sealed interface AudioMusic {
         override fun encode() = PrismaSynthesis.encode(theme)
     }
 
+    /** Biome-specific daytime score; night, rain, cave, and admitted Moonwake cues keep priority. */
+    data class BiomePrisma(val theme: PrismaTheme, val biome: Biome) : AudioMusic {
+        init { require(theme == PrismaTheme.DAY) }
+        override val key = "music-${theme.name}-${biome.name}"
+        override val gain = theme.gain
+        override fun encode() = PrismaSynthesis.encode(theme, biome)
+    }
+
     data class MoonwakeScore(val cue: Moonwake) : AudioMusic {
         init { require(cue != Moonwake.QUIET) }
         override val key = "moonwake-${cue.name}"
@@ -66,11 +74,12 @@ sealed interface AudioMusic {
 }
 
 data class AudioEnvironment(val music: PrismaTheme, val ambience: PrismaAmbience,
-    val moonwake: Moonwake? = null) {
+    val moonwake: Moonwake? = null, val biome: Biome? = null) {
     /** Special Genesis phrases replace, never stack with, the PRISMA music voice. */
     val musicStream: AudioMusic? = when {
         moonwake == Moonwake.QUIET -> null
         moonwake != null -> AudioMusic.MoonwakeScore(moonwake)
+        music == PrismaTheme.DAY && biome != null -> AudioMusic.BiomePrisma(music, biome)
         music != PrismaTheme.SILENT -> AudioMusic.Prisma(music)
         else -> null
     }
@@ -85,10 +94,10 @@ data class AudioEnvironment(val music: PrismaTheme, val ambience: PrismaAmbience
          * Admitted CLEAR_NIGHT keeps its NIGHT music bed; only ambience follows raw depth.
          */
         fun from(phase: Double, weather: Weather, underground: Boolean = false,
-            admittedCue: Moonwake? = null): AudioEnvironment {
+            admittedCue: Moonwake? = null, biome: Biome? = null): AudioEnvironment {
             if (!phase.isFinite() || phase !in 0.0..<1.0) return SILENT
             val cave = AudioEnvironment(PrismaTheme.CAVE, PrismaAmbience.CAVE)
-            val day = AudioEnvironment(PrismaTheme.DAY, PrismaAmbience.FIELD)
+            val day = AudioEnvironment(PrismaTheme.DAY, PrismaAmbience.FIELD, biome = biome)
             return when (admittedCue) {
                 Moonwake.RAIN -> AudioEnvironment(PrismaTheme.RAIN, PrismaAmbience.RAIN)
                 Moonwake.UNDER_STONE -> AudioEnvironment(PrismaTheme.SILENT, PrismaAmbience.CAVE, admittedCue)
