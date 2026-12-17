@@ -2853,7 +2853,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         moon.draw(c,width*.78f,height*.19f,u,daylight)
         artwork.stars(c,width,height,scale,(1.0-daylight*.76).toFloat())
         if(p.biome==Biome.VITRIAL_STEPPE) steppeVeil.draw(c,width.toFloat(),height.toFloat(),daylight.toFloat())
-        skyline.draw(c,width,height,if(p.biome==Biome.LANTERNFEN) BiomeSkyline.LANTERNFEN else BiomeSkyline.VITRIAL_STEPPE,cx,daylight.toFloat(),p.clockTicks)
+        skyline.draw(c,width,height,if(p.biome==Biome.LANTERNFEN) BiomeSkyline.LANTERNFEN else BiomeSkyline.VITRIAL_STEPPE,cx,daylight.toFloat(),p.clockTicks,
+            allowAtmosphericVeil=quality.tier==CosmeticTier.FULL && !reduceAmbientMotion && !controlProfile.reduceWeatherMotion)
         p.strata?.let { strataPainter.draw(c,it,mx+(p.left-cx).toFloat()*u,my-cy.toFloat()*u,u) }
         if(BuildConfig.DEBUG && caveProbeOrigin!=null) {
             val output=CaveFrameProbe.current()

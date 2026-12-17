@@ -2,7 +2,7 @@ name: EIDOLITH engine verification
 on:
   pull_request:
     paths: ['engine/**', 'core/**', 'app/src/**', 'shaders/eidolith_strata.comp',
-            'tests/eidolith_strata.cpp', 'tests/vulkan_readback.cpp',
+            'tests/eidolith*.cpp', 'tests/vulkan_readback.cpp',
             'tools/*eidolith*', '.github/workflows/eidolith-engine.yml']
 permissions:
   contents: read
@@ -39,6 +39,12 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends libvulkan-dev mesa-vulkan-drivers glslang-tools spirv-tools vulkan-validationlayers
           bash tools/check_eidolith_strata.sh
+          rustup toolchain install 1.100.1 --profile minimal
+          export RUSTUP_TOOLCHAIN=1.100.1
+          mapfile -t icds < <(find /usr/share/vulkan/icd.d -maxdepth 1 -name 'lvp_icd*.json' -print)
+          test "${#icds[@]}" -eq 1
+          VK_DRIVER_FILES="${icds[0]}" VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation \
+            bash tools/check_eidolith_frame_strata.sh --vulkan
   evidence-tool:
     runs-on: ubuntu-24.04
     timeout-minutes: 6
@@ -46,4 +52,4 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - run: cd tools && python3 -m unittest -v test_compare_eidolith_frame_runs.py
+      - run: cd tools && python3 -m unittest -v test_compare_eidolith_frame_runs.py test_capture_eidolith_fold.py
