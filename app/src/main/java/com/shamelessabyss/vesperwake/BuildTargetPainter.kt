@@ -31,7 +31,10 @@ internal class BuildTargetPainter {
             canvas.scale(tilePx,tilePx)
             canvas.clipRect(0f,0f,1f,1f)
             val glyph=if(ready) open else barred
-            val foreground=maxOf(.055f,1f/tilePx)
+            // A one-pixel diagonal AA stroke blends with its dark under-stroke at
+            // the blocked X's center. Keep a two-pixel opaque core for that mark;
+            // ready corners retain their original width and transparent center.
+            val foreground=maxOf(.055f,(if(ready) 1f else 2f)/tilePx)
             stroke.strokeWidth=foreground+maxOf(.068f,1.2f/tilePx)
             stroke.color=0xff160f22.toInt()
             canvas.drawPath(glyph,stroke)

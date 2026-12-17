@@ -2,13 +2,17 @@ plugins { id("com.android.application"); kotlin("android") }
 val enableVulkanProbe = providers.gradleProperty("vesperVulkanProbe").map(String::toBoolean).orElse(false).get()
 val enableWsi = providers.gradleProperty("vesperWsiPreview").map(String::toBoolean).orElse(false).get()
 val genesisPreview = providers.gradleProperty("vesperGenesisPreview").map(String::toBoolean).orElse(false).get()
-require(listOf(enableWsi,enableVulkanProbe,genesisPreview).count { it }<=1) { "Select at most one experimental Android build flag" }
+val prismaPreview = providers.gradleProperty("vesperPrismaPreview").map(String::toBoolean).orElse(false).get()
+require(listOf(enableWsi,enableVulkanProbe,genesisPreview,prismaPreview).count { it }<=1) { "Select at most one experimental Android build flag" }
 androidComponents {
     // Explicitly no preview-enabled release variant.
-    beforeVariants(selector().withBuildType("release")) { if (enableWsi || enableVulkanProbe || genesisPreview) it.enable = false }
+    beforeVariants(selector().withBuildType("release")) { if (enableWsi || enableVulkanProbe || genesisPreview || prismaPreview) it.enable = false }
 }
 android {
     buildFeatures { buildConfig = true }
+    // The archived canonical master is also the sole packaged film; no duplicate copy or transcode.
+    sourceSets.getByName("main").assets.srcDir(rootProject.file("assets/cinematics"))
+    androidResources { noCompress += "mp4" }
     if (enableWsi) {
         sourceSets.getByName("debug").apply {
             manifest.srcFile("src/wsiPreview/AndroidManifest.xml")
@@ -26,8 +30,11 @@ android {
     namespace = "com.shamelessabyss.vesperwake"
     compileSdk = 35
     defaultConfig {
-        applicationId = if(genesisPreview) "com.shamelessabyss.vesperwake.preview.genesis" else "com.shamelessabyss.vesperwake"
-        manifestPlaceholders["vesperAppLabel"] = if(genesisPreview) "Vesperwake Genesis Preview" else "Vesperwake"
+        applicationId = when { prismaPreview -> "com.shamelessabyss.vesperwake.preview.prisma"
+            genesisPreview -> "com.shamelessabyss.vesperwake.preview.genesis"; else -> "com.shamelessabyss.vesperwake" }
+        manifestPlaceholders["vesperAppLabel"] = when { prismaPreview -> "Vesperwake Prisma Preview"
+            genesisPreview -> "Vesperwake Genesis Preview"; else -> "Vesperwake" }
+        manifestPlaceholders["vesperFieldExported"] = false
         minSdk = 26
         targetSdk = 35
         buildConfigField("boolean", "VULKAN_PROBE", enableVulkanProbe.toString())
@@ -42,10 +49,12 @@ android {
             }
         }
         testInstrumentationRunner = if(enableWsi) "com.shamelessabyss.vesperwake.WsiSmoke" else "com.shamelessabyss.vesperwake.GenesisSmoke"
-        versionCode = 1
-        versionName = if(genesisPreview) "0.2.0-genesis-preview.dev" else "0.0.1"
+        versionCode = 2
+        versionName = when { prismaPreview -> "0.1.0-prisma-preview.dev"
+            genesisPreview -> "0.2.0-genesis-preview.dev"; else -> "0.0.2" }
     }
     buildTypes.getByName("debug") {
+        manifestPlaceholders["vesperFieldExported"] = true
         if(enableWsi) applicationIdSuffix = ".wsi"
     }
     compileOptions {

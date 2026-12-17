@@ -11,6 +11,8 @@ internal fun verifyGlassbackPainter() {
     try {
         val canvas=Canvas(image)
         val initial=canvas.saveCount
+        val initialMatrix=canvas.matrix
+        val initialClip=canvas.clipBounds
         val ridgeWindows=listOf(54..60,72..79,90..96)
         val bodyPalette=0xff2c233d.toInt()
         for(warn in listOf(false,true)) {
@@ -43,11 +45,53 @@ internal fun verifyGlassbackPainter() {
                 if(warn) check(ridgeArea>=3 && maskArea>=5) else check(maskArea==0)
             }
         }
+        fun render(warning:Boolean,extension:Float?=null):IntArray {
+            image.eraseColor(Color.TRANSPARENT)
+            if(extension==null) painter.draw(canvas,73f,73f,88f,warning)
+            else painter.draw(canvas,73f,73f,88f,warning,extension)
+            check(canvas.saveCount==initial)
+            check(canvas.matrix==initialMatrix && canvas.clipBounds==initialClip)
+            return IntArray(image.width*image.height).also {
+                image.getPixels(it,0,image.width,0,0,image.width,image.height)
+            }
+        }
+        val defaultWarning=render(true)
+        val defaultGuard=render(false)
+        val zeroExtensions=listOf(0f,-0f,-1f,Float.NaN,Float.NEGATIVE_INFINITY,Float.POSITIVE_INFINITY)
+        for(extension in zeroExtensions) check(defaultWarning.contentEquals(render(true,extension)))
+        for(extension in zeroExtensions+listOf(.5f,1f,2f))
+            check(defaultGuard.contentEquals(render(false,extension)))
+        val middleWarning=render(true,.5f)
+        val extendedWarning=render(true,1f)
+        check(extendedWarning.contentEquals(render(true,2f)))
+        fun top(pixels:IntArray)=pixels.indexOfFirst { Color.alpha(it)!=0 }/image.width
+        fun bottom(pixels:IntArray)=pixels.indexOfLast { Color.alpha(it)!=0 }/image.width
+        check(top(extendedWarning)<top(middleWarning) && top(middleWarning)<top(defaultWarning))
+        check(bottom(extendedWarning)==bottom(defaultWarning))
+        // Opaque shell, mantle, facets, rim, talons and eye retain exactly the same pixel masks.
+        val fixedColors=setOf(0xff724451.toInt(),0xff442b3b.toInt(),GlassbackPainter.WARN_PLATE,
+            0xffefad8b.toInt(),0xffefb092.toInt(),0xff21182c.toInt(),GlassbackPainter.EYE)
+        var fixedArea=0
+        for(i in defaultWarning.indices) {
+            if(defaultWarning[i] in fixedColors || extendedWarning[i] in fixedColors) {
+                check(defaultWarning[i]==extendedWarning[i]) { "Crest extension changed the shell area" }
+                fixedArea++
+            }
+            // The old crest's lowest vertex is above row 45; the lower body and floor cannot move.
+            if(i/image.width>=45) check(defaultWarning[i]==extendedWarning[i])
+        }
+        check(fixedArea>100)
         image.eraseColor(Color.TRANSPARENT)
         painter.draw(canvas,Float.NaN,73f,88f,false)
         painter.draw(canvas,73f,Float.POSITIVE_INFINITY,88f,true)
         painter.draw(canvas,73f,73f,0f,true)
+        for(extension in zeroExtensions+listOf(.5f,1f,2f)) {
+            painter.draw(canvas,Float.NaN,73f,88f,true,extension)
+            painter.draw(canvas,73f,Float.POSITIVE_INFINITY,88f,true,extension)
+            painter.draw(canvas,73f,73f,0f,true,extension)
+        }
         check(canvas.saveCount==initial)
+        check(canvas.matrix==initialMatrix && canvas.clipBounds==initialClip)
         for(y in 0 until image.height) for(x in 0 until image.width)
             check(image.getPixel(x,y)==Color.TRANSPARENT)
     } finally {

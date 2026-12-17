@@ -4,13 +4,23 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
+import com.shamelessabyss.vesperwake.core.PrismaAtlas
+import com.shamelessabyss.vesperwake.core.SurveyorAnimation
+import com.shamelessabyss.vesperwake.core.SurveyorFlight
 import com.shamelessabyss.vesperwake.core.SurveyorGear
 
-internal class FieldArt {
+internal class FieldArt(private var sprites:SpriteAtlas?=null) {
     private val p=Paint(Paint.ANTI_ALIAS_FLAG)
     private val shape=Path()
     private val heldGear=SurveyorHeldGearPainter()
     private val box=RectF()
+    private var surveyorFrame=0
+    fun bindSprites(atlas:SpriteAtlas?) { sprites=atlas }
+    /** Presentation only. Simulation ticks, not wall time, make pause/replay stable. */
+    fun surveyorAnimation(clockTicks:Long,moving:Boolean,airborne:Boolean,mining:Boolean=false,animate:Boolean=false,
+        flight:SurveyorFlight.Pose=SurveyorFlight.Pose.NONE,landingAge:Int=0) {
+        surveyorFrame=SurveyorAnimation.frame(clockTicks,moving,airborne,mining,animate,flight,landingAge)
+    }
     private val borders=intArrayOf(0,0xff9fc2a0.toInt(),0xff966c99.toInt(),0xff696286.toInt(),0xffa972bc.toInt(),0xff4c4561.toInt())
     private fun bits(x:Int,y:Int,s:Int):Int {
         var h=x*0x1f123bb5 xor y*0x159a55e5 xor s
@@ -35,6 +45,13 @@ internal class FieldArt {
     }
     fun tileDetails(c:Canvas,wx:Int,wy:Int,tile:Int,x:Float,y:Float,u:Float,cap:Boolean) {
         if(tile !in 1..5) return
+        sprites?.let { atlas ->
+            // Compatibility path has only the existing top-cap knowledge. The chunk
+            // renderer uses all four actual snapshot neighbors; do not call both.
+            val mask=if(cap) 14 else 15
+            atlas.terrain(c,PrismaAtlas.terrainId(tile,mask,PrismaAtlas.variant(wx,wy,tile)),x,y,x+u,y+u)
+            return
+        }
         if(tile==3 && u>=12f) {
             if(cap) {
                 p.color=borders[tile]
@@ -68,6 +85,15 @@ internal class FieldArt {
     /** Visual-only player pose. Invalid or disabled phase uses the exact historic idle geometry. */
     fun surveyor(c:Canvas,x:Float,y:Float,u:Float,facingLeft:Boolean,swing:Float=0f,tuck:Float=0f,
                  gear:SurveyorGear=SurveyorGear.EMPTY) {
+        sprites?.let {
+            it.surveyor(c,surveyorFrame,x,y,u,facingLeft)
+            if(gear!=SurveyorGear.EMPTY) {
+                val checkpoint=c.save()
+                try { c.translate(x,y); c.scale(if(facingLeft) -u else u,u); heldGear.draw(c,gear) }
+                finally { c.restoreToCount(checkpoint) }
+            }
+            return
+        }
         val valid=swing >= -1f && swing <= 1f && tuck >= 0f && tuck <= 1f
         val stride=if(valid) swing else 0f
         val lift=if(valid) tuck else 0f
@@ -102,4 +128,3 @@ internal class FieldArt {
         }
     }
 }
-
