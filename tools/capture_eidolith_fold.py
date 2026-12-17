@@ -48,10 +48,10 @@ def config(path):
                 else bool(CANDIDATE.fullmatch(item["package"])), "Wrong package for " + lane)
         require(bool(HEX40.fullmatch(item["source_commit"])), "Invalid source commit")
         require(bool(HEX64.fullmatch(item["apk_sha256"])), "Invalid APK hash")
-        require(item["renderer"] in ("canvas", "vulkan"), "Unknown renderer")
+        require(item["renderer"] == "canvas",
+                "This HWUI capture only applies to Android Canvas; use Vulkan presentation evidence separately")
         require(re.fullmatch(re.escape(item["package"]) + r"/[A-Za-z0-9_.$]+", item["window"]),
                 "Select the exact gameplay activity window, including package")
-    require(plan["baseline"]["renderer"] == "canvas", "v0.0.2 baseline renderer is Canvas")
     require(plan["baseline"]["apk_sha256"] != plan["candidate"]["apk_sha256"],
             "Baseline and candidate APK hashes must differ")
     p = plan["procedure"]
@@ -124,7 +124,11 @@ def foreground(run, item):
     # Android dumps the current focus, including the full component in this field.
     focus = re.findall(r"(?m)^\s*mCurrentFocus=Window\{[^\n]*?\s([^\s}]+)\}",
                        run("shell", "dumpsys", "window", "windows"))
-    require(len(focus) == 1 and focus[0] == window, "Expected exact foreground gameplay window")
+    def full_component(name):
+        package, _, activity = name.partition("/")
+        return package + "/" + (package + activity if activity.startswith(".") else activity)
+    require(len(focus) == 1 and full_component(focus[0]) == full_component(window),
+            "Expected exact foreground gameplay window")
     pid = run("shell", "pidof", item["package"])
     require(re.fullmatch(r"[1-9][0-9]{0,9}", pid), "Expected exactly one live app process")
     return pid

@@ -1,9 +1,11 @@
 """Fail-closed fake-device tests; no device/ADB access."""
+import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
-from capture_eidolith_fold import BASE, MODEL, SEQUENCE, digest, next_slot, take
+from capture_eidolith_fold import BASE, MODEL, SEQUENCE, digest, main, next_slot, take
 
 
 class Capture(unittest.TestCase):
@@ -118,6 +120,44 @@ class Capture(unittest.TestCase):
             (folder / "03.txt").touch()
             with self.assertRaisesRegex(ValueError, "gapped"):
                 next_slot(folder, digest(b"plan"))
+
+    def test_offline_assemble_compares_four_independent_pairs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            workload = folder / "workload.txt"
+            workload.write_text("Idle for 5 seconds in the entry scene.", encoding="utf-8")
+            plan = self.plan
+            plan["procedure"].update(device_class="physical", device_model=MODEL, scene="entry",
+                                     workload_sha256=digest(workload.read_bytes()),
+                                     capture_lifecycle="warmup-reset-sample")
+            plan["candidate"].update(renderer="canvas", source_commit="1" * 40)
+            plan["baseline"] = {"renderer": "canvas", "source_commit": "0" * 40,
+                                "apk_sha256": "0" * 64, "package": BASE,
+                                "window": BASE + "/.MainActivity"}
+            planfile = folder / "plan.json"
+            planfile.write_text(json.dumps(plan), encoding="utf-8")
+            plan_hash = digest(json.dumps(plan, sort_keys=True).encode())
+            for i, lane in enumerate(SEQUENCE, start=1):
+                window = plan[lane]["window"]
+                filename = f"{i:02}.txt"
+                raw = (f"Window: {window}\n---PROFILEDATA---\n"
+                       "Flags,IntendedVsync,FrameCompleted\n" +
+                       "\n".join(f"0,{ns},{ns + (19000000 if lane == 'baseline' else 18000000)}"
+                                  for n in range(1, 101) if (ns := (i * 1000 + n) * 20000000)) +
+                       "\n---PROFILEDATA---\n").encode()
+                (folder / filename).write_bytes(raw)
+                (folder / f"{i:02}.json").write_text(json.dumps({
+                    "lane": lane, "plan_sha256": plan_hash, "device_run_id": "fixture",
+                    "run": {"pair": str((i + 1) // 2), "order": (i - 1) % 2 + 1,
+                            "path": filename, "sha256": digest(raw), "window": window}}),
+                    encoding="utf-8")
+            with patch("sys.argv", ["capture", "assemble", "--plan", str(planfile),
+                                  "--workload", str(workload), "--out", str(folder)]), patch(
+                                      "capture_eidolith_fold.adb", side_effect=AssertionError("No ADB")):
+                main()
+            report = json.loads((folder / "comparison.json").read_text())
+            self.assertEqual(report["pair_count"], 4)
+            self.assertEqual(report["paired_summary"]["p95_ms"]["median_paired_delta"], -1)
 
 
 if __name__ == "__main__":
