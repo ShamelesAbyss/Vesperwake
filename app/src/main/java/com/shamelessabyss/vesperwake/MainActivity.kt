@@ -3012,9 +3012,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             }
         }
         for (animal in p.animals) {
-            val position=if(canAnimateField && animal.species==Species.MOSSKIPPER)
+            val animateAnimal=canAnimateField &&
+                (animal.species==Species.MOSSKIPPER || animal.species==Species.GLASSBACK)
+            val position=if(animateAnimal)
                 p.animalMotion.visualX(animal,p.clockTicks,t) else animal.x.toDouble()
-            val gait=if(canAnimateField && animal.species==Species.MOSSKIPPER)
+            val gait=if(animateAnimal)
                 p.animalMotion.gait(animal,p.clockTicks,t).toFloat() else 0f
             val x=mx+(position+.5-cx).toFloat()*u
             val y=my+(animal.ground-cy).toFloat()*u
@@ -3027,7 +3029,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 val admitted=if(motionContextCurrent) p.warning else null
                 val warned=GlassbackTelegraph.warningVisible(animal.intent==Intent.WARN,admitted,animal.id,p.clockTicks)
                 val crest=GlassbackTelegraph.extension(admitted,animal.id,p.clockTicks,t,canAnimateField)
-                glassbackPainter.draw(c,x,y,u,warned,crest)
+                val facingLeft=if(position!=animal.x.toDouble()) position>animal.x
+                    else animal.intent==Intent.WARN && animal.x+.5>p.x
+                glassbackPainter.draw(c,x,y,u,warned,crest,gait,facingLeft)
             }
         }
         if(p.x != p.x0) playerFacesLeft=p.x<p.x0

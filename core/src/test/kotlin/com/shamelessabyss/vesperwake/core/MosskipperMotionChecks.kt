@@ -4,6 +4,7 @@ import kotlin.math.abs
 
 fun checkMosskipperMotion() {
     checkSparseMosskipperMotion()
+    checkGlassbackMotion()
     var natural=0
     for(seed in listOf(-117L,-8L,0L)) {
         val w=Sandbox.begin(seed)

@@ -1,18 +1,20 @@
 package com.shamelessabyss.vesperwake.core
 
-/** Draw-only interpolation of confirmed adjacent Mosskipper samples. No simulation changes. */
+private fun animatedSpecies(species:Species)=species==Species.MOSSKIPPER || species==Species.GLASSBACK
+
+/** Draw-only interpolation of confirmed adjacent Mosskipper and Glassback samples. No simulation changes. */
 class MosskipperMotion(private val normalSamplePeriod:Int=1) {
     init { require(normalSamplePeriod in 1..60) }
 
-    internal data class Slide(val id:Long,val from:Int,val to:Int,val ground:Int,val start:Long)
+    internal data class Slide(val id:Long,val species:Species,val from:Int,val to:Int,val ground:Int,val start:Long)
 
     class Frame internal constructor(internal val slides:List<Slide>) {
         fun visualX(sighting:Sighting,tick:Long,fraction:Double=0.0):Double {
-            if(sighting.species!=Species.MOSSKIPPER) return sighting.x.toDouble()
+            if(!animatedSpecies(sighting.species)) return sighting.x.toDouble()
             for(i in slides.indices) {
                 val slide=slides[i]
-                if(slide.id!=sighting.id || slide.to!=sighting.x || slide.ground!=sighting.ground ||
-                    tick<slide.start || tick-slide.start>=DURATION) continue
+                if(slide.id!=sighting.id || slide.species!=sighting.species || slide.to!=sighting.x ||
+                    slide.ground!=sighting.ground || tick<slide.start || tick-slide.start>=DURATION) continue
                 val sub=if(fraction.isFinite()) fraction.coerceIn(0.0,1.0) else 0.0
                 val u=((tick-slide.start+sub)/DURATION).coerceIn(0.0,1.0)
                 return slide.from+(slide.to-slide.from)*(u*u*(3-2*u))
@@ -22,11 +24,11 @@ class MosskipperMotion(private val normalSamplePeriod:Int=1) {
 
         /** Alternating foot phase for that same live slide; idle, stale, and reduced-motion frames are still. */
         fun gait(sighting:Sighting,tick:Long,fraction:Double=0.0):Double {
-            if(sighting.species!=Species.MOSSKIPPER) return 0.0
+            if(!animatedSpecies(sighting.species)) return 0.0
             for(i in slides.indices) {
                 val slide=slides[i]
-                if(slide.id!=sighting.id || slide.to!=sighting.x || slide.ground!=sighting.ground ||
-                    tick<slide.start || tick-slide.start>=DURATION) continue
+                if(slide.id!=sighting.id || slide.species!=sighting.species || slide.to!=sighting.x ||
+                    slide.ground!=sighting.ground || tick<slide.start || tick-slide.start>=DURATION) continue
                 val sub=if(fraction.isFinite()) fraction.coerceIn(0.0,1.0) else 0.0
                 val u=((tick-slide.start+sub)/DURATION).coerceIn(0.0,1.0)
                 return StrictMath.sin(2.0*StrictMath.PI*u)
@@ -67,31 +69,32 @@ class MosskipperMotion(private val normalSamplePeriod:Int=1) {
             var next:MutableList<Slide>?=null
             for(i in sightings.indices) {
                 val now=sightings[i]
-                if(now.species!=Species.MOSSKIPPER) continue
+                if(!animatedSpecies(now.species)) continue
                 var was:Sighting?=null
                 for(j in previous.indices) {
                     val item=previous[j]
-                    if(item.id==now.id && item.species==Species.MOSSKIPPER) { was=item; break }
+                    if(item.id==now.id && item.species==now.species) { was=item; break }
                 }
                 if(was==null || was.ground!=now.ground) continue
                 val delta=now.x.toLong()-was.x
                 if(delta==0L) {
                     for(j in frame.slides.indices) {
                         val slide=frame.slides[j]
-                        if(slide.id==now.id && slide.to==now.x && slide.ground==now.ground && tick-slide.start<DURATION) {
+                        if(slide.id==now.id && slide.species==now.species && slide.to==now.x &&
+                            slide.ground==now.ground && tick-slide.start<DURATION) {
                             (next ?: ArrayList<Slide>(Wildlife.MAX).also { next=it }).add(slide); break
                         }
                     }
                 } else if((delta==1L || delta== -1L) &&
-                    ((priorVerified && verified) || flat(world,was.x,now.x,now.ground))) {
+                    ((priorVerified && verified) || flat(world,was.x,now.x,now.ground,now.species))) {
                     // A newer move never continues an older uncompleted tween across cells.
                     var unfinished=false
                     for(j in frame.slides.indices) {
                         val active=frame.slides[j]
-                        if(active.id==now.id && tick-active.start<DURATION) { unfinished=true; break }
+                        if(active.id==now.id && active.species==now.species && tick-active.start<DURATION) { unfinished=true; break }
                     }
                     if(!unfinished) (next ?: ArrayList<Slide>(Wildlife.MAX).also { next=it })
-                        .add(Slide(now.id,was.x,now.x,now.ground,tick))
+                        .add(Slide(now.id,now.species,was.x,now.x,now.ground,tick))
                 }
             }
             frame=next?.let(::Frame) ?: STILL
@@ -122,9 +125,13 @@ class MosskipperMotion(private val normalSamplePeriod:Int=1) {
         return true
     }
 
-    private fun flat(world:Sandbox,x:Int,nx:Int,ground:Int):Boolean =
-        world.tile(x,ground)==Tile.MOSS && world.tile(nx,ground)==Tile.MOSS &&
-            world.tile(x,ground-1)==Tile.AIR && world.tile(nx,ground-1)==Tile.AIR
+    private fun flat(world:Sandbox,x:Int,nx:Int,ground:Int,species:Species):Boolean {
+        val first=world.tile(x,ground)
+        val next=world.tile(nx,ground)
+        val firstSupported=first==Tile.MOSS || (species==Species.GLASSBACK && (first==Tile.EARTH || first==Tile.STONE))
+        val nextSupported=next==Tile.MOSS || (species==Species.GLASSBACK && (next==Tile.EARTH || next==Tile.STONE))
+        return firstSupported && nextSupported && world.tile(x,ground-1)==Tile.AIR && world.tile(nx,ground-1)==Tile.AIR
+    }
 
     companion object {
         const val DURATION=7L
