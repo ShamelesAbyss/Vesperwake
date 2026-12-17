@@ -4,7 +4,7 @@ set +x
 set -euo pipefail
 umask 077
 
-readonly PIN=229a11de29138dc68d5f974153c34fdc4ab8f7e6b6f71baf88cef7acd1a187e0
+readonly PIN=4a7206a2417cbe0369b512351d5523f12bd4766003e2646587770a4438b3b47f
 readonly EXPECTED_ALIAS=vesperwake-release
 readonly VERSION=0.0.1
 readonly CODE=1

@@ -11,7 +11,7 @@ import zlib
 from official_capture_metadata import CAPTURE_ROLES, describe_capture, matches_capture
 from verify_android_capture_png import MAX_FILE
 
-CERT = "229a11de29138dc68d5f974153c34fdc4ab8f7e6b6f71baf88cef7acd1a187e0"
+CERT = "4a7206a2417cbe0369b512351d5523f12bd4766003e2646587770a4438b3b47f"
 APK = "Vesperwake-v0.0.1-android.apk"
 PKG = "com.shamelessabyss.vesperwake"
 REPO = "ShamelesAbyss/Vesperwake"

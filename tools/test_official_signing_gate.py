@@ -11,7 +11,7 @@ import sys
 import tempfile
 import zipfile
 
-PIN="229a11de29138dc68d5f974153c34fdc4ab8f7e6b6f71baf88cef7acd1a187e0"
+PIN="4a7206a2417cbe0369b512351d5523f12bd4766003e2646587770a4438b3b47f"
 PROJECT="com.shamelessabyss.vesperwake"
 APK="Vesperwake-v0.0.1-android.apk"
 DUMMY=b"VESPER-SIGNING-TEST-ONLY-NOT-A-KEY"
@@ -49,7 +49,8 @@ elif tool=="apksigner":
         assert "-certs" not in args
         assert "--print-certs" in args
         prefix="Android Debug" if case=="debug_identity" else "Synthetic test certificate"
-        digest="7"*64 if case=="wrong_pin" else "229a11de29138dc68d5f974153c34fdc4ab8f7e6b6f71baf88cef7acd1a187e0"
+        digest="7"*64 if case=="wrong_pin" else "4a7206a2417cbe0369b512351d5523f12bd4766003e2646587770a4438b3b47f"
+        if case=="superseded_pin": digest="229a11de29138dc68d5f974153c34fdc4ab8f7e6b6f71baf88cef7acd1a187e0"
         print("Signer #1 certificate DN: CN="+prefix)
         print("Signer #1 certificate SHA-256 digest: "+digest)
     else: sys.exit(98)
@@ -151,7 +152,7 @@ def main():
     script=Path(sys.argv[1]).resolve(strict=True)
     cases=("wrong_repo","wrong_ref","wrong_event","missing_secret","wrong_alias","bad_encoding",
            "interior_bom","excess_padding","whitespace_only","windows_outer_bom","wrapped_base64",
-           "signer_failure","wrong_pin","debug_identity","wrong_version","wrong_code","expected")
+           "signer_failure","wrong_pin","superseded_pin","debug_identity","wrong_version","wrong_code","expected")
     for case in cases:
         run(script,case)
     print(f"OFFICIAL_SIGNING_MOCK_PASS: {len(cases)} isolated checks, synthetic only; no owner key, actual signing, device, or release")

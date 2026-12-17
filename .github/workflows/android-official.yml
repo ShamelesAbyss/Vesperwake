@@ -2,10 +2,6 @@ name: Official Android qualification
 run-name: Vesperwake v0.0.1 | owner-approved qualification
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/android-official.yml'
 permissions:
   contents: read
 concurrency:
@@ -146,6 +142,20 @@ jobs:
         with:
           name: vesperwake-owner-signed-device-evidence
           path: device
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+      - run: sdkmanager "build-tools;35.0.0"
+      - name: Independently reverify the downloaded signed APK before publication
+        run: |
+          set -euo pipefail
+          pin=$(python3 -c 'from tools.assemble_official_release import CERT; print(CERT)')
+          python3 tools/verify_apk.py signed/Vesperwake-v0.0.1-android.apk \
+            --build-tools "$ANDROID_HOME/build-tools/35.0.0" --kind release \
+            --owner-cert "$pin" --result "$RUNNER_TEMP/verified-publish-apk.json"
+          cmp "$RUNNER_TEMP/verified-publish-apk.json" signed/APK-QUALIFICATION.json
       - name: Match exact APK, source, native game proof and release notes
         run: |
           set -euo pipefail
