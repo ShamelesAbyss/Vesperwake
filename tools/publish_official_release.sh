@@ -5,7 +5,7 @@ readonly repo=ShamelesAbyss/Vesperwake
 readonly title='Vesperwake v0.0.1 · Lantern at the Threshold'
 [[ "$GITHUB_REPOSITORY" == "$repo" && "$GITHUB_REF" == refs/heads/main ]]
 [[ "$GITHUB_SHA" =~ ^[a-f0-9]{40}$ ]]
-[[ "$(gh repo view "$repo" --json visibility --jq .visibility)" == PRIVATE ]] ||
+[[ "$(gh repo view "$repo" --json visibility --jq .visibility)" == PUBLIC ]] ||
   { echo 'Unexpected repository visibility; no release written' >&2; exit 1; }
 [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" && "$(cat ready/SOURCE-COMMIT.txt)" == "$GITHUB_SHA" ]]
 (cd ready; sha256sum --strict --check SHA256SUMS.txt)

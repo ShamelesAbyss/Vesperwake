@@ -2,12 +2,10 @@ name: Official Android qualification
 run-name: Vesperwake v0.0.1 | owner-approved qualification
 on:
   workflow_dispatch:
-    inputs:
-      approve_release:
-        description: Approve owner signing and publication only if all release checks pass
-        type: boolean
-        required: true
-        default: false
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/android-official.yml'
 permissions:
   contents: read
 concurrency:
@@ -15,7 +13,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   unsigned:
-    if: github.repository == 'ShamelesAbyss/Vesperwake' && github.ref == 'refs/heads/main' && github.actor_id == '220304179' && inputs.approve_release == true
+    if: github.repository == 'ShamelesAbyss/Vesperwake' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -53,6 +51,7 @@ jobs:
           retention-days: 3
   sign:
     needs: unsigned
+    environment: release
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
