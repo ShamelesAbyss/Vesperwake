@@ -2408,12 +2408,19 @@ class GenesisSmoke : Instrumentation() {
                 var confirmReady=false
                 while(!confirmReady && SystemClock.uptimeMillis()<deadline) {
                     val confirm=find("Track recipe")
-                    confirmReady=confirm?.windowId==relatedWindow && confirm.text?.toString()=="Track recipe" &&
+                    // The standard AlertDialog style exposes its all-caps label to
+                    // accessibility; match the whole label without enforcing case.
+                    confirmReady=confirm?.windowId==relatedWindow &&
+                        confirm.text?.toString().equals("Track recipe",ignoreCase=true) &&
                         confirm.isEnabled && confirm.isClickable
                     if(!confirmReady) SystemClock.sleep(40L)
                 }
                 if(!confirmReady) runCatching { capture("genesis-related-confirm-unavailable.png") }
-                check(confirmReady) { "Selecting Kindle Lumen never enabled Track recipe" }
+                check(confirmReady) {
+                    val last=find("Track recipe")
+                    "Selecting Kindle Lumen never enabled Track recipe: text=${last?.text}, " +
+                        "enabled=${last?.isEnabled}, clickable=${last?.isClickable}, window=${last?.windowId}/$relatedWindow"
+                }
                 remainsPaused("Unconfirmed related recipe")
             }
             related()

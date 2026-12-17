@@ -69,7 +69,8 @@ internal fun Instrumentation.qualifyMaterialInspectorKeyboard(activity:Activity)
         return result.toString()
     }
     fun native(label:String):Button?=mainFind(decor){ v ->
-        v is Button && v.text.toString().equals(label,ignoreCase=true)
+        v is Button && (v.text.toString().equals(label,ignoreCase=true) ||
+            v.contentDescription?.toString()?.equals(label,ignoreCase=true)==true)
     } as? Button
     fun waitFor(label:String,test:()->Boolean) {
         val end=SystemClock.uptimeMillis()+5_000L
@@ -147,6 +148,8 @@ internal fun Instrumentation.qualifyMaterialInspectorKeyboard(activity:Activity)
     try {
         show()
         seedEarthFocus()
+        down("Moss · 0 carried")
+        sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_UP); focus("Earth · 0 carried")
         down("Moss · 0 carried"); down("Stone · 0 carried"); down("Lumen · 0 carried")
         runOnMainSync {
             val scroll=mainFind(decor) { it is ScrollView && it.isShown } as ScrollView
@@ -161,6 +164,14 @@ internal fun Instrumentation.qualifyMaterialInspectorKeyboard(activity:Activity)
         sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER); focus("Lumen · 0 carried")
         runOnMainSync { check(dialog.isShowing && dialog.window!!.decorView===sameWindow) }
         down("Return to Field Pack"); down("Close")
+        waitFor("both native footer buttons fully visible at 1.6 font scale") {
+            listOf("Return to Field Pack","Close").all { label ->
+                val button=native(label)
+                val bounds=Rect()
+                button!=null && button.getGlobalVisibleRect(bounds) &&
+                    bounds.height()==button.height && bounds.width()==button.width
+            }
+        }
         sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_UP); focus("Return to Field Pack")
         sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER)
         waitFor("Return action closed only this inspector") {!dialog.isShowing && returned==1}

@@ -3,6 +3,8 @@ package com.shamelessabyss.vesperwake
 import android.app.AlertDialog
 import android.content.Context
 import android.content.DialogInterface
+import android.graphics.Rect
+import android.view.KeyEvent
 import android.view.View
 import android.widget.Button
 import android.widget.FrameLayout
@@ -30,12 +32,38 @@ internal fun materialInspectorDialog(
     var controls=emptyList<Button>()
     val dialog=builder.setTitle("Material index").setView(host)
         .setNegativeButton("Close",null)
-        .setPositiveButton("Return to Field Pack") { origin,_ -> if(owns(origin)) returnToPack() }
+        .setPositiveButton("Field Pack") { origin,_ -> if(owns(origin)) returnToPack() }
         .create()
+
+    fun focusAndReveal(target:Button):Boolean {
+        if(!target.isAttachedToWindow || !target.isShown || !target.isEnabled ||
+            !target.hasWindowFocus() || target.isInTouchMode || !target.requestFocus()) return false
+        // A compact viewport may be shorter than the row. Request the whole
+        // row; ScrollView reveals the portion it can fit without moving focus.
+        target.requestRectangleOnScreen(Rect(0,0,target.width,target.height),true)
+        return true
+    }
+
+    fun wireArrowFocus(from:Button,previous:Button?,next:Button?) {
+        from.setOnKeyListener { _,key,event ->
+            // Keep native activation, Tab, modifier shortcuts and touch unchanged.
+            if(event.action!=KeyEvent.ACTION_DOWN || !event.hasNoModifiers() ||
+                !from.isFocused || !owns(dialog)) false
+            else when(key) {
+                KeyEvent.KEYCODE_DPAD_UP -> previous?.let(::focusAndReveal) ?: false
+                KeyEvent.KEYCODE_DPAD_DOWN -> next?.let(::focusAndReveal) ?: false
+                else -> false
+            }
+        }
+    }
 
     fun wireFocus() {
         val done=dialog.getButton(AlertDialog.BUTTON_POSITIVE) ?: return
         val close=dialog.getButton(AlertDialog.BUTTON_NEGATIVE) ?: return
+        // The full uppercase phrase stacks the platform footer at large type,
+        // which can clip Close in short panes. Keep its full spoken action.
+        done.isAllCaps=false; close.isAllCaps=false
+        done.contentDescription="Return to Field Pack"
         done.minHeight=dp(48); close.minHeight=dp(48)
         if(done.id==View.NO_ID) done.id=View.generateViewId()
         if(close.id==View.NO_ID) close.id=View.generateViewId()
@@ -44,12 +72,17 @@ internal fun materialInspectorDialog(
             button.nextFocusDownId=controls.getOrNull(i+1)?.id ?: done.id
             button.nextFocusForwardId=button.nextFocusDownId
             button.nextFocusUpId=controls.getOrNull(i-1)?.id ?: View.NO_ID
+            // ScrollView arrowScroll can only scroll partway to a clipped
+            // linked row. Move focus first so one arrow always takes one row.
+            wireArrowFocus(button,controls.getOrNull(i-1),controls.getOrNull(i+1) ?: done)
         }
         // Arrow order is independent of the platform's horizontal/stacked footer choice.
         done.nextFocusUpId=controls.lastOrNull()?.id ?: View.NO_ID
         done.nextFocusDownId=close.id
         done.nextFocusForwardId=close.id
         close.nextFocusUpId=done.id
+        wireArrowFocus(done,controls.lastOrNull(),close)
+        wireArrowFocus(close,done,null)
     }
     fun show(title:String,body:ScrollView,buttons:List<Button>,focus:Int?,spokenPage:String?) {
         dialog.setTitle(title)
@@ -61,7 +94,7 @@ internal fun materialInspectorDialog(
         if(focus!=null) {
             val token=pageToken
             body.post {
-                if(token==pageToken && owns(dialog) && !body.isInTouchMode) buttons.getOrNull(focus)?.requestFocus()
+                if(token==pageToken && owns(dialog) && !body.isInTouchMode) buttons.getOrNull(focus)?.let(::focusAndReveal)
             }
         }
     }
