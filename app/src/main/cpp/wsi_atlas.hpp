@@ -108,7 +108,8 @@ struct Atlas {
         return true;
     }
 
-    void record(VkCommandBuffer cmd,VkImage swap,VkExtent2D extent) const {
+    void record(VkCommandBuffer cmd,VkImage swap,VkExtent2D extent,
+                const vesper::atlas::PushRows& rows) const {
         const VkImageSubresourceRange color{VK_IMAGE_ASPECT_COLOR_BIT,0,1,0,1};
         auto barrier=[&](VkImage target,VkImageLayout before,VkImageLayout after,VkAccessFlags from,VkAccessFlags to,
                          VkPipelineStageFlags source,VkPipelineStageFlags dest) {
@@ -122,7 +123,7 @@ struct Atlas {
         vkCmdBindPipeline(cmd,VK_PIPELINE_BIND_POINT_COMPUTE,pipeline);
         vkCmdBindDescriptorSets(cmd,VK_PIPELINE_BIND_POINT_COMPUTE,layout,0,1,&set,0,nullptr);
         vkCmdPushConstants(cmd,layout,VK_SHADER_STAGE_COMPUTE_BIT,0,vesper::atlas::PushBytes,
-                           vesper::atlas::DiagnosticRows.data());
+                           rows.data());
         vkCmdDispatch(cmd,4,4,1);
         barrier(image,VK_IMAGE_LAYOUT_GENERAL,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,VK_ACCESS_SHADER_WRITE_BIT,VK_ACCESS_TRANSFER_READ_BIT,
                 VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,VK_PIPELINE_STAGE_TRANSFER_BIT);

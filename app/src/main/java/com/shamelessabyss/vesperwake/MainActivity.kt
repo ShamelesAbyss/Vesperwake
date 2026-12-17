@@ -3018,7 +3018,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             val x=mx+(moth.x-cx).toFloat()*u
             val y=my+(moth.y-cy).toFloat()*u
             if(x >= -u && x <= width+u && y >= -u && y <= height+u) {
-                val wing=(((p.clockTicks % 16L).toDouble()+t+(moth.lanternX and 7))%16.0/16.0).toFloat()
+                val wing=if (!canAnimateField) 0f else (((p.clockTicks % 16L).toDouble()+t+(moth.lanternX and 7))%16.0/16.0).toFloat()
                 mothPainter.draw(c,x,y,.34f*u,wing,moth.behavior==MothBehavior.SHELTER)
             }
         }

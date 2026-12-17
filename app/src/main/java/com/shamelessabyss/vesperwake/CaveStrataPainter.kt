@@ -1,4 +1,5 @@
 package com.shamelessabyss.vesperwake
+import com.shamelessabyss.vesperwake.core.StrataFoliation
 
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -13,6 +14,8 @@ internal class CaveStrataPainter {
     private val p=Paint() // no AA: adjacent strata must not leave translucent seams
     private val shadows=Array(Biome.entries.size * CaveStrata.BANDS){Path()}
     private val bedline=Path()
+    private val foliation=Path()
+    private val foliationInk=Paint(Paint.ANTI_ALIAS_FLAG).apply { color=StrataFoliation.INK }
     private val bedlineInk=Paint().apply {
         color=0x33787b93
         style=Paint.Style.STROKE
@@ -28,6 +31,7 @@ internal class CaveStrataPainter {
             previous=data
             for(path in shadows) path.rewind()
             bedline.rewind()
+            foliation.rewind()
             val deepEdge=CaveStrata.depth(2)
             for(i in 0 until columns) {
                 val lineY=data.elevation(i)+deepEdge+.14f
@@ -36,6 +40,21 @@ internal class CaveStrataPainter {
                 val end=if(i+1<columns && data.elevation(i+1)==data.elevation(i)) i+1f else i+.87f
                 bedline.moveTo(start,lineY)
                 bedline.lineTo(end,lineY)
+                val worldColumn=firstColumn+i
+                for(band in 1..2) {
+                    if(!StrataFoliation.visibleAt(worldColumn,band)) continue
+                    val x=i+.5f
+                    val y=data.elevation(i)+StrataFoliation.depth(worldColumn,band)
+                    val width=StrataFoliation.halfWidth(worldColumn,band)
+                    val tilt=StrataFoliation.tilt(worldColumn,band)
+                    // Tapered fold in the strata, not a luminous collectible or a tile.
+                    foliation.moveTo(x-width,y-tilt)
+                    foliation.lineTo(x-width*.28f,y-.075f)
+                    foliation.lineTo(x+width*.37f,y-.10f)
+                    foliation.lineTo(x+width,y+tilt)
+                    foliation.lineTo(x+width*.21f,y+.065f)
+                    foliation.close()
+                }
             }
             var a=0
             while(a<columns) {
@@ -72,6 +91,8 @@ internal class CaveStrataPainter {
                 canvas.drawPath(path,p)
             }
             // This is background ink. Real solid tiles and fog/light layers still draw afterward.
+            if(tile>=StrataFoliation.MIN_TILE_PIXELS && !foliation.isEmpty)
+                canvas.drawPath(foliation,foliationInk)
             if(tile>=14f && !bedline.isEmpty) canvas.drawPath(bedline,bedlineInk)
         } finally { canvas.restoreToCount(checkpoint) }
     }

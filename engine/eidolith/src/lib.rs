@@ -5,3 +5,4 @@ pub mod frame;
 
 pub mod chunk;
 pub mod visibility;
+pub mod render_cache;

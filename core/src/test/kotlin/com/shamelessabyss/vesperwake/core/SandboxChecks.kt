@@ -151,6 +151,8 @@ fun main() {
     checkTwoBonePose()
     verifyMosskipperPose()
     verifyMoonVeilGeometry()
+    checkStrataFoliation()
+    checkMirrorMothPose()
     checkRainWindow()
     checkOffscreenRainRoof()
     checkScalarSkyParity()

@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <cstring>
 #include "wsi_atlas.hpp"
+#include "eidolith_frame_strata.hpp"
 #include <initializer_list>
 #include <stdexcept>
 
@@ -47,7 +48,8 @@ struct Preview {
         if (window) ANativeWindow_release(window);
     }
 };
-const char* draw(Preview& p,const std::vector<uint32_t>* program,std::array<uint8_t,Atlas::bytes>* proof) {
+const char* draw(Preview& p,const std::vector<uint32_t>* program,std::array<uint8_t,Atlas::bytes>* proof,
+                 const vesper::atlas::PushRows& rows=vesper::atlas::DiagnosticRows) {
     VkApplicationInfo app{VK_STRUCTURE_TYPE_APPLICATION_INFO};
     app.pApplicationName = "Vesperwake WSI preview"; app.apiVersion = VK_API_VERSION_1_0;
     const char* extensions[] = { VK_KHR_SURFACE_EXTENSION_NAME, VK_KHR_ANDROID_SURFACE_EXTENSION_NAME };
@@ -158,7 +160,7 @@ const char* draw(Preview& p,const std::vector<uint32_t>* program,std::array<uint
 
     VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
     begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT; check(vkBeginCommandBuffer(cmd, &begin), "Begin clear");
-    if(program) p.atlas.record(cmd,images[index],extent);
+    if(program) p.atlas.record(cmd,images[index],extent,rows);
     else {
     VkImageMemoryBarrier image{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
     image.srcQueueFamilyIndex = image.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
@@ -195,6 +197,17 @@ const char* draw(Preview& p,const std::vector<uint32_t>* program,std::array<uint
     }
     return result == VK_SUBOPTIMAL_KHR || acquired == VK_SUBOPTIMAL_KHR ? "Vulkan present queued (suboptimal)" : "Vulkan present queued";
 }
+bool readFrameRows(JNIEnv* env,jobject frame,jint offset,jint length,jint x,jint y,
+                   vesper::atlas::PushRows& rows) noexcept {
+    if (!frame || offset < 0 || length < EIDOLITH_FRAME_V1_HEADER_SIZE ||
+        length > EIDOLITH_FRAME_V1_MAX_OUTPUT) return false;
+    const auto capacity=env->GetDirectBufferCapacity(frame);
+    if (capacity<0 || offset>capacity || length>capacity-offset) return false;
+    const auto* bytes=static_cast<const std::uint8_t*>(env->GetDirectBufferAddress(frame));
+    // Ref remains live throughout this synchronous decode. Retain only the
+    // 16-byte value. This also accepts read-only direct ByteBuffers.
+    return bytes && eidolith::strata::frameRows(bytes+offset,static_cast<std::size_t>(length),x,y,rows);
+}
 }  // namespace
 
 extern "C" JNIEXPORT jstring JNICALL Java_com_shamelessabyss_vesperwake_WsiPreviewActivity_presentOnce(
@@ -219,8 +232,9 @@ extern "C" JNIEXPORT jstring JNICALL Java_com_shamelessabyss_vesperwake_WsiPrevi
     }
 }
 
-extern "C" JNIEXPORT jstring JNICALL Java_com_shamelessabyss_vesperwake_WsiPreviewActivity_presentAtlas(
-    JNIEnv* env,jobject,jobject surface,jbyteArray spirv,jbyteArray proof) {
+namespace {
+jstring presentAtlas(JNIEnv* env,jobject surface,jbyteArray spirv,jbyteArray proof,
+                     const vesper::atlas::PushRows& rows) {
     if(!surface || !spirv || !proof) return env->NewStringUTF("Unavailable: missing atlas arguments");
     try {
         const auto size=env->GetArrayLength(spirv);
@@ -237,7 +251,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_com_shamelessabyss_vesperwake_WsiPrevi
             instance.window=ANativeWindow_fromSurface(env,surface);
             if(env->ExceptionCheck()) return nullptr;
             if(!instance.window) return env->NewStringUTF("Unavailable: missing atlas window");
-            outcome=draw(instance,&words,&result);
+            outcome=draw(instance,&words,&result,rows);
         }
         if(std::strcmp(outcome,"Vulkan atlas queued")==0) {
             env->SetByteArrayRegion(proof,0,Atlas::bytes,reinterpret_cast<const jbyte*>(result.data()));
@@ -250,4 +264,22 @@ extern "C" JNIEXPORT jstring JNICALL Java_com_shamelessabyss_vesperwake_WsiPrevi
     } catch(...) {
         return env->NewStringUTF("Unavailable: Vulkan atlas error");
     }
+}
+}  // namespace
+
+extern "C" JNIEXPORT jstring JNICALL Java_com_shamelessabyss_vesperwake_WsiPreviewActivity_presentAtlas(
+    JNIEnv* env,jobject,jobject surface,jbyteArray spirv,jbyteArray proof) {
+    return presentAtlas(env,surface,spirv,proof,vesper::atlas::DiagnosticRows);
+}
+
+// Instrumentation-only entry in the opt-in debug WSI APK. Fail before any
+// native-window/Vulkan acquisition, and never fall back to the canned grid.
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_shamelessabyss_vesperwake_eidolith_EidolithStrataPresentation_nativePresent(
+    JNIEnv* env,jclass,jobject surface,jbyteArray spirv,jbyteArray proof,
+    jobject frame,jint offset,jint length,jint x,jint y) {
+    vesper::atlas::PushRows rows{};
+    if (!readFrameRows(env,frame,offset,length,x,y,rows))
+        return env->ExceptionCheck() ? nullptr : env->NewStringUTF("Unavailable: invalid EDF1 frame or crop");
+    return presentAtlas(env,surface,spirv,proof,rows);
 }
