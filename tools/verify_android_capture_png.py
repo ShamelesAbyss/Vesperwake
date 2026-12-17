@@ -20,7 +20,10 @@ def need(ok, message):
 def verify(path):
     need(path.is_file() and not path.is_symlink(), "expected a regular screenshot file")
     with path.open("rb") as file:
-        data = file.read(MAX_FILE + 1)
+        return verify_bytes(file.read(MAX_FILE + 1))
+
+
+def verify_bytes(data):
     need(len(data) <= MAX_FILE and data.startswith(SIGNATURE), "wrong size or PNG signature")
     view = memoryview(data)
     offset, ihdr, chunks, ended = len(SIGNATURE), None, [], False

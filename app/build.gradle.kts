@@ -5,7 +5,7 @@ val genesisPreview = providers.gradleProperty("vesperGenesisPreview").map(String
 require(listOf(enableWsi,enableVulkanProbe,genesisPreview).count { it }<=1) { "Select at most one experimental Android build flag" }
 androidComponents {
     // Explicitly no preview-enabled release variant.
-    beforeVariants(selector().withBuildType("release")) { if (enableWsi || genesisPreview) it.enable = false }
+    beforeVariants(selector().withBuildType("release")) { if (enableWsi || enableVulkanProbe || genesisPreview) it.enable = false }
 }
 android {
     buildFeatures { buildConfig = true }
@@ -43,7 +43,7 @@ android {
         }
         testInstrumentationRunner = if(enableWsi) "com.shamelessabyss.vesperwake.WsiSmoke" else "com.shamelessabyss.vesperwake.GenesisSmoke"
         versionCode = 1
-        versionName = if(genesisPreview) "0.2.0-genesis-preview.dev" else "0.1.0-dev"
+        versionName = if(genesisPreview) "0.2.0-genesis-preview.dev" else "0.0.1"
     }
     buildTypes.getByName("debug") {
         if(enableWsi) applicationIdSuffix = ".wsi"
