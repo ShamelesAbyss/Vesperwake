@@ -77,11 +77,14 @@ class AudioPolicy {
         get() = foreground && !routeBlocked && (focus == AudioFocusState.GAIN || focus == AudioFocusState.DUCK)
     val routeGain: Float get() = if (focus == AudioFocusState.DUCK) .25f else 1f
 
-    fun resume() { foreground = true; routeBlocked = false; focus = AudioFocusState.NONE }
+    /** Lifecycle resume is not user consent to use a changed audio output. */
+    fun resume() { foreground = true; focus = AudioFocusState.NONE }
     fun pause() { foreground = false; focus = AudioFocusState.NONE }
     fun focusChanged(value: AudioFocusState) { focus = value }
+    /** Releasing focus must preserve any noisy-route latch. */
     fun abandon() { focus = AudioFocusState.NONE }
     fun noisyRoute() { routeBlocked = true; focus = AudioFocusState.NONE }
+    /** Only the explicit foreground Resume audio output action may acknowledge the route. */
     fun acknowledgeRoute() { if (foreground) { routeBlocked = false; focus = AudioFocusState.NONE } }
 
     companion object {

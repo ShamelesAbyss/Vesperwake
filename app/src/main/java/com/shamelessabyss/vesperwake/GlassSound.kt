@@ -73,7 +73,7 @@ internal class GlassSound(context: Context) {
 
     private val noisyReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            if (intent?.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY && !closed && policy.foreground) {
+            if (intent?.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY && !closed) {
                 blockNoisyRoute()
             }
         }
@@ -82,7 +82,7 @@ internal class GlassSound(context: Context) {
         override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>?) = refreshRouteGain()
         override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>?) {
             val privateOutputRemoved = removedDevices?.any { it.isSink && it.type in PRIVATE_OUTPUTS } == true
-            if (privateOutputRemoved && !closed && policy.foreground) blockNoisyRoute()
+            if (privateOutputRemoved) onPrivateOutputRemoved()
             else refreshRouteGain()
         }
     }
@@ -115,6 +115,8 @@ internal class GlassSound(context: Context) {
         assertMain()
         // Write new defaults once, but preserve an explicitly stored cues_enabled=false.
         persist(settings)
+        // Observe headphone removal while paused too; observing routes never grants playback.
+        registerRoutes()
         pool.setOnLoadCompleteListener { _, id, status ->
             handler.post { if (!closed && status == 0) ready.add(id) }
         }
@@ -141,14 +143,12 @@ internal class GlassSound(context: Context) {
     fun updateSettings(value: AudioSettings) {
         assertMain()
         if (closed) return
-        val wasEnabled = settings.enabled
         settings = value.sanitized()
         persist(settings)
         if (!settings.enabled || settings.master == 0) {
             stopPlayback()
             return
         }
-        if (!wasEnabled && policy.foreground) policy.acknowledgeRoute()
         if (settings.sfx == 0) stopEffects()
         sync()
         scheduleTick()
@@ -235,7 +235,6 @@ internal class GlassSound(context: Context) {
         assertMain()
         if (closed) return
         policy.pause()
-        unregisterRoutes()
         stopPlayback()
     }
 
@@ -244,6 +243,7 @@ internal class GlassSound(context: Context) {
         if (closed) return
         pause()
         closed = true
+        unregisterRoutes()
         io.shutdownNow()
         music.release()
         ambience.release()
@@ -365,8 +365,13 @@ internal class GlassSound(context: Context) {
         updateEffectVolumes()
         scheduleTick()
     }
+    /** Native callback entry point; injectable in instrumentation without claiming a physical route change. */
+    internal fun onPrivateOutputRemoved() {
+        assertMain()
+        if (!closed) blockNoisyRoute()
+    }
     private fun blockNoisyRoute() {
-        // Never surprise the user by moving headphone audio to the speaker.
+        // Latch even while paused; lifecycle resume and settings changes are not route consent.
         policy.noisyRoute()
         suspendPlayback()
         abandonFocus(resetPolicy = false)

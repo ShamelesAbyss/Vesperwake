@@ -10,9 +10,10 @@ object PrismaAudioChecks {
     fun run() {
         settings()
         policy()
+        noisyRouteLifecycle()
         environment()
         synthesis()
-        println("Prisma audio: settings migration, channel isolation, focus/route policy, bounded original PCM OK")
+        println("Prisma audio: settings migration, channel isolation, focus/route lifecycle latch, bounded original PCM OK")
     }
 
     private fun settings() {
@@ -62,6 +63,41 @@ object PrismaAudioChecks {
             check(abs(rise + fall - 1f) < .00001f)
         }
         check(rise == 1f && fall == 0f)
+    }
+
+    private fun noisyRouteLifecycle() {
+        // Both Android event orderings must retain consent requirements across Activity resume.
+        for (disconnectWhilePaused in listOf(false, true)) {
+            val p = AudioPolicy()
+            p.resume()
+            p.focusChanged(AudioFocusState.GAIN)
+            check(p.canPlay)
+            if (disconnectWhilePaused) p.pause()
+            p.noisyRoute()
+            check(p.routeBlocked && !p.canPlay && !p.canRequestFocus)
+            if (!disconnectWhilePaused) p.pause()
+            check(!p.foreground && p.routeBlocked)
+            p.abandon()
+            check(p.routeBlocked && !p.canPlay && !p.canRequestFocus)
+            p.acknowledgeRoute() // Background actions cannot acknowledge output consent.
+            check(p.routeBlocked)
+            p.focusChanged(AudioFocusState.GAIN) // Stale focus callbacks cannot play while paused.
+            check(!p.canPlay && !p.canRequestFocus && p.routeBlocked)
+            p.resume()
+            check(p.foreground && p.routeBlocked && !p.canPlay && !p.canRequestFocus)
+            p.focusChanged(AudioFocusState.GAIN)
+            check(p.routeBlocked && !p.canPlay && !p.canRequestFocus)
+            p.abandon()
+            p.pause()
+            p.resume() // Repeated lifecycle transitions still cannot acknowledge the route.
+            check(p.routeBlocked && !p.canPlay && !p.canRequestFocus)
+            p.acknowledgeRoute() // Explicit foreground Resume audio output action.
+            check(!p.routeBlocked && p.canRequestFocus && !p.canPlay)
+            p.focusChanged(AudioFocusState.GAIN)
+            check(p.canPlay)
+            p.pause()
+            check(!p.canPlay && !p.canRequestFocus)
+        }
     }
 
     private fun environment() {

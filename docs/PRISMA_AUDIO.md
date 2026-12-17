@@ -6,7 +6,7 @@ All material is original deterministic synthesis, generated offline into the pri
 
 ## Activity integration
 
-Construct one `GlassSound(this)` on the main thread. Keep existing `resume()` in `onResume`, `pause()` in `onPause`, and `close()` in `onDestroy`. `pause()` immediately stops effects, releases streams, and abandons focus. No service, wake lock, or background playback is used.
+Construct one `GlassSound(this)` on the main thread. Keep existing `resume()` in `onResume`, `pause()` in `onPause`, and `close()` in `onDestroy`. `pause()` immediately stops effects, releases streams, and abandons focus. Route monitoring stays registered for this owner's lifetime, including while paused, and unregisters on `close()`. No service, wake lock, or background playback is used.
 
 The settings API matches integer `SeekBar` percentages:
 
@@ -60,15 +60,23 @@ Original music phrases last sixteen seconds and ambience beds eight seconds. The
 
 The authority requests game audio focus only while foreground and enabled. A transient loss pauses streams at their playback position and stops effects. Focus gain resumes only while foreground. Duck requests reduce every active channel to 25%; gain restores the selected channel levels. Permanent loss prevents automatic reacquisition until a new foreground session or explicit `resumeAudio()`.
 
-`ACTION_AUDIO_BECOMING_NOISY` pauses playback and blocks automatic speaker fallback. Removal of a wired, Bluetooth, BLE, or USB headphone/output device conservatively applies the same block. `resumeAudio()` is the explicit foreground-only user-consent API for resuming after unplugging headphones. Device changes refresh native route gains but never bypass that block. Receiver and device callbacks are registered only while the Activity is resumed.
+`ACTION_AUDIO_BECOMING_NOISY` stops playback and latches the route gate. Removal of a wired, Bluetooth, BLE, or USB private output conservatively applies the same block, even while the Activity is paused. Both disconnect-then-pause and pause-then-disconnect remain blocked after lifecycle `resume()`. Focus gain, focus abandonment, volume changes, and toggling enabled never acknowledge that latch. Adding another output does not acknowledge it either.
+
+Only the explicit **Resume audio output** user action should call `resumeAudio()`. This acknowledges the route only while foreground, then allows normal focus acquisition if settings and the desired scene permit playback. A background acknowledgement is ignored. The policy gates app playback; it neither selects a physical output nor proves that a device speaker stayed silent. Receiver and device callbacks register at construction, retry registration on resume if needed, and unregister only on close.
 
 ## Checks and remaining device validation
 
 `PrismaAudioChecks.run()` is a standalone core check object for the parent to wire into the shared check entry point. It verifies new-install/legacy-disabled preference policy, channel isolation, focus and noisy-route gates, ramp bounds, scene precedence, deterministic PCM, headers, loop endpoints, DC/peak bounds, appended ordinal compatibility, and the existing `checkAudio()` / `checkMoonwake()` contracts. Its top-level main is `com.shamelessabyss.vesperwake.core.PrismaAudioChecksKt`.
 
+The route regressions cover disconnect → pause → resume and pause → disconnect → resume. Each verifies that abandonment, stale focus gain, a background acknowledgement, and repeated lifecycle transitions preserve the block. Only a foreground explicit acknowledgement permits a fresh focus request; playback still requires focus gain.
+
+For native instrumentation without physical headphones, `GlassSound.onPrivateOutputRemoved()` is an internal main-thread entry point used by the real removal callback. A test can invoke it before or after `pause()`, call lifecycle `resume()`, and assert `diagnostics()` still reports `route blocked: true`. Change volume and toggle enabled off/on; the block must remain. Invoke `resumeAudio()` explicitly and assert the flag clears, then close the owner. This exercises the native event handler and policy wiring, not Android callback delivery, a physical disconnect, speaker silence, or audible playback. Registration delivery and actual output still need the device checks below.
+
 Native Android compilation and core test outcomes are reported with the PR task. These checks do not prove audible device behavior. Physical-device listening is still needed for balance, seam quality, platform WAV loop gaps, Bluetooth/headphone route changes, focus interruptions, lifecycle pause/resume, and slider persistence. `MediaPlayer` looping is not guaranteed sample-gapless on every Android decoder. The melodies are deliberately short procedural phrases, not a studio soundtrack. The current world weather enum has CLEAR and RAIN; there is no invented snow/storm event. Gameplay cues require the parent-owned Activity wiring described above.
 
 ### Implementation validation
+
+The route-latch review passed an isolated Kotlin 2.1.21 compile of the changed `AudioSettings.kt` and `PrismaAudioChecks.kt`, followed by `PrismaAudioChecksKt`. This used existing core main/test classes with test friend-path access. Both lifecycle event orderings and the existing PCM checks passed. No Gradle task, native instrumentation, or device listening was run for this scoped review; the merged Android build remains the parent's validation step.
 
 The standalone `PrismaAudioChecksKt` run passed, including all eighteen distinct effects and the existing Moonwake checks. `:core:checkSandbox` also passed the existing sandbox regression suite. `GlassSound.kt` compiled with Kotlin 2.1.21 against the real Android 15 API jar supplied by the parent, after correcting nullable `AudioManager` registration. The full `:app:compileDebugKotlin` task was blocked by an unconfigured SDK location at this stage, so this is an API/source compile result rather than a packaged Android build. No emulator or physical-device audible verification was performed.
 
