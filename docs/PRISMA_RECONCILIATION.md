@@ -1,6 +1,6 @@
 # Genesis reconciliation — engineering review record
 
-The 11-file reconciliation is committed at `3d12e36999a7abdb60ab6ba6ec08bfe99404bb1d` and retained in PR #65. The later checkpoint `2571d2ba1f075b20014e9a17480953ebcaceddf9` passed hosted APK/lint/test-APK and compact/wide traces. Current review corrections remain an current review candidate without a new native run. The reconciliation combines PRISMA presentation, controls and audio with Genesis gameplay and save behavior. All eight Genesis workflow blobs are unchanged.
+The 11-file reconciliation is committed at `3d12e36999a7abdb60ab6ba6ec08bfe99404bb1d` and retained in PR #65. The later checkpoint `2571d2ba1f075b20014e9a17480953ebcaceddf9` passed hosted APK/lint/test-APK and compact/wide traces. Review code `ff298207a5df398187277b4fbca4c7140a439478` passed those build gates and both primary native traces, but its secondary `prismaSwitchback` crashed; run 49983053906 overall **FAILED**. Latest source `773d1c0cc00ca9077ea2481bf9b41cb6115d52a2` has a native cycle **PENDING** as of 17 December 2026, 05:34 UTC. The reconciliation combines PRISMA presentation, controls and audio with Genesis gameplay and save behavior. All eight Genesis workflow blobs are unchanged.
 
 ## Commit identity and ancestry
 
@@ -10,8 +10,9 @@ The 11-file reconciliation is committed at `3d12e36999a7abdb60ab6ba6ec08bfe99404
 | Original 11-conflict reconciliation | `73d9675639361fda10296315d337fe93006970a2` |
 | Incoming PRISMA renderer/native-test corrections | `ad722f7aeee6d9e819cffebfda0a5aca3f1fbe6e` |
 | Pushed reconciliation checkpoint | `3d12e36999a7abdb60ab6ba6ec08bfe99404bb1d` |
-| Latest native-qualified review checkpoint | `2571d2ba1f075b20014e9a17480953ebcaceddf9` |
-| Current review corrections | Uncommitted pending candidate; source SHA not yet assigned |
+| Latest all-pass review checkpoint | `2571d2ba1f075b20014e9a17480953ebcaceddf9` |
+| Review-code checkpoint; overall native run failed | `ff298207a5df398187277b4fbca4c7140a439478` |
+| Latest source checkpoint; native cycle pending | `773d1c0cc00ca9077ea2481bf9b41cb6115d52a2` |
 | Independent PR #66 analyzer and real-capture worked example | `e2271e5bba9d805a2419fda3ad8e36a5f8e8dd4b` |
 
 The original reconciliation has parents `ffee366b7b3741dd168d6cf6d4c5c32a6263d9d0` and the Genesis baseline. The pushed merge has parents `73d9675639361fda10296315d337fe93006970a2` and `ad722f7aeee6d9e819cffebfda0a5aca3f1fbe6e`. Read-only Git checks confirm that both Genesis and the incoming corrections are ancestors of the pushed head. At the reconciliation checkpoint the remote contribution ref pointed to that head and there were no unmerged paths. Subsequent Ashlan review corrections are recorded below and in PR #65.
@@ -55,17 +56,38 @@ Spoken control hints use `TouchRoomNotice.worldHint`, preserving the low-dock wa
 
 These corrections are committed at `2571d2ba1f075b20014e9a17480953ebcaceddf9`. All 19 core tasks and 32 Python tool tests passed, and root app/instrumentation source compilation passed. Hosted [run 49981737886](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/49981737886) is ALL PASS for APK, lint, test APK and compact/wide native traces at that exact SHA.
 
-### Current review corrections — current review candidate
+### Review code at `ff298207a5df398187277b4fbca4c7140a439478`
 
-Ashlan's next review identified gaps beyond the passing `2571d2b` trace. The current follow-ups have no new native qualification and no source-head identity assigned in this record:
+Ashlan's next review identified gaps beyond the passing `2571d2b` trace. The following changes are committed in the review code at `ff29820` and retained in latest source `773d1c0`:
 
 - **Switchback state and Use rearming:** Completion and cancellation refresh actions, synchronize HUD mining mode and restore contextual Use visibility. Mining admission follows an engaged Switchback lease rather than merely a preview.
 - **Real Switchback regression:** The new `prismaSwitchback` scenario performs a paid step and preserves the legacy fixture's exact canonical paid-save journal assertion. It holds aim for 24 ticks after the observed transition, then releases/reacquires and requires actual mining of `placedStone`. It runs separately after the original PRISMA evidence/save copy, clearing only the verified disposable preview package; standard-package saves remain protected.
 - **Timing and accessibility assertions:** Held-input fences start after actual Mine-mode admission or the completed camp transition. Tool is selected by content description rather than label text. Reset retains dynamic hints immediately, and focus/reset checks no longer depend on a helper refresh masking stale descriptions.
-- **Admitted CLEAR_NIGHT:** Music remains on PRISMA NIGHT even when raw depth enters a cave; cave ambience changes independently. The regression failed before the fix, then the full 19-task core graph passed. App/instrumentation app and instrumentation source compilation passed at this checkpoint.
-- **Audio-routing attempt:** The emulator wrapper explicitly passes the existing `PULSE_SERVER`, selects `-audio pa` and records host-audio diagnostics. Shell syntax passed; audible routing is unverified. No authentication relaxation, TCP exposure, cookie access or license acceptance is introduced.
+- **Admitted CLEAR_NIGHT:** Music remains on PRISMA NIGHT even when raw depth enters a cave; cave ambience changes independently. The regression failed before the fix, then the full 19-task core graph passed. App and instrumentation source compilation also passed.
+- **Audio-routing attempt:** The emulator wrapper explicitly passes the existing `PULSE_SERVER`, selects `-audio pa` and records host-audio diagnostics. The attempt ran at `ff29820`, but logs still reported `Could not init pa` and failure to initialize the PA context. Routing is not fixed, and no audible-output success is claimed. No authentication relaxation, TCP exposure, cookie access or license acceptance is introduced.
+
+Hosted [run 49983053906](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/49983053906) passed APK/lint/test-APK builds. Compact and wide primary traces both emitted `PRISMA_NATIVE_SMOKE_PASS`. The new secondary `prismaSwitchback` immediately reported `Process crashed` with instrumentation code `0`; the overall run **FAILED**. Downloaded APK checksums passed. The old runner did not collect post-secondary logcat, so the exact Canvas assertion is not known. `SwitchbackCanvasProof.kt:30`, the exact foreground-pixel check, is an unproven suspect, not an established cause. No assertion should be relaxed on that suspicion.
 
 The admitted-cue native test observes current-key/playing state through the actual MediaPlayer owner. It checks callback wiring, not real shelter/clock admission or audibility.
+
+### Three-file correction at `773d1c0cc00ca9077ea2481bf9b41cb6115d52a2`
+
+The latest source changes only `GlassSound.kt`, `GenesisSmoke.kt` and `smoke_prisma.sh` relative to `ff29820`. Its native cycle is **PENDING** as of 05:34 UTC. Local app and instrumentation source compilation passed against API35-compatible classes; this is not APK packaging or device execution. All 32 Python tests passed, as did shell syntax and diff checks. The 19-task core and atlas checks retain their prior **PASS** at `ff29820`; core and atlas are unchanged by this correction.
+
+- **Restore the diagnostics producer:** `GlassSound.kt` restores `Sound:` for native SoundPool/MediaPlayer diagnostics. The existing clipboard test still requires `Sound:` and is unchanged.
+- **Transport the exact Switchback exception:** Every Canvas proof assertion and its execution remain on the main thread. `runOnMainSync` now captures a `Result`; `getOrThrow()` on the instrumentation thread lets the outer catch report the exact exception instead of main-process death. Entry, before-painter and after-painter checkpoints are added. The completed wide job now identifies the exact failing assertion at `SwitchbackCanvasProof.kt:30`; see the following correction record.
+- **Preserve strict independent cases:** `smoke_prisma.sh` preserves primary evidence and the save copy before clearing only the verified owned preview package. Switchback, clipboard and FieldPack run independently, each with fresh `pm clear` and crash-buffer clear (`-b crash -c`). Each case is followed by crash (`-b crash -d`) and all-buffer (`-b all -d`) dumps. Each must have its own pass marker, instrumentation code `-1` and command status `0`. Failures aggregate after all cases and audio JSON rather than short-circuiting. Standard-package byte comparison remains unchanged.
+- **Expose dock state without changing gates:** All focus, attachment, inset and geometry predicates remain, including 1.5 seconds of stability and the 100-sample bound at 70-ms intervals. Timeout output adds surface/window focus, attachment, insets, size, pane and tray-top state.
+
+FieldPack run [49981738475](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/49981738475) at `2571d2b` failed the initial launch's `waitForStableDock`, before any modal. That is the only known historical FieldPack failure. The older `ff29820` FieldPack run [49983053739](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/49983053739) was still running when last checked at 05:34 UTC; no pass/fail result is assigned. No production dock or modal fault is proven. Immediate work remains limited to `Sound:` diagnostics, the exact secondary Switchback crash and FieldPack focus/insets/geometry.
+
+### Exact secondary exception and glyph correction
+
+The `773d1c0` wide invocation reached instrumentation startup and earned the canonical fixture before failing at `SwitchbackCanvasProof.kt:30`. The fresh crash buffer is empty because the assertion is now transported into the instrumentation result; the result preserves the full main-thread stack. Application initialization and save-fixture creation completed. The failed gate requires the blocked-X center to equal the exact opaque foreground color.
+
+`BuildTargetPainter` now gives only the blocked X a minimum two-pixel foreground stroke. This prevents its antialiased diagonal center from blending with the dark under-stroke at small tile sizes. Ready corners keep their original width and transparent center. The exact pixel assertion and every existing painter proof remain unchanged. App and instrumentation source compilation passed; the corrected glyph still requires its own native cycle.
+
+The same wide job passed `CLIPBOARD_SMOKE_PASS` with the original `Sound:` clipboard assertion and `FIELD_PACK_ANDROID_PASS`, including stable startup and post-Workshop dock checkpoints. No production focus/inset workaround was introduced. Compact qualification remains outstanding; the 30-minute watcher limit is not a compact pass or a diagnosed game failure.
 
 ## Protected Genesis workflows
 
@@ -91,11 +113,13 @@ Git blob IDs match exactly between Genesis and the pushed head for all eight fil
 | Python tools tests | **PASS** — all 32 integrated tests, including strict Genesis manifest/component validation and the PRISMA launcher-fixture correction. |
 | Hosted CI at reconciliation `3d12e36` | **PASS** — APK/lint/test APK and compact/wide traces in [run 49980585397](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/49980585397). Genuine live HWUI and silent host PCM captures belong to this checkpoint. |
 | Hosted CI at `2571d2ba1f075b20014e9a17480953ebcaceddf9` | **ALL PASS** — APK, lint, test APK and compact/wide native traces in [run 49981737886](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/49981737886). Later review follow-ups are outside this run's scope. |
-| Current uncommitted review candidate | Full 19-task core graph **PASS**, including the new CLEAR_NIGHT regression. App/instrumentation source compiler running. No new native result for the Switchback, timing, selector, reset-hint, CLEAR_NIGHT or audio-routing changes. |
+| Hosted CI at review code `ff298207a5df398187277b4fbca4c7140a439478` | [Run 49983053906](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/49983053906): APK/lint/test APK **PASS** and both primary compact/wide `PRISMA_NATIVE_SMOKE_PASS`. Secondary `prismaSwitchback` immediately reported `Process crashed`, instrumentation code `0`; overall **FAILED**. |
+| Source `773d1c0cc00ca9077ea2481bf9b41cb6115d52a2` | [Run 49984696808](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/49984696808): APK/lint/test APK PASS. Wide primary, unchanged clipboard and Field Pack gates PASS; Switchback reports the exact `SwitchbackCanvasProof.kt:30` blocked-X pixel exception. Compact remained in progress when the bounded 30-minute watcher expired; it is unqualified. Local app/test source and all 32 Python tests PASS. |
+| FieldPack | The known `2571d2b` run 49981738475 failed initial `waitForStableDock` before modal interaction. The older `ff29820` run 49983053739 was still running at the last check; no pass/fail result is assigned. |
 | Independent PR #66 | All 34 Python tests passed. Head `e2271e5bba9d805a2419fda3ad8e36a5f8e8dd4b` includes real `3d12e36` compact/wide raw framestats, SHA-verified basename JSON and `docs/FRAME_EVIDENCE_WORKED_EXAMPLE.md`; no game/runtime dependency. |
-| Physical-device and audible output | Unqualified. Both actual `3d12e36` host PCM captures contain only zero samples; the new audio-routing attempt remains unverified. |
+| Physical-device and audible output | Unqualified. Both actual `3d12e36` host PCM captures contain only zero samples. The explicit Pulse attempt at `ff29820` still failed PA initialization; routing is not fixed. |
 
-Earlier local validation records are `genesis-core-followup-check.log`, `genesis-source-followup-check.log` and `genesis-source-check/`, alongside this record. The source artifacts are `genesis-source-check/app.jar` and `genesis-source-check/test.jar`. Evidence under `/home/ubuntu/prisma-evidence/` includes `prisma-review-source-final.log` for the `2571d2b` source pass and `prisma-clear-night-full-core.log` for the current CLEAR_NIGHT core pass. These are recorded results; this document review did not rerun builds or tests.
+Earlier local validation records are `genesis-core-followup-check.log`, `genesis-source-followup-check.log` and `genesis-source-check/`, alongside this record. The source artifacts are `genesis-source-check/app.jar` and `genesis-source-check/test.jar`. Evidence under `/home/ubuntu/prisma-evidence/` includes `prisma-review-source-final.log` for the `2571d2b` source pass and `prisma-clear-night-full-core.log` for the CLEAR_NIGHT core pass retained through `ff29820`. The latest local results are in `prisma-specific-failures-source.log` and `prisma-specific-failures-python.log`. Downloaded `ff29820` evidence is under `/home/ubuntu/prisma-evidence/ff29820/`. These are recorded results; this document review did not rerun builds or tests.
 
 ### Genuine live HWUI and audio at `3d12e36`
 
@@ -110,13 +134,13 @@ Rejections were backward-timestamp rows; no duplicate or structural-row issues w
 
 The separate 96×80 all-solid stress test measures offscreen software-Canvas CPU submission time and process native heap, not display frame time or GPU duration. The wide trace observed at most two bitmap builds and 3,538,944 tracked cache bytes. Its process native heap reached 57,242,512 bytes. Post-warm CPU wall p50/p95/p99 were 12.784981/57.122080/127.120802 ms; these are not display or GPU measurements.
 
-Compact host audio contained 1,250,219 stereo frames at 44,100 Hz; wide contained 1,102,484 frames. Both captures have peak 0 and RMS 0, independently confirmed as all-zero PCM. The Pulse sink was suspended with no inputs, and the emulator reported `pulseaudio: Failed to initialize PA context`. MediaPlayer current state and AudioFlinger activity do not establish audibility. Explicit `PULSE_SERVER` plus `-audio pa` is a pending, unverified routing attempt.
+Compact host audio contained 1,250,219 stereo frames at 44,100 Hz; wide contained 1,102,484 frames. Both captures have peak 0 and RMS 0, independently confirmed as all-zero PCM. The Pulse sink was suspended with no inputs, and the emulator reported `pulseaudio: Failed to initialize PA context`. MediaPlayer current state and AudioFlinger activity do not establish audibility. Explicit `PULSE_SERVER` plus `-audio pa` was attempted at `ff29820` and still produced `Could not init pa` / failed PA-context initialization. Routing remains unfixed; there is no audible-output claim.
 
-Qualification still requires the current pending candidate's compact/wide and real Switchback traces, sustained physical-device and thermal runs, actual headset/Bluetooth disconnect listening, mixed-stream audio checks and accessibility transitions. Valid live HWUI rows now exist for `3d12e36`; later review corrections are not covered by either earlier run. No sustained-FPS or audible-output success is claimed. Continue native route C; Unity remains blocked without a licensed Editor/Android module and physical-device qualification. No Unity build or activation was performed or authorized.
+Immediate qualification is the pending `773d1c0` native cycle, focused only on `Sound:` diagnostics, the exact secondary Switchback exception and FieldPack dock focus/insets/geometry. Both primary traces passed at `ff29820`, but its secondary crash made the overall run fail. Sustained physical-device/thermal runs, headset/Bluetooth disconnect listening, mixed-stream audio and broader accessibility checks remain deferred qualification. Valid live HWUI rows exist for `3d12e36`; they do not qualify later code. No sustained-FPS or audible-output success is claimed. Continue native route C; Unity remains blocked without a licensed Editor/Android module and physical-device qualification. No Unity build or activation was performed or authorized.
 
 ## Review relative to Genesis
 
-Run these read-only commands from the repository root to review the original reconciliation checkpoint. The two-endpoint diff isolates its changes relative to the selected Genesis baseline rather than comparing against older main. The later native-qualified checkpoint is `2571d2ba1f075b20014e9a17480953ebcaceddf9`; current uncommitted corrections remain a pending candidate, not a new qualified source head:
+Run these read-only commands from the repository root to review the original reconciliation checkpoint. The two-endpoint diff isolates its changes relative to the selected Genesis baseline rather than comparing against older main. The later all-pass checkpoint is `2571d2ba1f075b20014e9a17480953ebcaceddf9`. Review code `ff298207a5df398187277b4fbca4c7140a439478` has an overall failed native run; latest source `773d1c0cc00ca9077ea2481bf9b41cb6115d52a2` has a pending native cycle:
 
 ```sh
 GENESIS=e675c789413b652d4f16a1c7d3c0bec114a38472
