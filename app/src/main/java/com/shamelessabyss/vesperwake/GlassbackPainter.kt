@@ -49,18 +49,44 @@ internal class GlassbackPainter {
         moveTo(.101f,-.402f); lineTo(.225f,-.506f); lineTo(.290f,-.332f); close()
     }
 
-    fun draw(c:Canvas,x:Float,floor:Float,tile:Float,warning:Boolean) {
+    fun draw(c:Canvas,x:Float,floor:Float,tile:Float,warning:Boolean,crestExtension:Float=0f,
+             scuttle:Float=0f,facingLeft:Boolean=false) {
         if(!x.isFinite() || !floor.isFinite() || tile !in 4f..256f) return
         val checkpoint=c.save()
         try {
             c.translate(x,floor)
-            c.scale(tile,tile)
+            c.scale(if(facingLeft) -tile else tile,tile)
             paint.style=Paint.Style.FILL
             paint.color=if(warning) 0xff724451.toInt() else 0xff514461.toInt()
             c.drawPath(talons,paint)
+            val stride=if(scuttle.isFinite()) scuttle.coerceIn(-1f,1f) else 0f
+            if(stride!=0f) {
+                paint.style=Paint.Style.STROKE
+                paint.strokeWidth=.025f
+                paint.strokeCap=Paint.Cap.ROUND
+                paint.color=if(warning) 0xffefad8b.toInt() else 0xffbba8e5.toInt()
+                val swing=stride*.045f
+                c.drawLine(-.244f,-.055f,-.270f+swing,-.008f,paint)
+                c.drawLine(.247f,-.055f,.274f-swing,-.008f,paint)
+                c.drawLine(-.075f,-.055f,-.091f-swing,-.008f,paint)
+                c.drawLine(.095f,-.055f,.111f+swing,-.008f,paint)
+                paint.style=Paint.Style.FILL
+            }
             if(warning) {
                 paint.color=WARN_RIDGE
-                c.drawPath(warningCrest,paint)
+                val extension=if(crestExtension.isFinite()) crestExtension.coerceIn(0f,1f) else 0f
+                if(extension==0f) {
+                    c.drawPath(warningCrest,paint)
+                } else {
+                    // Local origin is the fixed floor; only the reused crest rises.
+                    val crestCheckpoint=c.save()
+                    try {
+                        c.scale(1f,1f+.18f*extension)
+                        c.drawPath(warningCrest,paint)
+                    } finally {
+                        c.restoreToCount(crestCheckpoint)
+                    }
+                }
             }
             paint.color=if(warning) 0xff442b3b.toInt() else 0xff2c233d.toInt()
             c.drawPath(shell,paint)

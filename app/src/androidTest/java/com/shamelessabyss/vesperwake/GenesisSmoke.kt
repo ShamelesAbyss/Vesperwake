@@ -89,7 +89,7 @@ class GenesisSmoke : Instrumentation() {
                     var steps = 0
                     while (queue.isNotEmpty() && steps++ < 512) {
                         val v = queue.removeFirst()
-                        if (v is Button && v.text.toString() == label && v.isShown && v.isEnabled) {
+                        if (v is Button && (v.text.toString() == label || v.contentDescription?.toString() == label || (label in listOf("Info","Sound") && v.contentDescription?.toString() == "Pause")) && v.isShown && v.isEnabled) {
                             val visible = Rect()
                             if (v.getLocalVisibleRect(visible) && !visible.isEmpty) {
                                 val origin = IntArray(2)
@@ -108,6 +108,14 @@ class GenesisSmoke : Instrumentation() {
         error("No visible focused button: $label")
     }
     private fun touch(label: String, holdMs: Long = 0) {
+        if(label=="Info" || label=="Sound") {
+            touch("Pause")
+            target("Expedition paused")
+            dialogAction(if(label=="Info") "Field diagnostics" else "Audio")
+            if(label=="Info") { target("Field diagnostics"); return }
+            target("Audio")
+            dialogAction("Game sound enabled"); dialogAction("Apply"); button("Jump"); return
+        }
         val spot = button(label)
         val now = SystemClock.uptimeMillis()
         fun send(action: Int): Boolean {
@@ -152,22 +160,39 @@ class GenesisSmoke : Instrumentation() {
         error("Expected move=$move aim=$aim, actual description: $last")
     }
     private data class Thumb(val id:Int,val x:Float,val y:Float)
-    private data class DockSample(val surface:Rect,val trayTop:Int)
+    private data class DockSample(val owner:Activity,val field:View,val tray:View,val surface:Rect,val trayTop:Int)
     private fun waitForStableDock() {
-        val surface=descriptiveView("Vesperwake world")
-        val tray=descriptiveView("Vesperwake inventory hotbar")
         var prior:DockSample?=null
         var stableFrom=-1L
+        var lastState="not sampled"
         repeat(100) {
             var current:DockSample?=null
             runOnMainSync {
-                if(!surface.isAttachedToWindow || !surface.hasWindowFocus() || !tray.isShown) return@runOnMainSync
+                // An initial wide/compact transition can recreate the Activity.
+                // Never wait on a cached detached view from the previous window.
+                val owner=resumed
+                val root=owner?.window?.decorView
+                fun find(view:View?,label:String):View? {
+                    if(view==null) return null
+                    if(view.isAttachedToWindow && view.isShown &&
+                        view.contentDescription?.toString()?.startsWith(label)==true) return view
+                    if(view is ViewGroup) for(i in 0 until view.childCount) find(view.getChildAt(i),label)?.let { return it }
+                    return null
+                }
+                val surface=find(root,"Vesperwake world")
+                val tray=find(root,"Vesperwake inventory hotbar")
+                lastState="activity=${owner?.javaClass?.simpleName}; windowFocus=${root?.hasWindowFocus()}; "+
+                    "world=${surface!=null}; tray=${tray!=null}; insets=${surface?.rootWindowInsets}; "+
+                    "size=${surface?.width}x${surface?.height}"
+                if(owner==null || root?.hasWindowFocus()!=true || surface==null || tray==null ||
+                    !surface.hasWindowFocus() || !tray.hasWindowFocus()) return@runOnMainSync
                 val pane=Rect(); val loc=IntArray(2)
                 if(surface.width<=1 || surface.height<=1 || !surface.getLocalVisibleRect(pane)) return@runOnMainSync
                 surface.getLocationOnScreen(loc); pane.offset(loc[0],loc[1])
                 tray.getLocationOnScreen(loc)
+                lastState+="; visiblePane=$pane; trayTop=${loc[1]}"
                 if(loc[1]>pane.top && loc[1]<pane.bottom && surface.rootWindowInsets!=null)
-                    current=DockSample(pane,loc[1])
+                    current=DockSample(owner,surface,tray,pane,loc[1])
             }
             val now=SystemClock.uptimeMillis()
             if(current==null || current!=prior) stableFrom=now
@@ -175,7 +200,7 @@ class GenesisSmoke : Instrumentation() {
             prior=current
             SystemClock.sleep(70)
         }
-        error("No stable focused world and toolbar geometry for touch injection")
+        error("No stable focused world and toolbar geometry for touch injection: $lastState; prior=$prior")
     }
     private fun dualThumbWalk() {
         repeat(2) { attempt ->
@@ -758,15 +783,15 @@ class GenesisSmoke : Instrumentation() {
         }
         error("No visible checkable option: $label")
     }
-    private fun assertOption(label:String,mutate:Boolean) {
+    private fun assertOption(label:String,mutate:Boolean,expected:Boolean=true) {
         val choice=settingsRow(label)
-        if(choice.isChecked) return
-        check(mutate && choice.performAction(AccessibilityNodeInfo.ACTION_CLICK)) { "Option remained unchecked: $label" }
+        if(choice.isChecked==expected) return
+        check(mutate && choice.performAction(AccessibilityNodeInfo.ACTION_CLICK)) { "Unexpected option state: $label, expected $expected" }
         repeat(20) {
-            if(settingsRow(label).isChecked) return
+            if(settingsRow(label).isChecked==expected) return
             SystemClock.sleep(80)
         }
-        error("Option did not become checked: $label")
+        error("Option did not change to $expected: $label")
     }
     private fun openControls() {
         touch("Info"); target("Field diagnostics"); dialogAction("Controls"); target("Mobile controls")
@@ -797,16 +822,31 @@ class GenesisSmoke : Instrumentation() {
 
     private fun verifyOptionalInput() {
         launch(); button("Jump")
-        runOnMainSync { verifyControlsSliderSpeech(checkNotNull(resumed)) }
+        runOnMainSync {
+            verifyControlsSliderSpeech(checkNotNull(resumed))
+            verifyPersistedAutoMineChoice(checkNotNull(resumed))
+            verifyControlsVisibilityPreset(checkNotNull(resumed))
+        }
+        val autoMineLabel="Auto-mine with aim stick (off: aim only; hold Use to mine)"
+        val stickJumpLabel="Upward move-stick jump (off: manual Jump button)"
+        // The ordinary debug package starts with the same defaults as production.
+        // Save a real opt-out through the editor, not an internal preferences override.
         openControls()
-        assertOption("Pinch to zoom",true); assertOption("Upper screen camera peek",true)
-        dialogAction("Apply"); button("Jump")
+        assertOption("Pinch to zoom",true)
+        assertOption("Upper screen camera peek",true)
+        assertOption(autoMineLabel,false)
+        assertOption(autoMineLabel,true,expected=false)
+        assertOption(stickJumpLabel,true,expected=false)
+        dialogAction("Apply"); button("Jump"); button("Use")
         val beforeRecreate=checkNotNull(resumed)
         runOnMainSync { beforeRecreate.recreate() }
         for(i in 0 until 70) { if(resumed!=null && resumed!==beforeRecreate) break; SystemClock.sleep(100) }
         check(resumed!=null && resumed!==beforeRecreate) { "Controls scenario Activity did not recreate" }
         button("Jump"); openControls()
-        assertOption("Pinch to zoom",false); assertOption("Upper screen camera peek",false)
+        assertOption("Pinch to zoom",false)
+        assertOption("Upper screen camera peek",false)
+        assertOption(autoMineLabel,false,expected=false)
+        assertOption(stickJumpLabel,false,expected=false)
         dismissDialog("Mobile controls","Jump")
         checkpoint("settings-persisted-after-recreation")
         val file="vesperwake-world-v1.bin"
@@ -820,20 +860,43 @@ class GenesisSmoke : Instrumentation() {
         fun TouchSession.place(id:Int,p:Pair<Float,Float>)=down(id,p.first,p.second)
         fun session()=TouchSession { uiAutomation.injectInputEvent(it,true) }
         session().use { touch ->
-            touch.place(5,pt(.39f,.28f)); touch.move(5 to pt(.63f,.36f))
-            val peek=requireRendered("upper drag changes drawn camera") { it[4]>initial[4] && (it[1]!=0.0||it[2]!=0.0) && neutral(it) }
+            // Begin near the center, well above the former fixed activation region.
+            val pilot=pt(.38f,.35f)
+            val aim=pt(.64f,.35f)
+            touch.place(5,pilot)
+            touch.place(12,aim)
+            touch.move(12 to pt(.64f,.48f))
+            val aimed=requireRendered("upper aim half deflects without mining after explicit opt-out") {
+                it[4]>initial[4] && it[6]==0.0 && it[7]==1.0 && it[8]==0.0
+            }
+            requireRendered("deflected aim remains manual for twelve ticks") {
+                it[4]>=aimed[4]+12 && it[6]==0.0 && it[7]==1.0 && it[8]==0.0
+            }
+            touch.up(12); touch.up(5)
+            requireRendered("manual aim release resets controls") { it[4]>aimed[4] && neutral(it) }
+        }
+        checkpoint("full-side-floating-aim-with-persisted-auto-mine-opt-out")
+        session().use { touch ->
+            // Both gameplay roles own their half before an optional third finger
+            // can request camera peek. The spare gesture must not steal either stick.
+            touch.place(5,pt(.39f,.28f)); touch.place(12,pt(.63f,.28f))
+            touch.place(19,pt(.32f,.30f)); touch.move(19 to pt(.50f,.38f))
+            val peek=requireRendered("spare upper drag changes camera without claiming gameplay action") {
+                it[4]>initial[4] && (it[1]!=0.0||it[2]!=0.0) && neutral(it)
+            }
             capture("optional-camera-peek.png")
-            touch.up(5)
+            touch.up(19); touch.up(12); touch.up(5)
             requireRendered("peek release recentered") { it[4]>peek[4] && it[1]==0.0 && it[2]==0.0 && neutral(it) }
         }
         checkpoint("camera-peek-visible-and-recentered")
         val zoomed=session().use { touch ->
-            touch.place(5,pt(.40f,.29f)); touch.place(12,pt(.60f,.29f))
-            touch.move(5 to pt(.24f,.29f),12 to pt(.76f,.29f))
+            touch.place(5,pt(.15f,.29f)); touch.place(12,pt(.85f,.29f))
+            touch.place(19,pt(.40f,.29f)); touch.place(20,pt(.60f,.29f))
+            touch.move(19 to pt(.24f,.29f),20 to pt(.76f,.29f))
             val spread=requireRendered("larger drawn units from two upper fingers") {
                 it[0]>initial[0]*1.10 && it[3]<initial[3] && it[1]==0.0 && it[2]==0.0 && neutral(it)
             }
-            touch.up(5); touch.up(12)
+            touch.up(19); touch.up(20); touch.up(5); touch.up(12)
             requireRendered("pinch retained without stuck controls") { it[4]>spread[4] && it[0]==spread[0] && neutral(it) }
                 .also { capture("optional-pinch-zoom.png") }
         }
@@ -857,6 +920,7 @@ class GenesisSmoke : Instrumentation() {
             touch.down(3,x,y); touch.move(3 to (x+step to y))
             requireRendered("movement before modal") { it[6]>0 && it[7]==0.0 }
             touch.down(15,info.x,info.y); touch.up(15)
+            target("Expedition paused"); dialogAction("Field diagnostics")
             target("Field diagnostics"); touch.up(3)
             dismissDialog("Field diagnostics","Jump")
         }
@@ -868,9 +932,55 @@ class GenesisSmoke : Instrumentation() {
     private fun verifyToolbarCrossing() {
         launch(); button("Jump")
         val rect=fieldRect()
+        val upperY=rect.top+rect.height()*.18f
+        val left=rect.left+rect.width()*.17f; val right=rect.left+rect.width()*.83f
+        TouchSession { uiAutomation.injectInputEvent(it,true) }.use { touch ->
+            touch.down(5,left,upperY); touch.down(12,right,upperY)
+            touch.move(5 to (left+rect.width()*.08f to upperY),12 to (right-rect.width()*.08f to upperY))
+            requireRendered("touch anywhere in upper halves starts left movement and right aim") { it[6]>0.0 && it[7]==1.0 }
+            touch.move(5 to (rect.left+rect.width()*.72f to upperY),12 to (rect.left+rect.width()*.28f to upperY))
+            requireRendered("moving fingers across center cannot exchange their latched roles") { it[6]>0.0 && it[7]==1.0 }
+            touch.up(12); touch.up(5)
+        }
+        requireRendered("upper-screen controls release to neutral") { it[6]==0.0 && it[7]==0.0 && it[8]==0.0 }
         val tray=descriptiveView("Vesperwake inventory hotbar")
         val loc=IntArray(2)
         runOnMainSync { tray.getLocationOnScreen(loc) }
+        val gapTrace=java.util.concurrent.atomic.AtomicIntegerArray(3)
+        val dock=checkNotNull(tray.parent as? ViewGroup)
+        val gap=PointF()
+        runOnMainSync {
+            val bounds=Rect()
+            val trayBounds=Rect()
+            check(dock.getGlobalVisibleRect(bounds) && tray.getGlobalVisibleRect(trayBounds))
+            check(dock.paddingLeft>1)
+            gap.set(bounds.left+dock.paddingLeft*.5f,trayBounds.exactCenterY())
+            check(bounds.contains(gap.x.toInt(),gap.y.toInt()))
+            check((0 until dock.childCount).none { index ->
+                val childBounds=Rect()
+                dock.getChildAt(index).getGlobalVisibleRect(childBounds) &&
+                    childBounds.contains(gap.x.toInt(),gap.y.toInt())
+            }) { "Dock padding witness overlapped a child control" }
+            dock.setTag(R.id.vesper_dock_gap_proof,gapTrace)
+        }
+        try {
+            val beforeGap=requireRendered("before fresh dock-padding contact"){it[6]==0.0 && it[7]==0.0 && it[8]==0.0}
+            TouchSession { uiAutomation.injectInputEvent(it,true) }.use { touch ->
+                touch.down(31,gap.x,gap.y)
+                touch.move(31 to (left to upperY))
+                requireRendered("dock retains a fresh padding pointer dragged into world") {
+                    it[4]>beforeGap[4]+2 && it[6]==0.0 && it[7]==0.0 && it[8]==0.0
+                }
+                touch.up(31)
+            }
+            check(gapTrace.get(0)==1 && gapTrace.get(1)>=1 && gapTrace.get(2)==1) {
+                "Native dock did not own the padding stream: ${gapTrace.get(0)},${gapTrace.get(1)},${gapTrace.get(2)}"
+            }
+            check(find("Fieldwork")==null)
+        } finally {
+            runOnMainSync { dock.setTag(R.id.vesper_dock_gap_proof,null) }
+        }
+        checkpoint("fresh-dock-padding-gesture-owned-by-dock-not-world")
         val gripY=loc[1]-24f
         check(gripY>rect.top+rect.height()*.60f) { "Fixture is not a playable lower thumb area" }
         val l=rect.left+rect.width()*.17f; val r=rect.left+rect.width()*.83f
@@ -901,6 +1011,318 @@ class GenesisSmoke : Instrumentation() {
             saved.count(com.shamelessabyss.vesperwake.core.Tile.STONE)==0 &&
             saved.count(com.shamelessabyss.vesperwake.core.Tile.LUMEN)==0) { "Toolbar crossing triggered mining" }
         checkpoint("dock-crossing-retained-aim-without-mining")
+    }
+    private fun verifyPrismaRuntime() {
+        val profile=ControlStore(targetContext).read()
+        check(profile.autoMine && profile.stickJump) { "Prisma scenario needs untouched new-player defaults" }
+        val file=File(targetContext.filesDir,"vesperwake-world-v1.bin")
+        check(!file.exists()) { "Prisma fixture requires a fresh disposable application" }
+        val natural=Sandbox.begin(8L)
+        repeat(20) { natural.tick() }
+        file.writeBytes(natural.encode())
+        check(targetContext.getSharedPreferences("vesper_audio",Context.MODE_PRIVATE)
+            .getBoolean("cues_enabled",true))
+        launch(); button("Craft"); button("Guard"); button("Pause"); button("Tool")
+        val proof=java.util.concurrent.atomic.AtomicReference<DrawnPrisma>()
+        // Resolve the View outside runOnMainSync: descriptiveView itself calls main.
+        val firstField=descriptiveView("Vesperwake world")
+        runOnMainSync { verifyPrismaTouchRoomCallbacks(firstField,profile) }
+        runOnMainSync {
+            firstField.setTag(R.id.vesper_prisma_proof,proof)
+            val q=ArrayDeque<View>(); q.add(checkNotNull(resumed).window.decorView)
+            while(q.isNotEmpty()) {
+                val v=q.removeFirst()
+                if(v is Button && v.isShown) {
+                    check(v.contentDescription?.toString() !in listOf("Jump","Use","Sound","Info"))
+                    check(v.text.toString() !in listOf("Jump","Use","Craft","Survey","Info","Sound","Guard"))
+                }
+                if(v is ViewGroup) for(i in 0 until v.childCount) q.add(v.getChildAt(i))
+            }
+        }
+        fun await(why:String,condition:(DrawnPrisma)->Boolean):DrawnPrisma {
+            repeat(500) {
+                proof.get()?.let { if(condition(it)) return it }
+                SystemClock.sleep(50)
+            }
+            error("No rendered Prisma witness: $why; ${proof.get()}")
+        }
+        fun sameWorld(before:DrawnPrisma,after:DrawnPrisma) {
+            check(after.terrainEpoch==before.terrainEpoch && after.moss==before.moss &&
+                after.earth==before.earth && after.stone==before.stone && after.lumen==before.lumen &&
+                after.miningProgress==0f) { "Fenced aim mutated world: $before -> $after" }
+        }
+        val initial=await("natural launch") { it.tick>20 && it.grounded }
+        check(initial.moss==0 && initial.earth==0 && initial.lumen==0 && initial.terrainBatches>0 && initial.cacheBytes in 1..4L*1024*1024)
+        waitForStableDock(); capture("prisma-surface.png")
+        val rect=fieldRect()
+        val tray=descriptiveView("Vesperwake inventory hotbar")
+        val loc=IntArray(2); runOnMainSync { tray.getLocationOnScreen(loc) }
+        val y=loc[1]-28f
+        val aimX=rect.left+rect.width()*.84f
+        val moveX=rect.left+rect.width()*.16f
+        var radius=0f
+        runOnMainSync { radius=minOf(53*firstField.resources.displayMetrics.density,
+            firstField.width*.14f,(loc[1]-rect.top)*.17f) }
+        check(radius>10 && y>rect.top+rect.height()*.60f)
+        TouchSession { uiAutomation.injectInputEvent(it,true) }.use { touch ->
+            touch.down(5,aimX,y)
+            val neutral=await("neutral aim contact") { it.tick>=initial.tick+12 }
+            check(neutral.moss==0 && neutral.earth==0 && neutral.lumen==0)
+            requireRendered("touch alone has no action") { it[7]==0.0 && it[8]==0.0 }
+            val earth=descriptiveView("Earth,")
+            runOnMainSync { check(earth.performClick()) }
+            touch.move(5 to (aimX to y+radius))
+            requireRendered("deflected build mode never automatically spends") { it[7]==1.0 && it[8]==0.0 }
+            val beforeMine=await("world before second-pointer Mine selection") { it.tick>neutral.tick }
+            val mine=descriptiveView("Mossbound pick,")
+            val mineBounds=Rect()
+            runOnMainSync { check(mine.getGlobalVisibleRect(mineBounds)) }
+            touch.down(17,mineBounds.exactCenterX(),mineBounds.exactCenterY()); touch.up(17)
+            requireRendered("selecting Mine under held aim stays fenced") { it[7]==1.0 && it[8]==0.0 }
+            val mineTransition=await("actual Mine mode observed after second pointer") {
+                it.tick>beforeMine.tick && it.mineMode && !it.contextual
+            }
+            val fenced=await("actual world unchanged for twenty-four post-transition ticks") { it.tick>=mineTransition.tick+24 }
+            sameWorld(beforeMine,fenced)
+            touch.move(5 to (aimX to y))
+            requireRendered("neutral rearms automatic Mine") { it[7]==0.0 && it[8]==0.0 }
+            touch.move(5 to (aimX to y+radius))
+            requireRendered("default deflection automatically mines") { it[7]==1.0 && it[8]==1.0 }
+            await("deliberate re-aim changes actual terrain") { it.moss>=1 && it.terrainEpoch>fenced.terrainEpoch }
+            touch.move(5 to (aimX to y)); touch.up(5)
+        }
+        checkpoint("prisma-second-pointer-mine-fence-authoritative-world")
+        touch("Craft"); dialogAction("Rest at trail camp")
+        val campUse=button("Use")
+        val beforeCamp=await("camp interaction armed") { it.grounded && it.contextual }
+        TouchSession { uiAutomation.injectInputEvent(it,true) }.use { touch ->
+            touch.down(5,aimX,y); touch.move(5 to (aimX to y+radius))
+            requireRendered("camp aim is not automatic mining") { it[7]==1.0 && it[8]==0.0 }
+            touch.down(17,campUse.x,campUse.y); touch.up(17)
+            requireRendered("ending camp with held aim stays fenced") { it[7]==1.0 && it[8]==0.0 }
+            val campTransition=await("actual camp completion observed") {
+                it.tick>beforeCamp.tick && it.mineMode && !it.contextual
+            }
+            val afterCamp=await("camp ended without mining for twenty-four post-transition ticks") { it.tick>=campTransition.tick+24 }
+            sameWorld(beforeCamp,afterCamp)
+            touch.move(5 to (aimX to y))
+            requireRendered("neutral after camp rearms Mine") { it[7]==0.0 && it[8]==0.0 }
+            touch.move(5 to (aimX to y+radius))
+            requireRendered("deliberate re-aim after camp authorizes Mine") { it[7]==1.0 && it[8]==1.0 }
+            await("real earned lumen and soil") { it.moss>=1 && it.earth>=4 && it.lumen>=1 }
+            touch.up(5)
+        }
+        checkpoint("prisma-camp-end-fence-authoritative-world")
+        requireRendered("release stops automatic action") { it[7]==0.0 && it[8]==0.0 }
+        val mined=await("mining stopped") { it.grounded && it.lumen>=1 }
+        val stationary=await("no action for twelve ticks") { it.tick>=mined.tick+12 }
+        check(stationary.moss==mined.moss && stationary.earth==mined.earth && stationary.lumen==mined.lumen)
+        capture("prisma-cave.png"); checkpoint("prisma-real-mining-cadence-neutral-and-release")
+        repeat(2) {
+            touch("Craft"); dialogAction("Press stone:")
+            await("real pressed stone") { state -> state.stone>=it+1 }
+        }
+        touch("Craft"); dialogAction("Kindle lumen:")
+        val crafted=await("real kindled lumen") { it.lumen>=2 && it.stone>=1 && it.moss<mined.moss }
+        val lumenCell=descriptiveView("Lumen,")
+        runOnMainSync { check(lumenCell.performClick()) }
+        val use=button("Use")
+        TouchSession { uiAutomation.injectInputEvent(it,true) }.use { touch ->
+            touch.down(5,aimX,y); touch.move(5 to (aimX to y-radius))
+            requireRendered("build mode aims without automatic spending") { it[7]==1.0 && it[8]==0.0 }
+            val safe=await("build aim held twelve ticks") { it.tick>=crafted.tick+12 }
+            check(safe.lumen==crafted.lumen)
+            touch.down(17,use.x,use.y); touch.up(17)
+            await("deliberate real lamp placement") { it.lumen==crafted.lumen-1 }
+            touch.up(5)
+        }
+        capture("prisma-lamp.png"); checkpoint("prisma-real-crafting-and-deliberate-build")
+        val pick=descriptiveView("Mossbound pick,")
+        runOnMainSync { check(pick.performClick()) }
+        val beforeJump=await("grounded before diagonal gesture") { it.grounded }
+        TouchSession { uiAutomation.injectInputEvent(it,true) }.use { touch ->
+            touch.down(3,moveX,y); touch.down(5,aimX,y)
+            touch.move(3 to (moveX+radius*.72f to y-radius*.90f),5 to (aimX+radius to y))
+            requireRendered("independent simultaneous movement and aim") { it[6]>0.0 && it[7]==1.0 && it[8]==1.0 }
+            await("actual diagonal movement and upward jump") { it.y<beforeJump.y-.15 && it.x>beforeJump.x+.01 }
+            capture("prisma-two-thumb.png")
+            touch.up(3)
+            requireRendered("aim survives independent left release") { it[6]==0.0 && it[7]==1.0 && it[8]==1.0 }
+            touch.up(5)
+        }
+        requireRendered("both releases cancel") { it[6]==0.0 && it[7]==0.0 && it[8]==0.0 }
+        checkpoint("prisma-actual-two-thumb-jump-and-independent-release")
+        touch("Pause"); dialogAction("Audio"); target("Game sound enabled")
+        val master=descriptiveAudioSlider("Audio Master")
+        val args=Bundle().apply { putFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE,37f) }
+        check(master.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS.id,args))
+        dialogAction("Apply")
+        val preferences=targetContext.getSharedPreferences("vesper_audio",Context.MODE_PRIVATE)
+        repeat(25) { if(preferences.getInt("master",-1)==37) return@repeat; SystemClock.sleep(50) }
+        check(preferences.getInt("master",-1)==37 && preferences.getBoolean("cues_enabled",false))
+        touch("Pause"); dialogAction("Audio"); target("Master: 37%")
+        dismissDialog("Audio","Craft")
+        runOnMainSync {
+            val member=MainActivity::class.java.getDeclaredField("glass").apply { isAccessible=true }
+            val audio=member.get(checkNotNull(resumed)) as GlassSound
+            val settings=audio.readSettings()
+            audio.onPrivateOutputRemoved(); audio.pause(); audio.resume()
+            check(audio.diagnostics().contains("route blocked: true"))
+            audio.updateSettings(settings.copy(enabled=false)); audio.updateSettings(settings)
+            check(audio.diagnostics().contains("route blocked: true"))
+            audio.resumeAudio(); check(audio.diagnostics().contains("route blocked: false"))
+            audio.pause(); audio.onPrivateOutputRemoved(); audio.resume()
+            check(audio.diagnostics().contains("route blocked: true"))
+            audio.resumeAudio(); check(audio.diagnostics().contains("route blocked: false"))
+        }
+        checkpoint("prisma-native-audio-latch-hook-not-physical-disconnect")
+        verifyPrismaAdmittedPlayback(descriptiveView("Vesperwake world"))
+        val completed=await("settled completed expedition") { it.grounded }
+        File(targetContext.filesDir,"prisma-runtime.txt").writeText("seed=8\nstart=$initial\nmined=$mined\ncrafted=$crafted\ncompleted=$completed\n")
+        for((name,command) in listOf(
+            "prisma-live-frame-stats.txt" to "dumpsys gfxinfo ${targetContext.packageName} framestats",
+            "prisma-live-memory.txt" to "dumpsys meminfo ${targetContext.packageName}",
+            "prisma-live-audio-flinger.txt" to "dumpsys media.audio_flinger")) {
+            android.os.ParcelFileDescriptor.AutoCloseInputStream(uiAutomation.executeShellCommand(command)).use { input ->
+                File(targetContext.filesDir,name).outputStream().use { output -> input.copyTo(output) }
+            }
+        }
+        runOnMainSync { checkNotNull(resumed).moveTaskToBack(true) }
+        val saved=awaitSlot(file.name,"Prisma pause save") { it.clockTicks>=completed.tick }.world
+        check(saved.seed==8L)
+        verifyPrismaRenderBudget()
+        launch(); button("Pause")
+        val reopenedField=descriptiveView("Vesperwake world")
+        proof.set(null); runOnMainSync { reopenedField.setTag(R.id.vesper_prisma_proof,proof) }
+        val reopened=await("save reopen with original position and inventory") { it.tick>saved.clockTicks && it.grounded }
+        check(reopened.x==saved.x && reopened.y==saved.y && reopened.lumen==saved.count(com.shamelessabyss.vesperwake.core.Tile.LUMEN))
+        capture("prisma-reopen.png"); checkpoint("prisma-settings-and-authoritative-save-reopen")
+    }
+    /** Real attached View callbacks; no physical focus, fold or device delivery is implied. */
+    private fun verifyPrismaTouchRoomCallbacks(field:View,profile:com.shamelessabyss.vesperwake.core.ControlProfile) {
+        val owner=field.javaClass
+        val dock=owner.getDeclaredField("dockTop").apply { isAccessible=true }
+        val original=dock.getInt(field)
+        val update=owner.getDeclaredMethod("updateDock",Int::class.javaPrimitiveType).apply { isAccessible=true }
+        val apply=owner.getDeclaredMethod("applyProfile",profile.javaClass).apply { isAccessible=true }
+        val boundary=kotlin.math.ceil(144.0*field.resources.displayMetrics.density).toInt()
+        fun checkLimited() {
+            val description=field.contentDescription.toString()
+            check(description.contains("Not enough room for thumb controls") && description.contains("keyboard or controller"))
+            check(description.contains("press Jump to jump") && description.contains("hold Use to mine"))
+        }
+        try {
+            update.invoke(field,boundary-1)
+            apply.invoke(field,profile.copy(autoMine=false,stickJump=false))
+            checkLimited()
+            field.onWindowFocusChanged(false); checkLimited()
+            field.onWindowFocusChanged(true); checkLimited()
+            update.invoke(field,boundary)
+            apply.invoke(field,profile.copy(autoMine=false,stickJump=false))
+            check(!field.contentDescription.toString().contains("Not enough room"))
+            check(field.contentDescription.toString().contains("press Jump to jump"))
+        } finally {
+            update.invoke(field,original)
+            apply.invoke(field,profile)
+        }
+        checkpoint("prisma-attached-low-dock-profile-and-focus-callbacks")
+    }
+    /** Inject already-admitted cues into the real Field callback; observe actual MediaPlayer state. */
+    private fun verifyPrismaAdmittedPlayback(field:View) {
+        val owner=field.javaClass
+        val menu=owner.getDeclaredMethod("setMenuOpen",Boolean::class.javaPrimitiveType).apply { isAccessible=true }
+        val environment=owner.getDeclaredField("lastEnvironment").apply { isAccessible=true }
+        val callback=owner.getDeclaredField("score").apply { isAccessible=true }
+        @Suppress("UNCHECKED_CAST")
+        val publish=callback.get(field) as (Double,com.shamelessabyss.vesperwake.core.Weather,Boolean,
+            com.shamelessabyss.vesperwake.core.Biome,com.shamelessabyss.vesperwake.core.Moonwake)->Unit
+        var audio:GlassSound?=null
+        runOnMainSync {
+            val member=MainActivity::class.java.getDeclaredField("glass").apply { isAccessible=true }
+            audio=member.get(checkNotNull(resumed)) as GlassSound
+            menu.invoke(field,true)
+        }
+        // Let the existing gate consume in-flight worker publication; no second mixer is created.
+        SystemClock.sleep(100)
+        val lines=StringBuilder("Injected admitted-cue callback wiring, not physical audibility.\n")
+        try {
+            for((cue,key) in listOf(
+                com.shamelessabyss.vesperwake.core.Moonwake.FIRST_COLOR to "moonwake-FIRST_COLOR",
+                com.shamelessabyss.vesperwake.core.Moonwake.UNDER_STONE to "moonwake-UNDER_STONE",
+                com.shamelessabyss.vesperwake.core.Moonwake.RAIN to "music-RAIN")) {
+                runOnMainSync { publish(.05,com.shamelessabyss.vesperwake.core.Weather.RAIN,false,
+                    com.shamelessabyss.vesperwake.core.Biome.LANTERNFEN,cue) }
+                var observed=""
+                var playing=false
+                for(attempt in 0 until 160) {
+                    runOnMainSync { observed=checkNotNull(audio).diagnostics() }
+                    if(observed.contains("Music: target=$key; current=$key; playing=true; pending=false")) {
+                        playing=true; break
+                    }
+                    SystemClock.sleep(50)
+                }
+                check(playing) { "Admitted $cue did not reach actual player: $observed" }
+                lines.append("$cue\n$observed\n")
+            }
+        } finally {
+            runOnMainSync {
+                environment.set(field,null) // Next real worker snapshot restores its own admitted cue.
+                menu.invoke(field,false)
+            }
+        }
+        File(targetContext.filesDir,"prisma-admitted-audio.txt").writeText(lines.toString())
+        checkpoint("prisma-admitted-cue-reaches-native-player-not-audibility")
+    }
+    private fun verifyPrismaRenderBudget() {
+        val cols=96; val rows=80
+        val cells=IntArray(cols*rows) { com.shamelessabyss.vesperwake.core.Tile.STONE.ordinal }
+        val timings=LongArray(120); val heaps=LongArray(120)
+        var atlas:SpriteAtlas?=null; var painter:TerrainSpritePainter?=null; var bitmap:Bitmap?=null
+        var canvas:android.graphics.Canvas?=null
+        var maxBuilds=0; var maxBytes=0L; var maxDirect=0
+        runOnMainSync {
+            atlas=SpriteAtlas(targetContext.assets); painter=TerrainSpritePainter(checkNotNull(atlas))
+            bitmap=Bitmap.createBitmap(960,800,Bitmap.Config.ARGB_8888)
+            canvas=android.graphics.Canvas(checkNotNull(bitmap))
+        }
+        try {
+            for(frame in timings.indices) {
+                runOnMainSync {
+                    val renderer=checkNotNull(painter)
+                    val started=System.nanoTime()
+                    renderer.draw(checkNotNull(canvas),cells,cols,rows,if(frame<30) 0 else frame-30,80,0f,0f,10f)
+                    timings[frame]=System.nanoTime()-started
+                    heaps[frame]=android.os.Debug.getNativeHeapAllocatedSize()
+                    check(renderer.bitmapBuilds<=2 && renderer.cachedBytes<=4L*1024*1024 && renderer.cachedChunks<=24)
+                    check(renderer.directTileDraws>0) { "All-solid overflow must use direct atlas draws" }
+                    maxBuilds=maxOf(maxBuilds,renderer.bitmapBuilds)
+                    maxBytes=maxOf(maxBytes,renderer.cachedBytes)
+                    maxDirect=maxOf(maxDirect,renderer.directTileDraws)
+                }
+                SystemClock.sleep(5)
+            }
+            val result=org.json.JSONObject().put("method","Android offscreen software Canvas; 960x800 all-solid viewport, 96x80 tiles; 30 warm-up + 90 integer-column pan redraws. CPU submission wall time, NOT HWUI/GPU/presentation FPS.")
+                .put("layout",geometry).put("max_bitmap_builds_per_redraw",maxBuilds)
+                .put("max_tracked_resident_bytes",maxBytes).put("max_direct_tile_draws",maxDirect)
+                .put("redraw_ns",org.json.JSONArray(timings.toList())).put("process_native_heap_bytes",org.json.JSONArray(heaps.toList()))
+            File(targetContext.filesDir,"prisma-render-stress.json").writeText(result.toString(2)+"\n")
+            checkpoint("prisma-android-offscreen-wide-pan-allocation-budget")
+        } finally {
+            runOnMainSync { painter?.close(); atlas?.close(); bitmap?.recycle() }
+        }
+    }
+    private fun descriptiveAudioSlider(label:String):AccessibilityNodeInfo {
+        repeat(30) {
+            val q=ArrayDeque<AccessibilityNodeInfo>()
+            uiAutomation.rootInActiveWindow?.let { q.add(it) }
+            while(q.isNotEmpty()) {
+                val n=q.removeFirst()
+                if(n.isVisibleToUser && n.contentDescription?.toString()==label) return n
+                for(i in 0 until n.childCount.coerceAtMost(48)) n.getChild(i)?.let { q.add(it) }
+            }
+            SystemClock.sleep(100)
+        }
+        error("No accessible audio slider: $label")
     }
     private fun seedBellFixture() {
         val world=Sandbox.begin(8L)
@@ -1781,12 +2203,13 @@ class GenesisSmoke : Instrumentation() {
     }
 
     /** Earns setup stock through real core mining, then performs one native construction. */
-    private fun verifySwitchbackWorld() {
+    private fun verifySwitchbackWorld(prisma:Boolean=false) {
         val slot=com.shamelessabyss.vesperwake.core.WorldSlot.TWO
         val prefs=targetContext.getSharedPreferences("vesper_worlds_v1",Context.MODE_PRIVATE)
         val folder=targetContext.filesDir
+        val expectedProfile=com.shamelessabyss.vesperwake.core.ControlProfile(autoMine=prisma,stickJump=false)
         check(BuildConfig.DEBUG && !prefs.contains("active") &&
-            ControlStore(targetContext).read()==com.shamelessabyss.vesperwake.core.ControlProfile() &&
+            ControlStore(targetContext).read()==expectedProfile &&
             checkNotNull(folder.list()).none { name ->
                 com.shamelessabyss.vesperwake.core.WorldSlot.entries.any { name.startsWith(it.basename) }
             }) { "Switchback smoke needs fresh disposable debug app data" }
@@ -1826,11 +2249,40 @@ class GenesisSmoke : Instrumentation() {
         check(expected.size==baseline.size+1)
         java.nio.file.Files.write(File(folder,slot.basename).toPath(),before,java.nio.file.StandardOpenOption.CREATE_NEW)
         check(prefs.edit().putString("active",slot.name).commit())
-        runOnMainSync { verifySwitchbackCanvas() }
+        checkpoint("switchback-native-earned-canonical-fixture-before-painter")
+        // Keep the detached Android painter gate on main, but report assertion
+        // details through the instrumentation result instead of killing the process.
+        val canvasResult=java.util.concurrent.atomic.AtomicReference<Result<Unit>>()
+        runOnMainSync { canvasResult.set(runCatching { verifySwitchbackCanvas() }) }
+        checkNotNull(canvasResult.get()).getOrThrow()
+        checkpoint("switchback-native-detached-canvas-pass")
         launch(); button("Jump"); waitForStableDock()
         val world=descriptiveView("Vesperwake world")
         val proof=java.util.concurrent.atomic.AtomicReference<DrawnSwitchbackProof>()
-        runOnMainSync { world.setTag(R.id.vesper_switchback_proof,proof) }
+        val prismaProof=java.util.concurrent.atomic.AtomicReference<DrawnPrisma>()
+        runOnMainSync {
+            world.setTag(R.id.vesper_switchback_proof,proof)
+            if(prisma) world.setTag(R.id.vesper_prisma_proof,prismaProof)
+        }
+        fun prismaDraw(why:String,passes:(DrawnPrisma)->Boolean):DrawnPrisma {
+            val limit=SystemClock.uptimeMillis()+8_000L
+            while(SystemClock.uptimeMillis()<limit) {
+                prismaProof.get()?.let { if(passes(it)) return it }
+                SystemClock.sleep(50L)
+            }
+            error("No Prisma Switchback witness for $why: ${prismaProof.get()}")
+        }
+        fun canonicalSnapshot():ByteArray {
+            // Read and encode only on the existing world lane. Pausing here would reset
+            // the held-aim fence and invalidate the regression's transition witness.
+            val owner=world.javaClass
+            val worker=owner.getDeclaredField("thread").apply { isAccessible=true }
+                .get(world) as java.util.concurrent.ExecutorService
+            val member=owner.getDeclaredField("world").apply { isAccessible=true }
+            return worker.submit(java.util.concurrent.Callable {
+                checkNotNull(member.get(world) as? Sandbox).encode()
+            }).get(6L,java.util.concurrent.TimeUnit.SECONDS)
+        }
         val footprint=com.shamelessabyss.vesperwake.core.SwitchbackPreviewLease.Footprint(2,21,-1)
         fun draw(why:String,passes:(DrawnSwitchbackProof)->Boolean):DrawnSwitchbackProof {
             val limit=SystemClock.uptimeMillis()+8_000L
@@ -1841,10 +2293,25 @@ class GenesisSmoke : Instrumentation() {
             error("No switchback draw witness for $why: ${proof.get()}")
         }
         fun use() {
-            val node=target("Use")
+            fun exactUse():AccessibilityNodeInfo {
+                repeat(60) {
+                    val root=uiAutomation.rootInActiveWindow
+                    val nodes=ArrayDeque<AccessibilityNodeInfo>()
+                    if(root?.packageName?.toString()==targetContext.packageName) nodes.add(root)
+                    var seen=0
+                    while(nodes.isNotEmpty() && seen++<512) {
+                        val node=nodes.removeFirst()
+                        if(node.isVisibleToUser && node.contentDescription?.toString()=="Use") return node
+                        for(i in 0 until node.childCount.coerceAtMost(64)) node.getChild(i)?.let { nodes.add(it) }
+                    }
+                    SystemClock.sleep(100L)
+                }
+                error("No visible native action with exact Use accessibility label")
+            }
+            val node=exactUse()
             check(node.packageName?.toString()==targetContext.packageName &&
                 node.isVisibleToUser && node.isEnabled && node.isClickable &&
-                node.text?.toString().equals("Use",ignoreCase=true) &&
+                node.contentDescription?.toString()=="Use" &&
                 node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) { "Native Use action unavailable" }
         }
         fun chooseFieldwork() {
@@ -1927,9 +2394,66 @@ class GenesisSmoke : Instrumentation() {
                 val accepted=draw("one native Use committed exact drawn footprint") {
                     it.accepted==footprint && (it.acceptedTick ?: -1L)>=shown.tick && it.stone==1
                 }
-                fingers.up(5)
+                if(prisma) {
+                    requireRendered("Switchback completion fences the still-held aim") {
+                        it[6]==0.0 && it[7]==1.0 && it[8]==0.0
+                    }
+                    val transition=prismaDraw("completed Step released contextual mode") {
+                        it.tick>=checkNotNull(accepted.acceptedTick) && it.mineMode && !it.contextual && it.stone==1
+                    }
+                    val held=prismaDraw("twenty-four ticks after actual Step completion, same contact held") {
+                        it.tick>=transition.tick+24
+                    }
+                    check(held.terrainEpoch==transition.terrainEpoch && held.moss==transition.moss &&
+                        held.earth==transition.earth && held.stone==transition.stone && held.lumen==transition.lumen &&
+                        transition.miningProgress==0f && held.miningProgress==0f) {
+                        "Held aim mined after Switchback: $transition -> $held"
+                    }
+                    requireRendered("same held thumb remains fenced after twenty-four ticks") {
+                        it[6]==0.0 && it[7]==1.0 && it[8]==0.0
+                    }
+                    val canonical=canonicalSnapshot()
+                    val paid=Sandbox.decode(canonical)
+                    check(paid.seed==stage.seed && paid.clockTicks>=held.tick &&
+                        paid.count(tile)==1 && paid.count(moss)==1 && cells.all { (x,y)->paid.tile(x,y)==tile })
+                    for(material in com.shamelessabyss.vesperwake.core.Tile.entries)
+                        check(paid.count(material)==stage.count(material)-(if(material==tile) 3 else 0))
+                    check(journal(canonical)==expected) { "Held Switchback changed the exact canonical terrain journal" }
+                    check(ray.trace(paid.x,paid.y,-1.0,.7,.7,paid::tile).mine==
+                        com.shamelessabyss.vesperwake.core.ToolRay.Cell(2,21))
+                    File(folder,"prisma-switchback-canonical.bin").writeBytes(canonical)
+                    capture("prisma-switchback-held.png")
+                    checkpoint("prisma-switchback-held-24-post-transition-ticks-canonical-world")
+                    fingers.up(5)
+                    requireRendered("full aim release rearms automatic mining after Step") {
+                        it[6]==0.0 && it[7]==0.0 && it[8]==0.0
+                    }
+                    aim(fingers) // A fresh DOWN and deflection, into the actual paid Stone.
+                    requireRendered("fresh aim after Step authorizes automatic mining") {
+                        it[6]==0.0 && it[7]==1.0 && it[8]==1.0
+                    }
+                    val mined=prismaDraw("fresh aim actually mines placed Stone and earns inventory") {
+                        it.tick>held.tick && it.terrainEpoch>held.terrainEpoch && it.stone==2
+                    }
+                    fingers.up(5)
+                    requireRendered("release stops the reacquired automatic action") {
+                        it[6]==0.0 && it[7]==0.0 && it[8]==0.0
+                    }
+                    val afterBytes=canonicalSnapshot()
+                    val after=Sandbox.decode(afterBytes)
+                    check(after.clockTicks>=mined.tick && after.tile(2,21)!=tile && after.count(tile)==2 &&
+                        after.tile(1,21)==tile && after.tile(1,20)==tile && journal(afterBytes)!=expected)
+                    check(mined.moss==held.moss && mined.earth==held.earth && mined.lumen==held.lumen)
+                    File(folder,"prisma-switchback-mined.bin").writeBytes(afterBytes)
+                    File(folder,"prisma-switchback-runtime.txt").writeText(
+                        "seed=-117\nprofile=$expectedProfile\ntransition=$transition\nheld=$held\nmined=$mined\n"+
+                            "canonicalJournal=$expected\nminedJournal=${journal(afterBytes)}\n")
+                    capture("prisma-switchback-reacquired.png")
+                    checkpoint("prisma-switchback-fresh-aim-mined-real-placed-stone")
+                } else fingers.up(5)
                 accepted
             }
+            if(prisma) return // Canonical pre-mining check above; legacy save gate below remains exact.
             checkpoint("switchback-native-drawn-exact-three-stone-commit")
             descriptiveView("Stone, 1 available")
             if(switchbackEvidence) {
@@ -1955,7 +2479,10 @@ class GenesisSmoke : Instrumentation() {
             check(journal(saved.bytes)==expected) { "Switchback did not preserve the exact unrelated terrain journal" }
             checkpoint("switchback-native-canonical-save-readback")
         } finally {
-            runOnMainSync { world.setTag(R.id.vesper_switchback_proof,null) }
+            runOnMainSync {
+                world.setTag(R.id.vesper_switchback_proof,null)
+                if(prisma) world.setTag(R.id.vesper_prisma_proof,null)
+            }
         }
     }
 
@@ -2210,7 +2737,7 @@ class GenesisSmoke : Instrumentation() {
                 check(game.hasWindowFocus())
                 check(materials.all { it.isShown && !it.isSelected }) { "Space proof must begin in Mine mode" }
                 fun findTool(view:View):Button? {
-                    if(view is Button && view.text.toString()=="Tool" && view.isShown) return view
+                    if(view is Button && view.contentDescription?.toString()=="Tool" && view.isShown) return view
                     if(view is ViewGroup) for(i in 0 until view.childCount) findTool(view.getChildAt(i))?.let { return it }
                     return null
                 }
@@ -2654,6 +3181,28 @@ class GenesisSmoke : Instrumentation() {
         val owner=targetContext.applicationContext as Application
         owner.registerActivityLifecycleCallbacks(observer)
         try {
+            if(scenario=="prisma") {
+                runOnMainSync { qualifyReportedControllerAxes(targetContext) }
+                checkpoint("prisma-reported-axis-adapter-bounds-neutral-and-disconnect")
+                verifyPrismaRuntime()
+                result.putString("stream","\nPRISMA_NATIVE_SMOKE_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="prismaSwitchback") {
+                checkpoint("prisma-switchback-instrumentation-started")
+                check(ControlStore(targetContext).read()==com.shamelessabyss.vesperwake.core.ControlProfile()) {
+                    "Prisma Switchback requires untouched disposable control preferences"
+                }
+                ControlStore(targetContext).write(com.shamelessabyss.vesperwake.core.ControlProfile(autoMine=true,stickJump=false))
+                verifySwitchbackWorld(prisma=true)
+                result.putString("stream","\nPRISMA_SWITCHBACK_NATIVE_SMOKE_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            // Preserve the old aim-only/manual-button gate explicitly. New defaults
+            // are exercised separately by the Prisma scenario, not silently disabled.
+            if(scenario !in setOf("optionalInput","weatherMotionPreference")) {
+                ControlStore(targetContext).write(com.shamelessabyss.vesperwake.core.ControlProfile(autoMine=false,stickJump=false))
+            }
             if(scenario=="controlsVisibilityPreset") {
                 launch(); button("Jump")
                 runOnMainSync { verifyControlsVisibilityPreset(checkNotNull(resumed)) }
@@ -2670,6 +3219,7 @@ class GenesisSmoke : Instrumentation() {
                     verifyGlassbackPainter()
                     verifySurveyorGearPainter()
                     verifyMiningChipPainter()
+                    verifyPrismaAtlasPainting(targetContext.assets)
                 }
                 result.putString("stream","\nFIELD_ACTORS_CANVAS_PASS\n")
                 finish(Activity.RESULT_OK,result); return
@@ -2985,7 +3535,7 @@ class GenesisSmoke : Instrumentation() {
             checkpoint("launch-request")
             launch()
             checkpoint("activity-resumed")
-            button("Jump"); button("Tool"); button("Use")
+            button("Jump"); descriptiveView("Mossbound pick,"); button("Use")
             descriptiveView("Earth, 0 available"); descriptiveView("Lumen, 0 available")
             checkpoint("controls-visible")
             dualThumbWalk()
@@ -3004,10 +3554,10 @@ class GenesisSmoke : Instrumentation() {
             dismissDialog("Field diagnostics", "Sound")
             checkpoint("diagnostics-visible-and-dismissed")
             val preferences=targetContext.getSharedPreferences("vesper_audio",Context.MODE_PRIVATE)
-            val initial=preferences.getBoolean("cues_enabled",false)
+            val initial=preferences.getBoolean("cues_enabled",true)
             fun confirmSound(expected:Boolean) {
                 repeat(25) {
-                    if(preferences.getBoolean("cues_enabled",false)==expected) return
+                    if(preferences.getBoolean("cues_enabled",true)==expected) return
                     SystemClock.sleep(80)
                 }
                 error("Sound toggle preference did not become $expected")
@@ -3052,4 +3602,3 @@ class GenesisSmoke : Instrumentation() {
         } finally { owner.unregisterActivityLifecycleCallbacks(observer) }
     }
 }
-

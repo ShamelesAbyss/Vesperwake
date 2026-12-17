@@ -6,9 +6,13 @@ umask 077
 
 readonly PIN=4a7206a2417cbe0369b512351d5523f12bd4766003e2646587770a4438b3b47f
 readonly EXPECTED_ALIAS=vesperwake-release
-readonly VERSION=0.0.1
-readonly CODE=1
-[[ $# == 2 ]] || { echo 'Usage: sign_official_apk.sh UNSIGNED_APK OUTPUT_DIR' >&2; exit 64; }
+[[ $# == 2 || $# == 3 ]] || { echo 'Usage: sign_official_apk.sh UNSIGNED_APK OUTPUT_DIR [VERSION]' >&2; exit 64; }
+readonly VERSION=${3:-0.0.1}
+case "$VERSION" in
+  0.0.1) readonly CODE=1 ;;
+  0.0.2) readonly CODE=2 ;;
+  *) echo 'Unrecognized official signing version' >&2; exit 64 ;;
+esac
 [[ -n "${ANDROID_HOME:-}" && -n "${RUNNER_TEMP:-}" ]] || { echo 'Android SDK or trusted runner temp is unavailable' >&2; exit 64; }
 [[ "${GITHUB_REPOSITORY:-}" == ShamelesAbyss/Vesperwake && "${GITHUB_REF:-}" == refs/heads/main ]] ||
   { echo 'Official signing requires the original repository and main ref' >&2; exit 64; }

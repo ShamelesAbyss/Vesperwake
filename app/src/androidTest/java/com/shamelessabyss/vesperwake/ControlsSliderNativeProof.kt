@@ -31,16 +31,16 @@ internal fun verifyControlsSliderSpeech(context:Activity) = withAttachedAccessib
     }
     val size=slider("Stick size")
     state(size,"53 density-independent pixels")
-    val start=slider("Thumb zone starts")
-    state(start,"61 percent from the top")
-    val width=slider("Thumb zone width")
-    state(width,"42 percent per side")
+    val start=slider("Fixed-stick top area")
+    state(start,"61 percent from the top, in fixed mode")
+    val width=slider("Fixed-stick side area")
+    state(width,"42 percent per side, in fixed mode")
     val original=editor.result()
     check(start.performAccessibilityAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS.id,
         Bundle().apply { putFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE,74f) }))
-    state(start,"74 percent from the top")
+    state(start,"74 percent from the top, in fixed mode")
     val caption=group.getChildAt(group.indexOfChild(start)-1) as TextView
-    check(caption.text=="Thumb zone starts: 74% down" &&
+    check(caption.text=="Fixed-stick top area: 74% down" &&
         caption.importantForAccessibility==View.IMPORTANT_FOR_ACCESSIBILITY_NO)
     check(editor.result()==original.copy(activationStart=74))
 }

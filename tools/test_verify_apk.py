@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
+import hashlib
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from zipfile import ZipFile
-from verify_apk import inspect_archive, inspect_text, SELF_PERMISSION, GENESIS_PREVIEW
+from zipfile import ZipFile, ZIP_DEFLATED, ZIP_STORED
+from verify_apk import inspect_archive, inspect_text, SELF_PERMISSION, GENESIS_PREVIEW, PRISMA_PREVIEW, OPENING_ASSET
 
 CERT = "ab" * 32
 BADGING = "package: name='com.shamelessabyss.vesperwake' versionCode='1' versionName='0.1.0'\n"
@@ -40,6 +42,48 @@ class Qualification(unittest.TestCase):
                 else:
                     inspect_archive(apk)
 
+    def test_awakening_packaging_requires_only_the_pinned_uncompressed_master(self):
+        film = b"synthetic archive fixture"
+        with TemporaryDirectory() as path, patch("verify_apk.OPENING_BYTES", len(film)), \
+                patch("verify_apk.OPENING_SHA256", hashlib.sha256(film).hexdigest()):
+            apk = Path(path) / "sample.apk"
+            for asset, codec, additional, valid in (
+                (film, ZIP_STORED, None, True),
+                (film[::-1], ZIP_STORED, None, False),
+                (film, ZIP_DEFLATED, None, False),
+                (b"", ZIP_STORED, None, False),
+                (film, ZIP_STORED, "assets/other.mp4", False),
+                (None, ZIP_STORED, None, False),
+            ):
+                with ZipFile(apk, "w") as archive:
+                    archive.writestr("AndroidManifest.xml", b"test")
+                    archive.writestr("classes.dex", b"test")
+                    if asset is not None:
+                        archive.writestr(OPENING_ASSET, asset, compress_type=codec)
+                    if additional:
+                        archive.writestr(additional, b"unrelated")
+                with self.subTest(asset=asset, codec=codec, additional=additional):
+                    if valid:
+                        inspect_archive(apk, opening=True)
+                    else:
+                        with self.assertRaises(ValueError):
+                            inspect_archive(apk, opening=True)
+
+    def test_awakening_release_has_one_public_launcher_and_internal_expedition(self):
+        release = BADGING.replace("versionCode='1'", "versionCode='2'")
+        launcher = LAUNCHER.replace(".MainActivity", ".AwakeningActivity")
+        private_field = ('      E: activity (line=54)\n'
+                         '        A: android:name="com.shamelessabyss.vesperwake.MainActivity"\n'
+                         '        A: android:exported=(type 0x12)0x0\n')
+        public_field = private_field.replace("(type 0x12)0x0", "(type 0x12)0xffffffff")
+        self.assertEqual(inspect_text(release, launcher + private_field, SIG, "release", CERT)["version_code"], 2)
+        self.assertEqual(inspect_text(release + "application-debuggable\n", launcher + public_field,
+                                      SIG, "debug")["version_code"], 2)
+        for manifest in (LAUNCHER, launcher, launcher + "      E: activity" + LAUNCHER.split("      E: activity", 1)[1],
+                         launcher + public_field, launcher + private_field + private_field):
+            with self.assertRaises(ValueError):
+                inspect_text(release, manifest, SIG, "release", CERT)
+
     def test_debug(self):
         self.assertEqual(inspect_text(DEBUG, LAUNCHER, SIG, "debug")["certificate_sha256"], CERT)
 
@@ -50,6 +94,16 @@ class Qualification(unittest.TestCase):
         for invalid in (art, DEBUG + label, art.replace("application-debuggable\n", "") + label):
             with self.assertRaises(ValueError):
                 inspect_text(invalid, LAUNCHER, SIG, "preview")
+        with self.assertRaises(ValueError):
+            inspect_text(art + label, LAUNCHER, SIG, "release", CERT)
+
+    def test_prisma_preview_is_distinct_and_debug_only(self):
+        art = DEBUG.replace("com.shamelessabyss.vesperwake", PRISMA_PREVIEW, 1)
+        label = "application-label:'Vesperwake Prisma Preview'\n"
+        self.assertEqual(inspect_text(art + label, LAUNCHER, SIG, "prisma")["package"], PRISMA_PREVIEW)
+        for invalid in (art, DEBUG + label, art.replace("application-debuggable\n", "") + label):
+            with self.assertRaises(ValueError):
+                inspect_text(invalid, LAUNCHER, SIG, "prisma")
         with self.assertRaises(ValueError):
             inspect_text(art + label, LAUNCHER, SIG, "release", CERT)
 

@@ -10,6 +10,7 @@ import zipfile
 
 PKG = "com.shamelessabyss.vesperwake"
 GENESIS_PREVIEW = PKG + ".preview.genesis"
+PRISMA_PREVIEW = PKG + ".preview.prisma"
 HEX = re.compile(r"[0-9a-fA-F]{64}\Z")
 PACKAGE = re.compile(r"^package: name='([^']+)' versionCode='([1-9][0-9]*)' versionName='([^'\r\n]+)'", re.M)
 SELF_PERMISSION = PKG + ".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
@@ -18,6 +19,9 @@ CERT = re.compile(r"^Signer #\d+ certificate SHA-256 digest:\s*([0-9a-fA-F]{64})
 OPTIONAL_BINARY = re.compile(r"\.(?:so(?:\.[0-9]+)*|spv)$", re.I)
 PREPACKAGED_MEDIA = re.compile(r"(?:^res/raw(?:-[^/]+)?/|\.(?:aac|aiff?|flac|m4a|mp3|oga|ogg|opus|wav|mid|midi|mp4|m4v|mov|webm|3gp|mkv)$)", re.I)
 MAX_APK_BYTES = 64 * 1024 * 1024
+OPENING_ASSET = "assets/vesperwake-opening-cinematic.mp4"
+OPENING_BYTES = 44_709_752
+OPENING_SHA256 = "2506bc2bc9c202dee66a95c18b0c582dc3e3458d0711b413ca983c427e158000"
 
 def enforce(condition, why):
     if not condition:
@@ -61,7 +65,7 @@ def inspect_provider_surface(manifest, package):
                         for line in body), "APK provider declares URI grants")
 
 
-def inspect_component_surface(manifest):
+def inspect_component_surface(manifest, opening=False, debug=False):
     """Pin launcher and the observed, caller-guarded AndroidX tooling receiver."""
     lines = manifest.splitlines()
 
@@ -93,19 +97,26 @@ def inspect_component_surface(manifest):
     enforce(len(tree) == 1 and tree[0][0] == "manifest", "unexpected APK manifest tree")
     apps = [(start, end) for name, start, end in elements(*tree[0][1:], 4) if name == "application"]
     enforce(len(apps) == 1, "expected exactly one APK application")
-    launcher = receiver = False
+    launcher = receiver = field = False
+    launcher_name = ".AwakeningActivity" if opening else ".MainActivity"
     for tag, start, end in elements(*apps[0], 6):
         if tag not in ("activity", "activity-alias", "receiver", "service"):
             continue  # Provider has an independent authority/grant check.
         entry = attrs(start, end, 8)
         name = entry.get("name")
         enforced_export = entry.get("exported") == "(type 0x12)0xffffffff"
-        if tag == "activity" and string(name, PKG + ".MainActivity"):
+        if tag == "activity" and string(name, PKG + launcher_name):
             enforce(not launcher and enforced_export and "permission" not in entry,
                     "unexpected APK launcher export or permission")
             launcher = True
             filters = [(("action", "android.intent.action.MAIN"),
                         ("category", "android.intent.category.LAUNCHER"))]
+        elif opening and tag == "activity" and string(name, PKG + ".MainActivity"):
+            enforce(not field and entry.get("exported") ==
+                    ("(type 0x12)0xffffffff" if debug else "(type 0x12)0x0") and
+                    "permission" not in entry, "unexpected expedition export or permission")
+            field = True
+            filters = []
         elif tag == "receiver" and string(name, "androidx.profileinstaller.ProfileInstallReceiver"):
             enforce(not receiver and enforced_export and string(entry.get("permission"), "android.permission.DUMP"),
                     "unexpected profile installer caller permission or export")
@@ -126,14 +137,17 @@ def inspect_component_surface(manifest):
             enforce(matched is not None, f"unexpected APK {tag} intent filter")
             filters.remove(matched)
     enforce(launcher, "expected Vesperwake launcher activity")
+    enforce(not opening or field, "expected Vesperwake expedition activity")
 
 
 def inspect_text(badging, manifest, signature, kind, pinned=None):
     package = PACKAGE.search(badging)
-    expected = GENESIS_PREVIEW if kind == "preview" else PKG
+    expected = {"preview":GENESIS_PREVIEW,"prisma":PRISMA_PREVIEW}.get(kind,PKG)
     enforce(package and package.group(1) == expected, "wrong Android package")
     if kind == "preview":
         enforce("application-label:'Vesperwake Genesis Preview'" in badging.splitlines(), "preview label is not distinct")
+    if kind == "prisma":
+        enforce("application-label:'Vesperwake Prisma Preview'" in badging.splitlines(), "Prisma label is not distinct")
     receiver_guard = expected + ".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
     requested = PERMISSION.findall(badging)
     enforce(all(name == receiver_guard for name in requested), "unexpected runtime or network permission")
@@ -145,9 +159,9 @@ def inspect_text(badging, manifest, signature, kind, pinned=None):
     enforce(not re.search(r"\b(?:WsiPreviewActivity|GenesisSmoke|WsiSmoke)\b", manifest), "experimental or test components bundled")
     enforce("E: instrumentation" not in manifest, "instrumentation bundled with the game")
     inspect_provider_surface(manifest, expected)
-    inspect_component_surface(manifest)
+    inspect_component_surface(manifest, int(package.group(2)) >= 2, kind in ("debug", "preview"))
     debuggable = "application-debuggable" in badging.splitlines()
-    enforce(debuggable == (kind in ("debug", "preview")), f"{kind} declaration conflicts with manifest debuggability")
+    enforce(debuggable == (kind in ("debug", "preview", "prisma")), f"{kind} declaration conflicts with manifest debuggability")
     certificates = CERT.findall(signature)
     enforce(len(certificates) == 1, "expected exactly one verified signing certificate")
     certificate = certificates[0].lower()
@@ -160,7 +174,7 @@ def inspect_text(badging, manifest, signature, kind, pinned=None):
             "version_name": package.group(3), "debuggable": debuggable, "certificate_sha256": certificate,
             "requested_permissions": requested}
 
-def inspect_archive(apk):
+def inspect_archive(apk, opening=False):
     enforce(apk.is_file() and not apk.is_symlink() and 0 < apk.stat().st_size <= MAX_APK_BYTES,
             "APK unavailable or outside the bounded size policy")
     with zipfile.ZipFile(apk) as archive:
@@ -173,26 +187,39 @@ def inspect_archive(apk):
             enforce(not (name.startswith("/") or "\\" in name or ".." in name.split("/")), "unsafe ZIP path")
         enforce({"AndroidManifest.xml", "classes.dex"} <= names, "missing Android app payload")
         enforce(not any(OPTIONAL_BINARY.search(name) for name in names), "native libraries or SPIR-V in a standard APK")
-        enforce(not any(PREPACKAGED_MEDIA.search(name) for name in names), "bundled media/raw files in a standard APK")
+        bundled = {name for name in names if PREPACKAGED_MEDIA.search(name)}
+        enforce(bundled == ({OPENING_ASSET} if opening else set()), "unexpected bundled media set")
+        if opening:
+            member = archive.getinfo(OPENING_ASSET)
+            enforce(member.compress_type == zipfile.ZIP_STORED and member.file_size == OPENING_BYTES,
+                    "opening master must be stored unchanged for direct offline playback")
+            with archive.open(member) as film:
+                enforce(hashlib.file_digest(film, "sha256").hexdigest() == OPENING_SHA256,
+                        "opening master SHA-256 mismatch")
         enforce(archive.testzip() is None, "corrupt ZIP member")
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("apk", type=Path)
     parser.add_argument("--build-tools", required=True, type=Path)
-    parser.add_argument("--kind", choices=["debug", "release", "preview"], required=True)
+    parser.add_argument("--kind", choices=["debug", "release", "preview", "prisma"], required=True)
     parser.add_argument("--owner-cert")
     parser.add_argument("--result", type=Path)
     params = parser.parse_args()
     try:
         full_path = params.apk.absolute()
-        inspect_archive(full_path)
+        enforce(full_path.is_file() and not full_path.is_symlink() and
+                0 < full_path.stat().st_size <= MAX_APK_BYTES, "APK unavailable or outside the bounded size policy")
         aapt = params.build_tools / "aapt"
         signer = params.build_tools / "apksigner"
         out = inspect_text(run(aapt, "dump", "badging", full_path),
                            run(aapt, "dump", "xmltree", full_path, "AndroidManifest.xml"),
                            run(signer, "verify", "--print-certs", full_path),
                            params.kind, params.owner_cert)
+        opening = out["version_code"] >= 2
+        inspect_archive(full_path, opening)
+        if opening:
+            out.update({"opening_cinematic_sha256": OPENING_SHA256, "opening_cinematic_bytes": OPENING_BYTES})
         with full_path.open("rb") as file:
             digest = hashlib.file_digest(file, "sha256").hexdigest()
         out.update({"file": full_path.name, "sha256": digest, "bytes": full_path.stat().st_size,

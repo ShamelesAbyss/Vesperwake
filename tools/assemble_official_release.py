@@ -25,15 +25,18 @@ def digest(path):
     with path.open("rb") as source:
         return hashlib.file_digest(source, "sha256").hexdigest()
 
-def assemble(signed, device, note, out, sha, run):
+def assemble(signed, device, note, out, sha, run, version="0.0.1"):
+    versions = {"0.0.1":1,"0.0.2":2}
+    require(version in versions,"Unrecognized official release version")
+    apk = f"Vesperwake-v{version}-android.apk"
     require(re.fullmatch("[a-f0-9]{40}", sha) and re.fullmatch(r"[1-9][0-9]*", run),
             "Expected exact source revision and workflow ID")
     require((signed / "SOURCE-COMMIT.txt").read_text().strip() == sha, "APK source differs")
-    apk_hash = digest(signed / APK)
+    apk_hash = digest(signed / apk)
     data = json.loads((signed / "APK-QUALIFICATION.json").read_text())
-    expected = dict(sha256=apk_hash, certificate_sha256=CERT, package=PKG, version_code=1,
-                    version_name="0.0.1", distribution="release", file=APK,
-                    bytes=(signed / APK).stat().st_size)
+    expected = dict(sha256=apk_hash, certificate_sha256=CERT, package=PKG, version_code=versions[version],
+                    version_name=version, distribution="release", file=apk,
+                    bytes=(signed / apk).stat().st_size)
     require(all(data.get(k)==v for k,v in expected.items()) and data.get("debuggable") is False,
             "APK metadata does not match owner release requirements")
     runtime = json.loads((device / "signed-runtime.json").read_text())
@@ -64,9 +67,38 @@ def assemble(signed, device, note, out, sha, run):
         verified_captures[name]=(raw_capture,measured["sha256"])
     require(len({sha for _,sha in verified_captures.values()})==len(CAPTURE_ROLES),
             "Signed capture roles must be distinct")
+    opening = []
+    if version == "0.0.2":
+        from verify_cinematic_apk import verify
+        verify(signed / apk)
+        trace = device / "awakening-runtime.json"
+        opening_png = device / "signed-opening.png"
+        report = json.loads(trace.read_text())
+        require(report.get("sha256")==apk_hash and report.get("source_commit")==sha and
+                report.get("workflow_run")==run and report.get("physical_device") is False,
+                "Opening evidence is from a different candidate")
+        require(all(report.get(k) is True for k in (
+            "complete","replay","skipped","setting_persisted","backgrounded","in_place_upgrade","restored_world"))
+            and report.get("previous_apk_sha256") ==
+            "d4c5f9276337083c50d06c6ef0a072a6f2695038ee4944a42d8409b919ef980b",
+            "Missing successful cinematic and signed v0.0.1 in-place upgrade evidence")
+        dimensions = [report.get(k) for k in ("compact_video_px","expanded_video_px")]
+        require(all(isinstance(d,list) and len(d)==2 and all(type(v) is int and v>0 for v in d)
+                    and d[0]*9==d[1]*16 for d in dimensions) and dimensions[0]!=dimensions[1],
+                "Missing actual compact and expanded 16:9 video evidence")
+        before_stock, after_stock = (report.get(k) for k in ("inventory_before","inventory_after"))
+        require(isinstance(before_stock,dict) and before_stock.keys()=={"Earth","Moss","Stone","Lumen"}
+                and all(type(v) is int and v>=0 for v in before_stock.values()) and before_stock==after_stock,
+                "Missing matching inventory after upgrade")
+        with opening_png.open("rb") as image:
+            measured = describe_capture(image.read(MAX_FILE+1))
+        require(matches_capture(report.get("capture"), measured) and
+                measured["sha256"] not in {h for _,h in verified_captures.values()},
+                "Opening capture is missing or not distinct")
+        opening = [trace,opening_png]
     out.mkdir()
-    sources=[signed/APK,signed/"APK-QUALIFICATION.json",signed/"SOURCE-COMMIT.txt",
-             device/"signed-runtime.json"]
+    sources=[signed/apk,signed/"APK-QUALIFICATION.json",signed/"SOURCE-COMMIT.txt",
+             device/"signed-runtime.json",*opening]
     for source in sources:
         digest(source)
         shutil.copyfile(source,out/source.name)
@@ -90,8 +122,12 @@ def assemble(signed, device, note, out, sha, run):
         "Android cannot replace a same-package APK signed by a different key. "
         "The separately identified Genesis preview can coexist with the official APK.\n\n"
     ).encode()
+    if version == "0.0.2":
+        notes += ("The signed candidate also completed the opening cinematic, replayed and skipped it, retained the "
+                  "autoplay preference, and upgraded the official v0.0.1 installation without clearing the world. "
+                  "Opening and gameplay captures and machine-readable evidence are attached.\n\n").encode()
     (out.parent/"READY-RELEASE-NOTES.md").write_bytes(start+notes+boundary+memorial)
 
 if __name__ == "__main__":
-    require(len(sys.argv)==7,"Expected signed-dir device-dir notes out-dir source-sha workflow-id")
+    require(len(sys.argv) in (7,8),"Expected signed-dir device-dir notes out-dir source-sha workflow-id")
     assemble(*map(Path,sys.argv[1:5]),*sys.argv[5:])
