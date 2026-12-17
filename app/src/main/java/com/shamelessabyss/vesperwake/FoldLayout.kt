@@ -3,6 +3,7 @@ package com.shamelessabyss.vesperwake
 import android.app.Activity
 import android.view.Gravity
 import android.view.View
+import android.view.ViewTreeObserver
 import android.widget.FrameLayout
 import androidx.core.util.Consumer
 import androidx.window.java.layout.WindowInfoTrackerCallbackAdapter
@@ -21,8 +22,11 @@ internal class FoldLayout(private val activity:Activity,private val outer:FrameL
     private val location=IntArray(2)
     private var applied:Pane?=null
     private var evaluated=false
-    private val layout=View.OnLayoutChangeListener { _,_,_,_,_,_,_,_,_ -> apply() }
-    private val paneLayout=View.OnLayoutChangeListener { _,_,_,_,_,_,_,_,_ -> apply() }
+    // Reconcile after Android finishes laying out BOTH views. Calling apply from
+    // an individual child's onLayout can hide that child and lose the follow-up
+    // layout request during a portrait/landscape or inset transition.
+    private val settledLayout=ViewTreeObserver.OnGlobalLayoutListener { if(callback!=null) apply() }
+    private var observedTree:ViewTreeObserver?=null
     fun start() {
         if(callback!=null) return
         val c=Consumer<WindowLayoutInfo> { info ->
@@ -33,8 +37,7 @@ internal class FoldLayout(private val activity:Activity,private val outer:FrameL
             apply()
         }
         callback=c
-        outer.addOnLayoutChangeListener(layout)
-        inner.addOnLayoutChangeListener(paneLayout)
+        observedTree=outer.viewTreeObserver.also { it.addOnGlobalLayoutListener(settledLayout) }
         val executor=Executor { cmd -> activity.runOnUiThread { if(callback===c) cmd.run() } }
         adapter.addWindowLayoutInfoListener(activity,executor,c)
         apply()
@@ -43,13 +46,15 @@ internal class FoldLayout(private val activity:Activity,private val outer:FrameL
         val c=callback ?: return
         callback=null
         adapter.removeWindowLayoutInfoListener(c)
-        outer.removeOnLayoutChangeListener(layout)
-        inner.removeOnLayoutChangeListener(paneLayout)
+        val tree=observedTree
+        (if(tree?.isAlive==true) tree else outer.viewTreeObserver).removeOnGlobalLayoutListener(settledLayout)
+        observedTree=null
         setPlayable(false)
         evaluated=false
     }
     private fun apply() {
         if(outer.width<=0 || outer.height<=0) { setPlayable(false); return }
+        if(outer.isLayoutRequested) return
         outer.getLocationInWindow(location)
         val content=Pane(location[0]+outer.paddingLeft,location[1]+outer.paddingTop,
             location[0]+outer.width-outer.paddingRight,location[1]+outer.height-outer.paddingBottom)

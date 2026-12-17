@@ -93,6 +93,11 @@ def run(args):
         v=adb("shell","am","start","-W","-n",PKG+"/.MainActivity")
         need("Status: ok" in v and "Error:" not in v,v)
         wait("Jump")
+        # A compact device can expose an early first layout before rotating.
+        # Do not inject input until the world and its actual Survey control settle.
+        wait("Vesperwake world",prefix=True)
+        wait("Survey")
+        stage("native-gameplay-controls-visible")
     def world_menu():
         tap("Survey"); wait("A Light to Come Back To")
         tap("Manage"); wait("Session trailmarks")
