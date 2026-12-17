@@ -59,7 +59,7 @@ def run(qa):
         adb("shell","wm","user-rotation","lock","1")
         landscape = letterbox(observed("fit width=",rotation_start,seconds=12,
                              different=f"width={compact[0]} height={compact[1]}"))
-        if (remaining := 24-(time.monotonic()-first_frame)) > 0:
+        if (remaining := 26-(time.monotonic()-first_frame)) > 0:
             time.sleep(remaining)
         capture = png("signed-opening.png")
         need(capture["width"] > capture["height"],"Opening screenshot did not follow landscape rotation")
@@ -92,10 +92,22 @@ def run(qa):
         skip_after(resize_start)
     finally:
         adb("shell","wm","size","reset")
-    tap_id("awakening_autoplay")
+    # Wait for the display reset to settle. Prove a real checked->unchecked
+    # transition rather than assuming a tap landed during the layout change.
+    pref = "awakening_autoplay"
+    need(wait_id(pref).get("checked") == "true", "Startup autoplay did not default on")
+    for _ in range(3):
+        tap_id(pref)
+        if wait_id(pref).get("checked") == "false":
+            break
+    else:
+        raise RuntimeError("Autoplay switch did not actually turn off")
+    adb("shell","input","keyevent","KEYCODE_HOME")
+    time.sleep(1.0)  # Android flushes SharedPreferences.apply at the lifecycle boundary.
     stop()
     launch()
-    wait_id("awakening_menu", seconds=12)
+    wait_id("awakening_menu", seconds=18)
+    need(wait_id(pref).get("checked")=="false","Autoplay preference did not survive a cold restart")
     need(not any("fallback reason=" in row for row in media().splitlines()[start:]),
          "Opening reached menu through an unexpected playback failure")
     return dict(complete=True, replay=True, skipped=True, setting_persisted=True,
