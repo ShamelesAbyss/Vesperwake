@@ -8,7 +8,7 @@ adb_command=$(command -v adb)
 adb() { timeout --kill-after=5s 45s "$adb_command" "$@"; }
 diagnostic_adb() { timeout --kill-after=2s 8s "$adb_command" "$@"; }
 lane=${VESPER_PRISMA_LANE:-gameplay}
-case "$lane" in gameplay|field-pack) ;; *) echo 'Unknown PRISMA lane' >&2; exit 2 ;; esac
+case "$lane" in gameplay|field-pack|optional-input) ;; *) echo 'Unknown PRISMA lane' >&2; exit 2 ;; esac
 # Never clear/install into a physical or user-owned handset. This script is for
 # a fresh, disposable hosted emulator and the explicitly isolated debug package.
 [[ "${VESPER_DISPOSABLE_EMULATOR:-}" == 1 ]] || { echo 'Disposable emulator opt-in required' >&2; exit 1; }
@@ -39,8 +39,37 @@ case "${VESPER_TEST_GEOMETRY:-compact}" in
   wide) adb shell wm size 1000x820; adb shell wm density 160 ;;
   *) echo 'Unknown layout' >&2; exit 1 ;;
 esac
-adb shell am start -W -a android.settings.SETTINGS
-adb shell am force-stop com.android.launcher3
+if [[ "$lane" == gameplay ]]; then
+  adb shell am start -W -a android.settings.SETTINGS
+  adb shell am force-stop com.android.launcher3
+else
+  # The isolated fixture launches its own task. Observe the geometry instead
+  # of switching launcher/settings while Android remaps its first window.
+  adb shell wm size > evidence/prisma-layout-size.txt
+  adb shell wm density > evidence/prisma-layout-density.txt
+fi
+# Optional Controls uses its own fresh debug preview. This prevents camera
+# preference and world changes from contaminating gameplay or Field Pack proof.
+if [[ "$lane" == optional-input ]]; then
+  adb install evidence/Vesperwake-debug.apk
+  adb install -t evidence/Vesperwake-instrumentation.apk
+  set +e
+  timeout --kill-after=5s 200s "$adb_command" shell am instrument -w -r -e scenario optionalInput -e geometry "${VESPER_TEST_GEOMETRY:-compact}" "$pkg.test/$ns.GenesisSmoke" 2>&1 | tee evidence/prisma-optional-input.txt
+  status=${PIPESTATUS[0]}
+  set -e
+  diagnostic_adb logcat -b crash -d > evidence/prisma-optional-input-crash.txt || true
+  if [[ $status != 0 ]] || ! grep -Fxq OPTIONAL_INPUT_SMOKE_PASS < <(tr -d '\r' < evidence/prisma-optional-input.txt) || ! grep -Fxq 'INSTRUMENTATION_CODE: -1' < <(tr -d '\r' < evidence/prisma-optional-input.txt); then
+    diagnostic_adb exec-out run-as "$pkg" cat files/optional-input-failure.png > evidence/prisma-optional-input-failure.png || true
+    exit 1
+  fi
+  for file_name in optional-camera-peek optional-pinch-zoom; do
+    adb exec-out run-as "$pkg" cat "files/$file_name.png" > "evidence/$file_name.png"
+    file "evidence/$file_name.png" | grep -Fq 'PNG image'
+  done
+  printf 'PRISMA_ISOLATED_OPTIONAL_INPUT_PASS\n'
+  exit 0
+fi
+
 # Field Pack must still pass both compact and wide; start each on a fresh guest.
 if [[ "$lane" == field-pack ]]; then
   adb install evidence/Vesperwake-debug.apk

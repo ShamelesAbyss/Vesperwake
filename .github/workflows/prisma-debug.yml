@@ -61,6 +61,9 @@ jobs:
       matrix:
         geometry: [compact, wide]
         lane: [gameplay, field-pack]
+        include:
+          - geometry: compact
+            lane: optional-input
     env:
       VESPER_DISPOSABLE_EMULATOR: '1'
       VESPER_TEST_GEOMETRY: ${{ matrix.geometry }}
@@ -88,6 +91,6 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
-          name: vesperwake-prisma-emulator-${{ matrix.geometry }}${{ matrix.lane == 'field-pack' && '-field-pack' || '' }}
+          name: vesperwake-prisma-emulator-${{ matrix.geometry }}${{ matrix.lane != 'gameplay' && format('-{0}', matrix.lane) || '' }}
           path: evidence/
           if-no-files-found: error

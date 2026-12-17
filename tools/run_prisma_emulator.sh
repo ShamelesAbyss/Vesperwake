@@ -24,7 +24,13 @@ export PULSE_SERVER="${PULSE_SERVER:-$(sed -n 's/^Server String: //p' evidence/h
 [[ -n "$PULSE_SERVER" ]] || { echo 'No existing host PulseAudio server found' >&2; exit 1; }
 export PULSE_SINK=vesperwake
 timeout --kill-after=2s 8s emulator -help-audio > evidence/emulator-audio-help.txt 2>&1 || true
-emulator -avd "$name" -port 5554 -audio pa -no-window -gpu swiftshader_indirect -no-boot-anim -camera-back none -no-snapshot-save -no-metrics > evidence/emulator.log 2>&1 &
+# Input-only guests do not need the audio or gfxstream path that complicated
+# prior compact instrumentation. Gameplay retains independent capture.
+renderer=(-audio pa -gpu swiftshader_indirect -no-snapshot-save)
+case "${VESPER_PRISMA_LANE:-gameplay}" in
+  field-pack|optional-input) renderer=(-noaudio -gpu software -no-snapshot) ;;
+esac
+emulator -avd "$name" -port 5554 -no-window "${renderer[@]}" -no-boot-anim -camera-back none -no-metrics > evidence/emulator.log 2>&1 &
 emulator_pid=$!
 cleanup() {
   timeout --kill-after=2s 10s adb -s emulator-5554 emu kill >/dev/null 2>&1 || true

@@ -21,7 +21,7 @@ internal class ControlStore(context:Context) {
             deadZonePercent=data.getInt("dead_zone",18),sensitivity=data.getInt("sensitivity",100),
             activationStart=data.getInt("activation_start",61),activationWidth=data.getInt("activation_width",42),
             fixed=data.getBoolean("fixed",false),mirrored=data.getBoolean("mirrored",false),
-            pinch=data.getBoolean("pinch",true),autoMine=data.getBoolean("auto_mine",ControlProfile().autoMine),
+            pinch=data.getBoolean("pinch",ControlProfile().pinch),autoMine=data.getBoolean("auto_mine",ControlProfile().autoMine),
             haptics=data.getBoolean("haptics",true),autoHop=data.getBoolean("auto_hop",false),
             immersive=data.getBoolean("immersive",false),compactLandscape=data.getBoolean("landscape",false),cameraPeek=data.getBoolean("camera_peek",false),
             stickJump=data.getBoolean("stick_jump",ControlProfile().stickJump),
@@ -62,12 +62,15 @@ internal class ControlsEditor(context:Context,start:ControlProfile) {
         group.addView(TextView(group.context).apply {
             text="Larger, more opaque sticks where they fit, and less moving weather. Tap Apply to keep these settings."
         })
+        group.addView(TextView(group.context).apply {
+            text="Floating grips start at your touch anywhere in the matching screen half. Buttons keep touch priority."
+        })
         val size=slider("Stick size",34,76,profile.sizeDp," dp"," density-independent pixels") { profile=profile.copy(sizeDp=it) }
         val opacity=slider("Stick opacity",35,100,profile.opacity,"%"," percent") { profile=profile.copy(opacity=it) }
         slider("Dead zone",5,50,profile.deadZonePercent,"%"," percent") { profile=profile.copy(deadZonePercent=it) }
         slider("Movement sensitivity",50,175,profile.sensitivity,"%"," percent") { profile=profile.copy(sensitivity=it) }
-        slider("Thumb zone starts",42,82,profile.activationStart,"% down"," percent from the top") { profile=profile.copy(activationStart=it) }
-        slider("Thumb zone width",18,48,profile.activationWidth,"% per side"," percent per side") { profile=profile.copy(activationWidth=it) }
+        slider("Fixed-stick top area",42,82,profile.activationStart,"% down"," percent from the top, in fixed mode") { profile=profile.copy(activationStart=it) }
+        slider("Fixed-stick side area",18,48,profile.activationWidth,"% per side"," percent per side, in fixed mode") { profile=profile.copy(activationWidth=it) }
         check("Fixed grips",profile.fixed) { profile=profile.copy(fixed=it) }
         check("Left-handed layout",profile.mirrored) { profile=profile.copy(mirrored=it) }
         check("Pinch to zoom",profile.pinch) { profile=profile.copy(pinch=it) }

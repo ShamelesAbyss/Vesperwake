@@ -160,28 +160,39 @@ class GenesisSmoke : Instrumentation() {
         error("Expected move=$move aim=$aim, actual description: $last")
     }
     private data class Thumb(val id:Int,val x:Float,val y:Float)
-    private data class DockSample(val surface:Rect,val trayTop:Int)
+    private data class DockSample(val owner:Activity,val field:View,val tray:View,val surface:Rect,val trayTop:Int)
     private fun waitForStableDock() {
-        val surface=descriptiveView("Vesperwake world")
-        val tray=descriptiveView("Vesperwake inventory hotbar")
         var prior:DockSample?=null
         var stableFrom=-1L
         var lastState="not sampled"
         repeat(100) {
             var current:DockSample?=null
             runOnMainSync {
-                lastState="activity=${resumed?.javaClass?.simpleName}; attached=${surface.isAttachedToWindow}; "+
-                    "surfaceFocus=${surface.hasWindowFocus()}; windowFocus=${resumed?.window?.decorView?.hasWindowFocus()}; "+
-                    "surfaceShown=${surface.isShown}; trayShown=${tray.isShown}; insets=${surface.rootWindowInsets}; "+
-                    "size=${surface.width}x${surface.height}"
-                if(!surface.isAttachedToWindow || !surface.hasWindowFocus() || !tray.isShown) return@runOnMainSync
+                // An initial wide/compact transition can recreate the Activity.
+                // Never wait on a cached detached view from the previous window.
+                val owner=resumed
+                val root=owner?.window?.decorView
+                fun find(view:View?,label:String):View? {
+                    if(view==null) return null
+                    if(view.isAttachedToWindow && view.isShown &&
+                        view.contentDescription?.toString()?.startsWith(label)==true) return view
+                    if(view is ViewGroup) for(i in 0 until view.childCount) find(view.getChildAt(i),label)?.let { return it }
+                    return null
+                }
+                val surface=find(root,"Vesperwake world")
+                val tray=find(root,"Vesperwake inventory hotbar")
+                lastState="activity=${owner?.javaClass?.simpleName}; windowFocus=${root?.hasWindowFocus()}; "+
+                    "world=${surface!=null}; tray=${tray!=null}; insets=${surface?.rootWindowInsets}; "+
+                    "size=${surface?.width}x${surface?.height}"
+                if(owner==null || root?.hasWindowFocus()!=true || surface==null || tray==null ||
+                    !surface.hasWindowFocus() || !tray.hasWindowFocus()) return@runOnMainSync
                 val pane=Rect(); val loc=IntArray(2)
                 if(surface.width<=1 || surface.height<=1 || !surface.getLocalVisibleRect(pane)) return@runOnMainSync
                 surface.getLocationOnScreen(loc); pane.offset(loc[0],loc[1])
                 tray.getLocationOnScreen(loc)
                 lastState+="; visiblePane=$pane; trayTop=${loc[1]}"
                 if(loc[1]>pane.top && loc[1]<pane.bottom && surface.rootWindowInsets!=null)
-                    current=DockSample(pane,loc[1])
+                    current=DockSample(owner,surface,tray,pane,loc[1])
             }
             val now=SystemClock.uptimeMillis()
             if(current==null || current!=prior) stableFrom=now
@@ -811,7 +822,11 @@ class GenesisSmoke : Instrumentation() {
 
     private fun verifyOptionalInput() {
         launch(); button("Jump")
-        runOnMainSync { verifyControlsSliderSpeech(checkNotNull(resumed)) }
+        runOnMainSync {
+            verifyControlsSliderSpeech(checkNotNull(resumed))
+            verifyPersistedAutoMineChoice(checkNotNull(resumed))
+            verifyControlsVisibilityPreset(checkNotNull(resumed))
+        }
         openControls()
         assertOption("Pinch to zoom",true); assertOption("Upper screen camera peek",true)
         dialogAction("Apply"); button("Jump")
@@ -834,20 +849,26 @@ class GenesisSmoke : Instrumentation() {
         fun TouchSession.place(id:Int,p:Pair<Float,Float>)=down(id,p.first,p.second)
         fun session()=TouchSession { uiAutomation.injectInputEvent(it,true) }
         session().use { touch ->
-            touch.place(5,pt(.39f,.28f)); touch.move(5 to pt(.63f,.36f))
-            val peek=requireRendered("upper drag changes drawn camera") { it[4]>initial[4] && (it[1]!=0.0||it[2]!=0.0) && neutral(it) }
+            // Both gameplay roles own their half before an optional third finger
+            // can request camera peek. The spare gesture must not steal either stick.
+            touch.place(5,pt(.39f,.28f)); touch.place(12,pt(.63f,.28f))
+            touch.place(19,pt(.32f,.30f)); touch.move(19 to pt(.50f,.38f))
+            val peek=requireRendered("spare upper drag changes camera without claiming gameplay action") {
+                it[4]>initial[4] && (it[1]!=0.0||it[2]!=0.0) && neutral(it)
+            }
             capture("optional-camera-peek.png")
-            touch.up(5)
+            touch.up(19); touch.up(12); touch.up(5)
             requireRendered("peek release recentered") { it[4]>peek[4] && it[1]==0.0 && it[2]==0.0 && neutral(it) }
         }
         checkpoint("camera-peek-visible-and-recentered")
         val zoomed=session().use { touch ->
-            touch.place(5,pt(.40f,.29f)); touch.place(12,pt(.60f,.29f))
-            touch.move(5 to pt(.24f,.29f),12 to pt(.76f,.29f))
+            touch.place(5,pt(.15f,.29f)); touch.place(12,pt(.85f,.29f))
+            touch.place(19,pt(.40f,.29f)); touch.place(20,pt(.60f,.29f))
+            touch.move(19 to pt(.24f,.29f),20 to pt(.76f,.29f))
             val spread=requireRendered("larger drawn units from two upper fingers") {
                 it[0]>initial[0]*1.10 && it[3]<initial[3] && it[1]==0.0 && it[2]==0.0 && neutral(it)
             }
-            touch.up(5); touch.up(12)
+            touch.up(19); touch.up(20); touch.up(5); touch.up(12)
             requireRendered("pinch retained without stuck controls") { it[4]>spread[4] && it[0]==spread[0] && neutral(it) }
                 .also { capture("optional-pinch-zoom.png") }
         }
@@ -883,9 +904,55 @@ class GenesisSmoke : Instrumentation() {
     private fun verifyToolbarCrossing() {
         launch(); button("Jump")
         val rect=fieldRect()
+        val upperY=rect.top+rect.height()*.18f
+        val left=rect.left+rect.width()*.17f; val right=rect.left+rect.width()*.83f
+        TouchSession { uiAutomation.injectInputEvent(it,true) }.use { touch ->
+            touch.down(5,left,upperY); touch.down(12,right,upperY)
+            touch.move(5 to (left+rect.width()*.08f to upperY),12 to (right-rect.width()*.08f to upperY))
+            requireRendered("touch anywhere in upper halves starts left movement and right aim") { it[6]>0.0 && it[7]==1.0 }
+            touch.move(5 to (rect.left+rect.width()*.72f to upperY),12 to (rect.left+rect.width()*.28f to upperY))
+            requireRendered("moving fingers across center cannot exchange their latched roles") { it[6]>0.0 && it[7]==1.0 }
+            touch.up(12); touch.up(5)
+        }
+        requireRendered("upper-screen controls release to neutral") { it[6]==0.0 && it[7]==0.0 && it[8]==0.0 }
         val tray=descriptiveView("Vesperwake inventory hotbar")
         val loc=IntArray(2)
         runOnMainSync { tray.getLocationOnScreen(loc) }
+        val gapTrace=java.util.concurrent.atomic.AtomicIntegerArray(3)
+        val dock=checkNotNull(tray.parent as? ViewGroup)
+        val gap=PointF()
+        runOnMainSync {
+            val bounds=Rect()
+            val trayBounds=Rect()
+            check(dock.getGlobalVisibleRect(bounds) && tray.getGlobalVisibleRect(trayBounds))
+            check(dock.paddingLeft>1)
+            gap.set(bounds.left+dock.paddingLeft*.5f,trayBounds.exactCenterY())
+            check(bounds.contains(gap.x.toInt(),gap.y.toInt()))
+            check((0 until dock.childCount).none { index ->
+                val childBounds=Rect()
+                dock.getChildAt(index).getGlobalVisibleRect(childBounds) &&
+                    childBounds.contains(gap.x.toInt(),gap.y.toInt())
+            }) { "Dock padding witness overlapped a child control" }
+            dock.setTag(R.id.vesper_dock_gap_proof,gapTrace)
+        }
+        try {
+            val beforeGap=requireRendered("before fresh dock-padding contact"){it[6]==0.0 && it[7]==0.0 && it[8]==0.0}
+            TouchSession { uiAutomation.injectInputEvent(it,true) }.use { touch ->
+                touch.down(31,gap.x,gap.y)
+                touch.move(31 to (left to upperY))
+                requireRendered("dock retains a fresh padding pointer dragged into world") {
+                    it[4]>beforeGap[4]+2 && it[6]==0.0 && it[7]==0.0 && it[8]==0.0
+                }
+                touch.up(31)
+            }
+            check(gapTrace.get(0)==1 && gapTrace.get(1)>=1 && gapTrace.get(2)==1) {
+                "Native dock did not own the padding stream: ${gapTrace.get(0)},${gapTrace.get(1)},${gapTrace.get(2)}"
+            }
+            check(find("Fieldwork")==null)
+        } finally {
+            runOnMainSync { dock.setTag(R.id.vesper_dock_gap_proof,null) }
+        }
+        checkpoint("fresh-dock-padding-gesture-owned-by-dock-not-world")
         val gripY=loc[1]-24f
         check(gripY>rect.top+rect.height()*.60f) { "Fixture is not a playable lower thumb area" }
         val l=rect.left+rect.width()*.17f; val r=rect.left+rect.width()*.83f
@@ -3122,6 +3189,7 @@ class GenesisSmoke : Instrumentation() {
                     verifyGlassbackPainter()
                     verifySurveyorGearPainter()
                     verifyMiningChipPainter()
+                    verifyPrismaAtlasPainting(targetContext.assets)
                 }
                 result.putString("stream","\nFIELD_ACTORS_CANVAS_PASS\n")
                 finish(Activity.RESULT_OK,result); return

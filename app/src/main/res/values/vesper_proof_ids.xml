@@ -3,4 +3,5 @@
     <item type="id" name="vesper_prisma_proof"/>
     <item type="id" name="vesper_build_target_proof"/>
     <item type="id" name="vesper_switchback_proof"/>
+    <item name="vesper_dock_gap_proof" type="id" />
 </resources>

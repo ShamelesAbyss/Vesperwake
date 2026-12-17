@@ -41,6 +41,7 @@ internal fun verifyControlsVisibilityPreset(context:Activity) = withAttachedAcce
     check(description.layout.getEllipsisCount(description.lineCount-1)==0)
     fun slider(label:String)=children.filterIsInstance<SeekBar>().single { it.contentDescription==label }
     fun flag(label:String)=children.filterIsInstance<CheckBox>().single { it.text.toString()==label }
+    val autoMine=flag("Auto-mine with aim stick (off: aim only; hold Use to mine)")
     val size=slider("Stick size")
     val opacity=slider("Stick opacity")
     val weather=flag("Reduce weather motion")
@@ -57,6 +58,7 @@ internal fun verifyControlsVisibilityPreset(context:Activity) = withAttachedAcce
             Bundle().apply { putFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE,value.toFloat()) }))
     }
     check(editor.result()==start && !weather.isChecked)
+    check(start.autoMine && autoMine.isChecked)
     assertVisible(size,53,"Stick size: 53 dp","53 density-independent pixels")
     assertVisible(opacity,75,"Stick opacity: 75%","75 percent")
     move(size,44)
@@ -65,8 +67,8 @@ internal fun verifyControlsVisibilityPreset(context:Activity) = withAttachedAcce
     move(slider("Movement sensitivity"),132)
     flag("Left-handed layout").performClick()
     flag("Tactile feedback").performClick()
-    flag("Auto-mine while aiming in Mine mode").performClick()
-    val draft=start.copy(sizeDp=44,opacity=58,deadZonePercent=26,sensitivity=132,mirrored=true,haptics=false,autoMine=true)
+    autoMine.performClick()
+    val draft=start.copy(sizeDp=44,opacity=58,deadZonePercent=26,sensitivity=132,mirrored=true,haptics=false,autoMine=false)
     check(editor.result()==draft)
     val expected=draft.copy(sizeDp=68,opacity=92,reduceWeatherMotion=true)
     // A separate draft reopened from the original (the dialog's discard path) starts unchanged.
@@ -78,7 +80,7 @@ internal fun verifyControlsVisibilityPreset(context:Activity) = withAttachedAcce
     assertVisible(size,expected.sizeDp,"Stick size: ${expected.sizeDp} dp","${expected.sizeDp} density-independent pixels")
     assertVisible(opacity,expected.opacity,"Stick opacity: ${expected.opacity}%","${expected.opacity} percent")
     check(flag("Left-handed layout").isChecked && !flag("Tactile feedback").isChecked &&
-        flag("Auto-mine while aiming in Mine mode").isChecked)
+        !autoMine.isChecked)
     check(preset.performClick() && editor.result()==expected && weather.isChecked)
     check(ControlsEditor(scaled,start).result()==start)
     move(size,76)
@@ -88,4 +90,26 @@ internal fun verifyControlsVisibilityPreset(context:Activity) = withAttachedAcce
     check(preset.performClick() && editor.result()==expected.copy(sizeDp=76,opacity=100))
     assertVisible(size,76,"Stick size: 76 dp","76 density-independent pixels")
     assertVisible(opacity,100,"Stick opacity: 100%","100 percent")
+}
+
+
+/** Real SharedPreferences API, but scoped to a test-only name, never live control settings. */
+internal fun verifyPersistedAutoMineChoice(context:Activity) {
+    val testName="prisma_fixture_auto_mine"
+    val isolated=object:ContextWrapper(context) {
+        override fun getSharedPreferences(name:String?,mode:Int):SharedPreferences {
+            check(name=="vesper_controls_v1")
+            return super.getSharedPreferences(testName,mode)
+        }
+    }
+    val storage=context.getSharedPreferences(testName,android.content.Context.MODE_PRIVATE)
+    check(storage.edit().clear().commit())
+    try {
+        val first=ControlStore(isolated).read()
+        check(first.autoMine && !storage.contains("auto_mine"))
+        ControlStore(isolated).write(first.copy(autoMine=false))
+        check(storage.contains("auto_mine") && !ControlStore(isolated).read().autoMine)
+        ControlStore(isolated).write(first.copy(autoMine=true))
+        check(storage.contains("auto_mine") && ControlStore(isolated).read().autoMine)
+    } finally { check(storage.edit().clear().commit()) }
 }

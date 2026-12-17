@@ -1033,12 +1033,31 @@ class MainActivity : Activity() {
                 insets
             }
         }
+        fun LinearLayout.protectUnclaimedTouch() {
+            // Child buttons still get first choice. Gaps in either surface
+            // cannot hand a new contact to the full-half world sticks.
+            setOnTouchListener { view,event ->
+                if(BuildConfig.DEBUG) {
+                    (view.getTag(R.id.vesper_dock_gap_proof) as? java.util.concurrent.atomic.AtomicIntegerArray)
+                        ?.let { witness ->
+                            when(event.actionMasked) {
+                                MotionEvent.ACTION_DOWN -> witness.incrementAndGet(0)
+                                MotionEvent.ACTION_MOVE -> witness.incrementAndGet(1)
+                                MotionEvent.ACTION_UP -> witness.incrementAndGet(2)
+                                else -> Unit
+                            }
+                        }
+                }
+                true
+            }
+        }
         val bar = LinearLayout(this).apply {
             orientation=LinearLayout.HORIZONTAL
             gravity=Gravity.CENTER
             setMotionEventSplittingEnabled(true)
             val gap=(4*resources.displayMetrics.density).toInt()
             setPadding(gap,gap,gap,gap)
+            protectUnclaimedTouch()
         }
         fun nativeControl(label:String,icon:String,click:()->Unit) = Button(this).apply {
             text=icon; contentDescription=label; tooltipText=label
@@ -1144,6 +1163,7 @@ class MainActivity : Activity() {
         bar.addView(guardButton,LinearLayout.LayoutParams(edge,edge))
         val rail=LinearLayout(this).apply {
             setMotionEventSplittingEnabled(true)
+            protectUnclaimedTouch()
             val gap=(4*resources.displayMetrics.density).toInt(); setPadding(gap,gap,gap,gap)
         }
         rail.addView(tool,LinearLayout.LayoutParams(edge,edge))

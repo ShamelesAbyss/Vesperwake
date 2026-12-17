@@ -47,9 +47,14 @@ class MobileInput {
     }
     fun setMineHeld(held:Boolean) { mineHeld=held && armed }
     fun down(id:Int,x:Double,y:Double):Boolean {
-        if(!eligible(id,x,y) || y<height*thumbTop) return false
-        val left=x<width*thumbSide
-        if(!left && x<width*(1-thumbSide)) return false
+        if(!eligible(id,x,y)) return false
+        // Floating sticks are born anywhere in their screen half. The side is
+        // latched at pointer-down, so crossing the center never swaps roles.
+        val left=x<width*.5
+        // Fixed mode deliberately keeps its smaller, user-positioned activation
+        // zones; it is an opt-in alternative to the full-screen floating grips.
+        if(fixed && (y<height*thumbTop || (left && x>=width*thumbSide) ||
+                (!left && x<width*(1-thumbSide)))) return false
         val role=if(left!=mirror) Role.MOVE else Role.AIM
         if(contacts.values.any{it.role==role}) return false
         val anchor=if(fixed) anchor(left) else StickPose(x,y,0.0,0.0,reach)
