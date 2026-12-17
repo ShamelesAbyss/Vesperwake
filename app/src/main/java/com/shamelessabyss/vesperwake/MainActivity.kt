@@ -24,7 +24,8 @@ import kotlin.math.*
 
 data class DrawnBell(val tick:Long,val trial:BellView,val x:Float,val y:Float)
 data class DrawnPrisma(val tick:Long,val x:Double,val y:Double,val moss:Int,val earth:Int,val stone:Int,val lumen:Int,
-    val grounded:Boolean,val terrainBatches:Int,val cacheBytes:Long,val terrainEpoch:Long,val miningProgress:Float)
+    val grounded:Boolean,val terrainBatches:Int,val cacheBytes:Long,val terrainEpoch:Long,val miningProgress:Float,
+    val mineMode:Boolean,val contextual:Boolean)
 
 private data class TrailSurveyView(
     val pins:List<Trailmark>,val focused:Int?,val route:TrailRoute?,val bearing:TrailmarkBearing?=null, val arrival:Trailmark?=null,
@@ -1384,9 +1385,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     var actionVisibility:((Boolean,Boolean)->Unit)?=null
     fun refreshActions() {
         // Context entry disarms; returning to Mine under a held aim requires neutral again.
-        hud.mining(mode==Tile.AIR && armedCamp==null && stepLease.forPreview()==null,rearm=false)
+        hud.mining(mode==Tile.AIR && armedCamp==null && !stepLease.isEngaged(),rearm=false)
         mobile=hud.intent
-        actionVisibility?.invoke(mode!=Tile.AIR || armedCamp!=null || stepLease.forPreview()!=null || !controlProfile.autoMine,!controlProfile.stickJump)
+        actionVisibility?.invoke(mode!=Tile.AIR || armedCamp!=null || stepLease.isEngaged() || !controlProfile.autoMine,!controlProfile.stickJump)
         updateSpokenControls()
     }
     private fun controlsHint():String {
@@ -1710,6 +1711,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         drawnStep=null
         lastStepHint=null
         lastStepScope=null
+        refreshActions()
     }
     fun requestEcho() { if(viewportPlaying) echoRequest.set(1) }
     fun materialCards():List<MaterialInspection.Card>? {
@@ -2459,7 +2461,6 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         edits.clear(); campRequests.clear(); armedCamp=null; campBuildArm=null; walk.set(0); nudge.set(0); jump.set(0); gamepadJump.clear(); guard.set(0)
         mining.set(null); mineTap.set(null)
         refreshActions()
-        contentDescription=touchRoom.baseDescription()
     }
     override fun onWindowFocusChanged(hasFocus:Boolean) {
         super.onWindowFocusChanged(hasFocus)
@@ -2571,6 +2572,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             else if(reason!=null && reason!=SwitchbackStatus.READY) "${stepStatusText(checkNotNull(reason))} Nothing spent."
             else "Step target changed. Nothing spent."
         post {
+            refreshActions() // Completion releases context, but MobileHud still fences the held thumb.
             if(active && !menuGate.open && stepScope()==request.drawn.scope) {
                 if(built) { chime(GlassCue.PLACE); tactile() }
                 holdFeedback(caption)
@@ -3242,7 +3244,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             @Suppress("UNCHECKED_CAST")
             val proof=getTag(R.id.vesper_prisma_proof) as? AtomicReference<DrawnPrisma>
             proof?.set(DrawnPrisma(p.clockTicks,p.x,p.y,p.moss,p.earth,p.stone,p.lumen,p.grounded,
-                terrainSprites?.bitmapDraws ?: 0,terrainSprites?.cachedBytes ?: 0L,p.rasterEpoch,p.progress))
+                terrainSprites?.bitmapDraws ?: 0,terrainSprites?.cachedBytes ?: 0L,p.rasterEpoch,p.progress,
+                p.guideMode==Tile.AIR,armedCamp!=null || stepLease.isEngaged()))
         }
         renderedInputProof?.let { s ->
             s[0]=p.area.unit.toDouble(); s[1]=p.look.x.toDouble(); s[2]=p.look.y.toDouble()

@@ -958,7 +958,10 @@ class GenesisSmoke : Instrumentation() {
             runOnMainSync { check(mine.getGlobalVisibleRect(mineBounds)) }
             touch.down(17,mineBounds.exactCenterX(),mineBounds.exactCenterY()); touch.up(17)
             requireRendered("selecting Mine under held aim stays fenced") { it[7]==1.0 && it[8]==0.0 }
-            val fenced=await("actual world unchanged for twenty-four held ticks") { it.tick>=beforeMine.tick+24 }
+            val mineTransition=await("actual Mine mode observed after second pointer") {
+                it.tick>beforeMine.tick && it.mineMode && !it.contextual
+            }
+            val fenced=await("actual world unchanged for twenty-four post-transition ticks") { it.tick>=mineTransition.tick+24 }
             sameWorld(beforeMine,fenced)
             touch.move(5 to (aimX to y))
             requireRendered("neutral rearms automatic Mine") { it[7]==0.0 && it[8]==0.0 }
@@ -970,13 +973,16 @@ class GenesisSmoke : Instrumentation() {
         checkpoint("prisma-second-pointer-mine-fence-authoritative-world")
         touch("Craft"); dialogAction("Rest at trail camp")
         val campUse=button("Use")
-        val beforeCamp=await("camp interaction armed") { it.grounded }
+        val beforeCamp=await("camp interaction armed") { it.grounded && it.contextual }
         TouchSession { uiAutomation.injectInputEvent(it,true) }.use { touch ->
             touch.down(5,aimX,y); touch.move(5 to (aimX to y+radius))
             requireRendered("camp aim is not automatic mining") { it[7]==1.0 && it[8]==0.0 }
             touch.down(17,campUse.x,campUse.y); touch.up(17)
             requireRendered("ending camp with held aim stays fenced") { it[7]==1.0 && it[8]==0.0 }
-            val afterCamp=await("camp ended without mining for twenty-four ticks") { it.tick>=beforeCamp.tick+24 }
+            val campTransition=await("actual camp completion observed") {
+                it.tick>beforeCamp.tick && it.mineMode && !it.contextual
+            }
+            val afterCamp=await("camp ended without mining for twenty-four post-transition ticks") { it.tick>=campTransition.tick+24 }
             sameWorld(beforeCamp,afterCamp)
             touch.move(5 to (aimX to y))
             requireRendered("neutral after camp rearms Mine") { it[7]==0.0 && it[8]==0.0 }
@@ -1078,7 +1084,6 @@ class GenesisSmoke : Instrumentation() {
         val original=dock.getInt(field)
         val update=owner.getDeclaredMethod("updateDock",Int::class.javaPrimitiveType).apply { isAccessible=true }
         val apply=owner.getDeclaredMethod("applyProfile",profile.javaClass).apply { isAccessible=true }
-        val refresh=owner.getDeclaredMethod("refreshActions").apply { isAccessible=true }
         val boundary=kotlin.math.ceil(144.0*field.resources.displayMetrics.density).toInt()
         fun checkLimited() {
             val description=field.contentDescription.toString()
@@ -1089,8 +1094,8 @@ class GenesisSmoke : Instrumentation() {
             update.invoke(field,boundary-1)
             apply.invoke(field,profile.copy(autoMine=false,stickJump=false))
             checkLimited()
-            field.onWindowFocusChanged(false); field.onWindowFocusChanged(true)
-            refresh.invoke(field); checkLimited()
+            field.onWindowFocusChanged(false); checkLimited()
+            field.onWindowFocusChanged(true); checkLimited()
             update.invoke(field,boundary)
             apply.invoke(field,profile.copy(autoMine=false,stickJump=false))
             check(!field.contentDescription.toString().contains("Not enough room"))
@@ -2077,12 +2082,13 @@ class GenesisSmoke : Instrumentation() {
     }
 
     /** Earns setup stock through real core mining, then performs one native construction. */
-    private fun verifySwitchbackWorld() {
+    private fun verifySwitchbackWorld(prisma:Boolean=false) {
         val slot=com.shamelessabyss.vesperwake.core.WorldSlot.TWO
         val prefs=targetContext.getSharedPreferences("vesper_worlds_v1",Context.MODE_PRIVATE)
         val folder=targetContext.filesDir
+        val expectedProfile=com.shamelessabyss.vesperwake.core.ControlProfile(autoMine=prisma,stickJump=false)
         check(BuildConfig.DEBUG && !prefs.contains("active") &&
-            ControlStore(targetContext).read()==com.shamelessabyss.vesperwake.core.ControlProfile() &&
+            ControlStore(targetContext).read()==expectedProfile &&
             checkNotNull(folder.list()).none { name ->
                 com.shamelessabyss.vesperwake.core.WorldSlot.entries.any { name.startsWith(it.basename) }
             }) { "Switchback smoke needs fresh disposable debug app data" }
@@ -2126,7 +2132,30 @@ class GenesisSmoke : Instrumentation() {
         launch(); button("Jump"); waitForStableDock()
         val world=descriptiveView("Vesperwake world")
         val proof=java.util.concurrent.atomic.AtomicReference<DrawnSwitchbackProof>()
-        runOnMainSync { world.setTag(R.id.vesper_switchback_proof,proof) }
+        val prismaProof=java.util.concurrent.atomic.AtomicReference<DrawnPrisma>()
+        runOnMainSync {
+            world.setTag(R.id.vesper_switchback_proof,proof)
+            if(prisma) world.setTag(R.id.vesper_prisma_proof,prismaProof)
+        }
+        fun prismaDraw(why:String,passes:(DrawnPrisma)->Boolean):DrawnPrisma {
+            val limit=SystemClock.uptimeMillis()+8_000L
+            while(SystemClock.uptimeMillis()<limit) {
+                prismaProof.get()?.let { if(passes(it)) return it }
+                SystemClock.sleep(50L)
+            }
+            error("No Prisma Switchback witness for $why: ${prismaProof.get()}")
+        }
+        fun canonicalSnapshot():ByteArray {
+            // Read and encode only on the existing world lane. Pausing here would reset
+            // the held-aim fence and invalidate the regression's transition witness.
+            val owner=world.javaClass
+            val worker=owner.getDeclaredField("thread").apply { isAccessible=true }
+                .get(world) as java.util.concurrent.ExecutorService
+            val member=owner.getDeclaredField("world").apply { isAccessible=true }
+            return worker.submit(java.util.concurrent.Callable {
+                checkNotNull(member.get(world) as? Sandbox).encode()
+            }).get(6L,java.util.concurrent.TimeUnit.SECONDS)
+        }
         val footprint=com.shamelessabyss.vesperwake.core.SwitchbackPreviewLease.Footprint(2,21,-1)
         fun draw(why:String,passes:(DrawnSwitchbackProof)->Boolean):DrawnSwitchbackProof {
             val limit=SystemClock.uptimeMillis()+8_000L
@@ -2223,9 +2252,66 @@ class GenesisSmoke : Instrumentation() {
                 val accepted=draw("one native Use committed exact drawn footprint") {
                     it.accepted==footprint && (it.acceptedTick ?: -1L)>=shown.tick && it.stone==1
                 }
-                fingers.up(5)
+                if(prisma) {
+                    requireRendered("Switchback completion fences the still-held aim") {
+                        it[6]==0.0 && it[7]==1.0 && it[8]==0.0
+                    }
+                    val transition=prismaDraw("completed Step released contextual mode") {
+                        it.tick>=checkNotNull(accepted.acceptedTick) && it.mineMode && !it.contextual && it.stone==1
+                    }
+                    val held=prismaDraw("twenty-four ticks after actual Step completion, same contact held") {
+                        it.tick>=transition.tick+24
+                    }
+                    check(held.terrainEpoch==transition.terrainEpoch && held.moss==transition.moss &&
+                        held.earth==transition.earth && held.stone==transition.stone && held.lumen==transition.lumen &&
+                        transition.miningProgress==0f && held.miningProgress==0f) {
+                        "Held aim mined after Switchback: $transition -> $held"
+                    }
+                    requireRendered("same held thumb remains fenced after twenty-four ticks") {
+                        it[6]==0.0 && it[7]==1.0 && it[8]==0.0
+                    }
+                    val canonical=canonicalSnapshot()
+                    val paid=Sandbox.decode(canonical)
+                    check(paid.seed==stage.seed && paid.clockTicks>=held.tick &&
+                        paid.count(tile)==1 && paid.count(moss)==1 && cells.all { (x,y)->paid.tile(x,y)==tile })
+                    for(material in com.shamelessabyss.vesperwake.core.Tile.entries)
+                        check(paid.count(material)==stage.count(material)-(if(material==tile) 3 else 0))
+                    check(journal(canonical)==expected) { "Held Switchback changed the exact canonical terrain journal" }
+                    check(ray.trace(paid.x,paid.y,-1.0,.7,.7,paid::tile).mine==
+                        com.shamelessabyss.vesperwake.core.ToolRay.Cell(2,21))
+                    File(folder,"prisma-switchback-canonical.bin").writeBytes(canonical)
+                    capture("prisma-switchback-held.png")
+                    checkpoint("prisma-switchback-held-24-post-transition-ticks-canonical-world")
+                    fingers.up(5)
+                    requireRendered("full aim release rearms automatic mining after Step") {
+                        it[6]==0.0 && it[7]==0.0 && it[8]==0.0
+                    }
+                    aim(fingers) // A fresh DOWN and deflection, into the actual paid Stone.
+                    requireRendered("fresh aim after Step authorizes automatic mining") {
+                        it[6]==0.0 && it[7]==1.0 && it[8]==1.0
+                    }
+                    val mined=prismaDraw("fresh aim actually mines placed Stone and earns inventory") {
+                        it.tick>held.tick && it.terrainEpoch>held.terrainEpoch && it.stone==2
+                    }
+                    fingers.up(5)
+                    requireRendered("release stops the reacquired automatic action") {
+                        it[6]==0.0 && it[7]==0.0 && it[8]==0.0
+                    }
+                    val afterBytes=canonicalSnapshot()
+                    val after=Sandbox.decode(afterBytes)
+                    check(after.clockTicks>=mined.tick && after.tile(2,21)!=tile && after.count(tile)==2 &&
+                        after.tile(1,21)==tile && after.tile(1,20)==tile && journal(afterBytes)!=expected)
+                    check(mined.moss==held.moss && mined.earth==held.earth && mined.lumen==held.lumen)
+                    File(folder,"prisma-switchback-mined.bin").writeBytes(afterBytes)
+                    File(folder,"prisma-switchback-runtime.txt").writeText(
+                        "seed=-117\nprofile=$expectedProfile\ntransition=$transition\nheld=$held\nmined=$mined\n"+
+                            "canonicalJournal=$expected\nminedJournal=${journal(afterBytes)}\n")
+                    capture("prisma-switchback-reacquired.png")
+                    checkpoint("prisma-switchback-fresh-aim-mined-real-placed-stone")
+                } else fingers.up(5)
                 accepted
             }
+            if(prisma) return // Canonical pre-mining check above; legacy save gate below remains exact.
             checkpoint("switchback-native-drawn-exact-three-stone-commit")
             descriptiveView("Stone, 1 available")
             if(switchbackEvidence) {
@@ -2251,7 +2337,10 @@ class GenesisSmoke : Instrumentation() {
             check(journal(saved.bytes)==expected) { "Switchback did not preserve the exact unrelated terrain journal" }
             checkpoint("switchback-native-canonical-save-readback")
         } finally {
-            runOnMainSync { world.setTag(R.id.vesper_switchback_proof,null) }
+            runOnMainSync {
+                world.setTag(R.id.vesper_switchback_proof,null)
+                if(prisma) world.setTag(R.id.vesper_prisma_proof,null)
+            }
         }
     }
 
@@ -2506,7 +2595,7 @@ class GenesisSmoke : Instrumentation() {
                 check(game.hasWindowFocus())
                 check(materials.all { it.isShown && !it.isSelected }) { "Space proof must begin in Mine mode" }
                 fun findTool(view:View):Button? {
-                    if(view is Button && view.text.toString()=="Tool" && view.isShown) return view
+                    if(view is Button && view.contentDescription?.toString()=="Tool" && view.isShown) return view
                     if(view is ViewGroup) for(i in 0 until view.childCount) findTool(view.getChildAt(i))?.let { return it }
                     return null
                 }
@@ -2924,6 +3013,15 @@ class GenesisSmoke : Instrumentation() {
             if(scenario=="prisma") {
                 verifyPrismaRuntime()
                 result.putString("stream","\nPRISMA_NATIVE_SMOKE_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="prismaSwitchback") {
+                check(ControlStore(targetContext).read()==com.shamelessabyss.vesperwake.core.ControlProfile()) {
+                    "Prisma Switchback requires untouched disposable control preferences"
+                }
+                ControlStore(targetContext).write(com.shamelessabyss.vesperwake.core.ControlProfile(autoMine=true,stickJump=false))
+                verifySwitchbackWorld(prisma=true)
+                result.putString("stream","\nPRISMA_SWITCHBACK_NATIVE_SMOKE_PASS\n")
                 finish(Activity.RESULT_OK,result); return
             }
             // Preserve the old aim-only/manual-button gate explicitly. New defaults

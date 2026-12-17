@@ -16,8 +16,15 @@ printf 'no\n' | avdmanager create avd -n "$name" --path "$avd_path" --package 's
 printf '\nhw.cpu.ncore=2\nhw.ramSize=2560\n' >> "$avd_path/config.ini"
 mkdir -p evidence
 adb start-server
+# Explicitly share the server that pactl/ffmpeg use. The preceding capture was
+# silent and the emulator reported a failed PA context; this is a routing attempt,
+# not proof of audible playback. Never expose a TCP listener or relax PA auth.
+pactl info > evidence/host-audio-info.txt
+export PULSE_SERVER="${PULSE_SERVER:-$(LC_ALL=C pactl info | sed -n 's/^Server String: //p')}"
+[[ -n "$PULSE_SERVER" ]] || { echo 'No existing host PulseAudio server found' >&2; exit 1; }
+export PULSE_SINK=vesperwake
 emulator -help-audio > evidence/emulator-audio-help.txt 2>&1 || true
-emulator -avd "$name" -port 5554 -no-window -gpu swiftshader_indirect -no-boot-anim -camera-back none -no-snapshot-save -no-metrics > evidence/emulator.log 2>&1 &
+emulator -avd "$name" -port 5554 -audio pa -no-window -gpu swiftshader_indirect -no-boot-anim -camera-back none -no-snapshot-save -no-metrics > evidence/emulator.log 2>&1 &
 emulator_pid=$!
 cleanup() { adb -s emulator-5554 emu kill >/dev/null 2>&1 || true; wait "$emulator_pid" || true; }
 trap cleanup EXIT

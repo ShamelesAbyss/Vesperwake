@@ -1,6 +1,6 @@
 # Genesis reconciliation — engineering review record
 
-The 11-file reconciliation is committed and incorporated into the pushed PR #65 head, `3d12e36999a7abdb60ab6ba6ec08bfe99404bb1d`. It combines PRISMA presentation, controls and audio with Genesis gameplay and save behavior. All eight Genesis workflow blobs are unchanged.
+The 11-file reconciliation is committed at `3d12e36999a7abdb60ab6ba6ec08bfe99404bb1d` and retained in PR #65. The later checkpoint `2571d2ba1f075b20014e9a17480953ebcaceddf9` passed hosted APK/lint/test-APK and compact/wide traces. Current review corrections remain an current review candidate without a new native run. The reconciliation combines PRISMA presentation, controls and audio with Genesis gameplay and save behavior. All eight Genesis workflow blobs are unchanged.
 
 ## Commit identity and ancestry
 
@@ -9,7 +9,10 @@ The 11-file reconciliation is committed and incorporated into the pushed PR #65 
 | Genesis baseline | `e675c789413b652d4f16a1c7d3c0bec114a38472` |
 | Original 11-conflict reconciliation | `73d9675639361fda10296315d337fe93006970a2` |
 | Incoming PRISMA renderer/native-test corrections | `ad722f7aeee6d9e819cffebfda0a5aca3f1fbe6e` |
-| Pushed reconciliation with final corrections | `3d12e36999a7abdb60ab6ba6ec08bfe99404bb1d` |
+| Pushed reconciliation checkpoint | `3d12e36999a7abdb60ab6ba6ec08bfe99404bb1d` |
+| Latest native-qualified review checkpoint | `2571d2ba1f075b20014e9a17480953ebcaceddf9` |
+| Current review corrections | Uncommitted pending candidate; source SHA not yet assigned |
+| Independent PR #66 analyzer and real-capture worked example | `e2271e5bba9d805a2419fda3ad8e36a5f8e8dd4b` |
 
 The original reconciliation has parents `ffee366b7b3741dd168d6cf6d4c5c32a6263d9d0` and the Genesis baseline. The pushed merge has parents `73d9675639361fda10296315d337fe93006970a2` and `ad722f7aeee6d9e819cffebfda0a5aca3f1fbe6e`. Read-only Git checks confirm that both Genesis and the incoming corrections are ancestors of the pushed head. At the reconciliation checkpoint the remote contribution ref pointed to that head and there were no unmerged paths. Subsequent Ashlan review corrections are recorded below and in PR #65.
 
@@ -50,7 +53,19 @@ Ashlan’s review of `3d12e36` found that three integration paths still ORed the
 
 Spoken control hints use `TouchRoomNotice.worldHint`, preserving the low-dock warning across profile/focus refreshes. Attached native callback-order coverage is added. The worker’s stabilized admitted Moonwake cue is passed as a fifth callback argument into the sole native mixer. Original special-cue PCM, gains and stream keys are regression-tested; a native callback-to-current-MediaPlayer check observes preparation/playback without claiming audible output.
 
-All 19 core tasks and 32 Python tool tests passed after these corrections. Root app/instrumentation source compilation passed. New hosted native qualification is still required for these later changes.
+These corrections are committed at `2571d2ba1f075b20014e9a17480953ebcaceddf9`. All 19 core tasks and 32 Python tool tests passed, and root app/instrumentation source compilation passed. Hosted [run 49981737886](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/49981737886) is ALL PASS for APK, lint, test APK and compact/wide native traces at that exact SHA.
+
+### Current review corrections — current review candidate
+
+Ashlan's next review identified gaps beyond the passing `2571d2b` trace. The current follow-ups have no new native qualification and no source-head identity assigned in this record:
+
+- **Switchback state and Use rearming:** Completion and cancellation refresh actions, synchronize HUD mining mode and restore contextual Use visibility. Mining admission follows an engaged Switchback lease rather than merely a preview.
+- **Real Switchback regression:** The new `prismaSwitchback` scenario performs a paid step and preserves the legacy fixture's exact canonical paid-save journal assertion. It holds aim for 24 ticks after the observed transition, then releases/reacquires and requires actual mining of `placedStone`. It runs separately after the original PRISMA evidence/save copy, clearing only the verified disposable preview package; standard-package saves remain protected.
+- **Timing and accessibility assertions:** Held-input fences start after actual Mine-mode admission or the completed camp transition. Tool is selected by content description rather than label text. Reset retains dynamic hints immediately, and focus/reset checks no longer depend on a helper refresh masking stale descriptions.
+- **Admitted CLEAR_NIGHT:** Music remains on PRISMA NIGHT even when raw depth enters a cave; cave ambience changes independently. The regression failed before the fix, then the full 19-task core graph passed. App/instrumentation app and instrumentation source compilation passed at this checkpoint.
+- **Audio-routing attempt:** The emulator wrapper explicitly passes the existing `PULSE_SERVER`, selects `-audio pa` and records host-audio diagnostics. Shell syntax passed; audible routing is unverified. No authentication relaxation, TCP exposure, cookie access or license acceptance is introduced.
+
+The admitted-cue native test observes current-key/playing state through the actual MediaPlayer owner. It checks callback wiring, not real shelter/clock admission or audibility.
 
 ## Protected Genesis workflows
 
@@ -72,18 +87,36 @@ Git blob IDs match exactly between Genesis and the pushed head for all eight fil
 | Integrated evidence | Result and scope |
 |---|---|
 | Full core task graph | **PASS** — all 19 actionable tasks executed through `:core:check` using a core-only external settings harness pointing at the unchanged integrated core project. Includes LivingWorld, region/cave witnesses, ore visibility, collision, save/import/export, Workshop, pinned Genesis audio and PRISMA checks. |
-| App and instrumentation Kotlin sources | **PASS** — both source modules compiled against cached Android 15/API35-compatible classes and AndroidX jars, with generated `R`/`BuildConfig` stubs. Compiler logs contain no diagnostics. This is source compilation, not APK packaging or device execution. |
+| App and instrumentation Kotlin sources through `2571d2b` | **PASS** — both source modules compiled against cached Android 15/API35-compatible classes and AndroidX jars, with generated `R`/`BuildConfig` stubs. Compiler logs contain no diagnostics. This is source compilation, not APK packaging or device execution. |
 | Python tools tests | **PASS** — all 32 integrated tests, including strict Genesis manifest/component validation and the PRISMA launcher-fixture correction. |
-| Hosted CI at reconciliation `3d12e36` | **PASS** — APK/lint/test APK and compact/wide traces in [run 49980585397](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/49980585397). The subsequent corrections need a new run. |
-| Subsequent corrected native/device, performance and audible output | New native run pending; physical-device and audible-output qualification unavailable. |
+| Hosted CI at reconciliation `3d12e36` | **PASS** — APK/lint/test APK and compact/wide traces in [run 49980585397](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/49980585397). Genuine live HWUI and silent host PCM captures belong to this checkpoint. |
+| Hosted CI at `2571d2ba1f075b20014e9a17480953ebcaceddf9` | **ALL PASS** — APK, lint, test APK and compact/wide native traces in [run 49981737886](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/49981737886). Later review follow-ups are outside this run's scope. |
+| Current uncommitted review candidate | Full 19-task core graph **PASS**, including the new CLEAR_NIGHT regression. App/instrumentation source compiler running. No new native result for the Switchback, timing, selector, reset-hint, CLEAR_NIGHT or audio-routing changes. |
+| Independent PR #66 | All 34 Python tests passed. Head `e2271e5bba9d805a2419fda3ad8e36a5f8e8dd4b` includes real `3d12e36` compact/wide raw framestats, SHA-verified basename JSON and `docs/FRAME_EVIDENCE_WORKED_EXAMPLE.md`; no game/runtime dependency. |
+| Physical-device and audible output | Unqualified. Both actual `3d12e36` host PCM captures contain only zero samples; the new audio-routing attempt remains unverified. |
 
-Local validation records are `genesis-core-followup-check.log`, `genesis-source-followup-check.log` and `genesis-source-check/`, alongside this record. The source artifacts are `genesis-source-check/app.jar` and `genesis-source-check/test.jar`. These are recorded results; this document review did not rerun builds or tests.
+Earlier local validation records are `genesis-core-followup-check.log`, `genesis-source-followup-check.log` and `genesis-source-check/`, alongside this record. The source artifacts are `genesis-source-check/app.jar` and `genesis-source-check/test.jar`. Evidence under `/home/ubuntu/prisma-evidence/` includes `prisma-review-source-final.log` for the `2571d2b` source pass and `prisma-clear-night-full-core.log` for the current CLEAR_NIGHT core pass. These are recorded results; this document review did not rerun builds or tests.
 
-The added stress test measures offscreen software-Canvas CPU submission time and process native heap, not display frame time or GPU duration. Qualification still requires revised compact/wide traces, valid live HWUI rows, sustained physical-device and thermal runs, actual headset/Bluetooth disconnect listening, mixed-stream audio checks and accessibility transitions. An integrated intermediate APK/runtime pass exists at `3d12e36`; it does not qualify the later review corrections. No sustained-FPS or audible-output success is claimed.
+### Genuine live HWUI and audio at `3d12e36`
+
+Live captures came from the Android 15 x86_64 SwiftShader emulator in run 49980585397, not a physical Tensor device. Compact was 540×1200 at density 210; wide was 1000×820 at density 160. The isolated debug APK was 3,200,848 bytes, SHA-256 `fa658618280e29bb3a62aa8ecbddae0e4d14d35bd7e5063590431cb10ae75f97`. Both standard-package before/after saves remained byte-identical at 74 bytes.
+
+| Live HWUI trace | Candidate rows | Accepted / rejected | p50 (ms) | p95 (ms) | p99 (ms) |
+|---|---:|---:|---:|---:|---:|
+| Compact | 120 | 117 / 3 | 175.763594 | 306.511177 | 342.826880 |
+| Wide | 120 | 116 / 4 | 164.192612 | 220.046100 | 280.458266 |
+
+Rejections were backward-timestamp rows; no duplicate or structural-row issues were found. Every accepted interval exceeds the analytical 60-Hz budget. These intervals are not presented FPS or GPU durations, and there is no comparable matched-scene baseline. Recent bounded gameplay/settings history was retained rather than a controlled benchmark reset. The analyzer leaves 1% low FPS null by design.
+
+The separate 96×80 all-solid stress test measures offscreen software-Canvas CPU submission time and process native heap, not display frame time or GPU duration. The wide trace observed at most two bitmap builds and 3,538,944 tracked cache bytes. Its process native heap reached 57,242,512 bytes. Post-warm CPU wall p50/p95/p99 were 12.784981/57.122080/127.120802 ms; these are not display or GPU measurements.
+
+Compact host audio contained 1,250,219 stereo frames at 44,100 Hz; wide contained 1,102,484 frames. Both captures have peak 0 and RMS 0, independently confirmed as all-zero PCM. The Pulse sink was suspended with no inputs, and the emulator reported `pulseaudio: Failed to initialize PA context`. MediaPlayer current state and AudioFlinger activity do not establish audibility. Explicit `PULSE_SERVER` plus `-audio pa` is a pending, unverified routing attempt.
+
+Qualification still requires the current pending candidate's compact/wide and real Switchback traces, sustained physical-device and thermal runs, actual headset/Bluetooth disconnect listening, mixed-stream audio checks and accessibility transitions. Valid live HWUI rows now exist for `3d12e36`; later review corrections are not covered by either earlier run. No sustained-FPS or audible-output success is claimed. Continue native route C; Unity remains blocked without a licensed Editor/Android module and physical-device qualification. No Unity build or activation was performed or authorized.
 
 ## Review relative to Genesis
 
-Run these read-only commands from the repository root. The two-endpoint diff isolates the candidate’s changes relative to the selected Genesis baseline rather than comparing against older main:
+Run these read-only commands from the repository root to review the original reconciliation checkpoint. The two-endpoint diff isolates its changes relative to the selected Genesis baseline rather than comparing against older main. The later native-qualified checkpoint is `2571d2ba1f075b20014e9a17480953ebcaceddf9`; current uncommitted corrections remain a pending candidate, not a new qualified source head:
 
 ```sh
 GENESIS=e675c789413b652d4f16a1c7d3c0bec114a38472

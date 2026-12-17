@@ -1,83 +1,67 @@
-# Prisma audio
+# Prisma native audio
 
-`GlassSound` is the sole native playback authority. It owns six bounded `SoundPool` effect voices and two streaming layers: music and ambience. Each layer owns at most two `MediaPlayer` instances, including asynchronous preparation. Music never enters `SoundPool`.
+`GlassSound` is the sole native playback/focus authority. It owns six bounded SoundPool effect voices and separate music/ambience streaming layers. Each layer owns at most two MediaPlayer instances, including asynchronous preparation. Music never enters SoundPool.
 
-All material is original deterministic synthesis, generated offline into the private app cache. There are no downloaded samples, paid services, network permissions, recordings, or third-party audio licenses. Existing STONE/LUMEN/PLACE/ECHO/ARCH ordinals and waveforms remain unchanged. Existing Moonwake enum, selection, gains, four-second compositions, and PCM remain unchanged.
+All material is original deterministic synthesis, generated offline into the private app cache. There are no downloaded samples, paid services, network permissions or third-party recordings. Genesis’s pinned compatibility waveforms and Moonwake PCM remain unchanged; its exact CRAFT waveform wins the overlapping cue definition. Original project source and synthesis remain under the repository’s Apache-2.0 license.
 
-## Activity integration
+## Activity ownership and settings
 
-Construct one `GlassSound(this)` on the main thread. Keep existing `resume()` in `onResume`, `pause()` in `onPause`, and `close()` in `onDestroy`. `pause()` immediately stops effects, releases streams, and abandons focus. Route monitoring stays registered for this owner's lifetime, including while paused, and unregisters on `close()`. No service, wake lock, or background playback is used.
-
-The settings API matches integer `SeekBar` percentages:
+Construct one `GlassSound(this)` on main. Use `resume()` in `onResume`, `pause()` in `onPause`, and `close()` in `onDestroy`. Pause stops effects, releases stream voices and abandons focus. Route observation stays registered through pause and unregisters on close. No service, wake lock or background playback is added.
 
 ```kotlin
-val initial: AudioSettings = glass.readSettings()
-glass.updateSettings(initial.copy(master = 80, music = 70, ambience = 60, sfx = 85))
+val initial = glass.readSettings()
+glass.updateSettings(initial.copy(master=80, music=70, ambience=60, sfx=85))
 glass.setVolume(AudioChannel.MUSIC, 50)
-// Global legacy enable button remains compatible:
-val enabled: Boolean = glass.toggle()
+val enabled = glass.toggle()
 ```
 
-`AudioSettings` fields are `enabled: Boolean` and `master/music/ambience/sfx: Int` (0–100). Inputs clamp to this range. Each channel multiplies master; muting music does not mute ambience or effects. The private `vesper_audio` preferences store `cues_enabled` and integer `master`, `music`, `ambience`, `sfx`. New installs default enabled with 80/70/60/85. An existing explicit `cues_enabled=false` stays false. Updates persist immediately through `SharedPreferences.apply()` and adjust native gains without reloading the world.
+`AudioSettings` contains an enable flag and integer Master/Music/Ambience/SFX percentages. Values clamp to 0–100 and channel gains multiply Master. The private `vesper_audio` preferences retain legacy `cues_enabled`. New installs default enabled at 80/70/60/85; an explicitly saved false remains false. Updates persist immediately and ramp native gain without reloading the world.
 
-Send environment changes, including the initial environment after creating the field:
+## Worker admission reaches the mixer
+
+The real Field worker computes `Moonwake.atColumn(...)`, including rain shelter, then passes it through Genesis `ShelterScoreStability`. It captures that admitted enum with the environment callback. The audio/UI thread must not recompute admission from instantaneous weather or depth.
 
 ```kotlin
-// day is normalized 0..<1. Cave takes priority over outdoor weather.
-glass.environment(day, weather, underground, biome)
-// Signature: environment(day: Double, weather: Weather,
-//                        underground: Boolean = false, biome: Biome? = null)
-// Alternative for a directly selected scene:
-glass.setEnvironment(AudioEnvironment.from(day, weather, underground))
+// Capture on the world lane; dispatch immutable values to the single native owner.
+post { glass.environment(day, weather, underground, biome, admittedCue) }
+// environment(Double, Weather, Boolean=false, Biome?=null, Moonwake?=null)
 ```
 
-Replace the old `Moonwake.from`/`lastScore` dispatch with the environment dispatch, or retain `score(Moonwake)` for the exact old music only. Do not drive both APIs in alternating callbacks: the most recent one owns the desired scene. Biome is accepted for caller compatibility but currently does not alter the score. CLEAR weather selects day or night; RAIN selects an original weather score. Underground selects cave music and ambience. An invalid day value selects silence. Environment calls are idempotent and can safely be sent whenever the scene changes.
+`AudioEnvironment` is immutable. Effective-environment dedup includes special admitted cues, so First Color dawn cannot be discarded merely because the coarse day theme stayed unchanged. `AudioMusic` describes one music key, gain and PCM encoder shared by selection and the native stream target.
 
-All public calls must run on main. Game-thread events should use the existing `post { ... }` pattern. A cue that is not yet loaded is skipped, never queued for later replay.
+| Admitted cue | Music | Ambience |
+|---|---|---|
+| FIRST_COLOR | Exact original Moonwake dawn PCM/gain | Field or cave, according to depth |
+| UNDER_STONE | Exact original sheltered-rain PCM/gain | Cave |
+| VITRIAL_HUSH | Exact original Steppe night PCM/gain | Night |
+| RAIN | Original PRISMA rain, incorporating the Moonwake rain bed | Rain |
+| CLEAR_NIGHT | Original PRISMA night, incorporating the Moonwake clear-night bed, regardless of depth | Night above ground; cave underground |
+| QUIET | Original PRISMA day or cave music according to depth | Matching field or cave ambience |
 
-## Action cues
+An admitted clear-night cue never switches the music to an unrelated cave score solely because raw depth changed. Music and ambience are tested independently. Stabilized roof/open-rain admissions take precedence over raw depth flicker.
 
-The first five enum values are retained in order. Appended values are EARTH, MOSS, STEP, JUMP, LAND, CRAFT, UI, UI_BACK, CREATURE, ATTACK, HIT, GUARD, DEFEAT.
+Four-argument callers without an admission retain the original PRISMA context API: underground takes priority, then rain, then day/night. Invalid phase selects silence. `score(Moonwake)` remains a compatible exact-original music API. Do not alternate legacy and environment dispatches; the most recent call owns the desired scene. Biome is accepted for compatibility; its admitted VITRIAL_HUSH carries the original distinct score, not a newly composed biome catalog.
 
-| Confirmed gameplay event | API |
-| --- | --- |
-| Successful material mining | `glass.mine(tile)` or `play(EARTH/MOSS/STONE/LUMEN)` |
-| Step while grounded and moving | `play(STEP)`; caller sets cadence, native minimum is 110 ms |
-| Accepted jump, touchdown | `play(JUMP)`, `play(LAND)` |
-| Successful crafting | `play(CRAFT)` |
-| Confirm/open UI; back/close | `play(UI)`, `play(UI_BACK)` |
-| Placement | Existing `play(PLACE)` |
-| Creature proximity or vocalization | `play(CREATURE)` on a discrete event, not every update |
-| Accepted attack, damage taken, successful guard | `play(ATTACK)`, `play(HIT)`, `play(GUARD)` |
-| Defeat | `play(DEFEAT)` |
-| Existing echo/chamber reveal | Existing `echo(tone)` / `play(ARCH)` |
+## Confirmed events and bounded streams
 
-The optional `event(AudioEvent)` wrapper maps FOOTSTEP, JUMP, LAND, CRAFT, UI_CONFIRM, UI_BACK, CREATURE, ATTACK, HURT, GUARD, DEFEAT and PLACE to those cues. The native effect cap is six. Other repeats are limited to 45 ms, with 70 ms for UI. Older live effects are stopped when the cap is reached. SFX are never resumed after a focus interruption.
+Gameplay sends effects on confirmed jump/land/footstep, material mining, placement, crafting, UI, creature and Guard/encounter edges. `glass.mine(tile)` chooses the material cue. `event(AudioEvent)` is an optional mapping wrapper. Footsteps have a native 110-ms minimum; UI 70 ms; other effects 45 ms. Effects not yet loaded are skipped, never replayed later. Old effect handles are stopped at the six-voice bound.
 
-## Streams and interruptions
+PRISMA music phrases last sixteen seconds and ambience beds eight seconds. Original Moonwake phrases remain four seconds. Incoming/outgoing streams crossfade over roughly 800 ms; channel gains ramp over roughly 250 ms. Rapid scene changes invalidate stale preparation callbacks and release superseded voices. Platform WAV loops are not guaranteed sample-gapless on every decoder.
 
-Original music phrases last sixteen seconds and ambience beds eight seconds. The old Moonwake API streams its exact four-second WAV. Incoming and outgoing streams crossfade over roughly 800 ms. Channel changes ramp over roughly 250 ms. Rapid scene changes cancel stale preparation callbacks and release superseded voices.
+## Focus and route consent
 
-The authority requests game audio focus only while foreground and enabled. A transient loss pauses streams at their playback position and stops effects. Focus gain resumes only while foreground. Duck requests reduce every active channel to 25%; gain restores the selected channel levels. Permanent loss prevents automatic reacquisition until a new foreground session or explicit `resumeAudio()`.
+Focus is requested only while foreground and enabled. Transient loss pauses streams at position and stops effects; foreground gain may resume them. Duck reduces active channels to 25%. Permanent loss prevents automatic focus reacquisition until a new foreground session or explicit resume action.
 
-`ACTION_AUDIO_BECOMING_NOISY` stops playback and latches the route gate. Removal of a wired, Bluetooth, BLE, or USB private output conservatively applies the same block, even while the Activity is paused. Both disconnect-then-pause and pause-then-disconnect remain blocked after lifecycle `resume()`. Focus gain, focus abandonment, volume changes, and toggling enabled never acknowledge that latch. Adding another output does not acknowledge it either.
+`ACTION_AUDIO_BECOMING_NOISY`, or removal of a wired/Bluetooth/BLE/USB private output, stops playback and latches the route gate even while paused. Pause/resume, stale focus gain, focus abandonment, volume changes, enable toggles and adding another output do not acknowledge the latch.
 
-Only the explicit **Resume audio output** user action should call `resumeAudio()`. This acknowledges the route only while foreground, then allows normal focus acquisition if settings and the desired scene permit playback. A background acknowledgement is ignored. The policy gates app playback; it neither selects a physical output nor proves that a device speaker stayed silent. Receiver and device callbacks register at construction, retry registration on resume if needed, and unregister only on close.
+Only explicit foreground **Resume audio output** calls `resumeAudio()`. Background acknowledgement is ignored. This grants app playback consent, not selection of a physical output. Native instrumentation calls the actual internal `onPrivateOutputRemoved()` handler in both lifecycle orders. It checks the persistent block and explicit acknowledgement; it does not emulate physical Android route callback delivery or prove speaker silence.
 
-## Checks and remaining device validation
+## Tests and observed output
 
-`PrismaAudioChecks.run()` is a standalone core check object for the parent to wire into the shared check entry point. It verifies new-install/legacy-disabled preference policy, channel isolation, focus and noisy-route gates, ramp bounds, scene precedence, deterministic PCM, headers, loop endpoints, DC/peak bounds, appended ordinal compatibility, and the existing `checkAudio()` / `checkMoonwake()` contracts. Its top-level main is `com.shamelessabyss.vesperwake.core.PrismaAudioChecksKt`.
+The full integrated core check runs `PrismaAudioChecks` with existing Moonwake/Genesis PCM pins. Regressions cover settings isolation, legacy mute, focus/routes, ramp bounds, voice policy, deterministic PCM and admitted stream key/gain/encoder contracts. They test dawn transitions within the same coarse day theme, exact 24-tick rain/roof admission, duplicate ticks and clear-night music/ambience separation under depth flicker.
 
-The route regressions cover disconnect → pause → resume and pause → disconnect → resume. Each verifies that abandonment, stale focus gain, a background acknowledgement, and repeated lifecycle transitions preserve the block. Only a foreground explicit acknowledgement permits a fresh focus request; playback still requires focus gain.
+Hosted checkpoint `2571d2b` passed APK/lint/test-APK and both compact/wide native traces in [run 49981737886](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/49981737886). Its injected admitted-cue callback test waits for the existing MediaPlayer’s current key and `playing=true`, not just a requested target. It is a callback/preparation/player-state check, not actual shelter traversal or listening proof. Later review refinements require their own native cycle.
 
-For native instrumentation without physical headphones, `GlassSound.onPrivateOutputRemoved()` is an internal main-thread entry point used by the real removal callback. A test can invoke it before or after `pause()`, call lifecycle `resume()`, and assert `diagnostics()` still reports `route blocked: true`. Change volume and toggle enabled off/on; the block must remain. Invoke `resumeAudio()` explicitly and assert the flag clears, then close the owner. This exercises the native event handler and policy wiring, not Android callback delivery, a physical disconnect, speaker silence, or audible playback. Registration delivery and actual output still need the device checks below.
+Intermediate `3d12e36` host monitor PCM was entirely silent. The emulator log reports `Failed to initialize PA context`. The next disposable runner explicitly shares the host PulseAudio server and selects the PA backend; that routing attempt is not an audible-output result. It neither exposes TCP audio nor relaxes authentication. PulseAudio’s documented [PULSE_SERVER override](https://manpages.ubuntu.com/manpages/noble/man5/pulse-client.conf.5.html) and the emulator’s captured `-help-audio` define the setup.
 
-Native Android compilation and core test outcomes are reported with the PR task. These checks do not prove audible device behavior. Physical-device listening is still needed for balance, seam quality, platform WAV loop gaps, Bluetooth/headphone route changes, focus interruptions, lifecycle pause/resume, and slider persistence. `MediaPlayer` looping is not guaranteed sample-gapless on every Android decoder. The melodies are deliberately short procedural phrases, not a studio soundtrack. The current world weather enum has CLEAR and RAIN; there is no invented snow/storm event. Gameplay cues require the parent-owned Activity wiring described above.
-
-### Implementation validation
-
-The route-latch review passed an isolated Kotlin 2.1.21 compile of the changed `AudioSettings.kt` and `PrismaAudioChecks.kt`, followed by `PrismaAudioChecksKt`. This used existing core main/test classes with test friend-path access. Both lifecycle event orderings and the existing PCM checks passed. No Gradle task, native instrumentation, or device listening was run for this scoped review; the merged Android build remains the parent's validation step.
-
-The standalone `PrismaAudioChecksKt` run passed, including all eighteen distinct effects and the existing Moonwake checks. `:core:checkSandbox` also passed the existing sandbox regression suite. `GlassSound.kt` compiled with Kotlin 2.1.21 against the real Android 15 API jar supplied by the parent, after correcting nullable `AudioManager` registration. The full `:app:compileDebugKotlin` task was blocked by an unconfigured SDK location at this stage, so this is an API/source compile result rather than a packaged Android build. No emulator or physical-device audible verification was performed.
-
-Four original sixteen-second WAV listening samples were generated outside the repository under `/home/ubuntu/prisma-evidence/audio/`: `prisma-day.wav`, `prisma-night.wav`, `prisma-cave.wav`, and `prisma-rain.wav`. These are the same synthesized music PCM used by the authority; they are not bundled APK assets.
+Physical listening is still required for balance, decoder loop seams, headset/Bluetooth disconnection, notification/call focus, clipping, latency and underruns. No physical Tensor, speaker-silence or audible-handset claim is made. Generated listening examples outside the APK are original synthesis samples, not device recordings.

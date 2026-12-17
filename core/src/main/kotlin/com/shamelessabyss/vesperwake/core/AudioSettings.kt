@@ -82,6 +82,7 @@ data class AudioEnvironment(val music: PrismaTheme, val ambience: PrismaAmbience
          * With one, rain/roof and clear-night biome transitions belong to the worker's gate:
          * never re-derive them from instantaneous depth, weather, or biome on the audio thread.
          * PRISMA night/rain already contain their Moonwake beds; the other phrases stream intact.
+         * Admitted CLEAR_NIGHT keeps its NIGHT music bed; only ambience follows raw depth.
          */
         fun from(phase: Double, weather: Weather, underground: Boolean = false,
             admittedCue: Moonwake? = null): AudioEnvironment {
@@ -94,7 +95,8 @@ data class AudioEnvironment(val music: PrismaTheme, val ambience: PrismaAmbience
                 Moonwake.FIRST_COLOR -> AudioEnvironment(PrismaTheme.SILENT,
                     if (underground) PrismaAmbience.CAVE else PrismaAmbience.FIELD, admittedCue)
                 Moonwake.VITRIAL_HUSH -> AudioEnvironment(PrismaTheme.SILENT, PrismaAmbience.NIGHT, admittedCue)
-                Moonwake.CLEAR_NIGHT -> if (underground) cave else AudioEnvironment(PrismaTheme.NIGHT, PrismaAmbience.NIGHT)
+                Moonwake.CLEAR_NIGHT -> AudioEnvironment(PrismaTheme.NIGHT,
+                    if (underground) PrismaAmbience.CAVE else PrismaAmbience.NIGHT)
                 Moonwake.QUIET -> if (underground) cave else day
                 null -> when {
                     underground -> cave

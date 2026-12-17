@@ -13,6 +13,7 @@ object PrismaAudioChecks {
         noisyRouteLifecycle()
         environment()
         admittedScores()
+        clearNightDepth()
         stabilizedScores()
         synthesis()
         println("Prisma audio: settings migration, channel isolation, focus/route lifecycle latch, admitted Genesis stream selection, bounded original PCM OK")
@@ -133,6 +134,9 @@ object PrismaAudioChecks {
             check(stream.encode().size == 44 + MoonwakeSynthesis.FRAMES * 2)
         }
         check(dawn.ambience == PrismaAmbience.FIELD)
+        val undergroundDawn = AudioEnvironment.from(.08, Weather.CLEAR, underground = true,
+            admittedCue = Moonwake.FIRST_COLOR)
+        check(undergroundDawn.musicStream == dawn.musicStream && undergroundDawn.ambience == PrismaAmbience.CAVE)
         val sheltered = AudioEnvironment.from(.8, Weather.RAIN, admittedCue = Moonwake.UNDER_STONE)
         check(sheltered.ambience == PrismaAmbience.CAVE)
         check(sheltered.music != PrismaTheme.RAIN)
@@ -153,6 +157,30 @@ object PrismaAudioChecks {
         }
         check(runCatching { AudioMusic.Prisma(PrismaTheme.SILENT) }.isFailure)
         check(runCatching { AudioMusic.MoonwakeScore(Moonwake.QUIET) }.isFailure)
+    }
+
+    private fun clearNightDepth() {
+        val expected = AudioMusic.Prisma(PrismaTheme.NIGHT)
+        val expectedPcm = expected.encode()
+        for (phase in listOf(.08, .3, .8, .95)) {
+            for (weather in Weather.entries) {
+                val surface = AudioEnvironment.from(phase, weather, admittedCue = Moonwake.CLEAR_NIGHT)
+                val underground = AudioEnvironment.from(phase, weather, underground = true,
+                    admittedCue = Moonwake.CLEAR_NIGHT)
+                // Depth can change ambience, never replace the admitted CLEAR_NIGHT music bed.
+                check(surface.music == PrismaTheme.NIGHT && underground.music == PrismaTheme.NIGHT)
+                check(surface.musicStream == underground.musicStream && surface.musicStream == expected)
+                check(surface.ambience == PrismaAmbience.NIGHT)
+                check(underground.ambience == PrismaAmbience.CAVE && underground.ambience != surface.ambience)
+                val stream = checkNotNull(underground.musicStream)
+                check(stream.key == "music-NIGHT" && stream.gain == PrismaTheme.NIGHT.gain)
+                check(stream.encode().contentEquals(expectedPcm))
+            }
+        }
+        // The raw, unadmitted context API still gives caves priority on both channels.
+        val raw = AudioEnvironment.from(.8, Weather.CLEAR, underground = true)
+        check(raw.musicStream == AudioMusic.Prisma(PrismaTheme.CAVE) && raw.ambience == PrismaAmbience.CAVE)
+        println("ADMITTED_CLEAR_NIGHT_DEPTH_PASS same NIGHT key/gain/PCM, NIGHT/CAVE ambience, raw cave priority intact")
     }
 
     private fun stabilizedScores() {
@@ -177,8 +205,10 @@ object PrismaAudioChecks {
         check(observed(49, Moonwake.CLEAR_NIGHT).musicStream == AudioMusic.Prisma(PrismaTheme.NIGHT))
         for (tick in 50L..72L) {
             val admitted = gate.observe(tick, Moonwake.VITRIAL_HUSH)
-            check(AudioEnvironment.from(.8, Weather.CLEAR, admittedCue = admitted).musicStream ==
-                AudioMusic.Prisma(PrismaTheme.NIGHT))
+            val underground = tick % 2L == 0L
+            val environment = AudioEnvironment.from(.8, Weather.CLEAR, underground, admitted)
+            check(environment.musicStream == AudioMusic.Prisma(PrismaTheme.NIGHT))
+            check(environment.ambience == if (underground) PrismaAmbience.CAVE else PrismaAmbience.NIGHT)
         }
         val admitted = gate.observe(73, Moonwake.VITRIAL_HUSH)
         check(AudioEnvironment.from(.8, Weather.CLEAR, admittedCue = admitted).musicStream ==

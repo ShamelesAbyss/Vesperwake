@@ -77,6 +77,18 @@ printf 'Standard and Prisma installed together; standard save byte-identical.\n'
 adb shell pm path "$ns" >> evidence/prisma-coexistence.txt
 adb shell pm path "$pkg" >> evidence/prisma-coexistence.txt
 adb exec-out run-as "$pkg" cat files/vesperwake-world-v1.bin > evidence/prisma-save.bin
+# The initial package guard and qemu opt-in above establish ownership of this
+# disposable preview. Preserve its primary evidence before this separate fixture.
+adb shell am force-stop "$pkg"
+adb shell pm clear "$pkg" | grep -q Success
+timeout 200s adb shell am instrument -w -r -e scenario prismaSwitchback -e geometry "${VESPER_TEST_GEOMETRY:-compact}" "$pkg.test/$ns.GenesisSmoke" | tee evidence/prisma-switchback-instrumentation.txt
+grep -q PRISMA_SWITCHBACK_NATIVE_SMOKE_PASS evidence/prisma-switchback-instrumentation.txt
+grep -q 'INSTRUMENTATION_CODE: -1' evidence/prisma-switchback-instrumentation.txt
+for name in canonical.bin mined.bin runtime.txt held.png reacquired.png; do
+  adb exec-out run-as "$pkg" cat "files/prisma-switchback-$name" > "evidence/prisma-switchback-$name"
+done
+adb exec-out run-as "$ns" cat files/vesperwake-world-v1.bin > evidence/standard-after-switchback.bin
+cmp evidence/standard-before.bin evidence/standard-after-switchback.bin
 python3 - <<'PY'
 from pathlib import Path
 import json, math, struct, wave

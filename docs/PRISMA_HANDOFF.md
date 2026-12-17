@@ -17,10 +17,12 @@ Prepared by Manus AI, 17 December 2026 UTC.
 | Live diagnostics and license-refusing emulator provisioning | `ad722f7aeee6d9e819cffebfda0a5aca3f1fbe6e` |
 | Ashlan baseline used for reconciliation | `e675c789413b652d4f16a1c7d3c0bec114a38472`, Genesis #64 |
 | Original 11-conflict reconciliation | `73d9675` |
-| Pushed reconciliation + latest corrections | `3d12e36`, PR #65 |
-| Independent analyzer head | `e433d50`, PR #66 |
+| Pushed reconciliation checkpoint | `3d12e36999a7abdb60ab6ba6ec08bfe99404bb1d`, PR #65 |
+| Latest native-qualified review checkpoint | `2571d2ba1f075b20014e9a17480953ebcaceddf9`, PR #65; [run 49981737886](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/49981737886) |
+| Current review corrections | Uncommitted pending candidate; no new source SHA or native qualification assigned |
+| Independent analyzer head | `e2271e5bba9d805a2419fda3ad8e36a5f8e8dd4b`, PR #66 |
 
-Conflict reconciliation was pushed as `3d12e36999a7abdb60ab6ba6ec08bfe99404bb1d`; subsequent review corrections are recorded on PR #65. The repository had no published release or tag when inspected. Main remained at the qualified starting SHA during the reconciliation. Ashlan owns integration, official qualification, production signing and release. No credentials were read or used; no official workflow was dispatched. The contribution branch incorporates Ashlan’s baseline only to resolve the owner-requested conflicts. This is not approval to merge the combined branch into main.
+Conflict reconciliation was pushed as `3d12e36999a7abdb60ab6ba6ec08bfe99404bb1d`; review corrections through `2571d2ba1f075b20014e9a17480953ebcaceddf9` passed hosted APK/lint/test-APK and compact/wide traces. Later review corrections remain an current review candidate and are not covered by that run. The repository had no published release or tag when inspected. Main remained at the qualified starting SHA during the reconciliation. Ashlan owns integration, official qualification, production signing and release. No credentials were read or used; no official workflow was dispatched. The contribution branch incorporates Ashlan’s baseline only to resolve the owner-requested conflicts. This is not approval to merge the combined branch into main.
 
 The controlling owner directive and Ashlan’s GitHub review govern this contribution. No separately named PRISMA contribution-protocol file was present in the inspected remote Markdown/text trees. Genesis’s production workflow files are inherited unchanged, not redesigned by PRISMA.
 
@@ -53,7 +55,7 @@ New-player defaults enable deliberate left-stick jumping and right-stick automat
 
 Automatic mining requires a Mine-mode aim stick outside both the configured dead zone and a 0.35 radial threshold. Entering Mine, returning from a camp interaction, or enabling automatic mining under an already-deflected aim is fenced. Mutation, progress/target feedback and refusal accessibility consume the same authorized request; the previous integrated consumer bypass was removed. Controllers retain explicit trigger/Use admission. Returning to neutral or releasing and replanting the aim thumb rearms it. Manual Use remains an explicit opt-out. Stored `auto_mine=false` stays false; unrelated settings do not reset it.
 
-Build mode never automatically spends inventory. Aim supplies a preview; Use remains deliberate. Camp and Switchback contexts reveal Use. Canceling those contexts synchronizes visibility and spoken hints. Spoken instructions describe the current manual/automatic settings and use the existing touch-room helper so low-dock warnings survive profile changes and focus callbacks.
+Build mode never automatically spends inventory. Aim supplies a preview; Use remains deliberate. Camp and Switchback contexts reveal Use. Spoken instructions describe the current manual/automatic settings and use the existing touch-room helper so low-dock warnings survive profile changes and focus callbacks. The pending review candidate refreshes mining/HUD mode and Use visibility after Switchback completion or cancellation. It also removes the generic description overwrite so reset immediately retains dynamic hints. These follow-ups are not yet native-qualified.
 
 The permanent eight-button wall is replaced with a compact equipment row, quick Guard and top-level Craft, Survey and Pause access. Pause contains controls, audio and diagnostics. The reconciliation retains Genesis’s Tool hold-build accessibility action. Guard and the Bell encounter are retained rather than replaced with invented combat. No new weapon inventory, ammunition or magic system is claimed.
 
@@ -71,11 +73,13 @@ Existing creature presentation is retained, with some vector silhouettes still p
 
 `GlassSound` is the only native focus/playback authority. Short effects use a bounded SoundPool. Music and ambience use separate MediaPlayer streaming layers, each with at most two voices including preparation. Original day, night, cave and rain scores are generated offline into private cache files. Independent persisted Master, Music, Ambience and SFX controls apply gain ramps; scene changes crossfade. The world worker’s admitted Moonwake cue is forwarded into the adaptive mixer. FIRST_COLOR, UNDER_STONE and VITRIAL_HUSH retain exact original PCM; compatible rain/night retain PRISMA beds. Raw context is used only by callers without an admission. Biome is accepted by the environment API but does not yet select a separate composition.
 
+The pending review candidate keeps admitted CLEAR_NIGHT music on the PRISMA NIGHT stream even when raw depth enters a cave. Cave ambience changes independently. Its new regression reproduced the failure before the fix, then passed the full 19-task core graph. Native callback and audible-output qualification for this correction remain pending.
+
 New-player defaults are enabled at comfortable channel percentages. A stored legacy mute is retained. Original Moonwake waveforms remain available; Genesis’s pinned CRAFT waveform wins its overlapping cue during reconciliation. Core regressions pin admitted-cue stream keys, gains and encoded PCM, dawn changes inside the same day theme, and exact 24-tick shelter transitions. The first five compatibility cue ordinals are retained. The original ARCH and Moonwake hashes are pinned by tests.
 
 Private-output removal latches playback off even while the Activity is paused. Background/resume, stale focus gain, volume changes and enable toggles do not clear that latch. Only explicit foreground **Resume audio output** acknowledges it. Route callbacks stay registered through pause and are removed on close. Playback itself remains foreground-gated. Instrumentation injects the actual service handler entry point to exercise lifecycle wiring; this is distinct from a real headset disconnect.
 
-The first compact emulator output capture was silent: PCM peak 0 and RMS 0. The new path records host/emulator routing and media volume to diagnose capture. Source synthesis and a running MediaPlayer are not proof of audible output. Physical headset/Bluetooth routing, device listening, latency, underruns and gapless balance remain unqualified. Details and test boundaries are in [PRISMA_AUDIO.md](PRISMA_AUDIO.md).
+Actual host PCM from both `3d12e36` compact and wide captures is entirely zero: peak 0 and RMS 0. The host Pulse sink was suspended with no inputs, and the emulator reported `pulseaudio: Failed to initialize PA context`. The pending candidate explicitly supplies the existing `PULSE_SERVER`, selects emulator `-audio pa` and records host-audio diagnostics. This routing attempt is unverified. Source synthesis, AudioFlinger activity and MediaPlayer current-key/playing state are not audibility evidence. Physical headset/Bluetooth routing, device listening, latency, underruns and gapless balance remain unqualified. Details and test boundaries are in [PRISMA_AUDIO.md](PRISMA_AUDIO.md).
 
 ## Living World compatibility
 
@@ -115,12 +119,28 @@ The dedicated `prisma-debug.yml` is PR-only and `contents: read`; it has no sign
 | Initial frame-stat dumps | Captured after instrumentation exit: `No process found`, zero valid rows. No performance metrics reported. |
 | Corrected hosted build at `ad722f7` | APK, lint and test-APK build passed. Emulator provisioning failed at the assumed AVD path; explicit disposable path corrected in `3d12e36`. |
 | Hosted integrated `3d12e36` APK/lint/test APK and compact/wide traces | PASS in [run 49980585397](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/49980585397). Subsequent review found an input-consumer bypass not caught by the old timing assertion; passing this run does not qualify the new corrections. |
-| Latest review corrections | Full core passed again (19 tasks) and all 32 Python tests passed. Root app/instrumentation API35 source compile passed; final callback-to-player test and new native traces require hosted qualification. |
+| Hosted review checkpoint `2571d2ba1f075b20014e9a17480953ebcaceddf9` | ALL PASS in [run 49981737886](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/49981737886): APK, lint, test APK and compact/wide native traces. Covers the three authorized-input consumer fixes, touch-room hints and admitted-score callback wiring at that exact SHA. |
+| Local validation through `2571d2b` | Full core passed (19 tasks), all 32 Python tests passed and root app/instrumentation API35 source compilation passed. Source compilation is not APK packaging or device execution. |
+| Current review corrections — current review candidate | Full 19-task core graph passed with the new CLEAR_NIGHT regression. App/instrumentation app and instrumentation source compilation passed at this checkpoint. No new native run qualifies the Switchback, timing, selector, reset-hint, CLEAR_NIGHT or audio-routing follow-ups. |
 | Integrated Python tool tests | All 32 passed, preserving Genesis’s stricter manifest fixture and component validation. |
-| Revised capture implementation | Collects raw HWUI, memory and audio diagnostics while the app is alive. An added 96×80 all-solid Android offscreen Canvas pan records per-redraw build bounds, CPU wall times and process native heap. |
-| Independent frame analyzer | All 34 Python tests passed; Ashlan independently reproduced that result. |
+| Live `3d12e36` evidence | Genuine in-process HWUI rows, memory and audio diagnostics captured while the app was alive. Compact/wide timing results appear below; both host PCM captures are silent. |
+| Revised offscreen capture implementation | A 96×80 all-solid Android offscreen Canvas pan records per-redraw build bounds, CPU wall times and process native heap. |
+| Independent frame analyzer, PR #66 | All 34 Python tests passed; Ashlan independently reproduced that result. Head `e2271e5bba9d805a2419fda3ad8e36a5f8e8dd4b` adds genuine `3d12e36` compact/wide raw captures, SHA-verified basename JSON and `docs/FRAME_EVIDENCE_WORKED_EXAMPLE.md`. It has no game/runtime dependency. |
 
-The all-solid stress capture is explicitly an offscreen software Canvas test. Its wall time is CPU submission cost, not display frame time or GPU duration. Its native heap includes the process and display-list lifetimes; resident cache bytes are a separate counter. Real gameplay HWUI captures require valid rows and exact source/APK metadata before timing statistics are meaningful.
+### Genuine live HWUI evidence at `3d12e36`
+
+These captures belong to [run 49980585397](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/49980585397), not to the later review candidate. The Android 15 x86_64 emulator used SwiftShader, not physical Tensor hardware. Compact was 540×1200 at density 210; wide was 1000×820 at density 160.
+
+| Trace | Candidate rows | Accepted / rejected | p50 (ms) | p95 (ms) | p99 (ms) |
+|---|---:|---:|---:|---:|---:|
+| Compact | 120 | 117 / 3 | 175.763594 | 306.511177 | 342.826880 |
+| Wide | 120 | 116 / 4 | 164.192612 | 220.046100 | 280.458266 |
+
+Rejected rows had backward timestamps; there were no duplicate or structural-row issues. Every accepted row exceeded the analytical 60-Hz budget. These HWUI intervals are not presented FPS or GPU durations, and no comparable matched-scene baseline exists. The capture retained recent bounded gameplay/settings history rather than a controlled benchmark reset. The analyzer leaves 1% low FPS null by design.
+
+The all-solid stress capture is explicitly an offscreen software Canvas test. Its wall time is CPU submission cost, not display frame time or GPU duration. Its native heap includes the process and display-list lifetimes; resident cache bytes are a separate counter. The wide capture observed at most two bitmap builds and 3,538,944 tracked cache bytes. These bounded-allocation results do not establish a display-performance pass.
+
+The `3d12e36` isolated debug APK was 3,200,848 bytes with SHA-256 `fa658618280e29bb3a62aa8ecbddae0e4d14d35bd7e5063590431cb10ae75f97`. Both compact and wide standard-package saves remained byte-identical before/after, at 74 bytes each. PR #66 preserves the real capture and analysis worked example independently of PR #65.
 
 Initial APK provenance: 2,821,659 bytes; SHA-256 `2b7840e3954d7a828f2f21f050d172c0dfbbe77e3626479f64becea88819cc44`. This identifies the first checkpoint only, not a later reconciliation APK. Raw video/screenshots/PCM and package verification JSON belong to [run 49978204499](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/49978204499). The original baseline and new compact screenshots differ in seed/position/lighting and action trace. They support a visual inspection, not a controlled rendering-performance comparison.
 
@@ -144,9 +164,11 @@ PR #66 can be reviewed independently; it does not depend on the game branch. For
 
 Rollback should revert only PRISMA presentation/input/audio deltas relative to the selected Genesis baseline, not revert Ashlan’s gameplay or saves. Audio cache files are disposable private data; settings retain explicit mute. Atlas removal can restore the vector renderer. No tile-ID or world-save migration needs reversing. Never uninstall a valuable official package merely to test the preview.
 
-The new attached test selects Mine with a real second touchscreen pointer while aim is held. It checks unchanged inventory, terrain epoch and mining progress over 24 simulation ticks, then deliberate neutral/re-aim causes terrain change. It repeats the boundary after a camp Use interaction. A real attached callback-order test checks low-dock profile/focus warnings. A separate admitted-cue callback test uses the existing native owner and waits for actual MediaPlayer current-key/playing state; it is not listening proof.
+The attached test qualified at `2571d2b` selects Mine with a real second touchscreen pointer while aim is held. It checks inventory, terrain epoch and mining progress, then checks that deliberate neutral/re-aim causes terrain change. It repeats the boundary after a camp Use interaction. Later review found that timing windows must begin after the observed Mine/camp transition, not before it; the pending candidate moves those anchors accordingly.
 
-Remaining qualification is explicit: these revised compact/wide native traces; valid live HWUI rows; sustained physical Tensor/foldable/hinge and thermal runs; actual headset and Bluetooth disconnect listening; mixed-stream clipping/latency/underruns; camp/Switchback accessibility transitions; and matched-scene frame, startup and memory comparisons. No sustained 60-FPS, physical Tensor optimization or complete game claim is made.
+The pending `prismaSwitchback` scenario performs a real paid Switchback step while preserving the canonical paid-fixture journal assertion. It checks held aim across 24 post-transition simulation ticks, then releases/reacquires aim and requires actual mining of `placedStone`. The pending candidate refreshes mining/HUD mode and Use rearming on completion/cancellation, selects Tool by content description, and checks dynamic reset/focus hints immediately without a helper refresh. The separate admitted-cue callback test observes the existing native owner's MediaPlayer current-key/playing state. It tests wiring, not actual shelter/clock admission or listening. None of these current follow-ups has new native qualification yet.
+
+Remaining qualification is explicit: the pending candidate's compact/wide native traces, including the real Switchback scenario; verification of the audio-routing attempt; sustained physical Tensor/foldable/hinge and thermal runs; actual headset and Bluetooth disconnect listening; mixed-stream clipping/latency/underruns; camp/Switchback accessibility transitions; and matched-scene frame, startup and memory comparisons. Valid live HWUI rows now exist for `3d12e36`, with every accepted interval over the 60-Hz budget. No sustained 60-FPS, physical Tensor optimization or complete game claim is made.
 
 ## References
 
