@@ -12,8 +12,8 @@ or change the proof array. The remaining presentation logic reuses existing
 worker, fence, readback, and surface retirement behavior. Hidden ore remains
 Stone; the current shader intentionally renders both revealed variants alike.
 
-## Controlled Android qualification (pending combined debug packaging)
-- Add a dedicated, mutually exclusive debug lab mode that combines the
+## Controlled Android qualification (hosted run required)
+- The dedicated `-PvesperEidolithStrataLab=true` debug lab combines the
   existing Rust JNI lab and WSI preview. Preserve both standalone modes and
   keep all lab sources/activities/native libraries absent from production.
   Select the lab ABI for both libraries and use a distinct application ID.

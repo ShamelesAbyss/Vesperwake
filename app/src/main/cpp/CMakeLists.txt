@@ -15,3 +15,8 @@ if(VESPER_WSI)
   target_include_directories(vesper_wsi PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../../../../engine/eidolith-ffi/include")
   target_link_libraries(vesper_wsi PRIVATE android vulkan)
 endif()
+
+option(VESPER_EIDOLITH_JNI_LAB "Build the isolated EIDOLITH Android JNI diagnostic" OFF)
+if(VESPER_EIDOLITH_JNI_LAB)
+  add_subdirectory("../../eidolithLab/cpp" "${CMAKE_CURRENT_BINARY_DIR}/eidolith-jni-lab")
+endif()
