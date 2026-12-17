@@ -28,7 +28,8 @@ class EidolithJniLabSmoke : Instrumentation() {
             check((0..3).map { output.get(it).toInt().toChar() }.joinToString("") == "EDF1")
             check((34..39).map { output.get(it).toInt() } == listOf(0, 3, 5, 4, 3, 6))
             check(EidolithJniLab.prepare(input, output.asReadOnlyBuffer()) == EidolithJniLab.BAD_BUFFER)
-            reply.putString("stream", "\nEIDOLITH_ANDROID_JNI_ROUNDTRIP_PASS\n")
+            val seeded = EidolithSeededFrame.verify()
+            reply.putString("stream", "\nEIDOLITH_ANDROID_JNI_ROUNDTRIP_PASS\nEIDOLITH_ANDROID_JNI_SEEDED_FRAME_PASS: $seeded\n")
             finish(Activity.RESULT_OK, reply)
         } catch (failure: Throwable) {
             reply.putString("stream", "\nEIDOLITH_ANDROID_JNI_ROUNDTRIP_FAIL: $failure\n")
