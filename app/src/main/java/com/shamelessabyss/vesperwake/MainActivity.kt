@@ -441,7 +441,7 @@ private data class Frame(val area: Area, val left: Int, val top: Int, val cells:
                          val upgraded: Boolean, val target: Dig?, val progress: Float,
                          val lights: LightField?, val biome: Biome, val warning: StrikeWarning?,
                          val resolve: Int, val exhausted: Boolean, val reaction: EncounterEvent, val survey: SurveyStep,
-                         val pins:List<Trailmark>, val route:TrailRoute?, val surveyLine:SurveyLine?, val camps:List<Dig>,val echo:EchoDiscovery?,val look:Look,val landmark:FieldLandmark?,val moths:List<MirrorMoth>,val strata:StrataSlice?,val twoLights:JournalPage,val mineNotice:String?,val seamFace:Dig?,val bell:BellView?,val grounded:Boolean=false)
+                         val pins:List<Trailmark>, val route:TrailRoute?, val surveyLine:SurveyLine?, val camps:List<Dig>,val echo:EchoDiscovery?,val look:Look,val landmark:FieldLandmark?,val moths:List<MirrorMoth>,val strata:StrataSlice?,val twoLights:JournalPage,val mineNotice:String?,val seamFace:Dig?,val bell:BellView?,val grounded:Boolean=false,val visibility:PrismaVisibilityMask?=null)
 
 private object WorldLane {
     // One ordered lane for every slot. Each Field retains its original slot and store.
@@ -650,6 +650,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val drawTail=drawTimes.percentileMs(95)
         return "Renderer: Android Canvas (accelerated: $isHardwareAccelerated)\n" +
             "Original atlas: ${if(spriteAtlas!=null) "loaded" else "vector fallback"}; terrain bitmap batches: ${terrainSprites?.bitmapDraws ?: 0}\n" +
+            "Terrain bitmap builds this redraw: ${terrainSprites?.bitmapBuilds ?: 0}/2; direct atlas tiles: ${terrainSprites?.directTileDraws ?: 0}\n" +
             "Terrain cache: ${terrainSprites?.cachedChunks ?: 0} chunks; ${terrainSprites?.cachedBytes ?: 0L} bytes (tracked bound 4 MiB)\n" +
             "Display refresh: ${refresh ?: "not reported"} Hz\n" +
             "Thermal status: ${thermal ?: "not reported"}; ${quality.tier.name.lowercase()} cosmetic budget\n" +
@@ -930,6 +931,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         }
         val rasterIndex=if(previous?.cells===raster) previous.index else RasterIndex.build(raster,a.cols,a.rows)
         val lit=caveLight.sample(g,left,top,a.cols,a.rows)
+        val visibility=if(previous!=null && previous.cells===raster && previous.lights===lit) previous.visibility else
+            PrismaVisibilityMask(BooleanArray(raster.size) { i -> (lit?.at(left+i%a.cols,top+i/a.cols) ?: 0)>0 })
         val sx=floor(g.x).toInt(); val sy=floor(g.y).toInt()
         if(surveyTerrain!=g.terrainEpoch || ((surveyX!=sx || surveyY!=sy) && g.clockTicks-surveyTick>=12)) {
             surveyLine=g.surveyLine(sx,sy)
@@ -954,7 +957,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             lastEnvironment=mood; lastAudioBiome=biome; post { score(phase,weather,underground,biome) }
         }
         latest = Frame(a,left,top,raster,rasterIndex,x0,y0,g.x,g.y,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,phase,weather,animals,reach,g.ownsMossboundPick,dig,
-            if(required>0) g.miningProgress.toFloat()/required else 0f,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,g.currentSurveyStep(),trailSnapshot,if(trailSnapshot.isEmpty()) null else trailmarks.route(g),surveyLine,camps,echoMark,camera,landmark,moths,strataWindow.sample(g,left,a.cols),twoLights.page,mineNotice,seamFace,bellBelow.view.takeIf { bellBelow.active || g.clockTicks<bellNoticeUntil },g.isGrounded)
+            if(required>0) g.miningProgress.toFloat()/required else 0f,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,g.currentSurveyStep(),trailSnapshot,if(trailSnapshot.isEmpty()) null else trailmarks.route(g),surveyLine,camps,echoMark,camera,landmark,moths,strataWindow.sample(g,left,a.cols),twoLights.page,mineNotice,seamFace,bellBelow.view.takeIf { bellBelow.active || g.clockTicks<bellNoticeUntil },g.isGrounded,visibility)
     }
     private fun miningCue(tile:Tile)=when(tile) {
         Tile.MOSS -> GlassCue.MOSS; Tile.EARTH -> GlassCue.EARTH
@@ -1111,7 +1114,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         skyline.draw(c,width,height,if(p.biome==Biome.LANTERNFEN) BiomeSkyline.LANTERNFEN else BiomeSkyline.VITRIAL_STEPPE,cx,daylight.toFloat(),p.clockTicks)
         p.strata?.let { strataPainter.draw(c,it,mx+(p.left-cx).toFloat()*u,my-cy.toFloat()*u,u) }
         terrainSprites?.draw(c,p.cells,p.area.cols,p.area.rows,p.left,p.top,
-            mx+(p.left-cx).toFloat()*u,my+(p.top-cy).toFloat()*u,u)
+            mx+(p.left-cx).toFloat()*u,my+(p.top-cy).toFloat()*u,u,visibility=p.visibility)
         for(i in p.cells.indices) {
             val tile=p.cells[i]
             val wx=p.left+i%p.area.cols; val wy=p.top+i/p.area.cols
@@ -1130,7 +1133,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 continue
             }
             if(terrainSprites==null) {
-                val material=PrismaAtlas.renderMaterial(p.cells,p.area.cols,p.area.rows,i%p.area.cols,i/p.area.cols)
+                val material=PrismaAtlas.renderMaterial(p.cells,p.area.cols,p.area.rows,i%p.area.cols,i/p.area.cols,p.visibility)
                 paint.color=colors[material]
                 c.drawRect(tx,ty,tx+u+1,ty+u+1,paint)
                 artwork.tileDetails(c,wx,wy,material,tx,ty,u,i<p.area.cols || p.cells[i-p.area.cols]==0)
@@ -1156,7 +1159,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         // Fluorescent veins mark actual sources, while propagation is from the simulation snapshot.
         for(vein in 0 until p.index.oreCount) {
             val i=p.index.oreIndex(vein)
-            if(!PrismaAtlas.hasAirNeighbor(p.cells,p.area.cols,p.area.rows,i%p.area.cols,i/p.area.cols)) continue
+            if(!PrismaAtlas.isOreVisible(p.cells,p.area.cols,p.area.rows,i%p.area.cols,i/p.area.cols,p.visibility)) continue
             val tx=mx+(p.left+i%p.area.cols+.5-cx).toFloat()*u
             val ty=my+(p.top+i/p.area.cols+.5-cy).toFloat()*u
             c.save(); c.translate(tx,ty); c.scale(u,u)

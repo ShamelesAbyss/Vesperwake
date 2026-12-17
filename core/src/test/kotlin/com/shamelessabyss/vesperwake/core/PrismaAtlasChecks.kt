@@ -9,8 +9,10 @@ object PrismaAtlasChecks {
         metadata()
         connectivity()
         invalidation()
+        oreVisibility()
+        admission()
         cacheBounds()
-        println("PRISMA: 240 regions, 18 frames, 16 connections, buried ore masking, exact edit invalidation, byte/entry LRU bounds")
+        println("PRISMA: 240 regions, 18 frames, 16 connections, immutable lit/exposed ore masking, exact edit invalidation, bounded builds, stable wide-pan admission, byte/entry LRU bounds")
     }
     private fun metadata() {
         val occupied=HashSet<Pair<Int,Int>>()
@@ -104,6 +106,83 @@ object PrismaAtlasChecks {
         }
         check(runCatching { desc(IntArray(1),2,1,0,0,0,0,a) }.isFailure)
         check(runCatching { desc(intArrayOf(6),1,1,0,0,0,0,a) }.isFailure)
+    }
+    private fun oreVisibility() {
+        val stone=IntArray(9) { 3 }.apply { this[1]=0 }
+        val ore=stone.copyOf().apply { this[4]=4 }
+        val dark=PrismaVisibilityMask(BooleanArray(9))
+        val source=BooleanArray(9)
+        val frozen=PrismaVisibilityMask(source)
+        source[1]=true
+        check(!frozen.isLit(1)) // constructor copies, no mutable backing array escapes
+        check(!PrismaAtlas.isOreVisible(ore,3,3,1,1,dark))
+        check(PrismaAtlas.renderMaterial(ore,3,3,1,1,dark)==3)
+        check(PrismaAtlas.renderMaterial(ore,3,3,1,1)==4) // compatible default
+        for(y in 0..2) for(x in 0..2)
+            check(PrismaAtlas.mask(ore,3,3,x,y,dark)==PrismaAtlas.mask(stone,3,3,x,y,dark))
+        val a=IntArray(64); val b=IntArray(64)
+        PrismaAtlas.chunkDescriptor(stone,3,3,-1,-1,0,0,a,dark)
+        PrismaAtlas.chunkDescriptor(ore,3,3,-1,-1,0,0,b,dark)
+        check(a.contentEquals(b)) // stone identity includes variants and neighbor seams
+        val airLit=PrismaVisibilityMask(BooleanArray(9).apply { this[1]=true })
+        val cellLit=PrismaVisibilityMask(BooleanArray(9).apply { this[4]=true })
+        check(PrismaAtlas.isOreVisible(ore,3,3,1,1,airLit))
+        check(PrismaAtlas.isOreVisible(ore,3,3,1,1,cellLit))
+        val solidLit=PrismaVisibilityMask(BooleanArray(9).apply { this[5]=true })
+        val diagonalLit=PrismaVisibilityMask(BooleanArray(9).apply { this[0]=true })
+        check(!PrismaAtlas.isOreVisible(ore,3,3,1,1,solidLit))
+        check(!PrismaAtlas.isOreVisible(ore,3,3,1,1,diagonalLit))
+        PrismaAtlas.chunkDescriptor(ore,3,3,-1,-1,0,0,b,airLit)
+        check(!a.contentEquals(b)) // visibility changes invalidate cached sprites
+        val enclosed=ore.copyOf().apply { this[1]=3 }
+        check(!PrismaAtlas.isOreVisible(enclosed,3,3,1,1,cellLit))
+        check(PrismaAtlas.renderMaterial(intArrayOf(4),1,1,0,0,PrismaVisibilityMask(booleanArrayOf(true)))==3)
+        check(ore[4]==4 && stone[4]==3)
+        check(runCatching { PrismaAtlas.renderMaterial(ore,3,3,1,1,PrismaVisibilityMask(BooleanArray(8))) }.isFailure)
+    }
+    private fun admission() {
+        val wide=(0L until 64L).toList()
+        val resident=(40L until 64L).toSet()
+        val protected=PrismaFrameAdmission(wide,resident,24,PrismaAtlas.DEFAULT_CACHE_BYTES)
+        check(protected.capacity==24)
+        check(resident.all { protected.admits(it) })
+        check((0L until 40L).none { protected.admits(it) })
+        check(!protected.tryBuild(0L) && protected.builds==0)
+        check(protected.tryBuild(40L) && protected.tryBuild(41L))
+        check(!protected.tryBuild(42L) && protected.builds==2)
+        val tiny=PrismaFrameAdmission(wide,emptySet(),24,PrismaAtlas.CHUNK_BYTES-1)
+        check(tiny.capacity==0 && !tiny.tryBuild(0L))
+        val byteBound=PrismaFrameAdmission(wide,emptySet(),24,PrismaAtlas.CHUNK_BYTES*3)
+        check(byteBound.capacity==3 && wide.count { byteBound.admits(it) }==3)
+        val noBuild=PrismaFrameAdmission(wide,emptySet(),24,PrismaAtlas.DEFAULT_CACHE_BYTES,0)
+        check(!noBuild.tryBuild(0L))
+        // Simulated all-solid wide view: cold build count never exceeds two,
+        // resident storage remains bounded, and overflow never allocates a chunk.
+        val cache=BoundedAtlasCache<Long,Long>(24,PrismaAtlas.DEFAULT_CACHE_BYTES)
+        fun frame(view:List<Long>):Pair<Int,Int> {
+            val before=cache.keysSnapshot()
+            val policy=PrismaFrameAdmission(view,before,cache.maxEntries,cache.maxBytes)
+            before.filterNot { policy.admits(it) }.forEach { cache.remove(it) }
+            var hits=0
+            for(key in view) {
+                if(cache[key]!=null) hits++
+                else if(policy.tryBuild(key)) check(cache.put(key,key,PrismaAtlas.CHUNK_BYTES))
+            }
+            check(policy.builds<=2 && cache.size<=24 && cache.bytes<=PrismaAtlas.DEFAULT_CACHE_BYTES)
+            check(before.intersect(view.toSet()).all { cache[it]!=null })
+            return hits to policy.builds
+        }
+        repeat(12) { check(frame(wide).second==2) }
+        check(frame(wide)==(24 to 0))
+        // New scan-prefix chunks must not evict later warm visible residents.
+        for(offset in 1L..80L) {
+            val view=(offset until offset+64).toList()
+            frame(view)
+            check(frame(view)==(24 to 0))
+        }
+        check(runCatching { PrismaFrameAdmission(wide,emptySet(),0,1) }.isFailure)
+        check(runCatching { PrismaFrameAdmission(wide,emptySet(),1,0) }.isFailure)
+        check(runCatching { PrismaFrameAdmission(wide,emptySet(),1,1,-1) }.isFailure)
     }
     private fun cacheBounds() {
         val released=ArrayList<String>()
