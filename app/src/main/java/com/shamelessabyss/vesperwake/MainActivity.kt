@@ -1596,6 +1596,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val form = Path()
     private val spriteAtlas=runCatching { SpriteAtlas(context.assets) }.getOrNull()
     private val terrainSprites=spriteAtlas?.let { TerrainSpritePainter(it) }
+    private val terrainBuffer=PrismaTerrainBuffer()
     private val artwork = FieldArt(spriteAtlas)
     private val fieldStatus=FieldStatusPainter()
     private val steppeTufts=SteppeSplinterPainter()
@@ -2794,10 +2795,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         var steppeSeen=0
         val visibleStrata=p.strata?.takeIf { it.first==p.left && it.columns==p.area.cols }
         // Genesis is authoritative: camouflage hidden ore before atlas policy/cache work.
-        val terrainCells=p.cells.copyOf().also { visible ->
-            for(i in visible.indices) if(visible[i]==Tile.LUMEN.ordinal && p.oreAppearance[i]==OreVisibility.HIDDEN)
-                visible[i]=Tile.STONE.ordinal
-        }
+        val terrainCells=terrainBuffer.prepare(p.cells,p.oreAppearance)
         terrainSprites?.draw(c,terrainCells,p.area.cols,p.area.rows,p.left,p.top,
             mx+(p.left-cx).toFloat()*u,my+(p.top-cy).toFloat()*u,u,visibility=p.visibility)
         for(i in p.cells.indices) {

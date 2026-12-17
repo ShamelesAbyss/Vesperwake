@@ -144,6 +144,7 @@ fun main() {
     checkFarEastSaveBoundary()
     checkNaturalChimeArch()
     checkRasterIndex()
+    checkPrismaTerrainBuffer()
     checkRainWindow()
     checkOffscreenRainRoof()
     checkScalarSkyParity()
