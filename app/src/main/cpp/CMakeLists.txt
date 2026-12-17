@@ -14,3 +14,8 @@ if(VESPER_WSI)
   target_compile_options(vesper_wsi PRIVATE -Wall -Wextra -Werror -Wno-missing-field-initializers -fvisibility=hidden)
   target_link_libraries(vesper_wsi PRIVATE android vulkan)
 endif()
+
+option(VESPER_EIDOLITH_JNI_LAB "Build the isolated EIDOLITH Android JNI diagnostic" OFF)
+if(VESPER_EIDOLITH_JNI_LAB)
+  add_subdirectory("../../eidolithLab/cpp" "${CMAKE_CURRENT_BINARY_DIR}/eidolith-jni-lab")
+endif()
