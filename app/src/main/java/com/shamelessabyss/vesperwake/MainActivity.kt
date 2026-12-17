@@ -3014,13 +3014,15 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         for (animal in p.animals) {
             val position=if(canAnimateField && animal.species==Species.MOSSKIPPER)
                 p.animalMotion.visualX(animal,p.clockTicks,t) else animal.x.toDouble()
+            val gait=if(canAnimateField && animal.species==Species.MOSSKIPPER)
+                p.animalMotion.gait(animal,p.clockTicks,t).toFloat() else 0f
             val x=mx+(position+.5-cx).toFloat()*u
             val y=my+(animal.ground-cy).toFloat()*u
             if(x < -u || x > width+u || y < -u || y > height+u) continue
             if(animal.species==Species.MOSSKIPPER) {
                 val left=if(position!=animal.x.toDouble()) position>animal.x else
                     animal.intent==Intent.FLEE && animal.x+.5<p.x
-                mosskipperPainter.draw(c,x,y,u,left)
+                mosskipperPainter.draw(c,x,y,u,left,gait)
             } else {
                 val admitted=if(motionContextCurrent) p.warning else null
                 val warned=GlassbackTelegraph.warningVisible(animal.intent==Intent.WARN,admitted,animal.id,p.clockTicks)

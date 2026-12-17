@@ -74,7 +74,7 @@ The permanent eight-button wall is replaced with a compact equipment row, quick 
 
 Hidden ore uses the same stone material, connectivity and location variant. Actual gameplay additionally supplies immutable light visibility. Genesis `oreAppearance` remains authoritative during reconciliation; exposed but unlit natural ore cannot become a purple atlas region or glint. The simulation’s tile IDs and mining contents remain unchanged. Decorative ridges, clouds and biome silhouettes are explicitly nonharvestable.
 
-Existing creature presentation is retained, with some vector silhouettes still present. The new sprite pipeline does not claim a complete animated wildlife catalog, advanced water, mesh-based GPU terrain or URP lighting. New effects should follow measured cosmetic budgets, not expand the authoritative world silently. Asset provenance and extension instructions are in [PRISMA_ART.md](PRISMA_ART.md).
+The original Mosskipper vector now uses alternating feet and a subtle body bob only while its existing world-snapshot slide is active; identity, positions, intent and saves remain simulation-owned. The same motion frame supplies position and gait, so idle, invalidated, non-Mosskipper and reduced-motion cases stay neutral. This is one focused fauna pose, not a complete animated wildlife catalog. Advanced water, mesh-based GPU terrain and URP lighting remain unclaimed; runtime Canvas evidence is still needed. Asset provenance and extension instructions are in [PRISMA_ART.md](PRISMA_ART.md).
 
 ## Audio ownership and safety
 

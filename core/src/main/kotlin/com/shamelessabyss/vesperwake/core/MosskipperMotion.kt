@@ -19,6 +19,20 @@ class MosskipperMotion(private val normalSamplePeriod:Int=1) {
             }
             return sighting.x.toDouble()
         }
+
+        /** Alternating foot phase for that same live slide; idle, stale, and reduced-motion frames are still. */
+        fun gait(sighting:Sighting,tick:Long,fraction:Double=0.0):Double {
+            if(sighting.species!=Species.MOSSKIPPER) return 0.0
+            for(i in slides.indices) {
+                val slide=slides[i]
+                if(slide.id!=sighting.id || slide.to!=sighting.x || slide.ground!=sighting.ground ||
+                    tick<slide.start || tick-slide.start>=DURATION) continue
+                val sub=if(fraction.isFinite()) fraction.coerceIn(0.0,1.0) else 0.0
+                val u=((tick-slide.start+sub)/DURATION).coerceIn(0.0,1.0)
+                return StrictMath.sin(2.0*StrictMath.PI*u)
+            }
+            return 0.0
+        }
     }
 
     private var worldOwner:Sandbox?=null
