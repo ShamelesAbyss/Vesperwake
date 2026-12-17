@@ -44,7 +44,7 @@ internal fun Instrumentation.verifyWorkshopKeyboardBoundaryForSmoke(activity:Act
         plus=button("Increase Press Stone quantity")
         max=button("Set Press Stone quantity to maximum")
         craft=children.filterIsInstance<Button>().single { it.text.toString()=="Craft Press Stone" }
-        quantity=children.filterIsInstance<TextView>().single { it.text.toString()=="Quantity 1 of 2" }
+        quantity=children.filterIsInstance<TextView>().single { it.text.toString()=="Quantity 1 of 2\nUses: 2 Earth\nProduces: 1 Stone" }
         dialog=AlertDialog.Builder(activity).setTitle("Workshop").setView(scroll).create()
     }
     try {
@@ -74,7 +74,7 @@ internal fun Instrumentation.verifyWorkshopKeyboardBoundaryForSmoke(activity:Act
             runOnMainSync {
                 check(dialog.isShowing && craftCalls==0)
                 check(!from.isEnabled && !from.isFocused && to.isEnabled && to.isFocused && !craft.isFocused)
-                check(quantity.text.toString()=="Quantity $expectedAmount of 2")
+                check(quantity.text.toString()=="Quantity $expectedAmount of 2\nUses: ${2*expectedAmount} Earth\nProduces: $expectedAmount Stone")
                 check(craft.text.toString()==if(expectedAmount==1) "Craft Press Stone" else "Craft Press Stone ×2")
             }
         }

@@ -42,7 +42,7 @@ internal fun verifyFieldworkAccessibilityForSmoke(context:Activity) = withAttach
     val commit=controls.single { it.text=="Craft Press Stone" }
     val max=controls.single { it.contentDescription=="Set Press Stone quantity to maximum" }
     check(!minus.isEnabled && plus.isEnabled && max.isEnabled)
-    check(walk(batch).filterIsInstance<TextView>().any { it.text=="Quantity 1 of 3" &&
+    check(walk(batch).filterIsInstance<TextView>().any { it.text.toString()=="Quantity 1 of 3\nUses: 2 Earth\nProduces: 1 Stone" &&
         it.accessibilityLiveRegion==View.ACCESSIBILITY_LIVE_REGION_POLITE })
     check(plus.performClick() && commit.text=="Craft Press Stone ×2")
     check(max.performClick() && sent.isEmpty())
@@ -51,7 +51,7 @@ internal fun verifyFieldworkAccessibilityForSmoke(context:Activity) = withAttach
     check(sent.isEmpty())
     plus.performClick()
     check(commit.text=="Craft Press Stone ×3" &&
-        node(commit).stateDescription?.toString()=="3 batches, produces 3 Stone")
+        node(commit).stateDescription?.toString()=="3 batches. Uses: 6 Earth. Produces: 3 Stone")
     check(commit.performClick())
     check(sent==listOf(BackpackCatalog.Plan.PRESS_STONE to 3))
     check(minus.performClick() && minus.performClick())
@@ -69,7 +69,7 @@ internal fun verifyFieldworkAccessibilityForSmoke(context:Activity) = withAttach
     val kindleMax=walk(kindle).filterIsInstance<Button>().first { it.contentDescription=="Set Kindle Lumen quantity to maximum" }
     check(kindleMax.performClick())
     val kindleCommit=walk(kindle).filterIsInstance<Button>().first { it.text=="Craft Kindle Lumen ×2" }
-    check(node(kindleCommit).stateDescription?.toString()=="2 batches, gross output 4 Lumen, net pack gain +2 Lumen")
+    check(node(kindleCommit).stateDescription?.toString()=="2 batches. Uses: 2 Moss, 2 Stone, 1 starting Lumen (reused). Gross output: 4 Lumen · Net pack change: +2 Lumen")
     for(earth in listOf(0,2)) {
         val workshop=workshopContent(context,BackpackCatalog.fromStock(earth,0,0,0,false)) { _,_ ->
             error("Accessibility inspection must not craft")
