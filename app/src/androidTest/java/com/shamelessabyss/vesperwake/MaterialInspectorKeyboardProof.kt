@@ -74,10 +74,29 @@ internal fun Instrumentation.qualifyMaterialInspectorKeyboard(activity:Activity)
         sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_DOWN)
         focus(label)
     }
-    fun seedEarthFocus() {
+    fun leaveTouchMode() {
         setInTouchMode(false)
-        runOnMainSync { check(checkNotNull(native("Earth · 0 carried")).requestFocus()) }
-        focus("Earth · 0 carried")
+        // Drive the attached dialog into keyboard mode if its ViewRoot has not
+        // received the instrumentation touch-mode change yet.
+        var touchMode=false
+        runOnMainSync { touchMode=decor.hasWindowFocus() && decor.isInTouchMode }
+        if(touchMode) sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_DOWN)
+        waitFor("focused inspector in keyboard mode") {
+            decor.isAttachedToWindow && decor.hasWindowFocus() && !decor.isInTouchMode
+        }
+    }
+    fun seedFocus(label:String) {
+        waitFor("attached keyboard focus seed on $label") {
+            val row=native(label)
+            decor.hasWindowFocus() && !decor.isInTouchMode &&
+                row?.isAttachedToWindow==true && row.isFocusable &&
+                (row.isFocused || row.requestFocus())
+        }
+        focus(label)
+    }
+    fun seedEarthFocus() {
+        leaveTouchMode()
+        seedFocus("Earth · 0 carried")
     }
     try {
         show()
