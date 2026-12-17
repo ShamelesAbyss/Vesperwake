@@ -717,17 +717,78 @@ class GenesisSmoke : Instrumentation() {
         check(preferences.getInt("master",-1)==37 && preferences.getBoolean("cues_enabled",false))
         touch("Pause"); dialogAction("Audio"); target("Master: 37%")
         dismissDialog("Audio","Craft")
+        runOnMainSync {
+            val member=MainActivity::class.java.getDeclaredField("glass").apply { isAccessible=true }
+            val audio=member.get(checkNotNull(resumed)) as GlassSound
+            val settings=audio.readSettings()
+            audio.onPrivateOutputRemoved(); audio.pause(); audio.resume()
+            check(audio.diagnostics().contains("route blocked: true"))
+            audio.updateSettings(settings.copy(enabled=false)); audio.updateSettings(settings)
+            check(audio.diagnostics().contains("route blocked: true"))
+            audio.resumeAudio(); check(audio.diagnostics().contains("route blocked: false"))
+            audio.pause(); audio.onPrivateOutputRemoved(); audio.resume()
+            check(audio.diagnostics().contains("route blocked: true"))
+            audio.resumeAudio(); check(audio.diagnostics().contains("route blocked: false"))
+        }
+        checkpoint("prisma-native-audio-latch-hook-not-physical-disconnect")
         val completed=await("settled completed expedition") { it.grounded }
         File(targetContext.filesDir,"prisma-runtime.txt").writeText("seed=8\nstart=$initial\nmined=$mined\ncrafted=$crafted\ncompleted=$completed\n")
+        for((name,command) in listOf(
+            "prisma-live-frame-stats.txt" to "dumpsys gfxinfo ${targetContext.packageName} framestats",
+            "prisma-live-memory.txt" to "dumpsys meminfo ${targetContext.packageName}",
+            "prisma-live-audio-flinger.txt" to "dumpsys media.audio_flinger")) {
+            android.os.ParcelFileDescriptor.AutoCloseInputStream(uiAutomation.executeShellCommand(command)).use { input ->
+                File(targetContext.filesDir,name).outputStream().use { output -> input.copyTo(output) }
+            }
+        }
         runOnMainSync { checkNotNull(resumed).moveTaskToBack(true) }
         val saved=awaitSlot(file.name,"Prisma pause save") { it.clockTicks>=completed.tick }.world
         check(saved.seed==8L)
+        verifyPrismaRenderBudget()
         launch(); button("Pause")
         val reopenedField=descriptiveView("Vesperwake world")
         proof.set(null); runOnMainSync { reopenedField.setTag(R.id.vesper_prisma_proof,proof) }
         val reopened=await("save reopen with original position and inventory") { it.tick>saved.clockTicks && it.grounded }
         check(reopened.x==saved.x && reopened.y==saved.y && reopened.lumen==saved.count(com.shamelessabyss.vesperwake.core.Tile.LUMEN))
         capture("prisma-reopen.png"); checkpoint("prisma-settings-and-authoritative-save-reopen")
+    }
+    private fun verifyPrismaRenderBudget() {
+        val cols=96; val rows=80
+        val cells=IntArray(cols*rows) { com.shamelessabyss.vesperwake.core.Tile.STONE.ordinal }
+        val timings=LongArray(120); val heaps=LongArray(120)
+        var atlas:SpriteAtlas?=null; var painter:TerrainSpritePainter?=null; var bitmap:Bitmap?=null
+        var canvas:android.graphics.Canvas?=null
+        var maxBuilds=0; var maxBytes=0L; var maxDirect=0
+        runOnMainSync {
+            atlas=SpriteAtlas(targetContext.assets); painter=TerrainSpritePainter(checkNotNull(atlas))
+            bitmap=Bitmap.createBitmap(960,800,Bitmap.Config.ARGB_8888)
+            canvas=android.graphics.Canvas(checkNotNull(bitmap))
+        }
+        try {
+            for(frame in timings.indices) {
+                runOnMainSync {
+                    val renderer=checkNotNull(painter)
+                    val started=System.nanoTime()
+                    renderer.draw(checkNotNull(canvas),cells,cols,rows,if(frame<30) 0 else frame-30,80,0f,0f,10f)
+                    timings[frame]=System.nanoTime()-started
+                    heaps[frame]=android.os.Debug.getNativeHeapAllocatedSize()
+                    check(renderer.bitmapBuilds<=2 && renderer.cachedBytes<=4L*1024*1024 && renderer.cachedChunks<=24)
+                    check(renderer.directTileDraws>0) { "All-solid overflow must use direct atlas draws" }
+                    maxBuilds=maxOf(maxBuilds,renderer.bitmapBuilds)
+                    maxBytes=maxOf(maxBytes,renderer.cachedBytes)
+                    maxDirect=maxOf(maxDirect,renderer.directTileDraws)
+                }
+                SystemClock.sleep(5)
+            }
+            val result=org.json.JSONObject().put("method","Android offscreen software Canvas; 960x800 all-solid viewport, 96x80 tiles; 30 warm-up + 90 integer-column pan redraws. CPU submission wall time, NOT HWUI/GPU/presentation FPS.")
+                .put("layout",geometry).put("max_bitmap_builds_per_redraw",maxBuilds)
+                .put("max_tracked_resident_bytes",maxBytes).put("max_direct_tile_draws",maxDirect)
+                .put("redraw_ns",org.json.JSONArray(timings.toList())).put("process_native_heap_bytes",org.json.JSONArray(heaps.toList()))
+            File(targetContext.filesDir,"prisma-render-stress.json").writeText(result.toString(2)+"\n")
+            checkpoint("prisma-android-offscreen-wide-pan-allocation-budget")
+        } finally {
+            runOnMainSync { painter?.close(); atlas?.close(); bitmap?.recycle() }
+        }
     }
     private fun descriptiveAudioSlider(label:String):AccessibilityNodeInfo {
         repeat(30) {
