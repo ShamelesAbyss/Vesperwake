@@ -78,13 +78,13 @@ def assemble(signed, device, note, out, sha, run, version="0.0.1"):
                 report.get("workflow_run")==run and report.get("physical_device") is False,
                 "Opening evidence is from a different candidate")
         require(all(report.get(k) is True for k in (
-            "complete","replay","skipped","setting_persisted","backgrounded","in_place_upgrade","restored_world"))
+            "complete","replay","skipped","setting_persisted","backgrounded","rotation","in_place_upgrade","restored_world"))
             and report.get("previous_apk_sha256") ==
             "d4c5f9276337083c50d06c6ef0a072a6f2695038ee4944a42d8409b919ef980b",
             "Missing successful cinematic and signed v0.0.1 in-place upgrade evidence")
-        dimensions = [report.get(k) for k in ("compact_video_px","expanded_video_px")]
+        dimensions = [report.get(k) for k in ("compact_video_px","expanded_video_px","landscape_video_px")]
         require(all(isinstance(d,list) and len(d)==2 and all(type(v) is int and v>0 for v in d)
-                    and d[0]*9==d[1]*16 for d in dimensions) and dimensions[0]!=dimensions[1],
+                    and d[0]*9==d[1]*16 for d in dimensions) and dimensions[0]!=dimensions[1] and dimensions[0]!=dimensions[2],
                 "Missing actual compact and expanded 16:9 video evidence")
         before_stock, after_stock = (report.get(k) for k in ("inventory_before","inventory_after"))
         require(isinstance(before_stock,dict) and before_stock.keys()=={"Earth","Moss","Stone","Lumen"}
@@ -93,7 +93,7 @@ def assemble(signed, device, note, out, sha, run, version="0.0.1"):
         with opening_png.open("rb") as image:
             measured = describe_capture(image.read(MAX_FILE+1))
         require(matches_capture(report.get("capture"), measured) and
-                measured["sha256"] not in {h for _,h in verified_captures.values()},
+                measured["width"]>measured["height"] and measured["sha256"] not in {h for _,h in verified_captures.values()},
                 "Opening capture is missing or not distinct")
         opening = [trace,opening_png]
     out.mkdir()
@@ -124,7 +124,7 @@ def assemble(signed, device, note, out, sha, run, version="0.0.1"):
     ).encode()
     if version == "0.0.2":
         notes += ("The signed candidate also completed the opening cinematic, replayed and skipped it, retained the "
-                  "autoplay preference, and upgraded the official v0.0.1 installation without clearing the world. "
+                  "autoplay preference, preserved playback through landscape rotation, and upgraded the official v0.0.1 installation without clearing the world. "
                   "Opening and gameplay captures and machine-readable evidence are attached.\n\n").encode()
     (out.parent/"READY-RELEASE-NOTES.md").write_bytes(start+notes+boundary+memorial)
 

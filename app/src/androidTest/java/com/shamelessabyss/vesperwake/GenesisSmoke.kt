@@ -821,7 +821,9 @@ class GenesisSmoke : Instrumentation() {
     }
 
     private fun verifyOptionalInput() {
-        launch(); button("Jump")
+        // Stick-jump is enabled on a fresh profile; a manual Jump button
+        // intentionally does not exist until the player chooses the opt-out.
+        launch(); button("Pause")
         runOnMainSync {
             verifyControlsSliderSpeech(checkNotNull(resumed))
             verifyPersistedAutoMineChoice(checkNotNull(resumed))
@@ -831,6 +833,7 @@ class GenesisSmoke : Instrumentation() {
         val stickJumpLabel="Upward move-stick jump (off: manual Jump button)"
         // The ordinary debug package starts with the same defaults as production.
         // Save a real opt-out through the editor, not an internal preferences override.
+        check(ControlStore(targetContext).read().stickJump)
         openControls()
         assertOption("Pinch to zoom",true)
         assertOption("Upper screen camera peek",true)

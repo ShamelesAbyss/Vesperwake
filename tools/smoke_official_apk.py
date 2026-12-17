@@ -111,7 +111,7 @@ def run(args):
         else:
             v=adb("shell","am","start","-W","-n",PKG+"/.MainActivity")
             need("Status: ok" in v and "Error:" not in v,v)
-        wait("Jump")
+        wait("Survey")
         # A compact device can expose an early first layout before rotating.
         # Do not inject input until the world and its actual Survey control settle.
         wait("Vesperwake world",prefix=True)
@@ -122,7 +122,7 @@ def run(args):
         tap("Manage"); wait("Session trailmarks")
         tap("Worlds"); wait("Expeditions"); wait("Original world",prefix=True,enabled=None)
     def position(k):
-        tap("Survey"); tap("Mark footing"); wait("Jump")
+        tap("Survey"); tap("Mark footing"); wait("Survey")
         # Mark footing queues a world-tick operation. A paused list is a
         # snapshot; reopen it after free ticks, without creating another mark.
         for _ in range(3):
@@ -131,10 +131,10 @@ def run(args):
             try:
                 row=wait(f"Trailmark {k}: ",prefix=True,seconds=6)
             except RuntimeError:
-                back(); wait("Jump")
+                back(); wait("Survey")
                 continue
             coordinate=trailmark_coordinate(row.get("text",""),k)
-            back(); wait("Jump")
+            back(); wait("Survey")
             return coordinate
         raise RuntimeError(f"Fresh world never reported trailmark {k}")
     def stock():
@@ -177,7 +177,7 @@ def run(args):
         adb("shell","input","text","8")
         wait("8"); tap("Create")
         active="World 1 · seed 8 · active"
-        wait("Jump"); world_menu(); wait(active,enabled=False); tap("Close"); wait("Jump")
+        wait("Survey"); world_menu(); wait(active,enabled=False); tap("Close"); wait("Survey")
         stage("native-seed-8-slot-created")
         before=position(1)
         l,t,r,b=xy(wait("Vesperwake world",prefix=True))
@@ -207,7 +207,7 @@ def run(args):
             awakening["previous_apk_sha256"]=previous_digest
             awakening["in_place_upgrade"]=True
             tap_id("awakening_enter")
-            wait("Jump")
+            wait("Survey")
             gameplay=png(GAME)
         else:
             launch()

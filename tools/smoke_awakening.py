@@ -47,15 +47,30 @@ def run(qa):
         need(width>0 and height>0 and width*9==height*16,"Opening was stretched")
         return [width,height]
 
-    start = len(media().splitlines())
-    launch()
-    observed("rendered first frame", start)
-    compact = letterbox(observed("fit width=", start))
-    time.sleep(24)
-    capture = png("signed-opening.png")
-    completion = observed("completed duration_ms=", start, seconds=48)
-    duration = int(completion.rsplit("=",1)[1])
-    need(abs(duration-30160)<=100,"Android played an unexpected cinematic duration")
+    adb("shell","wm","user-rotation","lock","0")
+    try:
+        start = len(media().splitlines())
+        launch()
+        observed("rendered first frame", start)
+        first_frame = time.monotonic()
+        compact = letterbox(observed("fit width=", start))
+        time.sleep(5)
+        rotation_start = len(media().splitlines())
+        adb("shell","wm","user-rotation","lock","1")
+        landscape = letterbox(observed("fit width=",rotation_start,seconds=12,
+                             different=f"width={compact[0]} height={compact[1]}"))
+        if (remaining := 24-(time.monotonic()-first_frame)) > 0:
+            time.sleep(remaining)
+        capture = png("signed-opening.png")
+        need(capture["width"] > capture["height"],"Opening screenshot did not follow landscape rotation")
+        completion = observed("completed duration_ms=", start, seconds=48)
+        duration = int(completion.rsplit("=",1)[1])
+        need(abs(duration-30160)<=100,"Android played an unexpected cinematic duration")
+        after_rotation = media().splitlines()[rotation_start:]
+        restarts = [int(row.rsplit("=",1)[1]) for row in after_rotation if "prepared resume_ms=" in row]
+        need(all(pos>=3000 for pos in restarts),"Landscape rotation restarted the opening")
+    finally:
+        adb("shell","wm","user-rotation","free")
     wait_id("awakening_menu")
 
     start = len(media().splitlines())
@@ -84,5 +99,6 @@ def run(qa):
     need(not any("fallback reason=" in row for row in media().splitlines()[start:]),
          "Opening reached menu through an unexpected playback failure")
     return dict(complete=True, replay=True, skipped=True, setting_persisted=True,
-                backgrounded=True, compact_video_px=compact, expanded_video_px=expanded,
+                backgrounded=True, rotation=True, landscape_video_px=landscape,
+                compact_video_px=compact, expanded_video_px=expanded,
                 suspended_ms=saved, resumed_ms=resumed, capture=capture, launch=launch, launch_upgrade=launch_upgrade)
