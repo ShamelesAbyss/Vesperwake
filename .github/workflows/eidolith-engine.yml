@@ -23,6 +23,10 @@ jobs:
       - run: rustup toolchain install 1.100.1 --profile minimal --component clippy
       - run: cargo +1.100.1 test --offline --locked --release
       - run: cargo +1.100.1 clippy --offline --locked --all-targets -- -D warnings
+      - name: Qualify the one-call C interface from a real C++ consumer
+        env:
+          RUSTUP_TOOLCHAIN: '1.100.1'
+        run: bash ../eidolith-ffi/tests/run_linux.sh
   strata-readback:
     runs-on: ubuntu-24.04
     timeout-minutes: 12
