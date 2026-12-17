@@ -4,7 +4,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
 
-/** Two persistent Paths per authored wind-scoured grass shape. No scattering or motion. */
+/** Two persistent Paths per authored wind-scoured grass shape. No scattering or simulation. */
 internal class SteppeSplinterPainter {
     private val facets=Array(4){i ->
         val lean=if(i and 1==0) 1f else -1f
@@ -31,12 +31,14 @@ internal class SteppeSplinterPainter {
         }
     }
     private val ink=Paint(Paint.ANTI_ALIAS_FLAG).apply {strokeCap=Paint.Cap.ROUND;strokeJoin=Paint.Join.ROUND}
-    fun draw(canvas:Canvas,variant:Int,x:Float,y:Float,tile:Float) {
+    fun draw(canvas:Canvas,variant:Int,x:Float,y:Float,tile:Float,swayDegrees:Float=0f) {
         if(variant !in 0..3 || !x.isFinite() || !y.isFinite() || !tile.isFinite() || tile !in 14f..256f) return
+        val sway=if(swayDegrees.isFinite()) swayDegrees.coerceIn(-4.25f,4.25f) else 0f
         val mark=canvas.save()
         try {
             canvas.translate(x+tile*.5f,y)
             canvas.scale(tile,tile)
+            if(sway!=0f) canvas.rotate(sway)
             ink.style=Paint.Style.FILL
             ink.color=0xff3c6770.toInt()
             canvas.drawPath(facets[variant],ink)
@@ -47,4 +49,3 @@ internal class SteppeSplinterPainter {
         } finally {canvas.restoreToCount(mark)}
     }
 }
-

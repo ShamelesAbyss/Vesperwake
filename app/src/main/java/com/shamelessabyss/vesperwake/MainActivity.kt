@@ -2857,6 +2857,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val terrainCells=terrainBuffer.prepare(p.cells,p.oreAppearance)
         terrainSprites?.draw(c,terrainCells,p.area.cols,p.area.rows,p.left,p.top,
             mx+(p.left-cx).toFloat()*u,my+(p.top-cy).toFloat()*u,u,visibility=p.visibility)
+        val motionContextCurrent=active && viewportPlaying && hasWindowFocus() && !menuGate.open &&
+            p.wildlifeMenu==menuGate.revision && p.wildlifeViewport==viewportGate.revision &&
+            p.wildlifeLifecycle==wildlifeLifecycle
+        val canAnimateField=motionContextCurrent && p.clockTicks<Long.MAX_VALUE && !reduceAmbientMotion
         for(i in p.cells.indices) {
             val actual=p.cells[i]
             val tile=if(actual==Tile.LUMEN.ordinal && p.oreAppearance[i]==OreVisibility.HIDDEN) Tile.STONE.ordinal else actual
@@ -2902,7 +2906,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 val reed=FenSurface.reed(wx,wy,datum,true,true)
                 if(reed>=0) wickReeds.draw(c,reed,tx,ty,u)
                 if(variant>=0) {
-                    steppeTufts.draw(c,variant,tx,ty,u)
+                    val sway=SteppeTuftSway.angleDegrees(p.clockTicks,t,wx,wy,variant,canAnimateField)
+                    steppeTufts.draw(c,variant,tx,ty,u,sway)
                     if(steppeProbe!=null && wy==4) {
                         if(wx==131 && variant==1) steppeSeen=steppeSeen or 1
                         if(wx==138 && variant==0) steppeSeen=steppeSeen or 2
@@ -2991,10 +2996,6 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 mothPainter.draw(c,x,y,.34f*u,wing,moth.behavior==MothBehavior.SHELTER)
             }
         }
-        val motionContextCurrent=active && viewportPlaying && hasWindowFocus() && !menuGate.open &&
-            p.wildlifeMenu==menuGate.revision && p.wildlifeViewport==viewportGate.revision &&
-            p.wildlifeLifecycle==wildlifeLifecycle
-        val canAnimateField=motionContextCurrent && p.clockTicks<Long.MAX_VALUE && !reduceAmbientMotion
         if(canAnimateField && atPlayerCamera()) p.miningChips?.let { burst ->
             val age=burst.ageAt(p.clockTicks,controlsGeneration,buildModeRevision) ?:return@let
             val column=burst.x-p.left

@@ -74,6 +74,8 @@ The permanent eight-button wall is replaced with a compact equipment row, quick 
 
 Hidden ore uses the same stone material, connectivity and location variant. Actual gameplay additionally supplies immutable light visibility. Genesis `oreAppearance` remains authoritative during reconciliation; exposed but unlit natural ore cannot become a purple atlas region or glint. The simulation’s tile IDs and mining contents remain unchanged. Decorative ridges, clouds and biome silhouettes are explicitly nonharvestable.
 
+Vitrial Steppe splinter tufts now use a bounded, coordinate-stable lean from the authoritative world tick and draw interpolation. The field's existing current-context and reduced-motion gate keeps them static while stale, unfocused, menu-owned or accessibility-reduced frames are rendered. This is presentation-only; no wind simulation, harvest target, tile change, or save state is introduced.
+
 Existing creature presentation is retained, with some vector silhouettes still present. The new sprite pipeline does not claim a complete animated wildlife catalog, advanced water, mesh-based GPU terrain or URP lighting. New effects should follow measured cosmetic budgets, not expand the authoritative world silently. Asset provenance and extension instructions are in [PRISMA_ART.md](PRISMA_ART.md).
 
 ## Audio ownership and safety

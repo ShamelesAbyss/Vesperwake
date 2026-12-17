@@ -120,6 +120,7 @@ fun main() {
     checkSwitchbackGeneratedAtomicity()
     checkSwitchbackGroundingParity()
     checkMosskipperMotion()
+    SteppeTuftSwayChecks.run()
     checkSurveyorStride()
     checkMiningChipBurst()
     checkCartographersSeal()
