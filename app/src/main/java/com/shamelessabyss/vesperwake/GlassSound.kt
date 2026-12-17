@@ -28,8 +28,10 @@ import com.shamelessabyss.vesperwake.core.ChimeSynthesis
 import com.shamelessabyss.vesperwake.core.EffectWarmup
 import com.shamelessabyss.vesperwake.core.GlassCue
 import com.shamelessabyss.vesperwake.core.Moonwake
+import com.shamelessabyss.vesperwake.core.PositionalAudio
 import com.shamelessabyss.vesperwake.core.PrismaAmbience
 import com.shamelessabyss.vesperwake.core.PrismaSynthesis
+import com.shamelessabyss.vesperwake.core.StereoGains
 import com.shamelessabyss.vesperwake.core.Tile
 import com.shamelessabyss.vesperwake.core.Weather
 import java.io.File
@@ -50,7 +52,7 @@ internal class GlassSound(context: Context) {
     private val effectWarmup = EffectWarmup()
     private val effects = IntArray(GlassCue.entries.size)
     private val ready = HashSet<Int>()
-    private data class Effect(val id: Int, val expires: Long)
+    private data class Effect(val id: Int, val expires: Long, val weights: StereoGains)
     private data class Voice(val player: MediaPlayer, val key: String, val baseGain: Float, var level: Float = 0f)
     private val fileJobs = HashMap<String, MutableMap<AudioChannel, (File?) -> Unit>>()
     private val liveEffects = ArrayList<Effect>(MAX_EFFECTS)
@@ -202,8 +204,13 @@ internal class GlassSound(context: Context) {
     fun echo(tone: Int) = playWithRate(GlassCue.ECHO, 1f + tone.coerceIn(0, 6) * .075f)
     fun play(cue: GlassCue) = playWithRate(cue, 1f)
 
-    private fun playWithRate(cue: GlassCue, rate: Float) {
+    /** Confirmed world cue; dx/dy are source minus listener in world tiles, not screen pixels. */
+    fun playAt(cue: GlassCue, dx: Double, dy: Double) = playWithRate(cue, 1f, PositionalAudio.gains(dx, dy))
+
+    private fun playWithRate(cue: GlassCue, rate: Float, weights: StereoGains = StereoGains.UNITY) {
         assertMain()
+        // Inaudible/invalid offsets must not claim focus, a voice, or the cue's throttle slot.
+        if (weights == StereoGains.SILENT) return
         if (closed || settings.effective(AudioChannel.SFX) <= 0f || !policy.foreground || policy.routeBlocked) return
         val sound = effects[cue.ordinal]
         if (sound !in ready) return // No delayed replay of stale gameplay cues.
@@ -215,10 +222,10 @@ internal class GlassSound(context: Context) {
         pruneEffects()
         if (liveEffects.size >= MAX_EFFECTS) pool.stop(liveEffects.removeAt(0).id)
         val gain = settings.effective(AudioChannel.SFX) * .55f * policy.routeGain
-        val stream = pool.play(sound, gain, gain, 1, 0, rate.coerceIn(.5f, 2f))
+        val stream = pool.play(sound, weights.leftAt(gain), weights.rightAt(gain), 1, 0, rate.coerceIn(.5f, 2f))
         if (stream != 0) {
             lastCue[cue.ordinal] = now
-            liveEffects.add(Effect(stream, now + (cue.frames * 1000f / ChimeSynthesis.RATE / rate).toLong() + 50))
+            liveEffects.add(Effect(stream, now + (cue.frames * 1000f / ChimeSynthesis.RATE / rate).toLong() + 50, weights))
             scheduleIdleFocus()
         }
     }
@@ -368,7 +375,7 @@ internal class GlassSound(context: Context) {
     private fun updateEffectVolumes() {
         pruneEffects()
         val gain = sfxGain * .55f * policy.routeGain
-        liveEffects.forEach { pool.setVolume(it.id, gain, gain) }
+        liveEffects.forEach { pool.setVolume(it.id, it.weights.leftAt(gain), it.weights.rightAt(gain)) }
     }
     private fun refreshRouteGain() {
         if (closed || !policy.canPlay) return

@@ -160,6 +160,8 @@ fun main() {
     checkPrismaInput()
     PrismaAtlasChecks.run()
     PrismaAudioChecks.run()
+    PositionalAudioChecks.run()
+    GlassbackAudioChecks.run()
     checkBeaconBearing()
     checkWickReeds()
     checkRainLampAccents()

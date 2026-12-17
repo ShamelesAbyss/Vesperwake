@@ -1005,7 +1005,7 @@ class MainActivity : Activity() {
         val remembered=runCatching { slotPrefs().getString("active",null) }.getOrNull()
         currentSlot=WorldSlot.entries.firstOrNull { it.name==remembered } ?: WorldSlot.LEGACY
         slotDirectory=SlotDirectory(filesDir.toPath())
-        field = Field(this,currentSlot,slotDirectory,glass::play,{day,weather,cave,biome,cue -> glass.environment(day,weather,cave,biome,cue)},glass::echo) { found ->
+        field = Field(this,currentSlot,slotDirectory,glass::play,{day,weather,cave,biome,cue -> glass.environment(day,weather,cave,biome,cue)},glass::echo,glass::playAt) { found ->
             stock=found
             if(::hotbar.isInitialized) hotbar.refresh(found,field.mode)
         }
@@ -1306,6 +1306,7 @@ private object WorldLane {
 }
 private class Field(context: Context, private val slot:WorldSlot, private val slotDirectory:SlotDirectory,
     private val chime:(GlassCue)->Unit, private val score:(Double,Weather,Boolean,Biome,Moonwake)->Unit, private val echoTone:(Int)->Unit,
+    private val spatialChime:(GlassCue,Double,Double)->Unit,
     private val inventoryChanged:(Stock)->Unit) : View(context) {
     private val thread=WorldLane.worker
     private var loop: java.util.concurrent.ScheduledFuture<*>? = null
@@ -2089,8 +2090,15 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 post { echoTone(0); tactile(); announceForAccessibility("Bell Below: Guard now") }
             val rawEvent=if(bellWasActive) EncounterEvent.NONE
                 else encounter.step(g,animals,guardPressed)
-            if(rawEvent!=EncounterEvent.NONE) post { chime(when(rawEvent) {
-                EncounterEvent.TELEGRAPH -> GlassCue.CREATURE
+            if(rawEvent==EncounterEvent.TELEGRAPH) {
+                // Warning x/y mark the player's target cell, not the creature. Capture the
+                // matching real sighting on WorldLane; never read mutable world state in post.
+                val offset=GlassbackAudio.telegraph(encounter.warning,animals,g.x,g.y)
+                if(offset!=null) post {
+                    if(active && viewportGate===viewport && menuGate===gate && !gate.open)
+                        spatialChime(GlassCue.CREATURE,offset.dx,offset.dy)
+                }
+            } else if(rawEvent!=EncounterEvent.NONE) post { chime(when(rawEvent) {
                 EncounterEvent.STAGGER -> GlassCue.GUARD
                 EncounterEvent.HIT -> GlassCue.HIT
                 EncounterEvent.EXHAUSTED -> GlassCue.DEFEAT
