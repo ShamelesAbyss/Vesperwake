@@ -19,7 +19,7 @@ fun checkLightWindow() {
     check(world.tile(1, soil) == Tile.MOSS && world.terrainEpoch == originalEpoch + 2)
     val grown = sample()
     check(grown !== mined)
-    val reference = CaveLight.sample(world, -16, -4, 32, 32)
+    val reference = CaveLight.sample(world, -16, -4, 32, 32,clockTicks=world.clockTicks)
     for (y in -4..27) for (x in -16..15) check(grown.at(x,y) == reference.at(x,y))
     check(cache.sample(world, -16, -4, 31, 32) !== grown)
     val reloaded = Sandbox.decode(world.encode())
