@@ -16,7 +16,7 @@ adb -s "$serial" install -r "$RUNNER_TEMP/no-movie-test.apk" | grep -Fx Success
 adb -s "$serial" shell pm clear com.shamelessabyss.vesperwake | grep -Fx Success
 adb -s "$serial" logcat -c
 adb -s "$serial" shell am start -W -a android.intent.action.MAIN \
-  -c android.intent.category.LAUNCHER -p com.shamelessabyss.vesperwake
+  -c android.intent.category.LAUNCHER -n com.shamelessabyss.vesperwake/.AwakeningActivity
 for i in $(seq 1 15); do
   adb -s "$serial" logcat -d -s VesperAwakening:I > evidence/missing-video-logcat.txt
   if grep -Fq 'fallback reason=open_asset_or_surface' evidence/missing-video-logcat.txt; then break; fi

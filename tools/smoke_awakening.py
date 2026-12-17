@@ -9,7 +9,7 @@ def run(qa):
     adb, wait_id, tap_id, png, need = (qa[k] for k in ("adb","wait_id","tap_id","png","need"))
     def launch():
         text = adb("shell", "am", "start", "-W", "-a", "android.intent.action.MAIN",
-                   "-c", "android.intent.category.LAUNCHER", "-p", PKG, limit=35)
+                   "-c", "android.intent.category.LAUNCHER", "-n", PKG+"/.AwakeningActivity", limit=35)
         need("Status: ok" in text and "Error:" not in text, text)
     def stop():
         adb("shell", "am", "force-stop", PKG)

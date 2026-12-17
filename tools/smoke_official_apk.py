@@ -62,7 +62,7 @@ def run(args):
     def adb(*a,binary=False,limit=25,ok=True):
         p = subprocess.run(command+list(map(str,a)),capture_output=True,timeout=limit,text=not binary)
         if ok and p.returncode:
-            raise RuntimeError(f"adb {a[:3]} failed: {p.stderr}")
+            raise RuntimeError(f"adb {a[:3]} failed: {p.stderr} {p.stdout if not binary else b''}")
         return p.stdout
     def nodes():
         remote = "/data/local/tmp/vesperwake-signed-ui.xml"
