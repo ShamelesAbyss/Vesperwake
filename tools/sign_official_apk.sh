@@ -27,9 +27,33 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 keystore="$tmp/owner.p12"
-printf '%s' "$VESPERWAKE_KEYSTORE_BASE64" | base64 --decode > "$keystore"
+# Accept known clipboard/PowerShell transport bytes only, not arbitrary garbage.
+# Strip the password variables from the decoding subprocess; never log input bytes.
+env -u VESPERWAKE_STORE_PASSWORD -u VESPERWAKE_KEY_PASSWORD \
+  python3 - "$keystore" <<'PY_DECODE'
+import base64
+import binascii
+import os
+from pathlib import Path
+import sys
+
+raw = os.environb[b"VESPERWAKE_KEYSTORE_BASE64"]
+if len(raw) > 48 * 1024:
+    raise SystemExit("Signing keystore input exceeds the GitHub secret size limit")
+encoded = raw.translate(None, b" \t\r\n")
+bom = b"\xef\xbb\xbf"
+# A Windows text stream can place a BOM before or after otherwise valid bytes.
+encoded = encoded.removeprefix(bom).removesuffix(bom)
+try:
+    decoded = base64.b64decode(encoded, validate=True)
+except (binascii.Error, ValueError):
+    raise SystemExit("Signing keystore input is not standard Base64 after transport normalization") from None
+if not decoded or base64.b64encode(decoded) != encoded:
+    raise SystemExit("Signing keystore input is empty or is not canonical Base64")
+Path(sys.argv[1]).write_bytes(decoded)
+print("Signing keystore input decoded; checking the original PKCS12 and APK certificate")
+PY_DECODE
 unset VESPERWAKE_KEYSTORE_BASE64
-[[ -s "$keystore" ]] || { echo 'Empty owner keystore' >&2; exit 64; }
 "$build_tools/zipalign" -f -p 4 "$1" "$tmp/aligned.apk"
 apk="$2/Vesperwake-v$VERSION-android.apk"
 "$build_tools/apksigner" sign --ks "$keystore" --ks-type PKCS12 --ks-key-alias "$EXPECTED_ALIAS" \

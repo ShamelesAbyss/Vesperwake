@@ -38,6 +38,7 @@ jobs:
           (cd tools && python3 -m unittest -v test_check_release_memorial.py)
           python3 tools/check_release_memorial.py README.md release/v0.0.1.md
           bash -n tools/sign_official_apk.sh
+          python3 tools/test_official_signing_gate.py tools/sign_official_apk.sh
           python3 -m py_compile tools/smoke_official_apk.py
           gradle --no-daemon :core:check :app:lintRelease :app:assembleRelease
           mkdir unsigned
