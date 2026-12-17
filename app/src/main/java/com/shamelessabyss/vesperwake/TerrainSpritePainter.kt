@@ -19,6 +19,7 @@ internal class TerrainSpritePainter(private val atlas:SpriteAtlas,
     cacheEntries:Int=PrismaAtlas.DEFAULT_CACHE_ENTRIES,cacheBytes:Long=PrismaAtlas.DEFAULT_CACHE_BYTES,
     private val maxBitmapBuildsPerFrame:Int=PrismaAtlas.DEFAULT_BITMAP_BUILDS_PER_FRAME):AutoCloseable {
     private data class Chunk(val bitmap:Bitmap,val descriptor:IntArray)
+    private val finish=EidolithTerrainFinish(atlas)
     private val chunks=BoundedAtlasCache<Long,Chunk>(cacheEntries,cacheBytes)
     private val scratch=IntArray(PrismaAtlas.CHUNK_TILES*PrismaAtlas.CHUNK_TILES)
     private val paint=Paint().apply { isAntiAlias=false; isFilterBitmap=false; isDither=false }
@@ -98,7 +99,7 @@ internal class TerrainSpritePainter(private val atlas:SpriteAtlas,
                             if(id<0) continue
                             val x=(i%PrismaAtlas.CHUNK_TILES*PrismaAtlas.TILE_PIXELS).toFloat()
                             val y=(i/PrismaAtlas.CHUNK_TILES*PrismaAtlas.TILE_PIXELS).toFloat()
-                            atlas.terrain(target,id,x,y,x+PrismaAtlas.TILE_PIXELS,y+PrismaAtlas.TILE_PIXELS)
+                            finish.draw(target,id,x,y,x+PrismaAtlas.TILE_PIXELS,y+PrismaAtlas.TILE_PIXELS)
                         }
                         chunk=Chunk(bitmap,scratch.copyOf())
                         // Never evict a pinned visible chunk if platform allocation exceeds
@@ -118,7 +119,7 @@ internal class TerrainSpritePainter(private val atlas:SpriteAtlas,
                         if(id<0) continue
                         val tx=x+i%PrismaAtlas.CHUNK_TILES
                         val ty=y+i/PrismaAtlas.CHUNK_TILES
-                        atlas.terrain(c,id,(originX+tx*unit).roundToInt().toFloat(),
+                        finish.draw(c,id,(originX+tx*unit).roundToInt().toFloat(),
                             (originY+ty*unit).roundToInt().toFloat(),
                             (originX+(tx+1)*unit).roundToInt().toFloat(),
                             (originY+(ty+1)*unit).roundToInt().toFloat())
@@ -137,5 +138,5 @@ internal class TerrainSpritePainter(private val atlas:SpriteAtlas,
     private fun chunkKey(x:Int,y:Int):Long=(x.toLong() shl 32) xor (y.toLong() and 0xffffffffL)
     /** Full invalidation for teardown/art changes; edit invalidation is automatic. */
     fun clear() { chunks.clear(); world=null }
-    override fun close() { clear(); closed=true }
+    override fun close() { clear(); finish.close(); closed=true }
 }

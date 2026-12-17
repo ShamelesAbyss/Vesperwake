@@ -54,6 +54,18 @@ fi
 python3 tests/terrain_atlas_reference.py evidence/wsi-atlas-expected.rgba
 cmp evidence/wsi-atlas-expected.rgba evidence/wsi-atlas-gpu.rgba
 sha256sum evidence/wsi-atlas-expected.rgba evidence/wsi-atlas-gpu.rgba > evidence/atlas-sha256.txt
+timeout 150s adb -s "$ANDROID_SERIAL" shell am instrument -w -r -e strata yes "$pkg.test/com.shamelessabyss.vesperwake.WsiSmoke" | tee evidence/strata-log.txt
+grep -q 'WSI_STRATA_TEXTURE:' evidence/strata-log.txt
+grep -q 'INSTRUMENTATION_CODE: -1' evidence/strata-log.txt
+capture_png wsi-strata-texture.png
+adb -s "$ANDROID_SERIAL" exec-out run-as "$pkg" cat files/wsi-strata-gpu.rgba > evidence/wsi-strata-gpu.rgba
+strata_ref=$(mktemp)
+trap 'rm -f -- "$strata_ref"; cleanup' EXIT
+c++ -std=c++20 -Wall -Wextra -Werror -O2 tests/eidolith_strata.cpp -o "$strata_ref"
+"$strata_ref" > evidence/wsi-strata-expected.rgba
+cmp evidence/wsi-strata-expected.rgba evidence/wsi-strata-gpu.rgba
+if cmp -s evidence/wsi-atlas-gpu.rgba evidence/wsi-strata-gpu.rgba; then exit 1; fi
+sha256sum evidence/wsi-strata-expected.rgba evidence/wsi-strata-gpu.rgba > evidence/strata-sha256.txt
 adb -s "$ANDROID_SERIAL" shell input keyevent KEYCODE_BACK
 adb -s "$ANDROID_SERIAL" shell am start -W -n "$pkg/com.shamelessabyss.vesperwake.MainActivity"
 adb -s "$ANDROID_SERIAL" shell pidof "$pkg" | grep -Eq '[0-9]'

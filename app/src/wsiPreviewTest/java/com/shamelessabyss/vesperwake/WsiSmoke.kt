@@ -15,8 +15,10 @@ import java.util.ArrayDeque
 
 class WsiSmoke : Instrumentation() {
     private var atlas=false
+    private var strata=false
     override fun onCreate(arguments:Bundle?) {
-        super.onCreate(arguments); atlas=arguments?.getString("atlas")=="yes"; start()
+        super.onCreate(arguments); strata=arguments?.getString("strata")=="yes"
+        atlas=strata || arguments?.getString("atlas")=="yes"; start()
     }
     private fun status(): String? {
         val root = uiAutomation.rootInActiveWindow ?: return null
@@ -28,7 +30,7 @@ class WsiSmoke : Instrumentation() {
             val n = nodes.removeFirst()
             val text = n.text?.toString()
             if (text != null && n.isVisibleToUser && (text.startsWith("Vulkan present") || text.startsWith("Vulkan atlas") ||
-                text.startsWith("Unavailable:") || text.startsWith("Retry:"))) return text
+                text.startsWith("EIDOLITH Strata") || text.startsWith("Unavailable:") || text.startsWith("Retry:"))) return text
             for (i in 0 until n.childCount.coerceAtMost(15)) n.getChild(i)?.let { nodes.add(it) }
         }
         return null
@@ -72,7 +74,8 @@ class WsiSmoke : Instrumentation() {
             val proof=File(targetContext.cacheDir,"wsi-$nonce.png")
             val compute=File(targetContext.cacheDir,"wsi-$nonce.rgba")
             val launch = Intent(targetContext, WsiPreviewActivity::class.java)
-                .putExtra("vesper-wsi-qualification",nonce).putExtra("vesper-wsi-atlas",atlas).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                .putExtra("vesper-wsi-qualification",nonce).putExtra("vesper-wsi-atlas",atlas)
+                .putExtra("vesper-wsi-strata",strata).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             runOnMainSync { targetContext.startActivity(launch) }
             var observed: String? = null
             for (attempt in 0 until 90) {
@@ -81,18 +84,21 @@ class WsiSmoke : Instrumentation() {
                     if(bmp!=null) {
                         val pixel=bmp.getPixel(bmp.width/2,bmp.height/2)
                         val ok=bmp.width==64 && bmp.height==64 &&
-                            (if(atlas) atlasMatches(bmp) && compute.isFile && compute.length()==4096L
+                            (if(strata) compute.isFile && compute.length()==4096L && strataMatches(bmp,compute.readBytes())
+                             else if(atlas) atlasMatches(bmp) && compute.isFile && compute.length()==4096L
                              else Color.red(pixel)>30 && Color.blue(pixel)>65)
                         bmp.recycle()
                         if(ok) {
-                            proof.copyTo(File(targetContext.filesDir,if(atlas) "wsi-atlas-texture.png" else "wsi-texture.png"),overwrite=true)
+                            proof.copyTo(File(targetContext.filesDir,if(strata) "wsi-strata-texture.png" else if(atlas) "wsi-atlas-texture.png" else "wsi-texture.png"),overwrite=true)
                             proof.delete()
                             if(atlas) {
-                                compute.copyTo(File(targetContext.filesDir,"wsi-atlas-gpu.rgba"),overwrite=true)
+                                compute.copyTo(File(targetContext.filesDir,if(strata) "wsi-strata-gpu.rgba" else "wsi-atlas-gpu.rgba"),overwrite=true)
                                 compute.delete()
                             }
-                            val live=visibleFrame()
-                            val result=if(atlas) {
+                            val live=!strata && visibleFrame()
+                            val result=if(strata) {
+                                "WSI_STRATA_TEXTURE: Vulkan compute bytes and sampled Android texture; no system screenshot"
+                            } else if(atlas) {
                                 if(live) "WSI_ATLAS_VISIBLE: Vulkan compute bytes, Android texture and system screenshot"
                                 else "WSI_ATLAS_TEXTURE: Vulkan compute bytes and Android texture; no system screenshot"
                             } else {

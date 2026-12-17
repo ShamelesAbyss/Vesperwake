@@ -172,3 +172,18 @@ tasks.register<JavaExec>("printLumenLoomAtlas") {
     classpath = sourceSets.test.get().runtimeClasspath
     mainClass.set("com.shamelessabyss.vesperwake.core.LumenLoomAtlasKt")
 }
+
+tasks.register<JavaExec>("checkEidolithViewportWire") {
+    dependsOn(tasks.testClasses)
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass.set("com.shamelessabyss.vesperwake.core.EidolithViewportWireChecksKt")
+    args(rootProject.file("engine/fixtures/viewport-v1.hex").absolutePath)
+}
+tasks.check { dependsOn("checkEidolithViewportWire") }
+
+tasks.register<JavaExec>("checkEidolithRendererPolicy") {
+    dependsOn(tasks.testClasses)
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass.set("com.shamelessabyss.vesperwake.core.EidolithRendererPolicyCheckKt")
+}
+tasks.check { dependsOn("checkEidolithRendererPolicy") }

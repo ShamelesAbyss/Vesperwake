@@ -148,6 +148,7 @@ fun main() {
     checkNaturalChimeArch()
     checkRasterIndex()
     checkPrismaTerrainBuffer()
+    checkTwoBonePose()
     checkRainWindow()
     checkOffscreenRainRoof()
     checkScalarSkyParity()

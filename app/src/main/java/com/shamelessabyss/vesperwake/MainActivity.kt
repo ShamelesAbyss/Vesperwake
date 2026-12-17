@@ -228,13 +228,26 @@ class MainActivity : Activity() {
                             }
                         }
                     }
-                    setView(copy)
-                    if(BuildConfig.WSI_PREVIEW) setNeutralButton("Vulkan atlas") { _,_ ->
-                        val open=android.content.Intent().setClassName(packageName,"com.shamelessabyss.vesperwake.WsiPreviewActivity")
-                        open.putExtra("vesper-wsi-atlas",true)
-                        startActivity(open)
-                    } else if(BuildConfig.VULKAN_PROBE) setNeutralButton("Check Vulkan support") { _,_-> showVulkanInfo(this@MainActivity) }
-                    else setNeutralButton("Journal") { _,_-> showPanel(Panel.JOURNAL) }
+                    if(EidolithAndroidRenderer.policy.nativeLab == EidolithNativeLab.SURFACE_ATLAS) {
+                        setView(LinearLayout(this@MainActivity).apply {
+                            orientation = LinearLayout.VERTICAL
+                            addView(copy)
+                            addView(Button(this@MainActivity).apply {
+                                text = "EIDOLITH Strata"
+                                isAllCaps = false
+                                setOnClickListener { EidolithAndroidRenderer.openSurfaceLab(this@MainActivity, strata=true) }
+                            })
+                        })
+                    } else setView(copy)
+                    when(EidolithAndroidRenderer.policy.nativeLab) {
+                        EidolithNativeLab.SURFACE_ATLAS -> setNeutralButton("Vulkan atlas") { _,_ ->
+                            EidolithAndroidRenderer.openSurfaceLab(this@MainActivity)
+                        }
+                        EidolithNativeLab.CAPABILITY_PROBE -> setNeutralButton("Check Vulkan support") { _,_ ->
+                            showVulkanInfo(this@MainActivity)
+                        }
+                        EidolithNativeLab.NONE -> setNeutralButton("Journal") { _,_-> showPanel(Panel.JOURNAL) }
+                    }
                 }
             }
             Panel.JOURNAL -> {
@@ -1370,6 +1383,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val frameTimes=FrameWindow()
     private val drawTimes=FrameWindow()
     private val drawWall=DrawWallSamples()
+    private val canvasFrames=EidolithCanvasFrames<Frame>(::renderWorldFrame)
     private val thermals=VisualThermals()
     @Volatile private var quality=ThermalVisuals(CosmeticTier.FULL,ThermalReport.UNAVAILABLE,null)
     private val power=context.getSystemService(android.os.PowerManager::class.java)
@@ -1873,7 +1887,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val local=latest
         val contextLine=if(local==null) "Field not sampled\n" else
             "${if(local.biome==Biome.LANTERNFEN) "Lanternfen" else "Vitrial Steppe"}, ${local.weather.name.lowercase()}, resolve ${local.resolve} of 3\n"
-        return "Renderer: Android Canvas (accelerated: $isHardwareAccelerated)\n" + contextLine +
+        return "Renderer: ${EidolithAndroidRenderer.policy.renderer.label} (accelerated: $isHardwareAccelerated)\n" + contextLine +
             ((local?.saveNotice ?: local?.mineNotice)?.let { "Field note: $it\n" } ?: "") +
             "Original atlas: ${if(spriteAtlas!=null) "loaded" else "vector fallback"}; terrain bitmap batches: ${terrainSprites?.bitmapDraws ?: 0}\n" +
             "Terrain bitmap builds this redraw: ${terrainSprites?.bitmapBuilds ?: 0}/2; direct atlas tiles: ${terrainSprites?.directTileDraws ?: 0}\n" +
@@ -2817,7 +2831,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val p = latest ?: run { touchRoom.drawBeforeFrame(c,width,scale); return }
         val timed=drawWall.shouldTime(active && viewportPlaying && !menuGate.open && isShown && hasWindowFocus())
         val began=if(timed) android.os.SystemClock.elapsedRealtimeNanos() else 0L
-        renderWorldFrame(c,p)
+        canvasFrames.submit(c,p)
         if(timed) drawWall.record(began,android.os.SystemClock.elapsedRealtimeNanos())
     }
     private fun renderWorldFrame(c:Canvas,p:Frame) {

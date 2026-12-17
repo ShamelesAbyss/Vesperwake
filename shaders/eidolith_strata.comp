@@ -1,0 +1,75 @@
+#version 450
+// EIDOLITH Strata diagnostic. Same fixed 4x4 tile/push ABI as the existing
+// terrain atlas, with a different shading program. Production Canvas is untouched.
+layout(local_size_x=8, local_size_y=8, local_size_z=1) in;
+layout(set=0, binding=0, rgba8) uniform writeonly image2D outAtlas;
+layout(push_constant) uniform TileGrid { uvec4 rows; } inputGrid;
+
+const uint Air=0u, Moss=1u, Earth=2u, Stone=3u, Lumen=4u, Bedrock=5u;
+const ivec3 cliffs[6]=ivec3[6](ivec3(12,9,28),ivec3(54,78,70),ivec3(71,45,65),
+    ivec3(37,35,59),ivec3(49,34,80),ivec3(24,21,40));
+
+uint tileAt(ivec2 cell) {
+    if (any(lessThan(cell,ivec2(0))) || any(greaterThanEqual(cell,ivec2(4)))) return Air;
+    return (inputGrid.rows[cell.y] >> (cell.x * 8)) & 255u;
+}
+uvec2 textureHash(uvec2 point) {
+    uint x=point.x+73u*point.y+401u;
+    x=(x^(x>>9u))*0x9e3779b1u;
+    x=(x^(x>>13u))*0x85ebca77u;
+    return uvec2(x&7u,(x>>8u)&7u);
+}
+void main() {
+    ivec2 p=ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(p,ivec2(32))) || any(greaterThanEqual(p,imageSize(outAtlas)))) return;
+    ivec2 cell=p / 8, loc=p % 8;
+    uint id=tileAt(cell);
+    if (id>Bedrock) {
+        imageStore(outAtlas,p,vec4(1.0,0.0,1.0,1.0));
+        return;
+    }
+    int grain=int(textureHash(uvec2(p)).x)-3;
+    int coarse=int(textureHash(uvec2(p/2)).y);
+    ivec3 color=cliffs[id];
+    if (id==Air) {
+        // Sparse half-tones give air depth without making it read as solid.
+        if (((p.x + 3*p.y) & 7)==0) color+=ivec3(2,2,5);
+        color+=ivec3(1,1,2)*(p.y/10);
+    } else {
+        uint above=tileAt(cell+ivec2(0,-1));
+        uint left=tileAt(cell+ivec2(-1,0));
+        bool exposed=above==Air;
+        // Layered cross-tile vein. Keep the broad form coherent, then add grain.
+        int ridge=(p.y+(p.x/4)+coarse/3)&7;
+        color+=ivec3(grain,grain,grain);
+        if (ridge==0) color+=ivec3(11,7,13);
+        if (ridge==5) color-=ivec3(7,5,8);
+        if (loc.x==0 && left==Air) color+=ivec3(7,6,10);
+        if (loc.y==0 && exposed) color+=ivec3(15,11,18);
+        if (loc.y==7 && tileAt(cell+ivec2(0,1))!=Air) color-=ivec3(6,5,8);
+        if (id==Moss && exposed) {
+            int blade=(p.x*3 + (p.x/3))&3;
+            if (loc.y==0 || (loc.y<=2 && blade!=0)) color=ivec3(88,123,91)+grain;
+            if (loc.y==blade/2 && blade>=2) color+=ivec3(29,24,18);
+        }
+        if (id==Lumen) {
+            // Tilted, faceted crystal with a specular spine and a dark lower facet.
+            int axis=loc.x-4+(loc.y-4)/3;
+            int stem=abs(axis)*2+abs(loc.y-4);
+            if (stem<=4 && loc.y>0 && loc.y<7) {
+                color=axis<=0?ivec3(163,103,210):ivec3(103,66,160);
+                if (axis==0 && loc.y<=4) color=ivec3(211,158,249);
+                if (loc.y==2 && axis==0) color=ivec3(246,209,255);
+            } else if (stem<=6) color+=ivec3(25,13,38);
+        }
+    }
+    // A bounded one-cell light leak makes adjacent material read differently
+    // without the neighboring chunk having to share any mutable GPU state.
+    int light=0;
+    if (tileAt(cell+ivec2(-1,0))==Lumen) light+=max(0,3-loc.x);
+    if (tileAt(cell+ivec2(1,0))==Lumen) light+=max(0,loc.x-4);
+    if (tileAt(cell+ivec2(0,-1))==Lumen) light+=max(0,3-loc.y);
+    if (tileAt(cell+ivec2(0,1))==Lumen) light+=max(0,loc.y-4);
+    color+=min(light,4)*ivec3(10,5,14);
+    imageStore(outAtlas,p,vec4(vec3(clamp(color,ivec3(0),ivec3(255))),255.0)/255.0);
+}

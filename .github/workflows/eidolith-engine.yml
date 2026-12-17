@@ -1,0 +1,45 @@
+name: EIDOLITH engine verification
+on:
+  pull_request:
+    paths: ['engine/**', 'core/**', 'app/src/**', 'shaders/eidolith_strata.comp',
+            'tests/eidolith_strata.cpp', 'tests/vulkan_readback.cpp',
+            'tools/*eidolith*', '.github/workflows/eidolith-engine.yml']
+permissions:
+  contents: read
+concurrency:
+  group: eidolith-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  native-frame:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: engine/eidolith
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install 1.100.1 --profile minimal --component clippy
+      - run: cargo +1.100.1 test --offline --locked --release
+      - run: cargo +1.100.1 clippy --offline --locked --all-targets -- -D warnings
+  strata-readback:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Compare generated terrain across reference and software Vulkan
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libvulkan-dev mesa-vulkan-drivers glslang-tools spirv-tools vulkan-validationlayers
+          bash tools/check_eidolith_strata.sh
+  evidence-tool:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: cd tools && python3 -m unittest -v test_compare_eidolith_frame_runs.py
