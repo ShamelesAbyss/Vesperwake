@@ -1,0 +1,259 @@
+diff --git a/app/src/eidolithStrataLabTest/java/com/shamelessabyss/vesperwake/eidolith/EidolithOwnerFieldHostedSmoke.kt b/app/src/eidolithStrataLabTest/java/com/shamelessabyss/vesperwake/eidolith/EidolithOwnerFieldHostedSmoke.kt
+new file mode 100644
+index 0000000..d67c109
+--- /dev/null
++++ b/app/src/eidolithStrataLabTest/java/com/shamelessabyss/vesperwake/eidolith/EidolithOwnerFieldHostedSmoke.kt
+@@ -0,0 +1,214 @@
++// SPDX-License-Identifier: Apache-2.0
++package com.shamelessabyss.vesperwake.eidolith
++
++import android.app.Activity
++import android.app.Application
++import android.app.Instrumentation
++import android.content.Intent
++import android.os.Build
++import android.os.Bundle
++import android.os.ParcelFileDescriptor
++import android.os.SystemClock
++import android.view.accessibility.AccessibilityNodeInfo
++import com.shamelessabyss.vesperwake.BuildConfig
++import com.shamelessabyss.vesperwake.MainActivity
++import com.shamelessabyss.vesperwake.core.SlotDirectory
++import com.shamelessabyss.vesperwake.core.WorldCreationStatus
++import com.shamelessabyss.vesperwake.core.WorldSlot
++import java.nio.file.Files
++import java.nio.file.LinkOption
++import java.nio.file.Path
++import java.security.MessageDigest
++import java.util.concurrent.CountDownLatch
++import java.util.concurrent.TimeUnit
++import java.util.concurrent.atomic.AtomicReference
++import org.json.JSONObject
++
++/** No handset/debugging instructions. Destructive seed fixture restricted to fresh disposable QEMU. */
++internal object EidolithOwnerFieldHostedSmoke {
++    private const val PKG="com.shamelessabyss.vesperwake.preview.eidolith"
++    private const val PREFIX="eidolith-owner-field-v1-"
++    private val pin=Regex("[0-9a-f]{64}")
++    private val commit=Regex("[0-9a-f]{40}")
++
++    fun verify(test:Instrumentation):String {
++        val ctx=test.targetContext
++        check(ctx.packageName==PKG && BuildConfig.DEBUG && BuildConfig.EIDOLITH_FIELD_TERRAIN)
++        check(Build.SUPPORTED_ABIS.firstOrNull()=="x86_64") { "Hosted test accepts x86-64 only" }
++        val prop=ParcelFileDescriptor.AutoCloseInputStream(test.uiAutomation.executeShellCommand(
++            "getprop ro.kernel.qemu")).bufferedReader().use { it.readLine()?.trim() }
++        val bootProp=ParcelFileDescriptor.AutoCloseInputStream(test.uiAutomation.executeShellCommand(
++            "getprop ro.boot.qemu")).bufferedReader().use { it.readLine()?.trim() }
++        check(prop=="1" || bootProp=="1") { "Do not mutate a real device or any ordinary player files" }
++        check(commit.matches(BuildConfig.EIDOLITH_OWNER_REVISION) && pin.matches(BuildConfig.EIDOLITH_OWNER_ROUTE))
++        check(ctx.applicationInfo.splitSourceDirs.isNullOrEmpty())
++
++        val root=ctx.filesDir.toPath().toRealPath()
++        check(WorldSlot.entries.all { SlotDirectory(root).files(it).vacant } && scratchPaths(root).isEmpty()) {
++            "Use a fresh emulator install; this smoke never clears or overwrites an existing world"
++        }
++        val slot=WorldSlot.TWO
++        val ordinary=SlotDirectory(root)
++        val created=ordinary.createWithReceipt(slot,"4412")
++        check(created.status==WorldCreationStatus.CREATED && ordinary.open(slot).seed==4412L)
++        val sentinel=root.resolve(slot.basename)
++        val ordinaryBytes=Files.readAllBytes(sentinel)
++        val ordinaryPaths=ordinaryNames(root)
++        val prefs=ctx.getSharedPreferences("vesper_worlds_v1",0)
++        val ordinaryPrefs=prefs.all.toMap()
++
++        val app=ctx.applicationContext as Application
++        val field=AtomicReference<MainActivity?>()
++        val fieldStopped=CountDownLatch(1)
++        val callbacks=object:Application.ActivityLifecycleCallbacks {
++            override fun onActivityCreated(a:Activity,b:Bundle?) { if(a is MainActivity) field.set(a) }
++            override fun onActivityStarted(a:Activity) {}
++            override fun onActivityResumed(a:Activity) {}
++            override fun onActivityPaused(a:Activity) {}
++            override fun onActivityStopped(a:Activity) { if(a===field.get()) fieldStopped.countDown() }
++            override fun onActivitySaveInstanceState(a:Activity,b:Bundle) {}
++            override fun onActivityDestroyed(a:Activity) {}
++        }
++        app.registerActivityLifecycleCallbacks(callbacks)
++        var launcher:Activity?=null
++        var export:Instrumentation.ActivityMonitor?=null
++        try {
++            val intent=checkNotNull(ctx.packageManager.getLaunchIntentForPackage(PKG))
++            check(intent.action==Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_LAUNCHER) &&
++                intent.component?.className=="com.shamelessabyss.vesperwake.AwakeningActivity" && intent.extras==null)
++            launcher=test.startActivitySync(intent)
++            await("normal intro or menu") { find(test,"EIDOLITH owner Field trial")!=null ||
++                find(test,"Skip")!=null || find(test,"Skip cinematic")!=null }
++            if(find(test,"EIDOLITH owner Field trial")==null) {
++                click(test,if(find(test,"Skip")!=null) "Skip" else "Skip cinematic")
++            }
++            click(test,"EIDOLITH owner Field trial")
++            await("explicit consent") { find(test,"Start a local Field trial?")!=null }
++            check(scratchPaths(root).isEmpty() && field.get()==null)
++            clickAny(test,listOf("Cancel","CANCEL"))
++            await("menu after consent cancellation") { find(test,"EIDOLITH owner Field trial")!=null }
++            check(scratchPaths(root).isEmpty() && field.get()==null)
++            click(test,"EIDOLITH owner Field trial")
++            clickAny(test,listOf("Start trial","START TRIAL"))
++            await("private Field started") { field.get()!=null && find(test,"Record Field")!=null }
++            val trial=scratchPaths(root).single()
++            check(trial.parent==root && !Files.isSymbolicLink(trial))
++            val trialSlots=SlotDirectory(trial)
++            val seed=trialSlots.open(slot)
++            check(seed.seed==8L)
++            val startTick=checkNotNull(seed.world).clockTicks
++            check(!trial.resolve(slot.basename).equals(sentinel))
++
++            click(test,"Record Field")
++            await("active Field window capture") { find(test,"Stop recording")!=null }
++            // Keep this a bounded pipeline smoke, not a benchmark or physical attestation.
++            SystemClock.sleep(2200)
++            click(test,"Stop recording")
++            click(test,"View Field report")
++            await("visible local report title") { find(test,"Local Field evidence")!=null }
++            val visible=checkNotNull(awaitValue("visible JSON") { visibleJson(test) })
++            val result=JSONObject(visible)
++            check(result.getString("schema")=="vesperwake-eidolith-owner-field-run-v1" &&
++                result.getString("app_package")==PKG && result.getString("fixture")=="seed8-isolated-field-v1" &&
++                result.getString("build_revision")==BuildConfig.EIDOLITH_OWNER_REVISION &&
++                result.getString("route_sha256")==BuildConfig.EIDOLITH_OWNER_ROUTE &&
++                result.getString("apk_sha256")==sha256(java.io.File(ctx.applicationInfo.sourceDir).toPath()) &&
++                !result.getBoolean("panel_presentation_measured") && !result.getBoolean("cutover_qualified"))
++            val draws=result.getJSONObject("draws")
++            val canvas=draws.getLong("canvas"); val vulkan=draws.getLong("vulkan_exact_visible")
++            val mixed=draws.getLong("mixed"); val unknown=draws.getLong("unknown")
++            check(listOf(canvas,vulkan,mixed,unknown).all { it in 0..30_000 } && canvas+vulkan+mixed+unknown>0)
++            val authority=when {
++                canvas>0 && vulkan==0L && mixed==0L && unknown==0L -> "canvas"
++                vulkan>0 && canvas==0L && mixed==0L && unknown==0L -> "vulkan-exact-visible"
++                canvas>0 || vulkan>0 || mixed>0 -> "mixed-or-incomplete"
++                else -> "unmeasured"
++            }
++            check(result.getString("authority")==authority)
++            val hwui=result.getJSONObject("hwui"); val windows=hwui.getJSONObject("total_ns").getInt("samples")
++            check(hwui.getBoolean("listener_available") && windows in 1..12_000)
++            val payload=AtomicReference<Intent?>()
++            val monitor=object:Instrumentation.ActivityMonitor() {
++                override fun onStartActivity(i:Intent):Instrumentation.ActivityResult? {
++                    if(i.action!=Intent.ACTION_CHOOSER) return null
++                    @Suppress("DEPRECATION")
++                    val nested=i.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
++                    payload.set(nested)
++                    // Observe the owner-selected export request but never launch a target or send evidence.
++                    return Instrumentation.ActivityResult(Activity.RESULT_CANCELED,null)
++                }
++            }
++            export=monitor
++            test.addMonitor(monitor)
++            clickAny(test,listOf("Export…","EXPORT…"))
++            await("explicit local share handoff") { payload.get()!=null }
++            val out=checkNotNull(payload.get())
++            check(out.action==Intent.ACTION_SEND && out.type=="text/plain" &&
++                out.getStringExtra(Intent.EXTRA_TEXT)==visible &&
++                out.data==null && out.component==null && out.clipData==null &&
++                out.flags and (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)==0)
++            val saved=CountDownLatch(1)
++            test.runOnMainSync { field.get()?.finish() }
++            check(fieldStopped.await(8,TimeUnit.SECONDS)) { "Owner Field did not stop" }
++            checkNotNull(field.get()).afterWorldLaneForDebug { saved.countDown() }
++            check(saved.await(8,TimeUnit.SECONDS))
++            val reopened=trialSlots.open(slot)
++            check(Files.readAllBytes(sentinel).contentEquals(ordinaryBytes) &&
++                ordinaryNames(root)==ordinaryPaths && prefs.all==ordinaryPrefs &&
++                ordinary.open(slot).seed==4412L && reopened.seed==8L &&
++                checkNotNull(reopened.world).clockTicks>startTick)
++            return "EIDOLITH_OWNER_FIELD_HOSTED_PASS source=${BuildConfig.EIDOLITH_OWNER_REVISION} " +
++                "authority=$authority canvas=$canvas vulkan=$vulkan mixed=$mixed unknown=$unknown " +
++                "windowSamples=$windows sourceScope=hosted-qemu-not-physical-parity-or-performance"
++        } finally {
++            export?.let(test::removeMonitor)
++            test.runOnMainSync { field.get()?.takeUnless { it.isFinishing }?.finish(); launcher?.finish() }
++            app.unregisterActivityLifecycleCallbacks(callbacks)
++        }
++    }
++    private fun scratchPaths(root:Path):List<Path> = Files.list(root).use { all ->
++        all.filter { it.fileName.toString().startsWith(PREFIX) && Files.isDirectory(it,LinkOption.NOFOLLOW_LINKS) }
++            .sorted().toArray().map { it as Path }
++    }
++    private fun ordinaryNames(root:Path):List<String> = Files.list(root).use { all ->
++        all.map { it.fileName.toString() }.filter { !it.startsWith(PREFIX) }.sorted().toArray().map { it as String }
++    }
++    private fun sha256(path:Path):String {
++        val d=MessageDigest.getInstance("SHA-256")
++        Files.newInputStream(path).buffered().use { input ->
++            val bytes=ByteArray(64*1024)
++            var n=input.read(bytes)
++            while(n>=0) { d.update(bytes,0,n); n=input.read(bytes) }
++        }
++        return d.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
++    }
++    private fun find(test:Instrumentation,label:String):AccessibilityNodeInfo? =
++        test.uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText(label)
++            ?.firstOrNull { it.isVisibleToUser && it.text?.toString()==label }
++    private fun click(test:Instrumentation,label:String)=clickAny(test,listOf(label))
++    private fun clickAny(test:Instrumentation,labels:List<String>) {
++        await("tap ${labels.first()}") {
++            labels.any { label ->
++                val node=find(test,label)
++                node!=null && node.isEnabled &&
++                    (node.performAction(AccessibilityNodeInfo.ACTION_CLICK) ||
++                        node.parent?.performAction(AccessibilityNodeInfo.ACTION_CLICK)==true)
++            }
++        }
++    }
++    private fun visibleJson(test:Instrumentation):String? =
++        test.uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText("vesperwake-eidolith-owner-field-run-v1")
++            ?.firstOrNull { it.isVisibleToUser && it.text?.toString()?.startsWith("{\"schema\":")==true }
++            ?.text?.toString()
++    private fun await(label:String, ready:()->Boolean) {
++        if(awaitValue(label) { true.takeIf { ready() }}!=true) error(label)
++    }
++    private fun <T> awaitValue(label:String, ready:()->T?):T {
++        val end=SystemClock.elapsedRealtime()+25_000
++        do {
++            ready()?.let { return it }
++            SystemClock.sleep(60)
++        } while(SystemClock.elapsedRealtime()<end)
++        error("Timed out waiting for $label")
++    }
++}
+diff --git a/app/src/eidolithStrataLabTest/java/com/shamelessabyss/vesperwake/eidolith/EidolithStrataFixtureSmoke.kt b/app/src/eidolithStrataLabTest/java/com/shamelessabyss/vesperwake/eidolith/EidolithStrataFixtureSmoke.kt
+index a02b253..1586ef1 100644
+--- a/app/src/eidolithStrataLabTest/java/com/shamelessabyss/vesperwake/eidolith/EidolithStrataFixtureSmoke.kt
++++ b/app/src/eidolithStrataLabTest/java/com/shamelessabyss/vesperwake/eidolith/EidolithStrataFixtureSmoke.kt
+@@ -33,6 +33,7 @@ class EidolithStrataFixtureSmoke : Instrumentation() {
+     private var fieldFallbackRequested = false
+     private var physicalFieldRequested = false
+     private var sameChunkHwuiRequested = false
++    private var hostedOwnerRequested = false
+     override fun onCreate(arguments: Bundle?) {
+         super.onCreate(arguments)
+         terrainCopyRequested = arguments?.getString("eidolithTerrainCopy") == "true"
+@@ -44,11 +45,26 @@ class EidolithStrataFixtureSmoke : Instrumentation() {
+         fieldFallbackRequested = arguments?.getString("eidolithFieldFallback") == "true"
+         physicalFieldRequested = arguments?.getString("eidolithFieldPhysical") == "true"
+         sameChunkHwuiRequested = arguments?.getString("eidolithFieldSameChunkHwui") == "true"
++        hostedOwnerRequested = arguments?.getString("eidolithOwnerFieldHosted") == "true"
+         start()
+     }
+ 
+     override fun onStart() {
+         val reply = Bundle()
++        if(hostedOwnerRequested) {
++            val result=runCatching {
++                check(!listOf(terrainCopyRequested,ahbRequested,pacingRequested,noReadbackRequested,
++                    fieldChunkBindingRequested,fieldNativeTerrainRequested,fieldFallbackRequested,
++                    physicalFieldRequested,sameChunkHwuiRequested).any { it }) { "Run owner smoke alone" }
++                EidolithOwnerFieldHostedSmoke.verify(this)
++            }
++            reply.putString("stream",result.fold(
++                onSuccess={ "\n$it\n" },
++                onFailure={ "\nEIDOLITH_OWNER_FIELD_HOSTED_FAIL: ${it.stackTraceToString()}\n" },
++            ))
++            finish(if(result.isSuccess) Activity.RESULT_OK else Activity.RESULT_CANCELED,reply)
++            return
++        }
+         if(sameChunkHwuiRequested && (!fieldNativeTerrainRequested || physicalFieldRequested || fieldFallbackRequested)) {
+             reply.putString("stream","\nEIDOLITH_SAME_CHUNK_FIXTURE_FAIL: requires isolated QEMU Field terrain without fallback mode\n")
+             finish(Activity.RESULT_CANCELED,reply)

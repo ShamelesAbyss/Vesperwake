@@ -1,0 +1,102 @@
+name: EIDOLITH owner Field x86 QEMU smoke
+on:
+  push:
+    branches: ['engine/eidolith-owner-field-x86-smoke']
+permissions:
+  contents: read
+concurrency:
+  group: eidolith-owner-field-x86-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  disposable-owner-field:
+    if: github.repository == 'ShamelesAbyss/Vesperwake' && github.event_name == 'push' && github.ref == 'refs/heads/engine/eidolith-owner-field-x86-smoke'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      OWNER_SOURCE: cb319f5b59a59d026e87876f57c7151312601c97
+      OWNER_ROUTE_SHA256: 95c3dab2c5817d478f35df121373ed7df313f4636861abba55642911881a82db
+      OWNER_TEST_OVERLAY_SHA256: cf7df11c1219cc57f5b4480e8b87318cfa6f59701b87e4a95e0d3753c5cd3d28
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: harness
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: cb319f5b59a59d026e87876f57c7151312601c97
+          path: exact-app
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: cb319f5b59a59d026e87876f57c7151312601c97
+          path: exact-test
+          persist-credentials: false
+      - name: Verify detached checkout and canonical route bytes
+        shell: bash
+        run: |
+          set -euo pipefail
+          for tree in exact-app exact-test; do
+            test "$(git -C "$tree" rev-parse HEAD)" = "$OWNER_SOURCE"
+            if git -C "$tree" symbolic-ref -q HEAD; then echo "Unexpected named source checkout"; exit 1; fi
+            test -z "$(git -C "$tree" status --porcelain=v1 --untracked-files=all --ignored=matching)"
+            python3 -B "$tree/tools/eidolith_owner_route_manifest.py" \
+              --checkout "$GITHUB_WORKSPACE/$tree" --expected-revision "$OWNER_SOURCE" \
+              --expected-feature "$OWNER_SOURCE" --manifest "$RUNNER_TEMP/$tree-OWNER-ROUTE.json"
+          done
+          cmp "$RUNNER_TEMP/exact-app-OWNER-ROUTE.json" "$RUNNER_TEMP/exact-test-OWNER-ROUTE.json"
+          printf '%s  %s\n' "$OWNER_ROUTE_SHA256" "$RUNNER_TEMP/exact-app-OWNER-ROUTE.json" | sha256sum --strict -c -
+          printf '%s  %s\n' "$OWNER_TEST_OVERLAY_SHA256" harness/tools/eidolith-owner-x86/instrumentation-only-from-cb319.patch | sha256sum --strict -c -
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c
+        with:
+          gradle-version: '8.11.1'
+          cache-read-only: true
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+      - run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+      - name: Assemble exact x86 app and separately overlay test
+        shell: bash
+        run: bash harness/tools/eidolith-owner-x86/build_pair.sh
+      - name: Independently qualify installed bytes before emulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          bundle="$RUNNER_TEMP/eidolith-owner-x86-pair"
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          (cd "$bundle"; sha256sum --strict -c SHA256SUMS.txt)
+          LC_ALL=C python3 -B harness/tools/eidolith-owner-x86/qualify_owner_runtime_x86.py \
+            --apk "$bundle/app-debug.apk" --test-apk "$bundle/app-debug-androidTest.apk" \
+            --route-manifest "$RUNNER_TEMP/exact-app-OWNER-ROUTE.json" \
+            --apkanalyzer "$(command -v apkanalyzer)" --apksigner "$tools/apksigner" \
+            --zipalign "$tools/zipalign" --expected-debug-cert-sha256 "$(cat "$bundle/CERT.txt")" \
+            --expected-apk-sha256 "$(awk '$2=="app-debug.apk" {print $1}' "$bundle/SHA256SUMS.txt")" \
+            --expected-test-apk-sha256 "$(awk '$2=="app-debug-androidTest.apk" {print $1}' "$bundle/SHA256SUMS.txt")" \
+            > "$bundle/APK-qualification.json"
+      - name: Enable KVM on the disposable runner
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 35
+          target: default
+          arch: x86_64
+          profile: pixel_7
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
+          disable-animations: true
+          script: bash harness/tools/eidolith-owner-x86/run_smoke.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: eidolith-owner-field-hosted-x86-evidence-not-apk
+          retention-days: 7
+          if-no-files-found: ignore
+          path: |
+            ${{ runner.temp }}/eidolith-owner-x86-pair/APK-qualification.json
+            ${{ runner.temp }}/eidolith-owner-x86-pair/hosted-smoke.txt
+            ${{ runner.temp }}/eidolith-owner-x86-pair/SHA256SUMS.txt
+
