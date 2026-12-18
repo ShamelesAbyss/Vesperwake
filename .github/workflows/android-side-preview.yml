@@ -83,12 +83,8 @@ jobs:
           profile: pixel_7
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot-save
           disable-animations: true
-          script: |
-            if [[ "$VESPER_TEST_GEOMETRY" == calcite-scene ]]; then
-              bash tools/smoke_calcite_scene.sh
-            else
-              bash tools/smoke_genesis_preview.sh
-            fi
+          script: >-
+            bash -c 'case "$VESPER_TEST_GEOMETRY" in calcite-scene) exec bash tools/smoke_calcite_scene.sh ;; compact) exec bash tools/smoke_genesis_preview.sh ;; *) exit 2 ;; esac'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: matrix.geometry == 'compact'
         with:
