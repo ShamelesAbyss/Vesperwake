@@ -71,17 +71,24 @@ jobs:
           timeout --kill-after=5 180 python3 -B tools/eidolith_aosp_host_inventory.py "$file"
           test "$(sha256sum "$file" | cut -d ' ' -f 1)" = d8e5dfa563ff838e4ab42240f79dd20d3bb3a6740be9b3e8dded56f91aca4d51
           python3 -B tools/eidolith_aosp_guest_inventory.py
-          python3 -B - "$file" <<'PY'
-          import json,re,sys,tarfile
-          with tarfile.open(sys.argv[1],"r:gz") as archive:
-              names=archive.getnames()
-              targets=[n for n in names if re.fullmatch(r"(?:\./)?(?:bin/[^/]*crosvm[^/]*|etc/[^/]*seccomp[^/]*(?:/[^/]*)?)",n)]
-              print("EIDOLITH_AOSP_RUNTIME_RELATED_MEMBERS "+json.dumps(targets[:120]))
-              for n in targets:
-                  if n.removeprefix("./")!="bin/crosvm": continue
-                  m=archive.getmember(n)
-                  if not m.isfile() or m.size>65536: continue
-                  content=archive.extractfile(m).read(m.size)
-                  refs=re.findall(rb"[A-Za-z][A-Za-z0-9_./-]{0,80}crosvm[A-Za-z0-9_./-]{0,80}",content)
-                  print("EIDOLITH_AOSP_CROSVM_WRAPPER "+json.dumps({"shell_script":content.startswith(b"#!"),"path_tokens":sorted(set(x.decode("ascii") for x in refs))[:24]}))
-          PY
+          host="$scratch/host"
+          python3 -B tools/eidolith_aosp_host_help.py unpack "$file" "$host"
+          mkdir -m 700 "$scratch/empty-product" "$scratch/home" "$scratch/tmp"
+          qa_uid=$(id -u)
+          qa_gid=$(id -g)
+          # The exact CLI help is queried with no guest files, no KVM permission,
+          # loopback-only network namespace, and dropped peer groups/privileges.
+          set +e
+          (
+            ulimit -f 8192
+            timeout --kill-after=5 35s sudo -n unshare --net --mount --pid --fork --kill-child --mount-proc \
+              -- setpriv --reuid "$qa_uid" --regid "$qa_gid" --clear-groups --no-new-privs \
+              env -i HOME="$scratch/home" TMPDIR="$scratch/tmp" ANDROID_HOST_OUT="$host" \
+              ANDROID_PRODUCT_OUT="$scratch/empty-product" PATH=/usr/bin:/bin \
+              "$host/bin/cvd_internal_start" --helpxml
+          ) >"$scratch/help.out" 2>"$scratch/help.err"
+          rc=$?
+          set -e
+          printf 'EIDOLITH_AOSP_HELP_STATUS rc=%s stdout_bytes=%s stderr_bytes=%s\n' \
+            "$rc" "$(stat -c %s "$scratch/help.out")" "$(stat -c %s "$scratch/help.err")"
+          python3 -B tools/eidolith_aosp_host_help.py parse "$scratch/help.out" "$scratch/help.err" "$rc"
