@@ -47,9 +47,19 @@ clean="$(timeout 10 "${device[@]}" shell 'test ! -e /sdcard/Download/EIDOLITH-di
 [[ "$clean" == absent ]] || { echo 'Destination is not clean; refusing stale-file readback'; exit 1; }
 test_runner=com.shamelessabyss.vesperwake.preview.interop.taptest/com.shamelessabyss.vesperwake.eidolith.InteropTapSmoke
 transcript="$work/evidence/api-$api-instrumentation.txt"
-timeout 125 "${device[@]}" shell am instrument -w -e mode "$mode" "$test_runner" | tee "$transcript"
-grep -F "EIDOLITH_INTEROP_APP_TAPS_PASS $mode" "$transcript"
-grep -F 'EIDOLITH_INTEROP_AVD_PICKER_SAVE_PASS' "$transcript"
+instrumentation_status=0
+timeout 125 "${device[@]}" shell am instrument -w -e mode "$mode" "$test_runner" | tee "$transcript" ||
+  instrumentation_status=$?
+if (( instrumentation_status != 0 )) || ! grep -F "EIDOLITH_INTEROP_APP_TAPS_PASS $mode" "$transcript" ||
+   ! grep -F 'EIDOLITH_INTEROP_AVD_PICKER_SAVE_PASS' "$transcript"; then
+  # Corroborate failure without reading any content or silently qualifying the lane.
+  if [[ "$api" == 28 ]]; then
+    outcome="$(timeout 10 "${device[@]}" shell 'if test -s /sdcard/Download/EIDOLITH-diagnostics.json; then printf nonempty; elif test -e /sdcard/Download/EIDOLITH-diagnostics.json; then printf empty; else printf absent; fi' || true)"
+    case "$outcome" in nonempty|empty|absent) ;; *) outcome=unavailable ;; esac
+    echo "API 28 failure: instrumentation exit $instrumentation_status; exact Downloads path = $outcome"
+  fi
+  exit 1
+fi
 # Fail above 512 KiB without reading/printing an unbounded report; don't retain raw device data.
 reported_size="$(timeout 10 "${device[@]}" shell 'wc -c < /sdcard/Download/EIDOLITH-diagnostics.json' | tr -d '[:space:]')"
 [[ "$reported_size" =~ ^[0-9]{1,6}$ ]] && (( 10#$reported_size >= 1 && 10#$reported_size <= 524288 ))

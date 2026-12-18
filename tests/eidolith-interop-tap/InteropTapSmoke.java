@@ -93,12 +93,51 @@ public final class InteropTapSmoke extends Instrumentation {
         phase("Local Downloads destination selected");
         await(n -> inPicker(n) && n.isVisibleToUser() && nodeText(n).equals(TEST_FILE), 10000);
         AccessibilityNodeInfo save = await(n -> inPicker(n) && n.isEnabled() && n.isVisibleToUser() &&
-                ("android:id/button1".equals(n.getViewIdResourceName()) ||
-                    "Save".equalsIgnoreCase(nodeText(n))), 10000);
-        require(clickSelfOrParent(save), "Cannot select the system Save action");
+                (Build.VERSION.SDK_INT == 28 ? isExactSaveButton(n) :
+                    ("android:id/button1".equals(n.getViewIdResourceName()) ||
+                        "Save".equalsIgnoreCase(nodeText(n)))), 10000);
+        if(Build.VERSION.SDK_INT==28) {
+            // Exercise one actual touch on the visible AOSP button. A generic confirmation
+            // dialog's positive button is never a substitute for the document Save action.
+            Rect hit=new Rect();
+            save.getBoundsInScreen(hit);
+            require(!hit.isEmpty(), "System Save had invalid screen bounds");
+            injectTap(hit.centerX(), hit.centerY());
+        } else require(clickSelfOrParent(save), "Cannot select the system Save action");
         phase("System Save clicked; awaiting app export completion");
-        await(n -> PKG.contentEquals(n.getPackageName() == null ? "" : n.getPackageName()) &&
-                nodeText(n).equalsIgnoreCase("Report exported"), 12000);
+        try {
+            await(n -> PKG.contentEquals(n.getPackageName() == null ? "" : n.getPackageName()) &&
+                    nodeText(n).equalsIgnoreCase("Report exported"), 12000);
+        } catch(AssertionError timeout) {
+            if(Build.VERSION.SDK_INT==28) {
+                AccessibilityNodeInfo root=getUiAutomation().getRootInActiveWindow();
+                String top=root==null ? "no-window" : inPicker(root) ? "picker" :
+                        PKG.contentEquals(root.getPackageName()==null ? "" : root.getPackageName()) ? "app" : "other-window";
+                boolean saveVisible=find(root,n -> isExactSaveButton(n) && n.isVisibleToUser())!=null;
+                boolean exportError=find(root,n -> nodeText(n).equalsIgnoreCase("Export failed; try again"))!=null;
+                phase("API 28 Save postcondition: top=" + top + ", Save visible=" + saveVisible +
+                    ", app export error visible=" + exportError);
+            }
+            throw timeout;
+        }
+    }
+
+    private boolean isExactSaveButton(AccessibilityNodeInfo n) {
+        return inPicker(n) && n.getClassName()!=null && "android.widget.Button".contentEquals(n.getClassName()) &&
+                "Save".equalsIgnoreCase(nodeText(n).trim()) && "android:id/button1".equals(n.getViewIdResourceName());
+    }
+
+    private void injectTap(int x,int y) {
+        long t=SystemClock.uptimeMillis();
+        MotionEvent down=MotionEvent.obtain(t,t,MotionEvent.ACTION_DOWN,x,y,0);
+        MotionEvent up=MotionEvent.obtain(t,t+1,MotionEvent.ACTION_UP,x,y,0);
+        try {
+            require(getUiAutomation().injectInputEvent(down,false),"Save touch down rejected");
+            require(getUiAutomation().injectInputEvent(up,false),"Save touch up rejected");
+        } finally {
+            down.recycle();
+            up.recycle();
+        }
     }
 
     private void selectDownloads() throws Exception {
