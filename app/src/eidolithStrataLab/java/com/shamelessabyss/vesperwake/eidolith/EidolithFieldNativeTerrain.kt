@@ -50,6 +50,8 @@ internal object EidolithFieldNativeTerrain {
  */
 internal class EidolithFieldNativeEndpoint(context:Context,private val artEpoch:Long) :
     EidolithFieldChunkWorkerEndpoint,AutoCloseable {
+    override val uploadScope=EidolithChunkDelta.UploadScope.VISIBLE_ONLY
+
     private companion object {
         const val MAX_PENDING=EidolithChunkDelta.MAX_UPLOADS_PER_PLAN
         const val MAX_RESIDENTS=8

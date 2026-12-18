@@ -14,6 +14,7 @@ import java.util.concurrent.Executors
 
 /** UI-owned bank endpoint. May queue worker work, but never waits or touches a Canvas. */
 internal interface EidolithFieldChunkWorkerEndpoint {
+    val uploadScope:EidolithChunkDelta.UploadScope get()=EidolithChunkDelta.UploadScope.GUARD_PREFETCH
     data class Snapshot(val resident:EidolithChunkDelta.Known,val pending:EidolithChunkDelta.Known,val budget:Int)
     fun begin(scope:Any)
     // Same installed Field/atlas domain, never a seed, path, surface identity or external value.
@@ -55,7 +56,7 @@ internal class EidolithFieldChunkBinding(private val endpoint:EidolithFieldChunk
     EidolithReadyTerrainChunks,AutoCloseable {
     private val worker=Executors.newSingleThreadExecutor { task -> Thread(task,"eidolith-chunk-planning").apply { isDaemon=true } }
     private val ui=Handler(Looper.getMainLooper())
-    private val handoff=EidolithChunkRenderHandoff(worker,Executor { ui.post(it) })
+    private val handoff=EidolithChunkRenderHandoff(worker,Executor { ui.post(it) },endpoint.uploadScope)
     private val crop=IntArray(4)
     private val worldDomain=Any()
     @Volatile private var knownFixtureSeed=false

@@ -57,5 +57,24 @@ fun main() {
     val reopenedPlan=checkNotNull(handoff.drainPlan(reopened))
     check(reopenedPlan.delta.uploads.single().chunk==EidolithChunkDelta.Chunk(-1,0))
     check(handoff.drainFailure()==null)
+
+    val native=EidolithChunkRenderHandoff(Executor { jobs.add(it) },Executor { results.add(it) },
+        EidolithChunkDelta.UploadScope.VISIBLE_ONLY)
+    native.start()
+    fun nativeOffer(pan:Int,pending:EidolithChunkDelta.Known=empty,budget:Int=3)=checkNotNull(
+        native.offer(scope,-8,0,24,8,tiles,ore,lit,pan,0,8,8,empty,pending,budget))
+    val nativeContent=nativeOffer(0)
+    finish()
+    val visibleOnly=checkNotNull(native.drainPlan(nativeContent)).delta.uploads.single()
+    check(visibleOnly.chunk==EidolithChunkDelta.Chunk(0,0))
+    val waiting=EidolithChunkDelta.Known(scope,mapOf(visibleOnly.chunk to visibleOnly.descriptor))
+    check(nativeOffer(8,waiting,budget=0)===nativeContent)
+    finish()
+    val deferPlan=checkNotNull(native.drainPlan(nativeContent)).delta
+    check(deferPlan.discardPending==listOf(visibleOnly.chunk) && deferPlan.uploads.isEmpty())
+    check(nativeOffer(8)===nativeContent)
+    finish()
+    check(checkNotNull(native.drainPlan(nativeContent)).delta.uploads.single().chunk==EidolithChunkDelta.Chunk(1,0))
+    check(native.drainFailure()==null)
     println("EIDOLITH_CHUNK_RENDER_HANDOFF_PASS: repeated draw offers, same packet pan, light invalidation and delayed fold")
 }

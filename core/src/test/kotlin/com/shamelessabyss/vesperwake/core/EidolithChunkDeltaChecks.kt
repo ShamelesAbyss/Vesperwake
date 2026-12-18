@@ -23,6 +23,42 @@ fun main() {
     val right=EidolithChunkDelta.Chunk(1,0)
     check(original.uploads.map { it.chunk }==listOf(center,left,right))
     check(run(budget=1).uploads.single().chunk==center)
+
+    // The capped native endpoint requests only the visible crop without discarding
+    // reusable guards already present. The default prefetch path above remains unchanged.
+    val finite=EidolithChunkDelta(EidolithChunkDelta.UploadScope.VISIBLE_ONLY)
+    val byKey=known(original).descriptors
+    fun stock(vararg keys:EidolithChunkDelta.Chunk)=
+        EidolithChunkDelta.Known(world,keys.associateWith { byKey.getValue(it) })
+    fun visiblePlan(r:EidolithChunkDelta.Known=empty,q:EidolithChunkDelta.Known=empty,
+                    visible:EidolithChunkDelta.Bounds=screen,budget:Int=3,cells:IntArray=solid)=
+        finite.plan(world,full,visible,cells,hidden,dark,r,q,budget)
+    val cold=visiblePlan().uploads
+    check(cold.map { it.chunk }==listOf(center))
+    check(cold.single().descriptor.contentEquals(byKey.getValue(center)))
+    val noGuard=visiblePlan(r=stock(left),q=stock(right))
+    check(noGuard.retireResidents.isEmpty() && noGuard.discardPending==listOf(right))
+    check(noGuard.uploads.single().chunk==center)
+    val rightScreen=EidolithChunkDelta.Bounds(8,0,8,8)
+    val panned=visiblePlan(r=stock(center),q=stock(left),visible=rightScreen)
+    check(panned.retireResidents.isEmpty() && panned.discardPending==listOf(left))
+    check(panned.uploads.single().chunk==right)
+    val crossing=EidolithChunkDelta.Bounds(7,0,2,8)
+    check(visiblePlan(visible=crossing).uploads.map { it.chunk }.toSet()==setOf(center,right))
+    val hot=visiblePlan(r=stock(center,left),q=stock(right))
+    check(hot.retireResidents.isEmpty() && hot.discardPending==listOf(right) && hot.uploads.isEmpty())
+    val panReusesGuard=visiblePlan(r=stock(left),visible=EidolithChunkDelta.Bounds(-8,0,8,8))
+    check(panReusesGuard.retireResidents.isEmpty() && panReusesGuard.uploads.isEmpty())
+    val pendingVisible=visiblePlan(q=stock(center,left))
+    check(pendingVisible.discardPending==listOf(left) && pendingVisible.uploads.isEmpty())
+    val pendingFull=visiblePlan(q=stock(right),budget=0)
+    check(pendingFull.discardPending==listOf(right) && pendingFull.uploads.isEmpty())
+    val changedGuard=solid.copyOf().apply { this[0]=Tile.AIR.ordinal }
+    val changed=visiblePlan(r=stock(left),cells=changedGuard)
+    check(changed.retireResidents==listOf(left) && changed.uploads.single().chunk==center)
+    val allVisible=visiblePlan(visible=full)
+    check(allVisible.uploads.map { it.chunk }==original.uploads.map { it.chunk })
+    println("EIDOLITH_NATIVE_VISIBLE_BUDGET_PASS: 3-to-1 cold requests; pan, cache and fallback scope")
     val residents=known(original)
     check(run(r=residents).uploads.isEmpty() && run(r=residents).retireResidents.isEmpty())
     val inFlight=known(run(budget=1))

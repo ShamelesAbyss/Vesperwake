@@ -6,7 +6,10 @@ package com.shamelessabyss.vesperwake.core
  * nothing, and never queries Sandbox. Invalidations always precede uploads.
  * Exact canonical chunk descriptors, not a terrain epoch or hash, decide reuse.
  */
-class EidolithChunkDelta {
+class EidolithChunkDelta(private val uploadScope:UploadScope=UploadScope.GUARD_PREFETCH) {
+    /** Finite immutable-image owners must not spend publication capacity on an unseen guard. */
+    enum class UploadScope { GUARD_PREFETCH, VISIBLE_ONLY }
+
     companion object {
         const val MAX_UPLOADS_PER_PLAN=4
         private const val MAX_VIEWPORT_CHUNKS=17*17
@@ -61,16 +64,21 @@ class EidolithChunkDelta {
         }
         order.sortWith(compareBy<Ranked>({ it.visibleArea==0 },{ it.centerDistance },{ -it.visibleArea },
             { it.chunk.y },{ it.chunk.x }))
-        for((key) in order) {
-            PrismaAtlas.chunkDescriptor(masked,raster.cols,raster.rows,raster.left,raster.top,key.x,key.y,scratch,visibility)
-            val present=scratch.any { it>=0 }
+        for((key,visibleArea) in order) {
+            val wantsUpload=visibleArea>0 || uploadScope==UploadScope.GUARD_PREFETCH
             val cached=matchingResident[key]
             val waiting=matchingPending[key]
+            if(!wantsUpload && cached==null) {
+                if(waiting!=null) discard.add(key)
+                continue
+            }
+            PrismaAtlas.chunkDescriptor(masked,raster.cols,raster.rows,raster.left,raster.top,key.x,key.y,scratch,visibility)
+            val present=scratch.any { it>=0 }
             val residentMatch=present && cached!=null && cached.contentEquals(scratch)
             val pendingMatch=present && waiting!=null && waiting.contentEquals(scratch)
             if(cached!=null && !residentMatch) retire.add(key)
-            if(waiting!=null && (!pendingMatch || residentMatch)) discard.add(key)
-            if(present && !residentMatch && !pendingMatch && uploads.size<budget)
+            if(waiting!=null && (!wantsUpload || !pendingMatch || residentMatch)) discard.add(key)
+            if(wantsUpload && present && !residentMatch && !pendingMatch && uploads.size<budget)
                 uploads.add(Upload(key,scratch.copyOf()))
         }
         // Do not allow old queued guard/off-screen work to crowd out a new viewport.
