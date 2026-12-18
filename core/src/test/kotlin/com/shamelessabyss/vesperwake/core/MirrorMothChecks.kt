@@ -2,9 +2,29 @@ package com.shamelessabyss.vesperwake.core
 
 import java.nio.ByteBuffer
 import java.util.zip.CRC32
+import kotlin.math.abs
 import kotlin.math.floor
 
 fun checkMirrorMoths() {
+    for(phase in 0..100) {
+        val t=phase/100f
+        for(right in listOf(false,true)) {
+            check(MirrorMothPose.wingSpread(t,false,right) in .23f..1f)
+            check(MirrorMothPose.wingFoldDegrees(t,false,right) in -7f..7f)
+        }
+        check(MirrorMothPose.bodyTiltDegrees(t,false) in -4.5f..4.5f)
+        check(MirrorMothPose.veinAlpha(t,false) in 72..150)
+    }
+    check(MirrorMothPose.wingSpread(.25f,false,false) < MirrorMothPose.wingSpread(.25f,false,true))
+    check(abs(MirrorMothPose.wingSpread(0f,false,false)-MirrorMothPose.wingSpread(1f,false,false))<.000001f)
+    check(abs(MirrorMothPose.bodyTiltDegrees(.25f,false)-4.5f)<.0001f)
+    check(abs(MirrorMothPose.bodyTiltDegrees(.75f,false)+4.5f)<.0001f)
+    check(MirrorMothPose.wingSpread(.01f,true,false)==.47f &&
+        MirrorMothPose.wingSpread(.99f,true,true)==.47f &&
+        MirrorMothPose.wingFoldDegrees(.4f,true,false)==0f &&
+        MirrorMothPose.bodyTiltDegrees(.4f,true)==-18f && MirrorMothPose.veinAlpha(.4f,true)==72)
+    check(MirrorMothPose.wingSpread(Float.NaN,false,false)==MirrorMothPose.wingSpread(0f,false,false))
+    check(MirrorMothPose.bodyTiltDegrees(Float.POSITIVE_INFINITY,false)==0f)
     val lamps=setOf(0 to 0,3 to 0,-3 to 0,6 to 0)
     val placed:(Int,Int)->Boolean={x,y -> (x to y) in lamps}
     val open:(Int,Int)->Tile={x,y -> if(placed(x,y)) Tile.LUMEN else Tile.AIR}

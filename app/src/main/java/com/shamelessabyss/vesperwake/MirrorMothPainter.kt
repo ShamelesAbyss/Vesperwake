@@ -3,7 +3,7 @@ package com.shamelessabyss.vesperwake
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
-import kotlin.math.abs
+import com.shamelessabyss.vesperwake.core.MirrorMothPose
 
 /** Original four-lobed silhouette. All paths and paints are retained by the owning View. */
 internal class MirrorMothPainter {
@@ -27,14 +27,18 @@ internal class MirrorMothPainter {
         if(!x.isFinite() || !y.isFinite() || !radius.isFinite() || radius<3f) return
         val scale=radius.coerceAtMost(256f)
         val cycle=if(phase.isFinite()) phase.coerceIn(0f,1f) else 0f
-        val spread=if(resting) .47f else .32f+.68f*abs(2f*cycle-1f)
+        val leftSpread=MirrorMothPose.wingSpread(cycle,resting,rightWing=false)
+        val rightSpread=MirrorMothPose.wingSpread(cycle,resting,rightWing=true)
+        val leftFold=MirrorMothPose.wingFoldDegrees(cycle,resting,rightWing=false)
+        val rightFold=MirrorMothPose.wingFoldDegrees(cycle,resting,rightWing=true)
+        val veinAlpha=MirrorMothPose.veinAlpha(cycle,resting)
         val checkpoint=canvas.save()
         try {
             canvas.translate(x,y)
             canvas.scale(scale,scale)
-            if(resting) canvas.rotate(-18f)
-            stampWing(canvas,spread)
-            stampWing(canvas,-spread)
+            canvas.rotate(MirrorMothPose.bodyTiltDegrees(cycle,resting))
+            stampWing(canvas,leftSpread,leftFold,veinAlpha)
+            stampWing(canvas,-rightSpread,rightFold,veinAlpha)
             fill(0xff142036.toInt())
             canvas.drawOval(-.125f,-.4f,.125f,.5f,ink)
             fill(0xffe5f8fe.toInt())
@@ -52,18 +56,21 @@ internal class MirrorMothPainter {
         }
     }
 
-    private fun stampWing(canvas:Canvas,spread:Float) {
+    private fun stampWing(canvas:Canvas,spread:Float,fold:Float,veinAlpha:Int) {
         val checkpoint=canvas.save()
         try {
+            canvas.rotate(fold,.05f,.02f)
             canvas.scale(spread,1f)
             fill(0xff25374d.toInt()); canvas.drawPath(wing,ink)
             stroke(0xffb9d9eb.toInt(),.10f); canvas.drawPath(wing,ink)
-            stroke(0xffa0aee2.toInt(),.045f); canvas.drawPath(vein,ink)
+            stroke(0xffa0aee2.toInt(),.045f,veinAlpha); canvas.drawPath(vein,ink)
             fill(0xffffe2a0.toInt()); canvas.drawOval(.57f,-.32f,.83f,-.16f,ink)
         } finally {
             canvas.restoreToCount(checkpoint)
         }
     }
-    private fun fill(color:Int) { ink.style=Paint.Style.FILL; ink.color=color }
-    private fun stroke(color:Int,width:Float) { ink.style=Paint.Style.STROKE; ink.color=color; ink.strokeWidth=width }
+    private fun fill(color:Int) { ink.style=Paint.Style.FILL; ink.color=color; ink.alpha=255 }
+    private fun stroke(color:Int,width:Float,alpha:Int=255) {
+        ink.style=Paint.Style.STROKE; ink.color=color; ink.alpha=alpha.coerceIn(0,255); ink.strokeWidth=width
+    }
 }
