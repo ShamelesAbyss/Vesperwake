@@ -78,7 +78,7 @@ jobs:
           qa_gid=$(id -g)
           qa_user=$(id -un)
           for tool in crosvm assemble_cvd run_cvd cvd_internal_start; do
-            if [[ "$tool" == crosvm ]]; then opt=--version; else opt=--helpxml; fi
+            if [[ "$tool" == crosvm ]]; then opt=--help; else opt=--helpxml; fi
             set +e
             (
               ulimit -c 0
@@ -87,7 +87,7 @@ jobs:
                 -- setpriv --reuid "$qa_uid" --regid "$qa_gid" --clear-groups --no-new-privs \
                 env -i HOME="$scratch/home" USER="$qa_user" LOGNAME="$qa_user" TMPDIR="$scratch/tmp" \
                 ANDROID_HOST_OUT="$host" ANDROID_PRODUCT_OUT="$scratch/empty-product" \
-                PATH=/usr/bin:/bin "$host/bin/$tool" "$opt"
+                PATH="$host/bin:/usr/bin:/bin" "$host/bin/$tool" "$opt" < /dev/null
             ) >"$scratch/$tool.out" 2>"$scratch/$tool.err"
             rc=$?
             set -e
@@ -109,6 +109,10 @@ jobs:
                        {"segfault":b"segmentation fault","dynamic_link":b"error while loading shared",
                         "sandbox":b"operation not permitted","missing":b"no such file or directory"}.items()}
               v=re.search(rb"crosvm [0-9.]{1,24}",raw) if tool=="crosvm" else None
+              if tool in ("crosvm","cvd_internal_start"):
+                  msg=err.decode("utf-8","replace")[:512]
+                  msg=re.sub(r"https?://\S+","<external-url>",msg)
+                  print("EIDOLITH_AOSP_TOOL_DIAGNOSTIC "+json.dumps({"tool":tool,"message":msg}))
               print("EIDOLITH_AOSP_BOOTSTRAP_LEAF_INFO "+json.dumps({"tool":tool,"xml_flags":len(available),
                     "version":v[0].decode() if v else None,"reason_classes":failure},sort_keys=True))
           wanted={"system_image_dir","vm_manager","crosvm_binary","num_instances","daemon","device_external_network",
