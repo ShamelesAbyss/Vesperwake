@@ -2,7 +2,7 @@ name: EIDOLITH engine verification
 on:
   pull_request:
     paths: ['engine/**', 'core/**', 'app/src/**', 'shaders/eidolith_strata.comp',
-            'tests/eidolith*.cpp', 'tests/vulkan_readback.cpp',
+            'tests/eidolith*.cpp', 'tests/eidolith*.mjs', 'tests/vulkan_readback.cpp',
             'tools/*eidolith*', '.github/workflows/eidolith-engine.yml']
 permissions:
   contents: read
@@ -53,3 +53,4 @@ jobs:
         with:
           persist-credentials: false
       - run: cd tools && python3 -m unittest -v test_compare_eidolith_frame_runs.py test_capture_eidolith_fold.py
+      - run: node --test tests/eidolith_pacing_compare.test.mjs

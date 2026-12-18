@@ -17,12 +17,21 @@ if [[ "${1:-}" == "--vulkan" ]]; then
   "$cxx" -std=c++17 -Wall -Wextra -Werror -Wno-missing-field-initializers \
     tests/vulkan_readback.cpp -lvulkan -o "$scratch/readback"
   "$cxx" -std=c++17 -Wall -Wextra -Werror -O2 tests/eidolith_strata.cpp -o "$scratch/reference"
-  for projection in --strata-grid --revealed-grid; do
-    grid=$("$scratch/bridge" "$projection")
+  # Produce the manifest first so a Rust/crop failure cannot be masked by
+  # process substitution or a pipeline that yields no test cases.
+  {
+    "$scratch/bridge" --strata-grid
+    "$scratch/bridge" --revealed-grid
+    "$scratch/bridge" --boundary-grids
+  } > "$scratch/grids.txt"
+  mapfile -t grids < "$scratch/grids.txt"
+  [[ "${#grids[@]}" -eq 8 ]]
+  for grid in "${grids[@]}"; do
+    [[ "$grid" =~ ^[0-5]{32}$ ]]
     "$scratch/reference" "$grid" > "$scratch/expected.rgba"
     timeout 20s "$scratch/readback" "$scratch/strata.spv" "$scratch/expected.rgba" "$grid"
   done
-  echo 'EIDOLITH_FRAME_STRATA_VULKAN_PASS: concealed and revealed Rust-frame projections'
+  echo 'EIDOLITH_FRAME_STRATA_VULKAN_PASS: concealed, revealed and six boundary Rust-frame projections'
 elif [[ $# -ne 0 ]]; then
   printf 'usage: %s [--vulkan]\n' "$0" >&2
   exit 2

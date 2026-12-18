@@ -71,12 +71,18 @@ class EidolithStrataFixtureSmoke : Instrumentation() {
             check(finished.await(60, TimeUnit.SECONDS)) { "No matching textures consumed within 60 seconds" }
             val observed = checkNotNull(outcome).getOrThrow()
             check(observed.map { it.pane to it.step } == listOf(0 to 0) + (0..4).map { 1 to it })
+            runOnMainSync { fixture.finish() }
+            activity = null
+            EidolithStrataRetirement.verify(this, shader) { index, step, surface ->
+                render(index, step, surface, shader)
+            }
             val transactionNanos = observed.joinToString(",") { it.verificationTransactionNanos.toString() }
             reply.putString("stream", "\nEIDOLITH_ANDROID_RUST_STRATA_TEXTURE_PASS: " +
                 "6 full RGBA8 digests; 17 RGB texture probes each; hidden=$hiddenDigest revealed=$revealedDigest\n" +
                 "EIDOLITH_ANDROID_RUST_STRATA_TRAVERSE: " + camera.joinToString(",") { it.digest } +
                 "\nEIDOLITH_ANDROID_RUST_STRATA_VERIFICATION_TRANSACTION_NS: $transactionNanos\n" +
-                "EIDOLITH_ANDROID_PERSISTENT_SESSION_PASS: 1 open; 5 frames; duplicate open and post-close submit rejected\n")
+                "EIDOLITH_ANDROID_PERSISTENT_SESSION_PASS: 1 open; 5 frames; duplicate open and post-close submit rejected\n" +
+                "EIDOLITH_ANDROID_STRATA_RETIREMENT_PASS: detached held texture; retired once; reopened fresh texture\n")
             Activity.RESULT_OK
         } catch (failure: Throwable) {
             reply.putString("stream", "\nEIDOLITH_ANDROID_RUST_STRATA_TEXTURE_FAIL: ${failure.stackTraceToString()}\n")
