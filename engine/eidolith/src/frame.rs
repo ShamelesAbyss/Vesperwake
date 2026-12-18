@@ -264,7 +264,11 @@ impl FrameBuilder {
         area: usize,
         cells: impl Iterator<Item = (i32, u8)> + Clone,
     ) -> Result<&Frame, FrameError> {
-        let mut counts = [0usize; BATCH_COUNT];
+        // Batches contain only frame-local indices. A pan or reshape may keep
+        // the exact resolved sequence, even when hidden ore replaces stone.
+        let mut unchanged = self.current.materials.len() == area;
+        // Count air too so the validation loop has a direct bucket for every material.
+        let mut counts = [0usize; BATCH_COUNT + 1];
         for (index, (tile, flag)) in cells.clone().enumerate() {
             if !(0..6).contains(&tile) {
                 return Err(FrameError::Tile { index, value: tile });
@@ -279,12 +283,17 @@ impl FrameBuilder {
                     value: flag,
                 });
             }
-            if let Some(b) = Material::known(tile, flag).batch_index() {
-                counts[b] += 1;
-            }
+            let material = Material::known(tile, flag);
+            unchanged = unchanged && self.current.materials[index] == material;
+            counts[material as usize] += 1;
+        }
+        // Only reuse after validating every pair, including the last ore flag.
+        if unchanged {
+            self.current.viewport = viewport;
+            return Ok(&self.current);
         }
         let mut offsets = [0; BATCH_COUNT + 1];
-        for (b, count) in counts.into_iter().enumerate() {
+        for (b, count) in counts.into_iter().skip(1).enumerate() {
             offsets[b + 1] = offsets[b] + count;
         }
         let draw_count = offsets[BATCH_COUNT];
