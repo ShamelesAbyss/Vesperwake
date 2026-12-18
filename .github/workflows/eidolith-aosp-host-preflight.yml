@@ -8,7 +8,7 @@ jobs:
   witness:
     if: github.repository == 'ShamelesAbyss/Vesperwake' && github.event_name == 'push' && github.ref == 'refs/heads/engine/eidolith-aosp-host-preflight'
     runs-on: ubuntu-24.04
-    timeout-minutes: 3
+    timeout-minutes: 14
     steps:
       - name: Observe host capability without provisioning
         shell: bash
@@ -56,3 +56,19 @@ jobs:
                 "kvm": open_device("/dev/kvm",0xAE00),"vhost_vsock":open_device("/dev/vhost-vsock"),
                 "guest_started":False,"device_permissions_changed":False},sort_keys=True))
           PY
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Inventory immutable AOSP host bundle without executing it
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          scratch=$(mktemp -d "$RUNNER_TEMP/eidolith-cvd-inventory.XXXXXX")
+          file="$scratch/cvd-host.tar.gz"
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+            --connect-timeout 15 --max-time 420 --max-filesize 934332700 \
+            --output "$file" 'https://ci.android.com/builds/submitted/17174557/aosp_cf_x86_64_only_phone-userdebug/latest/cvd-host_package.tar.gz'
+          test "$(stat -c %s "$file")" = 934332700
+          timeout --kill-after=5 180 python3 -B tools/eidolith_aosp_host_inventory.py "$file"
