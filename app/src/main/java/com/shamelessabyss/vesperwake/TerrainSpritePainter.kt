@@ -6,7 +6,7 @@ import android.graphics.Paint
 import android.graphics.Rect
 import com.shamelessabyss.vesperwake.core.BoundedAtlasCache
 import com.shamelessabyss.vesperwake.core.PrismaAtlas
-import com.shamelessabyss.vesperwake.core.PrismaFrameAdmission
+import com.shamelessabyss.vesperwake.core.PrismaAdmissionFrames
 import com.shamelessabyss.vesperwake.core.PrismaVisibilityMask
 import com.shamelessabyss.vesperwake.core.PrismaDescriptorCache
 import kotlin.math.roundToInt
@@ -32,6 +32,7 @@ internal class TerrainSpritePainter(private val atlas:SpriteAtlas,
     private data class Chunk(val bitmap:Bitmap,val descriptor:IntArray)
     private val finish=EidolithTerrainFinish(atlas)
     private val chunks=BoundedAtlasCache<Long,Chunk>(cacheEntries,cacheBytes)
+    private val frames=PrismaAdmissionFrames(chunks,maxBitmapBuildsPerFrame)
     private val descriptors=PrismaDescriptorCache()
     private val scratch=IntArray(PrismaAtlas.CHUNK_TILES*PrismaAtlas.CHUNK_TILES)
     private val paint=Paint().apply { isAntiAlias=false; isFilterBitmap=false; isDither=false }
@@ -82,15 +83,11 @@ internal class TerrainSpritePainter(private val atlas:SpriteAtlas,
         val lastX=Math.floorDiv(left+cols-1,PrismaAtlas.CHUNK_TILES)
         val lastY=Math.floorDiv(top+rows-1,PrismaAtlas.CHUNK_TILES)
         descriptors.prepare(cells,cols,rows,left,top,visibility)
-        val viewportKeys=ArrayList<Long>()
+        frames.begin()
         for(cy in firstY..lastY) for(cx in firstX..lastX) {
-            if(descriptors.hasTerrain(cx,cy)) viewportKeys.add(chunkKey(cx,cy))
+            if(descriptors.hasTerrain(cx,cy)) frames.include(chunkKey(cx,cy))
         }
-        val residents=chunks.keysSnapshot()
-        val admission=PrismaFrameAdmission(viewportKeys,residents,chunks.maxEntries,chunks.maxBytes,maxBitmapBuildsPerFrame)
-        // Pin visible residents before newcomers. Evict only outside the selected set,
-        // not a warm resident that happens to occur later in this viewport's scan.
-        for(key in residents) if(!admission.admits(key)) chunks.remove(key)
+        val admission=frames.select()
         val readySource=gpuChunks?.takeIf { c.isHardwareAccelerated }
         val save=c.save()
         try {
