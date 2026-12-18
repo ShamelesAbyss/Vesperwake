@@ -1,0 +1,52 @@
+name: EIDOLITH owned AVD provisioning calibration
+
+on:
+  push:
+    branches: [engine/eidolith-owned-avd-calibration]
+    paths:
+      - .github/workflows/eidolith-owned-avd-calibration.yml
+      - labs/eidolith-owned-avd/**
+
+permissions:
+  contents: read
+
+jobs:
+  provision:
+    if: github.repository == 'ShamelesAbyss/Vesperwake' && github.ref == 'refs/heads/engine/eidolith-owned-avd-calibration'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out only the isolated calibration
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .github/workflows/eidolith-owned-avd-calibration.yml
+            labs/eidolith-owned-avd
+          sparse-checkout-cone-mode: false
+      - name: Verify static installer fixtures
+        working-directory: labs/eidolith-owned-avd
+        run: python3 -B -m unittest -v
+      - name: Fetch sealed official SDK packages and provision only
+        working-directory: labs/eidolith-owned-avd
+        run: |
+          set -euo pipefail
+          umask 077
+          d=$(mktemp -d "$RUNNER_TEMP/eidolith-owned-avd.XXXXXXXX")
+          trap 'rm -rf -- "$d"' EXIT
+          mkdir -m 700 "$d/archives" "$d/work"
+          available=$(df -Pk "$d" | awk 'NR==2 {print $4}')
+          [[ "$available" =~ ^[0-9]+$ && "$available" -gt 5500000 ]]
+          fetch() {
+            local name=$1 size=$2 url=$3
+            curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+              --max-time 120 --max-filesize "$size" "$url" -o "$d/archives/$name"
+            [[ $(wc -c < "$d/archives/$name") == "$size" ]]
+          }
+          fetch official-commandlinetools-linux-15859902.zip 181833628 https://dl.google.com/android/repository/commandlinetools-linux-15859902_latest.zip
+          fetch official-emulator-linux_x64-16970787.zip 350068887 https://dl.google.com/android/repository/emulator-linux_x64-16970787.zip
+          fetch official-api35-default-x86_64-r02.zip 782404023 https://dl.google.com/android/repository/sys-img/android/x86_64-35_r02.zip
+          python3 -B provision_only.py "$d/archives" "$d/work"
