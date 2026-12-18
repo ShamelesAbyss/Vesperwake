@@ -13,4 +13,9 @@ internal object EidolithAhbBridge {
     @JvmStatic external fun nativePoll(): Int
     @JvmStatic external fun nativeTake(): HardwareBuffer?
     @JvmStatic external fun nativeEnd(): Boolean
+    @JvmStatic external fun nativeBenchOpen(surface: Surface): Int
+    @JvmStatic external fun nativeBenchDescribe(): String?
+    @JvmStatic external fun nativeBenchSubmit(pixels: ByteBuffer?, descriptors: IntArray): Int
+    @JvmStatic external fun nativeBenchPoll(elapsedNanos: LongArray): Int
+    @JvmStatic external fun nativeBenchClose(quarantine: Boolean): Int
 }

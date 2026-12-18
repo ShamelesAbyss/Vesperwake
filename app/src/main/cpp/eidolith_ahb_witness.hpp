@@ -6,10 +6,12 @@
 #include <android/hardware_buffer.h>
 #include <vulkan/vulkan.h>
 #include <cstdint>
+#include <chrono>
 #include <memory>
 #include <exception>
 #include <cstring>
 #include "eidolith_chunk_copy_vk.hpp"
+#include "eidolith_retained_atlas_vk.hpp"
 
 namespace eidolith::ahb {
 // This proof is not linked by default. Owned by the worker of an existing Vulkan
@@ -24,7 +26,8 @@ struct Context {
     bool vulkan11{}, androidHardwareBufferEnabled{}, foreignQueueEnabled{};
 };
 
-enum class Result { invalidInput, unsupported, allocationFailed, submissionFailed, pending, ready, deviceError };
+enum class Result { invalidInput, unsupported, allocationFailed, submissionFailed,
+                    pending, ready, deviceError, deviceLost, atlasLeaseRefused };
 
 struct ReleaseBuffer {
     void operator()(AHardwareBuffer* value) const noexcept { if (value) AHardwareBuffer_release(value); }
@@ -73,9 +76,36 @@ public:
         return startInternal(chunk_copy::chunkSide, chunk_copy::chunkSide, bytes, sealed.data());
     }
 
+    // Caller retains the lease object on its serialized worker until this
+    // one-shot destination job's fence has been observed or device loss proved.
+    // Supply the exact bank only for an empty atlas; reuse uses no CPU bytes.
+    Result startTerrainRetained(atlas::RetainedVulkanAtlas& atlasLease, atlas::Epoch epoch,
+                                const std::uint8_t* initialBytes, std::size_t byteCount,
+                                const std::int32_t* ids, std::size_t count) noexcept {
+        if ((initialBytes ? byteCount != chunk_copy::atlasBytes : byteCount != 0) ||
+            !ids || count != chunk_copy::slotCount) return Result::invalidInput;
+        if (!atlasLease.matches({c_.physical, c_.device, c_.queue, c_.family}) ||
+            atlasLease.state_.inspect(epoch, initialBytes != nullptr) != atlas::Admission::granted)
+            return Result::atlasLeaseRefused;
+        std::array<std::int32_t, chunk_copy::slotCount> sealed{};
+        for (std::size_t i = 0; i < count; ++i) sealed[i] = ids[i];
+        chunk_copy::Plan plan;
+        if (!chunk_copy::plan(sealed.data(), sealed.size(), chunk_copy::atlasWidth, chunk_copy::atlasHeight,
+                              chunk_copy::chunkSide, chunk_copy::chunkSide, plan))
+            return Result::invalidInput;
+        const auto outcome = startInternal(chunk_copy::chunkSide, chunk_copy::chunkSide, initialBytes,
+                                           sealed.data(), &atlasLease, epoch);
+        if (outcome != Result::pending) {
+            finishRetained(outcome == Result::deviceLost ? atlas::Outcome::deviceLost : atlas::Outcome::notSubmitted);
+            if (outcome == Result::deviceLost) (void)atlasLease.retire();
+        }
+        return outcome;
+    }
+
 private:
     Result startInternal(uint32_t width, uint32_t height, const std::uint8_t* terrain,
-                         const std::int32_t* sealed) noexcept {
+                         const std::int32_t* sealed, atlas::RetainedVulkanAtlas* retained=nullptr,
+                         atlas::Epoch epoch={}) noexcept {
         if (attempted_) return Result::unsupported;
         attempted_ = true;  // A published backing buffer is never written again.
         if (width < 2 || height < 2 || width > 256 || height > 256 ||
@@ -95,7 +125,7 @@ private:
         request.format = format;
         request.type = VK_IMAGE_TYPE_2D;
         request.tiling = VK_IMAGE_TILING_OPTIMAL;
-        request.usage = drawableImageUsage | (terrain ? VkImageUsageFlags{VK_IMAGE_USAGE_TRANSFER_DST_BIT} : 0U);
+        request.usage = drawableImageUsage | (sealed ? VkImageUsageFlags{VK_IMAGE_USAGE_TRANSFER_DST_BIT} : 0U);
         VkAndroidHardwareBufferUsageANDROID usages{VK_STRUCTURE_TYPE_ANDROID_HARDWARE_BUFFER_USAGE_ANDROID};
         VkExternalImageFormatProperties externalProperties{VK_STRUCTURE_TYPE_EXTERNAL_IMAGE_FORMAT_PROPERTIES};
         externalProperties.pNext = &usages;
@@ -133,7 +163,9 @@ private:
         VkAndroidHardwareBufferPropertiesANDROID backingProperties{
             VK_STRUCTURE_TYPE_ANDROID_HARDWARE_BUFFER_PROPERTIES_ANDROID};
         backingProperties.pNext = &actualFormat;
-        if (getBuffer(c_.device, raw, &backingProperties) != VK_SUCCESS) return Result::deviceError;
+        const auto propertiesResult = getBuffer(c_.device, raw, &backingProperties);
+        if (propertiesResult == VK_ERROR_DEVICE_LOST) return Result::deviceLost;
+        if (propertiesResult != VK_SUCCESS) return Result::deviceError;
         if (actualFormat.format != format || !backingProperties.allocationSize) return Result::unsupported;
         VkPhysicalDeviceMemoryProperties memoryProperties{};
         vkGetPhysicalDeviceMemoryProperties(c_.physical, &memoryProperties);
@@ -155,7 +187,9 @@ private:
         create.samples = VK_SAMPLE_COUNT_1_BIT; create.tiling = request.tiling;
         create.usage = request.usage; create.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
         create.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-        if (vkCreateImage(c_.device, &create, nullptr, &image_) != VK_SUCCESS) return Result::allocationFailed;
+        const auto created = vkCreateImage(c_.device, &create, nullptr, &image_);
+        if (created == VK_ERROR_DEVICE_LOST) return Result::deviceLost;
+        if (created != VK_SUCCESS) return Result::allocationFailed;
         // Do not query image requirements before an Android external image is bound.
         VkMemoryDedicatedAllocateInfo dedicate{VK_STRUCTURE_TYPE_MEMORY_DEDICATED_ALLOCATE_INFO};
         dedicate.image = image_;
@@ -164,16 +198,23 @@ private:
         VkMemoryAllocateInfo allocate{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
         allocate.pNext = &import; allocate.allocationSize = backingProperties.allocationSize;
         allocate.memoryTypeIndex = choice;
-        if (vkAllocateMemory(c_.device, &allocate, nullptr, &memory_) != VK_SUCCESS ||
-            vkBindImageMemory(c_.device, image_, memory_, 0) != VK_SUCCESS) return Result::allocationFailed;
-        if (terrain) {
-            const auto prep = prepareTerrain(terrain, sealed, request.usage);
+        const auto allocated = vkAllocateMemory(c_.device, &allocate, nullptr, &memory_);
+        if (allocated == VK_ERROR_DEVICE_LOST) return Result::deviceLost;
+        if (allocated != VK_SUCCESS) return Result::allocationFailed;
+        const auto bound = vkBindImageMemory(c_.device, image_, memory_, 0);
+        if (bound == VK_ERROR_DEVICE_LOST) return Result::deviceLost;
+        if (bound != VK_SUCCESS) return Result::allocationFailed;
+        if (sealed) {
+            const auto prep = prepareTerrain(terrain, sealed, request.usage, retained, epoch);
             if (prep != Result::pending) return prep;
         } else if (!prepareDraw(width, height)) return Result::allocationFailed;
 
         VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};
         submit.commandBufferCount = 1; submit.pCommandBuffers = &command_;
-        if (vkQueueSubmit(c_.queue, 1, &submit, fence_) != VK_SUCCESS) return Result::submissionFailed;
+        const auto queued = vkQueueSubmit(c_.queue, 1, &submit, fence_);
+        if (queued == VK_ERROR_DEVICE_LOST) return Result::deviceLost;
+        if (queued != VK_SUCCESS) return Result::submissionFailed;
+        submittedAt_ = std::chrono::steady_clock::now();
         submitted_ = true;
         return Result::pending;
     }
@@ -185,19 +226,36 @@ public:
         if (!submitted_ || !backing_ || published_ || output) return Result::unsupported;
         const auto result = vkGetFenceStatus(c_.device, fence_);
         if (result == VK_NOT_READY) return Result::pending;
+        if (result == VK_ERROR_DEVICE_LOST) {
+            submitted_ = false;
+            lostDevice_ = true;
+            finishRetained(atlas::Outcome::deviceLost);
+            return Result::deviceLost;
+        }
         if (result != VK_SUCCESS) return Result::deviceError;
+        fenceAgeNs_ = std::chrono::duration_cast<std::chrono::nanoseconds>(
+            std::chrono::steady_clock::now() - submittedAt_).count();
         submitted_ = false;
+        finishRetained(atlas::Outcome::completed);
         published_ = true;
         AHardwareBuffer_acquire(backing_.get());
         output.reset(backing_.get());
         return Result::ready;
     }
 
+    // CPU clock between vkQueueSubmit returning and the worker observing a
+    // signalled fence. Never interpret as GPU timestamps or frame pacing.
+    std::int64_t observedFenceAgeNanos() const noexcept { return fenceAgeNs_; }
+
+    bool observedDeviceLoss() const noexcept { return lostDevice_; }
+
     bool safeToClose() noexcept {
         if (!submitted_) return true;
         const auto result = vkGetFenceStatus(c_.device, fence_);
         if (result != VK_SUCCESS && result != VK_ERROR_DEVICE_LOST) return false;
         submitted_ = false;
+        lostDevice_ = result == VK_ERROR_DEVICE_LOST;
+        finishRetained(result == VK_SUCCESS ? atlas::Outcome::completed : atlas::Outcome::deviceLost);
         return true;
     }
 
@@ -222,25 +280,41 @@ private:
     VkCommandPool pool_{};
     VkCommandBuffer command_{};
     VkFence fence_{};
-    bool attempted_{}, submitted_{}, published_{};
+    bool attempted_{}, submitted_{}, published_{}, lostDevice_{};
+    std::chrono::steady_clock::time_point submittedAt_{};
+    std::int64_t fenceAgeNs_{};
+    atlas::RetainedVulkanAtlas* retained_{};
+    atlas::Ticket retainedTicket_{};
+
+    void finishRetained(atlas::Outcome outcome) noexcept {
+        if (!retained_) return;
+        retained_->finish(retainedTicket_, outcome);
+        retained_ = nullptr;
+        retainedTicket_ = {};
+    }
 
     static constexpr VkImageUsageFlags atlasUsage =
         VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
 
-    bool setupCommands() noexcept {
+    VkResult setupCommandsResult() noexcept {
         VkCommandPoolCreateInfo pool{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
         pool.flags = VK_COMMAND_POOL_CREATE_TRANSIENT_BIT;
         pool.queueFamilyIndex = c_.family;
-        if (vkCreateCommandPool(c_.device, &pool, nullptr, &pool_) != VK_SUCCESS) return false;
+        auto result = vkCreateCommandPool(c_.device, &pool, nullptr, &pool_);
+        if (result != VK_SUCCESS) return result;
         VkCommandBufferAllocateInfo command{VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO};
         command.commandPool = pool_; command.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY; command.commandBufferCount = 1;
-        if (vkAllocateCommandBuffers(c_.device, &command, &command_) != VK_SUCCESS) return false;
+        result = vkAllocateCommandBuffers(c_.device, &command, &command_);
+        if (result != VK_SUCCESS) return result;
         VkFenceCreateInfo fence{VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
-        if (vkCreateFence(c_.device, &fence, nullptr, &fence_) != VK_SUCCESS) return false;
+        result = vkCreateFence(c_.device, &fence, nullptr, &fence_);
+        if (result != VK_SUCCESS) return result;
         VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
         begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-        return vkBeginCommandBuffer(command_, &begin) == VK_SUCCESS;
+        return vkBeginCommandBuffer(command_, &begin);
     }
+
+    bool setupCommands() noexcept { return setupCommandsResult() == VK_SUCCESS; }
 
     std::uint32_t allocateType(std::uint32_t types, VkMemoryPropertyFlags required,
                                VkMemoryPropertyFlags preferred, VkMemoryPropertyFlags& actual) const noexcept {
@@ -273,7 +347,8 @@ private:
     }
 
     Result prepareTerrain(const std::uint8_t* terrain, const std::int32_t* ids,
-                          VkImageUsageFlags destinationUsage) noexcept {
+                          VkImageUsageFlags destinationUsage, atlas::RetainedVulkanAtlas* retained,
+                          atlas::Epoch epoch) noexcept {
         using namespace chunk_copy;
         std::uint32_t queueCount = 0;
         vkGetPhysicalDeviceQueueFamilyProperties(c_.physical, &queueCount, nullptr);
@@ -283,6 +358,23 @@ private:
         const auto granularity = queueFamilies[c_.family].minImageTransferGranularity;
         if (!granularity.width || !granularity.height || granularity.depth != 1 ||
             tile % granularity.width || tile % granularity.height) return Result::unsupported;
+        if (retained) {
+            const auto prep = retained->begin(epoch, terrain, retainedTicket_);
+            switch (prep) {
+                case atlas::Preparation::refused: return Result::atlasLeaseRefused;
+                case atlas::Preparation::unsupported: return Result::unsupported;
+                case atlas::Preparation::lost: return Result::deviceLost;
+                case atlas::Preparation::driverFailure: return Result::deviceError;
+                case atlas::Preparation::ready: break;
+            }
+            retained_ = retained;
+            const auto commands = setupCommandsResult();
+            if (commands == VK_ERROR_DEVICE_LOST) return Result::deviceLost;
+            if (commands != VK_SUCCESS) return Result::allocationFailed;
+            const auto source = retained->description();
+            return recordTerrain(ids, source, destinationUsage,
+                [&] { return retained->recordSource(command_, retainedTicket_); });
+        }
         VkImageFormatProperties props{};
         const auto proof = vkGetPhysicalDeviceImageFormatProperties(c_.physical, format, VK_IMAGE_TYPE_2D,
             VK_IMAGE_TILING_OPTIMAL, atlasUsage, 0, &props);
@@ -330,6 +422,15 @@ private:
             vkBindImageMemory(c_.device, atlas_, atlasMemory_, 0) != VK_SUCCESS ||
             !setupCommands()) return Result::allocationFailed;
 
+        const RgbaImage src{atlas_, {atlasWidth, atlasHeight}, format, VK_SAMPLE_COUNT_1_BIT, atlasUsage};
+        return recordTerrain(ids, src, destinationUsage,
+            [&] { return recordAtlasUpload(command_, staging_, atlasBytes, src); });
+    }
+
+    template<class RecordSource>
+    Result recordTerrain(const std::int32_t* ids, const chunk_copy::RgbaImage& src,
+                         VkImageUsageFlags destinationUsage, RecordSource recordSource) noexcept {
+        using namespace chunk_copy;
         VkImageMemoryBarrier barrier{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
         barrier.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
         barrier.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
@@ -339,10 +440,8 @@ private:
         barrier.image = image_; barrier.subresourceRange = range;
         vkCmdPipelineBarrier(command_, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
                              0, 0, nullptr, 0, nullptr, 1, &barrier);
-        const RgbaImage src{atlas_, {atlasWidth, atlasHeight}, format, VK_SAMPLE_COUNT_1_BIT, atlasUsage};
         const RgbaImage dst{image_, {chunkSide, chunkSide}, format, VK_SAMPLE_COUNT_1_BIT, destinationUsage};
-        if (!recordAtlasUpload(command_, staging_, atlasBytes, src) ||
-            !record(command_, src, dst, ids, slotCount)) return Result::invalidInput;
+        if (!recordSource() || !record(command_, src, dst, ids, slotCount)) return Result::invalidInput;
         // Same command buffer: barrier/transfer-upload/clear/copy/release; the
         // single producer submission fence protects staging and Java ownership.
         barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT; barrier.dstAccessMask = 0;
@@ -350,7 +449,9 @@ private:
         barrier.srcQueueFamilyIndex = c_.family; barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_FOREIGN_EXT;
         vkCmdPipelineBarrier(command_, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,
                              0, 0, nullptr, 0, nullptr, 1, &barrier);
-        return vkEndCommandBuffer(command_) == VK_SUCCESS ? Result::pending : Result::submissionFailed;
+        const auto finished = vkEndCommandBuffer(command_);
+        if (finished == VK_ERROR_DEVICE_LOST) return Result::deviceLost;
+        return finished == VK_SUCCESS ? Result::pending : Result::submissionFailed;
     }
 
     bool prepareDraw(uint32_t width, uint32_t height) noexcept {

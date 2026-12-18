@@ -3,9 +3,11 @@ val enableVulkanProbe = providers.gradleProperty("vesperVulkanProbe").map(String
 val enableWsi = providers.gradleProperty("vesperWsiPreview").map(String::toBoolean).orElse(false).get()
 val genesisPreview = providers.gradleProperty("vesperGenesisPreview").map(String::toBoolean).orElse(false).get()
 val prismaPreview = providers.gradleProperty("vesperPrismaPreview").map(String::toBoolean).orElse(false).get()
-val eidolithLab = providers.gradleProperty("vesperEidolithJniLab").map(String::toBoolean).orElse(false).get()
-val strataLab = providers.gradleProperty("vesperEidolithStrataLab").map(String::toBoolean).orElse(false).get()
-val ahbWitness = providers.gradleProperty("vesperEidolithAhbWitness").map(String::toBoolean).orElse(false).get()
+val interopPreview = providers.gradleProperty("vesperEidolithInteropPreview").map(String::toBoolean).orElse(false).get()
+val buildRevision = providers.gradleProperty("vesperBuildSha").orElse("local-unverified").get().takeIf { it.matches(Regex("[0-9a-f]{40}")) } ?: "local-unverified"
+val eidolithLab = providers.gradleProperty("vesperEidolithJniLab").map(String::toBoolean).orElse(false).get() || interopPreview
+val strataLab = providers.gradleProperty("vesperEidolithStrataLab").map(String::toBoolean).orElse(false).get() || interopPreview
+val ahbWitness = providers.gradleProperty("vesperEidolithAhbWitness").map(String::toBoolean).orElse(false).get() || interopPreview
 require(!ahbWitness || strataLab) { "The buffer witness may only be enabled in the isolated Strata debug lab" }
 require(!strataLab || eidolithLab) { "The combined Strata fixture requires the isolated JNI lab" }
 val eidolithLabAbi = if (eidolithLab)
@@ -24,7 +26,7 @@ androidComponents {
 android {
     buildFeatures { buildConfig = true }
     // The archived canonical master is also the sole packaged film; no duplicate copy or transcode.
-    sourceSets.getByName("main").assets.srcDir(rootProject.file("assets/cinematics"))
+    if (!interopPreview) sourceSets.getByName("main").assets.srcDir(rootProject.file("assets/cinematics"))
     androidResources { noCompress += "mp4" }
     if (enableWsi) {
         sourceSets.getByName("debug").apply {
@@ -40,8 +42,9 @@ android {
     }
     if (strataLab) {
         sourceSets.getByName("debug").apply {
-            manifest.srcFile("src/eidolithStrataLab/AndroidManifest.xml")
+            manifest.srcFile(if (interopPreview) "src/eidolithInterop/AndroidManifest.xml" else "src/eidolithStrataLab/AndroidManifest.xml")
             java.srcDir("src/eidolithStrataLab/java")
+            if (interopPreview) java.srcDir("src/eidolithInterop/java")
             assets.srcDir("src/eidolithStrataLab/assets")
         }
         sourceSets.getByName("androidTest").java.srcDir("src/eidolithStrataLabTest/java")
@@ -58,12 +61,14 @@ android {
         applicationId = when { prismaPreview -> "com.shamelessabyss.vesperwake.preview.prisma"
             genesisPreview -> "com.shamelessabyss.vesperwake.preview.genesis"; else -> "com.shamelessabyss.vesperwake" }
         manifestPlaceholders["vesperAppLabel"] = when { prismaPreview -> "Vesperwake Prisma Preview"
-            genesisPreview -> "Vesperwake Genesis Preview"; strataLab -> "Vesperwake EIDOLITH Strata Lab"; eidolithLab -> "Vesperwake EIDOLITH Lab"; else -> "Vesperwake" }
+            genesisPreview -> "Vesperwake Genesis Preview"; interopPreview -> "EIDOLITH Interop Check"; strataLab -> "Vesperwake EIDOLITH Strata Lab"; eidolithLab -> "Vesperwake EIDOLITH Lab"; else -> "Vesperwake" }
         manifestPlaceholders["vesperFieldExported"] = false
         minSdk = 26
         targetSdk = 35
         buildConfigField("boolean", "VULKAN_PROBE", enableVulkanProbe.toString())
         buildConfigField("boolean", "WSI_PREVIEW", enableWsi.toString())
+        buildConfigField("boolean", "EIDOLITH_INTEROP_PREVIEW", interopPreview.toString())
+        buildConfigField("String", "EIDOLITH_BUILD_REVISION", "\"$buildRevision\"")
         if (enableVulkanProbe || enableWsi || eidolithLab) {
             ndk { abiFilters += if(eidolithLab) listOf(eidolithLabAbi) else listOf("arm64-v8a", "x86_64") }
             externalNativeBuild {
@@ -85,12 +90,16 @@ android {
         }
         versionCode = 2
         versionName = when { prismaPreview -> "0.1.0-prisma-preview.dev"
-            genesisPreview -> "0.2.0-genesis-preview.dev"; else -> "0.0.2" }
+            genesisPreview -> "0.2.0-genesis-preview.dev"; interopPreview -> "0.2.0-eidolith-interop.dev"; else -> "0.0.2" }
     }
     buildTypes.getByName("debug") {
-        manifestPlaceholders["vesperFieldExported"] = true
+        manifestPlaceholders["vesperFieldExported"] = !interopPreview
         if(enableWsi) applicationIdSuffix = ".wsi"
-        if(eidolithLab) applicationIdSuffix = if(strataLab) ".eidolithstratalab" else ".eidolithlab"
+        if(eidolithLab) applicationIdSuffix = when {
+            interopPreview -> ".preview.interop"
+            strataLab -> ".eidolithstratalab"
+            else -> ".eidolithlab"
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

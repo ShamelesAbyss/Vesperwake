@@ -687,4 +687,163 @@ Java_com_shamelessabyss_vesperwake_eidolith_EidolithAhbBridge_nativeEnd(JNIEnv*,
     delete call;
     return androidWitnessAdmission.retire(true, true) ? JNI_TRUE : JNI_FALSE;
 }
+
+namespace {
+struct Bench {
+    std::unique_ptr<Preview> device;
+    std::unique_ptr<eidolith::atlas::RetainedVulkanAtlas> atlas;
+    std::unique_ptr<eidolith::ahb::Witness> job;
+    bool beganBank{};
+};
+thread_local Bench* androidBench{};
+}
+extern "C" JNIEXPORT jint JNICALL
+Java_com_shamelessabyss_vesperwake_eidolith_EidolithAhbBridge_nativeBenchOpen(JNIEnv* env,jclass,jobject surface) {
+    if (!surface || !androidWitnessAdmission.claim()) return -1;
+    ReleaseAdmission admission;
+    try {
+        auto bench = std::make_unique<Bench>();
+        bench->device = std::make_unique<Preview>();
+        auto& p = *bench->device;
+        p.window = ANativeWindow_fromSurface(env, surface);
+        if (!p.window || env->ExceptionCheck()) return -1;
+        bool unsupported = false;
+        const char* failure{};
+        try { failure = initialize(p, nullptr, false, false, &unsupported); }
+        catch (...) { return -2; }
+        if (failure) return unsupported ? 0 : -2;
+        bench->atlas = std::make_unique<eidolith::atlas::RetainedVulkanAtlas>(
+            eidolith::atlas::VulkanOwner{p.physical,p.device,p.queue,p.graphicsFamily},
+            eidolith::atlas::Epoch{1,1});
+        androidBench = bench.release();
+        admission.assigned = true;
+        return 1;
+    } catch (...) { return -2; }
+}
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_shamelessabyss_vesperwake_eidolith_EidolithAhbBridge_nativeBenchDescribe(JNIEnv* env,jclass) {
+    const auto* bench = androidBench;
+    if (!bench) return nullptr;
+    const auto& p = *bench->device;
+    VkPhysicalDeviceProperties core{};
+    vkGetPhysicalDeviceProperties(p.physical, &core);
+    char name[97]{};
+    for (std::size_t i = 0; i < sizeof(name) - 1 && core.deviceName[i]; ++i) {
+        const auto ch = static_cast<unsigned char>(core.deviceName[i]);
+        name[i] = ch >= 32 && ch < 127 && ch != ';' && ch != '=' ? static_cast<char>(ch) : '_';
+    }
+    std::array<VkQueueFamilyProperties, 64> queues{};
+    uint32_t count = 0;
+    vkGetPhysicalDeviceQueueFamilyProperties(p.physical, &count, nullptr);
+    if (count > queues.size() || p.graphicsFamily >= count) return nullptr;
+    vkGetPhysicalDeviceQueueFamilyProperties(p.physical, &count, queues.data());
+    if (p.graphicsFamily >= count) return nullptr;
+
+    // Query driver ID only when the selected physical device reports core or
+    // extension support. The application's active context is still Vulkan 1.1.
+    bool hasDriverProperties = core.apiVersion >= VK_API_VERSION_1_2;
+    std::array<VkExtensionProperties, 512> available{};
+    if (!hasDriverProperties) {
+        uint32_t supported = 0;
+        if (vkEnumerateDeviceExtensionProperties(p.physical, nullptr, &supported, nullptr) == VK_SUCCESS &&
+            supported && supported <= available.size() &&
+            vkEnumerateDeviceExtensionProperties(p.physical, nullptr, &supported, available.data()) == VK_SUCCESS)
+            for (uint32_t i = 0; i < supported; ++i)
+                hasDriverProperties |= std::strcmp(available[i].extensionName, VK_KHR_DRIVER_PROPERTIES_EXTENSION_NAME) == 0;
+    }
+    char driverId[32] = "not reported";
+    if (hasDriverProperties) {
+        const auto query = reinterpret_cast<PFN_vkGetPhysicalDeviceProperties2>(
+            vkGetInstanceProcAddr(p.instance, "vkGetPhysicalDeviceProperties2"));
+        if (query) {
+            VkPhysicalDeviceDriverProperties driver{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES};
+            VkPhysicalDeviceProperties2 props{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2};
+            props.pNext = &driver;
+            query(p.physical, &props);
+            if (driver.driverID) std::snprintf(driverId, sizeof(driverId), "%u", static_cast<unsigned>(driver.driverID));
+        }
+    }
+    char line[448]{};
+    std::snprintf(line, sizeof(line),
+        "device=%s; physicalApi=%u.%u.%u; contextApi=1.1; vendorId=0x%04x; deviceId=0x%04x; driverVersion=0x%08x; "
+        "driverId=%s; queueFamily=%u; timestampValidBits=%u; timestampPeriodNs=%.4f; AHB+FOREIGN=enabled",
+        name[0] ? name : "unnamed Vulkan device", VK_API_VERSION_MAJOR(core.apiVersion), VK_API_VERSION_MINOR(core.apiVersion),
+        VK_API_VERSION_PATCH(core.apiVersion), core.vendorID, core.deviceID, core.driverVersion, driverId,
+        p.graphicsFamily, queues[p.graphicsFamily].timestampValidBits, static_cast<double>(core.limits.timestampPeriod));
+    return env->NewStringUTF(line);
+}
+extern "C" JNIEXPORT jint JNICALL
+Java_com_shamelessabyss_vesperwake_eidolith_EidolithAhbBridge_nativeBenchSubmit(
+        JNIEnv* env,jclass,jobject pixels,jintArray descriptors) {
+    auto* bench = androidBench;
+    using namespace eidolith::chunk_copy;
+    if (!bench || bench->job || !descriptors ||
+        (pixels != nullptr) == bench->beganBank ||
+        env->GetArrayLength(descriptors) != static_cast<jsize>(slotCount)) return -1;
+    const std::uint8_t* bank{};
+    if (pixels) {
+        if (env->GetDirectBufferCapacity(pixels) != static_cast<jlong>(atlasBytes)) return -1;
+        bank = static_cast<const std::uint8_t*>(env->GetDirectBufferAddress(pixels));
+        if (!bank || env->ExceptionCheck()) return -1;
+    }
+    std::array<jint, slotCount> inbound{};
+    env->GetIntArrayRegion(descriptors, 0, static_cast<jsize>(inbound.size()), inbound.data());
+    if (env->ExceptionCheck()) return -1;
+    std::array<std::int32_t, slotCount> ids{};
+    for (std::size_t i = 0; i < ids.size(); ++i) ids[i] = inbound[i];
+    Plan checked;
+    if (!plan(ids.data(), ids.size(), atlasWidth, atlasHeight, chunkSide, chunkSide, checked)) return -1;
+    try {
+        const auto& p = *bench->device;
+        auto job = std::make_unique<eidolith::ahb::Witness>(eidolith::ahb::Context{
+            p.instance,p.physical,p.device,p.queue,p.graphicsFamily,true,true,true});
+        const auto outcome = job->startTerrainRetained(*bench->atlas, {1,1}, bank, bank ? atlasBytes : 0,
+                                                       ids.data(), ids.size());
+        if (outcome == eidolith::ahb::Result::unsupported) return 0;
+        if (outcome == eidolith::ahb::Result::deviceLost) {
+            job.reset();
+            androidBench = nullptr;
+            delete bench;
+            (void)androidWitnessAdmission.retire(true, false);
+            return -3;
+        }
+        if (outcome != eidolith::ahb::Result::pending) return -1;
+        bench->beganBank = true;
+        bench->job = std::move(job);
+        return 1;
+    } catch (...) { return -1; }
+}
+extern "C" JNIEXPORT jint JNICALL
+Java_com_shamelessabyss_vesperwake_eidolith_EidolithAhbBridge_nativeBenchPoll(
+        JNIEnv* env,jclass,jlongArray elapsed) {
+    auto* bench = androidBench;
+    if (!bench || !bench->job || !elapsed || env->GetArrayLength(elapsed) != 1) return -1;
+    eidolith::ahb::Buffer completed;
+    const auto outcome = bench->job->tryPublish(completed);
+    if (outcome == eidolith::ahb::Result::pending) return 0;
+    if (outcome == eidolith::ahb::Result::deviceLost) {
+        androidBench = nullptr;
+        delete bench;
+        (void)androidWitnessAdmission.retire(true, false);
+        return -3;
+    }
+    if (outcome != eidolith::ahb::Result::ready) return -1;
+    const jlong measured = bench->job->observedFenceAgeNanos();
+    bench->job.reset();
+    env->SetLongArrayRegion(elapsed, 0, 1, &measured);
+    return env->ExceptionCheck() || measured < 0 ? -1 : 1;
+}
+extern "C" JNIEXPORT jint JNICALL
+Java_com_shamelessabyss_vesperwake_eidolith_EidolithAhbBridge_nativeBenchClose(JNIEnv*,jclass,jboolean quarantine) {
+    auto* bench = androidBench;
+    if (!bench) return -1;
+    const bool drained = !bench->job || bench->job->safeToClose();
+    if (!drained && !quarantine) return 0;
+    androidBench = nullptr;
+    const bool lost = drained && bench->job && bench->job->observedDeviceLoss();
+    if (drained) delete bench;
+    const bool reusable = drained && !quarantine && !lost;
+    (void)androidWitnessAdmission.retire(true, reusable);
+    return reusable ? 1 : -1;
+}
 #endif

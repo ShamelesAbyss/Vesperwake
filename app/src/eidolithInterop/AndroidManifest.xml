@@ -1,0 +1,16 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
+    <application android:allowBackup="false" android:hardwareAccelerated="true">
+        <activity android:name="com.shamelessabyss.vesperwake.AwakeningActivity" tools:node="remove" />
+        <activity android:name="com.shamelessabyss.vesperwake.MainActivity" tools:node="remove" />
+        <receiver android:name="androidx.profileinstaller.ProfileInstallReceiver" tools:node="remove" />
+        <activity android:name="com.shamelessabyss.vesperwake.eidolith.EidolithInteropActivity"
+            android:exported="true" android:hardwareAccelerated="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
