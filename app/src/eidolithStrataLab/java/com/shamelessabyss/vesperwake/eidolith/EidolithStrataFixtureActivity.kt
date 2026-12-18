@@ -53,14 +53,18 @@ class EidolithStrataFixtureActivity : Activity() {
 
     fun beginObservationOnly(draw: (Int, Int, Surface) -> Unit, dispose: (Int) -> Unit,
                              completed: (Result<List<Observation>>) -> Unit) =
-        beginObservationSeries(5, draw, dispose, completed)
+        beginObservationSeries(5, draw, dispose, completed=completed)
+
+    private var lastObservation: (() -> Unit)?=null
 
     fun beginObservationSeries(count: Int, draw: (Int, Int, Surface) -> Unit,
-                               dispose: (Int) -> Unit, completed: (Result<List<Observation>>) -> Unit) {
+                               dispose: (Int) -> Unit, onLastObservation: (() -> Unit)?=null,
+                               completed: (Result<List<Observation>>) -> Unit) {
         check(render == null)
         require(count in 1..64)
         observationOnly = true
         observationFrameCount = count
+        lastObservation=onLastObservation
         // This is a visible disposable test window, not a background producer.
         panes[1].view.keepScreenOn = true
         beginInternal({ pane, step, surface -> draw(pane, step, surface); null }, dispose, completed)
@@ -78,6 +82,7 @@ class EidolithStrataFixtureActivity : Activity() {
     private fun finishFixture(result: Result<List<Observation>>) {
         val callback = done ?: return
         done = null
+        lastObservation=null
         if (result.isFailure) panes.forEach { it.retire() }
         callback(result)
     }
@@ -272,6 +277,14 @@ class EidolithStrataFixtureActivity : Activity() {
             pixels = null
             renderReady = false
             if (complete()) {
+                val marker=lastObservation
+                lastObservation=null
+                if(marker!=null) {
+                    try { marker() } catch (error:Throwable) {
+                        finishFixture(Result.failure(error))
+                        return
+                    }
+                }
                 retire()
             } else {
                 // One in-flight buffer per surface, next only after its predecessor is observed.

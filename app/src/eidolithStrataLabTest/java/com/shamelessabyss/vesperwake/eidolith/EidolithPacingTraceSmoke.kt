@@ -4,8 +4,11 @@ package com.shamelessabyss.vesperwake.eidolith
 import android.app.Activity
 import android.app.Instrumentation
 import android.content.Intent
+import android.hardware.display.DisplayManager
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
 import java.io.File
@@ -77,7 +80,8 @@ internal object EidolithPacingTraceSmoke {
         check(thermal < PowerManager.THERMAL_STATUS_SEVERE) { "Thermal state too high for timing capture" }
         var capture: EidolithPacingCapture? = null
         var selectedIdentity: String? = null
-        var measuredRefresh = 0
+        val displayManager=checkNotNull(target.getSystemService(DisplayManager::class.java))
+        var expectedDisplay:DisplayWitness?=null
         val routeHash = MessageDigest.getInstance("SHA-256").digest(routeBytes.array()).hex()
         val incomplete = mutableListOf<String>()
         listOf(REFERENCE, CANDIDATE, CANDIDATE, REFERENCE).forEachIndexed { index, variant ->
@@ -99,12 +103,39 @@ internal object EidolithPacingTraceSmoke {
             val nativeTimes = LongArray(4)
             val dispatches = LongArray(offsets.size) { -1L }
             var primaryFailure:Throwable?=null
+            var registered=false
+            var fromDisplay:DisplayWitness?=null
+            var finalDisplay:DisplayWitness?=null
+            var changedDisplay:DisplayWitness?=null
+            var lostDisplay=false
+            var measuring=false // Only the Android owner thread toggles this.
+            val displayUpdates=object:DisplayManager.DisplayListener {
+                override fun onDisplayAdded(id:Int)=Unit
+                override fun onDisplayRemoved(id:Int) {
+                    if(measuring && id==fromDisplay?.id) lostDisplay=true
+                }
+                override fun onDisplayChanged(id:Int) {
+                    val from=fromDisplay ?: return
+                    if(measuring && id==from.id) {
+                        val nowDisplay=displayWitness(activity)
+                        if(nowDisplay==null) lostDisplay=true
+                        else if(nowDisplay!=from && changedDisplay==null) changedDisplay=nowDisplay
+                    }
+                }
+            }
             try {
+                val before=awaitStableDisplay(runner,activity)
+                val prior=expectedDisplay
+                if(prior==null) expectedDisplay=before
+                check(prior==null || before==prior) { "Display mode before run $index changed: $prior -> $before" }
+                checkpoint(runner,index,variant,"display-${before.id}-mode-${before.mode}-effective-${before.effectiveMilliHz}-nominal-${before.nominalMilliHz}")
                 checkpoint(runner,index,variant,"arming")
-                runner.runOnMainSync {
-                    val refresh = ((activity.display?.refreshRate ?: 0f) * 1000).toInt()
-                    if (index == 0) measuredRefresh = refresh
-                    check(refresh == measuredRefresh) { "Display refresh changed before run $index" }
+                onAndroidOwner(runner) {
+                    check(displayWitness(activity)==before) { "Display mode was not stable when arming run $index" }
+                    fromDisplay=before
+                    displayManager.registerDisplayListener(displayUpdates,Handler(Looper.getMainLooper()))
+                    registered=true
+                    measuring=true
                     activity.beginObservationSeries(offsets.size, { pane, slot, surface ->
                         check(pane == 1)
                         workerEntered.set(true)
@@ -130,7 +161,7 @@ internal object EidolithPacingTraceSmoke {
                                     buildHash, routeHash, materialHash,
                                     label("${Build.MODEL} API ${Build.VERSION.SDK_INT}"),
                                     identity, "serial TextureView",
-                                    "android-thermal-$thermal", FRAME_SIDE, FRAME_SIDE, measuredRefresh,
+                                    "android-thermal-$thermal", FRAME_SIDE, FRAME_SIDE, before.effectiveMilliHz,
                                 ),
                                 WARMUP, SAMPLES, PERIOD_NS, offsets,
                             ).also { selectedIdentity = identity; capture = it }
@@ -172,14 +203,21 @@ internal object EidolithPacingTraceSmoke {
                         } finally {
                             closed.countDown()
                         }
-                    }) { outcome -> result = outcome; stop.countDown() }
+                    }, onLastObservation={
+                        finalDisplay=displayWitness(activity)
+                        measuring=false
+                    }) { outcome ->
+                        measuring=false
+                        result=outcome
+                        stop.countDown()
+                    }
                 }
                 val accepted = if (stop.await(15, TimeUnit.SECONDS) && result?.isSuccess == true) {
                     checkNotNull(result).getOrThrow()
                 } else {
                     var snapshot = "window snapshot unavailable"
                     var retained = emptyList<EidolithStrataFixtureActivity.Observation>()
-                    runner.runOnMainSync {
+                    onAndroidOwner(runner) {
                         snapshot = activity.describeObservationProgress()
                         retained = activity.abortObservationSeries()
                     }
@@ -204,10 +242,11 @@ internal object EidolithPacingTraceSmoke {
                 }
                 waitUntil(current.scheduledAt(offsets.lastIndex))
                 current.finish(now())
-                runner.runOnMainSync {
-                    check(((activity.display?.refreshRate ?: 0f) * 1000).toInt() == measuredRefresh) {
-                        "Display refresh changed across runs"
-                    }
+                // Record the actual matched cohort before rejecting any change.
+                // The normal JSON remains a strict full ABBA, never partial.
+                checkpoint(runner,index,variant,"display-end-${finalDisplay?.effectiveMilliHz}-mode-${finalDisplay?.mode}")
+                check(finalDisplay==before && changedDisplay==null && !lostDisplay) {
+                    "Measured display mismatch for run $index: start=$before end=$finalDisplay change=$changedDisplay lost=$lostDisplay"
                 }
                 check(power.currentThermalStatus == thermal) { "Thermal status changed during run $index" }
                 checkpoint(runner,index,variant,"retiring-window")
@@ -216,6 +255,10 @@ internal object EidolithPacingTraceSmoke {
                 throw failure
             } finally {
                 try {
+                    onAndroidOwner(runner) {
+                        measuring=false
+                        if(registered) displayManager.unregisterDisplayListener(displayUpdates)
+                    }
                     finishAndAwaitWindow(runner,activity)
                     checkpoint(runner,index,variant,"window-retired")
                 } catch(retirement:Throwable) {
@@ -250,6 +293,44 @@ internal object EidolithPacingTraceSmoke {
             SystemClock.sleep(20)
         }
         error("Pacing fixture window did not detach after Activity.finish")
+    }
+
+    private data class DisplayWitness(val id:Int,val mode:Int,val effectiveMilliHz:Int,val nominalMilliHz:Int)
+
+    private fun displayWitness(activity:Activity):DisplayWitness? {
+        val d=activity.display ?: return null
+        if(!d.isValid) return null
+        val m=d.mode
+        val hz=d.refreshRate
+        val nominalHz=m.refreshRate
+        if(!hz.isFinite() || !nominalHz.isFinite()) return null
+        val effective=(hz*1000f).toInt()
+        val nominal=(nominalHz*1000f).toInt()
+        return if(effective>0 && nominal>0) DisplayWitness(d.displayId,m.modeId,effective,nominal) else null
+    }
+
+    private fun awaitStableDisplay(runner:Instrumentation,activity:Activity):DisplayWitness {
+        val deadline=now()+4_000_000_000L
+        var last:DisplayWitness?=null
+        var matching=0
+        while(now()<deadline) {
+            val sample=onAndroidOwner(runner) {
+                if(activity.hasWindowFocus() && activity.window.decorView.isAttachedToWindow) displayWitness(activity) else null
+            }
+            if(sample!=null && sample==last) {
+                if(++matching>=4) return sample
+            } else matching=if(sample==null) 0 else 1
+            last=sample
+            SystemClock.sleep(70)
+        }
+        error("No stable focused display mode for pacing: last=$last")
+    }
+
+    /** Android's SyncRunnable does not propagate exceptions back to Instrumentation. */
+    private fun <T> onAndroidOwner(runner:Instrumentation,action:()->T):T {
+        val outcome=AtomicReference<Result<T>>()
+        runner.runOnMainSync { outcome.set(runCatching(action)) }
+        return checkNotNull(outcome.get()).getOrThrow()
     }
 
     private fun waitUntil(deadline: Long) {
