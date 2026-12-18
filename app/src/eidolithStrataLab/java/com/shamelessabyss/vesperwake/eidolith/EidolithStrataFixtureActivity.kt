@@ -23,6 +23,7 @@ class EidolithStrataFixtureActivity : Activity() {
     }
     private lateinit var panes: List<Pane>
     private var render: ((Int, Int, Surface) -> ByteArray)? = null
+    private var close: ((Int) -> Unit)? = null
     private var done: ((Result<List<Observation>>) -> Unit)? = null
     private var closed = false
 
@@ -36,12 +37,14 @@ class EidolithStrataFixtureActivity : Activity() {
         })
     }
 
-    data class Observation(val pane: Int, val step: Int, val coldTransactionNanos: Long)
+    data class Observation(val pane: Int, val step: Int, val verificationTransactionNanos: Long)
 
     /** Call once on main; renderer runs serially off main, reply runs on main. */
-    fun begin(draw: (Int, Int, Surface) -> ByteArray, completed: (Result<List<Observation>>) -> Unit) {
+    fun begin(draw: (Int, Int, Surface) -> ByteArray, dispose: (Int) -> Unit,
+              completed: (Result<List<Observation>>) -> Unit) {
         check(Looper.myLooper() === Looper.getMainLooper() && !closed && render == null)
         render = draw
+        close = dispose
         done = completed
         for (pane in panes) pane.view.surfaceTexture?.let { pane.start(it) }
     }
@@ -49,18 +52,29 @@ class EidolithStrataFixtureActivity : Activity() {
     private fun finishFixture(result: Result<List<Observation>>) {
         val callback = done ?: return
         done = null
+        if (result.isFailure) panes.forEach { it.retire() }
         callback(result)
+    }
+
+    private fun finishIfComplete() {
+        if (panes.all { it.complete() && !it.ownsTexture() }) {
+            finishFixture(Result.success(panes.flatMap { it.observations }))
+        }
     }
 
     override fun onDestroy() {
         closed = true
+        panes.forEach { it.retire() }
         worker.shutdown()
         finishFixture(Result.failure(IllegalStateException("Fixture Activity destroyed")))
         super.onDestroy()
     }
 
     private class Lease(val surfaceTexture: SurfaceTexture) {
-        var releaseAfterNative = false // Main-thread only.
+        // Main-thread only; closing itself is enqueued on the native worker.
+        var releaseAfterNative = false
+        var retiring = false
+        var drawing = false
     }
 
     private inner class Pane(private val index: Int) : TextureView.SurfaceTextureListener {
@@ -74,15 +88,34 @@ class EidolithStrataFixtureActivity : Activity() {
         private var pixels: ByteArray? = null
 
         fun complete() = observations.size == frameCount
+        fun ownsTexture() = lease != null
+
+        fun retire() {
+            val active = lease ?: return
+            if (active.retiring) return
+            active.retiring = true
+            val dispose = close
+            worker.execute {
+                val outcome = runCatching { dispose?.invoke(index) }
+                main.post {
+                    check(lease === active)
+                    lease = null
+                    if (active.releaseAfterNative) active.surfaceTexture.release()
+                    outcome.exceptionOrNull()?.let { finishFixture(Result.failure(it)) }
+                    if (!closed) finishIfComplete()
+                }
+            }
+        }
 
         fun start(texture: SurfaceTexture) {
             val draw = render ?: return
-            if (complete() || lease != null || pixels != null || closed || done == null || !view.isAvailable) return
+            if (complete() || pixels != null || closed || done == null || !view.isAvailable) return
+            val active = lease ?: Lease(texture).also { lease = it }
+            if (active.retiring || active.drawing || active.surfaceTexture !== texture) return
+            active.drawing = true
             val step = observations.size
             submissionEpoch = updates
             startedAt = SystemClock.elapsedRealtimeNanos()
-            val active = Lease(texture)
-            lease = active
             worker.execute {
                 val frame = runCatching {
                     val surface = Surface(texture)
@@ -93,9 +126,8 @@ class EidolithStrataFixtureActivity : Activity() {
                     }
                 }
                 main.post {
-                    lease = null
-                    if (active.releaseAfterNative) active.surfaceTexture.release()
-                    if (!closed && !active.releaseAfterNative && view.surfaceTexture === texture) {
+                    active.drawing = false
+                    if (!closed && !active.retiring && view.surfaceTexture === texture) {
                         frame.fold(
                             onSuccess = { rgba -> pixels = rgba; sample() },
                             onFailure = { error -> finishFixture(Result.failure(error)) },
@@ -113,8 +145,8 @@ class EidolithStrataFixtureActivity : Activity() {
                 if (matches(bitmap, raw)) {
                     observations += Observation(index, observations.size, SystemClock.elapsedRealtimeNanos() - startedAt)
                     pixels = null
-                    if (panes.all { it.complete() }) {
-                        finishFixture(Result.success(panes.flatMap { it.observations }))
+                    if (complete()) {
+                        retire()
                     } else {
                         // Submit again only after Android has consumed the previous image.
                         view.surfaceTexture?.let(::start)
@@ -134,9 +166,12 @@ class EidolithStrataFixtureActivity : Activity() {
         }
         override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean {
             val active = lease?.takeIf { it.surfaceTexture === texture }
-            if (active != null) active.releaseAfterNative = true
-            finishFixture(Result.failure(IllegalStateException("Fixture surface $index retired")))
-            return active == null // JNI owns the lease until native cleanup returns.
+            if (active != null) {
+                active.releaseAfterNative = true
+                retire()
+            }
+            if (!complete()) finishFixture(Result.failure(IllegalStateException("Fixture surface $index retired")))
+            return active == null // The worker releases only after retiring native resources.
         }
     }
 

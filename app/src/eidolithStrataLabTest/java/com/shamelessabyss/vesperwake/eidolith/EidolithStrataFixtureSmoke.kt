@@ -43,7 +43,27 @@ class EidolithStrataFixtureSmoke : Instrumentation() {
             val finished = CountDownLatch(1)
             var outcome: Result<List<EidolithStrataFixtureActivity.Observation>>? = null
             runOnMainSync {
-                fixture.begin({ index, step, surface -> render(index, step, surface, shader) }) {
+                var opened = false // accessed only by the fixture worker
+                fixture.begin({ index, step, surface ->
+                    if (index == 1 && step == 0) {
+                        val ready = EidolithStrataPresentation.openSession(surface, shader)
+                        check(ready == "Vulkan session ready") { ready }
+                        opened = true
+                        check(EidolithStrataPresentation.openSession(surface, shader) ==
+                            "Unavailable: session already open on worker")
+                    }
+                    render(index, step, surface, shader)
+                }, { index ->
+                    if (index == 1 && opened) {
+                        EidolithStrataPresentation.closeSession()
+                        EidolithStrataPresentation.closeSession() // must be idempotent
+                        val untouched = ByteArray(4096) { 0x5a }
+                        check(EidolithStrataPresentation.presentSession(
+                            untouched, ByteBuffer.allocateDirect(16), -9, 101,
+                        ) == "Unavailable: no session on worker")
+                        check(untouched.all { it == 0x5a.toByte() })
+                    }
+                }) {
                     outcome = it
                     finished.countDown()
                 }
@@ -51,11 +71,12 @@ class EidolithStrataFixtureSmoke : Instrumentation() {
             check(finished.await(60, TimeUnit.SECONDS)) { "No matching textures consumed within 60 seconds" }
             val observed = checkNotNull(outcome).getOrThrow()
             check(observed.map { it.pane to it.step } == listOf(0 to 0) + (0..4).map { 1 to it })
-            val coldNanos = observed.joinToString(",") { it.coldTransactionNanos.toString() }
+            val transactionNanos = observed.joinToString(",") { it.verificationTransactionNanos.toString() }
             reply.putString("stream", "\nEIDOLITH_ANDROID_RUST_STRATA_TEXTURE_PASS: " +
                 "6 full RGBA8 digests; 17 RGB texture probes each; hidden=$hiddenDigest revealed=$revealedDigest\n" +
                 "EIDOLITH_ANDROID_RUST_STRATA_TRAVERSE: " + camera.joinToString(",") { it.digest } +
-                "\nEIDOLITH_ANDROID_RUST_STRATA_COLD_OBSERVATION_NS: $coldNanos\n")
+                "\nEIDOLITH_ANDROID_RUST_STRATA_VERIFICATION_TRANSACTION_NS: $transactionNanos\n" +
+                "EIDOLITH_ANDROID_PERSISTENT_SESSION_PASS: 1 open; 5 frames; duplicate open and post-close submit rejected\n")
             Activity.RESULT_OK
         } catch (failure: Throwable) {
             reply.putString("stream", "\nEIDOLITH_ANDROID_RUST_STRATA_TEXTURE_FAIL: ${failure.stackTraceToString()}\n")
@@ -97,7 +118,16 @@ class EidolithStrataFixtureSmoke : Instrumentation() {
             check(proof.all { it == 0x5a.toByte() })
         }
         val crop = if (index == 0) Crop(-9, 101, hiddenDigest) else camera[step]
-        val result = EidolithStrataPresentation.present(surface, shader, proof, view, crop.left, crop.top)
+        val result = if (index == 0) {
+            EidolithStrataPresentation.present(surface, shader, proof, view, crop.left, crop.top)
+        } else {
+            if (step == 1) {
+                val truncated = view.duplicate().apply { limit(limit() - 1) }
+                check(EidolithStrataPresentation.presentSession(proof, truncated, crop.left, crop.top) == rejected)
+                check(proof.all { it == 0x5a.toByte() })
+            }
+            EidolithStrataPresentation.presentSession(proof, view, crop.left, crop.top)
+        }
         check(result == "Vulkan atlas queued") { "Android Vulkan case $index/$step: $result" }
         val digest = MessageDigest.getInstance("SHA-256").digest(proof)
             .joinToString("") { (it.toInt() and 255).toString(16).padStart(2, '0') }

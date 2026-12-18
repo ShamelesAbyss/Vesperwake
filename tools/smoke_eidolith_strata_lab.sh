@@ -32,4 +32,5 @@ for grid in "${grids[@]}"; do
 done > evidence/independent-strata-traverse-sha256.txt
 traverse=$(paste -sd, evidence/independent-strata-traverse-sha256.txt)
 grep -Fxq "EIDOLITH_ANDROID_RUST_STRATA_TRAVERSE: $traverse" evidence/android-rust-strata.txt
-grep -Eq '^EIDOLITH_ANDROID_RUST_STRATA_COLD_OBSERVATION_NS: [1-9][0-9]*(,[1-9][0-9]*){5}$' evidence/android-rust-strata.txt
+grep -Eq '^EIDOLITH_ANDROID_RUST_STRATA_VERIFICATION_TRANSACTION_NS: [1-9][0-9]*(,[1-9][0-9]*){5}$' evidence/android-rust-strata.txt
+grep -Fxq 'EIDOLITH_ANDROID_PERSISTENT_SESSION_PASS: 1 open; 5 frames; duplicate open and post-close submit rejected' evidence/android-rust-strata.txt
