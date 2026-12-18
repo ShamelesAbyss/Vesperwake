@@ -1255,7 +1255,9 @@ class MainActivity : Activity() {
         layout.addView(bar, FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM))
         layout.addView(rail, FrameLayout.LayoutParams(-2,-2,Gravity.TOP or Gravity.RIGHT))
         if(EidolithCandidateProvider.active(packageName)) {
-            foldDiagnosticExport=EidolithReportExport(this) { text ->
+            @Suppress("DEPRECATION")
+            val pending=lastNonConfigurationInstance as? EidolithPendingReport ?: EidolithPendingReport()
+            foldDiagnosticExport=EidolithReportExport(this,pending) { text ->
                 Toast.makeText(this,text,Toast.LENGTH_SHORT).show()
             }
             val renderer=object:TextView(this) {
@@ -1302,6 +1304,11 @@ class MainActivity : Activity() {
             outer.post { if(!isDestroyed && !isFinishing && dialog==null) showPanel(prior) }
         }
     }
+    // Keep the exact selected snapshot across configuration recreation only.
+    @Suppress("OVERRIDE_DEPRECATION", "DEPRECATION")
+    override fun onRetainNonConfigurationInstance():Any? =
+        foldDiagnosticExport?.retainPending() ?: super.onRetainNonConfigurationInstance()
+
     override fun onSaveInstanceState(state:Bundle) {
         state.putInt("vesper-save-document-next",nextSaveDocumentRequest) // only request cursor, never URI or bytes
         panel?.let { state.putString("vesper-active-panel",it.name) }

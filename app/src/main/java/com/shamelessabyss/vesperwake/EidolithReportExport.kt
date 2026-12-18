@@ -9,17 +9,19 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 /** Owner-initiated Storage Access Framework export, never an automatic network operation. */
-internal class EidolithReportExport(private val activity: Activity, private val status: (String) -> Unit) {
+internal class EidolithReportExport(private val activity: Activity,
+                                    private val pending: EidolithPendingReport,
+                                    private val status: (String) -> Unit) {
     private val ui = Handler(Looper.getMainLooper())
-    private var pending: Pair<Int,ByteArray>? = null
+    fun retainPending() = pending.transfer()
     private var closed = false
     private fun allowed() = !closed && EidolithCandidateProvider.active(activity.packageName)
     @Suppress("DEPRECATION")
     fun select(report: ByteArray) {
-        if (!allowed() || pending != null || writing.get() || report.isEmpty() || report.size > 16_384) return
+        if (!allowed() || pending.waiting || writing.get() || report.isEmpty() || report.size > 16_384) return
         val code = requests.getAndUpdate { if (it < 7400) it+1 else it }
         if (code >= 7400) { status("Restart this diagnostic app before exporting again."); return }
-        pending = code to report.copyOf()
+        pending.start(code, report)
         try {
             activity.startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
                 addCategory(Intent.CATEGORY_OPENABLE)
@@ -27,16 +29,14 @@ internal class EidolithReportExport(private val activity: Activity, private val 
                 putExtra(Intent.EXTRA_TITLE, "eidolith-gameplay-report.json")
             }, code)
         } catch (_: RuntimeException) {
-            pending = null
+            pending.clear()
             status("Android could not open the document picker.")
         }
     }
 
     fun consume(code: Int, result: Int, data: Intent?): Boolean {
         if (code !in 5401..7399) return false
-        val awaiting = pending ?: return true
-        if (code != awaiting.first) return true
-        pending = null
+        val exact = pending.take(code) ?: return true
         if (!allowed()) return true
         if (result != Activity.RESULT_OK) { status("Diagnostic export canceled."); return true }
         val uri = data?.data
@@ -48,7 +48,6 @@ internal class EidolithReportExport(private val activity: Activity, private val 
         try {
             Thread({
                 val outcome = try {
-                    val exact = awaiting.second
                     val wrote = resolver.openOutputStream(uri,"wt")?.use { it.write(exact); it.flush() } != null
                     if (!wrote) 0 else {
                         // Read at most the designated report size plus one, from the selected URI only.
@@ -80,7 +79,7 @@ internal class EidolithReportExport(private val activity: Activity, private val 
         return true
     }
 
-    fun close() { closed = true; pending = null }
+    fun close() { closed = true; pending.clear() }
     private companion object {
         private val requests = AtomicInteger(5401)
         private val writing = AtomicBoolean(false)
