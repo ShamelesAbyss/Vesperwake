@@ -1,0 +1,116 @@
+name: EIDOLITH canonical terrain calibration QA
+on:
+  push:
+    branches: ['engine/eidolith-canonical-calibration-qa']
+    paths: ['.github/workflows/eidolith-canonical-calibration-qa.yml']
+permissions:
+  contents: read
+jobs:
+  surface-lab:
+    if: github.repository == 'ShamelesAbyss/Vesperwake' && github.ref == 'refs/heads/engine/eidolith-canonical-calibration-qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      VESPER_DISPOSABLE_EMULATOR: "1"
+      VESPER_EIDOLITH_CANONICAL_CALIBRATION: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD^)" == a28aecd38f64fb03abfbf51ced8700e875624186 ]]
+          git diff --name-only HEAD^ HEAD | LC_ALL=C sort | diff -u .github/edtp-calibration.paths -
+          sha256sum -c .github/edtp-calibration.sha256
+          sha256sum -c tools/eidolith-canonical-calibration-source.sha256
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c
+        with:
+          gradle-version: '8.11.1'
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+      - run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+      - run: python3 -B -m unittest discover -s tests -p test_eidolith_home_focus.py
+      - name: Cross-build the exact-source Rust and Vulkan lab
+        run: |
+          set -euo pipefail
+          rustup toolchain install 1.100.1 --profile minimal --target x86_64-linux-android
+          bin="$ANDROID_HOME/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          export CARGO_TARGET_X86_64_LINUX_ANDROID_LINKER="$bin/x86_64-linux-android26-clang"
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/eidolith-target"
+          cargo +1.100.1 build --offline --locked --release --target x86_64-linux-android --manifest-path engine/eidolith-ffi/Cargo.toml
+          mkdir -p "$RUNNER_TEMP/eidolith-archives/x86_64" app/src/eidolithStrataLab/assets evidence
+          cp "$CARGO_TARGET_DIR/x86_64-linux-android/release/libeidolith_ffi.a" "$RUNNER_TEMP/eidolith-archives/x86_64/"
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends glslang-tools spirv-tools libvulkan-dev mesa-vulkan-drivers
+          glslangValidator -V --target-env vulkan1.0 shaders/eidolith_strata.comp -o app/src/eidolithStrataLab/assets/eidolith_strata.spv
+          spirv-val --target-env vulkan1.0 app/src/eidolithStrataLab/assets/eidolith_strata.spv
+          RUSTUP_TOOLCHAIN=1.100.1 bash tools/stage_eidolith_wide_viewport.sh app/src/eidolithStrataLab/assets/eidolith-wide
+          c++ -std=c++17 -Wall -Wextra -Werror -O2 tests/eidolith_strata.cpp -o "$RUNNER_TEMP/strata-cpu"
+          c++ -std=c++17 -Wall -Wextra -Werror -Wno-missing-field-initializers -O2 tests/eidolith_edtp_vulkan.cpp -lvulkan -o "$RUNNER_TEMP/edtp-vulkan"
+          glslangValidator -V --target-env vulkan1.0 shaders/eidolith_edtp_witness.comp -o "$RUNNER_TEMP/edtp.spv"
+          spirv-val --target-env vulkan1.0 "$RUNNER_TEMP/edtp.spv"
+          gradle --no-daemon -PvesperEidolithCanonicalCalibration=true -PvesperEidolithJniLab=true -PvesperEidolithStrataLab=true -PvesperEidolithJniAbi=x86_64 \
+            "-PvesperEidolithJniArchives=$RUNNER_TEMP/eidolith-archives" :app:assembleDebug :app:assembleDebugAndroidTest
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          test=app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          bash tools/check_eidolith_capture_capsule.sh --lab-apk "$apk"
+          aapt="$ANDROID_HOME/build-tools/35.0.0/aapt"
+          "$aapt" dump badging "$apk" > evidence/lab-badging.txt
+          "$aapt" dump badging "$test" > evidence/test-badging.txt
+          grep -F "package: name='com.shamelessabyss.vesperwake.eidolithstratalab'" evidence/lab-badging.txt
+          grep -F "package: name='com.shamelessabyss.vesperwake.eidolithstratalab.test'" evidence/test-badging.txt
+          unzip -Z1 "$apk" | grep -Fx lib/x86_64/libvesper_eidolith_lab.so
+          unzip -Z1 "$apk" | grep -Fx lib/x86_64/libvesper_wsi.so
+          unzip -p "$apk" assets/eidolith_strata.spv | cmp app/src/eidolithStrataLab/assets/eidolith_strata.spv -
+          for fixture in viewport.spv case-0.words case-0.rgba case-1.words case-1.rgba live-0.words live-0.rgba live-1.words live-1.rgba; do
+            unzip -p "$apk" "assets/eidolith-wide/$fixture" | cmp "app/src/eidolithStrataLab/assets/eidolith-wide/$fixture" -
+          done
+          for fixture in compact.edtp fold-size.edtp; do
+            unzip -p "$test" "assets/edtp/$fixture" | cmp "app/src/eidolithCanonicalCalibrationTest/assets/edtp/$fixture" -
+          done
+          unzip -Z1 "$apk" > "$RUNNER_TEMP/lab-files"
+          ! grep -Eq '^assets/edtp/' "$RUNNER_TEMP/lab-files"
+          unzip -p "$apk" assets/prisma/terrain_atlas.png | cmp app/src/main/assets/prisma/terrain_atlas.png -
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Fresh no-input emulator with original software Canvas
+        run: bash tools/boot_eidolith_strata_no_input.sh
+      - name: Independent software Vulkan comparison
+        run: |
+          set -euo pipefail
+          mapfile -t icds < <(find /usr/share/vulkan/icd.d -maxdepth 1 -type f -name 'lvp_icd*.json' | sort)
+          [[ "${#icds[@]}" == 1 ]]
+          export VK_DRIVER_FILES="${icds[0]}" VK_ICD_FILENAMES="${icds[0]}"
+          bash tools/run_eidolith_canonical_vulkan.sh "$RUNNER_TEMP/edtp-vulkan" "$RUNNER_TEMP/edtp.spv" evidence/canonical-edtp \
+            app/src/eidolithCanonicalCalibrationTest/assets/edtp 2>&1 | tee evidence/vulkan.txt
+      - name: Seal scoped evidence by SHA-256
+        if: always()
+        run: |
+          set -euo pipefail
+          mkdir -p evidence/capsule
+          git rev-parse HEAD > evidence/capsule/commit.txt
+          cp .github/edtp-calibration.{paths,sha256} tools/eidolith-canonical-calibration-source.sha256 evidence/capsule/
+          if [[ -f evidence/vulkan.txt ]]; then cp evidence/vulkan.txt evidence/capsule/; fi
+          if [[ -f "$RUNNER_TEMP/edtp.spv" ]]; then sha256sum "$RUNNER_TEMP/edtp.spv" > evidence/capsule/shader.sha256; fi
+          if [[ -f evidence/canonical-edtp/instrumentation.txt ]]; then cp evidence/canonical-edtp/instrumentation.txt evidence/capsule/; fi
+          if [[ -f evidence/canonical-edtp/complete.txt ]]; then
+            python3 tools/check_eidolith_canonical_calibration.py evidence/canonical-edtp app/src/eidolithCanonicalCalibrationTest/assets/edtp
+            for name in complete.txt canonical-finished-srgb-bank.rgba compact.edtp compact.expected.rgba fold-size.edtp fold-size.expected.rgba; do
+              cp "evidence/canonical-edtp/$name" evidence/capsule/
+            done
+          fi
+          cd evidence/capsule
+          find . -maxdepth 1 -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0r sha256sum > SHA256SUMS
+          sha256sum -c SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: eidolith-canonical-calibration-proof
+          path: evidence/capsule/
+          if-no-files-found: error
+          retention-days: 7

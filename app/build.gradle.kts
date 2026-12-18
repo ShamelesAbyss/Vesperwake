@@ -7,6 +7,8 @@ val eidolithLab = providers.gradleProperty("vesperEidolithJniLab").map(String::t
 val strataLab = providers.gradleProperty("vesperEidolithStrataLab").map(String::toBoolean).orElse(false).get()
 val ahbWitness = providers.gradleProperty("vesperEidolithAhbWitness").map(String::toBoolean).orElse(false).get()
 val fieldTerrain = providers.gradleProperty("vesperEidolithFieldTerrain").map(String::toBoolean).orElse(false).get()
+val canonicalCalibration = providers.gradleProperty("vesperEidolithCanonicalCalibration").map(String::toBoolean).orElse(false).get()
+require(!canonicalCalibration || (strataLab && !fieldTerrain && !ahbWitness)) { "Canonical calibration requires plain isolated Strata debug" }
 require(!fieldTerrain || (strataLab && !ahbWitness)) { "Field terrain requires Strata debug and excludes the standalone AHB witness" }
 require(!ahbWitness || strataLab) { "The buffer witness may only be enabled in the isolated Strata debug lab" }
 require(!strataLab || eidolithLab) { "The combined Strata fixture requires the isolated JNI lab" }
@@ -39,6 +41,12 @@ android {
     if (eidolithLab) {
         sourceSets.getByName("debug").java.srcDir("src/eidolithLab/java")
         sourceSets.getByName("androidTest").java.srcDir("src/eidolithLabTest/java")
+    }
+    if (canonicalCalibration) {
+        sourceSets.getByName("androidTest").apply {
+            java.srcDir("src/eidolithCanonicalCalibrationTest/java")
+            assets.srcDir("src/eidolithCanonicalCalibrationTest/assets")
+        }
     }
     if (strataLab) {
         sourceSets.getByName("debug").apply {
@@ -83,6 +91,7 @@ android {
         }
         testInstrumentationRunner = when {
             enableWsi -> "com.shamelessabyss.vesperwake.WsiSmoke"
+            canonicalCalibration -> "com.shamelessabyss.vesperwake.eidolith.EidolithCanonicalCalibration"
             strataLab -> "com.shamelessabyss.vesperwake.eidolith.EidolithStrataFixtureSmoke"
             eidolithLab -> "com.shamelessabyss.vesperwake.eidolith.EidolithJniLabSmoke"
             else -> "com.shamelessabyss.vesperwake.GenesisSmoke"

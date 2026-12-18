@@ -1,0 +1,14 @@
+.github/edtp-calibration.paths
+.github/edtp-calibration.sha256
+.github/workflows/eidolith-canonical-calibration-qa.yml
+app/build.gradle.kts
+app/src/eidolithCanonicalCalibrationTest/assets/edtp/compact.edtp
+app/src/eidolithCanonicalCalibrationTest/assets/edtp/fold-size.edtp
+app/src/eidolithCanonicalCalibrationTest/java/com/shamelessabyss/vesperwake/eidolith/EidolithCanonicalCalibration.kt
+shaders/eidolith_edtp_witness.comp
+tests/eidolith_edtp_vulkan.cpp
+tools/capture_eidolith_canonical_calibration.sh
+tools/check_eidolith_canonical_calibration.py
+tools/eidolith-canonical-calibration-source.sha256
+tools/run_eidolith_canonical_vulkan.sh
+tools/smoke_eidolith_strata_lab.sh

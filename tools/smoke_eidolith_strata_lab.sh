@@ -40,6 +40,10 @@ if [[ ${EIDOLITH_EMULATOR_HOME_READ_ONLY:-} == 1 ]]; then
 fi
 adb -s "$serial" install app/build/outputs/apk/debug/app-debug.apk | grep -Fx Success
 adb -s "$serial" install app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk | grep -Fx Success
+if [[ ${VESPER_EIDOLITH_CANONICAL_CALIBRATION:-} == 1 ]]; then
+  bash tools/capture_eidolith_canonical_calibration.sh "$serial"
+  exit
+fi
 timeout 180s adb -s "$serial" shell am instrument -w -r \
   com.shamelessabyss.vesperwake.eidolithstratalab.test/com.shamelessabyss.vesperwake.eidolith.EidolithStrataFixtureSmoke |
   tee evidence/android-rust-strata.txt

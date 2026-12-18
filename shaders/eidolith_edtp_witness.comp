@@ -1,0 +1,35 @@
+#version 450
+// SPDX-License-Identifier: Apache-2.0
+// Isolated EDTP v1 headless compute witness. No Android or swapchain.
+layout(local_size_x=8,local_size_y=8,local_size_z=1) in;
+layout(set=0,binding=0,std430) readonly buffer Wire { uint words[]; } packet;
+layout(set=0,binding=1,std430) readonly buffer FinishedAtlas { uint rgba[]; } bank;
+layout(set=0,binding=2,std430) writeonly buffer Terrain { uint rgba[]; } outputPixels;
+
+void main() {
+    if(packet.words.length()<36 || packet.words[0]!=0x50544445u || packet.words[1]!=0x00900001u) return;
+    uint rec=gl_GlobalInvocationID.z;
+    uint count=packet.words[27];
+    if(count>289u || rec>=count || uint(packet.words.length())!=36u+38u*count ||
+       bank.rgba.length()!=138240) return;
+    uvec2 size=uvec2(packet.words[14],packet.words[15]);
+    if(any(equal(size,uvec2(0))) || any(greaterThan(size,uvec2(4096))) ||
+       size.x*size.y>uint(outputPixels.rgba.length())) return;
+    ivec4 clip=ivec4(packet.words[16],packet.words[17],packet.words[18],packet.words[19]);
+    uint start=36u+38u*rec;
+    ivec4 dst=ivec4(packet.words[start+2u],packet.words[start+3u],packet.words[start+4u],packet.words[start+5u]);
+    ivec2 lo=max(max(dst.xy,clip.xy),ivec2(0)), hi=min(min(dst.zw,clip.zw),ivec2(size));
+    ivec2 extent=dst.zw-dst.xy;
+    if(any(lessThanEqual(extent,ivec2(0))) || any(greaterThan(extent,ivec2(65535))) ||
+       any(greaterThanEqual(lo,hi))) return;
+    ivec2 p=lo+ivec2(gl_GlobalInvocationID.xy);
+    if(any(greaterThanEqual(p,hi))) return;
+    // Positive integer pixel center / nearest sample of the 192×192 cache lattice.
+    ivec2 s=((2*(p-dst.xy)+1)*192)/(2*extent);
+    uint slot=uint((s.y/24)*8+s.x/24);
+    uint pair=packet.words[start+6u+slot/2u];
+    uint id=(pair>>((slot&1u)*16u))&0xffffu;
+    if(id>=240u) return; // AIR leaves the initial transparent clear untouched.
+    uint atlasX=(id%16u)*24u+uint(s.x%24), atlasY=(id/16u)*24u+uint(s.y%24);
+    outputPixels.rgba[uint(p.y)*size.x+uint(p.x)]=bank.rgba[atlasY*384u+atlasX];
+}
