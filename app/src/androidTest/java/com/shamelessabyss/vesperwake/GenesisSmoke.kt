@@ -2438,19 +2438,38 @@ class GenesisSmoke : Instrumentation() {
                     val mined=prismaDraw("fresh aim actually mines placed Stone and earns inventory") {
                         it.tick>held.tick && it.terrainEpoch>held.terrainEpoch && it.stone==2
                     }
+                    val seenAt=SystemClock.elapsedRealtimeNanos()
                     fingers.up(5)
-                    requireRendered("release stops the reacquired automatic action") {
+                    val sentAt=SystemClock.elapsedRealtimeNanos()
+                    val released=requireRendered("release stops the reacquired automatic action") {
                         it[6]==0.0 && it[7]==0.0 && it[8]==0.0
                     }
+                    val neutralAt=SystemClock.elapsedRealtimeNanos()
                     val afterBytes=canonicalSnapshot()
+                    val snapshotAt=SystemClock.elapsedRealtimeNanos()
                     val after=Sandbox.decode(afterBytes)
+                    val afterJournal=journal(afterBytes)
                     check(after.clockTicks>=mined.tick && after.tile(2,21)!=tile && after.count(tile)==2 &&
-                        after.tile(1,21)==tile && after.tile(1,20)==tile && journal(afterBytes)!=expected)
-                    check(mined.moss==held.moss && mined.earth==held.earth && mined.lumen==held.lumen)
+                        after.tile(1,21)==tile && after.tile(1,20)==tile && afterJournal!=expected) {
+                        "PRISMA Switchback post-release canonical check failed: "+
+                            "clock=${after.clockTicks} (mine witness=${mined.tick}, release draw=${released[4].toLong()}); "+
+                            "stone=${after.count(tile)} (expected 2); "+
+                            "cells (2,21)=${after.tile(2,21)}, (1,21)=${after.tile(1,21)}, (1,20)=${after.tile(1,20)}; "+
+                            "expected first cell not Stone and other two Stone; journalChanged=${afterJournal!=expected}; "+
+                            "removed=${(expected-afterJournal).take(12)} added=${(afterJournal-expected).take(12)}; "+
+                            "paid position=${paid.x},${paid.y}; after position=${after.x},${after.y}; "+
+                            "draws held=$held mined=$mined last=${prismaProof.get()}; "+
+                            "observation-to-up-ms=${(sentAt-seenAt)/1_000_000L}, "+
+                            "up-to-neutral-ms=${(neutralAt-sentAt)/1_000_000L}, "+
+                            "neutral-to-snapshot-ms=${(snapshotAt-neutralAt)/1_000_000L}"
+                    }
+                    check(mined.moss==held.moss && mined.earth==held.earth && mined.lumen==held.lumen) {
+                        "Fresh Switchback aim changed non-Stone stock: held=$held mined=$mined"
+                    }
                     File(folder,"prisma-switchback-mined.bin").writeBytes(afterBytes)
                     File(folder,"prisma-switchback-runtime.txt").writeText(
                         "seed=-117\nprofile=$expectedProfile\ntransition=$transition\nheld=$held\nmined=$mined\n"+
-                            "canonicalJournal=$expected\nminedJournal=${journal(afterBytes)}\n")
+                            "canonicalJournal=$expected\nminedJournal=$afterJournal\n")
                     capture("prisma-switchback-reacquired.png")
                     checkpoint("prisma-switchback-fresh-aim-mined-real-placed-stone")
                 } else fingers.up(5)
