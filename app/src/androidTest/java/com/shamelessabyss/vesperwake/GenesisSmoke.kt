@@ -3278,6 +3278,16 @@ class GenesisSmoke : Instrumentation() {
         val owner=targetContext.applicationContext as Application
         owner.registerActivityLifecycleCallbacks(observer)
         try {
+            if (scenario == "eidolithTerrainTileBank") {
+                check(BuildConfig.DEBUG && targetContext.packageName == "com.shamelessabyss.vesperwake.preview.genesis") {
+                    "Terrain transport qualification requires isolated Genesis debug"
+                }
+                verifyEidolithTerrainTileBank(targetContext.assets)
+                runOnMainSync { verifyEidolithSoftwareTerrainFallback(targetContext.assets) }
+                result.putString("stream", "\nEIDOLITH_TERRAIN_TILE_BANK_PASS: 240 canonical sprites; exact premultiplied RGBA\n")
+                finish(Activity.RESULT_OK, result)
+                return
+            }
             if (scenario == "eidolithPreviewCreatureAmbient") {
                 check(BuildConfig.DEBUG && targetContext.packageName == "com.shamelessabyss.vesperwake.preview.genesis") {
                     "Creature ambient qualification requires the isolated Genesis debug package"
@@ -3291,7 +3301,7 @@ class GenesisSmoke : Instrumentation() {
                 return
             }
             if (scenario == "eidolithCavernCurtainScreenshot") {
-                qualifyCavernCurtainScreenshot(BuildConfig.DEBUG, { launch(); button("Pause") }, ::checkpoint)
+                qualifyCavernCurtainScreenshot(BuildConfig.DEBUG, { launch(); button("Pause"); checkNotNull(resumed) }, ::checkpoint)
                 result.putString("stream","\nEIDOLITH_CAVERN_CURTAIN_SCREENSHOT_PASS\n")
                 finish(Activity.RESULT_OK,result)
                 return

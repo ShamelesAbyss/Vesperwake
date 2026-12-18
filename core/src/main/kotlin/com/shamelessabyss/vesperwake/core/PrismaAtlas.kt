@@ -129,6 +129,23 @@ object PrismaAtlas {
         return mask
     }
 
+    /** Render material substitutions never turn terrain into air. */
+    fun chunkHasTerrain(cells:IntArray,cols:Int,rows:Int,left:Int,top:Int,chunkX:Int,chunkY:Int):Boolean {
+        require(cols in 1..128 && rows in 1..128 && cells.size==cols*rows)
+        val localX=chunkX.toLong()*CHUNK_TILES-left
+        val localY=chunkY.toLong()*CHUNK_TILES-top
+        val x0=maxOf(0L,localX)
+        val y0=maxOf(0L,localY)
+        val x1=minOf(cols.toLong(),localX+CHUNK_TILES)
+        val y1=minOf(rows.toLong(),localY+CHUNK_TILES)
+        if(x0>=x1 || y0>=y1) return false
+        for(y in y0.toInt() until y1.toInt()) {
+            val start=y*cols
+            for(x in x0.toInt() until x1.toInt()) if(cells[start+x]!=Tile.AIR.ordinal) return true
+        }
+        return false
+    }
+
     /** A 64-element exact descriptor; -1 is transparent/outside supplied viewport. */
     fun chunkDescriptor(cells:IntArray,cols:Int,rows:Int,left:Int,top:Int,chunkX:Int,chunkY:Int,out:IntArray,
         visibility:PrismaVisibilityMask?=null) {

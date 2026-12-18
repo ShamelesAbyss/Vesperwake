@@ -102,7 +102,7 @@ pacing_status=${PIPESTATUS[0]}
 set -e
 # Preserve incomplete evidence even when instrumentation fails to qualify it.
 trace_part=evidence/eidolith-matched-pacing.json.partial
-if adb -s "$serial" shell run-as com.shamelessabyss.vesperwake.eidolithstratalab cat files/eidolith-matched-pacing.json \
+if timeout --kill-after=2s 8s adb -s "$serial" shell run-as com.shamelessabyss.vesperwake.eidolithstratalab cat files/eidolith-matched-pacing.json \
     > "$trace_part" 2> evidence/android-strata-pacing-export-error.txt && [[ -s "$trace_part" ]]; then
   mv "$trace_part" evidence/eidolith-matched-pacing.json
 else
@@ -111,6 +111,10 @@ fi
 if [[ "$pacing_status" != 0 ]] || ! grep -Fxq 'INSTRUMENTATION_CODE: -1' evidence/android-strata-pacing-log.txt \
     || [[ ! -s evidence/eidolith-matched-pacing.json ]]; then
   eidolith_emulator_focus_snapshot "$serial" evidence/android-strata-pacing
+  timeout --kill-after=2s 8s adb -s "$serial" logcat -b crash -d -v threadtime \
+    > evidence/android-strata-pacing-crash.txt 2>&1 || true
+  timeout --kill-after=2s 8s adb -s "$serial" shell dumpsys activity exit-info \
+    com.shamelessabyss.vesperwake.eidolithstratalab > evidence/android-strata-pacing-exit-info.txt 2>&1 || true
   echo 'Matched pacing did not qualify; preserved available trace and instrumentation evidence.' >&2
   exit 1
 fi

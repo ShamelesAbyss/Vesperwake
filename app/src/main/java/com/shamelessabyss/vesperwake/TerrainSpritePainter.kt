@@ -11,13 +11,23 @@ import com.shamelessabyss.vesperwake.core.PrismaVisibilityMask
 import kotlin.math.roundToInt
 
 /**
+ * Owner-thread ready-cache lookup. It does not wait, enqueue or retain the
+ * borrowed descriptor. Results are completed immutable GPU snapshots scoped
+ * to the current surface, art and world, never a live swapchain image.
+ */
+internal fun interface EidolithReadyTerrainChunks {
+    fun lookup(worldKey:Long,chunkKey:Long,descriptor:IntArray):Bitmap?
+}
+
+/**
  * Single UI/render-thread owner. Caches static terrain only; illumination, rain,
  * ore pulses, landmarks, actors and HUD MUST remain later independent passes.
  * Only the supplied actual integer viewport can become pixels. No world queries.
  */
 internal class TerrainSpritePainter(private val atlas:SpriteAtlas,
     cacheEntries:Int=PrismaAtlas.DEFAULT_CACHE_ENTRIES,cacheBytes:Long=PrismaAtlas.DEFAULT_CACHE_BYTES,
-    private val maxBitmapBuildsPerFrame:Int=PrismaAtlas.DEFAULT_BITMAP_BUILDS_PER_FRAME):AutoCloseable {
+    private val maxBitmapBuildsPerFrame:Int=PrismaAtlas.DEFAULT_BITMAP_BUILDS_PER_FRAME,
+    private val gpuChunks:EidolithReadyTerrainChunks?=null):AutoCloseable {
     private data class Chunk(val bitmap:Bitmap,val descriptor:IntArray)
     private val finish=EidolithTerrainFinish(atlas)
     private val chunks=BoundedAtlasCache<Long,Chunk>(cacheEntries,cacheBytes)
@@ -32,6 +42,7 @@ internal class TerrainSpritePainter(private val atlas:SpriteAtlas,
     var misses:Long=0; private set
     var totalBitmapBuilds:Long=0; private set
     var bitmapDraws:Int=0; private set
+    var gpuChunkDraws:Int=0; private set
     var bitmapBuilds:Int=0; private set
     var frameCacheHits:Int=0; private set
     var frameCacheMisses:Int=0; private set
@@ -56,7 +67,7 @@ internal class TerrainSpritePainter(private val atlas:SpriteAtlas,
         require(unit.isFinite() && unit>0f && originX.isFinite() && originY.isFinite())
         require(left.toLong()+cols-1<=Int.MAX_VALUE && top.toLong()+rows-1<=Int.MAX_VALUE)
         if(world!=worldKey) { chunks.clear(); world=worldKey }
-        bitmapDraws=0; bitmapBuilds=0; frameCacheHits=0; frameCacheMisses=0
+        bitmapDraws=0; gpuChunkDraws=0; bitmapBuilds=0; frameCacheHits=0; frameCacheMisses=0
         directChunkDraws=0; directTileDraws=0
         val firstX=Math.floorDiv(left,PrismaAtlas.CHUNK_TILES)
         val firstY=Math.floorDiv(top,PrismaAtlas.CHUNK_TILES)
@@ -64,14 +75,14 @@ internal class TerrainSpritePainter(private val atlas:SpriteAtlas,
         val lastY=Math.floorDiv(top+rows-1,PrismaAtlas.CHUNK_TILES)
         val viewportKeys=ArrayList<Long>()
         for(cy in firstY..lastY) for(cx in firstX..lastX) {
-            PrismaAtlas.chunkDescriptor(cells,cols,rows,left,top,cx,cy,scratch,visibility)
-            if(scratch.any { it>=0 }) viewportKeys.add(chunkKey(cx,cy))
+            if(PrismaAtlas.chunkHasTerrain(cells,cols,rows,left,top,cx,cy)) viewportKeys.add(chunkKey(cx,cy))
         }
         val residents=chunks.keysSnapshot()
         val admission=PrismaFrameAdmission(viewportKeys,residents,chunks.maxEntries,chunks.maxBytes,maxBitmapBuildsPerFrame)
         // Pin visible residents before newcomers. Evict only outside the selected set,
         // not a warm resident that happens to occur later in this viewport's scan.
         for(key in residents) if(!admission.admits(key)) chunks.remove(key)
+        val readySource=gpuChunks?.takeIf { c.isHardwareAccelerated }
         val save=c.save()
         try {
             // All chunk/tile edges share one rounded screen lattice at fractional zoom.
@@ -80,6 +91,18 @@ internal class TerrainSpritePainter(private val atlas:SpriteAtlas,
             for(cy in firstY..lastY) for(cx in firstX..lastX) {
                 PrismaAtlas.chunkDescriptor(cells,cols,rows,left,top,cx,cy,scratch,visibility)
                 val key=chunkKey(cx,cy)
+                val x=(cx.toLong()*PrismaAtlas.CHUNK_TILES-left).toFloat()
+                val y=(cy.toLong()*PrismaAtlas.CHUNK_TILES-top).toFloat()
+                // Failed or stale admission is a Canvas miss, before any pixel is drawn.
+                // Reuse the *current* rounded rectangle under a moving camera.
+                val ready=readySource?.lookup(worldKey,key,scratch)
+                if(ready!=null && ready.config==Bitmap.Config.HARDWARE && !ready.isRecycled &&
+                    ready.width==PrismaAtlas.CHUNK_PIXELS && ready.height==PrismaAtlas.CHUNK_PIXELS) {
+                    setDestination(originX,originY,x,y,unit)
+                    c.drawBitmap(ready,source,destination,paint)
+                    gpuChunkDraws++
+                    continue
+                }
                 var chunk=chunks[key]
                 if(chunk!=null && chunk.descriptor.contentEquals(scratch)) {
                     hits++; frameCacheHits++
@@ -109,8 +132,6 @@ internal class TerrainSpritePainter(private val atlas:SpriteAtlas,
                             chunks.put(key,chunk,weight)
                     }
                 }
-                val x=(cx.toLong()*PrismaAtlas.CHUNK_TILES-left).toFloat()
-                val y=(cy.toLong()*PrismaAtlas.CHUNK_TILES-top).toFloat()
                 if(chunk==null) {
                     // Overflow or exhausted build budget: no temporary chunk bitmap.
                     directChunkDraws++
@@ -126,14 +147,17 @@ internal class TerrainSpritePainter(private val atlas:SpriteAtlas,
                         directTileDraws++
                     }
                 } else {
-                    destination.set((originX+x*unit).roundToInt(),(originY+y*unit).roundToInt(),
-                        (originX+(x+PrismaAtlas.CHUNK_TILES)*unit).roundToInt(),
-                        (originY+(y+PrismaAtlas.CHUNK_TILES)*unit).roundToInt())
+                    setDestination(originX,originY,x,y,unit)
                     c.drawBitmap(chunk.bitmap,source,destination,paint)
                     bitmapDraws++
                 }
             }
         } finally { c.restoreToCount(save) }
+    }
+    private fun setDestination(originX:Float,originY:Float,x:Float,y:Float,unit:Float) {
+        destination.set((originX+x*unit).roundToInt(),(originY+y*unit).roundToInt(),
+            (originX+(x+PrismaAtlas.CHUNK_TILES)*unit).roundToInt(),
+            (originY+(y+PrismaAtlas.CHUNK_TILES)*unit).roundToInt())
     }
     private fun chunkKey(x:Int,y:Int):Long=(x.toLong() shl 32) xor (y.toLong() and 0xffffffffL)
     /** Full invalidation for teardown/art changes; edit invalidation is automatic. */

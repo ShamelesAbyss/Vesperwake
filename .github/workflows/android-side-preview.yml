@@ -99,6 +99,7 @@ jobs:
             evidence/coexistence.txt
             evidence/cavern-curtain-canvas.txt
             evidence/creature-ambient-canvas.txt
+            evidence/eidolith-terrain-tile-bank.txt
           if-no-files-found: error
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: matrix.geometry == 'calcite-scene'
@@ -122,6 +123,7 @@ jobs:
             evidence/calcite-scene-proof.txt
             evidence/cavern-curtain-canvas.txt
             evidence/creature-ambient-canvas.txt
+            evidence/eidolith-terrain-tile-bank.txt
             evidence/world-slot.txt
             evidence/optional-input.txt
           if-no-files-found: ignore

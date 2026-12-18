@@ -220,3 +220,22 @@ tasks.register<JavaExec>("checkPreviewCreatureAmbient") {
     mainClass.set("com.shamelessabyss.vesperwake.core.PreviewCreatureAmbientChecksKt")
 }
 tasks.check { dependsOn("checkPreviewCreatureAmbient") }
+
+tasks.register<JavaExec>("checkEidolithChunkAdmission") {
+    dependsOn(tasks.testClasses)
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass.set("com.shamelessabyss.vesperwake.core.EidolithChunkAdmissionCheckKt")
+}
+tasks.check { dependsOn("checkEidolithChunkAdmission") }
+tasks.register<JavaExec>("checkEidolithChunkOccupancy") {
+    dependsOn(tasks.testClasses)
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass.set("com.shamelessabyss.vesperwake.core.EidolithChunkOccupancyCheckKt")
+}
+tasks.check { dependsOn("checkEidolithChunkOccupancy") }
+
+tasks.register<JavaExec>("benchmarkEidolithChunkPrescan") {
+    dependsOn(tasks.testClasses)
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass.set("com.shamelessabyss.vesperwake.core.EidolithChunkPrescanBenchKt")
+}

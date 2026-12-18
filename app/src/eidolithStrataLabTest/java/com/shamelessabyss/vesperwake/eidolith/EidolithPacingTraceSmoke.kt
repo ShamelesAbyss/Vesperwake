@@ -5,6 +5,7 @@ import android.app.Activity
 import android.app.Instrumentation
 import android.content.Intent
 import android.os.Build
+import android.os.Bundle
 import android.os.PowerManager
 import android.os.SystemClock
 import java.io.File
@@ -81,6 +82,7 @@ internal object EidolithPacingTraceSmoke {
         val incomplete = mutableListOf<String>()
         listOf(REFERENCE, CANDIDATE, CANDIDATE, REFERENCE).forEachIndexed { index, variant ->
             check(power.currentThermalStatus == thermal) { "Thermal status changed before run $index" }
+            checkpoint(runner,index,variant,"starting")
             val activity = runner.startActivitySync(
                 Intent(target, EidolithStrataFixtureActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             ) as EidolithStrataFixtureActivity
@@ -96,7 +98,9 @@ internal object EidolithPacingTraceSmoke {
             var firstSize = 0
             val nativeTimes = LongArray(4)
             val dispatches = LongArray(offsets.size) { -1L }
+            var primaryFailure:Throwable?=null
             try {
+                checkpoint(runner,index,variant,"arming")
                 runner.runOnMainSync {
                     val refresh = ((activity.display?.refreshRate ?: 0f) * 1000).toInt()
                     if (index == 0) measuredRefresh = refresh
@@ -206,13 +210,46 @@ internal object EidolithPacingTraceSmoke {
                     }
                 }
                 check(power.currentThermalStatus == thermal) { "Thermal status changed during run $index" }
+                checkpoint(runner,index,variant,"retiring-window")
+            } catch(failure:Throwable) {
+                primaryFailure=failure
+                throw failure
             } finally {
-                runner.runOnMainSync { activity.finish() }
+                try {
+                    finishAndAwaitWindow(runner,activity)
+                    checkpoint(runner,index,variant,"window-retired")
+                } catch(retirement:Throwable) {
+                    val primary=primaryFailure
+                    if(primary==null) throw retirement
+                    primary.addSuppressed(retirement)
+                }
             }
         }
         traceFile.writeText(checkNotNull(capture).toJson())
         check(incomplete.isEmpty()) { "Partial pacing trace saved: ${incomplete.joinToString()}" }
         return "EIDOLITH_MATCHED_NO_READBACK_TRACE: $TRACE_NAME; build-sha256=$buildHash; 4 runs; 24 measured slots; no FrameTimeline"
+    }
+
+    private fun checkpoint(runner:Instrumentation,index:Int,variant:String,stage:String) {
+        runner.sendStatus(1,Bundle().apply { putString("stage","eidolith-pacing-${index}-${variant}-${stage}") })
+    }
+
+    private fun finishAndAwaitWindow(runner:Instrumentation,activity:Activity) {
+        var retired=false
+        lateinit var decor:android.view.View
+        runner.runOnMainSync {
+            decor=activity.window.decorView
+            activity.finish()
+        }
+        val deadline=now()+5_000_000_000L
+        while(now()<deadline) {
+            runner.runOnMainSync {
+                retired=activity.isDestroyed && !decor.isAttachedToWindow
+            }
+            if(retired) return
+            SystemClock.sleep(20)
+        }
+        error("Pacing fixture window did not detach after Activity.finish")
     }
 
     private fun waitUntil(deadline: Long) {

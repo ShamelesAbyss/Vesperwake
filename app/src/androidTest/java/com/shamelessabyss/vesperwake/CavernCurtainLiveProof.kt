@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.shamelessabyss.vesperwake
 
+import android.app.Activity
 import android.app.Instrumentation
 import android.graphics.Bitmap
+import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import com.shamelessabyss.vesperwake.core.Biome
@@ -16,6 +18,8 @@ import java.io.File
 import java.nio.ByteBuffer
 import java.nio.file.Files
 import java.nio.file.StandardOpenOption
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 import java.util.zip.CRC32
 import kotlin.math.abs
@@ -25,12 +29,12 @@ import kotlin.math.floor
 /** Captures a real game scene from an authored test position, not player traversal. */
 internal fun Instrumentation.qualifyCavernCurtainScreenshot(
     previewDebug: Boolean,
-    launchAndFocus: () -> Unit,
+    launchAndFocus: () -> Activity,
     checkpoint: (String) -> Unit,
 ) {
     fun prop(key: String) = ParcelFileDescriptor.AutoCloseInputStream(uiAutomation.executeShellCommand("getprop $key"))
         .bufferedReader().use { it.readText().trim() }
-    check(previewDebug && targetContext.packageName == "com.shamelessabyss.vesperwake.preview.genesis" &&
+    check(Build.VERSION.SDK_INT >= 29 && previewDebug && targetContext.packageName == "com.shamelessabyss.vesperwake.preview.genesis" &&
         (prop("ro.kernel.qemu") == "1" || prop("ro.boot.qemu") == "1")) {
         "Curtain screenshot needs isolated Genesis DEBUG on a disposable QEMU emulator"
     }
@@ -79,14 +83,33 @@ internal fun Instrumentation.qualifyCavernCurtainScreenshot(
     fun suitable(f: CavePixelFrame) = abs(f.centerX + 74.5) < .012 && abs(f.centerY - 28.279) < .026 && f.unit >= 24f
     CaveFrameProbe.attach(sensor)
     try {
-        launchAndFocus()
+        val activity=launchAndFocus()
         var chosen: CavePixelFrame? = null
         for (attempt in 0 until 60) {
             val f = sensor.get()
             if (f != null && suitable(f)) { chosen = f; break }
             SystemClock.sleep(80)
         }
-        val frame = checkNotNull(chosen) { "No stable focused Genesis cave frame at >=24 px/tile" }
+        checkNotNull(chosen) { "No stable focused Genesis cave frame at >=24 px/tile" }
+        // The draw probe observes CPU inputs; a committed Android frame is a
+        // separate gate before sampling a screenshot of the focused window.
+        val committed=CountDownLatch(1)
+        val presentation=Runnable { committed.countDown() }
+        val decor=activity.window.decorView
+        runOnMainSync {
+            check(activity.hasWindowFocus() && decor.isAttachedToWindow && decor.isHardwareAccelerated)
+            decor.viewTreeObserver.registerFrameCommitCallback(presentation)
+            decor.postInvalidateOnAnimation()
+        }
+        try {
+            check(committed.await(3,TimeUnit.SECONDS)) { "No hardware frame committed before calcite capture" }
+        } finally {
+            runOnMainSync {
+                val observer=decor.viewTreeObserver
+                if(observer.isAlive) observer.unregisterFrameCommitCallback(presentation)
+            }
+        }
+        val frame=checkNotNull(sensor.get()).also { check(suitable(it) && activity.hasWindowFocus()) }
         val capture = checkNotNull(uiAutomation.takeScreenshot())
         val image = try {
             check(capture.width == 540 && capture.height == 1200) {
@@ -117,13 +140,24 @@ internal fun Instrumentation.qualifyCavernCurtainScreenshot(
                 for (y in y0..y1) for (x in x0..x1) if (accepts(image.getPixel(x, y))) retained++
                 return retained to ((x1 - x0 + 1) * (y1 - y0 + 1))
             }
-            val clean = region(.14, .14, .29, .48) { pixel -> channels(pixel, cleanRgb).all { it <= 4 } }
+            val cleanColors = mutableMapOf<Int, Int>()
+            val bodyColors = mutableMapOf<Int, Int>()
+            val clean = region(.14, .14, .29, .48) { pixel ->
+                cleanColors[pixel] = (cleanColors[pixel] ?: 0) + 1
+                channels(pixel, cleanRgb).all { it <= 4 }
+            }
             val body = region(.48, .14, .78, .46) { pixel ->
+                bodyColors[pixel] = (bodyColors[pixel] ?: 0) + 1
                 val match = channels(pixel, bodyRgb)
                 match.all { it <= 5 } && match.sum() + 6 <= channels(pixel, cleanRgb).sum()
             }
+            fun rgb(value:Int)=(value and 0xffffff).toString(16).padStart(6, '0')
+            fun strongest(colors:Map<Int,Int>)=colors.entries.sortedByDescending { it.value }.take(4)
+                .joinToString(",") { "${rgb(it.key)}:${it.value}" }
             check(clean.first * 3 >= clean.second * 2 && body.first >= maxOf(6, body.second / 8)) {
-                "No distinct calcite in darkened photographed crop: clean=$clean, calcite=$body"
+                "No distinct calcite: clean=$clean expected=${rgb(cleanRgb)} observed=${strongest(cleanColors)}; " +
+                    "body=$body expected=${rgb(bodyRgb)} observed=${strongest(bodyColors)}; " +
+                    "origin=${frame.originX},${frame.originY} tile=${frame.unit} cell=$sx,$sy"
             }
             Files.newOutputStream(output, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE).use {
                 check(image.compress(Bitmap.CompressFormat.PNG, 100, it))

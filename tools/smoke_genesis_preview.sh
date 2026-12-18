@@ -40,4 +40,8 @@ if [[ "${VESPER_TEST_GEOMETRY:-}" == compact ]]; then
     "$preview.test/$ns.GenesisSmoke" | tr -d '\r' | tee evidence/creature-ambient-canvas.txt
   grep -Fxq EIDOLITH_PREVIEW_CREATURE_AMBIENT_CANVAS_PASS evidence/creature-ambient-canvas.txt
   grep -Fxq 'INSTRUMENTATION_CODE: -1' evidence/creature-ambient-canvas.txt
+  timeout --kill-after=5s 120s adb -s "$ANDROID_SERIAL" shell am instrument -w -r -e scenario eidolithTerrainTileBank \
+    "$preview.test/$ns.GenesisSmoke" | tr -d '\r' | tee evidence/eidolith-terrain-tile-bank.txt
+  grep -Fxq 'EIDOLITH_TERRAIN_TILE_BANK_PASS: 240 canonical sprites; exact premultiplied RGBA' evidence/eidolith-terrain-tile-bank.txt
+  grep -Fxq 'INSTRUMENTATION_CODE: -1' evidence/eidolith-terrain-tile-bank.txt
 fi
