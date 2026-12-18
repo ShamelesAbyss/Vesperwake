@@ -8,6 +8,7 @@ import android.os.Bundle;
 import android.os.SystemClock;
 import android.graphics.Rect;
 import android.view.MotionEvent;
+import android.view.InputDevice;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
@@ -131,8 +132,10 @@ public final class InteropTapSmoke extends Instrumentation {
         long t=SystemClock.uptimeMillis();
         MotionEvent down=MotionEvent.obtain(t,t,MotionEvent.ACTION_DOWN,x,y,0);
         MotionEvent up=MotionEvent.obtain(t,t+1,MotionEvent.ACTION_UP,x,y,0);
+        down.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+        up.setSource(InputDevice.SOURCE_TOUCHSCREEN);
         try {
-            require(getUiAutomation().injectInputEvent(down,false),"Save touch down rejected");
+            require(getUiAutomation().injectInputEvent(down,false),"Picker touch down rejected");
             require(getUiAutomation().injectInputEvent(up,false),"Save touch up rejected");
         } finally {
             down.recycle();
@@ -141,6 +144,10 @@ public final class InteropTapSmoke extends Instrumentation {
     }
 
     private void selectDownloads() throws Exception {
+        if(Build.VERSION.SDK_INT==28) {
+            selectApi28Downloads();
+            return;
+        }
         AccessibilityNodeInfo root = getUiAutomation().getRootInActiveWindow();
         if (find(root, this::isDownloadsCrumb) != null) return;
         AccessibilityNodeInfo drawer = find(root, this::isDownloadsRoot);
@@ -157,11 +164,78 @@ public final class InteropTapSmoke extends Instrumentation {
         await(this::isDownloadsCrumb, 8000);
     }
 
+    private enum PickerState { OTHER_WINDOW, DOWNLOADS_SELECTED, DOWNLOADS_ROW, TOOLBAR, UNKNOWN }
+
+    private void selectApi28Downloads() {
+        pickerProbe("BEFORE");
+        AccessibilityNodeInfo root=getUiAutomation().getRootInActiveWindow();
+        if(find(root,this::isDownloadsCrumb)!=null) return;
+        try {
+            AccessibilityNodeInfo row=find(root,this::isDownloadsRoot);
+            if(row==null) {
+                touchApi28Node(await(this::isApi28Toolbar,8000));
+                row=await(this::isDownloadsRoot,8000);
+            }
+            // On API28 the ListView row can accept touches without exposing ACTION_CLICK.
+            touchApi28Node(row);
+            await(this::isDownloadsCrumb,8000);
+            pickerProbe("AFTER");
+        } catch(AssertionError incomplete) {
+            pickerProbe("TIMEOUT");
+            throw incomplete;
+        }
+    }
+
+    private void touchApi28Node(AccessibilityNodeInfo node) {
+        require(inPicker(node) && node.isVisibleToUser() && node.isEnabled(),
+            "Exact picker navigation target is not visible and enabled");
+        Rect bounds=new Rect();
+        node.getBoundsInScreen(bounds);
+        require(!bounds.isEmpty(), "Exact picker target has empty bounds");
+        injectTap(bounds.centerX(),bounds.centerY());
+    }
+
+    private boolean isApi28Toolbar(AccessibilityNodeInfo n) {
+        if(!inPicker(n) || !n.isVisibleToUser() || !n.isEnabled() || !n.isClickable()) return false;
+        if("android:id/home".equals(n.getViewIdResourceName())) return true;
+        String desc=n.getContentDescription()==null ? "" : n.getContentDescription().toString();
+        if(desc.equals("Show roots") || desc.equals("Open navigation drawer")) return true;
+        if(n.getClassName()==null || !"android.widget.ImageButton".contentEquals(n.getClassName())) return false;
+        int limit=12;
+        for(AccessibilityNodeInfo view=n.getParent();view!=null && limit-->0;view=view.getParent()) {
+            String id=view.getViewIdResourceName();
+            if(id!=null && id.endsWith(":id/toolbar")) return true;
+        }
+        return false;
+    }
+
+    private void pickerProbe(String stage) {
+        AccessibilityNodeInfo root=getUiAutomation().getRootInActiveWindow();
+        int[] counts=new int[4];
+        boolean picker=root!=null && inPicker(root);
+        if(picker) countSelectors(root,counts,new int[]{240},0);
+        PickerState state=!picker ? PickerState.OTHER_WINDOW :
+            counts[0]>0 ? PickerState.DOWNLOADS_SELECTED : counts[1]>0 ? PickerState.DOWNLOADS_ROW :
+                counts[2]>0 ? PickerState.TOOLBAR : PickerState.UNKNOWN;
+        phase("API28_PICKER_" + stage + "=" + state + "; counts=" +
+            counts[0]+"/"+counts[1]+"/"+counts[2]+"/"+counts[3]);
+    }
+
+    private void countSelectors(AccessibilityNodeInfo n,int[] counts,int[] budget,int depth) {
+        if(n==null || budget[0]--<=0 || depth>20) return;
+        if(isDownloadsCrumb(n)) counts[0]++;
+        if(isDownloadsRoot(n)) counts[1]++;
+        if(isApi28Toolbar(n)) counts[2]++;
+        if(isExactSaveButton(n) && n.isVisibleToUser() && n.isEnabled()) counts[3]++;
+        for(int i=0;i<n.getChildCount() && budget[0]>0;i++) countSelectors(n.getChild(i),counts,budget,depth+1);
+    }
+
     private boolean isDownloadsCrumb(AccessibilityNodeInfo n) {
         if (!inPicker(n) || !n.isVisibleToUser() || !"Downloads".equals(nodeText(n))) return false;
         for (AccessibilityNodeInfo view = n; view != null; view = view.getParent()) {
             String id = view.getViewIdResourceName();
-            if (id != null && (id.endsWith(":id/breadcrumb") || id.endsWith(":id/toolbar"))) return true;
+            if (id != null && (id.endsWith(":id/breadcrumb") || id.endsWith(":id/toolbar") ||
+                (Build.VERSION.SDK_INT==28 && id.endsWith(":id/horizontal_breadcrumb")))) return true;
         }
         return false;
     }
