@@ -5,9 +5,18 @@ plugins {
 android {
     namespace = "com.shamelessabyss.eidolith.syntheticlayer"
     compileSdk = 35
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
     defaultConfig {
         applicationId = "com.shamelessabyss.eidolith.syntheticlayer"
         minSdk = 33
         targetSdk = 35
+    }
+}
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
     }
 }
