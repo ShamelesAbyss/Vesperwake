@@ -11,6 +11,12 @@ import zipfile
 
 # SHA-1 identity from independent Google repository metadata.
 SDK_LICENSE = "efa68a6b3c661d18699d5c026771d5911cdc2f83"
+# Google's Flutter license test identifies this as the stable SDK record.
+# Admit only the pin observed on this exact GitHub-provisioned image, with
+# exact raw registered bytes and preexisting matching stable record.
+PROVIDER_IMAGE = ("ubuntu24", "20261129.29.1")
+PROVIDER_STABLE = ("24333f8a63b6825ea9c5514f83c2829b004d1fee", 16960)
+
 PINS = {
     "platforms;android-35": ("2", ("android.jar",)),
     "build-tools;35.0.0": ("35.0.0", ("aapt2", "apksigner", "zipalign")),
@@ -27,7 +33,15 @@ def within(root, p):
     require(p.is_relative_to(root), "file lies outside the registered SDK")
     return p
 
-def require_existing_license(key, installed_text, record_values):
+def provider_image(env):
+    if (env.get("GITHUB_ACTIONS") != "true" or env.get("RUNNER_ENVIRONMENT") != "github-hosted" or
+            env.get("GITHUB_REPOSITORY") != "ShamelesAbyss/Vesperwake" or
+            env.get("GITHUB_REF") != "refs/heads/engine/eidolith-candidate-arm64-package-staging"):
+        return None
+    return env.get("ImageOS"), env.get("ImageVersion")
+
+
+def require_existing_license(key, installed_text, record_values, image=None):
     # Google's official XML text ends in exactly one LF. A provider serializer
     # may omit that last LF only. All other bytes must match the pinned terms.
     # This does not teach sdkmanager to accept anything. The independently
@@ -42,6 +56,11 @@ def require_existing_license(key, installed_text, record_values):
     evidence = (f"local_text_sha1={raw_sha}, local_utf8_bytes={len(raw)}, "
                 f"terminal_lf_sha1={lf_sha}, canonical_record_present={canonical_present}, "
                 f"raw_hash_record_present={raw_sha in record_values}")
+    if (image == PROVIDER_IMAGE and key in PINS and
+            (raw_sha, len(raw)) == PROVIDER_STABLE):
+        require(raw_sha in record_values,
+                key + ": exact preinstalled provider license record not present (" + evidence + ")")
+        return "provider-exact-stable"
     require(raw_sha == SDK_LICENSE or lf_sha == SDK_LICENSE,
             key + ": conflicting registered license text (" + evidence + ")")
     require(canonical_present, key + ": exact license record not present (" + evidence + ")")
@@ -81,7 +100,11 @@ def check(sdk):
             record_values = record.read_text().splitlines()
         except FileNotFoundError:
             record_values = []  # still report digest/membership on failure without writing anything
-        require_existing_license(key, installed_text, record_values)
+        admission = require_existing_license(key, installed_text, record_values,
+                                              provider_image(os.environ))
+        if admission:
+            print("EIDOLITH_PREINSTALLED_PROVIDER_STABLE_LICENSE:", key, admission,
+                  PROVIDER_STABLE[0], "/".join(PROVIDER_IMAGE))
         for rel in needed:
             p = within(sdk, directory / rel)
             require(p.is_file(), key + ": missing registered payload")

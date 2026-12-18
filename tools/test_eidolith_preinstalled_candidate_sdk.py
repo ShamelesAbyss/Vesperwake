@@ -6,7 +6,7 @@ from unittest import mock
 import zipfile
 from pathlib import Path
 
-from eidolith_preinstalled_candidate_sdk import PINS, SDK_LICENSE, check, require_existing_license
+from eidolith_preinstalled_candidate_sdk import PINS, PROVIDER_IMAGE, SDK_LICENSE, check, provider_image, require_existing_license
 
 class Sdk(unittest.TestCase):
     def setUp(self):
@@ -53,6 +53,39 @@ class Sdk(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,f"local_text_sha1={raw_hash}.*raw_hash_record_present=True") as e:
             require_existing_license("test package", local, [SDK_LICENSE, raw_hash])
         self.assertNotIn("nondisclosure", str(e.exception))
+
+    def test_provider_context_not_inferred_from_arbitrary_env(self):
+        env = dict(GITHUB_ACTIONS="true", RUNNER_ENVIRONMENT="github-hosted",
+                   GITHUB_REPOSITORY="ShamelesAbyss/Vesperwake",
+                   GITHUB_REF="refs/heads/engine/eidolith-candidate-arm64-package-staging",
+                   ImageOS=PROVIDER_IMAGE[0], ImageVersion=PROVIDER_IMAGE[1])
+        self.assertEqual(provider_image(env), PROVIDER_IMAGE)
+        for key in ("GITHUB_ACTIONS", "RUNNER_ENVIRONMENT", "GITHUB_REPOSITORY", "GITHUB_REF"):
+            wrong = dict(env)
+            wrong.pop(key)
+            self.assertIsNone(provider_image(wrong))
+
+    def test_alternate_provider_requires_exact_image_raw_digest_size_record_and_scope(self):
+        raw = "provider toolchain test terms"
+        digest = hashlib.sha1(raw.encode()).hexdigest()
+        key = "platforms;android-35"
+        with mock.patch("eidolith_preinstalled_candidate_sdk.PROVIDER_STABLE", (digest, len(raw))):
+            self.assertEqual("provider-exact-stable",
+                             require_existing_license(key, raw, [digest], PROVIDER_IMAGE))
+            with self.assertRaisesRegex(ValueError, "not present"):
+                require_existing_license(key, raw, [SDK_LICENSE], PROVIDER_IMAGE)
+            for version in (None, ("ubuntu24","wrong")):
+                with self.assertRaisesRegex(ValueError, "conflicting"):
+                    require_existing_license(key, raw, [digest], version)
+            with self.assertRaisesRegex(ValueError, "conflicting"):
+                require_existing_license("emulator", raw, [digest], PROVIDER_IMAGE)
+            with self.assertRaisesRegex(ValueError, "conflicting"):
+                require_existing_license(key, raw + "\n", [digest], PROVIDER_IMAGE)
+            with self.assertRaisesRegex(ValueError, "not present"):
+                require_existing_license(key, None, [digest], PROVIDER_IMAGE)
+        with mock.patch("eidolith_preinstalled_candidate_sdk.PROVIDER_STABLE", (digest, len(raw)+1)):
+            with self.assertRaisesRegex(ValueError, "conflicting"):
+                require_existing_license(key, raw, [digest], PROVIDER_IMAGE)
 
     def test_honors_complete_fixture(self):
         self.assertEqual(len(check(self.sdk)), 7)
