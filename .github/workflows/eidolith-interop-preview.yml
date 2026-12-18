@@ -63,8 +63,12 @@ jobs:
           glslangValidator -V --target-env vulkan1.0 shaders/eidolith_strata.comp -o app/src/eidolithStrataLab/assets/eidolith_strata.spv
           spirv-val --target-env vulkan1.0 app/src/eidolithStrataLab/assets/eidolith_strata.spv
           RUSTUP_TOOLCHAIN=1.100.1 bash tools/stage_eidolith_wide_viewport.sh app/src/eidolithStrataLab/assets/eidolith-wide
-          gradle --no-daemon -PvesperEidolithInteropPreview=true -PvesperEidolithJniAbi=arm64-v8a \
-            "-PvesperEidolithJniArchives=$archives" "-PvesperBuildSha=$(git rev-parse HEAD)" :app:lintDebug :app:assembleDebug
+          if ! gradle --no-daemon -PvesperEidolithInteropPreview=true -PvesperEidolithJniAbi=arm64-v8a \
+            "-PvesperEidolithJniArchives=$archives" "-PvesperBuildSha=$(git rev-parse HEAD)" :app:lintDebug :app:assembleDebug; then
+            lint=app/build/intermediates/lint_intermediate_text_report/debug/lintReportDebug/lint-results-debug.txt
+            if test -f "$lint"; then grep -A 3 'Error:' "$lint" || true; fi
+            exit 1
+          fi
           d=evidence/standalone-interop
           apk=EIDOLITH-Interop-ARM64-debug.apk
           cp app/build/outputs/apk/debug/app-debug.apk "$d/$apk"
