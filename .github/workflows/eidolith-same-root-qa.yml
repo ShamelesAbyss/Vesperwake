@@ -16,7 +16,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          fetch-depth: 3
+          fetch-depth: 5
           persist-credentials: false
       - name: Verify only allowed new test sources against unchanged stock SHA
         shell: bash
@@ -26,7 +26,11 @@ jobs:
           p=labs/eidolith-same-root
           prev=6fbb5a4f226bf8d842c5b307fe354ac06fd00589
           diag=c1e524083ea02c09e9ee20cce037c410e73dc2a4
-          test "$(git rev-list --parents -n1 HEAD)" = "$(git rev-parse HEAD) $diag"
+          pin_fix=76a04dcd44d666bbbe7cffc8625bebf536517b01
+          test "$(git rev-list --parents -n1 HEAD)" = "$(git rev-parse HEAD) $pin_fix"
+          test "$(git rev-list --parents -n1 "$pin_fix")" = "$pin_fix $diag"
+          test "$(git rev-parse "$pin_fix^{tree}")" = e6007e63a3faed7b74d1668e5dab9c78d299c6bc
+          test "$(git diff --name-only "$pin_fix" HEAD)" = .github/workflows/eidolith-same-root-qa.yml
           test "$(git rev-list --parents -n1 "$diag")" = "$diag $prev"
           test "$(git rev-parse "$diag^{tree}")" = c381d352837330dd9d982b7bf95ddd09dfca2eaf
           test "$(git rev-list --parents -n1 "$prev")" = "$prev $base"
