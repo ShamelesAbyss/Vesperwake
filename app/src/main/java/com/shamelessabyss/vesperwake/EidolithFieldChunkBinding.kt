@@ -20,6 +20,7 @@ internal interface EidolithFieldChunkWorkerEndpoint {
     fun prepared(scope:Any, delta:EidolithChunkDelta.Plan)
     fun failed(scope:Any, failure:Throwable)
     fun lookup(scope:Any,chunkKey:Long,canonical:IntArray):Bitmap?
+    fun diagnostics():String? = null
     fun retire(scope:Any)
     fun terrainDrawn(visibleGpu:Int,gpu:Int,canvasBatches:Int,canvasWarmHits:Int) {}
 }
@@ -45,11 +46,15 @@ internal object EidolithFieldChunkFixture {
     }
     fun bind(packageName:String,slot:WorldSlot):EidolithFieldChunkBinding? {
         if(slot!=SLOT || (!nativeFixture(packageName) && !cpuFixture(packageName))) return null
-        return factory?.invoke()?.let(::EidolithFieldChunkBinding)
+        return factory?.invoke()?.let { EidolithFieldChunkBinding(it) }
     }
 }
 
-internal class EidolithFieldChunkBinding(private val endpoint:EidolithFieldChunkWorkerEndpoint):
+internal class EidolithFieldChunkBinding(
+    private val endpoint:EidolithFieldChunkWorkerEndpoint,
+    private val admitsSeed:(Long)->Boolean={ it==EidolithFieldChunkFixture.SEED },
+    private val ownedEndpoint:AutoCloseable?=null
+):
     EidolithReadyTerrainChunks,AutoCloseable {
     private val worker=Executors.newSingleThreadExecutor { task -> Thread(task,"eidolith-chunk-planning").apply { isDaemon=true } }
     private val ui=Handler(Looper.getMainLooper())
@@ -62,7 +67,7 @@ internal class EidolithFieldChunkBinding(private val endpoint:EidolithFieldChunk
     private var closed=false
 
     /** Called at one-time world load by WorldLane. Never shares Sandbox with the planner. */
-    fun worldLoaded(seed:Long) { knownFixtureSeed=seed==EidolithFieldChunkFixture.SEED }
+    fun worldLoaded(seed:Long) { knownFixtureSeed=admitsSeed(seed) }
 
     fun beginDraw(eligible:Boolean,left:Int,top:Int,cols:Int,rows:Int,cells:IntArray,ore:ByteArray,
                   visible:PrismaVisibilityMask?,originX:Float,originY:Float,unit:Float,width:Int,height:Int) {
@@ -104,6 +109,7 @@ internal class EidolithFieldChunkBinding(private val endpoint:EidolithFieldChunk
         catch(failure:RuntimeException) { failClosed(failure) }
         catch(failure:LinkageError) { failClosed(failure) }
     }
+    fun diagnostics()=endpoint.diagnostics()
     fun endDraw() { drawing=null }
     override fun lookup(worldKey:Long,chunkKey:Long,descriptor:IntArray):Bitmap? {
         val owner=drawing ?: return null
@@ -138,5 +144,6 @@ internal class EidolithFieldChunkBinding(private val endpoint:EidolithFieldChunk
         closed=true
         revoke()
         worker.shutdown()
+        safelyNotify { ownedEndpoint?.close() }
     }
 }

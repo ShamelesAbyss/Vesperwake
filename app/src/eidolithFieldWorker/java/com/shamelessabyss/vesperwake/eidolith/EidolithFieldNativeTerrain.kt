@@ -9,6 +9,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import com.shamelessabyss.vesperwake.EidolithCandidateProvider
 import com.shamelessabyss.vesperwake.EidolithFieldChunkFixture
 import com.shamelessabyss.vesperwake.EidolithFieldChunkWorkerEndpoint
 import com.shamelessabyss.vesperwake.EidolithTerrainTileBank
@@ -18,6 +19,7 @@ import java.nio.ByteBuffer
 import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 /** Exact optional JNI ABI. Do not load the library on the main thread. */
 internal object EidolithFieldNativeTerrain {
@@ -48,7 +50,10 @@ internal object EidolithFieldNativeTerrain {
  * Optional Strata fixture endpoint. UI owns ready/pending lookups; one stable worker
  * owns JNI. Paint never waits or wakes the worker. There is no shared mutable GPU ring.
  */
-internal class EidolithFieldNativeEndpoint(context:Context,private val artEpoch:Long) :
+internal class EidolithFieldNativeEndpoint(
+    context:Context,private val artEpoch:Long,
+    private val candidateProcessBudget:AtomicInteger?=null
+) :
     EidolithFieldChunkWorkerEndpoint,AutoCloseable {
     private companion object {
         const val MAX_PENDING=EidolithChunkDelta.MAX_UPLOADS_PER_PLAN
@@ -76,7 +81,9 @@ internal class EidolithFieldNativeEndpoint(context:Context,private val artEpoch:
     }
 
     init {
-        check(EidolithFieldChunkFixture.nativeFixture(context.packageName) && artEpoch>0)
+        val admitted=if(candidateProcessBudget==null) EidolithFieldChunkFixture.nativeFixture(context.packageName)
+            else EidolithCandidateProvider.active(context.packageName)
+        check(admitted && artEpoch>0)
     }
     private val assetManager=context.applicationContext.assets
     private val owner=Handler(Looper.getMainLooper())
@@ -100,6 +107,8 @@ internal class EidolithFieldNativeEndpoint(context:Context,private val artEpoch:
         private set
     private val pending=LinkedHashMap<EidolithChunkDelta.Chunk,Work>(MAX_PENDING)
     private val resident=ArrayList<Resident>(MAX_RESIDENTS)
+    private var candidateFramesWithGpu=0L // UI-owned diagnostic; updated after draw.
+    private var candidateFramesObserved=0L
     private var cachedSnapshot:EidolithFieldChunkWorkerEndpoint.Snapshot?=null
 
     override fun begin(scope:Any) {
@@ -123,9 +132,9 @@ internal class EidolithFieldNativeEndpoint(context:Context,private val artEpoch:
         var changed=false
         for(key in delta.retireResidents) changed=resident.removeAll { it.work.key==key } || changed
         for(key in delta.discardPending) changed=(pending.remove(key)!=null) || changed
-        if(!closed && !disabled.get()) {
+        if(!closed && !disabled.get() && candidateCapacity()>0) {
             for(upload in delta.uploads) {
-                if(pending.size>=MAX_PENDING || publishedCount+pending.size>=MAX_PUBLISHED) break
+                if(pending.size>=MAX_PENDING || publishedCount+pending.size>=MAX_PUBLISHED || pending.size>=candidateCapacity()) break
                 if(pending.containsKey(upload.chunk)) continue
                 require(upload.descriptor.size==64 && upload.descriptor.any { it>=0 } &&
                     upload.descriptor.all { it in -1 until PrismaAtlas.TERRAIN_COUNT })
@@ -158,6 +167,18 @@ internal class EidolithFieldNativeEndpoint(context:Context,private val artEpoch:
         return null
     }
 
+    override fun terrainDrawn(visibleGpu:Int,gpu:Int,canvasBatches:Int,canvasWarmHits:Int) {
+        if(candidateProcessBudget==null) return
+        candidateFramesObserved++
+        if(gpu>0) candidateFramesWithGpu++
+    }
+
+    override fun diagnostics():String? {
+        val budget=candidateProcessBudget ?: return null
+        return "EIDOLITH candidate: Vulkan chunk draw in $candidateFramesWithGpu/$candidateFramesObserved eligible frames; " +
+            "immutable image reservations left: ${budget.get()}; last native status: $lastNativeStatus. Not FPS."
+    }
+
     override fun retire(scope:Any) {
         assertUi()
         val old=desired ?: return
@@ -178,12 +199,24 @@ internal class EidolithFieldNativeEndpoint(context:Context,private val artEpoch:
         signal()
     }
 
+    // A published image can outlive an Activity in HWUI; reserve once and never refund.
+    private fun candidateCapacity()=candidateProcessBudget?.get()?.coerceAtLeast(0) ?: MAX_PUBLISHED
+
+    private fun reserveCandidateImage():Boolean {
+        val budget=candidateProcessBudget ?: return true
+        while(true) {
+            val available=budget.get()
+            if(available<=0) return false
+            if(budget.compareAndSet(available,available-1)) return true
+        }
+    }
+
     private fun rebuild(scope:Scope) {
         scope.work=pending.values.toList()
         val ready=resident.associate { it.work.key to it.work.descriptor }
         val waiting=pending.mapValues { it.value.descriptor }
         val budget=if(disabled.get() || closed) 0 else
-            minOf(MAX_PENDING-pending.size,(MAX_PUBLISHED-publishedCount-pending.size).coerceAtLeast(0))
+            minOf(MAX_PENDING-pending.size,(MAX_PUBLISHED-publishedCount-pending.size).coerceAtLeast(0),candidateCapacity())
         cachedSnapshot=EidolithFieldChunkWorkerEndpoint.Snapshot(EidolithChunkDelta.Known(scope.identity,ready),
             EidolithChunkDelta.Known(scope.identity,waiting),budget)
     }
@@ -278,7 +311,7 @@ internal class EidolithFieldNativeEndpoint(context:Context,private val artEpoch:
                     current.polls=0
                     val bitmap=try {
                         if(desired===target && !closed && !disabled.get() &&
-                            target.work.any { it===work } && publishedCount<MAX_PUBLISHED) wrap(handle) else null
+                            target.work.any { it===work } && publishedCount<MAX_PUBLISHED && reserveCandidateImage()) wrap(handle) else null
                     } finally { handle.close() }
                     if(bitmap!=null) {
                         publishedCount++

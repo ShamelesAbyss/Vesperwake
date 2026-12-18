@@ -8,6 +8,10 @@ val strataLab = providers.gradleProperty("vesperEidolithStrataLab").map(String::
 val ahbWitness = providers.gradleProperty("vesperEidolithAhbWitness").map(String::toBoolean).orElse(false).get()
 val fieldTerrain = providers.gradleProperty("vesperEidolithFieldTerrain").map(String::toBoolean).orElse(false).get()
 val fieldExport = providers.gradleProperty("vesperEidolithFieldExport").map(String::toBoolean).orElse(false).get()
+val productionCandidate = providers.gradleProperty("vesperEidolithProductionCandidate").map(String::toBoolean).orElse(false).get()
+val candidateAbi = if (productionCandidate)
+    providers.gradleProperty("vesperEidolithCandidateAbi").orElse("arm64-v8a").get() else ""
+require(!productionCandidate || candidateAbi in setOf("arm64-v8a", "x86_64")) { "Unsupported EIDOLITH candidate ABI" }
 require(!fieldExport || fieldTerrain) { "Vulkan-owned Field export requires the isolated Field debug fixture" }
 require(!fieldTerrain || (strataLab && !ahbWitness)) { "Field terrain requires Strata debug and excludes the standalone AHB witness" }
 require(!ahbWitness || strataLab) { "The buffer witness may only be enabled in the isolated Strata debug lab" }
@@ -20,16 +24,20 @@ if (eidolithLab) require(eidolithLabAbi in setOf("arm64-v8a", "x86_64") &&
     eidolithLabArchives!!.resolve("$eidolithLabAbi/libeidolith_ffi.a").isFile) {
     "Build the locked Android EIDOLITH Rust archive for the selected lab ABI before assembling"
 }
-require(listOf(enableWsi,enableVulkanProbe,genesisPreview,prismaPreview,eidolithLab).count { it }<=1) { "Select at most one experimental Android build flag" }
+require(listOf(enableWsi,enableVulkanProbe,genesisPreview,prismaPreview,eidolithLab,productionCandidate).count { it }<=1) { "Select at most one experimental Android build flag" }
 androidComponents {
     // Explicitly no preview-enabled release variant.
-    beforeVariants(selector().withBuildType("release")) { if (enableWsi || enableVulkanProbe || genesisPreview || prismaPreview || eidolithLab) it.enable = false }
+    beforeVariants(selector().withBuildType("release")) { if (enableWsi || enableVulkanProbe || genesisPreview || prismaPreview || eidolithLab || productionCandidate) it.enable = false }
 }
 android {
     buildFeatures { buildConfig = true }
     // The archived canonical master is also the sole packaged film; no duplicate copy or transcode.
     sourceSets.getByName("main").assets.srcDir(rootProject.file("assets/cinematics"))
     androidResources { noCompress += "mp4" }
+    sourceSets.getByName("main").java.srcDir(if (productionCandidate)
+        "src/eidolithProductionCandidate/java" else "src/eidolithStock/java")
+    if (productionCandidate || strataLab)
+        sourceSets.getByName("debug").java.srcDir("src/eidolithFieldWorker/java")
     if (enableWsi) {
         sourceSets.getByName("debug").apply {
             manifest.srcFile("src/wsiPreview/AndroidManifest.xml")
@@ -50,7 +58,7 @@ android {
         }
         sourceSets.getByName("androidTest").java.srcDir("src/eidolithStrataLabTest/java")
     }
-    if (enableVulkanProbe || enableWsi || eidolithLab) {
+    if (enableVulkanProbe || enableWsi || eidolithLab || productionCandidate) {
         ndkVersion = "27.2.12479018"
         externalNativeBuild {
             cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.22.1" }
@@ -62,15 +70,15 @@ android {
         applicationId = when { prismaPreview -> "com.shamelessabyss.vesperwake.preview.prisma"
             genesisPreview -> "com.shamelessabyss.vesperwake.preview.genesis"; else -> "com.shamelessabyss.vesperwake" }
         manifestPlaceholders["vesperAppLabel"] = when { prismaPreview -> "Vesperwake Prisma Preview"
-            genesisPreview -> "Vesperwake Genesis Preview"; fieldTerrain -> "Vesperwake EIDOLITH Field Preview"; strataLab -> "Vesperwake EIDOLITH Strata Lab"; eidolithLab -> "Vesperwake EIDOLITH Lab"; else -> "Vesperwake" }
+            genesisPreview -> "Vesperwake Genesis Preview"; productionCandidate -> "Vesperwake EIDOLITH Candidate"; fieldTerrain -> "Vesperwake EIDOLITH Field Preview"; strataLab -> "Vesperwake EIDOLITH Strata Lab"; eidolithLab -> "Vesperwake EIDOLITH Lab"; else -> "Vesperwake" }
         manifestPlaceholders["vesperFieldExported"] = false
         minSdk = 26
         targetSdk = 35
         buildConfigField("boolean", "VULKAN_PROBE", enableVulkanProbe.toString())
         buildConfigField("boolean", "WSI_PREVIEW", enableWsi.toString())
         buildConfigField("boolean", "EIDOLITH_FIELD_TERRAIN", fieldTerrain.toString())
-        if (enableVulkanProbe || enableWsi || eidolithLab) {
-            ndk { abiFilters += if(eidolithLab) listOf(eidolithLabAbi) else listOf("arm64-v8a", "x86_64") }
+        if (enableVulkanProbe || enableWsi || eidolithLab || productionCandidate) {
+            ndk { abiFilters += if(eidolithLab) listOf(eidolithLabAbi) else if(productionCandidate) listOf(candidateAbi) else listOf("arm64-v8a", "x86_64") }
             externalNativeBuild {
                 cmake {
                     arguments += listOf("-DVESPER_PROBE=${if(enableVulkanProbe) "ON" else "OFF"}",
@@ -80,6 +88,7 @@ android {
                         "-DVESPER_EIDOLITH_AHB_WITNESS=${if(ahbWitness) "ON" else "OFF"}",
                         "-DVESPER_EIDOLITH_FIELD_TERRAIN=${if(fieldTerrain) "ON" else "OFF"}",
                         "-DVESPER_EIDOLITH_FIELD_EXPORT=${if(fieldExport) "ON" else "OFF"}")
+                    arguments += "-DVESPER_EIDOLITH_PRODUCTION_CANDIDATE=${if(productionCandidate) "ON" else "OFF"}"
                     if(eidolithLab) arguments += "-DEIDOLITH_RUST_ARCHIVES=${eidolithLabArchives!!.path}"
                 }
             }
@@ -92,10 +101,11 @@ android {
         }
         versionCode = 2
         versionName = when { prismaPreview -> "0.1.0-prisma-preview.dev"
-            genesisPreview -> "0.2.0-genesis-preview.dev"; fieldTerrain -> "0.2.0-eidolith-field.dev"; else -> "0.0.2" }
+            genesisPreview -> "0.2.0-genesis-preview.dev"; productionCandidate -> "0.0.3-eidolith-candidate.dev"; fieldTerrain -> "0.2.0-eidolith-field.dev"; else -> "0.0.2" }
     }
     buildTypes.getByName("debug") {
-        manifestPlaceholders["vesperFieldExported"] = !fieldTerrain
+        manifestPlaceholders["vesperFieldExported"] = !fieldTerrain && !productionCandidate
+        if (productionCandidate) applicationIdSuffix = ".preview.eidolithcandidate"
         if(enableWsi) applicationIdSuffix = ".wsi"
         if(eidolithLab) applicationIdSuffix = when {
             fieldTerrain -> ".preview.eidolith"

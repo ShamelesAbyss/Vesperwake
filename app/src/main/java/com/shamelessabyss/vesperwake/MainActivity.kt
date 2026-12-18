@@ -657,6 +657,10 @@ class MainActivity : Activity() {
 
     @Suppress("DEPRECATION")
     private fun openSaveImport() {
+        if(EidolithCandidateProvider.active(packageName)) {
+            saveImportResult("This rendering candidate accepts only worlds created in this installation.")
+            return
+        }
         if(PortableExpeditionDocument.busy()) {
             saveImportResult("The previous document provider is still closing. Your worlds are unchanged.")
             return
@@ -1650,7 +1654,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val form = Path()
     private var spriteAtlas: SpriteAtlas? = null
     private var terrainSprites: TerrainSpritePainter? = null
-    private val eidolithFieldChunks=if(BuildConfig.DEBUG &&
+    private val eidolithFieldChunks=EidolithCandidateProvider.bind(context,slot) ?: if(BuildConfig.DEBUG &&
         (context.packageName=="com.shamelessabyss.vesperwake.eidolithstratalab" ||
             context.packageName=="com.shamelessabyss.vesperwake.preview.eidolith"))
         EidolithFieldChunkFixture.bind(context.packageName,slot) else null
@@ -1903,7 +1907,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val local=latest
         val contextLine=if(local==null) "Field not sampled\n" else
             "${if(local.biome==Biome.LANTERNFEN) "Lanternfen" else "Vitrial Steppe"}, ${local.weather.name.lowercase()}, resolve ${local.resolve} of 3\n"
-        return "Renderer: ${EidolithAndroidRenderer.policy.renderer.label} (accelerated: $isHardwareAccelerated)\n" + contextLine +
+        return "Renderer: ${EidolithAndroidRenderer.policy.renderer.label} (accelerated: $isHardwareAccelerated)\n" +
+            (eidolithFieldChunks?.diagnostics()?.let { "$it\n" } ?: "") + contextLine +
             ((local?.saveNotice ?: local?.mineNotice)?.let { "Field note: $it\n" } ?: "") +
             "Original atlas: ${if(spriteAtlas!=null) "loaded" else "vector fallback"}; terrain bitmap batches: ${terrainSprites?.bitmapDraws ?: 0}\n" +
             "Terrain bitmap builds this redraw: ${terrainSprites?.bitmapBuilds ?: 0}/2; direct atlas tiles: ${terrainSprites?.directTileDraws ?: 0}\n" +
