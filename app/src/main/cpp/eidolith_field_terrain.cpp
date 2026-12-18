@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <limits>
 #include <memory>
+#include <type_traits>
 
 #if !defined(VESPER_EIDOLITH_FIELD_TERRAIN) || !VESPER_EIDOLITH_FIELD_TERRAIN
 #error "Include this translation unit only in the isolated Strata Field terrain APK."
@@ -274,13 +275,12 @@ Java_com_shamelessabyss_vesperwake_eidolith_EidolithFieldNativeTerrain_nativeSub
         bytes = static_cast<const std::uint8_t*>(env->GetDirectBufferAddress(bank));
         if (!bytes || env->ExceptionCheck()) return Invalid;
     }
-    std::array<jint, slotCount> transport{};
-    env->GetIntArrayRegion(descriptors, 0, static_cast<jsize>(slotCount), transport.data());
-    if (env->ExceptionCheck()) return Invalid;
+    // GetIntArrayRegion snapshots Java input into this worker's private
+    // descriptor array; Witness validates before any Vulkan commands/resources.
+    static_assert(std::is_same_v<jint, std::int32_t>, "Field descriptors require exact jint identity");
     std::array<std::int32_t, slotCount> ids{};
-    for (std::size_t i = 0; i < ids.size(); ++i) ids[i] = transport[i];
-    Plan planCheck;
-    if (!plan(ids.data(), ids.size(), atlasWidth, atlasHeight, chunkSide, chunkSide, planCheck)) return Invalid;
+    env->GetIntArrayRegion(descriptors, 0, static_cast<jsize>(slotCount), ids.data());
+    if (env->ExceptionCheck()) return Invalid;
     try {
         auto job = std::make_unique<ahb::Witness>(s->device.witnessContext(), s->commands.get());
         const auto outcome = job->startTerrainRetained(*s->atlas, s->epoch, bytes, bytes ? atlasBytes : 0,

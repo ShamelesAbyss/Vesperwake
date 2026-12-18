@@ -1,15 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.shamelessabyss.vesperwake.eidolith
 
+import android.app.Activity
+import android.app.Application
 import android.app.Instrumentation
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
 import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.util.Log
+import android.view.FrameMetrics
+import android.view.View
+import android.view.Window
 import com.shamelessabyss.vesperwake.EidolithFieldChunkFixture
 import com.shamelessabyss.vesperwake.EidolithFieldChunkWorkerEndpoint
 import com.shamelessabyss.vesperwake.MainActivity
@@ -108,6 +114,7 @@ internal object EidolithFieldNativeTerrainSmoke {
             onOwner(test) {
                 EidolithFieldChunkFixture.install(ctx.packageName) { wrapper }
                 installed=true
+                trace?.observeStartup(ctx.applicationContext as Application)
             }
             trace?.mark("start-activity-sync")
             val live=test.startActivitySync(Intent(ctx,MainActivity::class.java)
@@ -142,7 +149,10 @@ internal object EidolithFieldNativeTerrainSmoke {
                 try { native.close() }
                 finally {
                     try { activity?.finish() }
-                    finally { if(installed) EidolithFieldChunkFixture.remove() }
+                    finally {
+                        try { trace?.releaseStartup() }
+                        finally { if(installed) EidolithFieldChunkFixture.remove() }
+                    }
                 }
             }
             trace?.mark("cleanup-complete")
@@ -170,6 +180,18 @@ internal object EidolithFieldNativeTerrainSmoke {
             Log.i(TAG,"EIDOLITH_FIELD_STRICT_STAGE: phase=$value")
         }
 
+        private var startup:FirstWindowFrames?=null // Main only.
+        fun observeStartup(app:Application) {
+            check(Looper.myLooper()==Looper.getMainLooper())
+            check(startup==null)
+            startup=FirstWindowFrames(app)
+        }
+
+        fun releaseStartup() {
+            startup?.close()
+            startup=null
+        }
+
         fun close() { watchdog.interrupt() }
 
         private fun snapshot(sample:Int) {
@@ -195,6 +217,78 @@ internal object EidolithFieldNativeTerrainSmoke {
             const val TAG="VesperEidStrict"
             val FRAME=Regex("[A-Za-z0-9_.\\$<>-]+")
         }
+    }
+
+    /** Test-only diagnostics. Deliveries may be dropped by Android; absent is not a zero. */
+    private class FirstWindowFrames(private val app:Application):Application.ActivityLifecycleCallbacks {
+        private var activity:MainActivity?=null
+        private var window:Window?=null
+        private var decor:View?=null
+        private var count=0
+        private var closed=false
+        private val preDraw=android.view.ViewTreeObserver.OnPreDrawListener {
+            Log.i(TAG,"EIDOLITH_FIELD_STARTUP: phase=initial-pre-draw")
+            removePreDraw()
+            true
+        }
+        private val listener=Window.OnFrameMetricsAvailableListener { _,data,dropped ->
+            if(!closed && count<3) {
+                val sample=++count
+                fun metric(id:Int)=data.getMetric(id).coerceAtLeast(-1L)
+                Log.i(TAG,"EIDOLITH_FIELD_FIRST_FRAME: sample=$sample dropped=$dropped first=${metric(FrameMetrics.FIRST_DRAW_FRAME)} " +
+                    "total_ns=${metric(FrameMetrics.TOTAL_DURATION)} layout_ns=${metric(FrameMetrics.LAYOUT_MEASURE_DURATION)} " +
+                    "draw_ns=${metric(FrameMetrics.DRAW_DURATION)} sync_ns=${metric(FrameMetrics.SYNC_DURATION)} " +
+                    "issue_ns=${metric(FrameMetrics.COMMAND_ISSUE_DURATION)} swap_ns=${metric(FrameMetrics.SWAP_BUFFERS_DURATION)} " +
+                    "gpu_ns=${if(Build.VERSION.SDK_INT>=31) metric(FrameMetrics.GPU_DURATION) else -1L}")
+                if(count==3) removeMetricListener()
+            }
+        }
+
+        init { app.registerActivityLifecycleCallbacks(this) }
+
+        override fun onActivityPreCreated(value:Activity,saved:Bundle?) {
+            if(closed || activity!=null || value !is MainActivity) return
+            activity=value
+            Log.i(TAG,"EIDOLITH_FIELD_STARTUP: phase=activity-pre-created")
+        }
+        override fun onActivityCreated(value:Activity,saved:Bundle?) {
+            if(closed || activity!==value) return
+            Log.i(TAG,"EIDOLITH_FIELD_STARTUP: phase=activity-created")
+            val target=value.window
+            target.addOnFrameMetricsAvailableListener(listener,Handler(Looper.getMainLooper()))
+            window=target
+            decor=target.decorView.also { it.viewTreeObserver.addOnPreDrawListener(preDraw) }
+        }
+        override fun onActivityResumed(value:Activity) {
+            if(activity===value) Log.i(TAG,"EIDOLITH_FIELD_STARTUP: phase=activity-resumed")
+        }
+        override fun onActivityDestroyed(value:Activity) {
+            if(activity===value) close()
+        }
+        override fun onActivityStarted(value:Activity) = Unit
+        override fun onActivityPaused(value:Activity) = Unit
+        override fun onActivityStopped(value:Activity) = Unit
+        override fun onActivitySaveInstanceState(value:Activity,out:Bundle) = Unit
+
+        private fun removePreDraw() {
+            decor?.viewTreeObserver?.let { if(it.isAlive) it.removeOnPreDrawListener(preDraw) }
+            decor=null
+        }
+        private fun removeMetricListener() {
+            window?.removeOnFrameMetricsAvailableListener(listener)
+            window=null
+        }
+        fun close() {
+            if(closed) return
+            closed=true
+            try { removePreDraw() } finally {
+                try { removeMetricListener() } finally {
+                    app.unregisterActivityLifecycleCallbacks(this)
+                    activity=null
+                }
+            }
+        }
+        private companion object { const val TAG="VesperEidStrict" }
     }
 
     /** Do not let a checked test failure escape the main Looper. */

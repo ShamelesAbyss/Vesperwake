@@ -42,9 +42,11 @@ cat "$diagnostic"
 timeline=evidence/field-strict-timeline.txt
 timeout --kill-after=2s 8s adb -s "$ANDROID_SERIAL" logcat -d -v raw -s VesperEidStrict:I |
     tr -d '\r' |
-    awk 'n < 55 && length($0) <= 250 && (/^EIDOLITH_FIELD_STRICT_STAGE: phase=[a-z-]+$/ ||
+    awk 'n < 55 && length($0) <= 300 && (/^EIDOLITH_FIELD_STRICT_STAGE: phase=[a-z-]+$/ ||
         /^EIDOLITH_FIELD_STRICT_WATCH: sample=[12] phase=[a-z-]+ role=(main|instrumentation) state=[A-Z_]+$/ ||
-        /^EIDOLITH_FIELD_STRICT_FRAME: sample=[12] role=(main|instrumentation) index=[0-7] method=[A-Za-z0-9_.$<>-]+$/) {print; ++n}' > "$timeline" || true
+        /^EIDOLITH_FIELD_STRICT_FRAME: sample=[12] role=(main|instrumentation) index=[0-7] method=[A-Za-z0-9_.$<>-]+$/ ||
+        /^EIDOLITH_FIELD_STARTUP: phase=(activity-pre-created|activity-created|activity-resumed|initial-pre-draw)$/ ||
+        /^EIDOLITH_FIELD_FIRST_FRAME: sample=[1-3] dropped=[0-9]+ first=(-1|[01]) total_ns=(-1|[0-9]+) layout_ns=(-1|[0-9]+) draw_ns=(-1|[0-9]+) sync_ns=(-1|[0-9]+) issue_ns=(-1|[0-9]+) swap_ns=(-1|[0-9]+) gpu_ns=(-1|[0-9]+)$/) {print; ++n}' > "$timeline" || true
 cat "$timeline"
 grep -E '^INSTRUMENTATION_(STATUS|STATUS_CODE|CODE):|^EIDOLITH_' "$tmp" | head -45 || true
 if [[ ${statuses[0]} != 0 || ${statuses[1]} != 0 ||
