@@ -2,9 +2,9 @@ name: Software Vulkan evidence
 on:
   push:
     branches: [main]
-    paths: ['tests/vulkan_readback.cpp', 'tests/atlas_grid.cpp', 'app/src/main/cpp/atlas_grid.hpp', 'tests/terrain_atlas_reference.py', 'tests/vulkan_atlas_matrix.py', 'tests/vulkan_atlas_batch.py', 'tests/vulkan_atlas_capture.py', 'tests/terrain_atlas_manifest.py', 'tests/test_terrain_atlas_manifest.py', 'shaders/terrain_atlas.comp', 'shaders/terrain_atlas_batch.comp', '.github/workflows/vulkan-software.yml']
+    paths: ['tests/vulkan_readback.cpp', 'tests/eidolith_chunk_copy_lavapipe.cpp', 'app/src/main/cpp/eidolith_chunk_copy_plan.hpp', 'app/src/main/cpp/eidolith_chunk_copy_vk.hpp', 'tests/atlas_grid.cpp', 'app/src/main/cpp/atlas_grid.hpp', 'tests/terrain_atlas_reference.py', 'tests/vulkan_atlas_matrix.py', 'tests/vulkan_atlas_batch.py', 'tests/vulkan_atlas_capture.py', 'tests/terrain_atlas_manifest.py', 'tests/test_terrain_atlas_manifest.py', 'shaders/terrain_atlas.comp', 'shaders/terrain_atlas_batch.comp', '.github/workflows/vulkan-software.yml']
   pull_request:
-    paths: ['tests/vulkan_readback.cpp', 'tests/atlas_grid.cpp', 'app/src/main/cpp/atlas_grid.hpp', 'tests/terrain_atlas_reference.py', 'tests/vulkan_atlas_matrix.py', 'tests/vulkan_atlas_batch.py', 'tests/vulkan_atlas_capture.py', 'tests/terrain_atlas_manifest.py', 'tests/test_terrain_atlas_manifest.py', 'shaders/terrain_atlas.comp', 'shaders/terrain_atlas_batch.comp', '.github/workflows/vulkan-software.yml']
+    paths: ['tests/vulkan_readback.cpp', 'tests/eidolith_chunk_copy_lavapipe.cpp', 'app/src/main/cpp/eidolith_chunk_copy_plan.hpp', 'app/src/main/cpp/eidolith_chunk_copy_vk.hpp', 'tests/atlas_grid.cpp', 'app/src/main/cpp/atlas_grid.hpp', 'tests/terrain_atlas_reference.py', 'tests/vulkan_atlas_matrix.py', 'tests/vulkan_atlas_batch.py', 'tests/vulkan_atlas_capture.py', 'tests/terrain_atlas_manifest.py', 'tests/test_terrain_atlas_manifest.py', 'shaders/terrain_atlas.comp', 'shaders/terrain_atlas_batch.comp', '.github/workflows/vulkan-software.yml']
 permissions:
   contents: read
 jobs:
@@ -21,6 +21,10 @@ jobs:
           g++ -std=c++17 -Wall -Wextra -Werror -Wno-missing-field-initializers -pedantic tests/vulkan_readback.cpp -lvulkan -o /tmp/vesper-vk-test
           mapfile -t icds < <(find /usr/share/vulkan/icd.d -name 'lvp_icd*.json' -print)
           test "${#icds[@]}" = 1
+          g++ -std=c++17 -O2 -Wall -Wextra -Werror -pedantic -Iapp/src/main/cpp tests/eidolith_chunk_copy_lavapipe.cpp -lvulkan -o /tmp/eidolith-lvp-copy
+          timeout 25s env VK_DRIVER_FILES="${icds[0]}" /tmp/eidolith-lvp-copy > /tmp/eidolith-lvp-copy.txt
+          cat /tmp/eidolith-lvp-copy.txt
+          grep -Fxq 'EIDOLITH_LAVAPIPE_TRANSFER_PASS: 737280 bytes; one cold upload, warm reuse, invalid neutral, transparent AIR; non-AHB' /tmp/eidolith-lvp-copy.txt
           timeout 30s env VK_DRIVER_FILES="${icds[0]}" /tmp/vesper-vk-test
           glslangValidator -V --target-env vulkan1.0 -S comp shaders/terrain_atlas.comp -o /tmp/atlas.spv
           spirv-val --target-env vulkan1.0 /tmp/atlas.spv
