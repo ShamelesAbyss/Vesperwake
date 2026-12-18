@@ -40,6 +40,9 @@ jobs:
           sudo apt-get install -y --no-install-recommends libvulkan-dev mesa-vulkan-drivers glslang-tools spirv-tools vulkan-validationlayers
           bash tools/check_eidolith_strata.sh
           bash tools/check_eidolith_session_mock.sh
+          c++ -std=c++17 -Wall -Wextra -Werror -fsanitize=undefined -Iapp/src/main/cpp \
+            tests/eidolith_wide_upload_scratch.cpp -o "$RUNNER_TEMP/eidolith-wide-upload-check"
+          "$RUNNER_TEMP/eidolith-wide-upload-check"
           bash tools/check_eidolith_wsi_identity.sh
           rustup toolchain install 1.100.1 --profile minimal
           export RUSTUP_TOOLCHAIN=1.100.1

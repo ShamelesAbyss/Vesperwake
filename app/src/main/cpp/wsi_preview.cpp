@@ -156,9 +156,6 @@ const char* initialize(Preview& p,const std::vector<uint32_t>* program, bool com
     check(vkCreateDevice(physical, &init, nullptr, &p.device), "Swapchain device");
     vkGetDeviceQueue(p.device, family, 0, &p.queue);
 
-    if(program && !p.atlas.setup(physical,p.device,format.format,*program,check))
-        return "Unavailable: storage atlas, blit features, or coherent readback";
-    p.hasAtlas = program != nullptr;
     VkSwapchainCreateInfoKHR swap{VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR};
     swap.surface = p.surface; swap.minImageCount = std::max(caps.minImageCount, 2u);
     if (caps.maxImageCount) swap.minImageCount = std::min(swap.minImageCount, caps.maxImageCount);
@@ -185,6 +182,10 @@ const char* initialize(Preview& p,const std::vector<uint32_t>* program, bool com
     VkCommandBufferAllocateInfo buffer{VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO};
     buffer.commandPool = p.pool; buffer.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY; buffer.commandBufferCount = 1;
     check(vkAllocateCommandBuffers(p.device, &buffer, &p.command), "Command buffer");
+    // Prepare the atlas only after this replacement surface admits a swapchain.
+    if(program && !p.atlas.setup(physical,p.device,format.format,*program,check))
+        return "Unavailable: storage atlas, blit features, or coherent readback";
+    p.hasAtlas = program != nullptr;
 #if defined(VESPER_EIDOLITH_WSI_IDENTITY) && VESPER_EIDOLITH_WSI_IDENTITY
     if (bindTimingIdentity) captureTimingIdentity(p,physical,family,format);
 #endif

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
 
+#include "eidolith_wide_upload_scratch.hpp"
+
 // Included only by the opt-in WSI translation unit after its Preview helpers.
 namespace {
 namespace eidolith_wide {
@@ -63,7 +65,7 @@ struct Resources {
         check(vkMapMemory(device,out.memory,0,length,0,&out.mapped),"Map wide buffer");
     }
 
-    void setup(const std::vector<uint32_t>& shader, const std::vector<uint32_t>& words, VkExtent2D size) {
+    void setup(eidolith_wide_upload::Words shader, eidolith_wide_upload::Words words, VkExtent2D size) {
         const auto device=preview.device;
         constexpr auto sourceFormat=VK_FORMAT_R8G8B8A8_UNORM;
         VkFormatProperties source{},target{};
@@ -198,7 +200,7 @@ struct Resources {
     }
 };
 
-inline bool valid(const std::vector<uint32_t>& words) {
+inline bool valid(eidolith_wide_upload::Words words) {
     if(words.size()<7) return false;
     const auto w=words[0],h=words[1],cols=words[2],rows=words[3],count=words[6];
     if(!w||w>192||!h||h>128||!cols||cols>128||!rows||rows>128||!count||count>25) return false;
@@ -225,7 +227,14 @@ Java_com_shamelessabyss_vesperwake_eidolith_EidolithWideViewportActivity_nativeP
         const auto shaderSize=env->GetArrayLength(shaderBytes), packetSize=env->GetArrayLength(packet);
         if(shaderSize<20||shaderSize>65536||shaderSize%4||packetSize<28||packetSize>68*1024||packetSize%4)
             return env->NewStringUTF("Unavailable: wide encoded size");
-        std::vector<uint32_t> shader(static_cast<size_t>(shaderSize)/4), words(static_cast<size_t>(packetSize)/4);
+        // Each lab Activity's serial worker shuts down with that Activity.
+        // Keep only host byte copies per worker; Vulkan objects, surfaces and
+        // proof buffers still retire synchronously after each single draw.
+        thread_local eidolith_wide_upload::Scratch<65536> shaderUpload;
+        thread_local eidolith_wide_upload::Scratch<68*1024> packetUpload;
+        const auto shader=shaderUpload.stage(static_cast<size_t>(shaderSize));
+        const auto words=packetUpload.stage(static_cast<size_t>(packetSize));
+        if(!shader||!words) return env->NewStringUTF("Unavailable: wide staging size");
         env->GetByteArrayRegion(shaderBytes,0,shaderSize,reinterpret_cast<jbyte*>(shader.data()));
         if(env->ExceptionCheck()) return nullptr;
         env->GetByteArrayRegion(packet,0,packetSize,reinterpret_cast<jbyte*>(words.data()));
