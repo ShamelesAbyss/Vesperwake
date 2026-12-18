@@ -40,6 +40,16 @@ if [[ ${EIDOLITH_EMULATOR_HOME_READ_ONLY:-} == 1 ]]; then
 fi
 adb -s "$serial" install app/build/outputs/apk/debug/app-debug.apk | grep -Fx Success
 adb -s "$serial" install app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk | grep -Fx Success
+if [[ ${VESPER_EIDOLITH_FROZEN_LAYER:-} == 1 ]]; then
+  [[ ${VESPER_EIDOLITH_CANONICAL_CALIBRATION:-} != 1 && ${VESPER_EIDOLITH_CANONICAL_INTERMEDIATE:-} != 1 ]]
+  timeout 110s adb -s "$serial" shell am instrument -w -r -e eidolithFrozenLayerOrder true \
+    com.shamelessabyss.vesperwake.eidolithstratalab.test/com.shamelessabyss.vesperwake.eidolith.EidolithFrozenLayerOrder |
+    tee evidence/frozen-layer-order.txt
+  grep -Fxq 'INSTRUMENTATION_CODE: -1' evidence/frozen-layer-order.txt
+  [[ $(grep -Ec '^EIDOLITH_FROZEN_LAYER_ORDER_PASS: 2547984 exact A0/B/A1 bytes, actorOcclusion=[0-9]{2,4} and lamp/AIR/clip/epoch controls; software Canvas only sha=[0-9a-f]{64}$' evidence/frozen-layer-order.txt) == 1 ]]
+  ! grep -Eq 'EIDOLITH_FROZEN_LAYER_ORDER_FAIL|INSTRUMENTATION_FAILED' evidence/frozen-layer-order.txt
+  exit
+fi
 if [[ ${VESPER_EIDOLITH_CANONICAL_INTERMEDIATE:-} == 1 ]]; then
   [[ ${VESPER_EIDOLITH_CANONICAL_CALIBRATION:-} != 1 ]]
   timeout 120s adb -s "$serial" shell am instrument -w -r -e eidolithCanonicalIntermediate true \

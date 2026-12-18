@@ -1,0 +1,6 @@
+38d4c4a7b30cdcfa10b338a70564f36a6d6afe8e83eb7ce2e926d9eee86804f3  app/src/main/assets/prisma/terrain_atlas.png
+fa5cbdb70817d36f3af44488cd309be303a6f4261bfa82f083da97bd858e18ba  app/src/main/assets/prisma/surveyor_atlas.png
+9775faacfd35c1f26a0375d085269cd06de6065cb2a0b55242407478a4035466  app/src/main/java/com/shamelessabyss/vesperwake/InstalledLampPainter.kt
+95e47a7ed95cdef50a241d9b7e817d6629f8f966b94553ca65f9bd62cdede6e0  app/src/main/java/com/shamelessabyss/vesperwake/SpriteAtlas.kt
+a1674bbd52876b0ad31dd09a7a64da9e87529b42fe8e173e03301daa209d7f21  app/src/main/java/com/shamelessabyss/vesperwake/TerrainSpritePainter.kt
+746a4f69722b6e65ea046ae5293f5dbdab0be86a24c616c47d302fc0fdfd145e  app/src/main/java/com/shamelessabyss/vesperwake/MainActivity.kt

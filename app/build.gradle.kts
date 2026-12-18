@@ -10,6 +10,8 @@ val fieldTerrain = providers.gradleProperty("vesperEidolithFieldTerrain").map(St
 val canonicalCalibration = providers.gradleProperty("vesperEidolithCanonicalCalibration").map(String::toBoolean).orElse(false).get()
 val canonicalIntermediate = providers.gradleProperty("vesperEidolithCanonicalIntermediate").map(String::toBoolean).orElse(false).get()
 require(!canonicalIntermediate || (canonicalCalibration && strataLab && !fieldTerrain && !ahbWitness)) { "Intermediate requires isolated canonical Strata calibration tests" }
+val frozenLayer = providers.gradleProperty("vesperEidolithFrozenLayer").map(String::toBoolean).orElse(false).get()
+require(!frozenLayer || canonicalIntermediate) { "Frozen layer proof requires isolated canonical intermediate test assets" }
 val canonicalIntermediateAssets = if (canonicalIntermediate) file(providers.gradleProperty("vesperEidolithCanonicalIntermediateAssets").get()).canonicalFile else null
 if (canonicalIntermediate) require(canonicalIntermediateAssets!!.resolve("edtp-intermediate/manifest.txt").isFile) { "Stage exact intermediate fixtures first" }
 require(!canonicalCalibration || (strataLab && !fieldTerrain && !ahbWitness)) { "Canonical calibration requires plain isolated Strata debug" }
@@ -46,6 +48,7 @@ android {
         sourceSets.getByName("debug").java.srcDir("src/eidolithLab/java")
         sourceSets.getByName("androidTest").java.srcDir("src/eidolithLabTest/java")
     }
+    if (frozenLayer) sourceSets.getByName("androidTest").java.srcDir("src/eidolithFrozenLayerTest/java")
     if (canonicalIntermediate) {
         sourceSets.getByName("androidTest").apply {
             java.srcDir("src/eidolithCanonicalIntermediateTest/java")
@@ -101,6 +104,7 @@ android {
         }
         testInstrumentationRunner = when {
             enableWsi -> "com.shamelessabyss.vesperwake.WsiSmoke"
+            frozenLayer -> "com.shamelessabyss.vesperwake.eidolith.EidolithFrozenLayerOrder"
             canonicalIntermediate -> "com.shamelessabyss.vesperwake.eidolith.EidolithCanonicalIntermediate"
             canonicalCalibration -> "com.shamelessabyss.vesperwake.eidolith.EidolithCanonicalCalibration"
             strataLab -> "com.shamelessabyss.vesperwake.eidolith.EidolithStrataFixtureSmoke"

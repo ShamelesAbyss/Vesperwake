@@ -1,0 +1,8 @@
+.github/eidolith-frozen-layer-painters.sha256
+.github/eidolith-frozen-layer-qa.paths
+.github/eidolith-frozen-layer-qa.sha256
+.github/workflows/eidolith-frozen-layer-qa.yml
+app/build.gradle.kts
+app/src/eidolithFrozenLayerTest/java/com/shamelessabyss/vesperwake/eidolith/EidolithFrozenLayerOrder.kt
+tools/check_eidolith_frozen_layer_base.py
+tools/smoke_eidolith_strata_lab.sh

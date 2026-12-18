@@ -1,0 +1,124 @@
+name: EIDOLITH frozen-pose software Canvas layer-order QA
+on:
+  push:
+    branches: ['engine/eidolith-frozen-layer-qa']
+    paths: ['.github/workflows/eidolith-frozen-layer-qa.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  surface-lab:
+    if: github.repository == 'ShamelesAbyss/Vesperwake' && github.ref == 'refs/heads/engine/eidolith-frozen-layer-qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      VESPER_DISPOSABLE_EMULATOR: "1"
+      VESPER_EIDOLITH_FROZEN_LAYER: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD^)" == 9427ea89b086b581f35c403b0c83724ad9ed51a3 ]]
+          git diff --name-only HEAD^ HEAD | LC_ALL=C sort | diff -u .github/eidolith-frozen-layer-qa.paths -
+          sha256sum -c .github/eidolith-frozen-layer-qa.sha256
+          sha256sum -c tools/eidolith-canonical-calibration-source.sha256
+          sha256sum -c .github/eidolith-frozen-layer-painters.sha256
+      - name: Load precisely the earlier approved-art software Canvas witness
+        env:
+          GH_ACTIONS_READ_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          curl --fail --silent --show-error --location --max-time 30 --max-filesize 147539 \
+            --proto '=https' --proto-redir '=https' \
+            -H "Authorization: Bearer $GH_ACTIONS_READ_TOKEN" \
+            -H 'Accept: application/vnd.github+json' \
+            -H 'X-GitHub-Api-Version: 2022-11-28' \
+            'https://api.github.com/repos/ShamelesAbyss/Vesperwake/actions/artifacts/17210007523/zip' \
+            --output "$RUNNER_TEMP/approved-canvas.zip"
+          python3 -B tools/extract_eidolith_canonical_intermediate.py "$RUNNER_TEMP/approved-canvas.zip" "$RUNNER_TEMP/scoped-capsule" | tee evidence/archive-verification.txt
+          python3 -B tools/check_eidolith_frozen_layer_base.py "$RUNNER_TEMP/scoped-capsule" | tee evidence/base-qualification.txt
+          python3 -B tools/stage_eidolith_canonical_intermediate.py "$RUNNER_TEMP/scoped-capsule" "$RUNNER_TEMP/origin-zero-assets"
+          python3 -B -m unittest discover -s tests -p test_eidolith_canonical_intermediate.py
+          (cd "$RUNNER_TEMP/origin-zero-assets"; find . -type f -print0 | sort -z | xargs -0 sha256sum) > evidence/fixture-sha256.txt
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c
+        with:
+          gradle-version: '8.11.1'
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+      - run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+      - run: python3 -B -m unittest discover -s tests -p test_eidolith_home_focus.py
+      - name: Cross-build the exact-source isolated Strata package and Android Canvas test
+        run: |
+          set -euo pipefail
+          rustup toolchain install 1.100.1 --profile minimal --target x86_64-linux-android
+          bin="$ANDROID_HOME/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          export CARGO_TARGET_X86_64_LINUX_ANDROID_LINKER="$bin/x86_64-linux-android26-clang"
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/eidolith-target"
+          cargo +1.100.1 build --offline --locked --release --target x86_64-linux-android --manifest-path engine/eidolith-ffi/Cargo.toml
+          mkdir -p "$RUNNER_TEMP/eidolith-archives/x86_64" app/src/eidolithStrataLab/assets evidence
+          cp "$CARGO_TARGET_DIR/x86_64-linux-android/release/libeidolith_ffi.a" "$RUNNER_TEMP/eidolith-archives/x86_64/"
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends glslang-tools spirv-tools
+          glslangValidator -V --target-env vulkan1.0 shaders/eidolith_strata.comp -o app/src/eidolithStrataLab/assets/eidolith_strata.spv
+          spirv-val --target-env vulkan1.0 app/src/eidolithStrataLab/assets/eidolith_strata.spv
+          RUSTUP_TOOLCHAIN=1.100.1 bash tools/stage_eidolith_wide_viewport.sh app/src/eidolithStrataLab/assets/eidolith-wide
+          c++ -std=c++17 -Wall -Wextra -Werror -O2 tests/eidolith_strata.cpp -o "$RUNNER_TEMP/strata-cpu"
+          gradle --no-daemon -PvesperEidolithCanonicalCalibration=true -PvesperEidolithCanonicalIntermediate=true -PvesperEidolithFrozenLayer=true "-PvesperEidolithCanonicalIntermediateAssets=$RUNNER_TEMP/origin-zero-assets" -PvesperEidolithJniLab=true -PvesperEidolithStrataLab=true -PvesperEidolithJniAbi=x86_64 \
+            "-PvesperEidolithJniArchives=$RUNNER_TEMP/eidolith-archives" :app:assembleDebug :app:assembleDebugAndroidTest
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          test=app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          bash tools/check_eidolith_capture_capsule.sh --lab-apk "$apk"
+          aapt="$ANDROID_HOME/build-tools/35.0.0/aapt"
+          "$aapt" dump badging "$apk" > evidence/lab-badging.txt
+          "$aapt" dump badging "$test" > evidence/test-badging.txt
+          grep -F "package: name='com.shamelessabyss.vesperwake.eidolithstratalab'" evidence/lab-badging.txt
+          grep -F "package: name='com.shamelessabyss.vesperwake.eidolithstratalab.test'" evidence/test-badging.txt
+          unzip -Z1 "$apk" | grep -Fx lib/x86_64/libvesper_eidolith_lab.so
+          unzip -Z1 "$apk" | grep -Fx lib/x86_64/libvesper_wsi.so
+          unzip -p "$apk" assets/eidolith_strata.spv | cmp app/src/eidolithStrataLab/assets/eidolith_strata.spv -
+          for fixture in viewport.spv case-0.words case-0.rgba case-1.words case-1.rgba live-0.words live-0.rgba live-1.words live-1.rgba; do
+            unzip -p "$apk" "assets/eidolith-wide/$fixture" | cmp "app/src/eidolithStrataLab/assets/eidolith-wide/$fixture" -
+          done
+          for fixture in compact.edtp fold-size.edtp; do
+            unzip -p "$test" "assets/edtp/$fixture" | cmp "app/src/eidolithCanonicalCalibrationTest/assets/edtp/$fixture" -
+          done
+          unzip -Z1 "$apk" > "$RUNNER_TEMP/lab-files"
+          ! grep -Eq '^assets/(edtp|edtp-intermediate)/' "$RUNNER_TEMP/lab-files"
+          unzip -p "$apk" assets/prisma/terrain_atlas.png | cmp app/src/main/assets/prisma/terrain_atlas.png -
+          unzip -Z1 "$test" | grep -E '^assets/edtp-intermediate/' | sort > "$RUNNER_TEMP/test-origin-zero-paths"
+          (cd "$RUNNER_TEMP/origin-zero-assets"; find edtp-intermediate -type f -printf 'assets/%p\n' | sort) | diff -u "$RUNNER_TEMP/test-origin-zero-paths" -
+          while IFS= read -r value; do
+            unzip -p "$test" "$value" | cmp "$RUNNER_TEMP/origin-zero-assets/${value#assets/}" -
+          done < "$RUNNER_TEMP/test-origin-zero-paths"
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Fresh no-input emulator for the frozen A0/B/A1 layer-order witness
+        run: bash tools/boot_eidolith_strata_no_input.sh
+      - name: Seal result text and fixture ledger only
+        if: always()
+        run: |
+          set -euo pipefail
+          mkdir -p evidence/origin-zero-capsule
+          git rev-parse HEAD > evidence/origin-zero-capsule/commit.txt
+          cp .github/eidolith-frozen-layer-qa.{paths,sha256} .github/eidolith-frozen-layer-painters.sha256 evidence/origin-zero-capsule/
+          for name in archive-verification.txt base-qualification.txt fixture-sha256.txt frozen-layer-order.txt; do
+            if [[ -f "evidence/$name" ]]; then cp "evidence/$name" evidence/origin-zero-capsule/; fi
+          done
+          cd evidence/origin-zero-capsule
+          find . -maxdepth 1 -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
+          sha256sum -c SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: eidolith-frozen-layer-order-proof
+          path: evidence/origin-zero-capsule/
+          if-no-files-found: error
+          retention-days: 7
