@@ -14,7 +14,9 @@ jobs:
     timeout-minutes: 24
     env:
       VESPER_DISPOSABLE_EMULATOR: '1'
-      EID_CANDIDATE_EXACT: d6aa85faebfd9ae6d62ee6ea687ee70b89140bff
+      EID_CANDIDATE_EXACT: 3a9fe01e548b19e93461b7e64b77a9c801b55f5c
+      EID_CANDIDATE_TREE: fda1c13c1424dc052291731c410d31d6cad56760
+      EID_HARNESS_BASE: 45fab5ed3b02292d2970b9c80530d832c0790324
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -24,19 +26,19 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          git merge-base --is-ancestor "$EID_CANDIDATE_EXACT" HEAD
+          git merge-base --is-ancestor "$EID_HARNESS_BASE" HEAD
           diff -u <(printf '%s\n' \
             .github/workflows/eidolith-candidate-consent-qa.yml \
             tests/test_eidolith_candidate_consent_ui.py \
             tools/eidolith_candidate_consent_ui.py \
             tools/smoke_eidolith_candidate_consent_qemu.sh) \
-            <(git diff --name-only "$EID_CANDIDATE_EXACT" HEAD)
+            <(git diff --name-only "$EID_HARNESS_BASE" HEAD)
           bash -n tools/smoke_eidolith_candidate_consent_qemu.sh
           python3 -B -m unittest discover -s tests -p test_eidolith_candidate_consent_ui.py
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-          ref: d6aa85faebfd9ae6d62ee6ea687ee70b89140bff
+          ref: 3a9fe01e548b19e93461b7e64b77a9c801b55f5c
           path: exact-candidate
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
         with:
@@ -54,6 +56,10 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$EID_CANDIDATE_EXACT"
+          test "$(git rev-parse HEAD^{tree})" = "$EID_CANDIDATE_TREE"
+          p=app/src/eidolithProductionCandidate/java/com/shamelessabyss/vesperwake
+          test "$(git rev-parse "HEAD:$p/EidolithCandidatePreviewEntry.kt")" = fed230c1ee08d317526125f800fb42a6ac125103
+          test "$(git rev-parse "HEAD:$p/EidolithTitleTrialReceipt.kt")" = e3e241d87dba9ecba985802744dd16539da499b6
           git diff --quiet HEAD -- .
           cmp tools/smoke_emulator_target.sh ../tools/smoke_emulator_target.sh
           export ANDROID_USER_HOME="$RUNNER_TEMP/eidolith-candidate-android-home"
@@ -64,6 +70,8 @@ jobs:
           cp app/build/outputs/apk/debug/app-debug.apk "$bundle/candidate.apk"
           keytool -exportcert -keystore "$ANDROID_USER_HOME/debug.keystore" -storepass android -alias androiddebugkey |
             sha256sum | cut -d ' ' -f1 > "$bundle/DEBUG-CERT-SHA256.txt"
+          git rev-parse HEAD > "$bundle/GIT-SOURCE.txt"
+          git rev-parse HEAD^{tree} > "$bundle/GIT-TREE.txt"
           (cd "$bundle"; sha256sum candidate.apk > SHA256SUMS.txt)
       - name: Enable hosted-only KVM for disposable Android
         shell: bash
@@ -83,8 +91,9 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
-          name: eidolith-candidate-normal-title-consent-qemu
+          name: eidolith-candidate-normal-title-consent-copy-qemu
           path: |
+            ${{ runner.temp }}/eidolith-candidate-consent-evidence/PROVENANCE.txt
             ${{ runner.temp }}/eidolith-candidate-consent-evidence/STAGES.txt
             ${{ runner.temp }}/eidolith-candidate-consent-evidence/RESULT.txt
           if-no-files-found: ignore

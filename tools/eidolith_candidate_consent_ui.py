@@ -12,6 +12,9 @@ CONTROLS = {
     'cancel': ('text', 'Cancel', False),
     'approve': ('text', 'Start check', False),
     'end': ('text', 'End check and return to title', False),
+    'copy': ('text', 'Copy trial receipt', False),
+    'copy_disabled': ('text', 'Copy trial receipt', False),
+    'copied': ('text', 'Trial receipt copied', False),
     'world': ('content-desc', 'Vesperwake world.', True),
     'temporary': ('text', 'Temporary world', True),
 }
@@ -73,7 +76,13 @@ def resolve(xml, selector):
     attribute, wanted, prefix = CONTROLS[selector]
     nodes = []
     for node in root.iter('node'):
-        if not belongs(node):
+        if selector == 'copy_disabled':
+            if (node.get('package') != PACKAGE or node.get('enabled') != 'false' or
+                    node.get('visible-to-user', 'true') != 'true'):
+                continue
+        elif not belongs(node):
+            continue
+        if selector in ('copy','copied') and node.get('clickable') != 'true':
             continue
         value = node.get(attribute, '')
         if value.startswith(wanted) if prefix else value == wanted:

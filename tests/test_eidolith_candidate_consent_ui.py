@@ -65,5 +65,20 @@ class CandidateControls(unittest.TestCase):
         ET.SubElement(panel, 'node', panel.findall('node')[1].attrib)
         with self.assertRaises(ValueError): resolve(ET.tostring(root),'cancel')
 
+    def test_copy_disabled_and_explicit_confirmation_are_distinct(self):
+        t={'text':'Copy trial receipt','clickable':'true'}
+        inert=structure({**t,'enabled':'false'})
+        self.assertEqual(resolve(inert,'copy_disabled'),(50,53))
+        self.assertIsNone(resolve(inert,'copy'))
+        self.assertIsNone(resolve(inert,'copied'))
+        self.assertEqual(resolve(structure(t),'copy'),(50,53))
+        self.assertIsNone(resolve(structure({**t,'clickable':'false'}),'copy'))
+        success=structure({'text':'Trial receipt copied','clickable':'true'})
+        self.assertEqual(resolve(success,'copied'),(50,53))
+        self.assertIsNone(resolve(success,'copy'))
+        self.assertIsNone(resolve(structure({'text':'Trial receipt copied','package':'com.foreign',
+                                            'clickable':'true'}),'copied'))
+        self.assertIsNone(resolve(structure({'text':'Trial receipt copied','clickable':'false'}),'copied'))
+
 if __name__=='__main__':
     unittest.main()
