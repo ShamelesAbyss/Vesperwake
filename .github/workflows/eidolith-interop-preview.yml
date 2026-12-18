@@ -19,6 +19,7 @@ on:
       - 'shaders/eidolith_viewport_proof.comp'
       - 'tools/stage_eidolith_wide_viewport.sh'
       - 'tools/qualify_eidolith_interop_preview.py'
+      - 'tools/check_eidolith_interop_alignment.py'
       - 'tests/test_eidolith_interop_preview.py'
   workflow_dispatch:
 permissions:
@@ -82,6 +83,14 @@ jobs:
             --native-symbol "${prefix}nativeBenchOpen" --native-symbol "${prefix}nativeBenchDescribe" \
             --native-symbol "${prefix}nativeBenchSubmit" --native-symbol "${prefix}nativeBenchPoll" \
             --native-symbol "${prefix}nativeBenchClose" "$d/$apk" > "$d/APK-qualification.json"
+          zipalign="$ANDROID_HOME/build-tools/35.0.0/zipalign"
+          {
+            printf 'Android build tools: '; grep '^Pkg.Revision' "$ANDROID_HOME/build-tools/35.0.0/source.properties"
+            printf 'Android NDK: '; grep '^Pkg.Revision' "$ANDROID_HOME/ndk/27.2.12479018/source.properties"
+            "$bin/llvm-readelf" --version
+            "$zipalign" -c -P 16 -v 4 "$d/$apk"
+            LC_ALL=C python3 -I tools/check_eidolith_interop_alignment.py --readelf "$bin/llvm-readelf" "$d/$apk"
+          } | tee "$d/APK-16KiB-alignment.txt"
           (cd "$d"; sha256sum "$apk" > SHA256SUMS.txt; sha256sum --strict -c SHA256SUMS.txt)
           [[ "$FEATURE_HEAD" =~ ^[0-9a-f]{40}$ ]]
           git merge-base --is-ancestor "$FEATURE_HEAD" HEAD
@@ -106,6 +115,7 @@ jobs:
           path: |
             evidence/standalone-interop/EIDOLITH-Interop-ARM64-debug.apk
             evidence/standalone-interop/APK-qualification.json
+            evidence/standalone-interop/APK-16KiB-alignment.txt
             evidence/standalone-interop/SHA256SUMS.txt
             evidence/standalone-interop/SOURCE.txt
             evidence/standalone-interop/stock-exclusion.txt
