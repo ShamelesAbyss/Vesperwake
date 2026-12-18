@@ -30,6 +30,7 @@ class EidolithStrataFixtureSmoke : Instrumentation() {
     private var noReadbackRequested = false
     private var fieldChunkBindingRequested = false
     private var fieldNativeTerrainRequested = false
+    private var fieldFallbackRequested = false
     private var physicalFieldRequested = false
     override fun onCreate(arguments: Bundle?) {
         super.onCreate(arguments)
@@ -39,23 +40,29 @@ class EidolithStrataFixtureSmoke : Instrumentation() {
         noReadbackRequested = arguments?.getString("eidolithNoReadback") == "true"
         fieldChunkBindingRequested = arguments?.getString("eidolithFieldChunkBinding") == "true"
         fieldNativeTerrainRequested = arguments?.getString("eidolithFieldNativeTerrain") == "true"
+        fieldFallbackRequested = arguments?.getString("eidolithFieldFallback") == "true"
         physicalFieldRequested = arguments?.getString("eidolithFieldPhysical") == "true"
         start()
     }
 
     override fun onStart() {
         val reply = Bundle()
-        if((BuildConfig.EIDOLITH_FIELD_TERRAIN || physicalFieldRequested) && !fieldNativeTerrainRequested) {
+        if((BuildConfig.EIDOLITH_FIELD_TERRAIN || physicalFieldRequested || fieldFallbackRequested) &&
+            !fieldNativeTerrainRequested && !fieldFallbackRequested) {
             reply.putString("stream", "\nEIDOLITH_ISOLATED_FIELD_TERRAIN_FAIL: only the Field terrain scenario is enabled for this APK\n")
             finish(Activity.RESULT_CANCELED,reply)
             return
         }
-        if(fieldChunkBindingRequested || fieldNativeTerrainRequested) {
+        if(fieldChunkBindingRequested || fieldNativeTerrainRequested || fieldFallbackRequested) {
             val result=runCatching {
-                check(listOf(fieldChunkBindingRequested,fieldNativeTerrainRequested,pacingRequested,
+                check(listOf(fieldChunkBindingRequested,fieldNativeTerrainRequested,fieldFallbackRequested,pacingRequested,
                     noReadbackRequested,ahbRequested,terrainCopyRequested).count { it }==1)
-                if(fieldNativeTerrainRequested) EidolithFieldNativeTerrainSmoke.verify(this,physicalFieldRequested)
-                else EidolithFieldChunkBindingSmoke.verify(this)
+                check(!physicalFieldRequested || fieldNativeTerrainRequested)
+                when {
+                    fieldFallbackRequested -> EidolithFieldFallbackSmoke.verify(this)
+                    fieldNativeTerrainRequested -> EidolithFieldNativeTerrainSmoke.verify(this,physicalFieldRequested)
+                    else -> EidolithFieldChunkBindingSmoke.verify(this)
+                }
             }
             reply.putString("stream",result.fold(
                 onSuccess={ "\n$it\n" },
