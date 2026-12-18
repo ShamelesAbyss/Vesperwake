@@ -34,3 +34,25 @@ jobs:
                 'cvd_present':bool(shutil.which('cvd')),'vm_created':False,'packages_installed':False}
           print('EIDOLITH_AOSP_HOST_CAPABILITY '+json.dumps(data,sort_keys=True))
           PY
+      - name: Probe isolated host namespace without configuring the host
+        shell: bash
+        run: |
+          set -euo pipefail
+          timeout 12s sudo -n unshare --net -- python3 - <<'PY'
+          import fcntl, json, os, socket
+          def open_device(path,cmd=None):
+              try:
+                  fd=os.open(path,os.O_RDWR|os.O_CLOEXEC|os.O_NOFOLLOW)
+                  try:
+                      return {"status":"opened","api":fcntl.ioctl(fd,cmd,0) if cmd is not None else None}
+                  finally:
+                      os.close(fd)
+              except OSError as e:
+                  return {"status":"unavailable","errno":e.errno}
+          links=[name for _,name in socket.if_nameindex()]
+          if links!=["lo"]:
+              raise RuntimeError("unexpected interface in namespace")
+          print("EIDOLITH_AOSP_ISOLATED_HOST "+json.dumps({"links":links,
+                "kvm": open_device("/dev/kvm",0xAE00),"vhost_vsock":open_device("/dev/vhost-vsock"),
+                "guest_started":False,"device_permissions_changed":False},sort_keys=True))
+          PY
