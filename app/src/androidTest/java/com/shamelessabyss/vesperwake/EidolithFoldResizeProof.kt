@@ -5,18 +5,20 @@ import android.app.Instrumentation
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.view.InputDevice
-import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
-import android.view.accessibility.AccessibilityNodeInfo
 import java.util.ArrayDeque
 
 /**
  * Real Android display-size changes on an explicitly disposable emulator, not physical folding.
  * Gesture packets are delivered directly to the attached field View; this does not test InputDispatcher.
  */
-internal fun verifyEidolithFoldResize(instrumentation: Instrumentation, game: MainActivity) {
+internal fun verifyEidolithFoldResize(
+    instrumentation: Instrumentation,
+    game: MainActivity,
+    readDiagnostics: () -> String,
+) {
     fun shell(command: String): String = ParcelFileDescriptor.AutoCloseInputStream(
         instrumentation.uiAutomation.executeShellCommand(command),
     ).bufferedReader().use { it.readText().trim() }
@@ -90,35 +92,13 @@ internal fun verifyEidolithFoldResize(instrumentation: Instrumentation, game: Ma
     }
 
     fun diagnostics(): Pair<String, String> {
-        ui {
-            check(findView { it.contentDescription == "Pause" }?.performClick() == true) {
-                "Pause control unavailable"
-            }
+        val report = readDiagnostics()
+        check(report.lineSequence().any { it.startsWith("Renderer: Android Canvas (") }) {
+            "Field diagnostics did not confirm the live Android Canvas renderer"
         }
-        fun node(match: (AccessibilityNodeInfo) -> Boolean): AccessibilityNodeInfo? {
-            val root = instrumentation.uiAutomation.rootInActiveWindow ?: return null
-            val queue = ArrayDeque<AccessibilityNodeInfo>().apply { add(root) }
-            while (queue.isNotEmpty()) {
-                val current = queue.removeFirst()
-                if (current.isVisibleToUser && match(current)) return current
-                repeat(current.childCount) { current.getChild(it)?.let(queue::add) }
-            }
-            return null
-        }
-        try {
-            val entry = await("Field diagnostics action missing") {
-                node { it.text?.toString() == "Field diagnostics" }
-            }
-            check(entry.performAction(AccessibilityNodeInfo.ACTION_CLICK))
-            val report = await("Field diagnostics report missing") {
-                node { it.text?.contains("Renderer: Android Canvas") == true }?.text?.toString()
-            }
-            val state = report.lineSequence().single { it.startsWith("Enabled: ") }
-            check("foreground: true" in state) { "Audio lifecycle did not resume in the visible game: $state" }
-            return state.substringBefore(';') to report.lineSequence().single { it.startsWith("Volumes: ") }
-        } finally {
-            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
-        }
+        val state = report.lineSequence().single { it.startsWith("Enabled: ") }
+        check("foreground: true" in state) { "Audio lifecycle did not resume in the visible game: $state" }
+        return state.substringBefore(';') to report.lineSequence().single { it.startsWith("Volumes: ") }
     }
 
     fun display(size: String) {

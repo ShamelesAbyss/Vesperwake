@@ -53,7 +53,7 @@ internal class GlassbackPainter {
     }
 
     fun draw(c:Canvas,x:Float,floor:Float,tile:Float,warning:Boolean,crestExtension:Float=0f,
-             scuttle:Float=0f,facingLeft:Boolean=false) {
+             scuttle:Float=0f,facingLeft:Boolean=false,ambientMantleLift:Float=0f) {
         if(!x.isFinite() || !floor.isFinite() || tile !in 4f..256f) return
         val checkpoint=c.save()
         try {
@@ -91,16 +91,19 @@ internal class GlassbackPainter {
             }
             paint.color=if(warning) 0xff442b3b.toInt() else 0xff2c233d.toInt()
             c.drawPath(shell,paint)
-            paint.color=if(warning) WARN_PLATE else GUARD_PLATE
-            c.drawPath(mantle,paint)
-            paint.color=if(warning) 0xffefad8b.toInt() else 0xffbba8e5.toInt()
-            c.drawPath(facet,paint)
-            paint.strokeWidth=.016f
-            paint.strokeCap=Paint.Cap.ROUND
-            paint.strokeJoin=Paint.Join.ROUND
-            paint.style=Paint.Style.STROKE
-            paint.color=if(warning) 0xffefb092.toInt() else 0xffc1b1e6.toInt()
-            c.drawPath(rim,paint)
+            val lift=if (!warning && scuttle==0f && ambientMantleLift.isFinite())
+                ambientMantleLift.coerceIn(0f,1f/64f) else 0f
+            if (lift == 0f) {
+                drawMantle(c,warning)
+            } else {
+                val mantleCheckpoint=c.save()
+                try {
+                    c.translate(0f,-lift)
+                    drawMantle(c,warning)
+                } finally {
+                    c.restoreToCount(mantleCheckpoint)
+                }
+            }
             paint.style=Paint.Style.FILL
             paint.color=0xff21182c.toInt()
             c.drawOval(.143f,-.243f,.287f,-.139f,paint)
@@ -110,4 +113,17 @@ internal class GlassbackPainter {
             c.restoreToCount(checkpoint)
         }
     }
+    private fun drawMantle(c:Canvas,warning:Boolean) {
+        paint.color=if(warning) WARN_PLATE else GUARD_PLATE
+        c.drawPath(mantle,paint)
+        paint.color=if(warning) 0xffefad8b.toInt() else 0xffbba8e5.toInt()
+        c.drawPath(facet,paint)
+        paint.strokeWidth=.016f
+        paint.strokeCap=Paint.Cap.ROUND
+        paint.strokeJoin=Paint.Join.ROUND
+        paint.style=Paint.Style.STROKE
+        paint.color=if(warning) 0xffefb092.toInt() else 0xffc1b1e6.toInt()
+        c.drawPath(rim,paint)
+    }
+
 }

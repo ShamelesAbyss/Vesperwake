@@ -11,7 +11,8 @@ class SwitchbackPreviewLease {
     }
     class Arm internal constructor()
     class Drawn internal constructor(val arm:Arm,val scope:Scope,val tick:Long,val footprint:Footprint)
-    class Request internal constructor(val drawn:Drawn,val admittedTick:Long)
+    class Request internal constructor(val drawn:Drawn,val admittedTick:Long,
+        internal val missedUnpublishedPoll:Boolean)
     sealed interface Use {
         data object NotArmed:Use
         data object Refused:Use
@@ -21,16 +22,31 @@ class SwitchbackPreviewLease {
 
     private var armed:Arm?=null
     private var pending:Request?=null
+    private var emptyPollTick=-1L
+    private var emptyPollScope:Scope?=null
     @Volatile private var engaged=false
     @Volatile private var heldAim=Long.MIN_VALUE
 
-    @Synchronized fun arm():Arm=Arm().also { armed=it; pending=null; heldAim=Long.MIN_VALUE; engaged=true }
-    @Synchronized fun clear() { armed=null; pending=null; heldAim=Long.MIN_VALUE; engaged=false }
+    @Synchronized fun arm():Arm=Arm().also {
+        armed=it; pending=null; clearPoll(); heldAim=Long.MIN_VALUE; engaged=true
+    }
+    @Synchronized fun clear() {
+        armed=null; pending=null; clearPoll(); heldAim=Long.MIN_VALUE; engaged=false
+    }
+    private fun clearPoll() { emptyPollTick=-1L; emptyPollScope=null }
     @Synchronized fun forPreview():Arm?=armed
     fun isEngaged():Boolean=engaged
     // A still-held aim cannot turn the same construction gesture into automatic mining.
     fun blocksOrdinary(aim:Long):Boolean=engaged || (heldAim!=Long.MIN_VALUE && heldAim==aim)
-    @Synchronized fun pendingRequest():Request?=pending
+    /** Called at the actual post-tick queue poll, not at model-tick entry or frame publication. */
+    @Synchronized fun pollWorker(tick:Long,currentScope:()->Scope):Request? {
+        val queued=pending
+        if(queued==null && armed!=null) {
+            emptyPollTick=tick
+            emptyPollScope=currentScope()
+        }
+        return queued
+    }
 
     /** Call only for a ready footprint actually drawn in full inside its owning pane. */
     @Synchronized fun drawn(arm:Arm,scope:Scope,tick:Long,footprint:Footprint):Drawn? =
@@ -44,9 +60,11 @@ class SwitchbackPreviewLease {
         if(pending!=null) return Use.Refused
         val open=armed ?:return if(blocksOrdinary(scope.aim)) Use.Refused else Use.NotArmed
         if(stamp==null || stamp.arm!==open || !valid(stamp,scope,tick)) return Use.Refused
+        val missedUnpublishedPoll=emptyPollScope==scope && emptyPollTick>=tick && emptyPollTick-tick==1L
         armed=null
+        clearPoll()
         heldAim=scope.aim
-        return Use.Queued(Request(stamp,tick).also { pending=it })
+        return Use.Queued(Request(stamp,tick,missedUnpublishedPoll).also { pending=it })
     }
 
     /** Only the world lane may call this. Both callbacks must be bounded. */
@@ -56,12 +74,14 @@ class SwitchbackPreviewLease {
         pending=null
         val draw=request.drawn
         try {
-            // The world advances before processing a queued Use. An input
-            // admitted on the last valid draw tick may still commit on the very
-            // next tick, but an old queued input must never gain an open window.
-            val nextWorldTick=tick>=request.admittedTick && tick-request.admittedTick==1L
-            val eligible=tick>=request.admittedTick && draw.scope==scope &&
-                (valid(draw,scope,tick) || nextWorldTick)
+            // UI admission uses the displayed frame tick. If that same arm
+            // already missed an empty poll one unpublished tick ahead, its next
+            // opportunity is +2, not +1. Never extend time for a queued poll.
+            val ticksSinceAdmission=if(tick>=request.admittedTick) tick-request.admittedTick else -1L
+            val firstHandoff=ticksSinceAdmission==1L ||
+                (ticksSinceAdmission==2L && request.missedUnpublishedPoll)
+            val eligible=ticksSinceAdmission>=0L && draw.scope==scope &&
+                (valid(draw,scope,tick) || firstHandoff)
             if(!eligible || current()!=draw.footprint) return Result.STALE_OR_MOVED
             return if(build(draw.footprint)) Result.BUILT else Result.REJECTED
         } finally {

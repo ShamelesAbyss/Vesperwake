@@ -5,6 +5,10 @@ val genesisPreview = providers.gradleProperty("vesperGenesisPreview").map(String
 val prismaPreview = providers.gradleProperty("vesperPrismaPreview").map(String::toBoolean).orElse(false).get()
 val eidolithLab = providers.gradleProperty("vesperEidolithJniLab").map(String::toBoolean).orElse(false).get()
 val strataLab = providers.gradleProperty("vesperEidolithStrataLab").map(String::toBoolean).orElse(false).get()
+val ahbWitness = providers.gradleProperty("vesperEidolithAhbWitness").map(String::toBoolean).orElse(false).get()
+val fieldTerrain = providers.gradleProperty("vesperEidolithFieldTerrain").map(String::toBoolean).orElse(false).get()
+require(!fieldTerrain || (strataLab && !ahbWitness)) { "Field terrain requires Strata debug and excludes the standalone AHB witness" }
+require(!ahbWitness || strataLab) { "The buffer witness may only be enabled in the isolated Strata debug lab" }
 require(!strataLab || eidolithLab) { "The combined Strata fixture requires the isolated JNI lab" }
 val eidolithLabAbi = if (eidolithLab)
     providers.gradleProperty("vesperEidolithJniAbi").orElse("x86_64").get() else ""
@@ -56,19 +60,23 @@ android {
         applicationId = when { prismaPreview -> "com.shamelessabyss.vesperwake.preview.prisma"
             genesisPreview -> "com.shamelessabyss.vesperwake.preview.genesis"; else -> "com.shamelessabyss.vesperwake" }
         manifestPlaceholders["vesperAppLabel"] = when { prismaPreview -> "Vesperwake Prisma Preview"
-            genesisPreview -> "Vesperwake Genesis Preview"; strataLab -> "Vesperwake EIDOLITH Strata Lab"; eidolithLab -> "Vesperwake EIDOLITH Lab"; else -> "Vesperwake" }
+            genesisPreview -> "Vesperwake Genesis Preview"; fieldTerrain -> "Vesperwake EIDOLITH Field Preview"; strataLab -> "Vesperwake EIDOLITH Strata Lab"; eidolithLab -> "Vesperwake EIDOLITH Lab"; else -> "Vesperwake" }
         manifestPlaceholders["vesperFieldExported"] = false
         minSdk = 26
         targetSdk = 35
         buildConfigField("boolean", "VULKAN_PROBE", enableVulkanProbe.toString())
         buildConfigField("boolean", "WSI_PREVIEW", enableWsi.toString())
+        buildConfigField("boolean", "EIDOLITH_FIELD_TERRAIN", fieldTerrain.toString())
         if (enableVulkanProbe || enableWsi || eidolithLab) {
             ndk { abiFilters += if(eidolithLab) listOf(eidolithLabAbi) else listOf("arm64-v8a", "x86_64") }
             externalNativeBuild {
                 cmake {
                     arguments += listOf("-DVESPER_PROBE=${if(enableVulkanProbe) "ON" else "OFF"}",
                         "-DVESPER_WSI=${if(enableWsi || strataLab) "ON" else "OFF"}",
-                        "-DVESPER_EIDOLITH_JNI_LAB=${if(eidolithLab) "ON" else "OFF"}")
+                        "-DVESPER_EIDOLITH_JNI_LAB=${if(eidolithLab) "ON" else "OFF"}",
+                        "-DVESPER_EIDOLITH_WIDE_PROOF=${if(strataLab) "ON" else "OFF"}",
+                        "-DVESPER_EIDOLITH_AHB_WITNESS=${if(ahbWitness) "ON" else "OFF"}",
+                        "-DVESPER_EIDOLITH_FIELD_TERRAIN=${if(fieldTerrain) "ON" else "OFF"}")
                     if(eidolithLab) arguments += "-DEIDOLITH_RUST_ARCHIVES=${eidolithLabArchives!!.path}"
                 }
             }
@@ -81,12 +89,16 @@ android {
         }
         versionCode = 2
         versionName = when { prismaPreview -> "0.1.0-prisma-preview.dev"
-            genesisPreview -> "0.2.0-genesis-preview.dev"; else -> "0.0.2" }
+            genesisPreview -> "0.2.0-genesis-preview.dev"; fieldTerrain -> "0.2.0-eidolith-field.dev"; else -> "0.0.2" }
     }
     buildTypes.getByName("debug") {
-        manifestPlaceholders["vesperFieldExported"] = true
+        manifestPlaceholders["vesperFieldExported"] = !fieldTerrain
         if(enableWsi) applicationIdSuffix = ".wsi"
-        if(eidolithLab) applicationIdSuffix = if(strataLab) ".eidolithstratalab" else ".eidolithlab"
+        if(eidolithLab) applicationIdSuffix = when {
+            fieldTerrain -> ".preview.eidolith"
+            strataLab -> ".eidolithstratalab"
+            else -> ".eidolithlab"
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

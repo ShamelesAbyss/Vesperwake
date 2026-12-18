@@ -571,7 +571,13 @@ class Sandbox(val seed: Long) {
         b.putInt(MAGIC).putInt(3).putLong(seed).putDouble(x).putDouble(y).putDouble(vy).put((if (jumpHeld) 1 else 0).toByte())
         for (i in Tile.MOSS.ordinal..Tile.LUMEN.ordinal) b.putInt(inventory[i])
         b.putInt(edits.size)
-        for ((k, v) in edits.toSortedMap()) b.putInt((k shr 32).toInt()).putInt(k.toInt()).put(v.ordinal.toByte())
+        // Preserve the original signed-Long journal order without duplicating
+        // every existing map entry into a new tree node on every save.
+        if (edits.isNotEmpty()) {
+            val ordered = edits.entries.toTypedArray()
+            ordered.sortWith { a, b -> a.key.compareTo(b.key) }
+            for ((k, v) in ordered) b.putInt((k shr 32).toInt()).putInt(k.toInt()).put(v.ordinal.toByte())
+        }
         b.putLong(clockTicks).put((if(ownsMossboundPick) 1 else 0).toByte())
         b.putInt(crc(bytes, b.position()))
         return bytes

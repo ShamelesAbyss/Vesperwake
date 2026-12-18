@@ -4,11 +4,13 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
 import com.shamelessabyss.vesperwake.core.BiomeSkyline
+import com.shamelessabyss.vesperwake.core.SkylineRidgeProfile
 import kotlin.math.sin
 
 /** Original backdrop only: no collision/harvest promises, no per-frame path generation. */
 internal class SkylinePainter {
-    private val ridges=Array(3){Path()}
+    private val ridges=Array(SkylineRidgeProfile.LAYERS){Path()}
+    private val ridgeKnots=FloatArray(SkylineRidgeProfile.STEPS)
     private val plants=Path()
     private val clouds=Path()
     private val moonVeil=MoonVeilPainter()
@@ -20,14 +22,14 @@ internal class SkylinePainter {
         if(w<=0 || h<=0) return
         if(cached!=biome || cw!=w || ch!=h) {
             cw=w; ch=h; cached=biome
-            for(layer in 0..2) {
-                val path=ridges[layer]; path.rewind(); path.moveTo(0f,h.toFloat())
-                for(i in 0..48) {
-                    val wave=sin(i*.27+layer*1.8)*.045+sin(i*.71+layer)*.017
-                    val height=.37+layer*.085+wave
-                    path.lineTo(w*i/48f,(h*height).toFloat())
-                }
-                path.lineTo(w.toFloat(),h.toFloat()); path.close()
+            val steps=SkylineRidgeProfile.STEPS
+            for(layer in ridges.indices) {
+                for(i in 0 until steps) ridgeKnots[i]=SkylineRidgeProfile.height(biome,layer,i)
+                val path=ridges[layer]; path.rewind(); path.moveTo(-w.toFloat(),h.toFloat())
+                // A continuous path eliminates antialiased closure edges at wrapped joins.
+                for(i in -steps..2*steps)
+                    path.lineTo(i.toFloat()*w/steps,h*ridgeKnots[Math.floorMod(i,steps)])
+                path.lineTo(2f*w,h.toFloat()); path.close()
             }
             plants.rewind()
             for(i in 0..23) {
@@ -65,15 +67,13 @@ internal class SkylinePainter {
             val s=canvas.save(); canvas.translate(copy*w+drift,0f); canvas.drawPath(clouds,p); canvas.restoreToCount(s)
         }
         val fen=biome==BiomeSkyline.LANTERNFEN
-        for(layer in 0..2) {
+        for(layer in ridges.indices) {
             p.color=when(layer) { 0->if(fen) 0xff4b435d.toInt() else 0xff3c5865.toInt()
                 1->if(fen) 0xff38334c.toInt() else 0xff29424e.toInt()
                 else->if(fen) 0xff26233b.toInt() else 0xff20323e.toInt() }
             p.alpha=190+layer*20
             val offset=(-(cameraX*(2+layer*2))%w).toFloat()
-            for(copy in -1..1) {
-                val s=canvas.save(); canvas.translate(copy*w+offset,0f); canvas.drawPath(ridges[layer],p); canvas.restoreToCount(s)
-            }
+            val s=canvas.save(); canvas.translate(offset,0f); canvas.drawPath(ridges[layer],p); canvas.restoreToCount(s)
         }
         p.color=if(fen) 0xff182633.toInt() else 0xff213442.toInt()
         val offset=(-(cameraX*8)%w).toFloat()

@@ -151,8 +151,10 @@ if command -v ffmpeg >/dev/null && pactl list short sinks | grep -q vesperwake; 
   timeout --kill-after=5s 135s ffmpeg -nostdin -y -f pulse -i vesperwake.monitor -ac 2 -ar 44100 -t 120 evidence/emulator-output.wav > evidence/audio-capture.log 2>&1 &
   audio_pid=$!
 fi
+live_canvas_args=()
+if [[ "${VESPER_EIDOLITH_LIVE_CANVAS:-0}" == 1 ]]; then live_canvas_args=(-e eidolithLiveCanvas true); fi
 set +e
-timeout --kill-after=5s 200s "$adb_command" shell am instrument -w -r -e scenario prisma -e geometry "${VESPER_TEST_GEOMETRY:-compact}" "$pkg.test/$ns.GenesisSmoke" | tee evidence/prisma-instrumentation.txt
+timeout --kill-after=5s 200s "$adb_command" shell am instrument -w -r -e scenario prisma -e geometry "${VESPER_TEST_GEOMETRY:-compact}" "${live_canvas_args[@]}" "$pkg.test/$ns.GenesisSmoke" | tee evidence/prisma-instrumentation.txt
 status=${PIPESTATUS[0]}
 set -e
 finish_capture
@@ -181,6 +183,10 @@ printf 'Standard and Prisma installed together; standard save byte-identical.\n'
 adb shell pm path "$ns" >> evidence/prisma-coexistence.txt
 adb shell pm path "$pkg" >> evidence/prisma-coexistence.txt
 adb exec-out run-as "$pkg" cat files/vesperwake-world-v1.bin > evidence/prisma-save.bin
+if [[ "${VESPER_EIDOLITH_LIVE_CANVAS:-0}" == 1 ]]; then
+  RUSTUP_TOOLCHAIN=1.100.1 bash tools/check_eidolith_live_canvas.sh \
+    "$(adb -e get-serialno | tr -d '\r')" evidence/eidolith-live-canvas
+fi
 # The initial package guard and qemu opt-in above establish ownership of this
 # disposable preview. Preserve its primary evidence before this separate fixture.
 auxiliary_failures=0

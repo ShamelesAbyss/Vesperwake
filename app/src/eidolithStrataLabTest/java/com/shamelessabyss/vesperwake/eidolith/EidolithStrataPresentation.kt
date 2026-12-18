@@ -42,7 +42,17 @@ internal object EidolithStrataPresentation {
         return nativePresentTiming(timestamps, frame, frame.position(), frame.remaining(), left, top)
     }
 
+    /** Exact numeric tuple copied from the live session on this worker; no label fallback. */
+    fun sessionIdentity(): String? = try {
+        nativeSessionIdentity()
+    } catch (_: LinkageError) {
+        null
+    }
+
     fun closeSession() = nativeCloseSession()
+
+    @JvmStatic
+    private external fun nativeSessionIdentity(): String?
 
     @JvmStatic
     private external fun nativePresentTiming(timestamps: LongArray, frame: ByteBuffer,

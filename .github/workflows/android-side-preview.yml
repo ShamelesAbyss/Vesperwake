@@ -5,6 +5,9 @@ on:
       - '.github/workflows/android-side-preview.yml'
       - 'app/build.gradle.kts'
       - 'app/src/main/AndroidManifest.xml'
+      - 'app/src/main/java/**'
+      - 'app/src/androidTest/**'
+      - 'core/**'
       - 'tools/**'
 permissions:
   contents: read
@@ -53,10 +56,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        geometry: [compact]
+        geometry: [compact, calcite-scene]
     env:
       VESPER_TEST_GEOMETRY: ${{ matrix.geometry }}
       VESPER_TEST_PACKAGE: com.shamelessabyss.vesperwake.preview.genesis
+      VESPER_DISPOSABLE_EMULATOR: '1'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -79,8 +83,10 @@ jobs:
           profile: pixel_7
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot-save
           disable-animations: true
-          script: bash tools/smoke_genesis_preview.sh
+          script: >-
+            bash -c 'case "$VESPER_TEST_GEOMETRY" in calcite-scene) exec bash tools/smoke_calcite_scene.sh ;; compact) exec bash tools/smoke_genesis_preview.sh ;; *) exit 2 ;; esac'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: matrix.geometry == 'compact'
         with:
           name: vesperwake-independent-preview-evidence-${{ matrix.geometry }}
           path: |
@@ -91,6 +97,17 @@ jobs:
             evidence/optional-input.txt
             evidence/optional-input-*.png
             evidence/coexistence.txt
+            evidence/cavern-curtain-canvas.txt
+            evidence/creature-ambient-canvas.txt
+            evidence/eidolith-terrain-tile-bank.txt
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: matrix.geometry == 'calcite-scene'
+        with:
+          name: vesperwake-calcite-scene
+          path: |
+            evidence/eidolith-calcite-lanternfen.png
+            evidence/calcite-scene-proof.txt
           if-no-files-found: error
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: failure()
@@ -103,6 +120,10 @@ jobs:
             evidence/smoke-failed.png
             evidence/world-slot-failure.png
             evidence/optional-input-failure.png
+            evidence/calcite-scene-proof.txt
+            evidence/cavern-curtain-canvas.txt
+            evidence/creature-ambient-canvas.txt
+            evidence/eidolith-terrain-tile-bank.txt
             evidence/world-slot.txt
             evidence/optional-input.txt
           if-no-files-found: ignore

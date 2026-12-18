@@ -102,6 +102,17 @@ test('CLI reads a real file, rejects too-large inputs and corrupt encoding', () 
     const good = call(path);
     assert.equal(good.status, 0, good.stderr);
     assert.equal(JSON.parse(good.stdout).pairs.length, 2);
+    // A copy of a valid prior callback cannot serve as the next submitted slot.
+    const stale = fixture();
+    const prior = stale.runs[0].frames[1];
+    const next = stale.runs[0].frames[2];
+    prior.consumer_ns = String(BigInt(next.submitted_ns) - 1n);
+    next.consumer_ns = prior.consumer_ns;
+    writeFileSync(path, JSON.stringify(stale));
+    const rejected = call(path);
+    assert.equal(rejected.status, 1);
+    assert.equal(rejected.stdout, '');
+    assert.match(rejected.stderr, /run 0 frame 2 invalid stage order: submitted_ns → consumer_ns/);
     truncateSync(path, 16 * 1024 * 1024 + 1);
     assert.match(call(path).stderr, /at most 16 MiB/);
     writeFileSync(path, Buffer.from([0xff, 0xfe]));

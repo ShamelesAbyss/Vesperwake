@@ -39,6 +39,9 @@ jobs:
           input=app/build/outputs/apk/release/app-release-unsigned.apk
           python3 tools/verify_cinematic_apk.py "$input"
           mkdir -p evidence
+          python3 tools/check_eidolith_lab_isolation.py "$build_tools/aapt" "$input" \
+            | tee evidence/unsigned-apk-lab-isolation.txt
+          sha256sum "$input" > evidence/unsigned-apk-sha256.txt
           keytool -genkeypair -alias qualification -keystore "$RUNNER_TEMP/device-test.p12" \
             -storetype PKCS12 -storepass test-credentials-only -keypass test-credentials-only \
             -dname 'CN=Vesperwake CI only' -keyalg RSA -keysize 2048 -validity 2

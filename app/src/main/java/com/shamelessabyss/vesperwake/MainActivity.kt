@@ -25,7 +25,14 @@ import kotlin.math.*
 data class DrawnBell(val tick:Long,val trial:BellView,val x:Float,val y:Float)
 data class DrawnPrisma(val tick:Long,val x:Double,val y:Double,val moss:Int,val earth:Int,val stone:Int,val lumen:Int,
     val grounded:Boolean,val terrainBatches:Int,val cacheBytes:Long,val terrainEpoch:Long,val miningProgress:Float,
-    val mineMode:Boolean,val contextual:Boolean)
+    val mineMode:Boolean,val contextual:Boolean,
+    val canvasRaster:(() -> DrawnCanvasRaster)?=null)
+
+/** Debug observer payload; copies are created only when an opted-in test reads them. */
+data class DrawnCanvasRaster(val left:Int,val top:Int,val cols:Int,val rows:Int,val tiles:IntArray,val ore:ByteArray)
+internal class PrismaCanvasProof : AtomicReference<DrawnPrisma>() {
+    @Volatile var captureArmed = true
+}
 
 private data class TrailSurveyView(
     val pins:List<Trailmark>,val focused:Int?,val route:TrailRoute?,val bearing:TrailmarkBearing?=null, val arrival:Trailmark?=null,
@@ -1352,6 +1359,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val edits = ArrayBlockingQueue<Edit>(24)
     private val campRequests=ArrayBlockingQueue<CampRequest>(4)
     private val stepLease=SwitchbackPreviewLease()
+    private val switchbackWorkerScope=::stepScope
     private val stepPainter=SwitchbackTargetPainter()
     private var lastStepCommit:SwitchbackCommit?=null // World lane; only reported by the debug observer.
     private var drawnStep:SwitchbackPreviewLease.Drawn?=null
@@ -1482,6 +1490,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             viewportGate=ViewportPlayGate(playable,old.revision+1)
             if(!playable) recipes.clear()
         }
+        eidolithFieldChunks?.revoke()
         if(!playable) {
             resetControl()
             echoRequest.set(0)
@@ -1502,6 +1511,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             if(old.open==open) return
             menuGate=MenuGate(open,old.revision+1)
         }
+        eidolithFieldChunks?.revoke()
         if(open) resetControl()
     }
     private var savedAt = 0L
@@ -1623,6 +1633,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val bellPainter=BellBelowPainter()
     private val strataWindow=StrataWindow()
     private val strataPainter=CaveStrataPainter()
+    private val genesisWorldPreview=BuildConfig.DEBUG && context.packageName=="com.shamelessabyss.vesperwake.preview.genesis"
+    private val cavernCurtain=if (genesisWorldPreview) CavernCurtainPainter() else null
     private var reactionUntil=0L
     private var saveNotice: String? = null
     private var mineNotice:String?=null
@@ -1638,11 +1650,15 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val form = Path()
     private var spriteAtlas: SpriteAtlas? = null
     private var terrainSprites: TerrainSpritePainter? = null
+    private val eidolithFieldChunks=if(BuildConfig.DEBUG &&
+        (context.packageName=="com.shamelessabyss.vesperwake.eidolithstratalab" ||
+            context.packageName=="com.shamelessabyss.vesperwake.preview.eidolith"))
+        EidolithFieldChunkFixture.bind(context.packageName,slot) else null
     private val terrainBuffer=PrismaTerrainBuffer()
     private val artwork = FieldArt()
     private val startupAtlas = SpriteAtlasWarmup.claim(context.applicationContext.assets) { atlas ->
         spriteAtlas = atlas
-        terrainSprites = TerrainSpritePainter(atlas)
+        terrainSprites = TerrainSpritePainter(atlas,gpuChunks=eidolithFieldChunks)
         artwork.bindSprites(atlas)
         invalidate()
     }
@@ -1914,6 +1930,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         postInvalidateOnAnimation()
     }
     fun pause() {
+        eidolithFieldChunks?.revoke()
         wildlifeLifecycle++
         revokeWispInput()
         synchronized(craftGate) { active=false; recipes.clear() }
@@ -1927,6 +1944,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         }
     }
     fun close() {
+        eidolithFieldChunks?.close()
         wildlifeLifecycle++
         clearSwitchback()
         heldBuildWorker?.invalidate()
@@ -1979,6 +1997,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         }
         val g = world ?: load().also {
             world=it
+            eidolithFieldChunks?.worldLoaded(it.seed)
             heldBuildWorker=HeldBuildWorker(it)
             hasFirstLightScaffold=it.seed==FirstLightRoute.SEED
         }
@@ -2177,7 +2196,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     announceForAccessibility("Glassback warning. Dodge or take cover.")
             }
             if(g.clockTicks>=reactionUntil) reaction=EncounterEvent.NONE
-            val treatedStep=stepLease.pendingRequest()?.let { request ->
+            val treatedStep=stepLease.pollWorker(g.clockTicks,switchbackWorkerScope)?.let { request ->
                 if(commitSwitchback(g,request)) changed=true
                 true
             } ?:false
@@ -2533,6 +2552,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     override fun onWindowFocusChanged(hasFocus:Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if(!hasFocus) {
+            eidolithFieldChunks?.revoke()
             wildlifeLifecycle++
             resetControl()
         } else reduceAmbientMotion=!android.animation.ValueAnimator.areAnimatorsEnabled()
@@ -2549,7 +2569,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val touch=mobile
         val remote=hardware
         val aiming=touch.aimActive||remote.aiming
-        return touch.copy(moveAxis=if(touch.moveAxis!=0.0) touch.moveAxis else remote.move,
+        return touch.withResolvedAxes(moveAxis=if(touch.moveAxis!=0.0) touch.moveAxis else remote.move,
             aimX=if(touch.aimActive) touch.aimX else remote.aimX,
             aimY=if(touch.aimActive) touch.aimY else remote.aimY,
             aimActive=aiming,
@@ -2801,7 +2821,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         if(w<=0 || h<=0) return
         val base=max(20f*scale,max(w/70f,h/50f))
         val unit=max(base*zoom,max(w/74f,h/58f))
-        area=Area(ceil(w/unit).toInt()+4,ceil(h/unit).toInt()+4,unit)
+        val next=Area(ceil(w/unit).toInt()+4,ceil(h/unit).toInt()+4,unit)
+        if(eidolithFieldChunks!=null && next!=area) eidolithFieldChunks.revoke()
+        area=next
     }
     fun updateDock(top:Int) {
         if(top==dockTop) return
@@ -2809,7 +2831,12 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         resizeTouchHud(width,height)
         invalidate()
     }
+    override fun onDetachedFromWindow() {
+        eidolithFieldChunks?.revoke()
+        super.onDetachedFromWindow()
+    }
     override fun onSizeChanged(w:Int,h:Int,oldw:Int,oldh:Int) {
+        eidolithFieldChunks?.revoke()
         resizeTouchHud(w,h)
         refreshArea(w,h); skyBiome=null
     }
@@ -2856,6 +2883,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         skyline.draw(c,width,height,if(p.biome==Biome.LANTERNFEN) BiomeSkyline.LANTERNFEN else BiomeSkyline.VITRIAL_STEPPE,cx,daylight.toFloat(),p.clockTicks,
             allowAtmosphericVeil=quality.tier==CosmeticTier.FULL && !reduceAmbientMotion && !controlProfile.reduceWeatherMotion)
         p.strata?.let { strataPainter.draw(c,it,mx+(p.left-cx).toFloat()*u,my-cy.toFloat()*u,u) }
+        if (cavernCurtain!=null && quality.tier==CosmeticTier.FULL) {
+            p.strata?.takeIf { it.first==p.left && it.columns==p.area.cols }?.let {
+                cavernCurtain.draw(c,p.cells,it,p.top,mx+(p.left-cx).toFloat()*u,my+(p.top-cy).toFloat()*u,u,p.biome)
+            }
+        }
         if(BuildConfig.DEBUG && caveProbeOrigin!=null) {
             val output=CaveFrameProbe.current()
             val layers=p.strata
@@ -2881,8 +2913,26 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val visibleStrata=p.strata?.takeIf { it.first==p.left && it.columns==p.area.cols }
         // Genesis is authoritative: camouflage hidden ore before atlas policy/cache work.
         val terrainCells=terrainBuffer.prepare(p.cells,p.oreAppearance)
-        terrainSprites?.draw(c,terrainCells,p.area.cols,p.area.rows,p.left,p.top,
-            mx+(p.left-cx).toFloat()*u,my+(p.top-cy).toFloat()*u,u,visibility=p.visibility)
+        val terrainOriginX=mx+(p.left-cx).toFloat()*u
+        val terrainOriginY=my+(p.top-cy).toFloat()*u
+        val scene=eidolithFieldChunks
+        if(scene==null) {
+            terrainSprites?.draw(c,terrainCells,p.area.cols,p.area.rows,p.left,p.top,
+                terrainOriginX,terrainOriginY,u,visibility=p.visibility)
+        } else {
+            scene.beginDraw(c.isHardwareAccelerated && active && viewportPlaying && hasWindowFocus() &&
+                isShown && !menuGate.open && p.wildlifeMenu==menuGate.revision &&
+                p.wildlifeViewport==viewportGate.revision && p.wildlifeLifecycle==wildlifeLifecycle && p.area==area,
+                p.left,p.top,p.area.cols,p.area.rows,p.cells,p.oreAppearance,p.visibility,terrainOriginX,terrainOriginY,u,width,height)
+            try {
+                terrainSprites?.let { painter ->
+                    painter.draw(c,terrainCells,p.area.cols,p.area.rows,p.left,p.top,
+                        terrainOriginX,terrainOriginY,u,visibility=p.visibility)
+                    scene.recordTerrainDraw(painter.visibleGpuChunkDraws,painter.gpuChunkDraws,
+                        painter.bitmapDraws,painter.frameCacheHits)
+                }
+            } finally { scene.endDraw() }
+        }
         val motionContextCurrent=active && viewportPlaying && hasWindowFocus() && !menuGate.open &&
             p.wildlifeMenu==menuGate.revision && p.wildlifeViewport==viewportGate.revision &&
             p.wildlifeLifecycle==wildlifeLifecycle
@@ -3038,6 +3088,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     burst.x*31 xor burst.y)
             }
         }
+        val previewAmbient = genesisWorldPreview && canAnimateField && quality.tier==CosmeticTier.FULL
         for (animal in p.animals) {
             val animateAnimal=canAnimateField &&
                 (animal.species==Species.MOSSKIPPER || animal.species==Species.GLASSBACK)
@@ -3048,17 +3099,21 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             val x=mx+(position+.5-cx).toFloat()*u
             val y=my+(animal.ground-cy).toFloat()*u
             if(x < -u || x > width+u || y < -u || y > height+u) continue
+            val moving=position!=animal.x.toDouble() || gait!=0f
             if(animal.species==Species.MOSSKIPPER) {
                 val left=if(position!=animal.x.toDouble()) position>animal.x else
                     animal.intent==Intent.FLEE && animal.x+.5<p.x
-                mosskipperPainter.draw(c,x,y,u,left,gait)
+                val leaf=if (previewAmbient) PreviewCreatureAmbient.leafDegrees(animal,p.clockTicks,t.toFloat(),moving,true) else 0f
+                mosskipperPainter.draw(c,x,y,u,left,gait,leaf)
             } else {
                 val admitted=if(motionContextCurrent) p.warning else null
                 val warned=GlassbackTelegraph.warningVisible(animal.intent==Intent.WARN,admitted,animal.id,p.clockTicks)
                 val crest=GlassbackTelegraph.extension(admitted,animal.id,p.clockTicks,t,canAnimateField)
                 val facingLeft=if(position!=animal.x.toDouble()) position>animal.x
                     else animal.intent==Intent.WARN && animal.x+.5>p.x
-                glassbackPainter.draw(c,x,y,u,warned,crest,gait,facingLeft)
+                val lift=if (previewAmbient && !warned)
+                    PreviewCreatureAmbient.mantleLiftTiles(animal,p.clockTicks,t.toFloat(),moving,true) else 0f
+                glassbackPainter.draw(c,x,y,u,warned,crest,gait,facingLeft,lift)
             }
         }
         if(p.x != p.x0) playerFacesLeft=p.x<p.x0
@@ -3340,7 +3395,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             val proof=getTag(R.id.vesper_prisma_proof) as? AtomicReference<DrawnPrisma>
             proof?.set(DrawnPrisma(p.clockTicks,p.x,p.y,p.moss,p.earth,p.stone,p.lumen,p.grounded,
                 terrainSprites?.bitmapDraws ?: 0,terrainSprites?.cachedBytes ?: 0L,p.rasterEpoch,p.progress,
-                p.guideMode==Tile.AIR,armedCamp!=null || stepLease.isEngaged()))
+                p.guideMode==Tile.AIR,armedCamp!=null || stepLease.isEngaged(),
+                if(proof is PrismaCanvasProof && proof.captureArmed && active && isAttachedToWindow && isShown && hasWindowFocus()) {
+                    // Capture the exact immutable frame drawn above, not the advancing worker's latest frame.
+                    { DrawnCanvasRaster(p.left,p.top,p.area.cols,p.area.rows,p.cells.copyOf(),p.oreAppearance.copyOf()) }
+                } else null))
         }
         renderedInputProof?.let { s ->
             s[0]=p.area.unit.toDouble(); s[1]=p.look.x.toDouble(); s[2]=p.look.y.toDouble()

@@ -199,3 +199,78 @@ tasks.register<JavaExec>("checkEidolithViewportWorkerSequence") {
     mainClass.set("com.shamelessabyss.vesperwake.core.EidolithViewportWorkerSequenceCheckKt")
 }
 tasks.check { dependsOn("checkEidolithViewportAdmission", "checkEidolithViewportWorkerSequence") }
+
+tasks.register<JavaExec>("checkSkylineRidgeProfile") {
+    dependsOn(tasks.testClasses)
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass.set("com.shamelessabyss.vesperwake.core.SkylineRidgeProfileChecksKt")
+}
+tasks.check { dependsOn("checkSkylineRidgeProfile") }
+
+tasks.register<JavaExec>("checkCavernCurtain") {
+    dependsOn(tasks.testClasses)
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass.set("com.shamelessabyss.vesperwake.core.CavernCurtainChecksKt")
+}
+tasks.check { dependsOn("checkCavernCurtain") }
+
+tasks.register<JavaExec>("checkPreviewCreatureAmbient") {
+    dependsOn(tasks.testClasses)
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass.set("com.shamelessabyss.vesperwake.core.PreviewCreatureAmbientChecksKt")
+}
+tasks.check { dependsOn("checkPreviewCreatureAmbient") }
+
+tasks.register<JavaExec>("checkEidolithChunkAdmission") {
+    dependsOn(tasks.testClasses)
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass.set("com.shamelessabyss.vesperwake.core.EidolithChunkAdmissionCheckKt")
+}
+tasks.check { dependsOn("checkEidolithChunkAdmission") }
+tasks.register<JavaExec>("checkEidolithChunkOccupancy") {
+    dependsOn(tasks.testClasses)
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass.set("com.shamelessabyss.vesperwake.core.EidolithChunkOccupancyCheckKt")
+}
+tasks.check { dependsOn("checkEidolithChunkOccupancy") }
+
+tasks.register<JavaExec>("benchmarkEidolithChunkPrescan") {
+    dependsOn(tasks.testClasses)
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass.set("com.shamelessabyss.vesperwake.core.EidolithChunkPrescanBenchKt")
+}
+
+tasks.register<JavaExec>("checkEidolithChunkDelta") {
+    dependsOn(tasks.testClasses)
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass.set("com.shamelessabyss.vesperwake.core.EidolithChunkDeltaChecksKt")
+}
+tasks.check { dependsOn("checkEidolithChunkDelta") }
+
+tasks.register<JavaExec>("checkEidolithChunkRenderHandoff") {
+    dependsOn(tasks.testClasses)
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass.set("com.shamelessabyss.vesperwake.core.EidolithChunkRenderHandoffChecksKt")
+}
+tasks.check { dependsOn("checkEidolithChunkRenderHandoff") }
+
+tasks.register<JavaExec>("checkEidolithChunkScreenCrop") {
+    dependsOn(tasks.testClasses)
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass.set("com.shamelessabyss.vesperwake.core.EidolithChunkScreenCropChecksKt")
+}
+tasks.check { dependsOn("checkEidolithChunkScreenCrop") }
+
+tasks.register<JavaExec>("checkEidolithLatestChunkPlan") {
+    dependsOn(tasks.testClasses)
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass.set("com.shamelessabyss.vesperwake.core.EidolithLatestChunkPlanChecksKt")
+}
+tasks.check { dependsOn("checkEidolithLatestChunkPlan") }
+
+tasks.register<JavaExec>("checkEidolithCutoverSaveNeutrality") {
+    dependsOn(tasks.testClasses)
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass.set("com.shamelessabyss.vesperwake.core.EidolithCutoverSaveNeutralityCheckKt")
+}
+tasks.check { dependsOn("checkEidolithCutoverSaveNeutrality") }

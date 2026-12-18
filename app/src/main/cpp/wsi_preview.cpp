@@ -14,6 +14,17 @@
 #include <memory>
 #include <stdexcept>
 
+#if defined(VESPER_EIDOLITH_AHB_WITNESS) && VESPER_EIDOLITH_AHB_WITNESS
+#include <android/hardware_buffer_jni.h>
+#include "eidolith_ahb_admission.hpp"
+#include "eidolith_ahb_device_support.hpp"
+#include "eidolith_ahb_witness.hpp"
+#endif
+
+#if defined(VESPER_EIDOLITH_WSI_IDENTITY) && VESPER_EIDOLITH_WSI_IDENTITY
+#include "eidolith_wsi_identity.hpp"
+#endif
+
 namespace {
 void check(VkResult status, const char* operation) {
     if (status == VK_SUCCESS) return;
@@ -26,6 +37,8 @@ struct Preview {
     VkInstance instance{};
     VkSurfaceKHR surface{};
     VkDevice device{};
+    VkPhysicalDevice physical{};
+    VkFormat swapFormat=VK_FORMAT_UNDEFINED;
     VkSwapchainKHR swap{};
     VkCommandPool pool{};
     VkFence acquire{}, rendered{};
@@ -34,10 +47,16 @@ struct Preview {
     std::array<VkImage, 16> images{};
     std::array<VkSemaphore, 16> handoff{};
     uint32_t imageCount{};
+#if defined(VESPER_EIDOLITH_AHB_WITNESS) && VESPER_EIDOLITH_AHB_WITNESS
+    uint32_t graphicsFamily{};
+#endif
     VkCommandBuffer command{};
     bool hasAtlas{};
     bool acquirePending{}, submitted{};
     Atlas atlas;
+#if defined(VESPER_EIDOLITH_WSI_IDENTITY) && VESPER_EIDOLITH_WSI_IDENTITY
+    eidolith::strata::identity::Token timingIdentity{};
+#endif
     ~Preview() {
         // Worker-only. An external WSI acquire is not covered by vkDeviceWaitIdle.
         if (device) {
@@ -56,9 +75,55 @@ struct Preview {
         if (window) ANativeWindow_release(window);
     }
 };
-const char* initialize(Preview& p,const std::vector<uint32_t>* program) {
+#if defined(VESPER_EIDOLITH_WSI_IDENTITY) && VESPER_EIDOLITH_WSI_IDENTITY
+void captureTimingIdentity(Preview& p,VkPhysicalDevice physical,uint32_t family,VkSurfaceFormatKHR format) noexcept {
+    namespace identity = eidolith::strata::identity;
+    p.timingIdentity={};
+    if (!physical) return;
+    VkPhysicalDeviceProperties properties{};
+    vkGetPhysicalDeviceProperties(physical,&properties);
+    // This lab negotiates Vulkan 1.0, not properties2 / driver-properties.
+    // Retain the core vendor-encoded driverVersion, leave implementation ID zero.
+    identity::Token observed{};
+    if (identity::encode(identity::selected(properties,nullptr,family,format,p.extent),observed))
+        p.timingIdentity=observed;
+}
+#endif
+
+#if defined(VESPER_EIDOLITH_AHB_WITNESS) && VESPER_EIDOLITH_AHB_WITNESS
+eidolith::ahb::Admission androidWitnessAdmission;
+
+
+#endif
+
+const char* initialize(Preview& p,const std::vector<uint32_t>* program, bool computeRequired=false,
+                        [[maybe_unused]] bool bindTimingIdentity=false,
+                        [[maybe_unused]] bool* androidBufferUnsupported=nullptr) {
+#if defined(VESPER_EIDOLITH_FIELD_TERRAIN) && VESPER_EIDOLITH_FIELD_TERRAIN
+    // A Field-enabled lab APK owns a single headless device. Its fallback
+    // is the existing Canvas gameplay renderer, not another Vulkan runtime.
+    return "Unavailable: WSI disabled in the isolated Field terrain mode";
+#endif
+#if defined(VESPER_EIDOLITH_AHB_WITNESS) && VESPER_EIDOLITH_AHB_WITNESS
+    const bool requireAndroidBuffer = androidBufferUnsupported != nullptr;
+    if (!androidWitnessAdmission.mayInitialize(requireAndroidBuffer))
+        return "Unavailable: Android Vulkan witness active or quarantined";
+    if (requireAndroidBuffer) *androidBufferUnsupported = false;
+#endif
     VkApplicationInfo app{VK_STRUCTURE_TYPE_APPLICATION_INFO};
     app.pApplicationName = "Vesperwake WSI preview"; app.apiVersion = VK_API_VERSION_1_0;
+#if defined(VESPER_EIDOLITH_AHB_WITNESS) && VESPER_EIDOLITH_AHB_WITNESS
+    if (requireAndroidBuffer) {
+        const auto support = eidolith::ahb::androidBufferLoader();
+        if (support == eidolith::ahb::LoaderSupport::error)
+            return "Unavailable: Vulkan loader version probe failed";
+        if (support == eidolith::ahb::LoaderSupport::absent) {
+            *androidBufferUnsupported = true;
+            return "Unavailable: Android buffer qualification requires Vulkan 1.1";
+        }
+        app.apiVersion = VK_API_VERSION_1_1;
+    }
+#endif
     const char* extensions[] = { VK_KHR_SURFACE_EXTENSION_NAME, VK_KHR_ANDROID_SURFACE_EXTENSION_NAME };
     VkInstanceCreateInfo inst{VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO};
     inst.enabledExtensionCount = 2; inst.ppEnabledExtensionNames = extensions; inst.pApplicationInfo = &app;
@@ -72,7 +137,16 @@ const char* initialize(Preview& p,const std::vector<uint32_t>* program) {
     check(vkEnumeratePhysicalDevices(p.instance, &count, devices.data()), "Bounded device list");
     VkPhysicalDevice physical{};
     uint32_t family = 0;
+#if defined(VESPER_EIDOLITH_AHB_WITNESS) && VESPER_EIDOLITH_AHB_WITNESS
+    bool hadOrdinaryPresentQueue = false;
+    bool hadPresentProbeError = false;
+    bool hadAndroidExtensionsProbeError = false;
+#endif
     for (uint32_t i = 0; i < count && !physical; ++i) {
+#if defined(VESPER_EIDOLITH_AHB_WITNESS) && VESPER_EIDOLITH_AHB_WITNESS
+                const auto extensions = requireAndroidBuffer ? eidolith::ahb::androidBufferExtensions(devices[i])
+                                                     : eidolith::ahb::AndroidBufferExtensions::supported;
+#endif
         std::array<VkQueueFamilyProperties, 64> queues{};
         uint32_t total = 0;
         vkGetPhysicalDeviceQueueFamilyProperties(devices[i], &total, nullptr);
@@ -80,14 +154,36 @@ const char* initialize(Preview& p,const std::vector<uint32_t>* program) {
         vkGetPhysicalDeviceQueueFamilyProperties(devices[i], &total, queues.data());
         for (uint32_t j = 0; j < total; ++j) {
             if (!queues[j].queueCount || !(queues[j].queueFlags & VK_QUEUE_GRAPHICS_BIT) ||
-                (program && !(queues[j].queueFlags & VK_QUEUE_COMPUTE_BIT))) continue;
+                ((program || computeRequired) && !(queues[j].queueFlags & VK_QUEUE_COMPUTE_BIT))) continue;
             VkBool32 supported = VK_FALSE;
-            if (vkGetPhysicalDeviceSurfaceSupportKHR(devices[i], j, p.surface, &supported) == VK_SUCCESS && supported) {
+            const auto probe = vkGetPhysicalDeviceSurfaceSupportKHR(devices[i], j, p.surface, &supported);
+#if defined(VESPER_EIDOLITH_AHB_WITNESS) && VESPER_EIDOLITH_AHB_WITNESS
+            hadPresentProbeError |= probe != VK_SUCCESS;
+            if (probe == VK_SUCCESS && supported) {
+                hadOrdinaryPresentQueue = true;
+                hadAndroidExtensionsProbeError |= extensions == eidolith::ahb::AndroidBufferExtensions::error;
+                if (extensions != eidolith::ahb::AndroidBufferExtensions::supported) continue;
+            }
+#endif
+            if (probe == VK_SUCCESS && supported) {
                 physical = devices[i]; family = j; break;
             }
         }
     }
-    if (!physical) return "Unavailable: no graphics/present queue";
+    if (!physical) {
+#if defined(VESPER_EIDOLITH_AHB_WITNESS) && VESPER_EIDOLITH_AHB_WITNESS
+        if (requireAndroidBuffer && hadOrdinaryPresentQueue &&
+            !hadPresentProbeError && !hadAndroidExtensionsProbeError) {
+            *androidBufferUnsupported = true;
+            return "Unavailable: no presenting Vulkan 1.1 queue with Android buffer extensions";
+        }
+#endif
+        return "Unavailable: no graphics/present queue";
+    }
+    p.physical=physical;
+#if defined(VESPER_EIDOLITH_AHB_WITNESS) && VESPER_EIDOLITH_AHB_WITNESS
+    p.graphicsFamily = family;
+#endif
     VkSurfaceCapabilitiesKHR caps{};
     check(vkGetPhysicalDeviceSurfaceCapabilitiesKHR(physical, p.surface, &caps), "Surface capabilities");
     if (!(caps.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_DST_BIT)) return "Unavailable: swapchain transfer destination";
@@ -104,6 +200,7 @@ const char* initialize(Preview& p,const std::vector<uint32_t>* program) {
         }
     }
     if (format.format == VK_FORMAT_UNDEFINED) return "Unavailable: expected surface format";
+    p.swapFormat=format.format;
     VkExtent2D& extent = p.extent;
     extent = caps.currentExtent;
     if (extent.width == UINT32_MAX) {
@@ -126,12 +223,19 @@ const char* initialize(Preview& p,const std::vector<uint32_t>* program) {
     const char* wsi = VK_KHR_SWAPCHAIN_EXTENSION_NAME;
     VkDeviceCreateInfo init{VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO};
     init.queueCreateInfoCount = 1; init.pQueueCreateInfos = &queue; init.enabledExtensionCount = 1; init.ppEnabledExtensionNames = &wsi;
+#if defined(VESPER_EIDOLITH_AHB_WITNESS) && VESPER_EIDOLITH_AHB_WITNESS
+    const char* ahbExtensions[] = {wsi, VK_ANDROID_EXTERNAL_MEMORY_ANDROID_HARDWARE_BUFFER_EXTENSION_NAME,
+                                  VK_EXT_QUEUE_FAMILY_FOREIGN_EXTENSION_NAME};
+    if (requireAndroidBuffer) {
+        init.enabledExtensionCount = 3;
+        init.ppEnabledExtensionNames = ahbExtensions;
+    }
+    if (!androidWitnessAdmission.mayInitialize(requireAndroidBuffer))
+        return "Unavailable: Vulkan lab unavailable before device creation";
+#endif
     check(vkCreateDevice(physical, &init, nullptr, &p.device), "Swapchain device");
     vkGetDeviceQueue(p.device, family, 0, &p.queue);
 
-    if(program && !p.atlas.setup(physical,p.device,format.format,*program,check))
-        return "Unavailable: storage atlas, blit features, or coherent readback";
-    p.hasAtlas = program != nullptr;
     VkSwapchainCreateInfoKHR swap{VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR};
     swap.surface = p.surface; swap.minImageCount = std::max(caps.minImageCount, 2u);
     if (caps.maxImageCount) swap.minImageCount = std::min(swap.minImageCount, caps.maxImageCount);
@@ -158,6 +262,13 @@ const char* initialize(Preview& p,const std::vector<uint32_t>* program) {
     VkCommandBufferAllocateInfo buffer{VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO};
     buffer.commandPool = p.pool; buffer.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY; buffer.commandBufferCount = 1;
     check(vkAllocateCommandBuffers(p.device, &buffer, &p.command), "Command buffer");
+    // Prepare the atlas only after this replacement surface admits a swapchain.
+    if(program && !p.atlas.setup(physical,p.device,format.format,*program,check))
+        return "Unavailable: storage atlas, blit features, or coherent readback";
+    p.hasAtlas = program != nullptr;
+#if defined(VESPER_EIDOLITH_WSI_IDENTITY) && VESPER_EIDOLITH_WSI_IDENTITY
+    if (bindTimingIdentity) captureTimingIdentity(p,physical,family,format);
+#endif
     return nullptr;
 }
 
@@ -363,7 +474,7 @@ Java_com_shamelessabyss_vesperwake_eidolith_EidolithStrataPresentation_nativeOpe
         session->window = ANativeWindow_fromSurface(env,surface);
         if (env->ExceptionCheck()) return nullptr;
         if (!session->window) return env->NewStringUTF("Unavailable: missing atlas window");
-        if (const auto failure = initialize(*session,&words)) return env->NewStringUTF(failure);
+        if (const auto failure = initialize(*session,&words,false,true)) return env->NewStringUTF(failure);
         // A JNI allocation failure must not leave a session installed.
         auto reply = env->NewStringUTF(sessionReady);
         if (reply) strataSession = std::move(session);
@@ -436,8 +547,130 @@ Java_com_shamelessabyss_vesperwake_eidolith_EidolithStrataPresentation_nativePre
     }
 }
 
+#if defined(VESPER_EIDOLITH_WSI_IDENTITY) && VESPER_EIDOLITH_WSI_IDENTITY
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_shamelessabyss_vesperwake_eidolith_EidolithStrataPresentation_nativeSessionIdentity(
+    JNIEnv* env,jclass) {
+    if (!strataSession || !strataSession->timingIdentity.front()) return nullptr;
+    return env->NewStringUTF(strataSession->timingIdentity.data()); // ASCII copy, no handle.
+}
+#endif
+
 extern "C" JNIEXPORT void JNICALL
 Java_com_shamelessabyss_vesperwake_eidolith_EidolithStrataPresentation_nativeCloseSession(
     JNIEnv*,jclass) {
     strataSession.reset();
 }
+
+#if defined(VESPER_EIDOLITH_WIDE_PROOF) && VESPER_EIDOLITH_WIDE_PROOF
+#include "eidolith_wide_viewport_wsi.hpp"
+#endif
+
+#if defined(VESPER_EIDOLITH_AHB_WITNESS) && VESPER_EIDOLITH_AHB_WITNESS
+namespace {
+struct AndroidWitnessCall {
+    std::unique_ptr<Preview> preview;
+    std::unique_ptr<eidolith::ahb::Witness> witness;
+    eidolith::ahb::Buffer published;
+    bool delivered{};
+};
+// One process-wide test. A timed-out driver may retain exactly one resource
+// chain until disposable instrumentation process death, never block teardown.
+thread_local AndroidWitnessCall* androidWitnessCall{};
+struct ReleaseAdmission {
+    bool assigned{};
+    ~ReleaseAdmission() { if (!assigned) (void)androidWitnessAdmission.retire(true, true); }
+};
+}
+namespace {
+jint beginAndroidWitness(JNIEnv* env,jobject surface,const std::uint8_t* bank=nullptr,
+                         const std::int32_t* descriptors=nullptr) {
+    if (!surface || !androidWitnessAdmission.claim()) return -1;
+    ReleaseAdmission admission;
+    try {
+        auto call = std::make_unique<AndroidWitnessCall>();
+        call->preview = std::make_unique<Preview>();
+        auto& p = *call->preview;
+        p.window = ANativeWindow_fromSurface(env, surface);
+        if (env->ExceptionCheck() || !p.window) return -1;
+        // Disabled in every normal build. The fallback still calls the original
+        // 1.0 preview path on the same valid window in the test worker.
+        bool bufferUnsupported = false;
+        const char* initFailure{};
+        try {
+            initFailure = initialize(p, nullptr, false, false, &bufferUnsupported);
+        } catch (...) {
+            return -2;
+        }
+        if (initFailure) return bufferUnsupported ? 0 : -2;
+        const eidolith::ahb::Context context{p.instance,p.physical,p.device,p.queue,p.graphicsFamily,true,true,true};
+        call->witness = std::make_unique<eidolith::ahb::Witness>(context);
+        const auto result = bank ? call->witness->startTerrain(bank, eidolith::chunk_copy::atlasBytes,
+                    descriptors, eidolith::chunk_copy::slotCount) : call->witness->start(9, 7);
+        if (result == eidolith::ahb::Result::unsupported) return 0;
+        if (result == eidolith::ahb::Result::invalidInput) return -3;
+        if (result != eidolith::ahb::Result::pending) return -1;
+        androidWitnessCall = call.release();
+        admission.assigned = true;
+        return 1;
+    } catch (...) { return -1; }
+}
+
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_com_shamelessabyss_vesperwake_eidolith_EidolithAhbBridge_nativeBegin(JNIEnv* env,jclass,jobject surface) {
+    return beginAndroidWitness(env, surface);
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_com_shamelessabyss_vesperwake_eidolith_EidolithAhbBridge_nativeBeginTerrain(
+        JNIEnv* env,jclass,jobject surface,jobject pixels,jintArray descriptors) {
+    using namespace eidolith::chunk_copy;
+    if (!surface || !pixels || !descriptors || env->GetArrayLength(descriptors) != static_cast<jsize>(slotCount) ||
+        env->GetDirectBufferCapacity(pixels) != static_cast<jlong>(atlasBytes)) return -3;
+    const auto* bytes = static_cast<const std::uint8_t*>(env->GetDirectBufferAddress(pixels));
+    if (!bytes || env->ExceptionCheck()) return -3;
+    std::array<jint, slotCount> inbound{};
+    env->GetIntArrayRegion(descriptors, 0, static_cast<jsize>(inbound.size()), inbound.data());
+    if (env->ExceptionCheck()) return -3;
+    std::array<std::int32_t, slotCount> ids{};
+    for (std::size_t i = 0; i < ids.size(); ++i) ids[i] = inbound[i];
+    Plan checked;
+    if (!plan(ids.data(), ids.size(), atlasWidth, atlasHeight, chunkSide, chunkSide, checked)) return -3;
+    return beginAndroidWitness(env, surface, bytes, ids.data());
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_com_shamelessabyss_vesperwake_eidolith_EidolithAhbBridge_nativePoll(JNIEnv*,jclass) {
+    if (!androidWitnessCall) return -1;
+    if (androidWitnessCall->published) return 1;
+    const auto result = androidWitnessCall->witness->tryPublish(androidWitnessCall->published);
+    if (result == eidolith::ahb::Result::pending) return 0;
+    return result == eidolith::ahb::Result::ready ? 1 : -1;
+}
+
+extern "C" JNIEXPORT jobject JNICALL
+Java_com_shamelessabyss_vesperwake_eidolith_EidolithAhbBridge_nativeTake(JNIEnv* env,jclass) {
+    if (!androidWitnessCall || !androidWitnessCall->published || androidWitnessCall->delivered) return nullptr;
+    androidWitnessCall->delivered = true;
+    // Android creates a Java wrapper with its own native ref; close it in test.
+    return AHardwareBuffer_toHardwareBuffer(env, androidWitnessCall->published.get());
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_shamelessabyss_vesperwake_eidolith_EidolithAhbBridge_nativeEnd(JNIEnv*,jclass) {
+    auto* call = androidWitnessCall;
+    androidWitnessCall = nullptr;
+    if (!call) return androidWitnessAdmission.retire(false, true) ? JNI_TRUE : JNI_FALSE;
+    // A still in-flight image cannot legally be destroyed. Do not block the
+    // worker or offer new Vulkan work after failure; the isolated lab process
+    // retains at most this one chain until it terminates.
+    if (!call->witness->safeToClose()) {
+        (void)androidWitnessAdmission.retire(true, false);
+        return JNI_FALSE;
+    }
+    delete call;
+    return androidWitnessAdmission.retire(true, true) ? JNI_TRUE : JNI_FALSE;
+}
+#endif

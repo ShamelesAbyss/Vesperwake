@@ -21,3 +21,31 @@ if timeout 15s "$work/viewport-vk" "$work/viewport.spv" "$work/case-0.words" "$w
   exit 1
 fi
 grep -Fq 'Viewport differs at' "$work/negative.log"
+
+# Host-only boundary proof: maximum raster and scene extent, alternate
+# signed world boundaries, minimum/maximum zoom, and clipped batches.
+kinds=(full subpixel zoom)
+batches=(25 16 1)
+for index in "${!kinds[@]}"; do
+  kind="${kinds[$index]}"
+  next=$(((index + 1) % ${#kinds[@]}))
+  other="${kinds[$next]}"
+  words="$work/capacity-$kind.words"
+  oracle="$work/capacity-$kind.rgba"
+  timeout 15s "$work/viewport-vk" "$work/viewport.spv" "$words" "$oracle" |
+    grep -Fx "EIDOLITH_VIEWPORT_GPU_PASS: 192x128; ${batches[$index]} disjoint chunk batches; 24576 pixels"
+
+  if timeout 15s "$work/viewport-vk" "$work/viewport.spv" "$words" "$work/capacity-$other.rgba" >"$work/capacity-swap.log" 2>&1; then
+    echo "Invalid oracle accepted for $kind" >&2; exit 1
+  fi
+  grep -Fq 'Viewport differs at' "$work/capacity-swap.log"
+
+  # The first little-endian word is raster width. 193 is one above the cap.
+  cp "$words" "$work/capacity-invalid.words"
+  printf '\301\000\000\000' | dd of="$work/capacity-invalid.words" conv=notrunc status=none
+  if timeout 15s "$work/viewport-vk" "$work/viewport.spv" "$work/capacity-invalid.words" "$oracle" >"$work/capacity-bounds.log" 2>&1; then
+    echo "Oversized viewport accepted for $kind" >&2; exit 1
+  fi
+  grep -Fq 'Invalid viewport bounds' "$work/capacity-bounds.log"
+done
+echo 'EIDOLITH_VIEWPORT_GPU_CAPACITY_PASS: 3 exact 192x128 oracles; swapped rasters and width 193 rejected in every case'

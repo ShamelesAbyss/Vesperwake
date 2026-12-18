@@ -20,5 +20,41 @@ fun main() {
             cases++
         }
     }
+    checkLiveBackendAdmission()
     println("EIDOLITH_ANDROID_BACKEND_PASS: $cases cases; Canvas remains active; native labs fail closed")
+}
+
+private fun checkLiveBackendAdmission() {
+    for (flags in 0..7) {
+        val gate = EidolithLiveBackendAdmission(flags and 1 != 0, flags and 2 != 0, flags and 4 != 0)
+        check(!gate.canUse(null, true))
+        val ticket = gate.begin(true)
+        check((ticket != null) == (flags == 7))
+        check(!gate.canUse(ticket, true)) // an attempted driver init is not proof
+    }
+    val admission = EidolithLiveBackendAdmission(true, true, true)
+    check(admission.begin(false) == null)
+    val first = checkNotNull(admission.begin(true))
+    check(admission.begin(true) == null)
+    check(!admission.complete(first, EidolithLiveBackendAdmission.InitResult.UNAVAILABLE))
+    check(!admission.canUse(first, true) && admission.begin(true) == null)
+    admission.surfaceChanged()
+    val late = checkNotNull(admission.begin(true))
+    admission.surfaceChanged()
+    val current = checkNotNull(admission.begin(true))
+    check(!admission.complete(late, EidolithLiveBackendAdmission.InitResult.EXACT_INTEROP_WITNESS))
+    check(admission.complete(current, EidolithLiveBackendAdmission.InitResult.EXACT_INTEROP_WITNESS))
+    check(!admission.complete(current, EidolithLiveBackendAdmission.InitResult.EXACT_INTEROP_WITNESS))
+    check(admission.canUse(current, true) && !admission.canUse(current, false))
+    check(!admission.canUse(late, true))
+    admission.revoke(late)
+    check(admission.canUse(current, true))
+    admission.revoke(current)
+    check(!admission.canUse(current, true) && admission.begin(true) == null)
+    admission.surfaceChanged()
+    val pendingFailure = checkNotNull(admission.begin(true))
+    admission.revoke(pendingFailure)
+    check(!admission.complete(pendingFailure, EidolithLiveBackendAdmission.InitResult.EXACT_INTEROP_WITNESS))
+    check(!admission.canUse(pendingFailure, true))
+    println("EIDOLITH_LIVE_BACKEND_ADMISSION_PASS")
 }

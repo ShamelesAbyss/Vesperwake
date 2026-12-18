@@ -40,3 +40,34 @@ internal fun checkGenesisSaveCompatibility() {
     }
     println("GENESIS_SAVE_COMPATIBILITY_PASS: 3 frozen v0.0.1 worlds, exact mining/craft/movement replay and save bytes")
 }
+
+/** Signed packed-key order is part of existing canonical VSPR bytes. */
+internal fun checkCanonicalSaveJournalOrdering() {
+    val world = Sandbox.begin(8L)
+    val empty = world.encode()
+    // This is the original tree ordering: signed X first, unsigned Y within X.
+    val rows = java.util.TreeMap<Long, Tile>()
+    for (x in -128..127) for (y in (-96..-81) + (32..47)) {
+        val key = (x.toLong() shl 32) or (y.toLong() and 0xffffffffL)
+        rows[key] = if (world.tile(x, y) == Tile.AIR) Tile.STONE else Tile.AIR
+    }
+    check(rows.size == Sandbox.MAX_EDITS)
+    fun serialize(entries: Iterable<Map.Entry<Long, Tile>>, count: Int): ByteArray {
+        val bytes = ByteArray(empty.size + 9 * count)
+        val b = java.nio.ByteBuffer.wrap(bytes)
+        b.put(empty, 0, 57).putInt(count)
+        for ((key, value) in entries) {
+            b.putInt((key shr 32).toInt()).putInt(key.toInt()).put(value.ordinal.toByte())
+        }
+        b.put(empty, 61, 9)
+        val crc = java.util.zip.CRC32().apply { update(bytes, 0, b.position()) }
+        return b.putInt(crc.value.toInt()).array()
+    }
+    for (slice in listOf(emptyList(), rows.entries.take(1), rows.entries.toList())) {
+        val canonical = serialize(slice, slice.size)
+        val reversed = serialize(slice.asReversed(), slice.size)
+        check(Sandbox.decode(reversed).encode().contentEquals(canonical))
+        check(Sandbox.decode(canonical).encode().contentEquals(canonical))
+    }
+    println("SAVE_JOURNAL_BYTE_PARITY_PASS: empty, single and 8192 mixed-coordinate edits")
+}

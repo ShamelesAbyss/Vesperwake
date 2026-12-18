@@ -190,3 +190,97 @@ fn emit_world_proofs() {
         last = pixels;
     }
 }
+
+#[test]
+fn emit_camera_capacity_proof() {
+    use eidolith::frame::{FrameInput, MAX_AXIS, MAX_CELLS, Viewport};
+    let mut tiles = Vec::with_capacity(MAX_CELLS);
+    let mut ore = Vec::with_capacity(MAX_CELLS);
+    for i in 0..MAX_CELLS {
+        let col = i % usize::from(MAX_AXIS);
+        let row = i / usize::from(MAX_AXIS);
+        let index = (col + 3 * row + (col ^ row) / 8) % 8;
+        let (tile, flag) = [
+            (0, 0),
+            (1, 0),
+            (2, 0),
+            (3, 0),
+            (5, 0),
+            (4, 0),
+            (4, 1),
+            (4, 2),
+        ][index];
+        tiles.push(tile);
+        ore.push(flag);
+    }
+    let mut builder = FrameBuilder::default();
+    for (name, x, y, pan_x, pan_y, zoom, count) in [
+        // 128x128 cells unaligned to 32-tile boundaries, exposing all 25 batches.
+        ("full", i32::MIN + 1, i32::MAX - 128, -0.75, -0.25, 1.0, 25),
+        // Many zero-pixel cells at the smallest admitted zoom; opposite signed edges.
+        (
+            "subpixel",
+            i32::MAX - 128,
+            i32::MIN + 1,
+            0.5,
+            0.75,
+            0.25,
+            16,
+        ),
+        // At max zoom, a fractional pan spans four independently clipped cells.
+        ("zoom", i32::MAX - 129, i32::MIN + 1, 0.625, 0.75, 256.0, 1),
+    ] {
+        let rect = Viewport {
+            left: x,
+            top: y,
+            width: MAX_AXIS,
+            height: MAX_AXIS,
+        };
+        let frame = builder
+            .prepare(FrameInput {
+                viewport: rect,
+                tiles: &tiles,
+                ore: &ore,
+            })
+            .unwrap();
+        let camera = Camera {
+            left: fixed(f64::from(x) + pan_x),
+            top: fixed(f64::from(y) + pan_y),
+            zoom: fixed(zoom) as u32,
+            width: 192,
+            height: 128,
+        };
+        let (words, batches) = input(frame, camera, false);
+        let pixels = scalar(frame, camera);
+        assert_eq!(frame.materials().len(), MAX_CELLS);
+        assert_eq!(batches, count, "{name}");
+        assert!(pixels.iter().any(|&p| p != 0), "{name}");
+        assert!(pixels.contains(&0), "{name}");
+        let absent = Camera {
+            left: fixed(if x < 0 {
+                f64::from(i32::MAX)
+            } else {
+                f64::from(i32::MIN)
+            }),
+            ..camera
+        };
+        assert!(plan(frame, absent).unwrap().is_empty(), "{name}");
+        assert!(plan(frame, Camera { width: 0, ..camera }).is_err());
+        assert!(
+            plan(
+                frame,
+                Camera {
+                    zoom: fixed(256.0) as u32 + 1,
+                    ..camera
+                }
+            )
+            .is_err()
+        );
+
+        if let Some(root) = env::var_os("EIDOLITH_GPU_FIXTURE_DIR") {
+            let root = Path::new(&root);
+            fs::write(root.join(format!("capacity-{name}.words")), bytes(&words)).unwrap();
+            fs::write(root.join(format!("capacity-{name}.rgba")), bytes(&pixels)).unwrap();
+        }
+    }
+}

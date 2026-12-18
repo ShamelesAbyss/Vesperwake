@@ -4,6 +4,8 @@ import kotlin.math.abs
 import kotlin.math.hypot
 
 fun checkMobileInput() {
+    checkResolvedTouchSnapshot()
+    checkOddViewportDockEdge()
     val input=MobileInput()
     input.configure(400.0,300.0,50.0)
     check(input.down(1,1.0,1.0) && input.down(3,399.0,1.0))
@@ -64,4 +66,53 @@ fun checkMobileInput() {
     check(abs((a.x-x)-.308)<1e-10 && abs((b.x-x)-.77)<1e-10 && c.x==x)
     check(Sandbox.decode(a.encode()).x==a.x)
     println("Mobile input: full-half floating roles, stable crossing, dead zones, explicit tool gating, pinch, reset and analog speed passed")
+}
+
+
+private fun checkOddViewportDockEdge() {
+    data class Geometry(val width: Int, val fieldHeight: Int, val dockTop: Int, val density: Float)
+    val cases = listOf(Geometry(455,630,379,2.625f), Geometry(1513,1485,1323,3.5f))
+    val profile = ControlProfile()
+    for (g in cases) {
+        val free = playTouchHeight(g.fieldHeight, g.dockTop, g.density)
+        check(free == g.dockTop)
+        val radius = minOf(profile.sizeDp * g.density, g.width * .14f, free * .17f).toDouble()
+        val input = MobileInput()
+        input.configure(g.width.toDouble(), free.toDouble(), radius,
+            mirrored = profile.mirrored, thumbTopFraction = profile.activationStart / 100.0,
+            thumbSideFraction = profile.activationWidth / 100.0, deadZone = profile.deadZonePercent / 100.0,
+            gain = profile.sensitivity / 100.0, fixed = profile.fixed)
+        val seam = g.width * .5
+        val bottom = free - 1.0
+        check(!input.down(1, seam - .5, free.toDouble()) && !input.down(2, seam, free.toDouble()))
+        check(input.snapshot() == MobileIntent())
+        check(input.down(1, seam - .5, bottom) && input.down(2, seam, bottom))
+        val planted = input.snapshot()
+        check(planted.moveStick == StickPose(seam - .5,bottom,0.0,0.0,radius))
+        check(planted.aimStick == StickPose(seam,bottom,0.0,0.0,radius))
+        check(input.up(1) && input.up(2))
+        check(input.snapshot() == MobileIntent())
+    }
+}
+
+private fun checkResolvedTouchSnapshot() {
+    val moving=StickPose(12.0,19.0,0.0,-8.0,9.0)
+    val aim=StickPose(30.0,19.0,3.0,0.0,9.0)
+    val touch=MobileIntent(moveStick=moving,aimStick=aim,aimActive=true,aimX=1.0,
+        moveVerticalAxis=-.91,pinchScale=1.12)
+    check(touch.withResolvedAxes(0.0,1.0,0.0,true,false,aim) === touch)
+    val idle=MobileIntent()
+    check(idle.withResolvedAxes(0.0,0.0,0.0,false,false,null) === idle)
+    val signed=idle.withResolvedAxes(-0.0,0.0,0.0,false,false,null)
+    check(signed !== idle && signed.moveAxis.toRawBits()==(-0.0).toRawBits())
+    val a=Double.fromBits(0x7ff8000000000001L)
+    val b=Double.fromBits(0x7ff8000000000002L)
+    val unusual=idle.copy(aimX=a)
+    check(unusual.withResolvedAxes(0.0,a,0.0,false,false,null) === unusual)
+    check(unusual.withResolvedAxes(0.0,b,0.0,false,false,null).aimX.toRawBits()==b.toRawBits())
+    val replacement=aim.copy()
+    check(touch.withResolvedAxes(0.0,1.0,0.0,true,false,replacement).aimStick === replacement)
+    val mixed=touch.withResolvedAxes(.42,-1.0,.2,true,true,null)
+    check(mixed == touch.copy(moveAxis=.42,aimX=-1.0,aimY=.2,aimActive=true,mineRequested=true,aimStick=null))
+    check(mixed.moveStick === moving && mixed.moveVerticalAxis==-.91 && mixed.pinchScale==1.12)
 }

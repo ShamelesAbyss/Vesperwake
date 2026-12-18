@@ -6,6 +6,7 @@ import android.app.Instrumentation
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.PointF
 import android.graphics.Rect
 import android.os.Bundle
@@ -28,11 +29,13 @@ class GenesisSmoke : Instrumentation() {
     private var geometry="compact"
     private var scenario="default"
     private var switchbackEvidence=false
+    private var eidolithLiveCanvas=false
     override fun onCreate(arguments:Bundle?) {
         super.onCreate(arguments)
         geometry=arguments?.getString("geometry") ?: "compact"
         scenario=arguments?.getString("scenario") ?: "default"
         switchbackEvidence=arguments?.getString("switchbackEvidence")=="true"
+        eidolithLiveCanvas=arguments?.getString("eidolithLiveCanvas")=="true"
         start()
     }
     private fun checkpoint(text:String) {
@@ -1026,7 +1029,8 @@ class GenesisSmoke : Instrumentation() {
         check(targetContext.getSharedPreferences("vesper_audio",Context.MODE_PRIVATE)
             .getBoolean("cues_enabled",true))
         launch(); button("Craft"); button("Guard"); button("Pause"); button("Tool")
-        val proof=java.util.concurrent.atomic.AtomicReference<DrawnPrisma>()
+        val proof=if(eidolithLiveCanvas) PrismaCanvasProof()
+            else java.util.concurrent.atomic.AtomicReference<DrawnPrisma>()
         // Resolve the View outside runOnMainSync: descriptiveView itself calls main.
         val firstField=descriptiveView("Vesperwake world")
         runOnMainSync { verifyPrismaTouchRoomCallbacks(firstField,profile) }
@@ -1054,8 +1058,11 @@ class GenesisSmoke : Instrumentation() {
                 after.earth==before.earth && after.stone==before.stone && after.lumen==before.lumen &&
                 after.miningProgress==0f) { "Fenced aim mutated world: $before -> $after" }
         }
-        val initial=await("natural launch") { it.tick>20 && it.grounded }
+        val initial=await("natural launch") {
+            it.tick>20 && it.grounded && (!eidolithLiveCanvas || it.canvasRaster!=null)
+        }
         check(initial.moss==0 && initial.earth==0 && initial.lumen==0 && initial.terrainBatches>0 && initial.cacheBytes in 1..4L*1024*1024)
+        if (eidolithLiveCanvas) EidolithLiveCanvasCapture.write(this, "before", initial)
         waitForStableDock(); capture("prisma-surface.png")
         val rect=fieldRect()
         val tray=descriptiveView("Vesperwake inventory hotbar")
@@ -1067,6 +1074,7 @@ class GenesisSmoke : Instrumentation() {
         runOnMainSync { radius=minOf(53*firstField.resources.displayMetrics.density,
             firstField.width*.14f,(loc[1]-rect.top)*.17f) }
         check(radius>10 && y>rect.top+rect.height()*.60f)
+        verifyPrismaVerticalJump(firstField, proof, moveX, y, radius)
         TouchSession { uiAutomation.injectInputEvent(it,true) }.use { touch ->
             touch.down(5,aimX,y)
             val neutral=await("neutral aim contact") { it.tick>=initial.tick+12 }
@@ -1118,8 +1126,14 @@ class GenesisSmoke : Instrumentation() {
         checkpoint("prisma-camp-end-fence-authoritative-world")
         requireRendered("release stops automatic action") { it[7]==0.0 && it[8]==0.0 }
         val mined=await("mining stopped") { it.grounded && it.lumen>=1 }
-        val stationary=await("no action for twelve ticks") { it.tick>=mined.tick+12 }
+        val stationary=await("no action for twelve ticks") {
+            it.tick>=mined.tick+12 && (!eidolithLiveCanvas || it.canvasRaster!=null)
+        }
         check(stationary.moss==mined.moss && stationary.earth==mined.earth && stationary.lumen==mined.lumen)
+        if (proof is PrismaCanvasProof) {
+            EidolithLiveCanvasCapture.write(this, "after", stationary)
+            proof.captureArmed = false
+        }
         capture("prisma-cave.png"); checkpoint("prisma-real-mining-cadence-neutral-and-release")
         repeat(2) {
             touch("Craft"); dialogAction("Press stone:")
@@ -1202,6 +1216,67 @@ class GenesisSmoke : Instrumentation() {
         capture("prisma-reopen.png"); checkpoint("prisma-settings-and-authoritative-save-reopen")
     }
     /** Real attached View callbacks; no physical focus, fold or device delivery is implied. */
+    /** Real vertical touch; no manual button and no horizontal or aim input. */
+    private fun verifyPrismaVerticalJump(field: View,
+        proof: java.util.concurrent.atomic.AtomicReference<DrawnPrisma>,
+        x: Float, y: Float, radius: Float,
+    ) {
+        val member = field.javaClass.getDeclaredField("hud").apply { isAccessible = true }
+        fun hudWitness(active: Boolean, up: Boolean): Boolean {
+            var matched = false
+            runOnMainSync {
+                check(field.isShown && field.isLaidOut && field.hasWindowFocus())
+                val hud = member.get(field) as MobileHud
+                val state = hud.intent
+                if (state.moveAxis != 0.0 || state.aimActive || state.aimStick != null ||
+                    (state.moveStick != null) != active ||
+                    (if (up) state.moveVerticalAxis >= -.6 else state.moveVerticalAxis != 0.0)) return@runOnMainSync
+                val bitmap = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
+                try {
+                    val canvas = Canvas(bitmap)
+                    canvas.scale(64f / field.width, 64f / field.height)
+                    hud.draw(canvas, state)
+                    val pixels = IntArray(64 * 64)
+                    bitmap.getPixels(pixels, 0, 64, 0, 0, 64, 64)
+                    matched = pixels.any { (it ushr 24) != 0 } == active
+                } finally { bitmap.recycle() }
+            }
+            return matched
+        }
+        fun waitForHud(active: Boolean, up: Boolean) {
+            repeat(35) {
+                if (hudWitness(active, up)) return
+                SystemClock.sleep(24)
+            }
+            error("No HUD witness for vertical gesture: active=$active up=$up")
+        }
+        fun await(why: String, match: (DrawnPrisma) -> Boolean): DrawnPrisma {
+            repeat(100) {
+                proof.get()?.let { if (match(it)) return it }
+                SystemClock.sleep(24)
+            }
+            error("No vertical touch world witness: $why; ${proof.get()}")
+        }
+        waitForHud(false, false)
+        val start = await("grounded start") { it.grounded }
+        val airborne = TouchSession { uiAutomation.injectInputEvent(it, true) }.use { touch ->
+            touch.down(3, x, y)
+            waitForHud(true, false)
+            touch.move(3 to (x to (y - radius * .95f)))
+            waitForHud(true, true)
+            val jumped = await("pure up jump") { it.tick > start.tick && !it.grounded && it.y < start.y - .15 }
+            check(jumped.x == start.x && jumped.terrainEpoch == start.terrainEpoch) {
+                "Pure up gesture moved horizontally or changed terrain: $start -> $jumped"
+            }
+            touch.up(3)
+            jumped
+        }
+        waitForHud(false, false) // Allows the normal release fade without accepting visible idle grips.
+        val landed = await("grounded after touch release") { it.tick > airborne.tick && it.grounded }
+        check(landed.x == start.x && landed.terrainEpoch == start.terrainEpoch)
+        checkpoint("prisma-pure-up-jump-and-no-idle-grip-pixels")
+    }
+
     private fun verifyPrismaTouchRoomCallbacks(field:View,profile:com.shamelessabyss.vesperwake.core.ControlProfile) {
         val owner=field.javaClass
         val dock=owner.getDeclaredField("dockTop").apply { isAccessible=true }
@@ -2390,10 +2465,41 @@ class GenesisSmoke : Instrumentation() {
             witnessThumb(false,false,java.util.concurrent.atomic.AtomicBoolean(false))
             checkpoint("switchback-native-action-cancel-cleared-ready-preview")
             chooseFieldwork()
+            val useButton=descriptiveView("Use") as android.widget.Button
+            val frameField=world.javaClass.getDeclaredField("latest").apply { isAccessible=true }
+            // Resolve IPC/native tree metadata BEFORE holding aim. Draw proof
+            // and the actual Button accessibility action must share an owner
+            // turn, or the production four-tick lease may legitimately expire.
+            val clockField=frameField.type.getDeclaredField("clockTicks").apply { isAccessible=true }
+            fun useFreshDraw():DrawnSwitchbackProof {
+                val limit=SystemClock.uptimeMillis()+8_000L
+                val result=java.util.concurrent.atomic.AtomicReference<Result<DrawnSwitchbackProof?>>()
+                while(SystemClock.uptimeMillis()<limit) {
+                    runOnMainSync {
+                        result.set(runCatching {
+                            val seen=proof.get() ?: return@runCatching null
+                            val latest=frameField.get(world) ?: return@runCatching null
+                            val tick=clockField.getLong(latest)
+                            if(seen.tick<=disarmed.tick || tick-seen.tick !in 0L..2L ||
+                                !seen.armed || seen.drawn!=footprint || seen.stone!=4 || seen.accepted!=null)
+                                return@runCatching null
+                            check(useButton.isShown && useButton.isEnabled && useButton.isClickable &&
+                                useButton.hasWindowFocus() && useButton.windowToken===world.windowToken &&
+                                useButton.contentDescription?.toString()=="Use" &&
+                                useButton.performAccessibilityAction(AccessibilityNodeInfo.ACTION_CLICK,null)) {
+                                "Fresh native Use accessibility action unavailable"
+                            }
+                            seen
+                        })
+                    }
+                    checkNotNull(result.get()).getOrThrow()?.let { return it }
+                    SystemClock.sleep(16L)
+                }
+                error("No current Switchback footprint in the native Use action window: ${proof.get()}")
+            }
             val receipt=TouchSession { uiAutomation.injectInputEvent(it,true) }.use { fingers ->
                 aim(fingers)
-                val shown=readyAfter(disarmed.tick)
-                use()
+                val shown=useFreshDraw()
                 val accepted=draw("one native Use committed exact drawn footprint") {
                     it.accepted==footprint && (it.acceptedTick ?: -1L)>=shown.tick && it.stone==1
                 }
@@ -3203,6 +3309,43 @@ class GenesisSmoke : Instrumentation() {
         val owner=targetContext.applicationContext as Application
         owner.registerActivityLifecycleCallbacks(observer)
         try {
+            if (scenario == "eidolithTerrainTileBank") {
+                check(BuildConfig.DEBUG && targetContext.packageName == "com.shamelessabyss.vesperwake.preview.genesis") {
+                    "Terrain transport qualification requires isolated Genesis debug"
+                }
+                verifyEidolithTerrainTileBank(targetContext.assets)
+                runOnMainSync { verifyEidolithSoftwareTerrainFallback(targetContext.assets) }
+                result.putString("stream", "\nEIDOLITH_TERRAIN_TILE_BANK_PASS: 240 canonical sprites; exact premultiplied RGBA\n")
+                finish(Activity.RESULT_OK, result)
+                return
+            }
+            if (scenario == "eidolithPreviewCreatureAmbient") {
+                check(BuildConfig.DEBUG && targetContext.packageName == "com.shamelessabyss.vesperwake.preview.genesis") {
+                    "Creature ambient qualification requires the isolated Genesis debug package"
+                }
+                runOnMainSync {
+                    verifyMosskipperPainter()
+                    verifyGlassbackPainter()
+                }
+                result.putString("stream", "\nEIDOLITH_PREVIEW_CREATURE_AMBIENT_CANVAS_PASS\n")
+                finish(Activity.RESULT_OK, result)
+                return
+            }
+            if (scenario == "eidolithCavernCurtainScreenshot") {
+                qualifyCavernCurtainScreenshot(BuildConfig.DEBUG, { launch(); button("Pause"); checkNotNull(resumed) }, ::checkpoint)
+                result.putString("stream","\nEIDOLITH_CAVERN_CURTAIN_SCREENSHOT_PASS\n")
+                finish(Activity.RESULT_OK,result)
+                return
+            }
+            if (scenario == "eidolithCavernCurtain") {
+                check(BuildConfig.DEBUG && targetContext.packageName=="com.shamelessabyss.vesperwake.preview.genesis") {
+                    "Calcite qualification requires the isolated Genesis debug package"
+                }
+                runOnMainSync { verifyCavernCurtainCanvas() }
+                result.putString("stream", "\nEIDOLITH_CAVERN_CURTAIN_CANVAS_PASS\n")
+                finish(Activity.RESULT_OK, result)
+                return
+            }
             if (scenario == "eidolithFoldResize") {
                 check(BuildConfig.DEBUG && targetContext.packageName == "com.shamelessabyss.vesperwake.preview.prisma") {
                     "Display resize qualification requires the isolated PRISMA debug package"
@@ -3223,7 +3366,15 @@ class GenesisSmoke : Instrumentation() {
                 java.nio.file.Files.write(fixture.toPath(),natural.encode(),java.nio.file.StandardOpenOption.CREATE_NEW)
                 // Default stick-jump hides the manual Jump button. Pause still proves a focused HUD.
                 launch(); button("Pause"); waitForStableDock()
-                verifyEidolithFoldResize(this, checkNotNull(resumed as? MainActivity))
+                verifyEidolithFoldResize(this, checkNotNull(resumed as? MainActivity)) {
+                    // Resolve the focused visible control and route real user input after each resize.
+                    touch("Info")
+                    try {
+                        checkNotNull(target("Renderer: Android Canvas").text).toString()
+                    } finally {
+                        dismissDialog("Field diagnostics", "Pause")
+                    }
+                }
                 result.putString("stream", "\nEIDOLITH_FOLD_RESIZE_PASS\n")
                 finish(Activity.RESULT_OK, result); return
             }

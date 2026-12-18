@@ -35,6 +35,15 @@ internal fun verifyMosskipperPainter() {
             image.eraseColor(Color.TRANSPARENT)
             painter.draw(canvas,60f,70f,80f,left,Float.NaN)
             check(scan().contentEquals(idle))
+            for (ambient in listOf(-4f,4f)) {
+                image.eraseColor(Color.TRANSPARENT)
+                painter.draw(canvas,60f,70f,80f,left,ambientLeafDegrees=ambient)
+                val leaf=scan()
+                check(!leaf.contentEquals(idle))
+                check((48*image.width until leaf.size).all { leaf[it]==idle[it] })
+                check(image.getPixel(eyeX,40)==MosskipperPainter.EYE)
+                check(canvas.saveCount==original)
+            }
             var positive:IntArray?=null
             for(gait in listOf(1f,-1f)) {
                 image.eraseColor(Color.TRANSPARENT)
