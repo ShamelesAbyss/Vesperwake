@@ -181,6 +181,7 @@ class PrismaFrameAdmission(viewportKeys:List<Long>,residentKeys:Set<Long>,maxEnt
         for(key in viewportKeys) if(key in residentKeys && admitted.size<capacity) admitted.add(key)
         for(key in viewportKeys) if(admitted.size<capacity) admitted.add(key)
     }
+    internal fun restartFrame() { builds=0 }
     fun admits(key:Long):Boolean=key in admitted
     fun tryBuild(key:Long):Boolean {
         if(!admits(key) || builds>=maxBuilds) return false
@@ -201,6 +202,7 @@ class BoundedAtlasCache<K:Any,V:Any>(val maxEntries:Int,val maxBytes:Long,
     var bytes:Long=0; private set
     val size:Int get()=values.size
     fun keysSnapshot():Set<K> = values.keys.toSet()
+    internal fun sameKeys(snapshot:Set<K>)=values.keys==snapshot
     init { require(maxEntries>0 && maxBytes>0) }
     operator fun get(key:K):V?=values[key]?.value
     fun put(key:K,value:V,weight:Long):Boolean {
@@ -224,5 +226,46 @@ class BoundedAtlasCache<K:Any,V:Any>(val maxEntries:Int,val maxBytes:Long,
         val old=values.values.toList()
         values.clear(); bytes=0
         old.forEach { release(it.value) }
+    }
+}
+
+
+/** Single painter owner. Reuse selection only when both inputs match exactly.
+ * Bitmap recency and contents do not affect membership. Builds are per redraw.
+ */
+class PrismaAdmissionFrames<V:Any>(private val chunks:BoundedAtlasCache<Long,V>,
+                                   private val maxBuilds:Int) {
+    private val order=LongArray(17*17)
+    private val previous=LongArray(order.size)
+    private var count=0
+    private var previousCount=0
+    private var changed=false
+    private var residents=emptySet<Long>()
+    private var policy:PrismaFrameAdmission?=null
+
+    fun begin() { count=0; changed=false }
+
+    fun include(key:Long) {
+        require(count<order.size)
+        if(previous[count]!=key) changed=true
+        order[count++]=key
+    }
+
+    fun select():PrismaFrameAdmission {
+        val prior=policy
+        if(prior!=null && !changed && count==previousCount && chunks.sameKeys(residents)) {
+            prior.restartFrame()
+            return prior
+        }
+        residents=chunks.keysSnapshot()
+        val next=PrismaFrameAdmission(List(count) { order[it] },residents,
+            chunks.maxEntries,chunks.maxBytes,maxBuilds)
+        for(key in residents) if(!next.admits(key)) chunks.remove(key)
+        order.copyInto(previous,endIndex=count)
+        previousCount=count
+        // A pruned key could be reinserted before the next frame. Never
+        // reuse a selection whose eviction work would need replaying.
+        policy=next.takeIf { chunks.size==residents.size }
+        return next
     }
 }

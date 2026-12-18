@@ -12,6 +12,7 @@ object PrismaAtlasChecks {
         PrismaDescriptorChecks.run()
         oreVisibility()
         admission()
+        PrismaAdmissionFrameChecks.run()
         cacheBounds()
         println("PRISMA: 240 regions, 24 frames, 16 connections, immutable lit/exposed ore masking, exact edit invalidation, bounded builds, stable wide-pan admission, byte/entry LRU bounds")
     }
