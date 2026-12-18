@@ -1,0 +1,49 @@
+name: EIDOLITH disposable AOSP first boot
+on:
+  push:
+    branches: ['engine/eidolith-aosp-firstboot']
+permissions:
+  contents: read
+jobs:
+  guest:
+    if: github.repository == 'ShamelesAbyss/Vesperwake' && github.event_name == 'push' && github.ref == 'refs/heads/engine/eidolith-aosp-firstboot'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Prepare exact AOSP host and guest without system installation
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$ImageOS" = ubuntu24
+          test "$ImageVersion" = 20261129.29.1
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$(uname -m)" = x86_64
+          scratch=$(mktemp -d "$RUNNER_TEMP/eidolith-aosp-firstboot.XXXXXX")
+          printf 'EIDOLITH_AOSP_BOOT_SCRATCH=%s\n' "$scratch" >> "$GITHUB_ENV"
+          timeout --kill-after=5 420 python3 -B tools/eidolith_aosp_resolve_artifact.py cvd-host_package.tar.gz --output "$scratch/host.tar.gz"
+          timeout --kill-after=5 150 python3 -B tools/eidolith_aosp_host_help.py unpack "$scratch/host.tar.gz" "$scratch/host"
+          timeout --kill-after=5 420 python3 -B tools/eidolith_aosp_resolve_artifact.py aosp_cf_x86_64_only_phone-img-17174557.zip --output "$scratch/guest.zip"
+          timeout --kill-after=5 150 python3 -B tools/eidolith_aosp_extract_guest.py "$scratch/guest.zip" "$scratch/product"
+          mkdir -m 700 -p "$scratch/front/bin"
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+            --max-filesize 125739168 --max-time 120 --output "$scratch/frontend.deb" \
+            'https://us-apt.pkg.dev/projects/android-cuttlefish-artifacts/pool/android-cuttlefish/cuttlefish-base_1.60.2_amd64_d3b6a41685c5266fc2753a96c03ff31f.deb'
+          test "$(stat -c %s "$scratch/frontend.deb")" = 125739168
+          printf '%s  %s\n' 'd41ca0ff782708d7c98032eea1cb749ca86335e5139a403b848aeb0e6503d671' "$scratch/frontend.deb" | sha256sum --strict -c -
+          dpkg-deb --fsys-tarfile "$scratch/frontend.deb" | tar -xOf - ./usr/lib/cuttlefish-common/bin/cvd > "$scratch/front/bin/cvd"
+          printf '%s  %s\n' 'f2be3785cc3de8f57d26e1d7ab20c7421446a57fdea5cffbd3fea15a462da6e7' "$scratch/front/bin/cvd" | sha256sum --strict -c -
+          chmod 700 "$scratch/front/bin/cvd"
+      - name: Attempt bounded isolated first boot without installing an app
+        shell: bash
+        run: |
+          set -euo pipefail
+          uid=$(id -u)
+          gid=$(id -g)
+          kvm_group=$(stat -c %g /dev/kvm)
+          timeout --kill-after=10 260 sudo -n unshare --net --mount --pid --fork --kill-child --mount-proc \
+            -- /bin/bash "$GITHUB_WORKSPACE/tools/eidolith_aosp_guest_firstboot.sh" "$EIDOLITH_AOSP_BOOT_SCRATCH" "$uid" "$gid" "$kvm_group"
