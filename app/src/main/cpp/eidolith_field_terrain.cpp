@@ -25,7 +25,7 @@ using namespace eidolith;
 // keeps one scope until nativeClose returns closed or explicitly quarantined.
 enum Status : jint {
     Pending = 0, Ready = 1, Closed = 2,
-    Unsupported = -1, Invalid = -2, WrongOwner = -3, DeviceLost = -4, DriverError = -5, Quarantined = -6
+    Unsupported = -1, Invalid = -2, WrongOwner = -3, DeviceLost = -4, DriverError = -5, Quarantined = -6, OpenBusy = -7
 };
 
 // Isolated Field build only. Fixed vocabulary and saturating count; never
@@ -224,7 +224,11 @@ Java_com_shamelessabyss_vesperwake_eidolith_EidolithFieldNativeTerrain_nativeOpe
     if (artEpoch <= 0 || surfaceEpoch <= 0) return Invalid;
     const auto workerCheck = workerJavaContext(env);
     if (workerCheck != Ready) { fieldDiagnostic("open", workerCheck, "worker_context"); return workerCheck; }
-    if (!fieldAdmission.claim()) return Quarantined;
+    switch (fieldAdmission.tryClaim()) {
+        case ahb::Admission::Claim::busy: return OpenBusy;
+        case ahb::Admission::Claim::quarantined: return Quarantined;
+        case ahb::Admission::Claim::granted: break;
+    }
     bool claimed = false;
     struct Reset {
         bool& hold;

@@ -38,6 +38,14 @@ timeout --kill-after=2s 8s adb -s "$ANDROID_SERIAL" logcat -d -v raw -s VesperEi
     tr -d '\r' |
     awk 'n < 12 && /^EIDOLITH_FIELD_NATIVE: phase=(open|submit|poll) status=(1|-[1-6]) reason=[a-z0-9_]+ atlas=[a-z0-9_]+$/ && length($0) <= 160 {print; ++n}' > "$diagnostic" || true
 cat "$diagnostic"
+# Timeout breadcrumbs are diagnostic only. No frame or stage can satisfy the native gate.
+timeline=evidence/field-strict-timeline.txt
+timeout --kill-after=2s 8s adb -s "$ANDROID_SERIAL" logcat -d -v raw -s VesperEidStrict:I |
+    tr -d '\r' |
+    awk 'n < 55 && length($0) <= 250 && (/^EIDOLITH_FIELD_STRICT_STAGE: phase=[a-z-]+$/ ||
+        /^EIDOLITH_FIELD_STRICT_WATCH: sample=[12] phase=[a-z-]+ role=(main|instrumentation) state=[A-Z_]+$/ ||
+        /^EIDOLITH_FIELD_STRICT_FRAME: sample=[12] role=(main|instrumentation) index=[0-7] method=[A-Za-z0-9_.$<>-]+$/) {print; ++n}' > "$timeline" || true
+cat "$timeline"
 grep -E '^INSTRUMENTATION_(STATUS|STATUS_CODE|CODE):|^EIDOLITH_' "$tmp" | head -45 || true
 if [[ ${statuses[0]} != 0 || ${statuses[1]} != 0 ||
       $(grep -Ec '^INSTRUMENTATION_CODE:' "$tmp" || true) != 1 ]] ||

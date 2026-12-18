@@ -9,6 +9,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Looper
 import android.os.ParcelFileDescriptor
+import android.util.Log
 import com.shamelessabyss.vesperwake.EidolithFieldChunkFixture
 import com.shamelessabyss.vesperwake.EidolithFieldChunkWorkerEndpoint
 import com.shamelessabyss.vesperwake.MainActivity
@@ -40,6 +41,13 @@ internal object EidolithFieldNativeTerrainSmoke {
         test.sendStatus(1,Bundle().apply {
             putString("stage",if(qemu) "eidolith-field-disposable-qemu" else "eidolith-field-owner-physical-fold")
         })
+        val trace=if(qemu) StrictTimeline() else null
+        try { return verifyLive(test,ctx,trace) }
+        finally { trace?.close() }
+    }
+
+    private fun verifyLive(test:Instrumentation,ctx:Context,trace:StrictTimeline?):String {
+        trace?.mark("private-fixture-save")
         val prefs=ctx.getSharedPreferences("vesper_worlds_v1",Context.MODE_PRIVATE)
         check(!prefs.contains("active") && checkNotNull(ctx.filesDir.list()).none { file ->
             WorldSlot.entries.any { file.startsWith(it.basename) }
@@ -49,6 +57,7 @@ internal object EidolithFieldNativeTerrainSmoke {
         repeat(20) { seed.tick() }
         Files.write(ctx.filesDir.toPath().resolve(slot.basename),seed.encode(),StandardOpenOption.CREATE_NEW,StandardOpenOption.WRITE)
         check(prefs.edit().putString("active",slot.name).commit())
+        trace?.mark("create-native-endpoint")
         val native=EidolithFieldNativeEndpoint(ctx,artEpoch=1)
         val gpuCompleted=CountDownLatch(1)
         val warmAfterWithdraw=CountDownLatch(1)
@@ -93,15 +102,23 @@ internal object EidolithFieldNativeTerrainSmoke {
             }
         }
         var activity:MainActivity?=null
-        onOwner(test) { EidolithFieldChunkFixture.install(ctx.packageName) { wrapper } }
+        var installed=false
         try {
+            trace?.mark("install-fixture-on-main")
+            onOwner(test) {
+                EidolithFieldChunkFixture.install(ctx.packageName) { wrapper }
+                installed=true
+            }
+            trace?.mark("start-activity-sync")
             val live=test.startActivitySync(Intent(ctx,MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)) as MainActivity
             activity=live
+            trace?.mark("await-visible-native-draw")
             check(gpuCompleted.await(18,TimeUnit.SECONDS)) {
                 "No current immutable native chunk was drawn in the visible Field clip; nativeStatus=${native.lastNativeStatus}"
             }
             check(visibleGpuDraws.get()>0)
+            trace?.mark("withdraw-on-main")
             onOwner(test) {
                 check(!live.isDestroyed && !live.isFinishing && live.hasWindowFocus())
                 val scope=checkNotNull(activeScope)
@@ -111,18 +128,72 @@ internal object EidolithFieldNativeTerrainSmoke {
                 withdrawnScope=scope
                 withdrawn=true
             }
+            trace?.mark("await-warm-canvas")
             check(warmAfterWithdraw.await(8,TimeUnit.SECONDS)) { "The same warm Field did not fall back to Canvas" }
+            trace?.mark("verify-final-focus-on-main")
             onOwner(test) {
                 check(!live.isDestroyed && !live.isFinishing && live.hasWindowFocus())
             }
             check(fallbackWarmHits.get()>0)
             return "EIDOLITH_LIVE_NATIVE_FIELD_TERRAIN_PASS: seed=8; visibleGpuDraws=${visibleGpuDraws.get()}; zero-GPU warm Canvas fallback hits=${fallbackWarmHits.get()}"
         } finally {
+            trace?.mark("cleanup-on-main")
             onOwner(test) {
-                native.close()
-                activity?.finish()
-                EidolithFieldChunkFixture.remove()
+                try { native.close() }
+                finally {
+                    try { activity?.finish() }
+                    finally { if(installed) EidolithFieldChunkFixture.remove() }
+                }
             }
+            trace?.mark("cleanup-complete")
+        }
+    }
+
+    /** Disposable emulator only. No process-wide dump, full thread names, messages or native inference. */
+    private class StrictTimeline {
+        private val stage=AtomicReference("enter")
+        private val instrumentation=Thread.currentThread()
+        private val main=Looper.getMainLooper().thread
+        private val watchdog=Thread({
+            try {
+                Thread.sleep(35_000)
+                snapshot(1)
+                Thread.sleep(35_000)
+                snapshot(2)
+            } catch(_:InterruptedException) {
+                // Successful or failed qualification completed before the remaining snapshots.
+            }
+        },"eidolith-strict-timeline").apply { isDaemon=true; start() }
+
+        fun mark(value:String) {
+            stage.set(value)
+            Log.i(TAG,"EIDOLITH_FIELD_STRICT_STAGE: phase=$value")
+        }
+
+        fun close() { watchdog.interrupt() }
+
+        private fun snapshot(sample:Int) {
+            val phase=stage.get()
+            capture(sample,phase,"instrumentation",instrumentation)
+            capture(sample,phase,"main",main)
+        }
+
+        private fun capture(sample:Int,phase:String,role:String,thread:Thread) {
+            Log.i(TAG,"EIDOLITH_FIELD_STRICT_WATCH: sample=$sample phase=$phase role=$role state=${thread.state.name}")
+            // Hashes/addresses, file contents, exception messages, values and user data are excluded.
+            val frames=thread.stackTrace
+            for(index in 0 until minOf(frames.size,8)) {
+                val frame=frames[index]
+                val name="${frame.className}.${frame.methodName}".take(156)
+                if(name.matches(FRAME)) {
+                    Log.i(TAG,"EIDOLITH_FIELD_STRICT_FRAME: sample=$sample role=$role index=$index method=$name")
+                }
+            }
+        }
+
+        private companion object {
+            const val TAG="VesperEidStrict"
+            val FRAME=Regex("[A-Za-z0-9_.\\$<>-]+")
         }
     }
 

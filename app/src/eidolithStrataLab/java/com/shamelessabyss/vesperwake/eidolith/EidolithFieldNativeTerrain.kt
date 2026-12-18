@@ -8,6 +8,7 @@ import android.hardware.HardwareBuffer
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import com.shamelessabyss.vesperwake.EidolithFieldChunkFixture
 import com.shamelessabyss.vesperwake.EidolithFieldChunkWorkerEndpoint
 import com.shamelessabyss.vesperwake.EidolithTerrainTileBank
@@ -25,6 +26,7 @@ internal object EidolithFieldNativeTerrain {
     const val CLOSED=2
     const val DEVICE_LOST=-4
     const val QUARANTINED=-6
+    const val OPEN_BUSY=-7
 
     val loaded:Boolean by lazy {
         try {
@@ -91,6 +93,7 @@ internal class EidolithFieldNativeEndpoint(context:Context,private val artEpoch:
     @Volatile private var publishedCount=0
     private var epoch=0L
     private var lease:Lease?=null // Worker-only.
+    private val openRetry=EidolithFieldOpenRetry() // Worker-only and scoped to exact owner.
     private var ownerThread:Thread?=null // Worker-only; native TLS must never migrate.
     private var preparedBank:EidolithTerrainTileBank?=null // Worker-only, once per artEpoch.
     @Volatile var lastNativeStatus=0
@@ -215,12 +218,24 @@ internal class EidolithFieldNativeEndpoint(context:Context,private val artEpoch:
             return
         }
         if(closed) { nativeWorker.shutdown(); return }
-        if(disabled.get() || target==null) return
+        if(disabled.get() || target==null) { openRetry.reset(); return }
         val work=current?.submitted ?: target.work.firstOrNull { !it.taken } ?: return
         try {
             if(current==null) {
+                if(!openRetry.mayAttempt(target,SystemClock.elapsedRealtime())) {
+                    stopBusyOnlyIfCurrent(target)
+                    return
+                }
                 if(!EidolithFieldNativeTerrain.loaded) { terminal(-1); return }
                 val token=EidolithFieldNativeTerrain.nativeOpen(artEpoch,target.epoch)
+                if(token==EidolithFieldNativeTerrain.OPEN_BUSY.toLong()) {
+                    // Prior Activity can be healthy with one fence still draining.
+                    // No token was granted, so never close or quarantine that owner.
+                    if(openRetry.defer(target,desired,SystemClock.elapsedRealtime())) signal(POLL_MS)
+                    else stopBusyOnlyIfCurrent(target)
+                    return
+                }
+                openRetry.reset()
                 if(token<=0) { terminal(token.toInt()); return }
                 current=Lease(target,token)
                 lease=current
@@ -279,6 +294,18 @@ internal class EidolithFieldNativeEndpoint(context:Context,private val artEpoch:
             terminal(-1)
         } catch(_:RuntimeException) {
             terminal(-5)
+        }
+    }
+
+    private fun stopBusyOnlyIfCurrent(target:Scope) {
+        // Recheck on the Looper that owns scope changes. If focus or viewport
+        // revoked the scope after the worker's check, don't disable the new scope.
+        owner.post {
+            if(!closed && desired===target) {
+                lastNativeStatus=EidolithFieldNativeTerrain.OPEN_BUSY
+                disabled.set(true)
+                clear(target)
+            }
         }
     }
 

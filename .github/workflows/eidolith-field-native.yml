@@ -159,6 +159,7 @@ jobs:
           path: |
             evidence/field-runtime-result.txt
             evidence/field-native-diagnostic.txt
+            evidence/field-strict-timeline.txt
           if-no-files-found: ignore
           retention-days: 7
   emulator-known-ahb-canvas-fallback:
