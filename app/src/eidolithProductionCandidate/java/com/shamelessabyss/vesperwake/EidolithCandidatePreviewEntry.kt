@@ -3,6 +3,8 @@ package com.shamelessabyss.vesperwake
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.view.View
 import android.widget.Button
 import android.widget.FrameLayout
@@ -62,15 +64,41 @@ internal class EidolithCandidatePreviewEntry(private val activity:Activity):Eido
             text="Temporary world · Aim down with the right stick to mine Moss."
             accessibilityLiveRegion=View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
+        val endButton=Button(activity).apply {
+            text="End check and return to title"
+            isAllCaps=false
+            minHeight=(48*resources.displayMetrics.density).toInt()
+            setOnClickListener { stop() }
+        }
+        val copyButton=Button(activity).apply {
+            text="Copy trial receipt"
+            isAllCaps=false
+            isEnabled=false
+            minHeight=(48*resources.displayMetrics.density).toInt()
+            setOnClickListener { source ->
+                if(playfield!==field || !session.isLive() || !source.isAttachedToWindow ||
+                    !source.hasWindowFocus() || activity.isFinishing || activity.isDestroyed) return@setOnClickListener
+                val mode=if(field.observedEdit()) EidolithTitleTrialReceipt.SameTargetDraw.WITNESSED
+                    else EidolithTitleTrialReceipt.SameTargetDraw.NOT_OBSERVED
+                val receipt=EidolithTitleTrialReceipt.encode(mode)
+                check(EidolithTitleTrialReceipt.decodeExact(receipt)==mode)
+                val clipboard=activity.getSystemService(ClipboardManager::class.java)
+                val copied=clipboard!=null && runCatching {
+                    clipboard.setPrimaryClip(ClipData.newPlainText("EIDOLITH partial trial receipt",receipt))
+                }.isSuccess
+                if(copied) (source as Button).text="Trial receipt copied"
+                source.announceForAccessibility(if(copied) "Partial trial receipt copied. Nothing was sent."
+                    else "Could not copy the trial receipt.")
+            }
+        }
         val container=LinearLayout(activity).apply {
             orientation=LinearLayout.VERTICAL
             setBackgroundColor(0xff181026.toInt())
-            addView(Button(activity).apply {
-                text="End check and return to title"
-                isAllCaps=false
-                minHeight=(48*resources.displayMetrics.density).toInt()
-                setOnClickListener { stop() }
-            },LinearLayout.LayoutParams(-2,-2))
+            addView(LinearLayout(activity).apply {
+                orientation=LinearLayout.HORIZONTAL
+                addView(endButton,LinearLayout.LayoutParams(0,-2,1f))
+                addView(copyButton,LinearLayout.LayoutParams(0,-2,1f))
+            },LinearLayout.LayoutParams(-1,-2))
             addView(caption,LinearLayout.LayoutParams(-1,-2))
             addView(field.view,LinearLayout.LayoutParams(-1,0,1f))
         }
@@ -85,6 +113,7 @@ internal class EidolithCandidatePreviewEntry(private val activity:Activity):Eido
                 v.post {
                     if(playfield!==field || !v.isAttachedToWindow) return@post
                     if(!field.begin()) { stop(); return@post }
+                    copyButton.isEnabled=true
                     observe(field,caption)
                 }
             }
