@@ -69,6 +69,12 @@ jobs:
           file="$scratch/cvd-host.tar.gz"
           curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
             --connect-timeout 15 --max-time 420 --max-filesize 934332700 \
+            --write-out 'EIDOLITH_AOSP_HTTP status=%{http_code} bytes=%{size_download} type=%{content_type}\n' \
             --output "$file" 'https://ci.android.com/builds/submitted/17174557/aosp_cf_x86_64_only_phone-userdebug/latest/cvd-host_package.tar.gz'
-          test "$(stat -c %s "$file")" = 934332700
+          actual=$(stat -c %s "$file")
+          if [[ "$actual" != 934332700 ]]; then
+            printf "EIDOLITH_AOSP_ASSET_NONPASS actual=%s expected=934332700\n" "$actual"
+            od -An -t x1 -N16 "$file"
+            exit 1
+          fi
           timeout --kill-after=5 180 python3 -B tools/eidolith_aosp_host_inventory.py "$file"
