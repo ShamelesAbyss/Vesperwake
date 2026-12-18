@@ -12,6 +12,7 @@
 #include "eidolith_chunk_copy_vk.hpp"
 #include "eidolith_retained_atlas_vk.hpp"
 
+#include "eidolith_field_commands.hpp"
 namespace eidolith::ahb {
 // This proof is not linked by default. Owned by the worker of an existing Vulkan
 // device; caller keeps instance/device and graphics queue alive and externally
@@ -35,7 +36,7 @@ using Buffer = std::unique_ptr<AHardwareBuffer, ReleaseBuffer>;
 
 class Witness final {
 public:
-    explicit Witness(const Context& c) noexcept : c_(c) {}
+    explicit Witness(const Context& c, FieldCommands* commands = nullptr) noexcept : c_(c), fieldCommands_(commands) {}
     Witness(const Witness&) = delete;
     Witness& operator=(const Witness&) = delete;
     ~Witness() {
@@ -43,7 +44,10 @@ public:
         // Never wait indefinitely. The isolated lab owner may only destroy this
         // witness once its own fence completed or the device was lost.
         if (!safeToClose()) std::terminate();
-        if (fence_) vkDestroyFence(c_.device, fence_, nullptr);
+        if (fieldBorrowed_) {
+            fieldCommands_->retire(lostDevice_ ? FieldCommands::Completion::deviceLost :
+                completed_ ? FieldCommands::Completion::fenceObserved : FieldCommands::Completion::noSubmit);
+        } else if (fence_) vkDestroyFence(c_.device, fence_, nullptr);
         if (pool_) vkDestroyCommandPool(c_.device, pool_, nullptr);
         if (frame_) vkDestroyFramebuffer(c_.device, frame_, nullptr);
         if (pass_) vkDestroyRenderPass(c_.device, pass_, nullptr);
@@ -223,7 +227,7 @@ private:
         VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};
         submit.commandBufferCount = 1; submit.pCommandBuffers = &command_;
         const auto queued = vkQueueSubmit(c_.queue, 1, &submit, fence_);
-        if (queued == VK_ERROR_DEVICE_LOST) return Result::deviceLost;
+        if (queued == VK_ERROR_DEVICE_LOST) { lostDevice_ = true; return Result::deviceLost; }
         if (queued != VK_SUCCESS) return Result::submissionFailed;
         submitted_ = true;
         return Result::pending;
@@ -244,6 +248,7 @@ public:
         }
         if (result != VK_SUCCESS) return Result::deviceError;
         submitted_ = false;
+        completed_ = true;
         finishRetained(atlas::Outcome::completed);
         published_ = true;
         AHardwareBuffer_acquire(backing_.get());
@@ -258,6 +263,7 @@ public:
         const auto result = vkGetFenceStatus(c_.device, fence_);
         if (result != VK_SUCCESS && result != VK_ERROR_DEVICE_LOST) return false;
         submitted_ = false;
+        completed_ = result == VK_SUCCESS;
         lostDevice_ = result == VK_ERROR_DEVICE_LOST;
         finishRetained(result == VK_SUCCESS ? atlas::Outcome::completed : atlas::Outcome::deviceLost);
         return true;
@@ -285,6 +291,8 @@ private:
     VkCommandBuffer command_{};
     VkFence fence_{};
     bool attempted_{}, submitted_{}, published_{}, lostDevice_{};
+    FieldCommands* fieldCommands_{};
+    bool fieldBorrowed_{}, completed_{};
     atlas::RetainedVulkanAtlas* retained_{};
     atlas::Ticket retainedTicket_{};
 
@@ -299,6 +307,12 @@ private:
         VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
 
     VkResult setupCommandsResult() noexcept {
+        // Only retained terrain may borrow a Field session's resources.
+        if (fieldCommands_ && retained_) {
+            const auto outcome = fieldCommands_->begin(c_.device, c_.family, command_, fence_);
+            fieldBorrowed_ = outcome == VK_SUCCESS;
+            return outcome;
+        }
         VkCommandPoolCreateInfo pool{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
         pool.flags = VK_COMMAND_POOL_CREATE_TRANSIENT_BIT;
         pool.queueFamilyIndex = c_.family;

@@ -179,6 +179,7 @@ struct Session final {
     // then atlas after its own known fence, only then the Vulkan device.
     Device device;
     std::unique_ptr<atlas::RetainedVulkanAtlas> atlas;
+    std::unique_ptr<ahb::FieldCommands> commands;
     std::unique_ptr<ahb::Witness> job;
     ahb::Buffer published;
     atlas::Epoch epoch{};
@@ -249,6 +250,7 @@ Java_com_shamelessabyss_vesperwake_eidolith_EidolithFieldNativeTerrain_nativeOpe
         if (status != Ready) { fieldDiagnostic("open", status, "device_open"); return status; }
         next->epoch = {static_cast<std::uint64_t>(artEpoch), static_cast<std::uint64_t>(surfaceEpoch)};
         next->atlas = std::make_unique<atlas::RetainedVulkanAtlas>(next->device.atlasOwner(), next->epoch);
+        next->commands = std::make_unique<ahb::FieldCommands>(next->device.device, next->device.family);
         next->token = static_cast<jlong>(++lastToken);
         active = next.release();
         claimed = true;
@@ -280,7 +282,7 @@ Java_com_shamelessabyss_vesperwake_eidolith_EidolithFieldNativeTerrain_nativeSub
     Plan planCheck;
     if (!plan(ids.data(), ids.size(), atlasWidth, atlasHeight, chunkSide, chunkSide, planCheck)) return Invalid;
     try {
-        auto job = std::make_unique<ahb::Witness>(s->device.witnessContext());
+        auto job = std::make_unique<ahb::Witness>(s->device.witnessContext(), s->commands.get());
         const auto outcome = job->startTerrainRetained(*s->atlas, s->epoch, bytes, bytes ? atlasBytes : 0,
                                                        ids.data(), ids.size());
         switch (outcome) {
