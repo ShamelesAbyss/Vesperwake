@@ -1,0 +1,36 @@
+name: EIDOLITH disposable AOSP host preflight
+on:
+  push:
+    branches: ['engine/eidolith-aosp-host-preflight']
+permissions:
+  contents: read
+jobs:
+  witness:
+    if: github.repository == 'ShamelesAbyss/Vesperwake' && github.event_name == 'push' && github.ref == 'refs/heads/engine/eidolith-aosp-host-preflight'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Observe host capability without provisioning
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import fcntl, json, os, platform, shutil, stat
+          def probe(path, query=None):
+              try:
+                  s=os.stat(path)
+                  if not stat.S_ISCHR(s.st_mode): return {'status':'wrong-type'}
+                  fd=os.open(path,os.O_RDWR|os.O_CLOEXEC|os.O_NOFOLLOW)
+                  try:
+                      return {'status':'opened','api':fcntl.ioctl(fd,query,0)} if query is not None else {'status':'opened'}
+                  finally:
+                      os.close(fd)
+              except OSError as e:
+                  return {'status':'unavailable','errno':e.errno}
+          data={'image':os.environ.get('ImageVersion'),'image_os':os.environ.get('ImageOS'),
+                'hosted':os.environ.get('RUNNER_ENVIRONMENT')=='github-hosted','architecture':platform.machine(),
+                'kvm':probe('/dev/kvm',0xAE00),'tun':probe('/dev/net/tun'),
+                'vhost_vsock':probe('/dev/vhost-vsock'),'qemu_present':bool(shutil.which('qemu-system-x86_64')),
+                'cvd_present':bool(shutil.which('cvd')),'vm_created':False,'packages_installed':False}
+          print('EIDOLITH_AOSP_HOST_CAPABILITY '+json.dumps(data,sort_keys=True))
+          PY
