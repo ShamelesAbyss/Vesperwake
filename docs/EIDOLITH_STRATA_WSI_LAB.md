@@ -52,8 +52,10 @@ checks that a malformed frame cannot write proof or poison the session, and
 requires post-close submission to fail without altering proof.
 
 The Activity keeps the texture alive until the worker retires native resources.
-This checkpoint does not yet qualify hot resize/recreation or frequent surface
-churn on physical hardware. Keep it out of production builds. GPU readback and
+The retirement fixture detaches the actual TextureView while its worker still
+owns a submitted session, verifies close-before-release, then repeats the route
+against a new TextureView. This exercises Android-driven surface replacement,
+not a driver-injected error or hot-resize qualification on physical hardware. Keep it out of production builds. GPU readback and
 Android `TextureView.getBitmap` are still synchronized parts of each correctness
 transaction. Its timing is not render time, FPS, or display presentation;
 `onSurfaceTextureUpdated` indicates consumer observation, not panel scanout.

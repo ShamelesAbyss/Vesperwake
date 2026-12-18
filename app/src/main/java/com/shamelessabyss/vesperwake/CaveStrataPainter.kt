@@ -15,6 +15,7 @@ internal class CaveStrataPainter {
     private val shadows=Array(Biome.entries.size * CaveStrata.BANDS){Path()}
     private val bedline=Path()
     private val foliation=Path()
+    private val fossilRelief=CaveFossilRelief()
     private val foliationInk=Paint(Paint.ANTI_ALIAS_FLAG).apply { color=StrataFoliation.INK }
     private val bedlineInk=Paint().apply {
         color=0x33787b93
@@ -32,6 +33,7 @@ internal class CaveStrataPainter {
             for(path in shadows) path.rewind()
             bedline.rewind()
             foliation.rewind()
+            fossilRelief.rewind()
             val deepEdge=CaveStrata.depth(2)
             for(i in 0 until columns) {
                 val lineY=data.elevation(i)+deepEdge+.14f
@@ -41,6 +43,7 @@ internal class CaveStrataPainter {
                 bedline.moveTo(start,lineY)
                 bedline.lineTo(end,lineY)
                 val worldColumn=firstColumn+i
+                fossilRelief.append(i,worldColumn,data.elevation(i))
                 for(band in 1..2) {
                     if(!StrataFoliation.visibleAt(worldColumn,band)) continue
                     val x=i+.5f
@@ -91,6 +94,7 @@ internal class CaveStrataPainter {
                 canvas.drawPath(path,p)
             }
             // This is background ink. Real solid tiles and fog/light layers still draw afterward.
+            fossilRelief.draw(canvas,tile)
             if(tile>=StrataFoliation.MIN_TILE_PIXELS && !foliation.isEmpty)
                 canvas.drawPath(foliation,foliationInk)
             if(tile>=14f && !bedline.isEmpty) canvas.drawPath(bedline,bedlineInk)

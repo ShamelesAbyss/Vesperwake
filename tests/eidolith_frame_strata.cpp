@@ -3,6 +3,7 @@
 #include "eidolith_strata_reference.hpp"
 #include <algorithm>
 #include <cstdio>
+#include <limits>
 #include <stdexcept>
 #include <string_view>
 #include <vector>
@@ -20,12 +21,12 @@ void put32(Byte* p,std::int32_t value) {
     for (unsigned i=0;i<4;++i) p[i]=static_cast<Byte>(bits>>(8*i));
 }
 
-std::vector<Byte> frame(bool hideOre=true) {
+constexpr int width=6, height=5, cropSide=4;
+std::vector<Byte> frame(bool hideOre=true, std::int32_t left=-10, std::int32_t top=100) {
     // Nonzero local crop in a rectangular view with a negative world origin.
-    constexpr int width=6, height=5;
     std::array<Byte,16+width*height*2> input{{'E','D','L','1',width,0,height,0}};
-    put32(input.data()+8,-10);
-    put32(input.data()+12,100);
+    put32(input.data()+8,left);
+    put32(input.data()+12,top);
     constexpr std::array<Byte,32> crop{{
         0,0, 1,0, 2,0, 3,0,
         5,0, 4,1, 4,2, 4,0,
@@ -43,11 +44,68 @@ std::vector<Byte> frame(bool hideOre=true) {
     out.resize(static_cast<std::size_t>(written));
     return out;
 }
+
+void printGrid(const Rows& rows) {
+    for (auto tile : vesper::atlas::unpackRows(rows)) std::printf("%02x",static_cast<unsigned>(tile));
+    std::puts("");
+}
+
+// Manual material grid expected from the EDL1 fixture, not the EDF1 packet.
+// Verify every 4×4 placement in the 6×5 rectangle, plus all four one-cell
+// overhangs, at the same adversarial world origins.
+void verifyBoundaries(bool print) {
+    constexpr std::array<Byte,width*height> material{{
+        4,0,0,0,0,0,
+        0,0,1,2,3,0,
+        0,5,4,4,3,0,
+        0,1,2,0,5,0,
+        0,3,0,3,2,0,
+    }};
+    constexpr auto low=std::numeric_limits<std::int32_t>::min();
+    constexpr auto high=std::numeric_limits<std::int32_t>::max();
+    constexpr std::array<std::array<std::int32_t,2>,4> origins{{
+        {{-3,-2}}, {{-50,-90}}, {{low,low}}, {{high-width,high-height}},
+    }};
+    constexpr Rows poison{0xa5a5a5a5,0x17171717,0xfeedba5e,0xfefefefe};
+    using eidolith::strata::frameRows;
+    for (std::size_t i=0;i<origins.size();++i) {
+        const auto left=origins[i][0], top=origins[i][1];
+        const auto packet=frame(true,left,top);
+        for (int y=0;y<=height-cropSide;++y) {
+            for (int x=0;x<=width-cropSide;++x) {
+                Tiles expected{};
+                for (int row=0;row<cropSide;++row)
+                    for (int col=0;col<cropSide;++col)
+                        expected[row*cropSide+col]=material[(y+row)*width+x+col];
+                auto rows=poison;
+                expect(frameRows(packet.data(),packet.size(),left+x,top+y,rows),
+                       "fully contained boundary crop rejected");
+                expect(vesper::atlas::unpackRows(rows)==expected,
+                       "boundary crop shifted, transposed or revealed concealed ore");
+                // One complete GPU pass per distinct projection, independent of origin.
+                if (print && i==0) printGrid(rows);
+            }
+        }
+        const auto reject=[&](std::int32_t x,std::int32_t y) {
+            auto rows=poison;
+            expect(!frameRows(packet.data(),packet.size(),x,y,rows),"one-cell overhang accepted");
+            expect(rows==poison,"rejected edge crop altered push constants");
+        };
+        if (left!=low) reject(left-1,top);
+        if (top!=low) reject(left,top-1);
+        reject(left+width-cropSide+1,top);
+        reject(left,top+height-cropSide+1);
+    }
+}
 }
 
 int main(int argc,char** argv) try {
     constexpr Tiles expected{0,1,2,3, 5,4,4,3, 1,2,0,5, 3,0,3,2};
     constexpr Rows expectedPacked{0x03020100,0x03040405,0x05000201,0x02030003};
+    if (argc==2 && std::string_view(argv[1])=="--boundary-grids") {
+        verifyBoundaries(true);
+        return 0;
+    }
     const auto packet=frame();
     Rows rows{};
     using eidolith::strata::frameRows;
@@ -95,10 +153,11 @@ int main(int argc,char** argv) try {
     if (argc==2 && (std::string_view(argv[1])=="--strata-grid" ||
                     std::string_view(argv[1])=="--revealed-grid")) {
         const auto& selected=std::string_view(argv[1])=="--revealed-grid" ? revealedRows : rows;
-        for (auto tile : vesper::atlas::unpackRows(selected)) std::printf("%02x",static_cast<unsigned>(tile));
-        std::puts("");
+        printGrid(selected);
     } else if (argc==1) {
+        verifyBoundaries(false);
         std::puts("EIDOLITH_FRAME_STRATA_PASS: actual Rust frame, crop/ABI, ore concealment and no-write rejection");
+        std::puts("EIDOLITH_FRAME_STRATA_BOUNDARY_PASS: 24 exact boundary crops, 14 no-write overhang rejections");
     } else return 2;
     return 0;
 } catch (const std::exception& error) {
