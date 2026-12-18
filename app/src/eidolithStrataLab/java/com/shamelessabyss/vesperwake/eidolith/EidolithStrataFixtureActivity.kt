@@ -39,6 +39,10 @@ class EidolithStrataFixtureActivity : Activity() {
         })
     }
 
+    /** Structural evidence of a specific TextureView retiring, independent of log wording. */
+    class SurfaceRetired(val pane: Int, detail: String) :
+        IllegalStateException("Fixture surface $pane retired; $detail")
+
     data class Observation(val pane: Int, val step: Int, val verificationTransactionNanos: Long,
                            val textureUpdatedNanos: Long? = null)
 
@@ -288,7 +292,7 @@ class EidolithStrataFixtureActivity : Activity() {
                 retire()
             }
             if ((!observationOnly || (index == 1 && active != null)) && !complete()) {
-                finishFixture(Result.failure(IllegalStateException("Fixture surface retired; ${describe()}")))
+                finishFixture(Result.failure(SurfaceRetired(index, describe())))
             }
             return active == null // The worker releases only after retiring native resources.
         }

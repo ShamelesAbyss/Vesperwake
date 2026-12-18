@@ -88,8 +88,9 @@ internal object EidolithStrataRetirement {
                 check(closes.get() == 0) { "Native session closed out of worker order" }
             }
             await(cancelled, "Detached texture did not cancel pending frame", 10)
-            check(cancellationError.get()?.message == "Fixture surface 1 retired") {
-                "Unexpected cancellation: ${cancellationError.get()}"
+            val cancelledBy = cancellationError.get()
+            check(cancelledBy is EidolithStrataFixtureActivity.SurfaceRetired && cancelledBy.pane == 1) {
+                "Unexpected cancellation: $cancelledBy"
             }
             unblock.countDown()
             await(retired, "Old Vulkan worker did not retire", 10)
