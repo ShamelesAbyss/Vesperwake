@@ -18,12 +18,14 @@ import java.util.concurrent.TimeUnit
 
 /** Verify hidden/revealed Rust → Vulkan frames and walk a camera crop around a closed loop. */
 class EidolithStrataFixtureSmoke : Instrumentation() {
+    private var exportSmokeRequested = false
     private var terrainCopyRequested = false
     private var ahbRequested = false
     private var pacingRequested = false
     private var noReadbackRequested = false
     override fun onCreate(arguments: Bundle?) {
         super.onCreate(arguments)
+        exportSmokeRequested = arguments?.getString("eidolithAhbExportSmoke") == "true"
         terrainCopyRequested = arguments?.getString("eidolithTerrainCopy") == "true"
         ahbRequested = arguments?.getString("eidolithAhbWitness") == "true"
         pacingRequested = arguments?.getString("eidolithPacing") == "true"
@@ -33,18 +35,20 @@ class EidolithStrataFixtureSmoke : Instrumentation() {
 
     override fun onStart() {
         val reply = Bundle()
-        if (pacingRequested || noReadbackRequested || ahbRequested || terrainCopyRequested) {
+        if (pacingRequested || noReadbackRequested || ahbRequested || terrainCopyRequested || exportSmokeRequested) {
             val marker = when {
+                exportSmokeRequested -> "EIDOLITH_ANDROID_AHB_EXPORT_FAIL"
                 terrainCopyRequested -> "EIDOLITH_ANDROID_TERRAIN_COPY_FAIL"
                 ahbRequested -> "EIDOLITH_ANDROID_AHB_FAIL"
                 pacingRequested -> "EIDOLITH_PACING_CAPTURE_FAIL"
                 else -> "EIDOLITH_NO_READBACK_FAIL"
             }
             val result = runCatching {
-                check(listOf(pacingRequested, noReadbackRequested, ahbRequested, terrainCopyRequested).count { it } == 1) {
+                check(listOf(pacingRequested, noReadbackRequested, ahbRequested, terrainCopyRequested, exportSmokeRequested).count { it } == 1) {
                     "Run one evidence mode per instrumentation"
                 }
                 when {
+                    exportSmokeRequested -> verifyAndroidBufferInterop(exportSmoke = true)
                     terrainCopyRequested -> verifyAndroidBufferInterop(terrainCopy = true)
                     ahbRequested -> verifyAndroidBufferInterop()
                     pacingRequested -> EidolithPacingTraceSmoke.capture(this)
@@ -55,7 +59,9 @@ class EidolithStrataFixtureSmoke : Instrumentation() {
                 onSuccess = { "\n$it\n" },
                 onFailure = { "\n$marker: ${it.stackTraceToString()}\n" },
             ))
-            finish(if (result.isSuccess) Activity.RESULT_OK else Activity.RESULT_CANCELED, reply)
+            val qualified = result.isSuccess && (!exportSmokeRequested ||
+                result.getOrNull()?.startsWith("EIDOLITH_ANDROID_AHB_EXPORT_PASS:") == true)
+            finish(if (qualified) Activity.RESULT_OK else Activity.RESULT_CANCELED, reply)
             return
         }
         var phase = "shader"
@@ -150,7 +156,7 @@ class EidolithStrataFixtureSmoke : Instrumentation() {
         storage.copyOf(count)
     }
 
-    private fun verifyAndroidBufferInterop(terrainCopy: Boolean = false): String {
+    private fun verifyAndroidBufferInterop(terrainCopy: Boolean = false, exportSmoke: Boolean = false): String {
         check(targetContext.packageName == "com.shamelessabyss.vesperwake.eidolithstratalab")
         val shader = loadShader()
         val fixture = startActivitySync(Intent(targetContext, EidolithStrataFixtureActivity::class.java)
@@ -161,7 +167,8 @@ class EidolithStrataFixtureSmoke : Instrumentation() {
         try {
             runOnMainSync {
                 fixture.beginObservationSeries(1, { _, _, surface ->
-                    val mode = if (terrainCopy) EidolithInteropQualification.Mode.TERRAIN_COPY
+                    val mode = if (exportSmoke) EidolithInteropQualification.Mode.EXPORT_SENTINEL
+                        else if (terrainCopy) EidolithInteropQualification.Mode.TERRAIN_COPY
                         else EidolithInteropQualification.Mode.SENTINEL
                     val witness = EidolithInteropQualification.run(mode, targetContext.assets, surface)
                     check(witness.state == EidolithInteropQualification.State.PASS ||

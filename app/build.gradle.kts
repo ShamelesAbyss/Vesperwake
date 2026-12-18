@@ -8,6 +8,10 @@ val buildRevision = providers.gradleProperty("vesperBuildSha").orElse("local-unv
 val eidolithLab = providers.gradleProperty("vesperEidolithJniLab").map(String::toBoolean).orElse(false).get() || interopPreview
 val strataLab = providers.gradleProperty("vesperEidolithStrataLab").map(String::toBoolean).orElse(false).get() || interopPreview
 val ahbWitness = providers.gradleProperty("vesperEidolithAhbWitness").map(String::toBoolean).orElse(false).get() || interopPreview
+val ahbExportSmoke = providers.gradleProperty("vesperEidolithAhbExportSmoke").map(String::toBoolean).orElse(false).get()
+require(!ahbExportSmoke || (ahbWitness && strataLab && eidolithLab && !interopPreview)) {
+    "AHB export is only an explicit standalone Strata instrumentation proof, not the delivered Preview"
+}
 require(!ahbWitness || strataLab) { "The buffer witness may only be enabled in the isolated Strata debug lab" }
 require(!strataLab || eidolithLab) { "The combined Strata fixture requires the isolated JNI lab" }
 val eidolithLabAbi = if (eidolithLab)
@@ -77,7 +81,8 @@ android {
                         "-DVESPER_WSI=${if(enableWsi || strataLab) "ON" else "OFF"}",
                         "-DVESPER_EIDOLITH_JNI_LAB=${if(eidolithLab) "ON" else "OFF"}",
                         "-DVESPER_EIDOLITH_WIDE_PROOF=${if(strataLab) "ON" else "OFF"}",
-                        "-DVESPER_EIDOLITH_AHB_WITNESS=${if(ahbWitness) "ON" else "OFF"}")
+                        "-DVESPER_EIDOLITH_AHB_WITNESS=${if(ahbWitness) "ON" else "OFF"}",
+                        "-DVESPER_EIDOLITH_AHB_EXPORT_SMOKE=${if(ahbExportSmoke) "ON" else "OFF"}")
                     if(interopPreview) arguments += "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON"
                     if(eidolithLab) arguments += "-DEIDOLITH_RUST_ARCHIVES=${eidolithLabArchives!!.path}"
                 }

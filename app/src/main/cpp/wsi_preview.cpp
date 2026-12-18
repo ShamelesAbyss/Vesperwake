@@ -598,7 +598,7 @@ struct ReleaseAdmission {
 }
 namespace {
 jint beginAndroidWitness(JNIEnv* env,jobject surface,const std::uint8_t* bank=nullptr,
-                         const std::int32_t* descriptors=nullptr) {
+                         const std::int32_t* descriptors=nullptr, bool exportSentinel=false) {
     if (!surface || !androidWitnessAdmission.claim()) return -1;
     ReleaseAdmission admission;
     try {
@@ -619,7 +619,13 @@ jint beginAndroidWitness(JNIEnv* env,jobject surface,const std::uint8_t* bank=nu
         if (initFailure) return bufferUnsupported ? 0 : -2;
         const eidolith::ahb::Context context{p.instance,p.physical,p.device,p.queue,p.graphicsFamily,true,true,true};
         call->witness = std::make_unique<eidolith::ahb::Witness>(context);
-        const auto result = bank ? call->witness->startTerrain(bank, eidolith::chunk_copy::atlasBytes,
+#if defined(VESPER_EIDOLITH_AHB_EXPORT_SMOKE) && VESPER_EIDOLITH_AHB_EXPORT_SMOKE
+        const auto result = exportSentinel ? call->witness->startExportSentinel() :
+#else
+        (void)exportSentinel;
+        const auto result =
+#endif
+            bank ? call->witness->startTerrain(bank, eidolith::chunk_copy::atlasBytes,
                     descriptors, eidolith::chunk_copy::slotCount) : call->witness->start(9, 7);
         if (result == eidolith::ahb::Result::unsupported) return 0;
         if (result == eidolith::ahb::Result::invalidInput) return -3;
@@ -636,6 +642,13 @@ extern "C" JNIEXPORT jint JNICALL
 Java_com_shamelessabyss_vesperwake_eidolith_EidolithAhbBridge_nativeBegin(JNIEnv* env,jclass,jobject surface) {
     return beginAndroidWitness(env, surface);
 }
+
+#if defined(VESPER_EIDOLITH_AHB_EXPORT_SMOKE) && VESPER_EIDOLITH_AHB_EXPORT_SMOKE
+extern "C" JNIEXPORT jint JNICALL
+Java_com_shamelessabyss_vesperwake_eidolith_EidolithAhbBridge_nativeBeginExportSmoke(JNIEnv* env,jclass,jobject surface) {
+    return beginAndroidWitness(env,surface,nullptr,nullptr,true);
+}
+#endif
 
 extern "C" JNIEXPORT jint JNICALL
 Java_com_shamelessabyss_vesperwake_eidolith_EidolithAhbBridge_nativeBeginTerrain(

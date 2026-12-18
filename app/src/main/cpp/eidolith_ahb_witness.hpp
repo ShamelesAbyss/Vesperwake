@@ -61,6 +61,97 @@ public:
         return startInternal(width, height, nullptr, nullptr);
     }
 
+#if defined(VESPER_EIDOLITH_AHB_EXPORT_SMOKE) && VESPER_EIDOLITH_AHB_EXPORT_SMOKE
+    Result startExportSentinel() noexcept {
+        constexpr uint32_t width=9, height=7;
+        if (attempted_ || !c_.instance || !c_.physical || !c_.device || !c_.queue ||
+            c_.family >= VK_QUEUE_FAMILY_FOREIGN_EXT || !c_.vulkan11 ||
+            !c_.androidHardwareBufferEnabled || !c_.foreignQueueEnabled) return Result::unsupported;
+        attempted_=true;
+        const auto getFormat = reinterpret_cast<PFN_vkGetPhysicalDeviceImageFormatProperties2>(
+            vkGetInstanceProcAddr(c_.instance,"vkGetPhysicalDeviceImageFormatProperties2"));
+        const auto exportMemory = reinterpret_cast<PFN_vkGetMemoryAndroidHardwareBufferANDROID>(
+            vkGetDeviceProcAddr(c_.device,"vkGetMemoryAndroidHardwareBufferANDROID"));
+        if (!getFormat || !exportMemory) return Result::unsupported;
+        VkPhysicalDeviceExternalImageFormatInfo external{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTERNAL_IMAGE_FORMAT_INFO};
+        external.handleType=handle;
+        VkPhysicalDeviceImageFormatInfo2 request{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_IMAGE_FORMAT_INFO_2};
+        request.pNext=&external; request.format=format; request.type=VK_IMAGE_TYPE_2D;
+        request.tiling=VK_IMAGE_TILING_OPTIMAL; request.usage=drawableImageUsage;
+        VkAndroidHardwareBufferUsageANDROID usage{VK_STRUCTURE_TYPE_ANDROID_HARDWARE_BUFFER_USAGE_ANDROID};
+        VkExternalImageFormatProperties properties{VK_STRUCTURE_TYPE_EXTERNAL_IMAGE_FORMAT_PROPERTIES};
+        properties.pNext=&usage;
+        VkImageFormatProperties2 support{VK_STRUCTURE_TYPE_IMAGE_FORMAT_PROPERTIES_2};
+        support.pNext=&properties;
+        const auto capability=getFormat(c_.physical,&request,&support);
+        if (capability==VK_ERROR_FORMAT_NOT_SUPPORTED) return Result::unsupported;
+        if (capability!=VK_SUCCESS) return Result::deviceError;
+        constexpr uint64_t required=AHARDWAREBUFFER_USAGE_GPU_COLOR_OUTPUT|AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE;
+        constexpr uint64_t rejected=AHARDWAREBUFFER_USAGE_PROTECTED_CONTENT|AHARDWAREBUFFER_USAGE_GPU_MIPMAP_COMPLETE;
+        const auto& ext=properties.externalMemoryProperties;
+        const auto& limits=support.imageFormatProperties;
+        if (!(ext.externalMemoryFeatures&VK_EXTERNAL_MEMORY_FEATURE_EXPORTABLE_BIT) ||
+            !(ext.compatibleHandleTypes&handle) || (usage.androidHardwareBufferUsage&required)!=required ||
+            (usage.androidHardwareBufferUsage&rejected) || limits.maxExtent.width<width ||
+            limits.maxExtent.height<height || !limits.maxExtent.depth || !limits.maxMipLevels ||
+            !limits.maxArrayLayers || !(limits.sampleCounts&VK_SAMPLE_COUNT_1_BIT)) return Result::unsupported;
+        VkPhysicalDeviceMemoryProperties heaps{};
+        vkGetPhysicalDeviceMemoryProperties(c_.physical,&heaps);
+        uint32_t index=UINT32_MAX;
+        // Khronos VVL ExportImage uses a device-local type without a prebind
+        // image requirements query. Fail the isolated proof on any bind error.
+        for (uint32_t i=0; i<heaps.memoryTypeCount && i<VK_MAX_MEMORY_TYPES; ++i) {
+            const auto flags=heaps.memoryTypes[i].propertyFlags;
+            if ((flags&VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT) &&
+                !(flags&(VK_MEMORY_PROPERTY_PROTECTED_BIT|VK_MEMORY_PROPERTY_LAZILY_ALLOCATED_BIT))) {
+                index=i; break;
+            }
+        }
+        if (index==UINT32_MAX) return Result::unsupported;
+        VkExternalMemoryImageCreateInfo externalImage{VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_IMAGE_CREATE_INFO};
+        externalImage.handleTypes=handle;
+        VkImageCreateInfo image{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
+        image.pNext=&externalImage; image.imageType=request.type; image.format=format;
+        image.extent={width,height,1}; image.mipLevels=1; image.arrayLayers=1;
+        image.samples=VK_SAMPLE_COUNT_1_BIT; image.tiling=request.tiling; image.usage=request.usage;
+        image.sharingMode=VK_SHARING_MODE_EXCLUSIVE; image.initialLayout=VK_IMAGE_LAYOUT_UNDEFINED;
+        VkImage created{};
+        auto status=vkCreateImage(c_.device,&image,nullptr,&created);
+        if (status!=VK_SUCCESS) return status==VK_ERROR_DEVICE_LOST ? Result::deviceLost : Result::allocationFailed;
+        image_=created;
+        VkMemoryDedicatedAllocateInfo dedicated{VK_STRUCTURE_TYPE_MEMORY_DEDICATED_ALLOCATE_INFO};
+        dedicated.image=image_;
+        VkExportMemoryAllocateInfo exportable{VK_STRUCTURE_TYPE_EXPORT_MEMORY_ALLOCATE_INFO};
+        exportable.pNext=&dedicated; exportable.handleTypes=handle;
+        VkMemoryAllocateInfo allocation{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
+        allocation.pNext=&exportable;
+        allocation.allocationSize=0; // VUID-01874: dedicated AHB image sizes are driver-owned.
+        allocation.memoryTypeIndex=index;
+        VkDeviceMemory allocated{};
+        status=vkAllocateMemory(c_.device,&allocation,nullptr,&allocated);
+        if (status!=VK_SUCCESS) return status==VK_ERROR_DEVICE_LOST ? Result::deviceLost : Result::allocationFailed;
+        memory_=allocated;
+        status=vkBindImageMemory(c_.device,image_,memory_,0);
+        if (status!=VK_SUCCESS) return status==VK_ERROR_DEVICE_LOST ? Result::deviceLost : Result::allocationFailed;
+        VkMemoryGetAndroidHardwareBufferInfoANDROID info{VK_STRUCTURE_TYPE_MEMORY_GET_ANDROID_HARDWARE_BUFFER_INFO_ANDROID};
+        info.memory=memory_;
+        AHardwareBuffer* exported{};
+        status=exportMemory(c_.device,&info,&exported); // VUID-01883: after binding.
+        if (status!=VK_SUCCESS) return status==VK_ERROR_DEVICE_LOST ? Result::deviceLost : Result::deviceError;
+        if (!exported) return Result::deviceError;
+        backing_.reset(exported); // Each successful export returns exactly one owned reference.
+        AHardwareBuffer_Desc actual{};
+        AHardwareBuffer_describe(backing_.get(),&actual);
+        if (actual.width!=width || actual.height!=height || actual.layers!=1 ||
+            actual.format!=AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM ||
+            (actual.usage&required)!=required || (actual.usage&rejected)) return Result::deviceError;
+        // This image starts Vulkan-owned, not foreign. Its normal end-of-draw
+        // release still targets FOREIGN in GENERAL before the same fence.
+        if (!prepareDraw(width,height,false)) return Result::allocationFailed;
+        return submitRecorded();
+    }
+#endif
+
     Result startTerrain(const std::uint8_t* bytes, std::size_t byteCount,
                         const std::int32_t* ids, std::size_t count) noexcept {
         if (!bytes || byteCount != chunk_copy::atlasBytes || !ids || count != chunk_copy::slotCount)
@@ -209,7 +300,11 @@ private:
             if (prep != Result::pending) return prep;
         } else if (!prepareDraw(width, height)) return Result::allocationFailed;
 
-        VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};
+        return submitRecorded();
+    }
+
+    Result submitRecorded() noexcept {
+    VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};
         submit.commandBufferCount = 1; submit.pCommandBuffers = &command_;
         const auto queued = vkQueueSubmit(c_.queue, 1, &submit, fence_);
         if (queued == VK_ERROR_DEVICE_LOST) return Result::deviceLost;
@@ -454,7 +549,7 @@ private:
         return finished == VK_SUCCESS ? Result::pending : Result::submissionFailed;
     }
 
-    bool prepareDraw(uint32_t width, uint32_t height) noexcept {
+    bool prepareDraw(uint32_t width, uint32_t height, bool acquiredFromForeign=true) noexcept {
         VkImageViewCreateInfo view{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
         view.image = image_; view.viewType = VK_IMAGE_VIEW_TYPE_2D; view.format = format;
         view.subresourceRange = range;
@@ -483,8 +578,8 @@ private:
         acquire.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
         acquire.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
         acquire.newLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-        acquire.srcQueueFamilyIndex = VK_QUEUE_FAMILY_FOREIGN_EXT;
-        acquire.dstQueueFamilyIndex = c_.family;
+        acquire.srcQueueFamilyIndex = acquiredFromForeign ? VK_QUEUE_FAMILY_FOREIGN_EXT : VK_QUEUE_FAMILY_IGNORED;
+        acquire.dstQueueFamilyIndex = acquiredFromForeign ? c_.family : VK_QUEUE_FAMILY_IGNORED;
         acquire.image = image_; acquire.subresourceRange = range;
         vkCmdPipelineBarrier(command_, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
                              0, 0, nullptr, 0, nullptr, 1, &acquire);

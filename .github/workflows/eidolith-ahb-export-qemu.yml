@@ -1,0 +1,125 @@
+name: EIDOLITH export-only smoke (hosted QEMU lab)
+on:
+  push:
+    branches: ['engine/eidolith-ahb-export-qa']
+permissions:
+  contents: read
+concurrency:
+  group: eidolith-export-qemu-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  compile:
+    if: github.event_name == 'push' && github.repository == 'ShamelesAbyss/Vesperwake' && github.ref == 'refs/heads/engine/eidolith-ahb-export-qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    env:
+      LAB_ABI: x86_64
+      RUST_TARGET: x86_64-linux-android
+      CLANG_TARGET: x86_64-linux-android26-clang
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verify the controlled source commit and manifest
+        run: |
+          set -euo pipefail
+          test "$GITHUB_EVENT_NAME" = push
+          test "$GITHUB_REPOSITORY" = ShamelesAbyss/Vesperwake
+          test "$GITHUB_REF" = refs/heads/engine/eidolith-ahb-export-qa
+          test "$(git rev-parse HEAD^)" = a1880203160f547ed14266bc7898f35fb6005af7
+          sha256sum --strict -c .github/eidolith-ahb-export-qa.sha256
+          diff -u <(git diff --name-only HEAD^ HEAD | LC_ALL=C sort) \
+            <({ awk '{ print $2 }' .github/eidolith-ahb-export-qa.sha256; echo .github/eidolith-ahb-export-qa.sha256; } | LC_ALL=C sort)
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c
+        with:
+          gradle-version: '8.11.1'
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+      - run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+      - run: python3 -B -m unittest discover -s tests -p test_eidolith_ahb_export_qemu_result.py
+      - name: Cross-build and inspect only the isolated x86_64 debug pair
+        run: |
+          set -euo pipefail
+          rustup toolchain install 1.100.1 --profile minimal --target "$RUST_TARGET"
+          linker="$ANDROID_HOME/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin/$CLANG_TARGET"
+          case "$LAB_ABI" in
+            x86_64) export CARGO_TARGET_X86_64_LINUX_ANDROID_LINKER="$linker" ;;
+            arm64-v8a) export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$linker" ;;
+            *) exit 2 ;;
+          esac
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/eidolith-target"
+          cargo +1.100.1 build --offline --locked --release --target "$RUST_TARGET" --manifest-path engine/eidolith-ffi/Cargo.toml
+          archives="$RUNNER_TEMP/ahb-archives"
+          mkdir -p "$archives/$LAB_ABI" app/src/eidolithStrataLab/assets evidence/ahb-export-qemu-apks
+          cp "$CARGO_TARGET_DIR/$RUST_TARGET/release/libeidolith_ffi.a" "$archives/$LAB_ABI/"
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends glslang-tools spirv-tools
+          glslangValidator -V --target-env vulkan1.0 shaders/eidolith_strata.comp -o app/src/eidolithStrataLab/assets/eidolith_strata.spv
+          spirv-val --target-env vulkan1.0 app/src/eidolithStrataLab/assets/eidolith_strata.spv
+          RUSTUP_TOOLCHAIN=1.100.1 bash tools/stage_eidolith_wide_viewport.sh app/src/eidolithStrataLab/assets/eidolith-wide
+          gradle --no-daemon -PvesperEidolithJniLab=true -PvesperEidolithStrataLab=true -PvesperEidolithAhbWitness=true -PvesperEidolithAhbExportSmoke=true \
+            "-PvesperEidolithJniAbi=$LAB_ABI" "-PvesperEidolithJniArchives=$archives" :app:assembleDebug :app:assembleDebugAndroidTest
+          d=evidence/ahb-export-qemu-apks
+          app=EIDOLITH-Export-QEMU-debug.apk
+          test=EIDOLITH-Export-QEMU-test.apk
+          cp app/build/outputs/apk/debug/app-debug.apk "$d/$app"
+          cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk "$d/$test"
+          analyzer="$(command -v apkanalyzer)"
+          test -x "$analyzer"
+          apksigner="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          python3 -I tools/qualify_eidolith_ahb_apk.py --apkanalyzer "$analyzer" enabled \
+            --apksigner "$apksigner" --abi "$LAB_ABI" "$d/$app" "$d/$test" > "$d/APK-qualification.json"
+          (cd "$d"; sha256sum "$app" "$test" > SHA256SUMS.txt; sha256sum --strict -c SHA256SUMS.txt)
+          git rev-parse HEAD > "$d/GIT-COMMIT.txt"
+          git rev-parse HEAD^{tree} > "$d/GIT-TREE.txt"
+          cp .github/eidolith-ahb-export-qa.sha256 "$d/SOURCE-MANIFEST.sha256"
+          unzip -p "$d/$app" lib/x86_64/libvesper_wsi.so > "$RUNNER_TEMP/libvesper_wsi-export.so"
+          "$ANDROID_HOME/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm" \
+            -D --defined-only "$RUNNER_TEMP/libvesper_wsi-export.so" > "$d/NATIVE-EXPORTS.txt"
+          grep -Eq ' T Java_.*_nativeBeginExportSmoke$' "$d/NATIVE-EXPORTS.txt"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: eidolith-ahb-export-qemu-test-pair
+          path: evidence/ahb-export-qemu-apks/
+          if-no-files-found: error
+          retention-days: 2
+  hosted-emulator-only:
+    if: github.event_name == 'push' && github.repository == 'ShamelesAbyss/Vesperwake' && github.ref == 'refs/heads/engine/eidolith-ahb-export-qa'
+    needs: compile
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      VESPER_DISPOSABLE_EMULATOR: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: eidolith-ahb-export-qemu-test-pair
+          path: evidence/ahb-export-qemu-apks
+      - name: Enable hosted KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 35
+          target: default
+          arch: x86_64
+          profile: pixel_7
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
+          disable-animations: true
+          script: bash tools/smoke_eidolith_ahb_export_qemu.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: eidolith-ahb-export-runtime-result-qemu
+          path: evidence/ahb-export-qemu-runtime/
+          if-no-files-found: ignore
+          retention-days: 7

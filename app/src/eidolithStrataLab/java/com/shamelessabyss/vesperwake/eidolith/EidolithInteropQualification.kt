@@ -13,6 +13,7 @@ import java.util.concurrent.TimeUnit
 /** Explicitly launched debug qualification; no instrumentation, filesystem writes, or network. */
 internal object EidolithInteropQualification {
     enum class Mode(internal val prefix: String, internal val expected: Int, internal val unit: String) {
+        EXPORT_SENTINEL("EIDOLITH_ANDROID_AHB_EXPORT", 63, "exact Vulkan-exported pixels"),
         SENTINEL("EIDOLITH_ANDROID_AHB", 63, "exact imported pixels"),
         TERRAIN_COPY("EIDOLITH_ANDROID_TERRAIN_COPY", 147456, "canonical premultiplied RGBA bytes"),
     }
@@ -81,7 +82,8 @@ internal object EidolithInteropQualification {
             check(EidolithAhbBridge.nativeBeginTerrain(surface, bank, invalid) == -3)
             check(EidolithAhbBridge.nativeEnd()) { "Bad descriptors acquired a native ticket" }
             EidolithAhbBridge.nativeBeginTerrain(surface, bank, tiles)
-        } else EidolithAhbBridge.nativeBegin(surface)
+        } else if (mode == Mode.EXPORT_SENTINEL) EidolithAhbBridge.nativeBeginExportSmoke(surface)
+        else EidolithAhbBridge.nativeBegin(surface)
         when (started) {
             0 -> return 0
             1 -> Unit
