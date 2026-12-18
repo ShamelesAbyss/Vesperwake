@@ -45,6 +45,26 @@ fun main() {
     check(panned.uploads.single().chunk==right)
     val crossing=EidolithChunkDelta.Bounds(7,0,2,8)
     check(visiblePlan(visible=crossing).uploads.map { it.chunk }.toSet()==setOf(center,right))
+    // The centre chunk wins the tie on rank but only AIR crosses the viewport.
+    // Its material at x=6 must not consume the only slot needed by x=8.
+    val edge=IntArray(solid.size)
+    edge[14]=Tile.STONE.ordinal
+    edge[16]=Tile.STONE.ordinal
+    val one=EidolithChunkDelta(EidolithChunkDelta.UploadScope.VISIBLE_ONLY,1)
+    val initialEdge=visiblePlan(cells=edge)
+    val oldEdge=known(initialEdge)
+    fun clipped(r:EidolithChunkDelta.Known=empty,q:EidolithChunkDelta.Known=empty,budget:Int=1)=
+        one.plan(world,full,crossing,edge,hidden,dark,r,q,budget)
+    check(clipped().uploads.single().chunk==right) { "air-only intersection consumed visible slot" }
+    check(clipped(q=oldEdge,budget=0).discardPending==listOf(center))
+    check(clipped(r=oldEdge).retireResidents==listOf(center))
+    check(visiblePlan(visible=crossing,cells=edge).uploads.single().chunk==right)
+    check(run(visible=crossing,cells=edge).uploads.size==2)
+    edge[16]=Tile.AIR.ordinal
+    check(clipped().uploads.isEmpty())
+    check(clipped(r=oldEdge).retireResidents.isEmpty())
+    edge[15]=Tile.STONE.ordinal
+    check(clipped(r=oldEdge).uploads.single().chunk==center)
     val hot=visiblePlan(r=stock(center,left),q=stock(right))
     check(hot.retireResidents.isEmpty() && hot.discardPending==listOf(right) && hot.uploads.isEmpty())
     val panReusesGuard=visiblePlan(r=stock(left),visible=EidolithChunkDelta.Bounds(-8,0,8,8))
