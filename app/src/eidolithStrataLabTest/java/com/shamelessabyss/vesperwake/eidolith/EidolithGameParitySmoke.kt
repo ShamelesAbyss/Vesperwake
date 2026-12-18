@@ -66,6 +66,10 @@ internal object EidolithGameParitySmoke {
                 canvasScope=scope
                 native?.begin(scope)
             }
+            override fun begin(scope:Any,worldDomain:Any) {
+                canvasScope=scope
+                native?.begin(scope,worldDomain)
+            }
             override fun snapshot(scope:Any):EidolithFieldChunkWorkerEndpoint.Snapshot {
                 check(canvasScope===scope)
                 return native?.snapshot(scope) ?: EidolithChunkDelta.Known(scope,emptyMap()).let {

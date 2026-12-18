@@ -16,6 +16,8 @@ import java.util.concurrent.Executors
 internal interface EidolithFieldChunkWorkerEndpoint {
     data class Snapshot(val resident:EidolithChunkDelta.Known,val pending:EidolithChunkDelta.Known,val budget:Int)
     fun begin(scope:Any)
+    // Same installed Field/atlas domain, never a seed, path, surface identity or external value.
+    fun begin(scope:Any,worldDomain:Any)=begin(scope)
     fun snapshot(scope:Any):Snapshot
     fun prepared(scope:Any, delta:EidolithChunkDelta.Plan)
     fun failed(scope:Any, failure:Throwable)
@@ -55,6 +57,7 @@ internal class EidolithFieldChunkBinding(private val endpoint:EidolithFieldChunk
     private val ui=Handler(Looper.getMainLooper())
     private val handoff=EidolithChunkRenderHandoff(worker,Executor { ui.post(it) })
     private val crop=IntArray(4)
+    private val worldDomain=Any()
     @Volatile private var knownFixtureSeed=false
     private var scope:Any?=null
     private var drawing:Any?=null
@@ -83,7 +86,7 @@ internal class EidolithFieldChunkBinding(private val endpoint:EidolithFieldChunk
             revoke()
             return
         }
-        val owner=scope ?: Any().also { scope=it; handoff.start(); endpoint.begin(it) }
+        val owner=scope ?: Any().also { scope=it; handoff.start(); endpoint.begin(it,worldDomain) }
         // Offer the exact current frame before draining; a pending result from a
         // prior crop or visibility state must not reach the endpoint.
         val before=endpoint.snapshot(owner)

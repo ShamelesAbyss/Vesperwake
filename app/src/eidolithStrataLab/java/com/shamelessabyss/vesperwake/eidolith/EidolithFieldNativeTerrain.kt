@@ -107,13 +107,16 @@ internal class EidolithFieldNativeEndpoint(context:Context,private val artEpoch:
     @Volatile var lastNativeStatus=0
         private set
     private val pending=LinkedHashMap<EidolithChunkDelta.Chunk,Work>(MAX_PENDING)
-    private val resident=ArrayList<Resident>(MAX_RESIDENTS)
+    private val resident=EidolithReadOnlyResidency<Resident>(MAX_RESIDENTS)
     private var cachedSnapshot:EidolithFieldChunkWorkerEndpoint.Snapshot?=null
 
-    override fun begin(scope:Any) {
+    override fun begin(scope:Any)=beginScoped(scope,null)
+    override fun begin(scope:Any,worldDomain:Any)=beginScoped(scope,worldDomain)
+    private fun beginScoped(scope:Any,worldDomain:Any?) {
         assertUi()
         check(!closed && desired==null && epoch<Long.MAX_VALUE)
         val next=Scope(scope,++epoch)
+        resident.begin(scope,worldDomain)
         desired=next
         rebuild(next)
     }
@@ -129,7 +132,7 @@ internal class EidolithFieldNativeEndpoint(context:Context,private val artEpoch:
         val target=desired ?: return
         if(target.identity!==scope) return
         var changed=false
-        for(key in delta.retireResidents) changed=resident.removeAll { it.work.key==key } || changed
+        for(key in delta.retireResidents) changed=resident.remove(scope) { it.work.key==key } || changed
         for(key in delta.discardPending) changed=(pending.remove(key)!=null) || changed
         if(!closed && !disabled.get()) {
             for(upload in delta.uploads) {
@@ -159,8 +162,9 @@ internal class EidolithFieldNativeEndpoint(context:Context,private val artEpoch:
     override fun lookup(scope:Any,chunkKey:Long,canonical:IntArray):Bitmap? {
         if(desired?.identity!==scope || disabled.get()) return null
         // Fixed upper bound, primitive key comparison; no map boxing or allocations per draw.
-        for(i in 0 until resident.size) {
-            val value=resident[i]
+        val current=resident.current(scope)
+        for(i in 0 until current.size) {
+            val value=current[i]
             if(value.work.packedKey==chunkKey && value.work.descriptor.contentEquals(canonical)) return value.bitmap
         }
         return null
@@ -173,7 +177,10 @@ internal class EidolithFieldNativeEndpoint(context:Context,private val artEpoch:
         desired=null
         old.work=emptyList()
         pending.clear()
-        resident.clear() // HWUI can still hold immutable Bitmap references; never recycle the bitmap.
+        resident.retire(scope)
+        if(closed || disabled.get()) resident.purge()
+        // Same-domain reattachment retains Java immutable imports only, never Vulkan lease/native owner.
+        // HWUI may retain them as well. Never recycle. Different worlds discard this bounded cache.
         cachedSnapshot=null
         signal()
     }
@@ -183,12 +190,13 @@ internal class EidolithFieldNativeEndpoint(context:Context,private val artEpoch:
         if(closed) return
         closed=true
         desired?.let { retire(it.identity) }
+        resident.purge()
         signal()
     }
 
     private fun rebuild(scope:Scope) {
         scope.work=pending.values.toList()
-        val ready=resident.associate { it.work.key to it.work.descriptor }
+        val ready=resident.current(scope.identity).associate { it.work.key to it.work.descriptor }
         val waiting=pending.mapValues { it.value.descriptor }
         val budget=if(disabled.get() || closed) 0 else
             minOf(MAX_PENDING-pending.size,(MAX_PUBLISHED-publishedCount-pending.size).coerceAtLeast(0))
@@ -198,7 +206,7 @@ internal class EidolithFieldNativeEndpoint(context:Context,private val artEpoch:
 
     private fun clear(scope:Scope) {
         pending.clear()
-        resident.clear()
+        resident.purge()
         rebuild(scope)
     }
 
@@ -349,7 +357,7 @@ internal class EidolithFieldNativeEndpoint(context:Context,private val artEpoch:
     private fun terminal(code:Int) {
         lastNativeStatus=code
         if(disabled.compareAndSet(false,true)) owner.post {
-            desired?.let(::clear)
+            desired?.let(::clear) ?: resident.purge()
         }
         if(lease!=null || closed) signal()
     }
@@ -358,9 +366,7 @@ internal class EidolithFieldNativeEndpoint(context:Context,private val artEpoch:
         assertUi()
         if(closed || disabled.get() || desired!==scope || pending[work.key]!==work) return
         pending.remove(work.key)
-        resident.removeAll { it.work.key==work.key }
-        if(resident.size==MAX_RESIDENTS) resident.removeAt(0)
-        resident.add(Resident(work,bitmap))
+        check(resident.add(scope.identity,Resident(work,bitmap)) { it.work.key==work.key })
         rebuild(scope)
     }
 
