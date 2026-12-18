@@ -1,0 +1,11 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application android:allowBackup="false" android:hasCode="true"
+        android:theme="@android:style/Theme.Material.NoActionBar">
+        <activity android:name="com.shamelessabyss.vesperwake.eidolith.SyntheticLayerActivity"
+            android:exported="false"/>
+    </application>
+    <instrumentation
+        android:name="com.shamelessabyss.vesperwake.eidolith.LayerReleaseInstrumentation"
+        android:targetPackage="com.shamelessabyss.eidolith.syntheticlayer"
+        android:handleProfiling="false" android:functionalTest="true"/>
+</manifest>

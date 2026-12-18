@@ -1,0 +1,66 @@
+name: EIDOLITH separate synthetic layer release
+on:
+  push:
+    branches: ['engine/eidolith-synthetic-layer-release-qa']
+permissions:
+  contents: read
+jobs:
+  layer-release:
+    if: github.event_name == 'push' && github.repository == 'ShamelesAbyss/Vesperwake' && github.ref == 'refs/heads/engine/eidolith-synthetic-layer-release-qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verify single-parent base and exact fixture-only files
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=a28aecd38f64fb03abfbf51ced8700e875624186
+          test "$(git rev-list --parents -n1 HEAD)" = "$(git rev-parse HEAD) $base"
+          test "$(git rev-parse "$base^{tree}")" = 85288a07c1cbe332d98b13cc56846c739a846ae1
+          ledger=labs/surface-release/EXACT.sha256
+          sha256sum --strict -c "$ledger"
+          diff -u <(git diff --name-only "$base" HEAD | LC_ALL=C sort) \
+            <({ awk '{print $2}' "$ledger"; echo "$ledger"; } | LC_ALL=C sort)
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c
+        with:
+          gradle-version: '8.11.1'
+          cache-disabled: true
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+      - run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Compile only the isolated no-launcher fixture and verify envelope
+        shell: bash
+        run: |
+          set -euo pipefail
+          gradle --no-daemon --project-dir labs/surface-release assembleDebug
+          apk=labs/surface-release/build/outputs/apk/debug/surface-release-debug.apk
+          if ! test -f "$apk"; then
+            mapfile -t found < <(find labs/surface-release/build/outputs/apk/debug -maxdepth 1 -type f -name '*.apk')
+            test "${#found[@]}" -eq 1
+            apk="${found[0]}"
+          fi
+          apkanalyzer manifest print "$apk" > "$RUNNER_TEMP/isolated-manifest.xml"
+          python3 -I labs/surface-release/qualify.py "$RUNNER_TEMP/isolated-manifest.xml" "$apk"
+          sha256sum "$apk"
+          cp "$apk" "$RUNNER_TEMP/eidolith-isolated-layer.apk"
+      - name: Enable KVM for disposable runner
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-local-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 35
+          target: default
+          arch: x86_64
+          profile: pixel_7
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
+          disable-animations: true
+          script: bash labs/surface-release/run.sh "$RUNNER_TEMP/eidolith-isolated-layer.apk"
