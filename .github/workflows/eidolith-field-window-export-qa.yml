@@ -36,7 +36,7 @@ jobs:
           test "$GITHUB_REF" = refs/heads/engine/eidolith-field-window-export-qa
           base=ec3c237d9f5f267faebbea0387091e60a639da65
           git merge-base --is-ancestor "$base" HEAD
-          git merge-base --is-ancestor 3e9bd8573461790955227957d4f526c2a0c49740 HEAD
+          git merge-base --is-ancestor 62ab50eef758fdc63fa2b0445806777d01f91b08 HEAD
           sha256sum --strict -c .github/eidolith-field-window-export-qa.sha256
           diff -u <(git diff --name-only "$base" HEAD | LC_ALL=C sort) \
             <({ awk '{ print $2 }' .github/eidolith-field-window-export-qa.sha256; echo .github/eidolith-field-window-export-qa.sha256; } | LC_ALL=C sort)

@@ -1348,11 +1348,17 @@ internal object WorldLane {
         Thread(work,"vesper-world").apply { isDaemon=true }
     }.also { it.removeOnCancelPolicy=true }
 }
+/** No user or launch API. Only a selected package-pinned hosted instrument can acquire this render-only lease. */
+internal interface EidolithWindowProofScene {
+    fun beginWindowProofScene():Boolean
+    fun hasWindowProofScene():Boolean
+    fun endWindowProofScene()
+}
 private class Field(context: Context, private val slot:WorldSlot, private val slotDirectory:SlotDirectory,
     private val chime:(GlassCue)->Unit, private val score:(Double,Weather,Boolean,Biome,Moonwake)->Unit, private val echoTone:(Int)->Unit,
     private val spatialChime:(GlassCue,Double,Double)->Unit,
     private val landingChime:(Double)->Unit,
-    private val inventoryChanged:(Stock)->Unit) : View(context) {
+    private val inventoryChanged:(Stock)->Unit) : View(context),EidolithWindowProofScene {
     private val thread=WorldLane.worker
     private var loop: java.util.concurrent.ScheduledFuture<*>? = null
     private val store = AtomicFile(File(context.filesDir, slot.basename))
@@ -2849,6 +2855,31 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     }
     private fun blend(p: Frame) = ((System.nanoTime()-p.time).toDouble()/PERIOD).coerceIn(0.0,1.0)
 
+    private data class WindowProofScene(val frame:Frame,val w:Int,val h:Int,val tier:CosmeticTier,val untilMs:Long)
+    private var windowProofScene:WindowProofScene?=null
+    override fun beginWindowProofScene():Boolean {
+        check(android.os.Looper.myLooper()==android.os.Looper.getMainLooper())
+        if(!BuildConfig.DEBUG || !BuildConfig.EIDOLITH_FIELD_EXPORT ||
+            eidolithFieldChunks?.wantsWindowChunkReceipt!=true || windowProofScene!=null) return false
+        val p=latest ?: return false
+        if(!isWindowProofSceneEligible(p,width,height)) return false
+        windowProofScene=WindowProofScene(p,width,height,quality.tier,android.os.SystemClock.elapsedRealtime()+35_000)
+        return true
+    }
+    private fun isWindowProofSceneEligible(p:Frame,w:Int,h:Int)=active && viewportPlaying &&
+        hasWindowFocus() && isHardwareAccelerated && isAttachedToWindow && isShown && !menuGate.open &&
+        w>0 && h>0 && width==w && height==h && p.area==area && p.wildlifeMenu==menuGate.revision &&
+        p.wildlifeViewport==viewportGate.revision && p.wildlifeLifecycle==wildlifeLifecycle
+    override fun hasWindowProofScene():Boolean {
+        check(android.os.Looper.myLooper()==android.os.Looper.getMainLooper())
+        val pin=windowProofScene ?: return false
+        return android.os.SystemClock.elapsedRealtime()<pin.untilMs && isWindowProofSceneEligible(pin.frame,pin.w,pin.h)
+    }
+    override fun endWindowProofScene() {
+        check(android.os.Looper.myLooper()==android.os.Looper.getMainLooper())
+        windowProofScene=null
+    }
+
     override fun onDraw(c: Canvas) {
         super.onDraw(c)
         if(active) {
@@ -2856,7 +2887,13 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             val delay=quality.tier.redrawDelayMs
             if(delay==0L) postInvalidateOnAnimation() else postInvalidateDelayed(delay)
         }
-        val p = latest ?: run { touchRoom.drawBeforeFrame(c,width,scale); return }
+        val pin=windowProofScene
+        if(pin!=null && !hasWindowProofScene()) {
+            // Never silently fall through to a moving scene during a selected capture.
+            eidolithFieldChunks?.revoke()
+            return
+        }
+        val p = (pin?.frame ?: latest) ?: run { touchRoom.drawBeforeFrame(c,width,scale); return }
         val timed=drawWall.shouldTime(active && viewportPlaying && !menuGate.open && isShown && hasWindowFocus())
         val began=if(timed) android.os.SystemClock.elapsedRealtimeNanos() else 0L
         canvasFrames.submit(c,p)
@@ -2872,19 +2909,21 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         paint.shader = null
         val daylight = ((sin(2.0*PI*p.day)+1.0)*.5)
         c.drawColor(((25.0+96.0*(1.0-daylight)).toInt() shl 24) or 0x0a071d)
-        val t = blend(p)
+        val proofScene=windowProofScene
+        val t = if(proofScene==null) blend(p) else 1.0
+        val playbackTier=proofScene?.tier ?: quality.tier
         val playerX=p.x0+(p.x-p.x0)*t; val playerY=p.y0+(p.y-p.y0)*t
         val cx=playerX+p.look.x; val cy=playerY+p.look.y
         val u=p.area.unit; val mx=width/2f; val my=height/2f
-        if(quality.tier==CosmeticTier.FULL)
+        if(playbackTier==CosmeticTier.FULL)
             rainfront.draw(c,p.rainWindow,p.index,p.area.rows,mx+(p.left-cx).toFloat()*u,my+(p.top-cy).toFloat()*u,u)
         moon.draw(c,width*.78f,height*.19f,u,daylight)
         artwork.stars(c,width,height,scale,(1.0-daylight*.76).toFloat())
         if(p.biome==Biome.VITRIAL_STEPPE) steppeVeil.draw(c,width.toFloat(),height.toFloat(),daylight.toFloat())
         skyline.draw(c,width,height,if(p.biome==Biome.LANTERNFEN) BiomeSkyline.LANTERNFEN else BiomeSkyline.VITRIAL_STEPPE,cx,daylight.toFloat(),p.clockTicks,
-            allowAtmosphericVeil=quality.tier==CosmeticTier.FULL && !reduceAmbientMotion && !controlProfile.reduceWeatherMotion)
+            allowAtmosphericVeil=playbackTier==CosmeticTier.FULL && !reduceAmbientMotion && !controlProfile.reduceWeatherMotion)
         p.strata?.let { strataPainter.draw(c,it,mx+(p.left-cx).toFloat()*u,my-cy.toFloat()*u,u) }
-        if (cavernCurtain!=null && quality.tier==CosmeticTier.FULL) {
+        if (cavernCurtain!=null && playbackTier==CosmeticTier.FULL) {
             p.strata?.takeIf { it.first==p.left && it.columns==p.area.cols }?.let {
                 cavernCurtain.draw(c,p.cells,it,p.top,mx+(p.left-cx).toFloat()*u,my+(p.top-cy).toFloat()*u,u,p.biome)
             }
@@ -3004,7 +3043,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             steppeProbe.set(SteppeDrawProbe(cx,cy,u,mx,my,steppeProbeOrigin[0],steppeProbeOrigin[1],steppeSeen))
         }
         val weatherMotionReduced=controlProfile.reduceWeatherMotion
-        val cosmeticTier=quality.tier
+        val cosmeticTier=playbackTier
         val rainStreaks=cosmeticTier.rainStreaks(weatherMotionReduced)
         if (p.rainWindow.any && rainStreaks>0) {
             paint.color=0x668cbbde
@@ -3092,7 +3131,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     burst.x*31 xor burst.y)
             }
         }
-        val previewAmbient = genesisWorldPreview && canAnimateField && quality.tier==CosmeticTier.FULL
+        val previewAmbient = genesisWorldPreview && canAnimateField && playbackTier==CosmeticTier.FULL
         for (animal in p.animals) {
             val animateAnimal=canAnimateField &&
                 (animal.species==Species.MOSSKIPPER || animal.species==Species.GLASSBACK)

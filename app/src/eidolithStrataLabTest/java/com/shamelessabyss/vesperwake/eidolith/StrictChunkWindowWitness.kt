@@ -10,6 +10,7 @@ import android.os.Looper
 import android.view.PixelCopy
 import android.view.View
 import android.view.Window
+import com.shamelessabyss.vesperwake.EidolithWindowProofScene
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
@@ -99,7 +100,7 @@ internal object StrictChunkWindowWitness {
     }
 
     enum class Phase {
-        SELECTOR, DEVICE_BUILD, INSTALLED_HASH, FIXTURE_SAVE, ATLAS_REFERENCE, FIXTURE_LAUNCH, FIELD_VIEW,
+        SELECTOR, DEVICE_BUILD, INSTALLED_HASH, FIXTURE_SAVE, ATLAS_REFERENCE, FIXTURE_LAUNCH, FIELD_VIEW, SCENE_LEASE,
         BEFORE_CANVAS_PIXELCOPY, EXPORT_PIXELCOPY, AFTER_CANVAS_PIXELCOPY, SAME_SUBJECT, CANVAS_BOOKENDS,
         EXPORT_ARGB_MISMATCH, AIR_SOLID_REFERENCE, VISIBLE_NATIVE_GATE, WARM_FALLBACK_GATE
     }
@@ -128,14 +129,25 @@ internal object StrictChunkWindowWitness {
     /** Disposable QEMU test caller validates its own exact ABI/package/revision before constructing the adapter. */
     fun qualify(test:Instrumentation,window:Window,field:View,adapter:Adapter,phase:((Phase)->Unit)?=null):String {
         check(Build.VERSION.SDK_INT>=29)
-        phase?.invoke(Phase.BEFORE_CANVAS_PIXELCOPY)
-        val before=capture(test,window,field,adapter,Route.WARM_CANVAS)
-        phase?.invoke(Phase.EXPORT_PIXELCOPY)
-        val native=capture(test,window,field,adapter,Route.OFFSCREEN_EXPORT)
-        phase?.invoke(Phase.AFTER_CANVAS_PIXELCOPY)
-        val after=capture(test,window,field,adapter,Route.WARM_CANVAS)
-        verifyCopies(before,native,after,phase)
-        return "EIDOLITH_FIELD_OFFSCREEN_EXPORT_WINDOW_PARITY_PASS pixels=${before.argb.size} scope=single-live-chunk-hosted-not-panel"
+        phase?.invoke(Phase.SCENE_LEASE)
+        val scene=field as? EidolithWindowProofScene ?: error("Fixture Field has no render lease")
+        val until=android.os.SystemClock.elapsedRealtime()+3_000
+        while(!onOwner(test) { scene.beginWindowProofScene() }) {
+            check(android.os.SystemClock.elapsedRealtime()<until) { "No eligible render snapshot" }
+            android.os.SystemClock.sleep(40)
+        }
+        try {
+            phase?.invoke(Phase.BEFORE_CANVAS_PIXELCOPY)
+            val before=capture(test,window,field,adapter,Route.WARM_CANVAS)
+            phase?.invoke(Phase.EXPORT_PIXELCOPY)
+            val native=capture(test,window,field,adapter,Route.OFFSCREEN_EXPORT)
+            phase?.invoke(Phase.AFTER_CANVAS_PIXELCOPY)
+            val after=capture(test,window,field,adapter,Route.WARM_CANVAS)
+            verifyCopies(before,native,after,phase)
+            return "EIDOLITH_FIELD_OFFSCREEN_EXPORT_WINDOW_PARITY_PASS pixels=${before.argb.size} scope=single-live-chunk-hosted-not-panel"
+        } finally {
+            onOwner(test) { scene.endWindowProofScene() }
+        }
     }
 
     private fun capture(test:Instrumentation,window:Window,field:View,adapter:Adapter,route:Route):Copy {
@@ -201,7 +213,8 @@ internal object StrictChunkWindowWitness {
 
     private fun eligible(decor:View,field:View)=decor.hasWindowFocus() && decor.isHardwareAccelerated &&
         field.hasWindowFocus() && field.isHardwareAccelerated && field.isAttachedToWindow &&
-        field.isShown && field.windowToken!=null && field.windowToken==decor.windowToken
+        field.isShown && field.windowToken!=null && field.windowToken==decor.windowToken &&
+        (field as? EidolithWindowProofScene)?.hasWindowProofScene()==true
     private fun <T> onOwner(test:Instrumentation,call:()->T):T {
         val result=AtomicReference<Result<T>?>()
         test.runOnMainSync { result.set(runCatching(call)) }
