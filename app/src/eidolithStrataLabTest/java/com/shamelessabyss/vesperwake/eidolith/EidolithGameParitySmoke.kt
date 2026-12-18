@@ -12,6 +12,7 @@ import android.graphics.Bitmap
 import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
 import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
@@ -210,12 +211,43 @@ internal object EidolithGameParitySmoke {
             } finally { onOwner(test) { background.finish() } }
             stage(test,"waiting-resumed-backend")
             val beforeResume=observations()
-            await("game resumed with same mined hole and earned Moss") {
-                onOwner(test) {
-                    val proof=firstProof.get()
-                    Unit.takeIf { first.hasWindowFocus() && observations()>beforeResume && proof?.moss==mined.moss &&
-                        proof.canvasRaster?.invoke()?.at(hole.first,hole.second)==Tile.AIR.ordinal }
+            try {
+                await("game resumed with same mined hole and earned Moss") {
+                    onOwner(test) {
+                        val proof=firstProof.get()
+                        Unit.takeIf { first.hasWindowFocus() && observations()>beforeResume && proof?.moss==mined.moss &&
+                            proof.canvasRaster?.invoke()?.at(hole.first,hole.second)==Tile.AIR.ordinal }
+                    }
                 }
+            } catch (failure:IllegalStateException) {
+                // Failure diagnostics only. The original predicate and deadline above remain unchanged.
+                runCatching {
+                    val snapshot=AtomicReference<String>()
+                    val ready=CountDownLatch(1)
+                    Handler(Looper.getMainLooper()).post {
+                      try {
+                        val proof=firstProof.get()
+                        val raster=proof?.canvasRaster?.invoke()
+                        val actual=raster?.at(hole.first,hole.second)
+                        val tile=when {
+                            raster==null -> "missing_frame"
+                            actual==null -> "outside_crop"
+                            actual==Tile.AIR.ordinal -> "air"
+                            else -> "not_air"
+                        }
+                        fun n(value:Boolean)=if(value) 1 else 0
+                        snapshot.set("focus=${n(first.hasWindowFocus())} backend_draw=${n(observations()>beforeResume)} " +
+                            "raster=${n(raster!=null)} stock=${n(proof?.moss==mined.moss)} tile=$tile")
+                      } catch(_:IllegalStateException) {
+                        // No evidence if any focus/observer invariant stopped holding.
+                      } finally { ready.countDown() }
+                    }
+                    ready.await(500,TimeUnit.MILLISECONDS)
+                    val focus=snapshot.get() ?: "unobserved"
+                    val endpoint=native?.resumeFacts() ?: "scope=0 disabled=0 life_budget=0 last_native=0 last_close=0"
+                    test.sendStatus(1,Bundle().apply { putString("resume","$focus $endpoint") })
+                }
+                throw failure
             }
             stage(test,"background-resume-qualified")
             stage(test,"closing-and-committing-save")

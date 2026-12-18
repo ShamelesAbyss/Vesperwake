@@ -43,6 +43,10 @@ for mode in canvas export; do
     last=$(awk '/^INSTRUMENTATION_STATUS: stage=eidolith-game-parity-(export-preflight|canvas-control-preflight|opening-test-predecessor|opening-game|waiting-current-backend|focused-baseline|injecting-mine-touch|actual-drawn-moss-to-air|waiting-viewport-change|viewport-change-qualified|requesting-background-transition|waiting-resumed-backend|background-resume-qualified|closing-and-committing-save|synthetic-save-retained-mined-tile|opening-saved-game|waiting-reopened-backend|complete)$/ { last=$0 }
                 END { print last=="" ? "not-observed" : substr(last, index(last, "eidolith-game-parity-")+length("eidolith-game-parity-")) }' "$scratch/$mode.txt")
     printf 'EIDOLITH_GAME_PARITY_STAGE: mode=%s last=%s host_exit=%s\n' "$mode" "$last" "$instrument_status"
+    # Only exact bounded fields; no raw instrumentation text, stack, data, or traces.
+    awk '/^INSTRUMENTATION_STATUS: resume=(unobserved|focus=[01] backend_draw=[01] raster=[01] stock=[01] tile=(missing_frame|outside_crop|not_air|air)) scope=[01] disabled=[01] life_budget=([0-9]|[1-3][0-9]|4[0-8]) last_native=(-[1-7]|[0-2]|9) last_close=(-[1-7]|[0-2]|9)$/ {
+        if (++n==1) print "EIDOLITH_GAME_RESUME: " substr($0, length("INSTRUMENTATION_STATUS: resume=")+1)
+    }' "$scratch/$mode.txt"
     if (( instrument_status!=0 )); then exit "$instrument_status"; fi
 
     # Fixed vocabulary only; consider any extra/wrong route marker a failure.

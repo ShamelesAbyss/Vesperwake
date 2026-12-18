@@ -96,6 +96,14 @@ internal class EidolithFieldNativeEndpoint(context:Context,private val artEpoch:
     private val openRetry=EidolithFieldOpenRetry() // Worker-only and scoped to exact owner.
     private var ownerThread:Thread?=null // Worker-only; native TLS must never migrate.
     private var preparedBank:EidolithTerrainTileBank?=null // Worker-only, once per artEpoch.
+    @Volatile private var lastCloseStatus=0 // scoped lab telemetry only; never an admission input
+    internal fun resumeFacts():String {
+        val effectiveBudget=(MAX_PUBLISHED-publishedCount).coerceIn(0,MAX_PUBLISHED)
+        val terminal=lastNativeStatus.takeIf { it in -7..2 } ?: 9
+        val lastClose=lastCloseStatus.takeIf { it in -7..2 } ?: 9
+        return "scope=${if(desired==null)0 else 1} disabled=${if(disabled.get())1 else 0} " +
+            "life_budget=$effectiveBudget last_native=$terminal last_close=$lastClose"
+    }
     @Volatile var lastNativeStatus=0
         private set
     private val pending=LinkedHashMap<EidolithChunkDelta.Chunk,Work>(MAX_PENDING)
@@ -312,6 +320,7 @@ internal class EidolithFieldNativeEndpoint(context:Context,private val artEpoch:
     private fun closeStep(current:Lease) {
         try {
             val status=EidolithFieldNativeTerrain.nativeClose(current.token)
+            lastCloseStatus=status
             if(status==EidolithFieldNativeTerrain.PENDING && ++current.closePolls<CLOSE_POLL_LIMIT) {
                 signal(POLL_MS)
                 return
