@@ -49,4 +49,35 @@ jobs:
           fetch official-commandlinetools-linux-15859902.zip 181833628 https://dl.google.com/android/repository/commandlinetools-linux-15859902_latest.zip
           fetch official-emulator-linux_x64-16970787.zip 350068887 https://dl.google.com/android/repository/emulator-linux_x64-16970787.zip
           fetch official-api35-default-x86_64-r02.zip 782404023 https://dl.google.com/android/repository/sys-img/android/x86_64-35_r02.zip
-          python3 -B provision_only.py "$d/archives" "$d/work"
+          sdk=/usr/local/lib/android/sdk
+          test "${ANDROID_HOME:-}" = "$sdk"
+          if [[ ! -f "$sdk/emulator/package.xml" ]]; then
+            mkdir -m 700 "$d/pinned-cli"
+            python3 -B - "$d" <<'PYTHON'
+          import sys
+          from pathlib import Path
+          from stage_sdk import stage_archive
+          d=Path(sys.argv[1])
+          name="official-commandlinetools-linux-15859902.zip"
+          if stage_archive(d/"archives"/name,d/"pinned-cli",name)!=141:
+              raise SystemExit("AVD_STOCK_SDK_CLI_SEAL")
+          PYTHON
+            manager="$d/pinned-cli/cmdline-tools/bin/sdkmanager"
+            test -x "$manager"
+            curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+              --max-time 25 --max-filesize 4000000 \
+              https://dl.google.com/android/repository/repository2-3.xml -o "$d/stable-record.xml"
+            python3 -B verify_live_record.py "$d/stable-record.xml" "$sdk/licenses/android-sdk-license"
+            mkdir -m 700 "$d/manager-home"
+            # Use only any license state already present in the hosted image.
+            # Do not supply choices or accept any license, and never start adb.
+            if ! timeout 150s env -i PATH=/usr/bin:/bin HOME="$d/manager-home" \
+              ANDROID_HOME="$sdk" ANDROID_SDK_ROOT="$sdk" \
+              "$manager" --sdk_root="$sdk" --install --channel=0 emulator \
+              </dev/null >"$d/manager.log" 2>&1; then
+              echo AVD_STOCK_SDK_INSTALL_NONPASS
+              exit 1
+            fi
+          fi
+          test -f "$sdk/emulator/package.xml" || { echo AVD_STOCK_SDK_DESCRIPTOR_ABSENT; exit 1; }
+          python3 -B provision_only.py "$d/archives" "$d/work" "$sdk/emulator"

@@ -4,11 +4,13 @@ import json
 import os
 from pathlib import Path
 import secrets
+import shutil
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
 from stage_sdk import stage_archive
+from installed_inventory import verify_installed
 
 IMAGE="official-api35-default-x86_64-r02.zip"
 CLI="official-commandlinetools-linux-15859902.zip"
@@ -30,7 +32,7 @@ def read_ini(p):
     return result
 
 
-def provision(src, root):
+def provision(src, root, registered):
     with TemporaryDirectory(prefix="eid-avd-local-provision.", dir=root) as t:
         parent=Path(t)
         for n in ("sdk","home","prefs","tmp","unpack"):
@@ -49,8 +51,16 @@ def provision(src, root):
         (unpack/"cmdline-tools").rename(cli_dir/"22.0")
         manager=cli_dir/"22.0/bin/avdmanager"
         assert manager.resolve()==manager and manager.is_file() and os.access(manager,os.X_OK)
-        # Stage the exact full OEM archive, including its real dependency metadata.
-        assert stage_archive(src/EMULATOR,sdk,EMULATOR)==451
+        # A separate registered installation has already been verified against
+        # Google's sealed download. Never synthesize or edit package.xml here.
+        before=verify_installed(registered,src/EMULATOR)
+        if before!=((37,3,10),398):
+            raise ValueError("installed package receipt")
+        print("AVD_STOCK_SDK_PAYLOAD_PASS",before[1],flush=True)
+        shutil.copytree(registered,sdk/"emulator",symlinks=True)
+        if verify_installed(sdk/"emulator",src/EMULATOR)!=before:
+            raise ValueError("private package differs")
+        print("AVD_PRIVATE_SDK_PAYLOAD_PASS",before[1],flush=True)
         assert not (sdk/"platform-tools/adb").exists()
         name="eidolith-"+secrets.token_hex(12)
         avd=avds/(name+".avd")
@@ -89,12 +99,14 @@ def provision(src, root):
 
 
 if __name__=="__main__":
-    if not __debug__ or len(sys.argv)!=3:
-        raise SystemExit("expected archive directory and private temp parent")
-    src,root=(Path(arg).resolve(strict=True) for arg in sys.argv[1:])
+    if not __debug__ or len(sys.argv)!=4:
+        raise SystemExit("expected archives, private temp parent, and registered package")
+    src,root,registered=(Path(arg).resolve(strict=True) for arg in sys.argv[1:])
+    if registered != Path("/usr/local/lib/android/sdk/emulator"):
+        raise SystemExit("expected standard GitHub-hosted SDK")
     if not src.is_dir() or not root.is_dir() or root.stat().st_uid!=os.getuid() or (root.stat().st_mode&0o777)!=0o700:
         raise SystemExit("unexpected work directories")
     try:
-        provision(src,root)
+        provision(src,root,registered)
     except (OSError,ValueError,AssertionError):
         raise SystemExit("AVD_PROVISION_SCOPE_OR_ARCHIVE_NONPASS")
