@@ -16,26 +16,71 @@ CONTROLS = {
     'temporary': ('text', 'Temporary world', True),
 }
 
+def belongs(node):
+    return (node.get('package') == PACKAGE and node.get('enabled') == 'true' and
+            node.get('visible-to-user', 'true') == 'true')
+
+
+def position(node):
+    m = re.fullmatch(r'\[(\d+),(\d+)\]\[(\d+),(\d+)\]', node.get('bounds',''))
+    if not m:
+        raise ValueError('invalid candidate affordance bounds')
+    a,b,c,d = map(int,m.groups())
+    if not (a < c <= 8192 and b < d <= 8192):
+        raise ValueError('offscreen or empty candidate affordance')
+    return (a+c)//2,(b+d)//2
+
+
+def singleton(nodes):
+    if len(nodes) > 1:
+        raise ValueError('ambiguous candidate affordance')
+    return nodes[0] if nodes else None
+
+
+def alert_choice(root, selector):
+    # Android platform AlertDialog can transform its text to upper case. Never
+    # click on a string alone: require the visible expected title and both exact
+    # platform button IDs and labels in its own alert parent panel.
+    title = singleton([node for node in root.iter('node')
+                       if belongs(node) and node.get('text') == CONTROLS['dialog'][1]])
+    if title is None:
+        return None
+    position(title)
+    parents = {child: parent for parent in root.iter() for child in parent}
+    panel = parents.get(title)
+    while panel is not None and panel.get('resource-id') != 'android:id/parentPanel':
+        panel = parents.get(panel)
+    if panel is None or panel.get('package') != PACKAGE:
+        return None
+    choices = {}
+    for name, expected in (('cancel', 'android:id/button2'), ('approve', 'android:id/button1')):
+        candidates = [node for node in panel.iter('node') if belongs(node) and
+                      node.get('resource-id') == expected]
+        node = singleton(candidates)
+        if (node is None or node.get('clickable') != 'true' or
+                node.get('text', '').casefold() != CONTROLS[name][1].casefold()):
+            return None
+        choices[name] = position(node)
+    if choices['cancel'] == choices['approve']:
+        raise ValueError('overlapping alert choices')
+    return choices[selector]
+
+
 def resolve(xml, selector):
-    attribute, wanted, prefix = CONTROLS[selector]
     root = ET.fromstring(xml)
-    points = []
+    if selector in ('cancel', 'approve'):
+        return alert_choice(root, selector)
+    attribute, wanted, prefix = CONTROLS[selector]
+    nodes = []
     for node in root.iter('node'):
-        if node.get('package') != PACKAGE or node.get('enabled') != 'true':
+        if not belongs(node):
             continue
         value = node.get(attribute, '')
-        if not (value.startswith(wanted) if prefix else value == wanted):
-            continue
-        m = re.fullmatch(r'\[(\d+),(\d+)\]\[(\d+),(\d+)\]', node.get('bounds',''))
-        if not m:
-            raise ValueError('invalid candidate affordance bounds')
-        a,b,c,d = map(int,m.groups())
-        if not (a < c <= 8192 and b < d <= 8192):
-            raise ValueError('offscreen or empty candidate affordance')
-        points.append(((a+c)//2,(b+d)//2))
-    if len(points) > 1:
-        raise ValueError('ambiguous candidate affordance')
-    return points[0] if points else None
+        if value.startswith(wanted) if prefix else value == wanted:
+            nodes.append(node)
+    choice = singleton(nodes)
+    return position(choice) if choice is not None else None
+
 
 def main():
     p=argparse.ArgumentParser()

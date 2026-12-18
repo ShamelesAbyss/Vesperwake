@@ -56,7 +56,7 @@ foreground() {
 dump() {
     foreground || return 1
     device 5s shell rm -f /data/local/tmp/eid-consent-qa.xml || return 1
-    device 7s shell uiautomator dump --compressed /data/local/tmp/eid-consent-qa.xml >"$scratch/dump.log" || return 1
+    device 7s shell uiautomator dump /data/local/tmp/eid-consent-qa.xml >"$scratch/dump.log" || return 1
     grep -Eq "^UI (hierchary|hierarchy) dumped to:" "$scratch/dump.log" || return 1
     ! grep -Eq '^ERROR:' "$scratch/dump.log" || return 1
     device 4s exec-out cat /data/local/tmp/eid-consent-qa.xml >"$scratch/window.xml" || return 1
