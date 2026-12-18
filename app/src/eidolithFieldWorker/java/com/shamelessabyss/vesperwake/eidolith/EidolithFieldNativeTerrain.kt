@@ -2,6 +2,7 @@
 package com.shamelessabyss.vesperwake.eidolith
 
 import android.content.Context
+import com.shamelessabyss.vesperwake.EidolithNativeTargetWitness
 import android.graphics.Bitmap
 import android.graphics.ColorSpace
 import android.hardware.HardwareBuffer
@@ -170,7 +171,7 @@ internal class EidolithFieldNativeEndpoint(
     override fun terrainDrawn(visibleGpu:Int,gpu:Int,canvasBatches:Int,canvasWarmHits:Int) {
         if(candidateProcessBudget==null) return
         candidateFramesObserved++
-        if(gpu>0) candidateFramesWithGpu++
+        if(EidolithNativeTargetWitness.visibleDraw(visibleGpu,gpu)) candidateFramesWithGpu++
     }
 
     override fun foldHealth():EidolithFieldChunkWorkerEndpoint.FoldHealth? =
@@ -180,7 +181,7 @@ internal class EidolithFieldNativeEndpoint(
 
     override fun diagnostics():String? {
         val budget=candidateProcessBudget ?: return null
-        return "EIDOLITH candidate: Vulkan chunk draw in $candidateFramesWithGpu/$candidateFramesObserved eligible frames; " +
+        return "EIDOLITH candidate: visible Vulkan terrain draw in $candidateFramesWithGpu/$candidateFramesObserved eligible frames; " +
             "immutable image reservations left: ${budget.get()}; last native status: $lastNativeStatus. Not FPS."
     }
 

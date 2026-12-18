@@ -109,7 +109,7 @@ internal class EidolithFieldChunkBinding(
         if(drawing==null) return false
         return try {
             endpoint.terrainDrawn(visibleGpu,gpu,canvasBatches,canvasWarmHits)
-            visibleGpu>0 && gpu>=visibleGpu
+            EidolithNativeTargetWitness.visibleDraw(visibleGpu,gpu)
         } catch(failure:RuntimeException) { failClosed(failure); false }
         catch(failure:LinkageError) { failClosed(failure); false }
     }
