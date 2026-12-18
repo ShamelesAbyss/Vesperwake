@@ -1654,6 +1654,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         (context.packageName=="com.shamelessabyss.vesperwake.eidolithstratalab" ||
             context.packageName=="com.shamelessabyss.vesperwake.preview.eidolith"))
         EidolithFieldChunkFixture.bind(context.packageName,slot) else null
+    private var windowChunkLocation:IntArray?=null
     private val terrainBuffer=PrismaTerrainBuffer()
     private val artwork = FieldArt()
     private val startupAtlas = SpriteAtlasWarmup.claim(context.applicationContext.assets) { atlas ->
@@ -2920,10 +2921,13 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             terrainSprites?.draw(c,terrainCells,p.area.cols,p.area.rows,p.left,p.top,
                 terrainOriginX,terrainOriginY,u,visibility=p.visibility)
         } else {
+            val receiptLocation=if(scene.wantsWindowChunkReceipt) {
+                (windowChunkLocation ?: IntArray(2).also { windowChunkLocation=it }).also(::getLocationInWindow)
+            } else null
             scene.beginDraw(c.isHardwareAccelerated && active && viewportPlaying && hasWindowFocus() &&
                 isShown && !menuGate.open && p.wildlifeMenu==menuGate.revision &&
                 p.wildlifeViewport==viewportGate.revision && p.wildlifeLifecycle==wildlifeLifecycle && p.area==area,
-                p.left,p.top,p.area.cols,p.area.rows,p.cells,p.oreAppearance,p.visibility,terrainOriginX,terrainOriginY,u,width,height)
+                p.left,p.top,p.area.cols,p.area.rows,p.cells,p.oreAppearance,p.visibility,terrainOriginX,terrainOriginY,u,width,height,receiptLocation)
             try {
                 terrainSprites?.let { painter ->
                     painter.draw(c,terrainCells,p.area.cols,p.area.rows,p.left,p.top,

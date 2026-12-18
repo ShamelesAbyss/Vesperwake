@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
+import com.shamelessabyss.vesperwake.core.EidolithOpaqueChunkWitness
 import com.shamelessabyss.vesperwake.core.BoundedAtlasCache
 import com.shamelessabyss.vesperwake.core.PrismaAtlas
 import com.shamelessabyss.vesperwake.core.PrismaFrameAdmission
@@ -17,6 +18,8 @@ import kotlin.math.roundToInt
  */
 internal fun interface EidolithReadyTerrainChunks {
     fun lookup(worldKey:Long,chunkKey:Long,descriptor:IntArray):Bitmap?
+    val wantsWindowChunkReceipt:Boolean get()=false
+    fun observedWindowChunk(key:Long,ids:IntArray,dst:Rect,clip:Rect,native:Boolean) {}
 }
 
 /**
@@ -93,6 +96,7 @@ internal class TerrainSpritePainter(private val atlas:SpriteAtlas,
             c.clipRect(originX.roundToInt(),originY.roundToInt(),
                 (originX+cols*unit).roundToInt(),(originY+rows*unit).roundToInt())
             val visibleClip=gpuVisibleClip?.takeIf { readySource!=null && c.getClipBounds(it) }
+            val witness=readySource?.takeIf { it.wantsWindowChunkReceipt }
             for(cy in firstY..lastY) for(cx in firstX..lastX) {
                 PrismaAtlas.chunkDescriptor(cells,cols,rows,left,top,cx,cy,scratch,visibility)
                 val key=chunkKey(cx,cy)
@@ -107,10 +111,13 @@ internal class TerrainSpritePainter(private val atlas:SpriteAtlas,
                     c.drawBitmap(ready,source,destination,paint)
                     gpuChunkDraws++
                     if(visibleClip!=null && Rect.intersects(visibleClip,destination)) visibleGpuChunkDraws++
+                    if(witness!=null && visibleClip!=null && isOpaqueInterior(visibleClip))
+                        witness.observedWindowChunk(key,scratch,destination,visibleClip,true)
                     continue
                 }
                 var chunk=chunks[key]
-                if(chunk!=null && chunk.descriptor.contentEquals(scratch)) {
+                val exactCacheHit=chunk!=null && chunk.descriptor.contentEquals(scratch)
+                if(exactCacheHit) {
                     hits++; frameCacheHits++
                 } else {
                     misses++; frameCacheMisses++
@@ -156,10 +163,16 @@ internal class TerrainSpritePainter(private val atlas:SpriteAtlas,
                     setDestination(originX,originY,x,y,unit)
                     c.drawBitmap(chunk.bitmap,source,destination,paint)
                     bitmapDraws++
+                    if(witness!=null && exactCacheHit && visibleClip!=null && isOpaqueInterior(visibleClip))
+                        witness.observedWindowChunk(key,scratch,destination,visibleClip,false)
                 }
             }
         } finally { c.restoreToCount(save) }
     }
+    private fun isOpaqueInterior(clip:Rect)=EidolithOpaqueChunkWitness.visibleOpaqueInterior(scratch,
+        destination.left,destination.top,destination.right,destination.bottom,
+        clip.left,clip.top,clip.right,clip.bottom)
+
     private fun setDestination(originX:Float,originY:Float,x:Float,y:Float,unit:Float) {
         destination.set((originX+x*unit).roundToInt(),(originY+y*unit).roundToInt(),
             (originX+(x+PrismaAtlas.CHUNK_TILES)*unit).roundToInt(),

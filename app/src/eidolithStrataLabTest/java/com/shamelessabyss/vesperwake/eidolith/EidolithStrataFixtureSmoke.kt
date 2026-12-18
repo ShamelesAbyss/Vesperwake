@@ -31,6 +31,8 @@ class EidolithStrataFixtureSmoke : Instrumentation() {
     private var fieldChunkBindingRequested = false
     private var fieldNativeTerrainRequested = false
     private var fieldFallbackRequested = false
+    private var fieldWindowExportRequested = false
+    private var fieldWindowExportApkSha256:String? = null
     private var physicalFieldRequested = false
     override fun onCreate(arguments: Bundle?) {
         super.onCreate(arguments)
@@ -42,11 +44,21 @@ class EidolithStrataFixtureSmoke : Instrumentation() {
         fieldNativeTerrainRequested = arguments?.getString("eidolithFieldNativeTerrain") == "true"
         fieldFallbackRequested = arguments?.getString("eidolithFieldFallback") == "true"
         physicalFieldRequested = arguments?.getString("eidolithFieldPhysical") == "true"
+        fieldWindowExportRequested = arguments?.getString("eidolithFieldWindowExport") == "true"
+        fieldWindowExportApkSha256 = arguments?.getString("eidolithFieldWindowExportApkSha256")
         start()
     }
 
     override fun onStart() {
         val reply = Bundle()
+        if((fieldWindowExportRequested &&
+                (!fieldNativeTerrainRequested || fieldFallbackRequested || physicalFieldRequested ||
+                 fieldWindowExportApkSha256?.matches(Regex("[0-9a-f]{64}"))!=true)) ||
+           (!fieldWindowExportRequested && fieldWindowExportApkSha256!=null)) {
+            reply.putString("stream","\nEIDOLITH_FIELD_EXPORT_WINDOW_FAIL: explicit isolated QEMU native mode and expected APK SHA-256 required\n")
+            finish(Activity.RESULT_CANCELED,reply)
+            return
+        }
         if((BuildConfig.EIDOLITH_FIELD_TERRAIN || physicalFieldRequested || fieldFallbackRequested) &&
             !fieldNativeTerrainRequested && !fieldFallbackRequested) {
             reply.putString("stream", "\nEIDOLITH_ISOLATED_FIELD_TERRAIN_FAIL: only the Field terrain scenario is enabled for this APK\n")
@@ -60,7 +72,8 @@ class EidolithStrataFixtureSmoke : Instrumentation() {
                 check(!physicalFieldRequested || fieldNativeTerrainRequested)
                 when {
                     fieldFallbackRequested -> EidolithFieldFallbackSmoke.verify(this)
-                    fieldNativeTerrainRequested -> EidolithFieldNativeTerrainSmoke.verify(this,physicalFieldRequested)
+                    fieldNativeTerrainRequested -> EidolithFieldNativeTerrainSmoke.verify(this,physicalFieldRequested,
+                        fieldWindowExportApkSha256.takeIf { fieldWindowExportRequested })
                     else -> EidolithFieldChunkBindingSmoke.verify(this)
                 }
             }

@@ -2,6 +2,7 @@
 package com.shamelessabyss.vesperwake
 
 import android.graphics.Bitmap
+import android.graphics.Rect
 import android.os.Handler
 import android.os.Looper
 import com.shamelessabyss.vesperwake.core.EidolithChunkDelta
@@ -21,6 +22,9 @@ internal interface EidolithFieldChunkWorkerEndpoint {
     fun failed(scope:Any, failure:Throwable)
     fun lookup(scope:Any,chunkKey:Long,canonical:IntArray):Bitmap?
     fun retire(scope:Any)
+    val wantsWindowChunkReceipt:Boolean get()=false
+    fun terrainChunkDrawn(scope:Any,key:Long,ids:IntArray,dst:Rect,clip:Rect,x:Int,y:Int,native:Boolean) {}
+    fun terrainObservationGap() {}
     fun terrainDrawn(visibleGpu:Int,gpu:Int,canvasBatches:Int,canvasWarmHits:Int) {}
 }
 
@@ -58,6 +62,15 @@ internal class EidolithFieldChunkBinding(private val endpoint:EidolithFieldChunk
     @Volatile private var knownFixtureSeed=false
     private var scope:Any?=null
     private var drawing:Any?=null
+    // Allocated only for an explicitly admitted lab endpoint; stock and strict QA do not use it.
+    private class WindowObserver {
+        var x=0
+        var y=0
+        var sealed=false
+    }
+    private val windowObserver=if(BuildConfig.DEBUG && BuildConfig.EIDOLITH_FIELD_EXPORT &&
+        endpoint.wantsWindowChunkReceipt) WindowObserver() else null
+    override val wantsWindowChunkReceipt get()=windowObserver!=null
     private var failed=false
     private var closed=false
 
@@ -65,8 +78,12 @@ internal class EidolithFieldChunkBinding(private val endpoint:EidolithFieldChunk
     fun worldLoaded(seed:Long) { knownFixtureSeed=seed==EidolithFieldChunkFixture.SEED }
 
     fun beginDraw(eligible:Boolean,left:Int,top:Int,cols:Int,rows:Int,cells:IntArray,ore:ByteArray,
-                  visible:PrismaVisibilityMask?,originX:Float,originY:Float,unit:Float,width:Int,height:Int) {
+                  visible:PrismaVisibilityMask?,originX:Float,originY:Float,unit:Float,width:Int,height:Int,location:IntArray?=null) {
         drawing=null
+        windowObserver?.let {
+            require(location!=null && location.size==2)
+            it.x=location[0]; it.y=location[1]; it.sealed=false
+        }
         try {
             offerCurrent(eligible,left,top,cols,rows,cells,ore,visible,originX,originY,unit,width,height)
         } catch(failure:RuntimeException) {
@@ -100,11 +117,24 @@ internal class EidolithFieldChunkBinding(private val endpoint:EidolithFieldChunk
 
     fun recordTerrainDraw(visibleGpu:Int,gpu:Int,canvasBatches:Int,canvasWarmHits:Int) {
         if(drawing==null) return
-        try { endpoint.terrainDrawn(visibleGpu,gpu,canvasBatches,canvasWarmHits) }
+        try {
+            endpoint.terrainDrawn(visibleGpu,gpu,canvasBatches,canvasWarmHits)
+            windowObserver?.sealed=true
+        }
         catch(failure:RuntimeException) { failClosed(failure) }
         catch(failure:LinkageError) { failClosed(failure) }
     }
-    fun endDraw() { drawing=null }
+    fun endDraw() {
+        drawing=null
+        if(windowObserver?.sealed==false) safelyNotify { endpoint.terrainObservationGap() }
+    }
+    override fun observedWindowChunk(key:Long,ids:IntArray,dst:Rect,clip:Rect,native:Boolean) {
+        val obs=windowObserver ?: return
+        val owner=drawing ?: return
+        try { endpoint.terrainChunkDrawn(owner,key,ids,dst,clip,obs.x,obs.y,native) }
+        catch(failure:RuntimeException) { failClosed(failure) }
+        catch(failure:LinkageError) { failClosed(failure) }
+    }
     override fun lookup(worldKey:Long,chunkKey:Long,descriptor:IntArray):Bitmap? {
         val owner=drawing ?: return null
         return try { endpoint.lookup(owner,chunkKey,descriptor) }

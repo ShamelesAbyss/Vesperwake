@@ -69,6 +69,7 @@ android {
         buildConfigField("boolean", "VULKAN_PROBE", enableVulkanProbe.toString())
         buildConfigField("boolean", "WSI_PREVIEW", enableWsi.toString())
         buildConfigField("boolean", "EIDOLITH_FIELD_TERRAIN", fieldTerrain.toString())
+        buildConfigField("boolean", "EIDOLITH_FIELD_EXPORT", fieldExport.toString())
         if (enableVulkanProbe || enableWsi || eidolithLab) {
             ndk { abiFilters += if(eidolithLab) listOf(eidolithLabAbi) else listOf("arm64-v8a", "x86_64") }
             externalNativeBuild {

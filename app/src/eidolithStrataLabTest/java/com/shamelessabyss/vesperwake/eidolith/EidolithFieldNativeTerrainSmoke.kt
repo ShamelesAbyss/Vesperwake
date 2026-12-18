@@ -7,6 +7,7 @@ import android.app.Instrumentation
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -15,12 +16,17 @@ import android.os.ParcelFileDescriptor
 import android.util.Log
 import android.view.FrameMetrics
 import android.view.View
+import android.view.ViewGroup
 import android.view.Window
+import com.shamelessabyss.vesperwake.BuildConfig
+import com.shamelessabyss.vesperwake.EidolithTerrainTileBank
 import com.shamelessabyss.vesperwake.EidolithFieldChunkFixture
 import com.shamelessabyss.vesperwake.EidolithFieldChunkWorkerEndpoint
 import com.shamelessabyss.vesperwake.MainActivity
 import com.shamelessabyss.vesperwake.core.EidolithChunkDelta
 import com.shamelessabyss.vesperwake.core.Sandbox
+import com.shamelessabyss.vesperwake.core.PrismaAtlas
+import java.security.MessageDigest
 import com.shamelessabyss.vesperwake.core.WorldSlot
 import java.nio.file.Files
 import java.nio.file.StandardOpenOption
@@ -31,7 +37,7 @@ import java.util.concurrent.atomic.AtomicReference
 
 /** Actual MainActivity and visible terrain draw on the separately packaged, explicitly authorized instrumentation backend. */
 internal object EidolithFieldNativeTerrainSmoke {
-    fun verify(test:Instrumentation,ownerPhysicalFold:Boolean=false):String {
+    fun verify(test:Instrumentation,ownerPhysicalFold:Boolean=false,windowExportApkSha256:String?=null):String {
         val ctx=test.targetContext
         check(EidolithFieldChunkFixture.nativeFixture(ctx.packageName))
         fun property(name:String)=ParcelFileDescriptor.AutoCloseInputStream(test.uiAutomation.executeShellCommand("getprop $name"))
@@ -44,15 +50,33 @@ internal object EidolithFieldNativeTerrainSmoke {
         } else {
             check(qemu) { "CI Field witness needs a disposable emulator" }
         }
+        if(windowExportApkSha256!=null) {
+            check(!ownerPhysicalFold && qemu && Build.SUPPORTED_ABIS.firstOrNull()=="x86_64" &&
+                BuildConfig.DEBUG && BuildConfig.EIDOLITH_FIELD_EXPORT && BuildConfig.EIDOLITH_FIELD_TERRAIN)
+            check(ctx.applicationInfo.splitSourceDirs.isNullOrEmpty() &&
+                windowExportApkSha256.matches(Regex("[0-9a-f]{64}")))
+            val digest=MessageDigest.getInstance("SHA-256")
+            java.io.File(ctx.applicationInfo.sourceDir).inputStream().buffered().use {
+                val buf=ByteArray(64*1024)
+                while(true) {
+                    val n=it.read(buf)
+                    if(n<=0) break
+                    digest.update(buf,0,n)
+                }
+            }
+            check(digest.digest().joinToString("") { "%02x".format(it.toInt() and 255) }==windowExportApkSha256) {
+                "Unpinned installed offscreen export APK"
+            }
+        }
         test.sendStatus(1,Bundle().apply {
             putString("stage",if(qemu) "eidolith-field-disposable-qemu" else "eidolith-field-owner-physical-fold")
         })
         val trace=if(qemu) StrictTimeline() else null
-        try { return verifyLive(test,ctx,trace) }
+        try { return verifyLive(test,ctx,trace,windowExportApkSha256!=null) }
         finally { trace?.close() }
     }
 
-    private fun verifyLive(test:Instrumentation,ctx:Context,trace:StrictTimeline?):String {
+    private fun verifyLive(test:Instrumentation,ctx:Context,trace:StrictTimeline?,windowExport:Boolean):String {
         trace?.mark("private-fixture-save")
         val prefs=ctx.getSharedPreferences("vesper_worlds_v1",Context.MODE_PRIVATE)
         check(!prefs.contains("active") && checkNotNull(ctx.filesDir.list()).none { file ->
@@ -65,6 +89,12 @@ internal object EidolithFieldNativeTerrainSmoke {
         check(prefs.edit().putString("active",slot.name).commit())
         trace?.mark("create-native-endpoint")
         val native=EidolithFieldNativeEndpoint(ctx,artEpoch=1)
+        // Known fixture WorldLane seed gate and scope retirement protect the one test world.
+        val parity=if(windowExport) LabChunkWindowReceiptAdapter(LabChunkWindowReceiptAdapter.LabAdmission(
+            liveFixtureWorld=seed,hardwareSurface=Any(),
+            packedAtlasSha256=LabChunkWindowReceiptAdapter.hashCanonicalBank(EidolithTerrainTileBank.prepare(ctx.assets).pixels()),
+            explicitExportOnlyBuildVerified=true,disposableX86QemuVerified=true,selectedTestExplicitly=true,
+            expectedChunkPixels=PrismaAtlas.CHUNK_PIXELS)) else null
         val gpuCompleted=CountDownLatch(1)
         val warmAfterWithdraw=CountDownLatch(1)
         val visibleGpuDraws=AtomicInteger()
@@ -74,7 +104,9 @@ internal object EidolithFieldNativeTerrainSmoke {
         var withdrawnScope:Any?=null
         var withdrawalSnapshot:EidolithFieldChunkWorkerEndpoint.Snapshot?=null
         val wrapper=object:EidolithFieldChunkWorkerEndpoint {
+            override val wantsWindowChunkReceipt get()=parity!=null
             override fun begin(scope:Any) {
+                parity?.begin(scope)
                 activeScope=scope
                 if(!withdrawn) native.begin(scope)
                 else {
@@ -88,10 +120,18 @@ internal object EidolithFieldNativeTerrainSmoke {
                 if(!withdrawn) native.prepared(scope,delta)
             }
             override fun failed(scope:Any,failure:Throwable) { if(!withdrawn) native.failed(scope,failure) }
-            override fun lookup(scope:Any,chunkKey:Long,canonical:IntArray):Bitmap? =
-                if(withdrawn) null else native.lookup(scope,chunkKey,canonical)
+            override fun lookup(scope:Any,chunkKey:Long,canonical:IntArray):Bitmap? {
+                if(withdrawn) return null
+                val ready=native.lookup(scope,chunkKey,canonical)
+                return if(parity==null) ready else parity.gateLookup(scope,chunkKey,canonical,ready)
+            }
+            override fun terrainChunkDrawn(scope:Any,key:Long,ids:IntArray,dst:Rect,clip:Rect,x:Int,y:Int,native:Boolean) {
+                if(!withdrawn) parity?.receipt(scope,key,ids,dst,clip,x,y,native)
+            }
+            override fun terrainObservationGap() { parity?.observationGap() }
             override fun terrainDrawn(visibleGpu:Int,gpu:Int,canvasBatches:Int,canvasWarmHits:Int) {
                 check(Looper.myLooper()==Looper.getMainLooper())
+                if(!withdrawn) parity?.sealDraw(visibleGpu,gpu,canvasWarmHits)
                 if(!withdrawn && visibleGpu>0 && gpu>=visibleGpu) {
                     visibleGpuDraws.set(visibleGpu)
                     gpuCompleted.countDown()
@@ -102,6 +142,7 @@ internal object EidolithFieldNativeTerrainSmoke {
                 }
             }
             override fun retire(scope:Any) {
+                parity?.retire(scope)
                 if(!withdrawn) native.retire(scope)
                 activeScope=null
                 withdrawalSnapshot=null
@@ -120,6 +161,18 @@ internal object EidolithFieldNativeTerrainSmoke {
             val live=test.startActivitySync(Intent(ctx,MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)) as MainActivity
             activity=live
+            val windowParity=if(parity!=null) {
+                trace?.mark("explicit-offscreen-export-window-pixelcopy")
+                val field=onOwner(test) {
+                    fun descend(v:View):View? {
+                        if(v.javaClass.name=="com.shamelessabyss.vesperwake.Field" && v.isAttachedToWindow) return v
+                        if(v is ViewGroup) for(i in 0 until v.childCount) descend(v.getChildAt(i))?.let { return it }
+                        return null
+                    }
+                    checkNotNull(descend(live.window.decorView)) { "Live Field View absent" }
+                }
+                StrictChunkWindowWitness.qualify(test,live.window,field,parity)
+            } else null
             trace?.mark("await-visible-native-draw")
             check(gpuCompleted.await(18,TimeUnit.SECONDS)) {
                 "No current immutable native chunk was drawn in the visible Field clip; nativeStatus=${native.lastNativeStatus}"
@@ -142,6 +195,7 @@ internal object EidolithFieldNativeTerrainSmoke {
                 check(!live.isDestroyed && !live.isFinishing && live.hasWindowFocus())
             }
             check(fallbackWarmHits.get()>0)
+            if(windowParity!=null) test.sendStatus(1,Bundle().apply { putString("stream","\n$windowParity\n") })
             return "EIDOLITH_LIVE_NATIVE_FIELD_TERRAIN_PASS: seed=8; visibleGpuDraws=${visibleGpuDraws.get()}; zero-GPU warm Canvas fallback hits=${fallbackWarmHits.get()}"
         } finally {
             trace?.mark("cleanup-on-main")
