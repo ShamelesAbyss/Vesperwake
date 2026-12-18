@@ -60,6 +60,9 @@ class Sdk(unittest.TestCase):
                    GITHUB_REF="refs/heads/engine/eidolith-candidate-arm64-package-staging",
                    ImageOS=PROVIDER_IMAGE[0], ImageVersion=PROVIDER_IMAGE[1])
         self.assertEqual(provider_image(env), PROVIDER_IMAGE)
+        x86 = dict(env, GITHUB_REF="refs/heads/engine/eidolith-candidate-x86-package-qa")
+        self.assertEqual(provider_image(x86), PROVIDER_IMAGE)
+        self.assertIsNone(provider_image(dict(x86, GITHUB_REF=x86["GITHUB_REF"] + "-untrusted")))
         for key in ("GITHUB_ACTIONS", "RUNNER_ENVIRONMENT", "GITHUB_REPOSITORY", "GITHUB_REF"):
             wrong = dict(env)
             wrong.pop(key)

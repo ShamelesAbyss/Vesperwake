@@ -19,6 +19,13 @@ require(hostedOwnerCandidateToolchain == null ||
         productionCandidate && candidateAbi == "arm64-v8a")) {
     "Hosted toolchain is only supported by the isolated ARM64 EIDOLITH candidate"
 }
+val hostedX86QaToolchain = providers.gradleProperty("vesperEidolithHostedX86QaToolchain").orNull
+require(hostedX86QaToolchain == null ||
+    (hostedX86QaToolchain == "ubuntu2404-ndk27.3-cmake3.31.5" &&
+        hostedOwnerCandidateToolchain == null && productionCandidate && candidateAbi == "x86_64")) {
+    "Hosted x86 toolchain is only supported by the isolated x86 EIDOLITH QA candidate"
+}
+val useHostedEidolithToolchain = hostedOwnerCandidateToolchain != null || hostedX86QaToolchain != null
 
 require(!fieldExport || fieldTerrain) { "Vulkan-owned Field export requires the isolated Field debug fixture" }
 require(!fieldTerrain || (strataLab && !ahbWitness)) { "Field terrain requires Strata debug and excludes the standalone AHB witness" }
@@ -67,17 +74,17 @@ android {
         sourceSets.getByName("androidTest").java.srcDir("src/eidolithStrataLabTest/java")
     }
     if (enableVulkanProbe || enableWsi || eidolithLab || productionCandidate) {
-        ndkVersion = if (hostedOwnerCandidateToolchain == null) "27.2.12479018" else "27.3.13750724"
+        ndkVersion = if (useHostedEidolithToolchain) "27.3.13750724" else "27.2.12479018"
         externalNativeBuild {
             cmake {
                 path = file("src/main/cpp/CMakeLists.txt")
-                version = if (hostedOwnerCandidateToolchain == null) "3.22.1" else "3.31.5"
+                version = if (useHostedEidolithToolchain) "3.31.5" else "3.22.1"
             }
         }
     }
     namespace = "com.shamelessabyss.vesperwake"
     compileSdk = 35
-    if (hostedOwnerCandidateToolchain != null) buildToolsVersion = "35.0.0"
+    if (useHostedEidolithToolchain) buildToolsVersion = "35.0.0"
     defaultConfig {
         applicationId = when { prismaPreview -> "com.shamelessabyss.vesperwake.preview.prisma"
             genesisPreview -> "com.shamelessabyss.vesperwake.preview.genesis"; else -> "com.shamelessabyss.vesperwake" }
