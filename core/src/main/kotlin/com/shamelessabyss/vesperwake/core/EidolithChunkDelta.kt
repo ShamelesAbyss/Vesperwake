@@ -6,7 +6,14 @@ package com.shamelessabyss.vesperwake.core
  * nothing, and never queries Sandbox. Invalidations always precede uploads.
  * Exact canonical chunk descriptors, not a terrain epoch or hash, decide reuse.
  */
-class EidolithChunkDelta(private val uploadScope:UploadScope=UploadScope.GUARD_PREFETCH) {
+class EidolithChunkDelta(
+    private val uploadScope:UploadScope=UploadScope.GUARD_PREFETCH,
+    private val maxDrawableResidents:Int?=null,
+) {
+    init {
+        require(maxDrawableResidents==null ||
+            (uploadScope==UploadScope.VISIBLE_ONLY && maxDrawableResidents in 1..MAX_VIEWPORT_CHUNKS))
+    }
     /** Finite immutable-image owners must not spend publication capacity on an unseen guard. */
     enum class UploadScope { GUARD_PREFETCH, VISIBLE_ONLY }
 
@@ -64,22 +71,36 @@ class EidolithChunkDelta(private val uploadScope:UploadScope=UploadScope.GUARD_P
         }
         order.sortWith(compareBy<Ranked>({ it.visibleArea==0 },{ it.centerDistance },{ -it.visibleArea },
             { it.chunk.y },{ it.chunk.x }))
+        val selected=maxDrawableResidents?.let { LinkedHashSet<Chunk>(minOf(it,order.size)) }
         for((key,visibleArea) in order) {
-            val wantsUpload=visibleArea>0 || uploadScope==UploadScope.GUARD_PREFETCH
+            val inUploadScope=visibleArea>0 || uploadScope==UploadScope.GUARD_PREFETCH
+            val hasSelectionRoom=selected==null || selected.size<checkNotNull(maxDrawableResidents)
+            val canSelect=inUploadScope && hasSelectionRoom
             val cached=matchingResident[key]
             val waiting=matchingPending[key]
-            if(!wantsUpload && cached==null) {
+            if(!canSelect && cached==null) {
                 if(waiting!=null) discard.add(key)
                 continue
             }
             PrismaAtlas.chunkDescriptor(masked,raster.cols,raster.rows,raster.left,raster.top,key.x,key.y,scratch,visibility)
             val present=scratch.any { it>=0 }
+            // Rank membership depends on coverage and canonical content only, never on
+            // asynchronous cache membership, pending completion or the publication budget.
+            val wantsUpload=canSelect && (selected==null || (present && selected.add(key)))
             val residentMatch=present && cached!=null && cached.contentEquals(scratch)
             val pendingMatch=present && waiting!=null && waiting.contentEquals(scratch)
             if(cached!=null && !residentMatch) retire.add(key)
             if(waiting!=null && (!wantsUpload || !pendingMatch || residentMatch)) discard.add(key)
             if(wantsUpload && present && !residentMatch && !pendingMatch && uploads.size<budget)
                 uploads.add(Upload(key,scratch.copyOf()))
+        }
+        if(selected!=null) {
+            // Reserve space for the whole stable selection, even while it is still uploading.
+            // Keep exact old residents in genuinely spare slots; never recycle or refund images.
+            val invalid=retire.toHashSet()
+            val extras=matchingResident.keys.filter { it !in selected && it !in invalid }
+            val remove=(selected.size+extras.size-checkNotNull(maxDrawableResidents)).coerceAtLeast(0)
+            retire.addAll(extras.take(remove))
         }
         // Do not allow old queued guard/off-screen work to crowd out a new viewport.
         for(key in matchingPending.keys)

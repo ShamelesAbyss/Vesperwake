@@ -120,5 +120,81 @@ fun main() {
     check(max.uploads.size==EidolithChunkDelta.MAX_UPLOADS_PER_PLAN)
     check(max.uploads.map { it.chunk }.toSet().size==4)
     check(runCatching { run(budget=5) }.isFailure)
+    checkStationaryNativeResidency()
     println("EIDOLITH_CHUNK_DELTA_PASS: visible budget, mining/build borders, empty, ore/light, crop, pan priority, world/queue and bounds")
+}
+
+/** Host regression: real planner; synthetic ordered eight-resident owner, not Vulkan or frame timing. */
+private fun checkStationaryNativeResidency() {
+    val world=Any()
+    val n=PrismaAtlas.CHUNK_TILES
+    val raster=EidolithChunkDelta.Bounds(-2*n,-2*n,7*n,7*n)
+    val view=EidolithChunkDelta.Bounds(0,0,3*n,3*n)
+    val grid=IntArray(raster.cols*raster.rows) { Tile.STONE.ordinal }
+    val lit=PrismaVisibilityMask(BooleanArray(grid.size))
+    val ore=ByteArray(grid.size)
+    val scope=EidolithChunkDelta.UploadScope.VISIBLE_ONLY
+    val rankProbe=EidolithChunkDelta(scope)
+    val limited=EidolithChunkDelta(scope,8)
+    val empty=EidolithChunkDelta.Known(world,emptyMap())
+    fun plan(p:EidolithChunkDelta, stable:EidolithChunkDelta.Bounds,
+             cache:Map<EidolithChunkDelta.Chunk,IntArray>,budget:Int, pending:EidolithChunkDelta.Known=empty)=
+        p.plan(world,raster,stable,grid,ore,lit,EidolithChunkDelta.Known(world,LinkedHashMap(cache)),pending,budget)
+
+    fun apply(p:EidolithChunkDelta.Plan,cache:LinkedHashMap<EidolithChunkDelta.Chunk,IntArray>) {
+        p.retireResidents.forEach { cache.remove(it) }
+        for(upload in p.uploads) {
+            cache.remove(upload.chunk)
+            if(cache.size==8) cache.remove(cache.keys.first())
+            cache[upload.chunk]=upload.descriptor
+        }
+    }
+
+    fun fill(p:EidolithChunkDelta,cache:LinkedHashMap<EidolithChunkDelta.Chunk,IntArray> = linkedMapOf()):Int {
+        var used=0
+        repeat(60) {
+            val delta=plan(p,view,cache,minOf(4,48-used))
+            apply(delta,cache)
+            used+=delta.uploads.size
+        }
+        return used
+    }
+
+    val settled=linkedMapOf<EidolithChunkDelta.Chunk,IntArray>()
+    check(fill(rankProbe)==48) // A fixed nine-chunk view ate all 48 uploads under the previous planner.
+    check(fill(limited,settled)==8 && settled.size==8)
+    val initial=LinkedHashMap(settled)
+    check(plan(limited,view,settled,4).uploads.isEmpty())
+    val unselected=(0..2).flatMap { y -> (0..2).map { x -> EidolithChunkDelta.Chunk(x,y) } }.single { it !in settled }
+    val outside=plan(rankProbe,view,settled,1).uploads.single()
+    check(outside.chunk==unselected)
+    val pending=EidolithChunkDelta.Known(world,mapOf(outside.chunk to outside.descriptor))
+    check(plan(limited,view,settled,0,pending).discardPending==listOf(unselected))
+
+    // Seed wider but off-target old content: a complete fill must not discard selected entries via FIFO.
+    val old=linkedMapOf<EidolithChunkDelta.Chunk,IntArray>()
+    val start=EidolithChunkDelta.Bounds(-2*n,-2*n,4*n,2*n)
+    val stripe=EidolithChunkDelta.Bounds(-2*n,3*n,4*n,n)
+    apply(plan(limited,start,old,4),old)
+    apply(plan(limited,stripe,old,4),old)
+    check(old.size==8)
+    val seedMissing=8-old.keys.count { it in initial }
+    check(fill(limited,old)==seedMissing && old.keys==initial.keys)
+    check(old.all { (k,v) -> v.contentEquals(initial.getValue(k)) })
+
+    // Keep warm residents when a smaller visible crop does not need eviction.
+    val narrow=EidolithChunkDelta.Bounds(n,n,n,n)
+    val narrowPlan=plan(limited,narrow,settled,4)
+    check(narrowPlan.retireResidents.isEmpty() && narrowPlan.uploads.isEmpty())
+    apply(narrowPlan,settled)
+    check(plan(limited,view,settled,4).uploads.isEmpty())
+
+    // Pan changes membership, and another fixed view converges rather than alternating.
+    val pan=EidolithChunkDelta.Bounds(n,0,3*n,3*n)
+    val panFirst=plan(limited,pan,settled,4)
+    check(panFirst.uploads.any { it.chunk.x==3 })
+    apply(panFirst,settled)
+    repeat(10) { apply(plan(limited,pan,settled,4),settled) }
+    check(settled.size==8 && settled.keys!=initial.keys && plan(limited,pan,settled,4).uploads.isEmpty())
+    println("EIDOLITH_STATIONARY_NATIVE_RESIDENCY_PASS: old 48 vs new 8 synthetic publications; warm and panned views converge")
 }
