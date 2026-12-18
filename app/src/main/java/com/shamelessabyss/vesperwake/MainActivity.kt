@@ -1631,8 +1631,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val bellPainter=BellBelowPainter()
     private val strataWindow=StrataWindow()
     private val strataPainter=CaveStrataPainter()
-    private val cavernCurtain=if (BuildConfig.DEBUG && context.packageName=="com.shamelessabyss.vesperwake.preview.genesis")
-        CavernCurtainPainter() else null
+    private val genesisWorldPreview=BuildConfig.DEBUG && context.packageName=="com.shamelessabyss.vesperwake.preview.genesis"
+    private val cavernCurtain=if (genesisWorldPreview) CavernCurtainPainter() else null
     private var reactionUntil=0L
     private var saveNotice: String? = null
     private var mineNotice:String?=null
@@ -3053,6 +3053,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     burst.x*31 xor burst.y)
             }
         }
+        val previewAmbient = genesisWorldPreview && canAnimateField && quality.tier==CosmeticTier.FULL
         for (animal in p.animals) {
             val animateAnimal=canAnimateField &&
                 (animal.species==Species.MOSSKIPPER || animal.species==Species.GLASSBACK)
@@ -3063,17 +3064,21 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             val x=mx+(position+.5-cx).toFloat()*u
             val y=my+(animal.ground-cy).toFloat()*u
             if(x < -u || x > width+u || y < -u || y > height+u) continue
+            val moving=position!=animal.x.toDouble() || gait!=0f
             if(animal.species==Species.MOSSKIPPER) {
                 val left=if(position!=animal.x.toDouble()) position>animal.x else
                     animal.intent==Intent.FLEE && animal.x+.5<p.x
-                mosskipperPainter.draw(c,x,y,u,left,gait)
+                val leaf=if (previewAmbient) PreviewCreatureAmbient.leafDegrees(animal,p.clockTicks,t.toFloat(),moving,true) else 0f
+                mosskipperPainter.draw(c,x,y,u,left,gait,leaf)
             } else {
                 val admitted=if(motionContextCurrent) p.warning else null
                 val warned=GlassbackTelegraph.warningVisible(animal.intent==Intent.WARN,admitted,animal.id,p.clockTicks)
                 val crest=GlassbackTelegraph.extension(admitted,animal.id,p.clockTicks,t,canAnimateField)
                 val facingLeft=if(position!=animal.x.toDouble()) position>animal.x
                     else animal.intent==Intent.WARN && animal.x+.5>p.x
-                glassbackPainter.draw(c,x,y,u,warned,crest,gait,facingLeft)
+                val lift=if (previewAmbient && !warned)
+                    PreviewCreatureAmbient.mantleLiftTiles(animal,p.clockTicks,t.toFloat(),moving,true) else 0f
+                glassbackPainter.draw(c,x,y,u,warned,crest,gait,facingLeft,lift)
             }
         }
         if(p.x != p.x0) playerFacesLeft=p.x<p.x0

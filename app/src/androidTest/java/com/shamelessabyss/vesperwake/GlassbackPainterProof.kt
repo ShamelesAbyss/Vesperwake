@@ -57,6 +57,22 @@ internal fun verifyGlassbackPainter() {
         }
         val defaultWarning=render(true)
         val defaultGuard=render(false)
+        fun ambient(warning:Boolean,scuttle:Float=0f,lift:Float=0f):IntArray {
+            image.eraseColor(Color.TRANSPARENT)
+            painter.draw(canvas,73f,73f,88f,warning,scuttle=scuttle,ambientMantleLift=lift)
+            check(canvas.saveCount==initial)
+            check(canvas.matrix==initialMatrix && canvas.clipBounds==initialClip)
+            check(image.getPixel(93,56)==GlassbackPainter.EYE)
+            return IntArray(image.width*image.height).also {
+                image.getPixels(it,0,image.width,0,0,image.width,image.height)
+            }
+        }
+        val raised=ambient(false,lift=1f/64f)
+        check(!raised.contentEquals(defaultGuard))
+        check((58*image.width until raised.size).all { raised[it]==defaultGuard[it] })
+        check(ambient(true,lift=1f/64f).contentEquals(defaultWarning))
+        check(ambient(false,scuttle=.5f,lift=1f/64f).contentEquals(ambient(false,scuttle=.5f)))
+        check(ambient(false,lift=Float.NaN).contentEquals(defaultGuard))
         val zeroExtensions=listOf(0f,-0f,-1f,Float.NaN,Float.NEGATIVE_INFINITY,Float.POSITIVE_INFINITY)
         for(extension in zeroExtensions) check(defaultWarning.contentEquals(render(true,extension)))
         for(extension in zeroExtensions+listOf(.5f,1f,2f))

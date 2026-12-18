@@ -35,3 +35,9 @@ adb -s "$ANDROID_SERIAL" exec-out run-as "$ns" cat files/vesperwake-world-v1.bin
 cmp evidence/standard-original.bin evidence/standard-final.bin
 sha256sum evidence/standard-original.bin evidence/standard-final.bin > evidence/coexistence.txt
 printf '%s\n' 'BASE GAME AND PREVIEW COEXIST; ORIGIN SAVE BYTES IDENTICAL' >> evidence/coexistence.txt
+if [[ "${VESPER_TEST_GEOMETRY:-}" == compact ]]; then
+  timeout --kill-after=5s 120s adb -s "$ANDROID_SERIAL" shell am instrument -w -r -e scenario eidolithPreviewCreatureAmbient \
+    "$preview.test/$ns.GenesisSmoke" | tr -d '\r' | tee evidence/creature-ambient-canvas.txt
+  grep -Fxq EIDOLITH_PREVIEW_CREATURE_AMBIENT_CANVAS_PASS evidence/creature-ambient-canvas.txt
+  grep -Fxq 'INSTRUMENTATION_CODE: -1' evidence/creature-ambient-canvas.txt
+fi

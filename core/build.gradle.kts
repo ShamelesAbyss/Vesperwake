@@ -213,3 +213,10 @@ tasks.register<JavaExec>("checkCavernCurtain") {
     mainClass.set("com.shamelessabyss.vesperwake.core.CavernCurtainChecksKt")
 }
 tasks.check { dependsOn("checkCavernCurtain") }
+
+tasks.register<JavaExec>("checkPreviewCreatureAmbient") {
+    dependsOn(tasks.testClasses)
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass.set("com.shamelessabyss.vesperwake.core.PreviewCreatureAmbientChecksKt")
+}
+tasks.check { dependsOn("checkPreviewCreatureAmbient") }

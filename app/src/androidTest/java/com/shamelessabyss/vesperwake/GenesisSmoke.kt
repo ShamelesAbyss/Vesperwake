@@ -3278,6 +3278,24 @@ class GenesisSmoke : Instrumentation() {
         val owner=targetContext.applicationContext as Application
         owner.registerActivityLifecycleCallbacks(observer)
         try {
+            if (scenario == "eidolithPreviewCreatureAmbient") {
+                check(BuildConfig.DEBUG && targetContext.packageName == "com.shamelessabyss.vesperwake.preview.genesis") {
+                    "Creature ambient qualification requires the isolated Genesis debug package"
+                }
+                runOnMainSync {
+                    verifyMosskipperPainter()
+                    verifyGlassbackPainter()
+                }
+                result.putString("stream", "\nEIDOLITH_PREVIEW_CREATURE_AMBIENT_CANVAS_PASS\n")
+                finish(Activity.RESULT_OK, result)
+                return
+            }
+            if (scenario == "eidolithCavernCurtainScreenshot") {
+                qualifyCavernCurtainScreenshot(BuildConfig.DEBUG, { launch(); button("Pause") }, ::checkpoint)
+                result.putString("stream","\nEIDOLITH_CAVERN_CURTAIN_SCREENSHOT_PASS\n")
+                finish(Activity.RESULT_OK,result)
+                return
+            }
             if (scenario == "eidolithCavernCurtain") {
                 check(BuildConfig.DEBUG && targetContext.packageName=="com.shamelessabyss.vesperwake.preview.genesis") {
                     "Calcite qualification requires the isolated Genesis debug package"

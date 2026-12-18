@@ -46,7 +46,7 @@ internal class MosskipperPainter {
         cubicTo(-.204f,-.292f,-.042f,-.317f,.115f,-.264f)
     }
 
-    fun draw(canvas:Canvas,x:Float,floor:Float,tile:Float,left:Boolean,gait:Float=0f) {
+    fun draw(canvas:Canvas,x:Float,floor:Float,tile:Float,left:Boolean,gait:Float=0f,ambientLeafDegrees:Float=0f) {
         if(!x.isFinite() || !floor.isFinite() || tile !in 4f..256f) return
         val step=MosskipperPose.phase(gait)
         val bob=MosskipperPose.bob(step)
@@ -62,6 +62,8 @@ internal class MosskipperPainter {
                 if (bob != 0f) {
                     canvas.translate(0f,-bob)
                     canvas.rotate(MosskipperPose.leafDegrees(step),-.137f,-.362f)
+                } else if (ambientLeafDegrees.isFinite() && ambientLeafDegrees != 0f) {
+                    canvas.rotate(ambientLeafDegrees.coerceIn(-4f,4f),-.137f,-.362f)
                 }
                 paint.color=0xff579d78.toInt()
                 canvas.drawPath(leaf,paint)
