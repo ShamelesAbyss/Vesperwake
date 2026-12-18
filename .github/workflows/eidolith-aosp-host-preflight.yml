@@ -69,3 +69,19 @@ jobs:
           file="$scratch/cvd-host.tar.gz"
           timeout --kill-after=5 420 python3 -B tools/eidolith_aosp_resolve_artifact.py cvd-host_package.tar.gz --output "$file"
           timeout --kill-after=5 180 python3 -B tools/eidolith_aosp_host_inventory.py "$file"
+          test "$(sha256sum "$file" | cut -d ' ' -f 1)" = d8e5dfa563ff838e4ab42240f79dd20d3bb3a6740be9b3e8dded56f91aca4d51
+          python3 -B tools/eidolith_aosp_guest_inventory.py
+          python3 -B - "$file" <<'PY'
+          import json,re,sys,tarfile
+          with tarfile.open(sys.argv[1],"r:gz") as archive:
+              names=archive.getnames()
+              targets=[n for n in names if re.fullmatch(r"(?:\./)?(?:bin/[^/]*crosvm[^/]*|etc/[^/]*seccomp[^/]*(?:/[^/]*)?)",n)]
+              print("EIDOLITH_AOSP_RUNTIME_RELATED_MEMBERS "+json.dumps(targets[:120]))
+              for n in targets:
+                  if n.removeprefix("./")!="bin/crosvm": continue
+                  m=archive.getmember(n)
+                  if not m.isfile() or m.size>65536: continue
+                  content=archive.extractfile(m).read(m.size)
+                  refs=re.findall(rb"[A-Za-z][A-Za-z0-9_./-]{0,80}crosvm[A-Za-z0-9_./-]{0,80}",content)
+                  print("EIDOLITH_AOSP_CROSVM_WRAPPER "+json.dumps({"shell_script":content.startswith(b"#!"),"path_tokens":sorted(set(x.decode("ascii") for x in refs))[:24]}))
+          PY
