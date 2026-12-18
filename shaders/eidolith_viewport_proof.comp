@@ -1,0 +1,52 @@
+#version 450
+// SPDX-License-Identifier: Apache-2.0
+// Debug-only capture. Distinct from the 4x4 Strata WSI ABI and from gameplay.
+layout(local_size_x=8, local_size_y=8, local_size_z=1) in;
+layout(set=0,binding=0,std430) readonly buffer Viewport { uint words[]; } view;
+layout(set=0,binding=1,std430) writeonly buffer Raster { uint rgba[]; } raster;
+
+// Preprojected signed edges preserve the host compositor's global camera phase.
+// Return the last edge at/before pixel, skipping any zero-pixel tiles.
+int cellAt(uint base,int count,int pixel) {
+    int lo=0, hi=count;
+    for (int i=0;i<8 && lo<hi;i++) {
+        int mid=(lo+hi)/2;
+        if (int(view.words[base+uint(mid+1)])<=pixel) lo=mid+1;
+        else hi=mid;
+    }
+    return lo;
+}
+
+void main() {
+    if (view.words.length()<7) return;
+    uvec4 meta=uvec4(view.words[0],view.words[1],view.words[2],view.words[3]);
+    if (any(equal(meta,uvec4(0))) || any(greaterThan(meta,uvec4(192,128,128,128)))) return;
+    uint count=view.words[6];
+    if (count>25u || gl_GlobalInvocationID.z>=count || meta.x*meta.y>raster.rgba.length()) return;
+    uint xBase=7u, yBase=xBase+meta.z+1u, tileBase=yBase+meta.w+1u;
+    uint clipBase=tileBase+meta.z*meta.w, offset=clipBase+4u*gl_GlobalInvocationID.z;
+    if (clipBase+4u*count!=view.words.length()) return;
+    uvec4 clip=uvec4(view.words[offset],view.words[offset+1u],view.words[offset+2u],view.words[offset+3u]);
+    if (clip.x>=clip.z || clip.y>=clip.w || clip.z>meta.x || clip.w>meta.y) return;
+    uvec2 p=clip.xy+gl_GlobalInvocationID.xy;
+    if (any(greaterThanEqual(p,clip.zw))) return;
+    if (int(p.x)<int(view.words[xBase]) || int(p.y)<int(view.words[yBase])) return;
+    int x=cellAt(xBase,int(meta.z),int(p.x)), y=cellAt(yBase,int(meta.w),int(p.y));
+    if (x>=int(meta.z) || y>=int(meta.w)) return;
+    uint cell=tileBase+uint(y)*meta.z+uint(x), kind=view.words[cell];
+    if (kind<1u || kind>6u) return;
+
+    // Deterministic material sketch with world-anchored grain and real neighbors,
+    // including across signed chunk boundaries. Hidden Lumen arrives as Stone.
+    const ivec3 palette[7]=ivec3[7](ivec3(0),ivec3(82,108,87),ivec3(112,75,90),
+        ivec3(48,46,68),ivec3(29,23,43),ivec3(185,123,223),ivec3(222,162,243));
+    uint worldX=view.words[4]+uint(x), worldY=view.words[5]+uint(y);
+    int grain=int((worldX*13u+worldY*29u)&3u)-1;
+    ivec3 color=palette[kind]+ivec3(grain);
+    uint left=x>0 ? view.words[cell-1u] : 0u;
+    uint above=y>0 ? view.words[cell-meta.z] : 0u;
+    if (above==0u && int(p.y)==int(view.words[yBase+uint(y)])) color+=ivec3(15,12,9);
+    if (left>=5u || above>=5u) color+=ivec3(8,4,12);
+    uvec3 rgb=uvec3(clamp(color,ivec3(0),ivec3(255)));
+    raster.rgba[p.y*meta.x+p.x]=rgb.r|(rgb.g<<8u)|(rgb.b<<16u)|0xff000000u;
+}

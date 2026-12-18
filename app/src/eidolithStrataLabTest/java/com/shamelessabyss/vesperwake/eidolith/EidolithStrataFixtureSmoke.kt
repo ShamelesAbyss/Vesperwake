@@ -17,13 +17,24 @@ import java.util.concurrent.TimeUnit
 
 /** Verify hidden/revealed Rust → Vulkan frames and walk a camera crop around a closed loop. */
 class EidolithStrataFixtureSmoke : Instrumentation() {
+    private var pacingRequested = false
     override fun onCreate(arguments: Bundle?) {
         super.onCreate(arguments)
+        pacingRequested = arguments?.getString("eidolithPacing") == "true"
         start()
     }
 
     override fun onStart() {
         val reply = Bundle()
+        if (pacingRequested) {
+            val result = runCatching { EidolithPacingTraceSmoke.capture(this) }
+            reply.putString("stream", result.fold(
+                onSuccess = { "\n$it\n" },
+                onFailure = { "\nEIDOLITH_PACING_CAPTURE_FAIL: ${it.stackTraceToString()}\n" },
+            ))
+            finish(if (result.isSuccess) Activity.RESULT_OK else Activity.RESULT_CANCELED, reply)
+            return
+        }
         var activity: EidolithStrataFixtureActivity? = null
         val code = try {
             val shader = targetContext.assets.open("eidolith_strata.spv").use { stream ->
