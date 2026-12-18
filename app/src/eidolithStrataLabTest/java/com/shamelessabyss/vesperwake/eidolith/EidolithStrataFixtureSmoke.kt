@@ -5,7 +5,11 @@ import android.app.Activity
 import android.app.Instrumentation
 import android.content.Intent
 import android.os.Bundle
+import android.os.Build
+import android.os.Looper
+import android.os.SystemClock
 import android.view.Surface
+import com.shamelessabyss.vesperwake.EidolithTerrainTileBank
 import com.shamelessabyss.vesperwake.core.EidolithViewportWire
 import com.shamelessabyss.vesperwake.core.OreVisibility
 import com.shamelessabyss.vesperwake.core.Tile
@@ -14,14 +18,19 @@ import com.shamelessabyss.vesperwake.verifySkylineRidgeCanvas
 import java.nio.ByteBuffer
 import java.security.MessageDigest
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit
 
 /** Verify hidden/revealed Rust → Vulkan frames and walk a camera crop around a closed loop. */
 class EidolithStrataFixtureSmoke : Instrumentation() {
+    private var terrainCopyRequested = false
+    private var ahbRequested = false
     private var pacingRequested = false
     private var noReadbackRequested = false
     override fun onCreate(arguments: Bundle?) {
         super.onCreate(arguments)
+        terrainCopyRequested = arguments?.getString("eidolithTerrainCopy") == "true"
+        ahbRequested = arguments?.getString("eidolithAhbWitness") == "true"
         pacingRequested = arguments?.getString("eidolithPacing") == "true"
         noReadbackRequested = arguments?.getString("eidolithNoReadback") == "true"
         start()
@@ -29,12 +38,23 @@ class EidolithStrataFixtureSmoke : Instrumentation() {
 
     override fun onStart() {
         val reply = Bundle()
-        if (pacingRequested || noReadbackRequested) {
-            val marker = if (pacingRequested) "EIDOLITH_PACING_CAPTURE_FAIL" else "EIDOLITH_NO_READBACK_FAIL"
+        if (pacingRequested || noReadbackRequested || ahbRequested || terrainCopyRequested) {
+            val marker = when {
+                terrainCopyRequested -> "EIDOLITH_ANDROID_TERRAIN_COPY_FAIL"
+                ahbRequested -> "EIDOLITH_ANDROID_AHB_FAIL"
+                pacingRequested -> "EIDOLITH_PACING_CAPTURE_FAIL"
+                else -> "EIDOLITH_NO_READBACK_FAIL"
+            }
             val result = runCatching {
-                check(!(pacingRequested && noReadbackRequested)) { "Run one evidence mode per instrumentation" }
-                if (pacingRequested) EidolithPacingTraceSmoke.capture(this)
-                else EidolithStrataNoReadback.verify(this, loadShader())
+                check(listOf(pacingRequested, noReadbackRequested, ahbRequested, terrainCopyRequested).count { it } == 1) {
+                    "Run one evidence mode per instrumentation"
+                }
+                when {
+                    terrainCopyRequested -> verifyAndroidBufferInterop(terrainCopy = true)
+                    ahbRequested -> verifyAndroidBufferInterop()
+                    pacingRequested -> EidolithPacingTraceSmoke.capture(this)
+                    else -> EidolithStrataNoReadback.verify(this, loadShader())
+                }
             }
             reply.putString("stream", result.fold(
                 onSuccess = { "\n$it\n" },
@@ -133,6 +153,113 @@ class EidolithStrataFixtureSmoke : Instrumentation() {
         }
         check(count in 20..65_536 && count % 4 == 0)
         storage.copyOf(count)
+    }
+
+    private fun verifyAndroidBufferInterop(terrainCopy: Boolean = false): String {
+        check(targetContext.packageName == "com.shamelessabyss.vesperwake.eidolithstratalab")
+        val shader = loadShader()
+        val fixture = startActivitySync(Intent(targetContext, EidolithStrataFixtureActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as EidolithStrataFixtureActivity
+        val finished = CountDownLatch(1)
+        var pixels = 0
+        var observation: Result<List<EidolithStrataFixtureActivity.Observation>>? = null
+        try {
+            runOnMainSync {
+                fixture.beginObservationSeries(1, { _, _, surface ->
+                    check(Looper.myLooper() !== Looper.getMainLooper())
+                    if (Build.VERSION.SDK_INT >= 29) {
+                        val tiles = if (terrainCopy) terrainCopyWitnessDescriptors() else null
+                        val bank = if (terrainCopy) EidolithTerrainTileBank.prepare(targetContext.assets).pixels() else null
+                        val started = if (bank != null && tiles != null) {
+                            check(bank.isReadOnly && bank.isDirect && bank.position() == 0 &&
+                                bank.remaining() == EidolithTerrainTileBank.BYTE_COUNT)
+                            // Even a bad final descriptor must fail before any GPU
+                            // admission or commands, leaving the valid request free to start.
+                            val invalid = tiles.copyOf().apply { this[lastIndex] = 240 }
+                            check(EidolithAhbBridge.nativeBeginTerrain(surface, bank, invalid) == -3)
+                            check(EidolithAhbBridge.nativeEnd()) { "Bad descriptors acquired a native ticket" }
+                            EidolithAhbBridge.nativeBeginTerrain(surface, bank, tiles)
+                        } else EidolithAhbBridge.nativeBegin(surface)
+                        when (started) {
+                            0 -> Unit // no matching Vulkan/Android buffer capability
+                            1 -> {
+                                var ownerOpen = true
+                                var primary: Throwable? = null
+                                fun endOwner() {
+                                    val retired = EidolithAhbBridge.nativeEnd()
+                                    ownerOpen = false
+                                    check(retired) { "Timed-out Vulkan work quarantined until lab process exit" }
+                                }
+                                try {
+                                    val foreignEnd = FutureTask<Boolean> { EidolithAhbBridge.nativeEnd() }
+                                    Thread(foreignEnd, "eidolith-witness-foreign-close").apply {
+                                        isDaemon = true
+                                        start()
+                                    }
+                                    check(!foreignEnd.get(1, TimeUnit.SECONDS)) { "Foreign thread ended the active owner" }
+                                    val deadline = SystemClock.uptimeMillis() + 1_200
+                                    while (true) {
+                                        when (EidolithAhbBridge.nativePoll()) {
+                                            0 -> check(SystemClock.uptimeMillis() < deadline) { "Buffer fence timed out" }
+                                            1 -> break
+                                            else -> error("Buffer fence failed")
+                                        }
+                                        SystemClock.sleep(3)
+                                    }
+                                    checkNotNull(EidolithAhbBridge.nativeTake()).use { javaLease ->
+                                        val duplicate = EidolithAhbBridge.nativeTake()
+                                        if (duplicate != null) {
+                                            if (duplicate !== javaLease) duplicate.close()
+                                            error("Published a second Java lease")
+                                        }
+                                        endOwner()
+                                        // Native VkDevice, image, owner and native AHB refs are now
+                                        // retired. The only surviving producer handle is Java's lease.
+                                        pixels = if (bank != null && tiles != null)
+                                            qualifyTerrainCopyWitness(javaLease, bank, tiles)
+                                        else qualifyAhbPixelWitness(javaLease)
+                                    }
+                                } catch (cause: Throwable) {
+                                    primary = cause
+                                    throw cause
+                                } finally {
+                                    if (ownerOpen) {
+                                        try { endOwner() } catch (closeFailure: Throwable) {
+                                            val cause = primary
+                                            if (cause == null) throw closeFailure
+                                            if (cause !== closeFailure) cause.addSuppressed(closeFailure)
+                                        }
+                                    }
+                                }
+                            }
+                            -2 -> error("Android buffer witness could not initialize its independent WSI prerequisite")
+                            -3 -> error("Validated terrain descriptor rejected by native producer")
+                            else -> error("Android buffer producer failed after capability selection")
+                        }
+                    }
+                    // Always verify the original Vulkan 1.0 path still submits a
+                    // known image and the TextureView actually sees the buffer.
+                    render(0, 0, surface, shader)
+                }, {}) { result ->
+                    observation = result
+                    finished.countDown()
+                }
+            }
+            check(finished.await(25, TimeUnit.SECONDS)) { "Vulkan lab did not observe fallback buffer" }
+            check(checkNotNull(observation).getOrThrow().size == 1)
+            if (terrainCopy) return when (pixels) {
+                0 -> "EIDOLITH_ANDROID_TERRAIN_COPY_UNSUPPORTED: original WSI observed"
+                192 * 192 * 4 -> "EIDOLITH_ANDROID_TERRAIN_COPY_PASS: 147456 canonical premultiplied RGBA bytes after producer retirement; original WSI observed"
+                else -> error("Incomplete terrain-copy comparison: $pixels bytes")
+            }
+            return when (pixels) {
+                0 -> "EIDOLITH_ANDROID_AHB_UNSUPPORTED: original WSI observed"
+                63 -> "EIDOLITH_ANDROID_AHB_PASS: 63 exact imported pixels after producer retirement; original WSI observed"
+                else -> error("Incomplete sentinel comparison: $pixels pixels")
+            }
+        } finally {
+            runOnMainSync { fixture.finish() }
+        }
     }
 
     private fun render(index: Int, step: Int, surface: Surface, shader: ByteArray): ByteArray {

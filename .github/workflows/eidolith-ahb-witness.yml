@@ -1,0 +1,160 @@
+name: Isolated Android EIDOLITH AHB interop
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/eidolith-ahb-witness.yml'
+      - 'app/src/eidolithStrataLab/**/EidolithAhbBridge.kt'
+      - 'app/src/eidolithStrataLabTest/**/EidolithAhbPixelWitness.kt'
+      - 'app/src/eidolithStrataLabTest/**/EidolithTerrainCopyProof.kt'
+      - 'app/src/eidolithStrataLabTest/**/EidolithStrataFixtureSmoke.kt'
+      - 'app/src/main/cpp/eidolith_chunk_copy_*.hpp'
+      - 'app/src/main/cpp/eidolith_ahb_*.hpp'
+      - 'engine/eidolith-ffi/**'
+      - 'engine/eidolith/**'
+      - 'shaders/eidolith_strata.comp'
+      - 'shaders/eidolith_viewport_proof.comp'
+      - 'tools/stage_eidolith_wide_viewport.sh'
+      - 'tests/eidolith_chunk_copy_*.cpp'
+      - 'app/src/main/java/**/EidolithTerrainTileBank.kt'
+      - 'app/src/main/cpp/wsi_preview.cpp'
+      - 'app/src/main/cpp/CMakeLists.txt'
+      - 'app/build.gradle.kts'
+      - 'tools/qualify_eidolith_ahb_apk.py'
+      - 'tools/smoke_eidolith_ahb_witness.sh'
+      - 'tools/smoke_emulator_target.sh'
+      - 'tests/test_eidolith_ahb_qualification.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: eidolith-ahb-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  assemble:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - abi: x86_64
+            rust_target: x86_64-linux-android
+            clang_target: x86_64-linux-android26-clang
+          - abi: arm64-v8a
+            rust_target: aarch64-linux-android
+            clang_target: aarch64-linux-android26-clang
+    env:
+      LAB_ABI: ${{ matrix.abi }}
+      RUST_TARGET: ${{ matrix.rust_target }}
+      CLANG_TARGET: ${{ matrix.clang_target }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c
+        with:
+          gradle-version: '8.11.1'
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+      - run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+      - run: python3 -B -m unittest discover -s tests -p test_eidolith_ahb_qualification.py
+      - name: Verify canonical descriptor planning on the host
+        if: matrix.abi == 'x86_64'
+        run: |
+          c++ -std=c++17 -O2 -Wall -Wextra -Werror -pedantic -Iapp/src/main/cpp \
+            tests/eidolith_chunk_copy_plan.cpp -o "$RUNNER_TEMP/eidolith-chunk-copy-plan"
+          "$RUNNER_TEMP/eidolith-chunk-copy-plan"
+      - name: Cross-build and inspect the isolated signed debug pair
+        run: |
+          set -euo pipefail
+          rustup toolchain install 1.100.1 --profile minimal --target "$RUST_TARGET"
+          linker="$ANDROID_HOME/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin/$CLANG_TARGET"
+          case "$LAB_ABI" in
+            x86_64) export CARGO_TARGET_X86_64_LINUX_ANDROID_LINKER="$linker" ;;
+            arm64-v8a) export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$linker" ;;
+            *) exit 2 ;;
+          esac
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/eidolith-target"
+          cargo +1.100.1 build --offline --locked --release --target "$RUST_TARGET" --manifest-path engine/eidolith-ffi/Cargo.toml
+          archives="$RUNNER_TEMP/ahb-archives"
+          mkdir -p "$archives/$LAB_ABI" app/src/eidolithStrataLab/assets evidence/ahb-apks
+          cp "$CARGO_TARGET_DIR/$RUST_TARGET/release/libeidolith_ffi.a" "$archives/$LAB_ABI/"
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends glslang-tools spirv-tools
+          glslangValidator -V --target-env vulkan1.0 shaders/eidolith_strata.comp -o app/src/eidolithStrataLab/assets/eidolith_strata.spv
+          spirv-val --target-env vulkan1.0 app/src/eidolithStrataLab/assets/eidolith_strata.spv
+          RUSTUP_TOOLCHAIN=1.100.1 bash tools/stage_eidolith_wide_viewport.sh app/src/eidolithStrataLab/assets/eidolith-wide
+          gradle --no-daemon -PvesperEidolithJniLab=true -PvesperEidolithStrataLab=true -PvesperEidolithAhbWitness=true \
+            "-PvesperEidolithJniAbi=$LAB_ABI" "-PvesperEidolithJniArchives=$archives" :app:assembleDebug :app:assembleDebugAndroidTest
+          d=evidence/ahb-apks
+          app="Vesperwake-Eidol-AHB-$LAB_ABI-debug.apk"
+          test="Vesperwake-Eidol-AHB-$LAB_ABI-test.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "$d/$app"
+          cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk "$d/$test"
+          analyzer="$(command -v apkanalyzer)"
+          test -x "$analyzer"
+          apksigner="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          python3 -I tools/qualify_eidolith_ahb_apk.py --apkanalyzer "$analyzer" enabled \
+            --apksigner "$apksigner" --abi "$LAB_ABI" "$d/$app" "$d/$test" > "$d/APK-qualification.json"
+          (cd "$d"; sha256sum "$app" "$test" > SHA256SUMS.txt; sha256sum --strict -c SHA256SUMS.txt)
+          git rev-parse HEAD > "$d/GIT-COMMIT.txt"
+      - name: Prove stock unsigned release and Genesis preview exclude AHB
+        if: matrix.abi == 'x86_64'
+        run: |
+          set -euo pipefail
+          analyzer="$(command -v apkanalyzer)"
+          test -x "$analyzer"
+          gradle --no-daemon :app:assembleRelease
+          python3 -I tools/qualify_eidolith_ahb_apk.py --apkanalyzer "$analyzer" disabled \
+            app/build/outputs/apk/release/app-release-unsigned.apk --package com.shamelessabyss.vesperwake |
+            tee evidence/ahb-apks/stock-exclusion.txt
+          gradle --no-daemon -PvesperGenesisPreview=true :app:assembleDebug
+          python3 -I tools/qualify_eidolith_ahb_apk.py --apkanalyzer "$analyzer" disabled \
+            app/build/outputs/apk/debug/app-debug.apk --package com.shamelessabyss.vesperwake.preview.genesis |
+            tee evidence/ahb-apks/genesis-exclusion.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: eidolith-ahb-debug-${{ matrix.abi }}
+          path: evidence/ahb-apks/
+          if-no-files-found: error
+          retention-days: 7
+  emulator:
+    needs: assemble
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      VESPER_DISPOSABLE_EMULATOR: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: eidolith-ahb-debug-x86_64
+          path: evidence/ahb-apks
+      - name: Confirm checkout and APK provenance
+        run: test "$(git rev-parse HEAD)" = "$(cat evidence/ahb-apks/GIT-COMMIT.txt)"
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 35
+          target: default
+          arch: x86_64
+          profile: pixel_7
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
+          disable-animations: true
+          script: bash tools/smoke_eidolith_ahb_witness.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: eidolith-ahb-runtime-result-qemu
+          path: evidence/ahb-runtime-result.txt
+          if-no-files-found: ignore
+          retention-days: 7
