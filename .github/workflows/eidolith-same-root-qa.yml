@@ -16,7 +16,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          fetch-depth: 2
+          fetch-depth: 3
           persist-credentials: false
       - name: Verify only allowed new test sources against unchanged stock SHA
         shell: bash
@@ -24,7 +24,15 @@ jobs:
           set -euo pipefail
           base=a28aecd38f64fb03abfbf51ced8700e875624186
           p=labs/eidolith-same-root
-          test "$(git rev-list --parents -n1 HEAD)" = "$(git rev-parse HEAD) $base"
+          prev=6fbb5a4f226bf8d842c5b307fe354ac06fd00589
+          test "$(git rev-list --parents -n1 HEAD)" = "$(git rev-parse HEAD) $prev"
+          test "$(git rev-list --parents -n1 "$prev")" = "$prev $base"
+          test "$(git rev-parse "$prev^{tree}")" = 782b2a3339c40a5910bb5638288d7f2d3b7d2cb6
+          diff -u <(git diff --name-only "$prev" HEAD | LC_ALL=C sort) \
+            <(printf '%s\n' .github/workflows/eidolith-same-root-qa.yml "$p/EXACT.sha256" \
+              "$p/tests/test_exact_same_root_diagnostics.py" "$p/tools/run_exact_same_root.py")
+          echo 'a725ad39a7a9e57a6395d5f4b49890fbf862dd1f95a3e41c6da73868a17c8a9a  labs/eidolith-same-root/tools/run_exact_same_root.py' | sha256sum --strict -c -
+          echo 'e6b18bff043f08c222d5c989b4b807b5fc4c5bf256761921e337561a21c8eca7  labs/eidolith-same-root/tests/test_exact_same_root_diagnostics.py' | sha256sum --strict -c -
           test "$(git rev-parse "$base^{tree}")" = 85288a07c1cbe332d98b13cc56846c739a846ae1
           sha256sum --strict -c "$p/EXACT.sha256"
           diff -u <(git diff --name-only "$base" HEAD | LC_ALL=C sort) \
