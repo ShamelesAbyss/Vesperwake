@@ -10,5 +10,7 @@
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|uiMode|keyboardHidden"
             android:exported="false"
             android:hardwareAccelerated="true" />
+        <activity android:name="com.shamelessabyss.vesperwake.eidolith.EidolithParityCoverActivity"
+            android:exported="false" />
     </application>
 </manifest>

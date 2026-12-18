@@ -31,6 +31,7 @@ class EidolithStrataFixtureSmoke : Instrumentation() {
     private var fieldChunkBindingRequested = false
     private var fieldNativeTerrainRequested = false
     private var fieldFallbackRequested = false
+    private var gameParityMode:String? = null
     private var physicalFieldRequested = false
     override fun onCreate(arguments: Bundle?) {
         super.onCreate(arguments)
@@ -42,11 +43,27 @@ class EidolithStrataFixtureSmoke : Instrumentation() {
         fieldNativeTerrainRequested = arguments?.getString("eidolithFieldNativeTerrain") == "true"
         fieldFallbackRequested = arguments?.getString("eidolithFieldFallback") == "true"
         physicalFieldRequested = arguments?.getString("eidolithFieldPhysical") == "true"
+        gameParityMode = arguments?.getString("eidolithGameParity")
         start()
     }
 
     override fun onStart() {
         val reply = Bundle()
+        gameParityMode?.let { mode ->
+            val result=runCatching {
+                check(mode=="canvas" || mode=="export") { "Explicit canvas/export mode required" }
+                check(!listOf(fieldNativeTerrainRequested, fieldFallbackRequested, physicalFieldRequested,
+                    fieldChunkBindingRequested, terrainCopyRequested,
+                    ahbRequested, pacingRequested, noReadbackRequested).any { it }) { "Run parity in its own isolated fixture" }
+                EidolithGameParitySmoke.verify(this,export=mode=="export")
+            }
+            reply.putString("stream",result.fold(
+                onSuccess={ "\n$it\n" },
+                onFailure={ "\nEIDOLITH_GAME_PARITY_FAIL: ${it.stackTraceToString()}\n" },
+            ))
+            finish(if(result.isSuccess) Activity.RESULT_OK else Activity.RESULT_CANCELED,reply)
+            return
+        }
         if((BuildConfig.EIDOLITH_FIELD_TERRAIN || physicalFieldRequested || fieldFallbackRequested) &&
             !fieldNativeTerrainRequested && !fieldFallbackRequested) {
             reply.putString("stream", "\nEIDOLITH_ISOLATED_FIELD_TERRAIN_FAIL: only the Field terrain scenario is enabled for this APK\n")
