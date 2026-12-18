@@ -132,7 +132,8 @@ private:
             if ((flags & preferred) == preferred) break;
         }
         if (chosen == UINT32_MAX) return Preparation::unsupported;
-        VkMemoryAllocateInfo request{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
+        VkMemoryAllocateInfo request{};
+        request.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
         request.allocationSize = need.size; request.memoryTypeIndex = chosen;
         return checked(vkAllocateMemory(owner_.device, &request, nullptr, &output));
     }
@@ -147,7 +148,8 @@ private:
         if (props.maxExtent.width < atlasWidth || props.maxExtent.height < atlasHeight ||
             props.maxArrayLayers < 1 || props.maxMipLevels < 1 || !(props.sampleCounts & VK_SAMPLE_COUNT_1_BIT))
             return Preparation::unsupported;
-        VkImageCreateInfo image{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
+        VkImageCreateInfo image{};
+        image.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
         image.imageType = VK_IMAGE_TYPE_2D; image.format = format;
         image.extent = {atlasWidth, atlasHeight, 1}; image.mipLevels = 1; image.arrayLayers = 1;
         image.samples = VK_SAMPLE_COUNT_1_BIT; image.tiling = VK_IMAGE_TILING_OPTIMAL;
@@ -162,7 +164,8 @@ private:
         outcome = checked(vkBindImageMemory(owner_.device, image_, imageMemory_, 0));
         if (outcome != Preparation::ready) return outcome;
 
-        VkBufferCreateInfo buffer{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
+        VkBufferCreateInfo buffer{};
+        buffer.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
         buffer.size = atlasBytes; buffer.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
         buffer.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
         outcome = checked(vkCreateBuffer(owner_.device, &buffer, nullptr, &staging_));
@@ -181,7 +184,8 @@ private:
         if (!mapped) { vkUnmapMemory(owner_.device, stagingMemory_); return Preparation::driverFailure; }
         std::memcpy(mapped, bytes, atlasBytes);
         if (!(flags & VK_MEMORY_PROPERTY_HOST_COHERENT_BIT)) {
-            VkMappedMemoryRange flush{VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE};
+            VkMappedMemoryRange flush{};
+            flush.sType = VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE;
             flush.memory = stagingMemory_; flush.size = VK_WHOLE_SIZE;
             outcome = checked(vkFlushMappedMemoryRanges(owner_.device, 1, &flush));
         }
