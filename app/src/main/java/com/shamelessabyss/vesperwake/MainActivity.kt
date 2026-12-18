@@ -2915,7 +2915,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 val datum=visibleStrata.elevation(i%p.area.cols)
                 val variant=SteppeSurface.variant(wx,wy,datum,true,true)
                 val reed=FenSurface.reed(wx,wy,datum,true,true)
-                if(reed>=0) wickReeds.draw(c,reed,tx,ty,u)
+                if(reed>=0) {
+                    val sway=WickReedSway.angleDegrees(p.clockTicks,t,wx,wy,reed,canAnimateField)
+                    wickReeds.draw(c,reed,tx,ty,u,sway)
+                }
                 if(variant>=0) {
                     val sway=SteppeTuftSway.angleDegrees(p.clockTicks,t,wx,wy,variant,canAnimateField)
                     steppeTufts.draw(c,variant,tx,ty,u,sway)
