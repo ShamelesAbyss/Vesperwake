@@ -1,9 +1,9 @@
 diff --git a/app/src/eidolithStrataLabTest/java/com/shamelessabyss/vesperwake/eidolith/EidolithOwnerFieldHostedSmoke.kt b/app/src/eidolithStrataLabTest/java/com/shamelessabyss/vesperwake/eidolith/EidolithOwnerFieldHostedSmoke.kt
 new file mode 100644
-index 0000000..12be295
+index 0000000..1a72503
 --- /dev/null
 +++ b/app/src/eidolithStrataLabTest/java/com/shamelessabyss/vesperwake/eidolith/EidolithOwnerFieldHostedSmoke.kt
-@@ -0,0 +1,236 @@
+@@ -0,0 +1,324 @@
 +// SPDX-License-Identifier: Apache-2.0
 +package com.shamelessabyss.vesperwake.eidolith
 +
@@ -11,13 +11,20 @@ index 0000000..12be295
 +import android.app.Application
 +import android.app.Instrumentation
 +import android.content.Intent
++import android.graphics.Rect
 +import android.os.Build
 +import android.os.Bundle
++import android.os.Handler
 +import android.os.ParcelFileDescriptor
 +import android.os.SystemClock
++import android.view.InputDevice
++import android.view.MotionEvent
++import android.view.View
 +import android.view.accessibility.AccessibilityNodeInfo
++import android.widget.Button
 +import com.shamelessabyss.vesperwake.BuildConfig
 +import com.shamelessabyss.vesperwake.MainActivity
++import com.shamelessabyss.vesperwake.R
 +import com.shamelessabyss.vesperwake.core.SlotDirectory
 +import com.shamelessabyss.vesperwake.core.WorldCreationStatus
 +import com.shamelessabyss.vesperwake.core.WorldSlot
@@ -26,6 +33,7 @@ index 0000000..12be295
 +import java.nio.file.Path
 +import java.security.MessageDigest
 +import java.util.concurrent.CountDownLatch
++import java.util.concurrent.FutureTask
 +import java.util.concurrent.TimeUnit
 +import java.util.concurrent.atomic.AtomicReference
 +import org.json.JSONObject
@@ -87,19 +95,13 @@ index 0000000..12be295
 +            check(intent.action==Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_LAUNCHER) &&
 +                intent.component?.className=="com.shamelessabyss.vesperwake.AwakeningActivity" && intent.extras==null)
 +            launcher=test.startActivitySync(intent)
-+            // Preserve the 30.16-second cinematic if the emulator cannot expose Skip.
-+            await("normal intro or menu", timeoutMs=55_000) { find(test,"EIDOLITH owner Field trial")!=null ||
-+                find(test,"Skip")!=null || find(test,"Skip cinematic")!=null }
-+            if(find(test,"EIDOLITH owner Field trial")==null) {
-+                click(test,if(find(test,"Skip")!=null) "Skip" else "Skip cinematic")
-+            }
-+            click(test,"EIDOLITH owner Field trial")
++            enterOwnerConsent(test,launcher,allowExistingSkip=true,timeoutMs=55_000)
 +            await("explicit consent") { find(test,"Start a local Field trial?")!=null }
 +            check(scratchPaths(root).isEmpty() && field.get()==null)
 +            clickAny(test,listOf("Cancel","CANCEL"))
-+            await("menu after consent cancellation") { find(test,"EIDOLITH owner Field trial")!=null }
++            // The second consent uses the same real launcher menu without a cinematic skip.
 +            check(scratchPaths(root).isEmpty() && field.get()==null)
-+            click(test,"EIDOLITH owner Field trial")
++            enterOwnerConsent(test,launcher,allowExistingSkip=false,timeoutMs=25_000)
 +            clickAny(test,listOf("Start trial","START TRIAL"))
 +            await("private Field started") { field.get()!=null && find(test,"Record Field")!=null }
 +            val trial=scratchPaths(root).single()
@@ -197,6 +199,92 @@ index 0000000..12be295
 +            app.unregisterActivityLifecycleCallbacks(callbacks)
 +        }
 +    }
++    private data class Tap(val x:Float,val y:Float)
++    private data class StartupWindow(
++        val exactLauncher:Boolean=false,val focused:Boolean=false,val attached:Boolean=false,
++        val visibleRoot:Boolean=false,val skipPresent:Boolean=false,val trialPresent:Boolean=false,
++        val skip:Tap?=null,val trial:Tap?=null
++    ) {
++        fun fields()="exactLauncher=$exactLauncher focused=$focused attached=$attached " +
++            "visibleRoot=$visibleRoot skipPresent=$skipPresent trialPresent=$trialPresent " +
++            "skipActionable=${skip!=null} trialActionable=${trial!=null}"
++    }
++
++    /** Bounded verification of actual existing controls, not test-only navigation. */
++    private fun startupWindow(activity:Activity):StartupWindow? {
++        val task=FutureTask<StartupWindow> {
++            val exact=activity.packageName==PKG &&
++                activity.javaClass.name=="com.shamelessabyss.vesperwake.AwakeningActivity" &&
++                !activity.isDestroyed && !activity.isFinishing && activity.intent.action==Intent.ACTION_MAIN
++            if(!exact) return@FutureTask StartupWindow()
++            val decor=activity.window.peekDecorView() ?: return@FutureTask StartupWindow(exactLauncher=true)
++            val focus=activity.hasWindowFocus() && decor.hasWindowFocus()
++            val attached=decor.isAttachedToWindow
++            val visible=decor.isShown && decor.windowVisibility==View.VISIBLE && decor.width>0 && decor.height>0
++            val skip=decor.findViewById<View>(R.id.awakening_skip)
++            val trial=decor.findViewWithTag<View>("EIDOLITH_FIELD_NOADB_LAUNCH_V1")
++            val token=decor.windowToken
++            fun point(v:View?):Tap? {
++                if(!focus || !attached || !visible || token==null || v !is Button ||
++                    !v.isShown || !v.isEnabled || !v.isClickable || !v.isAttachedToWindow ||
++                    v.windowToken!=token || v.alpha<=0f || v.width<=0 || v.height<=0) return null
++                val visibleLocal=Rect()
++                if(!v.getLocalVisibleRect(visibleLocal) || visibleLocal.isEmpty) return null
++                val offset=IntArray(2)
++                v.getLocationOnScreen(offset)
++                return Tap(offset[0]+visibleLocal.exactCenterX(),offset[1]+visibleLocal.exactCenterY())
++            }
++            StartupWindow(exact,focus,attached,visible,skip!=null,trial!=null,point(skip),point(trial))
++        }
++        if(!Handler(activity.mainLooper).post(task)) return null
++        return try { task.get(350,TimeUnit.MILLISECONDS) }
++        catch(_:java.util.concurrent.TimeoutException) { task.cancel(false); null }
++    }
++
++    private fun enterOwnerConsent(test:Instrumentation,activity:Activity,allowExistingSkip:Boolean,timeoutMs:Long) {
++        val end=SystemClock.elapsedRealtime()+timeoutMs
++        var last=StartupWindow()
++        var mainSnapshot=false
++        var accessibilityLive=false
++        var skipTapped=false
++        do {
++            val observed=startupWindow(activity)
++            mainSnapshot=observed!=null
++            if(observed!=null) last=observed
++            if(observed!=null) {
++                val root=test.uiAutomation.rootInActiveWindow
++                accessibilityLive=root?.packageName?.toString()==PKG
++                fun accessible(labels:Set<String>):Boolean = if(!accessibilityLive || root==null) false else labels.any { label ->
++                    root.findAccessibilityNodeInfosByText(label).any {
++                        it.isVisibleToUser && it.isEnabled && it.text?.toString()==label &&
++                            it.performAction(AccessibilityNodeInfo.ACTION_CLICK)
++                    }
++                }
++                if(observed.trial!=null) {
++                    if(accessible(setOf("EIDOLITH owner Field trial")) || tapVisible(test,observed.trial))
++                        return // caller still requires the real consent dialog/press
++                } else if(allowExistingSkip && !skipTapped && observed.skip!=null) {
++                    skipTapped=accessible(setOf("Skip","Skip cinematic")) || tapVisible(test,observed.skip)
++                }
++            }
++            SystemClock.sleep(60)
++        } while(SystemClock.elapsedRealtime()<end)
++        error("Timed out on real launcher: mainSnapshot=$mainSnapshot accessibilityRootOwned=$accessibilityLive " +
++            "optionalSkipTapped=$skipTapped ${last.fields()}")
++    }
++
++    /** Sends a real touch to the visible, exact existing control's center; no direct method/pref/intent shortcut. */
++    private fun tapVisible(test:Instrumentation,at:Tap):Boolean {
++        val now=SystemClock.uptimeMillis()
++        fun event(action:Int):Boolean {
++            val motion=MotionEvent.obtain(now,SystemClock.uptimeMillis(),action,at.x,at.y,0)
++            motion.source=InputDevice.SOURCE_TOUCHSCREEN
++            return try { test.uiAutomation.injectInputEvent(motion,true) } finally { motion.recycle() }
++        }
++        if(!event(MotionEvent.ACTION_DOWN)) return false
++        return event(MotionEvent.ACTION_UP)
++    }
++
 +    private fun scratchPaths(root:Path):List<Path> = Files.list(root).use { all ->
 +        all.filter { it.fileName.toString().startsWith(PREFIX) && Files.isDirectory(it,LinkOption.NOFOLLOW_LINKS) }
 +            .sorted().toArray().map { it as Path }
