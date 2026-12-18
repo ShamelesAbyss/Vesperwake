@@ -101,6 +101,49 @@ void rejection(const Bytes& fixture) {
     require(std::equal(fixture.begin(), fixture.end(), storage.begin()), "input mutated");
 }
 
+// With an odd cell count the index section begins at an odd byte offset.
+// Reuse one thread across empty, sparse and dense frames spanning all six batches.
+void changing_batches() {
+    constexpr std::size_t cells = 17 * 17;
+    constexpr std::size_t start = EIDOLITH_FRAME_V1_HEADER_SIZE + cells;
+    Bytes packet = {'E','D','L','1',17,0,17,0};
+    packet.resize(16 + cells * 2);
+    Bytes out(start + 2 * cells + 1);
+    constexpr std::array<std::uint8_t, 8> tiles = {0,1,2,3,5,4,4,4};
+    constexpr std::array<std::uint8_t, 8> ore = {0,0,0,0,0,1,2,0};
+    constexpr std::array<std::uint8_t, 8> resolved = {0,1,2,3,4,5,6,3};
+    for (std::size_t active : {289u, 0u, 1u, 257u, 3u, 289u}) {
+        std::array<std::uint8_t, cells> expected{};
+        for (std::size_t i = 0; i < cells; ++i) {
+            const auto kind = i < active ? (i % 7) + 1 : 0;
+            packet[16 + 2 * i] = tiles[kind];
+            packet[17 + 2 * i] = ore[kind];
+            expected[i] = resolved[kind];
+        }
+        const auto size = start + 2 * active;
+        std::fill(out.begin(), out.end(), sentinel);
+        require(eidolith_frame_v1(packet.data(), packet.size(), out.data(), size - 1) ==
+                EIDOLITH_FRAME_V1_OUTPUT_TOO_SMALL, "accepted short odd frame");
+        require(std::all_of(out.begin(), out.end(), [](auto b) { return b == sentinel; }),
+                "short odd frame modified output");
+        require(eidolith_frame_v1(packet.data(), packet.size(), out.data(), size) ==
+                static_cast<int>(size), "wrong odd frame length");
+        require(std::equal(expected.begin(), expected.end(), out.begin() + EIDOLITH_FRAME_V1_HEADER_SIZE),
+                "incorrect dense material or hidden ore");
+        std::size_t cursor = 0;
+        for (std::size_t material = 1; material <= 6; ++material) {
+            require(u16(&out[20 + 2 * (material - 1)]) == cursor, "wrong material offset");
+            for (std::size_t i = 0; i < cells; ++i) {
+                if (expected[i] != material) continue;
+                require(u16(&out[start + 2 * cursor]) == i, "unstable or truncated draw index");
+                ++cursor;
+            }
+        }
+        require(cursor == active && u16(&out[32]) == active && out[size] == sentinel,
+                "wrong final boundary");
+    }
+}
+
 void largest() {
     Bytes input(EIDOLITH_FRAME_V1_MAX_INPUT);
     constexpr std::array<std::uint8_t, 8> header = {{'E','D','L','1',128,0,128,0}};
@@ -127,6 +170,7 @@ int main(int argc, char** argv) {
         golden(fixture);
         rejection(fixture);
         largest();
+        changing_batches();
         std::thread a(golden, std::cref(fixture));
         std::thread b(golden, std::cref(fixture));
         a.join();
