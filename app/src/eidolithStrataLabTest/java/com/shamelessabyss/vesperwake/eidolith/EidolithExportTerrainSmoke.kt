@@ -14,10 +14,11 @@ internal object EidolithExportTerrainSmoke {
     private const val MARKER="EIDOLITH_ANDROID_AHB_EXPORT_TERRAIN"
     const val PASS="EIDOLITH_ANDROID_AHB_EXPORT_TERRAIN_PASS: 442368 exact premultiplied RGBA bytes; 1 cold atlas upload, 2 warm reuses after producer retirement"
 
-    fun verify(surface:Surface,assets:AssetManager):String {
+    fun verify(surface:Surface,assets:AssetManager,progress:(String)->Unit):String {
         check(Looper.myLooper()!=Looper.getMainLooper() && surface.isValid)
         if(Build.VERSION.SDK_INT<29) return "${MARKER}_UNSUPPORTED"
         val b=EidolithAhbBridge
+        progress("terrain_preparing_canonical_atlas")
         val bank=EidolithTerrainTileBank.prepare(assets).pixels()
         val first=terrainCopyWitnessDescriptors()
         val second=IntArray(64) { i -> if(i%4==0) 239-i else -1 }
@@ -28,18 +29,21 @@ internal object EidolithExportTerrainSmoke {
         val handles=ArrayList<HardwareBuffer>(3)
         var opened=false
         try {
+            progress("terrain_opening_vulkan")
             when(val status=b.nativeExportTerrainOpen(surface)) {
                 0 -> return "${MARKER}_UNSUPPORTED"
                 1 -> opened=true
                 else -> error("Export terrain initialization failed: $status")
             }
             jobs.forEachIndexed { index, ids ->
+                progress("terrain_submit_${index+1}")
                 when(val status=b.nativeBenchSubmit(if(index==0) bank else null, ids)) {
                     0 -> { check(index==0) { "Warm export lost capability that passed cold." }; return "${MARKER}_UNSUPPORTED" }
                     1 -> Unit
                     -3 -> { opened=false; error("Export terrain device was lost.") }
                     else -> error("Export terrain submission failed: $status")
                 }
+                progress("terrain_waiting_fence_${index+1}")
                 val stop=SystemClock.elapsedRealtime()+900
                 while(true) {
                     when(val polled=b.nativeExportTerrainPoll()) {
@@ -54,11 +58,13 @@ internal object EidolithExportTerrainSmoke {
                 check(b.nativeExportTerrainTake()==null) { "Duplicate exported Java handle" }
                 check(b.nativeExportTerrainStats(index)) { "Expected one exact source upload and $index completed warm reuses" }
             }
+            progress("terrain_retiring_producer")
             val drain=b.nativeBenchClose(false)
             if(drain!=0) opened=false
             check(drain==1) { "Export terrain producer did not retire cleanly" }
             // Every Java reference survives later GPU jobs and native teardown.
             // Android readback via Graphic Buffer -> Hardware Bitmap -> software.
+            progress("terrain_android_readback_after_retirement")
             val checked=handles.zip(jobs.toList()).map { (handle,ids) ->
                 qualifyTerrainCopyWitness(handle,bank,ids)
             }

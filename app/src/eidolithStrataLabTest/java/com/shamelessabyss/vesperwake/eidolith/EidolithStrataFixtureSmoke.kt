@@ -15,6 +15,7 @@ import java.nio.ByteBuffer
 import java.security.MessageDigest
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 
 /** Verify hidden/revealed Rust → Vulkan frames and walk a camera crop around a closed loop. */
 class EidolithStrataFixtureSmoke : Instrumentation() {
@@ -160,6 +161,22 @@ class EidolithStrataFixtureSmoke : Instrumentation() {
         storage.copyOf(count)
     }
 
+    /** Offscreen qualification alone never supplies WSI evidence. */
+    private fun requireAhbObservation(done:CountDownLatch,fixture:EidolithStrataFixtureActivity,
+                                      stage:AtomicReference<String>) {
+        if(done.await(25,TimeUnit.SECONDS)) return
+        val sampled=CountDownLatch(1)
+        val observation=AtomicReference("main snapshot unavailable")
+        // Do not introduce an unbounded main-thread query after a timeout.
+        fixture.runOnUiThread {
+            try { observation.set(fixture.describeObservationProgress()) }
+            catch(problem:RuntimeException) { observation.set(problem.javaClass.simpleName) }
+            finally { sampled.countDown() }
+        }
+        sampled.await(750,TimeUnit.MILLISECONDS)
+        error("Vulkan lab did not observe fallback buffer; phase=${stage.get()}; ${observation.get()}")
+    }
+
     private fun verifyExportTerrain(): String {
         check(targetContext.packageName == "com.shamelessabyss.vesperwake.eidolithstratalab")
         val shader=loadShader()
@@ -168,14 +185,18 @@ class EidolithStrataFixtureSmoke : Instrumentation() {
         val done=CountDownLatch(1)
         var verdict:String?=null
         var finished:Result<List<EidolithStrataFixtureActivity.Observation>>?=null
+        val stage=AtomicReference("before_surface_worker")
         try {
             runOnMainSync {
                 fixture.beginObservationSeries(1,{ _,_,surface ->
-                    verdict=EidolithExportTerrainSmoke.verify(surface,targetContext.assets)
+                    stage.set("terrain_worker_started")
+                    verdict=EidolithExportTerrainSmoke.verify(surface,targetContext.assets,stage::set)
+                    stage.set("terrain_result_ready_fallback_enter")
                     render(0,0,surface,shader)
+                    stage.set("fallback_returned_awaiting_texture")
                 },{}) { result -> finished=result; done.countDown() }
             }
-            check(done.await(25,TimeUnit.SECONDS))
+            requireAhbObservation(done,fixture,stage)
             check(checkNotNull(finished).getOrThrow().size==1)
             return "${checkNotNull(verdict)}; original WSI observed"
         } finally { runOnMainSync { fixture.finish() } }
@@ -189,13 +210,17 @@ class EidolithStrataFixtureSmoke : Instrumentation() {
         val finished = CountDownLatch(1)
         var verdict: EidolithInteropQualification.Verdict? = null
         var observation: Result<List<EidolithStrataFixtureActivity.Observation>>? = null
+        val stage=AtomicReference("before_surface_worker")
         try {
             runOnMainSync {
                 fixture.beginObservationSeries(1, { _, _, surface ->
                     val mode = if (exportSmoke) EidolithInteropQualification.Mode.EXPORT_SENTINEL
                         else if (terrainCopy) EidolithInteropQualification.Mode.TERRAIN_COPY
                         else EidolithInteropQualification.Mode.SENTINEL
-                    val witness = EidolithInteropQualification.run(mode, targetContext.assets, surface)
+                    stage.set("sentinel_worker_started")
+                    val witness = EidolithInteropQualification.run(mode, targetContext.assets, surface) {
+                        stage.set("witness_" + it)
+                    }
                     check(witness.state == EidolithInteropQualification.State.PASS ||
                         witness.state == EidolithInteropQualification.State.UNSUPPORTED) {
                         witness.detail ?: "Hardware buffer qualification failed."
@@ -212,13 +237,15 @@ class EidolithStrataFixtureSmoke : Instrumentation() {
                     verdict = witness
                     // Instrumentation also observes an actual original WSI
                     // frame. The owner-launched app does not claim this suffix.
+                    stage.set("sentinel_${witness.state.name}_fallback_enter")
                     render(0, 0, surface, shader)
+                    stage.set("fallback_returned_awaiting_texture")
                 }, {}) { result ->
                     observation = result
                     finished.countDown()
                 }
             }
-            check(finished.await(25, TimeUnit.SECONDS)) { "Vulkan lab did not observe fallback buffer" }
+            requireAhbObservation(finished,fixture,stage)
             check(checkNotNull(observation).getOrThrow().size == 1)
             val witness = checkNotNull(verdict)
             return when (witness.state) {
