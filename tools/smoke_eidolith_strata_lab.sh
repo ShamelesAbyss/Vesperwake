@@ -1,5 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
+if [[ ${GITHUB_ACTIONS:-} != true || ${VESPER_DISPOSABLE_EMULATOR:-} != 1 ]]; then
+  echo "EIDOLITH_DISPOSABLE_EMULATOR_REQUIRED: lab smoke refused before ADB setup" >&2
+  exit 2
+fi
 serial=$(adb -e get-serialno | tr -d '\r')
 [[ "$serial" =~ ^emulator-[0-9]+$ ]]
 [[ $(adb -s "$serial" shell getprop ro.kernel.qemu | tr -d '\r') == 1 || $(adb -s "$serial" shell getprop ro.boot.qemu | tr -d '\r') == 1 ]]
@@ -14,9 +18,25 @@ on_exit() {
   return "$status"
 }
 trap on_exit EXIT
-if ! eidolith_wait_emulator_home "$serial" evidence/android-strata-home-readiness; then
-  echo "EIDOLITH_EMULATOR_HOME_NOT_READY: infrastructure blocked before lab instrumentation" >&2
-  exit 1
+if eidolith_wait_emulator_home "$serial" evidence/android-strata-home-readiness; then
+  :
+else
+  readiness_status=$?
+  case "$readiness_status" in
+    1) echo "EIDOLITH_EMULATOR_HOME_NOT_READY: infrastructure blocked before lab instrumentation" >&2 ;;
+    2) echo "EIDOLITH_EMULATOR_HOME_SETUP_REFUSED: emulator readiness setup failed before lab instrumentation" >&2 ;;
+    *) echo "EIDOLITH_EMULATOR_HOME_CHECK_ERROR: unexpected status $readiness_status before lab instrumentation" >&2 ;;
+  esac
+  exit "$readiness_status"
+fi
+if [[ ${EIDOLITH_EMULATOR_HOME_READ_ONLY:-} == 1 ]]; then
+  [[ ${GITHUB_ACTIONS:-} == true && ${VESPER_DISPOSABLE_EMULATOR:-} == 1 ]] || exit 2
+  printf 'home_ready_utc=%s\n' "$(date -u +%FT%TZ)" >> evidence/android-strata-boot.txt
+  # Restore the pinned action's animation settings only after genuine HOME
+  # focus. These settings writes do not inject input or dismiss a dialog.
+  for setting in window_animation_scale transition_animation_scale animator_duration_scale; do
+    timeout 4s adb -s "$serial" shell settings put global "$setting" 0.0
+  done
 fi
 adb -s "$serial" install app/build/outputs/apk/debug/app-debug.apk | grep -Fx Success
 adb -s "$serial" install app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk | grep -Fx Success

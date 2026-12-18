@@ -21,8 +21,10 @@ eidolith_wait_emulator_home() {
 
   # Exactly one idempotent wake/unlock preparation; never synthesize clicks,
   # suppress system dialogs, or launch alternative HOME packages.
-  timeout 4s adb -s "$serial" shell input keyevent KEYCODE_WAKEUP >/dev/null 2>&1 || true
-  timeout 4s adb -s "$serial" shell wm dismiss-keyguard >/dev/null 2>&1 || true
+  if [[ ${EIDOLITH_EMULATOR_HOME_READ_ONLY:-} != 1 && ${GITHUB_ACTIONS:-} == true && ${VESPER_DISPOSABLE_EMULATOR:-} == 1 ]]; then
+    timeout 4s adb -s "$serial" shell input keyevent KEYCODE_WAKEUP >/dev/null 2>&1 || true
+    timeout 4s adb -s "$serial" shell wm dismiss-keyguard >/dev/null 2>&1 || true
+  fi
 
   deadline=$((SECONDS + 35))
   while ((SECONDS < deadline)); do
