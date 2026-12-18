@@ -60,6 +60,7 @@ class LayerReleaseInstrumentation:Instrumentation() {
     private val main=Handler(Looper.getMainLooper())
     private class Nonpass(val phase:String):RuntimeException()
     private var optIn=false
+    private var panelReceipt:String?=null
     override fun onCreate(args:Bundle?) {
         super.onCreate(args)
         optIn=args?.getString("isolatedApprovedCompactLayer")=="true"
@@ -76,7 +77,11 @@ class LayerReleaseInstrumentation:Instrumentation() {
         } catch(e:Nonpass) { e.phase } catch(_:Exception) { "NONPASS_PLATFORM_OR_TIMEOUT" }
           catch(_:LinkageError) { "NONPASS_PLATFORM_API" }
         finish(if(status.startsWith("PASS_")) Activity.RESULT_OK else Activity.RESULT_CANCELED,
-            Bundle().apply { putString("stream","\nEIDOLITH_APPROVED_COMPACT_LAYER: $status\n") })
+            Bundle().apply {
+                val detail=panelReceipt?.takeIf { status=="NONPASS_PANEL_ALIGNMENT" }
+                    ?.let { "EIDOLITH_APPROVED_PANEL_DIAGNOSTIC: $it\n" }.orEmpty()
+                putString("stream","\nEIDOLITH_APPROVED_COMPACT_LAYER: $status\n$detail")
+            })
     }
     private fun need(ok:Boolean,phase:String) { if(!ok) throw Nonpass(phase) }
     private fun <T> ui(fn:()->T):T {
@@ -91,6 +96,11 @@ class LayerReleaseInstrumentation:Instrumentation() {
             SystemClock.sleep(45)
         } while(SystemClock.uptimeMillis()<end)
         return false
+    }
+    private fun differentInsets(root:View, panel:View, mask:Int):Boolean {
+        val first=root.rootWindowInsets ?: return false
+        val second=panel.rootWindowInsets ?: return false
+        return first.getInsets(mask)!=second.getInsets(mask)
     }
     private fun produce(buffer:HardwareBuffer, pixels:Bitmap, worker:ThreadPoolExecutor,prime:Boolean=false) {
         val n=RenderNode("approved compact immutable source").apply { setPosition(0,0,W,H) }
@@ -160,7 +170,33 @@ class LayerReleaseInstrumentation:Instrumentation() {
                     screen(overlay).contentEquals(org) && back.display?.displayId==0 && overlay.display?.displayId==0 &&
                     IntArray(2).also(back::getLocationInWindow).contentEquals(rootOffset)
             fun validGeometry():Boolean=ui(::validOnUi)
-            need(within(2_000,::validGeometry),"NONPASS_PANEL_ALIGNMENT")
+            val audit=ApprovedPanelDiagnostics()
+            fun recordUnqualifiedOnUi() {
+                val bpos=screen(back); val fpos=screen(overlay)
+                audit.note(ApprovedPanelDiagnostics.mask(
+                    observed===a, a.hasWindowFocus(), !a.isFinishing,
+                    back.isAttachedToWindow, overlay.isAttachedToWindow,
+                    back.rootSurfaceControl===initialRoot,
+                    back.width==W && back.height==H, overlay.width==W && overlay.height==H,
+                    bpos[0]==org[0], bpos[1]==org[1], fpos[0]==org[0], fpos[1]==org[1],
+                    back.display?.displayId==0 && overlay.display?.displayId==0,
+                    IntArray(2).also(back::getLocationInWindow).contentEquals(rootOffset),
+                ), ApprovedPanelDiagnostics.mask(
+                    back.rootWindowInsets!=null && overlay.rootWindowInsets!=null,
+                    differentInsets(back,overlay,android.view.WindowInsets.Type.systemBars()),
+                    differentInsets(back,overlay,android.view.WindowInsets.Type.displayCutout()),
+                    (overlay.layoutParams as? WindowManager.LayoutParams)?.format==PixelFormat.TRANSLUCENT,
+                ))
+            }
+            val panelOk=within(2_000) {
+                ui {
+                    val exact=validOnUi() // the original gate, unchanged
+                    if(!exact) recordUnqualifiedOnUi()
+                    exact
+                }
+            }
+            if(!panelOk) panelReceipt=audit.receipt()
+            need(panelOk,"NONPASS_PANEL_ALIGNMENT")
             val layer=ui {
                 SurfaceControl.Builder().setName("approved compact isolated terrain").setBufferSize(W,H)
                     .build().also { l ->

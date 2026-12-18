@@ -14,7 +14,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-          fetch-depth: 5
+          fetch-depth: 6
       - name: Verify exact pinned history and fixture-only files
         shell: bash
         run: |
@@ -23,9 +23,12 @@ jobs:
           first=97ad4d5dc36b8d440b25018186e207be9d468738
           qualified=800552b15981ba91c00da040f127055179b5b018
           reuse=add525c79b769bf9cea1d0544ca7e9d70506bca6
+          approved=c3cafb79e437337351054ea4987265fd7ffa2e05
+          test "$(git rev-parse "$approved^{tree}")" = c5fa00c14a18ede4aa725be9ad6948de14cd855b
           test "$(git rev-parse "$reuse^{tree}")" = cbb4599779988a68986d3f2b61cc6d9a2c514b77
           test "$(git rev-parse "$qualified^{tree}")" = 9fb68401ba322bb9079637d4290d0a74b79a442a
-          test "$(git rev-list --parents -n1 HEAD)" = "$(git rev-parse HEAD) $reuse"
+          test "$(git rev-list --parents -n1 HEAD)" = "$(git rev-parse HEAD) $approved"
+          test "$(git rev-list --parents -n1 "$approved")" = "$approved $reuse"
           test "$(git rev-list --parents -n1 "$reuse")" = "$reuse $qualified"
           test "$(git rev-list --parents -n1 "$qualified")" = "$qualified $first"
           test "$(git rev-list --parents -n1 "$first")" = "$first $base"

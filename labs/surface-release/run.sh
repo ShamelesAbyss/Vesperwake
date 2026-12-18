@@ -53,5 +53,18 @@ if len(mark)!=1 or mark[0] not in allowed or len(codes)!=1:
  print('EIDOLITH_APPROVED_COMPACT_LAYER: NONPASS_MALFORMED_RESULT')
  sys.exit(1)
 print(f'EIDOLITH_APPROVED_COMPACT_LAYER: {mark[0]}')
+prefix='EIDOLITH_APPROVED_PANEL_DIAGNOSTIC: '
+lines=[l for l in out.splitlines() if l.startswith(prefix)]
+if mark==['NONPASS_PANEL_ALIGNMENT']:
+    shape=(r"samples=NONE alpha=NOT_TESTED pixels=NOT_TESTED"
+           r"|samples=POLL ever=[0-3][0-9a-f]{3} always=[0-3][0-9a-f]{3} "
+           r"last=[0-3][0-9a-f]{3} hints=000[0-9a-f] alpha=NOT_TESTED pixels=NOT_TESTED")
+    if len(lines)!=1 or not re.fullmatch(shape,lines[0][len(prefix):]):
+        print(prefix+'MALFORMED_OR_MISSING')
+        sys.exit(1)
+    print(lines[0])
+elif lines:
+    print(prefix+'UNEXPECTED_DIAGNOSTIC')
+    sys.exit(1)
 sys.exit(0 if mark==['PASS_APPROVED_COMPACT_LAYER_REUSE'] and codes==['-1'] else 1)
 PY
