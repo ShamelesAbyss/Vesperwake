@@ -20,6 +20,8 @@ internal interface EidolithFieldChunkWorkerEndpoint {
     fun prepared(scope:Any, delta:EidolithChunkDelta.Plan)
     fun failed(scope:Any, failure:Throwable)
     fun lookup(scope:Any,chunkKey:Long,canonical:IntArray):Bitmap?
+    data class FoldHealth(val immutableReservations:Int, val disabled:Boolean, val nativeStatus:Int)
+    fun foldHealth():FoldHealth? = null
     fun diagnostics():String? = null
     fun retire(scope:Any)
     fun terrainDrawn(visibleGpu:Int,gpu:Int,canvasBatches:Int,canvasWarmHits:Int) {}
@@ -111,6 +113,7 @@ internal class EidolithFieldChunkBinding(
         } catch(failure:RuntimeException) { failClosed(failure); false }
         catch(failure:LinkageError) { failClosed(failure); false }
     }
+    fun foldHealth()=endpoint.foldHealth()
     fun diagnostics()=endpoint.diagnostics()
     fun endDraw() { drawing=null }
     override fun lookup(worldKey:Long,chunkKey:Long,descriptor:IntArray):Bitmap? {

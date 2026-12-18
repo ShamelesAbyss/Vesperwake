@@ -24,6 +24,7 @@ jobs:
           python3 -B -m unittest discover -s tools -p test_eidolith_hosted_toolchain_boundary.py
           python3 -B -m unittest discover -s tools -p test_eidolith_preinstalled_candidate_sdk.py
           python3 -B -m unittest discover -s tools -p test_verify_eidolith_candidate_preview.py
+          python3 -B -m unittest discover -s tools -p test_verify_eidolith_fold_report.py
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
         with:
           distribution: temurin

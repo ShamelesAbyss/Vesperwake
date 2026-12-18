@@ -24,7 +24,11 @@ class Isolated(unittest.TestCase):
         self.assertIn('-PvesperEidolithHostedOwnerToolchain=ubuntu2404-ndk27.3-cmake3.31.5', self.workflow)
         self.assertLess(self.workflow.index("eidolith_preinstalled_candidate_sdk.py"), self.workflow.index(":app:assembleDebug"))
         self.assertLess(self.workflow.index(":app:assembleDebug"), self.workflow.index("verify_eidolith_candidate_preview.py \\"))
-        self.assertIn("EIDOLITH_ARM64_PACKAGE_ARTIFACT_APPROVED",self.workflow)
+        uploads=self.workflow.split("uses: actions/upload-artifact@")
+        self.assertEqual(len(uploads),2)
+        self.assertIn("eidolith-arm64-package-only/qualification.json",uploads[1])
+        self.assertNotIn(".apk",uploads[1])
+        self.assertNotIn("EIDOLITH_ARM64_PACKAGE_ARTIFACT_APPROVED",self.workflow)
 
 if __name__ == "__main__":
     unittest.main()

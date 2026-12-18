@@ -173,6 +173,11 @@ internal class EidolithFieldNativeEndpoint(
         if(gpu>0) candidateFramesWithGpu++
     }
 
+    override fun foldHealth():EidolithFieldChunkWorkerEndpoint.FoldHealth? =
+        candidateProcessBudget?.let {
+            EidolithFieldChunkWorkerEndpoint.FoldHealth(it.get(),disabled.get(),lastNativeStatus)
+        }
+
     override fun diagnostics():String? {
         val budget=candidateProcessBudget ?: return null
         return "EIDOLITH candidate: Vulkan chunk draw in $candidateFramesWithGpu/$candidateFramesObserved eligible frames; " +

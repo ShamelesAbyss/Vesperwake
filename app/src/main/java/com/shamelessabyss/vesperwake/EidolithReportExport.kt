@@ -47,11 +47,31 @@ internal class EidolithReportExport(private val activity: Activity, private val 
         val resolver = activity.applicationContext.contentResolver
         try {
             Thread({
-                val wrote = try {
-                    resolver.openOutputStream(uri,"wt")?.use { it.write(awaiting.second); it.flush() } != null
-                } catch (_: Exception) { false } finally { writing.set(false) }
-                ui.post { if (allowed()) status(if (wrote) "Diagnostic report written." else
-                    "Report could not be written; the selected document may be empty or partial.") }
+                val outcome = try {
+                    val exact = awaiting.second
+                    val wrote = resolver.openOutputStream(uri,"wt")?.use { it.write(exact); it.flush() } != null
+                    if (!wrote) 0 else {
+                        // Read at most the designated report size plus one, from the selected URI only.
+                        val same = try {
+                            resolver.openInputStream(uri)?.use { stream ->
+                                var i=0
+                                val data=ByteArray(exact.size)
+                                while(i<data.size) {
+                                    val n=stream.read(data,i,data.size-i)
+                                    if(n<=0) break
+                                    i+=n
+                                }
+                                i==data.size && stream.read()==-1 && data.contentEquals(exact)
+                            } == true
+                        } catch (_: Exception) { false }
+                        if(same) 2 else 1
+                    }
+                } catch (_: Exception) { 0 } finally { writing.set(false) }
+                ui.post { if (allowed()) status(when(outcome) {
+                    2 -> "Diagnostic report written and verified."
+                    1 -> "Report written, but Android did not verify the file."
+                    else -> "Report could not be written; the selected document may be empty or partial."
+                }) }
             },"eidolith-report-export").apply { isDaemon = true }.start()
         } catch (_: RuntimeException) {
             writing.set(false)

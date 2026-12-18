@@ -53,6 +53,7 @@ class MainActivity : Activity() {
     private lateinit var currentSlot:WorldSlot
     private lateinit var slotDirectory:SlotDirectory
     private var ownerFoldMode=false
+    private var pendingFoldReopenDialog:AlertDialog?=null // UI only, never restored across lifecycle.
     private val handler=android.os.Handler(android.os.Looper.getMainLooper())
     private var panel: Panel? = null
     private var dialog: AlertDialog? = null
@@ -473,23 +474,39 @@ class MainActivity : Activity() {
         hardware.reset()
         if(ownerFoldMode) {
             val owner=field
-            replaceDialog(AlertDialog.Builder(this).setTitle("Fold test world")
+            val confirm=AlertDialog.Builder(this).setTitle("Fold test world")
                 .setMessage("Save and reopen this isolated world. Your regular Vesperwake worlds are not opened.")
                 .setNegativeButton("Cancel",null)
-                .setPositiveButton("Save and reopen") { _,_ ->
-                    val wasPlaying=owner.viewportPlaying
-                    owner.setViewportPlayable(false)
-                    owner.checkpointOwnerFold { receipt ->
-                        if(isDestroyed || isFinishing || owner!==field) return@checkpointOwnerFold
-                        if(receipt?.state==EidolithFoldStore.State.WRITE_VERIFIED) recreate()
-                        else {
-                            owner.setViewportPlayable(wasPlaying)
-                            replaceDialog(AlertDialog.Builder(this).setTitle("Fold test save not verified")
-                                .setMessage("Existing files were not opened as a replacement world. Check the diagnostic report.")
-                                .setPositiveButton("Close",null).create())
-                        }
+                .setPositiveButton("Save and reopen",null).create()
+            replaceDialog(confirm)
+            val action=confirm.getButton(AlertDialog.BUTTON_POSITIVE)
+            action.setOnClickListener {
+                if(!ownsModal(confirm) || pendingFoldReopenDialog!=null ||
+                    confirm.window?.decorView?.hasWindowFocus()!=true) return@setOnClickListener
+                pendingFoldReopenDialog=confirm
+                action.isEnabled=false
+                confirm.setMessage("Verifying the isolated save…")
+                // The modal keeps the real gameplay/menu gate paused. Do not change the FoldLayout viewport.
+                owner.checkpointOwnerFold { receipt ->
+                    if(pendingFoldReopenDialog!==confirm) return@checkpointOwnerFold
+                    pendingFoldReopenDialog=null
+                    if(!ownsModal(confirm) || isDestroyed || isFinishing || owner!==field) return@checkpointOwnerFold
+                    if(confirm.window?.decorView?.hasWindowFocus()!=true) {
+                        confirm.setMessage("Save check ended without reopening. Try again when this window is active.")
+                        action.isEnabled=true
+                        return@checkpointOwnerFold
                     }
-                }.create())
+                    if(receipt?.state==EidolithFoldStore.State.WRITE_VERIFIED) {
+                        // Keep the menu's gameplay gate closed through destruction; do not restore this dialog.
+                        confirm.setOnDismissListener(null)
+                        confirm.dismiss(); dialog=null; panel=null
+                        recreate()
+                    } else {
+                        confirm.setMessage("Fold test save not verified. Existing files kept. Check the diagnostic report.")
+                        action.isEnabled=true
+                    }
+                }
+            }
             return
         }
         val loading=AlertDialog.Builder(this).setTitle("Expeditions").setMessage("Checking local world saves…")
@@ -1339,6 +1356,11 @@ class MainActivity : Activity() {
     override fun onStop() { hardware.stop(); posture.stop(); super.onStop() }
     override fun onResume() { super.onResume(); glass.resume(); field.resume() }
     override fun onPause() {
+        pendingFoldReopenDialog?.let { pending ->
+            pendingFoldReopenDialog=null
+            // Backgrounding invalidates UI reopen authorization but never interrupts a writer in progress.
+            if(dialog===pending) pending.dismiss()
+        }
         EidolithCandidateProvider.backgroundOwnerConsent()
         if(scaffoldLease!=null) dialog?.setMessage("Reading paused. Reopen the check from the Journal for a current observation.")
         releaseModalReads(); hardware.reset(); field.pause(); glass.pause(); super.onPause()
@@ -1631,6 +1653,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             viewportGate=ViewportPlayGate(playable,old.revision+1)
             if(!playable) recipes.clear()
         }
+        invalidateFoldDraw()
         eidolithFieldChunks?.revoke()
         if(!playable) {
             resetControl()
@@ -1652,6 +1675,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             if(old.open==open) return
             menuGate=MenuGate(open,old.revision+1)
         }
+        invalidateFoldDraw()
         eidolithFieldChunks?.revoke()
         if(open) resetControl()
     }
@@ -1790,9 +1814,24 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val foldPacing=if(ownerFoldMode) EidolithOwnerRunReport.pacing else null
     private var foldDraw=EidolithOwnerRunReport.State.NOT_OBSERVED
     private var lastFoldDraw=EidolithOwnerRunReport.State.NOT_OBSERVED
+    private var foldDrawValid=false
+    private fun invalidateFoldDraw() {
+        if(foldPacing==null) return
+        foldDrawValid=false
+        foldPacing.interrupt()
+    }
     private fun foldVisible() = active && viewportPlaying && !menuGate.open && isShown && hasWindowFocus()
-    fun ownerFoldStatus() = if (foldVisible()) foldDraw else EidolithOwnerRunReport.State.PAUSED
-    fun ownerFoldReport() = foldPacing?.let { EidolithOwnerRunReport.json(lastFoldDraw,it.snapshot()) }
+    fun ownerFoldStatus() = when {
+        ownerFoldOpenReceipt?.state==EidolithFoldStore.State.REFUSED -> EidolithOwnerRunReport.State.WORLD_UNAVAILABLE
+        !foldVisible() -> EidolithOwnerRunReport.State.PAUSED
+        !foldDrawValid -> EidolithOwnerRunReport.State.NOT_OBSERVED
+        else -> foldDraw
+    }
+    fun ownerFoldReport() = foldPacing?.let {
+        val state=if(ownerFoldOpenReceipt?.state==EidolithFoldStore.State.REFUSED)
+            EidolithOwnerRunReport.State.WORLD_UNAVAILABLE else lastFoldDraw
+        EidolithOwnerRunReport.json(state,it.snapshot(),eidolithFieldChunks?.foldHealth())
+    }
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val form = Path()
     private var spriteAtlas: SpriteAtlas? = null
@@ -2073,7 +2112,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         }
         frameTimes.reset(); drawTimes.reset(); drawWall.reset(); thermals.interruptSampling()
         if(foldPacing!=null) {
-            foldPacing.interrupt()
+            invalidateFoldDraw()
             EidolithOwnerRunReport.note(EidolithOwnerRunReport.Event.RESUME)
         }
         post(thermalPoll)
@@ -2083,7 +2122,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     }
     fun pause() {
         if(foldPacing!=null) {
-            foldPacing.interrupt()
+            invalidateFoldDraw()
             EidolithOwnerRunReport.note(EidolithOwnerRunReport.Event.PAUSE)
         }
         ownerSyntheticField?.revoke()
@@ -2742,6 +2781,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     }
     override fun onWindowFocusChanged(hasFocus:Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        invalidateFoldDraw()
         if(!hasFocus) {
             eidolithFieldChunks?.revoke()
             wildlifeLifecycle++
@@ -3013,7 +3053,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val base=max(20f*scale,max(w/70f,h/50f))
         val unit=max(base*zoom,max(w/74f,h/58f))
         val next=Area(ceil(w/unit).toInt()+4,ceil(h/unit).toInt()+4,unit)
-        if(eidolithFieldChunks!=null && next!=area) eidolithFieldChunks.revoke()
+        if(next!=area) {
+            invalidateFoldDraw()
+            eidolithFieldChunks?.revoke()
+        }
         area=next
     }
     fun updateDock(top:Int) {
@@ -3023,13 +3066,14 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         invalidate()
     }
     override fun onDetachedFromWindow() {
+        invalidateFoldDraw()
         clearOwnerEditObservation()
         eidolithFieldChunks?.revoke()
         super.onDetachedFromWindow()
     }
     override fun onSizeChanged(w:Int,h:Int,oldw:Int,oldh:Int) {
         if(foldPacing!=null && (w!=oldw || h!=oldh)) {
-            foldPacing.interrupt()
+            invalidateFoldDraw()
             EidolithOwnerRunReport.note(EidolithOwnerRunReport.Event.VIEWPORT)
         }
         clearOwnerEditObservation()
@@ -3052,7 +3096,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             val delay=quality.tier.redrawDelayMs
             if(delay==0L) postInvalidateOnAnimation() else postInvalidateDelayed(delay)
         }
-        if(foldPacing!=null) foldDraw=EidolithOwnerRunReport.State.NOT_OBSERVED
+        if(foldPacing!=null) {
+            foldDraw=EidolithOwnerRunReport.State.NOT_OBSERVED
+            foldDrawValid=false
+        }
         val p = latest ?: run { foldPacing?.interrupt(); touchRoom.drawBeforeFrame(c,width,scale); return }
         val timed=drawWall.shouldTime(active && viewportPlaying && !menuGate.open && isShown && hasWindowFocus())
         val observe=foldPacing!=null && foldVisible() && p.wildlifeMenu==menuGate.revision &&
@@ -3063,6 +3110,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         foldPacing?.let { pacing ->
             if(observe && foldVisible() && p.wildlifeLifecycle==wildlifeLifecycle &&
                 p.wildlifeMenu==menuGate.revision && p.wildlifeViewport==viewportGate.revision && p.area==area) {
+                foldDrawValid=true
                 lastFoldDraw=foldDraw
                 val backend=when(foldDraw) {
                     EidolithOwnerRunReport.State.NATIVE_TERRAIN -> EidolithPlayablePacing.Backend.NATIVE_TERRAIN_PRESENT

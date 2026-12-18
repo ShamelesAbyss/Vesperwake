@@ -2,10 +2,11 @@
 import hashlib
 import tempfile
 import unittest
+from unittest import mock
 import zipfile
 from pathlib import Path
 
-from eidolith_preinstalled_candidate_sdk import PINS, SDK_LICENSE, check
+from eidolith_preinstalled_candidate_sdk import PINS, SDK_LICENSE, check, require_existing_license
 
 class Sdk(unittest.TestCase):
     def setUp(self):
@@ -32,12 +33,33 @@ class Sdk(unittest.TestCase):
                     f.write_bytes(b"not a binary")
                     f.chmod(0o700)
 
+    def test_allows_only_missing_single_terminal_lf_with_canonical_record(self):
+        raw = "official test terms\n"
+        canon = hashlib.sha1(raw.encode()).hexdigest()
+        raw_without_lf = hashlib.sha1(raw[:-1].encode()).hexdigest()
+        with mock.patch("eidolith_preinstalled_candidate_sdk.SDK_LICENSE", canon):
+            require_existing_license("test package", raw, [canon])
+            require_existing_license("test package", raw[:-1], [canon])
+            with self.assertRaisesRegex(ValueError,"canonical_record_present=False"):
+                require_existing_license("test package", raw[:-1], [raw_without_lf])
+            with self.assertRaisesRegex(ValueError, "conflicting registered license text"):
+                require_existing_license("test package", raw + "\n", [canon])
+            with self.assertRaisesRegex(ValueError, "conflicting registered license text"):
+                require_existing_license("test package", " official test terms", [canon])
+
+    def test_substantive_alteration_never_accepted_even_with_both_records(self):
+        local = "other nondisclosure terms\n"
+        raw_hash = hashlib.sha1(local.encode()).hexdigest()
+        with self.assertRaisesRegex(ValueError,f"local_text_sha1={raw_hash}.*raw_hash_record_present=True") as e:
+            require_existing_license("test package", local, [SDK_LICENSE, raw_hash])
+        self.assertNotIn("nondisclosure", str(e.exception))
+
     def test_honors_complete_fixture(self):
         self.assertEqual(len(check(self.sdk)), 7)
 
     def test_refuses_no_license_record(self):
         self.license.unlink()
-        with self.assertRaises(OSError):
+        with self.assertRaisesRegex(ValueError, "exact license record"):
             check(self.sdk)
 
     def test_refuses_wrong_license_record(self):
