@@ -76,19 +76,47 @@ jobs:
           mkdir -m 700 "$scratch/empty-product" "$scratch/home" "$scratch/tmp"
           qa_uid=$(id -u)
           qa_gid=$(id -g)
-          # The exact CLI help is queried with no guest files, no KVM permission,
-          # loopback-only network namespace, and dropped peer groups/privileges.
-          set +e
-          (
-            ulimit -f 8192
-            timeout --kill-after=5 35s sudo -n unshare --net --mount --pid --fork --kill-child --mount-proc \
-              -- setpriv --reuid "$qa_uid" --regid "$qa_gid" --clear-groups --no-new-privs \
-              env -i HOME="$scratch/home" TMPDIR="$scratch/tmp" ANDROID_HOST_OUT="$host" \
-              ANDROID_PRODUCT_OUT="$scratch/empty-product" PATH=/usr/bin:/bin \
-              "$host/bin/cvd_internal_start" --helpxml
-          ) >"$scratch/help.out" 2>"$scratch/help.err"
-          rc=$?
-          set -e
-          printf 'EIDOLITH_AOSP_HELP_STATUS rc=%s stdout_bytes=%s stderr_bytes=%s\n' \
-            "$rc" "$(stat -c %s "$scratch/help.out")" "$(stat -c %s "$scratch/help.err")"
-          python3 -B tools/eidolith_aosp_host_help.py parse "$scratch/help.out" "$scratch/help.err" "$rc"
+          qa_user=$(id -un)
+          for tool in crosvm assemble_cvd run_cvd cvd_internal_start; do
+            if [[ "$tool" == crosvm ]]; then opt=--version; else opt=--helpxml; fi
+            set +e
+            (
+              ulimit -c 0
+              ulimit -f 8192
+              timeout --kill-after=5 15s sudo -n unshare --net --mount --pid --fork --kill-child --mount-proc \
+                -- setpriv --reuid "$qa_uid" --regid "$qa_gid" --clear-groups --no-new-privs \
+                env -i HOME="$scratch/home" USER="$qa_user" LOGNAME="$qa_user" TMPDIR="$scratch/tmp" \
+                ANDROID_HOST_OUT="$host" ANDROID_PRODUCT_OUT="$scratch/empty-product" \
+                PATH=/usr/bin:/bin "$host/bin/$tool" "$opt"
+            ) >"$scratch/$tool.out" 2>"$scratch/$tool.err"
+            rc=$?
+            set -e
+            printf 'EIDOLITH_AOSP_BOOTSTRAP_LEAF tool=%s rc=%s stdout_bytes=%s stderr_bytes=%s\n' \
+              "$tool" "$rc" "$(stat -c %s "$scratch/$tool.out")" "$(stat -c %s "$scratch/$tool.err")"
+          done
+          python3 -B - "$scratch" <<'PY'
+          import json,re,sys
+          from pathlib import Path
+          base=Path(sys.argv[1])
+          flags=set()
+          for tool in ("crosvm","assemble_cvd","run_cvd","cvd_internal_start"):
+              raw=(base/(tool+".out")).read_bytes()
+              err=(base/(tool+".err")).read_bytes()
+              assert len(err)<=4*1024*1024 and len(raw)<=4*1024*1024
+              available=set(re.findall(rb"<name>([A-Za-z0-9_]{1,60})</name>",raw))
+              flags|=available
+              failure={k:re.search(p,err,re.I) is not None for k,p in
+                       {"segfault":b"segmentation fault","dynamic_link":b"error while loading shared",
+                        "sandbox":b"operation not permitted","missing":b"no such file or directory"}.items()}
+              v=re.search(rb"crosvm [0-9.]{1,24}",raw) if tool=="crosvm" else None
+              print("EIDOLITH_AOSP_BOOTSTRAP_LEAF_INFO "+json.dumps({"tool":tool,"xml_flags":len(available),
+                    "version":v[0].decode() if v else None,"reason_classes":failure},sort_keys=True))
+          wanted={"system_image_dir","vm_manager","crosvm_binary","num_instances","daemon","device_external_network",
+                  "enable_tap_devices","start_webrtc","run_adb_connector","adb_mode","vhost_user_vsock",
+                  "enable_virtiofs","enable_usb","enable_wifi","report_anonymous_usage_stats",
+                  "use_overlay","gpu_mode","enable_sandbox"}
+          found={x.decode() for x in flags}
+          print("EIDOLITH_AOSP_BOOTSTRAP_FLAGS "+json.dumps({"available": sorted(wanted&found),
+                "missing":sorted(wanted-found), "guest_booted":False},sort_keys=True))
+          if wanted-found: sys.exit(1)
+          PY
