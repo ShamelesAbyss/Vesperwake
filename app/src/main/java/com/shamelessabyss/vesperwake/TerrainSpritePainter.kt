@@ -108,7 +108,10 @@ internal class TerrainSpritePainter(private val atlas:SpriteAtlas,
                     setDestination(originX,originY,x,y,unit)
                     c.drawBitmap(ready,source,destination,paint)
                     gpuChunkDraws++
-                    if(visibleClip!=null && Rect.intersects(visibleClip,destination)) {
+                    if(visibleClip!=null && EidolithNativeTargetWitness.visibleMaterial(
+                            PrismaAtlas.CHUNK_TILES,scratch,visibleClip.left,visibleClip.top,
+                            visibleClip.right,visibleClip.bottom,destination.left,destination.top,
+                            destination.right,destination.bottom)) {
                         visibleGpuChunkDraws++
                         if(ownerTarget!=null && EidolithNativeTargetWitness.matches(ownerTarget.x,ownerTarget.y,
                             cx,cy,PrismaAtlas.CHUNK_TILES,scratch,visibleClip.left,visibleClip.top,
