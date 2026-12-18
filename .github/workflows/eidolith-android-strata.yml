@@ -3,7 +3,7 @@ on:
   pull_request:
     paths: ['app/src/eidolithStrataLab/**', 'app/src/eidolithStrataLabTest/**',
             'app/src/main/cpp/**', 'app/build.gradle.kts', 'engine/**', 'shaders/eidolith_strata.comp', 'shaders/eidolith_viewport_proof.comp',
-            'tools/smoke_eidolith_strata_lab.sh', 'tools/stage_eidolith_wide_viewport.sh', 'tools/check_eidolith_capture_capsule.sh', '.github/workflows/eidolith-android-strata.yml']
+            'tools/smoke_eidolith_strata_lab.sh', 'tools/wait_eidolith_emulator_home.sh', 'tools/check_eidolith_home_focus.py', 'tests/test_eidolith_home_focus.py', 'tools/stage_eidolith_wide_viewport.sh', 'tools/check_eidolith_capture_capsule.sh', '.github/workflows/eidolith-android-strata.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -14,6 +14,8 @@ jobs:
   surface-lab:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
+    env:
+      VESPER_DISPOSABLE_EMULATOR: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -27,6 +29,7 @@ jobs:
           gradle-version: '8.11.1'
       - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
       - run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+      - run: python3 -B -m unittest discover -s tests -p test_eidolith_home_focus.py
       - name: Cross-build the exact-source Rust and Vulkan lab
         run: |
           set -euo pipefail

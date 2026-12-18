@@ -3,7 +3,21 @@ set -euo pipefail
 serial=$(adb -e get-serialno | tr -d '\r')
 [[ "$serial" =~ ^emulator-[0-9]+$ ]]
 [[ $(adb -s "$serial" shell getprop ro.kernel.qemu | tr -d '\r') == 1 || $(adb -s "$serial" shell getprop ro.boot.qemu | tr -d '\r') == 1 ]]
-trap 'timeout 8s adb -s "$serial" logcat -d -v threadtime -s ActivityTaskManager ActivityThread WindowManager ViewRootImpl > evidence/android-strata-lifecycle.txt 2>&1 || true' EXIT
+source tools/wait_eidolith_emulator_home.sh
+mkdir -p evidence
+on_exit() {
+  local status=$?
+  if ((status != 0)); then
+    eidolith_emulator_focus_snapshot "$serial" evidence/android-strata-exit
+  fi
+  timeout 8s adb -s "$serial" logcat -d -v threadtime -s ActivityTaskManager ActivityThread WindowManager ViewRootImpl > evidence/android-strata-lifecycle.txt 2>&1 || true
+  return "$status"
+}
+trap on_exit EXIT
+if ! eidolith_wait_emulator_home "$serial" evidence/android-strata-home-readiness; then
+  echo "EIDOLITH_EMULATOR_HOME_NOT_READY: infrastructure blocked before lab instrumentation" >&2
+  exit 1
+fi
 adb -s "$serial" install app/build/outputs/apk/debug/app-debug.apk | grep -Fx Success
 adb -s "$serial" install app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk | grep -Fx Success
 timeout 180s adb -s "$serial" shell am instrument -w -r \
@@ -56,6 +70,7 @@ set -e
 if ! grep -Fxq 'EIDOLITH_ANDROID_NO_READBACK_PASS: 5 requested buffers; 5 consumer observations; no FrameTimeline' evidence/android-strata-no-readback.txt ||
    ! grep -Fxq 'INSTRUMENTATION_CODE: -1' evidence/android-strata-no-readback.txt; then
   no_readback_status=1
+  eidolith_emulator_focus_snapshot "$serial" evidence/android-strata-no-readback
 fi
 
 # Separate no-readback matched replay. Keep comparison evidence out of pixel-proof output.
@@ -75,6 +90,7 @@ else
 fi
 if [[ "$pacing_status" != 0 ]] || ! grep -Fxq 'INSTRUMENTATION_CODE: -1' evidence/android-strata-pacing-log.txt \
     || [[ ! -s evidence/eidolith-matched-pacing.json ]]; then
+  eidolith_emulator_focus_snapshot "$serial" evidence/android-strata-pacing
   echo 'Matched pacing did not qualify; preserved available trace and instrumentation evidence.' >&2
   exit 1
 fi
