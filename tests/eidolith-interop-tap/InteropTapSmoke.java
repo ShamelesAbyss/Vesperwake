@@ -11,9 +11,8 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
-import android.os.ParcelFileDescriptor;
-import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import android.view.accessibility.AccessibilityNodeInfo;
 import org.json.JSONObject;
 import java.util.function.Predicate;
@@ -51,7 +50,7 @@ public final class InteropTapSmoke extends Instrumentation {
                 phase("API 28 visible unsupported state verified");
                 await(n -> starts(n, "Run checks again") && n.isEnabled(), 20000);
                 phase("API 28 diagnostic complete; beginning Downloads picker");
-                verifyLocalDownloadsExport("completed", null);
+                verifyLocalDownloadsPicker();
             } else {
                 press("Abort checks");
                 await(n -> starts(n, "Run checks again") && n.isEnabled(), 10000);
@@ -66,11 +65,12 @@ public final class InteropTapSmoke extends Instrumentation {
                 runOnMainSync(activity::recreate);
                 // The destroyed activity must not resume the native run on the new surface.
                 await(n -> starts(n, "Run checks again") && n.isEnabled(), 15000);
-                JSONObject expected = readReport("interrupted");
+                String expected = readReport("interrupted");
                 phase("Recreation and interrupted clipboard report verified; beginning Downloads picker");
-                verifyLocalDownloadsExport("interrupted", expected);
+                verifyLocalDownloadsPicker();
+                phase("Expected clipboard SHA256: " + sha256(expected));
             }
-            result.putString("stream", "\nEIDOLITH_INTEROP_AVD_SAF_READBACK_PASS\nEIDOLITH_INTEROP_TAP_SMOKE_PASS " + mode
+            result.putString("stream", "\nEIDOLITH_INTEROP_AVD_PICKER_SAVE_PASS\nEIDOLITH_INTEROP_APP_TAPS_PASS " + mode
                     + " (emulator UI, not GPU/fold qualification)\n");
             finish(Activity.RESULT_OK, result);
         } catch (Throwable failure) {
@@ -82,15 +82,9 @@ public final class InteropTapSmoke extends Instrumentation {
     }
 
     private static final String TEST_FILE = "EIDOLITH-diagnostics.json";
-    private static final String AVD_DOWNLOAD = "/sdcard/Download/" + TEST_FILE;
-
-    private void verifyLocalDownloadsExport(String outcome, JSONObject clipboard) throws Exception {
-        // Only the runner's disposable AVD is eligible. No storage permission or identity
-        // adoption in the app; test-only adb-shell privileges read one report, never list storage.
-        require(Build.FINGERPRINT.contains("generic") || Build.MODEL.contains("sdk_gphone"),
-                "SAF byte readback requires a stock disposable emulator");
-        require(shellText("test ! -e " + AVD_DOWNLOAD + " && printf absent").equals("absent"),
-                "Expected clean AVD destination, refusing to inspect a prior file");
+    private void verifyLocalDownloadsPicker() throws Exception {
+        // The runner independently verifies the one fixed exported file after this normal
+        // DocumentsUI flow. The instrumentation never adopts shell/storage privileges.
         pressWithScroll("Export report");
         phase("Export clicked; awaiting system picker");
         await(this::inPicker, 10000);
@@ -104,21 +98,7 @@ public final class InteropTapSmoke extends Instrumentation {
         require(clickSelfOrParent(save), "Cannot select the system Save action");
         phase("System Save clicked; awaiting app export completion");
         await(n -> PKG.contentEquals(n.getPackageName() == null ? "" : n.getPackageName()) &&
-                nodeText(n).contains("Report exported"), 12000);
-        String written = shellText("cat " + AVD_DOWNLOAD);
-        JSONObject json = parseLocalReport(written);
-        require("vesperwake-eidolith-diagnostic-v1".equals(json.getString("schema")), "Wrong export schema");
-        require(PKG.equals(json.getString("app_package")), "Wrong export package");
-        require(outcome.equals(json.getString("run_outcome")), "Wrong export outcome");
-        require("local; shared only by owner".equals(json.getString("report_transport")), "Wrong export transport");
-        require(json.has("gpu_interop") && json.has("frame_memory_thermal"), "Missing export sections");
-        if (clipboard != null) {
-            // Copy and SAF both serialize this exact same run; compare structure without logging it.
-            require(clipboard.toString().equals(json.toString()), "SAF export does not match the copied run");
-        } else {
-            require("not_supported".equals(json.getJSONObject("gpu_interop")
-                    .getJSONObject("native_buffer").getString("status")), "Expected native unsupported in API 28 export");
-        }
+                nodeText(n).equalsIgnoreCase("Report exported"), 12000);
     }
 
     private void selectDownloads() throws Exception {
@@ -179,21 +159,15 @@ public final class InteropTapSmoke extends Instrumentation {
         }
     }
 
-    private String shellText(String fixedCommand) throws Exception {
-        try (ParcelFileDescriptor.AutoCloseInputStream in = new ParcelFileDescriptor.AutoCloseInputStream(
-                getUiAutomation().executeShellCommand(fixedCommand));
-             ByteArrayOutputStream output = new ByteArrayOutputStream()) {
-            byte[] bytes = new byte[4096];
-            int n;
-            while ((n = in.read(bytes)) != -1) {
-                require(output.size() + n <= 524288, "Unexpected AVD report size");
-                output.write(bytes, 0, n);
-            }
-            return new String(output.toByteArray(), StandardCharsets.UTF_8);
-        }
+    private static String sha256(String report) throws Exception {
+        byte[] digest = MessageDigest.getInstance("SHA-256").digest(report.getBytes(StandardCharsets.UTF_8));
+        char[] alphabet = "0123456789abcdef".toCharArray();
+        StringBuilder hex = new StringBuilder(64);
+        for (byte x : digest) hex.append(alphabet[(x >>> 4) & 15]).append(alphabet[x & 15]);
+        return hex.toString();
     }
 
-    private JSONObject readReport(String outcome) throws Exception {
+    private String readReport(String outcome) throws Exception {
         pressWithScroll("Copy results");
         final String[] report = new String[1];
         runOnMainSync(() -> {
@@ -209,7 +183,7 @@ public final class InteropTapSmoke extends Instrumentation {
         JSONObject json = parseLocalReport(report[0]);
         require(outcome.equals(json.getString("run_outcome")), "Unexpected report outcome");
         require(json.has("gpu_interop") && json.has("frame_memory_thermal"), "Missing report sections");
-        return json;
+        return report[0];
     }
 
     private void pressWithScroll(String label) throws Exception {

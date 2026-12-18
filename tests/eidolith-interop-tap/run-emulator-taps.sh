@@ -41,7 +41,18 @@ done
 "${device[@]}" shell wm dismiss-keyguard
 "${device[@]}" install "$work/interop-debug.apk"
 "${device[@]}" install "$work/interop-tap-test.apk"
+# Explicit host shell evaluation only on this function's allowlisted, disposable emulator serial.
+report='/sdcard/Download/EIDOLITH-diagnostics.json'
+clean="$(timeout 10 "${device[@]}" shell 'test ! -e /sdcard/Download/EIDOLITH-diagnostics.json && printf absent')"
+[[ "$clean" == absent ]] || { echo 'Destination is not clean; refusing stale-file readback'; exit 1; }
 test_runner=com.shamelessabyss.vesperwake.preview.interop.taptest/com.shamelessabyss.vesperwake.eidolith.InteropTapSmoke
-timeout 125 "${device[@]}" shell am instrument -w -e mode "$mode" "$test_runner" |
-  tee "$work/evidence/api-$api-instrumentation.txt"
-grep -F "EIDOLITH_INTEROP_TAP_SMOKE_PASS $mode" "$work/evidence/api-$api-instrumentation.txt"
+transcript="$work/evidence/api-$api-instrumentation.txt"
+timeout 125 "${device[@]}" shell am instrument -w -e mode "$mode" "$test_runner" | tee "$transcript"
+grep -F "EIDOLITH_INTEROP_APP_TAPS_PASS $mode" "$transcript"
+grep -F 'EIDOLITH_INTEROP_AVD_PICKER_SAVE_PASS' "$transcript"
+# Fail above 512 KiB without reading/printing an unbounded report; don't retain raw device data.
+reported_size="$(timeout 10 "${device[@]}" shell 'wc -c < /sdcard/Download/EIDOLITH-diagnostics.json' | tr -d '[:space:]')"
+[[ "$reported_size" =~ ^[0-9]{1,6}$ ]] && (( 10#$reported_size >= 1 && 10#$reported_size <= 524288 ))
+timeout 10 "${device[@]}" exec-out head -c 524289 "$report" |
+  python3 -I tests/eidolith-interop-tap/verify-avd-export.py "$mode" "$transcript" "$reported_size"
+echo "EIDOLITH_INTEROP_TAP_SMOKE_PASS $mode"
