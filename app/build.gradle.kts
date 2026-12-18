@@ -11,6 +11,8 @@ val ownerRoute = providers.gradleProperty("vesperOwnerRouteSha256").orElse("unve
 require(ownerRevision == "unverified" || ownerRevision.matches(Regex("[0-9a-f]{40}")))
 require(ownerRoute == "unverified" || ownerRoute.matches(Regex("[0-9a-f]{64}")))
 val fieldTerrain = providers.gradleProperty("vesperEidolithFieldTerrain").map(String::toBoolean).orElse(false).get()
+val fieldExport = providers.gradleProperty("vesperEidolithFieldExport").map(String::toBoolean).orElse(false).get()
+require(!fieldExport || fieldTerrain) { "Vulkan-owned Field export requires the isolated Field debug fixture" }
 require(!fieldTerrain || (strataLab && !ahbWitness)) { "Field terrain requires Strata debug and excludes the standalone AHB witness" }
 require(!fieldTerrain || (!prismaPreview && !genesisPreview && !enableWsi)) { "Field owner preview requires its exact isolated package" }
 require(!ahbWitness || strataLab) { "The buffer witness may only be enabled in the isolated Strata debug lab" }
@@ -84,7 +86,8 @@ android {
                         "-DVESPER_EIDOLITH_JNI_LAB=${if(eidolithLab) "ON" else "OFF"}",
                         "-DVESPER_EIDOLITH_WIDE_PROOF=${if(strataLab) "ON" else "OFF"}",
                         "-DVESPER_EIDOLITH_AHB_WITNESS=${if(ahbWitness) "ON" else "OFF"}",
-                        "-DVESPER_EIDOLITH_FIELD_TERRAIN=${if(fieldTerrain) "ON" else "OFF"}")
+                        "-DVESPER_EIDOLITH_FIELD_TERRAIN=${if(fieldTerrain) "ON" else "OFF"}",
+                        "-DVESPER_EIDOLITH_FIELD_EXPORT=${if(fieldExport) "ON" else "OFF"}")
                     if(eidolithLab) arguments += "-DEIDOLITH_RUST_ARCHIVES=${eidolithLabArchives!!.path}"
                     if(fieldTerrain) arguments += "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON"
                 }

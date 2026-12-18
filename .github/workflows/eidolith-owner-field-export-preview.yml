@@ -1,0 +1,134 @@
+name: EIDOLITH owner Field Vulkan-owned export ARM64 packaging only
+on:
+  push:
+    branches: ['engine/eidolith-owner-field-export-preview']
+
+permissions:
+  contents: read
+concurrency:
+  group: eidolith-owner-field-export-preview-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  owner-preview:
+    if: github.repository == 'ShamelesAbyss/Vesperwake' && github.event_name == 'push' && github.ref == 'refs/heads/engine/eidolith-owner-field-export-preview'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Bind pristine tracked checkout to the owner Field report
+        id: route
+        shell: bash
+        run: |
+          set -euo pipefail
+          git merge-base --is-ancestor cb319f5b59a59d026e87876f57c7151312601c97 HEAD
+          sha256sum --strict -c .github/eidolith-owner-field-export-source.sha256
+          diff -u <(git diff --name-only cb319f5b59a59d026e87876f57c7151312601c97 HEAD | LC_ALL=C sort) \
+            <({ awk '{ print $2 }' .github/eidolith-owner-field-export-source.sha256; echo .github/eidolith-owner-field-export-source.sha256; } | LC_ALL=C sort)
+          python3 -B tools/eidolith_owner_route_manifest.py \
+            --checkout "$GITHUB_WORKSPACE" --expected-revision "$GITHUB_SHA" \
+            --expected-feature "$GITHUB_SHA" --manifest "$RUNNER_TEMP/OWNER-ROUTE.json" \
+            --github-output "$GITHUB_OUTPUT"
+      - name: Run owner provenance, signer and asset regressions
+        run: python3 -B -m unittest discover -s tests -p 'test_eidolith_owner*.py'
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c
+        with:
+          gradle-version: '8.11.1'
+          cache-read-only: true
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+      - run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+      - name: Recheck the Vulkan-owned export host mock
+        shell: bash
+        run: |
+          set -euo pipefail
+          headers="$ANDROID_HOME/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include"
+          c++ -std=c++17 -O2 -Wall -Wextra -Werror -Wno-missing-field-initializers -pedantic \
+            -Iapp/src/main/cpp -D_Nonnull= -D_Nullable= -D_Null_unspecified= '-D__INTRODUCED_IN(api)=' \
+            -idirafter "$headers" tests/eidolith_field_export_mock.cpp -o "$RUNNER_TEMP/eidolith-field-export-host-mock"
+          "$RUNNER_TEMP/eidolith-field-export-host-mock" | grep -Fx 'EIDOLITH_FIELD_EXPORT_HOST_PASS: export-only capability, owned staged allocation size zero, bind-before-export, consumer check, no export after device loss'
+      - name: Compile the isolated Field APK only
+        shell: bash
+        env:
+          SOURCE_REVISION: ${{ steps.route.outputs.source_revision }}
+          ROUTE_SHA256: ${{ steps.route.outputs.route_sha256 }}
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE_REVISION" == "$GITHUB_SHA" && "$ROUTE_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          echo "$ROUTE_SHA256  $RUNNER_TEMP/OWNER-ROUTE.json" | sha256sum --strict -c -
+          # Separate fresh Android user home. Gradle's debug key is disposable,
+          # never a production or repository-provided key.
+          export ANDROID_USER_HOME="$RUNNER_TEMP/eidolith-owner-android"
+          test ! -e "$ANDROID_USER_HOME"
+          mkdir -m 700 "$ANDROID_USER_HOME"
+          debug_key="$ANDROID_USER_HOME/eidolith-owner-debug.jks"
+          keytool -genkeypair -keystore "$debug_key" -storetype JKS -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 30 -dname 'CN=Android Debug,O=Android,C=US'
+          bin="$ANDROID_HOME/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$bin/aarch64-linux-android26-clang"
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/eidolith-owner-field-target"
+          rustup toolchain install 1.100.1 --profile minimal --target aarch64-linux-android
+          cargo +1.100.1 build --offline --locked --release --target aarch64-linux-android \
+            --manifest-path engine/eidolith-ffi/Cargo.toml
+          archives="$RUNNER_TEMP/eidolith-owner-field-archives"
+          mkdir -p "$archives/arm64-v8a" app/src/eidolithStrataLab/assets
+          cp "$CARGO_TARGET_DIR/aarch64-linux-android/release/libeidolith_ffi.a" "$archives/arm64-v8a/"
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends glslang-tools spirv-tools
+          glslangValidator -V --target-env vulkan1.0 shaders/eidolith_strata.comp \
+            -o app/src/eidolithStrataLab/assets/eidolith_strata.spv
+          spirv-val --target-env vulkan1.0 app/src/eidolithStrataLab/assets/eidolith_strata.spv
+          RUSTUP_TOOLCHAIN=1.100.1 bash tools/stage_eidolith_wide_viewport.sh app/src/eidolithStrataLab/assets/eidolith-wide
+          git diff --quiet HEAD -- .
+          if ! gradle --no-daemon "-Pandroid.injected.signing.store.file=$debug_key" -Pandroid.injected.signing.store.password=android -Pandroid.injected.signing.key.alias=androiddebugkey -Pandroid.injected.signing.key.password=android -PvesperEidolithJniLab=true -PvesperEidolithStrataLab=true \
+            -PvesperEidolithFieldTerrain=true -PvesperEidolithFieldExport=true -PvesperEidolithJniAbi=arm64-v8a \
+            "-PvesperEidolithJniArchives=$archives" "-PvesperOwnerRevision=$SOURCE_REVISION" \
+            "-PvesperOwnerRouteSha256=$ROUTE_SHA256" :app:lintDebug :app:assembleDebug; then
+            lint=app/build/intermediates/lint_intermediate_text_report/debug/lintReportDebug/lint-results-debug.txt
+            if test -f "$lint"; then grep -A 3 'Error:' "$lint" || true; fi
+            exit 1
+          fi
+          git diff --quiet HEAD -- .
+          d="$RUNNER_TEMP/owner-field-artifact"
+          mkdir "$d"
+          apk=VESPERWAKE-EIDOLITH-Field-Export-Preview-ARM64-debug.apk
+          cp app/build/outputs/apk/debug/app-debug.apk "$d/$apk"
+          cp "$RUNNER_TEMP/OWNER-ROUTE.json" "$d/OWNER-ROUTE.json"
+          test -f "$debug_key"
+          # Read only the certificate (public DER) from this run's default debug key.
+          expected_cert=$(keytool -exportcert -keystore "$debug_key" \
+            -storepass android -alias androiddebugkey | sha256sum | cut -d ' ' -f 1)
+          [[ "$expected_cert" =~ ^[0-9a-f]{64}$ ]]
+          analyzer="$(command -v apkanalyzer)"
+          buildtools="$ANDROID_HOME/build-tools/35.0.0"
+          LC_ALL=C python3 -B tools/qualify_eidolith_owner_field_apk.py --apkanalyzer "$analyzer" \
+            --apksigner "$buildtools/apksigner" --zipalign "$buildtools/zipalign" \
+            --readelf "$bin/llvm-readelf" --route-manifest "$d/OWNER-ROUTE.json" \
+            --expected-revision "$SOURCE_REVISION" --expected-debug-certificate-sha256 "$expected_cert" \
+            "$d/$apk" > "$d/APK-qualification.json" 2> "$d/APK-16KiB-alignment.txt"
+          unzip -p "$d/$apk" lib/arm64-v8a/libvesper_wsi.so > "$RUNNER_TEMP/owner-field-export.so"
+          strings "$RUNNER_TEMP/owner-field-export.so" > "$RUNNER_TEMP/owner-field-export.strings"
+          grep -Fxq 'EIDOLITH_FIELD_NATIVE_ROUTE: vulkan_owned_ahb_export %s' "$RUNNER_TEMP/owner-field-export.strings"
+          for phase in candidate_ready first_queued first_fence_completed; do
+            grep -Fxq "$phase" "$RUNNER_TEMP/owner-field-export.strings"
+          done
+          (cd "$d"; sha256sum "$apk" OWNER-ROUTE.json > SHA256SUMS.txt; sha256sum --strict -c SHA256SUMS.txt)
+          printf 'source_revision=%s\nroute_sha256=%s\nqualified_scope=debug-packaging-only\nnative_compile_route=vulkan_owned_ahb_export\n' \
+            "$SOURCE_REVISION" "$ROUTE_SHA256" > "$d/SOURCE.txt"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: eidolith-owner-field-export-arm64-debug
+          retention-days: 7
+          if-no-files-found: error
+          path: |
+            ${{ runner.temp }}/owner-field-artifact/VESPERWAKE-EIDOLITH-Field-Export-Preview-ARM64-debug.apk
+            ${{ runner.temp }}/owner-field-artifact/OWNER-ROUTE.json
+            ${{ runner.temp }}/owner-field-artifact/APK-qualification.json
+            ${{ runner.temp }}/owner-field-artifact/APK-16KiB-alignment.txt
+            ${{ runner.temp }}/owner-field-artifact/SHA256SUMS.txt
+            ${{ runner.temp }}/owner-field-artifact/SOURCE.txt

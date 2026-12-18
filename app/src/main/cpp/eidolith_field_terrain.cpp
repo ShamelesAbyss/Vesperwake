@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <limits>
 #include <memory>
+#include <type_traits>
 
 #if !defined(VESPER_EIDOLITH_FIELD_TERRAIN) || !VESPER_EIDOLITH_FIELD_TERRAIN
 #error "Include this translation unit only in the isolated Strata Field terrain APK."
@@ -25,7 +26,7 @@ using namespace eidolith;
 // keeps one scope until nativeClose returns closed or explicitly quarantined.
 enum Status : jint {
     Pending = 0, Ready = 1, Closed = 2,
-    Unsupported = -1, Invalid = -2, WrongOwner = -3, DeviceLost = -4, DriverError = -5, Quarantined = -6
+    Unsupported = -1, Invalid = -2, WrongOwner = -3, DeviceLost = -4, DriverError = -5, Quarantined = -6, OpenBusy = -7
 };
 
 // Isolated Field build only. Fixed vocabulary and saturating count; never
@@ -40,6 +41,17 @@ void fieldDiagnostic(const char* phase, Status status, const char* reason, const
         "EIDOLITH_FIELD_NATIVE: phase=%s status=%d reason=%s atlas=%s",
         phase, static_cast<int>(status), reason, atlas);
 }
+
+#if defined(VESPER_EIDOLITH_FIELD_EXPORT) && VESPER_EIDOLITH_FIELD_EXPORT
+enum class ExportPhase : unsigned { candidate = 1, queued = 2, fenced = 4 };
+void routeDiagnostic(ExportPhase phase, const char* detail) noexcept {
+    static std::atomic<unsigned> seen{};
+    const auto bit=static_cast<unsigned>(phase);
+    if (!(seen.fetch_or(bit,std::memory_order_relaxed)&bit))
+        __android_log_print(ANDROID_LOG_INFO,"EidolithFieldNative",
+                            "EIDOLITH_FIELD_NATIVE_ROUTE: vulkan_owned_ahb_export %s",detail);
+}
+#endif
 
 Status workerJavaContext(JNIEnv* env) noexcept {
     // Guard only open: subsequent entrypoints also require a thread-local
@@ -71,6 +83,10 @@ Status fromVk(VkResult result) noexcept {
 
 Status inspectOutputFormat(PFN_vkGetPhysicalDeviceImageFormatProperties2 getFormat,
                            VkPhysicalDevice physical) noexcept {
+#if defined(VESPER_EIDOLITH_FIELD_EXPORT) && VESPER_EIDOLITH_FIELD_EXPORT
+    const auto result=ahb::field_export::inspect(getFormat,physical);
+    return result==VK_ERROR_FORMAT_NOT_SUPPORTED ? Unsupported : fromVk(result);
+#else
     VkPhysicalDeviceExternalImageFormatInfo handle{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTERNAL_IMAGE_FORMAT_INFO};
     handle.handleType = VK_EXTERNAL_MEMORY_HANDLE_TYPE_ANDROID_HARDWARE_BUFFER_BIT_ANDROID;
     VkPhysicalDeviceImageFormatInfo2 input{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_IMAGE_FORMAT_INFO_2};
@@ -91,6 +107,7 @@ Status inspectOutputFormat(PFN_vkGetPhysicalDeviceImageFormatProperties2 getForm
            format.maxMipLevels >= 1 && format.maxArrayLayers >= 1 && (format.sampleCounts & VK_SAMPLE_COUNT_1_BIT) &&
            (memory.compatibleHandleTypes & handle.handleType) &&
            (memory.externalMemoryFeatures & VK_EXTERNAL_MEMORY_FEATURE_IMPORTABLE_BIT) ? Ready : Unsupported;
+#endif
 }
 
 struct Device final {
@@ -164,6 +181,9 @@ struct Device final {
         init.enabledExtensionCount = 2; init.ppEnabledExtensionNames = extensions;
         status = fromVk(vkCreateDevice(physical, &init, nullptr, &device));
         if (status != Ready) return status;
+#if defined(VESPER_EIDOLITH_FIELD_EXPORT) && VESPER_EIDOLITH_FIELD_EXPORT
+        if (!vkGetDeviceProcAddr(device,"vkGetMemoryAndroidHardwareBufferANDROID")) return Unsupported;
+#endif
         vkGetDeviceQueue(device, family, 0, &queue);
         return queue ? Ready : DriverError;
     }
@@ -179,6 +199,7 @@ struct Session final {
     // then atlas after its own known fence, only then the Vulkan device.
     Device device;
     std::unique_ptr<atlas::RetainedVulkanAtlas> atlas;
+    std::unique_ptr<ahb::FieldCommands> commands;
     std::unique_ptr<ahb::Witness> job;
     ahb::Buffer published;
     atlas::Epoch epoch{};
@@ -224,7 +245,11 @@ Java_com_shamelessabyss_vesperwake_eidolith_EidolithFieldNativeTerrain_nativeOpe
     if (artEpoch <= 0 || surfaceEpoch <= 0) return Invalid;
     const auto workerCheck = workerJavaContext(env);
     if (workerCheck != Ready) { fieldDiagnostic("open", workerCheck, "worker_context"); return workerCheck; }
-    if (!fieldAdmission.claim()) return Quarantined;
+    switch (fieldAdmission.tryClaim()) {
+        case ahb::Admission::Claim::busy: return OpenBusy;
+        case ahb::Admission::Claim::quarantined: return Quarantined;
+        case ahb::Admission::Claim::granted: break;
+    }
     bool claimed = false;
     struct Reset {
         bool& hold;
@@ -245,10 +270,14 @@ Java_com_shamelessabyss_vesperwake_eidolith_EidolithFieldNativeTerrain_nativeOpe
         if (status != Ready) { fieldDiagnostic("open", status, "device_open"); return status; }
         next->epoch = {static_cast<std::uint64_t>(artEpoch), static_cast<std::uint64_t>(surfaceEpoch)};
         next->atlas = std::make_unique<atlas::RetainedVulkanAtlas>(next->device.atlasOwner(), next->epoch);
+        next->commands = std::make_unique<ahb::FieldCommands>(next->device.device, next->device.family);
         next->token = static_cast<jlong>(++lastToken);
         active = next.release();
         claimed = true;
         fieldDiagnostic("open", Ready, "device_ready");
+#if defined(VESPER_EIDOLITH_FIELD_EXPORT) && VESPER_EIDOLITH_FIELD_EXPORT
+        routeDiagnostic(ExportPhase::candidate,"candidate_ready");
+#endif
         return active->token;
     } catch (...) { fieldDiagnostic("open", DriverError, "exception"); return DriverError; }
 }
@@ -268,21 +297,26 @@ Java_com_shamelessabyss_vesperwake_eidolith_EidolithFieldNativeTerrain_nativeSub
         bytes = static_cast<const std::uint8_t*>(env->GetDirectBufferAddress(bank));
         if (!bytes || env->ExceptionCheck()) return Invalid;
     }
-    std::array<jint, slotCount> transport{};
-    env->GetIntArrayRegion(descriptors, 0, static_cast<jsize>(slotCount), transport.data());
-    if (env->ExceptionCheck()) return Invalid;
+    // GetIntArrayRegion snapshots Java input into this worker's private
+    // descriptor array; Witness validates before any Vulkan commands/resources.
+    static_assert(std::is_same_v<jint, std::int32_t>, "Field descriptors require exact jint identity");
     std::array<std::int32_t, slotCount> ids{};
-    for (std::size_t i = 0; i < ids.size(); ++i) ids[i] = transport[i];
-    Plan planCheck;
-    if (!plan(ids.data(), ids.size(), atlasWidth, atlasHeight, chunkSide, chunkSide, planCheck)) return Invalid;
+    env->GetIntArrayRegion(descriptors, 0, static_cast<jsize>(slotCount), ids.data());
+    if (env->ExceptionCheck()) return Invalid;
     try {
-        auto job = std::make_unique<ahb::Witness>(s->device.witnessContext());
+        auto job = std::make_unique<ahb::Witness>(s->device.witnessContext(), s->commands.get());
         const auto outcome = job->startTerrainRetained(*s->atlas, s->epoch, bytes, bytes ? atlasBytes : 0,
                                                        ids.data(), ids.size());
         switch (outcome) {
             case ahb::Result::pending:
                 s->job = std::move(job);
-                if (!s->loggedQueued) { s->loggedQueued = true; fieldDiagnostic("submit", Ready, "first_queued"); }
+                if (!s->loggedQueued) {
+                    s->loggedQueued = true;
+                    fieldDiagnostic("submit", Ready, "first_queued");
+#if defined(VESPER_EIDOLITH_FIELD_EXPORT) && VESPER_EIDOLITH_FIELD_EXPORT
+                    routeDiagnostic(ExportPhase::queued,"first_queued");
+#endif
+                }
                 return Ready;
             case ahb::Result::unsupported:
                 fieldDiagnostic("submit", Unsupported, job->diagnosticReason(), s->atlas->diagnosticReason());
@@ -311,7 +345,12 @@ Java_com_shamelessabyss_vesperwake_eidolith_EidolithFieldNativeTerrain_nativePol
     if (!s->job) return Pending;
     if (s->published) return Ready;
     const auto outcome = s->job->tryPublish(s->published);
-    if (outcome == ahb::Result::ready) return Ready;
+    if (outcome == ahb::Result::ready) {
+#if defined(VESPER_EIDOLITH_FIELD_EXPORT) && VESPER_EIDOLITH_FIELD_EXPORT
+        routeDiagnostic(ExportPhase::fenced,"first_fence_completed");
+#endif
+        return Ready;
+    }
     if (outcome == ahb::Result::pending) return Pending;
     if (outcome == ahb::Result::deviceLost) {
         fieldDiagnostic("poll", DeviceLost, "device_lost");
