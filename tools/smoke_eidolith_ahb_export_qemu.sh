@@ -47,5 +47,16 @@ import_exit=$result
 "${adb_task[@]}" shell am force-stop "$lab"
 run_scenario export eidolithAhbExportSmoke
 export_exit=$result
+extra=()
+case "${VESPER_EIDOLITH_EXPORT_TERRAIN_QA:-0}" in
+  0) ;;
+  1)
+    "${adb_task[@]}" shell am force-stop "$lab.test"
+    "${adb_task[@]}" shell am force-stop "$lab"
+    run_scenario terrain eidolithAhbExportTerrain
+    extra=(--terrain-exit "$result")
+    ;;
+  *) exit 2 ;;
+esac
 python3 -I tools/eidolith_ahb_export_qemu_result.py "$out" "$sha" "${hashes[0]%% *}" \
-    "${hashes[1]%% *}" "$import_exit" "$export_exit" | tee "$out/RESULT.json"
+    "${hashes[1]%% *}" "$import_exit" "$export_exit" "${extra[@]}" | tee "$out/RESULT.json"

@@ -707,15 +707,24 @@ struct Bench {
     std::unique_ptr<eidolith::atlas::RetainedVulkanAtlas> atlas;
     std::unique_ptr<eidolith::ahb::Witness> job;
     bool beganBank{};
+#if defined(VESPER_EIDOLITH_AHB_EXPORT_TERRAIN) && VESPER_EIDOLITH_AHB_EXPORT_TERRAIN
+    bool exportTerrain{};
+    eidolith::ahb::Buffer output;
+#endif
 };
 thread_local Bench* androidBench{};
 }
-extern "C" JNIEXPORT jint JNICALL
-Java_com_shamelessabyss_vesperwake_eidolith_EidolithAhbBridge_nativeBenchOpen(JNIEnv* env,jclass,jobject surface) {
+namespace {
+jint openBench(JNIEnv* env,jobject surface,bool exportTerrain=false) {
     if (!surface || !androidWitnessAdmission.claim()) return -1;
     ReleaseAdmission admission;
     try {
         auto bench = std::make_unique<Bench>();
+#if defined(VESPER_EIDOLITH_AHB_EXPORT_TERRAIN) && VESPER_EIDOLITH_AHB_EXPORT_TERRAIN
+        bench->exportTerrain=exportTerrain;
+#else
+        (void)exportTerrain;
+#endif
         bench->device = std::make_unique<Preview>();
         auto& p = *bench->device;
         p.window = ANativeWindow_fromSurface(env, surface);
@@ -733,6 +742,18 @@ Java_com_shamelessabyss_vesperwake_eidolith_EidolithAhbBridge_nativeBenchOpen(JN
         return 1;
     } catch (...) { return -2; }
 }
+}
+extern "C" JNIEXPORT jint JNICALL
+Java_com_shamelessabyss_vesperwake_eidolith_EidolithAhbBridge_nativeBenchOpen(JNIEnv* env,jclass,jobject surface) {
+    return openBench(env,surface);
+}
+#if defined(VESPER_EIDOLITH_AHB_EXPORT_TERRAIN) && VESPER_EIDOLITH_AHB_EXPORT_TERRAIN
+extern "C" JNIEXPORT jint JNICALL
+Java_com_shamelessabyss_vesperwake_eidolith_EidolithAhbBridge_nativeExportTerrainOpen(JNIEnv* env,jclass,jobject surface) {
+    return openBench(env,surface,true);
+}
+#endif
+
 extern "C" JNIEXPORT jstring JNICALL
 Java_com_shamelessabyss_vesperwake_eidolith_EidolithAhbBridge_nativeBenchDescribe(JNIEnv* env,jclass) {
     const auto* bench = androidBench;
@@ -810,7 +831,13 @@ Java_com_shamelessabyss_vesperwake_eidolith_EidolithAhbBridge_nativeBenchSubmit(
         const auto& p = *bench->device;
         auto job = std::make_unique<eidolith::ahb::Witness>(eidolith::ahb::Context{
             p.instance,p.physical,p.device,p.queue,p.graphicsFamily,true,true,true});
-        const auto outcome = job->startTerrainRetained(*bench->atlas, {1,1}, bank, bank ? atlasBytes : 0,
+#if defined(VESPER_EIDOLITH_AHB_EXPORT_TERRAIN) && VESPER_EIDOLITH_AHB_EXPORT_TERRAIN
+        const auto outcome = bench->exportTerrain ?
+            job->startExportTerrain(*bench->atlas,{1,1},bank,bank?atlasBytes:0,ids.data(),ids.size()) :
+#else
+        const auto outcome =
+#endif
+            job->startTerrainRetained(*bench->atlas, {1,1}, bank, bank ? atlasBytes : 0,
                                                        ids.data(), ids.size());
         if (outcome == eidolith::ahb::Result::unsupported) return 0;
         if (outcome == eidolith::ahb::Result::deviceLost) {
@@ -846,6 +873,41 @@ Java_com_shamelessabyss_vesperwake_eidolith_EidolithAhbBridge_nativeBenchPoll(
     env->SetLongArrayRegion(elapsed, 0, 1, &measured);
     return env->ExceptionCheck() || measured < 0 ? -1 : 1;
 }
+#if defined(VESPER_EIDOLITH_AHB_EXPORT_TERRAIN) && VESPER_EIDOLITH_AHB_EXPORT_TERRAIN
+extern "C" JNIEXPORT jint JNICALL
+Java_com_shamelessabyss_vesperwake_eidolith_EidolithAhbBridge_nativeExportTerrainPoll(JNIEnv*,jclass) {
+    auto* bench=androidBench;
+    if (!bench || !bench->exportTerrain || !bench->job) return -1;
+    if (bench->output) return 1;
+    const auto outcome=bench->job->tryPublish(bench->output);
+    if (outcome==eidolith::ahb::Result::ready) return 1;
+    if (outcome==eidolith::ahb::Result::pending) return 0;
+    if (outcome==eidolith::ahb::Result::deviceLost) {
+        androidBench=nullptr;
+        delete bench;
+        (void)androidWitnessAdmission.retire(true,false);
+        return -3;
+    }
+    return -1;
+}
+extern "C" JNIEXPORT jobject JNICALL
+Java_com_shamelessabyss_vesperwake_eidolith_EidolithAhbBridge_nativeExportTerrainTake(JNIEnv* env,jclass) {
+    auto* bench=androidBench;
+    if (!bench || !bench->exportTerrain || !bench->job || !bench->output) return nullptr;
+    const auto buffer=AHardwareBuffer_toHardwareBuffer(env,bench->output.get());
+    if (!buffer || env->ExceptionCheck()) return nullptr;
+    bench->output.reset();
+    bench->job.reset();
+    return buffer;
+}
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_shamelessabyss_vesperwake_eidolith_EidolithAhbBridge_nativeExportTerrainStats(JNIEnv*,jclass,jint reused) {
+    auto* bench=androidBench;
+    return bench && bench->exportTerrain && !bench->job && reused>=0 &&
+           bench->atlas->uploadedImages()==1 && bench->atlas->reusedChunks()==static_cast<uint64_t>(reused)
+              ? JNI_TRUE : JNI_FALSE;
+}
+#endif
 extern "C" JNIEXPORT jint JNICALL
 Java_com_shamelessabyss_vesperwake_eidolith_EidolithAhbBridge_nativeBenchClose(JNIEnv*,jclass,jboolean quarantine) {
     auto* bench = androidBench;

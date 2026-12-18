@@ -18,6 +18,7 @@ import java.util.concurrent.TimeUnit
 
 /** Verify hidden/revealed Rust → Vulkan frames and walk a camera crop around a closed loop. */
 class EidolithStrataFixtureSmoke : Instrumentation() {
+    private var exportTerrainRequested = false
     private var exportSmokeRequested = false
     private var terrainCopyRequested = false
     private var ahbRequested = false
@@ -25,6 +26,7 @@ class EidolithStrataFixtureSmoke : Instrumentation() {
     private var noReadbackRequested = false
     override fun onCreate(arguments: Bundle?) {
         super.onCreate(arguments)
+        exportTerrainRequested = arguments?.getString("eidolithAhbExportTerrain") == "true"
         exportSmokeRequested = arguments?.getString("eidolithAhbExportSmoke") == "true"
         terrainCopyRequested = arguments?.getString("eidolithTerrainCopy") == "true"
         ahbRequested = arguments?.getString("eidolithAhbWitness") == "true"
@@ -35,8 +37,9 @@ class EidolithStrataFixtureSmoke : Instrumentation() {
 
     override fun onStart() {
         val reply = Bundle()
-        if (pacingRequested || noReadbackRequested || ahbRequested || terrainCopyRequested || exportSmokeRequested) {
+        if (pacingRequested || noReadbackRequested || ahbRequested || terrainCopyRequested || exportSmokeRequested || exportTerrainRequested) {
             val marker = when {
+                exportTerrainRequested -> "EIDOLITH_ANDROID_AHB_EXPORT_TERRAIN_FAIL"
                 exportSmokeRequested -> "EIDOLITH_ANDROID_AHB_EXPORT_FAIL"
                 terrainCopyRequested -> "EIDOLITH_ANDROID_TERRAIN_COPY_FAIL"
                 ahbRequested -> "EIDOLITH_ANDROID_AHB_FAIL"
@@ -44,10 +47,11 @@ class EidolithStrataFixtureSmoke : Instrumentation() {
                 else -> "EIDOLITH_NO_READBACK_FAIL"
             }
             val result = runCatching {
-                check(listOf(pacingRequested, noReadbackRequested, ahbRequested, terrainCopyRequested, exportSmokeRequested).count { it } == 1) {
+                check(listOf(pacingRequested, noReadbackRequested, ahbRequested, terrainCopyRequested, exportSmokeRequested, exportTerrainRequested).count { it } == 1) {
                     "Run one evidence mode per instrumentation"
                 }
                 when {
+                    exportTerrainRequested -> verifyExportTerrain()
                     exportSmokeRequested -> verifyAndroidBufferInterop(exportSmoke = true)
                     terrainCopyRequested -> verifyAndroidBufferInterop(terrainCopy = true)
                     ahbRequested -> verifyAndroidBufferInterop()
@@ -154,6 +158,27 @@ class EidolithStrataFixtureSmoke : Instrumentation() {
         }
         check(count in 20..65_536 && count % 4 == 0)
         storage.copyOf(count)
+    }
+
+    private fun verifyExportTerrain(): String {
+        check(targetContext.packageName == "com.shamelessabyss.vesperwake.eidolithstratalab")
+        val shader=loadShader()
+        val fixture=startActivitySync(Intent(targetContext,EidolithStrataFixtureActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as EidolithStrataFixtureActivity
+        val done=CountDownLatch(1)
+        var verdict:String?=null
+        var finished:Result<List<EidolithStrataFixtureActivity.Observation>>?=null
+        try {
+            runOnMainSync {
+                fixture.beginObservationSeries(1,{ _,_,surface ->
+                    verdict=EidolithExportTerrainSmoke.verify(surface,targetContext.assets)
+                    render(0,0,surface,shader)
+                },{}) { result -> finished=result; done.countDown() }
+            }
+            check(done.await(25,TimeUnit.SECONDS))
+            check(checkNotNull(finished).getOrThrow().size==1)
+            return "${checkNotNull(verdict)}; original WSI observed"
+        } finally { runOnMainSync { fixture.finish() } }
     }
 
     private fun verifyAndroidBufferInterop(terrainCopy: Boolean = false, exportSmoke: Boolean = false): String {

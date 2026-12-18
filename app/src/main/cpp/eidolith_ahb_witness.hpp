@@ -63,7 +63,34 @@ public:
 
 #if defined(VESPER_EIDOLITH_AHB_EXPORT_SMOKE) && VESPER_EIDOLITH_AHB_EXPORT_SMOKE
     Result startExportSentinel() noexcept {
-        constexpr uint32_t width=9, height=7;
+        return startExportImage(9,7,nullptr,nullptr,nullptr,{});
+    }
+#if defined(VESPER_EIDOLITH_AHB_EXPORT_TERRAIN) && VESPER_EIDOLITH_AHB_EXPORT_TERRAIN
+    Result startExportTerrain(atlas::RetainedVulkanAtlas& cached, atlas::Epoch epoch,
+                              const std::uint8_t* bytes, std::size_t byteCount,
+                              const std::int32_t* ids, std::size_t count) noexcept {
+        using namespace chunk_copy;
+        if ((bytes ? byteCount != atlasBytes : byteCount != 0) || !ids || count!=slotCount)
+            return Result::invalidInput;
+        if (!cached.matches({c_.physical,c_.device,c_.queue,c_.family}) ||
+            cached.state_.inspect(epoch,bytes!=nullptr)!=atlas::Admission::granted)
+            return Result::atlasLeaseRefused;
+        std::array<std::int32_t,slotCount> sealed{};
+        for (std::size_t i=0; i<count; ++i) sealed[i]=ids[i];
+        Plan validated;
+        if (!plan(sealed.data(),sealed.size(),atlasWidth,atlasHeight,chunkSide,chunkSide,validated))
+            return Result::invalidInput;
+        const auto result=startExportImage(chunkSide,chunkSide,bytes,sealed.data(),&cached,epoch);
+        if (result!=Result::pending) {
+            finishRetained(result==Result::deviceLost ? atlas::Outcome::deviceLost : atlas::Outcome::notSubmitted);
+            if (result==Result::deviceLost) (void)cached.retire();
+        }
+        return result;
+    }
+#endif
+private:
+    Result startExportImage(uint32_t width,uint32_t height,const std::uint8_t* bytes,
+                            const std::int32_t* ids,atlas::RetainedVulkanAtlas* cached,atlas::Epoch epoch) noexcept {
         if (attempted_ || !c_.instance || !c_.physical || !c_.device || !c_.queue ||
             c_.family >= VK_QUEUE_FAMILY_FOREIGN_EXT || !c_.vulkan11 ||
             !c_.androidHardwareBufferEnabled || !c_.foreignQueueEnabled) return Result::unsupported;
@@ -77,7 +104,8 @@ public:
         external.handleType=handle;
         VkPhysicalDeviceImageFormatInfo2 request{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_IMAGE_FORMAT_INFO_2};
         request.pNext=&external; request.format=format; request.type=VK_IMAGE_TYPE_2D;
-        request.tiling=VK_IMAGE_TILING_OPTIMAL; request.usage=drawableImageUsage;
+        request.tiling=VK_IMAGE_TILING_OPTIMAL;
+        request.usage=drawableImageUsage|(ids?VkImageUsageFlags{VK_IMAGE_USAGE_TRANSFER_DST_BIT}:0U);
         VkAndroidHardwareBufferUsageANDROID usage{VK_STRUCTURE_TYPE_ANDROID_HARDWARE_BUFFER_USAGE_ANDROID};
         VkExternalImageFormatProperties properties{VK_STRUCTURE_TYPE_EXTERNAL_IMAGE_FORMAT_PROPERTIES};
         properties.pNext=&usage;
@@ -147,9 +175,13 @@ public:
             (actual.usage&required)!=required || (actual.usage&rejected)) return Result::deviceError;
         // This image starts Vulkan-owned, not foreign. Its normal end-of-draw
         // release still targets FOREIGN in GENERAL before the same fence.
-        if (!prepareDraw(width,height,false)) return Result::allocationFailed;
+        if (ids) {
+            const auto prep=prepareTerrain(bytes,ids,request.usage,cached,epoch,false);
+            if (prep!=Result::pending) return prep;
+        } else if (!prepareDraw(width,height,false)) return Result::allocationFailed;
         return submitRecorded();
     }
+public:
 #endif
 
     Result startTerrain(const std::uint8_t* bytes, std::size_t byteCount,
@@ -443,7 +475,7 @@ private:
 
     Result prepareTerrain(const std::uint8_t* terrain, const std::int32_t* ids,
                           VkImageUsageFlags destinationUsage, atlas::RetainedVulkanAtlas* retained,
-                          atlas::Epoch epoch) noexcept {
+                          atlas::Epoch epoch, bool acquiredFromForeign=true) noexcept {
         using namespace chunk_copy;
         std::uint32_t queueCount = 0;
         vkGetPhysicalDeviceQueueFamilyProperties(c_.physical, &queueCount, nullptr);
@@ -468,7 +500,7 @@ private:
             if (commands != VK_SUCCESS) return Result::allocationFailed;
             const auto source = retained->description();
             return recordTerrain(ids, source, destinationUsage,
-                [&] { return retained->recordSource(command_, retainedTicket_); });
+                [&] { return retained->recordSource(command_, retainedTicket_); },acquiredFromForeign);
         }
         VkImageFormatProperties props{};
         const auto proof = vkGetPhysicalDeviceImageFormatProperties(c_.physical, format, VK_IMAGE_TYPE_2D,
@@ -519,19 +551,19 @@ private:
 
         const RgbaImage src{atlas_, {atlasWidth, atlasHeight}, format, VK_SAMPLE_COUNT_1_BIT, atlasUsage};
         return recordTerrain(ids, src, destinationUsage,
-            [&] { return recordAtlasUpload(command_, staging_, atlasBytes, src); });
+            [&] { return recordAtlasUpload(command_, staging_, atlasBytes, src); },acquiredFromForeign);
     }
 
     template<class RecordSource>
     Result recordTerrain(const std::int32_t* ids, const chunk_copy::RgbaImage& src,
-                         VkImageUsageFlags destinationUsage, RecordSource recordSource) noexcept {
+                         VkImageUsageFlags destinationUsage, RecordSource recordSource,bool acquiredFromForeign) noexcept {
         using namespace chunk_copy;
         VkImageMemoryBarrier barrier{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
         barrier.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
         barrier.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
         barrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-        barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_FOREIGN_EXT;
-        barrier.dstQueueFamilyIndex = c_.family;
+        barrier.srcQueueFamilyIndex = acquiredFromForeign ? VK_QUEUE_FAMILY_FOREIGN_EXT : VK_QUEUE_FAMILY_IGNORED;
+        barrier.dstQueueFamilyIndex = acquiredFromForeign ? c_.family : VK_QUEUE_FAMILY_IGNORED;
         barrier.image = image_; barrier.subresourceRange = range;
         vkCmdPipelineBarrier(command_, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
                              0, 0, nullptr, 0, nullptr, 1, &barrier);

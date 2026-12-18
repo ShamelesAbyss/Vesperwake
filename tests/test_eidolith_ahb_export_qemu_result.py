@@ -9,7 +9,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
-from eidolith_ahb_export_qemu_result import MARKERS, classify
+from eidolith_ahb_export_qemu_result import MARKERS, TERRAIN, TERRAIN_PASS, TERRAIN_UNSUPPORTED, classify, classify_terrain
 
 
 def output(marker, code):
@@ -49,6 +49,29 @@ class ExportQemuEvidenceTests(unittest.TestCase):
                 self.assertEqual(run.returncode, expected)
                 actual=json.loads(run.stdout)
                 self.assertEqual((actual["import"]["state"], actual["export"]["state"]), (prior, new))
+
+    def test_terrain_requires_distinct_cold_and_warm_exact_counts(self):
+        phases = [TERRAIN + phase + ": 147456 exact bytes" for phase in ("COLD", "WARM_1", "WARM_2")]
+        exact = output("\n".join([*phases, TERRAIN_PASS]), "-1")
+        self.assertEqual(classify_terrain(exact,0),
+            {"state":"pass","cold":"pass","warm_1":"pass","warm_2":"pass"})
+        self.assertEqual(classify_terrain(output(TERRAIN_UNSUPPORTED,"0"),0)["state"],"unsupported")
+        for invalid in (exact.replace("147456", "147455", 1), exact.replace("WARM_1", "COLD"),
+                        output(TERRAIN_PASS,"-1"), exact.replace("CODE: -1","CODE: 0"),
+                        output(TERRAIN_UNSUPPORTED,"-1")):
+            self.assertEqual(classify_terrain(invalid,0)["state"],"failed")
+        self.assertEqual(classify_terrain(exact,124)["state"],"failed")
+
+    def test_terrain_unsupported_remains_nonpass_after_export_sentinel_pass(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            d=Path(tmp)
+            (d/"import.txt").write_text(output(MARKERS["import"][1],"-1"))
+            (d/"export.txt").write_text(output(MARKERS["export"][0],"-1"))
+            (d/"terrain.txt").write_text(output(TERRAIN_UNSUPPORTED,"0"))
+            run=subprocess.run([sys.executable, str(ROOT/"tools/eidolith_ahb_export_qemu_result.py"),
+                tmp, "a"*40, "b"*64, "c"*64, "0", "0", "--terrain-exit", "0"], capture_output=True, text=True)
+            self.assertEqual(run.returncode,3)
+            self.assertEqual(json.loads(run.stdout)["terrain"]["state"],"unsupported")
 
     def test_non_hosted_run_refuses_before_opening_adb(self):
         env=dict(os.environ, GITHUB_ACTIONS="true", VESPER_DISPOSABLE_EMULATOR="1", RUNNER_ENVIRONMENT="self-hosted")

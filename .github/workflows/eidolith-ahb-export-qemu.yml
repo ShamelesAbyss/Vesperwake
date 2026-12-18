@@ -20,7 +20,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-          fetch-depth: 3
+          fetch-depth: 4
       - name: Verify the controlled source commit and manifest
         run: |
           set -euo pipefail
@@ -62,7 +62,7 @@ jobs:
           glslangValidator -V --target-env vulkan1.0 shaders/eidolith_strata.comp -o app/src/eidolithStrataLab/assets/eidolith_strata.spv
           spirv-val --target-env vulkan1.0 app/src/eidolithStrataLab/assets/eidolith_strata.spv
           RUSTUP_TOOLCHAIN=1.100.1 bash tools/stage_eidolith_wide_viewport.sh app/src/eidolithStrataLab/assets/eidolith-wide
-          gradle --no-daemon -PvesperEidolithJniLab=true -PvesperEidolithStrataLab=true -PvesperEidolithAhbWitness=true -PvesperEidolithAhbExportSmoke=true \
+          gradle --no-daemon -PvesperEidolithJniLab=true -PvesperEidolithStrataLab=true -PvesperEidolithAhbWitness=true -PvesperEidolithAhbExportSmoke=true -PvesperEidolithAhbExportTerrain=true \
             "-PvesperEidolithJniAbi=$LAB_ABI" "-PvesperEidolithJniArchives=$archives" :app:assembleDebug :app:assembleDebugAndroidTest
           d=evidence/ahb-export-qemu-apks
           app=EIDOLITH-Export-QEMU-debug.apk
@@ -82,11 +82,17 @@ jobs:
           "$ANDROID_HOME/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm" \
             -D --defined-only "$RUNNER_TEMP/libvesper_wsi-export.so" > "$d/NATIVE-EXPORTS.txt"
           grep -Eq ' T Java_.*_nativeBeginExportSmoke$' "$d/NATIVE-EXPORTS.txt"
+          for phase in Open Poll Take Stats; do
+            grep -Eq " T Java_.*_nativeExportTerrain${phase}$" "$d/NATIVE-EXPORTS.txt"
+          done
           python3 -I - "$d/$test" <<'PY'
           import sys, zipfile
           with zipfile.ZipFile(sys.argv[1]) as apk:
-              assert any(b"EIDOLITH_ANDROID_AHB_EXPORT_PASS:" in apk.read(name)
-                         for name in apk.namelist() if name.endswith(".dex"))
+              dex = b"".join(apk.read(name) for name in apk.namelist() if name.endswith(".dex"))
+              for marker in (b"EIDOLITH_ANDROID_AHB_EXPORT_PASS:",
+                             b"EIDOLITH_ANDROID_AHB_EXPORT_TERRAIN_PASS:",
+                             b"eidolithAhbExportTerrain"):
+                  assert marker in dex, marker
           PY
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
@@ -101,6 +107,7 @@ jobs:
     timeout-minutes: 12
     env:
       VESPER_DISPOSABLE_EMULATOR: '1'
+      VESPER_EIDOLITH_EXPORT_TERRAIN_QA: '1'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:

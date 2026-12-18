@@ -9,6 +9,8 @@ val eidolithLab = providers.gradleProperty("vesperEidolithJniLab").map(String::t
 val strataLab = providers.gradleProperty("vesperEidolithStrataLab").map(String::toBoolean).orElse(false).get() || interopPreview
 val ahbWitness = providers.gradleProperty("vesperEidolithAhbWitness").map(String::toBoolean).orElse(false).get() || interopPreview
 val ahbExportSmoke = providers.gradleProperty("vesperEidolithAhbExportSmoke").map(String::toBoolean).orElse(false).get()
+val ahbExportTerrain = providers.gradleProperty("vesperEidolithAhbExportTerrain").map(String::toBoolean).orElse(false).get()
+require(!ahbExportTerrain || ahbExportSmoke) { "Terrain export requires the explicit Strata export smoke lab" }
 require(!ahbExportSmoke || (ahbWitness && strataLab && eidolithLab && !interopPreview)) {
     "AHB export is only an explicit standalone Strata instrumentation proof, not the delivered Preview"
 }
@@ -82,7 +84,8 @@ android {
                         "-DVESPER_EIDOLITH_JNI_LAB=${if(eidolithLab) "ON" else "OFF"}",
                         "-DVESPER_EIDOLITH_WIDE_PROOF=${if(strataLab) "ON" else "OFF"}",
                         "-DVESPER_EIDOLITH_AHB_WITNESS=${if(ahbWitness) "ON" else "OFF"}",
-                        "-DVESPER_EIDOLITH_AHB_EXPORT_SMOKE=${if(ahbExportSmoke) "ON" else "OFF"}")
+                        "-DVESPER_EIDOLITH_AHB_EXPORT_SMOKE=${if(ahbExportSmoke) "ON" else "OFF"}",
+                        "-DVESPER_EIDOLITH_AHB_EXPORT_TERRAIN=${if(ahbExportTerrain) "ON" else "OFF"}")
                     if(interopPreview) arguments += "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON"
                     if(eidolithLab) arguments += "-DEIDOLITH_RUST_ARCHIVES=${eidolithLabArchives!!.path}"
                 }
