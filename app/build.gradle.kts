@@ -8,6 +8,10 @@ val strataLab = providers.gradleProperty("vesperEidolithStrataLab").map(String::
 val ahbWitness = providers.gradleProperty("vesperEidolithAhbWitness").map(String::toBoolean).orElse(false).get()
 val fieldTerrain = providers.gradleProperty("vesperEidolithFieldTerrain").map(String::toBoolean).orElse(false).get()
 val canonicalCalibration = providers.gradleProperty("vesperEidolithCanonicalCalibration").map(String::toBoolean).orElse(false).get()
+val canonicalIntermediate = providers.gradleProperty("vesperEidolithCanonicalIntermediate").map(String::toBoolean).orElse(false).get()
+require(!canonicalIntermediate || (canonicalCalibration && strataLab && !fieldTerrain && !ahbWitness)) { "Intermediate requires isolated canonical Strata calibration tests" }
+val canonicalIntermediateAssets = if (canonicalIntermediate) file(providers.gradleProperty("vesperEidolithCanonicalIntermediateAssets").get()).canonicalFile else null
+if (canonicalIntermediate) require(canonicalIntermediateAssets!!.resolve("edtp-intermediate/manifest.txt").isFile) { "Stage exact intermediate fixtures first" }
 require(!canonicalCalibration || (strataLab && !fieldTerrain && !ahbWitness)) { "Canonical calibration requires plain isolated Strata debug" }
 require(!fieldTerrain || (strataLab && !ahbWitness)) { "Field terrain requires Strata debug and excludes the standalone AHB witness" }
 require(!ahbWitness || strataLab) { "The buffer witness may only be enabled in the isolated Strata debug lab" }
@@ -41,6 +45,12 @@ android {
     if (eidolithLab) {
         sourceSets.getByName("debug").java.srcDir("src/eidolithLab/java")
         sourceSets.getByName("androidTest").java.srcDir("src/eidolithLabTest/java")
+    }
+    if (canonicalIntermediate) {
+        sourceSets.getByName("androidTest").apply {
+            java.srcDir("src/eidolithCanonicalIntermediateTest/java")
+            assets.srcDir(canonicalIntermediateAssets!!)
+        }
     }
     if (canonicalCalibration) {
         sourceSets.getByName("androidTest").apply {
@@ -91,6 +101,7 @@ android {
         }
         testInstrumentationRunner = when {
             enableWsi -> "com.shamelessabyss.vesperwake.WsiSmoke"
+            canonicalIntermediate -> "com.shamelessabyss.vesperwake.eidolith.EidolithCanonicalIntermediate"
             canonicalCalibration -> "com.shamelessabyss.vesperwake.eidolith.EidolithCanonicalCalibration"
             strataLab -> "com.shamelessabyss.vesperwake.eidolith.EidolithStrataFixtureSmoke"
             eidolithLab -> "com.shamelessabyss.vesperwake.eidolith.EidolithJniLabSmoke"

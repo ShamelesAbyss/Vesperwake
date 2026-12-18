@@ -40,6 +40,18 @@ if [[ ${EIDOLITH_EMULATOR_HOME_READ_ONLY:-} == 1 ]]; then
 fi
 adb -s "$serial" install app/build/outputs/apk/debug/app-debug.apk | grep -Fx Success
 adb -s "$serial" install app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk | grep -Fx Success
+if [[ ${VESPER_EIDOLITH_CANONICAL_INTERMEDIATE:-} == 1 ]]; then
+  [[ ${VESPER_EIDOLITH_CANONICAL_CALIBRATION:-} != 1 ]]
+  timeout 120s adb -s "$serial" shell am instrument -w -r -e eidolithCanonicalIntermediate true \
+    com.shamelessabyss.vesperwake.eidolithstratalab.test/com.shamelessabyss.vesperwake.eidolith.EidolithCanonicalIntermediate |
+    tee evidence/origin-zero.txt
+  grep -Fxq 'INSTRUMENTATION_CODE: -1' evidence/origin-zero.txt
+  grep -Fxq 'EIDOLITH_ORIGIN_ZERO_CANVAS_PASS: no GPU, HWUI, AHB, production timing or direct presenter proof' evidence/origin-zero.txt
+  grep -Fxq 'compact bytes=2442240 chunks=3 src=(0,0,192,192) sha=55b3026fbaf82350f01462848fe14d2cfe796d23a96c4b380c92088ec7b7561b' evidence/origin-zero.txt
+  grep -Fxq 'fold-size bytes=17870208 chunks=18 src=(0,0,192,192) sha=eeb72d769b7550f54121f634f844bfdf5a1d7fa0b2b8c42d98d8b057d2468fe6' evidence/origin-zero.txt
+  ! grep -Eq 'EIDOLITH_ORIGIN_ZERO_CANVAS_FAIL|INSTRUMENTATION_FAILED' evidence/origin-zero.txt
+  exit
+fi
 if [[ ${VESPER_EIDOLITH_CANONICAL_CALIBRATION:-} == 1 ]]; then
   bash tools/capture_eidolith_canonical_calibration.sh "$serial"
   exit

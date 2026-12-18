@@ -1,0 +1,9 @@
+.github/edtp-origin-zero.paths
+.github/edtp-origin-zero.sha256
+.github/workflows/eidolith-origin-zero-qa.yml
+app/build.gradle.kts
+app/src/eidolithCanonicalIntermediateTest/java/com/shamelessabyss/vesperwake/eidolith/EidolithCanonicalIntermediate.kt
+tests/test_eidolith_canonical_intermediate.py
+tools/extract_eidolith_canonical_intermediate.py
+tools/smoke_eidolith_strata_lab.sh
+tools/stage_eidolith_canonical_intermediate.py
