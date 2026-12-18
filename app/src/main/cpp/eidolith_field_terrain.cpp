@@ -42,6 +42,17 @@ void fieldDiagnostic(const char* phase, Status status, const char* reason, const
         phase, static_cast<int>(status), reason, atlas);
 }
 
+#if defined(VESPER_EIDOLITH_FIELD_EXPORT) && VESPER_EIDOLITH_FIELD_EXPORT
+enum class ExportPhase : unsigned { candidate = 1, queued = 2, fenced = 4 };
+void routeDiagnostic(ExportPhase phase, const char* detail) noexcept {
+    static std::atomic<unsigned> seen{};
+    const auto bit=static_cast<unsigned>(phase);
+    if (!(seen.fetch_or(bit,std::memory_order_relaxed)&bit))
+        __android_log_print(ANDROID_LOG_INFO,"EidolithFieldNative",
+                            "EIDOLITH_FIELD_NATIVE_ROUTE: vulkan_owned_ahb_export %s",detail);
+}
+#endif
+
 Status workerJavaContext(JNIEnv* env) noexcept {
     // Guard only open: subsequent entrypoints also require a thread-local
     // context and exact token, so caller cannot submit or close from UI.
@@ -72,6 +83,10 @@ Status fromVk(VkResult result) noexcept {
 
 Status inspectOutputFormat(PFN_vkGetPhysicalDeviceImageFormatProperties2 getFormat,
                            VkPhysicalDevice physical) noexcept {
+#if defined(VESPER_EIDOLITH_FIELD_EXPORT) && VESPER_EIDOLITH_FIELD_EXPORT
+    const auto result=ahb::field_export::inspect(getFormat,physical);
+    return result==VK_ERROR_FORMAT_NOT_SUPPORTED ? Unsupported : fromVk(result);
+#else
     VkPhysicalDeviceExternalImageFormatInfo handle{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTERNAL_IMAGE_FORMAT_INFO};
     handle.handleType = VK_EXTERNAL_MEMORY_HANDLE_TYPE_ANDROID_HARDWARE_BUFFER_BIT_ANDROID;
     VkPhysicalDeviceImageFormatInfo2 input{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_IMAGE_FORMAT_INFO_2};
@@ -92,6 +107,7 @@ Status inspectOutputFormat(PFN_vkGetPhysicalDeviceImageFormatProperties2 getForm
            format.maxMipLevels >= 1 && format.maxArrayLayers >= 1 && (format.sampleCounts & VK_SAMPLE_COUNT_1_BIT) &&
            (memory.compatibleHandleTypes & handle.handleType) &&
            (memory.externalMemoryFeatures & VK_EXTERNAL_MEMORY_FEATURE_IMPORTABLE_BIT) ? Ready : Unsupported;
+#endif
 }
 
 struct Device final {
@@ -165,6 +181,9 @@ struct Device final {
         init.enabledExtensionCount = 2; init.ppEnabledExtensionNames = extensions;
         status = fromVk(vkCreateDevice(physical, &init, nullptr, &device));
         if (status != Ready) return status;
+#if defined(VESPER_EIDOLITH_FIELD_EXPORT) && VESPER_EIDOLITH_FIELD_EXPORT
+        if (!vkGetDeviceProcAddr(device,"vkGetMemoryAndroidHardwareBufferANDROID")) return Unsupported;
+#endif
         vkGetDeviceQueue(device, family, 0, &queue);
         return queue ? Ready : DriverError;
     }
@@ -256,6 +275,9 @@ Java_com_shamelessabyss_vesperwake_eidolith_EidolithFieldNativeTerrain_nativeOpe
         active = next.release();
         claimed = true;
         fieldDiagnostic("open", Ready, "device_ready");
+#if defined(VESPER_EIDOLITH_FIELD_EXPORT) && VESPER_EIDOLITH_FIELD_EXPORT
+        routeDiagnostic(ExportPhase::candidate,"candidate_ready");
+#endif
         return active->token;
     } catch (...) { fieldDiagnostic("open", DriverError, "exception"); return DriverError; }
 }
@@ -288,7 +310,13 @@ Java_com_shamelessabyss_vesperwake_eidolith_EidolithFieldNativeTerrain_nativeSub
         switch (outcome) {
             case ahb::Result::pending:
                 s->job = std::move(job);
-                if (!s->loggedQueued) { s->loggedQueued = true; fieldDiagnostic("submit", Ready, "first_queued"); }
+                if (!s->loggedQueued) {
+                    s->loggedQueued = true;
+                    fieldDiagnostic("submit", Ready, "first_queued");
+#if defined(VESPER_EIDOLITH_FIELD_EXPORT) && VESPER_EIDOLITH_FIELD_EXPORT
+                    routeDiagnostic(ExportPhase::queued,"first_queued");
+#endif
+                }
                 return Ready;
             case ahb::Result::unsupported:
                 fieldDiagnostic("submit", Unsupported, job->diagnosticReason(), s->atlas->diagnosticReason());
@@ -317,7 +345,12 @@ Java_com_shamelessabyss_vesperwake_eidolith_EidolithFieldNativeTerrain_nativePol
     if (!s->job) return Pending;
     if (s->published) return Ready;
     const auto outcome = s->job->tryPublish(s->published);
-    if (outcome == ahb::Result::ready) return Ready;
+    if (outcome == ahb::Result::ready) {
+#if defined(VESPER_EIDOLITH_FIELD_EXPORT) && VESPER_EIDOLITH_FIELD_EXPORT
+        routeDiagnostic(ExportPhase::fenced,"first_fence_completed");
+#endif
+        return Ready;
+    }
     if (outcome == ahb::Result::pending) return Pending;
     if (outcome == ahb::Result::deviceLost) {
         fieldDiagnostic("poll", DeviceLost, "device_lost");
