@@ -4,8 +4,12 @@ package com.shamelessabyss.vesperwake.eidolith
 import android.app.Activity
 import android.app.Instrumentation
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.HardwareBufferRenderer
+import android.graphics.Paint
+import android.graphics.PixelFormat
 import android.graphics.RenderNode
 import android.hardware.HardwareBuffer
 import android.os.Build
@@ -15,7 +19,8 @@ import android.os.Looper
 import android.os.SystemClock
 import android.view.Gravity
 import android.view.SurfaceControl
-import android.view.SurfaceView
+import android.view.View
+import android.view.WindowManager
 import android.widget.FrameLayout
 import java.time.Duration
 import java.util.concurrent.ArrayBlockingQueue
@@ -23,188 +28,244 @@ import java.util.concurrent.FutureTask
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 
-class SyntheticLayerActivity : Activity() {
+private const val W=974
+private const val H=654
+private const val PRIME_COLOR=0xffff00d7.toInt()
+private fun Canvas.primeStamp()=drawRect(2f,2f,6f,6f,Paint().apply {
+    color=PRIME_COLOR; isAntiAlias=false; isDither=false
+})
+internal class PlaneView(c:android.content.Context):View(c) {
+    private val paint=Paint().apply { isFilterBitmap=false; isAntiAlias=false; isDither=false }
+    private var plane:Bitmap?=null
+    fun drawPlane(bitmap:Bitmap?) { plane=bitmap; invalidate() }
+    override fun onDraw(c:Canvas) { plane?.let { c.drawBitmap(it,0f,0f,paint) } }
+}
+class SyntheticLayerActivity:Activity() {
+    internal lateinit var back:PlaneView
+    override fun onCreate(state:Bundle?) {
+        super.onCreate(state)
+        back=PlaneView(this)
+        setContentView(FrameLayout(this).apply {
+            setBackgroundColor(Color.BLACK)
+            addView(back,FrameLayout.LayoutParams(W,H,Gravity.CENTER))
+        })
+        LayerReleaseInstrumentation.observed=this
+    }
     override fun onDestroy() {
         if(LayerReleaseInstrumentation.observed===this) LayerReleaseInstrumentation.observed=null
         super.onDestroy()
     }
-    internal lateinit var synthetic: SurfaceView
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        synthetic = SurfaceView(this)
-        LayerReleaseInstrumentation.observed=this
-        setContentView(FrameLayout(this).apply {
-            setBackgroundColor(Color.BLACK)
-            addView(synthetic, FrameLayout.LayoutParams(192, 192, Gravity.CENTER))
-        })
-    }
 }
-
-class LayerReleaseInstrumentation : Instrumentation() {
-    private val first = intArrayOf(0xffe03030.toInt(),0xff20d040.toInt(),0xff3050e0.toInt(),0xffe0d020.toInt())
-    private val second = intArrayOf(0xff20c0d0.toInt(),0xffe040b0.toInt(),0xffe09030.toInt(),0xffd0d0d0.toInt())
-    private val firstPrime = intArrayOf(0xff107060.toInt(),0xffe08090.toInt(),0xff8060f0.toInt(),0xffe0e0e0.toInt())
-    private val main = Handler(Looper.getMainLooper())
-    private var optIn = false
-    private class Nonpass(val phase:String): RuntimeException()
-    override fun onCreate(arguments: Bundle?) {
-        super.onCreate(arguments)
-        optIn = arguments?.getString("isolatedSyntheticLayerRelease") == "true"
+class LayerReleaseInstrumentation:Instrumentation() {
+    private val main=Handler(Looper.getMainLooper())
+    private class Nonpass(val phase:String):RuntimeException()
+    private var optIn=false
+    override fun onCreate(args:Bundle?) {
+        super.onCreate(args)
+        optIn=args?.getString("isolatedApprovedCompactLayer")=="true"
         start()
     }
     override fun onStart() {
-        val phase = try {
-            demand(optIn && targetContext.packageName == "com.shamelessabyss.eidolith.syntheticlayer",
-                "ISOLATED_EXPLICIT_OPT_IN_REQUIRED")
-            demand(Build.HARDWARE in setOf("ranchu","goldfish"),"ISOLATED_EMULATOR_REQUIRED")
-            demand(Build.VERSION.SDK_INT >= 34, "CAPABILITY_FIXTURE_REQUIRES_API34")
-            runProbe()
-            "PASS_EXACT_ONE_LAYER_REUSE"
-        } catch (e:Nonpass) { e.phase }
-          catch (_:Exception) { "NONPASS_PLATFORM_OR_TIMEOUT" }
-          catch (_:LinkageError) { "NONPASS_PLATFORM_API" }
-        finish(if (phase.startsWith("PASS_")) Activity.RESULT_OK else Activity.RESULT_CANCELED,
-            Bundle().apply { putString("stream", "\nEIDOLITH_SYNTHETIC_LAYER_RELEASE: $phase\n") })
+        val status=try {
+            need(optIn && targetContext.packageName=="com.shamelessabyss.eidolith.syntheticlayer","NONPASS_OPT_IN")
+            need(Build.VERSION.SDK_INT>=34 && Build.HARDWARE in setOf("ranchu","goldfish"),"NONPASS_CAPABILITY")
+            val planes=try { ApprovedCompactPlanes(targetContext).build() }
+                       catch (_:Exception) { throw Nonpass("NONPASS_FIXTURE_PIN") }
+            probe(planes)
+            "PASS_APPROVED_COMPACT_LAYER_REUSE"
+        } catch(e:Nonpass) { e.phase } catch(_:Exception) { "NONPASS_PLATFORM_OR_TIMEOUT" }
+          catch(_:LinkageError) { "NONPASS_PLATFORM_API" }
+        finish(if(status.startsWith("PASS_")) Activity.RESULT_OK else Activity.RESULT_CANCELED,
+            Bundle().apply { putString("stream","\nEIDOLITH_APPROVED_COMPACT_LAYER: $status\n") })
     }
-    private fun demand(yes:Boolean,phase:String) { if (!yes) throw Nonpass(phase) }
-    private fun <T> onUi(fn:()->T):T {
-        val task = FutureTask(fn)
-        demand(main.post(task),"NONPASS_MAIN_UNAVAILABLE")
-        try { return task.get(2,TimeUnit.SECONDS) } finally { task.cancel(false) }
+    private fun need(ok:Boolean,phase:String) { if(!ok) throw Nonpass(phase) }
+    private fun <T> ui(fn:()->T):T {
+        val task=FutureTask(fn)
+        need(main.post(task),"NONPASS_UI_UNAVAILABLE")
+        return try { task.get(2,TimeUnit.SECONDS) } finally { task.cancel(false) }
     }
     private fun within(ms:Long,test:()->Boolean):Boolean {
-        val until = SystemClock.uptimeMillis()+ms
+        val end=SystemClock.uptimeMillis()+ms
         do {
             if(test()) return true
-            SystemClock.sleep(40)
-        } while(SystemClock.uptimeMillis()<until)
+            SystemClock.sleep(45)
+        } while(SystemClock.uptimeMillis()<end)
         return false
     }
-    private fun generate(b:HardwareBuffer,colors:IntArray,worker:ThreadPoolExecutor) {
-        val node=RenderNode("fixed synthetic quadrants").apply { setPosition(0,0,192,192) }
-        val c=node.beginRecording()
-        val p=android.graphics.Paint()
-        for (i in 0..3) {
-            val x=(i%2)*96f; val y=(i/2)*96f
-            p.color=colors[i]
-            c.drawRect(x,y,x+96f,y+96f,p)
-        }
-        node.endRecording()
-        HardwareBufferRenderer(b).use { renderer ->
-            renderer.setContentRoot(node)
+    private fun produce(buffer:HardwareBuffer, pixels:Bitmap, worker:ThreadPoolExecutor,prime:Boolean=false) {
+        val n=RenderNode("approved compact immutable source").apply { setPosition(0,0,W,H) }
+        val c=n.beginRecording()
+        c.drawColor(Color.TRANSPARENT,android.graphics.PorterDuff.Mode.CLEAR)
+        c.drawBitmap(pixels,0f,0f,Paint().apply { isDither=false;isFilterBitmap=false;isAntiAlias=false })
+        if(prime) c.primeStamp()
+        n.endRecording()
+        HardwareBufferRenderer(buffer).use { renderer ->
+            renderer.setContentRoot(n)
             val result=ArrayBlockingQueue<Boolean>(1)
-            renderer.obtainRenderRequest().draw(worker) { r ->
+            val req=renderer.obtainRenderRequest()
+                .setColorSpace(android.graphics.ColorSpace.get(android.graphics.ColorSpace.Named.SRGB))
+            req.draw(worker) { r ->
                 r.fence.use { f ->
-                    result.offer(runCatching { r.status==HardwareBufferRenderer.RenderResult.SUCCESS &&
-                        f.isValid && f.await(Duration.ofMillis(200)) && f.isValid &&
-                        f.signalTime in 1L until Long.MAX_VALUE }.getOrDefault(false))
+                    result.offer(runCatching {
+                        r.status==HardwareBufferRenderer.RenderResult.SUCCESS && f.isValid &&
+                            f.await(Duration.ofMillis(200)) && f.isValid &&
+                            f.signalTime in 1L until Long.MAX_VALUE
+                    }.getOrDefault(false))
                 }
             }
-            demand(result.poll(2,TimeUnit.SECONDS)==true,"NONPASS_IMMUTABLE_PRODUCER_FENCE")
+            need(result.poll(2,TimeUnit.SECONDS)==true,"NONPASS_PRODUCER_FENCE")
         }
     }
-    private fun runProbe() {
+    private fun probe(planes:ApprovedPlanes) {
         val worker=ThreadPoolExecutor(1,1,0,TimeUnit.MILLISECONDS,ArrayBlockingQueue(2))
-        var activity:SyntheticLayerActivity?=null
-        var layer:SurfaceControl?=null
-        var gate:EidolithSyntheticCompositorRelease?=null
+        var app:SyntheticLayerActivity?=null
+        var panel:PlaneView?=null
+        var sc:SurfaceControl?=null
+        var ledger:EidolithSyntheticCompositorRelease?=null
         val buffers=ArrayList<HardwareBuffer>(2)
-        val reuse=EidolithLayerSingleReuse()
+        var scratch:Bitmap?=null
         try {
-            val a=onUi {
-                val intent=Intent(targetContext,SyntheticLayerActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                // No startActivitySync/waitForIdleSync: bounded readiness poll below.
-                targetContext.startActivity(intent)
-                intent
-            }
-            demand(a.component?.className == SyntheticLayerActivity::class.java.name,"NONPASS_TARGET")
-            val target = within(4_000) {
-                activity=onUi { observed }
-                activity?.let { app -> onUi { app.hasWindowFocus() && app.synthetic.holder.surface.isValid } } == true
-            }
-            demand(target,"NONPASS_SYNTHETIC_WINDOW_FOCUS")
-            val app=checkNotNull(activity)
-            val origin=onUi {
-                demand(app.synthetic.width==192 && app.synthetic.height==192,"NONPASS_GEOMETRY")
-                IntArray(2).also(app.synthetic::getLocationOnScreen)
-            }
-            fun visible(colors:IntArray):Boolean {
-                if(!onUi { observed===app && app.hasWindowFocus() && app.synthetic.holder.surface.isValid &&
-                    IntArray(2).also(app.synthetic::getLocationOnScreen).contentEquals(origin) }) return false
-                val bmp=uiAutomation.takeScreenshot() ?: return false
-                try {
-                    if(origin[0]<0 || origin[1]<0 || origin[0]+192>bmp.width || origin[1]+192>bmp.height) return false
-                    for(i in 0..3) for(dx in -1..1) for(dy in -1..1) {
-                        val px=bmp.getPixel(origin[0]+48+i%2*96+dx,origin[1]+48+i/2*96+dy)
-                        val expected=colors[i]
-                        if(Color.alpha(px)!=255 || intArrayOf(16,8,0).any { shift ->
-                                kotlin.math.abs(((px shr shift) and 255)-((expected shr shift) and 255))>3
-                            }) return false
-                    }
-                    return onUi { observed===app && app.hasWindowFocus() }
-                } finally { bmp.recycle() } // no capture output/artifact
-            }
-            demand(within(2_000) { visible(IntArray(4){Color.BLACK}) },"NONPASS_CLEAN_BASELINE")
-            val usage=HardwareBuffer.USAGE_COMPOSER_OVERLAY or HardwareBuffer.USAGE_GPU_SAMPLED_IMAGE or
-                HardwareBuffer.USAGE_GPU_COLOR_OUTPUT
-            for(colors in listOf(first,second)) {
-                val b=HardwareBuffer.create(192,192,HardwareBuffer.RGBA_8888,1,usage)
-                buffers.add(b)
-                generate(b,colors,worker) // one render only, before any consumer
-            }
-            val l=onUi {
-                val parent = app.synthetic.surfaceControl ?: throw Nonpass("NONPASS_NO_LAYER_PARENT")
-                SurfaceControl.Builder().setName("Eidolith immutable synthetic layer").setParent(parent)
-                    .setBufferSize(192,192).build().also { layer=it }
-            }
-            val g=onUi {
-                EidolithSyntheticCompositorRelease.open(true,l,buffers[0],buffers[1],1,worker)
-                    ?.also { gate=it } ?: throw Nonpass("NONPASS_RELEASE_ADMISSION")
-            }
-            fun show(index:Int)=onUi {
-                demand(observed===app && app.hasWindowFocus(),"NONPASS_FOCUS_LOST")
-                SurfaceControl.Transaction().use { tx ->
-                    val t=g.register(tx,buffers[index],true) ?: throw Nonpass("NONPASS_TRANSACTION_STAGE")
-                    try { tx.setLayer(l,1).setVisibility(l,true).apply() }
-                    catch(e:RuntimeException) { g.noProofOfTransactionSubmission(t);throw e }
-                    t
+            ui { targetContext.startActivity(Intent(targetContext,SyntheticLayerActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            need(within(4_000) {
+                ui {
+                    app=observed
+                    app?.let { it.hasWindowFocus() && it.back.width==W && it.back.height==H &&
+                        it.back.rootSurfaceControl!=null }==true
+                }
+            },"NONPASS_ROOT_FOCUS_GEOMETRY")
+            val a=checkNotNull(app)
+            val back=a.back
+            fun screen(v:View)=IntArray(2).also(v::getLocationOnScreen)
+            val org=ui { screen(back) }
+            val rootOffset=ui { IntArray(2).also(back::getLocationInWindow) }
+            val initialRoot=ui { checkNotNull(back.rootSurfaceControl) }
+            val overlay=ui {
+                PlaneView(a).also { v ->
+                    panel=v
+                    a.windowManager.addView(v,WindowManager.LayoutParams(W,H,
+                        WindowManager.LayoutParams.TYPE_APPLICATION_PANEL,
+                        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                            WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                        PixelFormat.TRANSLUCENT
+                    ).apply { token=back.windowToken; gravity=Gravity.CENTER })
                 }
             }
+            fun validOnUi():Boolean =
+                observed===a && a.hasWindowFocus() && !a.isFinishing &&
+                    back.isAttachedToWindow && overlay.isAttachedToWindow &&
+                    back.rootSurfaceControl===initialRoot && back.width==W && back.height==H &&
+                    overlay.width==W && overlay.height==H && screen(back).contentEquals(org) &&
+                    screen(overlay).contentEquals(org) && back.display?.displayId==0 && overlay.display?.displayId==0 &&
+                    IntArray(2).also(back::getLocationInWindow).contentEquals(rootOffset)
+            fun validGeometry():Boolean=ui(::validOnUi)
+            need(within(2_000,::validGeometry),"NONPASS_PANEL_ALIGNMENT")
+            val layer=ui {
+                SurfaceControl.Builder().setName("approved compact isolated terrain").setBufferSize(W,H)
+                    .build().also { l ->
+                        sc=l
+                        need(validOnUi(),"NONPASS_PANEL_ALIGNMENT")
+                        val tx=initialRoot.buildReparentTransaction(l) ?: throw Nonpass("NONPASS_ROOT_ATTACH")
+                        tx.use { it.setLayer(l,1).setPosition(l,rootOffset[0].toFloat(),rootOffset[1].toFloat()).apply() }
+                    }
+            }
+            val flags=HardwareBuffer.USAGE_COMPOSER_OVERLAY or HardwareBuffer.USAGE_GPU_SAMPLED_IMAGE or
+                HardwareBuffer.USAGE_GPU_COLOR_OUTPUT
+            for (image in listOf(planes.a0,planes.terrain)) {
+                need(validGeometry(),"NONPASS_SCOPE_CHANGED")
+                val b=HardwareBuffer.create(W,H,HardwareBuffer.RGBA_8888,1,flags)
+                buffers.add(b)
+                produce(b,image,worker)
+            }
+            val g=ui { EidolithSyntheticCompositorRelease.open(true,layer,buffers[0],buffers[1],1,worker)
+                ?.also { ledger=it } ?: throw Nonpass("NONPASS_RELEASE_ADMISSION") }
+            fun phase(bg:Bitmap?,fg:Bitmap?) { ui { back.drawPlane(bg); overlay.drawPlane(fg) } }
+            fun show(i:Int)=ui {
+                need(validOnUi(),"NONPASS_SCOPE_CHANGED")
+                val tx=SurfaceControl.Transaction()
+                // applyTransactionOnDraw transfers ownership only on true; no submission on false.
+                var transferred=false
+                try {
+                    val t=g.register(tx,buffers[i],true) ?: throw Nonpass("NONPASS_STAGE_BUFFER")
+                    try {
+                        tx.setVisibility(layer,true).setDataSpace(layer,android.hardware.DataSpace.DATASPACE_SRGB)
+                        transferred=initialRoot.applyTransactionOnDraw(tx)
+                        if(!transferred) throw Nonpass("NONPASS_STAGE_ATOMIC_DRAW")
+                        back.invalidate()
+                    } finally {
+                        if(!transferred) g.noProofOfTransactionSubmission(t)
+                    }
+                    t
+                } finally { if(!transferred) tx.close() }
+            }
+            val seen=IntArray(W)
+            val expected=IntArray(W)
+            val mat=Bitmap.createBitmap(W,H,Bitmap.Config.ARGB_8888).apply { density=Bitmap.DENSITY_NONE }.also { scratch=it }
+            fun visible(source:Bitmap,code:String,prime:Boolean=false) {
+                val c=Canvas(mat)
+                c.drawColor(Color.BLACK)
+                c.drawBitmap(source,0f,0f,null)
+                if(prime) c.primeStamp()
+                need(within(2_300) {
+                    need(validGeometry(),"NONPASS_SCOPE_CHANGED")
+                    val cap=uiAutomation.takeScreenshot() ?: return@within false
+                    try {
+                        if(org[0]<0 || org[1]<0 || org[0]+W>cap.width || org[1]+H>cap.height) return@within false
+                        for(y in 0 until H) {
+                            cap.getPixels(seen,0,W,org[0],org[1]+y,W,1)
+                            mat.getPixels(expected,0,W,0,y,W,1)
+                            if(!seen.contentEquals(expected)) return@within false
+                        }
+                        need(validGeometry(),"NONPASS_SCOPE_CHANGED")
+                        true
+                    } finally { cap.recycle() }
+                },code)
+            }
+            phase(null,null)
             val t1=show(0)
-            demand(within(2_000) { visible(first) },"NONPASS_FIRST_NOT_VISIBLE")
-            demand(!g.provedReleased(t1),"NONPASS_FIRST_RELEASED_BEFORE_REPLACEMENT")
+            visible(planes.a0,"NONPASS_A0_COMPOSITE")
+            need(!g.provedReleased(t1),"NONPASS_EARLY_CONSUMER_RELEASE")
+            phase(planes.background,planes.front)
             show(1)
-            demand(within(2_000) { visible(second) },"NONPASS_SECOND_NOT_VISIBLE")
-            demand(within(2_000) { g.provedReleased(t1) },"NONPASS_EXACT_FIRST_FENCE_UNPROVED")
-            // Recheck placement/focus and B visibility immediately before granting the one
-            // mutation permit. No other caller can register A, and A is not bound elsewhere.
-            demand(visible(second),"NONPASS_SECOND_VISIBILITY_LOST")
-            demand(reuse.begin(t1,g.provedReleased(t1)),"NONPASS_REUSE_AUTHORIZATION")
-            generate(buffers[0],firstPrime,worker)
-            demand(reuse.seal(t1),"NONPASS_REUSE_PRODUCER_SEAL")
-            demand(visible(second),"NONPASS_SECOND_CHANGED_DURING_REPAINT")
-            demand(reuse.consume(t1),"NONPASS_REUSE_ALREADY_CONSUMED")
+            visible(planes.a0,"NONPASS_B_COMPOSITE")
+            // Directly witness independent visible lower and upper planes, with B held untouched.
+            phase(planes.background,null)
+            visible(planes.withoutFront,"NONPASS_FOREGROUND_CONTROL")
+            phase(null,planes.front)
+            visible(planes.withoutBackground,"NONPASS_BACKGROUND_CONTROL")
+            phase(planes.background,planes.front)
+            visible(planes.a0,"NONPASS_B_RESTORED")
+            need(within(2_000) { g.provedReleased(t1) },"NONPASS_CONSUMER_FENCE")
+            val one=EidolithLayerSingleReuse()
+            need(validGeometry() && one.begin(t1,g.provedReleased(t1)),"NONPASS_SINGLE_REUSE_ADMISSION")
+            need(validGeometry() && g.provedReleased(t1),"NONPASS_SCOPE_CHANGED")
+            produce(buffers[0],planes.a1,worker,prime=true)
+            need(one.seal(t1),"NONPASS_SINGLE_REUSE_SEAL")
+            visible(planes.a0,"NONPASS_B_DURING_REPAINT")
+            phase(null,null)
+            need(one.consume(t1),"NONPASS_SINGLE_REUSE_CONSUME")
             val t2=show(0)
-            demand(t2!==t1 && !g.provedReleased(t1),"NONPASS_STALE_FIRST_TICKET")
-            demand(within(2_000) { visible(firstPrime) },"NONPASS_FIRST_PRIME_NOT_VISIBLE")
+            need(t2!==t1 && !g.provedReleased(t1),"NONPASS_STALE_RELEASE")
+            // With the B overlays off, stale B cannot pass the expected intact scene.
+            visible(planes.a1,"NONPASS_A1_COMPOSITE",prime=true)
         } finally {
             try {
-                onUi {
-                    gate?.close()
-                    layer?.let { l ->
+                ui {
+                    ledger?.close()
+                    sc?.let { l ->
                         try { SurfaceControl.Transaction().use { it.setVisibility(l,false).reparent(l,null).apply() } }
                         finally { l.release() }
                     }
-                    activity?.finish()
+                    panel?.takeIf { it.isAttachedToWindow }?.let { app?.windowManager?.removeViewImmediate(it) }
+                    app?.finish()
                 }
             } finally {
-                // Drop only our immutable references; platform retains its own. Never mutate/re-enrol.
+                scratch?.recycle()
                 buffers.forEach(HardwareBuffer::close)
                 worker.shutdown()
             }
         }
     }
-    companion object {
-        @Volatile internal var observed:SyntheticLayerActivity?=null
-    }
+    companion object { @Volatile internal var observed:SyntheticLayerActivity?=null }
 }

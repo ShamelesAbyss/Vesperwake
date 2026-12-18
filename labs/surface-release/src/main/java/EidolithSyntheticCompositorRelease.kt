@@ -69,7 +69,7 @@ internal class EidolithSyntheticCompositorRelease private constructor(
             if(!explicitPrivateSyntheticOptIn || Build.VERSION.SDK_INT<33 || generation<=0 || !layer.isValid) return null
             return try {
                 val need=HardwareBuffer.USAGE_COMPOSER_OVERLAY or HardwareBuffer.USAGE_GPU_SAMPLED_IMAGE
-                fun exact(b:HardwareBuffer)=!b.isClosed && b.width==192 && b.height==192 && b.layers==1 &&
+                fun exact(b:HardwareBuffer)=!b.isClosed && b.width==974 && b.height==654 && b.layers==1 &&
                     b.format==HardwareBuffer.RGBA_8888 && b.usage and need==need
                 if(!exact(first) || !exact(second) || first.id==second.id) null
                 else EidolithSyntheticCompositorRelease(layer,first,second,generation,waitWorker)

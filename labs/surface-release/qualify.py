@@ -1,5 +1,7 @@
 """Check exact standalone envelope, never reads or extracts raw data."""
 import sys
+import hashlib
+from pathlib import Path
 import xml.etree.ElementTree as ET
 from zipfile import ZipFile
 
@@ -23,5 +25,14 @@ assert sdk.attrib[a + "minSdkVersion"] == "33" and sdk.attrib[a + "targetSdkVers
 with ZipFile(sys.argv[2]) as apk:
     names = apk.namelist()
     assert len(names) == len(set(names))
-    assert "classes.dex" in names and not any(n.startswith(("assets/", "lib/")) for n in names)
-print("EIDOLITH_SYNTHETIC_LAYER_APK_ENVELOPE_PASS_NO_APK_UPLOAD")
+    assert "classes.dex" in names and not any(n.startswith("lib/") for n in names)
+    pinned = {}
+    for line in Path(sys.argv[3]).read_text().splitlines():
+        digest, path = line.split()
+        prefix = "src/main/assets/"
+        if path.startswith(prefix):
+            pinned["assets/" + path[len(prefix):]] = digest
+    assert len(pinned) == 8
+    assert {n for n in names if n.startswith("assets/")} == pinned.keys()
+    assert all(hashlib.sha256(apk.read(n)).hexdigest() == digest for n,digest in pinned.items())
+print("EIDOLITH_APPROVED_COMPACT_APK_ENVELOPE_PASS_NO_APK_UPLOAD")
