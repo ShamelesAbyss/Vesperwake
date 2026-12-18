@@ -5,6 +5,7 @@ import android.app.AlertDialog
 import android.content.Context
 import android.graphics.*
 import android.os.Bundle
+import android.os.Looper
 import android.text.Editable
 import android.text.TextWatcher
 import android.util.AtomicFile
@@ -1273,6 +1274,7 @@ class MainActivity : Activity() {
     override fun onStop() { hardware.stop(); posture.stop(); super.onStop() }
     override fun onResume() { super.onResume(); glass.resume(); field.resume() }
     override fun onPause() {
+        EidolithCandidateProvider.backgroundOwnerConsent()
         if(scaffoldLease!=null) dialog?.setMessage("Reading paused. Reopen the check from the Journal for a current observation.")
         releaseModalReads(); hardware.reset(); field.pause(); glass.pause(); super.onPause()
     }
@@ -1352,14 +1354,32 @@ internal object WorldLane {
         Thread(work,"vesper-world").apply { isDaemon=true }
     }.also { it.removeOnCancelPolicy=true }
 }
-private class Field(context: Context, private val slot:WorldSlot, private val slotDirectory:SlotDirectory,
+internal fun newTransientOwnerPreviewField(context:Context,slot:WorldSlot,
+        transient:EidolithTransientOwnerField):EidolithOwnerPreviewPlayfield {
+    check(EidolithCandidateProvider.active(context.packageName) && transient.isLive())
+    val worldView=Field(context,slot,null,{}, { _,_,_,_,_ -> },{}, { _,_,_ -> },{},
+        ownerSyntheticField=transient,inventoryChanged={})
+    return object:EidolithOwnerPreviewPlayfield {
+        override val view:View get()=worldView
+        override fun begin():Boolean {
+            if(!transient.isLive() || !worldView.armOwnerSyntheticEdit()) return false
+            worldView.setViewportPlayable(true)
+            worldView.resume()
+            return true
+        }
+        override fun observedEdit()=worldView.ownerSyntheticEditSnapshot()!=null
+        override fun close()=worldView.close()
+    }
+}
+private class Field(context: Context, private val slot:WorldSlot, private val slotDirectory:SlotDirectory?,
     private val chime:(GlassCue)->Unit, private val score:(Double,Weather,Boolean,Biome,Moonwake)->Unit, private val echoTone:(Int)->Unit,
     private val spatialChime:(GlassCue,Double,Double)->Unit,
     private val landingChime:(Double)->Unit,
+    private val ownerSyntheticField:EidolithTransientOwnerField?=null,
     private val inventoryChanged:(Stock)->Unit) : View(context) {
     private val thread=WorldLane.worker
     private var loop: java.util.concurrent.ScheduledFuture<*>? = null
-    private val store = AtomicFile(File(context.filesDir, slot.basename))
+    private val store = if(ownerSyntheticField==null) AtomicFile(File(context.filesDir,slot.basename)) else null
     private val edits = ArrayBlockingQueue<Edit>(24)
     private val campRequests=ArrayBlockingQueue<CampRequest>(4)
     private val stepLease=SwitchbackPreviewLease()
@@ -1468,6 +1488,24 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val autoHop=AutoHop()
     private val gestureJump=GestureJump()
     private var world: Sandbox? = null
+    @Volatile private var ownerEditObserver:EidolithOwnerEditObserver?=null
+    private var ownerEditGeneration=0L // Main thread; never saved or exported here.
+    /** Only the candidate-owned transient world token can arm this slot. */
+    fun armOwnerSyntheticEdit():Boolean {
+        check(Looper.myLooper()==Looper.getMainLooper())
+        val transient=ownerSyntheticField ?: return false
+        if(!transient.isLive() || ownerEditGeneration==Long.MAX_VALUE) return false
+        val next=EidolithCandidateProvider.openOwnerEditObserver(context,slot,++ownerEditGeneration,transient) ?: return false
+        clearOwnerEditObservation()
+        ownerEditObserver=next
+        return true
+    }
+    fun ownerSyntheticEditSnapshot():EidolithOwnerEditObserver.Partial? =
+        ownerEditObserver?.partial()
+    private fun clearOwnerEditObservation() {
+        ownerEditObserver?.revoke()
+        ownerEditObserver=null
+    }
     @Volatile private var heldBuildWorker:HeldBuildWorker?=null
     @Volatile private var aimRise=0L
     private var drawnHeldStamp:HeldBuildWorker.Preview?=null // UI lane only, after drawing the reticle.
@@ -1649,7 +1687,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private var seamFace:Dig?=null
     private var seamOre:SeamProspect?=null
     private var seamUntil=0L
-    private var allowSave = true
+    private var allowSave = ownerSyntheticField==null
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val form = Path()
     private var spriteAtlas: SpriteAtlas? = null
@@ -1935,6 +1973,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         postInvalidateOnAnimation()
     }
     fun pause() {
+        ownerSyntheticField?.revoke()
+        clearOwnerEditObservation()
         eidolithFieldChunks?.revoke()
         wildlifeLifecycle++
         revokeWispInput()
@@ -1949,6 +1989,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         }
     }
     fun close() {
+        ownerSyntheticField?.revoke()
+        clearOwnerEditObservation()
         eidolithFieldChunks?.close()
         wildlifeLifecycle++
         clearSwitchback()
@@ -1963,8 +2005,12 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         terrainSprites = null; spriteAtlas = null
     }
 
-    private fun load():Sandbox {
-        val inspected=slotDirectory.open(slot)
+    private fun load():Sandbox? {
+        ownerSyntheticField?.let {
+            check(!allowSave && store==null)
+            return it.claimWorld()
+        }
+        val inspected=requireNotNull(slotDirectory).open(slot)
         allowSave=inspected.mayAutosave || (slot==WorldSlot.LEGACY && inspected.state==SlotState.VACANT)
         saveNotice=if(inspected.world==null && !allowSave)
             "Original save files kept. Playing a temporary world; saving is paused." else inspected.notice
@@ -1973,15 +2019,16 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private fun save() {
         val g = world ?: return
         if (!allowSave) return
+        val output=store ?: return
         try {
             val bytes = g.encode()
-            val out = store.startWrite()
-            try { out.write(bytes); store.finishWrite(out) }
-            catch (e: Exception) { store.failWrite(out); throw e }
+            val out = output.startWrite()
+            try { out.write(bytes); output.finishWrite(out) }
+            catch (e: Exception) { output.failWrite(out); throw e }
         } catch (_: Exception) { saveNotice = "Save failed. Previous file retained." }
     }
     private fun pulse() {
-        if (!active) return
+        if (!active || ownerSyntheticField?.isLive()==false) return
         val motionLifecycle=wildlifeLifecycle
         if(wildlifeLifecycleSeen!=motionLifecycle) {
             wildlifeLifecycleSeen=motionLifecycle
@@ -2000,7 +2047,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             if(BuildConfig.DEBUG) ViewportClockProbe.publish(world?.clockTicks ?: -1L,viewport.revision,false,menuGate.open)
             return
         }
-        val g = world ?: load().also {
+        val g = world ?: (load() ?: return).also {
             world=it
             eidolithFieldChunks?.worldLoaded(it.seed)
             heldBuildWorker=HeldBuildWorker(it)
@@ -2337,6 +2384,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             if(aim==null || encounter.isExhausted) { g.cancelMining(); mineNotice=null; mineFocus=null }
             else {
                 val was=g.tile(aim.x,aim.y)
+                val observedEdit=ownerEditObserver?.takeIf { was==Tile.MOSS && !allowSave && g.seed==8L && it.wantsMossEdit() }
+                val observedStock=if(observedEdit!=null) g.count(Tile.MOSS) else -1
                 val outcome=g.workMine(aim.x,aim.y)
                 mineNotice=when(outcome) {
                     MineResult.EDIT_LIMIT -> "Terrain journal full. Remove a placed block or restore a mined tile."
@@ -2349,6 +2398,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     MiningRefusalFocus.update(mineFocus,outcome,mineNotice,mineInputGeneration,mineModeRevision,
                         gesture.aimX,gesture.aimY,aimStrength(gesture)) else null
                 if(outcome==MineResult.MINED) {
+                    observedEdit?.acceptMossEdit(aim.x,aim.y,g.clockTicks,observedStock,g.count(Tile.MOSS),
+                        g.tile(aim.x,aim.y)==Tile.AIR)
                     mineReceipt=MiningReceipt.read(was,outcome,g.clockTicks,mineInputGeneration,mineModeRevision)
                     miningChips=MiningChipBurst.read(aim.x,aim.y,was,outcome,g.clockTicks,
                         mineInputGeneration,mineModeRevision)
@@ -2837,10 +2888,12 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         invalidate()
     }
     override fun onDetachedFromWindow() {
+        clearOwnerEditObservation()
         eidolithFieldChunks?.revoke()
         super.onDetachedFromWindow()
     }
     override fun onSizeChanged(w:Int,h:Int,oldw:Int,oldh:Int) {
+        clearOwnerEditObservation()
         eidolithFieldChunks?.revoke()
         resizeTouchHud(w,h)
         refreshArea(w,h); skyBiome=null
@@ -2931,10 +2984,13 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 p.left,p.top,p.area.cols,p.area.rows,p.cells,p.oreAppearance,p.visibility,terrainOriginX,terrainOriginY,u,width,height)
             try {
                 terrainSprites?.let { painter ->
+                    val receipt=ownerEditObserver?.takeIf { it.wantsNativeFrame() }
                     painter.draw(c,terrainCells,p.area.cols,p.area.rows,p.left,p.top,
-                        terrainOriginX,terrainOriginY,u,visibility=p.visibility)
-                    scene.recordTerrainDraw(painter.visibleGpuChunkDraws,painter.gpuChunkDraws,
+                        terrainOriginX,terrainOriginY,u,visibility=p.visibility,ownerTarget=receipt?.targetForNextDraw())
+                    val nativeDraw=scene.recordTerrainDraw(painter.visibleGpuChunkDraws,painter.gpuChunkDraws,
                         painter.bitmapDraws,painter.frameCacheHits)
+                    if(nativeDraw) receipt?.acceptNativeFrame(p.clockTicks,p.moss,p.left,p.top,p.area.cols,
+                        p.area.rows,p.cells,painter.renderedOwnerTarget)
                 }
             } finally { scene.endDraw() }
         }

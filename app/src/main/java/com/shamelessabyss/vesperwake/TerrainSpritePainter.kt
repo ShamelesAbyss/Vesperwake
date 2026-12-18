@@ -47,6 +47,7 @@ internal class TerrainSpritePainter(private val atlas:SpriteAtlas,
     var bitmapDraws:Int=0; private set
     var gpuChunkDraws:Int=0; private set
     var visibleGpuChunkDraws:Int=0; private set
+    var renderedOwnerTarget:EidolithOwnerEditObserver.Edit?=null; private set
     var bitmapBuilds:Int=0; private set
     var frameCacheHits:Int=0; private set
     var frameCacheMisses:Int=0; private set
@@ -64,13 +65,14 @@ internal class TerrainSpritePainter(private val atlas:SpriteAtlas,
      */
     fun draw(c:Canvas,cells:IntArray,cols:Int,rows:Int,left:Int,top:Int,
         originX:Float,originY:Float,unit:Float,worldKey:Long=0L,
-        visibility:PrismaVisibilityMask?=null) {
+        visibility:PrismaVisibilityMask?=null,ownerTarget:EidolithOwnerEditObserver.Edit?=null) {
         check(!closed)
         require(cols in 1..128 && rows in 1..128 && cells.size==cols*rows)
         require(visibility==null || visibility.size==cells.size)
         require(unit.isFinite() && unit>0f && originX.isFinite() && originY.isFinite())
         require(left.toLong()+cols-1<=Int.MAX_VALUE && top.toLong()+rows-1<=Int.MAX_VALUE)
         if(world!=worldKey) { chunks.clear(); world=worldKey }
+        renderedOwnerTarget=null
         bitmapDraws=0; gpuChunkDraws=0; visibleGpuChunkDraws=0; bitmapBuilds=0; frameCacheHits=0; frameCacheMisses=0
         directChunkDraws=0; directTileDraws=0
         val firstX=Math.floorDiv(left,PrismaAtlas.CHUNK_TILES)
@@ -106,7 +108,15 @@ internal class TerrainSpritePainter(private val atlas:SpriteAtlas,
                     setDestination(originX,originY,x,y,unit)
                     c.drawBitmap(ready,source,destination,paint)
                     gpuChunkDraws++
-                    if(visibleClip!=null && Rect.intersects(visibleClip,destination)) visibleGpuChunkDraws++
+                    if(visibleClip!=null && Rect.intersects(visibleClip,destination)) {
+                        visibleGpuChunkDraws++
+                        if(ownerTarget!=null && EidolithNativeTargetWitness.matches(ownerTarget.x,ownerTarget.y,
+                            cx,cy,PrismaAtlas.CHUNK_TILES,scratch,visibleClip.left,visibleClip.top,
+                            visibleClip.right,visibleClip.bottom,destination.left,destination.top,
+                            destination.right,destination.bottom)) {
+                            renderedOwnerTarget=ownerTarget
+                        }
+                    }
                     continue
                 }
                 var chunk=chunks[key]

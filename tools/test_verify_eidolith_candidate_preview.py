@@ -14,6 +14,7 @@ import verify_eidolith_candidate_preview as v
 NAMESPACE = "http://schemas.android.com/apk/res/android:"
 MANIFEST = f'''
     E: application
+      A: {NAMESPACE}allowBackup(0x01010280)=false
       E: activity
         A: {NAMESPACE}name(0x01010003)="{v.PKG}.AwakeningActivity" (Raw: "{v.PKG}.AwakeningActivity")
         A: {NAMESPACE}exported(0x01010010)=true
@@ -54,6 +55,46 @@ class Preview(unittest.TestCase):
     def test_duplicate_component_is_rejected(self):
         with self.assertRaises(v.Rejected):
             v.manifest(MANIFEST + MANIFEST)
+
+    def test_implicit_activity_and_alias_do_not_pass(self):
+        for node in ('activity', 'activity-alias', 'service', 'receiver', 'provider'):
+            with self.subTest(node=node), self.assertRaises(v.Rejected):
+                v.manifest(MANIFEST + f'      E: {node}\n'
+                           f'        A: {NAMESPACE}name(0x01010003)="unapproved.Component"\n')
+
+    def test_expected_androidx_entries_are_guarded(self):
+        android_x = f'''
+      E: provider
+        A: {NAMESPACE}name(0x01010003)="androidx.startup.InitializationProvider"
+        A: {NAMESPACE}exported(0x01010010)=false
+        A: {NAMESPACE}authorities(0x01010018)="{v.APP}.androidx-startup"
+      E: receiver
+        A: {NAMESPACE}name(0x01010003)="androidx.profileinstaller.ProfileInstallReceiver"
+        A: {NAMESPACE}exported(0x01010010)=true
+        A: {NAMESPACE}permission(0x01010006)="android.permission.DUMP"
+'''
+        v.manifest(MANIFEST + android_x)
+        with self.assertRaises(v.Rejected):
+            v.manifest(MANIFEST + android_x.replace("android.permission.DUMP", "android.permission.INTERNET"))
+        with self.assertRaises(v.Rejected):
+            v.manifest(MANIFEST + android_x.replace(v.APP + ".androidx-startup", "unapproved"))
+        with self.assertRaises(v.Rejected):
+            v.manifest(MANIFEST + android_x.replace("      E: receiver", "        E: grant-uri-permission\n      E: receiver"))
+
+        with self.assertRaises(v.Rejected):
+            v.manifest(MANIFEST + android_x.replace("      E: receiver",
+                       f"        A: {NAMESPACE}grantUriPermissions(0x0101001b)=true\n      E: receiver"))
+        with self.assertRaises(v.Rejected):
+            v.manifest(MANIFEST + android_x.replace("      E: receiver",
+                       "        E: meta-data\n        E: path-permission\n      E: receiver"))
+
+    def test_no_backup_and_vendor_no_test_only(self):
+        with self.assertRaises(v.Rejected):
+            v.manifest(MANIFEST.replace("allowBackup(0x01010280)=false", "allowBackup(0x01010280)=true"))
+        with self.assertRaises(v.Rejected):
+            v.manifest(MANIFEST.replace(f"      A: {NAMESPACE}allowBackup(0x01010280)=false\n", ""))
+        with self.assertRaises(v.Rejected):
+            v.manifest(MANIFEST + f"      A: {NAMESPACE}testOnly(0x01010272)=true\n")
 
     def test_native_and_film_contract(self):
         data = bytearray(120)

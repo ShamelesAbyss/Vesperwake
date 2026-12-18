@@ -32,25 +32,62 @@ def badging(output):
 
 
 def manifest(output):
-    need(not re.search(r"^\s*E: instrumentation\b|android:testOnly\(", output, re.M),
+    need(not re.search(r"^\s*E: instrumentation\b|(?:android:|http://schemas.android.com/apk/res/android:)testOnly\(", output, re.M),
          "test component/attribute in candidate")
-    activity = None
-    exports = {}
-    for line in output.splitlines():
-        if re.match(r"^\s*E: ", line):
-            activity = {} if re.match(r"^\s*E: activity\b", line) else None
-        elif activity is not None:
-            match = re.match(r'^\s*A: (?:android:|http://schemas.android.com/apk/res/android:)(name|exported)\([^)]*\)=(.+)$', line)
-            if match:
-                activity[match[1]] = match[2].split(" (Raw:", 1)[0].strip('"')
-                if {"name", "exported"} == activity.keys():
-                    need(activity["name"] not in exports, "duplicate activity")
-                    exports[activity["name"]] = activity["exported"]
-                    activity = None
-    need(set(exports) == {PKG + ".AwakeningActivity", PKG + ".MainActivity"}, "unexpected activities")
-    need(exports[PKG + ".AwakeningActivity"] in ("(type 0x12)0xffffffff", "true")
-         and exports[PKG + ".MainActivity"] in ("(type 0x12)0x0", "false"),
-         "incorrect activity export boundaries")
+    lines = output.splitlines()
+    node = re.compile(r"^(\s*)E: ([\w-]+)(?:\s|$)")
+    attr = re.compile(r'^\s*A: (?:android:|http://schemas.android.com/apk/res/android:)'
+                      r'(name|exported|permission|authorities|allowBackup|grantUriPermissions)\([^)]*\)=(.+)$')
+    apps = [i for i, line in enumerate(lines) if (m := node.match(line)) and m[2] == "application"]
+    need(len(apps) == 1, "expected exactly one application")
+    start = apps[0]
+    app_indent = len(lines[start]) - len(lines[start].lstrip())
+    backup = []
+    for line in lines[start + 1:]:
+        if node.match(line):
+            break
+        a = attr.match(line)
+        if a and a[1] == "allowBackup":
+            backup.append(a[2])
+    need(backup in (["false"], ["(type 0x12)0x0"]), "candidate must explicitly disable Android backups")
+    expected = {
+        ("activity", PKG + ".AwakeningActivity"): (True, None, None),
+        ("activity", PKG + ".MainActivity"): (False, None, None),
+        ("receiver", "androidx.profileinstaller.ProfileInstallReceiver"):
+            (True, "android.permission.DUMP", None),
+        ("provider", "androidx.startup.InitializationProvider"):
+            (False, None, APP + ".androidx-startup"),
+    }
+    actual = set()
+    component_types = {"activity", "activity-alias", "service", "receiver", "provider"}
+    for i in range(start + 1, len(lines)):
+        if lines[i].strip() and len(lines[i]) - len(lines[i].lstrip()) <= app_indent:
+            break
+        m = node.match(lines[i])
+        if not m or m[2] not in component_types:
+            continue
+        depth = len(m[1])
+        values = {}
+        for line in lines[i+1:]:
+            if line.strip() and len(line) - len(line.lstrip()) <= depth:
+                break
+            need(not re.match(r"^\s*E: (?:grant-uri-permission|path-permission)\b", line),
+                 "unapproved provider URI permission")
+            a = attr.match(line) if len(line) - len(line.lstrip()) == depth + 2 else None
+            if a:
+                need(a[1] not in values, "duplicate component attribute")
+                values[a[1]] = a[2].split(" (Raw:", 1)[0].strip('"')
+        key = (m[2], values.get("name"))
+        need(key in expected and key not in actual, f"unexpected or duplicate manifest component: {key}")
+        export, permission, authority = expected[key]
+        need(values.get("exported") in (("true", "(type 0x12)0xffffffff") if export
+                                       else ("false", "(type 0x12)0x0")) and
+             values.get("permission") == permission and values.get("authorities") == authority and
+             values.get("grantUriPermissions") in (None, "false", "(type 0x12)0x0"),
+             f"invalid export, permission or authority: {key}")
+        actual.add(key)
+    need(all(("activity", PKG + "." + name) in actual for name in ("AwakeningActivity", "MainActivity")),
+         "normal launcher or internal gameplay activity missing")
 
 
 def apk_payload(apk, abi):

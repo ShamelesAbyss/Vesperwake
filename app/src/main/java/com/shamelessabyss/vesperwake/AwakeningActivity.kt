@@ -45,6 +45,7 @@ import kotlin.math.roundToInt
 class AwakeningActivity : Activity() {
     private lateinit var root: FrameLayout
     private var intro: OpeningPlayback? = null
+    private val ownerPreview by lazy(LazyThreadSafetyMode.NONE) { EidolithCandidateProvider.ownerPreview(this) }
     private var active = false
     private var entering = false
     private var menuNotice: String? = null
@@ -112,6 +113,7 @@ class AwakeningActivity : Activity() {
 
     override fun onPause() {
         active = false
+        ownerPreview?.stop()
         intro?.suspendPlayback()
         if (!entering) SpriteAtlasWarmup.discardUnclaimed()
         super.onPause()
@@ -138,10 +140,12 @@ class AwakeningActivity : Activity() {
 
     @Deprecated("This intercepts Back only while the film is playing; the remaining behavior is Android's.")
     override fun onBackPressed() {
+        if(ownerPreview?.stop()==true) return
         if (intro != null) showMenu() else @Suppress("DEPRECATION") super.onBackPressed()
     }
 
     override fun onDestroy() {
+        ownerPreview?.stop()
         intro?.close()
         intro = null
         expeditions?.close()
@@ -267,6 +271,7 @@ class AwakeningActivity : Activity() {
             }
         }
         panel.addView(autoplay, LinearLayout.LayoutParams(-2, -2))
+        ownerPreview?.addAffordance(panel,root,scroll) { active && !entering && intro==null }
         menuNotice?.let { message ->
             panel.addView(TextView(this).apply {
                 text = message

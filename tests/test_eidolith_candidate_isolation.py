@@ -31,12 +31,33 @@ class CandidateIsolation(unittest.TestCase):
         self.assertIn('EidolithFieldChunkBinding?=null', stock)
         field = source("app/src/main/" + PACKAGE_PATH + "MainActivity.kt")
         self.assertIn('slotDirectory=SlotDirectory(filesDir.toPath())', field)
-        self.assertIn('private val store = AtomicFile(File(context.filesDir, slot.basename))', field)
+        self.assertIn('private val store = if(ownerSyntheticField==null) AtomicFile(File(context.filesDir,slot.basename)) else null', field)
+        self.assertIn('private var allowSave = ownerSyntheticField==null', field)
+        load = field.split("private fun load():Sandbox?", 1)[1].split("private fun save()", 1)[0]
+        self.assertLess(load.index("return it.claimWorld()"), load.index("requireNotNull(slotDirectory).open(slot)"))
+        save = field.split("private fun save()", 1)[1].split("private fun pulse()", 1)[0]
+        self.assertLess(save.index("if (!allowSave) return"), save.index("output.startWrite()"))
+        self.assertLess(save.index("val output=store ?: return"), save.index("output.startWrite()"))
         restore = field.split("private fun openSaveImport()", 1)[1].split("private fun inspectSaveImport", 1)[0]
         self.assertTrue(restore.index("if(EidolithCandidateProvider.active(packageName))") <
                         restore.index("startActivityForResult"))
         self.assertIn("EidolithCandidateProvider.bind(context,slot)", field)
         self.assertIn("c.isHardwareAccelerated && active && viewportPlaying && hasWindowFocus()", field)
+
+    def test_normal_menu_trial_is_candidate_only_without_backing_store(self):
+        stock = source("app/src/eidolithStock/" + PACKAGE_PATH + "EidolithCandidateProvider.kt")
+        self.assertIn("EidolithOwnerPreviewEntry?=null", stock)
+        on_title = source("app/src/main/" + PACKAGE_PATH + "AwakeningActivity.kt")
+        self.assertIn("EidolithCandidateProvider.ownerPreview(this)", on_title)
+        self.assertIn("ownerPreview?.stop()", on_title)
+        field = source("app/src/main/" + PACKAGE_PATH + "MainActivity.kt")
+        transient = field.split("internal fun newTransientOwnerPreviewField", 1)[1].split("private class Field", 1)[0]
+        self.assertIn("EidolithCandidateProvider.active(context.packageName) && transient.isLive()", transient)
+        self.assertIn("Field(context,slot,null,", transient)
+        self.assertIn("ownerSyntheticField=transient", transient)
+        provider = source("app/src/eidolithProductionCandidate/" + PACKAGE_PATH + "EidolithCandidateProvider.kt")
+        self.assertIn('BuildConfig.DEBUG && packageName==PACKAGE', provider)
+        self.assertIn('com.shamelessabyss.vesperwake.preview.eidolithcandidate', provider)
 
     def test_candidate_native_target_does_not_link_lab_or_reuse_hardware_images(self):
         cmake = source("app/src/main/cpp/CMakeLists.txt")

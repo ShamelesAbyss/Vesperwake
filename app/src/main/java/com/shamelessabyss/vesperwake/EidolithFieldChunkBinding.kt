@@ -103,11 +103,13 @@ internal class EidolithFieldChunkBinding(
         drawing=owner
     }
 
-    fun recordTerrainDraw(visibleGpu:Int,gpu:Int,canvasBatches:Int,canvasWarmHits:Int) {
-        if(drawing==null) return
-        try { endpoint.terrainDrawn(visibleGpu,gpu,canvasBatches,canvasWarmHits) }
-        catch(failure:RuntimeException) { failClosed(failure) }
-        catch(failure:LinkageError) { failClosed(failure) }
+    fun recordTerrainDraw(visibleGpu:Int,gpu:Int,canvasBatches:Int,canvasWarmHits:Int):Boolean {
+        if(drawing==null) return false
+        return try {
+            endpoint.terrainDrawn(visibleGpu,gpu,canvasBatches,canvasWarmHits)
+            visibleGpu>0 && gpu>=visibleGpu
+        } catch(failure:RuntimeException) { failClosed(failure); false }
+        catch(failure:LinkageError) { failClosed(failure); false }
     }
     fun diagnostics()=endpoint.diagnostics()
     fun endDraw() { drawing=null }
