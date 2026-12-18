@@ -2,10 +2,12 @@
     <application>
         <activity
             android:name="com.shamelessabyss.vesperwake.eidolith.EidolithStrataFixtureActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|uiMode|keyboardHidden"
             android:exported="false"
             android:hardwareAccelerated="true" />
         <activity
             android:name="com.shamelessabyss.vesperwake.eidolith.EidolithWideViewportActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|uiMode|keyboardHidden"
             android:exported="false"
             android:hardwareAccelerated="true" />
     </application>

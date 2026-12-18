@@ -36,6 +36,11 @@ class EidolithStrataFixtureSmoke : Instrumentation() {
             finish(if (result.isSuccess) Activity.RESULT_OK else Activity.RESULT_CANCELED, reply)
             return
         }
+        var phase = "shader"
+        fun enterPhase(name: String) {
+            phase = name
+            sendStatus(1, Bundle().apply { putString("stage", "eidolith-strata-$name") })
+        }
         var activity: EidolithStrataFixtureActivity? = null
         val code = try {
             val shader = targetContext.assets.open("eidolith_strata.spv").use { stream ->
@@ -50,6 +55,7 @@ class EidolithStrataFixtureSmoke : Instrumentation() {
                 check(count in 20..65_536 && count % 4 == 0)
                 storage.copyOf(count)
             }
+            enterPhase("persistent")
             val fixture = startActivitySync(Intent(targetContext, EidolithStrataFixtureActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as EidolithStrataFixtureActivity
             activity = fixture
@@ -90,12 +96,17 @@ class EidolithStrataFixtureSmoke : Instrumentation() {
             check(observed.map { it.pane to it.step } == listOf(0 to 0) + (0..4).map { 1 to it })
             runOnMainSync { fixture.finish() }
             activity = null
+            enterPhase("retirement")
             EidolithStrataRetirement.verify(this, shader) { index, step, surface ->
                 render(index, step, surface, shader)
             }
+            enterPhase("seeded")
             val seededReport = EidolithSeededStrataReplay.verify(this, shader)
+            enterPhase("no-readback")
             val noReadbackReport = EidolithStrataNoReadback.verify(this, shader)
+            enterPhase("wide")
             val wideReport = EidolithWideViewportReplay.verify(this)
+            enterPhase("canvas")
             runOnMainSync { verifyCaveFossilCanvas(); verifySkylineRidgeCanvas() }
             val transactionNanos = observed.joinToString(",") { it.verificationTransactionNanos.toString() }
             reply.putString("stream", "\nEIDOLITH_ANDROID_RUST_STRATA_TEXTURE_PASS: " +
@@ -107,7 +118,7 @@ class EidolithStrataFixtureSmoke : Instrumentation() {
                 "$seededReport\n$noReadbackReport\n$wideReport\nEIDOLITH_ANDROID_FOSSIL_CANVAS_PASS\nEIDOLITH_ANDROID_SKYLINE_CANVAS_PASS\n")
             Activity.RESULT_OK
         } catch (failure: Throwable) {
-            reply.putString("stream", "\nEIDOLITH_ANDROID_RUST_STRATA_TEXTURE_FAIL: ${failure.stackTraceToString()}\n")
+            reply.putString("stream", "\nEIDOLITH_ANDROID_RUST_STRATA_TEXTURE_FAIL: phase=$phase; ${failure.stackTraceToString()}\n")
             Activity.RESULT_CANCELED
         } finally {
             activity?.let { fixture -> runOnMainSync { fixture.finish() } }

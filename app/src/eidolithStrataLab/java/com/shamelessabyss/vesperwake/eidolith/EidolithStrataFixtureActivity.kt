@@ -24,6 +24,7 @@ class EidolithStrataFixtureActivity : Activity() {
     private lateinit var panes: List<Pane>
     private var render: ((Int, Int, Surface) -> ByteArray?)? = null
     private var observationOnly = false
+    private var observationFrameCount = 5
     private var close: ((Int) -> Unit)? = null
     private var done: ((Result<List<Observation>>) -> Unit)? = null
     private var closed = false
@@ -38,7 +39,8 @@ class EidolithStrataFixtureActivity : Activity() {
         })
     }
 
-    data class Observation(val pane: Int, val step: Int, val verificationTransactionNanos: Long)
+    data class Observation(val pane: Int, val step: Int, val verificationTransactionNanos: Long,
+                           val textureUpdatedNanos: Long? = null)
 
     /** Call once on main; renderer runs serially off main, reply runs on main. */
     fun begin(draw: (Int, Int, Surface) -> ByteArray, dispose: (Int) -> Unit,
@@ -46,9 +48,15 @@ class EidolithStrataFixtureActivity : Activity() {
         beginInternal(draw, dispose, completed)
 
     fun beginObservationOnly(draw: (Int, Int, Surface) -> Unit, dispose: (Int) -> Unit,
-                             completed: (Result<List<Observation>>) -> Unit) {
+                             completed: (Result<List<Observation>>) -> Unit) =
+        beginObservationSeries(5, draw, dispose, completed)
+
+    fun beginObservationSeries(count: Int, draw: (Int, Int, Surface) -> Unit,
+                               dispose: (Int) -> Unit, completed: (Result<List<Observation>>) -> Unit) {
         check(render == null)
+        require(count in 1..64)
         observationOnly = true
+        observationFrameCount = count
         // This is a visible disposable test window, not a background producer.
         panes[1].view.keepScreenOn = true
         beginInternal({ pane, step, surface -> draw(pane, step, surface); null }, dispose, completed)
@@ -90,6 +98,14 @@ class EidolithStrataFixtureActivity : Activity() {
         return panes[1].describe()
     }
 
+    /** Retire without accepting any further callbacks; used by the bounded lab trace. */
+    fun abortObservationSeries(): List<Observation> {
+        check(Looper.myLooper() === Looper.getMainLooper() && observationOnly)
+        val accepted = panes[1].observations.toList()
+        finishFixture(Result.failure(IllegalStateException("Observation series aborted")))
+        return accepted
+    }
+
     override fun onDestroy() {
         closed = true
         panes.forEach { it.retire() }
@@ -108,7 +124,7 @@ class EidolithStrataFixtureActivity : Activity() {
     private inner class Pane(private val index: Int) : TextureView.SurfaceTextureListener {
         val view = TextureView(this@EidolithStrataFixtureActivity).apply { surfaceTextureListener = this@Pane }
         val observations = mutableListOf<Observation>()
-        private val frameCount = if (index == 0) 1 else 5
+        private val frameCount get() = if (index == 0) 1 else if (observationOnly) observationFrameCount else 5
         private var lease: Lease? = null
         private var updates = 0
         private var submissionEpoch = 0
@@ -118,6 +134,7 @@ class EidolithStrataFixtureActivity : Activity() {
         private var previousTextureTimestamp = 0L
         private var lastCallbackTimestamp = 0L
         private var freshBufferEpoch = -1
+        private var freshBufferObservedAt = 0L
         private var redrawGeneration = 0
         private var redrawRequests = 0
 
@@ -171,6 +188,7 @@ class EidolithStrataFixtureActivity : Activity() {
             submissionEpoch = updates
             previousTextureTimestamp = if (observationOnly) texture.timestamp else 0L
             freshBufferEpoch = -1
+            freshBufferObservedAt = 0L
             ++redrawGeneration
             startedAt = SystemClock.elapsedRealtimeNanos()
             worker.execute {
@@ -232,7 +250,8 @@ class EidolithStrataFixtureActivity : Activity() {
 
         private fun acceptObservation() {
             ++redrawGeneration
-            observations += Observation(index, observations.size, SystemClock.elapsedRealtimeNanos() - startedAt)
+            observations += Observation(index, observations.size, SystemClock.elapsedRealtimeNanos() - startedAt,
+                if (observationOnly) freshBufferObservedAt else null)
             pixels = null
             renderReady = false
             if (complete()) {
@@ -254,7 +273,10 @@ class EidolithStrataFixtureActivity : Activity() {
                 if (active != null && !active.retiring && (active.drawing || renderReady) &&
                     updates > submissionEpoch && lastCallbackTimestamp != 0L &&
                     lastCallbackTimestamp != previousTextureTimestamp) {
-                    freshBufferEpoch = updates
+                    if (freshBufferEpoch <= submissionEpoch) {
+                        freshBufferEpoch = updates
+                        freshBufferObservedAt = SystemClock.elapsedRealtimeNanos()
+                    }
                 }
             }
             sample()

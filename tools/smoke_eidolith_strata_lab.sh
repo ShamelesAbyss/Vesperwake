@@ -3,6 +3,7 @@ set -euo pipefail
 serial=$(adb -e get-serialno | tr -d '\r')
 [[ "$serial" =~ ^emulator-[0-9]+$ ]]
 [[ $(adb -s "$serial" shell getprop ro.kernel.qemu | tr -d '\r') == 1 || $(adb -s "$serial" shell getprop ro.boot.qemu | tr -d '\r') == 1 ]]
+trap 'timeout 8s adb -s "$serial" logcat -d -v threadtime -s ActivityTaskManager ActivityThread WindowManager ViewRootImpl > evidence/android-strata-lifecycle.txt 2>&1 || true' EXIT
 adb -s "$serial" install app/build/outputs/apk/debug/app-debug.apk | grep -Fx Success
 adb -s "$serial" install app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk | grep -Fx Success
 timeout 180s adb -s "$serial" shell am instrument -w -r \
