@@ -1,0 +1,98 @@
+name: EIDOLITH WSI Present-Fence QA
+on:
+  push:
+    branches: ['engine/eidolith-wsi-retirement-qa']
+permissions:
+  contents: read
+jobs:
+  fenced-strata:
+    if: github.repository == 'ShamelesAbyss/Vesperwake' && github.ref == 'refs/heads/engine/eidolith-wsi-retirement-qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    env:
+      VESPER_DISPOSABLE_EMULATOR: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verify exact parent and added paths
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = '0fd6c9904a453f86a8698347c99adc9f2d367c90'
+          test "$(git rev-list --parents -n1 HEAD | wc -w)" -eq 2
+          git diff --name-only HEAD^ HEAD > "$RUNNER_TEMP/paths-actual"
+          cat > "$RUNNER_TEMP/paths-expected" <<'FILES'
+          .github/workflows/eidolith-wsi-retirement-qa.yml
+          app/build.gradle.kts
+          app/src/eidolithStrataLabTest/java/com/shamelessabyss/vesperwake/eidolith/EidolithStrataFixtureSmoke.kt
+          app/src/eidolithStrataLabTest/java/com/shamelessabyss/vesperwake/eidolith/EidolithStrataPresentFenceLab.kt
+          app/src/main/cpp/CMakeLists.txt
+          app/src/main/cpp/eidolith_wsi_retirement_lab.hpp
+          app/src/main/cpp/wsi_preview.cpp
+          docs/EIDOLITH_WSI_RETIREMENT_EXPERIMENT.md
+          docs/EIDOLITH_WSI_RETIREMENT_LAB.md
+          engine/eidolith-experiments/wsi_retirement.hpp
+          tests/eidolith_wsi_retirement_lab_owner_test.cpp
+          tests/eidolith_wsi_retirement_test.cpp
+          tools/boot_eidolith_wsi_retirement_qa.sh
+          tools/smoke_eidolith_wsi_retirement_qa.sh
+          FILES
+          diff -u "$RUNNER_TEMP/paths-expected" "$RUNNER_TEMP/paths-actual"
+          bash -n tools/{boot,smoke}_eidolith_wsi_retirement_qa.sh
+      - name: Run strict host extension, fence and owner tests
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libvulkan-dev
+          for test in eidolith_wsi_retirement_test eidolith_wsi_retirement_lab_owner_test; do
+            c++ -std=c++17 -Wall -Wextra -Werror -pedantic -pthread -O2 -fsanitize=undefined -fno-sanitize-recover=undefined \
+              "tests/$test.cpp" -o "$RUNNER_TEMP/$test"
+            "$RUNNER_TEMP/$test"
+          done
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c
+        with:
+          gradle-version: '8.11.1'
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+      - run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+      - run: python3 -B -m unittest discover -s tests -p test_eidolith_home_focus.py
+      - name: Cross-build the isolated fenced Strata debug APK and test
+        run: |
+          set -euo pipefail
+          mkdir -p evidence "$RUNNER_TEMP/eidolith-archives/x86_64"
+          rustup toolchain install 1.100.1 --profile minimal --target x86_64-linux-android
+          bin="$ANDROID_HOME/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          export CARGO_TARGET_X86_64_LINUX_ANDROID_LINKER="$bin/x86_64-linux-android26-clang"
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/eidolith-target"
+          cargo +1.100.1 build --offline --locked --release --target x86_64-linux-android --manifest-path engine/eidolith-ffi/Cargo.toml
+          cp "$CARGO_TARGET_DIR/x86_64-linux-android/release/libeidolith_ffi.a" "$RUNNER_TEMP/eidolith-archives/x86_64/"
+          gradle --no-daemon -PvesperEidolithJniLab=true -PvesperEidolithStrataLab=true -PvesperEidolithRetirementLab=true \
+            -PvesperEidolithJniAbi=x86_64 "-PvesperEidolithJniArchives=$RUNNER_TEMP/eidolith-archives" :app:assembleDebug :app:assembleDebugAndroidTest
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          test=app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          aapt="$ANDROID_HOME/build-tools/35.0.0/aapt"
+          "$aapt" dump badging "$apk" > evidence/lab-badging.txt
+          "$aapt" dump badging "$test" > evidence/test-badging.txt
+          grep -F "package: name='com.shamelessabyss.vesperwake.eidolithstratalab'" evidence/lab-badging.txt
+          grep -F "package: name='com.shamelessabyss.vesperwake.eidolithstratalab.test'" evidence/test-badging.txt
+          unzip -p "$apk" lib/x86_64/libvesper_wsi.so > "$RUNNER_TEMP/fenced-wsi.so"
+          "$bin/llvm-nm" --dynamic "$RUNNER_TEMP/fenced-wsi.so" > evidence/wsi-symbols.txt
+          grep -Eq ' T Java_com_shamelessabyss_vesperwake_eidolith_EidolithStrataPresentFenceLab_nativeBegin$' evidence/wsi-symbols.txt
+          grep -Eq ' T Java_com_shamelessabyss_vesperwake_eidolith_EidolithStrataPresentFenceLab_nativePollClose$' evidence/wsi-symbols.txt
+          sha256sum "$apk" "$test" > evidence/debug-apks.sha256
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Boot one disposable AVD without input and classify the present-fence check
+        run: bash tools/boot_eidolith_wsi_retirement_qa.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: eidolith-wsi-retirement-qa-evidence
+          path: evidence/
+          if-no-files-found: warn
+          retention-days: 7

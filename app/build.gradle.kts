@@ -7,6 +7,8 @@ val eidolithLab = providers.gradleProperty("vesperEidolithJniLab").map(String::t
 val strataLab = providers.gradleProperty("vesperEidolithStrataLab").map(String::toBoolean).orElse(false).get()
 val ahbWitness = providers.gradleProperty("vesperEidolithAhbWitness").map(String::toBoolean).orElse(false).get()
 val fieldTerrain = providers.gradleProperty("vesperEidolithFieldTerrain").map(String::toBoolean).orElse(false).get()
+val retirementLab = providers.gradleProperty("vesperEidolithRetirementLab").map(String::toBoolean).orElse(false).get()
+require(!retirementLab || (strataLab && !ahbWitness && !fieldTerrain)) { "Retirement proof requires ordinary isolated Strata debug" }
 require(!fieldTerrain || (strataLab && !ahbWitness)) { "Field terrain requires Strata debug and excludes the standalone AHB witness" }
 require(!ahbWitness || strataLab) { "The buffer witness may only be enabled in the isolated Strata debug lab" }
 require(!strataLab || eidolithLab) { "The combined Strata fixture requires the isolated JNI lab" }
@@ -74,6 +76,7 @@ android {
                     arguments += listOf("-DVESPER_PROBE=${if(enableVulkanProbe) "ON" else "OFF"}",
                         "-DVESPER_WSI=${if(enableWsi || strataLab) "ON" else "OFF"}",
                         "-DVESPER_EIDOLITH_JNI_LAB=${if(eidolithLab) "ON" else "OFF"}",
+                        "-DVESPER_EIDOLITH_RETIREMENT_LAB=${if(retirementLab) "ON" else "OFF"}",
                         "-DVESPER_EIDOLITH_WIDE_PROOF=${if(strataLab) "ON" else "OFF"}",
                         "-DVESPER_EIDOLITH_AHB_WITNESS=${if(ahbWitness) "ON" else "OFF"}",
                         "-DVESPER_EIDOLITH_FIELD_TERRAIN=${if(fieldTerrain) "ON" else "OFF"}")

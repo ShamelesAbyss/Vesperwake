@@ -14,6 +14,11 @@
 #include <memory>
 #include <stdexcept>
 #include "eidolith_wsi_frame_gate.hpp"
+#if defined(VESPER_EIDOLITH_RETIREMENT_LAB) && VESPER_EIDOLITH_RETIREMENT_LAB
+#include "wsi_retirement.hpp"
+#include <atomic>
+#include <optional>
+#endif
 
 #if defined(VESPER_EIDOLITH_AHB_WITNESS) && VESPER_EIDOLITH_AHB_WITNESS
 #include <android/hardware_buffer_jni.h>
@@ -55,14 +60,28 @@ struct Preview {
     bool hasAtlas{};
     bool acquirePending{}, submitted{};
     Atlas atlas;
+#if defined(VESPER_EIDOLITH_RETIREMENT_LAB) && VESPER_EIDOLITH_RETIREMENT_LAB
+    bool explicitlyFenced{}, imageOwed{}, presentArmed{}, presentationAccounted{}, retirementProven{};
+    VkFence presentDone{};
+#endif
 #if defined(VESPER_EIDOLITH_WSI_IDENTITY) && VESPER_EIDOLITH_WSI_IDENTITY
     eidolith::strata::identity::Token timingIdentity{};
 #endif
     ~Preview() {
         // Worker-only. An external WSI acquire is not covered by vkDeviceWaitIdle.
         if (device) {
-            if (acquirePending) (void)vkWaitForFences(device, 1, &acquire, VK_TRUE, UINT64_MAX);
-            if (submitted) (void)vkDeviceWaitIdle(device);
+#if defined(VESPER_EIDOLITH_RETIREMENT_LAB) && VESPER_EIDOLITH_RETIREMENT_LAB
+            if (explicitlyFenced) {
+                // Defensive leak if an early unwinder drops the owner unexpectedly.
+                // The process-wide admission slot must stay held in this case.
+                if ((acquirePending || imageOwed || submitted || presentArmed) && !retirementProven) return;
+                if (presentDone) vkDestroyFence(device,presentDone,nullptr);
+            } else
+#endif
+            {
+                if (acquirePending) (void)vkWaitForFences(device, 1, &acquire, VK_TRUE, UINT64_MAX);
+                if (submitted) (void)vkDeviceWaitIdle(device);
+            }
             atlas.release(device);
             for (auto sem : handoff) if (sem) vkDestroySemaphore(device, sem, nullptr);
             if (acquire) vkDestroyFence(device, acquire, nullptr);
@@ -125,9 +144,20 @@ const char* initialize(Preview& p,const std::vector<uint32_t>* program, bool com
         app.apiVersion = VK_API_VERSION_1_1;
     }
 #endif
-    const char* extensions[] = { VK_KHR_SURFACE_EXTENSION_NAME, VK_KHR_ANDROID_SURFACE_EXTENSION_NAME };
+    std::array<const char*,5> extensions={VK_KHR_SURFACE_EXTENSION_NAME,VK_KHR_ANDROID_SURFACE_EXTENSION_NAME};
+    uint32_t instanceExtensionCount=2;
+#if defined(VESPER_EIDOLITH_RETIREMENT_LAB) && VESPER_EIDOLITH_RETIREMENT_LAB
+    namespace retire=eidolith::experimental::wsi;
+    if(p.explicitlyFenced) {
+        const auto supported=retire::instance_capability(vkEnumerateInstanceExtensionProperties);
+        if(supported!=retire::Capability::offered)
+            return supported==retire::Capability::absent ? "Unsupported: WSI present-fence instance extensions"
+                : "Unavailable: WSI present-fence instance probe";
+        for(const auto* extension:retire::instance_dependencies) extensions[instanceExtensionCount++]=extension;
+    }
+#endif
     VkInstanceCreateInfo inst{VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO};
-    inst.enabledExtensionCount = 2; inst.ppEnabledExtensionNames = extensions; inst.pApplicationInfo = &app;
+    inst.enabledExtensionCount=instanceExtensionCount; inst.ppEnabledExtensionNames=extensions.data(); inst.pApplicationInfo=&app;
     check(vkCreateInstance(&inst, nullptr, &p.instance), "Vulkan instance");
     VkAndroidSurfaceCreateInfoKHR surface{VK_STRUCTURE_TYPE_ANDROID_SURFACE_CREATE_INFO_KHR};
     surface.window = p.window;
@@ -234,6 +264,21 @@ const char* initialize(Preview& p,const std::vector<uint32_t>* program, bool com
     if (!androidWitnessAdmission.mayInitialize(requireAndroidBuffer))
         return "Unavailable: Vulkan lab unavailable before device creation";
 #endif
+#if defined(VESPER_EIDOLITH_RETIREMENT_LAB) && VESPER_EIDOLITH_RETIREMENT_LAB
+    VkPhysicalDeviceSwapchainMaintenance1FeaturesEXT maintenance{};
+    if(p.explicitlyFenced) {
+        const auto properties=reinterpret_cast<PFN_vkGetPhysicalDeviceFeatures2KHR>(
+            vkGetInstanceProcAddr(p.instance,"vkGetPhysicalDeviceFeatures2KHR"));
+        const auto supported=retire::device_capability(true,physical,vkEnumerateDeviceExtensionProperties,properties);
+        if(supported!=retire::Capability::offered)
+            return supported==retire::Capability::absent ? "Unsupported: WSI present-fence device feature"
+                : "Unavailable: WSI present-fence device probe";
+        maintenance=retire::enable_maintenance(supported);
+        init.enabledExtensionCount=static_cast<uint32_t>(retire::device_dependencies.size());
+        init.ppEnabledExtensionNames=retire::device_dependencies.data();
+        init.pNext=&maintenance;
+    }
+#endif
     check(vkCreateDevice(physical, &init, nullptr, &p.device), "Swapchain device");
     vkGetDeviceQueue(p.device, family, 0, &p.queue);
 
@@ -251,6 +296,10 @@ const char* initialize(Preview& p,const std::vector<uint32_t>* program, bool com
     VkFenceCreateInfo fence{VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
     check(vkCreateFence(p.device, &fence, nullptr, &p.acquire), "Acquire fence");
     check(vkCreateFence(p.device, &fence, nullptr, &p.rendered), "Completion fence");
+#if defined(VESPER_EIDOLITH_RETIREMENT_LAB) && VESPER_EIDOLITH_RETIREMENT_LAB
+    if(p.explicitlyFenced)
+        check(vkCreateFence(p.device,&fence,nullptr,&p.presentDone),"Independent present fence");
+#endif
     VkSemaphoreCreateInfo sem{VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
     // Rendering completion is not presentation completion. A new acquire of
     // this exact image is what makes its previous present-wait semaphore safe
@@ -301,9 +350,13 @@ const char* submitFrame(Preview& p,std::array<uint8_t,Atlas::bytes>* proof,
         case Acquire::acquired: break;
     }
     p.acquirePending = true;
+    bool boundedAcquire=timing!=nullptr;
+#if defined(VESPER_EIDOLITH_RETIREMENT_LAB) && VESPER_EIDOLITH_RETIREMENT_LAB
+    if(p.explicitlyFenced) { p.imageOwed=true; boundedAcquire=true; }
+#endif
     // No internal retries in diagnostics. If a fence times out, retire rather
     // than reuse the session. Retirement may still have to wait on the driver.
-    const auto ready = vkWaitForFences(p.device, 1, &p.acquire, VK_TRUE, timing ? fenceWaitNanos : UINT64_MAX);
+    const auto ready = vkWaitForFences(p.device, 1, &p.acquire, VK_TRUE, boundedAcquire ? fenceWaitNanos : UINT64_MAX);
     if (ready == VK_SUCCESS || ready == VK_ERROR_DEVICE_LOST) p.acquirePending = false;
     check(ready, "Acquire completion");
     if (timing) (*timing)[1] = steadyNanos();
@@ -337,7 +390,22 @@ const char* submitFrame(Preview& p,std::array<uint8_t,Atlas::bytes>* proof,
     VkPresentInfoKHR present{VK_STRUCTURE_TYPE_PRESENT_INFO_KHR};
     present.waitSemaphoreCount = 1; present.pWaitSemaphores = &p.handoff[index];
     present.swapchainCount = 1; present.pSwapchains = &p.swap; present.pImageIndices = &index;
+#if defined(VESPER_EIDOLITH_RETIREMENT_LAB) && VESPER_EIDOLITH_RETIREMENT_LAB
+    eidolith::experimental::wsi::PresentFenceChain presentFence(p.explicitlyFenced,p.presentDone);
+    if(p.explicitlyFenced) {
+        if(!presentFence.arm(present)) throw std::runtime_error("Cannot arm independent present fence");
+        p.presentArmed=true;
+    }
+#endif
     const auto result = vkQueuePresentKHR(q, &present);
+#if defined(VESPER_EIDOLITH_RETIREMENT_LAB) && VESPER_EIDOLITH_RETIREMENT_LAB
+    if(p.explicitlyFenced && (result==VK_SUCCESS || result==VK_SUBOPTIMAL_KHR)) {
+        p.imageOwed=false;
+        p.presentationAccounted=true;
+    }
+    // For this first route a failed/out-of-date/surface-lost present is
+    // quarantined even if the spec provides some queued wait operations.
+#endif
     if (timing) (*timing)[2] = steadyNanos();
     const auto admission=presented(acquired,result);
     if(admission==Present::fault) check(result,"Queue present");
@@ -346,7 +414,10 @@ const char* submitFrame(Preview& p,std::array<uint8_t,Atlas::bytes>* proof,
     if(admission==Present::replace_surface || ((proof || timing) && !publishEvidence(admission,renderFence)))
         return "Retry: present surface changed";
     if (timing) (*timing)[3] = steadyNanos();
-    check(vkResetFences(p.device, 1, &p.rendered), "Reset completion fence");
+#if defined(VESPER_EIDOLITH_RETIREMENT_LAB) && VESPER_EIDOLITH_RETIREMENT_LAB
+    if(!p.explicitlyFenced)
+#endif
+        check(vkResetFences(p.device, 1, &p.rendered), "Reset completion fence");
     if(p.hasAtlas && proof) {
         void* mapped=nullptr;
         check(vkMapMemory(p.device,p.atlas.readMemory,0,Atlas::bytes,0,&mapped),"Map actual Vulkan atlas");
@@ -569,6 +640,10 @@ Java_com_shamelessabyss_vesperwake_eidolith_EidolithStrataPresentation_nativeClo
     JNIEnv*,jclass) {
     strataSession.reset();
 }
+
+#if defined(VESPER_EIDOLITH_RETIREMENT_LAB) && VESPER_EIDOLITH_RETIREMENT_LAB
+#include "eidolith_wsi_retirement_lab.hpp"
+#endif
 
 #if defined(VESPER_EIDOLITH_WIDE_PROOF) && VESPER_EIDOLITH_WIDE_PROOF
 #include "eidolith_wide_viewport_wsi.hpp"

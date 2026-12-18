@@ -27,6 +27,7 @@ class EidolithStrataFixtureSmoke : Instrumentation() {
     private var terrainCopyRequested = false
     private var ahbRequested = false
     private var pacingRequested = false
+    private var retirementRequested=false
     private var noReadbackRequested = false
     private var fieldChunkBindingRequested = false
     private var fieldNativeTerrainRequested = false
@@ -37,6 +38,7 @@ class EidolithStrataFixtureSmoke : Instrumentation() {
         terrainCopyRequested = arguments?.getString("eidolithTerrainCopy") == "true"
         ahbRequested = arguments?.getString("eidolithAhbWitness") == "true"
         pacingRequested = arguments?.getString("eidolithPacing") == "true"
+        retirementRequested=arguments?.getString("eidolithRetirementLab")=="true"
         noReadbackRequested = arguments?.getString("eidolithNoReadback") == "true"
         fieldChunkBindingRequested = arguments?.getString("eidolithFieldChunkBinding") == "true"
         fieldNativeTerrainRequested = arguments?.getString("eidolithFieldNativeTerrain") == "true"
@@ -47,6 +49,18 @@ class EidolithStrataFixtureSmoke : Instrumentation() {
 
     override fun onStart() {
         val reply = Bundle()
+        if(retirementRequested) {
+            val result=runCatching {
+                check(!BuildConfig.EIDOLITH_FIELD_TERRAIN && !fieldChunkBindingRequested && !fieldNativeTerrainRequested &&
+                    !fieldFallbackRequested && !physicalFieldRequested && !pacingRequested &&
+                    !noReadbackRequested && !ahbRequested && !terrainCopyRequested)
+                EidolithStrataPresentFenceLab.verify(this)
+            }
+            reply.putString("stream",result.fold(onSuccess={ "\n$it\n" },
+                onFailure={ "\nEIDOLITH_WSI_RETIREMENT_LAB_FAIL: ${it.stackTraceToString()}\n" }))
+            finish(if(result.isSuccess) Activity.RESULT_OK else Activity.RESULT_CANCELED,reply)
+            return
+        }
         if((BuildConfig.EIDOLITH_FIELD_TERRAIN || physicalFieldRequested || fieldFallbackRequested) &&
             !fieldNativeTerrainRequested && !fieldFallbackRequested) {
             reply.putString("stream", "\nEIDOLITH_ISOLATED_FIELD_TERRAIN_FAIL: only the Field terrain scenario is enabled for this APK\n")
