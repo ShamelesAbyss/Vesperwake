@@ -29,3 +29,13 @@ After the ordinary gameplay PASS marker, collect only those cache files:
 Host test of the checker itself (fixtures here are synthetic, not live Android):
 
     cargo test --offline --locked --manifest-path engine/eidolith/Cargo.toml       --example viewport_live_canvas_check
+
+## Replaying captured edits in software Vulkan
+
+Run `bash tools/check_eidolith_live_gpu_replay.sh <disposable-capture-directory>`
+with the six raw preview-test capture members above. Use a disposable automated
+gameplay capture, not a player save. The script validates the capture, projects
+both phases through one shared fractional camera, compares the packed shader
+output against an independent Canvas-material reference, and checks rejection
+of a swapped oracle. This exercises the viewport shader in host software Vulkan
+only; it does not establish on-device gameplay rendering or performance.

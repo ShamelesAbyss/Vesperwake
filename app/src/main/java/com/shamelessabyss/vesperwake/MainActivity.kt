@@ -1352,6 +1352,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val edits = ArrayBlockingQueue<Edit>(24)
     private val campRequests=ArrayBlockingQueue<CampRequest>(4)
     private val stepLease=SwitchbackPreviewLease()
+    private val switchbackWorkerScope=::stepScope
     private val stepPainter=SwitchbackTargetPainter()
     private var lastStepCommit:SwitchbackCommit?=null // World lane; only reported by the debug observer.
     private var drawnStep:SwitchbackPreviewLease.Drawn?=null
@@ -2177,7 +2178,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     announceForAccessibility("Glassback warning. Dodge or take cover.")
             }
             if(g.clockTicks>=reactionUntil) reaction=EncounterEvent.NONE
-            val treatedStep=stepLease.pendingRequest()?.let { request ->
+            val treatedStep=stepLease.pollWorker(g.clockTicks,switchbackWorkerScope)?.let { request ->
                 if(commitSwitchback(g,request)) changed=true
                 true
             } ?:false

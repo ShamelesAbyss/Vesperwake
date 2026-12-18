@@ -6,6 +6,7 @@ import android.app.Instrumentation
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.PointF
 import android.graphics.Rect
 import android.os.Bundle
@@ -1070,6 +1071,7 @@ class GenesisSmoke : Instrumentation() {
         runOnMainSync { radius=minOf(53*firstField.resources.displayMetrics.density,
             firstField.width*.14f,(loc[1]-rect.top)*.17f) }
         check(radius>10 && y>rect.top+rect.height()*.60f)
+        verifyPrismaVerticalJump(firstField, proof, moveX, y, radius)
         TouchSession { uiAutomation.injectInputEvent(it,true) }.use { touch ->
             touch.down(5,aimX,y)
             val neutral=await("neutral aim contact") { it.tick>=initial.tick+12 }
@@ -1206,6 +1208,67 @@ class GenesisSmoke : Instrumentation() {
         capture("prisma-reopen.png"); checkpoint("prisma-settings-and-authoritative-save-reopen")
     }
     /** Real attached View callbacks; no physical focus, fold or device delivery is implied. */
+    /** Real vertical touch; no manual button and no horizontal or aim input. */
+    private fun verifyPrismaVerticalJump(field: View,
+        proof: java.util.concurrent.atomic.AtomicReference<DrawnPrisma>,
+        x: Float, y: Float, radius: Float,
+    ) {
+        val member = field.javaClass.getDeclaredField("hud").apply { isAccessible = true }
+        fun hudWitness(active: Boolean, up: Boolean): Boolean {
+            var matched = false
+            runOnMainSync {
+                check(field.isShown && field.isLaidOut && field.hasWindowFocus())
+                val hud = member.get(field) as MobileHud
+                val state = hud.intent
+                if (state.moveAxis != 0.0 || state.aimActive || state.aimStick != null ||
+                    (state.moveStick != null) != active ||
+                    (if (up) state.moveVerticalAxis >= -.6 else state.moveVerticalAxis != 0.0)) return@runOnMainSync
+                val bitmap = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
+                try {
+                    val canvas = Canvas(bitmap)
+                    canvas.scale(64f / field.width, 64f / field.height)
+                    hud.draw(canvas, state)
+                    val pixels = IntArray(64 * 64)
+                    bitmap.getPixels(pixels, 0, 64, 0, 0, 64, 64)
+                    matched = pixels.any { (it ushr 24) != 0 } == active
+                } finally { bitmap.recycle() }
+            }
+            return matched
+        }
+        fun waitForHud(active: Boolean, up: Boolean) {
+            repeat(35) {
+                if (hudWitness(active, up)) return
+                SystemClock.sleep(24)
+            }
+            error("No HUD witness for vertical gesture: active=$active up=$up")
+        }
+        fun await(why: String, match: (DrawnPrisma) -> Boolean): DrawnPrisma {
+            repeat(100) {
+                proof.get()?.let { if (match(it)) return it }
+                SystemClock.sleep(24)
+            }
+            error("No vertical touch world witness: $why; ${proof.get()}")
+        }
+        waitForHud(false, false)
+        val start = await("grounded start") { it.grounded }
+        val airborne = TouchSession { uiAutomation.injectInputEvent(it, true) }.use { touch ->
+            touch.down(3, x, y)
+            waitForHud(true, false)
+            touch.move(3 to (x to (y - radius * .95f)))
+            waitForHud(true, true)
+            val jumped = await("pure up jump") { it.tick > start.tick && !it.grounded && it.y < start.y - .15 }
+            check(jumped.x == start.x && jumped.terrainEpoch == start.terrainEpoch) {
+                "Pure up gesture moved horizontally or changed terrain: $start -> $jumped"
+            }
+            touch.up(3)
+            jumped
+        }
+        waitForHud(false, false) // Allows the normal release fade without accepting visible idle grips.
+        val landed = await("grounded after touch release") { it.tick > airborne.tick && it.grounded }
+        check(landed.x == start.x && landed.terrainEpoch == start.terrainEpoch)
+        checkpoint("prisma-pure-up-jump-and-no-idle-grip-pixels")
+    }
+
     private fun verifyPrismaTouchRoomCallbacks(field:View,profile:com.shamelessabyss.vesperwake.core.ControlProfile) {
         val owner=field.javaClass
         val dock=owner.getDeclaredField("dockTop").apply { isAccessible=true }

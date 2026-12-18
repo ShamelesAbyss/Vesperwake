@@ -17,7 +17,7 @@ fun checkSwitchbackPreviewLease() {
     for(diff in listOf(scope.copy(controls=9),scope.copy(mode=9),scope.copy(viewport=9),scope.copy(menu=9),moved))
         check(lease.take(diff,10,stamp)==SwitchbackPreviewLease.Use.Refused)
     val queued=(lease.take(scope,11,stamp) as SwitchbackPreviewLease.Use.Queued).request
-    check(lease.forPreview()==null && lease.pendingRequest()===queued)
+    check(lease.forPreview()==null && lease.pollWorker(11){ scope }===queued)
     check(lease.take(scope,11,stamp)==SwitchbackPreviewLease.Use.Refused)
     var committed=0
     fun place(footprint:SwitchbackPreviewLease.Footprint):Boolean {
@@ -58,9 +58,11 @@ fun checkSwitchbackPreviewLease() {
     check(!lease.blocksOrdinary(scope.aim))
     check(lease.commit(good,scope,74,{ target },::place)==SwitchbackPreviewLease.Result.STALE_OR_MOVED)
     check(committed==1)
-    fun admittedAtLimit(drawnTick:Long):SwitchbackPreviewLease.Request {
+    fun admittedAtLimit(drawnTick:Long,emptyPoll:Long?=null,pollScope:SwitchbackPreviewLease.Scope=scope):
+        SwitchbackPreviewLease.Request {
         val a=lease.arm()
         val frame=checkNotNull(lease.drawn(a,scope,drawnTick,target))
+        if(emptyPoll!=null) check(lease.pollWorker(emptyPoll){ pollScope }==null)
         return (lease.take(scope,drawnTick+SwitchbackPreviewLease.MAX_DRAW_AGE,frame)
             as SwitchbackPreviewLease.Use.Queued).request
     }
@@ -80,5 +82,39 @@ fun checkSwitchbackPreviewLease() {
     check(lease.commit(olderWorld,scope,123,{ error("world clock precedes admission") },::place)==
         SwitchbackPreviewLease.Result.STALE_OR_MOVED)
     check(committed==2)
+
+    // Exact emulator race: draw=1039, published UI admission=1043, worker
+    // already polled empty at 1044 before publishing, next real poll=1045.
+    val unpublished=admittedAtLimit(1039,1044)
+    check(lease.pollWorker(1045){ scope }===unpublished)
+    check(lease.commit(unpublished,scope,1045,{ target },::place)==SwitchbackPreviewLease.Result.BUILT)
+    val queuedFirst=admittedAtLimit(1100)
+    check(lease.pollWorker(1105){ scope }===queuedFirst)
+    check(lease.commit(queuedFirst,scope,1106,{ error("queued poll is not an empty witness") },::place)==
+        SwitchbackPreviewLease.Result.STALE_OR_MOVED)
+    val otherScope=admittedAtLimit(1200,1205,moved)
+    check(lease.commit(otherScope,scope,1206,{ error("other scope cannot witness a miss") },::place)==
+        SwitchbackPreviewLease.Result.STALE_OR_MOVED)
+    val delayed=admittedAtLimit(1300,1305)
+    check(lease.commit(delayed,scope,1307,{ error("unpublished poll cannot grant +3") },::place)==
+        SwitchbackPreviewLease.Result.STALE_OR_MOVED)
+    val targetChanged=admittedAtLimit(1400,1405)
+    check(lease.commit(targetChanged,scope,1406,{ other },::place)==SwitchbackPreviewLease.Result.STALE_OR_MOVED)
+    val changedScope=admittedAtLimit(1500,1505)
+    check(lease.commit(changedScope,scope.copy(controls=9),1506,{ error("controls changed") },::place)==
+        SwitchbackPreviewLease.Result.STALE_OR_MOVED)
+    val terrainChanged=admittedAtLimit(1600,1605)
+    check(lease.commit(terrainChanged,scope,1606,{ target },{ false })==SwitchbackPreviewLease.Result.REJECTED)
+    val retired=lease.arm()
+    check(lease.drawn(retired,scope,1700,target)!=null && lease.pollWorker(1705){ scope }==null)
+    val rearmed=admittedAtLimit(1700)
+    check(lease.commit(rearmed,scope,1706,{ error("prior arm witness") },::place)==
+        SwitchbackPreviewLease.Result.STALE_OR_MOVED)
+    val guard=lease.arm()
+    val stale=checkNotNull(lease.drawn(guard,scope,1800,target))
+    check(lease.pollWorker(1806){ scope }==null)
+    check(lease.take(scope,1805,stale)==SwitchbackPreviewLease.Use.Refused)
+    check(committed==3)
+
     println("SWITCHBACK_LEASE_PASS: exact visible footprint, scope and time fence; one Use, release-to-rearm; no stale or redirected commit")
 }
