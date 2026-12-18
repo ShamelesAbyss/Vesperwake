@@ -1029,7 +1029,8 @@ class GenesisSmoke : Instrumentation() {
         check(targetContext.getSharedPreferences("vesper_audio",Context.MODE_PRIVATE)
             .getBoolean("cues_enabled",true))
         launch(); button("Craft"); button("Guard"); button("Pause"); button("Tool")
-        val proof=java.util.concurrent.atomic.AtomicReference<DrawnPrisma>()
+        val proof=if(eidolithLiveCanvas) PrismaCanvasProof()
+            else java.util.concurrent.atomic.AtomicReference<DrawnPrisma>()
         // Resolve the View outside runOnMainSync: descriptiveView itself calls main.
         val firstField=descriptiveView("Vesperwake world")
         runOnMainSync { verifyPrismaTouchRoomCallbacks(firstField,profile) }
@@ -1057,9 +1058,11 @@ class GenesisSmoke : Instrumentation() {
                 after.earth==before.earth && after.stone==before.stone && after.lumen==before.lumen &&
                 after.miningProgress==0f) { "Fenced aim mutated world: $before -> $after" }
         }
-        val initial=await("natural launch") { it.tick>20 && it.grounded }
+        val initial=await("natural launch") {
+            it.tick>20 && it.grounded && (!eidolithLiveCanvas || it.canvasRaster!=null)
+        }
         check(initial.moss==0 && initial.earth==0 && initial.lumen==0 && initial.terrainBatches>0 && initial.cacheBytes in 1..4L*1024*1024)
-        if (eidolithLiveCanvas) EidolithLiveCanvasCapture.write(this, firstField, "before", initial.tick, initial.terrainEpoch)
+        if (eidolithLiveCanvas) EidolithLiveCanvasCapture.write(this, "before", initial)
         waitForStableDock(); capture("prisma-surface.png")
         val rect=fieldRect()
         val tray=descriptiveView("Vesperwake inventory hotbar")
@@ -1123,9 +1126,14 @@ class GenesisSmoke : Instrumentation() {
         checkpoint("prisma-camp-end-fence-authoritative-world")
         requireRendered("release stops automatic action") { it[7]==0.0 && it[8]==0.0 }
         val mined=await("mining stopped") { it.grounded && it.lumen>=1 }
-        val stationary=await("no action for twelve ticks") { it.tick>=mined.tick+12 }
+        val stationary=await("no action for twelve ticks") {
+            it.tick>=mined.tick+12 && (!eidolithLiveCanvas || it.canvasRaster!=null)
+        }
         check(stationary.moss==mined.moss && stationary.earth==mined.earth && stationary.lumen==mined.lumen)
-        if (eidolithLiveCanvas) EidolithLiveCanvasCapture.write(this, firstField, "after", stationary.tick, stationary.terrainEpoch)
+        if (proof is PrismaCanvasProof) {
+            EidolithLiveCanvasCapture.write(this, "after", stationary)
+            proof.captureArmed = false
+        }
         capture("prisma-cave.png"); checkpoint("prisma-real-mining-cadence-neutral-and-release")
         repeat(2) {
             touch("Craft"); dialogAction("Press stone:")

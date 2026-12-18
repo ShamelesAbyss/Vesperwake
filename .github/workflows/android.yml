@@ -29,6 +29,8 @@ jobs:
           mkdir -p evidence
           (cd tools && python3 -m unittest -v test_verify_apk.py)
           python3 tools/verify_apk.py app/build/outputs/apk/debug/app-debug.apk --build-tools "$ANDROID_HOME/build-tools/35.0.0" --kind debug --result evidence/apk-qualification.json
+          python3 tools/check_eidolith_lab_isolation.py "$ANDROID_HOME/build-tools/35.0.0/aapt" \
+            app/build/outputs/apk/debug/app-debug.apk
       - name: Archive a development APK, not a production release
         run: |
           mkdir -p evidence

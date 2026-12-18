@@ -25,7 +25,14 @@ import kotlin.math.*
 data class DrawnBell(val tick:Long,val trial:BellView,val x:Float,val y:Float)
 data class DrawnPrisma(val tick:Long,val x:Double,val y:Double,val moss:Int,val earth:Int,val stone:Int,val lumen:Int,
     val grounded:Boolean,val terrainBatches:Int,val cacheBytes:Long,val terrainEpoch:Long,val miningProgress:Float,
-    val mineMode:Boolean,val contextual:Boolean)
+    val mineMode:Boolean,val contextual:Boolean,
+    val canvasRaster:(() -> DrawnCanvasRaster)?=null)
+
+/** Debug observer payload; copies are created only when an opted-in test reads them. */
+data class DrawnCanvasRaster(val left:Int,val top:Int,val cols:Int,val rows:Int,val tiles:IntArray,val ore:ByteArray)
+internal class PrismaCanvasProof : AtomicReference<DrawnPrisma>() {
+    @Volatile var captureArmed = true
+}
 
 private data class TrailSurveyView(
     val pins:List<Trailmark>,val focused:Int?,val route:TrailRoute?,val bearing:TrailmarkBearing?=null, val arrival:Trailmark?=null,
@@ -3341,7 +3348,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             val proof=getTag(R.id.vesper_prisma_proof) as? AtomicReference<DrawnPrisma>
             proof?.set(DrawnPrisma(p.clockTicks,p.x,p.y,p.moss,p.earth,p.stone,p.lumen,p.grounded,
                 terrainSprites?.bitmapDraws ?: 0,terrainSprites?.cachedBytes ?: 0L,p.rasterEpoch,p.progress,
-                p.guideMode==Tile.AIR,armedCamp!=null || stepLease.isEngaged()))
+                p.guideMode==Tile.AIR,armedCamp!=null || stepLease.isEngaged(),
+                if(proof is PrismaCanvasProof && proof.captureArmed && active && isAttachedToWindow && isShown && hasWindowFocus()) {
+                    // Capture the exact immutable frame drawn above, not the advancing worker's latest frame.
+                    { DrawnCanvasRaster(p.left,p.top,p.area.cols,p.area.rows,p.cells.copyOf(),p.oreAppearance.copyOf()) }
+                } else null))
         }
         renderedInputProof?.let { s ->
             s[0]=p.area.unit.toDouble(); s[1]=p.look.x.toDouble(); s[2]=p.look.y.toDouble()

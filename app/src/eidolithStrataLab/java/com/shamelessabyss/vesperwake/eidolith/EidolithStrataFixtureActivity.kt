@@ -152,6 +152,7 @@ class EidolithStrataFixtureActivity : Activity() {
                 "available=${view.isAvailable} lease=${lease != null} nativeDrawing=${lease?.drawing} " +
                 "nativeReady=$renderReady callbacks=$updates sinceArm=${updates - submissionEpoch} " +
                 "baselineTextureNs=$previousTextureTimestamp lastCallbackTextureNs=$lastCallbackTimestamp " +
+                "currentTextureNs=${view.surfaceTexture?.timestamp} " +
                 "freshBufferEpoch=$freshBufferEpoch redrawRequests=$redrawRequests"
 
         fun resumeObservation() {
@@ -193,6 +194,7 @@ class EidolithStrataFixtureActivity : Activity() {
             previousTextureTimestamp = if (observationOnly) texture.timestamp else 0L
             freshBufferEpoch = -1
             freshBufferObservedAt = 0L
+            redrawRequests = 0
             ++redrawGeneration
             startedAt = SystemClock.elapsedRealtimeNanos()
             worker.execute {
@@ -224,9 +226,18 @@ class EidolithStrataFixtureActivity : Activity() {
         private fun sample() {
             if (closed || done == null || !renderReady || updates == submissionEpoch || !view.isAvailable) return
             if (observationOnly) {
-                // The token must have actually been seen in a new callback
-                // for this generation, not inferred from a native return or redraw.
-                if (visibleObservationSurface() && freshBufferEpoch > submissionEpoch) acceptObservation()
+                val active = lease ?: return
+                if (active.retiring || view.surfaceTexture !== active.surfaceTexture ||
+                    !visibleObservationSurface() || updates <= submissionEpoch) return
+                // The callback can precede the RenderThread latch. Reobserve
+                // the actual token after the callback without a pixel readback.
+                if (freshBufferEpoch <= submissionEpoch) {
+                    val token = active.surfaceTexture.timestamp
+                    if (token <= 0L || token == previousTextureTimestamp) return
+                    freshBufferEpoch = updates
+                    freshBufferObservedAt = SystemClock.elapsedRealtimeNanos()
+                }
+                acceptObservation()
                 return
             }
             val raw = checkNotNull(pixels)
@@ -242,7 +253,9 @@ class EidolithStrataFixtureActivity : Activity() {
             val generation = ++redrawGeneration
             fun kick(remaining: Int) {
                 if (closed || done == null || !renderReady || !visibleObservationSurface() ||
-                    view.surfaceTexture !== texture || generation != redrawGeneration || remaining == 0) return
+                    view.surfaceTexture !== texture || generation != redrawGeneration) return
+                sample()
+                if (generation != redrawGeneration || !renderReady || remaining == 0 || redrawRequests >= 8) return
                 ++redrawRequests
                 view.postInvalidateOnAnimation()
                 // Bounded UI opportunities only. Never manufacture a buffer or
@@ -275,7 +288,7 @@ class EidolithStrataFixtureActivity : Activity() {
                 lastCallbackTimestamp = texture.timestamp
                 val active = lease
                 if (active != null && !active.retiring && (active.drawing || renderReady) &&
-                    updates > submissionEpoch && lastCallbackTimestamp != 0L &&
+                    updates > submissionEpoch && lastCallbackTimestamp > 0L &&
                     lastCallbackTimestamp != previousTextureTimestamp) {
                     if (freshBufferEpoch <= submissionEpoch) {
                         freshBufferEpoch = updates

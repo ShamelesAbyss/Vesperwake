@@ -2,8 +2,8 @@ name: Combined Android EIDOLITH Strata lab
 on:
   pull_request:
     paths: ['app/src/eidolithStrataLab/**', 'app/src/eidolithStrataLabTest/**',
-            'app/src/main/cpp/**', 'app/build.gradle.kts', 'engine/**', 'shaders/eidolith_strata.comp',
-            'tools/smoke_eidolith_strata_lab.sh', 'tools/stage_eidolith_wide_viewport.sh', '.github/workflows/eidolith-android-strata.yml']
+            'app/src/main/cpp/**', 'app/build.gradle.kts', 'engine/**', 'shaders/eidolith_strata.comp', 'shaders/eidolith_viewport_proof.comp',
+            'tools/smoke_eidolith_strata_lab.sh', 'tools/stage_eidolith_wide_viewport.sh', 'tools/check_eidolith_capture_capsule.sh', '.github/workflows/eidolith-android-strata.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -47,6 +47,7 @@ jobs:
             "-PvesperEidolithJniArchives=$RUNNER_TEMP/eidolith-archives" :app:assembleDebug :app:assembleDebugAndroidTest
           apk=app/build/outputs/apk/debug/app-debug.apk
           test=app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          bash tools/check_eidolith_capture_capsule.sh --lab-apk "$apk"
           aapt="$ANDROID_HOME/build-tools/35.0.0/aapt"
           "$aapt" dump badging "$apk" > evidence/lab-badging.txt
           "$aapt" dump badging "$test" > evidence/test-badging.txt

@@ -19,19 +19,26 @@ import java.util.concurrent.TimeUnit
 /** Verify hidden/revealed Rust → Vulkan frames and walk a camera crop around a closed loop. */
 class EidolithStrataFixtureSmoke : Instrumentation() {
     private var pacingRequested = false
+    private var noReadbackRequested = false
     override fun onCreate(arguments: Bundle?) {
         super.onCreate(arguments)
         pacingRequested = arguments?.getString("eidolithPacing") == "true"
+        noReadbackRequested = arguments?.getString("eidolithNoReadback") == "true"
         start()
     }
 
     override fun onStart() {
         val reply = Bundle()
-        if (pacingRequested) {
-            val result = runCatching { EidolithPacingTraceSmoke.capture(this) }
+        if (pacingRequested || noReadbackRequested) {
+            val marker = if (pacingRequested) "EIDOLITH_PACING_CAPTURE_FAIL" else "EIDOLITH_NO_READBACK_FAIL"
+            val result = runCatching {
+                check(!(pacingRequested && noReadbackRequested)) { "Run one evidence mode per instrumentation" }
+                if (pacingRequested) EidolithPacingTraceSmoke.capture(this)
+                else EidolithStrataNoReadback.verify(this, loadShader())
+            }
             reply.putString("stream", result.fold(
                 onSuccess = { "\n$it\n" },
-                onFailure = { "\nEIDOLITH_PACING_CAPTURE_FAIL: ${it.stackTraceToString()}\n" },
+                onFailure = { "\n$marker: ${it.stackTraceToString()}\n" },
             ))
             finish(if (result.isSuccess) Activity.RESULT_OK else Activity.RESULT_CANCELED, reply)
             return
@@ -43,18 +50,7 @@ class EidolithStrataFixtureSmoke : Instrumentation() {
         }
         var activity: EidolithStrataFixtureActivity? = null
         val code = try {
-            val shader = targetContext.assets.open("eidolith_strata.spv").use { stream ->
-                val storage = ByteArray(65_537)
-                var count = 0
-                while (count < storage.size) {
-                    val n = stream.read(storage, count, storage.size - count)
-                    if (n < 0) break
-                    check(n != 0)
-                    count += n
-                }
-                check(count in 20..65_536 && count % 4 == 0)
-                storage.copyOf(count)
-            }
+            val shader = loadShader()
             enterPhase("persistent")
             val fixture = startActivitySync(Intent(targetContext, EidolithStrataFixtureActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as EidolithStrataFixtureActivity
@@ -102,8 +98,6 @@ class EidolithStrataFixtureSmoke : Instrumentation() {
             }
             enterPhase("seeded")
             val seededReport = EidolithSeededStrataReplay.verify(this, shader)
-            enterPhase("no-readback")
-            val noReadbackReport = EidolithStrataNoReadback.verify(this, shader)
             enterPhase("wide")
             val wideReport = EidolithWideViewportReplay.verify(this)
             enterPhase("captured-canvas-replay")
@@ -117,7 +111,7 @@ class EidolithStrataFixtureSmoke : Instrumentation() {
                 "\nEIDOLITH_ANDROID_RUST_STRATA_VERIFICATION_TRANSACTION_NS: $transactionNanos\n" +
                 "EIDOLITH_ANDROID_PERSISTENT_SESSION_PASS: 1 open; 5 frames; duplicate open and post-close submit rejected\n" +
                 "EIDOLITH_ANDROID_STRATA_RETIREMENT_PASS: detached held texture; retired once; reopened fresh texture\n" +
-                "$seededReport\n$noReadbackReport\n$wideReport\n$capturedCanvasReport\nEIDOLITH_ANDROID_FOSSIL_CANVAS_PASS\nEIDOLITH_ANDROID_SKYLINE_CANVAS_PASS\n")
+                "$seededReport\n$wideReport\n$capturedCanvasReport\nEIDOLITH_ANDROID_FOSSIL_CANVAS_PASS\nEIDOLITH_ANDROID_SKYLINE_CANVAS_PASS\n")
             Activity.RESULT_OK
         } catch (failure: Throwable) {
             reply.putString("stream", "\nEIDOLITH_ANDROID_RUST_STRATA_TEXTURE_FAIL: phase=$phase; ${failure.stackTraceToString()}\n")
@@ -126,6 +120,19 @@ class EidolithStrataFixtureSmoke : Instrumentation() {
             activity?.let { fixture -> runOnMainSync { fixture.finish() } }
         }
         finish(code, reply)
+    }
+
+    private fun loadShader(): ByteArray = targetContext.assets.open("eidolith_strata.spv").use { stream ->
+        val storage = ByteArray(65_537)
+        var count = 0
+        while (count < storage.size) {
+            val n = stream.read(storage, count, storage.size - count)
+            if (n < 0) break
+            check(n != 0)
+            count += n
+        }
+        check(count in 20..65_536 && count % 4 == 0)
+        storage.copyOf(count)
     }
 
     private fun render(index: Int, step: Int, surface: Surface, shader: ByteArray): ByteArray {

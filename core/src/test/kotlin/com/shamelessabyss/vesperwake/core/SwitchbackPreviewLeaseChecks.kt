@@ -116,5 +116,67 @@ fun checkSwitchbackPreviewLease() {
     check(lease.take(scope,1805,stale)==SwitchbackPreviewLease.Use.Refused)
     check(committed==3)
 
+    checkSwitchbackWitnessRetirement()
     println("SWITCHBACK_LEASE_PASS: exact visible footprint, scope and time fence; one Use, release-to-rearm; no stale or redirected commit")
+}
+
+/** Host interleavings only. These revisions model Field gates, not physical Fold or focus events. */
+private fun checkSwitchbackWitnessRetirement() {
+    val original=SwitchbackPreviewLease.Scope(13,21,34,55,89)
+    val foldRoundTrip=original.copy(controls=14,viewport=36,aim=90)
+    val refocus=original.copy(controls=14,aim=90)
+    val menuRoundTrip=original.copy(menu=57)
+    val edit=original.copy(mode=22)
+    val footprint=SwitchbackPreviewLease.Footprint(2,21,-1)
+    fun draft(lease:SwitchbackPreviewLease,scope:SwitchbackPreviewLease.Scope=original) =
+        checkNotNull(lease.drawn(lease.arm(),scope,100,footprint))
+    fun queued(lease:SwitchbackPreviewLease,stamp:SwitchbackPreviewLease.Drawn) =
+        (lease.take(stamp.scope,104,stamp) as SwitchbackPreviewLease.Use.Queued).request
+    fun refuse(lease:SwitchbackPreviewLease,request:SwitchbackPreviewLease.Request,
+        scope:SwitchbackPreviewLease.Scope=original) {
+        check(lease.commit(request,scope,106,{ error("retired preview read the target") },
+            { error("retired preview mutated world") })==SwitchbackPreviewLease.Result.STALE_OR_MOVED)
+    }
+
+    for (scope in listOf(edit,menuRoundTrip,refocus,foldRoundTrip)) {
+        val lease=SwitchbackPreviewLease()
+        val stamp=draft(lease)
+        check(lease.pollWorker(105){ original }==null)
+        val request=queued(lease,stamp)
+        check(lease.pollWorker(106){ scope }===request)
+        refuse(lease,request,scope)
+    }
+
+    val oldField=SwitchbackPreviewLease()
+    val oldStamp=draft(oldField)
+    check(oldField.pollWorker(105){ original }==null)
+    val oldRequest=queued(oldField,oldStamp)
+    check(oldField.pollWorker(106){ original }===oldRequest)
+    oldField.clear() // cancellation can occur between dequeue and commit
+    refuse(oldField,oldRequest)
+    check(oldField.pollWorker(106){ error("cleared arm read scope") }==null)
+
+    for (current in listOf(oldField,SwitchbackPreviewLease())) {
+        // Rearmed or recreated Field, intentionally colliding counters and footprint.
+        val newStamp=draft(current)
+        check(current.take(original,104,oldStamp)==SwitchbackPreviewLease.Use.Refused)
+        val newRequest=queued(current,newStamp)
+        refuse(current,oldRequest)
+        check(current.pollWorker(106){ error("queued poll read scope") }===newRequest)
+        refuse(current,newRequest)
+    }
+
+    // After retirement, a fresh same-arm empty poll still makes the edge usable.
+    val current=draft(oldField,foldRoundTrip)
+    check(oldField.pollWorker(105){ foldRoundTrip }==null)
+    val request=queued(oldField,current)
+    check(oldField.pollWorker(106){ foldRoundTrip }===request)
+    var builds=0
+    check(oldField.commit(request,foldRoundTrip,106,{ footprint },{
+        check(it==footprint)
+        builds++
+        true
+    })==SwitchbackPreviewLease.Result.BUILT)
+    refuse(oldField,request,foldRoundTrip)
+    check(builds==1)
 }

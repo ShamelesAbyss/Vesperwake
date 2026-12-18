@@ -37,7 +37,6 @@ grep -Eq '^EIDOLITH_ANDROID_RUST_STRATA_VERIFICATION_TRANSACTION_NS: [1-9][0-9]*
 grep -Fxq 'EIDOLITH_ANDROID_PERSISTENT_SESSION_PASS: 1 open; 5 frames; duplicate open and post-close submit rejected' evidence/android-rust-strata.txt
 grep -Fxq 'EIDOLITH_ANDROID_STRATA_RETIREMENT_PASS: detached held texture; retired once; reopened fresh texture' evidence/android-rust-strata.txt
 bash tools/check_eidolith_seeded_android_log.sh "$RUNNER_TEMP/strata-cpu" evidence/android-rust-strata.txt
-grep -Fxq 'EIDOLITH_ANDROID_NO_READBACK_PASS: 5 requested buffers; 5 consumer observations; no FrameTimeline' evidence/android-rust-strata.txt
 grep -Fxq 'EIDOLITH_ANDROID_FOSSIL_CANVAS_PASS' evidence/android-rust-strata.txt
 grep -Fxq 'EIDOLITH_ANDROID_SKYLINE_CANVAS_PASS' evidence/android-rust-strata.txt
 
@@ -46,6 +45,18 @@ grep -Fxq "EIDOLITH_ANDROID_WIDE_VIEWPORT_PASS: 2 draws; 137x73; all RGB pixels;
 
 live_expected='79c3826cf473ab70d75ccb4c4f249c297f541597fa666ddaedcefdc2f22dc5e0,3264d7417399d8cd50722c6d9753f4cbc8a186ad10817a5982b7f910a01a7924'
 grep -Fxq "EIDOLITH_ANDROID_CANVAS_CAPTURE_REPLAY_PASS: 2 draws; 137x73; all RGB pixels; $live_expected" evidence/android-rust-strata.txt
+
+# Keep the smoke result independent of the matched timing trace and pixel proof.
+set +e
+timeout 100s adb -s "$serial" shell am instrument -w -r -e eidolithNoReadback true \
+  com.shamelessabyss.vesperwake.eidolithstratalab.test/com.shamelessabyss.vesperwake.eidolith.EidolithStrataFixtureSmoke |
+  tee evidence/android-strata-no-readback.txt
+no_readback_status=${PIPESTATUS[0]}
+set -e
+if ! grep -Fxq 'EIDOLITH_ANDROID_NO_READBACK_PASS: 5 requested buffers; 5 consumer observations; no FrameTimeline' evidence/android-strata-no-readback.txt ||
+   ! grep -Fxq 'INSTRUMENTATION_CODE: -1' evidence/android-strata-no-readback.txt; then
+  no_readback_status=1
+fi
 
 # Separate no-readback matched replay. Keep comparison evidence out of pixel-proof output.
 set +e
@@ -72,3 +83,6 @@ node -e 'const fs=require("node:fs"); const t=JSON.parse(fs.readFileSync(process
   if(!Array.isArray(t.runs)||t.runs.length!==4||!t.runs.every(r=>r.context.build_sha256===process.argv[2])) process.exit(1)' \
   evidence/eidolith-matched-pacing.json "$apk_hash"
 node tools/eidolith_pacing_compare.mjs evidence/eidolith-matched-pacing.json > evidence/eidolith-pacing-summary.json
+
+# A matching timing trace does not excuse a failed independent no-readback smoke.
+[[ "$no_readback_status" == 0 ]]
