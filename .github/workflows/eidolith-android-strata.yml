@@ -3,7 +3,7 @@ on:
   pull_request:
     paths: ['app/src/eidolithStrataLab/**', 'app/src/eidolithStrataLabTest/**',
             'app/src/main/cpp/**', 'app/build.gradle.kts', 'engine/**', 'shaders/eidolith_strata.comp',
-            'tools/smoke_eidolith_strata_lab.sh', '.github/workflows/eidolith-android-strata.yml']
+            'tools/smoke_eidolith_strata_lab.sh', 'tools/stage_eidolith_wide_viewport.sh', '.github/workflows/eidolith-android-strata.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -41,6 +41,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends glslang-tools spirv-tools
           glslangValidator -V --target-env vulkan1.0 shaders/eidolith_strata.comp -o app/src/eidolithStrataLab/assets/eidolith_strata.spv
           spirv-val --target-env vulkan1.0 app/src/eidolithStrataLab/assets/eidolith_strata.spv
+          RUSTUP_TOOLCHAIN=1.100.1 bash tools/stage_eidolith_wide_viewport.sh app/src/eidolithStrataLab/assets/eidolith-wide
           c++ -std=c++17 -Wall -Wextra -Werror -O2 tests/eidolith_strata.cpp -o "$RUNNER_TEMP/strata-cpu"
           gradle --no-daemon -PvesperEidolithJniLab=true -PvesperEidolithStrataLab=true -PvesperEidolithJniAbi=x86_64 \
             "-PvesperEidolithJniArchives=$RUNNER_TEMP/eidolith-archives" :app:assembleDebug :app:assembleDebugAndroidTest
@@ -54,6 +55,9 @@ jobs:
           unzip -Z1 "$apk" | grep -Fx lib/x86_64/libvesper_eidolith_lab.so
           unzip -Z1 "$apk" | grep -Fx lib/x86_64/libvesper_wsi.so
           unzip -p "$apk" assets/eidolith_strata.spv | cmp app/src/eidolithStrataLab/assets/eidolith_strata.spv -
+          for fixture in viewport.spv case-0.words case-0.rgba case-1.words case-1.rgba; do
+            unzip -p "$apk" "assets/eidolith-wide/$fixture" | cmp "app/src/eidolithStrataLab/assets/eidolith-wide/$fixture" -
+          done
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm

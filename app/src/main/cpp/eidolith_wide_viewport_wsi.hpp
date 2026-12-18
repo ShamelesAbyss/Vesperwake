@@ -1,0 +1,257 @@
+// SPDX-License-Identifier: Apache-2.0
+#pragma once
+
+// Included only by the opt-in WSI translation unit after its Preview helpers.
+namespace {
+namespace eidolith_wide {
+struct Buffer {
+    VkBuffer handle{};
+    VkDeviceMemory memory{};
+    void* mapped{};
+};
+
+struct Resources {
+    Preview& preview;
+    std::array<Buffer, 2> buffers{};
+    VkImage image{};
+    VkDeviceMemory imageMemory{};
+    VkDescriptorSetLayout descriptors{};
+    VkDescriptorPool descriptorPool{};
+    VkDescriptorSet set{};
+    VkPipelineLayout layout{};
+    VkShaderModule module{};
+    VkPipeline pipeline{};
+
+    explicit Resources(Preview& owner) : preview(owner) {}
+    Resources(const Resources&) = delete;
+    Resources& operator=(const Resources&) = delete;
+
+    ~Resources() {
+        const auto device = preview.device;
+        if (!device) return;
+        // A native worker owns the WSI resources; the UI must never wait here.
+        if (preview.submitted) (void)vkDeviceWaitIdle(device);
+        vkDestroyPipeline(device,pipeline,nullptr);
+        vkDestroyShaderModule(device,module,nullptr);
+        vkDestroyPipelineLayout(device,layout,nullptr);
+        vkDestroyDescriptorPool(device,descriptorPool,nullptr);
+        vkDestroyDescriptorSetLayout(device,descriptors,nullptr);
+        for (const auto& buffer : buffers) {
+            if (buffer.mapped) vkUnmapMemory(device,buffer.memory);
+            vkDestroyBuffer(device,buffer.handle,nullptr);
+            vkFreeMemory(device,buffer.memory,nullptr);
+        }
+        vkDestroyImage(device,image,nullptr);
+        vkFreeMemory(device,imageMemory,nullptr);
+    }
+
+    void storage(Buffer& out, VkDeviceSize length, VkBufferUsageFlags usage) const {
+        const auto device=preview.device;
+        VkBufferCreateInfo info{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
+        info.size=length; info.usage=usage; info.sharingMode=VK_SHARING_MODE_EXCLUSIVE;
+        check(vkCreateBuffer(device,&info,nullptr,&out.handle),"Wide buffer");
+        VkMemoryRequirements req{};
+        vkGetBufferMemoryRequirements(device,out.handle,&req);
+        VkMemoryAllocateInfo memory{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
+        memory.allocationSize=req.size;
+        memory.memoryTypeIndex=Atlas::type(preview.physical,req.memoryTypeBits,
+            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT|VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,0);
+        if(memory.memoryTypeIndex==UINT32_MAX || req.size>4*1024*1024)
+            throw std::runtime_error("Wide coherent buffer bounds");
+        check(vkAllocateMemory(device,&memory,nullptr,&out.memory),"Wide buffer memory");
+        check(vkBindBufferMemory(device,out.handle,out.memory,0),"Bind wide buffer");
+        check(vkMapMemory(device,out.memory,0,length,0,&out.mapped),"Map wide buffer");
+    }
+
+    void setup(const std::vector<uint32_t>& shader, const std::vector<uint32_t>& words, VkExtent2D size) {
+        const auto device=preview.device;
+        constexpr auto sourceFormat=VK_FORMAT_R8G8B8A8_UNORM;
+        VkFormatProperties source{},target{};
+        vkGetPhysicalDeviceFormatProperties(preview.physical,sourceFormat,&source);
+        vkGetPhysicalDeviceFormatProperties(preview.physical,preview.swapFormat,&target);
+        if (!(source.optimalTilingFeatures&VK_FORMAT_FEATURE_BLIT_SRC_BIT) ||
+            !(target.optimalTilingFeatures&VK_FORMAT_FEATURE_BLIT_DST_BIT))
+            throw std::runtime_error("Wide blit format");
+        const VkDeviceSize inBytes=words.size()*4, outBytes=size.width*size.height*4;
+        storage(buffers[0],inBytes,VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
+        storage(buffers[1],outBytes,VK_BUFFER_USAGE_STORAGE_BUFFER_BIT|VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
+        std::memcpy(buffers[0].mapped,words.data(),static_cast<size_t>(inBytes));
+        std::memset(buffers[1].mapped,0,static_cast<size_t>(outBytes));
+
+        VkImageCreateInfo im{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
+        im.imageType=VK_IMAGE_TYPE_2D; im.format=sourceFormat; im.extent={size.width,size.height,1};
+        im.mipLevels=1; im.arrayLayers=1; im.samples=VK_SAMPLE_COUNT_1_BIT;
+        im.tiling=VK_IMAGE_TILING_OPTIMAL; im.sharingMode=VK_SHARING_MODE_EXCLUSIVE;
+        im.usage=VK_IMAGE_USAGE_TRANSFER_DST_BIT|VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+        check(vkCreateImage(device,&im,nullptr,&image),"Wide blit image");
+        VkMemoryRequirements req{};
+        vkGetImageMemoryRequirements(device,image,&req);
+        VkMemoryAllocateInfo memory{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
+        memory.allocationSize=req.size;
+        memory.memoryTypeIndex=Atlas::type(preview.physical,req.memoryTypeBits,0,VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+        if(memory.memoryTypeIndex==UINT32_MAX || req.size>4*1024*1024)
+            throw std::runtime_error("Wide blit memory bounds");
+        check(vkAllocateMemory(device,&memory,nullptr,&imageMemory),"Wide blit memory");
+        check(vkBindImageMemory(device,image,imageMemory,0),"Bind wide blit image");
+
+        const std::array<VkDescriptorSetLayoutBinding,2> bindings{{
+            {0,VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,1,VK_SHADER_STAGE_COMPUTE_BIT,nullptr},
+            {1,VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,1,VK_SHADER_STAGE_COMPUTE_BIT,nullptr},
+        }};
+        VkDescriptorSetLayoutCreateInfo dl{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
+        dl.bindingCount=2; dl.pBindings=bindings.data();
+        check(vkCreateDescriptorSetLayout(device,&dl,nullptr,&descriptors),"Wide descriptors");
+        const VkDescriptorPoolSize poolSize{VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,2};
+        VkDescriptorPoolCreateInfo pool{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
+        pool.maxSets=1; pool.poolSizeCount=1; pool.pPoolSizes=&poolSize;
+        check(vkCreateDescriptorPool(device,&pool,nullptr,&descriptorPool),"Wide pool");
+        VkDescriptorSetAllocateInfo ds{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
+        ds.descriptorPool=descriptorPool; ds.descriptorSetCount=1; ds.pSetLayouts=&descriptors;
+        check(vkAllocateDescriptorSets(device,&ds,&set),"Wide sets");
+        const std::array<VkDescriptorBufferInfo,2> fields{{
+            {buffers[0].handle,0,inBytes},{buffers[1].handle,0,outBytes},
+        }};
+        std::array<VkWriteDescriptorSet,2> writes{};
+        for(uint32_t i=0;i<2;++i) {
+            writes[i]={VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+            writes[i].dstBinding=i; writes[i].dstSet=set; writes[i].descriptorCount=1;
+            writes[i].descriptorType=VK_DESCRIPTOR_TYPE_STORAGE_BUFFER; writes[i].pBufferInfo=&fields[i];
+        }
+        vkUpdateDescriptorSets(device,2,writes.data(),0,nullptr);
+        VkPipelineLayoutCreateInfo pl{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
+        pl.setLayoutCount=1; pl.pSetLayouts=&descriptors;
+        check(vkCreatePipelineLayout(device,&pl,nullptr,&layout),"Wide pipeline layout");
+        VkShaderModuleCreateInfo sm{VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO};
+        sm.codeSize=shader.size()*4; sm.pCode=shader.data();
+        check(vkCreateShaderModule(device,&sm,nullptr,&module),"Wide shader module");
+        VkComputePipelineCreateInfo cp{VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO};
+        cp.layout=layout; cp.stage={VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO};
+        cp.stage.stage=VK_SHADER_STAGE_COMPUTE_BIT; cp.stage.module=module; cp.stage.pName="main";
+        check(vkCreateComputePipelines(device,VK_NULL_HANDLE,1,&cp,nullptr,&pipeline),"Wide compute pipeline");
+    }
+
+    void present(VkExtent2D size, uint32_t chunks) {
+        auto& p=preview;
+        const auto device=p.device;
+        uint32_t index{};
+        const auto acquired=vkAcquireNextImageKHR(device,p.swap,100'000'000,VK_NULL_HANDLE,p.acquire,&index);
+        if (acquired!=VK_SUBOPTIMAL_KHR) check(acquired,"Acquire wide surface");
+        p.acquirePending=true;
+        const auto ready=vkWaitForFences(device,1,&p.acquire,VK_TRUE,500'000'000);
+        if(ready==VK_SUCCESS || ready==VK_ERROR_DEVICE_LOST) p.acquirePending=false;
+        check(ready,"Wait wide surface acquire");
+        if(index>=p.imageCount) throw std::runtime_error("Wide acquired image index");
+
+        const auto cmd=p.command;
+        VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
+        begin.flags=VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+        check(vkBeginCommandBuffer(cmd,&begin),"Begin wide frame");
+        vkCmdBindPipeline(cmd,VK_PIPELINE_BIND_POINT_COMPUTE,pipeline);
+        vkCmdBindDescriptorSets(cmd,VK_PIPELINE_BIND_POINT_COMPUTE,layout,0,1,&set,0,nullptr);
+        vkCmdDispatch(cmd,(size.width+7)/8,(size.height+7)/8,chunks);
+        VkBufferMemoryBarrier visible{VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER};
+        visible.srcAccessMask=VK_ACCESS_SHADER_WRITE_BIT;
+        visible.dstAccessMask=VK_ACCESS_TRANSFER_READ_BIT|VK_ACCESS_HOST_READ_BIT;
+        visible.srcQueueFamilyIndex=visible.dstQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED;
+        visible.buffer=buffers[1].handle; visible.size=VK_WHOLE_SIZE;
+        vkCmdPipelineBarrier(cmd,VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+            VK_PIPELINE_STAGE_TRANSFER_BIT|VK_PIPELINE_STAGE_HOST_BIT,0,0,nullptr,1,&visible,0,nullptr);
+
+        const auto transfer=[&](VkImage handle,VkImageLayout from,VkImageLayout to,VkAccessFlags old,
+                VkAccessFlags next,VkPipelineStageFlags source,VkPipelineStageFlags target) {
+            VkImageMemoryBarrier i{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
+            i.srcQueueFamilyIndex=i.dstQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED;
+            i.image=handle; i.subresourceRange={VK_IMAGE_ASPECT_COLOR_BIT,0,1,0,1};
+            i.oldLayout=from; i.newLayout=to; i.srcAccessMask=old; i.dstAccessMask=next;
+            vkCmdPipelineBarrier(cmd,source,target,0,0,nullptr,0,nullptr,1,&i);
+        };
+        const auto swap=p.images[index];
+        for (auto target : {image,swap}) {
+            transfer(target,VK_IMAGE_LAYOUT_UNDEFINED,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                0,VK_ACCESS_TRANSFER_WRITE_BIT,VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,VK_PIPELINE_STAGE_TRANSFER_BIT);
+        }
+        VkBufferImageCopy copy{};
+        copy.imageSubresource={VK_IMAGE_ASPECT_COLOR_BIT,0,0,1}; copy.imageExtent={size.width,size.height,1};
+        vkCmdCopyBufferToImage(cmd,buffers[1].handle,image,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,1,&copy);
+        transfer(image,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+            VK_ACCESS_TRANSFER_WRITE_BIT,VK_ACCESS_TRANSFER_READ_BIT,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_TRANSFER_BIT);
+        VkImageBlit blit{};
+        blit.srcSubresource=blit.dstSubresource={VK_IMAGE_ASPECT_COLOR_BIT,0,0,1};
+        blit.srcOffsets[1]={static_cast<int32_t>(size.width),static_cast<int32_t>(size.height),1};
+        blit.dstOffsets[1]={static_cast<int32_t>(p.extent.width),static_cast<int32_t>(p.extent.height),1};
+        vkCmdBlitImage(cmd,image,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,swap,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+            1,&blit,VK_FILTER_NEAREST);
+        transfer(swap,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
+            VK_ACCESS_TRANSFER_WRITE_BIT,0,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT);
+        check(vkEndCommandBuffer(cmd),"End wide frame");
+        VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};
+        submit.commandBufferCount=1; submit.pCommandBuffers=&cmd;
+        submit.signalSemaphoreCount=1; submit.pSignalSemaphores=&p.handoff[index];
+        check(vkQueueSubmit(p.queue,1,&submit,p.rendered),"Submit wide frame");
+        p.submitted=true;
+        VkPresentInfoKHR presentInfo{VK_STRUCTURE_TYPE_PRESENT_INFO_KHR};
+        presentInfo.waitSemaphoreCount=1; presentInfo.pWaitSemaphores=&p.handoff[index];
+        presentInfo.swapchainCount=1; presentInfo.pSwapchains=&p.swap; presentInfo.pImageIndices=&index;
+        const auto outcome=vkQueuePresentKHR(p.queue,&presentInfo);
+        if(outcome!=VK_SUBOPTIMAL_KHR) check(outcome,"Queue wide present");
+        check(vkWaitForFences(device,1,&p.rendered,VK_TRUE,1'000'000'000),"Wait wide frame");
+    }
+};
+
+inline bool valid(const std::vector<uint32_t>& words) {
+    if(words.size()<7) return false;
+    const auto w=words[0],h=words[1],cols=words[2],rows=words[3],count=words[6];
+    if(!w||w>192||!h||h>128||!cols||cols>128||!rows||rows>128||!count||count>25) return false;
+    const size_t clips=7+cols+1+rows+1+cols*rows;
+    if(words.size()!=clips+4*count) return false;
+    for(uint32_t n=0;n<count;++n) {
+        const auto a=words.data()+clips+4*n;
+        if(a[0]>=a[2]||a[1]>=a[3]||a[2]>w||a[3]>h) return false;
+        for(uint32_t j=0;j<n;++j) {
+            const auto b=words.data()+clips+4*j;
+            if(a[0]<b[2]&&b[0]<a[2]&&a[1]<b[3]&&b[1]<a[3]) return false;
+        }
+    }
+    return true;
+}
+} // namespace eidolith_wide
+} // namespace
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_shamelessabyss_vesperwake_eidolith_EidolithWideViewportActivity_nativePresentWide(
+    JNIEnv* env,jclass,jobject surface,jbyteArray shaderBytes,jbyteArray packet,jbyteArray proof) {
+    if(!surface||!shaderBytes||!packet||!proof) return env->NewStringUTF("Unavailable: wide arguments");
+    try {
+        const auto shaderSize=env->GetArrayLength(shaderBytes), packetSize=env->GetArrayLength(packet);
+        if(shaderSize<20||shaderSize>65536||shaderSize%4||packetSize<28||packetSize>68*1024||packetSize%4)
+            return env->NewStringUTF("Unavailable: wide encoded size");
+        std::vector<uint32_t> shader(static_cast<size_t>(shaderSize)/4), words(static_cast<size_t>(packetSize)/4);
+        env->GetByteArrayRegion(shaderBytes,0,shaderSize,reinterpret_cast<jbyte*>(shader.data()));
+        if(env->ExceptionCheck()) return nullptr;
+        env->GetByteArrayRegion(packet,0,packetSize,reinterpret_cast<jbyte*>(words.data()));
+        if(env->ExceptionCheck()) return nullptr;
+        if(shader[0]!=0x07230203||!eidolith_wide::valid(words)) return env->NewStringUTF("Unavailable: wide packet");
+        const VkExtent2D size{words[0],words[1]};
+        const auto proofSize=static_cast<jsize>(size.width*size.height*4);
+        if(env->GetArrayLength(proof)!=proofSize) return env->NewStringUTF("Unavailable: wide proof size");
+        Preview preview;
+        preview.window=ANativeWindow_fromSurface(env,surface);
+        if(env->ExceptionCheck()) return nullptr;
+        if(!preview.window) return env->NewStringUTF("Unavailable: missing wide window");
+        if(const auto why=initialize(preview,nullptr,true)) return env->NewStringUTF(why);
+        if(preview.extent.width!=size.width||preview.extent.height!=size.height)
+            return env->NewStringUTF("Unavailable: wide surface extent mismatch");
+        eidolith_wide::Resources resources(preview);
+        resources.setup(shader,words,size);
+        resources.present(size,words[6]);
+        env->SetByteArrayRegion(proof,0,proofSize,reinterpret_cast<const jbyte*>(resources.buffers[1].mapped));
+        if(env->ExceptionCheck()) return nullptr;
+        return env->NewStringUTF("Wide viewport queued");
+    } catch(const std::exception& failure) {
+        char message[200];
+        std::snprintf(message,sizeof(message),"Unavailable: wide viewport %s",failure.what());
+        return env->NewStringUTF(message);
+    } catch(...) {
+        return env->NewStringUTF("Unavailable: unknown wide viewport failure");
+    }
+}

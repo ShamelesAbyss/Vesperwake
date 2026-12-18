@@ -4,5 +4,9 @@
             android:name="com.shamelessabyss.vesperwake.eidolith.EidolithStrataFixtureActivity"
             android:exported="false"
             android:hardwareAccelerated="true" />
+        <activity
+            android:name="com.shamelessabyss.vesperwake.eidolith.EidolithWideViewportActivity"
+            android:exported="false"
+            android:hardwareAccelerated="true" />
     </application>
 </manifest>

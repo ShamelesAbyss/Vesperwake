@@ -26,6 +26,8 @@ struct Preview {
     VkInstance instance{};
     VkSurfaceKHR surface{};
     VkDevice device{};
+    VkPhysicalDevice physical{};
+    VkFormat swapFormat=VK_FORMAT_UNDEFINED;
     VkSwapchainKHR swap{};
     VkCommandPool pool{};
     VkFence acquire{}, rendered{};
@@ -56,7 +58,7 @@ struct Preview {
         if (window) ANativeWindow_release(window);
     }
 };
-const char* initialize(Preview& p,const std::vector<uint32_t>* program) {
+const char* initialize(Preview& p,const std::vector<uint32_t>* program, bool computeRequired=false) {
     VkApplicationInfo app{VK_STRUCTURE_TYPE_APPLICATION_INFO};
     app.pApplicationName = "Vesperwake WSI preview"; app.apiVersion = VK_API_VERSION_1_0;
     const char* extensions[] = { VK_KHR_SURFACE_EXTENSION_NAME, VK_KHR_ANDROID_SURFACE_EXTENSION_NAME };
@@ -80,7 +82,7 @@ const char* initialize(Preview& p,const std::vector<uint32_t>* program) {
         vkGetPhysicalDeviceQueueFamilyProperties(devices[i], &total, queues.data());
         for (uint32_t j = 0; j < total; ++j) {
             if (!queues[j].queueCount || !(queues[j].queueFlags & VK_QUEUE_GRAPHICS_BIT) ||
-                (program && !(queues[j].queueFlags & VK_QUEUE_COMPUTE_BIT))) continue;
+                ((program || computeRequired) && !(queues[j].queueFlags & VK_QUEUE_COMPUTE_BIT))) continue;
             VkBool32 supported = VK_FALSE;
             if (vkGetPhysicalDeviceSurfaceSupportKHR(devices[i], j, p.surface, &supported) == VK_SUCCESS && supported) {
                 physical = devices[i]; family = j; break;
@@ -88,6 +90,7 @@ const char* initialize(Preview& p,const std::vector<uint32_t>* program) {
         }
     }
     if (!physical) return "Unavailable: no graphics/present queue";
+    p.physical=physical;
     VkSurfaceCapabilitiesKHR caps{};
     check(vkGetPhysicalDeviceSurfaceCapabilitiesKHR(physical, p.surface, &caps), "Surface capabilities");
     if (!(caps.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_DST_BIT)) return "Unavailable: swapchain transfer destination";
@@ -104,6 +107,7 @@ const char* initialize(Preview& p,const std::vector<uint32_t>* program) {
         }
     }
     if (format.format == VK_FORMAT_UNDEFINED) return "Unavailable: expected surface format";
+    p.swapFormat=format.format;
     VkExtent2D& extent = p.extent;
     extent = caps.currentExtent;
     if (extent.width == UINT32_MAX) {
@@ -441,3 +445,7 @@ Java_com_shamelessabyss_vesperwake_eidolith_EidolithStrataPresentation_nativeClo
     JNIEnv*,jclass) {
     strataSession.reset();
 }
+
+#if defined(VESPER_EIDOLITH_WIDE_PROOF) && VESPER_EIDOLITH_WIDE_PROOF
+#include "eidolith_wide_viewport_wsi.hpp"
+#endif
