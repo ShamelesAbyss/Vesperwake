@@ -20,16 +20,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-          fetch-depth: 2
+          fetch-depth: 3
       - name: Verify the controlled source commit and manifest
         run: |
           set -euo pipefail
           test "$GITHUB_EVENT_NAME" = push
           test "$GITHUB_REPOSITORY" = ShamelesAbyss/Vesperwake
           test "$GITHUB_REF" = refs/heads/engine/eidolith-ahb-export-qa
-          test "$(git rev-parse HEAD^)" = a1880203160f547ed14266bc7898f35fb6005af7
+          base=a1880203160f547ed14266bc7898f35fb6005af7
+          git merge-base --is-ancestor "$base" HEAD
           sha256sum --strict -c .github/eidolith-ahb-export-qa.sha256
-          diff -u <(git diff --name-only HEAD^ HEAD | LC_ALL=C sort) \
+          diff -u <(git diff --name-only "$base" HEAD | LC_ALL=C sort) \
             <({ awk '{ print $2 }' .github/eidolith-ahb-export-qa.sha256; echo .github/eidolith-ahb-export-qa.sha256; } | LC_ALL=C sort)
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
         with:
@@ -81,6 +82,12 @@ jobs:
           "$ANDROID_HOME/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm" \
             -D --defined-only "$RUNNER_TEMP/libvesper_wsi-export.so" > "$d/NATIVE-EXPORTS.txt"
           grep -Eq ' T Java_.*_nativeBeginExportSmoke$' "$d/NATIVE-EXPORTS.txt"
+          python3 -I - "$d/$test" <<'PY'
+          import sys, zipfile
+          with zipfile.ZipFile(sys.argv[1]) as apk:
+              assert any(b"EIDOLITH_ANDROID_AHB_EXPORT_PASS:" in apk.read(name)
+                         for name in apk.namelist() if name.endswith(".dex"))
+          PY
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: eidolith-ahb-export-qemu-test-pair

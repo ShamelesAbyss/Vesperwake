@@ -60,7 +60,7 @@ class EidolithStrataFixtureSmoke : Instrumentation() {
                 onFailure = { "\n$marker: ${it.stackTraceToString()}\n" },
             ))
             val qualified = result.isSuccess && (!exportSmokeRequested ||
-                result.getOrNull()?.startsWith("EIDOLITH_ANDROID_AHB_EXPORT_PASS:") == true)
+                result.getOrNull()?.startsWith("EIDOLITH_ANDROID_AHB_EXPORT_PASS: 63 exact Vulkan-exported pixels after producer retirement") == true)
             finish(if (qualified) Activity.RESULT_OK else Activity.RESULT_CANCELED, reply)
             return
         }
@@ -174,6 +174,15 @@ class EidolithStrataFixtureSmoke : Instrumentation() {
                     check(witness.state == EidolithInteropQualification.State.PASS ||
                         witness.state == EidolithInteropQualification.State.UNSUPPORTED) {
                         witness.detail ?: "Hardware buffer qualification failed."
+                    }
+                    if (witness.state == EidolithInteropQualification.State.PASS) {
+                        // Assert the route, not merely a generic success enum.
+                        val expectedRoute = when {
+                            exportSmoke -> "EIDOLITH_ANDROID_AHB_EXPORT_PASS: 63 exact Vulkan-exported pixels after producer retirement"
+                            terrainCopy -> "EIDOLITH_ANDROID_TERRAIN_COPY_PASS: 147456 canonical premultiplied RGBA bytes after producer retirement"
+                            else -> "EIDOLITH_ANDROID_AHB_PASS: 63 exact imported pixels after producer retirement"
+                        }
+                        check(witness.marker == expectedRoute) { "Wrong AHB evidence route" }
                     }
                     verdict = witness
                     // Instrumentation also observes an actual original WSI
