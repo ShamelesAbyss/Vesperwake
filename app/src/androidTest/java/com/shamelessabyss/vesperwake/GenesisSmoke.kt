@@ -3211,7 +3211,18 @@ class GenesisSmoke : Instrumentation() {
                     uiAutomation.executeShellCommand("getprop ro.kernel.qemu"),
                 ).bufferedReader().use { it.readText().trim() }
                 check(qemu == "1") { "Display resize qualification requires a QEMU guest" }
-                launch(); button("Jump"); waitForStableDock()
+                val files=targetContext.filesDir
+                check(ControlStore(targetContext).read()==com.shamelessabyss.vesperwake.core.ControlProfile() &&
+                    !targetContext.getSharedPreferences("vesper_worlds_v1",Context.MODE_PRIVATE).contains("active") &&
+                    checkNotNull(files.list()).none { name ->
+                        com.shamelessabyss.vesperwake.core.WorldSlot.entries.any { name.startsWith(it.basename) }
+                    }) { "Display resize qualification needs fresh disposable data and default controls" }
+                val natural=Sandbox.begin(8L)
+                repeat(20) { natural.tick() }
+                val fixture=File(files,com.shamelessabyss.vesperwake.core.WorldSlot.LEGACY.basename)
+                java.nio.file.Files.write(fixture.toPath(),natural.encode(),java.nio.file.StandardOpenOption.CREATE_NEW)
+                // Default stick-jump hides the manual Jump button. Pause still proves a focused HUD.
+                launch(); button("Pause"); waitForStableDock()
                 verifyEidolithFoldResize(this, checkNotNull(resumed as? MainActivity))
                 result.putString("stream", "\nEIDOLITH_FOLD_RESIZE_PASS\n")
                 finish(Activity.RESULT_OK, result); return

@@ -40,12 +40,25 @@ grep -Fxq 'EIDOLITH_ANDROID_NO_READBACK_PASS: 5 requested buffers; 5 consumer ob
 grep -Fxq 'EIDOLITH_ANDROID_FOSSIL_CANVAS_PASS' evidence/android-rust-strata.txt
 
 # Separate no-readback matched replay. Keep comparison evidence out of pixel-proof output.
+set +e
 timeout 150s adb -s "$serial" shell am instrument -w -r -e eidolithPacing true \
   com.shamelessabyss.vesperwake.eidolithstratalab.test/com.shamelessabyss.vesperwake.eidolith.EidolithStrataFixtureSmoke |
   tee evidence/android-strata-pacing-log.txt
-grep -Fq 'INSTRUMENTATION_CODE: -1' evidence/android-strata-pacing-log.txt
-adb -s "$serial" shell run-as com.shamelessabyss.vesperwake.eidolithstratalab cat files/eidolith-matched-pacing.json \
-  > evidence/eidolith-matched-pacing.json
+pacing_status=${PIPESTATUS[0]}
+set -e
+# Preserve incomplete evidence even when instrumentation fails to qualify it.
+trace_part=evidence/eidolith-matched-pacing.json.partial
+if adb -s "$serial" shell run-as com.shamelessabyss.vesperwake.eidolithstratalab cat files/eidolith-matched-pacing.json \
+    > "$trace_part" 2> evidence/android-strata-pacing-export-error.txt && [[ -s "$trace_part" ]]; then
+  mv "$trace_part" evidence/eidolith-matched-pacing.json
+else
+  rm -f "$trace_part"
+fi
+if [[ "$pacing_status" != 0 ]] || ! grep -Fxq 'INSTRUMENTATION_CODE: -1' evidence/android-strata-pacing-log.txt \
+    || [[ ! -s evidence/eidolith-matched-pacing.json ]]; then
+  echo 'Matched pacing did not qualify; preserved available trace and instrumentation evidence.' >&2
+  exit 1
+fi
 apk_hash=$(sha256sum app/build/outputs/apk/debug/app-debug.apk | cut -d ' ' -f1)
 node -e 'const fs=require("node:fs"); const t=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));
   if(!Array.isArray(t.runs)||t.runs.length!==4||!t.runs.every(r=>r.context.build_sha256===process.argv[2])) process.exit(1)' \

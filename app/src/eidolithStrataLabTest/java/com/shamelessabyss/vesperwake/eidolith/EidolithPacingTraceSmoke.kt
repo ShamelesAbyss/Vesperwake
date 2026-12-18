@@ -4,13 +4,15 @@ package com.shamelessabyss.vesperwake.eidolith
 import android.app.Activity
 import android.app.Instrumentation
 import android.content.Intent
+import android.graphics.Color
 import android.graphics.SurfaceTexture
 import android.os.Build
 import android.os.PowerManager
 import android.os.SystemClock
 import android.view.Surface
 import android.view.TextureView
-import android.widget.FrameLayout
+import android.view.View
+import android.widget.LinearLayout
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -135,9 +137,10 @@ internal object EidolithPacingTraceSmoke {
                         // A successful call observed the fence inside JNI;
                         // this upper observation includes JNI return overhead.
                         run.record(slot, EidolithPacingCapture.Stage.GPU_FENCE_OBSERVED, returned)
-                        val consumed = texture.awaitFrame(pending)
+                        val consumed = texture.awaitFrame(pending, firstBuffer = slot == 0)
                         if (consumed == null) {
-                            incomplete += "run $index slot $slot: no identifiable new texture buffer"
+                            incomplete += "run $index slot $slot: no identifiable new texture buffer; " +
+                                texture.describe(pending)
                             break
                         }
                         run.record(slot, EidolithPacingCapture.Stage.TEXTURE_CONSUMED, consumed)
@@ -170,14 +173,16 @@ internal object EidolithPacingTraceSmoke {
         private val ready = CountDownLatch(1)
         private var texture: SurfaceTexture? = null
         private var surface: Surface? = null
-        private var lastBufferTimestamp = 0L
+        private var callbackGeneration = 0L
+        private var latestRawTimestamp = 0L
+        private var lastNonzeroTimestamp = 0L
         private var pending: Observation? = null
         private var deferred: SurfaceTexture? = null
         private var retired = false
         private var released = false
         var ownsSession = false // instrumentation thread only.
 
-        class Observation(val dispatch: Long) {
+        class Observation(val dispatch: Long, val generation: Long, val baselineTimestamp: Long) {
             val received = CountDownLatch(1)
             var observedNs: Long? = null
         }
@@ -186,8 +191,13 @@ internal object EidolithPacingTraceSmoke {
             runner.runOnMainSync {
                 val view = TextureView(activity)
                 view.surfaceTextureListener = this
-                val frame = FrameLayout(activity).apply {
-                    addView(view, FrameLayout.LayoutParams(FRAME_SIDE, FRAME_SIDE))
+                // Match the already proven observer's visible lower 128px
+                // pane, but own a new SurfaceTexture for each measured run.
+                val frame = LinearLayout(activity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setBackgroundColor(Color.BLACK)
+                    addView(View(activity), LinearLayout.LayoutParams(FRAME_SIDE, FRAME_SIDE))
+                    addView(view, LinearLayout.LayoutParams(FRAME_SIDE, FRAME_SIDE))
                 }
                 activity.setContentView(frame)
             }
@@ -204,17 +214,26 @@ internal object EidolithPacingTraceSmoke {
         @Synchronized
         fun arm(timestamp: Long): Observation {
             check(!retired && pending == null)
-            return Observation(timestamp).also { pending = it }
+            return Observation(timestamp, callbackGeneration, lastNonzeroTimestamp).also { pending = it }
         }
 
-        fun awaitFrame(frame: Observation): Long? {
-            frame.received.await(750, TimeUnit.MILLISECONDS)
+        fun awaitFrame(frame: Observation, firstBuffer: Boolean): Long? {
+            // Initial swapchain/window activation can be slower than later
+            // slots. This changes only failure detection, not recorded clocks
+            // or the fixed schedule/deadline used by the comparator.
+            frame.received.await(if (firstBuffer) 2_500 else 750, TimeUnit.MILLISECONDS)
             return synchronized(this) {
                 check(pending === frame)
                 pending = null
                 frame.observedNs
             }
         }
+
+        @Synchronized
+        fun describe(frame: Observation): String =
+            "callbacks-after-arm=${callbackGeneration - frame.generation}, " +
+                "arm-texture-ts=${frame.baselineTimestamp}, last-raw-texture-ts=$latestRawTimestamp, " +
+                "last-nonzero-texture-ts=$lastNonzeroTimestamp, retired=$retired"
 
         fun close() {
             try {
@@ -236,7 +255,8 @@ internal object EidolithPacingTraceSmoke {
         override fun onSurfaceTextureAvailable(value: SurfaceTexture, width: Int, height: Int) {
             if (width == FRAME_SIDE && height == FRAME_SIDE) {
                 texture = value
-                lastBufferTimestamp = value.timestamp
+                latestRawTimestamp = value.timestamp
+                lastNonzeroTimestamp = latestRawTimestamp
                 ready.countDown()
             }
         }
@@ -252,12 +272,18 @@ internal object EidolithPacingTraceSmoke {
         @Synchronized
         override fun onSurfaceTextureUpdated(value: SurfaceTexture) {
             if (retired || released || texture !== value) return
-            val timestamp = value.timestamp
-            if (timestamp <= 0 || timestamp <= lastBufferTimestamp) return
-            lastBufferTimestamp = timestamp
+            ++callbackGeneration
             val observed = now()
+            val timestamp = value.timestamp
+            latestRawTimestamp = timestamp
+            // Producer timestamps are opaque buffer tokens here, not part of
+            // the BOOTTIME trace. They are not required to be positive or to
+            // increase; zero and duplicates are never arrival evidence.
+            if (timestamp == 0L || timestamp == lastNonzeroTimestamp) return
+            lastNonzeroTimestamp = timestamp
             val frame = pending ?: return
-            if (observed >= frame.dispatch && frame.observedNs == null) {
+            if (callbackGeneration > frame.generation && timestamp != frame.baselineTimestamp &&
+                observed >= frame.dispatch && frame.observedNs == null) {
                 frame.observedNs = observed
                 frame.received.countDown()
             }
