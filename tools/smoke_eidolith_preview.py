@@ -147,6 +147,9 @@ def play(adb, apk, out, name):
     tap("Pause")
     tap("Save and reopen Fold test world")
     tap("Save and reopen")
+    # Wait for the new Field, then allow the five-second pacing warmup to finish.
+    until(lambda: inventory(nodes()), "recreated Field")
+    time.sleep(7)
     reopened = stock("reopened")
     tap("Pause")
     tap("Export EIDOLITH gameplay report")

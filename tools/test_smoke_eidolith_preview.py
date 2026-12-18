@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-import json
+from unittest.mock import patch
 from pathlib import Path
 import tempfile
 import unittest
@@ -21,7 +21,7 @@ class Smoke(unittest.TestCase):
         props = {"ro.boot.qemu.avd_name": name, "ro.kernel.qemu": "1",
                  "ro.boot.qemu": "", "ro.build.version.sdk": "35", "ro.product.cpu.abi": abi}
         screens = iter([3, 4, "Pause", "Save and reopen Fold test world", "Save and reopen",
-                        restored, "Pause", "Export EIDOLITH gameplay report", "SAVE"])
+                        restored, restored, "Pause", "Export EIDOLITH gameplay report", "SAVE"])
 
         def fake(*args):
             calls.append(args)
@@ -58,7 +58,8 @@ class Smoke(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             try:
-                result = smoke.play(fake, "candidate.apk", Path(tmp), "fresh")
+                with patch.object(smoke.time, "sleep"):
+                    result = smoke.play(fake, "candidate.apk", Path(tmp), "fresh")
             finally:
                 self.calls = calls
             self.assertEqual((Path(tmp)/smoke.FILE).read_bytes(), encoded(report))
