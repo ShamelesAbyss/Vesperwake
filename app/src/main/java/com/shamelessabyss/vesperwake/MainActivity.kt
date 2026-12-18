@@ -30,8 +30,14 @@ data class DrawnPrisma(val tick:Long,val x:Double,val y:Double,val moss:Int,val 
 
 /** Debug observer payload; copies are created only when an opted-in test reads them. */
 data class DrawnCanvasRaster(val left:Int,val top:Int,val cols:Int,val rows:Int,val tiles:IntArray,val ore:ByteArray)
-internal class PrismaCanvasProof : AtomicReference<DrawnPrisma>() {
+internal class PrismaCanvasProof(captureFirstEligible:Boolean=false) : AtomicReference<DrawnPrisma>() {
     @Volatile var captureArmed = true
+    private val firstEligible=if(captureFirstEligible) AtomicReference<DrawnPrisma>() else null
+    fun firstFocusedRaster():DrawnPrisma?=firstEligible?.get()
+    fun rememberFirstEligible(value:DrawnPrisma) {
+        val target=firstEligible ?: return
+        if(value.canvasRaster!=null && target.get()==null) target.compareAndSet(null,value)
+    }
 }
 
 private data class TrailSurveyView(
@@ -3399,7 +3405,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 if(proof is PrismaCanvasProof && proof.captureArmed && active && isAttachedToWindow && isShown && hasWindowFocus()) {
                     // Capture the exact immutable frame drawn above, not the advancing worker's latest frame.
                     { DrawnCanvasRaster(p.left,p.top,p.area.cols,p.area.rows,p.cells.copyOf(),p.oreAppearance.copyOf()) }
-                } else null))
+                } else null).also { value -> (proof as? PrismaCanvasProof)?.rememberFirstEligible(value) })
         }
         renderedInputProof?.let { s ->
             s[0]=p.area.unit.toDouble(); s[1]=p.look.x.toDouble(); s[2]=p.look.y.toDouble()

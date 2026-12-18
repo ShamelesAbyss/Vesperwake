@@ -2,6 +2,8 @@
 package com.shamelessabyss.vesperwake.eidolith
 
 import android.app.Instrumentation
+import android.os.Process
+import java.security.MessageDigest
 import android.app.Activity
 import android.app.Application
 import android.content.pm.ActivityInfo
@@ -40,7 +42,8 @@ import java.util.concurrent.atomic.AtomicReference
 
 /** Same actual-game workload in two clean x86 runs. The host must prove export-mode native route separately. */
 internal object EidolithGameParitySmoke {
-    fun verify(test:Instrumentation,export:Boolean):String {
+    fun verify(test:Instrumentation,export:Boolean,coldPrepare:Boolean=false):String {
+        check(!coldPrepare || export)
         val ctx=test.targetContext
         check(BuildConfig.DEBUG && BuildConfig.EIDOLITH_FIELD_TERRAIN &&
             EidolithFieldChunkFixture.nativeFixture(ctx.packageName))
@@ -271,6 +274,16 @@ internal object EidolithGameParitySmoke {
             }
             check(prefs.getString("active",null)==slot.name)
             stage(test,"synthetic-save-retained-mined-tile")
+            if(coldPrepare) {
+                val bytes=file.readBytes()
+                check(bytes.size in 1..Sandbox.MAX_SAVE_LENGTH)
+                val durable=Sandbox.decode(bytes)
+                check(durable.seed==8L && durable.clockTicks>=mined.tick &&
+                    durable.tile(hole.first,hole.second)==Tile.AIR && durable.count(Tile.MOSS)==1)
+                val snapshot=EidolithColdFixtureReceipt(Process.myPid(),durable.clockTicks,hole.first,hole.second,
+                    fixtureStock(durable),sha256(bytes))
+                return "EIDOLITH_COLD_PREPARED: ${snapshot.encode()}"
+            }
             val beforeReopen=observations()
             stage(test,"opening-saved-game")
             val reopened=open(test,ctx).also { activity=it }
@@ -300,6 +313,110 @@ internal object EidolithGameParitySmoke {
                 }
             }
         }
+    }
+
+    /** Separate scope: reads the exact staged synthetic save before launching; never seeds or overwrites it here. */
+    fun verifyColdOpen(test:Instrumentation,packed:String):String {
+        val ctx=test.targetContext
+        check(BuildConfig.DEBUG && BuildConfig.EIDOLITH_FIELD_TERRAIN &&
+            EidolithFieldChunkFixture.nativeFixture(ctx.packageName))
+        fun property(name:String)=ParcelFileDescriptor.AutoCloseInputStream(test.uiAutomation.executeShellCommand("getprop $name"))
+            .bufferedReader().use { it.readText().trim() }
+        check(Build.SUPPORTED_ABIS.firstOrNull()=="x86_64" &&
+            (property("ro.kernel.qemu")=="1" || property("ro.boot.qemu")=="1"))
+        val snapshot=EidolithColdFixtureReceipt.decode(packed)
+        val pid=Process.myPid()
+        check(pid!=snapshot.priorPid)
+        val slot=EidolithFieldChunkFixture.SLOT
+        val prefs=ctx.getSharedPreferences("vesper_worlds_v1",Context.MODE_PRIVATE)
+        check(prefs.getString("active",null)==slot.name)
+        val names=checkNotNull(ctx.filesDir.list())
+        check(names.filter { name -> WorldSlot.entries.any { name.startsWith(it.basename) } }==listOf(slot.basename))
+        val file=ctx.filesDir.resolve(slot.basename)
+        check(file.length() in 1L..Sandbox.MAX_SAVE_LENGTH.toLong())
+        val bytes=file.readBytes()
+        check(bytes.size in 1..Sandbox.MAX_SAVE_LENGTH && sha256(bytes)==snapshot.sha)
+        val saved=Sandbox.decode(bytes)
+        check(saved.seed==8L && saved.clockTicks==snapshot.tick && fixtureStock(saved)==snapshot.stock &&
+            saved.tile(snapshot.x,snapshot.y)==Tile.AIR)
+
+        val native=EidolithFieldNativeEndpoint(ctx,artEpoch=1)
+        check(native.resumeFacts()=="scope=0 disabled=0 life_budget=48 last_native=0 last_close=0")
+        val coldNativeDraws=AtomicInteger()
+        val witnessed=object:EidolithFieldChunkWorkerEndpoint by native {
+            override fun terrainDrawn(visibleGpu:Int,gpu:Int,canvasBatches:Int,canvasWarmHits:Int) {
+                if(visibleGpu>0 && gpu>=visibleGpu) coldNativeDraws.incrementAndGet()
+            }
+        }
+        val proof=PrismaCanvasProof(captureFirstEligible=true)
+        val source=AtomicReference<View>()
+        val app=ctx.applicationContext as Application
+        val life=object:Application.ActivityLifecycleCallbacks {
+            override fun onActivityPostCreated(a:Activity,savedInstanceState:Bundle?) {
+                if(a !is MainActivity) return
+                val target=findField(a)
+                if(target!=null && source.compareAndSet(null,target)) target.setTag(R.id.vesper_prisma_proof,proof)
+            }
+            override fun onActivityCreated(a:Activity,savedInstanceState:Bundle?)=Unit
+            override fun onActivityStarted(a:Activity)=Unit
+            override fun onActivityResumed(a:Activity)=Unit
+            override fun onActivityPaused(a:Activity)=Unit
+            override fun onActivityStopped(a:Activity)=Unit
+            override fun onActivitySaveInstanceState(a:Activity,out:Bundle)=Unit
+            override fun onActivityDestroyed(a:Activity)=Unit
+        }
+        var activity:MainActivity?=null
+        var anchor:Activity?=null
+        try {
+            onOwner(test) {
+                app.registerActivityLifecycleCallbacks(life)
+                EidolithFieldChunkFixture.install(ctx.packageName) { witnessed }
+            }
+            val coldPredecessor=test.startActivitySync(Intent(ctx,EidolithParityCoverActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+            anchor=coldPredecessor
+            await("focused cold predecessor") { onOwner(test) { Unit.takeIf { coldPredecessor.hasWindowFocus() } } }
+            val actual=open(test,ctx).also { activity=it }
+            val field=visibleView(test,actual,"Vesperwake world")
+            check(field===source.get()) { "No first-frame listener was installed before gameplay" }
+
+            fun matches(value:DrawnPrisma):Boolean =
+                value.tick>=snapshot.tick && listOf(value.moss,value.earth,value.stone,value.lumen)==snapshot.stock &&
+                    value.canvasRaster?.invoke()?.at(snapshot.x,snapshot.y)==Tile.AIR.ordinal
+            val first=await("first focused gameplay raster") { proof.firstFocusedRaster() }
+            check(matches(first)) { "First focused raster did not restore the exact expected edit and inventory" }
+            await("fresh-process visible Vulkan draw with restored edit") {
+                onOwner(test) {
+                    Unit.takeIf { actual.hasWindowFocus() && coldNativeDraws.get()>0 &&
+                        proof.get()?.let(::matches)==true }
+                }
+            }
+            return "EIDOLITH_COLD_REOPEN_PASS: prior=${snapshot.priorPid} current=$pid sha=${snapshot.sha} first_focused=exact fresh_native=drawn"
+        } finally {
+            onOwner(test) {
+                try { native.close() } finally {
+                    try { activity?.finish(); anchor?.finish() } finally {
+                        app.unregisterActivityLifecycleCallbacks(life)
+                        EidolithFieldChunkFixture.remove()
+                    }
+                }
+            }
+        }
+    }
+
+    private fun findField(activity:MainActivity):View? {
+        val q=ArrayDeque<View>()
+        q.add(activity.window.decorView)
+        repeat(384) {
+            val view=q.removeFirstOrNull() ?: return null
+            if(view.contentDescription?.toString()?.startsWith("Vesperwake world")==true) return view
+            if(view is ViewGroup) for(i in 0 until view.childCount) q.add(view.getChildAt(i))
+        }
+        return null
+    }
+    private fun fixtureStock(s:Sandbox)=listOf(Tile.MOSS,Tile.EARTH,Tile.STONE,Tile.LUMEN).map { s.count(it) }
+    private fun sha256(bytes:ByteArray)=MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") {
+        "%02x".format(it.toInt() and 0xff)
     }
 
     private fun stage(test:Instrumentation,value:String) {

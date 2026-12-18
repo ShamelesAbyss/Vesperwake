@@ -32,6 +32,8 @@ class EidolithStrataFixtureSmoke : Instrumentation() {
     private var fieldNativeTerrainRequested = false
     private var fieldFallbackRequested = false
     private var gameParityMode:String? = null
+    private var coldPhase:String? = null
+    private var coldSnapshot:String? = null
     private var physicalFieldRequested = false
     override fun onCreate(arguments: Bundle?) {
         super.onCreate(arguments)
@@ -44,11 +46,29 @@ class EidolithStrataFixtureSmoke : Instrumentation() {
         fieldFallbackRequested = arguments?.getString("eidolithFieldFallback") == "true"
         physicalFieldRequested = arguments?.getString("eidolithFieldPhysical") == "true"
         gameParityMode = arguments?.getString("eidolithGameParity")
+        coldPhase = arguments?.getString("eidolithGameColdPhase")
+        coldSnapshot = arguments?.getString("eidolithGameColdSnapshot")
         start()
     }
 
     override fun onStart() {
         val reply = Bundle()
+        if(coldPhase!=null || coldSnapshot!=null) {
+            val result=runCatching {
+                check(gameParityMode==null && !listOf(fieldNativeTerrainRequested,fieldFallbackRequested,
+                    physicalFieldRequested,fieldChunkBindingRequested,terrainCopyRequested,ahbRequested,pacingRequested,
+                    noReadbackRequested).any { it }) { "Run cold witness separately" }
+                when(coldPhase) {
+                    "prepare" -> { check(coldSnapshot==null); EidolithGameParitySmoke.verify(this,true,coldPrepare=true) }
+                    "reopen" -> EidolithGameParitySmoke.verifyColdOpen(this,checkNotNull(coldSnapshot))
+                    else -> error("Invalid isolated cold phase")
+                }
+            }
+            reply.putString("stream",result.getOrNull()?.let { "\n$it\n" } ?:
+                "\nEIDOLITH_COLD_REOPEN_NONPASS\n")
+            finish(if(result.isSuccess) Activity.RESULT_OK else Activity.RESULT_CANCELED,reply)
+            return
+        }
         gameParityMode?.let { mode ->
             val result=runCatching {
                 check(mode=="canvas" || mode=="export") { "Explicit canvas/export mode required" }

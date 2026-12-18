@@ -1,0 +1,152 @@
+name: EIDOLITH synthetic cold-process reopen (hosted QA)
+on:
+  push:
+    branches: ['engine/eidolith-field-cold-reopen-qa']
+permissions:
+  contents: read
+concurrency:
+  group: eidolith-field-cold-reopen-qa-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  hosted-cold-process-x86:
+    if: github.event_name == 'push' && github.repository == 'ShamelesAbyss/Vesperwake' && github.ref == 'refs/heads/engine/eidolith-field-cold-reopen-qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 38
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - abi: x86_64
+            rust_target: x86_64-linux-android
+            clang_target: x86_64-linux-android26-clang
+    env:
+      VESPER_DISPOSABLE_EMULATOR: '1'
+      LAB_ABI: ${{ matrix.abi }}
+      RUST_TARGET: ${{ matrix.rust_target }}
+      CLANG_TARGET: ${{ matrix.clang_target }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verify exact canonical base and staged source manifest
+        run: |
+          set -euo pipefail
+          test "$GITHUB_EVENT_NAME" = push
+          test "$GITHUB_REPOSITORY" = ShamelesAbyss/Vesperwake
+          test "$GITHUB_REF" = refs/heads/engine/eidolith-field-cold-reopen-qa
+          base=ce452f8b158eecfb2fcf80f7fdcfec1b756efea5
+          test "$(git rev-parse HEAD^)" = "$base"
+          sha256sum --strict -c .github/eidolith-field-cold-reopen-qa.sha256
+          diff -u <(git diff --name-only "$base" HEAD | LC_ALL=C sort) \
+            <({ awk '{ print $2 }' .github/eidolith-field-cold-reopen-qa.sha256; echo .github/eidolith-field-cold-reopen-qa.sha256; } | LC_ALL=C sort)
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c
+        with:
+          gradle-version: '8.11.1'
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+      - run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+      - run: python3 -B -m unittest discover -s tests -p test_eidolith_field_qualification.py
+      - run: python3 -B -m unittest discover -s tests -p test_eidolith_field_export_runtime.py
+      - name: Verify canonical descriptor planning on the host
+        if: matrix.abi == 'x86_64'
+        run: |
+          set -euo pipefail
+          c++ -std=c++17 -O2 -Wall -Wextra -Werror -Wno-missing-field-initializers -pedantic -Iapp/src/main/cpp \
+            tests/eidolith_chunk_copy_plan.cpp -o "$RUNNER_TEMP/eidolith-chunk-copy-plan"
+          "$RUNNER_TEMP/eidolith-chunk-copy-plan"
+          headers="$ANDROID_HOME/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include"
+          for unit in eidolith_atlas_lease eidolith_retained_atlas_mock eidolith_field_export_mock; do
+            host_annotations=()
+            if [[ "$unit" == eidolith_field_export_mock ]]; then
+              # Host GNU C++ is not the Android frontend. Strip only NDK
+              # API/nullability annotations from this mocked host TU.
+              host_annotations=(-D_Nonnull= -D_Nullable= -D_Null_unspecified= '-D__INTRODUCED_IN(api)=')
+            fi
+            c++ -std=c++17 -O2 -Wall -Wextra -Werror -Wno-missing-field-initializers -pedantic -Iapp/src/main/cpp \
+              "${host_annotations[@]}" -idirafter "$headers" "tests/$unit.cpp" -o "$RUNNER_TEMP/$unit"
+            if [[ "$unit" == eidolith_field_export_mock ]]; then
+              "$RUNNER_TEMP/$unit" | grep -Fx 'EIDOLITH_FIELD_EXPORT_HOST_PASS: export-only capability, owned staged allocation size zero, bind-before-export, consumer check, no export after device loss'
+            else
+              "$RUNNER_TEMP/$unit"
+            fi
+          done
+      - name: Cross-build and inspect the isolated signed debug pair
+        run: |
+          set -euo pipefail
+          rustup toolchain install 1.100.1 --profile minimal --target "$RUST_TARGET"
+          linker="$ANDROID_HOME/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin/$CLANG_TARGET"
+          case "$LAB_ABI" in
+            x86_64) export CARGO_TARGET_X86_64_LINUX_ANDROID_LINKER="$linker" ;;
+            arm64-v8a) export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$linker" ;;
+            *) exit 2 ;;
+          esac
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/eidolith-target"
+          cargo +1.100.1 build --offline --locked --release --target "$RUST_TARGET" --manifest-path engine/eidolith-ffi/Cargo.toml
+          archives="$RUNNER_TEMP/field-archives"
+          mkdir -p "$archives/$LAB_ABI" app/src/eidolithStrataLab/assets evidence/field-apks
+          cp "$CARGO_TARGET_DIR/$RUST_TARGET/release/libeidolith_ffi.a" "$archives/$LAB_ABI/"
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends glslang-tools spirv-tools
+          glslangValidator -V --target-env vulkan1.0 shaders/eidolith_strata.comp -o app/src/eidolithStrataLab/assets/eidolith_strata.spv
+          spirv-val --target-env vulkan1.0 app/src/eidolithStrataLab/assets/eidolith_strata.spv
+          RUSTUP_TOOLCHAIN=1.100.1 bash tools/stage_eidolith_wide_viewport.sh app/src/eidolithStrataLab/assets/eidolith-wide
+          gradle --no-daemon -PvesperEidolithJniLab=true -PvesperEidolithStrataLab=true -PvesperEidolithFieldTerrain=true -PvesperEidolithFieldExport=true \
+            "-PvesperEidolithJniAbi=$LAB_ABI" "-PvesperEidolithJniArchives=$archives" :app:assembleDebug :app:assembleDebugAndroidTest
+          d=evidence/field-apks
+          app="Vesperwake-Eidol-Field-$LAB_ABI-debug.apk"
+          test="Vesperwake-Eidol-Field-$LAB_ABI-test.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "$d/$app"
+          cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk "$d/$test"
+          analyzer="$(command -v apkanalyzer)"
+          test -x "$analyzer"
+          apksigner="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          python3 -I tools/qualify_eidolith_field_apk.py --apkanalyzer "$analyzer" enabled \
+            --apksigner "$apksigner" --abi "$LAB_ABI" "$d/$app" "$d/$test" > "$d/APK-qualification.json"
+          (cd "$d"; sha256sum "$app" "$test" > SHA256SUMS.txt; sha256sum --strict -c SHA256SUMS.txt)
+          git rev-parse HEAD > "$d/GIT-COMMIT.txt"
+          git rev-parse HEAD^{tree} > "$d/GIT-TREE.txt"
+          cp .github/eidolith-field-cold-reopen-qa.sha256 "$d/SOURCE-MANIFEST.sha256"
+          unzip -p "$d/$app" "lib/$LAB_ABI/libvesper_wsi.so" > "$RUNNER_TEMP/field-export.so"
+          strings "$RUNNER_TEMP/field-export.so" > "$RUNNER_TEMP/field-export-strings.txt"
+          grep -Fxq 'EIDOLITH_FIELD_NATIVE_ROUTE: vulkan_owned_ahb_export %s' "$RUNNER_TEMP/field-export-strings.txt"
+          for phase in candidate_ready first_queued first_fence_completed; do
+            grep -Fxq "$phase" "$RUNNER_TEMP/field-export-strings.txt"
+          done
+      - name: Confirm checkout and test APK provenance
+        run: |
+          test "$(git rev-parse HEAD)" = "$(cat evidence/field-apks/GIT-COMMIT.txt)"
+          test "$(git rev-parse HEAD^{tree})" = "$(cat evidence/field-apks/GIT-TREE.txt)"
+          cmp .github/eidolith-field-cold-reopen-qa.sha256 evidence/field-apks/SOURCE-MANIFEST.sha256
+      - name: Enable hosted KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 35
+          target: default
+          arch: x86_64
+          profile: pixel_7
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
+          disable-animations: true
+          script: bash tools/smoke_eidolith_game_cold_reopen.sh
+      - name: Record cold scenario outcome if no receipt was emitted
+        if: always()
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          if [[ ! -f evidence/game-cold-reopen.json ]]; then
+            printf '%s\n' '{"scope":"hosted-synthetic-cold-process-only","status":"NONPASS","reason":"no_qualified_receipt"}' > evidence/game-cold-reopen.json
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: eidolith-field-cold-reopen-runtime-qemu
+          path: evidence/game-cold-reopen.json
+          if-no-files-found: error
+          retention-days: 3
