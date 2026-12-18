@@ -49,6 +49,8 @@ class EidolithStrataFixtureActivity : Activity() {
                              completed: (Result<List<Observation>>) -> Unit) {
         check(render == null)
         observationOnly = true
+        // This is a visible disposable test window, not a background producer.
+        panes[1].view.keepScreenOn = true
         beginInternal({ pane, step, surface -> draw(pane, step, surface); null }, dispose, completed)
     }
 
@@ -77,6 +79,17 @@ class EidolithStrataFixtureActivity : Activity() {
         }
     }
 
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && observationOnly && ::panes.isInitialized && !closed) panes[1].resumeObservation()
+    }
+
+    /** Main-thread snapshot for a host timeout; never itself supplies evidence. */
+    fun describeObservationProgress(): String {
+        check(Looper.myLooper() === Looper.getMainLooper())
+        return panes[1].describe()
+    }
+
     override fun onDestroy() {
         closed = true
         panes.forEach { it.retire() }
@@ -103,6 +116,29 @@ class EidolithStrataFixtureActivity : Activity() {
         private var pixels: ByteArray? = null
         private var renderReady = false
         private var previousTextureTimestamp = 0L
+        private var lastCallbackTimestamp = 0L
+        private var freshBufferEpoch = -1
+        private var redrawGeneration = 0
+        private var redrawRequests = 0
+
+        private fun visibleObservationSurface(): Boolean =
+            hasWindowFocus() && view.isAttachedToWindow && view.isShown &&
+                view.isHardwareAccelerated && view.isAvailable
+
+        fun describe() =
+            "pane=$index step=${observations.size}/$frameCount focus=${hasWindowFocus()} " +
+                "attached=${view.isAttachedToWindow} shown=${view.isShown} hw=${view.isHardwareAccelerated} " +
+                "available=${view.isAvailable} lease=${lease != null} nativeDrawing=${lease?.drawing} " +
+                "nativeReady=$renderReady callbacks=$updates sinceArm=${updates - submissionEpoch} " +
+                "baselineTextureNs=$previousTextureTimestamp lastCallbackTextureNs=$lastCallbackTimestamp " +
+                "freshBufferEpoch=$freshBufferEpoch redrawRequests=$redrawRequests"
+
+        fun resumeObservation() {
+            val texture = view.surfaceTexture ?: return
+            sample()
+            if (renderReady) requestObservationRedraw(texture)
+            else start(texture)
+        }
 
         fun complete() = observations.size == frameCount
         fun ownsTexture() = lease != null
@@ -111,6 +147,7 @@ class EidolithStrataFixtureActivity : Activity() {
             val active = lease ?: return
             if (active.retiring) return
             active.retiring = true
+            ++redrawGeneration
             val dispose = close
             worker.execute {
                 val outcome = runCatching { dispose?.invoke(index) }
@@ -126,13 +163,15 @@ class EidolithStrataFixtureActivity : Activity() {
 
         fun start(texture: SurfaceTexture) {
             val draw = render ?: return
-            if ((observationOnly && index != 1) || complete() || renderReady || closed || done == null || !view.isAvailable) return
+            if ((observationOnly && (index != 1 || !visibleObservationSurface())) || complete() || renderReady || closed || done == null || !view.isAvailable) return
             val active = lease ?: Lease(texture).also { lease = it }
             if (active.retiring || active.drawing || active.surfaceTexture !== texture) return
             active.drawing = true
             val step = observations.size
             submissionEpoch = updates
             previousTextureTimestamp = if (observationOnly) texture.timestamp else 0L
+            freshBufferEpoch = -1
+            ++redrawGeneration
             startedAt = SystemClock.elapsedRealtimeNanos()
             worker.execute {
                 val frame = runCatching {
@@ -147,7 +186,12 @@ class EidolithStrataFixtureActivity : Activity() {
                     active.drawing = false
                     if (!closed && !active.retiring && view.surfaceTexture === texture) {
                         frame.fold(
-                            onSuccess = { rgba -> pixels = rgba; renderReady = true; sample() },
+                            onSuccess = { rgba ->
+                                pixels = rgba
+                                renderReady = true
+                                sample()
+                                if (observationOnly && renderReady) requestObservationRedraw(texture)
+                            },
                             onFailure = { error -> finishFixture(Result.failure(error)) },
                         )
                     }
@@ -158,9 +202,9 @@ class EidolithStrataFixtureActivity : Activity() {
         private fun sample() {
             if (closed || done == null || !renderReady || updates == submissionEpoch || !view.isAvailable) return
             if (observationOnly) {
-                // A layout callback or a repeat of the previous buffer is not a new frame.
-                val timestamp = view.surfaceTexture?.timestamp ?: return
-                if (timestamp != 0L && timestamp != previousTextureTimestamp) acceptObservation()
+                // The token must have actually been seen in a new callback
+                // for this generation, not inferred from a native return or redraw.
+                if (visibleObservationSurface() && freshBufferEpoch > submissionEpoch) acceptObservation()
                 return
             }
             val raw = checkNotNull(pixels)
@@ -172,7 +216,22 @@ class EidolithStrataFixtureActivity : Activity() {
             }
         }
 
+        private fun requestObservationRedraw(texture: SurfaceTexture) {
+            val generation = ++redrawGeneration
+            fun kick(remaining: Int) {
+                if (closed || done == null || !renderReady || !visibleObservationSurface() ||
+                    view.surfaceTexture !== texture || generation != redrawGeneration || remaining == 0) return
+                ++redrawRequests
+                view.postInvalidateOnAnimation()
+                // Bounded UI opportunities only. Never manufacture a buffer or
+                // count lack of change as a frame.
+                main.postDelayed({ kick(remaining - 1) }, 40L)
+            }
+            kick(8)
+        }
+
         private fun acceptObservation() {
+            ++redrawGeneration
             observations += Observation(index, observations.size, SystemClock.elapsedRealtimeNanos() - startedAt)
             pixels = null
             renderReady = false
@@ -189,6 +248,15 @@ class EidolithStrataFixtureActivity : Activity() {
         override fun onSurfaceTextureUpdated(texture: SurfaceTexture) {
             if (view.surfaceTexture !== texture) return
             ++updates
+            if (observationOnly) {
+                lastCallbackTimestamp = texture.timestamp
+                val active = lease
+                if (active != null && !active.retiring && (active.drawing || renderReady) &&
+                    updates > submissionEpoch && lastCallbackTimestamp != 0L &&
+                    lastCallbackTimestamp != previousTextureTimestamp) {
+                    freshBufferEpoch = updates
+                }
+            }
             sample()
         }
         override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean {
@@ -197,7 +265,9 @@ class EidolithStrataFixtureActivity : Activity() {
                 active.releaseAfterNative = true
                 retire()
             }
-            if ((!observationOnly || index == 1) && !complete()) finishFixture(Result.failure(IllegalStateException("Fixture surface $index retired")))
+            if ((!observationOnly || (index == 1 && active != null)) && !complete()) {
+                finishFixture(Result.failure(IllegalStateException("Fixture surface retired; ${describe()}")))
+            }
             return active == null // The worker releases only after retiring native resources.
         }
     }

@@ -62,6 +62,9 @@ class EidolithStrataFixtureSmoke : Instrumentation() {
                         val ready = EidolithStrataPresentation.openSession(surface, shader)
                         check(ready == "Vulkan session ready") { ready }
                         opened = true
+                        check(EidolithStrataPresentation.sessionIdentity()?.matches(Regex("vkws1:[0-9a-f]{88}")) == true) {
+                            "Persistent session lacked a valid numeric Vulkan identity"
+                        }
                         check(EidolithStrataPresentation.openSession(surface, shader) ==
                             "Unavailable: session already open on worker")
                     }
@@ -70,6 +73,7 @@ class EidolithStrataFixtureSmoke : Instrumentation() {
                     if (index == 1 && opened) {
                         EidolithStrataPresentation.closeSession()
                         EidolithStrataPresentation.closeSession() // must be idempotent
+                        check(EidolithStrataPresentation.sessionIdentity() == null)
                         val untouched = ByteArray(4096) { 0x5a }
                         check(EidolithStrataPresentation.presentSession(
                             untouched, ByteBuffer.allocateDirect(16), -9, 101,

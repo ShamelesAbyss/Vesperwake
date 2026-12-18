@@ -77,6 +77,7 @@ internal object EidolithPacingTraceSmoke {
         val materialHash = MessageDigest.getInstance("SHA-256").apply { update(material.duplicate()) }.digest().hex()
         val power = checkNotNull(target.getSystemService(PowerManager::class.java))
         val thermal = power.currentThermalStatus
+        check(thermal < PowerManager.THERMAL_STATUS_SEVERE) { "Thermal state too high for timing capture" }
         var measuredRefresh = 0
         val activity = runner.startActivitySync(
             Intent(target, EidolithStrataFixtureActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
@@ -85,16 +86,9 @@ internal object EidolithPacingTraceSmoke {
             runner.runOnMainSync {
                 measuredRefresh = ((activity.display?.refreshRate ?: 0f) * 1000).toInt()
             }
-            val capture = EidolithPacingCapture(
-                REFERENCE, CANDIDATE,
-                EidolithPacingCapture.Context(
-                    buildHash, MessageDigest.getInstance("SHA-256").digest(routeBytes.array()).hex(), materialHash,
-                    label("${Build.MODEL} API ${Build.VERSION.SDK_INT}"),
-                    label("${Build.HARDWARE}: selected Vulkan driver not exported"), "serial TextureView",
-                    "android-thermal-$thermal", FRAME_SIDE, FRAME_SIDE, measuredRefresh,
-                ),
-                WARMUP, SAMPLES, PERIOD_NS, offsets,
-            )
+            var capture: EidolithPacingCapture? = null
+            var selectedIdentity: String? = null
+            val routeHash = MessageDigest.getInstance("SHA-256").digest(routeBytes.array()).hex()
             val incomplete = mutableListOf<String>()
             listOf(REFERENCE, CANDIDATE, CANDIDATE, REFERENCE).forEachIndexed { index, variant ->
                 check(power.currentThermalStatus == thermal) { "Thermal status changed before run $index" }
@@ -108,7 +102,26 @@ internal object EidolithPacingTraceSmoke {
                     val status = EidolithStrataPresentation.openSession(window, shader)
                     check(status == "Vulkan session ready") { status }
                     texture.ownsSession = true
-                    val run = capture.openRun(variant, now() + 30_000_000L, steadyState = true, readback = false)
+                    val identity = checkNotNull(EidolithStrataPresentation.sessionIdentity()) {
+                        "The live Vulkan session did not supply its configuration"
+                    }
+                    check(Regex("vkws1:[0-9a-f]{88}").matches(identity))
+                    check(identity.substring(78,86).toInt(16) == FRAME_SIDE &&
+                        identity.substring(86,94).toInt(16) == FRAME_SIDE) {
+                        "Live swapchain dimensions disagree with the pacing viewport"
+                    }
+                    val experiment = capture ?: EidolithPacingCapture(
+                        REFERENCE, CANDIDATE,
+                        EidolithPacingCapture.Context(
+                            buildHash, routeHash, materialHash,
+                            label("${Build.MODEL} API ${Build.VERSION.SDK_INT}"),
+                            identity, "serial TextureView",
+                            "android-thermal-$thermal", FRAME_SIDE, FRAME_SIDE, measuredRefresh,
+                        ),
+                        WARMUP, SAMPLES, PERIOD_NS, offsets,
+                    ).also { selectedIdentity = identity; capture = it }
+                    check(identity == selectedIdentity) { "Selected Vulkan configuration changed during comparison" }
+                    val run = experiment.openRun(variant, now() + 30_000_000L, steadyState = true, readback = false)
                     val nativeTimes = LongArray(4)
                     for (slot in offsets.indices) {
                         waitUntil(run.scheduledAt(slot))
@@ -159,7 +172,7 @@ internal object EidolithPacingTraceSmoke {
                 }
                 check(power.currentThermalStatus == thermal) { "Thermal status changed during run $index" }
             }
-            traceFile.writeText(capture.toJson())
+            traceFile.writeText(checkNotNull(capture).toJson())
             check(incomplete.isEmpty()) { "Partial pacing trace saved: ${incomplete.joinToString()}" }
             return "EIDOLITH_MATCHED_NO_READBACK_TRACE: $TRACE_NAME; build-sha256=$buildHash; 4 runs; 24 measured slots; no FrameTimeline"
         } finally {

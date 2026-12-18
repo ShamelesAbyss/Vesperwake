@@ -14,6 +14,10 @@
 #include <memory>
 #include <stdexcept>
 
+#if defined(VESPER_EIDOLITH_WSI_IDENTITY) && VESPER_EIDOLITH_WSI_IDENTITY
+#include "eidolith_wsi_identity.hpp"
+#endif
+
 namespace {
 void check(VkResult status, const char* operation) {
     if (status == VK_SUCCESS) return;
@@ -40,6 +44,9 @@ struct Preview {
     bool hasAtlas{};
     bool acquirePending{}, submitted{};
     Atlas atlas;
+#if defined(VESPER_EIDOLITH_WSI_IDENTITY) && VESPER_EIDOLITH_WSI_IDENTITY
+    eidolith::strata::identity::Token timingIdentity{};
+#endif
     ~Preview() {
         // Worker-only. An external WSI acquire is not covered by vkDeviceWaitIdle.
         if (device) {
@@ -58,7 +65,23 @@ struct Preview {
         if (window) ANativeWindow_release(window);
     }
 };
-const char* initialize(Preview& p,const std::vector<uint32_t>* program, bool computeRequired=false) {
+#if defined(VESPER_EIDOLITH_WSI_IDENTITY) && VESPER_EIDOLITH_WSI_IDENTITY
+void captureTimingIdentity(Preview& p,VkPhysicalDevice physical,uint32_t family,VkSurfaceFormatKHR format) noexcept {
+    namespace identity = eidolith::strata::identity;
+    p.timingIdentity={};
+    if (!physical) return;
+    VkPhysicalDeviceProperties properties{};
+    vkGetPhysicalDeviceProperties(physical,&properties);
+    // This lab negotiates Vulkan 1.0, not properties2 / driver-properties.
+    // Retain the core vendor-encoded driverVersion, leave implementation ID zero.
+    identity::Token observed{};
+    if (identity::encode(identity::selected(properties,nullptr,family,format,p.extent),observed))
+        p.timingIdentity=observed;
+}
+#endif
+
+const char* initialize(Preview& p,const std::vector<uint32_t>* program, bool computeRequired=false,
+                        [[maybe_unused]] bool bindTimingIdentity=false) {
     VkApplicationInfo app{VK_STRUCTURE_TYPE_APPLICATION_INFO};
     app.pApplicationName = "Vesperwake WSI preview"; app.apiVersion = VK_API_VERSION_1_0;
     const char* extensions[] = { VK_KHR_SURFACE_EXTENSION_NAME, VK_KHR_ANDROID_SURFACE_EXTENSION_NAME };
@@ -162,6 +185,9 @@ const char* initialize(Preview& p,const std::vector<uint32_t>* program, bool com
     VkCommandBufferAllocateInfo buffer{VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO};
     buffer.commandPool = p.pool; buffer.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY; buffer.commandBufferCount = 1;
     check(vkAllocateCommandBuffers(p.device, &buffer, &p.command), "Command buffer");
+#if defined(VESPER_EIDOLITH_WSI_IDENTITY) && VESPER_EIDOLITH_WSI_IDENTITY
+    if (bindTimingIdentity) captureTimingIdentity(p,physical,family,format);
+#endif
     return nullptr;
 }
 
@@ -367,7 +393,7 @@ Java_com_shamelessabyss_vesperwake_eidolith_EidolithStrataPresentation_nativeOpe
         session->window = ANativeWindow_fromSurface(env,surface);
         if (env->ExceptionCheck()) return nullptr;
         if (!session->window) return env->NewStringUTF("Unavailable: missing atlas window");
-        if (const auto failure = initialize(*session,&words)) return env->NewStringUTF(failure);
+        if (const auto failure = initialize(*session,&words,false,true)) return env->NewStringUTF(failure);
         // A JNI allocation failure must not leave a session installed.
         auto reply = env->NewStringUTF(sessionReady);
         if (reply) strataSession = std::move(session);
@@ -439,6 +465,15 @@ Java_com_shamelessabyss_vesperwake_eidolith_EidolithStrataPresentation_nativePre
         return env->NewStringUTF("Unavailable: Vulkan timing submit error");
     }
 }
+
+#if defined(VESPER_EIDOLITH_WSI_IDENTITY) && VESPER_EIDOLITH_WSI_IDENTITY
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_shamelessabyss_vesperwake_eidolith_EidolithStrataPresentation_nativeSessionIdentity(
+    JNIEnv* env,jclass) {
+    if (!strataSession || !strataSession->timingIdentity.front()) return nullptr;
+    return env->NewStringUTF(strataSession->timingIdentity.data()); // ASCII copy, no handle.
+}
+#endif
 
 extern "C" JNIEXPORT void JNICALL
 Java_com_shamelessabyss_vesperwake_eidolith_EidolithStrataPresentation_nativeCloseSession(

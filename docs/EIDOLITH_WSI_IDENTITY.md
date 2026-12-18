@@ -1,8 +1,8 @@
 # EIDOLITH Strata native WSI identity (debug-only)
 
-This metadata helper is host-tested and not yet hooked into Android WSI. It
-does not enumerate devices, authorize a physical capture, or collect telemetry
-by itself. It binds a trace to the GPU that Vulkan actually selected for a
+The metadata helper and worker-confined JNI getter are host-tested; Android
+execution is a separate gate. They do not authorize a physical capture or
+collect telemetry by themselves. It binds a trace to the GPU that Vulkan actually selected for a
 live diagnostic session, rather than a user-supplied Android model or driver
 label. It is a model/driver configuration tuple, not a unique handset ID.
 
@@ -27,7 +27,25 @@ supply the separate implementation ID via Vulkan 1.2 or the relevant
 extension path. The numeric tuple cannot identify a unique handset or prove
 which Android display presented a frame.
 
-## Future minimal ABI hook
+## Live lab ABI
+
+After a successful persistent `openSession`, `sessionIdentity(): String?`
+returns the exact selected configuration as a copied ASCII token on that
+worker. It returns null before open, after close or terminal retirement, on
+the wrong worker, if the selected properties fail the allowlist, or when the
+optional lab getter is not built. Rendering does not depend on valid metadata;
+timing consumers must fail closed rather than inventing an identity. The
+combined Strata build alone exports the getter. Standalone WSI and normal
+game builds do not export it.
+
+Vulkan 1.0 calls only `vkGetPhysicalDeviceProperties`. The implementation-ID
+word is zero until a legal core or extension query is negotiated, so this
+build's token cannot qualify physical metadata. The raw device API and driver
+version are still useful for binding a matched emulator run to its actual
+selected session. Session recreation captures a fresh tuple; no cached
+identity survives retirement.
+
+## Integration checks
 
 1. After successful session setup, capture `vkGetPhysicalDeviceProperties`
    for the selected device, and pass in the actual selected queue family,

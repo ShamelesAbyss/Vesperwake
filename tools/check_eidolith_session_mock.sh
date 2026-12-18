@@ -29,8 +29,22 @@ std::int32_t ANativeWindow_getHeight(ANativeWindow*);
 }
 HEADER
 
-"${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -Wno-missing-field-initializers \
-  -I"$scratch" -I"$jdk/include" -I"$jdk/include/linux" \
-  -Iapp/src/main/cpp -Iengine/eidolith-ffi/include \
-  tests/eidolith_wsi_session_mock.cpp -pthread -lvulkan -o "$scratch/session-mock"
+compile_mock() {
+  "${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -Wno-missing-field-initializers \
+    -I"$scratch" -I"$jdk/include" -I"$jdk/include/linux" \
+    -Iapp/src/main/cpp -Iengine/eidolith-ffi/include "$@" \
+    tests/eidolith_wsi_session_mock.cpp -pthread -lvulkan
+}
+symbol=Java_com_shamelessabyss_vesperwake_eidolith_EidolithStrataPresentation_nativeSessionIdentity
+compile_mock -o "$scratch/session-mock"
+nm -g --defined-only "$scratch/session-mock" > "$scratch/standalone.symbols"
+if grep -Fq "$symbol" "$scratch/standalone.symbols"; then
+  echo "Standalone WSI unexpectedly exposes Strata identity." >&2
+  exit 1
+fi
 timeout 15s "$scratch/session-mock"
+compile_mock -DVESPER_EIDOLITH_WSI_IDENTITY=1 -Iapp/src/eidolithStrataLab/cpp \
+  -o "$scratch/session-identity-mock"
+nm -g --defined-only "$scratch/session-identity-mock" > "$scratch/strata.symbols"
+grep -Fq "$symbol" "$scratch/strata.symbols"
+timeout 15s "$scratch/session-identity-mock"

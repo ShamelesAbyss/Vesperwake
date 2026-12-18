@@ -39,6 +39,14 @@ bool wrongProofLength{};
 std::array<jbyte,Atlas::bytes> proof, mapped;
 std::array<std::uint8_t,EIDOLITH_FRAME_V1_HEADER_SIZE+16> frame{};
 thread_local std::string reply;
+#if defined(VESPER_EIDOLITH_WSI_IDENTITY) && VESPER_EIDOLITH_WSI_IDENTITY
+const auto chosenGpu=token<VkPhysicalDevice>(40);
+unsigned propertiesQueries{};
+bool malformedProperties{};
+jstring sessionIdentity(JNIEnv* env) {
+    return Java_com_shamelessabyss_vesperwake_eidolith_EidolithStrataPresentation_nativeSessionIdentity(env,nullptr);
+}
+#endif
 
 void advance(Stage before,Stage after,const char* reason) {
     require(stage==before,reason);
@@ -104,6 +112,20 @@ void unchangedProof() {
     require(std::all_of(proof.begin(),proof.end(),[](jbyte b){ return b==0x5a; }),"rejected frame overwrote proof");
 }
 }
+
+#if defined(VESPER_EIDOLITH_WSI_IDENTITY) && VESPER_EIDOLITH_WSI_IDENTITY
+extern "C" void vkGetPhysicalDeviceProperties(VkPhysicalDevice gpu,VkPhysicalDeviceProperties* props) {
+    require(gpu==chosenGpu && props,"identity queried a GPU other than live session selection");
+    ++propertiesQueries;
+    *props={};
+    props->apiVersion=malformedProperties ? 0u : VK_API_VERSION_1_1;
+    props->driverVersion=0x1020F0F0;
+    props->vendorID=0x1234;
+    props->deviceID=0x4321;
+    props->deviceType=VK_PHYSICAL_DEVICE_TYPE_VIRTUAL_GPU;
+    std::strcpy(props->deviceName,"Untrusted GPU name; must never enter JNI identity");
+}
+#endif
 
 extern "C" VkResult vkAcquireNextImageKHR(VkDevice,VkSwapchainKHR,std::uint64_t wait,VkSemaphore sem,
                                           VkFence fence,std::uint32_t* acquired) {
@@ -215,6 +237,9 @@ int main() {
     auto table=interface();
     JNIEnv_ env{&table};
 
+#if defined(VESPER_EIDOLITH_WSI_IDENTITY) && VESPER_EIDOLITH_WSI_IDENTITY
+    require(!sessionIdentity(&env),"identity escaped without an open session");
+#endif
     fillSentinel();
     submit(&env);
     require(reply=="Unavailable: no session on worker","submit before open did not fail closed");
@@ -225,6 +250,23 @@ int main() {
 
     installLiveMock();
     const Preview* held=strataSession.get();
+#if defined(VESPER_EIDOLITH_WSI_IDENTITY) && VESPER_EIDOLITH_WSI_IDENTITY
+    const VkSurfaceFormatKHR observedFormat{VK_FORMAT_B8G8R8A8_UNORM,VK_COLOR_SPACE_SRGB_NONLINEAR_KHR};
+    require(!sessionIdentity(&env),"uncaptured metadata appeared");
+    strataSession->extent={128,96};
+    captureTimingIdentity(*strataSession,chosenGpu,2,observedFormat);
+    const std::string expectedTimingIdentity=
+        "vkws1:004010001020f0f000001234000043210000000300000000000000020000002c000000000000008000000060";
+    require(sessionIdentity(&env) && reply==expectedTimingIdentity,"JNI identity differs from observed numeric swapchain");
+    require(sessionIdentity(&env) && reply==expectedTimingIdentity && propertiesQueries==1,
+            "identity getter queried mutable hardware state instead of copying live-session token");
+    malformedProperties=true;
+    captureTimingIdentity(*strataSession,chosenGpu,2,observedFormat);
+    require(!sessionIdentity(&env),"invalid selected properties retained stale token");
+    malformedProperties=false;
+    captureTimingIdentity(*strataSession,chosenGpu,2,observedFormat);
+    require(sessionIdentity(&env) && reply==expectedTimingIdentity,"valid identity did not recover");
+#endif
     Java_com_shamelessabyss_vesperwake_eidolith_EidolithStrataPresentation_nativeOpenSession(
         &env,nullptr,nullptr,nullptr);
     require(reply=="Unavailable: session already open on worker" && strataSession.get()==held,
@@ -232,6 +274,9 @@ int main() {
     std::thread foreign([]{
         auto foreignTable=interface();
         JNIEnv_ foreignEnv{&foreignTable};
+#if defined(VESPER_EIDOLITH_WSI_IDENTITY) && VESPER_EIDOLITH_WSI_IDENTITY
+        require(!sessionIdentity(&foreignEnv),"identity crossed worker threads");
+#endif
         submit(&foreignEnv);
         require(reply=="Unavailable: no session on worker","another worker could submit to this session");
         close(&foreignEnv);
@@ -267,6 +312,9 @@ int main() {
     close(&env);
     close(&env);
     require(releases==1 && !strataSession,"double close released more than once");
+#if defined(VESPER_EIDOLITH_WSI_IDENTITY) && VESPER_EIDOLITH_WSI_IDENTITY
+    require(!sessionIdentity(&env),"identity survived close");
+#endif
 
     for (auto result : {VK_ERROR_OUT_OF_DATE_KHR,VK_ERROR_SURFACE_LOST_KHR,VK_ERROR_DEVICE_LOST}) {
         installLiveMock();
@@ -289,6 +337,11 @@ int main() {
     nextPresent=VK_SUCCESS;
     installLiveMock();
     fillSentinel();
+#if defined(VESPER_EIDOLITH_WSI_IDENTITY) && VESPER_EIDOLITH_WSI_IDENTITY
+    strataSession->extent={96,128};
+    captureTimingIdentity(*strataSession,chosenGpu,1,observedFormat);
+    require(sessionIdentity(&env) && reply!=expectedTimingIdentity,"replacement session used a stale token");
+#endif
     nextRenderWait=VK_TIMEOUT;
     submit(&env);
     require(reply=="Unavailable: Clear completion (VkResult 2)" && !strataSession,"render timeout did not retire slot");
@@ -297,6 +350,10 @@ int main() {
     require(reply=="Unavailable: no session on worker","post-retirement submit did not fail closed");
     require(releases==7 && publications==route.size(),"retirement leaked a mock window or published failure bytes");
 
+#if defined(VESPER_EIDOLITH_WSI_IDENTITY) && VESPER_EIDOLITH_WSI_IDENTITY
+    require(!sessionIdentity(&env),"identity survived terminal retirement");
+    std::puts("EIDOLITH_SESSION_IDENTITY_MOCK_PASS: selected GPU queried, fixed bytes, worker/close/retirement guards");
+#endif
     std::puts("EIDOLITH_SESSION_MOCK_PASS: 5 frames; indexed semaphores, JNI worker ownership, retries and 7 retirements");
     std::puts("Host call-order mock only: no Android surface, GPU pixels, pacing, or physical-device teardown verified.");
 }

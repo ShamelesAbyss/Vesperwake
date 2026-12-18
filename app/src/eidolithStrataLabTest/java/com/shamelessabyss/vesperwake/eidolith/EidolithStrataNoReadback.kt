@@ -6,6 +6,8 @@ import android.content.Intent
 import java.nio.ByteBuffer
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 /** Exercise the native no-readback path, not a matched pacing measurement. */
 internal object EidolithStrataNoReadback {
@@ -17,6 +19,8 @@ internal object EidolithStrataNoReadback {
         ) as EidolithStrataFixtureActivity
         val done = CountDownLatch(1)
         val samples = mutableListOf<LongArray>()
+        val queued = AtomicInteger()
+        val phase = AtomicReference("awaiting focused TextureView")
         var result: Result<List<EidolithStrataFixtureActivity.Observation>>? = null
         var frame: ByteBuffer? = null // Only the fixture worker uses native state.
         var open = false
@@ -25,9 +29,11 @@ internal object EidolithStrataNoReadback {
                 fixture.beginObservationOnly({ pane, step, surface ->
                     check(pane == 1)
                     if (step == 0) {
+                        phase.set("opening Vulkan session")
                         val status = EidolithStrataPresentation.openSession(surface, shader)
                         check(status == "Vulkan session ready") { status }
                         open = true
+                        phase.set("preparing seeded EDF1")
                         val output = ByteBuffer.allocateDirect(EidolithJniLab.MAX_OUTPUT_BYTES)
                         val written = EidolithJniLab.prepare(route.newRustInput(), output)
                         check(written in 34..EidolithJniLab.MAX_OUTPUT_BYTES)
@@ -42,13 +48,17 @@ internal object EidolithStrataNoReadback {
                             "Unavailable: invalid EDF1 frame or crop")
                         check(times.all { it == -1L })
                     }
+                    phase.set("submitting slot $step")
                     val status = EidolithStrataPresentation.presentTiming(times, packet, crop.left, crop.top)
                     check(status == "Vulkan timing queued") { "No-readback step $step: $status" }
                     check(times[0] > 0 && times[0] <= times[1] && times[1] <= times[2] && times[2] <= times[3])
                     check(samples.lastOrNull()?.let { it[3] <= times[0] } != false)
                     samples += times
+                    queued.incrementAndGet()
+                    phase.set("slot $step queued; awaiting consumer update")
                 }, { pane ->
                     if (pane == 1 && open) {
+                        phase.set("retiring native session")
                         EidolithStrataPresentation.closeSession()
                         val oldTimes = LongArray(4) { -1L }
                         check(EidolithStrataPresentation.presentTiming(oldTimes, checkNotNull(frame), -16, 7) ==
@@ -57,7 +67,15 @@ internal object EidolithStrataNoReadback {
                     }
                 }) { outcome -> result = outcome; done.countDown() }
             }
-            check(done.await(45, TimeUnit.SECONDS)) { "No-readback texture observations did not complete" }
+            if (!done.await(45, TimeUnit.SECONDS)) {
+                var snapshot = "window snapshot unavailable"
+                instrumentation.runOnMainSync { snapshot = fixture.describeObservationProgress() }
+                // Completion may race the marshal to main; don't discard it.
+                check(done.count == 0L) {
+                    "No-readback texture observations did not complete: phase=${phase.get()} " +
+                        "nativeSubmissions=${queued.get()}; $snapshot"
+                }
+            }
             val observed = checkNotNull(result).getOrThrow()
             check(observed.map { it.pane to it.step } == (0..4).map { 1 to it })
             check(samples.size == route.size)

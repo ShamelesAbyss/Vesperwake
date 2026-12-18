@@ -70,6 +70,7 @@ jobs:
       VESPER_DISPOSABLE_EMULATOR: '1'
       VESPER_TEST_GEOMETRY: ${{ matrix.geometry }}
       VESPER_PRISMA_LANE: ${{ matrix.lane }}
+      VESPER_EIDOLITH_LIVE_CANVAS: ${{ matrix.lane == 'gameplay' && matrix.geometry == 'compact' && '1' || '0' }}
       QEMU_AUDIO_DRV: pa
       SDL_AUDIODRIVER: pulseaudio
     steps:
@@ -88,6 +89,9 @@ jobs:
           pulseaudio --start --exit-idle-time=-1
           pactl load-module module-null-sink sink_name=vesperwake sink_properties=device.description=VesperwakeTest
           pactl set-default-sink vesperwake
+      - name: Install pinned Rust for the live Canvas oracle
+        if: matrix.lane == 'gameplay' && matrix.geometry == 'compact'
+        run: rustup toolchain install 1.100.1 --profile minimal
       - name: Run disposable emulator without accepting SDK licenses
         run: bash tools/run_prisma_emulator.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9

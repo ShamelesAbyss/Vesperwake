@@ -28,11 +28,13 @@ class GenesisSmoke : Instrumentation() {
     private var geometry="compact"
     private var scenario="default"
     private var switchbackEvidence=false
+    private var eidolithLiveCanvas=false
     override fun onCreate(arguments:Bundle?) {
         super.onCreate(arguments)
         geometry=arguments?.getString("geometry") ?: "compact"
         scenario=arguments?.getString("scenario") ?: "default"
         switchbackEvidence=arguments?.getString("switchbackEvidence")=="true"
+        eidolithLiveCanvas=arguments?.getString("eidolithLiveCanvas")=="true"
         start()
     }
     private fun checkpoint(text:String) {
@@ -1056,6 +1058,7 @@ class GenesisSmoke : Instrumentation() {
         }
         val initial=await("natural launch") { it.tick>20 && it.grounded }
         check(initial.moss==0 && initial.earth==0 && initial.lumen==0 && initial.terrainBatches>0 && initial.cacheBytes in 1..4L*1024*1024)
+        if (eidolithLiveCanvas) EidolithLiveCanvasCapture.write(this, firstField, "before", initial.tick, initial.terrainEpoch)
         waitForStableDock(); capture("prisma-surface.png")
         val rect=fieldRect()
         val tray=descriptiveView("Vesperwake inventory hotbar")
@@ -1120,6 +1123,7 @@ class GenesisSmoke : Instrumentation() {
         val mined=await("mining stopped") { it.grounded && it.lumen>=1 }
         val stationary=await("no action for twelve ticks") { it.tick>=mined.tick+12 }
         check(stationary.moss==mined.moss && stationary.earth==mined.earth && stationary.lumen==mined.lumen)
+        if (eidolithLiveCanvas) EidolithLiveCanvasCapture.write(this, firstField, "after", stationary.tick, stationary.terrainEpoch)
         capture("prisma-cave.png"); checkpoint("prisma-real-mining-cadence-neutral-and-release")
         repeat(2) {
             touch("Craft"); dialogAction("Press stone:")
@@ -3223,7 +3227,15 @@ class GenesisSmoke : Instrumentation() {
                 java.nio.file.Files.write(fixture.toPath(),natural.encode(),java.nio.file.StandardOpenOption.CREATE_NEW)
                 // Default stick-jump hides the manual Jump button. Pause still proves a focused HUD.
                 launch(); button("Pause"); waitForStableDock()
-                verifyEidolithFoldResize(this, checkNotNull(resumed as? MainActivity))
+                verifyEidolithFoldResize(this, checkNotNull(resumed as? MainActivity)) {
+                    // Resolve the focused visible control and route real user input after each resize.
+                    touch("Info")
+                    try {
+                        checkNotNull(target("Renderer: Android Canvas").text).toString()
+                    } finally {
+                        dismissDialog("Field diagnostics", "Pause")
+                    }
+                }
                 result.putString("stream", "\nEIDOLITH_FOLD_RESIZE_PASS\n")
                 finish(Activity.RESULT_OK, result); return
             }
