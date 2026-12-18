@@ -98,5 +98,6 @@ jobs:
           path: |
             ${{ runner.temp }}/eidolith-owner-x86-pair/APK-qualification.json
             ${{ runner.temp }}/eidolith-owner-x86-pair/hosted-smoke.txt
+            ${{ runner.temp }}/eidolith-owner-x86-pair/window-owner-category.tsv
             ${{ runner.temp }}/eidolith-owner-x86-pair/SHA256SUMS.txt
 

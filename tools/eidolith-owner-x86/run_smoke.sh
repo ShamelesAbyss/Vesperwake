@@ -34,6 +34,16 @@ fi
 "${a[@]}" shell settings put system user_rotation 1
 "${a[@]}" install "$bundle/app-debug.apk"
 "${a[@]}" install -t "$bundle/app-debug-androidTest.apk"
+# Sample only the existing disposable startup window; failure to classify never alters the fixture.
+# Do not focus, dismiss, launch a different activity, or save raw dumpsys/logcat.
+here="$(cd "$(dirname "$0")" && pwd)"
+bash "$here/sample_window_categories.sh" "${emulators[0]}" "$bundle/window-owner-category.tsv" &
+sampler=$!
+cleanup_trace() {
+    kill "$sampler" 2>/dev/null || true
+    wait "$sampler" 2>/dev/null || true
+}
+trap cleanup_trace EXIT
 # 55s intro + up to 16 interactions at 25s, two 8s fences and the 2.2s capture
 # = 473.2s of explicit inner budgets. Keep a bounded allowance for framework overhead.
 timeout 540 "${a[@]}" shell am instrument -w -e eidolithOwnerFieldHosted true "$runner"   | tee "$bundle/hosted-smoke.txt"
