@@ -43,6 +43,7 @@ class SyntheticLayerActivity : Activity() {
 class LayerReleaseInstrumentation : Instrumentation() {
     private val first = intArrayOf(0xffe03030.toInt(),0xff20d040.toInt(),0xff3050e0.toInt(),0xffe0d020.toInt())
     private val second = intArrayOf(0xff20c0d0.toInt(),0xffe040b0.toInt(),0xffe09030.toInt(),0xffd0d0d0.toInt())
+    private val firstPrime = intArrayOf(0xff107060.toInt(),0xffe08090.toInt(),0xff8060f0.toInt(),0xffe0e0e0.toInt())
     private val main = Handler(Looper.getMainLooper())
     private var optIn = false
     private class Nonpass(val phase:String): RuntimeException()
@@ -58,7 +59,7 @@ class LayerReleaseInstrumentation : Instrumentation() {
             demand(Build.HARDWARE in setOf("ranchu","goldfish"),"ISOLATED_EMULATOR_REQUIRED")
             demand(Build.VERSION.SDK_INT >= 34, "CAPABILITY_FIXTURE_REQUIRES_API34")
             runProbe()
-            "PASS_EXACT_FIRST_CONSUMER_RELEASE"
+            "PASS_EXACT_ONE_LAYER_REUSE"
         } catch (e:Nonpass) { e.phase }
           catch (_:Exception) { "NONPASS_PLATFORM_OR_TIMEOUT" }
           catch (_:LinkageError) { "NONPASS_PLATFORM_API" }
@@ -108,6 +109,7 @@ class LayerReleaseInstrumentation : Instrumentation() {
         var layer:SurfaceControl?=null
         var gate:EidolithSyntheticCompositorRelease?=null
         val buffers=ArrayList<HardwareBuffer>(2)
+        val reuse=EidolithLayerSingleReuse()
         try {
             val a=onUi {
                 val intent=Intent(targetContext,SyntheticLayerActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -174,6 +176,17 @@ class LayerReleaseInstrumentation : Instrumentation() {
             show(1)
             demand(within(2_000) { visible(second) },"NONPASS_SECOND_NOT_VISIBLE")
             demand(within(2_000) { g.provedReleased(t1) },"NONPASS_EXACT_FIRST_FENCE_UNPROVED")
+            // Recheck placement/focus and B visibility immediately before granting the one
+            // mutation permit. No other caller can register A, and A is not bound elsewhere.
+            demand(visible(second),"NONPASS_SECOND_VISIBILITY_LOST")
+            demand(reuse.begin(t1,g.provedReleased(t1)),"NONPASS_REUSE_AUTHORIZATION")
+            generate(buffers[0],firstPrime,worker)
+            demand(reuse.seal(t1),"NONPASS_REUSE_PRODUCER_SEAL")
+            demand(visible(second),"NONPASS_SECOND_CHANGED_DURING_REPAINT")
+            demand(reuse.consume(t1),"NONPASS_REUSE_ALREADY_CONSUMED")
+            val t2=show(0)
+            demand(t2!==t1 && !g.provedReleased(t1),"NONPASS_STALE_FIRST_TICKET")
+            demand(within(2_000) { visible(firstPrime) },"NONPASS_FIRST_PRIME_NOT_VISIBLE")
         } finally {
             try {
                 onUi {
