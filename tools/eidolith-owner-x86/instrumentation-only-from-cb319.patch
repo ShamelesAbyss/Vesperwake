@@ -1,9 +1,9 @@
 diff --git a/app/src/eidolithStrataLabTest/java/com/shamelessabyss/vesperwake/eidolith/EidolithOwnerFieldHostedSmoke.kt b/app/src/eidolithStrataLabTest/java/com/shamelessabyss/vesperwake/eidolith/EidolithOwnerFieldHostedSmoke.kt
 new file mode 100644
-index 0000000..d67c109
+index 0000000..d4127dd
 --- /dev/null
 +++ b/app/src/eidolithStrataLabTest/java/com/shamelessabyss/vesperwake/eidolith/EidolithOwnerFieldHostedSmoke.kt
-@@ -0,0 +1,214 @@
+@@ -0,0 +1,230 @@
 +// SPDX-License-Identifier: Apache-2.0
 +package com.shamelessabyss.vesperwake.eidolith
 +
@@ -59,6 +59,7 @@ index 0000000..d67c109
 +        check(created.status==WorldCreationStatus.CREATED && ordinary.open(slot).seed==4412L)
 +        val sentinel=root.resolve(slot.basename)
 +        val ordinaryBytes=Files.readAllBytes(sentinel)
++        val ordinaryBeforeSha=sha256(sentinel)
 +        val ordinaryPaths=ordinaryNames(root)
 +        val prefs=ctx.getSharedPreferences("vesper_worlds_v1",0)
 +        val ordinaryPrefs=prefs.all.toMap()
@@ -103,6 +104,7 @@ index 0000000..d67c109
 +            val seed=trialSlots.open(slot)
 +            check(seed.seed==8L)
 +            val startTick=checkNotNull(seed.world).clockTicks
++            val trialBeforeSha=sha256(trial.resolve(slot.basename))
 +            check(!trial.resolve(slot.basename).equals(sentinel))
 +
 +            click(test,"Record Field")
@@ -159,10 +161,24 @@ index 0000000..d67c109
 +            checkNotNull(field.get()).afterWorldLaneForDebug { saved.countDown() }
 +            check(saved.await(8,TimeUnit.SECONDS))
 +            val reopened=trialSlots.open(slot)
-+            check(Files.readAllBytes(sentinel).contentEquals(ordinaryBytes) &&
-+                ordinaryNames(root)==ordinaryPaths && prefs.all==ordinaryPrefs &&
-+                ordinary.open(slot).seed==4412L && reopened.seed==8L &&
-+                checkNotNull(reopened.world).clockTicks>startTick)
++            val ordinaryAfterSha=sha256(sentinel)
++            val trialAfterSha=sha256(trial.resolve(slot.basename))
++            val endTick=reopened.world?.clockTicks
++            // Independent diagnostics: do not log file names, preferences or save bytes.
++            // Both digests come from uniquely synthetic fixtures on a fresh hosted emulator.
++            val problems=buildList {
++                if(!Files.readAllBytes(sentinel).contentEquals(ordinaryBytes)) add("ordinary-save-bytes")
++                if(ordinaryNames(root)!=ordinaryPaths) add("ordinary-root-entries")
++                if(prefs.all!=ordinaryPrefs) add("ordinary-active-preferences")
++                if(ordinary.open(slot).seed!=4412L) add("ordinary-seed")
++                if(reopened.seed!=8L) add("trial-seed")
++                if(endTick==null || endTick<=startTick) add("trial-ticks-did-not-advance")
++            }
++            check(problems.isEmpty()) {
++                "Hosted save gates ${problems.joinToString(",")} " +
++                    "ordinaryBeforeSha=$ordinaryBeforeSha ordinaryAfterSha=$ordinaryAfterSha " +
++                    "trialBeforeSha=$trialBeforeSha trialAfterSha=$trialAfterSha "
++            }
 +            return "EIDOLITH_OWNER_FIELD_HOSTED_PASS source=${BuildConfig.EIDOLITH_OWNER_REVISION} " +
 +                "authority=$authority canvas=$canvas vulkan=$vulkan mixed=$mixed unknown=$unknown " +
 +                "windowSamples=$windows sourceScope=hosted-qemu-not-physical-parity-or-performance"
