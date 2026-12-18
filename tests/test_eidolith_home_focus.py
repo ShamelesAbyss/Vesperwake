@@ -20,6 +20,16 @@ class HomeFocus(unittest.TestCase):
         # Some API35 snapshots do not dump the optional legacy transition flags.
         self.assertTrue(ready(HOME, POWER, WINDOW.split("  mAppTransitionState=")[0]))
 
+    def test_stock_home_only_during_sdk_setup_transition(self):
+        stock = "com.android.launcher3/.uioverrides.QuickstepLauncher"
+        setup_component = "com.android.sdksetup/.DefaultActivity"
+        setup = HOME.replace(stock, setup_component)
+        setup_window = WINDOW.replace(
+            "com.android.launcher3/com.android.launcher3.uioverrides.QuickstepLauncher",
+            "com.android.sdksetup/com.android.sdksetup.DefaultActivity").replace(stock, setup_component)
+        states = [(setup, setup_window), (setup, WINDOW), (HOME, WINDOW), (HOME, WINDOW)]
+        self.assertEqual([ready(home, POWER, windows) for home, windows in states], [False, False, True, True])
+
     def test_api35_companion_display_dumps(self):
         idle = """  Display: mDisplayId=7
   mCurrentFocus=null

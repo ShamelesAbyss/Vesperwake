@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 
 COMPONENT = r"([A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)+)/([A-Za-z_.$][A-Za-z0-9_.$]*)"
+STOCK_HOME = "com.android.launcher3/com.android.launcher3.uioverrides.QuickstepLauncher"
 DISPLAY = re.compile(r"^[ \t]*Display: mDisplayId=(0|[1-9][0-9]*)(?: \(organized\))?[ \t]*$", re.MULTILINE)
 FOCUS = re.compile(r"Window\{[0-9a-f]+ u0 " + COMPONENT + r"\}")
 APP = re.compile(r"ActivityRecord\{[0-9a-f]+ u0 " + COMPONENT + r" t[0-9]+\}")
@@ -43,7 +44,7 @@ def default_display(windows):
 def ready(resolved, power, windows):
     home = [match for line in resolved.splitlines()
             if (match := re.fullmatch(COMPONENT, line.strip()))]
-    if len(home) != 1:
+    if len(home) != 1 or expanded(home[0].groups()) != STOCK_HOME:
         return False
     if values(power, "mWakefulness") != ["Awake"] or values(power, "mWakefulnessChanging") != ["false"]:
         return False
