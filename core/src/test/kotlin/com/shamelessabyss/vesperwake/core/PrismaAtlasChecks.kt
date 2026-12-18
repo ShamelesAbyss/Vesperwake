@@ -9,6 +9,7 @@ object PrismaAtlasChecks {
         metadata()
         connectivity()
         invalidation()
+        PrismaDescriptorChecks.run()
         oreVisibility()
         admission()
         cacheBounds()
