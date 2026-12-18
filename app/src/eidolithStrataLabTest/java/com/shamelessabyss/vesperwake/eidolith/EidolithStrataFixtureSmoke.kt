@@ -14,7 +14,7 @@ import java.security.MessageDigest
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
-/** Verify two real Rust → Vulkan → Android TextureView submissions. */
+/** Verify hidden/revealed Rust → Vulkan frames and walk a camera crop around a closed loop. */
 class EidolithStrataFixtureSmoke : Instrumentation() {
     override fun onCreate(arguments: Bundle?) {
         super.onCreate(arguments)
@@ -41,17 +41,42 @@ class EidolithStrataFixtureSmoke : Instrumentation() {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as EidolithStrataFixtureActivity
             activity = fixture
             val finished = CountDownLatch(1)
-            var outcome: Result<Unit>? = null
+            var outcome: Result<List<EidolithStrataFixtureActivity.Observation>>? = null
             runOnMainSync {
-                fixture.begin({ index, surface -> render(index, surface, shader) }) {
+                var opened = false // accessed only by the fixture worker
+                fixture.begin({ index, step, surface ->
+                    if (index == 1 && step == 0) {
+                        val ready = EidolithStrataPresentation.openSession(surface, shader)
+                        check(ready == "Vulkan session ready") { ready }
+                        opened = true
+                        check(EidolithStrataPresentation.openSession(surface, shader) ==
+                            "Unavailable: session already open on worker")
+                    }
+                    render(index, step, surface, shader)
+                }, { index ->
+                    if (index == 1 && opened) {
+                        EidolithStrataPresentation.closeSession()
+                        EidolithStrataPresentation.closeSession() // must be idempotent
+                        val untouched = ByteArray(4096) { 0x5a }
+                        check(EidolithStrataPresentation.presentSession(
+                            untouched, ByteBuffer.allocateDirect(16), -9, 101,
+                        ) == "Unavailable: no session on worker")
+                        check(untouched.all { it == 0x5a.toByte() })
+                    }
+                }) {
                     outcome = it
                     finished.countDown()
                 }
             }
             check(finished.await(60, TimeUnit.SECONDS)) { "No matching textures consumed within 60 seconds" }
-            checkNotNull(outcome).getOrThrow()
+            val observed = checkNotNull(outcome).getOrThrow()
+            check(observed.map { it.pane to it.step } == listOf(0 to 0) + (0..4).map { 1 to it })
+            val transactionNanos = observed.joinToString(",") { it.verificationTransactionNanos.toString() }
             reply.putString("stream", "\nEIDOLITH_ANDROID_RUST_STRATA_TEXTURE_PASS: " +
-                "2 full RGBA8 digests; 17 RGB texture probes each; hidden=$hiddenDigest revealed=$revealedDigest\n")
+                "6 full RGBA8 digests; 17 RGB texture probes each; hidden=$hiddenDigest revealed=$revealedDigest\n" +
+                "EIDOLITH_ANDROID_RUST_STRATA_TRAVERSE: " + camera.joinToString(",") { it.digest } +
+                "\nEIDOLITH_ANDROID_RUST_STRATA_VERIFICATION_TRANSACTION_NS: $transactionNanos\n" +
+                "EIDOLITH_ANDROID_PERSISTENT_SESSION_PASS: 1 open; 5 frames; duplicate open and post-close submit rejected\n")
             Activity.RESULT_OK
         } catch (failure: Throwable) {
             reply.putString("stream", "\nEIDOLITH_ANDROID_RUST_STRATA_TEXTURE_FAIL: ${failure.stackTraceToString()}\n")
@@ -62,7 +87,7 @@ class EidolithStrataFixtureSmoke : Instrumentation() {
         finish(code, reply)
     }
 
-    private fun render(index: Int, surface: Surface, shader: ByteArray): ByteArray {
+    private fun render(index: Int, step: Int, surface: Surface, shader: ByteArray): ByteArray {
         val cells = arrayOf(
             Tile.AIR, Tile.MOSS, Tile.EARTH, Tile.STONE,
             Tile.BEDROCK, Tile.LUMEN, Tile.LUMEN, Tile.LUMEN,
@@ -92,15 +117,27 @@ class EidolithStrataFixtureSmoke : Instrumentation() {
             check(EidolithStrataPresentation.present(surface, shader, proof, view, 100, 100) == rejected)
             check(proof.all { it == 0x5a.toByte() })
         }
-        val result = EidolithStrataPresentation.present(surface, shader, proof, view, -9, 101)
-        check(result == "Vulkan atlas queued") { "Android Vulkan case $index: $result" }
+        val crop = if (index == 0) Crop(-9, 101, hiddenDigest) else camera[step]
+        val result = if (index == 0) {
+            EidolithStrataPresentation.present(surface, shader, proof, view, crop.left, crop.top)
+        } else {
+            if (step == 1) {
+                val truncated = view.duplicate().apply { limit(limit() - 1) }
+                check(EidolithStrataPresentation.presentSession(proof, truncated, crop.left, crop.top) == rejected)
+                check(proof.all { it == 0x5a.toByte() })
+            }
+            EidolithStrataPresentation.presentSession(proof, view, crop.left, crop.top)
+        }
+        check(result == "Vulkan atlas queued") { "Android Vulkan case $index/$step: $result" }
         val digest = MessageDigest.getInstance("SHA-256").digest(proof)
             .joinToString("") { (it.toInt() and 255).toString(16).padStart(2, '0') }
-        check(digest == if (index == 0) hiddenDigest else revealedDigest) {
-            "GPU readback for case $index differs from scalar reference: $digest"
+        check(digest == crop.digest) {
+            "GPU readback for case $index/$step differs from scalar reference: $digest"
         }
         return proof
     }
+
+    private data class Crop(val left: Int, val top: Int, val digest: String)
 
     private companion object {
         const val rejected = "Unavailable: invalid EDF1 frame or crop"
@@ -108,5 +145,12 @@ class EidolithStrataFixtureSmoke : Instrumentation() {
         // the hidden and revealed material grids in tests/eidolith_frame_strata.cpp.
         const val hiddenDigest = "f12156c9804909ee26c6c715d87a9341010c3550636f614dd7660c4a7b2cc9f9"
         const val revealedDigest = "ab330f0df8b1aa01740e90a1289e54edb2ec49a2ab949572bbfe19929d0304dc"
+        val camera = listOf(
+            Crop(-9, 101, revealedDigest),
+            Crop(-8, 101, "9e977b42b21a89762325b85658f8788b442b166b640beba283d3a7fde9df9783"),
+            Crop(-8, 100, "6e8ac8d74fc79d643cabd345b9224774a19617b2260930b9b1ad6fb9508aa3f6"),
+            Crop(-9, 100, "fa085bf79a5cc291067f9dc1994bc753b5f685c69bda610f7c1295700babeb51"),
+            Crop(-9, 101, revealedDigest),
+        )
     }
 }

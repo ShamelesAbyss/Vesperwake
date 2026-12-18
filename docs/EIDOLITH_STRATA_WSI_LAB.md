@@ -1,4 +1,4 @@
-# EIDOLITH Strata WSI lab: one Rust-prepared frame
+# EIDOLITH Strata WSI lab: bounded Rust-prepared frames
 The instrumentation-only entry projects one explicit, bounded 4×4 world crop
 of a Rust EDF1 frame into the existing Strata Vulkan preview. Existing canned
 WSI atlas and Kotlin/Canvas gameplay remain unchanged. This is not a dynamic
@@ -32,3 +32,37 @@ Stone; the current shader intentionally renders both revealed variants alike.
   The host JNI guard test does not create an Android window. The existing
   `tools/check_eidolith_frame_strata.sh --vulkan` qualifies Rust material
   translation and exact shader readback independently of Android WSI.
+
+## Camera traverse: correctness before pacing
+
+A single-surface traverse is a correctness gate for the next checkpoint, not
+evidence that the engine can yet drive a game at display rate. Move a bounded
+crop across a fixed material fixture and advance only after Android consumes the current
+frame and its sampled texture matches the independently expected image. Prove
+the route includes visible changes: a reused prior frame must not satisfy the
+next sample. Keep the existing two-image hidden/revealed gate. Neither test
+opens a player world, starts gameplay or invokes production audio.
+
+The hidden-ore control keeps a one-shot Vulkan path. The five-frame route owns
+one Vulkan device, swapchain, pipeline and command pool on a single debug worker.
+One present-wait semaphore belongs to each swapchain image; the worker waits for
+reacquisition before reusing it. Tight bounds and malformed-input rejection apply
+to every submission. The fixture rejects opening the same worker session twice,
+checks that a malformed frame cannot write proof or poison the session, and
+requires post-close submission to fail without altering proof.
+
+The Activity keeps the texture alive until the worker retires native resources.
+This checkpoint does not yet qualify hot resize/recreation or frequent surface
+churn on physical hardware. Keep it out of production builds. GPU readback and
+Android `TextureView.getBitmap` are still synchronized parts of each correctness
+transaction. Its timing is not render time, FPS, or display presentation;
+`onSurfaceTextureUpdated` indicates consumer observation, not panel scanout.
+
+For steady-state measurements, keep correctness and timing runs separate.
+First qualify cancellation, surface loss, and lifecycle churn on the target. Compare the
+same ordered route, resolution, shader and presentation mode in repeated
+AB/BA pairs, with a fixed warmup and raw monotonic timestamps. Identify each
+backend/device and report p50/p95/p99 and missed frame budget only when the
+trace supplies the relevant stage. Keep native preparation, GPU submission,
+Android consumption and display presentation separate. Emulator results must
+not be used as Pixel Fold performance measurements.

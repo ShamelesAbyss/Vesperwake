@@ -23,6 +23,32 @@ internal object EidolithStrataPresentation {
         }
     }
 
+    fun openSession(surface: Surface, shader: ByteArray): String {
+        return try {
+            System.loadLibrary("vesper_wsi")
+            nativeOpenSession(surface, shader)
+        } catch (_: LinkageError) {
+            "Unavailable: persistent Vulkan preview library"
+        }
+    }
+
+    fun presentSession(proof: ByteArray, frame: ByteBuffer, left: Int, top: Int): String {
+        if (!frame.isDirect) return "Unavailable: invalid EDF1 frame or crop"
+        return nativePresentSession(proof, frame, frame.position(), frame.remaining(), left, top)
+    }
+
+    fun closeSession() = nativeCloseSession()
+
+    @JvmStatic
+    private external fun nativeOpenSession(surface: Surface, shader: ByteArray): String
+
+    @JvmStatic
+    private external fun nativePresentSession(proof: ByteArray, frame: ByteBuffer,
+                                              offset: Int, length: Int, left: Int, top: Int): String
+
+    @JvmStatic
+    private external fun nativeCloseSession()
+
     @JvmStatic
     private external fun nativePresent(surface: Surface, shader: ByteArray,
                                        proof: ByteArray, frame: ByteBuffer,
