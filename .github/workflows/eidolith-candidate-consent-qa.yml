@@ -1,0 +1,91 @@
+name: EIDOLITH candidate normal-title consent (hosted QA)
+on:
+  push:
+    branches: ['engine/eidolith-candidate-consent-qa']
+permissions:
+  contents: read
+concurrency:
+  group: eidolith-candidate-consent-qa-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  exact-candidate-title:
+    if: github.repository == 'ShamelesAbyss/Vesperwake' && github.event_name == 'push' && github.ref == 'refs/heads/engine/eidolith-candidate-consent-qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    env:
+      VESPER_DISPOSABLE_EMULATOR: '1'
+      EID_CANDIDATE_EXACT: d6aa85faebfd9ae6d62ee6ea687ee70b89140bff
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 8
+      - name: Check hosted harness scope and fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          git merge-base --is-ancestor "$EID_CANDIDATE_EXACT" HEAD
+          diff -u <(printf '%s\n' \
+            .github/workflows/eidolith-candidate-consent-qa.yml \
+            tests/test_eidolith_candidate_consent_ui.py \
+            tools/eidolith_candidate_consent_ui.py \
+            tools/smoke_eidolith_candidate_consent_qemu.sh) \
+            <(git diff --name-only "$EID_CANDIDATE_EXACT" HEAD)
+          bash -n tools/smoke_eidolith_candidate_consent_qemu.sh
+          python3 -B -m unittest discover -s tests -p test_eidolith_candidate_consent_ui.py
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: d6aa85faebfd9ae6d62ee6ea687ee70b89140bff
+          path: exact-candidate
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c
+        with:
+          gradle-version: '8.11.1'
+          cache-read-only: true
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+      - run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+      - name: Build only the pinned candidate Debug, without any instrumentation overlay
+        shell: bash
+        working-directory: exact-candidate
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EID_CANDIDATE_EXACT"
+          git diff --quiet HEAD -- .
+          cmp tools/smoke_emulator_target.sh ../tools/smoke_emulator_target.sh
+          export ANDROID_USER_HOME="$RUNNER_TEMP/eidolith-candidate-android-home"
+          bundle="$RUNNER_TEMP/eidolith-candidate-build"
+          mkdir -m 700 "$ANDROID_USER_HOME" "$bundle"
+          gradle --no-daemon -PvesperEidolithProductionCandidate=true -PvesperEidolithCandidateAbi=x86_64 :app:assembleDebug
+          git diff --quiet HEAD -- .
+          cp app/build/outputs/apk/debug/app-debug.apk "$bundle/candidate.apk"
+          keytool -exportcert -keystore "$ANDROID_USER_HOME/debug.keystore" -storepass android -alias androiddebugkey |
+            sha256sum | cut -d ' ' -f1 > "$bundle/DEBUG-CERT-SHA256.txt"
+          (cd "$bundle"; sha256sum candidate.apk > SHA256SUMS.txt)
+      - name: Enable hosted-only KVM for disposable Android
+        shell: bash
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-audio -no-boot-anim
+          disable-animations: true
+          script: timeout --kill-after=5s 240s bash tools/smoke_eidolith_candidate_consent_qemu.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: eidolith-candidate-normal-title-consent-qemu
+          path: |
+            ${{ runner.temp }}/eidolith-candidate-consent-evidence/STAGES.txt
+            ${{ runner.temp }}/eidolith-candidate-consent-evidence/RESULT.txt
+          if-no-files-found: ignore
+          retention-days: 7
