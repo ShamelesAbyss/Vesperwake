@@ -3278,6 +3278,15 @@ class GenesisSmoke : Instrumentation() {
         val owner=targetContext.applicationContext as Application
         owner.registerActivityLifecycleCallbacks(observer)
         try {
+            if (scenario == "eidolithCavernCurtain") {
+                check(BuildConfig.DEBUG && targetContext.packageName=="com.shamelessabyss.vesperwake.preview.genesis") {
+                    "Calcite qualification requires the isolated Genesis debug package"
+                }
+                runOnMainSync { verifyCavernCurtainCanvas() }
+                result.putString("stream", "\nEIDOLITH_CAVERN_CURTAIN_CANVAS_PASS\n")
+                finish(Activity.RESULT_OK, result)
+                return
+            }
             if (scenario == "eidolithFoldResize") {
                 check(BuildConfig.DEBUG && targetContext.packageName == "com.shamelessabyss.vesperwake.preview.prisma") {
                     "Display resize qualification requires the isolated PRISMA debug package"

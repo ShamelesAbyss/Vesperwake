@@ -4,6 +4,7 @@ import kotlin.math.abs
 import kotlin.math.hypot
 
 fun checkMobileInput() {
+    checkResolvedTouchSnapshot()
     checkOddViewportDockEdge()
     val input=MobileInput()
     input.configure(400.0,300.0,50.0)
@@ -92,4 +93,26 @@ private fun checkOddViewportDockEdge() {
         check(input.up(1) && input.up(2))
         check(input.snapshot() == MobileIntent())
     }
+}
+
+private fun checkResolvedTouchSnapshot() {
+    val moving=StickPose(12.0,19.0,0.0,-8.0,9.0)
+    val aim=StickPose(30.0,19.0,3.0,0.0,9.0)
+    val touch=MobileIntent(moveStick=moving,aimStick=aim,aimActive=true,aimX=1.0,
+        moveVerticalAxis=-.91,pinchScale=1.12)
+    check(touch.withResolvedAxes(0.0,1.0,0.0,true,false,aim) === touch)
+    val idle=MobileIntent()
+    check(idle.withResolvedAxes(0.0,0.0,0.0,false,false,null) === idle)
+    val signed=idle.withResolvedAxes(-0.0,0.0,0.0,false,false,null)
+    check(signed !== idle && signed.moveAxis.toRawBits()==(-0.0).toRawBits())
+    val a=Double.fromBits(0x7ff8000000000001L)
+    val b=Double.fromBits(0x7ff8000000000002L)
+    val unusual=idle.copy(aimX=a)
+    check(unusual.withResolvedAxes(0.0,a,0.0,false,false,null) === unusual)
+    check(unusual.withResolvedAxes(0.0,b,0.0,false,false,null).aimX.toRawBits()==b.toRawBits())
+    val replacement=aim.copy()
+    check(touch.withResolvedAxes(0.0,1.0,0.0,true,false,replacement).aimStick === replacement)
+    val mixed=touch.withResolvedAxes(.42,-1.0,.2,true,true,null)
+    check(mixed == touch.copy(moveAxis=.42,aimX=-1.0,aimY=.2,aimActive=true,mineRequested=true,aimStick=null))
+    check(mixed.moveStick === moving && mixed.moveVerticalAxis==-.91 && mixed.pinchScale==1.12)
 }

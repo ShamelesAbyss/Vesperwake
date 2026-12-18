@@ -24,6 +24,10 @@ bash tools/smoke_android.sh
 if [[ "${VESPER_TEST_GEOMETRY:-}" == compact ]]; then
   bash tools/smoke_slots.sh
   bash tools/smoke_optional_input.sh
+  timeout 120s adb -s "$ANDROID_SERIAL" shell am instrument -w -r -e scenario eidolithCavernCurtain \
+    "$preview.test/$ns.GenesisSmoke" | tee evidence/cavern-curtain-canvas.txt
+  grep -Fxq EIDOLITH_CAVERN_CURTAIN_CANVAS_PASS evidence/cavern-curtain-canvas.txt
+  grep -Fxq 'INSTRUMENTATION_CODE: -1' evidence/cavern-curtain-canvas.txt
 fi
 adb -s "$ANDROID_SERIAL" shell pm path "$ns" | grep -Fq package:
 adb -s "$ANDROID_SERIAL" shell pm path "$preview" | grep -Fq package:

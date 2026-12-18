@@ -91,6 +91,7 @@ jobs:
             evidence/optional-input.txt
             evidence/optional-input-*.png
             evidence/coexistence.txt
+            evidence/cavern-curtain-canvas.txt
           if-no-files-found: error
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: failure()
@@ -103,6 +104,7 @@ jobs:
             evidence/smoke-failed.png
             evidence/world-slot-failure.png
             evidence/optional-input-failure.png
+            evidence/cavern-curtain-canvas.txt
             evidence/world-slot.txt
             evidence/optional-input.txt
           if-no-files-found: ignore

@@ -206,3 +206,10 @@ tasks.register<JavaExec>("checkSkylineRidgeProfile") {
     mainClass.set("com.shamelessabyss.vesperwake.core.SkylineRidgeProfileChecksKt")
 }
 tasks.check { dependsOn("checkSkylineRidgeProfile") }
+
+tasks.register<JavaExec>("checkCavernCurtain") {
+    dependsOn(tasks.testClasses)
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass.set("com.shamelessabyss.vesperwake.core.CavernCurtainChecksKt")
+}
+tasks.check { dependsOn("checkCavernCurtain") }

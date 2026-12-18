@@ -7,7 +7,18 @@ data class MobileIntent(val moveAxis:Double=0.0,val aimX:Double=0.0,val aimY:Dou
     val aimActive:Boolean=false,val mineRequested:Boolean=false,val pinchScale:Double=1.0,
     val moveStick:StickPose?=null,val aimStick:StickPose?=null,
     /** Normalized touch movement: negative is up, unaffected by movement sensitivity. */
-    val moveVerticalAxis:Double=0.0)
+    val moveVerticalAxis:Double=0.0) {
+
+    /** Reuse the immutable touch sample if arbitration produces the same fields. */
+    fun withResolvedAxes(moveAxis:Double,aimX:Double,aimY:Double,aimActive:Boolean,
+        mineRequested:Boolean,aimStick:StickPose?):MobileIntent {
+        if (this.moveAxis.toRawBits()==moveAxis.toRawBits() &&
+            this.aimX.toRawBits()==aimX.toRawBits() && this.aimY.toRawBits()==aimY.toRawBits() &&
+            this.aimActive==aimActive && this.mineRequested==mineRequested && this.aimStick===aimStick) return this
+        return copy(moveAxis=moveAxis,aimX=aimX,aimY=aimY,aimActive=aimActive,
+            mineRequested=mineRequested,aimStick=aimStick)
+    }
+}
 
 /** Stable touch ownership on the Android UI lane; exchange only snapshots with simulation. */
 class MobileInput {

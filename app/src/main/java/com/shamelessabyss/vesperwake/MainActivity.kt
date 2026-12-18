@@ -1631,6 +1631,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val bellPainter=BellBelowPainter()
     private val strataWindow=StrataWindow()
     private val strataPainter=CaveStrataPainter()
+    private val cavernCurtain=if (BuildConfig.DEBUG && context.packageName=="com.shamelessabyss.vesperwake.preview.genesis")
+        CavernCurtainPainter() else null
     private var reactionUntil=0L
     private var saveNotice: String? = null
     private var mineNotice:String?=null
@@ -2557,7 +2559,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val touch=mobile
         val remote=hardware
         val aiming=touch.aimActive||remote.aiming
-        return touch.copy(moveAxis=if(touch.moveAxis!=0.0) touch.moveAxis else remote.move,
+        return touch.withResolvedAxes(moveAxis=if(touch.moveAxis!=0.0) touch.moveAxis else remote.move,
             aimX=if(touch.aimActive) touch.aimX else remote.aimX,
             aimY=if(touch.aimActive) touch.aimY else remote.aimY,
             aimActive=aiming,
@@ -2864,6 +2866,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         skyline.draw(c,width,height,if(p.biome==Biome.LANTERNFEN) BiomeSkyline.LANTERNFEN else BiomeSkyline.VITRIAL_STEPPE,cx,daylight.toFloat(),p.clockTicks,
             allowAtmosphericVeil=quality.tier==CosmeticTier.FULL && !reduceAmbientMotion && !controlProfile.reduceWeatherMotion)
         p.strata?.let { strataPainter.draw(c,it,mx+(p.left-cx).toFloat()*u,my-cy.toFloat()*u,u) }
+        if (cavernCurtain!=null && quality.tier==CosmeticTier.FULL) {
+            p.strata?.takeIf { it.first==p.left && it.columns==p.area.cols }?.let {
+                cavernCurtain.draw(c,p.cells,it,p.top,mx+(p.left-cx).toFloat()*u,my+(p.top-cy).toFloat()*u,u,p.biome)
+            }
+        }
         if(BuildConfig.DEBUG && caveProbeOrigin!=null) {
             val output=CaveFrameProbe.current()
             val layers=p.strata
