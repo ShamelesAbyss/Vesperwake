@@ -1,0 +1,96 @@
+name: EIDOLITH Direct WSI Gate QA
+on:
+  push:
+    branches: ['engine/eidolith-direct-wsi-gate-qa']
+permissions:
+  contents: read
+concurrency:
+  group: eidolith-direct-wsi-gate-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  surface-lab:
+    if: github.repository == 'ShamelesAbyss/Vesperwake' && github.ref == 'refs/heads/engine/eidolith-direct-wsi-gate-qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      VESPER_DISPOSABLE_EMULATOR: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verify QA branch's exact parent and scope
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 'a28aecd38f64fb03abfbf51ced8700e875624186'
+          test "$(git rev-list --parents -n1 HEAD | wc -w)" -eq 2
+          git diff --name-only HEAD^ HEAD > "$RUNNER_TEMP/eidolith-paths-actual"
+          cat > "$RUNNER_TEMP/eidolith-paths-expected" <<'EOF'
+          .github/workflows/eidolith-direct-wsi-gate-qa.yml
+          app/src/main/cpp/eidolith_wide_viewport_wsi.hpp
+          app/src/main/cpp/eidolith_wsi_frame_gate.hpp
+          app/src/main/cpp/wsi_preview.cpp
+          tests/eidolith_wsi_frame_gate_test.cpp
+          EOF
+          diff -u "$RUNNER_TEMP/eidolith-paths-expected" "$RUNNER_TEMP/eidolith-paths-actual"
+          echo "EIDOLITH_WSI_QA_PARENT_PASS: $(git rev-parse HEAD^)"
+      - name: Verify the full result-triple matrix with UBSan
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libvulkan-dev glslang-tools spirv-tools
+          c++ -std=c++17 -Wall -Wextra -Werror -pedantic -O2 -fsanitize=undefined -fno-sanitize-recover=undefined \
+            tests/eidolith_wsi_frame_gate_test.cpp -o "$RUNNER_TEMP/wsi-frame-gate"
+          "$RUNNER_TEMP/wsi-frame-gate"
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c
+        with:
+          gradle-version: '8.11.1'
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+      - run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+      - run: python3 -B -m unittest discover -s tests -p test_eidolith_home_focus.py
+      - name: Cross-build the exact-source Rust and Vulkan lab
+        run: |
+          set -euo pipefail
+          rustup toolchain install 1.100.1 --profile minimal --target x86_64-linux-android
+          bin="$ANDROID_HOME/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          export CARGO_TARGET_X86_64_LINUX_ANDROID_LINKER="$bin/x86_64-linux-android26-clang"
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/eidolith-target"
+          cargo +1.100.1 build --offline --locked --release --target x86_64-linux-android --manifest-path engine/eidolith-ffi/Cargo.toml
+          mkdir -p "$RUNNER_TEMP/eidolith-archives/x86_64" app/src/eidolithStrataLab/assets evidence
+          cp "$CARGO_TARGET_DIR/x86_64-linux-android/release/libeidolith_ffi.a" "$RUNNER_TEMP/eidolith-archives/x86_64/"
+          glslangValidator -V --target-env vulkan1.0 shaders/eidolith_strata.comp -o app/src/eidolithStrataLab/assets/eidolith_strata.spv
+          spirv-val --target-env vulkan1.0 app/src/eidolithStrataLab/assets/eidolith_strata.spv
+          RUSTUP_TOOLCHAIN=1.100.1 bash tools/stage_eidolith_wide_viewport.sh app/src/eidolithStrataLab/assets/eidolith-wide
+          c++ -std=c++17 -Wall -Wextra -Werror -O2 tests/eidolith_strata.cpp -o "$RUNNER_TEMP/strata-cpu"
+          gradle --no-daemon -PvesperEidolithJniLab=true -PvesperEidolithStrataLab=true -PvesperEidolithJniAbi=x86_64 \
+            "-PvesperEidolithJniArchives=$RUNNER_TEMP/eidolith-archives" :app:assembleDebug :app:assembleDebugAndroidTest
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          test=app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          bash tools/check_eidolith_capture_capsule.sh --lab-apk "$apk"
+          aapt="$ANDROID_HOME/build-tools/35.0.0/aapt"
+          "$aapt" dump badging "$apk" > evidence/lab-badging.txt
+          "$aapt" dump badging "$test" > evidence/test-badging.txt
+          grep -F "package: name='com.shamelessabyss.vesperwake.eidolithstratalab'" evidence/lab-badging.txt
+          grep -F "package: name='com.shamelessabyss.vesperwake.eidolithstratalab.test'" evidence/test-badging.txt
+          unzip -Z1 "$apk" | grep -Fx lib/x86_64/libvesper_eidolith_lab.so
+          unzip -Z1 "$apk" | grep -Fx lib/x86_64/libvesper_wsi.so
+          unzip -p "$apk" assets/eidolith_strata.spv | cmp app/src/eidolithStrataLab/assets/eidolith_strata.spv -
+          for fixture in viewport.spv case-0.words case-0.rgba case-1.words case-1.rgba live-0.words live-0.rgba live-1.words live-1.rgba; do
+            unzip -p "$apk" "assets/eidolith-wide/$fixture" | cmp "app/src/eidolithStrataLab/assets/eidolith-wide/$fixture" -
+          done
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Boot one fresh API 35 AVD without synthetic input, then run Strata
+        run: bash tools/boot_eidolith_strata_no_input.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: eidolith-direct-wsi-gate-evidence
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 7

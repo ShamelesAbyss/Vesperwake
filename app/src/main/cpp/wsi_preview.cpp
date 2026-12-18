@@ -13,6 +13,7 @@
 #include <initializer_list>
 #include <memory>
 #include <stdexcept>
+#include "eidolith_wsi_frame_gate.hpp"
 
 #if defined(VESPER_EIDOLITH_AHB_WITNESS) && VESPER_EIDOLITH_AHB_WITNESS
 #include <android/hardware_buffer_jni.h>
@@ -292,9 +293,13 @@ const char* submitFrame(Preview& p,std::array<uint8_t,Atlas::bytes>* proof,
     uint32_t index = 0;
     if (timing) (*timing)[0] = steadyNanos();
     const auto acquired = vkAcquireNextImageKHR(p.device, p.swap, acquireWaitNanos, VK_NULL_HANDLE, p.acquire, &index);
-    if (acquired == VK_TIMEOUT || acquired == VK_NOT_READY) return "Retry: no image acquired";
-    if (acquired == VK_ERROR_OUT_OF_DATE_KHR || acquired == VK_ERROR_SURFACE_LOST_KHR) return "Retry: surface changed";
-    if (acquired != VK_SUBOPTIMAL_KHR) check(acquired, "Image acquire");
+    using namespace eidolith::wsi;
+    switch(eidolith::wsi::acquired(acquired)) {
+        case Acquire::retry: return "Retry: no image acquired";
+        case Acquire::replace_surface: return "Retry: surface changed";
+        case Acquire::fault: check(acquired,"Image acquire"); break;
+        case Acquire::acquired: break;
+    }
     p.acquirePending = true;
     // No internal retries in diagnostics. If a fence times out, retire rather
     // than reuse the session. Retirement may still have to wait on the driver.
@@ -334,9 +339,12 @@ const char* submitFrame(Preview& p,std::array<uint8_t,Atlas::bytes>* proof,
     present.swapchainCount = 1; present.pSwapchains = &p.swap; present.pImageIndices = &index;
     const auto result = vkQueuePresentKHR(q, &present);
     if (timing) (*timing)[2] = steadyNanos();
-    if (result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_ERROR_SURFACE_LOST_KHR) return "Retry: present surface changed";
-    if (result != VK_SUBOPTIMAL_KHR) check(result, "Queue present");
-    check(vkWaitForFences(p.device, 1, &p.rendered, VK_TRUE, fenceWaitNanos), "Clear completion");
+    const auto admission=presented(acquired,result);
+    if(admission==Present::fault) check(result,"Queue present");
+    const auto renderFence=vkWaitForFences(p.device,1,&p.rendered,VK_TRUE,fenceWaitNanos);
+    check(renderFence,"Clear completion");
+    if(admission==Present::replace_surface || ((proof || timing) && !publishEvidence(admission,renderFence)))
+        return "Retry: present surface changed";
     if (timing) (*timing)[3] = steadyNanos();
     check(vkResetFences(p.device, 1, &p.rendered), "Reset completion fence");
     if(p.hasAtlas && proof) {
@@ -347,7 +355,7 @@ const char* submitFrame(Preview& p,std::array<uint8_t,Atlas::bytes>* proof,
         return "Vulkan atlas queued";
     }
     if (timing) return timingQueued;
-    return result == VK_SUBOPTIMAL_KHR || acquired == VK_SUBOPTIMAL_KHR ? "Vulkan present queued (suboptimal)" : "Vulkan present queued";
+    return admission == Present::suboptimal ? "Vulkan present queued (suboptimal)" : "Vulkan present queued";
 }
 const char* draw(Preview& preview,const std::vector<uint32_t>* program,std::array<uint8_t,Atlas::bytes>* proof,
                  const vesper::atlas::PushRows& rows=vesper::atlas::DiagnosticRows) {

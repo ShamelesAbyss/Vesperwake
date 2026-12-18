@@ -195,8 +195,12 @@ struct Resources {
         presentInfo.waitSemaphoreCount=1; presentInfo.pWaitSemaphores=&p.handoff[index];
         presentInfo.swapchainCount=1; presentInfo.pSwapchains=&p.swap; presentInfo.pImageIndices=&index;
         const auto outcome=vkQueuePresentKHR(p.queue,&presentInfo);
-        if(outcome!=VK_SUBOPTIMAL_KHR) check(outcome,"Queue wide present");
-        check(vkWaitForFences(device,1,&p.rendered,VK_TRUE,1'000'000'000),"Wait wide frame");
+        const auto admission=eidolith::wsi::presented(acquired,outcome);
+        if(admission==eidolith::wsi::Present::fault) check(outcome,"Queue wide present");
+        const auto renderFence=vkWaitForFences(device,1,&p.rendered,VK_TRUE,1'000'000'000);
+        check(renderFence,"Wait wide frame");
+        if(!eidolith::wsi::publishEvidence(admission,renderFence))
+            throw std::runtime_error("Wide surface changed before evidence admission");
     }
 };
 
