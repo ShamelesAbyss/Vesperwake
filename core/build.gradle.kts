@@ -199,3 +199,10 @@ tasks.register<JavaExec>("checkEidolithViewportWorkerSequence") {
     mainClass.set("com.shamelessabyss.vesperwake.core.EidolithViewportWorkerSequenceCheckKt")
 }
 tasks.check { dependsOn("checkEidolithViewportAdmission", "checkEidolithViewportWorkerSequence") }
+
+tasks.register<JavaExec>("checkSkylineRidgeProfile") {
+    dependsOn(tasks.testClasses)
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass.set("com.shamelessabyss.vesperwake.core.SkylineRidgeProfileChecksKt")
+}
+tasks.check { dependsOn("checkSkylineRidgeProfile") }

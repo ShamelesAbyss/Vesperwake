@@ -40,6 +40,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends libvulkan-dev mesa-vulkan-drivers glslang-tools spirv-tools vulkan-validationlayers
           bash tools/check_eidolith_strata.sh
           bash tools/check_eidolith_session_mock.sh
+          bash tools/check_eidolith_wsi_identity.sh
           rustup toolchain install 1.100.1 --profile minimal
           export RUSTUP_TOOLCHAIN=1.100.1
           mapfile -t icds < <(find /usr/share/vulkan/icd.d -maxdepth 1 -name 'lvp_icd*.json' -print)
