@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 #define VK_USE_PLATFORM_ANDROID_KHR 1
 #include <android/hardware_buffer_jni.h>
+#include <android/log.h>
 #include <jni.h>
 #include "eidolith_ahb_admission.hpp"
 #include "eidolith_ahb_device_support.hpp"
 #include "eidolith_ahb_witness.hpp"
 #include <array>
+#include <atomic>
 #include <cstdint>
 #include <limits>
 #include <memory>
@@ -25,6 +27,19 @@ enum Status : jint {
     Pending = 0, Ready = 1, Closed = 2,
     Unsupported = -1, Invalid = -2, WrongOwner = -3, DeviceLost = -4, DriverError = -5, Quarantined = -6
 };
+
+// Isolated Field build only. Fixed vocabulary and saturating count; never
+// record coordinates, tokens, handles, identity, driver strings or user data.
+std::atomic<unsigned> fieldDiagnosticCount{};
+void fieldDiagnostic(const char* phase, Status status, const char* reason, const char* atlas = "none") noexcept {
+    auto before = fieldDiagnosticCount.load(std::memory_order_relaxed);
+    while (before < 12 && !fieldDiagnosticCount.compare_exchange_weak(
+               before, before + 1, std::memory_order_relaxed)) {}
+    if (before >= 12) return;
+    (void)__android_log_print(ANDROID_LOG_INFO, "VesperEidField",
+        "EIDOLITH_FIELD_NATIVE: phase=%s status=%d reason=%s atlas=%s",
+        phase, static_cast<int>(status), reason, atlas);
+}
 
 Status workerJavaContext(JNIEnv* env) noexcept {
     // Guard only open: subsequent entrypoints also require a thread-local
@@ -168,7 +183,7 @@ struct Session final {
     ahb::Buffer published;
     atlas::Epoch epoch{};
     jlong token{};
-    bool closing{};
+    bool closing{}, loggedQueued{};
 };
 ahb::Admission fieldAdmission;
 thread_local Session* active{};
@@ -208,7 +223,7 @@ Java_com_shamelessabyss_vesperwake_eidolith_EidolithFieldNativeTerrain_nativeOpe
         JNIEnv* env,jclass,jlong artEpoch,jlong surfaceEpoch) {
     if (artEpoch <= 0 || surfaceEpoch <= 0) return Invalid;
     const auto workerCheck = workerJavaContext(env);
-    if (workerCheck != Ready) return workerCheck;
+    if (workerCheck != Ready) { fieldDiagnostic("open", workerCheck, "worker_context"); return workerCheck; }
     if (!fieldAdmission.claim()) return Quarantined;
     bool claimed = false;
     struct Reset {
@@ -227,14 +242,15 @@ Java_com_shamelessabyss_vesperwake_eidolith_EidolithFieldNativeTerrain_nativeOpe
             claimed = true;
             (void)fieldAdmission.retire(true, false);
         }
-        if (status != Ready) return status;
+        if (status != Ready) { fieldDiagnostic("open", status, "device_open"); return status; }
         next->epoch = {static_cast<std::uint64_t>(artEpoch), static_cast<std::uint64_t>(surfaceEpoch)};
         next->atlas = std::make_unique<atlas::RetainedVulkanAtlas>(next->device.atlasOwner(), next->epoch);
         next->token = static_cast<jlong>(++lastToken);
         active = next.release();
         claimed = true;
+        fieldDiagnostic("open", Ready, "device_ready");
         return active->token;
-    } catch (...) { return DriverError; }
+    } catch (...) { fieldDiagnostic("open", DriverError, "exception"); return DriverError; }
 }
 
 extern "C" JNIEXPORT jint JNICALL
@@ -264,17 +280,27 @@ Java_com_shamelessabyss_vesperwake_eidolith_EidolithFieldNativeTerrain_nativeSub
         const auto outcome = job->startTerrainRetained(*s->atlas, s->epoch, bytes, bytes ? atlasBytes : 0,
                                                        ids.data(), ids.size());
         switch (outcome) {
-            case ahb::Result::pending: s->job = std::move(job); return Ready;
-            case ahb::Result::unsupported: return Unsupported;
+            case ahb::Result::pending:
+                s->job = std::move(job);
+                if (!s->loggedQueued) { s->loggedQueued = true; fieldDiagnostic("submit", Ready, "first_queued"); }
+                return Ready;
+            case ahb::Result::unsupported:
+                fieldDiagnostic("submit", Unsupported, job->diagnosticReason(), s->atlas->diagnosticReason());
+                return Unsupported;
             case ahb::Result::invalidInput:
-            case ahb::Result::atlasLeaseRefused: return Invalid;
+            case ahb::Result::atlasLeaseRefused:
+                fieldDiagnostic("submit", Invalid, "witness_rejected", s->atlas->diagnosticReason());
+                return Invalid;
             case ahb::Result::deviceLost:
+                fieldDiagnostic("submit", DeviceLost, "device_lost", s->atlas->diagnosticReason());
                 job.reset();  // child must be freed before the device owner
                 quarantine(s);
                 return DeviceLost;
-            default: return DriverError;
+            default:
+                fieldDiagnostic("submit", DriverError, "witness_failed", s->atlas->diagnosticReason());
+                return DriverError;
         }
-    } catch (...) { return DriverError; }
+    } catch (...) { fieldDiagnostic("submit", DriverError, "exception"); return DriverError; }
 }
 
 extern "C" JNIEXPORT jint JNICALL
@@ -287,7 +313,12 @@ Java_com_shamelessabyss_vesperwake_eidolith_EidolithFieldNativeTerrain_nativePol
     const auto outcome = s->job->tryPublish(s->published);
     if (outcome == ahb::Result::ready) return Ready;
     if (outcome == ahb::Result::pending) return Pending;
-    if (outcome == ahb::Result::deviceLost) { quarantine(s); return DeviceLost; }
+    if (outcome == ahb::Result::deviceLost) {
+        fieldDiagnostic("poll", DeviceLost, "device_lost");
+        quarantine(s);
+        return DeviceLost;
+    }
+    fieldDiagnostic("poll", DriverError, s->job->diagnosticReason());
     // Unknown fence failure is not safe to destroy. Close with a bounded
     // worker drain; Java watchdog may quarantine a permanently stuck chain.
     s->closing = true;

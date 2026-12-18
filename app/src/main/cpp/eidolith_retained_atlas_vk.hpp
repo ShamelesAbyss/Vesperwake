@@ -44,6 +44,8 @@ public:
         return true;
     }
 
+    const char* diagnosticReason() const noexcept { return diagnostic_; }
+
     // Instrumentation can inspect completed upload and reuse counts on owner.
     std::uint64_t uploadedImages() const noexcept { return uploads_.load(std::memory_order_relaxed); }
     std::uint64_t reusedChunks() const noexcept { return reused_.load(std::memory_order_relaxed); }
@@ -56,6 +58,7 @@ private:
     VulkanOwner owner_;
     LeaseState state_;
     std::thread::id thread_;
+    const char* diagnostic_ = "none";
     VkImage image_{};
     VkDeviceMemory imageMemory_{};
     VkBuffer staging_{};
@@ -71,7 +74,13 @@ private:
                owner_.queue == other.queue && owner_.family == other.family;
     }
 
+    Preparation reject(const char* reason) noexcept {
+        diagnostic_ = reason;
+        return Preparation::unsupported;
+    }
+
     Preparation begin(Epoch key, const std::uint8_t* source, Ticket& token) noexcept {
+        diagnostic_ = "none";
         if (!onOwner() || state_.claim(key, source != nullptr, token) != Admission::granted) return Preparation::refused;
         if (!token.upload) return Preparation::ready;
         const auto result = allocateAndStage(source);
@@ -119,8 +128,8 @@ private:
     }
     Preparation allocate(const VkMemoryRequirements& need, VkMemoryPropertyFlags required,
                          VkMemoryPropertyFlags preferred, VkMemoryPropertyFlags& type,
-                         VkDeviceMemory& output) const noexcept {
-        if (!need.size || need.size > 16 * 1024 * 1024) return Preparation::unsupported;
+                         VkDeviceMemory& output, const char* domain) noexcept {
+        if (!need.size || need.size > 16 * 1024 * 1024) return reject(domain);
         VkPhysicalDeviceMemoryProperties memory{};
         vkGetPhysicalDeviceMemoryProperties(owner_.physical, &memory);
         std::uint32_t chosen = UINT32_MAX;
@@ -131,7 +140,7 @@ private:
             if (chosen == UINT32_MAX || (flags & preferred) == preferred) { chosen = i; type = flags; }
             if ((flags & preferred) == preferred) break;
         }
-        if (chosen == UINT32_MAX) return Preparation::unsupported;
+        if (chosen == UINT32_MAX) return reject(domain);
         VkMemoryAllocateInfo request{};
         request.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
         request.allocationSize = need.size; request.memoryTypeIndex = chosen;
@@ -143,11 +152,11 @@ private:
         VkImageFormatProperties props{};
         const auto formatSupport = vkGetPhysicalDeviceImageFormatProperties(owner_.physical, format,
             VK_IMAGE_TYPE_2D, VK_IMAGE_TILING_OPTIMAL, usage, 0, &props);
-        if (formatSupport == VK_ERROR_FORMAT_NOT_SUPPORTED) return Preparation::unsupported;
+        if (formatSupport == VK_ERROR_FORMAT_NOT_SUPPORTED) return reject("atlas_format");
         if (formatSupport != VK_SUCCESS) return checked(formatSupport);
         if (props.maxExtent.width < atlasWidth || props.maxExtent.height < atlasHeight ||
             props.maxArrayLayers < 1 || props.maxMipLevels < 1 || !(props.sampleCounts & VK_SAMPLE_COUNT_1_BIT))
-            return Preparation::unsupported;
+            return reject("atlas_limits");
         VkImageCreateInfo image{};
         image.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
         image.imageType = VK_IMAGE_TYPE_2D; image.format = format;
@@ -159,7 +168,7 @@ private:
         VkMemoryRequirements need{};
         VkMemoryPropertyFlags flags{};
         vkGetImageMemoryRequirements(owner_.device, image_, &need);
-        outcome = allocate(need, 0, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, flags, imageMemory_);
+        outcome = allocate(need, 0, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, flags, imageMemory_, "atlas_image_memory_requirements");
         if (outcome != Preparation::ready) return outcome;
         outcome = checked(vkBindImageMemory(owner_.device, image_, imageMemory_, 0));
         if (outcome != Preparation::ready) return outcome;
@@ -174,7 +183,7 @@ private:
         if (need.size < atlasBytes) return Preparation::driverFailure;
         flags = 0;
         outcome = allocate(need, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT, VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
-                           flags, stagingMemory_);
+                           flags, stagingMemory_, "atlas_staging_memory_requirements");
         if (outcome != Preparation::ready) return outcome;
         outcome = checked(vkBindBufferMemory(owner_.device, staging_, stagingMemory_, 0));
         if (outcome != Preparation::ready) return outcome;

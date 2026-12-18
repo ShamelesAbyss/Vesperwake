@@ -56,6 +56,8 @@ public:
         if (stagingMemory_) vkFreeMemory(c_.device, stagingMemory_, nullptr);
     }
 
+    const char* diagnosticReason() const noexcept { return diagnostic_; }
+
     Result start(uint32_t width, uint32_t height) noexcept {
         return startInternal(width, height, nullptr, nullptr);
     }
@@ -102,21 +104,28 @@ public:
     }
 
 private:
+    const char* diagnostic_ = "none";
+    Result reject(const char* reason) noexcept {
+        diagnostic_ = reason;
+        return Result::unsupported;
+    }
+
     Result startInternal(uint32_t width, uint32_t height, const std::uint8_t* terrain,
                          const std::int32_t* sealed, atlas::RetainedVulkanAtlas* retained=nullptr,
                          atlas::Epoch epoch={}) noexcept {
-        if (attempted_) return Result::unsupported;
+        if (attempted_) return reject("witness_already_attempted");
         attempted_ = true;  // A published backing buffer is never written again.
         if (width < 2 || height < 2 || width > 256 || height > 256 ||
             !c_.instance || !c_.physical || !c_.device || !c_.queue ||
             c_.family >= VK_QUEUE_FAMILY_FOREIGN_EXT || !c_.vulkan11 ||
-            !c_.androidHardwareBufferEnabled || !c_.foreignQueueEnabled) return Result::unsupported;
+            !c_.androidHardwareBufferEnabled || !c_.foreignQueueEnabled) return reject("witness_context");
 
         const auto getFormat = reinterpret_cast<PFN_vkGetPhysicalDeviceImageFormatProperties2>(
             vkGetInstanceProcAddr(c_.instance, "vkGetPhysicalDeviceImageFormatProperties2"));
         const auto getBuffer = reinterpret_cast<PFN_vkGetAndroidHardwareBufferPropertiesANDROID>(
             vkGetDeviceProcAddr(c_.device, "vkGetAndroidHardwareBufferPropertiesANDROID"));
-        if (!getFormat || !getBuffer) return Result::unsupported;
+        if (!getFormat) return reject("external_image_query_proc");
+        if (!getBuffer) return reject("hardware_buffer_properties_proc");
         VkPhysicalDeviceExternalImageFormatInfo external{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTERNAL_IMAGE_FORMAT_INFO};
         external.handleType = handle;
         VkPhysicalDeviceImageFormatInfo2 request{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_IMAGE_FORMAT_INFO_2};
@@ -131,14 +140,16 @@ private:
         VkImageFormatProperties2 supported{VK_STRUCTURE_TYPE_IMAGE_FORMAT_PROPERTIES_2};
         supported.pNext = &externalProperties;
         const auto formatResult = getFormat(c_.physical, &request, &supported);
-        if (formatResult == VK_ERROR_FORMAT_NOT_SUPPORTED) return Result::unsupported;
+        if (formatResult == VK_ERROR_FORMAT_NOT_SUPPORTED) return reject("external_output_format");
         if (formatResult != VK_SUCCESS) return Result::deviceError;
         const auto& ext = externalProperties.externalMemoryProperties;
         const auto& limits = supported.imageFormatProperties;
-        if (!(ext.externalMemoryFeatures & VK_EXTERNAL_MEMORY_FEATURE_IMPORTABLE_BIT) ||
-            !(ext.compatibleHandleTypes & handle) || limits.maxExtent.width < width ||
-            limits.maxExtent.height < height || limits.maxArrayLayers < 1 ||
-            limits.maxMipLevels < 1 || !(limits.sampleCounts & VK_SAMPLE_COUNT_1_BIT)) return Result::unsupported;
+        if (!(ext.externalMemoryFeatures & VK_EXTERNAL_MEMORY_FEATURE_IMPORTABLE_BIT))
+            return reject("external_output_not_importable");
+        if (!(ext.compatibleHandleTypes & handle)) return reject("external_output_incompatible_handle");
+        if (limits.maxExtent.width < width || limits.maxExtent.height < height || limits.maxArrayLayers < 1 ||
+            limits.maxMipLevels < 1 || !(limits.sampleCounts & VK_SAMPLE_COUNT_1_BIT))
+            return reject("external_output_limits");
 
         const uint64_t required = AHARDWAREBUFFER_USAGE_GPU_COLOR_OUTPUT | AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE;
         AHardwareBuffer_Desc desc{};
@@ -147,7 +158,7 @@ private:
         desc.usage = required | usages.androidHardwareBufferUsage;
         // Do not accidentally produce protected or multi-mip storage.
         if (desc.usage & (AHARDWAREBUFFER_USAGE_PROTECTED_CONTENT | AHARDWAREBUFFER_USAGE_GPU_MIPMAP_COMPLETE)) {
-            return Result::unsupported;
+            return reject("hardware_buffer_required_usage");
         }
         AHardwareBuffer* raw{};
         if (AHardwareBuffer_allocate(&desc, &raw) != 0 || !raw) return Result::allocationFailed;
@@ -155,7 +166,7 @@ private:
         AHardwareBuffer_Desc actual{};
         AHardwareBuffer_describe(raw, &actual);
         if (actual.width != width || actual.height != height || actual.layers != 1 ||
-            actual.format != desc.format || (actual.usage & required) != required) return Result::unsupported;
+            actual.format != desc.format || (actual.usage & required) != required) return reject("hardware_buffer_actual_descriptor");
 
         VkAndroidHardwareBufferFormatPropertiesANDROID actualFormat{
             VK_STRUCTURE_TYPE_ANDROID_HARDWARE_BUFFER_FORMAT_PROPERTIES_ANDROID};
@@ -165,7 +176,8 @@ private:
         const auto propertiesResult = getBuffer(c_.device, raw, &backingProperties);
         if (propertiesResult == VK_ERROR_DEVICE_LOST) return Result::deviceLost;
         if (propertiesResult != VK_SUCCESS) return Result::deviceError;
-        if (actualFormat.format != format || !backingProperties.allocationSize) return Result::unsupported;
+        if (actualFormat.format != format) return reject("hardware_buffer_import_format");
+        if (!backingProperties.allocationSize) return reject("hardware_buffer_import_size");
         VkPhysicalDeviceMemoryProperties memoryProperties{};
         vkGetPhysicalDeviceMemoryProperties(c_.physical, &memoryProperties);
         uint32_t choice = UINT32_MAX;
@@ -176,7 +188,7 @@ private:
                 choice = i; break;
             }
         }
-        if (choice == UINT32_MAX) return Result::unsupported;
+        if (choice == UINT32_MAX) return reject("hardware_buffer_memory_type");
 
         VkExternalMemoryImageCreateInfo handles{VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_IMAGE_CREATE_INFO};
         handles.handleTypes = handle;
@@ -221,7 +233,7 @@ public:
     // Poll on producer worker. AHWUI/Android receives exactly one independent
     // AHB reference only after submission completion and FOREIGN release.
     Result tryPublish(Buffer& output) noexcept {
-        if (!submitted_ || !backing_ || published_ || output) return Result::unsupported;
+        if (!submitted_ || !backing_ || published_ || output) return reject("publish_state");
         const auto result = vkGetFenceStatus(c_.device, fence_);
         if (result == VK_NOT_READY) return Result::pending;
         if (result == VK_ERROR_DEVICE_LOST) {
@@ -343,16 +355,16 @@ private:
         std::uint32_t queueCount = 0;
         vkGetPhysicalDeviceQueueFamilyProperties(c_.physical, &queueCount, nullptr);
         std::array<VkQueueFamilyProperties, 64> queueFamilies{};
-        if (!queueCount || queueCount > queueFamilies.size() || c_.family >= queueCount) return Result::unsupported;
+        if (!queueCount || queueCount > queueFamilies.size() || c_.family >= queueCount) return reject("terrain_queue_family");
         vkGetPhysicalDeviceQueueFamilyProperties(c_.physical, &queueCount, queueFamilies.data());
         const auto granularity = queueFamilies[c_.family].minImageTransferGranularity;
         if (!granularity.width || !granularity.height || granularity.depth != 1 ||
-            tile % granularity.width || tile % granularity.height) return Result::unsupported;
+            tile % granularity.width || tile % granularity.height) return reject("terrain_transfer_granularity");
         if (retained) {
             const auto prep = retained->begin(epoch, terrain, retainedTicket_);
             switch (prep) {
                 case atlas::Preparation::refused: return Result::atlasLeaseRefused;
-                case atlas::Preparation::unsupported: return Result::unsupported;
+                case atlas::Preparation::unsupported: return reject("retained_atlas_unsupported");
                 case atlas::Preparation::lost: return Result::deviceLost;
                 case atlas::Preparation::driverFailure: return Result::deviceError;
                 case atlas::Preparation::ready: break;
@@ -368,11 +380,11 @@ private:
         VkImageFormatProperties props{};
         const auto proof = vkGetPhysicalDeviceImageFormatProperties(c_.physical, format, VK_IMAGE_TYPE_2D,
             VK_IMAGE_TILING_OPTIMAL, atlasUsage, 0, &props);
-        if (proof == VK_ERROR_FORMAT_NOT_SUPPORTED) return Result::unsupported;
+        if (proof == VK_ERROR_FORMAT_NOT_SUPPORTED) return reject("temporary_atlas_format");
         if (proof != VK_SUCCESS) return Result::deviceError;
         if (props.maxExtent.width < atlasWidth || props.maxExtent.height < atlasHeight ||
             props.maxArrayLayers < 1 || props.maxMipLevels < 1 || !(props.sampleCounts & VK_SAMPLE_COUNT_1_BIT))
-            return Result::unsupported;
+            return reject("temporary_atlas_limits");
 
         VkBufferCreateInfo buffer{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
         buffer.size = atlasBytes; buffer.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT;

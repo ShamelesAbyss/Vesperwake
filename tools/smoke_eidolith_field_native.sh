@@ -32,6 +32,12 @@ timeout --kill-after=5s 100s adb -s "$ANDROID_SERIAL" shell am instrument -w -r 
     "$lab.test/$runner" | tr -d '\r' > "$tmp"
 statuses=("${PIPESTATUS[@]}")
 set -e
+# Preserve bounded, fixed-vocabulary lab-only Vulkan evidence without changing gates.
+diagnostic=evidence/field-native-diagnostic.txt
+timeout --kill-after=2s 8s adb -s "$ANDROID_SERIAL" logcat -d -v raw -s VesperEidField:I |
+    tr -d '\r' |
+    awk 'n < 12 && /^EIDOLITH_FIELD_NATIVE: phase=(open|submit|poll) status=(1|-[1-6]) reason=[a-z0-9_]+ atlas=[a-z0-9_]+$/ && length($0) <= 160 {print; ++n}' > "$diagnostic" || true
+cat "$diagnostic"
 grep -E '^INSTRUMENTATION_(STATUS|STATUS_CODE|CODE):|^EIDOLITH_' "$tmp" | head -45 || true
 if [[ ${statuses[0]} != 0 || ${statuses[1]} != 0 ||
       $(grep -Ec '^INSTRUMENTATION_CODE:' "$tmp" || true) != 1 ]] ||
