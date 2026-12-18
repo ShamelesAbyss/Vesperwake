@@ -17,6 +17,7 @@
 #if defined(VESPER_EIDOLITH_AHB_WITNESS) && VESPER_EIDOLITH_AHB_WITNESS
 #include <android/hardware_buffer_jni.h>
 #include "eidolith_ahb_admission.hpp"
+#include "eidolith_ahb_device_support.hpp"
 #include "eidolith_ahb_witness.hpp"
 #endif
 
@@ -92,30 +93,17 @@ void captureTimingIdentity(Preview& p,VkPhysicalDevice physical,uint32_t family,
 #if defined(VESPER_EIDOLITH_AHB_WITNESS) && VESPER_EIDOLITH_AHB_WITNESS
 eidolith::ahb::Admission androidWitnessAdmission;
 
-enum class AndroidBufferExtensions { supported, absent, error };
-AndroidBufferExtensions androidBufferExtensions(VkPhysicalDevice device) {
-    VkPhysicalDeviceProperties properties{};
-    vkGetPhysicalDeviceProperties(device, &properties);
-    if (properties.apiVersion < VK_API_VERSION_1_1) return AndroidBufferExtensions::absent;
-    uint32_t count = 0;
-    if (vkEnumerateDeviceExtensionProperties(device, nullptr, &count, nullptr) != VK_SUCCESS || count > 512)
-        return AndroidBufferExtensions::error;
-    if (!count) return AndroidBufferExtensions::absent;
-    std::vector<VkExtensionProperties> available(count);
-    if (vkEnumerateDeviceExtensionProperties(device, nullptr, &count, available.data()) != VK_SUCCESS)
-        return AndroidBufferExtensions::error;
-    bool ahb = false, foreign = false;
-    for (uint32_t i = 0; i < count; ++i) {
-        ahb |= std::strcmp(available[i].extensionName, VK_ANDROID_EXTERNAL_MEMORY_ANDROID_HARDWARE_BUFFER_EXTENSION_NAME) == 0;
-        foreign |= std::strcmp(available[i].extensionName, VK_EXT_QUEUE_FAMILY_FOREIGN_EXTENSION_NAME) == 0;
-    }
-    return ahb && foreign ? AndroidBufferExtensions::supported : AndroidBufferExtensions::absent;
-}
+
 #endif
 
 const char* initialize(Preview& p,const std::vector<uint32_t>* program, bool computeRequired=false,
                         [[maybe_unused]] bool bindTimingIdentity=false,
                         [[maybe_unused]] bool* androidBufferUnsupported=nullptr) {
+#if defined(VESPER_EIDOLITH_FIELD_TERRAIN) && VESPER_EIDOLITH_FIELD_TERRAIN
+    // A Field-enabled lab APK owns a single headless device. Its fallback
+    // is the existing Canvas gameplay renderer, not another Vulkan runtime.
+    return "Unavailable: WSI disabled in the isolated Field terrain mode";
+#endif
 #if defined(VESPER_EIDOLITH_AHB_WITNESS) && VESPER_EIDOLITH_AHB_WITNESS
     const bool requireAndroidBuffer = androidBufferUnsupported != nullptr;
     if (!androidWitnessAdmission.mayInitialize(requireAndroidBuffer))
@@ -126,12 +114,10 @@ const char* initialize(Preview& p,const std::vector<uint32_t>* program, bool com
     app.pApplicationName = "Vesperwake WSI preview"; app.apiVersion = VK_API_VERSION_1_0;
 #if defined(VESPER_EIDOLITH_AHB_WITNESS) && VESPER_EIDOLITH_AHB_WITNESS
     if (requireAndroidBuffer) {
-        uint32_t version = VK_API_VERSION_1_0;
-        const auto enumerate = reinterpret_cast<PFN_vkEnumerateInstanceVersion>(
-            vkGetInstanceProcAddr(nullptr, "vkEnumerateInstanceVersion"));
-        if (enumerate && enumerate(&version) != VK_SUCCESS)
+        const auto support = eidolith::ahb::androidBufferLoader();
+        if (support == eidolith::ahb::LoaderSupport::error)
             return "Unavailable: Vulkan loader version probe failed";
-        if (!enumerate || version < VK_API_VERSION_1_1) {
+        if (support == eidolith::ahb::LoaderSupport::absent) {
             *androidBufferUnsupported = true;
             return "Unavailable: Android buffer qualification requires Vulkan 1.1";
         }
@@ -158,8 +144,8 @@ const char* initialize(Preview& p,const std::vector<uint32_t>* program, bool com
 #endif
     for (uint32_t i = 0; i < count && !physical; ++i) {
 #if defined(VESPER_EIDOLITH_AHB_WITNESS) && VESPER_EIDOLITH_AHB_WITNESS
-        const auto extensions = requireAndroidBuffer ? androidBufferExtensions(devices[i])
-                                                     : AndroidBufferExtensions::supported;
+                const auto extensions = requireAndroidBuffer ? eidolith::ahb::androidBufferExtensions(devices[i])
+                                                     : eidolith::ahb::AndroidBufferExtensions::supported;
 #endif
         std::array<VkQueueFamilyProperties, 64> queues{};
         uint32_t total = 0;
@@ -175,8 +161,8 @@ const char* initialize(Preview& p,const std::vector<uint32_t>* program, bool com
             hadPresentProbeError |= probe != VK_SUCCESS;
             if (probe == VK_SUCCESS && supported) {
                 hadOrdinaryPresentQueue = true;
-                hadAndroidExtensionsProbeError |= extensions == AndroidBufferExtensions::error;
-                if (extensions != AndroidBufferExtensions::supported) continue;
+                hadAndroidExtensionsProbeError |= extensions == eidolith::ahb::AndroidBufferExtensions::error;
+                if (extensions != eidolith::ahb::AndroidBufferExtensions::supported) continue;
             }
 #endif
             if (probe == VK_SUCCESS && supported) {

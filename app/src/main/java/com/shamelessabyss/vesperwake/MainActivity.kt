@@ -1490,6 +1490,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             viewportGate=ViewportPlayGate(playable,old.revision+1)
             if(!playable) recipes.clear()
         }
+        eidolithFieldChunks?.revoke()
         if(!playable) {
             resetControl()
             echoRequest.set(0)
@@ -1510,6 +1511,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             if(old.open==open) return
             menuGate=MenuGate(open,old.revision+1)
         }
+        eidolithFieldChunks?.revoke()
         if(open) resetControl()
     }
     private var savedAt = 0L
@@ -1648,11 +1650,15 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val form = Path()
     private var spriteAtlas: SpriteAtlas? = null
     private var terrainSprites: TerrainSpritePainter? = null
+    private val eidolithFieldChunks=if(BuildConfig.DEBUG &&
+        (context.packageName=="com.shamelessabyss.vesperwake.eidolithstratalab" ||
+            context.packageName=="com.shamelessabyss.vesperwake.preview.eidolith"))
+        EidolithFieldChunkFixture.bind(context.packageName,slot) else null
     private val terrainBuffer=PrismaTerrainBuffer()
     private val artwork = FieldArt()
     private val startupAtlas = SpriteAtlasWarmup.claim(context.applicationContext.assets) { atlas ->
         spriteAtlas = atlas
-        terrainSprites = TerrainSpritePainter(atlas)
+        terrainSprites = TerrainSpritePainter(atlas,gpuChunks=eidolithFieldChunks)
         artwork.bindSprites(atlas)
         invalidate()
     }
@@ -1924,6 +1930,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         postInvalidateOnAnimation()
     }
     fun pause() {
+        eidolithFieldChunks?.revoke()
         wildlifeLifecycle++
         revokeWispInput()
         synchronized(craftGate) { active=false; recipes.clear() }
@@ -1937,6 +1944,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         }
     }
     fun close() {
+        eidolithFieldChunks?.close()
         wildlifeLifecycle++
         clearSwitchback()
         heldBuildWorker?.invalidate()
@@ -1989,6 +1997,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         }
         val g = world ?: load().also {
             world=it
+            eidolithFieldChunks?.worldLoaded(it.seed)
             heldBuildWorker=HeldBuildWorker(it)
             hasFirstLightScaffold=it.seed==FirstLightRoute.SEED
         }
@@ -2543,6 +2552,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     override fun onWindowFocusChanged(hasFocus:Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if(!hasFocus) {
+            eidolithFieldChunks?.revoke()
             wildlifeLifecycle++
             resetControl()
         } else reduceAmbientMotion=!android.animation.ValueAnimator.areAnimatorsEnabled()
@@ -2811,7 +2821,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         if(w<=0 || h<=0) return
         val base=max(20f*scale,max(w/70f,h/50f))
         val unit=max(base*zoom,max(w/74f,h/58f))
-        area=Area(ceil(w/unit).toInt()+4,ceil(h/unit).toInt()+4,unit)
+        val next=Area(ceil(w/unit).toInt()+4,ceil(h/unit).toInt()+4,unit)
+        if(eidolithFieldChunks!=null && next!=area) eidolithFieldChunks.revoke()
+        area=next
     }
     fun updateDock(top:Int) {
         if(top==dockTop) return
@@ -2819,7 +2831,12 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         resizeTouchHud(width,height)
         invalidate()
     }
+    override fun onDetachedFromWindow() {
+        eidolithFieldChunks?.revoke()
+        super.onDetachedFromWindow()
+    }
     override fun onSizeChanged(w:Int,h:Int,oldw:Int,oldh:Int) {
+        eidolithFieldChunks?.revoke()
         resizeTouchHud(w,h)
         refreshArea(w,h); skyBiome=null
     }
@@ -2896,8 +2913,26 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val visibleStrata=p.strata?.takeIf { it.first==p.left && it.columns==p.area.cols }
         // Genesis is authoritative: camouflage hidden ore before atlas policy/cache work.
         val terrainCells=terrainBuffer.prepare(p.cells,p.oreAppearance)
-        terrainSprites?.draw(c,terrainCells,p.area.cols,p.area.rows,p.left,p.top,
-            mx+(p.left-cx).toFloat()*u,my+(p.top-cy).toFloat()*u,u,visibility=p.visibility)
+        val terrainOriginX=mx+(p.left-cx).toFloat()*u
+        val terrainOriginY=my+(p.top-cy).toFloat()*u
+        val scene=eidolithFieldChunks
+        if(scene==null) {
+            terrainSprites?.draw(c,terrainCells,p.area.cols,p.area.rows,p.left,p.top,
+                terrainOriginX,terrainOriginY,u,visibility=p.visibility)
+        } else {
+            scene.beginDraw(c.isHardwareAccelerated && active && viewportPlaying && hasWindowFocus() &&
+                isShown && !menuGate.open && p.wildlifeMenu==menuGate.revision &&
+                p.wildlifeViewport==viewportGate.revision && p.wildlifeLifecycle==wildlifeLifecycle && p.area==area,
+                p.left,p.top,p.area.cols,p.area.rows,p.cells,p.oreAppearance,p.visibility,terrainOriginX,terrainOriginY,u,width,height)
+            try {
+                terrainSprites?.let { painter ->
+                    painter.draw(c,terrainCells,p.area.cols,p.area.rows,p.left,p.top,
+                        terrainOriginX,terrainOriginY,u,visibility=p.visibility)
+                    scene.recordTerrainDraw(painter.visibleGpuChunkDraws,painter.gpuChunkDraws,
+                        painter.bitmapDraws,painter.frameCacheHits)
+                }
+            } finally { scene.endDraw() }
+        }
         val motionContextCurrent=active && viewportPlaying && hasWindowFocus() && !menuGate.open &&
             p.wildlifeMenu==menuGate.revision && p.wildlifeViewport==viewportGate.revision &&
             p.wildlifeLifecycle==wildlifeLifecycle

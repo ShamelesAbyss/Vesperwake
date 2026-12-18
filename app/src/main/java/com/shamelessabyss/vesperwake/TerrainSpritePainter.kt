@@ -35,6 +35,9 @@ internal class TerrainSpritePainter(private val atlas:SpriteAtlas,
     private val paint=Paint().apply { isAntiAlias=false; isFilterBitmap=false; isDither=false }
     private val source=Rect(0,0,PrismaAtlas.CHUNK_PIXELS,PrismaAtlas.CHUNK_PIXELS)
     private val destination=Rect()
+    // No allocation in normal Canvas-only builds. Captures the hardware Canvas's
+    // actual visible clip after the raster clip, not the padded worker viewport.
+    private val gpuVisibleClip=if(gpuChunks!=null) Rect() else null
     private var world:Long?=null
     private var closed=false
     init { require(maxBitmapBuildsPerFrame>=0) }
@@ -43,6 +46,7 @@ internal class TerrainSpritePainter(private val atlas:SpriteAtlas,
     var totalBitmapBuilds:Long=0; private set
     var bitmapDraws:Int=0; private set
     var gpuChunkDraws:Int=0; private set
+    var visibleGpuChunkDraws:Int=0; private set
     var bitmapBuilds:Int=0; private set
     var frameCacheHits:Int=0; private set
     var frameCacheMisses:Int=0; private set
@@ -67,7 +71,7 @@ internal class TerrainSpritePainter(private val atlas:SpriteAtlas,
         require(unit.isFinite() && unit>0f && originX.isFinite() && originY.isFinite())
         require(left.toLong()+cols-1<=Int.MAX_VALUE && top.toLong()+rows-1<=Int.MAX_VALUE)
         if(world!=worldKey) { chunks.clear(); world=worldKey }
-        bitmapDraws=0; gpuChunkDraws=0; bitmapBuilds=0; frameCacheHits=0; frameCacheMisses=0
+        bitmapDraws=0; gpuChunkDraws=0; visibleGpuChunkDraws=0; bitmapBuilds=0; frameCacheHits=0; frameCacheMisses=0
         directChunkDraws=0; directTileDraws=0
         val firstX=Math.floorDiv(left,PrismaAtlas.CHUNK_TILES)
         val firstY=Math.floorDiv(top,PrismaAtlas.CHUNK_TILES)
@@ -88,6 +92,7 @@ internal class TerrainSpritePainter(private val atlas:SpriteAtlas,
             // All chunk/tile edges share one rounded screen lattice at fractional zoom.
             c.clipRect(originX.roundToInt(),originY.roundToInt(),
                 (originX+cols*unit).roundToInt(),(originY+rows*unit).roundToInt())
+            val visibleClip=gpuVisibleClip?.takeIf { readySource!=null && c.getClipBounds(it) }
             for(cy in firstY..lastY) for(cx in firstX..lastX) {
                 PrismaAtlas.chunkDescriptor(cells,cols,rows,left,top,cx,cy,scratch,visibility)
                 val key=chunkKey(cx,cy)
@@ -101,6 +106,7 @@ internal class TerrainSpritePainter(private val atlas:SpriteAtlas,
                     setDestination(originX,originY,x,y,unit)
                     c.drawBitmap(ready,source,destination,paint)
                     gpuChunkDraws++
+                    if(visibleClip!=null && Rect.intersects(visibleClip,destination)) visibleGpuChunkDraws++
                     continue
                 }
                 var chunk=chunks[key]

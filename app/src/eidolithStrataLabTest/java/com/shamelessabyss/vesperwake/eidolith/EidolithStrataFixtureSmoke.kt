@@ -9,6 +9,7 @@ import android.os.Build
 import android.os.Looper
 import android.os.SystemClock
 import android.view.Surface
+import com.shamelessabyss.vesperwake.BuildConfig
 import com.shamelessabyss.vesperwake.EidolithTerrainTileBank
 import com.shamelessabyss.vesperwake.core.EidolithViewportWire
 import com.shamelessabyss.vesperwake.core.OreVisibility
@@ -27,17 +28,42 @@ class EidolithStrataFixtureSmoke : Instrumentation() {
     private var ahbRequested = false
     private var pacingRequested = false
     private var noReadbackRequested = false
+    private var fieldChunkBindingRequested = false
+    private var fieldNativeTerrainRequested = false
+    private var physicalFieldRequested = false
     override fun onCreate(arguments: Bundle?) {
         super.onCreate(arguments)
         terrainCopyRequested = arguments?.getString("eidolithTerrainCopy") == "true"
         ahbRequested = arguments?.getString("eidolithAhbWitness") == "true"
         pacingRequested = arguments?.getString("eidolithPacing") == "true"
         noReadbackRequested = arguments?.getString("eidolithNoReadback") == "true"
+        fieldChunkBindingRequested = arguments?.getString("eidolithFieldChunkBinding") == "true"
+        fieldNativeTerrainRequested = arguments?.getString("eidolithFieldNativeTerrain") == "true"
+        physicalFieldRequested = arguments?.getString("eidolithFieldPhysical") == "true"
         start()
     }
 
     override fun onStart() {
         val reply = Bundle()
+        if((BuildConfig.EIDOLITH_FIELD_TERRAIN || physicalFieldRequested) && !fieldNativeTerrainRequested) {
+            reply.putString("stream", "\nEIDOLITH_ISOLATED_FIELD_TERRAIN_FAIL: only the Field terrain scenario is enabled for this APK\n")
+            finish(Activity.RESULT_CANCELED,reply)
+            return
+        }
+        if(fieldChunkBindingRequested || fieldNativeTerrainRequested) {
+            val result=runCatching {
+                check(listOf(fieldChunkBindingRequested,fieldNativeTerrainRequested,pacingRequested,
+                    noReadbackRequested,ahbRequested,terrainCopyRequested).count { it }==1)
+                if(fieldNativeTerrainRequested) EidolithFieldNativeTerrainSmoke.verify(this,physicalFieldRequested)
+                else EidolithFieldChunkBindingSmoke.verify(this)
+            }
+            reply.putString("stream",result.fold(
+                onSuccess={ "\n$it\n" },
+                onFailure={ "\nEIDOLITH_ISOLATED_FIELD_TERRAIN_FAIL: ${it.stackTraceToString()}\n" },
+            ))
+            finish(if(result.isSuccess) Activity.RESULT_OK else Activity.RESULT_CANCELED,reply)
+            return
+        }
         if (pacingRequested || noReadbackRequested || ahbRequested || terrainCopyRequested) {
             val marker = when {
                 terrainCopyRequested -> "EIDOLITH_ANDROID_TERRAIN_COPY_FAIL"

@@ -13,7 +13,7 @@ import java.util.zip.CRC32
  * - EarnedKindleBuildChecks.kt: committed after placing both earned shaft lamps.
  * The fixtures contain only game-generated data from seed 6; no user saves.
  */
-internal fun checkVesperAscensionSaveCompatibility() {
+internal fun checkVesperAscensionSaveCompatibility(onFrozen: ((ByteArray, ByteArray) -> Unit)?=null) {
     fun restore(raw: String, portable: String): Sandbox {
         val decoder = Base64.getDecoder()
         val bytes = decoder.decode(raw)
@@ -24,6 +24,7 @@ internal fun checkVesperAscensionSaveCompatibility() {
         val document = PortableWorldSaveInput.read(ByteArrayInputStream(envelope))
         check(document.saveVersion == 3 && document.seed == 6L)
         check(document.originalBytes().contentEquals(bytes))
+        onFrozen?.invoke(bytes.copyOf(),envelope.copyOf())
         return Sandbox.decode(document.originalBytes()).also { check(it.encode().contentEquals(bytes)) }
     }
 
