@@ -56,14 +56,25 @@ jobs:
       - name: Verify canonical descriptor planning on the host
         if: matrix.abi == 'x86_64'
         run: |
+          set -euo pipefail
           c++ -std=c++17 -O2 -Wall -Wextra -Werror -Wno-missing-field-initializers -pedantic -Iapp/src/main/cpp \
             tests/eidolith_chunk_copy_plan.cpp -o "$RUNNER_TEMP/eidolith-chunk-copy-plan"
           "$RUNNER_TEMP/eidolith-chunk-copy-plan"
           headers="$ANDROID_HOME/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include"
           for unit in eidolith_atlas_lease eidolith_retained_atlas_mock eidolith_field_export_mock; do
+            host_annotations=()
+            if [[ "$unit" == eidolith_field_export_mock ]]; then
+              # Host GNU C++ is not the Android frontend. Strip only NDK
+              # API/nullability annotations from this mocked host TU.
+              host_annotations=(-D_Nonnull= -D_Nullable= -D_Null_unspecified= '-D__INTRODUCED_IN(api)=')
+            fi
             c++ -std=c++17 -O2 -Wall -Wextra -Werror -Wno-missing-field-initializers -pedantic -Iapp/src/main/cpp \
-              -idirafter "$headers" "tests/$unit.cpp" -o "$RUNNER_TEMP/$unit"
-            "$RUNNER_TEMP/$unit"
+              "${host_annotations[@]}" -idirafter "$headers" "tests/$unit.cpp" -o "$RUNNER_TEMP/$unit"
+            if [[ "$unit" == eidolith_field_export_mock ]]; then
+              "$RUNNER_TEMP/$unit" | grep -Fx 'EIDOLITH_FIELD_EXPORT_HOST_PASS: export-only capability, owned staged allocation size zero, bind-before-export, consumer check, no export after device loss'
+            else
+              "$RUNNER_TEMP/$unit"
+            fi
           done
       - name: Cross-build and inspect the isolated signed debug pair
         run: |
