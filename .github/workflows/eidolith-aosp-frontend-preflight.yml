@@ -20,13 +20,13 @@ jobs:
           timeout --kill-after=5 40 docker run --rm --pull=never \
             --network=none --read-only --cap-drop=ALL --security-opt=no-new-privileges \
             --user=65534:65534 --pids-limit=64 --memory=1g \
-            --tmpfs /tmp:rw,nosuid,nodev,mode=1777 --tmpfs /run:rw,nosuid,nodev,mode=1777 \
+            --tmpfs /tmp:rw,nosuid,nodev,mode=1777 --tmpfs /run:rw,nosuid,nodev,mode=1777 --tmpfs /var/tmp:rw,nosuid,nodev,mode=1777 \
             --entrypoint /bin/sh "$image" -eu -c '
               test ! -e /dev/kvm
               test ! -e /dev/vhost-vsock
               test ! -S /var/run/docker.sock
               mkdir -m 700 /tmp/eidolith-home
-              export HOME=/tmp/eidolith-home
+              export HOME=/tmp/eidolith-home USER=nobody LOGNAME=nobody
               tool=$(command -v cvd)
               test -x "$tool"
               printf "EIDOLITH_CVD_FRONTEND path=%s\n" "$tool"
