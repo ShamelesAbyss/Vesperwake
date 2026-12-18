@@ -2465,10 +2465,41 @@ class GenesisSmoke : Instrumentation() {
             witnessThumb(false,false,java.util.concurrent.atomic.AtomicBoolean(false))
             checkpoint("switchback-native-action-cancel-cleared-ready-preview")
             chooseFieldwork()
+            val useButton=descriptiveView("Use") as android.widget.Button
+            val frameField=world.javaClass.getDeclaredField("latest").apply { isAccessible=true }
+            // Resolve IPC/native tree metadata BEFORE holding aim. Draw proof
+            // and the actual Button accessibility action must share an owner
+            // turn, or the production four-tick lease may legitimately expire.
+            val clockField=frameField.type.getDeclaredField("clockTicks").apply { isAccessible=true }
+            fun useFreshDraw():DrawnSwitchbackProof {
+                val limit=SystemClock.uptimeMillis()+8_000L
+                val result=java.util.concurrent.atomic.AtomicReference<Result<DrawnSwitchbackProof?>>()
+                while(SystemClock.uptimeMillis()<limit) {
+                    runOnMainSync {
+                        result.set(runCatching {
+                            val seen=proof.get() ?: return@runCatching null
+                            val latest=frameField.get(world) ?: return@runCatching null
+                            val tick=clockField.getLong(latest)
+                            if(seen.tick<=disarmed.tick || tick-seen.tick !in 0L..2L ||
+                                !seen.armed || seen.drawn!=footprint || seen.stone!=4 || seen.accepted!=null)
+                                return@runCatching null
+                            check(useButton.isShown && useButton.isEnabled && useButton.isClickable &&
+                                useButton.hasWindowFocus() && useButton.windowToken===world.windowToken &&
+                                useButton.contentDescription?.toString()=="Use" &&
+                                useButton.performAccessibilityAction(AccessibilityNodeInfo.ACTION_CLICK,null)) {
+                                "Fresh native Use accessibility action unavailable"
+                            }
+                            seen
+                        })
+                    }
+                    checkNotNull(result.get()).getOrThrow()?.let { return it }
+                    SystemClock.sleep(16L)
+                }
+                error("No current Switchback footprint in the native Use action window: ${proof.get()}")
+            }
             val receipt=TouchSession { uiAutomation.injectInputEvent(it,true) }.use { fingers ->
                 aim(fingers)
-                val shown=readyAfter(disarmed.tick)
-                use()
+                val shown=useFreshDraw()
                 val accepted=draw("one native Use committed exact drawn footprint") {
                     it.accepted==footprint && (it.acceptedTick ?: -1L)>=shown.tick && it.stone==1
                 }
