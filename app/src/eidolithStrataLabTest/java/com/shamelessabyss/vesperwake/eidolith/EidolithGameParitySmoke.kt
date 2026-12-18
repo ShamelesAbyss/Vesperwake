@@ -115,16 +115,19 @@ internal object EidolithGameParitySmoke {
         try {
             // Keep a normal opaque predecessor behind MainActivity. Finishing Main must not
             // turn the QEMU launcher into a dependency of the durable reopen witness.
+            stage(test,"opening-test-predecessor")
             val root=test.startActivitySync(Intent(ctx,EidolithParityCoverActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
             anchor=root
             await("focused private test predecessor") { onOwner(test) { Unit.takeIf { root.hasWindowFocus() } } }
+            stage(test,"opening-game")
             val first=open(test,ctx).also { activity=it }
             onOwner(test) { watched=first }
             val firstWorld=visibleView(test,first,"Vesperwake world")
             val firstProof=PrismaCanvasProof()
             onOwner(test) { firstWorld.setTag(R.id.vesper_prisma_proof,firstProof) }
             val firstScope=observations()
+            stage(test,"waiting-current-backend")
             val initial=await("focused grounded seed and a fresh draw of the requested backend") {
                 firstProof.get()?.takeIf { observations()>firstScope && it.tick>20 && it.grounded &&
                     it.mineMode && !it.contextual && it.canvasRaster!=null }
@@ -156,6 +159,7 @@ internal object EidolithGameParitySmoke {
                 try { check(test.uiAutomation.injectInputEvent(event,true)) { "Gesture injection rejected: $action" } }
                 finally { event.recycle() }
             }
+            stage(test,"injecting-mine-touch")
             inject(MotionEvent.ACTION_DOWN,y)
             val mined=try {
                 inject(MotionEvent.ACTION_MOVE,targetY)
@@ -173,6 +177,7 @@ internal object EidolithGameParitySmoke {
             val firstHeight=onOwner(test) { firstWorld.height }
             val priorOrientation=onOwner(test) { first.requestedOrientation }
             try {
+            stage(test,"waiting-viewport-change")
                 val count=observations()
                 onOwner(test) {
                     first.requestedOrientation=if(firstWidth>firstHeight)
@@ -187,6 +192,7 @@ internal object EidolithGameParitySmoke {
                 }
             } finally { onOwner(test) { first.requestedOrientation=priorOrientation } }
             stage(test,"viewport-change-qualified")
+            stage(test,"requesting-background-transition")
             onOwner(test) {
                 expectCover=true
                 // Start from MainActivity, without NEW_TASK. Android must create a fresh
@@ -202,6 +208,7 @@ internal object EidolithGameParitySmoke {
                 }
                 check(stopped.await(8,TimeUnit.SECONDS)) { "MainActivity never reached onStop" }
             } finally { onOwner(test) { background.finish() } }
+            stage(test,"waiting-resumed-backend")
             val beforeResume=observations()
             await("game resumed with same mined hole and earned Moss") {
                 onOwner(test) {
@@ -211,6 +218,7 @@ internal object EidolithGameParitySmoke {
                 }
             }
             stage(test,"background-resume-qualified")
+            stage(test,"closing-and-committing-save")
             retire(test,first)
             activity=null
             val saveFence=CountDownLatch(1)
@@ -228,11 +236,13 @@ internal object EidolithGameParitySmoke {
             check(prefs.getString("active",null)==slot.name)
             stage(test,"synthetic-save-retained-mined-tile")
             val beforeReopen=observations()
+            stage(test,"opening-saved-game")
             val reopened=open(test,ctx).also { activity=it }
             check(reopened!==first)
             val reopenedWorld=visibleView(test,reopened,"Vesperwake world")
             val reopenedProof=PrismaCanvasProof()
             onOwner(test) { reopenedWorld.setTag(R.id.vesper_prisma_proof,reopenedProof) }
+            stage(test,"waiting-reopened-backend")
             await("reopened with requested backend, matching inventory and matching exact hole") {
                 reopenedProof.get()?.takeIf { d ->
                     d.tick>=saved.clockTicks && d.moss==saved.count(Tile.MOSS) && observations()>beforeReopen &&
@@ -242,6 +252,7 @@ internal object EidolithGameParitySmoke {
             check(prefs.getString("active",null)==slot.name)
             val mode=if(export) "export" else "canvas"
             val stock=listOf(Tile.MOSS,Tile.EARTH,Tile.STONE,Tile.LUMEN).joinToString(",") { saved.count(it).toString() }
+            stage(test,"complete")
             return "EIDOLITH_GAME_PARITY_PASS: mode=$mode seed=${seed.seed} hole=${hole.first},${hole.second} stock=$stock backendDraws=${observations()} viewport=passed resume=passed reopen=passed"
         } finally {
             onOwner(test) {

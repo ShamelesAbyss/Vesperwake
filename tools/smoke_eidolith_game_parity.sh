@@ -36,8 +36,15 @@ for mode in canvas export; do
     if [[ $mode == export ]]; then
         device 12s shell pm clear --user 0 "$lab" | tr -d '\r' | grep -Fx Success
     fi
+    instrument_status=0
     device 125s shell am instrument -w -r -e eidolithGameParity "$mode" "$lab.test/$runner" |
-        tr -d '\r' > "$scratch/$mode.txt"
+        tr -d '\r' > "$scratch/$mode.txt" || instrument_status=$?
+    # Bounded lab-stage vocabulary only; do not publish raw instrumentation/stack trace.
+    last=$(awk '/^INSTRUMENTATION_STATUS: stage=eidolith-game-parity-(export-preflight|canvas-control-preflight|opening-test-predecessor|opening-game|waiting-current-backend|focused-baseline|injecting-mine-touch|actual-drawn-moss-to-air|waiting-viewport-change|viewport-change-qualified|requesting-background-transition|waiting-resumed-backend|background-resume-qualified|closing-and-committing-save|synthetic-save-retained-mined-tile|opening-saved-game|waiting-reopened-backend|complete)$/ { last=$0 }
+                END { print last=="" ? "not-observed" : substr(last, index(last, "eidolith-game-parity-")+length("eidolith-game-parity-")) }' "$scratch/$mode.txt")
+    printf 'EIDOLITH_GAME_PARITY_STAGE: mode=%s last=%s host_exit=%s\n' "$mode" "$last" "$instrument_status"
+    if (( instrument_status!=0 )); then exit "$instrument_status"; fi
+
     # Fixed vocabulary only; consider any extra/wrong route marker a failure.
     device 10s logcat -d -v raw -s EidolithFieldNative:I | tr -d '\r' |
         awk 'n < 8 && /^EIDOLITH_FIELD_NATIVE_ROUTE:/ {
