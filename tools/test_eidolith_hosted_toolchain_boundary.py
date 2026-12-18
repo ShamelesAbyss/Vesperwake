@@ -24,11 +24,20 @@ class Isolated(unittest.TestCase):
         self.assertIn('-PvesperEidolithHostedOwnerToolchain=ubuntu2404-ndk27.3-cmake3.31.5', self.workflow)
         self.assertLess(self.workflow.index("eidolith_preinstalled_candidate_sdk.py"), self.workflow.index(":app:assembleDebug"))
         self.assertLess(self.workflow.index(":app:assembleDebug"), self.workflow.index("verify_eidolith_candidate_preview.py \\"))
-        uploads=self.workflow.split("uses: actions/upload-artifact@")
+        self.assert_private_ciphertext_only(self.workflow)
+    def assert_private_ciphertext_only(self, workflow):
+        uploads=workflow.split("uses: actions/upload-artifact@")
         self.assertEqual(len(uploads),2)
-        self.assertIn("eidolith-arm64-package-only/qualification.json",uploads[1])
+        self.assertIn("openssl cms -encrypt -binary -aes-256-gcm",uploads[0])
+        self.assertIn("sha256sum --strict -c",uploads[0])
+        self.assertIn("candidate.cms",uploads[1])
+        self.assertIn("qualification.json",uploads[1])
+        self.assertIn("SHA256SUMS",uploads[1])
         self.assertNotIn(".apk",uploads[1])
-        self.assertNotIn("EIDOLITH_ARM64_PACKAGE_ARTIFACT_APPROVED",self.workflow)
+        self.assertNotIn("decrypt.key",workflow)
+        self.assertEqual(set(line.split("/")[-1] for line in uploads[1].splitlines()
+                             if "${{ runner.temp }}" in line),{"candidate.cms","qualification.json","SHA256SUMS"})
+
 
 if __name__ == "__main__":
     unittest.main()

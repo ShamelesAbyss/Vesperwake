@@ -55,9 +55,30 @@ jobs:
             sha256sum eidolith-arm64-package-only.apk qualification.json > SHA256SUMS
             sha256sum --strict -c SHA256SUMS
           )
+      - name: Seal verified package for private test transfer
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          pem=.github/eidolith-transfer/recipient.pem
+          printf '%s  %s\n' 'ee6e9e9e18b6079445725b6a883f8b36257b08b153b339dbd9bc183955fc7729' "$pem" | sha256sum --strict -c -
+          source="$RUNNER_TEMP/eidolith-arm64-package-only"
+          sealed="$RUNNER_TEMP/eidolith-arm64-encrypted-transfer"
+          mkdir -m 700 "$sealed"
+          test -s "$source/eidolith-arm64-package-only.apk"
+          (cd "$source" && sha256sum --strict -c SHA256SUMS)
+          openssl cms -encrypt -binary -aes-256-gcm -outform DER \
+            -in "$source/eidolith-arm64-package-only.apk" -out "$sealed/candidate.cms" \
+            -recip "$pem" -keyopt rsa_padding_mode:oaep -keyopt rsa_oaep_md:sha256 -keyopt rsa_mgf1_md:sha256
+          test -s "$sealed/candidate.cms"
+          install -m 600 "$source/qualification.json" "$sealed/qualification.json"
+          (cd "$sealed" && sha256sum candidate.cms qualification.json > SHA256SUMS)
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: eidolith-arm64-package-qualification-only
+          name: eidolith-arm64-encrypted-private-transfer
           if-no-files-found: error
-          retention-days: 3
-          path: ${{ runner.temp }}/eidolith-arm64-package-only/qualification.json
+          retention-days: 1
+          path: |
+            ${{ runner.temp }}/eidolith-arm64-encrypted-transfer/candidate.cms
+            ${{ runner.temp }}/eidolith-arm64-encrypted-transfer/qualification.json
+            ${{ runner.temp }}/eidolith-arm64-encrypted-transfer/SHA256SUMS
