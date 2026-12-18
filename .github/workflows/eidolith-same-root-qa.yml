@@ -1,0 +1,95 @@
+name: EIDOLITH same-root approved immutable compositor QA
+on:
+  push:
+    branches: ['engine/eidolith-same-root-qa']
+    paths: ['.github/workflows/eidolith-same-root-qa.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  isolated-same-root:
+    if: github.event_name == 'push' && github.repository == 'ShamelesAbyss/Vesperwake' && github.ref == 'refs/heads/engine/eidolith-same-root-qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      EIDOLITH_SAME_ROOT_DISPOSABLE: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify only allowed new test sources against unchanged stock SHA
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=a28aecd38f64fb03abfbf51ced8700e875624186
+          p=labs/eidolith-same-root
+          test "$(git rev-list --parents -n1 HEAD)" = "$(git rev-parse HEAD) $base"
+          test "$(git rev-parse "$base^{tree}")" = 85288a07c1cbe332d98b13cc56846c739a846ae1
+          sha256sum --strict -c "$p/EXACT.sha256"
+          diff -u <(git diff --name-only "$base" HEAD | LC_ALL=C sort) \
+            <({ awk '{print $2}' "$p/EXACT.sha256"; echo "$p/EXACT.sha256"; } | LC_ALL=C sort)
+          (cd "$p"; sha256sum --strict -c APPROVED-PAINTERS.sha256; python3 -B -m unittest discover -s tests -q)
+      - name: Verify prior frozen receipt and stage sealed compact inputs only
+        shell: bash
+        env:
+          GH_ACTIONS_READ_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          p=labs/eidolith-same-root
+          download() {
+            curl --fail --silent --max-time 30 --max-filesize "$2" --location \
+              --proto '=https' --proto-redir '=https' \
+              -H "Authorization: Bearer $GH_ACTIONS_READ_TOKEN" \
+              -H 'Accept: application/vnd.github+json' \
+              -H 'X-GitHub-Api-Version: 2022-11-28' \
+              "https://api.github.com/repos/ShamelesAbyss/Vesperwake/actions/artifacts/$1/zip" -o "$3"
+          }
+          download 17212022823 4234 "$RUNNER_TEMP/frozen-proof.zip"
+          python3 -I "$p/check_frozen.py" "$RUNNER_TEMP/frozen-proof.zip"
+          download 17210007523 147539 "$RUNNER_TEMP/approved-canvas.zip"
+          python3 -I "$p/unpack_capsule.py" "$RUNNER_TEMP/approved-canvas.zip" "$RUNNER_TEMP/scoped-capsule"
+          python3 -I "$p/stage_compact.py" "$RUNNER_TEMP/scoped-capsule" "$p/src/main/assets"
+          mkdir "$p/src/main/assets/prisma"
+          cp app/src/main/assets/prisma/{terrain_atlas,surveyor_atlas}.png "$p/src/main/assets/prisma/"
+          (cd "$p"; sha256sum --strict -c ASSETS.sha256)
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c
+        with:
+          gradle-version: '8.11.1'
+          cache-disabled: true
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+      - name: Isolated SDK and standard software GPU image
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "emulator" "system-images;android-35;default;x86_64"
+      - name: Build only independent debug fixture and verify its sealed manifest and assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          p=labs/eidolith-same-root
+          gradle --no-daemon --project-dir "$p" assembleDebug
+          mapfile -t apks < <(find "$p/build/outputs/apk/debug" -maxdepth 1 -type f -name '*.apk')
+          (( ${#apks[@]} == 1 ))
+          apkanalyzer manifest print "${apks[0]}" > "$RUNNER_TEMP/same-root-manifest.xml"
+          python3 -I "$p/qualify.py" "$RUNNER_TEMP/same-root-manifest.xml" "${apks[0]}" "$p/ASSETS.sha256"
+          cd "$RUNNER_TEMP"
+          source_digest=$(sha256sum -- "$GITHUB_WORKSPACE/${apks[0]}")
+          source_digest=${source_digest%% *}
+          [[ "$source_digest" =~ ^[0-9a-f]{64}$ ]]
+          cp -- "$GITHUB_WORKSPACE/${apks[0]}" eidolith-same-root-fixture.apk
+          chmod 0400 eidolith-same-root-fixture.apk
+          printf '%s  eidolith-same-root-fixture.apk\n' "$source_digest" > eidolith-same-root-fixture.sha256
+          chmod 0400 eidolith-same-root-fixture.sha256
+          sha256sum --strict --status -c eidolith-same-root-fixture.sha256
+          printf 'EIDOLITH_SAME_ROOT_INSTALLED_INPUT_APK_SHA256=%s\n' "$source_digest"
+      - name: Permit this hosted runner account to access KVM
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          [[ -r /dev/kvm && -w /dev/kvm ]]
+      - name: One no-input emulator and one exact fixture invocation
+        shell: bash
+        run: bash labs/eidolith-same-root/boot_no_input.sh "$RUNNER_TEMP/eidolith-same-root-fixture.apk"
