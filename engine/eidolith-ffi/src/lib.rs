@@ -136,12 +136,23 @@ fn serialize(frame: &Frame, wire: &mut Vec<u8>, out_cap: usize) -> Result<(), i3
         wire.extend_from_slice(&offset.to_le_bytes());
     }
     wire.extend(frame.materials().iter().map(|material| *material as u8));
-    for material in Material::DRAW_ORDER {
-        for local in frame.batch(material) {
-            wire.extend_from_slice(&local.to_le_bytes());
-        }
+    // Size the entire index section once instead of growing the vector per draw.
+    // Keep byte alignment and endian conversion explicit even for odd cell counts.
+    let start = wire.len();
+    if start != EDF_HEADER + count {
+        return Err(INTERNAL);
     }
-    if wire.len() != written {
+    wire.resize(written, 0);
+    let mut remaining = &mut wire[start..];
+    for material in Material::DRAW_ORDER {
+        let batch = frame.batch(material);
+        let (bytes, tail) = remaining.split_at_mut(2 * batch.len());
+        for (dst, local) in bytes.chunks_exact_mut(2).zip(batch) {
+            dst.copy_from_slice(&local.to_le_bytes());
+        }
+        remaining = tail;
+    }
+    if !remaining.is_empty() {
         return Err(INTERNAL);
     }
     Ok(())
