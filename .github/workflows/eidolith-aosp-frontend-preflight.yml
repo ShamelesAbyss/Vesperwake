@@ -1,0 +1,44 @@
+name: EIDOLITH isolated official CVD frontend preflight
+on:
+  push:
+    branches: ['engine/eidolith-aosp-frontend-preflight']
+permissions:
+  contents: read
+jobs:
+  no-boot:
+    if: github.repository == 'ShamelesAbyss/Vesperwake' && github.event_name == 'push' && github.ref == 'refs/heads/engine/eidolith-aosp-frontend-preflight'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    steps:
+      - name: Verify exact official frontend offline without device access
+        shell: bash
+        run: |
+          set -euo pipefail
+          image='us-docker.pkg.dev/android-cuttlefish-artifacts/cuttlefish-orchestration/cuttlefish-orchestration@sha256:ad68e3fe332d410ed5ee94ebe6f7e98bef3d72bd87cb27c629c4d9c72dcd9f44'
+          docker pull --platform linux/amd64 "$image"
+          test "$(docker image inspect --format '{{.Architecture}}' "$image")" = amd64
+          timeout --kill-after=5 40 docker run --rm --pull=never \
+            --network=none --read-only --cap-drop=ALL --security-opt=no-new-privileges \
+            --user=65534:65534 --pids-limit=64 --memory=1g \
+            --tmpfs /tmp:rw,nosuid,nodev,mode=1777 --tmpfs /run:rw,nosuid,nodev,mode=1777 \
+            --entrypoint /bin/sh "$image" -eu -c '
+              test ! -e /dev/kvm
+              test ! -e /dev/vhost-vsock
+              test ! -S /var/run/docker.sock
+              mkdir -m 700 /tmp/eidolith-home
+              export HOME=/tmp/eidolith-home
+              tool=$(command -v cvd)
+              test -x "$tool"
+              printf "EIDOLITH_CVD_FRONTEND path=%s\n" "$tool"
+              sha256sum "$tool"
+              dpkg-query -W -f="\${Package} \${Version}\n" cuttlefish-base
+              cvd version
+              set +e
+              cvd help create > /tmp/create.txt 2>&1
+              rc=$?
+              set -e
+              test "$(wc -c < /tmp/create.txt)" -le 65536
+              printf "EIDOLITH_CVD_FRONTEND_HELP rc=%s bytes=%s\n" "$rc" "$(wc -c < /tmp/create.txt)"
+              grep -E -- "--(host_path|product_path|instance_nums|num_instances|start_webrtc|report_anonymous_usage_stats)" /tmp/create.txt || true
+              printf "EIDOLITH_CVD_FRONTEND_OFFLINE_NO_DEVICE_PASS\n"
+            '
