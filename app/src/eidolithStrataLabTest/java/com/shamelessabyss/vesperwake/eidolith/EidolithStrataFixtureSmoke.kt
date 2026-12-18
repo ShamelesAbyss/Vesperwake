@@ -32,6 +32,7 @@ class EidolithStrataFixtureSmoke : Instrumentation() {
     private var fieldNativeTerrainRequested = false
     private var fieldFallbackRequested = false
     private var physicalFieldRequested = false
+    private var fieldExportTraceRequested = false
     override fun onCreate(arguments: Bundle?) {
         super.onCreate(arguments)
         terrainCopyRequested = arguments?.getString("eidolithTerrainCopy") == "true"
@@ -41,12 +42,25 @@ class EidolithStrataFixtureSmoke : Instrumentation() {
         fieldChunkBindingRequested = arguments?.getString("eidolithFieldChunkBinding") == "true"
         fieldNativeTerrainRequested = arguments?.getString("eidolithFieldNativeTerrain") == "true"
         fieldFallbackRequested = arguments?.getString("eidolithFieldFallback") == "true"
+        fieldExportTraceRequested = arguments?.getString("eidolithFieldExportTrace") == "true"
         physicalFieldRequested = arguments?.getString("eidolithFieldPhysical") == "true"
         start()
     }
 
     override fun onStart() {
         val reply = Bundle()
+        if(fieldExportTraceRequested) {
+            val outcome=runCatching {
+                check(listOf(fieldChunkBindingRequested,fieldNativeTerrainRequested,fieldFallbackRequested,
+                    physicalFieldRequested,pacingRequested,noReadbackRequested,ahbRequested,terrainCopyRequested).none { it })
+                EidolithFieldExportTraceSmoke.verify(this)
+            }
+            val result=outcome.getOrNull()
+            reply.putString("stream",if(result!=null) "\nEIDOLITH_FIELD_EXPORT_TRACE_JSON: ${result.payload}\n"
+                else "\nEIDOLITH_FIELD_EXPORT_TRACE_FAIL: ${outcome.exceptionOrNull()?.stackTraceToString()}\n")
+            finish(if(result?.qualified==true) Activity.RESULT_OK else Activity.RESULT_CANCELED,reply)
+            return
+        }
         if((BuildConfig.EIDOLITH_FIELD_TERRAIN || physicalFieldRequested || fieldFallbackRequested) &&
             !fieldNativeTerrainRequested && !fieldFallbackRequested) {
             reply.putString("stream", "\nEIDOLITH_ISOLATED_FIELD_TERRAIN_FAIL: only the Field terrain scenario is enabled for this APK\n")

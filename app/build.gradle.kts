@@ -8,6 +8,8 @@ val strataLab = providers.gradleProperty("vesperEidolithStrataLab").map(String::
 val ahbWitness = providers.gradleProperty("vesperEidolithAhbWitness").map(String::toBoolean).orElse(false).get()
 val fieldTerrain = providers.gradleProperty("vesperEidolithFieldTerrain").map(String::toBoolean).orElse(false).get()
 val fieldExport = providers.gradleProperty("vesperEidolithFieldExport").map(String::toBoolean).orElse(false).get()
+val fieldExportTrace = providers.gradleProperty("vesperEidolithFieldExportTrace").map(String::toBoolean).orElse(false).get()
+require(!fieldExportTrace || fieldExport) { "Field export timing is a debug-only hosted test" }
 require(!fieldExport || fieldTerrain) { "Vulkan-owned Field export requires the isolated Field debug fixture" }
 require(!fieldTerrain || (strataLab && !ahbWitness)) { "Field terrain requires Strata debug and excludes the standalone AHB witness" }
 require(!ahbWitness || strataLab) { "The buffer witness may only be enabled in the isolated Strata debug lab" }
@@ -95,6 +97,7 @@ android {
             genesisPreview -> "0.2.0-genesis-preview.dev"; fieldTerrain -> "0.2.0-eidolith-field.dev"; else -> "0.0.2" }
     }
     buildTypes.getByName("debug") {
+        buildConfigField("boolean", "EIDOLITH_FIELD_EXPORT_TRACE", fieldExportTrace.toString())
         manifestPlaceholders["vesperFieldExported"] = !fieldTerrain
         if(enableWsi) applicationIdSuffix = ".wsi"
         if(eidolithLab) applicationIdSuffix = when {
