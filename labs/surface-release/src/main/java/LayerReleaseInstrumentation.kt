@@ -151,15 +151,26 @@ class LayerReleaseInstrumentation:Instrumentation() {
             val rootOffset=ui { IntArray(2).also(back::getLocationInWindow) }
             val initialRoot=ui { checkNotNull(back.rootSurfaceControl) }
             val overlay=ui {
+                // TYPE_APPLICATION_PANEL with the Activity's token and no LAYOUT_IN_SCREEN
+                // is laid out in its attached window's frame. TOP|LEFT offsets use that frame.
+                val decor=a.window.decorView
+                val decorOffset=IntArray(2).also(decor::getLocationInWindow)
+                val anchor=ApprovedAttachedPanelAnchor.fromRootFrame(decorOffset[0],decorOffset[1],
+                    decor.width,decor.height,rootOffset[0],rootOffset[1],W,H)
+                    ?: throw Nonpass("NONPASS_PANEL_ROOT_ANCHOR")
                 PlaneView(a).also { v ->
                     panel=v
                     a.windowManager.addView(v,WindowManager.LayoutParams(W,H,
                         WindowManager.LayoutParams.TYPE_APPLICATION_PANEL,
                         WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                            WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
-                            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                            WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
                         PixelFormat.TRANSLUCENT
-                    ).apply { token=back.windowToken; gravity=Gravity.CENTER })
+                    ).apply {
+                        token=back.windowToken
+                        gravity=Gravity.TOP or Gravity.LEFT
+                        x=anchor.x
+                        y=anchor.y
+                    })
                 }
             }
             fun validOnUi():Boolean =
