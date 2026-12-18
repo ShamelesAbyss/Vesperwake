@@ -1,9 +1,9 @@
 diff --git a/app/src/eidolithStrataLabTest/java/com/shamelessabyss/vesperwake/eidolith/EidolithOwnerFieldHostedSmoke.kt b/app/src/eidolithStrataLabTest/java/com/shamelessabyss/vesperwake/eidolith/EidolithOwnerFieldHostedSmoke.kt
 new file mode 100644
-index 0000000..0436653
+index 0000000..12be295
 --- /dev/null
 +++ b/app/src/eidolithStrataLabTest/java/com/shamelessabyss/vesperwake/eidolith/EidolithOwnerFieldHostedSmoke.kt
-@@ -0,0 +1,231 @@
+@@ -0,0 +1,236 @@
 +// SPDX-License-Identifier: Apache-2.0
 +package com.shamelessabyss.vesperwake.eidolith
 +
@@ -60,7 +60,10 @@ index 0000000..0436653
 +        val sentinel=root.resolve(slot.basename)
 +        val ordinaryBytes=Files.readAllBytes(sentinel)
 +        val ordinaryBeforeSha=sha256(sentinel)
-+        val ordinaryPaths=ordinaryNames(root)
++        val ordinaryRootBefore=HostedOrdinaryRootCheck.capture(root)
++        val ordinarySlotNames=WorldSlot.entries.flatMap { s ->
++            listOf(s.basename,s.basename+".bak",s.basename+".new")
++        }.toSet()
 +        val prefs=ctx.getSharedPreferences("vesper_worlds_v1",0)
 +        val ordinaryPrefs=prefs.all.toMap()
 +
@@ -165,11 +168,16 @@ index 0000000..0436653
 +            val ordinaryAfterSha=sha256(sentinel)
 +            val trialAfterSha=sha256(trial.resolve(slot.basename))
 +            val endTick=reopened.world?.clockTicks
++            val ordinaryRootDelta=HostedOrdinaryRootCheck.compare(
++                ordinaryRootBefore,HostedOrdinaryRootCheck.capture(root,trial),ordinarySlotNames)
++            test.sendStatus(1,Bundle().apply {
++                putString("stream","\nEIDOLITH_OWNER_FIELD_ROOT_DELTA ${ordinaryRootDelta.safeFields()}\n")
++            })
 +            // Independent diagnostics: do not log file names, preferences or save bytes.
 +            // Both digests come from uniquely synthetic fixtures on a fresh hosted emulator.
 +            val problems=buildList {
 +                if(!Files.readAllBytes(sentinel).contentEquals(ordinaryBytes)) add("ordinary-save-bytes")
-+                if(ordinaryNames(root)!=ordinaryPaths) add("ordinary-root-entries")
++                if(!ordinaryRootDelta.safe) add("ordinary-root-entries")
 +                if(prefs.all!=ordinaryPrefs) add("ordinary-active-preferences")
 +                if(ordinary.open(slot).seed!=4412L) add("ordinary-seed")
 +                if(reopened.seed!=8L) add("trial-seed")
@@ -192,9 +200,6 @@ index 0000000..0436653
 +    private fun scratchPaths(root:Path):List<Path> = Files.list(root).use { all ->
 +        all.filter { it.fileName.toString().startsWith(PREFIX) && Files.isDirectory(it,LinkOption.NOFOLLOW_LINKS) }
 +            .sorted().toArray().map { it as Path }
-+    }
-+    private fun ordinaryNames(root:Path):List<String> = Files.list(root).use { all ->
-+        all.map { it.fileName.toString() }.filter { !it.startsWith(PREFIX) }.sorted().toArray().map { it as String }
 +    }
 +    private fun sha256(path:Path):String {
 +        val d=MessageDigest.getInstance("SHA-256")
@@ -274,3 +279,113 @@ index a02b253..1586ef1 100644
          if(sameChunkHwuiRequested && (!fieldNativeTerrainRequested || physicalFieldRequested || fieldFallbackRequested)) {
              reply.putString("stream","\nEIDOLITH_SAME_CHUNK_FIXTURE_FAIL: requires isolated QEMU Field terrain without fallback mode\n")
              finish(Activity.RESULT_CANCELED,reply)
+diff --git a/app/src/eidolithStrataLabTest/java/com/shamelessabyss/vesperwake/eidolith/HostedOrdinaryRootCheck.kt b/app/src/eidolithStrataLabTest/java/com/shamelessabyss/vesperwake/eidolith/HostedOrdinaryRootCheck.kt
+new file mode 100644
+index 0000000..1b65770
+--- /dev/null
++++ b/app/src/eidolithStrataLabTest/java/com/shamelessabyss/vesperwake/eidolith/HostedOrdinaryRootCheck.kt
+@@ -0,0 +1,104 @@
++// SPDX-License-Identifier: Apache-2.0
++package com.shamelessabyss.vesperwake.eidolith
++
++import java.nio.file.Files
++import java.nio.file.LinkOption.NOFOLLOW_LINKS
++import java.nio.file.Path
++import java.nio.file.attribute.BasicFileAttributes
++import java.security.MessageDigest
++
++/** Disposable QEMU fixture only. Names and byte fingerprints are compared in memory, not logged. */
++internal object HostedOrdinaryRootCheck {
++    // AndroidX ProfileVerifier.Cache writes int+int+long+long (24 bytes);
++    // ProfileInstaller.noteProfileWrittenFor writes long package time (8 bytes).
++    private data class Cache(val bit:Int,val bytes:Long)
++    private val framework=mapOf(
++        "profileInstalled" to Cache(1,24),
++        "profileinstaller_profileWrittenFor_lastUpdateTime.dat" to Cache(2,8))
++    private const val NODE_CAP=64
++    private const val FILE_CAP=16L*1024*1024
++    internal data class Stamp(val kind:Char,val bytes:Long,val sha256:String?=null)
++    internal data class Change(
++        val knownAdded:Int,val knownChanged:Int,val knownRemoved:Int,val knownInvalid:Int,
++        val unknownAdded:Boolean,val unknownRemoved:Boolean,val unknownChanged:Boolean,
++        val slotChanged:Boolean
++    ) {
++        val safe get()=!unknownAdded && !unknownRemoved && !unknownChanged && !slotChanged &&
++            knownRemoved==0 && knownInvalid==0
++        fun safeFields()="profileAddedMask=$knownAdded profileChangedMask=$knownChanged " +
++            "profileRemovedMask=$knownRemoved profileInvalidMask=$knownInvalid " +
++            "profileMaskLegend=androidxVerifier:1,androidxInstaller:2 " +
++            "unknownAdded=$unknownAdded unknownRemoved=$unknownRemoved unknownChanged=$unknownChanged " +
++            "ordinarySlotEntriesChanged=$slotChanged"
++    }
++
++    /** Follows no symbolic links. Only the one independently admitted trial directory is excluded. */
++    fun capture(root:Path, privateTrial:Path?=null):Map<String,Stamp> =
++        try { captureChecked(root,privateTrial) }
++        catch(_:Exception) { error("Ordinary fixture snapshot unavailable or outside validated bounds") }
++
++    private fun captureChecked(root:Path, privateTrial:Path?):Map<String,Stamp> {
++        if(privateTrial!=null) check(privateTrial.parent==root &&
++            privateTrial.fileName.toString().startsWith("eidolith-owner-field-v1-") &&
++            Files.isDirectory(privateTrial,NOFOLLOW_LINKS))
++        val state=mutableMapOf<String,Stamp>()
++        fun enumerate(dir:Path,depth:Int) {
++            check(depth<=4) { "Ordinary fixture depth exceeded" }
++            Files.newDirectoryStream(dir).use { stream ->
++                for(path in stream) {
++                    if(path==privateTrial) continue
++                    check(state.size<NODE_CAP) { "Ordinary fixture entry cap exceeded" }
++                    val info=Files.readAttributes(path,BasicFileAttributes::class.java,NOFOLLOW_LINKS)
++                    val key=root.relativize(path).toString()
++                    when {
++                        info.isDirectory -> { state[key]=Stamp('d',0); enumerate(path,depth+1) }
++                        info.isRegularFile -> {
++                            check(info.size() in 0..FILE_CAP) { "Ordinary fixture file cap exceeded" }
++                            val digest=MessageDigest.getInstance("SHA-256")
++                            var bytes=0L
++                            Files.newInputStream(path,NOFOLLOW_LINKS).buffered().use { input ->
++                                val chunk=ByteArray(8192)
++                                var n=input.read(chunk)
++                                while(n>0) {
++                                    bytes+=n
++                                    check(bytes<=FILE_CAP) { "Ordinary fixture file cap exceeded" }
++                                    digest.update(chunk,0,n)
++                                    n=input.read(chunk)
++                                }
++                            }
++                            check(bytes==info.size()) { "Ordinary fixture changed during snapshot" }
++                            state[key]=Stamp('f',bytes,digest.digest().joinToString("") {
++                                "%02x".format(it.toInt() and 255)
++                            })
++                        }
++                        else -> error("Unexpected nonregular ordinary fixture type")
++                    }
++                }
++            }
++        }
++        enumerate(root,0)
++        return state
++    }
++
++    fun compare(before:Map<String,Stamp>,after:Map<String,Stamp>,worldNames:Set<String>):Change {
++        var added=0; var changed=0; var removed=0; var invalid=0
++        var unknownAdded=false; var unknownRemoved=false; var unknownChanged=false; var slot=false
++        for(name in before.keys+after.keys) {
++            val old=before[name]; val new=after[name]
++            val cache=framework[name]
++            if(cache!=null) {
++                if(listOfNotNull(old,new).any { it.kind!='f' || it.bytes!=cache.bytes })
++                    invalid=invalid or cache.bit
++                if(old==new) continue
++                if(old==null) added=added or cache.bit
++                else if(new==null) removed=removed or cache.bit
++                else changed=changed or cache.bit
++            } else if(old!=new && name in worldNames) {
++                slot=true
++            } else if(old!=new) {
++                if(old==null) unknownAdded=true else if(new==null) unknownRemoved=true else unknownChanged=true
++            }
++        }
++        return Change(added,changed,removed,invalid,unknownAdded,unknownRemoved,unknownChanged,slot)
++    }
++}
