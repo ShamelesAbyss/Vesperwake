@@ -6,8 +6,13 @@ val prismaPreview = providers.gradleProperty("vesperPrismaPreview").map(String::
 val eidolithLab = providers.gradleProperty("vesperEidolithJniLab").map(String::toBoolean).orElse(false).get()
 val strataLab = providers.gradleProperty("vesperEidolithStrataLab").map(String::toBoolean).orElse(false).get()
 val ahbWitness = providers.gradleProperty("vesperEidolithAhbWitness").map(String::toBoolean).orElse(false).get()
+val ownerRevision = providers.gradleProperty("vesperOwnerRevision").orElse("unverified").get()
+val ownerRoute = providers.gradleProperty("vesperOwnerRouteSha256").orElse("unverified").get()
+require(ownerRevision == "unverified" || ownerRevision.matches(Regex("[0-9a-f]{40}")))
+require(ownerRoute == "unverified" || ownerRoute.matches(Regex("[0-9a-f]{64}")))
 val fieldTerrain = providers.gradleProperty("vesperEidolithFieldTerrain").map(String::toBoolean).orElse(false).get()
 require(!fieldTerrain || (strataLab && !ahbWitness)) { "Field terrain requires Strata debug and excludes the standalone AHB witness" }
+require(!fieldTerrain || (!prismaPreview && !genesisPreview && !enableWsi)) { "Field owner preview requires its exact isolated package" }
 require(!ahbWitness || strataLab) { "The buffer witness may only be enabled in the isolated Strata debug lab" }
 require(!strataLab || eidolithLab) { "The combined Strata fixture requires the isolated JNI lab" }
 val eidolithLabAbi = if (eidolithLab)
@@ -62,11 +67,14 @@ android {
         manifestPlaceholders["vesperAppLabel"] = when { prismaPreview -> "Vesperwake Prisma Preview"
             genesisPreview -> "Vesperwake Genesis Preview"; fieldTerrain -> "Vesperwake EIDOLITH Field Preview"; strataLab -> "Vesperwake EIDOLITH Strata Lab"; eidolithLab -> "Vesperwake EIDOLITH Lab"; else -> "Vesperwake" }
         manifestPlaceholders["vesperFieldExported"] = false
+        manifestPlaceholders["vesperFieldLaunchMode"] = "singleTop"
         minSdk = 26
         targetSdk = 35
         buildConfigField("boolean", "VULKAN_PROBE", enableVulkanProbe.toString())
         buildConfigField("boolean", "WSI_PREVIEW", enableWsi.toString())
         buildConfigField("boolean", "EIDOLITH_FIELD_TERRAIN", fieldTerrain.toString())
+        buildConfigField("String", "EIDOLITH_OWNER_REVISION", "\"${if(fieldTerrain) ownerRevision else "unverified"}\"")
+        buildConfigField("String", "EIDOLITH_OWNER_ROUTE", "\"${if(fieldTerrain) ownerRoute else "unverified"}\"")
         if (enableVulkanProbe || enableWsi || eidolithLab) {
             ndk { abiFilters += if(eidolithLab) listOf(eidolithLabAbi) else listOf("arm64-v8a", "x86_64") }
             externalNativeBuild {
@@ -78,6 +86,7 @@ android {
                         "-DVESPER_EIDOLITH_AHB_WITNESS=${if(ahbWitness) "ON" else "OFF"}",
                         "-DVESPER_EIDOLITH_FIELD_TERRAIN=${if(fieldTerrain) "ON" else "OFF"}")
                     if(eidolithLab) arguments += "-DEIDOLITH_RUST_ARCHIVES=${eidolithLabArchives!!.path}"
+                    if(fieldTerrain) arguments += "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON"
                 }
             }
         }
@@ -93,6 +102,7 @@ android {
     }
     buildTypes.getByName("debug") {
         manifestPlaceholders["vesperFieldExported"] = !fieldTerrain
+        if(fieldTerrain) manifestPlaceholders["vesperFieldLaunchMode"] = "standard"
         if(enableWsi) applicationIdSuffix = ".wsi"
         if(eidolithLab) applicationIdSuffix = when {
             fieldTerrain -> ".preview.eidolith"

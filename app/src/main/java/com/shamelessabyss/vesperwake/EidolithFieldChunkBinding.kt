@@ -2,6 +2,7 @@
 package com.shamelessabyss.vesperwake
 
 import android.graphics.Bitmap
+import android.graphics.Rect
 import android.os.Handler
 import android.os.Looper
 import com.shamelessabyss.vesperwake.core.EidolithChunkDelta
@@ -21,6 +22,8 @@ internal interface EidolithFieldChunkWorkerEndpoint {
     fun failed(scope:Any, failure:Throwable)
     fun lookup(scope:Any,chunkKey:Long,canonical:IntArray):Bitmap?
     fun retire(scope:Any)
+    fun terrainChunkDrawn(scope:Any,key:Long,ids:IntArray,dst:Rect,clip:Rect,
+                          windowX:Int,windowY:Int,native:Boolean) {}
     fun terrainDrawn(visibleGpu:Int,gpu:Int,canvasBatches:Int,canvasWarmHits:Int) {}
 }
 
@@ -58,6 +61,8 @@ internal class EidolithFieldChunkBinding(private val endpoint:EidolithFieldChunk
     @Volatile private var knownFixtureSeed=false
     private var scope:Any?=null
     private var drawing:Any?=null
+    private var windowX=0
+    private var windowY=0
     private var failed=false
     private var closed=false
 
@@ -65,8 +70,10 @@ internal class EidolithFieldChunkBinding(private val endpoint:EidolithFieldChunk
     fun worldLoaded(seed:Long) { knownFixtureSeed=seed==EidolithFieldChunkFixture.SEED }
 
     fun beginDraw(eligible:Boolean,left:Int,top:Int,cols:Int,rows:Int,cells:IntArray,ore:ByteArray,
-                  visible:PrismaVisibilityMask?,originX:Float,originY:Float,unit:Float,width:Int,height:Int) {
+                  visible:PrismaVisibilityMask?,originX:Float,originY:Float,unit:Float,width:Int,height:Int,locationX:Int=0,locationY:Int=0) {
         drawing=null
+        windowX=locationX
+        windowY=locationY
         try {
             offerCurrent(eligible,left,top,cols,rows,cells,ore,visible,originX,originY,unit,width,height)
         } catch(failure:RuntimeException) {
@@ -110,6 +117,13 @@ internal class EidolithFieldChunkBinding(private val endpoint:EidolithFieldChunk
         return try { endpoint.lookup(owner,chunkKey,descriptor) }
         catch(failure:RuntimeException) { failClosed(failure); null }
         catch(failure:LinkageError) { failClosed(failure); null }
+    }
+
+    override fun observedChunk(chunkKey:Long,ids:IntArray,destination:Rect,clip:Rect,native:Boolean) {
+        val owner=drawing ?: return
+        try { endpoint.terrainChunkDrawn(owner,chunkKey,ids,destination,clip,windowX,windowY,native) }
+        catch(failure:RuntimeException) { failClosed(failure) }
+        catch(failure:LinkageError) { failClosed(failure) }
     }
 
     fun revoke() {

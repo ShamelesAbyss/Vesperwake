@@ -1,5 +1,5 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <application>
+    <application android:name="com.shamelessabyss.vesperwake.eidolith.EidolithOwnerFieldApplication">
         <activity
             android:name="com.shamelessabyss.vesperwake.eidolith.EidolithStrataFixtureActivity"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|uiMode|keyboardHidden"

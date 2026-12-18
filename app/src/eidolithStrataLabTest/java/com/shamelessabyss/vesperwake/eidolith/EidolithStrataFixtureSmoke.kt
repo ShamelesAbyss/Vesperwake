@@ -32,6 +32,7 @@ class EidolithStrataFixtureSmoke : Instrumentation() {
     private var fieldNativeTerrainRequested = false
     private var fieldFallbackRequested = false
     private var physicalFieldRequested = false
+    private var sameChunkHwuiRequested = false
     override fun onCreate(arguments: Bundle?) {
         super.onCreate(arguments)
         terrainCopyRequested = arguments?.getString("eidolithTerrainCopy") == "true"
@@ -42,11 +43,17 @@ class EidolithStrataFixtureSmoke : Instrumentation() {
         fieldNativeTerrainRequested = arguments?.getString("eidolithFieldNativeTerrain") == "true"
         fieldFallbackRequested = arguments?.getString("eidolithFieldFallback") == "true"
         physicalFieldRequested = arguments?.getString("eidolithFieldPhysical") == "true"
+        sameChunkHwuiRequested = arguments?.getString("eidolithFieldSameChunkHwui") == "true"
         start()
     }
 
     override fun onStart() {
         val reply = Bundle()
+        if(sameChunkHwuiRequested && (!fieldNativeTerrainRequested || physicalFieldRequested || fieldFallbackRequested)) {
+            reply.putString("stream","\nEIDOLITH_SAME_CHUNK_FIXTURE_FAIL: requires isolated QEMU Field terrain without fallback mode\n")
+            finish(Activity.RESULT_CANCELED,reply)
+            return
+        }
         if((BuildConfig.EIDOLITH_FIELD_TERRAIN || physicalFieldRequested || fieldFallbackRequested) &&
             !fieldNativeTerrainRequested && !fieldFallbackRequested) {
             reply.putString("stream", "\nEIDOLITH_ISOLATED_FIELD_TERRAIN_FAIL: only the Field terrain scenario is enabled for this APK\n")
@@ -60,7 +67,7 @@ class EidolithStrataFixtureSmoke : Instrumentation() {
                 check(!physicalFieldRequested || fieldNativeTerrainRequested)
                 when {
                     fieldFallbackRequested -> EidolithFieldFallbackSmoke.verify(this)
-                    fieldNativeTerrainRequested -> EidolithFieldNativeTerrainSmoke.verify(this,physicalFieldRequested)
+                    fieldNativeTerrainRequested -> EidolithFieldNativeTerrainSmoke.verify(this,physicalFieldRequested,sameChunkHwuiRequested)
                     else -> EidolithFieldChunkBindingSmoke.verify(this)
                 }
             }

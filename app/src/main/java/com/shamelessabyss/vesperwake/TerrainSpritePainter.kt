@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
 import com.shamelessabyss.vesperwake.core.BoundedAtlasCache
+import com.shamelessabyss.vesperwake.core.EidolithOpaqueChunkWitness
 import com.shamelessabyss.vesperwake.core.PrismaAtlas
 import com.shamelessabyss.vesperwake.core.PrismaFrameAdmission
 import com.shamelessabyss.vesperwake.core.PrismaVisibilityMask
@@ -17,6 +18,8 @@ import kotlin.math.roundToInt
  */
 internal fun interface EidolithReadyTerrainChunks {
     fun lookup(worldKey:Long,chunkKey:Long,descriptor:IntArray):Bitmap?
+    /** All arrays and rectangles are synchronously borrowed, never retained by the renderer. */
+    fun observedChunk(chunkKey:Long,ids:IntArray,destination:Rect,clip:Rect,native:Boolean) {}
 }
 
 /**
@@ -38,6 +41,10 @@ internal class TerrainSpritePainter(private val atlas:SpriteAtlas,
     // No allocation in normal Canvas-only builds. Captures the hardware Canvas's
     // actual visible clip after the raster clip, not the padded worker viewport.
     private val gpuVisibleClip=if(gpuChunks!=null) Rect() else null
+    private var trialClip:Rect?=null
+    var trialDrawableChunks=0; private set
+    var trialExactVulkanChunks=0; private set
+    var trialCanvasChunks=0; private set
     private var world:Long?=null
     private var closed=false
     init { require(maxBitmapBuildsPerFrame>=0) }
@@ -64,7 +71,7 @@ internal class TerrainSpritePainter(private val atlas:SpriteAtlas,
      */
     fun draw(c:Canvas,cells:IntArray,cols:Int,rows:Int,left:Int,top:Int,
         originX:Float,originY:Float,unit:Float,worldKey:Long=0L,
-        visibility:PrismaVisibilityMask?=null) {
+        visibility:PrismaVisibilityMask?=null,trackVisible:Boolean=false) {
         check(!closed)
         require(cols in 1..128 && rows in 1..128 && cells.size==cols*rows)
         require(visibility==null || visibility.size==cells.size)
@@ -73,6 +80,7 @@ internal class TerrainSpritePainter(private val atlas:SpriteAtlas,
         if(world!=worldKey) { chunks.clear(); world=worldKey }
         bitmapDraws=0; gpuChunkDraws=0; visibleGpuChunkDraws=0; bitmapBuilds=0; frameCacheHits=0; frameCacheMisses=0
         directChunkDraws=0; directTileDraws=0
+        trialDrawableChunks=0; trialExactVulkanChunks=0; trialCanvasChunks=0
         val firstX=Math.floorDiv(left,PrismaAtlas.CHUNK_TILES)
         val firstY=Math.floorDiv(top,PrismaAtlas.CHUNK_TILES)
         val lastX=Math.floorDiv(left+cols-1,PrismaAtlas.CHUNK_TILES)
@@ -93,6 +101,8 @@ internal class TerrainSpritePainter(private val atlas:SpriteAtlas,
             c.clipRect(originX.roundToInt(),originY.roundToInt(),
                 (originX+cols*unit).roundToInt(),(originY+rows*unit).roundToInt())
             val visibleClip=gpuVisibleClip?.takeIf { readySource!=null && c.getClipBounds(it) }
+            val ownerClip=if(trackVisible) (trialClip ?: Rect().also { trialClip=it })
+                .takeIf { c.getClipBounds(it) } else null
             for(cy in firstY..lastY) for(cx in firstX..lastX) {
                 PrismaAtlas.chunkDescriptor(cells,cols,rows,left,top,cx,cy,scratch,visibility)
                 val key=chunkKey(cx,cy)
@@ -106,11 +116,16 @@ internal class TerrainSpritePainter(private val atlas:SpriteAtlas,
                     setDestination(originX,originY,x,y,unit)
                     c.drawBitmap(ready,source,destination,paint)
                     gpuChunkDraws++
-                    if(visibleClip!=null && Rect.intersects(visibleClip,destination)) visibleGpuChunkDraws++
+                    if(ownerClip!=null) recordBitmapCoverage(ownerClip,true)
+                    if(visibleClip!=null && isOpaqueInterior(visibleClip)) {
+                        visibleGpuChunkDraws++
+                        readySource.observedChunk(key,scratch,destination,visibleClip,true)
+                    }
                     continue
                 }
                 var chunk=chunks[key]
-                if(chunk!=null && chunk.descriptor.contentEquals(scratch)) {
+                val warm=chunk!=null && chunk.descriptor.contentEquals(scratch)
+                if(warm) {
                     hits++; frameCacheHits++
                 } else {
                     misses++; frameCacheMisses++
@@ -139,6 +154,7 @@ internal class TerrainSpritePainter(private val atlas:SpriteAtlas,
                     }
                 }
                 if(chunk==null) {
+                    val directVisible=ownerClip!=null && hasVisibleDirectTile(ownerClip,originX,originY,x,y,unit)
                     // Overflow or exhausted build budget: no temporary chunk bitmap.
                     directChunkDraws++
                     for(i in scratch.indices) {
@@ -152,14 +168,47 @@ internal class TerrainSpritePainter(private val atlas:SpriteAtlas,
                             (originY+(ty+1)*unit).roundToInt().toFloat())
                         directTileDraws++
                     }
+                    if(directVisible) { trialDrawableChunks++; trialCanvasChunks++ }
                 } else {
                     setDestination(originX,originY,x,y,unit)
                     c.drawBitmap(chunk.bitmap,source,destination,paint)
                     bitmapDraws++
+                    if(ownerClip!=null) recordBitmapCoverage(ownerClip,false)
+                    if(warm && visibleClip!=null && isOpaqueInterior(visibleClip))
+                        readySource?.observedChunk(key,scratch,destination,visibleClip,false)
                 }
             }
         } finally { c.restoreToCount(save) }
     }
+    private fun isOpaqueInterior(clip:Rect)=EidolithOpaqueChunkWitness.visibleOpaqueInterior(scratch,
+        destination.left,destination.top,destination.right,destination.bottom,
+        clip.left,clip.top,clip.right,clip.bottom)
+    // Bitmap sampling uses rounded chunk edges, not independently rounded direct-tile edges.
+    // Never call a clipped edge "exact". If its destination intersects but opacity
+    // is not proven, leave required > proven; the report records an UNKNOWN frame.
+    private fun recordBitmapCoverage(clip:Rect,gpu:Boolean) {
+        if(!Rect.intersects(clip,destination) || scratch.none { it>=0 }) return
+        trialDrawableChunks++
+        if(!isOpaqueInterior(clip)) return
+        if(gpu) trialExactVulkanChunks++ else trialCanvasChunks++
+    }
+
+    private fun hasVisibleDirectTile(clip:Rect,ox:Float,oy:Float,x:Float,y:Float,u:Float):Boolean {
+        setDestination(ox,oy,x,y,u)
+        if(!Rect.intersects(destination,clip)) return false
+        for(i in scratch.indices) {
+            if(scratch[i]<0) continue
+            val tx=x+i%PrismaAtlas.CHUNK_TILES
+            val ty=y+i/PrismaAtlas.CHUNK_TILES
+            val l=(ox+tx*u).roundToInt()
+            val t=(oy+ty*u).roundToInt()
+            val r=(ox+(tx+1)*u).roundToInt()
+            val b=(oy+(ty+1)*u).roundToInt()
+            if(l<r && t<b && l<clip.right && clip.left<r && t<clip.bottom && clip.top<b) return true
+        }
+        return false
+    }
+
     private fun setDestination(originX:Float,originY:Float,x:Float,y:Float,unit:Float) {
         destination.set((originX+x*unit).roundToInt(),(originY+y*unit).roundToInt(),
             (originX+(x+PrismaAtlas.CHUNK_TILES)*unit).roundToInt(),

@@ -50,6 +50,8 @@ class MainActivity : Activity() {
     private enum class Panel { CRAFT, BACKPACK, WORKSHOP, SURVEY, MARKS, INFO, CONTROLS, JOURNAL, BLUEPRINT, WORLDS, PAUSE, AUDIO, TOOLS }
     private lateinit var currentSlot:WorldSlot
     private lateinit var slotDirectory:SlotDirectory
+    private var ownerFieldTrial=false
+    private var ownerTrialPanel:EidolithOwnerFieldTrialPanel?=null
     private val handler=android.os.Handler(android.os.Looper.getMainLooper())
     private var panel: Panel? = null
     private var dialog: AlertDialog? = null
@@ -464,6 +466,7 @@ class MainActivity : Activity() {
         presentModal(view,Panel.WORLDS)
     }
     private fun worldMenu() {
+        if(ownerFieldTrial) return
         hardware.reset()
         val loading=AlertDialog.Builder(this).setTitle("Expeditions").setMessage("Checking local world saves…")
             .setNegativeButton("Close",null).create()
@@ -939,6 +942,7 @@ class MainActivity : Activity() {
     }
 
     private fun activate(slot:WorldSlot,seed:String?) {
+        if(ownerFieldTrial) return
         val loading=AlertDialog.Builder(this).setTitle(slot.displayName).setMessage("Opening the local expedition…").create()
         replaceDialog(loading)
         WorldLane.worker.execute {
@@ -1020,12 +1024,17 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val saveNamespace=EidolithOwnerFieldRoute.resolve(this,intent)
+        if(saveNamespace==null) { finish(); return }
+        ownerFieldTrial=saveNamespace.ownerTrial
         nextSaveDocumentRequest=savedInstanceState?.getInt("vesper-save-document-next",7400)?.coerceIn(7400,32001) ?: 7400
         glass = GlassSound(this)
-        val remembered=runCatching { slotPrefs().getString("active",null) }.getOrNull()
-        currentSlot=WorldSlot.entries.firstOrNull { it.name==remembered } ?: WorldSlot.LEGACY
-        slotDirectory=SlotDirectory(filesDir.toPath())
-        field = Field(this,currentSlot,slotDirectory,glass::play,{day,weather,cave,biome,cue -> glass.environment(day,weather,cave,biome,cue)},glass::echo,glass::playAt,glass::land) { found ->
+        currentSlot=if(ownerFieldTrial) EidolithOwnerFieldStorage.SLOT else {
+            val remembered=runCatching { slotPrefs().getString("active",null) }.getOrNull()
+            WorldSlot.entries.firstOrNull { it.name==remembered } ?: WorldSlot.LEGACY
+        }
+        slotDirectory=saveNamespace.slots
+        field = Field(this,currentSlot,saveNamespace,glass::play,{day,weather,cave,biome,cue -> glass.environment(day,weather,cave,biome,cue)},glass::echo,glass::playAt,glass::land) { found ->
             stock=found
             if(::hotbar.isInitialized) hotbar.refresh(found,field.mode)
         }
@@ -1196,6 +1205,12 @@ class MainActivity : Activity() {
         }
         field.refreshActions()
         layout.addView(field, FrameLayout.LayoutParams(-1,-1))
+        if(ownerFieldTrial) {
+            val trial=EidolithOwnerFieldTrialPanel(this,field,saveNamespace,field::ownerReportPlayable)
+            ownerTrialPanel=trial
+            field.ownerTrialPanel=trial
+            layout.addView(trial.button,FrameLayout.LayoutParams(-2,-2,Gravity.TOP or Gravity.CENTER_HORIZONTAL))
+        }
         layout.addView(bar, FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM))
         layout.addView(rail, FrameLayout.LayoutParams(-2,-2,Gravity.TOP or Gravity.RIGHT))
         bar.addOnLayoutChangeListener { _,_,top,_,_,_,_,_,_ -> field.updateDock(top) }
@@ -1265,12 +1280,17 @@ class MainActivity : Activity() {
         if(::hardware.isInitialized && dialog==null && hasWindowFocus() && field.isShown && field.viewportPlaying && hardware.key(event,currentFocus is Button)) return true
         return super.dispatchKeyEvent(event)
     }
-    override fun onStart() { super.onStart(); posture.start(); hardware.start() }
-    override fun onStop() { hardware.stop(); posture.stop(); super.onStop() }
-    override fun onResume() { super.onResume(); glass.resume(); field.resume() }
+    override fun onStart() { super.onStart(); if(::posture.isInitialized) posture.start(); if(::hardware.isInitialized) hardware.start() }
+    override fun onStop() { if(::hardware.isInitialized) hardware.stop(); if(::posture.isInitialized) posture.stop(); super.onStop() }
+    override fun onResume() { super.onResume(); if(::glass.isInitialized) glass.resume(); if(::field.isInitialized) field.resume() }
     override fun onPause() {
+        ownerTrialPanel?.pause()
         if(scaffoldLease!=null) dialog?.setMessage("Reading paused. Reopen the check from the Journal for a current observation.")
-        releaseModalReads(); hardware.reset(); field.pause(); glass.pause(); super.onPause()
+        releaseModalReads()
+        if(::hardware.isInitialized) hardware.reset()
+        if(::field.isInitialized) field.pause()
+        if(::glass.isInitialized) glass.pause()
+        super.onPause()
     }
     /** Exercise the real worker gate without pretending the fixture is a physical posture. */
     internal fun viewportGateForDebug(visible:Boolean) {
@@ -1283,6 +1303,7 @@ class MainActivity : Activity() {
         WorldLane.worker.execute(probe)
     }
     override fun onDestroy() {
+        ownerTrialPanel?.close()
         pendingSaveDocument=null
         saveDocumentSignal?.cancel(); saveDocumentSignal=null
         pendingImportDocument=null
@@ -1292,7 +1313,8 @@ class MainActivity : Activity() {
         dialog?.setOnDismissListener(null)
         dialog?.dismiss()
         dialog=null
-        field.close(); glass.close()
+        if(::field.isInitialized) field.close()
+        if(::glass.isInitialized) glass.close()
         super.onDestroy()
     }
 }
@@ -1348,14 +1370,15 @@ internal object WorldLane {
         Thread(work,"vesper-world").apply { isDaemon=true }
     }.also { it.removeOnCancelPolicy=true }
 }
-private class Field(context: Context, private val slot:WorldSlot, private val slotDirectory:SlotDirectory,
+private class Field(context: Context, private val slot:WorldSlot, saveNamespace:FieldSaveNamespace,
     private val chime:(GlassCue)->Unit, private val score:(Double,Weather,Boolean,Biome,Moonwake)->Unit, private val echoTone:(Int)->Unit,
     private val spatialChime:(GlassCue,Double,Double)->Unit,
     private val landingChime:(Double)->Unit,
     private val inventoryChanged:(Stock)->Unit) : View(context) {
     private val thread=WorldLane.worker
     private var loop: java.util.concurrent.ScheduledFuture<*>? = null
-    private val store = AtomicFile(File(context.filesDir, slot.basename))
+    private val slotDirectory=saveNamespace.slots
+    private val store = AtomicFile(saveNamespace.primary(slot).toFile())
     private val edits = ArrayBlockingQueue<Edit>(24)
     private val campRequests=ArrayBlockingQueue<CampRequest>(4)
     private val stepLease=SwitchbackPreviewLease()
@@ -1483,6 +1506,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     @Volatile private var viewportGate=ViewportPlayGate()
     private var viewportSeen=-1L
     val viewportPlaying get()=viewportGate.playable
+    fun ownerReportPlayable():Boolean = active && viewportPlaying && hasWindowFocus() && isShown && !menuGate.open
     fun setViewportPlayable(playable:Boolean) {
         synchronized(craftGate) {
             val old=viewportGate
@@ -1492,6 +1516,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         }
         eidolithFieldChunks?.revoke()
         if(!playable) {
+            ownerTrialPanel?.pause()
             resetControl()
             echoRequest.set(0)
             trailRequests.clear()
@@ -1512,7 +1537,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             menuGate=MenuGate(open,old.revision+1)
         }
         eidolithFieldChunks?.revoke()
-        if(open) resetControl()
+        if(open) {
+            ownerTrialPanel?.pause()
+            resetControl()
+        }
     }
     private var savedAt = 0L
     private val wildlifeSnapshot=WildlifeSnapshotCache()
@@ -1650,10 +1678,17 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val form = Path()
     private var spriteAtlas: SpriteAtlas? = null
     private var terrainSprites: TerrainSpritePainter? = null
-    private val eidolithFieldChunks=if(BuildConfig.DEBUG &&
+    var ownerTrialPanel:EidolithOwnerFieldTrialPanel?=null
+    private val ownerNativeEndpoint=if(saveNamespace.ownerTrial) {
+        runCatching { (context.applicationContext as? EidolithOwnerNativeFactory)?.ownerFieldEndpoint() }.getOrNull()
+    } else null
+    private val eidolithFieldChunks=if(saveNamespace.ownerTrial) {
+        ownerNativeEndpoint?.let(::EidolithFieldChunkBinding)
+    } else if(BuildConfig.DEBUG &&
         (context.packageName=="com.shamelessabyss.vesperwake.eidolithstratalab" ||
             context.packageName=="com.shamelessabyss.vesperwake.preview.eidolith"))
         EidolithFieldChunkFixture.bind(context.packageName,slot) else null
+    private val eidolithFieldWindowOffset=if(eidolithFieldChunks!=null) IntArray(2) else null
     private val terrainBuffer=PrismaTerrainBuffer()
     private val artwork = FieldArt()
     private val startupAtlas = SpriteAtlasWarmup.claim(context.applicationContext.assets) { atlas ->
@@ -1945,6 +1980,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     }
     fun close() {
         eidolithFieldChunks?.close()
+        (ownerNativeEndpoint as? AutoCloseable)?.close()
+        ownerTrialPanel=null
         wildlifeLifecycle++
         clearSwitchback()
         heldBuildWorker?.invalidate()
@@ -2552,6 +2589,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     override fun onWindowFocusChanged(hasFocus:Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if(!hasFocus) {
+            ownerTrialPanel?.pause()
             eidolithFieldChunks?.revoke()
             wildlifeLifecycle++
             resetControl()
@@ -2916,23 +2954,34 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val terrainOriginX=mx+(p.left-cx).toFloat()*u
         val terrainOriginY=my+(p.top-cy).toFloat()*u
         val scene=eidolithFieldChunks
+        val trial=ownerTrialPanel?.takeIf { it.recording && ownerReportPlayable() }
+        var terrainComposed:TerrainSpritePainter?=null
         if(scene==null) {
-            terrainSprites?.draw(c,terrainCells,p.area.cols,p.area.rows,p.left,p.top,
-                terrainOriginX,terrainOriginY,u,visibility=p.visibility)
+            terrainSprites?.let { painter ->
+                painter.draw(c,terrainCells,p.area.cols,p.area.rows,p.left,p.top,
+                    terrainOriginX,terrainOriginY,u,visibility=p.visibility,trackVisible=trial!=null)
+                if(trial!=null) terrainComposed=painter
+            }
         } else {
+            val offset=checkNotNull(eidolithFieldWindowOffset)
+            getLocationInWindow(offset)
             scene.beginDraw(c.isHardwareAccelerated && active && viewportPlaying && hasWindowFocus() &&
                 isShown && !menuGate.open && p.wildlifeMenu==menuGate.revision &&
                 p.wildlifeViewport==viewportGate.revision && p.wildlifeLifecycle==wildlifeLifecycle && p.area==area,
-                p.left,p.top,p.area.cols,p.area.rows,p.cells,p.oreAppearance,p.visibility,terrainOriginX,terrainOriginY,u,width,height)
+                p.left,p.top,p.area.cols,p.area.rows,p.cells,p.oreAppearance,p.visibility,terrainOriginX,terrainOriginY,u,width,height,offset[0],offset[1])
             try {
                 terrainSprites?.let { painter ->
                     painter.draw(c,terrainCells,p.area.cols,p.area.rows,p.left,p.top,
-                        terrainOriginX,terrainOriginY,u,visibility=p.visibility)
+                        terrainOriginX,terrainOriginY,u,visibility=p.visibility,trackVisible=trial!=null)
+                    if(trial!=null) terrainComposed=painter
                     scene.recordTerrainDraw(painter.visibleGpuChunkDraws,painter.gpuChunkDraws,
                         painter.bitmapDraws,painter.frameCacheHits)
                 }
             } finally { scene.endDraw() }
         }
+        if(trial!=null) terrainComposed?.let { painter ->
+            trial.draw(painter.trialDrawableChunks,painter.trialExactVulkanChunks,painter.trialCanvasChunks)
+        } ?: trial.draw(0,0,0)
         val motionContextCurrent=active && viewportPlaying && hasWindowFocus() && !menuGate.open &&
             p.wildlifeMenu==menuGate.revision && p.wildlifeViewport==viewportGate.revision &&
             p.wildlifeLifecycle==wildlifeLifecycle

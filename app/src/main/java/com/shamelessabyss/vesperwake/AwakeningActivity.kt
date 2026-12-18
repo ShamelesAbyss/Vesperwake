@@ -1,6 +1,7 @@
 package com.shamelessabyss.vesperwake
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.content.res.Configuration
 import android.content.pm.ActivityInfo
@@ -47,6 +48,7 @@ class AwakeningActivity : Activity() {
     private var intro: OpeningPlayback? = null
     private var active = false
     private var entering = false
+    private var ownerFieldAction: Any? = null
     private var menuNotice: String? = null
     private var expeditions: StartupExpeditions? = null
     private val systemPadding = Rect()
@@ -112,6 +114,7 @@ class AwakeningActivity : Activity() {
 
     override fun onPause() {
         active = false
+        ownerFieldAction = null // A new explicit confirmation is required after leaving.
         intro?.suspendPlayback()
         if (!entering) SpriteAtlasWarmup.discardUnclaimed()
         super.onPause()
@@ -150,6 +153,7 @@ class AwakeningActivity : Activity() {
     }
 
     private fun showOpening(positionMs: Int) {
+        ownerFieldAction = null
         intro?.close()
         expeditions?.close()
         // Respond to portrait and landscape while honoring the user's rotation lock.
@@ -255,6 +259,13 @@ class AwakeningActivity : Activity() {
             panel.addView(button, LinearLayout.LayoutParams(-2, -2)
                 .apply { bottomMargin = dp(8) })
         }
+        if (EidolithOwnerFieldStorage.permitted(
+                BuildConfig.DEBUG, BuildConfig.EIDOLITH_FIELD_TERRAIN, packageName)) {
+            panel.addView(action("EIDOLITH owner Field trial").apply {
+                tag = "EIDOLITH_FIELD_NOADB_LAUNCH_V1"
+                setOnClickListener { confirmOwnerFieldTrial() }
+            }, LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = dp(8) })
+        }
         val autoplay = Switch(this).apply {
             id = R.id.awakening_autoplay
             text = getString(R.string.awakening_autoplay)
@@ -282,12 +293,72 @@ class AwakeningActivity : Activity() {
         applyImmersive()
     }
 
+    private fun confirmOwnerFieldTrial() {
+        if (!active || entering || intro != null || ownerFieldAction != null || isFinishing || isDestroyed) return
+        val ticket = Any()
+        ownerFieldAction = ticket
+        AlertDialog.Builder(this)
+            .setTitle("Start a local Field trial?")
+            .setMessage(
+                "This opens the actual game with a fresh synthetic world in this preview app. " +
+                    "Your regular worlds are not used or changed. " +
+                    "Vulkan terrain is requested; Canvas may be used if Vulkan is unavailable. " +
+                    "Nothing is sent or collected automatically."
+            )
+            .setNegativeButton(android.R.string.cancel) { _, _ -> }
+            .setPositiveButton("Start trial") { _, _ ->
+                if (ownerFieldAction === ticket && active && !entering && intro == null &&
+                    !isFinishing && !isDestroyed) prepareOwnerFieldTrial(ticket)
+            }
+            .create().apply {
+                setOnDismissListener {
+                    // Positive click replaces the dialog ticket with the independent worker ticket.
+                    if (ownerFieldAction === ticket) ownerFieldAction = null
+                }
+                show()
+            }
+    }
+
+    private fun prepareOwnerFieldTrial(dialogTicket: Any) {
+        if (ownerFieldAction !== dialogTicket) return
+        val ticket = Any()
+        ownerFieldAction = ticket
+        val app = applicationContext
+        WorldLane.worker.execute {
+            val prepared = EidolithOwnerFieldRoute.prepareOnWorldLane(app, ownerConfirmed = true)
+            runOnUiThread {
+                if (ownerFieldAction !== ticket) return@runOnUiThread
+                ownerFieldAction = null
+                if (!active || entering || intro != null || isFinishing || isDestroyed) return@runOnUiThread
+                val route = prepared?.let { EidolithOwnerFieldRoute.launchIntent(this, it) }
+                if (route == null) {
+                    menuNotice = "The isolated trial could not start. No regular expedition was opened."
+                    showMenu()
+                    return@runOnUiThread
+                }
+                entering = true
+                try {
+                    startActivity(route)
+                } catch (_: android.content.ActivityNotFoundException) {
+                    entering = false
+                    menuNotice = "The trial route is unavailable. No regular expedition was opened."
+                    showMenu()
+                } catch (_: SecurityException) {
+                    entering = false
+                    menuNotice = "The trial route is unavailable. No regular expedition was opened."
+                    showMenu()
+                }
+            }
+        }
+    }
+
     private fun prewarmAtlas() {
         if (active && !entering) SpriteAtlasWarmup.prewarm(applicationContext.assets)
     }
 
     private fun enterExpedition(slot: WorldSlot?) {
         if (!active || entering || intro != null) return
+        ownerFieldAction = null
         entering = true
         if (slot != null) expeditionPreferences(this).edit().putString("active", slot.name).apply()
         startActivity(Intent(this, MainActivity::class.java))

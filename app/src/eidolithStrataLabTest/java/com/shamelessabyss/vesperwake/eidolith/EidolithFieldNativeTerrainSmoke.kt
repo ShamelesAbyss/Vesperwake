@@ -5,6 +5,7 @@ import android.app.Instrumentation
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
 import android.os.Looper
@@ -24,7 +25,7 @@ import java.util.concurrent.atomic.AtomicReference
 
 /** Actual MainActivity and visible terrain draw on the separately packaged, explicitly authorized instrumentation backend. */
 internal object EidolithFieldNativeTerrainSmoke {
-    fun verify(test:Instrumentation,ownerPhysicalFold:Boolean=false):String {
+    fun verify(test:Instrumentation,ownerPhysicalFold:Boolean=false, sameChunkHwui:Boolean=false):String {
         val ctx=test.targetContext
         check(EidolithFieldChunkFixture.nativeFixture(ctx.packageName))
         fun property(name:String)=ParcelFileDescriptor.AutoCloseInputStream(test.uiAutomation.executeShellCommand("getprop $name"))
@@ -50,6 +51,7 @@ internal object EidolithFieldNativeTerrainSmoke {
         Files.write(ctx.filesDir.toPath().resolve(slot.basename),seed.encode(),StandardOpenOption.CREATE_NEW,StandardOpenOption.WRITE)
         check(prefs.edit().putString("active",slot.name).commit())
         val native=EidolithFieldNativeEndpoint(ctx,artEpoch=1)
+        val sameChunk=if(sameChunkHwui) EidolithSameChunkHwui() else null
         val gpuCompleted=CountDownLatch(1)
         val warmAfterWithdraw=CountDownLatch(1)
         val visibleGpuDraws=AtomicInteger()
@@ -73,8 +75,15 @@ internal object EidolithFieldNativeTerrainSmoke {
                 if(!withdrawn) native.prepared(scope,delta)
             }
             override fun failed(scope:Any,failure:Throwable) { if(!withdrawn) native.failed(scope,failure) }
-            override fun lookup(scope:Any,chunkKey:Long,canonical:IntArray):Bitmap? =
-                if(withdrawn) null else native.lookup(scope,chunkKey,canonical)
+            override fun lookup(scope:Any,chunkKey:Long,canonical:IntArray):Bitmap? {
+                if(withdrawn) return null
+                val bitmap=native.lookup(scope,chunkKey,canonical)
+                return if(sameChunk==null) bitmap else sameChunk.lookup(scope,chunkKey,canonical,bitmap)
+            }
+            override fun terrainChunkDrawn(scope:Any,key:Long,ids:IntArray,dst:Rect,clip:Rect,
+                                           windowX:Int,windowY:Int,native:Boolean) {
+                if(!withdrawn) sameChunk?.receipt(scope,key,ids,dst,clip,windowX,windowY,native)
+            }
             override fun terrainDrawn(visibleGpu:Int,gpu:Int,canvasBatches:Int,canvasWarmHits:Int) {
                 check(Looper.myLooper()==Looper.getMainLooper())
                 if(!withdrawn && visibleGpu>0 && gpu>=visibleGpu) {
@@ -98,6 +107,8 @@ internal object EidolithFieldNativeTerrainSmoke {
             val live=test.startActivitySync(Intent(ctx,MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)) as MainActivity
             activity=live
+            val hwui=sameChunk?.qualify(test,live.window)
+            if(hwui!=null) test.sendStatus(1,Bundle().apply { putString("stage",hwui) })
             check(gpuCompleted.await(18,TimeUnit.SECONDS)) {
                 "No current immutable native chunk was drawn in the visible Field clip; nativeStatus=${native.lastNativeStatus}"
             }

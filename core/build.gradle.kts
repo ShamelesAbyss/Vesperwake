@@ -274,3 +274,10 @@ tasks.register<JavaExec>("checkEidolithCutoverSaveNeutrality") {
     mainClass.set("com.shamelessabyss.vesperwake.core.EidolithCutoverSaveNeutralityCheckKt")
 }
 tasks.check { dependsOn("checkEidolithCutoverSaveNeutrality") }
+
+tasks.register<JavaExec>("checkEidolithOpaqueChunkWitness") {
+    dependsOn(tasks.testClasses)
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass.set("com.shamelessabyss.vesperwake.core.EidolithOpaqueChunkWitnessCheckKt")
+}
+tasks.check { dependsOn("checkEidolithOpaqueChunkWitness") }
