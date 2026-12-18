@@ -8,11 +8,15 @@ adb_command=$(command -v adb)
 adb() { timeout --kill-after=5s 45s "$adb_command" "$@"; }
 diagnostic_adb() { timeout --kill-after=2s 8s "$adb_command" "$@"; }
 lane=${VESPER_PRISMA_LANE:-gameplay}
-case "$lane" in gameplay|field-pack|optional-input) ;; *) echo 'Unknown PRISMA lane' >&2; exit 2 ;; esac
+case "$lane" in gameplay|field-pack|optional-input|fold-resize) ;; *) echo 'Unknown PRISMA lane' >&2; exit 2 ;; esac
 # Never clear/install into a physical or user-owned handset. This script is for
 # a fresh, disposable hosted emulator and the explicitly isolated debug package.
 [[ "${VESPER_DISPOSABLE_EMULATOR:-}" == 1 ]] || { echo 'Disposable emulator opt-in required' >&2; exit 1; }
 [[ "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" == 1 ]] || { echo 'Not a qemu test emulator' >&2; exit 1; }
+if [[ "$lane" == fold-resize && "${VESPER_TEST_GEOMETRY:-compact}" != compact ]]; then
+  echo 'Display resize proof must start compact' >&2
+  exit 2
+fi
 # A failed `pm path` and an absent package can both produce empty output. Require
 # one completed, valid inventory before interpreting absence as install authority.
 if ! package_inventory=$(adb shell pm list packages); then
@@ -35,7 +39,10 @@ trap restore_viewport EXIT
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
 case "${VESPER_TEST_GEOMETRY:-compact}" in
-  compact) adb shell wm size 540x1200; adb shell wm density 210 ;;
+  compact)
+    adb shell wm size 540x1200
+    if [[ "$lane" == fold-resize ]]; then adb shell wm density 160; else adb shell wm density 210; fi
+    ;;
   wide) adb shell wm size 1000x820; adb shell wm density 160 ;;
   *) echo 'Unknown layout' >&2; exit 1 ;;
 esac
@@ -48,6 +55,29 @@ else
   adb shell wm size > evidence/prisma-layout-size.txt
   adb shell wm density > evidence/prisma-layout-density.txt
 fi
+# The attached game itself changes display size and restores its original size.
+# Set density before installing/launching so it cannot recreate the Activity.
+if [[ "$lane" == fold-resize ]]; then
+  adb install evidence/Vesperwake-debug.apk
+  adb install -t evidence/Vesperwake-instrumentation.apk
+  set +e
+  timeout --kill-after=5s 180s "$adb_command" shell am instrument -w -r -e scenario eidolithFoldResize "$pkg.test/$ns.GenesisSmoke" 2>&1 | tee evidence/eidolith-fold-resize-instrumentation.txt
+  status=${PIPESTATUS[0]}
+  set -e
+  diagnostic_adb logcat -b crash -d > evidence/eidolith-fold-resize-crash.txt || true
+  diagnostic_adb shell wm size > evidence/eidolith-fold-resize-size-after.txt || true
+  if [[ $status != 0 ]] ||
+     ! grep -Fxq 'EIDOLITH_FOLD_RESIZE_PASS' < <(tr -d '\r' < evidence/eidolith-fold-resize-instrumentation.txt) ||
+     ! grep -Fxq 'INSTRUMENTATION_CODE: -1' < <(tr -d '\r' < evidence/eidolith-fold-resize-instrumentation.txt) ||
+     ! grep -Fxq 'Override size: 540x1200' < <(tr -d '\r' < evidence/eidolith-fold-resize-size-after.txt); then
+    diagnostic_adb exec-out screencap -p > evidence/eidolith-fold-resize-failure.png || true
+    echo 'Disposable Android resize proof failed; see instrumentation and display evidence' >&2
+    exit 1
+  fi
+  printf 'EIDOLITH_ISOLATED_FOLD_RESIZE_PASS\n'
+  exit 0
+fi
+
 # Optional Controls uses its own fresh debug preview. This prevents camera
 # preference and world changes from contaminating gameplay or Field Pack proof.
 if [[ "$lane" == optional-input ]]; then

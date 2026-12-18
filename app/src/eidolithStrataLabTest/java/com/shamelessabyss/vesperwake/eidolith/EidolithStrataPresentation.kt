@@ -37,7 +37,16 @@ internal object EidolithStrataPresentation {
         return nativePresentSession(proof, frame, frame.position(), frame.remaining(), left, top)
     }
 
+    fun presentTiming(timestamps: LongArray, frame: ByteBuffer, left: Int, top: Int): String {
+        if (!frame.isDirect) return "Unavailable: invalid EDF1 frame or crop"
+        return nativePresentTiming(timestamps, frame, frame.position(), frame.remaining(), left, top)
+    }
+
     fun closeSession() = nativeCloseSession()
+
+    @JvmStatic
+    private external fun nativePresentTiming(timestamps: LongArray, frame: ByteBuffer,
+                                             offset: Int, length: Int, left: Int, top: Int): String
 
     @JvmStatic
     private external fun nativeOpenSession(surface: Surface, shader: ByteArray): String

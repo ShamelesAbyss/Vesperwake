@@ -64,6 +64,8 @@ jobs:
         include:
           - geometry: compact
             lane: optional-input
+          - geometry: compact
+            lane: fold-resize
     env:
       VESPER_DISPOSABLE_EMULATOR: '1'
       VESPER_TEST_GEOMETRY: ${{ matrix.geometry }}

@@ -3184,6 +3184,19 @@ class GenesisSmoke : Instrumentation() {
         val owner=targetContext.applicationContext as Application
         owner.registerActivityLifecycleCallbacks(observer)
         try {
+            if (scenario == "eidolithFoldResize") {
+                check(BuildConfig.DEBUG && targetContext.packageName == "com.shamelessabyss.vesperwake.preview.prisma") {
+                    "Display resize qualification requires the isolated PRISMA debug package"
+                }
+                val qemu = android.os.ParcelFileDescriptor.AutoCloseInputStream(
+                    uiAutomation.executeShellCommand("getprop ro.kernel.qemu"),
+                ).bufferedReader().use { it.readText().trim() }
+                check(qemu == "1") { "Display resize qualification requires a QEMU guest" }
+                launch(); button("Jump"); waitForStableDock()
+                verifyEidolithFoldResize(this, checkNotNull(resumed as? MainActivity))
+                result.putString("stream", "\nEIDOLITH_FOLD_RESIZE_PASS\n")
+                finish(Activity.RESULT_OK, result); return
+            }
             if(scenario=="prisma") {
                 runOnMainSync { qualifyReportedControllerAxes(targetContext) }
                 checkpoint("prisma-reported-axis-adapter-bounds-neutral-and-disconnect")
@@ -3494,7 +3507,7 @@ class GenesisSmoke : Instrumentation() {
             }
             if(scenario=="caveVisual") {
                 qualifyCurrentCavePixels({ launch(); button("Jump") },::checkpoint)
-                runOnMainSync { verifyCaveStrataCanvas() }
+                runOnMainSync { verifyCaveStrataCanvas(); verifyCaveFossilCanvas() }
                 result.putString("stream","\nCAVE_PIXEL_PROOF_PASS\n")
                 finish(Activity.RESULT_OK,result); return
             }

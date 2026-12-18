@@ -1,9 +1,10 @@
 # EIDOLITH matched pacing trace
 
-This is a trace validator and statistics tool, not a trace recorder. It rejects
-the synchronized Strata correctness transactions as performance evidence.
-An instrumented Android producer must supply the events below. The checked-in
-test timings are synthetic and prove only the analysis behavior.
+The comparator rejects synchronized Strata correctness transactions as
+performance evidence. A debug-only Kotlin recorder and native readback-free
+submission smoke exercise pieces of the pipeline separately. They do not
+yet supply a matched Android trace. The checked-in timings are synthetic,
+not benchmark results.
 
 ```sh
 node --test tests/eidolith_pacing_compare.test.mjs

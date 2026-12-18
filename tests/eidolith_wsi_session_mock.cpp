@@ -1,0 +1,302 @@
+// SPDX-License-Identifier: Apache-2.0
+// Include the implementation to exercise the actual internal submission order
+// and exported JNI functions, not a duplicated session state machine.
+#include "wsi_preview.cpp"
+#include <cstdlib>
+#include <string>
+#include <thread>
+
+namespace {
+template <typename T> T token(std::uintptr_t n) {
+    return reinterpret_cast<T>(n);
+}
+void require(bool value, const char* reason) {
+    if (!value) {
+        std::fprintf(stderr, "EIDOLITH_SESSION_MOCK_FAIL: %s\n", reason);
+        std::abort();
+    }
+}
+
+const auto acquireFence=token<VkFence>(1), renderFence=token<VkFence>(2);
+const std::array<VkSemaphore,2> semaphores{token<VkSemaphore>(3),token<VkSemaphore>(4)};
+const std::array<VkImage,2> images{token<VkImage>(5),token<VkImage>(6)};
+const auto window=token<ANativeWindow*>(7);
+const auto pool=token<VkCommandPool>(8);
+const auto command=token<VkCommandBuffer>(9);
+const auto readback=token<VkDeviceMemory>(10);
+const auto proofRef=token<jbyteArray>(11);
+const auto frameRef=token<jobject>(12);
+enum class Stage {
+    Acquire, AcquireWait, AcquireReset, PoolReset, Begin, Record, Submit,
+    Present, RenderWait, RenderReset, Map, Unmap, Publish,
+};
+constexpr std::array<std::uint32_t,5> route{1,0,1,1,0};
+Stage stage=Stage::Acquire;
+unsigned position{}, acquireCalls{}, releases{}, publications{};
+std::uint32_t acquiredIndex{};
+VkResult nextAcquire=VK_SUCCESS, nextPresent=VK_SUCCESS, nextRenderWait=VK_SUCCESS;
+bool wrongProofLength{};
+std::array<jbyte,Atlas::bytes> proof, mapped;
+std::array<std::uint8_t,EIDOLITH_FRAME_V1_HEADER_SIZE+16> frame{};
+thread_local std::string reply;
+
+void advance(Stage before,Stage after,const char* reason) {
+    require(stage==before,reason);
+    stage=after;
+}
+jstring JNICALL stringReply(JNIEnv*,const char* s) {
+    reply=s; // JNI copies; never keep the pointer into a native stack buffer.
+    return token<jstring>(13);
+}
+JNINativeInterface_ interface() {
+    JNINativeInterface_ table{};
+    table.NewStringUTF=stringReply;
+    table.ExceptionCheck=[](JNIEnv*) -> jboolean { return JNI_FALSE; };
+    table.GetArrayLength=[](JNIEnv*,jarray a) -> jsize {
+        require(a==proofRef,"unexpected JNI array");
+        return wrongProofLength ? static_cast<jsize>(proof.size()-1) : static_cast<jsize>(proof.size());
+    };
+    table.GetDirectBufferAddress=[](JNIEnv*,jobject b) -> void* {
+        require(b==frameRef,"unexpected JNI direct buffer");
+        return frame.data();
+    };
+    table.GetDirectBufferCapacity=[](JNIEnv*,jobject b) -> jlong {
+        require(b==frameRef,"unexpected JNI buffer capacity request");
+        return static_cast<jlong>(frame.size());
+    };
+    table.SetByteArrayRegion=[](JNIEnv*,jbyteArray a,jsize offset,jsize len,const jbyte* data) {
+        advance(Stage::Publish,Stage::Acquire,"proof written before render completion and unmap");
+        require(a==proofRef && offset==0 && len==static_cast<jsize>(proof.size()),"wrong proof write region");
+        std::copy_n(data,proof.size(),proof.begin());
+        ++publications;
+        ++position;
+    };
+    return table;
+}
+void installLiveMock() {
+    require(!strataSession,"test installed mock over live worker slot");
+    strataSession=std::make_unique<Preview>();
+    // Leave the logical device null: no real loader calls are allowed for
+    // setup/teardown. Stub command entrypoints operate on these sentinels.
+    auto& session=*strataSession;
+    session.window=window;
+    session.acquire=acquireFence;
+    session.rendered=renderFence;
+    session.pool=pool;
+    session.command=command;
+    session.imageCount=2;
+    session.atlas.readMemory=readback;
+    session.hasAtlas=true;
+    std::copy(images.begin(),images.end(),session.images.begin());
+    std::copy(semaphores.begin(),semaphores.end(),session.handoff.begin());
+    stage=Stage::Acquire;
+    position=0;
+}
+void submit(JNIEnv* env,jint len=static_cast<jint>(frame.size())) {
+    Java_com_shamelessabyss_vesperwake_eidolith_EidolithStrataPresentation_nativePresentSession(
+        env,nullptr,proofRef,frameRef,0,len,0,0);
+}
+void close(JNIEnv* env) {
+    Java_com_shamelessabyss_vesperwake_eidolith_EidolithStrataPresentation_nativeCloseSession(env,nullptr);
+}
+void fillSentinel() { proof.fill(0x5a); }
+void unchangedProof() {
+    require(std::all_of(proof.begin(),proof.end(),[](jbyte b){ return b==0x5a; }),"rejected frame overwrote proof");
+}
+}
+
+extern "C" VkResult vkAcquireNextImageKHR(VkDevice,VkSwapchainKHR,std::uint64_t wait,VkSemaphore sem,
+                                          VkFence fence,std::uint32_t* acquired) {
+    require(stage==Stage::Acquire && wait==100'000'000 && !sem && fence==acquireFence,"wrong acquire ordering or budget");
+    ++acquireCalls;
+    if (nextAcquire!=VK_SUCCESS) return nextAcquire;
+    require(position<route.size(),"too many frames in mock route");
+    acquiredIndex=route[position];
+    *acquired=acquiredIndex;
+    stage=Stage::AcquireWait;
+    return VK_SUCCESS;
+}
+extern "C" VkResult vkWaitForFences(VkDevice,std::uint32_t count,const VkFence* fences,VkBool32 all,
+                                    std::uint64_t wait) {
+    require(count==1 && all==VK_TRUE,"wrong fence wait envelope");
+    if (stage==Stage::AcquireWait) {
+        require(*fences==acquireFence,"did not wait for reacquired image");
+        stage=Stage::AcquireReset;
+        return VK_SUCCESS;
+    }
+    require(stage==Stage::RenderWait && *fences==renderFence && wait==500'000'000,"wrong render fence or budget");
+    if (nextRenderWait!=VK_SUCCESS) return nextRenderWait;
+    stage=Stage::RenderReset;
+    return VK_SUCCESS;
+}
+extern "C" VkResult vkResetFences(VkDevice,std::uint32_t count,const VkFence* fences) {
+    require(count==1,"reset the wrong number of fences");
+    if (stage==Stage::AcquireReset) {
+        require(*fences==acquireFence,"wrong acquire fence reset");
+        stage=Stage::PoolReset;
+    } else {
+        require(stage==Stage::RenderReset && *fences==renderFence,"render fence reset before wait");
+        stage=Stage::Map;
+    }
+    return VK_SUCCESS;
+}
+extern "C" VkResult vkResetCommandPool(VkDevice,VkCommandPool value,VkCommandPoolResetFlags flags) {
+    require(value==pool && flags==0,"did not reset the same reusable command pool");
+    advance(Stage::PoolReset,Stage::Begin,"pool reset before acquisition");
+    return VK_SUCCESS;
+}
+extern "C" VkResult vkBeginCommandBuffer(VkCommandBuffer value,const VkCommandBufferBeginInfo*) {
+    require(value==command,"did not reuse command buffer");
+    advance(Stage::Begin,Stage::Record,"began command buffer before pool reset");
+    return VK_SUCCESS;
+}
+extern "C" void vkCmdPipelineBarrier(VkCommandBuffer value,VkPipelineStageFlags,VkPipelineStageFlags,
+    VkDependencyFlags,std::uint32_t,const VkMemoryBarrier*,std::uint32_t,const VkBufferMemoryBarrier*,
+    std::uint32_t,const VkImageMemoryBarrier*) { require(value==command && stage==Stage::Record,"barrier outside recording"); }
+extern "C" void vkCmdBindPipeline(VkCommandBuffer,VkPipelineBindPoint,VkPipeline) {}
+extern "C" void vkCmdBindDescriptorSets(VkCommandBuffer,VkPipelineBindPoint,VkPipelineLayout,std::uint32_t,
+    std::uint32_t,const VkDescriptorSet*,std::uint32_t,const std::uint32_t*) {}
+extern "C" void vkCmdPushConstants(VkCommandBuffer,VkPipelineLayout,VkShaderStageFlags,std::uint32_t,
+    std::uint32_t,const void*) {}
+extern "C" void vkCmdDispatch(VkCommandBuffer,std::uint32_t,std::uint32_t,std::uint32_t) {}
+extern "C" void vkCmdCopyImageToBuffer(VkCommandBuffer,VkImage,VkImageLayout,VkBuffer,std::uint32_t,
+    const VkBufferImageCopy*) {}
+extern "C" void vkCmdBlitImage(VkCommandBuffer,VkImage,VkImageLayout,VkImage destination,VkImageLayout,
+    std::uint32_t,const VkImageBlit*,VkFilter) {
+    require(stage==Stage::Record && destination==images[acquiredIndex],"recorded the wrong acquired image");
+}
+// The fallback clear path is not part of this persistent atlas mock.
+extern "C" void vkCmdClearColorImage(VkCommandBuffer,VkImage,VkImageLayout,const VkClearColorValue*,
+    std::uint32_t,const VkImageSubresourceRange*) { std::abort(); }
+extern "C" VkResult vkEndCommandBuffer(VkCommandBuffer value) {
+    require(value==command,"ended wrong command buffer");
+    advance(Stage::Record,Stage::Submit,"command buffer ended out of order");
+    return VK_SUCCESS;
+}
+extern "C" VkResult vkQueueSubmit(VkQueue,std::uint32_t count,const VkSubmitInfo* info,VkFence fence) {
+    require(count==1 && fence==renderFence && info->commandBufferCount==1 && *info->pCommandBuffers==command,
+            "wrong submission or reusable buffer/fence");
+    require(info->signalSemaphoreCount==1 && *info->pSignalSemaphores==semaphores[acquiredIndex],
+            "submission did not signal the acquired image's semaphore");
+    advance(Stage::Submit,Stage::Present,"submitted before acquisition fence or command recording");
+    return VK_SUCCESS;
+}
+extern "C" VkResult vkQueuePresentKHR(VkQueue,const VkPresentInfoKHR* info) {
+    require(info->waitSemaphoreCount==1 && *info->pWaitSemaphores==semaphores[acquiredIndex] &&
+            info->swapchainCount==1 && *info->pImageIndices==acquiredIndex,"present waited on wrong semaphore or image");
+    advance(Stage::Present,Stage::RenderWait,"presented before submit");
+    return nextPresent;
+}
+extern "C" VkResult vkMapMemory(VkDevice,VkDeviceMemory memory,VkDeviceSize offset,VkDeviceSize len,
+                                  VkMemoryMapFlags,void** out) {
+    require(memory==readback && offset==0 && len==mapped.size(),"mapped wrong readback");
+    advance(Stage::Map,Stage::Unmap,"mapped before render fence completion");
+    mapped.fill(static_cast<jbyte>(position+1));
+    *out=mapped.data();
+    return VK_SUCCESS;
+}
+extern "C" void vkUnmapMemory(VkDevice,VkDeviceMemory memory) {
+    require(memory==readback,"unmapped wrong readback");
+    advance(Stage::Unmap,Stage::Publish,"unmapped before map");
+}
+extern "C" ANativeWindow* ANativeWindow_fromSurface(JNIEnv*,jobject) { std::abort(); }
+extern "C" std::int32_t ANativeWindow_getWidth(ANativeWindow*) { std::abort(); }
+extern "C" std::int32_t ANativeWindow_getHeight(ANativeWindow*) { std::abort(); }
+extern "C" void ANativeWindow_release(ANativeWindow* value) {
+    require(value==window,"released wrong window");
+    ++releases;
+}
+extern "C" VkResult vkCreateAndroidSurfaceKHR(VkInstance,const VkAndroidSurfaceCreateInfoKHR*,
+    const VkAllocationCallbacks*,VkSurfaceKHR*) { std::abort(); }
+
+int main() {
+    frame[0]='E'; frame[1]='D'; frame[2]='F'; frame[3]='1';
+    frame[4]=4; frame[6]=4; frame[16]=16; // Valid all-air 4×4 EDF1; no draw indices.
+    auto table=interface();
+    JNIEnv_ env{&table};
+
+    fillSentinel();
+    submit(&env);
+    require(reply=="Unavailable: no session on worker","submit before open did not fail closed");
+    unchangedProof();
+    Java_com_shamelessabyss_vesperwake_eidolith_EidolithStrataPresentation_nativeOpenSession(
+        &env,nullptr,nullptr,nullptr);
+    require(reply=="Unavailable: missing session arguments" && !strataSession,"malformed open created a session");
+
+    installLiveMock();
+    const Preview* held=strataSession.get();
+    Java_com_shamelessabyss_vesperwake_eidolith_EidolithStrataPresentation_nativeOpenSession(
+        &env,nullptr,nullptr,nullptr);
+    require(reply=="Unavailable: session already open on worker" && strataSession.get()==held,
+            "duplicate open disturbed the live worker slot");
+    std::thread foreign([]{
+        auto foreignTable=interface();
+        JNIEnv_ foreignEnv{&foreignTable};
+        submit(&foreignEnv);
+        require(reply=="Unavailable: no session on worker","another worker could submit to this session");
+        close(&foreignEnv);
+    });
+    foreign.join();
+    require(strataSession.get()==held,"another worker closed this session");
+
+    submit(&env,static_cast<jint>(frame.size()-1));
+    require(reply=="Unavailable: invalid EDF1 frame or crop" && strataSession.get()==held,"malformed EDF1 retired session");
+    unchangedProof();
+    wrongProofLength=true;
+    submit(&env);
+    require(reply=="Unavailable: bounded proof length" && strataSession.get()==held,"malformed proof retired session");
+    wrongProofLength=false;
+    unchangedProof();
+    require(acquireCalls==0,"invalid inputs reached Vulkan acquisition");
+
+    for (auto result : {VK_TIMEOUT,VK_NOT_READY}) {
+        nextAcquire=result;
+        submit(&env);
+        require(reply=="Retry: no image acquired" && strataSession.get()==held,"retryable acquire retired session");
+        unchangedProof();
+    }
+    nextAcquire=VK_SUCCESS;
+    for (std::size_t i=0;i<route.size();++i) {
+        fillSentinel();
+        submit(&env);
+        require(reply=="Vulkan atlas queued" && stage==Stage::Acquire && strataSession.get()==held,
+                "successful frame did not preserve the same session");
+        require(proof==mapped && proof.front()==static_cast<jbyte>(i+1),"published stale/wrong proof bytes");
+    }
+    require(publications==route.size(),"wrong successful proof count");
+    close(&env);
+    close(&env);
+    require(releases==1 && !strataSession,"double close released more than once");
+
+    for (auto result : {VK_ERROR_OUT_OF_DATE_KHR,VK_ERROR_SURFACE_LOST_KHR,VK_ERROR_DEVICE_LOST}) {
+        installLiveMock();
+        fillSentinel();
+        nextAcquire=result;
+        submit(&env);
+        require(reply==(result==VK_ERROR_DEVICE_LOST ? "Unavailable: Image acquire (VkResult -4)" :
+            "Retry: surface changed") && !strataSession,"terminal acquire did not retire the slot");
+        unchangedProof();
+    }
+    nextAcquire=VK_SUCCESS;
+    for (auto result : {VK_ERROR_OUT_OF_DATE_KHR,VK_ERROR_SURFACE_LOST_KHR}) {
+        installLiveMock();
+        fillSentinel();
+        nextPresent=result;
+        submit(&env);
+        require(reply=="Retry: present surface changed" && !strataSession,"terminal present did not retire the slot");
+        unchangedProof();
+    }
+    nextPresent=VK_SUCCESS;
+    installLiveMock();
+    fillSentinel();
+    nextRenderWait=VK_TIMEOUT;
+    submit(&env);
+    require(reply=="Unavailable: Clear completion (VkResult 2)" && !strataSession,"render timeout did not retire slot");
+    unchangedProof();
+    submit(&env);
+    require(reply=="Unavailable: no session on worker","post-retirement submit did not fail closed");
+    require(releases==7 && publications==route.size(),"retirement leaked a mock window or published failure bytes");
+
+    std::puts("EIDOLITH_SESSION_MOCK_PASS: 5 frames; indexed semaphores, JNI worker ownership, retries and 7 retirements");
+    std::puts("Host call-order mock only: no Android surface, GPU pixels, pacing, or physical-device teardown verified.");
+}
