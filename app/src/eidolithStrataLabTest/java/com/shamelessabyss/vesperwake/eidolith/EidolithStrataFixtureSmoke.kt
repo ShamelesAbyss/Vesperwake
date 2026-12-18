@@ -76,13 +76,16 @@ class EidolithStrataFixtureSmoke : Instrumentation() {
             EidolithStrataRetirement.verify(this, shader) { index, step, surface ->
                 render(index, step, surface, shader)
             }
+            val seededReport = EidolithSeededStrataReplay.verify(this, shader)
+            val noReadbackReport = EidolithStrataNoReadback.verify(this, shader)
             val transactionNanos = observed.joinToString(",") { it.verificationTransactionNanos.toString() }
             reply.putString("stream", "\nEIDOLITH_ANDROID_RUST_STRATA_TEXTURE_PASS: " +
                 "6 full RGBA8 digests; 17 RGB texture probes each; hidden=$hiddenDigest revealed=$revealedDigest\n" +
                 "EIDOLITH_ANDROID_RUST_STRATA_TRAVERSE: " + camera.joinToString(",") { it.digest } +
                 "\nEIDOLITH_ANDROID_RUST_STRATA_VERIFICATION_TRANSACTION_NS: $transactionNanos\n" +
                 "EIDOLITH_ANDROID_PERSISTENT_SESSION_PASS: 1 open; 5 frames; duplicate open and post-close submit rejected\n" +
-                "EIDOLITH_ANDROID_STRATA_RETIREMENT_PASS: detached held texture; retired once; reopened fresh texture\n")
+                "EIDOLITH_ANDROID_STRATA_RETIREMENT_PASS: detached held texture; retired once; reopened fresh texture\n" +
+                "$seededReport\n$noReadbackReport\n")
             Activity.RESULT_OK
         } catch (failure: Throwable) {
             reply.putString("stream", "\nEIDOLITH_ANDROID_RUST_STRATA_TEXTURE_FAIL: ${failure.stackTraceToString()}\n")

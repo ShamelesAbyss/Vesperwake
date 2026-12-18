@@ -22,7 +22,8 @@ class EidolithStrataFixtureActivity : Activity() {
         Thread(job, "eidolith-strata-fixture").apply { isDaemon = true }
     }
     private lateinit var panes: List<Pane>
-    private var render: ((Int, Int, Surface) -> ByteArray)? = null
+    private var render: ((Int, Int, Surface) -> ByteArray?)? = null
+    private var observationOnly = false
     private var close: ((Int) -> Unit)? = null
     private var done: ((Result<List<Observation>>) -> Unit)? = null
     private var closed = false
@@ -41,12 +42,23 @@ class EidolithStrataFixtureActivity : Activity() {
 
     /** Call once on main; renderer runs serially off main, reply runs on main. */
     fun begin(draw: (Int, Int, Surface) -> ByteArray, dispose: (Int) -> Unit,
-              completed: (Result<List<Observation>>) -> Unit) {
+              completed: (Result<List<Observation>>) -> Unit) =
+        beginInternal(draw, dispose, completed)
+
+    fun beginObservationOnly(draw: (Int, Int, Surface) -> Unit, dispose: (Int) -> Unit,
+                             completed: (Result<List<Observation>>) -> Unit) {
+        check(render == null)
+        observationOnly = true
+        beginInternal({ pane, step, surface -> draw(pane, step, surface); null }, dispose, completed)
+    }
+
+    private fun beginInternal(draw: (Int, Int, Surface) -> ByteArray?, dispose: (Int) -> Unit,
+                              completed: (Result<List<Observation>>) -> Unit) {
         check(Looper.myLooper() === Looper.getMainLooper() && !closed && render == null)
         render = draw
         close = dispose
         done = completed
-        for (pane in panes) pane.view.surfaceTexture?.let { pane.start(it) }
+        for (pane in participatingPanes()) pane.view.surfaceTexture?.let { pane.start(it) }
     }
 
     private fun finishFixture(result: Result<List<Observation>>) {
@@ -56,9 +68,12 @@ class EidolithStrataFixtureActivity : Activity() {
         callback(result)
     }
 
+    private fun participatingPanes() = if (observationOnly) panes.subList(1, 2) else panes
+
     private fun finishIfComplete() {
-        if (panes.all { it.complete() && !it.ownsTexture() }) {
-            finishFixture(Result.success(panes.flatMap { it.observations }))
+        val active = participatingPanes()
+        if (active.all { it.complete() && !it.ownsTexture() }) {
+            finishFixture(Result.success(active.flatMap { it.observations }))
         }
     }
 
@@ -86,6 +101,8 @@ class EidolithStrataFixtureActivity : Activity() {
         private var submissionEpoch = 0
         private var startedAt = 0L
         private var pixels: ByteArray? = null
+        private var renderReady = false
+        private var previousTextureTimestamp = 0L
 
         fun complete() = observations.size == frameCount
         fun ownsTexture() = lease != null
@@ -109,12 +126,13 @@ class EidolithStrataFixtureActivity : Activity() {
 
         fun start(texture: SurfaceTexture) {
             val draw = render ?: return
-            if (complete() || pixels != null || closed || done == null || !view.isAvailable) return
+            if ((observationOnly && index != 1) || complete() || renderReady || closed || done == null || !view.isAvailable) return
             val active = lease ?: Lease(texture).also { lease = it }
             if (active.retiring || active.drawing || active.surfaceTexture !== texture) return
             active.drawing = true
             val step = observations.size
             submissionEpoch = updates
+            previousTextureTimestamp = if (observationOnly) texture.timestamp else 0L
             startedAt = SystemClock.elapsedRealtimeNanos()
             worker.execute {
                 val frame = runCatching {
@@ -129,7 +147,7 @@ class EidolithStrataFixtureActivity : Activity() {
                     active.drawing = false
                     if (!closed && !active.retiring && view.surfaceTexture === texture) {
                         frame.fold(
-                            onSuccess = { rgba -> pixels = rgba; sample() },
+                            onSuccess = { rgba -> pixels = rgba; renderReady = true; sample() },
                             onFailure = { error -> finishFixture(Result.failure(error)) },
                         )
                     }
@@ -138,22 +156,31 @@ class EidolithStrataFixtureActivity : Activity() {
         }
 
         private fun sample() {
-            val raw = pixels ?: return
-            if (closed || done == null || updates == submissionEpoch || !view.isAvailable) return
+            if (closed || done == null || !renderReady || updates == submissionEpoch || !view.isAvailable) return
+            if (observationOnly) {
+                // A layout callback or a repeat of the previous buffer is not a new frame.
+                val timestamp = view.surfaceTexture?.timestamp ?: return
+                if (timestamp != 0L && timestamp != previousTextureTimestamp) acceptObservation()
+                return
+            }
+            val raw = checkNotNull(pixels)
             val bitmap = view.getBitmap(64, 64) ?: return
             try {
-                if (matches(bitmap, raw)) {
-                    observations += Observation(index, observations.size, SystemClock.elapsedRealtimeNanos() - startedAt)
-                    pixels = null
-                    if (complete()) {
-                        retire()
-                    } else {
-                        // Submit again only after Android has consumed the previous image.
-                        view.surfaceTexture?.let(::start)
-                    }
-                }
+                if (matches(bitmap, raw)) acceptObservation()
             } finally {
                 bitmap.recycle()
+            }
+        }
+
+        private fun acceptObservation() {
+            observations += Observation(index, observations.size, SystemClock.elapsedRealtimeNanos() - startedAt)
+            pixels = null
+            renderReady = false
+            if (complete()) {
+                retire()
+            } else {
+                // One in-flight buffer per surface, next only after its predecessor is observed.
+                view.surfaceTexture?.let(::start)
             }
         }
 
@@ -170,7 +197,7 @@ class EidolithStrataFixtureActivity : Activity() {
                 active.releaseAfterNative = true
                 retire()
             }
-            if (!complete()) finishFixture(Result.failure(IllegalStateException("Fixture surface $index retired")))
+            if ((!observationOnly || index == 1) && !complete()) finishFixture(Result.failure(IllegalStateException("Fixture surface $index retired")))
             return active == null // The worker releases only after retiring native resources.
         }
     }

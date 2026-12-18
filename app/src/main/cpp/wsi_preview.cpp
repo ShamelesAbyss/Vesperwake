@@ -4,6 +4,7 @@
 #include <jni.h>
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -160,27 +161,43 @@ const char* initialize(Preview& p,const std::vector<uint32_t>* program) {
     return nullptr;
 }
 
+using TimingSample = std::array<jlong, 4>;
+constexpr const char* timingQueued = "Vulkan timing queued";
+constexpr uint64_t acquireWaitNanos = 100'000'000;
+constexpr uint64_t fenceWaitNanos = 500'000'000;
+
+jlong steadyNanos() noexcept {
+    using namespace std::chrono;
+    static_assert(steady_clock::is_steady, "CPU timing requires a monotonic clock");
+    return static_cast<jlong>(duration_cast<nanoseconds>(steady_clock::now().time_since_epoch()).count());
+}
+
 const char* submitFrame(Preview& p,std::array<uint8_t,Atlas::bytes>* proof,
-                        const vesper::atlas::PushRows& rows=vesper::atlas::DiagnosticRows) {
+                        const vesper::atlas::PushRows& rows=vesper::atlas::DiagnosticRows,
+                        TimingSample* timing=nullptr) {
     const auto cmd = p.command;
     const auto q = p.queue;
 
     uint32_t index = 0;
-    const auto acquired = vkAcquireNextImageKHR(p.device, p.swap, 100'000'000, VK_NULL_HANDLE, p.acquire, &index);
+    if (timing) (*timing)[0] = steadyNanos();
+    const auto acquired = vkAcquireNextImageKHR(p.device, p.swap, acquireWaitNanos, VK_NULL_HANDLE, p.acquire, &index);
     if (acquired == VK_TIMEOUT || acquired == VK_NOT_READY) return "Retry: no image acquired";
     if (acquired == VK_ERROR_OUT_OF_DATE_KHR || acquired == VK_ERROR_SURFACE_LOST_KHR) return "Retry: surface changed";
     if (acquired != VK_SUBOPTIMAL_KHR) check(acquired, "Image acquire");
     p.acquirePending = true;
-    const auto ready = vkWaitForFences(p.device, 1, &p.acquire, VK_TRUE, UINT64_MAX);
+    // No internal retries in diagnostics. If a fence times out, retire rather
+    // than reuse the session. Retirement may still have to wait on the driver.
+    const auto ready = vkWaitForFences(p.device, 1, &p.acquire, VK_TRUE, timing ? fenceWaitNanos : UINT64_MAX);
     if (ready == VK_SUCCESS || ready == VK_ERROR_DEVICE_LOST) p.acquirePending = false;
     check(ready, "Acquire completion");
+    if (timing) (*timing)[1] = steadyNanos();
     if (index >= p.imageCount) return "Unavailable: invalid image index";
     check(vkResetFences(p.device, 1, &p.acquire), "Reset acquire fence");
     check(vkResetCommandPool(p.device, p.pool, 0), "Reset preview commands");
 
     VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
     begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT; check(vkBeginCommandBuffer(cmd, &begin), "Begin clear");
-    if(p.hasAtlas) p.atlas.record(cmd,p.images[index],p.extent,rows);
+    if(p.hasAtlas) p.atlas.record(cmd,p.images[index],p.extent,rows,proof != nullptr);
     else {
     VkImageMemoryBarrier image{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
     image.srcQueueFamilyIndex = image.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
@@ -205,9 +222,11 @@ const char* submitFrame(Preview& p,std::array<uint8_t,Atlas::bytes>* proof,
     present.waitSemaphoreCount = 1; present.pWaitSemaphores = &p.handoff[index];
     present.swapchainCount = 1; present.pSwapchains = &p.swap; present.pImageIndices = &index;
     const auto result = vkQueuePresentKHR(q, &present);
+    if (timing) (*timing)[2] = steadyNanos();
     if (result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_ERROR_SURFACE_LOST_KHR) return "Retry: present surface changed";
     if (result != VK_SUBOPTIMAL_KHR) check(result, "Queue present");
-    check(vkWaitForFences(p.device, 1, &p.rendered, VK_TRUE, 500'000'000), "Clear completion");
+    check(vkWaitForFences(p.device, 1, &p.rendered, VK_TRUE, fenceWaitNanos), "Clear completion");
+    if (timing) (*timing)[3] = steadyNanos();
     check(vkResetFences(p.device, 1, &p.rendered), "Reset completion fence");
     if(p.hasAtlas && proof) {
         void* mapped=nullptr;
@@ -216,6 +235,7 @@ const char* submitFrame(Preview& p,std::array<uint8_t,Atlas::bytes>* proof,
         vkUnmapMemory(p.device,p.atlas.readMemory);
         return "Vulkan atlas queued";
     }
+    if (timing) return timingQueued;
     return result == VK_SUBOPTIMAL_KHR || acquired == VK_SUBOPTIMAL_KHR ? "Vulkan present queued (suboptimal)" : "Vulkan present queued";
 }
 const char* draw(Preview& preview,const std::vector<uint32_t>* program,std::array<uint8_t,Atlas::bytes>* proof,
@@ -381,6 +401,38 @@ Java_com_shamelessabyss_vesperwake_eidolith_EidolithStrataPresentation_nativePre
     } catch (...) {
         strataSession.reset();
         return env->NewStringUTF("Unavailable: Vulkan session submit error");
+    }
+}
+
+// Serial, one frame per call. The worker owner cancels by ceasing submission
+// and closing the held session; never force-destroy an in-use GPU resource.
+// Capture CPU observations only, never GPU duration or screen presentation.
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_shamelessabyss_vesperwake_eidolith_EidolithStrataPresentation_nativePresentTiming(
+    JNIEnv* env,jclass,jlongArray timestamps,jobject frame,jint offset,jint length,jint x,jint y) {
+    if (!strataSession) return env->NewStringUTF("Unavailable: no session on worker");
+    vesper::atlas::PushRows rows{};
+    if (!readFrameRows(env,frame,offset,length,x,y,rows))
+        return env->ExceptionCheck() ? nullptr : env->NewStringUTF("Unavailable: invalid EDF1 frame or crop");
+    TimingSample sample{};
+    if (!timestamps || env->GetArrayLength(timestamps) != static_cast<jsize>(sample.size()))
+        return env->NewStringUTF("Unavailable: bounded timing length");
+    try {
+        const auto outcome = submitFrame(*strataSession,nullptr,rows,&sample);
+        if (outcome == timingQueued) {
+            auto reply = env->NewStringUTF(outcome);
+            if (!reply) return nullptr;
+            env->SetLongArrayRegion(timestamps,0,static_cast<jsize>(sample.size()),sample.data());
+            return env->ExceptionCheck() ? nullptr : reply;
+        }
+        if (std::strcmp(outcome,"Retry: no image acquired") != 0) strataSession.reset();
+        return env->NewStringUTF(outcome);
+    } catch (const std::exception& failure) {
+        strataSession.reset();
+        return sessionError(env,failure);
+    } catch (...) {
+        strataSession.reset();
+        return env->NewStringUTF("Unavailable: Vulkan timing submit error");
     }
 }
 

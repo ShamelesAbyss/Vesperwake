@@ -35,3 +35,5 @@ grep -Fxq "EIDOLITH_ANDROID_RUST_STRATA_TRAVERSE: $traverse" evidence/android-ru
 grep -Eq '^EIDOLITH_ANDROID_RUST_STRATA_VERIFICATION_TRANSACTION_NS: [1-9][0-9]*(,[1-9][0-9]*){5}$' evidence/android-rust-strata.txt
 grep -Fxq 'EIDOLITH_ANDROID_PERSISTENT_SESSION_PASS: 1 open; 5 frames; duplicate open and post-close submit rejected' evidence/android-rust-strata.txt
 grep -Fxq 'EIDOLITH_ANDROID_STRATA_RETIREMENT_PASS: detached held texture; retired once; reopened fresh texture' evidence/android-rust-strata.txt
+bash tools/check_eidolith_seeded_android_log.sh "$RUNNER_TEMP/strata-cpu" evidence/android-rust-strata.txt
+grep -Fxq 'EIDOLITH_ANDROID_NO_READBACK_PASS: 5 requested buffers; 5 consumer observations; no FrameTimeline' evidence/android-rust-strata.txt

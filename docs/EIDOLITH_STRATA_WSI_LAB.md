@@ -68,3 +68,10 @@ backend/device and report p50/p95/p99 and missed frame budget only when the
 trace supplies the relevant stage. Keep native preparation, GPU submission,
 Android consumption and display presentation separate. Emulator results must
 not be used as Pixel Fold performance measurements.
+
+The seeded replay sends camera crops from one actual, disposable Kotlin world
+snapshot through Rust, then compares Android-rendered frames with independent
+scalar hashes. The separate no-readback smoke reuses that route, but records
+only native CPU stage order and fresh consumer notifications; it does not
+sample the texture or claim unique physical frame presentation. No player
+worlds, game controls, or audio are involved.
