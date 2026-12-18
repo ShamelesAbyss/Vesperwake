@@ -1,0 +1,62 @@
+name: EIDOLITH candidate ARM64 packaging staging
+on:
+  push:
+    branches: ['engine/eidolith-candidate-arm64-package-staging']
+permissions:
+  contents: read
+concurrency:
+  group: eidolith-candidate-arm64-package-staging
+  cancel-in-progress: true
+jobs:
+  package-arm64:
+    if: github.repository == 'ShamelesAbyss/Vesperwake' && github.event_name == 'push' && github.ref == 'refs/heads/engine/eidolith-candidate-arm64-package-staging'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Require an existing registered Android toolchain
+        run: |
+          python3 -B tools/eidolith_preinstalled_candidate_sdk.py
+          python3 -B -m unittest discover -s tests -p test_eidolith_candidate_isolation.py
+          python3 -B -m unittest discover -s tools -p test_eidolith_hosted_toolchain_boundary.py
+          python3 -B -m unittest discover -s tools -p test_eidolith_preinstalled_candidate_sdk.py
+          python3 -B -m unittest discover -s tools -p test_verify_eidolith_candidate_preview.py
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c
+        with:
+          gradle-version: '8.11.1'
+          cache-read-only: true
+      - name: Assemble and qualify only the isolated ARM64 debug APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
+          export ANDROID_USER_HOME="$RUNNER_TEMP/eidolith-candidate-android"
+          mkdir -m 700 "$ANDROID_USER_HOME"
+          gradle --no-daemon -Pandroid.builder.sdkDownload=false -PvesperEidolithHostedOwnerToolchain=ubuntu2404-ndk27.3-cmake3.31.5 -PvesperEidolithProductionCandidate=true -PvesperEidolithCandidateAbi=arm64-v8a -PvesperEidolithFoldSource="$GITHUB_SHA" :app:lintDebug :app:assembleDebug
+          git diff --quiet HEAD -- .
+          cert=$(keytool -exportcert -keystore "$ANDROID_USER_HOME/debug.keystore" -storepass android -alias androiddebugkey | sha256sum | cut -d ' ' -f 1)
+          out="$RUNNER_TEMP/eidolith-arm64-package-only"
+          mkdir -m 700 "$out"
+          install -m 600 app/build/outputs/apk/debug/app-debug.apk "$out/eidolith-arm64-package-only.apk"
+          python3 -B tools/verify_eidolith_candidate_preview.py \
+            --build-tools "$ANDROID_HOME/build-tools/35.0.0" --abi arm64-v8a \
+            --expected-source "$GITHUB_SHA" --expected-debug-certificate-sha256 "$cert" \
+            "$out/eidolith-arm64-package-only.apk" > "$out/qualification.json"
+          (
+            cd "$out"
+            sha256sum eidolith-arm64-package-only.apk qualification.json > SHA256SUMS
+            sha256sum --strict -c SHA256SUMS
+          )
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: eidolith-arm64-package-qualification-only
+          if-no-files-found: error
+          retention-days: 3
+          path: ${{ runner.temp }}/eidolith-arm64-package-only/qualification.json

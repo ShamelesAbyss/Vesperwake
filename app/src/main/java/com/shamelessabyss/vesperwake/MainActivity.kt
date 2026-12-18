@@ -46,11 +46,13 @@ private sealed interface TrailMenuAction {
 
 class MainActivity : Activity() {
     private lateinit var field: Field
+    private var foldDiagnosticExport: EidolithReportExport? = null
     private lateinit var posture: FoldLayout
     private lateinit var glass: GlassSound
     private enum class Panel { CRAFT, BACKPACK, WORKSHOP, SURVEY, MARKS, INFO, CONTROLS, JOURNAL, BLUEPRINT, WORLDS, PAUSE, AUDIO, TOOLS }
     private lateinit var currentSlot:WorldSlot
     private lateinit var slotDirectory:SlotDirectory
+    private var ownerFoldMode=false
     private val handler=android.os.Handler(android.os.Looper.getMainLooper())
     private var panel: Panel? = null
     private var dialog: AlertDialog? = null
@@ -99,10 +101,13 @@ class MainActivity : Activity() {
         var workshopBody:ScrollView?=null
         when(next) {
             Panel.PAUSE -> builder.setTitle("Expedition paused").setItems(arrayOf(
-                "Resume expedition", "Controls", "Audio", "Field diagnostics", "Journal", "Tool management")) { _,index ->
+                "Resume expedition", "Controls", "Audio", "Field diagnostics", "Journal", "Tool management") +
+                if(foldDiagnosticExport!=null) arrayOf("Export EIDOLITH gameplay report","Save and reopen Fold test world") else emptyArray()) { _,index ->
                 when(index) {
                     1 -> showPanel(Panel.CONTROLS); 2 -> showPanel(Panel.AUDIO)
                     3 -> showPanel(Panel.INFO); 4 -> showPanel(Panel.JOURNAL); 5 -> showPanel(Panel.TOOLS)
+                    6 -> field.ownerFoldReport()?.let { foldDiagnosticExport?.select(it) }
+                    7 -> worldMenu()
                 }
             }.setNegativeButton("Close",null)
             Panel.AUDIO -> {
@@ -466,6 +471,27 @@ class MainActivity : Activity() {
     }
     private fun worldMenu() {
         hardware.reset()
+        if(ownerFoldMode) {
+            val owner=field
+            replaceDialog(AlertDialog.Builder(this).setTitle("Fold test world")
+                .setMessage("Save and reopen this isolated world. Your regular Vesperwake worlds are not opened.")
+                .setNegativeButton("Cancel",null)
+                .setPositiveButton("Save and reopen") { _,_ ->
+                    val wasPlaying=owner.viewportPlaying
+                    owner.setViewportPlayable(false)
+                    owner.checkpointOwnerFold { receipt ->
+                        if(isDestroyed || isFinishing || owner!==field) return@checkpointOwnerFold
+                        if(receipt?.state==EidolithFoldStore.State.WRITE_VERIFIED) recreate()
+                        else {
+                            owner.setViewportPlayable(wasPlaying)
+                            replaceDialog(AlertDialog.Builder(this).setTitle("Fold test save not verified")
+                                .setMessage("Existing files were not opened as a replacement world. Check the diagnostic report.")
+                                .setPositiveButton("Close",null).create())
+                        }
+                    }
+                }.create())
+            return
+        }
         val loading=AlertDialog.Builder(this).setTitle("Expeditions").setMessage("Checking local world saves…")
             .setNegativeButton("Close",null).create()
         replaceDialog(loading)
@@ -591,6 +617,7 @@ class MainActivity : Activity() {
     @Deprecated("Uses the platform Activity result to avoid a storage-permission dependency")
     override fun onActivityResult(requestCode:Int,resultCode:Int,data:android.content.Intent?) {
         super.onActivityResult(requestCode,resultCode,data)
+        if(foldDiagnosticExport?.consume(requestCode,resultCode,data)==true) return
         val incoming=pendingImportDocument
         if(incoming!=null && incoming.request==requestCode) {
             pendingImportDocument=null
@@ -944,6 +971,7 @@ class MainActivity : Activity() {
     }
 
     private fun activate(slot:WorldSlot,seed:String?) {
+        if(ownerFoldMode) return // Never persist or route a stock slot from the dedicated preview.
         val loading=AlertDialog.Builder(this).setTitle(slot.displayName).setMessage("Opening the local expedition…").create()
         replaceDialog(loading)
         WorldLane.worker.execute {
@@ -1027,10 +1055,16 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         nextSaveDocumentRequest=savedInstanceState?.getInt("vesper-save-document-next",7400)?.coerceIn(7400,32001) ?: 7400
         glass = GlassSound(this)
-        val remembered=runCatching { slotPrefs().getString("active",null) }.getOrNull()
-        currentSlot=WorldSlot.entries.firstOrNull { it.name==remembered } ?: WorldSlot.LEGACY
-        slotDirectory=SlotDirectory(filesDir.toPath())
-        field = Field(this,currentSlot,slotDirectory,glass::play,{day,weather,cave,biome,cue -> glass.environment(day,weather,cave,biome,cue)},glass::echo,glass::playAt,glass::land) { found ->
+        ownerFoldMode=EidolithFoldStore.isCandidate(BuildConfig.DEBUG,packageName)
+        val ownerSaveRoot=filesDir.toPath()
+        val openedFoldStore=if(ownerFoldMode) OwnerFoldStoreLease.open(packageName,ownerSaveRoot) else null
+        currentSlot=if(ownerFoldMode) WorldSlot.TWO else {
+            val remembered=runCatching { slotPrefs().getString("active",null) }.getOrNull()
+            WorldSlot.entries.firstOrNull { it.name==remembered } ?: WorldSlot.LEGACY
+        }
+        slotDirectory=SlotDirectory(if(ownerFoldMode) EidolithFoldStore.privateRoot(ownerSaveRoot) else ownerSaveRoot)
+        field = Field(this,currentSlot,slotDirectory,glass::play,{day,weather,cave,biome,cue -> glass.environment(day,weather,cave,biome,cue)},glass::echo,glass::playAt,glass::land,
+            ownerFoldMode=ownerFoldMode, ownerFoldStore=openedFoldStore) { found ->
             stock=found
             if(::hotbar.isInitialized) hotbar.refresh(found,field.mode)
         }
@@ -1203,6 +1237,37 @@ class MainActivity : Activity() {
         layout.addView(field, FrameLayout.LayoutParams(-1,-1))
         layout.addView(bar, FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM))
         layout.addView(rail, FrameLayout.LayoutParams(-2,-2,Gravity.TOP or Gravity.RIGHT))
+        if(EidolithCandidateProvider.active(packageName)) {
+            foldDiagnosticExport=EidolithReportExport(this) { text ->
+                Toast.makeText(this,text,Toast.LENGTH_SHORT).show()
+            }
+            val renderer=object:TextView(this) {
+                private val update=object:Runnable {
+                    override fun run() {
+                        if(!isAttachedToWindow) return
+                        val label=field.ownerFoldStatus().label
+                        if(text.toString()!=label) text=label
+                        postDelayed(this,500L)
+                    }
+                }
+                override fun onAttachedToWindow() {
+                    super.onAttachedToWindow(); post(update)
+                }
+                override fun onDetachedFromWindow() {
+                    removeCallbacks(update); super.onDetachedFromWindow()
+                }
+            }.apply {
+                text=EidolithOwnerRunReport.State.NOT_OBSERVED.label
+                setTextColor(0xfff9eafa.toInt()); setBackgroundColor(0xd0181026.toInt())
+                textSize=13f; maxLines=2
+                accessibilityLiveRegion=View.ACCESSIBILITY_LIVE_REGION_POLITE
+                val pad=(6*resources.displayMetrics.density).roundToInt()
+                setPadding(pad,pad,pad,pad)
+            }
+            layout.addView(renderer,FrameLayout.LayoutParams(-2,-2,Gravity.TOP or Gravity.LEFT).apply {
+                topMargin=(56*resources.displayMetrics.density).roundToInt()
+            })
+        }
         bar.addOnLayoutChangeListener { _,_,top,_,_,_,_,_,_ -> field.updateDock(top) }
         outer.addView(layout,FrameLayout.LayoutParams(-1,-1))
         val notice=TextView(this).apply {
@@ -1289,6 +1354,7 @@ class MainActivity : Activity() {
         WorldLane.worker.execute(probe)
     }
     override fun onDestroy() {
+        foldDiagnosticExport?.close(); foldDiagnosticExport=null
         pendingSaveDocument=null
         saveDocumentSignal?.cancel(); saveDocumentSignal=null
         pendingImportDocument=null
@@ -1354,6 +1420,20 @@ internal object WorldLane {
         Thread(work,"vesper-world").apply { isDaemon=true }
     }.also { it.removeOnCancelPolicy=true }
 }
+/** Matches only the checked test app and physical application-private directory; one process lease. */
+private object OwnerFoldStoreLease {
+    private var currentRoot:java.nio.file.Path?=null
+    private var current:EidolithFoldStore?=null
+    fun open(packageName:String,appFiles:java.nio.file.Path):EidolithFoldStore? {
+        val root=EidolithFoldStore.privateRoot(appFiles)
+        if(currentRoot==null) {
+            val created=EidolithFoldStore.admit(BuildConfig.DEBUG,packageName,WorldSlot.TWO,appFiles) ?: return null
+            currentRoot=root
+            current=created
+        }
+        return current.takeIf { currentRoot==root && EidolithFoldStore.isCandidate(BuildConfig.DEBUG,packageName) }
+    }
+}
 internal fun newTransientOwnerPreviewField(context:Context,slot:WorldSlot,
         transient:EidolithTransientOwnerField):EidolithOwnerPreviewPlayfield {
     check(EidolithCandidateProvider.active(context.packageName) && transient.isLive())
@@ -1376,10 +1456,27 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val spatialChime:(GlassCue,Double,Double)->Unit,
     private val landingChime:(Double)->Unit,
     private val ownerSyntheticField:EidolithTransientOwnerField?=null,
+    private val ownerFoldMode:Boolean=false,
+    private val ownerFoldStore:EidolithFoldStore?=null,
     private val inventoryChanged:(Stock)->Unit) : View(context) {
     private val thread=WorldLane.worker
     private var loop: java.util.concurrent.ScheduledFuture<*>? = null
-    private val store = if(ownerSyntheticField==null) AtomicFile(File(context.filesDir,slot.basename)) else null
+    private val store = if(ownerSyntheticField==null && !ownerFoldMode) AtomicFile(File(context.filesDir,slot.basename)) else null
+    private var ownerFoldScope:EidolithFoldStore.Scope?=null // WorldLane only.
+    private var ownerFoldAttempted=false
+    @Volatile var ownerFoldStoreReceipt:EidolithFoldStore.Receipt?=null
+        private set
+    @Volatile var ownerFoldOpenReceipt:EidolithFoldStore.Receipt?=null
+        private set
+
+    fun checkpointOwnerFold(done:(EidolithFoldStore.Receipt?)->Unit) {
+        if(!ownerFoldMode) return
+        thread.execute {
+            save()
+            val receipt=ownerFoldStoreReceipt
+            post { done(receipt) }
+        }
+    }
     private val edits = ArrayBlockingQueue<Edit>(24)
     private val campRequests=ArrayBlockingQueue<CampRequest>(4)
     private val stepLease=SwitchbackPreviewLease()
@@ -1424,6 +1521,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             if(!active) return
             val state=if(android.os.Build.VERSION.SDK_INT>=29) runCatching { power?.currentThermalStatus }.getOrNull() else null
             quality=thermals.update(android.os.SystemClock.elapsedRealtime(),state)
+            if(foldPacing!=null && foldVisible())
+                foldPacing.conditions(state,display?.mode?.refreshRate?.times(1000f)?.roundToInt(),width,height)
             postDelayed(this,1000)
         }
     }
@@ -1687,7 +1786,13 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private var seamFace:Dig?=null
     private var seamOre:SeamProspect?=null
     private var seamUntil=0L
-    private var allowSave = ownerSyntheticField==null
+    private var allowSave = ownerSyntheticField==null && !ownerFoldMode
+    private val foldPacing=if(ownerFoldMode) EidolithOwnerRunReport.pacing else null
+    private var foldDraw=EidolithOwnerRunReport.State.NOT_OBSERVED
+    private var lastFoldDraw=EidolithOwnerRunReport.State.NOT_OBSERVED
+    private fun foldVisible() = active && viewportPlaying && !menuGate.open && isShown && hasWindowFocus()
+    fun ownerFoldStatus() = if (foldVisible()) foldDraw else EidolithOwnerRunReport.State.PAUSED
+    fun ownerFoldReport() = foldPacing?.let { EidolithOwnerRunReport.json(lastFoldDraw,it.snapshot()) }
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val form = Path()
     private var spriteAtlas: SpriteAtlas? = null
@@ -1967,12 +2072,20 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             active=true
         }
         frameTimes.reset(); drawTimes.reset(); drawWall.reset(); thermals.interruptSampling()
+        if(foldPacing!=null) {
+            foldPacing.interrupt()
+            EidolithOwnerRunReport.note(EidolithOwnerRunReport.Event.RESUME)
+        }
         post(thermalPoll)
         choreographer.postFrameCallback(frameCallback)
         loop = thread.scheduleWithFixedDelay({ pulse() }, 0, 8, TimeUnit.MILLISECONDS)
         postInvalidateOnAnimation()
     }
     fun pause() {
+        if(foldPacing!=null) {
+            foldPacing.interrupt()
+            EidolithOwnerRunReport.note(EidolithOwnerRunReport.Event.PAUSE)
+        }
         ownerSyntheticField?.revoke()
         clearOwnerEditObservation()
         eidolithFieldChunks?.revoke()
@@ -2006,6 +2119,16 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     }
 
     private fun load():Sandbox? {
+        if(ownerFoldMode) {
+            if(ownerFoldAttempted) return null
+            ownerFoldAttempted=true
+            val result=ownerFoldStore?.openNew()
+            ownerFoldScope=result?.scope
+            ownerFoldOpenReceipt=result?.receipt ?: EidolithFoldStore.Receipt(EidolithFoldStore.State.REFUSED)
+            EidolithOwnerRunReport.open(ownerFoldOpenReceipt)
+            if(result?.world==null) saveNotice="Fold test save unavailable. Existing files kept."
+            return result?.world
+        }
         ownerSyntheticField?.let {
             check(!allowSave && store==null)
             return it.claimWorld()
@@ -2017,6 +2140,17 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         return inspected.world ?: Sandbox.begin(SEED)
     }
     private fun save() {
+        if(ownerFoldMode) {
+            val scope=ownerFoldScope
+            val testWorld=world
+            val receipt=if(scope!=null && testWorld!=null)
+                ownerFoldStore?.save(scope,testWorld,::writeEidolithFoldAtomic) else null
+            ownerFoldStoreReceipt=receipt ?: EidolithFoldStore.Receipt(EidolithFoldStore.State.REFUSED)
+            val verified=receipt?.state==EidolithFoldStore.State.WRITE_VERIFIED
+            EidolithOwnerRunReport.write(ownerFoldStoreReceipt)
+            if(!verified) saveNotice="Fold test save not verified."
+            return
+        }
         val g = world ?: return
         if (!allowSave) return
         val output=store ?: return
@@ -2398,6 +2532,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     MiningRefusalFocus.update(mineFocus,outcome,mineNotice,mineInputGeneration,mineModeRevision,
                         gesture.aimX,gesture.aimY,aimStrength(gesture)) else null
                 if(outcome==MineResult.MINED) {
+                    if(foldPacing!=null) EidolithOwnerRunReport.note(EidolithOwnerRunReport.Event.MINE)
                     observedEdit?.acceptMossEdit(aim.x,aim.y,g.clockTicks,observedStock,g.count(Tile.MOSS),
                         g.tile(aim.x,aim.y)==Tile.AIR)
                     mineReceipt=MiningReceipt.read(was,outcome,g.clockTicks,mineInputGeneration,mineModeRevision)
@@ -2893,6 +3028,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         super.onDetachedFromWindow()
     }
     override fun onSizeChanged(w:Int,h:Int,oldw:Int,oldh:Int) {
+        if(foldPacing!=null && (w!=oldw || h!=oldh)) {
+            foldPacing.interrupt()
+            EidolithOwnerRunReport.note(EidolithOwnerRunReport.Event.VIEWPORT)
+        }
         clearOwnerEditObservation()
         eidolithFieldChunks?.revoke()
         resizeTouchHud(w,h)
@@ -2913,11 +3052,27 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             val delay=quality.tier.redrawDelayMs
             if(delay==0L) postInvalidateOnAnimation() else postInvalidateDelayed(delay)
         }
-        val p = latest ?: run { touchRoom.drawBeforeFrame(c,width,scale); return }
+        if(foldPacing!=null) foldDraw=EidolithOwnerRunReport.State.NOT_OBSERVED
+        val p = latest ?: run { foldPacing?.interrupt(); touchRoom.drawBeforeFrame(c,width,scale); return }
         val timed=drawWall.shouldTime(active && viewportPlaying && !menuGate.open && isShown && hasWindowFocus())
-        val began=if(timed) android.os.SystemClock.elapsedRealtimeNanos() else 0L
+        val observe=foldPacing!=null && foldVisible() && p.wildlifeMenu==menuGate.revision &&
+            p.wildlifeViewport==viewportGate.revision && p.wildlifeLifecycle==wildlifeLifecycle && p.area==area
+        val began=if(timed || observe) android.os.SystemClock.elapsedRealtimeNanos() else 0L
         canvasFrames.submit(c,p)
         if(timed) drawWall.record(began,android.os.SystemClock.elapsedRealtimeNanos())
+        foldPacing?.let { pacing ->
+            if(observe && foldVisible() && p.wildlifeLifecycle==wildlifeLifecycle &&
+                p.wildlifeMenu==menuGate.revision && p.wildlifeViewport==viewportGate.revision && p.area==area) {
+                lastFoldDraw=foldDraw
+                val backend=when(foldDraw) {
+                    EidolithOwnerRunReport.State.NATIVE_TERRAIN -> EidolithPlayablePacing.Backend.NATIVE_TERRAIN_PRESENT
+                    EidolithOwnerRunReport.State.NO_ENDPOINT,EidolithOwnerRunReport.State.NO_NATIVE_DRAW ->
+                        EidolithPlayablePacing.Backend.CANVAS_TERRAIN_ONLY
+                    else -> EidolithPlayablePacing.Backend.UNKNOWN
+                }
+                pacing.completedDraw(began,backend)
+            } else pacing.interrupt()
+        }
     }
     private fun renderWorldFrame(c:Canvas,p:Frame) {
         if(skyBiome!=p.biome || sky==null) {
@@ -2975,8 +3130,12 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val terrainOriginY=my+(p.top-cy).toFloat()*u
         val scene=eidolithFieldChunks
         if(scene==null) {
-            terrainSprites?.draw(c,terrainCells,p.area.cols,p.area.rows,p.left,p.top,
-                terrainOriginX,terrainOriginY,u,visibility=p.visibility)
+            terrainSprites?.let { painter ->
+                painter.draw(c,terrainCells,p.area.cols,p.area.rows,p.left,p.top,
+                    terrainOriginX,terrainOriginY,u,visibility=p.visibility)
+                if(foldPacing!=null && (painter.bitmapDraws>0 || painter.directTileDraws>0))
+                    foldDraw=EidolithOwnerRunReport.State.NO_ENDPOINT
+            }
         } else {
             scene.beginDraw(c.isHardwareAccelerated && active && viewportPlaying && hasWindowFocus() &&
                 isShown && !menuGate.open && p.wildlifeMenu==menuGate.revision &&
@@ -2989,6 +3148,12 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         terrainOriginX,terrainOriginY,u,visibility=p.visibility,ownerTarget=receipt?.targetForNextDraw())
                     val nativeDraw=scene.recordTerrainDraw(painter.visibleGpuChunkDraws,painter.gpuChunkDraws,
                         painter.bitmapDraws,painter.frameCacheHits)
+                    if(foldPacing!=null) foldDraw=when {
+                        nativeDraw -> EidolithOwnerRunReport.State.NATIVE_TERRAIN
+                        painter.visibleGpuChunkDraws>0 -> EidolithOwnerRunReport.State.UNKNOWN
+                        painter.bitmapDraws>0 || painter.directTileDraws>0 -> EidolithOwnerRunReport.State.NO_NATIVE_DRAW
+                        else -> EidolithOwnerRunReport.State.NOT_OBSERVED
+                    }
                     if(nativeDraw) receipt?.acceptNativeFrame(p.clockTicks,p.moss,p.left,p.top,p.area.cols,
                         p.area.rows,p.cells,painter.renderedOwnerTarget)
                 }

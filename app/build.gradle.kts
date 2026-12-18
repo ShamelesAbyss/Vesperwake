@@ -12,6 +12,14 @@ val productionCandidate = providers.gradleProperty("vesperEidolithProductionCand
 val candidateAbi = if (productionCandidate)
     providers.gradleProperty("vesperEidolithCandidateAbi").orElse("arm64-v8a").get() else ""
 require(!productionCandidate || candidateAbi in setOf("arm64-v8a", "x86_64")) { "Unsupported EIDOLITH candidate ABI" }
+// This named toolchain is for the isolated ARM64 debug owner preview only.
+val hostedOwnerCandidateToolchain = providers.gradleProperty("vesperEidolithHostedOwnerToolchain").orNull
+require(hostedOwnerCandidateToolchain == null ||
+    (hostedOwnerCandidateToolchain == "ubuntu2404-ndk27.3-cmake3.31.5" &&
+        productionCandidate && candidateAbi == "arm64-v8a")) {
+    "Hosted toolchain is only supported by the isolated ARM64 EIDOLITH candidate"
+}
+
 require(!fieldExport || fieldTerrain) { "Vulkan-owned Field export requires the isolated Field debug fixture" }
 require(!fieldTerrain || (strataLab && !ahbWitness)) { "Field terrain requires Strata debug and excludes the standalone AHB witness" }
 require(!ahbWitness || strataLab) { "The buffer witness may only be enabled in the isolated Strata debug lab" }
@@ -59,13 +67,17 @@ android {
         sourceSets.getByName("androidTest").java.srcDir("src/eidolithStrataLabTest/java")
     }
     if (enableVulkanProbe || enableWsi || eidolithLab || productionCandidate) {
-        ndkVersion = "27.2.12479018"
+        ndkVersion = if (hostedOwnerCandidateToolchain == null) "27.2.12479018" else "27.3.13750724"
         externalNativeBuild {
-            cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.22.1" }
+            cmake {
+                path = file("src/main/cpp/CMakeLists.txt")
+                version = if (hostedOwnerCandidateToolchain == null) "3.22.1" else "3.31.5"
+            }
         }
     }
     namespace = "com.shamelessabyss.vesperwake"
     compileSdk = 35
+    if (hostedOwnerCandidateToolchain != null) buildToolsVersion = "35.0.0"
     defaultConfig {
         applicationId = when { prismaPreview -> "com.shamelessabyss.vesperwake.preview.prisma"
             genesisPreview -> "com.shamelessabyss.vesperwake.preview.genesis"; else -> "com.shamelessabyss.vesperwake" }
@@ -74,6 +86,9 @@ android {
         manifestPlaceholders["vesperFieldExported"] = false
         minSdk = 26
         targetSdk = 35
+        val foldSource = if (productionCandidate) providers.gradleProperty("vesperEidolithFoldSource").orNull else null
+        require(foldSource == null || foldSource.matches(Regex("[0-9a-f]{40}"))) { "Invalid EIDOLITH source revision" }
+        buildConfigField("String", "EIDOLITH_FOLD_SOURCE", "\"${foldSource ?: ""}\"")
         buildConfigField("boolean", "VULKAN_PROBE", enableVulkanProbe.toString())
         buildConfigField("boolean", "WSI_PREVIEW", enableWsi.toString())
         buildConfigField("boolean", "EIDOLITH_FIELD_TERRAIN", fieldTerrain.toString())

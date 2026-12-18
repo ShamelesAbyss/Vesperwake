@@ -72,6 +72,19 @@ class AwakeningActivity : Activity() {
             }
         }
         setContentView(root)
+        if (EidolithCandidateProvider.active(packageName)) {
+            if (Build.VERSION.SDK_INT >= 29) {
+                startActivity(Intent(this, MainActivity::class.java))
+                finish()
+            } else {
+                root.addView(TextView(this).apply {
+                    text = "EIDOLITH gameplay test requires Android 10 or later."
+                    gravity = Gravity.CENTER
+                    setTextColor(Color.WHITE)
+                }, FrameLayout.LayoutParams(-1, -1))
+            }
+            return
+        }
         val showIntro = state?.getBoolean(KEY_PLAYING) ?: prefs.getBoolean(KEY_AUTOPLAY, true)
         if (showIntro) showOpening(state?.getInt(KEY_POSITION) ?: 0) else showMenu()
     }

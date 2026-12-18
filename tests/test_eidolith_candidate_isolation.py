@@ -30,12 +30,16 @@ class CandidateIsolation(unittest.TestCase):
         self.assertIn('fun active(packageName:String)=false', stock)
         self.assertIn('EidolithFieldChunkBinding?=null', stock)
         field = source("app/src/main/" + PACKAGE_PATH + "MainActivity.kt")
-        self.assertIn('slotDirectory=SlotDirectory(filesDir.toPath())', field)
-        self.assertIn('private val store = if(ownerSyntheticField==null) AtomicFile(File(context.filesDir,slot.basename)) else null', field)
+        self.assertIn('slotDirectory=SlotDirectory(if(ownerFoldMode) EidolithFoldStore.privateRoot(ownerSaveRoot) else ownerSaveRoot)', field)
+        self.assertIn('val ownerSaveRoot=filesDir.toPath()', field)
+        self.assertIn('if(ownerFoldMode) WorldSlot.TWO else {', field)
+        self.assertIn('private val store = if(ownerSyntheticField==null && !ownerFoldMode) AtomicFile(File(context.filesDir,slot.basename)) else null', field)
         self.assertIn('private var allowSave = ownerSyntheticField==null', field)
         load = field.split("private fun load():Sandbox?", 1)[1].split("private fun save()", 1)[0]
         self.assertLess(load.index("return it.claimWorld()"), load.index("requireNotNull(slotDirectory).open(slot)"))
         save = field.split("private fun save()", 1)[1].split("private fun pulse()", 1)[0]
+        self.assertLess(save.index("if(ownerFoldMode)"), save.index("if (!allowSave) return"))
+        self.assertLess(load.index("if(ownerFoldMode)"), load.index("return it.claimWorld()"))
         self.assertLess(save.index("if (!allowSave) return"), save.index("output.startWrite()"))
         self.assertLess(save.index("val output=store ?: return"), save.index("output.startWrite()"))
         restore = field.split("private fun openSaveImport()", 1)[1].split("private fun inspectSaveImport", 1)[0]
