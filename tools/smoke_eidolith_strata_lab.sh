@@ -44,6 +44,9 @@ grep -Fxq 'EIDOLITH_ANDROID_SKYLINE_CANVAS_PASS' evidence/android-rust-strata.tx
 wide_expected='97d46fe01c21bdee7c5952d1b30eae97798f49aed50185201657bd262e7ab530,a21c4de1eae271020f7b3a56738d9412d5c22999930e98208752051b1a65d885'
 grep -Fxq "EIDOLITH_ANDROID_WIDE_VIEWPORT_PASS: 2 draws; 137x73; all RGB pixels; $wide_expected" evidence/android-rust-strata.txt
 
+live_expected='79c3826cf473ab70d75ccb4c4f249c297f541597fa666ddaedcefdc2f22dc5e0,3264d7417399d8cd50722c6d9753f4cbc8a186ad10817a5982b7f910a01a7924'
+grep -Fxq "EIDOLITH_ANDROID_CANVAS_CAPTURE_REPLAY_PASS: 2 draws; 137x73; all RGB pixels; $live_expected" evidence/android-rust-strata.txt
+
 # Separate no-readback matched replay. Keep comparison evidence out of pixel-proof output.
 set +e
 timeout 150s adb -s "$serial" shell am instrument -w -r -e eidolithPacing true \

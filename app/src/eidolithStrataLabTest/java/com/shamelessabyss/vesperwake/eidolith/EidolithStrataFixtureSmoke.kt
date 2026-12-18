@@ -106,6 +106,8 @@ class EidolithStrataFixtureSmoke : Instrumentation() {
             val noReadbackReport = EidolithStrataNoReadback.verify(this, shader)
             enterPhase("wide")
             val wideReport = EidolithWideViewportReplay.verify(this)
+            enterPhase("captured-canvas-replay")
+            val capturedCanvasReport = EidolithWideViewportReplay.verify(this, liveCapture = true)
             enterPhase("canvas")
             runOnMainSync { verifyCaveFossilCanvas(); verifySkylineRidgeCanvas() }
             val transactionNanos = observed.joinToString(",") { it.verificationTransactionNanos.toString() }
@@ -115,7 +117,7 @@ class EidolithStrataFixtureSmoke : Instrumentation() {
                 "\nEIDOLITH_ANDROID_RUST_STRATA_VERIFICATION_TRANSACTION_NS: $transactionNanos\n" +
                 "EIDOLITH_ANDROID_PERSISTENT_SESSION_PASS: 1 open; 5 frames; duplicate open and post-close submit rejected\n" +
                 "EIDOLITH_ANDROID_STRATA_RETIREMENT_PASS: detached held texture; retired once; reopened fresh texture\n" +
-                "$seededReport\n$noReadbackReport\n$wideReport\nEIDOLITH_ANDROID_FOSSIL_CANVAS_PASS\nEIDOLITH_ANDROID_SKYLINE_CANVAS_PASS\n")
+                "$seededReport\n$noReadbackReport\n$wideReport\n$capturedCanvasReport\nEIDOLITH_ANDROID_FOSSIL_CANVAS_PASS\nEIDOLITH_ANDROID_SKYLINE_CANVAS_PASS\n")
             Activity.RESULT_OK
         } catch (failure: Throwable) {
             reply.putString("stream", "\nEIDOLITH_ANDROID_RUST_STRATA_TEXTURE_FAIL: phase=$phase; ${failure.stackTraceToString()}\n")

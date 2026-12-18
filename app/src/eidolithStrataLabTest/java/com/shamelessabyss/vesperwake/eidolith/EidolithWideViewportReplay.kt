@@ -9,13 +9,16 @@ import java.util.concurrent.TimeUnit
 
 /** Connect the host compositor's exact fixture to actual Android Vulkan and TextureView. */
 internal object EidolithWideViewportReplay {
-    fun verify(instrument: Instrumentation): String {
+    fun verify(instrument: Instrumentation, liveCapture: Boolean = false): String {
+        val fixtureName = if (liveCapture) "live" else "case"
+        val marker = if (liveCapture) "EIDOLITH_ANDROID_CANVAS_CAPTURE_REPLAY_PASS"
+            else "EIDOLITH_ANDROID_WIDE_VIEWPORT_PASS"
         val assets = instrument.targetContext.assets
         val shader = assets.bounded("eidolith-wide/viewport.spv", 65536)
         val fixtures = (0..1).map { index ->
             EidolithWideViewportActivity.Fixture(
-                assets.bounded("eidolith-wide/case-$index.words", 68 * 1024),
-                assets.bounded("eidolith-wide/case-$index.rgba", 192 * 128 * 4),
+                assets.bounded("eidolith-wide/$fixtureName-$index.words", 68 * 1024),
+                assets.bounded("eidolith-wide/$fixtureName-$index.rgba", 192 * 128 * 4),
             )
         }
         check(!fixtures[0].expected.contentEquals(fixtures[1].expected))
@@ -35,7 +38,7 @@ internal object EidolithWideViewportReplay {
             check(done.await(60, TimeUnit.SECONDS)) { "Wide Android viewport was not consumed and matched" }
             val hashes = checkNotNull(outcome).getOrThrow()
             check(hashes.size == 2 && hashes[0] != hashes[1])
-            return "EIDOLITH_ANDROID_WIDE_VIEWPORT_PASS: 2 draws; 137x73; all RGB pixels; ${hashes.joinToString(",")}"
+            return "$marker: 2 draws; 137x73; all RGB pixels; ${hashes.joinToString(",")}"
         } finally {
             instrument.runOnMainSync { activity.finish() }
         }
