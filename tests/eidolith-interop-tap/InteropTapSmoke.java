@@ -24,6 +24,7 @@ public final class InteropTapSmoke extends Instrumentation {
     private static final String ACTIVITY =
             "com.shamelessabyss.vesperwake.eidolith.EidolithInteropActivity";
     private String mode;
+    private String lastPhase="Setup";
 
     @Override public void onCreate(Bundle args) {
         super.onCreate(args);
@@ -40,29 +41,41 @@ public final class InteropTapSmoke extends Instrumentation {
             if ("unsupported".equals(mode)) require(Build.VERSION.SDK_INT == 28, "Requires API 28 AVD");
             Intent intent = getTargetContext().getPackageManager().getLaunchIntentForPackage(PKG);
             require(intent != null && ACTIVITY.equals(intent.getComponent().getClassName()), "Wrong launcher");
+            phase("Launching the isolated diagnostic");
             Activity activity = startActivitySync(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            phase("Tapping the first Run action");
             pressLauncherRun(activity);
+            phase("First Run action dispatched");
             if ("unsupported".equals(mode)) {
                 await(n -> starts(n, "1. GPU buffer") && nodeText(n).contains("Not supported"), 15000);
+                phase("API 28 visible unsupported state verified");
                 await(n -> starts(n, "Run checks again") && n.isEnabled(), 20000);
+                phase("API 28 diagnostic complete; beginning Downloads picker");
                 verifyLocalDownloadsExport("completed", null);
             } else {
                 press("Abort checks");
                 await(n -> starts(n, "Run checks again") && n.isEnabled(), 10000);
                 readReport("interrupted");
+                phase("Abort and interrupted clipboard report verified");
 
-                press("Run checks again");
+                // Copy results is at the bottom of the delivered, non-sticky ScrollView.
+                // Return through that same real app scroll surface, without blind taps.
+                pressWithScroll("Run checks again", AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD);
+                phase("Repeat Run action dispatched");
                 await(n -> starts(n, "Abort checks") && n.isEnabled(), 5000);
                 runOnMainSync(activity::recreate);
                 // The destroyed activity must not resume the native run on the new surface.
                 await(n -> starts(n, "Run checks again") && n.isEnabled(), 15000);
                 JSONObject expected = readReport("interrupted");
+                phase("Recreation and interrupted clipboard report verified; beginning Downloads picker");
                 verifyLocalDownloadsExport("interrupted", expected);
             }
             result.putString("stream", "\nEIDOLITH_INTEROP_AVD_SAF_READBACK_PASS\nEIDOLITH_INTEROP_TAP_SMOKE_PASS " + mode
                     + " (emulator UI, not GPU/fold qualification)\n");
             finish(Activity.RESULT_OK, result);
         } catch (Throwable failure) {
+            android.util.Log.e("EidolithTapSmoke", "Stopped during " + lastPhase +
+                " (" + failure.getClass().getSimpleName() + ")");
             result.putString("stream", "\n" + android.util.Log.getStackTraceString(failure));
             finish(Activity.RESULT_CANCELED, result);
         }
@@ -79,13 +92,17 @@ public final class InteropTapSmoke extends Instrumentation {
         require(shellText("test ! -e " + AVD_DOWNLOAD + " && printf absent").equals("absent"),
                 "Expected clean AVD destination, refusing to inspect a prior file");
         pressWithScroll("Export report");
+        phase("Export clicked; awaiting system picker");
         await(this::inPicker, 10000);
+        phase("System DocumentsUI picker visible");
         selectDownloads();
+        phase("Local Downloads destination selected");
         await(n -> inPicker(n) && n.isVisibleToUser() && nodeText(n).equals(TEST_FILE), 10000);
         AccessibilityNodeInfo save = await(n -> inPicker(n) && n.isEnabled() && n.isVisibleToUser() &&
                 ("android:id/button1".equals(n.getViewIdResourceName()) ||
                     "Save".equalsIgnoreCase(nodeText(n))), 10000);
         require(clickSelfOrParent(save), "Cannot select the system Save action");
+        phase("System Save clicked; awaiting app export completion");
         await(n -> PKG.contentEquals(n.getPackageName() == null ? "" : n.getPackageName()) &&
                 nodeText(n).contains("Report exported"), 12000);
         String written = shellText("cat " + AVD_DOWNLOAD);
@@ -196,14 +213,19 @@ public final class InteropTapSmoke extends Instrumentation {
     }
 
     private void pressWithScroll(String label) throws Exception {
+        pressWithScroll(label, AccessibilityNodeInfo.ACTION_SCROLL_FORWARD);
+    }
+
+    private void pressWithScroll(String label, int direction) throws Exception {
         long limit = SystemClock.uptimeMillis() + 8000;
         while (SystemClock.uptimeMillis() < limit) {
             AccessibilityNodeInfo root = getUiAutomation().getRootInActiveWindow();
             AccessibilityNodeInfo item = find(root, n -> nodeText(n).trim().equalsIgnoreCase(label) &&
                     n.isEnabled() && n.isVisibleToUser());
             if (item != null && item.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return;
-            AccessibilityNodeInfo scroll = find(root, AccessibilityNodeInfo::isScrollable);
-            if (scroll != null) scroll.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD);
+            AccessibilityNodeInfo scroll = find(root, n -> n.isScrollable() && n.getPackageName() != null &&
+                PKG.contentEquals(n.getPackageName()));
+            if (scroll != null) scroll.performAction(direction);
             SystemClock.sleep(200);
         }
         throw new AssertionError("Cannot reach " + label);
@@ -244,9 +266,10 @@ public final class InteropTapSmoke extends Instrumentation {
                 long t = SystemClock.uptimeMillis();
                 MotionEvent down = MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, point[0], point[1], 0);
                 MotionEvent up = MotionEvent.obtain(t, t+1, MotionEvent.ACTION_UP, point[0], point[1], 0);
+                phase("Accessibility omitted Run; injecting normal in-bounds tap");
                 try {
-                    sendPointerSync(down);
-                    sendPointerSync(up);
+                    require(getUiAutomation().injectInputEvent(down, false), "Run touch down was rejected");
+                    require(getUiAutomation().injectInputEvent(up, false), "Run touch up was rejected");
                 } finally {
                     down.recycle();
                     up.recycle();
@@ -312,6 +335,15 @@ public final class InteropTapSmoke extends Instrumentation {
             android.accessibilityservice.AccessibilityServiceInfo info) {
         info.flags |= android.accessibilityservice.AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS;
         return info;
+    }
+
+    private void phase(String name) {
+        // Fixed strings only: never logs exported data, device model, account, or destination URI.
+        lastPhase=name;
+        android.util.Log.i("EidolithTapSmoke", name);
+        Bundle progress = new Bundle();
+        progress.putString("stream", "\nEIDOLITH_AVD_PHASE: " + name + "\n");
+        sendStatus(0, progress);
     }
 
     private static void require(boolean condition, String message) {
