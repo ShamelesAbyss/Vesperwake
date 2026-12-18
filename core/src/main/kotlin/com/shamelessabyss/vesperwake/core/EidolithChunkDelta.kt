@@ -42,6 +42,20 @@ class EidolithChunkDelta(
     private val canvasCamouflage=PrismaTerrainBuffer()
     private val scratch=IntArray(N*N)
 
+    /** An edge chunk may intersect the crop only through transparent cells.
+     * Inspect the clipped portion but keep the whole descriptor for reuse. */
+    private fun visibleMaterial(key:Chunk,view:Bounds):Boolean {
+        val left=key.x.toLong()*N
+        val top=key.y.toLong()*N
+        val x0=maxOf(0L,view.left-left).toInt()
+        val x1=minOf(N.toLong(),view.right-left).toInt()
+        val y0=maxOf(0L,view.top-top).toInt()
+        val y1=minOf(N.toLong(),view.bottom-top).toInt()
+        for(y in y0 until y1) for(x in x0 until x1)
+            if(scratch[y*N+x]>=0) return true
+        return false
+    }
+
     fun plan(world:Any,raster:Bounds,onScreen:Bounds,cells:IntArray,ore:ByteArray,visibility:PrismaVisibilityMask,
              resident:Known,pending:Known,budget:Int):Plan {
         require(budget in 0..MAX_UPLOADS_PER_PLAN)
@@ -86,12 +100,14 @@ class EidolithChunkDelta(
             val present=scratch.any { it>=0 }
             // Rank membership depends on coverage and canonical content only, never on
             // asynchronous cache membership, pending completion or the publication budget.
-            val wantsUpload=canSelect && (selected==null || (present && selected.add(key)))
+            val drawable=present && (uploadScope==UploadScope.GUARD_PREFETCH ||
+                visibleArea==N*N || (visibleArea>0 && visibleMaterial(key,onScreen)))
+            val wantsUpload=canSelect && drawable && (selected==null || selected.add(key))
             val residentMatch=present && cached!=null && cached.contentEquals(scratch)
             val pendingMatch=present && waiting!=null && waiting.contentEquals(scratch)
             if(cached!=null && !residentMatch) retire.add(key)
             if(waiting!=null && (!wantsUpload || !pendingMatch || residentMatch)) discard.add(key)
-            if(wantsUpload && present && !residentMatch && !pendingMatch && uploads.size<budget)
+            if(wantsUpload && !residentMatch && !pendingMatch && uploads.size<budget)
                 uploads.add(Upload(key,scratch.copyOf()))
         }
         if(selected!=null) {
