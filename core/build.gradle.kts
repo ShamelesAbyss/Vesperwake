@@ -187,3 +187,15 @@ tasks.register<JavaExec>("checkEidolithRendererPolicy") {
     mainClass.set("com.shamelessabyss.vesperwake.core.EidolithRendererPolicyCheckKt")
 }
 tasks.check { dependsOn("checkEidolithRendererPolicy") }
+
+tasks.register<JavaExec>("checkEidolithViewportAdmission") {
+    dependsOn(tasks.testClasses)
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass.set("com.shamelessabyss.vesperwake.core.EidolithViewportAdmissionCheckKt")
+}
+tasks.register<JavaExec>("checkEidolithViewportWorkerSequence") {
+    dependsOn(tasks.testClasses)
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass.set("com.shamelessabyss.vesperwake.core.EidolithViewportWorkerSequenceCheckKt")
+}
+tasks.check { dependsOn("checkEidolithViewportAdmission", "checkEidolithViewportWorkerSequence") }

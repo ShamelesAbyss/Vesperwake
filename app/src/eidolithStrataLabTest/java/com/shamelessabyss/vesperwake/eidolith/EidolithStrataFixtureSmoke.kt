@@ -9,6 +9,7 @@ import android.view.Surface
 import com.shamelessabyss.vesperwake.core.EidolithViewportWire
 import com.shamelessabyss.vesperwake.core.OreVisibility
 import com.shamelessabyss.vesperwake.core.Tile
+import com.shamelessabyss.vesperwake.verifyCaveFossilCanvas
 import java.nio.ByteBuffer
 import java.security.MessageDigest
 import java.util.concurrent.CountDownLatch
@@ -16,13 +17,24 @@ import java.util.concurrent.TimeUnit
 
 /** Verify hidden/revealed Rust → Vulkan frames and walk a camera crop around a closed loop. */
 class EidolithStrataFixtureSmoke : Instrumentation() {
+    private var pacingRequested = false
     override fun onCreate(arguments: Bundle?) {
         super.onCreate(arguments)
+        pacingRequested = arguments?.getString("eidolithPacing") == "true"
         start()
     }
 
     override fun onStart() {
         val reply = Bundle()
+        if (pacingRequested) {
+            val result = runCatching { EidolithPacingTraceSmoke.capture(this) }
+            reply.putString("stream", result.fold(
+                onSuccess = { "\n$it\n" },
+                onFailure = { "\nEIDOLITH_PACING_CAPTURE_FAIL: ${it.stackTraceToString()}\n" },
+            ))
+            finish(if (result.isSuccess) Activity.RESULT_OK else Activity.RESULT_CANCELED, reply)
+            return
+        }
         var activity: EidolithStrataFixtureActivity? = null
         val code = try {
             val shader = targetContext.assets.open("eidolith_strata.spv").use { stream ->
@@ -78,6 +90,7 @@ class EidolithStrataFixtureSmoke : Instrumentation() {
             }
             val seededReport = EidolithSeededStrataReplay.verify(this, shader)
             val noReadbackReport = EidolithStrataNoReadback.verify(this, shader)
+            runOnMainSync { verifyCaveFossilCanvas() }
             val transactionNanos = observed.joinToString(",") { it.verificationTransactionNanos.toString() }
             reply.putString("stream", "\nEIDOLITH_ANDROID_RUST_STRATA_TEXTURE_PASS: " +
                 "6 full RGBA8 digests; 17 RGB texture probes each; hidden=$hiddenDigest revealed=$revealedDigest\n" +
@@ -85,7 +98,7 @@ class EidolithStrataFixtureSmoke : Instrumentation() {
                 "\nEIDOLITH_ANDROID_RUST_STRATA_VERIFICATION_TRANSACTION_NS: $transactionNanos\n" +
                 "EIDOLITH_ANDROID_PERSISTENT_SESSION_PASS: 1 open; 5 frames; duplicate open and post-close submit rejected\n" +
                 "EIDOLITH_ANDROID_STRATA_RETIREMENT_PASS: detached held texture; retired once; reopened fresh texture\n" +
-                "$seededReport\n$noReadbackReport\n")
+                "$seededReport\n$noReadbackReport\nEIDOLITH_ANDROID_FOSSIL_CANVAS_PASS\n")
             Activity.RESULT_OK
         } catch (failure: Throwable) {
             reply.putString("stream", "\nEIDOLITH_ANDROID_RUST_STRATA_TEXTURE_FAIL: ${failure.stackTraceToString()}\n")
