@@ -38,6 +38,7 @@ grep -Fxq 'EIDOLITH_ANDROID_STRATA_RETIREMENT_PASS: detached held texture; retir
 bash tools/check_eidolith_seeded_android_log.sh "$RUNNER_TEMP/strata-cpu" evidence/android-rust-strata.txt
 grep -Fxq 'EIDOLITH_ANDROID_NO_READBACK_PASS: 5 requested buffers; 5 consumer observations; no FrameTimeline' evidence/android-rust-strata.txt
 grep -Fxq 'EIDOLITH_ANDROID_FOSSIL_CANVAS_PASS' evidence/android-rust-strata.txt
+grep -Fxq 'EIDOLITH_ANDROID_SKYLINE_CANVAS_PASS' evidence/android-rust-strata.txt
 
 wide_expected='97d46fe01c21bdee7c5952d1b30eae97798f49aed50185201657bd262e7ab530,a21c4de1eae271020f7b3a56738d9412d5c22999930e98208752051b1a65d885'
 grep -Fxq "EIDOLITH_ANDROID_WIDE_VIEWPORT_PASS: 2 draws; 137x73; all RGB pixels; $wide_expected" evidence/android-rust-strata.txt
