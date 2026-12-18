@@ -77,6 +77,7 @@ jobs:
           qa_uid=$(id -u)
           qa_gid=$(id -g)
           qa_user=$(id -un)
+          launcher_rc=255
           for tool in crosvm assemble_cvd run_cvd cvd_internal_start; do
             if [[ "$tool" == crosvm ]]; then opt=--help; else opt=--helpxml; fi
             set +e
@@ -87,10 +88,11 @@ jobs:
                 -- setpriv --reuid "$qa_uid" --regid "$qa_gid" --clear-groups --no-new-privs \
                 env -i HOME="$scratch/home" USER="$qa_user" LOGNAME="$qa_user" TMPDIR="$scratch/tmp" \
                 ANDROID_HOST_OUT="$host" ANDROID_PRODUCT_OUT="$scratch/empty-product" \
-                PATH="$host/bin:/usr/bin:/bin" "$host/bin/$tool" "$opt" < /dev/null
+                PATH="$host/bin:/usr/bin:/bin" /bin/bash -c '"$@"; code=$?; exit "$code"' eidolith-help-parent "$host/bin/$tool" "$opt" < /dev/null
             ) >"$scratch/$tool.out" 2>"$scratch/$tool.err"
             rc=$?
             set -e
+            if [[ "$tool" == cvd_internal_start ]]; then launcher_rc=$rc; fi
             printf 'EIDOLITH_AOSP_BOOTSTRAP_LEAF tool=%s rc=%s stdout_bytes=%s stderr_bytes=%s\n' \
               "$tool" "$rc" "$(stat -c %s "$scratch/$tool.out")" "$(stat -c %s "$scratch/$tool.err")"
           done
@@ -124,3 +126,4 @@ jobs:
                 "missing":sorted(wanted-found), "guest_booted":False},sort_keys=True))
           if wanted-found: sys.exit(1)
           PY
+          python3 -B tools/eidolith_aosp_host_help.py parse "$scratch/cvd_internal_start.out" "$scratch/cvd_internal_start.err" "$launcher_rc"
