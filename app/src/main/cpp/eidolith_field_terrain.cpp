@@ -390,3 +390,25 @@ Java_com_shamelessabyss_vesperwake_eidolith_EidolithFieldNativeTerrain_nativeQua
     quarantine(s);
     return Quarantined;
 }
+
+#if defined(VESPER_EIDOLITH_FIELD_EXPORT_TRACE)
+// Not part of the game ABI; invoked only by the hosted instrumentation test.
+extern "C" JNIEXPORT jint JNICALL
+Java_com_shamelessabyss_vesperwake_eidolith_EidolithFieldNativeTerrain_nativeTimedSubmit(
+        JNIEnv* env, jclass, jlong token, jobject bank, jintArray descriptors, jlongArray durations) {
+    namespace timer = eidolith::field_submit_timing;
+    constexpr auto count = timer::count;
+    if (!durations || env->GetArrayLength(durations) != count || timer::active) return Invalid;
+    timer::Tape tape{};
+    timer::active = &tape;
+    const auto result = Java_com_shamelessabyss_vesperwake_eidolith_EidolithFieldNativeTerrain_nativeSubmit(
+        env, nullptr, token, bank, descriptors);
+    timer::active = nullptr;
+    if (result == Ready && tape.valid && tape.seen == (1u << count) - 1) {
+        std::array<jlong, count> out{};
+        for (unsigned i = 0; i < count; ++i) out[i] = tape.samples[i];
+        env->SetLongArrayRegion(durations, 0, count, out.data());
+    }
+    return result;
+}
+#endif

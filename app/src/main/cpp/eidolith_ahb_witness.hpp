@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
+#include "eidolith_field_submit_timing.hpp"
 #ifndef VK_USE_PLATFORM_ANDROID_KHR
 #define VK_USE_PLATFORM_ANDROID_KHR 1
 #endif
@@ -129,7 +130,7 @@ private:
             c_.family >= VK_QUEUE_FAMILY_FOREIGN_EXT || !c_.vulkan11 ||
             !c_.androidHardwareBufferEnabled || !c_.foreignQueueEnabled) return reject("export_context");
         attempted_=true;
-        const auto output=field_export::allocate(c_.device,c_.physical,image_,memory_);
+        const auto output=EID_SUBMIT_TIMING(destination, field_export::allocate(c_.device,c_.physical,image_,memory_));
         if (output.status==VK_ERROR_DEVICE_LOST) { lostDevice_=true; return Result::deviceLost; }
         if (output.status==VK_ERROR_FORMAT_NOT_SUPPORTED) return reject("export_format_or_memory_type");
         if (output.status!=VK_SUCCESS) return Result::deviceError;
@@ -258,7 +259,7 @@ private:
     Result submitRecorded() noexcept {
         VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};
         submit.commandBufferCount = 1; submit.pCommandBuffers = &command_;
-        const auto queued = vkQueueSubmit(c_.queue, 1, &submit, fence_);
+        const auto queued = EID_SUBMIT_TIMING(submit, vkQueueSubmit(c_.queue, 1, &submit, fence_));
         if (queued == VK_ERROR_DEVICE_LOST) { lostDevice_ = true; return Result::deviceLost; }
         if (queued != VK_SUCCESS) return Result::submissionFailed;
         submitted_ = true;
@@ -398,16 +399,20 @@ private:
                           VkImageUsageFlags destinationUsage, atlas::RetainedVulkanAtlas* retained,
                           atlas::Epoch epoch,bool acquiredFromForeign=true) noexcept {
         using namespace chunk_copy;
-        std::uint32_t queueCount = 0;
-        vkGetPhysicalDeviceQueueFamilyProperties(c_.physical, &queueCount, nullptr);
-        std::array<VkQueueFamilyProperties, 64> queueFamilies{};
-        if (!queueCount || queueCount > queueFamilies.size() || c_.family >= queueCount) return reject("terrain_queue_family");
-        vkGetPhysicalDeviceQueueFamilyProperties(c_.physical, &queueCount, queueFamilies.data());
-        const auto granularity = queueFamilies[c_.family].minImageTransferGranularity;
-        if (!granularity.width || !granularity.height || granularity.depth != 1 ||
-            tile % granularity.width || tile % granularity.height) return reject("terrain_transfer_granularity");
+        const auto queueOk = EID_SUBMIT_TIMING(terrainQueue, [&]() noexcept {
+            std::uint32_t queueCount = 0;
+            vkGetPhysicalDeviceQueueFamilyProperties(c_.physical, &queueCount, nullptr);
+            std::array<VkQueueFamilyProperties, 64> queueFamilies{};
+            if (!queueCount || queueCount > queueFamilies.size() || c_.family >= queueCount) return 0;
+            vkGetPhysicalDeviceQueueFamilyProperties(c_.physical, &queueCount, queueFamilies.data());
+            const auto granularity = queueFamilies[c_.family].minImageTransferGranularity;
+            if (!granularity.width || !granularity.height || granularity.depth != 1 ||
+                tile % granularity.width || tile % granularity.height) return 1;
+            return 2;
+        }());
+        if (queueOk != 2) return reject(queueOk == 0 ? "terrain_queue_family" : "terrain_transfer_granularity");
         if (retained) {
-            const auto prep = retained->begin(epoch, terrain, retainedTicket_);
+            const auto prep = EID_SUBMIT_TIMING(atlas, retained->begin(epoch, terrain, retainedTicket_));
             switch (prep) {
                 case atlas::Preparation::refused: return Result::atlasLeaseRefused;
                 case atlas::Preparation::unsupported: return reject("retained_atlas_unsupported");
@@ -416,12 +421,12 @@ private:
                 case atlas::Preparation::ready: break;
             }
             retained_ = retained;
-            const auto commands = setupCommandsResult();
+            const auto commands = EID_SUBMIT_TIMING(commands, setupCommandsResult());
             if (commands == VK_ERROR_DEVICE_LOST) return Result::deviceLost;
             if (commands != VK_SUCCESS) return Result::allocationFailed;
             const auto source = retained->description();
-            return recordTerrain(ids, source, destinationUsage,
-                [&] { return retained->recordSource(command_, retainedTicket_); },acquiredFromForeign);
+            return EID_SUBMIT_TIMING(recording, recordTerrain(ids, source, destinationUsage,
+                [&] { return retained->recordSource(command_, retainedTicket_); },acquiredFromForeign));
         }
         VkImageFormatProperties props{};
         const auto proof = vkGetPhysicalDeviceImageFormatProperties(c_.physical, format, VK_IMAGE_TYPE_2D,

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 import unittest
-from eidolith_live_export_trace import analyze
+from eidolith_live_export_trace import analyze, CPU
 
 
 class FieldTraceTests(unittest.TestCase):
@@ -38,6 +38,19 @@ class FieldTraceTests(unittest.TestCase):
         x=self.evidence();x["samples"][1]["before_submit_ns"]=10
         with self.assertRaises(ValueError): analyze(x)
         x=self.evidence();x["samples"][1]["seq"]=0
+        with self.assertRaises(ValueError): analyze(x)
+
+    def test_native_wall_is_separate_and_absent_on_older_receipts(self):
+        self.assertNotIn("submit_host_cpu_wall_ns", analyze(self.evidence()))
+        x=self.evidence()
+        for row in x["samples"]: row["submit_cpu_ns"]=dict.fromkeys(CPU,1)
+        result=analyze(x)
+        self.assertEqual(result["submit_host_cpu_wall_ns"]["cold"]["unattributed"]["p50_ns"],4)
+        self.assertEqual(result["submit_host_cpu_wall_ns"]["warm"]["queue_submit"]["samples"],32)
+        self.assertEqual(result["window_fps"],"unmeasured")
+        x["samples"][1]["submit_cpu_ns"]["queue_submit"]=10
+        with self.assertRaises(ValueError): analyze(x)
+        del x["samples"][1]["submit_cpu_ns"]
         with self.assertRaises(ValueError): analyze(x)
 
     def test_short_trace_is_not_a_performance_gate(self):

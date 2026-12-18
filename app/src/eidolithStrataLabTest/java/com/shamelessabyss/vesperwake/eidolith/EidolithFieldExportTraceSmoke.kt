@@ -22,6 +22,7 @@ internal object EidolithFieldExportTraceSmoke {
     private const val PER_JOB_MS = 480L
     private const val JOB_BUDGET_MS = 10_000L
     private const val DRAIN_MS = 480L
+    private val submitStages = listOf("destination", "terrain_queue", "atlas", "commands", "recording", "queue_submit")
     data class Outcome(val payload: JSONObject,val qualified:Boolean)
 
     fun verify(test:Instrumentation):Outcome {
@@ -72,8 +73,9 @@ internal object EidolithFieldExportTraceSmoke {
             jobs@ for(index in 0 until COUNT) {
                 if(Thread.currentThread().isInterrupted) { rows.put(row(index,"cancelled")); break }
                 if(SystemClock.elapsedRealtime()>=overallDeadline) { rows.put(row(index,"timeout")); break }
+                val timings = LongArray(submitStages.size) { -1L }
                 val before=SystemClock.elapsedRealtimeNanos()
-                val submitted=b.nativeSubmit(token,if(index==0) bank else null,descriptors)
+                val submitted=b.nativeTimedSubmit(token,if(index==0) bank else null,descriptors,timings)
                 val returned=SystemClock.elapsedRealtimeNanos()
                 if(submitted!=b.QUEUED_OR_READY) {
                     rows.put(row(index,status(submitted)))
@@ -100,7 +102,12 @@ internal object EidolithFieldExportTraceSmoke {
                 if(handle==null) { rows.put(row(index,"driver_error")); break }
                 handle.close() // this fixture does not exercise Android window wrapping/draw
                 if(taken/1_000_000>=deadline) { rows.put(row(index,"timeout")); break }
-                rows.put(row(index,"ready").put("before_submit_ns",before).put("submit_return_ns",returned)
+                if (timings.any { it < 0 } || timings.sum() > returned - before) {
+                    rows.put(row(index,"driver_error")); break
+                }
+                val cpuStages = JSONObject()
+                for (i in submitStages.indices) cpuStages.put(submitStages[i], timings[i])
+                rows.put(row(index,"ready").put("submit_cpu_ns",cpuStages).put("before_submit_ns",before).put("submit_return_ns",returned)
                     .put("fence_seen_ns",observed).put("take_return_ns",taken))
             }
         } finally {

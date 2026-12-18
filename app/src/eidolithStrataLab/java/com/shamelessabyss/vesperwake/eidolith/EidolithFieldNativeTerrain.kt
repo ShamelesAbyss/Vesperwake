@@ -37,6 +37,8 @@ internal object EidolithFieldNativeTerrain {
     }
 
     @JvmStatic external fun nativeOpen(artEpoch:Long,surfaceEpoch:Long):Long
+    // Hosted export trace only; no native symbol in other builds.
+    @JvmStatic external fun nativeTimedSubmit(token: Long, bank: ByteBuffer?, descriptors: IntArray, timings: LongArray): Int
     @JvmStatic external fun nativeSubmit(token:Long,bank:ByteBuffer?,descriptors:IntArray):Int
     @JvmStatic external fun nativePoll(token:Long):Int
     @JvmStatic external fun nativeTake(token:Long):HardwareBuffer?
