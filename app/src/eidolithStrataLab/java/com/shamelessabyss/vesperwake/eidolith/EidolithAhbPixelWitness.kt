@@ -9,7 +9,7 @@ import android.os.Build
 
 /** Android instrumentation only. The supplied published buffer remains caller-owned. */
 internal fun qualifyAhbPixelWitness(buffer: HardwareBuffer): Int {
-    check(Build.VERSION.SDK_INT >= 29)
+    if (Build.VERSION.SDK_INT < 29) error("Hardware bitmap witness requires Android 10")
     val width = buffer.width
     val height = buffer.height
     check(width in 2..256 && height in 2..256 && buffer.layers == 1)

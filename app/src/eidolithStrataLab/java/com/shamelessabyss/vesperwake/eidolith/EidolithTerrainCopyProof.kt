@@ -4,6 +4,7 @@ package com.shamelessabyss.vesperwake.eidolith
 import android.graphics.Bitmap
 import android.graphics.ColorSpace
 import android.hardware.HardwareBuffer
+import android.os.Build
 import com.shamelessabyss.vesperwake.EidolithTerrainTileBank
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -20,6 +21,7 @@ internal fun terrainCopyWitnessDescriptors() = IntArray(64) { slot ->
 
 /** Readback exists only in the disposable Android qualification package. */
 internal fun qualifyTerrainCopyWitness(buffer: HardwareBuffer, canonical: ByteBuffer, ids: IntArray): Int {
+    if (Build.VERSION.SDK_INT < 29) error("Terrain hardware bitmap witness requires Android 10")
     val tile = EidolithTerrainTileBank.TILE
     val side = tile * 8
     val rowBytes = side * 4
