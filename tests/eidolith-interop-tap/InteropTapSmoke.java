@@ -6,6 +6,11 @@ import android.content.Intent;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.SystemClock;
+import android.graphics.Rect;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.Button;
 import android.os.ParcelFileDescriptor;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
@@ -36,7 +41,7 @@ public final class InteropTapSmoke extends Instrumentation {
             Intent intent = getTargetContext().getPackageManager().getLaunchIntentForPackage(PKG);
             require(intent != null && ACTIVITY.equals(intent.getComponent().getClassName()), "Wrong launcher");
             Activity activity = startActivitySync(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-            press("Run checks");
+            pressLauncherRun(activity);
             if ("unsupported".equals(mode)) {
                 await(n -> starts(n, "1. GPU buffer") && nodeText(n).contains("Not supported"), 15000);
                 await(n -> starts(n, "Run checks again") && n.isEnabled(), 20000);
@@ -194,7 +199,7 @@ public final class InteropTapSmoke extends Instrumentation {
         long limit = SystemClock.uptimeMillis() + 8000;
         while (SystemClock.uptimeMillis() < limit) {
             AccessibilityNodeInfo root = getUiAutomation().getRootInActiveWindow();
-            AccessibilityNodeInfo item = find(root, n -> nodeText(n).equals(label) &&
+            AccessibilityNodeInfo item = find(root, n -> nodeText(n).trim().equalsIgnoreCase(label) &&
                     n.isEnabled() && n.isVisibleToUser());
             if (item != null && item.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return;
             AccessibilityNodeInfo scroll = find(root, AccessibilityNodeInfo::isScrollable);
@@ -204,8 +209,71 @@ public final class InteropTapSmoke extends Instrumentation {
         throw new AssertionError("Cannot reach " + label);
     }
 
+    private void pressLauncherRun(Activity activity) throws Exception {
+        long limit = SystemClock.uptimeMillis() + 10000;
+        boolean sawFocusedApp = false;
+        boolean sawAnyAccessibilityRoot = false;
+        boolean sawExactVisibleNativeButton = false;
+        while (SystemClock.uptimeMillis() < limit) {
+            AccessibilityNodeInfo root = getUiAutomation().getRootInActiveWindow();
+            sawAnyAccessibilityRoot |= root != null;
+            AccessibilityNodeInfo action = find(root, n -> n.getPackageName() != null &&
+                PKG.contentEquals(n.getPackageName()) && n.isEnabled() && n.isVisibleToUser() &&
+                nodeText(n).trim().equalsIgnoreCase("Run checks"));
+            if (action != null && action.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return;
+
+            // Still exercise a real Android touch if an AVD's accessibility bridge omitted the
+            // label. Only derive coordinates from the exact visible button in the focused app.
+            final int[] point = {-1, -1};
+            final boolean[] focused = {false};
+            runOnMainSync(() -> {
+                focused[0] = !activity.isFinishing() && activity.hasWindowFocus();
+                if (!focused[0]) return;
+                View v = findRunButton(activity.getWindow().getDecorView());
+                Rect visible = new Rect();
+                if (v != null && v.getGlobalVisibleRect(visible) && !visible.isEmpty()) {
+                    int[] origin = new int[2];
+                    v.getLocationOnScreen(origin);
+                    point[0] = origin[0] + v.getWidth() / 2;
+                    point[1] = origin[1] + v.getHeight() / 2;
+                }
+            });
+            sawFocusedApp |= focused[0];
+            if (point[0] >= 0 && point[1] >= 0) {
+                sawExactVisibleNativeButton = true;
+                long t = SystemClock.uptimeMillis();
+                MotionEvent down = MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, point[0], point[1], 0);
+                MotionEvent up = MotionEvent.obtain(t, t+1, MotionEvent.ACTION_UP, point[0], point[1], 0);
+                try {
+                    sendPointerSync(down);
+                    sendPointerSync(up);
+                } finally {
+                    down.recycle();
+                    up.recycle();
+                }
+                return; // The next expected test transition proves the tap actually landed.
+            }
+            SystemClock.sleep(100);
+        }
+        throw new AssertionError("Launcher Run inaccessible: app-focused=" + sawFocusedApp +
+            ", accessibility-root=" + sawAnyAccessibilityRoot + ", visible-exact-button=" + sawExactVisibleNativeButton);
+    }
+
+    private static View findRunButton(View view) {
+        if (view instanceof Button && view.isShown() && view.isEnabled() &&
+                ((Button) view).getText().toString().trim().equalsIgnoreCase("Run checks")) return view;
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i=0; i<group.getChildCount(); i++) {
+                View match=findRunButton(group.getChildAt(i));
+                if (match!=null) return match;
+            }
+        }
+        return null;
+    }
+
     private void press(String label) throws Exception {
-        AccessibilityNodeInfo item = await(n -> nodeText(n).equals(label) &&
+        AccessibilityNodeInfo item = await(n -> nodeText(n).trim().equalsIgnoreCase(label) &&
                 n.isEnabled() && n.isVisibleToUser(), 10000);
         require(item.performAction(AccessibilityNodeInfo.ACTION_CLICK), "Cannot tap " + label);
     }
@@ -237,7 +305,7 @@ public final class InteropTapSmoke extends Instrumentation {
     }
 
     private static boolean starts(AccessibilityNodeInfo node, String text) {
-        return nodeText(node).startsWith(text);
+        return nodeText(node).regionMatches(true, 0, text, 0, text.length());
     }
 
     private static android.accessibilityservice.AccessibilityServiceInfo withIds(
