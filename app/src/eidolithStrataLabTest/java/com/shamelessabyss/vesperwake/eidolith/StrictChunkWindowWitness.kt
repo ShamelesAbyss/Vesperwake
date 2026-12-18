@@ -98,8 +98,15 @@ internal object StrictChunkWindowWitness {
         fun committedSubject():Receipt?
     }
 
+    enum class Phase {
+        SELECTOR, DEVICE_BUILD, INSTALLED_HASH, FIXTURE_SAVE, ATLAS_REFERENCE, FIXTURE_LAUNCH, FIELD_VIEW,
+        BEFORE_CANVAS_PIXELCOPY, EXPORT_PIXELCOPY, AFTER_CANVAS_PIXELCOPY, SAME_SUBJECT, CANVAS_BOOKENDS,
+        EXPORT_ARGB_MISMATCH, AIR_SOLID_REFERENCE, VISIBLE_NATIVE_GATE, WARM_FALLBACK_GATE
+    }
+
     data class Copy(val draw:Receipt,val argb:IntArray)
-    fun verifyCopies(before:Copy,native:Copy,after:Copy) {
+    fun verifyCopies(before:Copy,native:Copy,after:Copy,phase:((Phase)->Unit)?=null) {
+        phase?.invoke(Phase.SAME_SUBJECT)
         check(before.draw.route==Route.WARM_CANVAS && native.draw.route==Route.OFFSCREEN_EXPORT &&
             native.draw.exportCompleted && after.draw.route==Route.WARM_CANVAS)
         check(before.draw.drawOrdinal<native.draw.drawOrdinal && native.draw.drawOrdinal<after.draw.drawOrdinal)
@@ -110,18 +117,24 @@ internal object StrictChunkWindowWitness {
         val count=crop.width().toLong()*crop.height()
         check(count in 1..262144 && before.argb.size.toLong()==count &&
             native.argb.size==before.argb.size && after.argb.size==before.argb.size)
+        phase?.invoke(Phase.CANVAS_BOOKENDS)
         check(before.argb.contentEquals(after.argb)) { "Warm Canvas bookends differ; render scene drifted" }
+        phase?.invoke(Phase.EXPORT_ARGB_MISMATCH)
         check(before.argb.contentEquals(native.argb)) { "Offscreen export differs from exact composed Canvas Window pixels" }
+        phase?.invoke(Phase.AIR_SOLID_REFERENCE)
         check(before.draw.hasSampledAirAndSolid(before.argb)) { "No distinct AIR and solid interior Window evidence" }
     }
 
     /** Disposable QEMU test caller validates its own exact ABI/package/revision before constructing the adapter. */
-    fun qualify(test:Instrumentation,window:Window,field:View,adapter:Adapter):String {
+    fun qualify(test:Instrumentation,window:Window,field:View,adapter:Adapter,phase:((Phase)->Unit)?=null):String {
         check(Build.VERSION.SDK_INT>=29)
+        phase?.invoke(Phase.BEFORE_CANVAS_PIXELCOPY)
         val before=capture(test,window,field,adapter,Route.WARM_CANVAS)
+        phase?.invoke(Phase.EXPORT_PIXELCOPY)
         val native=capture(test,window,field,adapter,Route.OFFSCREEN_EXPORT)
+        phase?.invoke(Phase.AFTER_CANVAS_PIXELCOPY)
         val after=capture(test,window,field,adapter,Route.WARM_CANVAS)
-        verifyCopies(before,native,after)
+        verifyCopies(before,native,after,phase)
         return "EIDOLITH_FIELD_OFFSCREEN_EXPORT_WINDOW_PARITY_PASS pixels=${before.argb.size} scope=single-live-chunk-hosted-not-panel"
     }
 

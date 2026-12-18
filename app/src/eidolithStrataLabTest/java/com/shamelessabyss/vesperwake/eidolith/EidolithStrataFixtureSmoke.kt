@@ -51,11 +51,12 @@ class EidolithStrataFixtureSmoke : Instrumentation() {
 
     override fun onStart() {
         val reply = Bundle()
+        var windowPhase=StrictChunkWindowWitness.Phase.SELECTOR
         if((fieldWindowExportRequested &&
                 (!fieldNativeTerrainRequested || fieldFallbackRequested || physicalFieldRequested ||
                  fieldWindowExportApkSha256?.matches(Regex("[0-9a-f]{64}"))!=true)) ||
            (!fieldWindowExportRequested && fieldWindowExportApkSha256!=null)) {
-            reply.putString("stream","\nEIDOLITH_FIELD_EXPORT_WINDOW_FAIL: explicit isolated QEMU native mode and expected APK SHA-256 required\n")
+            reply.putString("stream","\nEIDOLITH_FIELD_WINDOW_DIAGNOSTIC: SELECTOR\n")
             finish(Activity.RESULT_CANCELED,reply)
             return
         }
@@ -73,13 +74,16 @@ class EidolithStrataFixtureSmoke : Instrumentation() {
                 when {
                     fieldFallbackRequested -> EidolithFieldFallbackSmoke.verify(this)
                     fieldNativeTerrainRequested -> EidolithFieldNativeTerrainSmoke.verify(this,physicalFieldRequested,
-                        fieldWindowExportApkSha256.takeIf { fieldWindowExportRequested })
+                        fieldWindowExportApkSha256.takeIf { fieldWindowExportRequested },
+                        ({ next:StrictChunkWindowWitness.Phase -> windowPhase=next }).takeIf { fieldWindowExportRequested })
                     else -> EidolithFieldChunkBindingSmoke.verify(this)
                 }
             }
             reply.putString("stream",result.fold(
                 onSuccess={ "\n$it\n" },
-                onFailure={ "\nEIDOLITH_ISOLATED_FIELD_TERRAIN_FAIL: ${it.stackTraceToString()}\n" },
+                onFailure={ if(fieldWindowExportRequested)
+                    "\nEIDOLITH_FIELD_WINDOW_DIAGNOSTIC: ${windowPhase.name}\n"
+                    else "\nEIDOLITH_ISOLATED_FIELD_TERRAIN_FAIL: ${it.stackTraceToString()}\n" },
             ))
             finish(if(result.isSuccess) Activity.RESULT_OK else Activity.RESULT_CANCELED,reply)
             return

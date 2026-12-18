@@ -39,8 +39,12 @@ set -e
 if [[ ${statuses[0]} != 0 || ${statuses[1]} != 0 ||
       $(grep -Ec '^INSTRUMENTATION_CODE:' "$tmp" || true) != 1 ]] ||
    ! grep -Fxq 'INSTRUMENTATION_CODE: -1' "$tmp"; then
-    awk 'n<5 && /^INSTRUMENTATION_STATUS: (Error|shortMsg)=/ {print "instrumentation diagnostic present"; ++n}' "$tmp" >&2
-    printf 'scope=disposable-QEMU\nstatus=FAILED\ninstrument_exit=%s\n' "${statuses[0]}" | tee "$proof"
+    diagnostic='^EIDOLITH_FIELD_WINDOW_DIAGNOSTIC: (SELECTOR|DEVICE_BUILD|INSTALLED_HASH|FIXTURE_SAVE|ATLAS_REFERENCE|FIXTURE_LAUNCH|FIELD_VIEW|BEFORE_CANVAS_PIXELCOPY|EXPORT_PIXELCOPY|AFTER_CANVAS_PIXELCOPY|SAME_SUBJECT|CANVAS_BOOKENDS|EXPORT_ARGB_MISMATCH|AIR_SOLID_REFERENCE|VISIBLE_NATIVE_GATE|WARM_FALLBACK_GATE)$'
+    phase=UNCLASSIFIED_PROTOCOL
+    if [[ $(grep -Ec "$diagnostic" "$tmp" || true) == 1 ]]; then
+        phase=$(grep -Ex "$diagnostic" "$tmp" | cut -d' ' -f2)
+    fi
+    printf 'scope=disposable-QEMU\nstatus=FAILED\ninstrument_exit=%s\nphase=%s\n' "${statuses[0]}" "$phase" | tee "$proof"
     exit 1
 fi
 marker='^EIDOLITH_FIELD_OFFSCREEN_EXPORT_WINDOW_PARITY_PASS pixels=[1-9][0-9]* scope=single-live-chunk-hosted-not-panel$'

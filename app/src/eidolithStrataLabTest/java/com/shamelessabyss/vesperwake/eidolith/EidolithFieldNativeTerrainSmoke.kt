@@ -37,7 +37,8 @@ import java.util.concurrent.atomic.AtomicReference
 
 /** Actual MainActivity and visible terrain draw on the separately packaged, explicitly authorized instrumentation backend. */
 internal object EidolithFieldNativeTerrainSmoke {
-    fun verify(test:Instrumentation,ownerPhysicalFold:Boolean=false,windowExportApkSha256:String?=null):String {
+    fun verify(test:Instrumentation,ownerPhysicalFold:Boolean=false,windowExportApkSha256:String?=null, phase:((StrictChunkWindowWitness.Phase)->Unit)?=null):String {
+        phase?.invoke(StrictChunkWindowWitness.Phase.DEVICE_BUILD)
         val ctx=test.targetContext
         check(EidolithFieldChunkFixture.nativeFixture(ctx.packageName))
         fun property(name:String)=ParcelFileDescriptor.AutoCloseInputStream(test.uiAutomation.executeShellCommand("getprop $name"))
@@ -55,7 +56,8 @@ internal object EidolithFieldNativeTerrainSmoke {
                 BuildConfig.DEBUG && BuildConfig.EIDOLITH_FIELD_EXPORT && BuildConfig.EIDOLITH_FIELD_TERRAIN)
             check(ctx.applicationInfo.splitSourceDirs.isNullOrEmpty() &&
                 windowExportApkSha256.matches(Regex("[0-9a-f]{64}")))
-            val digest=MessageDigest.getInstance("SHA-256")
+            phase?.invoke(StrictChunkWindowWitness.Phase.INSTALLED_HASH)
+        val digest=MessageDigest.getInstance("SHA-256")
             java.io.File(ctx.applicationInfo.sourceDir).inputStream().buffered().use {
                 val buf=ByteArray(64*1024)
                 while(true) {
@@ -68,15 +70,16 @@ internal object EidolithFieldNativeTerrainSmoke {
                 "Unpinned installed offscreen export APK"
             }
         }
+        phase?.invoke(StrictChunkWindowWitness.Phase.FIXTURE_SAVE)
         test.sendStatus(1,Bundle().apply {
             putString("stage",if(qemu) "eidolith-field-disposable-qemu" else "eidolith-field-owner-physical-fold")
         })
         val trace=if(qemu) StrictTimeline() else null
-        try { return verifyLive(test,ctx,trace,windowExportApkSha256!=null) }
+        try { return verifyLive(test,ctx,trace,windowExportApkSha256!=null,phase) }
         finally { trace?.close() }
     }
 
-    private fun verifyLive(test:Instrumentation,ctx:Context,trace:StrictTimeline?,windowExport:Boolean):String {
+    private fun verifyLive(test:Instrumentation,ctx:Context,trace:StrictTimeline?,windowExport:Boolean,phase:((StrictChunkWindowWitness.Phase)->Unit)?):String {
         trace?.mark("private-fixture-save")
         val prefs=ctx.getSharedPreferences("vesper_worlds_v1",Context.MODE_PRIVATE)
         check(!prefs.contains("active") && checkNotNull(ctx.filesDir.list()).none { file ->
@@ -90,6 +93,7 @@ internal object EidolithFieldNativeTerrainSmoke {
         trace?.mark("create-native-endpoint")
         val native=EidolithFieldNativeEndpoint(ctx,artEpoch=1)
         // Known fixture WorldLane seed gate and scope retirement protect the one test world.
+        phase?.invoke(StrictChunkWindowWitness.Phase.ATLAS_REFERENCE)
         val parity=if(windowExport) LabChunkWindowReceiptAdapter(LabChunkWindowReceiptAdapter.LabAdmission(
             liveFixtureWorld=seed,hardwareSurface=Any(),
             packedAtlasSha256=LabChunkWindowReceiptAdapter.hashCanonicalBank(EidolithTerrainTileBank.prepare(ctx.assets).pixels()),
@@ -151,6 +155,7 @@ internal object EidolithFieldNativeTerrainSmoke {
         var activity:MainActivity?=null
         var installed=false
         try {
+            phase?.invoke(StrictChunkWindowWitness.Phase.FIXTURE_LAUNCH)
             trace?.mark("install-fixture-on-main")
             onOwner(test) {
                 EidolithFieldChunkFixture.install(ctx.packageName) { wrapper }
@@ -162,6 +167,7 @@ internal object EidolithFieldNativeTerrainSmoke {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)) as MainActivity
             activity=live
             val windowParity=if(parity!=null) {
+                phase?.invoke(StrictChunkWindowWitness.Phase.FIELD_VIEW)
                 trace?.mark("explicit-offscreen-export-window-pixelcopy")
                 val field=onOwner(test) {
                     fun descend(v:View):View? {
@@ -171,13 +177,15 @@ internal object EidolithFieldNativeTerrainSmoke {
                     }
                     checkNotNull(descend(live.window.decorView)) { "Live Field View absent" }
                 }
-                StrictChunkWindowWitness.qualify(test,live.window,field,parity)
+                StrictChunkWindowWitness.qualify(test,live.window,field,parity,phase)
             } else null
+            phase?.invoke(StrictChunkWindowWitness.Phase.VISIBLE_NATIVE_GATE)
             trace?.mark("await-visible-native-draw")
             check(gpuCompleted.await(18,TimeUnit.SECONDS)) {
                 "No current immutable native chunk was drawn in the visible Field clip; nativeStatus=${native.lastNativeStatus}"
             }
             check(visibleGpuDraws.get()>0)
+            phase?.invoke(StrictChunkWindowWitness.Phase.WARM_FALLBACK_GATE)
             trace?.mark("withdraw-on-main")
             onOwner(test) {
                 check(!live.isDestroyed && !live.isFinishing && live.hasWindowFocus())
