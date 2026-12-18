@@ -1,0 +1,5 @@
+.github/edtp-origin-zero-combined.paths
+.github/edtp-origin-zero-combined.sha256
+.github/workflows/eidolith-origin-zero-combined-qa.yml
+tests/eidolith_origin_zero_vulkan_owned.cpp
+tools/eidolith_origin_zero_vulkan_bridge.py
