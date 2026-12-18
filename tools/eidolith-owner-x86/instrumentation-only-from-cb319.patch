@@ -1,9 +1,9 @@
 diff --git a/app/src/eidolithStrataLabTest/java/com/shamelessabyss/vesperwake/eidolith/EidolithOwnerFieldHostedSmoke.kt b/app/src/eidolithStrataLabTest/java/com/shamelessabyss/vesperwake/eidolith/EidolithOwnerFieldHostedSmoke.kt
 new file mode 100644
-index 0000000..d4127dd
+index 0000000..0436653
 --- /dev/null
 +++ b/app/src/eidolithStrataLabTest/java/com/shamelessabyss/vesperwake/eidolith/EidolithOwnerFieldHostedSmoke.kt
-@@ -0,0 +1,230 @@
+@@ -0,0 +1,231 @@
 +// SPDX-License-Identifier: Apache-2.0
 +package com.shamelessabyss.vesperwake.eidolith
 +
@@ -84,7 +84,8 @@ index 0000000..d4127dd
 +            check(intent.action==Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_LAUNCHER) &&
 +                intent.component?.className=="com.shamelessabyss.vesperwake.AwakeningActivity" && intent.extras==null)
 +            launcher=test.startActivitySync(intent)
-+            await("normal intro or menu") { find(test,"EIDOLITH owner Field trial")!=null ||
++            // Preserve the 30.16-second cinematic if the emulator cannot expose Skip.
++            await("normal intro or menu", timeoutMs=55_000) { find(test,"EIDOLITH owner Field trial")!=null ||
 +                find(test,"Skip")!=null || find(test,"Skip cinematic")!=null }
 +            if(find(test,"EIDOLITH owner Field trial")==null) {
 +                click(test,if(find(test,"Skip")!=null) "Skip" else "Skip cinematic")
@@ -222,11 +223,11 @@ index 0000000..d4127dd
 +        test.uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText("vesperwake-eidolith-owner-field-run-v1")
 +            ?.firstOrNull { it.isVisibleToUser && it.text?.toString()?.startsWith("{\"schema\":")==true }
 +            ?.text?.toString()
-+    private fun await(label:String, ready:()->Boolean) {
-+        if(awaitValue(label) { true.takeIf { ready() }}!=true) error(label)
++    private fun await(label:String, timeoutMs:Long=25_000, ready:()->Boolean) {
++        if(awaitValue(label,timeoutMs) { true.takeIf { ready() }}!=true) error(label)
 +    }
-+    private fun <T> awaitValue(label:String, ready:()->T?):T {
-+        val end=SystemClock.elapsedRealtime()+25_000
++    private fun <T> awaitValue(label:String, timeoutMs:Long=25_000, ready:()->T?):T {
++        val end=SystemClock.elapsedRealtime()+timeoutMs
 +        do {
 +            ready()?.let { return it }
 +            SystemClock.sleep(60)
