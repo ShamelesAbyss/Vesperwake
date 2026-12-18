@@ -102,7 +102,9 @@ internal class EidolithFieldNativeEndpoint(
     private var lease:Lease?=null // Worker-only.
     private val openRetry=EidolithFieldOpenRetry() // Worker-only and scoped to exact owner.
     private var ownerThread:Thread?=null // Worker-only; native TLS must never migrate.
-    private var preparedBank:EidolithTerrainTileBank?=null // Worker-only, once per artEpoch.
+    private val bank=EidolithFieldBank(EidolithTerrainTileBank.BYTE_COUNT) {
+        EidolithTerrainTileBank.prepare(assetManager).pixels()
+    }
     @Volatile var lastNativeStatus=0
         private set
     private val pending=LinkedHashMap<EidolithChunkDelta.Chunk,Work>(MAX_PENDING)
@@ -255,6 +257,7 @@ internal class EidolithFieldNativeEndpoint(
             closeStep(current)
             return
         }
+        if(closed || disabled.get()) bank.retire()
         if(closed) { nativeWorker.shutdown(); return }
         if(disabled.get() || target==null) { openRetry.reset(); return }
         val work=current?.submitted ?: target.work.firstOrNull { !it.taken } ?: return
@@ -265,7 +268,10 @@ internal class EidolithFieldNativeEndpoint(
                     return
                 }
                 if(!EidolithFieldNativeTerrain.loaded) { terminal(-1); return }
-                val token=EidolithFieldNativeTerrain.nativeOpen(artEpoch,target.epoch)
+                val token=bank.openIfCurrent({
+                    desired===target && !closed && !disabled.get() && target.work.any { it===work }
+                }) { EidolithFieldNativeTerrain.nativeOpen(artEpoch,target.epoch) }
+                if(token==null) { signal(); return }
                 if(token==EidolithFieldNativeTerrain.OPEN_BUSY.toLong()) {
                     // Prior Activity can be healthy with one fence still draining.
                     // No token was granted, so never close or quarantine that owner.
@@ -280,13 +286,9 @@ internal class EidolithFieldNativeEndpoint(
             }
             if(desired!==target || closed || disabled.get()) { signal(); return }
             if(current.submitted==null) {
-                val bank=if(current.bankSent) null else
-                    (preparedBank ?: EidolithTerrainTileBank.prepare(assetManager).also { preparedBank=it }).pixels().also {
-                        check(it.isDirect && it.isReadOnly && it.position()==0 &&
-                            it.limit()==EidolithTerrainTileBank.BYTE_COUNT && it.capacity()==EidolithTerrainTileBank.BYTE_COUNT)
-                    }
+                val pixels=if(current.bankSent) null else bank.view()
                 if(desired!==target || closed || disabled.get() || target.work.none { it===work }) { signal(); return }
-                val status=EidolithFieldNativeTerrain.nativeSubmit(current.token,bank,work.descriptor)
+                val status=EidolithFieldNativeTerrain.nativeSubmit(current.token,pixels,work.descriptor)
                 when(status) {
                     EidolithFieldNativeTerrain.QUEUED_OR_READY -> {
                         current.submitted=work
@@ -343,6 +345,7 @@ internal class EidolithFieldNativeEndpoint(
                 lastNativeStatus=EidolithFieldNativeTerrain.OPEN_BUSY
                 disabled.set(true)
                 clear(target)
+                signal() // Release the worker-owned bank after permanent BUSY refusal.
             }
         }
     }
@@ -380,7 +383,10 @@ internal class EidolithFieldNativeEndpoint(
         if(disabled.compareAndSet(false,true)) owner.post {
             desired?.let(::clear)
         }
-        if(lease!=null || closed) signal()
+        if(lease!=null) signal() else {
+            bank.retire()
+            if(closed) signal()
+        }
     }
 
     private fun accept(scope:Scope,work:Work,bitmap:Bitmap) {
