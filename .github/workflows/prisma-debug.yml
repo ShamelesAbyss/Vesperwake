@@ -1,5 +1,7 @@
 name: Prisma unprivileged debug gameplay
 on:
+  push:
+    branches: [qa/eidolith-expedition6-fold-package]
   pull_request:
     paths:
       - '.github/workflows/prisma-debug.yml'

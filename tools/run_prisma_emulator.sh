@@ -30,6 +30,10 @@ renderer=(-audio pa -gpu swiftshader_indirect -no-snapshot-save)
 case "${VESPER_PRISMA_LANE:-gameplay}" in
   field-pack|optional-input) renderer=(-noaudio -gpu software -no-snapshot) ;;
 esac
+# The compact topology can use the cold-boot software renderer without dropping audio or instrumentation.
+if [[ ${VESPER_PRISMA_LANE:-gameplay} == gameplay && ${VESPER_TEST_GEOMETRY:-compact} == compact ]]; then
+  renderer=(-audio pa -gpu software -no-snapshot)
+fi
 emulator -avd "$name" -port 5554 -no-window "${renderer[@]}" -no-boot-anim -camera-back none -no-metrics > evidence/emulator.log 2>&1 &
 emulator_pid=$!
 cleanup() {
