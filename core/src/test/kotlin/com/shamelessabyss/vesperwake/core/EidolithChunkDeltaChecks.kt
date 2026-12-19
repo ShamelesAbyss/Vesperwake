@@ -141,6 +141,7 @@ fun main() {
     check(max.uploads.map { it.chunk }.toSet().size==4)
     check(runCatching { run(budget=5) }.isFailure)
     checkStationaryNativeResidency()
+    checkCropRanking()
     println("EIDOLITH_CHUNK_DELTA_PASS: visible budget, mining/build borders, empty, ore/light, crop, pan priority, world/queue and bounds")
 }
 
@@ -217,4 +218,44 @@ private fun checkStationaryNativeResidency() {
     repeat(10) { apply(plan(limited,pan,settled,4),settled) }
     check(settled.size==8 && settled.keys!=initial.keys && plan(limited,pan,settled,4).uploads.isEmpty())
     println("EIDOLITH_STATIONARY_NATIVE_RESIDENCY_PASS: old 48 vs new 8 synthetic publications; warm and panned views converge")
+}
+
+/** Independent tile walk, including tied ranks, raster-only changes and stationary edits. */
+private fun checkCropRanking() {
+    val rng=kotlin.random.Random(17)
+    val planner=EidolithChunkDelta()
+    val visible=EidolithChunkDelta(EidolithChunkDelta.UploadScope.VISIBLE_ONLY,8)
+    repeat(256) { sample ->
+        val x=if(sample==0) Int.MIN_VALUE+8 else rng.nextInt(-64,65)
+        val y=if(sample==1) Int.MAX_VALUE-48 else rng.nextInt(-64,65)
+        val view=EidolithChunkDelta.Bounds(x,y,rng.nextInt(1,33),rng.nextInt(1,33))
+        for(pad in listOf(0,8)) {
+            val raster=EidolithChunkDelta.Bounds(x-pad,y-pad,view.cols+2*pad,view.rows+2*pad)
+            val area=mutableMapOf<EidolithChunkDelta.Chunk,Int>()
+            val cells=IntArray(raster.cols*raster.rows) { Tile.STONE.ordinal }
+            for(i in cells.indices) {
+                val dx=i%raster.cols-pad
+                val dy=i/raster.cols-pad
+                val key=EidolithChunkDelta.Chunk(Math.floorDiv(x+dx,8),Math.floorDiv(y+dy,8))
+                val inside=dx in 0 until view.cols && dy in 0 until view.rows
+                area[key]=(area[key] ?: 0)+if(inside) 1 else 0
+            }
+            val ranked=area.keys.sortedWith(compareBy({ area[it]==0 },{
+                kotlin.math.abs(it.x*16L+8-2L*x-view.cols)+kotlin.math.abs(it.y*16L+8-2L*y-view.rows)
+            }, { -area.getValue(it) }, { it.y }, { it.x }))
+            val world=Any()
+            val empty=EidolithChunkDelta.Known(world,emptyMap())
+            val dark=PrismaVisibilityMask(BooleanArray(cells.size))
+            val ore=ByteArray(cells.size)
+            fun uploads(p:EidolithChunkDelta)=p.plan(world,raster.copy(),view.copy(),cells,ore,dark,
+                empty,empty,4).uploads.map { it.chunk }
+            check(uploads(planner)==ranked.take(4))
+            check(uploads(visible)==ranked.filter { area[it]!=0 }.take(4))
+            cells.fill(Tile.AIR.ordinal)
+            check(uploads(visible).isEmpty() && uploads(planner).isEmpty())
+            cells[pad*raster.cols+pad]=Tile.MOSS.ordinal
+            check(uploads(visible).single()==EidolithChunkDelta.Chunk(Math.floorDiv(x,8),Math.floorDiv(y,8)))
+        }
+    }
+    println("PASS 512 raster comparisons with exact rank ties, guards and same-crop edits")
 }
