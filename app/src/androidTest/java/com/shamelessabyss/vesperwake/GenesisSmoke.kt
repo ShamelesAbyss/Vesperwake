@@ -2313,6 +2313,30 @@ class GenesisSmoke : Instrumentation() {
         check(stage.x==3.5 && stage.clockTicks==481L && stage.count(tile)==4 && stage.count(moss)==1)
         check(stage.switchbackCheck(2,21,-1)==com.shamelessabyss.vesperwake.core.SwitchbackStatus.READY)
         check(ray.trace(stage.x,stage.y,-1.0,.7,.7,stage::tile).build==com.shamelessabyss.vesperwake.core.ToolRay.Cell(2,21))
+        val aimDx=if(prisma) -.37f else -.56f
+        val aimSlope=if(prisma) .20f else .70f
+        if(prisma) {
+            // Same seeded step; earned Earth gives the player a safe landing
+            // from which the required fresh automatic aim reaches one Stone only.
+            check(stage.tile(4,22)==com.shamelessabyss.vesperwake.core.Tile.AIR &&
+                stage.place(4,22,com.shamelessabyss.vesperwake.core.Tile.EARTH))
+            repeat(12) { stage.tick(com.shamelessabyss.vesperwake.core.Input(moveAxis=1.0)) }
+            repeat(12) { stage.tick() }
+            check(kotlin.math.abs(stage.x-4.82)<1e-6 && stage.isGrounded &&
+                stage.count(tile)==4 && stage.count(moss)==1 &&
+                stage.switchbackCheck(2,21,-1)==com.shamelessabyss.vesperwake.core.SwitchbackStatus.READY)
+            val preview=Sandbox.decode(stage.encode())
+            check(preview.buildSwitchbackStep(2,21,-1))
+            val lower=com.shamelessabyss.vesperwake.core.ToolRay.Cell(2,21)
+            val air=com.shamelessabyss.vesperwake.core.Tile.AIR
+            for(slope in listOf(.17,.20,.23)) for(strength in listOf(.355,.377,.40)) {
+                check(ray.trace(stage.x,stage.y,-1.0,slope,strength,stage::tile).build==lower)
+                check(ray.trace(preview.x,preview.y,-1.0,slope,strength,preview::tile).mine==lower)
+                check(ray.trace(preview.x,preview.y,-1.0,slope,strength) { x,y ->
+                    if(x==2 && y==21) air else preview.tile(x,y)
+                }.mine==null) { "Switchback geometry also hits a backing cell at slope=$slope strength=$strength" }
+            }
+        }
         val cells=setOf(2 to 21,1 to 21,1 to 20)
         fun journal(bytes:ByteArray):Set<Triple<Int,Int,Int>> {
             val count=java.nio.ByteBuffer.wrap(bytes).getInt(57)
@@ -2434,8 +2458,8 @@ class GenesisSmoke : Instrumentation() {
             val radius=minOf(53f*density,r.width()*.14f,free*.17f)
             val x=r.left+r.width()*.80f
             val y=r.top+free*.74f
-            val dx=-.56f*radius
-            val dy=-.70f*dx
+            val dx=aimDx*radius
+            val dy=-aimSlope*dx
             check(free>=144f*density && y+dy<pos[1] && x+dx>r.left)
             fingers.down(5,x,y)
             fingers.move(5 to ((x+dx) to (y+dy)))
@@ -2567,7 +2591,7 @@ class GenesisSmoke : Instrumentation() {
                     for(material in com.shamelessabyss.vesperwake.core.Tile.entries)
                         check(paid.count(material)==stage.count(material)-(if(material==tile) 3 else 0))
                     check(journal(canonical)==expected) { "Held Switchback changed the exact canonical terrain journal" }
-                    check(ray.trace(paid.x,paid.y,-1.0,.7,.7,paid::tile).mine==
+                    check(ray.trace(paid.x,paid.y,-1.0,.20,.377,paid::tile).mine==
                         com.shamelessabyss.vesperwake.core.ToolRay.Cell(2,21))
                     File(folder,"prisma-switchback-canonical.bin").writeBytes(canonical)
                     capture("prisma-switchback-held.png")
@@ -2583,6 +2607,16 @@ class GenesisSmoke : Instrumentation() {
                     val mined=prismaDraw("fresh aim actually mines placed Stone and earns inventory") {
                         it.tick>held.tick && it.terrainEpoch>held.terrainEpoch && it.stone==2
                     }
+                    val stillHeld=prismaDraw("fresh automatic aim remains held on the now empty single target") {
+                        it.tick>=mined.tick+24
+                    }
+                    check(stillHeld.mineMode && !stillHeld.contextual &&
+                        stillHeld.terrainEpoch==mined.terrainEpoch && stillHeld.miningProgress==0f &&
+                        stillHeld.stone==2 && stillHeld.moss==held.moss &&
+                        stillHeld.earth==held.earth && stillHeld.lumen==held.lumen)
+                    requireRendered("fresh automatic aim remains physically held beyond the first extraction") {
+                        it[6]==0.0 && it[7]==1.0 && it[8]==1.0
+                    }
                     val seenAt=SystemClock.elapsedRealtimeNanos()
                     fingers.up(5)
                     val sentAt=SystemClock.elapsedRealtimeNanos()
@@ -2595,12 +2629,13 @@ class GenesisSmoke : Instrumentation() {
                     val after=Sandbox.decode(afterBytes)
                     val afterJournal=journal(afterBytes)
                     check(after.clockTicks>=mined.tick && after.tile(2,21)!=tile && after.count(tile)==2 &&
-                        after.tile(1,21)==tile && after.tile(1,20)==tile && afterJournal!=expected) {
+                        after.tile(1,21)==tile && after.tile(1,20)==tile &&
+                        afterJournal==expected-Triple(2,21,tile.ordinal)) {
                         "PRISMA Switchback post-release canonical check failed: "+
                             "clock=${after.clockTicks} (mine witness=${mined.tick}, release draw=${released[4].toLong()}); "+
                             "stone=${after.count(tile)} (expected 2); "+
                             "cells (2,21)=${after.tile(2,21)}, (1,21)=${after.tile(1,21)}, (1,20)=${after.tile(1,20)}; "+
-                            "expected first cell not Stone and other two Stone; journalChanged=${afterJournal!=expected}; "+
+                            "expected only lower Stone journal entry removed, other two Stone; "+
                             "removed=${(expected-afterJournal).take(12)} added=${(afterJournal-expected).take(12)}; "+
                             "paid position=${paid.x},${paid.y}; after position=${after.x},${after.y}; "+
                             "draws held=$held mined=$mined last=${prismaProof.get()}; "+
