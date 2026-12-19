@@ -1,0 +1,57 @@
+#version 450
+// SPDX-License-Identifier: Apache-2.0
+// One art-epoch bake, 48 x 9 x 1 workgroups. No frame, entity or world inputs.
+layout(local_size_x=8,local_size_y=8,local_size_z=1) in;
+layout(std430,set=0,binding=0) writeonly buffer TileBank { uint pixels[]; } bank;
+const uint ink[8]=uint[8](0xff220f10u,0xff3a2224u,0xff43292bu,0xff4d3335u,
+                         0xff604646u,0xff816658u,0xff999877u,0xffc7d5b3u);
+const ivec3 sites[17]=ivec3[17](
+    ivec3(0,0,2),ivec3(11,0,3),ivec3(23,0,2),ivec3(0,7,3),ivec3(23,7,3),
+    ivec3(0,16,2),ivec3(23,16,2),ivec3(0,23,2),ivec3(11,23,3),ivec3(23,23,2),
+    ivec3(7,5,3),ivec3(16,6,2),ivec3(5,12,2),ivec3(12,10,4),ivec3(19,12,3),
+    ivec3(9,17,3),ivec3(16,19,2));
+
+int shade(int mask,int v,int x,int y) {
+    int lip=(x<3 || x>=21)?1:((x/3+v)*7/2)%3;
+    bool north=(mask&1)==0, east=(mask&2)==0, south=(mask&4)==0, west=(mask&8)==0;
+    if ((south && y==23) || (east && x==23)) return 0;
+    if (north && y==0) return lip==0?7:6;
+    if (west && x==0) return 5;
+    if ((south && y>=22-lip) || (east && x==22)) return 1;
+    if (north && y<=lip+1) return y==lip+1?4:5;
+    if (west && x==1) return 4;
+
+
+    int nearest=999, second=999, slope=0, tone=3;
+    for(int i=0;i<17;i++) {
+        ivec2 delta=ivec2(x,y)-sites[i].xy;
+        if (i>=10) delta-=ivec2((i*3+v*7)%5-2,(i*7+v*5)%3-1);
+        ivec2 a=abs(delta);
+        int dist=max(3*a.x+a.y,a.x+5*a.y);
+        if(dist<nearest) {
+            second=nearest; nearest=dist;
+            tone=i>=10?2+int((i*7+v*5)%5>1):sites[i].z; slope=3*delta.y+delta.x;
+        } else second=min(second,dist);
+    }
+    int gap=second-nearest;
+    int value=gap<=1?1:gap<=4 && slope<0?tone+1:slope>7?tone-1:tone;
+    if (x>1 && x<22 && y>1 && y<22) {
+        uint bits=uint(x*7919+y*104729+v*37)*0x45d9f3bu;
+        uint fleck=(bits^(bits>>16))&255u;
+        if (slope<0 && gap<=5 && fleck>235u) value=5;
+        if (slope>1 && fleck>244u) value=1;
+    }
+    if (x==0 || x==23) value=(y==4 || y==12 || y==20)?1:y<12?3:2;
+    if (y==0 || y==23) value=(x==5 || x==17)?1:x>5 && x<17?3:2;
+    if (south && y>=19-lip && value>2) return 2;
+    if (north && y<=4+lip && y>lip+1 && value>=3) return value+1;
+    if (west && x<=4 && x>1 && value>=3) return value+1;
+    return value;
+}
+
+void main() {
+    uvec3 p=gl_GlobalInvocationID;
+    if (p.x>=384u || p.y>=72u || p.z!=0u || bank.pixels.length()!=384*360) return;
+    int sprite=int(p.y/24u*16u+p.x/24u);
+    bank.pixels[(p.y+144u)*384u+p.x]=ink[shade(sprite/3,sprite%3,int(p.x%24u),int(p.y%24u))];
+}

@@ -1,0 +1,146 @@
+// SPDX-License-Identifier: Apache-2.0
+// Host-only capture adapter. No Activity, native transport or production asset mutation.
+// The private SpriteAtlas copy is test-owned and discarded at the end of the run.
+package com.shamelessabyss.vesperwake
+import android.graphics.*
+import com.shamelessabyss.vesperwake.core.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.*
+import org.robolectric.annotation.*
+import java.io.File
+import java.util.concurrent.FutureTask
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk=[34])
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class StrataCapture {
+    @Test fun frames() {
+        val output=File(requireNotNull(System.getProperty("shale.output"))).apply { mkdirs() }
+        val assets=RuntimeEnvironment.getApplication().assets
+        val task=FutureTask { val bank=EidolithTerrainTileBank.prepare(assets).pixels(); val bmp=Bitmap.createBitmap(384,360,Bitmap.Config.ARGB_8888)
+            bmp.copyPixelsFromBuffer(bank)
+            val rgba=ByteArray(384*360*4)
+            for(i in 0 until 384*360) {
+                val c=bmp.getPixel(i%384,i/384)
+                rgba[4*i]=Color.red(c).toByte(); rgba[4*i+1]=Color.green(c).toByte()
+                rgba[4*i+2]=Color.blue(c).toByte(); rgba[4*i+3]=Color.alpha(c).toByte()
+            }
+            File(requireNotNull(System.getProperty("shale.source"))).writeBytes(rgba) }
+        Thread(task).start()
+        task.get()
+        verifyPrismaAtlasPainting(assets)
+        println("PASS logical color fixture, Canvas direct, cached, concealed, revealed and restored")
+        var world=Sandbox.begin(8)
+        repeat(20) { world.tick() }
+        val x=kotlin.math.floor(world.x).toInt()
+        val y=world.groundElevation(x)
+        val w=34; val h=22
+        val u=24f
+        val bitmap=Bitmap.createBitmap((w-2)*24,(h-2)*24,Bitmap.Config.ARGB_8888)
+        val canvas=Canvas(bitmap)
+        val atlas=SpriteAtlas(assets)
+        val gpu=File(requireNotNull(System.getProperty("shale.bank")))
+        if(gpu.exists()) {
+            val rgba=java.nio.ByteBuffer.wrap(gpu.readBytes())
+            val field=SpriteAtlas::class.java.getDeclaredField("textures").apply { isAccessible=true }
+            @Suppress("UNCHECKED_CAST") val textures=field.get(atlas) as MutableMap<String,Bitmap>
+            val terrain=textures.getValue(PrismaAtlas.TERRAIN_ASSET).copy(Bitmap.Config.ARGB_8888,true)!!
+            val bank=Bitmap.createBitmap(384,360,Bitmap.Config.ARGB_8888)
+            for(i in 0 until 384*360) {
+                val r=rgba.get().toInt() and 255; val g=rgba.get().toInt() and 255
+                val b=rgba.get().toInt() and 255; val a=rgba.get().toInt() and 255
+                bank.setPixel(i%384,i/384,Color.argb(a,r,g,b))
+            }
+            for(id in 96..143) {
+                val box=PrismaAtlas.terrain(id)
+                val pixels=IntArray(576)
+                bank.getPixels(pixels,0,24,id%16*24,id/16*24,24,24)
+                terrain.setPixels(pixels,0,24,box.left,box.top,24,24)
+            }
+            textures[PrismaAtlas.TERRAIN_ASSET]=terrain
+        }
+        val painter=TerrainSpritePainter(atlas)
+        val direct=TerrainSpritePainter(atlas,maxBitmapBuildsPerFrame=0)
+        val art=FieldArt(atlas)
+        val sky=SkylinePainter()
+        val curtain=CavernCurtainPainter()
+        val strata=CaveStrataPainter()
+        val moon=MoonCrescentPainter()
+        val buffer=PrismaTerrainBuffer()
+        var hidden=0
+        val times=mutableListOf<Long>()
+        fun frame(dx:Int,dy:Int,name:String) {
+            val left=x-17+dx; val top=y-9+dy
+            val light=CaveLightWindow().sample(world,left,top,w,h)
+            val raw=IntArray(w*h) { world.tile(left+it%w,top+it/w).ordinal }
+            val ore=ByteArray(w*h) { i ->
+                if(raw[i]==Tile.LUMEN.ordinal) OreVisibility.appearance(world,light,left+i%w,top+i/w) else 0
+            }
+            val visible=PrismaVisibilityMask(BooleanArray(w*h){ light.at(left+it%w,top+it/w)>0 })
+            val cells=buffer.prepare(raw,ore)
+            for(i in cells.indices) if(raw[i]==Tile.LUMEN.ordinal && ore[i]==OreVisibility.HIDDEN) {
+                check(cells[i]==Tile.STONE.ordinal); hidden++
+            }
+            val climate=RegionClimate.at(x+dx)
+            val layers=checkNotNull(StrataWindow().sample(world,left,w))
+            fun draw(p:TerrainSpritePainter) {
+                val bg=Paint().apply { shader=LinearGradient(0f,0f,0f,480f,climate.topColor,climate.horizon,Shader.TileMode.CLAMP) }
+                canvas.drawRect(0f,0f,768f,480f,bg)
+                moon.draw(canvas,593f,94f,u,.25)
+                art.stars(canvas,768,480,1f,.7f)
+                sky.draw(canvas,768,480,BiomeSkyline.LANTERNFEN,x+dx.toDouble(),.25f,world.clockTicks)
+                strata.draw(canvas,layers,-u,-(top+1)*u,u)
+                curtain.draw(canvas,raw,layers,top,-u,-u,u,climate)
+                val start=System.nanoTime()
+                p.draw(canvas,cells,w,h,left,top,-u,-u,u,visibility=visible)
+                if(p===painter) times.add(System.nanoTime()-start)
+                art.surveyor(canvas,(world.x.toFloat()-left-1)*u,(world.y.toFloat()-top-1)*u,u,false)
+            }
+            draw(painter)
+            val ref=bitmap.copy(Bitmap.Config.ARGB_8888,false)!!
+            draw(direct)
+            check(ref.sameAs(bitmap)) { "pan drift $dx $dy" }
+            check(painter.bitmapBuilds<=2 && painter.cachedBytes<=PrismaAtlas.DEFAULT_CACHE_BYTES)
+            if(name.isNotEmpty()) File(output,(if(gpu.exists()) "shale-" else "stock-")+name+".png").outputStream().use {
+                ref.compress(Bitmap.CompressFormat.PNG,100,it)
+            }
+            if(gpu.exists()) File(output,"pan-"+times.size+".png").outputStream().use {
+                ref.compress(Bitmap.CompressFormat.PNG,100,it)
+            }
+            ref.recycle()
+        }
+        frame(0,0,"surface")
+        check(world.workMine(x,y)==MineResult.MINED)
+        frame(0,0,"mined")
+        val save=world.encode()
+        world=Sandbox.decode(save)
+        check(world.count(Tile.MOSS)==1 && world.tile(x,y)==Tile.AIR)
+        repeat(32) { i ->
+            frame(i/3,i,when(i) {0->"reopened"; 7->"descent"; 17->"cave"; 26->"deep"; else->""})
+        }
+        check(hidden>0 && world.encode().contentEquals(save))
+        for(depth in 1..8) {
+            repeat(32) { world.tick() }
+            val tile=world.tile(x,y+depth)
+            if(tile==Tile.STONE) frame(0,depth,"cut-before")
+            val had=world.count(tile)
+            var result=MineResult.WORKING
+            repeat(45) {
+                if(result==MineResult.WORKING) { world.tick(); result=world.workMine(x,y+depth) }
+            }
+            check(result==MineResult.MINED) { "depth=$depth tile=$tile result=$result y="+world.y }
+            check(world.count(tile)==had+1)
+            if(tile==Tile.STONE) {
+                frame(0,depth,"cut-after")
+                val reopened=Sandbox.decode(world.encode())
+                check(reopened.tile(x,y+depth)==Tile.AIR && reopened.count(tile)==had+1)
+                println("Stone mined and reopened at depth="+depth)
+                break
+            }
+        }
+        check(world.count(Tile.STONE)>0)
+        println("PASS frames="+times.size+" hidden="+hidden+" builds="+painter.totalBitmapBuilds+" cache="+painter.cachedBytes+" medianNs="+times.sorted()[times.size/2])
+        painter.close(); direct.close(); atlas.close()
+    }
+}
