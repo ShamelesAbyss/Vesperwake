@@ -226,7 +226,7 @@ class MainActivity : Activity() {
                     "Fault Listening: read a deep stone seam", "The Bell Below: awaken at a placed lamp")
                 val choices=if(owner.wispsAvailable) rows+"Lumen Wisp: 1 carried Lumen · temporary light" else rows
                 val options=choices+"Switchback Step: 3 Stone · two treads"
-                builder.setTitle("Fieldwork").setItems(options) { origin,index ->
+                builder.setTitle("Fieldwork").setAdapter(FieldworkRows(builder.context,options,backpackCatalog())) { origin,index ->
                     if(owner===field && ownsModal(origin)) when(index) {
                         choices.size -> owner.chooseSwitchback()
                         3 -> owner.chooseCamp(CampAction.BUILD)
