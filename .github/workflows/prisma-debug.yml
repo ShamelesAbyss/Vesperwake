@@ -1,13 +1,7 @@
-name: Prisma unprivileged debug gameplay
+name: E7 exact-source Switchback next-owner compact qualification
 on:
   push:
-    branches: [qa/eidolith-expedition7-fold-package]
-  pull_request:
-    paths:
-      - '.github/workflows/prisma-debug.yml'
-      - 'app/**'
-      - 'core/**'
-      - 'tools/**'
+    branches: [qa/eidolith-e7-switchback-front-owner]
 permissions:
   contents: read
 concurrency:
@@ -61,13 +55,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        geometry: [compact, wide]
-        lane: [gameplay, field-pack]
-        include:
-          - geometry: compact
-            lane: optional-input
-          - geometry: compact
-            lane: fold-resize
+        geometry: [compact]
+        lane: [gameplay]
     env:
       VESPER_DISPOSABLE_EMULATOR: '1'
       VESPER_TEST_GEOMETRY: ${{ matrix.geometry }}
