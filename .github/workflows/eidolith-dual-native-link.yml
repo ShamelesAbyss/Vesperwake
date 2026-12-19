@@ -1,0 +1,24 @@
+name: EIDOLITH dual native Android link qualification
+on:
+  push:
+    branches: ['qa/eidolith-dual-native-link']
+permissions:
+  contents: read
+concurrency:
+  group: eidolith-dual-native-link
+  cancel-in-progress: true
+jobs:
+  android-native-arm64:
+    if: github.repository == 'ShamelesAbyss/Vesperwake' && github.event_name == 'push' && github.ref == 'refs/heads/qa/eidolith-dual-native-link'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Admit only the installed Android toolchain
+        run: python3 -B tools/eidolith_preinstalled_candidate_sdk.py
+      - name: Link ARM64 Vulkan and ANGLE owners in their separate debug profiles
+        shell: bash
+        run: bash tools/check_eidolith_dual_native_link.sh
