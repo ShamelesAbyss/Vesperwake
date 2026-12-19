@@ -22,8 +22,8 @@ class Isolated(unittest.TestCase):
         self.assertIn('hostedOwnerCandidateToolchain == null && productionCandidate && candidateAbi == "x86_64"', self.gradle)
         self.assertIn('vesperEidolithHostedX86QaToolchain=ubuntu2404-ndk27.3-cmake3.31.5', peer)
         self.assertIn('vesperEidolithCandidateAbi=x86_64', peer)
-        self.assertIn('416e16c8ad76206865269813ee12adfa62b06e0f',peer)
-        self.assertIn('256dd4f32aad0b9eec198db6f8f785487bedb8d9',peer)
+        self.assertIn('d248550e0c346b3f7bf3ecf892647f8cbf66666c',peer)
+        self.assertIn('df646530878d43501687293c24a6ef9015216bee',peer)
         self.assertIn(':app:lintDebug :app:assembleDebug',peer)
         self.assertIn('qualification.json',peer)
         for absent in ('sdkmanager', 'setup-android', 'secrets.', 'androidTest', 'release:'):

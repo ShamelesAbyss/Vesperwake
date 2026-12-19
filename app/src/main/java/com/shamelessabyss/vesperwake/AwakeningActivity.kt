@@ -74,7 +74,10 @@ class AwakeningActivity : Activity() {
         setContentView(root)
         if (EidolithCandidateProvider.active(packageName)) {
             if (Build.VERSION.SDK_INT >= 29) {
-                startActivity(Intent(this, MainActivity::class.java))
+                // Keep one private test-world writer when the launcher re-enters this task.
+                startActivity(Intent(this, MainActivity::class.java).addFlags(
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                ))
                 finish()
             } else {
                 root.addView(TextView(this).apply {

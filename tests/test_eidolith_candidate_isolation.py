@@ -63,6 +63,47 @@ class CandidateIsolation(unittest.TestCase):
         self.assertIn('BuildConfig.DEBUG && packageName==PACKAGE', provider)
         self.assertIn('com.shamelessabyss.vesperwake.preview.eidolithcandidate', provider)
 
+    def assert_candidate_forwarding(self, title):
+        create = title.split("override fun onCreate(state: Bundle?)", 1)[1].split(
+            "override fun onStart()", 1)[0]
+        gate = "if (EidolithCandidateProvider.active(packageName)) {"
+        self.assertIn(gate, create)
+        candidate, stock_create = create.split(gate, 1)[1].split("        val showIntro", 1)
+        flags = ("Intent.FLAG_ACTIVITY_CLEAR_TOP", "Intent.FLAG_ACTIVITY_SINGLE_TOP")
+        self.assertIn("if (Build.VERSION.SDK_INT >= 29) {", candidate)
+        self.assertRegex(candidate, r"MainActivity::class\.java\)\.addFlags\(\s+"
+                         + r"Intent\.FLAG_ACTIVITY_CLEAR_TOP\s+or\s+Intent\.FLAG_ACTIVITY_SINGLE_TOP"
+                         + r"\s+\)\)\s+finish\(\)")
+        self.assertIn("            return\n        }", candidate)
+        self.assertNotIn("startActivity(", stock_create)
+        stock_forward = title.split("private fun enterExpedition(slot: WorldSlot?)", 1)[1].split(
+            "private fun action", 1)[0]
+        self.assertIn("startActivity(Intent(this, MainActivity::class.java))", stock_forward)
+        self.assertNotIn(".addFlags(", stock_forward)
+        self.assertNotIn(".setFlags(", stock_forward)
+        for flag in flags:
+            self.assertEqual(title.count(flag), 1)
+
+    def test_candidate_forwarding_reuses_only_the_existing_activity(self):
+        title = source("app/src/main/" + PACKAGE_PATH + "AwakeningActivity.kt")
+        self.assert_candidate_forwarding(title)
+        manifest = source("app/src/main/AndroidManifest.xml")
+        self.assertIn('android:launchMode="singleTop"', manifest)
+
+    def test_candidate_forwarding_rejects_missing_flags_or_stock_bleed(self):
+        title = source("app/src/main/" + PACKAGE_PATH + "AwakeningActivity.kt")
+        gate = "if (EidolithCandidateProvider.active(packageName)) {"
+        with self.assertRaises(AssertionError):
+            self.assert_candidate_forwarding(title.replace(gate, "if (true) {", 1))
+        for flag in ("Intent.FLAG_ACTIVITY_CLEAR_TOP", "Intent.FLAG_ACTIVITY_SINGLE_TOP"):
+            with self.subTest(flag=flag), self.assertRaises(AssertionError):
+                self.assert_candidate_forwarding(title.replace(flag, "0", 1))
+            with self.subTest(stock_flag=flag), self.assertRaises(AssertionError):
+                self.assert_candidate_forwarding(title.replace(
+                    "startActivity(Intent(this, MainActivity::class.java))",
+                    "startActivity(Intent(this, MainActivity::class.java).addFlags(" + flag + "))",
+                    1))
+
     def test_candidate_native_target_does_not_link_lab_or_reuse_hardware_images(self):
         cmake = source("app/src/main/cpp/CMakeLists.txt")
         block = cmake.split('if(VESPER_EIDOLITH_PRODUCTION_CANDIDATE)', 1)[1].split('\nif(VESPER_WSI)', 1)[0]

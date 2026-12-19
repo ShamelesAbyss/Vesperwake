@@ -20,8 +20,8 @@ jobs:
       - name: Require an existing registered Android toolchain
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = '416e16c8ad76206865269813ee12adfa62b06e0f'
-          test "$(git rev-parse 'HEAD^^{tree}')" = '256dd4f32aad0b9eec198db6f8f785487bedb8d9'
+          test "$(git rev-parse HEAD^)" = 'd248550e0c346b3f7bf3ecf892647f8cbf66666c'
+          test "$(git rev-parse 'HEAD^^{tree}')" = 'df646530878d43501687293c24a6ef9015216bee'
           python3 -B tools/eidolith_preinstalled_candidate_sdk.py
           python3 -B -m unittest discover -s tests -p test_eidolith_candidate_isolation.py
           python3 -B -m unittest discover -s tools -p test_eidolith_hosted_toolchain_boundary.py
