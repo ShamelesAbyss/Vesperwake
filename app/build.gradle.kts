@@ -5,6 +5,7 @@ val genesisPreview = providers.gradleProperty("vesperGenesisPreview").map(String
 val prismaPreview = providers.gradleProperty("vesperPrismaPreview").map(String::toBoolean).orElse(false).get()
 val eidolithLab = providers.gradleProperty("vesperEidolithJniLab").map(String::toBoolean).orElse(false).get()
 val strataLab = providers.gradleProperty("vesperEidolithStrataLab").map(String::toBoolean).orElse(false).get()
+val surfaceControlProbe = providers.gradleProperty("vesperEidolithSurfaceControlProbe").map(String::toBoolean).orElse(false).get()
 val ahbWitness = providers.gradleProperty("vesperEidolithAhbWitness").map(String::toBoolean).orElse(false).get()
 val fieldTerrain = providers.gradleProperty("vesperEidolithFieldTerrain").map(String::toBoolean).orElse(false).get()
 val fieldExport = providers.gradleProperty("vesperEidolithFieldExport").map(String::toBoolean).orElse(false).get()
@@ -24,6 +25,9 @@ require(!fieldExport || fieldTerrain) { "Vulkan-owned Field export requires the 
 require(!fieldTerrain || (strataLab && !ahbWitness)) { "Field terrain requires Strata debug and excludes the standalone AHB witness" }
 require(!ahbWitness || strataLab) { "The buffer witness may only be enabled in the isolated Strata debug lab" }
 require(!strataLab || eidolithLab) { "The combined Strata fixture requires the isolated JNI lab" }
+require(!surfaceControlProbe || (strataLab && !fieldTerrain && !ahbWitness && !productionCandidate)) {
+    "SurfaceControl buffer ownership probe is an explicit isolated Strata debug lane"
+}
 val eidolithLabAbi = if (eidolithLab)
     providers.gradleProperty("vesperEidolithJniAbi").orElse("x86_64").get() else ""
 val eidolithLabArchives = if (eidolithLab)
@@ -57,6 +61,10 @@ android {
     if (eidolithLab) {
         sourceSets.getByName("debug").java.srcDir("src/eidolithLab/java")
         sourceSets.getByName("androidTest").java.srcDir("src/eidolithLabTest/java")
+    }
+    if (surfaceControlProbe) {
+        sourceSets.getByName("debug").java.srcDir("src/eidolithSurfaceProbe/java")
+        sourceSets.getByName("androidTest").java.srcDir("src/eidolithSurfaceProbeTest/java")
     }
     if (strataLab) {
         sourceSets.getByName("debug").apply {
