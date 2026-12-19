@@ -1,0 +1,156 @@
+// SPDX-License-Identifier: Apache-2.0
+#include <android/native_window.h>
+#include <android/native_window_jni.h>
+#include <jni.h>
+#include <array>
+#include <cstring>
+#include <memory>
+#include <mutex>
+#include <new>
+#include "eidolith_angle_runtime.hpp"
+
+namespace {
+constexpr jint bad=-1, blocked=-2, quarantined=-3, queued=1;
+// EGL_DEFAULT_DISPLAY may also be used by HWUI. Keep this process-lived lease;
+// never eglTerminate a display shared with Android's own renderer.
+EGLDisplay display=EGL_NO_DISPLAY;
+std::mutex lock;
+std::uint64_t highWater{};
+thread_local JNIEnv* proofEnv=nullptr;
+thread_local jclass proofClass=nullptr;
+thread_local jmethodID proofMethod=nullptr;
+
+struct ProofScope {
+    ProofScope(JNIEnv* e,jclass c) {
+        proofEnv=e; proofClass=c;
+        proofMethod=e->GetStaticMethodID(c,"allowAngleDriver","(Ljava/lang/String;Ljava/lang/String;)Z");
+        if(e->ExceptionCheck()) { e->ExceptionClear(); proofMethod=nullptr; }
+    }
+    ~ProofScope() { proofEnv=nullptr; proofClass=nullptr; proofMethod=nullptr; }
+};
+bool admitted(const char* r,const char* v) {
+    if(!proofEnv||!proofMethod||::strnlen(r,513)>512||::strnlen(v,513)>512) return false;
+    auto a=proofEnv->NewStringUTF(r);
+    if(!a || proofEnv->ExceptionCheck()) {
+        if(proofEnv->ExceptionCheck()) proofEnv->ExceptionClear();
+        if(a) proofEnv->DeleteLocalRef(a);
+        return false;
+    }
+    auto b=proofEnv->NewStringUTF(v);
+    bool ok=b && !proofEnv->ExceptionCheck() &&
+        proofEnv->CallStaticBooleanMethod(proofClass,proofMethod,a,b)==JNI_TRUE;
+    if(proofEnv->ExceptionCheck()) { proofEnv->ExceptionClear(); ok=false; }
+    if(b) proofEnv->DeleteLocalRef(b);
+    proofEnv->DeleteLocalRef(a);
+    return ok;
+}
+struct WindowRelease { void operator()(ANativeWindow* w) const noexcept { if(w)ANativeWindow_release(w); } };
+struct Binding {
+    explicit Binding(ANativeWindow* w): window(w), runtime(admitted) {}
+    std::unique_ptr<ANativeWindow,WindowRelease> window;
+    eidolith::angle::Runtime runtime;
+    std::uint64_t generation{};
+    std::thread::id worker=std::this_thread::get_id();
+};
+// Deliberate retention when the caller hasn't proved retirement; never destroy
+// another worker's live EGL objects from a finalizer or different generation.
+std::unique_ptr<Binding>* holder() {
+    static auto* const p=new(std::nothrow) std::unique_ptr<Binding>;
+    return p;
+}
+bool config(EGLConfig& winner,EGLint& format) {
+    if(display==EGL_NO_DISPLAY) {
+        auto d=eglGetDisplay(EGL_DEFAULT_DISPLAY);
+        if(d==EGL_NO_DISPLAY||!eglInitialize(d,nullptr,nullptr)) return false;
+        display=d;
+    }
+    constexpr EGLint es3Bit=0x0040; // EGL_OPENGL_ES3_BIT
+    const EGLint want[]={EGL_SURFACE_TYPE,EGL_WINDOW_BIT,EGL_RENDERABLE_TYPE,es3Bit,
+        EGL_RED_SIZE,8,EGL_GREEN_SIZE,8,EGL_BLUE_SIZE,8,EGL_ALPHA_SIZE,8,EGL_DEPTH_SIZE,24,EGL_NONE};
+    std::array<EGLConfig,64> options{};
+    EGLint count=0;
+    if(!eglChooseConfig(display,want,options.data(),EGLint(options.size()),&count))return false;
+    for(EGLint i=0;i<count&&i<EGLint(options.size());++i) {
+        const auto c=options[std::size_t(i)];
+        auto equals=[&](EGLint key,EGLint expected) {
+            EGLint v=0; return eglGetConfigAttrib(display,c,key,&v)&&v==expected;
+        };
+        if(equals(EGL_RED_SIZE,8)&&equals(EGL_GREEN_SIZE,8)&&equals(EGL_BLUE_SIZE,8)&&
+           equals(EGL_ALPHA_SIZE,8)&&equals(EGL_DEPTH_SIZE,24)&&
+           eglGetConfigAttrib(display,c,EGL_NATIVE_VISUAL_ID,&format)&&format!=0) {
+            winner=c; return true;
+        }
+    }
+    return false;
+}
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_com_shamelessabyss_vesperwake_eidolith_EidolithAngleNative_nativeOpen(
+    JNIEnv* e,jclass cls,jobject surface,jlong generation,jlong art,jint w,jint h,
+    jbyteArray atlas,jboolean directRetired) {
+    constexpr jsize atlasSize=384*360*4;
+    if(directRetired!=JNI_TRUE||!surface||generation<1||art<1||w<32||h<24||w>192||h>128||
+       !atlas||e->GetArrayLength(atlas)!=atlasSize) return bad;
+    auto bytes=std::unique_ptr<std::uint8_t[]>(new(std::nothrow) std::uint8_t[atlasSize]);
+    if(!bytes) return blocked;
+    e->GetByteArrayRegion(atlas,0,atlasSize,reinterpret_cast<jbyte*>(bytes.get()));
+    if(e->ExceptionCheck()) { e->ExceptionClear(); return bad; }
+    std::lock_guard<std::mutex> guard(lock);
+    auto* active=holder();
+    if(!active||*active||std::uint64_t(generation)<=highWater)return bad;
+    highWater=std::uint64_t(generation);
+    ProofScope proof(e,cls);
+    if(!proofMethod)return blocked;
+    EGLConfig rc{}; EGLint format=0;
+    if(!config(rc,format))return blocked;
+    auto* wref=ANativeWindow_fromSurface(e,surface);
+    if(!wref||e->ExceptionCheck()) {
+        if(wref)ANativeWindow_release(wref);
+        if(e->ExceptionCheck()) e->ExceptionClear();
+        return bad;
+    }
+    auto b=std::unique_ptr<Binding>(new(std::nothrow) Binding(wref));
+    if(!b) { ANativeWindow_release(wref); return blocked; }
+    b->generation=std::uint64_t(generation);
+    if(ANativeWindow_setBuffersGeometry(wref,w,h,format)!=0) return blocked;
+    if(!b->runtime.open(display,rc,wref,b->generation,std::uint64_t(art),w,h,bytes.get(),atlasSize)) {
+        if(b->runtime.liveGeneration()) { *active=std::move(b); return quarantined; }
+        return blocked;
+    }
+    *active=std::move(b);
+    return 0; // Opened and ANGLE policy passed; not presented.
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_com_shamelessabyss_vesperwake_eidolith_EidolithAngleNative_nativeSubmit(
+    JNIEnv* e,jclass cls,jlong serial,jlong surface,jlong world,jlong viewport,jlong frame,jlong art,jbyteArray packet) {
+    if(serial<1||surface<1||world<1||viewport<1||frame<0||art<1||!packet) return bad;
+    const auto n=e->GetArrayLength(packet);
+    std::array<std::uint8_t,4472> bytes{};
+    if(n<120||std::size_t(n)>bytes.size())return bad;
+    e->GetByteArrayRegion(packet,0,n,reinterpret_cast<jbyte*>(bytes.data()));
+    if(e->ExceptionCheck()) { e->ExceptionClear(); return bad; }
+    std::lock_guard<std::mutex> guard(lock);
+    auto* active=holder();
+    if(!active||!*active||(**active).worker!=std::this_thread::get_id()||
+       (**active).generation!=std::uint64_t(surface))return bad;
+    ProofScope proof(e,cls);
+    if(!proofMethod)return blocked;
+    const eidolith::ews::Revision wanted{std::uint64_t(surface),std::uint64_t(world),
+        std::uint64_t(viewport),std::uint64_t(frame),std::uint64_t(art)};
+    return (**active).runtime.submit(std::uint64_t(serial),wanted,bytes.data(),std::size_t(n))?queued:blocked;
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_com_shamelessabyss_vesperwake_eidolith_EidolithAngleNative_nativeClose(
+    JNIEnv*,jclass,jlong generation) {
+    if(generation<1)return bad;
+    std::lock_guard<std::mutex> guard(lock);
+    auto* a=holder();
+    if(!a||!*a||(**a).worker!=std::this_thread::get_id()||
+       (**a).generation!=std::uint64_t(generation))return bad;
+    if(!(**a).runtime.close(std::uint64_t(generation)))return quarantined;
+    a->reset(); // releases ANativeWindow ref after EGL retirement only
+    return 0;
+}
