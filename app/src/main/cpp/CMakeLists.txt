@@ -50,6 +50,10 @@ if(VESPER_EIDOLITH_PRODUCTION_CANDIDATE)
     target_include_directories(vesper_wsi PRIVATE
       "${CMAKE_CURRENT_SOURCE_DIR}/../../../../engine/eidolith-ffi/include"
       "${CMAKE_CURRENT_SOURCE_DIR}/../../eidolithStrataLab/cpp")
+    target_link_options(vesper_wsi PRIVATE
+      "-Wl,--version-script=${CMAKE_CURRENT_SOURCE_DIR}/eidolith_strict_vulkan_exports.map")
+    set_property(TARGET vesper_wsi APPEND PROPERTY LINK_DEPENDS
+      "${CMAKE_CURRENT_SOURCE_DIR}/eidolith_strict_vulkan_exports.map")
   else()
       add_library(vesper_wsi SHARED eidolith_field_terrain.cpp)
     target_compile_definitions(vesper_wsi PRIVATE VESPER_EIDOLITH_FIELD_TERRAIN=1 VESPER_EIDOLITH_FIELD_EXPORT=1)
