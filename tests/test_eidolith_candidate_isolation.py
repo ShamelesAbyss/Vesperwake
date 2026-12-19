@@ -35,18 +35,40 @@ class CandidateIsolation(unittest.TestCase):
         self.assertIn('if(ownerFoldMode) WorldSlot.TWO else {', field)
         self.assertIn('private val store = if(ownerSyntheticField==null && !ownerFoldMode) AtomicFile(File(context.filesDir,slot.basename)) else null', field)
         self.assertIn('private var allowSave = ownerSyntheticField==null', field)
-        load = field.split("private fun load():Sandbox?", 1)[1].split("private fun save()", 1)[0]
-        self.assertLess(load.index("return it.claimWorld()"), load.index("requireNotNull(slotDirectory).open(slot)"))
-        save = field.split("private fun save()", 1)[1].split("private fun pulse()", 1)[0]
-        self.assertLess(save.index("if(ownerFoldMode)"), save.index("if (!allowSave) return"))
-        self.assertLess(load.index("if(ownerFoldMode)"), load.index("return it.claimWorld()"))
-        self.assertLess(save.index("if (!allowSave) return"), save.index("output.startWrite()"))
-        self.assertLess(save.index("val output=store ?: return"), save.index("output.startWrite()"))
+        self.assert_save_routes_isolated(field)
         restore = field.split("private fun openSaveImport()", 1)[1].split("private fun inspectSaveImport", 1)[0]
         self.assertTrue(restore.index("if(EidolithCandidateProvider.active(packageName))") <
                         restore.index("startActivityForResult"))
         self.assertIn("EidolithCandidateProvider.bind(context,slot)", field)
         self.assertIn("c.isHardwareAccelerated && active && viewportPlaying && hasWindowFocus()", field)
+
+    def assert_save_routes_isolated(self, field):
+        load = field.split("private fun load():Sandbox?", 1)[1].split("private fun save(", 1)[0]
+        self.assertLess(load.index("if(ownerFoldMode)"), load.index("return it.claimWorld()"))
+        self.assertLess(load.index("return it.claimWorld()"), load.index("requireNotNull(slotDirectory).open(slot)"))
+        save = field.split("private fun save(", 1)[1].split("private fun pulse()", 1)[0]
+        self.assertIn("if(ownerFoldMode)", save)
+        self.assertIn("return verified", save)
+        self.assertRegex(save, r"return verified\s*\}\s*val g = world")
+        self.assertLess(save.index("ownerFoldStore?.save("), save.index("return verified"))
+        self.assertLess(save.index("return verified"), save.index("if (!allowSave) return"))
+        self.assertLess(save.index("if (!allowSave) return"), save.index("output.startWrite()"))
+        self.assertLess(save.index("val output=store ?: return"), save.index("output.startWrite()"))
+
+    def test_save_isolation_rejects_fallthrough_and_moved_stock_guard(self):
+        field = source("app/src/main/" + PACKAGE_PATH + "MainActivity.kt")
+        _, save = field.split("private fun save(", 1)
+        prefix = field[:-len(save)]
+        fallthrough = save.replace("return verified", "verified", 1)
+        self.assertNotEqual(save, fallthrough)
+        with self.assertRaises(AssertionError):
+            self.assert_save_routes_isolated(prefix + fallthrough)
+        guard = "if (!allowSave) return false"
+        self.assertIn(guard, save)
+        late_guard = save.replace(guard, "", 1).replace(
+            "val out = output.startWrite()", "val out = output.startWrite()\n            " + guard, 1)
+        with self.assertRaises(AssertionError):
+            self.assert_save_routes_isolated(prefix + late_guard)
 
     def test_normal_menu_trial_is_candidate_only_without_backing_store(self):
         stock = source("app/src/eidolithStock/" + PACKAGE_PATH + "EidolithCandidateProvider.kt")
