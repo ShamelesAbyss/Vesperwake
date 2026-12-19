@@ -15,6 +15,17 @@ from official_capture_metadata import GAME, SAVE, describe_capture
 PKG = "com.shamelessabyss.vesperwake"
 BOUNDS = re.compile(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]\Z")
 
+class GuestLauncherAnr(Exception):
+    """The disposable Android guest's launcher blocked the test."""
+
+def reject_quickstep_anr(nodes):
+    system = [n for n in nodes if n.get("package") == "android"]
+    title = any(n.get("resource-id") == "android:id/alertTitle"
+                and n.get("text") == "Quickstep isn't responding" for n in system)
+    close = any(n.get("resource-id") == "android:id/aerr_close" for n in system)
+    if title and close:
+        raise GuestLauncherAnr("Disposable emulator blocked by Android Quickstep launcher ANR")
+
 def need(ok, message):
     if not ok:
         raise RuntimeError(message)
@@ -73,7 +84,9 @@ def run(args):
         xml=adb("exec-out","cat",remote,binary=True)
         need(0 < len(xml) <= 2_000_000,"Bad hierarchy size")
         (args.out/"latest-hierarchy.xml").write_bytes(xml)
-        return [n for n in ET.fromstring(xml).iter("node") if n.get("package")==PKG]
+        all_nodes = list(ET.fromstring(xml).iter("node"))
+        reject_quickstep_anr(all_nodes)
+        return [n for n in all_nodes if n.get("package")==PKG]
     def wait(label,prefix=False,enabled=True,seconds=38):
         end=time.monotonic()+seconds
         while time.monotonic()<end:
@@ -249,7 +262,7 @@ def run(args):
             (args.out/"awakening-runtime.json").write_text(json.dumps(awakening,indent=2)+"\n")
         (args.out/"signed-runtime.json").write_text(json.dumps(data,indent=2)+"\n")
         stage("SIGNED_ANDROID_SMOKE_PASS")
-    except (RuntimeError,subprocess.TimeoutExpired,ET.ParseError):
+    except (GuestLauncherAnr,RuntimeError,subprocess.TimeoutExpired,ET.ParseError):
         try: png("signed-runtime-failure.png")
         except (RuntimeError, subprocess.TimeoutExpired): pass
         raise
