@@ -1,0 +1,32 @@
+// SPDX-License-Identifier: Apache-2.0
+#include "../app/src/main/cpp/eidolith_ahb_rect_export_plan.hpp"
+using namespace eidolith::ahb::rect;
+constexpr Flags f{1,0x100,0x800,0x200,0x8f};
+constexpr Size request{137,73};
+constexpr Meta queried{request,1,1,0x100};
+constexpr Meta actual{request,1,1,0x900};
+static_assert(check(request,false,queried,f,false)==Check::ok);
+static_assert(check(request,false,queried,f,true)==Check::overlay);
+static_assert(check(request,false,actual,f,true)==Check::ok);
+static_assert(check(request,true,actual,f,true)==Check::color);
+static_assert(check(request,true,{request,1,1,0xb00},f,true)==Check::ok);
+static_assert(check(request,false,{{136,73},1,1,0x900},f,true)==Check::extent);
+static_assert(check({192,129},false,actual,f,true)==Check::extent);
+static_assert(check({0,73},false,actual,f,true)==Check::extent);
+static_assert(check(request,false,{request,2,1,0x900},f,true)==Check::format_or_layers);
+static_assert(check(request,false,{request,1,2,0x900},f,true)==Check::format_or_layers);
+static_assert(check(request,false,{request,1,1,0x800},f,true)==Check::sampled);
+static_assert(check(request,false,{request,1,1,0x901},f,true)==Check::disallowed);
+static_assert(same(actual,{request,1,1,0x900}));
+static_assert(!same(actual,{request,1,1,0xb00}));
+static_assert(!same(actual,{{192,128},1,1,0x900}));
+constexpr MemoryFlags mf{1,8,16,2};
+constexpr uint32_t types[]{1|8,1|16,1|2,1,2};
+static_assert(memory_type(types,5,0b11111,mf)==3);
+static_assert(memory_type(types,5,0b10111,mf)==2);
+static_assert(memory_type(types,5,0b10011,mf)==UINT32_MAX);
+static_assert(memory_type(types,5,0,mf)==UINT32_MAX);
+static_assert(memory_type(nullptr,0,0,mf)==UINT32_MAX);
+static_assert(memory_type(types,33,0xffffffff,mf)==UINT32_MAX);
+constexpr uint32_t at31[32]={0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1};
+static_assert(memory_type(at31,32,0x80000000u,mf)==31);
