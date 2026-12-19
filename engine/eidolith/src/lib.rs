@@ -7,3 +7,4 @@ pub mod chunk;
 pub mod visibility;
 pub mod render_cache;
 pub mod genesis;
+pub mod cataclysm;
