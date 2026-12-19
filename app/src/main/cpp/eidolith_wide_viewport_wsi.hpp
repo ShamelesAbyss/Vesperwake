@@ -395,11 +395,12 @@ thread_local eidolith::direct_trace::Trace directTrace;
 
 template<size_t N>
 eidolith_wide_upload::Words wideRead(JNIEnv* env,jbyteArray array,jsize minimum,
-                                     eidolith_wide_upload::Scratch<N>& storage) {
+                                     eidolith_wide_upload::Scratch<N>& storage,bool exactPinnedShader=false) {
     if(!array) return {};
     const auto length=env->GetArrayLength(array);
     if(length<minimum||length%4||static_cast<size_t>(length)>N) return {};
-    const auto words=storage.stage(static_cast<size_t>(length));
+    const auto bytes=static_cast<size_t>(length);
+    const auto words=exactPinnedShader ? storage.stagePinnedShader(bytes) : storage.stage(bytes);
     if(!words) return {};
     env->GetByteArrayRegion(array,0,length,reinterpret_cast<jbyte*>(words.data()));
     return env->ExceptionCheck() ? eidolith_wide_upload::Words{} : words;
@@ -432,7 +433,19 @@ jint wideOpen(JNIEnv* env,jobject surface,jbyteArray shaderBytes,jbyteArray pack
     try {
         thread_local eidolith_wide_upload::Scratch<65536> shaderUpload;
         thread_local eidolith_wide_upload::Scratch<68*1024> packetUpload;
-        const auto shader=wideRead(env,shaderBytes,20,shaderUpload);
+        eidolith_wide_upload::Words shader{};
+#if defined(VESPER_EIDOLITH_VULKAN_EXPEDITION) && VESPER_EIDOLITH_VULKAN_EXPEDITION
+        if(expedition) {
+            // Do not broaden the 64 KiB public/legacy limit for this native-only shader.
+            constexpr auto pinnedBytes=sizeof(eidolith::expedition_wsi::spirv);
+            static_assert(pinnedBytes<=0x7fffffffU); // Exact Java byte-array length domain.
+            thread_local eidolith_wide_upload::Scratch<pinnedBytes> expeditionShaderUpload;
+            shader=wideRead(env,shaderBytes,20,expeditionShaderUpload,true);
+        } else
+#endif
+        {
+            shader=wideRead(env,shaderBytes,20,shaderUpload);
+        }
         if(!shader||shader[0]!=0x07230203) return wideReject;
         const auto words=wideRead(env,packet,artEpoch>0?12:28,packetUpload);
         if(!wideValid(words,artEpoch,ownedScene,expedition)) return wideReject;
