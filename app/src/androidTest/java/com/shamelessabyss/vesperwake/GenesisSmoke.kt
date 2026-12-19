@@ -1667,7 +1667,7 @@ class GenesisSmoke : Instrumentation() {
                                     neutral(it) && it[4]>=drawn.tick && it[5]==anchor[5]
                                 }
                                 val result=checkNotNull(drawnField.get())
-                                check(result.rasterEpoch==baseline.rasterEpoch && result.x==baseline.x &&
+                                check(result.terrainEpoch==baseline.terrainEpoch && result.x==baseline.x &&
                                     result.moss==baseline.moss && result.earth==baseline.earth &&
                                     result.stone==baseline.stone && result.lumen==baseline.lumen) {
                                     "Bell input fixture changed world position, terrain or inventory"
