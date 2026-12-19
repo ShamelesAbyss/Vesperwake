@@ -19,16 +19,26 @@ struct Context {
 // All pipeline objects must stay valid until this worker is retired.
 struct PinnedPipeline { VkPipeline pipeline{}; VkPipelineLayout layout{}; VkDescriptorSetLayout set{}; };
 
+enum class PixelOutcome { disabled, notMeasured, pending, exact, mismatch };
+struct PixelEvidence {
+    Key key{}; // Attempt identity only; not a producer receipt.
+    PixelOutcome outcome=PixelOutcome::notMeasured;
+    std::size_t bytesCompared=0, firstMismatch=0;
+};
+
 class Worker final {
     struct Image { VkImage handle{}; VkDeviceMemory memory{}; rect::Output exportInfo{VK_NOT_READY}; };
     struct Buffer { VkBuffer handle{}; VkDeviceMemory memory{}; void* mapped{}; };
     const Context ctx_;
     const PinnedPipeline pinned_;
     const rect::Size size_;
+    const bool measureImage_;
     Gate gate_;
     const std::thread::id thread_=std::this_thread::get_id();
     std::array<Image,2> images_{};
-    Buffer in_{},out_{},bank_{};
+    Buffer in_{},out_{},bank_{},readback_{};
+    std::array<std::uint8_t,atlas_crop::MaxWidth*atlas_crop::MaxHeight*4> expected_{};
+    std::array<PixelEvidence,2> evidence_{};
     VkDescriptorPool descriptors_{};
     VkDescriptorSet set_{};
     VkCommandPool commands_{};
@@ -78,8 +88,9 @@ class Worker final {
         if(b.memory) vkFreeMemory(ctx_.device,b.memory,nullptr);
     }
 public:
-    Worker(Context c,PinnedPipeline pinned,rect::Size z,std::uint64_t generation,std::uint64_t art)
-      :ctx_(c),pinned_(pinned),size_(z),gate_(generation,art){}
+    Worker(Context c,PinnedPipeline pinned,rect::Size z,std::uint64_t generation,std::uint64_t art,
+           bool measureImage=false)
+      :ctx_(c),pinned_(pinned),size_(z),measureImage_(measureImage),gate_(generation,art){}
     Worker(const Worker&)=delete;
     Worker& operator=(const Worker&)=delete;
     bool safeToRetire() const noexcept { return owner() && (deviceLost_ || (!quarantine_&&gate_.canRetire())); }
@@ -89,7 +100,7 @@ public:
         if(fence_) vkDestroyFence(ctx_.device,fence_,nullptr);
         if(commands_) vkDestroyCommandPool(ctx_.device,commands_,nullptr);
         if(descriptors_) vkDestroyDescriptorPool(ctx_.device,descriptors_,nullptr);
-        clean(bank_);clean(out_);clean(in_);
+        clean(readback_);clean(bank_);clean(out_);clean(in_);
         for(auto& i:images_) {
             if(i.exportInfo.reference) AHardwareBuffer_release(i.exportInfo.reference);
             if(i.handle) vkDestroyImage(ctx_.device,i.handle,nullptr);
@@ -108,7 +119,7 @@ public:
         if(props.limits.maxStorageBufferRange<bankBytes) return VK_ERROR_FEATURE_NOT_PRESENT;
         for(auto& i:images_) {
             i.exportInfo=rect::allocate(ctx_.formatQuery,ctx_.exactRequirements,ctx_.device,
-                ctx_.physical,size_,false,i.handle,i.memory);
+                ctx_.physical,size_,measureImage_,i.handle,i.memory,measureImage_);
             lastLayout_=i.exportInfo.metadata;
             if(i.exportInfo.status!=VK_SUCCESS) return fail(i.exportInfo.status);
         }
@@ -119,6 +130,11 @@ public:
         if(r!=VK_SUCCESS) return fail(r);
         r=buffer(bank_,bankBytes,VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,true);
         if(r!=VK_SUCCESS) return fail(r);
+        if(measureImage_) {
+            r=buffer(readback_,outputBytes(),VK_BUFFER_USAGE_TRANSFER_DST_BIT,true);
+            if(r!=VK_SUCCESS) return fail(r);
+            if(readback_.handle==out_.handle||readback_.memory==out_.memory) return VK_ERROR_INITIALIZATION_FAILED;
+        }
         std::memcpy(bank_.mapped,canonicalBank,bankBytes);
         VkDescriptorPoolSize poolSize{VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,3};
         VkDescriptorPoolCreateInfo pool{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
@@ -153,10 +169,15 @@ public:
     }
     // Caller pins window/placement and serializes access to actual queue. No Java handles/actions here.
     VkResult submit(unsigned slot,std::uint64_t gen,std::uint64_t art,std::uint64_t serial,
-                    const std::uint32_t* words,std::size_t count,rect::Size hostRegion,bool premultipliedUnscaled)  {
+                    const std::uint32_t* words,std::size_t count,rect::Size hostRegion,bool premultipliedUnscaled,
+                    const std::uint8_t* fixtureRgba=nullptr,std::size_t fixtureBytes=0) {
+        // In diagnostic mode only the trusted native, independently fixed CPU fixture supplies these bytes.
+        // Do not expose these arguments as a JNI request or derive them from any GPU buffer.
         if(!owner()||!open_||quarantine_||deviceLost_||!gate_.admitted(slot,gen,art,serial)||!words||
            count<atlas_crop::Header||count>packetWords||!premultipliedUnscaled||
            hostRegion.width!=size_.width||hostRegion.height!=size_.height) return VK_NOT_READY;
+        if(measureImage_ ? (!fixtureRgba || fixtureBytes!=outputBytes()) : (fixtureRgba || fixtureBytes))
+            return VK_ERROR_INITIALIZATION_FAILED;
         // Caller owns immutable input through this copy; no JNI direct buffer mutability contract here.
         std::array<std::uint32_t,packetWords> sealed{};
         std::memcpy(sealed.data(),words,count*4);
@@ -168,6 +189,12 @@ public:
         if(!plan(target,release,sealed.data(),count,outputBytes(),bankBytes).ready)
             return VK_ERROR_INITIALIZATION_FAILED;
         std::memcpy(in_.mapped,sealed.data(),sealed.size()*4);
+        if(measureImage_) {
+            std::memcpy(expected_.data(),fixtureRgba,fixtureBytes);
+            auto* dst=static_cast<std::uint8_t*>(readback_.mapped);
+            // A skipped, stale or partial transfer cannot match the same pixel left as poison.
+            for(std::size_t i=0;i<fixtureBytes;++i) dst[i]=expected_[i]^std::uint8_t{0xff};
+        }
         auto r=vkResetCommandBuffer(command_,0);
         if(r!=VK_SUCCESS) return fail(r);
         VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
@@ -175,7 +202,8 @@ public:
         r=vkBeginCommandBuffer(command_,&begin);
         if(r!=VK_SUCCESS) return fail(r);
         if(!record({command_,pinned_.pipeline,pinned_.layout,set_,out_.handle,images_[slot].handle},
-            target,release,sealed.data(),count,outputBytes(),bankBytes)) return VK_ERROR_INITIALIZATION_FAILED;
+            target,release,sealed.data(),count,outputBytes(),bankBytes,readback_.handle,
+            measureImage_?outputBytes():0)) return VK_ERROR_INITIALIZATION_FAILED;
         r=vkEndCommandBuffer(command_);
         if(r!=VK_SUCCESS) return fail(r);
         r=vkResetFences(ctx_.device,1,&fence_);
@@ -185,21 +213,44 @@ public:
         r=vkQueueSubmit(ctx_.queue,1,&sub,fence_);
         if(r!=VK_SUCCESS) return fail(r,true);
         if(!gate_.submitted(slot,gen,art,serial)) return fail(VK_ERROR_UNKNOWN,true);
+        if(measureImage_) evidence_[slot]={gate_.key(slot),PixelOutcome::pending,0,0};
         return VK_SUCCESS;
     }
     VkResult poll() noexcept {
         if(!owner()||gate_.running()>=2||quarantine_||deviceLost_) return VK_NOT_READY;
         const auto r=vkGetFenceStatus(ctx_.device,fence_);
-        if(r==VK_SUCCESS) gate_.observed(Fence::complete);
+        if(r==VK_SUCCESS) {
+            const auto slot=gate_.running();
+            gate_.observed(Fence::complete);
+            if(measureImage_) {
+                const auto count=outputBytes();
+                const auto* pixels=static_cast<const std::uint8_t*>(readback_.mapped);
+                auto& e=evidence_[slot];
+                e={gate_.key(slot),PixelOutcome::exact,count,count};
+                for(std::size_t i=0;i<count;++i) {
+                    if(pixels[i]!=expected_[i] && e.outcome==PixelOutcome::exact) {
+                        e.firstMismatch=i;
+                        e.outcome=PixelOutcome::mismatch;
+                    }
+                }
+            }
+        }
         else if(r!=VK_NOT_READY) { gate_.observed(r==VK_ERROR_DEVICE_LOST?Fence::lost:Fence::unknown);return fail(r,true); }
         return r;
     }
+    PixelEvidence measured(unsigned slot) const noexcept {
+        if(!owner()||slot>=2||quarantine_||deviceLost_) return {};
+        return measureImage_?evidence_[slot]:PixelEvidence{{},PixelOutcome::disabled,0,0};
+    }
     Producer completed(unsigned slot) const noexcept {
-        return owner()&&!quarantine_&&!deviceLost_?gate_.completed(slot):Producer{};
+        if(!owner()||slot>=2||quarantine_||deviceLost_||
+           (measureImage_&&evidence_[slot].outcome!=PixelOutcome::exact)) return {};
+        return gate_.completed(slot);
     }
     // Consumes producer receipt. Returned reference is borrowed; JNI creates its own managed reference.
     const rect::Output* beginTrustedHandoff(Producer p) noexcept {
-        return owner()&&!quarantine_&&!deviceLost_&&gate_.handoff(p)?&images_[p.slot].exportInfo:nullptr;
+        return p.slot<2&&completed(p.slot).key.same(p.key)&&
+               gate_.handoff(p)?&images_[p.slot].exportInfo:nullptr;
     }
     // No JNI exposure: native release-fence authority calls only after matching positive wait.
     bool trustedRelease(Producer p) noexcept { return owner()&&gate_.release(p); }
