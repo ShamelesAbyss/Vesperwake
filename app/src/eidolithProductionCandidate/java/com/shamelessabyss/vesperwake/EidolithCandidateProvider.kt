@@ -14,7 +14,8 @@ internal object EidolithCandidateProvider {
     fun strictQaAvailable(packageName:String)=BuildConfig.EIDOLITH_STRICT_DUAL_QA && active(packageName) && Build.VERSION.SDK_INT>=29
     fun strictOwner(activity:Activity,mode:String?):EidolithStrictOwnerHandle? =
         if(strictQaAvailable(activity.packageName) && (mode=="direct" || mode=="force_angle"))
-            EidolithStrictQaHost(activity,mode=="force_angle") else null
+            EidolithStrictQaHost(activity,mode=="force_angle",
+                requireExpedition=EidolithFoldStore.isExpeditionCandidate(BuildConfig.DEBUG,activity.packageName)) else null
 
     private const val PACKAGE="com.shamelessabyss.vesperwake.preview.eidolithcandidate"
     fun ownerPreview(activity:Activity):EidolithOwnerPreviewEntry? =
@@ -46,7 +47,7 @@ internal object EidolithCandidateProvider {
         consentGate.background()
     }
     private val processBudget=AtomicInteger(48)
-    fun active(packageName:String)=BuildConfig.DEBUG && packageName==PACKAGE
+    fun active(packageName:String)=EidolithFoldStore.isCandidate(BuildConfig.DEBUG,packageName)
     fun admits(debug:Boolean,packageName:String,sdk:Int,slot:WorldSlot):Boolean =
         !BuildConfig.EIDOLITH_STRICT_DUAL_QA && debug && packageName==PACKAGE && sdk>=29 && slot!=WorldSlot.LEGACY
 

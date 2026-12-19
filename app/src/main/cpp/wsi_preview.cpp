@@ -12,6 +12,7 @@
 #include "eidolith_strict_present.hpp"
 #include "eidolith_frame_strata.hpp"
 #include "eidolith_direct_startup_trace.hpp"
+#include "eidolith_normalized_wsi.hpp"
 #include <initializer_list>
 #include <memory>
 #include <stdexcept>
@@ -240,7 +241,16 @@ const char* initialize(Preview& p,const std::vector<uint32_t>* program, bool com
     count = static_cast<uint32_t>(formats.size());
     check(vkGetPhysicalDeviceSurfaceFormatsKHR(physical, p.surface, &count, formats.data()), "Bounded surface formats");
     VkSurfaceFormatKHR format{};
-    for (uint32_t i = 0; i < count; ++i) {
+    auto preTransform=caps.currentTransform;
+    if(strictScene) {
+        const auto selected=eidolith::normalized_wsi::select(formats.data(),count,caps.supportedTransforms);
+        format=selected.format;preTransform=selected.transform;
+        if(!(caps.supportedTransforms&VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR)) {
+            p.directStage(DirectStage::extent);
+            return "Unavailable: no normalized identity surface transform";
+        }
+    }
+    for (uint32_t i = 0; !strictScene && i < count; ++i) {
         auto f = formats[i];
         if (f.colorSpace != VK_COLOR_SPACE_SRGB_NONLINEAR_KHR) continue;
         if (f.format == VK_FORMAT_UNDEFINED) f.format = VK_FORMAT_R8G8B8A8_UNORM;
@@ -327,7 +337,7 @@ const char* initialize(Preview& p,const std::vector<uint32_t>* program, bool com
     if (swap.minImageCount > 16) return "Unavailable: swapchain image limit";
     swap.imageFormat = format.format; swap.imageColorSpace = format.colorSpace; swap.imageExtent = extent;
     swap.imageArrayLayers = 1; swap.imageUsage = VK_IMAGE_USAGE_TRANSFER_DST_BIT;
-    swap.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE; swap.preTransform = caps.currentTransform;
+    swap.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE; swap.preTransform = preTransform;
     swap.compositeAlpha = alpha; swap.presentMode = VK_PRESENT_MODE_FIFO_KHR; swap.clipped = VK_TRUE;
     check(vkCreateSwapchainKHR(p.device, &swap, nullptr, &p.swap), "Swapchain creation");
     p.imageCount = static_cast<uint32_t>(p.images.size());

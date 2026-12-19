@@ -6,7 +6,9 @@ import com.shamelessabyss.vesperwake.BuildConfig
 import android.view.Surface
 import android.view.TextureView
 import com.shamelessabyss.vesperwake.EidolithTerrainTileBank
+import com.shamelessabyss.vesperwake.ExpeditionAtlasAsset
 import com.shamelessabyss.vesperwake.core.EidolithQaPixelDiff
+import com.shamelessabyss.vesperwake.core.EidolithExpeditionFrame
 import com.shamelessabyss.vesperwake.core.EidolithSceneTuple
 import com.shamelessabyss.vesperwake.core.EidolithStrictPresentation.Backend
 import com.shamelessabyss.vesperwake.core.EidolithStrictPresentation.Ticket
@@ -16,6 +18,10 @@ import java.nio.ByteOrder
 internal object EidolithVulkanSceneSession {
     @JvmStatic external fun nativeOpen(surface:Surface,scene:ByteArray,art:ByteBuffer,g:Long,w:Long,v:Long,f:Long,e:Long):Int
     @JvmStatic external fun nativePresent(scene:ByteArray,proof:ByteArray,g:Long,w:Long,v:Long,f:Long,e:Long,serial:Long):Int
+    @JvmStatic external fun nativeOpenExpedition(surface:Surface,scene:ByteArray,companion:ByteArray,atlas:ByteBuffer,
+                                                    g:Long,w:Long,v:Long,f:Long,e:Long):Int
+    @JvmStatic external fun nativePresentExpedition(scene:ByteArray,companion:ByteArray,proof:ByteArray,
+                                                       g:Long,w:Long,v:Long,f:Long,e:Long,serial:Long):Int
     @JvmStatic external fun nativeAcknowledge(g:Long,serial:Long):Int
     @JvmStatic external fun nativeClose(g:Long):Int
     @JvmStatic external fun nativeTrace(g:Long,serial:Long,output:LongArray):Int
@@ -34,6 +40,8 @@ internal class EidolithStrictQaBackend(
     var lastConsumerDiff:EidolithQaPixelDiff.Summary?=null
         private set
     private var bank:ByteArray?=null
+    private var expeditionAtlas:ByteBuffer?=null
+    private var expeditionOpen=false
     private var open=false
     private var submitted=false
     private var uncertain=false
@@ -57,11 +65,13 @@ internal class EidolithStrictQaBackend(
         return EidolithSceneTuple.Key(b.long,b.long,b.long,b.long,b.long,b.int,b.int)
             .takeIf { EidolithSceneTuple.matches(bytes,it) }
     }
-    override fun open(surface:Surface,generation:Long,width:Int,height:Int,initial:ByteArray):Boolean {
+    override fun open(surface:Surface,generation:Long,width:Int,height:Int,initial:ByteArray,
+                      expedition:EidolithExpeditionFrame?):Boolean {
         lastBackendFailure=null
         val k=key(initial) ?: return backendReject("OPEN_PACKET_REJECTED_BEFORE_JNI")
         if(k.surfaceGeneration!=generation||k.width!=width||k.height!=height||!surface.isValid)
             return backendReject("OPEN_SURFACE_OR_SCOPE_REJECTED_BEFORE_JNI")
+        if(expedition!=null) return openExpedition(surface,generation,k,initial,expedition)
         val bankBuffer=EidolithTerrainTileBank.prepare(assets).pixels()
         if(route==Backend.VULKAN) {
             linked=try { System.loadLibrary("vesper_wsi");true }catch(_:LinkageError){false}
@@ -80,14 +90,19 @@ internal class EidolithStrictQaBackend(
         }
         return open
     }
-    override fun queue(ticket:Ticket,packet:ByteArray):Boolean {
+    override fun queue(ticket:Ticket,packet:ByteArray,expedition:EidolithExpeditionFrame?):Boolean {
         evidence=null
         lastBackendFailure=null
         val k=key(packet) ?: return backendReject("SUBMIT_PACKET_REJECTED_BEFORE_JNI")
         if(!open||k.surfaceGeneration!=ticket.generation||ticket.backend!=route)
             return backendReject("SUBMIT_SCOPE_REJECTED_BEFORE_JNI")
+        if(expeditionOpen!=(expedition!=null))return backendReject("EXPEDITION_MODE_MISMATCH")
+        if(expeditionOpen && expeditionAtlas?.remaining()!=ExpeditionAtlasAsset.STATIC_BYTES)
+            return backendReject("EXPEDITION_ATLAS_NOT_PINNED")
         submitted=true
-        val rgba=if(route==Backend.VULKAN) {
+        val rgba=if(expedition!=null) {
+            queueExpedition(ticket,k,packet,expedition) ?: return false
+        } else if(route==Backend.VULKAN) {
             val pixels=ByteArray(k.width*k.height*4)
             val result=EidolithVulkanSceneSession.nativePresent(packet,pixels,ticket.generation,k.worldGeneration,
                     k.viewportRevision,k.frameRevision,k.artEpoch,ticket.serial)
@@ -104,6 +119,62 @@ internal class EidolithStrictQaBackend(
         }
         evidence=Evidence(ticket,rgba)
         return true
+    }
+    private fun openExpedition(surface:Surface,generation:Long,key:EidolithSceneTuple.Key,scene:ByteArray,
+                               frame:EidolithExpeditionFrame):Boolean {
+        if(key!=frame.key)return backendReject("EXPEDITION_OPEN_SCOPE_MISMATCH")
+        val atlas=try { ExpeditionAtlasAsset.load(assets) }
+            catch(_:java.io.IOException) { return backendReject("EXPEDITION_ATLAS_UNAVAILABLE") }
+            catch(_:IllegalArgumentException) { return backendReject("EXPEDITION_ATLAS_REJECTED") }
+        expeditionAtlas=atlas
+        open=if(route==Backend.VULKAN) {
+            linked=try { System.loadLibrary("vesper_wsi");true } catch(_:LinkageError){false}
+            if(!linked)return backendReject("VULKAN_LIBRARY_UNAVAILABLE")
+            val result=try {
+                EidolithVulkanSceneSession.nativeOpenExpedition(surface,scene,frame.visualBytes(),atlas,generation,
+                    key.worldGeneration,key.viewportRevision,key.frameRevision,key.artEpoch)
+            } catch(_:LinkageError) { return backendReject("EXPEDITION_VULKAN_PAIR_ABI_NOT_LINKED") }
+              catch(_:RuntimeException) { uncertain=true; return backendReject("EXPEDITION_VULKAN_OPEN_EXCEPTION") }
+            recordVulkanTrace(generation,0)
+            if(result!=1) lastBackendFailure="EXPEDITION_VULKAN_OPEN_REJECTED"
+            result==1
+        } else {
+            val result=try {
+                EidolithAngleNative.openExpedition(surface,generation,key.artEpoch,key.width,key.height,atlas,
+                    directNeverOpenedOrRetired)
+            } catch(_:LinkageError) { return backendReject("EXPEDITION_ANGLE_PAIR_ABI_NOT_LINKED") }
+              catch(_:RuntimeException) { uncertain=true; return backendReject("EXPEDITION_ANGLE_OPEN_EXCEPTION") }
+            uncertain=result==EidolithAngleNative.Open.QUARANTINED
+            if(result!=EidolithAngleNative.Open.OPENED_NO_PRESENT)
+                lastBackendFailure=EidolithAngleNative.latestFailure?.name ?: "EXPEDITION_ANGLE_OPEN_REJECTED"
+            result==EidolithAngleNative.Open.OPENED_NO_PRESENT
+        }
+        expeditionOpen=open
+        return open
+    }
+    private fun queueExpedition(ticket:Ticket,key:EidolithSceneTuple.Key,scene:ByteArray,
+                                frame:EidolithExpeditionFrame):IntArray? {
+        if(key!=frame.key) { backendReject("EXPEDITION_SUBMIT_SCOPE_MISMATCH");return null }
+        val proof=ByteArray(key.width*key.height*4)
+        val visual=frame.visualBytes()
+        val ok=if(route==Backend.VULKAN) {
+            val result=try {
+                EidolithVulkanSceneSession.nativePresentExpedition(scene,visual,proof,ticket.generation,
+                    key.worldGeneration,key.viewportRevision,key.frameRevision,key.artEpoch,ticket.serial)
+            } catch(_:LinkageError) { backendReject("EXPEDITION_VULKAN_PAIR_ABI_NOT_LINKED");return null }
+            recordVulkanTrace(ticket.generation,ticket.serial)
+            if(result!=1) lastBackendFailure="EXPEDITION_VULKAN_SUBMISSION_REJECTED"
+            result==1
+        } else {
+            val result=try {
+                EidolithAngleNative.submitExpedition(ticket.serial,ticket.generation,key.worldGeneration,
+                    key.viewportRevision,key.frameRevision,key.artEpoch,scene,visual,proof)
+            } catch(_:LinkageError) { backendReject("EXPEDITION_ANGLE_PAIR_ABI_NOT_LINKED");return null }
+            if(result!=EidolithAngleNative.Submit.EGL_QUEUED_ONLY)
+                lastBackendFailure=EidolithAngleNative.latestFailure?.name ?: "EXPEDITION_ANGLE_SUBMISSION_REJECTED"
+            result==EidolithAngleNative.Submit.EGL_QUEUED_ONLY
+        }
+        return if(ok)rgbaArgb(proof) else null
     }
     /** UI: verify a real current TextureView consumer copy, never a bare queue callback. */
     fun sample(view:TextureView,ticket:Ticket):Boolean {

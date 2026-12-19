@@ -18,6 +18,8 @@ val strictDualQa = providers.gradleProperty("vesperEidolithStrictDualQa").map(St
 require(!strictDualQa || (productionCandidate && candidateAngleRuntime)) {
     "Strict dual QA needs the candidate and explicit ANGLE runtime flags"
 }
+val expeditionQa = providers.gradleProperty("vesperEidolithExpeditionQa").map(String::toBoolean).orElse(false).get()
+require(!expeditionQa || strictDualQa) { "Expedition is reserved for the isolated strict dual QA build" }
 val candidateAbi = if (productionCandidate)
     providers.gradleProperty("vesperEidolithCandidateAbi").orElse("arm64-v8a").get() else ""
 require(!productionCandidate || candidateAbi in setOf("arm64-v8a", "x86_64")) { "Unsupported EIDOLITH candidate ABI" }
@@ -99,7 +101,7 @@ android {
         applicationId = when { prismaPreview -> "com.shamelessabyss.vesperwake.preview.prisma"
             genesisPreview -> "com.shamelessabyss.vesperwake.preview.genesis"; else -> "com.shamelessabyss.vesperwake" }
         manifestPlaceholders["vesperAppLabel"] = when { prismaPreview -> "Vesperwake Prisma Preview"
-            genesisPreview -> "Vesperwake Genesis Preview"; productionCandidate -> "Vesperwake EIDOLITH Candidate"; fieldTerrain -> "Vesperwake EIDOLITH Field Preview"; strataLab -> "Vesperwake EIDOLITH Strata Lab"; eidolithLab -> "Vesperwake EIDOLITH Lab"; else -> "Vesperwake" }
+            genesisPreview -> "Vesperwake Genesis Preview"; expeditionQa -> "Vesperwake EIDOLITH Expedition"; productionCandidate -> "Vesperwake EIDOLITH Candidate"; fieldTerrain -> "Vesperwake EIDOLITH Field Preview"; strataLab -> "Vesperwake EIDOLITH Strata Lab"; eidolithLab -> "Vesperwake EIDOLITH Lab"; else -> "Vesperwake" }
         manifestPlaceholders["vesperFieldExported"] = false
         minSdk = 26
         targetSdk = 35
@@ -107,6 +109,7 @@ android {
         require(foldSource == null || foldSource.matches(Regex("[0-9a-f]{40}"))) { "Invalid EIDOLITH source revision" }
         buildConfigField("String", "EIDOLITH_FOLD_SOURCE", "\"${foldSource ?: ""}\"")
         buildConfigField("boolean", "EIDOLITH_STRICT_DUAL_QA", strictDualQa.toString())
+        buildConfigField("boolean", "EIDOLITH_EXPEDITION_QA", expeditionQa.toString())
         buildConfigField("boolean", "VULKAN_PROBE", enableVulkanProbe.toString())
         buildConfigField("boolean", "WSI_PREVIEW", enableWsi.toString())
         buildConfigField("boolean", "EIDOLITH_FIELD_TERRAIN", fieldTerrain.toString())
@@ -126,6 +129,8 @@ android {
                         "-DVESPER_EIDOLITH_FIELD_EXPORT=${if(fieldExport) "ON" else "OFF"}")
                     arguments += "-DVESPER_EIDOLITH_PRODUCTION_CANDIDATE=${if(productionCandidate) "ON" else "OFF"}"
                     arguments += "-DVESPER_EIDOLITH_ANDROID_ANGLE=${if(candidateAngleRuntime) "ON" else "OFF"}"
+                    arguments += "-DVESPER_EIDOLITH_EXPEDITION_ANGLE=${if(expeditionQa) "ON" else "OFF"}"
+                    arguments += "-DVESPER_EIDOLITH_VULKAN_EXPEDITION=${if(expeditionQa) "ON" else "OFF"}"
                     if(eidolithLab) arguments += "-DEIDOLITH_RUST_ARCHIVES=${eidolithLabArchives!!.path}"
                 }
             }
@@ -138,11 +143,11 @@ android {
         }
         versionCode = 2
         versionName = when { prismaPreview -> "0.1.0-prisma-preview.dev"
-            genesisPreview -> "0.2.0-genesis-preview.dev"; productionCandidate -> "0.0.3-eidolith-candidate.dev"; fieldTerrain -> "0.2.0-eidolith-field.dev"; else -> "0.0.2" }
+            genesisPreview -> "0.2.0-genesis-preview.dev"; expeditionQa -> "0.0.3-eidolith-expedition.dev"; productionCandidate -> "0.0.3-eidolith-candidate.dev"; fieldTerrain -> "0.2.0-eidolith-field.dev"; else -> "0.0.2" }
     }
     buildTypes.getByName("debug") {
         manifestPlaceholders["vesperFieldExported"] = !fieldTerrain && !productionCandidate
-        if (productionCandidate) applicationIdSuffix = ".preview.eidolithcandidate"
+        if (productionCandidate) applicationIdSuffix = if (expeditionQa) ".preview.eidolithexpedition" else ".preview.eidolithcandidate"
         if(enableWsi) applicationIdSuffix = ".wsi"
         if(eidolithLab) applicationIdSuffix = when {
             fieldTerrain -> ".preview.eidolith"

@@ -17,21 +17,27 @@ from verify_eidolith_v003_candidate import (
 
 APP = PKG + ".preview.eidolithcandidate"
 VERSION = (APP, "2", "0.0.3-eidolith-candidate.dev")
+EXPEDITION_APP = PKG + ".preview.eidolithexpedition"
+EXPEDITION_VERSION = (EXPEDITION_APP, "2", "0.0.3-eidolith-expedition.dev")
 LIBRARY = "libvesper_wsi.so"
+EXPEDITION_ATLAS = "assets/eidolith/expedition_atlas.rgba.gz"
+EXPEDITION_ATLAS_SHA = "bd2d8cc9b13dfaab78ae0919a5cc6ee42a025d72c6e4ae696b420fe6be1a6104"
 
 
-def badging(output):
-    need(PKG_LINE.findall(output) == [VERSION], "not the pinned candidate package/version")
+def badging(output, expedition=False):
+    version = EXPEDITION_VERSION if expedition else VERSION
+    need(PKG_LINE.findall(output) == [version], "not the pinned candidate package/version")
     for key, value in [("minSdkVersion", "26"), ("targetSdkVersion", "35")]:
         need(re.findall(rf"^{key}:'([0-9]+)'", output, re.M) == [value], f"unexpected {key}")
     need(re.findall(r"^launchable-activity: name='([^']+)'", output, re.M)
          == [PKG + ".AwakeningActivity"], "not the normal cinematic launcher")
     need("application-debuggable" in output, "not the isolated debug variant")
     need(re.findall(r"^uses-permission(?:-sdk-\d+)?: name='([^']+)'", output, re.M)
-         == [APP + ".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"], "unexpected permissions")
+         == [version[0] + ".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"], "unexpected permissions")
 
 
-def manifest(output):
+def manifest(output, expedition=False):
+    package = EXPEDITION_APP if expedition else APP
     need(not re.search(r"^\s*E: instrumentation\b|(?:android:|http://schemas.android.com/apk/res/android:)testOnly\(", output, re.M),
          "test component/attribute in candidate")
     lines = output.splitlines()
@@ -56,7 +62,7 @@ def manifest(output):
         ("receiver", "androidx.profileinstaller.ProfileInstallReceiver"):
             (True, "android.permission.DUMP", None),
         ("provider", "androidx.startup.InitializationProvider"):
-            (False, None, APP + ".androidx-startup"),
+            (False, None, package + ".androidx-startup"),
     }
     actual = set()
     component_types = {"activity", "activity-alias", "service", "receiver", "provider"}
@@ -90,7 +96,7 @@ def manifest(output):
          "normal launcher or internal gameplay activity missing")
 
 
-def apk_payload(apk, abi, strict_dual=False):
+def apk_payload(apk, abi, strict_dual=False, expedition=False):
     need(apk.stat().st_size <= APK_MAX, "APK exceeds audit limit")
     libraries = {f"lib/{abi}/{LIBRARY}"}
     if strict_dual:
@@ -105,6 +111,12 @@ def apk_payload(apk, abi, strict_dual=False):
         native = {n for n in names if not n.endswith("/") and
                   (n.startswith("lib/") or n.lower().endswith((".so", ".spv", ".spirv")))}
         need(native == libraries, f"unexpected native/shader set: {sorted(native)}")
+        if expedition:
+            atlas = z.getinfo(EXPEDITION_ATLAS)
+            need(atlas.file_size == 22_598, "unexpected Expedition atlas size")
+            with z.open(atlas) as f:
+                need(hashlib.file_digest(f, "sha256").hexdigest() == EXPEDITION_ATLAS_SHA,
+                     "Expedition atlas changed")
         media = z.getinfo(FILM)
         need(media.file_size == FILM_BYTES and media.compress_type == zipfile.ZIP_STORED,
              "canonical film missing, resized or compressed")
@@ -126,6 +138,7 @@ def main():
     p.add_argument("--expected-debug-certificate-sha256", required=True)
     p.add_argument("--expected-source", required=True)
     p.add_argument("--strict-dual", action="store_true")
+    p.add_argument("--expedition", action="store_true")
     p.add_argument("apk", type=Path)
     a = p.parse_args()
     try:
@@ -133,17 +146,19 @@ def main():
         need(re.fullmatch(r"[a-f0-9]{64}", signer) is not None and signer != CERT,
              "a separate debug certificate is required")
         need(re.fullmatch(r"[a-f0-9]{40}", a.expected_source) is not None, "invalid checkout SHA")
+        need(not a.expedition or a.strict_dual, "expedition requires strict-dual qualification")
         sdk = a.build_tools
-        badging(run(sdk / "aapt2", ["dump", "badging", a.apk]))
-        manifest(run(sdk / "aapt2", ["dump", "xmltree", a.apk, "--file", "AndroidManifest.xml"]))
+        badging(run(sdk / "aapt2", ["dump", "badging", a.apk]), a.expedition)
+        manifest(run(sdk / "aapt2", ["dump", "xmltree", a.apk, "--file", "AndroidManifest.xml"]), a.expedition)
         certs = CERT_LINE.findall(run(sdk / "apksigner", ["verify", "--print-certs", a.apk]))
         need([c.lower() for c in certs] == [signer], "not the expected debug signer")
         run(sdk / "zipalign", ["-c", "-P", "16", "4", a.apk])
-        loads = apk_payload(a.apk, a.abi, a.strict_dual)
+        loads = apk_payload(a.apk, a.abi, a.strict_dual, a.expedition)
     except (OSError, ValueError, KeyError, zipfile.BadZipFile, subprocess.SubprocessError) as e:
         print(f"Candidate preview rejected: {e}", file=sys.stderr)
         return 1
-    print(json.dumps({"package_contract": "passed", "scope": "strict-dual-debug-package-only" if a.strict_dual else "debug-package-only",
+    print(json.dumps({"package_contract": "passed", "scope": ("expedition-debug-package-only" if a.expedition else
+                                "strict-dual-debug-package-only" if a.strict_dual else "debug-package-only"),
                       "runtime_verified": False, "physical_verified": False, "abi": a.abi,
                       "checkout_sha": a.expected_source, "apk_sha256": digest(a.apk),
                       "certificate_sha256": signer, "elf_loads": loads}, sort_keys=True))

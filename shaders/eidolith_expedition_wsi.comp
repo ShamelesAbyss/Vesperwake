@@ -1,0 +1,18 @@
+#version 450
+// SPDX-License-Identifier: Apache-2.0
+// WSI transport ABI for the unchanged Astra Expedition integer renderer.
+#extension GL_GOOGLE_include_directive : require
+layout(local_size_x=8,local_size_y=8) in;
+layout(set=0,binding=0,std430) readonly buffer Row { uint words[]; } row;
+layout(set=0,binding=1,std430) writeonly buffer Out { uint rgba[]; } raster;
+layout(set=0,binding=2,std430) readonly buffer Atlas { uint words[]; } atlas;
+uint word(int index) { return index<512?row.words[index]:atlas.words[index-512]; }
+#include "../app/src/main/cpp/aurora_pixels.h"
+#include "expedition.glsl"
+void main() {
+    if(row.words.length()!=512 || atlas.words.length()!=239104) return;
+    ivec2 p=ivec2(gl_GlobalInvocationID.xy);
+    int w=field(14),h=field(15);
+    if(w<1||w>192||h<1||h>128||w*h>raster.rgba.length()||p.x>=w||p.y>=h) return;
+    raster.rgba[p.y*w+p.x]=expedition(p.x,p.y);
+}

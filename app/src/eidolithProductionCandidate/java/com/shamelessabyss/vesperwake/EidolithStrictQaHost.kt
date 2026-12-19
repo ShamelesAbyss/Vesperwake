@@ -14,6 +14,7 @@ import android.widget.FrameLayout
 import android.widget.TextView
 import android.widget.Toast
 import com.shamelessabyss.vesperwake.core.EidolithLiveSceneSource
+import com.shamelessabyss.vesperwake.core.EidolithExpeditionFrame
 import com.shamelessabyss.vesperwake.core.EidolithQaViewport
 import com.shamelessabyss.vesperwake.core.EidolithQaEditWitness
 import com.shamelessabyss.vesperwake.core.EidolithStrictPresentation
@@ -23,8 +24,9 @@ import com.shamelessabyss.vesperwake.core.EidolithStrictPresentation.Stop
 import com.shamelessabyss.vesperwake.eidolith.EidolithStrictQaBackend
 import com.shamelessabyss.vesperwake.eidolith.EidolithStrictQaSurface
 
-internal class EidolithStrictQaHost(private val activity:Activity,private val force:Boolean):EidolithStrictOwnerHandle {
-    override val source=EidolithLiveSceneSource()
+internal class EidolithStrictQaHost(private val activity:Activity,private val force:Boolean,
+                                   private val requireExpedition:Boolean=false):EidolithStrictOwnerHandle {
+    override val source=EidolithLiveSceneSource(companionRequired=requireExpedition)
     private val ui=Handler(Looper.getMainLooper())
     private val workerThread=HandlerThread("eidolith-strict-qa").apply { start() }
     private val worker=Handler(workerThread.looper)
@@ -40,6 +42,7 @@ internal class EidolithStrictQaHost(private val activity:Activity,private val fo
     private var presenter:EidolithStrictQaSurface?=null
     private var request:EidolithLiveSceneSource.Request?=null
     private var prior:ByteArray?=null
+    private var priorExpedition:EidolithExpeditionFrame?=null
     private var foreground=false
     private var stopped=false
     @Volatile private var observedViewport:Long?=null
@@ -114,10 +117,15 @@ internal class EidolithStrictQaHost(private val activity:Activity,private val fo
                         EidolithQaViewport.WIDTH,EidolithQaViewport.HEIGHT,EidolithQaViewport.TILE_PITCH)
                         .also { request=it;source.bind(it);editWitness.bind(scope(it)) }
                     source.take(q)?.let { current ->
+                        val paired=current.expeditionFrame
                         val old=prior
-                        if(old==null||old.size!=current.packet.size||(68 until old.size).any { old[it]!=current.packet[it] }) {
-                            p.offer(current.packet)?.let { ticket ->
+                        val different=if(requireExpedition) {
+                            paired!=null && priorExpedition?.sameRenderedInput(paired)!=true
+                        } else old==null||old.size!=current.packet.size||(68 until old.size).any { old[it]!=current.packet[it] }
+                        if(different) {
+                            p.offer(current)?.let { ticket ->
                                 prior=current.packet
+                                priorExpedition=paired
                                 editWitness.offered(scope(q),ticket.serial,current.editTarget)
                             }
                         }
@@ -155,7 +163,7 @@ internal class EidolithStrictQaHost(private val activity:Activity,private val fo
             workerThread.quitSafely()
     }
     private fun pauseGeneration() {
-        observedViewport=null;editWitness.bind(null);source.bind(null);request=null;prior=null
+        observedViewport=null;editWitness.bind(null);source.bind(null);request=null;prior=null;priorExpedition=null
         presenter?.retire(Stop.RESIZE_OR_BACKGROUND)
         val old=texture
         if(old!=null)surfaceLayer.removeView(old)
@@ -220,12 +228,12 @@ internal class EidolithStrictQaHost(private val activity:Activity,private val fo
                 }
                 if(state==State.ANGLE_ALLOWED)ui.post {
                     if(g==gate.generation&&gate.state==State.ANGLE_ALLOWED) {
-                        source.bind(null);request=null;prior=null;presenter=null
+                        source.bind(null);request=null;prior=null;priorExpedition=null;presenter=null
                         texture?.let(surfaceLayer::removeView);texture=null
                     }
                 }
             }
-        },engine::sample)
+        },engine::sample,requireExpedition)
         texture=target;presenter=p
         surfaceLayer.addView(target,FrameLayout.LayoutParams(fit.width,fit.height,Gravity.CENTER))
         if(!p.attach()&&gate.state!=State.ANGLE_ALLOWED) {

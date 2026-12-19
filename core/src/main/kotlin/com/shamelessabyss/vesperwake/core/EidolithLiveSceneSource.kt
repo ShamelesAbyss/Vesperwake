@@ -7,11 +7,14 @@ import kotlin.math.roundToInt
  * Bounded WorldLane-to-presenter transport. No Canvas, Surface, mutable world,
  * backend choice, or gameplay-readiness claims. One WorldLane writes snapshots.
  */
-class EidolithLiveSceneSource {
+class EidolithLiveSceneSource(val companionRequired:Boolean=false) {
     class Request(val surface:Long,val world:Long,val viewport:Long,val art:Long,
                   val width:Int,val height:Int,val pitch:Int)
     data class Offered(val key:EidolithSceneTuple.Key,val packet:ByteArray,
-                       val editTarget:EidolithQaEditWitness.Target?=null)
+                       val editTarget:EidolithQaEditWitness.Target?=null,
+                       val expeditionFrame:EidolithExpeditionFrame?=null) {
+        val expedition:ByteArray? get()=expeditionFrame?.visualBytes()
+    }
     @Volatile private var request:Request?=null
     private var latest:Offered?=null
     private var revision=0L // Only the existing frame producer increments this.
@@ -32,7 +35,8 @@ class EidolithLiveSceneSource {
     }
     fun publish(viewport:Long,left:Int,top:Int,cols:Int,rows:Int,cells:IntArray,ore:ByteArray,
                 visibility:PrismaVisibilityMask,playerX:Double,playerY:Double,cameraX:Double,cameraY:Double,
-                targetX:Int?,targetY:Int?,hp:Int,maxHp:Int,editMode:EidolithQaEditWitness.Mode?=null) {
+                targetX:Int?,targetY:Int?,hp:Int,maxHp:Int,editMode:EidolithQaEditWitness.Mode?=null,
+                visual:ExpeditionVisual?=null) {
         val q=request ?: return
         clearPending(q)
         if(q.viewport!=viewport||revision==Long.MAX_VALUE||!playerX.isFinite()||!playerY.isFinite()||
@@ -62,7 +66,12 @@ class EidolithLiveSceneSource {
                 EidolithQaEditWitness.Target(editMode,targetX,targetY,cells[ty.toInt()*cols+tx.toInt()])
             else null
         } else null
-        replace(q,Offered(key,packet,editTarget))
+        val expeditionFrame=visual?.let {
+            val bytes=it.freeze(packet,q,ox,oy,left,top,cols,rows) ?: return
+            EidolithExpeditionFrame.freeze(key,packet,bytes) ?: return
+        }
+        if(companionRequired && expeditionFrame==null)return
+        replace(q,Offered(key,packet,editTarget,expeditionFrame))
     }
     @Synchronized private fun clearPending(q:Request) {
         if(request===q)latest=null

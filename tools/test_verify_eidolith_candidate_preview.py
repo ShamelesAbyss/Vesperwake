@@ -36,6 +36,15 @@ class Preview(unittest.TestCase):
         v.manifest(MANIFEST)
         v.badging(BADGING)
 
+    def test_expedition_only_qualifies_with_its_exact_identity(self):
+        expedition = BADGING.replace(v.APP, v.EXPEDITION_APP).replace(
+            "0.0.3-eidolith-candidate.dev", v.EXPEDITION_VERSION[2])
+        v.badging(expedition, expedition=True)
+        with self.assertRaises(v.Rejected):
+            v.badging(expedition)
+        with self.assertRaises(v.Rejected):
+            v.badging(BADGING, expedition=True)
+
     def test_unisolated_build(self):
         with self.assertRaises(v.Rejected):
             v.badging(BADGING.replace(v.APP, v.PKG))

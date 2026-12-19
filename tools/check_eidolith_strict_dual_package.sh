@@ -8,14 +8,14 @@ set -euo pipefail
 : "${ANDROID_HOME:?}" "${RUNNER_TEMP:?}"
 export ANDROID_USER_HOME="$RUNNER_TEMP/eidolith-strict-android"
 mkdir -m 700 "$ANDROID_USER_HOME"
-gradle --no-daemon -Pandroid.builder.sdkDownload=false \
+gradle --no-daemon --max-workers=2 -Dorg.gradle.jvmargs=-Xmx3g -Pkotlin.compiler.execution.strategy=in-process -Pandroid.builder.sdkDownload=false \
   -PvesperEidolithHostedOwnerToolchain=ubuntu2404-ndk27.3-cmake3.31.5 \
   -PvesperEidolithProductionCandidate=true -PvesperEidolithCandidateAbi=arm64-v8a \
-  -PvesperEidolithCandidateAngleRuntime=true -PvesperEidolithStrictDualQa=true \
+  -PvesperEidolithCandidateAngleRuntime=true -PvesperEidolithStrictDualQa=true -PvesperEidolithExpeditionQa=true \
   -PvesperEidolithFoldSource="$GITHUB_SHA" :app:lintDebug :app:assembleDebug
 apk=app/build/outputs/apk/debug/app-debug.apk
 cert=$(keytool -exportcert -keystore "$ANDROID_USER_HOME/debug.keystore" -storepass android -alias androiddebugkey | sha256sum | cut -d ' ' -f 1)
-python3 -B tools/verify_eidolith_candidate_preview.py --strict-dual \
+python3 -B tools/verify_eidolith_candidate_preview.py --strict-dual --expedition \
   --build-tools "$ANDROID_HOME/build-tools/35.0.0" --abi arm64-v8a \
   --expected-source "$GITHUB_SHA" --expected-debug-certificate-sha256 "$cert" "$apk"
 work="$(mktemp -d "$RUNNER_TEMP/eidolith-strict-libs.XXXXXX")"
@@ -29,9 +29,9 @@ vk="$work/libvesper_wsi.so.elf"; angle="$work/libeidolith_angle.so.elf"
 grep -F '[libvulkan.so]' "$vk"
 for dep in libEGL.so libGLESv3.so libandroid.so; do grep -F "[$dep]" "$angle"; done
 prefix=Java_com_shamelessabyss_vesperwake_eidolith_
-diff -u <(printf '%s\n' "${prefix}EidolithVulkanSceneSession_native"{Acknowledge,Close,Open,Present,Trace}) \
+diff -u <(printf '%s\n' "${prefix}EidolithVulkanSceneSession_native"{Acknowledge,Close,Open,OpenExpedition,Present,PresentExpedition,Trace}) \
         <(grep -oE 'Java_[A-Za-z0-9_]+' "$vk" | sort -u)
-diff -u <(printf '%s\n' "${prefix}EidolithAngleNative_native"{Close,Open,Submit}) \
+diff -u <(printf '%s\n' "${prefix}EidolithAngleNative_native"{Close,Open,OpenExpedition,Submit,SubmitExpedition}) \
         <(grep -oE 'Java_[A-Za-z0-9_]+' "$angle" | sort -u)
 sha256sum "$work/libvesper_wsi.so" "$work/libeidolith_angle.so" "$apk"
 git diff --quiet HEAD -- .

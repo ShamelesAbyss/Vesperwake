@@ -20,7 +20,7 @@ sealed="$RUNNER_TEMP/eidolith-strict-fold-private-transfer"
 mkdir -m 700 "$sealed"
 "$sdk/aapt2" dump xmltree "$apk" --file AndroidManifest.xml > "$work/manifest.txt"
 grep -F -A1 'com.android.graphics.driver.prefer_angle' "$work/manifest.txt" | grep -E 'android:value.*(true|0xffffffff)'
-python3 -B tools/verify_eidolith_candidate_preview.py --strict-dual --build-tools "$sdk" --abi arm64-v8a \
+python3 -B tools/verify_eidolith_candidate_preview.py --strict-dual --expedition --build-tools "$sdk" --abi arm64-v8a \
     --expected-source "$GITHUB_SHA" --expected-debug-certificate-sha256 "$cert" "$apk" > "$work/qualification.json"
 install -m 600 "$apk" "$work/candidate.apk"
 (
