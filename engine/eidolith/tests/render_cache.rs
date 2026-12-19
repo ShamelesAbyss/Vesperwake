@@ -1,5 +1,6 @@
 use eidolith::{
     chunk::{Chunk, Viewport},
+    frame::Material,
     render_cache::{Cache, CacheError, RenderChunk},
 };
 
@@ -96,4 +97,51 @@ fn planner_budget_and_capacity_cannot_be_bypassed() {
     assert!(idle.loads().is_empty());
     assert!(idle.evictions().is_empty());
     c.apply(&idle, 0, &[]).unwrap();
+}
+
+#[test]
+fn material_admission_builds_stable_complete_chunk_summaries_atomically() {
+    let mut cache = Cache::new(1, 7).unwrap();
+    let admission = cache.plan(view(0), 0, 1, 0).unwrap();
+    let key = admission.loads()[0];
+    let mut materials = vec![Material::Air; 32 * 32];
+    materials[0] = Material::Moss;
+    materials[1] = Material::NaturalLumen;
+    materials[2] = Material::InstalledLumen;
+    materials[3] = Material::Stone;
+
+    let partial = [(key, &materials[..materials.len() - 1])];
+    assert_eq!(
+        cache.apply_materials(&admission, 7, &partial),
+        Err(CacheError::InvalidPayload)
+    );
+    assert_eq!(cache.get(key), None);
+
+    let wrong_key = [(Chunk { x: 1, y: 0 }, materials.as_slice())];
+    assert_eq!(
+        cache.apply_materials(&admission, 7, &wrong_key),
+        Err(CacheError::InvalidPayload)
+    );
+    assert_eq!(cache.get(key), None);
+
+    let full = [(key, materials.as_slice())];
+    assert_eq!(
+        cache.apply_materials(&admission, 8, &full),
+        Err(CacheError::StaleAdmission)
+    );
+    assert_eq!(cache.get(key), None);
+    cache.apply_materials(&admission, 7, &full).unwrap();
+    assert_eq!(
+        cache.get(key),
+        Some(RenderChunk {
+            key,
+            material_fingerprint: 0xa9f1fa87fafcd0dc,
+            drawable: 4,
+            emissive: 2,
+        })
+    );
+    assert_eq!(
+        cache.apply_materials(&admission, 7, &full),
+        Err(CacheError::StaleAdmission)
+    );
 }
