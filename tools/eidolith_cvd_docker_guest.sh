@@ -60,7 +60,7 @@ trap end EXIT
 ulimit -c 0
 (
   ulimit -f 16384
-  "$cvd" create --host_path=/eid/host --product_path=/eid/product \
+  "$cvd" create --daemon=false --host_path=/eid/host --product_path=/eid/product \
     --system_image_dir=/eid/product --vm_manager=crosvm --crosvm_binary=/eid/host/bin/crosvm \
     --num_instances=1 --cpus=2 --memory_mb=2048 --device_external_network=tap \
     --enable_tap_devices=false --start_webrtc=false --run_adb_connector=false \
@@ -129,4 +129,18 @@ for _ in {1..80}; do
 done
 echo EIDOLITH_BOOT_NONPASS_NO_EXCLUSIVE_BOOT_PROOF
 tail -c 5000 "$s/cvd.err" | sed -E 's@https?://[^[:space:]]+@<external-url>@g'
+for log in "$s/cvd.out" "$s/adb.err"; do
+  if [[ -f "$log" && ! -L "$log" ]]; then
+    printf '\n--- %s ---\n' "${log##*/}"
+    tail -c 6000 "$log" | sed -E 's@https?://[^[:space:]]+@<external-url>@g'
+  fi
+done
+count=0
+while IFS= read -r -d '' log; do
+  printf '\n--- guest-bootstrap %s ---\n' "${log##*/}"
+  tail -c 5000 "$log" | sed -E 's@https?://[^[:space:]]+@<external-url>@g'
+  count=$((count + 1))
+  if (( count >= 4 )); then break; fi
+done < <(find -P /var/tmp/cvd/65534 -xdev -maxdepth 9 -type f \
+    \( -name 'launcher.log' -o -name 'assemble_cvd.log' -o -name 'run_cvd.log' \) -print0 2>/dev/null)
 exit 1

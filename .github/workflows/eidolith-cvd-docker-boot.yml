@@ -23,7 +23,7 @@ jobs:
           test "$ImageVersion" = 20261129.29.1
           test "$RUNNER_ENVIRONMENT" = github-hosted
           test "$(uname -m)" = x86_64
-          test "$(git rev-parse HEAD^)" = c35b996d89bc9e89b976c16b8b056cfc517b64a4
+          test "$(git rev-parse HEAD^)" = cde98f9e89cd84f21e0e5da6c274b7f4d869916e
           scratch=$(mktemp -d "$RUNNER_TEMP/eidolith-cvd-docker-boot.XXXXXX")
           printf 'EIDOLITH_AOSP_BOOT_SCRATCH=%s\n' "$scratch" >> "$GITHUB_ENV"
           timeout --kill-after=5 420 python3 -B tools/eidolith_aosp_resolve_artifact.py cvd-host_package.tar.gz --output "$scratch/host.tar.gz"
