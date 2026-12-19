@@ -83,6 +83,27 @@ class StrataCapture {
             }
             val climate=RegionClimate.at(x+dx)
             val layers=checkNotNull(StrataWindow().sample(world,left,w))
+            // Host bridge only. Pass the resolved halo, never raw ore, to AURORA.
+            val mode=System.getProperty("aurora.mode")
+            val number=times.size+1
+            val request=java.nio.ByteBuffer.allocate((4+w*h)*4).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+            request.putInt(left).putInt(top).putInt(w).putInt(h)
+            for(i in cells.indices) {
+                val column=i%w
+                val depth=(top+i/w-layers.elevation(column)).coerceIn(-128,127)
+                request.putInt(cells[i] or ((depth and 255) shl 8) or
+                    (RegionClimate.at(left+column).ordinal shl 16))
+            }
+            val snapshot=File(output,"frame-$number.bin")
+            if(mode=="export") snapshot.writeBytes(request.array())
+            val overlay=if(mode=="compare") {
+                check(snapshot.readBytes().contentEquals(request.array()))
+                val pixelData=File(output,"layer-$number.bin").readBytes()
+                check(pixelData.size==768*480*4)
+                val ints=IntArray(768*480)
+                java.nio.ByteBuffer.wrap(pixelData).order(java.nio.ByteOrder.LITTLE_ENDIAN).asIntBuffer().get(ints)
+                Bitmap.createBitmap(ints,768,480,Bitmap.Config.ARGB_8888)
+            } else null
             val gleam=Paint()
             fun draw(p:TerrainSpritePainter) {
                 val bg=Paint().apply { shader=LinearGradient(0f,0f,0f,480f,climate.topColor,climate.horizon,Shader.TileMode.CLAMP) }
@@ -94,6 +115,7 @@ class StrataCapture {
                 curtain.draw(canvas,raw,layers,top,-u,-u,u,climate)
                 val start=System.nanoTime()
                 p.draw(canvas,cells,w,h,left,top,-u,-u,u,visibility=visible)
+                if(overlay!=null) canvas.drawBitmap(overlay,0f,0f,null)
                 if(p===painter) times.add(System.nanoTime()-start)
                 for(i in cells.indices) {
                     val col=i%w; val row=i/w
@@ -112,12 +134,33 @@ class StrataCapture {
             draw(direct)
             check(ref.sameAs(bitmap)) { "pan drift $dx $dy" }
             check(painter.bitmapBuilds<=2 && painter.cachedBytes<=PrismaAtlas.DEFAULT_CACHE_BYTES)
-            if(name.isNotEmpty()) File(output,(if(gpu.exists()) "shale-" else "stock-")+name+".png").outputStream().use {
+            if(name.isNotEmpty()) File(output,(if(overlay!=null) "aurora-" else if(gpu.exists()) "shale-" else "stock-")+name+".png").outputStream().use {
                 ref.compress(Bitmap.CompressFormat.PNG,100,it)
             }
-            File(output,(if(gpu.exists()) "new-" else "old-")+"pan-"+times.size+".png").outputStream().use {
+            File(output,(if(overlay!=null) "aurora-" else if(gpu.exists()) "new-" else "old-")+"pan-"+times.size+".png").outputStream().use {
                 ref.compress(Bitmap.CompressFormat.PNG,100,it)
             }
+            if(mode!=null && name in setOf("surface","cut-before","descent","cave","light-shift")) {
+                // Repeat the draw at two transforms. Keep the world and overlay on one grid.
+                val prefix=if(overlay==null) "before" else "after"
+                for(scale in listOf(.5f,1.5f)) {
+                    val token=canvas.save()
+                    canvas.drawColor(Color.BLACK)
+                    canvas.scale(scale,scale)
+                    if(scale>1f) canvas.translate(-128f,-80f)
+                    draw(direct)
+                    val width=if(scale<1f) 384 else 768
+                    val shot=Bitmap.createBitmap(bitmap,0,0,width,width*5/8)
+                    val label=if(scale<1f) "phone" else "zoom"
+                    File(output,"$prefix-$name-$label.png").outputStream().use {
+                        shot.compress(Bitmap.CompressFormat.PNG,100,it)
+                    }
+                    check(shot.getPixel(width/2,width*5/16)!=Color.BLACK)
+                    if(shot!==bitmap) shot.recycle()
+                    canvas.restoreToCount(token)
+                }
+            }
+            overlay?.recycle()
             ref.recycle()
         }
         frame(0,0,"surface")
