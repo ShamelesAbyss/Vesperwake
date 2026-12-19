@@ -94,21 +94,32 @@ class MainActivity : Activity() {
         old?.setOnDismissListener(null)
         old?.dismiss()
         val builder=AlertDialog.Builder(this,R.style.VesperFieldworkDialog)
+        var pauseSource:AlertDialog?=null
         var packSource:AlertDialog?=null
         var workshopSource:AlertDialog?=null
         val panelOwner=field
         var workshopBody:ScrollView?=null
         when(next) {
-            Panel.PAUSE -> builder.setTitle("Expedition paused").setItems(arrayOf(
-                "Resume expedition", "Controls", "Audio", "Field diagnostics", "Journal", "Tool management") +
-                if(foldDiagnosticExport!=null) arrayOf("Export EIDOLITH gameplay report","Save and reopen Fold test world") else emptyArray()) { _,index ->
-                when(index) {
-                    1 -> showPanel(Panel.CONTROLS); 2 -> showPanel(Panel.AUDIO)
-                    3 -> showPanel(Panel.INFO); 4 -> showPanel(Panel.JOURNAL); 5 -> showPanel(Panel.TOOLS)
-                    6 -> field.ownerFoldReport()?.let { foldDiagnosticExport?.select(it) }
-                    7 -> worldMenu()
+            Panel.PAUSE -> {
+                val sheet=ExpeditionSheet(this,live={
+                    panelOwner===field && panel==Panel.PAUSE && pauseSource?.let(::ownsModal)==true
+                })
+                sheet.primary { pauseSource?.dismiss() }
+                sheet.section("Settings")
+                sheet.row("Audio",{ showPanel(Panel.AUDIO) },"Field diagnostics",{ showPanel(Panel.INFO) })
+                sheet.row("Controls") { showPanel(Panel.CONTROLS) }
+                sheet.section("Expedition")
+                sheet.row("Journal",{ showPanel(Panel.JOURNAL) },"Tool management",{ showPanel(Panel.TOOLS) })
+                if(foldDiagnosticExport!=null) {
+                    sheet.section("Preview")
+                    sheet.row("Export EIDOLITH gameplay report") {
+                        field.ownerFoldReport()?.let { foldDiagnosticExport?.select(it) }
+                        pauseSource?.dismiss()
+                    }
+                    sheet.row("Save and reopen Fold test world") { worldMenu() }
                 }
-            }.setNegativeButton("Close",null)
+                builder.setTitle("Expedition paused").setView(sheet)
+            }
             Panel.AUDIO -> {
                 val editor=AudioEditor(this,glass.readSettings(),glass::resumeAudio)
                 builder.setTitle("Audio").setView(editor.scroll)
@@ -299,6 +310,7 @@ class MainActivity : Activity() {
         }
         glass.play(GlassCue.UI)
         val window=builder.create()
+        if(next==Panel.PAUSE) pauseSource=window
         if(next==Panel.BACKPACK) packSource=window
         if(next==Panel.WORKSHOP) workshopSource=window
         presentModal(window,next)
