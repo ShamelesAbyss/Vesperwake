@@ -18,6 +18,8 @@ val strictDualQa = providers.gradleProperty("vesperEidolithStrictDualQa").map(St
 require(!strictDualQa || (productionCandidate && candidateAngleRuntime)) {
     "Strict dual QA needs the candidate and explicit ANGLE runtime flags"
 }
+val expeditionAngle = providers.gradleProperty("vesperEidolithExpeditionAngle").map(String::toBoolean).orElse(false).get()
+require(!expeditionAngle || strictDualQa) { "Expedition ANGLE is isolated to strict dual debug QA" }
 val candidateAbi = if (productionCandidate)
     providers.gradleProperty("vesperEidolithCandidateAbi").orElse("arm64-v8a").get() else ""
 require(!productionCandidate || candidateAbi in setOf("arm64-v8a", "x86_64")) { "Unsupported EIDOLITH candidate ABI" }
@@ -126,6 +128,7 @@ android {
                         "-DVESPER_EIDOLITH_FIELD_EXPORT=${if(fieldExport) "ON" else "OFF"}")
                     arguments += "-DVESPER_EIDOLITH_PRODUCTION_CANDIDATE=${if(productionCandidate) "ON" else "OFF"}"
                     arguments += "-DVESPER_EIDOLITH_ANDROID_ANGLE=${if(candidateAngleRuntime) "ON" else "OFF"}"
+                    arguments += "-DVESPER_EIDOLITH_EXPEDITION_ANGLE=${if(expeditionAngle) "ON" else "OFF"}"
                     if(eidolithLab) arguments += "-DEIDOLITH_RUST_ARCHIVES=${eidolithLabArchives!!.path}"
                 }
             }
