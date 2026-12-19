@@ -49,6 +49,7 @@ pub enum PlanError {
     InvalidBudget,
     CandidateLimit,
     InvalidResidency,
+    InvalidPinned,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -95,12 +96,25 @@ impl Bounds {
     }
 }
 
-/// Returns desired admissions and just enough evictions for them. Pass a unique
-/// snapshot of currently resident, evictable chunks; pinning and in-flight jobs
-/// are outside this API. A caller must apply evictions before admissions (or
-/// pair them atomically), then replan from the actual resident state on failure.
-/// Unchanged input, including permutations of residency, returns the same plan.
+/// Returns desired admissions and just enough evictions for them. This legacy
+/// entry point treats every resident as evictable; use [`plan_with_pins`] when
+/// uploads, draws, or other in-flight work protects any resident chunk.
 pub fn plan(view: Viewport, resident: &[Chunk], budget: Budget) -> Result<Plan, PlanError> {
+    plan_with_pins(view, resident, &[], budget)
+}
+
+/// Plans against the complete resident set while preserving every pinned key.
+/// Pins must be unique members of `resident` and count against `resident_limit`.
+/// If capacity is held by pins, the planner reduces admissions rather than
+/// evicting a protected chunk or exceeding the resident budget. Apply evictions
+/// before admissions (or pair them atomically), then replan after failures.
+/// Unchanged input, including permutations of either list, returns the same plan.
+pub fn plan_with_pins(
+    view: Viewport,
+    resident: &[Chunk],
+    pinned: &[Chunk],
+    budget: Budget,
+) -> Result<Plan, PlanError> {
     if view.left > view.right || view.top > view.bottom {
         return Err(PlanError::InvalidViewport);
     }
@@ -119,6 +133,11 @@ pub fn plan(view: Viewport, resident: &[Chunk], budget: Budget) -> Result<Plan, 
             .any(|(i, &key)| !key.is_addressable() || resident[..i].contains(&key))
     {
         return Err(PlanError::InvalidResidency);
+    }
+    if pinned.iter().enumerate().any(|(i, &key)| {
+        !key.is_addressable() || !resident.contains(&key) || pinned[..i].contains(&key)
+    }) {
+        return Err(PlanError::InvalidPinned);
     }
 
     let visible = Bounds {
@@ -146,7 +165,22 @@ pub fn plan(view: Viewport, resident: &[Chunk], budget: Budget) -> Result<Plan, 
         }
     }
     candidates[..n].sort_unstable_by_key(|&key| visible.priority(key));
-    let wanted = &candidates[..n.min(budget.resident_limit)];
+    let mut wanted = [Chunk::default(); MAX_RESIDENT];
+    let mut wanted_count = 0;
+    for &key in pinned {
+        wanted[wanted_count] = key;
+        wanted_count += 1;
+    }
+    for &key in &candidates[..n] {
+        if wanted_count == budget.resident_limit {
+            break;
+        }
+        if !pinned.contains(&key) {
+            wanted[wanted_count] = key;
+            wanted_count += 1;
+        }
+    }
+    let wanted = &wanted[..wanted_count];
 
     let mut victims = [Chunk::default(); MAX_RESIDENT];
     let mut nv = 0;
