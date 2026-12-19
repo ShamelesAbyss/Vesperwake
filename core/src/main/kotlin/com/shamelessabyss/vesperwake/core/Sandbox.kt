@@ -11,6 +11,16 @@ enum class LumenOrigin { NATURAL_ORE, INSTALLED_LAMP }
 enum class PlacementStatus { READY, INVALID_MATERIAL, OUT_OF_REACH, NO_STOCK, OCCUPIED, BODY_OVERLAP, EDIT_LIMIT }
 enum class SwitchbackStatus { READY, INVALID_DIRECTION, OUT_OF_REACH, NEEDS_STONE, OCCUPIED, UNSUPPORTED, HEADROOM, BODY_OVERLAP, EDIT_LIMIT }
 enum class CampBuildStatus { READY, OUT_OF_REACH, NEEDS_MATERIALS, OCCUPIED, EXCAVATED, UNSUPPORTED, BODY_OVERLAP, EDIT_LIMIT }
+/** Ephemeral exact terrain mutation receipt for one epoch; never part of a save. */
+class TerrainChange internal constructor(val epoch:Long,val cellCount:Int,
+    private val first:Long,private val second:Long,private val third:Long) {
+    private fun cell(index:Int):Long {
+        require(index in 0 until cellCount)
+        return when(index) { 0 -> first; 1 -> second; else -> third }
+    }
+    fun cellX(index:Int)=(cell(index) shr 32).toInt()
+    fun cellY(index:Int)=cell(index).toInt()
+}
 /** One deliberate attempt; never infer a committed placement from a reticle preview. */
 sealed interface PlacementResult {
     data object Placed:PlacementResult
@@ -115,6 +125,8 @@ class Sandbox(val seed: Long) {
     }
     private val inventory = IntArray(tiles.size)
     private val edits = mutableMapOf<Long, Tile>()
+    // Reused scratch is safe on the world's single owner lane; it is not authoritative state.
+    private var rasterDatums=IntArray(0)
     var x = 0.5; private set
     var y = surface(0) - 1.0; private set
     private var vy = 0.0
@@ -150,10 +162,22 @@ class Sandbox(val seed: Long) {
             var exposed = true
             // Above the datum the base is AIR, so a canonical override there is always solid.
             for (ty in top - 1 downTo -96) if (edits.containsKey(key(column,ty))) { exposed = false; break }
-            if (exposed) { edits.remove(key); terrainEpoch++ }
+            if (exposed) { edits.remove(key); advanceTerrainEpoch(1,column,top) }
         }
     }
     var terrainEpoch = 0L; private set
+    private var latestTerrainChange:TerrainChange?=null
+    /** Returns the exact changed cells only when one complete terrain transaction intervened. */
+    fun terrainChangeSince(previousEpoch:Long):TerrainChange? {
+        if(previousEpoch<0 || previousEpoch==Long.MAX_VALUE || terrainEpoch!=previousEpoch+1L) return null
+        return latestTerrainChange?.takeIf { it.epoch==terrainEpoch }
+    }
+    private fun advanceTerrainEpoch(count:Int,x0:Int,y0:Int,x1:Int=0,y1:Int=0,x2:Int=0,y2:Int=0) {
+        require(count in 1..3)
+        terrainEpoch++
+        latestTerrainChange=TerrainChange(terrainEpoch,count,key(x0,y0),
+            if(count>=2) key(x1,y1) else 0L,if(count>=3) key(x2,y2) else 0L)
+    }
     private var lampCount=0
     internal val hasInstalledLumen:Boolean get()=lampCount>0
     /** Use current inventory and saved installed edits, not the order a tutorial was clicked. */
@@ -265,6 +289,31 @@ class Sandbox(val seed: Long) {
     private fun key(x: Int, y: Int) = (x.toLong() shl 32) or (y.toLong() and 0xffffffffL)
     private fun editable(x: Int, y: Int) = x > -LIMIT && x < LIMIT && y in -96..127
     fun tile(x: Int, y: Int): Tile = edits[key(x, y)] ?: natural(x, y)
+    /** Fill row-major tile ordinals, computing immutable surface datum once per column. */
+    fun fillTileOrdinals(left:Int,top:Int,width:Int,height:Int,destination:IntArray,
+                         destinationOffset:Int=0,destinationRowStride:Int=width) {
+        require(width in 1..128 && height in 1..128)
+        require(left.toLong()+width-1<=Int.MAX_VALUE && left.toLong()+width-1>=Int.MIN_VALUE)
+        require(top.toLong()+height-1<=Int.MAX_VALUE && top.toLong()+height-1>=Int.MIN_VALUE)
+        require(destinationOffset>=0 && destinationRowStride>=width)
+        val required=destinationOffset.toLong()+(height-1L)*destinationRowStride+width
+        require(required<=destination.size)
+        if(rasterDatums.size<width) rasterDatums=IntArray(width)
+        for(col in 0 until width) {
+            val x=left+col
+            rasterDatums[col]=if(x>-LIMIT && x<LIMIT) surface(x) else 0
+        }
+        for(row in 0 until height) {
+            val y=top+row
+            var out=destinationOffset+row*destinationRowStride
+            for(col in 0 until width) {
+                val x=left+col
+                val value=if(!editable(x,y)) Tile.BEDROCK else
+                    edits[key(x,y)] ?: naturalAtDatum(x,y,rasterDatums[col])
+                destination[out++]=value.ordinal
+            }
+        }
+    }
     // Restoring already-natural ore does not create an artificial survey beacon.
     internal fun isPlacedLumen(x: Int, y: Int): Boolean =
         edits[key(x, y)] == Tile.LUMEN && natural(x, y) != Tile.LUMEN
@@ -316,7 +365,7 @@ class Sandbox(val seed: Long) {
         val plan=FieldConstruction.TRAIL_CAMP
         inventory[Tile.STONE.ordinal]-=plan.stoneCost
         inventory[Tile.MOSS.ordinal]-=plan.mossCost
-        terrainEpoch++
+        advanceTerrainEpoch(2,x0,y0,x0+1,y0)
         return true
     }
     private fun campFooting(tx:Int,ty:Int):Boolean =
@@ -364,7 +413,7 @@ class Sandbox(val seed: Long) {
         if(!restoreHighBase) edits[highBaseKey]=Tile.STONE
         if(!restoreHigh) edits[highKey]=Tile.STONE
         inventory[Tile.STONE.ordinal]-=SWITCHBACK_STONE_COST
-        terrainEpoch++
+        advanceTerrainEpoch(3,x0,y0,riseX,y0,riseX,y0-1)
         return true
     }
 
@@ -464,7 +513,7 @@ class Sandbox(val seed: Long) {
         }
         if(previous==Tile.LUMEN) lampCount--
         if(t==Tile.LUMEN && t!=base) lampCount++
-        terrainEpoch++
+        advanceTerrainEpoch(1,x,y)
         return true
     }
     var ownsMossboundPick=false; private set
@@ -535,7 +584,7 @@ class Sandbox(val seed: Long) {
         inventory[Tile.MOSS.ordinal]--
         inventory[Tile.STONE.ordinal]+=2
         cancelMining()
-        terrainEpoch++
+        advanceTerrainEpoch(2,minOf(tx,farther),ty,maxOf(tx,farther),ty)
         return true
     }
 

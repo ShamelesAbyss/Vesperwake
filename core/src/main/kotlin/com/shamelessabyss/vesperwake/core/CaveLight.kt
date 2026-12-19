@@ -13,21 +13,109 @@ class LightField internal constructor(val left:Int,val top:Int,val width:Int,val
 /** Simulation-lane raster; the caller binds immutable row-major cells to this world, epoch, and geometry. */
 class FrameTerrainRaster(private val world:Sandbox,private val epoch:Long,
                          private val left:Int,private val top:Int,
-                         private val width:Int,private val height:Int,private val cells:IntArray) {
+                         private val width:Int,private val height:Int,private val cells:IntArray,
+                         private val rasterLeft:Int=left,private val rasterTop:Int=top,
+                         private val rasterWidth:Int=width,private val rasterHeight:Int=height,
+                         private val rasterCells:IntArray=cells) {
     init {
         require(width in 1..96 && height in 1..64 && cells.size==width*height)
         require(left>=Int.MIN_VALUE+CaveLight.LUMEN && left<=Int.MAX_VALUE-width-CaveLight.LUMEN)
         require(top>=Int.MIN_VALUE+CaveLight.LUMEN && top<=Int.MAX_VALUE-height-CaveLight.LUMEN)
+        require(rasterWidth in width..width+2*CaveLight.LUMEN &&
+            rasterHeight in height..height+2*CaveLight.LUMEN && rasterCells.size==rasterWidth*rasterHeight)
         require(epoch==world.terrainEpoch)
     }
+    /** Immutable visible row-major payload consumed by the existing scene publisher. */
+    fun visibleCells():IntArray=cells
+    internal fun owner()=world
+    internal fun epoch()=epoch
+    internal fun left()=left
+    internal fun top()=top
+    internal fun visibleWidth()=width
+    internal fun visibleHeight()=height
+    internal fun rasterLeft()=rasterLeft
+    internal fun rasterTop()=rasterTop
+    internal fun rasterWidth()=rasterWidth
+    internal fun rasterHeight()=rasterHeight
+    internal fun rasterCells()=rasterCells
     internal fun matches(current:Sandbox,left:Int,top:Int,width:Int,height:Int):Boolean =
         current===world && epoch==current.terrainEpoch && left==this.left && top==this.top &&
             width==this.width && height==this.height
     internal fun tileAtOrElse(x:Int,y:Int,fallback:(Int,Int)->Tile):Tile {
-        val dx=x-left; val dy=y-top // Queried only in the checked padded rectangle.
-        return if(dx in 0 until width && dy in 0 until height) Tile.entries[cells[dy*width+dx]]
+        val dx=x-rasterLeft; val dy=y-rasterTop
+        return if(dx in 0 until rasterWidth && dy in 0 until rasterHeight)
+            Tile.entries[rasterCells[dy*rasterWidth+dx]]
             else fallback(x,y)
     }
+}
+
+/** World-lane cache for the visible raster plus CaveLight's bounded halo. */
+class FrameTerrainWindow {
+    private var previous:FrameTerrainRaster?=null
+
+    fun sample(world:Sandbox,left:Int,top:Int,width:Int,height:Int):FrameTerrainRaster {
+        require(width in 1..96 && height in 1..64)
+        require(left>=Int.MIN_VALUE+CaveLight.LUMEN && left<=Int.MAX_VALUE-width-CaveLight.LUMEN)
+        require(top>=Int.MIN_VALUE+CaveLight.LUMEN && top<=Int.MAX_VALUE-height-CaveLight.LUMEN)
+        val padLeft=left-CaveLight.LUMEN; val padTop=top-CaveLight.LUMEN
+        val padWidth=width+2*CaveLight.LUMEN; val padHeight=height+2*CaveLight.LUMEN
+        val old=previous
+        val sameGeometry=old!=null && old.visibleWidth()==width && old.visibleHeight()==height
+        if(old!=null && world===old.owner() && sameGeometry && old.left()==left && old.top()==top &&
+            old.epoch()==world.terrainEpoch) return old
+
+        val cells=IntArray(padWidth*padHeight)
+        val canOverlap=old!=null && world===old.owner() && sameGeometry &&
+            absDifference(padLeft,old.rasterLeft())<padWidth && absDifference(padTop,old.rasterTop())<padHeight
+        val change=if(old!=null && world===old.owner() && old.epoch()!=world.terrainEpoch &&
+            old.epoch()!=Long.MAX_VALUE && world.terrainEpoch==old.epoch()+1L)
+            world.terrainChangeSince(old.epoch()) else null
+        val incremental=canOverlap && (old!!.epoch()==world.terrainEpoch || change!=null)
+        var copyX0=0; var copyY0=0; var copyWidth=0; var copyHeight=0
+        if(incremental) {
+            val srcLeft=old!!.rasterLeft(); val srcTop=old.rasterTop()
+            val overlapLeft=maxOf(padLeft,srcLeft); val overlapTop=maxOf(padTop,srcTop)
+            val overlapRight=minOf(padLeft+padWidth,srcLeft+old.rasterWidth())
+            val overlapBottom=minOf(padTop+padHeight,srcTop+old.rasterHeight())
+            copyX0=overlapLeft-padLeft; copyY0=overlapTop-padTop
+            copyWidth=overlapRight-overlapLeft; copyHeight=overlapBottom-overlapTop
+            val oldCells=old.rasterCells()
+            for(row in 0 until copyHeight) {
+                val source=(overlapTop-srcTop+row)*old.rasterWidth()+(overlapLeft-srcLeft)
+                val destination=(copyY0+row)*padWidth+copyX0
+                oldCells.copyInto(cells,destination,source,source+copyWidth)
+            }
+            if(change!=null) for(i in 0 until change.cellCount) {
+                val x=change.cellX(i); val y=change.cellY(i)
+                val dx=x-padLeft; val dy=y-padTop
+                if(dx in copyX0 until copyX0+copyWidth && dy in copyY0 until copyY0+copyHeight)
+                    cells[dy*padWidth+dx]=world.tile(x,y).ordinal
+            }
+            // Only newly exposed rectangles are sampled; each call computes datum once per column.
+            if(copyY0>0) world.fillTileOrdinals(padLeft,padTop,padWidth,copyY0,cells,0,padWidth)
+            val lower=copyY0+copyHeight
+            if(lower<padHeight) world.fillTileOrdinals(padLeft,padTop+lower,padWidth,padHeight-lower,
+                cells,lower*padWidth,padWidth)
+            if(copyHeight>0 && copyX0>0) world.fillTileOrdinals(padLeft,padTop+copyY0,copyX0,copyHeight,
+                cells,copyY0*padWidth,padWidth)
+            val right=copyX0+copyWidth
+            if(copyHeight>0 && right<padWidth) world.fillTileOrdinals(padLeft+right,padTop+copyY0,
+                padWidth-right,copyHeight,cells,copyY0*padWidth+right,padWidth)
+        } else {
+            world.fillTileOrdinals(padLeft,padTop,padWidth,padHeight,cells)
+        }
+
+        val visible=IntArray(width*height)
+        for(row in 0 until height) {
+            val source=(row+CaveLight.LUMEN)*padWidth+CaveLight.LUMEN
+            cells.copyInto(visible,row*width,source,source+width)
+        }
+        return FrameTerrainRaster(world,world.terrainEpoch,left,top,width,height,visible,
+            padLeft,padTop,padWidth,padHeight,cells).also { previous=it }
+    }
+
+    fun clear() { previous=null }
+    private fun absDifference(a:Int,b:Int)=kotlin.math.abs(a.toLong()-b.toLong())
 }
 
 object CaveLight {
