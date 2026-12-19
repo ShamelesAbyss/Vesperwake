@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: Apache-2.0
+# EIDOLITH_REPLAY_FIXTURE_V1; coordinates are signed world tiles.
+seed 0x0e1d0117
+frame cold_entry -13 -11 36 24
+frame pan_west -37 -11 36 24
+frame pan_east 28 -11 36 24
+mine 30 12
+frame mined 28 -11 36 24
+place 33 12 1
+frame placed 28 -11 36 24
+frame ore_hidden 28 -11 36 24
+reveal 40 9
+frame ore_revealed 28 -11 36 24
+frame resize_compact 28 -11 36 24
+frame resize_unfolded 0 -8 96 56
+frame resize_compact_return 28 -11 36 24
+frame revisit_edited_chunks 28 -11 36 24
+frame wide_dense -65 -41 128 128
