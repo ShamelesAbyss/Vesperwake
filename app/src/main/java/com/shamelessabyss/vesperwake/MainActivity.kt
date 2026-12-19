@@ -2859,10 +2859,18 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             val frame=checkNotNull(latest)
             if(active && !gate.open && menuGate===gate && viewportGate===viewport &&
                 wildlifeLifecycle==motionLifecycle && area==a && frame.visibility!=null) {
-                val selectedTarget=frame.target ?: frame.build?.cell
+                val selectedTarget=frame.target ?: frame.build?.cell ?:
+                    if(selected==Tile.AIR && armedCamp==null && !stepBusy && atPlayerCamera() && !frame.exhausted)
+                        targeted(aimed,g.x,g.y,true,g::tile) else null
+                val pose=SurveyorAnimation.frame(frame.clockTicks,frame.x!=frame.x0,!frame.grounded,
+                    frame.progress>0 && selected==Tile.AIR,!reduceAmbientMotion,frame.flight,frame.landingAge)
                 sink.publish(viewport.revision,frame.left,frame.top,a.cols,a.rows,frame.cells,frame.oreAppearance,
                     frame.visibility,frame.x,frame.y,frame.x+frame.look.x,frame.y+frame.look.y,
-                    selectedTarget?.x,selectedTarget?.y,frame.resolve,3)
+                    selectedTarget?.x,selectedTarget?.y,frame.resolve,3,
+                    ExpeditionVisual(lit,frame.strata,pose,
+                        if(aimed.aimActive) aimed.aimX<0 else frame.x<frame.x0,
+                        frame.upgraded,selected,frame.build?.status==PlacementStatus.READY,
+                        frame.progress,frame.moss,frame.earth,frame.stone,frame.lumen))
             }
         }
     }
@@ -3169,7 +3177,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         if(w<=0 || h<=0) return
         val base=max(20f*scale,max(w/70f,h/50f))
         val unit=max(base*zoom,max(w/74f,h/58f))
-        val next=Area(ceil(w/unit).toInt()+4,ceil(h/unit).toInt()+4,unit)
+        // Keep a one-cell neighborhood around the strict 192x128, pitch-eight view.
+        val next=if(strictSceneSource!=null)
+            Area(max(28,ceil(w/unit).toInt()+4),max(20,ceil(h/unit).toInt()+4),unit)
+        else Area(ceil(w/unit).toInt()+4,ceil(h/unit).toInt()+4,unit)
         if(next!=area) {
             invalidateFoldDraw()
             eidolithFieldChunks?.revoke()

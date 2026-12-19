@@ -10,7 +10,7 @@ import kotlin.math.roundToInt
 class EidolithLiveSceneSource {
     class Request(val surface:Long,val world:Long,val viewport:Long,val art:Long,
                   val width:Int,val height:Int,val pitch:Int)
-    data class Offered(val key:EidolithSceneTuple.Key,val packet:ByteArray)
+    data class Offered(val key:EidolithSceneTuple.Key,val packet:ByteArray,val expedition:ByteArray?=null)
     @Volatile private var request:Request?=null
     private var latest:Offered?=null
     private var revision=0L // Only the existing frame producer increments this.
@@ -31,7 +31,7 @@ class EidolithLiveSceneSource {
     }
     fun publish(viewport:Long,left:Int,top:Int,cols:Int,rows:Int,cells:IntArray,ore:ByteArray,
                 visibility:PrismaVisibilityMask,playerX:Double,playerY:Double,cameraX:Double,cameraY:Double,
-                targetX:Int?,targetY:Int?,hp:Int,maxHp:Int) {
+                targetX:Int?,targetY:Int?,hp:Int,maxHp:Int,visual:ExpeditionVisual?=null) {
         val q=request ?: return
         clearPending(q)
         if(q.viewport!=viewport||revision==Long.MAX_VALUE||!playerX.isFinite()||!playerY.isFinite()||
@@ -55,7 +55,8 @@ class EidolithLiveSceneSource {
             EidolithSceneTuple.Fragment.freeze(key,EidolithSceneTuple.Part.TERRAIN,base),
             EidolithSceneTuple.captureActor(key,EidolithSceneTuple.Actor(actorX,actorY,aw,ah,hp,maxHp,actorVisible)),
             EidolithSceneTuple.captureAim(key,EidolithSceneTuple.Aim(aimX,aimY,aimVisible))) ?: return
-        replace(q,Offered(key,packet))
+        val extra=visual?.freeze(packet,q,ox,oy,left,top,cols,rows)
+        replace(q,Offered(key,packet,extra))
     }
     @Synchronized private fun clearPending(q:Request) {
         if(request===q)latest=null

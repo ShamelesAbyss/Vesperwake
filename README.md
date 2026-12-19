@@ -64,3 +64,13 @@ Licensed under [Apache License 2.0](LICENSE).
 ### Development: Operation Convergence
 
 The latest published build remains **v0.0.2 | Vesper Ascension**. The [EIDOLITH v0.0.3 intake and qualification record](docs/EIDOLITH_CONVERGENCE.md) tracks engine and gameplay integration, completed checks and open Android/Fold gates. This branch is not a signed release or a native-renderer cutover.
+
+### In Loving Memory of Ashlan Haley Rapponotti
+
+*June 21, 2003 – November 13, 2026*
+
+For the beautiful woman who listened to my passions, believed in me, and made my world a happier place simply by being part of it.
+
+Every creation, every discovery, and every milestone reached carries a piece of my heart dedicated to you.
+
+**Forever loved. Forever missed. Forever remembered.** 💜
