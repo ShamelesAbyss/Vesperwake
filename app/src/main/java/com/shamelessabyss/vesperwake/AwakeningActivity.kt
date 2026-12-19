@@ -181,8 +181,7 @@ class AwakeningActivity : Activity() {
             id = R.id.awakening_intro
             setBackgroundColor(Color.BLACK)
         }
-        // A centered 16:9 TextureView is measured, not cropped or stretched to the display.
-        val frame = OpeningFrame(this)
+        val frame = OpeningFrame(this, prefs.getBoolean(KEY_FILL, false))
         val video = TextureView(this).apply {
             id = R.id.awakening_video
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -267,26 +266,14 @@ class AwakeningActivity : Activity() {
                 }
             }
         }
-        val replay = action(getString(R.string.awakening_replay)).apply {
-            id = R.id.awakening_replay
-            setOnClickListener { if (!entering && intro == null) showOpening(0) }
+        val settings = action("Settings").apply {
+            id = R.id.awakening_settings
+            setOnClickListener { showPreferences() }
         }
-        for (button in listOf(enter, choose, replay)) {
+        for (button in listOf(enter, choose, settings)) {
             panel.addView(button, LinearLayout.LayoutParams(-2, -2)
                 .apply { bottomMargin = dp(8) })
         }
-        val autoplay = Switch(this).apply {
-            id = R.id.awakening_autoplay
-            text = getString(R.string.awakening_autoplay)
-            setTextColor(0xfff4e8fa.toInt())
-            minHeight = dp(48)
-            switchPadding = dp(16)
-            isChecked = prefs.getBoolean(KEY_AUTOPLAY, true)
-            setOnCheckedChangeListener { _, enabled ->
-                prefs.edit().putBoolean(KEY_AUTOPLAY, enabled).apply()
-            }
-        }
-        panel.addView(autoplay, LinearLayout.LayoutParams(-2, -2))
         ownerPreview?.addAffordance(panel,root,scroll) { active && !entering && intro==null }
         menuNotice?.let { message ->
             panel.addView(TextView(this).apply {
@@ -301,6 +288,61 @@ class AwakeningActivity : Activity() {
         root.addView(scroll, FrameLayout.LayoutParams(-1, -1))
         root.requestApplyInsets()
         applyImmersive()
+    }
+
+    private var preferences: android.app.AlertDialog? = null
+
+    private fun showPreferences() {
+        val body = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(12))
+        }
+        val autoplay = Switch(this).apply {
+            id = R.id.awakening_autoplay
+            text = getString(R.string.awakening_autoplay)
+            setTextColor(0xfff4e8fa.toInt())
+            minHeight = dp(48)
+            switchPadding = dp(16)
+            isChecked = prefs.getBoolean(KEY_AUTOPLAY, true)
+            setOnCheckedChangeListener { _, enabled ->
+                prefs.edit().putBoolean(KEY_AUTOPLAY, enabled).apply()
+            }
+        }
+        body.addView(autoplay, LinearLayout.LayoutParams(-1,-2))
+        val fill = Switch(this).apply {
+            id = R.id.awakening_fill
+            minHeight = dp(52)
+            switchPadding = dp(12)
+            setTextColor(FieldworkSkin.title)
+            isChecked = prefs.getBoolean(KEY_FILL, false)
+            fun describe() { text = if (isChecked) "Fill · crop the edges" else "Fit · whole film with borders" }
+            describe()
+            setOnCheckedChangeListener { _, enabled ->
+                prefs.edit().putBoolean(KEY_FILL, enabled).apply()
+                describe()
+            }
+        }
+        body.addView(fill, LinearLayout.LayoutParams(-1,-2))
+        val replay = action(getString(R.string.awakening_replay)).apply {
+            id = R.id.awakening_replay
+            setOnClickListener { if (!entering && intro == null) { preferences?.dismiss(); showOpening(0) } }
+        }
+        body.addView(replay, LinearLayout.LayoutParams(-1,-2))
+        val sheet = android.app.AlertDialog.Builder(this, R.style.VesperFieldworkDialog)
+            .setTitle("Settings").setView(ScrollView(this).apply { addView(body) })
+            .setNegativeButton("Done", null).create()
+        preferences = sheet
+        val cleanup = object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) = Unit
+            override fun onViewDetachedFromWindow(v: View) { sheet.dismiss() }
+        }
+        root.addOnAttachStateChangeListener(cleanup)
+        sheet.setOnDismissListener {
+            root.removeOnAttachStateChangeListener(cleanup)
+            if (preferences === sheet) preferences = null
+        }
+        sheet.show()
+        FieldworkSkin.decorateShown(sheet)
     }
 
     private fun prewarmAtlas() {
@@ -395,20 +437,22 @@ class AwakeningActivity : Activity() {
     private companion object {
         const val KEY_PLAYING = "vesperwakening.playing"
         const val KEY_POSITION = "vesperwakening.positionMs"
+        const val KEY_FILL = "opening-fill"
         const val KEY_AUTOPLAY = "opening-autoplay"
     }
 }
 
-private class OpeningFrame(context: android.content.Context) : FrameLayout(context) {
+private class OpeningFrame(context: android.content.Context, private val fill:Boolean) : FrameLayout(context) {
     private var sampledWidth = 0
     private var sampledHeight = 0
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)
         val height = MeasureSpec.getSize(heightMeasureSpec)
-        // Use whole 16x9 units so axes can never scale at different ratios.
-        val unit = minOf(width / 16, height / 9)
-        getChildAt(0)?.measure(MeasureSpec.makeMeasureSpec(unit * 16, MeasureSpec.EXACTLY),
-            MeasureSpec.makeMeasureSpec(unit * 9, MeasureSpec.EXACTLY))
+        val movie = PresentationBounds.movie(width, height, fill)
+        // Keep the decoder surface bounded by the safe pane even on tall phones.
+        val texture = getChildAt(0) as TextureView
+        texture.measure(MeasureSpec.makeMeasureSpec(if (fill) width else movie.width, MeasureSpec.EXACTLY),
+            MeasureSpec.makeMeasureSpec(if (fill) height else movie.height, MeasureSpec.EXACTLY))
         setMeasuredDimension(width, height)
     }
 
@@ -421,7 +465,13 @@ private class OpeningFrame(context: android.content.Context) : FrameLayout(conte
             (child.width != sampledWidth || child.height != sampledHeight)) {
             sampledWidth = child.width
             sampledHeight = child.height
-            Log.i("VesperAwakening", "fit width=$sampledWidth height=$sampledHeight")
+            if (fill) {
+                val movie = PresentationBounds.movie(width, height, true)
+                (child as TextureView).setTransform(android.graphics.Matrix().apply {
+                    setScale(movie.width.toFloat()/width, movie.height.toFloat()/height, width/2f, height/2f)
+                })
+                Log.i("VesperAwakening", "fill width=${movie.width} height=${movie.height} pane=${width}x$height")
+            } else Log.i("VesperAwakening", "fit width=$sampledWidth height=$sampledHeight")
         }
     }
 }
