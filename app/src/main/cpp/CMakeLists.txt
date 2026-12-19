@@ -30,14 +30,30 @@ option(VESPER_EIDOLITH_FIELD_EXPORT "Use Vulkan-owned AHB output in the isolated
 if(VESPER_EIDOLITH_FIELD_EXPORT AND (NOT VESPER_EIDOLITH_FIELD_TERRAIN OR NOT VESPER_WSI))
   message(FATAL_ERROR "Vulkan-owned export is only available for the isolated Field fixture")
 endif()
+option(VESPER_EIDOLITH_STRICT_DUAL_QA "Use strict dual scene libraries in the Android candidate debug APK" OFF)
+if(VESPER_EIDOLITH_STRICT_DUAL_QA AND
+   (NOT ANDROID OR NOT VESPER_EIDOLITH_PRODUCTION_CANDIDATE OR
+    NOT VESPER_EIDOLITH_ANDROID_ANGLE OR NOT VESPER_EIDOLITH_VULKAN_SCENE OR
+    NOT CMAKE_BUILD_TYPE STREQUAL "Debug"))
+  message(FATAL_ERROR "Strict dual QA requires both opted-in Android candidate Debug backends")
+endif()
 option(VESPER_EIDOLITH_PRODUCTION_CANDIDATE "Build only the isolated EIDOLITH candidate Vulkan terrain library" OFF)
 if(VESPER_EIDOLITH_PRODUCTION_CANDIDATE)
   if(VESPER_WSI OR VESPER_EIDOLITH_FIELD_TERRAIN OR VESPER_EIDOLITH_FIELD_EXPORT OR
      VESPER_EIDOLITH_WIDE_PROOF OR VESPER_EIDOLITH_JNI_LAB OR VESPER_EIDOLITH_AHB_WITNESS OR VESPER_PROBE)
     message(FATAL_ERROR "EIDOLITH candidate must not package any laboratory or preview JNI")
   endif()
-  add_library(vesper_wsi SHARED eidolith_field_terrain.cpp)
-  target_compile_definitions(vesper_wsi PRIVATE VESPER_EIDOLITH_FIELD_TERRAIN=1 VESPER_EIDOLITH_FIELD_EXPORT=1)
+  if(VESPER_EIDOLITH_STRICT_DUAL_QA)
+    add_library(vesper_wsi SHARED wsi_preview.cpp)
+    target_compile_definitions(vesper_wsi PRIVATE
+      VESPER_EIDOLITH_WIDE_PROOF=1 VESPER_EIDOLITH_WSI_IDENTITY=1 VESPER_EIDOLITH_CANONICAL_ATLAS_WSI=1)
+    target_include_directories(vesper_wsi PRIVATE
+      "${CMAKE_CURRENT_SOURCE_DIR}/../../../../engine/eidolith-ffi/include"
+      "${CMAKE_CURRENT_SOURCE_DIR}/../../eidolithStrataLab/cpp")
+  else()
+      add_library(vesper_wsi SHARED eidolith_field_terrain.cpp)
+    target_compile_definitions(vesper_wsi PRIVATE VESPER_EIDOLITH_FIELD_TERRAIN=1 VESPER_EIDOLITH_FIELD_EXPORT=1)
+  endif()
   target_compile_features(vesper_wsi PRIVATE cxx_std_17)
   target_compile_options(vesper_wsi PRIVATE -Wall -Wextra -Werror -Wno-missing-field-initializers -fvisibility=hidden)
   target_link_options(vesper_wsi PRIVATE "-Wl,-z,max-page-size=16384")
@@ -87,9 +103,10 @@ endif()
 
 option(VESPER_EIDOLITH_VULKAN_SCENE "Build the isolated EWS1 Vulkan scene owner" OFF)
 if(VESPER_EIDOLITH_VULKAN_SCENE)
-  if(NOT ANDROID OR NOT VESPER_EIDOLITH_CANONICAL_ATLAS_WSI OR
-     NOT VESPER_EIDOLITH_JNI_LAB OR VESPER_EIDOLITH_PRODUCTION_CANDIDATE OR
-     NOT CMAKE_BUILD_TYPE STREQUAL "Debug")
+  if(NOT VESPER_EIDOLITH_STRICT_DUAL_QA AND
+     (NOT ANDROID OR NOT VESPER_EIDOLITH_CANONICAL_ATLAS_WSI OR
+      NOT VESPER_EIDOLITH_JNI_LAB OR VESPER_EIDOLITH_PRODUCTION_CANDIDATE OR
+      NOT CMAKE_BUILD_TYPE STREQUAL "Debug"))
     message(FATAL_ERROR "EWS1 Vulkan scene requires the isolated Android canonical Strata Debug lab")
   endif()
   set(scene_root "${CMAKE_CURRENT_SOURCE_DIR}/../../../..")
