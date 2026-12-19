@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Host-only capture adapter. No Activity, native transport or production asset mutation.
-// The private SpriteAtlas copy is test-owned and discarded at the end of the run.
+// Host-only adapter. The atlas copy is local to the test. No Android transport claim.
 package com.shamelessabyss.vesperwake
 import android.graphics.*
 import com.shamelessabyss.vesperwake.core.*
@@ -72,7 +71,7 @@ class StrataCapture {
         val times=mutableListOf<Long>()
         fun frame(dx:Int,dy:Int,name:String) {
             val left=x-17+dx; val top=y-9+dy
-            val light=CaveLightWindow().sample(world,left,top,w,h)
+            val light=CaveLightWindow(placedOnly=true).sample(world,left,top,w,h)
             val raw=IntArray(w*h) { world.tile(left+it%w,top+it/w).ordinal }
             val ore=ByteArray(w*h) { i ->
                 if(raw[i]==Tile.LUMEN.ordinal) OreVisibility.appearance(world,light,left+i%w,top+i/w) else 0
@@ -84,6 +83,7 @@ class StrataCapture {
             }
             val climate=RegionClimate.at(x+dx)
             val layers=checkNotNull(StrataWindow().sample(world,left,w))
+            val gleam=Paint()
             fun draw(p:TerrainSpritePainter) {
                 val bg=Paint().apply { shader=LinearGradient(0f,0f,0f,480f,climate.topColor,climate.horizon,Shader.TileMode.CLAMP) }
                 canvas.drawRect(0f,0f,768f,480f,bg)
@@ -95,6 +95,16 @@ class StrataCapture {
                 val start=System.nanoTime()
                 p.draw(canvas,cells,w,h,left,top,-u,-u,u,visibility=visible)
                 if(p===painter) times.add(System.nanoTime()-start)
+                for(i in cells.indices) {
+                    val col=i%w; val row=i/w
+                    val level=light.at(left+col,top+row)
+                    if(level>0 && (raw[i]!=0 || top+row>3)) {
+                        gleam.color=(level*17 shl 24) or 0x9b5ce9
+                        canvas.drawRect((col-1)*u,(row-1)*u,col*u+1,row*u+1,gleam)
+                    }
+                }
+                art.surveyorAnimation(world.clockTicks,name=="walk",!world.isGrounded,
+                    name=="cut-after",true)
                 art.surveyor(canvas,(world.x.toFloat()-left-1)*u,(world.y.toFloat()-top-1)*u,u,false)
             }
             draw(painter)
@@ -105,12 +115,23 @@ class StrataCapture {
             if(name.isNotEmpty()) File(output,(if(gpu.exists()) "shale-" else "stock-")+name+".png").outputStream().use {
                 ref.compress(Bitmap.CompressFormat.PNG,100,it)
             }
-            if(gpu.exists()) File(output,"pan-"+times.size+".png").outputStream().use {
+            File(output,(if(gpu.exists()) "new-" else "old-")+"pan-"+times.size+".png").outputStream().use {
                 ref.compress(Bitmap.CompressFormat.PNG,100,it)
             }
             ref.recycle()
         }
         frame(0,0,"surface")
+        val start=world.encode()
+        val playerX=world.x
+        val playerY=world.y
+        repeat(8) { world.tick(Input(move=1)) }
+        check(world.x>playerX)
+        frame(0,0,"walk")
+        world.tick(Input(jump=true))
+        repeat(9) { world.tick() }
+        check(world.y<playerY && !world.isGrounded)
+        frame(0,0,"jump")
+        world=Sandbox.decode(start)
         check(world.workMine(x,y)==MineResult.MINED)
         frame(0,0,"mined")
         val save=world.encode()
@@ -120,6 +141,7 @@ class StrataCapture {
             frame(i/3,i,when(i) {0->"reopened"; 7->"descent"; 17->"cave"; 26->"deep"; else->""})
         }
         check(hidden>0 && world.encode().contentEquals(save))
+        var restoredStone=false
         for(depth in 1..8) {
             repeat(32) { world.tick() }
             val tile=world.tile(x,y+depth)
@@ -135,11 +157,22 @@ class StrataCapture {
                 frame(0,depth,"cut-after")
                 val reopened=Sandbox.decode(world.encode())
                 check(reopened.tile(x,y+depth)==Tile.AIR && reopened.count(tile)==had+1)
+                check(world.place(x,y+depth,Tile.STONE))
+                check(world.count(Tile.STONE)==had && world.tile(x,y+depth)==Tile.STONE)
+                restoredStone=Sandbox.decode(world.encode()).tile(x,y+depth)==Tile.STONE
+                frame(0,depth,"placed")
+                val beforeLight=CaveLightWindow(true).sample(world,x-4,y,9,12)
+                val actorY=kotlin.math.floor(world.y).toInt()
+                world.tick(Input(jump=true))
+                repeat(10) { world.tick() }
+                val afterLight=CaveLightWindow(true).sample(world,x-4,y,9,12)
+                check(beforeLight.at(x,actorY)!=afterLight.at(x,actorY))
+                frame(0,depth,"light-shift")
                 println("Stone mined and reopened at depth="+depth)
                 break
             }
         }
-        check(world.count(Tile.STONE)>0)
+        check(restoredStone && world.count(Tile.STONE)==0 && times.size==40)
         println("PASS frames="+times.size+" hidden="+hidden+" builds="+painter.totalBitmapBuilds+" cache="+painter.cachedBytes+" medianNs="+times.sorted()[times.size/2])
         painter.close(); direct.close(); atlas.close()
     }
