@@ -130,3 +130,27 @@ if(VESPER_EIDOLITH_VULKAN_SCENE)
   target_include_directories(vesper_wsi PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
   target_compile_definitions(vesper_wsi PRIVATE VESPER_EIDOLITH_VULKAN_SCENE=1)
 endif()
+
+option(VESPER_EIDOLITH_VULKAN_EXPEDITION "Opt in to the strict Vulkan Expedition scene" OFF)
+if(VESPER_EIDOLITH_VULKAN_EXPEDITION)
+  if(NOT VESPER_EIDOLITH_STRICT_DUAL_QA OR NOT VESPER_EIDOLITH_VULKAN_SCENE)
+    message(FATAL_ERROR "Expedition Vulkan scene requires strict Android Debug QA")
+  endif()
+  file(SHA256 "${scene_root}/shaders/eidolith_expedition_wsi.comp" exp_src)
+  file(SHA256 "${scene_root}/shaders/expedition.glsl" exp_shared)
+  file(SHA256 "${CMAKE_CURRENT_SOURCE_DIR}/aurora_pixels.h" exp_aurora)
+  set(exp_spv "${scene_root}/shaders/eidolith_expedition_wsi.vulkan11.spv")
+  file(SHA256 "${exp_spv}" exp_binary)
+  if(NOT exp_src STREQUAL "d588dc32d69854ed2a19fd60d4647ded29defc85b7c5c212c91f906d1c2a354f" OR
+     NOT exp_shared STREQUAL "30c64f9e18ebb1463aea08d02af13a5393cf5d084607dd7ddf969f757983dc4f" OR
+     NOT exp_aurora STREQUAL "044b2e4203381741ea0542999baf9b551748a7e7c5a11527f956f78867d1f7e1" OR
+     NOT exp_binary STREQUAL "65152635d0ea6061c8859252681d7fd60361438d1fa2c5fc80e3d773e4094d1b")
+    message(FATAL_ERROR "Vulkan Expedition shader source/SPIR-V provenance mismatch")
+  endif()
+  file(READ "${exp_spv}" exp_hex HEX)
+  string(REGEX REPLACE "(..)(..)(..)(..)" "0x\\4\\3\\2\\1u,\n" exp_words "${exp_hex}")
+  file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/eidolith_expedition_wsi_spirv.hpp"
+    "#pragma once\n#include <cstdint>\nnamespace eidolith::expedition_wsi {\n"
+    "inline constexpr std::uint32_t spirv[]={\n${exp_words}};\n}\n")
+  target_compile_definitions(vesper_wsi PRIVATE VESPER_EIDOLITH_VULKAN_EXPEDITION=1)
+endif()

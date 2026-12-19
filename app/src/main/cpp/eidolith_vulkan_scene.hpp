@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
-#include "eidolith_vulkan_ews1.hpp"
+#include "eidolith_ews1.hpp"
 #include "eidolith_atlas_crop.hpp"
 
 namespace eidolith::vulkan_scene {
