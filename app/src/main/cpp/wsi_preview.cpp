@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <cstring>
 #include "wsi_atlas.hpp"
+#include "eidolith_strict_present.hpp"
 #include "eidolith_frame_strata.hpp"
 #include <initializer_list>
 #include <memory>
@@ -47,6 +48,8 @@ struct Preview {
     std::array<VkImage, 16> images{};
     std::array<VkSemaphore, 16> handoff{};
     uint32_t imageCount{};
+    bool presentFencesEnabled{};
+    std::array<VkFence,16> presentFences{};
 #if defined(VESPER_EIDOLITH_AHB_WITNESS) && VESPER_EIDOLITH_AHB_WITNESS
     uint32_t graphicsFamily{};
 #endif
@@ -63,6 +66,7 @@ struct Preview {
             if (acquirePending) (void)vkWaitForFences(device, 1, &acquire, VK_TRUE, UINT64_MAX);
             if (submitted) (void)vkDeviceWaitIdle(device);
             atlas.release(device);
+            for(auto fence:presentFences) if(fence) vkDestroyFence(device,fence,nullptr);
             for (auto sem : handoff) if (sem) vkDestroySemaphore(device, sem, nullptr);
             if (acquire) vkDestroyFence(device, acquire, nullptr);
             if (rendered) vkDestroyFence(device, rendered, nullptr);
@@ -98,7 +102,8 @@ eidolith::ahb::Admission androidWitnessAdmission;
 
 const char* initialize(Preview& p,const std::vector<uint32_t>* program, bool computeRequired=false,
                         [[maybe_unused]] bool bindTimingIdentity=false,
-                        [[maybe_unused]] bool* androidBufferUnsupported=nullptr) {
+                        [[maybe_unused]] bool* androidBufferUnsupported=nullptr,
+                        [[maybe_unused]] bool strictScene=false) {
 #if defined(VESPER_EIDOLITH_FIELD_TERRAIN) && VESPER_EIDOLITH_FIELD_TERRAIN
     // A Field-enabled lab APK owns a single headless device. Its fallback
     // is the existing Canvas gameplay renderer, not another Vulkan runtime.
@@ -124,9 +129,33 @@ const char* initialize(Preview& p,const std::vector<uint32_t>* program, bool com
         app.apiVersion = VK_API_VERSION_1_1;
     }
 #endif
-    const char* extensions[] = { VK_KHR_SURFACE_EXTENSION_NAME, VK_KHR_ANDROID_SURFACE_EXTENSION_NAME };
+#if defined(VK_EXT_swapchain_maintenance1) && defined(VK_EXT_surface_maintenance1)
+    const char* extensions[] = { VK_KHR_SURFACE_EXTENSION_NAME, VK_KHR_ANDROID_SURFACE_EXTENSION_NAME,
+        VK_KHR_GET_SURFACE_CAPABILITIES_2_EXTENSION_NAME, VK_EXT_SURFACE_MAINTENANCE_1_EXTENSION_NAME };
+    bool maintenanceInstance=false;
+    if(strictScene) {
+        uint32_t version=0,count=0;
+        const auto enumerateVersion=reinterpret_cast<PFN_vkEnumerateInstanceVersion>(
+            vkGetInstanceProcAddr(nullptr,"vkEnumerateInstanceVersion"));
+        std::array<VkExtensionProperties,256> props{};
+        count=static_cast<uint32_t>(props.size());
+        if(enumerateVersion && enumerateVersion(&version)==VK_SUCCESS && version>=VK_API_VERSION_1_1 &&
+           vkEnumerateInstanceExtensionProperties(nullptr,&count,props.data())==VK_SUCCESS) {
+            const auto has=[&](const char* name) {
+                return std::any_of(props.begin(),props.begin()+count,[&](const auto& x) {
+                    return std::strcmp(x.extensionName,name)==0;
+                });
+            };
+            maintenanceInstance=has(extensions[2])&&has(extensions[3]);
+            if(maintenanceInstance) app.apiVersion=VK_API_VERSION_1_1;
+        }
+    }
+#else
+    const char* extensions[] = {VK_KHR_SURFACE_EXTENSION_NAME,VK_KHR_ANDROID_SURFACE_EXTENSION_NAME};
+    constexpr bool maintenanceInstance=false;
+#endif
     VkInstanceCreateInfo inst{VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO};
-    inst.enabledExtensionCount = 2; inst.ppEnabledExtensionNames = extensions; inst.pApplicationInfo = &app;
+    inst.enabledExtensionCount = maintenanceInstance ? 4u : 2u; inst.ppEnabledExtensionNames = extensions; inst.pApplicationInfo = &app;
     check(vkCreateInstance(&inst, nullptr, &p.instance), "Vulkan instance");
     VkAndroidSurfaceCreateInfoKHR surface{VK_STRUCTURE_TYPE_ANDROID_SURFACE_CREATE_INFO_KHR};
     surface.window = p.window;
@@ -233,6 +262,33 @@ const char* initialize(Preview& p,const std::vector<uint32_t>* program, bool com
     if (!androidWitnessAdmission.mayInitialize(requireAndroidBuffer))
         return "Unavailable: Vulkan lab unavailable before device creation";
 #endif
+#if defined(VK_EXT_swapchain_maintenance1) && defined(VK_EXT_surface_maintenance1)
+    const char* retirementExtensions[]={wsi,VK_EXT_SWAPCHAIN_MAINTENANCE_1_EXTENSION_NAME};
+    VkPhysicalDeviceSwapchainMaintenance1FeaturesEXT maintenance{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SWAPCHAIN_MAINTENANCE_1_FEATURES_EXT};
+    if(maintenanceInstance) {
+        VkPhysicalDeviceProperties deviceProps{};
+        vkGetPhysicalDeviceProperties(physical,&deviceProps);
+        std::array<VkExtensionProperties,384> props{};
+        uint32_t count=static_cast<uint32_t>(props.size());
+        const auto query=reinterpret_cast<PFN_vkGetPhysicalDeviceFeatures2>(
+            vkGetInstanceProcAddr(p.instance,"vkGetPhysicalDeviceFeatures2"));
+        if(deviceProps.apiVersion>=VK_API_VERSION_1_1 && query &&
+           vkEnumerateDeviceExtensionProperties(physical,nullptr,&count,props.data())==VK_SUCCESS &&
+           std::any_of(props.begin(),props.begin()+count,[&](const auto& prop) {
+              return std::strcmp(prop.extensionName,retirementExtensions[1])==0;
+           })) {
+            VkPhysicalDeviceFeatures2 features{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
+            features.pNext=&maintenance;
+            query(physical,&features);
+            if(maintenance.swapchainMaintenance1==VK_TRUE) {
+                init.pNext=&maintenance;
+                init.enabledExtensionCount=2;
+                init.ppEnabledExtensionNames=retirementExtensions;
+                p.presentFencesEnabled=true;
+            }
+        }
+    }
+#endif
     check(vkCreateDevice(physical, &init, nullptr, &p.device), "Swapchain device");
     vkGetDeviceQueue(p.device, family, 0, &p.queue);
 
@@ -250,6 +306,8 @@ const char* initialize(Preview& p,const std::vector<uint32_t>* program, bool com
     VkFenceCreateInfo fence{VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
     check(vkCreateFence(p.device, &fence, nullptr, &p.acquire), "Acquire fence");
     check(vkCreateFence(p.device, &fence, nullptr, &p.rendered), "Completion fence");
+    if(p.presentFencesEnabled) for(uint32_t i=0;i<p.imageCount;++i)
+        check(vkCreateFence(p.device,&fence,nullptr,&p.presentFences[i]),"Present retirement fence");
     VkSemaphoreCreateInfo sem{VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
     // Rendering completion is not presentation completion. A new acquire of
     // this exact image is what makes its previous present-wait semaphore safe
