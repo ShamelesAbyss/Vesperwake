@@ -26,7 +26,10 @@ args=(-G Ninja "-DCMAKE_MAKE_PROGRAM=$ninja" "-DCMAKE_TOOLCHAIN_FILE=$ndk/build/
 src=app/src/main/cpp
 "$cmake" -S "$src" -B "$work/stock" "${args[@]}"
 "$cmake" --build "$work/stock" --target help > "$work/stock-targets.txt"
-! grep -Eq 'eidolith_angle|vesper_wsi' "$work/stock-targets.txt"
+if grep -Eq 'eidolith_angle|vesper_wsi' "$work/stock-targets.txt"; then
+    echo "Stock build unexpectedly selects a native preview owner." >&2
+    exit 1
+fi
 
 "$cmake" -S "$src" -B "$work/angle" "${args[@]}" \
     -DVESPER_EIDOLITH_PRODUCTION_CANDIDATE=ON -DVESPER_EIDOLITH_ANDROID_ANGLE=ON
