@@ -382,7 +382,7 @@ class GenesisSmoke : Instrumentation() {
         val last=decoded(fileName)
         error("No matching $why in $fileName; last decoded seed=${last?.world?.seed}, x=${last?.world?.x}, tick=${last?.world?.clockTicks}, size=${last?.bytes?.size}")
     }
-    private fun scrollDialogTo(label:String):AccessibilityNodeInfo {
+    private fun scrollDialogTo(label:String,container:String=android.widget.ScrollView::class.java.name):AccessibilityNodeInfo {
         repeat(10) {
             find(label)?.let { return it }
             val root=uiAutomation.rootInActiveWindow
@@ -391,7 +391,7 @@ class GenesisSmoke : Instrumentation() {
             var count=0
             while(nodes.isNotEmpty() && count++<384) {
                 val node=nodes.removeFirst()
-                if(node.isVisibleToUser && node.className?.toString()==android.widget.ScrollView::class.java.name &&
+                if(node.isVisibleToUser && node.className?.toString()==container &&
                     node.actionList.any { it.id==AccessibilityNodeInfo.ACTION_SCROLL_FORWARD }) {
                     check(node.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD))
                     break
@@ -401,6 +401,11 @@ class GenesisSmoke : Instrumentation() {
             SystemClock.sleep(155)
         }
         error("No visible scrollable dialog item: $label")
+    }
+    private fun fieldworkAction(label:String) {
+        target("Fieldwork")
+        scrollDialogTo(label,android.widget.ListView::class.java.name)
+        dialogAction(label)
     }
     private fun dialogAction(label:String) {
         var item:AccessibilityNodeInfo?=target(label)
@@ -1103,7 +1108,7 @@ class GenesisSmoke : Instrumentation() {
             touch.move(5 to (aimX to y)); touch.up(5)
         }
         checkpoint("prisma-second-pointer-mine-fence-authoritative-world")
-        touch("Craft"); dialogAction("Rest at trail camp")
+        touch("Craft"); fieldworkAction("Rest at trail camp")
         val campUse=button("Use")
         val beforeCamp=await("camp interaction armed") { it.grounded && it.contextual }
         TouchSession { uiAutomation.injectInputEvent(it,true) }.use { touch ->
@@ -1136,10 +1141,10 @@ class GenesisSmoke : Instrumentation() {
         }
         capture("prisma-cave.png"); checkpoint("prisma-real-mining-cadence-neutral-and-release")
         repeat(2) {
-            touch("Craft"); dialogAction("Press stone:")
+            touch("Craft"); fieldworkAction("Press stone:")
             await("real pressed stone") { state -> state.stone>=it+1 }
         }
-        touch("Craft"); dialogAction("Kindle lumen:")
+        touch("Craft"); fieldworkAction("Kindle lumen:")
         val crafted=await("real kindled lumen") { it.lumen>=2 && it.stone>=1 && it.moss<mined.moss }
         val lumenCell=descriptiveView("Lumen,")
         runOnMainSync { check(lumenCell.performClick()) }
@@ -1519,7 +1524,7 @@ class GenesisSmoke : Instrumentation() {
             }
             fun arm() {
                 waitForStableDock()
-                touch("Craft"); target("Fieldwork"); dialogAction("Lumen Wisp:")
+                touch("Craft"); fieldworkAction("Lumen Wisp:")
                 button("Use")
                 frame("free explicit arming") { it.armed && it.carried==1 && it.live==0 }
                 val surface=descriptiveView("Vesperwake world")
@@ -1596,7 +1601,7 @@ class GenesisSmoke : Instrumentation() {
         runOnMainSync { field.setTag(R.id.vesper_bell_proof,d) }
         try {
             waitForStableDock()
-            touch("Craft"); target("Fieldwork"); dialogAction("The Bell Below:")
+            touch("Craft"); fieldworkAction("The Bell Below:")
             val guard=button("Guard"); val use=button("Use")
             waitForStableDock()
             val rect=fieldRect()
