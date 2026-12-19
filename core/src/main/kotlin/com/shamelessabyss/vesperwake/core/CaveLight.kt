@@ -11,12 +11,14 @@ class LightField internal constructor(val left:Int,val top:Int,val width:Int,val
 }
 
 /** Simulation-lane raster; the caller binds immutable row-major cells to this world, epoch, and geometry. */
-class FrameTerrainRaster(private val world:Sandbox,private val epoch:Long,
+class FrameTerrainRaster private constructor(private val world:Sandbox,private val epoch:Long,
                          private val left:Int,private val top:Int,
                          private val width:Int,private val height:Int,private val cells:IntArray,
-                         private val rasterLeft:Int=left,private val rasterTop:Int=top,
-                         private val rasterWidth:Int=width,private val rasterHeight:Int=height,
-                         private val rasterCells:IntArray=cells) {
+                         private val rasterLeft:Int,private val rasterTop:Int,
+                         private val rasterWidth:Int,private val rasterHeight:Int,
+                         private val rasterCells:IntArray) {
+    constructor(world:Sandbox,epoch:Long,left:Int,top:Int,width:Int,height:Int,cells:IntArray):
+        this(world,epoch,left,top,width,height,cells,left,top,width,height,cells)
     init {
         require(width in 1..96 && height in 1..64 && cells.size==width*height)
         require(left>=Int.MIN_VALUE+CaveLight.LUMEN && left<=Int.MAX_VALUE-width-CaveLight.LUMEN)
@@ -25,7 +27,26 @@ class FrameTerrainRaster(private val world:Sandbox,private val epoch:Long,
             rasterHeight in height..height+2*CaveLight.LUMEN && rasterCells.size==rasterWidth*rasterHeight)
         require(epoch==world.terrainEpoch)
     }
-    /** Immutable visible row-major payload consumed by the existing scene publisher. */
+    internal companion object {
+        /** Takes ownership of the window's newly allocated padded data. */
+        fun padded(world:Sandbox,left:Int,top:Int,width:Int,height:Int,pad:IntArray):FrameTerrainRaster {
+            val halo=CaveLight.LUMEN
+            require(width in 1..96 && height in 1..64)
+            require(left>=Int.MIN_VALUE+halo && left<=Int.MAX_VALUE-width-halo)
+            require(top>=Int.MIN_VALUE+halo && top<=Int.MAX_VALUE-height-halo)
+            val stride=width+2*halo
+            val paddedHeight=height+2*halo
+            require(pad.size==stride*paddedHeight)
+            val visible=IntArray(width*height)
+            for(row in 0 until height) {
+                val at=(row+halo)*stride+halo
+                pad.copyInto(visible,row*width,at,at+width)
+            }
+            return FrameTerrainRaster(world,world.terrainEpoch,left,top,width,height,visible,
+                left-halo,top-halo,stride,paddedHeight,pad)
+        }
+    }
+    /** Borrowed read-only by contract; copy before modification. */
     fun visibleCells():IntArray=cells
     internal fun owner()=world
     internal fun epoch()=epoch
@@ -105,13 +126,7 @@ class FrameTerrainWindow {
             world.fillTileOrdinals(padLeft,padTop,padWidth,padHeight,cells)
         }
 
-        val visible=IntArray(width*height)
-        for(row in 0 until height) {
-            val source=(row+CaveLight.LUMEN)*padWidth+CaveLight.LUMEN
-            cells.copyInto(visible,row*width,source,source+width)
-        }
-        return FrameTerrainRaster(world,world.terrainEpoch,left,top,width,height,visible,
-            padLeft,padTop,padWidth,padHeight,cells).also { previous=it }
+        return FrameTerrainRaster.padded(world,left,top,width,height,cells).also { previous=it }
     }
 
     fun clear() { previous=null }
