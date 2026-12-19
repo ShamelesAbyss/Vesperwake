@@ -1,0 +1,189 @@
+// SPDX-License-Identifier: Apache-2.0
+package com.shamelessabyss.vesperwake.eidolith
+
+import android.graphics.SurfaceTexture
+import android.os.Handler
+import android.os.Looper
+import android.view.Surface
+import android.view.TextureView
+import com.shamelessabyss.vesperwake.core.EidolithStrictPresentation
+import com.shamelessabyss.vesperwake.core.EidolithStrictPresentation.Backend
+import com.shamelessabyss.vesperwake.core.EidolithStrictPresentation.State
+import com.shamelessabyss.vesperwake.core.EidolithStrictPresentation.Stop
+import com.shamelessabyss.vesperwake.core.EidolithStrictPresentation.Ticket
+import java.util.concurrent.atomic.AtomicBoolean
+
+/**
+ * Default-off strict GPU handoff. Does not launch a game or call Canvas.
+ * UI owns the shared route gate; a dedicated injected Handler owns GPU calls.
+ */
+internal class EidolithStrictQaSurface(
+    private val view:TextureView,private val ui:Handler,private val worker:Handler,
+    private val gate:EidolithStrictPresentation,private val generation:Long,
+    private val backend:NativeBackend,private val onState:(Long,State)->Unit,
+    private val sampleTexture:((TextureView,Ticket)->Boolean)?=null
+):TextureView.SurfaceTextureListener {
+    internal interface NativeBackend {
+        val route:Backend
+        // Real independent capability gate; a terrain-only diagnostic must return false.
+        val sliceAvailable:Boolean
+        fun open(surface:Surface,generation:Long,width:Int,height:Int,initial:ByteArray):Boolean
+        fun queue(ticket:Ticket,packet:ByteArray):Boolean
+        fun acknowledge(ticket:Ticket):Boolean
+        // True only if all producer and consumer debt retired, not vkDeviceWaitIdle alone.
+        fun closeRetired(generation:Long):Boolean
+    }
+    private class Lease(val texture:SurfaceTexture,val width:Int,val height:Int,val backendHold:NativeBackend) {
+        val current=AtomicBoolean(true)
+        val destroyRequested=AtomicBoolean(false)
+        var surface:Surface?=null // Worker only.
+        var nativeAttempted=false // Worker only; an unresolved open may still own partial state.
+        var opened=false
+        var cleanupDone=false
+        var cleanupAttempted=false
+        var textureReleased=false
+    }
+    private var lease:Lease?=null // UI only.
+    private var attached=false
+    private var outstanding:Ticket?=null
+    private var ackPosted=false
+    private var queuedTicket:Ticket?=null
+    private fun checkUi()=check(Looper.myLooper()===ui.looper && worker.looper!==ui.looper)
+    private fun state()=onState(generation,gate.state)
+    private fun owned(l:Lease)=lease===l&&l.current.get()&&gate.generation==generation
+
+    fun attach():Boolean {
+        checkUi()
+        if(attached||view.surfaceTextureListener!=null||!gate.open(generation,backend.route))return false
+        attached=true
+        view.isClickable=false
+        view.alpha=0f
+        if(!backend.sliceAvailable) {
+            check(gate.retire(generation,Stop.BACKEND_UNAVAILABLE))
+            check(gate.finishRetirement(generation,true)) // No native or Android object was acquired.
+            state()
+            return false
+        }
+        state()
+        view.surfaceTextureListener=this
+        val existing=view.surfaceTexture
+        if(view.isAvailable&&existing!=null)onSurfaceTextureAvailable(existing,view.width,view.height)
+        return true
+    }
+    override fun onSurfaceTextureAvailable(texture:SurfaceTexture,w:Int,h:Int) {
+        checkUi()
+        if(!attached||lease!=null||gate.generation!=generation||gate.state!=State.STARTING)return
+        if(w<=0||h<=0||!exclusive.compareAndSet(false,true)) {
+            check(gate.retire(generation,Stop.CLOSED));check(gate.finishRetirement(generation,true));state();return
+        }
+        texture.setDefaultBufferSize(192,128)
+        lease=Lease(texture,192,128,backend).also { retained=it }
+    }
+    fun offer(packet:ByteArray):Boolean {
+        checkUi()
+        val l=lease?.takeIf(::owned) ?: return false
+        if(packet.isEmpty()||packet.size>68*1024)return false
+        val ticket=gate.offer() ?: return false
+        outstanding=ticket
+        val frozen=packet.copyOf()
+        if(worker.post {
+                if(!l.current.get())return@post
+                val ok=try {
+                    if(!l.opened) {
+                        val surface=Surface(l.texture)
+                        l.surface=surface
+                        l.nativeAttempted=true
+                        l.opened=backend.open(surface,generation,l.width,l.height,frozen)
+                    }
+                    l.current.get()&&l.opened&&backend.queue(ticket,frozen)
+                } catch(_:RuntimeException){false} catch(_:LinkageError){false}
+                ui.post reportQueue@{
+                    if(!owned(l)||outstanding!=ticket)return@reportQueue
+                    if(ok&&gate.queued(ticket)) {
+                        queuedTicket=ticket
+                        view.alpha=1f // Provisional visibility; not proof or RUNNING.
+                        state()
+                        if(sampleTexture!=null) retryCapture(ticket,0)
+                    } else retire(Stop.FAILED)
+                }
+            }) return true
+        retire(Stop.FAILED)
+        return false
+    }
+    // Only the trusted consumer witness may call this. A TextureView update alone
+    // has no exact serial and is deliberately insufficient.
+    fun observeFromTrustedConsumer(ticket:Ticket):Boolean {
+        checkUi()
+        val l=lease?.takeIf(::owned) ?: return false
+        if(outstanding!=ticket||queuedTicket!=ticket||ackPosted||!(gate.state==State.QUEUED_UNOBSERVED||gate.state==State.OBSERVED))return false
+        ackPosted=true
+        if(worker.post {
+                if(!l.current.get())return@post
+                val ok=try { backend.acknowledge(ticket) }catch(_:RuntimeException){false}catch(_:LinkageError){false}
+                ui.post reportAck@{
+                    if(!owned(l)||outstanding!=ticket)return@reportAck
+                    ackPosted=false
+                    if(ok&&gate.observed(ticket)) {
+                        outstanding=null;queuedTicket=null
+                        view.alpha=1f
+                        state()
+                    } else retire(Stop.FAILED)
+                }
+            })return true
+        retire(Stop.FAILED);return false
+    }
+    fun retire(reason:Stop) {
+        checkUi()
+        val l=lease
+        view.alpha=0f
+        if(!gate.retire(generation,reason))return
+        l?.current?.set(false)
+        outstanding=null;queuedTicket=null;ackPosted=false
+        state()
+        if(l==null){gate.finishRetirement(generation,true);state();return}
+        if(!worker.post { cleanup(l) }) { gate.finishRetirement(generation,false);state() }
+    }
+    private fun cleanup(l:Lease) {
+        if(!l.cleanupAttempted) {
+            l.cleanupAttempted=true
+            val safe=try {!l.nativeAttempted||backend.closeRetired(generation)}
+                catch(_:RuntimeException){false}catch(_:LinkageError){false}
+            if(safe) {
+                l.surface?.release();l.surface=null
+                l.cleanupDone=true
+                if(retained===l) { retained=null;exclusive.set(false) }
+            }
+            ui.post { if(gate.finishRetirement(generation,safe))state() }
+        }
+        if(l.cleanupDone&&l.destroyRequested.get()&&!l.textureReleased) {
+            l.texture.release();l.textureReleased=true
+        }
+    }
+    override fun onSurfaceTextureSizeChanged(texture:SurfaceTexture,w:Int,h:Int) {
+        checkUi()
+        if(lease?.texture===texture)retire(Stop.RESIZE_OR_BACKGROUND)
+    }
+    override fun onSurfaceTextureDestroyed(texture:SurfaceTexture):Boolean {
+        checkUi()
+        val l=lease?.takeIf { it.texture===texture } ?: return true
+        l.destroyRequested.set(true)
+        retire(Stop.RESIZE_OR_BACKGROUND)
+        worker.post { cleanup(l) }
+        lease=null
+        return false // Texture remains ours until worker proves no native use, or is quarantined.
+    }
+    private fun retryCapture(ticket:Ticket,attempt:Int) {
+        ui.postDelayed({
+            if(queuedTicket!=ticket||ackPosted||lease?.current?.get()!=true)return@postDelayed
+            val matching=try { sampleTexture?.invoke(view,ticket)==true }catch(_:RuntimeException){false}
+            if(matching)observeFromTrustedConsumer(ticket)
+            else if(attempt<7)retryCapture(ticket,attempt+1)
+            else retire(Stop.FAILED)
+        },32L)
+    }
+    override fun onSurfaceTextureUpdated(texture:SurfaceTexture)=Unit
+    companion object {
+        private val exclusive=AtomicBoolean(false)
+        @Volatile private var retained:Lease?=null // Bounded if worker dies or native retirement is unproven.
+    }
+}

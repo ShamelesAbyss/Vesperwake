@@ -53,6 +53,7 @@ class MainActivity : Activity(), MenuSaveOwner {
     private lateinit var currentSlot:WorldSlot
     private lateinit var slotDirectory:SlotDirectory
     private var ownerFoldMode=false
+    private var strictQaOwner:EidolithStrictOwnerHandle?=null
     private var pendingFoldReopenDialog:AlertDialog?=null // UI only, never restored across lifecycle.
     private val pauseMenuSave=PauseMenuSaveGate() // UI owns each ticket; WorldLane may claim it.
     private data class PendingPauseSave(val ticket:PauseMenuSaveGate.Ticket,val owner:Field,
@@ -1136,6 +1137,7 @@ class MainActivity : Activity(), MenuSaveOwner {
         nextSaveDocumentRequest=savedInstanceState?.getInt("vesper-save-document-next",7400)?.coerceIn(7400,32001) ?: 7400
         glass = GlassSound(this)
         ownerFoldMode=EidolithFoldStore.isCandidate(BuildConfig.DEBUG,packageName)
+        strictQaOwner=EidolithCandidateProvider.strictOwner(this,intent.getStringExtra("vesper-strict-qa-route"))
         val ownerSaveRoot=filesDir.toPath()
         val openedFoldStore=if(ownerFoldMode) OwnerFoldStoreLease.open(packageName,ownerSaveRoot) else null
         currentSlot=if(ownerFoldMode) WorldSlot.TWO else {
@@ -1144,7 +1146,7 @@ class MainActivity : Activity(), MenuSaveOwner {
         }
         slotDirectory=SlotDirectory(if(ownerFoldMode) EidolithFoldStore.privateRoot(ownerSaveRoot) else ownerSaveRoot)
         field = Field(this,currentSlot,slotDirectory,glass::play,{day,weather,cave,biome,cue -> glass.environment(day,weather,cave,biome,cue)},glass::echo,glass::playAt,glass::land,
-            ownerFoldMode=ownerFoldMode, ownerFoldStore=openedFoldStore) { found ->
+            ownerFoldMode=ownerFoldMode, ownerFoldStore=openedFoldStore,strictSceneSource=strictQaOwner?.source) { found ->
             stock=found
             if(::hotbar.isInitialized) hotbar.refresh(found,field.mode)
         }
@@ -1309,11 +1311,25 @@ class MainActivity : Activity(), MenuSaveOwner {
         rail.addView(nativeControl("Craft","⚒") { showPanel(Panel.CRAFT) },LinearLayout.LayoutParams(edge,edge))
         rail.addView(nativeControl("Survey","⌖") { showPanel(Panel.SURVEY) },LinearLayout.LayoutParams(edge,edge))
         rail.addView(nativeControl("Pause","Ⅱ") { showPanel(Panel.PAUSE) },LinearLayout.LayoutParams(edge,edge))
+        if(EidolithCandidateProvider.strictQaAvailable(packageName)) {
+            val test=strictQaOwner!=null
+            rail.addView(nativeControl(if(test) "Exit strict GPU QA" else "Strict GPU QA",if(test) "×" else "GPU") {
+                if(test) {
+                    intent.removeExtra("vesper-strict-qa-route")
+                    recreate() // Explicit exit, never an automatic Canvas fallback.
+                } else AlertDialog.Builder(this).setTitle("EIDOLITH strict GPU QA")
+                    .setItems(arrayOf("Direct Vulkan Test","ANGLE Test (force Vulkan preflight failure)")) { _,index ->
+                        intent.putExtra("vesper-strict-qa-route",if(index==0)"direct" else "force_angle")
+                        recreate()
+                    }.setNegativeButton("Cancel",null).show()
+            },LinearLayout.LayoutParams(edge,edge))
+        }
         field.actionVisibility={ manualUse,manualJump ->
             use.visibility=if(manualUse) View.VISIBLE else View.GONE
             jumpButton.visibility=if(manualJump) View.VISIBLE else View.GONE
         }
         field.refreshActions()
+        strictQaOwner?.install(layout,layout,field::strictQaViewport)
         layout.addView(field, FrameLayout.LayoutParams(-1,-1))
         layout.addView(bar, FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM))
         layout.addView(rail, FrameLayout.LayoutParams(-2,-2,Gravity.TOP or Gravity.RIGHT))
@@ -1420,9 +1436,10 @@ class MainActivity : Activity(), MenuSaveOwner {
     override fun onResume() {
         super.onResume()
         pauseSaveForeground=true
-        glass.resume(); field.resume()
+        glass.resume(); field.resume(); strictQaOwner?.resume()
     }
     override fun onPause() {
+        strictQaOwner?.pause()
         pauseSaveForeground=false
         retirePauseMenuSave(reportInterrupted=true)
         pendingFoldReopenDialog?.let { pending ->
@@ -1455,6 +1472,7 @@ class MainActivity : Activity(), MenuSaveOwner {
         dialog?.setOnDismissListener(null)
         dialog?.dismiss()
         dialog=null
+        strictQaOwner?.close(); strictQaOwner=null
         field.close(); glass.close()
         super.onDestroy()
     }
@@ -1723,6 +1741,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     @Volatile private var viewportGate=ViewportPlayGate()
     private var viewportSeen=-1L
     val viewportPlaying get()=viewportGate.playable
+    fun strictQaViewport():Long?=viewportGate.takeIf { active && it.playable && !menuGate.open && hasWindowFocus() }?.revision
     fun setViewportPlayable(playable:Boolean) {
         synchronized(craftGate) {
             val old=viewportGate
