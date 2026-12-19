@@ -2,6 +2,7 @@
 #include "eidolith_vulkan_ews1.hpp"
 #include "../app/src/main/cpp/expedition.hpp"
 #include "../app/src/main/cpp/aurora_pixels.h"
+#include <algorithm>
 #include <fstream>
 #include <vector>
 #ifdef NDEBUG
@@ -31,6 +32,7 @@ int main(int argc,char** argv) {
     Reference ref{data.data()};
     expedition::Row row{};
     std::int64_t ns=0;
+    std::vector<std::int64_t> samples;
     for(int i=2;i<argc;++i) {
         std::string path=argv[i];
         auto p=read(path+".ews"),e=read(path+".exp");
@@ -45,9 +47,14 @@ int main(int argc,char** argv) {
         e[112]|=4;
         assert(!prepare());
         e[112]=0;
-        auto start=std::chrono::steady_clock::now();
-        for(int n=0;n<500;++n) assert(prepare());
-        ns+=std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now()-start).count();
+        for(int n=0;n<500;++n) {
+            auto start=std::chrono::steady_clock::now();
+            const bool accepted=prepare();
+            auto elapsed=std::chrono::duration_cast<std::chrono::nanoseconds>(
+                std::chrono::steady_clock::now()-start).count();
+            assert(accepted);
+            ns+=elapsed;samples.push_back(elapsed);
+        }
         std::copy(row.begin(),row.end(),data.begin());
         int w=int(row[14]),h=int(row[15]);
         std::ofstream(path+".row",std::ios::binary).write(reinterpret_cast<char*>(row.data()),sizeof(row));
@@ -55,5 +62,8 @@ int main(int argc,char** argv) {
         for(int y=0;y<h;++y) for(int x=0;x<w;++x) output[y*w+x]=ref.expedition(x,y);
         std::ofstream(path+".rgba",std::ios::binary).write(reinterpret_cast<char*>(output),4*w*h);
     }
-    std::cout<<"prepare mean ns "<<ns/(500*(argc-2))<<"\n";
+    std::sort(samples.begin(),samples.end());
+    auto at=[&](double q){return samples[static_cast<std::size_t>((samples.size()-1)*q)];};
+    std::cout<<"PROFILE native_prepare_ns n="<<samples.size()<<" mean="
+             <<ns/samples.size()<<" p50="<<at(.50)<<" p95="<<at(.95)<<"\n";
 }

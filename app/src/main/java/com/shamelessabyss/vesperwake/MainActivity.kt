@@ -2870,7 +2870,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     ExpeditionVisual(lit,frame.strata,pose,
                         if(aimed.aimActive) aimed.aimX<0 else frame.x<frame.x0,
                         frame.upgraded,selected,frame.build?.status==PlacementStatus.READY,
-                        frame.progress,frame.moss,frame.earth,frame.stone,frame.lumen))
+                        frame.progress,frame.moss,frame.earth,frame.stone,frame.lumen),
+                    reuseImmutableSnapshot=true)
             }
         }
     }

@@ -18,12 +18,14 @@ class EidolithCanonicalWsiPacket {
     private val terrain=PrismaTerrainBuffer()
     private val descriptor=IntArray(N*N)
     private val words=IntArray(HEADER+WORDS_PER_CHUNK*MAX_CHUNKS)
+    private val descriptorCache=PrismaChunkDescriptorCache()
 
     // One render/planning owner. Returned bytes are immutable by caller contract.
     // Integer pitch only: the diagnostic shader's equal subdivisions do not
     // reproduce Canvas's per-tile rounded edge lattice under fractional zoom.
     fun build(left:Int,top:Int,cols:Int,rows:Int,cells:IntArray,ore:ByteArray,
-              visible:PrismaVisibilityMask,width:Int,height:Int,originX:Int,originY:Int,pitch:Int):ByteArray? {
+              visible:PrismaVisibilityMask,width:Int,height:Int,originX:Int,originY:Int,pitch:Int,
+              snapshotToken:Any?=null):ByteArray? {
         if(width !in 1..MAX_WIDTH||height !in 1..MAX_HEIGHT||pitch !in 1..4096||
             cols !in 1..128||rows !in 1..128||cells.size!=cols*rows||ore.size!=cells.size||visible.size!=cells.size||
             left.toLong()+cols-1>Int.MAX_VALUE||top.toLong()+rows-1>Int.MAX_VALUE) return null
@@ -38,7 +40,7 @@ class EidolithCanonicalWsiPacket {
             val r=l+N*pitch;val b=t+N*pitch
             if(l>=width||r<=0||t>=height||b<=0) continue
             if(l< -32768L||t< -32768L||r>32768L||b>32768L) return null
-            PrismaAtlas.chunkDescriptor(masked,cols,rows,left,top,x,y,descriptor,visible)
+            descriptorCache.write(masked,cols,rows,left,top,x,y,descriptor,visible,snapshotToken)
             if(descriptor.all { it<0 }) continue
             if(count>=MAX_CHUNKS) return null
             val at=HEADER+count*WORDS_PER_CHUNK

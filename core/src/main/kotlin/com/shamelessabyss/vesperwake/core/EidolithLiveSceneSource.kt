@@ -15,6 +15,12 @@ class EidolithLiveSceneSource {
     private var latest:Offered?=null
     private var revision=0L // Only the existing frame producer increments this.
     private val terrain=EidolithCanonicalWsiPacket()
+    private var snapshotRequest:Request?=null
+    private var snapshotCells:IntArray?=null
+    private var snapshotOre:ByteArray?=null
+    private var snapshotVisibility:PrismaVisibilityMask?=null
+    private var snapshotLeft=0;private var snapshotTop=0;private var snapshotCols=0;private var snapshotRows=0
+    private var snapshotToken:Any?=null
 
     @Synchronized fun bind(value:Request?):Boolean {
         if(value!=null&&(value.surface<=0||value.world<=0||value.viewport<=0||value.art<=0||
@@ -29,9 +35,12 @@ class EidolithLiveSceneSource {
         if(request!==expected)return null
         return latest.also { latest=null }
     }
+    /** Opt into reference-identity reuse only for immutable frame arrays; default callers
+     * are byte-verified on every publication, including in-place array mutations. */
     fun publish(viewport:Long,left:Int,top:Int,cols:Int,rows:Int,cells:IntArray,ore:ByteArray,
                 visibility:PrismaVisibilityMask,playerX:Double,playerY:Double,cameraX:Double,cameraY:Double,
-                targetX:Int?,targetY:Int?,hp:Int,maxHp:Int,visual:ExpeditionVisual?=null) {
+                targetX:Int?,targetY:Int?,hp:Int,maxHp:Int,visual:ExpeditionVisual?=null,
+                reuseImmutableSnapshot:Boolean=false) {
         val q=request ?: return
         clearPending(q)
         if(q.viewport!=viewport||revision==Long.MAX_VALUE||!playerX.isFinite()||!playerY.isFinite()||
@@ -50,7 +59,9 @@ class EidolithLiveSceneSource {
         val aimY=if(targetY!=null) py(targetY+.5) ?: return else 0
         val aimVisible=targetX!=null&&aimX in 0 until q.width&&aimY in 0 until q.height
         val key=EidolithSceneTuple.Key(q.surface,q.world,q.viewport,++revision,q.art,q.width,q.height)
-        val base=terrain.build(left,top,cols,rows,cells,ore,visibility,q.width,q.height,ox,oy,q.pitch) ?: return
+        val token=if(reuseImmutableSnapshot) immutableSnapshotToken(q,left,top,cols,rows,cells,ore,visibility)
+            else { clearSnapshotToken(); null }
+        val base=terrain.build(left,top,cols,rows,cells,ore,visibility,q.width,q.height,ox,oy,q.pitch,token) ?: return
         val packet=EidolithSceneTuple.join(
             EidolithSceneTuple.Fragment.freeze(key,EidolithSceneTuple.Part.TERRAIN,base),
             EidolithSceneTuple.captureActor(key,EidolithSceneTuple.Actor(actorX,actorY,aw,ah,hp,maxHp,actorVisible)),
@@ -60,6 +71,21 @@ class EidolithLiveSceneSource {
     }
     @Synchronized private fun clearPending(q:Request) {
         if(request===q)latest=null
+    }
+    private fun immutableSnapshotToken(q:Request,left:Int,top:Int,cols:Int,rows:Int,cells:IntArray,
+                                       ore:ByteArray,visibility:PrismaVisibilityMask):Any {
+        if(snapshotRequest!==q || snapshotCells!==cells || snapshotOre!==ore ||
+            snapshotVisibility!==visibility || snapshotLeft!=left || snapshotTop!=top ||
+            snapshotCols!=cols || snapshotRows!=rows) {
+            snapshotRequest=q;snapshotCells=cells;snapshotOre=ore;snapshotVisibility=visibility
+            snapshotLeft=left;snapshotTop=top;snapshotCols=cols;snapshotRows=rows
+            snapshotToken=Any()
+        }
+        return checkNotNull(snapshotToken)
+    }
+    private fun clearSnapshotToken() {
+        snapshotRequest=null;snapshotCells=null;snapshotOre=null;snapshotVisibility=null
+        snapshotToken=null
     }
     @Synchronized private fun replace(q:Request,frame:Offered) {
         if(request===q)latest=frame

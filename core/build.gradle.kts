@@ -281,3 +281,17 @@ tasks.register<JavaExec>("checkV002EidolithSaveCompatibility") {
     mainClass.set("com.shamelessabyss.vesperwake.core.V002EidolithSaveCompatibilityChecksKt")
 }
 tasks.check { dependsOn("checkV002EidolithSaveCompatibility") }
+
+tasks.register<JavaExec>("checkExpeditionLivePath") {
+    dependsOn(tasks.testClasses)
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass.set("com.shamelessabyss.vesperwake.core.ExpeditionLivePathChecksKt")
+}
+tasks.check { dependsOn("checkExpeditionLivePath") }
+
+tasks.register<JavaExec>("profileExpeditionLivePath") {
+    dependsOn(tasks.testClasses)
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass.set("ExpeditionLiveProfileKt")
+    args(rootProject.layout.buildDirectory.dir("expedition-live-profile").get().asFile.absolutePath)
+}
