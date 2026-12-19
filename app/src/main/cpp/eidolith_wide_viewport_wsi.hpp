@@ -2,6 +2,8 @@
 #pragma once
 
 #include "eidolith_wide_upload_scratch.hpp"
+#include "eidolith_wide_session_gate.hpp"
+#include <atomic>
 
 // Included only by the opt-in WSI translation unit after its Preview helpers.
 namespace {
@@ -132,7 +134,7 @@ struct Resources {
         check(vkCreateComputePipelines(device,VK_NULL_HANDLE,1,&cp,nullptr,&pipeline),"Wide compute pipeline");
     }
 
-    void present(VkExtent2D size, uint32_t chunks) {
+    bool present(VkExtent2D size, uint32_t chunks) {
         auto& p=preview;
         const auto device=p.device;
         uint32_t index{};
@@ -197,6 +199,7 @@ struct Resources {
         const auto outcome=vkQueuePresentKHR(p.queue,&presentInfo);
         if(outcome!=VK_SUBOPTIMAL_KHR) check(outcome,"Queue wide present");
         check(vkWaitForFences(device,1,&p.rendered,VK_TRUE,1'000'000'000),"Wait wide frame");
+        return acquired==VK_SUCCESS && outcome==VK_SUCCESS;
     }
 };
 
@@ -263,4 +266,137 @@ Java_com_shamelessabyss_vesperwake_eidolith_EidolithWideViewportActivity_nativeP
     } catch(...) {
         return env->NewStringUTF("Unavailable: unknown wide viewport failure");
     }
+}
+
+// Android must bind the current world/view token to generation + serial and
+// externally corroborate the consumer notification. No call in this ABI
+// establishes compositor presentation or panel scanout.
+namespace {
+std::atomic_flag wideReusableOccupied=ATOMIC_FLAG_INIT;
+
+struct WideReusableClaim {
+    bool held=!wideReusableOccupied.test_and_set(std::memory_order_acquire);
+    WideReusableClaim()=default;
+    WideReusableClaim(const WideReusableClaim&)=delete;
+    WideReusableClaim& operator=(const WideReusableClaim&)=delete;
+    ~WideReusableClaim() { if(held) wideReusableOccupied.clear(std::memory_order_release); }
+};
+
+struct WideReusable {
+    // Reverse destruction retains the claim until all WSI objects/ANativeWindow
+    // have retired. A driver stuck retiring cannot start another owner.
+    WideReusableClaim claim;
+    Preview preview;
+    eidolith_wide::Resources resources{preview};
+    eidolith_wide_session::SessionGate gate;
+    VkExtent2D size{};
+    jsize packetSize{};
+    explicit WideReusable(jlong generation) : gate(generation) {}
+};
+thread_local std::unique_ptr<WideReusable> wideReusable;
+constexpr jint wideOk=1, wideReject=0, wideFailed=-1;
+
+template<size_t N>
+eidolith_wide_upload::Words wideRead(JNIEnv* env,jbyteArray array,jsize minimum,
+                                     eidolith_wide_upload::Scratch<N>& storage) {
+    if(!array) return {};
+    const auto length=env->GetArrayLength(array);
+    if(length<minimum||length%4||static_cast<size_t>(length)>N) return {};
+    const auto words=storage.stage(static_cast<size_t>(length));
+    if(!words) return {};
+    env->GetByteArrayRegion(array,0,length,reinterpret_cast<jbyte*>(words.data()));
+    return env->ExceptionCheck() ? eidolith_wide_upload::Words{} : words;
+}
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_com_shamelessabyss_vesperwake_eidolith_EidolithWideViewportSession_nativeOpen(
+    JNIEnv* env,jclass,jobject surface,jbyteArray shaderBytes,jbyteArray packet,jlong generation) {
+    if(wideReusable||!surface||generation<=0) return wideReject;
+    try {
+        thread_local eidolith_wide_upload::Scratch<65536> shaderUpload;
+        thread_local eidolith_wide_upload::Scratch<68*1024> packetUpload;
+        const auto shader=wideRead(env,shaderBytes,20,shaderUpload);
+        if(!shader||shader[0]!=0x07230203) return wideReject;
+        const auto words=wideRead(env,packet,28,packetUpload);
+        if(!words||!eidolith_wide::valid(words)) return wideReject;
+        auto session=std::make_unique<WideReusable>(generation);
+        if(!session->claim.held) return wideReject;
+        auto& preview=session->preview;
+        preview.window=ANativeWindow_fromSurface(env,surface);
+        if(env->ExceptionCheck()||!preview.window) return wideReject;
+        if(initialize(preview,nullptr,true)) return wideFailed;
+        session->size={words[0],words[1]};
+        if(preview.extent.width!=session->size.width||preview.extent.height!=session->size.height)
+            return wideReject;
+        session->packetSize=static_cast<jsize>(words.size()*sizeof(uint32_t));
+        session->resources.setup(shader,words,session->size);
+        wideReusable=std::move(session);
+        return wideOk;
+    } catch(...) { return wideFailed; }
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_com_shamelessabyss_vesperwake_eidolith_EidolithWideViewportSession_nativePresent(
+    JNIEnv* env,jclass,jbyteArray packet,jbyteArray proof,jlong generation,jlong serial) {
+    auto* session=wideReusable.get();
+    if(!session||!session->gate.ready(generation,serial)||!packet||!proof||
+        env->GetArrayLength(packet)!=session->packetSize) return wideReject;
+    const auto size=session->size;
+    const auto proofSize=static_cast<jsize>(size.width*size.height*4);
+    if(env->GetArrayLength(proof)!=proofSize) return wideReject;
+    try {
+        thread_local eidolith_wide_upload::Scratch<68*1024> packetUpload;
+        const auto words=wideRead(env,packet,28,packetUpload);
+        if(!words||!eidolith_wide::valid(words)||words[0]!=size.width||words[1]!=size.height)
+            return wideReject;
+        auto& p=session->preview;
+        if(session->gate.reused()) {
+            // Success of preceding present() requires previous command fence;
+            // acquiring the same image gates its present-wait semaphore separately.
+            check(vkResetCommandPool(p.device,p.pool,0),"Reset wide command pool");
+            const std::array<VkFence,2> fences{p.acquire,p.rendered};
+            check(vkResetFences(p.device,static_cast<uint32_t>(fences.size()),fences.data()),"Reset wide fences");
+        }
+        std::memcpy(session->resources.buffers[0].mapped,words.data(),static_cast<size_t>(session->packetSize));
+        // The shader skips AIR and uncovered pixels. Clear the coherent staging
+        // output every frame; the prior render fence was observed before reuse.
+        std::memset(session->resources.buffers[1].mapped,0,static_cast<size_t>(proofSize));
+        if(!session->resources.present(size,words[6])) {
+            // A suboptimal swapchain may accept a queue operation but is not a
+            // valid candidate witness for this surface generation.
+            session->gate.retire();
+            return wideFailed;
+        }
+        if(!session->gate.queued(generation,serial)) {
+            session->gate.retire();
+            return wideFailed;
+        }
+        env->SetByteArrayRegion(proof,0,proofSize,
+            reinterpret_cast<const jbyte*>(session->resources.buffers[1].mapped));
+        if(env->ExceptionCheck()) { session->gate.retire(); return wideFailed; }
+        return wideOk;
+    } catch(...) {
+        // Do not implicitly destroy or release a driver-held resource here.
+        // Return promptly to the worker adapter and let it close asynchronously.
+        session->gate.retire();
+        return wideFailed;
+    }
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_com_shamelessabyss_vesperwake_eidolith_EidolithWideViewportSession_nativeAcknowledge(
+    JNIEnv*,jclass,jlong generation,jlong serial) {
+    return wideReusable&&wideReusable->gate.consumed(generation,serial) ? wideOk : wideReject;
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_com_shamelessabyss_vesperwake_eidolith_EidolithWideViewportSession_nativeClose(
+    JNIEnv*,jclass,jlong generation) {
+    if(!wideReusable||!wideReusable->gate.owns(generation)) return wideReject;
+    // UI must revoke visibility first and never join this worker. At most one
+    // native owner is retained if acquire/driver retirement never returns.
+    wideReusable->gate.retire();
+    wideReusable.reset();
+    return wideOk;
 }

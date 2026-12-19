@@ -1,0 +1,46 @@
+name: EIDOLITH reusable Vulkan Android link proof
+on:
+  push:
+    branches: ['engine/eidolith-candidate-arm64-package-staging']
+    paths:
+      - 'app/src/main/cpp/eidolith_wide_viewport_wsi.hpp'
+      - 'app/src/main/cpp/eidolith_wide_session_gate.hpp'
+      - 'tests/eidolith_wide_session_gate.cpp'
+      - '.github/workflows/eidolith-wide-arm64-link-proof.yml'
+permissions:
+  contents: read
+jobs:
+  link:
+    if: github.repository == 'ShamelesAbyss/Vesperwake' && github.event_name == 'push' && github.ref == 'refs/heads/engine/eidolith-candidate-arm64-package-staging'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Check current staging revision and preinstalled SDK
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 -B tools/eidolith_preinstalled_candidate_sdk.py
+          c++ -std=c++17 -Wall -Wextra -Werror -pedantic -Iapp/src/main/cpp -fsyntax-only tests/eidolith_wide_session_gate.cpp
+      - name: Link only the isolated Vulkan diagnostic and verify its JNI surface
+        run: |
+          set -euo pipefail
+          ndk="$ANDROID_HOME/ndk/27.3.13750724"
+          cm="$ANDROID_HOME/cmake/3.31.5"
+          out="$RUNNER_TEMP/eidolith-wide-native-only"
+          "$cm/bin/cmake" -S app/src/main/cpp -B "$out" -G Ninja \
+            -DCMAKE_MAKE_PROGRAM="$cm/bin/ninja" \
+            -DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-26 \
+            -DVESPER_WSI=ON -DVESPER_EIDOLITH_WIDE_PROOF=ON
+          "$cm/bin/cmake" --build "$out" --target vesper_wsi
+          nm="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm"
+          "$nm" -D --defined-only "$out/libvesper_wsi.so" > "$out/exports.txt"
+          for symbol in Open Present Acknowledge Close; do
+            test "$(grep -cE " T Java_com_shamelessabyss_vesperwake_eidolith_EidolithWideViewportSession_native${symbol}$" "$out/exports.txt")" = 1
+          done
+          git diff --quiet HEAD -- .
+          echo 'Android ARM64 diagnostic link proof only; Vulkan execution, APK, and presentation not tested.'
