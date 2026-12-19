@@ -109,4 +109,29 @@ class PresentationViewsHost {
             check(label.layout.getEllipsisCount(label.lineCount-1)==0)
         }
     }
+
+    @Test fun independentDisplayChoices() {
+        val ctx=RuntimeEnvironment.getApplication()
+        val prefs=ctx.getSharedPreferences("vesper-display",0)
+        prefs.edit().clear().commit()
+        val initial=DisplayChoice.read(ctx)
+        check(initial==DisplayChoice(FrameShape.AUTO,100,100))
+        val panel=DisplayPanel(ctx,initial)
+        render(panel,320,380,"display")
+        val controls=labels(panel)
+        controls.single { it.text=="16:9" }.performClick()
+        check(panel.choice==initial.copy(shape=FrameShape.WIDE))
+        controls.single { it.text=="115%" }.performClick()
+        check(panel.choice==initial.copy(shape=FrameShape.WIDE,hud=115))
+        controls.single { it.text=="150%" }.performClick()
+        check(DisplayChoice.read(ctx)==initial)
+        panel.choice.store(ctx)
+        check(DisplayChoice.read(ctx)==DisplayChoice(FrameShape.WIDE,115,150))
+        val zoom=mutableListOf<Float>()
+        val hud=MobileHud({ zoom.add(it) },{ _,_-> })
+        hud.startingZoom(1.5f)
+        hud.size(800,360,1f)
+        hud.size(360,800,1f)
+        check(zoom==listOf(1.5f) && !hud.intent.aimActive && hud.intent.moveAxis==0.0)
+    }
 }
