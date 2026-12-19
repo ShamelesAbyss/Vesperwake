@@ -1605,6 +1605,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val skyline=SkylinePainter()
     private val moon=MoonCrescentPainter()
     private val rainfront=RainfrontShadePainter()
+    private val rainImpacts=RainSurfaceImpactPainter()
     private val steppeVeil=SteppeVeil()
     private val bellPainter=BellBelowPainter()
     private val strataWindow=StrataWindow()
@@ -2868,6 +2869,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val terrainCells=terrainBuffer.prepare(p.cells,p.oreAppearance)
         terrainSprites?.draw(c,terrainCells,p.area.cols,p.area.rows,p.left,p.top,
             mx+(p.left-cx).toFloat()*u,my+(p.top-cy).toFloat()*u,u,visibility=p.visibility)
+        val weatherMotionReduced=controlProfile.reduceWeatherMotion
+        val cosmeticTier=quality.tier
         val motionContextCurrent=active && viewportPlaying && hasWindowFocus() && !menuGate.open &&
             p.wildlifeMenu==menuGate.revision && p.wildlifeViewport==viewportGate.revision &&
             p.wildlifeLifecycle==wildlifeLifecycle
@@ -2915,7 +2918,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 val datum=visibleStrata.elevation(i%p.area.cols)
                 val variant=SteppeSurface.variant(wx,wy,datum,true,true)
                 val reed=FenSurface.reed(wx,wy,datum,true,true)
-                if(reed>=0) wickReeds.draw(c,reed,tx,ty,u)
+                if(reed>=0) {
+                    val sway=WickReedSway.angleDegrees(p.clockTicks,t,wx,wy,reed,canAnimateField)
+                    wickReeds.draw(c,reed,tx,ty,u,sway)
+                }
                 if(variant>=0) {
                     val sway=SteppeTuftSway.angleDegrees(p.clockTicks,t,wx,wy,variant,canAnimateField)
                     steppeTufts.draw(c,variant,tx,ty,u,sway)
@@ -2924,6 +2930,12 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         if(wx==138 && variant==0) steppeSeen=steppeSeen or 2
                     }
                 }
+            }
+            val rainColumn=i%p.area.cols
+            val rainRow=i/p.area.cols
+            if(cap && cosmeticTier==CosmeticTier.FULL && !weatherMotionReduced &&
+                p.rainWindow.raining(rainColumn) && p.index.rainReachesFromSky(rainColumn,rainRow)) {
+                rainImpacts.draw(c,tx,ty,u,p.clockTicks,wx,wy)
             }
             if(intensity>0) {
                 paint.color=gleams[intensity]
@@ -2934,8 +2946,6 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             getLocationOnScreen(steppeProbeOrigin)
             steppeProbe.set(SteppeDrawProbe(cx,cy,u,mx,my,steppeProbeOrigin[0],steppeProbeOrigin[1],steppeSeen))
         }
-        val weatherMotionReduced=controlProfile.reduceWeatherMotion
-        val cosmeticTier=quality.tier
         val rainStreaks=cosmeticTier.rainStreaks(weatherMotionReduced)
         if (p.rainWindow.any && rainStreaks>0) {
             paint.color=0x668cbbde

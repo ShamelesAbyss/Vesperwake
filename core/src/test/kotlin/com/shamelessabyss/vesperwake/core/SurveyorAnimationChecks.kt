@@ -2,6 +2,7 @@ package com.shamelessabyss.vesperwake.core
 
 object SurveyorAnimationChecks {
     fun run() {
+        SurveyorGearMotionChecks.run()
         val extremes=longArrayOf(Long.MIN_VALUE,Long.MIN_VALUE+1,-25,-12,-6,-3,-1,0,1,3,6,12,25,
             Long.MAX_VALUE-1,Long.MAX_VALUE)
         for(moving in listOf(false,true)) for(airborne in listOf(false,true)) for(mining in listOf(false,true)) {

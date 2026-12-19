@@ -22,7 +22,9 @@ internal fun verifyMiningChipPainter() {
         val palettes = listOf(Tile.MOSS, Tile.EARTH, Tile.STONE, Tile.LUMEN)
         val rasters = palettes.map { draw(material = it) }
         val alphas = rasters.map { raster -> raster.map { Color.alpha(it) } }
-        check(alphas.all { it == alphas.first() }) // Material changes pigment, not dynamics.
+        check(alphas.indices.all { first ->
+            (first + 1 until alphas.size).all { second -> alphas[first] != alphas[second] }
+        }) // Cadence, silhouette, and trajectory vary by material.
         check(rasters.map { raster -> raster.first { Color.alpha(it) >= 100 } }.distinct().size == 4)
         check(rasters.first().contentEquals(draw()))
         check(!rasters.first().contentEquals(draw(salt = 997501)))
