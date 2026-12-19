@@ -91,6 +91,7 @@ struct Resources {
                const uint8_t* bank=nullptr, VkDeviceSize bankBytes=0) {
         const auto device=preview.device;
         constexpr auto sourceFormat=VK_FORMAT_R8G8B8A8_UNORM;
+        preview.directField(DirectField::sourceFormat,sourceFormat);
         VkFormatProperties source{},target{};
         vkGetPhysicalDeviceFormatProperties(preview.physical,sourceFormat,&source);
         vkGetPhysicalDeviceFormatProperties(preview.physical,preview.swapFormat,&target);
@@ -174,11 +175,15 @@ struct Resources {
         auto& p=preview;
         const auto device=p.device;
         uint32_t index{};
+        p.directStage(DirectStage::acquire);
         const auto acquired=vkAcquireNextImageKHR(device,p.swap,100'000'000,VK_NULL_HANDLE,p.acquire,&index);
+        p.directField(DirectField::acquireResult,acquired);
         if (acquired!=VK_SUBOPTIMAL_KHR) check(acquired,"Acquire wide surface");
         p.acquirePending=true;
         if(retirement && !retirement->acquire()) throw std::runtime_error("Strict acquire tracking");
+        p.directStage(DirectStage::acquireFence);
         const auto ready=vkWaitForFences(device,1,&p.acquire,VK_TRUE,500'000'000);
+        p.directField(DirectField::acquireFenceResult,ready);
         if(ready==VK_SUCCESS || ready==VK_ERROR_DEVICE_LOST) p.acquirePending=false;
         check(ready,"Wait wide surface acquire");
         if(index>=p.imageCount) throw std::runtime_error("Wide acquired image index");
@@ -188,6 +193,7 @@ struct Resources {
             check(vkResetFences(device,1,&p.presentFences[index]),"Reset exact image retirement fence");
         }
 
+        p.directStage(DirectStage::commands);
         const auto cmd=p.command;
         VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
         begin.flags=VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
@@ -233,7 +239,10 @@ struct Resources {
         VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};
         submit.commandBufferCount=1; submit.pCommandBuffers=&cmd;
         submit.signalSemaphoreCount=1; submit.pSignalSemaphores=&p.handoff[index];
-        check(vkQueueSubmit(p.queue,1,&submit,p.rendered),"Submit wide frame");
+        p.directStage(DirectStage::submit);
+        const auto submitted=vkQueueSubmit(p.queue,1,&submit,p.rendered);
+        p.directField(DirectField::submitResult,submitted);
+        check(submitted,"Submit wide frame");
         p.submitted=true;
         if(graphicsPending) *graphicsPending=true;
         VkPresentInfoKHR presentInfo{VK_STRUCTURE_TYPE_PRESENT_INFO_KHR};
@@ -247,10 +256,15 @@ struct Resources {
             presentInfo.pNext=&presentFence;
         }
 #endif
+        p.directStage(DirectStage::present);
         const auto outcome=vkQueuePresentKHR(p.queue,&presentInfo);
+        p.directField(DirectField::presentResult,outcome);
         if(retirement) retirement->presented(index,outcome==VK_SUCCESS||outcome==VK_SUBOPTIMAL_KHR,p.presentFencesEnabled);
         if(outcome!=VK_SUBOPTIMAL_KHR) check(outcome,"Queue wide present");
-        check(vkWaitForFences(device,1,&p.rendered,VK_TRUE,1'000'000'000),"Wait wide frame");
+        p.directStage(DirectStage::renderFence);
+        const auto rendered=vkWaitForFences(device,1,&p.rendered,VK_TRUE,1'000'000'000);
+        p.directField(DirectField::renderFenceResult,rendered);
+        check(rendered,"Wait wide frame");
         if(graphicsPending) *graphicsPending=false;
         return acquired==VK_SUCCESS && outcome==VK_SUCCESS;
     }
@@ -350,6 +364,7 @@ struct WideReusable {
     bool retirementProven=false;
     eidolith::strict_present::Retirement retirement;
     jlong sceneWorld=0,sceneViewport=0,sceneFrame=-1;
+    eidolith::direct_trace::Trace sceneOpenTrace;
     explicit WideReusable(jlong generation) : gate(generation), retirement(static_cast<uint64_t>(generation)) {}
 };
 // A blocked strict scene must outlive its worker; the process-wide claim bounds this quarantine to one.
@@ -360,6 +375,7 @@ struct WideReusableDeleter {
 };
 thread_local std::unique_ptr<WideReusable,WideReusableDeleter> wideReusable;
 constexpr jint wideOk=1, wideReject=0, wideFailed=-1;
+thread_local eidolith::direct_trace::Trace directTrace;
 
 template<size_t N>
 eidolith_wide_upload::Words wideRead(JNIEnv* env,jbyteArray array,jsize minimum,
@@ -395,13 +411,23 @@ jint wideOpen(JNIEnv* env,jobject surface,jbyteArray shaderBytes,jbyteArray pack
         if(!shader||shader[0]!=0x07230203) return wideReject;
         const auto words=wideRead(env,packet,artEpoch>0?12:28,packetUpload);
         if(!wideValid(words,artEpoch,ownedScene)) return wideReject;
+        if(ownedScene)directTrace.mark(DirectStage::exclusiveOwner);
         auto session=std::make_unique<WideReusable>(generation);
         if(!session->claim.held) return wideReject;
         auto& preview=session->preview;
+        if(ownedScene)preview.directTrace=&directTrace;
+        preview.directField(DirectField::requestedW,words[0]);
+        preview.directField(DirectField::requestedH,words[1]);
+        preview.directStage(DirectStage::nativeWindow);
         preview.window=ANativeWindow_fromSurface(env,surface);
         if(env->ExceptionCheck()||!preview.window) return wideReject;
+        if(ownedScene) {
+            preview.directField(DirectField::windowW,ANativeWindow_getWidth(preview.window));
+            preview.directField(DirectField::windowH,ANativeWindow_getHeight(preview.window));
+        }
         if(initialize(preview,nullptr,true,false,nullptr,ownedScene)) return wideFailed;
         session->size={words[0],words[1]};
+        preview.directStage(DirectStage::extent);
         if(preview.extent.width!=session->size.width||preview.extent.height!=session->size.height)
             return wideReject;
         session->packetSize=static_cast<jsize>(eidolith_wide::inputCapacity(words.size()*sizeof(uint32_t),artEpoch>0));
@@ -410,9 +436,14 @@ jint wideOpen(JNIEnv* env,jobject surface,jbyteArray shaderBytes,jbyteArray pack
 #if defined(VESPER_EIDOLITH_VULKAN_SCENE) && VESPER_EIDOLITH_VULKAN_SCENE
         if(ownedScene) session->packetSize=static_cast<jsize>(eidolith::vulkan_scene::capacity*sizeof(uint32_t));
 #endif
+        preview.directStage(DirectStage::pipeline);
         session->resources.setup(shader,words,session->size,bank,bankBytes);
+        preview.directStage(DirectStage::open);
         wideReusable.reset(session.release());
         return wideOk;
+    } catch(const VulkanFailure& fail) {
+        if(ownedScene)directTrace.value[DirectField::exceptionResult]=fail.result;
+        return wideFailed;
     } catch(...) { return wideFailed; }
 }
 
@@ -431,6 +462,7 @@ jint widePresent(JNIEnv* env,jbyteArray packet,jbyteArray proof,jlong generation
         if(!wideValid(words,artEpoch,ownedScene)||words[0]!=size.width||words[1]!=size.height)
             return wideReject;
         auto& p=session->preview;
+        p.directStage(DirectStage::reset);
         if(session->gate.reused()) {
             // Success of preceding present() requires previous command fence;
             // acquiring the same image gates its present-wait semaphore separately.
@@ -452,14 +484,21 @@ jint widePresent(JNIEnv* env,jbyteArray packet,jbyteArray proof,jlong generation
             session->gate.retire();
             return wideFailed;
         }
+        p.directStage(DirectStage::queueReceipt);
         if(!session->gate.queued(generation,serial)) {
             session->gate.retire();
             return wideFailed;
         }
+        p.directStage(DirectStage::producerCopy);
         env->SetByteArrayRegion(proof,0,proofSize,
             reinterpret_cast<const jbyte*>(session->resources.buffers[1].mapped));
         if(env->ExceptionCheck()) { session->gate.retire(); return wideFailed; }
+        p.directStage(DirectStage::queued);
         return wideOk;
+    } catch(const VulkanFailure& fail) {
+        session->preview.directField(DirectField::exceptionResult,fail.result);
+        session->gate.retire();
+        return wideFailed;
     } catch(...) {
         // Do not implicitly destroy or release a driver-held resource here.
         // Return promptly to the worker adapter and let it close asynchronously.
@@ -542,6 +581,7 @@ extern "C" JNIEXPORT jint JNICALL
 Java_com_shamelessabyss_vesperwake_eidolith_EidolithVulkanSceneSession_nativeOpen(
     JNIEnv* e,jclass,jobject surface,jbyteArray scene,jobject art,
     jlong g,jlong world,jlong viewport,jlong frame,jlong epoch) {
+    directTrace.beginOpen(g);
     constexpr auto bankBytes=eidolith::atlas_crop::AtlasWords*sizeof(uint32_t);
     if(!art||e->GetDirectBufferCapacity(art)!=static_cast<jlong>(bankBytes))return wideReject;
     const auto* bank=static_cast<const uint8_t*>(e->GetDirectBufferAddress(art));
@@ -560,12 +600,16 @@ Java_com_shamelessabyss_vesperwake_eidolith_EidolithVulkanSceneSession_nativeOpe
     if(status==wideOk) {
         wideReusable->sceneWorld=world;
         wideReusable->sceneViewport=viewport;
+        wideReusable->sceneOpenTrace=directTrace;
     }
     return status;
 }
 extern "C" JNIEXPORT jint JNICALL
 Java_com_shamelessabyss_vesperwake_eidolith_EidolithVulkanSceneSession_nativePresent(
     JNIEnv* e,jclass,jbyteArray scene,jbyteArray proof,jlong g,jlong world,jlong viewport,jlong frame,jlong epoch,jlong serial) {
+    if(wideReusable&&wideReusable->ownedScene&&wideReusable->gate.owns(g))
+        directTrace=wideReusable->sceneOpenTrace;
+    directTrace.beginFrame(g,serial);
     if(!wideReusable||!wideReusable->ownedScene||wideReusable->sceneWorld!=world||
        wideReusable->sceneViewport!=viewport||frame<=wideReusable->sceneFrame)return wideReject;
     auto p=sceneWords(e,scene,g,world,viewport,frame,epoch);
@@ -604,5 +648,15 @@ Java_com_shamelessabyss_vesperwake_eidolith_EidolithVulkanSceneSession_nativeClo
     session.retirementProven=true;
     wideReusable.reset();
     return wideOk;
+}
+extern "C" JNIEXPORT jint JNICALL
+Java_com_shamelessabyss_vesperwake_eidolith_EidolithVulkanSceneSession_nativeTrace(
+    JNIEnv* e,jclass,jlong g,jlong serial,jlongArray out) {
+    constexpr auto n=static_cast<jsize>(eidolith::direct_trace::fields);
+    if(!directTrace.matches(g,serial)||!out||e->GetArrayLength(out)!=n)return wideReject;
+    std::array<jlong,n> fields{};
+    for(jsize i=0;i<n;++i)fields[i]=static_cast<jlong>(directTrace.value[i]);
+    e->SetLongArrayRegion(out,0,n,fields.data());
+    return e->ExceptionCheck()?wideFailed:wideOk;
 }
 #endif
