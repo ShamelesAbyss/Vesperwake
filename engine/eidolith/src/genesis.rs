@@ -1,6 +1,7 @@
 //! GENESIS v1. New worlds only. Coordinates grow down from the sky ceiling.
 //! These are simulation descriptors, never atlas indices or save-v1 tiles.
 use crate::chunk::{Chunk, CHUNK_SIDE};
+pub mod ecology;
 pub const VERSION: u16 = 1;
 pub const AREA: usize = (CHUNK_SIDE * CHUNK_SIDE) as usize;
 
