@@ -3,6 +3,7 @@
 use crate::chunk::{Chunk, CHUNK_SIDE};
 pub mod ecology;
 pub mod sites;
+pub mod sky;
 pub const VERSION: u16 = 1;
 pub const AREA: usize = (CHUNK_SIDE * CHUNK_SIDE) as usize;
 
@@ -190,6 +191,24 @@ impl World {
                 Habitat::Thunderwreath,
             ][(sector + self.roll(0, 0, 9) as u8 as i32).rem_euclid(4) as usize]
         };
+        // Separate high shelf band, with a clear air gap above the lower islands.
+        if !astral && y < h * 3 / 16 {
+            let (edge, summit, base) = self.shelf(x);
+            let matter = if edge >= 0 && y >= summit && y < base {
+                if y == summit && habitat == Habitat::Cloudgardens {
+                    Matter::Soil
+                } else {
+                    Matter::Aetherstone
+                }
+            } else {
+                Matter::Air
+            };
+            return Cell {
+                layer: Layer::EmpyreanReach,
+                habitat,
+                matter,
+            };
+        }
         let thickness = (radius - distance) / 3 + 1;
         let matter = if distance <= radius && (top..top + thickness).contains(&y) {
             if y == top && habitat == Habitat::Cloudgardens {
