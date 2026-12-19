@@ -233,7 +233,9 @@ internal class EidolithStrictQaHost(private val activity:Activity,private val fo
                     }
                 }
             }
-        },engine::sample,requireExpedition)
+        },engine::sample,requireExpedition) { ticket ->
+            request?.takeIf { it.surface==ticket.generation }?.let { editWitness.discardUnobserved(scope(it),ticket.serial) }
+        }
         texture=target;presenter=p
         surfaceLayer.addView(target,FrameLayout.LayoutParams(fit.width,fit.height,Gravity.CENTER))
         if(!p.attach()&&gate.state!=State.ANGLE_ALLOWED) {

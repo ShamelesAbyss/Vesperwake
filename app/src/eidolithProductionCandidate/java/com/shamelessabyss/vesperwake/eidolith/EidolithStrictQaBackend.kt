@@ -23,6 +23,7 @@ internal object EidolithVulkanSceneSession {
     @JvmStatic external fun nativePresentExpedition(scene:ByteArray,companion:ByteArray,proof:ByteArray,
                                                        g:Long,w:Long,v:Long,f:Long,e:Long,serial:Long):Int
     @JvmStatic external fun nativeAcknowledge(g:Long,serial:Long):Int
+    @JvmStatic external fun nativeDiscardUnobserved(g:Long,serial:Long):Int
     @JvmStatic external fun nativeClose(g:Long):Int
     @JvmStatic external fun nativeTrace(g:Long,serial:Long,output:LongArray):Int
 }
@@ -35,6 +36,7 @@ internal class EidolithStrictQaBackend(
     private class Evidence(val ticket:Ticket,val pixels:IntArray)
     @Volatile private var evidence:Evidence?=null
     private var lastObserved:IntArray?=null // UI only.
+    private var lastObservedActual:IntArray?=null
     var lastConsumerProbe="NOT_SAMPLED"
         private set
     var lastConsumerDiff:EidolithQaPixelDiff.Summary?=null
@@ -177,12 +179,12 @@ internal class EidolithStrictQaBackend(
         return if(ok)rgbaArgb(proof) else null
     }
     /** UI: verify a real current TextureView consumer copy, never a bare queue callback. */
-    fun sample(view:TextureView,ticket:Ticket):Boolean {
+    fun sample(view:TextureView,ticket:Ticket):EidolithStrictQaSurface.Sample {
         lastConsumerDiff=null
-        fun reject(reason:String):Boolean { lastConsumerProbe=reason;return false }
+        fun reject(reason:String):EidolithStrictQaSurface.Sample { lastConsumerProbe=reason;return EidolithStrictQaSurface.Sample.RETRY }
         val expected=evidence?.takeIf { it.ticket==ticket }?.pixels ?: return reject("NO_CURRENT_GPU_EVIDENCE")
         if(!view.isAvailable||expected.size!=192*128)return reject("CONSUMER_NOT_AVAILABLE")
-        if(lastObserved?.contentEquals(expected)==true)return reject("UNCHANGED_EXPECTED_IMAGE")
+        val duplicate=lastObserved?.contentEquals(expected)==true
         val copy=view.getBitmap(192,128) ?: return reject("CONSUMER_COPY_UNAVAILABLE")
         try {
             val actual=IntArray(expected.size)
@@ -196,13 +198,21 @@ internal class EidolithStrictQaBackend(
                 lastConsumerDiff=EidolithQaPixelDiff.summarize(expected,actual,192,128)
                 return reject("CONSUMER_PIXEL_MISMATCH")
             }
+            if(duplicate) {
+                if(lastObservedActual?.contentEquals(actual)!=true)return reject("DUPLICATE_NOT_EXACT")
+                lastConsumerProbe="RETAINED_PRIOR_IMAGE_NO_NEW_PROOF"
+                return EidolithStrictQaSurface.Sample.PRIOR_IMAGE
+            }
             lastConsumerProbe="MATCHED"
+            lastObservedActual=actual
             lastObserved=expected
-            return true
+            return EidolithStrictQaSurface.Sample.NEW_IMAGE
         } finally { copy.recycle() }
     }
     override fun acknowledge(ticket:Ticket)=evidence?.ticket==ticket&&
         (route==Backend.GLES_ANGLE||EidolithVulkanSceneSession.nativeAcknowledge(ticket.generation,ticket.serial)==1)
+    override fun discardUnobserved(ticket:Ticket)=evidence?.ticket==ticket&&
+        (route==Backend.GLES_ANGLE||EidolithVulkanSceneSession.nativeDiscardUnobserved(ticket.generation,ticket.serial)==1)
     override fun closeRetired(generation:Long):Boolean {
         if(uncertain)return false
         if(!open)return true

@@ -40,6 +40,12 @@ class EidolithStrictPresentation {
         if(state==State.STARTING)state=State.QUEUED_UNOBSERVED
         return true
     }
+    // Retire a logical ticket without claiming its pixels were newly observed.
+    fun discardUnobservedDuplicate(ticket:Ticket):Boolean {
+        if(state!=State.OBSERVED||awaiting!=ticket||!nativeQueued)return false
+        awaiting=null;nativeQueued=false
+        return true
+    }
     // Called only after trusted positive evidence and successful backend acknowledgment.
     fun observed(ticket:Ticket):Boolean {
         if(awaiting!=ticket||!nativeQueued||!(state==State.QUEUED_UNOBSERVED||state==State.OBSERVED)) return false

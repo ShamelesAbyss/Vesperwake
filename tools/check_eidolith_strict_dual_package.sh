@@ -29,7 +29,7 @@ vk="$work/libvesper_wsi.so.elf"; angle="$work/libeidolith_angle.so.elf"
 grep -F '[libvulkan.so]' "$vk"
 for dep in libEGL.so libGLESv3.so libandroid.so; do grep -F "[$dep]" "$angle"; done
 prefix=Java_com_shamelessabyss_vesperwake_eidolith_
-diff -u <(printf '%s\n' "${prefix}EidolithVulkanSceneSession_native"{Acknowledge,Close,Open,OpenExpedition,Present,PresentExpedition,Trace}) \
+diff -u <(printf '%s\n' "${prefix}EidolithVulkanSceneSession_native"{Acknowledge,Close,DiscardUnobserved,Open,OpenExpedition,Present,PresentExpedition,Trace}) \
         <(grep -oE 'Java_[A-Za-z0-9_]+' "$vk" | sort -u)
 diff -u <(printf '%s\n' "${prefix}EidolithAngleNative_native"{Close,Open,OpenExpedition,Submit,SubmitExpedition}) \
         <(grep -oE 'Java_[A-Za-z0-9_]+' "$angle" | sort -u)
