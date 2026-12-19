@@ -27,8 +27,11 @@ timeout --kill-after=2s 8s emulator -help-audio > evidence/emulator-audio-help.t
 # Input-only guests do not need the audio or gfxstream path that complicated
 # prior compact instrumentation. Gameplay retains independent capture.
 renderer=(-audio pa -gpu swiftshader_indirect -no-snapshot-save)
-case "${VESPER_PRISMA_LANE:-gameplay}" in
-  field-pack|optional-input) renderer=(-noaudio -gpu software -no-snapshot) ;;
+case "${VESPER_PRISMA_LANE:-gameplay}:${VESPER_TEST_GEOMETRY:-compact}" in
+  field-pack:*|optional-input:*) renderer=(-noaudio -gpu software -no-snapshot) ;;
+  # Compact gameplay reached its real mining checkpoint before QEMU itself
+  # crashed with the deprecated indirect selector. Keep every app/audio gate.
+  gameplay:compact) renderer=(-audio pa -gpu software -no-snapshot) ;;
 esac
 emulator -avd "$name" -port 5554 -no-window "${renderer[@]}" -no-boot-anim -camera-back none -no-metrics > evidence/emulator.log 2>&1 &
 emulator_pid=$!
