@@ -9,8 +9,8 @@
     <string name="awakening_title">VESPERWAKE</string>
     <string name="awakening_subtitle">The moon left memories in the stone.</string>
     <string name="awakening_skip">Skip cinematic</string>
-    <string name="awakening_enter">Resume expedition</string>
-    <string name="awakening_choose">Choose expedition</string>
+    <string name="awakening_enter">Continue</string>
+    <string name="awakening_choose">Worlds</string>
     <string name="awakening_replay">Replay opening cinematic</string>
     <string name="awakening_autoplay">Play cinematic on startup</string>
     <string name="awakening_unavailable">Opening cinematic unavailable. You can still enter the world.</string>
