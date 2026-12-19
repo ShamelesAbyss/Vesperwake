@@ -38,7 +38,7 @@ def provider_image(env):
             env.get("GITHUB_REPOSITORY") != "ShamelesAbyss/Vesperwake" or
             env.get("GITHUB_REF") not in ("refs/heads/engine/eidolith-candidate-arm64-package-staging",
                                           "refs/heads/qa/eidolith-dual-native-link",
-                                          "refs/heads/qa/eidolith-vulkan-angle-fold-package")):
+                                          "refs/heads/qa/eidolith-expedition6-fold-package")):
         return None
     return env.get("ImageOS"), env.get("ImageVersion")
 

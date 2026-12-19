@@ -4,7 +4,7 @@ set -euo pipefail
 umask 077
 [[ ${GITHUB_ACTIONS:-} == true && ${RUNNER_ENVIRONMENT:-} == github-hosted &&
    ${GITHUB_REPOSITORY:-} == ShamelesAbyss/Vesperwake &&
-   ${GITHUB_REF:-} == refs/heads/qa/eidolith-vulkan-angle-fold-package &&
+   ${GITHUB_REF:-} == refs/heads/qa/eidolith-expedition6-fold-package &&
    "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
 : "${ANDROID_HOME:?}" "${RUNNER_TEMP:?}"
 [[ "$GITHUB_SHA" =~ ^[a-f0-9]{40}$ ]]

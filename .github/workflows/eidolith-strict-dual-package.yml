@@ -1,15 +1,15 @@
 name: EIDOLITH strict dual ARM64 candidate package QA
 on:
   push:
-    branches: ['qa/eidolith-vulkan-angle-fold-package']
+    branches: ['qa/eidolith-expedition6-fold-package']
 permissions:
   contents: read
 concurrency:
-  group: eidolith-vulkan-angle-fold-package
+  group: eidolith-expedition6-fold-package
   cancel-in-progress: true
 jobs:
   strict-arm64-package:
-    if: github.repository == 'ShamelesAbyss/Vesperwake' && github.event_name == 'push' && github.ref == 'refs/heads/qa/eidolith-vulkan-angle-fold-package'
+    if: github.repository == 'ShamelesAbyss/Vesperwake' && github.event_name == 'push' && github.ref == 'refs/heads/qa/eidolith-expedition6-fold-package'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
