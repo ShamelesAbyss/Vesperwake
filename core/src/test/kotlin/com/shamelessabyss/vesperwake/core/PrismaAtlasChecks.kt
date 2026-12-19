@@ -7,6 +7,7 @@ object PrismaAtlasChecks {
     @JvmStatic fun main(args:Array<String>) { run() }
     fun run() {
         metadata()
+        checkLanternMoss()
         connectivity()
         invalidation()
         oreVisibility()
