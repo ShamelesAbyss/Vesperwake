@@ -41,6 +41,9 @@ int main(int argc,char** argv) {
     assert(!bake(decorated) && decorated==previous);
     assert(!prepare(0,0,3,3,neighborhood.data(),8,decorated.data(),576,false));
     assert(!prepare(0,0,3,3,neighborhood.data(),9,decorated.data(),575,false));
+    std::vector<uint> patched(out.size());
+    auto last=in;
+    PreparedSource prior{};
     for(int n=1;n<=40;++n) {
         auto suffix=std::to_string(n)+".bin";
         std::ifstream f(dir+"frame-"+suffix,std::ios::binary);
@@ -52,6 +55,33 @@ int main(int argc,char** argv) {
         samples[n-1]=std::chrono::duration_cast<std::chrono::nanoseconds>(
             std::chrono::steady_clock::now()-start).count();
         assert(ok);
+        PreparedSource next{left,top,34,22,in.data()+4,in.size()-4,true,3};
+        std::size_t writes=0;
+        assert(refresh(next,n==1?nullptr:&prior,patched.data(),patched.size(),writes));
+        assert(patched==out);
+        if(n==38 || n==39) {
+            assert(writes==3); // the actual stone edit and both support dependents
+            std::array<long long,101> edits{};
+            for(int k=0;k<101;++k) {
+                start=std::chrono::steady_clock::now();
+                assert(refresh(next,&prior,patched.data(),patched.size(),writes));
+                edits[k]=std::chrono::duration_cast<std::chrono::nanoseconds>(
+                    std::chrono::steady_clock::now()-start).count();
+                assert(writes==3 && patched==out);
+                assert(refresh(prior,&next,patched.data(),patched.size(),writes));
+            }
+            std::sort(edits.begin(),edits.end());
+            std::cout<<"edit "<<n<<" ns p50 "<<edits[50]<<" p95 "<<edits[95]<<"\n";
+            assert(refresh(next,&prior,patched.data(),patched.size(),writes) && patched==out);
+        }
+        last=in;
+        prior=next;
+        prior.cells=last.data()+4;
+        assert(refresh(next,&prior,patched.data(),patched.size(),writes) && writes==0);
+        if(n==40) {
+            ++prior.epoch;
+            assert(refresh(next,&prior,patched.data(),patched.size(),writes) && writes==640);
+        }
         std::ofstream layer(dir+"layer-"+suffix,std::ios::binary);
         layer.write(reinterpret_cast<const char*>(out.data()),out.size()*4);
         layer.close(); assert(layer);
@@ -65,6 +95,24 @@ int main(int argc,char** argv) {
             std::chrono::steady_clock::now()-start).count();
         for(int i=0;i<192;++i) assert(std::equal(&patch[i*192],patch.data()+(i+1)*192,
             &out[(i+120)*768+168]));
+    }
+    // Toggle every halo and interior cell in a negative-coordinate chunk.
+    // The unchanged pixels must agree with a full independent bake too.
+    std::array<uint,100> old{};
+    std::array<uint,192*192> base{},reference{};
+    PreparedSource orig{-9,-9,10,10,old.data(),100,true,4};
+    std::size_t writes=0;
+    assert(refresh(orig,nullptr,base.data(),base.size(),writes));
+    for(int i=0;i<100;++i) {
+        auto changed=old;
+        changed[i]=1;
+        auto next=orig;
+        next.cells=changed.data();
+        auto actual=base;
+        assert(refresh(next,&orig,actual.data(),actual.size(),writes));
+        assert(writes<=3);
+        assert(refresh(next,nullptr,reference.data(),reference.size(),writes));
+        assert(actual==reference);
     }
     std::sort(chunks.begin(),chunks.end());
     std::cout<<"8x8 chunk ns p50 "<<chunks[19]<<" p95 "<<chunks[37]<<"\n";
