@@ -14,6 +14,8 @@ import android.widget.FrameLayout
 import android.widget.TextView
 import android.widget.Toast
 import com.shamelessabyss.vesperwake.core.EidolithLiveSceneSource
+import com.shamelessabyss.vesperwake.core.EidolithQaViewport
+import com.shamelessabyss.vesperwake.core.EidolithQaEditWitness
 import com.shamelessabyss.vesperwake.core.EidolithStrictPresentation
 import com.shamelessabyss.vesperwake.core.EidolithStrictPresentation.Backend
 import com.shamelessabyss.vesperwake.core.EidolithStrictPresentation.State
@@ -41,27 +43,50 @@ internal class EidolithStrictQaHost(private val activity:Activity,private val fo
     private var foreground=false
     private var stopped=false
     @Volatile private var observedViewport:Long?=null
+    private val editWitness=EidolithQaEditWitness()
     private var reportRoute:Backend?=null
     private var verifiedCount=0L
     private var oldestFailure:String?=null
     private var latestFailure:String?=null
     private var retirement="NONE"
+    private val consumerFailures=linkedMapOf<Backend,JSONObject>()
+    private val backendFailures=linkedMapOf<Backend,String>()
+    private var lastReportedVulkanTrace:LongArray?=null
     override fun isObservedViewport(viewport:Long)=observedViewport==viewport
+    override fun isObservedTarget(viewport:Long,target:EidolithQaEditWitness.Target)=editWitness.permits(viewport,target)
 
     // Report construction never samples a texture or reads saves, device IDs or files.
     private fun report():String=JSONObject().apply {
         put("schema","vesperwake-eidolith-strict-qa-v1")
+        put("build_revision",BuildConfig.EIDOLITH_FOLD_SOURCE)
+        put("android_sdk",android.os.Build.VERSION.SDK_INT)
         put("route_attempt",reportRoute?.name ?: JSONObject.NULL)
         put("phase",gate.state.name)
         put("surface_generation",gate.generation)
-        put("logical_width",192)
-        put("logical_height",128)
+        put("logical_width",EidolithQaViewport.WIDTH)
+        put("logical_height",EidolithQaViewport.HEIGHT)
         put("verified_consumer_matches_this_session",verifiedCount)
         put("current_viewport_observed",observedViewport!=null)
         put("oldest_failure",oldestFailure ?: JSONObject.NULL)
         put("latest_failure",latestFailure ?: JSONObject.NULL)
         put("last_retirement",retirement)
         put("forced_direct_refusal_requested",force)
+        lastReportedVulkanTrace?.let { trace ->
+            val keys=arrayOf("schema","generation","serial","stage","requested_width","requested_height",
+                "window_width","window_height","swap_width","swap_height","min_width","min_height",
+                "max_width","max_height","source_format","swap_format","color_space","surface_transform",
+                "composite_alpha","image_count","maintenance_fences","vk_acquire","vk_acquire_fence",
+                "vk_submit","vk_present","vk_render_fence","vk_failure")
+            put("direct_vulkan_trace",JSONObject().apply {
+                for(i in keys.indices)put(keys[i],if(trace[i]==Int.MIN_VALUE.toLong())JSONObject.NULL else trace[i])
+            })
+        }
+        put("backend_failure_details",JSONObject().apply {
+            for ((route,detail) in backendFailures)put(route.name,detail)
+        })
+        put("consumer_failure_details",JSONObject().apply {
+            for ((route,detail) in consumerFailures)put(route.name,detail)
+        })
         put("scope","Exact matching TextureView pixels and backend acknowledgment; not panel timing or FPS.")
     }.toString(2)
 
@@ -85,12 +110,16 @@ internal class EidolithStrictQaHost(private val activity:Activity,private val fo
                 if(presenter==null&&(gate.state==State.IDLE||gate.state==State.REBIND||gate.state==State.ANGLE_ALLOWED))startRoute()
                 val p=presenter
                 if(p!=null&&gate.backend!=null&&gate.state in listOf(State.STARTING,State.OBSERVED,State.QUEUED_UNOBSERVED)) {
-                    val q=request ?: EidolithLiveSceneSource.Request(gate.generation,1L,v,1L,192,128,8)
-                        .also {request=it;source.bind(it)}
+                    val q=request ?: EidolithLiveSceneSource.Request(gate.generation,1L,v,1L,
+                        EidolithQaViewport.WIDTH,EidolithQaViewport.HEIGHT,EidolithQaViewport.TILE_PITCH)
+                        .also { request=it;source.bind(it);editWitness.bind(scope(it)) }
                     source.take(q)?.let { current ->
                         val old=prior
                         if(old==null||old.size!=current.packet.size||(68 until old.size).any { old[it]!=current.packet[it] }) {
-                            if(p.offer(current.packet))prior=current.packet
+                            p.offer(current.packet)?.let { ticket ->
+                                prior=current.packet
+                                editWitness.offered(scope(q),ticket.serial,current.editTarget)
+                            }
                         }
                     }
                 }
@@ -126,30 +155,49 @@ internal class EidolithStrictQaHost(private val activity:Activity,private val fo
             workerThread.quitSafely()
     }
     private fun pauseGeneration() {
-        observedViewport=null;source.bind(null);request=null;prior=null
+        observedViewport=null;editWitness.bind(null);source.bind(null);request=null;prior=null
         presenter?.retire(Stop.RESIZE_OR_BACKGROUND)
         val old=texture
         if(old!=null)surfaceLayer.removeView(old)
         texture=null;presenter=null
     }
     private fun startRoute() {
-        if(surfaceLayer.width<1||surfaceLayer.height<1||gate.generation==Long.MAX_VALUE)return
+        val fit=EidolithQaViewport.fit(surfaceLayer.width,surfaceLayer.height) ?: return
+        if(gate.generation==Long.MAX_VALUE)return
         val angled=gate.state==State.ANGLE_ALLOWED||lastResizeRoute==Backend.GLES_ANGLE&&gate.state==State.REBIND
         val route=if(angled)Backend.GLES_ANGLE else Backend.VULKAN
         val gen=gate.generation+1
         val skip=force&&route==Backend.VULKAN
         val target=TextureView(activity).apply { isOpaque=true }
-        val fit=minOf(surfaceLayer.width/192f,surfaceLayer.height/128f)
-        val w=(192*fit).toInt().coerceAtLeast(1);val h=(128*fit).toInt().coerceAtLeast(1)
         val engine=EidolithStrictQaBackend(route,activity.assets,!skip,angled)
         val p=EidolithStrictQaSurface(target,ui,worker,gate,gen,engine,{ g,state,stop,fault,observedSerial ->
             if(g==gate.generation) {
                 reportRoute=route
+                if(route==Backend.VULKAN)engine.lastVulkanTrace?.let { lastReportedVulkanTrace=it }
                 if(observedSerial!=null && state==State.OBSERVED) {
                     if(verifiedCount<Long.MAX_VALUE) verifiedCount++
-                    observedViewport=request?.takeIf { it.surface==g }?.viewport
-                } else if(state!=State.OBSERVED) observedViewport=null
+                    observedViewport=request?.takeIf { it.surface==g }?.also {
+                        editWitness.acknowledge(scope(it),observedSerial)
+                    }?.viewport
+                } else if(state!=State.OBSERVED && state!=State.QUEUED_UNOBSERVED && state!=State.STARTING) {
+                    observedViewport=null;editWitness.bind(null)
+                }
                 if(fault!=null) {
+                    if(fault==EidolithStrictQaSurface.Fault.OPEN_OR_QUEUE_REJECTED)
+                        engine.lastBackendFailure?.let { backendFailures[route]=it }
+                    if(fault==EidolithStrictQaSurface.Fault.CONSUMER_NOT_MATCHED)
+                        consumerFailures[route]=JSONObject().apply {
+                            put("probe",engine.lastConsumerProbe)
+                            engine.lastConsumerDiff?.let { diff ->
+                                put("compared_pixels",diff.pixels)
+                                put("exact_pixels",diff.exact)
+                                put("nonopaque_pixels",diff.alphaNotOpaque)
+                                put("black_rgb_pixels",diff.blackRgb)
+                                put("vertical_flip_exact_pixels",diff.verticalFlipExact)
+                                put("red_blue_swap_exact_pixels",diff.redBlueSwapExact)
+                                put("max_rgb_channel_difference",diff.maxRgbDelta)
+                            }
+                        }
                     val failure=if(skip) "VULKAN:FORCED_PREFLIGHT_REFUSAL" else "${route.name}:${fault.name}"
                     if(oldestFailure==null) oldestFailure=failure
                     latestFailure=failure
@@ -179,10 +227,11 @@ internal class EidolithStrictQaHost(private val activity:Activity,private val fo
             }
         },engine::sample)
         texture=target;presenter=p
-        surfaceLayer.addView(target,FrameLayout.LayoutParams(w,h,Gravity.CENTER))
+        surfaceLayer.addView(target,FrameLayout.LayoutParams(fit.width,fit.height,Gravity.CENTER))
         if(!p.attach()&&gate.state!=State.ANGLE_ALLOWED) {
             surfaceLayer.removeView(target);texture=null;presenter=null
         }
     }
+    private fun scope(q:EidolithLiveSceneSource.Request)=EidolithQaEditWitness.Scope(q.surface,q.world,q.viewport,q.art)
     private var lastResizeRoute:Backend?=null
 }

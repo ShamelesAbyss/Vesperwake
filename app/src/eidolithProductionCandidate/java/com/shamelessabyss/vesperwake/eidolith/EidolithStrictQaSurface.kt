@@ -84,11 +84,11 @@ internal class EidolithStrictQaSurface(
         texture.setDefaultBufferSize(192,128)
         lease=Lease(texture,192,128,backend).also { retained=it }
     }
-    fun offer(packet:ByteArray):Boolean {
+    fun offer(packet:ByteArray):Ticket? {
         checkUi()
-        val l=lease?.takeIf(::owned) ?: return false
-        if(packet.isEmpty()||packet.size>68*1024)return false
-        val ticket=gate.offer() ?: return false
+        val l=lease?.takeIf(::owned) ?: return null
+        if(packet.isEmpty()||packet.size>68*1024)return null
+        val ticket=gate.offer() ?: return null
         outstanding=ticket
         val frozen=packet.copyOf()
         if(worker.post {
@@ -111,9 +111,9 @@ internal class EidolithStrictQaSurface(
                         if(sampleTexture!=null) retryCapture(ticket,0)
                     } else retire(Stop.FAILED,Fault.OPEN_OR_QUEUE_REJECTED)
                 }
-            }) return true
+            }) return ticket
         retire(Stop.FAILED,Fault.WORKER_UNAVAILABLE)
-        return false
+        return null
     }
     // Only the trusted consumer witness may call this. A TextureView update alone
     // has no exact serial and is deliberately insufficient.

@@ -6,6 +6,7 @@ import com.shamelessabyss.vesperwake.BuildConfig
 import android.view.Surface
 import android.view.TextureView
 import com.shamelessabyss.vesperwake.EidolithTerrainTileBank
+import com.shamelessabyss.vesperwake.core.EidolithQaPixelDiff
 import com.shamelessabyss.vesperwake.core.EidolithSceneTuple
 import com.shamelessabyss.vesperwake.core.EidolithStrictPresentation.Backend
 import com.shamelessabyss.vesperwake.core.EidolithStrictPresentation.Ticket
@@ -17,6 +18,7 @@ internal object EidolithVulkanSceneSession {
     @JvmStatic external fun nativePresent(scene:ByteArray,proof:ByteArray,g:Long,w:Long,v:Long,f:Long,e:Long,serial:Long):Int
     @JvmStatic external fun nativeAcknowledge(g:Long,serial:Long):Int
     @JvmStatic external fun nativeClose(g:Long):Int
+    @JvmStatic external fun nativeTrace(g:Long,serial:Long,output:LongArray):Int
 }
 
 /** Exact candidate slice only; this does not certify full legacy scene parity or scanout. */
@@ -27,11 +29,27 @@ internal class EidolithStrictQaBackend(
     private class Evidence(val ticket:Ticket,val pixels:IntArray)
     @Volatile private var evidence:Evidence?=null
     private var lastObserved:IntArray?=null // UI only.
+    var lastConsumerProbe="NOT_SAMPLED"
+        private set
+    var lastConsumerDiff:EidolithQaPixelDiff.Summary?=null
+        private set
     private var bank:ByteArray?=null
     private var open=false
     private var submitted=false
     private var uncertain=false
     private var linked=false
+    @Volatile var lastBackendFailure:String?=null
+        private set
+    @Volatile var lastVulkanTrace:LongArray?=null
+        private set
+    private fun recordVulkanTrace(generation:Long,serial:Long) {
+        val out=LongArray(27)
+        lastVulkanTrace=try {
+            if(EidolithVulkanSceneSession.nativeTrace(generation,serial,out)==1 &&
+                out[0]==1L && out[1]==generation && out[2]==serial)out else null
+        } catch(_:LinkageError){null}
+    }
+    private fun backendReject(reason:String):Boolean { lastBackendFailure=reason;return false }
     private fun key(bytes:ByteArray):EidolithSceneTuple.Key? {
         if(bytes.size<68)return null
         val b=ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
@@ -40,37 +58,48 @@ internal class EidolithStrictQaBackend(
             .takeIf { EidolithSceneTuple.matches(bytes,it) }
     }
     override fun open(surface:Surface,generation:Long,width:Int,height:Int,initial:ByteArray):Boolean {
-        val k=key(initial) ?: return false
-        if(k.surfaceGeneration!=generation||k.width!=width||k.height!=height||!surface.isValid)return false
+        lastBackendFailure=null
+        val k=key(initial) ?: return backendReject("OPEN_PACKET_REJECTED_BEFORE_JNI")
+        if(k.surfaceGeneration!=generation||k.width!=width||k.height!=height||!surface.isValid)
+            return backendReject("OPEN_SURFACE_OR_SCOPE_REJECTED_BEFORE_JNI")
         val bankBuffer=EidolithTerrainTileBank.prepare(assets).pixels()
         if(route==Backend.VULKAN) {
             linked=try { System.loadLibrary("vesper_wsi");true }catch(_:LinkageError){false}
-            if(!linked)return false
+            if(!linked)return backendReject("VULKAN_LIBRARY_UNAVAILABLE")
             open=EidolithVulkanSceneSession.nativeOpen(surface,initial,bankBuffer,generation,k.worldGeneration,
                 k.viewportRevision,k.frameRevision,k.artEpoch)==1
+            recordVulkanTrace(generation,0)
+            if(!open) lastBackendFailure="VULKAN_OPEN_REJECTED"
         } else {
             val bytes=ByteArray(bankBuffer.remaining()).also { bankBuffer.get(it) }
             bank=bytes
             val result=EidolithAngleNative.open(surface,generation,k.artEpoch,width,height,bytes,directNeverOpenedOrRetired)
             uncertain=result==EidolithAngleNative.Open.QUARANTINED
             open=result==EidolithAngleNative.Open.OPENED_NO_PRESENT
+            if(!open)lastBackendFailure=EidolithAngleNative.latestFailure?.name ?: "ANGLE_OPEN_REJECTED"
         }
         return open
     }
     override fun queue(ticket:Ticket,packet:ByteArray):Boolean {
         evidence=null
-        val k=key(packet) ?: return false
-        if(!open||k.surfaceGeneration!=ticket.generation||ticket.backend!=route)return false
+        lastBackendFailure=null
+        val k=key(packet) ?: return backendReject("SUBMIT_PACKET_REJECTED_BEFORE_JNI")
+        if(!open||k.surfaceGeneration!=ticket.generation||ticket.backend!=route)
+            return backendReject("SUBMIT_SCOPE_REJECTED_BEFORE_JNI")
         submitted=true
         val rgba=if(route==Backend.VULKAN) {
             val pixels=ByteArray(k.width*k.height*4)
-            if(EidolithVulkanSceneSession.nativePresent(packet,pixels,ticket.generation,k.worldGeneration,
-                    k.viewportRevision,k.frameRevision,k.artEpoch,ticket.serial)!=1)return false
+            val result=EidolithVulkanSceneSession.nativePresent(packet,pixels,ticket.generation,k.worldGeneration,
+                    k.viewportRevision,k.frameRevision,k.artEpoch,ticket.serial)
+            recordVulkanTrace(ticket.generation,ticket.serial)
+            if(result!=1)return backendReject("VULKAN_SUBMISSION_REJECTED")
             rgbaArgb(pixels)
         } else {
-            val expected=angleReference(packet,k,bank ?: return false) ?: return false
+            val expected=angleReference(packet,k,bank ?: return backendReject("ANGLE_BANK_MISSING_BEFORE_JNI"))
+                ?: return backendReject("ANGLE_REFERENCE_REJECTED_BEFORE_JNI")
             if(EidolithAngleNative.submit(ticket.serial,ticket.generation,k.worldGeneration,k.viewportRevision,
-                    k.frameRevision,k.artEpoch,packet)!=EidolithAngleNative.Submit.EGL_QUEUED_ONLY)return false
+                    k.frameRevision,k.artEpoch,packet)!=EidolithAngleNative.Submit.EGL_QUEUED_ONLY)
+                return backendReject(EidolithAngleNative.latestFailure?.name ?: "ANGLE_SUBMISSION_REJECTED")
             expected
         }
         evidence=Evidence(ticket,rgba)
@@ -78,9 +107,12 @@ internal class EidolithStrictQaBackend(
     }
     /** UI: verify a real current TextureView consumer copy, never a bare queue callback. */
     fun sample(view:TextureView,ticket:Ticket):Boolean {
-        val expected=evidence?.takeIf { it.ticket==ticket }?.pixels ?: return false
-        if(!view.isAvailable||expected.size!=192*128||lastObserved?.contentEquals(expected)==true)return false
-        val copy=view.getBitmap(192,128) ?: return false
+        lastConsumerDiff=null
+        fun reject(reason:String):Boolean { lastConsumerProbe=reason;return false }
+        val expected=evidence?.takeIf { it.ticket==ticket }?.pixels ?: return reject("NO_CURRENT_GPU_EVIDENCE")
+        if(!view.isAvailable||expected.size!=192*128)return reject("CONSUMER_NOT_AVAILABLE")
+        if(lastObserved?.contentEquals(expected)==true)return reject("UNCHANGED_EXPECTED_IMAGE")
+        val copy=view.getBitmap(192,128) ?: return reject("CONSUMER_COPY_UNAVAILABLE")
         try {
             val actual=IntArray(expected.size)
             copy.getPixels(actual,0,192,0,0,192,128)
@@ -89,7 +121,11 @@ internal class EidolithStrictQaBackend(
                 actual[i] ushr 24==255&&(0..2).all { shift ->
                     kotlin.math.abs((actual[i] ushr (8*shift) and 255)-(expected[i] ushr (8*shift) and 255))<=tolerance
                 }
-            })return false
+            }) {
+                lastConsumerDiff=EidolithQaPixelDiff.summarize(expected,actual,192,128)
+                return reject("CONSUMER_PIXEL_MISMATCH")
+            }
+            lastConsumerProbe="MATCHED"
             lastObserved=expected
             return true
         } finally { copy.recycle() }

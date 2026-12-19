@@ -11,6 +11,7 @@
 #include "wsi_atlas.hpp"
 #include "eidolith_strict_present.hpp"
 #include "eidolith_frame_strata.hpp"
+#include "eidolith_direct_startup_trace.hpp"
 #include <initializer_list>
 #include <memory>
 #include <stdexcept>
@@ -27,13 +28,22 @@
 #endif
 
 namespace {
+using DirectStage=eidolith::direct_trace::Stage;
+using DirectField=eidolith::direct_trace::Field;
+struct VulkanFailure : std::runtime_error {
+    VkResult result;
+    VulkanFailure(VkResult r,const char* what):std::runtime_error(what),result(r){}
+};
 void check(VkResult status, const char* operation) {
     if (status == VK_SUCCESS) return;
     char message[128];
     std::snprintf(message, sizeof(message), "%s (VkResult %d)", operation, static_cast<int>(status));
-    throw std::runtime_error(message);
+    throw VulkanFailure(status,message);
 }
 struct Preview {
+    eidolith::direct_trace::Trace* directTrace{};
+    void directStage(DirectStage s) noexcept { if(directTrace)directTrace->mark(s); }
+    void directField(DirectField f,int64_t n) noexcept {if(directTrace)directTrace->value[f]=n;}
     ANativeWindow* window{};
     VkInstance instance{};
     VkSurfaceKHR surface{};
@@ -156,10 +166,13 @@ const char* initialize(Preview& p,const std::vector<uint32_t>* program, bool com
 #endif
     VkInstanceCreateInfo inst{VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO};
     inst.enabledExtensionCount = maintenanceInstance ? 4u : 2u; inst.ppEnabledExtensionNames = extensions; inst.pApplicationInfo = &app;
+    p.directStage(DirectStage::instance);
     check(vkCreateInstance(&inst, nullptr, &p.instance), "Vulkan instance");
     VkAndroidSurfaceCreateInfoKHR surface{VK_STRUCTURE_TYPE_ANDROID_SURFACE_CREATE_INFO_KHR};
     surface.window = p.window;
+    p.directStage(DirectStage::androidSurface);
     check(vkCreateAndroidSurfaceKHR(p.instance, &surface, nullptr, &p.surface), "Android surface");
+    p.directStage(DirectStage::deviceQueue);
 
     std::array<VkPhysicalDevice, 16> devices{};
     uint32_t count = static_cast<uint32_t>(devices.size());
@@ -213,9 +226,16 @@ const char* initialize(Preview& p,const std::vector<uint32_t>* program, bool com
 #if defined(VESPER_EIDOLITH_AHB_WITNESS) && VESPER_EIDOLITH_AHB_WITNESS
     p.graphicsFamily = family;
 #endif
+    p.directStage(DirectStage::capabilities);
     VkSurfaceCapabilitiesKHR caps{};
     check(vkGetPhysicalDeviceSurfaceCapabilitiesKHR(physical, p.surface, &caps), "Surface capabilities");
+    p.directField(DirectField::minimumW,caps.minImageExtent.width);
+    p.directField(DirectField::minimumH,caps.minImageExtent.height);
+    p.directField(DirectField::maximumW,caps.maxImageExtent.width);
+    p.directField(DirectField::maximumH,caps.maxImageExtent.height);
+    p.directField(DirectField::transform,caps.currentTransform);
     if (!(caps.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_DST_BIT)) return "Unavailable: swapchain transfer destination";
+    p.directStage(DirectStage::surfaceFormat);
     std::array<VkSurfaceFormatKHR, 64> formats{};
     count = static_cast<uint32_t>(formats.size());
     check(vkGetPhysicalDeviceSurfaceFormatsKHR(physical, p.surface, &count, formats.data()), "Bounded surface formats");
@@ -230,6 +250,9 @@ const char* initialize(Preview& p,const std::vector<uint32_t>* program, bool com
     }
     if (format.format == VK_FORMAT_UNDEFINED) return "Unavailable: expected surface format";
     p.swapFormat=format.format;
+    p.directField(DirectField::swapFormat,format.format);
+    p.directField(DirectField::colorSpace,format.colorSpace);
+    p.directStage(DirectStage::extent);
     VkExtent2D& extent = p.extent;
     extent = caps.currentExtent;
     if (extent.width == UINT32_MAX) {
@@ -238,6 +261,8 @@ const char* initialize(Preview& p,const std::vector<uint32_t>* program, bool com
         extent.width = std::clamp(static_cast<uint32_t>(w), caps.minImageExtent.width, caps.maxImageExtent.width);
         extent.height = std::clamp(static_cast<uint32_t>(h), caps.minImageExtent.height, caps.maxImageExtent.height);
     }
+    p.directField(DirectField::actualW,extent.width);
+    p.directField(DirectField::actualH,extent.height);
     if (!extent.width || !extent.height || extent.width > 8192 || extent.height > 8192 ||
         uint64_t{extent.width} * extent.height > 16'777'216) return "Unavailable: preview extent limit";
     VkCompositeAlphaFlagBitsKHR alpha{};
@@ -246,6 +271,8 @@ const char* initialize(Preview& p,const std::vector<uint32_t>* program, bool com
         if (caps.supportedCompositeAlpha & option) { alpha = option; break; }
     }
     if (!alpha) return "Unavailable: surface compositing";
+    p.directField(DirectField::alpha,alpha);
+    p.directStage(DirectStage::device);
     const float priority = 1.0f;
     VkDeviceQueueCreateInfo queue{VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO};
     queue.queueFamilyIndex = family; queue.queueCount = 1; queue.pQueuePriorities = &priority;
@@ -292,6 +319,8 @@ const char* initialize(Preview& p,const std::vector<uint32_t>* program, bool com
     check(vkCreateDevice(physical, &init, nullptr, &p.device), "Swapchain device");
     vkGetDeviceQueue(p.device, family, 0, &p.queue);
 
+    p.directField(DirectField::maintenanceFences,p.presentFencesEnabled);
+    p.directStage(DirectStage::swapchain);
     VkSwapchainCreateInfoKHR swap{VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR};
     swap.surface = p.surface; swap.minImageCount = std::max(caps.minImageCount, 2u);
     if (caps.maxImageCount) swap.minImageCount = std::min(swap.minImageCount, caps.maxImageCount);
@@ -303,6 +332,7 @@ const char* initialize(Preview& p,const std::vector<uint32_t>* program, bool com
     check(vkCreateSwapchainKHR(p.device, &swap, nullptr, &p.swap), "Swapchain creation");
     p.imageCount = static_cast<uint32_t>(p.images.size());
     check(vkGetSwapchainImagesKHR(p.device, p.swap, &p.imageCount, p.images.data()), "Bounded swapchain images");
+    p.directField(DirectField::imageCount,p.imageCount);
     VkFenceCreateInfo fence{VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
     check(vkCreateFence(p.device, &fence, nullptr, &p.acquire), "Acquire fence");
     check(vkCreateFence(p.device, &fence, nullptr, &p.rendered), "Completion fence");
