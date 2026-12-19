@@ -1441,16 +1441,13 @@ class GenesisSmoke : Instrumentation() {
         check(decoded(slot.basename)?.world?.seed==8L && prefs.edit().putString("active",slot.name).commit())
         checkpoint("bell-fixture-earned-lamp-on-real-terrain")
     }
-    private fun pointTap(point:PointF,observe:((Int,Boolean,Long)->Unit)?=null) {
+    private fun pointTap(point:PointF) {
         val now=SystemClock.uptimeMillis()
         for(action in listOf(MotionEvent.ACTION_DOWN,MotionEvent.ACTION_UP)) {
             val event=MotionEvent.obtain(now,SystemClock.uptimeMillis(),action,point.x,point.y,0)
             event.source=InputDevice.SOURCE_TOUCHSCREEN
-            try {
-                observe?.invoke(action,false,SystemClock.uptimeMillis())
-                check(uiAutomation.injectInputEvent(event,true)) { "Guard tap could not be dispatched" }
-                observe?.invoke(action,true,SystemClock.uptimeMillis())
-            } finally { event.recycle() }
+            try { check(uiAutomation.injectInputEvent(event,true)) { "Guard tap could not be dispatched" } }
+            finally { event.recycle() }
         }
     }
     private fun seedWispWorld():com.shamelessabyss.vesperwake.core.WorldSlot {
@@ -1596,10 +1593,14 @@ class GenesisSmoke : Instrumentation() {
         launch(); button("Jump")
         val field=descriptiveView("Vesperwake world")
         val d=java.util.concurrent.atomic.AtomicReference<DrawnBell>()
+        val drawnField=java.util.concurrent.atomic.AtomicReference<DrawnPrisma>()
         val clock=java.util.concurrent.atomic.AtomicReference<MenuClockObservation>()
         MenuClockProbe.attach(clock)
         try {
-            runOnMainSync { field.setTag(R.id.vesper_bell_proof,d) }
+            runOnMainSync {
+                field.setTag(R.id.vesper_bell_proof,d)
+                field.setTag(R.id.vesper_prisma_proof,drawnField)
+            }
             waitForStableDock()
             touch("Craft"); target("Fieldwork"); dialogAction("The Bell Below:")
             val guard=button("Guard"); val use=button("Use")
@@ -1609,54 +1610,87 @@ class GenesisSmoke : Instrumentation() {
             val loc=IntArray(2); runOnMainSync { tray.getLocationOnScreen(loc) }
             val aimX=rect.left+rect.width()*.78f
             val aimY=loc[1]-24f
-            TouchSession { uiAutomation.injectInputEvent(it,true) }.use { touch ->
+            val anchorId=3
+            val guardId=23
+            val uptime=LongArray(4)
+            val publishedWorkerTick=LongArray(4)
+            fun neutral(frame:DoubleArray)=frame[6]==0.0 && frame[7]==0.0 && frame[8]==0.0
+            TouchSession { event ->
+                val action=event.actionMasked
+                val guardEvent=(action==MotionEvent.ACTION_POINTER_DOWN || action==MotionEvent.ACTION_POINTER_UP) &&
+                    event.getPointerId(event.actionIndex)==guardId
+                if(guardEvent) {
+                    val index=if(action==MotionEvent.ACTION_POINTER_DOWN) 0 else 2
+                    publishedWorkerTick[index]=clock.get()?.tick ?: -1L
+                    uptime[index]=SystemClock.uptimeMillis()
+                    val ok=uiAutomation.injectInputEvent(event,true)
+                    publishedWorkerTick[index+1]=clock.get()?.tick ?: -1L
+                    uptime[index+1]=SystemClock.uptimeMillis()
+                    ok
+                } else uiAutomation.injectInputEvent(event,true)
+            }.use { touch ->
+                // Prime one neutral left contact before the trial. Real split touch
+                // routes each second finger to the Guard View as its own DOWN/UP,
+                // without a new primary stream's WindowManager synchronization.
+                touch.down(anchorId,rect.left+rect.width()*.16f,aimY)
+                witnessThumb(false,false,AtomicBoolean(false))
+                val anchor=requireRendered("neutral Bell gesture anchor",::neutral)
+                val baseline=checkNotNull(drawnField.get())
                 touch.down(5,aimX,aimY)
                 touch.move(5 to (aimX+rect.width()*.16f to aimY))
                 witnessThumb(false,true,AtomicBoolean(false))
                 touch.down(17,use.x,use.y); touch.up(17); touch.up(5)
-            }
-            val pressed=mutableSetOf<Int>();val reflected=mutableSetOf<Int>()
-            val stop=SystemClock.uptimeMillis()+16_000
-            val forbidden=setOf(com.shamelessabyss.vesperwake.core.BellState.BLOCKED,
-                com.shamelessabyss.vesperwake.core.BellState.DODGED,com.shamelessabyss.vesperwake.core.BellState.HIT,
-                com.shamelessabyss.vesperwake.core.BellState.DORMANT,com.shamelessabyss.vesperwake.core.BellState.RETREATED)
-            while(SystemClock.uptimeMillis()<stop) {
-                val drawn=d.get()
-                if(drawn!=null) {
-                    val trial=drawn.trial
-                    check(trial.site==com.shamelessabyss.vesperwake.core.BellSite(1,15,2) && trial.focus==3 &&
-                        trial.state !in forbidden) { "Unexpected actual Bell state: $drawn" }
-                    when(trial.state) {
-                        com.shamelessabyss.vesperwake.core.BellState.TELLS ->
-                            if(trial.guardWindow && trial.remaining>=3 && pressed.add(trial.resonance)) {
-                                val uptime=LongArray(4){-1L}
-                                val publishedWorkerTick=LongArray(4){-1L}
-                                pointTap(guard) { action,after,whenMs ->
-                                    val i=(if(action==MotionEvent.ACTION_DOWN)0 else 2)+(if(after)1 else 0)
-                                    publishedWorkerTick[i]=clock.get()?.tick ?: -1L
-                                    uptime[i]=whenMs
+                val pressed=mutableSetOf<Int>();val reflected=mutableSetOf<Int>()
+                val stop=SystemClock.uptimeMillis()+16_000
+                val forbidden=setOf(com.shamelessabyss.vesperwake.core.BellState.BLOCKED,
+                    com.shamelessabyss.vesperwake.core.BellState.DODGED,com.shamelessabyss.vesperwake.core.BellState.HIT,
+                    com.shamelessabyss.vesperwake.core.BellState.DORMANT,com.shamelessabyss.vesperwake.core.BellState.RETREATED)
+                while(SystemClock.uptimeMillis()<stop) {
+                    val drawn=d.get()
+                    if(drawn!=null) {
+                        val trial=drawn.trial
+                        check(trial.site==com.shamelessabyss.vesperwake.core.BellSite(1,15,2) && trial.focus==3 &&
+                            trial.state !in forbidden) { "Unexpected actual Bell state: $drawn" }
+                        when(trial.state) {
+                            com.shamelessabyss.vesperwake.core.BellState.TELLS ->
+                                if(trial.guardWindow && trial.remaining>=3 && pressed.add(trial.resonance)) {
+                                    touch.down(guardId,guard.x,guard.y); touch.up(guardId)
+                                    checkpoint("bell-native-guard-${trial.resonance}-remaining-${trial.remaining}-drawtick-${drawn.tick}"+
+                                        "-deadline-${drawn.tick+trial.remaining}"+
+                                        "-worker-published-down-up-${publishedWorkerTick.joinToString(",")}"+
+                                        "-uptime-ms-down-up-${uptime.joinToString(",")}")
                                 }
-                                checkpoint("bell-native-guard-${trial.resonance}-remaining-${trial.remaining}-drawtick-${drawn.tick}"+
-                                    "-deadline-${drawn.tick+trial.remaining}"+
-                                    "-worker-published-down-up-${publishedWorkerTick.joinToString(",")}"+
-                                    "-uptime-ms-down-up-${uptime.joinToString(",")}")
+                            com.shamelessabyss.vesperwake.core.BellState.STAGGERED -> reflected.add(trial.resonance)
+                            com.shamelessabyss.vesperwake.core.BellState.QUIET -> {
+                                check(trial.resonance==0 && pressed==setOf(3,2,1) && reflected==setOf(2,1))
+                                requireRendered("Bell anchor remained neutral with no Aim or Use and no glide") {
+                                    neutral(it) && it[4]>=drawn.tick && it[5]==anchor[5]
+                                }
+                                val result=checkNotNull(drawnField.get())
+                                check(result.rasterEpoch==baseline.rasterEpoch && result.x==baseline.x &&
+                                    result.moss==baseline.moss && result.earth==baseline.earth &&
+                                    result.stone==baseline.stone && result.lumen==baseline.lumen) {
+                                    "Bell input fixture changed world position, terrain or inventory"
+                                }
+                                touch.up(anchorId)
+                                check(fieldRect()==rect && button("Guard")==guard) { "Bell viewport or Guard target shifted" }
+                                capture("genesis-bell-quiet.png")
+                                checkpoint("bell-quiet-all-three-touches-no-focus-loss")
+                                return
                             }
-                        com.shamelessabyss.vesperwake.core.BellState.STAGGERED -> reflected.add(trial.resonance)
-                        com.shamelessabyss.vesperwake.core.BellState.QUIET -> {
-                            check(trial.resonance==0 && pressed==setOf(3,2,1) && reflected==setOf(2,1))
-                            capture("genesis-bell-quiet.png")
-                            checkpoint("bell-quiet-all-three-touches-no-focus-loss")
-                            return
+                            else -> Unit
                         }
-                        else -> Unit
                     }
+                    SystemClock.sleep(4)
                 }
-                SystemClock.sleep(4)
+                error("No rendered Bell victory; drawn=${d.get()}, pressed=$pressed, reflected=$reflected")
             }
-            error("No rendered Bell victory; drawn=${d.get()}, pressed=$pressed, reflected=$reflected")
         } finally {
             MenuClockProbe.detach(clock)
-            runOnMainSync { field.setTag(R.id.vesper_bell_proof,null) }
+            runOnMainSync {
+                field.setTag(R.id.vesper_bell_proof,null)
+                field.setTag(R.id.vesper_prisma_proof,null)
+            }
         }
     }
     private fun verifyModalClock() {
