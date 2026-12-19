@@ -13,7 +13,7 @@ import android.view.Gravity
 import android.widget.Button
 import android.widget.TextView
 
-/** Opt-in to Field Pack and Workshop only. Does not replace widgets or own input. */
+/** Shared expedition palette and focus treatment. Does not replace widgets or own input. */
 internal object FieldworkSkin {
     val title=0xfff5eafa.toInt()
     val body=0xffe0d2eb.toInt()
@@ -42,15 +42,32 @@ internal object FieldworkSkin {
             setLayerInset(1,ctx.dp(22),ctx.dp(2),ctx.dp(22),0)
         }
         root.setBackgroundDrawable(cut)
+        dialog.listView?.apply {
+            divider=android.graphics.drawable.ColorDrawable(0x445f527d)
+            dividerHeight=ctx.dp(1)
+            selector=android.graphics.drawable.ColorDrawable(0x66593074)
+        }
         dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setTextColor(amber)
         dialog.getButton(AlertDialog.BUTTON_NEUTRAL)?.setTextColor(lilac)
         dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.setTextColor(lilac)
     }
 
+    fun listRow(view:TextView,available:Boolean=true) = with(view) {
+        val pad=context.dp(14)
+        setPadding(pad,context.dp(10),pad,context.dp(10))
+        compoundDrawablePadding=context.dp(12)
+        minHeight=context.dp(52)
+        setSingleLine(false)
+        maxLines=Int.MAX_VALUE
+        ellipsize=null
+        setTextColor(if(available) title else dim)
+        isEnabled=available
+    }
+
     fun recipeHeading(view:TextView) { view.setTextColor(title) }
     fun recipeBody(view:TextView) { view.setTextColor(body) }
 
-    fun craftButton(button:Button) {
+    fun craftButton(button:Button,primary:Boolean=false) {
         val ctx=button.context
         fun tile(a:Int,b:Int,edge:Int,stroke:Int):Drawable =
             GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,intArrayOf(a,b)).apply {
@@ -60,7 +77,8 @@ internal object FieldworkSkin {
         val state=StateListDrawable().apply {
             addState(intArrayOf(-android.R.attr.state_enabled),tile(0xff21192e.toInt(),0xff21192e.toInt(),0xff53445f.toInt(),1))
             addState(intArrayOf(android.R.attr.state_focused),tile(0xff472c61.toInt(),0xff37234f.toInt(),amber,2))
-            addState(intArrayOf(),tile(0xff442a5c.toInt(),0xff37234f.toInt(),0xff9a74b6.toInt(),1))
+            addState(intArrayOf(),if(primary) tile(0xff48325b.toInt(),0xff342451.toInt(),amber,1)
+                else tile(0xf01c1632.toInt(),0xf0221a3d.toInt(),0xff967bb0.toInt(),1))
         }
         button.background=InsetDrawable(RippleDrawable(ColorStateList.valueOf(0x66dfb2fc),state,
             tile(-1,-1,-1,1)),0,ctx.dp(4),0,ctx.dp(4))

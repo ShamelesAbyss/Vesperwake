@@ -93,9 +93,7 @@ class MainActivity : Activity() {
         val old=dialog
         old?.setOnDismissListener(null)
         old?.dismiss()
-        val themed=next==Panel.BACKPACK || next==Panel.WORKSHOP || next==Panel.BLUEPRINT
-        val builder=if(themed) AlertDialog.Builder(this,R.style.VesperFieldworkDialog)
-            else AlertDialog.Builder(this)
+        val builder=AlertDialog.Builder(this,R.style.VesperFieldworkDialog)
         var packSource:AlertDialog?=null
         var workshopSource:AlertDialog?=null
         val panelOwner=field
@@ -304,7 +302,6 @@ class MainActivity : Activity() {
         if(next==Panel.BACKPACK) packSource=window
         if(next==Panel.WORKSHOP) workshopSource=window
         presentModal(window,next)
-        if(themed && dialog===window && window.isShowing) FieldworkSkin.decorateShown(window)
         if(next==Panel.WORKSHOP && workshopPlan!=null) workshopBody?.let { body ->
             requestWorkshopRecipeReveal(body,workshopPlan) { panelOwner===field && ownsModal(window) }
         }
@@ -455,7 +452,7 @@ class MainActivity : Activity() {
                 field.setMenuOpen(false)
             }
         }
-        try { window.show() } catch(t:RuntimeException) {
+        try { window.show(); FieldworkSkin.decorateShown(window) } catch(t:RuntimeException) {
             if(dialog===window) {
                 dialog=null; panel=null
                 field.setMenuOpen(false)

@@ -1,0 +1,85 @@
+package com.shamelessabyss.vesperwake
+
+import android.content.Context
+import android.graphics.*
+import android.graphics.drawable.Drawable
+import android.widget.ScrollView
+
+/** Anchor the moon in the open part of the safe pane. A static scene also respects reduced motion. */
+internal class MoonriseMenu(context:Context):ScrollView(context) {
+    private val density=resources.displayMetrics.density
+    private val scene=BitmapFactory.decodeResource(resources,R.drawable.lanternfen_moonrise)
+    private val dest=RectF()
+    private val shade=Paint()
+    private val pixels=Paint(Paint.FILTER_BITMAP_FLAG)
+
+    init {
+        isFillViewport=true
+        setWillNotDraw(false)
+        clipToPadding=true
+        isVerticalScrollBarEnabled=true
+    }
+    override fun onMeasure(widthMeasureSpec:Int,heightMeasureSpec:Int) {
+        val w=MeasureSpec.getSize(widthMeasureSpec)
+        val h=MeasureSpec.getSize(heightMeasureSpec)
+        val wide=w>=h*.88f && w>=620*density
+        val column=if(wide) (w*.49f).toInt() else w
+        val inset=((column-minOf(column,(414*density).toInt()))/2)
+        if (paddingLeft!=inset || paddingRight!=w-column+inset) setPadding(inset,0,w-column+inset,0)
+        super.onMeasure(widthMeasureSpec,heightMeasureSpec)
+    }
+    override fun onSizeChanged(w:Int,h:Int,oldw:Int,oldh:Int) {
+        super.onSizeChanged(w,h,oldw,oldh)
+        if(w<=0 || h<=0) return
+        val scale=maxOf(w.toFloat()/scene.width,h.toFloat()/scene.height)
+        val left=(w-scene.width*scale)*.78f
+        val top=(h-scene.height*scale)*.30f
+        dest.set(left,top,left+scene.width*scale,top+scene.height*scale)
+        shade.shader=if(w>=h*.88f && w>=620*density)
+            LinearGradient(0f,0f,w*.65f,0f,0xe4080a20.toInt(),0x00080a20,Shader.TileMode.CLAMP)
+        else LinearGradient(0f,0f,0f,h.toFloat(),intArrayOf(0x10060915,0xb3080a20.toInt(),0xec080a20.toInt()),floatArrayOf(0f,.4f,1f),Shader.TileMode.CLAMP)
+    }
+    override fun draw(canvas:Canvas) {
+        val save=canvas.save()
+        canvas.translate(0f,scrollY.toFloat())
+        canvas.drawBitmap(scene,null,dest,pixels)
+        canvas.drawRect(0f,0f,width.toFloat(),height.toFloat(),shade)
+        canvas.restoreToCount(save)
+        super.draw(canvas)
+    }
+}
+
+/** Compass, folded map and sun dial, decorative only. Native buttons carry the names. */
+internal class MenuSeal(private val kind:Int):Drawable() {
+    private val p=Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color=FieldworkSkin.amber; style=Paint.Style.STROKE; strokeWidth=1.6f
+        strokeJoin=Paint.Join.ROUND; strokeCap=Paint.Cap.ROUND
+    }
+    private val path=Path()
+    override fun draw(c:Canvas) {
+        val save=c.save()
+        c.translate(bounds.left.toFloat(),bounds.top.toFloat())
+        c.scale(bounds.width()/24f,bounds.height()/24f)
+        path.rewind()
+        when(kind) {
+            0 -> {
+                c.drawCircle(12f,12f,9f,p)
+                path.moveTo(17f,6f); path.lineTo(14f,14f); path.lineTo(7f,18f); path.lineTo(10f,10f); path.close()
+            }
+            1 -> {
+                path.moveTo(2f,6f); path.lineTo(8f,3f); path.lineTo(16f,6f); path.lineTo(22f,3f)
+                path.lineTo(22f,18f); path.lineTo(16f,21f); path.lineTo(8f,18f); path.lineTo(2f,21f); path.close()
+                c.drawLine(8f,3f,8f,18f,p); c.drawLine(16f,6f,16f,21f,p)
+            }
+            else -> {
+                c.drawCircle(12f,12f,5f,p)
+                repeat(8) { c.drawLine(12f,2f,12f,4f,p); c.rotate(45f,12f,12f) }
+            }
+        }
+        c.drawPath(path,p)
+        c.restoreToCount(save)
+    }
+    override fun setAlpha(alpha:Int) { p.alpha=alpha }
+    override fun setColorFilter(filter:ColorFilter?) { p.colorFilter=filter }
+    @Deprecated("Drawable opacity") override fun getOpacity()=PixelFormat.TRANSLUCENT
+}
