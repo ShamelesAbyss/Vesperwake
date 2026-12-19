@@ -2472,30 +2472,69 @@ class GenesisSmoke : Instrumentation() {
             // turn, or the production four-tick lease may legitimately expire.
             val clockField=frameField.type.getDeclaredField("clockTicks").apply { isAccessible=true }
             fun useFreshDraw():DrawnSwitchbackProof {
-                val limit=SystemClock.uptimeMillis()+8_000L
-                val result=java.util.concurrent.atomic.AtomicReference<Result<DrawnSwitchbackProof?>>()
-                while(SystemClock.uptimeMillis()<limit) {
-                    runOnMainSync {
-                        result.set(runCatching {
-                            val seen=proof.get() ?: return@runCatching null
-                            val latest=frameField.get(world) ?: return@runCatching null
-                            val tick=clockField.getLong(latest)
-                            if(seen.tick<=disarmed.tick || tick-seen.tick !in 0L..2L ||
-                                !seen.armed || seen.drawn!=footprint || seen.stone!=4 || seen.accepted!=null)
-                                return@runCatching null
-                            check(useButton.isShown && useButton.isEnabled && useButton.isClickable &&
-                                useButton.hasWindowFocus() && useButton.windowToken===world.windowToken &&
-                                useButton.contentDescription?.toString()=="Use" &&
-                                useButton.performAccessibilityAction(AccessibilityNodeInfo.ACTION_CLICK,null)) {
-                                "Fresh native Use accessibility action unavailable"
+                val complete=java.util.concurrent.CountDownLatch(1)
+                var result:Result<DrawnSwitchbackProof>?=null
+                val misses=linkedMapOf<String,Int>()
+                var last="no owner action yet"
+                fun reject(reason:String) { misses[reason]=(misses[reason] ?: 0)+1 }
+                var posted=false
+                val attempt=Runnable {
+                    posted=false
+                    if(result!=null) return@Runnable
+                    try {
+                        val seen=proof.get()
+                        val current=frameField.get(world)
+                        if(seen==null || current==null) {
+                            reject(if(seen==null) "noDrawProof" else "noWorkerFrame")
+                            return@Runnable
+                        }
+                        val workerTick=clockField.getLong(current)
+                        val gap=workerTick-seen.tick
+                        last="draw=$seen workerTick=$workerTick gap=$gap cancelFence=${disarmed.tick}"
+                        when {
+                            seen.tick<=disarmed.tick -> reject("beforeCancelFence")
+                            !seen.armed -> reject("disarmed")
+                            seen.drawn!=footprint -> reject("footprintMismatch")
+                            seen.stone!=4 || seen.accepted!=null -> reject("stockOrReceiptMismatch")
+                            gap !in 0L..2L -> reject("workerDrawGap")
+                            else -> {
+                                check(useButton.isShown && useButton.isEnabled && useButton.isClickable &&
+                                    useButton.hasWindowFocus() && useButton.windowToken===world.windowToken &&
+                                    useButton.contentDescription?.toString()=="Use" &&
+                                    useButton.performAccessibilityAction(AccessibilityNodeInfo.ACTION_CLICK,null)) {
+                                    "Fresh native Use accessibility action unavailable"
+                                }
+                                result=Result.success(seen)
+                                complete.countDown()
                             }
-                            seen
-                        })
+                        }
+                    } catch(failure:Exception) {
+                        result=Result.failure(failure)
+                        complete.countDown()
                     }
-                    checkNotNull(result.get()).getOrThrow()?.let { return it }
-                    SystemClock.sleep(16L)
                 }
-                error("No current Switchback footprint in the native Use action window: ${proof.get()}")
+                val listener=android.view.ViewTreeObserver.OnDrawListener {
+                    // OnDrawListener runs before view drawing. A normal posted owner
+                    // action runs after the traversal, then revalidates the drawn proof.
+                    if(!posted && result==null) posted=world.post(attempt)
+                }
+                lateinit var observer:android.view.ViewTreeObserver
+                runOnMainSync {
+                    observer=world.viewTreeObserver
+                    observer.addOnDrawListener(listener)
+                    world.postInvalidateOnAnimation()
+                }
+                try {
+                    complete.await(8L,java.util.concurrent.TimeUnit.SECONDS)
+                } finally {
+                    runOnMainSync {
+                        if(observer.isAlive) observer.removeOnDrawListener(listener)
+                        else if(world.viewTreeObserver.isAlive) world.viewTreeObserver.removeOnDrawListener(listener)
+                        world.removeCallbacks(attempt)
+                    }
+                }
+                return result?.getOrThrow() ?: error(
+                    "No current Switchback footprint in the native Use action window: $last; misses=$misses")
             }
             val receipt=TouchSession { uiAutomation.injectInputEvent(it,true) }.use { fingers ->
                 aim(fingers)
