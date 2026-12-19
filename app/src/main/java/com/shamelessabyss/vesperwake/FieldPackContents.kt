@@ -153,7 +153,7 @@ internal class FieldPackContents(context:Context,pack:FieldPack,tracked:RecipeTr
             orientation=HORIZONTAL; gravity=Gravity.CENTER_VERTICAL
             minimumHeight=dp(52); setPadding(dp(7),dp(6),dp(8),dp(6))
             val bg=GradientDrawable().apply {
-                setColor(0xff241a33.toInt())
+                setColor(if(selected) 0xff39294b.toInt() else 0xff241a33.toInt())
                 cornerRadius=dp(9).toFloat()
                 setStroke(dp(1),if(selected) 0xfff4cf9d.toInt() else 0xff554563.toInt())
             }
@@ -170,11 +170,13 @@ internal class FieldPackContents(context:Context,pack:FieldPack,tracked:RecipeTr
             }
         }.apply {
             importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        },LayoutParams(dp(34),dp(34)))
+        },LayoutParams(dp(42),dp(42)))
         val words=LinearLayout(context).apply {
             orientation=VERTICAL; setPadding(dp(8),0,0,0)
             importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-            addView(label("${glyph.label}  ·  $quantity",16f,ink))
+            addView(label("${glyph.label}  ·  $quantity",16f,if(selected) FieldworkSkin.amber else ink).apply {
+                setTypeface(typeface,android.graphics.Typeface.BOLD)
+            })
             addView(label(if(selected) "Selected for building. $note" else note,13f,soft))
         }
         item.addView(words,LayoutParams(0,LayoutParams.WRAP_CONTENT,1f))
