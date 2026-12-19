@@ -204,16 +204,37 @@ impl Frame {
     }
 }
 
-/// Owns the two fixed-ceiling buffers. Returned frame references cannot outlive
-/// the next mutable prepare. Steady-state calls fit inside existing capacity.
+/// Resolved-material changes from the most recent successful frame prepare.
+/// Indices are dense row-major positions in the new frame. When the viewport
+/// changes, every current cell is listed so renderers can conservatively rebuild.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FrameDelta<'a> {
+    pub viewport_changed: bool,
+    pub changed_cells: &'a [u16],
+}
+
+/// Owns bounded reusable buffers for materials, draw order, and frame deltas.
+/// Returned frame references cannot outlive the next mutable prepare.
+/// Steady-state calls fit inside existing capacity.
 #[derive(Debug, Default)]
 pub struct FrameBuilder {
     current: Frame,
+    changed_cells: Vec<u16>,
+    viewport_changed: bool,
 }
 
 impl FrameBuilder {
     pub fn current(&self) -> &Frame {
         &self.current
+    }
+
+    /// Delta metadata for the most recent successful `prepare` or `prepare_packet`.
+    /// Rejected input leaves both the current frame and this delta unchanged.
+    pub fn delta(&self) -> FrameDelta<'_> {
+        FrameDelta {
+            viewport_changed: self.viewport_changed,
+            changed_cells: &self.changed_cells,
+        }
     }
 
     pub fn prepare(&mut self, input: FrameInput<'_>) -> Result<&Frame, FrameError> {
@@ -289,19 +310,38 @@ impl FrameBuilder {
         }
         let draw_count = offsets[BATCH_COUNT];
 
-        // Reserve before changing any logical frame data. Failure may grow
-        // capacity but cannot replace the previously prepared viewport or cells.
+        // Reserve before changing any logical frame or delta data. Failure may
+        // grow capacity but preserves the previously prepared result.
+        reserve_len(&mut self.changed_cells, area)?;
+        reserve_len(&mut self.current.materials, area)?;
+        reserve_len(&mut self.current.order, draw_count)?;
+
+        let viewport_changed = self.current.viewport != viewport;
+        self.changed_cells.clear();
+        if viewport_changed {
+            self.changed_cells
+                .extend((0..area).map(|index| index as u16));
+        }
+        self.viewport_changed = viewport_changed;
+
         let frame = &mut self.current;
-        reserve_len(&mut frame.materials, area)?;
-        reserve_len(&mut frame.order, draw_count)?;
-        frame.materials.clear();
+        if viewport_changed {
+            frame.materials.clear();
+        }
         frame.order.resize(draw_count, 0);
 
         // Stable counting sort: no per-material allocation and no comparison sort.
         let mut write_at = offsets;
         for (index, (tile, flag)) in cells.enumerate() {
             let material = Material::known(tile, flag);
-            frame.materials.push(material);
+            if viewport_changed {
+                frame.materials.push(material);
+            } else {
+                if frame.materials[index] != material {
+                    self.changed_cells.push(index as u16);
+                }
+                frame.materials[index] = material;
+            }
             if let Some(b) = material.batch_index() {
                 frame.order[write_at[b]] = index as u16; // viewport at most 16,384 cells
                 write_at[b] += 1;
