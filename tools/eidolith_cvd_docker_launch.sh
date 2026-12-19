@@ -13,7 +13,10 @@ gid=$(stat -c %g /dev/kvm)
 [[ "$gid" =~ ^[0-9]+$ && "$gid" != 0 ]]
 image='us-docker.pkg.dev/android-cuttlefish-artifacts/cuttlefish-orchestration/cuttlefish-orchestration@sha256:ad68e3fe332d410ed5ee94ebe6f7e98bef3d72bd87cb27c629c4d9c72dcd9f44'
 test "$(docker image inspect --format '{{.Architecture}} {{.Os}}' "$image")" = 'amd64 linux'
+observer="$GITHUB_WORKSPACE/tools/eidolith_cvd_observe.py"
+[[ -f "$observer" && ! -L "$observer" ]]
 install -m 444 "$boot" "$s/boot.sh"
+install -m 444 "$observer" "$s/proc-observe.py"
 # Cuttlefish's official frontend stages framework tooling by updating the
 # newly extracted host tree. Expose only an owned working copy, never inputs.
 [[ ! -e "$s/host-work" && ! -L "$s/host-work" ]]
@@ -84,4 +87,5 @@ timeout -k 8s 210s docker run --name "$name" --pull=never --rm --network none --
   --mount "type=bind,source=$s/host-work,target=/eid/host" \
   --mount "type=bind,source=$s/product-work,target=/eid/product" \
   --mount "type=bind,source=$s/boot.sh,target=/eid/boot.sh,readonly" \
+  --mount "type=bind,source=$s/proc-observe.py,target=/eid/proc-observe.py,readonly" \
   --workdir /tmp --entrypoint /bin/bash "$image" /eid/boot.sh

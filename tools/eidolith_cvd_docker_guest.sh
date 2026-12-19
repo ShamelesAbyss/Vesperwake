@@ -54,7 +54,7 @@ test "$(stat -c '%u:%g:%a:%h' "$lockfile")" = 0:0:666:1
 ) 9<>"$lockfile"
 flock -nx "$lockfile" true
 echo EIDOLITH_CVD_INSTANCE_ONE_LOCK_READY
-boot_pid=; adb_pid=
+boot_pid=; adb_pid=; observer_pid=
 end(){ trap - EXIT; for p in "$adb_pid" "$boot_pid"; do [[ ! "$p" ]] || kill "$p" 2>/dev/null || true; done; }
 trap end EXIT
 ulimit -c 0
@@ -69,6 +69,9 @@ ulimit -c 0
     --use_overlay=true --gpu_mode=guest_swiftshader --enable_sandbox=true < /dev/null
 ) >"$s/cvd.out" 2>"$s/cvd.err" &
 boot_pid=$!
+# This evidence is independent of boot qualification, not a prerequisite.
+python3 -B /eid/proc-observe.py "$boot_pid" >"$s/cvd.process" 2>&1 &
+observer_pid=$!
 ready_proxy(){
  python3 - "$uid" /eid/host <<'PY'
 import os,re,sys
@@ -128,6 +131,9 @@ for _ in {1..80}; do
   fi
 done
 echo EIDOLITH_BOOT_NONPASS_NO_EXCLUSIVE_BOOT_PROOF
+wait "$observer_pid" || true
+observer_pid=
+grep -E '^EIDOLITH_CVD_PROCESS( |_SAMPLE_DONE )' "$s/cvd.process" | head -65 || true
 tail -c 5000 "$s/cvd.err" | sed -E 's@https?://[^[:space:]]+@<external-url>@g'
 for log in "$s/cvd.out" "$s/adb.err"; do
   if [[ -f "$log" && ! -L "$log" ]]; then
