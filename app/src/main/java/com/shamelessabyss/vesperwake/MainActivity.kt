@@ -54,6 +54,7 @@ class MainActivity : Activity() {
     private lateinit var slotDirectory:SlotDirectory
     private var ownerFoldMode=false
     private var pendingFoldReopenDialog:AlertDialog?=null // UI only, never restored across lifecycle.
+    private val pauseMenuSave=PauseMenuSaveGate() // UI owns each ticket; WorldLane may claim it.
     private val handler=android.os.Handler(android.os.Looper.getMainLooper())
     private var panel: Panel? = null
     private var dialog: AlertDialog? = null
@@ -70,6 +71,7 @@ class MainActivity : Activity() {
     private var importCommitLease:AtomicBoolean?=null
 
     private fun releaseModalReads() {
+        pauseMenuSave.retire()
         scaffoldLease?.set(false); scaffoldLease=null
         trailMenuLease?.set(false); trailMenuLease=null
         beaconMenuLease?.revoke(); beaconMenuLease=null
@@ -320,6 +322,39 @@ class MainActivity : Activity() {
             }
         }
     }
+    /** No title handoff until the actual task stack is verified on Android. */
+    fun canReturnToMenu():Boolean = false
+
+    /**
+     * Main-thread only. Request a read-back-verified save through the existing world lane.
+     * Immediate refusals and live completions call done on the main thread.
+     * When this Activity, Field or pause modal is retired, no detached UI callback runs.
+     */
+    fun requestMenuSave(returnToMenu:Boolean,done:(Boolean)->Unit) {
+        check(android.os.Looper.myLooper()==android.os.Looper.getMainLooper())
+        val menu=dialog
+        if(returnToMenu || menu==null || !ownsPauseSaveMenu(menu) || !::field.isInitialized) {
+            done(false)
+            return
+        }
+        val ticket=pauseMenuSave.begin()
+        if(ticket==null) {
+            done(false)
+            return
+        }
+        val owner=field
+        owner.checkpointPauseMenu(ticket) { verified ->
+            handler.post {
+                if(!pauseMenuSave.complete(ticket)) return@post
+                if(owner===field && ownsPauseSaveMenu(menu)) done(verified)
+            }
+        }
+    }
+
+    private fun ownsPauseSaveMenu(menu:AlertDialog):Boolean =
+        !isDestroyed && !isFinishing && panel==Panel.PAUSE && ownsModal(menu) &&
+            menu.window?.decorView?.hasWindowFocus()==true
+
     private fun backpackCatalog()=BackpackCatalog.fromStock(stock.earth,stock.moss,stock.stone,stock.lumen,stock.pick)
 
     private fun showMaterialIndex(owner:Field,cards:List<MaterialInspection.Card>?,startOn:Tile?=null) {
@@ -1499,6 +1534,13 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             post { done(receipt) }
         }
     }
+    fun checkpointPauseMenu(ticket:PauseMenuSaveGate.Ticket,done:(Boolean)->Unit) {
+        thread.execute {
+            // A replacement/dismissal before WorldLane claims this request must not start a write.
+            if(ticket.claim()) done(save(verifyStock=true))
+        }
+    }
+
     private val edits = ArrayBlockingQueue<Edit>(24)
     private val campRequests=ArrayBlockingQueue<CampRequest>(4)
     private val stepLease=SwitchbackPreviewLease()
@@ -2178,7 +2220,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             "Original save files kept. Playing a temporary world; saving is paused." else inspected.notice
         return inspected.world ?: Sandbox.begin(SEED)
     }
-    private fun save() {
+    private fun save(verifyStock:Boolean=false):Boolean {
         if(ownerFoldMode) {
             val scope=ownerFoldScope
             val testWorld=world
@@ -2188,17 +2230,27 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             val verified=receipt?.state==EidolithFoldStore.State.WRITE_VERIFIED
             EidolithOwnerRunReport.write(ownerFoldStoreReceipt)
             if(!verified) saveNotice="Fold test save not verified."
-            return
+            return verified
         }
-        val g = world ?: return
-        if (!allowSave) return
-        val output=store ?: return
+        val g = world ?: return false
+        if (!allowSave) return false
+        val output=store ?: return false
+        val bytes:ByteArray
         try {
-            val bytes = g.encode()
+            bytes = g.encode()
             val out = output.startWrite()
             try { out.write(bytes); output.finishWrite(out) }
             catch (e: Exception) { output.failWrite(out); throw e }
-        } catch (_: Exception) { saveNotice = "Save failed. Previous file retained." }
+        } catch (_: Exception) {
+            saveNotice = "Save failed. Previous file retained."
+            return false
+        }
+        if(!verifyStock) return true // Existing periodic/lifecycle saves do not reread the file.
+        val verified=try {
+            output.openRead().use { exactPauseSaveReadback(bytes,it) }
+        } catch(_:Exception) { false }
+        if(!verified) saveNotice="Save was not verified."
+        return verified
     }
     private fun pulse() {
         if (!active || ownerSyntheticField?.isLive()==false) return
