@@ -15,10 +15,16 @@ internal class FieldArt(private var sprites:SpriteAtlas?=null) {
     private val heldGear=SurveyorHeldGearPainter()
     private val box=RectF()
     private var surveyorFrame=0
+    private var surveyorMoving=false
+    private var surveyorMining=false
+    private var animationAdmitted=false
     fun bindSprites(atlas:SpriteAtlas?) { sprites=atlas }
     /** Presentation only. Simulation ticks, not wall time, make pause/replay stable. */
     fun surveyorAnimation(clockTicks:Long,moving:Boolean,airborne:Boolean,mining:Boolean=false,animate:Boolean=false,
         flight:SurveyorFlight.Pose=SurveyorFlight.Pose.NONE,landingAge:Int=0) {
+        surveyorMoving=moving
+        surveyorMining=mining
+        animationAdmitted=animate
         surveyorFrame=SurveyorAnimation.frame(clockTicks,moving,airborne,mining,animate,flight,landingAge)
     }
     private val borders=intArrayOf(0,0xff9fc2a0.toInt(),0xff966c99.toInt(),0xff696286.toInt(),0xffa972bc.toInt(),0xff4c4561.toInt())
@@ -89,7 +95,8 @@ internal class FieldArt(private var sprites:SpriteAtlas?=null) {
             it.surveyor(c,surveyorFrame,x,y,u,facingLeft)
             if(gear!=SurveyorGear.EMPTY) {
                 val checkpoint=c.save()
-                try { c.translate(x,y); c.scale(if(facingLeft) -u else u,u); heldGear.draw(c,gear) }
+                try { c.translate(x,y); c.scale(if(facingLeft) -u else u,u)
+                    heldGear.draw(c,gear,swing,tuck,surveyorMoving,surveyorMining,animationAdmitted) }
                 finally { c.restoreToCount(checkpoint) }
             }
             return
@@ -122,7 +129,8 @@ internal class FieldArt(private var sprites:SpriteAtlas?=null) {
             p.color=0xffe4bb96.toInt(); c.drawLine(-.18f,-.12f,-.43f+lampIn,.23f-lampUp,p)
             box.set(-.47f+lampIn,.15f-lampUp,-.27f+lampIn,.42f-lampUp); c.drawRoundRect(box,.048f,.048f,p)
             p.color=0xffffe5a7.toInt(); c.drawRect(-.423f+lampIn,.214f-lampUp,-.314f+lampIn,.36f-lampUp,p)
-            if(gear!=SurveyorGear.EMPTY) heldGear.draw(c,gear)
+            if(gear!=SurveyorGear.EMPTY)
+                heldGear.draw(c,gear,stride,lift,surveyorMoving,surveyorMining,animationAdmitted)
         } finally {
             c.restoreToCount(checkpoint)
         }
