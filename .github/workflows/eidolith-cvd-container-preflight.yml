@@ -18,7 +18,7 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$RUNNER_ENVIRONMENT" == github-hosted && "$ImageOS" == ubuntu24 && "$ImageVersion" == 20261129.29.1 ]]
-          [[ "$(uname -m)" == x86_64 && "$(git rev-parse HEAD^)" == bfaf3abb4c84c656acb7c4f6402e0995a3ca9fb0 ]]
+          [[ "$(uname -m)" == x86_64 && "$(git rev-parse HEAD^)" == fe8f7d066c530339a319f68963a265d25b791cdb ]]
           timeout -k 5s 360s docker pull 'us-docker.pkg.dev/android-cuttlefish-artifacts/cuttlefish-orchestration/cuttlefish-orchestration@sha256:ad68e3fe332d410ed5ee94ebe6f7e98bef3d72bd87cb27c629c4d9c72dcd9f44'
       - name: Check non-root KVM ABI with only a loopback namespace
         env:
