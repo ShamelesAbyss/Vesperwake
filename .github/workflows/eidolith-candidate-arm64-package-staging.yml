@@ -61,7 +61,7 @@ jobs:
           set -euo pipefail
           umask 077
           pem=.github/eidolith-transfer/recipient.pem
-          printf '%s  %s\n' 'ee6e9e9e18b6079445725b6a883f8b36257b08b153b339dbd9bc183955fc7729' "$pem" | sha256sum --strict -c -
+          printf '%s  %s\n' '4e592111a2339e492672b18130c0484635bf18f94381e750da3574e491761137' "$pem" | sha256sum --strict -c -
           source="$RUNNER_TEMP/eidolith-arm64-package-only"
           sealed="$RUNNER_TEMP/eidolith-arm64-encrypted-transfer"
           mkdir -m 700 "$sealed"
