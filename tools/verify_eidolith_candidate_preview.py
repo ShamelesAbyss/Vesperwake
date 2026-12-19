@@ -90,9 +90,11 @@ def manifest(output):
          "normal launcher or internal gameplay activity missing")
 
 
-def apk_payload(apk, abi):
+def apk_payload(apk, abi, strict_dual=False):
     need(apk.stat().st_size <= APK_MAX, "APK exceeds audit limit")
-    lib = f"lib/{abi}/{LIBRARY}"
+    libraries = {f"lib/{abi}/{LIBRARY}"}
+    if strict_dual:
+        libraries.add(f"lib/{abi}/libeidolith_angle.so")
     with zipfile.ZipFile(apk) as z:
         records = z.infolist()
         names = [r.filename for r in records]
@@ -102,16 +104,19 @@ def apk_payload(apk, abi):
         need(sum(r.file_size for r in records) <= 512 * 1024 * 1024, "unpacked audit limit")
         native = {n for n in names if not n.endswith("/") and
                   (n.startswith("lib/") or n.lower().endswith((".so", ".spv", ".spirv")))}
-        need(native == {lib}, f"unexpected native/shader set: {sorted(native)}")
+        need(native == libraries, f"unexpected native/shader set: {sorted(native)}")
         media = z.getinfo(FILM)
         need(media.file_size == FILM_BYTES and media.compress_type == zipfile.ZIP_STORED,
              "canonical film missing, resized or compressed")
         with z.open(media) as f:
             need(hashlib.file_digest(f, "sha256").hexdigest() == FILM_SHA, "canonical film changed")
-        shared = z.getinfo(lib)
-        need(shared.file_size <= 32 * 1024 * 1024 and shared.compress_type == zipfile.ZIP_STORED,
-             "unexpected shared library size or compression")
-        return elf_loads(z.read(lib), MACHINES[abi])
+        loads = {}
+        for lib in sorted(libraries):
+            shared = z.getinfo(lib)
+            need(shared.file_size <= 32 * 1024 * 1024 and shared.compress_type == zipfile.ZIP_STORED,
+                 "unexpected shared library size or compression")
+            loads[lib] = elf_loads(z.read(lib), MACHINES[abi])
+        return loads if strict_dual else loads[f"lib/{abi}/{LIBRARY}"]
 
 
 def main():
@@ -120,6 +125,7 @@ def main():
     p.add_argument("--abi", choices=sorted(MACHINES), required=True)
     p.add_argument("--expected-debug-certificate-sha256", required=True)
     p.add_argument("--expected-source", required=True)
+    p.add_argument("--strict-dual", action="store_true")
     p.add_argument("apk", type=Path)
     a = p.parse_args()
     try:
@@ -133,11 +139,11 @@ def main():
         certs = CERT_LINE.findall(run(sdk / "apksigner", ["verify", "--print-certs", a.apk]))
         need([c.lower() for c in certs] == [signer], "not the expected debug signer")
         run(sdk / "zipalign", ["-c", "-P", "16", "4", a.apk])
-        loads = apk_payload(a.apk, a.abi)
+        loads = apk_payload(a.apk, a.abi, a.strict_dual)
     except (OSError, ValueError, KeyError, zipfile.BadZipFile, subprocess.SubprocessError) as e:
         print(f"Candidate preview rejected: {e}", file=sys.stderr)
         return 1
-    print(json.dumps({"package_contract": "passed", "scope": "debug-package-only",
+    print(json.dumps({"package_contract": "passed", "scope": "strict-dual-debug-package-only" if a.strict_dual else "debug-package-only",
                       "runtime_verified": False, "physical_verified": False, "abi": a.abi,
                       "checkout_sha": a.expected_source, "apk_sha256": digest(a.apk),
                       "certificate_sha256": signer, "elf_loads": loads}, sort_keys=True))
