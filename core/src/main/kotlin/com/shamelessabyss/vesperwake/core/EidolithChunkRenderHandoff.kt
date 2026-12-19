@@ -8,7 +8,7 @@ import java.util.concurrent.Executor
  * Neither a Canvas nor an Android view is borrowed or retained. The bank still
  * owns native resources and must prove exact descriptor/lease identity before draw.
  */
-class EidolithChunkRenderHandoff(worker:Executor,ownerDispatch:Executor) {
+class EidolithChunkRenderHandoff @JvmOverloads constructor(worker:Executor,ownerDispatch:Executor,visibleTargetCapacity:Int?=null) {
     class Content internal constructor(
         internal val scope:Any, internal val raster:EidolithChunkDelta.Bounds,
         internal val cells:IntArray, internal val ore:ByteArray, internal val visibility:PrismaVisibilityMask,
@@ -30,7 +30,7 @@ class EidolithChunkRenderHandoff(worker:Executor,ownerDispatch:Executor) {
     }
 
     private val owner=Thread.currentThread()
-    private val planner=EidolithChunkDelta()
+    private val planner=EidolithChunkDelta(visibleTargetCapacity)
     private val delivery=EidolithLatestChunkPlan<Request,Prepared>(worker,ownerDispatch,{ request ->
         val packet=request.content
         Prepared(packet,planner.plan(packet.scope,packet.raster,request.visible,packet.cells,packet.ore,

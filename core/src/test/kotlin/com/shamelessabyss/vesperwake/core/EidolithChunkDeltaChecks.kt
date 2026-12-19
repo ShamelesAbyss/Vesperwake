@@ -2,6 +2,7 @@
 package com.shamelessabyss.vesperwake.core
 
 fun main() {
+    boundedFoldPreviewResidency()
     val planner=EidolithChunkDelta()
     val world=Any()
     val other=Any()
@@ -85,4 +86,54 @@ fun main() {
     check(max.uploads.map { it.chunk }.toSet().size==4)
     check(runCatching { run(budget=5) }.isFailure)
     println("EIDOLITH_CHUNK_DELTA_PASS: visible budget, mining/build borders, empty, ore/light, crop, pan priority, world/queue and bounds")
+}
+
+private fun boundedFoldPreviewResidency() {
+    val planner=EidolithChunkDelta(visibleTargetCapacity=8)
+    val world=Any()
+    val raster=EidolithChunkDelta.Bounds(0,0,80,8)
+    val screen=EidolithChunkDelta.Bounds(0,0,64,8)
+    val cells=IntArray(80*8) { Tile.STONE.ordinal }
+    val ore=ByteArray(cells.size)
+    val mask=PrismaVisibilityMask(BooleanArray(cells.size))
+    val resident=linkedMapOf<EidolithChunkDelta.Chunk,IntArray>()
+    var remaining=48
+    fun plan(display:EidolithChunkDelta.Bounds=screen, queued:Map<EidolithChunkDelta.Chunk,IntArray> = emptyMap(),
+             budget:Int=minOf(remaining,4))=
+        planner.plan(world,raster,display,cells,ore,mask,EidolithChunkDelta.Known(world,resident),
+            EidolithChunkDelta.Known(world,queued),budget)
+    fun commit(p:EidolithChunkDelta.Plan) {
+        p.retireResidents.forEach { resident.remove(it) }
+        for(u in p.uploads) {
+            check(resident.size<8) // No FIFO eviction should be necessary.
+            resident[u.chunk]=u.descriptor
+            remaining--
+        }
+    }
+    repeat(64) { commit(plan()) }
+    check(resident.keys.map { it.x }.sorted()==(0..7).toList() && remaining==40)
+    val stale=EidolithChunkDelta.Chunk(9,0)
+    check(plan(queued=mapOf(stale to IntArray(64)),budget=0).discardPending==listOf(stale))
+    val shifted=EidolithChunkDelta.Bounds(8,0,64,8)
+    val pan=plan(shifted)
+    check(pan.retireResidents==listOf(EidolithChunkDelta.Chunk(0,0)) &&
+        pan.uploads.map { it.chunk }==listOf(EidolithChunkDelta.Chunk(8,0)))
+    commit(pan)
+    cells[34+3*raster.cols]=Tile.AIR.ordinal
+    val edit=plan(shifted)
+    check(edit.retireResidents==listOf(EidolithChunkDelta.Chunk(4,0)))
+    check(edit.uploads.single().descriptor[3*8+2]==-1)
+    commit(edit)
+    check(plan(shifted).uploads.isEmpty() && remaining==38)
+
+    // Chunk 0 overlaps the tile crop, but has no material in its only visible column.
+    val air=IntArray(cells.size) { Tile.AIR.ordinal }
+    air[0]=Tile.STONE.ordinal
+    air[8]=Tile.STONE.ordinal
+    val edge=EidolithChunkDelta.Bounds(7,0,2,1)
+    val noKnown=EidolithChunkDelta.Known(world,emptyMap())
+    val present=planner.plan(world,raster,edge,air,ore,mask,noKnown,noKnown,4)
+    check(present.uploads.map { it.chunk }==listOf(EidolithChunkDelta.Chunk(1,0)))
+    air[8]=Tile.AIR.ordinal
+    check(planner.plan(world,raster,edge,air,ore,mask,noKnown,noKnown,4).uploads.isEmpty())
 }

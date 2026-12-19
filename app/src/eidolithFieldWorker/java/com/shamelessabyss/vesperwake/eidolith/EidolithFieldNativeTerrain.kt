@@ -56,14 +56,14 @@ internal class EidolithFieldNativeEndpoint(
     private val candidateProcessBudget:AtomicInteger?=null
 ) :
     EidolithFieldChunkWorkerEndpoint,AutoCloseable {
-    private companion object {
-        const val MAX_PENDING=EidolithChunkDelta.MAX_UPLOADS_PER_PLAN
+    companion object {
+        private const val MAX_PENDING=EidolithChunkDelta.MAX_UPLOADS_PER_PLAN
         const val MAX_RESIDENTS=8
         // Lifetime cap: HWUI may still retain previously published immutable images.
-        const val MAX_PUBLISHED=48
-        const val POLL_MS=12L
-        const val SUBMIT_POLL_LIMIT=120
-        const val CLOSE_POLL_LIMIT=40
+        private const val MAX_PUBLISHED=48
+        private const val POLL_MS=12L
+        private const val SUBMIT_POLL_LIMIT=120
+        private const val CLOSE_POLL_LIMIT=40
     }
 
     private class Work(val key:EidolithChunkDelta.Chunk,val descriptor:IntArray) {
@@ -110,8 +110,27 @@ internal class EidolithFieldNativeEndpoint(
         private set
     private val pending=LinkedHashMap<EidolithChunkDelta.Chunk,Work>(MAX_PENDING)
     private val resident=ArrayList<Resident>(MAX_RESIDENTS)
-    private var candidateFramesWithGpu=0L // UI-owned diagnostic; updated after draw.
-    private var candidateFramesObserved=0L
+    // Per endpoint; process reservation headroom is separate. Worker counters
+    // are sampled individually, not as one atomic snapshot.
+    private class CandidateDrawDiagnostics {
+        @Volatile var handlesTaken=0L
+        @Volatile var reservationsSpent=0L
+        @Volatile var wrapped=0L
+        @Volatile var wrapFailures=0L
+        var accepted=0L // The remaining counters are UI-owned.
+        var droppedScope=0L
+        var droppedWork=0L
+        var hit=0L
+        var keyMiss=0L
+        var descriptorMiss=0L
+        var refusedLookup=0L
+        var frames=0L
+        var rawFrames=0L
+        var visibleFrames=0L
+        var commands=0L
+        var visibleCommands=0L
+    }
+    private val candidateDrawDiagnostics=if(candidateProcessBudget!=null) CandidateDrawDiagnostics() else null
     private var cachedSnapshot:EidolithFieldChunkWorkerEndpoint.Snapshot?=null
 
     override fun begin(scope:Any) {
@@ -161,19 +180,40 @@ internal class EidolithFieldNativeEndpoint(
     }
 
     override fun lookup(scope:Any,chunkKey:Long,canonical:IntArray):Bitmap? {
-        if(desired?.identity!==scope || disabled.get()) return null
+        val stats=candidateDrawDiagnostics
+        if(desired?.identity!==scope || disabled.get()) {
+            if(stats!=null) stats.refusedLookup++
+            return null
+        }
         // Fixed upper bound, primitive key comparison; no map boxing or allocations per draw.
+        var seenKey=false
         for(i in 0 until resident.size) {
             val value=resident[i]
-            if(value.work.packedKey==chunkKey && value.work.descriptor.contentEquals(canonical)) return value.bitmap
+            if(value.work.packedKey==chunkKey) {
+                if(value.work.descriptor.contentEquals(canonical)) {
+                    if(stats!=null) stats.hit++
+                    return value.bitmap
+                }
+                seenKey=true
+            }
+        }
+        if(stats!=null) {
+            if(seenKey) stats.descriptorMiss++ else stats.keyMiss++
         }
         return null
     }
 
     override fun terrainDrawn(visibleGpu:Int,gpu:Int,canvasBatches:Int,canvasWarmHits:Int) {
-        if(candidateProcessBudget==null) return
-        candidateFramesObserved++
-        if(EidolithNativeTargetWitness.visibleDraw(visibleGpu,gpu)) candidateFramesWithGpu++
+        val stats=candidateDrawDiagnostics ?: return
+        stats.frames++
+        if(gpu>0) {
+            stats.rawFrames++
+            stats.commands+=gpu.toLong()
+        }
+        if(EidolithNativeTargetWitness.visibleDraw(visibleGpu,gpu)) {
+            stats.visibleFrames++
+            stats.visibleCommands+=visibleGpu.toLong()
+        }
     }
 
     override fun foldHealth():EidolithFieldChunkWorkerEndpoint.FoldHealth? =
@@ -183,8 +223,16 @@ internal class EidolithFieldNativeEndpoint(
 
     override fun diagnostics():String? {
         val budget=candidateProcessBudget ?: return null
-        return "EIDOLITH candidate: visible Vulkan terrain draw in $candidateFramesWithGpu/$candidateFramesObserved eligible frames; " +
-            "immutable image reservations left: ${budget.get()}; last native status: $lastNativeStatus. Not FPS."
+        assertUi()
+        val d=checkNotNull(candidateDrawDiagnostics)
+        return "EIDOLITH candidate: visible Vulkan terrain draw in ${d.visibleFrames}/${d.frames} eligible frames; " +
+            "immutable image reservations left: ${budget.get()}; last native status: $lastNativeStatus. Not FPS.\n" +
+            "Current endpoint: hardware bitmap recorded in ${d.rawFrames}/${d.frames} eligible frames; " +
+            "commands ${d.commands}, visible non-air ${d.visibleCommands}. Not panel presentation.\n" +
+            "Image stages: handles ${d.handlesTaken}, reserves ${d.reservationsSpent}, wrapped ${d.wrapped}, " +
+            "wrap failures ${d.wrapFailures}, accepted ${d.accepted}, dropped scope/closed ${d.droppedScope}, " +
+            "dropped work ${d.droppedWork}, resident ${resident.size}.\n" +
+            "Lookups: exact hit ${d.hit}, key miss ${d.keyMiss}, descriptor miss ${d.descriptorMiss}, refused ${d.refusedLookup}."
     }
 
     override fun retire(scope:Any) {
@@ -314,12 +362,25 @@ internal class EidolithFieldNativeEndpoint(
                 EidolithFieldNativeTerrain.QUEUED_OR_READY -> {
                     val handle=EidolithFieldNativeTerrain.nativeTake(current.token)
                     if(handle==null) { terminal(-5); return }
+                    val stats=candidateDrawDiagnostics
+                    if(stats!=null) stats.handlesTaken++
                     current.submitted=null
                     current.bankSent=true
                     current.polls=0
                     val bitmap=try {
                         if(desired===target && !closed && !disabled.get() &&
-                            target.work.any { it===work } && publishedCount<MAX_PUBLISHED && reserveCandidateImage()) wrap(handle) else null
+                            target.work.any { it===work } && publishedCount<MAX_PUBLISHED && reserveCandidateImage()) {
+                            if(stats!=null) stats.reservationsSpent++
+                            var wrapped:Bitmap?=null
+                            try {
+                                wrapped=wrap(handle)
+                                wrapped
+                            } finally {
+                                if(stats!=null) {
+                                    if(wrapped!=null) stats.wrapped++ else stats.wrapFailures++
+                                }
+                            }
+                        } else null
                     } finally { handle.close() }
                     if(bitmap!=null) {
                         publishedCount++
@@ -392,7 +453,16 @@ internal class EidolithFieldNativeEndpoint(
 
     private fun accept(scope:Scope,work:Work,bitmap:Bitmap) {
         assertUi()
-        if(closed || disabled.get() || desired!==scope || pending[work.key]!==work) return
+        val stats=candidateDrawDiagnostics
+        if(closed || disabled.get() || desired!==scope) {
+            if(stats!=null) stats.droppedScope++
+            return
+        }
+        if(pending[work.key]!==work) {
+            if(stats!=null) stats.droppedWork++
+            return
+        }
+        if(stats!=null) stats.accepted++
         pending.remove(work.key)
         resident.removeAll { it.work.key==work.key }
         if(resident.size==MAX_RESIDENTS) resident.removeAt(0)

@@ -6,12 +6,14 @@ package com.shamelessabyss.vesperwake.core
  * nothing, and never queries Sandbox. Invalidations always precede uploads.
  * Exact canonical chunk descriptors, not a terrain epoch or hash, decide reuse.
  */
-class EidolithChunkDelta {
+class EidolithChunkDelta(private val visibleTargetCapacity:Int?=null) {
     companion object {
         const val MAX_UPLOADS_PER_PLAN=4
         private const val MAX_VIEWPORT_CHUNKS=17*17
         private const val N=PrismaAtlas.CHUNK_TILES
     }
+
+    init { require(visibleTargetCapacity==null || visibleTargetCapacity in 1..MAX_VIEWPORT_CHUNKS) }
 
     data class Chunk(val x:Int,val y:Int)
     data class Bounds(val left:Int,val top:Int,val cols:Int,val rows:Int) {
@@ -61,6 +63,33 @@ class EidolithChunkDelta {
         }
         order.sortWith(compareBy<Ranked>({ it.visibleArea==0 },{ it.centerDistance },{ -it.visibleArea },
             { it.chunk.y },{ it.chunk.x }))
+        // The Fold preview's immutable uploads cannot be reclaimed safely. Select
+        // only a bounded working set of chunks with actual onscreen material.
+        // The ordinary fixture keeps its historical guard-prefetch behavior.
+        val selected=visibleTargetCapacity?.let { limit ->
+            val keep=LinkedHashMap<Chunk,IntArray>(limit)
+            for((key,area) in order) {
+                if(area==0 || keep.size==limit) break
+                PrismaAtlas.chunkDescriptor(masked,raster.cols,raster.rows,raster.left,raster.top,key.x,key.y,scratch,visibility)
+                if(hasVisibleMaterial(key,onScreen)) keep[key]=scratch.copyOf()
+            }
+            for(key in matchingResident.keys) if(key !in keep) retire.add(key)
+            for(key in matchingPending.keys) if(key !in keep) discard.add(key)
+            keep
+        }
+        if(selected!=null) {
+            for((key,descriptor) in selected) {
+                val cached=matchingResident[key]
+                val waiting=matchingPending[key]
+                val residentMatch=cached!=null && cached.contentEquals(descriptor)
+                val pendingMatch=waiting!=null && waiting.contentEquals(descriptor)
+                if(cached!=null && !residentMatch) retire.add(key)
+                if(waiting!=null && (!pendingMatch || residentMatch)) discard.add(key)
+                if(!residentMatch && !pendingMatch && uploads.size<budget)
+                    uploads.add(Upload(key,descriptor))
+            }
+            return Plan(retire,discard,uploads)
+        }
         for((key) in order) {
             PrismaAtlas.chunkDescriptor(masked,raster.cols,raster.rows,raster.left,raster.top,key.x,key.y,scratch,visibility)
             val present=scratch.any { it>=0 }
@@ -77,5 +106,17 @@ class EidolithChunkDelta {
         for(key in matchingPending.keys)
             if(key.x !in firstX..lastX || key.y !in firstY..lastY) discard.add(key)
         return Plan(retire,discard,uploads)
+    }
+
+    private fun hasVisibleMaterial(chunk:Chunk,screen:Bounds):Boolean {
+        val left=chunk.x.toLong()*N
+        val top=chunk.y.toLong()*N
+        val fromX=(maxOf(left,screen.left.toLong())-left).toInt()
+        val untilX=(minOf(left+N,screen.right)-left).toInt()
+        val fromY=(maxOf(top,screen.top.toLong())-top).toInt()
+        val untilY=(minOf(top+N,screen.bottom)-top).toInt()
+        for(y in fromY until untilY) for(x in fromX until untilX)
+            if(scratch[y*N+x]>=0) return true
+        return false
     }
 }

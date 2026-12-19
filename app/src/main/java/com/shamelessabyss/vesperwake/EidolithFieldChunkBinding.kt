@@ -55,12 +55,13 @@ internal object EidolithFieldChunkFixture {
 internal class EidolithFieldChunkBinding(
     private val endpoint:EidolithFieldChunkWorkerEndpoint,
     private val admitsSeed:(Long)->Boolean={ it==EidolithFieldChunkFixture.SEED },
-    private val ownedEndpoint:AutoCloseable?=null
+    private val ownedEndpoint:AutoCloseable?=null,
+    visibleTargetCapacity:Int?=null
 ):
     EidolithReadyTerrainChunks,AutoCloseable {
     private val worker=Executors.newSingleThreadExecutor { task -> Thread(task,"eidolith-chunk-planning").apply { isDaemon=true } }
     private val ui=Handler(Looper.getMainLooper())
-    private val handoff=EidolithChunkRenderHandoff(worker,Executor { ui.post(it) })
+    private val handoff=EidolithChunkRenderHandoff(worker,Executor { ui.post(it) },visibleTargetCapacity)
     private val crop=IntArray(4)
     @Volatile private var knownFixtureSeed=false
     private var scope:Any?=null
