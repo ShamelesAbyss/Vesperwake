@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.ColorSpace
 import android.os.Looper
+import com.shamelessabyss.vesperwake.core.EidolithTerrainBankLayout
 import com.shamelessabyss.vesperwake.core.PrismaAtlas
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -21,14 +22,24 @@ internal class EidolithTerrainTileBank private constructor(
     /** Fixed row-major, little-endian premultiplied RGBA8888 in sRGB. */
     fun pixels(): ByteBuffer = rgba.asReadOnlyBuffer().order(ByteOrder.LITTLE_ENDIAN)
 
+    /** Prepare an optional replacement off the UI thread; no live Field uses it yet. */
+    fun selectArt(shaleOptIn: Boolean, bake: (ByteBuffer) -> Boolean):
+        EidolithTerrainBankLayout.Selection<EidolithTerrainTileBank> {
+        if (!shaleOptIn) return EidolithTerrainBankLayout.select(this, null, EidolithTerrainTileBank::pixels)
+        check(Looper.myLooper() !== Looper.getMainLooper()) { "Terrain art preparation belongs on a worker" }
+        val replacement = EidolithTerrainBankLayout.bakedCopy(pixels(), bake)
+        val shale = replacement?.let(::EidolithTerrainTileBank)
+        return EidolithTerrainBankLayout.select(this, shale, EidolithTerrainTileBank::pixels)
+    }
+
     companion object {
-        const val TILE = PrismaAtlas.TILE_PIXELS
-        const val COLUMNS = PrismaAtlas.TERRAIN_COLUMNS
-        const val ROWS = (PrismaAtlas.TERRAIN_COUNT + COLUMNS - 1) / COLUMNS
-        const val WIDTH = COLUMNS * TILE
-        const val HEIGHT = ROWS * TILE
-        const val ROW_BYTES = WIDTH * 4
-        const val BYTE_COUNT = ROW_BYTES * HEIGHT
+        const val TILE = EidolithTerrainBankLayout.TILE
+        const val COLUMNS = EidolithTerrainBankLayout.COLUMNS
+        const val ROWS = EidolithTerrainBankLayout.ROWS
+        const val WIDTH = EidolithTerrainBankLayout.WIDTH
+        const val HEIGHT = EidolithTerrainBankLayout.HEIGHT
+        const val ROW_BYTES = EidolithTerrainBankLayout.ROW_BYTES
+        const val BYTE_COUNT = EidolithTerrainBankLayout.BYTE_COUNT
 
         fun prepare(assets: AssetManager): EidolithTerrainTileBank {
             check(Looper.myLooper() !== Looper.getMainLooper()) { "Terrain tile bank preparation belongs on a worker" }

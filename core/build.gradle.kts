@@ -274,3 +274,10 @@ tasks.register<JavaExec>("checkEidolithCutoverSaveNeutrality") {
     mainClass.set("com.shamelessabyss.vesperwake.core.EidolithCutoverSaveNeutralityCheckKt")
 }
 tasks.check { dependsOn("checkEidolithCutoverSaveNeutrality") }
+
+tasks.register<JavaExec>("checkEidolithTerrainBankLayout") {
+    dependsOn(tasks.testClasses)
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass.set("com.shamelessabyss.vesperwake.core.EidolithTerrainBankLayoutChecksKt")
+}
+tasks.check { dependsOn("checkEidolithTerrainBankLayout") }
