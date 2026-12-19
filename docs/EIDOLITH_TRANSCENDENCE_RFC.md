@@ -1,6 +1,6 @@
 # EIDOLITH Transcendence RFC — Reconciled Subsystems & Shared-Interface Proposal
 
-**Status:** Proposal (pending Ashlan's review before freezing any shared C ABI or Vulkan contract)  
+**Status:** Section 4 design decisions resolved by Ashlan (implementation remains isolated & off by default; release gates unchanged)  
 **Baseline:** `integration/eidolith-v0.0.3-convergence` (`e6d7463`)  
 **Scope:** Architecture audit, 8-subsystem reconciliation, proposed (unimplemented) ABI/Vulkan interfaces, and decoupled staged delivery into playable Android builds.
 
@@ -75,53 +75,34 @@ flowchart TD
 
 ---
 
-## 4. Proposed Shared Interfaces (NOT YET IMPLEMENTED — For Ashlan's Review)
+## 4. Shared Interfaces — Design Decisions Resolved by Ashlan
 
-> **Important:** None of the symbols, headers, or shaders in this section are added to code in this RFC. Existing `eidolith_frame_v1.h` and `app/src/main/cpp/*` remain completely untouched pending Ashlan's approval.
+> **Important:** Ashlan resolved all four Section 4 design questions on PR #125. These resolve the design contract only — **not** the release gate. Existing `eidolith_frame_v1.h`, `EDL1`/`EDF1`, and Canvas recovery remain pinned and default throughout `v0.0.3`. Stage B ABI v2 and `LUMEN` staging land on isolated branches, off by default.
 
-### 4.1 Coarse C ABI v2 Proposal (`engine/eidolith-ffi/include/eidolith_engine_v2.h`)
+### 4.1 Resolved Decisions
 
-Goal: Collapse per-frame Kotlin↔Native crossings to a single coarse call without altering or removing `eidolith_frame_v1`.
+1. **ABI placement:** Keep the additive C ABI v2 inside the existing `eidolith-ffi` staticlib, in a separate module (`src/engine_v2.rs`) and header (`include/eidolith_engine_v2.h`). Version and size all input/output structs, use fixed-width types and explicit status codes, and add Rust/C/C++ layout and v1-link compatibility tests. **First slice is frame transport only** (audio and save-integrity hooks are separate reviews).
+2. **`AHardwareBuffer` ownership:** `NEXUS` owns Android lifecycle and surface generations. The native renderer owns `AHardwareBuffer` references, Vulkan imports, and retirement. `LUMEN` consumes an opaque, generation-scoped lease and does not own or free the underlying buffer. Reuse/destroy only after **both** exact GPU work AND presentation/consumer release are proven complete (a graphics-submit fence alone is not presentation-release evidence). Surface loss or ambiguous timeout invalidates the generation and quarantines uncertain slots without recycling them.
+3. **Shared 16-byte instance:** Share one resolved atlas-index contract with Astra using **four explicit 32-bit GPU words** (`uint32_t word0, word1, word2, word3`) with a documented pack/unpack convention rather than assuming GLSL 8/16-bit storage support. Keep atlas indexing, art epoch, and hidden/revealed Lumen resolution identical across Canvas and Vulkan. Require C++ size/offset assertions, Rust byte fixtures, and shader readback/parity against the same atlas revision.
+4. **Staging depth:** Start with **two** preallocated staging slots (`EIDOLITH_LUMEN_STAGING_SLOTS = 2`), keeping the recurring lab at **one** outstanding frame until reuse/retirement is proven. Never overwrite a pending slot; coalesce superseded render snapshots or skip an upload under backpressure (never simulation, input, or saves). Revisit three slots only after an opt-in, matched Fold test proves a frame-pacing gain without unacceptable memory or thermal cost.
 
-Proposed shape:
-- Opaque handle: `typedef struct EidolithEngine EidolithEngine;`
-- Lifecycle: `eidolith_engine_create(config)`, `eidolith_engine_destroy(engine)`
-- Single per-frame tick: `eidolith_engine_step(engine, const EidolithFrameInputV2*, EidolithFrameSummaryV2*)`
-  - Inputs: display refresh rate (Hz), viewport rect, fold posture (`Closed`, `HalfOpened`, `Flat`), Android thermal severity (`0..=4`), monotonic timestamp (ns), bit-packed controls.
-  - Outputs: recommended frame budget (µs), quality scale factor, interpolation alpha, simulation ticks executed, AEGIS async overhead (ns), active warning flags.
-- Audio block render (optional, off-UI thread): `eidolith_engine_render_audio(engine, float *interleaved_stereo, size_t frames)`
-- Save integrity seal/verify: `eidolith_aegis_seal_save(...)` / `eidolith_aegis_verify_save(...)`
-- Diagnostics JSON export: `eidolith_engine_export_sentinel_json(engine, char *out, size_t cap)`
+### 4.2 Coarse C ABI v2 Transport Contract (`engine/eidolith-ffi/include/eidolith_engine_v2.h`)
 
-Open questions for Ashlan:
-1. Should `eidolith_engine_v2` live inside the existing `eidolith-ffi` staticlib (with additive symbol exports) or a separate crate?
-2. Preferred ownership boundary for `AHardwareBuffer` swap/lease handles across `NEXUS` and `LUMEN` when moving from diagnostic interop to playable gameplay?
-3. Should the `eidolith_frame_v1` `EDL1`/`EDF1` path remain pinned as the rollback/fallback transport through all of `v0.0.3`?
+- `EIDOLITH_ENGINE_V2_ABI_VERSION = 2`
+- `EIDOLITH_LUMEN_STAGING_SLOTS = 2`
+- `EIDOLITH_LUMEN_DEFAULT_IN_FLIGHT = 1`
+- Frame transport only: `eidolith_transport_frame_v2(input, instances_out, instances_cap, summary_out)`
+- Validates `abi_version`, exact `struct_size`, non-null disjoint buffers, `lease.surface_generation == input.surface_generation`, `lease.slot_index < 2`, and `EDL1` packets via `eidolith::frame::FrameBuilder`.
+- Hidden Lumen resolves to `Stone`, identical to `eidolith::frame::Material`.
 
-### 4.2 Vulkan `LUMEN` Batch & Lighting Proposal
+### 4.3 Shared 16-byte `GpuTileInstanceV2` Bit Packing
 
-Goal: Prepare for sustained 120 FPS (8.33 ms period, 5–6 ms processing budget target) on tile-based mobile GPUs (specifically Google Tensor G5) while keeping software Vulkan (`lvp`) reference parity testable in CI.
-
-Proposed `GpuTileInstance` (16 bytes, `std430` / vertex-instance aligned):
-```c
-struct EidolithGpuTileInstance {
-    int16_t  tile_x;      // Frame-local or chunk-relative X
-    int16_t  tile_y;      // Frame-local or chunk-relative Y
-    uint16_t atlas_index; // Material + autotile variant index
-    uint8_t  light_level; // 0..255 combined ambient + emitter light
-    uint8_t  flags;       // Emissive, wet, exposed, wind-sway bits
-    uint32_t tint_rgba;   // Packed biome/weather/AO modulation
-    uint32_t anim_phase;  // Deterministic phase/seed bits
-};
-```
-Proposed compute lighting pass (`shaders/eidolith_lumen_lighting.comp`):
-- Workgroup size: `8×8` (matches existing `eidolith_strata.comp` convention and tile-based GPU locality).
-- Shared-memory tile cache for neighborhood attenuation with single-pass border halo (avoiding global memory thrashing).
-- Optional, feature-gated behind runtime device capability checks; Canvas remains selectable fallback until physical-device validation passes.
-
-Open questions for Ashlan:
-1. Do we want to share the `16`-byte instance layout with Astra's atlas/moss/shale bank (`#109`/`#116`) so both direct Canvas and Vulkan resolve identical variant indices?
-2. Preferred staging ring buffer depth (2 vs. 3 frames in flight) for Pixel 10 Pro Fold thermals and memory bandwidth?
+| Word | Bits | Field |
+| --- | --- | --- |
+| `word0` | `0..16` / `16..32` | `tile_x` (i16) / `tile_y` (i16) |
+| `word1` | `0..16` / `16..24` / `24..32` | `atlas_index` (u16) / `light_level` (u8) / `flags` (u8) |
+| `word2` | `0..32` | `tint_rgba` (`R \| (G << 8) \| (B << 16) \| (A << 24)`) |
+| `word3` | `0..16` / `16..32` | `art_epoch` (u16) / `anim_phase` (u16) |
 
 ### 4.3 `NEXUS` Android Lifecycle & Foldable Transition Contract
 
