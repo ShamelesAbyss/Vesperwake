@@ -12,7 +12,8 @@ import vulkan as v
 SIZE = 384 * 360 * 4
 
 
-def dispatch(stack, code, initial, expected):
+def dispatch(stack, code, initial, expected, groups=(48, 9), route=None):
+    size = len(initial)
     instance = v.vkCreateInstance(v.VkInstanceCreateInfo(), None)
     stack.callback(v.vkDestroyInstance, instance, None)
     physical, family = next((p, i) for p in v.vkEnumeratePhysicalDevices(instance)
@@ -30,7 +31,7 @@ def dispatch(stack, code, initial, expected):
         stack.callback(getattr(v, "vkDestroy" + kind), device, obj, None)
         return obj
 
-    buf = v.vkCreateBuffer(device, v.VkBufferCreateInfo(size=SIZE, usage=v.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
+    buf = v.vkCreateBuffer(device, v.VkBufferCreateInfo(size=size, usage=v.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
                            sharingMode=v.VK_SHARING_MODE_EXCLUSIVE), None)
     req = v.vkGetBufferMemoryRequirements(device, buf)
     props = v.vkGetPhysicalDeviceMemoryProperties(physical)
@@ -41,7 +42,7 @@ def dispatch(stack, code, initial, expected):
     stack.callback(v.vkFreeMemory, device, mem, None)
     stack.callback(v.vkDestroyBuffer, device, buf, None)
     v.vkBindBufferMemory(device, buf, mem, 0)
-    mapped = v.vkMapMemory(device, mem, 0, SIZE, 0)
+    mapped = v.vkMapMemory(device, mem, 0, size, 0)
     stack.callback(v.vkUnmapMemory, device, mem)
     kind = v.VK_DESCRIPTOR_TYPE_STORAGE_BUFFER
     stage = v.VK_SHADER_STAGE_COMPUTE_BIT
@@ -50,7 +51,7 @@ def dispatch(stack, code, initial, expected):
     pool = create("DescriptorPool", maxSets=1, pPoolSizes=[v.VkDescriptorPoolSize(type=kind, descriptorCount=1)])
     alloc = v.VkDescriptorSetAllocateInfo(descriptorPool=pool, pSetLayouts=[layout])
     descriptors = v.vkAllocateDescriptorSets(device, alloc)[0]
-    info = v.VkDescriptorBufferInfo(buffer=buf, offset=0, range=SIZE)
+    info = v.VkDescriptorBufferInfo(buffer=buf, offset=0, range=size)
     write = v.VkWriteDescriptorSet(dstSet=descriptors, dstBinding=0, descriptorType=kind, pBufferInfo=[info])
     v.vkUpdateDescriptorSets(device, 1, [write], 0, None)
     module = create("ShaderModule", codeSize=len(code), pCode=code)
@@ -67,7 +68,7 @@ def dispatch(stack, code, initial, expected):
     bind = v.VK_PIPELINE_BIND_POINT_COMPUTE
     v.vkCmdBindPipeline(cmd, bind, pipeline)
     v.vkCmdBindDescriptorSets(cmd, bind, pipeline_layout, 0, 1, [descriptors], 0, None)
-    v.vkCmdDispatch(cmd, 48, 9, 1)
+    v.vkCmdDispatch(cmd, *groups, 1)
     barrier = v.VkMemoryBarrier(srcAccessMask=v.VK_ACCESS_SHADER_WRITE_BIT, dstAccessMask=v.VK_ACCESS_HOST_READ_BIT)
     v.vkCmdPipelineBarrier(cmd, v.VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, v.VK_PIPELINE_STAGE_HOST_BIT,
                            0, 1, [barrier], 0, None, 0, None)
@@ -76,7 +77,9 @@ def dispatch(stack, code, initial, expected):
     fence = create("Fence")
     stack.callback(v.vkDeviceWaitIdle, device)
     timings = []
-    for _ in range(32):
+    for pair in (route if route is not None else [None]*32):
+        if pair is not None:
+            initial, expected = pair
         mapped[:] = initial
         v.vkResetFences(device, 1, [fence])
         start = time.perf_counter_ns()
@@ -86,7 +89,10 @@ def dispatch(stack, code, initial, expected):
         result = bytes(mapped)
         if result != expected:
             raise ValueError("GPU/CPU mismatch at byte %d" % next(
-                i for i in range(SIZE) if result[i] != expected[i]))
+                i for i in range(size) if result[i] != expected[i]))
+    if route is not None:
+        print(len(timings), "exact frames, submit-to-fence median ns", statistics.median(timings[1:]))
+        return result
     print("32 exact full banks, warm host submit-to-fence median ns", statistics.median(timings[1:]))
     strip = result[384*4*144:384*4*216]
     if hashlib.sha256(strip).hexdigest() != "7a96a648052278935bf8f576cb9bf7753d33e515fee8c173a2b4b544e5ee0de1":

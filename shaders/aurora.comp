@@ -1,0 +1,18 @@
+#version 450
+// SPDX-License-Identifier: Apache-2.0
+#extension GL_GOOGLE_include_directive : require
+#include "../app/src/main/cpp/aurora_pixels.h"
+layout(local_size_x=8,local_size_y=8) in;
+layout(std430,binding=0) buffer Art { uint words[]; };
+layout(constant_id=0) const int detail=1;
+void main(){
+    if(words.length()<4) return;
+    int left=int(words[0]), top=int(words[1]), w=int(words[2]), h=int(words[3]);
+    if(w<3 || h<3 || w>96 || h>96 || left< -1000096 || left>1000096 ||
+       top< -1000096 || top>1000096) return;
+    int x=int(gl_GlobalInvocationID.x), y=int(gl_GlobalInvocationID.y);
+    int width=(w-2)*24, height=(h-2)*24;
+    if(x>=width || y>=height || words.length()!=4+w*h+width*height) return;
+    int col=x/24+1, row=y/24+1, i=4+row*w+col;
+    words[4+w*h+y*width+x]=pixel(left+col,top+row,x%24,y%24,words[i],words[i-w],words[i+w],detail);
+}
