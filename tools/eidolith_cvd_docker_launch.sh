@@ -23,7 +23,37 @@ required=$(du -sb "$s/host" | awk '{print $1}')
 (( available > required + 2147483648 ))
 cp -a --reflink=auto "$s/host" "$s/host-work"
 sudo -n chown -hR 65534:65534 "$s/host-work"
-chmod -R a+rX "$s/product"
+# Image normalization may create adjacent files before atomically replacing an input.
+# The verified extraction remains outside the writable container mount.
+[[ ! -e "$s/product-work" && ! -L "$s/product-work" ]]
+python3 - "$s/product" <<'PYDISK'
+from pathlib import Path
+import os, struct, sys
+root=Path(sys.argv[1])
+copy_bytes=raw_bytes=sparse_count=0
+for p in sorted(root.iterdir()):
+    if p.is_symlink() or not p.is_file():
+        raise SystemExit("unexpected guest input type")
+    copy_bytes += p.stat().st_size
+    with p.open("rb") as f:
+        header=f.read(28)
+    if header[:4] != bytes.fromhex("3aff26ed"):
+        continue
+    magic,major,minor,fh,ch,block,blocks,chunks,crc=struct.unpack("<IHHHHIIII",header)
+    size=block*blocks
+    if major!=1 or minor!=0 or fh<28 or ch<12 or block%4 or not 0<size<=16*2**30 or not 0<chunks<=1000000:
+        raise SystemExit("unqualified Android sparse header")
+    raw_bytes += size
+    sparse_count += 1
+    print(f"EIDOLITH_CVD_SPARSE_INPUT {p.name} expanded_bytes={size}")
+s=os.statvfs(root)
+available=s.f_bavail*s.f_frsize
+if not sparse_count or raw_bytes>24*2**30 or available <= copy_bytes+raw_bytes+2*2**30:
+    raise SystemExit(f"EIDOLITH_CVD_PRODUCT_SPACE_NONPASS free={available} copy={copy_bytes} raw={raw_bytes}")
+print(f"EIDOLITH_CVD_PRODUCT_SPACE_OK free={available} copy={copy_bytes} raw={raw_bytes}")
+PYDISK
+cp -a --reflink=auto --sparse=always "$s/product" "$s/product-work"
+sudo -n chown -hR 65534:65534 "$s/product-work"
 name="eidolith-cvd-boot-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
 runtime="$s/runtime-var-tmp"
 mkdir -m 700 "$runtime"
@@ -52,6 +82,6 @@ timeout -k 8s 210s docker run --name "$name" --pull=never --rm --network none --
   --tmpfs /run:rw,nosuid,nodev,size=768m,mode=1777 \
   --mount "type=bind,source=$runtime,target=/var/tmp,bind-propagation=rprivate" \
   --mount "type=bind,source=$s/host-work,target=/eid/host" \
-  --mount "type=bind,source=$s/product,target=/eid/product,readonly" \
+  --mount "type=bind,source=$s/product-work,target=/eid/product" \
   --mount "type=bind,source=$s/boot.sh,target=/eid/boot.sh,readonly" \
   --workdir /tmp --entrypoint /bin/bash "$image" /eid/boot.sh
