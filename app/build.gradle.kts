@@ -14,6 +14,10 @@ val fieldExport = providers.gradleProperty("vesperEidolithFieldExport").map(Stri
 val productionCandidate = providers.gradleProperty("vesperEidolithProductionCandidate").map(String::toBoolean).orElse(false).get()
 val candidateAngleRuntime = providers.gradleProperty("vesperEidolithCandidateAngleRuntime").map(String::toBoolean).orElse(false).get()
 require(!candidateAngleRuntime || productionCandidate) { "ANGLE runtime is isolated to the EIDOLITH candidate" }
+val strictDualQa = providers.gradleProperty("vesperEidolithStrictDualQa").map(String::toBoolean).orElse(false).get()
+require(!strictDualQa || (productionCandidate && candidateAngleRuntime)) {
+    "Strict dual QA needs the candidate and explicit ANGLE runtime flags"
+}
 val candidateAbi = if (productionCandidate)
     providers.gradleProperty("vesperEidolithCandidateAbi").orElse("arm64-v8a").get() else ""
 require(!productionCandidate || candidateAbi in setOf("arm64-v8a", "x86_64")) { "Unsupported EIDOLITH candidate ABI" }
@@ -101,6 +105,7 @@ android {
         val foldSource = if (productionCandidate) providers.gradleProperty("vesperEidolithFoldSource").orNull else null
         require(foldSource == null || foldSource.matches(Regex("[0-9a-f]{40}"))) { "Invalid EIDOLITH source revision" }
         buildConfigField("String", "EIDOLITH_FOLD_SOURCE", "\"${foldSource ?: ""}\"")
+        buildConfigField("boolean", "EIDOLITH_STRICT_DUAL_QA", strictDualQa.toString())
         buildConfigField("boolean", "VULKAN_PROBE", enableVulkanProbe.toString())
         buildConfigField("boolean", "WSI_PREVIEW", enableWsi.toString())
         buildConfigField("boolean", "EIDOLITH_FIELD_TERRAIN", fieldTerrain.toString())
@@ -113,7 +118,8 @@ android {
                         "-DVESPER_EIDOLITH_JNI_LAB=${if(eidolithLab) "ON" else "OFF"}",
                         "-DVESPER_EIDOLITH_WIDE_PROOF=${if(strataLab) "ON" else "OFF"}",
                         "-DVESPER_EIDOLITH_CANONICAL_ATLAS_WSI=${if(directVulkanScene) "ON" else "OFF"}",
-                        "-DVESPER_EIDOLITH_VULKAN_SCENE=${if(directVulkanScene) "ON" else "OFF"}",
+                        "-DVESPER_EIDOLITH_VULKAN_SCENE=${if(directVulkanScene || strictDualQa) "ON" else "OFF"}",
+                        "-DVESPER_EIDOLITH_STRICT_DUAL_QA=${if(strictDualQa) "ON" else "OFF"}",
                         "-DVESPER_EIDOLITH_AHB_WITNESS=${if(ahbWitness) "ON" else "OFF"}",
                         "-DVESPER_EIDOLITH_FIELD_TERRAIN=${if(fieldTerrain) "ON" else "OFF"}",
                         "-DVESPER_EIDOLITH_FIELD_EXPORT=${if(fieldExport) "ON" else "OFF"}")
