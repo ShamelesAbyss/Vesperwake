@@ -37,7 +37,7 @@ internal class StartupExpeditions(
 
     fun show() {
         if (current != null) return
-        val waiting = AlertDialog.Builder(activity).setTitle("Choose expedition")
+        val waiting = AlertDialog.Builder(activity,R.style.VesperFieldworkDialog).setTitle("Choose expedition")
             .setMessage("Checking local world saves…").setNegativeButton("Cancel", null).create()
         show(waiting)
         val directory = SlotDirectory(activity.filesDir.toPath())
@@ -50,10 +50,19 @@ internal class StartupExpeditions(
                 if (!owns(waiting)) return@post
                 val list = object : ArrayAdapter<String>(activity, android.R.layout.simple_list_item_1,
                     rows.map { it.text }) {
+                    override fun getView(position:Int, convertView:android.view.View?, parent:android.view.ViewGroup):android.view.View {
+                        val view=super.getView(position,convertView,parent) as android.widget.TextView
+                        FieldworkSkin.listRow(view,isEnabled(position))
+                        view.setCompoundDrawablesRelative(MenuSeal(1).apply {
+                            val side=(24*activity.resources.displayMetrics.density).toInt()
+                            setBounds(0,0,side,side)
+                        },null,null,null)
+                        return view
+                    }
                     override fun areAllItemsEnabled() = false
                     override fun isEnabled(position: Int) = rows.getOrNull(position)?.enabled == true
                 }
-                show(AlertDialog.Builder(activity).setTitle("Choose expedition")
+                show(AlertDialog.Builder(activity,R.style.VesperFieldworkDialog).setTitle("Choose expedition")
                     .setAdapter(list) { origin, index ->
                         if (current !== origin || !list.isEnabled(index)) return@setAdapter
                         val row = rows[index]
@@ -82,7 +91,7 @@ internal class StartupExpeditions(
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_SIGNED
             filters = arrayOf(InputFilter.LengthFilter(20))
         }
-        val dialog = AlertDialog.Builder(activity).setTitle("Start ${slot.displayName}")
+        val dialog = AlertDialog.Builder(activity,R.style.VesperFieldworkDialog).setTitle("Start ${slot.displayName}")
             .setMessage("Enter a seed or choose a random one. Creating this expedition does not replace any existing world.")
             .setView(seed).setPositiveButton("Create", null).setNeutralButton("Random seed", null)
             .setNegativeButton("Cancel", null).create()
@@ -99,7 +108,7 @@ internal class StartupExpeditions(
     }
 
     private fun create(directory: SlotDirectory, slot: WorldSlot, seed: String) {
-        val saving = AlertDialog.Builder(activity).setTitle("Creating ${slot.displayName}")
+        val saving = AlertDialog.Builder(activity,R.style.VesperFieldworkDialog).setTitle("Creating ${slot.displayName}")
             .setMessage("Verifying a new save in this empty slot…").setCancelable(false).create()
         show(saving)
         WorldLane.worker.execute {
@@ -107,7 +116,7 @@ internal class StartupExpeditions(
             main.post {
                 if (!owns(saving)) return@post
                 val success = made?.status == WorldCreationStatus.CREATED
-                val result = AlertDialog.Builder(activity)
+                val result = AlertDialog.Builder(activity,R.style.VesperFieldworkDialog)
                     .setTitle(if (success) "${slot.displayName} is ready" else "Couldn’t create expedition")
                     .setMessage(if (success) "Seed $seed. Other worlds are unchanged."
                         else "The save could not be confirmed. Existing worlds were not replaced.")
@@ -129,6 +138,7 @@ internal class StartupExpeditions(
         current = dialog
         dialog.setOnDismissListener { if (current === dialog) current = null }
         dialog.show()
+        FieldworkSkin.decorateShown(dialog, styleList = true)
     }
 
     private fun owns(dialog: AlertDialog) =

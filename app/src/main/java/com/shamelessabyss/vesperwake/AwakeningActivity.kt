@@ -205,28 +205,30 @@ class AwakeningActivity : Activity() {
         if (active) prewarmAtlas()
         root.removeAllViews()
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        val scroll = ScrollView(this).apply {
+        val scroll = MoonriseMenu(this).apply {
             id = R.id.awakening_menu
             isFillViewport = true
-            setBackgroundColor(0xff110d1c.toInt())
+
         }
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(dp(24), dp(20), dp(24), dp(24))
+            setPadding(dp(20), dp(14), dp(20), dp(14))
         }
         val title = TextView(this).apply {
             text = getString(R.string.awakening_title)
             setTextColor(0xfff4e8fa.toInt())
-            textSize = 32f
+            textSize = 29f
+            setShadowLayer(dp(6).toFloat(), 0f, 2f, Color.BLACK)
             typeface = Typeface.create("serif", Typeface.NORMAL)
-            letterSpacing = .09f
+            letterSpacing = .055f
             gravity = Gravity.CENTER
             if (Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true
         }
         val subtitle = TextView(this).apply {
             text = getString(R.string.awakening_subtitle)
-            setTextColor(0xffd6bedf.toInt())
+            setTextColor(FieldworkSkin.title)
+            setShadowLayer(dp(4).toFloat(), 0f, 1f, Color.BLACK)
             textSize = 14f
             gravity = Gravity.CENTER
             setPadding(0, dp(8), 0, dp(17))
@@ -251,8 +253,16 @@ class AwakeningActivity : Activity() {
             id = R.id.awakening_settings
             setOnClickListener { showPreferences() }
         }
-        for (button in listOf(enter, choose, settings)) {
-            panel.addView(button, LinearLayout.LayoutParams(-2, -2)
+        for ((index,button) in listOf(enter, choose, settings).withIndex()) {
+            button.setCompoundDrawablesRelative(MenuSeal(index).apply { setBounds(0,0,dp(24),dp(24)) },null,null,null)
+            button.compoundDrawablePadding = dp(12)
+            button.gravity = Gravity.START or Gravity.CENTER_VERTICAL
+            button.textSize = 17f
+            FieldworkSkin.craftButton(button, primary = index == 0, menuTone = true)
+            button.setPadding(dp(18),dp(10),dp(18),dp(10))
+            button.minHeight = dp(54)
+            if (index == 0) button.setTypeface(button.typeface, Typeface.BOLD)
+            panel.addView(button, LinearLayout.LayoutParams(-1, -2)
                 .apply { bottomMargin = dp(8) })
         }
         menuNotice?.let { message ->
