@@ -36,7 +36,8 @@ def within(root, p):
 def provider_image(env):
     if (env.get("GITHUB_ACTIONS") != "true" or env.get("RUNNER_ENVIRONMENT") != "github-hosted" or
             env.get("GITHUB_REPOSITORY") != "ShamelesAbyss/Vesperwake" or
-            env.get("GITHUB_REF") != "refs/heads/engine/eidolith-candidate-arm64-package-staging"):
+            env.get("GITHUB_REF") not in ("refs/heads/engine/eidolith-candidate-arm64-package-staging",
+                                          "refs/heads/qa/eidolith-dual-native-link")):
         return None
     return env.get("ImageOS"), env.get("ImageVersion")
 
