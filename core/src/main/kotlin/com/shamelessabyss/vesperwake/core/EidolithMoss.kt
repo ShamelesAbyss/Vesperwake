@@ -23,25 +23,45 @@ object EidolithMoss {
         require(variant in 0 until VARIANTS)
         val out = IntArray(SIDE * SIDE)
         fun mark(x: Int, y: Int, color: Int) { out[y*SIDE+x] = color }
-        // Integer branch and cap grammar generates three authored density beats
-        // from the per-cell variant already assigned by the terrain registry.
-        // Keep a two-pixel seam margin; no neighbor or world queries are needed.
-        repeat(2 + variant % 2) { i ->
-            val x = 5 + i * 7 + ((variant * 13 + i * 31) % 3) - 1
-            val y = 8 + ((variant * 3 + i * 7) % 3)
-            val turn = if ((variant + i) % 2 == 0) 1 else -1
-            val z = y - 5 - ((variant + i) % 2)
-            mark(x - 1, y + 1, ink)
-            mark(x, y + 1, root)
-            mark(x + 1, y, ink)
-            for (d in 0..1) mark(x, y - d, stem)
-            mark(x - turn, y - 2, root)
-            mark(x - turn * 2, y - 3, leaf)
-            for (r in (z + 2)..(y - 2)) mark(x + turn, r, stem)
-            mark(x + turn, z + 1, shade)
-            mark(x + turn * 2, z + 1, shade)
-            mark(x + turn, z, glint)
-            mark(x + turn * 2, z, cap)
+        // Each lantern bends just below the capsule. Light falls from the left
+        // regardless of the bend, so adjacent caps share the same highlight.
+        fun lantern(x: Int, base: Int, tip: Int, lean: Int) {
+            val head = x + lean
+            mark(x - 1, base + 1, ink)
+            mark(x, base + 1, root)
+            mark(x + 1, base, ink)
+            mark(x, base, root)
+            mark(x - lean, base - 1, root)
+            mark(x - 2 * lean, base - 2, leaf)
+            for (y in tip + 3 until base) mark(x, y, stem)
+            mark(head, tip + 3, root)
+            mark(head, tip + 2, ink)
+            mark(head - 1, tip + 1, shade)
+            mark(head, tip + 1, cap)
+            mark(head + 1, tip + 1, shade)
+            mark(head, tip, glint)
+            mark(head + 1, tip, cap)
+        }
+
+        // Sparse, paired and mature patches. Stagger roots as well as caps
+        // so a long run of crowns does not form two horizontal rows of lights.
+        when (variant) {
+            0 -> {
+                lantern(8, 9, 3, -1)
+                mark(14, 9, ink)
+                mark(15, 9, root)
+                mark(15, 8, stem)
+                mark(16, 7, leaf)
+            }
+            1 -> {
+                lantern(5, 9, 4, 1)
+                lantern(12, 8, 2, -1)
+                lantern(19, 10, 5, 1)
+            }
+            2 -> {
+                lantern(10, 10, 5, -1)
+                lantern(17, 9, 2, 1)
+            }
         }
         return out
     }
