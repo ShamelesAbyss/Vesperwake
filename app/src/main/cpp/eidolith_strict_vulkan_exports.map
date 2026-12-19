@@ -1,0 +1,8 @@
+{
+  global:
+    Java_com_shamelessabyss_vesperwake_eidolith_EidolithVulkanSceneSession_nativeOpen;
+    Java_com_shamelessabyss_vesperwake_eidolith_EidolithVulkanSceneSession_nativePresent;
+    Java_com_shamelessabyss_vesperwake_eidolith_EidolithVulkanSceneSession_nativeAcknowledge;
+    Java_com_shamelessabyss_vesperwake_eidolith_EidolithVulkanSceneSession_nativeClose;
+  local: *;
+};
