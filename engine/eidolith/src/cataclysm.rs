@@ -1,5 +1,6 @@
 //! CATACLYSM v1 is an optional body in the save owner's verified envelope.
 //! No terrain writes, no implicit legacy conversion and no hero policy in this body.
+pub mod frontier;
 use crate::genesis::{Matter, World, VERSION};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
