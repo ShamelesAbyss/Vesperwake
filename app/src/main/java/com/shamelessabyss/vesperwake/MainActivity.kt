@@ -1979,6 +1979,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val steppeProbeOrigin=if(BuildConfig.DEBUG) IntArray(2) else null
     private var playerFacesLeft = false
     private val caveLight=CaveLightWindow(placedOnly=true)
+    private val terrainWindow=FrameTerrainWindow()
     private var skyBiome:Biome?=null
     private val gleams=IntArray(9) { l -> (l*17 shl 24) or 0x9b5ce9 }
     private var sky: Shader? = null
@@ -2748,14 +2749,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val camera=look
         val left = floor(g.x+camera.x).toInt() - a.cols/2
         val top = floor(g.y+camera.y).toInt() - a.rows/2
-        val previous = latest
         val rasterEpoch=g.terrainEpoch
-        // World identity is fixed for this Field; stock/sound/weather are not terrain.
-        val reusable=previous?.takeIf {
-            fieldRasterReusable(it.rasterEpoch,rasterEpoch,it.area==a && it.left==left && it.top==top)
-        }
-        val raster=reusable?.cells ?: IntArray(a.cols*a.rows) { i -> g.tile(left+i%a.cols,top+i/a.cols).ordinal }
-        val terrainRaster=reusable?.terrainRaster ?: FrameTerrainRaster(g,rasterEpoch,left,top,a.cols,a.rows,raster)
+        val previous = latest
+        // The simulation-lane cache copies only overlap and proven one-epoch cell deltas.
+        val terrainRaster=terrainWindow.sample(g,left,top,a.cols,a.rows)
+        val raster=terrainRaster.visibleCells()
         if (savedAt == 0L) savedAt = now
         if (now - savedAt >= 15_000_000_000L) { save(); savedAt = now }
         if (lastWildlife == Long.MIN_VALUE || g.clockTicks-lastWildlife>=wildlifeSampleTicks || changed) {
