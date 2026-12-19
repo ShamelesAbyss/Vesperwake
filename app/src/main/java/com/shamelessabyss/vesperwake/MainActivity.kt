@@ -3177,10 +3177,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         if(w<=0 || h<=0) return
         val base=max(20f*scale,max(w/70f,h/50f))
         val unit=max(base*zoom,max(w/74f,h/58f))
-        // Keep a one-cell neighborhood around the strict 192x128, pitch-eight view.
-        val next=if(strictSceneSource!=null)
-            Area(max(28,ceil(w/unit).toInt()+4),max(20,ceil(h/unit).toInt()+4),unit)
-        else Area(ceil(w/unit).toInt()+4,ceil(h/unit).toInt()+4,unit)
+        val next=Area(ceil(w/unit).toInt()+4,ceil(h/unit).toInt()+4,unit)
         if(next!=area) {
             invalidateFoldDraw()
             eidolithFieldChunks?.revoke()
