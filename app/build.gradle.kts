@@ -102,7 +102,7 @@ android {
         applicationId = when { prismaPreview -> "com.shamelessabyss.vesperwake.preview.prisma"
             genesisPreview -> "com.shamelessabyss.vesperwake.preview.genesis"; else -> "com.shamelessabyss.vesperwake" }
         manifestPlaceholders["vesperAppLabel"] = when { prismaPreview -> "Vesperwake Prisma Preview"
-            genesisPreview -> "Vesperwake Genesis Preview"; expeditionQa -> "Vesperwake EIDOLITH Expedition 6"; productionCandidate -> "Vesperwake EIDOLITH Candidate"; fieldTerrain -> "Vesperwake EIDOLITH Field Preview"; strataLab -> "Vesperwake EIDOLITH Strata Lab"; eidolithLab -> "Vesperwake EIDOLITH Lab"; else -> "Vesperwake" }
+            genesisPreview -> "Vesperwake Genesis Preview"; expeditionQa -> "Vesperwake EIDOLITH Expedition 7"; productionCandidate -> "Vesperwake EIDOLITH Candidate"; fieldTerrain -> "Vesperwake EIDOLITH Field Preview"; strataLab -> "Vesperwake EIDOLITH Strata Lab"; eidolithLab -> "Vesperwake EIDOLITH Lab"; else -> "Vesperwake" }
         manifestPlaceholders["vesperFieldExported"] = false
         minSdk = 26
         targetSdk = 35
@@ -144,11 +144,11 @@ android {
         }
         versionCode = 2
         versionName = when { prismaPreview -> "0.1.0-prisma-preview.dev"
-            genesisPreview -> "0.2.0-genesis-preview.dev"; expeditionQa -> "0.0.3-eidolith-expedition6.dev"; productionCandidate -> "0.0.3-eidolith-candidate.dev"; fieldTerrain -> "0.2.0-eidolith-field.dev"; else -> "0.0.2" }
+            genesisPreview -> "0.2.0-genesis-preview.dev"; expeditionQa -> "0.0.3-eidolith-expedition7.dev"; productionCandidate -> "0.0.3-eidolith-candidate.dev"; fieldTerrain -> "0.2.0-eidolith-field.dev"; else -> "0.0.2" }
     }
     buildTypes.getByName("debug") {
         manifestPlaceholders["vesperFieldExported"] = !fieldTerrain && !productionCandidate
-        if (productionCandidate) applicationIdSuffix = if (expeditionQa) ".preview.eidolithexpedition6" else ".preview.eidolithcandidate"
+        if (productionCandidate) applicationIdSuffix = if (expeditionQa) ".preview.eidolithexpedition7" else ".preview.eidolithcandidate"
         if(enableWsi) applicationIdSuffix = ".wsi"
         if(eidolithLab) applicationIdSuffix = when {
             fieldTerrain -> ".preview.eidolith"

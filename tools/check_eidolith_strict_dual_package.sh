@@ -3,7 +3,7 @@
 set -euo pipefail
 [[ ${GITHUB_ACTIONS:-} == true && ${RUNNER_ENVIRONMENT:-} == github-hosted &&
    ${GITHUB_REPOSITORY:-} == ShamelesAbyss/Vesperwake &&
-   ${GITHUB_REF:-} == refs/heads/qa/eidolith-expedition6-fold-package &&
+   ${GITHUB_REF:-} == refs/heads/qa/eidolith-expedition7-fold-package &&
    "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
 : "${ANDROID_HOME:?}" "${RUNNER_TEMP:?}"
 export ANDROID_USER_HOME="$RUNNER_TEMP/eidolith-strict-android"
