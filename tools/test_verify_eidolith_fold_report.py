@@ -54,3 +54,64 @@ class Scope(unittest.TestCase):
         for payload in [b'"\xff"',b' '*16385,b'['*1400+b']'*1400,value[:-1]+b', "schema":"dup"}']:
             with self.subTest(length=len(payload)), self.assertRaises(ValueError):
                 verify(payload,PIN)
+
+class RecorderConsistency(unittest.TestCase):
+    def sample(self, durations):
+        ordered = sorted(durations)
+        b = clean()["native_terrain_present"]
+        elapsed = sum(ordered) // 1_000_000
+        b.update(app_draw_intervals=len(ordered), observed_ms=elapsed,
+                 longest_uninterrupted_ms=elapsed, max_interval_ns=ordered[-1],
+                 intervals_over_250ms=sum(x > 250_000_000 for x in ordered))
+        for p in (50, 95, 99):
+            # First sorted observation reaching p percent of the sample.
+            duration = next(x for i, x in enumerate(ordered, 1) if 100*i >= p*len(ordered))
+            b[f"p{p}_ms_ceiling"] = ((duration-1)//1_000_000+1 if duration <= 250_000_000 else None)
+        return b
+
+    def test_inconsistent_histograms(self):
+        for key in ("native_terrain_present", "canvas_terrain_only"):
+            for times, change in [
+                ([17, 800], dict(p50_ms_ceiling=1)),
+                ([1, 1, 1, 1, 100], dict(p50_ms_ceiling=90)),
+                ([1, 2, 10], dict(p95_ms_ceiling=5)),
+                ([1, 251, 800], dict(observed_ms=805, longest_uninterrupted_ms=805)),
+                ([1, 2, 3, 4], dict(p95_ms_ceiling=3, p99_ms_ceiling=3)),
+            ]:
+                r = clean()
+                r[key] = self.sample([t*1_000_000 for t in times]) | change
+                with self.subTest(key=key, times=times), self.assertRaises(ValueError):
+                    verify(encoded(r), PIN)
+
+    def test_boundary_samples(self):
+        import itertools
+        edges = [1, 999999, 1000000, 1000001, 250000000, 250000001, 1000000000]
+        for n in range(1, 7):
+            for values in itertools.combinations_with_replacement(edges, n):
+                verify(encoded(clean() | dict(native_terrain_present=self.sample(values))), PIN)
+
+    def test_cap_and_independent_millisecond_truncation(self):
+        r = clean()
+        r["sampling_cap_reached"] = True
+        with self.assertRaises(ValueError):
+            verify(encoded(r), PIN)
+        r["native_terrain_present"] = self.sample([1000000000]*899 + [999999999])
+        r["canvas_terrain_only"] = self.sample([1])
+        verify(encoded(r), PIN)
+        # Two independently truncated totals can also describe a short session.
+        r["sampling_cap_reached"] = False
+        verify(encoded(r), PIN)
+        r["native_terrain_present"] = self.sample([1000000000]*900)
+        with self.assertRaises(ValueError):
+            verify(encoded(r), PIN)
+        r["sampling_cap_reached"] = True
+        r["native_terrain_present"] = self.sample([100000000]*9001)
+        with self.assertRaises(ValueError):
+            verify(encoded(r), PIN)
+        r["sampling_cap_reached"] = False
+        r["native_terrain_present"] = self.sample([1]*216000)
+        r["canvas_terrain_only"] = clean()["canvas_terrain_only"]
+        with self.assertRaises(ValueError):
+            verify(encoded(r), PIN)
+        r["sampling_cap_reached"] = True
+        verify(encoded(r), PIN)
