@@ -60,7 +60,7 @@ trap end EXIT
 ulimit -c 0
 (
   ulimit -f 16384
-  "$cvd" create --daemon=false --host_path=/eid/host --product_path=/eid/product \
+  "$cvd" create --verbosity=DEBUG --daemon=false --host_path=/eid/host --product_path=/eid/product \
     --system_image_dir=/eid/product --vm_manager=crosvm --crosvm_binary=/eid/host/bin/crosvm \
     --num_instances=1 --cpus=2 --memory_mb=2048 --device_external_network=tap \
     --enable_tap_devices=false --start_webrtc=false --run_adb_connector=false \
@@ -134,19 +134,55 @@ echo EIDOLITH_BOOT_NONPASS_NO_EXCLUSIVE_BOOT_PROOF
 wait "$observer_pid" || true
 observer_pid=
 grep -E '^EIDOLITH_CVD_PROCESS( |_SAMPLE_DONE )' "$s/cvd.process" | head -65 || true
-tail -c 5000 "$s/cvd.err" | sed -E 's@https?://[^[:space:]]+@<external-url>@g'
-for log in "$s/cvd.out" "$s/adb.err"; do
-  if [[ -f "$log" && ! -L "$log" ]]; then
-    printf '\n--- %s ---\n' "${log##*/}"
-    tail -c 6000 "$log" | sed -E 's@https?://[^[:space:]]+@<external-url>@g'
-  fi
-done
-count=0
-while IFS= read -r -d '' log; do
-  printf '\n--- guest-bootstrap %s ---\n' "${log##*/}"
-  tail -c 5000 "$log" | sed -E 's@https?://[^[:space:]]+@<external-url>@g'
-  count=$((count + 1))
-  if (( count >= 4 )); then break; fi
-done < <(find -P /var/tmp/cvd/65534 -xdev -maxdepth 9 -type f \
-    \( -name 'launcher.log' -o -name 'assemble_cvd.log' -o -name 'run_cvd.log' \) -print0 2>/dev/null)
+# Debug output can contain full command strings. Public CI emits only bounded classifications.
+python3 - "$s" <<'PYREPORT'
+import pathlib, re, sys
+
+root = pathlib.Path(sys.argv[1])
+sources = [(label, root / path) for label, path in
+           (("cvd-err", "cvd.err"), ("cvd-out", "cvd.out"), ("adb-err", "adb.err"))]
+patterns = {
+    "launch-command": r"launch command:",
+    "launcher-internal": r"(?<![a-z_])cvd_internal_start(?![a-z_])",
+    "launcher-legacy": r"(?<![a-z_])launch_cvd(?![a-z_])",
+    "refresh-groups": r"cvd_refresh_groups",
+    "assembler": r"assemble_cvd",
+    "runner": r"run_cvd",
+    "crosvm": r"crosvm",
+    "substitution": r"substitut",
+    "logical-partition-geometry": r"logical partition metadata",
+    "operator-socket": r"Failed to (?:pre-register|connect to control socket)",
+    "file-size-limit": r"file (?:size )?limit|file too large|SIGXFSZ",
+    "permission-denied": r"permission denied|operation not permitted",
+    "shared-library": r"error while loading shared libraries|undefined symbol",
+    "process-missing": r"execv.*no such file or directory",
+    "libc-abort": r"libc\+\+abi: terminating",
+    "signal-6": r"(?:Quit with code|Exited with signal) '6'",
+}
+for label, path in sources:
+    if path.is_symlink() or not path.is_file():
+        continue
+    with path.open("rb") as f:
+        body = f.read(2**20).decode("utf-8", "replace")
+    counts = {name: len(re.findall(pattern, body, re.I)) for name, pattern in patterns.items()}
+    print("EIDOLITH_CVD_DIAGNOSTIC", label,
+          " ".join(f"{k}={v}" for k,v in counts.items() if v))
+    for line in body.splitlines():
+        if not re.search(patterns["launch-command"], line, re.I):
+            continue
+        matches = [name for name, expr in patterns.items() if name != "launch-command" and re.search(expr, line, re.I)]
+        print("EIDOLITH_CVD_COMMAND_CLASSES", ",".join(matches) or "unclassified")
+        break
+for name in ("cvd", "cvd_internal_start", "launch_cvd", "assemble_cvd", "run_cvd", "cvd_refresh_groups"):
+    p = pathlib.Path("/eid/host/bin") / name
+    try:
+        target = p.resolve(strict=True)
+    except OSError:
+        scope = "unavailable"
+    else:
+        parent = str(target.parent)
+        scope = {"/eid/host/bin": "guest-tools", "/usr/lib/cuttlefish-common/bin": "distro",
+                 "/usr/bin": "system"}.get(parent, "other")
+    print("EIDOLITH_CVD_TOOL_SCOPE", name, scope)
+PYREPORT
 exit 1
