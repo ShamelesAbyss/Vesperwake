@@ -1,0 +1,45 @@
+name: EIDOLITH Fold ANGLE failure classifications NDK link
+on:
+  push:
+    branches: ['qa/eidolith-fold-angle-status']
+permissions:
+  contents: read
+concurrency:
+  group: eidolith-fold-angle-status
+  cancel-in-progress: true
+jobs:
+  strict-angle-arm64:
+    if: github.repository == 'ShamelesAbyss/Vesperwake' && github.event_name == 'push' && github.ref == 'refs/heads/qa/eidolith-fold-angle-status'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Admit exact registered Android SDK tools
+        run: python3 -B tools/eidolith_preinstalled_candidate_sdk.py
+      - name: Compile and inspect ARM64 ANGLE JNI only
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          cmake="$ANDROID_HOME/cmake/3.31.5/bin/cmake"
+          ndk="$ANDROID_HOME/ndk/27.3.13750724"
+          out="$(mktemp -d "$RUNNER_TEMP/eidolith-angle-status.XXXXXX")"
+          "$cmake" -S app/src/main/cpp -B "$out" -G Ninja \
+            "-DCMAKE_MAKE_PROGRAM=$ANDROID_HOME/cmake/3.31.5/bin/ninja" \
+            "-DCMAKE_TOOLCHAIN_FILE=$ndk/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-29 -DCMAKE_BUILD_TYPE=Debug \
+            -DVESPER_EIDOLITH_PRODUCTION_CANDIDATE=ON -DVESPER_EIDOLITH_ANDROID_ANGLE=ON \
+            -DCMAKE_SHARED_LINKER_FLAGS=-Wl,--no-undefined
+          "$cmake" --build "$out" --target eidolith_angle
+          "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" -h -d --dyn-syms --wide \
+            "$out/libeidolith_angle.so" > "$out/angle.txt"
+          grep -F AArch64 "$out/angle.txt"
+          for dep in EGL GLESv3 android; do grep -F "[lib$dep.so]" "$out/angle.txt"; done
+          prefix=Java_com_shamelessabyss_vesperwake_eidolith_EidolithAngleNative_native
+          diff -u <(printf '%s\n' "${prefix}"{Close,Open,Submit}) \
+            <(grep -oE 'Java_[A-Za-z0-9_]+' "$out/angle.txt" | sort -u)
+          sha256sum "$out/libeidolith_angle.so"
+          echo "EIDOLITH_FOLD_ANGLE_STATUS_NDK_LINK_PASS runtime=false source=$GITHUB_SHA"
