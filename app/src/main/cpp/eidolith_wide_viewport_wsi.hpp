@@ -88,16 +88,19 @@ struct Resources {
     }
 
     void setup(eidolith_wide_upload::Words shader, eidolith_wide_upload::Words words, VkExtent2D size,
-               const uint8_t* bank=nullptr, VkDeviceSize bankBytes=0) {
+               const uint8_t* bank=nullptr, VkDeviceSize bankBytes=0, bool strictScene=false) {
         const auto device=preview.device;
         constexpr auto sourceFormat=VK_FORMAT_R8G8B8A8_UNORM;
         preview.directField(DirectField::sourceFormat,sourceFormat);
+        const bool direct=strictScene&&preview.swapFormat==sourceFormat;
+        if(!direct) {
         VkFormatProperties source{},target{};
         vkGetPhysicalDeviceFormatProperties(preview.physical,sourceFormat,&source);
         vkGetPhysicalDeviceFormatProperties(preview.physical,preview.swapFormat,&target);
         if (!(source.optimalTilingFeatures&VK_FORMAT_FEATURE_BLIT_SRC_BIT) ||
             !(target.optimalTilingFeatures&VK_FORMAT_FEATURE_BLIT_DST_BIT))
             throw std::runtime_error("Wide blit format");
+        }
         const VkDeviceSize actualBytes=words.size()*sizeof(uint32_t);
         const VkDeviceSize inBytes=inputCapacity(actualBytes,bank!=nullptr), outBytes=size.width*size.height*4;
         storage(buffers[0],inBytes,VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
@@ -110,6 +113,7 @@ struct Resources {
             std::memcpy(buffers[2].mapped,bank,static_cast<size_t>(bankBytes));
         }
 
+        if(!direct) {
         VkImageCreateInfo im{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
         im.imageType=VK_IMAGE_TYPE_2D; im.format=sourceFormat; im.extent={size.width,size.height,1};
         im.mipLevels=1; im.arrayLayers=1; im.samples=VK_SAMPLE_COUNT_1_BIT;
@@ -125,6 +129,7 @@ struct Resources {
             throw std::runtime_error("Wide blit memory bounds");
         check(vkAllocateMemory(device,&memory,nullptr,&imageMemory),"Wide blit memory");
         check(vkBindImageMemory(device,image,imageMemory,0),"Bind wide blit image");
+        }
 
         const std::array<VkDescriptorSetLayoutBinding,3> bindings{{
             {0,VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,1,VK_SHADER_STAGE_COMPUTE_BIT,nullptr},
@@ -218,6 +223,11 @@ struct Resources {
             vkCmdPipelineBarrier(cmd,source,target,0,0,nullptr,0,nullptr,1,&i);
         };
         const auto swap=p.images[index];
+        if(retirement) {
+            transfer(swap,VK_IMAGE_LAYOUT_UNDEFINED,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                0,VK_ACCESS_TRANSFER_WRITE_BIT,VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,VK_PIPELINE_STAGE_TRANSFER_BIT);
+            eidolith::normalized_wsi::record(cmd,buffers[1].handle,image,swap,size);
+        } else {
         for (auto target : {image,swap}) {
             transfer(target,VK_IMAGE_LAYOUT_UNDEFINED,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
                 0,VK_ACCESS_TRANSFER_WRITE_BIT,VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,VK_PIPELINE_STAGE_TRANSFER_BIT);
@@ -233,6 +243,7 @@ struct Resources {
         blit.dstOffsets[1]={static_cast<int32_t>(p.extent.width),static_cast<int32_t>(p.extent.height),1};
         vkCmdBlitImage(cmd,image,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,swap,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
             1,&blit,VK_FILTER_NEAREST);
+        }
         transfer(swap,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
             VK_ACCESS_TRANSFER_WRITE_BIT,0,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT);
         check(vkEndCommandBuffer(cmd),"End wide frame");
@@ -437,7 +448,7 @@ jint wideOpen(JNIEnv* env,jobject surface,jbyteArray shaderBytes,jbyteArray pack
         if(ownedScene) session->packetSize=static_cast<jsize>(eidolith::vulkan_scene::capacity*sizeof(uint32_t));
 #endif
         preview.directStage(DirectStage::pipeline);
-        session->resources.setup(shader,words,session->size,bank,bankBytes);
+        session->resources.setup(shader,words,session->size,bank,bankBytes,ownedScene);
         preview.directStage(DirectStage::open);
         wideReusable.reset(session.release());
         return wideOk;
