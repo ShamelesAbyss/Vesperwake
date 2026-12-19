@@ -115,6 +115,7 @@ class MainActivity : Activity(), MenuSaveOwner {
                 sheet.row("Audio",{ showPanel(Panel.AUDIO) },"Field diagnostics",{ showPanel(Panel.INFO) })
                 sheet.row("Controls") { showPanel(Panel.CONTROLS) }
                 sheet.section("Expedition")
+                sheet.row(FIRST_SHIFT_TITLE) { showFirstFieldShift() }
                 sheet.row("Journal",{ showPanel(Panel.JOURNAL) },"Tool management",{ showPanel(Panel.TOOLS) })
                 if(foldDiagnosticExport!=null) {
                     sheet.section("Preview")
@@ -1504,7 +1505,7 @@ private data class Frame(val area: Area, val left: Int, val top: Int, val raster
                          val upgraded: Boolean, val target: Dig?, val build:BuildPreview?, val committedBuild:BuildCommitNotice?, val progress: Float,
                          val lights: LightField?, val biome: Biome, val warning: StrikeWarning?,
                          val resolve: Int, val exhausted: Boolean, val reaction: EncounterEvent, val survey: SurveyStep, val guideMode:Tile,
-                         val pins:List<Trailmark>, val route:TrailRoute?, val surveyLine:SurveyLine?, val camps:List<Dig>,val echo:EchoDiscovery?,val look:Look,val landmark:FieldLandmark?,val moths:List<MirrorMoth>,val strata:StrataSlice?,val twoLights:JournalPage,val mineNotice:String?,val mineReceipt:MiningReceipt?,val miningChips:MiningChipBurst?,val mineFocus:MiningRefusalFocus?,val seamFace:Dig?,val bell:BellView?,val wisps:List<WispView>,val heldBuild:HeldBuildWorker.Preview?,val step:StepPreview?,val lastStepCommit:SwitchbackCommit?,val campFootprint:CampFramePreview?,val grounded:Boolean=false,val visibility:PrismaVisibilityMask?=null)
+                         val pins:List<Trailmark>, val route:TrailRoute?, val surveyLine:SurveyLine?, val camps:List<Dig>,val echo:EchoDiscovery?,val look:Look,val landmark:FieldLandmark?,val moths:List<MirrorMoth>,val strata:StrataSlice?,val twoLights:JournalPage,val mineNotice:String?,val mineReceipt:MiningReceipt?,val miningChips:MiningChipBurst?,val mineFocus:MiningRefusalFocus?,val seamFace:Dig?,val bell:BellView?,val wisps:List<WispView>,val heldBuild:HeldBuildWorker.Preview?,val step:StepPreview?,val lastStepCommit:SwitchbackCommit?,val campFootprint:CampFramePreview?,val grounded:Boolean=false,val visibility:PrismaVisibilityMask?=null,val expeditionObjective:String="")
 
 internal fun expeditionPreferences(context: Context) =
     context.getSharedPreferences("vesper_worlds_v1", Context.MODE_PRIVATE)
@@ -1846,6 +1847,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val accessibility=context.getSystemService(android.view.accessibility.AccessibilityManager::class.java)
     private var bellNoticeUntil=0L
     private val twoLights=TwoLightsChallenge()
+    private var lastGuideStock:Stock?=null
+    private var lastGuideTile:Tile?=null
+    private var lastGuideTitle=""
     private val lightKept=LightKept()
     private val mothShelterSurvey=MothShelterSurvey()
     private val switchbackJournal=SwitchbackJournal()
@@ -2060,9 +2064,12 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             FirstShiftGuide.Destination.NONE)
         val stock=BackpackCatalog.fromStock(frame.earth,frame.moss,frame.stone,frame.lumen,frame.upgraded)
         val next=FirstShiftGuide.read(stock,frame.guideMode,frame.survey==SurveyStep.DONE)
+        val onward=if(next.step==FirstShiftGuide.Step.COMPLETE)
+            "\n\nNext: build and rest at a Lantern Perch, then find the Chime Arch in Vitrial Steppe. Track both in The Two Lights journal note."
+            else ""
         return FirstShiftNote(JournalPage(FIRST_SHIFT_TITLE,
             "${next.title}\nPack: Earth ${frame.earth} · Stone ${frame.stone} · Moss ${frame.moss} · Lumen ${frame.lumen}",
-            "${next.actionHint}\n\nOptional guidance. Explore in any order."),next.destination)
+            "${next.actionHint}$onward\n\nOptional guidance. Explore in any order."),next.destination)
     }
     fun journal():List<JournalPage> {
         val frame=latest
@@ -2837,8 +2844,23 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             mineReceipt=null
         if(miningChips?.ageAt(g.clockTicks,controlsGeneration,buildModeRevision)==null)
             miningChips=null
+        val surveyStep=g.currentSurveyStep()
+        val objective=if(surveyStep!=SurveyStep.DONE) {
+            if(lastGuideStock!=stock || lastGuideTile!=selected) {
+                lastGuideStock=stock
+                lastGuideTile=selected
+                lastGuideTitle=FirstShiftGuide.read(
+                    BackpackCatalog.fromStock(stock.earth,stock.moss,stock.stone,stock.lumen,stock.pick),
+                    selected,false).title
+            }
+            lastGuideTitle
+        } else when {
+            !twoLights.lanternPerchReached -> "Build and rest at a Lantern Perch"
+            !twoLights.chimeArchReached -> "Find the Chime Arch in Vitrial Steppe"
+            else -> "The Two Lights expedition complete"
+        }
         latest = Frame(a,left,top,rasterEpoch,terrainRaster,raster,rasterIndex,oreAppearance,wetLampTiles,x0,y0,g.x,g.y,strideBefore,strideAfter,surveyorFlight.pose,surveyorFlight.landingAge,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,phase,weather,rainWindow,shelterSurvey.statusAt(g,sx,sy),animals,animalMotion,gate.revision,viewport.revision,motionLifecycle,reach,g.ownsMossboundPick,dig,building,buildCommitNotice,
-            miningFraction,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,g.currentSurveyStep(),selected,trailSnapshot,refreshTrailSurvey(g).route,surveyLine,camps,echoMark,camera,landmark,moths,strataWindow.sample(g,left,a.cols),twoLights.page,mineNotice,mineReceipt,miningChips,mineFocus,seamFace,bellBelow.view.takeIf { bellBelow.active || g.clockTicks<bellNoticeUntil },wisps.list(),holdPreview,stepPreview,lastStepCommit,campFootprint,g.isGrounded,visibility)
+            miningFraction,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,surveyStep,selected,trailSnapshot,refreshTrailSurvey(g).route,surveyLine,camps,echoMark,camera,landmark,moths,strataWindow.sample(g,left,a.cols),twoLights.page,mineNotice,mineReceipt,miningChips,mineFocus,seamFace,bellBelow.view.takeIf { bellBelow.active || g.clockTicks<bellNoticeUntil },wisps.list(),holdPreview,stepPreview,lastStepCommit,campFootprint,g.isGrounded,visibility,objective)
     }
     private fun miningCue(tile:Tile)=when(tile) {
         Tile.MOSS -> GlassCue.MOSS; Tile.EARTH -> GlassCue.EARTH
@@ -3737,7 +3759,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         fieldStatus.draw(c,width,scale,if(p.biome==Biome.LANTERNFEN) "Lanternfen" else "Vitrial Steppe",
             p.weather==Weather.RAIN,p.resolve,p.saveNotice ?: lastStepHint ?: campHint ?: if(wispArmed) action
                 else (if(drawMode==Tile.AIR) p.mineNotice ?: miningReceiptCaption(p) else null)
-                    ?: committed?.label?.visual ?: holdHint ?: action,warning?:bearing?:holdHelp?:touchRoom.statusDetail(),
+                    ?: committed?.label?.visual ?: holdHint ?: action,warning?:bearing?:holdHelp?:touchRoom.statusDetail()?:p.expeditionObjective,
             p.warning!=null || p.exhausted)
         // Camp construction has a two-site worker verdict; other camp actions retain the old target.
         if(!stepBusy && !menuGate.open && campAction!=CampAction.BUILD && (campAction!=null || (drawMode==Tile.AIR && controls.mineRequested)))
