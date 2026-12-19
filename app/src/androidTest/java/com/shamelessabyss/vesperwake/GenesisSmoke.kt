@@ -1593,8 +1593,14 @@ class GenesisSmoke : Instrumentation() {
         launch(); button("Jump")
         val field=descriptiveView("Vesperwake world")
         val d=java.util.concurrent.atomic.AtomicReference<DrawnBell>()
-        runOnMainSync { field.setTag(R.id.vesper_bell_proof,d) }
+        val drawnField=java.util.concurrent.atomic.AtomicReference<DrawnPrisma>()
+        val clock=java.util.concurrent.atomic.AtomicReference<MenuClockObservation>()
+        MenuClockProbe.attach(clock)
         try {
+            runOnMainSync {
+                field.setTag(R.id.vesper_bell_proof,d)
+                field.setTag(R.id.vesper_prisma_proof,drawnField)
+            }
             waitForStableDock()
             touch("Craft"); target("Fieldwork"); dialogAction("The Bell Below:")
             val guard=button("Guard"); val use=button("Use")
@@ -1604,43 +1610,88 @@ class GenesisSmoke : Instrumentation() {
             val loc=IntArray(2); runOnMainSync { tray.getLocationOnScreen(loc) }
             val aimX=rect.left+rect.width()*.78f
             val aimY=loc[1]-24f
-            TouchSession { uiAutomation.injectInputEvent(it,true) }.use { touch ->
+            val anchorId=3
+            val guardId=23
+            val uptime=LongArray(4)
+            val publishedWorkerTick=LongArray(4)
+            fun neutral(frame:DoubleArray)=frame[6]==0.0 && frame[7]==0.0 && frame[8]==0.0
+            TouchSession { event ->
+                val action=event.actionMasked
+                val guardEvent=(action==MotionEvent.ACTION_POINTER_DOWN || action==MotionEvent.ACTION_POINTER_UP) &&
+                    event.getPointerId(event.actionIndex)==guardId
+                if(guardEvent) {
+                    val index=if(action==MotionEvent.ACTION_POINTER_DOWN) 0 else 2
+                    publishedWorkerTick[index]=clock.get()?.tick ?: -1L
+                    uptime[index]=SystemClock.uptimeMillis()
+                    val ok=uiAutomation.injectInputEvent(event,true)
+                    publishedWorkerTick[index+1]=clock.get()?.tick ?: -1L
+                    uptime[index+1]=SystemClock.uptimeMillis()
+                    ok
+                } else uiAutomation.injectInputEvent(event,true)
+            }.use { touch ->
+                // Prime one neutral left contact before the trial. Real split touch
+                // routes each second finger to the Guard View as its own DOWN/UP,
+                // without a new primary stream's WindowManager synchronization.
+                touch.down(anchorId,rect.left+rect.width()*.16f,aimY)
+                witnessThumb(false,false,AtomicBoolean(false))
+                val anchor=requireRendered("neutral Bell gesture anchor",::neutral)
+                val baseline=checkNotNull(drawnField.get())
                 touch.down(5,aimX,aimY)
                 touch.move(5 to (aimX+rect.width()*.16f to aimY))
                 witnessThumb(false,true,AtomicBoolean(false))
                 touch.down(17,use.x,use.y); touch.up(17); touch.up(5)
-            }
-            val pressed=mutableSetOf<Int>();val reflected=mutableSetOf<Int>()
-            val stop=SystemClock.uptimeMillis()+16_000
-            val forbidden=setOf(com.shamelessabyss.vesperwake.core.BellState.BLOCKED,
-                com.shamelessabyss.vesperwake.core.BellState.DODGED,com.shamelessabyss.vesperwake.core.BellState.HIT,
-                com.shamelessabyss.vesperwake.core.BellState.DORMANT,com.shamelessabyss.vesperwake.core.BellState.RETREATED)
-            while(SystemClock.uptimeMillis()<stop) {
-                val drawn=d.get()
-                if(drawn!=null) {
-                    val trial=drawn.trial
-                    check(trial.site==com.shamelessabyss.vesperwake.core.BellSite(1,15,2) && trial.focus==3 &&
-                        trial.state !in forbidden) { "Unexpected actual Bell state: $drawn" }
-                    when(trial.state) {
-                        com.shamelessabyss.vesperwake.core.BellState.TELLS ->
-                            if(trial.guardWindow && trial.remaining>=3 && pressed.add(trial.resonance)) {
-                                pointTap(guard)
-                                checkpoint("bell-native-guard-${trial.resonance}-remaining-${trial.remaining}-drawtick-${drawn.tick}")
+                val pressed=mutableSetOf<Int>();val reflected=mutableSetOf<Int>()
+                val stop=SystemClock.uptimeMillis()+16_000
+                val forbidden=setOf(com.shamelessabyss.vesperwake.core.BellState.BLOCKED,
+                    com.shamelessabyss.vesperwake.core.BellState.DODGED,com.shamelessabyss.vesperwake.core.BellState.HIT,
+                    com.shamelessabyss.vesperwake.core.BellState.DORMANT,com.shamelessabyss.vesperwake.core.BellState.RETREATED)
+                while(SystemClock.uptimeMillis()<stop) {
+                    val drawn=d.get()
+                    if(drawn!=null) {
+                        val trial=drawn.trial
+                        check(trial.site==com.shamelessabyss.vesperwake.core.BellSite(1,15,2) && trial.focus==3 &&
+                            trial.state !in forbidden) { "Unexpected actual Bell state: $drawn" }
+                        when(trial.state) {
+                            com.shamelessabyss.vesperwake.core.BellState.TELLS ->
+                                if(trial.guardWindow && trial.remaining>=3 && pressed.add(trial.resonance)) {
+                                    touch.down(guardId,guard.x,guard.y); touch.up(guardId)
+                                    checkpoint("bell-native-guard-${trial.resonance}-remaining-${trial.remaining}-drawtick-${drawn.tick}"+
+                                        "-deadline-${drawn.tick+trial.remaining}"+
+                                        "-worker-published-down-up-${publishedWorkerTick.joinToString(",")}"+
+                                        "-uptime-ms-down-up-${uptime.joinToString(",")}")
+                                }
+                            com.shamelessabyss.vesperwake.core.BellState.STAGGERED -> reflected.add(trial.resonance)
+                            com.shamelessabyss.vesperwake.core.BellState.QUIET -> {
+                                check(trial.resonance==0 && pressed==setOf(3,2,1) && reflected==setOf(2,1))
+                                requireRendered("Bell anchor remained neutral with no Aim or Use and no glide") {
+                                    neutral(it) && it[4]>=drawn.tick && it[5]==anchor[5]
+                                }
+                                val result=checkNotNull(drawnField.get())
+                                check(result.terrainEpoch==baseline.terrainEpoch && result.x==baseline.x &&
+                                    result.moss==baseline.moss && result.earth==baseline.earth &&
+                                    result.stone==baseline.stone && result.lumen==baseline.lumen) {
+                                    "Bell input fixture changed world position, terrain or inventory"
+                                }
+                                touch.up(anchorId)
+                                check(fieldRect()==rect && button("Guard")==guard) { "Bell viewport or Guard target shifted" }
+                                capture("genesis-bell-quiet.png")
+                                checkpoint("bell-quiet-all-three-touches-no-focus-loss")
+                                return
                             }
-                        com.shamelessabyss.vesperwake.core.BellState.STAGGERED -> reflected.add(trial.resonance)
-                        com.shamelessabyss.vesperwake.core.BellState.QUIET -> {
-                            check(trial.resonance==0 && pressed==setOf(3,2,1) && reflected==setOf(2,1))
-                            capture("genesis-bell-quiet.png")
-                            checkpoint("bell-quiet-all-three-touches-no-focus-loss")
-                            return
+                            else -> Unit
                         }
-                        else -> Unit
                     }
+                    SystemClock.sleep(4)
                 }
-                SystemClock.sleep(4)
+                error("No rendered Bell victory; drawn=${d.get()}, pressed=$pressed, reflected=$reflected")
             }
-            error("No rendered Bell victory; drawn=${d.get()}, pressed=$pressed, reflected=$reflected")
-        } finally { runOnMainSync { field.setTag(R.id.vesper_bell_proof,null) } }
+        } finally {
+            MenuClockProbe.detach(clock)
+            runOnMainSync {
+                field.setTag(R.id.vesper_bell_proof,null)
+                field.setTag(R.id.vesper_prisma_proof,null)
+            }
+        }
     }
     private fun verifyModalClock() {
         val proof=java.util.concurrent.atomic.AtomicReference<MenuClockObservation>()
@@ -2313,6 +2364,30 @@ class GenesisSmoke : Instrumentation() {
         check(stage.x==3.5 && stage.clockTicks==481L && stage.count(tile)==4 && stage.count(moss)==1)
         check(stage.switchbackCheck(2,21,-1)==com.shamelessabyss.vesperwake.core.SwitchbackStatus.READY)
         check(ray.trace(stage.x,stage.y,-1.0,.7,.7,stage::tile).build==com.shamelessabyss.vesperwake.core.ToolRay.Cell(2,21))
+        val aimDx=if(prisma) -.37f else -.56f
+        val aimSlope=if(prisma) .20f else .70f
+        if(prisma) {
+            // Same seeded step; earned Earth gives the player a safe landing
+            // from which the required fresh automatic aim reaches one Stone only.
+            check(stage.tile(4,22)==com.shamelessabyss.vesperwake.core.Tile.AIR &&
+                stage.place(4,22,com.shamelessabyss.vesperwake.core.Tile.EARTH))
+            repeat(12) { stage.tick(com.shamelessabyss.vesperwake.core.Input(moveAxis=1.0)) }
+            repeat(12) { stage.tick() }
+            check(kotlin.math.abs(stage.x-4.82)<1e-6 && stage.isGrounded &&
+                stage.count(tile)==4 && stage.count(moss)==1 &&
+                stage.switchbackCheck(2,21,-1)==com.shamelessabyss.vesperwake.core.SwitchbackStatus.READY)
+            val preview=Sandbox.decode(stage.encode())
+            check(preview.buildSwitchbackStep(2,21,-1))
+            val lower=com.shamelessabyss.vesperwake.core.ToolRay.Cell(2,21)
+            val air=com.shamelessabyss.vesperwake.core.Tile.AIR
+            for(slope in listOf(.17,.20,.23)) for(strength in listOf(.355,.377,.40)) {
+                check(ray.trace(stage.x,stage.y,-1.0,slope,strength,stage::tile).build==lower)
+                check(ray.trace(preview.x,preview.y,-1.0,slope,strength,preview::tile).mine==lower)
+                check(ray.trace(preview.x,preview.y,-1.0,slope,strength) { x,y ->
+                    if(x==2 && y==21) air else preview.tile(x,y)
+                }.mine==null) { "Switchback geometry also hits a backing cell at slope=$slope strength=$strength" }
+            }
+        }
         val cells=setOf(2 to 21,1 to 21,1 to 20)
         fun journal(bytes:ByteArray):Set<Triple<Int,Int,Int>> {
             val count=java.nio.ByteBuffer.wrap(bytes).getInt(57)
@@ -2434,8 +2509,8 @@ class GenesisSmoke : Instrumentation() {
             val radius=minOf(53f*density,r.width()*.14f,free*.17f)
             val x=r.left+r.width()*.80f
             val y=r.top+free*.74f
-            val dx=-.56f*radius
-            val dy=-.70f*dx
+            val dx=aimDx*radius
+            val dy=-aimSlope*dx
             check(free>=144f*density && y+dy<pos[1] && x+dx>r.left)
             fingers.down(5,x,y)
             fingers.move(5 to ((x+dx) to (y+dy)))
@@ -2472,30 +2547,69 @@ class GenesisSmoke : Instrumentation() {
             // turn, or the production four-tick lease may legitimately expire.
             val clockField=frameField.type.getDeclaredField("clockTicks").apply { isAccessible=true }
             fun useFreshDraw():DrawnSwitchbackProof {
-                val limit=SystemClock.uptimeMillis()+8_000L
-                val result=java.util.concurrent.atomic.AtomicReference<Result<DrawnSwitchbackProof?>>()
-                while(SystemClock.uptimeMillis()<limit) {
-                    runOnMainSync {
-                        result.set(runCatching {
-                            val seen=proof.get() ?: return@runCatching null
-                            val latest=frameField.get(world) ?: return@runCatching null
-                            val tick=clockField.getLong(latest)
-                            if(seen.tick<=disarmed.tick || tick-seen.tick !in 0L..2L ||
-                                !seen.armed || seen.drawn!=footprint || seen.stone!=4 || seen.accepted!=null)
-                                return@runCatching null
-                            check(useButton.isShown && useButton.isEnabled && useButton.isClickable &&
-                                useButton.hasWindowFocus() && useButton.windowToken===world.windowToken &&
-                                useButton.contentDescription?.toString()=="Use" &&
-                                useButton.performAccessibilityAction(AccessibilityNodeInfo.ACTION_CLICK,null)) {
-                                "Fresh native Use accessibility action unavailable"
+                val complete=java.util.concurrent.CountDownLatch(1)
+                var result:Result<DrawnSwitchbackProof>?=null
+                val misses=linkedMapOf<String,Int>()
+                var last="no owner action yet"
+                fun reject(reason:String) { misses[reason]=(misses[reason] ?: 0)+1 }
+                var posted=false
+                val attempt=Runnable {
+                    posted=false
+                    if(result!=null) return@Runnable
+                    try {
+                        val seen=proof.get()
+                        val current=frameField.get(world)
+                        if(seen==null || current==null) {
+                            reject(if(seen==null) "noDrawProof" else "noWorkerFrame")
+                            return@Runnable
+                        }
+                        val workerTick=clockField.getLong(current)
+                        val gap=workerTick-seen.tick
+                        last="draw=$seen workerTick=$workerTick gap=$gap cancelFence=${disarmed.tick}"
+                        when {
+                            seen.tick<=disarmed.tick -> reject("beforeCancelFence")
+                            !seen.armed -> reject("disarmed")
+                            seen.drawn!=footprint -> reject("footprintMismatch")
+                            seen.stone!=4 || seen.accepted!=null -> reject("stockOrReceiptMismatch")
+                            gap !in 0L..2L -> reject("workerDrawGap")
+                            else -> {
+                                check(useButton.isShown && useButton.isEnabled && useButton.isClickable &&
+                                    useButton.hasWindowFocus() && useButton.windowToken===world.windowToken &&
+                                    useButton.contentDescription?.toString()=="Use" &&
+                                    useButton.performAccessibilityAction(AccessibilityNodeInfo.ACTION_CLICK,null)) {
+                                    "Fresh native Use accessibility action unavailable"
+                                }
+                                result=Result.success(seen)
+                                complete.countDown()
                             }
-                            seen
-                        })
+                        }
+                    } catch(failure:Exception) {
+                        result=Result.failure(failure)
+                        complete.countDown()
                     }
-                    checkNotNull(result.get()).getOrThrow()?.let { return it }
-                    SystemClock.sleep(16L)
                 }
-                error("No current Switchback footprint in the native Use action window: ${proof.get()}")
+                val listener=android.view.ViewTreeObserver.OnDrawListener {
+                    // OnDrawListener runs before view drawing. A normal posted owner
+                    // action runs after the traversal, then revalidates the drawn proof.
+                    if(!posted && result==null) posted=world.post(attempt)
+                }
+                lateinit var observer:android.view.ViewTreeObserver
+                runOnMainSync {
+                    observer=world.viewTreeObserver
+                    observer.addOnDrawListener(listener)
+                    world.postInvalidateOnAnimation()
+                }
+                try {
+                    complete.await(8L,java.util.concurrent.TimeUnit.SECONDS)
+                } finally {
+                    runOnMainSync {
+                        if(observer.isAlive) observer.removeOnDrawListener(listener)
+                        else if(world.viewTreeObserver.isAlive) world.viewTreeObserver.removeOnDrawListener(listener)
+                        world.removeCallbacks(attempt)
+                    }
+                }
+                return result?.getOrThrow() ?: error(
+                    "No current Switchback footprint in the native Use action window: $last; misses=$misses")
             }
             val receipt=TouchSession { uiAutomation.injectInputEvent(it,true) }.use { fingers ->
                 aim(fingers)
@@ -2528,7 +2642,7 @@ class GenesisSmoke : Instrumentation() {
                     for(material in com.shamelessabyss.vesperwake.core.Tile.entries)
                         check(paid.count(material)==stage.count(material)-(if(material==tile) 3 else 0))
                     check(journal(canonical)==expected) { "Held Switchback changed the exact canonical terrain journal" }
-                    check(ray.trace(paid.x,paid.y,-1.0,.7,.7,paid::tile).mine==
+                    check(ray.trace(paid.x,paid.y,-1.0,.20,.377,paid::tile).mine==
                         com.shamelessabyss.vesperwake.core.ToolRay.Cell(2,21))
                     File(folder,"prisma-switchback-canonical.bin").writeBytes(canonical)
                     capture("prisma-switchback-held.png")
@@ -2544,6 +2658,16 @@ class GenesisSmoke : Instrumentation() {
                     val mined=prismaDraw("fresh aim actually mines placed Stone and earns inventory") {
                         it.tick>held.tick && it.terrainEpoch>held.terrainEpoch && it.stone==2
                     }
+                    val stillHeld=prismaDraw("fresh automatic aim remains held on the now empty single target") {
+                        it.tick>=mined.tick+24
+                    }
+                    check(stillHeld.mineMode && !stillHeld.contextual &&
+                        stillHeld.terrainEpoch==mined.terrainEpoch && stillHeld.miningProgress==0f &&
+                        stillHeld.stone==2 && stillHeld.moss==held.moss &&
+                        stillHeld.earth==held.earth && stillHeld.lumen==held.lumen)
+                    requireRendered("fresh automatic aim remains physically held beyond the first extraction") {
+                        it[6]==0.0 && it[7]==1.0 && it[8]==1.0
+                    }
                     val seenAt=SystemClock.elapsedRealtimeNanos()
                     fingers.up(5)
                     val sentAt=SystemClock.elapsedRealtimeNanos()
@@ -2556,12 +2680,13 @@ class GenesisSmoke : Instrumentation() {
                     val after=Sandbox.decode(afterBytes)
                     val afterJournal=journal(afterBytes)
                     check(after.clockTicks>=mined.tick && after.tile(2,21)!=tile && after.count(tile)==2 &&
-                        after.tile(1,21)==tile && after.tile(1,20)==tile && afterJournal!=expected) {
+                        after.tile(1,21)==tile && after.tile(1,20)==tile &&
+                        afterJournal==expected-Triple(2,21,tile.ordinal)) {
                         "PRISMA Switchback post-release canonical check failed: "+
                             "clock=${after.clockTicks} (mine witness=${mined.tick}, release draw=${released[4].toLong()}); "+
                             "stone=${after.count(tile)} (expected 2); "+
                             "cells (2,21)=${after.tile(2,21)}, (1,21)=${after.tile(1,21)}, (1,20)=${after.tile(1,20)}; "+
-                            "expected first cell not Stone and other two Stone; journalChanged=${afterJournal!=expected}; "+
+                            "expected only lower Stone journal entry removed, other two Stone; "+
                             "removed=${(expected-afterJournal).take(12)} added=${(afterJournal-expected).take(12)}; "+
                             "paid position=${paid.x},${paid.y}; after position=${after.x},${after.y}; "+
                             "draws held=$held mined=$mined last=${prismaProof.get()}; "+

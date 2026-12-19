@@ -1507,14 +1507,15 @@ private data class StepPreview(val arm:SwitchbackPreviewLease.Arm,val scope:Swit
 private data class SwitchbackCommit(val footprint:SwitchbackPreviewLease.Footprint,val tick:Long)
 internal data class DrawnSwitchbackProof(val tick:Long,val armed:Boolean,
     val drawn:SwitchbackPreviewLease.Footprint?,val stone:Int,
-    val accepted:SwitchbackPreviewLease.Footprint?=null,val acceptedTick:Long?=null)
+    val accepted:SwitchbackPreviewLease.Footprint?=null,val acceptedTick:Long?=null,
+    val terrainDrawTick:Long=tick,val sampledAtPaintTick:Long=tick,val afterPaintPublishedTick:Long=tick)
 private data class BuildCommitNotice(val edit:Edit,val label:BuildCommitLabel,val receipt:PlacementResult,
                                      val tick:Long,val expiresAt:Long)
 internal data class DrawnBuildPreview(val material:Tile,val x:Int?,val y:Int?,val status:PlacementStatus?,
                                      val tick:Long,val stock:Int,val hint:String,
                                      val committedTick:Long?=null,val committed:Boolean?=null,
                                      val committedStatus:PlacementStatus?=null,val committedCaption:String?=null)
-private data class Frame(val area: Area, val left: Int, val top: Int, val rasterEpoch:Long, val terrainRaster:FrameTerrainRaster, val cells: IntArray, val index:RasterIndex, val oreAppearance:ByteArray, val wetLampTiles:IntArray,
+private data class Frame(val worldIncarnation:Any,val area: Area, val left: Int, val top: Int, val rasterEpoch:Long, val terrainRaster:FrameTerrainRaster, val cells: IntArray, val index:RasterIndex, val oreAppearance:ByteArray, val wetLampTiles:IntArray,
                          val x0: Double, val y0: Double, val x: Double, val y: Double,
                          val strideBefore:SurveyorStride.Pose,val strideAfter:SurveyorStride.Pose,
                          val flight:SurveyorFlight.Pose,val landingAge:Int,
@@ -1713,6 +1714,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val autoHop=AutoHop()
     private val gestureJump=GestureJump()
     private var world: Sandbox? = null
+    // Opaque identity copied into immutable worker publications; never exposes the Sandbox.
+    private var paintWorldIncarnation=Any()
     @Volatile private var ownerEditObserver:EidolithOwnerEditObserver?=null
     private var ownerEditGeneration=0L // Main thread; never saved or exported here.
     /** Only the candidate-owned transient world token can arm this slot. */
@@ -2347,6 +2350,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         }
         val g = world ?: (load() ?: return).also {
             world=it
+            paintWorldIncarnation=Any()
             eidolithFieldChunks?.worldLoaded(it.seed)
             heldBuildWorker=HeldBuildWorker(it)
             hasFirstLightScaffold=it.seed==FirstLightRoute.SEED
@@ -2873,7 +2877,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             mineReceipt=null
         if(miningChips?.ageAt(g.clockTicks,controlsGeneration,buildModeRevision)==null)
             miningChips=null
-        latest = Frame(a,left,top,rasterEpoch,terrainRaster,raster,rasterIndex,oreAppearance,wetLampTiles,x0,y0,g.x,g.y,strideBefore,strideAfter,surveyorFlight.pose,surveyorFlight.landingAge,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,phase,weather,rainWindow,shelterSurvey.statusAt(g,sx,sy),animals,animalMotion,gate.revision,viewport.revision,motionLifecycle,reach,g.ownsMossboundPick,dig,building,buildCommitNotice,
+        latest = Frame(paintWorldIncarnation,a,left,top,rasterEpoch,terrainRaster,raster,rasterIndex,oreAppearance,wetLampTiles,x0,y0,g.x,g.y,strideBefore,strideAfter,surveyorFlight.pose,surveyorFlight.landingAge,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,phase,weather,rainWindow,shelterSurvey.statusAt(g,sx,sy),animals,animalMotion,gate.revision,viewport.revision,motionLifecycle,reach,g.ownsMossboundPick,dig,building,buildCommitNotice,
             miningFraction,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,g.currentSurveyStep(),selected,trailSnapshot,refreshTrailSurvey(g).route,surveyLine,camps,echoMark,camera,landmark,moths,strataWindow.sample(g,left,a.cols),twoLights.page,mineNotice,mineReceipt,miningChips,mineFocus,seamFace,bellBelow.view.takeIf { bellBelow.active || g.clockTicks<bellNoticeUntil },wisps.list(),holdPreview,stepPreview,lastStepCommit,campFootprint,g.isGrounded,visibility)
         strictSceneSource?.let { sink ->
             val frame=checkNotNull(latest)
@@ -3718,10 +3722,32 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         drawnStep=null
         lastStepHint=null
         lastStepScope=null
+        var stepPaintSampleTick=p.clockTicks
         if(stepBusy && hasWindowFocus() && viewportPlaying && !menuGate.open && atPlayerCamera()) {
             val scope=stepScope()
             val armed=stepLease.forPreview()
-            val step=p.step?.takeIf { it.scope==scope && it.arm===armed && controls.aimActive }
+            val original=p.step?.takeIf { it.scope==scope && it.arm===armed && controls.aimActive }
+            val sampled=latest
+            if(BuildConfig.DEBUG && sampled!=null) stepPaintSampleTick=sampled.clockTicks
+            // On a slow terrain traversal the WorldLane may publish several ticks.
+            // Actually draw the latest immutable preview only when its footprint,
+            // terrain, pane and interpolated projection equal the already drawn scene.
+            // Moving/recentered frames and different gestures use the original path.
+            val current=sampled?.takeIf {
+                original!=null && original.status==SwitchbackStatus.READY &&
+                    it.clockTicks>=p.clockTicks && it.worldIncarnation===p.worldIncarnation &&
+                    it.rasterEpoch==p.rasterEpoch && it.area==p.area &&
+                    it.left==p.left && it.top==p.top &&
+                    it.wildlifeViewport==p.wildlifeViewport && it.wildlifeMenu==p.wildlifeMenu &&
+                    it.wildlifeLifecycle==p.wildlifeLifecycle && it.wildlifeLifecycle==wildlifeLifecycle &&
+                    it.wildlifeViewport==scope.viewport && it.wildlifeMenu==scope.menu &&
+                    it.area==area && it.look==p.look &&
+                    p.x0==p.x && p.y0==p.y && it.x0==it.x && it.y0==it.y &&
+                    it.x==p.x && it.y==p.y && it.stone==p.stone &&
+                    !it.exhausted && it.step==original
+            }
+            val painted=current ?: p
+            val step=current?.step ?: original
             val hint=when {
                 p.exhausted -> "Too exhausted to build a step."
                 armed==null -> "Switchback Step · release aim to use ordinary tools"
@@ -3732,7 +3758,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         u,cell.direction,0f,0f,width.toFloat(),playTouchHeight(height,dockTop,scale).toFloat(),
                         step.status==SwitchbackStatus.READY)
                     if(visible && step.status==SwitchbackStatus.READY)
-                        drawnStep=stepLease.drawn(step.arm,scope,p.clockTicks,cell)
+                        drawnStep=stepLease.drawn(step.arm,scope,painted.clockTicks,cell)
                     if(!visible) "Switchback Step · move so all three sites are visible"
                     else "Switchback Step · ${stepStatusText(step.status)}"
                 }
@@ -3743,8 +3769,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         if(BuildConfig.DEBUG) {
             @Suppress("UNCHECKED_CAST")
             val proof=getTag(R.id.vesper_switchback_proof) as? AtomicReference<DrawnSwitchbackProof>
-            proof?.set(DrawnSwitchbackProof(p.clockTicks,stepLease.forPreview()!=null,
-                drawnStep?.footprint,p.stone,p.lastStepCommit?.footprint,p.lastStepCommit?.tick))
+            proof?.set(DrawnSwitchbackProof(drawnStep?.tick ?: p.clockTicks,stepLease.forPreview()!=null,
+                drawnStep?.footprint,p.stone,p.lastStepCommit?.footprint,p.lastStepCommit?.tick,
+                p.clockTicks,stepPaintSampleTick,latest?.clockTicks ?: p.clockTicks))
         }
         val action=if(wispArmed) "Wisp armed · Aim and press Use"
         else if(drawMode==Tile.AIR) {
