@@ -6,6 +6,7 @@ import com.shamelessabyss.vesperwake.BuildConfig
 import android.view.Surface
 import android.view.TextureView
 import com.shamelessabyss.vesperwake.EidolithTerrainTileBank
+import com.shamelessabyss.vesperwake.core.EidolithQaPixelDiff
 import com.shamelessabyss.vesperwake.core.EidolithSceneTuple
 import com.shamelessabyss.vesperwake.core.EidolithStrictPresentation.Backend
 import com.shamelessabyss.vesperwake.core.EidolithStrictPresentation.Ticket
@@ -27,6 +28,10 @@ internal class EidolithStrictQaBackend(
     private class Evidence(val ticket:Ticket,val pixels:IntArray)
     @Volatile private var evidence:Evidence?=null
     private var lastObserved:IntArray?=null // UI only.
+    var lastConsumerProbe="NOT_SAMPLED"
+        private set
+    var lastConsumerDiff:EidolithQaPixelDiff.Summary?=null
+        private set
     private var bank:ByteArray?=null
     private var open=false
     private var submitted=false
@@ -78,9 +83,12 @@ internal class EidolithStrictQaBackend(
     }
     /** UI: verify a real current TextureView consumer copy, never a bare queue callback. */
     fun sample(view:TextureView,ticket:Ticket):Boolean {
-        val expected=evidence?.takeIf { it.ticket==ticket }?.pixels ?: return false
-        if(!view.isAvailable||expected.size!=192*128||lastObserved?.contentEquals(expected)==true)return false
-        val copy=view.getBitmap(192,128) ?: return false
+        lastConsumerDiff=null
+        fun reject(reason:String):Boolean { lastConsumerProbe=reason;return false }
+        val expected=evidence?.takeIf { it.ticket==ticket }?.pixels ?: return reject("NO_CURRENT_GPU_EVIDENCE")
+        if(!view.isAvailable||expected.size!=192*128)return reject("CONSUMER_NOT_AVAILABLE")
+        if(lastObserved?.contentEquals(expected)==true)return reject("UNCHANGED_EXPECTED_IMAGE")
+        val copy=view.getBitmap(192,128) ?: return reject("CONSUMER_COPY_UNAVAILABLE")
         try {
             val actual=IntArray(expected.size)
             copy.getPixels(actual,0,192,0,0,192,128)
@@ -89,7 +97,11 @@ internal class EidolithStrictQaBackend(
                 actual[i] ushr 24==255&&(0..2).all { shift ->
                     kotlin.math.abs((actual[i] ushr (8*shift) and 255)-(expected[i] ushr (8*shift) and 255))<=tolerance
                 }
-            })return false
+            }) {
+                lastConsumerDiff=EidolithQaPixelDiff.summarize(expected,actual,192,128)
+                return reject("CONSUMER_PIXEL_MISMATCH")
+            }
+            lastConsumerProbe="MATCHED"
             lastObserved=expected
             return true
         } finally { copy.recycle() }

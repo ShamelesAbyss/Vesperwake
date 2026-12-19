@@ -49,12 +49,15 @@ internal class EidolithStrictQaHost(private val activity:Activity,private val fo
     private var oldestFailure:String?=null
     private var latestFailure:String?=null
     private var retirement="NONE"
+    private val consumerFailures=linkedMapOf<Backend,JSONObject>()
     override fun isObservedViewport(viewport:Long)=observedViewport==viewport
     override fun isObservedTarget(viewport:Long,target:EidolithQaEditWitness.Target)=editWitness.permits(viewport,target)
 
     // Report construction never samples a texture or reads saves, device IDs or files.
     private fun report():String=JSONObject().apply {
         put("schema","vesperwake-eidolith-strict-qa-v1")
+        put("build_revision",BuildConfig.EIDOLITH_FOLD_SOURCE)
+        put("android_sdk",android.os.Build.VERSION.SDK_INT)
         put("route_attempt",reportRoute?.name ?: JSONObject.NULL)
         put("phase",gate.state.name)
         put("surface_generation",gate.generation)
@@ -66,6 +69,9 @@ internal class EidolithStrictQaHost(private val activity:Activity,private val fo
         put("latest_failure",latestFailure ?: JSONObject.NULL)
         put("last_retirement",retirement)
         put("forced_direct_refusal_requested",force)
+        put("consumer_failure_details",JSONObject().apply {
+            for ((route,detail) in consumerFailures)put(route.name,detail)
+        })
         put("scope","Exact matching TextureView pixels and backend acknowledgment; not panel timing or FPS.")
     }.toString(2)
 
@@ -161,6 +167,19 @@ internal class EidolithStrictQaHost(private val activity:Activity,private val fo
                     observedViewport=null;editWitness.bind(null)
                 }
                 if(fault!=null) {
+                    if(fault==EidolithStrictQaSurface.Fault.CONSUMER_NOT_MATCHED)
+                        consumerFailures[route]=JSONObject().apply {
+                            put("probe",engine.lastConsumerProbe)
+                            engine.lastConsumerDiff?.let { diff ->
+                                put("compared_pixels",diff.pixels)
+                                put("exact_pixels",diff.exact)
+                                put("nonopaque_pixels",diff.alphaNotOpaque)
+                                put("black_rgb_pixels",diff.blackRgb)
+                                put("vertical_flip_exact_pixels",diff.verticalFlipExact)
+                                put("red_blue_swap_exact_pixels",diff.redBlueSwapExact)
+                                put("max_rgb_channel_difference",diff.maxRgbDelta)
+                            }
+                        }
                     val failure=if(skip) "VULKAN:FORCED_PREFLIGHT_REFUSAL" else "${route.name}:${fault.name}"
                     if(oldestFailure==null) oldestFailure=failure
                     latestFailure=failure

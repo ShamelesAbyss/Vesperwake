@@ -2399,7 +2399,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     }
                 } else {
                     val tile=if(!encounter.isExhausted) e.aim?.let { targeted(it,g.x,g.y,false,g::tile) } else null
-                    tile?.takeIf { canEditTarget(g,it,EidolithQaEditWitness.Mode.PLACE) }?.let {
+                    tile?.takeIf {
+                        (strictSceneSource==null || (e.modeRevision==buildModeRevision && e.material==mode)) &&
+                            canEditTarget(g,it,EidolithQaEditWitness.Mode.PLACE)
+                    }?.let {
                         val result=g.placeWithResult(it.x,it.y,e.material)
                         if(result===PlacementResult.Placed && e.material==Tile.LUMEN) {
                             committedLumen=g.lumenOriginAt(it.x,it.y)
