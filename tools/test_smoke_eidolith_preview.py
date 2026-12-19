@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
+import json
 from unittest.mock import patch
 from pathlib import Path
 import tempfile
@@ -6,7 +7,7 @@ import unittest
 from xml.etree import ElementTree as ET
 
 import smoke_eidolith_preview as smoke
-from test_verify_eidolith_fold_report import native, encoded
+from test_verify_eidolith_fold_report import clean, native, encoded
 
 
 def session():
@@ -16,12 +17,16 @@ def session():
 
 
 class Smoke(unittest.TestCase):
-    def exercise(self, report, abi="x86_64", name="fresh", extra="", restored=4):
+    def exercise(self, report, abi="x86_64", name="fresh", extra="", restored=4, labels=None):
         calls = []
         props = {"ro.boot.qemu.avd_name": name, "ro.kernel.qemu": "1",
                  "ro.boot.qemu": "", "ro.build.version.sdk": "35", "ro.product.cpu.abi": abi}
-        screens = iter([3, 4, "Pause", "Save and reopen Fold test world", "Save and reopen",
-                        restored, restored, "Pause", "Export EIDOLITH gameplay report", "SAVE"])
+        native_label = "EIDOLITH Vulkan terrain · Canvas composition"
+        before, mined, after = labels or [native_label] * 3
+        screens = iter([(3, ""), (3, before), (4, mined), "Pause",
+                        "Save and reopen Fold test world", "Save and reopen",
+                        (restored, ""), (restored, after), "Pause",
+                        "Export EIDOLITH gameplay report", "SAVE"])
 
         def fake(*args):
             calls.append(args)
@@ -43,7 +48,10 @@ class Smoke(unittest.TestCase):
                 root = ET.Element("hierarchy")
                 screen = next(screens)
                 pkg = "com.android.documentsui" if screen == "SAVE" else smoke.PACKAGE
-                if isinstance(screen, int):
+                if isinstance(screen, tuple):
+                    screen, label = screen
+                    if label:
+                        ET.SubElement(root, "node", text=label, package=pkg)
                     for key in ("Earth", "Moss", "Stone", "Lumen"):
                         count = screen if key == "Moss" else 0
                         ET.SubElement(root, "node", {"content-desc": f"{key}, {count} available",
@@ -63,6 +71,9 @@ class Smoke(unittest.TestCase):
             finally:
                 self.calls = calls
             self.assertEqual((Path(tmp)/smoke.FILE).read_bytes(), encoded(report))
+            stages = json.loads((Path(tmp)/"renderer-by-stage.json").read_text())
+            self.assertEqual(set(stages), {"before", "mined", "reopened"})
+            self.assertEqual(result["renderer_by_stage"], stages)
             self.assertEqual([c for c in calls if c[0] == "install"], [("install","candidate.apk")])
             self.assertTrue(any("android.intent.category.LAUNCHER" in c for c in calls))
             self.assertTrue(any(c[-2:] == ("KEYCODE_K","KEYCODE_E") for c in calls))
@@ -76,7 +87,27 @@ class Smoke(unittest.TestCase):
         report = session()
         report.update(latest_observed_backend="NO_NATIVE_DRAW",
                       canvas_terrain_only=report["native_terrain_present"])
-        self.assertEqual(self.exercise(report), "canvas-recovery")
+        self.assertEqual(self.exercise(report, labels=[
+            "EIDOLITH Vulkan terrain · Canvas composition",
+            "EIDOLITH Vulkan terrain · Canvas composition",
+            "Canvas recovery: no visible native terrain",
+        ]), "canvas-recovery")
+
+    def test_cumulative_native_intervals_cannot_certify_a_missing_or_canvas_stage(self):
+        for stage in range(3):
+            for label in ("", "Canvas recovery: no visible native terrain", "Renderer not observed"):
+                labels = ["EIDOLITH Vulkan terrain · Canvas composition"] * 3
+                labels[stage] = label
+                with self.subTest(stage=stage, label=label):
+                    self.assertEqual(self.exercise(session(), labels=labels), "inconclusive")
+
+    def test_canvas_only_without_an_endpoint(self):
+        report = session()
+        report.update(latest_observed_backend="NO_ENDPOINT", native_status_snapshot=None,
+                      canvas_terrain_only=report["native_terrain_present"],
+                      native_terrain_present=clean()["native_terrain_present"])
+        self.assertEqual(self.exercise(report, labels=[
+            "Canvas recovery: native endpoint unavailable"] * 3), "canvas-recovery")
 
     def test_guest_rejected_before_install(self):
         for bad in [dict(abi="arm64-v8a"), dict(name="existing"),

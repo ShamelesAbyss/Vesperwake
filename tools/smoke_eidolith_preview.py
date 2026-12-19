@@ -26,6 +26,15 @@ BASE = "d248550e0c346b3f7bf3ecf892647f8cbf66666c"
 IMAGE = "system-images;android-35;google_apis;x86_64"
 FILE = "eidolith-gameplay-report.json"
 DOWNLOAD = "/sdcard/Download/" + FILE
+# Exact labels from the pinned candidate. Pacing buckets alone span both Fields.
+RENDERERS = {
+    "EIDOLITH Vulkan terrain · Canvas composition": "NATIVE_TERRAIN",
+    "Canvas recovery: native endpoint unavailable": "NO_ENDPOINT",
+    "Canvas recovery: no visible native terrain": "NO_NATIVE_DRAW",
+    "Renderer unverified: current draw could not be attributed": "UNKNOWN",
+    "Renderer not observed": "NOT_OBSERVED",
+    "Test world unavailable · export report": "WORLD_UNAVAILABLE",
+}
 PICKERS = {"com.android.documentsui", "com.google.android.documentsui"}
 
 
@@ -44,7 +53,7 @@ def qualify(apk, receipt):
     return digest
 
 
-def assess(raw, before, mined, reopened):
+def assess(raw, before, mined, reopened, observations):
     fmt = verify(raw, BASE)
     report = json.loads(raw)
     events = report["events"]
@@ -57,13 +66,16 @@ def assess(raw, before, mined, reopened):
     require(min(delta) >= 0 and sum(delta) == events["MINE"] > 0 and reopened == mined,
             "mine count, stock delta or restored inventory mismatch")
     backend = fmt["latest_observed_backend"]
+    status = "inconclusive"
     if backend == "NATIVE_TERRAIN" and fmt["native_sample_intervals"]:
-        status = "native"
+        if all(observations.get(stage) == backend for stage in ("before", "mined", "reopened")):
+            status = "native"
     elif backend in ("NO_ENDPOINT", "NO_NATIVE_DRAW") and fmt["canvas_sample_intervals"]:
-        status = "canvas-recovery"
+        if observations.get("reopened") == backend:
+            status = "canvas-recovery"
     else:
         raise ValueError("inconclusive renderer evidence")
-    return dict(status=status, before=before, mined=mined, reopened=reopened,
+    return dict(status=status, renderer_by_stage=observations, before=before, mined=mined, reopened=reopened,
                 backend=backend, native_intervals=fmt["native_sample_intervals"],
                 canvas_intervals=fmt["canvas_sample_intervals"], events=events,
                 matching_write=report["last_reopened_matching_write_ordinal"])
@@ -133,14 +145,28 @@ def play(adb, apk, out, name):
         l, t, r, b = map(int, re.findall(r"\d+", until(find, label)))
         shell("input", "tap", str((l+r)//2), str((t+b)//2))
 
+    observations = {}
+
     def stock(stage, previous=None):
         def read():
-            value = inventory(nodes())
-            return value if value != previous else None
+            tree = nodes()
+            value = inventory(tree)
+            if not value or value == previous:
+                return None
+            labels = [RENDERERS[n.get("text")] for n in tree
+                      if n.get("package") == PACKAGE and n.get("text") in RENDERERS]
+            require(len(labels) <= 1, "ambiguous renderer label")
+            observations[stage] = labels[0] if labels else "UNAVAILABLE"
+            return value
+
         value = until(read, stage)
+        (out / "renderer-by-stage.json").write_text(json.dumps(observations, indent=2) + "\n")
         (out / (stage + ".png")).write_bytes(adb("exec-out", "screencap", "-p"))
         return value
 
+    # Let both the initial and reopened Field clear the five-second sampling warmup.
+    until(lambda: inventory(nodes()), "initial Field")
+    time.sleep(7)
     before = stock("before")
     shell("input", "keycombination", "-t", "180", "KEYCODE_K", "KEYCODE_E")
     mined = stock("mined", before)
@@ -157,7 +183,7 @@ def play(adb, apk, out, name):
     until(lambda: shell("test", "-s", DOWNLOAD, "&&", "echo", "ready", "||", "true") == "ready", "SAF export")
     raw = adb("exec-out", "cat", DOWNLOAD)
     (out / FILE).write_bytes(raw)
-    return assess(raw, before, mined, reopened)
+    return assess(raw, before, mined, reopened, observations)
 
 
 def run(apk, receipt, out):
@@ -202,7 +228,7 @@ def run(apk, receipt, out):
                 summary.update(source=BASE, apk_sha256=digest, avd=name, transport=transport)
                 (out / "result.json").write_text(json.dumps(summary, indent=2) + "\n")
                 print(json.dumps(summary))
-                return 0 if summary["status"] == "native" else 2
+                return {"native": 0, "canvas-recovery": 2}.get(summary["status"], 1)
             finally:
                 for child in (guest, bridge):
                     if child and child.poll() is None:
