@@ -34,6 +34,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - name: Test deterministic corruption fields and render proof
+        run: |
+          c++ -std=c++17 -Wall -Wextra -Werror -pedantic -O2 \
+            tests/eidolith_corruption_visual.cpp -o "$RUNNER_TEMP/eidolith-corruption-test"
+          "$RUNNER_TEMP/eidolith-corruption-test"
+          c++ -std=c++17 -Wall -Wextra -Werror -pedantic -O2 \
+            tools/render_eidolith_corruption_preview.cpp -o "$RUNNER_TEMP/eidolith-corruption-preview"
+          "$RUNNER_TEMP/eidolith-corruption-preview" "$RUNNER_TEMP/eidolith-corruption-preview.ppm"
       - name: Compare generated terrain across reference and software Vulkan
         run: |
           sudo apt-get update -qq
