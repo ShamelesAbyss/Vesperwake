@@ -8,3 +8,4 @@ pub mod visibility;
 pub mod render_cache;
 pub mod genesis;
 pub mod cataclysm;
+pub mod resonance;
