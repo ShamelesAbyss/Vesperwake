@@ -1,0 +1,44 @@
+name: EIDOLITH gameplay stress observation host checks
+on:
+  push:
+    branches: ['qa/eidolith-expedition-stress-observation']
+permissions:
+  contents: read
+jobs:
+  kotlin:
+    if: github.repository == 'ShamelesAbyss/Vesperwake' && github.event_name == 'push' && github.ref == 'refs/heads/qa/eidolith-expedition-stress-observation'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c
+        with:
+          gradle-version: '8.11.1'
+          cache-read-only: true
+      - name: Exercise actual Kotlin reducer and validate generated local JSON
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          init="$RUNNER_TEMP/eidolith-stress.gradle"
+          cat > "$init" <<'GRADLE'
+          gradle.projectsEvaluated {
+              def core = gradle.rootProject.project(':core')
+              core.tasks.register('checkQaStress', JavaExec) {
+                  dependsOn(core.tasks.named('testClasses'))
+                  classpath = core.sourceSets.test.runtimeClasspath
+                  mainClass.set('com.shamelessabyss.vesperwake.core.EidolithStrictStressObservationChecksKt')
+              }
+          }
+          GRADLE
+          gradle --no-daemon -Pandroid.builder.sdkDownload=false -I "$init" :core:checkQaStress | tee "$RUNNER_TEMP/stress.log"
+          grep -Fx 'EIDOLITH_STRESS_OBSERVATION_PASS boundaries match-policy proven edits local export cap' "$RUNNER_TEMP/stress.log"
+          grep '^{"schema":"eidolith-gameplay-stress-v1"' "$RUNNER_TEMP/stress.log" > "$RUNNER_TEMP/stress-fixture.json"
+          python3 -B -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["per_backend"]["VULKAN"]["p95_bucket_ceiling_ns"]==22223000 and d["per_backend"]["GLES_ANGLE"]["p95_bucket_ceiling_ns"]==50000000' "$RUNNER_TEMP/stress-fixture.json"
