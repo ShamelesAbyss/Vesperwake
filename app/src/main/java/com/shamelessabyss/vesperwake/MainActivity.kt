@@ -3175,14 +3175,20 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         }
     }
     private fun setZoom(factor:Float) {
+        if(strictSceneSource!=null)return // Strict QA deliberately uses one fixed logical pitch.
         if(factor!=zoom) newBuildAim()
         zoom=factor; refreshArea(width,height)
     }
     private fun refreshArea(w:Int,h:Int) {
         if(w<=0 || h<=0) return
-        val base=max(20f*scale,max(w/70f,h/50f))
-        val unit=max(base*zoom,max(w/74f,h/58f))
-        val next=Area(ceil(w/unit).toInt()+4,ceil(h/unit).toInt()+4,unit)
+        val next=if(strictSceneSource!=null) {
+            val fit=EidolithQaViewport.fit(w,h) ?: return
+            Area(EidolithQaViewport.RASTER_COLS,EidolithQaViewport.RASTER_ROWS,fit.pixelsPerTile)
+        } else {
+            val base=max(20f*scale,max(w/70f,h/50f))
+            val unit=max(base*zoom,max(w/74f,h/58f))
+            Area(ceil(w/unit).toInt()+4,ceil(h/unit).toInt()+4,unit)
+        }
         if(next!=area) {
             invalidateFoldDraw()
             eidolithFieldChunks?.revoke()

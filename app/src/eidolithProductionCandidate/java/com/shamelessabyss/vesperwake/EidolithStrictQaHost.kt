@@ -14,6 +14,7 @@ import android.widget.FrameLayout
 import android.widget.TextView
 import android.widget.Toast
 import com.shamelessabyss.vesperwake.core.EidolithLiveSceneSource
+import com.shamelessabyss.vesperwake.core.EidolithQaViewport
 import com.shamelessabyss.vesperwake.core.EidolithStrictPresentation
 import com.shamelessabyss.vesperwake.core.EidolithStrictPresentation.Backend
 import com.shamelessabyss.vesperwake.core.EidolithStrictPresentation.State
@@ -54,8 +55,8 @@ internal class EidolithStrictQaHost(private val activity:Activity,private val fo
         put("route_attempt",reportRoute?.name ?: JSONObject.NULL)
         put("phase",gate.state.name)
         put("surface_generation",gate.generation)
-        put("logical_width",192)
-        put("logical_height",128)
+        put("logical_width",EidolithQaViewport.WIDTH)
+        put("logical_height",EidolithQaViewport.HEIGHT)
         put("verified_consumer_matches_this_session",verifiedCount)
         put("current_viewport_observed",observedViewport!=null)
         put("oldest_failure",oldestFailure ?: JSONObject.NULL)
@@ -85,7 +86,8 @@ internal class EidolithStrictQaHost(private val activity:Activity,private val fo
                 if(presenter==null&&(gate.state==State.IDLE||gate.state==State.REBIND||gate.state==State.ANGLE_ALLOWED))startRoute()
                 val p=presenter
                 if(p!=null&&gate.backend!=null&&gate.state in listOf(State.STARTING,State.OBSERVED,State.QUEUED_UNOBSERVED)) {
-                    val q=request ?: EidolithLiveSceneSource.Request(gate.generation,1L,v,1L,192,128,8)
+                    val q=request ?: EidolithLiveSceneSource.Request(gate.generation,1L,v,1L,
+                        EidolithQaViewport.WIDTH,EidolithQaViewport.HEIGHT,EidolithQaViewport.TILE_PITCH)
                         .also {request=it;source.bind(it)}
                     source.take(q)?.let { current ->
                         val old=prior
@@ -133,14 +135,13 @@ internal class EidolithStrictQaHost(private val activity:Activity,private val fo
         texture=null;presenter=null
     }
     private fun startRoute() {
-        if(surfaceLayer.width<1||surfaceLayer.height<1||gate.generation==Long.MAX_VALUE)return
+        val fit=EidolithQaViewport.fit(surfaceLayer.width,surfaceLayer.height) ?: return
+        if(gate.generation==Long.MAX_VALUE)return
         val angled=gate.state==State.ANGLE_ALLOWED||lastResizeRoute==Backend.GLES_ANGLE&&gate.state==State.REBIND
         val route=if(angled)Backend.GLES_ANGLE else Backend.VULKAN
         val gen=gate.generation+1
         val skip=force&&route==Backend.VULKAN
         val target=TextureView(activity).apply { isOpaque=true }
-        val fit=minOf(surfaceLayer.width/192f,surfaceLayer.height/128f)
-        val w=(192*fit).toInt().coerceAtLeast(1);val h=(128*fit).toInt().coerceAtLeast(1)
         val engine=EidolithStrictQaBackend(route,activity.assets,!skip,angled)
         val p=EidolithStrictQaSurface(target,ui,worker,gate,gen,engine,{ g,state,stop,fault,observedSerial ->
             if(g==gate.generation) {
@@ -179,7 +180,7 @@ internal class EidolithStrictQaHost(private val activity:Activity,private val fo
             }
         },engine::sample)
         texture=target;presenter=p
-        surfaceLayer.addView(target,FrameLayout.LayoutParams(w,h,Gravity.CENTER))
+        surfaceLayer.addView(target,FrameLayout.LayoutParams(fit.width,fit.height,Gravity.CENTER))
         if(!p.attach()&&gate.state!=State.ANGLE_ALLOWED) {
             surfaceLayer.removeView(target);texture=null;presenter=null
         }
