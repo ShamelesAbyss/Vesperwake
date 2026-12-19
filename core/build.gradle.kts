@@ -281,3 +281,10 @@ tasks.register<JavaExec>("checkV002EidolithSaveCompatibility") {
     mainClass.set("com.shamelessabyss.vesperwake.core.V002EidolithSaveCompatibilityChecksKt")
 }
 tasks.check { dependsOn("checkV002EidolithSaveCompatibility") }
+
+tasks.register<JavaExec>("checkEidolithGameplayBackend") {
+    dependsOn(tasks.testClasses)
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass.set("com.shamelessabyss.vesperwake.core.EidolithGameplayBackendChecksKt")
+}
+tasks.check { dependsOn("checkEidolithGameplayBackend") }

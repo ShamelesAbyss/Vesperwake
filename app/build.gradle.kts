@@ -9,6 +9,9 @@ val ahbWitness = providers.gradleProperty("vesperEidolithAhbWitness").map(String
 val fieldTerrain = providers.gradleProperty("vesperEidolithFieldTerrain").map(String::toBoolean).orElse(false).get()
 val fieldExport = providers.gradleProperty("vesperEidolithFieldExport").map(String::toBoolean).orElse(false).get()
 val productionCandidate = providers.gradleProperty("vesperEidolithProductionCandidate").map(String::toBoolean).orElse(false).get()
+val preferAngle = providers.gradleProperty("vesperEidolithPreferAngle").map(String::toBoolean).orElse(false).get()
+require(!preferAngle || productionCandidate) { "ANGLE test driver preference is restricted to the side-by-side preview" }
+
 val candidateAbi = if (productionCandidate)
     providers.gradleProperty("vesperEidolithCandidateAbi").orElse("arm64-v8a").get() else ""
 require(!productionCandidate || candidateAbi in setOf("arm64-v8a", "x86_64")) { "Unsupported EIDOLITH candidate ABI" }
@@ -44,6 +47,8 @@ android {
     androidResources { noCompress += "mp4" }
     sourceSets.getByName("main").java.srcDir(if (productionCandidate)
         "src/eidolithProductionCandidate/java" else "src/eidolithStock/java")
+    if (preferAngle)
+        sourceSets.getByName("debug").manifest.srcFile("src/eidolithPreferAngle/AndroidManifest.xml")
     if (productionCandidate || strataLab)
         sourceSets.getByName("debug").java.srcDir("src/eidolithFieldWorker/java")
     if (enableWsi) {
