@@ -1333,7 +1333,7 @@ class MainActivity : Activity(), MenuSaveOwner {
         layout.addView(field, FrameLayout.LayoutParams(-1,-1))
         layout.addView(bar, FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM))
         layout.addView(rail, FrameLayout.LayoutParams(-2,-2,Gravity.TOP or Gravity.RIGHT))
-        if(EidolithCandidateProvider.active(packageName)) {
+        if(EidolithCandidateProvider.active(packageName) && !BuildConfig.EIDOLITH_STRICT_DUAL_QA) {
             foldDiagnosticExport=EidolithReportExport(this) { text ->
                 Toast.makeText(this,text,Toast.LENGTH_SHORT).show()
             }

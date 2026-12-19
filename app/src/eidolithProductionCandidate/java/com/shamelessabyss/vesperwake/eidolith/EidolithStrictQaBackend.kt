@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.shamelessabyss.vesperwake.eidolith
 import android.content.res.AssetManager
+import android.os.SystemClock
+import com.shamelessabyss.vesperwake.BuildConfig
 import android.view.Surface
 import android.view.TextureView
 import com.shamelessabyss.vesperwake.EidolithTerrainTileBank
@@ -98,8 +100,18 @@ internal class EidolithStrictQaBackend(
         if(uncertain)return false
         if(!open)return true
         if(route==Backend.GLES_ANGLE)return EidolithAngleNative.close(generation)==EidolithAngleNative.Close.RETIRED
-        // bd488da8 does not prove present retirement. Do not call that teardown after submission.
-        return linked&&!submitted&&EidolithVulkanSceneSession.nativeClose(generation)==1
+        if(!linked || (submitted && !BuildConfig.EIDOLITH_STRICT_DUAL_QA)) return false
+        // Only the exact strict variant links the native present-fence owner, which
+        // certifies retirement. Poll only on the dedicated native worker; failure
+        // or ambiguity retains the old surface, never authorizes another route.
+        val deadline=SystemClock.uptimeMillis()+240L
+        do {
+            val result=EidolithVulkanSceneSession.nativeClose(generation)
+            if(result==1)return true
+            if(!submitted||result!=-1)return false
+            SystemClock.sleep(12L)
+        } while(SystemClock.uptimeMillis()<deadline)
+        return false
     }
     private fun rgbaArgb(v:ByteArray):IntArray=IntArray(v.size/4) { i ->
         val n=i*4

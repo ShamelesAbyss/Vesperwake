@@ -11,7 +11,7 @@ import java.util.concurrent.atomic.AtomicInteger
 
 /** Ordinary menu and private package data; no diagnostic launcher or global fixture factory. */
 internal object EidolithCandidateProvider {
-    fun strictQaAvailable(packageName:String)=active(packageName)&&Build.VERSION.SDK_INT>=29
+    fun strictQaAvailable(packageName:String)=BuildConfig.EIDOLITH_STRICT_DUAL_QA && active(packageName) && Build.VERSION.SDK_INT>=29
     fun strictOwner(activity:Activity,mode:String?):EidolithStrictOwnerHandle? =
         if(strictQaAvailable(activity.packageName) && (mode=="direct" || mode=="force_angle"))
             EidolithStrictQaHost(activity,mode=="force_angle") else null
@@ -48,7 +48,7 @@ internal object EidolithCandidateProvider {
     private val processBudget=AtomicInteger(48)
     fun active(packageName:String)=BuildConfig.DEBUG && packageName==PACKAGE
     fun admits(debug:Boolean,packageName:String,sdk:Int,slot:WorldSlot):Boolean =
-        debug && packageName==PACKAGE && sdk>=29 && slot!=WorldSlot.LEGACY
+        !BuildConfig.EIDOLITH_STRICT_DUAL_QA && debug && packageName==PACKAGE && sdk>=29 && slot!=WorldSlot.LEGACY
 
     fun openOwnerEditObserver(context:Context,slot:WorldSlot,ordinal:Long,
                               transient:EidolithTransientOwnerField):EidolithOwnerEditObserver? {
