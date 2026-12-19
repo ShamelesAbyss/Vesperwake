@@ -43,3 +43,9 @@ At this audit there were 54 open PRs. The 17 in the first row were verified agai
 ## Working lanes
 
 Astra’s approved menu/visual work goes through the isolated intake review; Manus’s repeatable replay/cache/legacy-save tests remain separate from device claims. Gemini’s existing contributions, if any, enter the same pinned PR review before adoption. Pause expansion while consolidation is underway. Shared Kotlin/FFI/Vulkan ownership, integration, production signing and publication remain on the release side.
+
+## Staging checkpoint
+
+- Integration carries the exact Replay Lab; the independent 12-frame, 490-plan CPU replay with four soak rounds passed alongside 29 combined Rust tests, strict Clippy and C++ ABI checks. Cache APIs remain library-only.
+- Visible non-AIR terrain attribution and worker lease changes passed 10,000 host viewport comparisons, worker tests and Kotlin API type-checks. Mining, held gear and wick reed changes passed focused host checks and API type-checks. The merged title/pause and reed `MainActivity` source also typechecked.
+- The latest candidate layout, release and debug artifacts have not passed Android runtime together. Legacy automated PR workflows can provision SDKs; do not start a draft that invokes them without explicitly reviewing the license and runner scope. Qualification uses separate non-publishing branches/jobs without new SDK agreements or signing permissions.

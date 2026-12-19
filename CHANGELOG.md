@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased | EIDOLITH Convergence
+
+- Consolidated a deterministic Rust/C++ Replay Lab, material-based cache helpers, frame/batch reuse, and stricter native diagnostics into the integration branch.
+- Staged the Moonrise title, opt-in cinematic Fill, responsive Pause and verified-save callback alongside mining effects, Surveyor held-gear motion, and Lanternfen reeds. Fit stays the default.
+- Preserved the v0.0.2 cinematic master, controls, audio, owner-save format, and signed baseline. Native Android gameplay, physical Fold, and upgrade qualification are pending.
+
 ### Survey trailmarks (development)
 
 - Mark safe footing, see the mark as a field flag, and remove it through Survey. The nearest reachable mark gets a flat walking hint within 16 tiles. Eight marks are kept per Field session; they are not part of world saves. A blocked, missing, or too-distant path never produces a direction.
