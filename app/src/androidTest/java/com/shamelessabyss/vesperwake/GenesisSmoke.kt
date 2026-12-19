@@ -1441,13 +1441,16 @@ class GenesisSmoke : Instrumentation() {
         check(decoded(slot.basename)?.world?.seed==8L && prefs.edit().putString("active",slot.name).commit())
         checkpoint("bell-fixture-earned-lamp-on-real-terrain")
     }
-    private fun pointTap(point:PointF) {
+    private fun pointTap(point:PointF,observe:((Int,Boolean,Long)->Unit)?=null) {
         val now=SystemClock.uptimeMillis()
         for(action in listOf(MotionEvent.ACTION_DOWN,MotionEvent.ACTION_UP)) {
             val event=MotionEvent.obtain(now,SystemClock.uptimeMillis(),action,point.x,point.y,0)
             event.source=InputDevice.SOURCE_TOUCHSCREEN
-            try { check(uiAutomation.injectInputEvent(event,true)) { "Guard tap could not be dispatched" } }
-            finally { event.recycle() }
+            try {
+                observe?.invoke(action,false,SystemClock.uptimeMillis())
+                check(uiAutomation.injectInputEvent(event,true)) { "Guard tap could not be dispatched" }
+                observe?.invoke(action,true,SystemClock.uptimeMillis())
+            } finally { event.recycle() }
         }
     }
     private fun seedWispWorld():com.shamelessabyss.vesperwake.core.WorldSlot {
@@ -1593,8 +1596,10 @@ class GenesisSmoke : Instrumentation() {
         launch(); button("Jump")
         val field=descriptiveView("Vesperwake world")
         val d=java.util.concurrent.atomic.AtomicReference<DrawnBell>()
-        runOnMainSync { field.setTag(R.id.vesper_bell_proof,d) }
+        val clock=java.util.concurrent.atomic.AtomicReference<MenuClockObservation>()
+        MenuClockProbe.attach(clock)
         try {
+            runOnMainSync { field.setTag(R.id.vesper_bell_proof,d) }
             waitForStableDock()
             touch("Craft"); target("Fieldwork"); dialogAction("The Bell Below:")
             val guard=button("Guard"); val use=button("Use")
@@ -1624,8 +1629,17 @@ class GenesisSmoke : Instrumentation() {
                     when(trial.state) {
                         com.shamelessabyss.vesperwake.core.BellState.TELLS ->
                             if(trial.guardWindow && trial.remaining>=3 && pressed.add(trial.resonance)) {
-                                pointTap(guard)
-                                checkpoint("bell-native-guard-${trial.resonance}-remaining-${trial.remaining}-drawtick-${drawn.tick}")
+                                val uptime=LongArray(4){-1L}
+                                val publishedWorkerTick=LongArray(4){-1L}
+                                pointTap(guard) { action,after,whenMs ->
+                                    val i=(if(action==MotionEvent.ACTION_DOWN)0 else 2)+(if(after)1 else 0)
+                                    publishedWorkerTick[i]=clock.get()?.tick ?: -1L
+                                    uptime[i]=whenMs
+                                }
+                                checkpoint("bell-native-guard-${trial.resonance}-remaining-${trial.remaining}-drawtick-${drawn.tick}"+
+                                    "-deadline-${drawn.tick+trial.remaining}"+
+                                    "-worker-published-down-up-${publishedWorkerTick.joinToString(",")}"+
+                                    "-uptime-ms-down-up-${uptime.joinToString(",")}")
                             }
                         com.shamelessabyss.vesperwake.core.BellState.STAGGERED -> reflected.add(trial.resonance)
                         com.shamelessabyss.vesperwake.core.BellState.QUIET -> {
@@ -1640,7 +1654,10 @@ class GenesisSmoke : Instrumentation() {
                 SystemClock.sleep(4)
             }
             error("No rendered Bell victory; drawn=${d.get()}, pressed=$pressed, reflected=$reflected")
-        } finally { runOnMainSync { field.setTag(R.id.vesper_bell_proof,null) } }
+        } finally {
+            MenuClockProbe.detach(clock)
+            runOnMainSync { field.setTag(R.id.vesper_bell_proof,null) }
+        }
     }
     private fun verifyModalClock() {
         val proof=java.util.concurrent.atomic.AtomicReference<MenuClockObservation>()
