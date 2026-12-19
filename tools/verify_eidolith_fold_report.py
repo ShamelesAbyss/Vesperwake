@@ -39,6 +39,36 @@ def pairs(items):
         result[k] = v
     return result
 
+MS = 1_000_000
+
+def duration_range(n, t, maximum, over, ranks):
+    """Bound the sum of sorted integer ns intervals without expanding the histogram."""
+    if not n:
+        return 0, 0
+    # Each percentile constrains all earlier values from above and all later
+    # values from below. Split immediately before and after each pinned rank.
+    ranks = [*ranks, (n, maximum, maximum)]
+    ordinary = n - over
+    cuts = {0, ordinary, n}
+    for rank, _, _ in ranks:
+        cuts.update((rank-1, rank))
+    lower = upper = start = 0
+    for end in sorted(cuts - {0}):
+        lo, hi = (1, 250*MS) if end <= ordinary else (250*MS+1, maximum)
+        for rank, first, last in ranks:
+            if rank <= end:
+                lo = max(lo, first)
+            if rank > start:
+                hi = min(hi, last)
+        need(lo <= hi, "incompatible percentile ranks")
+        lower += lo * (end-start)
+        upper += hi * (end-start)
+        start = end
+    lower = max(lower, t*MS)
+    upper = min(upper, (t+1)*MS-1)
+    need(lower <= upper, "incompatible histogram duration")
+    return lower, upper
+
 def bucket(b):
     need(record(b, BUCKET), "draw bucket keys")
     n,t,longest,over,m = [b[k] for k in ("app_draw_intervals","observed_ms","longest_uninterrupted_ms",
@@ -50,6 +80,7 @@ def bucket(b):
         need((t+1)*1_000_000>m+n-1 and t*1_000_000<=m*n, "interval volume")
     else:
         need(t==longest==0, "unobserved bucket must have zero time")
+    ranks=[]
     previous=0
     for p in (50,95,99):
         q=b[f"p{p}_ms_ceiling"]
@@ -58,7 +89,8 @@ def bucket(b):
         if available:
             need(whole(q,max(1,previous),min(250,(m+999_999)//1_000_000)), "percentile order")
             previous=q
-    return n,t
+            ranks.append(((n*p+99)//100, (q-1)*MS+1, q*MS))
+    return n, duration_range(n, t, m, over, ranks)
 
 def verify(data, source):
     need(type(data) is bytes and 0<len(data)<=CAP, "report size")
@@ -94,7 +126,15 @@ def verify(data, source):
              and whole(health["last_native_status_code"],-(1 << 31),(1 << 31)-1), "native status snapshot")
     n1,t1=bucket(r["native_terrain_present"])
     n2,t2=bucket(r["canvas_terrain_only"])
-    need(n1+n2<=216000 and t1+t2<=901000,"combined totals")
+    lower, upper = t1[0]+t2[0], t1[1]+t2[1]
+    # Recording stops on the crossing interval, which lasts at most one second.
+    largest = max(r[key]["max_interval_ns"] or 0
+                  for key in ("native_terrain_present", "canvas_terrain_only"))
+    need(n1+n2<=216000 and lower-largest<900000*MS, "combined totals")
+    if r["sampling_cap_reached"]:
+        need(n1+n2==216000 or upper>=900000*MS, "unreachable sampling cap")
+    else:
+        need(n1+n2<216000 and lower<900000*MS, "missing sampling cap")
     return {"scope":"report-format-only","source_revision":source,"latest_observed_backend":backend,
             "native_sample_intervals":n1,"canvas_sample_intervals":n2,"run_or_release_certified":False}
 
