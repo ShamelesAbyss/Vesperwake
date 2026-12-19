@@ -1,7 +1,7 @@
-name: Bell runtime evidence recovery
+name: Bell real split-input qualification
 on:
   push:
-    branches: [qa/eidolith-bell-timing-recovery]
+    branches: [qa/eidolith-bell-split-input-review]
 permissions:
   contents: read
 concurrency:
