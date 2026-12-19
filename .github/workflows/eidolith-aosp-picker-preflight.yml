@@ -1,0 +1,21 @@
+name: EIDOLITH disposable AOSP picker preflight
+on:
+  push:
+    branches: [engine/eidolith-aosp-picker-preflight]
+permissions:
+  contents: read
+concurrency:
+  group: eidolith-aosp-picker-preflight
+  cancel-in-progress: true
+jobs:
+  boot-and-resolve:
+    if: github.repository == 'ShamelesAbyss/Vesperwake' && github.ref == 'refs/heads/engine/eidolith-aosp-picker-preflight'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Check software-rendered Android and stock document routing
+        run: bash tools/eidolith_aosp_picker_preflight.sh
