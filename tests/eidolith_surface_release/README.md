@@ -19,3 +19,9 @@ The host test entry point is
 `com.shamelessabyss.vesperwake.eidolith.EidolithReleaseFenceLedgerHostKt`.
 Compile with the repo Kotlin toolchain. The ledger and host alone need no Android
 SDK; compiling the experimental adapter also needs public Android API stubs.
+
+The Android allocator is a separate control, not a source of Vulkan exports.
+A separate API 34+ adoption path validates both distinct public buffer backing
+IDs, exact RGBA8888 extent/format/usage, and a current trusted recorder receipt
+before taking ownership of either handle. Failed checks leave both original
+handles with the caller. No device has run this path yet.

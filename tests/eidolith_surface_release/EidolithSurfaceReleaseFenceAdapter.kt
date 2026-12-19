@@ -25,12 +25,14 @@ import com.shamelessabyss.vesperwake.eidolith.EidolithReleaseFenceLedger.Failure
 internal class EidolithSurfaceReleaseFenceAdapter private constructor(
     private val worker: Handler,
     private val control: SurfaceControl,
+    val origin: Origin,
     buffers: List<HardwareBuffer>,
     generation: Long,
     timeoutMs: Long,
     private val onQuarantine: (Failure) -> Unit,
     private val onClosed: () -> Unit,
 ) {
+    enum class Origin { ANDROID_ALLOCATOR_CONTROL, TRUSTED_VULKAN_RECORDER }
     class Write internal constructor(internal val lease: EidolithReleaseFenceLedger.Lease, val buffer: HardwareBuffer)
     private val owned = buffers.toList()
     private val ledger = EidolithReleaseFenceLedger(generation, timeoutMs, SystemClock::elapsedRealtime)
@@ -166,6 +168,7 @@ internal class EidolithSurfaceReleaseFenceAdapter private constructor(
         // Keeps an ambiguous control/buffer pair alive even if the diagnostic owner detaches.
         @Volatile private var retained: EidolithSurfaceReleaseFenceAdapter? = null
 
+        /** A pure Android-allocation control, not compatible with Vulkan-export-only recorders. */
         fun open(
             worker: Handler, control: SurfaceControl, generation: Long,
             width: Int, height: Int, timeoutMs: Long = 500,
@@ -174,8 +177,7 @@ internal class EidolithSurfaceReleaseFenceAdapter private constructor(
             checkWorker(worker)
             if (Build.VERSION.SDK_INT < 33 || generation <= 0 || !control.isValid ||
                 width !in 1..192 || height !in 1..128 || timeoutMs !in 20L..2000L) return null
-            val usage = HardwareBuffer.USAGE_GPU_SAMPLED_IMAGE or HardwareBuffer.USAGE_COMPOSER_OVERLAY or
-                HardwareBuffer.USAGE_GPU_COLOR_OUTPUT
+            val usage = requiredUsage
             if (!exclusive.compareAndSet(false, true)) return null
             val buffers = ArrayList<HardwareBuffer>(2)
             try {
@@ -184,12 +186,61 @@ internal class EidolithSurfaceReleaseFenceAdapter private constructor(
                     return null
                 }
                 repeat(2) { buffers += HardwareBuffer.create(width, height, HardwareBuffer.RGBA_8888, 1, usage) }
-                return EidolithSurfaceReleaseFenceAdapter(worker, control, buffers, generation, timeoutMs,
+                return EidolithSurfaceReleaseFenceAdapter(worker, control, Origin.ANDROID_ALLOCATOR_CONTROL,
+                    buffers, generation, timeoutMs,
                     onQuarantine, onClosed).also { retained = it }
             } catch (_: RuntimeException) {
                 buffers.forEach(HardwareBuffer::close)
                 exclusive.set(false)
                 return null
+            }
+        }
+
+        private val requiredUsage get() = HardwareBuffer.USAGE_GPU_SAMPLED_IMAGE or
+            HardwareBuffer.USAGE_GPU_COLOR_OUTPUT or HardwareBuffer.USAGE_COMPOSER_OVERLAY
+
+        /**
+         * Call only from the trusted native recorder bridge after it exported both distinct Vulkan
+         * allocations and bound their system-wide IDs to one generation in its in-process receipt.
+         * IDs are unsigned bits carried through Java long. Not external authentication: successful
+         * descriptor checks do not establish Vulkan origin by themselves. Supply a trusted
+         * same-worker verifier that confirms the active recorder's two owned IDs and generation.
+         * The verifier must only inspect the recorder offer, not close/move either handle.
+         *
+         * On failure, the child SurfaceControl and both original Java handles remain caller-owned.
+         * On success, only those Java handles/control transfer. Any Vulkan images, memory and
+         * producer native refs continue to be managed by the recorder's own lifetime protocol.
+         */
+        @TargetApi(34)
+        fun adoptFromTrustedVulkanRecorder(
+            worker: Handler, control: SurfaceControl, generation: Long, width: Int, height: Int,
+            exported: EidolithOwnedExportPair<HardwareBuffer>,
+            verifyActiveRecorderReceipt: (EidolithVulkanExportPolicy.Receipt) -> Boolean,
+            timeoutMs: Long = 500, onQuarantine: (Failure) -> Unit, onClosed: () -> Unit,
+        ): EidolithSurfaceReleaseFenceAdapter? {
+            checkWorker(worker)
+            if (Build.VERSION.SDK_INT < 34 || generation <= 0 || !control.isValid ||
+                width !in 1..192 || height !in 1..128 || timeoutMs !in 20L..2000L) return null
+            return exported.transferWhenAccepted { first, second ->
+                fun describe(buffer: HardwareBuffer) = if (buffer.isClosed) null else
+                    EidolithVulkanExportPolicy.Description(buffer.id, buffer.width, buffer.height,
+                        buffer.format, buffer.layers, buffer.usage, closed = false)
+                val compatible = try {
+                    val a = describe(first) ?: return@transferWhenAccepted null
+                    val b = describe(second) ?: return@transferWhenAccepted null
+                    EidolithVulkanExportPolicy.authorize(exported.receipt, generation, a, b, width, height,
+                        HardwareBuffer.RGBA_8888, requiredUsage, verifyActiveRecorderReceipt)
+                } catch (_: RuntimeException) { false }
+                if (!compatible || !exclusive.compareAndSet(false, true)) return@transferWhenAccepted null
+                try {
+                    EidolithSurfaceReleaseFenceAdapter(worker, control, Origin.TRUSTED_VULKAN_RECORDER,
+                        listOf(first, second), generation, timeoutMs, onQuarantine, onClosed)
+                        .also { retained = it }
+                } catch (_: RuntimeException) {
+                    // Nothing was published to the control; caller still owns both original refs.
+                    exclusive.set(false)
+                    null
+                }
             }
         }
 
