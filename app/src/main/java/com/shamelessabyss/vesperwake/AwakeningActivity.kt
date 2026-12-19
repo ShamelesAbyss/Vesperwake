@@ -166,7 +166,6 @@ class AwakeningActivity : Activity() {
         intro = null
         expeditions?.close()
         if (!entering) SpriteAtlasWarmup.discardUnclaimed()
-        preferences?.dismiss()
         super.onDestroy()
     }
 
@@ -333,7 +332,15 @@ class AwakeningActivity : Activity() {
             .setTitle("Settings").setView(ScrollView(this).apply { addView(body) })
             .setNegativeButton("Done", null).create()
         preferences = sheet
-        sheet.setOnDismissListener { if (preferences === sheet) preferences = null }
+        val cleanup = object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) = Unit
+            override fun onViewDetachedFromWindow(v: View) { sheet.dismiss() }
+        }
+        root.addOnAttachStateChangeListener(cleanup)
+        sheet.setOnDismissListener {
+            root.removeOnAttachStateChangeListener(cleanup)
+            if (preferences === sheet) preferences = null
+        }
         sheet.show()
         FieldworkSkin.decorateShown(sheet)
     }
