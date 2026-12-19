@@ -7,7 +7,8 @@ import kotlin.math.roundToInt
  * Bounded WorldLane-to-presenter transport. No Canvas, Surface, mutable world,
  * backend choice, or gameplay-readiness claims. One WorldLane writes snapshots.
  */
-class EidolithLiveSceneSource(val companionRequired:Boolean=false) {
+class EidolithLiveSceneSource(val companionRequired:Boolean=false,
+                              private val onReady:(()->Unit)?=null) {
     class Request(val surface:Long,val world:Long,val viewport:Long,val art:Long,
                   val width:Int,val height:Int,val pitch:Int)
     data class Offered(val key:EidolithSceneTuple.Key,val packet:ByteArray,
@@ -76,7 +77,8 @@ class EidolithLiveSceneSource(val companionRequired:Boolean=false) {
     @Synchronized private fun clearPending(q:Request) {
         if(request===q)latest=null
     }
-    @Synchronized private fun replace(q:Request,frame:Offered) {
-        if(request===q)latest=frame
+    private fun replace(q:Request,frame:Offered) {
+        val accepted=synchronized(this) { if(request!==q) false else { latest=frame;true } }
+        if(accepted)onReady?.invoke()
     }
 }
