@@ -76,5 +76,28 @@ fun checkCaveLightRasterParity() {
     compareWindow(g,viewLeft,viewTop,64,40) // resize forces a full fill
     val replacement=Sandbox.decode(g.encode())
     compareWindow(replacement,viewLeft,viewTop,64,40) // world identity forces a full fill
+    val halo=CaveLight.LUMEN
+    for(left in listOf(Int.MIN_VALUE+halo,Int.MAX_VALUE-1-halo)) {
+        val extreme=bounded.sample(g,left,0,1,1)
+        check(extreme.visibleCells().single()==Tile.BEDROCK.ordinal)
+        check(extreme.tileAtOrElse(left-halo,0){_,_->error("halo omitted")}==Tile.BEDROCK)
+    }
+    check(runCatching { bounded.sample(g,Int.MIN_VALUE+halo-1,0,1,1) }.exceptionOrNull() is IllegalArgumentException)
+    check(runCatching { bounded.sample(g,Int.MAX_VALUE-halo,0,1,1) }.exceptionOrNull() is IllegalArgumentException)
+    val hiddenOre=checkNotNull((-96..-1).firstNotNullOfOrNull { x ->
+        (g.groundDatum(x)+3..120).firstOrNull { y ->
+            g.tile(x,y)==Tile.LUMEN && !g.isPlacedLumen(x,y) &&
+             g.tile(x-1,y)!=Tile.AIR && g.tile(x+1,y)!=Tile.AIR &&
+             g.tile(x,y-1)!=Tile.AIR && g.tile(x,y+1)!=Tile.AIR
+        }?.let { x to it }
+    })
+    val (hx,hy)=hiddenOre
+    val left=hx+halo
+    val pad=bounded.sample(g,left,hy,4,3)
+    check(pad.tileAtOrElse(hx,hy){_,_->error("negative-X halo edge omitted")}==Tile.LUMEN)
+    val edgeDirect=CaveLight.sample(g,left,hy,4,3,true)
+    val edgeCached=CaveLight.sampleRaster(g,left,hy,4,3,pad,true)
+    check(OreVisibility.appearance(g,edgeCached,hx,hy)==OreVisibility.HIDDEN)
+    for(y in hy until hy+3)for(x in left until left+4)check(edgeDirect.at(x,y)==edgeCached.at(x,y))
     println("Cave light raster parity: 12,708 direct cells, padded-window parity through chunk pans, single-edit patch, stale rejection, resize/replacement and missing-history fallback")
 }
