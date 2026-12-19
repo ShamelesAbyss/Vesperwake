@@ -96,9 +96,13 @@ internal class EidolithFoldStore private constructor(private val root:Path) {
         // Serialize the read/check/write sequence within this app process.
         private val slotLock=Any()
         const val APPLICATION_ID="com.shamelessabyss.vesperwake.preview.eidolithcandidate"
+        private const val EXPEDITION_APPLICATION_ID="com.shamelessabyss.vesperwake.preview.eidolithexpedition"
         const val SEED=8L
         const val NAMESPACE="eidolith-fold-test-v1"
-        fun isCandidate(debug:Boolean,packageName:String)=debug && packageName==APPLICATION_ID
+        fun isExpeditionCandidate(debug:Boolean,packageName:String)=
+            debug && BuildConfig.EIDOLITH_EXPEDITION_QA && packageName==EXPEDITION_APPLICATION_ID
+        fun isCandidate(debug:Boolean,packageName:String)=
+            (debug && packageName==APPLICATION_ID) || isExpeditionCandidate(debug,packageName)
         fun privateRoot(appFiles:Path):Path=appFiles.toAbsolutePath().normalize().resolve(NAMESPACE)
         fun admit(debug:Boolean, packageName:String, slot:WorldSlot, appFiles:Path):EidolithFoldStore? {
             if(!isCandidate(debug,packageName) || slot!=WorldSlot.TWO) return null
