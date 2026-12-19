@@ -21,10 +21,14 @@ internal class EidolithFoldStore private constructor(private val root:Path) {
     private val base=root.resolve(WorldSlot.TWO.basename)
     private var ordinal=0L
     private var digest:ByteArray?=null
+    // Opening a committed world establishes a baseline, never a verified write receipt.
+    private var openedDigest:ByteArray?=null
     private var writer:Scope?=null
     private var allowed=false
 
-    fun openNew():Open {
+    fun openNew():Open = synchronized(slotLock) { openLocked() }
+
+    private fun openLocked():Open {
         // Mint a new write capability. Older Fields cannot replay a token to reopen.
         val scope=Scope()
         writer=scope
@@ -37,26 +41,36 @@ internal class EidolithFoldStore private constructor(private val root:Path) {
             val result=directory.createWithReceipt(WorldSlot.TWO,SEED.toString()).opening
             if(result.state!=SlotState.READY || result.seed!=SEED) return Open(null,Receipt(State.REFUSED))
             val world=result.world ?: return Open(null,Receipt(State.REFUSED))
+            openedDigest=hash(world.encode())
             allowed=true
             return Open(world,Receipt(State.CREATED),scope)
         }
         if(before.state!=SlotState.READY || before.seed!=SEED) return Open(null,Receipt(State.REFUSED))
         val world=before.world ?: return Open(null,Receipt(State.REFUSED))
+        val current=hash(world.encode())
         val last=digest
-        if(last!=null && !MessageDigest.isEqual(last,hash(world.encode()))) {
+        if(last!=null && !MessageDigest.isEqual(last,current)) {
             return Open(null,Receipt(State.REFUSED))
         }
+        openedDigest=current
         allowed=true
         return Open(world,if(last==null) Receipt(State.REOPEN_COMMITTED) else Receipt(State.REOPEN_MATCHED_LAST_WRITE,ordinal),scope)
     }
 
-    fun save(scope:Scope, world:Sandbox, write:(Path,ByteArray)->Unit):Receipt {
+    fun save(scope:Scope, world:Sandbox, write:(Path,ByteArray)->Unit):Receipt =
+        synchronized(slotLock) { saveLocked(scope,world,write) }
+
+    private fun saveLocked(scope:Scope, world:Sandbox, write:(Path,ByteArray)->Unit):Receipt {
         if(!allowed || writer!==scope || world.seed!=SEED || ordinal==Long.MAX_VALUE || !safe()) return Receipt(State.REFUSED)
         // Check the same SlotDirectory view, never trample interrupted/backup saves.
         val now=directory.open(WorldSlot.TWO)
         if(now.state!=SlotState.READY || now.seed!=SEED) return Receipt(State.REFUSED)
         val expected=digest
-        if(expected!=null && now.world?.let { MessageDigest.isEqual(expected,hash(it.encode())) }!=true) return Receipt(State.REFUSED)
+        val baseline=expected ?: openedDigest ?: return Receipt(State.REFUSED)
+        if(now.world?.let { MessageDigest.isEqual(baseline,hash(it.encode())) }!=true) {
+            allowed=false
+            return Receipt(State.REFUSED)
+        }
         return try {
             val bytes=world.encode()
             if(expected!=null && MessageDigest.isEqual(expected,hash(bytes))) {
@@ -78,6 +92,9 @@ internal class EidolithFoldStore private constructor(private val root:Path) {
         }
 
     companion object {
+        // Two Activity instances can have separate WorldLanes for the single preview slot.
+        // Serialize the read/check/write sequence within this app process.
+        private val slotLock=Any()
         const val APPLICATION_ID="com.shamelessabyss.vesperwake.preview.eidolithcandidate"
         const val SEED=8L
         const val NAMESPACE="eidolith-fold-test-v1"
