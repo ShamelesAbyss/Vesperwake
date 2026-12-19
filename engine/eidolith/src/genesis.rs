@@ -2,6 +2,7 @@
 //! These are simulation descriptors, never atlas indices or save-v1 tiles.
 use crate::chunk::{Chunk, CHUNK_SIDE};
 pub mod ecology;
+pub mod sites;
 pub const VERSION: u16 = 1;
 pub const AREA: usize = (CHUNK_SIDE * CHUNK_SIDE) as usize;
 
@@ -335,4 +336,3 @@ impl World {
         }))
     }
 }
-pub mod sites;
