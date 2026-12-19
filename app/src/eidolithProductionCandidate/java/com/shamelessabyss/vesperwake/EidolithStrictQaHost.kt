@@ -15,6 +15,7 @@ import android.widget.TextView
 import android.widget.Toast
 import com.shamelessabyss.vesperwake.core.EidolithLiveSceneSource
 import com.shamelessabyss.vesperwake.core.EidolithQaViewport
+import com.shamelessabyss.vesperwake.core.EidolithQaEditWitness
 import com.shamelessabyss.vesperwake.core.EidolithStrictPresentation
 import com.shamelessabyss.vesperwake.core.EidolithStrictPresentation.Backend
 import com.shamelessabyss.vesperwake.core.EidolithStrictPresentation.State
@@ -42,12 +43,14 @@ internal class EidolithStrictQaHost(private val activity:Activity,private val fo
     private var foreground=false
     private var stopped=false
     @Volatile private var observedViewport:Long?=null
+    private val editWitness=EidolithQaEditWitness()
     private var reportRoute:Backend?=null
     private var verifiedCount=0L
     private var oldestFailure:String?=null
     private var latestFailure:String?=null
     private var retirement="NONE"
     override fun isObservedViewport(viewport:Long)=observedViewport==viewport
+    override fun isObservedTarget(viewport:Long,target:EidolithQaEditWitness.Target)=editWitness.permits(viewport,target)
 
     // Report construction never samples a texture or reads saves, device IDs or files.
     private fun report():String=JSONObject().apply {
@@ -88,11 +91,14 @@ internal class EidolithStrictQaHost(private val activity:Activity,private val fo
                 if(p!=null&&gate.backend!=null&&gate.state in listOf(State.STARTING,State.OBSERVED,State.QUEUED_UNOBSERVED)) {
                     val q=request ?: EidolithLiveSceneSource.Request(gate.generation,1L,v,1L,
                         EidolithQaViewport.WIDTH,EidolithQaViewport.HEIGHT,EidolithQaViewport.TILE_PITCH)
-                        .also {request=it;source.bind(it)}
+                        .also { request=it;source.bind(it);editWitness.bind(scope(it)) }
                     source.take(q)?.let { current ->
                         val old=prior
                         if(old==null||old.size!=current.packet.size||(68 until old.size).any { old[it]!=current.packet[it] }) {
-                            if(p.offer(current.packet))prior=current.packet
+                            p.offer(current.packet)?.let { ticket ->
+                                prior=current.packet
+                                editWitness.offered(scope(q),ticket.serial,current.editTarget)
+                            }
                         }
                     }
                 }
@@ -128,7 +134,7 @@ internal class EidolithStrictQaHost(private val activity:Activity,private val fo
             workerThread.quitSafely()
     }
     private fun pauseGeneration() {
-        observedViewport=null;source.bind(null);request=null;prior=null
+        observedViewport=null;editWitness.bind(null);source.bind(null);request=null;prior=null
         presenter?.retire(Stop.RESIZE_OR_BACKGROUND)
         val old=texture
         if(old!=null)surfaceLayer.removeView(old)
@@ -148,8 +154,12 @@ internal class EidolithStrictQaHost(private val activity:Activity,private val fo
                 reportRoute=route
                 if(observedSerial!=null && state==State.OBSERVED) {
                     if(verifiedCount<Long.MAX_VALUE) verifiedCount++
-                    observedViewport=request?.takeIf { it.surface==g }?.viewport
-                } else if(state!=State.OBSERVED) observedViewport=null
+                    observedViewport=request?.takeIf { it.surface==g }?.also {
+                        editWitness.acknowledge(scope(it),observedSerial)
+                    }?.viewport
+                } else if(state!=State.OBSERVED && state!=State.QUEUED_UNOBSERVED && state!=State.STARTING) {
+                    observedViewport=null;editWitness.bind(null)
+                }
                 if(fault!=null) {
                     val failure=if(skip) "VULKAN:FORCED_PREFLIGHT_REFUSAL" else "${route.name}:${fault.name}"
                     if(oldestFailure==null) oldestFailure=failure
@@ -185,5 +195,6 @@ internal class EidolithStrictQaHost(private val activity:Activity,private val fo
             surfaceLayer.removeView(target);texture=null;presenter=null
         }
     }
+    private fun scope(q:EidolithLiveSceneSource.Request)=EidolithQaEditWitness.Scope(q.surface,q.world,q.viewport,q.art)
     private var lastResizeRoute:Backend?=null
 }

@@ -1147,7 +1147,8 @@ class MainActivity : Activity(), MenuSaveOwner {
         slotDirectory=SlotDirectory(if(ownerFoldMode) EidolithFoldStore.privateRoot(ownerSaveRoot) else ownerSaveRoot)
         field = Field(this,currentSlot,slotDirectory,glass::play,{day,weather,cave,biome,cue -> glass.environment(day,weather,cave,biome,cue)},glass::echo,glass::playAt,glass::land,
             ownerFoldMode=ownerFoldMode, ownerFoldStore=openedFoldStore,strictSceneSource=strictQaOwner?.source,
-            strictEditAllowed=strictQaOwner?.let { it::isObservedViewport }) { found ->
+            strictEditAllowed=strictQaOwner?.let { it::isObservedViewport },
+            strictTargetObserved=strictQaOwner?.let { it::isObservedTarget }) { found ->
             stock=found
             if(::hotbar.isInitialized) hotbar.refresh(found,field.mode)
         }
@@ -1575,6 +1576,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val ownerFoldStore:EidolithFoldStore?=null,
     private val strictSceneSource:EidolithLiveSceneSource?=null,
     private val strictEditAllowed:((Long)->Boolean)?=null,
+    private val strictTargetObserved:((Long,EidolithQaEditWitness.Target)->Boolean)?=null,
     private val inventoryChanged:(Stock)->Unit) : View(context) {
     private val thread=WorldLane.worker
     private var loop: java.util.concurrent.ScheduledFuture<*>? = null
@@ -1750,6 +1752,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     val viewportPlaying get()=viewportGate.playable
     private fun canEditTerrain():Boolean = if(strictSceneSource==null) true
         else viewportGate.let { it.playable && strictEditAllowed?.invoke(it.revision)==true }
+    private fun canEditTarget(g:Sandbox,at:Dig,mode:EidolithQaEditWitness.Mode):Boolean =
+        if(strictSceneSource==null) true else viewportGate.let { scope ->
+            scope.playable && strictTargetObserved?.invoke(scope.revision,
+                EidolithQaEditWitness.Target(mode,at.x,at.y,g.tile(at.x,at.y).ordinal))==true
+        }
     fun strictQaViewport():Long?=viewportGate.takeIf { active && it.playable && !menuGate.open && hasWindowFocus() }?.revision
     fun setViewportPlayable(playable:Boolean) {
         synchronized(craftGate) {
@@ -2392,7 +2399,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     }
                 } else {
                     val tile=if(!encounter.isExhausted) e.aim?.let { targeted(it,g.x,g.y,false,g::tile) } else null
-                    tile?.takeIf { canEditTerrain() }?.let {
+                    tile?.takeIf { canEditTarget(g,it,EidolithQaEditWitness.Mode.PLACE) }?.let {
                         val result=g.placeWithResult(it.x,it.y,e.material)
                         if(result===PlacementResult.Placed && e.material==Tile.LUMEN) {
                             committedLumen=g.lumenOriginAt(it.x,it.y)
@@ -2542,7 +2549,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 true
             } ?:false
             val camp=campRequests.poll()?.takeIf { it.generation==controlsGeneration &&
-                ((it.action!=CampAction.PILOT && it.action!=CampAction.BUILD) || canEditTerrain()) }
+                ((it.action!=CampAction.PILOT && it.action!=CampAction.BUILD) || strictSceneSource==null) }
             if(camp?.action==CampAction.WISP) {
                 val launched=synchronized(wispGate) {
                     if(!active || !wispsAvailable || viewportGate!==viewport || gate.open || menuGate!==gate || !atPlayerCamera() ||
@@ -2672,7 +2679,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             }
             val aim=if(canEditTerrain() && camp==null && !treatedStep && armedCamp==null && !stepLease.blocksOrdinary(aimRise) &&
                 atPlayerCamera() && gesture.aimActive && gesture.mineRequested && mode==Tile.AIR) targeted(gesture,g.x,g.y,true,g::tile) else null
-            if(aim==null || encounter.isExhausted || !canEditTerrain()) { g.cancelMining(); mineNotice=null; mineFocus=null }
+            if(aim==null || encounter.isExhausted || !canEditTarget(g,aim,EidolithQaEditWitness.Mode.MINE)) { g.cancelMining(); mineNotice=null; mineFocus=null }
             else {
                 val was=g.tile(aim.x,aim.y)
                 val observedEdit=ownerEditObserver?.takeIf { was==Tile.MOSS && !allowSave && g.seed==8L && it.wantsMossEdit() }
@@ -2817,7 +2824,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             }
         } else null
         val dig=if(armedCamp==null && !stepBusy && aimed.aimActive && atPlayerCamera() &&
-            aimed.mineRequested && selected==Tile.AIR)
+            (aimed.mineRequested || strictSceneSource!=null) && selected==Tile.AIR)
             targeted(aimed,g.x,g.y,true,g::tile) else null
         val holdPreview=if(!stepBusy && controlProfile.holdBuildAim && !encounter.isExhausted) {
             val scope=holdScope()
@@ -2873,7 +2880,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 val selectedTarget=frame.target ?: frame.build?.cell
                 sink.publish(viewport.revision,frame.left,frame.top,a.cols,a.rows,frame.cells,frame.oreAppearance,
                     frame.visibility,frame.x,frame.y,frame.x+frame.look.x,frame.y+frame.look.y,
-                    selectedTarget?.x,selectedTarget?.y,frame.resolve,3)
+                    selectedTarget?.x,selectedTarget?.y,frame.resolve,3,
+                    if(frame.target!=null) EidolithQaEditWitness.Mode.MINE else if(frame.build!=null)
+                        EidolithQaEditWitness.Mode.PLACE else null)
             }
         }
     }
@@ -3014,7 +3023,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     current
                 },
                 build={ target ->
-                    if(!stepUsable() || stepScope()!=scope || !canEditTerrain()) false else {
+                    if(strictSceneSource!=null || !stepUsable() || stepScope()!=scope || !canEditTerrain()) false else {
                         val status=g.switchbackCheck(target.x,target.y,target.direction)
                         reason=status
                         status==SwitchbackStatus.READY && g.buildSwitchbackStep(target.x,target.y,target.direction)
@@ -3059,7 +3068,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
 
     private fun campUse(intent:MobileIntent):Boolean {
         val action=armedCamp ?: return false
-        if((action==CampAction.PILOT || action==CampAction.BUILD) && !canEditTerrain()) return true
+        if(strictSceneSource!=null && (action==CampAction.PILOT || action==CampAction.BUILD)) return true
         if(action==CampAction.WISP) return synchronized(wispGate) {
             if(armedCamp==CampAction.WISP && intent.aimActive && atPlayerCamera() && !menuGate.open &&
                 campRequests.offer(CampRequest(intent,action,controlsGeneration,wispLease))) armedCamp=null
@@ -3083,6 +3092,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         heldBuildWorker?.invalidate()
     }
     fun toolAimPress():ToolAimPress? {
+        if(strictSceneSource!=null) return null
         val scope=holdScope()
         return if(hasWindowFocus() && currentHoldScope(scope)) ToolAimPress(scope,aimRise) else null
     }
@@ -3105,7 +3115,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         else holdFeedback("Aim with Earth or Stone first.")
     }
     private fun useHeldBuild():Boolean {
-        if(!controlProfile.holdBuildAim) return false
+        if(strictSceneSource!=null || !controlProfile.holdBuildAim) return false
         val worker=heldBuildWorker ?: return false
         if(!canEditTerrain()) return false
         val scope=holdScope()
