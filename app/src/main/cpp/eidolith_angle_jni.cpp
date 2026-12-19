@@ -10,7 +10,9 @@
 #include "eidolith_angle_runtime.hpp"
 
 namespace {
-constexpr jint bad=-1, blocked=-2, quarantined=-3, queued=1;
+using eidolith::angle::Status;
+using eidolith::angle::code;
+constexpr jint bad=code(Status::InvalidRequest), quarantined=code(Status::Quarantined);
 // EGL_DEFAULT_DISPLAY may also be used by HWUI. Keep this process-lived lease;
 // never eglTerminate a display shared with Android's own renderer.
 EGLDisplay display=EGL_NO_DISPLAY;
@@ -58,30 +60,32 @@ std::unique_ptr<Binding>* holder() {
     static auto* const p=new(std::nothrow) std::unique_ptr<Binding>;
     return p;
 }
-bool config(EGLConfig& winner,EGLint& format) {
+Status config(EGLConfig& winner,EGLint& format) {
     if(display==EGL_NO_DISPLAY) {
         auto d=eglGetDisplay(EGL_DEFAULT_DISPLAY);
-        if(d==EGL_NO_DISPLAY||!eglInitialize(d,nullptr,nullptr)) return false;
+        if(d==EGL_NO_DISPLAY||!eglInitialize(d,nullptr,nullptr)) return Status::Display;
         display=d;
     }
     constexpr EGLint es3Bit=0x0040; // EGL_OPENGL_ES3_BIT
+    // Color-only renderer: no depth attachment or exact depth bits are used.
+    // Visual ID zero restores the ANativeWindow base format, per Android NDK.
     const EGLint want[]={EGL_SURFACE_TYPE,EGL_WINDOW_BIT,EGL_RENDERABLE_TYPE,es3Bit,
-        EGL_RED_SIZE,8,EGL_GREEN_SIZE,8,EGL_BLUE_SIZE,8,EGL_ALPHA_SIZE,8,EGL_DEPTH_SIZE,24,EGL_NONE};
+        EGL_RED_SIZE,8,EGL_GREEN_SIZE,8,EGL_BLUE_SIZE,8,EGL_ALPHA_SIZE,8,EGL_NONE};
     std::array<EGLConfig,64> options{};
     EGLint count=0;
-    if(!eglChooseConfig(display,want,options.data(),EGLint(options.size()),&count))return false;
+    if(!eglChooseConfig(display,want,options.data(),EGLint(options.size()),&count))return Status::Config;
     for(EGLint i=0;i<count&&i<EGLint(options.size());++i) {
         const auto c=options[std::size_t(i)];
         auto equals=[&](EGLint key,EGLint expected) {
             EGLint v=0; return eglGetConfigAttrib(display,c,key,&v)&&v==expected;
         };
         if(equals(EGL_RED_SIZE,8)&&equals(EGL_GREEN_SIZE,8)&&equals(EGL_BLUE_SIZE,8)&&
-           equals(EGL_ALPHA_SIZE,8)&&equals(EGL_DEPTH_SIZE,24)&&
-           eglGetConfigAttrib(display,c,EGL_NATIVE_VISUAL_ID,&format)&&format!=0) {
-            winner=c; return true;
+           equals(EGL_ALPHA_SIZE,8)&&
+           eglGetConfigAttrib(display,c,EGL_NATIVE_VISUAL_ID,&format)&&format>=0) {
+            winner=c; return Status::Opened;
         }
     }
-    return false;
+    return Status::Config;
 }
 }
 
@@ -93,7 +97,7 @@ Java_com_shamelessabyss_vesperwake_eidolith_EidolithAngleNative_nativeOpen(
     if(directRetired!=JNI_TRUE||!surface||generation<1||art<1||w<32||h<24||w>192||h>128||
        !atlas||e->GetArrayLength(atlas)!=atlasSize) return bad;
     auto bytes=std::unique_ptr<std::uint8_t[]>(new(std::nothrow) std::uint8_t[atlasSize]);
-    if(!bytes) return blocked;
+    if(!bytes) return code(Status::Memory);
     e->GetByteArrayRegion(atlas,0,atlasSize,reinterpret_cast<jbyte*>(bytes.get()));
     if(e->ExceptionCheck()) { e->ExceptionClear(); return bad; }
     std::lock_guard<std::mutex> guard(lock);
@@ -101,22 +105,23 @@ Java_com_shamelessabyss_vesperwake_eidolith_EidolithAngleNative_nativeOpen(
     if(!active||*active||std::uint64_t(generation)<=highWater)return bad;
     highWater=std::uint64_t(generation);
     ProofScope proof(e,cls);
-    if(!proofMethod)return blocked;
+    if(!proofMethod)return code(Status::PolicyBridge);
     EGLConfig rc{}; EGLint format=0;
-    if(!config(rc,format))return blocked;
+    if(const auto configured=config(rc,format);configured!=Status::Opened)return code(configured);
     auto* wref=ANativeWindow_fromSurface(e,surface);
     if(!wref||e->ExceptionCheck()) {
         if(wref)ANativeWindow_release(wref);
         if(e->ExceptionCheck()) e->ExceptionClear();
-        return bad;
+        return code(Status::NativeWindow);
     }
     auto b=std::unique_ptr<Binding>(new(std::nothrow) Binding(wref));
-    if(!b) { ANativeWindow_release(wref); return blocked; }
+    if(!b) { ANativeWindow_release(wref); return code(Status::Memory); }
     b->generation=std::uint64_t(generation);
-    if(ANativeWindow_setBuffersGeometry(wref,w,h,format)!=0) return blocked;
+    if(ANativeWindow_setBuffersGeometry(wref,w,h,format)!=0) return code(Status::Geometry);
     if(!b->runtime.open(display,rc,wref,b->generation,std::uint64_t(art),w,h,bytes.get(),atlasSize)) {
-        if(b->runtime.liveGeneration()) { *active=std::move(b); return quarantined; }
-        return blocked;
+        const auto why=code(b->runtime.status());
+        if(b->runtime.liveGeneration()) { *active=std::move(b); return -1000+why; }
+        return why;
     }
     *active=std::move(b);
     return 0; // Opened and ANGLE policy passed; not presented.
@@ -136,10 +141,12 @@ Java_com_shamelessabyss_vesperwake_eidolith_EidolithAngleNative_nativeSubmit(
     if(!active||!*active||(**active).worker!=std::this_thread::get_id()||
        (**active).generation!=std::uint64_t(surface))return bad;
     ProofScope proof(e,cls);
-    if(!proofMethod)return blocked;
+    if(!proofMethod)return code(Status::PolicyBridge);
     const eidolith::ews::Revision wanted{std::uint64_t(surface),std::uint64_t(world),
         std::uint64_t(viewport),std::uint64_t(frame),std::uint64_t(art)};
-    return (**active).runtime.submit(std::uint64_t(serial),wanted,bytes.data(),std::size_t(n))?queued:blocked;
+    auto& runtime=(**active).runtime;
+    runtime.submit(std::uint64_t(serial),wanted,bytes.data(),std::size_t(n));
+    return code(runtime.status());
 }
 
 extern "C" JNIEXPORT jint JNICALL
