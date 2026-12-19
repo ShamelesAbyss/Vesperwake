@@ -34,25 +34,27 @@ object CaveLight {
     const val LUMEN=8
     const val PLAYER=4
     const val WISP=6
+    const val PULSE_TICK_BUCKET=12L
     fun sample(world:Sandbox,left:Int,top:Int,width:Int,height:Int,placedOnly:Boolean=false,
-               emitters:List<WispEmitter> = emptyList()):LightField =
+               emitters:List<WispEmitter> = emptyList(),clockTicks:Long?=null):LightField =
         sampleInternal(left,top,width,height,floor(world.x).toInt(),floor(world.y).toInt(),
-            if(placedOnly) world::isPlacedLumen else { _,_ -> true },emitters,world::tile)
+            if(placedOnly) world::isPlacedLumen else { _,_ -> true },emitters,clockTicks,world::tile)
     internal fun sampleRaster(current:Sandbox,left:Int,top:Int,width:Int,height:Int,
                               raster:FrameTerrainRaster,placedOnly:Boolean,emitters:List<WispEmitter>,
+                              clockTicks:Long?=null,
                               haloTile:(Int,Int)->Tile=current::tile):LightField {
         require(raster.matches(current,left,top,width,height))
         return sampleInternal(left,top,width,height,floor(current.x).toInt(),floor(current.y).toInt(),
-            if(placedOnly) current::isPlacedLumen else { _,_ -> true },emitters) { x,y ->
+            if(placedOnly) current::isPlacedLumen else { _,_ -> true },emitters,clockTicks) { x,y ->
             raster.tileAtOrElse(x,y,haloTile)
         }
     }
     internal fun sampleTiles(left:Int,top:Int,width:Int,height:Int,playerX:Int,playerY:Int,tile:(Int,Int)->Tile):LightField =
         sampleTiles(left,top,width,height,playerX,playerY,{_,_->true},tile)
     internal fun sampleTiles(left:Int,top:Int,width:Int,height:Int,playerX:Int,playerY:Int,emits:(Int,Int)->Boolean,tile:(Int,Int)->Tile):LightField =
-        sampleInternal(left,top,width,height,playerX,playerY,emits,emptyList(),tile)
+        sampleInternal(left,top,width,height,playerX,playerY,emits,emptyList(),null,tile)
     private fun sampleInternal(left:Int,top:Int,width:Int,height:Int,playerX:Int,playerY:Int,emits:(Int,Int)->Boolean,
-                               emitters:List<WispEmitter>,tile:(Int,Int)->Tile):LightField {
+                               emitters:List<WispEmitter>,clockTicks:Long?,tile:(Int,Int)->Tile):LightField {
         require(emitters.size<=LumenWisps.MAX_ACTIVE)
         require(width in 1..96 && height in 1..64)
         require(left>=Int.MIN_VALUE+LUMEN && left<=Int.MAX_VALUE-width-LUMEN)
@@ -62,11 +64,17 @@ object CaveLight {
         val frontier=IntArray(w*h)
         var head=0; var tail=0
         var lantern=-1
+        var lumenSeed=0L
+        var hasLumenEmitter=false
         for(r in 0 until h) for(c in 0 until w) {
             val x=left-LUMEN+c; val y=top-LUMEN+r
             val t=tile(x,y); val i=r*w+c
             air[i]=t==Tile.AIR
-            if(t==Tile.LUMEN && emits(x,y)) { light[i]=LUMEN.toByte(); frontier[tail++]=i }
+            if(t==Tile.LUMEN && emits(x,y)) {
+                light[i]=LUMEN.toByte(); frontier[tail++]=i
+                lumenSeed=lumenSeed xor (x.toLong()*-7046029254386353131L xor y.toLong()*-4417276706812531889L)
+                hasLumenEmitter=true
+            }
             else if(air[i] && x==playerX && y==playerY) lantern=i
         }
         // Process each intensity frontier once. The player's smaller source joins at its own tier,
@@ -99,7 +107,28 @@ object CaveLight {
             val start=(row+LUMEN)*w+LUMEN
             light.copyInto(crop,row*width,start,start+width)
         }
+        if(clockTicks!=null && hasLumenEmitter) {
+            val bucket=Math.floorDiv(clockTicks,PULSE_TICK_BUCKET)
+            val offset=java.lang.Long.hashCode(lumenSeed xor (lumenSeed ushr 29)) and 7
+            val baseWave=pulseWave(offset)
+            val phase=Math.floorMod(bucket+offset.toLong(),8L).toInt()
+            val pulse=(pulseWave(phase)-baseWave).coerceIn(-1,1)
+            if(pulse!=0) for(i in crop.indices) {
+                val level=crop[i].toInt()
+                val x=left+i%width; val y=top+i/width
+                var emitterCell=false
+                for(emitter in emitters) if(emitter.x==x && emitter.y==y) { emitterCell=true; break }
+                if(level>0 && level<LUMEN && (x!=playerX || y!=playerY) && !emitterCell)
+                    crop[i]=(level+pulse).coerceIn(1,LUMEN).toByte()
+            }
+        }
         return LightField(left,top,width,height,crop)
+    }
+
+    private fun pulseWave(phase:Int)=when(phase) {
+        1,2 -> 1
+        4,5 -> -1
+        else -> 0
     }
 }
 
@@ -110,6 +139,7 @@ class CaveLightWindow(private val placedOnly:Boolean=false) {
     private var epoch = -1L
     private var playerX = 0
     private var playerY = 0
+    private var pulseBucket = Long.MIN_VALUE
     private var first:WispEmitter?=null
     private var second:WispEmitter?=null
 
@@ -130,13 +160,15 @@ class CaveLightWindow(private val placedOnly:Boolean=false) {
         val e1=emitters.getOrNull(1)
         val x = floor(current.x).toInt()
         val y = floor(current.y).toInt()
+        val tickBucket=Math.floorDiv(current.clockTicks,CaveLight.PULSE_TICK_BUCKET)
         val cached = field
         if (current === world && epoch == current.terrainEpoch && x == playerX && y == playerY &&
-            e0==first && e1==second && cached != null && cached.left == left && cached.top == top &&
+            e0==first && e1==second && tickBucket==pulseBucket && cached != null && cached.left == left && cached.top == top &&
             cached.width == width && cached.height == height) return cached
-        val output = if(raster==null) CaveLight.sample(current,left,top,width,height,placedOnly,emitters)
-            else CaveLight.sampleRaster(current,left,top,width,height,raster,placedOnly,emitters)
+        val output = if(raster==null) CaveLight.sample(current,left,top,width,height,placedOnly,emitters,clockTicks=current.clockTicks)
+            else CaveLight.sampleRaster(current,left,top,width,height,raster,placedOnly,emitters,clockTicks=current.clockTicks)
         world = current; epoch = current.terrainEpoch; playerX = x; playerY = y
+        pulseBucket=tickBucket
         first=e0; second=e1
         field = output
         return output
