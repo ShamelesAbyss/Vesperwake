@@ -2552,10 +2552,13 @@ class GenesisSmoke : Instrumentation() {
                 val misses=linkedMapOf<String,Int>()
                 var last="no owner action yet"
                 fun reject(reason:String) { misses[reason]=(misses[reason] ?: 0)+1 }
+                val owner=android.os.Handler(android.os.Looper.getMainLooper())
                 var posted=false
+                var scheduledAtNanos=0L
                 val attempt=Runnable {
                     posted=false
                     if(result!=null) return@Runnable
+                    val cadenceNanos=SystemClock.elapsedRealtimeNanos()-scheduledAtNanos
                     try {
                         val seen=proof.get()
                         val current=frameField.get(world)
@@ -2565,13 +2568,16 @@ class GenesisSmoke : Instrumentation() {
                         }
                         val workerTick=clockField.getLong(current)
                         val gap=workerTick-seen.tick
-                        last="draw=$seen workerTick=$workerTick gap=$gap cancelFence=${disarmed.tick}"
+                        last="draw=$seen workerTick=$workerTick gap=$gap cancelFence=${disarmed.tick} " +
+                            "afterPaintToActionTicks=${workerTick-seen.afterPaintPublishedTick} " +
+                            "preTraversalToActionUs=${cadenceNanos/1_000L}"
                         when {
                             seen.tick<=disarmed.tick -> reject("beforeCancelFence")
                             !seen.armed -> reject("disarmed")
                             seen.drawn!=footprint -> reject("footprintMismatch")
                             seen.stone!=4 || seen.accepted!=null -> reject("stockOrReceiptMismatch")
-                            gap !in 0L..2L -> reject("workerDrawGap")
+                            gap !in 0L..2L -> reject(if(gap in 3L..4L)
+                                "fixtureHandoffReserve" else "workerDrawGap")
                             else -> {
                                 check(useButton.isShown && useButton.isEnabled && useButton.isClickable &&
                                     useButton.hasWindowFocus() && useButton.windowToken===world.windowToken &&
@@ -2579,6 +2585,7 @@ class GenesisSmoke : Instrumentation() {
                                     useButton.performAccessibilityAction(AccessibilityNodeInfo.ACTION_CLICK,null)) {
                                     "Fresh native Use accessibility action unavailable"
                                 }
+                                android.util.Log.i("VesperSwitchbackSmoke","fresh owner Use: $last; misses=$misses")
                                 result=Result.success(seen)
                                 complete.countDown()
                             }
@@ -2589,9 +2596,12 @@ class GenesisSmoke : Instrumentation() {
                     }
                 }
                 val listener=android.view.ViewTreeObserver.OnDrawListener {
-                    // OnDrawListener runs before view drawing. A normal posted owner
-                    // action runs after the traversal, then revalidates the drawn proof.
-                    if(!posted && result==null) posted=world.post(attempt)
+                    // The listener runs before view drawing. Front-post a single
+                    // test action for the next owner turn, never inside traversal.
+                    if(!posted && result==null) {
+                        scheduledAtNanos=SystemClock.elapsedRealtimeNanos()
+                        posted=owner.postAtFrontOfQueue(attempt)
+                    }
                 }
                 lateinit var observer:android.view.ViewTreeObserver
                 runOnMainSync {
@@ -2605,7 +2615,7 @@ class GenesisSmoke : Instrumentation() {
                     runOnMainSync {
                         if(observer.isAlive) observer.removeOnDrawListener(listener)
                         else if(world.viewTreeObserver.isAlive) world.viewTreeObserver.removeOnDrawListener(listener)
-                        world.removeCallbacks(attempt)
+                        owner.removeCallbacks(attempt)
                     }
                 }
                 return result?.getOrThrow() ?: error(
