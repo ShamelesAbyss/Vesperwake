@@ -14,7 +14,16 @@ gid=$(stat -c %g /dev/kvm)
 image='us-docker.pkg.dev/android-cuttlefish-artifacts/cuttlefish-orchestration/cuttlefish-orchestration@sha256:ad68e3fe332d410ed5ee94ebe6f7e98bef3d72bd87cb27c629c4d9c72dcd9f44'
 test "$(docker image inspect --format '{{.Architecture}} {{.Os}}' "$image")" = 'amd64 linux'
 install -m 444 "$boot" "$s/boot.sh"
-chmod -R a+rX "$s/host" "$s/product"
+# Cuttlefish's official frontend stages framework tooling by updating the
+# newly extracted host tree. Expose only an owned working copy, never inputs.
+[[ ! -e "$s/host-work" && ! -L "$s/host-work" ]]
+available=$(df -PB1 "$s" | awk 'NR==2{print $4}')
+required=$(du -sb "$s/host" | awk '{print $1}')
+[[ "$available" =~ ^[0-9]+$ && "$required" =~ ^[0-9]+$ ]]
+(( available > required + 2147483648 ))
+cp -a --reflink=auto "$s/host" "$s/host-work"
+sudo -n chown -hR 65534:65534 "$s/host-work"
+chmod -R a+rX "$s/product"
 name="eidolith-cvd-boot-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
 runtime="$s/runtime-var-tmp"
 mkdir -m 700 "$runtime"
@@ -42,7 +51,7 @@ timeout -k 8s 210s docker run --name "$name" --pull=never --rm --network none --
   --tmpfs /tmp:rw,nosuid,nodev,size=256m,mode=1777 \
   --tmpfs /run:rw,nosuid,nodev,size=768m,mode=1777 \
   --mount "type=bind,source=$runtime,target=/var/tmp,bind-propagation=rprivate" \
-  --mount "type=bind,source=$s/host,target=/eid/host,readonly" \
+  --mount "type=bind,source=$s/host-work,target=/eid/host" \
   --mount "type=bind,source=$s/product,target=/eid/product,readonly" \
   --mount "type=bind,source=$s/boot.sh,target=/eid/boot.sh,readonly" \
   --entrypoint /bin/bash "$image" /eid/boot.sh
