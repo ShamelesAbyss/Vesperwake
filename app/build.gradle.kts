@@ -9,6 +9,8 @@ val ahbWitness = providers.gradleProperty("vesperEidolithAhbWitness").map(String
 val fieldTerrain = providers.gradleProperty("vesperEidolithFieldTerrain").map(String::toBoolean).orElse(false).get()
 val fieldExport = providers.gradleProperty("vesperEidolithFieldExport").map(String::toBoolean).orElse(false).get()
 val productionCandidate = providers.gradleProperty("vesperEidolithProductionCandidate").map(String::toBoolean).orElse(false).get()
+val candidateAngleRuntime = providers.gradleProperty("vesperEidolithCandidateAngleRuntime").map(String::toBoolean).orElse(false).get()
+require(!candidateAngleRuntime || productionCandidate) { "ANGLE runtime is isolated to the EIDOLITH candidate" }
 val preferAngle = providers.gradleProperty("vesperEidolithPreferAngle").map(String::toBoolean).orElse(false).get()
 require(!preferAngle || productionCandidate) { "ANGLE test driver preference is restricted to the side-by-side preview" }
 
@@ -109,6 +111,7 @@ android {
                         "-DVESPER_EIDOLITH_FIELD_TERRAIN=${if(fieldTerrain) "ON" else "OFF"}",
                         "-DVESPER_EIDOLITH_FIELD_EXPORT=${if(fieldExport) "ON" else "OFF"}")
                     arguments += "-DVESPER_EIDOLITH_PRODUCTION_CANDIDATE=${if(productionCandidate) "ON" else "OFF"}"
+                    arguments += "-DVESPER_EIDOLITH_ANDROID_ANGLE=${if(candidateAngleRuntime) "ON" else "OFF"}"
                     if(eidolithLab) arguments += "-DEIDOLITH_RUST_ARCHIVES=${eidolithLabArchives!!.path}"
                 }
             }
