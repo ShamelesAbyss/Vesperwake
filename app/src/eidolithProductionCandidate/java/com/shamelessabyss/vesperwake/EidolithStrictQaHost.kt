@@ -17,6 +17,7 @@ import com.shamelessabyss.vesperwake.core.EidolithLiveSceneSource
 import com.shamelessabyss.vesperwake.core.EidolithExpeditionFrame
 import com.shamelessabyss.vesperwake.core.EidolithQaViewport
 import com.shamelessabyss.vesperwake.core.EidolithQaEditWitness
+import com.shamelessabyss.vesperwake.core.EidolithProcessSurfaceGeneration
 import com.shamelessabyss.vesperwake.core.EidolithStrictPresentation
 import com.shamelessabyss.vesperwake.core.EidolithStrictPresentation.Backend
 import com.shamelessabyss.vesperwake.core.EidolithStrictPresentation.State
@@ -174,7 +175,7 @@ internal class EidolithStrictQaHost(private val activity:Activity,private val fo
         if(gate.generation==Long.MAX_VALUE)return
         val angled=gate.state==State.ANGLE_ALLOWED||lastResizeRoute==Backend.GLES_ANGLE&&gate.state==State.REBIND
         val route=if(angled)Backend.GLES_ANGLE else Backend.VULKAN
-        val gen=gate.generation+1
+        val gen=EidolithProcessSurfaceGeneration.take() ?: return
         val skip=force&&route==Backend.VULKAN
         val target=TextureView(activity).apply { isOpaque=true }
         val engine=EidolithStrictQaBackend(route,activity.assets,!skip,angled)
