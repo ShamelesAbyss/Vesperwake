@@ -1549,6 +1549,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val ownerSyntheticField:EidolithTransientOwnerField?=null,
     private val ownerFoldMode:Boolean=false,
     private val ownerFoldStore:EidolithFoldStore?=null,
+    private val strictSceneSource:EidolithLiveSceneSource?=null,
     private val inventoryChanged:(Stock)->Unit) : View(context) {
     private val thread=WorldLane.worker
     private var loop: java.util.concurrent.ScheduledFuture<*>? = null
@@ -2835,6 +2836,16 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             miningChips=null
         latest = Frame(a,left,top,rasterEpoch,terrainRaster,raster,rasterIndex,oreAppearance,wetLampTiles,x0,y0,g.x,g.y,strideBefore,strideAfter,surveyorFlight.pose,surveyorFlight.landingAge,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,phase,weather,rainWindow,shelterSurvey.statusAt(g,sx,sy),animals,animalMotion,gate.revision,viewport.revision,motionLifecycle,reach,g.ownsMossboundPick,dig,building,buildCommitNotice,
             miningFraction,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,g.currentSurveyStep(),selected,trailSnapshot,refreshTrailSurvey(g).route,surveyLine,camps,echoMark,camera,landmark,moths,strataWindow.sample(g,left,a.cols),twoLights.page,mineNotice,mineReceipt,miningChips,mineFocus,seamFace,bellBelow.view.takeIf { bellBelow.active || g.clockTicks<bellNoticeUntil },wisps.list(),holdPreview,stepPreview,lastStepCommit,campFootprint,g.isGrounded,visibility)
+        strictSceneSource?.let { sink ->
+            val frame=checkNotNull(latest)
+            if(active && !gate.open && menuGate===gate && viewportGate===viewport &&
+                wildlifeLifecycle==motionLifecycle && area==a && frame.visibility!=null) {
+                val selectedTarget=frame.target ?: frame.build?.cell
+                sink.publish(viewport.revision,frame.left,frame.top,a.cols,a.rows,frame.cells,frame.oreAppearance,
+                    frame.visibility,frame.x,frame.y,frame.x+frame.look.x,frame.y+frame.look.y,
+                    selectedTarget?.x,selectedTarget?.y,frame.resolve,3)
+            }
+        }
     }
     private fun miningCue(tile:Tile)=when(tile) {
         Tile.MOSS -> GlassCue.MOSS; Tile.EARTH -> GlassCue.EARTH
@@ -3177,6 +3188,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private fun blend(p: Frame) = ((System.nanoTime()-p.time).toDouble()/PERIOD).coerceIn(0.0,1.0)
 
     override fun onDraw(c: Canvas) {
+        // Isolated strict mode uses the owned GPU surface, not a Canvas game frame.
+        if(strictSceneSource!=null)return
         super.onDraw(c)
         if(active) {
             drawTimes.frame(System.nanoTime())
