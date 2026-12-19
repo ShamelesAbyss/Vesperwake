@@ -98,4 +98,15 @@ impl Visibility {
     pub fn admission(&self, resident: &[Chunk], budget: Budget) -> Result<Plan, PlanError> {
         chunk::plan(self.bounds, resident, budget)
     }
+
+    /// Plan while protecting resident chunks used by in-flight renderer work.
+    /// Pinned chunks remain part of the resident budget and are never evicted.
+    pub fn admission_with_pins(
+        &self,
+        resident: &[Chunk],
+        pinned: &[Chunk],
+        budget: Budget,
+    ) -> Result<Plan, PlanError> {
+        chunk::plan_with_pins(self.bounds, resident, pinned, budget)
+    }
 }
