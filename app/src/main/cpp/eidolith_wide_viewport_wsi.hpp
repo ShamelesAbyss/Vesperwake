@@ -4,6 +4,9 @@
 #include "eidolith_wide_upload_scratch.hpp"
 #include "eidolith_wide_session_gate.hpp"
 #include <atomic>
+#if defined(VESPER_EIDOLITH_CANONICAL_ATLAS_WSI) && VESPER_EIDOLITH_CANONICAL_ATLAS_WSI
+#include "eidolith_atlas_crop.hpp"
+#endif
 
 // Included only by the opt-in WSI translation unit after its Preview helpers.
 namespace {
@@ -16,7 +19,7 @@ struct Buffer {
 
 struct Resources {
     Preview& preview;
-    std::array<Buffer, 2> buffers{};
+    std::array<Buffer, 3> buffers{};
     VkImage image{};
     VkDeviceMemory imageMemory{};
     VkDescriptorSetLayout descriptors{};
@@ -67,7 +70,8 @@ struct Resources {
         check(vkMapMemory(device,out.memory,0,length,0,&out.mapped),"Map wide buffer");
     }
 
-    void setup(eidolith_wide_upload::Words shader, eidolith_wide_upload::Words words, VkExtent2D size) {
+    void setup(eidolith_wide_upload::Words shader, eidolith_wide_upload::Words words, VkExtent2D size,
+               const uint8_t* bank=nullptr, VkDeviceSize bankBytes=0) {
         const auto device=preview.device;
         constexpr auto sourceFormat=VK_FORMAT_R8G8B8A8_UNORM;
         VkFormatProperties source{},target{};
@@ -81,6 +85,11 @@ struct Resources {
         storage(buffers[1],outBytes,VK_BUFFER_USAGE_STORAGE_BUFFER_BIT|VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
         std::memcpy(buffers[0].mapped,words.data(),static_cast<size_t>(inBytes));
         std::memset(buffers[1].mapped,0,static_cast<size_t>(outBytes));
+        const uint32_t bindingCount=bank ? 3u : 2u;
+        if(bank) {
+            storage(buffers[2],bankBytes,VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
+            std::memcpy(buffers[2].mapped,bank,static_cast<size_t>(bankBytes));
+        }
 
         VkImageCreateInfo im{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
         im.imageType=VK_IMAGE_TYPE_2D; im.format=sourceFormat; im.extent={size.width,size.height,1};
@@ -98,30 +107,31 @@ struct Resources {
         check(vkAllocateMemory(device,&memory,nullptr,&imageMemory),"Wide blit memory");
         check(vkBindImageMemory(device,image,imageMemory,0),"Bind wide blit image");
 
-        const std::array<VkDescriptorSetLayoutBinding,2> bindings{{
+        const std::array<VkDescriptorSetLayoutBinding,3> bindings{{
             {0,VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,1,VK_SHADER_STAGE_COMPUTE_BIT,nullptr},
             {1,VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,1,VK_SHADER_STAGE_COMPUTE_BIT,nullptr},
+            {2,VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,1,VK_SHADER_STAGE_COMPUTE_BIT,nullptr},
         }};
         VkDescriptorSetLayoutCreateInfo dl{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
-        dl.bindingCount=2; dl.pBindings=bindings.data();
+        dl.bindingCount=bindingCount; dl.pBindings=bindings.data();
         check(vkCreateDescriptorSetLayout(device,&dl,nullptr,&descriptors),"Wide descriptors");
-        const VkDescriptorPoolSize poolSize{VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,2};
+        const VkDescriptorPoolSize poolSize{VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,bindingCount};
         VkDescriptorPoolCreateInfo pool{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
         pool.maxSets=1; pool.poolSizeCount=1; pool.pPoolSizes=&poolSize;
         check(vkCreateDescriptorPool(device,&pool,nullptr,&descriptorPool),"Wide pool");
         VkDescriptorSetAllocateInfo ds{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
         ds.descriptorPool=descriptorPool; ds.descriptorSetCount=1; ds.pSetLayouts=&descriptors;
         check(vkAllocateDescriptorSets(device,&ds,&set),"Wide sets");
-        const std::array<VkDescriptorBufferInfo,2> fields{{
-            {buffers[0].handle,0,inBytes},{buffers[1].handle,0,outBytes},
+        const std::array<VkDescriptorBufferInfo,3> fields{{
+            {buffers[0].handle,0,inBytes},{buffers[1].handle,0,outBytes},{buffers[2].handle,0,bankBytes},
         }};
-        std::array<VkWriteDescriptorSet,2> writes{};
-        for(uint32_t i=0;i<2;++i) {
+        std::array<VkWriteDescriptorSet,3> writes{};
+        for(uint32_t i=0;i<bindingCount;++i) {
             writes[i]={VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
             writes[i].dstBinding=i; writes[i].dstSet=set; writes[i].descriptorCount=1;
             writes[i].descriptorType=VK_DESCRIPTOR_TYPE_STORAGE_BUFFER; writes[i].pBufferInfo=&fields[i];
         }
-        vkUpdateDescriptorSets(device,2,writes.data(),0,nullptr);
+        vkUpdateDescriptorSets(device,bindingCount,writes.data(),0,nullptr);
         VkPipelineLayoutCreateInfo pl{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
         pl.setLayoutCount=1; pl.pSetLayouts=&descriptors;
         check(vkCreatePipelineLayout(device,&pl,nullptr,&layout),"Wide pipeline layout");
@@ -291,6 +301,7 @@ struct WideReusable {
     eidolith_wide_session::SessionGate gate;
     VkExtent2D size{};
     jsize packetSize{};
+    jlong artEpoch{}; // Zero is the legacy material sketch ABI.
     explicit WideReusable(jlong generation) : gate(generation) {}
 };
 thread_local std::unique_ptr<WideReusable> wideReusable;
@@ -307,19 +318,24 @@ eidolith_wide_upload::Words wideRead(JNIEnv* env,jbyteArray array,jsize minimum,
     env->GetByteArrayRegion(array,0,length,reinterpret_cast<jbyte*>(words.data()));
     return env->ExceptionCheck() ? eidolith_wide_upload::Words{} : words;
 }
+bool wideValid(eidolith_wide_upload::Words words,jlong artEpoch) {
+    if(!words) return false;
+#if defined(VESPER_EIDOLITH_CANONICAL_ATLAS_WSI) && VESPER_EIDOLITH_CANONICAL_ATLAS_WSI
+    if(artEpoch>0) return eidolith::atlas_crop::valid(words.data(),words.size());
+#endif
+    return artEpoch==0&&eidolith_wide::valid(words);
 }
 
-extern "C" JNIEXPORT jint JNICALL
-Java_com_shamelessabyss_vesperwake_eidolith_EidolithWideViewportSession_nativeOpen(
-    JNIEnv* env,jclass,jobject surface,jbyteArray shaderBytes,jbyteArray packet,jlong generation) {
+jint wideOpen(JNIEnv* env,jobject surface,jbyteArray shaderBytes,jbyteArray packet,jlong generation,
+              const uint8_t* bank,VkDeviceSize bankBytes,jlong artEpoch) {
     if(wideReusable||!surface||generation<=0) return wideReject;
     try {
         thread_local eidolith_wide_upload::Scratch<65536> shaderUpload;
         thread_local eidolith_wide_upload::Scratch<68*1024> packetUpload;
         const auto shader=wideRead(env,shaderBytes,20,shaderUpload);
         if(!shader||shader[0]!=0x07230203) return wideReject;
-        const auto words=wideRead(env,packet,28,packetUpload);
-        if(!words||!eidolith_wide::valid(words)) return wideReject;
+        const auto words=wideRead(env,packet,artEpoch>0?12:28,packetUpload);
+        if(!wideValid(words,artEpoch)) return wideReject;
         auto session=std::make_unique<WideReusable>(generation);
         if(!session->claim.held) return wideReject;
         auto& preview=session->preview;
@@ -330,25 +346,24 @@ Java_com_shamelessabyss_vesperwake_eidolith_EidolithWideViewportSession_nativeOp
         if(preview.extent.width!=session->size.width||preview.extent.height!=session->size.height)
             return wideReject;
         session->packetSize=static_cast<jsize>(words.size()*sizeof(uint32_t));
-        session->resources.setup(shader,words,session->size);
+        session->artEpoch=artEpoch;
+        session->resources.setup(shader,words,session->size,bank,bankBytes);
         wideReusable=std::move(session);
         return wideOk;
     } catch(...) { return wideFailed; }
 }
 
-extern "C" JNIEXPORT jint JNICALL
-Java_com_shamelessabyss_vesperwake_eidolith_EidolithWideViewportSession_nativePresent(
-    JNIEnv* env,jclass,jbyteArray packet,jbyteArray proof,jlong generation,jlong serial) {
+jint widePresent(JNIEnv* env,jbyteArray packet,jbyteArray proof,jlong generation,jlong serial,jlong artEpoch) {
     auto* session=wideReusable.get();
-    if(!session||!session->gate.ready(generation,serial)||!packet||!proof||
+    if(!session||session->artEpoch!=artEpoch||!session->gate.ready(generation,serial)||!packet||!proof||
         env->GetArrayLength(packet)!=session->packetSize) return wideReject;
     const auto size=session->size;
     const auto proofSize=static_cast<jsize>(size.width*size.height*4);
     if(env->GetArrayLength(proof)!=proofSize) return wideReject;
     try {
         thread_local eidolith_wide_upload::Scratch<68*1024> packetUpload;
-        const auto words=wideRead(env,packet,28,packetUpload);
-        if(!words||!eidolith_wide::valid(words)||words[0]!=size.width||words[1]!=size.height)
+        const auto words=wideRead(env,packet,artEpoch>0?12:28,packetUpload);
+        if(!wideValid(words,artEpoch)||words[0]!=size.width||words[1]!=size.height)
             return wideReject;
         auto& p=session->preview;
         if(session->gate.reused()) {
@@ -362,7 +377,7 @@ Java_com_shamelessabyss_vesperwake_eidolith_EidolithWideViewportSession_nativePr
         // The shader skips AIR and uncovered pixels. Clear the coherent staging
         // output every frame; the prior render fence was observed before reuse.
         std::memset(session->resources.buffers[1].mapped,0,static_cast<size_t>(proofSize));
-        if(!session->resources.present(size,words[6])) {
+        if(!session->resources.present(size,artEpoch>0?1u:words[6])) {
             // A suboptimal swapchain may accept a queue operation but is not a
             // valid candidate witness for this surface generation.
             session->gate.retire();
@@ -383,6 +398,40 @@ Java_com_shamelessabyss_vesperwake_eidolith_EidolithWideViewportSession_nativePr
         return wideFailed;
     }
 }
+
+}
+extern "C" JNIEXPORT jint JNICALL
+Java_com_shamelessabyss_vesperwake_eidolith_EidolithWideViewportSession_nativeOpen(
+    JNIEnv* env,jclass,jobject surface,jbyteArray shader,jbyteArray packet,jlong generation) {
+    return wideOpen(env,surface,shader,packet,generation,nullptr,0,0);
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_com_shamelessabyss_vesperwake_eidolith_EidolithWideViewportSession_nativePresent(
+    JNIEnv* env,jclass,jbyteArray packet,jbyteArray proof,jlong generation,jlong serial) {
+    return widePresent(env,packet,proof,generation,serial,0);
+}
+
+#if defined(VESPER_EIDOLITH_CANONICAL_ATLAS_WSI) && VESPER_EIDOLITH_CANONICAL_ATLAS_WSI
+extern "C" JNIEXPORT jint JNICALL
+Java_com_shamelessabyss_vesperwake_eidolith_EidolithWideViewportSession_nativeOpenCanonical(
+    JNIEnv* env,jclass,jobject surface,jbyteArray shader,jbyteArray packet,jobject art,
+    jlong generation,jlong artEpoch) {
+    constexpr size_t bytes=eidolith::atlas_crop::AtlasWords*sizeof(uint32_t);
+    if(artEpoch<=0||!art||env->GetDirectBufferCapacity(art)!=static_cast<jlong>(bytes)) return wideReject;
+    const auto* bank=static_cast<const uint8_t*>(env->GetDirectBufferAddress(art));
+    if(!bank||env->ExceptionCheck()) return wideReject;
+    // Read borrows a frozen bank only for this call. Resources own the Vulkan copy.
+    return wideOpen(env,surface,shader,packet,generation,bank,bytes,artEpoch);
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_com_shamelessabyss_vesperwake_eidolith_EidolithWideViewportSession_nativePresentCanonical(
+    JNIEnv* env,jclass,jbyteArray packet,jbyteArray proof,jlong generation,jlong serial,jlong artEpoch) {
+    if(artEpoch<=0) return wideReject;
+    return widePresent(env,packet,proof,generation,serial,artEpoch);
+}
+#endif
 
 extern "C" JNIEXPORT jint JNICALL
 Java_com_shamelessabyss_vesperwake_eidolith_EidolithWideViewportSession_nativeAcknowledge(
