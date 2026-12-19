@@ -5,11 +5,15 @@ val genesisPreview = providers.gradleProperty("vesperGenesisPreview").map(String
 val prismaPreview = providers.gradleProperty("vesperPrismaPreview").map(String::toBoolean).orElse(false).get()
 val eidolithLab = providers.gradleProperty("vesperEidolithJniLab").map(String::toBoolean).orElse(false).get()
 val strataLab = providers.gradleProperty("vesperEidolithStrataLab").map(String::toBoolean).orElse(false).get()
+val directVulkanScene = providers.gradleProperty("vesperEidolithDirectVulkanSceneLab").map(String::toBoolean).orElse(false).get()
+require(!directVulkanScene || strataLab) { "Direct Vulkan scene is isolated to the canonical Strata Debug lab" }
 val surfaceControlProbe = providers.gradleProperty("vesperEidolithSurfaceControlProbe").map(String::toBoolean).orElse(false).get()
 val ahbWitness = providers.gradleProperty("vesperEidolithAhbWitness").map(String::toBoolean).orElse(false).get()
 val fieldTerrain = providers.gradleProperty("vesperEidolithFieldTerrain").map(String::toBoolean).orElse(false).get()
 val fieldExport = providers.gradleProperty("vesperEidolithFieldExport").map(String::toBoolean).orElse(false).get()
 val productionCandidate = providers.gradleProperty("vesperEidolithProductionCandidate").map(String::toBoolean).orElse(false).get()
+val candidateAngleRuntime = providers.gradleProperty("vesperEidolithCandidateAngleRuntime").map(String::toBoolean).orElse(false).get()
+require(!candidateAngleRuntime || productionCandidate) { "ANGLE runtime is isolated to the EIDOLITH candidate" }
 val candidateAbi = if (productionCandidate)
     providers.gradleProperty("vesperEidolithCandidateAbi").orElse("arm64-v8a").get() else ""
 require(!productionCandidate || candidateAbi in setOf("arm64-v8a", "x86_64")) { "Unsupported EIDOLITH candidate ABI" }
@@ -108,10 +112,13 @@ android {
                         "-DVESPER_WSI=${if(enableWsi || strataLab) "ON" else "OFF"}",
                         "-DVESPER_EIDOLITH_JNI_LAB=${if(eidolithLab) "ON" else "OFF"}",
                         "-DVESPER_EIDOLITH_WIDE_PROOF=${if(strataLab) "ON" else "OFF"}",
+                        "-DVESPER_EIDOLITH_CANONICAL_ATLAS_WSI=${if(directVulkanScene) "ON" else "OFF"}",
+                        "-DVESPER_EIDOLITH_VULKAN_SCENE=${if(directVulkanScene) "ON" else "OFF"}",
                         "-DVESPER_EIDOLITH_AHB_WITNESS=${if(ahbWitness) "ON" else "OFF"}",
                         "-DVESPER_EIDOLITH_FIELD_TERRAIN=${if(fieldTerrain) "ON" else "OFF"}",
                         "-DVESPER_EIDOLITH_FIELD_EXPORT=${if(fieldExport) "ON" else "OFF"}")
                     arguments += "-DVESPER_EIDOLITH_PRODUCTION_CANDIDATE=${if(productionCandidate) "ON" else "OFF"}"
+                    arguments += "-DVESPER_EIDOLITH_ANDROID_ANGLE=${if(candidateAngleRuntime) "ON" else "OFF"}"
                     if(eidolithLab) arguments += "-DEIDOLITH_RUST_ARCHIVES=${eidolithLabArchives!!.path}"
                 }
             }
