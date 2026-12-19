@@ -27,6 +27,10 @@ jobs:
         env:
           RUSTUP_TOOLCHAIN: '1.100.1'
         run: bash ../eidolith-ffi/tests/run_linux.sh
+      - name: Replay seeded Rust/C++ frames and chunk plans on CPU
+        env:
+          RUSTUP_TOOLCHAIN: '1.100.1'
+        run: bash ../../tools/run_eidolith_replay_lab.sh --soak-rounds 0
   strata-readback:
     runs-on: ubuntu-24.04
     timeout-minutes: 12
