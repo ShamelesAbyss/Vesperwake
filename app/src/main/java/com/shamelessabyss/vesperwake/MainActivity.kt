@@ -2881,11 +2881,19 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             if(active && !gate.open && menuGate===gate && viewportGate===viewport &&
                 wildlifeLifecycle==motionLifecycle && area==a && frame.visibility!=null) {
                 val selectedTarget=frame.target ?: frame.build?.cell
+                val expedition=if(sink.companionRequired) {
+                    val pose=SurveyorAnimation.frame(frame.clockTicks,frame.x!=frame.x0,!frame.grounded,
+                        frame.progress>0 && selected==Tile.AIR,!reduceAmbientMotion,frame.flight,frame.landingAge)
+                    ExpeditionVisual(lit,frame.strata,pose,
+                        if(aimed.aimActive) aimed.aimX<0 else frame.x<frame.x0,
+                        frame.upgraded,selected,frame.build?.status==PlacementStatus.READY,
+                        frame.progress,frame.moss,frame.earth,frame.stone,frame.lumen)
+                } else null
                 sink.publish(viewport.revision,frame.left,frame.top,a.cols,a.rows,frame.cells,frame.oreAppearance,
                     frame.visibility,frame.x,frame.y,frame.x+frame.look.x,frame.y+frame.look.y,
                     selectedTarget?.x,selectedTarget?.y,frame.resolve,3,
                     if(frame.target!=null) EidolithQaEditWitness.Mode.MINE else if(frame.build!=null)
-                        EidolithQaEditWitness.Mode.PLACE else null)
+                        EidolithQaEditWitness.Mode.PLACE else null, visual=expedition)
             }
         }
     }

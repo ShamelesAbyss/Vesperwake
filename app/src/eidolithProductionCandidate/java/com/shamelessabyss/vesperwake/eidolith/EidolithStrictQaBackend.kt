@@ -7,6 +7,7 @@ import android.view.Surface
 import android.view.TextureView
 import com.shamelessabyss.vesperwake.EidolithTerrainTileBank
 import com.shamelessabyss.vesperwake.core.EidolithQaPixelDiff
+import com.shamelessabyss.vesperwake.core.EidolithExpeditionFrame
 import com.shamelessabyss.vesperwake.core.EidolithSceneTuple
 import com.shamelessabyss.vesperwake.core.EidolithStrictPresentation.Backend
 import com.shamelessabyss.vesperwake.core.EidolithStrictPresentation.Ticket
@@ -57,8 +58,10 @@ internal class EidolithStrictQaBackend(
         return EidolithSceneTuple.Key(b.long,b.long,b.long,b.long,b.long,b.int,b.int)
             .takeIf { EidolithSceneTuple.matches(bytes,it) }
     }
-    override fun open(surface:Surface,generation:Long,width:Int,height:Int,initial:ByteArray):Boolean {
+    override fun open(surface:Surface,generation:Long,width:Int,height:Int,initial:ByteArray,
+                      expedition:EidolithExpeditionFrame?):Boolean {
         lastBackendFailure=null
+        if(expedition!=null)return backendReject("EXPEDITION_NATIVE_PAIR_ABI_NOT_LINKED")
         val k=key(initial) ?: return backendReject("OPEN_PACKET_REJECTED_BEFORE_JNI")
         if(k.surfaceGeneration!=generation||k.width!=width||k.height!=height||!surface.isValid)
             return backendReject("OPEN_SURFACE_OR_SCOPE_REJECTED_BEFORE_JNI")
@@ -80,9 +83,10 @@ internal class EidolithStrictQaBackend(
         }
         return open
     }
-    override fun queue(ticket:Ticket,packet:ByteArray):Boolean {
+    override fun queue(ticket:Ticket,packet:ByteArray,expedition:EidolithExpeditionFrame?):Boolean {
         evidence=null
         lastBackendFailure=null
+        if(expedition!=null)return backendReject("EXPEDITION_NATIVE_PAIR_ABI_NOT_LINKED")
         val k=key(packet) ?: return backendReject("SUBMIT_PACKET_REJECTED_BEFORE_JNI")
         if(!open||k.surfaceGeneration!=ticket.generation||ticket.backend!=route)
             return backendReject("SUBMIT_SCOPE_REJECTED_BEFORE_JNI")

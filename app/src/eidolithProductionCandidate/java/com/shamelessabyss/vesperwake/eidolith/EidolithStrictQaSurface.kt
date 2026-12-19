@@ -7,6 +7,8 @@ import android.os.Looper
 import android.view.Surface
 import android.view.TextureView
 import com.shamelessabyss.vesperwake.core.EidolithStrictPresentation
+import com.shamelessabyss.vesperwake.core.EidolithLiveSceneSource
+import com.shamelessabyss.vesperwake.core.EidolithExpeditionFrame
 import com.shamelessabyss.vesperwake.core.EidolithStrictPresentation.Backend
 import com.shamelessabyss.vesperwake.core.EidolithStrictPresentation.State
 import com.shamelessabyss.vesperwake.core.EidolithStrictPresentation.Stop
@@ -21,15 +23,17 @@ internal class EidolithStrictQaSurface(
     private val view:TextureView,private val ui:Handler,private val worker:Handler,
     private val gate:EidolithStrictPresentation,private val generation:Long,
     private val backend:NativeBackend,private val onState:(Long,State,Stop?,Fault?,Long?)->Unit,
-    private val sampleTexture:((TextureView,Ticket)->Boolean)?=null
+    private val sampleTexture:((TextureView,Ticket)->Boolean)?=null,
+    private val requireExpedition:Boolean=false
 ):TextureView.SurfaceTextureListener {
     internal enum class Fault { PREFLIGHT_UNAVAILABLE, SURFACE_UNAVAILABLE, OPEN_OR_QUEUE_REJECTED, WORKER_UNAVAILABLE, CONSUMER_NOT_MATCHED, ACK_REJECTED }
     internal interface NativeBackend {
         val route:Backend
         // Real independent capability gate; a terrain-only diagnostic must return false.
         val sliceAvailable:Boolean
-        fun open(surface:Surface,generation:Long,width:Int,height:Int,initial:ByteArray):Boolean
-        fun queue(ticket:Ticket,packet:ByteArray):Boolean
+        fun open(surface:Surface,generation:Long,width:Int,height:Int,initial:ByteArray,
+                 expedition:EidolithExpeditionFrame?):Boolean
+        fun queue(ticket:Ticket,packet:ByteArray,expedition:EidolithExpeditionFrame?):Boolean
         fun acknowledge(ticket:Ticket):Boolean
         // True only if all producer and consumer debt retired, not vkDeviceWaitIdle alone.
         fun closeRetired(generation:Long):Boolean
@@ -46,7 +50,8 @@ internal class EidolithStrictQaSurface(
     }
     private var lease:Lease?=null // UI only.
     private var attached=false
-    private var outstanding:Ticket?=null
+    private data class Submission(val ticket:Ticket,val scene:ByteArray,val expedition:EidolithExpeditionFrame?)
+    private var outstanding:Submission?=null
     private var ackPosted=false
     private var queuedTicket:Ticket?=null
     private fun checkUi()=check(Looper.myLooper()===ui.looper && worker.looper!==ui.looper)
@@ -84,13 +89,17 @@ internal class EidolithStrictQaSurface(
         texture.setDefaultBufferSize(192,128)
         lease=Lease(texture,192,128,backend).also { retained=it }
     }
-    fun offer(packet:ByteArray):Ticket? {
+    fun offer(frame:EidolithLiveSceneSource.Offered):Ticket? {
         checkUi()
         val l=lease?.takeIf(::owned) ?: return null
-        if(packet.isEmpty()||packet.size>68*1024)return null
+        val pair=frame.expeditionFrame
+        if(frame.key.surfaceGeneration!=generation||frame.key.width!=l.width||frame.key.height!=l.height||
+            (requireExpedition && pair==null) || (pair!=null && pair.key!=frame.key))return null
+        val scene=pair?.sceneBytes() ?: frame.packet.copyOf()
+        if(scene.isEmpty()||scene.size>68*1024)return null
         val ticket=gate.offer() ?: return null
-        outstanding=ticket
-        val frozen=packet.copyOf()
+        val submission=Submission(ticket,scene,pair)
+        outstanding=submission
         if(worker.post {
                 if(!l.current.get())return@post
                 val ok=try {
@@ -98,12 +107,12 @@ internal class EidolithStrictQaSurface(
                         val surface=Surface(l.texture)
                         l.surface=surface
                         l.nativeAttempted=true
-                        l.opened=backend.open(surface,generation,l.width,l.height,frozen)
+                        l.opened=backend.open(surface,generation,l.width,l.height,submission.scene,submission.expedition)
                     }
-                    l.current.get()&&l.opened&&backend.queue(ticket,frozen)
+                    l.current.get()&&l.opened&&backend.queue(ticket,submission.scene,submission.expedition)
                 } catch(_:RuntimeException){false} catch(_:LinkageError){false}
                 ui.post reportQueue@{
-                    if(!owned(l)||outstanding!=ticket)return@reportQueue
+                    if(!owned(l)||outstanding!==submission)return@reportQueue
                     if(ok&&gate.queued(ticket)) {
                         queuedTicket=ticket
                         view.alpha=1f // Provisional visibility; not proof or RUNNING.
@@ -120,13 +129,13 @@ internal class EidolithStrictQaSurface(
     fun observeFromTrustedConsumer(ticket:Ticket):Boolean {
         checkUi()
         val l=lease?.takeIf(::owned) ?: return false
-        if(outstanding!=ticket||queuedTicket!=ticket||ackPosted||!(gate.state==State.QUEUED_UNOBSERVED||gate.state==State.OBSERVED))return false
+        if(outstanding?.ticket!=ticket||queuedTicket!=ticket||ackPosted||!(gate.state==State.QUEUED_UNOBSERVED||gate.state==State.OBSERVED))return false
         ackPosted=true
         if(worker.post {
                 if(!l.current.get())return@post
                 val ok=try { backend.acknowledge(ticket) }catch(_:RuntimeException){false}catch(_:LinkageError){false}
                 ui.post reportAck@{
-                    if(!owned(l)||outstanding!=ticket)return@reportAck
+                    if(!owned(l)||outstanding?.ticket!=ticket)return@reportAck
                     ackPosted=false
                     if(ok&&gate.observed(ticket)) {
                         outstanding=null;queuedTicket=null
