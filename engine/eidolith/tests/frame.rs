@@ -275,3 +275,93 @@ fn direct_snapshot_lengths_and_negative_ids_are_checked() {
     assert_eq!(builder.current().viewport(), Viewport::default());
     assert_eq!(builder.current().world_position(0), None);
 }
+
+#[test]
+fn equivalent_materials_follow_new_geometry_and_late_errors_are_atomic() {
+    let mut builder = FrameBuilder::default();
+    let mut packet = unhex(FIXTURE.trim());
+    let frame = builder.prepare_packet(&packet).unwrap();
+    let dense = frame.materials().to_vec();
+    let mut view = frame.viewport();
+    view.width = 2;
+    view.height = 3;
+    view.left = i32::MIN;
+    view.top = -8;
+    let tiles = [0, 3, 4, 5, 4, 4];
+    let ore = [0, 0, 1, 0, 0, 2];
+    let moved = builder
+        .prepare(FrameInput {
+            viewport: view,
+            tiles: &tiles,
+            ore: &ore,
+        })
+        .unwrap();
+    assert_eq!(moved.materials(), dense);
+    assert_eq!(moved.world_position(4), Some((i32::MIN, -6)));
+    assert_eq!(moved.batch(Material::Stone), &[1, 4]);
+
+    *packet.last_mut().unwrap() = 3;
+    assert_eq!(
+        builder.prepare_packet(&packet).unwrap_err(),
+        FrameError::Ore { index: 5, value: 3 }
+    );
+    assert_eq!(builder.current().viewport(), view);
+    assert_eq!(builder.current().materials(), dense);
+    assert_eq!(builder.current().batch(Material::InstalledLumen), &[5]);
+
+    // Swap natural and installed light. A histogram match must never count as a hit.
+    packet[21] = 2;
+    packet[27] = 1;
+    let edited = builder.prepare_packet(&packet).unwrap();
+    assert_eq!(edited.batch(Material::NaturalLumen), &[5]);
+    assert_eq!(edited.batch(Material::InstalledLumen), &[2]);
+}
+
+#[test]
+fn every_single_cell_change_preserves_exact_batch_order() {
+    use Material::*;
+    let kinds = [
+        (0, 0, Air),
+        (1, 0, Moss),
+        (2, 0, Earth),
+        (3, 0, Stone),
+        (4, 0, Stone),
+        (4, 1, NaturalLumen),
+        (4, 2, InstalledLumen),
+        (5, 0, Bedrock),
+    ];
+    let mut builder = FrameBuilder::default();
+    let mut tiles = [0; 64];
+    let mut ore = [0; 64];
+    let mut expected = [Air; 64];
+    for i in 0..64 {
+        for &(tile, flag, material) in &kinds {
+            tiles[i] = tile;
+            ore[i] = flag;
+            expected[i] = material;
+            for (width, height) in [(8, 8), (16, 4)] {
+                let frame = builder
+                    .prepare(FrameInput {
+                        viewport: Viewport {
+                            left: -11,
+                            top: 15,
+                            width,
+                            height,
+                        },
+                        tiles: &tiles,
+                        ore: &ore,
+                    })
+                    .unwrap();
+                assert_eq!(frame.materials(), expected);
+                for batch in Material::DRAW_ORDER {
+                    let indices = expected
+                        .iter()
+                        .enumerate()
+                        .filter_map(|(j, &value)| (value == batch).then_some(j as u16));
+                    assert!(frame.batch(batch).iter().copied().eq(indices));
+                }
+                assert!(frame.batch(Air).is_empty());
+            }
+        }
+    }
+}
