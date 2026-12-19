@@ -74,6 +74,7 @@ def run(qa):
     wait_id("awakening_menu")
 
     start = len(media().splitlines())
+    tap_id("awakening_settings")
     tap_id("awakening_replay")
     observed("rendered first frame", start)
     dimensions = f"width={compact[0]} height={compact[1]}"
@@ -94,6 +95,7 @@ def run(qa):
         adb("shell","wm","size","reset")
     # Wait for the display reset to settle. Prove a real checked->unchecked
     # transition rather than assuming a tap landed during the layout change.
+    tap_id("awakening_settings")
     pref = "awakening_autoplay"
     need(wait_id(pref).get("checked") == "true", "Startup autoplay did not default on")
     for _ in range(3):
@@ -107,7 +109,10 @@ def run(qa):
     stop()
     launch()
     wait_id("awakening_menu", seconds=18)
+    tap_id("awakening_settings")
     need(wait_id(pref).get("checked")=="false","Autoplay preference did not survive a cold restart")
+    adb("shell","input","keyevent","KEYCODE_BACK")
+    wait_id("awakening_enter")
     need(not any("fallback reason=" in row for row in media().splitlines()[start:]),
          "Opening reached menu through an unexpected playback failure")
     return dict(complete=True, replay=True, skipped=True, setting_persisted=True,
