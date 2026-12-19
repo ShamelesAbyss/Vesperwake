@@ -1146,7 +1146,8 @@ class MainActivity : Activity(), MenuSaveOwner {
         }
         slotDirectory=SlotDirectory(if(ownerFoldMode) EidolithFoldStore.privateRoot(ownerSaveRoot) else ownerSaveRoot)
         field = Field(this,currentSlot,slotDirectory,glass::play,{day,weather,cave,biome,cue -> glass.environment(day,weather,cave,biome,cue)},glass::echo,glass::playAt,glass::land,
-            ownerFoldMode=ownerFoldMode, ownerFoldStore=openedFoldStore,strictSceneSource=strictQaOwner?.source) { found ->
+            ownerFoldMode=ownerFoldMode, ownerFoldStore=openedFoldStore,strictSceneSource=strictQaOwner?.source,
+            strictEditAllowed=strictQaOwner?.let { it::isObservedViewport }) { found ->
             stock=found
             if(::hotbar.isInitialized) hotbar.refresh(found,field.mode)
         }
@@ -1313,6 +1314,11 @@ class MainActivity : Activity(), MenuSaveOwner {
         rail.addView(nativeControl("Pause","Ⅱ") { showPanel(Panel.PAUSE) },LinearLayout.LayoutParams(edge,edge))
         if(EidolithCandidateProvider.strictQaAvailable(packageName)) {
             val test=strictQaOwner!=null
+            if(test) rail.addView(nativeControl("Copy strict GPU QA report; hold to share","QA") {
+                strictQaOwner?.copyReport()
+            }.apply {
+                setOnLongClickListener { strictQaOwner?.shareReport(); true }
+            },LinearLayout.LayoutParams(edge,edge))
             rail.addView(nativeControl(if(test) "Exit strict GPU QA" else "Strict GPU QA",if(test) "×" else "GPU") {
                 if(test) {
                     intent.removeExtra("vesper-strict-qa-route")
@@ -1568,6 +1574,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val ownerFoldMode:Boolean=false,
     private val ownerFoldStore:EidolithFoldStore?=null,
     private val strictSceneSource:EidolithLiveSceneSource?=null,
+    private val strictEditAllowed:((Long)->Boolean)?=null,
     private val inventoryChanged:(Stock)->Unit) : View(context) {
     private val thread=WorldLane.worker
     private var loop: java.util.concurrent.ScheduledFuture<*>? = null
@@ -1741,6 +1748,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     @Volatile private var viewportGate=ViewportPlayGate()
     private var viewportSeen=-1L
     val viewportPlaying get()=viewportGate.playable
+    private fun canEditTerrain():Boolean = if(strictSceneSource==null) true
+        else viewportGate.let { it.playable && strictEditAllowed?.invoke(it.revision)==true }
     fun strictQaViewport():Long?=viewportGate.takeIf { active && it.playable && !menuGate.open && hasWindowFocus() }?.revision
     fun setViewportPlayable(playable:Boolean) {
         synchronized(craftGate) {
@@ -2367,13 +2376,13 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             repeat(4) {
                 if(viewportGate!==viewport) return@repeat
                 val e = edits.poll()?.takeIf { it.generation==controlsGeneration }
-                if(e==null) return@repeat
+                if(e==null || !canEditTerrain()) return@repeat
                 val request=e.held
                 var committedLumen:LumenOrigin?=null
                 val receipt=if(request!=null) {
                     val scope=holdScope()
                     when(val result=heldBuildWorker?.commit(scope,request) {
-                        currentHoldScope(scope) && !encounter.isExhausted
+                        currentHoldScope(scope) && !encounter.isExhausted && canEditTerrain()
                     }) {
                         is HeldBuildWorker.Commit.Checked->result.receipt
                         else-> {
@@ -2383,7 +2392,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     }
                 } else {
                     val tile=if(!encounter.isExhausted) e.aim?.let { targeted(it,g.x,g.y,false,g::tile) } else null
-                    tile?.let {
+                    tile?.takeIf { canEditTerrain() }?.let {
                         val result=g.placeWithResult(it.x,it.y,e.material)
                         if(result===PlacementResult.Placed && e.material==Tile.LUMEN) {
                             committedLumen=g.lumenOriginAt(it.x,it.y)
@@ -2532,7 +2541,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 if(commitSwitchback(g,request)) changed=true
                 true
             } ?:false
-            val camp=campRequests.poll()?.takeIf { it.generation==controlsGeneration }
+            val camp=campRequests.poll()?.takeIf { it.generation==controlsGeneration &&
+                ((it.action!=CampAction.PILOT && it.action!=CampAction.BUILD) || canEditTerrain()) }
             if(camp?.action==CampAction.WISP) {
                 val launched=synchronized(wispGate) {
                     if(!active || !wispsAvailable || viewportGate!==viewport || gate.open || menuGate!==gate || !atPlayerCamera() ||
@@ -2586,12 +2596,13 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 } else if(request.action==CampAction.PILOT) {
                     val horizontal=abs(request.aim.aimX)>=abs(request.aim.aimY)
                     val direction=if(request.aim.aimX>0.0) 1 else -1
-                    if(target!=null && horizontal && !encounter.isExhausted && g.pilotCut(target.x,target.y,direction)) {
+                    if(target!=null && horizontal && !encounter.isExhausted && canEditTerrain() && g.pilotCut(target.x,target.y,direction)) {
                         changed=true; post { chime(GlassCue.STONE); tactile() }
                         "Pilot Cut opened two stone tiles."
                     } else "Pilot Cut needs the pick, one moss, and two reachable supported stones below open headroom."
                 } else if(request.action==CampAction.BUILD) {
                     when {
+                        !canEditTerrain() -> "The renderer has not verified this view. Nothing placed."
                         encounter.isExhausted -> "Too exhausted to build a camp."
                         target==null -> "Aim at the left tile of a two-tile camp site."
                         else -> when(g.campBuildCheck(target.x,target.y)) {
@@ -2659,9 +2670,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 if(g.clockTicks>=echoUntil || !echo.stillThere(g,mark))
                     echoMark=null
             }
-            val aim=if(camp==null && !treatedStep && armedCamp==null && !stepLease.blocksOrdinary(aimRise) &&
+            val aim=if(canEditTerrain() && camp==null && !treatedStep && armedCamp==null && !stepLease.blocksOrdinary(aimRise) &&
                 atPlayerCamera() && gesture.aimActive && gesture.mineRequested && mode==Tile.AIR) targeted(gesture,g.x,g.y,true,g::tile) else null
-            if(aim==null || encounter.isExhausted) { g.cancelMining(); mineNotice=null; mineFocus=null }
+            if(aim==null || encounter.isExhausted || !canEditTerrain()) { g.cancelMining(); mineNotice=null; mineFocus=null }
             else {
                 val was=g.tile(aim.x,aim.y)
                 val observedEdit=ownerEditObserver?.takeIf { was==Tile.MOSS && !allowSave && g.seed==8L && it.wantsMossEdit() }
@@ -3003,7 +3014,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     current
                 },
                 build={ target ->
-                    if(!stepUsable() || stepScope()!=scope) false else {
+                    if(!stepUsable() || stepScope()!=scope || !canEditTerrain()) false else {
                         val status=g.switchbackCheck(target.x,target.y,target.direction)
                         reason=status
                         status==SwitchbackStatus.READY && g.buildSwitchbackStep(target.x,target.y,target.direction)
@@ -3048,6 +3059,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
 
     private fun campUse(intent:MobileIntent):Boolean {
         val action=armedCamp ?: return false
+        if((action==CampAction.PILOT || action==CampAction.BUILD) && !canEditTerrain()) return true
         if(action==CampAction.WISP) return synchronized(wispGate) {
             if(armedCamp==CampAction.WISP && intent.aimActive && atPlayerCamera() && !menuGate.open &&
                 campRequests.offer(CampRequest(intent,action,controlsGeneration,wispLease))) armedCamp=null
@@ -3095,6 +3107,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private fun useHeldBuild():Boolean {
         if(!controlProfile.holdBuildAim) return false
         val worker=heldBuildWorker ?: return false
+        if(!canEditTerrain()) return false
         val scope=holdScope()
         val frame=latest
         // Presses use the last reticle actually drawn, never a newer unshown worker target.
@@ -3115,7 +3128,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         if(on && campUse(intent)) { hardwareUse=false; return }
         hardwareUse=on && intent.aimActive
         val material=mode
-        if(hardwareUse && material!=Tile.AIR && atPlayerCamera()) edits.offer(Edit(intent,material,controlsGeneration,buildModeRevision))
+        if(hardwareUse && material!=Tile.AIR && atPlayerCamera() && canEditTerrain()) edits.offer(Edit(intent,material,controlsGeneration,buildModeRevision))
     }
     fun holdUse(held:Boolean) {
         if(held && useSwitchback()) { hud.holdUse(false); mobile=hud.intent; buttonUse=false; return }
@@ -3125,7 +3138,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val intent=resolvedControls()
         buttonUse=held && hardware.aiming && !mobile.aimActive
         val material=mode
-        if(held && material!=Tile.AIR && intent.aimActive && atPlayerCamera()) edits.offer(Edit(intent,material,controlsGeneration,buildModeRevision))
+        if(held && material!=Tile.AIR && intent.aimActive && atPlayerCamera() && canEditTerrain()) edits.offer(Edit(intent,material,controlsGeneration,buildModeRevision))
     }
     fun accessibleUse() {
         if(useSwitchback() || campUse(resolvedControls())) return
