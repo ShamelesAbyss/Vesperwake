@@ -19,7 +19,7 @@ impl Chunk {
         }
     }
 
-    fn is_addressable(self) -> bool {
+    pub(crate) fn is_addressable(self) -> bool {
         let lo = i32::MIN.div_euclid(CHUNK_SIDE);
         let hi = i32::MAX.div_euclid(CHUNK_SIDE);
         (lo..=hi).contains(&self.x) && (lo..=hi).contains(&self.y)
