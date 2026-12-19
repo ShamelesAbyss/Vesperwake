@@ -1870,6 +1870,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val skyline=SkylinePainter()
     private val moon=MoonCrescentPainter()
     private val rainfront=RainfrontShadePainter()
+    private val rainImpacts=RainSurfaceImpactPainter()
     private val steppeVeil=SteppeVeil()
     private val bellPainter=BellBelowPainter()
     private val strataWindow=StrataWindow()
@@ -3293,6 +3294,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 }
             } finally { scene.endDraw() }
         }
+        val weatherMotionReduced=controlProfile.reduceWeatherMotion
+        val cosmeticTier=quality.tier
         val motionContextCurrent=active && viewportPlaying && hasWindowFocus() && !menuGate.open &&
             p.wildlifeMenu==menuGate.revision && p.wildlifeViewport==viewportGate.revision &&
             p.wildlifeLifecycle==wildlifeLifecycle
@@ -3353,6 +3356,12 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     }
                 }
             }
+            val rainColumn=i%p.area.cols
+            val rainRow=i/p.area.cols
+            if(cap && cosmeticTier==CosmeticTier.FULL && !weatherMotionReduced &&
+                p.rainWindow.raining(rainColumn) && p.index.rainReachesFromSky(rainColumn,rainRow)) {
+                rainImpacts.draw(c,tx,ty,u,p.clockTicks,wx,wy)
+            }
             if(intensity>0) {
                 paint.color=gleams[intensity]
                 c.drawRect(tx,ty,tx+u+1,ty+u+1,paint)
@@ -3362,8 +3371,6 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             getLocationOnScreen(steppeProbeOrigin)
             steppeProbe.set(SteppeDrawProbe(cx,cy,u,mx,my,steppeProbeOrigin[0],steppeProbeOrigin[1],steppeSeen))
         }
-        val weatherMotionReduced=controlProfile.reduceWeatherMotion
-        val cosmeticTier=quality.tier
         val rainStreaks=cosmeticTier.rainStreaks(weatherMotionReduced)
         if (p.rainWindow.any && rainStreaks>0) {
             paint.color=0x668cbbde
