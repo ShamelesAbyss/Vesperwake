@@ -19,6 +19,10 @@ class EidolithChunkDelta {
             require(cols in 1..128 && rows in 1..128)
             require(right<=Int.MAX_VALUE.toLong()+1 && bottom<=Int.MAX_VALUE.toLong()+1)
         }
+        internal val firstX get()=Math.floorDiv(left,N)
+        internal val firstY get()=Math.floorDiv(top,N)
+        internal val lastX get()=Math.floorDiv((right-1).toInt(),N)
+        internal val lastY get()=Math.floorDiv((bottom-1).toInt(),N)
         internal val right get()=left.toLong()+cols
         internal val bottom get()=top.toLong()+rows
     }
@@ -27,7 +31,39 @@ class EidolithChunkDelta {
     /** A distinct copy owned by the consumer for the lifetime of this request. */
     data class Upload(val chunk:Chunk,val descriptor:IntArray)
     data class Plan(val retireResidents:List<Chunk>,val discardPending:List<Chunk>,val uploads:List<Upload>)
-    private data class Ranked(val chunk:Chunk,val visibleArea:Int,val centerDistance:Long)
+    private data class Ranked(val chunk:Chunk,val visibleArea:Int,val centerDistance:Long):Comparable<Ranked> {
+        // Primitive comparisons avoid boxing keys for every comparison during a pan.
+        override fun compareTo(other:Ranked):Int {
+            if((visibleArea==0)!=(other.visibleArea==0)) return if(visibleArea==0) 1 else -1
+            if(centerDistance!=other.centerDistance) return centerDistance.compareTo(other.centerDistance)
+            if(visibleArea!=other.visibleArea) return other.visibleArea.compareTo(visibleArea)
+            if(chunk.y!=other.chunk.y) return chunk.y.compareTo(other.chunk.y)
+            return chunk.x.compareTo(other.chunk.x)
+        }
+    }
+
+    // One geometry per worker. Never cache a world, a descriptor or a selection:
+    // an edit or light change can change the eligible set at an unchanged camera.
+    private class Ranking(val raster:Bounds,val view:Bounds,val order:List<Ranked>)
+    private var previous:Ranking?=null
+
+    private fun rankedChunks(raster:Bounds,onScreen:Bounds):List<Ranked> {
+        val old=previous
+        if(old!=null && old.raster==raster && old.view==onScreen) return old.order
+        val order=ArrayList<Ranked>((raster.lastX-raster.firstX+1)*(raster.lastY-raster.firstY+1))
+        val centerX=onScreen.left.toLong()+onScreen.right
+        val centerY=onScreen.top.toLong()+onScreen.bottom
+        for(y in raster.firstY..raster.lastY) for(x in raster.firstX..raster.lastX) {
+            val l=x.toLong()*N; val t=y.toLong()*N
+            val iw=(minOf(l+N,onScreen.right)-maxOf(l,onScreen.left.toLong())).coerceAtLeast(0)
+            val ih=(minOf(t+N,onScreen.bottom)-maxOf(t,onScreen.top.toLong())).coerceAtLeast(0)
+            val d=kotlin.math.abs(l*2+N-centerX)+kotlin.math.abs(t*2+N-centerY)
+            order.add(Ranked(Chunk(x,y),(iw*ih).toInt(),d))
+        }
+        order.sort()
+        previous=Ranking(raster,onScreen,order)
+        return order
+    }
 
     private val canvasCamouflage=PrismaTerrainBuffer()
     private val scratch=IntArray(N*N)
@@ -45,22 +81,7 @@ class EidolithChunkDelta {
         val uploads=ArrayList<Upload>(budget)
         val matchingResident=if(resident.world===world) resident.descriptors else emptyMap<Chunk,IntArray>().also { retire.addAll(resident.descriptors.keys) }
         val matchingPending=if(pending.world===world) pending.descriptors else emptyMap<Chunk,IntArray>().also { discard.addAll(pending.descriptors.keys) }
-        val firstX=Math.floorDiv(raster.left,N)
-        val firstY=Math.floorDiv(raster.top,N)
-        val lastX=Math.floorDiv((raster.right-1).toInt(),N)
-        val lastY=Math.floorDiv((raster.bottom-1).toInt(),N)
-        val order=ArrayList<Ranked>((lastX-firstX+1)*(lastY-firstY+1))
-        val centerX=onScreen.left.toLong()+onScreen.right
-        val centerY=onScreen.top.toLong()+onScreen.bottom
-        for(y in firstY..lastY) for(x in firstX..lastX) {
-            val l=x.toLong()*N; val t=y.toLong()*N
-            val iw=(minOf(l+N,onScreen.right)-maxOf(l,onScreen.left.toLong())).coerceAtLeast(0)
-            val ih=(minOf(t+N,onScreen.bottom)-maxOf(t,onScreen.top.toLong())).coerceAtLeast(0)
-            val d=kotlin.math.abs(l*2+N-centerX)+kotlin.math.abs(t*2+N-centerY)
-            order.add(Ranked(Chunk(x,y),(iw*ih).toInt(),d))
-        }
-        order.sortWith(compareBy<Ranked>({ it.visibleArea==0 },{ it.centerDistance },{ -it.visibleArea },
-            { it.chunk.y },{ it.chunk.x }))
+        val order=rankedChunks(raster,onScreen)
         for((key) in order) {
             PrismaAtlas.chunkDescriptor(masked,raster.cols,raster.rows,raster.left,raster.top,key.x,key.y,scratch,visibility)
             val present=scratch.any { it>=0 }
@@ -75,7 +96,7 @@ class EidolithChunkDelta {
         }
         // Do not allow old queued guard/off-screen work to crowd out a new viewport.
         for(key in matchingPending.keys)
-            if(key.x !in firstX..lastX || key.y !in firstY..lastY) discard.add(key)
+            if(key.x !in raster.firstX..raster.lastX || key.y !in raster.firstY..raster.lastY) discard.add(key)
         return Plan(retire,discard,uploads)
     }
 }
