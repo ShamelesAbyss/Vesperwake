@@ -5,6 +5,7 @@
 #include <exception>
 #include <thread>
 #include "eidolith_ews1.hpp"
+#include "eidolith_angle_status.hpp"
 
 namespace eidolith::angle {
 // Keep synchronized with shaders/eidolith_angle_scene.{vert,frag}.
@@ -40,27 +41,32 @@ public:
               std::uint64_t art,int w,int h,const std::uint8_t* rgba,std::size_t bytes) noexcept {
         if(!onWorker()||generation_||gen<=highWater_||!art||((gen|art)>>63)!=0||
            !proof_||d==EGL_NO_DISPLAY||!config||!window||w<32||w>192||h<24||h>128||
-           !rgba||bytes!=384u*360u*4u||eglGetCurrentContext()!=EGL_NO_CONTEXT) return false;
+           !rgba||bytes!=384u*360u*4u||eglGetCurrentContext()!=EGL_NO_CONTEXT) return fail(Status::InvalidRequest);
         highWater_=generation_=gen; art_=art; d_=d; w_=w; h_=h;
-        if(!eglBindAPI(EGL_OPENGL_ES_API)) return failOpen();
+        if(!eglBindAPI(EGL_OPENGL_ES_API)) return failOpen(Status::EglApi);
         const EGLint attrs[]={EGL_CONTEXT_CLIENT_VERSION,3,EGL_NONE};
         ctx_=eglCreateContext(d_,config,EGL_NO_CONTEXT,attrs);
-        if(ctx_==EGL_NO_CONTEXT) return failOpen();
+        if(ctx_==EGL_NO_CONTEXT) return failOpen(Status::EglContext);
         surf_=eglCreateWindowSurface(d_,config,window,nullptr);
-        if(surf_==EGL_NO_SURFACE||!eglMakeCurrent(d_,surf_,surf_,ctx_)||!scope()||!angleProof()) return failOpen();
+        if(surf_==EGL_NO_SURFACE) return failOpen(Status::EglSurface);
+        if(!eglMakeCurrent(d_,surf_,surf_,ctx_)) return failOpen(Status::EglCurrent);
+        if(const auto extent=scope();extent!=Status::Opened) return failOpen(extent);
+        if(!angleProof()) return failOpen(Status::Driver);
         GLint major=0; glGetIntegerv(GL_MAJOR_VERSION,&major);
-        if(major<3||glGetError()!=GL_NO_ERROR) return failOpen();
+        if(major<3||glGetError()!=GL_NO_ERROR) return failOpen(Status::Es3);
         program_=link();
-        if(!program_)return failOpen();
+        if(!program_)return failOpen(Status::Shader);
         size_=glGetUniformLocation(program_,"uSize"); sampler_=glGetUniformLocation(program_,"uAtlas");
         glGenVertexArrays(1,&vao_); glGenBuffers(1,&vbo_); glGenTextures(1,&atlas_);
-        if(!vao_||!vbo_||!atlas_||size_<0||sampler_<0) return failOpen();
+        if(size_<0||sampler_<0) return failOpen(Status::Shader);
+        if(!vao_||!vbo_||!atlas_) return failOpen(Status::Atlas);
         glBindTexture(GL_TEXTURE_2D,atlas_); glPixelStorei(GL_UNPACK_ALIGNMENT,1);
         glTexStorage2D(GL_TEXTURE_2D,1,GL_RGBA8,384,360);
         glTexSubImage2D(GL_TEXTURE_2D,0,0,0,384,360,GL_RGBA,GL_UNSIGNED_BYTE,rgba);
         glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);
         glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
-        if(glGetError()!=GL_NO_ERROR)return failOpen();
+        if(glGetError()!=GL_NO_ERROR)return failOpen(Status::Atlas);
+        status_=Status::Opened;
         return true;
     }
 
@@ -69,16 +75,18 @@ public:
     bool submit(std::uint64_t serial,ews::Revision wanted,
                 const std::uint8_t* data,std::size_t bytes) noexcept {
         if(!onWorker()||!generation_||wanted.surface!=generation_||wanted.art!=art_||
-           !serial||serial<=serial_||poisoned_)return false;
+           !serial||serial<=serial_||poisoned_)return fail(Status::StaleTicket);
         ews::Frame f{};
-        if(!ews::decode(data,bytes,wanted,f)||f.width!=w_||f.height!=h_||!ews::compose(f)) return false;
+        if(!ews::decode(data,bytes,wanted,f)||f.width!=w_||f.height!=h_||!ews::compose(f)) return fail(Status::Packet);
         serial_=serial;
         if(eglGetCurrentDisplay()!=d_||eglGetCurrentContext()!=ctx_||
-           eglGetCurrentSurface(EGL_DRAW)!=surf_||!scope()||!angleProof()||
-           glGetError()!=GL_NO_ERROR||!draw(f)||!eglSwapBuffers(d_,surf_)) {
-            poisoned_=true;
-            return false;
-        }
+           eglGetCurrentSurface(EGL_DRAW)!=surf_) return rejectDraw(Status::EglCurrent);
+        if(const auto extent=scope();extent!=Status::Opened) return rejectDraw(extent);
+        if(!angleProof()) return rejectDraw(Status::Driver);
+        if(glGetError()!=GL_NO_ERROR) return rejectDraw(Status::PreDrawError);
+        if(!draw(f)) return rejectDraw(Status::Draw);
+        if(!eglSwapBuffers(d_,surf_)) return rejectDraw(Status::Swap);
+        status_=Status::Queued;
         return true;
     }
 
@@ -107,6 +115,7 @@ public:
         return true;
     }
     std::uint64_t liveGeneration() const noexcept { return onWorker()?generation_:0; }
+    Status status() const noexcept { return onWorker()?status_:Status::InvalidRequest; }
 
 private:
     bool draw(const ews::Frame& f) const noexcept {
@@ -132,11 +141,15 @@ private:
         auto v=reinterpret_cast<const char*>(glGetString(GL_VERSION));
         return r&&v&&proof_(r,v);
     }
-    bool scope() const noexcept {
+    Status scope() const noexcept {
         EGLint w=0,h=0;
-        return eglQuerySurface(d_,surf_,EGL_WIDTH,&w)&&eglQuerySurface(d_,surf_,EGL_HEIGHT,&h)&&w==w_&&h==h_;
+        if(!eglQuerySurface(d_,surf_,EGL_WIDTH,&w)||!eglQuerySurface(d_,surf_,EGL_HEIGHT,&h))
+            return Status::ExtentQuery;
+        return w==w_&&h==h_?Status::Opened:Status::ExtentMismatch;
     }
-    bool failOpen() noexcept { close(generation_); return false; }
+    bool fail(Status s) noexcept { if(onWorker())status_=s; return false; }
+    bool rejectDraw(Status s) noexcept { poisoned_=true; return fail(s); }
+    bool failOpen(Status s) noexcept { close(generation_); return fail(s); }
     static GLuint shader(GLenum kind,const char* source) noexcept {
         const auto o=glCreateShader(kind);
         if(!o)return 0;
@@ -162,6 +175,7 @@ private:
     }
     Proof proof_; std::thread::id worker_;
     std::uint64_t generation_=0,highWater_=0,art_=0,serial_=0;
+    Status status_=Status::Blocked;
     bool poisoned_=false; int w_=0,h_=0;
     EGLDisplay d_=EGL_NO_DISPLAY; EGLContext ctx_=EGL_NO_CONTEXT; EGLSurface surf_=EGL_NO_SURFACE;
     GLuint program_=0,vao_=0,vbo_=0,atlas_=0; GLint size_=-1,sampler_=-1;
