@@ -10,6 +10,7 @@ class EidolithStrictStressObservation(private val maxSamples:Int=32768) {
         ANGLE_RGB2(Backend.GLES_ANGLE,2)
     }
     enum class Stop { LIFECYCLE_REBIND, BACKEND_FAILURE, EXIT }
+    enum class Retirement { RELEASED, NOT_ACQUIRED, UNPROVEN }
     enum class Edit { MINE, PLACE }
     data class Scope(val backend:Backend,val generation:Long,val world:Long,val viewport:Long,val art:Long)
     private val ceilingsNs=longArrayOf(8_334_000,16_667_000,22_223_000,33_334_000,50_000_000,
@@ -31,7 +32,7 @@ class EidolithStrictStressObservation(private val maxSamples:Int=32768) {
     private var quarantined=false
     private var count=0
     private var saturated=false
-    private var retireProven=0; private var retireUnproven=0; private var rebinds=0
+    private var retireProven=0; private var retireUnproven=0; private var notAcquired=0; private var rebinds=0
     private var mines=0; private var placements=0
 
     init { require(maxSamples in 1..32768) }
@@ -95,11 +96,15 @@ class EidolithStrictStressObservation(private val maxSamples:Int=32768) {
     }
 
     /** Record final retirement result, not a queued close or attempted lifecycle transition. */
-    @Synchronized fun retired(gen:Long,stop:Stop,proven:Boolean):Boolean {
-        if(scope?.generation!=gen)return false
+    @Synchronized fun retired(gen:Long,stop:Stop,proof:Retirement):Boolean {
+        if(scope?.generation!=gen || (proof==Retirement.NOT_ACQUIRED && highestSerial>0))return false
         split();scope=null
-        if(proven) { if(retireProven<32768)retireProven++; previousLifecycleRetired=stop==Stop.LIFECYCLE_REBIND }
-        else { retireUnproven++; quarantined=true; previousLifecycleRetired=false }
+        previousLifecycleRetired=proof==Retirement.RELEASED && stop==Stop.LIFECYCLE_REBIND
+        when(proof) {
+            Retirement.RELEASED -> if(retireProven<32768)retireProven++
+            Retirement.NOT_ACQUIRED -> if(notAcquired<32768)notAcquired++
+            Retirement.UNPROVEN -> { retireUnproven++; quarantined=true }
+        }
         return true
     }
 
@@ -121,6 +126,7 @@ class EidolithStrictStressObservation(private val maxSamples:Int=32768) {
         append(""","lifecycle_rebinds":""");append(rebinds)
         append(""","retire_proven":""");append(retireProven)
         append(""","retire_unproven":""");append(retireUnproven)
+        append(""","preflight_no_owner":""");append(notAcquired)
         append(""","verified_mines":""");append(mines)
         append(""","verified_placements":""");append(placements)
         append(""","per_backend":{""")
