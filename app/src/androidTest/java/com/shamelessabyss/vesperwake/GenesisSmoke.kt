@@ -2160,12 +2160,32 @@ class GenesisSmoke : Instrumentation() {
                         if(commit) it.status==com.shamelessabyss.vesperwake.core.PlacementStatus.READY
                         else it.status==empty && it.hint==noStockHint
                 }
-                if(commit) {
-                    fun pressUse() {
-                        val use=target("Use")
-                        check(use.isVisibleToUser && use.isEnabled && use.text.toString().equals("Use",ignoreCase=true) &&
-                            use.performAction(AccessibilityNodeInfo.ACTION_CLICK)) { "Native Use action unavailable" }
+                fun clickNativeAction(label:String, byDescription:Boolean) {
+                    repeat(60) {
+                        val root=uiAutomation.rootInActiveWindow
+                        val nodes=ArrayDeque<AccessibilityNodeInfo>()
+                        if(root?.packageName?.toString()==targetContext.packageName) nodes.add(root)
+                        var visited=0
+                        while(nodes.isNotEmpty() && visited++<512) {
+                            val node=nodes.removeFirst()
+                            val name=if(byDescription) node.contentDescription else node.text
+                            if(node.packageName?.toString()==targetContext.packageName &&
+                                node.className?.toString()==Button::class.java.name &&
+                                node.isVisibleToUser && node.isEnabled && node.isClickable &&
+                                name?.toString()==label) {
+                                check(node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+                                    "Native $label rejected an accessibility click"
+                                }
+                                return
+                            }
+                            for(i in 0 until node.childCount.coerceAtMost(64)) node.getChild(i)?.let { nodes.add(it) }
+                        }
+                        SystemClock.sleep(100L)
                     }
+                    error("No visible enabled native button with exact accessibility label: $label")
+                }
+                if(commit) {
+                    fun pressUse()=clickNativeAction("Use",byDescription=true)
                     pressUse()
                     val accepted=awaitDraw("deliberate Use succeeded, spent exactly one earned Moss") {
                         it.stock==0 && it.committed==true && it.committedStatus==null &&
@@ -2183,11 +2203,11 @@ class GenesisSmoke : Instrumentation() {
                     lastAim=refused
                     capture("genesis-build-commit-moss-refused.png")
                 } else capture("genesis-build-target-moss-no-stock.png")
-                // Dispatch the actual Info button's native accessibility action; a second raw
-                // DOWN would not belong to the existing single-finger MotionEvent stream.
-                val info=target("Info")
-                check(info.isVisibleToUser && info.isEnabled &&
-                    info.performAction(AccessibilityNodeInfo.ACTION_CLICK)) { "Info action unavailable while aiming" }
+                // Field diagnostics now lives under Pause. Use real native accessibility clicks;
+                // a second raw DOWN would not belong to the existing single-finger input stream.
+                clickNativeAction("Pause",byDescription=true)
+                target("Expedition paused")
+                clickNativeAction("Field diagnostics",byDescription=false)
                 target("Field diagnostics")
                 awaitDraw("dialog immediately suppressed the aimed reticle and receipt"){mossIdle(it,0)}
                 fingers.up(5)
