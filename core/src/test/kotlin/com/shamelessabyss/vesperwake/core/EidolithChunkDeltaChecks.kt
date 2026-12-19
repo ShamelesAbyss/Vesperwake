@@ -3,6 +3,7 @@ package com.shamelessabyss.vesperwake.core
 
 fun main() {
     boundedFoldPreviewResidency()
+    stickyConcealmentAcrossChunkSeam()
     val planner=EidolithChunkDelta()
     val world=Any()
     val other=Any()
@@ -136,4 +137,39 @@ private fun boundedFoldPreviewResidency() {
     check(present.uploads.map { it.chunk }==listOf(EidolithChunkDelta.Chunk(1,0)))
     air[8]=Tile.AIR.ordinal
     check(planner.plan(world,raster,edge,air,ore,mask,noKnown,noKnown,4).uploads.isEmpty())
+}
+
+private fun stickyConcealmentAcrossChunkSeam() {
+    val planner=EidolithChunkDelta(visibleTargetCapacity=3)
+    val world=Any()
+    val bounds=EidolithChunkDelta.Bounds(0,0,24,8)
+    val terrain=IntArray(192) { Tile.STONE.ordinal }.apply {
+        this[8]=Tile.LUMEN.ordinal
+        this[9]=Tile.AIR.ordinal
+    }
+    val plain=terrain.copyOf().apply { this[8]=Tile.STONE.ordinal }
+    val dark=PrismaVisibilityMask(BooleanArray(192))
+    val lit=PrismaVisibilityMask(BooleanArray(192).apply { this[9]=true })
+    val hidden=ByteArray(192)
+    val natural=hidden.copyOf().apply { this[8]=OreVisibility.NATURAL }
+    val empty=EidolithChunkDelta.Known(world,emptyMap())
+    fun run(tiles:IntArray=terrain, ore:ByteArray=hidden, mask:PrismaVisibilityMask=lit,
+            residents:EidolithChunkDelta.Known=empty, pending:EidolithChunkDelta.Known=empty, budget:Int=0)=
+        planner.plan(world,bounds,bounds,tiles,ore,mask,residents,pending,budget)
+
+    val base=run(budget=3)
+    val old=base.uploads.associate { it.chunk to it.descriptor }
+    val expected=(0..2).map { EidolithChunkDelta.Chunk(it,0) }
+    check(old.keys==expected.toSet())
+    val ready=EidolithChunkDelta.Known(world,old)
+    val same=run(tiles=plain,residents=ready)
+    check(same.retireResidents.isEmpty() && same.uploads.isEmpty())
+    val unlit=run(ore=natural,mask=dark,residents=ready)
+    check(unlit.retireResidents.isEmpty() && unlit.uploads.isEmpty())
+
+    val stale=EidolithChunkDelta.Known(world,mapOf(expected[1] to old.getValue(expected[1])))
+    val exhausted=run(ore=natural,residents=ready,pending=stale)
+    check(exhausted.retireResidents.toSet()==expected.take(2).toSet())
+    check(exhausted.discardPending==listOf(expected[1]) && exhausted.uploads.isEmpty())
+    check(run(ore=natural,residents=ready,budget=4).uploads.map { it.chunk }.toSet()==expected.take(2).toSet())
 }

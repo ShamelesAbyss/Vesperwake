@@ -61,7 +61,7 @@ class GenesisSmoke : Instrumentation() {
         }
         error("No activity resume callback")
     }
-    private fun find(text:String):AccessibilityNodeInfo? {
+    private fun find(text:String,nativeButton:Boolean=false):AccessibilityNodeInfo? {
         val root=uiAutomation.rootInActiveWindow ?: return null
         if (root.packageName?.toString() != targetContext.packageName) return null
         val queue=ArrayDeque<AccessibilityNodeInfo>()
@@ -69,14 +69,18 @@ class GenesisSmoke : Instrumentation() {
         var steps=0
         while(queue.isNotEmpty() && steps++<512) {
             val n=queue.removeFirst()
-            if(n.isVisibleToUser && n.text?.toString()?.contains(text,ignoreCase=true)==true) return n
+            val matches=if(nativeButton) {
+                n.className?.toString()==Button::class.java.name && n.isEnabled && n.isClickable &&
+                    (n.contentDescription?.toString()==text || n.text?.toString()==text)
+            } else n.text?.toString()?.contains(text,ignoreCase=true)==true
+            if(n.isVisibleToUser && matches) return n
             for(i in 0 until n.childCount.coerceAtMost(64)) n.getChild(i)?.let { queue.add(it) }
         }
         return null
     }
-    private fun target(text:String):AccessibilityNodeInfo {
+    private fun target(text:String,nativeButton:Boolean=false):AccessibilityNodeInfo {
         repeat(60) {
-            find(text)?.let { return it }
+            find(text,nativeButton)?.let { return it }
             SystemClock.sleep(200)
         }
         error("No visible control: $text")
@@ -382,7 +386,7 @@ class GenesisSmoke : Instrumentation() {
         val last=decoded(fileName)
         error("No matching $why in $fileName; last decoded seed=${last?.world?.seed}, x=${last?.world?.x}, tick=${last?.world?.clockTicks}, size=${last?.bytes?.size}")
     }
-    private fun scrollDialogTo(label:String):AccessibilityNodeInfo {
+    private fun scrollDialogTo(label:String,container:String=android.widget.ScrollView::class.java.name):AccessibilityNodeInfo {
         repeat(10) {
             find(label)?.let { return it }
             val root=uiAutomation.rootInActiveWindow
@@ -391,7 +395,7 @@ class GenesisSmoke : Instrumentation() {
             var count=0
             while(nodes.isNotEmpty() && count++<384) {
                 val node=nodes.removeFirst()
-                if(node.isVisibleToUser && node.className?.toString()==android.widget.ScrollView::class.java.name &&
+                if(node.isVisibleToUser && node.className?.toString()==container &&
                     node.actionList.any { it.id==AccessibilityNodeInfo.ACTION_SCROLL_FORWARD }) {
                     check(node.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD))
                     break
@@ -401,6 +405,11 @@ class GenesisSmoke : Instrumentation() {
             SystemClock.sleep(155)
         }
         error("No visible scrollable dialog item: $label")
+    }
+    private fun fieldworkAction(label:String) {
+        target("Fieldwork")
+        scrollDialogTo(label,android.widget.ListView::class.java.name)
+        dialogAction(label)
     }
     private fun dialogAction(label:String) {
         var item:AccessibilityNodeInfo?=target(label)
@@ -1103,7 +1112,7 @@ class GenesisSmoke : Instrumentation() {
             touch.move(5 to (aimX to y)); touch.up(5)
         }
         checkpoint("prisma-second-pointer-mine-fence-authoritative-world")
-        touch("Craft"); dialogAction("Rest at trail camp")
+        touch("Craft"); fieldworkAction("Rest at trail camp")
         val campUse=button("Use")
         val beforeCamp=await("camp interaction armed") { it.grounded && it.contextual }
         TouchSession { uiAutomation.injectInputEvent(it,true) }.use { touch ->
@@ -1136,10 +1145,10 @@ class GenesisSmoke : Instrumentation() {
         }
         capture("prisma-cave.png"); checkpoint("prisma-real-mining-cadence-neutral-and-release")
         repeat(2) {
-            touch("Craft"); dialogAction("Press stone:")
+            touch("Craft"); fieldworkAction("Press stone:")
             await("real pressed stone") { state -> state.stone>=it+1 }
         }
-        touch("Craft"); dialogAction("Kindle lumen:")
+        touch("Craft"); fieldworkAction("Kindle lumen:")
         val crafted=await("real kindled lumen") { it.lumen>=2 && it.stone>=1 && it.moss<mined.moss }
         val lumenCell=descriptiveView("Lumen,")
         runOnMainSync { check(lumenCell.performClick()) }
@@ -1519,7 +1528,7 @@ class GenesisSmoke : Instrumentation() {
             }
             fun arm() {
                 waitForStableDock()
-                touch("Craft"); target("Fieldwork"); dialogAction("Lumen Wisp:")
+                touch("Craft"); fieldworkAction("Lumen Wisp:")
                 button("Use")
                 frame("free explicit arming") { it.armed && it.carried==1 && it.live==0 }
                 val surface=descriptiveView("Vesperwake world")
@@ -1596,7 +1605,7 @@ class GenesisSmoke : Instrumentation() {
         runOnMainSync { field.setTag(R.id.vesper_bell_proof,d) }
         try {
             waitForStableDock()
-            touch("Craft"); target("Fieldwork"); dialogAction("The Bell Below:")
+            touch("Craft"); fieldworkAction("The Bell Below:")
             val guard=button("Guard"); val use=button("Use")
             waitForStableDock()
             val rect=fieldRect()
@@ -2235,13 +2244,16 @@ class GenesisSmoke : Instrumentation() {
                         if(commit) it.status==com.shamelessabyss.vesperwake.core.PlacementStatus.READY
                         else it.status==empty && it.hint==noStockHint
                 }
-                if(commit) {
-                    fun pressUse() {
-                        val use=target("Use")
-                        check(use.isVisibleToUser && use.isEnabled && use.text.toString().equals("Use",ignoreCase=true) &&
-                            use.performAction(AccessibilityNodeInfo.ACTION_CLICK)) { "Native Use action unavailable" }
+                // Dispatch the actual native accessibility action. A synthetic DOWN
+                // would not belong to the already held Aim MotionEvent stream.
+                fun pressWhileAiming(label:String) {
+                    val button=target(label,nativeButton=true)
+                    check(button.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+                        "Native accessibility action unavailable: $label"
                     }
-                    pressUse()
+                }
+                if(commit) {
+                    pressWhileAiming("Use")
                     val accepted=awaitDraw("deliberate Use succeeded, spent exactly one earned Moss") {
                         it.stock==0 && it.committed==true && it.committedStatus==null &&
                             it.committedTick!=null && it.committedCaption=="Placed Moss"
@@ -2250,7 +2262,7 @@ class GenesisSmoke : Instrumentation() {
                     awaitDraw("receipt expired while Aim remained an unpaid preview") {
                         it.tick>=expiry && it.stock==0 && it.status==empty && it.committedTick==null
                     }
-                    pressUse()
+                    pressWhileAiming("Use")
                     val refused=awaitDraw("second deliberate Use was authoritatively denied for no Moss") {
                         it.stock==0 && it.committed==false && it.committedStatus==empty &&
                             it.committedTick!=null && it.committedCaption=="No Moss carried"
@@ -2258,11 +2270,9 @@ class GenesisSmoke : Instrumentation() {
                     lastAim=refused
                     capture("genesis-build-commit-moss-refused.png")
                 } else capture("genesis-build-target-moss-no-stock.png")
-                // Dispatch the actual Info button's native accessibility action; a second raw
-                // DOWN would not belong to the existing single-finger MotionEvent stream.
-                val info=target("Info")
-                check(info.isVisibleToUser && info.isEnabled &&
-                    info.performAction(AccessibilityNodeInfo.ACTION_CLICK)) { "Info action unavailable while aiming" }
+                pressWhileAiming("Pause")
+                target("Expedition paused")
+                pressWhileAiming("Field diagnostics")
                 target("Field diagnostics")
                 awaitDraw("dialog immediately suppressed the aimed reticle and receipt"){mossIdle(it,0)}
                 fingers.up(5)

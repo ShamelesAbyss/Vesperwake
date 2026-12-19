@@ -68,10 +68,29 @@ class EidolithChunkDelta(private val visibleTargetCapacity:Int?=null) {
         // The ordinary fixture keeps its historical guard-prefetch behavior.
         val selected=visibleTargetCapacity?.let { limit ->
             val keep=LinkedHashMap<Chunk,IntArray>(limit)
+            val queued=LinkedHashMap<Chunk,IntArray>(minOf(limit,MAX_UPLOADS_PER_PLAN))
+            val newcomers=LinkedHashMap<Chunk,IntArray>(minOf(limit,budget))
+            // Camera jitter must not evict an already exact onscreen terrain image
+            // merely to improve its rank. Respect in-flight work before spending.
             for((key,area) in order) {
                 if(area==0 || keep.size==limit) break
                 PrismaAtlas.chunkDescriptor(masked,raster.cols,raster.rows,raster.left,raster.top,key.x,key.y,scratch,visibility)
-                if(hasVisibleMaterial(key,onScreen)) keep[key]=scratch.copyOf()
+                if(!hasVisibleMaterial(key,onScreen)) continue
+                val cached=matchingResident[key]
+                val waiting=matchingPending[key]
+                when {
+                    cached!=null && cached.contentEquals(scratch) -> keep[key]=cached
+                    waiting!=null && waiting.contentEquals(scratch) -> queued[key]=waiting
+                    newcomers.size<minOf(limit,budget) -> newcomers[key]=scratch.copyOf()
+                }
+            }
+            for((key,descriptor) in queued) {
+                if(keep.size==limit) break
+                keep[key]=descriptor
+            }
+            for((key,descriptor) in newcomers) {
+                if(keep.size==limit) break
+                keep[key]=descriptor
             }
             for(key in matchingResident.keys) if(key !in keep) retire.add(key)
             for(key in matchingPending.keys) if(key !in keep) discard.add(key)

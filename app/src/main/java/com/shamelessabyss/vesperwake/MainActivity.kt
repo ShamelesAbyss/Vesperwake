@@ -214,13 +214,17 @@ class MainActivity : Activity(), MenuSaveOwner {
             Panel.CRAFT -> {
                 val owner=field
                 val rows=arrayOf(
-                    "Press stone: 2 earth → 1 stone", "Kindle lumen: 1 moss + 1 stone + 1 lumen → 2 lumen",
-                    "Mossbound Pick: 1 moss + 2 stone", "Build trail camp: 1 moss + 1 stone",
-                    "Rest at trail camp", "Pilot Cut: clear two supported stone tiles · 1 moss",
-                    "Fault Listening: read a deep stone seam", "The Bell Below: awaken at a placed lamp")
-                val choices=if(owner.wispsAvailable) rows+"Lumen Wisp: 1 carried Lumen · temporary light" else rows
-                val options=choices+"Switchback Step: 3 Stone · two treads"
-                builder.setTitle("Fieldwork").setItems(options) { origin,index ->
+                    FieldworkChoice("Press stone: 2 earth → 1 stone",BackpackCatalog.Plan.PRESS_STONE),
+                    FieldworkChoice("Kindle lumen: 1 moss + 1 stone + 1 lumen → 2 lumen",BackpackCatalog.Plan.KINDLE_LUMEN),
+                    FieldworkChoice("Mossbound Pick: 1 moss + 2 stone",BackpackCatalog.Plan.MOSSBOUND_PICK),
+                    FieldworkChoice("Build trail camp: 1 moss + 1 stone"),
+                    FieldworkChoice("Rest at trail camp"), FieldworkChoice("Pilot Cut: clear two supported stone tiles · 1 moss"),
+                    FieldworkChoice("Fault Listening: read a deep stone seam"),
+                    FieldworkChoice("The Bell Below: awaken at a placed lamp")
+                )
+                val choices=if(owner.wispsAvailable) rows+FieldworkChoice("Lumen Wisp: 1 carried Lumen · temporary light") else rows
+                val options=choices+FieldworkChoice("Switchback Step: 3 Stone · two treads")
+                builder.setTitle("Fieldwork").setAdapter(FieldworkRows(builder.context,options,backpackCatalog())) { origin,index ->
                     if(owner===field && ownsModal(origin)) when(index) {
                         choices.size -> owner.chooseSwitchback()
                         3 -> owner.chooseCamp(CampAction.BUILD)
