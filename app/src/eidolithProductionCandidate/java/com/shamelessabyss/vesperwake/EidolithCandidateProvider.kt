@@ -57,6 +57,7 @@ internal object EidolithCandidateProvider {
         if(!admits(BuildConfig.DEBUG,context.packageName,Build.VERSION.SDK_INT,slot)) return null
         // Worker opens Vulkan only after the Field offers visible, foreground, playable data.
         val native=EidolithFieldNativeEndpoint(context,artEpoch=1,candidateProcessBudget=processBudget)
-        return EidolithFieldChunkBinding(native,admitsSeed={ true },ownedEndpoint=native)
+        return EidolithFieldChunkBinding(native,admitsSeed={ true },ownedEndpoint=native,
+            visibleTargetCapacity=EidolithFieldNativeEndpoint.MAX_RESIDENTS)
     }
 }

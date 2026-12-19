@@ -61,7 +61,7 @@ class GenesisSmoke : Instrumentation() {
         }
         error("No activity resume callback")
     }
-    private fun find(text:String):AccessibilityNodeInfo? {
+    private fun find(text:String,nativeButton:Boolean=false):AccessibilityNodeInfo? {
         val root=uiAutomation.rootInActiveWindow ?: return null
         if (root.packageName?.toString() != targetContext.packageName) return null
         val queue=ArrayDeque<AccessibilityNodeInfo>()
@@ -69,14 +69,18 @@ class GenesisSmoke : Instrumentation() {
         var steps=0
         while(queue.isNotEmpty() && steps++<512) {
             val n=queue.removeFirst()
-            if(n.isVisibleToUser && n.text?.toString()?.contains(text,ignoreCase=true)==true) return n
+            val matches=if(nativeButton) {
+                n.className?.toString()==Button::class.java.name && n.isEnabled && n.isClickable &&
+                    (n.contentDescription?.toString()==text || n.text?.toString()==text)
+            } else n.text?.toString()?.contains(text,ignoreCase=true)==true
+            if(n.isVisibleToUser && matches) return n
             for(i in 0 until n.childCount.coerceAtMost(64)) n.getChild(i)?.let { queue.add(it) }
         }
         return null
     }
-    private fun target(text:String):AccessibilityNodeInfo {
+    private fun target(text:String,nativeButton:Boolean=false):AccessibilityNodeInfo {
         repeat(60) {
-            find(text)?.let { return it }
+            find(text,nativeButton)?.let { return it }
             SystemClock.sleep(200)
         }
         error("No visible control: $text")
@@ -2240,13 +2244,16 @@ class GenesisSmoke : Instrumentation() {
                         if(commit) it.status==com.shamelessabyss.vesperwake.core.PlacementStatus.READY
                         else it.status==empty && it.hint==noStockHint
                 }
-                if(commit) {
-                    fun pressUse() {
-                        val use=target("Use")
-                        check(use.isVisibleToUser && use.isEnabled && use.text.toString().equals("Use",ignoreCase=true) &&
-                            use.performAction(AccessibilityNodeInfo.ACTION_CLICK)) { "Native Use action unavailable" }
+                // Dispatch the actual native accessibility action. A synthetic DOWN
+                // would not belong to the already held Aim MotionEvent stream.
+                fun pressWhileAiming(label:String) {
+                    val button=target(label,nativeButton=true)
+                    check(button.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+                        "Native accessibility action unavailable: $label"
                     }
-                    pressUse()
+                }
+                if(commit) {
+                    pressWhileAiming("Use")
                     val accepted=awaitDraw("deliberate Use succeeded, spent exactly one earned Moss") {
                         it.stock==0 && it.committed==true && it.committedStatus==null &&
                             it.committedTick!=null && it.committedCaption=="Placed Moss"
@@ -2255,7 +2262,7 @@ class GenesisSmoke : Instrumentation() {
                     awaitDraw("receipt expired while Aim remained an unpaid preview") {
                         it.tick>=expiry && it.stock==0 && it.status==empty && it.committedTick==null
                     }
-                    pressUse()
+                    pressWhileAiming("Use")
                     val refused=awaitDraw("second deliberate Use was authoritatively denied for no Moss") {
                         it.stock==0 && it.committed==false && it.committedStatus==empty &&
                             it.committedTick!=null && it.committedCaption=="No Moss carried"
@@ -2263,11 +2270,9 @@ class GenesisSmoke : Instrumentation() {
                     lastAim=refused
                     capture("genesis-build-commit-moss-refused.png")
                 } else capture("genesis-build-target-moss-no-stock.png")
-                // Dispatch the actual Info button's native accessibility action; a second raw
-                // DOWN would not belong to the existing single-finger MotionEvent stream.
-                val info=target("Info")
-                check(info.isVisibleToUser && info.isEnabled &&
-                    info.performAction(AccessibilityNodeInfo.ACTION_CLICK)) { "Info action unavailable while aiming" }
+                pressWhileAiming("Pause")
+                target("Expedition paused")
+                pressWhileAiming("Field diagnostics")
                 target("Field diagnostics")
                 awaitDraw("dialog immediately suppressed the aimed reticle and receipt"){mossIdle(it,0)}
                 fingers.up(5)

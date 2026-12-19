@@ -56,14 +56,14 @@ internal class EidolithFieldNativeEndpoint(
     private val candidateProcessBudget:AtomicInteger?=null
 ) :
     EidolithFieldChunkWorkerEndpoint,AutoCloseable {
-    private companion object {
-        const val MAX_PENDING=EidolithChunkDelta.MAX_UPLOADS_PER_PLAN
+    companion object {
+        private const val MAX_PENDING=EidolithChunkDelta.MAX_UPLOADS_PER_PLAN
         const val MAX_RESIDENTS=8
         // Lifetime cap: HWUI may still retain previously published immutable images.
-        const val MAX_PUBLISHED=48
-        const val POLL_MS=12L
-        const val SUBMIT_POLL_LIMIT=120
-        const val CLOSE_POLL_LIMIT=40
+        private const val MAX_PUBLISHED=48
+        private const val POLL_MS=12L
+        private const val SUBMIT_POLL_LIMIT=120
+        private const val CLOSE_POLL_LIMIT=40
     }
 
     private class Work(val key:EidolithChunkDelta.Chunk,val descriptor:IntArray) {
