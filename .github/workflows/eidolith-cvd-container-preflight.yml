@@ -1,0 +1,26 @@
+name: EIDOLITH containerized Cuttlefish KVM preflight
+on:
+  push:
+    branches: ['engine/eidolith-cvd-container-preflight']
+permissions:
+  contents: read
+jobs:
+  prereq:
+    if: github.repository == 'ShamelesAbyss/Vesperwake' && github.event_name == 'push' && github.ref == 'refs/heads/engine/eidolith-cvd-container-preflight'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verify runner and fetch immutable official frontend container
+        run: |
+          set -euo pipefail
+          [[ "$RUNNER_ENVIRONMENT" == github-hosted && "$ImageOS" == ubuntu24 && "$ImageVersion" == 20261129.29.1 ]]
+          [[ "$(uname -m)" == x86_64 && "$(git rev-parse HEAD^)" == bfaf3abb4c84c656acb7c4f6402e0995a3ca9fb0 ]]
+          timeout -k 5s 360s docker pull 'us-docker.pkg.dev/android-cuttlefish-artifacts/cuttlefish-orchestration/cuttlefish-orchestration@sha256:ad68e3fe332d410ed5ee94ebe6f7e98bef3d72bd87cb27c629c4d9c72dcd9f44'
+      - name: Check non-root KVM ABI with only a loopback namespace
+        env:
+          EIDOLITH_EPHEMERAL_HOSTED_PROBE: '1'
+        run: bash tools/eidolith_cvd_container_preflight.sh
