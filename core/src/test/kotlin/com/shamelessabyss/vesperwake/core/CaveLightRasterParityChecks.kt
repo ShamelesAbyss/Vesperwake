@@ -96,7 +96,7 @@ fun checkCaveLightRasterParity() {
     val pad=bounded.sample(g,left,hy,4,3)
     check(pad.tileAtOrElse(hx,hy){_,_->error("negative-X halo edge omitted")}==Tile.LUMEN)
     val edgeDirect=CaveLight.sample(g,left,hy,4,3,true)
-    val edgeCached=CaveLight.sampleRaster(g,left,hy,4,3,pad,true)
+    val edgeCached=CaveLight.sampleRaster(g,left,hy,4,3,pad,true,emptyList())
     check(OreVisibility.appearance(g,edgeCached,hx,hy)==OreVisibility.HIDDEN)
     for(y in hy until hy+3)for(x in left until left+4)check(edgeDirect.at(x,y)==edgeCached.at(x,y))
     println("Cave light raster parity: 12,708 direct cells, padded-window parity through chunk pans, single-edit patch, stale rejection, resize/replacement and missing-history fallback")
