@@ -65,7 +65,8 @@ internal class TerrainSpritePainter(private val atlas:SpriteAtlas,
      */
     fun draw(c:Canvas,cells:IntArray,cols:Int,rows:Int,left:Int,top:Int,
         originX:Float,originY:Float,unit:Float,worldKey:Long=0L,
-        visibility:PrismaVisibilityMask?=null,ownerTarget:EidolithOwnerEditObserver.Edit?=null) {
+        visibility:PrismaVisibilityMask?=null,ownerTarget:EidolithOwnerEditObserver.Edit?=null,
+        sourceSlice:EidolithFieldTerrainSlice?=null) {
         check(!closed)
         require(cols in 1..128 && rows in 1..128 && cells.size==cols*rows)
         require(visibility==null || visibility.size==cells.size)
@@ -94,12 +95,21 @@ internal class TerrainSpritePainter(private val atlas:SpriteAtlas,
             // All chunk/tile edges share one rounded screen lattice at fractional zoom.
             c.clipRect(originX.roundToInt(),originY.roundToInt(),
                 (originX+cols*unit).roundToInt(),(originY+rows*unit).roundToInt())
+            if(sourceSlice!=null) {
+                val sourceClip=Rect()
+                if(c.getClipBounds(sourceClip))
+                    sourceSlice.arm(sourceClip.left,sourceClip.top,sourceClip.right,sourceClip.bottom)
+            }
             val visibleClip=gpuVisibleClip?.takeIf { readySource!=null && c.getClipBounds(it) }
             for(cy in firstY..lastY) for(cx in firstX..lastX) {
                 PrismaAtlas.chunkDescriptor(cells,cols,rows,left,top,cx,cy,scratch,visibility)
                 val key=chunkKey(cx,cy)
                 val x=(cx.toLong()*PrismaAtlas.CHUNK_TILES-left).toFloat()
                 val y=(cy.toLong()*PrismaAtlas.CHUNK_TILES-top).toFloat()
+                if(sourceSlice!=null) {
+                    setDestination(originX,originY,x,y,unit)
+                    sourceSlice.record(key,destination.left,destination.top,destination.right,destination.bottom,scratch)
+                }
                 // Failed or stale admission is a Canvas miss, before any pixel is drawn.
                 // Reuse the *current* rounded rectangle under a moving camera.
                 val ready=readySource?.lookup(worldKey,key,scratch)
