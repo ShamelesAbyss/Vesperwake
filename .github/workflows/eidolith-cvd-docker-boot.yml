@@ -1,4 +1,4 @@
-name: EIDOLITH isolated distro launcher flag discovery
+name: EIDOLITH no-device group-helper behavior
 on:
   push:
     branches: ['engine/eidolith-cvd-docker-boot']
@@ -8,13 +8,13 @@ jobs:
   guest:
     if: github.repository == 'ShamelesAbyss/Vesperwake' && github.event_name == 'push' && github.ref == 'refs/heads/engine/eidolith-cvd-docker-boot'
     runs-on: ubuntu-24.04
-    timeout-minutes: 16
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
           fetch-depth: 2
-      - name: Prepare exact read-only AOSP product without system installation
+      - name: Classify exact Cuttlefish group helper without a guest or VM devices
         shell: bash
         run: |
           set -euo pipefail
@@ -23,35 +23,17 @@ jobs:
           test "$ImageVersion" = 20261129.29.1
           test "$RUNNER_ENVIRONMENT" = github-hosted
           test "$(uname -m)" = x86_64
-          test "$(git rev-parse HEAD^)" = 68309303803ed340887423dbf9aef6f1e08b1dd7
-          scratch=$(mktemp -d "$RUNNER_TEMP/eidolith-cvd-docker-boot.XXXXXX")
-          printf 'EIDOLITH_AOSP_BOOT_SCRATCH=%s\n' "$scratch" >> "$GITHUB_ENV"
-          timeout --kill-after=5 420 python3 -B tools/eidolith_aosp_resolve_artifact.py aosp_cf_x86_64_only_phone-img-17174557.zip --output "$scratch/guest.zip"
-          timeout --kill-after=5 150 python3 -B tools/eidolith_aosp_extract_guest.py "$scratch/guest.zip" "$scratch/product"
-      - name: Fetch pinned official Cuttlefish frontend
-        shell: bash
-        run: |
-          set -euo pipefail
-          timeout -k 5s 360s docker pull 'us-docker.pkg.dev/android-cuttlefish-artifacts/cuttlefish-orchestration/cuttlefish-orchestration@sha256:ad68e3fe332d410ed5ee94ebe6f7e98bef3d72bd87cb27c629c4d9c72dcd9f44'
-      - name: Verify distro launcher flag discovery with no VM devices
-        shell: bash
-        run: |
-          set -euo pipefail
-          s="$EIDOLITH_AOSP_BOOT_SCRATCH"
-          [[ "$s" == "$RUNNER_TEMP"/eidolith-cvd-docker-boot.* && -d "$s/product" && ! -L "$s/product" ]]
-          chmod -R a+rX "$s/product"
-          install -m 444 tools/eidolith_cvd_distro_help.sh "$s/help.sh"
-          install -m 444 tools/eidolith_cvd_observe.py "$s/proc-observe.py"
+          test "$(git rev-parse HEAD^)" = 101c397a2363cb113a3bfea1ef6193ea3c99ad31
           image='us-docker.pkg.dev/android-cuttlefish-artifacts/cuttlefish-orchestration/cuttlefish-orchestration@sha256:ad68e3fe332d410ed5ee94ebe6f7e98bef3d72bd87cb27c629c4d9c72dcd9f44'
+          timeout -k 5s 360s docker pull "$image"
           test "$(docker image inspect --format '{{.Architecture}} {{.Os}}' "$image")" = 'amd64 linux'
-          name="eidolith-cvd-help-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          s=$(mktemp -d "$RUNNER_TEMP/eidolith-cvd-refresh.XXXXXX")
+          install -m 444 tools/eidolith_cvd_refresh_probe.sh "$s/probe.sh"
+          name="eidolith-cvd-refresh-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
           trap 'timeout 10s docker rm -f "$name" >/dev/null 2>&1 || true' EXIT
-          timeout -k 5s 45s docker run --name "$name" --pull=never --rm --network none \
+          timeout -k 5s 25s docker run --name "$name" --pull=never --rm --network none \
             --cap-drop=ALL --security-opt no-new-privileges --user 65534:65534 \
-            --read-only --memory 1024m --pids-limit 80 \
-            --tmpfs /tmp:rw,nosuid,nodev,size=128m,mode=1777 \
-            --tmpfs /var/tmp:rw,nosuid,nodev,size=128m,mode=1777 \
-            --mount "type=bind,source=$s/product,target=/eid/product,readonly" \
-            --mount "type=bind,source=$s/help.sh,target=/eid/help.sh,readonly" \
-            --mount "type=bind,source=$s/proc-observe.py,target=/eid/proc-observe.py,readonly" \
-            --workdir /tmp --entrypoint /bin/bash "$image" /eid/help.sh
+            --read-only --memory 256m --pids-limit 32 \
+            --tmpfs /tmp:rw,nosuid,nodev,size=32m,mode=1777 \
+            --mount "type=bind,source=$s/probe.sh,target=/eid/probe.sh,readonly" \
+            --workdir /tmp --entrypoint /bin/bash "$image" /eid/probe.sh
