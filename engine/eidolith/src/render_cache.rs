@@ -24,6 +24,7 @@ pub enum CacheError {
     EpochExhausted,
     Planner(PlanError),
     StaleAdmission,
+    InvalidInvalidationSet,
     InvalidPayload,
 }
 
@@ -171,6 +172,40 @@ impl Cache {
             return Err(CacheError::InvalidGeneration);
         }
         self.slots.fill(None);
+        self.generation = generation;
+        self.revision = 0;
+        Ok(())
+    }
+
+    /// Advance the presentation generation and discard only listed resident
+    /// chunks. `changed` must be the complete set of chunks whose resolved
+    /// render materials could change, including neighbor/light dependencies.
+    /// If that set is unknown or incomplete, use [`Self::invalidate`] instead.
+    /// The list must be unique, addressable, and no larger than the resident cap.
+    pub fn invalidate_chunks(
+        &mut self,
+        generation: u64,
+        changed: &[Chunk],
+    ) -> Result<(), CacheError> {
+        if generation <= self.generation {
+            return Err(CacheError::InvalidGeneration);
+        }
+        if changed.len() > MAX_RESIDENT
+            || changed
+                .iter()
+                .enumerate()
+                .any(|(index, key)| !key.is_addressable() || changed[..index].contains(key))
+        {
+            return Err(CacheError::InvalidInvalidationSet);
+        }
+
+        let mut next = self.slots;
+        for slot in &mut next[..self.resident_limit] {
+            if slot.is_some_and(|entry| changed.contains(&entry.key)) {
+                *slot = None;
+            }
+        }
+        self.slots = next;
         self.generation = generation;
         self.revision = 0;
         Ok(())
