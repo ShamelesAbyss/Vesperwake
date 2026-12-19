@@ -55,6 +55,8 @@ internal class EidolithStrictQaHost(private val activity:Activity,private val fo
     private val consumerFailures=linkedMapOf<Backend,JSONObject>()
     private val backendFailures=linkedMapOf<Backend,String>()
     private var lastReportedVulkanTrace:LongArray?=null
+    private val verifiedConsumerPolicies=mutableSetOf<String>()
+    private var verifiedConsumerMaxRgbDelta=0
     override fun isObservedViewport(viewport:Long)=observedViewport==viewport
     override fun isObservedTarget(viewport:Long,target:EidolithQaEditWitness.Target)=editWitness.permits(viewport,target)
 
@@ -69,6 +71,8 @@ internal class EidolithStrictQaHost(private val activity:Activity,private val fo
         put("logical_width",EidolithQaViewport.WIDTH)
         put("logical_height",EidolithQaViewport.HEIGHT)
         put("verified_consumer_matches_this_session",verifiedCount)
+        put("verified_consumer_rgb_policies",org.json.JSONArray(verifiedConsumerPolicies.toList()))
+        if(verifiedCount>0L)put("verified_consumer_max_rgb_channel_difference",verifiedConsumerMaxRgbDelta)
         put("current_viewport_observed",observedViewport!=null)
         put("oldest_failure",oldestFailure ?: JSONObject.NULL)
         put("latest_failure",latestFailure ?: JSONObject.NULL)
@@ -184,6 +188,8 @@ internal class EidolithStrictQaHost(private val activity:Activity,private val fo
                 if(route==Backend.VULKAN)engine.lastVulkanTrace?.let { lastReportedVulkanTrace=it }
                 if(observedSerial!=null && state==State.OBSERVED) {
                     if(verifiedCount<Long.MAX_VALUE) verifiedCount++
+                    verifiedConsumerPolicies+=engine.lastConsumerPolicy
+                    engine.lastConsumerAcceptedMax?.let { verifiedConsumerMaxRgbDelta=maxOf(verifiedConsumerMaxRgbDelta,it) }
                     observedViewport=request?.takeIf { it.surface==g }?.also {
                         editWitness.acknowledge(scope(it),observedSerial)
                     }?.viewport
@@ -196,6 +202,7 @@ internal class EidolithStrictQaHost(private val activity:Activity,private val fo
                     if(fault==EidolithStrictQaSurface.Fault.CONSUMER_NOT_MATCHED)
                         consumerFailures[route]=JSONObject().apply {
                             put("probe",engine.lastConsumerProbe)
+                            put("rgb_policy",engine.lastConsumerPolicy)
                             engine.lastConsumerDiff?.let { diff ->
                                 put("compared_pixels",diff.pixels)
                                 put("exact_pixels",diff.exact)

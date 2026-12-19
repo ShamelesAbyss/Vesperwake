@@ -7,6 +7,7 @@ import android.view.Surface
 import android.view.TextureView
 import com.shamelessabyss.vesperwake.EidolithTerrainTileBank
 import com.shamelessabyss.vesperwake.ExpeditionAtlasAsset
+import com.shamelessabyss.vesperwake.core.EidolithStrictPixelProof
 import com.shamelessabyss.vesperwake.core.EidolithQaPixelDiff
 import com.shamelessabyss.vesperwake.core.EidolithExpeditionFrame
 import com.shamelessabyss.vesperwake.core.EidolithSceneTuple
@@ -33,10 +34,15 @@ internal class EidolithStrictQaBackend(
     override val route:Backend,private val assets:AssetManager,
     override val sliceAvailable:Boolean,private val directNeverOpenedOrRetired:Boolean
 ):EidolithStrictQaSurface.NativeBackend {
-    private class Evidence(val ticket:Ticket,val pixels:IntArray)
+    private class Evidence(val ticket:Ticket,val pixels:IntArray,val trace:LongArray?)
     @Volatile private var evidence:Evidence?=null
     private var lastObserved:IntArray?=null // UI only.
     private var lastObservedActual:IntArray?=null
+    private var lastObservedLimit=0
+    var lastConsumerAcceptedMax:Int?=null
+        private set
+    var lastConsumerPolicy="NOT_SAMPLED"
+        private set
     var lastConsumerProbe="NOT_SAMPLED"
         private set
     var lastConsumerDiff:EidolithQaPixelDiff.Summary?=null
@@ -119,7 +125,7 @@ internal class EidolithStrictQaBackend(
                 return backendReject(EidolithAngleNative.latestFailure?.name ?: "ANGLE_SUBMISSION_REJECTED")
             expected
         }
-        evidence=Evidence(ticket,rgba)
+        evidence=Evidence(ticket,rgba,if(route==Backend.VULKAN)lastVulkanTrace?.copyOf() else null)
         return true
     }
     private fun openExpedition(surface:Surface,generation:Long,key:EidolithSceneTuple.Key,scene:ByteArray,
@@ -182,30 +188,42 @@ internal class EidolithStrictQaBackend(
     fun sample(view:TextureView,ticket:Ticket):EidolithStrictQaSurface.Sample {
         lastConsumerDiff=null
         fun reject(reason:String):EidolithStrictQaSurface.Sample { lastConsumerProbe=reason;return EidolithStrictQaSurface.Sample.RETRY }
-        val expected=evidence?.takeIf { it.ticket==ticket }?.pixels ?: return reject("NO_CURRENT_GPU_EVIDENCE")
+        val proof=evidence?.takeIf { it.ticket==ticket } ?: return reject("NO_CURRENT_GPU_EVIDENCE")
+        val expected=proof.pixels
+        if(proof.trace!=null&&!EidolithStrictPixelProof.geometry(proof.trace,ticket.generation,ticket.serial)) {
+            lastConsumerPolicy="VULKAN_GEOMETRY_REJECTED"
+            return reject("CONSUMER_GEOMETRY_REJECTED")
+        }
         if(!view.isAvailable||expected.size!=192*128)return reject("CONSUMER_NOT_AVAILABLE")
-        val duplicate=lastObserved?.contentEquals(expected)==true
+        val normalized=route==Backend.VULKAN &&
+            EidolithStrictPixelProof.normalizedVulkan(proof.trace,ticket.generation,ticket.serial)
+        val limit=if(route==Backend.GLES_ANGLE)2 else if(normalized)1 else 0
+        lastConsumerPolicy=when {
+            normalized -> EidolithStrictPixelProof.LABEL
+            route==Backend.VULKAN -> "VULKAN_EXACT_RGB"
+            else -> "ANGLE_RGB2"
+        }
         val copy=view.getBitmap(192,128) ?: return reject("CONSUMER_COPY_UNAVAILABLE")
         try {
             val actual=IntArray(expected.size)
             copy.getPixels(actual,0,192,0,0,192,128)
-            val tolerance=if(route==Backend.VULKAN)0 else 2
-            if(!actual.indices.all { i ->
-                actual[i] ushr 24==255&&(0..2).all { shift ->
-                    kotlin.math.abs((actual[i] ushr (8*shift) and 255)-(expected[i] ushr (8*shift) and 255))<=tolerance
+            when(EidolithStrictPixelProof.compare(expected,actual,limit,lastObserved,lastObservedActual,lastObservedLimit)) {
+                EidolithStrictPixelProof.Verdict.PRIOR_ONLY -> {
+                    lastConsumerProbe="RETAINED_PRIOR_IMAGE_NO_NEW_PROOF"
+                    return EidolithStrictQaSurface.Sample.PRIOR_IMAGE
                 }
-            }) {
-                lastConsumerDiff=EidolithQaPixelDiff.summarize(expected,actual,192,128)
-                return reject("CONSUMER_PIXEL_MISMATCH")
-            }
-            if(duplicate) {
-                if(lastObservedActual?.contentEquals(actual)!=true)return reject("DUPLICATE_NOT_EXACT")
-                lastConsumerProbe="RETAINED_PRIOR_IMAGE_NO_NEW_PROOF"
-                return EidolithStrictQaSurface.Sample.PRIOR_IMAGE
+                EidolithStrictPixelProof.Verdict.AMBIGUOUS, EidolithStrictPixelProof.Verdict.MISMATCH -> {
+                    lastConsumerDiff=EidolithQaPixelDiff.summarize(expected,actual,192,128)
+                    return reject(if(lastConsumerDiff?.maxRgbDelta?.let { it<=limit }==true)
+                        "CONSUMER_AMBIGUOUS_OR_UNSUITABLE" else "CONSUMER_PIXEL_MISMATCH")
+                }
+                EidolithStrictPixelProof.Verdict.NEW -> Unit
             }
             lastConsumerProbe="MATCHED"
+            lastConsumerAcceptedMax=EidolithStrictPixelProof.maxRgbDelta(expected,actual)
             lastObservedActual=actual
             lastObserved=expected
+            lastObservedLimit=limit
             return EidolithStrictQaSurface.Sample.NEW_IMAGE
         } finally { copy.recycle() }
     }
