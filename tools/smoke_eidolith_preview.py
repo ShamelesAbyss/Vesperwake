@@ -3,7 +3,7 @@
 
 Python 3.11+, Android SDK tools on PATH, API 35 Google APIs x86_64 image.
 python tools/smoke_eidolith_preview.py candidate.apk qualification.json new-output
-Use the trusted x86 package QA receipt from the pinned build. Exit 0 native,
+Requires a hardware GPU and the trusted qualification.json from Actions run 50450253501. Exit 0 native,
 2 Canvas recovery, 1 failed/inconclusive. Never accepts a connected target.
 """
 import argparse
@@ -22,7 +22,11 @@ import xml.etree.ElementTree as ET
 from verify_eidolith_candidate_preview import apk_payload
 from verify_eidolith_fold_report import PACKAGE, pairs, verify
 
-BASE = "d248550e0c346b3f7bf3ecf892647f8cbf66666c"
+RUN_ID = "50450253501"
+BASE = "3723e1ea76ca0242a03e2c698b46c8a4e25fcca5"
+APK_SHA256 = "795a1a58250455c095a78b2f25641d06387181f876444c89e813914b01fe658d"
+# Hash the entire sorted receipt, independent of indentation and line endings.
+RECEIPT_SHA256 = "8479306958095ce37f64d200034d81bdcdcb49ee22af21eb00d34561f20df363"
 IMAGE = "system-images;android-35;google_apis;x86_64"
 FILE = "eidolith-gameplay-report.json"
 DOWNLOAD = "/sdcard/Download/" + FILE
@@ -44,10 +48,13 @@ def require(ok, why):
 
 
 def qualify(apk, receipt):
+    canonical = json.dumps(receipt, sort_keys=True, allow_nan=False).encode()
+    require(hashlib.sha256(canonical).hexdigest() == RECEIPT_SHA256,
+            f"unexpected qualification receipt for Actions run {RUN_ID}")
     with apk.open("rb") as stream:
         digest = hashlib.file_digest(stream, "sha256").hexdigest()
     require(receipt["package_contract"] == "passed" and receipt["abi"] == "x86_64"
-            and receipt["checkout_sha"] == BASE and receipt["apk_sha256"] == digest,
+            and receipt["checkout_sha"] == BASE and receipt["apk_sha256"] == digest == APK_SHA256,
             "APK differs from pinned x86 QA receipt")
     apk_payload(apk, "x86_64")
     return digest
@@ -112,6 +119,14 @@ def play(adb, apk, out, name):
     require(prop("ro.boot.qemu.avd_name") == name and "1" in (prop("ro.kernel.qemu"), prop("ro.boot.qemu"))
             and prop("ro.product.cpu.abi") == "x86_64" and prop("ro.build.version.sdk") == "35",
             "wrong guest")
+    # A host GPU request can still resolve to a software renderer. This is a
+    # guest preflight only. Native terrain still needs live and exported evidence.
+    gles = re.findall(r"(?m)^[ \t]*GLES:[ \t]*(.+)$", shell("dumpsys", "SurfaceFlinger"))
+    (out / "guest-gles.txt").write_text("\n".join(gles) + "\n", encoding="utf-8")
+    require(len(gles) == 1 and "OpenGL ES" in gles[0]
+            and re.search(r"nvidia|radeon|intel|amd |apple (?:m|a)\d|adreno|mali", gles[0], re.I)
+            and not re.search(r"swiftshader|llvmpipe|softpipe|lavapipe|software|warp|basic render",
+                              gles[0], re.I), "software or unrecognized guest GPU")
     packages = shell("pm", "list", "packages").splitlines()
     require("package:android" in packages and all(re.fullmatch(r"package:[\w.]+", p)
             and "vesperwake" not in p for p in packages), "unclean guest")
@@ -206,7 +221,7 @@ def run(apk, receipt, out):
                 time.sleep(2)
                 require(bridge.poll() is None, "private server unavailable")
                 guest = sp.Popen(["emulator", "-avd", name, "-port", "5580", "-wipe-data",
-                                  "-no-snapshot", "-no-window", "-no-audio", "-gpu", "swiftshader_indirect"],
+                                  "-no-snapshot", "-no-window", "-no-audio", "-gpu", "host"],
                                  env=env, stdout=log, stderr=log)
                 def command(*args):
                     require(guest.poll() is None and bridge.poll() is None, "guest or ADB exited")
@@ -225,7 +240,7 @@ def run(apk, receipt, out):
                 until(lambda: adb("shell", "getprop", "sys.boot_completed").strip() == b"1",
                       "guest boot", 240)
                 summary = play(adb, apk, out, name)
-                summary.update(source=BASE, apk_sha256=digest, avd=name, transport=transport)
+                summary.update(actions_run=RUN_ID, source=BASE, apk_sha256=digest, avd=name, transport=transport)
                 (out / "result.json").write_text(json.dumps(summary, indent=2) + "\n")
                 print(json.dumps(summary))
                 return {"native": 0, "canvas-recovery": 2}.get(summary["status"], 1)

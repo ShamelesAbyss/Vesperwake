@@ -10,6 +10,17 @@ import smoke_eidolith_preview as smoke
 from test_verify_eidolith_fold_report import clean, native, encoded
 
 
+RECEIPT = {'abi': 'x86_64',
+ 'apk_sha256': '795a1a58250455c095a78b2f25641d06387181f876444c89e813914b01fe658d',
+ 'certificate_sha256': '3668f999a97fab8a7c03cd5138afbbd21813079cce695bca913990c0b578a377',
+ 'checkout_sha': '3723e1ea76ca0242a03e2c698b46c8a4e25fcca5',
+ 'elf_loads': 3,
+ 'package_contract': 'passed',
+ 'physical_verified': False,
+ 'runtime_verified': False,
+ 'scope': 'debug-package-only'}
+
+
 def session():
     report = native()
     report.update(source_revision=smoke.BASE, android_api=35, last_verified_write_ordinal=2)
@@ -17,7 +28,8 @@ def session():
 
 
 class Smoke(unittest.TestCase):
-    def exercise(self, report, abi="x86_64", name="fresh", extra="", restored=4, labels=None):
+    def exercise(self, report, abi="x86_64", name="fresh", extra="", restored=4, labels=None,
+                 gpu="GLES: Google, Android Emulator OpenGL ES Translator (NVIDIA RTX), OpenGL ES 3.2"):
         calls = []
         props = {"ro.boot.qemu.avd_name": name, "ro.kernel.qemu": "1",
                  "ro.boot.qemu": "", "ro.build.version.sdk": "35", "ro.product.cpu.abi": abi}
@@ -32,6 +44,8 @@ class Smoke(unittest.TestCase):
             calls.append(args)
             if args[:2] == ("shell", "getprop"):
                 return props[args[2]].encode()
+            if args[1:] == ("dumpsys", "SurfaceFlinger"):
+                return gpu.encode()
             if args[1] == "pm":
                 return ("package:android" + extra).encode()
             if args[1] == "test":
@@ -79,6 +93,40 @@ class Smoke(unittest.TestCase):
             self.assertTrue(any(c[-2:] == ("KEYCODE_K","KEYCODE_E") for c in calls))
             self.assertEqual(sum(c[1:3] == ("input","tap") for c in calls), 6)
             return result["status"]
+
+    def test_software_or_unknown_gpu_stops_before_install(self):
+        for gpu in ("", "GLES: Google, SwiftShader, OpenGL ES 3.2",
+                    "GLES: Mesa, llvmpipe (Intel), OpenGL ES 3.1",
+                    "GLES: Unknown, OpenGL ES 3.1"):
+            with self.subTest(gpu=gpu), self.assertRaisesRegex(ValueError, "guest GPU"):
+                self.exercise(session(), gpu=gpu)
+            self.assertFalse(any(c[0] == "install" for c in self.calls))
+
+    def test_exact_run_receipt_still_requires_payload_validation(self):
+        with patch.object(smoke.hashlib, "file_digest") as digest, patch.object(smoke, "apk_payload") as payload:
+            digest.return_value.hexdigest.return_value = RECEIPT["apk_sha256"]
+            fixture = Path(__file__)
+            self.assertEqual(smoke.qualify(fixture, RECEIPT), RECEIPT["apk_sha256"])
+            payload.assert_called_once_with(fixture, "x86_64")
+            payload.side_effect = ValueError("invalid ELF")
+            with self.assertRaisesRegex(ValueError, "invalid ELF"):
+                smoke.qualify(fixture, RECEIPT)
+
+    def test_replaced_receipt_and_matching_apk_fail_before_payload(self):
+        fixture = Path(__file__)
+        replacement = smoke.hashlib.sha256(fixture.read_bytes()).hexdigest()
+        with patch.object(smoke, "apk_payload") as payload:
+            for change in (dict(apk_sha256=replacement), dict(certificate_sha256="0"*64),
+                           dict(runtime_verified=True), dict(abi="arm64-v8a"),
+                           dict(checkout_sha="d248550e0c346b3f7bf3ecf892647f8cbf66666c")):
+                with self.subTest(change=change), self.assertRaisesRegex(ValueError, "unexpected qualification"):
+                    smoke.qualify(fixture, RECEIPT | change)
+            payload.assert_not_called()
+
+    def test_previous_build_report_rejected(self):
+        report = session() | dict(source_revision="d248550e0c346b3f7bf3ecf892647f8cbf66666c")
+        with self.assertRaises(ValueError):
+            self.exercise(report)
 
     def test_player_route(self):
         self.assertEqual(self.exercise(session()), "native")
@@ -135,6 +183,8 @@ class Smoke(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             apk = Path(tmp)/"wrong.apk"
             apk.write_bytes(b"unrelated")
+            with self.assertRaisesRegex(ValueError, "APK differs"):
+                smoke.qualify(apk, RECEIPT)
             with self.assertRaisesRegex(ValueError, "receipt"):
                 smoke.qualify(apk, dict(checkout_sha=smoke.BASE, package_contract="passed",
                                         abi="x86_64", apk_sha256="0"*64))
