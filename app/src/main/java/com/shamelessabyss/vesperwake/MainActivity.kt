@@ -48,8 +48,9 @@ class MainActivity : Activity(), MenuSaveOwner {
     private lateinit var field: Field
     private var foldDiagnosticExport: EidolithReportExport? = null
     private lateinit var posture: FoldLayout
+    private lateinit var displayChanged:(DisplayChoice)->Unit
     private lateinit var glass: GlassSound
-    private enum class Panel { CRAFT, BACKPACK, WORKSHOP, SURVEY, MARKS, INFO, CONTROLS, JOURNAL, BLUEPRINT, WORLDS, PAUSE, AUDIO, TOOLS }
+    private enum class Panel { CRAFT, BACKPACK, WORKSHOP, SURVEY, MARKS, INFO, CONTROLS, JOURNAL, BLUEPRINT, WORLDS, PAUSE, AUDIO, TOOLS, DISPLAY }
     private lateinit var currentSlot:WorldSlot
     private lateinit var slotDirectory:SlotDirectory
     private var ownerFoldMode=false
@@ -113,7 +114,7 @@ class MainActivity : Activity(), MenuSaveOwner {
                 sheet.primary { pauseSource?.dismiss() }
                 sheet.section("Settings")
                 sheet.row("Audio",{ showPanel(Panel.AUDIO) },"Field diagnostics",{ showPanel(Panel.INFO) })
-                sheet.row("Controls") { showPanel(Panel.CONTROLS) }
+                sheet.row("Controls",{ showPanel(Panel.CONTROLS) },"Display",{ showPanel(Panel.DISPLAY) })
                 sheet.section("Expedition")
                 sheet.row("Journal",{ showPanel(Panel.JOURNAL) },"Tool management",{ showPanel(Panel.TOOLS) })
                 if(foldDiagnosticExport!=null) {
@@ -125,6 +126,17 @@ class MainActivity : Activity(), MenuSaveOwner {
                     sheet.row("Save and reopen Fold test world") { worldMenu() }
                 }
                 builder.setTitle("Expedition paused").setView(sheet)
+            }
+            Panel.DISPLAY -> {
+                val editor=DisplayPanel(builder.context,DisplayChoice.read(this))
+                builder.setTitle("Display").setView(editor)
+                    .setPositiveButton("Apply") { origin,_ ->
+                        if(panelOwner===field && ownsModal(origin)) {
+                            editor.choice.store(this)
+                            displayChanged(editor.choice)
+                            showPanel(Panel.PAUSE)
+                        }
+                    }.setNegativeButton("Back") { _,_ -> showPanel(Panel.PAUSE) }
             }
             Panel.AUDIO -> {
                 val editor=AudioEditor(this,glass.readSettings(),glass::resumeAudio)
@@ -220,7 +232,7 @@ class MainActivity : Activity(), MenuSaveOwner {
                     "Fault Listening: read a deep stone seam", "The Bell Below: awaken at a placed lamp")
                 val choices=if(owner.wispsAvailable) rows+"Lumen Wisp: 1 carried Lumen · temporary light" else rows
                 val options=choices+"Switchback Step: 3 Stone · two treads"
-                builder.setTitle("Fieldwork").setItems(options) { origin,index ->
+                builder.setTitle("Fieldwork").setAdapter(FieldworkRows(builder.context,options,backpackCatalog())) { origin,index ->
                     if(owner===field && ownsModal(origin)) when(index) {
                         choices.size -> owner.chooseSwitchback()
                         3 -> owner.chooseCamp(CampAction.BUILD)
@@ -1357,7 +1369,40 @@ class MainActivity : Activity(), MenuSaveOwner {
             visibility=View.GONE
         }
         outer.addView(notice,FrameLayout.LayoutParams(-1,-1))
-        posture=FoldLayout(this,outer,layout,notice,hardware::reset,field::setViewportPlayable)
+        fun cancelHeld() {
+            val now=android.os.SystemClock.uptimeMillis()
+            val cancel=MotionEvent.obtain(now,now,MotionEvent.ACTION_CANCEL,0f,0f,0)
+            try { layout.dispatchTouchEvent(cancel) } finally { cancel.recycle() }
+            hardware.reset()
+        }
+        posture=FoldLayout(this,outer,layout,notice,::cancelHeld,field::setViewportPlayable)
+        var choice=DisplayChoice.read(this)
+        var currentEdge=edge
+        fun sizeHud() {
+            if(layout.width<=0 || layout.height<=0) return
+            val room=(layout.width-bar.paddingLeft-bar.paddingRight)/4
+            val side=minOf(edge*choice.hud/100,room,layout.height/4).coerceAtLeast(edge)
+            if(side==currentEdge) return
+            cancelHeld()
+            currentEdge=side
+            for(row in listOf(bar,rail)) for(i in 0 until row.childCount) {
+                val child=row.getChildAt(i)
+                val lp=child.layoutParams
+                lp.height=side
+                if(child!==hotbar) lp.width=side
+                child.layoutParams=lp
+            }
+            hotbar.sizeCells(side)
+        }
+        layout.addOnLayoutChangeListener { _,_,_,_,_,_,_,_,_ -> sizeHud() }
+        displayChanged={ next ->
+            if(next.zoom!=choice.zoom) field.startingZoom(next.zoom/100f)
+            choice=next
+            posture.shape=next.shape
+            sizeHud()
+        }
+        posture.shape=choice.shape
+        if(choice.zoom!=100) field.startingZoom(choice.zoom/100f)
         setContentView(outer)
         outer.requestApplyInsets()
         val restored=savedInstanceState?.getString("vesper-active-panel")
@@ -3131,6 +3176,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             }
         }
     }
+    fun startingZoom(value:Float)=hud.startingZoom(value)
     private fun setZoom(factor:Float) {
         if(factor!=zoom) newBuildAim()
         zoom=factor; refreshArea(width,height)

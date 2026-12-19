@@ -16,6 +16,12 @@ import kotlin.math.ceil
 
 internal class FoldLayout(private val activity:Activity,private val outer:FrameLayout,private val inner:View,private val notice:View,
     private val invalidateControls:()->Unit, private val setPlayable:(Boolean)->Unit) {
+    var shape=FrameShape.AUTO
+        set(value) {
+            if(field==value) return
+            field=value
+            outer.requestLayout()
+        }
     private val adapter=WindowInfoTrackerCallbackAdapter(WindowInfoTracker.getOrCreate(activity))
     private var callback:Consumer<WindowLayoutInfo>?=null
     private var hinges:List<Fold> = emptyList()
@@ -59,7 +65,14 @@ internal class FoldLayout(private val activity:Activity,private val outer:FrameL
         val content=Pane(location[0]+outer.paddingLeft,location[1]+outer.paddingTop,
             location[0]+outer.width-outer.paddingRight,location[1]+outer.height-outer.paddingBottom)
         val d=outer.resources.displayMetrics.density
-        val pane=safePane(content,hinges,ceil(240*d).toInt(),ceil(200*d).toInt())
+        val minWidth=ceil(240*d).toInt()
+        val minHeight=ceil(200*d).toInt()
+        val pane=safePane(content,hinges,minWidth,minHeight)?.let { safe ->
+            val size=shape.inside(safe.width,safe.height,minWidth,minHeight)
+            val left=safe.left+(safe.width-size.width)/2
+            val top=safe.top+(safe.height-size.height)/2
+            Pane(left,top,left+size.width,top+size.height)
+        }
         // Identical dimensions do not mean an unchanged coordinate space.
         if(!evaluated || pane!=applied) {
             setPlayable(false)
