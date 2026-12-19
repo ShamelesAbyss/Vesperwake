@@ -11,6 +11,15 @@
 // Included only by the opt-in WSI translation unit after its Preview helpers.
 namespace {
 namespace eidolith_wide {
+constexpr VkDeviceSize inputCapacity(VkDeviceSize initialBytes, bool canonical) {
+#if defined(VESPER_EIDOLITH_CANONICAL_ATLAS_WSI) && VESPER_EIDOLITH_CANONICAL_ATLAS_WSI
+    if(canonical) return (eidolith::atlas_crop::Header+
+        eidolith::atlas_crop::WordsPerChunk*eidolith::atlas_crop::MaxChunks)*sizeof(uint32_t);
+#else
+    (void)canonical;
+#endif
+    return initialBytes;
+}
 struct Buffer {
     VkBuffer handle{};
     VkDeviceMemory memory{};
@@ -80,10 +89,11 @@ struct Resources {
         if (!(source.optimalTilingFeatures&VK_FORMAT_FEATURE_BLIT_SRC_BIT) ||
             !(target.optimalTilingFeatures&VK_FORMAT_FEATURE_BLIT_DST_BIT))
             throw std::runtime_error("Wide blit format");
-        const VkDeviceSize inBytes=words.size()*4, outBytes=size.width*size.height*4;
+        const VkDeviceSize actualBytes=words.size()*sizeof(uint32_t);
+        const VkDeviceSize inBytes=inputCapacity(actualBytes,bank!=nullptr), outBytes=size.width*size.height*4;
         storage(buffers[0],inBytes,VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
         storage(buffers[1],outBytes,VK_BUFFER_USAGE_STORAGE_BUFFER_BIT|VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
-        std::memcpy(buffers[0].mapped,words.data(),static_cast<size_t>(inBytes));
+        std::memcpy(buffers[0].mapped,words.data(),static_cast<size_t>(actualBytes));
         std::memset(buffers[1].mapped,0,static_cast<size_t>(outBytes));
         const uint32_t bindingCount=bank ? 3u : 2u;
         if(bank) {
@@ -123,7 +133,7 @@ struct Resources {
         ds.descriptorPool=descriptorPool; ds.descriptorSetCount=1; ds.pSetLayouts=&descriptors;
         check(vkAllocateDescriptorSets(device,&ds,&set),"Wide sets");
         const std::array<VkDescriptorBufferInfo,3> fields{{
-            {buffers[0].handle,0,inBytes},{buffers[1].handle,0,outBytes},{buffers[2].handle,0,bankBytes},
+            {buffers[0].handle,0,actualBytes},{buffers[1].handle,0,outBytes},{buffers[2].handle,0,bankBytes},
         }};
         std::array<VkWriteDescriptorSet,3> writes{};
         for(uint32_t i=0;i<bindingCount;++i) {
@@ -142,6 +152,14 @@ struct Resources {
         cp.layout=layout; cp.stage={VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO};
         cp.stage.stage=VK_SHADER_STAGE_COMPUTE_BIT; cp.stage.module=module; cp.stage.pName="main";
         check(vkCreateComputePipelines(device,VK_NULL_HANDLE,1,&cp,nullptr,&pipeline),"Wide compute pipeline");
+    }
+
+    void setInputRange(VkDeviceSize actualBytes) {
+        const VkDescriptorBufferInfo field{buffers[0].handle,0,actualBytes};
+        VkWriteDescriptorSet write{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+        write.dstSet=set;write.dstBinding=0;write.descriptorCount=1;
+        write.descriptorType=VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;write.pBufferInfo=&field;
+        vkUpdateDescriptorSets(preview.device,1,&write,0,nullptr);
     }
 
     bool present(VkExtent2D size, uint32_t chunks) {
@@ -345,7 +363,7 @@ jint wideOpen(JNIEnv* env,jobject surface,jbyteArray shaderBytes,jbyteArray pack
         session->size={words[0],words[1]};
         if(preview.extent.width!=session->size.width||preview.extent.height!=session->size.height)
             return wideReject;
-        session->packetSize=static_cast<jsize>(words.size()*sizeof(uint32_t));
+        session->packetSize=static_cast<jsize>(eidolith_wide::inputCapacity(words.size()*sizeof(uint32_t),artEpoch>0));
         session->artEpoch=artEpoch;
         session->resources.setup(shader,words,session->size,bank,bankBytes);
         wideReusable=std::move(session);
@@ -355,8 +373,10 @@ jint wideOpen(JNIEnv* env,jobject surface,jbyteArray shaderBytes,jbyteArray pack
 
 jint widePresent(JNIEnv* env,jbyteArray packet,jbyteArray proof,jlong generation,jlong serial,jlong artEpoch) {
     auto* session=wideReusable.get();
-    if(!session||session->artEpoch!=artEpoch||!session->gate.ready(generation,serial)||!packet||!proof||
-        env->GetArrayLength(packet)!=session->packetSize) return wideReject;
+    if(!session||session->artEpoch!=artEpoch||!session->gate.ready(generation,serial)||!packet||!proof)
+        return wideReject;
+    const auto packetBytes=env->GetArrayLength(packet);
+    if(artEpoch>0 ? packetBytes>session->packetSize : packetBytes!=session->packetSize) return wideReject;
     const auto size=session->size;
     const auto proofSize=static_cast<jsize>(size.width*size.height*4);
     if(env->GetArrayLength(proof)!=proofSize) return wideReject;
@@ -373,7 +393,10 @@ jint widePresent(JNIEnv* env,jbyteArray packet,jbyteArray proof,jlong generation
             const std::array<VkFence,2> fences{p.acquire,p.rendered};
             check(vkResetFences(p.device,static_cast<uint32_t>(fences.size()),fences.data()),"Reset wide fences");
         }
-        std::memcpy(session->resources.buffers[0].mapped,words.data(),static_cast<size_t>(session->packetSize));
+        // Shader validates packet.words.length() exactly; the range is the payload,
+        // not the maximum backing allocation. Prior graphics work retired above.
+        if(artEpoch>0)session->resources.setInputRange(static_cast<VkDeviceSize>(packetBytes));
+        std::memcpy(session->resources.buffers[0].mapped,words.data(),static_cast<size_t>(packetBytes));
         // The shader skips AIR and uncovered pixels. Clear the coherent staging
         // output every frame; the prior render fence was observed before reuse.
         std::memset(session->resources.buffers[1].mapped,0,static_cast<size_t>(proofSize));
