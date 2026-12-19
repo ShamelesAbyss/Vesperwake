@@ -27,7 +27,7 @@ internal object ExpeditionAtlasAsset {
      * Retain the direct buffer through the native upload lifetime.
      */
     fun load(assets: AssetManager): ByteBuffer =
-        assets.open("eidolith/expedition_atlas.rgba.gz").use(::decode)
+        assets.open("eidolith/expedition_atlas.bin").use(::decode)
 
     /** Does not close caller-owned input. A rejected payload yields no usable buffer. */
     fun decode(input: InputStream): ByteBuffer {

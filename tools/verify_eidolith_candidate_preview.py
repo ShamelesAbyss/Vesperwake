@@ -20,7 +20,7 @@ VERSION = (APP, "2", "0.0.3-eidolith-candidate.dev")
 EXPEDITION_APP = PKG + ".preview.eidolithexpedition"
 EXPEDITION_VERSION = (EXPEDITION_APP, "2", "0.0.3-eidolith-expedition.dev")
 LIBRARY = "libvesper_wsi.so"
-EXPEDITION_ATLAS = "assets/eidolith/expedition_atlas.rgba.gz"
+EXPEDITION_ATLAS = "assets/eidolith/expedition_atlas.bin"
 EXPEDITION_ATLAS_SHA = "bd2d8cc9b13dfaab78ae0919a5cc6ee42a025d72c6e4ae696b420fe6be1a6104"
 
 

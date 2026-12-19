@@ -55,6 +55,7 @@ android {
     buildFeatures { buildConfig = true }
     // The archived canonical master is also the sole packaged film; no duplicate copy or transcode.
     sourceSets.getByName("main").assets.srcDir(rootProject.file("assets/cinematics"))
+    if (expeditionQa) sourceSets.getByName("debug").assets.srcDir("src/eidolithExpedition/assets")
     androidResources { noCompress += "mp4" }
     sourceSets.getByName("main").java.srcDir(if (productionCandidate)
         "src/eidolithProductionCandidate/java" else "src/eidolithStock/java")
