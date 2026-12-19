@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.shamelessabyss.vesperwake
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Intent
+import org.json.JSONObject
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
@@ -8,6 +12,7 @@ import android.view.Gravity
 import android.view.TextureView
 import android.widget.FrameLayout
 import android.widget.TextView
+import android.widget.Toast
 import com.shamelessabyss.vesperwake.core.EidolithLiveSceneSource
 import com.shamelessabyss.vesperwake.core.EidolithStrictPresentation
 import com.shamelessabyss.vesperwake.core.EidolithStrictPresentation.Backend
@@ -35,6 +40,40 @@ internal class EidolithStrictQaHost(private val activity:Activity,private val fo
     private var prior:ByteArray?=null
     private var foreground=false
     private var stopped=false
+    @Volatile private var observedViewport:Long?=null
+    private var reportRoute:Backend?=null
+    private var verifiedCount=0L
+    private var oldestFailure:String?=null
+    private var latestFailure:String?=null
+    private var retirement="NONE"
+    override fun isObservedViewport(viewport:Long)=observedViewport==viewport
+
+    // Report construction never samples a texture or reads saves, device IDs or files.
+    private fun report():String=JSONObject().apply {
+        put("schema","vesperwake-eidolith-strict-qa-v1")
+        put("route_attempt",reportRoute?.name ?: JSONObject.NULL)
+        put("phase",gate.state.name)
+        put("surface_generation",gate.generation)
+        put("logical_width",192)
+        put("logical_height",128)
+        put("verified_consumer_matches_this_session",verifiedCount)
+        put("current_viewport_observed",observedViewport!=null)
+        put("oldest_failure",oldestFailure ?: JSONObject.NULL)
+        put("latest_failure",latestFailure ?: JSONObject.NULL)
+        put("last_retirement",retirement)
+        put("forced_direct_refusal_requested",force)
+        put("scope","Exact matching TextureView pixels and backend acknowledgment; not panel timing or FPS.")
+    }.toString(2)
+
+    override fun copyReport() {
+        activity.getSystemService(ClipboardManager::class.java)
+            ?.setPrimaryClip(ClipData.newPlainText("EIDOLITH QA report",report())) ?: return
+        Toast.makeText(activity,"Strict GPU QA report copied",Toast.LENGTH_SHORT).show()
+    }
+    override fun shareReport() {
+        val share=Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,report())
+        activity.startActivity(Intent.createChooser(share,"Share EIDOLITH QA report"))
+    }
     private val poll=object:Runnable {
         override fun run() {
             if(!foreground||stopped)return
@@ -87,7 +126,7 @@ internal class EidolithStrictQaHost(private val activity:Activity,private val fo
             workerThread.quitSafely()
     }
     private fun pauseGeneration() {
-        source.bind(null);request=null;prior=null
+        observedViewport=null;source.bind(null);request=null;prior=null
         presenter?.retire(Stop.RESIZE_OR_BACKGROUND)
         val old=texture
         if(old!=null)surfaceLayer.removeView(old)
@@ -103,8 +142,24 @@ internal class EidolithStrictQaHost(private val activity:Activity,private val fo
         val fit=minOf(surfaceLayer.width/192f,surfaceLayer.height/128f)
         val w=(192*fit).toInt().coerceAtLeast(1);val h=(128*fit).toInt().coerceAtLeast(1)
         val engine=EidolithStrictQaBackend(route,activity.assets,!skip,angled)
-        val p=EidolithStrictQaSurface(target,ui,worker,gate,gen,engine,{ g,state ->
+        val p=EidolithStrictQaSurface(target,ui,worker,gate,gen,engine,{ g,state,stop,fault,observedSerial ->
             if(g==gate.generation) {
+                reportRoute=route
+                if(observedSerial!=null && state==State.OBSERVED) {
+                    if(verifiedCount<Long.MAX_VALUE) verifiedCount++
+                    observedViewport=request?.takeIf { it.surface==g }?.viewport
+                } else if(state!=State.OBSERVED) observedViewport=null
+                if(fault!=null) {
+                    val failure=if(skip) "VULKAN:FORCED_PREFLIGHT_REFUSAL" else "${route.name}:${fault.name}"
+                    if(oldestFailure==null) oldestFailure=failure
+                    latestFailure=failure
+                }
+                if(stop!=null) retirement=when(state) {
+                    State.RETIRING -> "${route.name}:${stop.name}:PENDING"
+                    State.QUARANTINED -> "${route.name}:${stop.name}:UNPROVEN"
+                    State.ANGLE_ALLOWED,State.REBIND,State.BLOCKED -> "${route.name}:${stop.name}:PROVEN_OR_NOT_ACQUIRED"
+                    else -> retirement
+                }
                 finishWorkerIfSafe()
                 if(state==State.REBIND)lastResizeRoute=route
                 label.text=when(state) {

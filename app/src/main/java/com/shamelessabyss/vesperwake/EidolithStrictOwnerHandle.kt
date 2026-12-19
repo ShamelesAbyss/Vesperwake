@@ -6,6 +6,9 @@ internal interface EidolithStrictOwnerHandle {
     val source:EidolithLiveSceneSource
     fun install(world:FrameLayout,status:FrameLayout,viewport:()->Long?)
     fun resume()
+    fun isObservedViewport(viewport:Long):Boolean
+    fun copyReport()
+    fun shareReport()
     fun pause()
     fun close()
 }

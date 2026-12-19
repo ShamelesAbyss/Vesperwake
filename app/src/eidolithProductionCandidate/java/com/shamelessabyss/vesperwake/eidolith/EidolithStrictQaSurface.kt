@@ -20,9 +20,10 @@ import java.util.concurrent.atomic.AtomicBoolean
 internal class EidolithStrictQaSurface(
     private val view:TextureView,private val ui:Handler,private val worker:Handler,
     private val gate:EidolithStrictPresentation,private val generation:Long,
-    private val backend:NativeBackend,private val onState:(Long,State)->Unit,
+    private val backend:NativeBackend,private val onState:(Long,State,Stop?,Fault?,Long?)->Unit,
     private val sampleTexture:((TextureView,Ticket)->Boolean)?=null
 ):TextureView.SurfaceTextureListener {
+    internal enum class Fault { PREFLIGHT_UNAVAILABLE, SURFACE_UNAVAILABLE, OPEN_OR_QUEUE_REJECTED, WORKER_UNAVAILABLE, CONSUMER_NOT_MATCHED, ACK_REJECTED }
     internal interface NativeBackend {
         val route:Backend
         // Real independent capability gate; a terrain-only diagnostic must return false.
@@ -49,7 +50,9 @@ internal class EidolithStrictQaSurface(
     private var ackPosted=false
     private var queuedTicket:Ticket?=null
     private fun checkUi()=check(Looper.myLooper()===ui.looper && worker.looper!==ui.looper)
-    private fun state()=onState(generation,gate.state)
+    private var terminalStop:Stop?=null
+    private var terminalFault:Fault?=null
+    private fun state(observedSerial:Long?=null)=onState(generation,gate.state,terminalStop,terminalFault,observedSerial)
     private fun owned(l:Lease)=lease===l&&l.current.get()&&gate.generation==generation
 
     fun attach():Boolean {
@@ -59,6 +62,7 @@ internal class EidolithStrictQaSurface(
         view.isClickable=false
         view.alpha=0f
         if(!backend.sliceAvailable) {
+            terminalStop=Stop.BACKEND_UNAVAILABLE;terminalFault=Fault.PREFLIGHT_UNAVAILABLE
             check(gate.retire(generation,Stop.BACKEND_UNAVAILABLE))
             check(gate.finishRetirement(generation,true)) // No native or Android object was acquired.
             state()
@@ -74,6 +78,7 @@ internal class EidolithStrictQaSurface(
         checkUi()
         if(!attached||lease!=null||gate.generation!=generation||gate.state!=State.STARTING)return
         if(w<=0||h<=0||!exclusive.compareAndSet(false,true)) {
+            terminalStop=Stop.CLOSED;terminalFault=Fault.SURFACE_UNAVAILABLE
             check(gate.retire(generation,Stop.CLOSED));check(gate.finishRetirement(generation,true));state();return
         }
         texture.setDefaultBufferSize(192,128)
@@ -104,10 +109,10 @@ internal class EidolithStrictQaSurface(
                         view.alpha=1f // Provisional visibility; not proof or RUNNING.
                         state()
                         if(sampleTexture!=null) retryCapture(ticket,0)
-                    } else retire(Stop.FAILED)
+                    } else retire(Stop.FAILED,Fault.OPEN_OR_QUEUE_REJECTED)
                 }
             }) return true
-        retire(Stop.FAILED)
+        retire(Stop.FAILED,Fault.WORKER_UNAVAILABLE)
         return false
     }
     // Only the trusted consumer witness may call this. A TextureView update alone
@@ -126,17 +131,18 @@ internal class EidolithStrictQaSurface(
                     if(ok&&gate.observed(ticket)) {
                         outstanding=null;queuedTicket=null
                         view.alpha=1f
-                        state()
-                    } else retire(Stop.FAILED)
+                        state(ticket.serial)
+                    } else retire(Stop.FAILED,Fault.ACK_REJECTED)
                 }
             })return true
-        retire(Stop.FAILED);return false
+        retire(Stop.FAILED,Fault.WORKER_UNAVAILABLE);return false
     }
-    fun retire(reason:Stop) {
+    fun retire(reason:Stop,fault:Fault?=null) {
         checkUi()
         val l=lease
         view.alpha=0f
         if(!gate.retire(generation,reason))return
+        terminalStop=reason;terminalFault=fault
         l?.current?.set(false)
         outstanding=null;queuedTicket=null;ackPosted=false
         state()
@@ -178,7 +184,7 @@ internal class EidolithStrictQaSurface(
             val matching=try { sampleTexture?.invoke(view,ticket)==true }catch(_:RuntimeException){false}
             if(matching)observeFromTrustedConsumer(ticket)
             else if(attempt<7)retryCapture(ticket,attempt+1)
-            else retire(Stop.FAILED)
+            else retire(Stop.FAILED,Fault.CONSUMER_NOT_MATCHED)
         },32L)
     }
     override fun onSurfaceTextureUpdated(texture:SurfaceTexture)=Unit

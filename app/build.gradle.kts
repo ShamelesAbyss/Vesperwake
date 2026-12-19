@@ -58,6 +58,7 @@ android {
         "src/eidolithProductionCandidate/java" else "src/eidolithStock/java")
     if (productionCandidate || strataLab)
         sourceSets.getByName("debug").java.srcDir("src/eidolithFieldWorker/java")
+    if (strictDualQa) sourceSets.getByName("debug").manifest.srcFile("src/eidolithPreferAngle/AndroidManifest.xml")
     if (enableWsi) {
         sourceSets.getByName("debug").apply {
             manifest.srcFile("src/wsiPreview/AndroidManifest.xml")

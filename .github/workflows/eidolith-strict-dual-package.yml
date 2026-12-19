@@ -32,3 +32,14 @@ jobs:
       - name: Build and inspect internal strict debug package without publishing
         shell: bash
         run: bash tools/check_eidolith_strict_dual_package.sh
+      - name: Seal the qualified debug QA package for private delivery
+        shell: bash
+        run: bash tools/seal_eidolith_strict_fold_test.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: eidolith-strict-fold-private-transfer
+          if-no-files-found: error
+          retention-days: 1
+          path: |
+            ${{ runner.temp }}/eidolith-strict-fold-private-transfer/candidate.cms
+            ${{ runner.temp }}/eidolith-strict-fold-private-transfer/SHA256SUMS
