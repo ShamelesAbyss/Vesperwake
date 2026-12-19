@@ -11,6 +11,11 @@ import java.util.concurrent.atomic.AtomicInteger
 
 /** Ordinary menu and private package data; no diagnostic launcher or global fixture factory. */
 internal object EidolithCandidateProvider {
+    fun strictQaAvailable(packageName:String)=active(packageName)&&Build.VERSION.SDK_INT>=29
+    fun strictOwner(activity:Activity,mode:String?):EidolithStrictOwnerHandle? =
+        if(strictQaAvailable(activity.packageName) && (mode=="direct" || mode=="force_angle"))
+            EidolithStrictQaHost(activity,mode=="force_angle") else null
+
     private const val PACKAGE="com.shamelessabyss.vesperwake.preview.eidolithcandidate"
     fun ownerPreview(activity:Activity):EidolithOwnerPreviewEntry? =
         if(admits(BuildConfig.DEBUG,activity.packageName,Build.VERSION.SDK_INT,WorldSlot.TWO))
