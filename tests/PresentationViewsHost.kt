@@ -1,0 +1,113 @@
+// SPDX-License-Identifier: Apache-2.0
+package com.shamelessabyss.vesperwake
+
+import android.view.View
+import android.view.ViewGroup
+import android.widget.Button
+import android.widget.TextView
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.content.res.Configuration
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk=[34],qualifiers="w800dp-h360dp-land-mdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class PresentationViewsHost {
+    private fun render(v:View,w:Int,h:Int,name:String) {
+        v.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(h,View.MeasureSpec.EXACTLY))
+        v.layout(0,0,w,h)
+        val image=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888)
+        val canvas=Canvas(image)
+        canvas.drawColor(0xff171122.toInt())
+        v.draw(canvas)
+        System.getProperty("presentation.output")?.let {
+            File(it,"$name.png").outputStream().use { stream ->
+                check(image.compress(Bitmap.CompressFormat.PNG,100,stream))
+            }
+        }
+        image.recycle()
+    }
+
+    private fun labels(view:View):List<TextView> = when(view) {
+        is TextView -> listOf(view)
+        is ViewGroup -> (0 until view.childCount).flatMap { labels(view.getChildAt(it)) }
+        else -> emptyList()
+    }
+
+    @Test fun pauseTransactions() {
+        val ctx=RuntimeEnvironment.getApplication()
+        var live=true
+        val calls=mutableListOf<Pair<Boolean,(Boolean)->Unit>>()
+        val runtime=object:MenuSaveOwner {
+            override fun requestMenuSave(returnToMenu:Boolean,done:(Boolean)->Unit) { calls.add(returnToMenu to done) }
+            override fun canReturnToMenu()=true
+        }
+        var resumed=false
+        val sheet=ExpeditionSheet(ctx,{live},runtime)
+        sheet.primary { resumed=true }
+        sheet.section("Settings")
+        sheet.row("Audio",{},"Field diagnostics",{})
+        sheet.row("Controls",{},"Display",{})
+        sheet.section("Expedition")
+        sheet.row("Journal",{},"Tool management",{})
+        render(sheet,470,418,"pause-bound-host")
+        val views=labels(sheet)
+        val save=views.single { it.text=="Save" }
+        val exit=views.single { it.text.startsWith("Save &") }
+        save.performClick()
+        save.performClick()
+        exit.performClick()
+        check(calls.size==1 && !calls.first().first && !exit.isEnabled && !save.isEnabled)
+        calls.first().second(false)
+        check(views.any { it.text.startsWith("Save could not") } && !resumed && save.isEnabled)
+        save.performClick()
+        calls.first().second(true)
+        check(!save.isEnabled)
+        calls[1].second(true)
+        check(views.any { it.text=="Saved and verified." })
+        exit.performClick()
+        check(calls.last().first && calls.size==3)
+        live=false
+        calls.last().second(true)
+        check(views.any { it.text=="Saving…" } && !resumed)
+        val preview=ExpeditionSheet(ctx,{ true },null)
+        preview.primary { resumed=true }
+        check(labels(preview).none { it.text.startsWith("Save &") })
+        check(!labels(preview).single { it.text=="Save unavailable" }.isEnabled)
+        labels(preview).single { it.text=="Resume" }.performClick()
+        check(resumed)
+    }
+
+    @Test fun menuResize() {
+        val ctx=RuntimeEnvironment.getApplication()
+        ctx.getSharedPreferences("vesper-awakening",0).edit().putBoolean("opening-autoplay",false).commit()
+        val activity=Robolectric.buildActivity(AwakeningActivity::class.java).create().get()
+        val menu=activity.findViewById<View>(R.id.awakening_menu)
+        for ((w,h) in listOf(800 to 360,740 to 800,360 to 780,1100 to 500)) {
+            render(menu,w,h,"menu-$w")
+            val buttons=labels(menu).filterIsInstance<Button>()
+            check(buttons.map { it.text.toString() }==listOf("Continue","Worlds","Settings"))
+            check(buttons.all { it.height>=48 && it.width<=w && it.isFocusable })
+        }
+        val large=ctx.createConfigurationContext(Configuration(ctx.resources.configuration).apply { fontScale=2f })
+        val panel=ExpeditionSheet(large,{ true },null)
+        panel.primary {}
+        panel.row("Audio",{},"Field diagnostics",{})
+        render(panel,280,200,"large-pause")
+        check(panel.canScrollVertically(1))
+        for (label in labels(panel).filterIsInstance<Button>()) {
+            check(label.height>=48 && label.width<=280)
+            check(label.layout.getEllipsisCount(label.lineCount-1)==0)
+        }
+    }
+}
+
