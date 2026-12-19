@@ -44,7 +44,7 @@ private sealed interface TrailMenuAction {
     data object Nearest:TrailMenuAction
 }
 
-class MainActivity : Activity() {
+class MainActivity : Activity(), MenuSaveOwner {
     private lateinit var field: Field
     private var foldDiagnosticExport: EidolithReportExport? = null
     private lateinit var posture: FoldLayout
@@ -54,6 +54,11 @@ class MainActivity : Activity() {
     private lateinit var slotDirectory:SlotDirectory
     private var ownerFoldMode=false
     private var pendingFoldReopenDialog:AlertDialog?=null // UI only, never restored across lifecycle.
+    private val pauseMenuSave=PauseMenuSaveGate() // UI owns each ticket; WorldLane may claim it.
+    private data class PendingPauseSave(val ticket:PauseMenuSaveGate.Ticket,val owner:Field,
+                                        val menu:AlertDialog,val done:(Boolean)->Unit)
+    private var pendingPauseSave:PendingPauseSave?=null
+    private var pauseSaveForeground=false
     private val handler=android.os.Handler(android.os.Looper.getMainLooper())
     private var panel: Panel? = null
     private var dialog: AlertDialog? = null
@@ -70,6 +75,7 @@ class MainActivity : Activity() {
     private var importCommitLease:AtomicBoolean?=null
 
     private fun releaseModalReads() {
+        retirePauseMenuSave()
         scaffoldLease?.set(false); scaffoldLease=null
         trailMenuLease?.set(false); trailMenuLease=null
         beaconMenuLease?.revoke(); beaconMenuLease=null
@@ -329,6 +335,54 @@ class MainActivity : Activity() {
             }
         }
     }
+    /** No title handoff until the actual task stack is verified on Android. */
+    override fun canReturnToMenu():Boolean = false
+
+    /**
+     * Main-thread only. Request a read-back-verified save through the existing world lane.
+     * Immediate refusals and live completions call done on the main thread.
+     * Backgrounding reports "not verified" to the still-owned sheet before retiring it.
+     * An already claimed disk write may finish; other retired sheets get no callback.
+     */
+    override fun requestMenuSave(returnToMenu:Boolean,done:(Boolean)->Unit) {
+        check(android.os.Looper.myLooper()==android.os.Looper.getMainLooper())
+        val menu=dialog
+        if(returnToMenu || !pauseSaveForeground || menu==null || !ownsPauseSaveMenu(menu) ||
+            menu.window?.decorView?.hasWindowFocus()!=true || !::field.isInitialized) {
+            done(false)
+            return
+        }
+        val ticket=pauseMenuSave.begin()
+        if(ticket==null) {
+            done(false)
+            return
+        }
+        val pending=PendingPauseSave(ticket,field,menu,done)
+        pendingPauseSave=pending
+        pending.owner.checkpointPauseMenu(ticket) { verified ->
+            handler.post {
+                if(pendingPauseSave!==pending || !pauseMenuSave.complete(ticket)) return@post
+                pendingPauseSave=null
+                // Focus only controls admission. An owned, visible sheet can learn the result.
+                if(pauseSaveForeground && pending.owner===field && ownsPauseSaveMenu(menu)) done(verified)
+            }
+        }
+    }
+
+    private fun ownsPauseSaveMenu(menu:AlertDialog):Boolean =
+        !isDestroyed && !isFinishing && panel==Panel.PAUSE && ownsModal(menu)
+
+    private fun retirePauseMenuSave(reportInterrupted:Boolean=false) {
+        val pending=pendingPauseSave
+        pendingPauseSave=null
+        pauseMenuSave.retire()
+        if(reportInterrupted && pending!=null && pending.owner===field && ownsPauseSaveMenu(pending.menu)) {
+            // The visible sheet survives backgrounding. Release its UI ticket now without
+            // asserting whether an already-started write eventually reached the disk.
+            pending.done(false)
+        }
+    }
+
     private fun backpackCatalog()=BackpackCatalog.fromStock(stock.earth,stock.moss,stock.stone,stock.lumen,stock.pick)
 
     private fun showMaterialIndex(owner:Field,cards:List<MaterialInspection.Card>?,startOn:Tile?=null) {
@@ -1363,8 +1417,14 @@ class MainActivity : Activity() {
     }
     override fun onStart() { super.onStart(); posture.start(); hardware.start() }
     override fun onStop() { hardware.stop(); posture.stop(); super.onStop() }
-    override fun onResume() { super.onResume(); glass.resume(); field.resume() }
+    override fun onResume() {
+        super.onResume()
+        pauseSaveForeground=true
+        glass.resume(); field.resume()
+    }
     override fun onPause() {
+        pauseSaveForeground=false
+        retirePauseMenuSave(reportInterrupted=true)
         pendingFoldReopenDialog?.let { pending ->
             pendingFoldReopenDialog=null
             // Backgrounding invalidates UI reopen authorization but never interrupts a writer in progress.
@@ -1508,6 +1568,13 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             post { done(receipt) }
         }
     }
+    fun checkpointPauseMenu(ticket:PauseMenuSaveGate.Ticket,done:(Boolean)->Unit) {
+        thread.execute {
+            // A replacement/dismissal before WorldLane claims this request must not start a write.
+            if(ticket.claim()) done(save(verifyStock=true))
+        }
+    }
+
     private val edits = ArrayBlockingQueue<Edit>(24)
     private val campRequests=ArrayBlockingQueue<CampRequest>(4)
     private val stepLease=SwitchbackPreviewLease()
@@ -2187,7 +2254,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             "Original save files kept. Playing a temporary world; saving is paused." else inspected.notice
         return inspected.world ?: Sandbox.begin(SEED)
     }
-    private fun save() {
+    private fun save(verifyStock:Boolean=false):Boolean {
         if(ownerFoldMode) {
             val scope=ownerFoldScope
             val testWorld=world
@@ -2197,17 +2264,27 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             val verified=receipt?.state==EidolithFoldStore.State.WRITE_VERIFIED
             EidolithOwnerRunReport.write(ownerFoldStoreReceipt)
             if(!verified) saveNotice="Fold test save not verified."
-            return
+            return verified
         }
-        val g = world ?: return
-        if (!allowSave) return
-        val output=store ?: return
+        val g = world ?: return false
+        if (!allowSave) return false
+        val output=store ?: return false
+        val bytes:ByteArray
         try {
-            val bytes = g.encode()
+            bytes = g.encode()
             val out = output.startWrite()
             try { out.write(bytes); output.finishWrite(out) }
             catch (e: Exception) { output.failWrite(out); throw e }
-        } catch (_: Exception) { saveNotice = "Save failed. Previous file retained." }
+        } catch (_: Exception) {
+            saveNotice = "Save failed. Previous file retained."
+            return false
+        }
+        if(!verifyStock) return true // Existing periodic/lifecycle saves do not reread the file.
+        val verified=try {
+            output.openRead().use { exactPauseSaveReadback(bytes,it) }
+        } catch(_:Exception) { false }
+        if(!verified) saveNotice="Save was not verified."
+        return verified
     }
     private fun pulse() {
         if (!active || ownerSyntheticField?.isLive()==false) return
