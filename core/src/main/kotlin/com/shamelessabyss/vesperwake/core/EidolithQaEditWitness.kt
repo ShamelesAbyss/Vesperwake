@@ -4,7 +4,7 @@ package com.shamelessabyss.vesperwake.core
 /** UI worker owns ticket state; only the immutable observed receipt crosses to WorldLane. */
 class EidolithQaEditWitness {
     enum class Mode { MINE, PLACE }
-    data class Target(val mode:Mode,val x:Int,val y:Int,val sourceTile:Int)
+    data class Target(val mode:Mode,val x:Int,val y:Int,val sourceTile:Int,val buildMaterial:Tile?=null)
     data class Scope(val surface:Long,val world:Long,val viewport:Long,val art:Long)
     private data class Frame(val scope:Scope,val serial:Long,val target:Target?)
     private var scope:Scope?=null

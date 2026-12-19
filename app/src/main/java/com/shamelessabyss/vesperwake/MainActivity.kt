@@ -1752,10 +1752,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     val viewportPlaying get()=viewportGate.playable
     private fun canEditTerrain():Boolean = if(strictSceneSource==null) true
         else viewportGate.let { it.playable && strictEditAllowed?.invoke(it.revision)==true }
-    private fun canEditTarget(g:Sandbox,at:Dig,mode:EidolithQaEditWitness.Mode):Boolean =
+    private fun canEditTarget(g:Sandbox,at:Dig,mode:EidolithQaEditWitness.Mode,buildMaterial:Tile?=null):Boolean =
         if(strictSceneSource==null) true else viewportGate.let { scope ->
             scope.playable && strictTargetObserved?.invoke(scope.revision,
-                EidolithQaEditWitness.Target(mode,at.x,at.y,g.tile(at.x,at.y).ordinal))==true
+                EidolithQaEditWitness.Target(mode,at.x,at.y,g.tile(at.x,at.y).ordinal,
+                    buildMaterial.takeIf { strictSceneSource.companionRequired }))==true
         }
     fun strictQaViewport():Long?=viewportGate.takeIf { active && it.playable && !menuGate.open && hasWindowFocus() }?.revision
     fun setViewportPlayable(playable:Boolean) {
@@ -2401,7 +2402,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     val tile=if(!encounter.isExhausted) e.aim?.let { targeted(it,g.x,g.y,false,g::tile) } else null
                     tile?.takeIf {
                         (strictSceneSource==null || (e.modeRevision==buildModeRevision && e.material==mode)) &&
-                            canEditTarget(g,it,EidolithQaEditWitness.Mode.PLACE)
+                            canEditTarget(g,it,EidolithQaEditWitness.Mode.PLACE,e.material)
                     }?.let {
                         val result=g.placeWithResult(it.x,it.y,e.material)
                         if(result===PlacementResult.Placed && e.material==Tile.LUMEN) {
@@ -2887,7 +2888,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     ExpeditionVisual(lit,frame.strata,pose,
                         if(aimed.aimActive) aimed.aimX<0 else frame.x<frame.x0,
                         frame.upgraded,selected,frame.build?.status==PlacementStatus.READY,
-                        frame.progress,frame.moss,frame.earth,frame.stone,frame.lumen)
+                        if(selected==Tile.AIR && frame.target!=null) frame.progress else 0f,
+                        frame.moss,frame.earth,frame.stone,frame.lumen,
+                        ExpeditionEnvironment(frame.animals,frame.animalMotion,frame.warning,frame.clockTicks,
+                            frame.x,frame.day,frame.weather,!reduceAmbientMotion,frame.strideAfter,frame.progress>0))
                 } else null
                 sink.publish(viewport.revision,frame.left,frame.top,a.cols,a.rows,frame.cells,frame.oreAppearance,
                     frame.visibility,frame.x,frame.y,frame.x+frame.look.x,frame.y+frame.look.y,

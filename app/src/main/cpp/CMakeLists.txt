@@ -87,7 +87,7 @@ if(VESPER_EIDOLITH_ANDROID_ANGLE)
     file(SHA256 "${exp_glsl}" exp_glsl_hash)
     file(SHA256 "${exp_aurora}" exp_aurora_hash)
     if(NOT exp_frag_hash STREQUAL "4c60e6c91d29cbf841d1fd04d23ad4ba36059655f7cb1ea759e9a9b127c9935a" OR
-       NOT exp_glsl_hash STREQUAL "30c64f9e18ebb1463aea08d02af13a5393cf5d084607dd7ddf969f757983dc4f" OR
+       NOT exp_glsl_hash STREQUAL "449b54c2f8cd8b81b3b7d00c4dcf4300b90ff017ec6d00964218858ce910a1a6" OR
        NOT exp_aurora_hash STREQUAL "044b2e4203381741ea0542999baf9b551748a7e7c5a11527f956f78867d1f7e1")
       message(FATAL_ERROR "Expedition shader does not match reviewed Astra sources")
     endif()
@@ -171,9 +171,9 @@ if(VESPER_EIDOLITH_VULKAN_EXPEDITION)
   set(exp_spv "${scene_root}/shaders/eidolith_expedition_wsi.vulkan11.spv")
   file(SHA256 "${exp_spv}" exp_binary)
   if(NOT exp_src STREQUAL "d588dc32d69854ed2a19fd60d4647ded29defc85b7c5c212c91f906d1c2a354f" OR
-     NOT exp_shared STREQUAL "30c64f9e18ebb1463aea08d02af13a5393cf5d084607dd7ddf969f757983dc4f" OR
+     NOT exp_shared STREQUAL "449b54c2f8cd8b81b3b7d00c4dcf4300b90ff017ec6d00964218858ce910a1a6" OR
      NOT exp_aurora STREQUAL "044b2e4203381741ea0542999baf9b551748a7e7c5a11527f956f78867d1f7e1" OR
-     NOT exp_binary STREQUAL "65152635d0ea6061c8859252681d7fd60361438d1fa2c5fc80e3d773e4094d1b")
+     NOT exp_binary STREQUAL "bb33d023478a4d47284080b225485748cd8cd1fd5986659a70b91ab15d362d82")
     message(FATAL_ERROR "Vulkan Expedition shader source/SPIR-V provenance mismatch")
   endif()
   file(READ "${exp_spv}" exp_hex HEX)

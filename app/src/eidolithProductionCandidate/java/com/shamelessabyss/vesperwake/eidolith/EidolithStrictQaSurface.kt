@@ -25,6 +25,7 @@ internal class EidolithStrictQaSurface(
     private val backend:NativeBackend,private val onState:(Long,State,Stop?,Fault?,Long?)->Unit,
     private val sampleTexture:((TextureView,Ticket)->Sample)?=null,
     private val requireExpedition:Boolean=false,
+    private val onDrawable:()->Unit={},
     private val onDiscardUnobserved:(Ticket)->Unit={}
 ):TextureView.SurfaceTextureListener {
     internal enum class Sample { RETRY, NEW_IMAGE, PRIOR_IMAGE }
@@ -56,6 +57,7 @@ internal class EidolithStrictQaSurface(
     private data class Submission(val ticket:Ticket,val scene:ByteArray,val expedition:EidolithExpeditionFrame?)
     private var outstanding:Submission?=null
     private var ackPosted=false
+    private var earlySample:Ticket?=null
     private var queuedTicket:Ticket?=null
     private fun checkUi()=check(Looper.myLooper()===ui.looper && worker.looper!==ui.looper)
     private var terminalStop:Stop?=null
@@ -91,6 +93,12 @@ internal class EidolithStrictQaSurface(
         }
         texture.setDefaultBufferSize(192,128)
         lease=Lease(texture,192,128,backend).also { retained=it }
+        onDrawable()
+    }
+    fun acceptsOffer():Boolean {
+        checkUi()
+        return lease?.let(::owned)==true && outstanding==null &&
+            (gate.state==State.STARTING||gate.state==State.OBSERVED)
     }
     fun offer(frame:EidolithLiveSceneSource.Offered):Ticket? {
         checkUi()
@@ -218,7 +226,17 @@ internal class EidolithStrictQaSurface(
             }
         },32L)
     }
-    override fun onSurfaceTextureUpdated(texture:SurfaceTexture)=Unit
+    override fun onSurfaceTextureUpdated(texture:SurfaceTexture) {
+        checkUi()
+        val l=lease?.takeIf(::owned) ?: return
+        val ticket=queuedTicket ?: return
+        if(l.texture!==texture||outstanding?.ticket!=ticket||ackPosted||earlySample==ticket)return
+        earlySample=ticket
+        val sample=try { sampleTexture?.invoke(view,ticket) }catch(_:RuntimeException){null}
+        // PRIOR can be the previous image before Android latches the new buffer.
+        // Only an exact positive sample can advance; the existing timer owns duplicate/failure outcomes.
+        if(sample==Sample.NEW_IMAGE)observeFromTrustedConsumer(ticket)
+    }
     companion object {
         private val exclusive=AtomicBoolean(false)
         @Volatile private var retained:Lease?=null // Bounded if worker dies or native retirement is unproven.

@@ -7,7 +7,8 @@ import kotlin.math.roundToInt
  * Bounded WorldLane-to-presenter transport. No Canvas, Surface, mutable world,
  * backend choice, or gameplay-readiness claims. One WorldLane writes snapshots.
  */
-class EidolithLiveSceneSource(val companionRequired:Boolean=false) {
+class EidolithLiveSceneSource(val companionRequired:Boolean=false,
+                              private val onReady:(()->Unit)?=null) {
     class Request(val surface:Long,val world:Long,val viewport:Long,val art:Long,
                   val width:Int,val height:Int,val pitch:Int)
     data class Offered(val key:EidolithSceneTuple.Key,val packet:ByteArray,
@@ -60,10 +61,13 @@ class EidolithLiveSceneSource(val companionRequired:Boolean=false) {
             EidolithSceneTuple.Fragment.freeze(key,EidolithSceneTuple.Part.TERRAIN,base),
             EidolithSceneTuple.captureActor(key,EidolithSceneTuple.Actor(actorX,actorY,aw,ah,hp,maxHp,actorVisible)),
             EidolithSceneTuple.captureAim(key,EidolithSceneTuple.Aim(aimX,aimY,aimVisible))) ?: return
-        val editTarget=if(aimVisible && editMode!=null && targetX!=null && targetY!=null) {
+        val buildMaterial=if(companionRequired && editMode==EidolithQaEditWitness.Mode.PLACE)
+            visual?.placementMaterial() else null
+        val validEdit=editMode!=null && (!companionRequired || editMode!=EidolithQaEditWitness.Mode.PLACE || buildMaterial!=null)
+        val editTarget=if(aimVisible && validEdit && editMode!=null && targetX!=null && targetY!=null) {
             val tx=targetX.toLong()-left; val ty=targetY.toLong()-top
             if(tx in 0L until cols.toLong() && ty in 0L until rows.toLong())
-                EidolithQaEditWitness.Target(editMode,targetX,targetY,cells[ty.toInt()*cols+tx.toInt()])
+                EidolithQaEditWitness.Target(editMode,targetX,targetY,cells[ty.toInt()*cols+tx.toInt()],buildMaterial)
             else null
         } else null
         val expeditionFrame=visual?.let {
@@ -76,7 +80,8 @@ class EidolithLiveSceneSource(val companionRequired:Boolean=false) {
     @Synchronized private fun clearPending(q:Request) {
         if(request===q)latest=null
     }
-    @Synchronized private fun replace(q:Request,frame:Offered) {
-        if(request===q)latest=frame
+    private fun replace(q:Request,frame:Offered) {
+        val accepted=synchronized(this) { if(request!==q) false else { latest=frame;true } }
+        if(accepted)onReady?.invoke()
     }
 }

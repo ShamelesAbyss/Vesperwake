@@ -8,17 +8,20 @@ import org.json.JSONObject
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
+import android.os.SystemClock
 import android.view.Gravity
 import android.view.TextureView
 import android.widget.FrameLayout
 import android.widget.TextView
 import android.widget.Toast
 import com.shamelessabyss.vesperwake.core.EidolithLiveSceneSource
+import com.shamelessabyss.vesperwake.core.EidolithSourceWake
 import com.shamelessabyss.vesperwake.core.EidolithExpeditionFrame
 import com.shamelessabyss.vesperwake.core.EidolithQaViewport
 import com.shamelessabyss.vesperwake.core.EidolithQaEditWitness
 import com.shamelessabyss.vesperwake.core.EidolithProcessSurfaceGeneration
 import com.shamelessabyss.vesperwake.core.EidolithStrictPresentation
+import com.shamelessabyss.vesperwake.core.EidolithStrictStressObservation
 import com.shamelessabyss.vesperwake.core.EidolithStrictPresentation.Backend
 import com.shamelessabyss.vesperwake.core.EidolithStrictPresentation.State
 import com.shamelessabyss.vesperwake.core.EidolithStrictPresentation.Stop
@@ -27,8 +30,9 @@ import com.shamelessabyss.vesperwake.eidolith.EidolithStrictQaSurface
 
 internal class EidolithStrictQaHost(private val activity:Activity,private val force:Boolean,
                                    private val requireExpedition:Boolean=false):EidolithStrictOwnerHandle {
-    override val source=EidolithLiveSceneSource(companionRequired=requireExpedition)
     private val ui=Handler(Looper.getMainLooper())
+    private val wake=EidolithSourceWake({ ui.post(it) },::drainScene)
+    override val source=EidolithLiveSceneSource(companionRequired=requireExpedition,onReady=wake::signal)
     private val workerThread=HandlerThread("eidolith-strict-qa").apply { start() }
     private val worker=Handler(workerThread.looper)
     private val gate=EidolithStrictPresentation()
@@ -58,6 +62,42 @@ internal class EidolithStrictQaHost(private val activity:Activity,private val fo
     private var lastReportedVulkanTrace:LongArray?=null
     private val verifiedConsumerPolicies=mutableSetOf<String>()
     private var verifiedConsumerMaxRgbDelta=0
+    // Strict debug only; no observer attached to stock gameplay or device data.
+    private val stress=if(requireExpedition)EidolithStrictStressObservation() else null
+    private var stressScope:EidolithStrictStressObservation.Scope?=null
+    private fun recordStress(route:Backend,q:EidolithLiveSceneSource.Request,serial:Long,policy:String,delta:Int?) {
+        val recorder=stress ?: return
+        val match=EidolithStrictStressObservation.Match.entries.firstOrNull { it.name==policy } ?: return
+        val rgb=delta ?: return
+        val backend=if(route==Backend.VULKAN)EidolithStrictStressObservation.Backend.VULKAN
+          else EidolithStrictStressObservation.Backend.GLES_ANGLE
+        val scope=EidolithStrictStressObservation.Scope(backend,q.surface,q.world,q.viewport,q.art)
+        val priorScope=stressScope
+        if(priorScope==null) {
+            if(!recorder.open(scope))return
+            stressScope=scope
+        } else if(priorScope!=scope) {
+            if(!recorder.viewport(scope))return
+            stressScope=scope
+        }
+        recorder.observed(scope,serial,SystemClock.elapsedRealtimeNanos(),match,rgb)
+    }
+    private fun finishStress(gen:Long,what:Stop,state:State) {
+        val recorder=stress ?: return
+        if(stressScope?.generation!=gen)return
+        val end=when(state) {
+            State.QUARANTINED -> EidolithStrictStressObservation.Retirement.UNPROVEN
+            State.ANGLE_ALLOWED,State.REBIND,State.BLOCKED ->
+                EidolithStrictStressObservation.Retirement.RELEASED
+            else -> return
+        }
+        val reason=when(what) {
+            Stop.RESIZE_OR_BACKGROUND -> EidolithStrictStressObservation.Stop.LIFECYCLE_REBIND
+            Stop.CLOSED -> EidolithStrictStressObservation.Stop.EXIT
+            else -> EidolithStrictStressObservation.Stop.BACKEND_FAILURE
+        }
+        if(recorder.retired(gen,reason,end))stressScope=null
+    }
     override fun isObservedViewport(viewport:Long)=observedViewport==viewport
     override fun isObservedTarget(viewport:Long,target:EidolithQaEditWitness.Target)=editWitness.permits(viewport,target)
 
@@ -95,7 +135,14 @@ internal class EidolithStrictQaHost(private val activity:Activity,private val fo
         put("consumer_failure_details",JSONObject().apply {
             for ((route,detail) in consumerFailures)put(route.name,detail)
         })
-        put("scope","Exact matching TextureView pixels and backend acknowledgment; not panel timing or FPS.")
+        stress?.let {
+            val result=JSONObject(it.localJson())
+            // These outcomes require an authoritative WorldLane receipt and are not sampled here.
+            result.remove("verified_mines");result.remove("verified_placements");result.remove("preflight_no_owner")
+            result.put("generation_scope","Generations with at least one verified consumer sample; preflight failures are reported separately.")
+            put("gameplay_stress",result)
+        }
+        put("scope","Matched TextureView pixels under the reported RGB policy and backend acknowledgment; not panel timing or FPS.")
     }.toString(2)
 
     override fun copyReport() {
@@ -110,6 +157,12 @@ internal class EidolithStrictQaHost(private val activity:Activity,private val fo
     private val poll=object:Runnable {
         override fun run() {
             if(!foreground||stopped)return
+            drainScene()
+            ui.postDelayed(this,160L) // Lifecycle recovery only; ordinary frames wake on source readiness.
+        }
+    }
+    private fun drainScene() {
+            if(!foreground||stopped)return
             val v=viewport()
             if(v==null) {
                 if(request!=null) pauseGeneration()
@@ -121,6 +174,7 @@ internal class EidolithStrictQaHost(private val activity:Activity,private val fo
                     val q=request ?: EidolithLiveSceneSource.Request(gate.generation,1L,v,1L,
                         EidolithQaViewport.WIDTH,EidolithQaViewport.HEIGHT,EidolithQaViewport.TILE_PITCH)
                         .also { request=it;source.bind(it);editWitness.bind(scope(it)) }
+                    if(!p.acceptsOffer())return
                     source.take(q)?.let { current ->
                         val paired=current.expeditionFrame
                         val old=prior
@@ -129,6 +183,7 @@ internal class EidolithStrictQaHost(private val activity:Activity,private val fo
                         } else old==null||old.size!=current.packet.size||(68 until old.size).any { old[it]!=current.packet[it] }
                         if(different) {
                             p.offer(current)?.let { ticket ->
+                                wake.block()
                                 prior=current.packet
                                 priorExpedition=paired
                                 editWitness.offered(scope(q),ticket.serial,current.editTarget)
@@ -137,8 +192,6 @@ internal class EidolithStrictQaHost(private val activity:Activity,private val fo
                     }
                 }
             }
-            ui.postDelayed(this,160L)
-        }
     }
     override fun install(world:FrameLayout,status:FrameLayout,viewport:()->Long?) {
         this.viewport=viewport
@@ -152,10 +205,10 @@ internal class EidolithStrictQaHost(private val activity:Activity,private val fo
     }
     override fun resume() {
         if(stopped)return
-        foreground=true;ui.removeCallbacks(poll);ui.post(poll)
+        foreground=true;ui.removeCallbacks(poll);ui.post(poll);wake.unblock()
     }
     override fun pause() {
-        foreground=false;ui.removeCallbacks(poll);pauseGeneration()
+        foreground=false;wake.block();ui.removeCallbacks(poll);pauseGeneration()
     }
     override fun close() {
         stopped=true;pause()
@@ -168,6 +221,8 @@ internal class EidolithStrictQaHost(private val activity:Activity,private val fo
             workerThread.quitSafely()
     }
     private fun pauseGeneration() {
+        wake.block()
+        stress?.interrupt()
         observedViewport=null;editWitness.bind(null);source.bind(null);request=null;prior=null;priorExpedition=null
         presenter?.retire(Stop.RESIZE_OR_BACKGROUND)
         val old=texture
@@ -188,11 +243,13 @@ internal class EidolithStrictQaHost(private val activity:Activity,private val fo
                 reportRoute=route
                 if(route==Backend.VULKAN)engine.lastVulkanTrace?.let { lastReportedVulkanTrace=it }
                 if(observedSerial!=null && state==State.OBSERVED) {
+                    if(foreground&&!stopped)wake.unblock()
                     if(verifiedCount<Long.MAX_VALUE) verifiedCount++
                     verifiedConsumerPolicies+=engine.lastConsumerPolicy
                     engine.lastConsumerAcceptedMax?.let { verifiedConsumerMaxRgbDelta=maxOf(verifiedConsumerMaxRgbDelta,it) }
                     observedViewport=request?.takeIf { it.surface==g }?.also {
                         editWitness.acknowledge(scope(it),observedSerial)
+                        recordStress(route,it,observedSerial,engine.lastConsumerPolicy,engine.lastConsumerAcceptedMax)
                     }?.viewport
                 } else if(state!=State.OBSERVED && state!=State.QUEUED_UNOBSERVED && state!=State.STARTING) {
                     observedViewport=null;editWitness.bind(null)
@@ -224,6 +281,7 @@ internal class EidolithStrictQaHost(private val activity:Activity,private val fo
                     State.ANGLE_ALLOWED,State.REBIND,State.BLOCKED -> "${route.name}:${stop.name}:PROVEN_OR_NOT_ACQUIRED"
                     else -> retirement
                 }
+                if(stop!=null)finishStress(g,stop,state)
                 finishWorkerIfSafe()
                 if(state==State.REBIND)lastResizeRoute=route
                 label.text=when(state) {
@@ -241,7 +299,8 @@ internal class EidolithStrictQaHost(private val activity:Activity,private val fo
                     }
                 }
             }
-        },engine::sample,requireExpedition) { ticket ->
+        },engine::sample,requireExpedition,onDrawable={ if(foreground&&!stopped)wake.unblock() }) { ticket ->
+            if(foreground&&!stopped)wake.unblock()
             request?.takeIf { it.surface==ticket.generation }?.let { editWitness.discardUnobserved(scope(it),ticket.serial) }
         }
         texture=target;presenter=p

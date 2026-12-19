@@ -17,8 +17,8 @@ from verify_eidolith_v003_candidate import (
 
 APP = PKG + ".preview.eidolithcandidate"
 VERSION = (APP, "2", "0.0.3-eidolith-candidate.dev")
-EXPEDITION_APP = PKG + ".preview.eidolithexpedition2"
-EXPEDITION_VERSION = (EXPEDITION_APP, "2", "0.0.3-eidolith-expedition2.dev")
+EXPEDITION_APP = PKG + ".preview.eidolithexpedition3"
+EXPEDITION_VERSION = (EXPEDITION_APP, "2", "0.0.3-eidolith-expedition3.dev")
 LIBRARY = "libvesper_wsi.so"
 EXPEDITION_ATLAS = "assets/eidolith/expedition_atlas.bin"
 EXPEDITION_ATLAS_SHA = "bd2d8cc9b13dfaab78ae0919a5cc6ee42a025d72c6e4ae696b420fe6be1a6104"
