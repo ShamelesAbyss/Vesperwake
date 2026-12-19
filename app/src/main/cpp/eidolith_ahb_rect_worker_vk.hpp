@@ -39,6 +39,7 @@ class Worker final {
     Buffer in_{},out_{},bank_{},readback_{};
     std::array<std::uint8_t,atlas_crop::MaxWidth*atlas_crop::MaxHeight*4> expected_{};
     std::array<PixelEvidence,2> evidence_{};
+    Key lastChecked_{};
     VkDescriptorPool descriptors_{};
     VkDescriptorSet set_{};
     VkCommandPool commands_{};
@@ -190,6 +191,7 @@ public:
             return VK_ERROR_INITIALIZATION_FAILED;
         std::memcpy(in_.mapped,sealed.data(),sealed.size()*4);
         if(measureImage_) {
+            lastChecked_={};
             std::memcpy(expected_.data(),fixtureRgba,fixtureBytes);
             auto* dst=static_cast<std::uint8_t*>(readback_.mapped);
             // A skipped, stale or partial transfer cannot match the same pixel left as poison.
@@ -226,6 +228,7 @@ public:
                 const auto count=outputBytes();
                 const auto* pixels=static_cast<const std::uint8_t*>(readback_.mapped);
                 auto& e=evidence_[slot];
+                lastChecked_=gate_.key(slot);
                 e={gate_.key(slot),PixelOutcome::exact,count,count};
                 for(std::size_t i=0;i<count;++i) {
                     if(pixels[i]!=expected_[i] && e.outcome==PixelOutcome::exact) {
@@ -246,6 +249,16 @@ public:
         if(!owner()||slot>=2||quarantine_||deviceLost_||
            (measureImage_&&evidence_[slot].outcome!=PixelOutcome::exact)) return {};
         return gate_.completed(slot);
+    }
+    // Pre-adoption offer only. Never authorizes setBuffer or a compositor handoff.
+    const rect::Output* unopenedSlotForBridge(unsigned slot) const noexcept {
+        return owner()&&open_&&measureImage_&&slot<2&&!quarantine_&&!deviceLost_&&
+            gate_.state(slot)==State::fresh ? &images_[slot].exportInfo : nullptr;
+    }
+    bool copyCheckedPixels(Producer p,std::uint8_t* dst,std::size_t bytes) const noexcept {
+        if(!dst||!measureImage_||p.slot>=2||bytes!=outputBytes()||
+           !completed(p.slot).key.same(p.key)||!lastChecked_.same(p.key)||!p.key.publication) return false;
+        std::memcpy(dst,readback_.mapped,bytes);return true;
     }
     // Consumes producer receipt. Returned reference is borrowed; JNI creates its own managed reference.
     const rect::Output* beginTrustedHandoff(Producer p) noexcept {

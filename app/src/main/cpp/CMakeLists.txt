@@ -73,3 +73,12 @@ option(VESPER_EIDOLITH_JNI_LAB "Build the isolated EIDOLITH Android JNI diagnost
 if(VESPER_EIDOLITH_JNI_LAB)
   add_subdirectory("../../eidolithLab/cpp" "${CMAKE_CURRENT_BINARY_DIR}/eidolith-jni-lab")
 endif()
+
+option(VESPER_EIDOLITH_SURFACE_PAIR_PROBE "Opt in to the isolated Strata Vulkan AHB compositor diagnostic" OFF)
+if(VESPER_EIDOLITH_SURFACE_PAIR_PROBE)
+  if(NOT VESPER_EIDOLITH_JNI_LAB OR NOT VESPER_EIDOLITH_WIDE_PROOF OR
+     VESPER_EIDOLITH_PRODUCTION_CANDIDATE OR NOT CMAKE_BUILD_TYPE STREQUAL "Debug")
+    message(FATAL_ERROR "Surface pair rendering probe is restricted to isolated Strata Debug")
+  endif()
+  add_subdirectory("../../eidolithSurfaceProbe/cpp" "${CMAKE_CURRENT_BINARY_DIR}/eidolith-surface-pair")
+endif()
