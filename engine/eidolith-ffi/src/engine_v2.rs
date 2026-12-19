@@ -654,4 +654,233 @@ mod tests {
             EIDOLITH_V2_BAD_SIZE
         );
     }
+
+    #[test]
+    fn pinned_parity_fixture_dark_vs_lit_neighbor_masks_lumen_and_epoch_boundaries() {
+        // Independent pinned parity fixture requested by Ashlan on Vesperwake #128.
+        // Documents the explicit EDL1 transport limitation: EDL1 carries only (tile, ore_visibility)
+        // per cell — it does NOT carry Canvas's per-cell light plane or authoritative raw-ore overlay.
+        // Therefore:
+        //   - Non-emissive tiles (including hidden Lumen resolved to Stone) receive light_level = ambient_light.
+        //   - Visible Natural/Installed Lumen receive light_level = 255 and EIDOLITH_TILE_FLAG_EMISSIVE.
+        //   - Installed Lumen additionally sets EIDOLITH_TILE_FLAG_INSTALLED_LUMEN.
+        //   - Exposed top face (row == 0 or cell above == Air) sets EIDOLITH_TILE_FLAG_EXPOSED.
+        //
+        // 5x5 grid with world origin (-2, 10):
+        //   row 0: Air(0,0)  Moss(1,0)   Earth(2,0)        Air(3,0)           Bedrock(4,0)
+        //   row 1: Air(0,0)  Stone(3,0)  Stone(3,0)        HiddenLumen(4,0)   Stone(3,0)
+        //   row 2: Air(0,0)  Stone(3,0)  NaturalLumen(4,1) InstalledLumen(4,2) Stone(3,0)
+        //   row 3: Moss(1,0) Air(0,0)    Stone(3,0)        Stone(3,0)         Stone(3,0)
+        //   row 4: Air(0,0)  Earth(2,0)  Moss(1,0)         Stone(3,0)         Bedrock(5,0)
+        let width: u16 = 5;
+        let height: u16 = 5;
+        let left: i32 = -2;
+        let top: i32 = 10;
+        let cells: [(u8, u8); 25] = [
+            // row 0
+            (0, 0), (1, 0), (2, 0), (0, 0), (5, 0),
+            // row 1
+            (0, 0), (3, 0), (3, 0), (4, 0), (3, 0),
+            // row 2
+            (0, 0), (3, 0), (4, 1), (4, 2), (3, 0),
+            // row 3
+            (1, 0), (0, 0), (3, 0), (3, 0), (3, 0),
+            // row 4
+            (0, 0), (2, 0), (1, 0), (3, 0), (5, 0),
+        ];
+        let pkt = make_edl1(left, top, width, height, &cells);
+
+        let find_tile = |insts: &[EidolithGpuTileInstanceV2], x: i16, y: i16| {
+            insts
+                .iter()
+                .copied()
+                .find(|i| i.tile_x() == x && i.tile_y() == y)
+                .unwrap_or_else(|| panic!("missing instance at ({x}, {y})"))
+        };
+
+        // Case A: Dark cavity (ambient_light = 0), max valid epoch = 65535.
+        let mut dark_inp = base_input(&pkt);
+        dark_inp.ambient_light = 0;
+        dark_inp.art_epoch = 65535;
+        dark_inp.lease.art_epoch = 65535;
+        let mut dark_insts = [EidolithGpuTileInstanceV2::default(); 25];
+        let mut dark_sum = base_summary();
+        let rc_dark = unsafe {
+            eidolith_transport_frame_v2(
+                &dark_inp,
+                dark_insts.as_mut_ptr(),
+                dark_insts.len(),
+                &mut dark_sum,
+            )
+        };
+        assert_eq!(rc_dark, EIDOLITH_V2_OK);
+        assert_eq!(dark_sum.instance_count, 19); // 25 cells - 6 Air cells
+        assert_eq!(dark_sum.emissive_count, 2); // NaturalLumen + InstalledLumen only (Hidden excluded)
+        assert_eq!(dark_sum.art_epoch, 65535);
+        assert_eq!(dark_sum.batch_offsets[0], 0);
+        assert_eq!(dark_sum.batch_offsets[6], 19);
+
+        // Case B: Lit counterpart (ambient_light = 220), max valid epoch = 65535.
+        let mut lit_inp = dark_inp;
+        lit_inp.ambient_light = 220;
+        let mut lit_insts = [EidolithGpuTileInstanceV2::default(); 25];
+        let mut lit_sum = base_summary();
+        let rc_lit = unsafe {
+            eidolith_transport_frame_v2(
+                &lit_inp,
+                lit_insts.as_mut_ptr(),
+                lit_insts.len(),
+                &mut lit_sum,
+            )
+        };
+        assert_eq!(rc_lit, EIDOLITH_V2_OK);
+        assert_eq!(lit_sum.instance_count, dark_sum.instance_count);
+        assert_eq!(lit_sum.emissive_count, dark_sum.emissive_count);
+        assert_eq!(lit_sum.batch_offsets, dark_sum.batch_offsets);
+
+        // Verify dark vs lit parity: identical atlas_index, flags, coords, tint, epoch, phase;
+        // only non-emissive light_level tracks ambient_light while emissive Lumen remains 255.
+        for i in 0..(dark_sum.instance_count as usize) {
+            let d = dark_insts[i];
+            let l = lit_insts[i];
+            assert_eq!(d.word0, l.word0);
+            assert_eq!(d.word2, l.word2);
+            assert_eq!(d.word3, l.word3);
+            assert_eq!(d.atlas_index(), l.atlas_index());
+            assert_eq!(d.flags(), l.flags());
+            assert_eq!(d.art_epoch(), 65535);
+            assert_eq!(l.art_epoch(), 65535);
+            if (d.flags() & EIDOLITH_TILE_FLAG_EMISSIVE) != 0 {
+                assert_eq!(d.light_level(), 255);
+                assert_eq!(l.light_level(), 255);
+            } else {
+                assert_eq!(d.light_level(), 0);
+                assert_eq!(l.light_level(), 220);
+            }
+        }
+
+        // Verify exact neighbor masks & canonical PrismaAtlas IDs across representative tiles:
+        // 1. Isolated Moss at (0,3): N=Air(0), E=Air(0), S=Air(0), W=edge(8) => mask = 8
+        let iso_moss = find_tile(&dark_insts[..19], 0, 3);
+        assert_eq!(
+            iso_moss.atlas_index(),
+            prisma_terrain_id(1, PRISMA_WEST, prisma_variant(left, top + 3, 1))
+        );
+        assert_eq!(iso_moss.flags(), EIDOLITH_TILE_FLAG_EXPOSED);
+
+        // 2. Moss/Earth cross-connectivity at (1,0): N=edge(1), E=Earth(2), S=Stone(0), W=Air(0) => mask = 3
+        let moss_top = find_tile(&dark_insts[..19], 1, 0);
+        assert_eq!(
+            moss_top.atlas_index(),
+            prisma_terrain_id(1, PRISMA_NORTH | PRISMA_EAST, prisma_variant(left + 1, top, 1))
+        );
+        assert_eq!(moss_top.flags(), EIDOLITH_TILE_FLAG_EXPOSED);
+
+        // 3. Earth connecting to West Moss and South edge at (1,4): N=Air(0), E=Moss(2), S=edge(4), W=Air(0) => mask = 6
+        let earth_bot = find_tile(&dark_insts[..19], 1, 4);
+        assert_eq!(
+            earth_bot.atlas_index(),
+            prisma_terrain_id(2, PRISMA_EAST | PRISMA_SOUTH, prisma_variant(left + 1, top + 4, 2))
+        );
+        assert_eq!(earth_bot.flags(), EIDOLITH_TILE_FLAG_EXPOSED);
+
+        // 4. Hidden Lumen at (3,1) resolves to Stone (96..143), connects to E=Stone(2) and W=Stone(8) => mask = 10
+        //    (N=Air, S=InstalledLumen which is ordinal 4 != 3).
+        let hidden = find_tile(&dark_insts[..19], 3, 1);
+        assert!((96..144).contains(&hidden.atlas_index()));
+        assert_eq!(
+            hidden.atlas_index(),
+            prisma_terrain_id(3, PRISMA_EAST | PRISMA_WEST, prisma_variant(left + 3, top + 1, 3))
+        );
+        assert_eq!(hidden.light_level(), 0);
+        assert_eq!(find_tile(&lit_insts[..19], 3, 1).light_level(), 220);
+        assert_eq!(hidden.flags(), EIDOLITH_TILE_FLAG_EXPOSED);
+
+        // 5. Natural Lumen at (2,2): connects only E=InstalledLumen(2) => mask = 2; EMISSIVE only, light = 255
+        let nat = find_tile(&dark_insts[..19], 2, 2);
+        assert!((144..192).contains(&nat.atlas_index()));
+        assert_eq!(
+            nat.atlas_index(),
+            prisma_terrain_id(4, PRISMA_EAST, prisma_variant(left + 2, top + 2, 4))
+        );
+        assert_eq!(nat.flags(), EIDOLITH_TILE_FLAG_EMISSIVE);
+        assert_eq!(nat.light_level(), 255);
+
+        // 6. Installed Lumen at (3,2): connects only W=NaturalLumen(8) => mask = 8; EMISSIVE | INSTALLED_LUMEN, light = 255
+        let inst = find_tile(&dark_insts[..19], 3, 2);
+        assert!((144..192).contains(&inst.atlas_index()));
+        assert_eq!(
+            inst.atlas_index(),
+            prisma_terrain_id(4, PRISMA_WEST, prisma_variant(left + 3, top + 2, 4))
+        );
+        assert_eq!(
+            inst.flags(),
+            EIDOLITH_TILE_FLAG_EMISSIVE | EIDOLITH_TILE_FLAG_INSTALLED_LUMEN
+        );
+        assert_eq!(inst.light_level(), 255);
+
+        // 7. Interior Stone at (3,3) surrounded by Stone(S,E,W) and InstalledLumen(N) => mask = 14 (E|S|W)
+        let interior_stone = find_tile(&dark_insts[..19], 3, 3);
+        assert_eq!(
+            interior_stone.atlas_index(),
+            prisma_terrain_id(
+                3,
+                PRISMA_EAST | PRISMA_SOUTH | PRISMA_WEST,
+                prisma_variant(left + 3, top + 3, 3)
+            )
+        );
+        assert_eq!(interior_stone.flags(), 0);
+
+        // 8. Corner Bedrock at (4,4): connects N=edge? No, N=Stone, W=Stone, E=edge(2), S=edge(4) => mask = 6
+        let corner_bedrock = find_tile(&dark_insts[..19], 4, 4);
+        assert!((192..240).contains(&corner_bedrock.atlas_index()));
+        assert_eq!(
+            corner_bedrock.atlas_index(),
+            prisma_terrain_id(
+                5,
+                PRISMA_EAST | PRISMA_SOUTH,
+                prisma_variant(left + 4, top + 4, 5)
+            )
+        );
+
+        // Case C: Epoch overflow 65536 fails closed and leaves sentinel output buffers untouched.
+        let sentinel_inst = EidolithGpuTileInstanceV2 {
+            word0: 0xDEAD_BEEF,
+            word1: 0xCAFE_BABE,
+            word2: 0x1122_3344,
+            word3: 0x5566_7788,
+        };
+        let mut overflow_insts = [sentinel_inst; 25];
+        let mut overflow_sum = EidolithFrameTransportOutputV2 {
+            abi_version: EIDOLITH_ENGINE_V2_ABI_VERSION,
+            struct_size: size_of::<EidolithFrameTransportOutputV2>() as u32,
+            surface_generation: 0xABCD,
+            admission_token: 0xEF01,
+            snapshot_revision: 0x2345,
+            staging_slot: 0x99,
+            art_epoch: 0x88,
+            instance_count: 0x77,
+            emissive_count: 0x66,
+            batch_offsets: [9, 8, 7, 6, 5, 4, 3],
+            viewport_left: -999,
+            viewport_top: -888,
+            viewport_width: 777,
+            viewport_height: 666,
+        };
+        let expected_sum = overflow_sum;
+        let mut overflow_inp = dark_inp;
+        overflow_inp.art_epoch = 65536;
+        overflow_inp.lease.art_epoch = 65536;
+        let rc_overflow = unsafe {
+            eidolith_transport_frame_v2(
+                &overflow_inp,
+                overflow_insts.as_mut_ptr(),
+                overflow_insts.len(),
+                &mut overflow_sum,
+            )
+        };
+        assert_eq!(rc_overflow, EIDOLITH_V2_EPOCH_OVERFLOW);
+        assert!(overflow_insts.iter().all(|&i| i == sentinel_inst));
+        assert_eq!(overflow_sum, expected_sum);
+    }
 }
