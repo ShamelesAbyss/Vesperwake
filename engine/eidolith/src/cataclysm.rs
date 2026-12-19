@@ -248,3 +248,4 @@ pub enum Mineral {
     MoonSilver,
     Dawnslag,
 }
+pub mod encounters;
