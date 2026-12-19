@@ -2,6 +2,7 @@
 #include "eidolith_lumen_staging.hpp"
 
 #include <cassert>
+#include <type_traits>
 #include <cstdio>
 
 using namespace eidolith::lumen;
@@ -135,6 +136,34 @@ int main() {
     assert(dual.tryAcquire(3, 30, 1, l2) == AcquireResult::NoHealthySlots);
     assert(dual.needsCanvasFallback());
 
+    static_assert(!std::is_copy_constructible_v<StagingRing>);
+    static_assert(!std::is_move_constructible_v<StagingRing>);
+    static_assert(!std::is_copy_assignable_v<StagingRing>);
+    static_assert(!std::is_move_assignable_v<StagingRing>);
+    StagingRing first, second;
+    BufferLease left{}, right{};
+    assert(first.tryAcquire(1, 10, 1, left) == AcquireResult::Acquired);
+    assert(second.tryAcquire(1, 10, 1, right) == AcquireResult::Acquired);
+    assert(left.session_id != 0 && right.session_id != 0 && left.session_id != right.session_id);
+    assert(left.slot_index == right.slot_index && left.surface_generation == right.surface_generation);
+    assert(left.admission_token == right.admission_token);
+    assert(!second.isActivePending(left));
+    assert(!second.markGpuFenceSignaled(left));
+    assert(!second.markPresentationReleased(left));
+    assert(!first.markPresentationReleased(right));
+    assert(second.markGpuFenceSignaled(right));
+    assert(second.pendingCount() == 1);
+    assert(second.markPresentationReleased(right));
+    assert(second.pendingCount() == 0);
+    assert(second.tryAcquire(2, 10, 1, right) == AcquireResult::Acquired);
+    first.invalidateGeneration(InvalidationReason::SurfaceLost);
+    second.invalidateGeneration(InvalidationReason::SurfaceLost);
+    auto crossed = QuarantineWitness::fromLease(right);
+    crossed.session_id = left.session_id; // All other witness fields match the quarantined admission.
+    assert(!second.releaseQuarantinedSlot(crossed));
+    assert(second.quarantinedCount() == 1);
+    assert(second.releaseQuarantinedSlot(QuarantineWitness::fromLease(right)));
+    assert(first.releaseQuarantinedSlot(QuarantineWitness::fromLease(left)));
     std::puts("EIDOLITH_LUMEN_STAGING_PASS");
     return 0;
 }
