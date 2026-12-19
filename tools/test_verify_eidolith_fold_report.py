@@ -69,6 +69,27 @@ class RecorderConsistency(unittest.TestCase):
             b[f"p{p}_ms_ceiling"] = ((duration-1)//1_000_000+1 if duration <= 250_000_000 else None)
         return b
 
+    def test_reservation_headroom_is_not_renderer_proof(self):
+        for left, backend, key in [
+            (0, "NATIVE_TERRAIN", "native_terrain_present"),
+            (0, "NO_NATIVE_DRAW", "canvas_terrain_only"),
+            (1, "NO_NATIVE_DRAW", "canvas_terrain_only"),
+        ]:
+            with self.subTest(left=left, backend=backend):
+                r = clean()
+                r["latest_observed_backend"] = backend
+                r["native_status_snapshot"] = {
+                    "remaining_immutable_reservations": left,
+                    "endpoint_disabled": False,
+                    "last_native_status_code": 0,
+                }
+                r[key] = self.sample([16_000_000])
+                result = verify(encoded(r), PIN)
+                self.assertEqual(result["latest_observed_backend"], backend)
+                self.assertEqual(result["native_sample_intervals"], int(backend == "NATIVE_TERRAIN"))
+                self.assertEqual(result["canvas_sample_intervals"], int(backend == "NO_NATIVE_DRAW"))
+                self.assertFalse(result["run_or_release_certified"])
+
     def test_inconsistent_histograms(self):
         for key in ("native_terrain_present", "canvas_terrain_only"):
             for times, change in [
