@@ -1,0 +1,56 @@
+name: Prisma compact gameplay disposable runner experiment
+on:
+  push:
+    branches: ['qa/eidolith-compact-qemu-runner']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compact-gameplay:
+    if: github.repository == 'ShamelesAbyss/Vesperwake' && github.event_name == 'push' && github.ref == 'refs/heads/qa/eidolith-compact-qemu-runner'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      VESPER_DISPOSABLE_EMULATOR: '1'
+      VESPER_TEST_GEOMETRY: compact
+      VESPER_PRISMA_LANE: gameplay
+      VESPER_EIDOLITH_LIVE_CANVAS: '1'
+      QEMU_AUDIO_DRV: pa
+      SDL_AUDIODRIVER: pulseaudio
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Download the exact existing #152 gameplay inputs
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: vesperwake-prisma-debug-apk
+          run-id: 50528282859
+          github-token: ${{ github.token }}
+          path: evidence
+      - name: Enable disposable emulator acceleration and preserve capture routing
+        run: |
+          set -euo pipefail
+          (cd evidence && sha256sum --strict -c SHA256SUMS.txt)
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sudo apt-get update -qq
+          sudo apt-get install -y pulseaudio ffmpeg
+          pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-null-sink sink_name=vesperwake sink_properties=device.description=VesperwakeTest
+          pactl set-default-sink vesperwake
+          rustup toolchain install 1.100.1 --profile minimal
+      - name: Run original compact gameplay, native follow-up and evidence gates
+        run: bash tools/run_prisma_emulator.sh
+      - name: Summarize bounded diagnostics without publishing an APK
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -f evidence/emulator.log ]]; then
+            grep -E 'Android emulator version|Graphics backend:|Graphics Adapter|Boot completed|Could not init.*audio driver' evidence/emulator.log | head -30 || true
+          fi
+          if [[ -f evidence/prisma-instrumentation.txt ]]; then
+            grep -E 'stage=|_PASS|_FAIL|INSTRUMENTATION_CODE' evidence/prisma-instrumentation.txt | tail -35 || true
+          fi
