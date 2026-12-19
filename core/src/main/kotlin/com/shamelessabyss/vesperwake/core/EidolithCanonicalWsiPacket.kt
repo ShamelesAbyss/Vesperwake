@@ -17,6 +17,7 @@ class EidolithCanonicalWsiPacket {
 
     private val terrain=PrismaTerrainBuffer()
     private val descriptor=IntArray(N*N)
+    private val descriptorCache=PrismaChunkDescriptorCache()
     private val words=IntArray(HEADER+WORDS_PER_CHUNK*MAX_CHUNKS)
 
     // One render/planning owner. Returned bytes are immutable by caller contract.
@@ -38,7 +39,7 @@ class EidolithCanonicalWsiPacket {
             val r=l+N*pitch;val b=t+N*pitch
             if(l>=width||r<=0||t>=height||b<=0) continue
             if(l< -32768L||t< -32768L||r>32768L||b>32768L) return null
-            PrismaAtlas.chunkDescriptor(masked,cols,rows,left,top,x,y,descriptor,visible)
+            descriptorCache.write(masked,cols,rows,left,top,x,y,descriptor,visible)
             if(descriptor.all { it<0 }) continue
             if(count>=MAX_CHUNKS) return null
             val at=HEADER+count*WORDS_PER_CHUNK

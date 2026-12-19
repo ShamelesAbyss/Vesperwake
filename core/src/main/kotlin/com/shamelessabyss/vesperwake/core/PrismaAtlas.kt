@@ -152,16 +152,24 @@ object PrismaAtlas {
         require(cols in 1..128 && rows in 1..128 && cells.size==cols*rows)
         require(visibility==null || visibility.size==cells.size)
         require(out.size==CHUNK_TILES*CHUNK_TILES)
-        out.fill(-1)
-        val x0=chunkX.toLong()*CHUNK_TILES; val y0=chunkY.toLong()*CHUNK_TILES
         for(y in 0 until CHUNK_TILES) for(x in 0 until CHUNK_TILES) {
-            val col=x0+x-left; val row=y0+y-top
-            if(col<0 || col>=cols || row<0 || row>=rows) continue
-            val c=col.toInt(); val r=row.toInt(); val tile=cells[r*cols+c]
-            require(tile in 0..5) { "Unsupported raster tile ID $tile" }
-            val material=renderMaterial(cells,cols,rows,c,r,visibility)
-            if(material!=0) out[y*CHUNK_TILES+x]=terrainId(material,mask(cells,cols,rows,c,r,visibility),variant((x0+x).toInt(),(y0+y).toInt(),material))
+            out[y*CHUNK_TILES+x]=chunkCellDescriptorUnchecked(
+                cells,cols,rows,left,top,chunkX,chunkY,x,y,visibility)
         }
+    }
+
+    /** One slot of [chunkDescriptor], for incremental updates after local input changes. */
+    internal fun chunkCellDescriptorUnchecked(cells:IntArray,cols:Int,rows:Int,left:Int,top:Int,
+        chunkX:Int,chunkY:Int,x:Int,y:Int,visibility:PrismaVisibilityMask?):Int {
+        val worldX=chunkX.toLong()*CHUNK_TILES+x
+        val worldY=chunkY.toLong()*CHUNK_TILES+y
+        val col=worldX-left;val row=worldY-top
+        if(col<0 || col>=cols || row<0 || row>=rows) return -1
+        val c=col.toInt();val r=row.toInt();val tile=cells[r*cols+c]
+        require(tile in 0..5) { "Unsupported raster tile ID $tile" }
+        val material=renderMaterial(cells,cols,rows,c,r,visibility)
+        return if(material==0) -1 else terrainId(material,mask(cells,cols,rows,c,r,visibility),
+            variant(worldX.toInt(),worldY.toInt(),material))
     }
 }
 
