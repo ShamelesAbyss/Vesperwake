@@ -170,17 +170,23 @@ struct Resources {
         vkUpdateDescriptorSets(preview.device,1,&write,0,nullptr);
     }
 
-    bool present(VkExtent2D size, uint32_t chunks) {
+    bool present(VkExtent2D size, uint32_t chunks, eidolith::strict_present::Retirement* retirement=nullptr, bool* graphicsPending=nullptr) {
         auto& p=preview;
         const auto device=p.device;
         uint32_t index{};
         const auto acquired=vkAcquireNextImageKHR(device,p.swap,100'000'000,VK_NULL_HANDLE,p.acquire,&index);
         if (acquired!=VK_SUBOPTIMAL_KHR) check(acquired,"Acquire wide surface");
         p.acquirePending=true;
+        if(retirement && !retirement->acquire()) throw std::runtime_error("Strict acquire tracking");
         const auto ready=vkWaitForFences(device,1,&p.acquire,VK_TRUE,500'000'000);
         if(ready==VK_SUCCESS || ready==VK_ERROR_DEVICE_LOST) p.acquirePending=false;
         check(ready,"Wait wide surface acquire");
         if(index>=p.imageCount) throw std::runtime_error("Wide acquired image index");
+        if(retirement && retirement->pending(index)) {
+            check(vkWaitForFences(device,1,&p.presentFences[index],VK_TRUE,500'000'000),"Wait exact image retirement fence");
+            if(!retirement->fenceObserved(index)) throw std::runtime_error("Strict present fence identity");
+            check(vkResetFences(device,1,&p.presentFences[index]),"Reset exact image retirement fence");
+        }
 
         const auto cmd=p.command;
         VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
@@ -229,12 +235,23 @@ struct Resources {
         submit.signalSemaphoreCount=1; submit.pSignalSemaphores=&p.handoff[index];
         check(vkQueueSubmit(p.queue,1,&submit,p.rendered),"Submit wide frame");
         p.submitted=true;
+        if(graphicsPending) *graphicsPending=true;
         VkPresentInfoKHR presentInfo{VK_STRUCTURE_TYPE_PRESENT_INFO_KHR};
         presentInfo.waitSemaphoreCount=1; presentInfo.pWaitSemaphores=&p.handoff[index];
         presentInfo.swapchainCount=1; presentInfo.pSwapchains=&p.swap; presentInfo.pImageIndices=&index;
+#if defined(VK_EXT_swapchain_maintenance1) && defined(VK_EXT_surface_maintenance1)
+        VkSwapchainPresentFenceInfoEXT presentFence{VK_STRUCTURE_TYPE_SWAPCHAIN_PRESENT_FENCE_INFO_EXT};
+        if(retirement && p.presentFencesEnabled) {
+            presentFence.swapchainCount=1;
+            presentFence.pFences=&p.presentFences[index];
+            presentInfo.pNext=&presentFence;
+        }
+#endif
         const auto outcome=vkQueuePresentKHR(p.queue,&presentInfo);
+        if(retirement) retirement->presented(index,outcome==VK_SUCCESS||outcome==VK_SUBOPTIMAL_KHR,p.presentFencesEnabled);
         if(outcome!=VK_SUBOPTIMAL_KHR) check(outcome,"Queue wide present");
         check(vkWaitForFences(device,1,&p.rendered,VK_TRUE,1'000'000'000),"Wait wide frame");
+        if(graphicsPending) *graphicsPending=false;
         return acquired==VK_SUCCESS && outcome==VK_SUCCESS;
     }
 };
@@ -329,10 +346,19 @@ struct WideReusable {
     jsize packetSize{};
     jlong artEpoch{}; // Zero is the legacy material sketch ABI.
     bool ownedScene=false;
+    bool graphicsPending=false;
+    bool retirementProven=false;
+    eidolith::strict_present::Retirement retirement;
     jlong sceneWorld=0,sceneViewport=0,sceneFrame=-1;
-    explicit WideReusable(jlong generation) : gate(generation) {}
+    explicit WideReusable(jlong generation) : gate(generation), retirement(static_cast<uint64_t>(generation)) {}
 };
-thread_local std::unique_ptr<WideReusable> wideReusable;
+// A blocked strict scene must outlive its worker; the process-wide claim bounds this quarantine to one.
+struct WideReusableDeleter {
+    void operator()(WideReusable* session) const noexcept {
+        if(!session->ownedScene || session->retirementProven || (session->retirement.noOwnershipStarted() && !session->preview.acquirePending && !session->graphicsPending)) delete session;
+    }
+};
+thread_local std::unique_ptr<WideReusable,WideReusableDeleter> wideReusable;
 constexpr jint wideOk=1, wideReject=0, wideFailed=-1;
 
 template<size_t N>
@@ -374,7 +400,7 @@ jint wideOpen(JNIEnv* env,jobject surface,jbyteArray shaderBytes,jbyteArray pack
         auto& preview=session->preview;
         preview.window=ANativeWindow_fromSurface(env,surface);
         if(env->ExceptionCheck()||!preview.window) return wideReject;
-        if(initialize(preview,nullptr,true)) return wideFailed;
+        if(initialize(preview,nullptr,true,false,nullptr,ownedScene)) return wideFailed;
         session->size={words[0],words[1]};
         if(preview.extent.width!=session->size.width||preview.extent.height!=session->size.height)
             return wideReject;
@@ -385,7 +411,7 @@ jint wideOpen(JNIEnv* env,jobject surface,jbyteArray shaderBytes,jbyteArray pack
         if(ownedScene) session->packetSize=static_cast<jsize>(eidolith::vulkan_scene::capacity*sizeof(uint32_t));
 #endif
         session->resources.setup(shader,words,session->size,bank,bankBytes);
-        wideReusable=std::move(session);
+        wideReusable.reset(session.release());
         return wideOk;
     } catch(...) { return wideFailed; }
 }
@@ -419,7 +445,8 @@ jint widePresent(JNIEnv* env,jbyteArray packet,jbyteArray proof,jlong generation
         // The shader skips AIR and uncovered pixels. Clear the coherent staging
         // output every frame; the prior render fence was observed before reuse.
         std::memset(session->resources.buffers[1].mapped,0,static_cast<size_t>(proofSize));
-        if(!session->resources.present(size,artEpoch>0?1u:words[6])) {
+        if(!session->resources.present(size,artEpoch>0?1u:words[6],
+            ownedScene?&session->retirement:nullptr,ownedScene?&session->graphicsPending:nullptr)) {
             // A suboptimal swapchain may accept a queue operation but is not a
             // valid candidate witness for this surface generation.
             session->gate.retire();
@@ -558,7 +585,23 @@ extern "C" JNIEXPORT jint JNICALL
 Java_com_shamelessabyss_vesperwake_eidolith_EidolithVulkanSceneSession_nativeClose(
     JNIEnv*,jclass,jlong g) {
     if(!wideReusable||!wideReusable->ownedScene||!wideReusable->gate.owns(g))return wideReject;
-    wideReusable->gate.retire();
+    auto& session=*wideReusable;
+    auto& preview=session.preview;
+    session.gate.retire();
+    if(!session.retirement.requestClose(static_cast<uint64_t>(g))) return wideReject;
+    if(preview.acquirePending) return wideFailed;
+    if(session.graphicsPending) {
+        if(vkGetFenceStatus(preview.device,preview.rendered)!=VK_SUCCESS) return wideFailed;
+        session.graphicsPending=false;
+    }
+    for(uint32_t index=0;index<preview.imageCount;++index) {
+        if(session.retirement.pending(index) &&
+           vkGetFenceStatus(preview.device,preview.presentFences[index])==VK_SUCCESS)
+            session.retirement.fenceObserved(index);
+    }
+    if(!session.retirement.canDestroy()) return wideFailed;
+    preview.submitted=false; // Both independently observed; no deviceWaitIdle reliance.
+    session.retirementProven=true;
     wideReusable.reset();
     return wideOk;
 }
