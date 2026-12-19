@@ -315,7 +315,7 @@ class AwakeningActivity : Activity() {
             switchPadding = dp(12)
             setTextColor(FieldworkSkin.title)
             isChecked = prefs.getBoolean(KEY_FILL, false)
-            fun describe() { text = if (isChecked) "Fill · crop the edges" else "Fit · whole film with borders" }
+            fun describe() { text = if (isChecked) "Fill Â· crop the edges" else "Fit Â· whole film with borders" }
             describe()
             setOnCheckedChangeListener { _, enabled ->
                 prefs.edit().putBoolean(KEY_FILL, enabled).apply()
