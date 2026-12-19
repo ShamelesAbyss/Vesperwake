@@ -16,13 +16,32 @@ test "$(docker image inspect --format '{{.Architecture}} {{.Os}}' "$image")" = '
 install -m 444 "$boot" "$s/boot.sh"
 chmod -R a+rX "$s/host" "$s/product"
 name="eidolith-cvd-boot-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-trap 'timeout 10s docker rm -f "$name" >/dev/null 2>&1 || true' EXIT
+runtime="$s/runtime-var-tmp"
+mkdir -m 700 "$runtime"
+cleanup(){
+  local rc=$?
+  trap - EXIT
+  timeout 10s docker rm -f "$name" >/dev/null 2>&1 || true
+  if mountpoint -q "$runtime"; then
+    if ! sudo -n umount -- "$runtime"; then rc=1; fi
+  fi
+  return "$rc"
+}
+trap cleanup EXIT
+# Reproduce only the instance-one file layout provisioned by the pinned
+# Cuttlefish host-resources service; the real cvd exclusive flock is unchanged.
+sudo -n mount -t tmpfs -o mode=1777,nosuid,nodev,size=256m tmpfs "$runtime"
+sudo -n install -d -m 0755 -o 0 -g 0 "$runtime/cvd"
+sudo -n install -d -m 0755 -o 0 -g 0 "$runtime/cvd/lock"
+sudo -n install -m 0666 -o 0 -g 0 /dev/null "$runtime/cvd/lock/local-instance-1.lock"
+sudo -n chmod 1777 "$runtime/cvd"
+
 timeout -k 8s 210s docker run --name "$name" --pull=never --rm --network none --cap-drop=ALL \
   --security-opt no-new-privileges --user 65534:65534 --group-add "$gid" \
   --device /dev/kvm:/dev/kvm:rw --read-only --memory 5200m --pids-limit 144 \
   --tmpfs /tmp:rw,nosuid,nodev,size=256m,mode=1777 \
   --tmpfs /run:rw,nosuid,nodev,size=768m,mode=1777 \
-  --tmpfs /var/tmp:rw,nosuid,nodev,size=256m,mode=1777 \
+  --mount "type=bind,source=$runtime,target=/var/tmp,bind-propagation=rprivate" \
   --mount "type=bind,source=$s/host,target=/eid/host,readonly" \
   --mount "type=bind,source=$s/product,target=/eid/product,readonly" \
   --mount "type=bind,source=$s/boot.sh,target=/eid/boot.sh,readonly" \

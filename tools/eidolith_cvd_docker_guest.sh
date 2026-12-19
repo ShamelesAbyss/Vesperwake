@@ -24,6 +24,19 @@ import os,fcntl
 with open('/dev/kvm','r+b', buffering=0) as fd:
     if fcntl.ioctl(fd,0xae00,0)!=12: raise SystemExit('EIDOLITH_NONPASS_KVM')
 PYKVM
+test "$(stat -c '%u:%g:%a' /var/tmp/cvd)" = 0:0:1777
+test "$(stat -c '%u:%g:%a' /var/tmp/cvd/lock)" = 0:0:755
+lockfile=/var/tmp/cvd/lock/local-instance-1.lock
+[[ ! -L "$lockfile" && -f "$lockfile" && ! -s "$lockfile" ]]
+test "$(stat -c '%u:%g:%a:%h' "$lockfile")" = 0:0:666:1
+(
+  flock -nx 9
+  if flock -nx "$lockfile" true; then
+    echo EIDOLITH_INSTANCE_LOCK_NONPASS; exit 1
+  fi
+) 9<>"$lockfile"
+flock -nx "$lockfile" true
+echo EIDOLITH_CVD_INSTANCE_ONE_LOCK_READY
 boot_pid=; adb_pid=
 end(){ trap - EXIT; for p in "$adb_pid" "$boot_pid"; do [[ ! "$p" ]] || kill "$p" 2>/dev/null || true; done; }
 trap end EXIT
