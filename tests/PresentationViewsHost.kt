@@ -2,6 +2,9 @@
 package com.shamelessabyss.vesperwake
 
 import android.view.View
+import com.shamelessabyss.vesperwake.core.BackpackCatalog
+import com.shamelessabyss.vesperwake.core.FieldPack
+import com.shamelessabyss.vesperwake.core.HotbarGlyph
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.TextView
@@ -109,4 +112,28 @@ class PresentationViewsHost {
             check(label.layout.getEllipsisCount(label.lineCount-1)==0)
         }
     }
+
+    @Test fun recipeRowsKeepExplicitIdentityAndRecycle() {
+        val ctx=RuntimeEnvironment.getApplication()
+        val catalog=BackpackCatalog.fromStock(5,2,1,0,false)
+        val contents=FieldPackContents(ctx,FieldPack.read(catalog,HotbarGlyph.MOSS))
+        render(contents,360,560,"pack")
+        check(labels(contents).any { it.text.contains("Moss  ·  2") })
+        check(labels(contents).any { it.text.startsWith("Selected for building") })
+        val rows=FieldworkRows(ctx,arrayOf(
+            FieldworkChoice("A named camp"),
+            FieldworkChoice("A renamed lantern recipe",BackpackCatalog.Plan.KINDLE_LUMEN),
+            FieldworkChoice("A renamed stone recipe",BackpackCatalog.Plan.PRESS_STONE),
+            FieldworkChoice("A renamed pick recipe",BackpackCatalog.Plan.MOSSBOUND_PICK)),catalog)
+        val list=android.widget.ListView(ctx)
+        val plant=rows.getView(1,null,list) as TextView
+        check(plant.text.contains("Lumen 0/1") && plant.compoundDrawablesRelative[0]!=null)
+        val stone=rows.getView(2,null,list) as TextView
+        check(stone.text.contains("Ready") && stone.text.contains("Earth 5/2"))
+        val pick=rows.getView(3,null,list) as TextView
+        check(pick.text.contains("Stone 1/2") && pick.compoundDrawablesRelative[0]!=null)
+        val reused=rows.getView(0,plant,list) as TextView
+        check(reused===plant && reused.compoundDrawablesRelative[0]==null && reused.text=="A named camp")
+    }
+
 }
