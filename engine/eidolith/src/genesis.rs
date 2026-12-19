@@ -281,7 +281,14 @@ impl World {
             }
         } else if layer == Infernum {
             let floor = h - h / 32 + self.field(x, 0, 27, 1, 20) / 24 - 5;
-            if y >= floor || y < h * 14 / 16 + self.field(x, 0, 24, 1, 21) / 24 {
+            // Root dry volcanic shelves in the seabed. One narrow ridge per
+            // 128 columns leaves continuous lava between successive islands.
+            let sector = x.div_euclid(128);
+            let center = 16 + 32 * (self.roll(sector, 0, 71) % 4) as i32;
+            let flank = (x.rem_euclid(128) - center).abs();
+            let summit = h - h / 16 - 7;
+            let ridge = y >= summit && flank <= 7 + ((y - summit) / 4).min(6);
+            if ridge || y >= floor || y < h * 14 / 16 + self.field(x, 0, 24, 1, 21) / 24 {
                 Obsidian
             } else if y >= h - h / 16 {
                 Lava
@@ -328,3 +335,4 @@ impl World {
         }))
     }
 }
+pub mod sites;
