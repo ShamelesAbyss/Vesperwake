@@ -1,8 +1,7 @@
-name: Android foundation
+name: Expedition 6 Android foundation recovery
 on:
   push:
-    branches: [main, qa/eidolith-expedition6-fold-package]
-  pull_request:
+    branches: [qa/eidolith-expedition6-foundation-recovery]
 permissions:
   contents: read
 concurrency:
@@ -14,6 +13,9 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: a69b14ef58350f3f30088fd3d5e23687fdc48b5c
+          persist-credentials: false
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
         with:
           distribution: temurin
@@ -23,7 +25,7 @@ jobs:
           gradle-version: '8.11.1'
       - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
       - run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
-      - run: gradle --no-daemon :core:check :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest
+      - run: gradle --no-daemon --max-workers=2 -Dorg.gradle.jvmargs=-Xmx3g -Pkotlin.compiler.execution.strategy=in-process :core:check :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Qualify standard debug APK metadata and signing
         run: |
           mkdir -p evidence
@@ -54,6 +56,9 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: a69b14ef58350f3f30088fd3d5e23687fdc48b5c
+          persist-credentials: false
       - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
@@ -119,6 +124,9 @@ jobs:
     timeout-minutes: 27
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: a69b14ef58350f3f30088fd3d5e23687fdc48b5c
+          persist-credentials: false
       - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
