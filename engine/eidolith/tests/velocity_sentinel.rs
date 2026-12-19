@@ -1,0 +1,143 @@
+use eidolith::sentinel::{FrameSample, SentinelTelemetry, WorkloadKind};
+use eidolith::velocity::{
+    FrameArena, HardwareProfile, MemoryError, ObjectPool, RefreshGovernor, ThermalState,
+    MAX_SUBSTEPS_PER_FRAME,
+};
+
+#[test]
+fn frame_arena_zero_alloc_reuse_and_bounds() {
+    let mut arena = FrameArena::with_capacity(256).expect("arena");
+    assert_eq!(arena.capacity(), 256);
+
+    let a = arena.alloc_bytes(13, 8).expect("first slice");
+    a.fill(0xAA);
+    assert_eq!(a.len(), 13);
+    assert_eq!(arena.used_bytes(), 13);
+
+    // Alignment padding rounds cursor 13 -> 16.
+    let b = arena.copy_from_slice(&[1, 2, 3, 4], 16).expect("aligned slice");
+    assert_eq!(b, &[1, 2, 3, 4]);
+    assert_eq!(arena.used_bytes(), 20);
+    assert_eq!(arena.high_water_bytes(), 20);
+    assert_eq!(arena.alloc_count(), 2);
+
+    assert_eq!(arena.alloc_bytes(1, 3), Err(MemoryError::InvalidAlignment));
+    assert_eq!(
+        arena.alloc_bytes(300, 8),
+        Err(MemoryError::CapacityExceeded)
+    );
+
+    arena.reset();
+    assert_eq!(arena.used_bytes(), 0);
+    assert_eq!(arena.high_water_bytes(), 20);
+    let c = arena.alloc_bytes(256, 1).expect("full reuse");
+    assert_eq!(c.len(), 256);
+    assert_eq!(arena.high_water_bytes(), 256);
+}
+
+#[test]
+fn object_pool_generations_and_exhaustion() {
+    let mut pool = ObjectPool::with_capacity(2).expect("pool");
+    let h0 = pool.insert(10i32).expect("h0");
+    let h1 = pool.insert(20i32).expect("h1");
+    assert_eq!(pool.len(), 2);
+    assert_eq!(pool.insert(30), Err(MemoryError::PoolExhausted));
+
+    assert_eq!(pool.remove(h0), Ok(10));
+    assert_eq!(pool.get(h0), None);
+    assert_eq!(pool.remove(h0), Err(MemoryError::InvalidHandle));
+
+    let h2 = pool.insert(30).expect("reuse slot");
+    assert_eq!(h2.index(), h0.index());
+    assert_ne!(h2.generation(), h0.generation());
+    assert_eq!(pool.get(h0), None);
+    assert_eq!(pool.get(h2), Some(&30));
+    assert_eq!(pool.get(h1), Some(&20));
+
+    pool.clear();
+    assert!(pool.is_empty());
+    assert_eq!(pool.get(h1), None);
+    assert_eq!(pool.get(h2), None);
+}
+
+#[test]
+fn refresh_governor_supports_high_refresh_and_thermal_scaling() {
+    let mut gov = RefreshGovernor::from_profile(HardwareProfile::PIXEL_10_PRO_FOLD_TENSOR_G5);
+    assert_eq!(gov.display_hz(), 120);
+    assert_eq!(gov.frame_budget_us(), 5_499); // 66% of 8333 us
+
+    // Simulate 120 Hz steady frames inside budget.
+    let mut ts = 0u64;
+    for _ in 0..30 {
+        ts += 8_333;
+        let decision = gov.step(ts, 4_000);
+        assert_eq!(decision.display_period_us, 8_333);
+        assert!(!decision.over_budget);
+        assert!(!decision.clamped_backlog);
+        assert!(decision.render_alpha >= 0.0 && decision.render_alpha <= 1.0);
+    }
+
+    // Verify no artificial FPS ceiling (144 Hz, 240 Hz).
+    gov.set_display_hz(240);
+    assert_eq!(gov.display_hz(), 240);
+    assert_eq!(gov.refresh_transitions(), 1);
+    let d240 = gov.step(ts + 4_166, 2_000);
+    assert_eq!(d240.display_period_us, 4_166);
+
+    // Thermal severe clamps visual quality smoothly.
+    gov.set_thermal_state(ThermalState::Severe);
+    assert_eq!(gov.thermal_transitions(), 1);
+    assert!(gov.quality_scale() <= ThermalState::Severe.max_quality_scale());
+
+    // Spiral-of-death clamp protects decoupled simulation loop.
+    let stall = gov.step(ts + 500_000, 12_000);
+    assert!(stall.clamped_backlog);
+    assert_eq!(stall.sim_ticks, MAX_SUBSTEPS_PER_FRAME);
+
+    // Clock reset after pause/fold avoids false backlog spikes.
+    gov.reset_clock_anchor();
+    let resumed = gov.step(99_000_000, 3_000);
+    assert!(!resumed.clamped_backlog);
+}
+
+#[test]
+fn sentinel_percentiles_deadlines_and_unmeasured_json() {
+    let mut telemetry = SentinelTelemetry::new(WorkloadKind::HostCpuBenchmark, 100);
+    for i in 1..=100u64 {
+        telemetry.record(FrameSample {
+            total_us: i * 100, // 100..=10_000 us
+            cpu_us: i * 80,
+            gpu_us: None,
+            aegis_ns: Some(250),
+            arena_high_water_bytes: (i as usize) * 64,
+            resident_chunks: 16,
+        });
+    }
+    telemetry.record_thermal(ThermalState::Moderate);
+    telemetry.record_fold_transition();
+
+    let s = telemetry.summarize();
+    assert_eq!(s.workload, WorkloadKind::HostCpuBenchmark);
+    assert_eq!(s.total_frames, 100);
+    assert_eq!(s.min_us, 100);
+    assert_eq!(s.max_us, 10_000);
+    assert_eq!(s.p50_us, 5_100);
+    assert_eq!(s.p95_us, 9_600);
+    assert_eq!(s.p99_us, 10_000);
+    assert_eq!(s.missed_120hz_deadlines, 17); // 8400..=10000
+    assert_eq!(s.missed_budget_5_5ms, 45); // 5600..=10000
+    assert_eq!(s.gpu_mean_us, None);
+    assert_eq!(s.aegis_mean_ns, Some(250.0));
+    assert_eq!(s.peak_arena_bytes, 6_400);
+    assert_eq!(s.peak_resident_chunks, 16);
+    assert_eq!(s.thermal_transitions, 1);
+    assert_eq!(s.fold_transitions, 1);
+
+    let json = telemetry.export_json();
+    assert!(json.contains("\"workload\":\"host_cpu_benchmark\""));
+    assert!(json.contains("\"gpu_mean_us\":\"unmeasured\""));
+    assert!(json.contains("\"missed_120hz_deadlines\":17"));
+
+    let text = telemetry.export_text();
+    assert!(text.contains("gpu_mean=unmeasured"));
+}
