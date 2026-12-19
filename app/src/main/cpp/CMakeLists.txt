@@ -73,3 +73,28 @@ option(VESPER_EIDOLITH_JNI_LAB "Build the isolated EIDOLITH Android JNI diagnost
 if(VESPER_EIDOLITH_JNI_LAB)
   add_subdirectory("../../eidolithLab/cpp" "${CMAKE_CURRENT_BINARY_DIR}/eidolith-jni-lab")
 endif()
+
+option(VESPER_EIDOLITH_VULKAN_SCENE "Build the isolated EWS1 Vulkan scene owner" OFF)
+if(VESPER_EIDOLITH_VULKAN_SCENE)
+  if(NOT ANDROID OR NOT VESPER_EIDOLITH_CANONICAL_ATLAS_WSI OR
+     NOT VESPER_EIDOLITH_JNI_LAB OR VESPER_EIDOLITH_PRODUCTION_CANDIDATE OR
+     NOT CMAKE_BUILD_TYPE STREQUAL "Debug")
+    message(FATAL_ERROR "EWS1 Vulkan scene requires the isolated Android canonical Strata Debug lab")
+  endif()
+  set(scene_root "${CMAKE_CURRENT_SOURCE_DIR}/../../../..")
+  set(scene_glsl "${scene_root}/shaders/eidolith_vulkan_scene.comp")
+  set(scene_spv "${scene_root}/shaders/eidolith_vulkan_scene.vulkan11.spv")
+  file(SHA256 "${scene_glsl}" scene_source)
+  file(SHA256 "${scene_spv}" scene_binary)
+  if(NOT scene_source STREQUAL "39fedf42f7ee64a1ff05a5e1afaaee87faf3da2a4a19d27935deaf70bbe415a3" OR
+     NOT scene_binary STREQUAL "46b5a4e3708f7f21be726760224876dcbb1fc6dfbccb9288a99fb8d82e6be7fb")
+    message(FATAL_ERROR "EWS1 Vulkan scene shader bytes do not match their reviewed source")
+  endif()
+  file(READ "${scene_spv}" scene_hex HEX)
+  string(REGEX REPLACE "(..)(..)(..)(..)" "0x\\4\\3\\2\\1u,\n" scene_words "${scene_hex}")
+  file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/eidolith_vulkan_scene_spirv.hpp"
+    "#pragma once\n#include <cstdint>\nnamespace eidolith::vulkan_scene {\n"
+    "inline constexpr std::uint32_t spirv[]={\n${scene_words}};\n}\n")
+  target_include_directories(vesper_wsi PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
+  target_compile_definitions(vesper_wsi PRIVATE VESPER_EIDOLITH_VULKAN_SCENE=1)
+endif()

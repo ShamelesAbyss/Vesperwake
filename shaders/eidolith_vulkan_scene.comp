@@ -1,0 +1,50 @@
+#version 450
+// SPDX-License-Identifier: Apache-2.0
+// Canonical gameplay atlas sampling, not the Strata material sketch.
+// Packet: width, height, count; then count x (signed l,t,r,b; 64 IDs), crop local.
+layout(local_size_x=8,local_size_y=8) in;
+layout(set=0,binding=0,std430) readonly buffer Packet { uint words[]; } packet;
+layout(set=0,binding=1,std430) writeonly buffer Raster { uint rgba[]; } raster;
+// Premultiplied sRGB RGBA8 bank, little-endian RGBA byte order. No raw tiles/ore.
+layout(set=0,binding=2,std430) readonly buffer Atlas { uint rgba[]; } atlas;
+void main() {
+    if(packet.words.length()<3) return;
+    uvec3 p=gl_GlobalInvocationID;
+    if(p.z!=0u) return;
+    uint w=packet.words[0], h=packet.words[1], count=packet.words[2];
+    if(w==0u||w>192u||h==0u||h>128u||p.x>=w||p.y>=h||
+       w*h>uint(raster.rgba.length())) return;
+    uint outAt=p.y*w+p.x;
+    raster.rgba[outAt]=0xff20160du; // Full output write, including AIR, holes and invalid payload.
+    uint end=3u+68u*count;
+    if(count>16u||uint(packet.words.length())<=end||atlas.rgba.length()!=138240) return;
+    uint overlays=packet.words[end];
+    if(overlays>9u||uint(packet.words.length())!=end+1u+5u*overlays) return;
+    uint color=0xff20160du;
+    ivec2 point=ivec2(p.xy);
+    for(uint n=0u;n<count;++n) {
+        uint q=3u+68u*n;
+        ivec2 lo=ivec2(packet.words[q],packet.words[q+1u]);
+        ivec2 hi=ivec2(packet.words[q+2u],packet.words[q+3u]);
+        if(any(lessThan(lo,ivec2(-32768)))||any(greaterThan(hi,ivec2(32768)))||
+           any(greaterThanEqual(lo,hi))||any(lessThan(point,lo))||any(greaterThanEqual(point,hi))) continue;
+        // Center-sampled nearest neighbour in the full chunk rectangle, not clipped bounds.
+        ivec2 src=((2*(point-lo)+ivec2(1))*192)/(2*(hi-lo));
+        uint id=packet.words[q+4u+uint((src.y/24)*8+src.x/24)];
+        if(id<240u) {
+            uint a=(id/16u*24u+uint(src.y%24))*384u+id%16u*24u+uint(src.x%24);
+            uint c=atlas.rgba[a], inv=255u-(c>>24);
+            uvec3 fg=uvec3(c,c>>8,c>>16)&uvec3(255u);
+            uvec3 bg=uvec3(color,color>>8,color>>16)&uvec3(255u);
+            uvec3 mixed=min(fg+(bg*inv+127u)/255u,uvec3(255u));
+            color=0xff000000u|mixed.r|(mixed.g<<8)|(mixed.b<<16);
+        }
+        break;
+    }
+    for(uint n=0u;n<overlays;++n) {
+        uint q=end+1u+5u*n;
+        if(p.x>=packet.words[q]&&p.y>=packet.words[q+1u]&&p.x<packet.words[q+2u]&&p.y<packet.words[q+3u])
+            color=packet.words[q+4u];
+    }
+    raster.rgba[outAt]=color;
+}

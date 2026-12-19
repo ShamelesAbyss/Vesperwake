@@ -6,6 +6,10 @@
 #include <atomic>
 #if defined(VESPER_EIDOLITH_CANONICAL_ATLAS_WSI) && VESPER_EIDOLITH_CANONICAL_ATLAS_WSI
 #include "eidolith_atlas_crop.hpp"
+#if defined(VESPER_EIDOLITH_VULKAN_SCENE) && VESPER_EIDOLITH_VULKAN_SCENE
+#include "eidolith_vulkan_scene.hpp"
+#include "eidolith_vulkan_scene_spirv.hpp"
+#endif
 #endif
 
 // Included only by the opt-in WSI translation unit after its Preview helpers.
@@ -13,8 +17,12 @@ namespace {
 namespace eidolith_wide {
 constexpr VkDeviceSize inputCapacity(VkDeviceSize initialBytes, bool canonical) {
 #if defined(VESPER_EIDOLITH_CANONICAL_ATLAS_WSI) && VESPER_EIDOLITH_CANONICAL_ATLAS_WSI
+#if defined(VESPER_EIDOLITH_VULKAN_SCENE) && VESPER_EIDOLITH_VULKAN_SCENE
+    if(canonical) return eidolith::vulkan_scene::capacity*sizeof(uint32_t);
+#else
     if(canonical) return (eidolith::atlas_crop::Header+
         eidolith::atlas_crop::WordsPerChunk*eidolith::atlas_crop::MaxChunks)*sizeof(uint32_t);
+#endif
 #else
     (void)canonical;
 #endif
@@ -320,6 +328,8 @@ struct WideReusable {
     VkExtent2D size{};
     jsize packetSize{};
     jlong artEpoch{}; // Zero is the legacy material sketch ABI.
+    bool ownedScene=false;
+    jlong sceneWorld=0,sceneViewport=0,sceneFrame=-1;
     explicit WideReusable(jlong generation) : gate(generation) {}
 };
 thread_local std::unique_ptr<WideReusable> wideReusable;
@@ -336,7 +346,12 @@ eidolith_wide_upload::Words wideRead(JNIEnv* env,jbyteArray array,jsize minimum,
     env->GetByteArrayRegion(array,0,length,reinterpret_cast<jbyte*>(words.data()));
     return env->ExceptionCheck() ? eidolith_wide_upload::Words{} : words;
 }
-bool wideValid(eidolith_wide_upload::Words words,jlong artEpoch) {
+bool wideValid(eidolith_wide_upload::Words words,jlong artEpoch,bool ownedScene) {
+#if defined(VESPER_EIDOLITH_VULKAN_SCENE) && VESPER_EIDOLITH_VULKAN_SCENE
+    if(ownedScene) return artEpoch>0&&eidolith::vulkan_scene::valid(words.data(),words.size());
+#else
+    if(ownedScene)return false;
+#endif
     if(!words) return false;
 #if defined(VESPER_EIDOLITH_CANONICAL_ATLAS_WSI) && VESPER_EIDOLITH_CANONICAL_ATLAS_WSI
     if(artEpoch>0) return eidolith::atlas_crop::valid(words.data(),words.size());
@@ -345,7 +360,7 @@ bool wideValid(eidolith_wide_upload::Words words,jlong artEpoch) {
 }
 
 jint wideOpen(JNIEnv* env,jobject surface,jbyteArray shaderBytes,jbyteArray packet,jlong generation,
-              const uint8_t* bank,VkDeviceSize bankBytes,jlong artEpoch) {
+              const uint8_t* bank,VkDeviceSize bankBytes,jlong artEpoch,bool ownedScene=false) {
     if(wideReusable||!surface||generation<=0) return wideReject;
     try {
         thread_local eidolith_wide_upload::Scratch<65536> shaderUpload;
@@ -353,7 +368,7 @@ jint wideOpen(JNIEnv* env,jobject surface,jbyteArray shaderBytes,jbyteArray pack
         const auto shader=wideRead(env,shaderBytes,20,shaderUpload);
         if(!shader||shader[0]!=0x07230203) return wideReject;
         const auto words=wideRead(env,packet,artEpoch>0?12:28,packetUpload);
-        if(!wideValid(words,artEpoch)) return wideReject;
+        if(!wideValid(words,artEpoch,ownedScene)) return wideReject;
         auto session=std::make_unique<WideReusable>(generation);
         if(!session->claim.held) return wideReject;
         auto& preview=session->preview;
@@ -365,15 +380,19 @@ jint wideOpen(JNIEnv* env,jobject surface,jbyteArray shaderBytes,jbyteArray pack
             return wideReject;
         session->packetSize=static_cast<jsize>(eidolith_wide::inputCapacity(words.size()*sizeof(uint32_t),artEpoch>0));
         session->artEpoch=artEpoch;
+        session->ownedScene=ownedScene;
+#if defined(VESPER_EIDOLITH_VULKAN_SCENE) && VESPER_EIDOLITH_VULKAN_SCENE
+        if(ownedScene) session->packetSize=static_cast<jsize>(eidolith::vulkan_scene::capacity*sizeof(uint32_t));
+#endif
         session->resources.setup(shader,words,session->size,bank,bankBytes);
         wideReusable=std::move(session);
         return wideOk;
     } catch(...) { return wideFailed; }
 }
 
-jint widePresent(JNIEnv* env,jbyteArray packet,jbyteArray proof,jlong generation,jlong serial,jlong artEpoch) {
+jint widePresent(JNIEnv* env,jbyteArray packet,jbyteArray proof,jlong generation,jlong serial,jlong artEpoch,bool ownedScene=false) {
     auto* session=wideReusable.get();
-    if(!session||session->artEpoch!=artEpoch||!session->gate.ready(generation,serial)||!packet||!proof)
+    if(!session||session->ownedScene!=ownedScene||session->artEpoch!=artEpoch||!session->gate.ready(generation,serial)||!packet||!proof)
         return wideReject;
     const auto packetBytes=env->GetArrayLength(packet);
     if(artEpoch>0 ? packetBytes>session->packetSize : packetBytes!=session->packetSize) return wideReject;
@@ -383,7 +402,7 @@ jint widePresent(JNIEnv* env,jbyteArray packet,jbyteArray proof,jlong generation
     try {
         thread_local eidolith_wide_upload::Scratch<68*1024> packetUpload;
         const auto words=wideRead(env,packet,artEpoch>0?12:28,packetUpload);
-        if(!wideValid(words,artEpoch)||words[0]!=size.width||words[1]!=size.height)
+        if(!wideValid(words,artEpoch,ownedScene)||words[0]!=size.width||words[1]!=size.height)
             return wideReject;
         auto& p=session->preview;
         if(session->gate.reused()) {
@@ -459,16 +478,88 @@ Java_com_shamelessabyss_vesperwake_eidolith_EidolithWideViewportSession_nativePr
 extern "C" JNIEXPORT jint JNICALL
 Java_com_shamelessabyss_vesperwake_eidolith_EidolithWideViewportSession_nativeAcknowledge(
     JNIEnv*,jclass,jlong generation,jlong serial) {
-    return wideReusable&&wideReusable->gate.consumed(generation,serial) ? wideOk : wideReject;
+    return wideReusable&&!wideReusable->ownedScene&&wideReusable->gate.consumed(generation,serial) ? wideOk : wideReject;
 }
 
 extern "C" JNIEXPORT jint JNICALL
 Java_com_shamelessabyss_vesperwake_eidolith_EidolithWideViewportSession_nativeClose(
     JNIEnv*,jclass,jlong generation) {
-    if(!wideReusable||!wideReusable->gate.owns(generation)) return wideReject;
+    if(!wideReusable||wideReusable->ownedScene||!wideReusable->gate.owns(generation)) return wideReject;
     // UI must revoke visibility first and never join this worker. At most one
     // native owner is retained if acquire/driver retirement never returns.
     wideReusable->gate.retire();
     wideReusable.reset();
     return wideOk;
 }
+
+#if defined(VESPER_EIDOLITH_VULKAN_SCENE) && VESPER_EIDOLITH_VULKAN_SCENE
+namespace {
+jbyteArray sceneWords(JNIEnv* env,jbyteArray scene,jlong surface,jlong world,jlong viewport,jlong frame,jlong art) {
+    if(!scene||surface<=0||world<=0||viewport<=0||frame<0||art<=0) return nullptr;
+    std::array<uint8_t,eidolith::vulkan_scene::maxWireBytes> bytes{};
+    const auto n=env->GetArrayLength(scene);
+    if(n<=0||static_cast<size_t>(n)>bytes.size()) return nullptr;
+    env->GetByteArrayRegion(scene,0,n,reinterpret_cast<jbyte*>(bytes.data()));
+    if(env->ExceptionCheck()) return nullptr;
+    eidolith::vulkan_scene::GpuPacket p{};
+    if(!eidolith::vulkan_scene::encode(bytes.data(),static_cast<size_t>(n),{
+        uint64_t(surface),uint64_t(world),uint64_t(viewport),uint64_t(frame),uint64_t(art)},p)) return nullptr;
+    const auto size=static_cast<jsize>(p.count*sizeof(uint32_t));
+    auto result=env->NewByteArray(size);
+    if(!result) return nullptr;
+    env->SetByteArrayRegion(result,0,size,reinterpret_cast<const jbyte*>(p.words.data()));
+    return env->ExceptionCheck()?nullptr:result;
+}
+}
+extern "C" JNIEXPORT jint JNICALL
+Java_com_shamelessabyss_vesperwake_eidolith_EidolithVulkanSceneSession_nativeOpen(
+    JNIEnv* e,jclass,jobject surface,jbyteArray scene,jobject art,
+    jlong g,jlong world,jlong viewport,jlong frame,jlong epoch) {
+    constexpr auto bankBytes=eidolith::atlas_crop::AtlasWords*sizeof(uint32_t);
+    if(!art||e->GetDirectBufferCapacity(art)!=static_cast<jlong>(bankBytes))return wideReject;
+    const auto* bank=static_cast<const uint8_t*>(e->GetDirectBufferAddress(art));
+    if(!bank||e->ExceptionCheck())return wideReject;
+    auto p=sceneWords(e,scene,g,world,viewport,frame,epoch);
+    if(!p)return wideReject;
+    constexpr auto& pinned=eidolith::vulkan_scene::spirv;
+    static_assert(pinned[0]==0x07230203u);
+    auto shader=e->NewByteArray(static_cast<jsize>(sizeof(pinned)));
+    if(!shader) {e->DeleteLocalRef(p);return wideFailed;}
+    e->SetByteArrayRegion(shader,0,static_cast<jsize>(sizeof(pinned)),reinterpret_cast<const jbyte*>(pinned));
+    if(e->ExceptionCheck()) {e->DeleteLocalRef(shader);e->DeleteLocalRef(p);return wideFailed;}
+    const auto status=wideOpen(e,surface,shader,p,g,bank,bankBytes,epoch,true);
+    e->DeleteLocalRef(shader);
+    e->DeleteLocalRef(p);
+    if(status==wideOk) {
+        wideReusable->sceneWorld=world;
+        wideReusable->sceneViewport=viewport;
+    }
+    return status;
+}
+extern "C" JNIEXPORT jint JNICALL
+Java_com_shamelessabyss_vesperwake_eidolith_EidolithVulkanSceneSession_nativePresent(
+    JNIEnv* e,jclass,jbyteArray scene,jbyteArray proof,jlong g,jlong world,jlong viewport,jlong frame,jlong epoch,jlong serial) {
+    if(!wideReusable||!wideReusable->ownedScene||wideReusable->sceneWorld!=world||
+       wideReusable->sceneViewport!=viewport||frame<=wideReusable->sceneFrame)return wideReject;
+    auto p=sceneWords(e,scene,g,world,viewport,frame,epoch);
+    if(!p)return wideReject;
+    const auto status=widePresent(e,p,proof,g,serial,epoch,true);
+    if(status==wideOk)wideReusable->sceneFrame=frame;
+    e->DeleteLocalRef(p);
+    return status;
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_com_shamelessabyss_vesperwake_eidolith_EidolithVulkanSceneSession_nativeAcknowledge(
+    JNIEnv*,jclass,jlong g,jlong serial) {
+    return wideReusable&&wideReusable->ownedScene&&wideReusable->gate.consumed(g,serial)?wideOk:wideReject;
+}
+extern "C" JNIEXPORT jint JNICALL
+Java_com_shamelessabyss_vesperwake_eidolith_EidolithVulkanSceneSession_nativeClose(
+    JNIEnv*,jclass,jlong g) {
+    if(!wideReusable||!wideReusable->ownedScene||!wideReusable->gate.owns(g))return wideReject;
+    wideReusable->gate.retire();
+    wideReusable.reset();
+    return wideOk;
+}
+#endif
