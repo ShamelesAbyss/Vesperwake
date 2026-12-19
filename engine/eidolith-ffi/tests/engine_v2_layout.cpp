@@ -10,6 +10,8 @@
 static_assert(EIDOLITH_ENGINE_V2_ABI_VERSION == 2, "ABI version must be 2");
 static_assert(EIDOLITH_LUMEN_STAGING_SLOTS == 2, "Ashlan approved 2 staging slots");
 static_assert(EIDOLITH_LUMEN_DEFAULT_IN_FLIGHT == 1, "Default 1 outstanding frame");
+static_assert(EIDOLITH_V2_MAX_ART_EPOCH == 0xFFFFu, "Bounded art epoch matching word3");
+static_assert(EIDOLITH_TILE_FLAG_INSTALLED_LUMEN == (1u << 4), "Installed lumen flag");
 
 static_assert(sizeof(EidolithGpuTileInstanceV2) == 16, "GPU tile instance must be 16 bytes");
 static_assert(offsetof(EidolithGpuTileInstanceV2, word0) == 0, "word0 offset");
@@ -19,19 +21,25 @@ static_assert(offsetof(EidolithGpuTileInstanceV2, word3) == 12, "word3 offset");
 
 static_assert(offsetof(EidolithBufferLeaseV2, opaque_handle) == 0, "lease.opaque_handle");
 static_assert(offsetof(EidolithBufferLeaseV2, surface_generation) == 8, "lease.surface_generation");
-static_assert(offsetof(EidolithBufferLeaseV2, slot_index) == 16, "lease.slot_index");
-static_assert(offsetof(EidolithBufferLeaseV2, art_epoch) == 20, "lease.art_epoch");
-static_assert(sizeof(EidolithBufferLeaseV2) == 24, "lease size");
+static_assert(offsetof(EidolithBufferLeaseV2, admission_token) == 16, "lease.admission_token");
+static_assert(offsetof(EidolithBufferLeaseV2, slot_index) == 24, "lease.slot_index");
+static_assert(offsetof(EidolithBufferLeaseV2, art_epoch) == 28, "lease.art_epoch");
+static_assert(sizeof(EidolithBufferLeaseV2) == 32, "lease size");
 
 static_assert(offsetof(EidolithFrameTransportInputV2, abi_version) == 0, "in.abi_version");
 static_assert(offsetof(EidolithFrameTransportInputV2, struct_size) == 4, "in.struct_size");
 static_assert(offsetof(EidolithFrameTransportInputV2, surface_generation) == 8, "in.surface_generation");
-static_assert(offsetof(EidolithFrameTransportInputV2, snapshot_revision) == 16, "in.snapshot_revision");
-static_assert(offsetof(EidolithFrameTransportInputV2, lease) == 24, "in.lease");
+static_assert(offsetof(EidolithFrameTransportInputV2, admission_token) == 16, "in.admission_token");
+static_assert(offsetof(EidolithFrameTransportInputV2, snapshot_revision) == 24, "in.snapshot_revision");
+static_assert(offsetof(EidolithFrameTransportInputV2, lease) == 32, "in.lease");
+static_assert(offsetof(EidolithFrameTransportInputV2, art_epoch) == 80, "in.art_epoch");
+static_assert(sizeof(EidolithFrameTransportInputV2) == 96, "input size");
 
 static_assert(offsetof(EidolithFrameTransportOutputV2, abi_version) == 0, "out.abi_version");
 static_assert(offsetof(EidolithFrameTransportOutputV2, struct_size) == 4, "out.struct_size");
-static_assert(offsetof(EidolithFrameTransportOutputV2, batch_offsets) == 40, "out.batch_offsets");
+static_assert(offsetof(EidolithFrameTransportOutputV2, admission_token) == 16, "out.admission_token");
+static_assert(offsetof(EidolithFrameTransportOutputV2, batch_offsets) == 48, "out.batch_offsets");
+static_assert(sizeof(EidolithFrameTransportOutputV2) == 88, "output size");
 
 int main() {
     // Must match the exact Rust byte fixture in engine_v2.rs::tests.
