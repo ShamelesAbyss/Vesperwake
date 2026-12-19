@@ -9,13 +9,38 @@ internal object EidolithAngleNative {
     enum class Open { OPENED_NO_PRESENT, REJECTED, BLOCKED, QUARANTINED }
     enum class Submit { EGL_QUEUED_ONLY, REJECTED, BLOCKED }
     enum class Close { RETIRED, REJECTED, QUARANTINED }
+    enum class Failure(val code: Int) {
+        MISSING_LIBRARY(-100), INVALID_REQUEST(-1), UNKNOWN_BLOCKED(-2), QUARANTINED(-3),
+        EGL_DISPLAY(-10), EGL_CONFIG(-11), NATIVE_WINDOW(-12), WINDOW_GEOMETRY(-13),
+        EGL_API(-14), EGL_CONTEXT(-15), EGL_SURFACE(-16), EGL_CURRENT(-17),
+        EXTENT_QUERY(-18), EXTENT_MISMATCH(-19), DRIVER_NOT_PROVEN_ANGLE_VULKAN(-20), NOT_ES3(-21),
+        SHADER_PROGRAM(-22), GL_ATLAS(-23), STALE_TICKET(-24), SCENE_PACKET(-25),
+        GL_PRE_DRAW(-26), GL_DRAW(-27), EGL_SWAP(-28), POLICY_BRIDGE(-29), ALLOCATION(-30)
+    }
+    @Volatile var latestFailure: Failure? = null
+        private set
+
+    private fun record(code: Int) {
+        val stage = if (code <= -1001) code+1000 else code
+        latestFailure = if (code >= 0) null else
+            Failure.entries.firstOrNull { it.code==stage } ?: Failure.UNKNOWN_BLOCKED
+    }
     private val linked by lazy { try { System.loadLibrary("eidolith_angle"); true } catch (_: LinkageError) { false } }
 
     fun open(surface: Surface, generation: Long, artEpoch: Long, width: Int, height: Int,
              atlasPremultipliedRgba: ByteArray, directVulkanRetired: Boolean): Open {
-        if (!directVulkanRetired || !surface.isValid) return Open.REJECTED
-        if (!linked) return Open.BLOCKED
-        return when(nativeOpen(surface,generation,artEpoch,width,height,atlasPremultipliedRgba,directVulkanRetired)) {
+        if (!directVulkanRetired || !surface.isValid) {
+            latestFailure=Failure.INVALID_REQUEST
+            return Open.REJECTED
+        }
+        if (!linked) {
+            latestFailure=Failure.MISSING_LIBRARY
+            return Open.BLOCKED
+        }
+        val code=nativeOpen(surface,generation,artEpoch,width,height,atlasPremultipliedRgba,directVulkanRetired)
+        record(code)
+        if (code <= -1001) return Open.QUARANTINED
+        return when(code) {
             0 -> Open.OPENED_NO_PRESENT
             -1 -> Open.REJECTED
             -3 -> Open.QUARANTINED
@@ -25,8 +50,13 @@ internal object EidolithAngleNative {
 
     fun submit(serial: Long,surfaceGeneration: Long,worldGeneration: Long,viewportRevision: Long,
                frameRevision: Long,artEpoch: Long,packet: ByteArray): Submit {
-        if (!linked) return Submit.BLOCKED
-        return when(nativeSubmit(serial,surfaceGeneration,worldGeneration,viewportRevision,frameRevision,artEpoch,packet)) {
+        if (!linked) {
+            latestFailure=Failure.MISSING_LIBRARY
+            return Submit.BLOCKED
+        }
+        val code=nativeSubmit(serial,surfaceGeneration,worldGeneration,viewportRevision,frameRevision,artEpoch,packet)
+        record(code)
+        return when(code) {
             1 -> Submit.EGL_QUEUED_ONLY
             -1 -> Submit.REJECTED
             else -> Submit.BLOCKED
