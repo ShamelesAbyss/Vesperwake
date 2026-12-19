@@ -11,6 +11,7 @@
 #include "eidolith_vulkan_scene_spirv.hpp"
 #if defined(VESPER_EIDOLITH_VULKAN_EXPEDITION) && VESPER_EIDOLITH_VULKAN_EXPEDITION
 #include "eidolith_expedition_wsi.hpp"
+#include "eidolith_expedition_stamp.hpp"
 #include "eidolith_expedition_wsi_spirv.hpp"
 #endif
 #endif
@@ -500,6 +501,9 @@ jint widePresent(JNIEnv* env,jbyteArray packet,jbyteArray proof,jlong generation
         const auto words=wideRead(env,packet,artEpoch>0?12:28,packetUpload);
         if(!wideValid(words,artEpoch,ownedScene,expedition)||words[expedition?14:0]!=size.width||words[expedition?15:1]!=size.height)
             return wideReject;
+#if defined(VESPER_EIDOLITH_VULKAN_EXPEDITION) && VESPER_EIDOLITH_VULKAN_EXPEDITION
+        if(expedition&&!eidolith::expedition_stamp::matches(words.data(),words.size(),generation,serial))return wideReject;
+#endif
         auto& p=session->preview;
         p.directStage(DirectStage::reset);
         if(session->gate.reused()) {
@@ -708,7 +712,7 @@ Java_com_shamelessabyss_vesperwake_eidolith_EidolithVulkanSceneSession_nativeTra
 #if defined(VESPER_EIDOLITH_VULKAN_EXPEDITION) && VESPER_EIDOLITH_VULKAN_EXPEDITION
 namespace {
 jbyteArray expeditionRow(JNIEnv* e,jbyteArray scene,jbyteArray companion,
-                         jlong g,jlong world,jlong viewport,jlong frame,jlong art) {
+                         jlong g,jlong world,jlong viewport,jlong frame,jlong art,jlong serial=0) {
     using namespace eidolith;
     if(!scene||!companion||g<=0||world<=0||viewport<=0||frame<0||art<=0)return nullptr;
     const jsize size=e->GetArrayLength(scene);
@@ -723,6 +727,7 @@ jbyteArray expeditionRow(JNIEnv* e,jbyteArray scene,jbyteArray companion,
     expedition::Row row{};
     if(!expedition_wsi::freeze(wire.data(),static_cast<size_t>(size),{
           uint64_t(g),uint64_t(world),uint64_t(viewport),uint64_t(frame),uint64_t(art)},extra.data(),extra.size(),row))return nullptr;
+    if(serial!=0&&!expedition_stamp::tag(row.data(),row.size(),g,serial))return nullptr;
     constexpr jsize rows=static_cast<jsize>(sizeof(row));
     auto output=e->NewByteArray(rows);
     if(!output)return nullptr;
@@ -762,8 +767,8 @@ Java_com_shamelessabyss_vesperwake_eidolith_EidolithVulkanSceneSession_nativePre
         directTrace=wideReusable->sceneOpenTrace;
     directTrace.beginFrame(g,serial);
     if(!wideReusable||!wideReusable->expedition||wideReusable->sceneWorld!=world||
-       wideReusable->sceneViewport!=viewport||frame<=wideReusable->sceneFrame)return wideReject;
-    auto row=expeditionRow(e,scene,companion,g,world,viewport,frame,epoch);
+       wideReusable->sceneViewport!=viewport||frame<=wideReusable->sceneFrame||serial<=0)return wideReject;
+    auto row=expeditionRow(e,scene,companion,g,world,viewport,frame,epoch,serial);
     if(!row)return wideReject;
     const auto status=widePresent(e,row,proof,g,serial,epoch,true,true);
     if(status==wideOk)wideReusable->sceneFrame=frame;
