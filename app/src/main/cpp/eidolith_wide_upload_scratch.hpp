@@ -23,6 +23,13 @@ class Scratch {
     std::size_t capacity_{};
 
 public:
+    // Use only for a generated, build-pinned shader. The template bound must be
+    // sizeof(that shader), not a generic public-JNI allowance.
+    Words stagePinnedShader(std::size_t bytes) {
+        static_assert(MaxBytes>=5*sizeof(std::uint32_t) && MaxBytes%sizeof(std::uint32_t)==0);
+        return bytes==MaxBytes ? stage(bytes) : Words{};
+    }
+
     Words stage(std::size_t bytes) {
         if (!bytes || bytes > MaxBytes || bytes % sizeof(std::uint32_t)) return {};
         const auto wanted = bytes / sizeof(std::uint32_t);
