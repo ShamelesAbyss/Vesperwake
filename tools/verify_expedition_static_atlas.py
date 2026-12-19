@@ -10,7 +10,7 @@ import argparse
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / "app/src/main/assets"
 PNG = ASSETS / "prisma"
-PACKED = ASSETS / "eidolith/expedition_atlas.bin"
+PACKED = ROOT / "app/src/eidolithExpedition/assets/eidolith/expedition_atlas.bin"
 PINS = (
     ("terrain", 448, 420, "38d4c4a7b30cdcfa10b338a70564f36a6d6afe8e83eb7ce2e926d9eee86804f3",
      "bd1b94794ea5fa2c1dfb7e988467b30062464f9e7767039200fab4981c78f63e"),

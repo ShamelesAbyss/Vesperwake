@@ -7,5 +7,6 @@
     Java_com_shamelessabyss_vesperwake_eidolith_EidolithVulkanSceneSession_nativeTrace;
     Java_com_shamelessabyss_vesperwake_eidolith_EidolithVulkanSceneSession_nativeOpenExpedition;
     Java_com_shamelessabyss_vesperwake_eidolith_EidolithVulkanSceneSession_nativePresentExpedition;
+    Java_com_shamelessabyss_vesperwake_eidolith_EidolithVulkanSceneSession_nativeDiscardUnobserved;
   local: *;
 };

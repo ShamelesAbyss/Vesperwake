@@ -651,6 +651,12 @@ Java_com_shamelessabyss_vesperwake_eidolith_EidolithVulkanSceneSession_nativeAck
     JNIEnv*,jclass,jlong g,jlong serial) {
     return wideReusable&&wideReusable->ownedScene&&wideReusable->gate.consumed(g,serial)?wideOk:wideReject;
 }
+// Drop only logical serial debt, leaving every Vulkan producer/present fence owned.
+extern "C" JNIEXPORT jint JNICALL
+Java_com_shamelessabyss_vesperwake_eidolith_EidolithVulkanSceneSession_nativeDiscardUnobserved(
+    JNIEnv*,jclass,jlong g,jlong serial) {
+    return wideReusable&&wideReusable->ownedScene&&wideReusable->gate.discardUnobserved(g,serial)?wideOk:wideReject;
+}
 extern "C" JNIEXPORT jint JNICALL
 Java_com_shamelessabyss_vesperwake_eidolith_EidolithVulkanSceneSession_nativeClose(
     JNIEnv*,jclass,jlong g) {

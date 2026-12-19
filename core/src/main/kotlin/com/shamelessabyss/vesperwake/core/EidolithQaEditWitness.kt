@@ -26,6 +26,11 @@ class EidolithQaEditWitness {
         pending=null;received=p
         return true
     }
+    fun discardUnobserved(scope:Scope,serial:Long):Boolean {
+        if(pending?.let { it.scope==scope && it.serial==serial }!=true)return false
+        pending=null // Never restore a revoked target or promote an unobserved target.
+        return true
+    }
     fun permits(viewport:Long,target:Target):Boolean =
         received?.let { it.scope.viewport==viewport && it.target==target }==true
 }

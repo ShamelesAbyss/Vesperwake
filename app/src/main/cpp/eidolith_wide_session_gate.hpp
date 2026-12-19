@@ -25,6 +25,10 @@ public:
         awaiting_=false;
         return true;
     }
+    // Same logical debt release, distinct from caller attestations of observation.
+    constexpr bool discardUnobserved(int64_t generation, int64_t serial) {
+        return consumed(generation,serial);
+    }
     constexpr void retire() { stopped_=true; }
     constexpr bool reused() const { return last_>0; }
 };

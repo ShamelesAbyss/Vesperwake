@@ -23,9 +23,11 @@ internal class EidolithStrictQaSurface(
     private val view:TextureView,private val ui:Handler,private val worker:Handler,
     private val gate:EidolithStrictPresentation,private val generation:Long,
     private val backend:NativeBackend,private val onState:(Long,State,Stop?,Fault?,Long?)->Unit,
-    private val sampleTexture:((TextureView,Ticket)->Boolean)?=null,
-    private val requireExpedition:Boolean=false
+    private val sampleTexture:((TextureView,Ticket)->Sample)?=null,
+    private val requireExpedition:Boolean=false,
+    private val onDiscardUnobserved:(Ticket)->Unit={}
 ):TextureView.SurfaceTextureListener {
+    internal enum class Sample { RETRY, NEW_IMAGE, PRIOR_IMAGE }
     internal enum class Fault { PREFLIGHT_UNAVAILABLE, SURFACE_UNAVAILABLE, OPEN_OR_QUEUE_REJECTED, WORKER_UNAVAILABLE, CONSUMER_NOT_MATCHED, ACK_REJECTED }
     internal interface NativeBackend {
         val route:Backend
@@ -35,6 +37,7 @@ internal class EidolithStrictQaSurface(
                  expedition:EidolithExpeditionFrame?):Boolean
         fun queue(ticket:Ticket,packet:ByteArray,expedition:EidolithExpeditionFrame?):Boolean
         fun acknowledge(ticket:Ticket):Boolean
+        fun discardUnobserved(ticket:Ticket):Boolean=false
         // True only if all producer and consumer debt retired, not vkDeviceWaitIdle alone.
         fun closeRetired(generation:Long):Boolean
     }
@@ -187,13 +190,32 @@ internal class EidolithStrictQaSurface(
         lease=null
         return false // Texture remains ours until worker proves no native use, or is quarantined.
     }
+    private fun discardDuplicate(ticket:Ticket) {
+        val l=lease?.takeIf(::owned) ?: return
+        if(gate.state!=State.OBSERVED||outstanding?.ticket!=ticket||queuedTicket!=ticket||ackPosted)return
+        ackPosted=true
+        if(!worker.post {
+            if(!l.current.get())return@post
+            val ok=try { backend.discardUnobserved(ticket) } catch(_:RuntimeException){false} catch(_:LinkageError){false}
+            ui.post finish@{
+                if(!owned(l)||outstanding?.ticket!=ticket)return@finish
+                ackPosted=false
+                if(ok&&gate.discardUnobservedDuplicate(ticket)) {
+                    outstanding=null;queuedTicket=null
+                    onDiscardUnobserved(ticket)
+                } else retire(Stop.FAILED,Fault.ACK_REJECTED)
+            }
+        })retire(Stop.FAILED,Fault.WORKER_UNAVAILABLE)
+    }
     private fun retryCapture(ticket:Ticket,attempt:Int) {
         ui.postDelayed({
             if(queuedTicket!=ticket||ackPosted||lease?.current?.get()!=true)return@postDelayed
-            val matching=try { sampleTexture?.invoke(view,ticket)==true }catch(_:RuntimeException){false}
-            if(matching)observeFromTrustedConsumer(ticket)
-            else if(attempt<7)retryCapture(ticket,attempt+1)
-            else retire(Stop.FAILED,Fault.CONSUMER_NOT_MATCHED)
+            val sample=try { sampleTexture?.invoke(view,ticket) }catch(_:RuntimeException){null}
+            when(sample) {
+                Sample.NEW_IMAGE -> observeFromTrustedConsumer(ticket)
+                Sample.PRIOR_IMAGE -> discardDuplicate(ticket)
+                else -> if(attempt<7)retryCapture(ticket,attempt+1) else retire(Stop.FAILED,Fault.CONSUMER_NOT_MATCHED)
+            }
         },32L)
     }
     override fun onSurfaceTextureUpdated(texture:SurfaceTexture)=Unit
