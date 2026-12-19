@@ -44,6 +44,10 @@ internal class Hotbar(context:Context,private val openBackpack:()->Unit,private 
         addView(compact,LayoutParams(-2,-2,Gravity.CENTER_HORIZONTAL))
         refresh(Stock(),Tile.AIR)
     }
+    fun sizeCells(side:Int) {
+        for(cell in cells) if(cell.layoutParams.width!=side)
+            cell.layoutParams=LinearLayout.LayoutParams(side,side)
+    }
     fun refresh(stock:Stock,mode:Tile) {
         val counts=intArrayOf(stock.earth,stock.moss,stock.stone,stock.lumen,if(stock.pick) 1 else 0)
         val selected=when(mode) {

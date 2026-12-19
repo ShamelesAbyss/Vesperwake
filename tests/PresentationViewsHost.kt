@@ -2,6 +2,7 @@
 package com.shamelessabyss.vesperwake
 
 import android.view.View
+import com.shamelessabyss.vesperwake.core.*
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.TextView
@@ -108,5 +109,53 @@ class PresentationViewsHost {
             check(label.height>=48 && label.width<=280)
             check(label.layout.getEllipsisCount(label.lineCount-1)==0)
         }
+    }
+
+    @Test fun independentDisplayChoices() {
+        val ctx=RuntimeEnvironment.getApplication()
+        val prefs=ctx.getSharedPreferences("vesper-display",0)
+        prefs.edit().clear().commit()
+        val initial=DisplayChoice.read(ctx)
+        check(initial==DisplayChoice(FrameShape.AUTO,100,100))
+        val panel=DisplayPanel(ctx,initial)
+        render(panel,320,380,"display")
+        val controls=labels(panel)
+        controls.single { it.text=="16:9" }.performClick()
+        check(panel.choice==initial.copy(shape=FrameShape.WIDE))
+        controls.single { it.text=="115%" }.performClick()
+        check(panel.choice==initial.copy(shape=FrameShape.WIDE,hud=115))
+        controls.single { it.text=="150%" }.performClick()
+        check(DisplayChoice.read(ctx)==initial)
+        panel.choice.store(ctx)
+        check(DisplayChoice.read(ctx)==DisplayChoice(FrameShape.WIDE,115,150))
+        val zoom=mutableListOf<Float>()
+        val hud=MobileHud({ zoom.add(it) },{ _,_-> })
+        hud.startingZoom(1.5f)
+        hud.size(800,360,1f)
+        hud.size(360,800,1f)
+        check(zoom==listOf(1.5f) && !hud.intent.aimActive && hud.intent.moveAxis==0.0)
+    }
+
+    @Test fun recipeAndPack() {
+        val ctx=RuntimeEnvironment.getApplication()
+        val catalog=BackpackCatalog.fromStock(5,2,1,0,false)
+        val pack=FieldPack.read(catalog,HotbarGlyph.MOSS)
+        val contents=FieldPackContents(ctx,pack)
+        render(contents,360,560,"pack")
+        check(labels(contents).any { it.text.contains("Moss  ·  2") })
+        check(labels(contents).any { it.text.startsWith("Selected for building") })
+        val parent=android.widget.LinearLayout(ctx).apply { orientation=android.widget.LinearLayout.VERTICAL }
+        val rows=FieldworkRows(ctx,arrayOf("Press stone: 2 earth → 1 stone",
+            "Kindle lumen: 1 moss + 1 stone + 1 lumen → 2 lumen","Mossbound Pick: 1 moss + 2 stone",
+            "Rest at trail camp"),catalog)
+        val list=android.widget.ListView(ctx)
+        repeat(rows.count) { parent.addView(rows.getView(it,null,list)) }
+        render(parent,420,320,"craft")
+        val text=labels(parent)
+        check(text[0].text.contains("Ready") && text[0].text.contains("Earth 5/2"))
+        check(text[1].text.contains("Lumen 0/1") && text[2].text.contains("Stone 1/2"))
+        check(text.take(3).all { it.compoundDrawables[0]!=null && it.height>=48 })
+        val reused=rows.getView(3,text.first(),parent) as TextView
+        check(reused.compoundDrawables[0]==null && reused.text=="Rest at trail camp")
     }
 }

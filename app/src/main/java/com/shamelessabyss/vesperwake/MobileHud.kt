@@ -32,6 +32,13 @@ internal class MobileHud(private val zoomChanged:(Float)->Unit,private val lookC
     private var lastDensity=1f
     var intent=MobileIntent(); private set
 
+    fun startingZoom(value:Float) {
+        cancel()
+        zoom=value.coerceIn(.78f,1.60f)
+        pinchStart=zoom
+        zoomChanged(zoom)
+    }
+
     fun size(w:Int,h:Int,density:Float) {
         cancel()
         width=w.toFloat(); height=h.toFloat(); lastDensity=density

@@ -65,6 +65,7 @@ internal fun workshopContent(context:Context,snapshot:BackpackCatalog.Snapshot,
         }
         card.addView(TextView(context).apply {
             text=title; textSize=18f
+            product(recipe.plan)
             FieldworkSkin.recipeHeading(this)
             setPadding(0,dp(10),0,0)
             ViewCompat.setAccessibilityHeading(this,true)

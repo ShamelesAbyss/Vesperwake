@@ -56,6 +56,7 @@ internal object FieldworkSkin {
         val pad=context.dp(14)
         setPadding(pad,context.dp(10),pad,context.dp(10))
         compoundDrawablePadding=context.dp(12)
+        layoutParams?.height=android.view.ViewGroup.LayoutParams.WRAP_CONTENT
         minHeight=context.dp(52)
         setSingleLine(false)
         maxLines=Int.MAX_VALUE
