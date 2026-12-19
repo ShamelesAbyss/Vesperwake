@@ -6,8 +6,9 @@ import android.graphics.Paint
 import android.graphics.Rect
 import com.shamelessabyss.vesperwake.core.BoundedAtlasCache
 import com.shamelessabyss.vesperwake.core.PrismaAtlas
-import com.shamelessabyss.vesperwake.core.PrismaFrameAdmission
+import com.shamelessabyss.vesperwake.core.PrismaAdmissionFrames
 import com.shamelessabyss.vesperwake.core.PrismaVisibilityMask
+import com.shamelessabyss.vesperwake.core.PrismaDescriptorCache
 import kotlin.math.roundToInt
 
 /**
@@ -31,6 +32,8 @@ internal class TerrainSpritePainter(private val atlas:SpriteAtlas,
     private data class Chunk(val bitmap:Bitmap,val descriptor:IntArray)
     private val finish=EidolithTerrainFinish(atlas)
     private val chunks=BoundedAtlasCache<Long,Chunk>(cacheEntries,cacheBytes)
+    private val frames=PrismaAdmissionFrames(chunks,maxBitmapBuildsPerFrame)
+    private val descriptors=PrismaDescriptorCache()
     private val scratch=IntArray(PrismaAtlas.CHUNK_TILES*PrismaAtlas.CHUNK_TILES)
     private val paint=Paint().apply { isAntiAlias=false; isFilterBitmap=false; isDither=false }
     private val source=Rect(0,0,PrismaAtlas.CHUNK_PIXELS,PrismaAtlas.CHUNK_PIXELS)
@@ -71,7 +74,7 @@ internal class TerrainSpritePainter(private val atlas:SpriteAtlas,
         require(visibility==null || visibility.size==cells.size)
         require(unit.isFinite() && unit>0f && originX.isFinite() && originY.isFinite())
         require(left.toLong()+cols-1<=Int.MAX_VALUE && top.toLong()+rows-1<=Int.MAX_VALUE)
-        if(world!=worldKey) { chunks.clear(); world=worldKey }
+        if(world!=worldKey) { chunks.clear(); descriptors.clear(); world=worldKey }
         renderedOwnerTarget=null
         bitmapDraws=0; gpuChunkDraws=0; visibleGpuChunkDraws=0; bitmapBuilds=0; frameCacheHits=0; frameCacheMisses=0
         directChunkDraws=0; directTileDraws=0
@@ -79,15 +82,12 @@ internal class TerrainSpritePainter(private val atlas:SpriteAtlas,
         val firstY=Math.floorDiv(top,PrismaAtlas.CHUNK_TILES)
         val lastX=Math.floorDiv(left+cols-1,PrismaAtlas.CHUNK_TILES)
         val lastY=Math.floorDiv(top+rows-1,PrismaAtlas.CHUNK_TILES)
-        val viewportKeys=ArrayList<Long>()
+        descriptors.prepare(cells,cols,rows,left,top,visibility)
+        frames.begin()
         for(cy in firstY..lastY) for(cx in firstX..lastX) {
-            if(PrismaAtlas.chunkHasTerrain(cells,cols,rows,left,top,cx,cy)) viewportKeys.add(chunkKey(cx,cy))
+            if(descriptors.hasTerrain(cx,cy)) frames.include(chunkKey(cx,cy))
         }
-        val residents=chunks.keysSnapshot()
-        val admission=PrismaFrameAdmission(viewportKeys,residents,chunks.maxEntries,chunks.maxBytes,maxBitmapBuildsPerFrame)
-        // Pin visible residents before newcomers. Evict only outside the selected set,
-        // not a warm resident that happens to occur later in this viewport's scan.
-        for(key in residents) if(!admission.admits(key)) chunks.remove(key)
+        val admission=frames.select()
         val readySource=gpuChunks?.takeIf { c.isHardwareAccelerated }
         val save=c.save()
         try {
@@ -96,7 +96,7 @@ internal class TerrainSpritePainter(private val atlas:SpriteAtlas,
                 (originX+cols*unit).roundToInt(),(originY+rows*unit).roundToInt())
             val visibleClip=gpuVisibleClip?.takeIf { readySource!=null && c.getClipBounds(it) }
             for(cy in firstY..lastY) for(cx in firstX..lastX) {
-                PrismaAtlas.chunkDescriptor(cells,cols,rows,left,top,cx,cy,scratch,visibility)
+                descriptors.copyInto(cx,cy,scratch)
                 val key=chunkKey(cx,cy)
                 val x=(cx.toLong()*PrismaAtlas.CHUNK_TILES-left).toFloat()
                 val y=(cy.toLong()*PrismaAtlas.CHUNK_TILES-top).toFloat()
@@ -180,6 +180,6 @@ internal class TerrainSpritePainter(private val atlas:SpriteAtlas,
     }
     private fun chunkKey(x:Int,y:Int):Long=(x.toLong() shl 32) xor (y.toLong() and 0xffffffffL)
     /** Full invalidation for teardown/art changes; edit invalidation is automatic. */
-    fun clear() { chunks.clear(); world=null }
+    fun clear() { chunks.clear(); descriptors.clear(); world=null }
     override fun close() { clear(); finish.close(); closed=true }
 }
