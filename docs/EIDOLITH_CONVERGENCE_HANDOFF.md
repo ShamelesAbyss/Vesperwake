@@ -1,0 +1,40 @@
+# EIDOLITH / v0.0.3 — Convergence handoff
+Checkpoint: 2026-12-19, 3:28 p.m. Pacific. This branch contains the actual Expedition 7 code plus this handoff; it does not change the original QA branch, main, or release settings.
+
+## The two baselines
+| Ref | Exact commit | Meaning |
+| --- | --- | --- |
+| `qa/eidolith-expedition7-fold-package` | `608d5bd2affc10ff80d025bfb59a742cdbbe58c5` | Known-good playable Direct Vulkan QA source; tree `f90122a26d7c55cf5cd64130c4bba753ea9957e0`. |
+| `main` | `757590c334d1dd7fc2e86ea25368dc517dfa33c5` | Production starting point at checkpoint; includes Moonrise title/world selection (#147). Re-fetch before integrating. |
+| `integration/eidolith-v0.0.3-convergence` | `e6d74631b95e928477f7fda2e63c9522e2f5ca37` | Earlier integration base, not the Fold-tested candidate. |
+
+[Compare tested QA to main](https://github.com/ShamelesAbyss/Vesperwake/compare/757590c334d1dd7fc2e86ea25368dc517dfa33c5...608d5bd2affc10ff80d025bfb59a742cdbbe58c5): 141 QA-side and 17 main-side commits at this checkpoint. QA is not a fast-forward or a release tag. Preserve the main-side functionality while transplanting the reviewed native path. Expedition 5 remains a separate historical control.
+
+## Where the working runtime lives
+- The app's real simulation is the world owner. Follow the live EWS1 frame and Expedition scene companion from `app/src/main/java/com/shamelessabyss/vesperwake/MainActivity.kt` through `EidolithStrictOwnerHandle.kt` and the candidate provider/host/backend/surface under `app/src/eidolithProductionCandidate/java`. The current renderer consumes gameplay data rather than a synthetic second world. Keep target admission tied to the actual observed frame, world/raster and viewport.
+- Native entry points: `app/src/main/cpp/eidolith_ews1.hpp`, `eidolith_vulkan_ews1.hpp`, `eidolith_expedition_wsi.hpp`, `eidolith_strict_present.hpp`, `expedition.hpp` and the strict Vulkan exports build wiring. `ExpeditionAtlasAsset.kt` and `app/src/eidolithExpedition/assets/eidolith/expedition_atlas.bin` pin the atlas path. The 192×128 logical raster is the tested baseline, not a production resolution target.
+- `app/build.gradle.kts` deliberately disables the release variant with the existing candidate flag, puts the Expedition atlas in debug assets and routes QA through a separate app ID. `EidolithFoldStore.kt` and the sealed-artifact tools belong to QA packaging. Separate the proven world/presenter/renderer and necessary art from diagnostics, forced-refusal routes, preview storage and QA build flags. Simply deleting the build guard does not make the candidate release-ready.
+- Physical ANGLE is not proven. Earlier Fold strict checks rejected the driver as not proven ANGLE-on-Vulkan. Do not count Canvas, vendor GLES, ANGLE desktop readbacks, or an app screenshot alone as a Direct Vulkan pass.
+
+## Work already incorporated or isolated
+| Work | Disposition |
+| --- | --- |
+| Astra [#149](https://github.com/ShamelesAbyss/Vesperwake/pull/149) Expedition shared-scene route | Working shared scene consumed by E7; PR itself is still draft and unmerged. Compare actual E7 tree before reapplying. |
+| Manus [#152](https://github.com/ShamelesAbyss/Vesperwake/pull/152) bounded world raster | Hardened [`90df55c`](https://github.com/ShamelesAbyss/Vesperwake/commit/90df55c6d73a6795d77d3f0abfc140439623a438) included in E7 by ancestry. Retain authoritative mutation receipts, hidden-ore and lighting-halo parity, and the full-fill path for ambiguous history/resize/world replacement. Original PR is open. |
+| Switchback late-paint freshness | [`cf6a2d2`](https://github.com/ShamelesAbyss/Vesperwake/commit/cf6a2d28df8f6ba817c73f258fea8a08f3cde064) is in E7; keep the real, fresh footprint/stock checks and the same-old-contact fence. |
+| Compact Switchback test scheduling | [`c8dc5f2`](https://github.com/ShamelesAbyss/Vesperwake/commit/c8dc5f225aeba9d188f4ebc2f9ef288fde91d1ad), tested with workflow at [`4bb0862`](https://github.com/ShamelesAbyss/Vesperwake/commit/4bb086258b6fbbfd87324fecbe5660ecf1d98020). Test-only: dispatch the unchanged real Use action after the qualifying draw at the front of the UI queue; preserves the timing threshold, edit and inventory assertions. Carry the fixture fix, not the isolated CI trigger. |
+| Manus [#151](https://github.com/ShamelesAbyss/Vesperwake/pull/151) descriptor cache | Separate hardened [`c71ad06`](https://github.com/ShamelesAbyss/Vesperwake/commit/c71ad068aa191b28c6fcc2f2c2c85f864e024f02) host result. Not part of E7 qualification; don't assume Android qualification. |
+| Astra [#150](https://github.com/ShamelesAbyss/Vesperwake/pull/150) pause/Fieldwork | Separate presentation PR, not a Vulkan cutover prerequisite. Do not assume the isolated selectors qualify the full release. |
+| AG [#128](https://github.com/ShamelesAbyss/Vesperwake/pull/128) / [#129](https://github.com/ShamelesAbyss/Vesperwake/pull/129) | Open transport and staging contracts, not proof of a live producer/presenter path. Keep sample backend evidence and resource-retirement proof separate. |
+
+## Reproducible evidence
+- [ARM64 QA package](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/50543213599) passed. Independently verified APK bytes, debug signature, manifest, embedded assets and native ABI layout. SHA-256 `701456ca743391c22c348530fb0f024623e391fcd732b4366ad8ceb6c42e8f6d` (52,292,210 bytes); package is the parallel-install Expedition 7 QA app, **not** the production APK. Owner delivery is complete; the private link is deliberately not in this repository.
+- Exact E7 [Android Foundation](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/50543213558) passed wide/compact and Bell native Guard. [Genesis](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/50543213526) passed compact and calcite.
+- Exact E7 [Prisma](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/50543213534) passed wide gameplay, compact fold-resize and optional-input, and both Field Pack jobs. Its original compact gameplay job reached gameplay success then missed the Switchback click freshness window. [Scoped compact recovery](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/50545280215) passed against the **same app source** with corrected Android test scheduling. This is emulator runtime evidence, not ARM64 physical timing.
+- Owner's no-ADB Pixel 10 Pro Fold / GrapheneOS check of exact E7 reported 481 matched Direct Vulkan samples across two surface generations, a verified resize/background retirement and one lifecycle rebind, no backend/consumer failures, 87.1 seconds observed within generations, no sampling gaps over one second within a generation, max accepted RGB delta 1. Owner confirmed gameplay/checklist worked including folding/unfolding and rotation. The export does not establish panel FPS, sustained thermal performance, ANGLE qualification, or production-package behavior.
+
+## What remains
+1. Integrate the verified native player path on an isolated branch based on latest main; keep its clean failure reporting without introducing an unverified fallback. Keep QA diagnostics isolated and the production app ID and signing identity intact.
+2. Build the actual release variant and check the Vulkan code/assets are present and selected, no QA activity or capability leaked into production, and verify Android gameplay, pause/resume, save/reopen, folding/rotation/surface recreation, controls and audio. Exercise save behavior without changing it solely for the renderer cutover.
+3. Produce and verify a release-scoped signed candidate through the established owner signing workflow; no keys or secrets need changing. Report exactly what has run on emulator vs physical Fold. Do not relabel the QA build or promote it directly.
+4. After qualification, review/merge the production changes and publish v0.0.3. This handoff makes no merges, signing changes, or release claims. Engine implementation passes to Anti-Gravity; Ash retains integration review, merges, signing and publication.
