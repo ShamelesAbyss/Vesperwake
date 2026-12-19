@@ -1,6 +1,6 @@
 #version 450
 // SPDX-License-Identifier: Apache-2.0
-// WSI transport ABI for the unchanged Astra Expedition integer renderer.
+// WSI transport ABI. Reserve eight QA-only bottom-right pixels for ticket proof.
 #extension GL_GOOGLE_include_directive : require
 layout(local_size_x=8,local_size_y=8) in;
 layout(set=0,binding=0,std430) readonly buffer Row { uint words[]; } row;
@@ -9,10 +9,16 @@ layout(set=0,binding=2,std430) readonly buffer Atlas { uint words[]; } atlas;
 uint word(int index) { return index<512?row.words[index]:atlas.words[index-512]; }
 #include "../app/src/main/cpp/aurora_pixels.h"
 #include "expedition.glsl"
+uint ticketPixel(int index) {
+    uint halfword=(row.words[26+index/2]>>uint(16*(index%2)))&65535u;
+    return 0xff000000u|(1u+4u*(halfword&63u))|((1u+4u*((halfword>>6u)&63u))<<8u)|
+           ((1u+4u*(halfword>>12u))<<16u);
+}
 void main() {
     if(row.words.length()!=512 || atlas.words.length()!=239104) return;
     ivec2 p=ivec2(gl_GlobalInvocationID.xy);
     int w=field(14),h=field(15);
     if(w<1||w>192||h<1||h>128||w*h>raster.rgba.length()||p.x>=w||p.y>=h) return;
-    raster.rgba[p.y*w+p.x]=expedition(p.x,p.y);
+    bool stamp=row.words[30]==0x51415331u && w>=8 && p.y==h-1 && p.x>=w-8;
+    raster.rgba[p.y*w+p.x]=stamp?ticketPixel(p.x-(w-8)):expedition(p.x,p.y);
 }
