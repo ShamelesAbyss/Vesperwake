@@ -11,6 +11,23 @@ uid=$(id -u)
 s=/run/eidolith
 mkdir -m 700 "$s" "$s/home" "$s/tmp" "$s/run"
 export USER=nobody LOGNAME=nobody HOME="$s/home" TMPDIR="$s/tmp" XDG_RUNTIME_DIR="$s/run"
+# The frontend forwards its process working directory when launching its host tool.
+cd -- "$HOME"
+[[ "$(pwd -P)" = /run/eidolith/home ]]
+python3 - <<'PYIMAGE'
+from pathlib import Path
+import struct
+p=Path('/eid/product/super.img')
+with p.open('rb') as f:
+    magic=struct.unpack('<I',f.read(4))[0]
+    geometry=[]
+    for off in (4096,8192):
+        f.seek(off)
+        geometry.append(struct.unpack('<I',f.read(4))[0])
+print('EIDOLITH_CVD_SUPER_HEADER magic=%08x geo_a=%08x geo_b=%08x size=%d' %
+      (magic,*geometry,p.stat().st_size))
+PYIMAGE
+
 export ANDROID_HOST_OUT=/eid/host ANDROID_PRODUCT_OUT=/eid/product
 export PATH="/eid/host/bin:/usr/bin:/bin"
 export ADB_USB=0 ADB_EMU=0 ADB_MDNS=0 ADB_LOCAL_TRANSPORT_MAX_PORT=0

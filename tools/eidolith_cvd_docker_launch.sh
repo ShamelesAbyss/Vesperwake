@@ -54,4 +54,4 @@ timeout -k 8s 210s docker run --name "$name" --pull=never --rm --network none --
   --mount "type=bind,source=$s/host-work,target=/eid/host" \
   --mount "type=bind,source=$s/product,target=/eid/product,readonly" \
   --mount "type=bind,source=$s/boot.sh,target=/eid/boot.sh,readonly" \
-  --entrypoint /bin/bash "$image" /eid/boot.sh
+  --workdir /tmp --entrypoint /bin/bash "$image" /eid/boot.sh
