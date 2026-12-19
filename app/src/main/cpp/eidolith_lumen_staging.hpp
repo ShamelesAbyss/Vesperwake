@@ -18,6 +18,7 @@
 //    the underlying AHardwareBuffer or Vulkan import.
 
 #include <array>
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 
@@ -86,15 +87,16 @@ static_assert(offsetof(GpuTileInstance, word2) == 8, "word2 offset must be 8");
 static_assert(offsetof(GpuTileInstance, word3) == 12, "word3 offset must be 12");
 
 // Opaque generation- and admission-scoped lease. Does NOT own or free the underlying buffer.
-// Layout matches EidolithBufferLeaseV2 in engine/eidolith-ffi/include/eidolith_engine_v2.h.
+// Native retirement receipt; not the C ABI transport struct. An adapter must never
+// round-trip this identity through the transport payload.
 struct BufferLease {
     std::uint64_t opaque_handle{};
     std::uint64_t surface_generation{};
     std::uint64_t admission_token{};  // Unique non-zero monotonic per-admission token.
     std::uint32_t slot_index{};
     std::uint32_t art_epoch{};
+    std::uint64_t session_id{};
 };
-static_assert(sizeof(BufferLease) == 32, "BufferLease must be 32 bytes");
 static_assert(offsetof(BufferLease, opaque_handle) == 0, "opaque_handle offset");
 static_assert(offsetof(BufferLease, surface_generation) == 8, "surface_generation offset");
 static_assert(offsetof(BufferLease, admission_token) == 16, "admission_token offset");
@@ -107,8 +109,10 @@ struct QuarantineWitness {
     std::uint64_t surface_generation{};
     std::uint64_t admission_token{};
 
+    std::uint64_t session_id{};
+
     static constexpr QuarantineWitness fromLease(const BufferLease& lease) noexcept {
-        return QuarantineWitness{lease.slot_index, lease.surface_generation, lease.admission_token};
+        return QuarantineWitness{lease.slot_index, lease.surface_generation, lease.admission_token, lease.session_id};
     }
 };
 
@@ -145,6 +149,11 @@ public:
     explicit StagingRing(std::size_t max_in_flight = kDefaultMaxInFlight) noexcept
         : max_in_flight_(clampInFlight(max_in_flight)) {}
 
+    StagingRing(const StagingRing&) = delete;
+    StagingRing& operator=(const StagingRing&) = delete;
+    StagingRing(StagingRing&&) = delete;
+    StagingRing& operator=(StagingRing&&) = delete;
+
     std::uint64_t currentGeneration() const noexcept { return generation_; }
     std::size_t maxInFlight() const noexcept { return max_in_flight_; }
     bool needsCanvasFallback() const noexcept { return canvas_fallback_required_; }
@@ -180,6 +189,10 @@ public:
         std::uint64_t opaque_handle,
         std::uint32_t art_epoch,
         BufferLease& out_lease) noexcept {
+        if (session_id_ == 0 || next_admission_token_ == 0 || generation_ == 0) {
+            canvas_fallback_required_ = true;
+            return AcquireResult::NoHealthySlots;
+        }
         bool any_free = false;
         for (const auto& s : slots_) {
             if (s.state == SlotState::Free) {
@@ -214,6 +227,7 @@ public:
                     token,
                     static_cast<std::uint32_t>(i),
                     art_epoch,
+                    session_id_,
                 };
                 return AcquireResult::Acquired;
             }
@@ -245,7 +259,7 @@ public:
     // Any Pending slot is quarantined and NEVER recycled automatically.
     void invalidateGeneration(InvalidationReason reason) noexcept {
         last_reason_ = reason;
-        ++generation_;
+        if (generation_ != 0) generation_ = successor(generation_);
         has_coalesced_snapshot_ = false;
         for (auto& s : slots_) {
             if (s.state == SlotState::Pending) {
@@ -258,7 +272,8 @@ public:
     // Explicit native-renderer hook once a quarantined admission has been externally torn down
     // or proven safely retired by platform teardown. Requires the exact admission witness.
     bool releaseQuarantinedSlot(const QuarantineWitness& witness) noexcept {
-        if (witness.slot_index >= kStagingSlotCount || witness.admission_token == 0) {
+        if (witness.session_id != session_id_ || session_id_ == 0 ||
+            witness.slot_index >= kStagingSlotCount || witness.admission_token == 0) {
             return false;
         }
         auto& s = slots_[witness.slot_index];
@@ -268,7 +283,7 @@ public:
             return false;
         }
         s = StagingSlot{};
-        if (quarantinedCount() == 0) {
+        if (quarantinedCount() == 0 && session_id_ != 0 && generation_ != 0 && next_admission_token_ != 0) {
             canvas_fallback_required_ = false;
         }
         return true;
@@ -285,14 +300,26 @@ private:
         return v > kStagingSlotCount ? kStagingSlotCount : v;
     }
 
+    static constexpr std::uint64_t successor(std::uint64_t id) noexcept {
+        return id == UINT64_MAX ? 0u : id + 1u;
+    }
+
+    static std::uint64_t allocateSessionId() noexcept {
+        static std::atomic<std::uint64_t> next{1};
+        auto id = next.load(std::memory_order_relaxed);
+        while (id != 0 && !next.compare_exchange_weak(id, successor(id), std::memory_order_relaxed)) {}
+        return id; // Zero means exhausted, permanently.
+    }
+
     std::uint64_t allocateAdmissionToken() noexcept {
         const std::uint64_t token = next_admission_token_;
-        next_admission_token_ = (next_admission_token_ == UINT64_MAX) ? 1u : (next_admission_token_ + 1u);
+        next_admission_token_ = successor(next_admission_token_);
         return token;
     }
 
     bool matchesPending(const BufferLease& lease) const noexcept {
-        if (lease.slot_index >= kStagingSlotCount || lease.admission_token == 0) return false;
+        if (lease.session_id != session_id_ || session_id_ == 0 ||
+            lease.slot_index >= kStagingSlotCount || lease.admission_token == 0) return false;
         const auto& s = slots_[lease.slot_index];
         return s.state == SlotState::Pending &&
                s.surface_generation == lease.surface_generation &&
@@ -314,6 +341,7 @@ private:
         has_coalesced_snapshot_ = true;
     }
 
+    const std::uint64_t session_id_{allocateSessionId()};
     std::array<StagingSlot, kStagingSlotCount> slots_{};
     std::uint64_t generation_{1};
     std::uint64_t next_admission_token_{1};
