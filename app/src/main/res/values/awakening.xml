@@ -23,4 +23,6 @@
     <item name="awakening_choose" type="id" />
     <item name="awakening_replay" type="id" />
     <item name="awakening_autoplay" type="id" />
+    <item name="awakening_settings" type="id" />
+    <item name="awakening_fill" type="id" />
 </resources>
