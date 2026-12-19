@@ -85,12 +85,31 @@ static_assert(offsetof(GpuTileInstance, word1) == 4, "word1 offset must be 4");
 static_assert(offsetof(GpuTileInstance, word2) == 8, "word2 offset must be 8");
 static_assert(offsetof(GpuTileInstance, word3) == 12, "word3 offset must be 12");
 
-// Opaque generation-scoped lease. Does NOT own or free the underlying buffer.
+// Opaque generation- and admission-scoped lease. Does NOT own or free the underlying buffer.
+// Layout matches EidolithBufferLeaseV2 in engine/eidolith-ffi/include/eidolith_engine_v2.h.
 struct BufferLease {
     std::uint64_t opaque_handle{};
     std::uint64_t surface_generation{};
+    std::uint64_t admission_token{};  // Unique non-zero monotonic per-admission token.
     std::uint32_t slot_index{};
     std::uint32_t art_epoch{};
+};
+static_assert(sizeof(BufferLease) == 32, "BufferLease must be 32 bytes");
+static_assert(offsetof(BufferLease, opaque_handle) == 0, "opaque_handle offset");
+static_assert(offsetof(BufferLease, surface_generation) == 8, "surface_generation offset");
+static_assert(offsetof(BufferLease, admission_token) == 16, "admission_token offset");
+static_assert(offsetof(BufferLease, slot_index) == 24, "slot_index offset");
+static_assert(offsetof(BufferLease, art_epoch) == 28, "art_epoch offset");
+
+// Exact admission-bound teardown witness required to clear a Quarantined slot.
+struct QuarantineWitness {
+    std::uint32_t slot_index{};
+    std::uint64_t surface_generation{};
+    std::uint64_t admission_token{};
+
+    static constexpr QuarantineWitness fromLease(const BufferLease& lease) noexcept {
+        return QuarantineWitness{lease.slot_index, lease.surface_generation, lease.admission_token};
+    }
 };
 
 enum class SlotState : std::uint8_t {
@@ -114,6 +133,7 @@ enum class InvalidationReason : std::uint8_t {
 struct StagingSlot {
     SlotState state{SlotState::Free};
     std::uint64_t surface_generation{0};
+    std::uint64_t admission_token{0};
     std::uint64_t snapshot_revision{0};
     bool gpu_fence_signaled{false};
     bool presentation_released{false};
@@ -178,9 +198,11 @@ public:
         }
         for (std::size_t i = 0; i < kStagingSlotCount; ++i) {
             if (slots_[i].state == SlotState::Free) {
+                const std::uint64_t token = allocateAdmissionToken();
                 slots_[i] = StagingSlot{
                     SlotState::Pending,
                     generation_,
+                    token,
                     snapshot_revision,
                     false,
                     false,
@@ -189,6 +211,7 @@ public:
                 out_lease = BufferLease{
                     opaque_handle,
                     generation_,
+                    token,
                     static_cast<std::uint32_t>(i),
                     art_epoch,
                 };
@@ -232,17 +255,28 @@ public:
         canvas_fallback_required_ = true;
     }
 
-    // Explicit native-renderer hook once a quarantined buffer has been externally torn down
-    // or proven safely retired by platform teardown.
-    bool releaseQuarantinedSlot(std::size_t index) noexcept {
-        if (index >= kStagingSlotCount || slots_[index].state != SlotState::Quarantined) {
+    // Explicit native-renderer hook once a quarantined admission has been externally torn down
+    // or proven safely retired by platform teardown. Requires the exact admission witness.
+    bool releaseQuarantinedSlot(const QuarantineWitness& witness) noexcept {
+        if (witness.slot_index >= kStagingSlotCount || witness.admission_token == 0) {
             return false;
         }
-        slots_[index] = StagingSlot{};
+        auto& s = slots_[witness.slot_index];
+        if (s.state != SlotState::Quarantined ||
+            s.surface_generation != witness.surface_generation ||
+            s.admission_token != witness.admission_token) {
+            return false;
+        }
+        s = StagingSlot{};
         if (quarantinedCount() == 0) {
             canvas_fallback_required_ = false;
         }
         return true;
+    }
+
+    // Validate whether a caller-supplied lease matches the currently active Pending admission.
+    bool isActivePending(const BufferLease& lease) const noexcept {
+        return matchesPending(lease);
     }
 
 private:
@@ -251,10 +285,19 @@ private:
         return v > kStagingSlotCount ? kStagingSlotCount : v;
     }
 
+    std::uint64_t allocateAdmissionToken() noexcept {
+        const std::uint64_t token = next_admission_token_;
+        next_admission_token_ = (next_admission_token_ == UINT64_MAX) ? 1u : (next_admission_token_ + 1u);
+        return token;
+    }
+
     bool matchesPending(const BufferLease& lease) const noexcept {
-        if (lease.slot_index >= kStagingSlotCount) return false;
+        if (lease.slot_index >= kStagingSlotCount || lease.admission_token == 0) return false;
         const auto& s = slots_[lease.slot_index];
-        return s.state == SlotState::Pending && s.surface_generation == lease.surface_generation;
+        return s.state == SlotState::Pending &&
+               s.surface_generation == lease.surface_generation &&
+               s.admission_token != 0 &&
+               s.admission_token == lease.admission_token;
     }
 
     static void tryRetire(StagingSlot& s) noexcept {
@@ -273,6 +316,7 @@ private:
 
     std::array<StagingSlot, kStagingSlotCount> slots_{};
     std::uint64_t generation_{1};
+    std::uint64_t next_admission_token_{1};
     std::size_t max_in_flight_{kDefaultMaxInFlight};
     bool canvas_fallback_required_{false};
     bool has_coalesced_snapshot_{false};

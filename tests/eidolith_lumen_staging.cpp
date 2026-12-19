@@ -17,6 +17,8 @@ int main() {
     assert(ring.tryAcquire(100, 0xA001, 3, leaseA) == AcquireResult::Acquired);
     assert(leaseA.slot_index == 0);
     assert(leaseA.surface_generation == 1);
+    assert(leaseA.admission_token != 0);
+    assert(ring.isActivePending(leaseA));
     assert(ring.pendingCount() == 1);
 
     // 2. Backpressure: never overwrites pending slot; coalesces superseded snapshots.
@@ -28,7 +30,7 @@ int main() {
     assert(ring.hasPendingCoalescedSnapshot());
     assert(ring.pendingCoalescedRevision() == 102);
 
-    // 3. Graphics-submit fence ALONE does NOT recycle the slot!
+    // 3. Graphics-submit fence ALONE does NOT recycle the slot.
     assert(ring.markGpuFenceSignaled(leaseA));
     assert(ring.slot(0).state == SlotState::Pending);
     assert(ring.pendingCount() == 1);
@@ -38,14 +40,44 @@ int main() {
     assert(ring.markPresentationReleased(leaseA));
     assert(ring.slot(0).state == SlotState::Free);
     assert(ring.pendingCount() == 0);
+    assert(!ring.isActivePending(leaseA));
 
-    // 5. Presentation release BEFORE GPU fence also waits for GPU fence.
-    BufferLease leaseC{};
-    assert(ring.tryAcquire(104, 0xD001, 3, leaseC) == AcquireResult::Acquired);
-    assert(ring.markPresentationReleased(leaseC));
+    // 5. Same-generation A -> B reuse regression (Ashlan & MSVC review blocker):
+    //    (a) Different handle & epoch, replaying late duplicate fence A and release A.
+    BufferLease leaseReusedDiff{};
+    assert(ring.tryAcquire(101, 22, 4, leaseReusedDiff) == AcquireResult::Acquired);
+    assert(leaseReusedDiff.slot_index == leaseA.slot_index);
+    assert(leaseReusedDiff.surface_generation == leaseA.surface_generation);
+    assert(leaseReusedDiff.admission_token != leaseA.admission_token);
+    assert(!ring.markGpuFenceSignaled(leaseA));
+    assert(!ring.markPresentationReleased(leaseA));
+    assert(ring.pendingCount() == 1);
     assert(ring.slot(0).state == SlotState::Pending);
-    assert(ring.markGpuFenceSignaled(leaseC));
+    // Complete B in presentation-then-fence order.
+    assert(ring.markPresentationReleased(leaseReusedDiff));
+    assert(ring.slot(0).state == SlotState::Pending);
+    assert(ring.pendingCount() == 1);
+    assert(ring.markGpuFenceSignaled(leaseReusedDiff));
     assert(ring.slot(0).state == SlotState::Free);
+    assert(ring.pendingCount() == 0);
+
+    //    (b) Identical reused snapshot revision, handle, AND epoch; replay stale B callbacks.
+    BufferLease leaseReusedSame{};
+    assert(ring.tryAcquire(101, 22, 4, leaseReusedSame) == AcquireResult::Acquired);
+    assert(leaseReusedSame.admission_token != leaseReusedDiff.admission_token);
+    assert(!ring.markGpuFenceSignaled(leaseReusedDiff));
+    assert(!ring.markPresentationReleased(leaseReusedDiff));
+    assert(ring.pendingCount() == 1);
+    // Complete in fence-then-release order.
+    assert(ring.markGpuFenceSignaled(leaseReusedSame));
+    assert(ring.slot(0).state == SlotState::Pending);
+    assert(ring.markPresentationReleased(leaseReusedSame));
+    assert(ring.slot(0).state == SlotState::Free);
+
+    //    (c) Zero admission token is always rejected.
+    BufferLease zeroTok{0xDEAD, 1, 0, 0, 1};
+    assert(!ring.markGpuFenceSignaled(zeroTok));
+    assert(!ring.markPresentationReleased(zeroTok));
 
     // 6. Surface loss / ambiguous timeout invalidates generation & quarantines in-flight slots.
     BufferLease leaseD{};
@@ -55,12 +87,17 @@ int main() {
     assert(ring.needsCanvasFallback());
     assert(ring.slot(0).state == SlotState::Quarantined);
     assert(ring.quarantinedCount() == 1);
-    // Stale lease completions are rejected.
+    // Stale callbacks after generation change are rejected.
     assert(!ring.markGpuFenceSignaled(leaseD));
     assert(!ring.markPresentationReleased(leaseD));
 
-    // Quarantined slot is never recycled until explicit external release.
-    assert(ring.releaseQuarantinedSlot(0));
+    // Quarantine clearing requires exact (slot_index, surface_generation, admission_token) witness.
+    assert(!ring.releaseQuarantinedSlot(QuarantineWitness{1, leaseD.surface_generation, leaseD.admission_token}));
+    assert(!ring.releaseQuarantinedSlot(QuarantineWitness{0, leaseD.surface_generation + 1, leaseD.admission_token}));
+    assert(!ring.releaseQuarantinedSlot(QuarantineWitness{0, leaseD.surface_generation, leaseD.admission_token + 99}));
+    assert(!ring.releaseQuarantinedSlot(QuarantineWitness{0, leaseD.surface_generation, 0}));
+    assert(ring.quarantinedCount() == 1);
+    assert(ring.releaseQuarantinedSlot(QuarantineWitness::fromLease(leaseD)));
     assert(ring.quarantinedCount() == 0);
     assert(!ring.needsCanvasFallback());
 
@@ -92,6 +129,7 @@ int main() {
     BufferLease l0{}, l1{};
     assert(dual.tryAcquire(1, 10, 1, l0) == AcquireResult::Acquired);
     assert(dual.tryAcquire(2, 20, 1, l1) == AcquireResult::Acquired);
+    assert(l0.admission_token != l1.admission_token);
     dual.invalidateGeneration(InvalidationReason::AmbiguousTimeout);
     BufferLease l2{};
     assert(dual.tryAcquire(3, 30, 1, l2) == AcquireResult::NoHealthySlots);
