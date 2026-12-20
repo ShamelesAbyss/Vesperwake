@@ -94,7 +94,7 @@ internal class WaterJourney(
         if(mask==MotionEvent.ACTION_DOWN) downAt=clock
         val ev=MotionEvent.obtain(downAt,clock,mask,x,y,0)
         ev.source=InputDevice.SOURCE_TOUCHSCREEN
-        try { check(ui.injectInputEvent(ev,true)) { "Touch refused $mask at $x, $y" } }
+        try { check(ui.injectInputEvent(ev,false)) { "Touch refused $mask at $x, $y" } }
         finally { ev.recycle() }
         lastX=x; lastY=y
     }
@@ -139,6 +139,15 @@ internal class WaterJourney(
     /** Horizontal servo uses only the Surveyor's rendered coordinates. Deflect up
      * to clear the shaft or when a genuine ledge stops horizontal movement. */
     private fun walk(column:Int,cross:Boolean=false) {
+        repeat(7) {
+            if(abs(frame().x-(column+.5))<.24) return
+            approach(column,cross)
+            if(abs(frame().x-(column+.5))<.34) return
+        }
+        error("Missed column $column")
+    }
+
+    private fun approach(column:Int,cross:Boolean) {
         val dest=column+.5
         val originX=area.left+area.width()*.1932f
         val originY=area.top+area.height()*.85f
@@ -156,7 +165,7 @@ internal class WaterJourney(
                 val distance=dest-p.x
                 if(abs(distance)<.14) break
                 if(abs(p.x-progress.x)>.08 || abs(p.y-progress.y)>.09) progress=p
-                val stuck=p.tick-progress.tick>=9
+                val stuck=p.tick-progress.tick>=16 && p.grounded
                 val rim=cross && (dest-4.5)*(p.x-4.5)<0 && abs(p.x-4.5) in .75..1.65
                 if((stuck || rim) && p.tick-lastJump>=15) {
                     jumpUntil=p.tick+4
@@ -165,9 +174,9 @@ internal class WaterJourney(
                 }
                 val speed=when {
                     p.tick<jumpUntil -> .82
-                    abs(distance)>1.1 -> 1.0
-                    abs(distance)>.52 -> .56
-                    else -> .34
+                    abs(distance)>1.65 -> 1.0
+                    abs(distance)>.75 -> .45
+                    else -> .29
                 } * distance.sign
                 val key=if(p.tick<jumpUntil) 2.0*distance.sign else speed
                 if(key!=old) {
@@ -181,7 +190,7 @@ internal class WaterJourney(
         } finally { send(MotionEvent.ACTION_UP) }
         val stopped=frame().tick
         until(3000,"stick release") { frame().tick>=stopped+3 }
-        check(abs(frame().x-dest)<.39) { "Missed column $column" }
+        check(now()<end) { "Blocked on the approach to $column" }
         log("arrived")
     }
     private fun drill() {
@@ -286,7 +295,32 @@ internal class WaterJourney(
             "grit" to { walk(105,true); shot("tower"); use("Lift glass") },
             "wind" to { walk(-1,true); use("Wind line"); shot("line") },
             "hook" to { walk(4); prompt("Hook wall"); shot("shaft"); climb("Hook wall") },
-            "reuse" to { walk(4); prompt("Hook wall"); shot("reopened"); climb("Hook wall") }
+            "reuse" to { walk(4); prompt("Hook wall"); shot("reopened"); climb("Hook wall") },
+            "west" to {
+                val wheel=checkNotNull(args.getString("wheel")).toInt()
+                val reed=checkNotNull(args.getString("reed")).toInt()
+                walk(reed)
+                use("Cut wick")
+                val gather=args.getString("gather")?.toInt()
+                if(gather!=null) {
+                    walk(gather)
+                    val x=area.left+area.width()*.83f
+                    val y=area.top+area.height()*.65f
+                    send(MotionEvent.ACTION_DOWN,x,y)
+                    try {
+                        send(MotionEvent.ACTION_MOVE,x,y+radius)
+                        until(2500,"collect bank") { frame().moss>0 }
+                    } finally { send(MotionEvent.ACTION_UP) }
+                }
+                walk(wheel)
+                shot("approach")
+                use(checkNotNull(args.getString("choice")))
+                shot("flow")
+                val before=frame().lumen
+                tap(prompt("Mill 2"))
+                until(4500,"milled fiber") { frame().lumen==before+2 }
+                shot("milled")
+            }
         )
         val keys=legs.keys.toList()
         val from=args.getString("from") ?: "cut"
