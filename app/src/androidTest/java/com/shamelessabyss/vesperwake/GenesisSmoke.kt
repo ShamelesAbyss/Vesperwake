@@ -475,6 +475,7 @@ class GenesisSmoke : Instrumentation() {
     }
     private fun worlds(trace:String?=null) {
         fun mark(stage:String) { if(trace!=null) checkpoint("$trace-$stage") }
+        waitForVulkanInputWitness()
         mark("survey-touch"); touch("Survey"); target("A Light to Come Back To")
         mark("trailmarks-open"); dialogAction("Manage"); target("Session trailmarks")
         mark("expeditions-open")
