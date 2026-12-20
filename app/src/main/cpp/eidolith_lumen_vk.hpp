@@ -62,7 +62,6 @@ private:
     struct FrameSlot {
         VkCommandBuffer cmd{VK_NULL_HANDLE};
         VkSemaphore img_available{VK_NULL_HANDLE};
-        VkSemaphore render_finished{VK_NULL_HANDLE};
         VkFence in_flight{VK_NULL_HANDLE};
         VkBuffer staging_buf{VK_NULL_HANDLE};
         VkDeviceMemory staging_mem{VK_NULL_HANDLE};
@@ -75,6 +74,9 @@ private:
         bool has_submitted{false};
         BufferLease active_lease{};
     };
+
+    // Bounded wait to prevent stalling the Android UI thread on driver/display hangs.
+    static constexpr uint64_t kFrameWaitTimeoutNs = 100'000'000ULL; // 100 ms
 
     bool ensureDevice() noexcept;
     bool createSwapchain(int32_t width, int32_t height) noexcept;
@@ -106,6 +108,10 @@ private:
     VkFormat swapchain_format_{VK_FORMAT_R8G8B8A8_UNORM};
     VkExtent2D swapchain_extent_{0, 0};
     std::vector<VkImage> swapchain_images_;
+    // Indexed strictly by swapchain image index (NOT frame slot) so presentation
+    // semaphores are never reused before the display releases that image.
+    std::vector<VkSemaphore> render_finished_semaphores_;
+    std::vector<VkFence> images_in_flight_;
     FrameSlot slots_[kStagingSlotCount]{};
     std::size_t frame_cursor_{0};
 

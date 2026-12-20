@@ -59,11 +59,9 @@ internal class EidolithNativeRuntime : AutoCloseable {
     ): Boolean {
         val h = handle
         if (h == 0L || !isVulkanActive) return false
-        val ok = runCatching {
+        return runCatching {
             nativeRenderVulkanFrame(h, cols, rows, tiles, ambientLight, heroCol, heroRow, daylight)
         }.getOrDefault(false)
-        if (!ok) isVulkanActive = false
-        return ok
     }
 
     fun step(
