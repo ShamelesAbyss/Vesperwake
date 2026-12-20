@@ -131,8 +131,13 @@ fn from_flint_to_a_metered_current() {
     listen(&mut rt, &mut audio, 1, 0);
     assert!(rt.vesper().roots.leat.is_none());
     walk(&mut rt, -7);
+    assert_eq!((rt.vesper().roots_frame(4)[10] >> 21) & 3, 1);
     for y in 8..=13 {
         mine(&mut rt, sid, -7, y);
+        assert_eq!(
+            (rt.vesper().roots_frame(4)[10] >> 21) & 3,
+            if y == 8 { 2 } else { 0 }
+        );
     }
     for x in [-8, -6] {
         mine(&mut rt, sid, x, 13);

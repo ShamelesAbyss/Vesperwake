@@ -303,6 +303,12 @@ impl VesperWorld {
         let first = fault.map_or(home, |v| v.0);
         let gap = fault.is_some_and(|v| v.1);
         let patch = gap && self.can_patch_run(first, l.y);
+        // Two natural flakes of the EarlyDiscovery reservation. Probe at
+        // most two cells, and only reveal a face that is open to the air.
+        let flint_face = |y| {
+            self.tile(ore, y - 1) == TILE_AIR
+                && self.mineral_at(ore, y) == crate::materials::CanonicalMaterial::FlintDeposit
+        };
         let flags = i32::from(near)
             | i32::from(seal) << 1
             | i32::from(c.aqueduct_restored) << 2
@@ -324,6 +330,8 @@ impl VesperWorld {
             | i32::from(can_bore) << 18
             | i32::from(c.drain_open) << 19
             | i32::from(patch) << 20
+            | i32::from(flint_face(l.y)) << 21
+            | i32::from(flint_face(l.y + 1)) << 22
             | (first << 24);
         p[9] = c.family as i32;
         p[10] = flags;

@@ -94,6 +94,25 @@ internal fun RootsPanel.hands(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Do
     val t=(tick%120)*.05236f
     fun sx(i:Int)=mx+(i+.5-cx).toFloat()*u
     fun sy(i:Int)=my+(i-cy).toFloat()*u
+    if(river.size==28 && river[9] in 1..4 && river[10] and 0x600000!=0){
+        val ox=sx(river[21])
+        val oy=sy(river[16]+if(river[10] and 0x200000!=0)0 else 1)
+        if(ox in -u..(2*mx+u) && oy in -u..(2*my+u)){
+            // Split, pale edges of blue flint. The cut advances one face at a
+            // time. Never outline a buried tile or a replacement from stock.
+            b.gradient(ox-u*.49f,oy,ox+u*.49f,oy+u*.87f,0xff353960.toInt(),0xdf151930.toInt())
+            for(i in -1..1){
+                val xx=ox+u*i*.29f
+                val yy=oy+u*abs(i)*.19f
+                b.rect(xx-.13f*u,yy+.07f*u,xx+.09f*u,yy+.44f*u,0xff87b5bb.toInt())
+                b.rect(xx-.04f*u,yy,xx+.13f*u,yy+.21f*u,0xffd2fafa.toInt())
+                b.rect(xx+.02f*u,yy+.2f*u,xx+.14f*u,yy+.34f*u,0xff43749c.toInt())
+            }
+            val edge=ox+.32f*u*cos(t)
+            b.rect(edge-.08f*u,oy-.27f*u,edge+.08f*u,oy-.21f*u,-1)
+            b.rect(edge-.03f*u,oy-.33f*u,edge+.03f*u,oy-.15f*u,-1)
+        }
+    }
     if(page==1){
         val dir=if(p[15]+.5<px)-1 else 1
         if(p[9]>0){
