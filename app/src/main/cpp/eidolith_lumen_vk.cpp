@@ -187,7 +187,6 @@ bool DirectVulkanRenderer::ensureDevice() noexcept {
         fci.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
         fci.flags = VK_FENCE_CREATE_SIGNALED_BIT;
         if (vkCreateSemaphore(device_, &sci, nullptr, &slot.img_available) != VK_SUCCESS ||
-            vkCreateSemaphore(device_, &sci, nullptr, &slot.render_finished) != VK_SUCCESS ||
             vkCreateFence(device_, &fci, nullptr, &slot.in_flight) != VK_SUCCESS) {
             fallback_reason_ = "vkCreateSync_failed";
             return false;
@@ -317,6 +316,26 @@ bool DirectVulkanRenderer::createSwapchain(int32_t width, int32_t height) noexce
     vkGetSwapchainImagesKHR(device_, swapchain_, &sc_count, nullptr);
     swapchain_images_.resize(sc_count);
     vkGetSwapchainImagesKHR(device_, swapchain_, &sc_count, swapchain_images_.data());
+
+    render_finished_semaphores_.assign(sc_count, VK_NULL_HANDLE);
+    VkSemaphoreCreateInfo sci{};
+    sci.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
+    for (uint32_t i = 0; i < sc_count; ++i) {
+        if (vkCreateSemaphore(device_, &sci, nullptr, &render_finished_semaphores_[i]) != VK_SUCCESS) {
+            fallback_reason_ = "vkCreatePresentSemaphore_failed";
+            for (VkSemaphore sem : render_finished_semaphores_) {
+                if (sem != VK_NULL_HANDLE) vkDestroySemaphore(device_, sem, nullptr);
+            }
+            render_finished_semaphores_.clear();
+            images_in_flight_.clear();
+            vkDestroySwapchainKHR(device_, swapchain_, nullptr);
+            swapchain_ = VK_NULL_HANDLE;
+            swapchain_images_.clear();
+            swapchain_extent_ = {0, 0};
+            return false;
+        }
+    }
+    images_in_flight_.assign(sc_count, VK_NULL_HANDLE);
     ++swapchain_recreations_;
     return true;
 }
@@ -324,11 +343,16 @@ bool DirectVulkanRenderer::createSwapchain(int32_t width, int32_t height) noexce
 void DirectVulkanRenderer::destroySwapchain() noexcept {
     if (device_ != VK_NULL_HANDLE) {
         vkDeviceWaitIdle(device_);
+        for (VkSemaphore sem : render_finished_semaphores_) {
+            if (sem != VK_NULL_HANDLE) vkDestroySemaphore(device_, sem, nullptr);
+        }
         if (swapchain_ != VK_NULL_HANDLE) {
             vkDestroySwapchainKHR(device_, swapchain_, nullptr);
             swapchain_ = VK_NULL_HANDLE;
         }
     }
+    render_finished_semaphores_.clear();
+    images_in_flight_.clear();
     swapchain_images_.clear();
     swapchain_extent_ = {0, 0};
 }
@@ -354,8 +378,17 @@ bool DirectVulkanRenderer::resize(int32_t width, int32_t height) noexcept {
 
 void DirectVulkanRenderer::detachSurface() noexcept {
     active_ = false;
+    staging_ring_.invalidateGeneration(InvalidationReason::SurfaceLost);
     if (device_ != VK_NULL_HANDLE) {
         destroySwapchain();
+    }
+    // Safe retirement after vkDeviceWaitIdle inside destroySwapchain().
+    for (auto& slot : slots_) {
+        if (slot.has_submitted) {
+            staging_ring_.releaseQuarantinedSlot(
+                QuarantineWitness::fromLease(slot.active_lease));
+            slot.has_submitted = false;
+        }
     }
     if (surface_ != VK_NULL_HANDLE && instance_ != VK_NULL_HANDLE) {
         vkDestroySurfaceKHR(instance_, surface_, nullptr);
@@ -403,10 +436,6 @@ void DirectVulkanRenderer::destroySlotResources(FrameSlot& slot) noexcept {
     if (slot.img_available != VK_NULL_HANDLE) {
         vkDestroySemaphore(device_, slot.img_available, nullptr);
         slot.img_available = VK_NULL_HANDLE;
-    }
-    if (slot.render_finished != VK_NULL_HANDLE) {
-        vkDestroySemaphore(device_, slot.render_finished, nullptr);
-        slot.render_finished = VK_NULL_HANDLE;
     }
     if (slot.in_flight != VK_NULL_HANDLE) {
         vkDestroyFence(device_, slot.in_flight, nullptr);
@@ -552,10 +581,16 @@ bool DirectVulkanRenderer::renderFrame(
     }
 
     auto& slot = slots_[frame_cursor_];
-    frame_cursor_ = (frame_cursor_ + 1) % kStagingSlotCount;
 
-    // Wait strictly on THIS slot's fence (no vkDeviceWaitIdle in steady-state frame loop!).
-    vkWaitForFences(device_, 1, &slot.in_flight, VK_TRUE, UINT64_MAX);
+    // Bounded wait strictly on THIS slot's fence (no vkDeviceWaitIdle or infinite wait in frame loop).
+    VkResult wait_res = vkWaitForFences(device_, 1, &slot.in_flight, VK_TRUE, kFrameWaitTimeoutNs);
+    if (wait_res == VK_TIMEOUT) {
+        return false;
+    }
+    if (wait_res != VK_SUCCESS) {
+        fallback_reason_ = "vkWaitForFences_failed";
+        return false;
+    }
     if (slot.has_submitted) {
         staging_ring_.markGpuFenceSignaled(slot.active_lease);
         staging_ring_.markPresentationReleased(slot.active_lease);
@@ -581,7 +616,12 @@ bool DirectVulkanRenderer::renderFrame(
         cols, rows, tiles, tile_count, ambient_light, hero_col, hero_row, daylight);
 
     uint32_t img_idx = 0;
-    VkResult acq = vkAcquireNextImageKHR(device_, swapchain_, UINT64_MAX, slot.img_available, VK_NULL_HANDLE, &img_idx);
+    VkResult acq = vkAcquireNextImageKHR(device_, swapchain_, kFrameWaitTimeoutNs, slot.img_available, VK_NULL_HANDLE, &img_idx);
+    if (acq == VK_TIMEOUT || acq == VK_NOT_READY) {
+        staging_ring_.markGpuFenceSignaled(lease);
+        staging_ring_.markPresentationReleased(lease);
+        return false;
+    }
     if (acq == VK_ERROR_OUT_OF_DATE_KHR) {
         staging_ring_.markGpuFenceSignaled(lease);
         staging_ring_.markPresentationReleased(lease);
@@ -595,13 +635,46 @@ bool DirectVulkanRenderer::renderFrame(
         return false;
     }
 
-    vkResetFences(device_, 1, &slot.in_flight);
-    vkResetCommandBuffer(slot.cmd, 0);
+    if (img_idx >= swapchain_images_.size() || img_idx >= render_finished_semaphores_.size() ||
+        img_idx >= images_in_flight_.size()) {
+        staging_ring_.markGpuFenceSignaled(lease);
+        staging_ring_.markPresentationReleased(lease);
+        fallback_reason_ = "swapchain_image_index_oob";
+        resize(static_cast<int32_t>(swapchain_extent_.width), static_cast<int32_t>(swapchain_extent_.height));
+        return false;
+    }
+
+    // Ensure the acquired swapchain image (and its dedicated presentation semaphore)
+    // is no longer in flight on any earlier submission.
+    if (images_in_flight_[img_idx] != VK_NULL_HANDLE && images_in_flight_[img_idx] != slot.in_flight) {
+        VkResult img_wait = vkWaitForFences(device_, 1, &images_in_flight_[img_idx], VK_TRUE, kFrameWaitTimeoutNs);
+        if (img_wait != VK_SUCCESS) {
+            staging_ring_.markGpuFenceSignaled(lease);
+            staging_ring_.markPresentationReleased(lease);
+            resize(static_cast<int32_t>(swapchain_extent_.width), static_cast<int32_t>(swapchain_extent_.height));
+            return false;
+        }
+    }
+
+    if (vkResetFences(device_, 1, &slot.in_flight) != VK_SUCCESS ||
+        vkResetCommandBuffer(slot.cmd, 0) != VK_SUCCESS) {
+        staging_ring_.markGpuFenceSignaled(lease);
+        staging_ring_.markPresentationReleased(lease);
+        fallback_reason_ = "vkReset_failed";
+        resize(static_cast<int32_t>(swapchain_extent_.width), static_cast<int32_t>(swapchain_extent_.height));
+        return false;
+    }
 
     VkCommandBufferBeginInfo bi{};
     bi.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
     bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-    vkBeginCommandBuffer(slot.cmd, &bi);
+    if (vkBeginCommandBuffer(slot.cmd, &bi) != VK_SUCCESS) {
+        staging_ring_.markGpuFenceSignaled(lease);
+        staging_ring_.markPresentationReleased(lease);
+        fallback_reason_ = "vkBeginCommandBuffer_failed";
+        resize(static_cast<int32_t>(swapchain_extent_.width), static_cast<int32_t>(swapchain_extent_.height));
+        return false;
+    }
 
     transitionImage(slot.cmd, slot.src_image,
                     VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
@@ -641,8 +714,15 @@ bool DirectVulkanRenderer::renderFrame(
                     VK_ACCESS_TRANSFER_WRITE_BIT, 0,
                     VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT);
 
-    vkEndCommandBuffer(slot.cmd);
+    if (vkEndCommandBuffer(slot.cmd) != VK_SUCCESS) {
+        staging_ring_.markGpuFenceSignaled(lease);
+        staging_ring_.markPresentationReleased(lease);
+        fallback_reason_ = "vkEndCommandBuffer_failed";
+        resize(static_cast<int32_t>(swapchain_extent_.width), static_cast<int32_t>(swapchain_extent_.height));
+        return false;
+    }
 
+    VkSemaphore present_sem = render_finished_semaphores_[img_idx];
     const VkPipelineStageFlags wait_stage = VK_PIPELINE_STAGE_TRANSFER_BIT;
     VkSubmitInfo si{};
     si.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
@@ -652,7 +732,7 @@ bool DirectVulkanRenderer::renderFrame(
     si.commandBufferCount = 1;
     si.pCommandBuffers = &slot.cmd;
     si.signalSemaphoreCount = 1;
-    si.pSignalSemaphores = &slot.render_finished;
+    si.pSignalSemaphores = &present_sem;
 
     if (vkQueueSubmit(queue_, 1, &si, slot.in_flight) != VK_SUCCESS) {
         staging_ring_.invalidateGeneration(InvalidationReason::AmbiguousTimeout);
@@ -660,17 +740,20 @@ bool DirectVulkanRenderer::renderFrame(
         return false;
     }
 
+    images_in_flight_[img_idx] = slot.in_flight;
+    slot.active_lease = lease;
+    slot.has_submitted = true;
+    frame_cursor_ = (frame_cursor_ + 1) % kStagingSlotCount;
+
     VkPresentInfoKHR pi{};
     pi.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR;
     pi.waitSemaphoreCount = 1;
-    pi.pWaitSemaphores = &slot.render_finished;
+    pi.pWaitSemaphores = &present_sem;
     pi.swapchainCount = 1;
     pi.pSwapchains = &swapchain_;
     pi.pImageIndices = &img_idx;
 
     VkResult pres = vkQueuePresentKHR(queue_, &pi);
-    slot.active_lease = lease;
-    slot.has_submitted = true;
     if (pres == VK_ERROR_OUT_OF_DATE_KHR || pres == VK_SUBOPTIMAL_KHR) {
         resize(static_cast<int32_t>(swapchain_extent_.width), static_cast<int32_t>(swapchain_extent_.height));
         return true;
