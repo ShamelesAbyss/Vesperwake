@@ -26,6 +26,7 @@ pub const MINE_WORKING: i32 = 2;
 pub const MINE_MINED: i32 = 3;
 pub const MINE_EDIT_LIMIT: i32 = 4;
 pub const MINE_STOCK_LIMIT: i32 = 5;
+pub const MINE_INSUFFICIENT_TOOL: i32 = 6;
 
 pub const PLACE_READY: i32 = 0;
 pub const PLACE_INVALID_MATERIAL: i32 = 1;
@@ -37,6 +38,8 @@ pub const PLACE_EDIT_LIMIT: i32 = 6;
 
 pub const RECIPE_PRESS_STONE: u32 = 0;
 pub const RECIPE_KINDLE_LUMEN: u32 = 1;
+pub const RECIPE_FLINT_KNIFE: u32 = 2;
+pub const RECIPE_COPPER_PICK: u32 = 3;
 
 pub const BELL_IDLE: i32 = 0;
 pub const BELL_TELLS: i32 = 1;
@@ -54,9 +57,13 @@ pub const SWITCHBACK_STONE_COST: i32 = 3;
 pub const CAMP_MOSS_COST: i32 = 2;
 pub const CAMP_STONE_COST: i32 = 1;
 pub const WEATHER_TICKS: i64 = 1_800;
+<<<<<<< HEAD
 pub const MAX_SAVE_LENGTH: usize = 90 + 9 * MAX_EDITS;
 mod continental_save;
 pub use continental_save::MAX_NATIVE_SAVE_LENGTH;
+=======
+pub const MAX_SAVE_LENGTH: usize = 104 + 9 * MAX_EDITS;
+>>>>>>> origin/feat/living-planet-m2
 pub const BELL_LANE_REACH: i32 = 7;
 const BELL_BREAK: i64 = 48;
 
@@ -219,6 +226,14 @@ pub struct VesperWorld {
     pub qa_force_reject_edits: bool,
     pub bell: BellTrial,
     pub(crate) road: crate::water_road::Road,
+    /// Canonical `WorldSizePreset` ordinal (default `2` = Medium for legacy & standard worlds).
+    pub geometry_preset: u8,
+    /// Living Planet tool tier: `0` = hands/base, `1` = Flint Knife, `2` = Copper Pick.
+    pub tool_tier: u8,
+    /// Living Planet mineral reserves (bounded `0..=MAX_EDITS`).
+    pub flint: i32,
+    pub copper: i32,
+    pub iron: i32,
 }
 
 impl VesperWorld {
@@ -247,6 +262,11 @@ impl VesperWorld {
             qa_force_reject_edits: false,
             bell: BellTrial::default(),
             road: Default::default(),
+            geometry_preset: crate::strata::WorldSizePreset::Medium as u8,
+            tool_tier: 0,
+            flint: 0,
+            copper: 0,
+            iron: 0,
         };
         w.y = f64::from(w.surface(0)) - 1.0;
         w
@@ -403,6 +423,56 @@ impl VesperWorld {
     #[inline]
     pub fn is_placed_lumen(&self, x: i32, y: i32) -> bool {
         self.edits.get(&(x, y)).copied() == Some(TILE_LUMEN) && self.natural(x, y) != TILE_LUMEN
+    }
+
+    /// Deterministic mineral overlay for unedited natural `TILE_STONE` cells.
+    /// Player-placed stone never turns into ore. Uses independent hash salts so
+    /// adding minerals never alters surface heights or legacy caves.
+    #[inline]
+    pub fn mineral_at(&self, x: i32, y: i32) -> crate::materials::CanonicalMaterial {
+        use crate::materials::CanonicalMaterial;
+        if self.edits.contains_key(&(x, y)) {
+            let raw = self.edits[&(x, y)];
+            let placed = raw == TILE_LUMEN && self.natural(x, y) != TILE_LUMEN;
+            return crate::materials::from_legacy_tile(raw, placed).unwrap_or(CanonicalMaterial::Stone);
+        }
+        let raw = self.natural(x, y);
+        if raw != TILE_STONE {
+            return crate::materials::from_legacy_tile(raw, false).unwrap_or(CanonicalMaterial::Stone);
+        }
+        let depth = y - self.surface(x);
+        if (2..=18).contains(&depth) && self.hash(x, y, 0x464C_4E54) % 13 == 0 {
+            return CanonicalMaterial::FlintDeposit;
+        }
+        if depth >= 6 && self.hash(x, y, 0x434F_5050) % 17 == 0 {
+            return CanonicalMaterial::CopperOre;
+        }
+        if depth >= 12 && self.hash(x, y, 0x4952_4F4E) % 23 == 0 {
+            return CanonicalMaterial::IronOre;
+        }
+        CanonicalMaterial::Stone
+    }
+
+    #[inline]
+    fn mineral_stock_ok(&self, mat: crate::materials::CanonicalMaterial) -> bool {
+        use crate::materials::CanonicalMaterial;
+        match mat {
+            CanonicalMaterial::FlintDeposit => self.flint < MAX_EDITS as i32,
+            CanonicalMaterial::CopperOre => self.copper < MAX_EDITS as i32,
+            CanonicalMaterial::IronOre => self.iron < MAX_EDITS as i32,
+            _ => true,
+        }
+    }
+
+    #[inline]
+    fn award_mineral(&mut self, mat: crate::materials::CanonicalMaterial) {
+        use crate::materials::CanonicalMaterial;
+        match mat {
+            CanonicalMaterial::FlintDeposit => self.flint = (self.flint + 1).min(MAX_EDITS as i32),
+            CanonicalMaterial::CopperOre => self.copper = (self.copper + 1).min(MAX_EDITS as i32),
+            CanonicalMaterial::IronOre => self.iron = (self.iron + 1).min(MAX_EDITS as i32),
+            _ => {}
+        }
     }
 
     pub fn edit_count(&self) -> usize {
@@ -625,7 +695,19 @@ impl VesperWorld {
             self.cancel_mining();
             return MINE_REJECTED;
         }
-        if self.inventory[usize::from(t)] >= MAX_EDITS as i32 {
+        let mat = self.mineral_at(x, y);
+        let beh = crate::materials::material_behavior(mat);
+        if matches!(
+            mat,
+            crate::materials::CanonicalMaterial::FlintDeposit
+                | crate::materials::CanonicalMaterial::CopperOre
+                | crate::materials::CanonicalMaterial::IronOre
+        ) && self.tool_tier < beh.required_tool_tier
+        {
+            self.cancel_mining();
+            return MINE_INSUFFICIENT_TOOL;
+        }
+        if self.inventory[usize::from(t)] >= MAX_EDITS as i32 || !self.mineral_stock_ok(mat) {
             self.cancel_mining();
             return MINE_STOCK_LIMIT;
         }
@@ -664,7 +746,22 @@ impl VesperWorld {
             return false;
         }
         let t = self.tile(x, y);
-        if t == TILE_AIR || t == TILE_BEDROCK || self.inventory[usize::from(t)] >= MAX_EDITS as i32 {
+        let mat = self.mineral_at(x, y);
+        let beh = crate::materials::material_behavior(mat);
+        if matches!(
+            mat,
+            crate::materials::CanonicalMaterial::FlintDeposit
+                | crate::materials::CanonicalMaterial::CopperOre
+                | crate::materials::CanonicalMaterial::IronOre
+        ) && self.tool_tier < beh.required_tool_tier
+        {
+            return false;
+        }
+        if t == TILE_AIR
+            || t == TILE_BEDROCK
+            || self.inventory[usize::from(t)] >= MAX_EDITS as i32
+            || !self.mineral_stock_ok(mat)
+        {
             return false;
         }
         if !self.check_edit_gate(session_id, event_id) {
@@ -674,6 +771,7 @@ impl VesperWorld {
             return false;
         }
         self.inventory[usize::from(t)] += 1;
+        self.award_mineral(mat);
         true
     }
 
@@ -772,6 +870,41 @@ impl VesperWorld {
         self.owns_mossbound_pick = true;
         self.cancel_mining();
         true
+    }
+
+    /// Atomic Living Planet tool crafting on the authoritative `VesperWorld`.
+    /// - `RECIPE_FLINT_KNIFE` (2): 2 Flint + 1 Stone -> raises `tool_tier` to 1.
+    /// - `RECIPE_COPPER_PICK` (3): 3 Copper + 2 Stone -> raises `tool_tier` to 2.
+    pub fn craft_mineral_tool(&mut self, recipe_id: u32) -> bool {
+        match recipe_id {
+            RECIPE_FLINT_KNIFE => {
+                if self.tool_tier >= 1
+                    || self.flint < 2
+                    || self.inventory[usize::from(TILE_STONE)] < 1
+                {
+                    return false;
+                }
+                self.flint -= 2;
+                self.inventory[usize::from(TILE_STONE)] -= 1;
+                self.tool_tier = 1;
+                self.cancel_mining();
+                true
+            }
+            RECIPE_COPPER_PICK => {
+                if self.tool_tier >= 2
+                    || self.copper < 3
+                    || self.inventory[usize::from(TILE_STONE)] < 2
+                {
+                    return false;
+                }
+                self.copper -= 3;
+                self.inventory[usize::from(TILE_STONE)] -= 2;
+                self.tool_tier = 2;
+                self.cancel_mining();
+                true
+            }
+            _ => false,
+        }
     }
 
     pub fn spend_lumen_charge(&mut self) -> bool {
@@ -937,7 +1070,7 @@ impl VesperWorld {
         true
     }
 
-    /// Serialize Classic VSPR unchanged, or pin Continental metadata to the same state.
+    /// Serialize Classic VSPR v3–v5 unchanged, or pin Continental VPC1 metadata to the same state.
     pub fn encode_save(&self) -> Vec<u8> {
         let body = self.encode_vspr();
         match self.continental_key() {
@@ -946,11 +1079,27 @@ impl VesperWorld {
         }
     }
 
-    /// Inner VSPR codec used by both world profiles.
+    /// Inner VSPR v3/v4/v5 codec used by both world profiles.
     fn encode_vspr(&self) -> Vec<u8> {
-        let mut out = Vec::with_capacity(74 + 9 * self.edits.len());
+        let needs_v5 = self.tool_tier > 0
+            || self.flint > 0
+            || self.copper > 0
+            || self.iron > 0
+            || self.geometry_preset != (crate::strata::WorldSizePreset::Medium as u8);
+        let version = if needs_v5 {
+            5u32
+        } else if self.road.started() {
+            4u32
+        } else {
+            3u32
+        };
+        let cap = match version {
+            5 => 104,
+            4 => 90,
+            _ => 74,
+        };
+        let mut out = Vec::with_capacity(cap + 9 * self.edits.len());
         out.extend_from_slice(&VSPR_MAGIC.to_be_bytes());
-        let version = if self.road.started() { 4u32 } else { 3 };
         out.extend_from_slice(&version.to_be_bytes());
         out.extend_from_slice(&self.seed.to_be_bytes());
         out.extend_from_slice(&self.x.to_be_bytes());
@@ -968,13 +1117,22 @@ impl VesperWorld {
         }
         out.extend_from_slice(&self.clock_ticks.to_be_bytes());
         out.push(u8::from(self.owns_mossbound_pick));
-        if version == 4 { self.road.write(&mut out); }
+        if version >= 4 {
+            self.road.write(&mut out);
+        }
+        if version == 5 {
+            out.push(self.geometry_preset);
+            out.push(self.tool_tier);
+            out.extend_from_slice(&self.flint.to_be_bytes());
+            out.extend_from_slice(&self.copper.to_be_bytes());
+            out.extend_from_slice(&self.iron.to_be_bytes());
+        }
         let crc = crc32_ieee(&out);
         out.extend_from_slice(&crc.to_be_bytes());
         out
     }
 
-    /// Validate and restore the generator before interpreting the edit records or pose.
+    /// Validate and restore the generator before interpreting the edit records or pose (`VPC1` or `VSPR` v1–v5).
     pub fn decode_save(bytes: &[u8], session_id: u64) -> Result<Self, &'static str> {
         if continental_save::matches(bytes) {
             let (key, body) = continental_save::unwrap(bytes)?;
@@ -1024,7 +1182,7 @@ impl VesperWorld {
             return Err("bad save magic");
         }
         let version = read_i32(&mut cur)?;
-        if !(1..=4).contains(&version) {
+        if !(1..=5).contains(&version) {
             return Err("unsupported save version");
         }
         let seed = read_i64(&mut cur)?;
@@ -1052,7 +1210,8 @@ impl VesperWorld {
             1 => 65usize,
             2 => 73usize,
             3 => 74usize,
-            _ => 90usize,
+            4 => 90usize,
+            _ => 104usize,
         };
         if n < 0 || (n as usize) > MAX_EDITS || bytes.len() != header_and_tail + (n as usize) * 9 {
             return Err("edit count mismatch");
@@ -1085,8 +1244,29 @@ impl VesperWorld {
             }
             w.owns_mossbound_pick = owns == 1;
         }
-        if version == 4 {
+        if version >= 4 {
             w.road = crate::water_road::Road::read(read_u32(&mut cur)?, read_u32(&mut cur)?, read_i64(&mut cur)?, w.clock_ticks)?;
+        }
+        if version == 5 {
+            let preset = read_u8(&mut cur)?;
+            let tier = read_u8(&mut cur)?;
+            let flint = read_i32(&mut cur)?;
+            let copper = read_i32(&mut cur)?;
+            let iron = read_i32(&mut cur)?;
+            let max_i = MAX_EDITS as i32;
+            if preset > 6
+                || tier > 2
+                || !(0..=max_i).contains(&flint)
+                || !(0..=max_i).contains(&copper)
+                || !(0..=max_i).contains(&iron)
+            {
+                return Err("invalid living planet tail");
+            }
+            w.geometry_preset = preset;
+            w.tool_tier = tier;
+            w.flint = flint;
+            w.copper = copper;
+            w.iron = iron;
         }
         if !w.pose_in_bounds()
             || !(-0.30..=0.42).contains(&w.vy)

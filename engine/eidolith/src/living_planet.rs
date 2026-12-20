@@ -267,11 +267,42 @@ impl LivingPlanetWorld {
         }
         let surf = self.surface_y(x);
         if y < surf {
+            // Preserve deterministic floating sky-island lenses well above the surface
+            // instead of unconditionally discarding above-surface terrain as Air.
+            if y >= self.geometry.min_y() + 8 && y < surf - 18 {
+                let ix = x.div_euclid(64);
+                let iy = y.div_euclid(32);
+                let h = stream_hash(self.geometry.seed, STREAM_MOUNTAIN ^ 0x51A0, ix, iy);
+                if (h % 19) == 0 {
+                    let cx = ix * 64 + 32;
+                    let cy = iy * 32 + 16;
+                    let dx = x - cx;
+                    let dy = y - cy;
+                    if cy < self.surface_y(cx) - 20 && dx * dx + dy * dy * 9 <= 64 {
+                        return if dy <= 0 {
+                            MaterialId::Soil
+                        } else {
+                            MaterialId::Stone
+                        };
+                    }
+                }
+            }
             return MaterialId::Air;
         }
         let depth = y - surf;
         if depth <= 3 {
             return MaterialId::Soil;
+        }
+        // Deep Infernum band preserves solid rock and bright Lumen seams near max_y.
+        if y >= self.geometry.max_y() - 18 {
+            let lh = stream_hash(self.geometry.seed, STREAM_LUMEN ^ 0x1F0F, x, y);
+            if (lh % 23) == 0 {
+                return MaterialId::Lumen;
+            }
+            if (lh % 11) == 0 {
+                return MaterialId::Iron;
+            }
+            return MaterialId::Stone;
         }
 
         // Sealed dissolution pockets occur naturally inside deep rock (>= 14 tiles deep),

@@ -9,6 +9,7 @@ pub mod frame;
 pub mod genesis;
 pub mod kinetic;
 pub mod living_planet;
+pub mod materials;
 pub mod render_cache;
 pub mod resonance;
 pub mod runtime;
