@@ -16,7 +16,7 @@ template<class Q> unsigned drawRuin(const Q& q,Q* dst,unsigned room,float width,
     if(q.x1<1||q.x1>2048||q.u0<1||q.u0>3||q.y1<0||q.y1>=240)return 0;
     const int kind=int(q.u0),flags=int(q.v1);
     const float u=q.x1,phase=q.y1/240.f, t=phase*6.2831853f;
-    const bool lit=flags&1, intact=flags&2, active=q.y1>=104&&q.y1<192;
+    const bool lit=flags&1, intact=flags&2;
     unsigned used=0;
     const unsigned cap=std::min(room,kTrailAllowance);
     auto box=[&](float l,float top,float r,float b,unsigned c,unsigned end=0u) {
@@ -30,7 +30,7 @@ template<class Q> unsigned drawRuin(const Q& q,Q* dst,unsigned room,float width,
         box(q.x0+x*u,q.y0+y*u,q.x0+(x+w)*u,q.y0+(y+h)*u,c,d);
     };
     const unsigned dark=0xff201c36,rock=0xff483455,edge=0xff956766,
-        brass=0xffffc477,blue=0xff82efdf,glow=kind==1?brass:blue;
+        brass=0xffffc477,blue=0xff82efdf;
     // Distant shelf, two drifting banks of illuminated vapour, parallax trees.
     const float horizon=std::min(height*.62f,q.y0-1.2f*u);
     if(horizon>0){
@@ -46,10 +46,6 @@ template<class Q> unsigned drawRuin(const Q& q,Q* dst,unsigned room,float width,
                 float y=horizon+u*(j-1.4f+h*.84f);
                 unsigned c=j?0x36363a5b:0x274d4c76;
                 box(x,y,x+stride+1,horizon+u*5,c,0x013e2855);
-                if(kind!=3){
-                    box(x,y-.72f*u,x+u*.19f,y+.4f*u,c);
-                    box(x-.23f*u,y-.46f*u,x+.42f*u,y+.05f*u,c);
-                }
             }
         }
         for(int i=0;i<11;++i){
@@ -108,16 +104,6 @@ template<class Q> unsigned drawRuin(const Q& q,Q* dst,unsigned room,float width,
             float p=std::fmod(phase*2+i*.142f,1.f);
             rect(std::sin(t+i)*.72f,-p*7,.055f,.45f,0x1bffe7a0,0xa6fff4ca);
         }
-        // A fork-tailed kite banks down over the bell. Fold the nearer wing.
-        float bank=std::clamp((q.y1-74.f)/30.f,0.f,1.f)*std::clamp((222.f-q.y1)/30.f,0.f,1.f);
-        float x=(1-bank)*3.8f*std::sin(t)+bank*(1.8f+.22f*std::sin(4*t));
-        float y=bank*(-2.4f+.15f*std::sin(6*t))+(1-bank)*(-6.5f-1.2f*std::cos(t));
-        for(int side:{-1,1})for(int i=0;i<7;++i){
-            float a=i*.17f;
-            rect(x+side*a-.11f,y-a*(.46f+.39f*std::sin(5*t)),.24f,.47f-a*.28f,dark);
-            rect(x+side*a-.11f,y-a*(.46f+.39f*std::sin(5*t)),.24f,.07f,brass);
-        }
-        rect(x-.2f,y-.02f,.4f,.57f,rock);rect(x+.12f,y,.22f,.09f,brass);
     }else if(kind==2){
         float floor=q.v0;
         pier(-1.2f,0,6);pier(1.2f,0,4);
@@ -137,13 +123,6 @@ template<class Q> unsigned drawRuin(const Q& q,Q* dst,unsigned room,float width,
             float x=-1.8f+i*.45f;
             rect(x,floor-.22f*(i%4+1),.18f,1.1f,0xff86cec5,0xff395581);
         }
-        float y=floor-1.9f+.16f*std::sin(4*t),x=active?.6f:std::sin(t);
-        for(int side:{-1,1}){
-            float span=.4f+.2f*std::sin(8*t);
-            rect(x+side*span*.62f-.21f,y-.32f,.42f,.39f,0xffabd6ff,0xff7771cb);
-            rect(x+side*span*.45f-.12f,y+.09f,.24f,.27f,blue);
-        }
-        orb(x,y,active?brass:blue);
     }else{
         const float sea=q.u1;
         pier(-1,q.v0+1,intact?11:3);pier(1.7f,0,5);
@@ -162,15 +141,8 @@ template<class Q> unsigned drawRuin(const Q& q,Q* dst,unsigned room,float width,
             rect(x,sea+.09f*std::sin(3*t+i),1.01f,.1f,0xffa8f8ed);
             for(int j=0;j<3;++j)rect(x+.24f+.2f*std::sin(i+j+t*2),sea+.32f+j*.59f,.38f,.04f,0x7287f0c6);
         }
-        float rise=std::clamp((q.y1-72.f)/32.f,0.f,1.f)*std::clamp((224.f-q.y1)/32.f,0.f,1.f);
-        float x=.9f*rise+(1-rise)*2.7f*std::sin(t),y=sea+1.1f-.71f*rise+.18f*std::cos(t*4);
-        for(int i=-7;i<=7;++i){
-            float d=std::abs(i)*.14f;
-            rect(x+i*.15f,y+.33f*d*std::sin(t*4),.16f,.5f-.38f*d,0xff132444,0xff70bbc2);
-        }
-        orb(x,y+.12f,blue);
     }
-    if(active&&!lit)orb(.75f,-1.45f,glow);
+
     return used;
 }
 

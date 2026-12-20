@@ -4,7 +4,7 @@ package com.shamelessabyss.vesperwake
 import kotlin.math.*
 
 /** Immutable per published frame. The Rust v1 contract owns all decisions. */
-internal class WaterRoad(private val a:IntArray, val session:Long) {
+internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntArray?=null) {
     init { require(a.size==28) }
     fun matches(sid:Long,words:IntArray)=session==sid && a.contentEquals(words)
     val verb=a[0]
@@ -17,7 +17,8 @@ internal class WaterRoad(private val a:IntArray, val session:Long) {
         1->"Lanternfen";2->"Windgrass";3->"Cloudpine";4->"Rimepeak"
         5->"Sunscar";6->"Vitrial Steppe";7->"Dreadtide";8->"Auroral Sea"
         9->"Rootlands";10->"Sporewood";11->"Hollow Deeps";12->"Crystal Vault"
-        13->"Flooded Clay Chambers";14->"Unstable Sand Galleries";15->"Deep Crystal Shale"
+        13->"Buried Ages";14->"Abyssal Crust";15->"Infernum";16->"Cloudgardens";17->"Zephyr Isles";18->"Empyrean Cities";19->"Thunderwreath";20->"Astral Frontier"
+        21->"Flooded Clay Chambers";22->"Unstable Sand Galleries";23->"Deep Crystal Shale"
         else->"Continental"
     }
     private val landmark get()=when(a[2]){1->"Wind belfry";2->"Moth stair";else->"Pearl beacon"}
@@ -45,7 +46,7 @@ internal class WaterRoad(private val a:IntArray, val session:Long) {
         a[24]==0 -> "Need block"
         else -> "Brace 1 $block"
     }
-    val actionable get()=verb==61 || verb in 63..66 || verb==68 || verb==70 || verb==72 || verb==46 || verb==48 || verb in 1..16 || verb==33 || verb in 35..39 || verb==43
+    val actionable get()=!duel && (verb==61 || verb in 63..66 || verb==68 || verb==70 || verb==72 || verb==46 || verb==48 || verb in 1..16 || verb==33 || verb in 35..39 || verb==43)
     // Reserve the entire panel for the gesture. Only a tap starting and ending
     // in the lit zone may fire. A held finger cannot follow a phase change.
     fun accepts(fraction:Float):Boolean {
@@ -60,7 +61,109 @@ internal class WaterRoad(private val a:IntArray, val session:Long) {
         }
     }
     fun occupies(x:Int,y:Int)=!expedition && x in spring-5..spring+1 && a[17+x-spring+5]==y
-    fun prompt():String=when(verb) {
+    val duel get()=(wild?.get(14) ?: 0)>0
+    val extra get()=wild!=null
+    fun slot(side:Int):Int=wild?.get(when(side){3->8;4->9;else->26})?:0
+    fun permits(side:Int)=if(side>=3) slot(side)!=0 else actionable
+    fun side(f:Float,lower:Boolean)=if(lower) 3+(f*3).toInt().coerceIn(0,2) else if(f<.5f) 1 else 2
+    private fun boss()=when(wild?.get(11)){
+        1->"Reed Regent";2->"Unstruck Bell";3->"Pearl Widow";4->"Tempest Scribe"
+        5->"Walking Furnace";6->"Last Sounding";7->"Hollow Choir";8->"Saint of Wax"
+        9->"Star Keeper";10->"Oracle of Ash";else->""
+    }
+    private fun relic(id:Int)=when(id){
+        1->"Marsh Seal / one more life"
+        2->"Bell Tongue / long ascent"
+        3->"Tide Silk / resist undertow"
+        4->"Quill / climb higher in open sky"
+        5->"Crucible / deeper drill cuts"
+        6->"Abyss Lens / resist silence"
+        7->"Void Chord / longer warnings"
+        8->"Golden Marrow / keep dressings"
+        9->"Star Mantle / greater lift"
+        10->"Oracle Glass / resist embers"
+        else->"Take relic"
+    }
+    private fun attack()=when(wild?.get(19)){
+        1->"Snare";2->"Thorns";3->"Quake";4->"Silence";5->"Undertow"
+        6->"Lightning";7->"Gust";8->"Ember";9->"Fracture";10->"Spores";11->"Meteor";else->"Listen"
+    }
+    private fun herb(v:Int)=when(v){
+        100->"Star iron";101->"Rain amber";102->"Sailstone";103->"Sky bronze";104->"Storm opal"
+        105->"Prism pearl";106->"Black nacre";107->"Peat amber";108->"Glass grit";109->"Salt crystal"
+        110->"Blue ice";111->"Flax";112->"Resin";113->"Heartwood";114->"Spore silk"
+        115->"Prism ore";116->"Echo slate";117->"Relic brass";118->"Basalt glass";119->"Hellglass"
+        else->""
+    }
+    fun command(side:Int):String=when(val v=slot(side)){
+        in 100..119->herb(v)
+        96->"Seal seam"
+        80->if(wild!![22] and 2!=0)"Core drill" else "Cut down"
+        81->"Chime / Null";82->"Chime / Rot";83->"Chime lift";84->"Cut alcove"
+        85->"Call "+boss();86->"Deflect";87->"Ground";88->"Strike"
+        89->"Take relic";90->"Withdraw";91->"Recover";92->"Tongue lift";93->"Core drill"
+        94->"Set lamp";95->"Center";else->""
+    }
+    private fun wildTitle(p:IntArray)=when(p[14]){
+        1->attack()+"   /   "+(if(p[19]%2==1)"Deflect" else "Ground")
+        2->"Listen for contact"
+        3->if(p[8]==88)"Open   /   Strike now" else "Recovering"
+        4->"Quiet   /   Claim relic"
+        5->"Fallen   /   Chime kept"
+        else->if(a[2]==0)"Unmarked ground" else trailTitle()
+    }
+    private fun wildInfo(p:IntArray)=when{
+        duel->boss()+" "+p[12]+"   /   Life "+p[16]
+        p[8]==96->"Ward with one Lumen"
+        p[26] in 100..119->"Cut west / boost next duel"
+        p[16] in 100..119->herb(p[16])+" / +1 life"
+        p[9]==81->"3 stone / choose blight"
+        p[26]==85->boss()+" / 1 stone"
+        p[26]==84->"Echo slate / widen sides"
+        p[26]==93->"12 stone / 1 Lumen"
+        p[25]>0->if(p[20]>0)"Hollow / "+p[20]+" away" else "Solid / muted"
+        p[21]>18->"Depth "+p[21]+"  /  Seals "+p[23]
+        a[2]==0->"Dig for 3 stone"
+        else->hint()
+    }
+    fun status():String? {
+        val p=wild ?: return null
+        return when {
+            p[14]==1->if(p[19]==4)"Silence   /   watch the blue ring" else "Dodge the marked floor or answer the beat"
+            p[14]==3->if(p[8]==88)"Hit the exposed core" else "Watch for the next pulse"
+            p[14]==4->relic(p[11])+"   /   1 stone"
+            p[14]==5->"Recover or retreat   /   your pack is safe"
+            p[14]!=0->"Hold your stance"
+            p[9]==81->"Echo Chime   /   3 stone   /   permanent choice"
+            p[25]>40 && p[11]>0 && p[12] and (1 shl (p[11]-1))!=0->relic(p[11])
+            p[26]==85->"Offer one stone   /   "+boss()
+            p[26]==93->"Ascension   /   forge a five-block drill"
+            p[8]==96->"Place a lamp to contain the seam"
+            p[16]>=100->"Field dressing   /   +1 life on your next call"
+            p[26] in 100..119->"The west cutting protects you for 30 seconds"
+            p[26]==94->"Lamp   /   one earth and one stone"
+            p[9]==92->"Bell Tongue   /   lift through open stone"
+            p[21]>12->"Listen below   /   a wide chamber can answer"
+            p[22]==0->"Cut down for stone   /   keep the way up clear"
+            else->"Seals "+p[23]+" of 6   /   seek a change in terrain"
+        }
+    }
+    fun wildBar(b:LumenQuadBatch,font:LumenUiAtlas,x:Float,y:Float,w:Float,h:Float){
+        val p=wild?:return
+        val crit=LumenQuadBatch.FLAG_CRITICAL
+        for(i in 0..2){
+            val label=command(i+3)
+            if(label.isEmpty())continue
+            val l=x+w*i/3
+            val tint=if(duel && i!=2)0xffffcd84.toInt() else 0xffa8e4dd.toInt()
+            b.panel(l+1,y+2,l+w/3-1,y+h,0xf21d2034.toInt(),tint,1f,crit)
+            val size=min(h*.30f,(w/3-8)/font.measureWidth(label,1f).coerceAtLeast(1f))
+            b.text(font,label,l+(w/3-font.measureWidth(label,size))/2,y+(h-size)/2,size,tint,crit)
+        }
+        if(p[14] in 1..2)b.rect(x,y-3,x+w*(p[15]/180f).coerceIn(.01f,1f),y,0xffffbe7b.toInt(),crit)
+    }
+    fun prompt():String=wild?.let { wildTitle(it) } ?: trailTitle()
+    private fun trailTitle():String=when(verb) {
         60 -> landmark+"   /   "+bearing(a[8])
         61 -> "Salvage fallen masonry"
         62 -> "Kite circling   /   watch"
@@ -162,6 +265,240 @@ internal class WaterRoad(private val a:IntArray, val session:Long) {
     }
 
     // A private LUMEN command, expanded on the native worker before terrain.
+    // Frame-local world coordinates only. No calls back into a live session.
+    fun verge(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Double,u:Float,
+              left:Int,top:Int,cols:Int,rows:Int,tiles:IntArray,seed:Long,tick:Long){
+        val p=wild?:return
+        val surface=a[16]
+        val drift=(tick%600)*.01047198f
+        if(surface-cy < -9){
+            // Receding vertical shelves stay behind the actual terrain.
+            val col=if(a[10]==11) 0xff385268.toInt() else 0xff4d3864.toInt()
+            b.gradient(0f,0f,2*mx,2*my,0xff120f23.toInt(),col)
+            val offset=(cx*.26).toFloat()
+            val start=floor(offset-mx/u).toInt()-4
+            for(j in start..start+cols+8 step 1){
+                if(Math.floorMod(j,4)!=1)continue
+                val k=(j*1103515245+seed.toInt()) ushr 18
+                val x=mx+(j-offset)*u
+                val h=(2+k%7)*u
+                b.gradient(x,0f,x+2.2f*u,my+h,0x98262140.toInt(),0x08052b35)
+                b.gradient(x+u*.17f,0f,x+u*.26f,my+h,0x604594ab,0x02163b4a)
+                val tint=when(a[10]){15->0xbfff8844.toInt();12->0xbf9dafff.toInt();else->0x996fb5d8.toInt()}
+                b.fen(FenArt.SPIRE,0,x,my+h*.3f,3*u,7*u,tint)
+                b.fen(FenArt.FRACTURE,if(a[10]==15)1 else 0,x,my-.81f*h,4*u,1.6f*h,tint)
+                b.fen(FenArt.MIST,((tick/6+k)%6).toInt(),x,my+h*.2f,5*u,2*u,0xbac3dfff.toInt())
+            }
+            return
+        }
+        // An edit changes only the anchors touching its column. No hidden ore tests.
+        var count=0
+        for(i in 0 until cols){
+            if(count>=44)break
+            val col=left+i
+            val n=(col*1103515245+seed.toInt()) xor (col*43217)
+            val hash=(n xor (n ushr 13)) and 0x7fffffff
+            if(hash%8>1)continue
+            val first=maxOf(2,surface-12-top)
+            val last=minOf(rows-1,surface+10-top)
+            for(j in first..last){
+                val at=j*cols+i
+                if(tiles[at]==0||tiles[at-cols]!=0||tiles[at-2*cols]!=0)continue
+                val x=mx+(col+.5-cx).toFloat()*u
+                val ground=my+(j+top-cy).toFloat()*u
+                val scale=.75f+(hash%13)*.08f
+                val swing=sin(drift*3+hash%45)
+                if(abs(col-a[3])<3)break
+                when{
+                    a[10] in 7..8 -> b.fen(FenArt.REED,hash%6,x-u*.5f,ground-u,u,u,0xaa92b9ed.toInt())
+                    a[10]==6&&hash%3!=0->{
+                        val h=scale*2.4f*u
+                        b.fen(FenArt.FRACTURE,0,x-h*.42f,ground-h,h*.84f,h,0xcaf0a6bf.toInt(),hash%2==1)
+                        b.fen(FenArt.GRIT,0,x+.1f*u,ground-h*.36f,u,u,0xbfffcf95.toInt())
+                    }
+                    a[10]==3||a[10]==4||hash%11==0->{
+                        val h=u*(4+hash%4)
+                        b.fen(FenArt.CYPRESS,0,x-h*.4f,ground-h,h*.8f,h,
+                            if(a[10]==4)0xe493cdf2.toInt() else 0xdfaf92b8.toInt(),hash%2==0)
+                    }
+                    else->b.fen(FenArt.WILLOW,if(swing>.35f)1 else 0,x-u*scale,ground-1.7f*u*scale,2*u*scale,1.7f*u*scale)
+                }
+                count++;break
+            }
+        }
+    }
+    fun manifestation(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Double,u:Float,
+                      px:Double,py:Double,tick:Long){
+        val p=wild?:return
+        val crit=LumenQuadBatch.FLAG_CRITICAL
+        val playerX=mx+(px-cx).toFloat()*u
+        val playerY=my+(py+.72-cy).toFloat()*u
+        val t=(tick%360)*.017453293f
+        if(p[21]>8 || duel){
+            val warm=a[10]==15
+            val sheen=if(warm)0x52ff7d33 else 0x4663c3ce
+            b.fen(FenArt.HALO,0,playerX-9*u,playerY-10*u,18*u,16*u,sheen)
+            b.fen(FenArt.HALO,0,playerX-4*u,playerY-2*u,8*u,3*u,0x33ffe1ba)
+            for(j in 0 until 16){
+                val a=j*2.3999f
+                val xx=playerX+cos(a)*u*(2.7f+j*.29f)
+                val yy=playerY-u*(2+sin(a)*3.8f+sin(t*2+j)*.58f)
+                b.rect(xx,yy,xx+u*.08f,yy+u*.09f,if(warm)0xffffa755.toInt() else 0xb39cd7dc.toInt())
+            }
+        }
+        if(!duel){
+            if(p[22]!=0){
+                val stage=if(p[22] and 2!=0)2 else if(p[12] and 2!=0)1 else 0
+                val swing=sin(t*4)*.09f
+                b.fen(FenArt.RELIC,stage,playerX+u*(.15f+swing),playerY-1.03f*u,.55f*u,.78f*u)
+                if(p[25]>0 && stage>0)b.fen(FenArt.HALO,0,playerX-u,playerY-1.8f*u,2.5f*u,2.5f*u,0x604ef3be)
+            }
+            if(p[26] in 100..119){
+                val xx=mx+(floor(px)-1.5-cx).toFloat()*u
+                b.fen(FenArt.FIND,(p[26]-100)%12,xx-u*.45f,playerY-u*1.48f,u*.9f,u*1.08f)
+            }
+            if(p[25]>0){
+                val r=(1+(36-p[25].coerceAtMost(36))/10f)*u
+                val c=if(p[20]>0)0xff92ffeb.toInt() else 0xffc48d70.toInt()
+                for(side in -1..1 step 2){
+                    val x=playerX+side*r
+                    b.rect(x-.45f*u,playerY,x+.45f*u,playerY+u*.09f,c,crit)
+                }
+            }
+            if(p[11]==7||p[11]==8)b.fen(FenArt.FRACTURE,p[11]-7,playerX-2*u,playerY-1.7f*u,2*u,1.7f*u)
+            return
+        }
+        val base=mx+(p[21]+.5-cx).toFloat()*u
+        val foot=my+(p[22]-cy).toFloat()*u
+        val warning=p[14]==1||p[14]==2
+        val impact=mx+(p[17]+.5-cx).toFloat()*u
+        val line=my+(p[18]-cy).toFloat()*u
+        val color=if(p[19]%2==1)0xffffb562.toInt() else 0xff95e5f9.toInt()
+        val span=(p[20]+.5f)*u
+        val clock=1f-(p[15]/180f).coerceIn(0f,1f)
+        if(warning){
+            b.gradient(impact-span,line-1.8f*u,impact+span,line,0x00000000,(color and 0xffffff) or 0x45000000,crit)
+            for(s in -1..1 step 2){
+                val edge=impact+s*span
+                b.rect(edge-.06f*u,line-u*.8f,edge+.06f*u,line,color,crit)
+                val head=impact+s*clock*span
+                b.rect(head-.17f*u,line-u*.22f,head+.17f*u,line,color,crit)
+            }
+            b.rect(impact-span,line,impact+span,line+.09f*u,color,crit)
+        }
+        val x=base+when(p[11]){
+            2->cos(t*2)*2.5f
+            3,6->sin(t)*4.5f
+            4->if(warning)4f-7f*clock else -3f
+            7,8->if(sin(t)>0)3f else -3f
+            else->cos(t*2)*1.7f
+        }*u
+        val y=foot-(if(p[14]==4)2.7f else 5.5f+sin(t*3)*.39f)*u
+        b.fen(FenArt.HALO,0,x-4.4f*u,y-4.4f*u,8.8f*u,8.8f*u,(color and 0xffffff) or 0x48000000)
+        if(p[11]==2){
+            for(i in 0..10){
+                val xx=x+sin(t*2+i*.36f)*u*.18f
+                val yy=y-i*u*.56f
+                b.strokeRect(xx-u*.14f,yy-u*.31f,xx+.14f*u,yy+.31f*u,u*.085f,color,crit)
+            }
+        }
+        // Spell the attack in space as well as in the ribbon. All origins are
+        // the captured tell, never the moving camera or a predicted hit.
+        if(warning){
+            when(p[19]){
+                3,9->for(i in 0..12){
+                    val k=(i-6)/6f
+                    val h=max(0f,1f-abs(clock-abs(k))*4f)
+                    val xx=impact+span*k
+                    b.rect(xx,line-u*(.16f+h*.86f),xx+.13f*u,line-u*.09f,color,crit)
+                }
+                4->for(j in 0..2){
+                    val radius=(.7f+j*.52f)*(1.55f-clock)*u
+                    for(i in 0..17){
+                        val a=i*.349066f
+                        val xx=impact+cos(a)*radius
+                        val yy=line-u*.92f+sin(a)*radius
+                        b.rect(xx,yy,xx+.09f*u,yy+.09f*u,color,crit)
+                    }
+                }
+                5,7->for(i in 0..9){
+                    val xx=impact+span*(i/5f-1f)
+                    val yy=line-u*(1.1f+sin(t*4+i*.5f)*.41f)
+                    b.rect(xx,yy,xx+u*.5f,yy+u*.08f,color,crit)
+                }
+                else->for(i in 0..8){
+                    val xx=impact+span*(i/4f-1f)
+                    val yy=line-u*(1f+(i%3)*.45f+2*(1-clock))
+                    b.rect(xx,yy,xx+.09f*u,yy+u*.74f,color,crit)
+                }
+            }
+        }
+        if(p[11]==2){
+            val depth=if(warning)clock else .1f
+            for(i in -4..4){
+                val xx=impact+(i+.35f*sin(i+t))*u
+                val yy=line+u*(.38f+sin(t+i)*.2f)
+                b.rect(xx,yy,xx+.27f*u,yy+.1f*u,0xffbc866a.toInt(),crit)
+            }
+            b.gradient(x-2*u,y,x+2*u,line,0x0ae19e58,((30+depth*35).toInt() shl 24) or 0xe9b06f,crit)
+        }
+        if(p[11]==3){
+            for(i in -1..1 step 2){
+                val anchor=x+i*(2.2f+sin(t*4)*.4f)*u
+                for(j in 0..10){
+                    val f=j*.1f
+                    val tx=anchor+i*u*sin(f*3.14f)*.58f
+                    val ty=y+(foot-y)*f
+                    b.rect(tx,ty,tx+.063f*u,ty+.41f*u,0xada0f8ef.toInt())
+                }
+                b.fen(FenArt.HALO,0,anchor-u,foot-.44f*u,2*u,.8f*u,0x88aaeeff.toInt())
+            }
+        }
+        if(p[11]==4){
+            for(i in 1..6){
+                val tip=x+(if(warning)1 else -1)*u*i*.78f
+                b.fen(FenArt.GRIT,0,tip,y+u*sin(i*.83f+t),u*.65f,u*.52f,0x99a9faff.toInt())
+            }
+        }
+        if(p[11]>=5){
+            val arm=if(p[11]==6||p[11]==10)FenArt.SCRIBE else FenArt.FRACTURE
+            val many=if(p[11]==7)5 else if(p[11]==9)8 else 2
+            for(j in 0 until many){
+                val a=t+j*6.2831853f/many
+                val xx=x+if(many==2)(j*2-1)*u*2.7f else cos(a)*u*3.6f
+                val yy=y+sin(a)*u*(if(many==2).52f else 2.1f)
+                val piece=if(p[11]==7)FenArt.MASK else arm
+                b.fen(piece,if(p[11]==8)1 else 0,xx-u,yy-1.1f*u,2*u,2.2f*u,if(p[11]==10)0xffff9966.toInt() else -1,j%2==1)
+            }
+        }
+        val art=when(p[11]){1->FenArt.REGENT;2->FenArt.CARILLON;3->FenArt.WIDOW;4->FenArt.SCRIBE;else->FenArt.MASK}
+        val size=if(p[14]==4)2.1f*u else 5f*u
+        if(b.artReady)b.fen(art,if(p[11]>=5)p[11]-5 else 0,x-size/2,y-size/2,size,size,
+            if(p[14]==3)0xff89ffda.toInt() else -1)
+        else b.strokeRect(x-size/2,y-size/2,x+size/2,y+size/2,3f,color,crit)
+        if(p[14]==3||p[14]==4)b.rect(x-.14f*u,y+u,x+.14f*u,y+2.9f*u,0xffffda93.toInt(),crit)
+        if(warning){
+            for(i in 0..13){
+                val angle=i*.448799f+t
+                val sx=x+cos(angle)*size*.58f
+                val sy=y+sin(angle)*size*.58f
+                b.rect(sx,sy,sx+.11f*u,sy+.11f*u,color,crit)
+            }
+        }
+    }
+    fun animal(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Double,u:Float,animate:Boolean) {
+        val p=wild ?: return
+        if(p[1] !in 1..3)return
+        val start=b.count
+        b.rect(mx+((p[2]/16.0-cx)*u).toFloat(),my+((p[3]/16.0-cy)*u).toFloat(),u,if(animate)p[7].toFloat() else 0f,0,8)
+        if(start==b.count)return
+        val i=start*16
+        b.floats[i+4]=p[1].toFloat()
+        b.floats[i+5]=p[4].toFloat()
+        b.floats[i+6]=p[5].toFloat()
+        b.floats[i+7]=p[6].toFloat()
+        b.floats[i+15]=1f
+    }
     fun horizon(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Double,u:Float,tick:Long) {
         if(!expedition || a[2]==0)return
         val start=b.count
@@ -384,7 +721,7 @@ internal class WaterRoad(private val a:IntArray, val session:Long) {
             line("II",left+w*.84f,top+h*.29f,h*.4f,w*.25f,gold)
         } else {
             line(prompt(),if(icon>=0) mid+.24f*h else mid,top+h*.09f,h*.36f,if(icon>=0) w-.72f*h else w*.93f,if(actionable) gold else -1)
-            val info=if(expedition) hint() else if(western && a[14]>0) family+"   Flow "+a[14]+"   Fiber "+a[3]
+            val info=if(wild!=null) wildInfo(wild) else if(expedition) hint() else if(western && a[14]>0) family+"   Flow "+a[14]+"   Fiber "+a[3]
                 else if(fighting) "Regent "+a[9]+"    Phase "+a[10]+"    Life "+a[5]
                 else if(has(8192)) "Wall hook   Fiber "+a[3]+"   Life "+a[5]
                 else if(has(512) && verb!=40 && !has(4096) && a[12]>0) "Fiber "+a[3]+"   Spire east "+a[12]

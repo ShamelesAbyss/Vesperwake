@@ -270,6 +270,7 @@ pub struct VesperWorld {
     // Derived Classic plan and inspection only. Never written to VSPR.
     pub(crate) works: std::sync::OnceLock<Option<crate::water_sites::Site>>,
     pub(crate) lift_ticks: u8,
+    pub wild: crate::wild::Wild,
     pub(crate) routes: std::sync::OnceLock<crate::trails::Plan>,
     pub(crate) rating: Option<(i64,crate::water_sites::Status)>,
     /// Canonical `WorldSizePreset` ordinal (default `2` = Medium for legacy & standard worlds).
@@ -315,6 +316,7 @@ impl VesperWorld {
             works: Default::default(),
             rating: None,
             lift_ticks: 0,
+            wild: Default::default(),
             routes: Default::default(),
             geometry_preset: crate::strata::WorldSizePreset::Medium as u8,
             tool_tier: 0,
@@ -834,7 +836,7 @@ impl VesperWorld {
         self.jump_held = jump;
         // Transient wind assistance uses the ordinary four swept collision steps.
         // The installed vane and opened shaft survive a restart, a gust does not.
-        if self.lift_ticks>0 {
+        if self.sky_duel() { self.vy=0.; } else if self.lift_ticks>0 {
             self.lift_ticks-=1;
             self.vy = -0.30;
             if self.blocked(self.x,self.y-0.31){ self.lift_ticks=0; }
@@ -855,6 +857,8 @@ impl VesperWorld {
         }
         self.clock_ticks = self.clock_ticks.saturating_add(1);
         self.road_tick();
+        self.wildlife_tick();
+        self.battle_tick();
         if self.clock_ticks % HZ == 0 {
             self.regrow_moss_in_rain();
         }
@@ -902,6 +906,7 @@ impl VesperWorld {
             self.lamp_count += 1;
         }
         self.terrain_epoch += 1;
+        self.disturb(x,y);
         true
     }
 
@@ -1319,7 +1324,7 @@ impl VesperWorld {
     pub fn encode_save(&self) -> Vec<u8> {
         let body = self.encode_vspr();
         match self.continental.as_ref() {
-            Some(c) => continental_save::wrap(c.key, c.terrain_version, &body),
+            Some(c) => continental_save::wrap(c.key, c.terrain_version, &body, &self.wild),
             None => body,
         }
     }
@@ -1380,8 +1385,10 @@ impl VesperWorld {
     /// Validate and restore the generator before interpreting the edit records or pose (`VPC1` or `VSPR` v1–v5).
     pub fn decode_save(bytes: &[u8], session_id: u64) -> Result<Self, &'static str> {
         if continental_save::matches(bytes) {
-            let (key, terrain_version, body) = continental_save::unwrap(bytes)?;
-            Self::decode_vspr(body, session_id, Some((key, terrain_version)))
+            let (key, terrain_version, body, wild) = continental_save::unwrap(bytes)?;
+            let mut world = Self::decode_vspr(body, session_id, Some((key, terrain_version)))?;
+            world.wild = wild;
+            Ok(world)
         } else {
             Self::decode_vspr(bytes, session_id, None)
         }

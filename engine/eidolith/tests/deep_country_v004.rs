@@ -162,17 +162,18 @@ fn three_underground_biomes_expose_distinct_astra_ids_and_field_frame() {
         DeepHazardId::CrystalDrop,
     );
 
-    // Verify field_frame exposes region code 13/14/15 + f[25]=background + f[26]=hazard.
+    // Verify field_frame exposes region code 21/22/23 (preserving Astra #178 codes 13..=20)
+    // + f[25]=background + f[26]=hazard.
     w.x = f64::from(plan.spawn_x) + 0.5;
     w.y = f64::from(clay_y - plan.y_offset) - 0.72;
     let f = w.field_frame();
-    assert_eq!(f[10], 13);
+    assert_eq!(f[10], 21);
     assert_eq!(f[25], BackgroundId::FloodedClayVault as i32);
     assert_eq!(f[26], DeepHazardId::FloodPocket as i32);
 
     w.y = f64::from(shale_y - plan.y_offset) - 0.72;
     let fs = w.field_frame();
-    assert_eq!(fs[10], 15);
+    assert_eq!(fs[10], 23);
     assert_eq!(fs[25], BackgroundId::DeepCrystalShaleCavern as i32);
     assert_eq!(fs[26], DeepHazardId::CrystalDrop as i32);
 }

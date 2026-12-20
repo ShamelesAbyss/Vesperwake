@@ -40,7 +40,9 @@ internal class RoadAccessibility(
             val t = y.roundToInt()
             val r = (x + w).roundToInt()
             val b = (y + h).roundToInt()
-            if (last?.verb == road.verb && last.revision == road.revision &&
+            if (last != null && last.extra==road.extra && (!road.extra ||
+                (last.wild!![10]==road.wild!![10] && (3..5).all{ last.slot(it)==road.slot(it) && last.command(it)==road.command(it)})) &&
+                last.verb == road.verb && last.revision == road.revision &&
                 last.session == road.session && last.fighting == road.fighting &&
                 strip.left == l && strip.top == t && strip.right == r && strip.bottom == b &&
                 (last === road || last.prompt() == road.prompt())) return
@@ -49,6 +51,11 @@ internal class RoadAccessibility(
             fun zone(start: Float, end: Float, side: Int, label: String = road.prompt()) =
                 Zone(road.verb * 4 + side, label,
                     Rect((x + w * start).roundToInt(), t, (x + w * end).roundToInt(), b), side)
+            val extra=if(road.extra) (3..5).mapNotNull { side ->
+                val v=road.slot(side)
+                if(v==0)null else Zone(1000+v*128+side*16+(road.wild?.get(11)?:0),road.command(side),
+                    Rect((x+w*(side-3)/3).roundToInt(),b,(x+w*(side-2)/3).roundToInt(),(y+h*2).roundToInt()),side)
+            } else emptyList()
             zones = when {
                 road.verb == 46 -> listOfNotNull(
                     if (road.accepts(.25f)) zone(0f,.5f,1,road.socket(1)) else null,
@@ -59,7 +66,7 @@ internal class RoadAccessibility(
                 road.fighting && road.accepts(.8f) -> listOf(zone(.6f, 1f, 2))
                 road.fighting && road.accepts(.5f) -> listOf(zone(.4f, .6f, 2))
                 else -> listOf(zone(0f, 1f, 2))
-            }
+            } + extra
         }
         if (focused != 0 && zones.none { it.id == focused }) clearFocus()
         if (hovered != 0 && zones.none { it.id == hovered }) hover(0)
@@ -90,14 +97,14 @@ internal class RoadAccessibility(
             setSource(host, id)
             setParent(host)
             packageName = host.context.packageName
-            className = if (road.actionable) "android.widget.Button" else "android.widget.TextView"
+            className = if (road.permits(z.side)) "android.widget.Button" else "android.widget.TextView"
             text = z.label
             isVisibleToUser = true
             isEnabled = true
             isAccessibilityFocused = id == focused
             addAction(if (isAccessibilityFocused) AccessibilityNodeInfo.ACTION_CLEAR_ACCESSIBILITY_FOCUS
                 else AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS)
-            isClickable = road.actionable
+            isClickable = road.permits(z.side)
             if (isClickable) addAction(AccessibilityNodeInfo.ACTION_CLICK)
             setBoundsInParent(visible)
             visible.offset(origin[0], origin[1])
@@ -124,7 +131,7 @@ internal class RoadAccessibility(
                 true
             }
             AccessibilityNodeInfo.ACTION_CLICK -> {
-                if (!road.actionable || !activate(road, zone.side)) return false
+                if (!road.permits(zone.side) || !activate(road, zone.side)) return false
                 send(id, AccessibilityEvent.TYPE_VIEW_CLICKED)
                 true
             }

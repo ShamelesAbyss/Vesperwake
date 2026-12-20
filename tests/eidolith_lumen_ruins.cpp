@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "eidolith_ruins.hpp"
+#include "eidolith_wild.hpp"
 #include <array>
 #include <cassert>
 #include <cstdio>
@@ -11,6 +12,20 @@ struct Instance {
 int main(){
     using namespace eidolith::lumen;
     std::array<Instance,kTrailAllowance+1> out{};
+    for(int kind=1;kind<=3;++kind){
+        unsigned peak=0;
+        for(int tick=0;tick<240;tick++)for(int intent=1;intent<=7;intent++)for(int dir:{-1,1}){
+            Instance a{500,320,20,float(tick),float(kind),float(dir),float(intent),1,0,0,0,0,0,0,0,1,8};
+            out[48].flags=999;
+            assert(drawWild(a,out.data(),47,1040,850)==0);
+            auto n=drawWild(a,out.data(),48,1040,850);
+            assert(n>0&&n<=48&&out[48].flags==999);
+            peak=std::max(n,peak);
+            a.ba=2;
+            assert(!drawWild(a,out.data(),48,1040,850));
+        }
+        printf("WLD1 %d peak %u / 48\n",kind,peak);
+    }
     for(int kind=1;kind<=3;kind++){
         unsigned peak=0;
         for(int tick=0;tick<240;++tick)for(int state=0;state<4;++state){

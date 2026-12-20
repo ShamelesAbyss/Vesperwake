@@ -1,0 +1,519 @@
+//! Local expeditions. Fight owns profile, HP, attacks, relic and history.
+//! Arena pose and pacing belong to the same fixed-tick world as movement.
+use crate::{
+    cataclysm::{encounters::*, *},
+    genesis::{Habitat, Matter},
+    vesper_world::*,
+    wild::identity,
+};
+#[derive(Clone, Debug)]
+pub struct Hunt {
+    fight: Fight,
+    boss: Boss,
+    x: i32,
+    y: i32,
+    center: i32,
+    floor: i32,
+    radius: i32,
+    state: i32,
+    life: i32,
+    effect: i32,
+    timer: i32,
+    answer: i32,
+    hit: bool,
+    cycle: i32,
+    divisor: i32,
+}
+impl VesperWorld {
+    fn foot(&self) -> (i32, i32) {
+        (self.x.floor() as i32, (self.y + 0.72).round() as i32)
+    }
+    pub(crate) fn absolute(&self, y: i32) -> i32 {
+        let k = self.continental_key().unwrap();
+        y + crate::worldforge::terrain::TerrainProfile::new(k)
+            .column(0)
+            .unwrap()
+            .surface_y
+            - 8
+    }
+    fn resonance(&self, x: i32, y: i32) -> i32 {
+        // Only a structural response. Never sample an ore identity.
+        for d in 1..=4 {
+            if [(-d, 0), (d, 0), (0, d)]
+                .iter()
+                .any(|&(i, j)| self.tile(x + i, y + j) == 0 && self.tile(x + i, y + j + 1) == 0)
+            {
+                return d;
+            }
+        }
+        0
+    }
+    fn vault(&self, x: i32, y: i32) -> bool {
+        self.tile(x, y) != 0 && (-1..=1).all(|i| (1..=2).all(|d| self.tile(x + i, y - d) == 0))
+    }
+    fn station(&self, x: i32, y: i32) -> Option<Boss> {
+        let h = self.wild.history.as_ref()?;
+        let ground = self.is_grounded();
+        let cell = self.continental_cell(x, y)?;
+        let k = self.continental_key()?;
+        let real = self.absolute(y);
+        let sky = real < k.size.dimensions().1 / 4 && y < self.surface(x) - 8;
+        if sky && self.tile(x, y) == 0 {
+            // The terrain profile preserves only the highest island band. Use
+            // Genesis climate in open air, never replace WorldForge collision.
+            let climate = identity(k).world.cell(x, real)?.habitat;
+            if climate == Habitat::Thunderwreath {
+                return Some(Boss::StormKite);
+            }
+            if climate == Habitat::AstralFrontier && h.age() == Age::Ascension {
+                return Some(Boss::StarWarden);
+            }
+        }
+        if !ground {
+            return None;
+        }
+        let wet = self
+            .continental_cell(x, y - 1)
+            .is_some_and(|c| c.matter == Matter::Water);
+        if wet && cell.habitat == Habitat::AuroralSea {
+            return Some(Boss::PearlWidow);
+        }
+        if wet && cell.habitat == Habitat::Dreadtide {
+            return Some(Boss::TideFather);
+        }
+        if cell.habitat == Habitat::HollowDeeps && self.vault(x, y) {
+            return Some(Boss::BellEater);
+        }
+        if cell.habitat == Habitat::Infernum {
+            return Some(
+                if h.age() == Age::Ascension && h.has(Boss::KilnHeart) && x.rem_euclid(2) == 0 {
+                    Boss::CinderOracle
+                } else {
+                    Boss::KilnHeart
+                },
+            );
+        }
+        if cell.habitat == Habitat::Lanternfen && !wet {
+            return Some(Boss::FenCrown);
+        }
+        if self.seam(x, y) {
+            return Some(if h.blight() == Blight::Nullbloom {
+                Boss::HollowChoir
+            } else {
+                Boss::HoneySaint
+            });
+        }
+        None
+    }
+    fn seam(&self, x: i32, y: i32) -> bool {
+        // Small, bounded bands. An edited floor or a placed lamp insulates the seam.
+        (x.abs() > 8 || y - self.surface(x) > 8)
+            && (i64::from(x.div_euclid(7)) + self.seed.rem_euclid(7)).rem_euclid(7) == 0
+            && self.tile(x, y) == self.natural(x, y)
+            && self.tile(x, y) > 0
+            && !(-2..=2).any(|i| self.is_placed_lumen(x + i, y - 1))
+    }
+    pub(crate) fn publish_hunt(&self, p: &mut [i32; 28]) {
+        let (x, y) = self.foot();
+        p[21] = y - self.surface(x);
+        p[22] = self.wild.tools as i32;
+        if let Some((v, expires)) = self.wild.remedy {
+            if expires > self.clock_ticks {
+                p[16] = v
+            }
+        }
+        p[25] = self.wild.pulse as i32;
+        if let Some(h) = &self.wild.history {
+            p[23] = h.count() as i32;
+            p[24] = h.blight() as i32;
+            // Inactive branch of WLD1. Distinct from health in a live duel.
+            p[12] = Boss::ALL
+                .iter()
+                .fold(0, |mask, &b| mask | ((h.has(b) as i32) << b as i32));
+        }
+        if let Some(a) = &self.wild.hunt {
+            p[11] = a.boss as i32 + 1;
+            p[12] = a.fight.health() as i32;
+            p[13] = a.fight.phase() as i32;
+            p[14] = a.state;
+            p[15] = a.timer;
+            p[16] = a.life;
+            p[17] = a.center;
+            p[18] = a.floor;
+            p[19] = a.effect;
+            p[20] = a.radius;
+            p[21] = a.x;
+            p[22] = a.y;
+            p[26] = 90;
+            match a.state {
+                1 => {
+                    p[8] = 86;
+                    p[9] = 87;
+                }
+                3 if !a.hit => p[8] = 88,
+                4 => {
+                    p[8] = 89;
+                    p[26] = 0;
+                }
+                5 => p[8] = 91,
+                _ => (),
+            }
+            p[10] = a
+                .cycle
+                .wrapping_mul(97)
+                .wrapping_add(a.state + 1000 * self.wild.serial);
+            return;
+        }
+        p[20] = self.resonance(x, y);
+        let centered = (self.x - (x as f64 + 0.5)).abs() < 0.23;
+        let grounded = self.is_grounded();
+        let mineable = matches!(self.tile(x, y), 1..=4);
+        if grounded && centered && mineable {
+            p[8] = 80
+        }
+        if let Some(h) = &self.wild.history {
+            if self.lift_ticks == 0 {
+                p[9] = if h.has(Boss::BellEater) { 92 } else { 83 }
+            }
+            let hab = self.continental_cell(x, y).map(|c| c.habitat);
+            if let Some(b) = self.station(x, y) {
+                p[11] = b as i32 + 1;
+                if self.inventory[3] > 0 {
+                    p[26] = 85
+                }
+            } else if grounded && hab == Some(Habitat::HollowDeeps) && !self.vault(x, y) {
+                p[26] = 84
+            } else if h.age() == Age::Ascension
+                && self.wild.tools & 2 == 0
+                && self.inventory[3] >= 12
+                && self.inventory[4] >= 1
+            {
+                p[26] = 93
+            } else if grounded
+                && self.inventory[3] > 0
+                && self.inventory[2] > 0
+                && self.tile(x + 1, y - 1) == 0
+                && self.x <= f64::from(x) + 0.71
+            {
+                p[26] = 94
+            }
+        } else if self.inventory[3] >= 3 {
+            p[9] = 81;
+            p[26] = 82
+        }
+        if grounded && !centered && p[8] == 0 {
+            p[8] = 95;
+        }
+        if grounded && (p[26] == 0 || p[26] == 94) {
+            if let Some((v, _, _)) = self.sample_ledge(x, y) {
+                p[26] = v
+            }
+        }
+        if matches!(p[11], 7 | 8)
+            && self.inventory[4] > 0
+            && self.placement_check(x + 1, y - 1, TILE_LUMEN) == PLACE_READY
+        {
+            p[8] = 96;
+        }
+        // A touch spans several air cells. Keep the address valid inside one
+        // climate band, but recheck the current station before every summon.
+        let band = if matches!(p[11], 4 | 9) { -p[11] } else { y };
+        p[10] = (x.wrapping_mul(173)
+            ^ band.wrapping_mul(73856093)
+            ^ self.terrain_epoch as i32
+            ^ self.wild.serial.wrapping_mul(99991))
+            & 0x7fffffff;
+    }
+    fn chip(&mut self, x: i32, y: i32) -> bool {
+        let t = self.tile(x, y) as usize;
+        if !(1..=4).contains(&t)
+            || !self.reachable(x, y)
+            || self.inventory[t] >= MAX_EDITS as i32
+            || !self.change_tile(x, y, 0)
+        {
+            return false;
+        }
+        self.inventory[t] += 1;
+        self.cancel_mining();
+        true
+    }
+    pub fn wild_use(&mut self, sid: u64, rev: u32, v: i32) -> bool {
+        if self.world_session_id != sid
+            || self.qa_force_reject_edits
+            || self.bell.view.site.is_some()
+            || self.continental_key().is_none()
+        {
+            return false;
+        }
+        let p = self.wild_frame();
+        if v < 80 || p[10] as u32 != rev || ![p[8], p[9], p[26]].contains(&v) {
+            return false;
+        }
+        let (x, y) = self.foot();
+        match v {
+            80 => {
+                if !self.chip(x, y) {
+                    return false;
+                }
+                let power = if self.wild.tools & 2 != 0 {
+                    if self.keeps(Boss::KilnHeart) {
+                        7
+                    } else {
+                        5
+                    }
+                } else if self.wild.history.is_some() {
+                    4
+                } else if self.owns_mossbound_pick {
+                    2
+                } else {
+                    1
+                };
+                for d in 1..power {
+                    if !self.chip(x, y + d) {
+                        break;
+                    }
+                }
+                self.wild.pulse = 36;
+            }
+            81 | 82 => {
+                self.inventory[3] -= 3;
+                self.wild.history = Some(History::new(
+                    identity(self.continental_key().unwrap()),
+                    Difficulty::Medium,
+                    if v == 81 {
+                        Blight::Nullbloom
+                    } else {
+                        Blight::GildedRot
+                    },
+                ));
+                self.wild.tools = 1;
+                self.wild.pulse = 54;
+            }
+            83 | 92 => {
+                self.lift_ticks = if self.keeps(Boss::StarWarden) {
+                    190
+                } else if v == 92 {
+                    140
+                } else if self
+                    .wild
+                    .remedy
+                    .is_some_and(|(_, until)| until > self.clock_ticks)
+                {
+                    50
+                } else {
+                    30
+                };
+                if self.keeps(Boss::StormKite) && y < self.surface(x) - 2 {
+                    self.lift_ticks += 20;
+                }
+                self.vy = -0.30;
+                self.wild.pulse = 45;
+            }
+            84 => {
+                let mut cut = false;
+                for i in [-1, 1] {
+                    for d in 1..=2 {
+                        cut |= self.chip(x + i, y - d)
+                    }
+                }
+                if !cut {
+                    return false;
+                }
+                self.wild.pulse = 45;
+            }
+            85 => {
+                let Some(b) = self.station(x, y) else {
+                    return false;
+                };
+                let prof = b.profile();
+                let Some(fight) = Fight::summon(
+                    self.wild.history.as_ref().unwrap(),
+                    b,
+                    prof.arena,
+                    prof.offering,
+                ) else {
+                    return false;
+                };
+                self.wild.hunt = Some(Hunt {
+                    boss: b,
+                    fight,
+                    x,
+                    y,
+                    center: x,
+                    floor: y,
+                    radius: 1,
+                    state: 0,
+                    life: i32::from(self.keeps(Boss::FenCrown))
+                        + if self
+                            .wild
+                            .remedy
+                            .is_some_and(|(_, until)| until > self.clock_ticks)
+                        {
+                            4
+                        } else {
+                            3
+                        },
+                    effect: 0,
+                    timer: 0,
+                    answer: 0,
+                    hit: false,
+                    cycle: 0,
+                    divisor: if self.keeps(Boss::HollowChoir) { 6 } else { 5 },
+                });
+                if !self.keeps(Boss::HoneySaint) {
+                    self.wild.remedy = None;
+                }
+                self.lift_ticks = 0;
+            }
+            86 | 87 => {
+                let a = self.wild.hunt.as_mut().unwrap();
+                let correct = if a.effect % 2 == 1 { 86 } else { 87 };
+                a.answer = if v == correct { 1 } else { -1 };
+                a.state = 2;
+            }
+            88 => {
+                let a = self.wild.hunt.as_mut().unwrap();
+                a.fight.hit((a.boss.profile().health + 2) / 3);
+                a.hit = true;
+                if a.fight.health() == 0 {
+                    a.state = 4
+                }
+            }
+            89 => {
+                if self.inventory[3] < 1 {
+                    return false;
+                }
+                let a = self.wild.hunt.as_mut().unwrap();
+                if a.fight.claim(self.wild.history.as_mut().unwrap()).is_none() {
+                    return false;
+                }
+                self.inventory[3] -= 1;
+                self.wild.hunt = None;
+                self.wild.pulse = 60;
+            }
+            90 | 91 => self.wild.hunt = None,
+            93 => {
+                self.inventory[3] -= 12;
+                self.inventory[4] -= 1;
+                self.wild.tools |= 2;
+                self.wild.pulse = 60;
+            }
+            94 => {
+                if !self.reachable(x + 1, y - 1)
+                    || self.tile(x + 1, y - 1) != 0
+                    || self.inventory[4] >= MAX_EDITS as i32
+                    || !self.change_tile(x + 1, y - 1, TILE_LUMEN)
+                {
+                    return false;
+                }
+                self.inventory[3] -= 1;
+                self.inventory[2] -= 1;
+            }
+            96 => {
+                if self.placement_check(x + 1, y - 1, TILE_LUMEN) != PLACE_READY
+                    || !self.change_tile(x + 1, y - 1, TILE_LUMEN)
+                {
+                    return false;
+                }
+                self.inventory[4] -= 1;
+                self.wild.pulse = 60;
+            }
+            100..=119 => {
+                let Some((verb, tx, ty)) = self.sample_ledge(x, y) else {
+                    return false;
+                };
+                if verb != v || !self.chip(tx, ty) {
+                    return false;
+                }
+                self.wild.pulse = 60;
+                // Use the local cutting immediately for a temporary field treatment.
+                self.wild.remedy = Some((v, self.clock_ticks.saturating_add(1800)));
+            }
+            95 => {
+                let px = x as f64 + 0.5;
+                if self.blocked(px, self.y) {
+                    return false;
+                }
+                self.x = px;
+            }
+            _ => return false,
+        }
+        self.wild.serial = (self.wild.serial + 1) % 100000;
+        true
+    }
+    fn keeps(&self, boss: Boss) -> bool {
+        self.wild.history.as_ref().is_some_and(|h| h.has(boss))
+    }
+    pub(crate) fn battle_tick(&mut self) {
+        self.wild.pulse = self.wild.pulse.saturating_sub(1);
+        let (x, y) = self.foot();
+        let Some(view) = self.wild.hunt.as_ref() else {
+            return;
+        };
+        let lamp =
+            view.fight.phase() == 3 && (-2..=2).any(|dx| self.is_placed_lumen(x + dx, y - 1));
+        let silk = view.effect == Effect::Undertow as i32 + 1 && self.keeps(Boss::PearlWidow);
+        let lens = view.effect == Effect::Silence as i32 + 1 && self.keeps(Boss::TideFather);
+        let glass = view.effect == Effect::Ember as i32 + 1 && self.keeps(Boss::CinderOracle);
+        let cover = matches!(view.effect, 6 | 8 | 11) && (3..=5).any(|d| self.tile(x, y - d) != 0);
+        let Some(a) = &mut self.wild.hunt else { return };
+        if (x - a.x).abs() > 10 || (y - a.y).abs() > 9 {
+            self.wild.hunt = None;
+            return;
+        }
+        if a.state >= 4 {
+            return;
+        }
+        if a.timer > 0 {
+            a.timer -= 1;
+        }
+        if self.clock_ticks % i64::from(a.divisor) != 0 {
+            return;
+        }
+        match a.fight.tick([(x - a.x) as i16, (y - a.y) as i16]) {
+            Step::Warn(at, n) => {
+                a.state = 1;
+                a.cycle = a.cycle.wrapping_add(1);
+                a.timer = i32::from(n) * a.divisor;
+                a.effect = at.effect as i32 + 1;
+                a.center = x;
+                a.floor = y;
+                a.radius = at.radius as i32;
+                a.answer = 0;
+                a.hit = false;
+            }
+            Step::Impact(_) => {
+                let avoided = (x - a.center).abs() > a.radius || y < a.floor - 1;
+                let safe = avoided
+                    || silk
+                    || lens
+                    || glass
+                    || a.answer == 1
+                    || cover
+                    || (a.effect == 3 && lamp);
+                if !safe && matches!(a.effect, 5 | 7) {
+                    let step = if a.effect == 5 { -0.18 } else { 0.18 };
+                    let px = self.x + step;
+                    let target = self.y;
+                    if !self.blocked(px, target) {
+                        self.x = px;
+                    }
+                }
+                let a = self.wild.hunt.as_mut().unwrap();
+                if !safe {
+                    a.life -= 1;
+                }
+                a.hit = !safe;
+                a.state = if a.life == 0 { 5 } else { 3 };
+                a.timer = 100;
+            }
+            _ => (),
+        }
+    }
+    pub(crate) fn sky_duel(&self) -> bool {
+        self.wild
+            .hunt
+            .as_ref()
+            .is_some_and(|a| matches!(a.boss, Boss::StormKite | Boss::StarWarden))
+    }
+}

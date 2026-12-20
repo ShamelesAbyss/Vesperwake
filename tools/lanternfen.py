@@ -423,6 +423,138 @@ for d,i in sprite("INTAKE",63,40,3):
             d.line((x,30,x,6),umber,4)
             d.line((x,30,x,6),brass)
             d.line((x-3,5,x+3,5),sunlit,2)
+# WLD1 uses free shelves in the scene page. Keep every earlier UV untouched.
+before=page.copy()
+def inset(name,x,y,w,h,n=1,period=0):
+    global x0,y0,shelf
+    x0,y0,shelf=x,y,0
+    assert before.getchannel("A").crop((x-2,y-2,x+n*(w+4)-2,y+h+2)).getbbox() is None,name
+    return sprite(name,w,h,n,period)
+shade=ink(0x160f2c)
+patina=ink(0x3f968e)
+flare=ink(0xffe6ac)
+bronze=ink(0xcd7041)
+violet=ink(0x704488)
+for d,i in inset("CARILLON",462,170,46,42):
+    for x in [4,12,33,41]:
+        for j in range(x%5,25,5):
+            d.rectangle((x,j,x+2,j+3),shade,outline=patina)
+    d.ellipse((17,1,28,12),shade,outline=bronze,width=2)
+    d.polygon([(4,32),(9,25),(11,12),(16,6),(29,6),(35,13),(37,25),(43,32)],shade,outline=flare)
+    for j in range(14):
+        c=ink([0xaa5236,0x64324a,0x432447,0x285061][j//4])
+        d.line((13+j,13,10+j,27),c,2)
+        d.line((32-j,13,35-j,27),c)
+    d.polygon([(13,12),(17,7),(28,7),(33,13)],bronze)
+    d.line((12,14,32,14),flare)
+    for x in [12,17,28,33]:
+        d.line((x,16,x-1,21+(x%4)),patina)
+        d.point((x,16),flare)
+    d.ellipse((4,27,42,37),shade,outline=bronze,width=2)
+    d.arc((5,29,41,36),180,350,flare)
+    d.line((25,7,21,16,26,20,19,31),shade,4)
+    d.line((24,7,20,16,25,20,18,31),flare)
+    d.rectangle((21,31,24,40),bronze)
+    d.ellipse((19,34,26,41),flare,outline=patina)
+for d,i in inset("WIDOW",462,216,46,36):
+    for sign in [-1,1]:
+        for j in range(4):
+            x=23+sign*(12+j*3)
+            pts=(23+sign*6,17,x,2+j*7,x+sign,9+j*7,x-sign*5,13+j*7)
+            d.line(pts,shade,4)
+            d.line(pts,ink(0x92d9cd),2)
+            d.line((x,2+j*7,x+sign,9+j*7),flare)
+    d.ellipse((13,5,33,27),ink(0x241639),outline=ink(0xa6faf1),width=2)
+    d.arc((16,8,29,21),182,310,ink(0xaa89eb),2)
+    d.ellipse((19,10,21,12),flare)
+    for x in [16,20,25,29]:d.rectangle((x,24,x+1,26),ink(0xff6994))
+for d,i in inset("SCRIBE",462,256,46,40):
+    for sign in [-1,1]:
+        for j in range(7):
+            x=22+sign*(21-j*2)
+            d.polygon([(22,17),(x,1+4*j),(x-sign*6,16+j*2),(22,23)],ink(0x312858),outline=ink(0x79a9dd))
+            d.line((x,1+j*4,x-sign*6,14+j*3),flare)
+    d.polygon([(21,7),(27,16),(23,28),(26,33),(22,39),(18,32),(20,26),(16,17)],shade,outline=bronze)
+    d.line((21,14,23,22,20,30,22,36),flare,2)
+    d.rectangle((19,12,25,13),ink(0x7cf5ff))
+for d,i in inset("FRACTURE",171,340,32,32,2,12):
+    for j in range(6):
+        x=2+j*5
+        d.polygon([(x,29),(x+1,4+abs(3-j)*4),(x+5,17),(x+4,31)],ink(0x271637),outline=violet if i==0 else bronze)
+        d.line((x+1,11+j,x+4,17,x+2,24),ink(0xa190fd) if i==0 else flare)
+for d,i in inset("WILLOW",290,484,30,25,2,18):
+    for j in range(10):
+        x=(j*3+i*(j%3))%29
+        y=2+(j*7)%13
+        d.line((13,24,12+(x-12)//3,17,x,y),ink(0x283041),2)
+        d.line((x,y,x+3,y-2),ink(0xc68983))
+        d.point((x,y-1),flare)
+    d.line((13,24,11,14,14+i,5),ink(0x6a494c),2)
+for d,i in inset("MASK",356,376,21,18,6,8):
+    color=[0xfda656,0x7ae6de,0xab9bfc,0xffca56,0x8cc5ef,0xff7466][i]
+    rim=ink(color)
+    # Six distinct silhouettes: slag stack, leviathan, shroud, dripping crown,
+    # armillary and ash censer. Appendages get their own world-space pivots.
+    if i==0:
+        for x,h in ((3,4),(7,0),(13,3),(16,1)):
+            d.rectangle((x,h,x+2,9),shade,outline=bronze)
+            d.line((x,h,x+2,h),flare)
+        d.polygon([(0,6),(20,6),(17,16),(3,16)],shade,outline=rim)
+        d.ellipse((5,6,15,16),ink(0xac412b),outline=bronze,width=2)
+        d.polygon([(7,13),(10,8),(11,12),(13,10),(13,14),(9,14)],flare)
+        for x in (2,16):d.rectangle((x,15,x+2,17),bronze)
+    elif i==1:
+        d.polygon([(0,0),(7,6),(14,5),(20,1),(17,10),(20,13),(13,16),(6,16),(0,10),(4,9)],shade,outline=rim)
+        for x in (4,7,11,14):d.line((x,10,x+1,14-x%2),patina)
+        d.arc((2,3,18,13),180,348,flare)
+        d.rectangle((8,6,11,7),ink(0xfb6685))
+        for x in range(6,15,3):d.line((x,15,x-1,17),rim)
+    elif i==2:
+        d.polygon([(0,17),(5,4),(10,0),(16,3),(20,17),(14,14),(10,17),(6,15)],shade,outline=rim)
+        d.ellipse((6,4,14,14),ink(0xd5c6f7),outline=violet)
+        for x in (8,12):d.line((x,7,x,9),shade)
+        d.ellipse((9,10,11,13),shade)
+    elif i==3:
+        d.ellipse((3,0,17,14),shade,outline=rim,width=2)
+        for x in (2,6,10,14,18):
+            h=3 if x in (6,14) else 1
+            d.polygon([(x,h-1),(x-1,h+2),(x,h+3),(x+1,h+2)],flare)
+            d.line((x,h+3,x,10+x%5),bronze,2)
+        d.polygon([(4,7),(16,7),(14,14),(10,17),(6,14)],rim)
+        d.line((6,10,14,10),shade)
+        for x in (4,8,14,16):d.line((x,12,x,14+x%4),flare)
+    elif i==4:
+        d.ellipse((2,2,18,15),shade,outline=rim)
+        d.ellipse((0,6,20,11),outline=bronze)
+        d.ellipse((6,0,14,17),outline=patina)
+        d.polygon([(10,1),(12,7),(18,9),(12,10),(10,16),(8,11),(2,9),(8,7)],flare)
+        d.ellipse((9,7,11,10),shade)
+    else:
+        for x in range(0,21,4):
+            d.line((10,10,x,1+abs(x-10)//2),bronze)
+            d.point((x,abs(x-10)//2),rim)
+        d.polygon([(0,9),(10,4),(20,9),(14,13),(12,17),(8,17),(6,13)],shade,outline=rim)
+        d.ellipse((6,6,14,12),ink(0xff6341),outline=flare)
+        d.rectangle((10,7,11,11),shade)
+        d.line((6,15,14,15),flare)
+for d,i in inset("HALO",474,398,32,32):
+    # Alpha-only falloff lets the same small tile carry cold, salt and ember light.
+    for y in range(32):
+        for x in range(32):
+            f=max(0.,1-((x-15.5)**2+(y-15.5)**2)/225)
+            if f:d.point((x,y),ink(0xffffff,round(255*f*f)))
+for d,i in inset("RELIC",462,434,12,16,3):
+    d.line((2,0,7,4,6,10),shade,3)
+    d.line((3,0,7,4,6,10),bronze)
+    if i==0:
+        d.ellipse((2,6,10,15),shade,outline=flare)
+        d.line((7,6,5,12),patina)
+    elif i==1:
+        d.polygon([(6,4),(11,10),(6,15),(2,9)],shade,outline=patina)
+        d.rectangle((5,7,7,12),flare)
+    else:
+        d.polygon([(2,5),(11,5),(7,15)],shade,outline=bronze)
+        for j in range(3):d.line((3+j,6+j*3,10-j,7+j*3),flare)
 raw=page.tobytes()
 Path("app/src/main/assets/prisma/lanternfen.rgba.gz").write_bytes(gzip.compress(raw,mtime=0))
 meta="""// SPDX-License-Identifier: Apache-2.0

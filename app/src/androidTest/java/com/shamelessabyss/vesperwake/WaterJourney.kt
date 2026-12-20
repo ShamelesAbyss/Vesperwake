@@ -290,6 +290,7 @@ internal class WaterJourney(
             when(type){
                 "ridge" -> {
                     use("Salvage")
+                    shot("flight-response")
                     prompt("Brace vane",6500)
                     shot("kite")
                     use("Brace vane",6500)
@@ -347,8 +348,117 @@ internal class WaterJourney(
         }
     }
 
+    private fun duel(call:String){
+        fun settle(ticks:Int=19) {
+            val now=frame().tick
+            until(3500,"presentation after action"){frame().tick>=now+ticks}
+        }
+        if(call=="Call Unstruck")settle()
+        shot("shrine")
+        if(args.getString("loss")=="1"){
+            tap(prompt(call))
+            settle(23)
+            shot("warning")
+            prompt("Recover",28000)
+            settle()
+            shot("loss")
+            tap(prompt("Recover"))
+        }
+        tap(prompt(call))
+        var strikes=0
+        while(strikes<7){
+            until(10000,"tell or relic"){labels().any{it.label.startsWith("Take relic")||it.label.contains("/   Deflect")||it.label.contains("/   Ground")}}
+            if(labels().any{it.label.startsWith("Take relic")})break
+            val guard=if(labels().any{it.label.contains("/   Deflect")})"Deflect" else "Ground"
+            if(strikes<3){settle(23);shot("tell-$strikes")}
+            tap(prompt(guard))
+            val strike=prompt("Strike",6500)
+            if(strikes==0){settle(12);shot("open")}
+            tap(strike)
+            strikes++
+        }
+        settle()
+        shot("quiet")
+        tap(prompt("Take relic"))
+        prompt("Tongue lift")
+        settle(25)
+        shot("reward")
+    }
+
+    private fun depthRun(reopened:Boolean){
+        val column=checkNotNull(args.getString("column")).toInt()
+        if(reopened){
+            val y=frame().y
+            shot("return")
+            tap(prompt("Tongue lift"))
+            until(6500,"relic lift"){frame().y<y-25}
+            shot("ascent")
+            if(args.getString("sky")=="1"){
+                repeat(12){
+                    until(6500,"cloud layer or lift"){
+                        labels().any{it.enabled && (it.label=="Tongue lift"||it.label.startsWith("Call Tempest"))}
+                    }
+                    if(labels().any{it.label.startsWith("Call Tempest")}){
+                        duel("Call Tempest")
+                        return
+                    }
+                    tap(prompt("Tongue lift"))
+                    val t=frame().tick
+                    until(1500,"next lift"){frame().tick>t+12}
+                }
+                error("No storm in this ascent")
+            }
+            repeat(5){
+                if(frame().y<12)return@repeat
+                val start=frame().y
+                tap(prompt("Tongue lift",6000))
+                until(6000,"rise again"){frame().y<start-8}
+            }
+            shot("sky")
+            return
+        }
+        check(frame().stone+frame().earth+frame().moss+frame().lumen==0)
+        shot("start")
+        walk(column)
+        shot("threshold")
+        var cuts=0
+        while(cuts<90){
+            until(7500,"survey settled"){
+                frame().grounded && labels().any{it.enabled && (it.label.startsWith("Cut")||it.label=="Center"||it.label.startsWith("Call Unstruck"))}
+            }
+            val actions=labels()
+            if(actions.any{it.label.startsWith("Call Unstruck")})break
+            if(actions.any{it.label=="Center"}){tap(prompt("Center"));until(3500,"centered"){labels().none{it.label=="Center"}};continue}
+            if(actions.any{it.label.startsWith("Chime /")}){
+                tap(prompt(if(args.getString("rot")=="1")"Chime / Rot" else "Chime / Null"))
+                prompt("Chime lift")
+                shot("chime")
+                continue
+            }
+            if(actions.any{it.label=="Cut alcove"}){
+                shot("slate")
+                tap(prompt("Cut alcove"))
+                prompt("Call Unstruck")
+                break
+            }
+            val y=frame().y
+            tap(prompt("Cut down"))
+            until(9000,"land after cut"){frame().y>y+.7 && frame().grounded}
+            cuts++
+            if(cuts==10||cuts==18)shot("shaft-$cuts")
+        }
+        prompt("Call Unstruck")
+        duel("Call Unstruck")
+        val y=frame().y
+        tap(prompt("Tongue lift"))
+        until(6000,"rise 25 tiles"){frame().y<y-25}
+        shot("flight")
+        until(10000,"back on stone"){frame().grounded && abs(frame().y-y)<.5}
+    }
     fun run() {
         val legs=linkedMapOf<String,()->Unit>(
+            "depth" to { depthRun(false) },
+            "tongue" to { depthRun(true) },
             "cut" to { walk(0); shot("reed"); use("Cut wick") },
             "pry" to { walk(1); use("Pry stone") },
             "amber" to { walk(2); use("Extract peat") },
@@ -420,6 +530,18 @@ internal class WaterJourney(
         }
         try {
             until(10000,"first rendered player") { pose.get()!=null }
+            val continental=from in listOf("depth","tongue","trail","return")
+            val actual=frame()
+            val expected=args.getString("seed")?.toLong()
+            if(continental){
+                check(expected!=null && actual.nativeSeed==expected && actual.profile==(args.getString("size")?.toInt()?:0)) {
+                    "Wrong native profile or seed. Found ${actual.profile} ${actual.nativeSeed}"
+                }
+                val bytes=File(test.targetContext.filesDir,"vesperwake-world-slot-1.bin").readBytes()
+                val b=java.nio.ByteBuffer.wrap(bytes)
+                check(b.int==0x56504331 && b.getLong(24)==expected && b.get(32).toInt()==actual.profile)
+                log("native + VPC1 verified seed=$expected size=${actual.profile}")
+            }else check(actual.profile<0 && (expected==null || actual.nativeSeed==expected))
             log("begin $from through $to $area radius=$radius")
             for(name in keys.subList(keys.indexOf(from),keys.indexOf(to)+1)) {
                 stage=name

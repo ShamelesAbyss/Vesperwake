@@ -22,6 +22,10 @@ pub enum SoundId {
     Echo,
     Bell,
     WayYouMade,
+    WaterBehindWall,
+    WaterBreakthrough,
+    AqueductWheelLoop,
+    LanternMarlChime,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -122,6 +126,10 @@ fn pack_command(cmd: AudioCommand) -> (u64, u64, u64, u64) {
                 SoundId::Echo => 8u64,
                 SoundId::Bell => 9u64,
                 SoundId::WayYouMade => 10u64,
+                SoundId::WaterBehindWall => 11u64,
+                SoundId::WaterBreakthrough => 12u64,
+                SoundId::AqueductWheelLoop => 13u64,
+                SoundId::LanternMarlChime => 14u64,
             };
             let w0 = 1u64 | (sid << 8) | (u64::from(priority) << 16) | (u64::from(voice_tag) << 32);
             let w1 = u64::from(gain.to_bits()) | (u64::from(seed) << 32);
@@ -176,6 +184,10 @@ fn unpack_command(w0: u64, w1: u64, w2: u64, w3: u64) -> Option<AudioCommand> {
                 8 => SoundId::Echo,
                 9 => SoundId::Bell,
                 10 => SoundId::WayYouMade,
+                11 => SoundId::WaterBehindWall,
+                12 => SoundId::WaterBreakthrough,
+                13 => SoundId::AqueductWheelLoop,
+                14 => SoundId::LanternMarlChime,
                 _ => return None,
             };
             Some(AudioCommand::PlayVoice {
@@ -925,6 +937,10 @@ const fn sound_duration_secs(sound: SoundId) -> f32 {
         SoundId::Echo => 0.35,
         SoundId::Bell => 0.45,
         SoundId::WayYouMade => 0.60,
+        SoundId::WaterBehindWall => 0.40,
+        SoundId::WaterBreakthrough => 0.55,
+        SoundId::AqueductWheelLoop => 0.65,
+        SoundId::LanternMarlChime => 0.35,
     }
 }
 
@@ -1001,5 +1017,104 @@ fn synth_voice_sample(v: &mut Voice, sample_rate: f32) -> f32 {
             v.phase = (v.phase + freq / sample_rate).fract();
             (v.phase * std::f32::consts::TAU).sin() * env * 0.40
         }
+        SoundId::WaterBehindWall => {
+            // Dampened low-pass-style rumble suggesting water held behind rock.
+            let n = next_noise_f32(&mut v.rng_state);
+            v.phase = (v.phase + 68.0 / sample_rate).fract();
+            ((v.phase * std::f32::consts::TAU).sin() * 0.72 + n * 0.28) * 0.22
+        }
+        SoundId::WaterBreakthrough => {
+            // Bright rushing surge transitioning from impact down to open stream.
+            let n = next_noise_f32(&mut v.rng_state);
+            let freq = 320.0 + 180.0 * (1.0 - t);
+            v.phase = (v.phase + freq / sample_rate).fract();
+            ((v.phase * std::f32::consts::TAU).sin() * 0.35 + n * 0.65) * env * 0.60
+        }
+        SoundId::AqueductWheelLoop => {
+            // Rhythmic wooden paddle turn scaled to operating channel state.
+            let pulse = (t * std::f32::consts::TAU * 4.0).sin().abs();
+            v.phase = (v.phase + 115.0 / sample_rate).fract();
+            let n = next_noise_f32(&mut v.rng_state);
+            ((v.phase * std::f32::consts::TAU).sin() * 0.6 + n * 0.4) * (0.25 + 0.75 * pulse) * 0.28
+        }
+        SoundId::LanternMarlChime => {
+            // Subtle crystalline harmonic chime when regulated flow matures Marl.
+            v.phase = (v.phase + 659.25 / sample_rate).fract();
+            let h2 = ((v.phase * 2.0) * std::f32::consts::TAU).sin() * 0.3;
+            ((v.phase * std::f32::consts::TAU).sin() * 0.7 + h2) * env * 0.36
+        }
+    }
+}
+
+/// Fixed voice tag reserved for the single-owner aqueduct wheel loop so
+/// reopening a flowing world starts the loop once rather than stacking voices.
+pub const VOICE_TAG_AQUEDUCT_WHEEL: u32 = 0xA001;
+pub const VOICE_TAG_WATER_WALL: u32 = 0xA002;
+
+/// Single-owner acoustic state tracker for the aqueduct.
+/// Emits exact non-stacking commands when flow starts, stops, is plugged, or breaches.
+#[derive(Debug, Clone, Copy, Default, Eq, PartialEq)]
+pub struct AqueductAcousticState {
+    pub wheel_playing: bool,
+    pub wall_rumble_playing: bool,
+}
+
+impl AqueductAcousticState {
+    /// Compute the exact commands needed to match live channel state without stacking voices.
+    pub fn sync(
+        &mut self,
+        flowing: bool,
+        sealed_water_behind_wall: bool,
+        breakthrough: bool,
+        world_x: f32,
+        world_y: f32,
+    ) -> Vec<AudioCommand> {
+        let mut cmds = Vec::new();
+        if breakthrough {
+            if self.wall_rumble_playing {
+                cmds.push(AudioCommand::StopVoice { voice_tag: VOICE_TAG_WATER_WALL });
+                self.wall_rumble_playing = false;
+            }
+            cmds.push(AudioCommand::PlayVoice {
+                voice_tag: VOICE_TAG_WATER_WALL,
+                sound: SoundId::WaterBreakthrough,
+                priority: 8,
+                gain: 0.75,
+                world_x,
+                world_y,
+                seed: 0xB8EA,
+            });
+        } else if sealed_water_behind_wall && !self.wall_rumble_playing {
+            self.wall_rumble_playing = true;
+            cmds.push(AudioCommand::PlayVoice {
+                voice_tag: VOICE_TAG_WATER_WALL,
+                sound: SoundId::WaterBehindWall,
+                priority: 4,
+                gain: 0.35,
+                world_x,
+                world_y,
+                seed: 0x7147,
+            });
+        } else if !sealed_water_behind_wall && self.wall_rumble_playing {
+            self.wall_rumble_playing = false;
+            cmds.push(AudioCommand::StopVoice { voice_tag: VOICE_TAG_WATER_WALL });
+        }
+
+        if flowing && !self.wheel_playing {
+            self.wheel_playing = true;
+            cmds.push(AudioCommand::PlayVoice {
+                voice_tag: VOICE_TAG_AQUEDUCT_WHEEL,
+                sound: SoundId::AqueductWheelLoop,
+                priority: 6,
+                gain: 0.55,
+                world_x,
+                world_y,
+                seed: 0xA001,
+            });
+        } else if !flowing && self.wheel_playing {
+            self.wheel_playing = false;
+            cmds.push(AudioCommand::StopVoice { voice_tag: VOICE_TAG_AQUEDUCT_WHEEL });
+        }
+        cmds
     }
 }
