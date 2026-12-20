@@ -3,10 +3,12 @@ val enableVulkanProbe = providers.gradleProperty("vesperVulkanProbe").map(String
 val enableWsi = providers.gradleProperty("vesperWsiPreview").map(String::toBoolean).orElse(false).get()
 val genesisPreview = providers.gradleProperty("vesperGenesisPreview").map(String::toBoolean).orElse(false).get()
 val prismaPreview = providers.gradleProperty("vesperPrismaPreview").map(String::toBoolean).orElse(false).get()
-require(listOf(enableWsi,enableVulkanProbe,genesisPreview,prismaPreview).count { it }<=1) { "Select at most one experimental Android build flag" }
+val qaTester = providers.gradleProperty("vesperQaTester").map(String::toBoolean).orElse(false).get()
+val qaVersionName = providers.gradleProperty("vesperQaVersionName").orElse("0.0.3-qa").get()
+require(listOf(enableWsi,enableVulkanProbe,genesisPreview,prismaPreview,qaTester).count { it }<=1) { "Select at most one experimental Android build flag" }
 androidComponents {
     // Explicitly no preview-enabled release variant.
-    beforeVariants(selector().withBuildType("release")) { if (enableWsi || enableVulkanProbe || genesisPreview || prismaPreview) it.enable = false }
+    beforeVariants(selector().withBuildType("release")) { if (enableWsi || enableVulkanProbe || genesisPreview || prismaPreview || qaTester) it.enable = false }
 }
 android {
     buildFeatures { buildConfig = true }
@@ -32,9 +34,11 @@ android {
     namespace = "com.shamelessabyss.vesperwake"
     compileSdk = 35
     defaultConfig {
-        applicationId = when { prismaPreview -> "com.shamelessabyss.vesperwake.preview.prisma"
+        applicationId = when { qaTester -> "com.shamelessabyss.vesperwake.qa.omega"
+            prismaPreview -> "com.shamelessabyss.vesperwake.preview.prisma"
             genesisPreview -> "com.shamelessabyss.vesperwake.preview.genesis"; else -> "com.shamelessabyss.vesperwake" }
-        manifestPlaceholders["vesperAppLabel"] = when { prismaPreview -> "Vesperwake Prisma Preview"
+        manifestPlaceholders["vesperAppLabel"] = when { qaTester -> "Vesperwake v0.0.3 QA"
+            prismaPreview -> "Vesperwake Prisma Preview"
             genesisPreview -> "Vesperwake Genesis Preview"; else -> "Vesperwake" }
         manifestPlaceholders["vesperFieldExported"] = false
         minSdk = 26
@@ -63,7 +67,8 @@ android {
         }
         testInstrumentationRunner = if(enableWsi) "com.shamelessabyss.vesperwake.WsiSmoke" else "com.shamelessabyss.vesperwake.GenesisSmoke"
         versionCode = 3
-        versionName = when { prismaPreview -> "0.1.0-prisma-preview.dev"
+        versionName = when { qaTester -> qaVersionName
+            prismaPreview -> "0.1.0-prisma-preview.dev"
             genesisPreview -> "0.2.0-genesis-preview.dev"; else -> "0.0.3" }
     }
     buildTypes.getByName("debug") {

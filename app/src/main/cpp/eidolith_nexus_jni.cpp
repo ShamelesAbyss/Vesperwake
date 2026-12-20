@@ -256,6 +256,7 @@ Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeSetPaused(
     auto* host = reinterpret_cast<NexusHost*>(handle);
     if (!host || !host->runtime) return;
     eidolith_runtime_set_audio_paused_v2(host->runtime, paused ? 1 : 0);
+    host->vulkan.setPaused(paused);
     if (host->aaudio) {
         if (paused) AAudioStream_requestPause(host->aaudio);
         else AAudioStream_requestStart(host->aaudio);
@@ -314,7 +315,7 @@ Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeRenderVulkanFrame
     jint hero_row,
     jfloat daylight) {
     auto* host = reinterpret_cast<NexusHost*>(handle);
-    if (!host || !tiles || !host->vulkan.isActive()) return JNI_FALSE;
+    if (!host || !tiles) return JNI_FALSE;
     const jsize len = env->GetArrayLength(tiles);
     jbyte* ptr = env->GetByteArrayElements(tiles, nullptr);
     if (!ptr) return JNI_FALSE;
