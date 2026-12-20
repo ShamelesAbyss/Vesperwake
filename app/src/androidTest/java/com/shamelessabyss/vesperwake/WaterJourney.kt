@@ -455,8 +455,140 @@ internal class WaterJourney(
         shot("flight")
         until(10000,"back on stone"){frame().grounded && abs(frame().y-y)<.5}
     }
+    private fun homestead(route:String) {
+        fun waitTicks(n:Int){
+            val t=frame().tick
+            until(6000,"$n simulation ticks"){frame().tick>=t+n}
+        }
+        fun selectTab(s:String){
+            tap(prompt(s))
+            SystemClock.sleep(400)
+            log("opened $s "+labels())
+        }
+        fun photo(s:String){
+            SystemClock.sleep(275)
+            log("state $s "+labels())
+            shot(s)
+        }
+        fun hit(s:String){
+            tap(prompt(s))
+            SystemClock.sleep(390)
+        }
+        val shaft=args.getString("column")?.toInt()?:4
+        when(route){
+            "grove"->{
+                check(frame().stone+frame().earth+frame().moss+frame().lumen==0)
+                photo("start")
+                selectTab("Grove")
+                photo("kit")
+                use("Branch");use("Bark cord");use("Flake");use("Make axe")
+                waitTicks(18)
+                photo("axe")
+                var taps=0
+                while(taps<10 && labels().none{it.label=="Take logs"}){
+                    until(6500,"trunk or logs"){labels().any{it.label=="Take logs" || it.label=="Chop"}}
+                    if(labels().any{it.label=="Take logs"}) break
+                    tap(prompt("Chop"))
+                    waitTicks(14)
+                    taps++
+                    if(taps==1)photo("notch")
+                    if(taps==4)shot("fall")
+                }
+                prompt("Take logs")
+                photo("down")
+                use("Take logs")
+                photo("stump")
+                if(labels().any{it.label=="Plant"}){hit("Plant");photo("sapling")}
+                selectTab("Market")
+                photo("offer")
+                hit("Sell 100C")
+                photo("bronze")
+                prompt("Lamp 40C")
+            }
+            "shaft","brace"->{
+                selectTab("Grove")
+                photo("saved-stump")
+                check(labels().none{it.label=="Take logs"||it.label=="Branch"})
+                selectTab("Dig")
+                photo("bank")
+                walk(shaft,true)
+                photo("lip")
+                var cuts=0
+                while(cuts<12){
+                    until(7000,"bank settled"){frame().grounded && labels().any{it.label=="Footway"||it.label=="Dig down"}}
+                    if(labels().any{it.label=="Footway"})break
+                    val y=frame().y
+                    tap(prompt("Dig down"))
+                    until(6500,"land after excavation"){frame().grounded && frame().y>y+.65}
+                    cuts++
+                    if(cuts==2||cuts==4)photo("cut-$cuts")
+                }
+                photo("under")
+                if(labels().any{it.label=="Wall 1W"}){
+                    hit("Wall 1W")
+                    prompt("Lift wall")
+                    photo("lining")
+                    use("Lift wall")
+                    photo("exposed")
+                    hit("Wall 1W")
+                }
+                use("Footway")
+                prompt("Cut plug")
+                photo("plug")
+                if(route=="brace"){hit("Brace 1W");prompt("Unbrace");photo("beam")}
+                val before=frame().tick
+                tap(prompt("Cut plug"))
+                waitTicks(9)
+                shot("grains")
+                walk(shaft+1)
+                log("under sand after "+(frame().tick-before))
+                shot("risk")
+                if(route=="brace"){
+                    waitTicks(330)
+                    check(labels().none{it.label=="Respawn"})
+                    photo("safe")
+                }else{
+                    prompt("Respawn",22000)
+                    photo("death")
+                    tap(prompt("Respawn"))
+                    until(7000,"home after death"){abs(frame().x-.5)<.7 && frame().grounded}
+                    photo("home")
+                }
+            }
+            "recover"->{
+                selectTab("Market")
+                photo("marker")
+                walk(shaft-1,true)
+                prompt("Recover")
+                photo("pack")
+                hit("Recover")
+                check(labels().none{it.label=="Recover"})
+                photo("owned")
+                walk(0,true)
+                val old=frame().lumen
+                hit("Lamp 40C")
+                until(4500,"bought one lamp"){frame().lumen==old+1}
+                photo("receipt")
+            }
+            "returnhome"->{
+                selectTab("Market")
+                photo("ledger")
+                check(frame().lumen>0)
+                selectTab("Grove")
+                photo("return")
+                selectTab("Dig")
+                walk(shaft-1,true)
+                photo("collapse")
+            }
+        }
+    }
     fun run() {
         val legs=linkedMapOf<String,()->Unit>(
+            "grove" to { homestead("grove") },
+            "shaft" to { homestead("shaft") },
+            "brace" to { homestead("brace") },
+            "recover" to { homestead("recover") },
+            "returnhome" to { homestead("returnhome") },
             "depth" to { depthRun(false) },
             "tongue" to { depthRun(true) },
             "cut" to { walk(0); shot("reed"); use("Cut wick") },
@@ -530,7 +662,7 @@ internal class WaterJourney(
         }
         try {
             until(10000,"first rendered player") { pose.get()!=null }
-            val continental=from in listOf("depth","tongue","trail","return")
+            val continental=from in listOf("grove","shaft","brace","recover","returnhome","depth","tongue","trail","return")
             val actual=frame()
             val expected=args.getString("seed")?.toLong()
             if(continental){

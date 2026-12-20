@@ -235,6 +235,17 @@ impl VesperWorld {
         }
         Some(habitat as u8 + 1)
     }
+    // TRL1 owns the opening, both shoulders, the valve socket and the
+    // vertical bore to its ledge. Reserve against the immutable site, even
+    // after demolition. Existing persistent records are never discarded.
+    fn ruin_reserved(&self, (x, y): Root) -> bool {
+        self.ruins().is_some_and(|plan| {
+            plan.0.iter().flatten().any(|site| {
+                let bottom = site.y.max(site.seat);
+                x.abs_diff(site.x) <= 1 && (site.y.min(site.seat) - 2..=bottom + 2).contains(&y)
+            })
+        })
+    }
     fn proposed_stem(&self, x: i32, foot: i32) -> Option<(Root, Stem)> {
         if !self.root_owner(x) {
             return None;
@@ -263,7 +274,8 @@ impl VesperWorld {
         {
             return None;
         }
-        if !wood_ground(self.natural(x, y))
+        if self.ruin_reserved(p)
+            || !wood_ground(self.natural(x, y))
             || !self.bare(p, 4)
             || self
                 .roots
@@ -369,7 +381,8 @@ impl VesperWorld {
             if g.stems.len() >= CAP && !g.stems.contains_key(&destination) {
                 continue;
             }
-            if !self.bare(root, if plant { 4 } else { 3 })
+            if self.ruin_reserved(root)
+                || !self.bare(root, if plant { 4 } else { 3 })
                 || self.grove_species(root).is_none()
                 || self.x + 0.28 > (x + d) as f64 && self.x - 0.28 < (x + d + 1) as f64
                 || (d.abs() > 1 && self.tile(x + d.signum(), y - 1) != 0)
@@ -616,6 +629,7 @@ impl VesperWorld {
                 STAIR if self.tile(p.0, p.1) != TILE_MOSS => Some((p, t)),
                 STUMP | SAPLING
                     if now >= t.due
+                        && !self.ruin_reserved(p)
                         && self.bare(p, 4)
                         && !(self.x + 0.28 > p.0 as f64
                             && self.x - 0.28 < (p.0 + 1) as f64
@@ -876,5 +890,25 @@ mod tests {
             assert_eq!(flake, 512);
             assert_eq!(reachable + marked, 512);
         }
+    }
+
+    #[test]
+    fn ruin_shoulders_and_bores_stay_clear() {
+        let mut sites = 0;
+        for seed in [-208, -128, -96, 8, 1] {
+            let w = begin(seed);
+            for site in w.ruins().unwrap().0.iter().flatten() {
+                sites += 1;
+                for x in site.x - 1..=site.x + 1 {
+                    for y in [site.y, site.seat] {
+                        assert!(w.ruin_reserved((x, y)));
+                        if let Some(((rx, ry), _)) = w.proposed_stem(x, y) {
+                            assert!(!w.ruin_reserved((rx, ry)));
+                        }
+                    }
+                }
+            }
+        }
+        assert!(sites > 0);
     }
 }

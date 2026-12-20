@@ -173,7 +173,10 @@ for d,i in sprite('SKIPPER',30,22,4,8):
     d.ellipse((14,8-lift,26,17-lift),ink(0x73d495))
     d.line((12,16,23,16-lift),ink(0xeed98a),2)
     d.rectangle((21,10-lift,23,13-lift),ink(0x161632))
-    d.point((22,10-lift),ink(0xfff1b3))
+    if i==3:
+        d.line((21,10,23,12),ink(0x73d495),4)
+        d.line((20,12,24,12),ink(0x161632))
+    else:d.point((22,10-lift),ink(0xfff1b3))
     d.line((16,11-lift,11,6-lift),ink(0xa3d678),2)
     d.polygon([(13,7-lift),(5,7),(3,3),(10,3)],ink(0xb7d66e))
     d.line((5,4,10,5),ink(0xf5d66b))
