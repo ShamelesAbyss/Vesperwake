@@ -1,10 +1,16 @@
 //! EIDOLITH Engine — From mathematics, worlds emerge.
 #![forbid(unsafe_code)]
 
-pub mod frame;
-
-pub mod chunk;
-pub mod visibility;
-pub mod render_cache;
-pub mod genesis;
+pub mod aegis;
 pub mod cataclysm;
+pub mod chunk;
+pub mod frame;
+pub mod genesis;
+pub mod kinetic;
+pub mod render_cache;
+pub mod resonance;
+pub mod runtime;
+pub mod sentinel;
+pub mod strata;
+pub mod velocity;
+pub mod visibility;

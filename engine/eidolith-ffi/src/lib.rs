@@ -1,6 +1,9 @@
 //! Versioned C ABI for the renderer frame, not world or save state.
 #![deny(unsafe_op_in_unsafe_fn)]
 
+pub mod engine_v2;
+pub mod runtime_v2;
+
 use eidolith::frame::{Frame, FrameBuilder, FrameError, Material, MAX_CELLS, PACKET_HEADER_LEN};
 use std::cell::RefCell;
 use std::panic::{catch_unwind, AssertUnwindSafe};

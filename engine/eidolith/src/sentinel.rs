@@ -1,0 +1,389 @@
+//! SENTINEL — Zero-allocation diagnostics, frame-pacing telemetry, and benchmark reporting.
+//!
+//! Every report carries an explicit [`WorkloadKind`] label so host CPU measurements are
+//! never conflated with standalone interop or physical Pixel 10 Pro Fold gameplay runs.
+
+use crate::velocity::{ThermalState, TARGET_BUDGET_120HZ_US, TARGET_PERIOD_120HZ_US};
+use std::fmt::Write as _;
+
+/// Default ring-buffer depth (~17 seconds at 120 FPS, fixed memory).
+pub const DEFAULT_RING_CAPACITY: usize = 2048;
+
+/// Explicit workload provenance required on every SENTINEL report.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WorkloadKind {
+    HostCpuBenchmark,
+    StandaloneInterop,
+    PlayableEngineValidation,
+}
+
+impl WorkloadKind {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::HostCpuBenchmark => "host_cpu_benchmark",
+            Self::StandaloneInterop => "standalone_interop",
+            Self::PlayableEngineValidation => "playable_engine_validation",
+        }
+    }
+}
+
+/// Per-frame timing sample recorded in the SENTINEL ring buffer.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct FrameSample {
+    /// Total frame wall duration (microseconds).
+    pub total_us: u64,
+    /// CPU simulation + preparation duration (microseconds).
+    pub cpu_us: u64,
+    /// Optional GPU duration (microseconds); `None` when hardware timestamps are unavailable.
+    pub gpu_us: Option<u64>,
+    /// Optional AEGIS async integrity overhead (nanoseconds).
+    pub aegis_ns: Option<u64>,
+    /// Active arena high-water mark (bytes).
+    pub arena_high_water_bytes: usize,
+    /// Resident chunk count at frame end.
+    pub resident_chunks: u32,
+}
+
+/// Aggregated statistical summary computed from the SENTINEL ring buffer.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SentinelSummary {
+    pub workload: WorkloadKind,
+    pub total_frames: u64,
+    pub window_frames: usize,
+    pub min_us: u64,
+    pub max_us: u64,
+    pub mean_us: f64,
+    pub p50_us: u64,
+    pub p95_us: u64,
+    pub p99_us: u64,
+    pub p99_9_us: u64,
+    pub sustained_fps: f64,
+    pub missed_120hz_deadlines: u64,
+    pub missed_budget_5_5ms: u64,
+    pub cpu_mean_us: f64,
+    pub gpu_mean_us: Option<f64>,
+    pub aegis_mean_ns: Option<f64>,
+    pub peak_arena_bytes: usize,
+    pub peak_resident_chunks: u32,
+    pub thermal_transitions: u32,
+    pub fold_transitions: u32,
+    pub max_thermal_state: ThermalState,
+}
+
+/// Zero-allocation ring-buffer frame-time recorder.
+///
+/// Pre-allocates both the sample ring and scratch sort buffer once at construction.
+/// Calling [`Self::record`] or [`Self::summarize`] performs zero heap allocations.
+#[derive(Debug)]
+pub struct SentinelTelemetry {
+    workload: WorkloadKind,
+    ring: Vec<FrameSample>,
+    sort_scratch: Vec<u64>,
+    write_idx: usize,
+    filled: usize,
+    total_frames: u64,
+    missed_120hz_deadlines: u64,
+    missed_budget_5_5ms: u64,
+    peak_arena_bytes: usize,
+    peak_resident_chunks: u32,
+    thermal_transitions: u32,
+    fold_transitions: u32,
+    last_thermal_state: ThermalState,
+    max_thermal_state: ThermalState,
+}
+
+impl SentinelTelemetry {
+    pub fn new(workload: WorkloadKind, ring_capacity: usize) -> Self {
+        let cap = ring_capacity.max(1);
+        Self {
+            workload,
+            ring: vec![FrameSample::default(); cap],
+            sort_scratch: vec![0u64; cap],
+            write_idx: 0,
+            filled: 0,
+            total_frames: 0,
+            missed_120hz_deadlines: 0,
+            missed_budget_5_5ms: 0,
+            peak_arena_bytes: 0,
+            peak_resident_chunks: 0,
+            thermal_transitions: 0,
+            fold_transitions: 0,
+            last_thermal_state: ThermalState::Nominal,
+            max_thermal_state: ThermalState::Nominal,
+        }
+    }
+
+    pub fn with_default_capacity(workload: WorkloadKind) -> Self {
+        Self::new(workload, DEFAULT_RING_CAPACITY)
+    }
+
+    pub fn workload(&self) -> WorkloadKind {
+        self.workload
+    }
+
+    pub fn total_frames(&self) -> u64 {
+        self.total_frames
+    }
+
+    pub fn window_len(&self) -> usize {
+        self.filled
+    }
+
+    /// Record a frame sample in O(1) with zero allocation.
+    pub fn record(&mut self, sample: FrameSample) {
+        self.ring[self.write_idx] = sample;
+        self.write_idx = (self.write_idx + 1) % self.ring.len();
+        if self.filled < self.ring.len() {
+            self.filled += 1;
+        }
+        self.total_frames = self.total_frames.saturating_add(1);
+        if sample.total_us > TARGET_PERIOD_120HZ_US {
+            self.missed_120hz_deadlines = self.missed_120hz_deadlines.saturating_add(1);
+        }
+        if sample.total_us > TARGET_BUDGET_120HZ_US {
+            self.missed_budget_5_5ms = self.missed_budget_5_5ms.saturating_add(1);
+        }
+        if sample.arena_high_water_bytes > self.peak_arena_bytes {
+            self.peak_arena_bytes = sample.arena_high_water_bytes;
+        }
+        if sample.resident_chunks > self.peak_resident_chunks {
+            self.peak_resident_chunks = sample.resident_chunks;
+        }
+    }
+
+    /// Record a thermal state observation and count transitions.
+    pub fn record_thermal(&mut self, state: ThermalState) {
+        if state != self.last_thermal_state {
+            self.last_thermal_state = state;
+            self.thermal_transitions = self.thermal_transitions.saturating_add(1);
+        }
+        if state > self.max_thermal_state {
+            self.max_thermal_state = state;
+        }
+    }
+
+    /// Record a foldable posture / hinge transition.
+    pub fn record_fold_transition(&mut self) {
+        self.fold_transitions = self.fold_transitions.saturating_add(1);
+    }
+
+    /// Reset all counters and ring contents while keeping pre-allocated capacity.
+    pub fn reset(&mut self) {
+        self.write_idx = 0;
+        self.filled = 0;
+        self.total_frames = 0;
+        self.missed_120hz_deadlines = 0;
+        self.missed_budget_5_5ms = 0;
+        self.peak_arena_bytes = 0;
+        self.peak_resident_chunks = 0;
+        self.thermal_transitions = 0;
+        self.fold_transitions = 0;
+        self.last_thermal_state = ThermalState::Nominal;
+        self.max_thermal_state = ThermalState::Nominal;
+    }
+
+    /// Compute summary percentiles using the pre-allocated scratch buffer.
+    pub fn summarize(&mut self) -> SentinelSummary {
+        if self.filled == 0 {
+            return SentinelSummary {
+                workload: self.workload,
+                total_frames: 0,
+                window_frames: 0,
+                min_us: 0,
+                max_us: 0,
+                mean_us: 0.0,
+                p50_us: 0,
+                p95_us: 0,
+                p99_us: 0,
+                p99_9_us: 0,
+                sustained_fps: 0.0,
+                missed_120hz_deadlines: 0,
+                missed_budget_5_5ms: 0,
+                cpu_mean_us: 0.0,
+                gpu_mean_us: None,
+                aegis_mean_ns: None,
+                peak_arena_bytes: self.peak_arena_bytes,
+                peak_resident_chunks: self.peak_resident_chunks,
+                thermal_transitions: self.thermal_transitions,
+                fold_transitions: self.fold_transitions,
+                max_thermal_state: self.max_thermal_state,
+            };
+        }
+
+        let n = self.filled;
+        let mut total_sum = 0u128;
+        let mut cpu_sum = 0u128;
+        let mut gpu_sum = 0u128;
+        let mut gpu_count = 0u64;
+        let mut aegis_sum = 0u128;
+        let mut aegis_count = 0u64;
+
+        for (i, sample) in self.ring[..n].iter().enumerate() {
+            self.sort_scratch[i] = sample.total_us;
+            total_sum += u128::from(sample.total_us);
+            cpu_sum += u128::from(sample.cpu_us);
+            if let Some(g) = sample.gpu_us {
+                gpu_sum += u128::from(g);
+                gpu_count += 1;
+            }
+            if let Some(a) = sample.aegis_ns {
+                aegis_sum += u128::from(a);
+                aegis_count += 1;
+            }
+        }
+
+        let sorted = &mut self.sort_scratch[..n];
+        sorted.sort_unstable();
+
+        let mean_us = (total_sum as f64) / (n as f64);
+        let sustained_fps = if mean_us > 0.0 {
+            1_000_000.0 / mean_us
+        } else {
+            0.0
+        };
+
+        SentinelSummary {
+            workload: self.workload,
+            total_frames: self.total_frames,
+            window_frames: n,
+            min_us: sorted[0],
+            max_us: sorted[n - 1],
+            mean_us,
+            p50_us: percentile(sorted, 50.0),
+            p95_us: percentile(sorted, 95.0),
+            p99_us: percentile(sorted, 99.0),
+            p99_9_us: percentile(sorted, 99.9),
+            sustained_fps,
+            missed_120hz_deadlines: self.missed_120hz_deadlines,
+            missed_budget_5_5ms: self.missed_budget_5_5ms,
+            cpu_mean_us: (cpu_sum as f64) / (n as f64),
+            gpu_mean_us: if gpu_count > 0 {
+                Some((gpu_sum as f64) / (gpu_count as f64))
+            } else {
+                None
+            },
+            aegis_mean_ns: if aegis_count > 0 {
+                Some((aegis_sum as f64) / (aegis_count as f64))
+            } else {
+                None
+            },
+            peak_arena_bytes: self.peak_arena_bytes,
+            peak_resident_chunks: self.peak_resident_chunks,
+            thermal_transitions: self.thermal_transitions,
+            fold_transitions: self.fold_transitions,
+            max_thermal_state: self.max_thermal_state,
+        }
+    }
+
+    /// Render a deterministic JSON report without external serialization dependencies.
+    /// Unavailable hardware fields are emitted explicitly as `"unmeasured"`.
+    pub fn export_json(&mut self) -> String {
+        let s = self.summarize();
+        let mut out = String::with_capacity(512);
+        let gpu_field = match s.gpu_mean_us {
+            Some(v) => format!("{v:.2}"),
+            None => "\"unmeasured\"".to_string(),
+        };
+        let aegis_field = match s.aegis_mean_ns {
+            Some(v) => format!("{v:.2}"),
+            None => "\"unmeasured\"".to_string(),
+        };
+        let _ = write!(
+            out,
+            "{{\"schema\":\"eidolith.sentinel.v1\",\
+\"workload\":\"{}\",\
+\"total_frames\":{},\
+\"window_frames\":{},\
+\"min_us\":{},\
+\"max_us\":{},\
+\"mean_us\":{:.2},\
+\"p50_us\":{},\
+\"p95_us\":{},\
+\"p99_us\":{},\
+\"p99_9_us\":{},\
+\"sustained_fps\":{:.2},\
+\"missed_120hz_deadlines\":{},\
+\"missed_budget_5_5ms\":{},\
+\"cpu_mean_us\":{:.2},\
+\"gpu_mean_us\":{},\
+\"aegis_mean_ns\":{},\
+\"peak_arena_bytes\":{},\
+\"peak_resident_chunks\":{},\
+\"thermal_transitions\":{},\
+\"fold_transitions\":{},\
+\"max_thermal_state\":{}}}",
+            s.workload.as_str(),
+            s.total_frames,
+            s.window_frames,
+            s.min_us,
+            s.max_us,
+            s.mean_us,
+            s.p50_us,
+            s.p95_us,
+            s.p99_us,
+            s.p99_9_us,
+            s.sustained_fps,
+            s.missed_120hz_deadlines,
+            s.missed_budget_5_5ms,
+            s.cpu_mean_us,
+            gpu_field,
+            aegis_field,
+            s.peak_arena_bytes,
+            s.peak_resident_chunks,
+            s.thermal_transitions,
+            s.fold_transitions,
+            s.max_thermal_state as u8,
+        );
+        out
+    }
+
+    /// Render a human-readable diagnostic summary.
+    pub fn export_text(&mut self) -> String {
+        let s = self.summarize();
+        let gpu = match s.gpu_mean_us {
+            Some(v) => format!("{v:.2} us"),
+            None => "unmeasured".to_string(),
+        };
+        let aegis = match s.aegis_mean_ns {
+            Some(v) => format!("{v:.2} ns"),
+            None => "unmeasured".to_string(),
+        };
+        format!(
+            "SENTINEL Report [workload={}]\n\
+frames={} (window={})\n\
+frame_us: min={} p50={} p95={} p99={} p99.9={} max={} mean={:.2}\n\
+sustained_fps={:.2} missed_120hz={} missed_5.5ms={}\n\
+cpu_mean={:.2} us gpu_mean={} aegis_mean={}\n\
+peak_arena={} B peak_chunks={} thermal_transitions={} fold_transitions={} max_thermal={:?}",
+            s.workload.as_str(),
+            s.total_frames,
+            s.window_frames,
+            s.min_us,
+            s.p50_us,
+            s.p95_us,
+            s.p99_us,
+            s.p99_9_us,
+            s.max_us,
+            s.mean_us,
+            s.sustained_fps,
+            s.missed_120hz_deadlines,
+            s.missed_budget_5_5ms,
+            s.cpu_mean_us,
+            gpu,
+            aegis,
+            s.peak_arena_bytes,
+            s.peak_resident_chunks,
+            s.thermal_transitions,
+            s.fold_transitions,
+            s.max_thermal_state,
+        )
+    }
+}
+
+fn percentile(sorted: &[u64], pct: f64) -> u64 {
+    if sorted.is_empty() {
+        return 0;
+    }
+    let idx = ((pct / 100.0) * ((sorted.len() - 1) as f64)).ceil() as usize;
+    sorted[idx.min(sorted.len() - 1)]
+}
