@@ -13,7 +13,7 @@ internal object ContinentalSlotSave {
     private const val FORMAT = 1
     private const val TERRAIN_PROFILE_MIN = 1
     private const val TERRAIN_PROFILE_MAX = 2
-    const val MAX_BYTES = HEADER + Sandbox.MAX_SAVE_LENGTH + FOOTER + 50 + 40 + 262144
+    const val MAX_BYTES = HEADER + Sandbox.MAX_SAVE_LENGTH + FOOTER + 50 + 40 + 262144 + 512
 
     fun matches(bytes: ByteArray): Boolean = bytes.size >= 4 && ByteBuffer.wrap(bytes).int == MAGIC
 
@@ -25,7 +25,7 @@ internal object ContinentalSlotSave {
         val b = ByteBuffer.wrap(bytes)
         require(b.int == MAGIC)
         val version = b.short.toInt()
-        require(version in FORMAT..3 && b.short.toInt() in TERRAIN_PROFILE_MIN..TERRAIN_PROFILE_MAX)
+        require(version in FORMAT..4 && b.short.toInt() in TERRAIN_PROFILE_MIN..TERRAIN_PROFILE_MAX)
         var idSet = false
         repeat(16) { if (b.get() != 0.toByte()) idSet = true }
         require(idSet)
@@ -35,11 +35,21 @@ internal object ContinentalSlotSave {
         require(inner in 74..Sandbox.MAX_SAVE_LENGTH && inner<=bytes.size-HEADER-FOOTER)
         val tail=bytes.size-FOOTER
         var page=HEADER+inner
-        if(version==2 || version==3 && page+4<=tail && b.getInt(page)==0x574c4431){
+        if(version==2 || version>=3 && page+4<=tail && b.getInt(page)==0x574c4431){
             require(page+50<=tail && b.getInt(page)==0x574c4431)
             page+=50
         }
-        if(version==3){
+        if(version==4){
+            require(b.getShort(6).toInt()==2 && page+48<=tail && b.getInt(page)==0x4c455431)
+            val size=b.getInt(page+4)
+            require(size in 138..512 && size<=tail-page)
+            require((0..15).all{bytes[page+8+it]==bytes[8+it]})
+            require(b.getInt(page+44)==0x52565231 && b.getShort(page+48).toInt()==1)
+            val riverCrc=java.util.zip.CRC32().apply{update(bytes,page+44,size-48)}
+            require(riverCrc.value.toInt()==b.getInt(page+size-4))
+            page+=size
+        }
+        if(version>=3){
             require(page+40<=tail && b.getInt(page)==0x52525431)
             require((0..15).all{bytes[page+4+it]==bytes[8+it]})
             require(b.getInt(page+20) in 0..999)

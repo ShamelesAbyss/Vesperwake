@@ -41,7 +41,7 @@ pub fn cell_meta(plan: &WorldPlan, x: i32, y: i32) -> DeepCellMeta {
         UndergroundBiomeId::None => DeepCellMeta::default(),
         UndergroundBiomeId::FloodedClayChambers => {
             let h = hash_u32(plan.key.seed, x.div_euclid(4), y.div_euclid(3), 0x434c_4159);
-            let vein = h % 7 == 0 && (hash_u32(plan.key.seed, x, y, 0x434c_415A) % 3 == 0);
+            let vein = h % 7 == 0 && (hash_u32(plan.key.seed, x, y, 0x434c_415a) % 3 == 0);
             DeepCellMeta {
                 biome,
                 material: if vein {
@@ -257,7 +257,7 @@ pub fn sample_cell(base: TerrainProfile, plan: &WorldPlan, x: i32, y: i32) -> Op
             let gy = y.rem_euclid(14) - 7;
             let pillar = gx.abs() >= 6;
             let arch = gx * gx * 2 + gy * gy < 46;
-            let sand_cap = !pillar && gy <= -4 && gy >= -6;
+            let sand_cap = !pillar && (-6..=-4).contains(&gy);
             let open = (hash_u32(seed, x.div_euclid(16), y.div_euclid(14), 0x5553_4731) % 4) != 0;
             if open && arch && !pillar {
                 cell.layer = Layer::HollowDeeps;

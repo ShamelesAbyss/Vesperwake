@@ -13,6 +13,7 @@ pub mod materials;
 pub mod render_cache;
 pub mod resonance;
 pub mod river_memory;
+pub mod leat;
 pub mod runtime;
 pub mod sentinel;
 pub mod strata;

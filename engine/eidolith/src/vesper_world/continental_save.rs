@@ -12,7 +12,8 @@ const MAGIC: &[u8; 4] = b"VPC1";
 const ENVELOPE_VERSION: u16 = 1;
 const HEADER: usize = 38;
 const TAIL: usize = 4;
-pub const MAX_NATIVE_SAVE_LENGTH: usize = MAX_SAVE_LENGTH + HEADER + TAIL + 50 + 40 + 262144;
+pub const MAX_NATIVE_SAVE_LENGTH: usize =
+    MAX_SAVE_LENGTH + HEADER + TAIL + 50 + 40 + 262144 + crate::leat::MAX_LEAT;
 
 pub(super) fn matches(bytes: &[u8]) -> bool {
     bytes.starts_with(MAGIC)
@@ -20,7 +21,7 @@ pub(super) fn matches(bytes: &[u8]) -> bool {
 
 pub(super) fn wrap(
     key: WorldKey,
-    terrain_version:u16,
+    terrain_version: u16,
     body: &[u8],
     wild: &crate::wild::Wild,
     roots: &crate::roots::Roots,
@@ -28,7 +29,9 @@ pub(super) fn wrap(
     let mut out = Vec::with_capacity(HEADER + body.len() + TAIL);
     out.extend_from_slice(MAGIC);
     out.extend_from_slice(
-        &(if roots.active {
+        &(if roots.leat.is_some() {
+            4u16
+        } else if roots.active {
             3u16
         } else if wild.history.is_some() {
             2u16
@@ -45,6 +48,9 @@ pub(super) fn wrap(
     out.extend_from_slice(&(body.len() as u32).to_be_bytes());
     out.extend_from_slice(body);
     wild.append(&mut out);
+    if let Some(leat) = &roots.leat {
+        leat.append(&mut out, key.id);
+    }
     roots.append(&mut out, key.id);
     out.extend_from_slice(&crc32_ieee(&out).to_be_bytes());
     out
@@ -62,8 +68,11 @@ pub(super) fn unwrap(
     }
     let terrain_version = u16::from_be_bytes(bytes[6..8].try_into().unwrap());
     if !matches(bytes)
-        || !(1..=3).contains(&u16::from_be_bytes(bytes[4..6].try_into().unwrap()))
-        || !matches!(terrain_version, TERRAIN_PROFILE_VERSION | TERRAIN_PROFILE_VERSION_DEEP_COUNTRY)
+        || !(1..=4).contains(&u16::from_be_bytes(bytes[4..6].try_into().unwrap()))
+        || !matches!(
+            terrain_version,
+            TERRAIN_PROFILE_VERSION | TERRAIN_PROFILE_VERSION_DEEP_COUNTRY
+        )
         || bytes[33] != 0
     {
         return Err("unsupported Continental envelope or terrain revision");
@@ -97,14 +106,36 @@ pub(super) fn unwrap(
     let n = match bytes[5] {
         1 if extra.is_empty() => 0,
         2 if extra.len() == 50 => 50,
-        3 if extra.starts_with(b"WLD1") && extra.len() >= 90 => 50,
+        3 | 4 if extra.starts_with(b"WLD1") && extra.len() >= 90 => 50,
+        4 if extra.starts_with(b"LET1") => 0,
         3 if extra.starts_with(b"RRT1") => 0,
         _ => return Err("wrong VPC1 page directory"),
     };
-    let roots = if bytes[5] == 3 {
-        crate::roots::Roots::read(&extra[n..], id)?
+    let mut pages = &extra[n..];
+    let mut channel = None;
+    if bytes[5] == 4 {
+        if terrain_version != 2 || pages.len() < 8 || &pages[..4] != b"LET1" {
+            return Err("missing waterworks");
+        }
+        let length = u32::from_be_bytes(pages[4..8].try_into().unwrap()) as usize;
+        channel = Some(crate::leat::Leat::read(
+            pages.get(..length).ok_or("truncated span")?,
+            id,
+        )?);
+        pages = &pages[length..];
+    }
+    let roots = if bytes[5] >= 3 {
+        let mut roots = crate::roots::Roots::read(pages, id)?;
+        roots.leat = channel;
+        roots
     } else {
         Default::default()
     };
-    Ok((key, terrain_version,body, crate::wild::Wild::read(key, &extra[..n])?, roots))
+    Ok((
+        key,
+        terrain_version,
+        body,
+        crate::wild::Wild::read(key, &extra[..n])?,
+        roots,
+    ))
 }

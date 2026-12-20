@@ -68,7 +68,7 @@ fn case_a_b_c_classic_vspr_v1_through_v5() {
 #[test]
 fn case_d_and_e_continental_vpc1_wraps_v3_and_v5_roundtrip() {
     // 38B VPC1 header + 4B outer CRC + 50B optional WLD1 tail (Astra #178).
-    assert_eq!(MAX_NATIVE_SAVE_LENGTH, MAX_SAVE_LENGTH + 38 + 4 + 50 + 40 + 262144);
+    assert_eq!(MAX_NATIVE_SAVE_LENGTH, MAX_SAVE_LENGTH + 38 + 4 + 50 + 40 + 262144 + 512);
     let key = test_key(0xA5, 82, Size::Medium);
 
     // Case D: clean Continental VPC1 wrapping inner v3.

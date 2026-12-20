@@ -225,7 +225,7 @@ impl ContinentalTerrain {
         Some(self.terrain.column(x)?.surface_y - self.y_offset)
     }
 
-    fn editable(&self, x: i32, y: i32) -> bool {
+    pub(crate) fn editable(&self, x: i32, y: i32) -> bool {
         (-self.width / 2..self.width / 2).contains(&x)
             && (-self.y_offset..self.height - 2 - self.y_offset).contains(&y)
     }
@@ -356,7 +356,7 @@ impl VesperWorld {
         session_id: u64,
     ) -> Option<Self> {
         let mut world = Self::new_continental_versioned(key, terrain_version, session_id)?;
-        if let Some(ref plan) = world.continental.as_ref().and_then(|c| c.plan.as_ref()) {
+        if let Some(plan) = world.continental.as_ref().and_then(|c| c.plan.as_ref()) {
             world.x = f64::from(plan.spawn_x) + 0.5;
             world.y = f64::from(plan.spawn_y - plan.y_offset) - 1.0;
             if !world.blocked(world.x, world.y) {
@@ -401,7 +401,7 @@ impl VesperWorld {
     /// True once the Reed Regent is claimed or the aqueduct/mill is restored, opening
     /// the sealed `SluiceChamber` shortcut directly into Flooded Clay Chambers.
     pub fn aqueduct_sluice_open(&self) -> bool {
-        self.road.regent_claimed() || self.road.aqueduct_restored()
+        self.road.regent_claimed() || self.road.aqueduct_restored() || self.roots.leat.as_ref().is_some_and(|l|l.water.aqueduct_restored)
     }
 
     pub fn continental_key(&self) -> Option<WorldKey> {
@@ -465,7 +465,7 @@ impl VesperWorld {
     }
 
     #[inline]
-    fn editable(&self, x: i32, y: i32) -> bool {
+    pub(crate) fn editable(&self, x: i32, y: i32) -> bool {
         if let Some(ref terrain) = self.continental {
             return terrain.editable(x, y);
         }
@@ -526,6 +526,11 @@ impl VesperWorld {
                 Matter::Bedrock | Matter::Lava => TILE_BEDROCK,
                 Matter::Soil if terrain.surface(x) == Some(y) => TILE_MOSS,
                 Matter::Soil | Matter::Sand => TILE_EARTH,
+                // A Lumen fleck must not consume either of the two guaranteed
+                // starter knife charges. Keep legacy profiles and edits intact.
+                Matter::Stone if terrain.plan.as_ref().is_some_and(|p|
+                    p.reservation(ReservationKind::EarlyDiscovery).is_some_and(|ed|
+                      ed.anchor_x==x && (p.spawn_y..=p.spawn_y+1).contains(&(y+terrain.y_offset)))) => TILE_STONE,
                 Matter::Stone if {
                     let threshold = if cell.habitat == Habitat::CrystalVault { 12 } else { 3 };
                     self.hash(x, y, 41) % 57 < threshold
@@ -573,6 +578,11 @@ impl VesperWorld {
                 CanonicalMaterial::Stone
             };
         }
+        self.virgin_mineral(x,y)
+    }
+
+    pub(crate) fn virgin_mineral(&self,x:i32,y:i32)->crate::materials::CanonicalMaterial {
+        use crate::materials::CanonicalMaterial;
         if let Some(ref terrain) = self.continental {
             let Some(cell) = terrain.cell(x, y) else {
                 return CanonicalMaterial::Bedrock;
@@ -911,7 +921,7 @@ impl VesperWorld {
         }
         self.terrain_epoch += 1;
         self.disturb(x,y);
-        if self.roots.active { self.drift_changed(x,y); }
+        if self.roots.active || self.terrain_version()==2 { self.drift_changed(x,y); }
         true
     }
 
@@ -1408,6 +1418,7 @@ impl VesperWorld {
             let mut world = Self::decode_vspr(body, session_id, Some((key, terrain_version)))?;
             world.wild = wild;
             world.roots=roots;
+            if !world.valid_leat(){return Err("inconsistent waterworks");}
             if !world.roots.active { world.hearth_anchor(); }
             if !world.hearth_valid() {return Err("invalid home or recovery");}
             Ok(world)

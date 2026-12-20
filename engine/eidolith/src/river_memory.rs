@@ -222,12 +222,12 @@ impl RiverChannel {
     /// Exact mass conservation check: LHS == RHS always.
     #[inline]
     pub fn conservation_holds(&self) -> bool {
-        let lhs = u64::from(self.stored_volume)
-            + u64::from(self.buffered_volume)
-            + u64::from(self.boundary_handoff_pending)
-            + self.total_drained
-            + self.total_evaporated;
-        let rhs = self.initial_volume + self.total_sourced;
+        let lhs = u128::from(self.stored_volume)
+            + u128::from(self.buffered_volume)
+            + u128::from(self.boundary_handoff_pending)
+            + u128::from(self.total_drained)
+            + u128::from(self.total_evaporated);
+        let rhs = u128::from(self.initial_volume) + u128::from(self.total_sourced);
         lhs == rhs
     }
 
@@ -236,7 +236,12 @@ impl RiverChannel {
     /// - A full stagnant pool (`!drain_open` or plugged) NEVER powers the wheel (`wheel_rpm == 0`).
     /// - Sand plugs halt flow immediately and restarting resumes cleanly when cleared.
     /// - No infinite resource minting from threshold oscillation.
-    pub fn step(&mut self) -> RiverStepReport {
+    pub fn step(&mut self) -> RiverStepReport {self.advance(false)}
+
+    // The production span has a distinct outlet. Transfer exactly once, then
+    // let the wheel and the beds respond to arrival on the following beat.
+    pub(crate) fn step_conduit(&mut self)->RiverStepReport{self.advance(true)}
+    fn advance(&mut self,span:bool)->RiverStepReport {
         self.tick = self.tick.saturating_add(1);
         self.prev_flow_rate = self.active_flow_rate;
         let prev_level = self.waterline_level();
@@ -270,7 +275,13 @@ impl RiverChannel {
         self.buffered_volume += transferred;
 
         // 3. Downstream drain releases buffered water when flowing.
-        let drained = if self.drain_open && self.sand_plugs.is_empty() {
+        let drained = if span {
+            let arrived = if self.drain_open && self.sand_plugs.is_empty() {
+                self.commit_boundary_handoff(self.drain_rate)
+            } else {0};
+            self.begin_boundary_handoff(transferred);
+            arrived
+        } else if self.drain_open && self.sand_plugs.is_empty() {
             let d = self.buffered_volume.min(self.drain_rate);
             self.buffered_volume -= d;
             self.total_drained += u64::from(d);
@@ -279,17 +290,18 @@ impl RiverChannel {
             0
         };
 
-        self.active_flow_rate = transferred;
+        let delivered=if span{drained}else{transferred};
+        self.active_flow_rate = delivered;
         // Stagnant full pool produces ZERO RPM.
-        self.wheel_rpm = if transferred > 0 {
-            ((transferred * 60) / self.drain_rate.max(1)).clamp(6, 90) as u16
+        self.wheel_rpm = if delivered > 0 {
+            ((delivered * 60) / self.drain_rate.max(1)).clamp(6, 90) as u16
         } else {
             0
         };
 
         // 4. Lantern Marl hydration advances ONLY under sustained regulated flow + Marsh Seal.
         let mut marl_matured = false;
-        if self.regent_claimed && self.aqueduct_restored && transferred >= 20 {
+        if self.regent_claimed && self.aqueduct_restored && delivered >= 20 {
             self.marl_hydration_ticks = self.marl_hydration_ticks.saturating_add(1);
             let expected = (self.marl_hydration_ticks / MARL_HYDRATION_THRESHOLD)
                 .min(MARL_MAX_CAPACITY);
@@ -299,7 +311,7 @@ impl RiverChannel {
             }
         }
 
-        let breakthrough = self.prev_flow_rate == 0 && transferred > 0;
+        let breakthrough = self.prev_flow_rate == 0 && delivered > 0;
         self.last_waterline_level = prev_level;
         RiverStepReport {
             transferred,
@@ -556,6 +568,17 @@ impl RiverChannel {
         if cur != body.len() {
             return Err("river state trailing bytes");
         }
+        let defaults=Self::new(family);
+        if flags & 128 != 0 || ch.initial_volume!=defaults.initial_volume
+           || ch.total_sourced>i64::MAX as u64 || ch.tick>i64::MAX as u64
+           || ch.dormant_nodules>2 || ch.marl_available>MARL_MAX_CAPACITY
+           || ch.marl_harvested_total>MARL_MAX_CAPACITY
+           || ch.active_flow_rate>ch.drain_rate || ch.wheel_rpm>90
+           || ch.grates.len()!=ng || ch.sand_plugs.len()!=np
+           || ch.grates.values().any(|&r|r<10)
+           || ch.waterline_lamps.iter().collect::<BTreeSet<_>>().len()!=nl
+           || u64::from(ch.stored_volume)+u64::from(ch.buffered_volume)+u64::from(ch.boundary_handoff_pending)>u64::from(CHANNEL_MAX_CAPACITY)
+        {return Err("invalid river counters or duplicate device");}
         if !ch.conservation_holds() {
             return Err("river conservation invariant violated");
         }

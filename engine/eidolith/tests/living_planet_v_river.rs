@@ -33,14 +33,12 @@ fn build_combined_vpc1_v2_vspr_v5(
     wk: WorldKey,
     terrain_version: u16,
     road_flags: u32,
-    flint: i32,
-    copper: i32,
-    iron: i32,
-    tool_tier: u8,
-    sx: f64,
-    sy: f64,
+    minerals: (i32,i32,i32,u8),
+    position: (f64,f64),
     wild_tools: u32,
 ) -> Vec<u8> {
+    let (flint,copper,iron,tool_tier)=minerals;
+    let (sx,sy)=position;
     let mut body = Vec::with_capacity(104);
     body.extend_from_slice(&0x5653_5052u32.to_be_bytes());
     body.extend_from_slice(&5u32.to_be_bytes()); // VSPR v5
@@ -98,12 +96,8 @@ fn combined_vpc1_v2_wld1_and_vspr_v5_and_river_roundtrip() {
         wk,
         TERRAIN_PROFILE_VERSION_DEEP_COUNTRY,
         flags,
-        6,
-        5,
-        3,
-        2,
-        base.x,
-        base.y,
+        (6,5,3,2),
+        (base.x,base.y),
         0b0011,
     );
     let reopened = VesperWorld::decode_save(&combined, 42).expect("combined decode must succeed");

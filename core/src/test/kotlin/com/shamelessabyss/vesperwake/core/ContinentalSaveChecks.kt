@@ -14,9 +14,67 @@ private fun wrapForTest(seed: Long, id: Int, snapshot: ByteArray): ByteArray {
     return bytes
 }
 
+// Same production bytes as engine/eidolith/tests/continental_leat_codec.rs.
+// Rust owns the body of each page. The mirror checks the page directory,
+// nested CRC and world identities before handing the entire slot to Rust.
+private fun checkLeatReadback(dir: SlotDirectory) {
+    val stream = checkNotNull(ContinentalSlotSave::class.java.getResourceAsStream("/deep_country_leat.hex"))
+    val hex = stream.bufferedReader().use { it.readLines().joinToString("") }
+    val bytes = hex.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+    val b = ByteBuffer.wrap(bytes)
+    check(b.getShort(4).toInt() == 4 && b.getShort(6).toInt() == 2)
+    check(ContinentalSlotSave.MAX_BYTES == 336620)
+    val start = 38 + b.getInt(34)
+    val roots = start + b.getInt(start + 4)
+    check(b.getInt(start) == 0x4c455431 && b.getInt(roots) == 0x52525431)
+    val original = bytes.copyOf()
+    val mirror = Sandbox.decodeNativeSlotMirror(bytes)
+    check(mirror.seed == 40101L && mirror.clockTicks == 252L && mirror.encodeOrNull() == null)
+    check(dir.createContinentalWithReceipt(WorldSlot.ONE, bytes).status == WorldCreationStatus.CREATED)
+    check(dir.files(WorldSlot.ONE).primary.bytes!!.contentEquals(original))
+    check(dir.open(WorldSlot.ONE).world!!.clockTicks == 252L)
+    fun refuse(bad: ByteArray) {
+        val end = bad.size - 4
+        val crc = CRC32().apply { update(bad, 0, end) }.value.toInt()
+        ByteBuffer.wrap(bad).putInt(end, crc)
+        check(runCatching { Sandbox.decodeNativeSlotMirror(bad) }.isFailure)
+        check(dir.createContinentalWithReceipt(WorldSlot.TWO, bad).status == WorldCreationStatus.NOT_CREATED)
+        check(dir.files(WorldSlot.TWO).vacant)
+    }
+    // A same-seed slot must not accept foreign LET1 or RRT1 pages, even
+    // when both pages agree with each other and the outer CRC is correct.
+    for (ids in listOf(listOf(start + 8), listOf(roots + 4), listOf(start + 8, roots + 4))) {
+        val bad = bytes.copyOf()
+        for (offset in ids) bad.fill(30.toByte(), offset, offset + 16)
+        refuse(bad)
+    }
+    for (i in listOf(5, 7, start, start + 44, roots - 1, roots, roots + 20)) {
+        val bad = bytes.copyOf()
+        bad[i] = (bad[i].toInt() xor 1).toByte()
+        refuse(bad)
+    }
+    for (n in listOf(-1, 137, 139, 513, Int.MAX_VALUE)) {
+        refuse(bytes.copyOf().also { ByteBuffer.wrap(it).putInt(start + 4, n) })
+    }
+    var page = roots + 28
+    for (max in listOf(65536, 65536, 131072)) {
+        for (n in listOf(-1, max + 1, Int.MAX_VALUE)) {
+            refuse(bytes.copyOf().also { ByteBuffer.wrap(it).putInt(page, n) })
+        }
+        page += 4 + b.getInt(page)
+    }
+    check(page == bytes.size - 4)
+    for (n in listOf(start + 7, roots - 1, roots + 39, page, ContinentalSlotSave.MAX_BYTES + 1)) {
+        refuse(bytes.copyOf(n))
+    }
+    check(dir.files(WorldSlot.ONE).primary.bytes!!.contentEquals(original))
+    println("CONTINENTAL_LEAT_READBACK_PASS")
+}
+
 fun main() {
     val folder = Files.createTempDirectory("overdrive-save-test")
     try {
+        checkLeatReadback(SlotDirectory(Files.createDirectory(folder.resolve("leat"))))
         val dir = SlotDirectory(folder)
         val seed = -764L
         val snapshot = Sandbox.begin(seed).encode()

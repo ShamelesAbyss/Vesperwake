@@ -9,6 +9,7 @@ pub struct Roots {
     pub hearth: Hearth,
     pub drift: Drift,
     pub timber: i32,
+    pub leat: Option<crate::leat::Leat>,
     pub active: bool,
     pub serial: u32,
 }
@@ -57,6 +58,7 @@ impl Roots {
             return Err("unknown Roots extension");
         }
         Ok(Self {
+            leat: None,
             active: true,
             timber,
             serial,
@@ -76,6 +78,7 @@ impl VesperWorld {
             1 => self.grove_frame(&mut p),
             2 => self.drift_frame(&mut p),
             3 => self.hearth_frame(&mut p),
+            4 => self.river_frame(&mut p),
             32..=47 => return self.trees_frame((page - 40) * 4),
             64..=79 => return self.strata_frame((page - 72) * 4),
             _ => return p,
@@ -121,6 +124,7 @@ impl VesperWorld {
             120..=143 => 1,
             144..=159 => 2,
             160..=189 => 3,
+            190..=205 => 4,
             _ => return false,
         };
         let p = self.roots_frame(page);
@@ -132,6 +136,7 @@ impl VesperWorld {
         let ok = match page {
             1 => self.grove_use(v),
             2 => self.drift_use(v),
+            4 => self.river_use(v),
             _ => self.hearth_use(v),
         };
         if ok {
@@ -151,6 +156,7 @@ impl VesperWorld {
         self.hearth_tick();
         self.grove_tick();
         self.drift_tick();
+        self.river_tick();
         if self.roots.hearth.hp <= 0 {
             self.wild.hunt = None;
             self.lift_ticks = 0;

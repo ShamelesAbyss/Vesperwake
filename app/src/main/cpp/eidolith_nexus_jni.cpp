@@ -902,13 +902,16 @@ Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeWorldTerrainQuery
     return eidolith_world_terrain_query_v1(host->runtime, x, y, elevation);
 }
 
+// VSPR + VPC1 + WLD1 + RRT1 directory, bounded pages and LET1.
+// Mirror ContinentalSlotSave.MAX_BYTES and Rust MAX_NATIVE_SAVE_LENGTH.
+static constexpr jsize kMaxNativeSlot = 104 + 9 * 8192 + 38 + 4 + 50 + 40 + 262144 + 512;
 extern "C" JNIEXPORT jlong JNICALL
 Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeWorldDecode(
     JNIEnv* env, jclass /*clazz*/, jlong handle, jbyteArray bytes) {
     auto* host = reinterpret_cast<NexusHost*>(handle);
     if (!host || !host->runtime || !bytes) return 0;
     const jsize len = env->GetArrayLength(bytes);
-    if (len <= 0 || len > 131072) return 0;
+    if (len <= 0 || len > kMaxNativeSlot) return 0;
     std::vector<uint8_t> buf(static_cast<size_t>(len));
     env->GetByteArrayRegion(bytes, 0, len, reinterpret_cast<jbyte*>(buf.data()));
     std::lock_guard<std::mutex> lock(host->runtime_mu);
@@ -920,13 +923,13 @@ Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeWorldEncode(
     JNIEnv* env, jclass /*clazz*/, jlong handle) {
     auto* host = reinterpret_cast<NexusHost*>(handle);
     if (!host || !host->runtime) return nullptr;
-    std::vector<uint8_t> buf(80000);
+    std::vector<uint8_t> buf(kMaxNativeSlot);
     int32_t n = 0;
     {
         std::lock_guard<std::mutex> lock(host->runtime_mu);
         n = eidolith_world_encode_v2(host->runtime, buf.data(), buf.size());
     }
-    if (n <= 0) return nullptr;
+    if (n <= 0 || static_cast<size_t>(n) > buf.size()) return nullptr;
     jbyteArray out = env->NewByteArray(n);
     if (!out) return nullptr;
     env->SetByteArrayRegion(out, 0, n, reinterpret_cast<const jbyte*>(buf.data()));
