@@ -101,6 +101,20 @@ internal object Lanternfen {
     fun animal(b:LumenQuadBatch,a:Sighting,motion:MosskipperMotion.Frame,warning:StrikeWarning?,
                playerX:Double,x:Float,y:Float,u:Float,tick:Long,t:Double,animate:Boolean) {
         val glass=a.species==Species.GLASSBACK
+        // An unavailable scene asset must never make a hostile body or tell invisible.
+        if(!b.artReady) {
+            val warn=glass && GlassbackTelegraph.warningVisible(a.intent==Intent.WARN,warning,a.id,tick)
+            val half=if(glass) .42f*u else .26f*u
+            val high=y-if(glass) .48f*u else .30f*u
+            b.rect(x-half,high,x+half,y,when {
+                warn -> 0xfff08a72.toInt()
+                glass -> 0xff8a7ba8.toInt()
+                else -> 0xff74b889.toInt()
+            })
+            if(glass) b.rect(x-.28f*u,high-.16f*u,x+.28f*u,high,0xffc9e4f2.toInt())
+            if(warn) b.strokeRect(x-half,high-.35f*u,x+half,y,2f,0xffffe789.toInt())
+            return
+        }
         val pos=if(animate) motion.visualX(a,tick,t) else a.x.toDouble()
         val left=if(pos!=a.x.toDouble()) pos>a.x else if(glass)
             a.intent==Intent.WARN && a.x+.5>playerX else a.intent==Intent.FLEE && a.x+.5<playerX

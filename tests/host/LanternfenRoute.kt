@@ -138,6 +138,15 @@ fun main(args:Array<String>) {
     check(Lanternfen.impact(blocked,1,-1,1,0)==Int.MIN_VALUE)
     fg.fen(FenArt.FALL,6,0f,0f,1f,1f)
     check(fg.count==0 && fg.culled==1)
+    fg.artReady=false
+    fg.fen(FenArt.FALL,0,0f,0f,1f,1f)
+    check(fg.count==0)
+    val wildlife=Wildlife.nearby(world)
+    val threat=wildlife.first().copy(species=Species.GLASSBACK,intent=Intent.WARN)
+    Lanternfen.animal(fg,threat,motion.observe(world,wildlife,false),null,world.x,
+        10f,10f,10f,world.clockTicks,0.0,false)
+    check(fg.count>=2 && (0 until fg.count).all { fg.flags[it]==LumenQuadBatch.TEX_SOLID })
+    fg.artReady=true
     capture("before",old=true)
     capture("surface")
     capture("bindings")
