@@ -6,7 +6,7 @@ use crate::{
         select_waterworks, RiverChannel, WaterworksFamily, MARL_HYDRATION_THRESHOLD,
         MARL_MAX_CAPACITY, RECIPE_SLUICE_PICK, RECIPE_WATERLINE_LAMP,
     },
-    vesper_world::{VesperWorld, PLACE_READY, TILE_AIR, TILE_EARTH, TILE_STONE},
+    vesper_world::{VesperWorld, PLACE_READY, TILE_AIR, TILE_EARTH, TILE_MOSS, TILE_STONE},
     worldforge::world_plan::ReservationKind,
 };
 pub const MAX_LEAT: usize = 512;
@@ -21,6 +21,25 @@ pub struct Leat {
     pub grate_stock: u32,
 }
 impl Leat {
+    // The location of the one fitted grate is also the route selector.
+    // The same component cannot operate both receivers.
+    fn pilot(&self, home: i32) -> Point {
+        (home + (self.x - home).signum(), self.y + 1)
+    }
+    fn source(&self) -> (i32, i32, u8) {
+        match self.water.family {
+            WaterworksFamily::DrownedOrchard => (self.x + 3 * self.x.signum(), self.y, TILE_AIR),
+            family => (
+                self.x - 2 * self.x.signum(),
+                self.y - 1,
+                match family {
+                    WaterworksFamily::DryEngine => TILE_EARTH,
+                    WaterworksFamily::SalvagedIntake => TILE_STONE,
+                    _ => TILE_AIR,
+                },
+            ),
+        }
+    }
     fn outlet(&self) -> Point {
         (self.x + self.x.signum() * 2, self.y - 1)
     }
@@ -103,12 +122,102 @@ impl VesperWorld {
             && c.grates.len() <= 1
             && l.grate_stock <= 1
             && c.grates.len() as u32 + l.grate_stock <= u32::from(c.owns_sluice_pick)
-            && c.grates
-                .iter()
-                .all(|(p, &r)| *p == l.regulator() && r == METER)
+            && c.grates.iter().all(|(p, &r)| {
+                (*p == l.regulator() || *p == l.pilot(self.home_bank())) && r == METER
+            })
             && c.waterline_lamps.len() <= 1
             && c.waterline_lamps.iter().all(|&(x, y)| self.editable(x, y))
             && c.sand_plugs.iter().all(|&p| p == l.outlet())
+    }
+    fn home_bank(&self) -> i32 {
+        self.world_plan().map_or(0, |plan| plan.spawn_x)
+    }
+    // Regrowth must not fill a deliberately drained orchard or a pilot shaft.
+    pub(crate) fn leat_cut(&self, x: i32, y: i32) -> bool {
+        self.roots.leat.as_ref().is_some_and(|l| {
+            (l.water.family == WaterworksFamily::DrownedOrchard
+                && l.water.drain_open
+                && l.source() == (x, y, TILE_AIR))
+                || (l.water.owns_sluice_pick && (x, y) == (self.home_bank(), l.y))
+        })
+    }
+    fn shaft_open(&self, l: &Leat) -> bool {
+        let home = self.home_bank();
+        self.tile(home, l.y) == TILE_AIR
+            && self.tile(home, l.y + 1) == TILE_AIR
+            && self.tile(home, l.y + 2) != TILE_AIR
+            && self.tile(l.pilot(home).0, l.y + 2) != TILE_AIR
+    }
+    fn source_fault(&self, l: &Leat) -> bool {
+        let (x, y, target) = l.source();
+        self.tile(x, y) != target
+    }
+    fn branch_ready(&self, l: &Leat) -> bool {
+        let (x, y, target) = l.source();
+        if !self.reachable(x, y) {
+            return false;
+        }
+        if self.tile(x, y) == target {
+            return true;
+        }
+        if target == TILE_AIR {
+            self.mineable_material(x, y) && self.drift_clear(x, y)
+        } else {
+            self.placement_check(x, y, target) == PLACE_READY
+        }
+    }
+    // First failed cross section of the selected run. True means missing
+    // support, false means obstructed headroom. A liner IS the inlet.
+    fn run_fault(&self, l: &Leat, homeward: bool) -> Option<(i32, bool)> {
+        let home = self.home_bank();
+        let (sx, sy, liner) = l.source();
+        let dir = l.x.signum();
+        let a = l.x - 2 * dir;
+        let b = if homeward {
+            l.pilot(home).0
+        } else {
+            l.outlet().0
+        };
+        let start = if homeward { l.x } else { a };
+        for x in start.min(b)..=start.max(b) {
+            if self.tile(x, l.y) == TILE_AIR {
+                return Some((x, true));
+            }
+            let allowed = if (x, l.y - 1) == (sx, sy) {
+                liner
+            } else {
+                TILE_AIR
+            };
+            let t = self.tile(x, l.y - 1);
+            if t != TILE_AIR && t != allowed {
+                return Some((x, false));
+            }
+        }
+        if homeward && l.water.grates.contains_key(&l.pilot(home)) {
+            if !self.shaft_open(l) {
+                return Some((home, false));
+            }
+            if self.tile(b, l.y + 1) != TILE_AIR {
+                return Some((b, false));
+            }
+        }
+        None
+    }
+    fn can_patch_run(&self, x: i32, y: i32) -> bool {
+        if self
+            .continental_cell(x, y)
+            .is_some_and(|c| c.matter == crate::genesis::Matter::Water)
+        {
+            return false;
+        }
+        if self.roots.timber > 0 {
+            self.reachable(x, y)
+                && self.tile(x, y) == TILE_AIR
+                && ((self.x - x as f64 - 0.5).abs() >= 0.78
+                    || (self.y - y as f64 - 0.5).abs() >= 1.22)
+        } else {
+            self.placement_check(x, y, TILE_EARTH) == PLACE_READY
+        }
     }
     // Pin the signal to the same clock as gravity. There is no catch-up on resume.
     pub(crate) fn river_tick(&mut self) {
@@ -119,15 +228,20 @@ impl VesperWorld {
             return;
         };
         let point = l.outlet();
+        let homeward = l.water.grates.contains_key(&l.pilot(self.home_bank()));
+        let primed = !self.source_fault(&l);
+        let clear = primed && self.run_fault(&l, homeward).is_none();
         let c = &mut l.water;
-        let clear =
-            self.tile(point.0, point.1) == TILE_AIR && self.tile(point.0, point.1 + 1) != TILE_AIR;
+        c.source_enabled = primed;
         if clear {
             c.sand_plugs.remove(&point);
         } else {
             c.sand_plugs.insert(point);
         }
         c.step_conduit();
+        if homeward {
+            c.wheel_rpm = 0;
+        }
         self.roots.leat = Some(l);
     }
     fn prompt_here(&self, l: &Leat) -> bool {
@@ -164,6 +278,31 @@ impl VesperWorld {
         let seal = self.has_seal();
         let plugged = self.tile(ox, oy) != TILE_AIR;
         let supported = self.tile(ox, oy + 1) != TILE_AIR;
+        let home = self.home_bank();
+        let pilot = l.pilot(home);
+        let routed = c.grates.contains_key(&pilot);
+        let home_lamp = c.waterline_lamps.contains(&(home, l.y + 1));
+        let at_home = self.reachable(pilot.0, pilot.1) && (self.x.floor() as i32 - home).abs() <= 2;
+        let can_bore = self.shaft_open(l)
+            && self.x.floor() as i32 == home
+            && (self.y + 0.72).round() as i32 == l.y + 2
+            && !self
+                .continental_cell(pilot.0, pilot.1)
+                .is_some_and(|v| v.matter == crate::genesis::Matter::Water)
+            && (self.tile(pilot.0, pilot.1) == TILE_AIR
+                || (self.tile(pilot.0, pilot.1) == TILE_EARTH
+                    && self.mineable_material(pilot.0, pilot.1)
+                    && self.drift_clear(pilot.0, pilot.1)));
+        let fault = self.run_fault(l, routed || l.grate_stock > 0);
+        let source_fault = self.source_fault(l);
+        let flowing = routed
+            && !source_fault
+            && fault.is_none()
+            && c.active_flow_rate > 0
+            && c.wheel_rpm == 0;
+        let first = fault.map_or(home, |v| v.0);
+        let gap = fault.is_some_and(|v| v.1);
+        let patch = gap && self.can_patch_run(first, l.y);
         let flags = i32::from(near)
             | i32::from(seal) << 1
             | i32::from(c.aqueduct_restored) << 2
@@ -173,7 +312,19 @@ impl VesperWorld {
             | i32::from(!c.waterline_lamps.is_empty()) << 6
             | i32::from(plugged) << 7
             | i32::from(c.marl_recipe_learned) << 8
-            | i32::from(!supported) << 9;
+            | i32::from(!supported) << 9
+            | i32::from(source_fault) << 10
+            | i32::from(routed) << 11
+            | i32::from(at_home) << 12
+            | i32::from(gap) << 13
+            | i32::from(l.grate_stock > 0) << 14
+            | i32::from(home_lamp) << 15
+            | i32::from(flowing) << 16
+            | i32::from(fault.is_some() && !gap) << 17
+            | i32::from(can_bore) << 18
+            | i32::from(c.drain_open) << 19
+            | i32::from(patch) << 20
+            | (first << 24);
         p[9] = c.family as i32;
         p[10] = flags;
         p[13] = c.stored_volume as i32;
@@ -200,23 +351,28 @@ impl VesperWorld {
             p[5] = 205;
         }
         if near {
-            p[3] = if c.gate_open {
-                191
-            } else if !c.drain_open {
+            p[3] = if (!c.drain_open || source_fault)
+                && c.family != WaterworksFamily::HighLeat
+                && self.branch_ready(l)
+            {
                 match c.family {
                     WaterworksFamily::DrownedOrchard => 201,
                     WaterworksFamily::DryEngine => 202,
                     _ => 203,
                 }
+            } else if c.gate_open {
+                191
+            } else if !c.drain_open || source_fault {
+                0
             } else {
                 190
             };
             if seal && !c.aqueduct_restored {
                 p[4] = 192
-            } else if c.marl_available > 0 || c.dormant_nodules > 0 {
+            } else if !routed && (c.marl_available > 0 || c.dormant_nodules > 0) {
                 p[4] = 193
             }
-            if c.owns_sluice_pick {
+            if c.owns_sluice_pick && !routed {
                 p[5] = if !c.grates.is_empty() {
                     196
                 } else if l.grate_stock > 0 || self.inventory[TILE_EARTH as usize] > 0 {
@@ -225,7 +381,7 @@ impl VesperWorld {
                     0
                 };
             }
-            if self.reachable(ox, oy) {
+            if !routed && self.reachable(ox, oy) {
                 if plugged && self.mineable_material(ox, oy) && self.drift_clear(ox, oy) {
                     p[6] = 199
                 } else if supported && self.placement_check(ox, oy, TILE_EARTH) == PLACE_READY {
@@ -248,6 +404,26 @@ impl VesperWorld {
                 p[6] = 197
             }
         }
+        if at_home && c.owns_sluice_pick {
+            if routed {
+                p[3] = 207;
+                if flowing && home_lamp && c.marl_available > 0 {
+                    p[4] = 193
+                }
+            } else if l.grate_stock > 0 && can_bore {
+                p[3] = 206;
+            }
+            if (routed || l.grate_stock > 0)
+                && can_bore
+                && !home_lamp
+                && !c.waterline_lamps.is_empty()
+            {
+                p[6] = 208
+            }
+        }
+        if patch && p[6] != 200 {
+            p[6] = 209
+        }
     }
     pub(crate) fn river_use(&mut self, v: i32) -> bool {
         if v == 204 {
@@ -262,12 +438,28 @@ impl VesperWorld {
         };
         let (x, y) = l.regulator();
         let (ox, oy) = l.outlet();
+        let home = self.home_bank();
+        let pilot = l.pilot(home);
+        let (sx, sy, target) = l.source();
+        let fault = self.run_fault(&l, l.water.grates.contains_key(&pilot) || l.grate_stock > 0);
         let c = &mut l.water;
         let ok = match v {
             190 | 201..=203 => {
-                c.drain_open = true;
-                c.gate_open = true;
-                true
+                let ready = if self.tile(sx, sy) == target {
+                    true
+                } else if v == 201 {
+                    self.mine_material(sx, sy)
+                } else if matches!(v, 202 | 203) && self.change_tile(sx, sy, target) {
+                    self.inventory[target as usize] -= 1;
+                    true
+                } else {
+                    false
+                };
+                if ready {
+                    c.drain_open = true;
+                    c.gate_open = true;
+                }
+                ready
             }
             191 => {
                 c.gate_open = false;
@@ -329,6 +521,47 @@ impl VesperWorld {
                 placed
             }
             199 => self.mine_material(ox, oy),
+            206 => {
+                let (px, py) = pilot;
+                let put = l.grate_stock == 1
+                    && c.grates.is_empty()
+                    && c.owns_sluice_pick
+                    && (self.tile(px, py) == TILE_AIR || self.mine_material(px, py))
+                    && c.install_grate(px, py, METER, false).is_ok();
+                if put {
+                    // Re-seat the previous wheel packet in the tank. It must
+                    // never arrive as a 100-unit burst in a 25-unit pilot.
+                    c.stored_volume += std::mem::take(&mut c.boundary_handoff_pending);
+                    l.grate_stock -= 1
+                }
+                put
+            }
+            207 => {
+                let took = c.remove_grate(pilot.0, pilot.1).is_ok();
+                if took {
+                    l.grate_stock += 1
+                }
+                took
+            }
+            208 => {
+                c.waterline_lamps[0] = (home, l.y + 1);
+                true
+            }
+            209 => fault.is_some_and(|(x, gap)| {
+                let wood = self.roots.timber > 0;
+                if !gap
+                    || !self.can_patch_run(x, l.y)
+                    || !self.change_tile(x, l.y, if wood { TILE_MOSS } else { TILE_EARTH })
+                {
+                    return false;
+                }
+                if wood {
+                    self.roots.timber -= 1
+                } else {
+                    self.inventory[TILE_EARTH as usize] -= 1
+                }
+                true
+            }),
             _ => false,
         };
         if ok || active {

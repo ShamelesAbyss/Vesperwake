@@ -49,7 +49,7 @@ internal data class HeroIdentity(val id: UUID, val name: String, val look: List<
                 val id=UUID(input.readLong(),input.readLong())
                 val seed=input.readLong()
                 val size=input.readUnsignedByte()
-                if(envelope !in 1..4 || terrain !in 1..2 || id==UUID(0,0) || size !in 0..6) null
+                if(envelope !in 1..5 || terrain !in 1..2 || id==UUID(0,0) || size !in 0..6) null
                 else "continental/$terrain/$id/$seed/$size"
             }
             else -> null

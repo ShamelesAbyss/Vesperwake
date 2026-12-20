@@ -23,6 +23,7 @@ pub struct Hunt {
     timer: i32,
     answer: i32,
     hit: bool,
+    follow_up: bool,
     echo: bool,
     cycle: i32,
     divisor: i32,
@@ -172,7 +173,10 @@ impl VesperWorld {
         }
         let (x, y) = self.foot();
         let (dx, dy) = (hunt.x - x, hunt.y - y);
-        if dx * dx + dy * dy > range * range || !self.reachable(hunt.x, hunt.y - 1) {
+        // A loaded bow reaches beyond the interaction radius, still tracing
+        // every half-tile for cover. Picking up an offering stays local.
+        if dx * dx + dy * dy > range * range || (range <= 5 && !self.reachable(hunt.x, hunt.y - 1))
+        {
             return false;
         }
         let steps = 2 * dx.abs().max(dy.abs()).max(1);
@@ -247,7 +251,7 @@ impl VesperWorld {
                     p[8] = 86;
                     p[9] = 87;
                 }
-                3 if !a.hit && self.core_in_reach(a, 5) => p[8] = 88,
+                3 if !a.hit && self.core_in_reach(a, self.roots.kit.reach()) => p[8] = 88,
                 4 if self.ready_offering(a.boss).is_some() && self.core_in_reach(a, 3) => {
                     p[8] = 89;
                     p[26] = 0;
@@ -418,6 +422,7 @@ impl VesperWorld {
                 if self.keeps(Boss::StormKite) && y < self.surface(x) - 2 {
                     self.lift_ticks += 20;
                 }
+                self.lift_ticks = self.lift_ticks.saturating_add(self.roots.kit.lift());
                 self.vy = -0.30;
                 self.wild.pulse = 45;
             }
@@ -465,17 +470,20 @@ impl VesperWorld {
                             .as_ref()
                             .is_some_and(|h| h.difficulty() == Difficulty::Hard),
                     ) + i32::from(self.keeps(Boss::FenCrown))
-                        + i32::from(treated),
+                        + i32::from(treated)
+                        + self.roots.kit.life(),
                     effect: 0,
                     timer: 0,
                     answer: 0,
                     hit: false,
+                    follow_up: false,
                     echo: false,
                     cycle: 0,
                     divisor: match self.wild.history.as_ref().map(History::difficulty) {
                         Some(Difficulty::Easy) => 6,
                         _ => 5,
-                    } + i32::from(self.keeps(Boss::HollowChoir))
+                    } + self.roots.kit.warning()
+                        + i32::from(self.keeps(Boss::HollowChoir))
                         + i32::from(treated && self.world_plan().is_some()),
                 });
                 if !self.keeps(Boss::HoneySaint) {
@@ -502,9 +510,11 @@ impl VesperWorld {
                     });
                 let a = self.wild.hunt.as_mut().unwrap();
                 let force = (a.boss.profile().health + 2) / 3;
+                let force = self.roots.kit.strike(force);
                 a.fight.hit(if hollow { (force + 3) / 4 } else { force });
                 a.echo = hollow;
-                a.hit = true;
+                a.hit = a.follow_up || !self.roots.kit.paired();
+                a.follow_up = true;
                 if a.fight.health() == 0 {
                     a.state = 4
                 }
@@ -659,6 +669,7 @@ impl VesperWorld {
                 }
                 a.answer = 0;
                 a.hit = false;
+                a.follow_up = false;
             }
             Step::Impact(_) => {
                 let Some(view) = self.wild.hunt.as_ref() else {
@@ -674,8 +685,8 @@ impl VesperWorld {
                     view.effect == Effect::Undertow as i32 + 1 && self.keeps(Boss::PearlWidow);
                 let lens =
                     view.effect == Effect::Silence as i32 + 1 && self.keeps(Boss::TideFather);
-                let glass =
-                    view.effect == Effect::Ember as i32 + 1 && self.keeps(Boss::CinderOracle);
+                let glass = view.effect == Effect::Ember as i32 + 1
+                    && (self.keeps(Boss::CinderOracle) || self.roots.kit.fireproof());
                 let cover =
                     matches!(view.effect, 6 | 8 | 11) && (3..=5).any(|d| self.tile(x, y - d) != 0);
 
@@ -707,7 +718,7 @@ impl VesperWorld {
                     } else {
                         4
                     };
-                    for _ in 0..steps {
+                    for _ in 0..self.roots.kit.push(steps) {
                         let px = self.x + 0.18 * direction;
                         if self.blocked(px, self.y) {
                             break;

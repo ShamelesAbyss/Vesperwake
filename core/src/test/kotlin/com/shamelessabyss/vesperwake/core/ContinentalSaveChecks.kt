@@ -23,7 +23,7 @@ private fun checkLeatReadback(dir: SlotDirectory) {
     val bytes = hex.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
     val b = ByteBuffer.wrap(bytes)
     check(b.getShort(4).toInt() == 4 && b.getShort(6).toInt() == 2)
-    check(ContinentalSlotSave.MAX_BYTES == 336620)
+    check(ContinentalSlotSave.MAX_BYTES == 337248)
     val start = 38 + b.getInt(34)
     val roots = start + b.getInt(start + 4)
     check(b.getInt(start) == 0x4c455431 && b.getInt(roots) == 0x52525431)

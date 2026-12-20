@@ -13,7 +13,9 @@ internal fun RootsPanel.waterworks(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,
     val x=sx(a[15])
     val base=sy(a[16])
     val side=if(a[15]<0)-1 else 1
-    val meter=a[10] and 32!=0
+    val routed=a[10] and 2048!=0
+    val stream=a[10] and 65536!=0
+    val meter=a[10] and 32!=0 && !routed
     val sealed=a[10] and 4!=0
     val fast=a[14]>20
     val live=a[14]>0
@@ -26,6 +28,30 @@ internal fun RootsPanel.waterworks(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,
         b.fen(FenArt.RELIC,1,lx-.44f*u,ly-1.1f*u,.88f*u,1.16f*u)
         val band=ly-.91f*u*(a[13]/10000f)
         b.rect(lx-.37f*u,band,lx+.37f*u,band+.1f*u,if(live)foam else gold)
+    }
+    // Draw the bounded, metered reach only when native transport is active.
+    // The same column reports the fault while the bed is broken.
+    if(routed && a[10] and (8192 or 131072)==0){
+        val home=a[10] shr 24
+        val ax=sx(home+side)
+        val foot=base+u*1.96f
+        if(stream){
+            val lo=minOf(x,ax)
+            val hi=maxOf(x,ax)
+            b.gradient(lo,base-.18f*u,hi,base,0x60468092,0xc0328995.toInt())
+            val phase=(tick%36L)/36f
+            for(i in 0 until 14){
+                val xx=x+(ax-x)*((i+phase)/14f)
+                b.rect(xx-.15f*u,base-.19f*u,xx+.15f*u,base-.14f*u,foam)
+            }
+            b.fen(FenArt.FALL,((tick/5)%6).toInt(),ax-.35f*u,base-.18f*u,.7f*u,2.14f*u)
+            b.gradient(minOf(ax,sx(home))-.45f*u,foot-.32f*u,maxOf(ax,sx(home))+.45f*u,foot,foam,0x9060799b.toInt())
+            b.fen(FenArt.MIST,((tick/8)%6).toInt(),ax-u,foot-.85f*u,2*u,u,0x9fffffff.toInt())
+        }
+        for(i in -2..2){
+            val bar=ax+i*.16f*u
+            b.rect(bar,foot-.74f*u,bar+.062f*u,foot,gold)
+        }
     }
     if(x < -6*u || x>mx*2+6*u || base< -u || base>my*2+8*u)return
     val kind=a[9]
@@ -42,7 +68,7 @@ internal fun RootsPanel.waterworks(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,
     val lip=base-u*tall*.63f
     val height=(.1f+a[13]*.00009f)*u
     b.gradient(source-.53f*u,lip-height,source+.53f*u,lip,0x9058dbe1.toInt(),0x604e639b)
-    if(a[27]>0 && a[10] and 128==0){
+    if(!routed && a[27]>0 && a[10] and 128==0){
         for(i in 0..10){
             val s=(i+((tick%12)/12f))/11
             val xx=source+(wheel-source)*s
@@ -61,7 +87,7 @@ internal fun RootsPanel.waterworks(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,
         b.rect(bar,lip-.14f*u,bar+.075f*u,lip+.54f*u,gold)
     }
     if(a[10] and 2!=0)b.fen(FenArt.RELIC,0,x-u*.51f,base-u*3.1f,u*1.02f,1.36f*u,if(sealed)foam else gold)
-    val bulbs=minOf(4,a[18]+a[20])
+    val bulbs=if(routed)0 else minOf(4,a[18]+a[20])
     for(i in 0 until bulbs){
         val xx=wheel+side*u*(1.24f+.26f*i)
         val top=base-u*(.3f+.18f*(i%2))

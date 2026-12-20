@@ -13,7 +13,8 @@ const ENVELOPE_VERSION: u16 = 1;
 const HEADER: usize = 38;
 const TAIL: usize = 4;
 pub const MAX_NATIVE_SAVE_LENGTH: usize =
-    MAX_SAVE_LENGTH + HEADER + TAIL + 50 + 40 + 262144 + crate::leat::MAX_LEAT;
+    MAX_SAVE_LENGTH + HEADER + TAIL + 50 + 40 + 262144 + crate::leat::MAX_LEAT + MAX_BELT;
+const MAX_BELT: usize = 628;
 
 pub(super) fn matches(bytes: &[u8]) -> bool {
     bytes.starts_with(MAGIC)
@@ -26,10 +27,13 @@ pub(super) fn wrap(
     wild: &crate::wild::Wild,
     roots: &crate::roots::Roots,
 ) -> Vec<u8> {
+    let kit = roots.kit.encode();
     let mut out = Vec::with_capacity(HEADER + body.len() + TAIL);
     out.extend_from_slice(MAGIC);
     out.extend_from_slice(
-        &(if roots.leat.is_some() {
+        &(if !kit.is_empty() {
+            5u16
+        } else if roots.leat.is_some() {
             4u16
         } else if roots.active {
             3u16
@@ -48,6 +52,12 @@ pub(super) fn wrap(
     out.extend_from_slice(&(body.len() as u32).to_be_bytes());
     out.extend_from_slice(body);
     wild.append(&mut out);
+    if !kit.is_empty() {
+        out.extend_from_slice(b"BLT1");
+        out.extend_from_slice(&((24 + kit.len()) as u32).to_be_bytes());
+        out.extend_from_slice(&key.id);
+        out.extend_from_slice(&kit);
+    }
     if let Some(leat) = &roots.leat {
         leat.append(&mut out, key.id);
     }
@@ -68,7 +78,7 @@ pub(super) fn unwrap(
     }
     let terrain_version = u16::from_be_bytes(bytes[6..8].try_into().unwrap());
     if !matches(bytes)
-        || !(1..=4).contains(&u16::from_be_bytes(bytes[4..6].try_into().unwrap()))
+        || !(1..=5).contains(&u16::from_be_bytes(bytes[4..6].try_into().unwrap()))
         || !matches!(
             terrain_version,
             TERRAIN_PROFILE_VERSION | TERRAIN_PROFILE_VERSION_DEEP_COUNTRY
@@ -106,14 +116,34 @@ pub(super) fn unwrap(
     let n = match bytes[5] {
         1 if extra.is_empty() => 0,
         2 if extra.len() == 50 => 50,
-        3 | 4 if extra.starts_with(b"WLD1") && extra.len() >= 90 => 50,
+        3..=5 if extra.starts_with(b"WLD1") && extra.len() >= 90 => 50,
+        5 if extra.starts_with(b"BLT1") => 0,
         4 if extra.starts_with(b"LET1") => 0,
         3 if extra.starts_with(b"RRT1") => 0,
         _ => return Err("wrong VPC1 page directory"),
     };
     let mut pages = &extra[n..];
     let mut channel = None;
-    if bytes[5] == 4 {
+    let mut kit = crate::kit::Kit::default();
+    if bytes[5] == 5 {
+        if terrain_version != 2
+            || pages.len() < 44
+            || !pages.starts_with(b"BLT1")
+            || pages[8..24] != id
+        {
+            return Err("invalid equipment binding");
+        }
+        let length = u32::from_be_bytes(pages[4..8].try_into().unwrap()) as usize;
+        if !(44..=MAX_BELT).contains(&length) || length > pages.len() {
+            return Err("equipment length");
+        }
+        kit = crate::kit::Kit::read(&pages[24..length])?;
+        if kit.encode() != pages[24..length] {
+            return Err("noncanonical equipment");
+        }
+        pages = &pages[length..];
+    }
+    if bytes[5] == 4 || (bytes[5] == 5 && pages.starts_with(b"LET1")) {
         if terrain_version != 2 || pages.len() < 8 || &pages[..4] != b"LET1" {
             return Err("missing waterworks");
         }
@@ -126,6 +156,7 @@ pub(super) fn unwrap(
     }
     let roots = if bytes[5] >= 3 {
         let mut roots = crate::roots::Roots::read(pages, id)?;
+        roots.kit = kit;
         roots.leat = channel;
         roots
     } else {

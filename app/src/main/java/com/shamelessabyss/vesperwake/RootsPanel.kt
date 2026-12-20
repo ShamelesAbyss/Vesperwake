@@ -7,10 +7,10 @@ import kotlin.math.*
 internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val geology:IntArray,val river:IntArray=IntArray(0)){
     companion object {
         const val QUERY=0x52525431
-        val tabs=arrayOf("Trail","Grove","Dig","Market","River")
+        val tabs=arrayOf("Trail","Grove","Dig","Market","River","Kit")
         val species=arrayOf("Clearing", "Orbit arbor", "Mist pear", "Sail cedar", "Belfry plane", "Fork ash", "Tide mangrove", "Abyss fan", "Wickwillow", "Chime acacia", "Cistern tree", "Frost larch", "Banner poplar", "Moon fir", "Cathedral root", "Bellcap giant", "Glasswood", "Hush yew", "Archive fig", "Coalroot", "Cinder cypress")
     }
-    val tabCount get()=if(river.getOrNull(9) in 1..4)5 else 4
+    val tabCount get()=if(river.getOrNull(9) in 1..4)6 else 4
     val open get()=page!=0
     val dead get()=p[7]==0
     fun verb(side:Int)=if(side in 6..9) p[side-3] else 0
@@ -24,6 +24,8 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
         125->"Take logs";126->"Plant";127->"Hone 1W";128->"Brace 3W";129->"Stair 2W";130->"Reset edge"
         144->"Dig down";145->"Footway";146->"Cut plug";147->"Brace 1W";148->"Unbrace"
         149->"Dig free";150->"Wall 1W";151->"Lift wall";152->"Pour sand";153->"Step up";154->"Fit lamp"
+        in 210..214->kitLabel(verb(side))
+        206->"Bore home";207->"Lift grate";208->"Recall lamp";209->if(p[8]>0)"Brace 1W" else "Bed 1 soil"
         204->"Flint knife";205->"Copper pick"
         190->"Open gate";191->"Shut gate";192->"Fit Seal";193->if(p[18]>0)"Lift marl" else "Nodule"
         194->"Forge pick";195->"Set grate";196->"Lift grate";197->"Float lamp"
@@ -45,6 +47,7 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
     private fun has(bit:Int)=p[10] and bit!=0
     private fun works()=when(p[9]){1->"High Leat";2->"Orchard";3->"Dry Engine";else->"Old inlet"}
     val title get()=when{
+        page==5->kitTitle()
         page==4 -> works()+"   /   "+if(!has(1))dir(p[15]-p[17]) else if(p[14]>0)"Wheel "+p[14]+" rpm" else "Still"
 
         dead->"Buried under sand"
@@ -60,8 +63,8 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
         else->"Wood "+p[8]+"   /   Lamps "+p[26]
     }
     val detail get()=when{
-        page==4 && !has(1) && p[23]==0->"Flint   "+dir(p[21]-p[17])+"   /   "+p[22]+" of 2"
-        page==4->"Tank "+p[13]+"   Marl "+p[19]+"   "+if(has(32))"Metered" else "Bed "+p[18]
+        page==5->kitDetail()
+        page==4->waterDetail()
         dead->"Pack   "+p[23]+" wood   "+p[24]+"C   "+p[25]+" tiles"
         page==1 && p[9]==0->"Gathered "+Integer.bitCount(p[23])+" of 3   /   use the bank"
         page==1->"Axe "+p[24]+"   Wood "+p[8]+"   Seeds "+p[25]
@@ -70,18 +73,8 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
         else->""+p[15]+"G  "+p[16]+"S  "+p[17]+"B  "+p[18]+"C"
     }
     val status get()=when{
-        page==4 && has(512)->"Rebuild the outlet floor with soil"
-        page==4 && has(128)->"Remove the dam to turn the wheel"
-        page==4 && !has(1) && p[23]==0->"Dig two flint. Craft a knife with one stone."
-        page==4 && !has(1)->"Follow the wheel   /   "+dir(p[15]-p[17])
-        page==4 && !has(2)->"Trail   /   Chime 3 stone, Regent 1 more"
-        page==4 && !has(4)->"Fit the Marsh Seal into the gate"
-        page==4 && !has(8)->"Release water to wet the clay"
-        page==4 && !has(256)->"Watch the beds. Lift one bright marl."
-        page==4 && !has(16)->"Sluice pick   /   Knife, 1 marl, 1 stone"
-        page==4 && !has(32)->"Grate   /   1 earth   /   limits flow to 25"
-        page==4 && !has(64)->"Lamp   /   1 marl and 1 earth, here or home"
-        page==4->"Dam with 1 earth   /   Clear it to restart"
+        page==5->kitStatus()
+        page==4->waterStatus()
         dead->"A cave-in took your pack. Your axe is safe."
         page==1 && p[9]==0->"Choose each material, then bind the axe"
         page==1 && p[17]==5->"Take the wood. The stump will grow back."

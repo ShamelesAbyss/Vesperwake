@@ -27,6 +27,7 @@ pub mod roots;
 pub mod grove;
 pub mod drift;
 pub mod hearth;
+pub mod kit;
 mod hunt;
 mod verge;
 pub mod visibility;

@@ -754,6 +754,7 @@ impl VesperWorld {
                 continue;
             }
             let top = self.surface(col);
+            if self.leat_cut(col,top) { continue; }
             if self.edits.get(&(col, top)).copied() != Some(TILE_AIR) {
                 continue;
             }
@@ -1418,6 +1419,7 @@ impl VesperWorld {
             let mut world = Self::decode_vspr(body, session_id, Some((key, terrain_version)))?;
             world.wild = wild;
             world.roots=roots;
+            if !world.roots.kit.valid_for(&world) { return Err("kit provenance"); }
             if !world.valid_leat(){return Err("inconsistent waterworks");}
             if !world.roots.active { world.hearth_anchor(); }
             if !world.hearth_valid() {return Err("invalid home or recovery");}

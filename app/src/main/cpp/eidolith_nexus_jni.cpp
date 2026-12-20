@@ -904,7 +904,7 @@ Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeWorldTerrainQuery
 
 // VSPR + VPC1 + WLD1 + RRT1 directory, bounded pages and LET1.
 // Mirror ContinentalSlotSave.MAX_BYTES and Rust MAX_NATIVE_SAVE_LENGTH.
-static constexpr jsize kMaxNativeSlot = 104 + 9 * 8192 + 38 + 4 + 50 + 40 + 262144 + 512;
+static constexpr jsize kMaxNativeSlot = 104 + 9 * 8192 + 38 + 4 + 50 + 40 + 262144 + 512 + 628;
 extern "C" JNIEXPORT jlong JNICALL
 Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeWorldDecode(
     JNIEnv* env, jclass /*clazz*/, jlong handle, jbyteArray bytes) {
