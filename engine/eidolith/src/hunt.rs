@@ -27,7 +27,36 @@ pub struct Hunt {
     cycle: i32,
     divisor: i32,
 }
+
+/// Stock order is the existing moss, earth, stone and Lumen inventory.
+/// The offering stays in the pack until Fight::claim commits successfully.
+fn ingredients(offering: Offering) -> [i32; 4] {
+    use Offering::*;
+    match offering {
+        WickCrown | EchoChime => [0, 0, 1, 0],
+        PearlVeil => [1, 0, 1, 0],
+        StormGlass => [0, 0, 1, 1],
+        CinderKey => [0, 2, 1, 0],
+        TrenchLantern => [0, 1, 1, 1],
+        BrokenName => [0, 0, 2, 0],
+        AmberHost => [1, 1, 1, 0],
+        WingedDial => [0, 0, 2, 1],
+        SunlessCoal => [0, 0, 1, 2],
+    }
+}
 impl VesperWorld {
+    fn ready_offering(&self, boss: Boss) -> Option<[i32; 4]> {
+        let cost = if self.world_plan().is_some() {
+            ingredients(boss.profile().offering)
+        } else {
+            [0, 0, 1, 0]
+        };
+        self.inventory[1..5]
+            .iter()
+            .zip(cost)
+            .all(|(&stock, need)| stock >= need)
+            .then_some(cost)
+    }
     fn foot(&self) -> (i32, i32) {
         (self.x.floor() as i32, (self.y + 0.72).round() as i32)
     }
@@ -214,7 +243,7 @@ impl VesperWorld {
                     p[9] = 87;
                 }
                 3 if !a.hit && self.core_in_reach(a, 5) => p[8] = 88,
-                4 if self.inventory[3] > 0 && self.core_in_reach(a, 3) => {
+                4 if self.ready_offering(a.boss).is_some() && self.core_in_reach(a, 3) => {
                     p[8] = 89;
                     p[26] = 0;
                 }
@@ -241,7 +270,7 @@ impl VesperWorld {
             let hab = self.continental_cell(x, y).map(|c| c.habitat);
             if let Some(b) = self.station(x, y) {
                 p[11] = b as i32 + 1;
-                if self.inventory[3] > 0 {
+                if self.ready_offering(b).is_some() {
                     p[26] = 85
                 }
             } else if grounded && hab == Some(Habitat::HollowDeeps) && !self.vault(x, y) {
@@ -460,16 +489,23 @@ impl VesperWorld {
                 }
             }
             89 => {
-                if self.inventory[3] < 1 {
+                let Some(cost) = self.ready_offering(self.wild.hunt.as_ref().unwrap().boss) else {
                     return false;
-                }
+                };
                 let a = self.wild.hunt.as_mut().unwrap();
-                if a.fight.claim(self.wild.history.as_mut().unwrap()).is_none() {
+                let Some((victory, _)) = a.fight.claim(self.wild.history.as_mut().unwrap()) else {
                     return false;
+                };
+                for (stock, needed) in self.inventory[1..5].iter_mut().zip(cost) {
+                    *stock -= needed;
                 }
-                self.inventory[3] -= 1;
                 self.wild.hunt = None;
-                self.wild.pulse = 60;
+                self.wild.pulse =
+                    if matches!(victory, Victory::Sundering(_)) && self.world_plan().is_some() {
+                        210
+                    } else {
+                        60
+                    };
             }
             90 | 91 => self.wild.hunt = None,
             93 => {
@@ -524,22 +560,37 @@ impl VesperWorld {
     fn keeps(&self, boss: Boss) -> bool {
         self.wild.history.as_ref().is_some_and(|h| h.has(boss))
     }
+    // Re-evaluate shelter on impact. Nothing in the warning reserves a tile
+    // or mutates the player's structures. A newly built ward works at once.
+    fn field_shelter(&self, hunt: &Hunt, x: i32, y: i32) -> bool {
+        if self.world_plan().is_none() {
+            return false;
+        }
+        let effect = hunt.effect;
+        let on_ground = self.is_grounded();
+        match hunt.boss {
+            Boss::PearlWidow | Boss::TideFather if effect == Effect::Undertow as i32 + 1 => {
+                on_ground
+                    && self
+                        .continental_cell(x, y - 1)
+                        .is_some_and(|c| c.matter != Matter::Water)
+            }
+            Boss::KilnHeart if effect == Effect::Quake as i32 + 1 => {
+                on_ground && self.tile(x, y) == TILE_EARTH
+            }
+            Boss::HollowChoir if effect == Effect::Fracture as i32 + 1 => {
+                self.nearby_resonator(x, y)
+            }
+            Boss::HoneySaint if effect == Effect::Spores as i32 + 1 => {
+                on_ground && self.tile(x, y) == TILE_MOSS
+            }
+            _ => false,
+        }
+    }
     pub(crate) fn battle_tick(&mut self) {
         self.wild.pulse = self.wild.pulse.saturating_sub(1);
         let (x, y) = self.foot();
-        let Some(view) = self.wild.hunt.as_ref() else {
-            return;
-        };
-        let lamp = view.fight.phase() == 3
-            && if self.world_plan().is_some() {
-                self.nearby_resonator(x, y)
-            } else {
-                (-2..=2).any(|dx| self.is_placed_lumen(x + dx, y - 1))
-            };
-        let silk = view.effect == Effect::Undertow as i32 + 1 && self.keeps(Boss::PearlWidow);
-        let lens = view.effect == Effect::Silence as i32 + 1 && self.keeps(Boss::TideFather);
-        let glass = view.effect == Effect::Ember as i32 + 1 && self.keeps(Boss::CinderOracle);
-        let cover = matches!(view.effect, 6 | 8 | 11) && (3..=5).any(|d| self.tile(x, y - d) != 0);
+        let deep = self.world_plan().is_some();
         let Some(a) = &mut self.wild.hunt else { return };
         if (x - a.x).abs() > 10 || (y - a.y).abs() > 9 {
             self.wild.hunt = None;
@@ -560,13 +611,56 @@ impl VesperWorld {
                 a.cycle = a.cycle.wrapping_add(1);
                 a.timer = i32::from(n) * a.divisor;
                 a.effect = at.effect as i32 + 1;
-                a.center = x;
-                a.floor = y;
+                // A lightning stroke or ashfall returns to the previous
+                // mark. Choir and Keeper alternate their fracture flank.
+                // Publish the complete footprint *before* the windup.
+                let previous = deep
+                    && a.cycle > 1
+                    && matches!(
+                        (a.boss, at.effect),
+                        (Boss::StormKite, Effect::Lightning) | (Boss::CinderOracle, Effect::Meteor)
+                    );
+                if !previous {
+                    a.center = x;
+                    a.floor = y;
+                }
                 a.radius = at.radius as i32;
+                if deep {
+                    match (a.boss, at.effect) {
+                        (Boss::HollowChoir | Boss::StarWarden, Effect::Fracture) => {
+                            a.center += if a.cycle % 2 == 0 { 1 } else { -1 };
+                        }
+                        (Boss::TideFather, Effect::Undertow)
+                        | (Boss::KilnHeart, Effect::Quake)
+                        | (Boss::HoneySaint, Effect::Snare) => a.radius += 1,
+                        _ => (),
+                    }
+                }
                 a.answer = 0;
                 a.hit = false;
             }
             Step::Impact(_) => {
+                let Some(view) = self.wild.hunt.as_ref() else {
+                    return;
+                };
+                let lamp = view.fight.phase() == 3
+                    && if self.world_plan().is_some() {
+                        self.nearby_resonator(x, y)
+                    } else {
+                        (-2..=2).any(|dx| self.is_placed_lumen(x + dx, y - 1))
+                    };
+                let silk =
+                    view.effect == Effect::Undertow as i32 + 1 && self.keeps(Boss::PearlWidow);
+                let lens =
+                    view.effect == Effect::Silence as i32 + 1 && self.keeps(Boss::TideFather);
+                let glass =
+                    view.effect == Effect::Ember as i32 + 1 && self.keeps(Boss::CinderOracle);
+                let cover =
+                    matches!(view.effect, 6 | 8 | 11) && (3..=5).any(|d| self.tile(x, y - d) != 0);
+
+                let shelter = self.field_shelter(view, x, y);
+
+                let a = view;
                 let avoided = (x - a.center).abs() > a.radius || y < a.floor - 1;
                 let safe = avoided
                     || silk
@@ -574,12 +668,29 @@ impl VesperWorld {
                     || glass
                     || a.answer == 1
                     || cover
+                    || shelter
                     || (a.effect == 3 && lamp);
                 if !safe && matches!(a.effect, 5 | 7) {
-                    let step = if a.effect == 5 { -0.18 } else { 0.18 };
-                    let px = self.x + step;
-                    let target = self.y;
-                    if !self.blocked(px, target) {
+                    let direction = if deep && a.effect == 5 {
+                        // Both seas pull away from the dry interior.
+                        a.x.signum() as f64
+                    } else if a.effect == 5 {
+                        -1.
+                    } else {
+                        1.
+                    };
+                    let steps = if !deep {
+                        1
+                    } else if a.boss == Boss::TideFather {
+                        6
+                    } else {
+                        4
+                    };
+                    for _ in 0..steps {
+                        let px = self.x + 0.18 * direction;
+                        if self.blocked(px, self.y) {
+                            break;
+                        }
                         self.x = px;
                     }
                 }

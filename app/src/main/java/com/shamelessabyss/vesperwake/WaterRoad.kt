@@ -108,18 +108,41 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         1->attack()+"   /   "+(if(p[19]%2==1)"Deflect" else "Ground")
         2->"Listen for contact"
         3->if(p[8]==88)"Open   /   Strike now" else "Recovering"
-        4->if(p[8]==89)"Quiet   /   Claim relic" else "Return to core / 1 stone"
+        4->if(p[8]==89)"Quiet   /   Claim relic" else "Return to core"
         5->"Fallen   /   Chime kept"
         else->if(a[2]==0)"Unmarked ground" else trailTitle()
+    }
+    // The River page exists only on Deep Country. V1 has the original stone cost.
+    private fun offering(id:Int)=if(roots?.tabCount!=5) "1 stone" else when(id) {
+        3->"1 stone + 1 moss"
+        4->"1 stone + 1 Lumen"
+        5->"1 stone + 2 earth"
+        6->"1 stone + 1 earth + 1 Lumen"
+        7->"2 stone"
+        8->"1 stone + 1 moss + 1 earth"
+        9->"2 stone + 1 Lumen"
+        10->"1 stone + 2 Lumen"
+        else->"1 stone"
+    }
+    private fun warning(p:IntArray)=when(p[19]) {
+        4->"Silence   /   watch the blue ring"
+        5->"Undertow   /   reach dry land or deflect"
+        6->"Lightning   /   clear the marked stroke"
+        7->"Gust   /   deflect or leave the lane"
+        8,11->"Stand beneath a low roof or dodge"
+        9->"Fracture   /   cross the nearest edge"
+        10->"Spores   /   ground or leave the cloud"
+        else->"Dodge the marked floor or answer the beat"
     }
     private fun wildInfo(p:IntArray)=when{
         p[11]==2 && p[13]==2 -> "Chain strikes or set Lumen"
         duel->boss()+" "+p[12]+"   /   Life "+p[16]
+        p[25]>60 && p[23]==6->"Sundering   /   Ascension"
         p[8]==96->"Ward with one Lumen"
+        p[11]>0->boss()+" / "+offering(p[11])
         p[26] in 100..119->"Cut the sprig / +1 life"
         p[16] in 100..119->herb(p[16])+" / +1 life"
         p[9]==81->"3 stone / choose blight"
-        p[26]==85->boss()+" / 1 stone"
         p[26]==84->"Echo slate / widen sides"
         p[26]==93->"12 stone / 1 Lumen"
         p[25]>0->if(p[20]>0)"Hollow / "+p[20]+" away" else "Solid / muted"
@@ -131,18 +154,31 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         if(roots?.open==true)return roots.status
         val p=wild ?: return null
         return when {
-            p[14]==1->if(p[19]==4)"Silence   /   watch the blue ring" else "Dodge the marked floor or answer the beat"
+            p[14]==1->warning(p)
             p[14]==3->if(p[8]==88)"Hit the exposed core" else "Watch for the next pulse"
-            p[14]==4->relic(p[11])+"   /   1 stone"
+            p[14]==4->if(p[8]==89) relic(p[11]) else "Return to the core with the offering"
             p[14]==5->"Recover or retreat   /   your pack is safe"
             p[14]!=0->"Hold your stance"
+            p[25]>60 && p[23]==6->"Six seals   /   Hard combat and the Star Keeper"
             p[9]==81->"Echo Chime   /   3 stone   /   permanent choice"
             p[25]>40 && p[11]>0 && p[12] and (1 shl (p[11]-1))!=0->relic(p[11])
-            p[26]==85->"Offer one stone   /   "+boss()
+            p[11]>0 && p[12] and (1 shl (p[11]-1))==0->
+                (if(p[26]==85)"Pay on claim   /   " else "Bring   /   ")+offering(p[11])
             p[26]==93->"Ascension   /   forge a five-block drill"
-            p[8]==96->"Place a lamp to contain the seam"
             p[16]>=100->"Field dressing   /   +1 life on your next call"
             p[26] in 100..119->"A cutting protects you for 30 seconds"
+            roots?.tabCount==5 && p[22]!=0 && p[12] and 1==0->"Follow River to the aqueduct bank"
+            roots?.tabCount==5 && p[22]!=0 && p[12] and 2==0->"Cut down to the Hollow Deeps and widen an alcove"
+            roots?.tabCount==5 && p[9]==92->when {
+                p[12] and 4==0->"Pearl Widow   /   seek the western sea"
+                p[12] and 192==0->"Seek a fracture on unlit natural ground"
+                p[12] and 8==0->"Lift into Thunderwreath to find the Scribe"
+                p[12] and 32==0->"Last Sounding   /   seek the eastern sea"
+                p[23]>=6 && p[12] and 256==0->"Ascension   /   climb above the storm"
+                p[12] and 16==0->"Dig down to the Walking Furnace"
+                p[23]>=6 && p[12] and 512==0->"Seek the Oracle on an even Infernum column"
+                else->"Bell Tongue   /   lift through open stone"
+            }
             p[26]==94->"Lamp   /   one earth and one stone"
             p[9]==92->"Bell Tongue   /   lift through open stone"
             p[21]>12->"Listen below   /   a wide chamber can answer"
