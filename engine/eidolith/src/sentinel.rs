@@ -34,6 +34,49 @@ impl WorkloadKind {
     }
 }
 
+/// Exact 120 Hz nominal period (1_000_000 / 120 = 8333.33 -> floor 8333 us).
+pub const EXACT_120HZ_PERIOD_US: u64 = 8_333;
+/// Exact 60 Hz nominal period (1_000_000 / 60 = 16666.67 -> floor 16667 us).
+pub const EXACT_60HZ_PERIOD_US: u64 = 16_667;
+
+/// Explicit lifecycle state attached to every frame sample so long pauses/pickers
+/// are NEVER conflated with active-gameplay freezes (> 150 ms).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[repr(u8)]
+pub enum LifecycleState {
+    #[default]
+    ActivePlay = 0,
+    Loading = 1,
+    PausedMenu = 2,
+    Backgrounded = 3,
+    DocumentPicker = 4,
+    SurfaceRecovery = 5,
+}
+
+impl LifecycleState {
+    pub const fn from_u8(v: u8) -> Self {
+        match v {
+            1 => Self::Loading,
+            2 => Self::PausedMenu,
+            3 => Self::Backgrounded,
+            4 => Self::DocumentPicker,
+            5 => Self::SurfaceRecovery,
+            _ => Self::ActivePlay,
+        }
+    }
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::ActivePlay => "active_play",
+            Self::Loading => "loading",
+            Self::PausedMenu => "paused_menu",
+            Self::Backgrounded => "backgrounded",
+            Self::DocumentPicker => "document_picker",
+            Self::SurfaceRecovery => "surface_recovery",
+        }
+    }
+}
+
 /// Per-frame timing sample recorded in the SENTINEL ring buffer.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct FrameSample {
@@ -52,6 +95,8 @@ pub struct FrameSample {
     pub arena_high_water_bytes: usize,
     /// Resident chunk count at frame end.
     pub resident_chunks: u32,
+    /// Lifecycle classification when this interval was sampled.
+    pub lifecycle_state: LifecycleState,
 }
 
 /// Aggregated statistical summary computed from the SENTINEL ring buffer.
@@ -79,6 +124,14 @@ pub struct SentinelSummary {
     pub missed_120hz_deadlines: u64,
     pub intervals_over_60hz_target: u64,
     pub long_recovery_gaps: u64,
+    pub active_play_freezes: u64,
+    pub window_missed_120hz: u64,
+    pub window_over_60hz: u64,
+    pub window_over_8333us: u64,
+    pub window_over_16667us: u64,
+    pub worst_active_stall_us: u64,
+    pub worst_active_stall_frame_id: u64,
+    pub worst_active_stall_state: LifecycleState,
     pub missed_budget_5_5ms: u64,
     pub cpu_mean_us: f64,
     pub gpu_mean_us: Option<f64>,
@@ -106,6 +159,10 @@ pub struct SentinelTelemetry {
     missed_120hz_deadlines: u64,
     intervals_over_60hz_target: u64,
     long_recovery_gaps: u64,
+    active_play_freezes: u64,
+    worst_active_stall_us: u64,
+    worst_active_stall_frame_id: u64,
+    worst_active_stall_state: LifecycleState,
     missed_budget_5_5ms: u64,
     peak_arena_bytes: usize,
     peak_resident_chunks: u32,
@@ -129,6 +186,10 @@ impl SentinelTelemetry {
             missed_120hz_deadlines: 0,
             intervals_over_60hz_target: 0,
             long_recovery_gaps: 0,
+            active_play_freezes: 0,
+            worst_active_stall_us: 0,
+            worst_active_stall_frame_id: 0,
+            worst_active_stall_state: LifecycleState::ActivePlay,
             missed_budget_5_5ms: 0,
             peak_arena_bytes: 0,
             peak_resident_chunks: 0,
@@ -164,9 +225,23 @@ impl SentinelTelemetry {
         }
         self.total_frames = self.total_frames.saturating_add(1);
         // Count 120 Hz / 60 Hz pacing misses from ACTUAL callback intervals, never narrow cpu_us.
+        // Classify > 150 ms gaps by LifecycleState: active-play freezes are NEVER discarded!
         if let Some(iv) = sample.frame_interval_us {
+            let is_active = sample.lifecycle_state == LifecycleState::ActivePlay;
+            if is_active && iv > self.worst_active_stall_us {
+                self.worst_active_stall_us = iv;
+                self.worst_active_stall_frame_id = self.total_frames;
+                self.worst_active_stall_state = sample.lifecycle_state;
+            }
             if iv > LONG_RECOVERY_GAP_US {
-                self.long_recovery_gaps = self.long_recovery_gaps.saturating_add(1);
+                if is_active {
+                    self.active_play_freezes = self.active_play_freezes.saturating_add(1);
+                    self.missed_120hz_deadlines = self.missed_120hz_deadlines.saturating_add(1);
+                    self.intervals_over_60hz_target =
+                        self.intervals_over_60hz_target.saturating_add(1);
+                } else {
+                    self.long_recovery_gaps = self.long_recovery_gaps.saturating_add(1);
+                }
             } else if iv > 0 {
                 if iv > INTERVAL_120HZ_DEADLINE_US {
                     self.missed_120hz_deadlines = self.missed_120hz_deadlines.saturating_add(1);
@@ -212,6 +287,10 @@ impl SentinelTelemetry {
         self.missed_120hz_deadlines = 0;
         self.intervals_over_60hz_target = 0;
         self.long_recovery_gaps = 0;
+        self.active_play_freezes = 0;
+        self.worst_active_stall_us = 0;
+        self.worst_active_stall_frame_id = 0;
+        self.worst_active_stall_state = LifecycleState::ActivePlay;
         self.missed_budget_5_5ms = 0;
         self.peak_arena_bytes = 0;
         self.peak_resident_chunks = 0;
@@ -245,6 +324,14 @@ impl SentinelTelemetry {
                 missed_120hz_deadlines: 0,
                 intervals_over_60hz_target: 0,
                 long_recovery_gaps: 0,
+                active_play_freezes: 0,
+                window_missed_120hz: 0,
+                window_over_60hz: 0,
+                window_over_8333us: 0,
+                window_over_16667us: 0,
+                worst_active_stall_us: 0,
+                worst_active_stall_frame_id: 0,
+                worst_active_stall_state: LifecycleState::ActivePlay,
                 missed_budget_5_5ms: 0,
                 cpu_mean_us: 0.0,
                 gpu_mean_us: None,
@@ -267,15 +354,33 @@ impl SentinelTelemetry {
         let mut aegis_sum = 0u128;
         let mut aegis_count = 0u64;
 
+        let mut window_missed_120hz = 0u64;
+        let mut window_over_60hz = 0u64;
+        let mut window_over_8333us = 0u64;
+        let mut window_over_16667us = 0u64;
+
         for (i, sample) in self.ring[..n].iter().enumerate() {
             self.sort_scratch[i] = sample.total_us;
             total_sum += u128::from(sample.total_us);
             cpu_sum += u128::from(sample.cpu_us);
             if let Some(iv) = sample.frame_interval_us {
-                if iv > 0 && iv <= LONG_RECOVERY_GAP_US {
+                let is_active = sample.lifecycle_state == LifecycleState::ActivePlay;
+                if iv > 0 && (iv <= LONG_RECOVERY_GAP_US || is_active) {
                     self.interval_scratch[interval_count] = iv;
                     interval_sum += u128::from(iv);
                     interval_count += 1;
+                    if iv > INTERVAL_120HZ_DEADLINE_US {
+                        window_missed_120hz += 1;
+                    }
+                    if iv > INTERVAL_60HZ_DEADLINE_US {
+                        window_over_60hz += 1;
+                    }
+                    if iv > EXACT_120HZ_PERIOD_US {
+                        window_over_8333us += 1;
+                    }
+                    if iv > EXACT_60HZ_PERIOD_US {
+                        window_over_16667us += 1;
+                    }
                 }
             }
             if let Some(g) = sample.gpu_us {
@@ -334,6 +439,14 @@ impl SentinelTelemetry {
             missed_120hz_deadlines: self.missed_120hz_deadlines,
             intervals_over_60hz_target: self.intervals_over_60hz_target,
             long_recovery_gaps: self.long_recovery_gaps,
+            active_play_freezes: self.active_play_freezes,
+            window_missed_120hz,
+            window_over_60hz,
+            window_over_8333us,
+            window_over_16667us,
+            worst_active_stall_us: self.worst_active_stall_us,
+            worst_active_stall_frame_id: self.worst_active_stall_frame_id,
+            worst_active_stall_state: self.worst_active_stall_state,
             missed_budget_5_5ms: self.missed_budget_5_5ms,
             cpu_mean_us: (cpu_sum as f64) / (n as f64),
             gpu_mean_us: if gpu_count > 0 {
@@ -381,7 +494,7 @@ impl SentinelTelemetry {
         };
         let _ = write!(
             out,
-            "{{\"schema\":\"eidolith.sentinel.v3\",\
+            "{{\"schema\":\"eidolith.sentinel.v4\",\
 \"workload\":\"{}\",\
 \"total_frames\":{},\
 \"window_frames\":{},\
@@ -404,6 +517,14 @@ impl SentinelTelemetry {
 \"missed_120hz_deadlines\":{},\
 \"intervals_over_60hz_target\":{},\
 \"long_recovery_gaps\":{},\
+\"active_play_freezes\":{},\
+\"window_missed_120hz\":{},\
+\"window_over_60hz\":{},\
+\"window_over_8333us\":{},\
+\"window_over_16667us\":{},\
+\"worst_active_stall_us\":{},\
+\"worst_active_stall_frame_id\":{},\
+\"worst_active_stall_state\":\"{}\",\
 \"missed_budget_5_5ms\":{},\
 \"cpu_mean_us\":{:.2},\
 \"gpu_mean_us\":{},\
@@ -434,6 +555,14 @@ impl SentinelTelemetry {
             s.missed_120hz_deadlines,
             s.intervals_over_60hz_target,
             s.long_recovery_gaps,
+            s.active_play_freezes,
+            s.window_missed_120hz,
+            s.window_over_60hz,
+            s.window_over_8333us,
+            s.window_over_16667us,
+            s.worst_active_stall_us,
+            s.worst_active_stall_frame_id,
+            s.worst_active_stall_state.as_str(),
             s.missed_budget_5_5ms,
             s.cpu_mean_us,
             gpu_field,

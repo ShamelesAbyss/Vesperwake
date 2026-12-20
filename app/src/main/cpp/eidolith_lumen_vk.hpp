@@ -44,6 +44,10 @@ public:
 
     // Upload the source-resolution PrismaAtlas terrain RGBA8888 texture once (448x420).
     bool uploadTerrainAtlas(int32_t width, int32_t height, const uint8_t* rgba, int32_t byte_len) noexcept;
+    // Upload the source-resolution PrismaAtlas surveyor RGBA8888 texture once (324x156).
+    bool uploadSurveyorAtlas(int32_t width, int32_t height, const uint8_t* rgba, int32_t byte_len) noexcept;
+    // Upload the cached LUMEN UI glyph RGBA8888 atlas texture (linear-filtered alpha/color).
+    bool uploadUiAtlas(int32_t width, int32_t height, const uint8_t* rgba, int32_t byte_len) noexcept;
 
     // Non-blocking UI-thread lifecycle commands (marshaled to detached worker thread).
     bool attachSurface(ANativeWindow* window, int32_t width, int32_t height) noexcept;
@@ -52,7 +56,8 @@ public:
     // Non-blocking detach: advances epoch, revokes proof immediately, and signals worker.
     void detachSurface() noexcept;
 
-    // Non-blocking UI-thread mailbox submit using exact Field camera transform and PrismaAtlas IDs.
+    // Non-blocking UI-thread mailbox submit using exact Field camera transform, PrismaAtlas IDs,
+    // and optional painter-ordered background/foreground/UI quad streams (16 floats + 1 uint flag per quad).
     // Returns true ONLY when a fresh VK_SUCCESS present is proven on the current generation & epoch.
     bool renderFrame(
         int32_t cols,
@@ -68,12 +73,20 @@ public:
         int32_t view_h,
         int32_t sky_top_argb,
         int32_t sky_horizon_argb,
-        float daylight) noexcept;
+        float daylight,
+        const float* bg_quad_floats = nullptr,
+        const int32_t* bg_quad_flags = nullptr,
+        int32_t bg_quad_count = 0,
+        const float* fg_quad_floats = nullptr,
+        const int32_t* fg_quad_flags = nullptr,
+        int32_t fg_quad_count = 0) noexcept;
 
     bool isActive() const noexcept;
     bool hasSwapchain() const noexcept;
     uint64_t framesPresented() const noexcept;
     uint64_t swapchainRecreations() const noexcept;
+    // Returns latest completed GPU render-pass duration in microseconds, or -1 if unsupported/pending.
+    int64_t lastGpuPassUs() const noexcept;
     std::string backendInfoJson() const;
 
 private:

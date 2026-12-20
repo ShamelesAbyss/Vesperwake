@@ -18,7 +18,9 @@ use crate::kinetic::{
     step_body, KinematicBody, MoveIntent, PhysicsParams, SolidTileQuery, WorldTileCoord,
 };
 use crate::resonance::{AudioChannel, AudioCommand, AudioFocusState, AudioMixer, BiomeId, SoundId};
-use crate::sentinel::{FrameSample, SentinelSummary, SentinelTelemetry, WorkloadKind};
+use crate::sentinel::{
+    FrameSample, LifecycleState, SentinelSummary, SentinelTelemetry, WorkloadKind,
+};
 use crate::strata::{StrataWorld, VerticalStratum, WorldSizePreset};
 use crate::velocity::{FrameArena, PacingDecision, RefreshGovernor, ThermalState};
 use std::sync::Arc;
@@ -127,7 +129,11 @@ pub struct EidolithRuntime {
     save_seal: SaveIntegritySeal,
     voice_seq: u32,
     tile_edits_applied: u64,
+    last_edit_event_id: u64,
     audio_events_sent: u64,
+    /// Optional GPU pass duration fed back from the previous completed fence slot.
+    last_gpu_us: Option<u64>,
+    lifecycle_state: LifecycleState,
     last_timestamp_us: Option<u64>,
     initialized: bool,
 }
@@ -174,7 +180,10 @@ impl EidolithRuntime {
             save_seal: SaveIntegritySeal::new(key),
             voice_seq: 1,
             tile_edits_applied: 0,
+            last_edit_event_id: 0,
             audio_events_sent: 0,
+            last_gpu_us: None,
+            lifecycle_state: LifecycleState::ActivePlay,
             last_timestamp_us: None,
             initialized: true,
         })
@@ -240,6 +249,30 @@ impl EidolithRuntime {
             .ensure_chunk_loaded(player_x.div_euclid(32), player_y.div_euclid(32));
         let _ = self.protected_stats[0].set(hp);
         let _ = self.protected_stats[1].set(inv_count);
+    }
+
+    /// Atomic tile-edit transaction with monotonic `event_id` deduplication.
+    /// Rejects stale/replayed event IDs (`event_id <= last_edit_event_id` when `last_edit_event_id > 0`)
+    /// and out-of-reach edits without mutating terrain, counters, or queuing audio.
+    pub fn apply_tile_edit_with_event_id(
+        &mut self,
+        event_id: u64,
+        tile_x: i64,
+        tile_y: i64,
+        new_material: u16,
+        player_x: f32,
+        player_y: f32,
+    ) -> Result<u64, &'static str> {
+        if event_id == 0 || (self.last_edit_event_id > 0 && event_id <= self.last_edit_event_id) {
+            return Err("stale or replayed edit event_id");
+        }
+        let rev = self.apply_tile_edit(tile_x, tile_y, new_material, player_x, player_y)?;
+        self.last_edit_event_id = event_id;
+        Ok(rev)
+    }
+
+    pub fn last_edit_event_id(&self) -> u64 {
+        self.last_edit_event_id
     }
 
     /// Validate mining/placement reach via AEGIS, commit sparse edit in STRATA,
@@ -309,6 +342,14 @@ impl EidolithRuntime {
         self.save_seal.verify(payload, tag)
     }
 
+    pub fn set_lifecycle_state(&mut self, state: LifecycleState) {
+        self.lifecycle_state = state;
+    }
+
+    pub fn set_last_gpu_duration_us(&mut self, gpu_us: Option<u64>) {
+        self.last_gpu_us = gpu_us;
+    }
+
     /// Execute one unified frame across VELOCITY, KINETIC, STRATA, RESONANCE, AEGIS, and SENTINEL.
     pub fn step_frame(&mut self, input: RuntimeFrameInput) -> RuntimeFrameOutput {
         let start = Instant::now();
@@ -366,7 +407,8 @@ impl EidolithRuntime {
             .and_then(|prev| input.timestamp_us.checked_sub(prev))
             .filter(|&dt| dt > 0 && dt <= 1_000_000);
         self.last_timestamp_us = Some(input.timestamp_us);
-        let total_us = input.gpu_duration_us.map_or(cpu_us, |g| cpu_us.saturating_add(g));
+        let gpu_us = input.gpu_duration_us.or(self.last_gpu_us.take());
+        let total_us = gpu_us.map_or(cpu_us, |g| cpu_us.saturating_add(g));
         let resident_chunks = self.world.resident_chunk_count();
         let arena_hw = self.arena.high_water_bytes();
 
@@ -375,10 +417,11 @@ impl EidolithRuntime {
             total_us,
             cpu_us,
             frame_interval_us,
-            gpu_us: input.gpu_duration_us,
+            gpu_us,
             aegis_ns: Some(aegis_ns),
             arena_high_water_bytes: arena_hw,
             resident_chunks: resident_chunks as u32,
+            lifecycle_state: self.lifecycle_state,
         });
 
         RuntimeFrameOutput {

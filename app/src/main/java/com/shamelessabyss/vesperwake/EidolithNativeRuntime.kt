@@ -26,6 +26,18 @@ internal class EidolithNativeRuntime : AutoCloseable {
         return runCatching { nativeUploadTerrainAtlas(h, width, height, rgba) }.getOrDefault(false)
     }
 
+    fun uploadSurveyorAtlas(width: Int, height: Int, rgba: ByteArray): Boolean {
+        val h = handle
+        if (h == 0L || width <= 0 || height <= 0) return false
+        return runCatching { nativeUploadSurveyorAtlas(h, width, height, rgba) }.getOrDefault(false)
+    }
+
+    fun uploadUiAtlas(width: Int, height: Int, rgba: ByteArray): Boolean {
+        val h = handle
+        if (h == 0L || width <= 0 || height <= 0) return false
+        return runCatching { nativeUploadUiAtlas(h, width, height, rgba) }.getOrDefault(false)
+    }
+
     fun start(
         seed: Long = 0xE1D0_1174L,
         worldPreset: Int = 2,
@@ -72,6 +84,12 @@ internal class EidolithNativeRuntime : AutoCloseable {
         skyTopArgb: Int,
         skyHorizonArgb: Int,
         daylight: Float,
+        bgFloats: FloatArray? = null,
+        bgFlags: IntArray? = null,
+        bgCount: Int = 0,
+        fgFloats: FloatArray? = null,
+        fgFlags: IntArray? = null,
+        fgCount: Int = 0,
     ): Boolean {
         val h = handle
         if (h == 0L || !isVulkanActive) return false
@@ -80,6 +98,8 @@ internal class EidolithNativeRuntime : AutoCloseable {
                 h, cols, rows, terrainIds, lightLevels,
                 originX, originY, tilePitchPx, viewW, viewH,
                 skyTopArgb, skyHorizonArgb, daylight,
+                bgFloats, bgFlags, bgCount,
+                fgFloats, fgFlags, fgCount,
             )
         }.getOrDefault(false)
     }
@@ -120,6 +140,11 @@ internal class EidolithNativeRuntime : AutoCloseable {
         if (h != 0L) nativeSetPaused(h, paused)
     }
 
+    fun setLifecycleState(state: Int) {
+        val h = handle
+        if (h != 0L) runCatching { nativeSetLifecycleState(h, state) }
+    }
+
     fun exportSentinelJson(): String {
         val h = handle
         return if (h != 0L) nativeExportSentinelJson(h) else "{}"
@@ -144,6 +169,13 @@ internal class EidolithNativeRuntime : AutoCloseable {
         const val SOUND_MINING_IMPACT = 3
         const val SOUND_CAVE_AMBIENCE = 4
 
+        const val LIFECYCLE_ACTIVE_PLAY = 0
+        const val LIFECYCLE_LOADING = 1
+        const val LIFECYCLE_PAUSED_MENU = 2
+        const val LIFECYCLE_BACKGROUNDED = 3
+        const val LIFECYCLE_DOCUMENT_PICKER = 4
+        const val LIFECYCLE_SURFACE_RECOVERY = 5
+
         private val nativeLoaded: Boolean = try {
             System.loadLibrary("vesper_eidolith")
             true
@@ -157,15 +189,20 @@ internal class EidolithNativeRuntime : AutoCloseable {
             moveX: Float, moveY: Float, jumpPressed: Boolean, jumpHeld: Boolean, foldTransition: Boolean,
         ): Boolean
         @JvmStatic private external fun nativeSetPaused(handle: Long, paused: Boolean)
+        @JvmStatic private external fun nativeSetLifecycleState(handle: Long, state: Int)
         @JvmStatic private external fun nativeAttachSurface(handle: Long, surface: Surface, width: Int, height: Int): Boolean
         @JvmStatic private external fun nativeResizeSurface(handle: Long, width: Int, height: Int): Boolean
         @JvmStatic private external fun nativeDetachSurface(handle: Long)
         @JvmStatic private external fun nativeUploadTerrainAtlas(handle: Long, width: Int, height: Int, rgba: ByteArray): Boolean
+        @JvmStatic private external fun nativeUploadSurveyorAtlas(handle: Long, width: Int, height: Int, rgba: ByteArray): Boolean
+        @JvmStatic private external fun nativeUploadUiAtlas(handle: Long, width: Int, height: Int, rgba: ByteArray): Boolean
         @JvmStatic private external fun nativeIsAudioActive(handle: Long): Boolean
         @JvmStatic private external fun nativeRenderVulkanFrame(
             handle: Long, cols: Int, rows: Int, terrainIds: ShortArray, lightLevels: ByteArray,
             originX: Float, originY: Float, tilePitchPx: Float, viewW: Int, viewH: Int,
             skyTopArgb: Int, skyHorizonArgb: Int, daylight: Float,
+            bgFloats: FloatArray?, bgFlags: IntArray?, bgCount: Int,
+            fgFloats: FloatArray?, fgFlags: IntArray?, fgCount: Int,
         ): Boolean
         @JvmStatic private external fun nativeSyncWorld(handle: Long, seed: Long, playerX: Long, playerY: Long, hp: Long, invCount: Long)
         @JvmStatic private external fun nativeApplyTileEdit(handle: Long, tileX: Long, tileY: Long, newMaterial: Int, playerX: Float, playerY: Float): Long

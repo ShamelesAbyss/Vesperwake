@@ -3,7 +3,7 @@
 //! NOTE: Numbers reported here are host CPU measurements only, NOT Pixel 10 Pro Fold
 //! or Google Tensor G5 hardware benchmarks.
 
-use eidolith::sentinel::{FrameSample, SentinelTelemetry, WorkloadKind};
+use eidolith::sentinel::{FrameSample, LifecycleState, SentinelTelemetry, WorkloadKind};
 use eidolith::velocity::{FrameArena, HardwareProfile, ObjectPool, RefreshGovernor};
 use std::time::Instant;
 
@@ -37,6 +37,7 @@ fn main() {
             aegis_ns: None,
             arena_high_water_bytes: arena.high_water_bytes(),
             resident_chunks: 0,
+            lifecycle_state: LifecycleState::ActivePlay,
         });
     }
     let batch_ns = batch_start.elapsed().as_nanos();

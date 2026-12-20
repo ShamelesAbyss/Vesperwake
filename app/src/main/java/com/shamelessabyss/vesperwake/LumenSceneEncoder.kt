@@ -1,0 +1,210 @@
+// SPDX-License-Identifier: Apache-2.0
+package com.shamelessabyss.vesperwake
+
+import com.shamelessabyss.vesperwake.core.PrismaAtlas
+import kotlin.math.max
+import kotlin.math.min
+
+/**
+ * Zero-allocation flat quad stream encoder feeding LUMEN's unified Vulkan GPU graphics pipeline.
+ * Matches `QuadInstance` in `eidolith_lumen_vk.cpp` (16 floats + 1 uint texture flag):
+ *   [0..3]  rect_px (x0, y0, x1, y1) in logical View pixels
+ *   [4..7]  uv_rect (u0, v0, u1, v1)
+ *   [8..11] color_top (r, g, b, a)
+ *   [12..15] color_bot (r, g, b, a)
+ *   flags: 0 = solid/gradient, 1 = terrain atlas, 2 = surveyor atlas, 3 = UI glyph atlas
+ */
+internal class LumenQuadBatch(val maxQuads: Int = MAX_QUADS) {
+    val floats = FloatArray(maxQuads * 16)
+    val flags = IntArray(maxQuads)
+    var count: Int = 0
+        private set
+
+    fun clear() {
+        count = 0
+    }
+
+    fun rect(x0: Float, y0: Float, x1: Float, y1: Float, argb: Int) {
+        gradient(x0, y0, x1, y1, argb, argb)
+    }
+
+    fun gradient(x0: Float, y0: Float, x1: Float, y1: Float, topArgb: Int, botArgb: Int) {
+        if (count >= maxQuads) return
+        val o = count * 16
+        floats[o] = x0; floats[o + 1] = y0; floats[o + 2] = x1; floats[o + 3] = y1
+        floats[o + 4] = 0f; floats[o + 5] = 0f; floats[o + 6] = 0f; floats[o + 7] = 0f
+        floats[o + 8] = ((topArgb ushr 16) and 0xFF) / 255f
+        floats[o + 9] = ((topArgb ushr 8) and 0xFF) / 255f
+        floats[o + 10] = (topArgb and 0xFF) / 255f
+        floats[o + 11] = ((topArgb ushr 24) and 0xFF) / 255f
+        floats[o + 12] = ((botArgb ushr 16) and 0xFF) / 255f
+        floats[o + 13] = ((botArgb ushr 8) and 0xFF) / 255f
+        floats[o + 14] = (botArgb and 0xFF) / 255f
+        floats[o + 15] = ((botArgb ushr 24) and 0xFF) / 255f
+        flags[count] = TEX_SOLID
+        count++
+    }
+
+    fun strokeRect(x0: Float, y0: Float, x1: Float, y1: Float, thickness: Float, argb: Int) {
+        val t = thickness.coerceAtLeast(1f)
+        rect(x0, y0, x1, y0 + t, argb)
+        rect(x0, y1 - t, x1, y1, argb)
+        rect(x0, y0 + t, x0 + t, y1 - t, argb)
+        rect(x1 - t, y0 + t, x1, y1 - t, argb)
+    }
+
+    fun panel(x0: Float, y0: Float, x1: Float, y1: Float, fillArgb: Int, borderArgb: Int, borderPx: Float) {
+        rect(x0, y0, x1, y1, fillArgb)
+        strokeRect(x0, y0, x1, y1, borderPx, borderArgb)
+    }
+
+    fun textured(
+        x0: Float,
+        y0: Float,
+        x1: Float,
+        y1: Float,
+        u0: Float,
+        v0: Float,
+        u1: Float,
+        v1: Float,
+        tintArgb: Int,
+        texFlag: Int,
+    ) {
+        if (count >= maxQuads) return
+        val r = ((tintArgb ushr 16) and 0xFF) / 255f
+        val g = ((tintArgb ushr 8) and 0xFF) / 255f
+        val b = (tintArgb and 0xFF) / 255f
+        val a = ((tintArgb ushr 24) and 0xFF) / 255f
+        val o = count * 16
+        floats[o] = x0; floats[o + 1] = y0; floats[o + 2] = x1; floats[o + 3] = y1
+        floats[o + 4] = u0; floats[o + 5] = v0; floats[o + 6] = u1; floats[o + 7] = v1
+        floats[o + 8] = r; floats[o + 9] = g; floats[o + 10] = b; floats[o + 11] = a
+        floats[o + 12] = r; floats[o + 13] = g; floats[o + 14] = b; floats[o + 15] = a
+        flags[count] = texFlag
+        count++
+    }
+
+    fun surveyor(frame: Int, centerX: Float, centerY: Float, unit: Float, facingLeft: Boolean) {
+        if (frame !in 0 until PrismaAtlas.SURVEYOR_COUNT || unit <= 0f) return
+        val reg = PrismaAtlas.surveyor(frame)
+        val invW = 1f / PrismaAtlas.SURVEYOR_WIDTH.toFloat()
+        val invH = 1f / PrismaAtlas.SURVEYOR_HEIGHT.toFloat()
+        val uLeft = reg.left.toFloat() * invW
+        val uRight = (reg.left + reg.width).toFloat() * invW
+        val u0 = if (facingLeft) uRight else uLeft
+        val u1 = if (facingLeft) uLeft else uRight
+        val v0 = reg.top.toFloat() * invH
+        val v1 = (reg.top + reg.height).toFloat() * invH
+        textured(
+            centerX - unit * 0.5f,
+            centerY - unit * 0.75f,
+            centerX + unit * 0.5f,
+            centerY + unit * 0.75f,
+            u0, v0, u1, v1,
+            0xffffffff.toInt(),
+            TEX_SURVEYOR,
+        )
+    }
+
+    fun text(atlas: LumenUiAtlas, str: String, x: Float, y: Float, heightPx: Float, argb: Int) {
+        if (str.isEmpty() || atlas.lineHeightPx <= 0f) return
+        val s = heightPx / atlas.lineHeightPx
+        var cx = x
+        for (i in str.indices) {
+            val g = atlas.glyph(str[i])
+            if (g.w > 0f && g.h > 0f && count < maxQuads) {
+                textured(cx, y, cx + g.w * s, y + g.h * s, g.u0, g.v0, g.u1, g.v1, argb, TEX_UI)
+            }
+            cx += g.advance * s
+        }
+    }
+
+    fun stars(viewW: Int, viewH: Int, scale: Float, visibility: Float) {
+        val vis = visibility.coerceIn(0f, 1f)
+        if (vis <= 0.01f) return
+        for (i in 0 until 85) {
+            val a = sample(bits(i, 0, 173))
+            val b = sample(bits(i, 7, 947))
+            val q = sample(bits(i, 11, 349))
+            val cluster = i >= 39
+            val sx = viewW * (if (cluster) 0.36f + (a + b) * 0.32f else a)
+            val sy = viewH * (if (cluster) 0.065f + q * q * 0.31f else b * 0.48f)
+            val bright = i % 13 == 0
+            val baseA = if (bright) 255 else if (cluster) 0x77 else 0x88
+            val alpha = (baseA * vis).toInt().coerceIn(0, 255)
+            val rgb = if (bright) 0xf2d9f7 else if (cluster) 0x9db2de else 0x8e83bd
+            val col = (alpha shl 24) or rgb
+            val r = scale * (if (bright) 1.35f else 0.45f + q * 0.45f)
+            rect(sx - r, sy - r, sx + r, sy + r, col)
+            if (bright) {
+                rect(sx - 2f * scale, sy - 0.5f * scale, sx + 2f * scale, sy + 0.5f * scale, col)
+                rect(sx - 0.5f * scale, sy - 2f * scale, sx + 0.5f * scale, sy + 2f * scale, col)
+            }
+        }
+    }
+
+    fun moon(cx: Float, cy: Float, unit: Float, daylight: Double) {
+        val r = (unit * 1.45f).coerceAtLeast(18f)
+        val alpha = (210 - (daylight * 115.0).toInt()).coerceIn(60, 225)
+        rect(cx - r * 1.2f, cy - r * 1.2f, cx + r * 1.2f, cy + r * 1.2f, ((alpha / 4) shl 24) or 0xc4a4ec)
+        rect(cx - r * 0.85f, cy - r * 0.85f, cx + r * 0.85f, cy + r * 0.85f, (alpha shl 24) or 0xefe3fa)
+        rect(cx - r * 0.45f, cy - r * 0.65f, cx + r * 0.90f, cy + r * 0.65f, ((alpha * 3 / 4) shl 24) or 0x261a3f)
+    }
+
+    fun skyline(viewW: Int, viewH: Int, camX: Double, daylight: Float) {
+        val hBase = viewH * 0.56f
+        val cols = 28
+        val step = viewW.toFloat() / cols.toFloat()
+        val shift = ((camX * 2.5) % step.toDouble()).toFloat()
+        val farRgb = if (daylight > 0.5f) 0x3b2f5d else 0x22193a
+        val nearRgb = if (daylight > 0.5f) 0x2c2248 else 0x18122b
+        for (i in -1..cols + 1) {
+            val h1 = (0.08f + sample(bits(i + 100, 3, 991)) * 0.14f) * viewH
+            val x0 = i * step - shift
+            rect(x0, hBase - h1, x0 + step + 2f, viewH.toFloat(), (0xb0 shl 24) or farRgb)
+            val h2 = (0.05f + sample(bits(i + 200, 9, 443)) * 0.09f) * viewH
+            rect(x0, hBase + viewH * 0.06f - h2, x0 + step + 2f, viewH.toFloat(), (0xd8 shl 24) or nearRgb)
+        }
+    }
+
+    fun rainStreak(x: Float, y: Float, dx: Float, dy: Float, thickness: Float, argb: Int) {
+        // Approximate diagonal rain streak cleanly with 3 stepped segments (zero rotation overhead).
+        val segs = 3
+        for (s in 0 until segs) {
+            val t0 = s.toFloat() / segs
+            val t1 = (s + 1).toFloat() / segs
+            val sx = x + dx * t0
+            val sy = y + dy * t0
+            val ex = x + dx * t1
+            val ey = y + dy * t1
+            rect(min(sx, ex) - thickness * 0.5f, min(sy, ey), max(sx, ex) + thickness * 0.5f, max(sy, ey) + 1f, argb)
+        }
+    }
+
+    fun pixelDisc(cx: Float, cy: Float, r: Float, argb: Int) {
+        rect(cx - r, cy - r * 0.7f, cx + r, cy + r * 0.7f, argb)
+        rect(cx - r * 0.7f, cy - r, cx + r * 0.7f, cy + r, argb)
+    }
+
+    fun clampedFill(x0: Float, y0: Float, x1: Float, y1: Float, frac: Float, argb: Int) {
+        val f = frac.coerceIn(0f, 1f)
+        rect(x0, y0, x0 + (x1 - x0) * f, y1, argb)
+    }
+
+    private fun bits(x: Int, y: Int, s: Int): Int {
+        var h = x * 0x1f123bb5 xor y * 0x159a55e5 xor s
+        h = (h xor (h ushr 16)) * 0x45d9f3b
+        h = (h xor (h ushr 16)) * 0x45d9f3b
+        return h xor (h ushr 16)
+    }
+
+    private fun sample(h: Int): Float = ((h ushr 8) and 65535) / 65536f
+
+    companion object {
+        const val MAX_QUADS = 2048
+        const val TEX_SOLID = 0
+        const val TEX_TERRAIN = 1
+        const val TEX_SURVEYOR = 2
+        const val TEX_UI = 3
+    }
+}

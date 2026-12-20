@@ -61,6 +61,28 @@ class MainActivity : Activity() {
     private var pendingDiagnosticsSnapshot:String?=null
     private var lastConfirmedGameplaySnapshot:String?=null
     private lateinit var vulkanSurface:EidolithVulkanSurfaceView
+    private var lumenUiAtlas: LumenUiAtlas? = null
+    private fun uploadPrismaSurveyorAtlasToVulkan() {
+        runCatching {
+            val opts = android.graphics.BitmapFactory.Options().apply {
+                inScaled = false
+                inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888
+            }
+            val bmp = assets.open(PrismaAtlas.SURVEYOR_ASSET).use {
+                android.graphics.BitmapFactory.decodeStream(it, null, opts)
+            } ?: return
+            if (bmp.width == PrismaAtlas.SURVEYOR_WIDTH && bmp.height == PrismaAtlas.SURVEYOR_HEIGHT) {
+                val bytes = ByteArray(bmp.width * bmp.height * 4)
+                val buf = java.nio.ByteBuffer.wrap(bytes)
+                bmp.copyPixelsToBuffer(buf)
+                eidolithRuntime.uploadSurveyorAtlas(bmp.width, bmp.height, bytes)
+            }
+            bmp.recycle()
+        }
+    }
+    private fun uploadLumenUiAtlasToVulkan(): LumenUiAtlas? = runCatching {
+        LumenUiAtlas.bake().also { it.uploadTo(eidolithRuntime) }
+    }.getOrNull()
 
     private fun releaseModalReads() {
         scaffoldLease?.set(false); scaffoldLease=null
@@ -235,9 +257,13 @@ class MainActivity : Activity() {
                     val proven=lumen.optBoolean("proven_direct_vulkan",false)
                     val genFrames=lumen.optLong("frames_presented_this_gen",0L)
                     val totalFrames=lumen.optLong("frames_presented",0L)
+                    val gpuUs=lumen.opt("gpu_pass_us")?.toString() ?: "unmeasured"
+                    val acqUs=lumen.optLong("acquire_us",0L)
+                    val subUs=lumen.optLong("submit_us",0L)
+                    val presUs=lumen.optLong("present_us",0L)
                     val uncertain=lumen.optBoolean("retirement_uncertain",false)
                     val reason=lumen.optString("fallback_reason","unknown")
-                    "EIDOLITH backend: $active (proven=$proven, genFrames=$genFrames, totalFrames=$totalFrames, uncertain=$uncertain, reason=$reason)"
+                    "EIDOLITH backend: $active (proven=$proven, genFrames=$genFrames, totalFrames=$totalFrames, gpu_us=$gpuUs, acq=${acqUs}us, sub=${subUs}us, pres=${presUs}us, uncertain=$uncertain, reason=$reason)\n${field.kotlinTimingSummary()}"
                 }.getOrDefault("EIDOLITH backend: CANVAS_FALLBACK (parse_error)")
                 val report="$summary\n"+field.diagnostics()+"\n"+glass.diagnostics()
                 builder.setTitle("Field diagnostics").setMessage(report)
@@ -273,6 +299,7 @@ class MainActivity : Activity() {
                             pendingDiagnosticsRequest=req
                             // Capture immutable pre-picker snapshot BEFORE Android opens ACTION_CREATE_DOCUMENT.
                             pendingDiagnosticsSnapshot=prePanelSnapshot
+                            eidolithRuntime.setLifecycleState(EidolithNativeRuntime.LIFECYCLE_DOCUMENT_PICKER)
                             val intent=android.content.Intent(android.content.Intent.ACTION_CREATE_DOCUMENT).apply {
                                 addCategory(android.content.Intent.CATEGORY_OPENABLE)
                                 type="application/json"
@@ -479,12 +506,14 @@ class MainActivity : Activity() {
     private fun presentModal(window:AlertDialog,next:Panel) {
         releaseModalReads()
         field.setMenuOpen(true)
+        eidolithRuntime.setLifecycleState(EidolithNativeRuntime.LIFECYCLE_PAUSED_MENU)
         panel=next; dialog=window
         window.setOnDismissListener {
             if(dialog===window) {
                 releaseModalReads()
                 dialog=null; panel=null
                 field.setMenuOpen(false)
+                eidolithRuntime.setLifecycleState(EidolithNativeRuntime.LIFECYCLE_ACTIVE_PLAY)
             }
         }
         try { window.show() } catch(t:RuntimeException) {
@@ -1096,6 +1125,8 @@ class MainActivity : Activity() {
         nextSaveDocumentRequest=savedInstanceState?.getInt("vesper-save-document-next",7400)?.coerceIn(7400,32001) ?: 7400
         eidolithRuntime.start(seed = SEED, displayHz = currentDisplayHz())
         uploadPrismaTerrainAtlasToVulkan()
+        uploadPrismaSurveyorAtlasToVulkan()
+        lumenUiAtlas = uploadLumenUiAtlasToVulkan()
         glass = GlassSound(this)
         val remembered=runCatching { slotPrefs().getString("active",null) }.getOrNull()
         currentSlot=WorldSlot.entries.firstOrNull { it.name==remembered } ?: WorldSlot.LEGACY
@@ -1120,16 +1151,19 @@ class MainActivity : Activity() {
                 eidolithRuntime.playSound(soundId, prio, gain, dx, dy)
             },
             isNativeAudioActive = { eidolithRuntime.isAudioActive },
-            onVulkanRender = { cols, rows, terrainIds, lightLevels, originX, originY, tilePitchPx, viewW, viewH, skyTop, skyHorizon, daylight ->
+            onVulkanRender = { cols, rows, terrainIds, lightLevels, originX, originY, tilePitchPx, viewW, viewH, skyTop, skyHorizon, daylight, bg, fg ->
                 eidolithRuntime.renderVulkanFrame(
                     cols, rows, terrainIds, lightLevels,
                     originX, originY, tilePitchPx, viewW, viewH,
                     skyTop, skyHorizon, daylight,
+                    bg.floats, bg.flags, bg.count,
+                    fg.floats, fg.flags, fg.count,
                 )
             }) { found ->
             stock=found
             if(::hotbar.isInitialized) hotbar.refresh(found,field.mode)
         }
+        field.bindUiAtlas(lumenUiAtlas)
         vulkanSurface=EidolithVulkanSurfaceView(this,eidolithRuntime)
         hotbar=Hotbar(this,{ showPanel(Panel.BACKPACK) }) { material -> selectTool(material) }
         controls=ControlStore(this)
@@ -1393,8 +1427,9 @@ class MainActivity : Activity() {
     }
     override fun onStart() { super.onStart(); posture.start(); hardware.start() }
     override fun onStop() { hardware.stop(); posture.stop(); super.onStop() }
-    override fun onResume() { super.onResume(); eidolithRuntime.setPaused(false); eidolithRuntime.step(displayHz = currentDisplayHz()); glass.resume(); field.resume() }
+    override fun onResume() { super.onResume(); eidolithRuntime.setLifecycleState(if(panel!=null) EidolithNativeRuntime.LIFECYCLE_PAUSED_MENU else EidolithNativeRuntime.LIFECYCLE_ACTIVE_PLAY); eidolithRuntime.setPaused(false); eidolithRuntime.step(displayHz = currentDisplayHz()); glass.resume(); field.resume() }
     override fun onPause() {
+        if(pendingDiagnosticsRequest==null) eidolithRuntime.setLifecycleState(EidolithNativeRuntime.LIFECYCLE_BACKGROUNDED)
         eidolithRuntime.setPaused(true)
         if(scaffoldLease!=null) dialog?.setMessage("Reading paused. Reopen the check from the Journal for a current observation.")
         releaseModalReads(); hardware.reset(); field.pause(); glass.pause(); super.onPause()
@@ -1419,6 +1454,7 @@ class MainActivity : Activity() {
             put("app_version", BuildConfig.VERSION_NAME)
             put("version_code", BuildConfig.VERSION_CODE)
             put("renderer_backend", backendRaw)
+            put("kotlin_timing", field.kotlinTimingSummary())
             put("sentinel", sentinelRaw)
             put("canvas_diagnostics", field.diagnostics())
         }.toString(2)
@@ -1499,11 +1535,32 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val onNativeTileEdit:(Long,Long,Int,Float,Float)->Unit = { _,_,_,_,_ -> },
     private val onNativeSound:(Int,Int,Float,Float,Float)->Unit = { _,_,_,_,_ -> },
     private val isNativeAudioActive:()->Boolean = { false },
-    private val onVulkanRender:(Int,Int,ShortArray,ByteArray,Float,Float,Float,Int,Int,Int,Int,Float)->Boolean = { _,_,_,_,_,_,_,_,_,_,_,_ -> false },
+    private val onVulkanRender:(Int,Int,ShortArray,ByteArray,Float,Float,Float,Int,Int,Int,Int,Float,LumenQuadBatch,LumenQuadBatch)->Boolean = { _,_,_,_,_,_,_,_,_,_,_,_,_,_ -> false },
     private val inventoryChanged:(Stock)->Unit) : View(context) {
+    private val vkBgBatch=LumenQuadBatch(512)
+    private val vkFgBatch=LumenQuadBatch(1536)
+    private var uiAtlas:LumenUiAtlas?=null
+    fun bindUiAtlas(atlas:LumenUiAtlas?) { uiAtlas=atlas }
     private var vkTerrainIds=ShortArray(0)
     private var vkLightLevels=ByteArray(0)
+    private var vkCacheLeft=Int.MIN_VALUE
+    private var vkCacheTop=Int.MIN_VALUE
+    private var vkCacheCols=-1
+    private var vkCacheRows=-1
+    private var vkCacheEpoch=Long.MIN_VALUE
+    private var vkCacheCellsRef:IntArray?=null
+    private var vkCacheOreRef:ByteArray?=null
+    private var vkCacheLightsRef:LightField?=null
+    private var vkCacheVisHash=0
+    @Volatile private var lastKotlinPrepUs=0L
+    @Volatile private var lastJniSubmitUs=0L
+    @Volatile private var vkTerrainCacheHits=0L
+    @Volatile private var vkTerrainCacheMisses=0L
+    // QA-only pass isolation mask (bit 0 = terrain, 1 = actors, 2 = effects, 3 = HUD).
+    @Volatile var qaPassMask=0x0F
     private var rightRailWidthPx=0f
+    fun kotlinTimingSummary(): String =
+        "prep=${lastKotlinPrepUs}us jni=${lastJniSubmitUs}us terrainCache=${vkTerrainCacheHits}hit/${vkTerrainCacheMisses}miss"
     fun updateRightRailWidth(px:Float) {
         val clamped=px.coerceAtLeast(0f)
         if(clamped!=rightRailWidthPx) { rightRailWidthPx=clamped; invalidate() }
@@ -1816,7 +1873,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val artwork = FieldArt()
     private val startupAtlas = SpriteAtlasWarmup.claim(context.applicationContext.assets) { atlas ->
         spriteAtlas = atlas
-        terrainSprites = TerrainSpritePainter(atlas)
+        // Retired offscreen TerrainSpritePainter bitmap cache on the shipping LUMEN Vulkan path.
+        terrainSprites = null
         artwork.bindSprites(atlas)
         invalidate()
     }
@@ -2061,11 +2119,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val local=latest
         val contextLine=if(local==null) "Field not sampled\n" else
             "${if(local.biome==Biome.LANTERNFEN) "Lanternfen" else "Vitrial Steppe"}, ${local.weather.name.lowercase()}, resolve ${local.resolve} of 3\n"
-        return "Renderer: Android Canvas (accelerated: $isHardwareAccelerated)\n" + contextLine +
+        return "Renderer: LUMEN Direct Vulkan GPU Graphics Pipeline (retired Canvas world renderer)\n" + contextLine +
             ((local?.saveNotice ?: local?.mineNotice)?.let { "Field note: $it\n" } ?: "") +
-            "Original atlas: ${if(spriteAtlas!=null) "loaded" else "vector fallback"}; terrain bitmap batches: ${terrainSprites?.bitmapDraws ?: 0}\n" +
-            "Terrain bitmap builds this redraw: ${terrainSprites?.bitmapBuilds ?: 0}/2; direct atlas tiles: ${terrainSprites?.directTileDraws ?: 0}\n" +
-            "Terrain cache: ${terrainSprites?.cachedChunks ?: 0} chunks; ${terrainSprites?.cachedBytes ?: 0L} bytes (tracked bound 4 MiB)\n" +
+            "Terrain cache (LUMEN): ${kotlinTimingSummary()}\n" +
+            "Legacy Canvas terrain bitmap batches: 0 (retired)\n" +
             "Display refresh: ${refresh ?: "not reported"} Hz\n" +
             "Thermal status: ${thermal ?: "not reported"}; ${quality.tier.name.lowercase()} cosmetic budget\n" +
             "Android-reported Vulkan level: ${vkl ?: "not reported"}\n" +
@@ -3056,571 +3113,404 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val originX=mx+(p.left-cx).toFloat()*u
         val originY=my+(p.top-cy).toFloat()*u
         // Genesis is authoritative: camouflage hidden ore before atlas policy/cache work.
+        val prepStartNs=android.os.SystemClock.elapsedRealtimeNanos()
         val terrainCells=terrainBuffer.prepare(p.cells,p.oreAppearance)
         val totalCells=p.area.cols*p.area.rows
-        val vulkanPresented=if(totalCells in 1..16384 && terrainCells.size>=totalCells) {
-            if(vkTerrainIds.size!=totalCells) vkTerrainIds=ShortArray(totalCells)
-            if(vkLightLevels.size!=totalCells) vkLightLevels=ByteArray(totalCells)
+        val vulkanProvenActive=if(totalCells in 1..16384 && terrainCells.size>=totalCells) {
+            if(vkTerrainIds.size!=totalCells) {
+                vkTerrainIds=ShortArray(totalCells)
+                vkCacheEpoch=Long.MIN_VALUE
+            }
+            if(vkLightLevels.size!=totalCells) {
+                vkLightLevels=ByteArray(totalCells)
+                vkCacheLightsRef=null
+            }
             val cols=p.area.cols; val rows=p.area.rows
-            for(i in 0 until totalCells) {
-                val col=i%cols; val row=i/cols
-                val wx=p.left+col; val wy=p.top+row
-                val intensity=(p.lights?.at(wx,wy) ?: 0).coerceIn(0,15)
-                val deepAir=if(wy>13) 0x80 else 0
-                vkLightLevels[i]=(intensity or deepAir).toByte()
-                val actual=p.cells[i]
-                val tile=if(actual==Tile.LUMEN.ordinal && p.oreAppearance[i]==OreVisibility.HIDDEN) {
-                    Tile.STONE.ordinal
-                } else actual
-                if(tile<=0) {
-                    vkTerrainIds[i]=-1
-                } else {
-                    val mat=if(tile==Tile.LUMEN.ordinal &&
-                        !PrismaAtlas.isOreVisible(terrainCells,cols,rows,col,row,p.visibility)) {
-                        Tile.LUMEN.ordinal
-                    } else {
-                        PrismaAtlas.renderMaterial(terrainCells,cols,rows,col,row,p.visibility)
-                    }
-                    if(mat in 1..5) {
-                        var mask=0
-                        if(mat==Tile.LUMEN.ordinal &&
-                            !PrismaAtlas.isOreVisible(terrainCells,cols,rows,col,row,p.visibility)) {
-                            if(row==0 || terrainCells[i-cols]==mat) mask=mask or PrismaAtlas.NORTH
-                            if(col==cols-1 || terrainCells[i+1]==mat) mask=mask or PrismaAtlas.EAST
-                            if(row==rows-1 || terrainCells[i+cols]==mat) mask=mask or PrismaAtlas.SOUTH
-                            if(col==0 || terrainCells[i-1]==mat) mask=mask or PrismaAtlas.WEST
-                        } else {
-                            mask=PrismaAtlas.mask(terrainCells,cols,rows,col,row,p.visibility)
-                        }
-                        vkTerrainIds[i]=PrismaAtlas.terrainId(mat,mask,PrismaAtlas.variant(wx,wy,mat)).toShort()
-                    } else {
-                        vkTerrainIds[i]=-1
-                    }
-                }
-            }
-            onVulkanRender(cols,rows,vkTerrainIds,vkLightLevels,originX,originY,u,width,height,p.biome.topColor,p.biome.horizon,daylight.toFloat())
-        } else false
-        if(!vulkanPresented) {
-            if(skyBiome!=p.biome || sky==null) {
-                skyBiome=p.biome
-                sky=LinearGradient(0f,0f,0f,height.toFloat().coerceAtLeast(1f),p.biome.topColor,p.biome.horizon,Shader.TileMode.CLAMP)
-            }
-            paint.shader = sky
-            c.drawRect(0f,0f,width.toFloat(),height.toFloat(),paint)
-            paint.shader = null
-            c.drawColor(((25.0+96.0*(1.0-daylight)).toInt() shl 24) or 0x0a071d)
-        }
-        if(quality.tier==CosmeticTier.FULL)
-            rainfront.draw(c,p.rainWindow,p.index,p.area.rows,originX,originY,u)
-        if(!vulkanPresented) {
-            moon.draw(c,width*.78f,height*.19f,u,daylight)
-            artwork.stars(c,width,height,scale,(1.0-daylight*.76).toFloat())
-            if(p.biome==Biome.VITRIAL_STEPPE) steppeVeil.draw(c,width.toFloat(),height.toFloat(),daylight.toFloat())
-            skyline.draw(c,width,height,if(p.biome==Biome.LANTERNFEN) BiomeSkyline.LANTERNFEN else BiomeSkyline.VITRIAL_STEPPE,cx,daylight.toFloat(),p.clockTicks)
-            p.strata?.let { strataPainter.draw(c,it,originX,my-cy.toFloat()*u,u) }
-        }
-        if(BuildConfig.DEBUG && caveProbeOrigin!=null) {
-            val output=CaveFrameProbe.current()
-            val layers=p.strata
-            val lighting=p.lights
-            if(output!=null && layers!=null && lighting!=null && p.biome==Biome.LANTERNFEN &&
-                layers.first==p.left && layers.columns==p.area.cols) {
-                fun airLight(x:Int,y:Int):Int {
-                    val col=x-p.left; val row=y-p.top
-                    return if(col in 0 until p.area.cols && row in 0 until p.area.rows &&
-                        p.cells[row*p.area.cols+col]==Tile.AIR.ordinal) lighting.at(x,y) else -1
-                }
-                getLocationOnScreen(caveProbeOrigin)
-                output.set(CavePixelFrame(cx,cy,u,mx,my,caveProbeOrigin[0],caveProbeOrigin[1],
-                    airLight(CaveFrameProbe.UPPER_X,CaveFrameProbe.UPPER_Y),
-                    airLight(CaveFrameProbe.LOWER_X,CaveFrameProbe.LOWER_Y),
-                    airLight(CaveFrameProbe.LIT_X,CaveFrameProbe.LIT_Y)))
-            } else output?.set(null)
-        }
-        @Suppress("UNCHECKED_CAST")
-        val steppeProbe=if(BuildConfig.DEBUG && p.biome==Biome.VITRIAL_STEPPE)
-            getTag(R.id.vesper_steppe_pixel_probe) as? AtomicReference<SteppeDrawProbe> else null
-        var steppeSeen=0
-        val visibleStrata=p.strata?.takeIf { it.first==p.left && it.columns==p.area.cols }
-        if(!vulkanPresented) {
-            terrainSprites?.draw(c,terrainCells,p.area.cols,p.area.rows,p.left,p.top,
-                mx+(p.left-cx).toFloat()*u,my+(p.top-cy).toFloat()*u,u,visibility=p.visibility)
-        }
-        val weatherMotionReduced=controlProfile.reduceWeatherMotion
-        val cosmeticTier=quality.tier
-        val motionContextCurrent=active && viewportPlaying && hasWindowFocus() && !menuGate.open &&
-            p.wildlifeMenu==menuGate.revision && p.wildlifeViewport==viewportGate.revision &&
-            p.wildlifeLifecycle==wildlifeLifecycle
-        val canAnimateField=motionContextCurrent && p.clockTicks<Long.MAX_VALUE && !reduceAmbientMotion
-        for(i in p.cells.indices) {
-            val actual=p.cells[i]
-            val tile=if(actual==Tile.LUMEN.ordinal && p.oreAppearance[i]==OreVisibility.HIDDEN) Tile.STONE.ordinal else actual
-            val wx=p.left+i%p.area.cols; val wy=p.top+i/p.area.cols
-            val intensity=p.lights?.at(wx,wy) ?: 0
-            val tx=mx+(p.left+i%p.area.cols-cx).toFloat()*u
-            val ty=my+(p.top+i/p.area.cols-cy).toFloat()*u
-            if(tile==0) {
-                if(!vulkanPresented && p.strata==null && wy>13) {
-                    paint.color=0xc0161029.toInt()
-                    c.drawRect(tx,ty,tx+u+1,ty+u+1,paint)
-                }
-                if(intensity>0 && wy>3) {
-                    paint.color=gleams[intensity]
-                    c.drawRect(tx,ty,tx+u+1,ty+u+1,paint)
-                }
-                continue
-            }
-            if(!vulkanPresented && terrainSprites==null) {
-                paint.color=colors[tile]
-                c.drawRect(tx,ty,tx+u+1,ty+u+1,paint)
-            }
-            // Surface-visible ore and installed lamps can be shown by Genesis even
-            // without the atlas's in-viewport lit-air witness. Restore their material
-            // directly, without allocating a bitmap or weakening the actual-light mask.
-            if(!vulkanPresented && terrainSprites!=null && tile==Tile.LUMEN.ordinal &&
-                !PrismaAtlas.isOreVisible(terrainCells,p.area.cols,p.area.rows,i%p.area.cols,i/p.area.cols,p.visibility)) {
-                val col=i%p.area.cols; val row=i/p.area.cols
-                var mask=0
-                if(row==0 || terrainCells[i-p.area.cols]==tile) mask=mask or PrismaAtlas.NORTH
-                if(col==p.area.cols-1 || terrainCells[i+1]==tile) mask=mask or PrismaAtlas.EAST
-                if(row==p.area.rows-1 || terrainCells[i+p.area.cols]==tile) mask=mask or PrismaAtlas.SOUTH
-                if(col==0 || terrainCells[i-1]==tile) mask=mask or PrismaAtlas.WEST
-                spriteAtlas?.terrain(c,PrismaAtlas.terrainId(tile,mask,PrismaAtlas.variant(wx,wy,tile)),
-                    tx.roundToInt().toFloat(),ty.roundToInt().toFloat(),
-                    (tx+u).roundToInt().toFloat(),(ty+u).roundToInt().toFloat())
-            }
-            val cap=p.index.exposedTop(p.cells,i)
-            if(!vulkanPresented && terrainSprites==null) artwork.tileDetails(c,wx,wy,tile,tx,ty,u,cap)
-            if(tile==Tile.MOSS.ordinal && visibleStrata!=null && u>=14f && cap) {
-                val datum=visibleStrata.elevation(i%p.area.cols)
-                val variant=SteppeSurface.variant(wx,wy,datum,true,true)
-                val reed=FenSurface.reed(wx,wy,datum,true,true)
-                if(reed>=0) {
-                    val sway=WickReedSway.angleDegrees(p.clockTicks,t,wx,wy,reed,canAnimateField)
-                    wickReeds.draw(c,reed,tx,ty,u,sway)
-                }
-                if(variant>=0) {
-                    val sway=SteppeTuftSway.angleDegrees(p.clockTicks,t,wx,wy,variant,canAnimateField)
-                    steppeTufts.draw(c,variant,tx,ty,u,sway)
-                    if(steppeProbe!=null && wy==4) {
-                        if(wx==131 && variant==1) steppeSeen=steppeSeen or 1
-                        if(wx==138 && variant==0) steppeSeen=steppeSeen or 2
-                    }
-                }
-            }
-            val rainColumn=i%p.area.cols
-            val rainRow=i/p.area.cols
-            if(cap && cosmeticTier==CosmeticTier.FULL && !weatherMotionReduced &&
-                p.rainWindow.raining(rainColumn) && p.index.rainReachesFromSky(rainColumn,rainRow)) {
-                rainImpacts.draw(c,tx,ty,u,p.clockTicks,wx,wy)
-            }
-            if(intensity>0) {
-                paint.color=gleams[intensity]
-                c.drawRect(tx,ty,tx+u+1,ty+u+1,paint)
-            }
-        }
-        if(steppeProbe!=null && steppeProbeOrigin!=null) {
-            getLocationOnScreen(steppeProbeOrigin)
-            steppeProbe.set(SteppeDrawProbe(cx,cy,u,mx,my,steppeProbeOrigin[0],steppeProbeOrigin[1],steppeSeen))
-        }
-        val rainStreaks=cosmeticTier.rainStreaks(weatherMotionReduced)
-        if (p.rainWindow.any && rainStreaks>0) {
-            paint.color=0x668cbbde
-            val h=max(1,height); val w=max(1,width)
-            val shift=(p.clockTicks%1800).toInt()
-            repeat(rainStreaks) { i ->
-                val rx=((i*109+shift*2)%w).toFloat()
-                val ry=((i*173+shift*11)%h).toFloat()
-                val tx=floor(cx+(rx-mx)/u).toInt()
-                val ty=floor(cy+(ry-my)/u).toInt()
-                val ex=rx-3*scale; val ey=ry+12*scale
-                val ix=tx-p.left; val iy=ty-p.top
-                val jx=floor(cx+(ex-mx)/u).toInt()-p.left
-                val jy=floor(cy+(ey-my)/u).toInt()-p.top
-                if(p.rainWindow.streakVisible(p.index,ix,iy,jx,jy)) c.drawLine(rx,ry,ex,ey,paint)
-            }
-        }
-        // Retain natural crystal marks and draw fitted lamps only for installed tiles from the worker.
-        val wetLampArt=cosmeticTier.wetLampAccent(weatherMotionReduced,u)
-        for(vein in 0 until p.index.oreCount) {
-            val i=p.index.oreIndex(vein)
-            if(p.oreAppearance[i]==OreVisibility.HIDDEN) continue
-            val tx=mx+(p.left+i%p.area.cols+.5-cx).toFloat()*u
-            val ty=my+(p.top+i/p.area.cols+.5-cy).toFloat()*u
-            if(p.oreAppearance[i]==OreVisibility.INSTALLED &&
-                installedLamps.draw(c,tx,ty,u,wetLampArt && i in p.wetLampTiles)) continue
-            c.save(); c.translate(tx,ty); c.scale(u,u)
-            paint.color=0xffe4a3ff.toInt()
-            form.rewind(); form.moveTo(0f,-.39f); form.lineTo(.22f,.01f); form.lineTo(-.10f,.34f); form.lineTo(-.24f,-.04f); form.close()
-            c.drawPath(form,paint); c.restore()
-        }
-        val campAction=armedCamp
-        val stepBusy=stepLease.blocksOrdinary(aimRise)
-        val wispArmed=campAction==CampAction.WISP && !menuGate.open
-        val wispProbe=if(BuildConfig.DEBUG) WispFrameProbe.current() else null
-        var drawnWisps=0
-        var litWisps=0
-        for(w in p.wisps) {
-            val wx=floor(w.x).toInt(); val wy=floor(w.y).toInt()
-            val col=wx-p.left; val row=wy-p.top
-            if(col !in 0 until p.area.cols || row !in 0 until p.area.rows ||
-                p.cells[row*p.area.cols+col]!=Tile.AIR.ordinal) continue
-            val leftTile=mx+(wx-cx).toFloat()*u
-            val topTile=my+(wy-cy).toFloat()*u
-            val rightTile=leftTile+u; val bottomTile=topTile+u
-            if(rightTile<=0f || leftTile>=width || bottomTile<=0f || topTile>=height) continue
-            val before=c.save()
-            c.clipRect(leftTile,topTile,rightTile,bottomTile)
-            val drew=wispPainter.draw(c,mx+(w.x-cx).toFloat()*u,my+(w.y-cy).toFloat()*u,u,w.settled)
-            c.restoreToCount(before)
-            if(wispProbe!=null && drew) {
-                drawnWisps++
-                if(w.settled && (p.lights?.at(wx,wy) ?: 0)>=CaveLight.WISP) litWisps++
-            }
-        }
-        if(wispProbe!=null) wispProbe.set(DrawnWispFrame(p.clockTicks,p.lumen,
-            wispArmed,p.wisps.size,drawnWisps,litWisps))
-        p.landmark?.let { mark ->
-            val lx=mx+(mark.x-cx).toFloat()*u
-            val ly=my+(mark.y-cy).toFloat()*u
-            if(lx >= -2*u && lx <= width+2*u && ly >= -u && ly <= height+u)
-                landmarkPainter.draw(c,mark.kind,lx,ly,u)
-        }
-        for(moth in p.moths) {
-            val x=mx+(moth.x-cx).toFloat()*u
-            val y=my+(moth.y-cy).toFloat()*u
-            if(x >= -u && x <= width+u && y >= -u && y <= height+u) {
-                val wing=(((p.clockTicks % 16L).toDouble()+t+(moth.lanternX and 7))%16.0/16.0).toFloat()
-                mothPainter.draw(c,x,y,.34f*u,wing,moth.behavior==MothBehavior.SHELTER)
-            }
-        }
-        if(canAnimateField && atPlayerCamera()) p.miningChips?.let { burst ->
-            val age=burst.ageAt(p.clockTicks,controlsGeneration,buildModeRevision) ?:return@let
-            val column=burst.x-p.left
-            val row=burst.y-p.top
-            if(column in 0 until p.area.cols && row in 0 until p.area.rows &&
-                p.cells[row*p.area.cols+column]==Tile.AIR.ordinal) {
-                val limit=when(quality.tier) {
-                    CosmeticTier.FULL->6
-                    CosmeticTier.REDUCED->3
-                    CosmeticTier.CRITICAL->0
-                }
-                if(limit>0) miningChipPainter.draw(c,mx+(burst.x-cx).toFloat()*u,
-                    my+(burst.y-cy).toFloat()*u,u,burst.material,(age+t).toFloat(),limit,
-                    burst.x*31 xor burst.y)
-            }
-        }
-        for (animal in p.animals) {
-            val animateAnimal=canAnimateField &&
-                (animal.species==Species.MOSSKIPPER || animal.species==Species.GLASSBACK)
-            val position=if(animateAnimal)
-                p.animalMotion.visualX(animal,p.clockTicks,t) else animal.x.toDouble()
-            val gait=if(animateAnimal)
-                p.animalMotion.gait(animal,p.clockTicks,t).toFloat() else 0f
-            val x=mx+(position+.5-cx).toFloat()*u
-            val y=my+(animal.ground-cy).toFloat()*u
-            if(x < -u || x > width+u || y < -u || y > height+u) continue
-            if(animal.species==Species.MOSSKIPPER) {
-                val left=if(position!=animal.x.toDouble()) position>animal.x else
-                    animal.intent==Intent.FLEE && animal.x+.5<p.x
-                mosskipperPainter.draw(c,x,y,u,left,gait)
+            val visHash=p.visibility.hashCode()
+            val terrainSame=vkCacheLeft==p.left && vkCacheTop==p.top &&
+                vkCacheCols==cols && vkCacheRows==rows &&
+                vkCacheEpoch==p.rasterEpoch && vkCacheCellsRef===p.cells &&
+                vkCacheOreRef===p.oreAppearance && vkCacheVisHash==visHash
+            val lightsSame=terrainSame && vkCacheLightsRef===p.lights
+            if(terrainSame) {
+                vkTerrainCacheHits++
             } else {
-                val admitted=if(motionContextCurrent) p.warning else null
-                val warned=GlassbackTelegraph.warningVisible(animal.intent==Intent.WARN,admitted,animal.id,p.clockTicks)
-                val crest=GlassbackTelegraph.extension(admitted,animal.id,p.clockTicks,t,canAnimateField)
-                val facingLeft=if(position!=animal.x.toDouble()) position>animal.x
-                    else animal.intent==Intent.WARN && animal.x+.5>p.x
-                glassbackPainter.draw(c,x,y,u,warned,crest,gait,facingLeft)
+                vkTerrainCacheMisses++
+                for(i in 0 until totalCells) {
+                    val col=i%cols; val row=i/cols
+                    val wx=p.left+col; val wy=p.top+row
+                    val actual=p.cells[i]
+                    val tile=if(actual==Tile.LUMEN.ordinal && p.oreAppearance[i]==OreVisibility.HIDDEN) {
+                        Tile.STONE.ordinal
+                    } else actual
+                    if(tile<=0) {
+                        vkTerrainIds[i]=-1
+                    } else {
+                        val mat=if(tile==Tile.LUMEN.ordinal &&
+                            !PrismaAtlas.isOreVisible(terrainCells,cols,rows,col,row,p.visibility)) {
+                            Tile.LUMEN.ordinal
+                        } else {
+                            PrismaAtlas.renderMaterial(terrainCells,cols,rows,col,row,p.visibility)
+                        }
+                        if(mat in 1..5) {
+                            var mask=0
+                            if(mat==Tile.LUMEN.ordinal &&
+                                !PrismaAtlas.isOreVisible(terrainCells,cols,rows,col,row,p.visibility)) {
+                                if(row==0 || terrainCells[i-cols]==mat) mask=mask or PrismaAtlas.NORTH
+                                if(col==cols-1 || terrainCells[i+1]==mat) mask=mask or PrismaAtlas.EAST
+                                if(row==rows-1 || terrainCells[i+cols]==mat) mask=mask or PrismaAtlas.SOUTH
+                                if(col==0 || terrainCells[i-1]==mat) mask=mask or PrismaAtlas.WEST
+                            } else {
+                                mask=PrismaAtlas.mask(terrainCells,cols,rows,col,row,p.visibility)
+                            }
+                            vkTerrainIds[i]=PrismaAtlas.terrainId(mat,mask,PrismaAtlas.variant(wx,wy,mat)).toShort()
+                        } else {
+                            vkTerrainIds[i]=-1
+                        }
+                    }
+                }
+                vkCacheLeft=p.left; vkCacheTop=p.top; vkCacheCols=cols; vkCacheRows=rows
+                vkCacheEpoch=p.rasterEpoch; vkCacheCellsRef=p.cells; vkCacheOreRef=p.oreAppearance
+                vkCacheVisHash=visHash
             }
-        }
-        if(p.x != p.x0) playerFacesLeft=p.x<p.x0
-        p.bell?.let { trial ->
-            val site=trial.site
-            if(site!=null && trial.state in BELL_VISIBLE) {
-                val x=mx+(site.x+.5-cx).toFloat()*u
-                val y=my+(site.y+.50-cy).toFloat()*u
-                if(x>=-2*u && x<=width+2*u && y>=-u && y<=height+u) {
-                    if(trial.state==BellState.TELLS) {
-                        for(direction in -1..1 step 2) {
-                            for(step in 0..BellBelow.LANE_REACH) {
-                                val wx=site.x+step*direction; val col=wx-p.left; val row=site.y-p.top
-                                if(col !in 0 until p.area.cols || row !in 0 until p.area.rows ||
-                                    p.cells[row*p.area.cols+col]!=Tile.AIR.ordinal) break
+            if(!lightsSame) {
+                val strataRef=p.strata?.takeIf { it.first==p.left && it.columns==cols }
+                for(i in 0 until totalCells) {
+                    val col=i%cols; val row=i/cols
+                    val wx=p.left+col; val wy=p.top+row
+                    val intensity=(p.lights?.at(wx,wy) ?: 0).coerceIn(0,15)
+                    // World-space sky exposure depth (no hard wy=13 seam!).
+                    val datum=strataRef?.elevation(col) ?: 13
+                    val deepAir=if(wy>=datum+1) 0x80 else 0
+                    vkLightLevels[i]=(intensity or deepAir).toByte()
+                }
+                vkCacheLightsRef=p.lights
+            }
+            vkBgBatch.clear()
+            vkFgBatch.clear()
+            val strataRef=p.strata?.takeIf { it.first==p.left && it.columns==cols }
+            val weatherMotionReduced=controlProfile.reduceWeatherMotion
+            val cosmeticTier=quality.tier
+            val motionContextCurrent=active && viewportPlaying && hasWindowFocus() && !menuGate.open &&
+                p.wildlifeMenu==menuGate.revision && p.wildlifeViewport==viewportGate.revision &&
+                p.wildlifeLifecycle==wildlifeLifecycle
+            val canAnimateField=motionContextCurrent && p.clockTicks<Long.MAX_VALUE && !reduceAmbientMotion
+            if(p.x!=p.x0) playerFacesLeft=p.x<p.x0
+
+            // BG layer: moon, stars, parallax skyline, strata cave backing
+            if((qaPassMask and 4)!=0) {
+                vkBgBatch.moon(width*.78f,height*.19f,u,daylight)
+                vkBgBatch.stars(width,height,scale,(1.0-daylight*.76).toFloat())
+                vkBgBatch.skyline(width,height,cx,daylight.toFloat())
+                if(strataRef!=null) {
+                    for(sc in 0 until cols) {
+                        val sx=floor((originX+sc*u).toDouble()).toFloat()
+                        val sy=floor((my+(strataRef.elevation(sc)-cy).toDouble()*u)).toFloat()
+                        if(sy<height) vkBgBatch.rect(sx,sy,sx+u+1f,height.toFloat(),0xc8181229.toInt())
+                    }
+                }
+            }
+
+            // FG layer — ACTORS & WORLD PROPS (bit 1)
+            val passActors=(qaPassMask and 2)!=0
+            val passEffects=(qaPassMask and 4)!=0
+            val passHud=(qaPassMask and 8)!=0
+            if(passActors) {
+                // Flora (wick reeds & steppe tufts)
+                if(strataRef!=null && u>=14f) {
+                    for(i in p.cells.indices) {
+                        if(p.cells[i]!=Tile.MOSS.ordinal) continue
+                        if(!p.index.exposedTop(p.cells,i)) continue
+                        val col=i%cols; val row=i/cols
+                        val wx=p.left+col; val wy=p.top+row
+                        val datum=strataRef.elevation(col)
+                        val tx=originX+col*u; val ty=originY+row*u
+                        if(tx<-u || tx>width+u || ty<-u || ty>height+u) continue
+                        val reed=FenSurface.reed(wx,wy,datum,true,true)
+                        if(reed>=0) {
+                            val sway=WickReedSway.angleDegrees(p.clockTicks,t,wx,wy,reed,canAnimateField)
+                            val tipX=tx+u*0.5f+sway*0.04f*u
+                            vkFgBatch.rect(tx+u*0.46f,ty-u*0.48f,tx+u*0.54f,ty+u*0.04f,0xff7cb092.toInt())
+                            vkFgBatch.rect(tipX-u*0.09f,ty-u*0.56f,tipX+u*0.09f,ty-u*0.38f,0xfff2d28a.toInt())
+                        }
+                        val variant=SteppeSurface.variant(wx,wy,datum,true,true)
+                        if(variant>=0) {
+                            vkFgBatch.rect(tx+u*0.24f,ty-u*0.20f,tx+u*0.31f,ty+u*0.04f,0xff9cc79e.toInt())
+                            vkFgBatch.rect(tx+u*0.62f,ty-u*0.16f,tx+u*0.69f,ty+u*0.04f,0xffb6d8a6.toInt())
+                        }
+                    }
+                }
+                // Exposed crystal veins & fitted installed lamps (hidden ore never drawn)
+                for(vein in 0 until p.index.oreCount) {
+                    val i=p.index.oreIndex(vein)
+                    if(p.oreAppearance[i]==OreVisibility.HIDDEN) continue
+                    val tx=mx+(p.left+i%cols+.5-cx).toFloat()*u
+                    val ty=my+(p.top+i/cols+.5-cy).toFloat()*u
+                    if(tx<-u || tx>width+u || ty<-u || ty>height+u) continue
+                    if(p.oreAppearance[i]==OreVisibility.INSTALLED) {
+                        vkFgBatch.rect(tx-u*0.22f,ty-u*0.28f,tx+u*0.22f,ty+u*0.28f,0xff3a2e4d.toInt())
+                        vkFgBatch.rect(tx-u*0.14f,ty-u*0.18f,tx+u*0.14f,ty+u*0.18f,0xffffdfa0.toInt())
+                        vkFgBatch.pixelDisc(tx,ty,u*0.52f,0x33ffd88c)
+                    } else {
+                        vkFgBatch.pixelDisc(tx,ty,u*0.24f,0xffe4a3ff.toInt())
+                    }
+                }
+                // Wisps
+                for(w in p.wisps) {
+                    val tx=mx+(w.x-cx).toFloat()*u
+                    val ty=my+(w.y-cy).toFloat()*u
+                    if(tx<-u || tx>width+u || ty<-u || ty>height+u) continue
+                    vkFgBatch.pixelDisc(tx,ty,u*(if(w.settled) 0.42f else 0.28f),0x66ffe7a8)
+                    vkFgBatch.pixelDisc(tx,ty,u*0.16f,0xfffff6d6.toInt())
+                }
+                // Landmark
+                p.landmark?.let { mark ->
+                    val lx=mx+(mark.x-cx).toFloat()*u; val ly=my+(mark.y-cy).toFloat()*u
+                    if(lx>=-2*u && lx<=width+2*u && ly>=-u && ly<=height+u) {
+                        vkFgBatch.rect(lx-u*0.32f,ly-u*0.95f,lx+u*0.32f,ly+u*0.12f,0xff6a5987.toInt())
+                        vkFgBatch.rect(lx-u*0.16f,ly-u*0.78f,lx+u*0.16f,ly-u*0.44f,0xffeed9ff.toInt())
+                    }
+                }
+                // Mirror Moths
+                for(moth in p.moths) {
+                    val x=mx+(moth.x-cx).toFloat()*u; val y=my+(moth.y-cy).toFloat()*u
+                    if(x>=-u && x<=width+u && y>=-u && y<=height+u) {
+                        val flap=(((p.clockTicks%16L)+t+(moth.lanternX and 7))%16.0/16.0).toFloat()
+                        val wySpan=u*(0.12f+0.12f*kotlin.math.abs(kotlin.math.sin(flap*PI*2.0)).toFloat())
+                        vkFgBatch.rect(x-u*0.26f,y-wySpan,x-u*0.04f,y+wySpan*0.6f,0xffd7c8ff.toInt())
+                        vkFgBatch.rect(x+u*0.04f,y-wySpan,x+u*0.26f,y+wySpan*0.6f,0xffd7c8ff.toInt())
+                        vkFgBatch.rect(x-u*0.05f,y-u*0.08f,x+u*0.05f,y+u*0.08f,0xfffff0c2.toInt())
+                    }
+                }
+                // Wildlife (Mosskippers & Glassbacks)
+                for(animal in p.animals) {
+                    val animOk=canAnimateField && (animal.species==Species.MOSSKIPPER || animal.species==Species.GLASSBACK)
+                    val pos=if(animOk) p.animalMotion.visualX(animal,p.clockTicks,t) else animal.x.toDouble()
+                    val x=mx+(pos+.5-cx).toFloat()*u
+                    val y=my+(animal.ground-cy).toFloat()*u
+                    if(x<-u || x>width+u || y<-u || y>height+u) continue
+                    if(animal.species==Species.MOSSKIPPER) {
+                        vkFgBatch.rect(x-u*0.26f,y-u*0.30f,x+u*0.26f,y,0xff74b889.toInt())
+                        vkFgBatch.rect(x-u*0.18f,y-u*0.40f,x-u*0.06f,y-u*0.28f,0xff1b1429.toInt())
+                        vkFgBatch.rect(x+u*0.06f,y-u*0.40f,x+u*0.18f,y-u*0.28f,0xff1b1429.toInt())
+                    } else {
+                        val warned=GlassbackTelegraph.warningVisible(animal.intent==Intent.WARN,if(motionContextCurrent) p.warning else null,animal.id,p.clockTicks)
+                        val bodyCol=if(warned) 0xfff08a72.toInt() else 0xff8a7ba8.toInt()
+                        vkFgBatch.rect(x-u*0.42f,y-u*0.48f,x+u*0.42f,y,bodyCol)
+                        vkFgBatch.rect(x-u*0.28f,y-u*0.64f,x+u*0.28f,y-u*0.46f,0xffc9e4f2.toInt())
+                    }
+                }
+                // Bell Below
+                p.bell?.let { trial ->
+                    val site=trial.site
+                    if(site!=null && trial.state in BELL_VISIBLE) {
+                        val bx=mx+(site.x+.5-cx).toFloat()*u
+                        val by=my+(site.y+.50-cy).toFloat()*u
+                        if(trial.state==BellState.TELLS) {
+                            for(dir in -1..1 step 2) for(step in 0..BellBelow.LANE_REACH) {
+                                val wx=site.x+step*dir; val c0=wx-p.left; val r0=site.y-p.top
+                                if(c0 !in 0 until cols || r0 !in 0 until rows || p.cells[r0*cols+c0]!=Tile.AIR.ordinal) break
                                 val ll=mx+(wx-cx).toFloat()*u
-                                paint.color=if(trial.guardWindow) 0x55fce1a5 else 0x2cc8adff
-                                c.drawRect(ll,y-u*.28f,ll+u,y+u*.28f,paint)
+                                vkFgBatch.rect(ll,by-u*.28f,ll+u,by+u*.28f,if(trial.guardWindow) 0x55fce1a5 else 0x2cc8adff)
                             }
                         }
+                        vkFgBatch.pixelDisc(bx,by,u*0.58f,if(trial.guardWindow) 0xfffce1a5.toInt() else 0xffb392e8.toInt())
                     }
-                    bellPainter.draw(c,x,y,u*.62f,trial.resonance,trial.guardWindow)
+                }
+                // Trail camps, seam face, echo, survey line, trail flags
+                for(camp in p.camps) {
+                    val x=mx+(camp.x-cx).toFloat()*u; val y=my+(camp.y-cy).toFloat()*u
+                    vkFgBatch.rect(x+u*0.1f,y+u*0.35f,x+u*0.9f,y+u,0xff7a5b4e.toInt())
+                    vkFgBatch.rect(x+u*0.35f,y+u*0.1f,x+u*0.65f,y+u*0.45f,0xffffc97a.toInt())
+                }
+                p.seamFace?.let { face ->
+                    val x=mx+(face.x-cx).toFloat()*u; val y=my+(face.y-cy).toFloat()*u
+                    vkFgBatch.strokeRect(x+u*.16f,y+u*.16f,x+u*.84f,y+u*.84f,(u*.07f).coerceAtLeast(2f),0xffa7d9e3.toInt())
+                }
+                p.echo?.let { mark ->
+                    val x=mx+(mark.x+.5-cx).toFloat()*u; val y=my+(mark.y+.5-cy).toFloat()*u
+                    vkFgBatch.strokeRect(x-u*.52f,y-u*.52f,x+u*.52f,y+u*.52f,2f*scale,0xffc4b8ff.toInt())
+                }
+                p.surveyLine?.let { line ->
+                    val x=mx+(line.oreX-cx).toFloat()*u; val y=my+(line.oreY-cy).toFloat()*u
+                    vkFgBatch.strokeRect(x+1f,y+1f,x+u-1f,y+u-1f,1.5f*scale,0xffd7bfff.toInt())
+                }
+                for(pin in p.pins) {
+                    val x=mx+((pin.x+.5-cx)*u).toFloat(); val y=my+((pin.y+.65-cy)*u).toFloat()
+                    if(x<-u || y<-u || x>width+u || y>height+u) continue
+                    vkFgBatch.rect(x-u*0.04f,y-u*0.8f,x+u*0.04f,y,0xffcbb8e6.toInt())
+                    vkFgBatch.rect(x,y-u*0.8f,x+u*0.38f,y-u*0.48f,if(p.route?.mark==pin) 0xffffd880.toInt() else 0xff9ecae1.toInt())
+                }
+                // SURVEYOR (binding 1: exact PrismaAtlas.surveyor(frame) UVs, feet anchor, facing flip!)
+                val sFrame=SurveyorAnimation.frame(
+                    p.clockTicks,p.x!=p.x0,!p.grounded,p.progress>0 && mode==Tile.AIR,
+                    canAnimateField,SurveyorAnimation.flightForContext(p.flight,motionContextCurrent),p.landingAge)
+                val sx=mx+(playerX-cx).toFloat()*u
+                val sy=my+(playerY-cy).toFloat()*u
+                vkFgBatch.surveyor(sFrame,sx,sy,u,playerFacesLeft)
+            }
+
+            // FG layer — EFFECTS, LIGHTING, RAIN, RETICLE, PREVIEW (bit 2)
+            val campAction=armedCamp
+            val stepBusy=stepLease.blocksOrdinary(aimRise)
+            val wispArmed=campAction==CampAction.WISP && !menuGate.open
+            val controls=resolvedControls()
+            val drawMode=mode
+            val heldVisible=p.heldBuild?.let { preview ->
+                controlProfile.holdBuildAim && currentHoldScope(holdScope()) &&
+                    heldBuildWorker?.shows(preview,holdScope(),p.clockTicks)==true
+            }==true
+            val building=p.build?.takeIf {
+                !menuGate.open && (if(p.heldBuild!=null) heldVisible else controls.aimActive) &&
+                    atPlayerCamera() && campAction==null && !stepBusy && it.material==drawMode && it.generation==controlsGeneration
+            }
+            if(passEffects) {
+                // World-space foreground cave darkness veil (follows sky exposure & actual lights).
+                for(i in p.cells.indices) {
+                    val col=i%cols; val row=i/cols
+                    val wx=p.left+col; val wy=p.top+row
+                    val datum=strataRef?.elevation(col) ?: 10
+                    val depth=wy-datum
+                    if(depth<0) continue
+                    val exposed=p.cells[i]==0 || PrismaAtlas.hasAirNeighbor(p.cells,cols,rows,col,row)
+                    val level=if(!exposed) 0 else maxOf(p.lights?.at(wx,wy) ?: 0,
+                        p.lights?.at(wx-1,wy) ?: 0,p.lights?.at(wx+1,wy) ?: 0,
+                        p.lights?.at(wx,wy-1) ?: 0,p.lights?.at(wx,wy+1) ?: 0)
+                    val underground=(depth/7f).coerceIn(0f,1f)
+                    val shadow=((if(exposed) 185 else 210)*underground*(1-level/8f)).toInt().coerceIn(0,220)
+                    if(shadow>0) {
+                        val tx=mx+(wx-cx).toFloat()*u; val ty=my+(wy-cy).toFloat()*u
+                        vkFgBatch.rect(floor(tx.toDouble()).toFloat(),floor(ty.toDouble()).toFloat(),
+                            ceil((tx+u).toDouble()).toFloat(),ceil((ty+u).toDouble()).toFloat(),(shadow shl 24) or 0x0b0918)
+                    }
+                }
+                // Rain streaks (sky-occluded per tile)
+                val rainStreaks=cosmeticTier.rainStreaks(weatherMotionReduced)
+                if(p.rainWindow.any && rainStreaks>0) {
+                    val w=max(1,width); val h=max(1,height)
+                    val shift=(p.clockTicks%1800).toInt()
+                    val cap=min(rainStreaks,96)
+                    for(i in 0 until cap) {
+                        val rx=((i*109+shift*2)%w).toFloat()
+                        val ry=((i*173+shift*11)%h).toFloat()
+                        val ex=rx-3*scale; val ey=ry+12*scale
+                        val ix=floor(cx+(rx-mx)/u).toInt()-p.left; val iy=floor(cy+(ry-my)/u).toInt()-p.top
+                        val jx=floor(cx+(ex-mx)/u).toInt()-p.left; val jy=floor(cy+(ey-my)/u).toInt()-p.top
+                        if(p.rainWindow.streakVisible(p.index,ix,iy,jx,jy)) {
+                            vkFgBatch.rainStreak(rx,ry,-3*scale,12*scale,scale.coerceAtLeast(1f),0x668cbbde)
+                        }
+                    }
+                }
+                // Mining chips
+                if(canAnimateField && atPlayerCamera()) p.miningChips?.let { burst ->
+                    val age=burst.ageAt(p.clockTicks,controlsGeneration,buildModeRevision)
+                    if(age!=null) {
+                        val bx=mx+(burst.x+.5-cx).toFloat()*u; val by=my+(burst.y+.5-cy).toFloat()*u
+                        repeat(4) { k ->
+                            val ox=(k-1.5f)*u*0.18f*(1f+age*0.2f)
+                            val oy=(age*age*0.08f-0.25f)*u
+                            vkFgBatch.rect(bx+ox-3f,by+oy-3f,bx+ox+3f,by+oy+3f,colors[burst.material.ordinal])
+                        }
+                    }
+                }
+                // Target reticle & mining progress bar
+                p.target?.takeUnless { stepBusy || campAction!=null }?.let { d ->
+                    val x=mx+(d.x-cx).toFloat()*u; val y=my+(d.y-cy).toFloat()*u
+                    vkFgBatch.strokeRect(x+2f,y+2f,x+u-2f,y+u-2f,(2f*scale).coerceAtLeast(2f),0xfff2c68b.toInt())
+                    if(p.progress>0f) {
+                        vkFgBatch.rect(x+2f,y+u-5f*scale,x+u-2f,y+u-2f*scale,0xaa1a1428.toInt())
+                        vkFgBatch.clampedFill(x+2f,y+u-5f*scale,x+u-2f,y+u-2f*scale,p.progress,0xfff2c68b.toInt())
+                    }
+                }
+                // Placement preview
+                drawnHeldStamp=null
+                building?.let {
+                    val x=mx+(it.cell.x-cx).toFloat()*u; val y=my+(it.cell.y-cy).toFloat()*u
+                    val col=if(it.status==PlacementStatus.READY) 0xff9ee8be.toInt() else 0xfff59082.toInt()
+                    vkFgBatch.strokeRect(x+3f,y+3f,x+u-3f,y+u-3f,(2.5f*scale).coerceAtLeast(2f),col)
+                    if(heldVisible && it.status==PlacementStatus.READY &&
+                        x+.5f*u>=0f && x+.5f*u<width && y+.5f*u>=0f && y+.5f*u<playTouchHeight(height,dockTop,scale))
+                        drawnHeldStamp=p.heldBuild
                 }
             }
-            val line=when(trial.state) {
-                BellState.TELLS -> if(trial.guardWindow) "GUARD NOW" else "Watch the horizontal ring"
-                BellState.BLOCKED -> "The stone broke the ring"
-                BellState.DODGED -> "Ring dodged"
-                BellState.STAGGERED -> "Resonance reflected"
-                BellState.HIT -> "Focus lost"
-                BellState.QUIET -> "The Bell Below is quiet"
-                BellState.DORMANT -> "Lamp gone. The Bell sleeps."
-                BellState.RETREATED -> "Trial ended"
-                else -> ""
+
+            // FG layer — HUD & STATUS BANNER (bit 3, cached glyph atlas binding 2)
+            val buildStock=when(drawMode) {
+                Tile.EARTH->p.earth; Tile.MOSS->p.moss; Tile.STONE->p.stone; Tile.LUMEN->p.lumen; else->0
             }
-            paint.color=0xfffae5ff.toInt(); paint.textSize=14*scale
-            c.drawText("$line · Focus ${trial.focus}/3 · Ribs ${trial.resonance}/3",10*scale,123*scale,paint)
-            if(BuildConfig.DEBUG && site!=null) {
+            val action=if(wispArmed) "Wisp armed · Aim and press Use"
+            else if(drawMode==Tile.AIR) {
+                if(p.upgraded) "Mossbound pick · Hold Use to mine" else "Aim at a block and hold Use"
+            } else BuildTargetText.hint(drawMode,buildStock,building?.status)
+            val holdHint=when {
+                drawnHeldStamp!=null -> "Aim held · Use once"
+                heldVisible && (building==null || building.status==PlacementStatus.OCCUPIED ||
+                    building.status==PlacementStatus.OUT_OF_REACH || building.status==PlacementStatus.BODY_OVERLAP) -> "Aim held · wait for clear target"
+                p.heldBuild==null && !p.exhausted && controls.aimActive && building?.status==PlacementStatus.READY &&
+                    currentHoldScope(holdScope()) -> "Ready · hold Tool to keep aim"
+                else -> null
+            }
+            val committed=p.committedBuild?.takeIf {
+                p.saveNotice==null && canShowBuildCommit(it.edit) && p.clockTicks<it.expiresAt
+            }
+            lastBuildMode=drawMode; lastWispArmed=wispArmed
+            lastBuildGeneration=controlsGeneration; lastBuildModeRevision=buildModeRevision
+            lastBuildHint=if(stepBusy || menuGate.open || !atPlayerCamera() || (drawMode==Tile.AIR && !wispArmed)) null
+                else if(wispArmed) action else committed?.label?.spoken ?: holdHint ?: action
+            if(passHud) {
+                val gAtlas=uiAtlas
+                if(gAtlas!=null) {
+                    val pad=10f*scale
+                    val bannerW=(width.toFloat()-rightRailWidthPx-pad*2f).coerceAtLeast(180f*scale)
+                    val biomeTitle=if(p.biome==Biome.LANTERNFEN) "Lanternfen" else "Vitrial Steppe"
+                    val weatherLabel=if(p.weather==Weather.RAIN) " · Rain" else ""
+                    val topLine="$biomeTitle$weatherLabel"
+                    val resolveText="Resolve ${p.resolve}/3"
+                    val statusLine=p.saveNotice ?: lastStepHint ?: (if(wispArmed) action
+                        else (if(drawMode==Tile.AIR) p.mineNotice ?: miningReceiptCaption(p) else null)
+                            ?: committed?.label?.visual ?: holdHint ?: action)
+                    val bannerH=54f*scale
+                    vkFgBatch.panel(pad,pad,pad+bannerW,pad+bannerH,0xc21a122a.toInt(),0x88b99ad9.toInt(),scale.coerceAtLeast(1f))
+                    vkFgBatch.text(gAtlas,topLine,pad+10f*scale,pad+6f*scale,16f*scale,0xfff3e8fa.toInt())
+                    val rw=gAtlas.measureWidth(resolveText,14f*scale)+12f*scale
+                    val rx=pad+bannerW-rw-8f*scale
+                    vkFgBatch.panel(rx,pad+6f*scale,rx+rw,pad+25f*scale,0x8832224f.toInt(),0xffa889cc.toInt(),scale.coerceAtLeast(1f))
+                    vkFgBatch.text(gAtlas,resolveText,rx+6f*scale,pad+8f*scale,14f*scale,0xfff7e2b5.toInt())
+                    vkFgBatch.text(gAtlas,statusLine.take(52),pad+10f*scale,pad+29f*scale,13f*scale,0xffd8cae8.toInt())
+                }
+                if(hud.touchesReady) hud.drawLumen(vkFgBatch,gAtlas,mobile)
+                else if(gAtlas!=null) vkFgBatch.text(gAtlas,"Unfold or enlarge for thumb controls",10f*scale,120f*scale,13f*scale,0xffe4d9f2.toInt())
+            }
+
+            val jniStartNs=android.os.SystemClock.elapsedRealtimeNanos()
+            lastKotlinPrepUs=(jniStartNs-prepStartNs)/1000L
+            val proven=if((qaPassMask and 1)!=0) {
+                onVulkanRender(cols,rows,vkTerrainIds,vkLightLevels,originX,originY,u,width,height,
+                    p.biome.topColor,p.biome.horizon,daylight.toFloat(),vkBgBatch,vkFgBatch)
+            } else false
+            lastJniSubmitUs=(android.os.SystemClock.elapsedRealtimeNanos()-jniStartNs)/1000L
+            proven
+        } else false
+        val vulkanPresented=vulkanProvenActive
+        if(vulkanPresented) {
+            if(BuildConfig.DEBUG) {
                 @Suppress("UNCHECKED_CAST")
-                val output=getTag(R.id.vesper_bell_proof) as? AtomicReference<DrawnBell>
-                if(output!=null) {
-                    val tx=mx+(site.x+.5-cx).toFloat()*u; val ty=my+(site.y+.50-cy).toFloat()*u
-                    if(tx in 0f..width.toFloat() && ty in 0f..height.toFloat())
-                        output.set(DrawnBell(p.clockTicks,trial,tx,ty))
-                }
+                val proof=getTag(R.id.vesper_prisma_proof) as? AtomicReference<DrawnPrisma>
+                proof?.set(DrawnPrisma(p.clockTicks,p.x,p.y,p.moss,p.earth,p.stone,p.lumen,p.grounded,
+                    0,0L,p.rasterEpoch,p.progress,p.guideMode==Tile.AIR,armedCamp!=null || stepLease.isEngaged()))
             }
-        }
-        p.warning?.let { strike ->
-            val x=mx+(strike.x-cx).toFloat()*u; val y=my+(strike.y-cy).toFloat()*u
-            paint.color=0x44f98870
-            c.drawCircle(x,y,1.25f*u,paint)
-            paint.color=0xfff6a976.toInt()
-            paint.style=Paint.Style.STROKE;paint.strokeWidth=2*scale
-            c.drawCircle(x,y,1.25f*u,paint);paint.style=Paint.Style.FILL
-        }
-        for(camp in p.camps) {
-            val x=mx+(camp.x-cx).toFloat()*u
-            val y=my+(camp.y-cy).toFloat()*u
-            trailCampPainter.draw(c,x,y,u,daylight.toFloat(),cosmeticTier==CosmeticTier.FULL)
-        }
-        p.seamFace?.let { face ->
-            val x=mx+(face.x-cx).toFloat()*u; val y=my+(face.y-cy).toFloat()*u
-            if(x>=-u && x<=width+u && y>=-u && y<=height+u) {
-                paint.style=Paint.Style.STROKE
-                paint.strokeWidth=(u*.07f).coerceAtLeast(1f)
-                paint.color=0xffa7d9e3.toInt()
-                c.drawRoundRect(x+u*.16f,y+u*.16f,x+u*.84f,y+u*.84f,u*.09f,u*.09f,paint)
-                paint.style=Paint.Style.FILL
+            renderedInputProof?.let { s ->
+                val controls=resolvedControls()
+                s[0]=p.area.unit.toDouble(); s[1]=p.look.x.toDouble(); s[2]=p.look.y.toDouble()
+                s[3]=p.area.cols.toDouble(); s[4]=p.clockTicks.toDouble(); s[5]=p.x
+                s[6]=controls.moveAxis; s[7]=if(controls.aimActive) 1.0 else 0.0
+                s[8]=if(controls.mineRequested) 1.0 else 0.0
+                if(tag!==s) tag=s
             }
+            return
         }
-        p.echo?.let { mark ->
-            val x=mx+(mark.x+.5-cx).toFloat()*u
-            val y=my+(mark.y+.5-cy).toFloat()*u
-            if(x in -u..(width+u) && y in -u..(height+u)) {
-                paint.color=0xffc4b8ff.toInt(); paint.style=Paint.Style.STROKE; paint.strokeWidth=2*scale
-                c.drawCircle(x,y,u*.58f,paint); paint.style=Paint.Style.FILL
-            }
-        }
-        p.surveyLine?.let { line ->
-            val x=mx+(line.oreX-cx).toFloat()*u
-            val y=my+(line.oreY-cy).toFloat()*u
-            if(x in -u..(width+u) && y in -u..(height+u)) {
-                paint.color=0xffd7bfff.toInt()
-                paint.style=Paint.Style.STROKE; paint.strokeWidth=1.4f*scale
-                c.drawRect(x+1,y+1,x+u-1,y+u-1,paint)
-                paint.style=Paint.Style.FILL
-            }
-        }
-        for(pin in p.pins) {
-            val x=mx+((pin.x+.5-cx)*u).toFloat()
-            val y=my+((pin.y+.65-cy)*u).toFloat()
-            if(x < -u || y < -u || x > width+u || y > height+u) continue
-            trailFlagPainter.draw(c,x,y,u,p.route?.mark==pin)
-        }
-        artwork.surveyorAnimation(p.clockTicks,p.x!=p.x0,!p.grounded,p.progress>0 && mode==Tile.AIR,
-            animate=canAnimateField,flight=SurveyorAnimation.flightForContext(p.flight,motionContextCurrent),landingAge=p.landingAge)
-        fun phase(before:Float,after:Float)=if(canAnimateField)
-            (before+(after-before)*t).toFloat() else 0f
-        val heldMode=mode
-        val gear=if(heldMode!=p.guideMode) SurveyorGear.EMPTY else {
-            val carried=when(heldMode) {
-                Tile.EARTH->p.earth; Tile.MOSS->p.moss; Tile.STONE->p.stone; Tile.LUMEN->p.lumen
-                else->0
-            }
-            SurveyorGear.read(heldMode,p.upgraded,carried)
-        }
-        artwork.surveyor(c,mx+(playerX-cx).toFloat()*u,my+(playerY-cy).toFloat()*u,u,playerFacesLeft,
-            phase(p.strideBefore.swing,p.strideAfter.swing),phase(p.strideBefore.tuck,p.strideAfter.tuck),gear)
-        // Foreground darkness follows real air/light propagation. Enclosed ore never
-        // contributes a visible source through an opaque face. HUD stays above this pass.
-        for(i in p.cells.indices) {
-            val col=i%p.area.cols; val row=i/p.area.cols
-            val wx=p.left+col; val wy=p.top+row
-            val datum=p.strata?.elevation(col) ?: 10
-            val depth=wy-datum
-            if(depth<0) continue
-            val exposed=p.cells[i]==0 || PrismaAtlas.hasAirNeighbor(p.cells,p.area.cols,p.area.rows,col,row)
-            val level=if(!exposed) 0 else maxOf(p.lights?.at(wx,wy) ?: 0,
-                p.lights?.at(wx-1,wy) ?: 0,p.lights?.at(wx+1,wy) ?: 0,
-                p.lights?.at(wx,wy-1) ?: 0,p.lights?.at(wx,wy+1) ?: 0)
-            val underground=(depth/7f).coerceIn(0f,1f)
-            val shadow=((if(exposed) 210 else 228)*underground*(1-level/8f)).toInt().coerceIn(0,235)
-            if(shadow>0) {
-                val tx=mx+(wx-cx).toFloat()*u; val ty=my+(wy-cy).toFloat()*u
-                paint.color=(shadow shl 24) or 0x0b0918
-                c.drawRect(floor(tx.toDouble()).toFloat(),floor(ty.toDouble()).toFloat(),ceil((tx+u).toDouble()).toFloat(),ceil((ty+u).toDouble()).toFloat(),paint)
-            }
-        }
-        p.target?.takeUnless { stepBusy || campAction!=null }?.let { d ->
-            val x=mx+(d.x-cx).toFloat()*u
-            val y=my+(d.y-cy).toFloat()*u
-            paint.color=0xfff2c68b.toInt(); paint.style=Paint.Style.STROKE; paint.strokeWidth=2*scale
-            c.drawRect(x+2,y+2,x+u-2,y+u-2,paint); paint.style=Paint.Style.FILL
-            if(p.progress>0) c.drawRect(x+2,y+u-5*scale,x+2+(u-4)*p.progress,y+u-2*scale,paint)
-        }
-        val controls=resolvedControls()
-        val drawMode=mode
-        val heldVisible=p.heldBuild?.let { preview ->
-            controlProfile.holdBuildAim && currentHoldScope(holdScope()) &&
-                heldBuildWorker?.shows(preview,holdScope(),p.clockTicks)==true
-        }==true
-        val building=p.build?.takeIf {
-            !menuGate.open && (if(p.heldBuild!=null) heldVisible else controls.aimActive) &&
-                atPlayerCamera() && campAction==null && !stepBusy && it.material==drawMode && it.generation==controlsGeneration
-        }
-        val buildStock=when(drawMode) {
-            Tile.EARTH->p.earth; Tile.MOSS->p.moss; Tile.STONE->p.stone; Tile.LUMEN->p.lumen; else->0
-        }
-        drawnHeldStamp=null
-        building?.let {
-            val x=mx+(it.cell.x-cx).toFloat()*u
-            val y=my+(it.cell.y-cy).toFloat()*u
-            buildTargetPainter.draw(c,x,y,u,it.status==PlacementStatus.READY)
-            if(heldVisible && it.status==PlacementStatus.READY &&
-                x+.5f*u>=0f && x+.5f*u<width && y+.5f*u>=0f && y+.5f*u<playTouchHeight(height,dockTop,scale))
-                drawnHeldStamp=p.heldBuild
-        }
-        drawnStep=null
-        lastStepHint=null
-        lastStepScope=null
-        if(stepBusy && hasWindowFocus() && viewportPlaying && !menuGate.open && atPlayerCamera()) {
-            val scope=stepScope()
-            val armed=stepLease.forPreview()
-            val step=p.step?.takeIf { it.scope==scope && it.arm===armed && controls.aimActive }
-            val hint=when {
-                p.exhausted -> "Too exhausted to build a step."
-                armed==null -> "Switchback Step · release aim to use ordinary tools"
-                step==null -> "Switchback Step · Aim left or right at the lower site"
-                else -> {
-                    val cell=step.footprint
-                    val visible=stepPainter.draw(c,mx+(cell.x-cx).toFloat()*u,my+(cell.y-cy).toFloat()*u,
-                        u,cell.direction,0f,0f,width.toFloat(),playTouchHeight(height,dockTop,scale).toFloat(),
-                        step.status==SwitchbackStatus.READY)
-                    if(visible && step.status==SwitchbackStatus.READY)
-                        drawnStep=stepLease.drawn(step.arm,scope,p.clockTicks,cell)
-                    if(!visible) "Switchback Step · move so all three sites are visible"
-                    else "Switchback Step · ${stepStatusText(step.status)}"
-                }
-            }
-            lastStepScope=scope
-            lastStepHint=hint
-        }
-        if(BuildConfig.DEBUG) {
-            @Suppress("UNCHECKED_CAST")
-            val proof=getTag(R.id.vesper_switchback_proof) as? AtomicReference<DrawnSwitchbackProof>
-            proof?.set(DrawnSwitchbackProof(p.clockTicks,stepLease.forPreview()!=null,
-                drawnStep?.footprint,p.stone,p.lastStepCommit?.footprint,p.lastStepCommit?.tick))
-        }
-        val action=if(wispArmed) "Wisp armed · Aim and press Use"
-        else if(drawMode==Tile.AIR) {
-            if(p.upgraded) "Mossbound pick · Hold Use to mine" else "Aim at a block and hold Use"
-        } else BuildTargetText.hint(drawMode,buildStock,building?.status)
-        val holdHint=when {
-            drawnHeldStamp!=null -> "Aim held · Use once"
-            heldVisible && (building==null || building.status==PlacementStatus.OCCUPIED ||
-                building.status==PlacementStatus.OUT_OF_REACH || building.status==PlacementStatus.BODY_OVERLAP) -> "Aim held · wait for clear target"
-            p.heldBuild==null && !p.exhausted && controls.aimActive && building?.status==PlacementStatus.READY &&
-                currentHoldScope(holdScope()) -> "Ready · hold Tool to keep aim"
-            else -> null
-        }
-        val committed=p.committedBuild?.takeIf {
-            p.saveNotice==null && canShowBuildCommit(it.edit) && p.clockTicks<it.expiresAt
-        }
-        lastBuildMode=drawMode
-        lastWispArmed=wispArmed
-        lastBuildGeneration=controlsGeneration
-        lastBuildModeRevision=buildModeRevision
-        lastBuildHint=if(stepBusy || menuGate.open || !atPlayerCamera() || (drawMode==Tile.AIR && !wispArmed)) null
-            else if(wispArmed) action else committed?.label?.spoken ?: holdHint ?: action
-        if(BuildConfig.DEBUG) {
-            @Suppress("UNCHECKED_CAST")
-            val probe=getTag(R.id.vesper_build_target_proof) as? AtomicReference<DrawnBuildPreview>
-            if(probe!=null) probe.set(DrawnBuildPreview(drawMode,building?.cell?.x,building?.cell?.y,
-                building?.status,p.clockTicks,buildStock,action,committed?.tick,
-                committed?.let { it.receipt===PlacementResult.Placed },
-                (committed?.receipt as? PlacementResult.Rejected)?.status,committed?.label?.visual))
-        }
-        drawnCampFootprint=null
-        drawnCampHint=null
-        val campHint=if(campPreviewAllowed()){
-            val check=liveCampPreview(p,controls)
-            if(p.exhausted) "Too exhausted to build a camp."
-            else if(check==null) "Camp · aim at the left of two sites"
-            else {
-                val left=check.placement.left
-                val shown=campFootprintPainter.draw(c,mx+(left.x-cx).toFloat()*u,
-                    my+(left.y-cy).toFloat()*u,u,width.toFloat(),
-                    playTouchHeight(height,dockTop,scale).toFloat(),check.placement.status==CampBuildStatus.READY)
-                drawnCampFootprint=check
-                val hint=if(shown) campPreviewText(check.placement.status) else "Camp · move so both sites fit"
-                drawnCampHint=hint
-                hint
-            }
-        } else null
-        val warning=when {
-            p.warning!=null -> GLASSBACK_WARNING_HUD
-            p.exhausted -> "Exhausted. You can still move."
-            p.reaction==EncounterEvent.STAGGER -> "Glassback staggered"
-            p.reaction==EncounterEvent.DODGE -> "Strike dodged"
-            p.reaction==EncounterEvent.COVERED -> "Cover stopped the strike"
-            else -> null
-        }
-        val bearing=if(p.reach==null) null else if(p.reach.lightX < p.x) "Listening Reaches · lumen west"
-            else "Listening Reaches · lumen east"
-        val holdHelp=if(!heldVisible && p.heldBuild==null && controls.aimActive && !p.exhausted &&
-            currentHoldScope(holdScope())) "Hold Tool to keep build aim" else null
-        fieldStatus.draw(c,width,scale,if(p.biome==Biome.LANTERNFEN) "Lanternfen" else "Vitrial Steppe",
-            p.weather==Weather.RAIN,p.resolve,p.saveNotice ?: lastStepHint ?: campHint ?: if(wispArmed) action
-                else (if(drawMode==Tile.AIR) p.mineNotice ?: miningReceiptCaption(p) else null)
-                    ?: committed?.label?.visual ?: holdHint ?: action,warning?:bearing?:holdHelp?:touchRoom.statusDetail(),
-            p.warning!=null || p.exhausted,reservedRightPx=rightRailWidthPx)
-        // Camp construction has a two-site worker verdict; other camp actions retain the old target.
-        if(!stepBusy && !menuGate.open && campAction!=CampAction.BUILD && (campAction!=null || (drawMode==Tile.AIR && controls.mineRequested)))
-            targeted(controls,playerX,playerY,true) { tx,ty ->
-            val col=tx-p.left; val row=ty-p.top
-            if(col in 0 until p.area.cols && row in 0 until p.area.rows) tileKinds[p.cells[row*p.area.cols+col]]
-            else Tile.BEDROCK
-        }?.let { target ->
-            val left=mx+(target.x-cx).toFloat()*u
-            val top=my+(target.y-cy).toFloat()*u
-            val pad=u*.17f; val corner=u*.19f
-            paint.color=0xff0e0b1a.toInt(); paint.strokeWidth=5*scale; paint.style=Paint.Style.STROKE
-            form.rewind()
-            for(dx in 0..1) for(dy in 0..1) {
-                val x=left+if(dx==0) pad else u-pad; val y=top+if(dy==0) pad else u-pad
-                val a=if(dx==0) corner else -corner; val b=if(dy==0) corner else -corner
-                form.moveTo(x+a,y); form.lineTo(x,y); form.lineTo(x,y+b)
-            }
-            c.drawPath(form,paint)
-            paint.strokeWidth=2*scale; paint.color=if(drawMode==Tile.AIR) 0xffa9e7ce.toInt() else 0xffffd787.toInt()
-            c.drawPath(form,paint); paint.style=Paint.Style.FILL
-        }
-        if(hud.touchesReady) hud.draw(c,mobile) else {
-            paint.textSize=13*scale; paint.color=0xffe4d9f2.toInt()
-            c.drawText("Unfold or enlarge for thumb controls",10*scale,120*scale,paint)
-        }
-        if(BuildConfig.DEBUG) {
-            @Suppress("UNCHECKED_CAST")
-            val proof=getTag(R.id.vesper_prisma_proof) as? AtomicReference<DrawnPrisma>
-            proof?.set(DrawnPrisma(p.clockTicks,p.x,p.y,p.moss,p.earth,p.stone,p.lumen,p.grounded,
-                terrainSprites?.bitmapDraws ?: 0,terrainSprites?.cachedBytes ?: 0L,p.rasterEpoch,p.progress,
-                p.guideMode==Tile.AIR,armedCamp!=null || stepLease.isEngaged()))
-        }
-        renderedInputProof?.let { s ->
-            s[0]=p.area.unit.toDouble(); s[1]=p.look.x.toDouble(); s[2]=p.look.y.toDouble()
-            s[3]=p.area.cols.toDouble(); s[4]=p.clockTicks.toDouble(); s[5]=p.x
-            s[6]=controls.moveAxis; s[7]=if(controls.aimActive) 1.0 else 0.0
-            s[8]=if(controls.mineRequested) 1.0 else 0.0
-            if(tag!==s) tag=s
-        }
+        // Surface unavailable / awaiting first Vulkan frame proof — do NOT run legacy Canvas world renderer!
+        return
     }
     private fun miningReceiptCaption(frame:Frame):String? =
         if(active && hasWindowFocus() && !menuGate.open && mode==Tile.AIR && armedCamp==null &&

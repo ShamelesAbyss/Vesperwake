@@ -14,6 +14,7 @@
 #include <jni.h>
 
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -99,6 +100,14 @@ int64_t eidolith_runtime_apply_tile_edit_v2(
     uint16_t new_material,
     float player_x,
     float player_y);
+int64_t eidolith_runtime_apply_tile_edit_event_v2(
+    EidolithRuntime* handle,
+    uint64_t event_id,
+    int64_t tile_x,
+    int64_t tile_y,
+    uint16_t new_material,
+    float player_x,
+    float player_y);
 int32_t eidolith_runtime_play_sound_v2(
     EidolithRuntime* handle,
     uint32_t sound_id,
@@ -106,6 +115,10 @@ int32_t eidolith_runtime_play_sound_v2(
     float gain,
     float dx,
     float dy);
+int32_t eidolith_runtime_set_gpu_duration_us_v2(
+    EidolithRuntime* handle,
+    uint8_t has_sample,
+    uint64_t gpu_us);
 
 } // extern "C"
 
@@ -125,7 +138,11 @@ struct NexusHost {
     bool audio_active{false};
     eidolith::lumen::DirectVulkanRenderer vulkan{};
     uint64_t tile_edits{0};
+    uint64_t edit_event_seq{0};
     uint64_t sound_events{0};
+    std::atomic<uint8_t> lifecycle_state{0};
+    std::atomic<int64_t> last_jni_copy_us{0};
+    std::atomic<uint64_t> jni_bytes_copied{0};
 };
 
 // Real-time AAudio callback: zero alloc, zero JNI, zero lock.
@@ -240,11 +257,29 @@ Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeStep(
     inp.jump_pressed = jump_pressed ? 1 : 0;
     inp.jump_held = jump_held ? 1 : 0;
     inp.fold_transition = fold_transition ? 1 : 0;
+    inp.reserved[0] = host->lifecycle_state.load(std::memory_order_relaxed);
     inp.move_x = move_x;
     inp.move_y = move_y;
 
+    const int64_t gpu_us = host->vulkan.lastGpuPassUs();
+    eidolith_runtime_set_gpu_duration_us_v2(
+        host->runtime,
+        gpu_us >= 0 ? 1 : 0,
+        gpu_us >= 0 ? static_cast<uint64_t>(gpu_us) : 0ULL);
+
     EidolithRuntimeStepOutputV2 out{};
     return eidolith_runtime_step_v2(host->runtime, &inp, &out) == 0 ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeSetLifecycleState(
+    JNIEnv* /*env*/,
+    jclass /*clazz*/,
+    jlong handle,
+    jint state) {
+    auto* host = reinterpret_cast<NexusHost*>(handle);
+    if (!host) return;
+    host->lifecycle_state.store(static_cast<uint8_t>(state < 0 ? 0 : (state > 5 ? 5 : state)), std::memory_order_relaxed);
 }
 
 extern "C" JNIEXPORT void JNICALL
@@ -322,6 +357,44 @@ Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeUploadTerrainAtla
 }
 
 extern "C" JNIEXPORT jboolean JNICALL
+Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeUploadSurveyorAtlas(
+    JNIEnv* env,
+    jclass /*clazz*/,
+    jlong handle,
+    jint width,
+    jint height,
+    jbyteArray rgba) {
+    auto* host = reinterpret_cast<NexusHost*>(handle);
+    if (!host || !rgba) return JNI_FALSE;
+    const jsize len = env->GetArrayLength(rgba);
+    jbyte* ptr = env->GetByteArrayElements(rgba, nullptr);
+    if (!ptr) return JNI_FALSE;
+    const bool ok = host->vulkan.uploadSurveyorAtlas(
+        width, height, reinterpret_cast<const uint8_t*>(ptr), static_cast<int32_t>(len));
+    env->ReleaseByteArrayElements(rgba, ptr, JNI_ABORT);
+    return ok ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeUploadUiAtlas(
+    JNIEnv* env,
+    jclass /*clazz*/,
+    jlong handle,
+    jint width,
+    jint height,
+    jbyteArray rgba) {
+    auto* host = reinterpret_cast<NexusHost*>(handle);
+    if (!host || !rgba) return JNI_FALSE;
+    const jsize len = env->GetArrayLength(rgba);
+    jbyte* ptr = env->GetByteArrayElements(rgba, nullptr);
+    if (!ptr) return JNI_FALSE;
+    const bool ok = host->vulkan.uploadUiAtlas(
+        width, height, reinterpret_cast<const uint8_t*>(ptr), static_cast<int32_t>(len));
+    env->ReleaseByteArrayElements(rgba, ptr, JNI_ABORT);
+    return ok ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
 Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeIsAudioActive(
     JNIEnv* /*env*/,
     jclass /*clazz*/,
@@ -346,7 +419,13 @@ Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeRenderVulkanFrame
     jint view_h,
     jint sky_top_argb,
     jint sky_horizon_argb,
-    jfloat daylight) {
+    jfloat daylight,
+    jfloatArray bg_floats,
+    jintArray bg_flags,
+    jint bg_count,
+    jfloatArray fg_floats,
+    jintArray fg_flags,
+    jint fg_count) {
     auto* host = reinterpret_cast<NexusHost*>(handle);
     if (!host || !terrain_ids || !light_levels) return JNI_FALSE;
     const jsize id_len = env->GetArrayLength(terrain_ids);
@@ -358,12 +437,36 @@ Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeRenderVulkanFrame
         env->ReleaseShortArrayElements(terrain_ids, id_ptr, JNI_ABORT);
         return JNI_FALSE;
     }
+    jfloat* bg_fp = (bg_floats && bg_count > 0) ? env->GetFloatArrayElements(bg_floats, nullptr) : nullptr;
+    jint* bg_ip = (bg_flags && bg_count > 0) ? env->GetIntArrayElements(bg_flags, nullptr) : nullptr;
+    jfloat* fg_fp = (fg_floats && fg_count > 0) ? env->GetFloatArrayElements(fg_floats, nullptr) : nullptr;
+    jint* fg_ip = (fg_flags && fg_count > 0) ? env->GetIntArrayElements(fg_flags, nullptr) : nullptr;
+    const jint safe_bg = (bg_fp && bg_ip) ? bg_count : 0;
+    const jint safe_fg = (fg_fp && fg_ip) ? fg_count : 0;
+
+    const auto t0 = std::chrono::steady_clock::now();
     const bool ok = host->vulkan.renderFrame(
         cols, rows,
         reinterpret_cast<const int16_t*>(id_ptr), static_cast<int32_t>(id_len),
         reinterpret_cast<const uint8_t*>(light_ptr), static_cast<int32_t>(light_len),
         origin_x, origin_y, tile_pitch_px, view_w, view_h,
-        sky_top_argb, sky_horizon_argb, daylight);
+        sky_top_argb, sky_horizon_argb, daylight,
+        reinterpret_cast<const float*>(bg_fp), reinterpret_cast<const int32_t*>(bg_ip), safe_bg,
+        reinterpret_cast<const float*>(fg_fp), reinterpret_cast<const int32_t*>(fg_ip), safe_fg);
+    const int64_t copy_us = static_cast<int64_t>(
+        std::chrono::duration_cast<std::chrono::microseconds>(
+            std::chrono::steady_clock::now() - t0).count());
+    host->last_jni_copy_us.store(copy_us, std::memory_order_relaxed);
+    host->jni_bytes_copied.fetch_add(
+        static_cast<uint64_t>(id_len) * sizeof(int16_t) +
+        static_cast<uint64_t>(light_len) +
+        static_cast<uint64_t>(safe_bg + safe_fg) * (16u * sizeof(float) + sizeof(int32_t)),
+        std::memory_order_relaxed);
+
+    if (fg_ip) env->ReleaseIntArrayElements(fg_flags, fg_ip, JNI_ABORT);
+    if (fg_fp) env->ReleaseFloatArrayElements(fg_floats, fg_fp, JNI_ABORT);
+    if (bg_ip) env->ReleaseIntArrayElements(bg_flags, bg_ip, JNI_ABORT);
+    if (bg_fp) env->ReleaseFloatArrayElements(bg_floats, bg_fp, JNI_ABORT);
     env->ReleaseByteArrayElements(light_levels, light_ptr, JNI_ABORT);
     env->ReleaseShortArrayElements(terrain_ids, id_ptr, JNI_ABORT);
     return ok ? JNI_TRUE : JNI_FALSE;
@@ -402,8 +505,10 @@ Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeApplyTileEdit(
     jfloat player_y) {
     auto* host = reinterpret_cast<NexusHost*>(handle);
     if (!host || !host->runtime) return -1;
-    const int64_t rev = eidolith_runtime_apply_tile_edit_v2(
+    const uint64_t event_id = ++host->edit_event_seq;
+    const int64_t rev = eidolith_runtime_apply_tile_edit_event_v2(
         host->runtime,
+        event_id,
         static_cast<int64_t>(tile_x),
         static_cast<int64_t>(tile_y),
         static_cast<uint16_t>(new_material < 0 ? 0 : new_material),
@@ -444,18 +549,27 @@ Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeGetBackendInfoJso
     const std::string vk = host->vulkan.backendInfoJson();
     const int32_t xruns = host->aaudio ? AAudioStream_getXRunCount(host->aaudio) : 0;
     const uint64_t cbs = host->audio_ctx.callbacks.load(std::memory_order_relaxed);
-    char buf[1024];
+    const int64_t copy_us = host->last_jni_copy_us.load(std::memory_order_relaxed);
+    const uint64_t copy_bytes = host->jni_bytes_copied.load(std::memory_order_relaxed);
+    char tail[256];
     std::snprintf(
-        buf, sizeof(buf),
-        "{\"lumen\":%s,\"aaudio_active\":%s,\"aaudio_callbacks\":%llu,\"aaudio_xruns\":%d,"
-        "\"native_tile_edits\":%llu,\"native_sound_events\":%llu}",
-        vk.c_str(),
+        tail, sizeof(tail),
+        ",\"aaudio_active\":%s,\"aaudio_callbacks\":%llu,\"aaudio_xruns\":%d,"
+        "\"native_tile_edits\":%llu,\"native_sound_events\":%llu,"
+        "\"last_jni_copy_us\":%lld,\"jni_bytes_copied\":%llu}",
         host->audio_active ? "true" : "false",
         static_cast<unsigned long long>(cbs),
         xruns,
         static_cast<unsigned long long>(host->tile_edits),
-        static_cast<unsigned long long>(host->sound_events));
-    return env->NewStringUTF(buf);
+        static_cast<unsigned long long>(host->sound_events),
+        static_cast<long long>(copy_us),
+        static_cast<unsigned long long>(copy_bytes));
+    std::string out;
+    out.reserve(vk.size() + 300);
+    out.append("{\"lumen\":");
+    out.append(vk);
+    out.append(tail);
+    return env->NewStringUTF(out.c_str());
 }
 
 extern "C" JNIEXPORT jstring JNICALL

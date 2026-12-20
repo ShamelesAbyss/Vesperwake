@@ -20,7 +20,7 @@ use eidolith::aegis::{ResponsePolicy, SaveSealStatus};
 use eidolith::kinetic::MoveIntent;
 use eidolith::resonance::{AudioFocusState, SoundId};
 use eidolith::runtime::{EidolithAudioStream, EidolithRuntime, EngineConfig, RuntimeFrameInput};
-use eidolith::sentinel::WorkloadKind;
+use eidolith::sentinel::{LifecycleState, WorkloadKind};
 use eidolith::strata::WorldSizePreset;
 use eidolith::velocity::ThermalState;
 use std::mem::size_of;
@@ -257,6 +257,7 @@ pub unsafe extern "C" fn eidolith_runtime_step_v2(
     }
     let res = catch_unwind(AssertUnwindSafe(|| {
         let rt = unsafe { &mut *handle };
+        rt.set_lifecycle_state(LifecycleState::from_u8(inp.reserved[0]));
         let focus = match inp.audio_focus {
             1 => AudioFocusState::Duck,
             2 => AudioFocusState::Loss,
@@ -390,6 +391,37 @@ pub unsafe extern "C" fn eidolith_runtime_apply_tile_edit_v2(
     }
 }
 
+/// Atomic tile-edit transaction with monotonic `event_id` deduplication.
+/// Rejects `event_id == 0`, stale/replayed IDs, and out-of-reach edits with `-2`
+/// without mutating terrain, counters, or queuing RESONANCE audio.
+/// Thread affinity: simulation/main thread.
+///
+/// # Safety
+/// `handle` must be a live `EidolithRuntime` exclusively accessed by this call.
+#[no_mangle]
+pub unsafe extern "C" fn eidolith_runtime_apply_tile_edit_event_v2(
+    handle: *mut EidolithRuntime,
+    event_id: u64,
+    tile_x: i64,
+    tile_y: i64,
+    new_material: u16,
+    player_x: f32,
+    player_y: f32,
+) -> i64 {
+    if handle.is_null() {
+        return -1;
+    }
+    let res = catch_unwind(AssertUnwindSafe(|| {
+        let rt = unsafe { &mut *handle };
+        rt.apply_tile_edit_with_event_id(event_id, tile_x, tile_y, new_material, player_x, player_y)
+    }));
+    match res {
+        Ok(Ok(rev)) => rev.min(i64::MAX as u64) as i64,
+        Ok(Err(_)) => -2,
+        Err(_) => -8,
+    }
+}
+
 /// Queue a real gameplay sound event into RESONANCE (`0`=Footstep, `1`=Jump, `2`=Landing,
 /// `3`=MiningImpact, `4`=CaveAmbience).
 /// Thread affinity: simulation/main thread.
@@ -494,6 +526,32 @@ pub unsafe extern "C" fn eidolith_runtime_verify_save_v2(
         }
     }));
     res.unwrap_or(-8)
+}
+
+/// Record the most recently completed GPU pass duration (microseconds) from async timestamp queries.
+/// Pass `has_sample == 0` when hardware timestamps are unavailable (exports `"unmeasured"`).
+/// Thread affinity: simulation/main thread.
+///
+/// # Safety
+/// `handle` must be a live `EidolithRuntime` exclusively accessed by this call.
+#[no_mangle]
+pub unsafe extern "C" fn eidolith_runtime_set_gpu_duration_us_v2(
+    handle: *mut EidolithRuntime,
+    has_sample: u8,
+    gpu_us: u64,
+) -> i32 {
+    if handle.is_null() {
+        return -1;
+    }
+    let res = catch_unwind(AssertUnwindSafe(|| {
+        let rt = unsafe { &mut *handle };
+        rt.set_last_gpu_duration_us(if has_sample != 0 { Some(gpu_us) } else { None });
+    }));
+    if res.is_ok() {
+        0
+    } else {
+        -8
+    }
 }
 
 #[cfg(test)]
