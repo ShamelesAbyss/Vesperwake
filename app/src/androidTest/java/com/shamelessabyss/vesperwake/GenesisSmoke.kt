@@ -105,7 +105,8 @@ class GenesisSmoke : Instrumentation() {
             point?.let { return it }
             SystemClock.sleep(150)
         }
-        error("No visible focused button: $label")
+        val issue=find("World could not be opened") ?: find("Gameplay halted.")
+        error("No visible focused button: $label. Active blocker: ${issue?.text ?: "none reported"}")
     }
     private fun touch(label: String, holdMs: Long = 0) {
         if(label=="Info" || label=="Sound") {
@@ -202,10 +203,36 @@ class GenesisSmoke : Instrumentation() {
         }
         error("No stable focused world and toolbar geometry for touch injection: $lastState; prior=$prior")
     }
+    // #166 readiness gate. The main thread may have laid out every toolbar View
+    // while the current native surface is still unavailable or the slot failed.
+    private fun waitForVulkanInputWitness() {
+        val end=SystemClock.uptimeMillis()+20_000
+        var failure="World input view not attached"
+        while(SystemClock.uptimeMillis()<end) {
+            val failed=find("World could not be opened")
+            check(failed==null) { "World load failed before input. Check native ABI and save admission." }
+            val surface=descriptiveView("Vesperwake world")
+            var ready=false
+            runOnMainSync {
+                val sample=surface.tag as? DoubleArray
+                ready=surface.isAttachedToWindow && surface.isShown && surface.hasWindowFocus() &&
+                    sample!=null && sample.size>=9 && sample[0]>0.0 && sample[3]>0.0
+            }
+            val notice=find("Gameplay halted.")
+            if(ready && notice==null) {
+                checkpoint("vulkan-ready-for-touch-injection")
+                return
+            }
+            failure=notice?.text?.toString() ?: "Waiting for focused Vulkan gameplay proof"
+            SystemClock.sleep(100)
+        }
+        error("No current Vulkan input surface: $failure")
+    }
     private fun dualThumbWalk() {
         repeat(2) { attempt ->
             button("Jump") // fixture must hold real window focus before a touch starts
             waitForStableDock()
+            waitForVulkanInputWitness()
             try { dualThumbAttempt(); return }
             catch(failure:FocusInterruption) {
                 checkpoint("external-focus-or-layout-interruption-${attempt+1}")
@@ -454,6 +481,7 @@ class GenesisSmoke : Instrumentation() {
     }
     private fun worlds(trace:String?=null) {
         fun mark(stage:String) { if(trace!=null) checkpoint("$trace-$stage") }
+        waitForVulkanInputWitness()
         mark("survey-touch"); touch("Survey"); target("A Light to Come Back To")
         mark("trailmarks-open"); dialogAction("Manage"); target("Session trailmarks")
         mark("expeditions-open")
@@ -1025,7 +1053,8 @@ class GenesisSmoke : Instrumentation() {
         file.writeBytes(natural.encode())
         check(targetContext.getSharedPreferences("vesper_audio",Context.MODE_PRIVATE)
             .getBoolean("cues_enabled",true))
-        launch(); button("Craft"); button("Guard"); button("Pause"); button("Tool")
+        launch(); button("Craft"); button("Guard"); button("Pause"); button("Cycle tool")
+        waitForVulkanInputWitness()
         val proof=java.util.concurrent.atomic.AtomicReference<DrawnPrisma>()
         // Resolve the View outside runOnMainSync: descriptiveView itself calls main.
         val firstField=descriptiveView("Vesperwake world")
@@ -1055,8 +1084,23 @@ class GenesisSmoke : Instrumentation() {
                 after.miningProgress==0f) { "Fenced aim mutated world: $before -> $after" }
         }
         val initial=await("natural launch") { it.tick>20 && it.grounded }
-        check(initial.moss==0 && initial.earth==0 && initial.lumen==0 && initial.terrainBatches>0 && initial.cacheBytes in 1..4L*1024*1024)
+        check(initial.moss==0 && initial.earth==0 && initial.lumen==0)
+        // LUMEN presents a Short terrain ID and Byte light per viewport slot.
+        // Canvas bitmap chunk counts no longer witness the gameplay path.
+        check(initial.terrainSlots in 1..16384 && initial.terrainAndLightBytes==3L*initial.terrainSlots)
         waitForStableDock(); capture("prisma-surface.png")
+        val reed=target("Cut wick reed")
+        val panel=Rect().also { reed.getBoundsInScreen(it) }
+        check(reed.className?.toString()=="android.widget.Button" && reed.isEnabled &&
+            reed.isClickable && !panel.isEmpty && fieldRect().contains(panel))
+        touch("Pause"); target("Expedition paused")
+        check(!reed.performAction(AccessibilityNodeInfo.ACTION_CLICK)) { "A paused world accepted a stale harvest" }
+        dismissDialog("Expedition paused","Pause")
+        val resumedReed=target("Cut wick reed")
+        check(resumedReed.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+        val spent=target("Reed cut")
+        check(!spent.isClickable && !resumedReed.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+        checkpoint("prisma-road-virtual-button-pause-fence-harvest-and-stale-refusal")
         val rect=fieldRect()
         val tray=descriptiveView("Vesperwake inventory hotbar")
         val loc=IntArray(2); runOnMainSync { tray.getLocationOnScreen(loc) }
@@ -1732,7 +1776,7 @@ class GenesisSmoke : Instrumentation() {
         runOnMainSync { surface.setTag(R.id.vesper_build_target_proof,build) }
         try {
             val tell=if(cover) {
-                touch("Tool"); descriptiveView("Earth, 2 available, selected")
+                touch("Cycle tool"); descriptiveView("Earth, 2 available, selected")
                 val rect=fieldRect()
                 val tray=descriptiveView("Vesperwake inventory hotbar")
                 val screen=IntArray(2)
@@ -1901,11 +1945,11 @@ class GenesisSmoke : Instrumentation() {
                 error("No native positive announcement witness: $text")
             }
             val beforeTool=SystemClock.uptimeMillis()
-            touch("Tool")
+            touch("Cycle tool")
             expectSpoken("Build with earth",beforeTool)
-            repeat(2){touch("Tool")}
+            repeat(2){touch("Cycle tool")}
             val beforeMine=SystemClock.uptimeMillis()
-            touch("Tool")
+            touch("Cycle tool")
             expectSpoken("Mine",beforeMine)
             descriptiveView("Earth, 8192 available")
             fun hasExactDescription():Boolean {
@@ -1967,7 +2011,7 @@ class GenesisSmoke : Instrumentation() {
                     it.time in began..ended && it.text.contains("Earth full.",ignoreCase=true)
                 }) { "Held stock refusal generated an unsolicited announcement" }
                 val positive=SystemClock.uptimeMillis()
-                touch("Tool")
+                touch("Cycle tool")
                 expectSpoken("Build with earth",positive)
             }
             touch("Info"); target("Field diagnostics"); dismissDialog("Field diagnostics","Jump")
@@ -2543,7 +2587,7 @@ class GenesisSmoke : Instrumentation() {
         tools.write(tools.read().copy(holdBuildAim=true))
         launch(); button("Jump"); waitForStableDock()
         explorationViewport("begin")
-        touch("Tool") // The ordinary tap must still cycle Mine to Earth with opt-in enabled.
+        touch("Cycle tool") // The ordinary tap must still cycle Mine to Earth with opt-in enabled.
         descriptiveView("Earth, 2 available, selected")
         val field=descriptiveView("Vesperwake world")
         val proof=java.util.concurrent.atomic.AtomicReference<DrawnBuildPreview>()
@@ -2562,7 +2606,7 @@ class GenesisSmoke : Instrumentation() {
             val x=rect.left+rect.width()*.78f
             val y=minOf(rect.top+rect.height()*.83f,trayTop[1]-24f)
             check(y>=rect.top+rect.height()*.63f)
-            val tool=button("Tool")
+            val tool=button("Cycle tool")
             var aimed:DrawnBuildPreview?=null
             TouchSession { uiAutomation.injectInputEvent(it,true) }.use { fingers ->
                 fingers.down(5,x,y)
@@ -2760,7 +2804,7 @@ class GenesisSmoke : Instrumentation() {
                 check(game.hasWindowFocus())
                 check(materials.all { it.isShown && !it.isSelected }) { "Space proof must begin in Mine mode" }
                 fun findTool(view:View):Button? {
-                    if(view is Button && view.contentDescription?.toString()=="Tool" && view.isShown) return view
+                    if(view is Button && view.contentDescription?.toString()=="Cycle tool" && view.isShown) return view
                     if(view is ViewGroup) for(i in 0 until view.childCount) findTool(view.getChildAt(i))?.let { return it }
                     return null
                 }

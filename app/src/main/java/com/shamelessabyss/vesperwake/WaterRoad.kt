@@ -26,7 +26,7 @@ internal class WaterRoad(private val a:IntArray, val session:Long) {
         }
     }
     fun occupies(x:Int,y:Int)=x in spring-5..spring+1 && a[17+x-spring+5]==y
-    private fun prompt():String=when(verb) {
+    fun prompt():String=when(verb) {
         1 -> "Cut wick reed   +6 fiber"
         2 -> "Pry stone edge   /   Bench"
         3 -> "Extract peat amber   /   Lamp"

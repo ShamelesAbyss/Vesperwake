@@ -24,7 +24,7 @@ import kotlin.math.*
 
 data class DrawnBell(val tick:Long,val trial:BellView,val x:Float,val y:Float)
 data class DrawnPrisma(val tick:Long,val x:Double,val y:Double,val moss:Int,val earth:Int,val stone:Int,val lumen:Int,
-    val grounded:Boolean,val terrainBatches:Int,val cacheBytes:Long,val terrainEpoch:Long,val miningProgress:Float,
+    val grounded:Boolean,val terrainSlots:Int,val terrainAndLightBytes:Long,val terrainEpoch:Long,val miningProgress:Float,
     val mineMode:Boolean,val contextual:Boolean)
 
 private data class TrailSurveyView(
@@ -2324,6 +2324,19 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private var roadTarget:RoadTarget?=null
     private var roadDown:RoadTarget?=null
     private var roadPointer=-1
+    private fun currentRoad():RoadTarget? = roadTarget?.takeIf {
+        gameplayAllowed && isShown && hasWindowFocus() && !lumenOverlay.isOpen && atPlayerCamera() &&
+            it.generation==controlsGeneration && it.state.session==nativeWorldSessionId
+    }
+    private val roadAccessibility=RoadAccessibility(this,{ currentRoad()?.state }) { state,side ->
+        val target=currentRoad()
+        target!=null && target.state===state && roadPointer<0 &&
+            roadTap.compareAndSet(null,RoadTap(target,side))
+    }
+    override fun getAccessibilityNodeProvider():android.view.accessibility.AccessibilityNodeProvider? =
+        roadAccessibility
+    override fun dispatchHoverEvent(event:MotionEvent):Boolean =
+        roadAccessibility.explore(event) || super.dispatchHoverEvent(event)
     private fun roadSnapshot():WaterRoad? {
         val rt=nativeWorldRuntime ?: return null
         val sid=nativeWorldSessionId
@@ -4059,7 +4072,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         val rt=pad+bannerH+3*scale
                         val rh=48f*scale
                         road.hud(vkFgBatch,gAtlas,pad,rt,rwid,rh)
-                        if(road.actionable || road.fighting) roadTarget=RoadTarget(road,controlsGeneration,pad,rt,rwid,rh)
+                        roadTarget=RoadTarget(road,controlsGeneration,pad,rt,rwid,rh)
                     }
                 }
                 if(hud.touchesReady) hud.drawLumen(vkFgBatch,gAtlas,mobile)
@@ -4083,6 +4096,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             lastProvenEpoch=vkProofBuf[1]
             lastProvenGeneration=vkProofBuf[2]
             vulkanProvenCurrentEpoch=true
+            val target=currentRoad()
+            if(target==null) roadAccessibility.publish(null)
+            else roadAccessibility.publish(target.state,target.left,target.top,target.w,target.h)
             if(!lastReportedProof) {
                 lastReportedProof=true
                 onVulkanProofChanged(true)
@@ -4091,7 +4107,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 @Suppress("UNCHECKED_CAST")
                 val proof=getTag(R.id.vesper_prisma_proof) as? AtomicReference<DrawnPrisma>
                 proof?.set(DrawnPrisma(p.clockTicks,p.x,p.y,p.moss,p.earth,p.stone,p.lumen,p.grounded,
-                    0,0L,p.rasterEpoch,p.progress,p.guideMode==Tile.AIR,armedCamp!=null || stepLease.isEngaged()))
+                    vkTerrainIds.size,2L*vkTerrainIds.size+vkLightLevels.size,
+                    p.rasterEpoch,p.progress,p.guideMode==Tile.AIR,armedCamp!=null || stepLease.isEngaged()))
                 p.bell?.let { trial ->
                     trial.site?.takeIf { trial.state in BELL_VISIBLE }?.let { site ->
                         val bx=mx+(site.x+.5-cx).toFloat()*u
@@ -4146,6 +4163,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             }
             return
         }
+        roadAccessibility.publish(null)
         if(lastReportedProof) {
             vulkanProvenCurrentEpoch=false
             lastReportedProof=false
@@ -4217,7 +4235,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         when(event.actionMasked) {
             MotionEvent.ACTION_DOWN,MotionEvent.ACTION_POINTER_DOWN -> {
                 if(event.actionMasked==MotionEvent.ACTION_DOWN) { roadDown=null; roadPointer=-1 }
-                val target=roadTarget
+                val target=currentRoad()?.takeIf { it.state.actionable || it.state.fighting }
                 if(roadPointer<0 && target!=null && target.contains(px,py)) {
                     roadDown=target.takeIf { it.state.accepts((px-it.left)/it.w) }
                     roadPointer=id
