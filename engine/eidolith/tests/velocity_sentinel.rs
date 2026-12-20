@@ -107,6 +107,7 @@ fn sentinel_percentiles_deadlines_and_unmeasured_json() {
         telemetry.record(FrameSample {
             total_us: i * 100, // 100..=10_000 us
             cpu_us: i * 80,
+            frame_interval_us: None, // Never infer gameplay FPS from cpu_us!
             gpu_us: None,
             aegis_ns: Some(250),
             arena_high_water_bytes: (i as usize) * 64,
@@ -126,6 +127,8 @@ fn sentinel_percentiles_deadlines_and_unmeasured_json() {
     assert_eq!(s.p99_us, 10_000);
     assert_eq!(s.missed_120hz_deadlines, 17); // 8400..=10000
     assert_eq!(s.missed_budget_5_5ms, 45); // 5600..=10000
+    assert_eq!(s.frame_interval_mean_us, None);
+    assert_eq!(s.sustained_fps, None);
     assert_eq!(s.gpu_mean_us, None);
     assert_eq!(s.aegis_mean_ns, Some(250.0));
     assert_eq!(s.peak_arena_bytes, 6_400);
@@ -135,9 +138,12 @@ fn sentinel_percentiles_deadlines_and_unmeasured_json() {
 
     let json = telemetry.export_json();
     assert!(json.contains("\"workload\":\"host_cpu_benchmark\""));
+    assert!(json.contains("\"sustained_fps\":\"unmeasured\""));
+    assert!(json.contains("\"panel_fps\":\"unmeasured\""));
     assert!(json.contains("\"gpu_mean_us\":\"unmeasured\""));
     assert!(json.contains("\"missed_120hz_deadlines\":17"));
 
     let text = telemetry.export_text();
+    assert!(text.contains("sustained_fps=unmeasured"));
     assert!(text.contains("gpu_mean=unmeasured"));
 }

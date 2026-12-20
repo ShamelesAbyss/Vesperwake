@@ -128,6 +128,7 @@ pub struct EidolithRuntime {
     voice_seq: u32,
     tile_edits_applied: u64,
     audio_events_sent: u64,
+    last_timestamp_us: Option<u64>,
     initialized: bool,
 }
 
@@ -174,6 +175,7 @@ impl EidolithRuntime {
             voice_seq: 1,
             tile_edits_applied: 0,
             audio_events_sent: 0,
+            last_timestamp_us: None,
             initialized: true,
         })
     }
@@ -359,6 +361,11 @@ impl EidolithRuntime {
         );
 
         let cpu_us = start.elapsed().as_micros() as u64;
+        let frame_interval_us = self
+            .last_timestamp_us
+            .and_then(|prev| input.timestamp_us.checked_sub(prev))
+            .filter(|&dt| dt > 0 && dt <= 1_000_000);
+        self.last_timestamp_us = Some(input.timestamp_us);
         let total_us = input.gpu_duration_us.map_or(cpu_us, |g| cpu_us.saturating_add(g));
         let resident_chunks = self.world.resident_chunk_count();
         let arena_hw = self.arena.high_water_bytes();
@@ -367,6 +374,7 @@ impl EidolithRuntime {
         self.sentinel.record(FrameSample {
             total_us,
             cpu_us,
+            frame_interval_us,
             gpu_us: input.gpu_duration_us,
             aegis_ns: Some(aegis_ns),
             arena_high_water_bytes: arena_hw,

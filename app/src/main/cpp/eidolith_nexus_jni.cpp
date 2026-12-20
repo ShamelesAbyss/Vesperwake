@@ -303,29 +303,69 @@ Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeDetachSurface(
 }
 
 extern "C" JNIEXPORT jboolean JNICALL
+Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeUploadTerrainAtlas(
+    JNIEnv* env,
+    jclass /*clazz*/,
+    jlong handle,
+    jint width,
+    jint height,
+    jbyteArray rgba) {
+    auto* host = reinterpret_cast<NexusHost*>(handle);
+    if (!host || !rgba) return JNI_FALSE;
+    const jsize len = env->GetArrayLength(rgba);
+    jbyte* ptr = env->GetByteArrayElements(rgba, nullptr);
+    if (!ptr) return JNI_FALSE;
+    const bool ok = host->vulkan.uploadTerrainAtlas(
+        width, height, reinterpret_cast<const uint8_t*>(ptr), static_cast<int32_t>(len));
+    env->ReleaseByteArrayElements(rgba, ptr, JNI_ABORT);
+    return ok ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeIsAudioActive(
+    JNIEnv* /*env*/,
+    jclass /*clazz*/,
+    jlong handle) {
+    auto* host = reinterpret_cast<NexusHost*>(handle);
+    return (host && host->audio_active) ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
 Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeRenderVulkanFrame(
     JNIEnv* env,
     jclass /*clazz*/,
     jlong handle,
     jint cols,
     jint rows,
-    jbyteArray tiles,
-    jint ambient_light,
-    jint hero_col,
-    jint hero_row,
+    jshortArray terrain_ids,
+    jbyteArray light_levels,
+    jfloat origin_x,
+    jfloat origin_y,
+    jfloat tile_pitch_px,
+    jint view_w,
+    jint view_h,
+    jint sky_top_argb,
+    jint sky_horizon_argb,
     jfloat daylight) {
     auto* host = reinterpret_cast<NexusHost*>(handle);
-    if (!host || !tiles) return JNI_FALSE;
-    const jsize len = env->GetArrayLength(tiles);
-    jbyte* ptr = env->GetByteArrayElements(tiles, nullptr);
-    if (!ptr) return JNI_FALSE;
+    if (!host || !terrain_ids || !light_levels) return JNI_FALSE;
+    const jsize id_len = env->GetArrayLength(terrain_ids);
+    const jsize light_len = env->GetArrayLength(light_levels);
+    jshort* id_ptr = env->GetShortArrayElements(terrain_ids, nullptr);
+    if (!id_ptr) return JNI_FALSE;
+    jbyte* light_ptr = env->GetByteArrayElements(light_levels, nullptr);
+    if (!light_ptr) {
+        env->ReleaseShortArrayElements(terrain_ids, id_ptr, JNI_ABORT);
+        return JNI_FALSE;
+    }
     const bool ok = host->vulkan.renderFrame(
         cols, rows,
-        reinterpret_cast<const uint8_t*>(ptr),
-        static_cast<int32_t>(len),
-        static_cast<uint8_t>(ambient_light < 0 ? 0 : (ambient_light > 255 ? 255 : ambient_light)),
-        hero_col, hero_row, daylight);
-    env->ReleaseByteArrayElements(tiles, ptr, JNI_ABORT);
+        reinterpret_cast<const int16_t*>(id_ptr), static_cast<int32_t>(id_len),
+        reinterpret_cast<const uint8_t*>(light_ptr), static_cast<int32_t>(light_len),
+        origin_x, origin_y, tile_pitch_px, view_w, view_h,
+        sky_top_argb, sky_horizon_argb, daylight);
+    env->ReleaseByteArrayElements(light_levels, light_ptr, JNI_ABORT);
+    env->ReleaseShortArrayElements(terrain_ids, id_ptr, JNI_ABORT);
     return ok ? JNI_TRUE : JNI_FALSE;
 }
 
