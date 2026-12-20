@@ -224,6 +224,20 @@ class MainActivity : Activity(), MenuSaveOwner {
     private var trackedRecipe:BackpackCatalog.Plan?=null
     private val surveyExhibit by lazy(LazyThreadSafetyMode.NONE) { SurveyTableExhibit.read() }
 
+    private fun showAboutDialog() {
+        val label = applicationInfo.loadLabel(packageManager).toString()
+        val msg = "$label\n" +
+            "Version: ${BuildConfig.VERSION_NAME} (${BuildConfig.GIT_SHORT_SHA})\n" +
+            "Flavor: ${BuildConfig.BUILD_FLAVOR_LABEL}\n\n" +
+            "Playable profiles:\n" +
+            "• Classic — Water Road, Three Waterworks & Chime Spire\n" +
+            "• Continental — WorldForge, Ruin Trails & Mineral Progression"
+        AlertDialog.Builder(this)
+            .setTitle("About")
+            .setMessage(msg)
+            .setPositiveButton("Close", null)
+            .show()
+    }
     private fun showPanel(next: Panel,workshopPlan:BackpackCatalog.Plan?=null,
                           suggestSwitchbackQuantity:Boolean=false) {
         if(next==Panel.WORLDS) { worldMenu(); return }
@@ -258,8 +272,9 @@ class MainActivity : Activity(), MenuSaveOwner {
                 if(BuildConfig.ENGINEERING_TOOLS) {
                     sheet.section("Engineering")
                     sheet.row("Field diagnostics",{ showPanel(Panel.INFO) },"Tool management",{ showPanel(Panel.TOOLS) })
+                    sheet.row("About") { showAboutDialog() }
                 } else {
-                    sheet.row("Tools") { showPanel(Panel.TOOLS) }
+                    sheet.row("Tools",{ showPanel(Panel.TOOLS) },"About",{ showAboutDialog() })
                 }
                 builder.setTitle("Expedition paused").setView(sheet).setNegativeButton("Close",null)
             }
