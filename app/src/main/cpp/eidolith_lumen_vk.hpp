@@ -60,6 +60,10 @@ public:
     // Non-blocking UI-thread mailbox submit using exact Field camera transform, PrismaAtlas IDs,
     // and optional painter-ordered background/foreground/UI quad streams (16 floats + 1 uint flag per quad).
     // Returns true ONLY when a fresh VK_SUCCESS present is proven on the current generation & epoch.
+    // When terrain_dirty / lights_dirty is false and cached dims match, callers may pass nullptr
+    // to skip redundant JNI array pins/copies and reuse immutable cached snapshots.
+    bool canSkipTerrainCopy(int32_t cols, int32_t rows) const noexcept;
+    bool canSkipLightCopy(int32_t cols, int32_t rows) const noexcept;
     bool renderFrame(
         int32_t cols,
         int32_t rows,
@@ -80,7 +84,9 @@ public:
         int32_t bg_quad_count = 0,
         const float* fg_quad_floats = nullptr,
         const int32_t* fg_quad_flags = nullptr,
-        int32_t fg_quad_count = 0) noexcept;
+        int32_t fg_quad_count = 0,
+        bool terrain_dirty = true,
+        bool lights_dirty = true) noexcept;
 
     bool isActive() const noexcept;
     bool hasSwapchain() const noexcept;

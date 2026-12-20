@@ -556,6 +556,50 @@ pub unsafe extern "C" fn eidolith_runtime_set_audio_volumes_v2(
     .unwrap_or(-8)
 }
 
+/// Update RESONANCE procedural music layer out-of-band (0=off, 1=lanternfen, 2=steppe, 3=cave, 4=night).
+///
+/// # Safety
+/// `handle` must be null or a live `EidolithRuntime`.
+#[no_mangle]
+pub unsafe extern "C" fn eidolith_runtime_set_music_state_v2(
+    handle: *mut EidolithRuntime,
+    track_id: u8,
+    target_gain_pct: u8,
+) -> i32 {
+    if handle.is_null() {
+        return -1;
+    }
+    catch_unwind(AssertUnwindSafe(|| {
+        let rt = unsafe { &mut *handle };
+        rt.set_music_state(track_id, target_gain_pct);
+        0
+    }))
+    .unwrap_or(-8)
+}
+
+/// Update RESONANCE biome ambience & surface rain layer out-of-band.
+///
+/// # Safety
+/// `handle` must be null or a live `EidolithRuntime`.
+#[no_mangle]
+pub unsafe extern "C" fn eidolith_runtime_set_ambience_state_v2(
+    handle: *mut EidolithRuntime,
+    biome_id: u8,
+    rain_pct: u8,
+    underground: u8,
+    target_gain_pct: u8,
+) -> i32 {
+    if handle.is_null() {
+        return -1;
+    }
+    catch_unwind(AssertUnwindSafe(|| {
+        let rt = unsafe { &mut *handle };
+        rt.set_ambience_state(biome_id, rain_pct, underground != 0, target_gain_pct);
+        0
+    }))
+    .unwrap_or(-8)
+}
+
 /// Queue a real gameplay sound event into RESONANCE (`0`=Footstep, `1`=Jump, `2`=Landing,
 /// `3`=MiningImpact, `4`=CaveAmbience).
 /// Thread affinity: simulation/main thread.

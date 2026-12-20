@@ -94,3 +94,34 @@ fn gate4_mute_saturated_focus_loss_cave_transition_and_counters() {
     mixer.render_from_channel(&ch, &mut pcm);
     assert!(pcm.iter().all(|&s| s == 0.0));
 }
+
+#[test]
+fn gate4_music_and_rain_ambience_mix_focus_silence_and_resume() {
+    let ch: AudioChannel<16> = AudioChannel::new();
+    let mut mixer = AudioMixer::new(48_000.0);
+    ch.set_volumes(100, 80, 70, 80, false);
+    ch.set_music_state(1, 0.8);
+    ch.set_biome_ambience(BiomeId::Lanternfen, 0.5);
+    ch.set_rain_and_depth(80, false);
+
+    let mut pcm = vec![0.0f32; 4096];
+    for _ in 0..8 {
+        mixer.render_from_channel(&ch, &mut pcm);
+    }
+    assert!(pcm.iter().all(|s| s.is_finite() && s.abs() <= 1.0));
+    let peak = pcm.iter().fold(0.0f32, |a, s| a.max(s.abs()));
+    assert!(peak > 0.005, "music + rain ambience must produce audible stereo PCM, got {peak}");
+
+    // Focus loss -> exact 0.0 silence immediately.
+    ch.set_focus(AudioFocusState::Loss);
+    mixer.render_from_channel(&ch, &mut pcm);
+    assert!(pcm.iter().all(|&s| s == 0.0));
+
+    // Regain focus -> audio resumes cleanly.
+    ch.set_focus(AudioFocusState::Gain);
+    for _ in 0..4 {
+        mixer.render_from_channel(&ch, &mut pcm);
+    }
+    let resumed_peak = pcm.iter().fold(0.0f32, |a, s| a.max(s.abs()));
+    assert!(resumed_peak > 0.005, "music + rain ambience must resume after focus regain");
+}

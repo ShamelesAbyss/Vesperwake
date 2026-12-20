@@ -135,6 +135,7 @@ pub struct EidolithRuntime {
     last_edit_event_id: u64,
     world_session_id: u64,
     qa_force_reject_edits: bool,
+    vesper_authoritative: bool,
     vesper: VesperWorld,
     audio_events_sent: u64,
     /// Optional GPU pass duration fed back from the previous completed fence slot.
@@ -190,6 +191,7 @@ impl EidolithRuntime {
             last_edit_event_id: 0,
             world_session_id: 1,
             qa_force_reject_edits: false,
+            vesper_authoritative: false,
             vesper: VesperWorld::begin(config.seed as i64, 1),
             audio_events_sent: 0,
             last_gpu_us: None,
@@ -227,6 +229,23 @@ impl EidolithRuntime {
 
     pub fn set_audio_volumes(&self, master: u8, music: u8, ambience: u8, sfx: u8, muted: bool) {
         self.audio_channel.set_volumes(master, music, ambience, sfx, muted);
+    }
+
+    pub fn set_music_state(&self, track_id: u8, target_gain_pct: u8) {
+        self.audio_channel
+            .set_music_state(track_id, (target_gain_pct.min(100) as f32) / 100.0);
+    }
+
+    pub fn set_ambience_state(&self, biome_id: u8, rain_pct: u8, underground: bool, target_gain_pct: u8) {
+        let biome = match biome_id {
+            1 => BiomeId::Lanternfen,
+            2 => BiomeId::Cavern,
+            3 => BiomeId::Underworld,
+            _ => BiomeId::Surface,
+        };
+        self.audio_channel
+            .set_biome_ambience(biome, (target_gain_pct.min(100) as f32) / 100.0);
+        self.audio_channel.set_rain_and_depth(rain_pct, underground);
     }
 
     pub fn audio_event_counters(&self) -> (u64, u64, u64) {
@@ -300,6 +319,7 @@ impl EidolithRuntime {
         let next_sid = self.world_session_id.saturating_add(1).max(1);
         self.world_session_id = next_sid;
         self.last_edit_event_id = 0;
+        self.vesper_authoritative = true;
         self.vesper = VesperWorld::begin(seed, next_sid);
         self.vesper.qa_force_reject_edits = self.qa_force_reject_edits;
         self.audio_channel
@@ -314,6 +334,7 @@ impl EidolithRuntime {
         decoded.qa_force_reject_edits = self.qa_force_reject_edits;
         self.world_session_id = next_sid;
         self.last_edit_event_id = 0;
+        self.vesper_authoritative = true;
         self.vesper = decoded;
         self.audio_channel
             .set_listener(self.vesper.x as f32, self.vesper.y as f32, 24.0);
@@ -654,31 +675,41 @@ impl EidolithRuntime {
         let pacing = self.governor.step(input.timestamp_us, prev_cpu_est);
 
         // 2. KINETIC fixed-step simulation + STRATA chunk streaming.
-        let dt = (pacing.sim_step_us as f64 / 1_000_000.0) as f32;
-        for _ in 0..pacing.sim_ticks {
-            let query = StrataSolidQuery { world: &self.world };
-            let _ev = step_body(&mut self.player, input.move_intent, &self.physics, dt, &query);
+        // Single-authority guarantee: when VesperWorld owns the live player, step_frame
+        // never runs a second KINETIC player tick behind vesper_step_tick.
+        if !self.vesper_authoritative {
+            let dt = (pacing.sim_step_us as f64 / 1_000_000.0) as f32;
+            for _ in 0..pacing.sim_ticks {
+                let query = StrataSolidQuery { world: &self.world };
+                let _ev = step_body(&mut self.player, input.move_intent, &self.physics, dt, &query);
+            }
         }
         let cx = self.player.anchor.x.div_euclid(32);
         let cy = self.player.anchor.y.div_euclid(32);
         self.world.ensure_chunk_loaded(cx, cy);
-        let stratum = self.world.classify_stratum(self.player.anchor.y);
-        let biome = match stratum {
-            VerticalStratum::AstralFrontier
-            | VerticalStratum::EmpyreanReach
-            | VerticalStratum::Surface => BiomeId::Surface,
-            VerticalStratum::Rootlands => BiomeId::Lanternfen,
-            VerticalStratum::HollowDeeps
-            | VerticalStratum::BuriedAges
-            | VerticalStratum::AbyssalCrust => BiomeId::Cavern,
-            VerticalStratum::Infernum => BiomeId::Underworld,
-        };
-        self.audio_channel.set_biome_ambience(biome, 0.4);
-        self.audio_channel.set_listener(
-            self.player.anchor.x as f32 + self.player.local_x,
-            self.player.anchor.y as f32 + self.player.local_y,
-            24.0,
-        );
+        let stratum = self.world.classify_stratum(if self.vesper_authoritative {
+            self.vesper.y as i64
+        } else {
+            self.player.anchor.y
+        });
+        if !self.vesper_authoritative {
+            let biome = match stratum {
+                VerticalStratum::AstralFrontier
+                | VerticalStratum::EmpyreanReach
+                | VerticalStratum::Surface => BiomeId::Surface,
+                VerticalStratum::Rootlands => BiomeId::Lanternfen,
+                VerticalStratum::HollowDeeps
+                | VerticalStratum::BuriedAges
+                | VerticalStratum::AbyssalCrust => BiomeId::Cavern,
+                VerticalStratum::Infernum => BiomeId::Underworld,
+            };
+            self.audio_channel.set_biome_ambience(biome, 0.4);
+            self.audio_channel.set_listener(
+                self.player.anchor.x as f32 + self.player.local_x,
+                self.player.anchor.y as f32 + self.player.local_y,
+                24.0,
+            );
+        }
 
         // 3. AEGIS bounded runtime integrity tick.
         let aegis_ns = self.aegis.tick_async_budget(

@@ -149,6 +149,16 @@ int32_t eidolith_runtime_set_audio_volumes_v2(
     uint8_t ambience,
     uint8_t sfx,
     uint8_t muted);
+int32_t eidolith_runtime_set_music_state_v2(
+    EidolithRuntime* handle,
+    uint8_t track_id,
+    uint8_t target_gain_pct);
+int32_t eidolith_runtime_set_ambience_state_v2(
+    EidolithRuntime* handle,
+    uint8_t biome_id,
+    uint8_t rain_pct,
+    uint8_t underground,
+    uint8_t target_gain_pct);
 int32_t eidolith_runtime_set_gpu_duration_us_v2(
     EidolithRuntime* handle,
     uint8_t has_sample,
@@ -230,6 +240,12 @@ struct NexusHost {
     std::atomic<uint8_t> lifecycle_state{0};
     std::atomic<int64_t> last_jni_copy_us{0};
     std::atomic<uint64_t> jni_bytes_copied{0};
+    std::atomic<uint64_t> jni_terrain_bytes{0};
+    std::atomic<uint64_t> jni_light_bytes{0};
+    std::atomic<uint64_t> jni_bg_quad_bytes{0};
+    std::atomic<uint64_t> jni_fg_quad_bytes{0};
+    std::atomic<uint64_t> jni_terrain_skips{0};
+    std::atomic<uint64_t> jni_light_skips{0};
 };
 
 // Real-time AAudio callback: zero alloc, zero JNI, zero lock.
@@ -546,16 +562,22 @@ Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeRenderVulkanFrame
     jint bg_count,
     jfloatArray fg_floats,
     jintArray fg_flags,
-    jint fg_count) {
+    jint fg_count,
+    jboolean terrain_dirty,
+    jboolean lights_dirty) {
     auto* host = reinterpret_cast<NexusHost*>(handle);
-    if (!host || !terrain_ids || !light_levels) return JNI_FALSE;
-    const jsize id_len = env->GetArrayLength(terrain_ids);
-    const jsize light_len = env->GetArrayLength(light_levels);
-    jshort* id_ptr = env->GetShortArrayElements(terrain_ids, nullptr);
-    if (!id_ptr) return JNI_FALSE;
-    jbyte* light_ptr = env->GetByteArrayElements(light_levels, nullptr);
-    if (!light_ptr) {
-        env->ReleaseShortArrayElements(terrain_ids, id_ptr, JNI_ABORT);
+    if (!host) return JNI_FALSE;
+    const bool need_terrain = (terrain_dirty == JNI_TRUE) || !host->vulkan.canSkipTerrainCopy(cols, rows);
+    const bool need_lights = (lights_dirty == JNI_TRUE) || !host->vulkan.canSkipLightCopy(cols, rows);
+    if ((need_terrain && !terrain_ids) || (need_lights && !light_levels)) return JNI_FALSE;
+
+    const jsize id_len = (need_terrain && terrain_ids) ? env->GetArrayLength(terrain_ids) : 0;
+    const jsize light_len = (need_lights && light_levels) ? env->GetArrayLength(light_levels) : 0;
+    jshort* id_ptr = (need_terrain && terrain_ids) ? env->GetShortArrayElements(terrain_ids, nullptr) : nullptr;
+    if (need_terrain && !id_ptr) return JNI_FALSE;
+    jbyte* light_ptr = (need_lights && light_levels) ? env->GetByteArrayElements(light_levels, nullptr) : nullptr;
+    if (need_lights && !light_ptr) {
+        if (id_ptr) env->ReleaseShortArrayElements(terrain_ids, id_ptr, JNI_ABORT);
         return JNI_FALSE;
     }
     jfloat* bg_fp = (bg_floats && bg_count > 0) ? env->GetFloatArrayElements(bg_floats, nullptr) : nullptr;
@@ -573,23 +595,30 @@ Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeRenderVulkanFrame
         origin_x, origin_y, tile_pitch_px, view_w, view_h,
         sky_top_argb, sky_horizon_argb, daylight,
         reinterpret_cast<const float*>(bg_fp), reinterpret_cast<const int32_t*>(bg_ip), safe_bg,
-        reinterpret_cast<const float*>(fg_fp), reinterpret_cast<const int32_t*>(fg_ip), safe_fg);
+        reinterpret_cast<const float*>(fg_fp), reinterpret_cast<const int32_t*>(fg_ip), safe_fg,
+        need_terrain, need_lights);
     const int64_t copy_us = static_cast<int64_t>(
         std::chrono::duration_cast<std::chrono::microseconds>(
             std::chrono::steady_clock::now() - t0).count());
+    const uint64_t t_bytes = static_cast<uint64_t>(id_len) * sizeof(int16_t);
+    const uint64_t l_bytes = static_cast<uint64_t>(light_len);
+    const uint64_t bg_bytes = static_cast<uint64_t>(safe_bg) * (16u * sizeof(float) + sizeof(int32_t));
+    const uint64_t fg_bytes = static_cast<uint64_t>(safe_fg) * (16u * sizeof(float) + sizeof(int32_t));
     host->last_jni_copy_us.store(copy_us, std::memory_order_relaxed);
-    host->jni_bytes_copied.fetch_add(
-        static_cast<uint64_t>(id_len) * sizeof(int16_t) +
-        static_cast<uint64_t>(light_len) +
-        static_cast<uint64_t>(safe_bg + safe_fg) * (16u * sizeof(float) + sizeof(int32_t)),
-        std::memory_order_relaxed);
+    host->jni_bytes_copied.fetch_add(t_bytes + l_bytes + bg_bytes + fg_bytes, std::memory_order_relaxed);
+    if (need_terrain) host->jni_terrain_bytes.fetch_add(t_bytes, std::memory_order_relaxed);
+    else host->jni_terrain_skips.fetch_add(1, std::memory_order_relaxed);
+    if (need_lights) host->jni_light_bytes.fetch_add(l_bytes, std::memory_order_relaxed);
+    else host->jni_light_skips.fetch_add(1, std::memory_order_relaxed);
+    host->jni_bg_quad_bytes.fetch_add(bg_bytes, std::memory_order_relaxed);
+    host->jni_fg_quad_bytes.fetch_add(fg_bytes, std::memory_order_relaxed);
 
     if (fg_ip) env->ReleaseIntArrayElements(fg_flags, fg_ip, JNI_ABORT);
     if (fg_fp) env->ReleaseFloatArrayElements(fg_floats, fg_fp, JNI_ABORT);
     if (bg_ip) env->ReleaseIntArrayElements(bg_flags, bg_ip, JNI_ABORT);
     if (bg_fp) env->ReleaseFloatArrayElements(bg_floats, bg_fp, JNI_ABORT);
-    env->ReleaseByteArrayElements(light_levels, light_ptr, JNI_ABORT);
-    env->ReleaseShortArrayElements(terrain_ids, id_ptr, JNI_ABORT);
+    if (light_ptr) env->ReleaseByteArrayElements(light_levels, light_ptr, JNI_ABORT);
+    if (id_ptr) env->ReleaseShortArrayElements(terrain_ids, id_ptr, JNI_ABORT);
     return ok ? JNI_TRUE : JNI_FALSE;
 }
 
@@ -764,6 +793,42 @@ Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeSetAudioVolumes(
         static_cast<uint8_t>(ambience < 0 ? 0 : (ambience > 100 ? 100 : ambience)),
         static_cast<uint8_t>(sfx < 0 ? 0 : (sfx > 100 ? 100 : sfx)),
         muted ? 1 : 0);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeSetMusicState(
+    JNIEnv* /*env*/,
+    jclass /*clazz*/,
+    jlong handle,
+    jint track_id,
+    jint target_gain_pct) {
+    auto* host = reinterpret_cast<NexusHost*>(handle);
+    if (!host || !host->runtime) return;
+    std::lock_guard<std::mutex> lock(host->runtime_mu);
+    eidolith_runtime_set_music_state_v2(
+        host->runtime,
+        static_cast<uint8_t>(track_id < 0 ? 0 : (track_id > 4 ? 4 : track_id)),
+        static_cast<uint8_t>(target_gain_pct < 0 ? 0 : (target_gain_pct > 100 ? 100 : target_gain_pct)));
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeSetAmbienceState(
+    JNIEnv* /*env*/,
+    jclass /*clazz*/,
+    jlong handle,
+    jint biome_id,
+    jint rain_pct,
+    jboolean underground,
+    jint target_gain_pct) {
+    auto* host = reinterpret_cast<NexusHost*>(handle);
+    if (!host || !host->runtime) return;
+    std::lock_guard<std::mutex> lock(host->runtime_mu);
+    eidolith_runtime_set_ambience_state_v2(
+        host->runtime,
+        static_cast<uint8_t>(biome_id < 0 ? 0 : (biome_id > 3 ? 3 : biome_id)),
+        static_cast<uint8_t>(rain_pct < 0 ? 0 : (rain_pct > 100 ? 100 : rain_pct)),
+        underground ? 1 : 0,
+        static_cast<uint8_t>(target_gain_pct < 0 ? 0 : (target_gain_pct > 100 ? 100 : target_gain_pct)));
 }
 
 extern "C" JNIEXPORT void JNICALL
@@ -1021,21 +1086,36 @@ Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeGetBackendInfoJso
     const uint64_t cbs = host->audio_ctx.callbacks.load(std::memory_order_relaxed);
     const int64_t copy_us = host->last_jni_copy_us.load(std::memory_order_relaxed);
     const uint64_t copy_bytes = host->jni_bytes_copied.load(std::memory_order_relaxed);
-    char tail[256];
+    const uint64_t t_bytes = host->jni_terrain_bytes.load(std::memory_order_relaxed);
+    const uint64_t l_bytes = host->jni_light_bytes.load(std::memory_order_relaxed);
+    const uint64_t bg_bytes = host->jni_bg_quad_bytes.load(std::memory_order_relaxed);
+    const uint64_t fg_bytes = host->jni_fg_quad_bytes.load(std::memory_order_relaxed);
+    const uint64_t t_skips = host->jni_terrain_skips.load(std::memory_order_relaxed);
+    const uint64_t l_skips = host->jni_light_skips.load(std::memory_order_relaxed);
+    char tail[512];
     std::snprintf(
         tail, sizeof(tail),
         ",\"aaudio_active\":%s,\"aaudio_callbacks\":%llu,\"aaudio_xruns\":%d,"
         "\"native_tile_edits\":%llu,\"native_sound_events\":%llu,"
-        "\"last_jni_copy_us\":%lld,\"jni_bytes_copied\":%llu}",
+        "\"last_jni_copy_us\":%lld,\"jni_bytes_copied\":%llu,"
+        "\"jni_terrain_bytes\":%llu,\"jni_light_bytes\":%llu,"
+        "\"jni_bg_quad_bytes\":%llu,\"jni_fg_quad_bytes\":%llu,"
+        "\"jni_terrain_skips\":%llu,\"jni_light_skips\":%llu}",
         host->audio_active ? "true" : "false",
         static_cast<unsigned long long>(cbs),
         xruns,
         static_cast<unsigned long long>(host->tile_edits),
         static_cast<unsigned long long>(host->sound_events),
         static_cast<long long>(copy_us),
-        static_cast<unsigned long long>(copy_bytes));
+        static_cast<unsigned long long>(copy_bytes),
+        static_cast<unsigned long long>(t_bytes),
+        static_cast<unsigned long long>(l_bytes),
+        static_cast<unsigned long long>(bg_bytes),
+        static_cast<unsigned long long>(fg_bytes),
+        static_cast<unsigned long long>(t_skips),
+        static_cast<unsigned long long>(l_skips));
     std::string out;
-    out.reserve(vk.size() + 300);
+    out.reserve(vk.size() + 560);
     out.append("{\"lumen\":");
     out.append(vk);
     out.append(tail);
