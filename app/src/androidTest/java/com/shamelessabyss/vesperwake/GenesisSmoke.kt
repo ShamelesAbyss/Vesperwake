@@ -3295,6 +3295,58 @@ class GenesisSmoke : Instrumentation() {
         val owner=targetContext.applicationContext as Application
         owner.registerActivityLifecycleCallbacks(observer)
         try {
+            if(scenario=="riverSlots") {
+                val storage=targetContext.getSharedPreferences("vesper_worlds_v1", Context.MODE_PRIVATE)
+                val slots=com.shamelessabyss.vesperwake.core.WorldSlot.entries
+                fun current()=storage.getString("active",null)
+                fun saved(n:Int)=File(targetContext.filesDir,slots[n].basename).readBytes()
+                check(current()=="ONE")
+                val a=saved(1)
+                val b=saved(2)
+                val c=saved(3)
+                check(a.take(4)==b.take(4) && a.take(4)=="VPC1".toByteArray().toList())
+                check(a.slice(8..23)!=b.slice(8..23) && a.slice(24..32)==b.slice(24..32))
+                check(c.take(4)=="VSPR".toByteArray().toList() && c.slice(8..15)==a.slice(24..31))
+                launch()
+                var origin=1
+                for((ix,n) in listOf(2,3,1,2,1).withIndex()) {
+                    val before=checkNotNull(resumed)
+                    val untouched=(1..3).filter{it!=origin && it!=n}.associateWith(::saved)
+                    waitForVulkanInputWitness()
+                    val screen=descriptiveView("Vesperwake world")
+                    val rect=Rect()
+                    runOnMainSync { check(screen.getGlobalVisibleRect(rect)) }
+                    pointTap(PointF(rect.right-28f,rect.top+28f))
+                    target("Resume expedition")
+                    dialogAction("Worlds")
+                    val here=target("World "+origin+" ·")
+                    check(here.text.contains("active"))
+                    val item=target("World "+n+" ·")
+                    val title=item.text.toString()
+                    check(title.contains("40101") && title.contains("Continental")== (n!=3))
+                    val box=Rect()
+                    item.getBoundsInScreen(box)
+                    capture("switch-$ix-list.png")
+                    pointTap(PointF(box.exactCenterX(),box.exactCenterY()))
+                    val end=SystemClock.uptimeMillis()+20000
+                    while(SystemClock.uptimeMillis()<end && (resumed==null || resumed===before || current()!=slots[n].name)) SystemClock.sleep(50)
+                    check(resumed!=null && resumed!==before && current()==slots[n].name)
+                    waitForVulkanInputWitness()
+                    SystemClock.sleep(1000)
+                    for((slot,bytes) in untouched)check(bytes.contentEquals(saved(slot)))
+                    capture("switch-$ix-to-$n.png")
+                    var reported=""
+                    runOnMainSync { reported=(checkNotNull(resumed) as MainActivity).buildEidolithDiagnosticsJson() }
+                    File(targetContext.filesDir,"switch-$ix-to-$n.json").writeText(reported)
+                    val doc=org.json.JSONObject(reported)
+                    check(doc.getBoolean("scene_atlas_uploaded"))
+                    check(doc.getJSONObject("renderer_backend").getJSONObject("lumen").getBoolean("proven_direct_vulkan"))
+                    checkpoint("river: $origin -> $n, $title, Vulkan ready")
+                    origin=n
+                }
+                result.putString("stream","\nRIVER_SWITCH_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
             if(scenario=="waterJourney") {
                 launch()
                 waitForVulkanInputWitness()
