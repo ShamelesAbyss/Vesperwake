@@ -1260,11 +1260,24 @@ class MainActivity : Activity() {
         uploadPrismaSurveyorAtlasToVulkan()
         lumenUiAtlas = uploadLumenUiAtlasToVulkan()
         fenUploaded = runCatching {
-            val bytes=ByteArray(512*512*4)
-            assets.open("prisma/lanternfen.rgba.gz").use { stream ->
-                java.io.DataInputStream(java.util.zip.GZIPInputStream(stream)).use {
-                    it.readFully(bytes)
-                    check(it.read()==-1)
+            val bytes = ByteArray(512 * 512 * 4)
+            // AAPT2 strips .gz and decompresses lanternfen.rgba.gz into prisma/lanternfen.rgba in APKs;
+            // fall back to reading the gzip stream if a packaging config keeps the .gz entry intact.
+            val rawOpened = runCatching {
+                assets.open("prisma/lanternfen.rgba").use { stream ->
+                    java.io.DataInputStream(stream).use {
+                        it.readFully(bytes)
+                        check(it.read() == -1)
+                    }
+                }
+                true
+            }.getOrDefault(false)
+            if (!rawOpened) {
+                assets.open("prisma/lanternfen.rgba.gz").use { stream ->
+                    java.io.DataInputStream(java.util.zip.GZIPInputStream(stream)).use {
+                        it.readFully(bytes)
+                        check(it.read() == -1)
+                    }
                 }
             }
             eidolithRuntime.uploadSceneAtlas(bytes)
@@ -1733,6 +1746,7 @@ class MainActivity : Activity() {
             put("posture", currentPostureLabel)
             put("fold_transitions_verified", foldTransitionsCount)
             put("audio_owner", if (eidolithRuntime.isAudioActive) "RESONANCE_AAUDIO" else "GLASSSOUND_FALLBACK")
+            put("scene_atlas_uploaded", fenUploaded)
             put("renderer_backend", backendRaw)
             put("kotlin_timing", field.kotlinTimingSummary())
             put("sentinel", sentinelRaw)
