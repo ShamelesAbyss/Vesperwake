@@ -329,3 +329,140 @@ fn both_blights_reach_the_sundering() {
         assert_eq!(w.wild_frame()[23], 7);
     }
 }
+
+// Unlike the long Ascension journey, these routes must leave enough ground
+// to climb out on either bank. Never issue a mining command against a void.
+fn shallow_quarry(w: &mut VesperWorld) {
+    let p = w.roots_frame(4);
+    let (x, y) = (p[21], p[16]);
+    walk(w, x);
+    for r in y..=y + 5 {
+        if w.tile(x, r) != 0 {
+            mine(w, x, r);
+            land(w);
+        }
+    }
+    for xx in [x - 1, x + 1] {
+        if w.tile(xx, y + 5) != 0 {
+            mine(w, xx, y + 5);
+        }
+    }
+    assert!(w.craft_mineral_tool(RECIPE_FLINT_KNIFE));
+    if w.inventory[3] < 4 {
+        assert!(w.craft(RECIPE_PRESS_STONE, 4 - w.inventory[3]));
+    }
+    wild(w, 81);
+    wild(w, 83);
+    walk(w, p[15]);
+}
+fn bell_route(seed: i64, col: i32) {
+    let mut w = new_world(seed);
+    let r = w.roots_frame(4);
+    println!(
+        "start seed={seed} profile={} works={} flint={}",
+        w.terrain_version(),
+        r[15],
+        r[21]
+    );
+    shallow_quarry(&mut w);
+    claim(&mut w, 1);
+    let mut q = w;
+    walk(&mut q, col);
+    dig(&mut q, 2);
+    if seed == 5951179 {
+        wild(&mut q, 85);
+        for _ in 0..5000 {
+            q.step_tick(0., false);
+            if q.wild_frame()[14] == 5 {
+                break;
+            }
+        }
+        assert_eq!(q.wild_frame()[14], 5);
+        wild(&mut q, 91);
+        wait(&mut q, 90);
+        q = VesperWorld::decode_save(&q.encode_save(), SID).unwrap();
+        assert_eq!(q.wild_frame()[23], 1);
+        println!("LOSS_RECOVER seed={seed} col={col} y={}", q.y);
+    }
+    claim(&mut q, 2);
+    if q.inventory[3] < 2 {
+        assert!(q.craft(RECIPE_PRESS_STONE, 2 - q.inventory[3]));
+    }
+    let prior = q.wild_frame()[23];
+    claim(&mut q, 2);
+    assert_eq!(prior, q.wild_frame()[23]);
+    let old = q.y;
+    wild(&mut q, 92);
+    wait(&mut q, 100);
+    assert!(old - q.y > 25.);
+    println!(
+        "BELL_OK seed={seed} col={col} from={old} to={} victories={} bytes={}",
+        q.y,
+        q.wild_frame()[23],
+        q.encode_save().len()
+    );
+    if seed == 8 {
+        for _ in 0..2 {
+            wait(&mut q, 40);
+            wild(&mut q, 92);
+            wait(&mut q, 100);
+        }
+        walk(&mut q, 48);
+        fly(&mut q, 4);
+        claim(&mut q, 4);
+        let saved = q.encode_save();
+        let reopened = VesperWorld::decode_save(&saved, SID).unwrap();
+        assert_eq!(saved, reopened.encode_save());
+        assert!(reopened.wild.history.as_ref().unwrap().has(Boss::StormKite));
+        assert_eq!(reopened.wild_frame()[12], 11);
+        println!(
+            "SCRIBE_OK seed={seed} col=48 y={} history={} bytes={}",
+            reopened.y,
+            reopened.wild_frame()[12],
+            saved.len()
+        );
+    }
+}
+#[test]
+fn ten_surveyed_bell_shafts_and_the_storm_quill() {
+    for (seed, col) in [
+        (40101, -12),
+        (40202, 11),
+        (40303, 12),
+        (8, 21),
+        (5951179, -11),
+        (-197, 13),
+        (-982708021, -9),
+        (-4529183, -11),
+        (917233648, -18),
+        (-120476981, -11),
+    ] {
+        bell_route(seed, col);
+    }
+}
+
+#[test]
+fn echo_slate_never_offers_an_empty_cut() {
+    let mut w = new_world(-120476981);
+    gear(&mut w, 81);
+    claim(&mut w, 1);
+    for _ in 0..80 {
+        let p = w.wild_frame();
+        if p[11] == 2 || p[21] > 90 {
+            break;
+        }
+        if p[26] == 84 {
+            let n = w.edit_count();
+            wild(&mut w, 84);
+            assert!(w.edit_count() > n);
+        } else if p[8] == 80 {
+            wild(&mut w, 80);
+        } else {
+            let x = w.x.floor() as i32;
+            let y = (w.y + 0.72).round() as i32;
+            mine(&mut w, x, y);
+        }
+        land(&mut w);
+    }
+    assert!(w.wild_frame()[21] >= 68);
+}

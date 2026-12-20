@@ -245,7 +245,13 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
             p[16]>=100->"Field dressing   /   +1 life on your next call"
             p[26] in 100..119->"A cutting protects you for 30 seconds"
             roots?.tabCount==6 && p[22]!=0 && p[12] and 1==0->"Follow River to the aqueduct bank"
-            roots?.tabCount==6 && p[22]!=0 && p[12] and 2==0->"Cut down to the Hollow Deeps and widen an alcove"
+            p[26]==84->"Cut alcove   /   Wake the slate between the chimes"
+            roots?.tabCount==6 && p[22]!=0 && p[12] and 2==0->when {
+                p[8]==95->"Center your stance before cutting deeper"
+                p[21]>45 && p[8]==80->"Seek twin chimes   /   Try another shaft if needed"
+                p[21]>12 && p[8]==0->"Mine a seam or lift out to try another shaft"
+                else->"Cut down to the Hollow Deeps and widen an alcove"
+            }
             roots?.tabCount==6 && p[9]==92->when {
                 p[12] and 4==0->"Pearl Widow   /   seek the western sea"
                 p[12] and 192==0->"Seek a fracture on unlit natural ground"
@@ -498,6 +504,29 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
             }
         }
         if(!duel){
+            // Two slate wind chimes mark an actual cut or a finished vault.
+            // At most 26 decorative quads, anchored to the cell, never the camera.
+            if(p[26]==84 || p[11]==2){
+                val open=p[11]==2
+                val x=mx+(floor(px)+.5-cx).toFloat()*u
+                val floorY=my+(round(py+.72)-cy).toFloat()*u
+                val rim=if(open)0xffffdf91.toInt() else 0xff94eee2.toInt()
+                val top=floorY-u*2.1f
+                for(sign in -1..1 step 2){
+                    val at=x+sign*u*(if(open)1.35f else .82f)
+                    b.fen(FenArt.HALO,0,at-u,top-.45f*u,2*u,2.6f*u,if(open)0x75ffd096 else 0x663adacb)
+                    b.rect(at-.31f*u,top,at+.31f*u,top+.13f*u,0xff613856.toInt())
+                    b.rect(at-.28f*u,top,at+.28f*u,top+.05f*u,rim)
+                    for(i in 0..2){
+                        val tone=sin(t*5+i+sign*.6f)
+                        val stem=at+u*((i-1)*.19f+.03f*tone)
+                        val end=top+u*(.54f+i*.17f+.09f*tone)
+                        b.rect(stem-.02f*u,top+.12f*u,stem+.02f*u,end,0xff97627a.toInt())
+                        b.rect(stem-.065f*u,end,stem+.065f*u,end+.22f*u,rim)
+                        b.rect(stem-.04f*u,end+.02f*u,stem+.02f*u,end+.12f*u,0xfffff3d7.toInt())
+                    }
+                }
+            }
             if(p[22]!=0){
                 val stage=if(p[22] and 2!=0)2 else if(p[12] and 2!=0)1 else 0
                 val swing=sin(t*4)*.09f

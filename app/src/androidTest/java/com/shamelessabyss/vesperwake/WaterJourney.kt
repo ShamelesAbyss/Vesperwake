@@ -423,7 +423,13 @@ internal class WaterJourney(
             shot("sky")
             return
         }
-        check(frame().stone+frame().earth+frame().moss+frame().lumen==0)
+        if(stage=="echo"){
+            // Leave the player's own receiver intact. The equipped bow, light,
+            // journal and mill all belong to this same earned campaign.
+            prompt("Chime lift")
+            shot("camp")
+            if(frame().y>8.5)tap(prompt("Chime lift"))
+        } else check(frame().stone+frame().earth+frame().moss+frame().lumen==0)
         shot("start")
         walk(column)
         shot("threshold")
@@ -803,6 +809,7 @@ internal class WaterJourney(
             "bore" to { homestead("bore") },
             "bed" to { homestead("bed") },
             "relight" to { homestead("relight") },
+            "echo" to { depthRun(false) },
             "depth" to { depthRun(false) },
             "tongue" to { depthRun(true) },
             "cut" to { walk(0); shot("reed"); use("Cut wick") },
@@ -876,7 +883,7 @@ internal class WaterJourney(
         }
         try {
             until(10000,"first rendered player") { pose.get()!=null }
-            val continental=from in listOf("quarry","regent","wheel","grove","shaft","brace","recover","returnhome","relight","bore","bed","depth","tongue","trail","return")
+            val continental=from in listOf("quarry","regent","wheel","grove","shaft","brace","recover","returnhome","relight","bore","bed","echo","depth","tongue","trail","return")
             val actual=frame()
             val expected=args.getString("seed")?.toLong()
             if(continental){

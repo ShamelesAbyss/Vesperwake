@@ -206,6 +206,14 @@ impl VesperWorld {
                         | CanonicalMaterial::IronOre
                 ))
     }
+    // Keep the slate and its command on the same edit rules. A Hollow
+    // Deeps wall of protected ore can look solid yet have no legal chip.
+    fn can_chip(&self, x: i32, y: i32) -> bool {
+        self.wild_cuttable(x, y)
+            && self.reachable(x, y)
+            && self.inventory[self.tile(x, y) as usize] < MAX_EDITS as i32
+            && (self.edits.len() < MAX_EDITS || self.edits.contains_key(&(x, y)))
+    }
     pub(crate) fn publish_hunt(&self, p: &mut [i32; 28]) {
         if self.roots.hearth.hp <= 0 {
             return;
@@ -268,7 +276,7 @@ impl VesperWorld {
         p[20] = self.resonance(x, y);
         let centered = (self.x - (x as f64 + 0.5)).abs() < 0.23;
         let grounded = self.is_grounded();
-        let mineable = grounded && self.wild_cuttable(x, y);
+        let mineable = grounded && self.can_chip(x, y);
         if grounded && centered && mineable {
             p[8] = 80
         }
@@ -287,7 +295,13 @@ impl VesperWorld {
                 if self.ready_offering(b).is_some() {
                     p[26] = 85
                 }
-            } else if grounded && hab == Some(Habitat::HollowDeeps) && !self.vault(x, y) {
+            } else if grounded
+                && hab == Some(Habitat::HollowDeeps)
+                && !self.vault(x, y)
+                && [-1, 1]
+                    .into_iter()
+                    .any(|i| (1..=2).any(|d| self.can_chip(x + i, y - d)))
+            {
                 p[26] = 84
             } else if h.age() == Age::Ascension
                 && self.wild.tools & 2 == 0
@@ -312,7 +326,7 @@ impl VesperWorld {
         }
         if grounded && (p[26] == 0 || p[26] == 94) {
             if let Some((v, tx, ty)) = self.sample_ledge(x, y) {
-                if self.wild_cuttable(tx, ty) {
+                if self.can_chip(tx, ty) {
                     p[17] = tx;
                     p[18] = ty;
                     p[26] = v
@@ -338,11 +352,7 @@ impl VesperWorld {
     }
     fn chip(&mut self, x: i32, y: i32) -> bool {
         let t = self.tile(x, y) as usize;
-        if !self.wild_cuttable(x, y)
-            || !self.reachable(x, y)
-            || self.inventory[t] >= MAX_EDITS as i32
-            || !self.change_tile(x, y, 0)
-        {
+        if !self.can_chip(x, y) || !self.change_tile(x, y, 0) {
             return false;
         }
         self.inventory[t] += 1;
