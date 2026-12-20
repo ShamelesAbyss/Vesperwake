@@ -1266,3 +1266,22 @@ mod tests {
     }
 }
 
+
+/// Read (verb zero) or transact against the displayed session and journal revision.
+/// # Safety
+/// The caller exclusively owns a live handle and 28 writable, non-overlapping i32s.
+#[no_mangle]
+pub unsafe extern "C" fn eidolith_water_road_v1(
+    handle: *mut EidolithRuntime, sid: u64, revision: u32, verb: i32, rune: i32,
+    out: *mut i32, count: usize,
+) -> i32 {
+    if handle.is_null() || out.is_null() || count != 28 { return -1; }
+    catch_unwind(AssertUnwindSafe(|| {
+        let rt = unsafe { &mut *handle };
+        if sid == 0 || rt.vesper().world_session_id != sid { return -1; }
+        let accepted = verb != 0 && rt.road_use(sid, revision, verb, rune);
+        let frame = rt.vesper().road_frame();
+        unsafe { std::ptr::copy_nonoverlapping(frame.as_ptr(), out, frame.len()) };
+        i32::from(accepted)
+    })).unwrap_or(-8)
+}

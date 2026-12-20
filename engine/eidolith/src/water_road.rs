@@ -57,6 +57,8 @@ pub enum Verb {
     MoveCloser = 30,
     Wait = 31,
     Repair = 32,
+    Spin = 33,
+    LumenFull = 34,
 }
 
 #[derive(Clone, Debug)]
@@ -156,6 +158,7 @@ impl Road {
             flags,
             fiber,
             cut,
+            vigor: if flags & DOWN != 0 { 0 } else { 36 },
             ..Self::default()
         })
     }
@@ -272,7 +275,7 @@ impl VesperWorld {
                 }
             }
             Step::Recover => {
-                if !r.recover {
+                if !r.recover && (x - r.root).abs() > 1 {
                     r.root += (x - r.root).signum();
                 }
                 r.recover = true;
@@ -306,7 +309,7 @@ impl VesperWorld {
             if r.left > 0 && !r.guarded {
                 return Guard;
             }
-            if r.recover && !r.struck {
+            if r.recover && !r.struck && r.impact == 0 {
                 if (x - r.root).abs() > 2 || !self.at_floor(self.surface(s + 2)) {
                     return MoveCloser;
                 }
@@ -354,7 +357,11 @@ impl VesperWorld {
             -5 if !j.has(BENCH) && !j.has(EDGE) => NeedEdge,
             -5 if !j.has(BENCH) && j.fiber < 2 => NeedFiber,
             -5 if !j.has(BENCH) => Build,
-            -5 if j.has(MILL) => Powered,
+            -5 if j.has(MILL) && j.fiber == 0 => Powered,
+            -5 if j.has(MILL) && self.inventory[4] > crate::vesper_world::MAX_EDITS as i32 - 2 => {
+                LumenFull
+            }
+            -5 if j.has(MILL) => Spin,
             -5 if j.has(SEAL) => Restore,
             -5 if j.has(CROWN) => CrownReady,
             -5 if !j.has(DRIVE) => NeedDrive,
@@ -447,6 +454,10 @@ impl VesperWorld {
                 j.regent = Option::None;
             }
             Restore => j.flags |= MILL,
+            Spin => {
+                j.fiber -= 1;
+                self.inventory[crate::vesper_world::TILE_LUMEN as usize] += 2;
+            }
             Revive => {
                 j.flags &= !DOWN;
                 j.vigor = 36;

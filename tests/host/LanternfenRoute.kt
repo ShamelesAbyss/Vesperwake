@@ -27,6 +27,9 @@ fun main(args:Array<String>) {
     val fg=LumenQuadBatch(1536)
     val stride=SurveyorStride()
     fun capture(name:String,w:Int=800,h:Int=360,u:Float=28f,old:Boolean=false) {
+        val state=when(name) {"bindings","fold","before" -> "surface"; else -> name}
+        val packet=ByteBuffer.wrap(File(dir,"$state.road").readBytes()).order(ByteOrder.LITTLE_ENDIAN)
+        val road=WaterRoad(IntArray(28){packet.int},1)
         val cols=ceil(w/u).toInt()+4
         val rows=ceil(h/u).toInt()+4
         val left=floor(world.x).toInt()-cols/2
@@ -62,6 +65,7 @@ fun main(args:Array<String>) {
             if(cells[i]!=Tile.MOSS.ordinal || i<cols || cells[i-cols]!=0) continue
             val x=left+i%cols
             val y=top+i/cols
+            if(!old && road.occupies(x,y)) continue
             val reed=FenSurface.reed(x,y,strata.elevation(i%cols),true,true)
             val tx=ox+i%cols*u
             val ty=oy+i/cols*u
@@ -84,6 +88,7 @@ fun main(args:Array<String>) {
                 fg.rect(x+u*.06f,y-u*.40f,x+u*.18f,y-u*.28f,0xff1b1429.toInt())
             }
         }
+        if(!old) road.encode(fg,w/2f,h/2f,world.x,world.y,u,datum,tick)
         fg.surveyor(SurveyorAnimation.frame(tick,name=="walk",!world.isGrounded,false,true),w/2f,h/2f,u,false)
         if(!old) Lanternfen.pick(fg,w/2f,h/2f,u,false,world.ownsMossboundPick,gait,0f,true)
         if(old) for(i in raw.indices) {
@@ -97,6 +102,8 @@ fun main(args:Array<String>) {
         }
         Lanternfen.rain(fg,RainWindow.sample(world,left,cols),RasterIndex.build(raw,cols,rows,world,left,top),
             64,w,h,1f,tick,world.x,world.y,u,left,top)
+        if(!old && name!="bindings" && road.verb!=0)
+            road.hud(fg,LumenUiAtlas.bake(),10f,67f,310f,48f)
         if(name=="bindings") {
             // Native UI glyphs and world art share one draw, never a texture.
             fg.rect(0f,0f,60f,80f,0xff000000.toInt(),LumenQuadBatch.FLAG_CRITICAL)
@@ -169,4 +176,8 @@ fun main(args:Array<String>) {
     world=snapshot("clear")
     check(world.weatherAt(spring)!=Weather.RAIN)
     capture("clear")
+    for(name in listOf("vault","warning","impact","opening","claim","mill","night")) {
+        world=snapshot(name)
+        capture(name)
+    }
 }

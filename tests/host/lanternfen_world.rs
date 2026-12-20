@@ -1,14 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Produce real VSPR snapshots and independent viewport oracles from T8's sole owner.
-#[allow(dead_code)]
-#[path = "../../engine/eidolith/src/vesper_world.rs"]
-mod vesper_world;
+use eidolith::vesper_world;
 use std::{fs, path::PathBuf};
 use vesper_world::*;
 
 fn capture(world: &VesperWorld, label: &str) {
     let dir = PathBuf::from(std::env::args_os().nth(1).unwrap());
     fs::create_dir_all(&dir).unwrap();
+    let packet: Vec<u8> = world
+        .road_frame()
+        .iter()
+        .flat_map(|x| x.to_le_bytes())
+        .collect();
+    fs::write(dir.join(format!("{label}.road")), packet).unwrap();
     fs::write(dir.join(format!("{label}.vspr")), world.encode_save()).unwrap();
     let mut tiles = [0; 64 * 64];
     assert_eq!(

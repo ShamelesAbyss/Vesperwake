@@ -1,0 +1,158 @@
+// SPDX-License-Identifier: Apache-2.0
+package com.shamelessabyss.vesperwake
+
+import kotlin.math.*
+
+/** Immutable per published frame. The Rust v1 contract owns all decisions. */
+internal class WaterRoad(private val a:IntArray, val session:Long) {
+    init { require(a.size==28) }
+    fun matches(sid:Long,words:IntArray)=session==sid && a.contentEquals(words)
+    val verb=a[0]
+    val revision=a[1]
+    private fun has(bit:Int)=a[2] and bit != 0
+    private val spring=a[27]
+    val fighting=a[10]!=0
+    val actionable get()=verb in 1..16 || verb==33
+    fun occupies(x:Int,y:Int)=x in spring-5..spring+1 && a[17+x-spring+5]==y
+    private fun prompt():String=when(verb) {
+        1 -> "Cut wick reed   +6 fiber"
+        2 -> "Pry stone edge   /   Bench"
+        3 -> "Extract peat amber   /   Lamp"
+        4 -> "Read heron tracks   /   Dusk"
+        5 -> "Salvage wheel fitting"
+        6 -> "Bind lamp   /   1 fiber + amber"
+        7 -> "Build bench   /   2 fiber + edge"
+        8 -> (if(a[25]==1) "I  II  I" else "II  I  II")+"    "+a[6]+"/3"
+        9 -> "Weave crown   /   2 fiber + fitting"
+        10 -> "Call Regent   /   Claim spends crown"
+        11 -> if(fighting) "Guard   /   "+(if(a[14]==1) "Thorns" else "Snare") else "Guard   /   Beak"
+        12 -> "Strike exposed seed"
+        13 -> "Claim Marsh Seal"
+        14 -> "Fit seal   /   Power tide mill"
+        15 -> "Recover   /   Crown kept"
+        16 -> "Set heron lure   /   1 fiber"
+        17 -> "Cut reed just right of bench"
+        18 -> "Amber glints left of falls"
+        19 -> "Pry stone beside reed"
+        20 -> "Bind lamp west of reed"
+        21 -> "Dig two deep beneath falls"
+        22 -> "Wheel fitting east of falls"
+        23 -> "Level four tiles east of wheel"
+        24 -> "Mine down two at waterfall"
+        25 -> "Reed cut   /   Seek edge east"
+        26 -> "Lamp site west of reed"
+        27 -> "Take crown east past wheel"
+        28 -> "Mill ready   /   Bring 1 fiber"
+        33 -> "Mill 2 Lumen   /   1 fiber"
+        34 -> "Need space for 2 Lumen"
+        29 -> "Fiber pouch full"
+        30 -> "Close in on solid ground"
+        31 -> if(a[11]>0) "Braced" else "Watch the seed"
+        32 -> "Stand on the original ledge"
+        else -> ""
+    }
+
+    fun encode(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Double,u:Float,datum:Int,tick:Long) {
+        if(abs(cx-spring)>mx/u+16) return
+        fun x(col:Int)=mx+(col-cx).toFloat()*u
+        fun y(row:Int)=my+(row-cy).toFloat()*u
+        val gold=0xffffda84.toInt()
+        val hot=0xffff785d.toInt()
+        val critical=LumenQuadBatch.FLAG_CRITICAL
+        fun find(i:Int,art:Int){
+            if(a[17+i]==0) return
+            val l=x(spring-5+i)
+            val base=y(a[17+i])
+            if(b.artReady) b.fen(FenArt.FIND,art,l,base-u*1.2f,u,u*1.2f)
+            else b.strokeRect(l+.2f*u,base-.8f*u,l+.8f*u,base,2f,gold,critical)
+        }
+        if(has(32)) find(0,if(has(512)) 11 else 7)
+        else if(has(16)) find(0,7)
+        else if(a[17]!=0) b.fen(FenArt.ROOTS,1,x(spring-5),y(a[17])-u,u,u)
+        if(a[18]!=0 && a[4]==0 && b.artReady)
+            b.fen(FenArt.FIND,0,x(spring-4)-u*.26f,y(a[18])-1.85f*u,1.25f*u,1.85f*u)
+        else find(1,a[4])
+        if(!has(1)) find(2,2)
+        if(!has(2)) find(3,3)
+        find(4,if(has(1024)) 9 else 4)
+        if(!has(8)) find(6,5)
+        if(has(16) && a[26]!=0) {
+            val l=x(spring)
+            val base=y(datum+2)
+            b.gradient(l,base-u*2,l+u,base,0x20ffe7ac,0x78ffb55a)
+            b.fen(FenArt.FIND,if(has(64)) 10 else 8,l,base-u*1.2f,u,u*1.2f)
+            for(i in 0..2) {
+                val mark=l+(.14f+i*.28f)*u
+                val high=if((i%2==0)==(a[25]==1)) .15f else .32f
+                b.rect(mark,base-(1.5f+high)*u,mark+.12f*u,base-1.5f*u,if(i<a[6]) -1 else gold)
+            }
+        }
+        if(a[7]!=0) {
+            val l=x(spring-1)
+            val base=y(a[21])
+            if(b.artReady) b.fen(FenArt.HERON,if(a[7]==3) 1 else 0,l-.25f*u,base-u*2,1.7f*u,u*2)
+            else b.strokeRect(l,base-2*u,l+u,base,2f,hot,critical)
+            if(a[7] in 2..3 && !has(1024)) {
+                b.strokeRect(l,base-u,l+2*u,base,2f,hot,critical)
+                b.fen(FenArt.REED,4,l,base-.6f*u,u,.6f*u)
+            }
+        }
+        if(has(256)) {
+            val top=y(datum-5)+.14f*u
+            for(i in -14..10) {
+                if(i in -2..-1) continue
+                val l=x(spring+i)
+                b.rect(l,top,l+.94f*u,top+.09f*u,if((tick/6-i).mod(9)==0) -1 else gold)
+                b.gradient(l,top,l+.94f*u,top+.42f*u,0x73ffab64,0x00ffa463)
+            }
+        }
+        if(!fighting) return
+        val l=x(a[8])
+        val base=y(a[24])
+        val pose=if(a[9]==0 || a[16]==3) 2 else if(a[14]==1) 1 else 0
+        if(b.artReady) b.fen(FenArt.REGENT,pose,l-1.1f*u,base-3.5f*u,3.2f*u,3.5f*u)
+        else {
+            b.strokeRect(l-u,base-3*u,l+2*u,base,3f,gold,critical)
+            b.pixelDisc(l+u*.5f,base-u*2,u*.35f,hot)
+        }
+        if(a[16] in 1..2 && a[13]>0) {
+            val tint=if(a[16]==2) hot else gold
+            for(i in -a[13]..a[13]) {
+                val col=a[12]+i
+                if(col !in spring+2..spring+5) continue
+                val h=sqrt((a[13]*a[13]-i*i).toFloat()).toInt()
+                val t=base+(a[15]-h-1)*u
+                val bot=min(base,base+(a[15]+h)*u)
+                if(bot<=t) continue
+                b.strokeRect(x(col),t,x(col+1),bot,max(1f,u*.055f),tint,critical)
+                b.rect(x(col),bot-u*.14f,x(col+1),bot,tint,critical)
+                if(a[16]==2) b.fen(FenArt.ROOTS,2,x(col),bot-u,u,u)
+            }
+        }
+    }
+
+    fun hud(b:LumenQuadBatch,font:LumenUiAtlas,left:Float,top:Float,w:Float,h:Float) {
+        val crit=LumenQuadBatch.FLAG_CRITICAL
+        val gold=0xffffda84.toInt()
+        val mid=left+w*.5f
+        b.panel(left,top,left+w,top+h,0xf0211938.toInt(),if(actionable) gold else 0xff866891.toInt(),1.5f,crit)
+        fun line(text:String,center:Float,y:Float,size:Float,room:Float,color:Int){
+            val height=min(size,room/font.measureWidth(text,1f).coerceAtLeast(1f))
+            b.text(font,text,center-font.measureWidth(text,height)*.5f,y,height,color,crit)
+        }
+        val icon=when(verb){1->0;2->2;3->3;4->4;5->5;6,7->7;9,14,33->10;else->-1}
+        if(icon>=0 && b.artReady) b.fen(FenArt.FIND,icon,left+h*.08f,top+h*.22f,h*.42f,h*.52f)
+        if(verb==8){
+            line("I",left+w*.16f,top+h*.29f,h*.4f,w*.25f,gold)
+            line(prompt(),mid,top+h*.33f,h*.3f,w*.45f,-1)
+            line("II",left+w*.84f,top+h*.29f,h*.4f,w*.25f,gold)
+        } else {
+            line(prompt(),if(icon>=0) mid+.24f*h else mid,top+h*.09f,h*.36f,if(icon>=0) w-.72f*h else w*.93f,if(actionable) gold else -1)
+            val info=if(fighting) "Regent "+a[9]+"    Phase "+a[10]+"    Life "+a[5]
+                else "Fiber "+a[3]+(if(has(1)&&!has(32)) "   Edge" else "")+
+                    (if(has(2)&&!has(16)) "   Amber" else "")+(if(has(64)) "   Drive" else "")+
+                    (if(has(256)) "   Seal" else "")+"   Life "+a[5]
+            line(info,mid,top+h*.55f,h*.30f,w*.9f,0xff9de4d1.toInt())
+        }
+    }
+}

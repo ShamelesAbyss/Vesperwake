@@ -1,5 +1,21 @@
 //! Real fixed ticks, held drilling and context requests only. No position or stock grants.
 use eidolith::{vesper_world::*, water_road::Verb::*};
+fn capture(w: &VesperWorld, name: &str) {
+    let Some(root) = std::env::var_os("VESPER_ROAD_CAPTURE") else {
+        return;
+    };
+    let path = std::path::PathBuf::from(root).join(name);
+    let mut tiles = [0u8; 4096];
+    assert_eq!(w.sample_viewport(-32, -22, 64, 64, &mut tiles), 4096);
+    std::fs::write(path.with_extension("tiles"), tiles).unwrap();
+    std::fs::write(path.with_extension("vspr"), w.encode_save()).unwrap();
+    let packet: Vec<u8> = w
+        .road_frame()
+        .iter()
+        .flat_map(|x| x.to_le_bytes())
+        .collect();
+    std::fs::write(path.with_extension("road"), packet).unwrap();
+}
 fn walk(w: &mut VesperWorld, to: i32) {
     for _ in 0..150 {
         let dx = to as f64 + 0.5 - w.x;
@@ -78,6 +94,10 @@ fn crown() -> VesperWorld {
         );
     }
     for rune in [2, 1, 2, 1] {
+        walk(&mut w, 4);
+        if rune == 2 {
+            capture(&w, "vault");
+        }
         use_at(&mut w, 4, Rune, rune);
     }
     w = reopen(&w);
@@ -106,6 +126,19 @@ fn harvest_to_mill() {
     use_at(&mut w, 6, Summon, 0);
     let mut phases = 0;
     for _ in 0..600 {
+        let f = w.road_frame();
+        if f[10] == 1 && f[9] == 180 {
+            if f[16] == 2 {
+                capture(&w, "impact");
+            } else if f[0] == 11 {
+                capture(&w, "warning");
+            } else if f[0] == 12 {
+                capture(&w, "opening");
+            }
+        }
+        if f[0] == 13 {
+            capture(&w, "claim");
+        }
         phases |= 1 << w.road_frame()[10];
         match w.road_verb() {
             a @ (Guard | Strike) => use_at(&mut w, 6, a, 0),
@@ -125,7 +158,16 @@ fn harvest_to_mill() {
         w.step_tick(-1., false)
     }
     use_at(&mut w, -1, Restore, 0);
-    assert_eq!(reopen(&w).road_verb(), Powered);
+    let mut restored = reopen(&w);
+    assert_eq!(restored.road_verb(), Powered);
+    capture(&restored, "mill");
+    for _ in 0..10000 {
+        restored.step_tick(0., false);
+    }
+    capture(&restored, "night");
+    use_at(&mut restored, 0, Cut, 0);
+    use_at(&mut restored, -1, Spin, 0);
+    assert_eq!(reopen(&restored).inventory[TILE_LUMEN as usize], 2);
 }
 #[test]
 fn retreat_and_defeat_return_the_crown() {

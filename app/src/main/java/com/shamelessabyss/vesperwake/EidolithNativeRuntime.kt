@@ -273,6 +273,11 @@ internal class EidolithNativeRuntime : AutoCloseable {
         }.getOrDefault(-1) else -1
     }
 
+    fun waterRoad(session: Long, revision: Int, verb: Int, rune: Int, out: IntArray): Int {
+        val h = handle
+        return if (h == 0L) -1 else nativeWaterRoad(h, session, revision, verb, rune, out)
+    }
+
     fun worldCraft(recipeId: Int, amount: Int): Boolean {
         val h = handle
         return h != 0L && runCatching { nativeWorldCraft(h, recipeId, amount) }.getOrDefault(false)
@@ -417,6 +422,7 @@ internal class EidolithNativeRuntime : AutoCloseable {
         @JvmStatic private external fun nativeWorldStepTick(handle: Long, moveAxis: Double, jumpPressed: Boolean, outPose3: DoubleArray, outMeta3: LongArray): Int
         @JvmStatic private external fun nativeWorldWorkMine(handle: Long, sessionId: Long, eventId: Long, tx: Int, ty: Int): Int
         @JvmStatic private external fun nativeWorldPlace(handle: Long, sessionId: Long, eventId: Long, tx: Int, ty: Int, tile: Int): Int
+        @JvmStatic private external fun nativeWaterRoad(handle: Long, session: Long, revision: Int, verb: Int, rune: Int, out: IntArray): Int
         @JvmStatic private external fun nativeWorldCraft(handle: Long, recipeId: Int, amount: Int): Boolean
         @JvmStatic private external fun nativeWorldCraftPick(handle: Long): Boolean
         @JvmStatic private external fun nativeWorldBuildCamp(handle: Long, x0: Int, y0: Int): Boolean
