@@ -6,6 +6,7 @@ on:
     paths:
       - 'app/**'
       - 'core/**'
+      - 'engine/**'
       - 'tools/**'
       - '.github/workflows/android-ascension-preflight.yml'
   workflow_dispatch:
@@ -30,26 +31,28 @@ jobs:
         with:
           gradle-version: '8.11.1'
       - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
-      - run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+      - run: bash tools/build_eidolith_emulator_ffi.sh
       - name: Build and verify release mode with no production signing secrets
         run: |
           set -euo pipefail
-          gradle --no-daemon :core:check :app:lintRelease :app:assembleRelease
+          gradle --no-daemon -PvesperEidolithAbi=x86_64 :core:check :app:lintRelease :app:assembleRelease
           build_tools="$ANDROID_HOME/build-tools/35.0.0"
           input=app/build/outputs/apk/release/app-release-unsigned.apk
           python3 tools/verify_cinematic_apk.py "$input"
+          PYTHONPATH=tools python3 -c 'from pathlib import Path; from verify_apk import inspect_archive; inspect_archive(Path("app/build/outputs/apk/release/app-release-unsigned.apk"), opening=True, native_emulator=True)'
           mkdir -p evidence
           keytool -genkeypair -alias qualification -keystore "$RUNNER_TEMP/device-test.p12" \
             -storetype PKCS12 -storepass test-credentials-only -keypass test-credentials-only \
             -dname 'CN=Vesperwake CI only' -keyalg RSA -keysize 2048 -validity 2
-          "$build_tools/zipalign" -f -p 4 "$input" "$RUNNER_TEMP/aligned.apk"
+          "$build_tools/zipalign" -f -P 16 4 "$input" "$RUNNER_TEMP/aligned.apk"
           "$build_tools/apksigner" sign --ks "$RUNNER_TEMP/device-test.p12" \
             --ks-pass pass:test-credentials-only --out "$RUNNER_TEMP/test-only.apk" "$RUNNER_TEMP/aligned.apk"
           "$build_tools/apksigner" verify "$RUNNER_TEMP/test-only.apk"
           python3 tools/verify_cinematic_apk.py "$RUNNER_TEMP/test-only.apk"
           cp "$input" "$RUNNER_TEMP/no-movie-unsigned.apk"
           zip -q -d "$RUNNER_TEMP/no-movie-unsigned.apk" assets/vesperwake-opening-cinematic.mp4
-          "$build_tools/zipalign" -f -p 4 "$RUNNER_TEMP/no-movie-unsigned.apk" "$RUNNER_TEMP/no-movie-aligned.apk"
+          "$build_tools/zipalign" -f -P 16 4 "$RUNNER_TEMP/no-movie-unsigned.apk" "$RUNNER_TEMP/no-movie-aligned.apk"
           "$build_tools/apksigner" sign --ks "$RUNNER_TEMP/device-test.p12" \
             --ks-pass pass:test-credentials-only --out "$RUNNER_TEMP/no-movie-test.apk" "$RUNNER_TEMP/no-movie-aligned.apk"
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -61,9 +64,9 @@ jobs:
           arch: x86_64
           target: default
           profile: pixel_7
-          emulator-options: -no-window -gpu software -noaudio -no-boot-anim -camera-back none -no-snapshot
+          emulator-options: -no-window -gpu swiftshader_indirect -feature Vulkan -noaudio -no-boot-anim -camera-back none -no-snapshot
           disable-animations: true
-          script: bash tools/run_ascension_preflight.sh
+          script: VESPER_REQUIRE_VULKAN=1 bash tools/run_ascension_preflight.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:

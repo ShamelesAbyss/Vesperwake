@@ -156,3 +156,17 @@ class OfficialCaptureGateTests(unittest.TestCase):
         self.assertEqual((self.output/GAME).read_bytes(),VALID)
         self.assertEqual((self.output/SAVE).read_bytes(),RESTORED)
         self.assertEqual(json.loads((self.output/"signed-runtime.json").read_text()),runtime)
+
+class VulkanLaunchProof(unittest.TestCase):
+    def test_accepts_only_current_proven_vulkan(self):
+        from smoke_official_apk import VULKAN_PROOF
+
+        ready = ("EIDOLITH backend: DIRECT_VULKAN (proven=true, epoch=3, gen=2, "
+                 "genFrames=100, totalFrames=100, gpu_us=unmeasured, acq=1us, "
+                 "sub=1us, pres=1us, uncertain=false, reason=none)")
+        self.assertIsNotNone(VULKAN_PROOF.search("Build: 0.0.3\n" + ready + "\nRenderer: LUMEN"))
+        for old, new in (("DIRECT_VULKAN", "SURFACE_UNAVAILABLE"), ("proven=true", "proven=false"),
+                         ("epoch=3", "epoch=0"), ("gen=2", "gen=0"), ("genFrames=100", "genFrames=0"),
+                         ("uncertain=false", "uncertain=true"), ("reason=none", "reason=surface_detached")):
+            with self.subTest(old=old):
+                self.assertIsNone(VULKAN_PROOF.search(ready.replace(old, new)))

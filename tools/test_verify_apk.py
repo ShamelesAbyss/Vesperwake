@@ -6,7 +6,7 @@ from unittest.mock import patch
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile, ZIP_DEFLATED, ZIP_STORED
-from verify_apk import inspect_archive, inspect_text, SELF_PERMISSION, GENESIS_PREVIEW, PRISMA_PREVIEW, OPENING_ASSET, NATIVE_RELEASE_MEMBER
+from verify_apk import inspect_archive, inspect_text, SELF_PERMISSION, GENESIS_PREVIEW, PRISMA_PREVIEW, OPENING_ASSET, NATIVE_RELEASE_MEMBER, NATIVE_EMULATOR_MEMBER
 
 CERT = "ab" * 32
 BADGING = "package: name='com.shamelessabyss.vesperwake' versionCode='1' versionName='0.1.0'\n"
@@ -77,6 +77,25 @@ class Qualification(unittest.TestCase):
                     else:
                         with self.assertRaises(ValueError):
                             inspect_archive(apk, native_release=True)
+
+    def test_x86_native_fixture_is_not_a_release(self):
+        elf = bytearray(128)
+        elf[:7] = b"\x7fELF\x02\x01\x01"
+        struct.pack_into("<HHI", elf, 16, 3, 62, 1)
+        struct.pack_into("<Q", elf, 32, 64)
+        struct.pack_into("<HH", elf, 54, 56, 1)
+        struct.pack_into("<IIQQQQQQ", elf, 64, 1, 5, 0, 0, 0, 128, 128, 16384)
+        with TemporaryDirectory() as path:
+            apk = Path(path) / "emulator.apk"
+            with ZipFile(apk, "w") as archive:
+                archive.writestr("AndroidManifest.xml", b"test")
+                archive.writestr("classes.dex", b"test")
+                archive.writestr(NATIVE_EMULATOR_MEMBER, elf, compress_type=ZIP_STORED)
+            inspect_archive(apk, native_emulator=True)
+            with self.assertRaises(ValueError):
+                inspect_archive(apk, native_release=True)
+            with self.assertRaises(ValueError):
+                inspect_archive(apk, native_release=True, native_emulator=True)
 
     def test_awakening_packaging_requires_only_the_pinned_uncompressed_master(self):
         film = b"synthetic archive fixture"

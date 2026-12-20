@@ -14,6 +14,12 @@ from official_capture_metadata import GAME, SAVE, describe_capture
 
 PKG = "com.shamelessabyss.vesperwake"
 BOUNDS = re.compile(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]\Z")
+VULKAN_PROOF = re.compile(
+    r"^EIDOLITH backend: DIRECT_VULKAN \(proven=true, epoch=[1-9]\d*, gen=[1-9]\d*, "
+    r"genFrames=[1-9]\d*, totalFrames=[1-9]\d*, [^\r\n]*uncertain=false, reason=none\)$",
+    re.M,
+)
+RECOVERY_NOTICE = "Display surface paused"
 
 def need(ok, message):
     if not ok:
@@ -103,6 +109,31 @@ def run(args):
         adb("shell","input","tap",(l+r)//2,(t+b)//2)
     def back():
         adb("shell","input","keyevent","KEYCODE_BACK")
+    def wait_for_vulkan_gameplay():
+        if not args.require_vulkan:
+            return
+        last = "world has not settled"
+        end = time.monotonic() + 45
+        while time.monotonic() < end:
+            try:
+                tree = nodes()
+                notice = find(tree, RECOVERY_NOTICE, prefix=True, enabled=None)
+                if notice is not None:
+                    last = notice.get("text", RECOVERY_NOTICE)
+                elif (find(tree, "Vesperwake world", prefix=True) is not None and
+                      find(tree, "Survey") is not None and find(tree, "Pause") is not None):
+                    break
+            except (RuntimeError, ET.ParseError, subprocess.TimeoutExpired) as error:
+                last = str(error)
+            time.sleep(.25)
+        else:
+            raise RuntimeError(f"No playable Vulkan world after launch: {last}")
+        tap("Pause"); wait("Expedition paused")
+        tap("Field diagnostics")
+        report = wait("Build:", prefix=True).get("text", "")
+        need(VULKAN_PROOF.search(report), "No current-generation Direct Vulkan proof: " + report[:1500])
+        stage("current-generation-direct-vulkan")
+        tap("Close"); wait("Survey")
     game_launcher = None
     def launch():
         if game_launcher is not None:
@@ -116,6 +147,7 @@ def run(args):
         # Do not inject input until the world and its actual Survey control settle.
         wait("Vesperwake world",prefix=True)
         wait("Survey")
+        wait_for_vulkan_gameplay()
         stage("native-gameplay-controls-visible")
     def world_menu():
         tap("Survey"); wait("A Light to Come Back To")
@@ -187,6 +219,7 @@ def run(args):
             wait("World 1 is ready")
             tap("Enter expedition")
             awakening["title_world_creation"]=True
+            wait_for_vulkan_gameplay()
         active="World 1 · seed 8 · active"
         wait("Survey"); world_menu(); wait(active,enabled=False); tap("Close"); wait("Survey")
         stage("native-seed-8-slot-created")
@@ -219,6 +252,7 @@ def run(args):
             awakening["in_place_upgrade"]=True
             tap_id("awakening_enter")
             wait("Survey")
+            wait_for_vulkan_gameplay()
             gameplay=png(GAME)
         else:
             launch()
@@ -259,4 +293,5 @@ if __name__=="__main__":
     p.add_argument("apk",type=Path);p.add_argument("--serial",required=True);p.add_argument("--out",type=Path,required=True)
     p.add_argument("--source-commit",required=True);p.add_argument("--workflow-run",required=True)
     p.add_argument("--awakening",action="store_true");p.add_argument("--previous",type=Path)
+    p.add_argument("--require-vulkan", action="store_true")
     run(p.parse_args())
