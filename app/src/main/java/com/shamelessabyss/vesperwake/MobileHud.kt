@@ -153,35 +153,74 @@ internal class MobileHud(private val zoomChanged:(Float)->Unit,private val lookC
         brush.color=(alpha shl 24) or 0xf3e6f5; brush.textSize=.23f*radius; brush.textAlign=Paint.Align.CENTER
         canvas.drawText(label,x,y+.67f*radius,brush)
     }
-    /** Render floating move/aim thumb sticks directly through LUMEN Vulkan (shared layout & hit regions). */
+    /** Render permanent left movement stick + active aim stick through LUMEN Vulkan (shared layout & hit regions). */
     fun drawLumen(batch: LumenQuadBatch, atlas: LumenUiAtlas?, controls: MobileIntent) {
         val now = SystemClock.uptimeMillis()
-        fun grip(current: StickPose?, released: StickPose?, whenReleased: Long, label: String, accent: Int) {
-            val stick: StickPose
-            val opacity: Float
-            if (current != null) {
-                stick = current; opacity = 1f
-            } else if (released != null && now - whenReleased in 0..159) {
-                stick = released; opacity = (160 - (now - whenReleased)) / 160f
-            } else return
-            val radius = stick.radius.toFloat()
-            val x = stick.originX.toFloat()
-            val y = stick.originY.toFloat()
-            val dx = (stick.dx * .70).toFloat()
-            val dy = (stick.dy * .70).toFloat()
-            val alpha = (255 * preferences.opacity / 100 * opacity).toInt().coerceIn(0, 255)
-            val crit = LumenQuadBatch.FLAG_CRITICAL
-            batch.pixelDisc(x, y, radius, ((alpha * 2 / 3) shl 24) or 0x201831)
-            val stroke = (radius * .038f).coerceAtLeast(2f)
-            batch.strokeRect(x - radius * 0.85f, y - radius * 0.85f, x + radius * 0.85f, y + radius * 0.85f, stroke, (alpha shl 24) or (accent and 0xffffff), crit)
-            batch.pixelDisc(x + dx, y + dy, .23f * radius, (alpha shl 24) or (accent and 0xffffff))
-            if (atlas != null) {
-                val th = (.23f * radius).coerceAtLeast(10f)
+        val crit = LumenQuadBatch.FLAG_CRITICAL
+        // Always-visible left movement joystick at rest (moonlit brass + translucent ink-violet).
+        val moveActive = controls.moveStick != null
+        val moveStick = controls.moveStick ?: reducer.restingMoveStick()
+        if (moveStick != null) {
+            val radius = moveStick.radius.toFloat()
+            val x = moveStick.originX.toFloat()
+            val y = moveStick.originY.toFloat()
+            val dx = (moveStick.dx * .70).toFloat()
+            val dy = (moveStick.dy * .70).toFloat()
+            val baseOpacity = if (moveActive) 1.0f else 0.72f
+            val alpha = (255 * preferences.opacity / 100 * baseOpacity).toInt().coerceIn(0, 255)
+            val ringAlpha = (alpha * (if (moveActive) 1.0f else 0.85f)).toInt().coerceIn(0, 255)
+            val brass = 0xd8bfeb
+            val inkFill = ((alpha * (if (moveActive) 2 else 1) / 3) shl 24) or 0x1a122a
+            batch.pixelDisc(x, y, radius, inkFill)
+            val stroke = (radius * .045f).coerceAtLeast(2f)
+            batch.strokeRect(x - radius * 0.86f, y - radius * 0.86f, x + radius * 0.86f, y + radius * 0.86f, stroke, (ringAlpha shl 24) or brass, crit)
+            // Directional cardinal ticks so neutral & thumb axes stay legible at rest.
+            val tick = (radius * 0.14f).coerceAtLeast(4f)
+            val tickColor = ((ringAlpha * 3 / 4) shl 24) or brass
+            batch.rect(x - radius * 0.78f, y - 1.5f, x - radius * 0.78f + tick, y + 1.5f, tickColor, crit)
+            batch.rect(x + radius * 0.78f - tick, y - 1.5f, x + radius * 0.78f, y + 1.5f, tickColor, crit)
+            batch.rect(x - 1.5f, y - radius * 0.78f, x + 1.5f, y - radius * 0.78f + tick, tickColor, crit)
+            batch.rect(x - 1.5f, y + radius * 0.78f - tick, x + 1.5f, y + radius * 0.78f, tickColor, crit)
+            // Thumb knob (returns to exact neutral center on release).
+            val knobColor = (alpha shl 24) or (if (moveActive) 0xf3e6f5 else brass)
+            batch.pixelDisc(x + dx, y + dy, .24f * radius, knobColor)
+            if (!moveActive) {
+                batch.pixelDisc(x, y, (.06f * radius).coerceAtLeast(2f), (ringAlpha shl 24) or 0x1a122a)
+            }
+            if (atlas != null && moveActive) {
+                val label = if (preferences.stickJump) "MOVE/JUMP" else "MOVE"
+                val th = (.21f * radius).coerceAtLeast(10f)
                 val tw = atlas.measureWidth(label, th)
                 batch.text(atlas, label, x - tw * 0.5f, y + .48f * radius, th, (alpha shl 24) or 0xf3e6f5, crit)
             }
         }
-        grip(controls.moveStick, fadeMove, moveReleased, if (preferences.stickJump) "MOVE/JUMP" else "MOVE", 0xffd8bfeb.toInt())
-        grip(controls.aimStick, fadeAim, aimReleased, if (inMineMode && preferences.autoMine) "MINE" else "AIM", 0xffa9e7ce.toInt())
+        // Right aim stick still renders while active or briefly fading out after release.
+        val curAim = controls.aimStick
+        val prevAim = fadeAim
+        val aimStick: StickPose
+        val aimOpacity: Float
+        when {
+            curAim != null -> { aimStick = curAim; aimOpacity = 1f }
+            prevAim != null && now - aimReleased in 0..159 -> {
+                aimStick = prevAim; aimOpacity = (160 - (now - aimReleased)) / 160f
+            }
+            else -> return
+        }
+        val radius = aimStick.radius.toFloat()
+        val x = aimStick.originX.toFloat()
+        val y = aimStick.originY.toFloat()
+        val dx = (aimStick.dx * .70).toFloat()
+        val dy = (aimStick.dy * .70).toFloat()
+        val alpha = (255 * preferences.opacity / 100 * aimOpacity).toInt().coerceIn(0, 255)
+        batch.pixelDisc(x, y, radius, ((alpha * 2 / 3) shl 24) or 0x201831)
+        val stroke = (radius * .038f).coerceAtLeast(2f)
+        batch.strokeRect(x - radius * 0.85f, y - radius * 0.85f, x + radius * 0.85f, y + radius * 0.85f, stroke, (alpha shl 24) or 0xa9e7ce, crit)
+        batch.pixelDisc(x + dx, y + dy, .23f * radius, (alpha shl 24) or 0xa9e7ce)
+        if (atlas != null) {
+            val label = if (inMineMode && preferences.autoMine) "MINE" else "AIM"
+            val th = (.23f * radius).coerceAtLeast(10f)
+            val tw = atlas.measureWidth(label, th)
+            batch.text(atlas, label, x - tw * 0.5f, y + .48f * radius, th, (alpha shl 24) or 0xf3e6f5, crit)
+        }
     }
 }
