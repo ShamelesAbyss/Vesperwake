@@ -106,7 +106,7 @@ for layer, condition in enumerate([
               14:'fit or remove timber brace, saved',
               18:'fit or remove wallpaper, saved'}.get(layer, 'visual backing' if layer>14 else 'dig base tile, edits persist, appearance derived')
     add('drift.'+name, WORLD, 'layer '+str(layer), condition, action,
-        'drift.rs:fn layer|RootsScene.kt:geology|MainActivity.kt:roots.*soil')
+        'drift.rs:fn layer|RootsScene.kt:geology|MainActivity.kt:scenery.*soil')
 add('grove.stair', WORLD, 'construction', 'valid placement, 2 timber', 'build stair 129, journaled',
     'grove.rs:const STAIR|eidolith_grove.hpp:drawTree')
 add('market.stall', WORLD, 'trade', 'Market page, supported spawn vicinity and clear reach',
@@ -194,12 +194,23 @@ def link(spec):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--game-root', type=Path, help='Clean Vesperwake worktree for the APK revision')
     p.add_argument('--out', type=Path, required=True)
     p.add_argument('--apk', type=Path)
     p.add_argument('--survey', type=Path, help='roots-survey-regions.csv, one row per habitat in a sampled window')
     p.add_argument('--zones', type=Path, help='V2 roots-survey-zones.csv, one row per zone in a sampled window')
     p.add_argument('--table', type=Path)
+    global ROOT, APP, JAVA, ASSETS, CPP, RS
     args = p.parse_args()
+    if args.game_root:
+        ROOT = args.game_root.resolve(strict=True)
+        APP = ROOT / 'app/src/main'
+        JAVA = APP / 'java/com/shamelessabyss/vesperwake'
+        ASSETS = APP / 'assets/prisma'
+        CPP = APP / 'cpp'
+        RS = ROOT / 'engine/eidolith/src'
+        if not (JAVA/'MainActivity.kt').is_file() or not (RS/'roots.rs').is_file():
+            p.error('expected a Vesperwake source checkout')
     git = ['git', '-c', 'safe.directory='+ROOT.as_posix(), '-C', str(ROOT)]
     try:
         rev = subprocess.check_output(git+['rev-parse','HEAD'], text=True).strip()
@@ -226,11 +237,23 @@ def main():
             for name in set(re.findall(r'FenArt\.([A-Z_0-9]+)',line)):
                 callers.setdefault(name,[]).append(f'{path.name}:{i}')
     native = CPP/'eidolith_grove.hpp'
-    tree_links = 'grove.rs:fn trees_frame|RootsScene.kt:forest|MainActivity.kt:roots.*canopy|eidolith_lumen_vk.cpp:drawTree\\('
+    tree_links = 'grove.rs:fn trees_frame|RootsScene.kt:forest|MainActivity.kt:scenery.*canopy|eidolith_lumen_vk.cpp:drawTree\\('
     for name, coords in [('BOUGH',(2,282,23,14,4)), ('BOLE',(283,320,16,22,1))]:
         if metadata.get(name,())[:5] != coords:
             raise ValueError('native UV contract '+name)
         callers[name] = [locate(native, r'320\.f:282\.f')] + list(map(link,tree_links.split('|')))
+    for key in ('SPAN','INTAKE','FALL','WHEEL','BASIN','MIST'):
+        if key in rows and any(c.startswith('RiverScene.kt:') for c in callers.get(key,[])):
+            rows[key]['profile']=BOTH
+            rows[key]['conditions']+=' / Deep Country when accepted by RiverScene.waterworks'
+    add('kit.worn', WORLD, 'gear', 'Deep Country, one or more worn items, action pose allows hands',
+        'equip, stow, spend ammunition, retain BLT1', 'kit.rs:fn kit_frame|MainActivity.kt:kit.outfit|KitArt.kt:fun RootsPanel.outfit')
+    add('channel.home', WORLD, 'receiver', 'active Home pilot, clear channel and native flow',
+        'bore, divert and harvest, saved LET1', 'leat.rs:fn river_frame|RiverScene.kt:if.stream|MainActivity.kt:scenery.*waterworks')
+    add('channel.flint', WORLD, 'ore', 'uncovered and intact reserved flint face',
+        'mine each flake once, depleted VSPR', 'leat.rs:let flint_face|RootsScene.kt:0x600000|MainActivity.kt:roots.*hands')
+    add('range.visitor', WORLD, 'fauna', 'V2 habitat, media and movement admission',
+        'dodge, approach herbs or drive away, transient', 'wild.rs:fn local_fauna|WaterRoad.kt:fun animal|MainActivity.kt:road.*animal')
     survey = {}
     versions = set()
     windows = set()
