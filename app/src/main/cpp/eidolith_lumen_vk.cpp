@@ -2384,34 +2384,16 @@ bool DirectVulkanRenderer::renderFrame(
         pf.fg_quads.clear();
         if (fg_quad_floats && fg_quad_flags && fg_quad_count > 0) {
             const uint32_t incoming = static_cast<uint32_t>(fg_quad_count);
-            std::vector<QuadInstance> tmp;
-            tmp.reserve(std::min<uint32_t>(incoming, kTotalOverlayQuadBudget));
-            std::vector<uint32_t> raw_flags(incoming);
-            for (uint32_t i = 0; i < incoming; ++i) raw_flags[i] = static_cast<uint32_t>(fg_quad_flags[i]);
-            const OverlayBudgetStats st = applyOverlayBudget(
-                fg_quad_floats, raw_flags.data(), incoming,
-                [&](const float& /*unused*/, uint32_t stripped_flag) {
-                    (void)stripped_flag;
+            // Reuse the pending/worker buffers. Read JNI data only while the caller
+            // owns it and copy each admitted slice once, in original painter order.
+            pf.fg_quads.reserve(std::min(incoming, kTotalOverlayQuadBudget));
+            const OverlayBudgetStats st = forEachAdmittedOverlay(
+                fg_quad_flags, incoming, [&](uint32_t i, uint32_t texture) {
+                    const float* f = fg_quad_floats + static_cast<size_t>(i) * 16u;
+                    pf.fg_quads.push_back(QuadInstance{
+                        f[0], f[1], f[2], f[3], f[4], f[5], f[6], f[7],
+                        f[8], f[9], f[10], f[11], f[12], f[13], f[14], f[15], texture});
                 });
-            // Re-run with index so exact 16-float slice copies in original painter's order.
-            uint32_t cos_used = 0u, crit_used = 0u;
-            for (uint32_t i = 0; i < incoming; ++i) {
-                const uint32_t rf = raw_flags[i];
-                const bool crit = (rf & kQuadFlagCritical) != 0u;
-                if (crit) {
-                    if (crit_used >= kReservedCriticalHudQuads) continue;
-                    ++crit_used;
-                } else {
-                    if (cos_used >= kMaxCosmeticOverlayQuads) continue;
-                    ++cos_used;
-                }
-                const float* f = fg_quad_floats + static_cast<size_t>(i) * 16u;
-                tmp.push_back(QuadInstance{
-                    f[0], f[1], f[2], f[3], f[4], f[5], f[6], f[7],
-                    f[8], f[9], f[10], f[11], f[12], f[13], f[14], f[15],
-                    rf & 0xFFu});
-            }
-            pf.fg_quads = std::move(tmp);
             state_->dropped_cosmetic_quads.fetch_add(st.cosmetic_dropped, std::memory_order_relaxed);
             state_->dropped_critical_quads.fetch_add(st.critical_dropped, std::memory_order_relaxed);
         }

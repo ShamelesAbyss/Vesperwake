@@ -24,7 +24,14 @@ fun main(args:Array<String>) {
     val spring=Lanternfen.spill(world.seed)
     val motion=MosskipperMotion()
     val bg=LumenQuadBatch(512)
-    val fg=LumenQuadBatch(1536)
+    val fg=LumenQuadBatch(1536,reserveForHud=320)
+    repeat(5000) { fg.rect(1f,1f,2f,2f,-1) }
+    check(fg.count==1216 && fg.dropped==3784)
+    fg.fen(FenArt.REGENT,1,0f,0f,44f,48f)
+    fg.surveyor(0,1f,1f,28f,false)
+    fg.text(LumenUiAtlas.bake(),"Guard",0f,0f,14f,-1,LumenQuadBatch.FLAG_CRITICAL)
+    check(fg.count==1223 && (1216 until fg.count).all {fg.flags[it] and LumenQuadBatch.FLAG_CRITICAL != 0})
+    fg.clear()
     val stride=SurveyorStride()
     fun capture(name:String,w:Int=800,h:Int=360,u:Float=28f,old:Boolean=false) {
         val state=when(name) {"bindings","fold","before" -> "surface"; else -> name}

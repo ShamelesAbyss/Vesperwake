@@ -1846,7 +1846,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val readBackendInfoJson:()->String = { "{}" },
     private val inventoryChanged:(Stock)->Unit) : View(context) {
     private val vkBgBatch=LumenQuadBatch(512)
-    private val vkFgBatch=LumenQuadBatch(1536)
+    private val vkFgBatch=LumenQuadBatch(1536,reserveForHud=320)
     val lumenOverlay=LumenOverlayMenu()
     private var uiAtlas:LumenUiAtlas?=null
     fun bindSceneAtlas(ready:Boolean) {
