@@ -8,3 +8,4 @@ local.properties
 *.aab
 
 /app/.cxx/
+__pycache__/

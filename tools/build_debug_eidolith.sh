@@ -2,7 +2,9 @@
 # Same Rust/NDK target as Ascension, in the disposable debug build jobs only.
 set -euo pipefail
 test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-sdkmanager "ndk;27.2.12479018" "cmake;3.22.1" </dev/null
+sdkmanager="$(command -v sdkmanager || printf '%s/cmdline-tools/latest/bin/sdkmanager' "$ANDROID_HOME")"
+test -x "$sdkmanager"
+"$sdkmanager" "ndk;27.2.12479018" "cmake;3.22.1" </dev/null
 export RUSTUP_TOOLCHAIN=1.100.1
 rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --target x86_64-linux-android
 ndk="$ANDROID_HOME/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin"
