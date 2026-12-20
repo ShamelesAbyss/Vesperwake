@@ -118,13 +118,6 @@ fn crown() -> VesperWorld {
             w.clock_ticks, w.terrain_epoch, w.inventory
         );
     }
-    for _ in 0..40 {
-        w.step_tick(0., false);
-        assert_eq!(
-            w.work_mine(w.world_session_id, w.clock_ticks as u64, 4, 12),
-            MINE_REJECTED
-        );
-    }
     for rune in [2, 1, 2, 1] {
         walk(&mut w, 4);
         if rune == 2 {
@@ -157,6 +150,7 @@ fn harvest_to_mill() {
     let mut w = crown();
     use_at(&mut w, 6, Summon, 0);
     let mut phases = 0;
+    let mut timing = 0;
     for _ in 0..600 {
         let f = w.road_frame();
         if f[10] == 1 && f[9] == 180 {
@@ -168,12 +162,27 @@ fn harvest_to_mill() {
                 capture(&w, "opening");
             }
         }
+        if f[0] == 43 && f[11] == 20 {
+            capture(&w, "thorn");
+        }
+        if f[10] == 3 && f[0] == 12 {
+            capture(&w, "heart");
+        }
         if f[0] == 13 {
             capture(&w, "claim");
         }
         phases |= 1 << w.road_frame()[10];
         match w.road_verb() {
-            a @ (Guard | Strike) => use_at(&mut w, 6, a, 0),
+            Guard | Leap if f[11] > 18 => w.step_tick(0., false),
+            Strike if timing < 8 => {
+                timing += 1;
+                w.step_tick(0., false);
+            }
+            Strike => {
+                timing = 0;
+                use_at(&mut w, 6, Strike, 0);
+            }
+            a @ (Guard | Leap) => use_at(&mut w, 6, a, 0),
             Claim => break,
             _ => w.step_tick(0., false),
         }
@@ -290,4 +299,80 @@ fn site_does_not_move_or_refill_when_edited() {
     trek(&mut w, tx);
     assert_eq!(w.road_frame()[8], tx);
     assert_ne!(w.road_verb(), GatherGrit);
+}
+
+#[test]
+fn blind_taps_and_held_guard_do_not_clear_thorns() {
+    let prepared = crown();
+    for mode in 0..4 {
+        let mut w = prepared.clone();
+        use_at(&mut w, 6, Summon, 0);
+        let stale = w.road_frame()[1];
+        for tick in 0..900 {
+            let frame = w.road_frame();
+            if frame[0] == Revive as i32 {
+                break;
+            }
+            let verbs = match mode {
+                0 => vec![Guard],
+                1 => vec![if tick % 2 == 0 { Guard } else { Strike }],
+                2 => vec![Guard, Strike],
+                _ => vec![if tick == 0 { Guard } else { Strike }],
+            };
+            for verb in verbs {
+                let ok = w.road_use(w.world_session_id, frame[1] as u32, verb as i32, 0);
+                if ok {
+                    println!(
+                        "pattern {mode} tick {} {:?} hp {} life {}",
+                        w.clock_ticks, verb, frame[9], frame[5]
+                    );
+                }
+            }
+            if tick > 75 {
+                assert!(!w.road_use(w.world_session_id, stale as u32, Guard as i32, 0));
+            }
+            assert_ne!(w.road_verb(), Claim);
+            w.step_tick(0., false);
+        }
+        if mode == 0 {
+            assert_eq!(w.road_frame()[9], 180);
+        } else {
+            assert_eq!(w.road_verb(), Revive);
+        }
+        assert_eq!(w.road_frame()[2] & 384, 128);
+    }
+}
+#[test]
+fn bank_loss_interrupts_without_spending_and_lock_does_not_seal_rock() {
+    let mut w = crown();
+    use_at(&mut w, 6, Summon, 0);
+    assert_eq!(
+        w.work_mine(w.world_session_id, 400, 8, w.surface(8)),
+        MINE_MINED
+    );
+    w.step_tick(0., false);
+    assert_eq!(w.road_verb(), ClearLane);
+    assert_eq!(w.road_frame()[2] & 384, 128);
+    assert_eq!(
+        w.place(w.world_session_id, 401, 8, w.surface(8), TILE_MOSS),
+        PLACE_READY
+    );
+    assert_eq!(w.road_verb(), Summon);
+    let mut w = VesperWorld::begin(8, 9);
+    use_at(&mut w, 0, Cut, 0);
+    use_at(&mut w, 2, Extract, 0);
+    use_at(&mut w, -1, Bind, 0);
+    walk(&mut w, 4);
+    for y in 10..=13 {
+        for _ in 0..45 {
+            w.step_tick(0., false);
+            if w.work_mine(9, w.clock_ticks as u64, 4, y) == MINE_MINED {
+                break;
+            }
+        }
+        assert_eq!(w.tile(4, y), TILE_AIR);
+    }
+    use_at(&mut w, 4, PackEarth, 0);
+    use_at(&mut w, 4, PackEarth, 0);
+    assert_eq!(w.road_verb(), Rune);
 }

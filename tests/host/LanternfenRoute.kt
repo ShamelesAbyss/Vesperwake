@@ -195,7 +195,7 @@ fun main(args:Array<String>) {
     world=snapshot("clear")
     check(world.weatherAt(spring)!=Weather.RAIN)
     capture("clear")
-    for(name in listOf("vault","warning","impact","opening","claim","mill","night","hook","spire")) {
+    for(name in listOf("vault","warning","impact","opening","thorn","heart","claim","mill","night","hook","spire")) {
         world=snapshot(name)
         capture(name)
     }
