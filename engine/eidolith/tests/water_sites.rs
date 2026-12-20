@@ -367,6 +367,23 @@ fn drain_survives_rain_and_reports_obstructions() {
 }
 
 #[test]
+fn reopened_drain_at_rain_radius() {
+    for seed in [-171, 72] {
+        let mut w = VesperWorld::begin(seed, 1);
+        let site = western(&w).unwrap();
+        assert_eq!(site.b.0, -17);
+        walk(&mut w, site.x);
+        cut(&mut w, site.b);
+        walk(&mut w, -5);
+        let mut reopened = VesperWorld::decode_save(&w.encode_save(), 2).unwrap();
+        for _ in 0..(WEATHER_TICKS * 12) {
+            reopened.step_tick(0., false);
+        }
+        assert_eq!(reopened.tile(site.b.0, site.b.1), TILE_AIR, "seed {seed}");
+    }
+}
+
+#[test]
 fn bounded_search_never_invents_a_shelf() {
     struct Missing(std::cell::Cell<usize>);
     impl Catchment for Missing {

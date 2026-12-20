@@ -304,7 +304,9 @@ impl VesperWorld {
     // Called only from the Classic road entry points. Do not inspect an
     // experimental profile while constructing the shared world container.
     fn nearby_works(&self) -> Option<crate::water_sites::Site> {
-        if self.x >= -6. {
+        // Easternmost drain is -17. Rain can restore soil 12 columns away
+        // on the very first tick after a reload, including from column -5.
+        if self.x >= -4. {
             return None;
         }
         *self.works.get_or_init(|| crate::water_sites::western(self))
