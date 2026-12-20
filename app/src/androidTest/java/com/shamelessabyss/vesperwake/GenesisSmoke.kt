@@ -794,6 +794,7 @@ class GenesisSmoke : Instrumentation() {
         error("Option did not change to $expected: $label")
     }
     private fun openControls() {
+        waitForStableDock()
         touch("Pause"); target("Expedition paused")
         dialogAction("Controls"); target("Mobile controls")
     }
