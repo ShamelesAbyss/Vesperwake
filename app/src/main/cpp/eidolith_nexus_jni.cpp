@@ -399,7 +399,10 @@ Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeSetPaused(
     jboolean paused) {
     auto* host = reinterpret_cast<NexusHost*>(handle);
     if (!host || !host->runtime) return;
-    eidolith_runtime_set_audio_paused_v2(host->runtime, paused ? 1 : 0);
+    {
+        std::lock_guard<std::mutex> lock(host->runtime_mu);
+        eidolith_runtime_set_audio_paused_v2(host->runtime, paused ? 1 : 0);
+    }
     host->vulkan.setPaused(paused);
     if (host->aaudio) {
         if (paused) AAudioStream_requestPause(host->aaudio);
@@ -1210,7 +1213,12 @@ Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeExportSentinelJso
     auto* host = reinterpret_cast<NexusHost*>(handle);
     if (!host || !host->runtime) return env->NewStringUTF("{}");
     uint8_t buf[4096];
-    const int32_t written = eidolith_runtime_export_sentinel_json_v2(host->runtime, buf, sizeof(buf) - 1);
+    int32_t written;
+    {
+        // Export borrows the mutable simulation owner. AAudio owns a separate stream.
+        std::lock_guard<std::mutex> lock(host->runtime_mu);
+        written = eidolith_runtime_export_sentinel_json_v2(host->runtime, buf, sizeof(buf) - 1);
+    }
     if (written <= 0) return env->NewStringUTF("{}");
     buf[written] = '\0';
     return env->NewStringUTF(reinterpret_cast<const char*>(buf));

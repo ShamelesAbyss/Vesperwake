@@ -253,3 +253,91 @@ fn saturated_queue_still_delivers_focus_loss_pause_stop_all_and_shutdown() {
     assert!(mixer.is_shut_down());
     assert!(buf.iter().all(|&s| s == 0.0));
 }
+
+#[test]
+fn water_loop_follows_listener_volume_and_focus() {
+    use eidolith::resonance::AudioChannel;
+    let ch = AudioChannel::<8>::new();
+    let mut mixer = AudioMixer::new(DEFAULT_SAMPLE_RATE);
+    let mut pcm = [0.0; 1024];
+    ch.set_listener(0.5, 8.5, 24.0);
+    ch.set_volumes(100, 0, 0, 100, false);
+    ch.waterworks(-12, 8, 60, false);
+    mixer.render_from_channel(&ch, &mut pcm);
+    let left: f32 = pcm.chunks_exact(2).map(|p| p[0].abs()).sum();
+    let right: f32 = pcm.chunks_exact(2).map(|p| p[1].abs()).sum();
+    assert!(left > right && right > 0.0);
+    assert_eq!(ch.rendered_water(), (2, 60, 1, 512));
+    for muted in 0..4 {
+        ch.set_focus(if muted == 0 {
+            AudioFocusState::Loss
+        } else {
+            AudioFocusState::Gain
+        });
+        ch.set_paused(muted == 1);
+        ch.set_volumes(100, 0, 0, if muted == 2 { 0 } else { 100 }, false);
+        ch.set_listener(if muted == 3 { 80.5 } else { 0.5 }, 8.5, 24.0);
+        mixer.render_from_channel(&ch, &mut pcm);
+        assert!(pcm.iter().all(|x| *x == 0.0));
+        assert_eq!(ch.rendered_water(), (0, 0, 0, 512));
+    }
+    ch.set_listener(0.5, 8.5, 24.0);
+    ch.waterworks(-12, 8, 15, false);
+    mixer.render_from_channel(&ch, &mut pcm);
+    assert_eq!(ch.rendered_water(), (2, 15, 1, 1024));
+    assert_eq!(mixer.active_voice_count(), 1);
+}
+
+#[test]
+fn wheel_cadence_counts_eight_paddles_per_revolution() {
+    use eidolith::resonance::AudioChannel;
+    for (rpm, paddles) in [(60, 8), (15, 2)] {
+        let ch = AudioChannel::<8>::new();
+        let mut mixer = AudioMixer::new(DEFAULT_SAMPLE_RATE);
+        ch.waterworks(0, 0, rpm, false);
+        let mut pcm = vec![0.0; 96000];
+        mixer.render_from_channel(&ch, &mut pcm);
+        let envelope: Vec<_> = pcm
+            .chunks_exact(1200)
+            .map(|b| b.iter().map(|x| x.abs()).sum::<f32>())
+            .collect();
+        let peak = envelope.iter().copied().fold(0.0f32, f32::max);
+        let peaks = envelope.into_iter().fold((0, false), |(count, high), v| {
+            if v > 0.75 * peak && !high {
+                (count + 1, true)
+            } else if v < 0.5 * peak {
+                (count, false)
+            } else {
+                (count, high)
+            }
+        });
+        assert_eq!(peaks.0, paddles);
+    }
+}
+
+#[test]
+fn stop_discards_only_queued_impacts_from_the_old_session() {
+    use eidolith::resonance::AudioChannel;
+    let ch = AudioChannel::<8>::new();
+    let mut mixer = AudioMixer::new(DEFAULT_SAMPLE_RATE);
+    let mut pcm = [0.0; 1024];
+    let strike = |sound| AudioCommand::PlayVoice {
+        voice_tag: 71,
+        sound,
+        priority: 5,
+        gain: 0.7,
+        world_x: 0.0,
+        world_y: 0.0,
+        seed: 77,
+    };
+    assert!(ch.try_push_voice(strike(SoundId::EarthCut)));
+    ch.stop_all();
+    assert!(ch.try_push_voice(strike(SoundId::VeinBreak)));
+    mixer.render_from_channel(&ch, &mut pcm);
+    assert_eq!(mixer.active_voice_count(), 1);
+    let mut reference = AudioMixer::new(DEFAULT_SAMPLE_RATE);
+    let mut expected = [0.0; 1024];
+    reference.apply_command(strike(SoundId::VeinBreak));
+    reference.render_block(&mut expected);
+    assert_eq!(pcm, expected);
+}

@@ -85,6 +85,23 @@ fn tick(rt: &mut Game, n: usize) {
         rt.vesper_step_tick(0., false);
     }
 }
+// Inspect actual stereo samples and callback diagnostics independently of
+// game-side requests. A save reload must not reconstruct extra loop voices.
+fn listen(rt: &mut Game, audio: &mut eidolith::runtime::EidolithAudioStream, mode: u8, rpm: u8) {
+    let mut pcm = [0f32; 1024];
+    for _ in 0..3 {
+        audio.render_interleaved_stereo(&mut pcm);
+        assert!(pcm.iter().all(|x| x.is_finite() && x.abs() <= 1.0));
+        assert!(pcm.iter().any(|x| x.abs() > 0.0001));
+        let report = rt.export_sentinel_json();
+        assert!(
+            report.contains(&format!(
+                "\"water_mode\":{mode},\"water_rpm\":{rpm},\"water_voices\":1,"
+            )),
+            "{report}"
+        );
+    }
+}
 fn mine(rt: &mut Game, sid: u64, x: i32, y: i32) {
     use eidolith::vesper_world::{MINE_MINED, MINE_WORKING};
     for _ in 0..180 {
@@ -110,6 +127,9 @@ fn wild(rt: &mut Game, sid: u64, v: i32) {
 #[test]
 fn from_flint_to_a_metered_current() {
     let (mut rt, sid) = start(40101, 31);
+    let mut audio = rt.take_audio_stream().unwrap();
+    listen(&mut rt, &mut audio, 1, 0);
+    assert!(rt.vesper().roots.leat.is_none());
     walk(&mut rt, -7);
     for y in 8..=13 {
         mine(&mut rt, sid, -7, y);
@@ -159,6 +179,7 @@ fn from_flint_to_a_metered_current() {
     act(&mut rt, sid, 195);
     act(&mut rt, sid, 197);
     tick(&mut rt, 59);
+    listen(&mut rt, &mut audio, 2, 15);
     let before = rt.vesper().roots.leat.as_ref().unwrap();
     assert_eq!(before.water.boundary_handoff_pending, 25);
     assert_eq!(before.water.wheel_rpm, 15);
@@ -167,18 +188,23 @@ fn from_flint_to_a_metered_current() {
     let mut resumed = Game::new(Default::default()).unwrap();
     let new = resumed.vesper_decode(&b).unwrap();
     assert_eq!(resumed.vesper().roots.leat.as_ref().unwrap(), before);
+    let mut audio = resumed.take_audio_stream().unwrap();
+    listen(&mut resumed, &mut audio, 2, 15);
     assert_eq!(resumed.vesper_encode(), b);
     tick(&mut resumed, 301);
     tick(&mut rt, 301);
     assert_eq!(resumed.vesper_encode(), rt.vesper_encode());
     act(&mut resumed, new, 198);
     tick(&mut resumed, 60);
+    listen(&mut resumed, &mut audio, 1, 0);
     assert_eq!(resumed.vesper().roots_frame(4)[14], 0);
     act(&mut resumed, new, 199);
     tick(&mut resumed, 60);
+    listen(&mut resumed, &mut audio, 2, 15);
     assert_eq!(resumed.vesper().roots_frame(4)[14], 15);
     act(&mut resumed, new, 196);
     tick(&mut resumed, 36);
+    listen(&mut resumed, &mut audio, 2, 60);
     assert_eq!(resumed.vesper().roots_frame(4)[14], 60);
     assert!(resumed
         .vesper()
@@ -219,6 +245,7 @@ fn from_flint_to_a_metered_current() {
     let p = resumed.vesper().roots_frame(4);
     assert_ne!(p[10] & 65536, 0);
     assert_eq!((p[27], p[14]), (25, 0));
+    listen(&mut resumed, &mut audio, 3, 0);
     assert!(!p[3..7].contains(&193));
     act(&mut resumed, new, 208);
     // Change the belt while a metered packet is between the mill and Home.
@@ -239,12 +266,15 @@ fn from_flint_to_a_metered_current() {
     let mut resumed = Game::new(Default::default()).unwrap();
     let new = resumed.vesper_decode(&b).unwrap();
     assert_eq!(resumed.vesper_encode(), b);
+    let mut audio = resumed.take_audio_stream().unwrap();
+    listen(&mut resumed, &mut audio, 3, 0);
     let p = resumed.vesper().roots_frame(4);
     assert_eq!((p[24], p[25]), (0, 9));
     tick(&mut resumed, 240);
     act(&mut resumed, new, 193);
     mine(&mut resumed, new, -3, 8);
     tick(&mut resumed, 24);
+    listen(&mut resumed, &mut audio, 1, 0);
     let p = resumed.vesper().roots_frame(4);
     assert_eq!(p[10] & 65536, 0);
     assert_eq!(p[10] >> 24, -3);
@@ -252,8 +282,10 @@ fn from_flint_to_a_metered_current() {
     act(&mut resumed, new, 209);
     tick(&mut resumed, 24);
     assert_ne!(resumed.vesper().roots_frame(4)[10] & 65536, 0);
+    listen(&mut resumed, &mut audio, 3, 0);
     act(&mut resumed, new, 207);
     tick(&mut resumed, 24);
+    listen(&mut resumed, &mut audio, 2, 60);
     assert_eq!(resumed.vesper().roots_frame(4)[14], 60);
     assert!(resumed
         .vesper()
@@ -271,7 +303,15 @@ fn from_flint_to_a_metered_current() {
         })
         .unwrap();
     assert_ne!(next, new);
+    listen(&mut resumed, &mut audio, 1, 0);
     assert!(resumed.vesper().roots.leat.is_none());
+    resumed.vesper_begin(8);
+    let mut pcm = [1f32; 512];
+    audio.render_interleaved_stereo(&mut pcm);
+    assert_eq!(pcm, [0.0; 512]);
+    assert!(resumed
+        .export_sentinel_json()
+        .contains("\"water_voices\":0,"));
     assert!(!resumed.road_use(new, resumed.vesper().roots_frame(4)[1] as u32, 190, 0));
 }
 #[test]

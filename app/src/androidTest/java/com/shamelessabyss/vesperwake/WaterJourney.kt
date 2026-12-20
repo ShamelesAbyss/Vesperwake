@@ -43,6 +43,11 @@ internal class WaterJourney(
     }
     private fun shot(name:String) {
         if(args.getString("shots")=="off") return
+        if(stage in listOf("regent","wheel","bore","bed","quarry")){
+            var audio:String?=null
+            test.runOnMainSync { audio=(field.context as? MainActivity)?.exportNativeSentinelJson() }
+            audio?.let { File(folder,"$stamp-$stage-$name-audio.json").writeText(it) }
+        }
         val bmp=ui.takeScreenshot() ?: return
         try {
             val f=File(folder,"$stamp-$stage-$name.png")

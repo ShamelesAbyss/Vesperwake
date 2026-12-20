@@ -3009,7 +3009,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     else -> if (ok) "Crafted" else "Craft refused"
                 }
                 post {
-                    if (ok) { chime(GlassCue.CRAFT); tactile() }
+                    if (ok) { if(!isNativeAudioActive()) chime(GlassCue.CRAFT); tactile() }
                     Toast.makeText(context, label, Toast.LENGTH_SHORT).show()
                 }
             }
@@ -3094,7 +3094,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         if(committedLumen==LumenOrigin.INSTALLED_LAMP) placedLampThisVisit=true
                         // Native edit already committed atomically inside editAuthorizer before mutation.
                     }
-                    ChimeSynthesis.placementCue(e.material,receipt,committedLumen)?.let { cue -> post { chime(cue); tactile() } }
+                    ChimeSynthesis.placementCue(e.material,receipt,committedLumen)?.let { cue -> post { if(receipt!==PlacementResult.Placed || !isNativeAudioActive()) chime(cue); tactile() } }
                     if(canShowBuildCommit(e)) {
                         val label=when(receipt) {
                             PlacementResult.Placed -> BuildCommitText.accepted(e.material,committedLumen)
@@ -3119,7 +3119,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 if(active) {
                     announceForAccessibility(receipt.announcement)
                     Toast.makeText(context,receipt.announcement,Toast.LENGTH_SHORT).show()
-                    if(receipt.crafted) { chime(GlassCue.CRAFT); tactile() }
+                    if(receipt.crafted) { if(!isNativeAudioActive()) chime(GlassCue.CRAFT); tactile() }
                 }
             } }
             if(viewportGate!==viewport) { time=0L; break }
@@ -3340,7 +3340,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     val horizontal=abs(request.aim.aimX)>=abs(request.aim.aimY)
                     val direction=if(request.aim.aimX>0.0) 1 else -1
                     if(target!=null && horizontal && !encounter.isExhausted && g.pilotCut(target.x,target.y,direction)) {
-                        changed=true; post { chime(GlassCue.STONE); tactile() }
+                        changed=true; post { if(!isNativeAudioActive()) chime(GlassCue.STONE); tactile() }
                         "Pilot Cut opened two stone tiles."
                     } else "Pilot Cut needs the pick, one moss, and two reachable supported stones below open headroom."
                 } else if(request.action==CampAction.BUILD) {
@@ -3349,7 +3349,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         target==null -> "Aim at the left tile of a two-tile camp site."
                         else -> when(g.campBuildCheck(target.x,target.y)) {
                             CampBuildStatus.READY -> if(g.buildCamp(target.x,target.y)) {
-                                changed=true; post { chime(GlassCue.PLACE); tactile() }; "Trail camp built"
+                                changed=true; post { if(!isNativeAudioActive()) chime(GlassCue.PLACE); tactile() }; "Trail camp built"
                             } else "Camp could not be built. Nothing spent."
                             CampBuildStatus.OUT_OF_REACH -> "Move closer to both camp tiles."
                             CampBuildStatus.NEEDS_MATERIALS -> "A camp needs 1 Moss and 1 Stone."
@@ -3434,13 +3434,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     miningChips=MiningChipBurst.read(aim.x,aim.y,was,outcome,g.clockTicks,
                         mineInputGeneration,mineModeRevision)
                     changed=true
-                    val mx=aim.x.toLong(); val my=aim.y.toLong()
-                    val px=g.x.toFloat(); val py=g.y.toFloat()
+                    // The successful Rust transaction owns the material impact.
                     post {
                         tactile()
-                        if(isNativeAudioActive()) onNativeSound(EidolithNativeRuntime.SOUND_MINING_IMPACT,8,0.85f,(aim.x-px),(aim.y-py))
-                        else chime(miningCue(was))
-                        // Native edit already committed atomically inside editAuthorizer before mutation.
+                        if(!isNativeAudioActive()) chime(miningCue(was))
                     }
                 } else if(outcome==MineResult.WORKING && g.clockTicks%12==0L) {
                     val dx=(aim.x-g.x).toFloat(); val dy=(aim.y-g.y).toFloat()
@@ -3785,7 +3782,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         post {
             refreshActions() // Completion releases context, but MobileHud still fences the held thumb.
             if(active && !menuGate.open && stepScope()==request.drawn.scope) {
-                if(built) { chime(GlassCue.PLACE); tactile() }
+                if(built) { if(!isNativeAudioActive()) chime(GlassCue.PLACE); tactile() }
                 holdFeedback(caption)
             }
         }

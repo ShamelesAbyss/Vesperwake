@@ -26,6 +26,9 @@ pub enum SoundId {
     WaterBreakthrough,
     AqueductWheelLoop,
     LanternMarlChime,
+    PilotStream,
+    EarthCut,
+    VeinBreak,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -130,6 +133,9 @@ fn pack_command(cmd: AudioCommand) -> (u64, u64, u64, u64) {
                 SoundId::WaterBreakthrough => 12u64,
                 SoundId::AqueductWheelLoop => 13u64,
                 SoundId::LanternMarlChime => 14u64,
+                SoundId::PilotStream => 15u64,
+                SoundId::EarthCut => 16u64,
+                SoundId::VeinBreak => 17u64,
             };
             let w0 = 1u64 | (sid << 8) | (u64::from(priority) << 16) | (u64::from(voice_tag) << 32);
             let w1 = u64::from(gain.to_bits()) | (u64::from(seed) << 32);
@@ -188,6 +194,9 @@ fn unpack_command(w0: u64, w1: u64, w2: u64, w3: u64) -> Option<AudioCommand> {
                 12 => SoundId::WaterBreakthrough,
                 13 => SoundId::AqueductWheelLoop,
                 14 => SoundId::LanternMarlChime,
+                15 => SoundId::PilotStream,
+                16 => SoundId::EarthCut,
+                17 => SoundId::VeinBreak,
                 _ => return None,
             };
             Some(AudioCommand::PlayVoice {
@@ -314,7 +323,9 @@ pub struct AudioChannel<const N: usize> {
     paused: AtomicBool,
     shutdown: AtomicBool,
     stop_all_epoch: AtomicU64,
+    stop_tail: AtomicUsize,
     waterworks: AtomicU64,
+    rendered_water: AtomicU64,
     listener_x_bits: AtomicU32,
     listener_y_bits: AtomicU32,
     listener_radius_bits: AtomicU32,
@@ -338,7 +349,9 @@ impl<const N: usize> AudioChannel<N> {
             paused: AtomicBool::new(false),
             shutdown: AtomicBool::new(false),
             stop_all_epoch: AtomicU64::new(0),
+            stop_tail: AtomicUsize::new(0),
             waterworks: AtomicU64::new(0),
+            rendered_water: AtomicU64::new(0),
             listener_x_bits: AtomicU32::new(0.0f32.to_bits()),
             listener_y_bits: AtomicU32::new(0.0f32.to_bits()),
             listener_radius_bits: AtomicU32::new(24.0f32.to_bits()),
@@ -442,12 +455,26 @@ impl<const N: usize> AudioChannel<N> {
     /// the transient ring, is consumed once per callback even after focus loss.
     pub fn waterworks(&self,x:i16,y:i16,rpm:u16,sealed:bool) {
         let value=u64::from(x as u16) | (u64::from(y as u16)<<16) |
-            (u64::from(rpm)<<32) | (u64::from(sealed)<<48);
+            (u64::from(rpm.min(90))<<32) | (u64::from(sealed && rpm == 0)<<48);
         self.waterworks.store(value,Ordering::Release);
+    }
+
+    pub(crate) fn pilot_stream(&self, x: i16, y: i16) {
+        let value = u64::from(x as u16) | (u64::from(y as u16) << 16) | (1 << 49);
+        self.waterworks.store(value, Ordering::Release);
+    }
+
+    /// Last mixed block. The consumer alone owns the cumulative frame count.
+    pub fn rendered_water(&self) -> (u8, u8, u8, u64) {
+        let word = self.rendered_water.load(Ordering::Acquire);
+        (word as u8, (word >> 8) as u8, (word >> 16) as u8, word >> 24)
     }
 
     pub fn stop_all(&self) {
         self.waterworks.store(0, Ordering::Release);
+        // Only the consumer may advance head. Record the queue boundary so
+        // pending impacts from the previous save do not play in its successor.
+        self.stop_tail.store(self.commands.tail.load(Ordering::Acquire), Ordering::Release);
         self.stop_all_epoch.fetch_add(1, Ordering::Release);
     }
 
@@ -491,6 +518,9 @@ struct Voice {
     samples_played: u32,
     duration_samples: u32,
     phase: f32,
+    paddle_phase: f32,
+    paddle_step: f32,
+    filtered_noise: f32,
     rng_state: u32,
 }
 
@@ -507,6 +537,9 @@ impl Voice {
             samples_played: 0,
             duration_samples: 0,
             phase: 0.0,
+            paddle_phase: 0.0,
+            paddle_step: 0.0,
+            filtered_noise: 0.0,
             rng_state: 1,
         }
     }
@@ -557,6 +590,7 @@ pub struct AudioMixer {
     stolen_count: u64,
     sanitized_count: u64,
     last_stop_all_epoch: u64,
+    water_frames: u64,
     paused: bool,
     shut_down: bool,
 }
@@ -597,6 +631,7 @@ impl AudioMixer {
             stolen_count: 0,
             sanitized_count: 0,
             last_stop_all_epoch: 0,
+            water_frames: 0,
             paused: false,
             shut_down: false,
         }
@@ -615,6 +650,11 @@ impl AudioMixer {
         let stop_epoch = channel.stop_all_epoch.load(Ordering::Acquire);
         if stop_epoch != self.last_stop_all_epoch {
             self.last_stop_all_epoch = stop_epoch;
+            let cut = channel.stop_tail.load(Ordering::Acquire);
+            let head = channel.commands.head.load(Ordering::Relaxed);
+            if cut.wrapping_sub(head) <= N {
+                channel.commands.head.store(cut, Ordering::Release);
+            }
             for v in &mut self.voices {
                 v.active = false;
             }
@@ -683,6 +723,10 @@ impl AudioMixer {
             while drained < N && channel.commands.try_pop().is_some() {
                 drained += 1;
             }
+            for voice in &mut self.voices {
+                voice.active = false;
+            }
+            channel.rendered_water.store(self.water_frames << 24, Ordering::Release);
             for s in interleaved_stereo.iter_mut() {
                 *s = 0.0;
             }
@@ -690,12 +734,13 @@ impl AudioMixer {
         }
         self.drain_queue(&channel.commands);
         let state=channel.waterworks.load(Ordering::Acquire);
-        let x=state as i16 as f32;
-        let y=(state>>16) as i16 as f32;
+        let x=state as i16 as f32 + 0.5;
+        let y=(state>>16) as i16 as f32 + 0.5;
         let rpm=(state>>32) as u16;
         for (tag,sound,wanted,gain) in [
             (VOICE_TAG_AQUEDUCT_WHEEL,SoundId::AqueductWheelLoop,rpm!=0,0.25+0.36*f32::from(rpm)/60.0),
-            (VOICE_TAG_WATER_WALL,SoundId::WaterBehindWall,state>>48!=0,0.3)
+            (VOICE_TAG_WATER_WALL,SoundId::WaterBehindWall,state & (1<<48)!=0,0.3),
+            (VOICE_TAG_PILOT,SoundId::PilotStream,state & (1<<49)!=0,0.52)
         ] {
             let mut found=false;
             for voice in &mut self.voices {
@@ -711,7 +756,33 @@ impl AudioMixer {
                 self.apply_command(AudioCommand::PlayVoice{voice_tag:tag,sound,priority:5,gain,world_x:x,world_y:y,seed:0x7147});
             }
         }
+        // Read the winning voices, not just the request. The bounded voice
+        // pool may have refused a loop. Count only spatially mixed frames.
+        let (mut mode, mut voices) = (0u64, 0u64);
+        for v in &mut self.voices {
+            if !v.active || !v.is_water_loop() { continue; }
+            if v.sound == SoundId::AqueductWheelLoop {
+                v.paddle_step = f32::from(rpm) * 8.0 / (60.0 * self.sample_rate);
+            }
+            let (left, right) = spatial_gains(v.world_x - self.listener_x, v.world_y - self.listener_y, self.hearing_radius);
+            if (left + right) * v.gain * self.sfx_scale > 0.0 && interleaved_stereo.len() >= 2 {
+                voices += 1;
+                mode = match v.sound {
+                    SoundId::WaterBehindWall => 1,
+                    SoundId::AqueductWheelLoop => 2,
+                    _ => 3,
+                };
+            }
+        }
         self.render_block(interleaved_stereo);
+        if voices > 0 {
+            self.water_frames = self.water_frames.saturating_add((interleaved_stereo.len() / 2) as u64);
+        }
+        let speed = if mode == 2 { u64::from(rpm) } else { 0 };
+        channel.rendered_water.store(
+            (self.water_frames << 24) | (voices << 16) | (speed << 8) | mode,
+            Ordering::Release,
+        );
         let pct = (self.music_target_gain * 100.0).round() as u64;
         channel.rendered_music.store((self.music_frames << 16) | (pct << 8) |
             u64::from(self.music_track), Ordering::Release);
@@ -766,6 +837,9 @@ impl AudioMixer {
                         samples_played: 0,
                         duration_samples: dur,
                         phase: 0.0,
+                        paddle_phase: 0.0,
+                        paddle_step: 8.0 / self.sample_rate,
+                        filtered_noise: 0.0,
                         rng_state: seed.max(1),
                     };
                 }
@@ -842,8 +916,7 @@ impl AudioMixer {
                 right += sample * rg;
                 v.samples_played = v.samples_played.saturating_add(1);
                 if v.samples_played >= v.duration_samples {
-                    if (v.tag==VOICE_TAG_AQUEDUCT_WHEEL && v.sound==SoundId::AqueductWheelLoop) ||
-                       (v.tag==VOICE_TAG_WATER_WALL && v.sound==SoundId::WaterBehindWall) {
+                    if v.is_water_loop() {
                         v.samples_played=0;
                     }else{v.active = false;}
                 }
@@ -977,6 +1050,9 @@ const fn sound_duration_secs(sound: SoundId) -> f32 {
         SoundId::WaterBreakthrough => 0.55,
         SoundId::AqueductWheelLoop => 0.65,
         SoundId::LanternMarlChime => 0.35,
+        SoundId::PilotStream => 0.5,
+        SoundId::EarthCut => 0.105,
+        SoundId::VeinBreak => 0.18,
     }
 }
 
@@ -1053,11 +1129,29 @@ fn synth_voice_sample(v: &mut Voice, sample_rate: f32) -> f32 {
             v.phase = (v.phase + freq / sample_rate).fract();
             (v.phase * std::f32::consts::TAU).sin() * env * 0.40
         }
-        SoundId::WaterBehindWall => {
-            // Dampened low-pass-style rumble suggesting water held behind rock.
+        SoundId::EarthCut => {
             let n = next_noise_f32(&mut v.rng_state);
+            v.filtered_noise += 0.29 * (n - v.filtered_noise);
+            v.phase = (v.phase + (172.0 - 85.0 * t) / sample_rate).fract();
+            ((v.phase * std::f32::consts::TAU).sin() * 0.19 + v.filtered_noise * 0.85) * env
+        }
+        SoundId::VeinBreak => {
+            let n = next_noise_f32(&mut v.rng_state);
+            v.phase = (v.phase + 762.0 / sample_rate).fract();
+            let angle = v.phase * std::f32::consts::TAU;
+            (angle.sin() * 0.24 + (angle * 3.0).sin() * 0.12 + n * env * 0.33) * env
+        }
+        SoundId::PilotStream => {
+            let n = next_noise_f32(&mut v.rng_state);
+            v.filtered_noise += 0.18 * (n - v.filtered_noise);
+            v.phase = (v.phase + (420.0 + v.filtered_noise * 340.0) / sample_rate).fract();
+            v.filtered_noise * 0.35 + (v.phase * std::f32::consts::TAU).sin() * 0.025
+        }
+        SoundId::WaterBehindWall => {
+            let n = next_noise_f32(&mut v.rng_state);
+            v.filtered_noise += 0.035 * (n - v.filtered_noise);
             v.phase = (v.phase + 68.0 / sample_rate).fract();
-            ((v.phase * std::f32::consts::TAU).sin() * 0.72 + n * 0.28) * 0.22
+            ((v.phase * std::f32::consts::TAU).sin() * 0.63 + v.filtered_noise * 1.3) * 0.22
         }
         SoundId::WaterBreakthrough => {
             // Bright rushing surge transitioning from impact down to open stream.
@@ -1068,7 +1162,9 @@ fn synth_voice_sample(v: &mut Voice, sample_rate: f32) -> f32 {
         }
         SoundId::AqueductWheelLoop => {
             // Rhythmic wooden paddle turn scaled to operating channel state.
-            let pulse = (t * std::f32::consts::TAU * 4.0).sin().abs();
+            // Eight paddles per revolution. Preserve angular phase on speed changes.
+            v.paddle_phase = (v.paddle_phase + v.paddle_step).fract();
+            let pulse = (v.paddle_phase * std::f32::consts::PI).sin();
             v.phase = (v.phase + 115.0 / sample_rate).fract();
             let n = next_noise_f32(&mut v.rng_state);
             ((v.phase * std::f32::consts::TAU).sin() * 0.6 + n * 0.4) * (0.25 + 0.75 * pulse) * 0.28
@@ -1086,6 +1182,16 @@ fn synth_voice_sample(v: &mut Voice, sample_rate: f32) -> f32 {
 /// reopening a flowing world starts the loop once rather than stacking voices.
 pub const VOICE_TAG_AQUEDUCT_WHEEL: u32 = 0xA001;
 pub const VOICE_TAG_WATER_WALL: u32 = 0xA002;
+const VOICE_TAG_PILOT: u32 = 0xA003;
+
+impl Voice {
+    fn is_water_loop(&self) -> bool {
+        matches!((self.tag, self.sound),
+            (VOICE_TAG_AQUEDUCT_WHEEL, SoundId::AqueductWheelLoop)
+            | (VOICE_TAG_WATER_WALL, SoundId::WaterBehindWall)
+            | (VOICE_TAG_PILOT, SoundId::PilotStream))
+    }
+}
 
 /// Single-owner acoustic state tracker for the aqueduct.
 /// Emits exact non-stacking commands when flow starts, stops, is plugged, or breaches.
