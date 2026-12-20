@@ -58,6 +58,8 @@ class MainActivity : Activity() {
     private var importDocumentSignal:PortableExpeditionDocument.Stop?=null
     private var importCommitLease:AtomicBoolean?=null
     private var pendingDiagnosticsRequest:Int?=null
+    private var pendingDiagnosticsSnapshot:String?=null
+    private var lastConfirmedGameplaySnapshot:String?=null
     private lateinit var vulkanSurface:EidolithVulkanSurfaceView
 
     private fun releaseModalReads() {
@@ -222,6 +224,10 @@ class MainActivity : Activity() {
             Panel.MARKS -> Unit // Routed above to the owned trailmark panel.
             Panel.INFO -> {
                 val backendJson=eidolithRuntime.getBackendInfoJson()
+                val prePanelSnapshot=buildEidolithDiagnosticsJson()
+                if(runCatching { org.json.JSONObject(backendJson).optJSONObject("lumen")?.optBoolean("proven_direct_vulkan",false) ?: false }.getOrDefault(false)) {
+                    lastConfirmedGameplaySnapshot=prePanelSnapshot
+                }
                 val summary=runCatching {
                     val root=org.json.JSONObject(backendJson)
                     val lumen=root.optJSONObject("lumen") ?: root
@@ -265,6 +271,8 @@ class MainActivity : Activity() {
                             }
                             val req=nextSaveDocumentRequest++
                             pendingDiagnosticsRequest=req
+                            // Capture immutable pre-picker snapshot BEFORE Android opens ACTION_CREATE_DOCUMENT.
+                            pendingDiagnosticsSnapshot=prePanelSnapshot
                             val intent=android.content.Intent(android.content.Intent.ACTION_CREATE_DOCUMENT).apply {
                                 addCategory(android.content.Intent.CATEGORY_OPENABLE)
                                 type="application/json"
@@ -624,6 +632,8 @@ class MainActivity : Activity() {
         val diagReq=pendingDiagnosticsRequest
         if(diagReq!=null && diagReq==requestCode) {
             pendingDiagnosticsRequest=null
+            val prePickerJson=pendingDiagnosticsSnapshot
+            pendingDiagnosticsSnapshot=null
             if(resultCode!=RESULT_OK) {
                 Toast.makeText(this,"Diagnostics export canceled",Toast.LENGTH_SHORT).show()
                 return
@@ -632,7 +642,15 @@ class MainActivity : Activity() {
                 Toast.makeText(this,"No document URI returned",Toast.LENGTH_SHORT).show()
                 return
             }
-            val payload=buildEidolithDiagnosticsJson().toByteArray(Charsets.UTF_8)
+            // Write immutable pre-picker snapshot; record post-picker state separately without overwriting it.
+            val exportObj=runCatching { org.json.JSONObject(prePickerJson ?: buildEidolithDiagnosticsJson()) }
+                .getOrElse { org.json.JSONObject() }
+            exportObj.put("snapshot_stage", if(prePickerJson!=null) "pre_picker_immutable" else "post_picker_fallback")
+            exportObj.put("post_picker_backend", runCatching { org.json.JSONObject(eidolithRuntime.getBackendInfoJson()) }.getOrElse { org.json.JSONObject() })
+            lastConfirmedGameplaySnapshot?.let { last ->
+                exportObj.put("last_confirmed_gameplay_snapshot", runCatching { org.json.JSONObject(last) }.getOrElse { org.json.JSONObject() })
+            }
+            val payload=exportObj.toString(2).toByteArray(Charsets.UTF_8)
             val resolver=applicationContext.contentResolver
             Thread {
                 val ok=runCatching {
@@ -1202,7 +1220,7 @@ class MainActivity : Activity() {
             }
             true
         }
-        val tool=nativeControl("Tool","⚒") {
+        val tool=nativeControl("Cycle tool","⛏") {
             val next=when(field.mode) { Tile.AIR -> Tile.EARTH; Tile.EARTH -> Tile.STONE; Tile.STONE -> Tile.LUMEN; else -> Tile.AIR }
             selectTool(next)
         }
@@ -1284,6 +1302,7 @@ class MainActivity : Activity() {
         layout.addView(bar, FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM))
         layout.addView(rail, FrameLayout.LayoutParams(-2,-2,Gravity.TOP or Gravity.RIGHT))
         bar.addOnLayoutChangeListener { _,_,top,_,_,_,_,_,_ -> field.updateDock(top) }
+        rail.addOnLayoutChangeListener { _,left,_,right,_,_,_,_,_ -> field.updateRightRailWidth((right-left).toFloat()) }
         outer.addView(layout,FrameLayout.LayoutParams(-1,-1))
         val notice=TextView(this).apply {
             text="Play paused. Enlarge or unfold the window."
@@ -1484,6 +1503,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val inventoryChanged:(Stock)->Unit) : View(context) {
     private var vkTerrainIds=ShortArray(0)
     private var vkLightLevels=ByteArray(0)
+    private var rightRailWidthPx=0f
+    fun updateRightRailWidth(px:Float) {
+        val clamped=px.coerceAtLeast(0f)
+        if(clamped!=rightRailWidthPx) { rightRailWidthPx=clamped; invalidate() }
+    }
     private fun canonicalMaterialId(tileOrdinal:Int,installedLamp:Boolean=false):Int=when(tileOrdinal) {
         Tile.LUMEN.ordinal -> if(installedLamp) 5 else 4
         Tile.BEDROCK.ordinal -> 6
@@ -2178,7 +2202,15 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     when(val result=heldBuildWorker?.commit(scope,request) {
                         currentHoldScope(scope) && !encounter.isExhausted
                     }) {
-                        is HeldBuildWorker.Commit.Checked->result.receipt
+                        is HeldBuildWorker.Commit.Checked-> {
+                            if(result.receipt===PlacementResult.Placed) {
+                                result.target?.let { placedCoord=Dig(it.x,it.y) }
+                                if(e.material==Tile.LUMEN && placedCoord!=null) {
+                                    committedLumen=g.lumenOriginAt(placedCoord!!.x,placedCoord!!.y)
+                                }
+                            }
+                            result.receipt
+                        }
                         else-> {
                             post { if(currentHoldScope(scope)) holdFeedback("Held target changed. Nothing placed.") }
                             null
@@ -3034,7 +3066,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 val col=i%cols; val row=i/cols
                 val wx=p.left+col; val wy=p.top+row
                 val intensity=(p.lights?.at(wx,wy) ?: 0).coerceIn(0,15)
-                val deepAir=if(p.strata==null && wy>13) 0x80 else 0
+                val deepAir=if(wy>13) 0x80 else 0
                 vkLightLevels[i]=(intensity or deepAir).toByte()
                 val actual=p.cells[i]
                 val tile=if(actual==Tile.LUMEN.ordinal && p.oreAppearance[i]==OreVisibility.HIDDEN) {
@@ -3549,7 +3581,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             p.weather==Weather.RAIN,p.resolve,p.saveNotice ?: lastStepHint ?: campHint ?: if(wispArmed) action
                 else (if(drawMode==Tile.AIR) p.mineNotice ?: miningReceiptCaption(p) else null)
                     ?: committed?.label?.visual ?: holdHint ?: action,warning?:bearing?:holdHelp?:touchRoom.statusDetail(),
-            p.warning!=null || p.exhausted)
+            p.warning!=null || p.exhausted,reservedRightPx=rightRailWidthPx)
         // Camp construction has a two-site worker verdict; other camp actions retain the old target.
         if(!stepBusy && !menuGate.open && campAction!=CampAction.BUILD && (campAction!=null || (drawMode==Tile.AIR && controls.mineRequested)))
             targeted(controls,playerX,playerY,true) { tx,ty ->

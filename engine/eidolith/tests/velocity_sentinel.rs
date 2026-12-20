@@ -125,7 +125,9 @@ fn sentinel_percentiles_deadlines_and_unmeasured_json() {
     assert_eq!(s.p50_us, 5_100);
     assert_eq!(s.p95_us, 9_600);
     assert_eq!(s.p99_us, 10_000);
-    assert_eq!(s.missed_120hz_deadlines, 17); // 8400..=10000
+    assert_eq!(s.missed_120hz_deadlines, 0); // No frame_interval_us supplied!
+    assert_eq!(s.intervals_over_60hz_target, 0);
+    assert_eq!(s.long_recovery_gaps, 0);
     assert_eq!(s.missed_budget_5_5ms, 45); // 5600..=10000
     assert_eq!(s.frame_interval_mean_us, None);
     assert_eq!(s.sustained_fps, None);
@@ -137,13 +139,67 @@ fn sentinel_percentiles_deadlines_and_unmeasured_json() {
     assert_eq!(s.fold_transitions, 1);
 
     let json = telemetry.export_json();
+    assert!(json.contains("\"schema\":\"eidolith.sentinel.v3\""));
     assert!(json.contains("\"workload\":\"host_cpu_benchmark\""));
     assert!(json.contains("\"sustained_fps\":\"unmeasured\""));
+    assert!(json.contains("\"callback_interval_fps\":\"unmeasured\""));
     assert!(json.contains("\"panel_fps\":\"unmeasured\""));
     assert!(json.contains("\"gpu_mean_us\":\"unmeasured\""));
-    assert!(json.contains("\"missed_120hz_deadlines\":17"));
+    assert!(json.contains("\"missed_120hz_deadlines\":0"));
 
     let text = telemetry.export_text();
     assert!(text.contains("sustained_fps=unmeasured"));
     assert!(text.contains("gpu_mean=unmeasured"));
+}
+
+#[test]
+fn sentinel_interval_deadlines_stalls_pause_gaps_and_ring_wrap() {
+    let mut telemetry = SentinelTelemetry::new(WorkloadKind::PlayableEngineValidation, 8);
+    // Exact 120 Hz (8333), exact 60 Hz (16667), 50 ms stall (50000), pause gap (250000), missing (None).
+    let samples = [
+        Some(8_333),   // 120 Hz ok
+        Some(8_333),   // 120 Hz ok
+        Some(11_111),  // 90 Hz -> > 120 Hz deadline
+        Some(16_667),  // 60 Hz -> > 120 Hz deadline, <= 60 Hz target
+        Some(50_000),  // 50 ms stall -> > 120 Hz & > 60 Hz
+        Some(250_000), // pause/picker gap -> excluded into long_recovery_gaps
+        None,          // missing timestamp
+        Some(8_333),   // 120 Hz ok
+    ];
+    for iv in samples {
+        telemetry.record(FrameSample {
+            total_us: 2, // tiny CPU step MUST NOT hide interval misses!
+            cpu_us: 2,
+            frame_interval_us: iv,
+            gpu_us: None,
+            aegis_ns: None,
+            arena_high_water_bytes: 0,
+            resident_chunks: 4,
+        });
+    }
+    let s = telemetry.summarize();
+    assert_eq!(s.window_frames, 8);
+    assert_eq!(s.interval_sample_count, 6);
+    assert_eq!(s.missed_120hz_deadlines, 3);
+    assert_eq!(s.intervals_over_60hz_target, 1);
+    assert_eq!(s.long_recovery_gaps, 1);
+    assert_eq!(s.missed_budget_5_5ms, 0);
+    assert_eq!(s.frame_interval_max_us, Some(50_000));
+    assert!(s.sustained_fps.is_some());
+
+    // Push 4 more samples to test ring-buffer wrap without panic or drift.
+    for _ in 0..4 {
+        telemetry.record(FrameSample {
+            total_us: 1,
+            cpu_us: 1,
+            frame_interval_us: Some(8_333),
+            gpu_us: None,
+            aegis_ns: None,
+            arena_high_water_bytes: 0,
+            resident_chunks: 4,
+        });
+    }
+    let s2 = telemetry.summarize();
+    assert_eq!(s2.total_frames, 12);
+    assert_eq!(s2.window_frames, 8);
 }
