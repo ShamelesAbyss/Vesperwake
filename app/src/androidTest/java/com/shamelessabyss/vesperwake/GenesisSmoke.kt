@@ -27,11 +27,13 @@ import java.util.concurrent.atomic.AtomicBoolean
 class GenesisSmoke : Instrumentation() {
     private var geometry="compact"
     private var scenario="default"
+    private var journeyArgs=Bundle()
     private var switchbackEvidence=false
     override fun onCreate(arguments:Bundle?) {
         super.onCreate(arguments)
         geometry=arguments?.getString("geometry") ?: "compact"
         scenario=arguments?.getString("scenario") ?: "default"
+        if(scenario=="waterJourney" && arguments!=null) journeyArgs=Bundle(arguments)
         switchbackEvidence=arguments?.getString("switchbackEvidence")=="true"
         start()
     }
@@ -3248,6 +3250,14 @@ class GenesisSmoke : Instrumentation() {
         val owner=targetContext.applicationContext as Application
         owner.registerActivityLifecycleCallbacks(observer)
         try {
+            if(scenario=="waterJourney") {
+                launch()
+                waitForVulkanInputWitness()
+                WaterJourney(this,descriptiveView("Vesperwake world"),
+                    descriptiveView("Vesperwake inventory hotbar"),journeyArgs).run()
+                result.putString("stream","\nWATER_JOURNEY_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
             if(scenario=="prisma") {
                 runOnMainSync { qualifyReportedControllerAxes(targetContext) }
                 checkpoint("prisma-reported-axis-adapter-bounds-neutral-and-disconnect")
