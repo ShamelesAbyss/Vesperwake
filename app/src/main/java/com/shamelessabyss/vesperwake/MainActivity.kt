@@ -36,7 +36,33 @@ private sealed interface TrailMenuAction {
     data object Nearest:TrailMenuAction
 }
 
-class MainActivity : Activity() {
+class MainActivity : Activity(), MenuSaveOwner {
+    override fun canReturnToMenu(): Boolean = ::field.isInitialized && !isDestroyed && !isFinishing
+    override fun requestMenuSave(returnToMenu: Boolean, done: (Boolean) -> Unit) {
+        if (!::field.isInitialized || isDestroyed || isFinishing) {
+            done(false)
+            return
+        }
+        field.saveNow { ok, notice ->
+            runOnUiThread {
+                if (isDestroyed || isFinishing) return@runOnUiThread
+                done(ok)
+                if (ok && returnToMenu) {
+                    dialog?.setOnDismissListener(null)
+                    dialog?.dismiss()
+                    dialog = null
+                    panel = null
+                    val intent = android.content.Intent(this, AwakeningActivity::class.java).apply {
+                        addFlags(android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    }
+                    startActivity(intent)
+                    finish()
+                } else if (!ok) {
+                    Toast.makeText(this, notice, Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
     private lateinit var field: Field
     private lateinit var posture: FoldLayout
     private lateinit var glass: GlassSound
@@ -202,7 +228,8 @@ class MainActivity : Activity() {
                           suggestSwitchbackQuantity:Boolean=false) {
         if(next==Panel.WORLDS) { worldMenu(); return }
         if(next==Panel.MARKS) { showTrailmarks(); return }
-        if(next==Panel.BLUEPRINT && !BuildConfig.DEBUG) return
+        if(next==Panel.BLUEPRINT && !BuildConfig.ENGINEERING_TOOLS) return
+        if(next==Panel.INFO && !BuildConfig.ENGINEERING_TOOLS) return
         releaseModalReads()
         field.setMenuOpen(true)
         hardware.reset()
@@ -221,13 +248,19 @@ class MainActivity : Activity() {
             Panel.PAUSE -> {
                 val sheet=ExpeditionSheet(this,live={
                     panelOwner===field && panel==Panel.PAUSE && pauseSource?.let(::ownsModal)==true
-                })
+                }, owner=this)
                 sheet.primary { pauseSource?.dismiss() }
                 sheet.section("Settings")
-                sheet.row("Controls") { showPanel(Panel.CONTROLS) }
-                sheet.row("Audio",{ showPanel(Panel.AUDIO) },"Field diagnostics",{ showPanel(Panel.INFO) })
+                sheet.row("Controls",{ showPanel(Panel.CONTROLS) },"Audio",{ showPanel(Panel.AUDIO) })
                 sheet.section("Expedition")
-                sheet.row("Journal",{ showPanel(Panel.JOURNAL) },"Tool management",{ showPanel(Panel.TOOLS) })
+                sheet.row("Pack",{ showPanel(Panel.BACKPACK) },"Workshop",{ showPanel(Panel.WORKSHOP) })
+                sheet.row("Journal",{ showPanel(Panel.JOURNAL) },"Worlds",{ worldMenu() })
+                if(BuildConfig.ENGINEERING_TOOLS) {
+                    sheet.section("Engineering")
+                    sheet.row("Field diagnostics",{ showPanel(Panel.INFO) },"Tool management",{ showPanel(Panel.TOOLS) })
+                } else {
+                    sheet.row("Tools") { showPanel(Panel.TOOLS) }
+                }
                 builder.setTitle("Expedition paused").setView(sheet).setNegativeButton("Close",null)
             }
             Panel.AUDIO -> {
@@ -1321,11 +1354,15 @@ class MainActivity : Activity() {
                         if (proven) {
                             vulkanRecoveryNotice.visibility = View.GONE
                         } else {
-                            val reason = runCatching {
-                                val root = org.json.JSONObject(eidolithRuntime.getBackendInfoJson())
-                                (root.optJSONObject("lumen") ?: root).optString("fallback_reason", "surface_epoch_pending")
-                            }.getOrDefault("surface_epoch_pending")
-                            vulkanRecoveryText.text = "Display surface paused — restoring Vulkan renderer. Gameplay halted.\nReason: $reason"
+                            vulkanRecoveryText.text = if (BuildConfig.ENGINEERING_TOOLS) {
+                                val reason = runCatching {
+                                    val root = org.json.JSONObject(eidolithRuntime.getBackendInfoJson())
+                                    (root.optJSONObject("lumen") ?: root).optString("fallback_reason", "surface_epoch_pending")
+                                }.getOrDefault("surface_epoch_pending")
+                                "Display surface paused — restoring Vulkan renderer. Gameplay halted.\nReason: $reason"
+                            } else {
+                                "Restoring display…"
+                            }
                             vulkanRecoveryNotice.visibility = View.VISIBLE
                         }
                     }
@@ -1336,12 +1373,14 @@ class MainActivity : Activity() {
                     if (isDestroyed || isFinishing) return@runOnUiThread
                     val b = AlertDialog.Builder(this@MainActivity, R.style.VesperFieldworkDialog)
                         .setTitle("World could not be opened")
-                        .setMessage("${failed.notice}\n\nReason: ${failed.reason}\nSlot: ${failed.slot.displayName}")
+                        .setMessage("${failed.notice}\n\nSlot: ${failed.slot.displayName}")
                         .setPositiveButton("Retry") { _, _ -> field.requestWorldReload(WorldLoadProvenance.RETRY) }
                         .setNegativeButton("Worlds") { _, _ -> worldMenu() }
-                        .setNeutralButton("Field diagnostics") { _, _ -> showPanel(Panel.INFO) }
+                    if (BuildConfig.ENGINEERING_TOOLS) {
+                        b.setNeutralButton("Field diagnostics") { _, _ -> showPanel(Panel.INFO) }
+                    }
                     if (failed.recoverableBackup) {
-                        b.setMessage("${failed.notice}\n\nA validated backup copy exists. Reason: ${failed.reason}\nSlot: ${failed.slot.displayName}")
+                        b.setMessage("${failed.notice}\n\nA validated backup copy exists.\nSlot: ${failed.slot.displayName}")
                             .setPositiveButton("Restore backup") { _, _ -> field.requestWorldReload(WorldLoadProvenance.RESTORE) }
                     }
                     presentModal(b.create(), Panel.WORLDS)
@@ -1591,7 +1630,9 @@ class MainActivity : Activity() {
             setPadding(pad,pad,pad,pad)
             isClickable=true
             addView(vulkanRecoveryText,LinearLayout.LayoutParams(-1,-2))
-            addView(recoveryDiag,LinearLayout.LayoutParams(-2,-2).apply { topMargin=(14*resources.displayMetrics.density).toInt() })
+            if (BuildConfig.ENGINEERING_TOOLS) {
+                addView(recoveryDiag,LinearLayout.LayoutParams(-2,-2).apply { topMargin=(14*resources.displayMetrics.density).toInt() })
+            }
             visibility=View.VISIBLE
         }
         outer.addView(vulkanRecoveryNotice,FrameLayout.LayoutParams(-1,-1))
@@ -2571,6 +2612,45 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             newSeed = if (provenance == WorldLoadProvenance.NEW) SEED else null,
             backend = backend,
         )
+    }
+    /** Serialize a durable manual save on the single world lane; never reports false success. */
+    fun saveNow(onResult: (Boolean, String) -> Unit) {
+        thread.execute {
+            val g = world
+            if (g == null) {
+                onResult(false, "World is not loaded yet.")
+                return@execute
+            }
+            if (!allowSave || loadFailed) {
+                onResult(false, "Saving is paused to protect the existing world file.")
+                return@execute
+            }
+            onSaveIoChanged(true)
+            try {
+                val bytes = g.encodeOrNull()
+                if (bytes == null) {
+                    saveNotice = "Save failed — state could not be serialized. Previous file retained."
+                    onResult(false, saveNotice!!)
+                    return@execute
+                }
+                val out = store.startWrite()
+                try {
+                    out.write(bytes)
+                    store.finishWrite(out)
+                } catch (e: Exception) {
+                    store.failWrite(out)
+                    throw e
+                }
+                val stamp = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date())
+                saveNotice = null
+                onResult(true, "Saved · $stamp")
+            } catch (_: Exception) {
+                saveNotice = "Save failed. Previous file retained."
+                onResult(false, saveNotice!!)
+            } finally {
+                onSaveIoChanged(false)
+            }
+        }
     }
     private fun save() {
         val g = world ?: return
