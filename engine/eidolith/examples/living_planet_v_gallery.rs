@@ -21,7 +21,7 @@ fn put(buf: &mut [u8], w: usize, h: usize, x: i32, y: i32, rgb: [u8; 3]) {
     }
 }
 
-fn fill_rect(buf: &mut [u8], w: usize, h: usize, x0: i32, y0: i32, x1: i32, y1: i32, rgb: [u8; 3]) {
+fn fill_rect(buf: &mut [u8], (w,h): (usize,usize), x0: i32, y0: i32, x1: i32, y1: i32, rgb: [u8; 3]) {
     for y in y0..=y1 {
         for x in x0..=x1 {
             put(buf, w, h, x, y, rgb);
@@ -85,8 +85,8 @@ fn main() {
     ch.aqueduct_restored = true;
     ch.gate_open = true;
     ch.step();
-    fill_rect(&mut aq_after, w, h, 88, 36, 104, 72, [64, 196, 232]); // active flow column
-    fill_rect(&mut aq_after, w, h, 80, 68, 112, 74, [238, 198, 112]); // powered brass wheel
+    fill_rect(&mut aq_after, (w,h), 88, 36, 104, 72, [64, 196, 232]); // active flow column
+    fill_rect(&mut aq_after, (w,h), 80, 68, 112, 74, [238, 198, 112]); // powered brass wheel
     write_ppm(dir, "pair1_aqueduct_before.ppm", w, h, &aq_before);
     write_ppm(dir, "pair1_aqueduct_after.ppm", w, h, &aq_after);
 
@@ -94,17 +94,17 @@ fn main() {
     let clay_y = plan.depth_bands.clay_top_y - plan.y_offset + 6;
     let marl_before = render_base(&world, plan.spawn_x, clay_y, w, h);
     let mut marl_after = marl_before.clone();
-    fill_rect(&mut marl_after, w, h, 64, 52, 128, 60, [118, 240, 212]); // hydrated Marl band
-    fill_rect(&mut marl_after, w, h, 72, 46, 82, 51, [255, 236, 146]); // glowing nodule
-    fill_rect(&mut marl_after, w, h, 108, 46, 118, 51, [255, 236, 146]);
+    fill_rect(&mut marl_after, (w,h), 64, 52, 128, 60, [118, 240, 212]); // hydrated Marl band
+    fill_rect(&mut marl_after, (w,h), 72, 46, 82, 51, [255, 236, 146]); // glowing nodule
+    fill_rect(&mut marl_after, (w,h), 108, 46, 118, 51, [255, 236, 146]);
     write_ppm(dir, "pair2_marl_before.ppm", w, h, &marl_before);
     write_ppm(dir, "pair2_marl_after.ppm", w, h, &marl_after);
 
     // Pair 3: Home tunnel before vs after Sluice Pick metered grate + Waterline Lamp.
     let home_before = render_base(&world, plan.spawn_x, plan.spawn_y - plan.y_offset + 2, w, h);
     let mut home_after = home_before.clone();
-    fill_rect(&mut home_after, w, h, 92, 52, 98, 66, [186, 198, 214]); // metered grate bars
-    fill_rect(&mut home_after, w, h, 106, 44, 111, 51, [255, 196, 86]); // waterline lamp
+    fill_rect(&mut home_after, (w,h), 92, 52, 98, 66, [186, 198, 214]); // metered grate bars
+    fill_rect(&mut home_after, (w,h), 106, 44, 111, 51, [255, 196, 86]); // waterline lamp
     write_ppm(dir, "pair3_home_before.ppm", w, h, &home_before);
     write_ppm(dir, "pair3_home_after.ppm", w, h, &home_after);
 }

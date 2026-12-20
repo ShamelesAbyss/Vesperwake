@@ -475,17 +475,32 @@ internal class WaterJourney(
             "quarry"->{
                 hit("River")
                 watch("bearing")
-                walk(ore)
+                if(frame().y<9.0)walk(ore)
                 watch("flint")
                 hit("Dig")
                 var cuts=0
-                while(frame().stone<6 && cuts<9){
+                while(frame().stone<6 && cuts<6 && frame().y<13.0){
                     val prev=frame()
                     tap(prompt("Dig down"))
                     until(6000,"quarry floor"){frame().y>prev.y+.65 && frame().grounded}
                     cuts++
                     log("cut $cuts "+frame())
                     if(cuts==2)watch("seam")
+                }
+                // Accumulate construction stone by ordinary held side mining.
+                // Stop at six rather than cutting through the next seam.
+                for(side in listOf(-1,1,-1,1,-1,1)){
+                    if(frame().stone>=6)break
+                    val ox=area.left+area.width()*.83f
+                    val oy=area.top+area.height()*.63f
+                    val last=frame()
+                    send(MotionEvent.ACTION_DOWN,ox,oy)
+                    try{
+                        send(MotionEvent.ACTION_MOVE,ox+side*radius,oy)
+                        until(6000,"work quarry face"){frame().stone>last.stone || frame().tick-last.tick>90}
+                    }finally{send(MotionEvent.ACTION_UP)}
+                    waitForTicks(6)
+                    log("face $side "+frame())
                 }
                 hit("River")
                 watch("stock")
