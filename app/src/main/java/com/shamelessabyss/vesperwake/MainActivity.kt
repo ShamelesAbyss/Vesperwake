@@ -682,7 +682,7 @@ class MainActivity : Activity(), MenuSaveOwner {
             throw t
         }
     }
-    private data class SlotSummary(val slot:WorldSlot,val state:SlotState,val seed:Long?,val notice:String?)
+    private data class SlotSummary(val slot:WorldSlot,val state:SlotState,val seed:Long?,val notice:String?,val continental:Boolean)
     private fun slotPrefs()=expeditionPreferences(this)
     private fun replaceDialog(view:AlertDialog) {
         field.setMenuOpen(true)
@@ -697,7 +697,7 @@ class MainActivity : Activity(), MenuSaveOwner {
         WorldLane.worker.execute {
             val entries=WorldSlot.entries.map { slot ->
                 val x=slotDirectory.open(slot)
-                SlotSummary(slot,x.state,x.seed,x.notice)
+                SlotSummary(slot,x.state,x.seed,x.notice,x.world?.usesContinentalGenerator==true)
             }
             handler.post {
                 if(isDestroyed || isFinishing || dialog!==loading || !loading.isShowing) return@post
@@ -709,7 +709,8 @@ class MainActivity : Activity(), MenuSaveOwner {
                         SlotState.DAMAGED -> "damaged, preserved"
                         SlotState.INTERRUPTED -> "interrupted, preserved"
                     }
-                    "${entry.slot.displayName} · $status"+(if(entry.slot==currentSlot) " · active" else "")
+                    val generator=if(entry.continental) " · Continental" else ""
+                    "${entry.slot.displayName}$generator · $status"+(if(entry.slot==currentSlot) " · active" else "")
                 }.toTypedArray()
                 val enabled=entries.map { entry ->
                     expeditionRowActionable(entry.slot==currentSlot,entry.state==SlotState.READ_ONLY,BuildConfig.DEBUG)
@@ -735,7 +736,7 @@ class MainActivity : Activity(), MenuSaveOwner {
 
     private fun showExportSources() {
         val waiting=AlertDialog.Builder(this).setTitle("Export save copy")
-            .setMessage("Checking which last-saved expeditions can be copied…")
+            .setMessage("Checking which last-saved Classic expeditions can be copied…")
             .setNegativeButton("Back") { origin,_->if(ownsModal(origin)) worldMenu() }.create()
         replaceDialog(waiting)
         WorldLane.worker.execute {
@@ -746,7 +747,7 @@ class MainActivity : Activity(), MenuSaveOwner {
             handler.post {
                 if(!ownsModal(waiting)) return@post
                 if(available.isEmpty()) {
-                    saveExportResult("No committed primary save is available. Nothing was copied.")
+                    saveExportResult("No committed Classic save is available for portable export. Nothing was copied.")
                     return@post
                 }
                 val labels=available.map { "${it.source.displayName} · seed ${it.seed}" }.toTypedArray()
@@ -1075,6 +1076,20 @@ class MainActivity : Activity(), MenuSaveOwner {
                 inputType=android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_SIGNED
                 filters=arrayOf(android.text.InputFilter.LengthFilter(20))
             }
+            val continental=CheckBox(this).apply {
+                text="Continental generator (WorldForge)"
+                isChecked=false
+            }
+            val sizes=Spinner(this).apply {
+                contentDescription="Continental world size"
+                adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,
+                    arrayOf("Tiny","Small","Medium","Large","Vast","Colossal","Titanic"))
+                setSelection(2)
+                visibility=View.GONE
+            }
+            continental.setOnCheckedChangeListener { _, checked ->
+                sizes.visibility=if(checked) View.VISIBLE else View.GONE
+            }
             val routes=FieldRoutePreset.entries.associateWith { route ->
                 Button(this).apply {
                     text="Choose field route · ${route.title}"
@@ -1091,6 +1106,8 @@ class MainActivity : Activity(), MenuSaveOwner {
                 orientation=LinearLayout.VERTICAL
                 val pad=(18*resources.displayMetrics.density).toInt()
                 setPadding(pad,0,pad,0); addView(edit,LinearLayout.LayoutParams(-1,-2))
+                addView(continental,LinearLayout.LayoutParams(-1,-2))
+                addView(sizes,LinearLayout.LayoutParams(-1,-2))
                 routes.values.forEach { addView(it,LinearLayout.LayoutParams(-1,-2)) }
                 addView(hint,LinearLayout.LayoutParams(-1,-2))
             }
@@ -1113,6 +1130,7 @@ class MainActivity : Activity(), MenuSaveOwner {
             routes.forEach { (route,button) ->
                 button.setOnClickListener {
                     if(ownsModal(prompt)) {
+                        continental.isChecked=false
                         edit.error=null
                         edit.setText(route.seed.toString())
                         edit.setSelection(edit.length())
@@ -1127,7 +1145,7 @@ class MainActivity : Activity(), MenuSaveOwner {
                 if(ownsModal(prompt)) {
                     val seed=edit.text.toString()
                     if(WorldSlots.parseSeed(seed)==null) edit.error="Enter a signed 64-bit whole number"
-                    else activate(entry.slot,seed)
+                    else activate(entry.slot,seed,sizes.selectedItemPosition.takeIf { continental.isChecked })
                 }
             }
             return
@@ -1198,11 +1216,22 @@ class MainActivity : Activity(), MenuSaveOwner {
         }
     }
 
-    private fun activate(slot:WorldSlot,seed:String?) {
+    private fun activate(slot:WorldSlot,seed:String?,continentalSize:Int?=null) {
         val loading=AlertDialog.Builder(this).setTitle(slot.displayName).setMessage("Opening the local expedition…").create()
         replaceDialog(loading)
         WorldLane.worker.execute {
-            val creation=seed?.let { slotDirectory.createWithReceipt(slot,it) }
+            val creation=seed?.let { raw ->
+                if(continentalSize==null) slotDirectory.createWithReceipt(slot,raw) else {
+                    // Pure native world creation: no active runtime, surfaces or audio are touched.
+                    val parsed=WorldSlots.parseSeed(raw)
+                    val bytes=if(parsed!=null && slot!=WorldSlot.LEGACY && slotDirectory.files(slot).vacant) {
+                        val id=java.util.UUID.randomUUID()
+                        eidolithRuntime.createContinentalSave(parsed,id.mostSignificantBits,id.leastSignificantBits,continentalSize)
+                    } else null
+                    if(bytes!=null) slotDirectory.createContinentalWithReceipt(slot,bytes)
+                    else WorldCreation(WorldCreationStatus.NOT_CREATED,slotDirectory.open(slot))
+                }
+            }
             val result=creation?.opening ?: slotDirectory.open(slot)
             val ready=if(creation!=null) creation.status==WorldCreationStatus.CREATED
                 else result.state==SlotState.READY || result.state==SlotState.READ_ONLY ||
@@ -1380,8 +1409,8 @@ class MainActivity : Activity(), MenuSaveOwner {
                         b.setNeutralButton("Field diagnostics") { _, _ -> showPanel(Panel.INFO) }
                     }
                     if (failed.recoverableBackup) {
-                        b.setMessage("${failed.notice}\n\nA validated backup copy exists.\nSlot: ${failed.slot.displayName}")
-                            .setPositiveButton("Restore backup") { _, _ -> field.requestWorldReload(WorldLoadProvenance.RESTORE) }
+                        b.setMessage("${failed.notice}\n\nA backup is available for validation.\nSlot: ${failed.slot.displayName}")
+                            .setPositiveButton("Open backup read-only") { _, _ -> field.requestWorldReload(WorldLoadProvenance.RESTORE) }
                     }
                     presentModal(b.create(), Panel.WORLDS)
                 }
@@ -1904,6 +1933,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private var sceneMatchesRaster=true
     private var vkRustCells=ByteArray(0)
     @Volatile private var nativeWorldSessionId=0L
+    private var continentalRasterScratch = ByteArray(0)
+    @Volatile private var nativeContinentalSession = false
     @Volatile private var vulkanSurfaceAttached=false
     @Volatile private var vulkanProvenCurrentEpoch=false
     @Volatile private var lastReportedProof=false
@@ -2720,8 +2751,13 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 val nrt = nativeWorldRuntime
                 if (nrt != null && nrt.isActive && outcome.sessionId > 0L) {
                     val sid = outcome.sessionId
+                    val continental = nrt.worldIsContinental()
+                    it.nativeContinental = continental
+                    nativeContinentalSession = continental
                     var localEventId = 0L
                     it.nativeAuthority = object : com.shamelessabyss.vesperwake.core.NativeWorldAuthority {
+                        override fun generatedElevation(x:Int):Int? = if(continental) nrt.worldElevation(x) else null
+                        override fun projectedTile(x:Int,y:Int):Tile? = if(continental) Tile.entries.getOrNull(nrt.worldTile(x,y)) else null
                         override fun stepTick(moveAxis: Double, jumpPressed: Boolean, outPose3: DoubleArray, outMeta3: LongArray): Int =
                             nrt.worldStepTick(moveAxis, jumpPressed, outPose3, outMeta3)
                         override fun workMine(tx: Int, ty: Int): Int {
@@ -2747,7 +2783,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 }
                 onNativeBeginSession(it.seed)
                 heldBuildWorker=HeldBuildWorker(it)
-                hasFirstLightScaffold=it.seed==FirstLightRoute.SEED
+                hasFirstLightScaffold=!it.nativeContinental && it.seed==FirstLightRoute.SEED
                 val invTotal=(it.count(Tile.EARTH)+it.count(Tile.MOSS)+it.count(Tile.STONE)+it.count(Tile.LUMEN)).toLong()
                 val px=floor(it.x).toLong(); val py=floor(it.y).toLong()
                 post { onNativeSync(it.seed,px,py,encounter.resolve.toLong(),invTotal) }
@@ -3240,7 +3276,12 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val reusable=previous?.takeIf {
             fieldRasterReusable(it.rasterEpoch,rasterEpoch,it.area==a && it.left==left && it.top==top)
         }
-        val raster=reusable?.cells ?: IntArray(a.cols*a.rows) { i -> g.tile(left+i%a.cols,top+i/a.cols).ordinal }
+        val raster=reusable?.cells ?: if(g.nativeContinental) {
+            val n=a.cols*a.rows
+            if(continentalRasterScratch.size<n) continentalRasterScratch=ByteArray(n)
+            if(nativeWorldRuntime?.worldSampleViewport(left,top,a.cols,a.rows,continentalRasterScratch)!=n) return
+            IntArray(n) { i -> continentalRasterScratch[i].toInt() and 0xff }
+        } else IntArray(a.cols*a.rows) { i -> g.tile(left+i%a.cols,top+i/a.cols).ordinal }
         val terrainRaster=reusable?.terrainRaster ?: FrameTerrainRaster(g,rasterEpoch,left,top,a.cols,a.rows,raster)
         if (savedAt == 0L) savedAt = now
         if (now - savedAt >= 15_000_000_000L) { save(); savedAt = now }
@@ -3730,7 +3771,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 // Sample authoritative tile ordinals directly from single-owner Rust VesperWorld when live.
                 val nrtVp = nativeWorldRuntime?.takeIf { it.isActive && nativeWorldSessionId > 0L }
                 sceneMatchesRaster=true
-                val rustSampled = if (nrtVp != null) {
+                val rustSampled = if (nrtVp != null && !nativeContinentalSession) {
                     if (vkRustCells.size < totalCells) vkRustCells = ByteArray(totalCells)
                     nrtVp.worldSampleViewport(p.left, p.top, cols, rows, vkRustCells) == totalCells
                 } else false

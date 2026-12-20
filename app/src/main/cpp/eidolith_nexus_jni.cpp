@@ -23,6 +23,7 @@
 #include <string>
 
 #include "eidolith_lumen_font.hpp"
+#include "eidolith_lumen_input.hpp"
 #include "eidolith_lumen_vk.hpp"
 
 #define EIDOLITH_LOG_TAG "EIDOLITH-NEXUS"
@@ -165,6 +166,9 @@ int32_t eidolith_runtime_set_gpu_duration_us_v2(
     uint64_t gpu_us);
 
 uint64_t eidolith_world_begin_v2(EidolithRuntime* handle, int64_t seed);
+int32_t eidolith_world_create_continental_save_v1(int64_t, uint64_t, uint64_t, uint32_t, uint8_t*, size_t);
+int32_t eidolith_world_profile_v1(const EidolithRuntime*);
+int32_t eidolith_world_terrain_query_v1(const EidolithRuntime*, int32_t, int32_t, uint8_t);
 uint64_t eidolith_world_decode_v2(EidolithRuntime* handle, const uint8_t* bytes, size_t len);
 int32_t eidolith_world_encode_v2(EidolithRuntime* handle, uint8_t* out_buf, size_t out_cap);
 int32_t eidolith_world_step_tick_v2(
@@ -568,6 +572,14 @@ Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeRenderVulkanFrame
     jboolean lights_dirty) {
     auto* host = reinterpret_cast<NexusHost*>(handle);
     if (!host) return JNI_FALSE;
+    const auto valid_overlay = [env](jfloatArray floats, jintArray flags, jint count) {
+        const jsize float_count = count > 0 && floats ? env->GetArrayLength(floats) : 0;
+        const jsize flag_count = count > 0 && flags ? env->GetArrayLength(flags) : 0;
+        return eidolith::lumen::validOverlayPlane(count, float_count, flag_count);
+    };
+    if (!valid_overlay(bg_floats, bg_flags, bg_count)
+        || !valid_overlay(fg_floats, fg_flags, fg_count)) return JNI_FALSE;
+
     const bool need_terrain = (terrain_dirty == JNI_TRUE) || !host->vulkan.canSkipTerrainCopy(cols, rows);
     const bool need_lights = (lights_dirty == JNI_TRUE) || !host->vulkan.canSkipLightCopy(cols, rows);
     if ((need_terrain && !terrain_ids) || (need_lights && !light_levels)) return JNI_FALSE;
@@ -856,6 +868,37 @@ Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeWorldBegin(
     if (!host || !host->runtime) return 0;
     std::lock_guard<std::mutex> lock(host->runtime_mu);
     return static_cast<jlong>(eidolith_world_begin_v2(host->runtime, static_cast<int64_t>(seed)));
+}
+
+extern "C" JNIEXPORT jbyteArray JNICALL
+Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeCreateContinentalSave(
+    JNIEnv* env, jclass, jlong seed, jlong high, jlong low, jint size) {
+    if (size < 0) return nullptr;
+    std::vector<uint8_t> bytes(8192);
+    const int32_t len = eidolith_world_create_continental_save_v1(seed, static_cast<uint64_t>(high),
+        static_cast<uint64_t>(low), static_cast<uint32_t>(size), bytes.data(), bytes.size());
+    if (len <= 0 || static_cast<size_t>(len) > bytes.size()) return nullptr;
+    jbyteArray result = env->NewByteArray(len);
+    if (result) env->SetByteArrayRegion(result, 0, len, reinterpret_cast<const jbyte*>(bytes.data()));
+    return result;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeWorldIsContinental(
+    JNIEnv*, jclass, jlong handle) {
+    auto* host = reinterpret_cast<NexusHost*>(handle);
+    if (!host || !host->runtime) return JNI_FALSE;
+    std::lock_guard<std::mutex> lock(host->runtime_mu);
+    return eidolith_world_profile_v1(host->runtime) == 2 ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeWorldTerrainQuery(
+    JNIEnv*, jclass, jlong handle, jint x, jint y, jboolean elevation) {
+    auto* host = reinterpret_cast<NexusHost*>(handle);
+    if (!host || !host->runtime) return INT32_MIN;
+    std::lock_guard<std::mutex> lock(host->runtime_mu);
+    return eidolith_world_terrain_query_v1(host->runtime, x, y, elevation);
 }
 
 extern "C" JNIEXPORT jlong JNICALL

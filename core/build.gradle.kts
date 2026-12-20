@@ -172,3 +172,16 @@ tasks.register<JavaExec>("printLumenLoomAtlas") {
     classpath = sourceSets.test.get().runtimeClasspath
     mainClass.set("com.shamelessabyss.vesperwake.core.LumenLoomAtlasKt")
 }
+
+val checkContinentalSave by tasks.registering(JavaExec::class) {
+    dependsOn(tasks.testClasses)
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass.set("com.shamelessabyss.vesperwake.core.ContinentalSaveChecksKt")
+}
+tasks.check { dependsOn(checkContinentalSave) }
+val checkContinentalRecovery by tasks.registering(JavaExec::class) {
+    dependsOn(tasks.testClasses)
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass.set("com.shamelessabyss.vesperwake.core.ContinentalRecoveryChecksKt")
+}
+tasks.check { dependsOn(checkContinentalRecovery) }

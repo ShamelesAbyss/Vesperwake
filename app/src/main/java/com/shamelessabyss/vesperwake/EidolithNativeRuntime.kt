@@ -237,6 +237,24 @@ internal class EidolithNativeRuntime : AutoCloseable {
         }
     }
 
+    fun createContinentalSave(seed: Long, idHigh: Long, idLow: Long, size: Int): ByteArray? =
+        if (nativeLoaded) runCatching { nativeCreateContinentalSave(seed,idHigh,idLow,size) }.getOrNull() else null
+
+    fun worldIsContinental(): Boolean {
+        val h = handle
+        return h != 0L && runCatching { nativeWorldIsContinental(h) }.getOrDefault(false)
+    }
+
+    fun worldTile(x: Int, y: Int): Int {
+        val h = handle
+        return if (h != 0L) runCatching { nativeWorldTerrainQuery(h, x, y, false) }.getOrDefault(-1) else -1
+    }
+
+    fun worldElevation(x: Int): Int? {
+        val h = handle
+        return if (h != 0L) runCatching { nativeWorldTerrainQuery(h, x, 0, true) }.getOrNull()?.takeUnless { it == Int.MIN_VALUE } else null
+    }
+
     fun worldBegin(seed: Long): Long {
         val h = handle
         return if (h != 0L) runCatching { nativeWorldBegin(h, seed) }.getOrDefault(0L) else 0L
@@ -417,6 +435,9 @@ internal class EidolithNativeRuntime : AutoCloseable {
         @JvmStatic private external fun nativeGetBackendInfoJson(handle: Long): String
         @JvmStatic private external fun nativeVulkanProofSnapshot(handle: Long, out4: LongArray)
         @JvmStatic private external fun nativeWorldBegin(handle: Long, seed: Long): Long
+        @JvmStatic private external fun nativeCreateContinentalSave(seed: Long, idHigh: Long, idLow: Long, size: Int): ByteArray?
+        @JvmStatic private external fun nativeWorldIsContinental(handle: Long): Boolean
+        @JvmStatic private external fun nativeWorldTerrainQuery(handle: Long, x: Int, y: Int, elevation: Boolean): Int
         @JvmStatic private external fun nativeWorldDecode(handle: Long, bytes: ByteArray): Long
         @JvmStatic private external fun nativeWorldEncode(handle: Long): ByteArray?
         @JvmStatic private external fun nativeWorldStepTick(handle: Long, moveAxis: Double, jumpPressed: Boolean, outPose3: DoubleArray, outMeta3: LongArray): Int

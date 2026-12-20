@@ -269,6 +269,7 @@ impl VesperWorld {
         }
     }
     pub(crate) fn road_tick(&mut self) {
+        if self.continental_key().is_some() { return; }
         let s = self.spill();
         let x = self.x.floor() as i32;
         let floor = self.surface(s + 2);
@@ -356,6 +357,7 @@ impl VesperWorld {
     }
     pub fn road_verb(&self) -> Verb {
         use Verb::*;
+        if self.continental_key().is_some() { return None; }
         let x = self.x.floor() as i32;
         let s = self.spill();
         let j = &self.road;
@@ -464,7 +466,7 @@ impl VesperWorld {
     /// The UI sends the verb and revision it actually displayed, never a stock delta.
     pub fn road_use(&mut self, sid: u64, revision: u32, verb: i32, rune: i32) -> bool {
         use Verb::*;
-        if sid != self.world_session_id
+        if self.continental_key().is_some() || sid != self.world_session_id
             || self.qa_force_reject_edits
             || revision != self.road.revision
             || self.bell.view.site.is_some()
@@ -579,6 +581,7 @@ impl VesperWorld {
     /// Bounded display contract shared with WaterRoad.kt. Floor samples are masked
     /// when an edit displaces their support. No hidden tile IDs cross the bridge.
     pub fn road_frame(&self) -> [i32; 28] {
+        if self.continental_key().is_some() { return [0; 28]; }
         let j = &self.road;
         let mut out = [0; 28];
         let s = self.spill();

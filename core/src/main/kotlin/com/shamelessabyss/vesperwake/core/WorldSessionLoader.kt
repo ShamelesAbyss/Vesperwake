@@ -69,7 +69,7 @@ class WorldSessionLoader(private val nextToken: AtomicLong = AtomicLong(0L)) {
         token: Long = issueToken(),
     ): SessionLoadOutcome {
         val backupRecoverable = try {
-            WorldSlots.planRecoveryCopy(slot, files) != null
+            WorldSlots.recoveryOpenBytes(slot, files) != null
         } catch (_: Exception) {
             false
         }
@@ -139,18 +139,17 @@ class WorldSessionLoader(private val nextToken: AtomicLong = AtomicLong(0L)) {
         // For OPEN / IMPORT / RESTORE / RETRY: inspect files explicitly and never fall back to worldBegin.
         val opening = WorldSlots.inspect(slot, files)
         val rawBytes: ByteArray? = when (provenance) {
-            WorldLoadProvenance.RESTORE -> {
-                val plan = WorldSlots.planRecoveryCopy(slot, files)
-                plan?.bytes
-            }
+            WorldLoadProvenance.RESTORE -> WorldSlots.recoveryOpenBytes(slot, files)
             else -> when (opening.state) {
                 SlotState.READY -> files.primary.bytes
-                SlotState.READ_ONLY -> files.primary.bytes?.takeIf { runCatching { Sandbox.decode(it) }.isSuccess }
-                    ?: files.backup.bytes?.takeIf { runCatching { Sandbox.decode(it) }.isSuccess }
+                SlotState.READ_ONLY -> files.primary.bytes?.takeIf { runCatching { Sandbox.decodeNativeSlotMirror(it) }.isSuccess }
+                    ?: files.backup.bytes?.takeIf { !ContinentalSlotSave.matches(it) &&
+                        files.primary.bytes?.let(ContinentalSlotSave::matches) != true &&
+                        runCatching { Sandbox.decodeNativeSlotMirror(it) }.isSuccess }
                 SlotState.VACANT, SlotState.DAMAGED, SlotState.INTERRUPTED -> null
             }
         }
-        val tempWorld = opening.world
+        val tempWorld = rawBytes?.let { runCatching { Sandbox.decodeNativeSlotMirror(it) }.getOrNull() }
         if (opening.state == SlotState.VACANT || rawBytes == null || tempWorld == null) {
             val reason = when (opening.state) {
                 SlotState.VACANT -> "slot_vacant"
@@ -165,7 +164,10 @@ class WorldSessionLoader(private val nextToken: AtomicLong = AtomicLong(0L)) {
                 reason = reason,
                 originalPreserved = hasExistingData,
                 recoverableBackup = backupRecoverable,
-                notice = opening.notice ?: "Original save preserved. Could not open world cleanly.",
+                notice = if (provenance != WorldLoadProvenance.RESTORE && rawBytes == null && backupRecoverable &&
+                    files.backup.bytes?.let(ContinentalSlotSave::matches) == true)
+                    "A Continental backup is available. Open it read-only without changing the original."
+                    else opening.notice ?: "Original save preserved. Could not open world cleanly.",
             )
         }
 
@@ -238,7 +240,8 @@ class WorldSessionLoader(private val nextToken: AtomicLong = AtomicLong(0L)) {
             provenance = provenance,
             loadToken = token,
             mayAutosave = opening.mayAutosave && provenance != WorldLoadProvenance.RESTORE,
-            notice = opening.notice,
+            notice = if (provenance == WorldLoadProvenance.RESTORE && ContinentalSlotSave.matches(exactBytes))
+                "Opened the Continental backup read-only. Original files preserved." else opening.notice,
         )
     }
 

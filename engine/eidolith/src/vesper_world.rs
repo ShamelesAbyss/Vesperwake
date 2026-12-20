@@ -5,7 +5,13 @@
 //! collision, mining, placement, crafting, inventory, camps, switchbacks, persistence, and
 //! the Bell Below encounter when attached through `EidolithRuntime`.
 
+use crate::genesis::{Cell, Habitat, Matter};
+use crate::worldforge::{
+    terrain::{Province, TerrainProfile},
+    WorldKey,
+};
 use std::collections::BTreeMap;
+
 
 pub const TILE_AIR: u8 = 0;
 pub const TILE_MOSS: u8 = 1;
@@ -49,6 +55,8 @@ pub const CAMP_MOSS_COST: i32 = 2;
 pub const CAMP_STONE_COST: i32 = 1;
 pub const WEATHER_TICKS: i64 = 1_800;
 pub const MAX_SAVE_LENGTH: usize = 90 + 9 * MAX_EDITS;
+mod continental_save;
+pub use continental_save::MAX_NATIVE_SAVE_LENGTH;
 pub const BELL_LANE_REACH: i32 = 7;
 const BELL_BREAK: i64 = 48;
 
@@ -145,8 +153,50 @@ impl Default for BellTrial {
     }
 }
 
+/// An immutable generator and coordinate transform, not a second edit owner.
+#[derive(Debug, Clone, Copy)]
+struct ContinentalTerrain {
+    key: WorldKey,
+    terrain: TerrainProfile,
+    y_offset: i32,
+    width: i32,
+    height: i32,
+}
+
+impl ContinentalTerrain {
+    fn new(key: WorldKey) -> Option<Self> {
+        if key.id == [0; 16] {
+            return None;
+        }
+        let terrain = TerrainProfile::new(key);
+        let (width, height) = key.size.dimensions();
+        Some(Self {
+            key,
+            terrain,
+            y_offset: terrain.column(0)?.surface_y - 8,
+            width,
+            height,
+        })
+    }
+
+    fn cell(self, x: i32, y: i32) -> Option<Cell> {
+        self.terrain.cell(x, y.checked_add(self.y_offset)?)
+    }
+
+    fn surface(self, x: i32) -> Option<i32> {
+        Some(self.terrain.column(x)?.surface_y - self.y_offset)
+    }
+
+    fn editable(self, x: i32, y: i32) -> bool {
+        (-self.width / 2..self.width / 2).contains(&x)
+            && (-self.y_offset..self.height - 2 - self.y_offset).contains(&y)
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct VesperWorld {
+    continental: Option<ContinentalTerrain>,
+
     pub seed: i64,
     pub x: f64,
     pub y: f64,
@@ -174,6 +224,7 @@ pub struct VesperWorld {
 impl VesperWorld {
     pub fn new(seed: i64, session_id: u64) -> Self {
         let mut w = Self {
+            continental: None,
             seed,
             x: 0.5,
             y: 0.0,
@@ -203,7 +254,34 @@ impl VesperWorld {
 
     /// Exact match to Kotlin `Sandbox.begin(seed)`.
     pub fn begin(seed: i64, session_id: u64) -> Self {
-        let mut w = Self::new(seed, session_id);
+        Self::new(seed, session_id).find_spawn()
+    }
+
+    /// Load the explicit opt-in generator; does not open or mutate Classic.
+    pub fn new_continental(key: WorldKey, session_id: u64) -> Option<Self> {
+        let continental = ContinentalTerrain::new(key)?;
+        let mut world = Self::new(key.seed, session_id);
+        world.continental = Some(continental);
+        world.y = f64::from(world.surface(0)) - 1.0;
+        Some(world)
+    }
+
+    pub fn begin_continental(key: WorldKey, session_id: u64) -> Option<Self> {
+        Some(Self::new_continental(key, session_id)?.find_spawn())
+    }
+
+    pub fn continental_key(&self) -> Option<WorldKey> {
+        self.continental.map(|terrain| terrain.key)
+    }
+
+    /// Generator terrain metadata; player edits remain in the Vesper journal.
+    /// Presenters must still read tile() for actual collision/solid art.
+    pub fn continental_cell(&self, x: i32, y: i32) -> Option<Cell> {
+        self.continental?.cell(x, y)
+    }
+
+    fn find_spawn(mut self) -> Self {
+        let w = &mut self;
         for width in (1..=3).rev() {
             for distance in 0..=48 {
                 for dir in [-1i32, 1i32] {
@@ -213,14 +291,19 @@ impl VesperWorld {
                     let sx = distance * dir;
                     let surf = w.surface(sx);
                     if ((sx - width)..=(sx + width)).all(|cx| w.surface(cx) == surf) {
-                        w.x = f64::from(sx) + 0.5;
-                        w.y = f64::from(surf) - 1.0;
-                        return w;
+                        let px = f64::from(sx) + 0.5;
+                        let py = f64::from(surf) - 1.0;
+                        if w.continental.is_some() && w.blocked(px, py) {
+                            continue;
+                        }
+                        w.x = px;
+                        w.y = py;
+                        return self;
                     }
                 }
             }
         }
-        w
+        self
     }
 
     #[inline]
@@ -237,6 +320,9 @@ impl VesperWorld {
 
     #[inline]
     pub fn surface(&self, x: i32) -> i32 {
+        if let Some(terrain) = self.continental {
+            return terrain.surface(x).unwrap_or(8);
+        }
         let c = x.div_euclid(16);
         let offset = x.rem_euclid(16);
         let a = (self.hash(c, 0, 7) % 9) - 4;
@@ -246,6 +332,9 @@ impl VesperWorld {
 
     #[inline]
     fn editable(&self, x: i32, y: i32) -> bool {
+        if let Some(terrain) = self.continental {
+            return terrain.editable(x, y);
+        }
         x > -LIMIT && x < LIMIT && (-96..=127).contains(&y)
     }
 
@@ -277,6 +366,25 @@ impl VesperWorld {
 
     #[inline]
     pub fn natural(&self, x: i32, y: i32) -> u8 {
+        if let Some(terrain) = self.continental {
+            let Some(cell) = terrain.cell(x, y) else {
+                return TILE_BEDROCK;
+            };
+            // v0.0.3's inventory and renderer both use the same six-value
+            // vocabulary. Project ocean water to air and lava to an immutable
+            // barrier rather than presenting unsupported tags as mineable.
+            return match cell.matter {
+                Matter::Air | Matter::Water => TILE_AIR,
+                Matter::Bedrock | Matter::Lava => TILE_BEDROCK,
+                Matter::Soil if terrain.surface(x) == Some(y) => TILE_MOSS,
+                Matter::Soil | Matter::Sand => TILE_EARTH,
+                Matter::Stone if {
+                    let threshold = if cell.habitat == Habitat::CrystalVault { 12 } else { 3 };
+                    self.hash(x, y, 41) % 57 < threshold
+                } => TILE_LUMEN,
+                _ => TILE_STONE,
+            };
+        }
         if !self.editable(x, y) {
             TILE_BEDROCK
         } else {
@@ -306,17 +414,30 @@ impl VesperWorld {
         let mixed = (episode ^ (episode >> 32)) as i32;
         let region = column.div_euclid(96);
         let roll = self.hash(region, mixed, 0x5745_4154) % 5;
-        let (threshold, _) = biome_for_column(column);
+        let (threshold, _) = self.climate(column);
         roll >= 0 && roll < threshold
     }
 
+    fn climate(&self, x: i32) -> (i32, i64) {
+        match self.continental.and_then(|t| t.terrain.column(x)) {
+            Some(c) => match c.province {
+                Province::Wetland | Province::Shore | Province::Ocean => (4, 60),
+                Province::Forest => (3, 90),
+                Province::DryBasin => (0, 240),
+                _ => (1, 240),
+            },
+            None => biome_for_column(x),
+        }
+    }
+
     fn regrow_moss_in_rain(&mut self) {
+
         if self.edits.is_empty() {
             return;
         }
         let center = self.x.floor() as i32;
         for col in (center - 12)..=(center + 12) {
-            let (_, regrow_ticks) = biome_for_column(col);
+            let (_, regrow_ticks) = self.climate(col);
             if self.clock_ticks <= 0 || self.clock_ticks % regrow_ticks != 0 {
                 continue;
             }
@@ -324,7 +445,15 @@ impl VesperWorld {
             if self.edits.get(&(col, top)).copied() != Some(TILE_AIR) {
                 continue;
             }
-            let below = self.edits.get(&(col, top + 1)).copied().unwrap_or(TILE_EARTH);
+            let below = if self.continental.is_some() {
+                if self.natural(col, top) != TILE_MOSS {
+                    continue;
+                }
+                self.tile(col, top + 1)
+            } else {
+                self.edits.get(&(col, top + 1)).copied().unwrap_or(TILE_EARTH)
+            };
+
             if below != TILE_EARTH || !self.weather_is_rain(col) {
                 continue;
             }
@@ -336,7 +465,9 @@ impl VesperWorld {
                 continue;
             }
             let mut exposed = true;
-            for ty in (-96..top).rev() {
+            let sky = self.continental.map_or(-96, |t| -t.y_offset);
+            for ty in (sky..top).rev() {
+
                 if self.edits.contains_key(&(col, ty)) {
                     exposed = false;
                     break;
@@ -367,7 +498,24 @@ impl VesperWorld {
 
     #[inline]
     pub fn is_grounded(&self) -> bool {
+
         self.vy >= 0.0 && self.blocked(self.x, self.y + 0.04)
+    }
+
+    // Save readers select the generator before validating position or edits.
+    fn pose_in_bounds(&self) -> bool {
+        if !self.x.is_finite() || !self.y.is_finite() || !self.vy.is_finite() {
+            return false;
+        }
+        if let Some(t) = self.continental {
+            (f64::from(-t.width / 2) + 0.28..=f64::from(t.width / 2) - BODY_RIGHT_EDGE)
+                .contains(&self.x)
+                && (f64::from(-t.y_offset)..=f64::from(t.height - t.y_offset))
+                    .contains(&self.y)
+        } else {
+            (f64::from(-LIMIT) + 0.28..=f64::from(LIMIT) - BODY_RIGHT_EDGE).contains(&self.x)
+                && (-96.0..=128.0).contains(&self.y)
+        }
     }
 
     /// Authoritative fixed-rate tick against Rust's own terrain & edit journal.
@@ -789,8 +937,17 @@ impl VesperWorld {
         true
     }
 
-    /// Encode authoritative world as byte-compatible `VSPR` v3 save format.
+    /// Serialize Classic VSPR unchanged, or pin Continental metadata to the same state.
     pub fn encode_save(&self) -> Vec<u8> {
+        let body = self.encode_vspr();
+        match self.continental_key() {
+            Some(key) => continental_save::wrap(key, &body),
+            None => body,
+        }
+    }
+
+    /// Inner VSPR codec used by both world profiles.
+    fn encode_vspr(&self) -> Vec<u8> {
         let mut out = Vec::with_capacity(74 + 9 * self.edits.len());
         out.extend_from_slice(&VSPR_MAGIC.to_be_bytes());
         let version = if self.road.started() { 4u32 } else { 3 };
@@ -817,8 +974,21 @@ impl VesperWorld {
         out
     }
 
-    /// Decode byte-compatible `VSPR` v1/v2/v3 save with strict CRC and bounds checks.
+    /// Validate and restore the generator before interpreting the edit records or pose.
     pub fn decode_save(bytes: &[u8], session_id: u64) -> Result<Self, &'static str> {
+        if continental_save::matches(bytes) {
+            let (key, body) = continental_save::unwrap(bytes)?;
+            Self::decode_vspr(body, session_id, Some(key))
+        } else {
+            Self::decode_vspr(bytes, session_id, None)
+        }
+    }
+
+    fn decode_vspr(
+        bytes: &[u8],
+        session_id: u64,
+        continental_key: Option<crate::worldforge::WorldKey>,
+    ) -> Result<Self, &'static str> {
         if !(65..=MAX_SAVE_LENGTH).contains(&bytes.len()) {
             return Err("invalid save length");
         }
@@ -858,7 +1028,10 @@ impl VesperWorld {
             return Err("unsupported save version");
         }
         let seed = read_i64(&mut cur)?;
-        let mut w = Self::new(seed, session_id);
+        let mut w = match continental_key {
+            Some(key) => Self::new_continental(key, session_id).ok_or("invalid Continental world key")?,
+            None => Self::new(seed, session_id),
+        };
         w.x = read_f64(&mut cur)?;
         w.y = read_f64(&mut cur)?;
         w.vy = read_f64(&mut cur)?;
@@ -888,7 +1061,8 @@ impl VesperWorld {
             let tx = read_i32(&mut cur)?;
             let ty = read_i32(&mut cur)?;
             let mat = read_u8(&mut cur)?;
-            if !w.editable(tx, ty) || mat > TILE_LUMEN || w.natural(tx, ty) == mat {
+            if !w.editable(tx, ty) || mat > TILE_LUMEN || w.natural(tx, ty) == mat
+                || (continental_key.is_some() && w.natural(tx, ty) == TILE_BEDROCK) {
                 return Err("invalid edit record");
             }
             if w.edits.insert((tx, ty), mat).is_some() {
@@ -914,11 +1088,7 @@ impl VesperWorld {
         if version == 4 {
             w.road = crate::water_road::Road::read(read_u32(&mut cur)?, read_u32(&mut cur)?, read_i64(&mut cur)?, w.clock_ticks)?;
         }
-        if !w.x.is_finite()
-            || !w.y.is_finite()
-            || !w.vy.is_finite()
-            || !(f64::from(-LIMIT) + 0.28..=f64::from(LIMIT) - BODY_RIGHT_EDGE).contains(&w.x)
-            || !(-96.0..=128.0).contains(&w.y)
+        if !w.pose_in_bounds()
             || !(-0.30..=0.42).contains(&w.vy)
             || w.blocked(w.x, w.y)
         {

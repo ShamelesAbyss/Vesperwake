@@ -4,18 +4,24 @@ val enableWsi = providers.gradleProperty("vesperWsiPreview").map(String::toBoole
 val genesisPreview = providers.gradleProperty("vesperGenesisPreview").map(String::toBoolean).orElse(false).get()
 val prismaPreview = providers.gradleProperty("vesperPrismaPreview").map(String::toBoolean).orElse(false).get()
 val qaTester = providers.gradleProperty("vesperQaTester").map(String::toBoolean).orElse(false).get()
+// Only the disposable release-mode emulator fixture uses x86_64.
+val ascensionFixtureX64 = providers.gradleProperty("vesperAscensionFixtureX64").map(String::toBoolean).orElse(false).get()
 val engineeringTools = providers.gradleProperty("vesperEngineeringTools").map(String::toBoolean).orElse(false).get()
 val qaVersionName = providers.gradleProperty("vesperQaVersionName").orElse("0.0.3-qa").get()
 val gitShortSha = providers.exec {
     commandLine("git", "rev-parse", "--short=7", "HEAD")
 }.standardOutput.asText.map { it.trim().ifEmpty { "unknown" } }.orElse("unknown").get()
 val buildFlavorLabel = when {
+    ascensionFixtureX64 -> "preflight-x86-fixture"
     qaTester -> "qa-omega"
     prismaPreview -> "preview-prisma"
     genesisPreview -> "preview-genesis"
     else -> "standard"
 }
 require(listOf(enableWsi,enableVulkanProbe,genesisPreview,prismaPreview,qaTester).count { it }<=1) { "Select at most one experimental Android build flag" }
+require(!ascensionFixtureX64 || listOf(enableWsi,enableVulkanProbe,genesisPreview,prismaPreview,qaTester).none { it }) {
+    "The x86_64 launch fixture cannot be combined with a preview"
+}
 androidComponents {
     // Explicitly no preview-enabled release variant.
     beforeVariants(selector().withBuildType("release")) { if (enableWsi || enableVulkanProbe || genesisPreview || prismaPreview || qaTester) it.enable = false }
@@ -33,8 +39,12 @@ android {
         }
         sourceSets.getByName("androidTest").java.srcDir("src/wsiPreviewTest/java")
     }
-    val eidolithFfiArm64 = rootProject.file("engine/eidolith-ffi/target/aarch64-linux-android/release/libeidolith_ffi.a")
-    val hasEidolithFfi = eidolithFfiArm64.exists()
+    val eidolithRustTarget = if (ascensionFixtureX64) "x86_64-linux-android" else "aarch64-linux-android"
+    val eidolithFfi = rootProject.file("engine/eidolith-ffi/target/$eidolithRustTarget/release/libeidolith_ffi.a")
+    val hasEidolithFfi = eidolithFfi.isFile
+    require(!ascensionFixtureX64 || hasEidolithFfi) {
+        "Build the x86_64 EIDOLITH Rust archive before assembling the launch fixture"
+    }
     if (enableVulkanProbe || enableWsi || hasEidolithFfi) {
         ndkVersion = "27.2.12479018"
         externalNativeBuild {
@@ -61,8 +71,11 @@ android {
         buildConfigField("String", "BUILD_FLAVOR_LABEL", "\"$buildFlavorLabel\"")
         if (enableVulkanProbe || enableWsi || hasEidolithFfi) {
             ndk {
-                abiFilters += if (hasEidolithFfi && !enableVulkanProbe && !enableWsi) listOf("arm64-v8a")
-                    else listOf("arm64-v8a", "x86_64")
+                abiFilters += when {
+                    ascensionFixtureX64 -> listOf("x86_64")
+                    hasEidolithFfi && !enableVulkanProbe && !enableWsi -> listOf("arm64-v8a")
+                    else -> listOf("arm64-v8a", "x86_64")
+                }
             }
             externalNativeBuild {
                 cmake {
@@ -72,7 +85,7 @@ android {
                         "-DVESPER_EIDOLITH=${if(hasEidolithFfi) "ON" else "OFF"}",
                     )
                     if (hasEidolithFfi) {
-                        cmakeArgs += "-DEIDOLITH_FFI_LIB=${eidolithFfiArm64.absolutePath.replace('\\', '/')}"
+                        cmakeArgs += "-DEIDOLITH_FFI_LIB=${eidolithFfi.absolutePath.replace('\\', '/')}"
                     }
                     arguments += cmakeArgs
                 }
@@ -80,7 +93,8 @@ android {
         }
         testInstrumentationRunner = if(enableWsi) "com.shamelessabyss.vesperwake.WsiSmoke" else "com.shamelessabyss.vesperwake.GenesisSmoke"
         versionCode = 3
-        versionName = when { qaTester -> "$qaVersionName.$gitShortSha"
+        versionName = when { ascensionFixtureX64 -> "preflight-x86.$gitShortSha"
+            qaTester -> "$qaVersionName.$gitShortSha"
             prismaPreview -> "0.1.0-prisma-preview.dev"
             genesisPreview -> "0.2.0-genesis-preview.dev"; else -> "0.0.3" }
     }
