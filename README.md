@@ -40,22 +40,22 @@ From the independently installable [Genesis preview emulator run](https://github
 
 The [compact and wide emulator checks](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/49747283784) verify real two-pointer input, isolated release of each control, aim-without-Use safety, saved movement and reopening. The shots above are from those runs. See [evidence and SHA-256](docs/evidence/README.md). Actual physical hinge, battery and sustained Tensor measurements are still pending.
 
-**Gameplay currently renders with Android Canvas compatibility fallback while direct native Vulkan (`LUMEN`) finishes qualification.** The unified native `EIDOLITH` engine (`libvesper_eidolith.so` / `libeidolith_ffi.a` for `arm64-v8a`, 16 KB page-aligned) is integrated into the `v0.0.3` Convergence runtime lifecycle with an Android **AAudio** low-latency output bridge (`RESONANCE`). A separately gated [Android Vulkan diagnostic](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/49744955100) presented a real software-rendered test frame.
+**`Vesperwake v0.0.3` integrates the live `LUMEN` Direct Vulkan (`VK_KHR_android_surface`) production renderer with automatic, honestly reported Android Canvas compatibility fallback.** When a Vulkan swapchain attaches and presents frames cleanly, terrain renders directly through `DirectVulkanRenderer` (persistent `VkInstance`/`VkDevice`, `StagingRing` 2-slot dual-completion tracking, zero `vkDeviceWaitIdle` in the frame loop, nearest-neighbor `vkCmdBlitImage`); otherwise `Field` renders the full Canvas path and diagnostics report `CANVAS_FALLBACK` with the exact reason. The unified native `EIDOLITH` engine (`libvesper_eidolith.so` / `libeidolith_ffi.a` for `arm64-v8a`, 16 KB page-aligned) drives authoritative tile edits, spatialized **AAudio** (`RESONANCE`), save sealing (`AEGIS`), and no-ADB **SENTINEL** JSON export from **Pause → Field diagnostics → Export EIDOLITH Diagnostics**. See the reusable [EIDOLITH Engine API](docs/EIDOLITH_ENGINE_API.md). A separately gated [Android Vulkan diagnostic](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/49744955100) presented a real software-rendered test frame.
 
-## EIDOLITH Native Engine (`v0.0.3` Convergence)
+## EIDOLITH Native Engine (`v0.0.3` Convergence — OMEGA)
 
 *From mathematics, worlds emerge.*
 
 | Pillar | Module | Responsibility |
 | --- | --- | --- |
 | **STRATA** | `engine/eidolith/src/strata.rs` | 7 world presets (`Tiny`–`Titanic`, up to 268M+ logical tiles), bounded LRU chunk residency, 8 vertical strata, East/West oceans, `EST1` sparse snapshots |
-| **LUMEN** | `app/src/main/cpp/eidolith_lumen_staging.hpp` | Session-scoped 2-slot dual-completion staging ring (non-copyable, fail-closed exhaustion) and C ABI v2 `PrismaAtlas` transport |
+| **LUMEN** | `app/src/main/cpp/eidolith_lumen_staging.hpp`, `eidolith_lumen_vk.{hpp,cpp}` | Session-scoped 2-slot dual-completion staging ring (non-copyable, fail-closed exhaustion) + persistent `VK_KHR_android_surface` Direct Vulkan renderer and C ABI v2 `PrismaAtlas` transport |
 | **KINETIC** | `engine/eidolith/src/kinetic.rs` | Fixed-step 60 Hz accumulator, `i64` coordinates, swept AABB collision (anti-tunneling substep clamp + NaN/Inf sanitization), deterministic `SpatialGrid` |
 | **RESONANCE** | `engine/eidolith/src/resonance.rs` | Wait-free atomic SPSC ring + out-of-band atomic control registers (guaranteed focus/pause/stop-all/shutdown), 32-voice stereo mixer, AAudio output |
 | **VELOCITY** | `engine/eidolith/src/velocity.rs` | Zero-alloc `FrameArena`, generational `ObjectPool`, capless thermal-aware `RefreshGovernor` |
-| **AEGIS** | `engine/eidolith/src/aegis.rs` | Encoded/rotating protected values, decoys, clock monitor, simulation invariants, pure-Rust RFC HMAC-SHA256 save sealing |
-| **NEXUS** | `app/src/main/cpp/eidolith_nexus_jni.cpp` | Split-ownership C ABI v2 JNI host bridge (`EidolithRuntime` on sim thread, exclusive `EidolithAudioStream` on AAudio thread) |
-| **SENTINEL** | `engine/eidolith/src/sentinel.rs` | Zero-alloc ring-buffer telemetry with explicit workload provenance and no-ADB JSON export |
+| **AEGIS** | `engine/eidolith/src/aegis.rs` | Encoded/rotating protected values, reach checks, decoys, clock monitor, simulation invariants, pure-Rust RFC HMAC-SHA256 save sealing |
+| **NEXUS** | `app/src/main/cpp/eidolith_nexus_jni.cpp` | Split-ownership C ABI v2 JNI host bridge (15 exported C ABI symbols; `EidolithRuntime` on sim thread, exclusive `EidolithAudioStream` on AAudio thread) |
+| **SENTINEL** | `engine/eidolith/src/sentinel.rs` | Zero-alloc ring-buffer telemetry with explicit workload provenance and in-game no-ADB JSON export |
 
 ## Build and test
 

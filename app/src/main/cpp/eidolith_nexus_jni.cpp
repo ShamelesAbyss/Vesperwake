@@ -1,21 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
-// NEXUS Android JNI + AAudio low-latency host bridge for the unified EIDOLITH runtime.
+// NEXUS Android JNI + LUMEN Direct Vulkan + RESONANCE AAudio host bridge for EIDOLITH.
 //
 // Ownership contract:
-//  - EidolithRuntime* is owned exclusively by the Java/UI/simulation thread.
+//  - EidolithRuntime* and DirectVulkanRenderer are owned exclusively by the Android main/UI thread.
 //  - EidolithAudioStream* is extracted ONCE via eidolith_runtime_take_audio_stream_v2
 //    and owned exclusively by the real-time AAudio data callback thread.
-//  - nativeDestroy stops and closes the AAudioStream BEFORE destroying EidolithAudioStream
-//    and EidolithRuntime so no concurrent callback can touch freed memory.
+//  - nativeDestroy stops and closes AAudioStream and detaches Vulkan surface BEFORE
+//    destroying EidolithAudioStream and EidolithRuntime.
 
 #include <aaudio/AAudio.h>
 #include <android/log.h>
+#include <android/native_window_jni.h>
 #include <jni.h>
 
+#include <atomic>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <memory>
 #include <string>
+
+#include "eidolith_lumen_vk.hpp"
 
 #define EIDOLITH_LOG_TAG "EIDOLITH-NEXUS"
 
@@ -80,6 +85,27 @@ int32_t eidolith_runtime_export_sentinel_json_v2(
     EidolithRuntime* handle,
     uint8_t* out_buf,
     size_t out_cap);
+int32_t eidolith_runtime_sync_world_v2(
+    EidolithRuntime* handle,
+    uint64_t seed,
+    int64_t player_x,
+    int64_t player_y,
+    uint64_t hp,
+    uint64_t inv_count);
+int64_t eidolith_runtime_apply_tile_edit_v2(
+    EidolithRuntime* handle,
+    int64_t tile_x,
+    int64_t tile_y,
+    uint16_t new_material,
+    float player_x,
+    float player_y);
+int32_t eidolith_runtime_play_sound_v2(
+    EidolithRuntime* handle,
+    uint32_t sound_id,
+    uint8_t priority,
+    float gain,
+    float dx,
+    float dy);
 
 } // extern "C"
 
@@ -87,11 +113,19 @@ namespace {
 
 constexpr uint32_t kAbiVersionV2 = 2;
 
+struct AudioCallbackCtx {
+    EidolithAudioStream* audio_stream{nullptr};
+    std::atomic<uint64_t> callbacks{0};
+};
+
 struct NexusHost {
     EidolithRuntime* runtime{nullptr};
-    EidolithAudioStream* audio_stream{nullptr};
+    AudioCallbackCtx audio_ctx{};
     AAudioStream* aaudio{nullptr};
     bool audio_active{false};
+    eidolith::lumen::DirectVulkanRenderer vulkan{};
+    uint64_t tile_edits{0};
+    uint64_t sound_events{0};
 };
 
 // Real-time AAudio callback: zero alloc, zero JNI, zero lock.
@@ -103,16 +137,19 @@ aaudio_data_callback_result_t onAudioData(
     if (!user_data || !audio_data || num_frames <= 0) {
         return AAUDIO_CALLBACK_RESULT_CONTINUE;
     }
-    auto* stream = static_cast<EidolithAudioStream*>(user_data);
-    eidolith_audio_stream_render_v2(
-        stream,
-        static_cast<float*>(audio_data),
-        static_cast<size_t>(num_frames));
+    auto* ctx = static_cast<AudioCallbackCtx*>(user_data);
+    if (ctx->audio_stream) {
+        eidolith_audio_stream_render_v2(
+            ctx->audio_stream,
+            static_cast<float*>(audio_data),
+            static_cast<size_t>(num_frames));
+        ctx->callbacks.fetch_add(1, std::memory_order_relaxed);
+    }
     return AAUDIO_CALLBACK_RESULT_CONTINUE;
 }
 
 void openAudioOutput(NexusHost* host, int32_t requested_rate_hz) {
-    if (!host->audio_stream) return;
+    if (!host->audio_ctx.audio_stream) return;
     AAudioStreamBuilder* builder = nullptr;
     if (AAudio_createStreamBuilder(&builder) != AAUDIO_OK || !builder) return;
 
@@ -122,7 +159,7 @@ void openAudioOutput(NexusHost* host, int32_t requested_rate_hz) {
     AAudioStreamBuilder_setFormat(builder, AAUDIO_FORMAT_PCM_FLOAT);
     AAudioStreamBuilder_setChannelCount(builder, 2);
     AAudioStreamBuilder_setSampleRate(builder, requested_rate_hz > 0 ? requested_rate_hz : 48000);
-    AAudioStreamBuilder_setDataCallback(builder, onAudioData, host->audio_stream);
+    AAudioStreamBuilder_setDataCallback(builder, onAudioData, &host->audio_ctx);
 
     AAudioStream* stream = nullptr;
     const aaudio_result_t res = AAudioStreamBuilder_openStream(builder, &stream);
@@ -170,10 +207,8 @@ Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeCreate(
 
     auto host = std::make_unique<NexusHost>();
     host->runtime = eidolith_runtime_create_v2(&cfg);
-    if (!host->runtime) {
-        return 0;
-    }
-    host->audio_stream = eidolith_runtime_take_audio_stream_v2(host->runtime);
+    if (!host->runtime) return 0;
+    host->audio_ctx.audio_stream = eidolith_runtime_take_audio_stream_v2(host->runtime);
     openAudioOutput(host.get(), sample_rate_hz);
     return reinterpret_cast<jlong>(host.release());
 }
@@ -222,12 +257,164 @@ Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeSetPaused(
     if (!host || !host->runtime) return;
     eidolith_runtime_set_audio_paused_v2(host->runtime, paused ? 1 : 0);
     if (host->aaudio) {
-        if (paused) {
-            AAudioStream_requestPause(host->aaudio);
-        } else {
-            AAudioStream_requestStart(host->aaudio);
-        }
+        if (paused) AAudioStream_requestPause(host->aaudio);
+        else AAudioStream_requestStart(host->aaudio);
     }
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeAttachSurface(
+    JNIEnv* env,
+    jclass /*clazz*/,
+    jlong handle,
+    jobject surface,
+    jint width,
+    jint height) {
+    auto* host = reinterpret_cast<NexusHost*>(handle);
+    if (!host || !surface) return JNI_FALSE;
+    ANativeWindow* window = ANativeWindow_fromSurface(env, surface);
+    if (!window) return JNI_FALSE;
+    const bool ok = host->vulkan.attachSurface(window, width, height);
+    ANativeWindow_release(window); // attachSurface holds its own acquire ref
+    return ok ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeResizeSurface(
+    JNIEnv* /*env*/,
+    jclass /*clazz*/,
+    jlong handle,
+    jint width,
+    jint height) {
+    auto* host = reinterpret_cast<NexusHost*>(handle);
+    if (!host) return JNI_FALSE;
+    return host->vulkan.resize(width, height) ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeDetachSurface(
+    JNIEnv* /*env*/,
+    jclass /*clazz*/,
+    jlong handle) {
+    auto* host = reinterpret_cast<NexusHost*>(handle);
+    if (!host) return;
+    host->vulkan.detachSurface();
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeRenderVulkanFrame(
+    JNIEnv* env,
+    jclass /*clazz*/,
+    jlong handle,
+    jint cols,
+    jint rows,
+    jbyteArray tiles,
+    jint ambient_light,
+    jint hero_col,
+    jint hero_row,
+    jfloat daylight) {
+    auto* host = reinterpret_cast<NexusHost*>(handle);
+    if (!host || !tiles || !host->vulkan.isActive()) return JNI_FALSE;
+    const jsize len = env->GetArrayLength(tiles);
+    jbyte* ptr = env->GetByteArrayElements(tiles, nullptr);
+    if (!ptr) return JNI_FALSE;
+    const bool ok = host->vulkan.renderFrame(
+        cols, rows,
+        reinterpret_cast<const uint8_t*>(ptr),
+        static_cast<int32_t>(len),
+        static_cast<uint8_t>(ambient_light < 0 ? 0 : (ambient_light > 255 ? 255 : ambient_light)),
+        hero_col, hero_row, daylight);
+    env->ReleaseByteArrayElements(tiles, ptr, JNI_ABORT);
+    return ok ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeSyncWorld(
+    JNIEnv* /*env*/,
+    jclass /*clazz*/,
+    jlong handle,
+    jlong seed,
+    jlong player_x,
+    jlong player_y,
+    jlong hp,
+    jlong inv_count) {
+    auto* host = reinterpret_cast<NexusHost*>(handle);
+    if (!host || !host->runtime) return;
+    eidolith_runtime_sync_world_v2(
+        host->runtime,
+        static_cast<uint64_t>(seed),
+        static_cast<int64_t>(player_x),
+        static_cast<int64_t>(player_y),
+        static_cast<uint64_t>(hp < 0 ? 0 : hp),
+        static_cast<uint64_t>(inv_count < 0 ? 0 : inv_count));
+}
+
+extern "C" JNIEXPORT jlong JNICALL
+Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeApplyTileEdit(
+    JNIEnv* /*env*/,
+    jclass /*clazz*/,
+    jlong handle,
+    jlong tile_x,
+    jlong tile_y,
+    jint new_material,
+    jfloat player_x,
+    jfloat player_y) {
+    auto* host = reinterpret_cast<NexusHost*>(handle);
+    if (!host || !host->runtime) return -1;
+    const int64_t rev = eidolith_runtime_apply_tile_edit_v2(
+        host->runtime,
+        static_cast<int64_t>(tile_x),
+        static_cast<int64_t>(tile_y),
+        static_cast<uint16_t>(new_material < 0 ? 0 : new_material),
+        player_x,
+        player_y);
+    if (rev >= 1) ++host->tile_edits;
+    return static_cast<jlong>(rev);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativePlaySound(
+    JNIEnv* /*env*/,
+    jclass /*clazz*/,
+    jlong handle,
+    jint sound_id,
+    jint priority,
+    jfloat gain,
+    jfloat dx,
+    jfloat dy) {
+    auto* host = reinterpret_cast<NexusHost*>(handle);
+    if (!host || !host->runtime) return;
+    if (eidolith_runtime_play_sound_v2(
+            host->runtime,
+            static_cast<uint32_t>(sound_id < 0 ? 0 : sound_id),
+            static_cast<uint8_t>(priority < 0 ? 0 : (priority > 255 ? 255 : priority)),
+            gain, dx, dy) == 0) {
+        ++host->sound_events;
+    }
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeGetBackendInfoJson(
+    JNIEnv* env,
+    jclass /*clazz*/,
+    jlong handle) {
+    auto* host = reinterpret_cast<NexusHost*>(handle);
+    if (!host) return env->NewStringUTF("{\"active_backend\":\"UNINITIALIZED\"}");
+    const std::string vk = host->vulkan.backendInfoJson();
+    const int32_t xruns = host->aaudio ? AAudioStream_getXRunCount(host->aaudio) : 0;
+    const uint64_t cbs = host->audio_ctx.callbacks.load(std::memory_order_relaxed);
+    char buf[1024];
+    std::snprintf(
+        buf, sizeof(buf),
+        "{\"lumen\":%s,\"aaudio_active\":%s,\"aaudio_callbacks\":%llu,\"aaudio_xruns\":%d,"
+        "\"native_tile_edits\":%llu,\"native_sound_events\":%llu}",
+        vk.c_str(),
+        host->audio_active ? "true" : "false",
+        static_cast<unsigned long long>(cbs),
+        xruns,
+        static_cast<unsigned long long>(host->tile_edits),
+        static_cast<unsigned long long>(host->sound_events));
+    return env->NewStringUTF(buf);
 }
 
 extern "C" JNIEXPORT jstring JNICALL
@@ -251,15 +438,15 @@ Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeDestroy(
     jlong handle) {
     auto* host = reinterpret_cast<NexusHost*>(handle);
     if (!host) return;
-    // Stop and close AAudio callback FIRST so no thread can still touch audio_stream.
     closeAudioOutput(host);
+    host->vulkan.detachSurface();
     if (host->runtime) {
         eidolith_runtime_destroy_v2(host->runtime);
         host->runtime = nullptr;
     }
-    if (host->audio_stream) {
-        eidolith_audio_stream_destroy_v2(host->audio_stream);
-        host->audio_stream = nullptr;
+    if (host->audio_ctx.audio_stream) {
+        eidolith_audio_stream_destroy_v2(host->audio_ctx.audio_stream);
+        host->audio_ctx.audio_stream = nullptr;
     }
     delete host;
 }

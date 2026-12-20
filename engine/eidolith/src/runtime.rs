@@ -10,11 +10,14 @@
 //!
 //! Zero Vesperwake-specific creative content or lore lives in this module.
 
-use crate::aegis::{AegisEngine, EnforcementState, ProtectedU64, ResponsePolicy, SaveIntegritySeal, SaveSealStatus};
+use crate::aegis::{
+    AegisEngine, EnforcementState, InvariantBounds, ProtectedU64, ResponsePolicy,
+    SaveIntegritySeal, SaveSealStatus, SimulationInvariantChecker,
+};
 use crate::kinetic::{
     step_body, KinematicBody, MoveIntent, PhysicsParams, SolidTileQuery, WorldTileCoord,
 };
-use crate::resonance::{AudioChannel, AudioCommand, AudioFocusState, AudioMixer, BiomeId};
+use crate::resonance::{AudioChannel, AudioCommand, AudioFocusState, AudioMixer, BiomeId, SoundId};
 use crate::sentinel::{FrameSample, SentinelSummary, SentinelTelemetry, WorkloadKind};
 use crate::strata::{StrataWorld, VerticalStratum, WorldSizePreset};
 use crate::velocity::{FrameArena, PacingDecision, RefreshGovernor, ThermalState};
@@ -118,9 +121,13 @@ pub struct EidolithRuntime {
     audio_channel: Arc<AudioChannel<128>>,
     audio_stream_pending: Option<EidolithAudioStream>,
     aegis: AegisEngine,
+    invariants: SimulationInvariantChecker,
     protected_stats: [ProtectedU64; 4],
     sentinel: SentinelTelemetry,
     save_seal: SaveIntegritySeal,
+    voice_seq: u32,
+    tile_edits_applied: u64,
+    audio_events_sent: u64,
     initialized: bool,
 }
 
@@ -160,9 +167,13 @@ impl EidolithRuntime {
             audio_channel,
             audio_stream_pending,
             aegis: AegisEngine::new(config.seed, config.sim_tick_hz, config.aegis_policy),
+            invariants: SimulationInvariantChecker::new(InvariantBounds::default()),
             protected_stats,
             sentinel: SentinelTelemetry::with_default_capacity(config.workload),
             save_seal: SaveIntegritySeal::new(key),
+            voice_seq: 1,
+            tile_edits_applied: 0,
+            audio_events_sent: 0,
             initialized: true,
         })
     }
@@ -199,6 +210,101 @@ impl EidolithRuntime {
 
     pub fn enqueue_audio(&self, cmd: AudioCommand) -> bool {
         self.audio_channel.try_push_voice(cmd)
+    }
+
+    pub fn tile_edits_applied(&self) -> u64 {
+        self.tile_edits_applied
+    }
+
+    pub fn audio_events_sent(&self) -> u64 {
+        self.audio_events_sent
+    }
+
+    /// Synchronize authoritative world/hero/inventory state into STRATA, KINETIC, and AEGIS.
+    pub fn sync_world_state(
+        &mut self,
+        seed: u64,
+        player_x: i64,
+        player_y: i64,
+        hp: u64,
+        inv_count: u64,
+    ) {
+        if self.world.seed() != seed {
+            let preset = self.world.preset();
+            self.world = StrataWorld::new(seed, preset, 32);
+        }
+        self.player.anchor = WorldTileCoord::new(player_x, player_y);
+        self.world
+            .ensure_chunk_loaded(player_x.div_euclid(32), player_y.div_euclid(32));
+        let _ = self.protected_stats[0].set(hp);
+        let _ = self.protected_stats[1].set(inv_count);
+    }
+
+    /// Validate mining/placement reach via AEGIS, commit sparse edit in STRATA,
+    /// increment protected edit counter, and dispatch real RESONANCE gameplay audio.
+    pub fn apply_tile_edit(
+        &mut self,
+        tile_x: i64,
+        tile_y: i64,
+        new_material: u16,
+        player_x: f32,
+        player_y: f32,
+    ) -> Result<u64, &'static str> {
+        let tx = tile_x.clamp(i32::MIN as i64, i32::MAX as i64) as i32;
+        let ty = tile_y.clamp(i32::MIN as i64, i32::MAX as i64) as i32;
+        if !self.invariants.check_mining_reach(player_x, player_y, tx, ty) {
+            return Err("tile edit out of reach");
+        }
+        let rev = self.world.set_edit(tile_x, tile_y, new_material);
+        self.tile_edits_applied = self.tile_edits_applied.saturating_add(1);
+        let prev = self.protected_stats[3].get().unwrap_or(0);
+        let _ = self.protected_stats[3].set(prev.saturating_add(1));
+
+        let sound = if new_material == 0 {
+            SoundId::MiningImpact
+        } else {
+            SoundId::Landing
+        };
+        let dx = (tile_x as f32) - player_x;
+        let dy = (tile_y as f32) - player_y;
+        self.play_gameplay_sound(sound, 6, 0.85, dx, dy);
+        Ok(rev)
+    }
+
+    /// Queue a real gameplay sound event into RESONANCE (non-blocking, wait-free SPSC).
+    pub fn play_gameplay_sound(
+        &mut self,
+        sound: SoundId,
+        priority: u8,
+        gain: f32,
+        dx: f32,
+        dy: f32,
+    ) -> bool {
+        let tag = self.voice_seq;
+        self.voice_seq = self.voice_seq.wrapping_add(1).max(1);
+        let ok = self.audio_channel.try_push_voice(AudioCommand::PlayVoice {
+            voice_tag: tag,
+            sound,
+            priority,
+            gain,
+            world_x: self.player.anchor.x as f32 + dx,
+            world_y: self.player.anchor.y as f32 + dy,
+            seed: tag.wrapping_mul(2_654_435_761),
+        });
+        if ok {
+            self.audio_events_sent = self.audio_events_sent.saturating_add(1);
+        }
+        ok
+    }
+
+    /// Seal arbitrary serialized save bytes with AEGIS HMAC-SHA256.
+    pub fn seal_save_bytes(&self, payload: &[u8]) -> [u8; 32] {
+        self.save_seal.seal(payload)
+    }
+
+    /// Verify serialized save bytes against an AEGIS HMAC-SHA256 tag.
+    pub fn verify_save_bytes(&self, payload: &[u8], tag: &[u8; 32]) -> SaveSealStatus {
+        self.save_seal.verify(payload, tag)
     }
 
     /// Execute one unified frame across VELOCITY, KINETIC, STRATA, RESONANCE, AEGIS, and SENTINEL.
