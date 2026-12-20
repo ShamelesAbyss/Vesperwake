@@ -189,6 +189,7 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
     bool shutdown_requested{false};
 
     uint64_t latest_epoch{1};
+    uint64_t cached_backend_epoch{1};
 
     bool has_pending_attach{false};
     ANativeWindow* pending_attach_window{nullptr};
@@ -329,8 +330,12 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
     }
 
     void publishStatus() noexcept {
-        const bool proven = lifecycle.hasFreshVulkanProof();
-        const bool ready = lifecycle.swapchainReady();
+        // UI rebind/pause/detach revoke and publication share one lock. An
+        // already submitted frame from the previous request cannot win the race.
+        std::lock_guard<std::mutex> lock(mu);
+        const bool current = lifecycle.requestEpoch() == latest_epoch && !paused && !shutdown_requested;
+        const bool proven = current && lifecycle.hasFreshVulkanProof();
+        const bool ready = current && lifecycle.swapchainReady();
         proven_active.store(proven, std::memory_order_release);
         swapchain_ready.store(ready, std::memory_order_release);
         frames_presented.store(lifecycle.framesPresentedTotal(), std::memory_order_relaxed);
@@ -407,7 +412,7 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
             static_cast<unsigned long long>(lifecycle.quarantinedSemaphores()),
             static_cast<unsigned long long>(lifecycle.quarantinedRetirements()),
             fallback_reason.c_str());
-        std::lock_guard<std::mutex> lock(mu);
+        cached_backend_epoch = lifecycle.requestEpoch();
         cached_backend_json = buf;
     }
 
@@ -955,7 +960,11 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
             vkFreeMemory(device, staging_mem, nullptr);
             vkDestroyBuffer(device, staging_buf, nullptr);
         } else {
-            fallback_reason = "texture_upload_timeout_fail_closed";
+            // A submitted upload may still be using every local Vulkan handle.
+            // Latch fail-closed; neither retry this image nor free the device on
+            // an unproven upload. Process teardown owns this exceptional leak.
+            lifecycle.invalidateGeneration(true);
+            fallback_reason = "texture_upload_unproven_fail_closed";
             return false;
         }
 
@@ -1003,6 +1012,16 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         if (!atlas_cpu.valid() || device == VK_NULL_HANDLE) return false;
         bool terrain_ok = atlas_gpu_resident && !atlas_dirty &&
                           atlas_gpu_w == atlas_cpu.width && atlas_gpu_h == atlas_cpu.height;
+        const bool texture_change = !terrain_ok || !surveyor_tex.resident || !ui_tex.resident ||
+                                    surveyor_dirty || ui_dirty;
+        if (texture_change) {
+            // The shared descriptor set and resident images must outlive
+            // every graphics submission that can still read from them.
+            for (const auto& slot : slots) {
+                if (slot.submit_in_flight &&
+                    vkGetFenceStatus(device, slot.in_flight) != VK_SUCCESS) return false;
+            }
+        }
         if (!terrain_ok) {
             if (atlas_sampler != VK_NULL_HANDLE) { vkDestroySampler(device, atlas_sampler, nullptr); atlas_sampler = VK_NULL_HANDLE; }
             if (atlas_view != VK_NULL_HANDLE) { vkDestroyImageView(device, atlas_view, nullptr); atlas_view = VK_NULL_HANDLE; }
@@ -1029,6 +1048,7 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
             AtlasData white{1, 1, {255, 255, 255, 255}};
             uploadGpuTexture(surveyor_tex, white, 1u, VK_FILTER_NEAREST);
         }
+        if (lifecycle.retirementUncertain()) return false;
         if (ui_cpu.valid() && (ui_dirty || !ui_tex.resident)) {
             if (uploadGpuTexture(ui_tex, ui_cpu, 2u, VK_FILTER_LINEAR)) {
                 ui_dirty = false;
@@ -1366,7 +1386,10 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
             }
         }
 
-        if (all_submit_safe && all_present_retired) {
+        // An aborted acquire is not covered by a graphics submit fence.
+        const bool acquire_safe = std::none_of(acquire_semaphores.begin(), acquire_semaphores.end(),
+            [](const AcquireSemEntry& a) { return a.quarantined || a.in_flight_wait; });
+        if (all_submit_safe && all_present_retired && acquire_safe) {
             for (auto& slot : slots) {
                 if (slot.has_submitted) {
                     staging_ring.releaseQuarantinedSlot(QuarantineWitness::fromLease(slot.active_lease));
@@ -1381,14 +1404,14 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         QuarantinedGeneration q{};
         q.swapchain = swapchain;
         swapchain = VK_NULL_HANDLE;
-        q.has_unprovable_present = has_unprovable || !all_submit_safe;
+        q.has_unprovable_present = has_unprovable || !all_submit_safe || !acquire_safe;
         q.retirement_fences = std::move(pending_retire_fences);
-        if (is_detach) {
-            q.surface = surface;
-            surface = VK_NULL_HANDLE;
-            q.window = window;
-            window = nullptr;
-        }
+        // An uncertain generation blocks recreation. Transfer the complete
+        // bundle even on resize so later detach cannot destroy its surface.
+        q.surface = surface;
+        surface = VK_NULL_HANDLE;
+        q.window = window;
+        window = nullptr;
         for (auto& img : swapchain_images) {
             if (img.framebuffer != VK_NULL_HANDLE) q.framebuffers.push_back(img.framebuffer);
             if (img.view != VK_NULL_HANDLE) q.views.push_back(img.view);
@@ -1401,9 +1424,7 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         swapchain_images.clear();
         acquire_semaphores.clear();
 
-        if (all_submit_safe && keep_old_for_recreate && !use_present_fence && out_old) {
-            *out_old = q.swapchain;
-        }
+        // Never return an unretired swapchain for reuse.
         quarantined_generations.push_back(std::move(q));
         if (!lifecycle.recordQuarantinedRetirement()) {
             fallback_reason = "quarantine_cap_exceeded_fail_closed";
@@ -2307,6 +2328,10 @@ int64_t DirectVulkanRenderer::lastGpuPassUs() const noexcept {
 std::string DirectVulkanRenderer::backendInfoJson() const {
     if (!state_) return "{\"active_backend\":\"UNINITIALIZED\"}";
     std::lock_guard<std::mutex> lock(state_->mu);
+    if (state_->cached_backend_epoch != state_->latest_epoch) {
+        return "{\"active_backend\":\"UNAVAILABLE\",\"proven_direct_vulkan\":false,"
+               "\"display_timing_fps\":\"unmeasured\",\"fallback_reason\":\"surface_epoch_pending\"}";
+    }
     return state_->cached_backend_json;
 }
 

@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 import hashlib
+import struct
 import unittest
 from unittest.mock import patch
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile, ZIP_DEFLATED, ZIP_STORED
-from verify_apk import inspect_archive, inspect_text, SELF_PERMISSION, GENESIS_PREVIEW, PRISMA_PREVIEW, OPENING_ASSET
+from verify_apk import inspect_archive, inspect_text, SELF_PERMISSION, GENESIS_PREVIEW, PRISMA_PREVIEW, OPENING_ASSET, NATIVE_RELEASE_MEMBER
 
 CERT = "ab" * 32
 BADGING = "package: name='com.shamelessabyss.vesperwake' versionCode='1' versionName='0.1.0'\n"
@@ -41,6 +42,41 @@ class Qualification(unittest.TestCase):
                         inspect_archive(apk)
                 else:
                     inspect_archive(apk)
+
+    def test_v003_requires_exact_stored_aligned_aarch64_library(self):
+        elf = bytearray(128)
+        elf[:7] = b"\x7fELF\x02\x01\x01"
+        struct.pack_into("<HHI", elf, 16, 3, 183, 1)
+        struct.pack_into("<Q", elf, 32, 64)
+        struct.pack_into("<HH", elf, 54, 56, 1)
+        struct.pack_into("<IIQQQQQQ", elf, 64, 1, 5, 0, 0, 0, 128, 128, 16384)
+        with TemporaryDirectory() as path:
+            apk = Path(path) / "sample.apk"
+            for name, codec, cpu, align, extra, valid in (
+                (NATIVE_RELEASE_MEMBER, ZIP_STORED, 183, 16384, None, True),
+                (NATIVE_RELEASE_MEMBER, ZIP_STORED, 62, 16384, None, False),
+                (NATIVE_RELEASE_MEMBER, ZIP_STORED, 183, 4096, None, False),
+                (NATIVE_RELEASE_MEMBER, ZIP_DEFLATED, 183, 16384, None, False),
+                (None, ZIP_STORED, 183, 16384, None, False),
+                (NATIVE_RELEASE_MEMBER, ZIP_STORED, 183, 16384, "lib/arm64-v8a/libunwanted.so", False),
+            ):
+                with self.subTest(name=name, codec=codec, cpu=cpu, align=align, extra=extra):
+                    struct.pack_into("<H", elf, 18, cpu)
+                    struct.pack_into("<Q", elf, 112, align)
+                    with ZipFile(apk, "w") as archive:
+                        archive.writestr("AndroidManifest.xml", b"test")
+                        archive.writestr("classes.dex", b"test")
+                        if name:
+                            archive.writestr(name, elf, compress_type=codec)
+                        if extra:
+                            archive.writestr(extra, b"unrelated")
+                    if valid:
+                        inspect_archive(apk, native_release=True)
+                        with self.assertRaises(ValueError):
+                            inspect_archive(apk)
+                    else:
+                        with self.assertRaises(ValueError):
+                            inspect_archive(apk, native_release=True)
 
     def test_awakening_packaging_requires_only_the_pinned_uncompressed_master(self):
         film = b"synthetic archive fixture"
