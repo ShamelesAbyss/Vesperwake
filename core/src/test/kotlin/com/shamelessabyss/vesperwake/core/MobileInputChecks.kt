@@ -4,6 +4,7 @@ import kotlin.math.abs
 import kotlin.math.hypot
 
 fun checkMobileInput() {
+    checkPinnedDrag()
     val input=MobileInput()
     input.configure(400.0,300.0,50.0)
     check(input.down(1,1.0,1.0) && input.down(3,399.0,1.0))
@@ -65,3 +66,42 @@ fun checkMobileInput() {
     check(Sandbox.decode(a.encode()).x==a.x)
     println("Mobile input: full-half floating roles, stable crossing, dead zones, explicit tool gating, pinch, reset and analog speed passed")
 }
+
+private fun checkPinnedDrag() {
+    val separate=ControlProfile(wideStart=73,wideWidth=38).normalized()
+    check(separate.top(true)==73 && separate.side(true)==38)
+    check(separate.top(false)==61 && separate.side(false)==42)
+    check(ControlProfile(wideStart=0).top(true)==61)
+    val pads=MobileInput()
+    for((w,h) in listOf(350.0 to 630.0,820.0 to 245.0,1080.0 to 1450.0)) {
+        for(mirror in listOf(false,true)) {
+            val radius=minOf(w*.14,h*.17,66.0)
+            pads.configure(w,h,radius,mirrored=mirror,fixed=true,dragAnywhere=true,smoothMovement=true)
+            pads.armMining(true,true)
+            val idle=pads.snapshot()
+            val move=checkNotNull(idle.moveStick)
+            val aim=checkNotNull(idle.aimStick)
+            for(grip in listOf(move,aim)){
+                check(grip.originX in grip.radius*1.16..w-grip.radius*1.16)
+                check(grip.originY in grip.radius*1.16..h-grip.radius*1.16)
+            }
+            val x=if(mirror) w*.9 else w*.1
+            check(pads.down(3,x,h*.31) && pads.down(14,w-x,h*.15))
+            check(!pads.snapshot().aimActive && !pads.snapshot().mineRequested)
+            check(!pads.down(19,x,h*.44))
+            check(pads.move(14,w-x,h*.15+2*radius))
+            check(pads.move(3,x+radius*.19,h*.31))
+            check(pads.snapshot().moveAxis==0.0)
+            check(pads.move(3,x+radius*2,h*.31))
+            val both=pads.snapshot()
+            check(both.moveHeld && both.aimHeld && both.mineRequested && both.moveAxis==1.0)
+            check(both.moveStick==move.copy(dx=radius))
+            check(both.aimStick==aim.copy(dy=radius))
+            check(pads.up(3) && pads.snapshot().moveStick==move && pads.snapshot().mineRequested)
+            pads.cancel()
+            check(!pads.move(14,x,h*.1) && pads.snapshot()==idle)
+        }
+    }
+}
+
+fun main()=checkMobileInput()

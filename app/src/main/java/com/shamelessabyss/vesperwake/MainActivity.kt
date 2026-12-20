@@ -1624,6 +1624,7 @@ class MainActivity : Activity(), MenuSaveOwner {
         use.setOnTouchListener { button,event ->
             when(event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
+                    if(!field.gameplayAllowed) return@setOnTouchListener true
                     button.isPressed=true
                     field.holdUse(true)
                 }
@@ -1687,6 +1688,7 @@ class MainActivity : Activity(), MenuSaveOwner {
         guardButton.setOnTouchListener { button,event ->
             when(event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
+                    if(!field.gameplayAllowed) return@setOnTouchListener true
                     button.isPressed=true
                     field.guard.set(1)
                     if(BuildConfig.DEBUG) android.util.Log.i("VesperInputProof","native Guard touch down")
@@ -1718,10 +1720,8 @@ class MainActivity : Activity(), MenuSaveOwner {
         rail.addView(nativeControl("Craft","⚒") { showPanel(Panel.CRAFT) },LinearLayout.LayoutParams(edge,edge))
         rail.addView(nativeControl("Survey","⌖") { showPanel(Panel.SURVEY) },LinearLayout.LayoutParams(edge,edge))
         rail.addView(nativeControl("Pause","Ⅱ") { showPanel(Panel.PAUSE) },LinearLayout.LayoutParams(edge,edge))
-        field.actionVisibility={ manualUse,manualJump ->
-            use.visibility=if(manualUse) View.VISIBLE else View.GONE
-            jumpButton.visibility=if(manualJump) View.VISIBLE else View.GONE
-        }
+        // Never relayout the belt under a captured thumb. Gesture jump and
+        // automatic mining supplement the dedicated accessible controls.
         field.refreshActions()
         layout.addView(vulkanSurface, FrameLayout.LayoutParams(-1,-1))
         layout.addView(field, FrameLayout.LayoutParams(-1,-1))
@@ -2227,21 +2227,22 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     @Volatile private var hardwareUse=false
     @Volatile private var buttonUse=false
     private var zoom=1f
-    var actionVisibility:((Boolean,Boolean)->Unit)?=null
     fun refreshActions() {
         // Context entry disarms; returning to Mine under a held aim requires neutral again.
         hud.mining(mode==Tile.AIR && armedCamp==null && !stepLease.isEngaged(),rearm=false)
         mobile=hud.intent
-        actionVisibility?.invoke(mode!=Tile.AIR || armedCamp!=null || stepLease.isEngaged() || !controlProfile.autoMine,!controlProfile.stickJump)
         updateSpokenControls()
     }
     private fun controlsHint():String {
-        val movement=if(controlProfile.stickJump) "Lift the move stick to jump." else "Move with the left stick; press Jump to jump."
+        val moveSide=if(controlProfile.mirrored)"right" else "left"
+        val aimSide=if(controlProfile.mirrored)"left" else "right"
+        val movement="Move with the $moveSide stick and press Jump to jump."+
+            if(controlProfile.stickJump) " Lift the move stick to jump." else ""
         val action=when {
             armedCamp!=null -> "Aim at the camp target and press Use."
             mode!=Tile.AIR -> "Build ${mode.name.lowercase()}: aim, then press Use to place."
             controlProfile.autoMine -> "Deflect the aim stick to mine; return to neutral after selecting Mine."
-            else -> "Aim with the right stick and hold Use to mine."
+            else -> "Aim with the $aimSide stick and hold Use to mine."
         }
         return "$movement $action"+(if(controlProfile.autoHop) " Held movement enables auto-hop." else "")
     }
@@ -2483,6 +2484,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private var roadTarget:RoadTarget?=null
     private var roadDown:RoadTarget?=null
     private var roadPointer=-1
+    private var overlayPointer=-1
     private var roadButton=0
     private fun currentRoad():RoadTarget? = roadTarget?.takeIf {
         gameplayAllowed && isShown && hasWindowFocus() && !lumenOverlay.isOpen && atPlayerCamera() &&
@@ -3627,6 +3629,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY)
     }
     fun resetControl() {
+        overlayPointer=-1
         roadDown=null; roadTarget=null; roadPointer=-1; roadTap.set(null)
         clearSwitchback()
         newBuildAim()
@@ -4474,18 +4477,33 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     }
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if(lumenOverlay.isOpen) {
-            if(event.actionMasked==MotionEvent.ACTION_UP) lumenOverlay.handleTap(event.x,event.y)
+            when(event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> overlayPointer=event.getPointerId(0)
+                MotionEvent.ACTION_POINTER_DOWN,MotionEvent.ACTION_CANCEL -> overlayPointer=-1
+                MotionEvent.ACTION_UP -> {
+                    val owns=overlayPointer==event.getPointerId(0)
+                    overlayPointer=-1
+                    if(owns) lumenOverlay.handleTap(event.x,event.y)
+                }
+            }
             return true
         }
-        if(menuGate.open || !viewportPlaying || !vulkanSurfaceAttached || !vulkanProvenCurrentEpoch) return false
+        if(!gameplayAllowed || !hasWindowFocus()) return false
         val i=event.actionIndex
         val id=event.getPointerId(i)
         val px=event.getX(i); val py=event.getY(i)
         when(event.actionMasked) {
             MotionEvent.ACTION_DOWN,MotionEvent.ACTION_POINTER_DOWN -> {
                 if(event.actionMasked==MotionEvent.ACTION_DOWN) { roadDown=null; roadPointer=-1 }
-                val target=currentRoad()?.takeIf { it.state.actionable || it.state.fighting || it.state.extra }
-                if(roadPointer<0 && target!=null && target.contains(px,py)) {
+                val target=currentRoad()
+                if(target!=null && target.contains(px,py)) {
+                    // Additional contacts on a panel, including a disabled or
+                    // already-held button, must never arm the aim reducer.
+                    if(roadPointer>=0) return true
+                    if(event.actionMasked==MotionEvent.ACTION_DOWN) {
+                        hud.beginStripStream()
+                        mobile=hud.intent
+                    }
                     roadButton=target.button(px,py)
                     roadDown=target.takeIf { roadButton!=0 }
                     roadPointer=id
@@ -4493,6 +4511,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 }
             }
             MotionEvent.ACTION_UP,MotionEvent.ACTION_POINTER_UP -> if(id==roadPointer) {
+                if(event.actionMasked==MotionEvent.ACTION_UP) {
+                    hud.cancel()
+                    mobile=hud.intent
+                }
                 val target=roadDown
                 roadDown=null; roadPointer=-1
                 if(target!=null && target.contains(px,py) && target.generation==controlsGeneration &&

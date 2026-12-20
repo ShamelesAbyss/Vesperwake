@@ -15,7 +15,7 @@ internal class TouchRoomNotice {
         return free
     }
     fun baseDescription()=if(limited) "Vesperwake world. $ACCESSIBLE" else
-        "Vesperwake world. Move and aim with floating thumb controls, and hold Use to mine."
+        "Vesperwake world. Move and aim with the sticks. Press Jump or hold Use while aiming."
     fun worldHint(hint:String)=if(limited) "Vesperwake world. $ACCESSIBLE $hint" else "Vesperwake world. $hint"
     fun statusDetail():String?=if(limited) "Keys/controller, or unfold" else null
     fun drawBeforeFrame(canvas:Canvas,width:Int,density:Float) {

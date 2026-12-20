@@ -107,6 +107,16 @@ internal fun verifyPersistedAutoMineChoice(context:Activity) {
     try {
         val first=ControlStore(isolated).read()
         check(first.autoMine && !storage.contains("auto_mine"))
+        check(first.fixed && first.dragAnywhere && first.sizeDp==53 && first.opacity==75 && first.deadZonePercent==15)
+        val customized=first.copy(aimSensitivity=127,wideStart=70,wideWidth=36,mirrored=true,
+            dragAnywhere=false,smoothMovement=false)
+        ControlStore(isolated).write(customized)
+        check(ControlStore(isolated).read()==customized)
+        check(storage.edit().clear().putBoolean("fixed",false).putInt("dead_zone",18).commit())
+        val legacy=ControlStore(isolated).read()
+        check(!legacy.fixed && legacy.deadZonePercent==18)
+        check(storage.edit().putBoolean("fixed",true).commit())
+        check(!ControlStore(isolated).read().dragAnywhere)
         ControlStore(isolated).write(first.copy(autoMine=false))
         check(storage.contains("auto_mine") && !ControlStore(isolated).read().autoMine)
         ControlStore(isolated).write(first.copy(autoMine=true))

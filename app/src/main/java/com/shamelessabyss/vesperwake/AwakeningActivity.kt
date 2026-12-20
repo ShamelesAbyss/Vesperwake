@@ -335,6 +335,22 @@ class AwakeningActivity : Activity() {
             }
         }
         body.addView(fill, LinearLayout.LayoutParams(-1,-2))
+        body.addView(action("Mobile controls").apply {
+            setOnClickListener {
+                if(active && !entering && intro==null) {
+                    preferences?.dismiss()
+                    val controls=ControlStore(this@AwakeningActivity)
+                    val draft=ControlsEditor(this@AwakeningActivity,controls.read())
+                    presentPreferences(android.app.AlertDialog.Builder(this@AwakeningActivity,R.style.VesperFieldworkDialog)
+                        .setTitle("Mobile controls").setView(draft.scroll)
+                        .setPositiveButton("Apply") { _,_ -> controls.write(draft.result()) }
+                        .setNegativeButton("Cancel",null)
+                        .setNeutralButton("Defaults") { _,_ ->
+                            controls.write(com.shamelessabyss.vesperwake.core.ControlProfile())
+                        }.create())
+                }
+            }
+        },LinearLayout.LayoutParams(-1,-2))
         val replay = action(getString(R.string.awakening_replay)).apply {
             id = R.id.awakening_replay
             setOnClickListener { if (!entering && intro == null) { preferences?.dismiss(); showOpening(0) } }
@@ -343,6 +359,10 @@ class AwakeningActivity : Activity() {
         val sheet = android.app.AlertDialog.Builder(this, R.style.VesperFieldworkDialog)
             .setTitle("Settings").setView(ScrollView(this).apply { addView(body) })
             .setNegativeButton("Done", null).create()
+        presentPreferences(sheet)
+    }
+
+    private fun presentPreferences(sheet:android.app.AlertDialog) {
         preferences = sheet
         val cleanup = object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(v: View) = Unit
