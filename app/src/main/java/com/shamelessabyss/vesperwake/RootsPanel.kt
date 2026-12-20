@@ -21,7 +21,7 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
     }
     fun label(side:Int)=if(side in 10 until 10+tabCount) tabs[side-10] else when(verb(side)){
         120->"Branch";121->"Bark cord";122->"Flake";123->"Make axe";124->"Chop"
-        125->"Take logs";126->"Plant";127->"Hone 1W";128->"Steel 3W";129->"Stair 2W";130->"Reset edge"
+        125->"Take logs";126->"Plant";127->"Hone 1W";128->"Brace 3W";129->"Stair 2W";130->"Reset edge"
         144->"Dig down";145->"Footway";146->"Cut plug";147->"Brace 1W";148->"Unbrace"
         149->"Dig free";150->"Wall 1W";151->"Lift wall";152->"Pour sand";153->"Step up";154->"Fit lamp"
         204->"Flint knife";205->"Copper pick"

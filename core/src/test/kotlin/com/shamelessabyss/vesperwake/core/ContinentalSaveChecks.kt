@@ -141,6 +141,21 @@ fun main() {
             ByteBuffer.wrap(it).putInt(it.size - 4, CRC32().apply { update(it, 0, it.size - 4) }.value.toInt())
         }
         check(runCatching { Sandbox.decode(ContinentalSlotSave.innerSnapshot(badInner)) }.isFailure)
+        // A stale background save, corrupt next revision or foreign world
+        // cannot replace the newly acknowledged generation.
+        val next=vpc5.copyOf()
+        val payload=ByteBuffer.wrap(next)
+        payload.putInt(38+104-4-4,4)
+        payload.putInt(38+100,CRC32().apply{update(next,38,100)}.value.toInt())
+        payload.putInt(next.size-4,CRC32().apply{update(next,0,next.size-4)}.value.toInt())
+        check(dir.commitCurrent(WorldSlot.THREE,vpc5,next))
+        check(!dir.commitCurrent(WorldSlot.THREE,vpc5,vpc5))
+        check(!dir.commitCurrent(WorldSlot.THREE,next,badInner))
+        check(!dir.commitCurrent(WorldSlot.THREE,next,wrapForTest(seed,2,v5Body)))
+        check(dir.files(WorldSlot.THREE).primary.bytes!!.contentEquals(next))
+        java.nio.file.Files.write(folder.resolve(WorldSlot.THREE.basename),byteArrayOf(1,2))
+        check(dir.open(WorldSlot.THREE).state==SlotState.READ_ONLY)
+        check(dir.files(WorldSlot.THREE).backup.bytes!!.contentEquals(vpc5))
         println("CONTINENTAL_SLOT_SAVE_PASS (including VPC1+VSPR v5 & negative controls)")
     } finally {
         folder.toFile().deleteRecursively()

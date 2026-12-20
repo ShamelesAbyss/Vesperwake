@@ -7,7 +7,6 @@ import android.graphics.*
 import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
-import android.util.AtomicFile
 import android.view.*
 import android.widget.*
 import androidx.core.view.ViewCompat
@@ -43,9 +42,12 @@ class MainActivity : Activity(), MenuSaveOwner {
             done(false)
             return
         }
-        field.saveNow { ok, notice ->
+        val owner=field
+        val menu=dialog
+        val session=owner.saveSession
+        owner.saveNow { ok, notice ->
             runOnUiThread {
-                if (isDestroyed || isFinishing) return@runOnUiThread
+                if (isDestroyed || isFinishing || owner!==field || session!=owner.saveSession || dialog!==menu) return@runOnUiThread
                 done(ok)
                 if (ok && returnToMenu) {
                     dialog?.setOnDismissListener(null)
@@ -546,7 +548,7 @@ class MainActivity : Activity(), MenuSaveOwner {
             Panel.JOURNAL -> {
                 val owner=field
                 val notes=listOf(WorkshopJournal.page,ExpeditionJournal.saveCopy)+owner.journal()
-                val includeScaffold=owner.hasFirstLightScaffold
+                val includeScaffold=BuildConfig.ENGINEERING_TOOLS && owner.hasFirstLightScaffold
                 val names=buildList {
                     add(FIRST_SHIFT_TITLE)
                     if(includeScaffold) add(SCAFFOLD_JOURNAL_ROW)
@@ -562,7 +564,7 @@ class MainActivity : Activity(), MenuSaveOwner {
                     }
                 }.setNegativeButton("Close",null)
                     .setPositiveButton("Echo · 1 lumen") { origin,_ -> if(ownsModal(origin)) field.requestEcho() }
-                if(BuildConfig.DEBUG) builder.setNeutralButton("Survey table") { origin,_->if(ownsModal(origin)) showPanel(Panel.BLUEPRINT) }
+                if(BuildConfig.ENGINEERING_TOOLS) builder.setNeutralButton("Survey table") { origin,_->if(ownsModal(origin)) showPanel(Panel.BLUEPRINT) }
             }
             Panel.BLUEPRINT -> builder.setTitle("Field blueprint")
                 .setView(surveyTablePanel(builder.context,surveyExhibit))
@@ -2066,7 +2068,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     }
     private val thread=WorldLane.worker
     private var loop: java.util.concurrent.ScheduledFuture<*>? = null
-    private val store = AtomicFile(File(context.filesDir, slot.basename))
+    private var committedBytes:ByteArray?=null
+    val saveSession get()=nativeWorldSessionId
     private val edits = ArrayBlockingQueue<Edit>(24)
     private val campRequests=ArrayBlockingQueue<CampRequest>(4)
     private val stepLease=SwitchbackPreviewLease()
@@ -2797,6 +2800,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     }
     private fun loadWithProvenance():SessionLoadOutcome {
         val files=slotDirectory.files(slot)
+        committedBytes=files.primary.bytes
         val explicit=pendingLoadProvenance
         pendingLoadProvenance=null
         val provenance=explicit ?: if(files.vacant && slot==WorldSlot.LEGACY) WorldLoadProvenance.NEW else WorldLoadProvenance.OPEN
@@ -2819,60 +2823,36 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             backend = backend,
         )
     }
-    /** Serialize a durable manual save on the single world lane; never reports false success. */
+    /** Manual, checkpoint and lifecycle saves all run on the ordered world lane. */
     fun saveNow(onResult: (Boolean, String) -> Unit) {
+        val requested=nativeWorldSessionId
         thread.execute {
-            val g = world
-            if (g == null) {
-                onResult(false, "World is not loaded yet.")
-                return@execute
-            }
-            if (!allowSave || loadFailed) {
-                onResult(false, "Saving is paused to protect the existing world file.")
-                return@execute
-            }
-            onSaveIoChanged(true)
-            try {
-                val bytes = g.encodeOrNull()
-                if (bytes == null) {
-                    saveNotice = "Save failed — state could not be serialized. Previous file retained."
-                    onResult(false, saveNotice!!)
-                    return@execute
-                }
-                val out = store.startWrite()
-                try {
-                    out.write(bytes)
-                    store.finishWrite(out)
-                } catch (e: Exception) {
-                    store.failWrite(out)
-                    throw e
-                }
-                val stamp = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date())
-                saveNotice = null
-                onResult(true, "Saved · $stamp")
-            } catch (_: Exception) {
-                saveNotice = "Save failed. Previous file retained."
-                onResult(false, saveNotice!!)
-            } finally {
-                onSaveIoChanged(false)
+            if(requested!=nativeWorldSessionId){
+                onResult(false,"The expedition changed. Save from the current world.")
+            } else {
+                val ok=save()
+                onResult(ok,if(ok)"Saved and verified." else saveNotice ?: "No world to save.")
             }
         }
     }
-    private fun save() {
-        val g = world ?: return
-        if (!allowSave || loadFailed) return
+    private fun save():Boolean {
+        val g=world ?: return false
+        if(!allowSave || loadFailed)return false
         onSaveIoChanged(true)
-        try {
-            val bytes = g.encodeOrNull()
-            if (bytes == null) {
-                saveNotice = "Save failed — native state not serialized. Previous file retained."
-                return
+        return try{
+            val bytes=g.encodeOrNull()
+            if(bytes==null || !slotDirectory.commitCurrent(slot,committedBytes,bytes)){
+                saveNotice="Could not verify this save. Stay here, check free storage and retry."
+                false
+            }else{
+                committedBytes=bytes
+                saveNotice=null
+                true
             }
-            val out = store.startWrite()
-            try { out.write(bytes); store.finishWrite(out) }
-            catch (e: Exception) { store.failWrite(out); throw e }
-        } catch (_: Exception) { saveNotice = "Save failed. Previous file retained." }
-        finally { onSaveIoChanged(false) }
+        } catch(_:Exception) {
+            saveNotice="Save failed. Keep this world open and retry."
+            false
+        } finally {onSaveIoChanged(false)}
     }
     private fun pulse() {
         if (!active) return
