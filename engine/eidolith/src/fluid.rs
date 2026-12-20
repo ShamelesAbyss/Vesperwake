@@ -8,7 +8,14 @@
 //! - Bounded water + lava reaction: consumes exact paired volume to form cooled solid stone.
 //! - Deterministic binary round-trip so mid-flow save/reopen resumes seamlessly.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, VecDeque};
+
+/// Errors returned by mass-conserving solid placement into a fluid grid.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FluidPlacementError {
+    OutOfBounds,
+    NoDisplacementCapacity,
+}
 
 /// Full cell capacity in discrete integer fluid units.
 pub const LIQUID_MAX: u16 = 1_000;
@@ -134,6 +141,123 @@ impl FluidGrid {
             self.cells[i] = FluidCell::EMPTY;
         }
         self.wake_neighbors(x, y);
+    }
+
+    /// Mass-conserving solid placement into a fluid grid.
+    /// If `(x, y)` holds fluid, performs a bounded BFS over reachable non-solid cells
+    /// (empty or same `FluidKind` below `LIQUID_MAX`) to verify total capacity >= `amount`
+    /// BEFORE mutating anything. Returns `Err(FluidPlacementError::NoDisplacementCapacity)`
+    /// with the grid completely unchanged if the liquid has nowhere legal to go.
+    pub fn try_place_solid(&mut self, x: usize, y: usize) -> Result<u16, FluidPlacementError> {
+        if !self.in_bounds(x, y) {
+            return Err(FluidPlacementError::OutOfBounds);
+        }
+        let start_i = self.idx(x, y);
+        let cell = self.cells[start_i];
+        if cell.amount == 0 || cell.kind == FluidKind::None {
+            self.solid[start_i] = true;
+            self.cells[start_i] = FluidCell::EMPTY;
+            self.wake_neighbors(x, y);
+            return Ok(0);
+        }
+
+        let target_kind = cell.kind;
+        let needed = u32::from(cell.amount);
+        let mut visited = BTreeSet::new();
+        let mut queue = VecDeque::new();
+        let mut targets: Vec<(usize, usize, u16)> = Vec::new();
+        let mut available: u32 = 0;
+
+        visited.insert((x, y));
+        queue.push_back((x, y));
+
+        const MAX_DISPLACE_VISITS: usize = 256;
+        while let Some((cx, cy)) = queue.pop_front() {
+            if visited.len() > MAX_DISPLACE_VISITS {
+                break;
+            }
+            // Deterministic neighbor order: up, left, right, down.
+            let mut neighbors = [(0usize, 0usize); 4];
+            let mut ncount = 0usize;
+            if cy > 0 {
+                neighbors[ncount] = (cx, cy - 1);
+                ncount += 1;
+            }
+            if cx > 0 {
+                neighbors[ncount] = (cx - 1, cy);
+                ncount += 1;
+            }
+            if cx + 1 < self.width {
+                neighbors[ncount] = (cx + 1, cy);
+                ncount += 1;
+            }
+            if cy + 1 < self.height {
+                neighbors[ncount] = (cx, cy + 1);
+                ncount += 1;
+            }
+
+            for &(nx, ny) in &neighbors[..ncount] {
+                if !visited.insert((nx, ny)) {
+                    continue;
+                }
+                let ni = self.idx(nx, ny);
+                if self.solid[ni] {
+                    continue;
+                }
+                let nc = self.cells[ni];
+                if nc.amount == 0 || nc.kind == FluidKind::None {
+                    let cap = LIQUID_MAX;
+                    targets.push((nx, ny, cap));
+                    available += u32::from(cap);
+                    queue.push_back((nx, ny));
+                } else if nc.kind == target_kind {
+                    let cap = LIQUID_MAX.saturating_sub(nc.amount);
+                    if cap > 0 {
+                        targets.push((nx, ny, cap));
+                        available += u32::from(cap);
+                    }
+                    queue.push_back((nx, ny));
+                }
+                if available >= needed {
+                    break;
+                }
+            }
+            if available >= needed {
+                break;
+            }
+        }
+
+        if available < needed {
+            return Err(FluidPlacementError::NoDisplacementCapacity);
+        }
+
+        let mut remaining = cell.amount;
+        for (tx, ty, cap) in targets {
+            if remaining == 0 {
+                break;
+            }
+            let take = remaining.min(cap);
+            let ti = self.idx(tx, ty);
+            let cur = self.cells[ti];
+            self.cells[ti] = FluidCell {
+                kind: target_kind,
+                amount: cur.amount + take,
+            };
+            self.wake_neighbors(tx, ty);
+            remaining -= take;
+        }
+        debug_assert_eq!(remaining, 0);
+
+        self.solid[start_i] = true;
+        self.cells[start_i] = FluidCell::EMPTY;
+        self.wake_neighbors(x, y);
+        Ok(cell.amount)
+    }
+
+    /// Transfers newly formed water+lava cooled stone positions to the authoritative
+    /// world edit path exactly once so reloads never duplicate stone rewards/edits.
+    pub fn drain_cooled_stone_positions(&mut self) -> Vec<(usize, usize)> {
+        std::mem::take(&mut self.cooled_stone_positions)
     }
 
     pub fn cell(&self, x: usize, y: usize) -> FluidCell {
