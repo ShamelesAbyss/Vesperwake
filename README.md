@@ -1,72 +1,160 @@
-<p align="center"><img src="art/vesperwake.svg" alt="Vesperwake: a broken moon over violet geology" width="720"></p>
-
-# Vesperwake
-
-*The moon left memories in the stone.*
-
-Vesperwake is an original, offline Android sandbox about making a home in a world that remembers. Below the violet ridgeline lies **lumen**: mineral light you can excavate, carry, and build back into the dark. The **Vesper Ascension** development line adds an opening cinematic and expands the expedition through PRISMA. It is not a finished survival game.
-
-## The Awakening
-
-[Watch or download the original opening cinematic](assets/cinematics/vesperwake-opening-cinematic.mp4). The Android app plays the untouched 1080p master offline. Choose **Skip cinematic** to go straight to the menu; from there you can resume your current expedition, choose or create a world, replay the opening, or turn autoplay off. The source master runs 30.16 seconds at 25 fps and is silent.
-
-## Life and Light
-
-- **Move and aim:** Floating sticks follow your thumbs. Aim at a real block, then hold **Use** to mine or tap **Use** to place the selected hotbar material. New profiles use contextual mining while aiming at eligible blocks. The aim-only option keeps aiming separate from tool use.
-- **Build a shelter:** Collect moss and press stone; a supported Trail Camp lets the surveyor recover resolve safely between encounters.
-- **Follow light:** Player-made lumen illuminates caves and can expose a natural survey bearing. Survey flags remain in the current play session. A Lumen Echo can reveal natural ore reachable through air at the cost of one lumen on success.
-- **Make the controls yours:** **Info → Controls** includes handedness, dead zone, size, sensitivity, pinch, optional camera peek, and other adjustments. Keyboard and Android gamepad mappings are documented; physical Bluetooth and Fold behavior remain unverified.
-- **Listen, if you want:** Sound starts off. Moonwake and Glass Rain are original local pieces driven by clear night and actual rain. No account or network required.
-- **Return safely:** The local expedition survives Android pause and reopen. Damaged or ambiguous saves remain on disk without being overwritten. Historical v1–v3 world data stays supported.
-
-## Lamplit Expeditions
-
-**Survey → Manage → Worlds** keeps up to three seeded expeditions beside your original. A new seed gets its own terrain, clock, inventory, and position. The Android test played a second world, switched back, and checked that the original save bytes stayed unchanged. Interrupted or unreadable candidates are preserved, not reset.
-
-At dusk, Mirror Moths visit the lumen you place. They follow open air and shelter from rain. In Lanternfen, a lamp above a supported trail camp forms a **Lantern Perch**. In the Vitrial Steppe, a natural seam and clear passage form a **Chime Arch**. **The Two Lights** ties these places together in the field journal. The Mossbound Pick also supports a deliberate **Pilot Cut** and **Fault Listening**, which only answers from real ore behind an adjacent stone face.
-
-### Inside a running expedition
-
-<p align="center"><img src="docs/evidence/lamplit-preview-controls.png" width="300" alt="Actual Android Genesis preview: rain, violet Lanternfen, two floating grips active, and the visible mining target"></p>
-
-From the independently installable [Genesis preview emulator run](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/49756850189). The two debug app packages coexisted; the standard app's saved world was identical before and after playing the preview. This preview opens a separate world and does not yet contain every later main-branch feature.
-
-### Earlier: Life and Light on Android
-
 <p align="center">
-  <img src="docs/evidence/genesis-compact.png" alt="Compact Android emulator gameplay with both floating controls active and the inventory hotbar visible" width="245">
-  <img src="docs/evidence/genesis-wide.png" alt="Wide Android emulator gameplay in Lanternfen with simultaneous movement, aim and the displayed hotbar" width="510">
+  <img src="app/src/main/res/drawable-nodpi/lanternfen_moonrise.png" width="100%" alt="Lanternfen Moonrise, the main menu artwork. A gold moon rises over a ruined aqueduct, violet mountains and waterfalls reflected in the lake.">
 </p>
 
-The [compact and wide emulator checks](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/49747283784) verify real two-pointer input, isolated release of each control, aim-without-Use safety, saved movement and reopening. The shots above are from those runs. See [evidence and SHA-256](docs/evidence/README.md). Actual physical hinge, battery and sustained Tensor measurements are still pending.
+<h1 align="center">Vesperwake</h1>
+<p align="center"><em>The moon left memories in the stone.</em></p>
+<p align="center">
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.2/Vesperwake-v0.0.2-android.apk"><img alt="Download the signed Android APK v0.0.2" src="https://img.shields.io/badge/Download_APK-v0.0.2-efc681?style=for-the-badge&amp;labelColor=302040"></a>
+  <a href="assets/cinematics/vesperwake-opening-cinematic.mp4"><img alt="Watch The Awakening, 30 seconds" src="https://img.shields.io/badge/The_Awakening-30_sec-c3a6fa?style=for-the-badge&amp;labelColor=302040"></a>
+</p>
+<p align="center">
+  <a href="#first-expedition">First expedition</a> &nbsp; ✦ &nbsp;
+  <a href="#gallery">Gallery</a> &nbsp; ✦ &nbsp;
+  <a href="#eidolith">EIDOLITH</a> &nbsp; ✦ &nbsp;
+  <a href="#build">Build</a>
+</p>
 
-**`Vesperwake v0.0.3` integrates the live `LUMEN` Direct Vulkan (`VK_KHR_android_surface`) production renderer with automatic, honestly reported Android Canvas compatibility fallback.** When a Vulkan swapchain attaches and presents frames cleanly, terrain renders directly through `DirectVulkanRenderer` (persistent `VkInstance`/`VkDevice`, `StagingRing` 2-slot dual-completion tracking, zero `vkDeviceWaitIdle` in the frame loop, nearest-neighbor `vkCmdBlitImage`); otherwise `Field` renders the full Canvas path and diagnostics report `CANVAS_FALLBACK` with the exact reason. The unified native `EIDOLITH` engine (`libvesper_eidolith.so` / `libeidolith_ffi.a` for `arm64-v8a`, 16 KB page-aligned) drives authoritative tile edits, spatialized **AAudio** (`RESONANCE`), save sealing (`AEGIS`), and no-ADB **SENTINEL** JSON export from **Pause → Field diagnostics → Export EIDOLITH Diagnostics**. See the reusable [EIDOLITH Engine API](docs/EIDOLITH_ENGINE_API.md). A separately gated [Android Vulkan diagnostic](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/49744955100) presented a real software-rendered test frame.
+In **Vesperwake**, light is something you can mine. Take a piece of lumen from a cave wall and set it above your camp. Come back at dusk and you might find a Mirror Moth circling the lamp. When the rain starts, watch where it goes.
 
-## EIDOLITH Native Engine (`v0.0.3` Convergence — OMEGA)
+An original **offline Android sandbox** about exploring seeded worlds, building shelters and finding your way back underground. Your expeditions live on your device. No account or network required.
+
+> **Play now · [v0.0.2 — Vesper Ascension](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.2)**  
+> Android 8.0+ · [Signed APK](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.2/Vesperwake-v0.0.2-android.apk) · [SHA-256 checksums](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.2/SHA256SUMS.txt) · [All releases](https://github.com/ShamelesAbyss/Vesperwake/releases)
+>
+> **In development · v0.0.3 — Convergence**  
+> The *Lanternfen Moonrise* cover comes from the new menu on `main`. The gallery below separates the released game from development artwork and experiments.
+
+## First expedition
+
+**Start at the surface.** Skip the opening film or let it play, then enter an expedition. Drag on the left to move and on the right to aim. New profiles mine eligible blocks as you aim. Prefer to line up the cut first? Turn off contextual mining and hold **Use** when you’re ready.
+
+**Make camp before dark.** Gather moss and press two earth into one stone. Choose **Craft → Build trail camp** and tap the left of two open, supported spaces. Once the nearby Glassback moves on, rest at camp to recover resolve. [Trail Camp guide](docs/TRAIL_CAMP.md)
+
+**Leave yourself a light.** Select lumen in the hotbar and tap **Use** to place it. A lamp attracts [Mirror Moths](docs/MIRROR_MOTHS.md) at dusk. Natural ore won’t. If you need a lead underground, a successful [Lumen Echo](docs/LUMEN_ECHO.md) spends one lumen to reveal a reachable deposit.
+
+**Try The Two Lights.** Rest at a living Lantern Perch in Lanternfen and stand beneath a natural Chime Arch in the Vitrial Steppe. Either order works. Complete both in one session. Your camp and tiles persist after the journal challenge resets. [Field notes](docs/TWO_LIGHTS.md)
+
+<details>
+<summary><strong>Controls, world slots and sound</strong></summary>
+
+- **Controls** · Adjust handedness, stick size, dead zone, sensitivity, pinch zoom and camera peek under **Info → Controls**. See [touch controls](docs/MOBILE_CONTROLS.md) and [keyboard and gamepad mappings](docs/EXTERNAL_CONTROLS.md).
+- **Worlds** · **Survey → Manage → Worlds** holds up to three seeded expeditions alongside your original. Each keeps its own terrain, clock, inventory and position. [Expedition saves](docs/EXPEDITIONS.md)
+- **Tools** · The Mossbound Pick supports a [Pilot Cut](docs/PILOT_CUT.md) and [Fault Listening](docs/FAULT_LISTENING.md). Listen against a stone face for ore just behind it.
+- **Sound** · Enable audio to hear footsteps change with the ground. When rain begins, step beneath a roof and listen for *Under Stone*. [How the score works](docs/GENESIS_SCORE.md) · [Listen to Vitrial Hush](docs/evidence/genesis/vitrial-hush-generated.wav)
+- **The Awakening** · The original [1080p opening film](assets/cinematics/vesperwake-opening-cinematic.mp4) is silent. Replay it or turn off autoplay from the menu.
+
+</details>
+
+## Gallery
+
+### Vesper Ascension · Signed Android build
+
+<p align="center">
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.2/signed-gameplay.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.2/signed-gameplay.png" width="48%" alt="Vesperwake v0.0.2 gameplay on seed 8"></a>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.2/signed-restored-slot.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.2/signed-restored-slot.png" width="48%" alt="The saved expedition after reopening the same slot"></a>
+</p>
+
+The [signed Android test](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/50150405082) created seed 8, moved the Surveyor from `(0, 9)` to `(2, 9)` and reopened the world at the same spot. These are emulator captures from the published APK.
+
+[Opening frame](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.2/signed-opening.png) · [Gameplay](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.2/signed-gameplay.png) · [Reopened world](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.2/signed-restored-slot.png) · [Earlier Android captures](docs/evidence/README.md)
+
+### Lanternfen Moonrise · Menu studies
+
+<p align="center">
+  <img src="docs/gallery/moonrise-compact-host.png" width="64%" alt="Landscape menu with Continue, Worlds and Settings beside the moonlit falls">
+  <img src="docs/gallery/moonrise-fold-host.png" width="31%" alt="Fold layout with the moon above the menu and its reflection below">
+</p>
+
+The same moon rises over both layouts. On a wide screen the actions sit among the trees on the left, leaving the falls in view. These [desktop-rendered Android menu studies](https://github.com/ShamelesAbyss/Vesperwake/pull/115) show how the illustration adapts to different screens. [Menu source](app/src/main/java/com/shamelessabyss/vesperwake/MoonriseMenu.kt)
+
+### AURORA · Below the tree line
+
+<p align="center">
+  <img src="docs/gallery/aurora-surface.png" width="49%" alt="A Surveyor on the forest ridge above folded rock and a buried chamber">
+  <img src="docs/gallery/aurora-cave.png" width="49%" alt="Underground chambers between layers of blue shale with luminous edges">
+</p>
+
+Follow the folds in the rock from the forest floor to a buried arch. The [AURORA terrain study](https://github.com/ShamelesAbyss/Vesperwake/pull/132) anchors roots, mineral fans and bands of shale to world coordinates so the patterns stay in place as the camera moves.
+
+### CATACLYSM · Two kinds of corruption
+
+<p align="center">
+  <img src="docs/gallery/null-ascension.png" width="49%" alt="Nullbloom forms a fractured violet lattice in the rock">
+  <img src="docs/gallery/rot-ascension.png" width="49%" alt="The Gilded Rot spreads gold filaments through the soil">
+</p>
+
+**Nullbloom** fractures the stone into violet cells. **The Gilded Rot** threads gold through the earth beneath the trees. Both are [Ascension-stage render studies](https://github.com/ShamelesAbyss/Vesperwake/pull/148) driven by the corruption simulation.
+
+<details>
+<summary><strong>More from the workshop · Seed 8, crafting and the pack</strong></summary>
+
+<p align="center">
+  <img src="docs/gallery/expedition-host.png" width="78%" alt="Six desktop Vulkan views following the Surveyor from the surface down a shaft to a lit chamber">
+</p>
+
+Read across, then down. The Surveyor mines the first block, jumps, descends a shaft and lights a chamber. These [six scripted scenes](https://github.com/ShamelesAbyss/Vesperwake/pull/149) were rendered offscreen with desktop Vulkan.
+
+<p align="center">
+  <img src="docs/gallery/craft-host.png" width="54%" alt="Crafting list showing stock, costs and missing ingredients">
+  <img src="docs/gallery/pack-host.png" width="36%" alt="Backpack with moss selected and available materials listed">
+</p>
+
+The [Fieldwork interface study](https://github.com/ShamelesAbyss/Vesperwake/pull/124) brings ingredient counts into the crafting list and highlights the selected building material in the pack.
+
+</details>
+
+*The menu, terrain, corruption and workshop studies are development previews. The [gallery index](docs/gallery/README.md) links each image to its original revision and capture method.*
+
+## EIDOLITH
 
 *From mathematics, worlds emerge.*
 
-| Pillar | Module | Responsibility |
-| --- | --- | --- |
-| **STRATA** | `engine/eidolith/src/strata.rs` | 7 world presets (`Tiny`–`Titanic`, up to 268M+ logical tiles), bounded LRU chunk residency, 8 vertical strata, East/West oceans, `EST1` sparse snapshots |
-| **LUMEN** | `app/src/main/cpp/eidolith_lumen_staging.hpp`, `eidolith_lumen_vk.{hpp,cpp}` | Session-scoped 2-slot dual-completion staging ring (non-copyable, fail-closed exhaustion) + persistent `VK_KHR_android_surface` Direct Vulkan renderer and C ABI v2 `PrismaAtlas` transport |
-| **KINETIC** | `engine/eidolith/src/kinetic.rs` | Fixed-step 60 Hz accumulator, `i64` coordinates, swept AABB collision (anti-tunneling substep clamp + NaN/Inf sanitization), deterministic `SpatialGrid` |
-| **RESONANCE** | `engine/eidolith/src/resonance.rs` | Wait-free atomic SPSC ring + out-of-band atomic control registers (guaranteed focus/pause/stop-all/shutdown), 32-voice stereo mixer, AAudio output |
-| **VELOCITY** | `engine/eidolith/src/velocity.rs` | Zero-alloc `FrameArena`, generational `ObjectPool`, capless thermal-aware `RefreshGovernor` |
-| **AEGIS** | `engine/eidolith/src/aegis.rs` | Encoded/rotating protected values, reach checks, decoys, clock monitor, simulation invariants, pure-Rust RFC HMAC-SHA256 save sealing |
-| **NEXUS** | `app/src/main/cpp/eidolith_nexus_jni.cpp` | Split-ownership C ABI v2 JNI host bridge (15 exported C ABI symbols; `EidolithRuntime` on sim thread, exclusive `EidolithAudioStream` on AAudio thread) |
-| **SENTINEL** | `engine/eidolith/src/sentinel.rs` | Zero-alloc ring-buffer telemetry with explicit workload provenance and in-game no-ADB JSON export |
+EIDOLITH is Vesperwake’s in-house, reusable `#![forbid(unsafe_code)]` Rust simulation/audio/telemetry core with a 15-symbol panic-safe C ABI v2 bridge (`libeidolith_ffi.a` / `libvesper_eidolith.so` for `arm64-v8a`, 16 KB page-aligned). With the ARM64 native library present, Android passes movement, jump input, refresh rate, thermal state, tile edits, and spatial audio events into EIDOLITH. The AAudio callback owns an exclusive audio stream.
 
-## Build and test
+**Rendering status** · The signed `v0.0.2` release uses Android Canvas. On `v0.0.3` (Convergence — OMEGA), `EidolithVulkanSurfaceView` + `DirectVulkanRenderer` (`VK_KHR_android_surface`, persistent `VkInstance`/`VkDevice`, `StagingRing` 2-slot dual-completion tracking, zero `vkDeviceWaitIdle` in the steady-state frame loop, nearest-neighbor `vkCmdBlitImage`) render terrain directly when a swapchain attaches and presents cleanly, falling back transparently to Android Canvas (`CANVAS_FALLBACK` with exact reason) otherwise. Export live backend and pacing JSON with no ADB from **Pause → Field diagnostics → Export EIDOLITH Diagnostics**. Physical Pixel 10 Pro Fold Vulkan presentation and sustained 120 FPS remain qualification gates.
 
-Use JDK 17 or 21, Gradle 8.11.1, Android SDK platform 35 and build tools 35.0.0:
+| System | Inside the engine |
+| :-- | :-- |
+| [STRATA](engine/eidolith/src/strata.rs) | 7 world presets (`Tiny`–`Titanic`, 268M+ logical tiles), bounded LRU chunk storage, 8 vertical strata, East/West oceans, `EST1` sparse edits |
+| [LUMEN](app/src/main/cpp/eidolith_lumen_vk.hpp) | Session-scoped 2-slot dual-completion `StagingRing` + persistent `VK_KHR_android_surface` Direct Vulkan renderer and C ABI v2 `PrismaAtlas` transport |
+| [KINETIC](engine/eidolith/src/kinetic.rs) | Fixed-step 60 Hz accumulator, `i64` coordinates, swept AABB collision (64-substep anti-tunneling clamp + `NaN`/`Inf` sanitization), deterministic `SpatialGrid` |
+| [RESONANCE](engine/eidolith/src/resonance.rs) | Wait-free atomic SPSC ring + out-of-band atomic control registers (focus/pause/stop-all/shutdown), 32-voice stereo mixer, AAudio output |
+| [VELOCITY](engine/eidolith/src/velocity.rs) | Zero-alloc `FrameArena`, generational `ObjectPool`, capless thermal-aware `RefreshGovernor` |
+| [AEGIS](engine/eidolith/src/aegis.rs) | Encoded/rotating protected values, reach checks, decoys, clock monitor, simulation invariants, pure-Rust RFC HMAC-SHA256 save sealing |
+| [NEXUS](app/src/main/cpp/eidolith_nexus_jni.cpp) | Split-ownership C ABI v2 JNI host bridge (15 exported C ABI symbols; `EidolithRuntime` on sim thread, exclusive `EidolithAudioStream` on AAudio thread) |
+| [SENTINEL](engine/eidolith/src/sentinel.rs) | Zero-alloc ring-buffer telemetry with explicit workload provenance and in-game no-ADB JSON export |
+
+[EIDOLITH Engine API](docs/EIDOLITH_ENGINE_API.md) · [Runtime source](engine/eidolith/src/runtime.rs) · [Fold diagnostics](https://github.com/ShamelesAbyss/EIDOLITH-Diagnostics) · [Frame evidence](docs/FRAME_EVIDENCE.md) · [Architecture](docs/ARCHITECTURE.md)
+
+## Build
+
+Use JDK 17 or 21, Gradle 8.11.1, Android SDK 35 and Build Tools 35.0.0. Run from the repository root.
 
 ```sh
 gradle :core:check :app:lintDebug :app:assembleDebug
-adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-The debug APK is for development, not a production-signed release. See [architecture](docs/ARCHITECTURE.md), [campaigns](docs/ROADMAP.md), and [art provenance](docs/ASSET_PROVENANCE.md).
+The development APK is written to `app/build/outputs/apk/debug/app-debug.apk`. Keep the signed release installed if you want to preserve your expedition. A debug APK signed with a different key cannot update it.
+
+<details>
+<summary><strong>Build with the ARM64 native runtime</strong></summary>
+
+Install Rust, Android NDK 27.2.12479018 and CMake 3.22.1. Build the Rust archive **before** starting Gradle. The [Android build](app/build.gradle.kts) checks for the archive during configuration and enables the native bridge when it finds it.
+
+```sh
+rustup target add aarch64-linux-android
+cargo test --release --manifest-path engine/eidolith/Cargo.toml
+cargo test --manifest-path engine/eidolith-ffi/Cargo.toml
+cargo build --release --target aarch64-linux-android --manifest-path engine/eidolith-ffi/Cargo.toml
+gradle :app:assembleDebug
+```
+
+Gradle looks for `engine/eidolith-ffi/target/aarch64-linux-android/release/libeidolith_ffi.a`. This configuration targets `arm64-v8a`. See the [native build definition](app/src/main/cpp/CMakeLists.txt).
+
+</details>
+
+[Changelog](CHANGELOG.md) · [Roadmap](docs/ROADMAP.md) · [Asset provenance](docs/ASSET_PROVENANCE.md) · [Security](SECURITY.md)
 
 ## In memory
 
