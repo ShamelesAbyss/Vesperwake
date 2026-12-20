@@ -19,18 +19,19 @@ import com.shamelessabyss.vesperwake.core.highVisibilityControls
 internal class ControlStore(context:Context) {
     private val data=context.getSharedPreferences("vesper_controls_v1",Context.MODE_PRIVATE)
     fun read():ControlProfile = try {
+        val defaults=ControlProfile()
         ControlProfile(
-            sizeDp=data.getInt("size",53),opacity=data.getInt("opacity",75),
+            sizeDp=data.getInt("size",defaults.sizeDp),opacity=data.getInt("opacity",defaults.opacity),
             deadZonePercent=data.getInt("dead_zone",15),sensitivity=data.getInt("sensitivity",100),
             activationStart=data.getInt("activation_start",61),activationWidth=data.getInt("activation_width",42),
             fixed=data.getBoolean("fixed",true),mirrored=data.getBoolean("mirrored",false),
             dragAnywhere=data.getBoolean("drag_anywhere",!data.getBoolean("fixed",false)),
             aimSensitivity=data.getInt("aim_gain",100),smoothMovement=data.getBoolean("smooth_move",!data.contains("fixed")),
             wideStart=data.getInt("wide_start",0),wideWidth=data.getInt("wide_width",0),
-            pinch=data.getBoolean("pinch",ControlProfile().pinch),autoMine=data.getBoolean("auto_mine",ControlProfile().autoMine),
+            pinch=data.getBoolean("pinch",defaults.pinch),autoMine=data.getBoolean("auto_mine",defaults.autoMine),
             haptics=data.getBoolean("haptics",true),autoHop=data.getBoolean("auto_hop",false),
             immersive=data.getBoolean("immersive",false),compactLandscape=data.getBoolean("landscape",false),cameraPeek=data.getBoolean("camera_peek",false),
-            stickJump=data.getBoolean("stick_jump",ControlProfile().stickJump),
+            stickJump=data.getBoolean("stick_jump",defaults.stickJump),
             holdBuildAim=data.getBoolean("hold_build_aim",false),
             reduceWeatherMotion=data.getBoolean("reduce_weather_motion",false)
         ).normalized()
