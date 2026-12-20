@@ -1,0 +1,158 @@
+//! Real fixed ticks, held drilling and context requests only. No position or stock grants.
+use eidolith::{vesper_world::*, water_road::Verb::*};
+fn walk(w: &mut VesperWorld, to: i32) {
+    for _ in 0..150 {
+        let dx = to as f64 + 0.5 - w.x;
+        if dx.abs() < 0.07 && w.is_grounded() {
+            return;
+        }
+        w.step_tick((dx / 0.11).clamp(-1., 1.), false);
+    }
+    panic!("stuck walking to {to} at {} {}", w.x, w.y)
+}
+fn use_at(w: &mut VesperWorld, x: i32, action: eidolith::water_road::Verb, rune: i32) {
+    walk(w, x);
+    let a = w.road_frame();
+    assert_eq!(w.road_verb(), action, "{a:?} x={x}");
+    let sid = w.world_session_id;
+    assert!(!w.road_use(sid + 1, a[1] as u32, a[0], rune));
+    assert!(w.road_use(sid, a[1] as u32, a[0], rune));
+    assert!(!w.road_use(sid, a[1] as u32, a[0], rune));
+    let b = w.road_frame();
+    println!(
+        "tick {} x={x} {action:?} {rune} pack {:?} -> {:?} hp {} phase {} vigor {} revision {}",
+        w.clock_ticks,
+        &a[2..4],
+        &b[2..4],
+        b[9],
+        b[10],
+        b[5],
+        b[1]
+    );
+    w.step_tick(0., false);
+}
+fn reopen(w: &VesperWorld) -> VesperWorld {
+    let bytes = w.encode_save();
+    let opened = VesperWorld::decode_save(&bytes, w.world_session_id + 1).unwrap();
+    assert_eq!(bytes, opened.encode_save());
+    println!(
+        "reopen tick {} edits {} stock {:?} road {:?}",
+        opened.clock_ticks,
+        opened.edit_count(),
+        opened.inventory,
+        &opened.road_frame()[..6]
+    );
+    opened
+}
+fn crown() -> VesperWorld {
+    let mut w = VesperWorld::begin(8, 1);
+    assert_eq!(w.encode_save()[7], 3);
+    walk(&mut w, 3);
+    assert_eq!(w.road_frame()[2..4], [0, 0]);
+    use_at(&mut w, 0, Cut, 0);
+    w = reopen(&w);
+    assert_eq!(w.road_verb(), Regrowing);
+    for (x, a) in [
+        (1, Pry),
+        (2, Extract),
+        (3, Track),
+        (5, Salvage),
+        (-1, Bind),
+        (-1, Build),
+        (3, Decoy),
+    ] {
+        use_at(&mut w, x, a, 0);
+    }
+    walk(&mut w, 4);
+    for y in 10..=11 {
+        for _ in 0..80 {
+            w.step_tick(0., false);
+            if w.work_mine(w.world_session_id, w.clock_ticks as u64, 4, y) == MINE_MINED {
+                break;
+            }
+        }
+        assert_eq!(w.tile(4, y), TILE_AIR);
+        println!(
+            "drill 4,{y} tick {} epoch {} stock {:?}",
+            w.clock_ticks, w.terrain_epoch, w.inventory
+        );
+    }
+    for rune in [2, 1, 2, 1] {
+        use_at(&mut w, 4, Rune, rune);
+    }
+    w = reopen(&w);
+    w.step_tick(0., true);
+    for _ in 0..11 {
+        w.step_tick(0., false);
+    }
+    use_at(&mut w, -1, Weave, 0);
+    assert!(!w.road_use(
+        w.world_session_id,
+        w.road_frame()[1] as u32,
+        Summon as i32,
+        0
+    ));
+    walk(&mut w, 3);
+    w.step_tick(1., true);
+    for _ in 0..30 {
+        w.step_tick(1., false)
+    }
+    walk(&mut w, 6);
+    w
+}
+#[test]
+fn harvest_to_mill() {
+    let mut w = crown();
+    use_at(&mut w, 6, Summon, 0);
+    let mut phases = 0;
+    for _ in 0..600 {
+        phases |= 1 << w.road_frame()[10];
+        match w.road_verb() {
+            a @ (Guard | Strike) => use_at(&mut w, 6, a, 0),
+            Claim => break,
+            _ => w.step_tick(0., false),
+        }
+    }
+    assert_eq!(phases, 14);
+    assert_eq!(w.road_frame()[5], 36);
+    let before = reopen(&w);
+    assert_eq!(before.road_verb(), Summon);
+    use_at(&mut w, 6, Claim, 0);
+    w = reopen(&w);
+    assert_eq!(w.road_frame()[2] & 384, 256);
+    w.step_tick(-1., true);
+    for _ in 0..30 {
+        w.step_tick(-1., false)
+    }
+    use_at(&mut w, -1, Restore, 0);
+    assert_eq!(reopen(&w).road_verb(), Powered);
+}
+#[test]
+fn retreat_and_defeat_return_the_crown() {
+    let mut w = crown();
+    use_at(&mut w, 6, Summon, 0);
+    walk(&mut w, 5);
+    assert_eq!(w.road_frame()[10], 0);
+    use_at(&mut w, 6, Summon, 0);
+    for _ in 0..300 {
+        w.step_tick(0., false)
+    }
+    w = reopen(&w);
+    use_at(&mut w, 6, Revive, 0);
+    assert_eq!(w.road_verb(), Summon);
+}
+#[test]
+fn regrowth_and_invalid_journal() {
+    let mut w = VesperWorld::begin(8, 1);
+    use_at(&mut w, 0, Cut, 0);
+    let mut b = w.encode_save();
+    let n = b.len();
+    b[n - 16..n - 12].copy_from_slice(&100u32.to_be_bytes());
+    let crc = crc32_ieee(&b[..n - 4]);
+    b[n - 4..].copy_from_slice(&crc.to_be_bytes());
+    assert!(VesperWorld::decode_save(&b, 2).is_err());
+    for _ in 0..1200 {
+        w.step_tick(0., false)
+    }
+    use_at(&mut w, 0, Cut, 0);
+}

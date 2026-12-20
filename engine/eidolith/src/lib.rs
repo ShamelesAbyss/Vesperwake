@@ -14,4 +14,5 @@ pub mod sentinel;
 pub mod strata;
 pub mod velocity;
 pub mod vesper_world;
+pub mod water_road;
 pub mod visibility;
