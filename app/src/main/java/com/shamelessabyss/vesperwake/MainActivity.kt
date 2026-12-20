@@ -489,7 +489,7 @@ class MainActivity : Activity(), MenuSaveOwner {
                     "Build: ${BuildConfig.VERSION_NAME} (${BuildConfig.BUILD_FLAVOR_LABEL} / ${BuildConfig.GIT_SHORT_SHA})\nEIDOLITH backend: $active (proven=$proven, epoch=$reqEpoch, gen=$surfGen, genFrames=$genFrames, totalFrames=$totalFrames, gpu_us=$gpuUs, acq=${acqUs}us, sub=${subUs}us, pres=${presUs}us, uncertain=$uncertain, reason=$reason)\n${field.kotlinTimingSummary()}"
                 }.getOrDefault("EIDOLITH backend: SURFACE_UNAVAILABLE (parse_error)")
                 val report="$summary\n"+field.diagnostics()+"\n"+glass.diagnostics()
-                builder.setTitle("Field diagnostics").setMessage(report)
+                builder.setTitle("Field diagnostics")
                 .setPositiveButton("Close",null).setNegativeButton("Controls") { _,_-> showPanel(Panel.CONTROLS) }.apply {
                     val actions=LinearLayout(this@MainActivity).apply {
                         orientation=LinearLayout.VERTICAL
@@ -550,7 +550,14 @@ class MainActivity : Activity(), MenuSaveOwner {
                         }
                         actions.addView(row)
                     }
-                    setView(actions)
+                    // Two independent AlertDialog panels can allocate all height
+                    // to the long report on a cover display. Keep the controls
+                    // reachable and let the report scroll with them.
+                    actions.addView(TextView(this@MainActivity).apply {
+                        text=report
+                        setTextIsSelectable(true)
+                    })
+                    setView(ScrollView(this@MainActivity).apply { addView(actions) })
                     if(BuildConfig.WSI_PREVIEW) setNeutralButton("Vulkan atlas") { _,_ ->
                         val open=android.content.Intent().setClassName(packageName,"com.shamelessabyss.vesperwake.WsiPreviewActivity")
                         open.putExtra("vesper-wsi-atlas",true)
