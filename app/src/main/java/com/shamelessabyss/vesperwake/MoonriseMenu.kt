@@ -6,7 +6,7 @@ import android.graphics.drawable.Drawable
 import android.widget.ScrollView
 
 /** Anchor the moon in the open part of the safe pane. A static scene also respects reduced motion. */
-internal class MoonriseMenu(
+internal class MoonriseMenu @JvmOverloads constructor(
     context:Context,
     private val scene:Bitmap? = BitmapFactory.decodeResource(context.resources,R.drawable.lanternfen_moonrise)
 ):ScrollView(context) {
