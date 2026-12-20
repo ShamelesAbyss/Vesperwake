@@ -160,3 +160,6 @@ fn serialize(frame: &Frame, wire: &mut Vec<u8>, out_cap: usize) -> Result<(), i3
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod river_ffi;

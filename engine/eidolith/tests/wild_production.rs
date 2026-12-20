@@ -1,0 +1,235 @@
+use eidolith::{genesis::Size, vesper_world::*, worldforge::WorldKey};
+const SID: u64 = 91;
+fn new_world(seed: i64) -> VesperWorld {
+    let key = WorldKey {
+        seed,
+        size: Size::Tiny,
+        id: [6; 16],
+    };
+    let mut w = VesperWorld::begin_continental_versioned(key, 2, SID).unwrap();
+    assert_eq!(w.continental_key(), Some(key));
+    assert_eq!(w.terrain_version(), 2);
+    assert_eq!(w.world_plan().unwrap().version, 2);
+    for _ in 0..30 {
+        w.step_tick(0., false);
+    }
+    w
+}
+fn walk(w: &mut VesperWorld, col: i32) {
+    for _ in 0..600 {
+        let dx = col as f64 + 0.5 - w.x;
+        if dx.abs() < 0.05 && w.is_grounded() {
+            return;
+        }
+        w.step_tick((dx / 0.11).clamp(-1., 1.), false);
+    }
+    panic!("stuck at {},{}", w.x, w.y);
+}
+fn mine(w: &mut VesperWorld, x: i32, y: i32) {
+    for _ in 0..150 {
+        w.step_tick(0., false);
+        let code = w.work_mine(SID, w.clock_ticks as u64, x, y);
+        if code == MINE_MINED {
+            return;
+        }
+        assert_eq!(code, MINE_WORKING, "at {},{} target {x},{y}", w.x, w.y);
+    }
+    panic!("timeout");
+}
+fn play(w: &mut VesperWorld, v: i32) {
+    let p = w.wild_frame();
+    assert!(!w.wild_use(SID + 1, p[10] as u32, v));
+    assert!(
+        w.wild_use(SID, p[10] as u32, v),
+        "v={v} at {},{} {p:?}",
+        w.x,
+        w.y
+    );
+    assert!(!w.wild_use(SID, p[10] as u32, v));
+}
+fn idle(w: &mut VesperWorld, n: i32) {
+    for _ in 0..n {
+        w.step_tick(0., false);
+    }
+}
+fn land(w: &mut VesperWorld) {
+    for _ in 0..180 {
+        w.step_tick(0., false);
+        if w.is_grounded() {
+            return;
+        }
+    }
+    panic!("falling {}", w.y)
+}
+fn home(seed: i64, blight: i32) -> VesperWorld {
+    use eidolith::worldforge::world_plan::ReservationKind;
+    let mut w = new_world(seed);
+    let plan = w.world_plan().unwrap();
+    let x = plan
+        .reservation(ReservationKind::EarlyDiscovery)
+        .unwrap()
+        .anchor_x;
+    let y = plan.spawn_y - plan.y_offset;
+    let span = plan
+        .reservation(ReservationKind::AqueductSpan)
+        .unwrap()
+        .anchor_x;
+    walk(&mut w, x);
+    println!("seed {seed} x {x} y {y} span {span}");
+    assert_eq!(w.exposed_mineral_hint(x, y), 1);
+    assert_ne!(w.wild_frame()[8], 80);
+    for d in 0..=5 {
+        mine(&mut w, x, y + d);
+        land(&mut w);
+    }
+    mine(&mut w, x - 1, y + 5);
+    mine(&mut w, x + 1, y + 5);
+    println!("ore={} stock={:?}", w.flint, w.inventory);
+    assert!(w.craft_mineral_tool(RECIPE_FLINT_KNIFE));
+    assert_eq!(w.tool_tier, 1);
+    if w.inventory[3] < 4 {
+        assert!(w.craft(RECIPE_PRESS_STONE, 4 - w.inventory[3]));
+    }
+    play(&mut w, blight);
+    idle(&mut w, 18);
+    assert_ne!(w.wild_frame()[11], 1);
+    play(&mut w, 83);
+    walk(&mut w, span);
+    assert_eq!(w.wild_frame()[11], 1);
+    w
+}
+fn middle(w: &mut VesperWorld) -> Vec<i32> {
+    let mut effects = vec![];
+    for _ in 0..3000 {
+        w.step_tick(0., false);
+        let p = w.wild_frame();
+        match p[14] {
+            1 => {
+                assert!(p[15] >= 60);
+                idle(w, 48);
+                effects.push(p[19]);
+                play(w, if p[19] % 2 == 1 { 86 } else { 87 })
+            }
+            3 if p[8] == 88 => {
+                idle(w, 36);
+                play(w, 88)
+            }
+            4 => return effects,
+            _ => (),
+        }
+    }
+    panic!("fight timeout {:?} at {},{}", w.wild_frame(), w.x, w.y);
+}
+#[test]
+fn regent_from_home() {
+    for seed in [40101, 40202, 40303] {
+        let mut w = home(seed, 81);
+        play(&mut w, 85);
+        let effects = middle(&mut w);
+        assert_eq!(effects[..2], [1, 2]);
+        let unclaimed = VesperWorld::decode_save(&w.encode_save(), SID).unwrap();
+        assert_eq!(unclaimed.wild_frame()[23], 0);
+        assert_eq!(unclaimed.wild_frame()[14], 0);
+        let stone = w.inventory[3];
+        assert_eq!(stone, 1);
+        play(&mut w, 89);
+        assert_eq!(w.inventory[3], stone - 1);
+        let resumed = VesperWorld::decode_save(&w.encode_save(), SID).unwrap();
+        let p = resumed.wild_frame();
+        assert_eq!(p[23], 1);
+        assert_eq!(p[12] & 1, 1);
+        assert_eq!(resumed.tool_tier, 1);
+    }
+}
+#[test]
+fn deep_bell() {
+    let mut w = home(40101, 82);
+    for _ in 0..170 {
+        let p = w.wild_frame();
+        let x = w.x.floor() as i32;
+        let y = (w.y + 0.72).round() as i32;
+        if p[11] == 2 {
+            idle(&mut w, 510);
+            if w.wild_frame()[11] == 2 {
+                break;
+            }
+            continue;
+        }
+        if p[26] == 84 {
+            play(&mut w, 84)
+        } else if p[8] == 80 {
+            play(&mut w, 80)
+        } else {
+            mine(&mut w, x, y)
+        }
+        land(&mut w);
+    }
+    assert_eq!(w.wild_frame()[11], 2);
+    let mut lit = w.clone();
+    // Reveal a lumen in the wall, then set it in the Bell's alcove.
+    mine(&mut lit, -14, 95);
+    mine(&mut lit, -15, 95);
+    assert_eq!(
+        lit.place(SID, lit.clock_ticks as u64 + 1, -10, 96, TILE_LUMEN),
+        PLACE_READY
+    );
+    play(&mut lit, 85);
+    let lit_sequence = middle(&mut lit);
+    assert_eq!(lit_sequence.len(), 3);
+    play(&mut lit, 89);
+    assert_eq!(lit.wild_frame()[9], 92);
+    // Blind alternation fails to carry the echo across silence.
+    let mut guess = w.clone();
+    play(&mut guess, 85);
+    let mut guard = 86;
+    for _ in 0..4000 {
+        guess.step_tick(0., false);
+        let p = guess.wild_frame();
+        match p[14] {
+            1 => {
+                play(&mut guess, guard);
+                guard = 173 - guard;
+            }
+            3 if p[8] == 88 => play(&mut guess, 88),
+            4 => panic!("blind win"),
+            5 => break,
+            _ => (),
+        }
+    }
+    assert_eq!(guess.wild_frame()[14], 5);
+    play(&mut guess, 91);
+    assert_eq!(guess.inventory, w.inventory);
+    play(&mut guess, 85);
+    assert_eq!(middle(&mut guess), [3, 4, 4, 3]);
+    play(&mut guess, 89);
+    let mut reopened = VesperWorld::decode_save(&guess.encode_save(), SID).unwrap();
+    play(&mut reopened, 92);
+    play(&mut w, 83);
+    idle(&mut reopened, 110);
+    idle(&mut w, 110);
+    assert!(reopened.y + 20. < w.y);
+}
+#[test]
+fn retreat_and_claim_range() {
+    let mut w = home(40101, 81);
+    let stone = w.inventory[3];
+    play(&mut w, 85);
+    idle(&mut w, 60);
+    play(&mut w, 90);
+    assert_eq!(w.inventory[3], stone);
+    play(&mut w, 85);
+    middle(&mut w);
+    let rev = w.wild_frame()[10] as u32;
+    walk(&mut w, -8);
+    assert!(!w.wild_use(SID, rev, 89));
+    walk(&mut w, -14);
+    assert_eq!(w.wild_frame()[8], 89);
+    assert_eq!(
+        w.place(SID, w.clock_ticks as u64, -13, 7, TILE_EARTH),
+        PLACE_READY
+    );
+    assert_eq!(w.wild_frame()[8], 0);
+    mine(&mut w, -13, 7);
+    play(&mut w, 89);
+    assert_eq!(w.wild_frame()[23], 1);
+}
