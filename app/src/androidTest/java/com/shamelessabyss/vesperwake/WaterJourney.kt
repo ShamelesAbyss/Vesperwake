@@ -225,6 +225,7 @@ internal class WaterJourney(
         if(labels().any { it.label.startsWith("Recover") }) use("Recover")
         use("Call Regent")
         var prior=""
+        val seen=mutableSetOf<String>()
         var previousTap=""
         var tapTick=-100L
         val end=now()+60000
@@ -251,6 +252,8 @@ internal class WaterJourney(
                     !name.startsWith("Guard") && !name.startsWith("Strike exposed") -> error("Unrecognized combat cue $name")
                 }
                 tap(a)
+                if(name.startsWith("Guard") && seen.add("guard")) shot("guard")
+                if(name.startsWith("Thorns") && seen.add("jump")) shot("jump")
                 previousTap=name
                 tapTick=frame().tick
             }

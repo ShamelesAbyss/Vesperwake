@@ -3288,6 +3288,10 @@ class GenesisSmoke : Instrumentation() {
                 waitForVulkanInputWitness()
                 WaterJourney(this,descriptiveView("Vesperwake world"),
                     descriptiveView("Vesperwake inventory hotbar"),journeyArgs).run()
+                var reported=""
+                runOnMainSync { reported=(checkNotNull(resumed) as MainActivity).buildEidolithDiagnosticsJson() }
+                check(org.json.JSONObject(reported).getBoolean("scene_atlas_uploaded"))
+                File(targetContext.filesDir,"journey/backend.json").writeText(reported)
                 result.putString("stream","\nWATER_JOURNEY_PASS\n")
                 finish(Activity.RESULT_OK,result); return
             }

@@ -114,9 +114,11 @@ internal class WaterRoad(private val a:IntArray, val session:Long) {
                     }
                     b.gradient(hub-u,base-2*u,hub+u,base,0x00ffe496,0x80ffc164.toInt())
                 }
+                val axle=hub-side*.72f*u
+                b.rect(min(hub,axle),base-1.1f*u,max(hub,axle),base-.92f*u,0xff784358.toInt())
                 if(b.artReady) b.fen(FenArt.WHEEL,if(powered) ((tick/(if(a[14]>500) 4 else 8))%6).toInt() else 0,
-                    hub-u,base-2*u,u*2,u*2,flip=side<0)
-                else b.strokeRect(hub-u,base-2*u,hub+u,base,2f,gold,critical)
+                    axle-u,base-2*u,u*2,u*2,flip=side<0)
+                else b.strokeRect(axle-u,base-2*u,axle+u,base,2f,gold,critical)
             }
             if(!powered) for(i in 0..1) {
                 val col=if(a[16]==1) a[8] else a[25+i]
