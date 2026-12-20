@@ -16,6 +16,12 @@ pub enum SoundId {
     Landing,
     MiningImpact,
     CaveAmbience,
+    Placement,
+    UiClick,
+    Craft,
+    Echo,
+    Bell,
+    WayYouMade,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -110,6 +116,12 @@ fn pack_command(cmd: AudioCommand) -> (u64, u64, u64, u64) {
                 SoundId::Landing => 2u64,
                 SoundId::MiningImpact => 3u64,
                 SoundId::CaveAmbience => 4u64,
+                SoundId::Placement => 5u64,
+                SoundId::UiClick => 6u64,
+                SoundId::Craft => 7u64,
+                SoundId::Echo => 8u64,
+                SoundId::Bell => 9u64,
+                SoundId::WayYouMade => 10u64,
             };
             let w0 = 1u64 | (sid << 8) | (u64::from(priority) << 16) | (u64::from(voice_tag) << 32);
             let w1 = u64::from(gain.to_bits()) | (u64::from(seed) << 32);
@@ -158,6 +170,12 @@ fn unpack_command(w0: u64, w1: u64, w2: u64, w3: u64) -> Option<AudioCommand> {
                 2 => SoundId::Landing,
                 3 => SoundId::MiningImpact,
                 4 => SoundId::CaveAmbience,
+                5 => SoundId::Placement,
+                6 => SoundId::UiClick,
+                7 => SoundId::Craft,
+                8 => SoundId::Echo,
+                9 => SoundId::Bell,
+                10 => SoundId::WayYouMade,
                 _ => return None,
             };
             Some(AudioCommand::PlayVoice {
@@ -288,10 +306,15 @@ pub struct AudioChannel<const N: usize> {
     listener_y_bits: AtomicU32,
     listener_radius_bits: AtomicU32,
     biome_packed: AtomicU64, // low 8 bits = biome ordinal, bits 32..64 = target_gain f32 bits
+    volumes_packed: AtomicU64, // b0=master%, b1=music%, b2=ambience%, b3=sfx%, b4=muted(0/1)
+    emitted_events: AtomicU64,
+    accepted_events: AtomicU64,
+    dropped_events: AtomicU64,
 }
 
 impl<const N: usize> AudioChannel<N> {
     pub fn new() -> Self {
+        let default_vols = 100u64 | (100u64 << 8) | (100u64 << 16) | (100u64 << 24);
         Self {
             commands: AudioCommandQueue::new(),
             focus_state: AtomicU8::new(0),
@@ -302,11 +325,33 @@ impl<const N: usize> AudioChannel<N> {
             listener_y_bits: AtomicU32::new(0.0f32.to_bits()),
             listener_radius_bits: AtomicU32::new(24.0f32.to_bits()),
             biome_packed: AtomicU64::new(0),
+            volumes_packed: AtomicU64::new(default_vols),
+            emitted_events: AtomicU64::new(0),
+            accepted_events: AtomicU64::new(0),
+            dropped_events: AtomicU64::new(0),
         }
     }
 
+    pub fn set_volumes(&self, master: u8, music: u8, ambience: u8, sfx: u8, muted: bool) {
+        let packed = u64::from(master.min(100))
+            | (u64::from(music.min(100)) << 8)
+            | (u64::from(ambience.min(100)) << 16)
+            | (u64::from(sfx.min(100)) << 24)
+            | (u64::from(muted) << 32);
+        self.volumes_packed.store(packed, Ordering::Release);
+    }
+
+    pub fn event_counters(&self) -> (u64, u64, u64) {
+        (
+            self.emitted_events.load(Ordering::Relaxed),
+            self.accepted_events.load(Ordering::Relaxed),
+            self.dropped_events.load(Ordering::Relaxed),
+        )
+    }
+
     pub fn try_push_voice(&self, cmd: AudioCommand) -> bool {
-        match cmd {
+        self.emitted_events.fetch_add(1, Ordering::Relaxed);
+        let ok = match cmd {
             AudioCommand::SetFocusState(s) => {
                 self.set_focus(s);
                 true
@@ -324,7 +369,13 @@ impl<const N: usize> AudioChannel<N> {
                 true
             }
             other => self.commands.try_push(other),
+        };
+        if ok {
+            self.accepted_events.fetch_add(1, Ordering::Relaxed);
+        } else {
+            self.dropped_events.fetch_add(1, Ordering::Relaxed);
         }
+        ok
     }
 
     pub fn set_focus(&self, state: AudioFocusState) {
@@ -543,7 +594,12 @@ impl AudioMixer {
         interleaved_stereo: &mut [f32],
     ) {
         self.sync_controls(channel);
-        if self.shut_down || self.paused || self.focus_state == AudioFocusState::Loss {
+        let vols = channel.volumes_packed.load(Ordering::Acquire);
+        let master = ((vols & 0xFF) as f32) / 100.0;
+        let ambience_scale = (((vols >> 16) & 0xFF) as f32) / 100.0;
+        let sfx_scale = (((vols >> 24) & 0xFF) as f32) / 100.0;
+        let muted = ((vols >> 32) & 1) != 0;
+        if self.shut_down || self.paused || self.focus_state == AudioFocusState::Loss || muted || master <= 0.0 {
             // Drain transient voices while silent so stale sounds don't burst on resume.
             let mut drained = 0usize;
             while drained < N && channel.commands.try_pop().is_some() {
@@ -556,6 +612,12 @@ impl AudioMixer {
         }
         self.drain_queue(&channel.commands);
         self.render_block(interleaved_stereo);
+        let eff = if sfx_scale <= 0.0 && ambience_scale <= 0.0 { 0.0 } else { master };
+        if (eff - 1.0).abs() > 1e-4 {
+            for s in interleaved_stereo.iter_mut() {
+                *s *= eff;
+            }
+        }
     }
 
     pub fn active_voice_count(&self) -> usize {
@@ -775,6 +837,12 @@ const fn sound_duration_secs(sound: SoundId) -> f32 {
         SoundId::Landing => 0.11,
         SoundId::MiningImpact => 0.09,
         SoundId::CaveAmbience => 0.50,
+        SoundId::Placement => 0.10,
+        SoundId::UiClick => 0.04,
+        SoundId::Craft => 0.22,
+        SoundId::Echo => 0.35,
+        SoundId::Bell => 0.45,
+        SoundId::WayYouMade => 0.60,
     }
 }
 
@@ -821,6 +889,35 @@ fn synth_voice_sample(v: &mut Voice, sample_rate: f32) -> f32 {
             v.phase = (v.phase + 92.5 / sample_rate).fract();
             let n = next_noise_f32(&mut v.rng_state);
             ((v.phase * std::f32::consts::TAU).sin() * 0.5 + n * 0.5) * 0.25
+        }
+        SoundId::Placement => {
+            let freq = 260.0 - 90.0 * t;
+            v.phase = (v.phase + freq / sample_rate).fract();
+            (v.phase * std::f32::consts::TAU).sin() * env * 0.45
+        }
+        SoundId::UiClick => {
+            v.phase = (v.phase + 880.0 / sample_rate).fract();
+            (v.phase * std::f32::consts::TAU).sin() * env * 0.25
+        }
+        SoundId::Craft => {
+            let freq = if t < 0.5 { 440.0 } else { 587.33 };
+            v.phase = (v.phase + freq / sample_rate).fract();
+            (v.phase * std::f32::consts::TAU).sin() * env * 0.45
+        }
+        SoundId::Echo => {
+            v.phase = (v.phase + 523.25 / sample_rate).fract();
+            let pulse = (t * std::f32::consts::TAU * 3.0).sin().abs();
+            (v.phase * std::f32::consts::TAU).sin() * env * pulse * 0.40
+        }
+        SoundId::Bell => {
+            v.phase = (v.phase + 329.63 / sample_rate).fract();
+            let h2 = ((v.phase * 2.756) * std::f32::consts::TAU).sin() * 0.35;
+            ((v.phase * std::f32::consts::TAU).sin() * 0.65 + h2) * env * 0.55
+        }
+        SoundId::WayYouMade => {
+            let freq = if t < 0.33 { 392.0 } else if t < 0.66 { 493.88 } else { 587.33 };
+            v.phase = (v.phase + freq / sample_rate).fract();
+            (v.phase * std::f32::consts::TAU).sin() * env * 0.40
         }
     }
 }

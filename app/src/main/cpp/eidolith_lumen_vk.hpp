@@ -85,6 +85,8 @@ public:
     bool hasSwapchain() const noexcept;
     uint64_t framesPresented() const noexcept;
     uint64_t swapchainRecreations() const noexcept;
+    // Writes [proven(0/1), request_epoch, swapchain_generation, frames_presented].
+    void proofSnapshot(uint64_t out[4]) const noexcept;
     // Returns latest completed GPU render-pass duration in microseconds, or -1 if unsupported/pending.
     int64_t lastGpuPassUs() const noexcept;
     std::string backendInfoJson() const;

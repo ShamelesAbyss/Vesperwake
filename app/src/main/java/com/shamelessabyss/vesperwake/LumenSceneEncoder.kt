@@ -24,11 +24,11 @@ internal class LumenQuadBatch(val maxQuads: Int = MAX_QUADS) {
         count = 0
     }
 
-    fun rect(x0: Float, y0: Float, x1: Float, y1: Float, argb: Int) {
-        gradient(x0, y0, x1, y1, argb, argb)
+    fun rect(x0: Float, y0: Float, x1: Float, y1: Float, argb: Int, extraFlags: Int = 0) {
+        gradient(x0, y0, x1, y1, argb, argb, extraFlags)
     }
 
-    fun gradient(x0: Float, y0: Float, x1: Float, y1: Float, topArgb: Int, botArgb: Int) {
+    fun gradient(x0: Float, y0: Float, x1: Float, y1: Float, topArgb: Int, botArgb: Int, extraFlags: Int = 0) {
         if (count >= maxQuads) return
         val o = count * 16
         floats[o] = x0; floats[o + 1] = y0; floats[o + 2] = x1; floats[o + 3] = y1
@@ -41,21 +41,21 @@ internal class LumenQuadBatch(val maxQuads: Int = MAX_QUADS) {
         floats[o + 13] = ((botArgb ushr 8) and 0xFF) / 255f
         floats[o + 14] = (botArgb and 0xFF) / 255f
         floats[o + 15] = ((botArgb ushr 24) and 0xFF) / 255f
-        flags[count] = TEX_SOLID
+        flags[count] = TEX_SOLID or extraFlags
         count++
     }
 
-    fun strokeRect(x0: Float, y0: Float, x1: Float, y1: Float, thickness: Float, argb: Int) {
+    fun strokeRect(x0: Float, y0: Float, x1: Float, y1: Float, thickness: Float, argb: Int, extraFlags: Int = 0) {
         val t = thickness.coerceAtLeast(1f)
-        rect(x0, y0, x1, y0 + t, argb)
-        rect(x0, y1 - t, x1, y1, argb)
-        rect(x0, y0 + t, x0 + t, y1 - t, argb)
-        rect(x1 - t, y0 + t, x1, y1 - t, argb)
+        rect(x0, y0, x1, y0 + t, argb, extraFlags)
+        rect(x0, y1 - t, x1, y1, argb, extraFlags)
+        rect(x0, y0 + t, x0 + t, y1 - t, argb, extraFlags)
+        rect(x1 - t, y0 + t, x1, y1 - t, argb, extraFlags)
     }
 
-    fun panel(x0: Float, y0: Float, x1: Float, y1: Float, fillArgb: Int, borderArgb: Int, borderPx: Float) {
-        rect(x0, y0, x1, y1, fillArgb)
-        strokeRect(x0, y0, x1, y1, borderPx, borderArgb)
+    fun panel(x0: Float, y0: Float, x1: Float, y1: Float, fillArgb: Int, borderArgb: Int, borderPx: Float, extraFlags: Int = 0) {
+        rect(x0, y0, x1, y1, fillArgb, extraFlags)
+        strokeRect(x0, y0, x1, y1, borderPx, borderArgb, extraFlags)
     }
 
     fun textured(
@@ -106,14 +106,14 @@ internal class LumenQuadBatch(val maxQuads: Int = MAX_QUADS) {
         )
     }
 
-    fun text(atlas: LumenUiAtlas, str: String, x: Float, y: Float, heightPx: Float, argb: Int) {
+    fun text(atlas: LumenUiAtlas, str: String, x: Float, y: Float, heightPx: Float, argb: Int, extraFlags: Int = 0) {
         if (str.isEmpty() || atlas.lineHeightPx <= 0f) return
         val s = heightPx / atlas.lineHeightPx
         var cx = x
         for (i in str.indices) {
             val g = atlas.glyph(str[i])
             if (g.w > 0f && g.h > 0f && count < maxQuads) {
-                textured(cx, y, cx + g.w * s, y + g.h * s, g.u0, g.v0, g.u1, g.v1, argb, TEX_UI)
+                textured(cx, y, cx + g.w * s, y + g.h * s, g.u0, g.v0, g.u1, g.v1, argb, TEX_UI or extraFlags)
             }
             cx += g.advance * s
         }
@@ -206,5 +206,6 @@ internal class LumenQuadBatch(val maxQuads: Int = MAX_QUADS) {
         const val TEX_TERRAIN = 1
         const val TEX_SURVEYOR = 2
         const val TEX_UI = 3
+        const val FLAG_CRITICAL = 1 shl 8
     }
 }

@@ -13,6 +13,7 @@ import android.view.SurfaceView
 internal class EidolithVulkanSurfaceView(
     context: Context,
     private val runtime: EidolithNativeRuntime,
+    private val onSurfaceState: (attached: Boolean) -> Unit = {},
 ) : SurfaceView(context), SurfaceHolder.Callback {
 
     init {
@@ -25,18 +26,21 @@ internal class EidolithVulkanSurfaceView(
         val frame = holder.surfaceFrame
         val w = frame.width().takeIf { it > 0 } ?: width.coerceAtLeast(1)
         val h = frame.height().takeIf { it > 0 } ?: height.coerceAtLeast(1)
-        runtime.attachSurface(holder.surface, w, h)
+        val ok = runtime.attachSurface(holder.surface, w, h)
+        onSurfaceState(ok)
     }
 
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
-        if (runtime.isVulkanActive) {
+        val ok = if (runtime.isVulkanActive) {
             runtime.resizeSurface(width, height)
         } else {
             runtime.attachSurface(holder.surface, width, height)
         }
+        onSurfaceState(ok)
     }
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
+        onSurfaceState(false)
         runtime.detachSurface()
     }
 }

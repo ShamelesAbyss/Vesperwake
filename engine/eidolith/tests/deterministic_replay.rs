@@ -120,6 +120,8 @@ fn deterministic_surface_to_cave_replay_matches_across_runs() {
 #[test]
 fn production_main_activity_has_no_legacy_canvas_terrain_renderer() {
     let main_src = include_str!("../../../app/src/main/java/com/shamelessabyss/vesperwake/MainActivity.kt");
+    let ui_atlas_src = include_str!("../../../app/src/main/java/com/shamelessabyss/vesperwake/LumenUiAtlas.kt");
+    let demo_cpp_src = include_str!("../../eidolith-client-demo/main.cpp");
     assert!(
         !main_src.contains("terrainSprites?.draw("),
         "production MainActivity must not invoke legacy Canvas terrainSprites.draw()"
@@ -127,6 +129,26 @@ fn production_main_activity_has_no_legacy_canvas_terrain_renderer() {
     assert!(
         !main_src.contains("terrainSprites = TerrainSpritePainter("),
         "production MainActivity must not allocate legacy TerrainSpritePainter offscreen cache"
+    );
+    assert!(
+        !main_src.contains("g.tick("),
+        "production MainActivity must not run duplicate Kotlin Sandbox.tick()"
+    );
+    assert!(
+        !main_src.contains("postInvalidateOnAnimation("),
+        "production MainActivity must not drive Vulkan through View invalidation"
+    );
+    assert!(
+        !main_src.contains("postInvalidateDelayed("),
+        "production MainActivity must not drive Vulkan through delayed View invalidation"
+    );
+    assert!(
+        !ui_atlas_src.contains("android.graphics."),
+        "LumenUiAtlas must not depend on android.graphics.Canvas/Bitmap/Paint"
+    );
+    assert!(
+        !demo_cpp_src.to_ascii_lowercase().contains("vesperwake"),
+        "independent graphical client must not reference Vesperwake"
     );
     assert!(
         main_src.contains("hud.drawLumen("),

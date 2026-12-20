@@ -170,14 +170,15 @@ internal class MobileHud(private val zoomChanged:(Float)->Unit,private val lookC
             val dx = (stick.dx * .70).toFloat()
             val dy = (stick.dy * .70).toFloat()
             val alpha = (255 * preferences.opacity / 100 * opacity).toInt().coerceIn(0, 255)
+            val crit = LumenQuadBatch.FLAG_CRITICAL
             batch.pixelDisc(x, y, radius, ((alpha * 2 / 3) shl 24) or 0x201831)
             val stroke = (radius * .038f).coerceAtLeast(2f)
-            batch.strokeRect(x - radius * 0.85f, y - radius * 0.85f, x + radius * 0.85f, y + radius * 0.85f, stroke, (alpha shl 24) or (accent and 0xffffff))
+            batch.strokeRect(x - radius * 0.85f, y - radius * 0.85f, x + radius * 0.85f, y + radius * 0.85f, stroke, (alpha shl 24) or (accent and 0xffffff), crit)
             batch.pixelDisc(x + dx, y + dy, .23f * radius, (alpha shl 24) or (accent and 0xffffff))
             if (atlas != null) {
                 val th = (.23f * radius).coerceAtLeast(10f)
                 val tw = atlas.measureWidth(label, th)
-                batch.text(atlas, label, x - tw * 0.5f, y + .48f * radius, th, (alpha shl 24) or 0xf3e6f5)
+                batch.text(atlas, label, x - tw * 0.5f, y + .48f * radius, th, (alpha shl 24) or 0xf3e6f5, crit)
             }
         }
         grip(controls.moveStick, fadeMove, moveReleased, if (preferences.stickJump) "MOVE/JUMP" else "MOVE", 0xffd8bfeb.toInt())

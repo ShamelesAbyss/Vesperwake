@@ -48,6 +48,21 @@ enum class Recipe(val output: Tile, val units: Int) {
 }
 
 
+/** Optional single-authority native Rust engine delegate for VesperWorld. */
+interface NativeWorldAuthority {
+    fun stepTick(moveAxis: Double, jumpPressed: Boolean, outPose3: DoubleArray, outMeta3: LongArray): Int
+    fun workMine(tx: Int, ty: Int): Int
+    fun place(tx: Int, ty: Int, tileOrdinal: Int): Int
+    fun craft(recipeOrdinal: Int, amount: Int): Boolean
+    fun craftPick(): Boolean
+    fun buildCamp(x0: Int, y0: Int): Boolean
+    fun buildSwitchback(x0: Int, y0: Int, dir: Int): Boolean
+    fun pilotCut(tx: Int, ty: Int, dir: Int): Boolean
+    fun spendLumen(): Boolean
+    fun readSnapshot(outPose3: DoubleArray, outInv6: IntArray, outMeta4: LongArray): Int
+    fun encode(): ByteArray?
+}
+
 /** Tiles are sampled on demand; immutable seed plus a bounded edit journal owns terrain state. */
 class Sandbox(val seed: Long) {
     companion object {
@@ -115,6 +130,49 @@ class Sandbox(val seed: Long) {
     }
     private val inventory = IntArray(tiles.size)
     private val edits = mutableMapOf<Long, Tile>()
+    /** Optional pre-commit native authorization hook. When non-null, returning false blocks ALL mutation. */
+    var editAuthorizer: ((tileX: Int, tileY: Int, newMaterial: Tile, playerX: Double, playerY: Double) -> Boolean)? = null
+    /** Optional side-effect callback invoked strictly after a tile edit commits. */
+    var onEditCommitted: ((tileX: Int, tileY: Int, newMaterial: Tile) -> Unit)? = null
+    /** When non-null (live Android), Rust VesperWorld is the sole writer; Kotlin keeps only a read-only cache. */
+    var nativeAuthority: NativeWorldAuthority? = null
+    private val snapPose = DoubleArray(3)
+    private val snapInv = IntArray(6)
+    private val snapMeta = LongArray(4)
+
+    /** Refresh read-only Kotlin cache strictly from the authoritative Rust VesperWorld snapshot. */
+    fun syncFromNativeSnapshot() {
+        val na = nativeAuthority ?: return
+        if (na.readSnapshot(snapPose, snapInv, snapMeta) != 0) return
+        x = snapPose[0]
+        y = snapPose[1]
+        vy = snapPose[2]
+        for (i in Tile.MOSS.ordinal..Tile.LUMEN.ordinal) inventory[i] = snapInv[i]
+        clockTicks = snapMeta[0]
+        val newEpoch = snapMeta[1]
+        ownsMossboundPick = snapMeta[2] != 0L
+        lampCount = snapMeta[3].toInt()
+        if (newEpoch != terrainEpoch) {
+            terrainEpoch = newEpoch
+        }
+    }
+
+    private fun syncEditsFromNativeBytes() {
+        val na = nativeAuthority ?: return
+        val bytes = na.encode() ?: return
+        val decoded = decode(bytes)
+        edits.clear()
+        edits.putAll(decoded.edits)
+        x = decoded.x
+        y = decoded.y
+        vy = decoded.vy
+        jumpHeld = decoded.jumpHeld
+        clockTicks = decoded.clockTicks
+        ownsMossboundPick = decoded.ownsMossboundPick
+        lampCount = decoded.lampCount
+        for (i in Tile.MOSS.ordinal..Tile.LUMEN.ordinal) inventory[i] = decoded.inventory[i]
+        terrainEpoch++
+    }
     var x = 0.5; private set
     var y = surface(0) - 1.0; private set
     private var vy = 0.0
@@ -126,6 +184,7 @@ class Sandbox(val seed: Long) {
     val isGrounded:Boolean get() = vy>=0.0 && blocked(x,y+.04)
     /** World-lane presentation snapshot in tiles/tick; positive falls, negative rises. */
     val verticalVelocity:Double get() = vy
+    val isJumpHeld:Boolean get() = jumpHeld
     var clockTicks = 0L; private set
     /** 0 at dawn, .25 at noon, .5 at dusk, .75 at midnight. */
     val dayPhase: Double get() = (clockTicks % DAY_TICKS).toDouble() / DAY_TICKS
@@ -277,6 +336,11 @@ class Sandbox(val seed: Long) {
     }
     fun count(tile: Tile): Int = inventory[tile.ordinal]
     internal fun spendLumenCharge():Boolean {
+        nativeAuthority?.let { na ->
+            val ok = na.spendLumen()
+            if (ok) syncFromNativeSnapshot()
+            return ok
+        }
         val slot=Tile.LUMEN.ordinal
         if(inventory[slot]<=0) return false
         inventory[slot]--
@@ -288,6 +352,11 @@ class Sandbox(val seed: Long) {
 
     /** Apply the exact quantity atomically, or leave all authoritative stock unchanged. */
     fun craft(recipe:Recipe,amount:Int):Boolean {
+        nativeAuthority?.let { na ->
+            val ok = na.craft(recipe.ordinal, amount)
+            if (ok) syncFromNativeSnapshot()
+            return ok
+        }
         if(amount !in 1..MAX_EDITS || amount>maxCraftBatch(recipe)) return false
         for(i in Tile.MOSS.ordinal..Tile.LUMEN.ordinal) {
             val tile=tiles[i]
@@ -311,6 +380,11 @@ class Sandbox(val seed: Long) {
     }
     /** Builds a shelter atomically from the same materials used for ordinary construction. */
     fun buildCamp(x0:Int,y0:Int):Boolean {
+        nativeAuthority?.let { na ->
+            val ok = na.buildCamp(x0, y0)
+            if (ok) syncEditsFromNativeBytes()
+            return ok
+        }
         if(campBuildCheck(x0,y0)!=CampBuildStatus.READY) return false
         edits[key(x0,y0)]=Tile.STONE; edits[key(x0+1,y0)]=Tile.MOSS
         val plan=FieldConstruction.TRAIL_CAMP
@@ -349,6 +423,11 @@ class Sandbox(val seed: Long) {
 
     /** A committed step costs three Stone and changes the terrain epoch exactly once. */
     fun buildSwitchbackStep(x0:Int,y0:Int,direction:Int):Boolean {
+        nativeAuthority?.let { na ->
+            val ok = na.buildSwitchback(x0, y0, direction)
+            if (ok) syncEditsFromNativeBytes()
+            return ok
+        }
         if(switchbackCheck(x0,y0,direction)!=SwitchbackStatus.READY) return false
         val riseX=x0+direction
         val lowerKey=key(x0,y0); val highBaseKey=key(riseX,y0); val highKey=key(riseX,y0-1)
@@ -430,6 +509,37 @@ class Sandbox(val seed: Long) {
         }
         return null
     }
+    /** Apply an authoritative pose produced by the single native Rust stepper (no second Kotlin integrator). */
+    fun applyAuthoritativeMotion(nextX: Double, nextY: Double, nextVy: Double, nextJumpHeld: Boolean, nextGrounded: Boolean, nativeClockTicks: Long = -1L, nativeTerrainEpoch: Long = -1L) {
+        x = nextX
+        y = nextY
+        vy = nextVy
+        jumpHeld = nextJumpHeld
+        groundedLastTick = nextGrounded
+        if (nativeClockTicks >= 0L) {
+            clockTicks = nativeClockTicks
+            if (nativeTerrainEpoch >= 0L && nativeTerrainEpoch != terrainEpoch) {
+                syncEditsFromNativeBytes()
+            }
+        } else {
+            if (clockTicks < Long.MAX_VALUE) clockTicks++
+            if (clockTicks % HZ == 0L) regrowMossInRain()
+        }
+    }
+    /** Read-only 5x5 local solid bitmask centered at (floor(x), floor(y)) for native KINETIC collision. */
+    fun localSolidMask5x5(): Int {
+        val bx = floor(x).toInt()
+        val by = floor(y).toInt()
+        var mask = 0
+        for (dy in -2..2) {
+            for (dx in -2..2) {
+                if (tile(bx + dx, by + dy) != Tile.AIR) {
+                    mask = mask or (1 shl ((dy + 2) * 5 + (dx + 2)))
+                }
+            }
+        }
+        return mask
+    }
     fun tick(input: Input = Input()) {
         val axis=if(input.moveAxis.isFinite()) input.moveAxis.coerceIn(-1.0,1.0) else 0.0
         val next = x + axis * .11
@@ -491,6 +601,25 @@ class Sandbox(val seed: Long) {
         return if(needed>0) (miningProgress.toFloat()/needed).coerceIn(0f,1f) else 0f
     }
     fun workMine(x:Int,y:Int):MineResult {
+        nativeAuthority?.let { na ->
+            val ord = na.workMine(x, y)
+            val res = MineResult.entries.getOrElse(ord) { MineResult.REJECTED }
+            if (res == MineResult.MINED) {
+                cancelMining()
+                val k = key(x, y)
+                if (natural(x, y) == Tile.AIR) edits.remove(k) else edits[k] = Tile.AIR
+                syncFromNativeSnapshot()
+                onEditCommitted?.invoke(x, y, Tile.AIR)
+            } else if (res == MineResult.REJECTED || res == MineResult.STOCK_LIMIT || res == MineResult.EDIT_LIMIT) {
+                cancelMining()
+            } else if (res == MineResult.WORKING) {
+                val t = tile(x, y)
+                if (miningX != x || miningY != y || miningTile != t || lastMiningTick != clockTicks - 1L) cancelMining()
+                lastMiningTick = clockTicks; miningX = x; miningY = y; miningTile = t
+                miningProgress++
+            }
+            return res
+        }
         if(!reachable(x,y)) { cancelMining(); return MineResult.REJECTED }
         val t=tile(x,y)
         val need=requiredMiningTicks(t)
@@ -506,6 +635,14 @@ class Sandbox(val seed: Long) {
         return if(mine(x,y)) MineResult.MINED else MineResult.REJECTED
     }
     fun craftMossboundPick():Boolean {
+        nativeAuthority?.let { na ->
+            val ok = na.craftPick()
+            if (ok) {
+                cancelMining()
+                syncFromNativeSnapshot()
+            }
+            return ok
+        }
         if(ownsMossboundPick || count(Tile.STONE)<2 || count(Tile.MOSS)<1) return false
         inventory[Tile.STONE.ordinal]-=2; inventory[Tile.MOSS.ordinal]--
         ownsMossboundPick=true
@@ -514,6 +651,14 @@ class Sandbox(val seed: Long) {
     }
     /** A supported two-tile bore. Preflight all costs and terrain before either block changes. */
     fun pilotCut(tx:Int,ty:Int,direction:Int):Boolean {
+        nativeAuthority?.let { na ->
+            val ok = na.pilotCut(tx, ty, direction)
+            if (ok) {
+                cancelMining()
+                syncEditsFromNativeBytes()
+            }
+            return ok
+        }
         if(direction!=1 && direction!=-1) return false
         if(!ownsMossboundPick || count(Tile.MOSS)<1 || count(Tile.STONE)>MAX_EDITS-2 || !reachable(tx,ty)) return false
         val farther=tx+direction; val approach=tx-direction
@@ -542,8 +687,12 @@ class Sandbox(val seed: Long) {
     internal fun mine(x: Int, y: Int): Boolean {
         if (!reachable(x, y)) return false
         val t = tile(x, y)
-        if (t == Tile.AIR || t == Tile.BEDROCK || count(t) >= MAX_EDITS || !change(x, y, Tile.AIR)) return false
-        inventory[t.ordinal]++; return true
+        if (t == Tile.AIR || t == Tile.BEDROCK || count(t) >= MAX_EDITS) return false
+        if (editAuthorizer?.invoke(x, y, Tile.AIR, this.x, this.y) == false) return false
+        if (!change(x, y, Tile.AIR)) return false
+        inventory[t.ordinal]++
+        onEditCommitted?.invoke(x, y, Tile.AIR)
+        return true
     }
     /** Read-only estimate for the current simulation state; place rechecks before mutation. */
     fun placementCheck(x:Int,y:Int,t:Tile):PlacementStatus {
@@ -558,14 +707,28 @@ class Sandbox(val seed: Long) {
         return PlacementStatus.READY
     }
     fun placeWithResult(x:Int,y:Int,t:Tile):PlacementResult {
+        nativeAuthority?.let { na ->
+            val ord = na.place(x, y, t.ordinal)
+            val status = PlacementStatus.entries.getOrElse(ord) { PlacementStatus.OUT_OF_REACH }
+            if (status != PlacementStatus.READY) return PlacementResult.Rejected(status)
+            val k = key(x, y)
+            if (t == natural(x, y)) edits.remove(k) else edits[k] = t
+            syncFromNativeSnapshot()
+            onEditCommitted?.invoke(x, y, t)
+            return PlacementResult.Placed
+        }
         val admission=placementCheck(x,y,t)
         if(admission!=PlacementStatus.READY) return PlacementResult.Rejected(admission)
+        if(editAuthorizer?.invoke(x, y, t, this.x, this.y) == false)
+            return PlacementResult.Rejected(PlacementStatus.OUT_OF_REACH)
         if(!change(x,y,t)) return PlacementResult.Rejected(PlacementStatus.EDIT_LIMIT)
         inventory[t.ordinal]--
+        onEditCommitted?.invoke(x, y, t)
         return PlacementResult.Placed
     }
     fun place(x:Int,y:Int,t:Tile):Boolean = placeWithResult(x,y,t)==PlacementResult.Placed
     fun encode(): ByteArray {
+        nativeAuthority?.let { na -> na.encode()?.let { return it } }
         val bytes = ByteArray(74 + 9 * edits.size)
         val b = ByteBuffer.wrap(bytes)
         b.putInt(MAGIC).putInt(3).putLong(seed).putDouble(x).putDouble(y).putDouble(vy).put((if (jumpHeld) 1 else 0).toByte())
