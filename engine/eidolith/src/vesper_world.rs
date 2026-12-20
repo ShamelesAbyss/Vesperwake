@@ -991,6 +991,13 @@ impl VesperWorld {
         if !self.reachable(x, y) || (self.roots.active && !self.drift_clear(x,y)) {
             return false;
         }
+        if !self.mineable_material(x,y) || !self.check_edit_gate(session_id,event_id) {
+            return false;
+        }
+        self.mine_material(x,y)
+    }
+
+    pub(crate) fn mineable_material(&self,x:i32,y:i32)->bool {
         let t = self.tile(x, y);
         let mat = self.mineral_at(x, y);
         let beh = crate::materials::material_behavior(mat);
@@ -1010,9 +1017,15 @@ impl VesperWorld {
         {
             return false;
         }
-        if !self.check_edit_gate(session_id, event_id) {
-            return false;
-        }
+        true
+    }
+
+    // A validated Roots action has its own ordered serial. Both command paths
+    // still enforce identical tool requirements, stock and vein provenance.
+    pub(crate) fn mine_material(&mut self,x:i32,y:i32)->bool {
+        if !self.mineable_material(x,y) {return false;}
+        let t = self.tile(x,y);
+        let mat = self.mineral_at(x,y);
         if !self.change_tile(x, y, TILE_AIR) {
             return false;
         }
