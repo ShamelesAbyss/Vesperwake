@@ -59,8 +59,8 @@ internal fun verifyControlsVisibilityPreset(context:Activity) = withAttachedAcce
     }
     check(editor.result()==start && !weather.isChecked)
     check(start.autoMine && autoMine.isChecked)
-    assertVisible(size,53,"Stick size: 53 dp","53 density-independent pixels")
-    assertVisible(opacity,75,"Stick opacity: 75%","75 percent")
+    assertVisible(size,start.sizeDp,"Stick size: ${start.sizeDp} dp","${start.sizeDp} density-independent pixels")
+    assertVisible(opacity,start.opacity,"Stick opacity: ${start.opacity}%","${start.opacity} percent")
     move(size,44)
     move(opacity,58)
     move(slider("Dead zone"),26)

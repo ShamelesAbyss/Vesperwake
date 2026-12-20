@@ -794,7 +794,8 @@ class GenesisSmoke : Instrumentation() {
         error("Option did not change to $expected: $label")
     }
     private fun openControls() {
-        touch("Info"); target("Field diagnostics"); dialogAction("Controls"); target("Mobile controls")
+        touch("Pause"); target("Expedition paused")
+        dialogAction("Controls"); target("Mobile controls")
     }
     private fun verifyWeatherMotionPreference() {
         val isQemu=android.os.ParcelFileDescriptor.AutoCloseInputStream(

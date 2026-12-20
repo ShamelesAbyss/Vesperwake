@@ -14,7 +14,8 @@ import com.shamelessabyss.vesperwake.core.ControlProfile
 /** Window-attached native SeekBar action and node evidence; no preference writes or TalkBack session. */
 internal fun verifyControlsSliderSpeech(context:Activity) = withAttachedAccessibilityFixture(context) { fixture ->
     val scaled=context.createConfigurationContext(Configuration(context.resources.configuration).apply { fontScale=2f })
-    val editor=ControlsEditor(scaled,ControlProfile())
+    val initial=ControlProfile()
+    val editor=ControlsEditor(scaled,initial)
     fixture.mountAccessibilityFixture(editor.scroll)
     val group=editor.scroll.getChildAt(0) as LinearLayout
     fun slider(label:String):SeekBar=(0 until group.childCount).asSequence().map { group.getChildAt(it) }
@@ -30,11 +31,11 @@ internal fun verifyControlsSliderSpeech(context:Activity) = withAttachedAccessib
             range.current==slider.progress.toFloat())
     }
     val size=slider("Stick size")
-    state(size,"53 density-independent pixels")
+    state(size,"${initial.sizeDp} density-independent pixels")
     val start=slider("Fixed-stick top area")
-    state(start,"61 percent from the top, in fixed mode")
+    state(start,"${initial.activationStart} percent from the top, in fixed mode")
     val width=slider("Fixed-stick side area")
-    state(width,"42 percent per side, in fixed mode")
+    state(width,"${initial.activationWidth} percent per side, in fixed mode")
     val original=editor.result()
     check(start.performAccessibilityAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS.id,
         Bundle().apply { putFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE,74f) }))
