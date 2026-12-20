@@ -40,7 +40,7 @@ internal class RoadAccessibility(
             val t = y.roundToInt()
             val r = (x + w).roundToInt()
             val b = (y + h).roundToInt()
-            if (last != null && last.extra==road.extra && (!road.extra ||
+            if (road.roots==null && last?.roots==null && last!=null && last.extra==road.extra && (!road.extra ||
                 (last.wild!![10]==road.wild!![10] && (3..5).all{ last.slot(it)==road.slot(it) && last.command(it)==road.command(it)})) &&
                 last.verb == road.verb && last.revision == road.revision &&
                 last.session == road.session && last.fighting == road.fighting &&
@@ -56,7 +56,18 @@ internal class RoadAccessibility(
                 if(v==0)null else Zone(1000+v*128+side*16+(road.wild?.get(11)?:0),road.command(side),
                     Rect((x+w*(side-3)/3).roundToInt(),b,(x+w*(side-2)/3).roundToInt(),(y+h*2).roundToInt()),side)
             } else emptyList()
-            zones = when {
+            val roots=road.roots
+            val menu=if(roots!=null)(6..13).mapNotNull{ side->
+                if(!roots.enabled(side))null else {
+                    val i=(side-6)%4
+                    val start=if(side>=10)2 else 1
+                    val v=if(side>=10)side else roots.verb(side)
+                    Zone(40000+v,roots.label(side),Rect((x+w*i/4).roundToInt(),(y+h*start).roundToInt(),
+                        (x+w*(i+1)/4).roundToInt(),(y+h*(start+1)).roundToInt()),side)
+                }
+            }else emptyList()
+            zones = if(roots?.open==true) menu + Zone(45000,roots.title+"  "+roots.detail+"  "+roots.status,strip,0)
+            else when {
                 road.verb == 46 -> listOfNotNull(
                     if (road.accepts(.25f)) zone(0f,.5f,1,road.socket(1)) else null,
                     zone(.5f,1f,2,road.socket(2)))
@@ -66,7 +77,7 @@ internal class RoadAccessibility(
                 road.fighting && road.accepts(.8f) -> listOf(zone(.6f, 1f, 2))
                 road.fighting && road.accepts(.5f) -> listOf(zone(.4f, .6f, 2))
                 else -> listOf(zone(0f, 1f, 2))
-            } + extra
+            } + extra + menu
         }
         if (focused != 0 && zones.none { it.id == focused }) clearFocus()
         if (hovered != 0 && zones.none { it.id == hovered }) hover(0)

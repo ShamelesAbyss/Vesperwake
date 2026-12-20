@@ -555,6 +555,32 @@ for d,i in inset("RELIC",462,434,12,16,3):
     else:
         d.polygon([(2,5),(11,5),(7,15)],shade,outline=bronze)
         for j in range(3):d.line((3+j,6+j*3,10-j,7+j*3),flare)
+# Eight pixels of inner shadow and a ragged sunward rim form a single crown tuft.
+for d,i in inset("BOUGH",2,282,23,14,4,8):
+    pr=random.Random(1740+i)
+    for j in range(42):
+        x=pr.randrange(2,21)
+        f=abs(x-11)
+        y=(7-abs(x-11)//2 if i==2 else (2+f//2 if i==1 else 5))+pr.randrange(-1,4)
+        if i==3: y=6+pr.randrange(-3,3)
+        c=ink([0x575078,0x9c94b8,0xe7e4ef,0xfffff5][j//11])
+        if i==1:d.line((x,y,x+(1 if x>=11 else -1)*3,y+2),c,2)
+        elif i==2:d.polygon([(x,y),(x+1,y+2),(x-2,y+5)],c)
+        elif i==3:d.line((x,y,x+1,y-3),c,2)
+        else:d.ellipse((x-2,y-2,x+2,y+1),c)
+    for x in range(2,22,3):d.point((x,pr.randrange(4,11)),ink(0xffefd2))
+for d,i in inset("BOLE",283,320,16,22):
+    d.polygon([(2,0),(13,0),(14,16),(15,21),(0,21),(2,13)],ink(0x291b32))
+    for x in [3,5,6,9,12]:
+        d.line((x,0,x,5,x-1,9,x+1,15,x,21),ink(0xda8850 if x==3 else 0x764054))
+    d.ellipse((4,7,10,14),ink(0x221429),outline=ink(0xbd6842))
+    d.arc((5,9,9,14),30,220,ink(0xffbd73))
+for d,i in inset("HATCHET",283,346,17,26):
+    d.line((2,25,13,4),ink(0x1f142d),5)
+    d.line((2,25,13,4),ink(0xdd8f4d),2)
+    d.polygon([(6,7),(12,2),(15,4),(16,13),(14,14),(11,9)],ink(0x635575),outline=ink(0x231932))
+    d.line((15,4,16,11,13,14),ink(0xdffff9),2)
+    d.line((9,6,12,10),ink(0xffb757),2)
 raw=page.tobytes()
 Path("app/src/main/assets/prisma/lanternfen.rgba.gz").write_bytes(gzip.compress(raw,mtime=0))
 meta="""// SPDX-License-Identifier: Apache-2.0

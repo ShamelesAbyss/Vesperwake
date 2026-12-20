@@ -4,7 +4,7 @@ package com.shamelessabyss.vesperwake
 import kotlin.math.*
 
 /** Immutable per published frame. The Rust v1 contract owns all decisions. */
-internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntArray?=null) {
+internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntArray?=null,val roots:RootsPanel?=null) {
     init { require(a.size==28) }
     fun matches(sid:Long,words:IntArray)=session==sid && a.contentEquals(words)
     val verb=a[0]
@@ -63,7 +63,7 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
     val duel get()=(wild?.get(14) ?: 0)>0
     val extra get()=wild!=null
     fun slot(side:Int):Int=wild?.get(when(side){3->8;4->9;else->26})?:0
-    fun permits(side:Int)=if(side>=3) slot(side)!=0 else actionable
+    fun permits(side:Int)=if(side>=6) roots?.enabled(side)==true else if(roots?.open==true)false else if(side>=3)slot(side)!=0 else actionable
     fun side(f:Float,lower:Boolean)=if(lower) 3+(f*3).toInt().coerceIn(0,2) else if(f<.5f) 1 else 2
     private fun boss()=when(wild?.get(11)){
         1->"Reed Regent";2->"Unstruck Bell";3->"Pearl Widow";4->"Tempest Scribe"
@@ -126,6 +126,7 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         else->hint()
     }
     fun status():String? {
+        if(roots?.open==true)return roots.status
         val p=wild ?: return null
         return when {
             p[14]==1->if(p[19]==4)"Silence   /   watch the blue ring" else "Dodge the marked floor or answer the beat"

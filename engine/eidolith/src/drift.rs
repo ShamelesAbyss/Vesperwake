@@ -1,6 +1,9 @@
 //! Loose substrate refines Earth. It never changes the legacy tile IDs. Motion
 //! lives in the tile journal: a queued coordinate is a wakeup, not extra stock.
-use crate::{genesis::Matter, vesper_world::*};
+use crate::{
+    genesis::{Habitat, Matter},
+    vesper_world::*,
+};
 use std::collections::{BTreeMap, BTreeSet};
 type Pos = (i32, i32);
 const WALL: u8 = 1;
@@ -35,6 +38,9 @@ impl Drift {
         }
     }
     fn wake(&mut self, p: Pos, t: i64, fall: u8) {
+        if self.pending.len() >= CAP && !self.pending.contains_key(&p) {
+            return;
+        }
         if self.pending.get(&p).is_some_and(|&(old, _)| old <= t) {
             return;
         }
@@ -129,7 +135,9 @@ impl VesperWorld {
                 }
                 if (1..=3).all(|i| self.natural(x, s + i) == TILE_EARTH)
                     && (4..=6).all(|i| matches!(self.natural(x, s + i), TILE_EARTH | TILE_STONE))
-                    && matches!(self.natural(x - 1, s + 6), TILE_EARTH | TILE_STONE)
+                    && (self.surface(x - 1)..=s + 6).all(|y| {
+                        matches!(self.natural(x - 1, y), TILE_MOSS | TILE_EARTH | TILE_STONE)
+                    })
                 {
                     return (x, s + 4);
                 }
@@ -144,6 +152,17 @@ impl VesperWorld {
     fn open_dry(&self, p: Pos) -> bool {
         self.tile(p.0, p.1) == TILE_AIR && !self.wet(p)
     }
+    // A channel through inland earth is three loose cells on a clay sill.
+    // The native sand of beaches, ocean and dry basins has its own loose
+    // surface layer over cemented sandstone. Water itself remains a stop.
+    fn loose_source(&self, p: Pos) -> bool {
+        let d = p.1 - self.surface(p.0);
+        (0..=3).contains(&d)
+            && (self
+                .continental_cell(p.0, p.1)
+                .is_some_and(|c| c.matter == Matter::Sand)
+                || d > 0 && self.lens(p.0) && self.natural(p.0, p.1) == TILE_EARTH)
+    }
     fn sand(&self, p: Pos) -> bool {
         let f = self.roots.drift.flags(p);
         if f & PACKED != 0 {
@@ -152,10 +171,7 @@ impl VesperWorld {
         if f & LOOSE != 0 {
             return self.tile(p.0, p.1) == TILE_EARTH;
         }
-        self.lens(p.0)
-            && (1..=3).contains(&(p.1 - self.surface(p.0)))
-            && !self.edits.contains_key(&p)
-            && self.natural(p.0, p.1) == TILE_EARTH
+        !self.edits.contains_key(&p) && self.loose_source(p)
     }
     /// The hand must reach the moving face. Walk every intervening cell
     /// up to the target centre, including both axes at a corner crossing.
@@ -210,7 +226,9 @@ impl VesperWorld {
             && !self.pinned(p)
             && self.open_dry((p.0, p.1 + 1))
         {
-            self.roots.drift.wake(p, self.clock_ticks + delay, 0);
+            self.roots
+                .drift
+                .wake(p, self.clock_ticks.saturating_add(delay), 0);
         }
     }
     /// Called after change_tile. Foreground edits cannot consume a rear panel.
@@ -219,13 +237,24 @@ impl VesperWorld {
         let mut f = self.roots.drift.flags(p) & WALL;
         self.roots.drift.sleep(p);
         if self.tile(x, y) == TILE_EARTH
-            && self.lens(x)
-            && (1..=3).contains(&(y - self.surface(x)))
+            && self.loose_source(p)
             && self.roots.drift.marks.len() < CAP
         {
             f |= PACKED
         }
         self.roots.drift.set(p, f);
+        if self.tile(x, y) != TILE_AIR {
+            // Support was restored before the warning expired.
+            if self
+                .roots
+                .drift
+                .pending
+                .get(&(x, y - 1))
+                .is_some_and(|&(_, d)| d == 0)
+            {
+                self.roots.drift.sleep((x, y - 1));
+            }
+        }
         for adj in [
             (x, y - 1),
             (x - 1, y),
@@ -280,6 +309,7 @@ impl VesperWorld {
                     self.open_dry((x + dx, y))
                         && self.open_dry((x + dx, y + 1))
                         && !self.contact((x + dx, y))
+                        && !self.contact((x + dx, y + 1))
                 }) else {
                     continue;
                 };
@@ -287,16 +317,16 @@ impl VesperWorld {
             }
             if self.contact(dst) {
                 struck = true;
-                self.roots.drift.wake(p, tick + 1, d);
+                self.roots.drift.wake(p, tick.saturating_add(1), d);
             } else if claimed.insert(dst) {
                 moves.push((p, dst, d))
             } else {
-                self.roots.drift.wake(p, tick + 5, d);
+                self.roots.drift.wake(p, tick.saturating_add(5), d);
             }
         }
         for (p, q, d) in moves {
             if self.edits.len() + 2 > MAX_EDITS || self.roots.drift.marks.len() + 2 > CAP {
-                self.roots.drift.wake(p, tick + 30, d);
+                self.roots.drift.wake(p, tick.saturating_add(30), d);
                 continue;
             }
             // Both writes preflighted above, no intervening writer.
@@ -307,16 +337,24 @@ impl VesperWorld {
             let f = self.roots.drift.flags(q) & WALL;
             self.roots.drift.set(q, f | LOOSE);
             self.roots.drift.steps = self.roots.drift.steps.saturating_add(1);
-            self.roots.drift.wake(q, tick + 5, d.saturating_add(1));
+            self.roots
+                .drift
+                .wake(q, tick.saturating_add(5), d.saturating_add(1));
             self.wake_sand((p.0, p.1 - 1), 5);
         }
-        if struck && self.overhead().is_some() {
+        if let Some(head) = self.overhead().filter(|_| struck) {
+            let depth = i32::from(self.roots.drift.pending[&head].1).min(8);
+            let load = (0..=5)
+                .take_while(|dy| {
+                    self.sand((head.0, head.1 - dy)) && !self.pinned((head.0, head.1 - dy))
+                })
+                .count() as i32;
             self.roots.drift.burial = (self.roots.drift.burial + 1).min(3600);
             let age = self.roots.drift.burial;
             if age == 1 {
-                self.hearth_damage(14)
-            } else if age % 30 == 0 {
-                self.hearth_damage(20)
+                self.hearth_damage(2 + load * 4 + depth * 2)
+            } else if age % 30 == 0 && load >= 2 {
+                self.hearth_damage(8 + load * 4)
             }
         } else if self.roots.drift.burial > 0 && self.overhead().is_none() {
             self.roots.drift.burial = 0
@@ -354,13 +392,21 @@ impl VesperWorld {
         {
             return 6;
         }
-        let band = (i64::from(x.div_euclid(6)) ^ self.seed).rem_euclid(3);
+        let band = (i64::from(x.div_euclid(9)) ^ self.seed).rem_euclid(3);
         match t {
             TILE_MOSS => 1,
             TILE_EARTH if flags & PACKED != 0 || self.edits.contains_key(&p) => 3,
             TILE_EARTH => match depth {
                 0 => 1,
-                1 => [2, 4, 5][band as usize],
+                1 => match self.continental_cell(x, y).map(|c| c.habitat) {
+                    Some(Habitat::Lanternfen)
+                        if self.wet((x - 1, s - 1)) || self.wet((x + 1, s - 1)) =>
+                    {
+                        5
+                    }
+                    Some(Habitat::Lanternfen | Habitat::Sporewood) => 4,
+                    _ => [2, 4, 2][band as usize],
+                },
                 2 => 8,
                 3 => [6, 7, 6][band as usize],
                 _ => 10,
@@ -676,5 +722,210 @@ mod tests {
         act(&mut w, 161);
         assert_eq!(stock, w.inventory);
         assert!(!w.roots_frame(3)[3..7].contains(&161));
+    }
+
+    #[test]
+    fn same_cut_side_step_and_timber_brace() {
+        let mut w = shaft();
+        let mut b = w.clone();
+        let p = w.roots_frame(2);
+        act(&mut w, 146);
+        travel(&mut w, p[15]);
+        assert!(w.roots_frame(2)[18] > 0);
+        travel(&mut w, p[21]);
+        wait(&mut w, 320);
+        assert_eq!(w.roots.hearth.hp, 100);
+        assert!(w.roots.drift.steps > 0);
+        b.roots.timber = 2; // Isolated material test stock.
+        act(&mut b, 150);
+        let (x, y) = (p[21], p[22] - 1);
+        assert_eq!(b.layer(x, y, b.surface(x)), 18);
+        assert_eq!(b.tile(x, y), TILE_AIR);
+        act(&mut b, 147);
+        act(&mut b, 146);
+        let mut b = VesperWorld::decode_save(&b.encode_save(), 2).unwrap();
+        assert_eq!(b.layer(x, y, b.surface(x)), 18);
+        act(&mut b, 151);
+        assert_eq!(b.tile(x, y), TILE_AIR);
+        assert_eq!(b.layer(x, y, b.surface(x)), 16);
+        travel(&mut b, p[15]);
+        wait(&mut b, 320);
+        assert_eq!(b.roots.hearth.hp, 100);
+        assert_eq!(b.roots.drift.steps, 0);
+        act(&mut b, 148);
+        assert_eq!(b.roots.timber, 2);
+        wait(&mut b, 115);
+        assert_eq!(b.roots_frame(2)[14], 1);
+        act(&mut b, 149);
+        travel(&mut b, p[21]);
+        wait(&mut b, 300);
+        assert!(b.roots.hearth.hp > 0);
+        assert!(b.roots.drift.pending.is_empty());
+        for _ in 0..6 {
+            act(&mut b, 153);
+        }
+        assert_eq!(b.depth_floor(), b.surface(x));
+    }
+
+    fn loose(w: &mut VesperWorld, x: i32, y: i32) {
+        assert!(w.change_tile(x, y, TILE_EARTH));
+        w.roots.drift.set((x, y), LOOSE);
+    }
+    // Fixture setup goes through the actual tile journal. Support removal
+    // is the only wakeup and the fixed-step solver does all subsequent work.
+    fn trench(x: i32, n: i32, reverse: bool) -> VesperWorld {
+        let mut w = world(8);
+        for col in x - 1..=x + n {
+            for y in 19..=43 {
+                if col == x - 1 || col == x + n || y == 43 || y == 30 {
+                    assert!(w.change_tile(col, y, TILE_STONE));
+                } else if y < 30 {
+                    loose(&mut w, col, y);
+                } else {
+                    assert!(w.change_tile(col, y, TILE_AIR));
+                }
+            }
+        }
+        w.roots.active = true;
+        for i in 0..n {
+            assert!(w.change_tile(if reverse { x + n - 1 - i } else { x + i }, 30, TILE_AIR));
+        }
+        w
+    }
+    fn settled(w: &VesperWorld, x: i32, n: i32) {
+        assert!(w.roots.drift.pending.is_empty());
+        assert!(w.roots.drift.queue.is_empty());
+        let count = w
+            .roots
+            .drift
+            .marks
+            .values()
+            .filter(|&&v| v & LOOSE != 0)
+            .count();
+        assert_eq!(count as i32, n * 11);
+        for col in x..x + n {
+            for y in 19..43 {
+                let t = if y < 32 { TILE_AIR } else { TILE_EARTH };
+                assert_eq!(w.tile(col, y), t, "({col}, {y})");
+                assert_eq!(w.sand((col, y)), y >= 32);
+            }
+        }
+    }
+    #[test]
+    fn eleven_units_and_reversed_neighbor_excavation_across_chunk_corners() {
+        for x in [11, 31, 32, -33, -32, -1] {
+            let mut a = trench(x, 1, false);
+            wait(&mut a, 320);
+            settled(&a, x, 1);
+            let mut b = trench(x, 2, false);
+            let mut c = trench(x, 2, true);
+            wait(&mut b, 320);
+            wait(&mut c, 320);
+            settled(&b, x, 2);
+            assert_eq!(b.encode_save(), c.encode_save());
+        }
+    }
+    #[test]
+    fn midair_reload_and_presentation_rates_agree() {
+        let mut expected = None;
+        for rate in [30, 60, 90, 120] {
+            let mut w = trench(-33, 2, false);
+            let mut debt = 0;
+            for frame in 0..6 * rate {
+                debt += 60;
+                while debt >= rate {
+                    w.step_tick(0., false);
+                    debt -= rate;
+                }
+                if frame == 2 * rate && rate != 60 {
+                    assert!(!w.roots.drift.pending.is_empty());
+                    assert!(w.roots.drift.steps > 0);
+                    w = VesperWorld::decode_save(&w.encode_save(), 2).unwrap();
+                }
+            }
+            settled(&w, -33, 2);
+            let saved = w.encode_save();
+            assert_eq!(expected.get_or_insert(saved.clone()), &saved);
+        }
+    }
+    #[test]
+    fn broad_frontier_carries_work_over() {
+        let mut w = trench(30, 120, false);
+        let mut peak = 0;
+        for _ in 0..350 {
+            let before = w.roots.drift.steps;
+            w.step_tick(0., false);
+            let d = &w.roots.drift;
+            peak = peak.max(d.pending.len());
+            assert!(d.steps - before <= 96);
+            assert_eq!(d.pending.len(), d.queue.len());
+            assert!(peak <= CAP);
+        }
+        eprintln!("peak active sand across 120 columns: {peak}");
+        assert!(peak > 96);
+        settled(&w, 30, 120);
+    }
+    #[test]
+    fn mining_just_before_landing_requires_clear_line_and_awards_once() {
+        let mut w = world(8);
+        wait(&mut w, 8);
+        w.roots.active = true;
+        let y = w.depth_floor();
+        let x = w.x.floor() as i32 + 3;
+        loose(&mut w, x, y - 2);
+        w.wake_sand((x, y - 2), 5);
+        wait(&mut w, 4);
+        assert!(w.change_tile(x - 1, y - 2, TILE_STONE));
+        assert!(w.change_tile(x - 1, y - 1, TILE_STONE));
+        assert!(!w.mine(1, 1, x, y - 2));
+        assert!(w.change_tile(x - 1, y - 2, TILE_AIR));
+        assert!(w.change_tile(x - 1, y - 1, TILE_AIR));
+        assert!(w.mine(1, 2, x, y - 2));
+        assert!(!w.mine(1, 3, x, y - 2));
+        wait(&mut w, 120);
+        assert_eq!(w.inventory[2], 1);
+        assert_eq!(w.tile(x, y - 1), TILE_AIR);
+        assert!(w.roots.drift.pending.is_empty());
+    }
+    #[test]
+    fn static_water_and_lamps_are_not_fall_destinations() {
+        let mut w = world(8);
+        w.roots.active = true;
+        let x = (-500..500).find(|&x| w.wet((x, w.surface(x) - 1))).unwrap();
+        let mut y = w.surface(x) - 1;
+        while w.wet((x, y - 1)) {
+            y -= 1;
+        }
+        assert!(w.open_dry((x, y - 1)));
+        loose(&mut w, x, y - 2);
+        w.wake_sand((x, y - 2), 5);
+        wait(&mut w, 10);
+        assert!(w.sand((x, y - 1)));
+        assert!(w.wet((x, y)));
+        assert_eq!(w.tile(x, y), TILE_AIR);
+        let (a, b) = (14, w.surface(14) - 1);
+        assert!(w.change_tile(a, b, TILE_LUMEN));
+        loose(&mut w, a, b - 3);
+        w.wake_sand((a, b - 3), 5);
+        wait(&mut w, 7);
+        let mut w = VesperWorld::decode_save(&w.encode_save(), 2).unwrap();
+        wait(&mut w, 20);
+        assert!(w.is_placed_lumen(a, b));
+        assert!(w.sand((a, b - 1)));
+        assert!(w.roots.drift.pending.is_empty());
+    }
+    #[test]
+    fn reopening_sealed_cut_wakes_only_loose_material() {
+        let mut w = shaft();
+        let p = w.roots_frame(2);
+        let (x, y) = (p[15], p[16]);
+        act(&mut w, 146);
+        assert_eq!(w.place(1, 1, x, y, TILE_EARTH), PLACE_READY);
+        wait(&mut w, 180);
+        assert_eq!(w.roots.drift.steps, 0);
+        assert!(w.mine(1, 2, x, y));
+        wait(&mut w, 180);
+        assert!(w.roots.drift.steps > 0);
+        assert!(w.roots.drift.pending.is_empty());
     }
 }

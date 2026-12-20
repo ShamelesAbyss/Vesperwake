@@ -2358,9 +2358,13 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val tileKinds = Tile.entries
     @Volatile private var area = Area(10, 10, 24f)
     private data class RoadTarget(val state:WaterRoad,val generation:Long,val left:Float,val top:Float,val w:Float,val h:Float) {
-        fun contains(x:Float,y:Float)=x in left..left+w && y in top..top+h*(if(state.extra)2 else 1)
+        fun contains(x:Float,y:Float)=x in left..left+w && y in top..top+h*(if(state.roots!=null)3 else if(state.extra)2 else 1)
         fun button(x:Float,y:Float):Int{
             val f=(x-left)/w
+            state.roots?.let {
+                val side=it.extraSide(f,((y-top)/h).toInt())
+                if(side!=0 || it.open)return if(it.enabled(side))side else 0
+            }
             val side=state.side(f,y>=top+h)
             return if(if(side>=3)state.permits(side) else state.accepts(f))side else 0
         }
@@ -2369,6 +2373,25 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val roadTap=java.util.concurrent.atomic.AtomicReference<RoadTap?>()
     private val roadBuffer=IntArray(28)
     private val wildBuffer=IntArray(28)
+    private var rootsTab=0
+    private val rootsScratch=IntArray(28)
+    private fun rootsSnapshot(rt:EidolithNativeRuntime,sid:Long):RootsPanel?{
+        fun read(page:Int)=rt.waterRoad(sid,page,0,RootsPanel.QUERY,rootsScratch)==0
+        var page=rootsTab
+        if(!read(page.coerceAtLeast(1)) || rootsScratch[0]!=RootsPanel.QUERY)return null
+        if(rootsScratch[7]==0 && page!=3){
+            page=3
+            rootsTab=3
+            if(!read(3))return null
+        }
+        val p=rootsScratch.copyOf()
+        fun columns(first:Int,count:Int):IntArray {
+            val out=IntArray(28*count)
+            for(i in 0 until count)if(read(first+i)) rootsScratch.copyInto(out,i*28)
+            return out
+        }
+        return RootsPanel(page,p,columns(37,6),if(page==2 || p[2]==1)columns(70,4) else IntArray(0))
+    }
     private var roadTarget:RoadTarget?=null
     private var roadDown:RoadTarget?=null
     private var roadPointer=-1
@@ -2392,8 +2415,14 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         if(sid<=0 || !rt.isActive || rt.waterRoad(sid,0,0,0,roadBuffer)<0) return null
         val previous=latest?.road
         val wild=if(roadBuffer[27]==0x54524c31 && rt.waterRoad(sid,0,0,0x574c4431,wildBuffer)==0 && wildBuffer[0]==0x574c4431) wildBuffer else null
-        if(previous!=null && previous.matches(sid,roadBuffer) && previous.wild.contentEquals(wild)) return previous
-        val next=WaterRoad(roadBuffer.copyOf(),sid,wild?.copyOf())
+        if(wild==null && previous!=null && previous.matches(sid,roadBuffer) && previous.wild.contentEquals(wild)) return previous
+        val panel=if(wild!=null && wild[14]==0)rootsSnapshot(rt,sid) else null
+        if(panel!=null && panel.dead && previous?.roots?.dead==false){
+            roadTap.set(null)
+            save()
+            post{ announceForAccessibility("Buried under sand. Respawn at home.") }
+        }
+        val next=WaterRoad(roadBuffer.copyOf(),sid,wild?.copyOf(),panel)
         if(next.duel && next.wild?.get(14)==1 && previous?.wild?.get(14)!=1) {
             post { if(active && !menuGate.open && nativeWorldSessionId==sid) {
                 if(next.wild[19]!=4) echoTone(if(next.wild[19]%2==1)2 else 0)
@@ -2876,20 +2905,28 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             if(!active || viewportGate!==viewport || menuGate!==gate || gate.open || !vulkanSurfaceAttached || !vulkanProvenCurrentEpoch) { time=0L; break }
             roadTap.getAndSet(null)?.let { tap ->
                 val action=tap.target.state
-                val verb=if(tap.rune>=3) action.slot(tap.rune) else action.verb
-                val rev=if(tap.rune>=3) action.wild!![10] else action.revision
+                if(tap.rune in 10..13){
+                    if(action.session==nativeWorldSessionId && tap.target.generation==controlsGeneration){
+                        rootsTab=tap.rune-10
+                        changed=true
+                    }
+                    return@let
+                }
+                val verb=if(tap.rune>=6)action.roots!!.verb(tap.rune) else if(tap.rune>=3) action.slot(tap.rune) else action.verb
+                val rev=if(tap.rune>=6)action.roots!!.p[1] else if(tap.rune>=3) action.wild!![10] else action.revision
                 if(tap.target.generation==controlsGeneration && action.session==nativeWorldSessionId &&
                     !encounter.isExhausted && atPlayerCamera() && rustBellSite==null && allowSave &&
                     nativeWorldRuntime?.waterRoad(action.session,rev,verb,tap.rune,roadBuffer)==1) {
                     changed=true
                     if(action.verb==33 || action.verb==46 || action.verb==48 || action.expedition) g.syncFromNativeSnapshot()
                     if(verb !in 10..12 && verb!=43 && verb !in 85..88) save()
-                    post { if(verb==80) echoTone(if(action.wild!![20]>0)2 else 0)
+                    post { if(verb==146 || verb==148) { echoTone(0); announceForAccessibility("Sand released. Move clear.") }
+                    else if(verb==80) echoTone(if(action.wild!![20]>0)2 else 0)
                     else chime(when(verb) {
-                        83,92 -> GlassCue.STEP
+                        83,92,120,121,122,126,153 -> GlassCue.STEP
                         86,87 -> GlassCue.GUARD
-                        88 -> GlassCue.HIT
-                        89,81,82 -> GlassCue.LUMEN
+                        88,124,144,145,149 -> GlassCue.HIT
+                        89,81,82,125,160,161,162,163,164,165,166,167 -> GlassCue.LUMEN
                         11 -> GlassCue.GUARD
                         12 -> GlassCue.HIT
                         43 -> GlassCue.STEP
@@ -3920,6 +3957,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 }
                 p.road?.horizon(vkBgBatch,mx,my,cx,cy,u,p.clockTicks)
                 p.road?.verge(vkBgBatch,mx,my,cx,cy,u,p.left,p.top,cols,rows,terrainCells,p.seed,if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L)
+                p.road?.roots?.canopy(vkBgBatch,mx,my,cx,cy,u,if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L)
                 p.road?.animal(vkBgBatch,mx,my,cx,cy,u,canAnimateField && !weatherMotionReduced)
                 if(strataRef!=null && p.road?.expedition!=true) {
                     for(sc in 0 until cols) {
@@ -3934,6 +3972,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             val passActors=(qaPassMask and 2)!=0
             val passEffects=(qaPassMask and 4)!=0
             val passHud=(qaPassMask and 8)!=0
+            if(passActors)p.road?.roots?.soil(vkFgBatch,mx,my,cx,cy,u,p.x,p.y)
             if(passEffects) Lanternfen.shadow(vkFgBatch,terrainCells,cols,p.left,p.top,p.lights,
                 strataRef,originX,originY,u,width,height)
             if(passActors) {
@@ -4011,6 +4050,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     Lanternfen.animal(vkFgBatch,animal,p.animalMotion,if(motionContextCurrent) p.warning else null,
                         playerX,x,y,u,p.clockTicks,t,animOk)
                 }
+                p.road?.roots?.hands(vkFgBatch,mx,my,cx,cy,u,p.x,p.y,if(canAnimateField)p.clockTicks else 0L)
                 p.road?.manifestation(vkFgBatch,mx,my,cx,cy,u,p.x,p.y,if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L)
                 p.road?.encode(vkFgBatch,mx,my,cx,cy,u,p.flumeDatum,if(canAnimateField) p.clockTicks else 0L)
                 // Bell Below
@@ -4149,7 +4189,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     val biomeTitle=if(p.road?.expedition==true) p.road.region else if(p.biome==Biome.LANTERNFEN) "Lanternfen" else "Vitrial Steppe"
                     val weatherLabel=if(p.weather==Weather.RAIN) " · Rain" else ""
                     val fullTitle="$biomeTitle$weatherLabel"
-                    val resolveText=if(p.road?.duel==true) "Life "+p.road.wild!![16] else "Resolve ${p.resolve}/3"
+                    val resolveText=if(p.road?.roots?.open==true)"Life "+p.road.roots.p[7] else if(p.road?.duel==true) "Life "+p.road.wild!![16] else "Resolve ${p.resolve}/3"
                     val statusLine=p.saveNotice ?: lastStepHint ?: (if(wispArmed) action
                         else (if(drawMode==Tile.AIR) p.mineNotice ?: miningReceiptCaption(p) else null)
                             ?: committed?.label?.visual ?: holdHint ?: action)
@@ -4173,8 +4213,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         val rwid=minOf(bannerW,310f*scale)
                         val rt=pad+bannerH+3*scale
                         val rh=48f*scale
-                        road.hud(vkFgBatch,gAtlas,pad,rt,rwid,rh)
-                        road.wildBar(vkFgBatch,gAtlas,pad,rt+rh,rwid,rh)
+                        if(road.roots?.open!=true){
+                            road.hud(vkFgBatch,gAtlas,pad,rt,rwid,rh)
+                            road.wildBar(vkFgBatch,gAtlas,pad,rt+rh,rwid,rh)
+                        }
+                        road.roots?.bar(vkFgBatch,gAtlas,pad,rt,rwid,rh)
                         roadTarget=RoadTarget(road,controlsGeneration,pad,rt,rwid,rh)
                     }
                 }

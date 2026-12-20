@@ -1,0 +1,118 @@
+// SPDX-License-Identifier: Apache-2.0
+package com.shamelessabyss.vesperwake
+
+import kotlin.math.*
+
+/** Encodes nearby authoritative trees nearest-first. Full silhouettes fit or are skipped. */
+internal fun RootsPanel.canopy(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Double,u:Float,tick:Long){
+    if(!b.artReady)return
+    val mid=forest.size/14
+    for(n in 0 until forest.size/7){
+        val i=(mid+if(n%2==0)n/2 else -(n+1)/2)*7
+        if(forest[i+2]==0)continue
+        val x=mx+(forest[i]+.5-cx).toFloat()*u
+        val y=my+(forest[i+1]-cy).toFloat()*u
+        if(y< -2*u || y>my*2+20*u)continue
+        val j=b.count
+        b.rect(x,y,u,(tick%240L).toFloat(),0,9)
+        if(b.count==j)break
+        for(a in 0..4)b.floats[j*16+4+a]=forest[i+2+a].toFloat()
+        b.floats[j*16+15]=1f
+    }
+}
+private val tint=intArrayOf(0,0x22578e5a,0x3a884637,0x386e4736,0x74412850,0x66544e68,0x98c15640.toInt(),0x98978491.toInt(),0x7ba9937c,0xf7e09349.toInt(),0x79956759,0x7651617a,0x63758394,0x7747446e,0xf0783732.toInt(),0xb44b3046.toInt(),0xc944334a.toInt(),0xbf373454.toInt(),0xff724234.toInt())
+internal fun RootsPanel.soil(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Double,u:Float,px:Double,py:Double){
+    val left=floor(px).toInt()-8
+    val top=floor(py).toInt()-12
+    for(i in geology.indices){
+        val value=geology[i]
+        if(value==0)continue
+        val col=left+i/7
+        val x=mx+(col-cx).toFloat()*u
+        for(j in 0..3){
+            val mat=(value ushr (j*8)) and 255
+            if(mat !in 1..18)continue
+            val row=top+i%7*4+j
+            val y=my+(row-cy).toFloat()*u
+            val h=((col*21377) xor (row*9389)) and 255
+            val color=tint[mat]
+            if(mat==18 || mat==14){
+                b.rect(x,y,x+u,y+u,color)
+                for(d in 0..2)b.rect(x+u*d/3f,y,x+u*(d+.24f)/3f,y+u,0xff381e30.toInt())
+                b.rect(x,y+.05f*u,x+u,y+.18f*u,0xffd19051.toInt())
+                b.rect(x+.1f*u,y+.09f*u,x+.18f*u,y+.16f*u,0xff21192f.toInt())
+            }else if(mat==9){
+                b.gradient(x,y,x+u,y+u,color,0xf7a75036.toInt())
+                for(d in 0..3){
+                    val xx=x+((h+d*67)%71)*u*.011f
+                    val yy=y+u*(d*.21f+.04f)
+                    b.rect(xx,yy,xx+.2f*u,yy+.09f*u,if(d%2==0)0xfff4bf62.toInt() else 0xff7c3840.toInt())
+                }
+            }else if(mat>=15){
+                b.gradient(x,y,x+u,y+u,color,0xd2252039.toInt())
+                if(mat==15)b.fen(FenArt.ROOTS,h%5,x,y,u,u,0x96df9465.toInt())
+                else if(mat==17 && h%7==0)b.fen(FenArt.FRACTURE,0,x,y,u,u,0x7791bfde)
+                else b.rect(x,y+u*.6f,x+u,y+u*.68f,0x46646376)
+            }else{
+                b.rect(x,y,x+u,y+u,color)
+                if(mat>1 && h%3!=0){
+                    val yy=y+(h%8+1)*u*.1f
+                    b.rect(x,yy,x+u*.73f,yy+.068f*u,if(mat==8)0xc3dac199.toInt() else 0x65998da7)
+                }
+            }
+        }
+    }
+}
+internal fun RootsPanel.hands(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Double,u:Float,px:Double,py:Double,tick:Long){
+    val x=mx+(px-cx).toFloat()*u
+    val foot=my+(py+.72-cy).toFloat()*u
+    val t=(tick%120)*.05236f
+    fun sx(i:Int)=mx+(i+.5-cx).toFloat()*u
+    fun sy(i:Int)=my+(i-cy).toFloat()*u
+    if(page==1){
+        val dir=if(p[15]+.5<px)-1 else 1
+        if(p[9]>0){
+            val pivot=x+dir*u*.6f
+            val reach=if(p[17] in 2..3 && (3..6).none{p[it]==124}) .4f else 0f
+            b.fen(FenArt.HATCHET,0,pivot-u*.44f+dir*reach*u,foot-u*(1.87f-reach),u*.92f,u*1.45f,if(p[9]>1)0xffb6fbde.toInt() else -1,dir<0)
+            if(p[17] in 2..3){
+                val tx=sx(p[15])
+                val ty=sy(p[16])
+                b.rect(tx-u*.48f,ty-u*1.21f,tx+u*.48f,ty-u*1.07f,0xffffbd66.toInt())
+                if(reach>0)for(i in 1..5){
+                    val xx=tx+dir*sin(i+t*7)*i*u*.22f
+                    val yy=ty-u*(.33f+i*.32f)
+                    b.rect(xx,yy,xx+.24f*u,yy+.08f*u,0xfff2bb72.toInt())
+                }
+            }
+        }else for(i in 0..2)if(p[23] and (1 shl i)==0)
+            b.fen(FenArt.FIND,when(i){0->0;1->7;else->1},x+(i-1.5f)*u,foot-u,u*.74f,u)
+    }
+    if(page==2){
+        val tx=sx(p[15])
+        val ty=sy(p[16])
+        b.fen(FenArt.FRACTURE,1,tx-u*.5f,ty,u,u,0xfff4af60.toInt())
+        if(p[17] in 2..4)for(i in 0..9){
+            val xx=tx+sin(i*17f)*u*.45f
+            val yy=ty+((t*2+i*.23f)%2f)*u
+            b.rect(xx,yy,xx+.12f*u,yy+.1f*u,0xffffd980.toInt())
+        }
+    }
+    if(page==3){
+        val tx=sx(p[19]);val ty=sy(p[20])
+        if(p[27] and 8==0){
+            for(d in -1..1 step 2)b.rect(tx+d*u,ty-2.6f*u,tx+d*u+.13f*u,ty,0xff98643e.toInt())
+            for(i in -3..3){
+                val xx=tx+i*u*.4f
+                b.gradient(xx,ty-u*2.9f,xx+.41f*u,ty-u*(if(i%2==0)2.15f else 2.26f),0xfffdbd6c.toInt(),if(i%2==0)0xffb44142.toInt() else 0xff734366.toInt())
+            }
+            b.fen(FenArt.FIND,8,tx-.87f*u,ty-1.49f*u,u,u)
+            b.rect(tx-u,ty-u*.62f,tx+u,ty-u*.43f,0xffcd824a.toInt())
+        }
+        if(p[13]>0){
+            val xx=sx(p[21]);val yy=sy(p[22])
+            b.fen(FenArt.HALO,0,xx-2*u,yy-3*u,4*u,4*u,0xa3ffcd68.toInt())
+            b.fen(FenArt.FIND,9,xx-.65f*u,yy-1.5f*u,1.3f*u,1.5f*u)
+        }
+    }
+}
