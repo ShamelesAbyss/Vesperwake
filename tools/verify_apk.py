@@ -177,8 +177,10 @@ def inspect_text(badging, manifest, signature, kind, pinned=None):
 
 NATIVE_RELEASE_MEMBER = "lib/arm64-v8a/libvesper_eidolith.so"
 
-def inspect_arm64_library(archive):
-    native = archive.getinfo(NATIVE_RELEASE_MEMBER)
+NATIVE_EMULATOR_MEMBER = "lib/x86_64/libvesper_eidolith.so"
+
+def inspect_native_library(archive, member, machine_expected):
+    native = archive.getinfo(member)
     enforce(native.compress_type == zipfile.ZIP_STORED and 0 < native.file_size <= 16 * 1024 * 1024,
             "native library must be stored and within bounds")
     with archive.open(native) as source:
@@ -186,7 +188,7 @@ def inspect_arm64_library(archive):
     enforce(len(image) >= 64 and image[:7] == b"\x7fELF\x02\x01\x01",
             "expected 64-bit little-endian ELF")
     kind, machine, ver = struct.unpack_from("<HHI", image, 16)
-    enforce((kind, machine, ver) == (3, 183, 1), "expected ARM64 shared ELF")
+    enforce((kind, machine, ver) == (3, machine_expected, 1), "unexpected native ELF architecture")
     offset, = struct.unpack_from("<Q", image, 32)
     size, count = struct.unpack_from("<HH", image, 54)
     enforce(size == 56 and 1 <= count <= 128 and 64 <= offset <= len(image) - size * count,
@@ -202,7 +204,8 @@ def inspect_arm64_library(archive):
     enforce(loads > 0, "native ELF has no LOAD segments")
 
 
-def inspect_archive(apk, opening=False, native_release=False):
+def inspect_archive(apk, opening=False, native_release=False, native_emulator=False):
+    enforce(not (native_release and native_emulator), "emulator APK cannot qualify for production")
     enforce(apk.is_file() and not apk.is_symlink() and 0 < apk.stat().st_size <= MAX_APK_BYTES,
             "APK unavailable or outside the bounded size policy")
     with zipfile.ZipFile(apk) as archive:
@@ -215,10 +218,11 @@ def inspect_archive(apk, opening=False, native_release=False):
             enforce(not (name.startswith("/") or "\\" in name or ".." in name.split("/")), "unsafe ZIP path")
         enforce({"AndroidManifest.xml", "classes.dex"} <= names, "missing Android app payload")
         binaries = {name for name in names if OPTIONAL_BINARY.search(name)}
-        enforce(binaries == ({NATIVE_RELEASE_MEMBER} if native_release else set()),
+        member = NATIVE_RELEASE_MEMBER if native_release else NATIVE_EMULATOR_MEMBER if native_emulator else None
+        enforce(binaries == ({member} if member else set()),
                 "unexpected or missing native libraries or SPIR-V in a standard APK")
-        if native_release:
-            inspect_arm64_library(archive)
+        if member:
+            inspect_native_library(archive, member, 183 if native_release else 62)
         bundled = {name for name in names if PREPACKAGED_MEDIA.search(name)}
         enforce(bundled == ({OPENING_ASSET} if opening else set()), "unexpected bundled media set")
         if opening:
@@ -236,6 +240,7 @@ def main():
     parser.add_argument("--build-tools", required=True, type=Path)
     parser.add_argument("--kind", choices=["debug", "release", "preview", "prisma"], required=True)
     parser.add_argument("--owner-cert")
+    parser.add_argument("--emulator-native", action="store_true")
     parser.add_argument("--result", type=Path)
     params = parser.parse_args()
     try:
@@ -250,7 +255,12 @@ def main():
                            params.kind, params.owner_cert)
         opening = out["version_code"] >= 2
         native_release = params.kind == "release" and (out["version_name"], out["version_code"]) == ("0.0.3", 3)
-        inspect_archive(full_path, opening, native_release)
+        enforce(not params.emulator_native or params.kind in ("debug", "prisma"),
+                "emulator-native CLI accepts only debug test APKs")
+        inspect_archive(full_path, opening, native_release, params.emulator_native)
+        if params.emulator_native:
+            run(params.build_tools / "zipalign", "-c", "-P", "16", "4", full_path)
+            out.update({"native_abis": ["x86_64"], "native_library": NATIVE_EMULATOR_MEMBER})
         if native_release:
             run(params.build_tools / "zipalign", "-c", "-P", "16", "4", full_path)
             out.update({"native_abis": ["arm64-v8a"], "native_library": NATIVE_RELEASE_MEMBER,

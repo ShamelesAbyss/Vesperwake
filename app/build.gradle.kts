@@ -3,6 +3,11 @@ val enableVulkanProbe = providers.gradleProperty("vesperVulkanProbe").map(String
 val enableWsi = providers.gradleProperty("vesperWsiPreview").map(String::toBoolean).orElse(false).get()
 val genesisPreview = providers.gradleProperty("vesperGenesisPreview").map(String::toBoolean).orElse(false).get()
 val prismaPreview = providers.gradleProperty("vesperPrismaPreview").map(String::toBoolean).orElse(false).get()
+// x86_64 is an explicit disposable-emulator fixture, never the default release ABI.
+val eidolithAbi = providers.gradleProperty("vesperEidolithAbi").orElse("arm64-v8a").get()
+require(eidolithAbi in listOf("arm64-v8a", "x86_64")) { "Unsupported EIDOLITH ABI: $eidolithAbi" }
+val emulatorEidolith = eidolithAbi == "x86_64"
+val eidolithRustTarget = if (emulatorEidolith) "x86_64-linux-android" else "aarch64-linux-android"
 val qaTester = providers.gradleProperty("vesperQaTester").map(String::toBoolean).orElse(false).get()
 val qaVersionName = providers.gradleProperty("vesperQaVersionName").orElse("0.0.3-qa").get()
 val gitShortSha = providers.exec {
@@ -32,8 +37,14 @@ android {
         }
         sourceSets.getByName("androidTest").java.srcDir("src/wsiPreviewTest/java")
     }
-    val eidolithFfiArm64 = rootProject.file("engine/eidolith-ffi/target/aarch64-linux-android/release/libeidolith_ffi.a")
-    val hasEidolithFfi = eidolithFfiArm64.exists()
+    require(!emulatorEidolith || (!enableVulkanProbe && !enableWsi && !qaTester)) {
+        "The x86_64 gameplay fixture cannot be combined with probe, WSI, or Fold QA builds"
+    }
+    val eidolithFfi = rootProject.file("engine/eidolith-ffi/target/$eidolithRustTarget/release/libeidolith_ffi.a")
+    val hasEidolithFfi = eidolithFfi.isFile && eidolithFfi.length() > 0
+    require(!emulatorEidolith || hasEidolithFfi) {
+        "Missing x86_64 EIDOLITH archive; run tools/build_eidolith_emulator_ffi.sh"
+    }
     if (enableVulkanProbe || enableWsi || hasEidolithFfi) {
         ndkVersion = "27.2.12479018"
         externalNativeBuild {
@@ -59,7 +70,7 @@ android {
         buildConfigField("String", "BUILD_FLAVOR_LABEL", "\"$buildFlavorLabel\"")
         if (enableVulkanProbe || enableWsi || hasEidolithFfi) {
             ndk {
-                abiFilters += if (hasEidolithFfi && !enableVulkanProbe && !enableWsi) listOf("arm64-v8a")
+                abiFilters += if (hasEidolithFfi && !enableVulkanProbe && !enableWsi) listOf(eidolithAbi)
                     else listOf("arm64-v8a", "x86_64")
             }
             externalNativeBuild {
@@ -70,7 +81,7 @@ android {
                         "-DVESPER_EIDOLITH=${if(hasEidolithFfi) "ON" else "OFF"}",
                     )
                     if (hasEidolithFfi) {
-                        cmakeArgs += "-DEIDOLITH_FFI_LIB=${eidolithFfiArm64.absolutePath.replace('\\', '/')}"
+                        cmakeArgs += "-DEIDOLITH_FFI_LIB=${eidolithFfi.absolutePath.replace('\\', '/')}"
                     }
                     arguments += cmakeArgs
                 }
