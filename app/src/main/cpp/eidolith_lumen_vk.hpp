@@ -47,6 +47,7 @@ public:
     // Upload the source-resolution PrismaAtlas surveyor RGBA8888 texture once (324x156).
     bool uploadSurveyorAtlas(int32_t width, int32_t height, const uint8_t* rgba, int32_t byte_len) noexcept;
     // Upload the cached LUMEN UI glyph RGBA8888 atlas texture (linear-filtered alpha/color).
+    bool uploadSceneAtlas(const uint8_t* rgba, int32_t byte_len) noexcept;
     bool uploadUiAtlas(int32_t width, int32_t height, const uint8_t* rgba, int32_t byte_len) noexcept;
 
     // Non-blocking UI-thread lifecycle commands (marshaled to detached worker thread).

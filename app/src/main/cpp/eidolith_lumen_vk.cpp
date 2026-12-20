@@ -216,7 +216,9 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
     AtlasData pending_surveyor_atlas{};
     bool has_pending_surveyor_atlas{false};
     AtlasData pending_ui_atlas{};
+    AtlasData pending_scene_atlas{};
     bool has_pending_ui_atlas{false};
+    bool has_pending_scene_atlas{false};
     PendingFrame pending_frame{};
 
     std::atomic<bool> proven_active{false};
@@ -261,7 +263,9 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
     AtlasData surveyor_cpu{};
     bool surveyor_dirty{false};
     AtlasData ui_cpu{};
+    AtlasData scene_cpu{};
     bool ui_dirty{false};
+    bool scene_dirty{false};
     bool placeholders_bound{false};
 
     VkInstance instance{VK_NULL_HANDLE};
@@ -299,6 +303,7 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
     bool atlas_gpu_resident{false};
     GpuTexture surveyor_tex{};
     GpuTexture ui_tex{};
+    GpuTexture scene_tex{};
 
     // Graphics pipeline state (rebuilt only when swapchain format changes).
     VkDescriptorSetLayout desc_layout{VK_NULL_HANDLE};
@@ -559,6 +564,7 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         atlas_gpu_resident = false;
         destroyGpuTexture(surveyor_tex);
         destroyGpuTexture(ui_tex);
+        destroyGpuTexture(scene_tex);
         placeholders_bound = false;
     }
 
@@ -754,9 +760,9 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
             }
         }
 
-        // Create descriptor set layout, pool, and pipeline layout once (3 textures: terrain, surveyor, UI).
-        VkDescriptorSetLayoutBinding bindings[3]{};
-        for (uint32_t b = 0; b < 3; ++b) {
+        // Create descriptor set layout, pool, and pipeline layout once (4 textures: terrain, surveyor, UI, scene).
+        VkDescriptorSetLayoutBinding bindings[4]{};
+        for (uint32_t b = 0; b < 4; ++b) {
             bindings[b].binding = b;
             bindings[b].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
             bindings[b].descriptorCount = 1;
@@ -764,14 +770,14 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         }
         VkDescriptorSetLayoutCreateInfo dslci{};
         dslci.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
-        dslci.bindingCount = 3;
+        dslci.bindingCount = 4;
         dslci.pBindings = bindings;
         if (vkCreateDescriptorSetLayout(device, &dslci, nullptr, &desc_layout) != VK_SUCCESS) {
             fallback_reason = "vkCreateDescriptorSetLayout_failed";
             return false;
         }
 
-        VkDescriptorPoolSize pool_size{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 3};
+        VkDescriptorPoolSize pool_size{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 4};
         VkDescriptorPoolCreateInfo dpci{};
         dpci.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
         dpci.maxSets = 1;
@@ -1023,7 +1029,7 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         bool terrain_ok = atlas_gpu_resident && !atlas_dirty &&
                           atlas_gpu_w == atlas_cpu.width && atlas_gpu_h == atlas_cpu.height;
         const bool texture_change = !terrain_ok || !surveyor_tex.resident || !ui_tex.resident ||
-                                    surveyor_dirty || ui_dirty;
+                                    surveyor_dirty || ui_dirty || scene_dirty || !scene_tex.resident;
         if (texture_change) {
             // The shared descriptor set and resident images must outlive
             // every graphics submission that can still read from them.
@@ -1067,7 +1073,15 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
             AtlasData white{1, 1, {255, 255, 255, 255}};
             uploadGpuTexture(ui_tex, white, 2u, VK_FILTER_LINEAR);
         }
-        placeholders_bound = surveyor_tex.resident && ui_tex.resident;
+        // Binding 3 stays transparent until a scene page arrives. Never sample the font as art.
+        if (scene_cpu.valid() && (scene_dirty || !scene_tex.resident)) {
+            if (!uploadGpuTexture(scene_tex, scene_cpu, 3u, VK_FILTER_NEAREST)) return false;
+            scene_dirty = false;
+        } else if (!scene_tex.resident) {
+            AtlasData empty{1, 1, {0, 0, 0, 0}};
+            if (!uploadGpuTexture(scene_tex, empty, 3u, VK_FILTER_NEAREST)) return false;
+        }
+        placeholders_bound = surveyor_tex.resident && ui_tex.resident && scene_tex.resident;
         return atlas_gpu_resident && placeholders_bound;
     }
 
@@ -1916,6 +1930,7 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
                            has_pending_atlas ||
                            has_pending_surveyor_atlas ||
                            has_pending_ui_atlas ||
+                           has_pending_scene_atlas ||
                            detach_requested_seq > detach_completed_seq ||
                            has_pending_attach ||
                            has_pending_resize ||
@@ -1939,6 +1954,11 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
                     ui_cpu = std::move(pending_ui_atlas);
                     ui_dirty = true;
                     has_pending_ui_atlas = false;
+                }
+                if (has_pending_scene_atlas) {
+                    scene_cpu = std::move(pending_scene_atlas);
+                    scene_dirty = true;
+                    has_pending_scene_atlas = false;
                 }
                 do_shutdown = shutdown_requested;
                 if (detach_requested_seq > detach_completed_seq) {
@@ -2156,6 +2176,23 @@ bool DirectVulkanRenderer::uploadUiAtlas(
     state_->pending_ui_atlas.height = height;
     state_->pending_ui_atlas.rgba.assign(rgba, rgba + expected);
     state_->has_pending_ui_atlas = true;
+    state_->cv.notify_one();
+    return true;
+}
+
+bool DirectVulkanRenderer::uploadSceneAtlas(
+    const uint8_t* rgba,
+    int32_t byte_len) noexcept {
+    constexpr int width = 512, height = 512;
+    if (!state_ || !rgba) return false;
+    const size_t expected = static_cast<size_t>(width) * static_cast<size_t>(height) * 4u;
+    if (static_cast<size_t>(byte_len) != expected) return false;
+    std::lock_guard<std::mutex> lock(state_->mu);
+    if (state_->shutdown_requested) return false;
+    state_->pending_scene_atlas.width = width;
+    state_->pending_scene_atlas.height = height;
+    state_->pending_scene_atlas.rgba.assign(rgba, rgba + expected);
+    state_->has_pending_scene_atlas = true;
     state_->cv.notify_one();
     return true;
 }

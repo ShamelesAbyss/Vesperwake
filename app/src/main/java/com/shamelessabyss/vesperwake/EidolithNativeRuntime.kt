@@ -32,6 +32,11 @@ internal class EidolithNativeRuntime : AutoCloseable {
         return runCatching { nativeUploadSurveyorAtlas(h, width, height, rgba) }.getOrDefault(false)
     }
 
+    fun uploadSceneAtlas(rgba: ByteArray): Boolean {
+        val h = handle
+        return h != 0L && rgba.size == 512*512*4 && nativeUploadSceneAtlas(h, rgba)
+    }
+
     fun uploadUiAtlas(width: Int, height: Int, rgba: ByteArray): Boolean {
         val h = handle
         if (h == 0L || width <= 0 || height <= 0) return false
@@ -362,6 +367,7 @@ internal class EidolithNativeRuntime : AutoCloseable {
         @JvmStatic private external fun nativeDetachSurface(handle: Long)
         @JvmStatic private external fun nativeUploadTerrainAtlas(handle: Long, width: Int, height: Int, rgba: ByteArray): Boolean
         @JvmStatic private external fun nativeUploadSurveyorAtlas(handle: Long, width: Int, height: Int, rgba: ByteArray): Boolean
+        @JvmStatic private external fun nativeUploadSceneAtlas(handle: Long, rgba: ByteArray): Boolean
         @JvmStatic private external fun nativeUploadUiAtlas(handle: Long, width: Int, height: Int, rgba: ByteArray): Boolean
         @JvmStatic private external fun nativeUploadNativeFontAtlas(handle: Long): Boolean
         @JvmStatic private external fun nativeIsAudioActive(handle: Long): Boolean

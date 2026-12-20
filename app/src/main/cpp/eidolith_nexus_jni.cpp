@@ -463,6 +463,24 @@ Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeUploadSurveyorAtl
 }
 
 extern "C" JNIEXPORT jboolean JNICALL
+Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeUploadSceneAtlas(
+    JNIEnv* env,
+    jclass /*clazz*/,
+    jlong handle,
+    jbyteArray rgba) {
+    auto* host = reinterpret_cast<NexusHost*>(handle);
+    if (!host || !rgba) return JNI_FALSE;
+    const jsize len = env->GetArrayLength(rgba);
+    if (len != 512 * 512 * 4) return JNI_FALSE;
+    jbyte* ptr = env->GetByteArrayElements(rgba, nullptr);
+    if (!ptr) return JNI_FALSE;
+    const bool ok = host->vulkan.uploadSceneAtlas(
+        reinterpret_cast<const uint8_t*>(ptr), static_cast<int32_t>(len));
+    env->ReleaseByteArrayElements(rgba, ptr, JNI_ABORT);
+    return ok ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
 Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeUploadUiAtlas(
     JNIEnv* env,
     jclass /*clazz*/,
