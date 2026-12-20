@@ -169,6 +169,9 @@ pub struct VesperWorld {
     pub qa_force_reject_edits: bool,
     pub bell: BellTrial,
     pub(crate) road: crate::water_road::Road,
+    // Derived Classic plan and inspection only. Never written to VSPR.
+    pub(crate) works: Option<crate::water_sites::Site>,
+    pub(crate) rating: Option<(i64,crate::water_sites::Status)>,
 }
 
 impl VesperWorld {
@@ -196,7 +199,10 @@ impl VesperWorld {
             qa_force_reject_edits: false,
             bell: BellTrial::default(),
             road: Default::default(),
+            works: None,
+            rating: None,
         };
+        w.works = crate::water_sites::western(&w);
         w.y = f64::from(w.surface(0)) - 1.0;
         w
     }
@@ -343,7 +349,7 @@ impl VesperWorld {
                 }
             }
             // Excavated mill drains are persistent construction, not bare moss.
-            if exposed && !crate::water_sites::western(self).is_some_and(|site| site.is_drain(col,top)) {
+            if exposed && !self.works.is_some_and(|site| site.is_drain(col,top)) {
                 self.edits.remove(&(col, top));
                 self.terrain_epoch += 1;
             }

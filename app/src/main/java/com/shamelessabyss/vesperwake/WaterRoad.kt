@@ -12,11 +12,21 @@ internal class WaterRoad(private val a:IntArray, val session:Long) {
     private fun has(bit:Int)=a[2] and bit != 0
     private val spring=a[27]
     val fighting=a[10]!=0
-    val actionable get()=verb in 1..16 || verb==33 || verb in 35..39 || verb==43
+    private val western = a[8]<0
+    private val family get()=when(a[12]) {1->"High Leat"; 2->"Drowned Orchard"; else->"Dry Engine"}
+    private val block get()=when(a[24]) {1->"moss"; 2->"earth"; 3->"stone"; else->"block"}
+    fun socket(side:Int):String=when {
+        a[12]==2 -> if(side==1) "Cut drain" else "Cut bypass"
+        side==2 -> if(a[12]==1) "Dam 1 $block" else "Cut sump"
+        a[24]==0 -> "Need block"
+        else -> "Brace 1 $block"
+    }
+    val actionable get()=verb==46 || verb==48 || verb in 1..16 || verb==33 || verb in 35..39 || verb==43
     // Reserve the entire panel for the gesture. Only a tap starting and ending
     // in the lit zone may fire. A held finger cannot follow a phase change.
     fun accepts(fraction:Float):Boolean {
         if (!actionable || fraction !in 0f..1f) return false
+        if (verb==46 && fraction<.5f && a[12]!=2 && a[24]==0) return false
         if (!fighting) return true
         return when (verb) {
             11 -> fraction < .4f
@@ -67,6 +77,11 @@ internal class WaterRoad(private val a:IntArray, val session:Long) {
         42 -> "Line needs 2 fiber at mill"
         43 -> "Thorns   /   Jump or sidestep"
         44 -> "Caught   /   Recovering"
+        45 -> family+when { a[15]==0 -> " / Stand by wheel"; a[15]>0 -> "   East "+a[15]; else -> "   West "+(-a[15]) }
+        46 -> family+"   /   Choose repair"
+        47 -> when(a[16]) {1->"Rebuild the wheel footing"; 2->"Clear the wheel housing"; else->"Inspect the spring lip"}
+        48 -> "Mill 2 Lumen   /   1 fiber"
+        49 -> "Bring moss, earth or stone"
         29 -> "Fiber pouch full"
         30 -> "Close in on solid ground"
         31 -> if(a[6]<0) "Braced" else if(a[16]==2) "Impact" else if(a[6]>0) "Strike landed" else "Watch the seed"
@@ -80,7 +95,41 @@ internal class WaterRoad(private val a:IntArray, val session:Long) {
         val gold=0xffffda84.toInt()
         val hot=0xffff785d.toInt()
         val critical=LumenQuadBatch.FLAG_CRITICAL
-        if(!fighting && a[9]>0 && abs(cx-a[8])<mx/u+3) {
+        if(western && abs(cx-a[8])<mx/u+5 && a[16]>=0) {
+            val side=a[6]
+            val base=y(a[9])
+            val hub=x(a[8])+.5f*u
+            val start=if(side==1) hub-.5f*u else hub-3.5f*u
+            val powered=a[14]>0
+            if(a[16]!=1 && a[16]!=2) {
+                b.fen(FenArt.INTAKE,a[12]-1,start,base-3.55f*u,4f*u,3.55f*u,flip=side<0)
+                if(powered) {
+                    val lip=base-(if(a[12]==1) 2.8f else .83f)*u
+                    for (i in 0..8) {
+                        val phase=(tick/3+i).mod(9)
+                        val px=hub+side*(8-i)*.34f*u
+                        val py=lip+(base-.45f*u-lip)*i/9
+                        b.rect(px-.2f*u,py,px+.2f*u,py+.12f*u,
+                            if(phase==0) -1 else 0xff82ccbe.toInt())
+                    }
+                    b.gradient(hub-u,base-2*u,hub+u,base,0x00ffe496,0x80ffc164.toInt())
+                }
+                if(b.artReady) b.fen(FenArt.WHEEL,if(powered) ((tick/(if(a[14]>500) 4 else 8))%6).toInt() else 0,
+                    hub-u,base-2*u,u*2,u*2,flip=side<0)
+                else b.strokeRect(hub-u,base-2*u,hub+u,base,2f,gold,critical)
+            }
+            if(!powered) for(i in 0..1) {
+                val col=if(a[16]==1) a[8] else a[25+i]
+                val build=a[16]==1 || a[12]==1 || (a[12]==3 && i==0)
+                val py=if(build && a[16]!=1) base-u else base
+                val px=x(col)
+                b.strokeRect(px,py,px+u,py+u,1.5f,gold,critical)
+                b.rect(px+.21f*u,py+.44f*u,px+.79f*u,py+.55f*u,gold,critical)
+                if(build) b.rect(px+.44f*u,py+.21f*u,px+.55f*u,py+.79f*u,gold,critical)
+                if(a[16]==1) break
+            }
+        }
+        if(!western && !fighting && a[9]>0 && abs(cx-a[8])<mx/u+3) {
             val l=x(a[8])
             val base=y(a[9])
             if(b.artReady) {
@@ -119,7 +168,7 @@ internal class WaterRoad(private val a:IntArray, val session:Long) {
         if(!has(2)) find(3,3)
         find(4,if(has(1024)) 9 else 4)
         if(!has(8)) find(6,5)
-        if(has(16) && a[26]!=0) {
+        if(!western && has(16) && a[26]!=0) {
             val l=x(spring)
             val base=y(datum+2)
             b.gradient(l,base-u*2,l+u,base,0x20ffe7ac,0x78ffb55a)
@@ -207,7 +256,15 @@ internal class WaterRoad(private val a:IntArray, val session:Long) {
         }
         val icon=when(verb){1->0;2->2;3->3;4->4;5->5;6,7->7;9,14,33->10;else->-1}
         if(icon>=0 && b.artReady) b.fen(FenArt.FIND,icon,left+h*.08f,top+h*.22f,h*.42f,h*.52f)
-        if (fighting && (verb in 11..13 || verb==43)) {
+        if(verb==46) {
+            b.rect(mid-1f,top,mid+1f,top+h,gold,crit)
+            for(side in 1..2) {
+                val at=left+w*(if(side==1) .25f else .75f)
+                line(socket(side),at,top+h*.1f,h*.35f,w*.45f,if(accepts((at-left)/w)) gold else -1)
+                val dx=a[24+side]-a[8]
+                line(if(dx<0) "West "+(-dx) else "East "+dx,at,top+h*.55f,h*.28f,w*.42f,-1)
+            }
+        } else if (fighting && (verb in 11..13 || verb==43)) {
             val start = when (verb) { 11 -> 0f; 12 -> .6f; else -> .4f }
             val end = when (verb) { 11 -> .4f; 12 -> 1f; else -> .6f }
             val hue = if (verb == 11) 0xffffbb77.toInt() else 0xff92f5d9.toInt()
@@ -237,7 +294,8 @@ internal class WaterRoad(private val a:IntArray, val session:Long) {
             line("II",left+w*.84f,top+h*.29f,h*.4f,w*.25f,gold)
         } else {
             line(prompt(),if(icon>=0) mid+.24f*h else mid,top+h*.09f,h*.36f,if(icon>=0) w-.72f*h else w*.93f,if(actionable) gold else -1)
-            val info=if(fighting) "Regent "+a[9]+"    Phase "+a[10]+"    Life "+a[5]
+            val info=if(western && a[14]>0) family+"   Flow "+a[14]+"   Fiber "+a[3]
+                else if(fighting) "Regent "+a[9]+"    Phase "+a[10]+"    Life "+a[5]
                 else if(has(8192)) "Wall hook   Fiber "+a[3]+"   Life "+a[5]
                 else if(has(512) && verb!=40 && !has(4096) && a[12]>0) "Fiber "+a[3]+"   Spire east "+a[12]
                 else "Fiber "+a[3]+(if(has(1)&&!has(32)) "   Edge" else "")+

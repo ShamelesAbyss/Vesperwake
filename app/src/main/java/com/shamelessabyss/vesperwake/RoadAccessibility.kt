@@ -50,6 +50,9 @@ internal class RoadAccessibility(
                 Zone(road.verb * 4 + side, label,
                     Rect((x + w * start).roundToInt(), t, (x + w * end).roundToInt(), b), side)
             zones = when {
+                road.verb == 46 -> listOfNotNull(
+                    if (road.accepts(.25f)) zone(0f,.5f,1,road.socket(1)) else null,
+                    zone(.5f,1f,2,road.socket(2)))
                 road.verb == 8 -> listOf(zone(0f, .5f, 1, "Left rune I. " + road.prompt()),
                     zone(.5f, 1f, 2, "Right rune II. " + road.prompt()))
                 road.fighting && road.accepts(.2f) -> listOf(zone(0f, .4f, 1))

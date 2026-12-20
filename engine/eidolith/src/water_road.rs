@@ -71,6 +71,11 @@ pub enum Verb {
     NeedTwine = 42,
     Leap = 43,
     Stagger = 44,
+    Trail = 45,
+    RepairWorks = 46,
+    DryWorks = 47,
+    TurnWheel = 48,
+    CollectBrace = 49,
 }
 
 #[derive(Clone, Debug)]
@@ -281,7 +286,29 @@ impl VesperWorld {
             _ => 4,
         }
     }
+    fn wheel_status(&self, site: crate::water_sites::Site) -> crate::water_sites::Status {
+        match self.rating {
+            Some((epoch, status)) if epoch == self.terrain_epoch => status,
+            _ => site.inspect(self),
+        }
+    }
+    fn brace_tile(&self) -> Option<u8> {
+        use crate::vesper_world::{TILE_EARTH, TILE_MOSS, TILE_STONE};
+        [TILE_EARTH, TILE_MOSS, TILE_STONE]
+            .into_iter()
+            .find(|&t| self.inventory[t as usize] > 0)
+    }
+    fn at_wheel(&self, site: crate::water_sites::Site) -> bool {
+        self.x.floor() as i32 == site.x && self.at_floor(site.y)
+    }
     pub(crate) fn road_tick(&mut self) {
+        if let Some(site) = self.works {
+            if (self.x - site.x as f64).abs() < 48.
+                && self.rating.map(|p| p.0) != Some(self.terrain_epoch)
+            {
+                self.rating = Some((self.terrain_epoch, site.inspect(self)));
+            }
+        }
         let s = self.spill();
         let x = self.x.floor() as i32;
         let floor = self.surface(s + 2);
@@ -424,6 +451,35 @@ impl VesperWorld {
         if self.hook_side() != 0 {
             return HookWall;
         }
+        if let Some(site) = self.works.filter(|_| x < -6) {
+            use crate::water_sites::Fault;
+            if (site.x - x).abs() > 4 {
+                return Trail;
+            }
+            let status = self.wheel_status(site);
+            if !self.at_wheel(site) {
+                return if status.fault == Fault::MissingBase || status.fault == Fault::BlockedWheel
+                {
+                    DryWorks
+                } else {
+                    Trail
+                };
+            }
+            return match status.fault {
+                Fault::Ready if j.fiber == 0 => Powered,
+                Fault::Ready if self.inventory[4] > crate::vesper_world::MAX_EDITS as i32 - 2 => {
+                    LumenFull
+                }
+                Fault::Ready => TurnWheel,
+                Fault::NeedsRepair
+                    if site.place_a() && site.place_b() && self.brace_tile().is_none() =>
+                {
+                    CollectBrace
+                }
+                Fault::NeedsRepair => RepairWorks,
+                _ => DryWorks,
+            };
+        }
         if x == tower && !j.has(GRIT) {
             return if self.at_floor(self.surface(x)) && self.footing(x, self.surface(x)) {
                 GatherGrit
@@ -514,6 +570,49 @@ impl VesperWorld {
         let action = self.road_verb();
         if action as i32 != verb {
             return false;
+        }
+        if action == RepairWorks {
+            // The request is bound to the two displayed sockets. Use the same
+            // terrain journal, placement gate and stock limits as ordinary edits.
+            use crate::vesper_world::{MAX_EDITS, PLACE_READY, TILE_MOSS};
+            let Some(site) = self.works else { return false };
+            let ((x, y), place) = match rune {
+                1 => (site.a, site.place_a()),
+                2 => (site.b, site.place_b()),
+                _ => return false,
+            };
+            if !self.reachable(x, y) || self.tile(x, y + 1) == TILE_AIR {
+                return false;
+            }
+            let step = (x - site.x).signum();
+            for offset in 1..(x - site.x).abs() {
+                if self.tile(site.x + offset * step, site.y - 1) != TILE_AIR {
+                    return false;
+                }
+            }
+            if place {
+                let Some(tile) = self.brace_tile() else {
+                    return false;
+                };
+                if self.placement_check(x, y, tile) != PLACE_READY || !self.change_tile(x, y, tile)
+                {
+                    return false;
+                }
+                self.inventory[tile as usize] -= 1;
+            } else {
+                // Only the one-hit moss cover can be lifted by hand. Exposed
+                // rock or a player's construction still needs the regular tool.
+                if self.tile(x, y) != TILE_MOSS
+                    || self.inventory[TILE_MOSS as usize] >= MAX_EDITS as i32
+                    || !self.change_tile(x, y, TILE_AIR)
+                {
+                    return false;
+                }
+                self.inventory[TILE_MOSS as usize] += 1;
+            }
+            self.cancel_mining();
+            self.road.revision = self.road.revision.wrapping_add(1);
+            return true;
         }
         if action == PackEarth {
             let Some((x, y)) = self.earth_step() else {
@@ -608,7 +707,7 @@ impl VesperWorld {
             HookWall => {
                 self.vy = -0.30;
             }
-            Spin => {
+            Spin | TurnWheel => {
                 j.fiber -= 1;
                 self.inventory[crate::vesper_world::TILE_LUMEN as usize] += 2;
             }
@@ -689,6 +788,29 @@ impl VesperWorld {
         out[25] = self.runes()[0];
         out[26] = i32::from(self.footing(s, self.surface(s) + 2));
         out[27] = s;
+        // Negative anchor discriminates the western viewport. Coordinates
+        // are visible masonry sockets only, never concealed resource IDs.
+        if let Some(site) = self
+            .works
+            .filter(|_| self.x < -6. && j.regent.is_none() && self.hook_side() == 0)
+        {
+            out[6] = site.side;
+            out[8] = site.x;
+            out[9] = site.y;
+            out[12] = site.family as i32;
+            out[13] = 0;
+            out[14] = 0;
+            out[15] = site.x - self.x.floor() as i32;
+            out[16] = -1;
+            if out[15].abs() < 48 {
+                let status = self.wheel_status(site);
+                out[14] = status.flow.into();
+                out[16] = status.fault as i32;
+            }
+            out[24] = self.brace_tile().unwrap_or(0).into();
+            out[25] = site.a.0;
+            out[26] = site.b.0;
+        }
         out
     }
 }

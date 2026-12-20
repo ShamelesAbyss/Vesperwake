@@ -358,6 +358,71 @@ for d,i in sprite("GRIT",16,16):
     for x,y in [(4,10),(11,8),(8,4)]:
         d.polygon([(x-3,y),(x+2,y-4),(x+1,y+5)],ink(0x88dbf6))
         d.line((x-3,y,x+2,y-4),ink(0xffefcb))
+# Reserve the right side of the animation shelf. Independent ornamental
+# stream keeps existing fern, seam and actor pixels byte-identical.
+x0,y0,shelf=304,300,0
+umber=ink(0x351e39)
+iron=ink(0x583551)
+brass=ink(0xca755a)
+sunlit=ink(0xffdf93)
+spray=ink(0x8ee1d3)
+for d,i in sprite("WHEEL",28,28,6,5):
+    d.ellipse((2,2,25,25),outline=umber,width=4)
+    d.ellipse((3,3,24,24),outline=brass,width=2)
+    for k in range(8):
+        angle=(k+i/6)*math.pi/4
+        def axle(r,shift=0):
+            return (round(13.5+r*math.cos(angle)-shift*math.sin(angle)),
+                    round(13.5+r*math.sin(angle)+shift*math.cos(angle)))
+        d.line((axle(0),axle(11)),umber,3)
+        d.line((axle(3),axle(11)),brass)
+        d.line((axle(13,-2),axle(13,2)),iron,3)
+        d.line((axle(13,-2),axle(13,1)),sunlit if k==1 else brass)
+    d.ellipse((10,10,17,17),umber,outline=sunlit)
+    d.rectangle((13,12,15,15),brass)
+x0,y0,shelf=304,332,0
+for d,i in sprite("INTAKE",63,40,3):
+    r=random.Random(240+i)
+    if i==0:  # cantilever with a white mineral tide line and a sheared end
+        for x,h in [(4,15),(48,4)]:
+            d.polygon([(x,39),(x+3,h),(x+11,h),(x+14,39)],umber)
+            for y in range(h,37,5):
+                d.rectangle((x+3,y,x+10,y+3),iron)
+                d.line((x+3,y,x+4,y+3),brass)
+        d.line((17,31,35,13,53,8),iron,4)
+        d.polygon([(1,8),(25,8),(22,14),(1,15)],umber)
+        d.polygon([(32,7),(61,2),(62,9),(29,14)],iron)
+        d.line((1,9,23,9),sunlit,2)
+        d.line((33,8,61,3),sunlit,2)
+        for x in range(34,60,4):
+            y=15-(x-34)//5
+            d.line((x,y-4,x,y+r.randrange(2,10)),ink(0x72ae90))
+    elif i==1: # orchard, with a drowned root fan and bitter orange fruit
+        for x in (16,47):
+            d.line((x,39,x-6,26,x,13),umber,5)
+            d.line((x-4,26,x+10,14),iron,3)
+            for k in range(18):
+                a=x+r.randrange(-10,11)
+                y=r.randrange(6,18)
+                d.ellipse((a-5,y-4,a+4,y+3),ink(r.choice([0x142d3e,0x215353,0x48816a])))
+                if k%4==0: d.rectangle((a,y+2,a+1,y+4),sunlit)
+            for n in range(-10,13,5):
+                d.line((x-4,27,x+n,35,x+n+2,39),iron,2)
+        d.line((3,32,56,32),ink(0x56888a))
+    else: # dry engine, stepped stacks, paired bronze lift rods
+        for n in range(4):
+            x=9+12*n
+            h=30-n*7
+            for y in range(h,40,5):
+                d.rectangle((x,y,x+11,min(39,y+4)),umber)
+                d.rectangle((x+1,y,x+10,min(39,y+3)),iron)
+                d.line((x+2,y,x+9,y),brass)
+            d.rectangle((x-2,h-3,x+11,h-1),brass)
+            d.line((x-2,h-3,x+9,h-3),sunlit)
+        for x in (31,38):
+            d.line((x,30,x,6),umber,4)
+            d.line((x,30,x,6),brass)
+            d.line((x-3,5,x+3,5),sunlit,2)
 raw=page.tobytes()
 Path("app/src/main/assets/prisma/lanternfen.rgba.gz").write_bytes(gzip.compress(raw,mtime=0))
 meta="""// SPDX-License-Identifier: Apache-2.0

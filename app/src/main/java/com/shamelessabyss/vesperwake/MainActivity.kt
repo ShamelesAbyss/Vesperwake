@@ -2819,12 +2819,14 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     !encounter.isExhausted && atPlayerCamera() && rustBellSite==null && allowSave &&
                     nativeWorldRuntime?.waterRoad(action.session,action.revision,action.verb,tap.rune,roadBuffer)==1) {
                     changed=true
-                    if(action.verb==33) g.syncFromNativeSnapshot()
+                    if(action.verb==33 || action.verb==46 || action.verb==48) g.syncFromNativeSnapshot()
                     if(action.verb !in 10..12 && action.verb!=43) save()
                     post { chime(when(action.verb) {
                         11 -> GlassCue.GUARD
                         12 -> GlassCue.HIT
                         43 -> GlassCue.STEP
+                        46 -> GlassCue.PLACE
+                        48 -> GlassCue.LUMEN
                         else -> GlassCue.CRAFT
                     }); tactile() }
                 }
