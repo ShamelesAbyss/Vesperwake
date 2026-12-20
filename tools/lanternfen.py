@@ -332,6 +332,32 @@ for d,i in sprite("FIND",20,24,12):
         d.line((5,12,15,12),wood,2)
         d.line((6,6,9,10,13,3),mint,2)
 
+# Embedded between waterfall and basin shelves, clear of all animation gutters.
+x0,y0,shelf=245,300,0
+for d,i in sprite("SPIRE",34,68):
+    dark=ink(0x261d47)
+    rock=ink(0x754469)
+    rose=ink(0xf19391)
+    for x in (8,24):
+        d.polygon([(x-5,67),(x,21),(x+4,21),(x+5,67)],dark)
+        d.line((x-3,66,x+1,25),rock,3)
+        for y in range(28,65,8):
+            d.line((x-1,y,x+3,y),rose)
+    d.polygon([(1,23),(4,15),(16,10),(29,15),(32,23)],dark)
+    d.line((3,16,16,11,30,16),rose,2)
+    d.line((0,23,33,23),rock,3)
+    for x,h in [(4,7),(10,14),(16,4),(23,12),(28,6)]:
+        d.line((x,h,x,19),rock,2)
+        d.line((x,h,x+3,h-3),rose,2)
+    for x in range(11,24,4):
+        d.line((x,24,x,27+x%7),ink(0xffc782))
+    d.line((16,22,16,38),ink(0xc49baa))
+    for s in [-1,1]:
+        d.line((16,37,16+s*6,41,16+s*4,48),rose,2)
+for d,i in sprite("GRIT",16,16):
+    for x,y in [(4,10),(11,8),(8,4)]:
+        d.polygon([(x-3,y),(x+2,y-4),(x+1,y+5)],ink(0x88dbf6))
+        d.line((x-3,y,x+2,y-4),ink(0xffefcb))
 raw=page.tobytes()
 Path("app/src/main/assets/prisma/lanternfen.rgba.gz").write_bytes(gzip.compress(raw,mtime=0))
 meta="""// SPDX-License-Identifier: Apache-2.0
@@ -341,4 +367,4 @@ package com.shamelessabyss.vesperwake
 internal enum class FenArt(val x:Int,val y:Int,val w:Int,val h:Int,val frames:Int,val ticks:Int) {
 """ + ",\n".join(sprites) + "\n}\n"
 Path("app/src/main/java/com/shamelessabyss/vesperwake/FenArt.kt").write_text(meta,encoding="utf8",newline="\n")
-print(hashlib.sha256(raw).hexdigest(),y0+shelf)
+print(hashlib.sha256(raw).hexdigest(),page.height)

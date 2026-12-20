@@ -12,7 +12,7 @@ internal class WaterRoad(private val a:IntArray, val session:Long) {
     private fun has(bit:Int)=a[2] and bit != 0
     private val spring=a[27]
     val fighting=a[10]!=0
-    val actionable get()=verb in 1..16 || verb==33 || verb==35 || verb==36
+    val actionable get()=verb in 1..16 || verb==33 || verb in 35..39
     fun occupies(x:Int,y:Int)=x in spring-5..spring+1 && a[17+x-spring+5]==y
     private fun prompt():String=when(verb) {
         1 -> "Cut wick reed   +6 fiber"
@@ -47,6 +47,12 @@ internal class WaterRoad(private val a:IntArray, val session:Long) {
         34 -> "Need space for 2 Lumen"
         35 -> "Step up   /   Pack 1 earth"
         36 -> "Vault jump   /   Steer at rim"
+        37 -> "Lift glass grit   /   Mill hook"
+        38 -> "Wind line   /   2 fiber + grit"
+        39 -> "Hook wall   /   Climb shaft"
+        40 -> if(a[12]>=0) "Chime spire   /   East "+a[12] else "Chime spire   /   West "+(-a[12])
+        41 -> "Grit packed   /   Mill west "+(a[14]-spring+5)
+        42 -> "Line needs 2 fiber at mill"
         29 -> "Fiber pouch full"
         30 -> "Close in on solid ground"
         31 -> if(a[11]>0) "Braced" else "Watch the seed"
@@ -55,12 +61,33 @@ internal class WaterRoad(private val a:IntArray, val session:Long) {
     }
 
     fun encode(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Double,u:Float,datum:Int,tick:Long) {
-        if(abs(cx-spring)>mx/u+16) return
         fun x(col:Int)=mx+(col-cx).toFloat()*u
         fun y(row:Int)=my+(row-cy).toFloat()*u
         val gold=0xffffda84.toInt()
         val hot=0xffff785d.toInt()
         val critical=LumenQuadBatch.FLAG_CRITICAL
+        if(!fighting && a[9]>0 && abs(cx-a[8])<mx/u+3) {
+            val l=x(a[8])
+            val base=y(a[9])
+            if(b.artReady) {
+                b.fen(FenArt.SPIRE,0,l-u*.62f,base-4.5f*u,2.24f*u,4.5f*u)
+                if(!has(4096)) b.fen(FenArt.GRIT,0,l,base-2.3f*u,u,u)
+                val t=(tick%180)*Math.PI/90
+                b.fen(FenArt.MOTH,((tick/5)%4).toInt(),l+cos(t).toFloat()*u,
+                    base-(2.8f+sin(t).toFloat()*.36f)*u,u*.78f,u*.6f)
+            } else b.strokeRect(l,base-4*u,l+u,base,2f,gold,critical)
+        }
+        if(!fighting && a[13]!=0) {
+            val l=x(a[14])
+            val top=y(a[15]-1)
+            val anchor=if(a[13]<0) l else l+u
+            b.rect(anchor-u*.1f,top,anchor+u*.1f,top+u*.2f,gold,critical)
+            for(i in 0..6) {
+                val px=anchor-a[13]*i*.08f*u
+                b.rect(px,top+i*.16f*u,px+u*.09f,top+(i+1)*.16f*u,gold,critical)
+            }
+        }
+        if(abs(cx-spring)>mx/u+16) return
         fun find(i:Int,art:Int){
             if(a[17+i]==0) return
             val l=x(spring-5+i)
@@ -151,6 +178,8 @@ internal class WaterRoad(private val a:IntArray, val session:Long) {
         } else {
             line(prompt(),if(icon>=0) mid+.24f*h else mid,top+h*.09f,h*.36f,if(icon>=0) w-.72f*h else w*.93f,if(actionable) gold else -1)
             val info=if(fighting) "Regent "+a[9]+"    Phase "+a[10]+"    Life "+a[5]
+                else if(has(8192)) "Wall hook   Fiber "+a[3]+"   Life "+a[5]
+                else if(has(512) && verb!=40 && !has(4096) && a[12]>0) "Fiber "+a[3]+"   Spire east "+a[12]
                 else "Fiber "+a[3]+(if(has(1)&&!has(32)) "   Edge" else "")+
                     (if(has(2)&&!has(16)) "   Amber" else "")+(if(has(64)) "   Drive" else "")+
                     (if(has(256)) "   Seal" else "")+"   Life "+a[5]

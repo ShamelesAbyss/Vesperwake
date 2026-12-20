@@ -20,6 +20,8 @@ const SEAL: u32 = 256;
 const MILL: u32 = 512;
 const LURE: u32 = 1024;
 const DOWN: u32 = 2048;
+const GRIT: u32 = 4096;
+const LINE: u32 = 8192;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(i32)]
@@ -61,6 +63,12 @@ pub enum Verb {
     LumenFull = 34,
     PackEarth = 35,
     Exit = 36,
+    GatherGrit = 37,
+    WindLine = 38,
+    HookWall = 39,
+    SeekTower = 40,
+    BringGrit = 41,
+    NeedTwine = 42,
 }
 
 #[derive(Clone, Debug)]
@@ -146,7 +154,7 @@ impl Road {
     }
     pub(crate) fn read(flags: u32, fiber: u32, cut: i64, clock: i64) -> Result<Self, &'static str> {
         let requires = |bit, items| flags & bit == 0 || flags & items == items;
-        if flags >= 4096
+        if flags >= 16384
             || fiber > 99
             || !(-1..=clock).contains(&cut)
             || !requires(LAMP, AMBER)
@@ -154,6 +162,7 @@ impl Road {
             || !requires(DRIVE, LAMP)
             || !requires(CROWN | SEAL, DRIVE | FITTING | BENCH)
             || !requires(MILL, SEAL)
+            || !requires(LINE, MILL | GRIT)
             || !requires(LURE, TRACKS | BENCH)
             || flags & (CROWN | SEAL) == CROWN | SEAL
         {
@@ -205,6 +214,27 @@ impl VesperWorld {
         }
         Some((x, y))
     }
+    /// The eastern STRATA band starts at 96 in this generator. Select a
+    /// watchtower once from the seed. The foundation never follows terrain edits.
+    fn chime_spire(&self) -> i32 {
+        101 + self.seed.rotate_left(17).rem_euclid(21) as i32
+    }
+    fn hook_side(&self) -> i32 {
+        if !self.road.has(LINE) || self.vy < 0. || self.blocked(self.x, self.y - 0.08) {
+            return 0;
+        }
+        let x = self.x.floor() as i32;
+        let y = self.y.floor() as i32;
+        if y < self.surface(x) {
+            return 0;
+        }
+        for dir in [-1, 1] {
+            if self.tile(x + dir, y - 1) != TILE_AIR && self.tile(x, y - 1) == TILE_AIR {
+                return dir;
+            }
+        }
+        0
+    }
     fn spill(&self) -> i32 {
         4 + self.seed.rem_euclid(4) as i32
     }
@@ -243,7 +273,11 @@ impl VesperWorld {
         let x = self.x.floor() as i32;
         let floor = self.surface(s + 2);
         if self.road.cut >= 0
-            && self.clock_ticks - self.road.cut >= 19 * HZ
+            && self.clock_ticks - self.road.cut
+                >= crate::genesis::ecology::community(Habitat::Lanternfen)
+                    .expect("fen community")
+                    .growth_period as i64
+                    * HZ
             && self.clock_ticks % HZ == 0
             && self.footing(s - 4, self.surface(s - 4))
             && self.tile(s - 4, self.surface(s - 4)) == crate::vesper_world::TILE_MOSS
@@ -346,6 +380,20 @@ impl VesperWorld {
             }
             return Wait;
         }
+        let tower = self.chime_spire();
+        if self.hook_side() != 0 {
+            return HookWall;
+        }
+        if x == tower && !j.has(GRIT) {
+            return if self.at_floor(self.surface(x)) && self.footing(x, self.surface(x)) {
+                GatherGrit
+            } else {
+                Repair
+            };
+        }
+        if j.has(MILL) && !j.has(LINE) && x > s + 1 && x <= tower + 8 {
+            return if j.has(GRIT) { BringGrit } else { SeekTower };
+        }
         if !(s - 5..=s + 5).contains(&x) {
             return None;
         }
@@ -392,6 +440,8 @@ impl VesperWorld {
             -5 if !j.has(BENCH) && !j.has(EDGE) => NeedEdge,
             -5 if !j.has(BENCH) && j.fiber < 2 => NeedFiber,
             -5 if !j.has(BENCH) => Build,
+            -5 if j.has(MILL) && j.has(GRIT) && !j.has(LINE) && j.fiber < 2 => NeedTwine,
+            -5 if j.has(MILL) && j.has(GRIT) && !j.has(LINE) => WindLine,
             -5 if j.has(MILL) && j.fiber == 0 => Powered,
             -5 if j.has(MILL) && self.inventory[4] > crate::vesper_world::MAX_EDITS as i32 - 2 => {
                 LumenFull
@@ -505,6 +555,14 @@ impl VesperWorld {
                 self.vy = -0.30;
             }
             Restore => j.flags |= MILL,
+            GatherGrit => j.flags |= GRIT,
+            WindLine => {
+                j.flags |= LINE;
+                j.fiber -= 2;
+            }
+            HookWall => {
+                self.vy = -0.30;
+            }
             Spin => {
                 j.fiber -= 1;
                 self.inventory[crate::vesper_world::TILE_LUMEN as usize] += 2;
@@ -550,6 +608,19 @@ impl VesperWorld {
             } else {
                 1
             };
+        }
+        // Words 8, 9 and 12..15 carry the trail when no fight owns them.
+        if j.regent.is_none() {
+            let tx = self.chime_spire();
+            out[8] = tx;
+            let floor = self.surface(tx);
+            if (self.x - tx as f64).abs() < 96. && self.footing(tx, floor) {
+                out[9] = floor;
+            }
+            out[12] = tx - self.x.floor() as i32;
+            out[13] = self.hook_side();
+            out[14] = self.x.floor() as i32;
+            out[15] = self.y.floor() as i32;
         }
         for i in 0..7 {
             let x = s - 5 + i;

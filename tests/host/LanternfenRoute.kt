@@ -16,8 +16,9 @@ fun main(args:Array<String>) {
         check(view.encode().contentEquals(bytes))
         val sampled=File(dir,"$label.tiles").readBytes()
         check(sampled.size==4096)
+        val start=if(label=="spire") floor(view.x).toInt()-32 else -32
         for(i in sampled.indices)
-            check(view.tile(i%64-32,i/64-22).ordinal==sampled[i].toInt()) { "$label viewport mismatch at $i" }
+            check(view.tile(i%64+start,i/64-22).ordinal==sampled[i].toInt()) { "$label viewport mismatch at $i" }
         return view
     }
     var world=snapshot("surface")
@@ -57,7 +58,8 @@ fun main(args:Array<String>) {
         val gait=stride.observe(world,false)
         val rain=world.weatherAt(floor(world.x).toInt())==Weather.RAIN
         bg.clear(); fg.clear()
-        if(old) {
+        val biome=RegionClimate.at(floor(world.x).toInt())
+        if(old || biome!=Biome.LANTERNFEN) {
             bg.moon(w*.78f,h*.19f,u,day.toDouble())
             bg.stars(w,h,1f,1f-day*.76f)
             bg.skyline(w,h,world.x,day)
@@ -121,7 +123,7 @@ fun main(args:Array<String>) {
         }
         val b=ByteBuffer.allocate(64+3*cells.size+68*(bg.count+fg.count)).order(ByteOrder.LITTLE_ENDIAN)
         b.putInt(cols).putInt(rows).putFloat(ox).putFloat(oy).putFloat(u).putInt(w).putInt(h)
-        b.putInt(Biome.LANTERNFEN.topColor).putInt(Biome.LANTERNFEN.horizon).putFloat(day)
+        b.putInt(biome.topColor).putInt(biome.horizon).putFloat(day)
         for(i in cells.indices) {
             val x=i%cols; val y=i/cols
             val mat=PrismaAtlas.renderMaterial(cells,cols,rows,x,y,lit)
@@ -183,7 +185,7 @@ fun main(args:Array<String>) {
     world=snapshot("clear")
     check(world.weatherAt(spring)!=Weather.RAIN)
     capture("clear")
-    for(name in listOf("vault","warning","impact","opening","claim","mill","night")) {
+    for(name in listOf("vault","warning","impact","opening","claim","mill","night","hook","spire")) {
         world=snapshot(name)
         capture(name)
     }

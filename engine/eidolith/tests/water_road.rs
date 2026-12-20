@@ -6,7 +6,20 @@ fn capture(w: &VesperWorld, name: &str) {
     };
     let path = std::path::PathBuf::from(root).join(name);
     let mut tiles = [0u8; 4096];
-    assert_eq!(w.sample_viewport(-32, -22, 64, 64, &mut tiles), 4096);
+    assert_eq!(
+        w.sample_viewport(
+            if name == "spire" {
+                w.x.floor() as i32 - 32
+            } else {
+                -32
+            },
+            -22,
+            64,
+            64,
+            &mut tiles
+        ),
+        4096
+    );
     std::fs::write(path.with_extension("tiles"), tiles).unwrap();
     std::fs::write(path.with_extension("vspr"), w.encode_save()).unwrap();
     let packet: Vec<u8> = w
@@ -40,7 +53,7 @@ fn use_at(w: &mut VesperWorld, x: i32, action: eidolith::water_road::Verb, rune:
         w.clock_ticks,
         &a[2..4],
         &b[2..4],
-        b[9],
+        if b[10] > 0 { b[9] } else { 0 },
         b[10],
         b[5],
         b[1]
@@ -59,6 +72,18 @@ fn reopen(w: &VesperWorld) -> VesperWorld {
         &opened.road_frame()[..6]
     );
     opened
+}
+fn trek(w: &mut VesperWorld, to: i32) {
+    for i in 0..2400 {
+        let delta = to as f64 + 0.5 - w.x;
+        if delta.abs() < 0.07 && w.is_grounded() {
+            return;
+        }
+        // Deliberate jumps over ledges and the open flume, no direct pose changes.
+        let jump = delta.abs() > 2. && w.is_grounded() && i % 2 == 0;
+        w.step_tick((delta / 0.11).clamp(-1., 1.), jump);
+    }
+    panic!("trek to {to} stopped at {},{}", w.x, w.y)
 }
 fn crown() -> VesperWorld {
     let mut w = VesperWorld::begin(8, 1);
@@ -175,6 +200,29 @@ fn harvest_to_mill() {
     use_at(&mut restored, 0, Cut, 0);
     use_at(&mut restored, -1, Spin, 0);
     assert_eq!(reopen(&restored).inventory[TILE_LUMEN as usize], 2);
+    let mut w = reopen(&restored);
+    let tower = w.road_frame()[8];
+    assert!((101..=121).contains(&tower));
+    trek(&mut w, tower);
+    capture(&w, "spire");
+    use_at(&mut w, tower, GatherGrit, 0);
+    w = reopen(&w);
+    assert_eq!(w.road_verb(), BringGrit);
+    trek(&mut w, -1);
+    use_at(&mut w, -1, WindLine, 0);
+    w = reopen(&w);
+    assert_eq!(w.road_frame()[3], 3);
+    walk(&mut w, 4);
+    for _ in 0..28 {
+        w.step_tick(0., false);
+    }
+    capture(&w, "hook");
+    use_at(&mut w, 4, HookWall, 0);
+    for _ in 0..11 {
+        w.step_tick(0., false);
+    }
+    assert!(w.y < 9.28);
+    assert_eq!(w.edit_count(), 2);
 }
 #[test]
 fn retreat_and_defeat_return_the_crown() {
@@ -223,4 +271,23 @@ fn overdrill_before_lamp_can_be_repaired_with_held_earth() {
     }
     assert_eq!(w.inventory[2], 1);
     assert_eq!(reopen(&w).edit_count(), 2);
+}
+
+#[test]
+fn site_does_not_move_or_refill_when_edited() {
+    let mut w = VesperWorld::begin(8, 1);
+    let tx = w.road_frame()[8];
+    trek(&mut w, tx);
+    let y = w.surface(tx);
+    assert_eq!(w.road_verb(), GatherGrit);
+    assert_eq!(w.work_mine(1, 1, tx, y), MINE_MINED);
+    assert_eq!(w.road_frame()[9], 0);
+    assert_ne!(w.road_verb(), GatherGrit);
+    assert_eq!(w.place(1, 2, tx, y, TILE_MOSS), PLACE_READY);
+    use_at(&mut w, tx, GatherGrit, 0);
+    let mut w = reopen(&w);
+    trek(&mut w, 0);
+    trek(&mut w, tx);
+    assert_eq!(w.road_frame()[8], tx);
+    assert_ne!(w.road_verb(), GatherGrit);
 }
