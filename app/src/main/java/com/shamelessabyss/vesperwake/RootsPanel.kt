@@ -13,6 +13,7 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
     val tabCount get()=if(river.getOrNull(9) in 1..4)6 else 4
     val open get()=page!=0
     val dead get()=p[7]==0
+    private val retired get()=dead && page==3 && p[27] and 64!=0
     fun verb(side:Int)=if(side in 6..9) p[side-3] else 0
     fun enabled(side:Int)=when(side){
         in 10 until 10+tabCount -> !dead && side-10!=page
@@ -30,7 +31,7 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
         190->"Open gate";191->"Shut gate";192->"Fit Seal";193->if(p[18]>0)"Lift marl" else "Nodule"
         194->"Forge pick";195->"Set grate";196->"Lift grate";197->"Float lamp"
         198->"Dam outlet";199->"Clear dam";200->"Fix bed";201->"Drain roots";202->"Prime mill";203->"Fit inlet"
-        160->"Respawn";161->"Recover";162->"Coins";163->"Sell 100C";164->"Lamp 40C";165->"Soil 10C";166->"Sell all";167->"Log 150C"
+        160->"Respawn";161->"Recover";162->"Coins";163->"Sell 100C";164->"Lamp 40C";165->"Soil 10C";166->"Sell all";167->"Log 150C";168->"New scout"
         else->""
     }
     fun extraSide(f:Float,line:Int):Int=when{
@@ -50,6 +51,7 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
         page==5->kitTitle()
         page==4 -> works()+"   /   "+if(!has(1))dir(p[15]-p[17]) else if(p[14]>0)"Wheel "+p[14]+" rpm" else "Still"
 
+        retired->"Hero retired"
         dead->"Buried under sand"
         page==1 && p[9]==0->"A branch, cord and edge"
         page==1 && p[17]==0->if(p[26]!=0)"Trunk   /   "+dir(p[26]) else "Seek a wooded bank"
@@ -75,6 +77,7 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
     val status get()=when{
         page==5->kitStatus()
         page==4->waterStatus()
+        retired->if(p[27] and 16!=0)"No safe landing at home" else "New scout continues as the Surveyor"
         dead->"A cave-in took your pack. Your axe is safe."
         page==1 && p[9]==0->"Choose each material, then bind the axe"
         page==1 && p[17]==5->"Take the wood. The stump will grow back."

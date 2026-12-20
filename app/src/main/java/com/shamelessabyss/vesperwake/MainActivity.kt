@@ -778,6 +778,7 @@ class MainActivity : Activity(), MenuSaveOwner {
         WorldLane.worker.execute {
             val entries=WorldSlot.entries.map { slot ->
                 val x=slotDirectory.open(slot)
+                if(x.state==SlotState.VACANT && slotDirectory.files(slot).vacant) HeroWardrobe(this).releaseVacant(slot)
                 SlotSummary(slot,x.state,x.seed,x.notice,x.world?.usesContinentalGenerator==true)
             }
             handler.post {
@@ -1175,7 +1176,17 @@ class MainActivity : Activity(), MenuSaveOwner {
                 setSelection(1)
                 visibility=View.GONE
             }
+            val candidate=HeroWardrobe(this).chosen
+            val permanent=CheckBox(this).apply {
+                visibility=View.GONE
+                isChecked=false
+                isEnabled=candidate!=null
+                text=if(candidate==null) "Permanent Death • select a Hero on the title screen first"
+                    else "Permanent Death for "+candidate.name+" • one life, this world only"
+            }
             continental.setOnCheckedChangeListener { _, checked ->
+                permanent.visibility=if(checked)View.VISIBLE else View.GONE
+                if(!checked) permanent.isChecked=false
                 combat.visibility=if(checked)View.VISIBLE else View.GONE
                 sizes.visibility=if(checked) View.VISIBLE else View.GONE
             }
@@ -1202,6 +1213,7 @@ class MainActivity : Activity(), MenuSaveOwner {
                     addView(combat,LinearLayout.LayoutParams(0,-2,.61f))
                 }
                 addView(choices,LinearLayout.LayoutParams(-1,-2))
+                addView(permanent,LinearLayout.LayoutParams(-1,-2))
                 routes.values.forEach { addView(it,LinearLayout.LayoutParams(-1,-2)) }
                 addView(hint,LinearLayout.LayoutParams(-1,-2))
             }
@@ -1240,7 +1252,17 @@ class MainActivity : Activity(), MenuSaveOwner {
                 if(ownsModal(prompt)) {
                     val seed=edit.text.toString()
                     if(WorldSlots.parseSeed(seed)==null) edit.error="Enter a signed 64-bit whole number"
-                    else activate(entry.slot,seed,sizes.selectedItemPosition.takeIf { continental.isChecked },combat.selectedItemPosition)
+                    else if(continental.isChecked && permanent.isChecked && candidate!=null){
+                        val size=sizes.selectedItemPosition
+                        val difficulty=combat.selectedItemPosition
+                        replaceDialog(AlertDialog.Builder(this)
+                            .setTitle("Permanent Death for "+candidate.name+"?")
+                            .setMessage("This Hero will be bound to this world alone. Other worlds using this look will switch to the original Surveyor. At zero Life this Hero retires forever, even on Easy. The world, gear and recovery pack remain for the Surveyor. Other Heroes stay safe.")
+                            .setNegativeButton("Cancel"){origin,_->if(ownsModal(origin)) replaceDialog(prompt)}
+                            .setPositiveButton("Bind one life"){origin,_->
+                                if(ownsModal(origin)) activate(entry.slot,seed,size,difficulty,candidate)
+                            }.create())
+                    }else activate(entry.slot,seed,sizes.selectedItemPosition.takeIf { continental.isChecked },combat.selectedItemPosition)
                 }
             }
             return
@@ -1311,7 +1333,7 @@ class MainActivity : Activity(), MenuSaveOwner {
         }
     }
 
-    private fun activate(slot:WorldSlot,seed:String?,continentalSize:Int?=null,difficulty:Int=1) {
+    private fun activate(slot:WorldSlot,seed:String?,continentalSize:Int?=null,difficulty:Int=1,oath:HeroIdentity?=null) {
         val loading=AlertDialog.Builder(this).setTitle(slot.displayName).setMessage("Opening the local expedition…").create()
         replaceDialog(loading)
         WorldLane.worker.execute {
@@ -1321,13 +1343,17 @@ class MainActivity : Activity(), MenuSaveOwner {
                     val parsed=WorldSlots.parseSeed(raw)
                     val bytes=if(parsed!=null && slot!=WorldSlot.LEGACY && slotDirectory.files(slot).vacant) {
                         val id=java.util.UUID.randomUUID()
-                        eidolithRuntime.createContinentalSave(parsed,id.mostSignificantBits,id.leastSignificantBits,continentalSize,difficulty)
+                        if(oath==null) eidolithRuntime.createContinentalSave(parsed,id.mostSignificantBits,id.leastSignificantBits,continentalSize,difficulty)
+                        else eidolithRuntime.createOathSave(parsed,id,continentalSize,difficulty,oath.id)?.takeIf {
+                            HeroWardrobe(this).reserve(slot,oath,id)
+                        }
                     } else null
                     if(bytes!=null) slotDirectory.createContinentalWithReceipt(slot,bytes)
                     else WorldCreation(WorldCreationStatus.NOT_CREATED,slotDirectory.open(slot))
                 }
             }
             if(creation!=null) HeroWardrobe(this).assign(creation)
+            if(oath!=null && slotDirectory.files(slot).vacant) HeroWardrobe(this).releaseVacant(slot)
             val result=creation?.opening ?: slotDirectory.open(slot)
             val ready=if(creation!=null) creation.status==WorldCreationStatus.CREATED
                 else result.state==SlotState.READY || result.state==SlotState.READ_ONLY ||
@@ -1504,6 +1530,12 @@ class MainActivity : Activity(), MenuSaveOwner {
                             vulkanRecoveryNotice.visibility = View.VISIBLE
                         }
                     }
+                }
+            },
+            onRetired = {
+                if(!isDestroyed && !isFinishing && hero!=null){
+                    hero=null
+                    uploadPrismaSurveyorAtlasToVulkan()
                 }
             },
             onWorldLoadFailed = { failed ->
@@ -2013,6 +2045,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val nativeWorldRuntime:EidolithNativeRuntime? = null,
     private val onVulkanProofChanged:(Boolean)->Unit = {},
     private val onWorldLoadFailed:(SessionLoadOutcome.Failed)->Unit = {},
+    private val onRetired:()->Unit = {},
     private val onNativeTileEdit:(Long,Long,Int,Float,Float)->Unit = { _,_,_,_,_ -> },
     private val onNativeSound:(Int,Int,Float,Float,Float)->Unit = { _,_,_,_,_ -> },
     private val isNativeAudioActive:()->Boolean = { false },
@@ -2519,10 +2552,15 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val wild=if(roadBuffer[27]==0x54524c31 && rt.waterRoad(sid,0,0,0x574c4431,wildBuffer)==0 && wildBuffer[0]==0x574c4431) wildBuffer else null
         if(wild==null && previous!=null && previous.matches(sid,roadBuffer) && previous.wild.contentEquals(wild)) return previous
         val panel=if(wild!=null)rootsSnapshot(rt,sid) else null
-        if(panel!=null && panel.dead && previous?.roots?.dead==false){
+        if(panel!=null && panel.dead && previous?.roots?.dead!=true){
             roadTap.set(null)
-            save()
-            post{ announceForAccessibility("Buried under sand. Respawn at home.") }
+            val retired=panel.p[27] and 64!=0
+            val saved=if(previous==null && (!retired || oath?.retired==true))true else save()
+            post{ announceForAccessibility(when {
+                retired && !saved -> "Save failed. Stay here and retry before succession."
+                retired -> "Hero retired. New scout continues with the original Surveyor."
+                else -> "Buried under sand. Respawn at home."
+            }) }
         }
         val next=WaterRoad(roadBuffer.copyOf(),sid,wild?.copyOf(),panel)
         if(next.duel && next.wild?.get(14)==1 && previous?.wild?.get(14)!=1) {
@@ -2831,6 +2869,20 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         loadFailed=false
         world=null
     }
+    // Only the native owner determines whether death occurred. The roster
+    // mirrors a verified slot commit and can be repaired from it on open.
+    private var oath:HeroOath?=null
+    private fun readOath(rt:EidolithNativeRuntime,sid:Long):HeroOath? {
+        val frame=IntArray(28)
+        check(rt.waterRoad(sid,HeroOath.PAGE,0,RootsPanel.QUERY,frame)==0)
+        return HeroOath.read(frame)
+    }
+    private fun publishOath(record:HeroOath):Boolean {
+        if(!HeroWardrobe(context).record(slot,record)) return false
+        oath=record
+        if(record.retired) post { onRetired() }
+        return true
+    }
     private fun loadWithProvenance():SessionLoadOutcome {
         val files=slotDirectory.files(slot)
         committedBytes=files.primary.bytes
@@ -2848,13 +2900,25 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     rt.worldReadSnapshot(outPose3, outInv6, outMeta4)
             }
         }
-        return sessionLoader.loadSlot(
+        val outcome=sessionLoader.loadSlot(
             slot = slot,
             files = files,
             provenance = provenance,
             newSeed = if (provenance == WorldLoadProvenance.NEW) SEED else null,
             backend = backend,
         )
+        oath=null
+        if(outcome is SessionLoadOutcome.Ready && nrt!=null && nrt.worldIsContinental()){
+            val verified=runCatching {
+                val record=readOath(nrt,outcome.sessionId)
+                if(record==null) HeroWardrobe(context).ordinary(slot)
+                else outcome.mayAutosave && publishOath(record)
+            }.getOrDefault(false)
+            if(!verified) return SessionLoadOutcome.Failed(slot,provenance,outcome.loadToken,
+                "unsafe_hero_binding",true,false,
+                "This save is read-only, belongs to a retired Hero, or could not verify its oath. Use the latest writable world. No save was changed.")
+        }
+        return outcome
     }
     /** Manual, checkpoint and lifecycle saves all run on the ordered world lane. */
     fun saveNow(onResult: (Boolean, String) -> Unit) {
@@ -2879,6 +2943,15 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 false
             }else{
                 committedBytes=bytes
+                val prior=oath
+                if(prior!=null && !prior.retired) {
+                    val record=nativeWorldRuntime?.let {readOath(it,nativeWorldSessionId)}
+                    if(record==null || record.hero!=prior.hero || record.world!=prior.world ||
+                        record.retired && !publishOath(record)){
+                        saveNotice="The world was saved. Retry to verify the Hero record."
+                        return false
+                    }
+                }
                 saveNotice=null
                 true
             }
@@ -3024,6 +3097,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 }
                 val verb=if(tap.rune>=6)action.roots!!.verb(tap.rune) else if(tap.rune>=3) action.slot(tap.rune) else action.verb
                 val rev=if(tap.rune>=6)action.roots!!.p[1] else if(tap.rune>=3) action.wild!![10] else action.revision
+                if(verb==168 && (action.session!=nativeWorldSessionId ||
+                    tap.target.generation!=controlsGeneration || oath?.retired!=true && (!save() || oath?.retired!=true))) {
+                    post { Toast.makeText(context,"Save failed. Retry before continuing.",Toast.LENGTH_LONG).show() }
+                    return@let
+                }
                 if(tap.target.generation==controlsGeneration && action.session==nativeWorldSessionId &&
                     !encounter.isExhausted && atPlayerCamera() && rustBellSite==null && allowSave &&
                     nativeWorldRuntime?.waterRoad(action.session,rev,verb,tap.rune,roadBuffer)==1) {

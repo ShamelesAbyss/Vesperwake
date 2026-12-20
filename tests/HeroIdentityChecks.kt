@@ -21,6 +21,19 @@ fun main() {
     fun world(version:Int,id:Long)=prefix(ByteBuffer.allocate(33).putInt(0x56504331)
         .putShort(version.toShort()).putShort(2).putLong(0).putLong(id).putLong(40101).put(0).array())
     check(world(1,1)!=null && world(1,1)==world(4,1))
+    check(world(1,1)==world(5,1))
+    check(HeroIdentity.decode(key,"1|00210110Juniper")==h)
+    val p=IntArray(28)
+    p[0]=0x4f415431
+    check(HeroOath.read(p)==null)
+    p[1]=1
+    check(runCatching{HeroOath.read(p)}.isFailure)
+    p[2]=-1;p[3]=-1;p[4]=0;p[5]=5;p[7]=15;p[9]=4
+    val oath=HeroOath.read(p)!!
+    check(oath.hero==java.util.UUID(-1,5) && oath.world==java.util.UUID(15,4) && !oath.retired)
+    for (state in 2..3) {p[1]=state;check(HeroOath.read(p)!!.retired)}
+    p[1]=4
+    check(runCatching{HeroOath.read(p)}.isFailure)
     check(world(3,1)!=world(3,2) && world(4,0)==null && world(8,1)==null)
     fun classic(version:Int)=prefix(ByteBuffer.allocate(16).putInt(0x56535052)
         .putInt(version).putLong(-8).array())

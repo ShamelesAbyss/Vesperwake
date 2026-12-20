@@ -65,7 +65,9 @@ fn layer(w: &VesperWorld, x: i32, y: i32) -> i32 {
     (packet[7 * offset.rem_euclid(4) as usize + j / 4] >> ((j % 4) * 8)) & 255
 }
 fn approach(seed: i64) -> VesperWorld {
-    let mut w = world(seed);
+    prepare_passage(world(seed), seed)
+}
+fn prepare_passage(mut w: VesperWorld, seed: i64) -> VesperWorld {
     let p = w.roots_frame(2);
     let (a, b) = (p[15], p[16]);
     assert_ne!(b, 0, "seed {seed} no starter plug found");
@@ -179,6 +181,50 @@ fn deep_shallow_lens_safe_and_fatal() {
         passage(seed);
         recovery(seed);
     }
+}
+
+#[test]
+fn permanent_hero_real_cave_in_and_surveyor_succession() {
+    let key = WorldKey {
+        id: [54; 16],
+        size: Size::Tiny,
+        seed: 40101,
+    };
+    let mut w = VesperWorld::begin_oath(key, [81; 16], 1).unwrap();
+    wait(&mut w, 16);
+    let mut w = prepare_passage(w, key.seed);
+    let a = w.roots_frame(2)[15];
+    assert_eq!(w.roots_frame(31)[1], 1);
+    act(&mut w, 146);
+    let timber = w.roots.timber;
+    walk(&mut w, a);
+    wait(&mut w, 110);
+    assert_eq!(w.roots_frame(2)[14], 1);
+    w = reopen(&w);
+    wait(&mut w, 280);
+    assert_eq!(w.roots.hearth.hp, 0);
+    let dead = w.encode_save();
+    w = reopen(&w);
+    let state = w.roots_frame(31);
+    assert_eq!(&state[..2], &[0x4f415431, 2]);
+    assert_eq!(state[2], 0x51515151);
+    assert_eq!(state[6], 0x36363636);
+    let f = w.roots_frame(3);
+    assert_eq!(&f[3..7], &[168, 0, 0, 0]);
+    assert!(!w.roots_use(w.world_session_id, f[1] as u32, 160));
+    assert!(!w.roots_use(w.world_session_id - 1, f[1] as u32, 168));
+    assert_eq!(w.encode_save(), dead);
+    act(&mut w, 168);
+    assert!(!w.roots_use(w.world_session_id, f[1] as u32, 168));
+    w = reopen(&w);
+    assert_eq!(w.roots_frame(31)[1], 3);
+    assert_eq!(w.roots.timber, 0);
+    assert_eq!(w.roots_frame(3)[23], timber);
+    wait(&mut w, 140);
+    w.hearth_damage(100);
+    assert_eq!(w.roots_frame(31)[1], 3);
+    act(&mut w, 160);
+    assert_eq!(reopen(&w).roots_frame(31)[1], 3);
 }
 
 #[test]

@@ -82,7 +82,7 @@ internal class HeroRoster(private val owner:Activity) {
             setTextColor(FieldworkSkin.amber)
             setTypeface(typeface,Typeface.BOLD)
         })
-        root.addView(text("Choose a look for new numbered worlds. Existing worlds keep their Hero. Gear and coins stay with each world."))
+        root.addView(text("Select a Hero for new worlds. Permanent Death is optional at Deep Country creation. A sworn Hero belongs to one world. Gear and coins stay with each world."))
         root.addView(pair(button("Create Hero",true){edit(null)},button("Use original"){
             book.choose(null)
             close()
@@ -97,6 +97,8 @@ internal class HeroRoster(private val owner:Activity) {
             override fun getItemId(position:Int)=getItem(position).id.mostSignificantBits
             override fun getView(position:Int,convertView:View?,parent:ViewGroup):View {
                 val hero=getItem(position)
+                val retired=book.retired(hero.id)
+                val bound=book.bound(hero.id)
                 val row=convertView as? LinearLayout ?: LinearLayout(owner).apply {
                     gravity=Gravity.CENTER_VERTICAL
                     addView(HeroPreview(owner,base,true),LinearLayout.LayoutParams(dp(54),dp(70)))
@@ -108,10 +110,13 @@ internal class HeroRoster(private val owner:Activity) {
                     val id=hero.id.toString()
                     text=buildString {
                         append(hero.name)
-                        if(id==chosen) append("\nSelected")
+                        if(retired) append("\nRetired · remembered")
+                        else if(bound) append("\nPermanent Death · bound")
+                        else if(id==chosen) append("\nSelected")
                         if(id==last) append("\nLast played")
                     }
-                    contentDescription="Choose "+hero.name+" for new worlds"
+                    isEnabled=!retired && !bound
+                    contentDescription=if(isEnabled)"Choose "+hero.name+" for new worlds" else text
                     setOnClickListener {
                         book.choose(hero)
                         Toast.makeText(owner,hero.name+" selected for new worlds",Toast.LENGTH_SHORT).show()
@@ -119,6 +124,7 @@ internal class HeroRoster(private val owner:Activity) {
                     }
                 }
                 (row.getChildAt(2) as Button).apply {
+                    isEnabled=!retired && !bound
                     contentDescription="Edit "+hero.name
                     setOnClickListener { edit(hero) }
                 }

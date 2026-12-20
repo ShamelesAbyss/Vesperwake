@@ -77,6 +77,7 @@ impl VesperWorld {
             return p;
         }
         match page {
+            31 => return self.oath_frame(),
             1 => self.grove_frame(&mut p),
             2 => self.drift_frame(&mut p),
             3 => self.hearth_frame(&mut p),
@@ -119,7 +120,7 @@ impl VesperWorld {
             || self.wild.hunt.is_some()
             || self.qa_force_reject_edits
             || self.bell.view.site.is_some()
-            || self.roots.hearth.hp <= 0 && v != 160
+            || self.roots.hearth.hp <= 0 && !matches!(v,160|168)
         {
             return false;
         }

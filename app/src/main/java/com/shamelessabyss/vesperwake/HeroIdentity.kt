@@ -4,7 +4,8 @@ package com.shamelessabyss.vesperwake
 import java.io.DataInputStream
 import java.util.UUID
 
-/** Local cosmetics only. Hero UUIDs never own loot, commands, stats or save bytes. */
+/** Cosmetic profile. A new Deep Country oath may bind only its stable UUID.
+ * Equipment, pack contents and progression always stay with the world. */
 internal data class HeroIdentity(val id: UUID, val name: String, val look: List<Int>) {
     companion object {
         val labels = listOf("Build", "Face", "Skin", "Hair", "Hair dye", "Outerwear", "Cloth", "Lantern")
@@ -56,6 +57,23 @@ internal data class HeroIdentity(val id: UUID, val name: String, val look: List<
         }
     }
     fun encode():String = "1|"+look.joinToString("")+name
+}
+
+/** A validated read on the active native session, never a UI death decision. */
+internal data class HeroOath(val hero:UUID,val world:UUID,val state:Int) {
+    val retired get()=state>=2
+    companion object {
+        const val PAGE=31
+        fun read(p:IntArray):HeroOath? {
+            require(p.size==28 && p[0]==0x4f415431 && p[1] in 0..3)
+            if(p[1]==0) return null
+            fun word(i:Int)=(p[i].toLong() shl 32) or (p[i+1].toLong() and 0xffffffffL)
+            val hero=UUID(word(2),word(4))
+            val world=UUID(word(6),word(8))
+            require(hero!=UUID(0,0) && world!=UUID(0,0) && world!=hero)
+            return HeroOath(hero,world,p[1])
+        }
+    }
 }
 
 /**

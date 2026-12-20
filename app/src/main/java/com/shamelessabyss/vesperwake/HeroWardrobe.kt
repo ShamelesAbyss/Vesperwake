@@ -19,12 +19,12 @@ import com.shamelessabyss.vesperwake.core.WorldCreationStatus
 import com.shamelessabyss.vesperwake.core.WorldSlot
 import java.io.DataInputStream
 import java.io.File
+import java.util.UUID
 
-/** Decorative identity follows only newly created expeditions. No rewrite on
- * import, restore, failed creation or load. Fallback is the shipped Surveyor. */
-internal class HeroWardrobe(context:Context) {
-    private val app=context.applicationContext
-    private val store=app.getSharedPreferences("vesper_hero_style_v1",Context.MODE_PRIVATE)
+/** Slot cosmetics and the device-local mirror of Rust's retirement ledger. */
+internal class HeroWardrobe(private val files:File,private val store:android.content.SharedPreferences) {
+    constructor(context:Context):this(context.applicationContext.filesDir,
+        context.applicationContext.getSharedPreferences("vesper_hero_style_v1",Context.MODE_PRIVATE))
     private fun read(id:String?):HeroIdentity? {
         if(id==null) return null
         val value=store.getString("hero.$id",null) ?: return null
@@ -33,19 +33,57 @@ internal class HeroWardrobe(context:Context) {
     fun list():List<HeroIdentity> = store.all.mapNotNull { (k,v) ->
         if(k.startsWith("hero.") && v is String) HeroIdentity.decode(k.drop(5),v) else null
     }.sortedBy { it.name.lowercase() }
-    val chosen get()=runCatching { read(store.getString("chosen",null)) }.getOrNull()
+    // Claim the UUID before publishing the new slot. Another world can never
+    // reselect even a living oath Hero while a death checkpoint is pending.
+    fun bound(id:UUID)=store.contains("oath."+id)
+    fun retired(id:UUID)=store.contains("retired."+id)
+    val chosen get()=runCatching {
+        read(store.getString("chosen",null))?.takeUnless { bound(it.id) || retired(it.id) }
+    }.getOrNull()
     val last get()=runCatching { store.getString("last",null) }.getOrNull()
     fun choose(hero:HeroIdentity?) {
         val edit=store.edit()
         if(hero!=null) {
+            if(bound(hero.id) || retired(hero.id)) return
             require(HeroIdentity.decode(hero.id.toString(),hero.encode())==hero)
             edit.putString("hero."+hero.id,hero.encode())
         }
         edit.putString("chosen",hero?.id?.toString()).apply()
     }
     private fun header(slot:WorldSlot):String? = runCatching {
-        DataInputStream(File(app.filesDir,slot.basename).inputStream()).use { HeroIdentity.binding(it) }
+        DataInputStream(File(files,slot.basename).inputStream()).use { HeroIdentity.binding(it) }
     }.getOrNull()
+
+    // Only WorldLane changes oath records. On a crash after the reservation
+    // but before publication, the claim can be released on a confirmed empty
+    // slot. A conflicting world or failed verification never unlocks an ID.
+    fun reserve(slot:WorldSlot,hero:HeroIdentity,world:UUID):Boolean {
+        if(chosen!=hero || world==hero.id || slot==WorldSlot.LEGACY) return false
+        return store.edit().putString("oath."+hero.id,world.toString())
+            .putString("oathHero."+world,hero.id.toString())
+            .putString("pending."+slot.name,world.toString()).commit()
+    }
+    fun releaseVacant(slot:WorldSlot){
+        val world=store.getString("pending."+slot.name,null) ?: return
+        val id=store.getString("oathHero."+world,null) ?: return
+        if(store.getString("oath."+id,null)!=world || store.contains("retired."+id)) return
+        store.edit().remove("pending."+slot.name).remove("oath."+id).remove("oathHero."+world).commit()
+    }
+    fun ordinary(slot:WorldSlot):Boolean {
+        val world=header(slot)?.split('/')?.getOrNull(2) ?: return true
+        return !store.contains("oathHero."+world)
+    }
+    fun record(slot:WorldSlot,oath:HeroOath):Boolean {
+        val world=oath.world.toString()
+        val id=oath.hero.toString()
+        if(header(slot)?.startsWith("continental/2/$world/")!=true) return false
+        if(store.getString("oath."+id,world)!=world || store.getString("oathHero."+world,id)!=id ||
+            (!oath.retired && retired(oath.hero))) return false
+        val edit=store.edit().putString("oath."+id,world).putString("oathHero."+world,id)
+        if(store.getString("pending."+slot.name,null)==world) edit.remove("pending."+slot.name)
+        if(oath.retired) edit.putString("retired."+id,world)
+        return edit.commit()
+    }
 
     // Run on WorldLane after the slot publisher has verified the exact bytes.
     // This never enables a world to load or changes the publisher's receipt.
@@ -53,24 +91,31 @@ internal class HeroWardrobe(context:Context) {
         if(made==null || made.status!=WorldCreationStatus.CREATED) return
         val slot=made.opening.slot
         val identity=header(slot)
-        val hero=chosen
+        val world=identity?.split('/')?.getOrNull(2)
+        val hero=world?.let { read(store.getString("oathHero."+it,null)) } ?: chosen
         val edit=store.edit()
         if(identity==null || hero==null) {
             edit.remove("world."+slot.name)
         } else {
             edit.putString("world."+slot.name,identity+"|"+hero.id)
         }
-        edit.apply()
+        if(world!=null && store.getString("pending."+slot.name,null)==world){
+            edit.remove("pending."+slot.name).commit()
+        } else edit.apply()
     }
     // Bounded to the 16 or 33 immutable prefix bytes on customized slots.
     // Missing or mismatched metadata leaves the original appearance intact.
     fun assigned(slot:WorldSlot):HeroIdentity? = runCatching {
-        val value=store.getString("world."+slot.name,null) ?: return null
-        if(value.substringBefore('|')!=header(slot)) return null
-        read(value.substringAfter('|'))
+        val identity=header(slot) ?: return null
+        val world=identity.split('/').getOrNull(2)
+        val oathId=world?.let {store.getString("oathHero."+it,null)}
+        val value=store.getString("world."+slot.name,null)
+        val id=oathId ?: value?.takeIf { it.substringBefore('|')==identity }?.substringAfter('|')
+        read(id)?.takeUnless {retired(it.id) || bound(it.id) && (oathId!=id || store.getString("oath."+id,null)!=world)}
     }.getOrNull()
 
     fun played(hero:HeroIdentity) {
+        if(retired(hero.id)) return
         store.edit().putString("last",hero.id.toString()).apply()
     }
 }

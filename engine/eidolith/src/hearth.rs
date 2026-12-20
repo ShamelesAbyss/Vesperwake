@@ -9,6 +9,7 @@ const MAX_PACKS: usize = 1024;
 const MAX_COINS: i64 = (i32::MAX as i64 + 1) * 1_000_000 - 1;
 const STOCK: i32 = 32;
 const RETURN: i32 = 160;
+const SUCCESSOR: i32 = 168;
 const ALL: i32 = 161;
 const MONEY: i32 = 162;
 const SELL: i32 = 163;
@@ -38,6 +39,9 @@ pub struct Hearth {
     pub coins: i64,
     // One active Surveyor per save. An enclosing VPC1 key scopes all deaths.
     owner: [u8; 16],
+    // Never cleared on succession. A nonzero death serial permanently
+    // retires this UUID. All subsequent deaths belong to the Surveyor.
+    oath: Option<[u8; 16]>,
     home: Option<Point>,
     serial: u64,
     grace: u8,
@@ -52,6 +56,7 @@ impl Default for Hearth {
             hp: 100,
             coins: 0,
             owner: [0; 16],
+            oath: None,
             home: None,
             serial: 0,
             grace: 0,
@@ -77,7 +82,11 @@ impl Hearth {
             return Vec::new();
         }
         let mut b = Vec::with_capacity(64 + self.packs.len() * 44);
-        b.extend(b"HRT1");
+        b.extend(if self.oath.is_some() {
+            b"HRT2"
+        } else {
+            b"HRT1"
+        });
         b.extend(self.owner);
         let (x, y) = self.home.unwrap_or((i32::MIN, i32::MIN));
         for n in [x, y, self.hp, self.lamps, self.earth] {
@@ -97,6 +106,10 @@ impl Hearth {
                 b.extend(t.to_be_bytes());
             }
         }
+        if let Some(hero) = self.oath {
+            b.extend(b"OAT1");
+            b.extend(hero);
+        }
         b
     }
 
@@ -106,9 +119,21 @@ impl Hearth {
             return Ok(Self::default());
         }
         // Fixed-width records. Check every length before allocation or indexing.
-        if b.len() < 59 || b.len() > 59 + 44 * MAX_PACKS || &b[..4] != b"HRT1" {
+        if b.len() < 59 || b.len() > 79 + 44 * MAX_PACKS {
             return Err(BAD);
         }
+        let oath = match &b[..4] {
+            b"HRT1" => None,
+            b"HRT2" if b.len() >= 79 => {
+                let (body, tail) = b.split_at(b.len() - 20);
+                if &tail[..4] != b"OAT1" {
+                    return Err(BAD);
+                }
+                b = body;
+                Some(<[u8; 16]>::try_from(&tail[4..]).unwrap())
+            }
+            _ => return Err(BAD),
+        };
         b = &b[4..];
         fn take<const N: usize>(b: &mut &[u8]) -> [u8; N] {
             let (head, tail) = b.split_at(N);
@@ -131,7 +156,15 @@ impl Hearth {
         let serial = u64::from_be_bytes(take(&mut b));
         let grace = take::<1>(&mut b)[0];
         let n = u16::from_be_bytes(take(&mut b)) as usize;
-        if b.len() != 44 * n
+        if n > MAX_PACKS
+            || b.len() != 44 * n
+            || oath.is_some_and(|id| {
+                id == [0; 16]
+                    || id == owner
+                    || owner == [0; 16]
+                    || home.is_none()
+                    || serial == 0 && grace != 0
+            })
             || !(0..=100).contains(&hp)
             || !(0..=MAX_COINS).contains(&coins)
             || !(0..=STOCK).contains(&lamps)
@@ -170,6 +203,7 @@ impl Hearth {
             hp,
             coins,
             owner,
+            oath,
             home,
             serial,
             grace,
@@ -181,6 +215,56 @@ impl Hearth {
 }
 
 impl VesperWorld {
+    /// The only opt-in path starts a fresh Deep Country slot. Difficulty
+    /// and the Sundering cannot turn an existing Hero into a mortal.
+    pub fn begin_oath(key: crate::worldforge::WorldKey, hero: [u8; 16], sid: u64) -> Option<Self> {
+        if hero == [0; 16] || hero == key.id || sid == 0 {
+            return None;
+        }
+        let mut w = Self::begin_deep_country(key, sid)?;
+        w.hearth_anchor();
+        w.roots.hearth.oath = Some(hero);
+        w.roots.active = true;
+        Some(w)
+    }
+    pub(crate) fn oath_frame(&self) -> [i32; 28] {
+        let mut p = [0; 28];
+        let h = &self.roots.hearth;
+        p[0] = 0x4f415431;
+        if let Some(hero) = h.oath {
+            p[1] = if h.serial == 0 {
+                1
+            } else if self.awaiting_surveyor() {
+                2
+            } else {
+                3
+            };
+            for (i, word) in hero
+                .chunks_exact(4)
+                .chain(h.owner.chunks_exact(4))
+                .enumerate()
+            {
+                p[2 + i] = i32::from_be_bytes(word.try_into().unwrap());
+            }
+        }
+        p
+    }
+    fn awaiting_surveyor(&self) -> bool {
+        use crate::cataclysm::{Death, Difficulty, HeroRule, History};
+        let h = &self.roots.hearth;
+        if h.hp != 0 || h.serial != 1 || h.oath.is_none() {
+            return false;
+        }
+        let level = self
+            .wild
+            .history
+            .as_ref()
+            .map_or(Difficulty::Medium, History::difficulty);
+        level
+            .tuning()
+            .death(HeroRule::PermanentDeath, h.coins as u64)
+            == Death::RetireHero
+    }
     fn hearth_owner(&self) -> [u8; 16] {
         self.continental_key().map_or([0; 16], |k| k.id)
     }
@@ -193,7 +277,8 @@ impl VesperWorld {
         } else if let Some(key) = self.continental_key() {
             // An unextended save may have moved since first spawn. Use the
             // original generator search on a fresh, unedited view.
-            Self::begin_continental_versioned(key,self.terrain_version(),1).map_or(0, |w| w.x.floor() as i32)
+            Self::begin_continental_versioned(key, self.terrain_version(), 1)
+                .map_or(0, |w| w.x.floor() as i32)
         } else {
             0
         };
@@ -202,6 +287,11 @@ impl VesperWorld {
     }
     pub fn hearth_valid(&self) -> bool {
         let h = &self.roots.hearth;
+        if h.oath.is_some()
+            && (self.terrain_version() != 2 || !self.roots.active || h.home.is_none())
+        {
+            return false;
+        }
         if let Some((x, y)) = h.home {
             if h.owner != self.hearth_owner() || self.surface(x) != y {
                 return false;
@@ -434,8 +524,12 @@ impl VesperWorld {
             }
         }
         if h.hp == 0 {
+            let retired = self.awaiting_surveyor();
+            if retired {
+                p[27] |= 64;
+            }
             if self.hearth_return().is_some() {
-                offer(RETURN)
+                offer(if retired { SUCCESSOR } else { RETURN })
             } else {
                 p[27] |= 16
             }
@@ -469,7 +563,7 @@ impl VesperWorld {
         }
         self.hearth_anchor();
         match v {
-            RETURN => {
+            RETURN | SUCCESSOR => {
                 let Some((x, y)) = self.hearth_return() else {
                     return false;
                 };
@@ -556,6 +650,45 @@ mod tests {
         let next = VesperWorld::decode_save(&bytes, w.world_session_id + 1).unwrap();
         assert_eq!(next.encode_save(), bytes);
         next
+    }
+    #[test]
+    fn oath_trailer_needs_a_bound_deep_country_owner_and_complete_fields() {
+        use crate::{genesis::Size, worldforge::WorldKey};
+        let key = WorldKey {
+            seed: 40101,
+            size: Size::Tiny,
+            id: [7; 16],
+        };
+        assert!(VesperWorld::begin_oath(key, key.id, 1).is_none());
+        assert!(VesperWorld::begin_oath(key, [0; 16], 1).is_none());
+        let w = VesperWorld::begin_oath(key, [8; 16], 1).unwrap();
+        let good = w.roots.hearth.encode();
+        assert_eq!(good.len(), 79);
+        for n in 1..good.len() {
+            assert!(Hearth::decode(&good[..n]).is_err());
+        }
+        for index in [3, 59, 62] {
+            let mut b = good.clone();
+            b[index] ^= 3;
+            assert!(Hearth::decode(&b).is_err());
+        }
+        for value in [0, 7] {
+            let mut b = good.clone();
+            b[63..].fill(value);
+            assert!(Hearth::decode(&b).is_err());
+        }
+        let mut b = good.clone();
+        b[4..20].fill(0);
+        assert!(Hearth::decode(&b).is_err());
+        let mut legacy = VesperWorld::begin_continental_versioned(key, 1, 1).unwrap();
+        legacy.roots.active = true;
+        let ordinary = legacy.roots.hearth.encode();
+        assert_eq!(&ordinary[..4], b"HRT1");
+        let mut trailing = ordinary.clone();
+        trailing.extend(&good[59..]);
+        assert!(Hearth::decode(&trailing).is_err());
+        legacy.roots.hearth.oath = Some([8; 16]);
+        assert!(VesperWorld::decode_save(&legacy.encode_save(), 2).is_err());
     }
     #[test]
     fn denomination_boundaries_and_randomized_totals() {
