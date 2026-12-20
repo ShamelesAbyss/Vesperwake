@@ -10,7 +10,7 @@ use crate::worldforge::{
     terrain::{Province, TerrainProfile},
     WorldKey,
 };
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 
 pub const TILE_AIR: u8 = 0;
@@ -57,13 +57,9 @@ pub const SWITCHBACK_STONE_COST: i32 = 3;
 pub const CAMP_MOSS_COST: i32 = 2;
 pub const CAMP_STONE_COST: i32 = 1;
 pub const WEATHER_TICKS: i64 = 1_800;
-<<<<<<< HEAD
-pub const MAX_SAVE_LENGTH: usize = 90 + 9 * MAX_EDITS;
+pub const MAX_SAVE_LENGTH: usize = 104 + 9 * MAX_EDITS;
 mod continental_save;
 pub use continental_save::MAX_NATIVE_SAVE_LENGTH;
-=======
-pub const MAX_SAVE_LENGTH: usize = 104 + 9 * MAX_EDITS;
->>>>>>> origin/feat/living-planet-m2
 pub const BELL_LANE_REACH: i32 = 7;
 const BELL_BREAK: i64 = 48;
 
@@ -234,6 +230,10 @@ pub struct VesperWorld {
     pub flint: i32,
     pub copper: i32,
     pub iron: i32,
+    /// Tracks natural ore coordinates mined during the active session so replacing a
+    /// mined seam with ordinary stone cannot infinitely duplicate minerals in-session.
+    /// Note: persisting re-filled seam provenance across reload requires VSPR v6.
+    depleted_veins: BTreeSet<(i32, i32)>,
 }
 
 impl VesperWorld {
@@ -267,6 +267,7 @@ impl VesperWorld {
             flint: 0,
             copper: 0,
             iron: 0,
+            depleted_veins: BTreeSet::new(),
         };
         w.y = f64::from(w.surface(0)) - 1.0;
         w
@@ -425,16 +426,66 @@ impl VesperWorld {
         self.edits.get(&(x, y)).copied() == Some(TILE_LUMEN) && self.natural(x, y) != TILE_LUMEN
     }
 
-    /// Deterministic mineral overlay for unedited natural `TILE_STONE` cells.
-    /// Player-placed stone never turns into ore. Uses independent hash salts so
-    /// adding minerals never alters surface heights or legacy caves.
+    /// Canonical mineral resolution for a cell:
+    /// - Edited cells NEVER generate natural ore (player-placed stone stays stone;
+    ///   reinstalled lamps preserve provenance).
+    /// - Continental worlds inspect real `Matter::Stone` + `Habitat` with bounded
+    ///   local vein clustering (no unrelated second lottery over Air/Water/Soil/Lava).
+    /// - Classic worlds keep their exact M2 mineral distribution untouched.
     #[inline]
     pub fn mineral_at(&self, x: i32, y: i32) -> crate::materials::CanonicalMaterial {
         use crate::materials::CanonicalMaterial;
-        if self.edits.contains_key(&(x, y)) {
-            let raw = self.edits[&(x, y)];
+        if let Some(&raw) = self.edits.get(&(x, y)) {
             let placed = raw == TILE_LUMEN && self.natural(x, y) != TILE_LUMEN;
             return crate::materials::from_legacy_tile(raw, placed).unwrap_or(CanonicalMaterial::Stone);
+        }
+        if self.depleted_veins.contains(&(x, y)) {
+            return if self.natural(x, y) == TILE_AIR {
+                CanonicalMaterial::Air
+            } else {
+                CanonicalMaterial::Stone
+            };
+        }
+        if let Some(terrain) = self.continental {
+            let Some(cell) = terrain.cell(x, y) else {
+                return CanonicalMaterial::Bedrock;
+            };
+            let raw = self.natural(x, y);
+            if raw != TILE_STONE || cell.matter != Matter::Stone {
+                return crate::materials::from_legacy_tile(raw, false).unwrap_or(CanonicalMaterial::Bedrock);
+            }
+            let surf = terrain.surface(x).unwrap_or(8);
+            let depth = y - surf;
+            let vx = x.div_euclid(4);
+            let vy = y.div_euclid(3);
+            let flint_mod = 9;
+            let copper_mod = match cell.habitat {
+                Habitat::HollowDeeps | Habitat::CrystalVault | Habitat::AbyssalCrust => 7,
+                _ => 12,
+            };
+            let iron_mod = match cell.habitat {
+                Habitat::AbyssalCrust | Habitat::Infernum | Habitat::HollowDeeps => 8,
+                _ => 15,
+            };
+            if (1..=16).contains(&depth)
+                && self.hash(vx, vy, 0x464C_4E54) % flint_mod == 0
+                && self.hash(x, y, 0x464C_4E55) % 3 == 0
+            {
+                return CanonicalMaterial::FlintDeposit;
+            }
+            if depth >= 5
+                && self.hash(vx, vy, 0x434F_5050) % copper_mod == 0
+                && self.hash(x, y, 0x434F_5051) % 3 == 0
+            {
+                return CanonicalMaterial::CopperOre;
+            }
+            if depth >= 10
+                && self.hash(vx, vy, 0x4952_4F4E) % iron_mod == 0
+                && self.hash(x, y, 0x4952_4F4F) % 3 == 0
+            {
+                return CanonicalMaterial::IronOre;
+            }
+            return CanonicalMaterial::Stone;
         }
         let raw = self.natural(x, y);
         if raw != TILE_STONE {
@@ -451,6 +502,44 @@ impl VesperWorld {
             return CanonicalMaterial::IronOre;
         }
         CanonicalMaterial::Stone
+    }
+
+    /// True if solid terrain directly overhead (up to 32 cells above) shelters `(x, y)`
+    /// from local rain. Breaking a skylight immediately flips this back to `false`.
+    #[inline]
+    pub fn is_sheltered_at(&self, x: i32, y: i32) -> bool {
+        let min_y = self.continental.map_or(-96, |t| -t.y_offset);
+        for step in 1..=32 {
+            let cy = y - step;
+            if cy < min_y {
+                break;
+            }
+            if self.tile(x, cy) != TILE_AIR {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Returns a visible mineral selector (`0=none/concealed, 1=Flint, 2=Copper, 3=Iron`)
+    /// strictly when the cell is an unedited mineral seam AND touches at least one
+    /// adjacent `TILE_AIR` cell — ensuring concealed underground ore NEVER leaks.
+    #[inline]
+    pub fn exposed_mineral_hint(&self, x: i32, y: i32) -> u8 {
+        use crate::materials::CanonicalMaterial;
+        let exposed = self.tile(x - 1, y) == TILE_AIR
+            || self.tile(x + 1, y) == TILE_AIR
+            || self.tile(x, y - 1) == TILE_AIR
+            || self.tile(x, y + 1) == TILE_AIR;
+        if !exposed {
+            return 0;
+        }
+        match self.mineral_at(x, y) {
+            CanonicalMaterial::FlintDeposit => 1,
+            CanonicalMaterial::CopperOre => 2,
+            CanonicalMaterial::IronOre => 3,
+            _ => 0,
+        }
     }
 
     #[inline]
@@ -771,6 +860,14 @@ impl VesperWorld {
             return false;
         }
         self.inventory[usize::from(t)] += 1;
+        if matches!(
+            mat,
+            crate::materials::CanonicalMaterial::FlintDeposit
+                | crate::materials::CanonicalMaterial::CopperOre
+                | crate::materials::CanonicalMaterial::IronOre
+        ) {
+            self.depleted_veins.insert((x, y));
+        }
         self.award_mineral(mat);
         true
     }
