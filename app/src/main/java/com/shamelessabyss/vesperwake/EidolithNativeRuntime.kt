@@ -237,8 +237,8 @@ internal class EidolithNativeRuntime : AutoCloseable {
         }
     }
 
-    fun createContinentalSave(seed: Long, idHigh: Long, idLow: Long, size: Int): ByteArray? =
-        if (nativeLoaded) runCatching { nativeCreateContinentalSave(seed,idHigh,idLow,size) }.getOrNull() else null
+    fun createContinentalSave(seed: Long, idHigh: Long, idLow: Long, size: Int, difficulty:Int=1): ByteArray? =
+        if (nativeLoaded) runCatching { nativeCreateContinentalSave(seed,idHigh,idLow,size,difficulty) }.getOrNull() else null
 
     fun worldIsContinental(): Boolean {
         val h = handle
@@ -440,7 +440,7 @@ internal class EidolithNativeRuntime : AutoCloseable {
         @JvmStatic private external fun nativeGetBackendInfoJson(handle: Long): String
         @JvmStatic private external fun nativeVulkanProofSnapshot(handle: Long, out4: LongArray)
         @JvmStatic private external fun nativeWorldBegin(handle: Long, seed: Long): Long
-        @JvmStatic private external fun nativeCreateContinentalSave(seed: Long, idHigh: Long, idLow: Long, size: Int): ByteArray?
+        @JvmStatic private external fun nativeCreateContinentalSave(seed: Long, idHigh: Long, idLow: Long, size: Int,difficulty:Int): ByteArray?
         @JvmStatic private external fun nativeWorldIsContinental(handle: Long): Boolean
         @JvmStatic private external fun nativeWorldTerrainQuery(handle: Long, x: Int, y: Int, elevation: Boolean): Int
         @JvmStatic private external fun nativeWorldDecode(handle: Long, bytes: ByteArray): Long

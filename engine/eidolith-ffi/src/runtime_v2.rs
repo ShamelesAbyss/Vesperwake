@@ -783,6 +783,19 @@ pub unsafe extern "C" fn eidolith_world_begin_continental_v1(
 pub unsafe extern "C" fn eidolith_world_create_continental_save_v1(
     seed: i64, high: u64, low: u64, size: u32, out: *mut u8, cap: usize,
 ) -> i32 {
+    unsafe {eidolith_world_create_continental_save_v2(seed,high,low,size,1,out,cap)}
+}
+
+/// Create a detached world. A pre-Chime history owns difficulty but no tools,
+/// victory or reward. The player still chooses their blight at the anvil.
+/// # Safety
+/// The same exclusive buffer requirements as the original factory apply.
+#[no_mangle]
+pub unsafe extern "C" fn eidolith_world_create_continental_save_v2(
+    seed:i64,high:u64,low:u64,size:u32,difficulty:u32,out:*mut u8,cap:usize
+)->i32{
+    use eidolith::cataclysm::{Difficulty,History,Blight};
+    let Some(&difficulty)=[Difficulty::Easy,Difficulty::Medium,Difficulty::Hard].get(difficulty as usize) else{return -1};
     use eidolith::{genesis::Size, vesper_world::VesperWorld, worldforge::WorldKey};
     let Some(&size) = Size::ALL.get(size as usize) else { return -1 };
     if out.is_null() || cap == 0 { return -1; }
@@ -790,7 +803,11 @@ pub unsafe extern "C" fn eidolith_world_create_continental_save_v1(
     id[..8].copy_from_slice(&high.to_be_bytes());
     id[8..].copy_from_slice(&low.to_be_bytes());
     catch_unwind(AssertUnwindSafe(|| {
-        let Some(world) = VesperWorld::begin_deep_country(WorldKey { id, seed, size }, 1) else { return -1 };
+        let key=WorldKey{id,seed,size};
+        let Some(mut world) = VesperWorld::begin_deep_country(key, 1) else { return -1 };
+        if difficulty!=Difficulty::Medium {
+            world.wild.history=Some(History::new(eidolith::wild::identity(key),difficulty,Blight::Nullbloom));
+        }
         let bytes=world.encode_save();
         if bytes.len() > cap { return -2; }
         unsafe { std::ptr::copy_nonoverlapping(bytes.as_ptr(),out,bytes.len()) };
@@ -1428,5 +1445,34 @@ mod continental_creation_contract {
         assert_eq!(unsafe {
             eidolith_world_create_continental_save_v1(1, 0, 0, 0, short.as_mut_ptr(), short.len())
         }, -1);
+    }
+}
+
+// Difficulty is a world policy. Choosing it must never grant a Chime, a
+// corruption-specific reward, or an encounter before paying for the tool.
+#[cfg(test)]
+mod creation_policy {
+    use super::eidolith_world_create_continental_save_v2;
+    use eidolith::vesper_world::VesperWorld;
+
+    #[test]
+    fn initial_combat_rules_are_explicit_and_do_not_unlock_progress() {
+        for difficulty in 0..=3 {
+            let mut bytes=[0u8;8192];
+            let n=unsafe{eidolith_world_create_continental_save_v2(
+                40101,15,4,0,difficulty,bytes.as_mut_ptr(),bytes.len()
+            )};
+            if difficulty==3 {
+                assert_eq!(n,-1);
+                continue;
+            }
+            let w=VesperWorld::decode_save(&bytes[..n as usize],9).unwrap();
+            let state=w.wild_frame();
+            assert_eq!(w.wild.tools,0);
+            assert!(!state[8..10].contains(&83));
+            assert_eq!(state[23],0);
+            assert_eq!(w.wild.history.as_ref().map_or(1,|h|h.difficulty() as u32),difficulty);
+            assert_eq!(w.encode_save(),bytes[..n as usize]);
+        }
     }
 }

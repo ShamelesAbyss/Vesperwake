@@ -1168,7 +1168,15 @@ class MainActivity : Activity(), MenuSaveOwner {
                 setSelection(2)
                 visibility=View.GONE
             }
+            val combat=Spinner(this).apply {
+                contentDescription="Initial combat difficulty"
+                adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,
+                    arrayOf("Easy    /    longer warnings","Medium    /    normal warnings","Hard    /    one less life"))
+                setSelection(1)
+                visibility=View.GONE
+            }
             continental.setOnCheckedChangeListener { _, checked ->
+                combat.visibility=if(checked)View.VISIBLE else View.GONE
                 sizes.visibility=if(checked) View.VISIBLE else View.GONE
             }
             val routes=FieldRoutePreset.entries.associateWith { route ->
@@ -1188,7 +1196,12 @@ class MainActivity : Activity(), MenuSaveOwner {
                 val pad=(18*resources.displayMetrics.density).toInt()
                 setPadding(pad,0,pad,0); addView(edit,LinearLayout.LayoutParams(-1,-2))
                 addView(continental,LinearLayout.LayoutParams(-1,-2))
-                addView(sizes,LinearLayout.LayoutParams(-1,-2))
+                val choices=LinearLayout(this@MainActivity).apply {
+                    orientation=LinearLayout.HORIZONTAL
+                    addView(sizes,LinearLayout.LayoutParams(0,-2,.39f))
+                    addView(combat,LinearLayout.LayoutParams(0,-2,.61f))
+                }
+                addView(choices,LinearLayout.LayoutParams(-1,-2))
                 routes.values.forEach { addView(it,LinearLayout.LayoutParams(-1,-2)) }
                 addView(hint,LinearLayout.LayoutParams(-1,-2))
             }
@@ -1227,7 +1240,7 @@ class MainActivity : Activity(), MenuSaveOwner {
                 if(ownsModal(prompt)) {
                     val seed=edit.text.toString()
                     if(WorldSlots.parseSeed(seed)==null) edit.error="Enter a signed 64-bit whole number"
-                    else activate(entry.slot,seed,sizes.selectedItemPosition.takeIf { continental.isChecked })
+                    else activate(entry.slot,seed,sizes.selectedItemPosition.takeIf { continental.isChecked },combat.selectedItemPosition)
                 }
             }
             return
@@ -1298,7 +1311,7 @@ class MainActivity : Activity(), MenuSaveOwner {
         }
     }
 
-    private fun activate(slot:WorldSlot,seed:String?,continentalSize:Int?=null) {
+    private fun activate(slot:WorldSlot,seed:String?,continentalSize:Int?=null,difficulty:Int=1) {
         val loading=AlertDialog.Builder(this).setTitle(slot.displayName).setMessage("Opening the local expedition…").create()
         replaceDialog(loading)
         WorldLane.worker.execute {
@@ -1308,7 +1321,7 @@ class MainActivity : Activity(), MenuSaveOwner {
                     val parsed=WorldSlots.parseSeed(raw)
                     val bytes=if(parsed!=null && slot!=WorldSlot.LEGACY && slotDirectory.files(slot).vacant) {
                         val id=java.util.UUID.randomUUID()
-                        eidolithRuntime.createContinentalSave(parsed,id.mostSignificantBits,id.leastSignificantBits,continentalSize)
+                        eidolithRuntime.createContinentalSave(parsed,id.mostSignificantBits,id.leastSignificantBits,continentalSize,difficulty)
                     } else null
                     if(bytes!=null) slotDirectory.createContinentalWithReceipt(slot,bytes)
                     else WorldCreation(WorldCreationStatus.NOT_CREATED,slotDirectory.open(slot))

@@ -701,7 +701,12 @@ internal class WaterJourney(
             "relight"->{
                 selectTab("Dig")
                 photo("reopened")
-                check(frame().lumen==0)
+                // A natural Lumen seam in a Deep Country bank remains
+                // separate from the one purchased and installed here.
+                val saved=File(test.targetContext.filesDir,"vesperwake-world-slot-1.bin").readBytes()
+                val expected=java.nio.ByteBuffer.wrap(saved).getInt(38+53)
+                check(frame().lumen==expected)
+                log("purchased lamp still installed, loose stock="+expected)
                 selectTab("Market")
                 check(labels().none{it.label=="Recover"})
                 photo("cleared")

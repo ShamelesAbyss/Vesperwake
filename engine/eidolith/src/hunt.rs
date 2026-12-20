@@ -215,7 +215,12 @@ impl VesperWorld {
             }
         }
         p[25] = self.wild.pulse as i32;
-        if let Some(h) = &self.wild.history {
+        if let Some(h) = self
+            .wild
+            .history
+            .as_ref()
+            .filter(|_| self.wild.tools & 1 != 0)
+        {
             p[23] = h.count() as i32;
             p[24] = h.blight() as i32;
             // Inactive branch of WLD1. Distinct from health in a live duel.
@@ -263,7 +268,12 @@ impl VesperWorld {
         if grounded && centered && mineable {
             p[8] = 80
         }
-        if let Some(h) = &self.wild.history {
+        if let Some(h) = self
+            .wild
+            .history
+            .as_ref()
+            .filter(|_| self.wild.tools & 1 != 0)
+        {
             if self.lift_ticks == 0 {
                 p[9] = if h.has(Boss::BellEater) { 92 } else { 83 }
             }
@@ -360,7 +370,7 @@ impl VesperWorld {
                     } else {
                         5
                     }
-                } else if self.wild.history.is_some() {
+                } else if self.wild.tools & 1 != 0 {
                     4
                 } else if self.owns_mossbound_pick {
                     2
@@ -378,7 +388,10 @@ impl VesperWorld {
                 self.inventory[3] -= 3;
                 self.wild.history = Some(History::new(
                     identity(self.continental_key().unwrap()),
-                    Difficulty::Medium,
+                    self.wild
+                        .history
+                        .as_ref()
+                        .map_or(Difficulty::Medium, History::difficulty),
                     if v == 81 {
                         Blight::Nullbloom
                     } else {
@@ -446,15 +459,23 @@ impl VesperWorld {
                     floor: y,
                     radius: 1,
                     state: 0,
-                    life: 3 + i32::from(self.keeps(Boss::FenCrown)) + i32::from(treated),
+                    life: 3 - i32::from(
+                        self.wild
+                            .history
+                            .as_ref()
+                            .is_some_and(|h| h.difficulty() == Difficulty::Hard),
+                    ) + i32::from(self.keeps(Boss::FenCrown))
+                        + i32::from(treated),
                     effect: 0,
                     timer: 0,
                     answer: 0,
                     hit: false,
                     echo: false,
                     cycle: 0,
-                    divisor: 5
-                        + i32::from(self.keeps(Boss::HollowChoir))
+                    divisor: match self.wild.history.as_ref().map(History::difficulty) {
+                        Some(Difficulty::Easy) => 6,
+                        _ => 5,
+                    } + i32::from(self.keeps(Boss::HollowChoir))
                         + i32::from(treated && self.world_plan().is_some()),
                 });
                 if !self.keeps(Boss::HoneySaint) {
