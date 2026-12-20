@@ -244,6 +244,16 @@ fn dig(w: &mut VesperWorld, id: i32) {
             }
             continue;
         }
+        if p[26] == 93 {
+            assert_eq!(id, 5, "drill offered before Ascension");
+            let stock = w.inventory;
+            wild(w, 93);
+            assert_eq!(w.inventory[3], stock[3] - 12);
+            assert_eq!(w.inventory[4], stock[4] - 1);
+            *w = VesperWorld::decode_save(&w.encode_save(), SID).unwrap();
+            assert_eq!(w.wild_frame()[22] & 2, 2);
+            continue;
+        }
         match (p[8], p[26]) {
             (_, 84) if id == 2 => wild(w, 84),
             (80, _) => wild(w, 80),
@@ -313,6 +323,7 @@ fn both_blights_reach_the_sundering() {
         claim(&mut w, 9);
         walk(&mut w, 330);
         dig(&mut w, 5);
+        assert_eq!(w.wild_frame()[22] & 2, 2);
         claim(&mut w, 5);
         claim(&mut w, 10);
         assert_eq!(w.wild_frame()[23], 7);

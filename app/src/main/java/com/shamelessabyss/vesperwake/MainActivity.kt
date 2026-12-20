@@ -12,7 +12,6 @@ import android.widget.*
 import androidx.core.view.ViewCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import com.shamelessabyss.vesperwake.core.*
-import java.io.File
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.TimeUnit
@@ -2506,7 +2505,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val previous=latest?.road
         val wild=if(roadBuffer[27]==0x54524c31 && rt.waterRoad(sid,0,0,0x574c4431,wildBuffer)==0 && wildBuffer[0]==0x574c4431) wildBuffer else null
         if(wild==null && previous!=null && previous.matches(sid,roadBuffer) && previous.wild.contentEquals(wild)) return previous
-        val panel=if(wild!=null && wild[14]==0)rootsSnapshot(rt,sid) else null
+        val panel=if(wild!=null)rootsSnapshot(rt,sid) else null
         if(panel!=null && panel.dead && previous?.roots?.dead==false){
             roadTap.set(null)
             save()
@@ -4057,8 +4056,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 }
                 p.road?.horizon(vkBgBatch,mx,my,cx,cy,u,p.clockTicks)
                 p.road?.verge(vkBgBatch,mx,my,cx,cy,u,p.left,p.top,cols,rows,terrainCells,p.seed,if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L)
-                p.road?.roots?.waterworks(vkBgBatch,mx,my,cx,cy,u,if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L)
-                p.road?.roots?.canopy(vkBgBatch,mx,my,cx,cy,u,if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L)
+                p.road?.scenery?.waterworks(vkBgBatch,mx,my,cx,cy,u,if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L)
+                p.road?.scenery?.canopy(vkBgBatch,mx,my,cx,cy,u,if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L)
                 p.road?.animal(vkBgBatch,mx,my,cx,cy,u,canAnimateField && !weatherMotionReduced)
                 if(strataRef!=null && p.road?.expedition!=true) {
                     for(sc in 0 until cols) {
@@ -4073,7 +4072,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             val passActors=(qaPassMask and 2)!=0
             val passEffects=(qaPassMask and 4)!=0
             val passHud=(qaPassMask and 8)!=0
-            if(passActors)p.road?.roots?.soil(vkFgBatch,mx,my,cx,cy,u,p.x,p.y,terrainCells,cols,rows,p.left,p.top)
+            if(passActors)p.road?.scenery?.soil(vkFgBatch,mx,my,cx,cy,u,p.x,p.y,terrainCells,cols,rows,p.left,p.top)
             if(passEffects) Lanternfen.shadow(vkFgBatch,terrainCells,cols,p.left,p.top,p.lights,
                 strataRef,originX,originY,u,width,height)
             if(passActors) {

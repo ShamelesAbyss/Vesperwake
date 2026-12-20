@@ -4,7 +4,10 @@ package com.shamelessabyss.vesperwake
 import kotlin.math.*
 
 /** Immutable per published frame. The Rust v1 contract owns all decisions. */
-internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntArray?=null,val roots:RootsPanel?=null) {
+internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntArray?=null,val scenery:RootsPanel?=null) {
+    // Keep scenery and river telemetry on screen during combat. Only the
+    // action surface changes ownership while the boss controls the strip.
+    val roots=scenery?.takeIf { wild==null || wild[14]==0 }
     init { require(a.size==28) }
     fun matches(sid:Long,words:IntArray)=session==sid && a.contentEquals(words)
     val verb=a[0]
@@ -113,7 +116,7 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         else->if(a[2]==0)"Unmarked ground" else trailTitle()
     }
     // The River page exists only on Deep Country. V1 has the original stone cost.
-    private fun offering(id:Int)=if(roots?.tabCount!=5) "1 stone" else when(id) {
+    private fun offering(id:Int)=if(scenery?.tabCount!=5) "1 stone" else when(id) {
         3->"1 stone + 1 moss"
         4->"1 stone + 1 Lumen"
         5->"1 stone + 2 earth"
