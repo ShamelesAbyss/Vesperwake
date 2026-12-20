@@ -43,6 +43,37 @@ class Qualification(unittest.TestCase):
                 else:
                     inspect_archive(apk)
 
+    def test_x64_emulator_is_explicit_and_cannot_pass_release(self):
+        from verify_apk import DEBUG_X64_MEMBER
+        elf = bytearray(128)
+        elf[:7] = b"\x7fELF\x02\x01\x01"
+        struct.pack_into("<HHI", elf, 16, 3, 62, 1)
+        struct.pack_into("<Q", elf, 32, 64)
+        struct.pack_into("<HH", elf, 54, 56, 1)
+        struct.pack_into("<IIQQQQQQ", elf, 64, 1, 5, 0, 0, 0, 128, 128, 16384)
+        with TemporaryDirectory() as path:
+            apk = Path(path) / "sample.apk"
+            for present, cpu, extra in [(True, 62, False), (False, 62, False),
+                                        (True, 183, False), (True, 62, True)]:
+                struct.pack_into("<H", elf, 18, cpu)
+                with ZipFile(apk, "w") as archive:
+                    archive.writestr("AndroidManifest.xml", b"test")
+                    archive.writestr("classes.dex", b"test")
+                    if present:
+                        archive.writestr(DEBUG_X64_MEMBER, elf)
+                    if extra:
+                        archive.writestr(NATIVE_RELEASE_MEMBER, elf)
+                if present and cpu == 62 and not extra:
+                    inspect_archive(apk, debug_x64=True)
+                    with self.assertRaises(ValueError):
+                        inspect_archive(apk)
+                else:
+                    with self.assertRaises(ValueError):
+                        inspect_archive(apk, debug_x64=True)
+                for debug in (True, False):
+                    with self.assertRaises(ValueError):
+                        inspect_archive(apk, native_release=True, debug_x64=debug)
+
     def test_v003_requires_exact_stored_aligned_aarch64_library(self):
         elf = bytearray(128)
         elf[:7] = b"\x7fELF\x02\x01\x01"

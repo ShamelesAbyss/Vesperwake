@@ -15,6 +15,10 @@ val livingPlanetV = providers.gradleProperty("vesperLivingPlanetV").map(String::
 require(!trailsX64 || trailsQa || livingPlanetV)
 // Only the disposable release-mode emulator fixture uses x86_64.
 val ascensionFixtureX64 = providers.gradleProperty("vesperAscensionFixtureX64").map(String::toBoolean).orElse(false).get()
+val debugX64 = providers.gradleProperty("vesperDebugX64").map(String::toBoolean).orElse(false).get()
+require(!debugX64 || listOf(ascensionFixtureX64,enableWsi,enableVulkanProbe,qaTester,livingPlanetM3,deepCountryQa,livingPlanetV).none { it }) {
+    "Emulator debugging is only available for standard, Genesis and Prisma development packages"
+}
 val engineeringTools = providers.gradleProperty("vesperEngineeringTools").map(String::toBoolean).orElse(false).get()
 require(!livingPlanetV || !engineeringTools)
 val qaVersionName = providers.gradleProperty("vesperQaVersionName").orElse("0.0.3-qa").get()
@@ -40,7 +44,7 @@ require(!ascensionFixtureX64 || listOf(enableWsi,enableVulkanProbe,genesisPrevie
 }
 androidComponents {
     // Explicitly no preview-enabled release variant.
-    beforeVariants(selector().withBuildType("release")) { if (enableWsi || enableVulkanProbe || genesisPreview || prismaPreview || qaTester || livingPlanetM3 || deepCountryQa || livingPlanetV) it.enable = false }
+    beforeVariants(selector().withBuildType("release")) { if (debugX64 || enableWsi || enableVulkanProbe || genesisPreview || prismaPreview || qaTester || livingPlanetM3 || deepCountryQa || livingPlanetV) it.enable = false }
 }
 android {
     buildFeatures { buildConfig = true }
@@ -55,9 +59,10 @@ android {
         }
         sourceSets.getByName("androidTest").java.srcDir("src/wsiPreviewTest/java")
     }
-    val eidolithRustTarget = if (ascensionFixtureX64 || trailsX64) "x86_64-linux-android" else "aarch64-linux-android"
+    val eidolithRustTarget = if (debugX64 || ascensionFixtureX64 || trailsX64) "x86_64-linux-android" else "aarch64-linux-android"
     val eidolithFfi = rootProject.file("engine/eidolith-ffi/target/$eidolithRustTarget/release/libeidolith_ffi.a")
     val hasEidolithFfi = eidolithFfi.isFile
+    require(!debugX64 || (hasEidolithFfi && eidolithFfi.length()>0)) { "Build the x86_64 debug FFI first" }
     require(!trailsQa || (hasEidolithFfi && eidolithFfi.length()>0)) { "Build the expedition FFI first" }
     require(!ascensionFixtureX64 || hasEidolithFfi) {
         "Build the x86_64 EIDOLITH Rust archive before assembling the launch fixture"
@@ -110,7 +115,7 @@ android {
         if (enableVulkanProbe || enableWsi || hasEidolithFfi) {
             ndk {
                 abiFilters += when {
-                    ascensionFixtureX64 || trailsX64 -> listOf("x86_64")
+                    debugX64 || ascensionFixtureX64 || trailsX64 -> listOf("x86_64")
                     hasEidolithFfi && !enableVulkanProbe && !enableWsi -> listOf("arm64-v8a")
                     else -> listOf("arm64-v8a", "x86_64")
                 }
