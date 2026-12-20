@@ -1852,7 +1852,7 @@ private data class Frame(val seed:Long,val flumeDatum:Int,val area: Area, val le
                          val upgraded: Boolean, val target: Dig?, val build:BuildPreview?, val committedBuild:BuildCommitNotice?, val progress: Float,
                          val lights: LightField?, val biome: Biome, val warning: StrikeWarning?,
                          val resolve: Int, val exhausted: Boolean, val reaction: EncounterEvent, val survey: SurveyStep, val guideMode:Tile,
-                         val pins:List<Trailmark>, val route:TrailRoute?, val surveyLine:SurveyLine?, val camps:List<Dig>,val echo:EchoDiscovery?,val look:Look,val landmark:FieldLandmark?,val moths:List<MirrorMoth>,val strata:StrataSlice?,val twoLights:JournalPage,val mineNotice:String?,val mineReceipt:MiningReceipt?,val miningChips:MiningChipBurst?,val mineFocus:MiningRefusalFocus?,val seamFace:Dig?,val bell:BellView?,val wisps:List<WispView>,val heldBuild:HeldBuildWorker.Preview?,val step:StepPreview?,val lastStepCommit:SwitchbackCommit?,val campFootprint:CampFramePreview?,val grounded:Boolean=false,val visibility:PrismaVisibilityMask?=null)
+                         val pins:List<Trailmark>, val route:TrailRoute?, val surveyLine:SurveyLine?, val camps:List<Dig>,val echo:EchoDiscovery?,val look:Look,val landmark:FieldLandmark?,val moths:List<MirrorMoth>,val strata:StrataSlice?,val twoLights:JournalPage,val mineNotice:String?,val mineReceipt:MiningReceipt?,val miningChips:MiningChipBurst?,val mineFocus:MiningRefusalFocus?,val seamFace:Dig?,val bell:BellView?,val wisps:List<WispView>,val heldBuild:HeldBuildWorker.Preview?,val step:StepPreview?,val lastStepCommit:SwitchbackCommit?,val campFootprint:CampFramePreview?,val grounded:Boolean=false,val visibility:PrismaVisibilityMask?=null,val road:WaterRoad?=null)
 
 internal fun expeditionPreferences(context: Context) =
     context.getSharedPreferences("vesper_worlds_v1", Context.MODE_PRIVATE)
@@ -1887,7 +1887,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val readBackendInfoJson:()->String = { "{}" },
     private val inventoryChanged:(Stock)->Unit) : View(context) {
     private val vkBgBatch=LumenQuadBatch(512)
-    private val vkFgBatch=LumenQuadBatch(1536)
+    private val vkFgBatch=LumenQuadBatch(1536,reserveForHud=320)
     val lumenOverlay=LumenOverlayMenu()
     private var uiAtlas:LumenUiAtlas?=null
     fun bindSceneAtlas(ready:Boolean) {
@@ -2315,6 +2315,21 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val colors = intArrayOf(0, 0xff437e70.toInt(), 0xff4c3255.toInt(), 0xff27233f.toInt(), 0xff472f62.toInt(), 0xff17112a.toInt())
     private val tileKinds = Tile.entries
     @Volatile private var area = Area(10, 10, 24f)
+    private data class RoadTarget(val state:WaterRoad,val generation:Long,val left:Float,val top:Float,val w:Float,val h:Float) {
+        fun contains(x:Float,y:Float)=x in left..left+w && y in top..top+h
+    }
+    private data class RoadTap(val target:RoadTarget,val rune:Int)
+    private val roadTap=java.util.concurrent.atomic.AtomicReference<RoadTap?>()
+    private val roadBuffer=IntArray(28)
+    private var roadTarget:RoadTarget?=null
+    private var roadDown:RoadTarget?=null
+    private var roadPointer=-1
+    private fun roadSnapshot():WaterRoad? {
+        val rt=nativeWorldRuntime ?: return null
+        val sid=nativeWorldSessionId
+        if(sid<=0 || !rt.isActive || rt.waterRoad(sid,0,0,0,roadBuffer)<0) return null
+        return latest?.road?.takeIf { it.matches(sid,roadBuffer) } ?: WaterRoad(roadBuffer.copyOf(),sid)
+    }
     @Volatile private var latest: Frame? = null
     @Volatile private var active = false
     @Volatile var mode = Tile.AIR; private set
@@ -2771,6 +2786,17 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val tickBefore=g.clockTicks
         while (now - time >= PERIOD) {
             if(!active || viewportGate!==viewport || menuGate!==gate || gate.open || !vulkanSurfaceAttached || !vulkanProvenCurrentEpoch) { time=0L; break }
+            roadTap.getAndSet(null)?.let { tap ->
+                val action=tap.target.state
+                if(tap.target.generation==controlsGeneration && action.session==nativeWorldSessionId &&
+                    !encounter.isExhausted && atPlayerCamera() && rustBellSite==null && allowSave &&
+                    nativeWorldRuntime?.waterRoad(action.session,action.revision,action.verb,tap.rune,roadBuffer)==1) {
+                    changed=true
+                    if(action.verb==33) g.syncFromNativeSnapshot()
+                    if(action.verb !in 10..12) save()
+                    post { chime(if(action.verb==11) GlassCue.GUARD else GlassCue.CRAFT); tactile() }
+                }
+            }
             x0 = g.x; y0 = g.y
             var usedTool=!atPlayerCamera() || edits.isNotEmpty() || campRequests.isNotEmpty() ||
                 stepLease.blocksOrdinary(aimRise)
@@ -2925,6 +2951,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 }
             }
             val guardPressed=guard.getAndSet(0)!=0
+            if(guardPressed && !encounter.isExhausted && rustBellSite==null && allowSave) {
+                latest?.road?.takeIf { it.verb==11 && it.session==nativeWorldSessionId }?.let {
+                    nativeWorldRuntime?.waterRoad(it.session,it.revision,11,0,roadBuffer)
+                }
+            }
             val nrtBell = nativeWorldRuntime?.takeIf { it.isActive }
             val before = if (nrtBell != null) rustBellView else bellBelow.view
             val bellWasActive = if (nrtBell != null) rustBellSite != null else bellBelow.active
@@ -2957,7 +2988,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             }
             if(bellWasActive && bell.guardWindow && !before.guardWindow)
                 post { echoTone(0); tactile(); announceForAccessibility("Bell Below: Guard now") }
-            val rawEvent=if(bellWasActive) EncounterEvent.NONE
+            val rawEvent=if(bellWasActive || latest?.road?.fighting==true) EncounterEvent.NONE
                 else encounter.step(g,animals,guardPressed)
             if(rawEvent==EncounterEvent.TELEGRAPH) {
                 // Warning x/y mark the player's target cell, not the creature. Capture the
@@ -3334,7 +3365,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val activeBellView = if (nrtBellSnap != null) rustBellView.takeIf { rustBellSite != null || g.clockTicks < bellNoticeUntil }
             else bellBelow.view.takeIf { bellBelow.active || g.clockTicks < bellNoticeUntil }
         latest = Frame(g.seed,g.groundElevation(Lanternfen.spill(g.seed)),a,left,top,rasterEpoch,terrainRaster,raster,rasterIndex,oreAppearance,wetLampTiles,x0,y0,g.x,g.y,strideBefore,strideAfter,surveyorFlight.pose,surveyorFlight.landingAge,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,phase,weather,rainWindow,shelterSurvey.statusAt(g,sx,sy),animals,animalMotion,gate.revision,viewport.revision,motionLifecycle,reach,g.ownsMossboundPick,dig,building,buildCommitNotice,
-            miningFraction,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,g.currentSurveyStep(),selected,trailSnapshot,refreshTrailSurvey(g).route,surveyLine,camps,echoMark,camera,landmark,moths,strataWindow.sample(g,left,a.cols),twoLights.page,mineNotice,mineReceipt,miningChips,mineFocus,seamFace,activeBellView,wisps.list(),holdPreview,stepPreview,lastStepCommit,campFootprint,g.isGrounded,visibility)
+            miningFraction,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,g.currentSurveyStep(),selected,trailSnapshot,refreshTrailSurvey(g).route,surveyLine,camps,echoMark,camera,landmark,moths,strataWindow.sample(g,left,a.cols),twoLights.page,mineNotice,mineReceipt,miningChips,mineFocus,seamFace,activeBellView,wisps.list(),holdPreview,stepPreview,lastStepCommit,campFootprint,g.isGrounded,visibility,roadSnapshot())
     }
     private fun miningCue(tile:Tile)=when(tile) {
         Tile.MOSS -> GlassCue.MOSS; Tile.EARTH -> GlassCue.EARTH
@@ -3353,6 +3384,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY)
     }
     fun resetControl() {
+        roadDown=null; roadTarget=null; roadPointer=-1; roadTap.set(null)
         clearSwitchback()
         newBuildAim()
         revokeWispInput()
@@ -3801,6 +3833,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         val datum=strataRef.elevation(col)
                         val tx=originX+col*u; val ty=originY+row*u
                         if(tx<-u || tx>width+u || ty<-u || ty>height+u) continue
+                        if(p.road?.occupies(wx,wy)==true) continue
                         val reed=FenSurface.reed(wx,wy,datum,true,true)
                         if(reed>=0) {
                             val phase=if(canAnimateField) ((p.clockTicks/12+wx) and 1L).toInt() else 0
@@ -3864,6 +3897,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     Lanternfen.animal(vkFgBatch,animal,p.animalMotion,if(motionContextCurrent) p.warning else null,
                         playerX,x,y,u,p.clockTicks,t,animOk)
                 }
+                p.road?.encode(vkFgBatch,mx,my,cx,cy,u,p.flumeDatum,if(canAnimateField) p.clockTicks else 0L)
                 // Bell Below
                 p.bell?.let { trial ->
                     val site=trial.site
@@ -3991,6 +4025,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             lastBuildGeneration=controlsGeneration; lastBuildModeRevision=buildModeRevision
             lastBuildHint=if(stepBusy || menuGate.open || !atPlayerCamera() || (drawMode==Tile.AIR && !wispArmed)) null
                 else if(wispArmed) action else committed?.label?.spoken ?: holdHint ?: action
+            roadTarget=null
             if(passHud) {
                 val gAtlas=uiAtlas
                 if(gAtlas!=null) {
@@ -3998,7 +4033,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     val bannerW=(width.toFloat()-rightRailWidthPx-pad*2f).coerceAtLeast(180f*scale)
                     val biomeTitle=if(p.biome==Biome.LANTERNFEN) "Lanternfen" else "Vitrial Steppe"
                     val weatherLabel=if(p.weather==Weather.RAIN) " · Rain" else ""
-                    val topLine="$biomeTitle$weatherLabel"
+                    val fullTitle="$biomeTitle$weatherLabel"
                     val resolveText="Resolve ${p.resolve}/3"
                     val statusLine=p.saveNotice ?: lastStepHint ?: (if(wispArmed) action
                         else (if(drawMode==Tile.AIR) p.mineNotice ?: miningReceiptCaption(p) else null)
@@ -4006,12 +4041,26 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     val bannerH=54f*scale
                     val crit=LumenQuadBatch.FLAG_CRITICAL
                     vkFgBatch.panel(pad,pad,pad+bannerW,pad+bannerH,0xc21a122a.toInt(),0x88b99ad9.toInt(),scale.coerceAtLeast(1f),crit)
-                    vkFgBatch.text(gAtlas,topLine,pad+10f*scale,pad+6f*scale,16f*scale,0xfff3e8fa.toInt(),crit)
                     val rw=gAtlas.measureWidth(resolveText,14f*scale)+12f*scale
                     val rx=pad+bannerW-rw-8f*scale
+                    val titleRoom=(rx-pad-16f*scale).coerceAtLeast(1f)
+                    val title=if(gAtlas.measureWidth(fullTitle,16f*scale)<=titleRoom) fullTitle else biomeTitle
+                    val titleSize=minOf(16f*scale,titleRoom/gAtlas.measureWidth(title,1f))
+                    vkFgBatch.text(gAtlas,title,pad+10f*scale,pad+6f*scale,titleSize,0xfff3e8fa.toInt(),crit)
                     vkFgBatch.panel(rx,pad+6f*scale,rx+rw,pad+25f*scale,0x8832224f.toInt(),0xffa889cc.toInt(),scale.coerceAtLeast(1f),crit)
                     vkFgBatch.text(gAtlas,resolveText,rx+6f*scale,pad+8f*scale,14f*scale,0xfff7e2b5.toInt(),crit)
-                    vkFgBatch.text(gAtlas,statusLine.take(52),pad+10f*scale,pad+29f*scale,13f*scale,0xffd8cae8.toInt(),crit)
+                    val status=statusLine.take(52)
+                    val lineSize=minOf(13f*scale,(bannerW-20f*scale)/gAtlas.measureWidth(status,1f).coerceAtLeast(1f))
+                    vkFgBatch.text(gAtlas,status,pad+10f*scale,pad+29f*scale,lineSize,0xffd8cae8.toInt(),crit)
+                    val road=p.road
+                    if(road!=null && road.verb!=0 && !p.exhausted && p.bell?.site==null &&
+                        motionContextCurrent && atPlayerCamera() && !lumenOverlay.isOpen) {
+                        val rwid=minOf(bannerW,310f*scale)
+                        val rt=pad+bannerH+3*scale
+                        val rh=48f*scale
+                        road.hud(vkFgBatch,gAtlas,pad,rt,rwid,rh)
+                        if(road.actionable || road.fighting) roadTarget=RoadTarget(road,controlsGeneration,pad,rt,rwid,rh)
+                    }
                 }
                 if(hud.touchesReady) hud.drawLumen(vkFgBatch,gAtlas,mobile)
                 else if(gAtlas!=null) vkFgBatch.text(gAtlas,"Unfold or enlarge for thumb controls",10f*scale,120f*scale,13f*scale,0xffe4d9f2.toInt(),LumenQuadBatch.FLAG_CRITICAL)
@@ -4162,6 +4211,30 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             return true
         }
         if(menuGate.open || !viewportPlaying || !vulkanSurfaceAttached || !vulkanProvenCurrentEpoch) return false
+        val i=event.actionIndex
+        val id=event.getPointerId(i)
+        val px=event.getX(i); val py=event.getY(i)
+        when(event.actionMasked) {
+            MotionEvent.ACTION_DOWN,MotionEvent.ACTION_POINTER_DOWN -> {
+                if(event.actionMasked==MotionEvent.ACTION_DOWN) { roadDown=null; roadPointer=-1 }
+                val target=roadTarget
+                if(roadPointer<0 && target!=null && target.contains(px,py)) {
+                    roadDown=target.takeIf { it.state.accepts((px-it.left)/it.w) }
+                    roadPointer=id
+                    return true
+                }
+            }
+            MotionEvent.ACTION_UP,MotionEvent.ACTION_POINTER_UP -> if(id==roadPointer) {
+                val target=roadDown
+                roadDown=null; roadPointer=-1
+                if(target!=null && target.contains(px,py) && target.generation==controlsGeneration &&
+                    target.state.accepts((px-target.left)/target.w)) {
+                    roadTap.compareAndSet(null,RoadTap(target,if(px<target.left+target.w*.5f) 1 else 2))
+                }
+                return true
+            }
+            MotionEvent.ACTION_CANCEL -> { roadDown=null; roadPointer=-1; roadTap.set(null) }
+        }
         val prior=mobile
         if(BuildConfig.DEBUG && (event.actionMasked==MotionEvent.ACTION_POINTER_UP || event.actionMasked==MotionEvent.ACTION_CANCEL))
             android.util.Log.i("VesperInputProof","dispatch " + event.actionMasked + " pointers=" + event.pointerCount +

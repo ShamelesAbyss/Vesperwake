@@ -389,6 +389,10 @@ impl EidolithRuntime {
         res
     }
 
+    pub fn road_use(&mut self, sid: u64, revision: u32, verb: i32, rune: i32) -> bool {
+        self.vesper_authoritative && self.vesper.road_use(sid, revision, verb, rune)
+    }
+
     pub fn vesper_craft(&mut self, recipe_id: u32, amount: i32) -> bool {
         let ok = self.vesper.craft(recipe_id, amount);
         if ok {

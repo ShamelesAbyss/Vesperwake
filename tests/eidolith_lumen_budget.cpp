@@ -39,6 +39,24 @@ int main() {
     assert(emitted_cosmetic == static_cast<int>(kMaxCosmeticOverlayQuads));
     assert(emitted_critical == 120);
 
+    // The platform submits signed JNI flags. Reject exactly the excess per
+    // class without reordering scene sprites interleaved with HUD and warnings.
+    std::vector<int32_t> mixed(6000);
+    for (uint32_t i = 0; i < mixed.size(); ++i) {
+        mixed[i] = (i % 4 == 0 ? kQuadFlagCritical : 0u) | (i % 5);
+    }
+    uint32_t emitted = 0, previous = 0;
+    const auto stats = forEachAdmittedOverlay(mixed.data(), static_cast<uint32_t>(mixed.size()),
+        [&](uint32_t i, uint32_t texture) {
+            assert(emitted == 0 || i > previous);
+            assert(texture == i % 5);
+            assert(i < 4096);
+            ++emitted;
+            previous = i;
+        });
+    assert(emitted == 4096 && stats.cosmetic_dropped == 1428 && stats.critical_dropped == 476);
+    assert(stats.critical_accepted == 1024 && stats.cosmetic_accepted == 3072);
+
     // 2. Native procedural font rasterizer verification (zero Android/Skia dependencies).
     const std::vector<uint8_t> rgba = font::rasterizeAtlasRgba();
     assert(rgba.size() == static_cast<size_t>(font::kAtlasSize) * static_cast<size_t>(font::kAtlasSize) * 4u);

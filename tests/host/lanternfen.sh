@@ -6,9 +6,11 @@ out=$(mktemp -d)
 echo "Readbacks in $out"
 d=app/src/main/java/com/shamelessabyss/vesperwake
 lib="core/build/libs/core.jar:${ANDROID_HOME:?}/platforms/android-35/android.jar"
-rustc --edition 2021 -O tests/host/lanternfen_world.rs -o "$out/world"
+rustc --crate-name eidolith --edition 2021 --crate-type rlib engine/eidolith/src/lib.rs -o "$out/libeidolith.rlib"
+rustc --edition 2021 -O --extern eidolith="$out/libeidolith.rlib" tests/host/lanternfen_world.rs -o "$out/world"
+VESPER_ROAD_CAPTURE="$out" cargo test --manifest-path engine/eidolith/Cargo.toml --test water_road harvest_to_mill
 "$out/world" "$out"
-kotlinc -cp "$lib" "$d"/{LumenSceneEncoder,LumenUiAtlas,EidolithNativeRuntime,FenArt,Lanternfen}.kt tests/host/LanternfenRoute.kt -include-runtime -d "$out/route.jar"
+kotlinc -cp "$lib" "$d"/{LumenSceneEncoder,LumenUiAtlas,EidolithNativeRuntime,FenArt,WaterRoad,Lanternfen}.kt tests/host/LanternfenRoute.kt -include-runtime -d "$out/route.jar"
 java -cp "$out/route.jar:$lib" com.shamelessabyss.vesperwake.LanternfenRouteKt "$out"
 python3 tests/host/lanternfen_instances.py "$out/instances.cpp"
 "${CXX:-c++}" -std=c++17 -O2 "$out/instances.cpp" -o "$out/instances"

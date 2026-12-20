@@ -14,7 +14,9 @@ import kotlin.math.min
  *   [12..15] color_bot (r, g, b, a)
  *   flags: 0 = solid/gradient, 1 = terrain atlas, 2 = surveyor atlas, 3 = UI glyph atlas, 4 = scene atlas
  */
-internal class LumenQuadBatch(val maxQuads: Int = MAX_QUADS) {
+internal class LumenQuadBatch(val maxQuads: Int = MAX_QUADS, private val reserveForHud:Int=0) {
+    init { require(reserveForHud in 0..maxQuads) }
+    private var criticalCount=0
     val floats = FloatArray(maxQuads * 16)
     val flags = IntArray(maxQuads)
     var count: Int = 0
@@ -30,9 +32,14 @@ internal class LumenQuadBatch(val maxQuads: Int = MAX_QUADS) {
     var peak=0
         private set
 
-    private fun reserve():Boolean {
+    private fun reserve(flags:Int):Boolean {
         attempted++
-        if(count>=maxQuads) { dropped++; return false }
+        val critical=flags and FLAG_CRITICAL!=0
+        if(count>=maxQuads || (!critical && count-criticalCount>=maxQuads-reserveForHud)) {
+            dropped++
+            return false
+        }
+        if(critical) criticalCount++
         if(count>=peak) peak=count+1
         return true
     }
@@ -40,6 +47,7 @@ internal class LumenQuadBatch(val maxQuads: Int = MAX_QUADS) {
     fun cull() { attempted++; culled++ }
 
     fun clear() {
+        criticalCount=0
         attempted=0
         dropped=0
         culled=0
@@ -51,7 +59,7 @@ internal class LumenQuadBatch(val maxQuads: Int = MAX_QUADS) {
     }
 
     fun gradient(x0: Float, y0: Float, x1: Float, y1: Float, topArgb: Int, botArgb: Int, extraFlags: Int = 0) {
-        if (!reserve()) return
+        if (!reserve(extraFlags)) return
         val o = count * 16
         floats[o] = x0; floats[o + 1] = y0; floats[o + 2] = x1; floats[o + 3] = y1
         floats[o + 4] = 0f; floats[o + 5] = 0f; floats[o + 6] = 0f; floats[o + 7] = 0f
@@ -92,7 +100,7 @@ internal class LumenQuadBatch(val maxQuads: Int = MAX_QUADS) {
         tintArgb: Int,
         texFlag: Int,
     ) {
-        if (!reserve()) return
+        if (!reserve(texFlag)) return
         val r = ((tintArgb ushr 16) and 0xFF) / 255f
         val g = ((tintArgb ushr 8) and 0xFF) / 255f
         val b = (tintArgb and 0xFF) / 255f
@@ -124,7 +132,7 @@ internal class LumenQuadBatch(val maxQuads: Int = MAX_QUADS) {
             centerY + unit * 0.75f,
             u0, v0, u1, v1,
             0xffffffff.toInt(),
-            TEX_SURVEYOR,
+            TEX_SURVEYOR or FLAG_CRITICAL,
         )
     }
 
@@ -134,7 +142,7 @@ internal class LumenQuadBatch(val maxQuads: Int = MAX_QUADS) {
         var cx = x
         for (i in str.indices) {
             val g = atlas.glyph(str[i])
-            if (g.w > 0f && g.h > 0f && count < maxQuads) {
+            if (g.w > 0f && g.h > 0f) {
                 textured(cx, y, cx + g.w * s, y + g.h * s, g.u0, g.v0, g.u1, g.v1, argb, TEX_UI or extraFlags)
             }
             cx += g.advance * s

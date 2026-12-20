@@ -48,7 +48,7 @@ pub const SWITCHBACK_STONE_COST: i32 = 3;
 pub const CAMP_MOSS_COST: i32 = 2;
 pub const CAMP_STONE_COST: i32 = 1;
 pub const WEATHER_TICKS: i64 = 1_800;
-pub const MAX_SAVE_LENGTH: usize = 74 + 9 * MAX_EDITS;
+pub const MAX_SAVE_LENGTH: usize = 90 + 9 * MAX_EDITS;
 pub const BELL_LANE_REACH: i32 = 7;
 const BELL_BREAK: i64 = 48;
 
@@ -168,6 +168,7 @@ pub struct VesperWorld {
     pub last_edit_event_id: u64,
     pub qa_force_reject_edits: bool,
     pub bell: BellTrial,
+    pub(crate) road: crate::water_road::Road,
 }
 
 impl VesperWorld {
@@ -194,6 +195,7 @@ impl VesperWorld {
             last_edit_event_id: 0,
             qa_force_reject_edits: false,
             bell: BellTrial::default(),
+            road: Default::default(),
         };
         w.y = f64::from(w.surface(0)) - 1.0;
         w
@@ -370,6 +372,7 @@ impl VesperWorld {
 
     /// Authoritative fixed-rate tick against Rust's own terrain & edit journal.
     pub fn step_tick(&mut self, raw_axis: f64, jump: bool) {
+        if self.road.down() { return; }
         let axis = if raw_axis.is_finite() {
             raw_axis.clamp(-1.0, 1.0)
         } else {
@@ -397,6 +400,7 @@ impl VesperWorld {
             }
         }
         self.clock_ticks = self.clock_ticks.saturating_add(1);
+        self.road_tick();
         if self.clock_ticks % HZ == 0 {
             self.regrow_moss_in_rain();
         }
@@ -423,7 +427,7 @@ impl VesperWorld {
         true
     }
 
-    fn change_tile(&mut self, x: i32, y: i32, t: u8) -> bool {
+    pub(crate) fn change_tile(&mut self, x: i32, y: i32, t: u8) -> bool {
         let base = self.natural(x, y);
         let prev = self.edits.get(&(x, y)).copied();
         if prev.unwrap_or(base) == t {
@@ -463,7 +467,7 @@ impl VesperWorld {
     }
 
     pub fn work_mine(&mut self, session_id: u64, event_id: u64, x: i32, y: i32) -> i32 {
-        if !self.reachable(x, y) {
+        if !self.reachable(x, y) || self.locked_capstone(x,y) {
             self.cancel_mining();
             return MINE_REJECTED;
         }
@@ -789,7 +793,8 @@ impl VesperWorld {
     pub fn encode_save(&self) -> Vec<u8> {
         let mut out = Vec::with_capacity(74 + 9 * self.edits.len());
         out.extend_from_slice(&VSPR_MAGIC.to_be_bytes());
-        out.extend_from_slice(&3u32.to_be_bytes());
+        let version = if self.road.started() { 4u32 } else { 3 };
+        out.extend_from_slice(&version.to_be_bytes());
         out.extend_from_slice(&self.seed.to_be_bytes());
         out.extend_from_slice(&self.x.to_be_bytes());
         out.extend_from_slice(&self.y.to_be_bytes());
@@ -806,6 +811,7 @@ impl VesperWorld {
         }
         out.extend_from_slice(&self.clock_ticks.to_be_bytes());
         out.push(u8::from(self.owns_mossbound_pick));
+        if version == 4 { self.road.write(&mut out); }
         let crc = crc32_ieee(&out);
         out.extend_from_slice(&crc.to_be_bytes());
         out
@@ -848,7 +854,7 @@ impl VesperWorld {
             return Err("bad save magic");
         }
         let version = read_i32(&mut cur)?;
-        if !(1..=3).contains(&version) {
+        if !(1..=4).contains(&version) {
             return Err("unsupported save version");
         }
         let seed = read_i64(&mut cur)?;
@@ -872,7 +878,8 @@ impl VesperWorld {
         let header_and_tail = match version {
             1 => 65usize,
             2 => 73usize,
-            _ => 74usize,
+            3 => 74usize,
+            _ => 90usize,
         };
         if n < 0 || (n as usize) > MAX_EDITS || bytes.len() != header_and_tail + (n as usize) * 9 {
             return Err("edit count mismatch");
@@ -903,6 +910,9 @@ impl VesperWorld {
                 return Err("invalid pick flag");
             }
             w.owns_mossbound_pick = owns == 1;
+        }
+        if version == 4 {
+            w.road = crate::water_road::Road::read(read_u32(&mut cur)?, read_u32(&mut cur)?, read_i64(&mut cur)?, w.clock_ticks)?;
         }
         if !w.x.is_finite()
             || !w.y.is_finite()

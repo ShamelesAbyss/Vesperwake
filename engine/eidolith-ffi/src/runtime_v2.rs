@@ -1266,3 +1266,44 @@ mod tests {
     }
 }
 
+
+/// Read (verb zero) or transact against the displayed session and journal revision.
+/// # Safety
+/// The caller exclusively owns a live handle and 28 writable, non-overlapping i32s.
+#[no_mangle]
+pub unsafe extern "C" fn eidolith_water_road_v1(
+    handle: *mut EidolithRuntime, sid: u64, revision: u32, verb: i32, rune: i32,
+    out: *mut i32, count: usize,
+) -> i32 {
+    if handle.is_null() || out.is_null() || count != 28 { return -1; }
+    catch_unwind(AssertUnwindSafe(|| {
+        let rt = unsafe { &mut *handle };
+        if sid == 0 || rt.vesper().world_session_id != sid { return -1; }
+        let accepted = verb != 0 && rt.road_use(sid, revision, verb, rune);
+        let frame = rt.vesper().road_frame();
+        unsafe { std::ptr::copy_nonoverlapping(frame.as_ptr(), out, frame.len()) };
+        i32::from(accepted)
+    })).unwrap_or(-8)
+}
+
+#[test]
+fn road_packet_is_bounded_and_session_scoped() {
+    let mut rt = EidolithRuntime::new(EngineConfig::default()).unwrap();
+    let sid = rt.vesper_begin(8);
+    for _ in 0..12 { rt.vesper_step_tick(0.,false); }
+    let mut packet = [0i32;28];
+    let ptr = packet.as_mut_ptr();
+    unsafe {
+        assert_eq!(eidolith_water_road_v1(&mut rt,sid,0,1,0,ptr,27),-1);
+        assert_eq!(eidolith_water_road_v1(&mut rt,sid,0,1,0,ptr,28),1);
+        assert_eq!(packet[3],6);
+        assert_eq!(eidolith_water_road_v1(&mut rt,sid,0,1,0,ptr,28),0);
+        let saved=rt.vesper_encode();
+        let reopened=rt.vesper_decode(&saved).unwrap();
+        assert_ne!(sid,reopened);
+        assert_eq!(eidolith_water_road_v1(&mut rt,sid,1,1,0,ptr,28),-1);
+        assert_eq!(eidolith_water_road_v1(&mut rt,reopened,0,0,0,ptr,28),0);
+        assert_eq!(packet[3],6);
+        assert_eq!(packet[4],1);
+    }
+}

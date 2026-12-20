@@ -9,6 +9,16 @@ import kotlin.math.*
 
 /** Drive the actual simulation. Emit input for the production C++ instance builder. */
 fun main(args:Array<String>) {
+    // Each touch point has one role across defense, attack and claim.
+    fun combat(verb:Int)=WaterRoad(IntArray(28).apply { this[0]=verb; this[10]=1 },1)
+    val targets=listOf(11,12,13,31).map(::combat)
+    for (i in 0..100) {
+        val point=i/100f
+        check(targets.count { it.accepts(point) }==1)
+        check(targets[if (i<40) 0 else if (i>60) 1 else 2].accepts(point))
+    }
+    check(targets.none { it.accepts(Float.NaN) || it.accepts(-.01f) || it.accepts(1.01f) })
+    println("REGENT_TOUCH_ZONES_PASS")
     val dir=File(args.single()).apply { mkdirs() }
     fun snapshot(label:String):Sandbox {
         val bytes=File(dir,"$label.vspr").readBytes()
@@ -16,17 +26,28 @@ fun main(args:Array<String>) {
         check(view.encode().contentEquals(bytes))
         val sampled=File(dir,"$label.tiles").readBytes()
         check(sampled.size==4096)
+        val start=if(label=="spire") floor(view.x).toInt()-32 else -32
         for(i in sampled.indices)
-            check(view.tile(i%64-32,i/64-22).ordinal==sampled[i].toInt()) { "$label viewport mismatch at $i" }
+            check(view.tile(i%64+start,i/64-22).ordinal==sampled[i].toInt()) { "$label viewport mismatch at $i" }
         return view
     }
     var world=snapshot("surface")
     val spring=Lanternfen.spill(world.seed)
     val motion=MosskipperMotion()
     val bg=LumenQuadBatch(512)
-    val fg=LumenQuadBatch(1536)
+    val fg=LumenQuadBatch(1536,reserveForHud=320)
+    repeat(5000) { fg.rect(1f,1f,2f,2f,-1) }
+    check(fg.count==1216 && fg.dropped==3784)
+    fg.fen(FenArt.REGENT,1,0f,0f,44f,48f)
+    fg.surveyor(0,1f,1f,28f,false)
+    fg.text(LumenUiAtlas.bake(),"Guard",0f,0f,14f,-1,LumenQuadBatch.FLAG_CRITICAL)
+    check(fg.count==1223 && (1216 until fg.count).all {fg.flags[it] and LumenQuadBatch.FLAG_CRITICAL != 0})
+    fg.clear()
     val stride=SurveyorStride()
     fun capture(name:String,w:Int=800,h:Int=360,u:Float=28f,old:Boolean=false) {
+        val state=when(name) {"bindings","fold","before" -> "surface"; else -> name}
+        val packet=ByteBuffer.wrap(File(dir,"$state.road").readBytes()).order(ByteOrder.LITTLE_ENDIAN)
+        val road=WaterRoad(IntArray(28){packet.int},1)
         val cols=ceil(w/u).toInt()+4
         val rows=ceil(h/u).toInt()+4
         val left=floor(world.x).toInt()-cols/2
@@ -47,7 +68,8 @@ fun main(args:Array<String>) {
         val gait=stride.observe(world,false)
         val rain=world.weatherAt(floor(world.x).toInt())==Weather.RAIN
         bg.clear(); fg.clear()
-        if(old) {
+        val biome=RegionClimate.at(floor(world.x).toInt())
+        if(old || biome!=Biome.LANTERNFEN) {
             bg.moon(w*.78f,h*.19f,u,day.toDouble())
             bg.stars(w,h,1f,1f-day*.76f)
             bg.skyline(w,h,world.x,day)
@@ -62,6 +84,7 @@ fun main(args:Array<String>) {
             if(cells[i]!=Tile.MOSS.ordinal || i<cols || cells[i-cols]!=0) continue
             val x=left+i%cols
             val y=top+i/cols
+            if(!old && road.occupies(x,y)) continue
             val reed=FenSurface.reed(x,y,strata.elevation(i%cols),true,true)
             val tx=ox+i%cols*u
             val ty=oy+i/cols*u
@@ -84,6 +107,7 @@ fun main(args:Array<String>) {
                 fg.rect(x+u*.06f,y-u*.40f,x+u*.18f,y-u*.28f,0xff1b1429.toInt())
             }
         }
+        if(!old) road.encode(fg,w/2f,h/2f,world.x,world.y,u,datum,tick)
         fg.surveyor(SurveyorAnimation.frame(tick,name=="walk",!world.isGrounded,false,true),w/2f,h/2f,u,false)
         if(!old) Lanternfen.pick(fg,w/2f,h/2f,u,false,world.ownsMossboundPick,gait,0f,true)
         if(old) for(i in raw.indices) {
@@ -97,6 +121,8 @@ fun main(args:Array<String>) {
         }
         Lanternfen.rain(fg,RainWindow.sample(world,left,cols),RasterIndex.build(raw,cols,rows,world,left,top),
             64,w,h,1f,tick,world.x,world.y,u,left,top)
+        if(!old && name!="bindings" && road.verb!=0)
+            road.hud(fg,LumenUiAtlas.bake(),10f,67f,310f,48f)
         if(name=="bindings") {
             // Native UI glyphs and world art share one draw, never a texture.
             fg.rect(0f,0f,60f,80f,0xff000000.toInt(),LumenQuadBatch.FLAG_CRITICAL)
@@ -107,7 +133,7 @@ fun main(args:Array<String>) {
         }
         val b=ByteBuffer.allocate(64+3*cells.size+68*(bg.count+fg.count)).order(ByteOrder.LITTLE_ENDIAN)
         b.putInt(cols).putInt(rows).putFloat(ox).putFloat(oy).putFloat(u).putInt(w).putInt(h)
-        b.putInt(Biome.LANTERNFEN.topColor).putInt(Biome.LANTERNFEN.horizon).putFloat(day)
+        b.putInt(biome.topColor).putInt(biome.horizon).putFloat(day)
         for(i in cells.indices) {
             val x=i%cols; val y=i/cols
             val mat=PrismaAtlas.renderMaterial(cells,cols,rows,x,y,lit)
@@ -169,4 +195,8 @@ fun main(args:Array<String>) {
     world=snapshot("clear")
     check(world.weatherAt(spring)!=Weather.RAIN)
     capture("clear")
+    for(name in listOf("vault","warning","impact","opening","claim","mill","night","hook","spire")) {
+        world=snapshot(name)
+        capture(name)
+    }
 }

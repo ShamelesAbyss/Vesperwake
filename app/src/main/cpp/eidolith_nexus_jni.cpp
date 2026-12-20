@@ -186,6 +186,7 @@ int32_t eidolith_world_place_v2(
     int32_t tx,
     int32_t ty,
     uint8_t tile);
+int32_t eidolith_water_road_v1(EidolithRuntime*, uint64_t, uint32_t, int32_t, int32_t, int32_t*, size_t);
 int32_t eidolith_world_craft_v2(EidolithRuntime* handle, uint32_t recipe_id, int32_t amount);
 int32_t eidolith_world_craft_pick_v2(EidolithRuntime* handle);
 int32_t eidolith_world_build_camp_v2(EidolithRuntime* handle, int32_t x0, int32_t y0);
@@ -931,6 +932,22 @@ Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeWorldPlace(
         host->runtime, static_cast<uint64_t>(sessionId), static_cast<uint64_t>(eventId), tx, ty, static_cast<uint8_t>(tile));
     if (r == 0) { host->tile_edits++; host->sound_events++; }
     return r;
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeWaterRoad(
+    JNIEnv* env, jclass, jlong handle, jlong session, jint revision, jint verb, jint rune, jintArray out) {
+    auto* host = reinterpret_cast<NexusHost*>(handle);
+    constexpr jsize words = 28;
+    if (!host || !host->runtime || !out || env->GetArrayLength(out) != words) return -1;
+    jint frame[words]{};
+    int32_t result;
+    {
+        std::lock_guard<std::mutex> lock(host->runtime_mu);
+        result = eidolith_water_road_v1(host->runtime, session, revision, verb, rune, frame, words);
+    }
+    if (result >= 0) env->SetIntArrayRegion(out, 0, words, frame);
+    return result;
 }
 
 extern "C" JNIEXPORT jboolean JNICALL

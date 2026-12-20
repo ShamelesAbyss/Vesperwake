@@ -71,7 +71,7 @@ class Sandbox(val seed: Long) {
         const val MAX_EDITS = 8192
         const val DAY_TICKS = 14_400L
         const val WEATHER_TICKS = 1_800L
-        const val MAX_SAVE_LENGTH = 74 + 9 * MAX_EDITS
+        const val MAX_SAVE_LENGTH = 90 + 9 * MAX_EDITS
         private const val LIMIT = 1_000_000
         // Match the inclusive right-edge collision sample on freshly decoded poses.
         private const val BODY_RIGHT_EDGE = .279999
@@ -102,7 +102,7 @@ class Sandbox(val seed: Long) {
             val b = ByteBuffer.wrap(bytes)
             require(b.getInt(bytes.size - 4) == crc(bytes, bytes.size - 4))
             require(b.int == MAGIC)
-            val version = b.int; require(version in 1..3)
+            val version = b.int; require(version in 1..4)
             val world = Sandbox(b.long)
             world.x = b.double; world.y = b.double; world.vy = b.double
             val jump = b.get().toInt()
@@ -111,7 +111,7 @@ class Sandbox(val seed: Long) {
                 val count = b.int; require(count in 0..MAX_EDITS); world.inventory[i] = count
             }
             val n = b.int
-            require(n in 0..MAX_EDITS && bytes.size == (when(version) { 1 -> 65; 2 -> 73; else -> 74 }) + n * 9)
+            require(n in 0..MAX_EDITS && bytes.size == (when(version) { 1 -> 65; 2 -> 73; 3 -> 74; else -> 90 }) + n * 9)
             repeat(n) {
                 val x = b.int; val y = b.int; val t = b.get().toInt()
                 require(world.editable(x, y) && t in 0..Tile.LUMEN.ordinal && world.natural(x, y) != tiles[t])
@@ -122,6 +122,20 @@ class Sandbox(val seed: Long) {
             if (version >= 3) {
                 val owns = b.get().toInt(); require(owns in 0..1)
                 world.ownsMossboundPick = owns == 1
+            }
+            if (version == 4) {
+                // Preserve the native journal verbatim across portable export and detached copies.
+                val start = b.position()
+                val flags = b.int
+                val fiber = b.int
+                val cut = b.long
+                require(flags in 0..16383 && fiber in 0..99 && cut in -1L..world.clockTicks)
+                fun requires(mask:Int, dependencies:Int) =
+                    flags and mask == 0 || flags and dependencies == dependencies
+                require(requires(16,2) && requires(32,17) && requires(64,16) &&
+                    requires(384,104) && requires(512,256) && requires(1024,36) && requires(8192,4608) &&
+                    flags and 384 != 384)
+                world.roadJournal = bytes.copyOfRange(start, b.position())
             }
             require(world.x in (-LIMIT + .28)..(LIMIT - BODY_RIGHT_EDGE) && world.y in -96.0..128.0 && world.vy in -.30.. .42)
             require(!world.blocked(world.x, world.y))
@@ -738,14 +752,16 @@ class Sandbox(val seed: Long) {
         }
         return encodeKotlinSnapshot()
     }
+    private var roadJournal: ByteArray? = null
     private fun encodeKotlinSnapshot(): ByteArray {
-        val bytes = ByteArray(74 + 9 * edits.size)
+        val bytes = ByteArray(74 + (roadJournal?.size ?: 0) + 9 * edits.size)
         val b = ByteBuffer.wrap(bytes)
-        b.putInt(MAGIC).putInt(3).putLong(seed).putDouble(x).putDouble(y).putDouble(vy).put((if (jumpHeld) 1 else 0).toByte())
+        b.putInt(MAGIC).putInt(if (roadJournal == null) 3 else 4).putLong(seed).putDouble(x).putDouble(y).putDouble(vy).put((if (jumpHeld) 1 else 0).toByte())
         for (i in Tile.MOSS.ordinal..Tile.LUMEN.ordinal) b.putInt(inventory[i])
         b.putInt(edits.size)
         for ((k, v) in edits.toSortedMap()) b.putInt((k shr 32).toInt()).putInt(k.toInt()).put(v.ordinal.toByte())
         b.putLong(clockTicks).put((if(ownsMossboundPick) 1 else 0).toByte())
+        roadJournal?.let { b.put(it) }
         b.putInt(crc(bytes, b.position()))
         return bytes
     }
