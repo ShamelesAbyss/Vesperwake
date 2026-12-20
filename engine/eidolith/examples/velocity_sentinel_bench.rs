@@ -32,6 +32,7 @@ fn main() {
         sentinel.record(FrameSample {
             total_us,
             cpu_us: total_us,
+            frame_interval_us: None,
             gpu_us: None,
             aegis_ns: None,
             arena_high_water_bytes: arena.high_water_bytes(),

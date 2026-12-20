@@ -34,6 +34,9 @@ pub struct FrameSample {
     pub total_us: u64,
     /// CPU simulation + preparation duration (microseconds).
     pub cpu_us: u64,
+    /// Actual wall-clock interval between consecutive frame callbacks (microseconds).
+    /// `None` when no real frame interval was measured (never inferred from `cpu_us`).
+    pub frame_interval_us: Option<u64>,
     /// Optional GPU duration (microseconds); `None` when hardware timestamps are unavailable.
     pub gpu_us: Option<u64>,
     /// Optional AEGIS async integrity overhead (nanoseconds).
@@ -57,7 +60,10 @@ pub struct SentinelSummary {
     pub p95_us: u64,
     pub p99_us: u64,
     pub p99_9_us: u64,
-    pub sustained_fps: f64,
+    /// Mean wall-clock interval between consecutive frames (`None` when unmeasured).
+    pub frame_interval_mean_us: Option<f64>,
+    /// Derived strictly from measured `frame_interval_us`, NEVER from `1e6 / cpu_us`.
+    pub sustained_fps: Option<f64>,
     pub missed_120hz_deadlines: u64,
     pub missed_budget_5_5ms: u64,
     pub cpu_mean_us: f64,
@@ -196,7 +202,8 @@ impl SentinelTelemetry {
                 p95_us: 0,
                 p99_us: 0,
                 p99_9_us: 0,
-                sustained_fps: 0.0,
+                frame_interval_mean_us: None,
+                sustained_fps: None,
                 missed_120hz_deadlines: 0,
                 missed_budget_5_5ms: 0,
                 cpu_mean_us: 0.0,
@@ -213,6 +220,8 @@ impl SentinelTelemetry {
         let n = self.filled;
         let mut total_sum = 0u128;
         let mut cpu_sum = 0u128;
+        let mut interval_sum = 0u128;
+        let mut interval_count = 0u64;
         let mut gpu_sum = 0u128;
         let mut gpu_count = 0u64;
         let mut aegis_sum = 0u128;
@@ -222,6 +231,12 @@ impl SentinelTelemetry {
             self.sort_scratch[i] = sample.total_us;
             total_sum += u128::from(sample.total_us);
             cpu_sum += u128::from(sample.cpu_us);
+            if let Some(iv) = sample.frame_interval_us {
+                if iv > 0 {
+                    interval_sum += u128::from(iv);
+                    interval_count += 1;
+                }
+            }
             if let Some(g) = sample.gpu_us {
                 gpu_sum += u128::from(g);
                 gpu_count += 1;
@@ -236,11 +251,18 @@ impl SentinelTelemetry {
         sorted.sort_unstable();
 
         let mean_us = (total_sum as f64) / (n as f64);
-        let sustained_fps = if mean_us > 0.0 {
-            1_000_000.0 / mean_us
+        let frame_interval_mean_us = if interval_count > 0 {
+            Some((interval_sum as f64) / (interval_count as f64))
         } else {
-            0.0
+            None
         };
+        let sustained_fps = frame_interval_mean_us.and_then(|iv| {
+            if iv > 0.0 {
+                Some(1_000_000.0 / iv)
+            } else {
+                None
+            }
+        });
 
         SentinelSummary {
             workload: self.workload,
@@ -253,6 +275,7 @@ impl SentinelTelemetry {
             p95_us: percentile(sorted, 95.0),
             p99_us: percentile(sorted, 99.0),
             p99_9_us: percentile(sorted, 99.9),
+            frame_interval_mean_us,
             sustained_fps,
             missed_120hz_deadlines: self.missed_120hz_deadlines,
             missed_budget_5_5ms: self.missed_budget_5_5ms,
@@ -280,6 +303,14 @@ impl SentinelTelemetry {
     pub fn export_json(&mut self) -> String {
         let s = self.summarize();
         let mut out = String::with_capacity(512);
+        let interval_field = match s.frame_interval_mean_us {
+            Some(v) => format!("{v:.2}"),
+            None => "\"unmeasured\"".to_string(),
+        };
+        let fps_field = match s.sustained_fps {
+            Some(v) => format!("{v:.2}"),
+            None => "\"unmeasured\"".to_string(),
+        };
         let gpu_field = match s.gpu_mean_us {
             Some(v) => format!("{v:.2}"),
             None => "\"unmeasured\"".to_string(),
@@ -290,7 +321,7 @@ impl SentinelTelemetry {
         };
         let _ = write!(
             out,
-            "{{\"schema\":\"eidolith.sentinel.v1\",\
+            "{{\"schema\":\"eidolith.sentinel.v2\",\
 \"workload\":\"{}\",\
 \"total_frames\":{},\
 \"window_frames\":{},\
@@ -301,7 +332,9 @@ impl SentinelTelemetry {
 \"p95_us\":{},\
 \"p99_us\":{},\
 \"p99_9_us\":{},\
-\"sustained_fps\":{:.2},\
+\"frame_interval_mean_us\":{},\
+\"sustained_fps\":{},\
+\"panel_fps\":\"unmeasured\",\
 \"missed_120hz_deadlines\":{},\
 \"missed_budget_5_5ms\":{},\
 \"cpu_mean_us\":{:.2},\
@@ -322,7 +355,8 @@ impl SentinelTelemetry {
             s.p95_us,
             s.p99_us,
             s.p99_9_us,
-            s.sustained_fps,
+            interval_field,
+            fps_field,
             s.missed_120hz_deadlines,
             s.missed_budget_5_5ms,
             s.cpu_mean_us,
@@ -340,6 +374,10 @@ impl SentinelTelemetry {
     /// Render a human-readable diagnostic summary.
     pub fn export_text(&mut self) -> String {
         let s = self.summarize();
+        let fps = match s.sustained_fps {
+            Some(v) => format!("{v:.2}"),
+            None => "unmeasured".to_string(),
+        };
         let gpu = match s.gpu_mean_us {
             Some(v) => format!("{v:.2} us"),
             None => "unmeasured".to_string(),
@@ -352,7 +390,7 @@ impl SentinelTelemetry {
             "SENTINEL Report [workload={}]\n\
 frames={} (window={})\n\
 frame_us: min={} p50={} p95={} p99={} p99.9={} max={} mean={:.2}\n\
-sustained_fps={:.2} missed_120hz={} missed_5.5ms={}\n\
+sustained_fps={} panel_fps=unmeasured missed_120hz={} missed_5.5ms={}\n\
 cpu_mean={:.2} us gpu_mean={} aegis_mean={}\n\
 peak_arena={} B peak_chunks={} thermal_transitions={} fold_transitions={} max_thermal={:?}",
             s.workload.as_str(),
@@ -365,7 +403,7 @@ peak_arena={} B peak_chunks={} thermal_transitions={} fold_transitions={} max_th
             s.p99_9_us,
             s.max_us,
             s.mean_us,
-            s.sustained_fps,
+            fps,
             s.missed_120hz_deadlines,
             s.missed_budget_5_5ms,
             s.cpu_mean_us,

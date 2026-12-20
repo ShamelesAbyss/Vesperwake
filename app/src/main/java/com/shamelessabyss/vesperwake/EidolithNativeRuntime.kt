@@ -12,8 +12,19 @@ import android.view.Surface
 internal class EidolithNativeRuntime : AutoCloseable {
     private var handle: Long = 0L
     val isActive: Boolean get() = handle != 0L
+    val isAudioActive: Boolean
+        get() {
+            val h = handle
+            return h != 0L && runCatching { nativeIsAudioActive(h) }.getOrDefault(false)
+        }
     @Volatile var isVulkanActive: Boolean = false
         private set
+
+    fun uploadTerrainAtlas(width: Int, height: Int, rgba: ByteArray): Boolean {
+        val h = handle
+        if (h == 0L || width <= 0 || height <= 0) return false
+        return runCatching { nativeUploadTerrainAtlas(h, width, height, rgba) }.getOrDefault(false)
+    }
 
     fun start(
         seed: Long = 0xE1D0_1174L,
@@ -51,16 +62,25 @@ internal class EidolithNativeRuntime : AutoCloseable {
     fun renderVulkanFrame(
         cols: Int,
         rows: Int,
-        tiles: ByteArray,
-        ambientLight: Int,
-        heroCol: Int,
-        heroRow: Int,
+        terrainIds: ShortArray,
+        lightLevels: ByteArray,
+        originX: Float,
+        originY: Float,
+        tilePitchPx: Float,
+        viewW: Int,
+        viewH: Int,
+        skyTopArgb: Int,
+        skyHorizonArgb: Int,
         daylight: Float,
     ): Boolean {
         val h = handle
         if (h == 0L || !isVulkanActive) return false
         return runCatching {
-            nativeRenderVulkanFrame(h, cols, rows, tiles, ambientLight, heroCol, heroRow, daylight)
+            nativeRenderVulkanFrame(
+                h, cols, rows, terrainIds, lightLevels,
+                originX, originY, tilePitchPx, viewW, viewH,
+                skyTopArgb, skyHorizonArgb, daylight,
+            )
         }.getOrDefault(false)
     }
 
@@ -140,9 +160,12 @@ internal class EidolithNativeRuntime : AutoCloseable {
         @JvmStatic private external fun nativeAttachSurface(handle: Long, surface: Surface, width: Int, height: Int): Boolean
         @JvmStatic private external fun nativeResizeSurface(handle: Long, width: Int, height: Int): Boolean
         @JvmStatic private external fun nativeDetachSurface(handle: Long)
+        @JvmStatic private external fun nativeUploadTerrainAtlas(handle: Long, width: Int, height: Int, rgba: ByteArray): Boolean
+        @JvmStatic private external fun nativeIsAudioActive(handle: Long): Boolean
         @JvmStatic private external fun nativeRenderVulkanFrame(
-            handle: Long, cols: Int, rows: Int, tiles: ByteArray, ambientLight: Int,
-            heroCol: Int, heroRow: Int, daylight: Float,
+            handle: Long, cols: Int, rows: Int, terrainIds: ShortArray, lightLevels: ByteArray,
+            originX: Float, originY: Float, tilePitchPx: Float, viewW: Int, viewH: Int,
+            skyTopArgb: Int, skyHorizonArgb: Int, daylight: Float,
         ): Boolean
         @JvmStatic private external fun nativeSyncWorld(handle: Long, seed: Long, playerX: Long, playerY: Long, hp: Long, invCount: Long)
         @JvmStatic private external fun nativeApplyTileEdit(handle: Long, tileX: Long, tileY: Long, newMaterial: Int, playerX: Float, playerY: Float): Long

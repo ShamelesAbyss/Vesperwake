@@ -14,10 +14,15 @@
 //  3. Resetting a fence before a vkQueueSubmit that subsequently fails marks
 //     submit_failed_after_reset = true (caller MUST NOT wait on that reset fence)
 //     and sets retirement_uncertain = true (fail-closed).
-//  4. Fresh Direct Vulkan proof requires an exact PresentSuccess (VK_SUCCESS) on
-//     the CURRENT surface generation with !retirement_uncertain and swapchain_ready.
-//     Swapchain init, skipped frames, SUBOPTIMAL, OUT_OF_DATE, and errors NEVER
-//     satisfy proof. Every attach/resize/detach/resume/rebind resets proof.
+//  4. Request epoch gating: every pause/resize/detach/attach advances `request_epoch`.
+//     A late worker result from an earlier epoch can NEVER restore DIRECT_VULKAN proof.
+//  5. Failed acquire/submit/present paths explicitly revoke current Vulkan proof.
+//  6. Bounded quarantine cap: if active quarantined generations reach
+//     `kMaxQuarantinedGenerations`, `quarantine_overflow` latches and fails closed so
+//     repeated fold cycles cannot accumulate resources without bound.
+//  7. Fresh Direct Vulkan proof requires an exact PresentSuccess (VK_SUCCESS) on
+//     the CURRENT surface generation AND CURRENT request epoch with
+//     !retirement_uncertain and swapchain_ready.
 
 #include <cstdint>
 
@@ -120,22 +125,34 @@ struct SwapchainImageLifecycle {
 
 class GenerationTracker final {
 public:
+    static constexpr uint64_t kMaxQuarantinedGenerations = 4;
+
+    uint64_t advanceRequestEpoch() noexcept {
+        ++request_epoch_;
+        if (request_epoch_ == 0) ++request_epoch_;
+        proven_generation_ = 0;
+        frames_presented_this_gen_ = 0;
+        return request_epoch_;
+    }
+
     uint64_t beginGeneration() noexcept {
         ++surface_generation_;
         if (surface_generation_ == 0) ++surface_generation_;
         swapchain_ready_ = false;
+        proven_generation_ = 0;
         frames_presented_this_gen_ = 0;
         return surface_generation_;
     }
 
     void markSwapchainReady() noexcept {
-        if (!retirement_uncertain_ && surface_generation_ != 0) {
+        if (!retirement_uncertain_ && !quarantine_overflow_ && surface_generation_ != 0) {
             swapchain_ready_ = true;
         }
     }
 
     void invalidateGeneration(bool uncertain) noexcept {
         swapchain_ready_ = false;
+        proven_generation_ = 0;
         frames_presented_this_gen_ = 0;
         ++surface_generation_;
         if (surface_generation_ == 0) ++surface_generation_;
@@ -144,12 +161,31 @@ public:
         }
     }
 
+    void onAcquireOrSubmitFailed() noexcept {
+        proven_generation_ = 0;
+        frames_presented_this_gen_ = 0;
+    }
+
+    // Backward-compatible overload uses current request epoch.
     void onPresentResult(PresentOutcome outcome) noexcept {
+        onPresentResult(outcome, request_epoch_);
+    }
+
+    void onPresentResult(PresentOutcome outcome, uint64_t epoch) noexcept {
+        if (epoch != request_epoch_) {
+            // Stale worker result from an earlier pause/resize/detach/attach epoch: ignore.
+            return;
+        }
         if (outcome == PresentOutcome::Success && swapchain_ready_ && !retirement_uncertain_ &&
-            surface_generation_ != 0) {
+            !quarantine_overflow_ && surface_generation_ != 0) {
             proven_generation_ = surface_generation_;
+            proven_epoch_ = epoch;
             ++frames_presented_this_gen_;
             ++frames_presented_total_;
+        } else if (outcome != PresentOutcome::Success && outcome != PresentOutcome::Skipped) {
+            // Failed/out-of-date/suboptimal present explicitly revokes current Vulkan proof.
+            proven_generation_ = 0;
+            frames_presented_this_gen_ = 0;
         }
     }
 
@@ -157,39 +193,62 @@ public:
         ++quarantined_semaphores_;
     }
 
-    void recordQuarantinedRetirement() noexcept {
-        ++quarantined_retirements_;
+    // Returns false if quarantine overflow latched (fail-closed).
+    bool recordQuarantinedRetirement() noexcept {
+        ++quarantined_retirements_total_;
+        ++active_quarantined_generations_;
         retirement_uncertain_ = true;
         swapchain_ready_ = false;
+        proven_generation_ = 0;
         frames_presented_this_gen_ = 0;
+        if (active_quarantined_generations_ >= kMaxQuarantinedGenerations) {
+            quarantine_overflow_ = true;
+            return false;
+        }
+        return true;
+    }
+
+    void onQuarantinedGenerationReaped() noexcept {
+        if (active_quarantined_generations_ > 0) {
+            --active_quarantined_generations_;
+        }
     }
 
     bool hasFreshVulkanProof() const noexcept {
         return swapchain_ready_ &&
                !retirement_uncertain_ &&
+               !quarantine_overflow_ &&
                surface_generation_ != 0 &&
                proven_generation_ == surface_generation_ &&
+               proven_epoch_ == request_epoch_ &&
                frames_presented_this_gen_ > 0;
     }
 
+    uint64_t requestEpoch() const noexcept { return request_epoch_; }
     uint64_t surfaceGeneration() const noexcept { return surface_generation_; }
     uint64_t provenGeneration() const noexcept { return proven_generation_; }
     uint64_t framesPresentedThisGen() const noexcept { return frames_presented_this_gen_; }
     uint64_t framesPresentedTotal() const noexcept { return frames_presented_total_; }
     bool swapchainReady() const noexcept { return swapchain_ready_; }
     bool retirementUncertain() const noexcept { return retirement_uncertain_; }
+    bool quarantineOverflow() const noexcept { return quarantine_overflow_; }
     uint64_t quarantinedSemaphores() const noexcept { return quarantined_semaphores_; }
-    uint64_t quarantinedRetirements() const noexcept { return quarantined_retirements_; }
+    uint64_t quarantinedRetirements() const noexcept { return quarantined_retirements_total_; }
+    uint64_t activeQuarantinedGenerations() const noexcept { return active_quarantined_generations_; }
 
 private:
+    uint64_t request_epoch_{1};
+    uint64_t proven_epoch_{0};
     uint64_t surface_generation_{0};
     uint64_t proven_generation_{0};
     uint64_t frames_presented_this_gen_{0};
     uint64_t frames_presented_total_{0};
     bool swapchain_ready_{false};
     bool retirement_uncertain_{false};
+    bool quarantine_overflow_{false};
     uint64_t quarantined_semaphores_{0};
-    uint64_t quarantined_retirements_{0};
+    uint64_t quarantined_retirements_total_{0};
+    uint64_t active_quarantined_generations_{0};
 };
 
 } // namespace eidolith::lumen

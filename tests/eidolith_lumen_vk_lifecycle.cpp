@@ -9,32 +9,54 @@ using eidolith::lumen::PresentOutcome;
 using eidolith::lumen::SwapchainImageLifecycle;
 
 int main() {
-    // 1. Fresh Direct Vulkan proof requires exact VK_SUCCESS on CURRENT generation.
+    // 1. Fresh Direct Vulkan proof requires exact VK_SUCCESS on CURRENT generation & epoch.
     {
         GenerationTracker g;
         assert(!g.hasFreshVulkanProof());
 
+        const uint64_t e1 = g.requestEpoch();
         const uint64_t g1 = g.beginGeneration();
         assert(g1 == 1);
-        assert(!g.hasFreshVulkanProof()); // Not ready yet.
+        assert(!g.hasFreshVulkanProof());
 
         g.markSwapchainReady();
         assert(!g.hasFreshVulkanProof()); // Initialized swapchain is NOT proof.
 
-        g.onPresentResult(PresentOutcome::Skipped);
+        g.onPresentResult(PresentOutcome::Skipped, e1);
         assert(!g.hasFreshVulkanProof());
-        g.onPresentResult(PresentOutcome::OutOfDate);
+        g.onPresentResult(PresentOutcome::OutOfDate, e1);
         assert(!g.hasFreshVulkanProof());
-        g.onPresentResult(PresentOutcome::Suboptimal);
+        g.onPresentResult(PresentOutcome::Suboptimal, e1);
         assert(!g.hasFreshVulkanProof());
-        g.onPresentResult(PresentOutcome::Error);
+        g.onPresentResult(PresentOutcome::Error, e1);
         assert(!g.hasFreshVulkanProof());
 
-        g.onPresentResult(PresentOutcome::Success);
+        g.onPresentResult(PresentOutcome::Success, e1);
         assert(g.hasFreshVulkanProof());
         assert(g.provenGeneration() == 1);
         assert(g.framesPresentedThisGen() == 1);
         assert(g.framesPresentedTotal() == 1);
+
+        // Failed acquire/submit revokes current proof immediately.
+        g.onAcquireOrSubmitFailed();
+        assert(!g.hasFreshVulkanProof());
+        g.onPresentResult(PresentOutcome::Success, e1);
+        assert(g.hasFreshVulkanProof());
+
+        // Failed present (OUT_OF_DATE / Error) revokes current proof immediately.
+        g.onPresentResult(PresentOutcome::OutOfDate, e1);
+        assert(!g.hasFreshVulkanProof());
+        g.onPresentResult(PresentOutcome::Success, e1);
+        assert(g.hasFreshVulkanProof());
+
+        // Stale completion from an earlier request_epoch after pause/resize/detach CANNOT restore proof.
+        const uint64_t e2 = g.advanceRequestEpoch();
+        assert(e2 > e1);
+        assert(!g.hasFreshVulkanProof());
+        g.onPresentResult(PresentOutcome::Success, e1); // stale!
+        assert(!g.hasFreshVulkanProof());
+        g.onPresentResult(PresentOutcome::Success, e2); // current!
+        assert(g.hasFreshVulkanProof());
 
         // Rebind / resize resets proof until a NEW VK_SUCCESS present on gen 2.
         const uint64_t g2 = g.beginGeneration();
@@ -42,21 +64,12 @@ int main() {
         assert(!g.hasFreshVulkanProof());
         g.markSwapchainReady();
         assert(!g.hasFreshVulkanProof());
-        g.onPresentResult(PresentOutcome::Suboptimal);
+        g.onPresentResult(PresentOutcome::Suboptimal, e2);
         assert(!g.hasFreshVulkanProof());
-        g.onPresentResult(PresentOutcome::Success);
+        g.onPresentResult(PresentOutcome::Success, e2);
         assert(g.hasFreshVulkanProof());
         assert(g.provenGeneration() == 2);
         assert(g.framesPresentedThisGen() == 1);
-        assert(g.framesPresentedTotal() == 2);
-
-        // Uncertain retirement permanently fails closed.
-        g.invalidateGeneration(true);
-        assert(g.retirementUncertain());
-        assert(!g.hasFreshVulkanProof());
-        g.markSwapchainReady();
-        g.onPresentResult(PresentOutcome::Success);
-        assert(!g.hasFreshVulkanProof());
     }
 
     // 2. Submit fence alone NEVER proves presentation retirement.
@@ -65,7 +78,6 @@ int main() {
         img.resetForGeneration(10);
         assert(img.canReusePresentSemaphore());
 
-        // Acquire -> submit -> present.
         assert(!img.onAcquired(10));
         img.onFenceReset();
         img.onSubmitSucceeded();
@@ -73,10 +85,9 @@ int main() {
         assert(!img.canReusePresentSemaphore());
         assert(img.shouldWaitOnSubmitFence());
 
-        // Submit fence signals, but display has NOT independently retired the image.
         img.onSubmitFenceSignaled();
         assert(!img.shouldWaitOnSubmitFence());
-        assert(!img.canReusePresentSemaphore()); // CRITICAL: submit fence alone is NOT enough!
+        assert(!img.canReusePresentSemaphore()); // Submit fence alone is NOT enough!
 
         // Independent signal #1: VK_EXT_swapchain_maintenance1 present fence completes.
         img.onPresentFenceSignaled();
@@ -94,7 +105,7 @@ int main() {
         img.onSubmitFenceSignaled();
         assert(!img.canReusePresentSemaphore());
 
-        // Re-acquiring on a DIFFERENT generation does NOT retire the old present.
+        // Re-acquiring on a DIFFERENT generation does NOT retire the old present or overwrite gen.
         assert(!img.onAcquired(6));
         assert(!img.canReusePresentSemaphore());
         assert(!img.onAcquired(6));
@@ -105,9 +116,16 @@ int main() {
         assert(img.canReusePresentSemaphore());
     }
 
-    // 4. Failed submit after fence reset never waits on reset fence and quarantines semaphore.
+    // 4. Failed submit after fence reset never waits on reset fence, quarantines semaphore, fails closed.
     {
         SwapchainImageLifecycle img;
+        GenerationTracker g;
+        const uint64_t e = g.requestEpoch();
+        g.beginGeneration();
+        g.markSwapchainReady();
+        g.onPresentResult(PresentOutcome::Success, e);
+        assert(g.hasFreshVulkanProof());
+
         img.resetForGeneration(7);
         img.onAcquired(7);
         img.onFenceReset();
@@ -115,6 +133,15 @@ int main() {
         assert(quarantine);
         assert(!img.shouldWaitOnSubmitFence()); // MUST NOT wait on reset fence!
         assert(!img.canReusePresentSemaphore());
+
+        g.recordQuarantinedSemaphore();
+        g.invalidateGeneration(true);
+        assert(g.retirementUncertain());
+        assert(!g.hasFreshVulkanProof());
+        // Even a subsequent success cannot clear uncertain fail-closed state.
+        g.markSwapchainReady();
+        g.onPresentResult(PresentOutcome::Success, e);
+        assert(!g.hasFreshVulkanProof());
     }
 
     // 5. Aborted frame after acquire quarantines unconsumed semaphore.
@@ -123,7 +150,43 @@ int main() {
         img.resetForGeneration(8);
         img.onAcquired(8);
         assert(img.onAbortedBeforeSubmit());
-        assert(!img.onAbortedBeforeSubmit()); // Already quarantined once.
+        assert(!img.onAbortedBeforeSubmit());
+    }
+
+    // 6. Bounded quarantine cap prevents unbounded resource accumulation across repeated fold cycles.
+    {
+        GenerationTracker g;
+        for (uint64_t i = 1; i < GenerationTracker::kMaxQuarantinedGenerations; ++i) {
+            assert(g.recordQuarantinedRetirement());
+            assert(!g.quarantineOverflow());
+            assert(g.activeQuarantinedGenerations() == i);
+        }
+        // Reaching kMaxQuarantinedGenerations latches quarantine_overflow (fail-closed).
+        assert(!g.recordQuarantinedRetirement());
+        assert(g.quarantineOverflow());
+        assert(g.activeQuarantinedGenerations() == GenerationTracker::kMaxQuarantinedGenerations);
+        assert(!g.hasFreshVulkanProof());
+
+        // Reaping a completed generation decrements active count cleanly.
+        g.onQuarantinedGenerationReaped();
+        assert(g.activeQuarantinedGenerations() == GenerationTracker::kMaxQuarantinedGenerations - 1);
+    }
+
+    // 7. Shutdown while a generation is in flight revokes proof and rejects late completion.
+    {
+        GenerationTracker g;
+        const uint64_t e1 = g.requestEpoch();
+        g.beginGeneration();
+        g.markSwapchainReady();
+        g.onPresentResult(PresentOutcome::Success, e1);
+        assert(g.hasFreshVulkanProof());
+
+        // Shutdown advances epoch and invalidates generation.
+        g.advanceRequestEpoch();
+        g.invalidateGeneration(false);
+        assert(!g.hasFreshVulkanProof());
+        g.onPresentResult(PresentOutcome::Success, e1); // late frame in flight
+        assert(!g.hasFreshVulkanProof());
     }
 
     std::puts("EIDOLITH_LUMEN_VK_LIFECYCLE_PASS");

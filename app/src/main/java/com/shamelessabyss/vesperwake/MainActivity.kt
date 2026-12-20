@@ -1077,6 +1077,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         nextSaveDocumentRequest=savedInstanceState?.getInt("vesper-save-document-next",7400)?.coerceIn(7400,32001) ?: 7400
         eidolithRuntime.start(seed = SEED, displayHz = currentDisplayHz())
+        uploadPrismaTerrainAtlasToVulkan()
         glass = GlassSound(this)
         val remembered=runCatching { slotPrefs().getString("active",null) }.getOrNull()
         currentSlot=WorldSlot.entries.firstOrNull { it.name==remembered } ?: WorldSlot.LEGACY
@@ -1100,8 +1101,13 @@ class MainActivity : Activity() {
             onNativeSound = { soundId, prio, gain, dx, dy ->
                 eidolithRuntime.playSound(soundId, prio, gain, dx, dy)
             },
-            onVulkanRender = { cols, rows, tiles, ambient, heroCol, heroRow, daylight ->
-                eidolithRuntime.renderVulkanFrame(cols, rows, tiles, ambient, heroCol, heroRow, daylight)
+            isNativeAudioActive = { eidolithRuntime.isAudioActive },
+            onVulkanRender = { cols, rows, terrainIds, lightLevels, originX, originY, tilePitchPx, viewW, viewH, skyTop, skyHorizon, daylight ->
+                eidolithRuntime.renderVulkanFrame(
+                    cols, rows, terrainIds, lightLevels,
+                    originX, originY, tilePitchPx, viewW, viewH,
+                    skyTop, skyHorizon, daylight,
+                )
             }) { found ->
             stock=found
             if(::hotbar.isInitialized) hotbar.refresh(found,field.mode)
@@ -1333,6 +1339,24 @@ class MainActivity : Activity() {
         if(!hasFocus) hardware.reset() else if(dialog==null) showImmersive(controls.read().immersive)
     }
     private val eidolithRuntime = EidolithNativeRuntime()
+    private fun uploadPrismaTerrainAtlasToVulkan() {
+        runCatching {
+            val opts = android.graphics.BitmapFactory.Options().apply {
+                inScaled = false
+                inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888
+            }
+            val bmp = assets.open(PrismaAtlas.TERRAIN_ASSET).use {
+                android.graphics.BitmapFactory.decodeStream(it, null, opts)
+            } ?: return
+            if (bmp.width == PrismaAtlas.TERRAIN_WIDTH && bmp.height == PrismaAtlas.TERRAIN_HEIGHT) {
+                val bytes = ByteArray(bmp.width * bmp.height * 4)
+                val buf = java.nio.ByteBuffer.wrap(bytes)
+                bmp.copyPixelsToBuffer(buf)
+                eidolithRuntime.uploadTerrainAtlas(bmp.width, bmp.height, bytes)
+            }
+            bmp.recycle()
+        }
+    }
     private fun currentDisplayHz(): Int =
         if (android.os.Build.VERSION.SDK_INT >= 30) (display?.refreshRate ?: 60f).toInt().coerceAtLeast(1) else 60
     override fun onConfigurationChanged(configuration:android.content.res.Configuration) {
@@ -1455,9 +1479,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val onNativeSync:(Long,Long,Long,Long,Long)->Unit = { _,_,_,_,_ -> },
     private val onNativeTileEdit:(Long,Long,Int,Float,Float)->Unit = { _,_,_,_,_ -> },
     private val onNativeSound:(Int,Int,Float,Float,Float)->Unit = { _,_,_,_,_ -> },
-    private val onVulkanRender:(Int,Int,ByteArray,Int,Int,Int,Float)->Boolean = { _,_,_,_,_,_,_ -> false },
+    private val isNativeAudioActive:()->Boolean = { false },
+    private val onVulkanRender:(Int,Int,ShortArray,ByteArray,Float,Float,Float,Int,Int,Int,Int,Float)->Boolean = { _,_,_,_,_,_,_,_,_,_,_,_ -> false },
     private val inventoryChanged:(Stock)->Unit) : View(context) {
-    private var vkTileBuffer=ByteArray(0)
+    private var vkTerrainIds=ShortArray(0)
+    private var vkLightLevels=ByteArray(0)
     private fun canonicalMaterialId(tileOrdinal:Int,installedLamp:Boolean=false):Int=when(tileOrdinal) {
         Tile.LUMEN.ordinal -> if(installedLamp) 5 else 4
         Tile.BEDROCK.ordinal -> 6
@@ -2230,12 +2256,15 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             val incomingVelocity=g.verticalVelocity
             g.tick(Input(jump=manual||upward||assisted,moveAxis=axis))
             when {
-                groundedBefore && !g.isGrounded && g.y<oldY -> post { chime(GlassCue.JUMP); onNativeSound(EidolithNativeRuntime.SOUND_JUMP,6,0.65f,0f,0f) }
+                groundedBefore && !g.isGrounded && g.y<oldY -> post {
+                    if(isNativeAudioActive()) onNativeSound(EidolithNativeRuntime.SOUND_JUMP,6,0.65f,0f,0f)
+                    else chime(GlassCue.JUMP)
+                }
                 !groundedBefore && g.isGrounded -> post {
                     if(active && hasWindowFocus() && wildlifeLifecycle==motionLifecycle && viewportPlaying &&
                         viewportGate===viewport && menuGate===gate && !gate.open) {
-                        landingChime(incomingVelocity)
-                        onNativeSound(EidolithNativeRuntime.SOUND_LANDING,7,0.75f,0f,0f)
+                        if(isNativeAudioActive()) onNativeSound(EidolithNativeRuntime.SOUND_LANDING,7,0.75f,0f,0f)
+                        else landingChime(incomingVelocity)
                     }
                 }
                 g.isGrounded && g.x!=oldX && g.clockTicks-lastFootstep>=12 -> {
@@ -2244,8 +2273,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     if(stepCue!=null) post {
                         if(active && hasWindowFocus() && wildlifeLifecycle==motionLifecycle && viewportPlaying &&
                             viewportGate===viewport && menuGate===gate && !gate.open) {
-                            chime(stepCue)
-                            onNativeSound(EidolithNativeRuntime.SOUND_FOOTSTEP,3,0.45f,0f,0f)
+                            if(isNativeAudioActive()) onNativeSound(EidolithNativeRuntime.SOUND_FOOTSTEP,3,0.45f,0f,0f)
+                            else chime(stepCue)
                         }
                     }
                 }
@@ -2473,15 +2502,16 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     val mx=aim.x.toLong(); val my=aim.y.toLong()
                     val px=g.x.toFloat(); val py=g.y.toFloat()
                     post {
-                        chime(miningCue(was)); tactile()
+                        tactile()
+                        if(isNativeAudioActive()) onNativeSound(EidolithNativeRuntime.SOUND_MINING_IMPACT,8,0.85f,(aim.x-px),(aim.y-py))
+                        else chime(miningCue(was))
                         onNativeTileEdit(mx,my,0,px,py)
-                        onNativeSound(EidolithNativeRuntime.SOUND_MINING_IMPACT,8,0.85f,(aim.x-px),(aim.y-py))
                     }
                 } else if(outcome==MineResult.WORKING && g.clockTicks%12==0L) {
                     val dx=(aim.x-g.x).toFloat(); val dy=(aim.y-g.y).toFloat()
                     post {
-                        chime(miningCue(was))
-                        onNativeSound(EidolithNativeRuntime.SOUND_MINING_IMPACT,5,0.55f,dx,dy)
+                        if(isNativeAudioActive()) onNativeSound(EidolithNativeRuntime.SOUND_MINING_IMPACT,5,0.55f,dx,dy)
+                        else chime(miningCue(was))
                     }
                 }
             }
@@ -2989,21 +3019,54 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val daylight = ((sin(2.0*PI*p.day)+1.0)*.5)
         val t = blend(p)
         val playerX=p.x0+(p.x-p.x0)*t; val playerY=p.y0+(p.y-p.y0)*t
+        val cx=playerX+p.look.x; val cy=playerY+p.look.y
+        val u=p.area.unit; val mx=width/2f; val my=height/2f
+        val originX=mx+(p.left-cx).toFloat()*u
+        val originY=my+(p.top-cy).toFloat()*u
+        // Genesis is authoritative: camouflage hidden ore before atlas policy/cache work.
+        val terrainCells=terrainBuffer.prepare(p.cells,p.oreAppearance)
         val totalCells=p.area.cols*p.area.rows
-        val vulkanPresented=if(totalCells in 1..16384 && p.cells.size>=totalCells) {
-            if(vkTileBuffer.size!=totalCells) vkTileBuffer=ByteArray(totalCells)
+        val vulkanPresented=if(totalCells in 1..16384 && terrainCells.size>=totalCells) {
+            if(vkTerrainIds.size!=totalCells) vkTerrainIds=ShortArray(totalCells)
+            if(vkLightLevels.size!=totalCells) vkLightLevels=ByteArray(totalCells)
+            val cols=p.area.cols; val rows=p.area.rows
             for(i in 0 until totalCells) {
+                val col=i%cols; val row=i/cols
+                val wx=p.left+col; val wy=p.top+row
+                val intensity=(p.lights?.at(wx,wy) ?: 0).coerceIn(0,15)
+                val deepAir=if(p.strata==null && wy>13) 0x80 else 0
+                vkLightLevels[i]=(intensity or deepAir).toByte()
                 val actual=p.cells[i]
-                vkTileBuffer[i]=if(actual==Tile.LUMEN.ordinal && p.oreAppearance[i]==OreVisibility.HIDDEN) {
-                    Tile.STONE.ordinal.toByte()
+                val tile=if(actual==Tile.LUMEN.ordinal && p.oreAppearance[i]==OreVisibility.HIDDEN) {
+                    Tile.STONE.ordinal
+                } else actual
+                if(tile<=0) {
+                    vkTerrainIds[i]=-1
                 } else {
-                    canonicalMaterialId(actual).toByte()
+                    val mat=if(tile==Tile.LUMEN.ordinal &&
+                        !PrismaAtlas.isOreVisible(terrainCells,cols,rows,col,row,p.visibility)) {
+                        Tile.LUMEN.ordinal
+                    } else {
+                        PrismaAtlas.renderMaterial(terrainCells,cols,rows,col,row,p.visibility)
+                    }
+                    if(mat in 1..5) {
+                        var mask=0
+                        if(mat==Tile.LUMEN.ordinal &&
+                            !PrismaAtlas.isOreVisible(terrainCells,cols,rows,col,row,p.visibility)) {
+                            if(row==0 || terrainCells[i-cols]==mat) mask=mask or PrismaAtlas.NORTH
+                            if(col==cols-1 || terrainCells[i+1]==mat) mask=mask or PrismaAtlas.EAST
+                            if(row==rows-1 || terrainCells[i+cols]==mat) mask=mask or PrismaAtlas.SOUTH
+                            if(col==0 || terrainCells[i-1]==mat) mask=mask or PrismaAtlas.WEST
+                        } else {
+                            mask=PrismaAtlas.mask(terrainCells,cols,rows,col,row,p.visibility)
+                        }
+                        vkTerrainIds[i]=PrismaAtlas.terrainId(mat,mask,PrismaAtlas.variant(wx,wy,mat)).toShort()
+                    } else {
+                        vkTerrainIds[i]=-1
+                    }
                 }
             }
-            val ambient=(90.0+165.0*daylight).toInt().coerceIn(40,255)
-            val heroCol=floor(playerX).toInt()-p.left
-            val heroRow=floor(playerY).toInt()-p.top
-            onVulkanRender(p.area.cols,p.area.rows,vkTileBuffer,ambient,heroCol,heroRow,daylight.toFloat())
+            onVulkanRender(cols,rows,vkTerrainIds,vkLightLevels,originX,originY,u,width,height,p.biome.topColor,p.biome.horizon,daylight.toFloat())
         } else false
         if(!vulkanPresented) {
             if(skyBiome!=p.biome || sky==null) {
@@ -3015,16 +3078,14 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             paint.shader = null
             c.drawColor(((25.0+96.0*(1.0-daylight)).toInt() shl 24) or 0x0a071d)
         }
-        val cx=playerX+p.look.x; val cy=playerY+p.look.y
-        val u=p.area.unit; val mx=width/2f; val my=height/2f
         if(quality.tier==CosmeticTier.FULL)
-            rainfront.draw(c,p.rainWindow,p.index,p.area.rows,mx+(p.left-cx).toFloat()*u,my+(p.top-cy).toFloat()*u,u)
+            rainfront.draw(c,p.rainWindow,p.index,p.area.rows,originX,originY,u)
         if(!vulkanPresented) {
             moon.draw(c,width*.78f,height*.19f,u,daylight)
             artwork.stars(c,width,height,scale,(1.0-daylight*.76).toFloat())
             if(p.biome==Biome.VITRIAL_STEPPE) steppeVeil.draw(c,width.toFloat(),height.toFloat(),daylight.toFloat())
             skyline.draw(c,width,height,if(p.biome==Biome.LANTERNFEN) BiomeSkyline.LANTERNFEN else BiomeSkyline.VITRIAL_STEPPE,cx,daylight.toFloat(),p.clockTicks)
-            p.strata?.let { strataPainter.draw(c,it,mx+(p.left-cx).toFloat()*u,my-cy.toFloat()*u,u) }
+            p.strata?.let { strataPainter.draw(c,it,originX,my-cy.toFloat()*u,u) }
         }
         if(BuildConfig.DEBUG && caveProbeOrigin!=null) {
             val output=CaveFrameProbe.current()
@@ -3049,8 +3110,6 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             getTag(R.id.vesper_steppe_pixel_probe) as? AtomicReference<SteppeDrawProbe> else null
         var steppeSeen=0
         val visibleStrata=p.strata?.takeIf { it.first==p.left && it.columns==p.area.cols }
-        // Genesis is authoritative: camouflage hidden ore before atlas policy/cache work.
-        val terrainCells=terrainBuffer.prepare(p.cells,p.oreAppearance)
         if(!vulkanPresented) {
             terrainSprites?.draw(c,terrainCells,p.area.cols,p.area.rows,p.left,p.top,
                 mx+(p.left-cx).toFloat()*u,my+(p.top-cy).toFloat()*u,u,visibility=p.visibility)
