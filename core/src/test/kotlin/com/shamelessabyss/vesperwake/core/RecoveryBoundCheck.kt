@@ -9,10 +9,14 @@ fun checkBoundedRecoveryCopy() {
         CRC32().apply{update(bytes,0,bytes.size-4)}.value.toInt())
     val source=Sandbox.begin(8).encode()
     val cap=ByteArray(Sandbox.MAX_SAVE_LENGTH)
-    check(cap.size==source.size+9*Sandbox.MAX_EDITS)
+    check(cap.size==source.size+16+9*Sandbox.MAX_EDITS)
     val write=ByteBuffer.wrap(cap).put(source,0,57).putInt(Sandbox.MAX_EDITS)
     repeat(Sandbox.MAX_EDITS){i->write.putInt(1000+i).putInt(-80).put(Tile.STONE.ordinal.toByte())}
     write.put(source,61,9)
+    val maxLegacy=cap.copyOf(cap.size-16)
+    stamp(maxLegacy)
+    check(Sandbox.decode(maxLegacy).encode().contentEquals(maxLegacy))
+    write.putInt(4,4).putInt(0).putInt(6).putLong(0L)
     stamp(cap)
     check(Sandbox.decode(cap).encode().contentEquals(cap))
     val legacy=Sandbox.begin(-19).also{g->repeat(97){g.tick()}}.encode().let{it.copyOf(it.size-1)}
