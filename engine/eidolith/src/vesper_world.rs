@@ -342,7 +342,8 @@ impl VesperWorld {
                     break;
                 }
             }
-            if exposed {
+            // Excavated mill drains are persistent construction, not bare moss.
+            if exposed && !crate::water_sites::western(self).is_some_and(|site| site.is_drain(col,top)) {
                 self.edits.remove(&(col, top));
                 self.terrain_epoch += 1;
             }
