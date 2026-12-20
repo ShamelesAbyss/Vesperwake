@@ -1015,7 +1015,16 @@ class MainActivity : Activity() {
         val remembered=runCatching { slotPrefs().getString("active",null) }.getOrNull()
         currentSlot=WorldSlot.entries.firstOrNull { it.name==remembered } ?: WorldSlot.LEGACY
         slotDirectory=SlotDirectory(filesDir.toPath())
-        field = Field(this,currentSlot,slotDirectory,glass::play,{day,weather,cave,biome,cue -> glass.environment(day,weather,cave,biome,cue)},glass::echo,glass::playAt,glass::land) { found ->
+        field = Field(this,currentSlot,slotDirectory,glass::play,{day,weather,cave,biome,cue -> glass.environment(day,weather,cave,biome,cue)},glass::echo,glass::playAt,glass::land,
+            onNativeFrame = { mx, my, jumpHeld, thermal ->
+                eidolithRuntime.step(
+                    displayHz = currentDisplayHz(),
+                    thermalSeverity = thermal,
+                    moveX = mx,
+                    moveY = my,
+                    jumpHeld = jumpHeld,
+                )
+            }) { found ->
             stock=found
             if(::hotbar.isInitialized) hotbar.refresh(found,field.mode)
         }
@@ -1277,6 +1286,8 @@ class MainActivity : Activity() {
         check(BuildConfig.DEBUG)
         WorldLane.worker.execute(probe)
     }
+    /** Instrumentation/in-game diagnostics may read live SENTINEL JSON from EIDOLITH without ADB. */
+    fun exportNativeSentinelJson(): String = eidolithRuntime.exportSentinelJson()
     override fun onDestroy() {
         pendingSaveDocument=null
         saveDocumentSignal?.cancel(); saveDocumentSignal=null
@@ -1348,6 +1359,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val chime:(GlassCue)->Unit, private val score:(Double,Weather,Boolean,Biome,Moonwake)->Unit, private val echoTone:(Int)->Unit,
     private val spatialChime:(GlassCue,Double,Double)->Unit,
     private val landingChime:(Double)->Unit,
+    private val onNativeFrame:(Float,Float,Boolean,Int)->Unit = { _,_,_,_ -> },
     private val inventoryChanged:(Stock)->Unit) : View(context) {
     private val thread=WorldLane.worker
     private var loop: java.util.concurrent.ScheduledFuture<*>? = null
@@ -1389,10 +1401,12 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val thermals=VisualThermals()
     @Volatile private var quality=ThermalVisuals(CosmeticTier.FULL,ThermalReport.UNAVAILABLE,null)
     private val power=context.getSystemService(android.os.PowerManager::class.java)
+    @Volatile private var lastThermalSeverity=0
     private val thermalPoll=object:Runnable {
         override fun run() {
             if(!active) return
             val state=if(android.os.Build.VERSION.SDK_INT>=29) runCatching { power?.currentThermalStatus }.getOrNull() else null
+            if(state!=null) lastThermalSeverity=state.coerceAtLeast(0)
             quality=thermals.update(android.os.SystemClock.elapsedRealtime(),state)
             postDelayed(this,1000)
         }
@@ -1402,6 +1416,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         override fun doFrame(frameTimeNanos:Long) {
             if(!active) return
             frameTimes.frame(frameTimeNanos)
+            val m=mobile
+            val h=hardware
+            val mx=(m.moveAxis+h.move).toFloat().coerceIn(-1f,1f)
+            onNativeFrame(mx,0f,jump.get()!=0,lastThermalSeverity)
             choreographer.postFrameCallback(this)
         }
     }
