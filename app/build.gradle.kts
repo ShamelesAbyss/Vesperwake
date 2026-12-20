@@ -3,7 +3,11 @@ val enableVulkanProbe = providers.gradleProperty("vesperVulkanProbe").map(String
 val enableWsi = providers.gradleProperty("vesperWsiPreview").map(String::toBoolean).orElse(false).get()
 val genesisPreview = providers.gradleProperty("vesperGenesisPreview").map(String::toBoolean).orElse(false).get()
 val prismaPreview = providers.gradleProperty("vesperPrismaPreview").map(String::toBoolean).orElse(false).get()
-val qaTester = providers.gradleProperty("vesperQaTester").map(String::toBoolean).orElse(false).get()
+// Private expeditions have a separate data directory on both test architectures.
+val trailsQa = providers.gradleProperty("vesperTrailsQa").map(String::toBoolean).orElse(false).get()
+val trailsX64 = providers.gradleProperty("vesperTrailsX64").map(String::toBoolean).orElse(false).get()
+require(!trailsX64 || trailsQa)
+val qaTester = trailsQa || providers.gradleProperty("vesperQaTester").map(String::toBoolean).orElse(false).get()
 // Only the disposable release-mode emulator fixture uses x86_64.
 val ascensionFixtureX64 = providers.gradleProperty("vesperAscensionFixtureX64").map(String::toBoolean).orElse(false).get()
 val engineeringTools = providers.gradleProperty("vesperEngineeringTools").map(String::toBoolean).orElse(false).get()
@@ -13,6 +17,7 @@ val gitShortSha = providers.exec {
 }.standardOutput.asText.map { it.trim().ifEmpty { "unknown" } }.orElse("unknown").get()
 val buildFlavorLabel = when {
     ascensionFixtureX64 -> "preflight-x86-fixture"
+    trailsQa -> "qa-trails"
     qaTester -> "qa-omega"
     prismaPreview -> "preview-prisma"
     genesisPreview -> "preview-genesis"
@@ -39,9 +44,10 @@ android {
         }
         sourceSets.getByName("androidTest").java.srcDir("src/wsiPreviewTest/java")
     }
-    val eidolithRustTarget = if (ascensionFixtureX64) "x86_64-linux-android" else "aarch64-linux-android"
+    val eidolithRustTarget = if (ascensionFixtureX64 || trailsX64) "x86_64-linux-android" else "aarch64-linux-android"
     val eidolithFfi = rootProject.file("engine/eidolith-ffi/target/$eidolithRustTarget/release/libeidolith_ffi.a")
     val hasEidolithFfi = eidolithFfi.isFile
+    require(!trailsQa || (hasEidolithFfi && eidolithFfi.length()>0)) { "Build the expedition FFI first" }
     require(!ascensionFixtureX64 || hasEidolithFfi) {
         "Build the x86_64 EIDOLITH Rust archive before assembling the launch fixture"
     }
@@ -54,10 +60,12 @@ android {
     namespace = "com.shamelessabyss.vesperwake"
     compileSdk = 35
     defaultConfig {
-        applicationId = when { qaTester -> "com.shamelessabyss.vesperwake.qa.omega"
+        applicationId = when { trailsQa -> "com.shamelessabyss.vesperwake.qa.trails"
+            qaTester -> "com.shamelessabyss.vesperwake.qa.omega"
             prismaPreview -> "com.shamelessabyss.vesperwake.preview.prisma"
             genesisPreview -> "com.shamelessabyss.vesperwake.preview.genesis"; else -> "com.shamelessabyss.vesperwake" }
-        manifestPlaceholders["vesperAppLabel"] = when { qaTester -> "Vesperwake v0.0.3 QA"
+        manifestPlaceholders["vesperAppLabel"] = when { trailsQa -> "Vesperwake Trails QA"
+            qaTester -> "Vesperwake v0.0.3 QA"
             prismaPreview -> "Vesperwake Prisma Preview"
             genesisPreview -> "Vesperwake Genesis Preview"; else -> "Vesperwake" }
         manifestPlaceholders["vesperFieldExported"] = false
@@ -72,7 +80,7 @@ android {
         if (enableVulkanProbe || enableWsi || hasEidolithFfi) {
             ndk {
                 abiFilters += when {
-                    ascensionFixtureX64 -> listOf("x86_64")
+                    ascensionFixtureX64 || trailsX64 -> listOf("x86_64")
                     hasEidolithFfi && !enableVulkanProbe && !enableWsi -> listOf("arm64-v8a")
                     else -> listOf("arm64-v8a", "x86_64")
                 }

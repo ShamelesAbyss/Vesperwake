@@ -69,6 +69,13 @@ pub enum Verb {
     SeekTower = 40,
     BringGrit = 41,
     NeedTwine = 42,
+    Leap = 43,
+    Stagger = 44,
+    Trail = 45,
+    RepairWorks = 46,
+    DryWorks = 47,
+    TurnWheel = 48,
+    CollectBrace = 49,
 }
 
 #[derive(Clone, Debug)]
@@ -81,6 +88,8 @@ struct Regent {
     guarded: bool,
     struck: bool,
     recover: bool,
+    staggered: bool,
+    swing: u8,
     impact: u8,
 }
 impl Regent {
@@ -110,6 +119,8 @@ impl Regent {
             guarded: false,
             struck: false,
             recover: false,
+            staggered: false,
+            swing: 0,
             impact: 0,
         })
     }
@@ -190,13 +201,6 @@ impl Road {
 }
 
 impl VesperWorld {
-    pub(crate) fn locked_capstone(&self, x: i32, y: i32) -> bool {
-        x == self.spill()
-            && y == self.surface(x) + 2
-            && self.road.has(LAMP)
-            && !self.road.has(DRIVE)
-    }
-
     // Recover a shaft mined before lighting the lock. The player steps up on a
     // tamped earth block only with free headroom and solid ground underneath.
     fn earth_step(&self) -> Option<(i32, i32)> {
@@ -243,10 +247,24 @@ impl VesperWorld {
             && self.tile(x, y - 1) == TILE_AIR
             && self.tile(x, y - 2) == TILE_AIR
     }
+    // Stay on the generated contour or a bank the Surveyor actually leveled.
+    // A hole is never silently filled and a roof is not a replacement floor.
+    fn bank(&self, x: i32) -> Option<i32> {
+        let natural = self.surface(x);
+        let level = self.surface(self.spill() + 2);
+        [natural, level].into_iter().find(|&y| self.footing(x, y))
+    }
     fn lane(&self) -> bool {
         let s = self.spill();
-        let y = self.surface(s + 2);
-        (s + 2..=s + 5).all(|x| self.footing(x, y))
+        let mut previous = self.surface(s + 2);
+        for x in s + 2..=s + 5 {
+            let Some(y) = self.bank(x) else { return false };
+            if (previous - y).abs() > 1 {
+                return false;
+            }
+            previous = y;
+        }
+        true
     }
     fn at_floor(&self, y: i32) -> bool {
         self.is_grounded() && (self.y + 0.72 - y as f64).abs() < 0.06
@@ -268,11 +286,43 @@ impl VesperWorld {
             _ => 4,
         }
     }
+    fn wheel_status(&self, site: crate::water_sites::Site) -> crate::water_sites::Status {
+        match self.rating {
+            Some((epoch, status)) if epoch == self.terrain_epoch => status,
+            _ => site.inspect(self),
+        }
+    }
+    fn brace_tile(&self) -> Option<u8> {
+        use crate::vesper_world::{TILE_EARTH, TILE_MOSS, TILE_STONE};
+        [TILE_EARTH, TILE_MOSS, TILE_STONE]
+            .into_iter()
+            .find(|&t| self.inventory[t as usize] > 0)
+    }
+    fn at_wheel(&self, site: crate::water_sites::Site) -> bool {
+        self.x.floor() as i32 == site.x && self.at_floor(site.y)
+    }
+    // Called only from the Classic road entry points. Do not inspect an
+    // experimental profile while constructing the shared world container.
+    fn nearby_works(&self) -> Option<crate::water_sites::Site> {
+        // Easternmost drain is -17. Rain can restore soil 12 columns away
+        // on the very first tick after a reload, including from column -5.
+        if self.x >= -4. {
+            return None;
+        }
+        *self.works.get_or_init(|| crate::water_sites::western(self))
+    }
     pub(crate) fn road_tick(&mut self) {
         if self.continental_key().is_some() { return; }
         let s = self.spill();
         let x = self.x.floor() as i32;
         let floor = self.surface(s + 2);
+        if let Some(site) = self.nearby_works() {
+            if (self.x - site.x as f64).abs() < 48.
+                && self.rating.map(|p| p.0) != Some(self.terrain_epoch)
+            {
+                self.rating = Some((self.terrain_epoch, site.inspect(self)));
+            }
+        }
         if self.road.cut >= 0
             && self.clock_ticks - self.road.cut
                 >= crate::genesis::ecology::community(Habitat::Lanternfen)
@@ -315,13 +365,22 @@ impl VesperWorld {
             self.road.regent = None;
             return;
         }
+        let standing = self.bank(x).is_some_and(|y| self.at_floor(y));
         let r = self.road.regent.as_mut().unwrap();
+        r.swing = r.swing.saturating_sub(1);
         let point = [x as i16, (self.y.floor() as i32 - floor + 1) as i16];
         let target = [point[0] - r.root as i16, point[1]];
         r.impact = r.impact.saturating_sub(1);
         match r.fight.tick(target) {
             Step::Warn(mut a, ticks) => {
                 a.center[0] += r.root as i16;
+                // A planted thorn pierces a guard, but only the marked column.
+                // Pin it to the actual bank even if the Surveyor is airborne.
+                if a.effect == Effect::Thorns {
+                    a.radius = 0;
+                }
+                self.road.revision = self.road.revision.wrapping_add(1);
+                r.staggered = false;
                 r.mark = Some(a);
                 r.left = ticks;
                 r.guarded = false;
@@ -333,7 +392,13 @@ impl VesperWorld {
                 r.left = 0;
                 r.impact = 5;
                 if let Some(a) = r.mark {
-                    if !r.guarded && a.hits(point) {
+                    let caught = if a.effect == Effect::Thorns {
+                        a.center[0] == point[0] && standing
+                    } else {
+                        !r.guarded && a.hits(point)
+                    };
+                    if caught {
+                        r.staggered = true;
                         self.road.hurt(a.damage)
                     }
                 }
@@ -371,11 +436,23 @@ impl VesperWorld {
             if r.fight.health() == 0 {
                 return Claim;
             }
+            if r.staggered {
+                return Stagger;
+            }
             if r.left > 0 && !r.guarded {
+                if let Some(mark) = r.mark {
+                    if mark.effect == Effect::Thorns {
+                        return if x == i32::from(mark.center[0]) && self.is_grounded() {
+                            Leap
+                        } else {
+                            Wait
+                        };
+                    }
+                }
                 return Guard;
             }
             if r.recover && !r.struck && r.impact == 0 {
-                if (x - r.root).abs() > 2 || !self.at_floor(self.surface(s + 2)) {
+                if (x - r.root).abs() > 2 || !self.bank(x).is_some_and(|y| self.at_floor(y)) {
                     return MoveCloser;
                 }
                 return Strike;
@@ -385,6 +462,35 @@ impl VesperWorld {
         let tower = self.chime_spire();
         if self.hook_side() != 0 {
             return HookWall;
+        }
+        if let Some(site) = self.nearby_works() {
+            use crate::water_sites::Fault;
+            if (site.x - x).abs() > 4 {
+                return Trail;
+            }
+            let status = self.wheel_status(site);
+            if !self.at_wheel(site) {
+                return if status.fault == Fault::MissingBase || status.fault == Fault::BlockedWheel
+                {
+                    DryWorks
+                } else {
+                    Trail
+                };
+            }
+            return match status.fault {
+                Fault::Ready if j.fiber == 0 => Powered,
+                Fault::Ready if self.inventory[4] > crate::vesper_world::MAX_EDITS as i32 - 2 => {
+                    LumenFull
+                }
+                Fault::Ready => TurnWheel,
+                Fault::NeedsRepair
+                    if site.place_a() && site.place_b() && self.brace_tile().is_none() =>
+                {
+                    CollectBrace
+                }
+                Fault::NeedsRepair => RepairWorks,
+                _ => DryWorks,
+            };
         }
         if x == tower && !j.has(GRIT) {
             return if self.at_floor(self.surface(x)) && self.footing(x, self.surface(x)) {
@@ -419,7 +525,7 @@ impl VesperWorld {
             return Dig;
         }
         if x >= s + 2 && j.has(CROWN) {
-            return if self.lane() && self.at_floor(self.surface(s + 2)) {
+            return if self.lane() && self.bank(x).is_some_and(|y| self.at_floor(y)) {
                 Summon
             } else {
                 ClearLane
@@ -476,6 +582,51 @@ impl VesperWorld {
         let action = self.road_verb();
         if action as i32 != verb {
             return false;
+        }
+        if action == RepairWorks {
+            // The request is bound to the two displayed sockets. Use the same
+            // terrain journal, placement gate and stock limits as ordinary edits.
+            use crate::vesper_world::{MAX_EDITS, PLACE_READY, TILE_MOSS};
+            let Some(site) = self.nearby_works() else {
+                return false;
+            };
+            let ((x, y), place) = match rune {
+                1 => (site.a, site.place_a()),
+                2 => (site.b, site.place_b()),
+                _ => return false,
+            };
+            if !self.reachable(x, y) || self.tile(x, y + 1) == TILE_AIR {
+                return false;
+            }
+            let step = (x - site.x).signum();
+            for offset in 1..(x - site.x).abs() {
+                if self.tile(site.x + offset * step, site.y - 1) != TILE_AIR {
+                    return false;
+                }
+            }
+            if place {
+                let Some(tile) = self.brace_tile() else {
+                    return false;
+                };
+                if self.placement_check(x, y, tile) != PLACE_READY || !self.change_tile(x, y, tile)
+                {
+                    return false;
+                }
+                self.inventory[tile as usize] -= 1;
+            } else {
+                // Only the one-hit moss cover can be lifted by hand. Exposed
+                // rock or a player's construction still needs the regular tool.
+                if self.tile(x, y) != TILE_MOSS
+                    || self.inventory[TILE_MOSS as usize] >= MAX_EDITS as i32
+                    || !self.change_tile(x, y, TILE_AIR)
+                {
+                    return false;
+                }
+                self.inventory[TILE_MOSS as usize] += 1;
+            }
+            self.cancel_mining();
+            self.road.revision = self.road.revision.wrapping_add(1);
+            return true;
         }
         if action == PackEarth {
             let Some((x, y)) = self.earth_step() else {
@@ -538,9 +689,14 @@ impl VesperWorld {
                     j.heron_guard = true
                 }
             }
+            Leap => {
+                // Normal jump impulse. A low ceiling requires stepping off the mark.
+                self.vy = -0.30;
+            }
             Strike => {
                 let r = j.regent.as_mut().unwrap();
                 r.struck = true;
+                r.swing = 9;
                 r.fight.hit(if self.owns_mossbound_pick { 45 } else { 30 });
             }
             Claim => {
@@ -565,7 +721,7 @@ impl VesperWorld {
             HookWall => {
                 self.vy = -0.30;
             }
-            Spin => {
+            Spin | TurnWheel => {
                 j.fiber -= 1;
                 self.inventory[crate::vesper_world::TILE_LUMEN as usize] += 2;
             }
@@ -594,6 +750,17 @@ impl VesperWorld {
         out[6] = j.rune as i32;
         out[7] = self.heron();
         if let Some(r) = &j.regent {
+            // During combat the heron and lock are inactive. Reuse their slots
+            // for visible pose and four signed bank heights, west to east.
+            out[6] = if r.guarded && r.left > 0 {
+                -1
+            } else {
+                i32::from(r.swing)
+            };
+            out[7] = i32::from_le_bytes(std::array::from_fn(|i| {
+                let x = s + 2 + i as i32;
+                self.bank(x).unwrap_or(self.surface(x)) as u8
+            }));
             out[8] = r.root;
             out[9] = r.fight.health() as i32;
             out[10] = r.fight.phase().into();
@@ -636,6 +803,29 @@ impl VesperWorld {
         out[25] = self.runes()[0];
         out[26] = i32::from(self.footing(s, self.surface(s) + 2));
         out[27] = s;
+        // Negative anchor discriminates the western viewport. Coordinates
+        // are visible masonry sockets only, never concealed resource IDs.
+        if let Some(site) = self
+            .nearby_works()
+            .filter(|_| self.x < -6. && j.regent.is_none() && self.hook_side() == 0)
+        {
+            out[6] = site.side;
+            out[8] = site.x;
+            out[9] = site.y;
+            out[12] = site.family as i32;
+            out[13] = 0;
+            out[14] = 0;
+            out[15] = site.x - self.x.floor() as i32;
+            out[16] = -1;
+            if out[15].abs() < 48 {
+                let status = self.wheel_status(site);
+                out[14] = status.flow.into();
+                out[16] = status.fault as i32;
+            }
+            out[24] = self.brace_tile().unwrap_or(0).into();
+            out[25] = site.a.0;
+            out[26] = site.b.0;
+        }
         out
     }
 }

@@ -1,0 +1,313 @@
+//! Immutable site plans on WorldForge. No new save fields or terrain overlays.
+//! An excavated opening, a braced vane and a lamp are ordinary VPC1 edits.
+use crate::{
+    genesis::Matter,
+    vesper_world::*,
+    worldforge::{terrain::TerrainProfile, WorldKey},
+};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Ruin {
+    pub kind: i32,
+    pub x: i32,
+    pub y: i32,
+    pub seat: i32,
+    pub detail: i32,
+}
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Plan(pub [Option<Ruin>; 3]);
+
+// A fixed search budget per world, independent of map area and visit order.
+// First generous three-column hollow (not a pocket in a single wall).
+fn plan(w: &VesperWorld, key: WorldKey) -> Plan {
+    let mut ridge = None;
+    let mut score = 1;
+    let mut cave = None;
+    let mut coast = None;
+    let profile = TerrainProfile::new(key);
+    for x in 14..=86 {
+        let y = w.surface(x);
+        let drop = w.surface(x - 9) - y;
+        let left = w.surface(x - 1);
+        if drop > score
+            && (left - y).abs() <= 1
+            && w.surface(x + 4) >= y - 1
+            && w.natural(x, y - 2) == 0
+            && w.natural(x - 1, left - 1) == 0
+        {
+            score = drop;
+            ridge = Some(Ruin {
+                kind: 1,
+                x,
+                y,
+                seat: left - 1,
+                detail: drop,
+            });
+        }
+    }
+    'scan: for i in 14..=95 {
+        let x = -i;
+        let y = w.surface(x);
+        for d in 9..=17 {
+            if w.natural(x, y + d) != 0 {
+                continue;
+            }
+            // Require an unbroken normal bore to a walkable gallery.
+            for t in d + 1..=d + 7 {
+                if w.natural(x, y + t) != 0 {
+                    if t >= d + 2 && (d..t).all(|j| (-1..=1).all(|s| w.natural(x + s, y + j) == 0))
+                    {
+                        cave = Some(Ruin {
+                            kind: 2,
+                            x,
+                            y,
+                            seat: y + t,
+                            detail: d,
+                        });
+                        break 'scan;
+                    }
+                    break;
+                }
+            }
+            break;
+        }
+    }
+    let edge = key.size.dimensions().0 / 2;
+    let margin = (edge / 16).clamp(24, 128);
+    let offset = profile.column(0).unwrap().surface_y - 8;
+    for x in edge * 3 / 4 - margin..=edge * 3 / 4 + margin {
+        let y = w.surface(x);
+        let sea = profile.column(x).unwrap().sea_y - offset;
+        if !(2..=6).contains(&(y - sea)) || (w.surface(x - 1) - y).abs() > 1 {
+            continue;
+        }
+        let wet = |xx, yy| {
+            w.continental_cell(xx, yy)
+                .is_some_and(|c| c.matter == Matter::Water)
+        };
+        if wet(x, sea)
+            && wet(x + 1, sea)
+            && wet(x - 1, sea)
+            && w.natural(x - 1, w.surface(x - 1)) == TILE_EARTH
+        {
+            coast = Some(Ruin {
+                kind: 3,
+                x,
+                y,
+                seat: w.surface(x - 1) - 1,
+                detail: sea,
+            });
+            break;
+        }
+    }
+    Plan([ridge, cave, coast])
+}
+
+impl VesperWorld {
+    pub fn ruins(&self) -> Option<&Plan> {
+        let key = self.continental_key()?;
+        Some(self.routes.get_or_init(|| plan(self, key)))
+    }
+    // The original road packet stays completely dark on Continental. Only the
+    // versioned field adapter dispatches its disjoint set of verbs (60..79).
+    pub fn field_frame(&self) -> [i32; 28] {
+        let Some(p) = self.ruins() else {
+            return self.road_frame();
+        };
+        let mut f = [0; 28];
+        f[27] = 0x54524c31;
+        let here = self.x.floor() as i32;
+        let foot = (self.y + 0.72).round() as i32;
+        use crate::genesis::Habitat::*;
+        f[16] = self.surface(here);
+        f[10] = self
+            .continental_cell(here, foot)
+            .map_or(0, |cell| match cell.habitat {
+                Lanternfen => 1,
+                Windgrass => 2,
+                Cloudpine => 3,
+                Rimepeak => 4,
+                Sunscar => 5,
+                VitrialSteppe => 6,
+                Dreadtide => 7,
+                AuroralSea => 8,
+                Rootlands => 9,
+                Sporewood => 10,
+                HollowDeeps => 11,
+                CrystalVault => 12,
+                _ => 0,
+            });
+        let Some(s) = p.0.iter().flatten().min_by_key(|r| (r.x - here).abs()) else {
+            return f;
+        };
+        let x = s.x;
+        let y = s.y;
+        let near = here == x && (self.x - (x as f64 + 0.5)).abs() < 0.31;
+        let below = foot - y;
+        let on_top = self.is_grounded() && foot == y;
+        let socket = self.tile(x - 1, s.seat);
+        let paid = match s.kind {
+            1 => matches!(socket, TILE_MOSS | TILE_EARTH | TILE_STONE),
+            2 => self.owns_mossbound_pick,
+            _ => socket == TILE_LUMEN,
+        };
+        let phase = (self.clock_ticks % 240) as i32;
+        let mat = (1..=3).find(|&i| self.inventory[i] > 0).unwrap_or(0);
+        let sw = self.surface(x + 2);
+        let intact = self.tile(x, y) != 0 && self.tile(x - 1, s.seat + 1) != 0;
+        f[2] = s.kind;
+        f[3] = x;
+        f[4] = y;
+        f[5] = s.seat;
+        f[6] = s.detail;
+        f[7] = i32::from(paid);
+        f[8] = x - here;
+        f[9] = below;
+        f[11] = mat as i32;
+        f[12] = sw;
+        f[13] = i32::from(intact);
+        f[14] = self.inventory[4];
+        f[15] = self.inventory[2];
+
+        f[17] = p.0[2].map_or(0, |sea| sea.x - here);
+        f[18] = p.0[1].map_or(0, |c| c.x - here);
+        f[19] = p.0[0].map_or(0, |r| r.x - here);
+        // 14 columns clipped to the real sea surface, never a rendered inland river.
+        if s.kind == 3 && (here - x).abs() < 32 {
+            for i in 0..=6 {
+                let xx = x + i * 2 - 6;
+                f[20 + i as usize] = (self.surface(xx) - s.detail).clamp(0, 255)
+                    | ((self.surface(xx + 1) - s.detail).clamp(0, 255) << 8);
+            }
+        }
+        let lane = s.kind == 2 && near && below >= 1 && foot <= s.seat + 1;
+        let open = (104..192).contains(&phase);
+        f[0] = if self.lift_ticks > 0 {
+            69
+        } else if !near {
+            60
+        } else if lane && (self.is_grounded() && (foot >= s.seat || below >= s.detail)) {
+            if !paid && foot == s.seat && self.is_grounded() && self.tile(x, foot) != 0 {
+                if open {
+                    66
+                } else {
+                    67
+                }
+            } else if self.vy >= -0.10 && !self.blocked(self.x, self.y - 0.24) {
+                68
+            } else {
+                69
+            }
+        } else if s.kind == 2
+            && self.is_grounded()
+            && (0..s.detail).contains(&below)
+            && self.tile(x, foot) != 0
+            && self.tile(x, foot) < TILE_BEDROCK
+        {
+            if self.inventory[self.tile(x, foot) as usize] >= MAX_EDITS as i32 {
+                76
+            } else {
+                65
+            }
+        } else if !on_top || s.kind == 2 {
+            60
+        } else if !intact {
+            75
+        } else if paid {
+            if s.kind == 1 {
+                64
+            } else {
+                74
+            }
+        } else if socket != 0 {
+            75
+        } else if s.kind == 1 {
+            if mat == 0 {
+                if (sw - y).abs() <= 2 && (1..=3).contains(&self.tile(x + 2, sw)) {
+                    61
+                } else {
+                    77
+                }
+            } else if open {
+                63
+            } else {
+                62
+            }
+        } else if self.inventory[2] < 1 {
+            if self.tile(x + 2, sw) == TILE_EARTH && (sw - y).abs() <= 2 {
+                70
+            } else {
+                78
+            }
+        } else if self.inventory[4] > MAX_EDITS as i32 - 2 {
+            76
+        } else if open {
+            72
+        } else {
+            71
+        };
+        f[1] = (x.wrapping_mul(73856093)
+            ^ (self.terrain_epoch as i32).wrapping_mul(19349663)
+            ^ foot.wrapping_mul(17)
+            ^ f[0])
+            & 0x7fffffff;
+        f
+    }
+    pub fn trail_use(&mut self, sid: u64, rev: u32, verb: i32) -> bool {
+        if sid != self.world_session_id
+            || self.qa_force_reject_edits
+            || self.bell.view.site.is_some()
+            || self.continental_key().is_none()
+        {
+            return false;
+        }
+        let f = self.field_frame();
+        if f[0] != verb || f[1] as u32 != rev {
+            return false;
+        }
+        let x = f[3];
+        match verb {
+            61 | 65 | 70 => {
+                let (a, b) = if verb == 65 {
+                    (x, f[4] + f[9])
+                } else {
+                    (x + 2, f[12])
+                };
+                let t = self.tile(a, b) as usize;
+                if !self.reachable(a, b)
+                    || t == 0
+                    || t >= 5
+                    || self.inventory[t] >= MAX_EDITS as i32
+                    || !self.change_tile(a, b, 0)
+                {
+                    return false;
+                }
+                self.inventory[t] += 1;
+                self.cancel_mining();
+            }
+            63 | 72 => {
+                let material = if verb == 63 { f[11] as u8 } else { TILE_EARTH };
+                let tile = if verb == 63 { material } else { TILE_LUMEN };
+                if !self.reachable(x - 1, f[5]) || !self.change_tile(x - 1, f[5], tile) {
+                    return false;
+                }
+                self.inventory[material as usize] -= 1;
+                if verb == 72 {
+                    self.inventory[4] += 2;
+                }
+            }
+            66 => self.owns_mossbound_pick = true,
+            64 | 68 => {
+                self.lift_ticks = if verb == 64 {
+                    17
+                } else {
+                    ((f[9] * 10 + 2) / 3).clamp(1, 90) as u8
+                };
+                self.vy = -0.30;
+                self.grounded_last_tick = false;
+            }
+            _ => return false,
+        }
+        true
+    }
+}

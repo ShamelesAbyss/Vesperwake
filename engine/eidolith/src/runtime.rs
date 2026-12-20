@@ -402,7 +402,11 @@ impl EidolithRuntime {
     }
 
     pub fn road_use(&mut self, sid: u64, revision: u32, verb: i32, rune: i32) -> bool {
-        self.vesper_authoritative && self.vesper.road_use(sid, revision, verb, rune)
+        self.vesper_authoritative && if self.vesper.continental_key().is_some() {
+            self.vesper.trail_use(sid, revision, verb)
+        } else {
+            self.vesper.road_use(sid, revision, verb, rune)
+        }
     }
 
     pub fn vesper_craft(&mut self, recipe_id: u32, amount: i32) -> bool {
@@ -786,7 +790,14 @@ impl EidolithRuntime {
     }
 
     pub fn export_sentinel_json(&mut self) -> String {
-        self.sentinel.export_json()
+        use std::fmt::Write;
+        let mut json = self.sentinel.export_json();
+        let (track, pct, frames) = self.audio_channel.rendered_music();
+        if json.ends_with('}') {
+            json.pop();
+            let _ = write!(json, r#","music_track":{track},"music_gain_pct":{pct},"music_frames":{frames}}}"#);
+        }
+        json
     }
 
     /// Request permanent audio shutdown and mark runtime uninitialized.

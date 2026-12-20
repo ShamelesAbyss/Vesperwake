@@ -17,6 +17,8 @@ pub mod strata;
 pub mod velocity;
 pub mod vesper_world;
 pub mod water_road;
+pub mod water_sites;
+pub mod trails;
 pub mod visibility;
 pub mod world_geometry;
 pub mod worldforge;

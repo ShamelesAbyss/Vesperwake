@@ -9,6 +9,7 @@ lib="core/build/libs/core.jar:${ANDROID_HOME:?}/platforms/android-35/android.jar
 rustc --crate-name eidolith --edition 2021 --crate-type rlib engine/eidolith/src/lib.rs -o "$out/libeidolith.rlib"
 rustc --edition 2021 -O --extern eidolith="$out/libeidolith.rlib" tests/host/lanternfen_world.rs -o "$out/world"
 VESPER_ROAD_CAPTURE="$out" cargo test --manifest-path engine/eidolith/Cargo.toml --test water_road harvest_to_mill
+VESPER_ROAD_CAPTURE="$out" cargo test --manifest-path engine/eidolith/Cargo.toml --test water_road western_journey
 "$out/world" "$out"
 kotlinc -cp "$lib" "$d"/{LumenSceneEncoder,LumenUiAtlas,EidolithNativeRuntime,FenArt,WaterRoad,Lanternfen}.kt tests/host/LanternfenRoute.kt -include-runtime -d "$out/route.jar"
 java -cp "$out/route.jar:$lib" com.shamelessabyss.vesperwake.LanternfenRouteKt "$out"

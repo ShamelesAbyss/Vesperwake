@@ -23,5 +23,7 @@ internal enum class FenArt(val x:Int,val y:Int,val w:Int,val h:Int,val frames:In
     HERON(172,300,30,36,2,0),
     FIND(2,484,20,24,12,0),
     SPIRE(245,300,34,68,1,0),
-    GRIT(283,300,16,16,1,0)
+    GRIT(283,300,16,16,1,0),
+    WHEEL(304,300,28,28,6,5),
+    INTAKE(304,332,63,40,3,0)
 }

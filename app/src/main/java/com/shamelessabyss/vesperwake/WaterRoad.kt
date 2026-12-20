@@ -11,22 +11,73 @@ internal class WaterRoad(private val a:IntArray, val session:Long) {
     val revision=a[1]
     private fun has(bit:Int)=a[2] and bit != 0
     private val spring=a[27]
-    val fighting=a[10]!=0
-    val actionable get()=verb in 1..16 || verb==33 || verb in 35..39
+    val expedition=a[27]==0x54524c31
+    val fighting=!expedition && a[10]!=0
+    val region get()=when(a[10]){
+        1->"Lanternfen";2->"Windgrass";3->"Cloudpine";4->"Rimepeak"
+        5->"Sunscar";6->"Vitrial Steppe";7->"Dreadtide";8->"Auroral Sea"
+        9->"Rootlands";10->"Sporewood";11->"Hollow Deeps";12->"Crystal Vault"
+        else->"Continental"
+    }
+    private val landmark get()=when(a[2]){1->"Wind belfry";2->"Moth stair";else->"Pearl beacon"}
+    private fun bearing(dx:Int)=if(dx==0) "center here" else if(dx<0) "W "+(-dx) else "E "+dx
+    private fun hint():String {
+        if(verb==60 && abs(a[8])>2){
+            val next=when {a[2]!=2 && a[18]!=0 -> "Moths "+bearing(a[18])
+                a[2]!=1 && a[19]!=0 -> "Kite "+bearing(a[19])
+                a[2]!=3 && a[17]!=0 -> "Surf "+bearing(a[17])
+                else -> "Watch the skyline"}
+            return if(a[2]==1 && a[17]!=0 && a[18]!=0) "Moths "+bearing(a[18])+"   Surf "+bearing(a[17]) else next
+        }
+        return when(a[2]){
+            1 -> if(a[7]!=0) "Lift active   /   jump higher" else "Follow the kite   /   rise "+a[6]
+            2 -> if(a[7]!=0) "Mossbound pick   /   fast stone" else "Roof "+a[6]+"   /   depth "+max(0,a[9])
+            else -> if(a[7]!=0) "Beacon lit   /   Lumen "+a[14] else "Water "+(a[4]-a[6])+"   /   wait for the ray"
+        }
+    }
+    private val western = a[8]<0
+    private val family get()=when(a[12]) {1->"High Leat"; 2->"Drowned Orchard"; else->"Dry Engine"}
+    private val block get()=when(a[24]) {1->"moss"; 2->"earth"; 3->"stone"; else->"block"}
+    fun socket(side:Int):String=when {
+        a[12]==2 -> if(side==1) "Cut drain" else "Cut bypass"
+        side==2 -> if(a[12]==1) "Dam 1 $block" else "Cut sump"
+        a[24]==0 -> "Need block"
+        else -> "Brace 1 $block"
+    }
+    val actionable get()=verb==61 || verb in 63..66 || verb==68 || verb==70 || verb==72 || verb==46 || verb==48 || verb in 1..16 || verb==33 || verb in 35..39 || verb==43
     // Reserve the entire panel for the gesture. Only a tap starting and ending
     // in the lit zone may fire. A held finger cannot follow a phase change.
     fun accepts(fraction:Float):Boolean {
         if (!actionable || fraction !in 0f..1f) return false
+        if (verb==46 && fraction<.5f && a[12]!=2 && a[24]==0) return false
         if (!fighting) return true
         return when (verb) {
             11 -> fraction < .4f
             12 -> fraction > .6f
-            13 -> fraction in 0.4f..0.6f
+            13,43 -> fraction in 0.4f..0.6f
             else -> false
         }
     }
-    fun occupies(x:Int,y:Int)=x in spring-5..spring+1 && a[17+x-spring+5]==y
-    private fun prompt():String=when(verb) {
+    fun occupies(x:Int,y:Int)=!expedition && x in spring-5..spring+1 && a[17+x-spring+5]==y
+    fun prompt():String=when(verb) {
+        60 -> landmark+"   /   "+bearing(a[8])
+        61 -> "Salvage fallen masonry"
+        62 -> "Kite circling   /   watch"
+        63 -> "Brace vane   /   1 block"
+        64 -> "Ride updraft"
+        65 -> "Split stair   /   dig down"
+        66 -> "Take Mossbound pick"
+        67 -> "Moth waking   /   watch"
+        68 -> "Ride echo   /   move aside"
+        69 -> "Rise   /   steer to the rim"
+        70 -> "Sift drowned sand"
+        71 -> "Ray diving   /   watch"
+        72 -> "Bind pearl   /   1 earth"
+        74 -> "Pearl lamp   /   relit"
+        75 -> "Repair base or clear socket"
+        76 -> "Make room in pack"
+        77 -> "Mine a block for the vane"
+        78 -> "Mine sand for the lamp"
         1 -> "Cut wick reed   +6 fiber"
         2 -> "Pry stone edge   /   Bench"
         3 -> "Extract peat amber   /   Lamp"
@@ -65,20 +116,109 @@ internal class WaterRoad(private val a:IntArray, val session:Long) {
         40 -> if(a[12]>=0) "Chime spire   /   East "+a[12] else "Chime spire   /   West "+(-a[12])
         41 -> "Grit packed   /   Mill west "+(a[14]-spring+5)
         42 -> "Line needs 2 fiber at mill"
+        43 -> "Thorns   /   Jump or sidestep"
+        44 -> "Caught   /   Recovering"
+        45 -> family+when { a[15]==0 -> " / Stand by wheel"; a[15]>0 -> "   East "+a[15]; else -> "   West "+(-a[15]) }
+        46 -> family+"   /   Choose repair"
+        47 -> when(a[16]) {1->"Rebuild the wheel footing"; 2->"Clear the wheel housing"; else->"Inspect the spring lip"}
+        48 -> "Mill 2 Lumen   /   1 fiber"
+        49 -> "Bring moss, earth or stone"
         29 -> "Fiber pouch full"
         30 -> "Close in on solid ground"
-        31 -> if(a[11]>0) "Braced" else "Watch the seed"
+        31 -> if(a[6]<0) "Braced" else if(a[16]==2) "Impact" else if(a[6]>0) "Strike landed" else "Watch the seed"
         32 -> "Stand on the original ledge"
         else -> ""
     }
 
+    fun distant(b:LumenQuadBatch,width:Int,height:Int,cx:Double,cy:Double,u:Float,day:Float){
+        val base=height*.5f+((a[16]-cy)*u).toFloat().coerceIn(-height*.65f,height*.4f)
+        val ocean=a[10]==7 || a[10]==8
+        val ice=a[10]==4
+        val glow=when { ice->0xff85cde0.toInt(); ocean->0xff83bacd.toInt()
+            day>.6f->0xfff5ae7c.toInt();else->0xffa66791.toInt() }
+        val w=width.toFloat()
+        b.gradient(0f,0f,w,height.toFloat(),0xff171434.toInt(),0xff363053.toInt())
+        if(base<=0f)return
+        b.gradient(0f,0f,w,base,if(ocean) 0xff172253.toInt() else 0xff332855.toInt(),glow)
+        b.stars(width,height,(u/24f).coerceAtLeast(.7f),1f-day*.85f)
+        if(!b.artReady)return
+        val d=min(u*7f,height*.28f)
+        b.fen(FenArt.MOON,0,w*.64f-d*.5f,base-d*1.31f,d,d,0xeaffffff.toInt())
+        for(i in 0..1){
+            if(ocean && i==1)break
+            val art=if(i==0)FenArt.RANGE else FenArt.WOOD
+            val scale=u/(if(i==0)14f else 18f)
+            val span=art.w*scale
+            val off=(-(cx*(if(i==0).08 else .26))*u).toFloat()
+            var x=off-floor(off/span)*span-span
+            repeat(12){
+                if(x<w)b.fen(art,0,x,base-art.h*scale,span,art.h*scale,
+                    if(ocean)0x889de2ff.toInt() else if(ice)0xffbcdcff.toInt() else 0xffe9d5ff.toInt())
+                x+=span
+            }
+            if(i==0)b.gradient(0f,base-4*u,w,base,0x00af91da,0x72b7a2ce)
+        }
+    }
+
+    // A private LUMEN command, expanded on the native worker before terrain.
+    fun horizon(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Double,u:Float,tick:Long) {
+        if(!expedition || a[2]==0)return
+        val start=b.count
+        b.rect(mx+((a[3]+.5-cx)*u).toFloat(),my+((a[4]-cy)*u).toFloat(),u,(tick%240).toFloat(),0,7)
+        if(start==b.count)return
+        val i=start*16
+        b.floats[i+4]=a[2].toFloat()
+        b.floats[i+5]=(a[5]-a[4]).toFloat()
+        b.floats[i+6]=(if(a[2]==3)a[6]-a[4] else a[6]).toFloat()
+        b.floats[i+7]=(a[7]+2*a[13]).toFloat()
+        for(j in 0..6)b.floats[i+8+j]=a[20+j].toFloat()
+        b.floats[i+15]=(cx%256).toFloat()
+    }
+
     fun encode(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Double,u:Float,datum:Int,tick:Long) {
+        if(expedition) return
         fun x(col:Int)=mx+(col-cx).toFloat()*u
         fun y(row:Int)=my+(row-cy).toFloat()*u
         val gold=0xffffda84.toInt()
         val hot=0xffff785d.toInt()
         val critical=LumenQuadBatch.FLAG_CRITICAL
-        if(!fighting && a[9]>0 && abs(cx-a[8])<mx/u+3) {
+        if(western && abs(cx-a[8])<mx/u+5 && a[16]>=0) {
+            val side=a[6]
+            val base=y(a[9])
+            val hub=x(a[8])+.5f*u
+            val start=if(side==1) hub-.5f*u else hub-3.5f*u
+            val powered=a[14]>0
+            if(a[16]!=1 && a[16]!=2) {
+                b.fen(FenArt.INTAKE,a[12]-1,start,base-3.55f*u,4f*u,3.55f*u,flip=side<0)
+                if(powered) {
+                    val lip=base-(if(a[12]==1) 2.8f else .83f)*u
+                    for (i in 0..8) {
+                        val phase=(tick/3+i).mod(9)
+                        val px=hub+side*(8-i)*.34f*u
+                        val py=lip+(base-.45f*u-lip)*i/9
+                        b.rect(px-.2f*u,py,px+.2f*u,py+.12f*u,
+                            if(phase==0) -1 else 0xff82ccbe.toInt())
+                    }
+                    b.gradient(hub-u,base-2*u,hub+u,base,0x00ffe496,0x80ffc164.toInt())
+                }
+                val axle=hub-side*.72f*u
+                b.rect(min(hub,axle),base-1.1f*u,max(hub,axle),base-.92f*u,0xff784358.toInt())
+                if(b.artReady) b.fen(FenArt.WHEEL,if(powered) ((tick/(if(a[14]>500) 4 else 8))%6).toInt() else 0,
+                    axle-u,base-2*u,u*2,u*2,flip=side<0)
+                else b.strokeRect(axle-u,base-2*u,axle+u,base,2f,gold,critical)
+            }
+            if(!powered) for(i in 0..1) {
+                val col=if(a[16]==1) a[8] else a[25+i]
+                val build=a[16]==1 || a[12]==1 || (a[12]==3 && i==0)
+                val py=if(build && a[16]!=1) base-u else base
+                val px=x(col)
+                b.strokeRect(px,py,px+u,py+u,1.5f,gold,critical)
+                b.rect(px+.21f*u,py+.44f*u,px+.79f*u,py+.55f*u,gold,critical)
+                if(build) b.rect(px+.44f*u,py+.21f*u,px+.55f*u,py+.79f*u,gold,critical)
+                if(a[16]==1) break
+            }
+        }
+        if(!western && !fighting && a[9]>0 && abs(cx-a[8])<mx/u+3) {
             val l=x(a[8])
             val base=y(a[9])
             if(b.artReady) {
@@ -117,7 +257,7 @@ internal class WaterRoad(private val a:IntArray, val session:Long) {
         if(!has(2)) find(3,3)
         find(4,if(has(1024)) 9 else 4)
         if(!has(8)) find(6,5)
-        if(has(16) && a[26]!=0) {
+        if(!western && has(16) && a[26]!=0) {
             val l=x(spring)
             val base=y(datum+2)
             b.gradient(l,base-u*2,l+u,base,0x20ffe7ac,0x78ffb55a)
@@ -128,7 +268,7 @@ internal class WaterRoad(private val a:IntArray, val session:Long) {
                 b.rect(mark,base-(1.5f+high)*u,mark+.12f*u,base-1.5f*u,if(i<a[6]) -1 else gold)
             }
         }
-        if(a[7]!=0) {
+        if(!fighting && a[7]!=0) {
             val l=x(spring-1)
             val base=y(a[21])
             if(b.artReady) b.fen(FenArt.HERON,if(a[7]==3) 1 else 0,l-.25f*u,base-u*2,1.7f*u,u*2)
@@ -149,21 +289,43 @@ internal class WaterRoad(private val a:IntArray, val session:Long) {
         }
         if(!fighting) return
         val l=x(a[8])
-        val base=y(a[24])
-        val pose=if(a[9]==0 || a[16]==3) 2 else if(a[14]==1) 1 else 0
+        fun bank(col:Int):Float {
+            val shift=8*(col-spring-2).coerceIn(0,3)
+            return y((a[7] shr shift).toByte().toInt())
+        }
+        val base=bank(a[8])
+        val pose=if(a[9]==0 || (a[16]==3 && verb!=44)) 2 else if(a[14]==1) 1 else 0
         if(b.artReady) b.fen(FenArt.REGENT,pose,l-1.1f*u,base-3.5f*u,3.2f*u,3.5f*u)
         else {
             b.strokeRect(l-u,base-3*u,l+2*u,base,3f,gold,critical)
             b.pixelDisc(l+u*.5f,base-u*2,u*.35f,hot)
         }
-        if(a[16] in 1..2 && a[13]>0) {
+        if(a[6]<0) {
+            b.strokeRect(mx-.57f*u,my-.9f*u,mx+.57f*u,my+.6f*u,max(1f,.09f*u),gold,critical)
+        }
+        if(a[6]>0) {
+            val blade=(9-a[6])*.16f
+            val hand=if(l+u/2>mx) 1 else -1
+            b.rect(mx+hand*.27f*u-.12f*u,my+(.35f-blade)*u,mx+hand*.27f*u+.12f*u,my+(.44f-blade)*u,-1,critical)
+        }
+        if(a[16] in 1..2 && a[14]==1) {
+            val col=a[12]
+            val foot=bank(col)
+            val tint=if(a[16]==2) hot else gold
+            b.strokeRect(x(col),foot-u,x(col+1),foot,2f,tint,critical)
+            for(i in 0..2) {
+                val tine=x(col)+(.16f+i*.28f)*u
+                b.rect(tine,foot-u*(if(a[16]==2) .92f else .32f),tine+u*.12f,foot,tint,critical)
+            }
+            if(a[16]==2) b.fen(FenArt.ROOTS,2,x(col),foot-u,u,u)
+        } else if(a[16] in 1..2 && a[13]>0) {
             val tint=if(a[16]==2) hot else gold
             for(i in -a[13]..a[13]) {
                 val col=a[12]+i
                 if(col !in spring+2..spring+5) continue
                 val h=sqrt((a[13]*a[13]-i*i).toFloat()).toInt()
-                val t=base+(a[15]-h-1)*u
-                val bot=min(base,base+(a[15]+h)*u)
+                val t=y(a[24])+(a[15]-h-1)*u
+                val bot=min(bank(col),y(a[24])+(a[15]+h)*u)
                 if(bot<=t) continue
                 b.strokeRect(x(col),t,x(col+1),bot,max(1f,u*.055f),tint,critical)
                 b.rect(x(col),bot-u*.14f,x(col+1),bot,tint,critical)
@@ -183,13 +345,25 @@ internal class WaterRoad(private val a:IntArray, val session:Long) {
         }
         val icon=when(verb){1->0;2->2;3->3;4->4;5->5;6,7->7;9,14,33->10;else->-1}
         if(icon>=0 && b.artReady) b.fen(FenArt.FIND,icon,left+h*.08f,top+h*.22f,h*.42f,h*.52f)
-        if (fighting && verb in 11..13) {
+        if(verb==46) {
+            b.rect(mid-1f,top,mid+1f,top+h,gold,crit)
+            for(side in 1..2) {
+                val at=left+w*(if(side==1) .25f else .75f)
+                line(socket(side),at,top+h*.1f,h*.35f,w*.45f,if(accepts((at-left)/w)) gold else -1)
+                val dx=a[24+side]-a[8]
+                line(if(dx<0) "West "+(-dx) else "East "+dx,at,top+h*.55f,h*.28f,w*.42f,-1)
+            }
+        } else if (fighting && (verb in 11..13 || verb==43)) {
             val start = when (verb) { 11 -> 0f; 12 -> .6f; else -> .4f }
             val end = when (verb) { 11 -> .4f; 12 -> 1f; else -> .6f }
             val hue = if (verb == 11) 0xffffbb77.toInt() else 0xff92f5d9.toInt()
             b.rect(left+w*start,top,left+w*end,top+h,0x3026b5ad,crit)
             b.strokeRect(left+w*start,top,left+w*end,top+h,2f,hue,crit)
-            if (verb == 13) {
+            if (verb == 43) {
+                line("Thorns",left+w*.2f,top+.3f*h,h*.36f,.35f*w,gold)
+                line("Jump",mid,top+.3f*h,h*.35f,.18f*w,hue)
+                line("or step out",left+w*.8f,top+.3f*h,h*.31f,.36f*w,-1)
+            } else if (verb == 13) {
                 line("Claim",mid,top+.32f*h,h*.32f,.18f*w,hue)
                 line("Marsh Seal",left+w*.2f,top+.32f*h,h*.32f,.37f*w,gold)
                 line("Light flume",left+w*.8f,top+.32f*h,h*.32f,.37f*w,gold)
@@ -209,7 +383,8 @@ internal class WaterRoad(private val a:IntArray, val session:Long) {
             line("II",left+w*.84f,top+h*.29f,h*.4f,w*.25f,gold)
         } else {
             line(prompt(),if(icon>=0) mid+.24f*h else mid,top+h*.09f,h*.36f,if(icon>=0) w-.72f*h else w*.93f,if(actionable) gold else -1)
-            val info=if(fighting) "Regent "+a[9]+"    Phase "+a[10]+"    Life "+a[5]
+            val info=if(expedition) hint() else if(western && a[14]>0) family+"   Flow "+a[14]+"   Fiber "+a[3]
+                else if(fighting) "Regent "+a[9]+"    Phase "+a[10]+"    Life "+a[5]
                 else if(has(8192)) "Wall hook   Fiber "+a[3]+"   Life "+a[5]
                 else if(has(512) && verb!=40 && !has(4096) && a[12]>0) "Fiber "+a[3]+"   Spire east "+a[12]
                 else "Fiber "+a[3]+(if(has(1)&&!has(32)) "   Edge" else "")+

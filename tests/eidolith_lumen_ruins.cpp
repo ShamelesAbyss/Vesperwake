@@ -1,0 +1,35 @@
+// SPDX-License-Identifier: Apache-2.0
+#include "eidolith_ruins.hpp"
+#include <array>
+#include <cassert>
+#include <cstdio>
+#include <limits>
+struct Instance {
+    float x0,y0,x1,y1,u0,v0,u1,v1,tr,tg,tb,ta,br,bg,bb,ba;
+    unsigned flags;
+};
+int main(){
+    using namespace eidolith::lumen;
+    std::array<Instance,kTrailAllowance+1> out{};
+    for(int kind=1;kind<=3;kind++){
+        unsigned peak=0;
+        for(int tick=0;tick<240;++tick)for(int state=0;state<4;++state){
+            Instance site{520,380,18,float(tick),float(kind),kind==2?12.f:-1.f,
+                kind==3?-3.f:9.f,float(state),513,513,513,513,513,513,513,50,7};
+            for(unsigned cap:{0u,7u,109u,kTrailAllowance}){
+                out[cap].flags=999;
+                const unsigned n=drawRuin(site,out.data(),cap,1040,850);
+                assert(n<=cap && out[cap].flags==999);
+                for(unsigned i=0;i<n;i++){
+                    auto& q=out[i];
+                    assert(q.flags==0 && q.x1>q.x0 && q.y1>q.y0 && q.ta>=0 && q.ba<=1);
+                }
+                peak=std::max(peak,n);
+            }
+            site.x1=std::numeric_limits<float>::quiet_NaN();
+            assert(!drawRuin(site,out.data(),kTrailAllowance,1040,850));
+        }
+        assert(peak>100&&peak<kTrailAllowance);
+        printf("family %d peak %u / %u\n",kind,peak,kTrailAllowance);
+    }
+}
