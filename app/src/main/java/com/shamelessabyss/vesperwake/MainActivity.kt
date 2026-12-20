@@ -57,6 +57,8 @@ class MainActivity : Activity() {
     private var pendingImportDocument:PendingImportDocument?=null
     private var importDocumentSignal:PortableExpeditionDocument.Stop?=null
     private var importCommitLease:AtomicBoolean?=null
+    private var pendingDiagnosticsRequest:Int?=null
+    private lateinit var vulkanSurface:EidolithVulkanSurfaceView
 
     private fun releaseModalReads() {
         scaffoldLease?.set(false); scaffoldLease=null
@@ -219,9 +221,16 @@ class MainActivity : Activity() {
                 .setNegativeButton("Close",null)
             Panel.MARKS -> Unit // Routed above to the owned trailmark panel.
             Panel.INFO -> {
-                val report=field.diagnostics()+"\n"+glass.diagnostics()
+                val backendJson=eidolithRuntime.getBackendInfoJson()
+                val activeBackend=runCatching { org.json.JSONObject(backendJson).optString("active_backend","CANVAS_FALLBACK") }.getOrDefault("CANVAS_FALLBACK")
+                val report="EIDOLITH backend: $activeBackend\n"+field.diagnostics()+"\n"+glass.diagnostics()
                 builder.setTitle("Field diagnostics").setMessage(report)
                 .setPositiveButton("Close",null).setNegativeButton("Controls") { _,_-> showPanel(Panel.CONTROLS) }.apply {
+                    val actions=LinearLayout(this@MainActivity).apply {
+                        orientation=LinearLayout.VERTICAL
+                        val pad=(16*resources.displayMetrics.density).toInt()
+                        setPadding(pad,pad/2,pad,pad/2)
+                    }
                     val copy=Button(this@MainActivity).apply {
                         text="Copy diagnostics"
                         isAllCaps=false
@@ -236,7 +245,30 @@ class MainActivity : Activity() {
                             }
                         }
                     }
-                    setView(copy)
+                    val exportJson=Button(this@MainActivity).apply {
+                        text="Export EIDOLITH Diagnostics"
+                        isAllCaps=false
+                        setOnClickListener {
+                            if(nextSaveDocumentRequest>32000) {
+                                text="Too many export requests in this session"
+                                return@setOnClickListener
+                            }
+                            val req=nextSaveDocumentRequest++
+                            pendingDiagnosticsRequest=req
+                            val intent=android.content.Intent(android.content.Intent.ACTION_CREATE_DOCUMENT).apply {
+                                addCategory(android.content.Intent.CATEGORY_OPENABLE)
+                                type="application/json"
+                                putExtra(android.content.Intent.EXTRA_TITLE,"eidolith-diagnostics-v${BuildConfig.VERSION_NAME}.json")
+                            }
+                            runCatching { startActivityForResult(intent,req) }.onFailure {
+                                pendingDiagnosticsRequest=null
+                                text="Document picker unavailable"
+                            }
+                        }
+                    }
+                    actions.addView(copy)
+                    actions.addView(exportJson)
+                    setView(actions)
                     if(BuildConfig.WSI_PREVIEW) setNeutralButton("Vulkan atlas") { _,_ ->
                         val open=android.content.Intent().setClassName(packageName,"com.shamelessabyss.vesperwake.WsiPreviewActivity")
                         open.putExtra("vesper-wsi-atlas",true)
@@ -579,6 +611,30 @@ class MainActivity : Activity() {
     @Deprecated("Uses the platform Activity result to avoid a storage-permission dependency")
     override fun onActivityResult(requestCode:Int,resultCode:Int,data:android.content.Intent?) {
         super.onActivityResult(requestCode,resultCode,data)
+        val diagReq=pendingDiagnosticsRequest
+        if(diagReq!=null && diagReq==requestCode) {
+            pendingDiagnosticsRequest=null
+            if(resultCode!=RESULT_OK) {
+                Toast.makeText(this,"Diagnostics export canceled",Toast.LENGTH_SHORT).show()
+                return
+            }
+            val uri=data?.data ?: run {
+                Toast.makeText(this,"No document URI returned",Toast.LENGTH_SHORT).show()
+                return
+            }
+            val payload=buildEidolithDiagnosticsJson().toByteArray(Charsets.UTF_8)
+            val resolver=applicationContext.contentResolver
+            Thread {
+                val ok=runCatching {
+                    resolver.openOutputStream(uri,"wt")?.use { out -> out.write(payload); out.flush() } ?: error("null stream")
+                    true
+                }.getOrDefault(false)
+                handler.post {
+                    Toast.makeText(this,if(ok) "EIDOLITH diagnostics exported" else "Failed to write diagnostics JSON",Toast.LENGTH_SHORT).show()
+                }
+            }.start()
+            return
+        }
         val incoming=pendingImportDocument
         if(incoming!=null && incoming.request==requestCode) {
             pendingImportDocument=null
@@ -1024,10 +1080,23 @@ class MainActivity : Activity() {
                     moveY = my,
                     jumpHeld = jumpHeld,
                 )
+            },
+            onNativeSync = { seed, px, py, hp, inv ->
+                eidolithRuntime.syncWorld(seed, px, py, hp, inv)
+            },
+            onNativeTileEdit = { tx, ty, matId, px, py ->
+                eidolithRuntime.applyTileEdit(tx, ty, matId, px, py)
+            },
+            onNativeSound = { soundId, prio, gain, dx, dy ->
+                eidolithRuntime.playSound(soundId, prio, gain, dx, dy)
+            },
+            onVulkanRender = { cols, rows, tiles, ambient, heroCol, heroRow, daylight ->
+                eidolithRuntime.renderVulkanFrame(cols, rows, tiles, ambient, heroCol, heroRow, daylight)
             }) { found ->
             stock=found
             if(::hotbar.isInitialized) hotbar.refresh(found,field.mode)
         }
+        vulkanSurface=EidolithVulkanSurfaceView(this,eidolithRuntime)
         hotbar=Hotbar(this,{ showPanel(Panel.BACKPACK) }) { material -> selectTool(material) }
         controls=ControlStore(this)
         hardware=ExternalControls(this,field::hardwareAxes,{field.jump.set(1)},field::holdHardware,field::resetControl,
@@ -1194,6 +1263,7 @@ class MainActivity : Activity() {
             jumpButton.visibility=if(manualJump) View.VISIBLE else View.GONE
         }
         field.refreshActions()
+        layout.addView(vulkanSurface, FrameLayout.LayoutParams(-1,-1))
         layout.addView(field, FrameLayout.LayoutParams(-1,-1))
         layout.addView(bar, FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM))
         layout.addView(rail, FrameLayout.LayoutParams(-2,-2,Gravity.TOP or Gravity.RIGHT))
@@ -1288,6 +1358,18 @@ class MainActivity : Activity() {
     }
     /** Instrumentation/in-game diagnostics may read live SENTINEL JSON from EIDOLITH without ADB. */
     fun exportNativeSentinelJson(): String = eidolithRuntime.exportSentinelJson()
+    /** Combined no-ADB JSON report with version, renderer backend status, SENTINEL pacing, and Canvas diagnostics. */
+    fun buildEidolithDiagnosticsJson(): String {
+        val sentinelRaw = runCatching { org.json.JSONObject(eidolithRuntime.exportSentinelJson()) }.getOrElse { org.json.JSONObject() }
+        val backendRaw = runCatching { org.json.JSONObject(eidolithRuntime.getBackendInfoJson()) }.getOrElse { org.json.JSONObject() }
+        return org.json.JSONObject().apply {
+            put("app_version", BuildConfig.VERSION_NAME)
+            put("version_code", BuildConfig.VERSION_CODE)
+            put("renderer_backend", backendRaw)
+            put("sentinel", sentinelRaw)
+            put("canvas_diagnostics", field.diagnostics())
+        }.toString(2)
+    }
     override fun onDestroy() {
         pendingSaveDocument=null
         saveDocumentSignal?.cancel(); saveDocumentSignal=null
@@ -1360,7 +1442,17 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val spatialChime:(GlassCue,Double,Double)->Unit,
     private val landingChime:(Double)->Unit,
     private val onNativeFrame:(Float,Float,Boolean,Int)->Unit = { _,_,_,_ -> },
+    private val onNativeSync:(Long,Long,Long,Long,Long)->Unit = { _,_,_,_,_ -> },
+    private val onNativeTileEdit:(Long,Long,Int,Float,Float)->Unit = { _,_,_,_,_ -> },
+    private val onNativeSound:(Int,Int,Float,Float,Float)->Unit = { _,_,_,_,_ -> },
+    private val onVulkanRender:(Int,Int,ByteArray,Int,Int,Int,Float)->Boolean = { _,_,_,_,_,_,_ -> false },
     private val inventoryChanged:(Stock)->Unit) : View(context) {
+    private var vkTileBuffer=ByteArray(0)
+    private fun canonicalMaterialId(tileOrdinal:Int,installedLamp:Boolean=false):Int=when(tileOrdinal) {
+        Tile.LUMEN.ordinal -> if(installedLamp) 5 else 4
+        Tile.BEDROCK.ordinal -> 6
+        else -> tileOrdinal.coerceIn(0,3)
+    }
     private val thread=WorldLane.worker
     private var loop: java.util.concurrent.ScheduledFuture<*>? = null
     private val store = AtomicFile(File(context.filesDir, slot.basename))
@@ -2002,6 +2094,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             world=it
             heldBuildWorker=HeldBuildWorker(it)
             hasFirstLightScaffold=it.seed==FirstLightRoute.SEED
+            val invTotal=(it.count(Tile.EARTH)+it.count(Tile.MOSS)+it.count(Tile.STONE)+it.count(Tile.LUMEN)).toLong()
+            val px=floor(it.x).toLong(); val py=floor(it.y).toLong()
+            post { onNativeSync(it.seed,px,py,encounter.resolve.toLong(),invTotal) }
         }
         val gate=menuGate
         if(menuSeen!=gate.revision) {
@@ -2040,6 +2135,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 if(e==null) return@repeat
                 val request=e.held
                 var committedLumen:LumenOrigin?=null
+                var placedCoord:Dig?=null
                 val receipt=if(request!=null) {
                     val scope=holdScope()
                     when(val result=heldBuildWorker?.commit(scope,request) {
@@ -2054,6 +2150,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 } else {
                     val tile=if(!encounter.isExhausted) e.aim?.let { targeted(it,g.x,g.y,false,g::tile) } else null
                     tile?.let {
+                        placedCoord=it
                         val result=g.placeWithResult(it.x,it.y,e.material)
                         if(result===PlacementResult.Placed && e.material==Tile.LUMEN) {
                             committedLumen=g.lumenOriginAt(it.x,it.y)
@@ -2065,6 +2162,12 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     if(receipt===PlacementResult.Placed) {
                         changed=true
                         if(committedLumen==LumenOrigin.INSTALLED_LAMP) placedLampThisVisit=true
+                        val coord=placedCoord
+                        if(coord!=null) {
+                            val matId=canonicalMaterialId(e.material.ordinal,committedLumen==LumenOrigin.INSTALLED_LAMP)
+                            val px=g.x.toFloat(); val py=g.y.toFloat()
+                            post { onNativeTileEdit(coord.x.toLong(),coord.y.toLong(),matId,px,py) }
+                        }
                     }
                     ChimeSynthesis.placementCue(e.material,receipt,committedLumen)?.let { cue -> post { chime(cue); tactile() } }
                     if(canShowBuildCommit(e)) {
@@ -2116,17 +2219,23 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             val incomingVelocity=g.verticalVelocity
             g.tick(Input(jump=manual||upward||assisted,moveAxis=axis))
             when {
-                groundedBefore && !g.isGrounded && g.y<oldY -> post { chime(GlassCue.JUMP) }
+                groundedBefore && !g.isGrounded && g.y<oldY -> post { chime(GlassCue.JUMP); onNativeSound(EidolithNativeRuntime.SOUND_JUMP,6,0.65f,0f,0f) }
                 !groundedBefore && g.isGrounded -> post {
                     if(active && hasWindowFocus() && wildlifeLifecycle==motionLifecycle && viewportPlaying &&
-                        viewportGate===viewport && menuGate===gate && !gate.open) landingChime(incomingVelocity)
+                        viewportGate===viewport && menuGate===gate && !gate.open) {
+                        landingChime(incomingVelocity)
+                        onNativeSound(EidolithNativeRuntime.SOUND_LANDING,7,0.75f,0f,0f)
+                    }
                 }
                 g.isGrounded && g.x!=oldX && g.clockTicks-lastFootstep>=12 -> {
                     val stepCue=FootstepAudio.cue(g)
                     lastFootstep=g.clockTicks
                     if(stepCue!=null) post {
                         if(active && hasWindowFocus() && wildlifeLifecycle==motionLifecycle && viewportPlaying &&
-                            viewportGate===viewport && menuGate===gate && !gate.open) chime(stepCue)
+                            viewportGate===viewport && menuGate===gate && !gate.open) {
+                            chime(stepCue)
+                            onNativeSound(EidolithNativeRuntime.SOUND_FOOTSTEP,3,0.45f,0f,0f)
+                        }
                     }
                 }
             }
@@ -2350,9 +2459,19 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     miningChips=MiningChipBurst.read(aim.x,aim.y,was,outcome,g.clockTicks,
                         mineInputGeneration,mineModeRevision)
                     changed=true
-                    post { chime(miningCue(was)); tactile() }
+                    val mx=aim.x.toLong(); val my=aim.y.toLong()
+                    val px=g.x.toFloat(); val py=g.y.toFloat()
+                    post {
+                        chime(miningCue(was)); tactile()
+                        onNativeTileEdit(mx,my,0,px,py)
+                        onNativeSound(EidolithNativeRuntime.SOUND_MINING_IMPACT,8,0.85f,(aim.x-px),(aim.y-py))
+                    }
                 } else if(outcome==MineResult.WORKING && g.clockTicks%12==0L) {
-                    post { chime(miningCue(was)) }
+                    val dx=(aim.x-g.x).toFloat(); val dy=(aim.y-g.y).toFloat()
+                    post {
+                        chime(miningCue(was))
+                        onNativeSound(EidolithNativeRuntime.SOUND_MINING_IMPACT,5,0.55f,dx,dy)
+                    }
                 }
             }
             if(wispsAvailable) wisps.step(g)
@@ -2856,26 +2975,46 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         if(timed) drawWall.record(began,android.os.SystemClock.elapsedRealtimeNanos())
     }
     private fun renderWorldFrame(c:Canvas,p:Frame) {
-        if(skyBiome!=p.biome || sky==null) {
-            skyBiome=p.biome
-            sky=LinearGradient(0f,0f,0f,height.toFloat().coerceAtLeast(1f),p.biome.topColor,p.biome.horizon,Shader.TileMode.CLAMP)
-        }
-        paint.shader = sky
-        c.drawRect(0f,0f,width.toFloat(),height.toFloat(),paint)
-        paint.shader = null
         val daylight = ((sin(2.0*PI*p.day)+1.0)*.5)
-        c.drawColor(((25.0+96.0*(1.0-daylight)).toInt() shl 24) or 0x0a071d)
         val t = blend(p)
         val playerX=p.x0+(p.x-p.x0)*t; val playerY=p.y0+(p.y-p.y0)*t
+        val totalCells=p.area.cols*p.area.rows
+        val vulkanPresented=if(totalCells in 1..16384 && p.cells.size>=totalCells) {
+            if(vkTileBuffer.size!=totalCells) vkTileBuffer=ByteArray(totalCells)
+            for(i in 0 until totalCells) {
+                val actual=p.cells[i]
+                vkTileBuffer[i]=if(actual==Tile.LUMEN.ordinal && p.oreAppearance[i]==OreVisibility.HIDDEN) {
+                    Tile.STONE.ordinal.toByte()
+                } else {
+                    canonicalMaterialId(actual).toByte()
+                }
+            }
+            val ambient=(90.0+165.0*daylight).toInt().coerceIn(40,255)
+            val heroCol=floor(playerX).toInt()-p.left
+            val heroRow=floor(playerY).toInt()-p.top
+            onVulkanRender(p.area.cols,p.area.rows,vkTileBuffer,ambient,heroCol,heroRow,daylight.toFloat())
+        } else false
+        if(!vulkanPresented) {
+            if(skyBiome!=p.biome || sky==null) {
+                skyBiome=p.biome
+                sky=LinearGradient(0f,0f,0f,height.toFloat().coerceAtLeast(1f),p.biome.topColor,p.biome.horizon,Shader.TileMode.CLAMP)
+            }
+            paint.shader = sky
+            c.drawRect(0f,0f,width.toFloat(),height.toFloat(),paint)
+            paint.shader = null
+            c.drawColor(((25.0+96.0*(1.0-daylight)).toInt() shl 24) or 0x0a071d)
+        }
         val cx=playerX+p.look.x; val cy=playerY+p.look.y
         val u=p.area.unit; val mx=width/2f; val my=height/2f
         if(quality.tier==CosmeticTier.FULL)
             rainfront.draw(c,p.rainWindow,p.index,p.area.rows,mx+(p.left-cx).toFloat()*u,my+(p.top-cy).toFloat()*u,u)
-        moon.draw(c,width*.78f,height*.19f,u,daylight)
-        artwork.stars(c,width,height,scale,(1.0-daylight*.76).toFloat())
-        if(p.biome==Biome.VITRIAL_STEPPE) steppeVeil.draw(c,width.toFloat(),height.toFloat(),daylight.toFloat())
-        skyline.draw(c,width,height,if(p.biome==Biome.LANTERNFEN) BiomeSkyline.LANTERNFEN else BiomeSkyline.VITRIAL_STEPPE,cx,daylight.toFloat(),p.clockTicks)
-        p.strata?.let { strataPainter.draw(c,it,mx+(p.left-cx).toFloat()*u,my-cy.toFloat()*u,u) }
+        if(!vulkanPresented) {
+            moon.draw(c,width*.78f,height*.19f,u,daylight)
+            artwork.stars(c,width,height,scale,(1.0-daylight*.76).toFloat())
+            if(p.biome==Biome.VITRIAL_STEPPE) steppeVeil.draw(c,width.toFloat(),height.toFloat(),daylight.toFloat())
+            skyline.draw(c,width,height,if(p.biome==Biome.LANTERNFEN) BiomeSkyline.LANTERNFEN else BiomeSkyline.VITRIAL_STEPPE,cx,daylight.toFloat(),p.clockTicks)
+            p.strata?.let { strataPainter.draw(c,it,mx+(p.left-cx).toFloat()*u,my-cy.toFloat()*u,u) }
+        }
         if(BuildConfig.DEBUG && caveProbeOrigin!=null) {
             val output=CaveFrameProbe.current()
             val layers=p.strata
@@ -2901,8 +3040,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val visibleStrata=p.strata?.takeIf { it.first==p.left && it.columns==p.area.cols }
         // Genesis is authoritative: camouflage hidden ore before atlas policy/cache work.
         val terrainCells=terrainBuffer.prepare(p.cells,p.oreAppearance)
-        terrainSprites?.draw(c,terrainCells,p.area.cols,p.area.rows,p.left,p.top,
-            mx+(p.left-cx).toFloat()*u,my+(p.top-cy).toFloat()*u,u,visibility=p.visibility)
+        if(!vulkanPresented) {
+            terrainSprites?.draw(c,terrainCells,p.area.cols,p.area.rows,p.left,p.top,
+                mx+(p.left-cx).toFloat()*u,my+(p.top-cy).toFloat()*u,u,visibility=p.visibility)
+        }
         val weatherMotionReduced=controlProfile.reduceWeatherMotion
         val cosmeticTier=quality.tier
         val motionContextCurrent=active && viewportPlaying && hasWindowFocus() && !menuGate.open &&
@@ -2917,7 +3058,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             val tx=mx+(p.left+i%p.area.cols-cx).toFloat()*u
             val ty=my+(p.top+i/p.area.cols-cy).toFloat()*u
             if(tile==0) {
-                if(p.strata==null && wy>13) {
+                if(!vulkanPresented && p.strata==null && wy>13) {
                     paint.color=0xc0161029.toInt()
                     c.drawRect(tx,ty,tx+u+1,ty+u+1,paint)
                 }
@@ -2927,14 +3068,14 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 }
                 continue
             }
-            if(terrainSprites==null) {
+            if(!vulkanPresented && terrainSprites==null) {
                 paint.color=colors[tile]
                 c.drawRect(tx,ty,tx+u+1,ty+u+1,paint)
             }
             // Surface-visible ore and installed lamps can be shown by Genesis even
             // without the atlas's in-viewport lit-air witness. Restore their material
             // directly, without allocating a bitmap or weakening the actual-light mask.
-            if(terrainSprites!=null && tile==Tile.LUMEN.ordinal &&
+            if(!vulkanPresented && terrainSprites!=null && tile==Tile.LUMEN.ordinal &&
                 !PrismaAtlas.isOreVisible(terrainCells,p.area.cols,p.area.rows,i%p.area.cols,i/p.area.cols,p.visibility)) {
                 val col=i%p.area.cols; val row=i/p.area.cols
                 var mask=0
@@ -2947,7 +3088,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     (tx+u).roundToInt().toFloat(),(ty+u).roundToInt().toFloat())
             }
             val cap=p.index.exposedTop(p.cells,i)
-            if(terrainSprites==null) artwork.tileDetails(c,wx,wy,tile,tx,ty,u,cap)
+            if(!vulkanPresented && terrainSprites==null) artwork.tileDetails(c,wx,wy,tile,tx,ty,u,cap)
             if(tile==Tile.MOSS.ordinal && visibleStrata!=null && u>=14f && cap) {
                 val datum=visibleStrata.elevation(i%p.area.cols)
                 val variant=SteppeSurface.variant(wx,wy,datum,true,true)

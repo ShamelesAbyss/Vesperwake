@@ -16,9 +16,9 @@
 
 #![deny(unsafe_op_in_unsafe_fn)]
 
-use eidolith::aegis::ResponsePolicy;
+use eidolith::aegis::{ResponsePolicy, SaveSealStatus};
 use eidolith::kinetic::MoveIntent;
-use eidolith::resonance::AudioFocusState;
+use eidolith::resonance::{AudioFocusState, SoundId};
 use eidolith::runtime::{EidolithAudioStream, EidolithRuntime, EngineConfig, RuntimeFrameInput};
 use eidolith::sentinel::WorkloadKind;
 use eidolith::strata::WorldSizePreset;
@@ -333,6 +333,169 @@ pub unsafe extern "C" fn eidolith_runtime_export_sentinel_json_v2(
     }
 }
 
+/// Synchronize authoritative world/hero/inventory state into STRATA, KINETIC, and AEGIS.
+/// Thread affinity: simulation/main thread.
+///
+/// # Safety
+/// `handle` must be a live `EidolithRuntime` exclusively accessed by this call.
+#[no_mangle]
+pub unsafe extern "C" fn eidolith_runtime_sync_world_v2(
+    handle: *mut EidolithRuntime,
+    seed: u64,
+    player_x: i64,
+    player_y: i64,
+    hp: u64,
+    inv_count: u64,
+) -> i32 {
+    if handle.is_null() {
+        return -1;
+    }
+    let res = catch_unwind(AssertUnwindSafe(|| {
+        let rt = unsafe { &mut *handle };
+        rt.sync_world_state(seed, player_x, player_y, hp, inv_count);
+    }));
+    if res.is_ok() {
+        0
+    } else {
+        -8
+    }
+}
+
+/// Validate mining/placement reach via AEGIS, commit sparse edit in STRATA, and dispatch RESONANCE audio.
+/// Returns committed revision `>= 1` on success, or negative error code (`-2` out of reach).
+/// Thread affinity: simulation/main thread.
+///
+/// # Safety
+/// `handle` must be a live `EidolithRuntime` exclusively accessed by this call.
+#[no_mangle]
+pub unsafe extern "C" fn eidolith_runtime_apply_tile_edit_v2(
+    handle: *mut EidolithRuntime,
+    tile_x: i64,
+    tile_y: i64,
+    new_material: u16,
+    player_x: f32,
+    player_y: f32,
+) -> i64 {
+    if handle.is_null() {
+        return -1;
+    }
+    let res = catch_unwind(AssertUnwindSafe(|| {
+        let rt = unsafe { &mut *handle };
+        rt.apply_tile_edit(tile_x, tile_y, new_material, player_x, player_y)
+    }));
+    match res {
+        Ok(Ok(rev)) => rev.min(i64::MAX as u64) as i64,
+        Ok(Err(_)) => -2,
+        Err(_) => -8,
+    }
+}
+
+/// Queue a real gameplay sound event into RESONANCE (`0`=Footstep, `1`=Jump, `2`=Landing,
+/// `3`=MiningImpact, `4`=CaveAmbience).
+/// Thread affinity: simulation/main thread.
+///
+/// # Safety
+/// `handle` must be a live `EidolithRuntime` exclusively accessed by this call.
+#[no_mangle]
+pub unsafe extern "C" fn eidolith_runtime_play_sound_v2(
+    handle: *mut EidolithRuntime,
+    sound_id: u32,
+    priority: u8,
+    gain: f32,
+    dx: f32,
+    dy: f32,
+) -> i32 {
+    if handle.is_null() {
+        return -1;
+    }
+    let sound = match sound_id {
+        0 => SoundId::Footstep,
+        1 => SoundId::Jump,
+        2 => SoundId::Landing,
+        3 => SoundId::MiningImpact,
+        4 => SoundId::CaveAmbience,
+        _ => return -2,
+    };
+    let res = catch_unwind(AssertUnwindSafe(|| {
+        let rt = unsafe { &mut *handle };
+        rt.play_gameplay_sound(sound, priority, gain, dx, dy)
+    }));
+    match res {
+        Ok(true) => 0,
+        Ok(false) => -3, // Queue full (non-blocking drop)
+        Err(_) => -8,
+    }
+}
+
+/// Seal serialized save payload with AEGIS HMAC-SHA256 into `out_tag_32` (32 bytes).
+/// Thread affinity: simulation/main thread.
+///
+/// # Safety
+/// `handle`, `payload` (for `payload_len` bytes), and `out_tag_32` (32 bytes) must be valid and disjoint.
+#[no_mangle]
+pub unsafe extern "C" fn eidolith_runtime_seal_save_v2(
+    handle: *mut EidolithRuntime,
+    payload: *const u8,
+    payload_len: usize,
+    out_tag_32: *mut u8,
+) -> i32 {
+    if handle.is_null() || out_tag_32.is_null() || (payload_len > 0 && payload.is_null()) {
+        return -1;
+    }
+    let res = catch_unwind(AssertUnwindSafe(|| {
+        let rt = unsafe { &*handle };
+        let data = if payload_len == 0 {
+            &[][..]
+        } else {
+            unsafe { slice::from_raw_parts(payload, payload_len) }
+        };
+        let tag = rt.seal_save_bytes(data);
+        unsafe {
+            std::ptr::copy_nonoverlapping(tag.as_ptr(), out_tag_32, 32);
+        }
+    }));
+    if res.is_ok() {
+        0
+    } else {
+        -8
+    }
+}
+
+/// Verify serialized save payload against 32-byte AEGIS HMAC-SHA256 tag.
+/// Returns `1` = Valid, `0` = QuarantinedMismatch, negative = invalid arguments/error.
+/// Thread affinity: simulation/main thread.
+///
+/// # Safety
+/// `handle`, `payload` (for `payload_len` bytes), and `tag_32` (32 bytes) must be valid.
+#[no_mangle]
+pub unsafe extern "C" fn eidolith_runtime_verify_save_v2(
+    handle: *mut EidolithRuntime,
+    payload: *const u8,
+    payload_len: usize,
+    tag_32: *const u8,
+) -> i32 {
+    if handle.is_null() || tag_32.is_null() || (payload_len > 0 && payload.is_null()) {
+        return -1;
+    }
+    let res = catch_unwind(AssertUnwindSafe(|| {
+        let rt = unsafe { &*handle };
+        let data = if payload_len == 0 {
+            &[][..]
+        } else {
+            unsafe { slice::from_raw_parts(payload, payload_len) }
+        };
+        let mut tag = [0u8; 32];
+        unsafe {
+            std::ptr::copy_nonoverlapping(tag_32, tag.as_mut_ptr(), 32);
+        }
+        match rt.verify_save_bytes(data, &tag) {
+            SaveSealStatus::Valid => 1,
+            SaveSealStatus::QuarantinedMismatch => 0,
+        }
+    }));
+    res.unwrap_or(-8)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -416,5 +579,58 @@ mod tests {
         // Intentionally destroy runtime BEFORE audio thread destroys audio stream.
         unsafe { eidolith_runtime_destroy_v2(rt) };
         audio_thread.join().unwrap();
+    }
+
+    #[test]
+    fn authoritative_edit_sound_and_save_seal_c_abi_v2() {
+        let cfg = EidolithRuntimeConfigV2 {
+            abi_version: EIDOLITH_RUNTIME_V2_ABI_VERSION,
+            struct_size: size_of::<EidolithRuntimeConfigV2>() as u32,
+            seed: 9001,
+            world_preset: 2,
+            max_resident_chunks: 16,
+            display_hz: 120,
+            sim_tick_hz: 60,
+            frame_arena_bytes: 32 * 1024,
+            sample_rate_hz: 48_000.0,
+        };
+        let rt = unsafe { eidolith_runtime_create_v2(&cfg) };
+        assert!(!rt.is_null());
+
+        assert_eq!(unsafe { eidolith_runtime_sync_world_v2(rt, 9001, 10, 20, 100, 12) }, 0);
+        // Out-of-reach edit rejected by AEGIS invariant checker.
+        assert_eq!(
+            unsafe { eidolith_runtime_apply_tile_edit_v2(rt, 500, 500, 0, 10.0, 20.0) },
+            -2
+        );
+        // Valid mining edit commits revision >= 1 and queues RESONANCE sound.
+        let rev = unsafe { eidolith_runtime_apply_tile_edit_v2(rt, 11, 20, 0, 10.0, 20.0) };
+        assert!(rev >= 1);
+        assert_eq!(unsafe { eidolith_runtime_play_sound_v2(rt, 1, 5, 0.8, 0.0, 0.0) }, 0);
+        assert_eq!(unsafe { eidolith_runtime_play_sound_v2(rt, 99, 5, 0.8, 0.0, 0.0) }, -2);
+
+        let payload = b"vesperwake-v002-save-fixture";
+        let mut tag = [0u8; 32];
+        assert_eq!(
+            unsafe {
+                eidolith_runtime_seal_save_v2(rt, payload.as_ptr(), payload.len(), tag.as_mut_ptr())
+            },
+            0
+        );
+        assert_eq!(
+            unsafe {
+                eidolith_runtime_verify_save_v2(rt, payload.as_ptr(), payload.len(), tag.as_ptr())
+            },
+            1
+        );
+        let tampered = b"vesperwake-v002-save-FIXTURE";
+        assert_eq!(
+            unsafe {
+                eidolith_runtime_verify_save_v2(rt, tampered.as_ptr(), tampered.len(), tag.as_ptr())
+            },
+            0
+        );
+
+        unsafe { eidolith_runtime_destroy_v2(rt) };
     }
 }

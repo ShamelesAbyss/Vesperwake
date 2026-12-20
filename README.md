@@ -110,22 +110,22 @@ The [Fieldwork interface study](https://github.com/ShamelesAbyss/Vesperwake/pull
 
 *From mathematics, worlds emerge.*
 
-EIDOLITH is Vesperwake’s in-house engine. With the ARM64 native library present, Android passes movement, jump input, refresh rate and thermal state into the Rust runtime each frame. The AAudio callback owns a separate audio stream.
+EIDOLITH is Vesperwake’s in-house, reusable `#![forbid(unsafe_code)]` Rust simulation/audio/telemetry core with a 15-symbol panic-safe C ABI v2 bridge (`libeidolith_ffi.a` / `libvesper_eidolith.so` for `arm64-v8a`, 16 KB page-aligned). With the ARM64 native library present, Android passes movement, jump input, refresh rate, thermal state, tile edits, and spatial audio events into EIDOLITH. The AAudio callback owns an exclusive audio stream.
 
-**Rendering status** · The signed v0.0.2 game uses Android Canvas. At the [Convergence integration checkpoint](https://github.com/ShamelesAbyss/Vesperwake/commit/8552d0bf06058e089a06d4f63cf28cb2657bb9ba), Canvas still draws the playable world. Direct Vulkan gameplay and sustained 120 FPS on the Pixel Fold remain qualification goals.
+**Rendering status** · The signed `v0.0.2` release uses Android Canvas. On `v0.0.3` (Convergence — OMEGA), `EidolithVulkanSurfaceView` + `DirectVulkanRenderer` (`VK_KHR_android_surface`, persistent `VkInstance`/`VkDevice`, `StagingRing` 2-slot dual-completion tracking, zero `vkDeviceWaitIdle` in the steady-state frame loop, nearest-neighbor `vkCmdBlitImage`) render terrain directly when a swapchain attaches and presents cleanly, falling back transparently to Android Canvas (`CANVAS_FALLBACK` with exact reason) otherwise. Export live backend and pacing JSON with no ADB from **Pause → Field diagnostics → Export EIDOLITH Diagnostics**. Physical Pixel 10 Pro Fold Vulkan presentation and sustained 120 FPS remain qualification gates.
 
 | System | Inside the engine |
 | :-- | :-- |
-| [STRATA](engine/eidolith/src/strata.rs) | Seeded terrain, seven world-size presets, bounded chunk storage and sparse edits |
-| [LUMEN](app/src/main/cpp/eidolith_lumen_staging.hpp) | Frame staging and resource reuse after GPU and presentation work completes |
-| [KINETIC](engine/eidolith/src/kinetic.rs) | Fixed-step movement, collision and spatial queries |
-| [RESONANCE](engine/eidolith/src/resonance.rs) | Stereo mixing, spatial cues and audio focus |
-| [VELOCITY](engine/eidolith/src/velocity.rs) | Frame memory, object pools and refresh scheduling |
-| [AEGIS](engine/eidolith/src/aegis.rs) | Simulation checks and save integrity tools |
-| [NEXUS](app/src/main/cpp/eidolith_nexus_jni.cpp) | Android lifecycle, JNI and AAudio integration |
-| [SENTINEL](engine/eidolith/src/sentinel.rs) | Frame samples and diagnostic reporting |
+| [STRATA](engine/eidolith/src/strata.rs) | 7 world presets (`Tiny`–`Titanic`, 268M+ logical tiles), bounded LRU chunk storage, 8 vertical strata, East/West oceans, `EST1` sparse edits |
+| [LUMEN](app/src/main/cpp/eidolith_lumen_vk.hpp) | Session-scoped 2-slot dual-completion `StagingRing` + persistent `VK_KHR_android_surface` Direct Vulkan renderer and C ABI v2 `PrismaAtlas` transport |
+| [KINETIC](engine/eidolith/src/kinetic.rs) | Fixed-step 60 Hz accumulator, `i64` coordinates, swept AABB collision (64-substep anti-tunneling clamp + `NaN`/`Inf` sanitization), deterministic `SpatialGrid` |
+| [RESONANCE](engine/eidolith/src/resonance.rs) | Wait-free atomic SPSC ring + out-of-band atomic control registers (focus/pause/stop-all/shutdown), 32-voice stereo mixer, AAudio output |
+| [VELOCITY](engine/eidolith/src/velocity.rs) | Zero-alloc `FrameArena`, generational `ObjectPool`, capless thermal-aware `RefreshGovernor` |
+| [AEGIS](engine/eidolith/src/aegis.rs) | Encoded/rotating protected values, reach checks, decoys, clock monitor, simulation invariants, pure-Rust RFC HMAC-SHA256 save sealing |
+| [NEXUS](app/src/main/cpp/eidolith_nexus_jni.cpp) | Split-ownership C ABI v2 JNI host bridge (15 exported C ABI symbols; `EidolithRuntime` on sim thread, exclusive `EidolithAudioStream` on AAudio thread) |
+| [SENTINEL](engine/eidolith/src/sentinel.rs) | Zero-alloc ring-buffer telemetry with explicit workload provenance and in-game no-ADB JSON export |
 
-[Runtime source](engine/eidolith/src/runtime.rs) · [Fold diagnostics](https://github.com/ShamelesAbyss/EIDOLITH-Diagnostics) · [Frame evidence](docs/FRAME_EVIDENCE.md) · [Architecture](docs/ARCHITECTURE.md)
+[EIDOLITH Engine API](docs/EIDOLITH_ENGINE_API.md) · [Runtime source](engine/eidolith/src/runtime.rs) · [Fold diagnostics](https://github.com/ShamelesAbyss/EIDOLITH-Diagnostics) · [Frame evidence](docs/FRAME_EVIDENCE.md) · [Architecture](docs/ARCHITECTURE.md)
 
 ## Build
 
