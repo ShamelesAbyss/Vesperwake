@@ -55,7 +55,35 @@ fun main() {
         val bad = continental.copyOf().also { it[7] = 6 }
         check(dir.createContinentalWithReceipt(WorldSlot.THREE, bad).status == WorldCreationStatus.NOT_CREATED)
         check(dir.files(WorldSlot.THREE).vacant)
-        println("CONTINENTAL_SLOT_SAVE_PASS")
+
+        // M3 P0: VPC1 wrapping VSPR v5 (road journal + Living Planet minerals/tool_tier).
+        val v5Body = ByteArray(104)
+        val vb = ByteBuffer.wrap(v5Body)
+        vb.put(snapshot, 0, 57).putInt(0).put(snapshot, 61, 9)
+        vb.putInt(4, 5)
+        vb.putInt(0).putInt(0).putLong(-1L) // zero valid road journal
+        vb.put(2.toByte()).put(2.toByte()).putInt(3).putInt(2).putInt(1) // Medium, Copper Pick, flint/copper/iron
+        vb.putInt(CRC32().apply { update(v5Body, 0, v5Body.size - 4) }.value.toInt())
+        val vpc5 = wrapForTest(seed, 3, v5Body)
+        check(ContinentalSlotSave.innerSnapshot(vpc5).contentEquals(v5Body))
+        check(Sandbox.decode(ContinentalSlotSave.innerSnapshot(vpc5)).encode().contentEquals(v5Body))
+        check(dir.createContinentalWithReceipt(WorldSlot.THREE, vpc5).status == WorldCreationStatus.CREATED)
+
+        // Reject VPC1(v6) with valid outer CRC.
+        val v6Body = v5Body.copyOf().also {
+            ByteBuffer.wrap(it).putInt(4, 6)
+            ByteBuffer.wrap(it).putInt(it.size - 4, CRC32().apply { update(it, 0, it.size - 4) }.value.toInt())
+        }
+        check(runCatching { ContinentalSlotSave.innerSnapshot(wrapForTest(seed, 3, v6Body)) }.isFailure)
+        // Reject seed mismatch between VPC1 header and inner VSPR v5.
+        check(runCatching { ContinentalSlotSave.innerSnapshot(wrapForTest(seed + 1, 3, v5Body)) }.isFailure)
+        // Reject valid outer CRC with corrupt inner VSPR CRC.
+        val badInner = vpc5.copyOf().also {
+            it[it.size - 5] = (it[it.size - 5].toInt() xor 0xFF).toByte()
+            ByteBuffer.wrap(it).putInt(it.size - 4, CRC32().apply { update(it, 0, it.size - 4) }.value.toInt())
+        }
+        check(runCatching { Sandbox.decode(ContinentalSlotSave.innerSnapshot(badInner)) }.isFailure)
+        println("CONTINENTAL_SLOT_SAVE_PASS (including VPC1+VSPR v5 & negative controls)")
     } finally {
         folder.toFile().deleteRecursively()
     }

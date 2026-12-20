@@ -48,7 +48,7 @@ pub(super) fn unwrap(bytes: &[u8]) -> Result<(WorldKey, &[u8]), &'static str> {
         return Err("invalid Continental save body");
     }
     let body_version = u32::from_be_bytes(body[4..8].try_into().unwrap());
-    if !(3..=4).contains(&body_version) {
+    if !(3..=5).contains(&body_version) {
         return Err("unsupported Continental save body version");
     }
     let id = bytes[8..24].try_into().unwrap();

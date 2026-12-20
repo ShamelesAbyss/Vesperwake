@@ -410,11 +410,26 @@ impl EidolithRuntime {
     }
 
     pub fn vesper_craft(&mut self, recipe_id: u32, amount: i32) -> bool {
-        let ok = self.vesper.craft(recipe_id, amount);
+        let ok = match recipe_id {
+            crate::vesper_world::RECIPE_FLINT_KNIFE
+            | crate::vesper_world::RECIPE_COPPER_PICK => {
+                amount == 1 && self.vesper.craft_mineral_tool(recipe_id)
+            }
+            _ => self.vesper.craft(recipe_id, amount),
+        };
         if ok {
             self.play_gameplay_sound(SoundId::Craft, 5, 0.75, 0.0, 0.0);
         }
         ok
+    }
+
+    pub fn vesper_mineral_state(&self) -> [i32; 4] {
+        [
+            i32::from(self.vesper.tool_tier),
+            self.vesper.flint,
+            self.vesper.copper,
+            self.vesper.iron,
+        ]
     }
 
     pub fn vesper_craft_pick(&mut self) -> bool {

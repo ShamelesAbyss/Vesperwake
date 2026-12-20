@@ -30,7 +30,7 @@ internal object ContinentalSlotSave {
         require(b.get().toInt() in 0..6 && b.get() == 0.toByte())
         val inner = b.int
         require(inner in 74..Sandbox.MAX_SAVE_LENGTH && inner == bytes.size - HEADER - FOOTER)
-        require(b.getInt(HEADER) == VSPR && b.getInt(HEADER + 4) in 3..4 && b.getLong(HEADER + 8) == seed)
+        require(b.getInt(HEADER) == VSPR && b.getInt(HEADER + 4) in 3..5 && b.getLong(HEADER + 8) == seed)
         val dataEnd = bytes.size - FOOTER
         val crc = CRC32().apply { update(bytes, 0, dataEnd) }.value.toInt()
         require(b.getInt(dataEnd) == crc)
