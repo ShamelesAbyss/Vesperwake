@@ -314,6 +314,7 @@ pub struct AudioChannel<const N: usize> {
     paused: AtomicBool,
     shutdown: AtomicBool,
     stop_all_epoch: AtomicU64,
+    waterworks: AtomicU64,
     listener_x_bits: AtomicU32,
     listener_y_bits: AtomicU32,
     listener_radius_bits: AtomicU32,
@@ -337,6 +338,7 @@ impl<const N: usize> AudioChannel<N> {
             paused: AtomicBool::new(false),
             shutdown: AtomicBool::new(false),
             stop_all_epoch: AtomicU64::new(0),
+            waterworks: AtomicU64::new(0),
             listener_x_bits: AtomicU32::new(0.0f32.to_bits()),
             listener_y_bits: AtomicU32::new(0.0f32.to_bits()),
             listener_radius_bits: AtomicU32::new(24.0f32.to_bits()),
@@ -436,7 +438,16 @@ impl<const N: usize> AudioChannel<N> {
         self.shutdown.load(Ordering::Acquire)
     }
 
+    /// Reserved sites sit close to spawn. A coherent mailbox, independent of
+    /// the transient ring, is consumed once per callback even after focus loss.
+    pub fn waterworks(&self,x:i16,y:i16,rpm:u16,sealed:bool) {
+        let value=u64::from(x as u16) | (u64::from(y as u16)<<16) |
+            (u64::from(rpm)<<32) | (u64::from(sealed)<<48);
+        self.waterworks.store(value,Ordering::Release);
+    }
+
     pub fn stop_all(&self) {
+        self.waterworks.store(0, Ordering::Release);
         self.stop_all_epoch.fetch_add(1, Ordering::Release);
     }
 
@@ -678,6 +689,28 @@ impl AudioMixer {
             return;
         }
         self.drain_queue(&channel.commands);
+        let state=channel.waterworks.load(Ordering::Acquire);
+        let x=state as i16 as f32;
+        let y=(state>>16) as i16 as f32;
+        let rpm=(state>>32) as u16;
+        for (tag,sound,wanted,gain) in [
+            (VOICE_TAG_AQUEDUCT_WHEEL,SoundId::AqueductWheelLoop,rpm!=0,0.25+0.36*f32::from(rpm)/60.0),
+            (VOICE_TAG_WATER_WALL,SoundId::WaterBehindWall,state>>48!=0,0.3)
+        ] {
+            let mut found=false;
+            for voice in &mut self.voices {
+                if voice.active && voice.tag==tag && voice.sound==sound {
+                    voice.active=wanted && !found;
+                    voice.world_x=x;
+                    voice.world_y=y;
+                    voice.gain=gain;
+                    found=true;
+                }
+            }
+            if wanted && !found {
+                self.apply_command(AudioCommand::PlayVoice{voice_tag:tag,sound,priority:5,gain,world_x:x,world_y:y,seed:0x7147});
+            }
+        }
         self.render_block(interleaved_stereo);
         let pct = (self.music_target_gain * 100.0).round() as u64;
         channel.rendered_music.store((self.music_frames << 16) | (pct << 8) |
@@ -809,7 +842,10 @@ impl AudioMixer {
                 right += sample * rg;
                 v.samples_played = v.samples_played.saturating_add(1);
                 if v.samples_played >= v.duration_samples {
-                    v.active = false;
+                    if (v.tag==VOICE_TAG_AQUEDUCT_WHEEL && v.sound==SoundId::AqueductWheelLoop) ||
+                       (v.tag==VOICE_TAG_WATER_WALL && v.sound==SoundId::WaterBehindWall) {
+                        v.samples_played=0;
+                    }else{v.active = false;}
                 }
             }
 

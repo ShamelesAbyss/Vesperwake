@@ -321,6 +321,7 @@ impl EidolithRuntime {
         self.last_edit_event_id = 0;
         self.vesper_authoritative = true;
         self.vesper = VesperWorld::begin(seed, next_sid);
+        self.audio_channel.stop_all();
         self.vesper.qa_force_reject_edits = self.qa_force_reject_edits;
         self.audio_channel
             .set_listener(self.vesper.x as f32, self.vesper.y as f32, 24.0);
@@ -335,6 +336,7 @@ impl EidolithRuntime {
         self.last_edit_event_id = 0;
         self.vesper_authoritative = true;
         self.vesper = world;
+        self.audio_channel.stop_all();
         self.audio_channel.set_listener(self.vesper.x as f32, self.vesper.y as f32, 24.0);
         Some(next)
     }
@@ -348,6 +350,8 @@ impl EidolithRuntime {
         self.last_edit_event_id = 0;
         self.vesper_authoritative = true;
         self.vesper = decoded;
+        self.audio_channel.stop_all();
+        self.publish_waterworks();
         self.audio_channel
             .set_listener(self.vesper.x as f32, self.vesper.y as f32, 24.0);
         Ok(next_sid)
@@ -358,9 +362,28 @@ impl EidolithRuntime {
         self.vesper.encode_save()
     }
 
+    fn publish_waterworks(&self){
+        if let Some(l)=&self.vesper.roots.leat {
+            let c=&l.water;
+            self.audio_channel.waterworks(l.x as i16,l.y as i16,c.wheel_rpm,
+               c.wheel_rpm==0 && c.stored_volume>0);
+        }
+    }
+
     /// Advance the authoritative VesperWorld tick (movement, collision, gravity, clock, rain regrowth).
     pub fn vesper_step_tick(&mut self, move_axis: f64, jump_pressed: bool) -> (f64, f64, f64, i64, i64, i32) {
+        let previous=self.vesper.roots.leat.as_ref().map(|l|(l.water.tick,l.water.wheel_rpm,l.water.marl_available));
         self.vesper.step_tick(move_axis, jump_pressed);
+        if let (Some((tick,rpm,marl)),Some(l))=(previous,&self.vesper.roots.leat){
+            if tick!=l.water.tick {
+                self.publish_waterworks();
+                let sound=if rpm==0 && l.water.wheel_rpm>0 {Some(SoundId::WaterBreakthrough)}
+                    else if l.water.marl_available>marl {Some(SoundId::LanternMarlChime)}else{None};
+                if let Some(sound)=sound{
+                    self.play_gameplay_sound(sound,6,0.60,l.x as f32-self.vesper.x as f32,l.y as f32-self.vesper.y as f32);
+                }
+            }
+        }
         self.player.anchor = WorldTileCoord::new(self.vesper.x.floor() as i64, self.vesper.y.floor() as i64);
         self.audio_channel
             .set_listener(self.vesper.x as f32, self.vesper.y as f32, 24.0);
