@@ -67,6 +67,24 @@ class MainActivity : Activity(), MenuSaveOwner {
     private lateinit var posture: FoldLayout
     private lateinit var glass: GlassSound
     private val stallFlightLog = StallFlightLog()
+    private val overdriveDiagnostics: OverdriveDiagnostics? by lazy(LazyThreadSafetyMode.NONE) {
+        if (BuildConfig.OVERDRIVE_QA) OverdriveDiagnostics(
+            activity = this,
+            observationPhase = {
+                if (!::field.isInitialized || !hasWindowFocus() || dialog != null || field.lumenOverlay.isOpen) null
+                else when (activeLifecycleState) {
+                    EidolithNativeRuntime.LIFECYCLE_ACTIVE_PLAY -> "active_play"
+                    EidolithNativeRuntime.LIFECYCLE_SURFACE_RECOVERY -> "surface_recovery"
+                    else -> null
+                }
+            },
+            viewportPlayable = { ::field.isInitialized && field.viewportPlaying },
+            readLumen = { eidolithRuntime.getBackendInfoJson() },
+            readSentinel = { eidolithRuntime.exportSentinelJson() },
+            postureLabel = { currentPostureLabel },
+            foldCount = { foldTransitionsCount },
+        ) else null
+    }
     @Volatile private var currentPostureLabel = "UNKNOWN"
     @Volatile private var foldTransitionsCount = 0L
     @Volatile private var activeLifecycleState = EidolithNativeRuntime.LIFECYCLE_LOADING
@@ -229,7 +247,7 @@ class MainActivity : Activity(), MenuSaveOwner {
         if(next==Panel.WORLDS) { worldMenu(); return }
         if(next==Panel.MARKS) { showTrailmarks(); return }
         if(next==Panel.BLUEPRINT && !BuildConfig.ENGINEERING_TOOLS) return
-        if(next==Panel.INFO && !BuildConfig.ENGINEERING_TOOLS) return
+        if(next==Panel.INFO && !BuildConfig.ENGINEERING_TOOLS && !BuildConfig.OVERDRIVE_QA) return
         releaseModalReads()
         field.setMenuOpen(true)
         hardware.reset()
@@ -258,6 +276,8 @@ class MainActivity : Activity(), MenuSaveOwner {
                 if(BuildConfig.ENGINEERING_TOOLS) {
                     sheet.section("Engineering")
                     sheet.row("Field diagnostics",{ showPanel(Panel.INFO) },"Tool management",{ showPanel(Panel.TOOLS) })
+                } else if(BuildConfig.OVERDRIVE_QA) {
+                    sheet.row("Field diagnostics",{ showPanel(Panel.INFO) },"Tools",{ showPanel(Panel.TOOLS) })
                 } else {
                     sheet.row("Tools") { showPanel(Panel.TOOLS) }
                 }
@@ -440,7 +460,11 @@ class MainActivity : Activity(), MenuSaveOwner {
                             val req=nextSaveDocumentRequest++
                             pendingDiagnosticsRequest=req
                             // Capture immutable pre-picker snapshot BEFORE Android opens ACTION_CREATE_DOCUMENT.
-                            pendingDiagnosticsSnapshot=prePanelSnapshot
+                            pendingDiagnosticsSnapshot=if (BuildConfig.OVERDRIVE_QA) {
+                                val sealed = org.json.JSONObject(prePanelSnapshot)
+                                sealed.put("overdrive_stress", overdriveDiagnostics?.snapshot() ?: org.json.JSONObject.NULL)
+                                sealed.toString()
+                            } else prePanelSnapshot
                             activeLifecycleState = EidolithNativeRuntime.LIFECYCLE_DOCUMENT_PICKER
                             eidolithRuntime.setLifecycleState(EidolithNativeRuntime.LIFECYCLE_DOCUMENT_PICKER)
                             val intent=android.content.Intent(android.content.Intent.ACTION_CREATE_DOCUMENT).apply {
@@ -456,6 +480,22 @@ class MainActivity : Activity(), MenuSaveOwner {
                     }
                     actions.addView(copy)
                     actions.addView(exportJson)
+                    if (BuildConfig.OVERDRIVE_QA) overdriveDiagnostics?.let { capture ->
+                        actions.addView(Button(this@MainActivity).apply {
+                            text = if (capture.running) "Stop stress capture" else "Start stress capture"
+                            isAllCaps = false
+                            setOnClickListener {
+                                if (capture.running) {
+                                    capture.stop()
+                                    text = "Capture stopped; export diagnostics"
+                                    isEnabled = false
+                                } else {
+                                    capture.start()
+                                    dialog?.dismiss()
+                                }
+                            }
+                        })
+                    }
                     if(BuildConfig.DEBUG) {
                         val row=LinearLayout(this@MainActivity).apply { orientation=LinearLayout.HORIZONTAL }
                         for((label, bit) in listOf("Terr" to 1, "Act" to 2, "FX" to 4, "HUD" to 8)) {
@@ -709,7 +749,8 @@ class MainActivity : Activity(), MenuSaveOwner {
                         SlotState.DAMAGED -> "damaged, preserved"
                         SlotState.INTERRUPTED -> "interrupted, preserved"
                     }
-                    "${entry.slot.displayName} · $status"+(if(entry.slot==currentSlot) " · active" else "")
+                    val label=if(BuildConfig.OVERDRIVE_QA && entry.slot==WorldSlot.THREE) "Continental Stress World" else entry.slot.displayName
+                    "$label · $status"+(if(entry.slot==currentSlot) " · active" else "")
                 }.toTypedArray()
                 val enabled=entries.map { entry ->
                     expeditionRowActionable(entry.slot==currentSlot,entry.state==SlotState.READ_ONLY,BuildConfig.DEBUG)
@@ -1068,6 +1109,14 @@ class MainActivity : Activity(), MenuSaveOwner {
                 .setPositiveButton("Back to worlds") { _,_ -> worldMenu() }.create())
             return
         }
+        if(BuildConfig.OVERDRIVE_QA && entry.slot==WorldSlot.THREE && entry.state==SlotState.VACANT) {
+            val prompt=AlertDialog.Builder(this).setTitle("Start Continental Stress World")
+                .setMessage("WorldForge Continental · seed 82 · Medium. Your Classic expeditions stay separate.")
+                .setNegativeButton("Cancel",null)
+                .setPositiveButton("Start Continental") { origin,_ -> if(ownsModal(origin)) activate(entry.slot,null) }.create()
+            replaceDialog(prompt)
+            return
+        }
         if(entry.state==SlotState.VACANT && entry.slot!=WorldSlot.LEGACY) {
             val edit=EditText(this).apply {
                 hint="World seed"
@@ -1206,7 +1255,7 @@ class MainActivity : Activity(), MenuSaveOwner {
             val result=creation?.opening ?: slotDirectory.open(slot)
             val ready=if(creation!=null) creation.status==WorldCreationStatus.CREATED
                 else result.state==SlotState.READY || result.state==SlotState.READ_ONLY ||
-                    (slot==WorldSlot.LEGACY && result.state==SlotState.VACANT)
+                    ((slot==WorldSlot.LEGACY || (BuildConfig.OVERDRIVE_QA && slot==WorldSlot.THREE)) && result.state==SlotState.VACANT)
             val denial=if(creation==null) result.notice ?: "This expedition could not be opened."
                 else if(result.state==SlotState.READY || result.state==SlotState.READ_ONLY)
                     "This slot contains a world. It was not opened."
@@ -1320,7 +1369,8 @@ class MainActivity : Activity(), MenuSaveOwner {
             eidolithRuntime.setAudioVolumes(s.master, s.music, s.ambience, s.sfx, !s.enabled)
         }
         val remembered=runCatching { slotPrefs().getString("active",null) }.getOrNull()
-        currentSlot=WorldSlot.entries.firstOrNull { it.name==remembered } ?: WorldSlot.LEGACY
+        currentSlot=WorldSlot.entries.firstOrNull { it.name==remembered }
+            ?: if(BuildConfig.OVERDRIVE_QA) WorldSlot.THREE else WorldSlot.LEGACY
         slotDirectory=SlotDirectory(filesDir.toPath())
         field = Field(this,currentSlot,slotDirectory,::playCue,::updateNativeEnvironment,::playEchoCue,::playSpatialCue,::playLandingCue,
             onNativeFrame = { mx, my, jumpHeld, thermal ->
@@ -1376,7 +1426,7 @@ class MainActivity : Activity(), MenuSaveOwner {
                         .setMessage("${failed.notice}\n\nSlot: ${failed.slot.displayName}")
                         .setPositiveButton("Retry") { _, _ -> field.requestWorldReload(WorldLoadProvenance.RETRY) }
                         .setNegativeButton("Worlds") { _, _ -> worldMenu() }
-                    if (BuildConfig.ENGINEERING_TOOLS) {
+                    if (BuildConfig.ENGINEERING_TOOLS || BuildConfig.OVERDRIVE_QA) {
                         b.setNeutralButton("Field diagnostics") { _, _ -> showPanel(Panel.INFO) }
                     }
                     if (failed.recoverableBackup) {
@@ -1630,7 +1680,7 @@ class MainActivity : Activity(), MenuSaveOwner {
             setPadding(pad,pad,pad,pad)
             isClickable=true
             addView(vulkanRecoveryText,LinearLayout.LayoutParams(-1,-2))
-            if (BuildConfig.ENGINEERING_TOOLS) {
+            if (BuildConfig.ENGINEERING_TOOLS || BuildConfig.OVERDRIVE_QA) {
                 addView(recoveryDiag,LinearLayout.LayoutParams(-2,-2).apply { topMargin=(14*resources.displayMetrics.density).toInt() })
             }
             visibility=View.VISIBLE
@@ -1792,11 +1842,15 @@ class MainActivity : Activity(), MenuSaveOwner {
             put("kotlin_timing", field.kotlinTimingSummary())
             put("sentinel", sentinelRaw)
             put("stall_flight_record", flightRaw)
+            if (BuildConfig.OVERDRIVE_QA) {
+                put("overdrive_stress", overdriveDiagnostics?.snapshot() ?: org.json.JSONObject.NULL)
+            }
             put("lifecycle_transitions", transitionsRaw)
             put("canvas_diagnostics", field.diagnostics())
         }.toString(2)
     }
     override fun onDestroy() {
+        if (BuildConfig.OVERDRIVE_QA) overdriveDiagnostics?.stop("activity_destroyed")
         pendingSaveDocument=null
         saveDocumentSignal?.cancel(); saveDocumentSignal=null
         pendingImportDocument=null
@@ -1904,6 +1958,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private var sceneMatchesRaster=true
     private var vkRustCells=ByteArray(0)
     @Volatile private var nativeWorldSessionId=0L
+    private var continentalRasterScratch = ByteArray(0)
+    @Volatile private var nativeContinentalSession = false
     @Volatile private var vulkanSurfaceAttached=false
     @Volatile private var vulkanProvenCurrentEpoch=false
     @Volatile private var lastReportedProof=false
@@ -2608,12 +2664,17 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val files=slotDirectory.files(slot)
         val explicit=pendingLoadProvenance
         pendingLoadProvenance=null
-        val provenance=explicit ?: if(files.vacant && slot==WorldSlot.LEGACY) WorldLoadProvenance.NEW else WorldLoadProvenance.OPEN
+        val continentalNew = BuildConfig.OVERDRIVE_QA && slot==WorldSlot.THREE && files.vacant
+        val provenance=explicit ?: if(files.vacant && (slot==WorldSlot.LEGACY || continentalNew)) WorldLoadProvenance.NEW else WorldLoadProvenance.OPEN
         val nrt=nativeWorldRuntime
         val backend=nrt?.let { rt ->
             object : NativeSessionBackend {
                 override val isActive: Boolean get() = rt.isActive
-                override fun worldBegin(seed: Long): Long = rt.worldBegin(seed)
+                override fun worldBegin(seed: Long): Long {
+                    if(!continentalNew) return rt.worldBegin(seed)
+                    val id=java.util.UUID.randomUUID()
+                    return rt.worldBeginContinental(seed,id.mostSignificantBits,id.leastSignificantBits,2)
+                }
                 override fun worldDecode(bytes: ByteArray): Long = rt.worldDecode(bytes)
                 override fun worldEncode(): ByteArray? = rt.worldEncode()
                 override fun readSnapshot(outPose3: DoubleArray, outInv6: IntArray, outMeta4: LongArray): Int =
@@ -2624,7 +2685,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             slot = slot,
             files = files,
             provenance = provenance,
-            newSeed = if (provenance == WorldLoadProvenance.NEW) SEED else null,
+            newSeed = if (provenance == WorldLoadProvenance.NEW) (if(continentalNew) 82L else SEED) else null,
             backend = backend,
         )
     }
@@ -2720,8 +2781,13 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 val nrt = nativeWorldRuntime
                 if (nrt != null && nrt.isActive && outcome.sessionId > 0L) {
                     val sid = outcome.sessionId
+                    val continental = BuildConfig.OVERDRIVE_QA && nrt.worldIsContinental()
+                    it.nativeContinental = continental
+                    nativeContinentalSession = continental
                     var localEventId = 0L
                     it.nativeAuthority = object : com.shamelessabyss.vesperwake.core.NativeWorldAuthority {
+                        override fun generatedElevation(x:Int):Int? = if(continental) nrt.worldElevation(x) else null
+                        override fun projectedTile(x:Int,y:Int):Tile? = if(continental) Tile.entries.getOrNull(nrt.worldTile(x,y)) else null
                         override fun stepTick(moveAxis: Double, jumpPressed: Boolean, outPose3: DoubleArray, outMeta3: LongArray): Int =
                             nrt.worldStepTick(moveAxis, jumpPressed, outPose3, outMeta3)
                         override fun workMine(tx: Int, ty: Int): Int {
@@ -2744,6 +2810,13 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         override fun encode(): ByteArray? = nrt.worldEncode()
                     }
                     it.syncFromNativeSnapshot()
+                    if(continental && outcome.provenance==WorldLoadProvenance.NEW) {
+                        val bytes=nrt.worldEncode()
+                        if(bytes==null || slotDirectory.createContinentalWithReceipt(slot,bytes).status!=WorldCreationStatus.CREATED) {
+                            allowSave=false
+                            saveNotice="Continental save creation could not be verified. Existing files were preserved."
+                        }
+                    }
                 }
                 onNativeBeginSession(it.seed)
                 heldBuildWorker=HeldBuildWorker(it)
@@ -3240,7 +3313,12 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val reusable=previous?.takeIf {
             fieldRasterReusable(it.rasterEpoch,rasterEpoch,it.area==a && it.left==left && it.top==top)
         }
-        val raster=reusable?.cells ?: IntArray(a.cols*a.rows) { i -> g.tile(left+i%a.cols,top+i/a.cols).ordinal }
+        val raster=reusable?.cells ?: if(g.nativeContinental) {
+            val n=a.cols*a.rows
+            if(continentalRasterScratch.size<n) continentalRasterScratch=ByteArray(n)
+            if(nativeWorldRuntime?.worldSampleViewport(left,top,a.cols,a.rows,continentalRasterScratch)!=n) return
+            IntArray(n) { i -> continentalRasterScratch[i].toInt() and 0xff }
+        } else IntArray(a.cols*a.rows) { i -> g.tile(left+i%a.cols,top+i/a.cols).ordinal }
         val terrainRaster=reusable?.terrainRaster ?: FrameTerrainRaster(g,rasterEpoch,left,top,a.cols,a.rows,raster)
         if (savedAt == 0L) savedAt = now
         if (now - savedAt >= 15_000_000_000L) { save(); savedAt = now }
@@ -3730,7 +3808,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 // Sample authoritative tile ordinals directly from single-owner Rust VesperWorld when live.
                 val nrtVp = nativeWorldRuntime?.takeIf { it.isActive && nativeWorldSessionId > 0L }
                 sceneMatchesRaster=true
-                val rustSampled = if (nrtVp != null) {
+                val rustSampled = if (nrtVp != null && !nativeContinentalSession) {
                     if (vkRustCells.size < totalCells) vkRustCells = ByteArray(totalCells)
                     nrtVp.worldSampleViewport(p.left, p.top, cols, rows, vkRustCells) == totalCells
                 } else false

@@ -1,24 +1,36 @@
+import java.io.File
+
 plugins { id("com.android.application"); kotlin("android") }
 val enableVulkanProbe = providers.gradleProperty("vesperVulkanProbe").map(String::toBoolean).orElse(false).get()
 val enableWsi = providers.gradleProperty("vesperWsiPreview").map(String::toBoolean).orElse(false).get()
 val genesisPreview = providers.gradleProperty("vesperGenesisPreview").map(String::toBoolean).orElse(false).get()
 val prismaPreview = providers.gradleProperty("vesperPrismaPreview").map(String::toBoolean).orElse(false).get()
 val qaTester = providers.gradleProperty("vesperQaTester").map(String::toBoolean).orElse(false).get()
+val overdriveQa = providers.gradleProperty("vesperOverdrive").map(String::toBoolean).orElse(false).get()
+// Never borrow the user's ordinary Gradle debug key or the official release key.
+val overdriveKeystore = if (overdriveQa) {
+    val path = providers.gradleProperty("vesperOverdriveKeystore").orNull
+        ?: error("Overdrive requires a temporary development keystore")
+    File(path).also {
+        require(it.isAbsolute && it.isFile) { "Overdrive development keystore is missing" }
+    }
+} else null
 val engineeringTools = providers.gradleProperty("vesperEngineeringTools").map(String::toBoolean).orElse(false).get()
 val qaVersionName = providers.gradleProperty("vesperQaVersionName").orElse("0.0.3-qa").get()
 val gitShortSha = providers.exec {
     commandLine("git", "rev-parse", "--short=7", "HEAD")
 }.standardOutput.asText.map { it.trim().ifEmpty { "unknown" } }.orElse("unknown").get()
 val buildFlavorLabel = when {
+    overdriveQa -> "overdrive"
     qaTester -> "qa-omega"
     prismaPreview -> "preview-prisma"
     genesisPreview -> "preview-genesis"
     else -> "standard"
 }
-require(listOf(enableWsi,enableVulkanProbe,genesisPreview,prismaPreview,qaTester).count { it }<=1) { "Select at most one experimental Android build flag" }
+require(listOf(enableWsi,enableVulkanProbe,genesisPreview,prismaPreview,qaTester,overdriveQa).count { it }<=1) { "Select at most one experimental Android build flag" }
 androidComponents {
     // Explicitly no preview-enabled release variant.
-    beforeVariants(selector().withBuildType("release")) { if (enableWsi || enableVulkanProbe || genesisPreview || prismaPreview || qaTester) it.enable = false }
+    beforeVariants(selector().withBuildType("release")) { if (enableWsi || enableVulkanProbe || genesisPreview || prismaPreview || qaTester || overdriveQa) it.enable = false }
 }
 android {
     buildFeatures { buildConfig = true }
@@ -34,7 +46,23 @@ android {
         sourceSets.getByName("androidTest").java.srcDir("src/wsiPreviewTest/java")
     }
     val eidolithFfiArm64 = rootProject.file("engine/eidolith-ffi/target/aarch64-linux-android/release/libeidolith_ffi.a")
-    val hasEidolithFfi = eidolithFfiArm64.exists()
+    val hasEidolithFfi = eidolithFfiArm64.isFile
+    require(!overdriveQa || hasEidolithFfi) {
+        "Build the ARM64 EIDOLITH Rust archive before assembling Overdrive"
+    }
+    val overdriveSigning = overdriveKeystore?.let { developmentKey ->
+        signingConfigs.create("overdriveDevelopment") {
+            storeFile = developmentKey
+            storeType = "PKCS12"
+            // Deliberately public local-only passwords, like stock Android debug signing.
+            storePassword = "android"
+            keyAlias = "vesperwake-overdrive-development"
+            keyPassword = "android"
+            enableV1Signing = false
+            enableV2Signing = true
+            enableV3Signing = true
+        }
+    }
     if (enableVulkanProbe || enableWsi || hasEidolithFfi) {
         ndkVersion = "27.2.12479018"
         externalNativeBuild {
@@ -44,15 +72,18 @@ android {
     namespace = "com.shamelessabyss.vesperwake"
     compileSdk = 35
     defaultConfig {
-        applicationId = when { qaTester -> "com.shamelessabyss.vesperwake.qa.omega"
+        applicationId = when { overdriveQa -> "com.shamelessabyss.vesperwake.overdrive"
+            qaTester -> "com.shamelessabyss.vesperwake.qa.omega"
             prismaPreview -> "com.shamelessabyss.vesperwake.preview.prisma"
             genesisPreview -> "com.shamelessabyss.vesperwake.preview.genesis"; else -> "com.shamelessabyss.vesperwake" }
-        manifestPlaceholders["vesperAppLabel"] = when { qaTester -> "Vesperwake v0.0.3 QA"
+        manifestPlaceholders["vesperAppLabel"] = when { overdriveQa -> "Vesperwake Overdrive"
+            qaTester -> "Vesperwake v0.0.3 QA"
             prismaPreview -> "Vesperwake Prisma Preview"
             genesisPreview -> "Vesperwake Genesis Preview"; else -> "Vesperwake" }
         manifestPlaceholders["vesperFieldExported"] = false
         minSdk = 26
         targetSdk = 35
+        buildConfigField("boolean", "OVERDRIVE_QA", overdriveQa.toString())
         buildConfigField("boolean", "VULKAN_PROBE", enableVulkanProbe.toString())
         buildConfigField("boolean", "WSI_PREVIEW", enableWsi.toString())
         buildConfigField("boolean", "EIDOLITH_NATIVE", hasEidolithFfi.toString())
@@ -79,13 +110,15 @@ android {
             }
         }
         testInstrumentationRunner = if(enableWsi) "com.shamelessabyss.vesperwake.WsiSmoke" else "com.shamelessabyss.vesperwake.GenesisSmoke"
-        versionCode = 3
-        versionName = when { qaTester -> "$qaVersionName.$gitShortSha"
+        versionCode = if (overdriveQa) 30001 else 3
+        versionName = when { overdriveQa -> "0.0.3-overdrive.$gitShortSha"
+            qaTester -> "$qaVersionName.$gitShortSha"
             prismaPreview -> "0.1.0-prisma-preview.dev"
             genesisPreview -> "0.2.0-genesis-preview.dev"; else -> "0.0.3" }
     }
     buildTypes.getByName("debug") {
-        manifestPlaceholders["vesperFieldExported"] = true
+        manifestPlaceholders["vesperFieldExported"] = !overdriveQa
+        if (overdriveSigning != null) signingConfig = overdriveSigning
         if(enableWsi) applicationIdSuffix = ".wsi"
     }
     compileOptions {

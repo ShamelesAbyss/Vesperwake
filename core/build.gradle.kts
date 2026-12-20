@@ -172,3 +172,12 @@ tasks.register<JavaExec>("printLumenLoomAtlas") {
     classpath = sourceSets.test.get().runtimeClasspath
     mainClass.set("com.shamelessabyss.vesperwake.core.LumenLoomAtlasKt")
 }
+
+if (providers.gradleProperty("vesperOverdrive").map(String::toBoolean).orElse(false).get()) {
+    val verifyContinental = tasks.register<JavaExec>("verifyContinentalSave") {
+        dependsOn(tasks.testClasses)
+        classpath = sourceSets.test.get().runtimeClasspath
+        mainClass.set("com.shamelessabyss.vesperwake.core.ContinentalSaveChecksKt")
+    }
+    tasks.check { dependsOn(verifyContinental) }
+}

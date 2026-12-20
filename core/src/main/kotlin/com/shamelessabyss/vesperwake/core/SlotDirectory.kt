@@ -24,14 +24,16 @@ class SlotDirectory(private val root:Path) {
         if(!Files.isRegularFile(path,LinkOption.NOFOLLOW_LINKS)) return SaveCandidate(true,null)
         val bytes=try {
             Files.newInputStream(path).use { source ->
-                val bound=ByteArray(Sandbox.MAX_SAVE_LENGTH+1)
+                val bound=ByteArray(ContinentalSlotSave.MAX_BYTES+1)
                 var used=0
                 while(used<bound.size) {
                     val n=source.read(bound,used,bound.size-used)
                     if(n<=0) break
                     used+=n
                 }
-                if(used>Sandbox.MAX_SAVE_LENGTH) null else bound.copyOf(used)
+                if (used > ContinentalSlotSave.MAX_BYTES ||
+                    (used > Sandbox.MAX_SAVE_LENGTH && !ContinentalSlotSave.matches(bound))) null
+                else bound.copyOf(used)
             }
         } catch(_:Exception) { null }
         return SaveCandidate(true,bytes)
@@ -67,6 +69,24 @@ class SlotDirectory(private val root:Path) {
 
     /** Keep the returned opening for inspection, not as proof we created it. */
     fun create(slot:WorldSlot,seed:String):SlotOpening=createWithReceipt(slot,seed).opening
+    /** Publish only previously encoded native bytes into a confirmed vacant nonlegacy slot. */
+    fun createContinentalWithReceipt(slot: WorldSlot, nativeBytes: ByteArray): WorldCreation {
+        if (slot == WorldSlot.LEGACY || !files(slot).vacant ||
+            !ContinentalSlotSave.matches(nativeBytes) || nativeBytes.size > ContinentalSlotSave.MAX_BYTES) {
+            return WorldCreation(WorldCreationStatus.NOT_CREATED, open(slot))
+        }
+        val bytes = nativeBytes.copyOf()
+        if (runCatching { Sandbox.decodeNativeSlotMirror(bytes) }.isFailure) {
+            return WorldCreation(WorldCreationStatus.NOT_CREATED, open(slot))
+        }
+        val created = publish(slot, bytes)
+        val evidence = files(slot)
+        val opening = WorldSlots.inspect(slot, evidence)
+        val verified = created && opening.mayAutosave && !evidence.uncommitted &&
+            !evidence.backup.exists && evidence.primary.bytes?.contentEquals(bytes) == true
+        return WorldCreation(if (verified) WorldCreationStatus.CREATED else WorldCreationStatus.NOT_CREATED, opening)
+    }
+
 
     fun createWithReceipt(slot:WorldSlot,seed:String):WorldCreation {
         val planned=WorldSlots.draft(slot,files(slot),seed)

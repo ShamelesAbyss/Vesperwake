@@ -58,6 +58,7 @@ object WorldSlots {
             RecoveryCopyOrigin.COMMITTED_PRIMARY -> files.primary.bytes
             RecoveryCopyOrigin.COMMITTED_BACKUP -> files.backup.bytes
         } ?: return null
+        if (ContinentalSlotSave.matches(bytes)) return null
         val exact=bytes.copyOf()
         return RecoveryCopyPlan(RecoveryCopyPreview(source,selection.world.seed,origin,exact),exact)
     }

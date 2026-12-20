@@ -145,8 +145,8 @@ class WorldSessionLoader(private val nextToken: AtomicLong = AtomicLong(0L)) {
             }
             else -> when (opening.state) {
                 SlotState.READY -> files.primary.bytes
-                SlotState.READ_ONLY -> files.primary.bytes?.takeIf { runCatching { Sandbox.decode(it) }.isSuccess }
-                    ?: files.backup.bytes?.takeIf { runCatching { Sandbox.decode(it) }.isSuccess }
+                SlotState.READ_ONLY -> files.primary.bytes?.takeIf { runCatching { Sandbox.decodeNativeSlotMirror(it) }.isSuccess }
+                    ?: files.backup.bytes?.takeIf { runCatching { Sandbox.decodeNativeSlotMirror(it) }.isSuccess }
                 SlotState.VACANT, SlotState.DAMAGED, SlotState.INTERRUPTED -> null
             }
         }

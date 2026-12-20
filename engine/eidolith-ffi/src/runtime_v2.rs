@@ -758,6 +758,46 @@ pub unsafe extern "C" fn eidolith_world_begin_v2(handle: *mut EidolithRuntime, s
     .unwrap_or(0)
 }
 
+/// # Safety
+/// A live handle must be accessed exclusively; null reports failure.
+#[no_mangle]
+pub unsafe extern "C" fn eidolith_world_begin_continental_v1(
+    handle: *mut EidolithRuntime, seed: i64, high: u64, low: u64, size: u32,
+) -> u64 {
+    use eidolith::{genesis::Size, worldforge::WorldKey};
+    let Some(&size) = Size::ALL.get(size as usize) else { return 0 };
+    if handle.is_null() { return 0; }
+    let mut id = [0u8; 16];
+    id[..8].copy_from_slice(&high.to_be_bytes());
+    id[8..].copy_from_slice(&low.to_be_bytes());
+    catch_unwind(AssertUnwindSafe(|| {
+        let rt = unsafe { &mut *handle };
+        rt.vesper_begin_continental(WorldKey { id, seed, size }).unwrap_or(0)
+    })).unwrap_or(0)
+}
+
+/// # Safety
+/// A non-null handle must refer to a live runtime, with no overlapping accesses.
+#[no_mangle]
+pub unsafe extern "C" fn eidolith_world_profile_v1(handle: *const EidolithRuntime) -> i32 {
+    if handle.is_null() { return 0; }
+    let rt = unsafe { &*handle };
+    if rt.vesper().continental_key().is_some() { 2 } else { 1 }
+}
+
+/// # Safety
+/// A non-null handle must refer to a live runtime, with no overlapping accesses.
+#[no_mangle]
+pub unsafe extern "C" fn eidolith_world_terrain_query_v1(
+    handle: *const EidolithRuntime, x: i32, y: i32, elevation: u8,
+) -> i32 {
+    if handle.is_null() { return i32::MIN; }
+    catch_unwind(AssertUnwindSafe(|| {
+        let world = unsafe { &*handle }.vesper();
+        if elevation != 0 { world.surface(x) } else { i32::from(world.tile(x, y)) }
+    })).unwrap_or(i32::MIN)
+}
+
 /// Decode a `VSPR` v1/v2/v3 save into the authoritative Rust VesperWorld. Returns session ID (>= 1) or 0 on failure.
 ///
 /// # Safety
