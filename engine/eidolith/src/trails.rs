@@ -181,7 +181,9 @@ impl VesperWorld {
             }
         }
         let lane = s.kind == 2 && near && below >= 1 && foot <= s.seat + 1;
-        let open = (104..192).contains(&phase);
+        let animal=self.wild.animals[(s.kind-1) as usize];
+        // A disturbed animal holds the opening until it settles. Absent actors never gate progress.
+        let open = !animal.awake || (animal.intent!=3 && (104..192).contains(&phase));
         f[0] = if self.lift_ticks > 0 {
             69
         } else if !near {

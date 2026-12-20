@@ -13,6 +13,7 @@
 
 #include "eidolith_lumen_budget.hpp"
 #include "eidolith_ruins.hpp"
+#include "eidolith_wild.hpp"
 #include "eidolith_lumen_transform.hpp"
 #include "lumen_quad_frag_spv.hpp"
 #include "lumen_quad_vert_spv.hpp"
@@ -1492,12 +1493,19 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         // 1b. Background painter-ordered quads (stars, moon, skyline, parallax strata, back rain).
         // One expedition descriptor per view. Leave room for both terrain
         // passes and the entire admitted foreground, even under overload.
-        bool trailDrawn=false;
+        bool trailDrawn=false,wildDrawn=false;
         for (const auto& q : frame.bg_quads) {
+            if(q.flags==kWildCommand){
+                const auto reserved=frame.fg_quads.size()+2u*kMaxTiles+frame.bg_quads.size()+400;
+                if(!wildDrawn && reserved<kMaxInstances)
+                    n+=drawWild(q,out+n,static_cast<unsigned>(kMaxInstances-reserved),frame.view_w,frame.view_h);
+                wildDrawn=true;
+                continue;
+            }
             if(q.flags==kTrailCommand){
                 const auto reserved = frame.fg_quads.size()+2u*kMaxTiles+frame.bg_quads.size();
                 if(!trailDrawn && reserved<kMaxInstances)
-                    n+=drawRuin(q,out+n,static_cast<unsigned>(kMaxInstances-reserved),frame.view_w,frame.view_h);
+                    n+=drawRuin(q,out+n,std::min(400u,static_cast<unsigned>(kMaxInstances-reserved)),frame.view_w,frame.view_h);
                 trailDrawn=true;
                 continue;
             }

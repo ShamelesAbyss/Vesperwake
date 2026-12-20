@@ -4,7 +4,7 @@ package com.shamelessabyss.vesperwake
 import kotlin.math.*
 
 /** Immutable per published frame. The Rust v1 contract owns all decisions. */
-internal class WaterRoad(private val a:IntArray, val session:Long) {
+internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntArray?=null) {
     init { require(a.size==28) }
     fun matches(sid:Long,words:IntArray)=session==sid && a.contentEquals(words)
     val verb=a[0]
@@ -161,6 +161,19 @@ internal class WaterRoad(private val a:IntArray, val session:Long) {
     }
 
     // A private LUMEN command, expanded on the native worker before terrain.
+    fun animal(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Double,u:Float,animate:Boolean) {
+        val p=wild ?: return
+        if(p[1] !in 1..3)return
+        val start=b.count
+        b.rect(mx+((p[2]/16.0-cx)*u).toFloat(),my+((p[3]/16.0-cy)*u).toFloat(),u,if(animate)p[7].toFloat() else 0f,0,8)
+        if(start==b.count)return
+        val i=start*16
+        b.floats[i+4]=p[1].toFloat()
+        b.floats[i+5]=p[4].toFloat()
+        b.floats[i+6]=p[5].toFloat()
+        b.floats[i+7]=p[6].toFloat()
+        b.floats[i+15]=1f
+    }
     fun horizon(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Double,u:Float,tick:Long) {
         if(!expedition || a[2]==0)return
         val start=b.count

@@ -569,6 +569,7 @@ impl VesperWorld {
         }
         self.clock_ticks = self.clock_ticks.saturating_add(1);
         self.road_tick();
+        self.wildlife_tick();
         if self.clock_ticks % HZ == 0 {
             self.regrow_moss_in_rain();
         }
@@ -616,6 +617,7 @@ impl VesperWorld {
             self.lamp_count += 1;
         }
         self.terrain_epoch += 1;
+        self.disturb(x,y);
         true
     }
 

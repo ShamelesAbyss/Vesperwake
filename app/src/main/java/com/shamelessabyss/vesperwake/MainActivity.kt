@@ -2363,6 +2363,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private data class RoadTap(val target:RoadTarget,val rune:Int)
     private val roadTap=java.util.concurrent.atomic.AtomicReference<RoadTap?>()
     private val roadBuffer=IntArray(28)
+    private val wildBuffer=IntArray(28)
     private var roadTarget:RoadTarget?=null
     private var roadDown:RoadTarget?=null
     private var roadPointer=-1
@@ -2384,8 +2385,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val sid=nativeWorldSessionId
         if(sid<=0 || !rt.isActive || rt.waterRoad(sid,0,0,0,roadBuffer)<0) return null
         val previous=latest?.road
-        if(previous!=null && previous.matches(sid,roadBuffer)) return previous
-        val next=WaterRoad(roadBuffer.copyOf(),sid)
+        val wild=if(roadBuffer[27]==0x54524c31 && rt.waterRoad(sid,0,0,0x574c4431,wildBuffer)==0 && wildBuffer[0]==0x574c4431) wildBuffer else null
+        if(previous!=null && previous.matches(sid,roadBuffer) && previous.wild.contentEquals(wild)) return previous
+        val next=WaterRoad(roadBuffer.copyOf(),sid,wild?.copyOf())
         if(next.fighting && next.verb!=previous?.verb && (next.verb in 11..12 || next.verb in 43..44)) {
             post { if(active && !menuGate.open && nativeWorldSessionId==sid) {
                 when(next.verb) {
@@ -3898,6 +3900,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     vkBgBatch.skyline(width,height,cx,daylight.toFloat())
                 }
                 p.road?.horizon(vkBgBatch,mx,my,cx,cy,u,p.clockTicks)
+                p.road?.animal(vkBgBatch,mx,my,cx,cy,u,canAnimateField && !weatherMotionReduced)
                 if(strataRef!=null && p.road?.expedition!=true) {
                     for(sc in 0 until cols) {
                         val sx=floor((originX+sc*u).toDouble()).toFloat()

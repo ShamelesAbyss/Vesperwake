@@ -6,6 +6,7 @@ use crate::{
 };
 #[derive(Clone, Debug, Default)]
 pub struct Wild {
+    pub animals: [Animal; 3],
     pub history: Option<History>,
     pub tools: u32,
 }
@@ -51,7 +52,218 @@ impl VesperWorld {
         if let Some(k) = self.continental_key() {
             p[0] = 0x574c4431;
             p[27] = k.size as i32;
+            let here = self.x.floor() as i32;
+            if let Some(s) = self
+                .ruins()
+                .unwrap()
+                .0
+                .iter()
+                .flatten()
+                .min_by_key(|s| (s.x - here).abs())
+            {
+                let a = self.wild.animals[(s.kind - 1) as usize];
+                if a.awake {
+                    p[1] = s.kind;
+                    p[2] = a.x;
+                    p[3] = a.y;
+                    p[4] = a.facing;
+                    p[5] = a.intent;
+                    p[6] = i32::from(a.goal == (a.x, a.y));
+                    p[7] = (self.clock_ticks % 240) as i32;
+                }
+            }
         }
         p
+    }
+}
+use crate::{genesis::Matter, trails::Ruin};
+/// One owner per natural site, independent of the collision/view chunk caches.
+/// Coordinates in sixteenths of a tile. Sleep freezes locomotion, not the day.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Animal {
+    pub x: i32,
+    pub y: i32,
+    pub goal: (i32, i32),
+    pub intent: i32,
+    pub facing: i32,
+    pub alarm: i64,
+    pub next: i64,
+    pub awake: bool,
+}
+fn center(x: i32) -> i32 {
+    x * 16 + 8
+}
+impl VesperWorld {
+    fn habitat_ok(&self, s: Ruin, x: i32, y: i32) -> bool {
+        if self.tile(x, y) != 0 {
+            return false;
+        }
+        let water = self
+            .continental_cell(x, y)
+            .is_some_and(|c| c.matter == Matter::Water);
+        if s.kind == 3 {
+            water
+        } else {
+            !water
+        }
+    }
+    fn clear_ray(&self, s: Ruin, from: (i32, i32), to: (i32, i32)) -> bool {
+        let (dx, dy) = (to.0 - from.0, to.1 - from.1);
+        let n = dx.abs().max(dy.abs()) * 2;
+        (1..n).all(|i| {
+            self.habitat_ok(
+                s,
+                (center(from.0) + 16 * dx * i / n).div_euclid(16),
+                (center(from.1) + 16 * dy * i / n).div_euclid(16),
+            )
+        })
+    }
+    fn select_goal(&self, s: Ruin, a: &Animal) -> (i32, i32, i32) {
+        let t = self.clock_ticks;
+        let from = (a.x.div_euclid(16), a.y.div_euclid(16));
+        let (x, y) = (s.x, s.y);
+        let side = if self.x < x as f64 + 0.5 { 1 } else { -1 };
+        let close =
+            (self.x - a.x as f64 / 16.).abs() < 1.6 && (self.y - a.y as f64 / 16.).abs() < 1.7;
+        let phase = ((t / 120) + (self.seed.rem_euclid(2))) % 2;
+        let dir = if phase == 0 { -1 } else { 1 };
+        let scared = t < a.alarm;
+        if s.kind == 2 && self.lamp_count > 0 && !scared {
+            let mut best = 200;
+            let mut target = None;
+            for i in from.0 - 6..=from.0 + 6 {
+                for j in from.1 - 6..=from.1 + 6 {
+                    let d = (i - from.0).pow(2) + (j - from.1).pow(2);
+                    if d < best && self.is_placed_lumen(i, j) && self.clear_ray(s, from, (i, j)) {
+                        for (dx, dy) in [(dir, 0), (0, -1), (-dir, 0), (0, 1)] {
+                            if self.habitat_ok(s, i + dx, j + dy)
+                                && self.clear_ray(s, from, (i + dx, j + dy))
+                            {
+                                best = d;
+                                target = Some((i + dx, j + dy, 4));
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+            if let Some(goal) = target {
+                return goal;
+            }
+        }
+        match s.kind {
+            1 => {
+                if scared || close {
+                    return (x + side * 4, y - 8, 3);
+                }
+                if phase == 0 {
+                    // Prefer a windward ledge with a real shoulder. A missing roost is never a perch.
+                    for dx in [2, -3, 4, -5] {
+                        let i = x + dx;
+                        let floor = self.surface(i);
+                        if self.tile(i, floor) != 0
+                            && self.tile(i, floor - 1) == 0
+                            && self.tile(i, floor - 2) == 0
+                            && self.clear_ray(s, from, (i, floor - 1))
+                        {
+                            return (i, floor - 1, 2);
+                        }
+                    }
+                }
+                (x + if (t / 60) % 2 == 0 { -4 } else { 3 }, y - 6, 1)
+            }
+            2 => {
+                if scared {
+                    return (x + side, s.seat - 1, 3);
+                }
+                // Leave the rock only through a real opening. Otherwise cling to the vault.
+                if phase == 1 && self.clear_ray(s, from, (x, y - 1)) {
+                    return (x, y - 1, 5);
+                }
+                (x + dir, s.seat - 2, 2)
+            }
+            _ => {
+                let sign = if scared { side } else { dir };
+                for dx in (1..=5).rev() {
+                    let i = x + sign * dx;
+                    let j = s.detail + if scared { 1 } else { 0 };
+                    if self.habitat_ok(s, i, j) && self.clear_ray(s, from, (i, j)) {
+                        return (i, j, if scared { 3 } else { 6 });
+                    }
+                }
+                (x, s.detail, 7)
+            }
+        }
+    }
+    pub(crate) fn wildlife_tick(&mut self) {
+        if self.continental_key().is_none() || self.clock_ticks % 3 != 0 {
+            return;
+        }
+        let sites = self.ruins().unwrap().0;
+        for s in sites.into_iter().flatten() {
+            let slot = (s.kind - 1) as usize;
+            let mut a = self.wild.animals[slot];
+            if (self.x - s.x as f64).abs() > 48. || (self.y - s.y as f64).abs() > 52. {
+                self.wild.animals[slot].awake = false;
+                continue;
+            }
+            if a.intent == 0 {
+                a.x = center(s.x);
+                a.y = center(match s.kind {
+                    1 => s.y - 6,
+                    2 => s.seat - 2,
+                    _ => s.detail,
+                });
+                a.facing = 1;
+            }
+            let (x, y) = (a.x.div_euclid(16), a.y.div_euclid(16));
+            if !self.habitat_ok(s, x, y) {
+                a.awake = false;
+                self.wild.animals[slot] = a;
+                continue;
+            }
+            if !a.awake || self.clock_ticks >= a.next {
+                let (i, j, reason) = self.select_goal(s, &a);
+                a.goal = (center(i), center(j));
+                a.intent = reason;
+                a.next = self.clock_ticks.saturating_add(15);
+            }
+            a.awake = true;
+            let step = match a.intent {
+                3 => 6,
+                5 => 5,
+                6 => 2,
+                _ => 4,
+            };
+            let dx = (a.goal.0 - a.x).clamp(-step, step);
+            let dy = (a.goal.1 - a.y).clamp(-step, step);
+            let ok = |x: i32, y: i32| self.habitat_ok(s, x.div_euclid(16), y.div_euclid(16));
+            let mut moved = false;
+            if dx != 0 && ok(a.x + dx, a.y) {
+                a.x += dx;
+                a.facing = dx.signum();
+                moved = true
+            }
+            if dy != 0 && ok(a.x, a.y + dy) {
+                a.y += dy;
+                moved = true
+            }
+            if !moved && (dx != 0 || dy != 0) {
+                a.intent = 7;
+                if s.kind == 1 && ok(a.x, a.y - 4) {
+                    a.y -= 4
+                }
+            }
+            self.wild.animals[slot] = a;
+        }
+    }
+    pub(crate) fn disturb(&mut self, x: i32, y: i32) {
+        for a in &mut self.wild.animals {
+            if a.awake && (a.x.div_euclid(16) - x).abs() <= 6 && (a.y.div_euclid(16) - y).abs() <= 8
+            {
+                a.next = 0;
+                a.alarm = self.clock_ticks.saturating_add(72);
+            }
+        }
     }
 }
