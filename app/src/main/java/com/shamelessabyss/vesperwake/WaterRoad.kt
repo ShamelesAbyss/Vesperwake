@@ -247,7 +247,7 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
             val col=left+i
             val n=(col*1103515245+seed.toInt()) xor (col*43217)
             val hash=(n xor (n ushr 13)) and 0x7fffffff
-            if(hash%5>1)continue
+            if(hash%8>1)continue
             val first=maxOf(2,surface-12-top)
             val last=minOf(rows-1,surface+10-top)
             for(j in first..last){
@@ -257,7 +257,7 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
                 val ground=my+(j+top-cy).toFloat()*u
                 val scale=.75f+(hash%13)*.08f
                 val swing=sin(drift*3+hash%45)
-                if(abs(col-a[3])<3 || abs(col-cx)<1.25)break
+                if(abs(col-a[3])<3)break
                 when{
                     a[10] in 7..8 -> b.fen(FenArt.REED,hash%6,x-u*.5f,ground-u,u,u,0xaa92b9ed.toInt())
                     a[10]==6&&hash%3!=0->{

@@ -193,6 +193,12 @@ impl VesperWorld {
         } else if grounded && !centered {
             p[9] = 95
         }
+        if grounded && !centered && p[8] == 0 {
+            p[8] = 95;
+            if p[9] == 95 {
+                p[9] = 0
+            }
+        }
         p[10] = (x.wrapping_mul(173)
             ^ y.wrapping_mul(73856093)
             ^ self.terrain_epoch as i32
@@ -317,7 +323,7 @@ impl VesperWorld {
             }
             88 => {
                 let a = self.wild.hunt.as_mut().unwrap();
-                a.fight.hit((a.boss.profile().health+2)/3);
+                a.fight.hit((a.boss.profile().health + 2) / 3);
                 a.hit = true;
                 if a.fight.health() == 0 {
                     a.state = 4

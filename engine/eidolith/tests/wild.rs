@@ -154,3 +154,118 @@ fn bell_from_empty_pack() {
         );
     }
 }
+fn commit_victory(w: &mut VesperWorld, id: i32) {
+    let p = w.wild_frame();
+    println!("ARRIVAL {} {} {} {:?}", id, w.x, w.y, p);
+    assert_eq!(p[11], id);
+    let n = p[23];
+    defeat(w, false);
+    println!(
+        "VICTORY {id} seals {} pack {:?}",
+        w.wild_frame()[23],
+        w.inventory
+    );
+    assert!(w.wild_frame()[23] >= n);
+    *w = VesperWorld::decode_save(&w.encode_save(), 91).unwrap();
+}
+fn ascent(w: &mut VesperWorld, stop: i32) {
+    for _ in 0..2500 {
+        let p = w.wild_frame();
+        if p[11] == stop {
+            return;
+        }
+        if p[9] == 92 {
+            play(w, 92);
+        }
+        w.step_tick(0., false);
+    }
+    panic!("miss {stop} {}", w.y)
+}
+fn crossing(w: &mut VesperWorld, to: i32) {
+    for _ in 0..22000 {
+        let d = to as f64 + 0.5 - w.x;
+        if d.abs() < 0.09 && w.is_grounded() {
+            return;
+        }
+        let jump = w.is_grounded()
+            && (w.surface((w.x + d.signum() * 0.44).floor() as i32) < (w.y + 0.72).round() as i32
+                || (w.x - 1.5).abs() < 2.);
+        w.step_tick((d / 0.11).clamp(-1., 1.), jump)
+    }
+    panic!("stuck crossing {to} {} {}", w.x, w.y)
+}
+#[test]
+fn sundering_from_empty() {
+    for rot in [false, true] {
+        let mut w = world(8);
+        walk(&mut w, 1);
+        for _ in 0..100 {
+            let p = w.wild_frame();
+            if p[11] == 2 {
+                break;
+            }
+            let v = if p[9] == 81 {
+                if rot {
+                    82
+                } else {
+                    81
+                }
+            } else if p[26] == 84 {
+                84
+            } else {
+                80
+            };
+            play(&mut w, v);
+            wait_land(&mut w);
+        }
+        commit_victory(&mut w, 2);
+        if rot {
+            ascent(&mut w, 4);
+            crossing(&mut w, -380);
+            commit_victory(&mut w, 3);
+            crossing(&mut w, 4);
+            ascent(&mut w, 4);
+            commit_victory(&mut w, 4);
+        } else {
+            ascent(&mut w, 4);
+            commit_victory(&mut w, 4);
+            crossing(&mut w, -380);
+            commit_victory(&mut w, 3);
+        }
+        crossing(&mut w, -380);
+        commit_victory(&mut w, 3);
+        assert_eq!(w.wild_frame()[23], 3);
+        crossing(&mut w, -374);
+        commit_victory(&mut w, 1);
+        crossing(&mut w, -350);
+        while w.wild_frame()[11] == 0 && w.x < -330. {
+            let next = w.x.floor() as i32 + 1;
+            crossing(&mut w, next);
+        }
+        commit_victory(&mut w, if rot { 8 } else { 7 });
+        crossing(&mut w, 379);
+        commit_victory(&mut w, 6);
+        assert_eq!(w.wild_frame()[23], 6);
+        crossing(&mut w, 332);
+        play(&mut w, 93);
+        let mut upgraded = VesperWorld::decode_save(&w.encode_save(), 91).unwrap();
+        assert_eq!(upgraded.wild.tools & 2, 2);
+        play(&mut upgraded, 80);
+        wait_land(&mut upgraded);
+        println!("ASCENSION drill complete {} {}", upgraded.x, upgraded.y);
+        ascent(&mut upgraded, 9);
+        commit_victory(&mut upgraded, 9);
+        // Stay over a known even column for the Oracle after the Furnace.
+        crossing(&mut upgraded, 330);
+        for _ in 0..155 {
+            if upgraded.wild_frame()[11] == 5 {
+                break;
+            }
+            play(&mut upgraded, 80);
+            wait_land(&mut upgraded);
+        }
+        commit_victory(&mut upgraded, 5);
+        commit_victory(&mut upgraded, 10);
+        assert_eq!(upgraded.wild_frame()[23], 7);
+    }
+}

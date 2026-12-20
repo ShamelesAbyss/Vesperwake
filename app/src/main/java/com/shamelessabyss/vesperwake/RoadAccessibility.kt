@@ -40,7 +40,9 @@ internal class RoadAccessibility(
             val t = y.roundToInt()
             val r = (x + w).roundToInt()
             val b = (y + h).roundToInt()
-            if (last?.wild?.get(10)==road.wild?.get(10) && last?.verb == road.verb && last.revision == road.revision &&
+            if (last != null && last.extra==road.extra && (!road.extra ||
+                (last.wild!![10]==road.wild!![10] && (3..5).all{ last.slot(it)==road.slot(it) && last.command(it)==road.command(it)})) &&
+                last.verb == road.verb && last.revision == road.revision &&
                 last.session == road.session && last.fighting == road.fighting &&
                 strip.left == l && strip.top == t && strip.right == r && strip.bottom == b &&
                 (last === road || last.prompt() == road.prompt())) return
@@ -51,7 +53,7 @@ internal class RoadAccessibility(
                     Rect((x + w * start).roundToInt(), t, (x + w * end).roundToInt(), b), side)
             val extra=if(road.extra) (3..5).mapNotNull { side ->
                 val v=road.slot(side)
-                if(v==0)null else Zone(1000+v*8+side,road.command(side),
+                if(v==0)null else Zone(1000+v*128+side*16+(road.wild?.get(11)?:0),road.command(side),
                     Rect((x+w*(side-3)/3).roundToInt(),b,(x+w*(side-2)/3).roundToInt(),(y+h*2).roundToInt()),side)
             } else emptyList()
             zones = when {
