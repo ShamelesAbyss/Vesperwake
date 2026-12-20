@@ -239,11 +239,17 @@ def run(args):
                   captures={"gameplay":gameplay,"restored_slot":restored_slot})
         if awakening:
             media_logs=adb("logcat","-d","-s","VesperAwakening:I")
-            decoded=re.findall(r"atlas decoded_bytes=([1-9]\d*) elapsed_ms=(\d+)",media_logs)
-            claimed=re.findall(r"atlas claimed_bytes=([1-9]\d*)",media_logs)
-            need(any(int(size)<=1_000_000 and size in claimed for size,_ in decoded),
-                 "Startup did not hand a prepared atlas into gameplay")
-            awakening["prewarm_bytes"]=int(claimed[-1])
+            if getattr(args,"vulkan_atlas_fixture",False):
+                atlas_proof=re.findall(r"lumen_atlas_resident generation=([1-9][0-9]*) presents=([1-9][0-9]*)",media_logs)
+                need(bool(atlas_proof),"No Direct Vulkan present with a resident gameplay atlas was witnessed")
+                generation,presents=map(int,atlas_proof[-1])
+                awakening["vulkan_atlas_proof"]=dict(generation=generation,accepted_presents=presents)
+            else:
+                decoded=re.findall(r"atlas decoded_bytes=([1-9]\d*) elapsed_ms=(\d+)",media_logs)
+                claimed=re.findall(r"atlas claimed_bytes=([1-9]\d*)",media_logs)
+                need(any(int(size)<=1_000_000 and size in claimed for size,_ in decoded),
+                     "Startup did not hand a prepared atlas into gameplay")
+                awakening["prewarm_bytes"]=int(claimed[-1])
             awakening.update(sha256=digest,source_commit=args.source_commit,workflow_run=args.workflow_run,
                              restored_world=True,physical_device=False)
             (args.out/"awakening-runtime.json").write_text(json.dumps(awakening,indent=2)+"\n")
@@ -259,4 +265,5 @@ if __name__=="__main__":
     p.add_argument("apk",type=Path);p.add_argument("--serial",required=True);p.add_argument("--out",type=Path,required=True)
     p.add_argument("--source-commit",required=True);p.add_argument("--workflow-run",required=True)
     p.add_argument("--awakening",action="store_true");p.add_argument("--previous",type=Path)
+    p.add_argument("--vulkan-atlas-fixture",action="store_true")
     run(p.parse_args())

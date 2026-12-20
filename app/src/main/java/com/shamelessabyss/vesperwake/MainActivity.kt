@@ -1382,6 +1382,17 @@ class MainActivity : Activity(), MenuSaveOwner {
                     if (!isDestroyed && !isFinishing && ::vulkanRecoveryNotice.isInitialized) {
                         if (proven) {
                             vulkanRecoveryNotice.visibility = View.GONE
+                            runCatching {
+                                val state=org.json.JSONObject(eidolithRuntime.getBackendInfoJson()).optJSONObject("lumen")
+                                if(state!=null && state.optString("active_backend")=="DIRECT_VULKAN" &&
+                                    state.optBoolean("proven_direct_vulkan") && state.optBoolean("atlas_gpu_resident") &&
+                                    state.optBoolean("pipeline_ready") && state.optLong("actual_presents_accepted")>0L &&
+                                    state.optLong("surface_generation")>0L &&
+                                    state.optLong("surface_generation")==state.optLong("proven_generation")) {
+                                    android.util.Log.i("VesperAwakening","lumen_atlas_resident generation="+
+                                        state.optLong("surface_generation")+" presents="+state.optLong("actual_presents_accepted"))
+                                }
+                            }
                         } else {
                             vulkanRecoveryText.text = if (BuildConfig.ENGINEERING_TOOLS) {
                                 val reason = runCatching {
