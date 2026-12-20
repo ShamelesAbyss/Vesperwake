@@ -222,6 +222,7 @@ pub struct VesperWorld {
     // Derived Classic plan and inspection only. Never written to VSPR.
     pub(crate) works: std::sync::OnceLock<Option<crate::water_sites::Site>>,
     pub(crate) lift_ticks: u8,
+    pub wild: crate::wild::Wild,
     pub(crate) routes: std::sync::OnceLock<crate::trails::Plan>,
     pub(crate) rating: Option<(i64,crate::water_sites::Status)>,
 }
@@ -255,6 +256,7 @@ impl VesperWorld {
             works: Default::default(),
             rating: None,
             lift_ticks: 0,
+            wild: Default::default(),
             routes: Default::default(),
         };
         w.y = f64::from(w.surface(0)) - 1.0;
@@ -959,7 +961,7 @@ impl VesperWorld {
     pub fn encode_save(&self) -> Vec<u8> {
         let body = self.encode_vspr();
         match self.continental_key() {
-            Some(key) => continental_save::wrap(key, &body),
+            Some(key) => continental_save::wrap(key, &body, &self.wild),
             None => body,
         }
     }
@@ -995,8 +997,10 @@ impl VesperWorld {
     /// Validate and restore the generator before interpreting the edit records or pose.
     pub fn decode_save(bytes: &[u8], session_id: u64) -> Result<Self, &'static str> {
         if continental_save::matches(bytes) {
-            let (key, body) = continental_save::unwrap(bytes)?;
-            Self::decode_vspr(body, session_id, Some(key))
+            let (key, body, wild) = continental_save::unwrap(bytes)?;
+            let mut world = Self::decode_vspr(body, session_id, Some(key))?;
+            world.wild = wild;
+            Ok(world)
         } else {
             Self::decode_vspr(bytes, session_id, None)
         }

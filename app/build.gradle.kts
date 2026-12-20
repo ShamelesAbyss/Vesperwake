@@ -4,7 +4,8 @@ val enableWsi = providers.gradleProperty("vesperWsiPreview").map(String::toBoole
 val genesisPreview = providers.gradleProperty("vesperGenesisPreview").map(String::toBoolean).orElse(false).get()
 val prismaPreview = providers.gradleProperty("vesperPrismaPreview").map(String::toBoolean).orElse(false).get()
 // Private expeditions have a separate data directory on both test architectures.
-val trailsQa = providers.gradleProperty("vesperTrailsQa").map(String::toBoolean).orElse(false).get()
+val wildQa = providers.gradleProperty("vesperWildQa").map(String::toBoolean).orElse(false).get()
+val trailsQa = wildQa || providers.gradleProperty("vesperTrailsQa").map(String::toBoolean).orElse(false).get()
 val trailsX64 = providers.gradleProperty("vesperTrailsX64").map(String::toBoolean).orElse(false).get()
 require(!trailsX64 || trailsQa)
 val qaTester = trailsQa || providers.gradleProperty("vesperQaTester").map(String::toBoolean).orElse(false).get()
@@ -17,6 +18,7 @@ val gitShortSha = providers.exec {
 }.standardOutput.asText.map { it.trim().ifEmpty { "unknown" } }.orElse("unknown").get()
 val buildFlavorLabel = when {
     ascensionFixtureX64 -> "preflight-x86-fixture"
+    wildQa -> "wild-between"
     trailsQa -> "qa-trails"
     qaTester -> "qa-omega"
     prismaPreview -> "preview-prisma"
@@ -60,11 +62,13 @@ android {
     namespace = "com.shamelessabyss.vesperwake"
     compileSdk = 35
     defaultConfig {
-        applicationId = when { trailsQa -> "com.shamelessabyss.vesperwake.qa.trails"
+        applicationId = when { wildQa -> "com.shamelessabyss.vesperwake.qa.wild"
+            trailsQa -> "com.shamelessabyss.vesperwake.qa.trails"
             qaTester -> "com.shamelessabyss.vesperwake.qa.omega"
             prismaPreview -> "com.shamelessabyss.vesperwake.preview.prisma"
             genesisPreview -> "com.shamelessabyss.vesperwake.preview.genesis"; else -> "com.shamelessabyss.vesperwake" }
-        manifestPlaceholders["vesperAppLabel"] = when { trailsQa -> "Vesperwake Trails QA"
+        manifestPlaceholders["vesperAppLabel"] = when { wildQa -> "Vesperwake Wild QA"
+            trailsQa -> "Vesperwake Trails QA"
             qaTester -> "Vesperwake v0.0.3 QA"
             prismaPreview -> "Vesperwake Prisma Preview"
             genesisPreview -> "Vesperwake Genesis Preview"; else -> "Vesperwake" }
