@@ -380,7 +380,7 @@ internal class WaterJourney(
         settle()
         shot("quiet")
         tap(prompt("Take relic"))
-        prompt("Tongue lift")
+        prompt(if(call=="Call Reed")"Chime lift" else "Tongue lift")
         settle(25)
         shot("reward")
     }
@@ -455,6 +455,94 @@ internal class WaterJourney(
         shot("flight")
         until(10000,"back on stone"){frame().grounded && abs(frame().y-y)<.5}
     }
+    private fun waterworks(route:String){
+        fun waitForTicks(n:Int){
+            val tick=frame().tick
+            until(maxOf(5000L,n*90L),"clock +$n"){frame().tick>=tick+n}
+        }
+        fun hit(s:String){
+            tap(prompt(s))
+            waitForTicks(12)
+            log("after $s "+labels())
+        }
+        fun watch(s:String){
+            log("capture $s "+labels()+" stock "+frame())
+            shot(s)
+        }
+        val ore=args.getString("ore")?.toInt()?:-7
+        val span=args.getString("span")?.toInt()?:-12
+        when(route){
+            "quarry"->{
+                hit("River")
+                watch("bearing")
+                walk(ore)
+                watch("flint")
+                hit("Dig")
+                var cuts=0
+                while(frame().stone<6 && cuts<9){
+                    val prev=frame()
+                    tap(prompt("Dig down"))
+                    until(6000,"quarry floor"){frame().y>prev.y+.65 && frame().grounded}
+                    cuts++
+                    log("cut $cuts "+frame())
+                    if(cuts==2)watch("seam")
+                }
+                hit("River")
+                watch("stock")
+                hit("Flint knife")
+                watch("knife")
+                hit("Trail")
+                hit("Chime / Null")
+                watch("chime")
+            }
+            "regent"->{
+                tap(prompt("Chime lift"))
+                walk(span)
+                until(7000,"ground after lift"){frame().grounded}
+                hit("River")
+                watch("dry")
+                hit("Nodule")
+                tap(prompt("Trail"))
+                duel("Call Reed")
+                hit("River")
+                watch("seal")
+                hit("Fit Seal")
+                hit(args.getString("inlet")?:"Open gate")
+                watch("release")
+                prompt("Lift marl",18000)
+                watch("hydrated")
+                hit("Lift marl")
+                hit("Forge pick")
+                hit("Set grate")
+                hit("Float lamp")
+                prompt("Dam outlet")
+                waitForTicks(20)
+                watch("metered")
+            }
+            "wheel"->{
+                hit("River")
+                prompt("Lift grate")
+                watch("resumed")
+                hit("Dam outlet")
+                prompt("Clear dam")
+                waitForTicks(32)
+                watch("stalled")
+                hit("Clear dam")
+                waitForTicks(32)
+                watch("turn")
+                hit("Lift grate")
+                watch("rush")
+                hit("Set grate")
+                watch("meter")
+                tap(prompt("Trail"))
+                tap(prompt("Chime lift"))
+                walk(0,true)
+                until(7000,"home"){frame().grounded}
+                watch("home")
+            }
+        }
+    }
+
     private fun homestead(route:String) {
         fun waitTicks(n:Int){
             val t=frame().tick
@@ -484,6 +572,7 @@ internal class WaterJourney(
                 use("Branch");use("Bark cord");use("Flake");use("Make axe")
                 waitTicks(18)
                 photo("axe")
+                args.getString("tree")?.toInt()?.let{walk(it)}
                 var taps=0
                 while(taps<10 && labels().none{it.label=="Take logs"}){
                     until(6500,"trunk or logs"){labels().any{it.label=="Take logs" || it.label=="Chop"}}
@@ -499,6 +588,7 @@ internal class WaterJourney(
                 use("Take logs")
                 photo("stump")
                 if(labels().any{it.label=="Plant"}){hit("Plant");photo("sapling")}
+                if(args.containsKey("tree"))walk(0)
                 selectTab("Market")
                 photo("offer")
                 hit("Sell 100C")
@@ -597,6 +687,9 @@ internal class WaterJourney(
     fun run() {
         val legs=linkedMapOf<String,()->Unit>(
             "grove" to { homestead("grove") },
+            "quarry" to { waterworks("quarry") },
+            "regent" to { waterworks("regent") },
+            "wheel" to { waterworks("wheel") },
             "shaft" to { homestead("shaft") },
             "brace" to { homestead("brace") },
             "recover" to { homestead("recover") },
@@ -675,7 +768,7 @@ internal class WaterJourney(
         }
         try {
             until(10000,"first rendered player") { pose.get()!=null }
-            val continental=from in listOf("grove","shaft","brace","recover","returnhome","relight","depth","tongue","trail","return")
+            val continental=from in listOf("quarry","regent","wheel","grove","shaft","brace","recover","returnhome","relight","depth","tongue","trail","return")
             val actual=frame()
             val expected=args.getString("seed")?.toLong()
             if(continental){
@@ -685,7 +778,9 @@ internal class WaterJourney(
                 val bytes=File(test.targetContext.filesDir,"vesperwake-world-slot-1.bin").readBytes()
                 val b=java.nio.ByteBuffer.wrap(bytes)
                 check(b.int==0x56504331 && b.getLong(24)==expected && b.get(32).toInt()==actual.profile)
-                log("native + VPC1 verified seed=$expected size=${actual.profile}")
+                val terrain=b.getShort(6).toInt()
+                args.getString("terrain")?.toInt()?.let{check(terrain==it){"Wrong terrain revision $terrain"}}
+                log("native + VPC1 verified seed=$expected size=${actual.profile} terrain=$terrain envelope="+b.getShort(4))
             }else check(actual.profile<0 && (expected==null || actual.nativeSeed==expected))
             log("begin $from through $to $area radius=$radius")
             for(name in keys.subList(keys.indexOf(from),keys.indexOf(to)+1)) {

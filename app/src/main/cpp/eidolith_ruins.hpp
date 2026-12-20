@@ -9,11 +9,21 @@ namespace eidolith::lumen {
 // No pointer into Java survives submit. No additional pipeline or texture.
 constexpr unsigned kTrailCommand=7;
 constexpr unsigned kTrailAllowance=448;
+constexpr unsigned kDeepAllowance=96;
+template<class Q> unsigned drawDeepBackdrop(unsigned backgroundId,Q* dst,unsigned room,
+        float width,float height,float camX,float camY,float unit) noexcept;
 template<class Q> unsigned drawRuin(const Q& q,Q* dst,unsigned room,float width,float height) noexcept {
     const float v[]={q.x0,q.y0,q.x1,q.y1,q.u0,q.v0,q.u1,q.v1,
         q.tr,q.tg,q.tb,q.ta,q.br,q.bg,q.bb,q.ba};
     for(float a:v) if(!std::isfinite(a)||std::abs(a)>20000000) return 0;
-    if(q.x1<1||q.x1>2048||q.u0<1||q.u0>3||q.y1<0||q.y1>=240)return 0;
+    if(q.x1<1||q.x1>2048||q.u0<1||q.u0>6||q.y1<0||q.y1>=240||std::floor(q.u0)!=q.u0)return 0;
+    // WaterRoad.horizon tags a validated TRL1 region, never the packed
+    // coastal depth bytes (which share slots 25 and 26 on the surface).
+    // Reuse the single background descriptor and its existing allowance.
+    if(q.u0>=4) {
+        if(q.ba!=1.f)return 0;
+        return drawDeepBackdrop(unsigned(q.u0)-3,dst,room,width,height,q.x0,q.y0,q.x1);
+    }
     const int kind=int(q.u0),flags=int(q.v1);
     const float u=q.x1,phase=q.y1/240.f, t=phase*6.2831853f;
     const bool lit=flags&1, intact=flags&2;
@@ -115,7 +125,7 @@ template<class Q> unsigned drawRuin(const Q& q,Q* dst,unsigned room,float width,
         for(int i=0;i<3;++i)rect(-.29f+.11f*i,-1.86f+i*.16f,.58f-.22f*i,.09f,blue);
         rect(-3,q.u1,6,floor-q.u1,0xff16203c,0xff372341);
         for(int i=0;i<10;++i)rect(-2.6f+i*.54f,floor-(1+i%4)*.42f,.42f,2,0xff233050);
-        for(int i=0;i<int(floor);++i){
+        for(int i=0;i<std::min(int(floor),int(cap))&&used<cap;++i){
             rect(-.38f,float(i),.07f,.66f,0xffad8862);
             rect(-.38f,float(i),.33f,.085f,0xffe9b681);
         }
@@ -148,12 +158,15 @@ template<class Q> unsigned drawRuin(const Q& q,Q* dst,unsigned room,float width,
 
 // Deep Country (Continental v2) underground biome backdrops.
 // backgroundId: 1 = Flooded Clay Vault, 2 = Unstable Sand Arch, 3 = Deep Crystal Shale Cavern.
-// Uses the existing mapped gradient-quad emitter; zero new pipelines or textures.
+// Behind the original tile pass and its deep-air attenuation. This is
+// distant rock only. The gameplay layer owns every pool, loose cap and vein.
 template<class Q> unsigned drawDeepBackdrop(unsigned backgroundId,Q* dst,unsigned room,
-                                            float width,float height,float camX,float phase) noexcept {
-    if(backgroundId<1||backgroundId>3||width<=0||height<=0||room==0) return 0;
+                                            float width,float height,float camX,float camY,float unit) noexcept {
+    if(backgroundId<1||backgroundId>3||!dst||!room||
+       !(width>0&&width<=65536&&height>0&&height<=65536&&unit>=1&&unit<=2048)||
+       !(std::abs(camX)<=256&&std::abs(camY)<=256))return 0;
     unsigned used=0;
-    const unsigned cap=std::min(room,kTrailAllowance);
+    const unsigned cap=std::min(room,kDeepAllowance);
     auto box=[&](float l,float top,float r,float b,unsigned c,unsigned end=0u) {
         if(used>=cap||r<=0||b<=0||l>=width||top>=height||r<=l||b<=top)return;
         if(!end)end=c;
@@ -161,42 +174,59 @@ template<class Q> unsigned drawDeepBackdrop(unsigned backgroundId,Q* dst,unsigne
         dst[used++]={l,top,r,b,0,0,0,0,ch(c,16),ch(c,8),ch(c,0),ch(c,24),
             ch(end,16),ch(end,8),ch(end,0),ch(end,24),0u};
     };
-    const float t=phase*6.2831853f;
-    if(backgroundId==1){
-        // Flooded Clay Vault: deep slate-teal water reflection & terracotta clay arches.
-        box(0,0,width,height,0xff182636,0xff2b3344);
-        const float stride=std::max(64.f,width/7.f);
-        const float off=std::fmod(camX*0.2f,stride);
-        for(int i=-1;i<=8;++i){
-            const float x=i*stride-off;
-            box(x,height*0.18f,x+stride*0.18f,height,0xff593d37,0xff2d2530);
-            box(x+stride*0.16f,height*0.18f,x+stride*0.84f,height*0.30f,0xff493536,0x22232c3a);
-        }
-        const float ripple=std::sin(t)*height*0.01f;
-        box(0,height*0.72f+ripple,width,height,0x553b8fa3,0xcc152b3b);
-    }else if(backgroundId==2){
-        // Unstable Sand Arch: warm sandstone gallery ribs & drifting silt haze.
-        box(0,0,width,height,0xff2d222c,0xff5b4232);
-        const float stride=std::max(56.f,width/8.f);
-        const float off=std::fmod(camX*0.25f,stride);
-        for(int i=-1;i<=9;++i){
-            const float x=i*stride-off;
-            const float h=height*(0.12f+0.06f*std::abs(std::sin(float(i)*1.3f)));
-            box(x,h,x+stride*0.15f,height,0xff8e6b4a,0xff422d2a);
-            box(x,0,x+stride,h+height*0.08f,0xaa6f513b,0x004a332a);
-        }
-        box(0,height*0.58f,width,height,0x00c99e68,0x44c99e68);
-    }else{
-        // Deep Crystal Shale Cavern: indigo shale walls with luminous crystalline ribs.
-        box(0,0,width,height,0xff0f1024,0xff211938);
-        const float stride=std::max(52.f,width/9.f);
-        const float off=std::fmod(camX*0.16f,stride);
-        for(int i=-1;i<=10;++i){
-            const float x=i*stride-off;
-            const float spireH=height*(0.24f+0.14f*std::abs(std::cos(float(i)*1.9f)));
-            const unsigned glow=(i%2==0)?0x886ce6db:0x77b788ff;
-            box(x+stride*0.35f,height-spireH,x+stride*0.52f,height,glow,0xff1b1a33);
-            box(x+stride*0.39f,height-spireH*1.12f,x+stride*0.48f,height-spireH,0xddcffaf5,glow);
+    const bool clay=backgroundId==1, sand=backgroundId==2;
+    box(0,0,width,height,clay?0xff272231:sand?0xff372635:0xff100f23,
+                         clay?0xff266176:sand?0xff76523b:0xff443261);
+    // World-locked parallax. A span is 32 world tiles, contracted in
+    // projection. Eight spans repeat exactly across the signed camera wrap.
+    const float span=std::max(width/8.f,unit*(clay?6.f:sand?8.f:5.f));
+    const float cx=camX/32.f;
+    const float lift=.05f*std::sin(camY*(6.2831853f/256.f));
+    const int first=int(std::floor(cx));
+    constexpr float cuts[]={.19f,.65f,.48f,.93f,.14f,.35f,.76f,.27f};
+    for(int i=-5;i<=4 && used+8<=cap;++i){
+        const unsigned k=unsigned(first+i)&7u;
+        const float x=width*.5f+(i-(cx-first))*span;
+        if(x>=width||x+span<=0)continue;
+        const float h=cuts[k], w=cuts[(k+3)&7];
+        auto face=[&](float l,float top,float r,float bottom,unsigned c,unsigned d=0u){
+            box(x+l*span,top*height,x+r*span,bottom*height,c,d);
+        };
+        if(clay){
+            // Scalloped clay overhangs, iron bands and cool reflected light.
+            const float y=.12f+.27f*h+lift;
+            face(0,0,1,y,0xff301f31,0xff744449);
+            face(.08f,y-.04f,.91f,y,0xffac6855,0xff794344);
+            face(.11f,y,.79f,y+.06f,0xff774547,0xff522f3a);
+            face(.18f,y+.06f,.55f,y+.14f,0xff663d3e,0xff44313b);
+            face(.25f,y+.14f,.33f+.15f*w,1,0xff422e39,0xff395060);
+            face(.25f,y+.14f,.29f,.82f,0x4077514d,0xb561c8c3);
+            face(.11f,.87f-.1f*w,.91f,1,0x003c6b71,0xdd253849);
+            face(.41f,.8f-.1f*w,.73f,.81f-.1f*w,0x665cacab);
+        }else if(sand){
+            // Wind-scoured buttresses with horizontal bedding, no implied
+            // pile of collectible foreground sand.
+            const float y=.11f+.14f*h+lift, b=.23f+.29f*w;
+            face(0,0,1,y,0xff533541,0xff926044);
+            face(.11f,y,.9f,y+.07f,0xff895741,0xff694035);
+            face(.14f,y+.07f,.66f,y+.16f,0xffac8054,0xff694435);
+            face(.21f,y+.16f,b,1,0xff906142,0xff3a2936);
+            face(.17f,y+.23f,b+.03f,y+.26f,0xffbe8650,0xff5f413b);
+            face(.22f,y+.27f,b,.87f,0x1367453d,0x996d4538);
+            face(.1f,.85f-.16f*h,.6f,1,0xff543736,0xff402b34);
+            face(.07f,.89f-.16f*h,.7f,.92f-.16f*h,0xff82593b);
+        }else{
+            // Jagged shale, split planes and interrupted mineral glints.
+            const float y=.68f-.44f*h+lift;
+            const unsigned light=k%3==1?0xaa87b4d2:0x998576b6;
+            face(.08f,y+.19f,.74f,1,0xff4c4472,0xff211c37);
+            face(.23f,y+.09f,.66f,1,0xff463960,0xff26203d);
+            face(.34f,y,.53f,1,0xff685489,0xff23213d);
+            face(.34f,y,.39f,y+.32f,light,0x00537698);
+            face(.24f,y+.09f,.34f,y+.106f,light);
+            face(.65f,.86f-.31f*w,.89f,1,0xff3b395c,0xff211c36);
+            face(.72f,.81f-.31f*w,.86f,.86f-.31f*w,light,0xff3b395c);
+            face(.05f,0,.68f,.12f+.14f*w,0xff332547,0x00232039);
         }
     }
     return used;

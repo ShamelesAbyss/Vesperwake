@@ -108,11 +108,12 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         1->attack()+"   /   "+(if(p[19]%2==1)"Deflect" else "Ground")
         2->"Listen for contact"
         3->if(p[8]==88)"Open   /   Strike now" else "Recovering"
-        4->"Quiet   /   Claim relic"
+        4->if(p[8]==89)"Quiet   /   Claim relic" else "Return to core / 1 stone"
         5->"Fallen   /   Chime kept"
         else->if(a[2]==0)"Unmarked ground" else trailTitle()
     }
     private fun wildInfo(p:IntArray)=when{
+        p[11]==2 && p[13]==2 -> "Chain strikes or set Lumen"
         duel->boss()+" "+p[12]+"   /   Life "+p[16]
         p[8]==96->"Ward with one Lumen"
         p[26] in 100..119->"Cut the sprig / +1 life"
@@ -502,6 +503,15 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         b.floats[i+15]=1f
     }
     fun horizon(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Double,u:Float,tick:Long) {
+        if(expedition && cy>a[16]+1.0 && a[10] in 21..23 && a[25]==a[10]-20 && a[26]==a[25]){
+            val start=b.count
+            b.rect((cx%256).toFloat(),(cy%256).toFloat(),u,(tick%240).toFloat(),0,7)
+            if(start!=b.count){
+                b.floats[start*16+4]=(3+a[25]).toFloat()
+                b.floats[start*16+15]=1f
+            }
+            return
+        }
         if(!expedition || a[2]==0)return
         val start=b.count
         b.rect(mx+((a[3]+.5-cx)*u).toFloat(),my+((a[4]-cy)*u).toFloat(),u,(tick%240).toFloat(),0,7)

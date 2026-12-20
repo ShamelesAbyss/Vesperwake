@@ -2450,12 +2450,13 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             if(!read(3))return null
         }
         val p=rootsScratch.copyOf()
+        val river=if(page==4)p else if(read(4))rootsScratch.copyOf() else IntArray(0)
         fun columns(first:Int,count:Int):IntArray {
             val out=IntArray(28*count)
             for(i in 0 until count)if(read(first+i)) rootsScratch.copyInto(out,i*28)
             return out
         }
-        return RootsPanel(page,p,columns(37,6),if(page==2 || p[2]==1)columns(70,4) else IntArray(0))
+        return RootsPanel(page,p,columns(37,6),if(page==2 || p[2]==1)columns(70,4) else IntArray(0),river)
     }
     private var roadTarget:RoadTarget?=null
     private var roadDown:RoadTarget?=null
@@ -3001,7 +3002,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             }
             roadTap.getAndSet(null)?.let { tap ->
                 val action=tap.target.state
-                if(tap.rune in 10..13){
+                if(tap.rune in 10..14){
                     if(action.session==nativeWorldSessionId && tap.target.generation==controlsGeneration){
                         rootsTab=tap.rune-10
                         changed=true
@@ -4054,6 +4055,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 }
                 p.road?.horizon(vkBgBatch,mx,my,cx,cy,u,p.clockTicks)
                 p.road?.verge(vkBgBatch,mx,my,cx,cy,u,p.left,p.top,cols,rows,terrainCells,p.seed,if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L)
+                p.road?.roots?.waterworks(vkBgBatch,mx,my,cx,cy,u,if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L)
                 p.road?.roots?.canopy(vkBgBatch,mx,my,cx,cy,u,if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L)
                 p.road?.animal(vkBgBatch,mx,my,cx,cy,u,canAnimateField && !weatherMotionReduced)
                 if(strataRef!=null && p.road?.expedition!=true) {

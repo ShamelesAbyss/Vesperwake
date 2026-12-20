@@ -8,14 +8,15 @@ val rootsQa = providers.gradleProperty("vesperRootsQa").map(String::toBoolean).o
 val wildQa = rootsQa || providers.gradleProperty("vesperWildQa").map(String::toBoolean).orElse(false).get()
 val trailsQa = wildQa || providers.gradleProperty("vesperTrailsQa").map(String::toBoolean).orElse(false).get()
 val trailsX64 = providers.gradleProperty("vesperTrailsX64").map(String::toBoolean).orElse(false).get()
-require(!trailsX64 || trailsQa)
 val qaTester = trailsQa || providers.gradleProperty("vesperQaTester").map(String::toBoolean).orElse(false).get()
 val livingPlanetM3 = providers.gradleProperty("vesperLivingPlanetM3").map(String::toBoolean).orElse(false).get()
 val deepCountryQa = providers.gradleProperty("vesperDeepCountryQa").map(String::toBoolean).orElse(false).get()
 val livingPlanetV = providers.gradleProperty("vesperLivingPlanetV").map(String::toBoolean).orElse(false).get()
+require(!trailsX64 || trailsQa || livingPlanetV)
 // Only the disposable release-mode emulator fixture uses x86_64.
 val ascensionFixtureX64 = providers.gradleProperty("vesperAscensionFixtureX64").map(String::toBoolean).orElse(false).get()
 val engineeringTools = providers.gradleProperty("vesperEngineeringTools").map(String::toBoolean).orElse(false).get()
+require(!livingPlanetV || !engineeringTools)
 val qaVersionName = providers.gradleProperty("vesperQaVersionName").orElse("0.0.3-qa").get()
 val gitShortSha = providers.exec {
     commandLine("git", "rev-parse", "--short=7", "HEAD")
@@ -26,7 +27,7 @@ val buildFlavorLabel = when {
     wildQa -> "wild-between"
     trailsQa -> "qa-trails"
     deepCountryQa -> "qa-deepcountry"
-    livingPlanetV -> "livingplanet-v"
+    livingPlanetV -> "world-remembers"
     livingPlanetM3 -> "livingplanet-iv"
     qaTester -> "qa-omega"
     prismaPreview -> "preview-prisma"
@@ -129,14 +130,14 @@ android {
             }
         }
         testInstrumentationRunner = if(enableWsi) "com.shamelessabyss.vesperwake.WsiSmoke" else "com.shamelessabyss.vesperwake.GenesisSmoke"
-        versionCode = when { livingPlanetV -> 30005; deepCountryQa -> 30004; livingPlanetM3 -> 30003; else -> 3 }
+        versionCode = when { livingPlanetV -> 30006; deepCountryQa -> 30004; livingPlanetM3 -> 30003; else -> 4 }
         versionName = when { ascensionFixtureX64 -> "preflight-x86.$gitShortSha"
-            livingPlanetV -> "0.0.4-lp5.$gitShortSha"
+            livingPlanetV -> "0.0.4-preview1.$gitShortSha"
             deepCountryQa -> "0.0.4-deepcountry.$gitShortSha"
             livingPlanetM3 -> "0.0.4-lp4.$gitShortSha"
             qaTester -> "$qaVersionName.$gitShortSha"
             prismaPreview -> "0.1.0-prisma-preview.dev"
-            genesisPreview -> "0.2.0-genesis-preview.dev"; else -> "0.0.3" }
+            genesisPreview -> "0.2.0-genesis-preview.dev"; else -> "0.0.4" }
     }
     buildTypes.getByName("debug") {
         manifestPlaceholders["vesperFieldExported"] = !(livingPlanetM3 || deepCountryQa || livingPlanetV)
