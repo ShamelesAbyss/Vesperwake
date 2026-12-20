@@ -3972,7 +3972,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             val passActors=(qaPassMask and 2)!=0
             val passEffects=(qaPassMask and 4)!=0
             val passHud=(qaPassMask and 8)!=0
-            if(passActors)p.road?.roots?.soil(vkFgBatch,mx,my,cx,cy,u,p.x,p.y)
+            if(passActors)p.road?.roots?.soil(vkFgBatch,mx,my,cx,cy,u,p.x,p.y,terrainCells,cols,rows,p.left,p.top)
             if(passEffects) Lanternfen.shadow(vkFgBatch,terrainCells,cols,p.left,p.top,p.lights,
                 strataRef,originX,originY,u,width,height)
             if(passActors) {
@@ -4204,7 +4204,12 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     vkFgBatch.text(gAtlas,title,pad+10f*scale,pad+6f*scale,titleSize,0xfff3e8fa.toInt(),crit)
                     vkFgBatch.panel(rx,pad+6f*scale,rx+rw,pad+25f*scale,0x8832224f.toInt(),0xffa889cc.toInt(),scale.coerceAtLeast(1f),crit)
                     vkFgBatch.text(gAtlas,resolveText,rx+6f*scale,pad+8f*scale,14f*scale,0xfff7e2b5.toInt(),crit)
-                    val status=(p.road?.status() ?: statusLine).take(52)
+                    val bearing=p.road?.roots?.takeIf { it.page==2 && it.p[17]<2 && it.p[22]>2 }?.let{
+                        val diff=it.p[21]-floor(p.x).toInt()
+                        when{diff<0->"Shaft   /   West "+(-diff);diff>0->"Shaft   /   East "+diff
+                            else->"Dig here   /   "+(it.p[22]-(p.y+.72).roundToInt()).coerceAtLeast(0)+" to the clay plug"}
+                    }
+                    val status=(bearing ?: p.road?.status() ?: statusLine).take(52)
                     val lineSize=minOf(13f*scale,(bannerW-20f*scale)/gAtlas.measureWidth(status,1f).coerceAtLeast(1f))
                     vkFgBatch.text(gAtlas,status,pad+10f*scale,pad+29f*scale,lineSize,0xffd8cae8.toInt(),crit)
                     val road=p.road

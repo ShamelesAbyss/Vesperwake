@@ -579,6 +579,18 @@ internal class WaterJourney(
                 selectTab("Dig")
                 walk(shaft-1,true)
                 photo("collapse")
+                val balance=frame().lumen
+                hit("Fit lamp")
+                until(6000,"spend purchased lamp"){frame().lumen==balance-1}
+                photo("light")
+            }
+            "relight"->{
+                selectTab("Dig")
+                photo("reopened")
+                check(frame().lumen==0)
+                selectTab("Market")
+                check(labels().none{it.label=="Recover"})
+                photo("cleared")
             }
         }
     }
@@ -589,6 +601,7 @@ internal class WaterJourney(
             "brace" to { homestead("brace") },
             "recover" to { homestead("recover") },
             "returnhome" to { homestead("returnhome") },
+            "relight" to { homestead("relight") },
             "depth" to { depthRun(false) },
             "tongue" to { depthRun(true) },
             "cut" to { walk(0); shot("reed"); use("Cut wick") },
@@ -662,7 +675,7 @@ internal class WaterJourney(
         }
         try {
             until(10000,"first rendered player") { pose.get()!=null }
-            val continental=from in listOf("grove","shaft","brace","recover","returnhome","depth","tongue","trail","return")
+            val continental=from in listOf("grove","shaft","brace","recover","returnhome","relight","depth","tongue","trail","return")
             val actual=frame()
             val expected=args.getString("seed")?.toLong()
             if(continental){

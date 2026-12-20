@@ -81,15 +81,22 @@ template<class Q> unsigned drawTree(const Q& q,Q* dst,unsigned room,float width,
     }
     for(int j=0;j<8;j++){
         const float side=j%2?1.f:-1.f;
-        const float z=1.f-(j/2)*(pine?.171f:flat?.045f:.092f);
+        const float z=1.f-(j/2)*(pine?.171f:flat?.059f:.092f);
+        const float irregular=float((variant>>(2*j))&3)*.154f;
         const float widthScale=small?.42f:1.f;
         const float arm=side*(pine?.22f+j*.217f:flat?.27f+j*.34f:.28f+j*.232f)*widthScale;
         const float x=axis(z)+arm*rise+wind*side;
-        const float y=-rise*z*ht+arm*run;
+        const float y=-rise*z*ht+arm*run-irregular;
         float w=(pine?2.65f:flat?3.45f:3.f)*widthScale;
-        if(j>=4)part(std::min(axis(z),x),y+.23f,std::abs(x-axis(z))+.16f,.14f,bark);
+        if(j>=4){
+            const float gap=x-axis(z);
+            for(int a=0;a<2;a++){
+                const float xx=axis(z)+gap*(a*.5f);
+                part(std::min(xx,xx+.5f*gap),y+.07f-.23f*a,std::abs(gap)*.5f+.13f,.27f,bark);
+            }
+        }
         if(weep && j>=4)part(x,y,.094f,(1.42f+j*.27f)*rise+.05f,0xff7fada2);
-        part(x-w*.52f,y-w*.35f,w,w*(flat?.44f:.75f),foliage[sp],pine?1:weep?2:flat?3:0,side<0);
+        part(x-w*.52f,y-w*.35f,w,w*(flat?.55f:.75f),foliage[sp],pine?1:weep?2:flat?3:0,side<0);
     }
     if(weep||sp==13||sp==9){
         part(axis(.62f)+.16f,-ht*rise*.64f,.12f,.24f,0xffffcd70);

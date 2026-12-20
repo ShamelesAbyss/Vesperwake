@@ -22,7 +22,7 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
         120->"Branch";121->"Bark cord";122->"Flake";123->"Make axe";124->"Chop"
         125->"Take logs";126->"Plant";127->"Hone 1W";128->"Steel 3W";129->"Stair 2W";130->"Reset edge"
         144->"Dig down";145->"Footway";146->"Cut plug";147->"Brace 1W";148->"Unbrace"
-        149->"Dig free";150->"Wall 1W";151->"Lift wall";152->"Pour sand";153->"Step up"
+        149->"Dig free";150->"Wall 1W";151->"Lift wall";152->"Pour sand";153->"Step up";154->"Fit lamp"
         160->"Respawn";161->"Recover";162->"Coins";163->"Sell 100C";164->"Lamp 40C";165->"Soil 10C";166->"Sell all";167->"Log 150C"
         else->""
     }
@@ -54,6 +54,7 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
         dead->"Pack   "+p[23]+" wood   "+p[24]+"C   "+p[25]+" tiles"
         page==1 && p[9]==0->"Gathered "+Integer.bitCount(p[23])+" of 3   /   use the bank"
         page==1->"Axe "+p[24]+"   Wood "+p[8]+"   Seeds "+p[25]
+        page==2 && p[22]==2->"No gallery found nearby"
         page==2->"Shaft X "+p[21]+"   Floor "+p[22]+"   Soil "+p[24]
         else->""+p[15]+"G  "+p[16]+"S  "+p[17]+"B  "+p[18]+"C"
     }
@@ -64,8 +65,8 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
         page==1 && p[17]==6->"Try planting nearby or take timber to Market"
         page==1->"Tap Chop near a trunk   /   W means wood"
         page==2 && p[14]>0->"Trapped   /   dig free before life runs out"
-        page==2 && p[17]==3->"Get out from under the ochre sand"
-        page==2 && p[17]==2->"Brace the sand before cutting the clay plug"
+        page==2 && p[17]==3->"Sand to the east   /   stay west of the plug"
+        page==2 && p[17]==2->"Brace first   /   the east passage can bury you"
         page==2 && p[17]==5->"The wooden brace is bearing the load"
         page==2->"Go to the shaft and cut a footway below sand"
         p[13]>0->"Recover "+p[23]+" wood, "+p[25]+" tiles, "+p[24]+" copper"

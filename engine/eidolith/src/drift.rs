@@ -411,7 +411,8 @@ impl VesperWorld {
                 3 => [6, 7, 6][band as usize],
                 _ => 10,
             },
-            TILE_STONE => match depth + x.div_euclid(5).rem_euclid(4) {
+            TILE_LUMEN if self.is_placed_lumen(x, y) => 0,
+            TILE_STONE | TILE_LUMEN => match depth + x.div_euclid(5).rem_euclid(4) {
                 ..=7 => 11,
                 8..=20 => 12,
                 _ => 13,
@@ -451,6 +452,15 @@ impl VesperWorld {
         self.inventory[t as usize] += 1;
         self.cancel_mining();
         true
+    }
+    // Use the ordinary placed Lumen tile and stock. Only adjacent dry,
+    // supported ledges qualify; no mining or merchant side channel.
+    fn lamp_shelf(&self, x: i32, y: i32) -> Option<i32> {
+        [x - 1, x + 1].into_iter().find(|&i| {
+            self.tile(i, y) != TILE_AIR
+                && self.open_dry((i, y - 1))
+                && self.placement_check(i, y - 1, TILE_LUMEN) == PLACE_READY
+        })
     }
     pub fn drift_frame(&self, p: &mut [i32; 28]) {
         let x = self.x.floor() as i32;
@@ -545,6 +555,9 @@ impl VesperWorld {
                     offer(150)
                 }
             }
+            if self.inventory[4] > 0 && self.lamp_shelf(x, y).is_some() {
+                offer(154)
+            }
             if self.inventory[2] > 0
                 && self.open_dry((x + 1, y - 2))
                 && !self.contact((x + 1, y - 2))
@@ -610,6 +623,15 @@ impl VesperWorld {
                 self.roots.drift.set(q, (f & WALL) | LOOSE);
                 self.inventory[2] -= 1;
                 self.wake_sand(q, 5);
+            }
+            154 => {
+                let Some(i) = self.lamp_shelf(x, y) else {
+                    return false;
+                };
+                if !self.change_tile(i, y - 1, TILE_LUMEN) {
+                    return false;
+                }
+                self.inventory[4] -= 1;
             }
             153 => {
                 if !self.change_tile(x, y - 1, TILE_EARTH) {

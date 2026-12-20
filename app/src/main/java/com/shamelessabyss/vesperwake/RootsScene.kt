@@ -21,9 +21,12 @@ internal fun RootsPanel.canopy(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:D
     }
 }
 private val tint=intArrayOf(0,0x22578e5a,0x3a884637,0x386e4736,0x74412850,0x66544e68,0x98c15640.toInt(),0x98978491.toInt(),0x7ba9937c,0xf7e09349.toInt(),0x79956759,0x7651617a,0x63758394,0x7747446e,0xf0783732.toInt(),0xb44b3046.toInt(),0xc944334a.toInt(),0xbf373454.toInt(),0xff724234.toInt())
-internal fun RootsPanel.soil(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Double,u:Float,px:Double,py:Double){
+internal fun RootsPanel.soil(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Double,u:Float,px:Double,py:Double,tiles:IntArray,cols:Int,rows:Int,ox:Int,oy:Int){
     val left=floor(px).toInt()-8
     val top=floor(py).toInt()-12
+    // Only exposed courses get a cut face. Masked terrain is the same
+    // window used by PrismaAtlas. No material identity is queried here.
+    fun air(x:Int,y:Int)=x in 0 until cols && y in 0 until rows && tiles[y*cols+x]==0
     for(i in geology.indices){
         val value=geology[i]
         if(value==0)continue
@@ -35,6 +38,17 @@ internal fun RootsPanel.soil(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Dou
             val row=top+i%7*4+j
             val y=my+(row-cy).toFloat()*u
             val h=((col*21377) xor (row*9389)) and 255
+            val tx=col-ox
+            val ty=row-oy
+            if(tx !in 0 until cols || ty !in 0 until rows || tiles[ty*cols+tx]==4)continue
+            val surface=air(tx,ty-1)
+            val side=air(tx-1,ty) || air(tx+1,ty)
+            val edge=minOf(col-left,15-(col-left))
+            val cut=side || surface || air(tx,ty+1)
+            val near=abs(col+.5-px)<3.5 && abs(row+.5-py)<4.5
+            if(!cut && mat<=13 && !(near && mat==9 && page==2))continue
+            if(mat>=15 && !near && mat!=18)continue
+            if(edge<=0 && mat!=18)continue
             val color=tint[mat]
             if(mat==18 || mat==14){
                 b.rect(x,y,x+u,y+u,color)
@@ -55,6 +69,11 @@ internal fun RootsPanel.soil(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Dou
                 else b.rect(x,y+u*.6f,x+u,y+u*.68f,0x46646376)
             }else{
                 b.rect(x,y,x+u,y+u,color)
+                if(side && mat in 1..13){
+                    val xx=if(air(tx-1,ty))x else x+u*.87f
+                    b.gradient(xx,y,xx+.13f*u,y+u,0xafdb9378.toInt(),0x80705b60.toInt())
+                    if(h%2==0)b.fen(FenArt.ROOTS,h%5,x,y,u,u,0x889e7955.toInt())
+                }
                 if(mat>1 && h%3!=0){
                     val yy=y+(h%8+1)*u*.1f
                     b.rect(x,yy,x+u*.73f,yy+.068f*u,if(mat==8)0xc3dac199.toInt() else 0x65998da7)
@@ -74,7 +93,8 @@ internal fun RootsPanel.hands(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Do
         if(p[9]>0){
             val pivot=x+dir*u*.6f
             val reach=if(p[17] in 2..3 && (3..6).none{p[it]==124}) .4f else 0f
-            b.fen(FenArt.HATCHET,0,pivot-u*.44f+dir*reach*u,foot-u*(1.87f-reach),u*.92f,u*1.45f,if(p[9]>1)0xffb6fbde.toInt() else -1,dir<0)
+            b.fen(FenArt.HALO,0,pivot-1.3f*u,foot-2.2f*u,2.6f*u,2.6f*u,0x49ffdd9b)
+            b.fen(FenArt.HATCHET,0,pivot-u*.55f+dir*reach*u,foot-u*(2.13f-reach),u*1.13f,u*1.74f,if(p[9]>1)0xffb6fbde.toInt() else -1,dir<0)
             if(p[17] in 2..3){
                 val tx=sx(p[15])
                 val ty=sy(p[16])
@@ -91,7 +111,7 @@ internal fun RootsPanel.hands(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Do
     if(page==2){
         val tx=sx(p[15])
         val ty=sy(p[16])
-        b.fen(FenArt.FRACTURE,1,tx-u*.5f,ty,u,u,0xfff4af60.toInt())
+        if(p[17] in 2..5)b.fen(FenArt.FRACTURE,1,tx-u*.5f,ty,u,u,0xfff4af60.toInt())
         if(p[17] in 2..4)for(i in 0..9){
             val xx=tx+sin(i*17f)*u*.45f
             val yy=ty+((t*2+i*.23f)%2f)*u
