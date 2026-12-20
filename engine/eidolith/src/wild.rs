@@ -11,7 +11,7 @@ pub struct Wild {
     pub(crate) serial: i32,
     pub(crate) pulse: u8,
     pub animals: [Animal; 3],
-    // A transient, non-interactive visitor borrows the existing WLD1
+    // One transient visitor borrows the existing WLD1
     // presentation slot when no landmark animal is nearby. No save page.
     visitor: Option<Visitor>,
     pub history: Option<History>,
@@ -80,7 +80,45 @@ impl VesperWorld {
         p
     }
 }
-use crate::{genesis::Matter, trails::Ruin};
+use crate::{
+    genesis::{
+        ecology::{Behavior, Intent, Weather, COMMUNITIES},
+        Matter,
+    },
+    trails::Ruin,
+};
+// The three landmark ids retain their native rigs. The same animal slot
+// holds pairs from the herb/community table on Deep Country. No commands,
+// inventory entries or persisted animal ids.
+const RANGE: i32 = 4;
+const WATCH: i32 = 8;
+const LUNGE: i32 = 9;
+const RETREAT: i32 = 10;
+const FEED: i32 = 11;
+const WARD: i32 = 12;
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Travel {
+    Water,
+    Air,
+    Foot,
+}
+fn species(kind: i32) -> crate::genesis::ecology::Species {
+    let i = (kind - RANGE) as usize;
+    COMMUNITIES[i / 2].fauna[i % 2]
+}
+fn travel(kind: i32) -> Travel {
+    // The Spire Dragon guards an aerial perch, not a terrestrial floor.
+    if kind == RANGE + 7 {
+        return Travel::Air;
+    }
+    if matches!((kind - RANGE) / 2, 5 | 6) {
+        return Travel::Water;
+    }
+    match species(kind).behavior {
+        Behavior::Drift | Behavior::Flock | Behavior::Dive => Travel::Air,
+        _ => Travel::Foot,
+    }
+}
 /// One owner per natural site, independent of the collision/view chunk caches.
 /// Coordinates in sixteenths of a tile. Sleep freezes locomotion, not the day.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -120,6 +158,18 @@ impl VesperWorld {
             .min_by_key(|v| v.2)
     }
     fn visitor_cell(&self, kind: i32, x: i32, y: i32) -> bool {
+        if kind >= RANGE {
+            let mode = travel(kind);
+            return self.tile(x, y) == 0
+                && self.continental_cell(x, y).is_some_and(|c| {
+                    if mode == Travel::Water {
+                        c.matter == Matter::Water
+                    } else {
+                        c.matter != Matter::Water
+                            && (mode != Travel::Foot || matches!(self.tile(x, y + 1), 1..=3))
+                    }
+                });
+        }
         self.tile(x, y) == 0
             && self.continental_cell(x, y).is_some_and(|c| {
                 if kind == 3 {
@@ -139,6 +189,12 @@ impl VesperWorld {
                     continue;
                 }
                 let (x, y) = (t[0], t[1]);
+                if self.world_plan().is_some() {
+                    if let Some(v) = self.local_fauna(x, y, t[6], t[5]) {
+                        return Some(v);
+                    }
+                    continue;
+                }
                 let kind = match t[3] {
                     6 | 7 => 3,
                     3..=5 | 9..=13 => 1,
@@ -168,7 +224,59 @@ impl VesperWorld {
                 });
             }
         }
+        // Exposed cave shelves, water and unwooded slopes can host
+        // wildlife too. Probe two narrow bands, never scan a column.
+        if self.world_plan().is_some() {
+            let foot = (self.y + 0.72).round() as i32;
+            for dx in [4, -4, 7, -7] {
+                let x = self.x.floor() as i32 + dx;
+                for dy in [0, -1, 1, -2, 2] {
+                    if let Some(v) = self.local_fauna(x, foot + dy, -1, -dx.signum()) {
+                        return Some(v);
+                    }
+                }
+            }
+        }
         None
+    }
+    fn local_fauna(&self, x: i32, y: i32, variant: i32, side: i32) -> Option<Visitor> {
+        let habitat = self.height_climate(x, y - 1)?;
+        let row = COMMUNITIES.iter().position(|c| c.habitat == habitat)?;
+        // Living neighbourhood, not a per-frame reroll. Nearby openings
+        // in a wide region can lead to different families.
+        let roll = (i64::from(x.div_euclid(5)) * 137
+            + i64::from(y.div_euclid(4)) * 61
+            + self.seed.rem_euclid(1009) * 17)
+            .rem_euclid(11);
+        let kind = RANGE + 2 * row as i32 + i32::from(roll < 4);
+        let row = if travel(kind) == Travel::Air
+            && self.visitor_cell(kind, x, y - 3)
+            && self.visitor_cell(kind, x, y - 2)
+        {
+            y - 3
+        } else {
+            y - 1
+        };
+        if !self.visitor_cell(kind, x, row) {
+            return None;
+        }
+        let col = if self.visitor_cell(kind, x + side, row) {
+            x + side
+        } else {
+            x
+        };
+        Some(Visitor {
+            kind,
+            root: (x, y),
+            variant,
+            actor: Animal {
+                x: center(col),
+                y: center(row),
+                facing: side,
+                awake: true,
+                ..Animal::default()
+            },
+        })
     }
     fn visitor_tick(&mut self) {
         if self.wild.hunt.is_some() || self.site_actor().is_some_and(|v| v.2 <= 14 * 16) {
@@ -188,6 +296,17 @@ impl VesperWorld {
         let (x, y) = v.root;
         let dx = x - self.x.floor() as i32;
         if dx.abs() > 12 || (y - self.y.floor() as i32).abs() > 9 {
+            return;
+        }
+        if v.kind >= RANGE {
+            if v.variant >= 0 && self.clock_ticks % 15 == 0 {
+                let tree = self.trees_frame(dx);
+                if !matches!(tree[2], 2 | 3) || (tree[0], tree[1]) != v.root || tree[6] != v.variant
+                {
+                    return;
+                }
+            }
+            self.range_tick(v);
             return;
         }
         let a = &mut v.actor;
@@ -250,6 +369,183 @@ impl VesperWorld {
         }
         if sy != 0 && legal(a.x, a.y + sy) {
             a.y += sy;
+        }
+        self.wild.visitor = Some(v);
+    }
+    // A placed lamp, or carrying a real cutting, protects the approach.
+    // Never arm a visitor inside the starting reserve, over a fallen
+    // Surveyor, or before the player has chosen to craft the Chime.
+    fn range_ward(&self, px: i32, py: i32) -> bool {
+        self.wild
+            .remedy
+            .is_some_and(|(_, end)| end > self.clock_ticks)
+            || self.lamp_count > 0
+                && (-2i32..=2).any(|dx| {
+                    (-2i32..=2).any(|dy| {
+                        dx.abs() + dy.abs() <= 2 && self.is_placed_lumen(px + dx, py + dy)
+                    })
+                })
+    }
+    fn range_tick(&mut self, mut v: Visitor) {
+        let a = &mut v.actor;
+        let (x, y) = (a.x.div_euclid(16), a.y.div_euclid(16));
+        if !self.visitor_cell(v.kind, x, y) {
+            return;
+        }
+        let (px, py) = (self.x.floor() as i32, self.y.floor() as i32);
+        let (rx, ry) = v.root;
+        let now = self.clock_ticks;
+        let creature = species(v.kind);
+        let mode = travel(v.kind);
+        let d = x.abs_diff(px).max(y.abs_diff(py));
+        let predator = v.kind % 2 != 0;
+        let ward = predator && d <= 6 && self.range_ward(px, py);
+        let engage = predator
+            && !ward
+            && self.roots.active
+            && self.roots.hearth.hp > 1
+            && self.wild.tools != 0
+            && self
+                .world_plan()
+                .is_some_and(|p| px.abs_diff(p.spawn_x) > 24);
+        let away = if x >= px { 1 } else { -1 };
+        if (a.intent == WATCH || a.intent == LUNGE) && !engage {
+            a.intent = 0;
+            a.next = now;
+        }
+        if now >= a.next {
+            let weather = if self.weather_is_rain(x) {
+                Weather::Rain
+            } else {
+                Weather::Clear
+            };
+            let intent = creature.intent(d, rx.abs_diff(x).max(ry.abs_diff(y)), weather, 0);
+            let cycle = (now / 72 + rx as i64).rem_euclid(4) as i32;
+            let side = if cycle < 2 { 1 } else { -1 };
+            a.next = now.saturating_add(18);
+            if a.intent == LUNGE {
+                a.intent = RETREAT;
+                a.next = now.saturating_add(270);
+                a.goal = (center(rx), center(ry - 1));
+            } else if ward || now < a.alarm {
+                a.intent = if ward { WARD } else { 3 };
+                a.goal = (center(x + away * 2), a.y);
+            } else if a.intent == WATCH {
+                // Keep the exact committed endpoint. Sidestepping or
+                // putting a wall between the two actors remains viable.
+                a.intent = LUNGE;
+                a.next = now.saturating_add(30);
+            } else if engage
+                && d <= 4
+                && intent == Intent::Telegraph
+                && (mode != Travel::Foot || py == y)
+                && self.visitor_cell(v.kind, px, py)
+                && (1..d as i32).all(|i| {
+                    self.visitor_cell(
+                        v.kind,
+                        x + (px - x) * i / d as i32,
+                        y + (py - y) * i / d as i32,
+                    )
+                })
+            {
+                a.intent = WATCH;
+                a.facing = -away;
+                a.goal = (center(px), center(py));
+                a.next = now.saturating_add(66);
+            } else {
+                let flee = intent == Intent::Flee && x.abs_diff(rx) < 4;
+                let reach = match creature.behavior {
+                    Behavior::Guard | Behavior::Ambush => 0,
+                    Behavior::Flock | Behavior::School => 4,
+                    Behavior::Graze => 1 + cycle % 2,
+                    _ => 3,
+                };
+                let height = match mode {
+                    Travel::Foot => 1,
+                    Travel::Water => 1 + cycle % 2,
+                    Travel::Air => 2 + cycle % 3,
+                };
+                a.intent = if flee {
+                    3
+                } else if reach == 0 {
+                    2
+                } else {
+                    1
+                };
+                a.goal = (
+                    center(if flee {
+                        x + away * 2
+                    } else {
+                        rx + reach * side
+                    }),
+                    center(ry - height),
+                );
+                // Graze at the real treatment. Walk the whole ledge to
+                // validate support: no "follow me" trail through a wall.
+                if !predator && mode == Travel::Foot {
+                    'search: for sign in [side, -side] {
+                        for step in 0..=4 {
+                            let u = x + sign * step;
+                            if !self.visitor_cell(v.kind, u, y) {
+                                break;
+                            }
+                            if self.sprig_at(u, y + 1).is_some() {
+                                a.goal = (center(u), center(y));
+                                if step == 0 {
+                                    a.intent = FEED;
+                                }
+                                break 'search;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if a.intent == FEED && self.sprig_at(x, y + 1).is_none() {
+            a.intent = 1;
+        }
+        let speed = match a.intent {
+            WATCH => 0,
+            LUNGE => 8,
+            3 | WARD => 4,
+            _ => match creature.behavior {
+                Behavior::Graze => {
+                    if now % 24 < 9 {
+                        3
+                    } else {
+                        0
+                    }
+                }
+                Behavior::Flock => 4,
+                Behavior::Drift => 1,
+                Behavior::Dive | Behavior::Pursue => 3,
+                _ => 2,
+            },
+        };
+        let sx = (a.goal.0 - a.x).clamp(-speed, speed);
+        let sy = (a.goal.1 - a.y).clamp(-speed, speed);
+        if sx != 0 && self.visitor_cell(v.kind, (a.x + sx).div_euclid(16), y) {
+            a.x += sx;
+            a.facing = sx.signum();
+        }
+        if mode != Travel::Foot
+            && sy != 0
+            && self.visitor_cell(v.kind, a.x.div_euclid(16), (a.y + sy).div_euclid(16))
+        {
+            a.y += sy;
+        }
+        // Contact in the same legal cell, once per warning. Wildlife
+        // cannot kill, spill a pack, or consume a boss treatment.
+        if a.intent == LUNGE && engage && a.x.div_euclid(16) == px && a.y.div_euclid(16) == py {
+            let loss = match self.wild.history.as_ref().map(History::difficulty) {
+                Some(crate::cataclysm::Difficulty::Easy) => 2,
+                Some(crate::cataclysm::Difficulty::Hard) => 8,
+                _ => 5,
+            };
+            self.hearth_damage(loss.min(self.roots.hearth.hp - 1));
+            a.intent = RETREAT;
+            a.goal = (center(rx), center(ry - 1));
+            a.next = now.saturating_add(270);
         }
         self.wild.visitor = Some(v);
     }
@@ -489,7 +785,7 @@ mod grove_visitors {
     #[test]
     fn audit_starts_and_air_water_constraints() {
         for profile in [1, 2] {
-            let mut starts = [0; 4];
+            let mut starts = [0; 44];
             for size in Size::ALL {
                 for seed in -32..32 {
                     let mut w = start(seed, size, profile);
@@ -509,8 +805,12 @@ mod grove_visitors {
                     }
                 }
             }
-            println!("V{profile} 448 starts, no visitor / kite / moth / shoal {starts:?}");
-            assert!(starts[2] > 0);
+            println!("V{profile} 448 starts, absent / three rigs / community pairs {starts:?}");
+            if profile == 1 {
+                assert!(starts[2] > 0 && starts[4..].iter().all(|n| *n == 0));
+            } else {
+                assert!(starts[18] > 0 && starts[19] > 0 && starts[2] == 0);
+            }
         }
         let mut w = start(1, Size::Tiny, 1);
         let mut observed = 0;
@@ -538,13 +838,102 @@ mod grove_visitors {
         assert!(observed > 0);
     }
     #[test]
+    fn v2_regional_openings_and_media() {
+        let mut counts = [0u32; 40];
+        for seed in [-65, 17, 902, 40101] {
+            let w = start(seed, Size::Medium, 2);
+            let (width, height) = Size::Medium.dimensions();
+            for x in (-width / 2 + 8..width / 2 - 8).step_by(19) {
+                let surface = w.surface(x);
+                for y in (0..height)
+                    .step_by(9)
+                    .map(|y| y - w.absolute(0))
+                    .chain([surface])
+                {
+                    if w.tile(x, y - 1) != 0 {
+                        continue;
+                    }
+                    if let Some(v) = w.local_fauna(x, y, -1, 1) {
+                        assert!(w.visitor_cell(
+                            v.kind,
+                            v.actor.x.div_euclid(16),
+                            v.actor.y.div_euclid(16)
+                        ));
+                        counts[(v.kind - RANGE) as usize] += 1;
+                    }
+                }
+            }
+        }
+        println!("V2 accepted habitat probes in community order {counts:?}");
+        assert!(counts.iter().all(|n| *n > 0));
+    }
+    #[test]
+    fn warning_locked_target_dodge_lamp_and_nonlethal_recovery() {
+        let mut w = start(40101, Size::Tiny, 2);
+        let x = (65..320)
+            .find(|&x| (-1..=3).all(|d| w.visitor_cell(19, x + d, w.surface(x) - 1)))
+            .unwrap();
+        let y = w.surface(x) - 1;
+        w.x = x as f64 + 0.5;
+        w.y = y as f64 + 0.28;
+        w.roots.active = true;
+        w.wild.tools = 1;
+        let mut v = Visitor {
+            kind: 19,
+            root: (x + 2, y + 1),
+            variant: -1,
+            actor: Animal {
+                x: center(x + 2),
+                y: center(y),
+                awake: true,
+                facing: -1,
+                ..Animal::default()
+            },
+        };
+        let step = |w: &mut VesperWorld, v: &mut Visitor| {
+            w.range_tick(*v);
+            *v = w.wild.visitor.take().unwrap();
+            w.clock_ticks += 3;
+        };
+        for _ in 0..22 {
+            step(&mut w, &mut v);
+            assert_eq!(v.actor.intent, WATCH);
+            assert_eq!(w.roots.hearth.hp, 100);
+        }
+        let mut dodge = w.clone();
+        let mut avoid = v;
+        dodge.x -= 1.;
+        for _ in 0..21 {
+            step(&mut dodge, &mut avoid);
+        }
+        assert_eq!(dodge.roots.hearth.hp, 100);
+        let mut lamp = w.clone();
+        let mut shy = v;
+        assert!(lamp.change_tile(x - 1, y, 4));
+        step(&mut lamp, &mut shy);
+        assert_eq!(shy.actor.intent, WARD);
+        let mut blocked = w.clone();
+        let mut stuck = v;
+        assert!(blocked.change_tile(x + 1, y, 2));
+        for _ in 0..18 {
+            step(&mut blocked, &mut stuck);
+        }
+        assert_eq!(blocked.roots.hearth.hp, 100);
+        w.roots.hearth.hp = 3;
+        for _ in 0..35 {
+            step(&mut w, &mut v);
+        }
+        assert_eq!(w.roots.hearth.hp, 1);
+        assert_eq!(v.actor.intent, RETREAT);
+    }
+    #[test]
     fn a_felled_willow_releases_its_visitor() {
         let mut w = start(40101, Size::Tiny, 2);
         for _ in 0..30 {
             w.step_tick(0., false);
         }
         let original = w.wild.visitor.expect("visitor at first willow");
-        assert_eq!(original.kind, 2);
+        assert!(matches!(original.kind, 18 | 19));
         let tap = |w: &mut VesperWorld, v: i32| {
             let p = w.roots_frame(1);
             assert!(w.roots_use(42, p[1] as u32, v));

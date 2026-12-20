@@ -3,6 +3,67 @@ package com.shamelessabyss.vesperwake
 
 import kotlin.math.*
 
+// WLD1 display ids 4..43 follow the two GENESIS species in each
+// treatment row. Dot is transparent, # coat, + markings, @ ink, * eye.
+// One-time row run encoding keeps a whole silhouette under 44 quads.
+private class FieldAnimal(val name:String, val rig:Int, val tint:Int, bitmap:String) {
+    val rows=bitmap.split('/')
+    val width=rows.maxOf { it.length }
+    val strokes=buildList {
+        for((y,row) in rows.withIndex()) {
+            var l=0
+            while(l<row.length){
+                var r=l+1
+                while(r<row.length && row[r]==row[l])r++
+                if(row[l]!='.')add(l or (r shl 4) or (y shl 8) or (row[l].code shl 12))
+                l=r
+            }
+        }
+    }.toIntArray()
+}
+private val fauna=arrayOf(
+    FieldAnimal("Orbit ray",1,0x8496f6,".......+/......++#/....#####+/..#####*##/++#..####/......#+/.......+"),
+    FieldAnimal("Void wyrm",1,0x784797,".#........+/..#....+#@##/..##...###*##/...##.##..@@/#..#####/####..+#"),
+    FieldAnimal("Cloud manta",1,0x84c2c8,".....+++../....++####/...######@#/##+#####*##/...######@#/....++####/.....+++"),
+    FieldAnimal("Needle kite",1,0x53a6aa,"....+...+/.+..##.##/..+#####/..###*##++++/##.##.../..#.#+"),
+    FieldAnimal("Relay swift",1,0xe0a267,"..+#/+..###../.#####@#+/..##+#*/.#...##/+.....+#"),
+    FieldAnimal("Gale wyvern",1,0x85ac91,"..+....+/..##..##.+/..#####.###/..#######*##/##.##.@@..+/.##..##/....+#"),
+    FieldAnimal("Choir finch",1,0xe8b560,"......+/....####/..####*#+/++##++++/..###++/...#.#"),
+    FieldAnimal("Spire dragon",1,0xb27858,".......+.+/..+...####/..#+.##*##/.#######.+/##+##++/...#.#/..@@.@@"),
+    FieldAnimal("Static moth",1,0xb89cef,"++.....++/##+.+.+##/.###*###/..#+@+#/.##.#.##/.+..#..+"),
+    FieldAnimal("Coil hawk",1,0x9598d6,"...+/.+.##/..####.##/.+#####*#+/..##++#/+##..@@/.+"),
+    FieldAnimal("Lantern skate",2,0x53bdaa,".....++../...##++##/++######*+/...##++##/.....++"),
+    FieldAnimal("Reef eel",2,0x52a298,".+......###/.##....###*#+/..##.##+..@@/...####/....++"),
+    FieldAnimal("Echo whale",2,0x687ac4,"#.#......++/.##..#######/..########*##/...##+#######/.....##+++++/......#"),
+    FieldAnimal("Trench leviathan",2,0x7d6a9b,"...+..+...+/##.#+.#+.###/.#########*##/##.@@#@##...+/.....#..####/.........++"),
+    FieldAnimal("Candle frog",0,0x82c558,".....+./....+##/..##.#*#/.#####++/###.#++/.@@..@@"),
+    FieldAnimal("Bog heron",0,0x75a8ad,"......++/....###*#++/......+#/.....++/..#####/#####+/.###++/..@.@/..@..@/..@@.@@"),
+    FieldAnimal("Mirror moth",1,0xb569a1,".+......+/.##.++.##/+#++##++#+/.##.##.##/..++##++/.#..@@..#"),
+    FieldAnimal("Shard jackal",0,0xc46774,"+......+.+/.#..+..###/.+#######*##/..##@##.++/..#..##/..@@..@@"),
+    FieldAnimal("Dune hare",0,0xf1b16f,"...#+.#+/....##+/....####/..###.*#+/+####++/.##..#/.+++..++"),
+    FieldAnimal("Veil asp",0,0xda8e51,".......++/......##*#+/......###/..####.+#/##...###+/.++##@@"),
+    FieldAnimal("Snow goat",0,0xcee0ec,".....@..@/.....@.@/....+####/.######*#+/######..+/.####/.@..@/.@@.@@"),
+    FieldAnimal("Rime lynx",0,0x7ea9c4,".......@.@/..+...####/.######*#+/####@##++/.#@.#@./.@..@/@@..@@"),
+    FieldAnimal("Banner deer",0,0xb87656,"......+..+/......+#++/........#/......###*+/.++....##/.#######/####+#./.#...#/..@..@/..@..@@"),
+    FieldAnimal("Grass wolf",0,0x73815d,".......#.#/......####/..######*#+/.##+##..++/##.#...#/#.@@..@@"),
+    FieldAnimal("Tuft owl",1,0xac8260,"..#...#/..#####/###*@*###/+###++##+/..#+++#/..#####/..@...@"),
+    FieldAnimal("Briar bear",0,0x975d50,"..###.##.#/.#########/#####+##*##/######..++/.#####+/.#..##/.@@.@@"),
+    FieldAnimal("Bark vole",0,0xc18b66,"......#/....###/...####*+/..##+++/##.@@.@@"),
+    FieldAnimal("Snare grub",0,0xc98d66,"..##..##/##++##++##/#@##@###*#+/.@..@..@"),
+    FieldAnimal("Veil snail",0,0xbe7dda,"...+++...*/..#####.#/..#+###.#/..####++#/++######+/+++++++"),
+    FieldAnimal("Bloom crawler",0,0xc173a5,"..+..+..+/..#+.#+.##/.########*#/.+#++#++#/.@..@..@"),
+    FieldAnimal("Prism bat",1,0x809aef,".++....++/####..####/#+.####.+#/#..#**#..#/.+.@##@.+/....##"),
+    FieldAnimal("Geode crab",0,0x8096c2,"##.....##/+#.+++.+#/.###*###/.#++@@+#/..#####/.@.@.@.@"),
+    FieldAnimal("Hollow bat",1,0x9585a4,"...#..#/.########/##.#**#.##/#..####..#/.#..##..#"),
+    FieldAnimal("Gloom spider",0,0x846394,"....###/.@.#####.@/..###**##/.@.@##@.@/@..@..@..@"),
+    FieldAnimal("Script beetle",0,0xe2ad50,".....#..#/..++++##/.#++@@#*#/..++##+#/.@..@.@"),
+    FieldAnimal("Vault sentinel",0,0xb68b52,"...++/..####/..@++@/####*###/#.++++.#/@.####.@/..@..@/.@@..@@"),
+    FieldAnimal("Cinder mite",0,0xd37447,"...+..+/..##.##/.##+##*#/.#++++#/@.@..@.@"),
+    FieldAnimal("Slag worm",0,0xe17044,".......##/..##..##*#+/.##+###+/##@#@#@+/..+++++"),
+    FieldAnimal("Ash salamander",0,0xbb644a,".......++/#....###*#/..####+++/##.#+#.#/..@@..@@"),
+    FieldAnimal("Kiln demon",0,0xcb5a47,".+....+/.##..##/..####/..#**#/###++###/#.#++#.#/+.####.+/..@..@/.@@..@@")
+)
+
 /** Immutable per published frame. The Rust v1 contract owns all decisions. */
 internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntArray?=null,val scenery:RootsPanel?=null) {
     // Keep scenery and river telemetry on screen during combat. Only the
@@ -137,7 +198,18 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         10->"Spores   /   ground or leave the cloud"
         else->"Dodge the marked floor or answer the beat"
     }
-    private fun wildInfo(p:IntArray)=when{
+    private fun fieldCue(p:IntArray):String? {
+        if(p[14]!=0 || p[1] !in 4..43)return null
+        val name=fauna[p[1]-4].name
+        return when(p[5]){
+            8->"$name   /   Move now or set a lamp"
+            9->"$name   /   Dodge"
+            11->"$name   /   Sprig underfoot"
+            12->"$name   /   Kept back"
+            else->null
+        }
+    }
+    private fun wildInfo(p:IntArray)=fieldCue(p) ?: when{
         p[11]==2 && p[13]==2 -> "Chain strikes or set Lumen"
         duel->boss()+" "+p[12]+"   /   Life "+p[16]
         p[25]>60 && p[23]==6->"Sundering   /   Ascension"
@@ -149,11 +221,13 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         p[26]==84->"Echo slate / widen sides"
         p[26]==93->"12 stone / 1 Lumen"
         p[25]>0->if(p[20]>0)"Hollow / "+p[20]+" away" else "Solid / muted"
+        p[1] in 4..43 -> fauna[p[1]-4].name+"   /   "+region
         p[21]>18->"Depth "+p[21]+"  /  Seals "+p[23]
         a[2]==0->"Dig for 3 stone"
         else->hint()
     }
     fun status():String? {
+        wild?.let { if(it[5] in 8..9)fieldCue(it)?.let { warning->return warning } }
         if(roots?.open==true)return roots.status
         val p=wild ?: return null
         return when {
@@ -566,6 +640,51 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
     }
     fun animal(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Double,u:Float,animate:Boolean) {
         val p=wild ?: return
+        if(p[1] in 4..43){
+            val x=mx+((p[2]/16.0-cx)*u).toFloat()
+            val y=my+((p[3]/16.0-cy)*u).toFloat()
+            if(u<=0f || x !in -2*u..(mx*2+2*u) || y !in -2*u..(my*2+2*u) ||
+                p[14]!=0 || abs(p[4])!=1 || p[7] !in 0..239)return
+            val art=fauna[p[1]-4]
+            val alert=p[5] in 8..9
+            val sign=p[4]
+            val mark=if(alert || p[5]==11 || p[5]==12)2 else 0
+            // Atomic admission. The scene batch has no HUD reserve. The
+            // foreground HUD and Surveyor have separate budgets.
+            if(b.maxQuads-b.count<art.strokes.size+mark){b.cull();return}
+            val critical=LumenQuadBatch.FLAG_CRITICAL
+            val beat=if(animate && p[6]==0)sin(p[7]*.26f)else 0f
+            val w=u*(if(p[5]==9).155f else .129f)
+            val h=u*(if(p[5]==8).081f else .111f)
+            val top=y+(if(art.rig==0)u*.5f-art.rows.size*h else -art.rows.size*h*.5f)
+            for(run in art.strokes){
+                val row=(run ushr 8) and 15
+                val l=run and 15
+                val r=(run ushr 4) and 15
+                val col=if(sign==1)l else art.width-r
+                val tail=if(art.rig==2 && l<3)beat else 0f
+                val leg=if(art.rig==0 && row>=art.rows.size-2)beat*.57f else 0f
+                val wing=if(art.rig==1 && row<art.rows.size/2)min(0f,beat)*.67f else 0f
+                val left=x+(col-art.width*.5f+leg)*w
+                val y0=top+(row+tail+wing)*h
+                val color=when((run ushr 12).toChar()){
+                    '+'->if(alert)0xffff9855.toInt() else 0xffffeec0.toInt()
+                    '@'->0xff251d39.toInt()
+                    '*'->if(alert)0xffff4d30.toInt() else 0xff191322.toInt()
+                    else->0xff000000.toInt() or art.tint
+                }
+                b.rect(left,y0,left+(r-l)*w,y0+h,color,critical)
+            }
+            if(alert){
+                b.rect(x-w*.62f,top-.66f*u,x+w*.62f,top-.29f*u,0xffff9052.toInt(),critical)
+                b.rect(x-w*.62f,top-.24f*u,x+w*.62f,top-.09f*u,0xfffff0b6.toInt(),critical)
+            } else if(mark!=0){
+                val ink=if(p[5]==11)0xffb6ffa9.toInt() else 0xff81ffef.toInt()
+                b.rect(x-w,top-u*.38f,x+w,top-u*.26f,ink,critical)
+                b.rect(x-w*.5f,top-u*.26f,x+w*.5f,top-u*.12f,ink,critical)
+            }
+            return
+        }
         if(p[1] !in 1..3)return
         val start=b.count
         b.rect(mx+((p[2]/16.0-cx)*u).toFloat(),my+((p[3]/16.0-cy)*u).toFloat(),u,if(animate)p[7].toFloat() else 0f,0,8)
