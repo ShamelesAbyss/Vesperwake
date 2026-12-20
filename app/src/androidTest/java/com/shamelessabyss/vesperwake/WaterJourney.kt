@@ -610,6 +610,14 @@ internal class WaterJourney(
                 hit("Sell 100C")
                 photo("bronze")
                 prompt("Lamp 40C")
+                if(args.getString("kit")=="on"){
+                    selectTab("Kit")
+                    hit("Next")
+                    hit("Next")
+                    hit("Make 6")
+                    prompt("Stow")
+                    photo("ammo")
+                }
             }
             "shaft","brace"->{
                 selectTab("Grove")
@@ -698,6 +706,47 @@ internal class WaterJourney(
                 until(6000,"spend purchased lamp"){frame().lumen==balance-1}
                 photo("light")
             }
+            "bore"->{
+                selectTab("Kit")
+                prompt("Stow")
+                photo("retained")
+                selectTab("Trail")
+                hit("Chime lift")
+                walk(-12,true)
+                until(7000,"mill bank"){frame().grounded}
+                selectTab("River")
+                hit("Lift grate")
+                walk(-10)
+                photo("fault")
+                hit("Brace 1W")
+                walk(0,true)
+                until(7000,"home bank"){frame().grounded}
+                selectTab("Dig")
+                repeat(2){
+                    val y=frame().y
+                    hit("Dig down")
+                    until(7000,"pilot"){frame().grounded && frame().y>y+.6}
+                }
+                selectTab("River")
+                photo("pilot")
+                hit("Bore home")
+                hit("Recall lamp")
+                prompt("Lift marl",18000)
+                photo("branch")
+            }
+            "bed"->{
+                selectTab("River")
+                prompt("Lift marl",18000)
+                photo("receiver")
+                hit("Lift marl")
+                photo("harvest")
+                hit("Lift grate")
+                waitTicks(36)
+                photo("removed")
+                hit("Bore home")
+                waitTicks(36)
+                photo("diverted")
+            }
             "relight"->{
                 selectTab("Dig")
                 photo("reopened")
@@ -723,6 +772,8 @@ internal class WaterJourney(
             "brace" to { homestead("brace") },
             "recover" to { homestead("recover") },
             "returnhome" to { homestead("returnhome") },
+            "bore" to { homestead("bore") },
+            "bed" to { homestead("bed") },
             "relight" to { homestead("relight") },
             "depth" to { depthRun(false) },
             "tongue" to { depthRun(true) },
@@ -797,7 +848,7 @@ internal class WaterJourney(
         }
         try {
             until(10000,"first rendered player") { pose.get()!=null }
-            val continental=from in listOf("quarry","regent","wheel","grove","shaft","brace","recover","returnhome","relight","depth","tongue","trail","return")
+            val continental=from in listOf("quarry","regent","wheel","grove","shaft","brace","recover","returnhome","relight","bore","bed","depth","tongue","trail","return")
             val actual=frame()
             val expected=args.getString("seed")?.toLong()
             if(continental){
