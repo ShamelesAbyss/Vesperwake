@@ -7,10 +7,12 @@ import android.view.Surface
 /**
  * Host lifecycle owner for the unified EIDOLITH native runtime:
  * LUMEN Direct Vulkan + STRATA/KINETIC/AEGIS/VELOCITY/SENTINEL + RESONANCE AAudio.
- * Construct, step, render, pause/resume, and close on the Android main/simulation thread only.
+ * Activity and surface work runs on the main looper. Simulation and save
+ * callbacks run on WorldLane. No other thread may borrow the native handle.
  */
 internal class EidolithNativeRuntime : AutoCloseable {
-    private var handle: Long = 0L
+    @Volatile private var handle: Long = 0L
+    private var closing = false // main looper only
     val isActive: Boolean get() = handle != 0L
     val isAudioActive: Boolean
         get() {
@@ -54,6 +56,7 @@ internal class EidolithNativeRuntime : AutoCloseable {
         displayHz: Int = 120,
         sampleRateHz: Int = 48_000,
     ): Boolean {
+        if (closing) return false
         if (handle != 0L || !nativeLoaded) return handle != 0L
         handle = runCatching { nativeCreate(seed, worldPreset, displayHz, sampleRateHz) }.getOrDefault(0L)
         return handle != 0L
@@ -369,10 +372,21 @@ internal class EidolithNativeRuntime : AutoCloseable {
     }
 
     override fun close() {
+        val main = android.os.Looper.getMainLooper()
+        check(android.os.Looper.myLooper() == main)
+        if (closing) return
+        closing = true
         isVulkanActive = false
-        val h = handle
-        handle = 0L
-        if (h != 0L) nativeDestroy(h)
+        // Field.close has cancelled the periodic task. Drain its running tick
+        // and onPause save before revoking access on the only world worker.
+        // Main may still be using a borrowed handle, so destroy on the next
+        // main turn. Both lanes see zero before the host can be freed.
+        val owner = android.os.Handler(main)
+        WorldLane.worker.execute {
+            val retired = handle
+            handle = 0L
+            if (retired != 0L) owner.post { nativeDestroy(retired) }
+        }
     }
 
     companion object {

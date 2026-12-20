@@ -1983,8 +1983,9 @@ class MainActivity : Activity(), MenuSaveOwner {
         dialog?.setOnDismissListener(null)
         dialog?.dismiss()
         dialog=null
+        field.close()
         eidolithRuntime.close()
-        field.close(); glass.close()
+        glass.close()
         super.onDestroy()
     }
 }
