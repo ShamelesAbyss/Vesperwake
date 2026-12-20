@@ -222,8 +222,18 @@ class MainActivity : Activity() {
             Panel.MARKS -> Unit // Routed above to the owned trailmark panel.
             Panel.INFO -> {
                 val backendJson=eidolithRuntime.getBackendInfoJson()
-                val activeBackend=runCatching { org.json.JSONObject(backendJson).optString("active_backend","CANVAS_FALLBACK") }.getOrDefault("CANVAS_FALLBACK")
-                val report="EIDOLITH backend: $activeBackend\n"+field.diagnostics()+"\n"+glass.diagnostics()
+                val summary=runCatching {
+                    val root=org.json.JSONObject(backendJson)
+                    val lumen=root.optJSONObject("lumen") ?: root
+                    val active=lumen.optString("active_backend","CANVAS_FALLBACK")
+                    val proven=lumen.optBoolean("proven_direct_vulkan",false)
+                    val genFrames=lumen.optLong("frames_presented_this_gen",0L)
+                    val totalFrames=lumen.optLong("frames_presented",0L)
+                    val uncertain=lumen.optBoolean("retirement_uncertain",false)
+                    val reason=lumen.optString("fallback_reason","unknown")
+                    "EIDOLITH backend: $active (proven=$proven, genFrames=$genFrames, totalFrames=$totalFrames, uncertain=$uncertain, reason=$reason)"
+                }.getOrDefault("EIDOLITH backend: CANVAS_FALLBACK (parse_error)")
+                val report="$summary\n"+field.diagnostics()+"\n"+glass.diagnostics()
                 builder.setTitle("Field diagnostics").setMessage(report)
                 .setPositiveButton("Close",null).setNegativeButton("Controls") { _,_-> showPanel(Panel.CONTROLS) }.apply {
                     val actions=LinearLayout(this@MainActivity).apply {
@@ -1465,7 +1475,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private var lastStepHint:String?=null
     private var lastStepScope:SwitchbackPreviewLease.Scope?=null
     private val echo=LumenEcho()
-    val wispsAvailable=context.packageName=="com.shamelessabyss.vesperwake" &&
+    val wispsAvailable=(context.packageName=="com.shamelessabyss.vesperwake" ||
+        context.packageName=="com.shamelessabyss.vesperwake.qa.omega") &&
         !BuildConfig.VULKAN_PROBE && !BuildConfig.WSI_PREVIEW
     private val wisps=LumenWisps()
     private val wispPainter=LumenWispPainter()
