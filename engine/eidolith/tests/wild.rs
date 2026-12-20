@@ -279,21 +279,30 @@ fn sundering_from_empty() {
 fn walking_for_a_treatment_is_a_finite_choice() {
     let mut w = world(8);
     let mut found = 0;
-    for x in -30..=44 {
+    let mut sides = [false; 2];
+    for x in -40..=88 {
         crossing(&mut w, x);
         let p = w.wild_frame();
         if (100..120).contains(&p[26]) {
             let n = w.edit_count();
+            let dx = p[17] - x;
+            assert_eq!(dx.abs(), 2);
+            sides[usize::from(dx > 0)] = true;
+            assert_ne!(w.tile(p[17], p[18]), 0);
             play(&mut w, p[26]);
+            assert_eq!(w.tile(p[17], p[18]), 0);
             assert_eq!(w.edit_count(), n + 1);
             assert_eq!(w.wild_frame()[16], p[26]);
             let b = w.encode_save();
             w = VesperWorld::decode_save(&b, 91).unwrap();
-            assert_ne!(w.wild_frame()[26], p[26]);
+            assert_eq!(w.tile(p[17], p[18]), 0);
+            let next = w.wild_frame();
+            assert!(next[26] != p[26] || next[17] != p[17] || next[18] != p[18]);
             found += 1;
         }
     }
     assert!(found > 1);
+    assert_eq!(sides, [true, true]);
 }
 #[test]
 fn blocked_light_and_equal_rates() {
