@@ -109,7 +109,7 @@ def run(args):
         adb("shell","input","tap",(l+r)//2,(t+b)//2)
     def back():
         adb("shell","input","keyevent","KEYCODE_BACK")
-    def wait_for_vulkan_gameplay():
+    def wait_for_playable_surface():
         if not args.require_vulkan:
             return
         last = "world has not settled"
@@ -128,12 +128,19 @@ def run(args):
             time.sleep(.25)
         else:
             raise RuntimeError(f"No playable Vulkan world after launch: {last}")
+    def wait_for_vulkan_gameplay():
+        if not args.require_vulkan:
+            return
+        wait_for_playable_surface()
         tap("Pause"); wait("Expedition paused")
         tap("Field diagnostics")
         report = wait("Build:", prefix=True).get("text", "")
         need(VULKAN_PROOF.search(report), "No current-generation Direct Vulkan proof: " + report[:1500])
         stage("current-generation-direct-vulkan")
-        tap("Close"); wait("Survey")
+        # Compact diagnostics can put the Close action below the visible report.
+        # Back dismisses the real modal; the next readiness check must see live controls.
+        back()
+        wait_for_playable_surface()
     game_launcher = None
     def launch():
         if game_launcher is not None:
@@ -150,10 +157,12 @@ def run(args):
         wait_for_vulkan_gameplay()
         stage("native-gameplay-controls-visible")
     def world_menu():
+        wait_for_playable_surface()
         tap("Survey"); wait("A Light to Come Back To")
         tap("Manage"); wait("Session trailmarks")
         tap("Worlds"); wait("Expeditions"); wait("Original world",prefix=True,enabled=None)
     def position(k):
+        wait_for_playable_surface()
         tap("Survey"); tap("Mark footing"); wait("Survey")
         # Mark footing queues a world-tick operation. A paused list is a
         # snapshot; reopen it after free ticks, without creating another mark.
