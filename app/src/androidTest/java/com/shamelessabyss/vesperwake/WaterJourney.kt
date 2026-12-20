@@ -348,6 +348,43 @@ internal class WaterJourney(
         }
     }
 
+    private fun duel(call:String){
+        fun settle(ticks:Int=19) {
+            val now=frame().tick
+            until(3500,"presentation after action"){frame().tick>=now+ticks}
+        }
+        if(call=="Call Unstruck")settle()
+        shot("shrine")
+        if(args.getString("loss")=="1"){
+            tap(prompt(call))
+            settle(23)
+            shot("warning")
+            prompt("Recover",28000)
+            settle()
+            shot("loss")
+            tap(prompt("Recover"))
+        }
+        tap(prompt(call))
+        var strikes=0
+        while(strikes<7){
+            until(10000,"tell or relic"){labels().any{it.label.startsWith("Take relic")||it.label.contains("/   Deflect")||it.label.contains("/   Ground")}}
+            if(labels().any{it.label.startsWith("Take relic")})break
+            val guard=if(labels().any{it.label.contains("/   Deflect")})"Deflect" else "Ground"
+            if(strikes<3){settle(23);shot("tell-$strikes")}
+            tap(prompt(guard))
+            val strike=prompt("Strike",6500)
+            if(strikes==0){settle(12);shot("open")}
+            tap(strike)
+            strikes++
+        }
+        settle()
+        shot("quiet")
+        tap(prompt("Take relic"))
+        prompt("Tongue lift")
+        settle(25)
+        shot("reward")
+    }
+
     private fun depthRun(reopened:Boolean){
         val column=checkNotNull(args.getString("column")).toInt()
         if(reopened){
@@ -356,6 +393,21 @@ internal class WaterJourney(
             tap(prompt("Tongue lift"))
             until(6500,"relic lift"){frame().y<y-25}
             shot("ascent")
+            if(args.getString("sky")=="1"){
+                repeat(12){
+                    until(6500,"cloud layer or lift"){
+                        labels().any{it.enabled && (it.label=="Tongue lift"||it.label.startsWith("Call Tempest"))}
+                    }
+                    if(labels().any{it.label.startsWith("Call Tempest")}){
+                        duel("Call Tempest")
+                        return
+                    }
+                    tap(prompt("Tongue lift"))
+                    val t=frame().tick
+                    until(1500,"next lift"){frame().tick>t+12}
+                }
+                error("No storm in this ascent")
+            }
             repeat(5){
                 if(frame().y<12)return@repeat
                 val start=frame().y
@@ -396,40 +448,7 @@ internal class WaterJourney(
             if(cuts==10||cuts==18)shot("shaft-$cuts")
         }
         prompt("Call Unstruck")
-        fun settle(ticks:Int=19) {
-            val now=frame().tick
-            until(3500,"presentation after action"){frame().tick>=now+ticks}
-        }
-        settle()
-        shot("shrine")
-        if(args.getString("loss")=="1"){
-            tap(prompt("Call Unstruck"))
-            settle(23)
-            shot("warning")
-            prompt("Recover",28000)
-            settle()
-            shot("loss")
-            tap(prompt("Recover"))
-        }
-        tap(prompt("Call Unstruck"))
-        var strikes=0
-        while(strikes<7){
-            until(10000,"tell or relic"){labels().any{it.label.startsWith("Take relic")||it.label.contains("/   Deflect")||it.label.contains("/   Ground")}}
-            if(labels().any{it.label.startsWith("Take relic")})break
-            val guard=if(labels().any{it.label.contains("/   Deflect")})"Deflect" else "Ground"
-            if(strikes<3){settle(23);shot("tell-$strikes")}
-            tap(prompt(guard))
-            val strike=prompt("Strike",6500)
-            if(strikes==0){settle(12);shot("open")}
-            tap(strike)
-            strikes++
-        }
-        settle()
-        shot("quiet")
-        tap(prompt("Take relic"))
-        prompt("Tongue lift")
-        settle(25)
-        shot("reward")
+        duel("Call Unstruck")
         val y=frame().y
         tap(prompt("Tongue lift"))
         until(6000,"rise 25 tiles"){frame().y<y-25}

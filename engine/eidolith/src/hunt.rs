@@ -126,6 +126,10 @@ impl VesperWorld {
         if let Some(h) = &self.wild.history {
             p[23] = h.count() as i32;
             p[24] = h.blight() as i32;
+            // Inactive branch of WLD1. Distinct from health in a live duel.
+            p[12] = Boss::ALL
+                .iter()
+                .fold(0, |mask, &b| mask | ((h.has(b) as i32) << b as i32));
         }
         if let Some(a) = &self.wild.hunt {
             p[11] = a.boss as i32 + 1;
@@ -211,8 +215,11 @@ impl VesperWorld {
         {
             p[8] = 96;
         }
+        // A touch spans several air cells. Keep the address valid inside one
+        // climate band, but recheck the current station before every summon.
+        let band = if matches!(p[11], 4 | 9) { -p[11] } else { y };
         p[10] = (x.wrapping_mul(173)
-            ^ y.wrapping_mul(73856093)
+            ^ band.wrapping_mul(73856093)
             ^ self.terrain_epoch as i32
             ^ self.wild.serial.wrapping_mul(99991))
             & 0x7fffffff;
@@ -249,7 +256,11 @@ impl VesperWorld {
                     return false;
                 }
                 let power = if self.wild.tools & 2 != 0 {
-                    5
+                    if self.keeps(Boss::KilnHeart) {
+                        7
+                    } else {
+                        5
+                    }
                 } else if self.wild.history.is_some() {
                     4
                 } else if self.owns_mossbound_pick {
@@ -279,7 +290,9 @@ impl VesperWorld {
                 self.wild.pulse = 54;
             }
             83 | 92 => {
-                self.lift_ticks = if v == 92 {
+                self.lift_ticks = if self.keeps(Boss::StarWarden) {
+                    190
+                } else if v == 92 {
                     140
                 } else if self
                     .wild
@@ -290,6 +303,9 @@ impl VesperWorld {
                 } else {
                     30
                 };
+                if self.keeps(Boss::StormKite) && y < self.surface(x) - 2 {
+                    self.lift_ticks += 20;
+                }
                 self.vy = -0.30;
                 self.wild.pulse = 45;
             }
@@ -327,23 +343,26 @@ impl VesperWorld {
                     floor: y,
                     radius: 1,
                     state: 0,
-                    life: if self
-                        .wild
-                        .remedy
-                        .is_some_and(|(_, until)| until > self.clock_ticks)
-                    {
-                        4
-                    } else {
-                        3
-                    },
+                    life: i32::from(self.keeps(Boss::FenCrown))
+                        + if self
+                            .wild
+                            .remedy
+                            .is_some_and(|(_, until)| until > self.clock_ticks)
+                        {
+                            4
+                        } else {
+                            3
+                        },
                     effect: 0,
                     timer: 0,
                     answer: 0,
                     hit: false,
                     cycle: 0,
-                    divisor: 5,
+                    divisor: if self.keeps(Boss::HollowChoir) { 6 } else { 5 },
                 });
-                self.wild.remedy = None;
+                if !self.keeps(Boss::HoneySaint) {
+                    self.wild.remedy = None;
+                }
                 self.lift_ticks = 0;
             }
             86 | 87 => {
@@ -422,6 +441,9 @@ impl VesperWorld {
         self.wild.serial = (self.wild.serial + 1) % 100000;
         true
     }
+    fn keeps(&self, boss: Boss) -> bool {
+        self.wild.history.as_ref().is_some_and(|h| h.has(boss))
+    }
     pub(crate) fn battle_tick(&mut self) {
         self.wild.pulse = self.wild.pulse.saturating_sub(1);
         let (x, y) = self.foot();
@@ -430,7 +452,10 @@ impl VesperWorld {
         };
         let lamp =
             view.fight.phase() == 3 && (-2..=2).any(|dx| self.is_placed_lumen(x + dx, y - 1));
-        let cover = matches!(view.effect, 6 | 8 | 12) && (3..=5).any(|d| self.tile(x, y - d) != 0);
+        let silk = view.effect == Effect::Undertow as i32 + 1 && self.keeps(Boss::PearlWidow);
+        let lens = view.effect == Effect::Silence as i32 + 1 && self.keeps(Boss::TideFather);
+        let glass = view.effect == Effect::Ember as i32 + 1 && self.keeps(Boss::CinderOracle);
+        let cover = matches!(view.effect, 6 | 8 | 11) && (3..=5).any(|d| self.tile(x, y - d) != 0);
         let Some(a) = &mut self.wild.hunt else { return };
         if (x - a.x).abs() > 10 || (y - a.y).abs() > 9 {
             self.wild.hunt = None;
@@ -459,7 +484,13 @@ impl VesperWorld {
             }
             Step::Impact(_) => {
                 let avoided = (x - a.center).abs() > a.radius || y < a.floor - 1;
-                let safe = avoided || a.answer == 1 || cover || (a.effect == 3 && lamp);
+                let safe = avoided
+                    || silk
+                    || lens
+                    || glass
+                    || a.answer == 1
+                    || cover
+                    || (a.effect == 3 && lamp);
                 if !safe && matches!(a.effect, 5 | 7) {
                     let step = if a.effect == 5 { -0.18 } else { 0.18 };
                     let px = self.x + step;

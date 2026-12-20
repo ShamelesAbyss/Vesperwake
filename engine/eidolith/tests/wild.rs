@@ -166,7 +166,13 @@ fn commit_victory(w: &mut VesperWorld, id: i32) {
         w.inventory
     );
     assert!(w.wild_frame()[23] >= n);
+    assert_ne!(w.wild_frame()[12] & (1 << (id - 1)), 0, "relic missing");
     *w = VesperWorld::decode_save(&w.encode_save(), 91).unwrap();
+    assert_ne!(
+        w.wild_frame()[12] & (1 << (id - 1)),
+        0,
+        "relic lost on reload"
+    );
 }
 fn ascent(w: &mut VesperWorld, stop: i32) {
     for _ in 0..2500 {

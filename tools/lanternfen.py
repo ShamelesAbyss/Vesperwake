@@ -492,11 +492,69 @@ for d,i in inset("WILLOW",290,484,30,25,2,18):
     d.line((13,24,11,14,14+i,5),ink(0x6a494c),2)
 for d,i in inset("MASK",356,376,21,18,6,8):
     color=[0xfda656,0x7ae6de,0xab9bfc,0xffca56,0x8cc5ef,0xff7466][i]
-    for j in range(3):
-        d.polygon([(1,1+j*4),(10,5+j*3),(19,1+j*4),(10,16)],shade,outline=ink(color))
-    d.ellipse((6,5,14,13),ink(0x64396b),outline=flare)
-    d.rectangle((9,6,11,12),shade)
-    d.point((10,7),flare)
+    rim=ink(color)
+    # Six distinct silhouettes: slag stack, leviathan, shroud, dripping crown,
+    # armillary and ash censer. Appendages get their own world-space pivots.
+    if i==0:
+        for x,h in ((3,4),(7,0),(13,3),(16,1)):
+            d.rectangle((x,h,x+2,9),shade,outline=bronze)
+            d.line((x,h,x+2,h),flare)
+        d.polygon([(0,6),(20,6),(17,16),(3,16)],shade,outline=rim)
+        d.ellipse((5,6,15,16),ink(0xac412b),outline=bronze,width=2)
+        d.polygon([(7,13),(10,8),(11,12),(13,10),(13,14),(9,14)],flare)
+        for x in (2,16):d.rectangle((x,15,x+2,17),bronze)
+    elif i==1:
+        d.polygon([(0,0),(7,6),(14,5),(20,1),(17,10),(20,13),(13,16),(6,16),(0,10),(4,9)],shade,outline=rim)
+        for x in (4,7,11,14):d.line((x,10,x+1,14-x%2),patina)
+        d.arc((2,3,18,13),180,348,flare)
+        d.rectangle((8,6,11,7),ink(0xfb6685))
+        for x in range(6,15,3):d.line((x,15,x-1,17),rim)
+    elif i==2:
+        d.polygon([(0,17),(5,4),(10,0),(16,3),(20,17),(14,14),(10,17),(6,15)],shade,outline=rim)
+        d.ellipse((6,4,14,14),ink(0xd5c6f7),outline=violet)
+        for x in (8,12):d.line((x,7,x,9),shade)
+        d.ellipse((9,10,11,13),shade)
+    elif i==3:
+        d.ellipse((3,0,17,14),shade,outline=rim,width=2)
+        for x in (2,6,10,14,18):
+            h=3 if x in (6,14) else 1
+            d.polygon([(x,h-1),(x-1,h+2),(x,h+3),(x+1,h+2)],flare)
+            d.line((x,h+3,x,10+x%5),bronze,2)
+        d.polygon([(4,7),(16,7),(14,14),(10,17),(6,14)],rim)
+        d.line((6,10,14,10),shade)
+        for x in (4,8,14,16):d.line((x,12,x,14+x%4),flare)
+    elif i==4:
+        d.ellipse((2,2,18,15),shade,outline=rim)
+        d.ellipse((0,6,20,11),outline=bronze)
+        d.ellipse((6,0,14,17),outline=patina)
+        d.polygon([(10,1),(12,7),(18,9),(12,10),(10,16),(8,11),(2,9),(8,7)],flare)
+        d.ellipse((9,7,11,10),shade)
+    else:
+        for x in range(0,21,4):
+            d.line((10,10,x,1+abs(x-10)//2),bronze)
+            d.point((x,abs(x-10)//2),rim)
+        d.polygon([(0,9),(10,4),(20,9),(14,13),(12,17),(8,17),(6,13)],shade,outline=rim)
+        d.ellipse((6,6,14,12),ink(0xff6341),outline=flare)
+        d.rectangle((10,7,11,11),shade)
+        d.line((6,15,14,15),flare)
+for d,i in inset("HALO",474,398,32,32):
+    # Alpha-only falloff lets the same small tile carry cold, salt and ember light.
+    for y in range(32):
+        for x in range(32):
+            f=max(0.,1-((x-15.5)**2+(y-15.5)**2)/225)
+            if f:d.point((x,y),ink(0xffffff,round(255*f*f)))
+for d,i in inset("RELIC",462,434,12,16,3):
+    d.line((2,0,7,4,6,10),shade,3)
+    d.line((3,0,7,4,6,10),bronze)
+    if i==0:
+        d.ellipse((2,6,10,15),shade,outline=flare)
+        d.line((7,6,5,12),patina)
+    elif i==1:
+        d.polygon([(6,4),(11,10),(6,15),(2,9)],shade,outline=patina)
+        d.rectangle((5,7,7,12),flare)
+    else:
+        d.polygon([(2,5),(11,5),(7,15)],shade,outline=bronze)
+        for j in range(3):d.line((3+j,6+j*3,10-j,7+j*3),flare)
 raw=page.tobytes()
 Path("app/src/main/assets/prisma/lanternfen.rgba.gz").write_bytes(gzip.compress(raw,mtime=0))
 meta="""// SPDX-License-Identifier: Apache-2.0
