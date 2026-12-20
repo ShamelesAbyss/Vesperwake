@@ -1,0 +1,162 @@
+//! RRT1, one authoritative extension of a Continental character and its world.
+//! Query pages are snapshots only. A page's input revision binds the action to
+//! the session, location and offered choices. Time-dependent legality is rechecked.
+use crate::{drift::Drift, grove::Grove, hearth::Hearth, vesper_world::VesperWorld};
+pub const RRT1: i32 = 0x52525431;
+#[derive(Clone, Debug, Default)]
+pub struct Roots {
+    pub grove: Grove,
+    pub hearth: Hearth,
+    pub drift: Drift,
+    pub timber: i32,
+    pub active: bool,
+    pub serial: u32,
+}
+impl Roots {
+    pub fn append(&self, out: &mut Vec<u8>, id: [u8; 16]) {
+        if !self.active {
+            return;
+        }
+        out.extend(b"RRT1");
+        out.extend(id);
+        out.extend(self.timber.to_be_bytes());
+        out.extend(self.serial.to_be_bytes());
+        for page in [
+            self.grove.encode(),
+            self.hearth.encode(),
+            self.drift.encode(),
+        ] {
+            out.extend((page.len() as u32).to_be_bytes());
+            out.extend(page);
+        }
+    }
+    pub fn read(mut bytes: &[u8], id: [u8; 16]) -> Result<Self, &'static str> {
+        if bytes.len() < 40 || &bytes[..4] != b"RRT1" || bytes[4..20] != id {
+            return Err("wrong Roots world");
+        }
+        let timber = i32::from_be_bytes(bytes[20..24].try_into().unwrap());
+        if !(0..=999).contains(&timber) {
+            return Err("bad timber");
+        }
+        let serial = u32::from_be_bytes(bytes[24..28].try_into().unwrap());
+        bytes = &bytes[28..];
+        fn take<'a>(p: &mut &'a [u8], limit: usize) -> Result<&'a [u8], &'static str> {
+            let n =
+                u32::from_be_bytes(p.get(..4).ok_or("short page")?.try_into().unwrap()) as usize;
+            if n > limit || p.len() < 4 + n {
+                return Err("invalid page length");
+            }
+            let page = &p[4..4 + n];
+            *p = &p[4 + n..];
+            Ok(page)
+        }
+        let grove = Grove::decode(take(&mut bytes, 65536)?)?;
+        let hearth = Hearth::decode(take(&mut bytes, 65536)?)?;
+        let drift = Drift::decode(take(&mut bytes, 131072)?)?;
+        if !bytes.is_empty() {
+            return Err("unknown Roots extension");
+        }
+        Ok(Self {
+            active: true,
+            timber,
+            serial,
+            grove,
+            hearth,
+            drift,
+        })
+    }
+}
+impl VesperWorld {
+    pub fn roots_frame(&self, page: i32) -> [i32; 28] {
+        let mut p = [0; 28];
+        if self.continental_key().is_none() {
+            return p;
+        }
+        match page {
+            1 => self.grove_frame(&mut p),
+            2 => self.drift_frame(&mut p),
+            3 => self.hearth_frame(&mut p),
+            32..=47 => return self.trees_frame((page - 40) * 4),
+            64..=79 => return self.strata_frame((page - 72) * 4),
+            _ => return p,
+        }
+        p[0] = RRT1;
+        p[2] = i32::from(self.roots.active);
+        p[7] = self.roots.hearth.hp;
+        p[8] = self.roots.timber;
+        p[11] = self.roots.hearth.coins as i32;
+        p[12] = (self.roots.hearth.coins >> 32) as i32;
+        let mut hash = self.roots.serial.wrapping_mul(0x93731171) ^ self.terrain_epoch as u32;
+        for v in [
+            page,
+            self.x.floor() as i32,
+            (self.y + 0.72).round() as i32,
+            p[7],
+            p[8],
+            p[3],
+            p[4],
+            p[5],
+            p[6],
+            p[15],
+            p[16],
+            p[17],
+        ] {
+            hash = hash.rotate_left(7) ^ (v as u32).wrapping_mul(0x7f4a7c15);
+        }
+        p[1] = (hash & 0x7fffffff) as i32;
+        p
+    }
+    pub fn roots_use(&mut self, sid: u64, rev: u32, v: i32) -> bool {
+        if sid == 0
+            || sid != self.world_session_id
+            || self.continental_key().is_none()
+            || self.wild.hunt.is_some()
+            || self.qa_force_reject_edits
+            || self.bell.view.site.is_some()
+            || self.roots.hearth.hp <= 0 && v != 160
+        {
+            return false;
+        }
+        let page = match v {
+            120..=143 => 1,
+            144..=159 => 2,
+            160..=189 => 3,
+            _ => return false,
+        };
+        let p = self.roots_frame(page);
+        if p[1] as u32 != rev || !p[3..7].contains(&v) {
+            return false;
+        }
+        let active = self.roots.active;
+        self.roots.active = true;
+        let ok = match page {
+            1 => self.grove_use(v),
+            2 => self.drift_use(v),
+            _ => self.hearth_use(v),
+        };
+        if ok {
+            self.roots.serial = self.roots.serial.wrapping_add(1);
+            if matches!(v, 124 | 125 | 129) {
+                self.disturb(p[15], p[16])
+            }
+        } else {
+            self.roots.active = active
+        }
+        ok
+    }
+    pub(crate) fn roots_tick(&mut self) {
+        if !self.roots.active {
+            return;
+        }
+        self.hearth_tick();
+        self.grove_tick();
+        self.drift_tick();
+        if self.roots.hearth.hp <= 0 {
+            self.wild.hunt = None;
+            self.lift_ticks = 0;
+            self.vy = 0.;
+            self.jump_held = false;
+            self.mining_progress = 0;
+        }
+    }
+}

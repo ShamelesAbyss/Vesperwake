@@ -1,0 +1,680 @@
+//! Loose substrate refines Earth. It never changes the legacy tile IDs. Motion
+//! lives in the tile journal: a queued coordinate is a wakeup, not extra stock.
+use crate::{genesis::Matter, vesper_world::*};
+use std::collections::{BTreeMap, BTreeSet};
+type Pos = (i32, i32);
+const WALL: u8 = 1;
+const BRACE: u8 = 2;
+const LOOSE: u8 = 4;
+const PACKED: u8 = 8;
+const WARN: i64 = 108;
+const CAP: usize = 4096;
+
+#[derive(Debug, Clone, Default)]
+pub struct Drift {
+    marks: BTreeMap<Pos, u8>,
+    queue: BTreeSet<(i64, Pos)>,
+    pending: BTreeMap<Pos, (i64, u8)>,
+    burial: i32,
+    steps: i32,
+}
+impl Drift {
+    fn flags(&self, p: Pos) -> u8 {
+        self.marks.get(&p).copied().unwrap_or(0)
+    }
+    fn set(&mut self, p: Pos, v: u8) {
+        if v == 0 {
+            self.marks.remove(&p);
+        } else {
+            self.marks.insert(p, v);
+        }
+    }
+    fn sleep(&mut self, p: Pos) {
+        if let Some((t, _)) = self.pending.remove(&p) {
+            self.queue.remove(&(t, p));
+        }
+    }
+    fn wake(&mut self, p: Pos, t: i64, fall: u8) {
+        if self.pending.get(&p).is_some_and(|&(old, _)| old <= t) {
+            return;
+        }
+        self.sleep(p);
+        self.pending.insert(p, (t, fall));
+        self.queue.insert((t, p));
+    }
+    pub fn encode(&self) -> Vec<u8> {
+        let mut b = vec![1];
+        for i in [
+            self.burial,
+            self.steps,
+            self.marks.len() as i32,
+            self.pending.len() as i32,
+        ] {
+            b.extend(i.to_be_bytes())
+        }
+        for (&(x, y), &f) in &self.marks {
+            b.extend(x.to_be_bytes());
+            b.extend(y.to_be_bytes());
+            b.push(f);
+        }
+        for (&(x, y), &(t, d)) in &self.pending {
+            b.extend(x.to_be_bytes());
+            b.extend(y.to_be_bytes());
+            b.extend(t.to_be_bytes());
+            b.push(d);
+        }
+        b
+    }
+    pub fn decode(b: &[u8]) -> Result<Self, &'static str> {
+        if b.len() < 17 || b[0] != 1 {
+            return Err("unknown drift journal");
+        }
+        let num = |i: usize| i32::from_be_bytes(b[i..i + 4].try_into().unwrap());
+        let n = num(9) as usize;
+        let m = num(13) as usize;
+        if n > CAP
+            || m > CAP
+            || 17 + 9 * n + 17 * m != b.len()
+            || !(0..=3600).contains(&num(1))
+            || num(5) < 0
+        {
+            return Err("invalid drift lengths");
+        }
+        let mut s = Self {
+            burial: num(1),
+            steps: num(5),
+            ..Self::default()
+        };
+        let pos = |i| {
+            let p = (num(i), num(i + 4));
+            if p.0.unsigned_abs() > 100000000 || p.1.unsigned_abs() > 1000000 {
+                Err("bad drift position")
+            } else {
+                Ok(p)
+            }
+        };
+        for i in (17..17 + n * 9).step_by(9) {
+            let f = b[i + 8];
+            if !(1..16).contains(&f) || f & 12 == 12 || s.marks.insert(pos(i)?, f).is_some() {
+                return Err("invalid drift material");
+            }
+        }
+        for i in (17 + n * 9..b.len()).step_by(17) {
+            let p = pos(i)?;
+            let tick = i64::from_be_bytes(b[i + 8..i + 16].try_into().unwrap());
+            if tick < 0 || s.pending.contains_key(&p) {
+                return Err("invalid drift timer");
+            }
+            s.wake(p, tick, b[i + 16]);
+        }
+        Ok(s)
+    }
+}
+impl VesperWorld {
+    // Seeded buried-channel lenses, one candidate per eight columns.
+    fn lens(&self, x: i32) -> bool {
+        let v = (self.seed as u64) ^ (x.div_euclid(8) as u64).wrapping_mul(0xda942042e4dd58b5);
+        x.rem_euclid(8) == 2 + (((v ^ (v >> 31)).wrapping_mul(0x9e3779b97f4a7c15) >> 62) as i32)
+    }
+    fn shaft_site(&self) -> Pos {
+        let center = self.x.floor() as i32;
+        for distance in 0..=32 {
+            for x in [center + distance, center - distance] {
+                if !self.lens(x) {
+                    continue;
+                }
+                let s = self.surface(x);
+                if (s - self.surface(x - 1)).abs() > 1 || self.wet((x - 1, s - 1)) {
+                    continue;
+                }
+                if (1..=3).all(|i| self.natural(x, s + i) == TILE_EARTH)
+                    && (4..=6).all(|i| matches!(self.natural(x, s + i), TILE_EARTH | TILE_STONE))
+                    && matches!(self.natural(x - 1, s + 6), TILE_EARTH | TILE_STONE)
+                {
+                    return (x, s + 4);
+                }
+            }
+        }
+        (center, 0)
+    }
+    fn wet(&self, (x, y): Pos) -> bool {
+        self.continental_cell(x, y)
+            .is_some_and(|c| c.matter == Matter::Water)
+    }
+    fn open_dry(&self, p: Pos) -> bool {
+        self.tile(p.0, p.1) == TILE_AIR && !self.wet(p)
+    }
+    fn sand(&self, p: Pos) -> bool {
+        let f = self.roots.drift.flags(p);
+        if f & PACKED != 0 {
+            return false;
+        }
+        if f & LOOSE != 0 {
+            return self.tile(p.0, p.1) == TILE_EARTH;
+        }
+        self.lens(p.0)
+            && (1..=3).contains(&(p.1 - self.surface(p.0)))
+            && !self.edits.contains_key(&p)
+            && self.natural(p.0, p.1) == TILE_EARTH
+    }
+    /// The hand must reach the moving face. Walk every intervening cell
+    /// up to the target centre, including both axes at a corner crossing.
+    pub fn drift_clear(&self, x: i32, y: i32) -> bool {
+        if !self.sand((x, y)) {
+            return true;
+        }
+        if !self.reachable(x, y) {
+            return false;
+        }
+        let (mut a, mut b) = (self.x.floor() as i32, self.y.floor() as i32);
+        let (dx, dy) = (x as f64 + 0.5 - self.x, y as f64 + 0.5 - self.y);
+        while (a, b) != (x, y) {
+            let (sx, sy) = ((x - a).signum(), (y - b).signum());
+            let tx = if sx == 0 {
+                f64::INFINITY
+            } else {
+                ((a + i32::from(sx > 0)) as f64 - self.x) / dx
+            };
+            let ty = if sy == 0 {
+                f64::INFINITY
+            } else {
+                ((b + i32::from(sy > 0)) as f64 - self.y) / dy
+            };
+            if tx == ty && (self.tile(a + sx, b) != TILE_AIR || self.tile(a, b + sy) != TILE_AIR) {
+                return false;
+            }
+            if tx <= ty {
+                a += sx;
+            }
+            if ty <= tx {
+                b += sy;
+            }
+            if (a, b) != (x, y) && self.tile(a, b) != TILE_AIR {
+                return false;
+            }
+        }
+        true
+    }
+    fn pinned(&self, p: Pos) -> bool {
+        self.roots.drift.flags(p) & BRACE != 0 && self.tile(p.0 + 1, p.1) != TILE_AIR
+    }
+    fn contact(&self, (x, y): Pos) -> bool {
+        self.x + 0.28 > x as f64
+            && self.x - 0.28 < (x + 1) as f64
+            && self.y + 0.719999 > y as f64
+            && self.y - 0.72 < (y + 1) as f64
+    }
+    fn wake_sand(&mut self, p: Pos, delay: i64) {
+        if self.roots.drift.pending.len() < CAP
+            && self.sand(p)
+            && !self.pinned(p)
+            && self.open_dry((p.0, p.1 + 1))
+        {
+            self.roots.drift.wake(p, self.clock_ticks + delay, 0);
+        }
+    }
+    /// Called after change_tile. Foreground edits cannot consume a rear panel.
+    pub fn drift_changed(&mut self, x: i32, y: i32) {
+        let p = (x, y);
+        let mut f = self.roots.drift.flags(p) & WALL;
+        self.roots.drift.sleep(p);
+        if self.tile(x, y) == TILE_EARTH
+            && self.lens(x)
+            && (1..=3).contains(&(y - self.surface(x)))
+            && self.roots.drift.marks.len() < CAP
+        {
+            f |= PACKED
+        }
+        self.roots.drift.set(p, f);
+        for adj in [
+            (x, y - 1),
+            (x - 1, y),
+            (x + 1, y),
+            (x - 1, y - 1),
+            (x + 1, y - 1),
+        ] {
+            self.wake_sand(adj, WARN)
+        }
+    }
+    fn overhead(&self) -> Option<Pos> {
+        let y = (self.y - 0.72).floor() as i32 - 1;
+        let x = self.x.floor() as i32;
+        [x, x - 1, x + 1].into_iter().map(|i| (i, y)).find(|&p| {
+            self.roots.drift.pending.contains_key(&p) && self.sand(p) && self.contact((p.0, y + 1))
+        })
+    }
+    pub fn drift_tick(&mut self) {
+        let tick = self.clock_ticks;
+        if self.roots.hearth.hp <= 0 {
+            return;
+        }
+        let mut moves = Vec::new();
+        let mut claimed = BTreeSet::new();
+        let mut struck = false;
+        // Pop a bounded due prefix. Resolve destinations against the unchanged
+        // grid in (deadline, x, y) order before any material changes hands.
+        for _ in 0..96 {
+            let Some(&(at, p)) = self.roots.drift.queue.first() else {
+                break;
+            };
+            if at > tick {
+                break;
+            }
+            let d = self.roots.drift.pending[&p].1;
+            self.roots.drift.sleep(p);
+            if !self.sand(p) || self.pinned(p) {
+                continue;
+            }
+            let (x, y) = p;
+            let mut dst = (x, y + 1);
+            if !self.open_dry(dst) {
+                if d == 0 || !self.sand(dst) {
+                    continue;
+                }
+                let dir = if (self.seed ^ (tick / 5) ^ i64::from(x)) & 1 == 0 {
+                    1
+                } else {
+                    -1
+                };
+                let Some(dx) = [dir, -dir].into_iter().find(|&dx| {
+                    self.open_dry((x + dx, y))
+                        && self.open_dry((x + dx, y + 1))
+                        && !self.contact((x + dx, y))
+                }) else {
+                    continue;
+                };
+                dst = (x + dx, y + 1);
+            }
+            if self.contact(dst) {
+                struck = true;
+                self.roots.drift.wake(p, tick + 1, d);
+            } else if claimed.insert(dst) {
+                moves.push((p, dst, d))
+            } else {
+                self.roots.drift.wake(p, tick + 5, d);
+            }
+        }
+        for (p, q, d) in moves {
+            if self.edits.len() + 2 > MAX_EDITS || self.roots.drift.marks.len() + 2 > CAP {
+                self.roots.drift.wake(p, tick + 30, d);
+                continue;
+            }
+            // Both writes preflighted above, no intervening writer.
+            if !self.change_tile(p.0, p.1, TILE_AIR) {
+                continue;
+            }
+            assert!(self.change_tile(q.0, q.1, TILE_EARTH));
+            let f = self.roots.drift.flags(q) & WALL;
+            self.roots.drift.set(q, f | LOOSE);
+            self.roots.drift.steps = self.roots.drift.steps.saturating_add(1);
+            self.roots.drift.wake(q, tick + 5, d.saturating_add(1));
+            self.wake_sand((p.0, p.1 - 1), 5);
+        }
+        if struck && self.overhead().is_some() {
+            self.roots.drift.burial = (self.roots.drift.burial + 1).min(3600);
+            let age = self.roots.drift.burial;
+            if age == 1 {
+                self.hearth_damage(14)
+            } else if age % 30 == 0 {
+                self.hearth_damage(20)
+            }
+        } else if self.roots.drift.burial > 0 && self.overhead().is_none() {
+            self.roots.drift.burial = 0
+        }
+    }
+    fn layer(&self, x: i32, y: i32, s: i32) -> u8 {
+        let p = (x, y);
+        let depth = y - s;
+        let flags = self.roots.drift.flags(p);
+        let t = self.tile(x, y);
+        if t == TILE_AIR {
+            return if flags & WALL != 0 {
+                18
+            } else if depth < 0 || self.wet(p) {
+                0
+            } else if depth <= 2 {
+                15
+            } else if depth < 10 {
+                16
+            } else {
+                17
+            };
+        }
+        if self.pinned(p) {
+            return 14;
+        }
+        if self.sand(p) {
+            return 9;
+        }
+        if depth == 4
+            && self.lens(x)
+            && self.sand((x, y - 1))
+            && matches!(t, TILE_EARTH | TILE_STONE)
+            && !self.edits.contains_key(&p)
+        {
+            return 6;
+        }
+        let band = (i64::from(x.div_euclid(6)) ^ self.seed).rem_euclid(3);
+        match t {
+            TILE_MOSS => 1,
+            TILE_EARTH if flags & PACKED != 0 || self.edits.contains_key(&p) => 3,
+            TILE_EARTH => match depth {
+                0 => 1,
+                1 => [2, 4, 5][band as usize],
+                2 => 8,
+                3 => [6, 7, 6][band as usize],
+                _ => 10,
+            },
+            TILE_STONE => match depth + x.div_euclid(5).rem_euclid(4) {
+                ..=7 => 11,
+                8..=20 => 12,
+                _ => 13,
+            },
+            _ => 0,
+        }
+    }
+    pub fn strata_frame(&self, offset: i32) -> [i32; 28] {
+        let mut packet = [0; 28];
+        if !(-128..=128).contains(&offset) {
+            return packet;
+        }
+        for c in 0..4 {
+            let x = self.x.floor() as i32 + offset + c;
+            let s = self.surface(x);
+            for i in 0..28 {
+                let y = self.y.floor() as i32 - 12 + i;
+                packet[(c * 7 + i / 4) as usize] |= i32::from(self.layer(x, y, s)) << ((i % 4) * 8);
+            }
+        }
+        packet
+    }
+    fn depth_floor(&self) -> i32 {
+        (self.y + 0.72).round() as i32
+    }
+    fn removable(&self, x: i32, y: i32) -> bool {
+        let t = self.tile(x, y);
+        matches!(t, TILE_EARTH | TILE_MOSS | TILE_STONE)
+            && self.reachable(x, y)
+            && self.inventory[t as usize] < MAX_EDITS as i32
+    }
+    fn cut_drift(&mut self, x: i32, y: i32) -> bool {
+        let t = self.tile(x, y);
+        if !self.removable(x, y) || !self.change_tile(x, y, TILE_AIR) {
+            return false;
+        }
+        self.inventory[t as usize] += 1;
+        self.cancel_mining();
+        true
+    }
+    pub fn drift_frame(&self, p: &mut [i32; 28]) {
+        let x = self.x.floor() as i32;
+        let y = self.depth_floor();
+        let s = self.surface(x);
+        let (a, b) = self.shaft_site();
+        let sand = (a, b - 1);
+        let near = x == a - 1 && y == b + 2;
+        let floor = self.is_grounded();
+        let brace = self.roots.drift.flags(sand) & BRACE != 0;
+        let wall = self.roots.drift.flags((x, y - 1)) & WALL != 0;
+        let warning = self
+            .roots
+            .drift
+            .pending
+            .get(&sand)
+            .map_or(0, |&(at, _)| (at - self.clock_ticks).clamp(0, WARN) as i32);
+        let buried = self.roots.drift.burial > 0 && self.overhead().is_some();
+        let stage = if brace {
+            5
+        } else if warning > 5 {
+            3
+        } else if !self.roots.drift.pending.is_empty() {
+            4
+        } else if !self.sand(sand) {
+            6
+        } else if near {
+            2
+        } else if x == a - 1 {
+            1
+        } else {
+            0
+        };
+        p[14] = i32::from(buried);
+        p[15..26].copy_from_slice(&[
+            a,
+            b,
+            stage,
+            warning,
+            self.roots.drift.pending.len() as i32,
+            self.roots.drift.burial,
+            a - 1,
+            b + 2,
+            i32::from(self.layer(x, y, s)),
+            self.inventory[2],
+            self.roots.drift.steps,
+        ]);
+        if let Some(&(_, q)) = self.roots.drift.queue.first() {
+            p[26] = q.0;
+            p[27] = q.1
+        }
+        let mut choices = [0; 4];
+        let mut i = 0;
+        let mut offer = |v| {
+            if i < 4 {
+                choices[i] = v;
+                i += 1
+            }
+        };
+        if buried {
+            offer(149)
+        }
+        if floor {
+            if near {
+                if self.removable(a, b + 1) {
+                    offer(145)
+                } else if self.open_dry((a, b + 1)) && self.removable(a, b) {
+                    offer(146)
+                }
+            }
+            if (near || x == a && y == b + 2) && self.sand(sand) {
+                if brace && self.roots.timber < 999 {
+                    offer(148)
+                } else if !brace && self.roots.timber > 0 && self.tile(a + 1, b - 1) != TILE_AIR {
+                    offer(147)
+                }
+            }
+            if !near && self.removable(x, y) && !self.blocked(x as f64 + 0.5, self.y) {
+                offer(144)
+            }
+            if y > s
+                && self.inventory[2] > 0
+                && !self.blocked(x as f64 + 0.5, self.y - 1.)
+                && self.open_dry((x, y - 1))
+            {
+                offer(153)
+            }
+            if y > s && self.tile(x, y - 1) == TILE_AIR {
+                if wall && self.roots.timber < 999 {
+                    offer(151)
+                } else if !wall && self.roots.timber > 0 {
+                    offer(150)
+                }
+            }
+            if self.inventory[2] > 0
+                && self.open_dry((x + 1, y - 2))
+                && !self.contact((x + 1, y - 2))
+            {
+                offer(152)
+            }
+        }
+        p[3..7].copy_from_slice(&choices);
+    }
+    pub fn drift_use(&mut self, v: i32) -> bool {
+        let mut p = [0; 28];
+        self.drift_frame(&mut p);
+        if !p[3..7].contains(&v) || self.roots.hearth.hp <= 0 {
+            return false;
+        }
+        let x = self.x.floor() as i32;
+        let y = self.depth_floor();
+        let (a, b) = (p[15], p[16]);
+        let drift = &self.roots.drift;
+        if drift.marks.len() >= CAP && matches!(v, 147 | 150 | 152) {
+            return false;
+        }
+        match v {
+            144 => {
+                if !self.cut_drift(x, y) {
+                    return false;
+                }
+                self.x = x as f64 + 0.5;
+            }
+            145 => return self.cut_drift(a, b + 1),
+            146 => return self.cut_drift(a, b),
+            147 | 148 | 150 | 151 => {
+                let (q, flag) = if v <= 148 {
+                    ((a, b - 1), BRACE)
+                } else {
+                    ((x, y - 1), WALL)
+                };
+                let f = self.roots.drift.flags(q);
+                self.roots.drift.set(q, f ^ flag);
+                self.roots.timber += if f & flag != 0 { 1 } else { -1 };
+                if v == 147 {
+                    self.roots.drift.sleep(q)
+                }
+                if v == 148 {
+                    self.wake_sand(q, WARN)
+                }
+            }
+            149 => {
+                let Some(q) = self.overhead() else {
+                    return false;
+                };
+                if !self.cut_drift(q.0, q.1) {
+                    return false;
+                }
+                self.roots.drift.burial = 0;
+            }
+            152 => {
+                let q = (x + 1, y - 2);
+                if !self.reachable(q.0, q.1) || !self.change_tile(q.0, q.1, TILE_EARTH) {
+                    return false;
+                }
+                let f = self.roots.drift.flags(q);
+                self.roots.drift.set(q, (f & WALL) | LOOSE);
+                self.inventory[2] -= 1;
+                self.wake_sand(q, 5);
+            }
+            153 => {
+                if !self.change_tile(x, y - 1, TILE_EARTH) {
+                    return false;
+                }
+                self.inventory[2] -= 1;
+                self.x = x as f64 + 0.5;
+                self.y -= 1.;
+                self.vy = 0.;
+            }
+            _ => return false,
+        }
+        true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{genesis::Size, worldforge::WorldKey};
+    fn world(seed: i64) -> VesperWorld {
+        VesperWorld::begin_continental(
+            WorldKey {
+                id: [1; 16],
+                seed,
+                size: Size::Tiny,
+            },
+            1,
+        )
+        .unwrap()
+    }
+    fn travel(w: &mut VesperWorld, target: i32) {
+        let goal = target as f64 + 0.5;
+        let mut stuck = false;
+        for _ in 0..500 {
+            let px = w.x;
+            let axis = ((goal - px) / 0.11).clamp(-1., 1.);
+            w.step_tick(axis, stuck);
+            if (goal - w.x).abs() < 0.05 && w.is_grounded() {
+                return;
+            }
+            stuck = w.x == px && axis.abs() > 0.5;
+        }
+        panic!(
+            "couldn't reach {target}: {} {}, {:?}",
+            w.x,
+            w.y,
+            w.roots_frame(2)
+        );
+    }
+    fn act(w: &mut VesperWorld, v: i32) {
+        let p = w.roots_frame(if v >= 160 {
+            3
+        } else if v >= 144 {
+            2
+        } else {
+            1
+        });
+        assert!(
+            w.roots_use(w.world_session_id, p[1] as u32, v),
+            "no {v} at {} {} {p:?}",
+            w.x,
+            w.y
+        );
+    }
+    fn wait(w: &mut VesperWorld, n: usize) {
+        for _ in 0..n {
+            w.step_tick(0., false);
+        }
+    }
+    fn shaft() -> VesperWorld {
+        let mut w = world(8);
+        let p = w.roots_frame(2);
+        assert_ne!(p[16], 0);
+        eprintln!("spawn {} {} {p:?}", w.x, w.y);
+        travel(&mut w, p[21]);
+        for _ in 0..8 {
+            if w.depth_floor() == p[22] {
+                break;
+            }
+            act(&mut w, 144);
+            wait(&mut w, 25);
+        }
+        act(&mut w, 145);
+        assert!(w.roots.drift.pending.is_empty());
+        w
+    }
+    #[test]
+    fn buried_by_an_unbraced_cut() {
+        let mut w = shaft();
+        let p = w.roots_frame(2);
+        act(&mut w, 146);
+        let stock = w.inventory;
+        travel(&mut w, p[15]);
+        eprintln!("under sand at {} {} {:?}", w.x, w.y, w.roots_frame(2));
+        wait(&mut w, 300);
+        assert_eq!(w.roots.hearth.hp, 0);
+        assert!(!w.blocked(w.x, w.y));
+        let saved = w.encode_save();
+        let mut w = VesperWorld::decode_save(&saved, 2).unwrap();
+        act(&mut w, 160);
+        wait(&mut w, 50);
+        assert!(w.roots.drift.pending.is_empty());
+        let mut w = VesperWorld::decode_save(&w.encode_save(), 3).unwrap();
+        eprintln!("spawn recovery {} {} {:?}", w.x, w.y, w.roots_frame(3));
+        for x in 1..=3 {
+            travel(&mut w, x);
+            eprintln!("recovery {} {} {:?}", w.x, w.y, w.roots_frame(3));
+        }
+        act(&mut w, 161);
+        assert_eq!(stock, w.inventory);
+        assert!(!w.roots_frame(3)[3..7].contains(&161));
+    }
+}
