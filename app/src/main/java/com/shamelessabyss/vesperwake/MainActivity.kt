@@ -2341,7 +2341,21 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val rt=nativeWorldRuntime ?: return null
         val sid=nativeWorldSessionId
         if(sid<=0 || !rt.isActive || rt.waterRoad(sid,0,0,0,roadBuffer)<0) return null
-        return latest?.road?.takeIf { it.matches(sid,roadBuffer) } ?: WaterRoad(roadBuffer.copyOf(),sid)
+        val previous=latest?.road
+        if(previous!=null && previous.matches(sid,roadBuffer)) return previous
+        val next=WaterRoad(roadBuffer.copyOf(),sid)
+        if(next.fighting && next.verb!=previous?.verb && (next.verb in 11..12 || next.verb in 43..44)) {
+            post { if(active && !menuGate.open && nativeWorldSessionId==sid) {
+                when(next.verb) {
+                    11 -> echoTone(0)
+                    12 -> echoTone(2)
+                    43 -> echoTone(1)
+                    44 -> chime(GlassCue.HIT)
+                }
+                announceForAccessibility(next.prompt())
+            } }
+        }
+        return next
     }
     @Volatile private var latest: Frame? = null
     @Volatile private var active = false
@@ -2806,8 +2820,13 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     nativeWorldRuntime?.waterRoad(action.session,action.revision,action.verb,tap.rune,roadBuffer)==1) {
                     changed=true
                     if(action.verb==33) g.syncFromNativeSnapshot()
-                    if(action.verb !in 10..12) save()
-                    post { chime(if(action.verb==11) GlassCue.GUARD else GlassCue.CRAFT); tactile() }
+                    if(action.verb !in 10..12 && action.verb!=43) save()
+                    post { chime(when(action.verb) {
+                        11 -> GlassCue.GUARD
+                        12 -> GlassCue.HIT
+                        43 -> GlassCue.STEP
+                        else -> GlassCue.CRAFT
+                    }); tactile() }
                 }
             }
             x0 = g.x; y0 = g.y

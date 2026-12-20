@@ -467,7 +467,7 @@ impl VesperWorld {
     }
 
     pub fn work_mine(&mut self, session_id: u64, event_id: u64, x: i32, y: i32) -> i32 {
-        if !self.reachable(x, y) || self.locked_capstone(x,y) {
+        if !self.reachable(x, y) {
             self.cancel_mining();
             return MINE_REJECTED;
         }
