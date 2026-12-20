@@ -142,7 +142,7 @@ template<class Q> unsigned drawRuin(const Q& q,Q* dst,unsigned room,float width,
             for(int j=0;j<3;++j)rect(x+.24f+.2f*std::sin(i+j+t*2),sea+.32f+j*.59f,.38f,.04f,0x7287f0c6);
         }
     }
-    
+
     return used;
 }
 }

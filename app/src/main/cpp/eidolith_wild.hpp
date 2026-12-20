@@ -58,4 +58,3 @@ template<class Q> unsigned drawWild(const Q& q,Q* dst,unsigned room,float width,
     return n;
 }
 }
-
