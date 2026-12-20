@@ -21,7 +21,9 @@ android {
         }
         sourceSets.getByName("androidTest").java.srcDir("src/wsiPreviewTest/java")
     }
-    if (enableVulkanProbe || enableWsi) {
+    val eidolithFfiArm64 = rootProject.file("engine/eidolith-ffi/target/aarch64-linux-android/release/libeidolith_ffi.a")
+    val hasEidolithFfi = eidolithFfiArm64.exists()
+    if (enableVulkanProbe || enableWsi || hasEidolithFfi) {
         ndkVersion = "27.2.12479018"
         externalNativeBuild {
             cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.22.1" }
@@ -39,19 +41,30 @@ android {
         targetSdk = 35
         buildConfigField("boolean", "VULKAN_PROBE", enableVulkanProbe.toString())
         buildConfigField("boolean", "WSI_PREVIEW", enableWsi.toString())
-        if (enableVulkanProbe || enableWsi) {
-            ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+        buildConfigField("boolean", "EIDOLITH_NATIVE", hasEidolithFfi.toString())
+        if (enableVulkanProbe || enableWsi || hasEidolithFfi) {
+            ndk {
+                abiFilters += if (hasEidolithFfi && !enableVulkanProbe && !enableWsi) listOf("arm64-v8a")
+                    else listOf("arm64-v8a", "x86_64")
+            }
             externalNativeBuild {
                 cmake {
-                    arguments += listOf("-DVESPER_PROBE=${if(enableVulkanProbe) "ON" else "OFF"}",
-                        "-DVESPER_WSI=${if(enableWsi) "ON" else "OFF"}")
+                    val cmakeArgs = mutableListOf(
+                        "-DVESPER_PROBE=${if(enableVulkanProbe) "ON" else "OFF"}",
+                        "-DVESPER_WSI=${if(enableWsi) "ON" else "OFF"}",
+                        "-DVESPER_EIDOLITH=${if(hasEidolithFfi) "ON" else "OFF"}",
+                    )
+                    if (hasEidolithFfi) {
+                        cmakeArgs += "-DEIDOLITH_FFI_LIB=${eidolithFfiArm64.absolutePath.replace('\\', '/')}"
+                    }
+                    arguments += cmakeArgs
                 }
             }
         }
         testInstrumentationRunner = if(enableWsi) "com.shamelessabyss.vesperwake.WsiSmoke" else "com.shamelessabyss.vesperwake.GenesisSmoke"
-        versionCode = 2
+        versionCode = 3
         versionName = when { prismaPreview -> "0.1.0-prisma-preview.dev"
-            genesisPreview -> "0.2.0-genesis-preview.dev"; else -> "0.0.2" }
+            genesisPreview -> "0.2.0-genesis-preview.dev"; else -> "0.0.3" }
     }
     buildTypes.getByName("debug") {
         manifestPlaceholders["vesperFieldExported"] = true

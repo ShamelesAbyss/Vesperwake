@@ -168,3 +168,31 @@ fn fixed_step_clock_bounds_catchup_and_reports_dropped_time() {
     assert!((0.0..=1.0).contains(&alpha));
     assert!(clock.dropped_ns() > 0);
 }
+
+#[test]
+fn extreme_speed_and_non_finite_knockback_never_tunnel_or_poison() {
+    let world = FlatFloor {
+        floor_y: 20,
+        wall_x: Some(5),
+        ceiling_y: None,
+    };
+    let params = PhysicsParams::default();
+    let mut body = KinematicBody::new(WorldTileCoord::new(2, 10), 0.4, 0.8);
+    body.mode = MovementMode::Flight;
+    // 50,000 tiles/s hits the 64-substep cap; displacement is clamped so per-substep <= max_substep_disp.
+    body.apply_knockback(50_000.0, 0.0);
+    let ev = step_body(&mut body, MoveIntent::default(), &params, 1.0 / 60.0, &world);
+    assert!(ev.collided_wall);
+    assert!(body.hit_wall_right);
+    assert!(body.anchor.x < 5, "extreme speed tunneled past wall_x=5: {:?}", body);
+
+    // Non-finite velocity must be sanitized cleanly to zero without poisoning position.
+    body.vel_x = f32::NAN;
+    body.vel_y = f32::INFINITY;
+    let before = body.anchor;
+    let _ = step_body(&mut body, MoveIntent::default(), &params, 1.0 / 60.0, &world);
+    assert!(body.local_x.is_finite() && body.local_y.is_finite());
+    assert_eq!(body.vel_x, 0.0);
+    assert_eq!(body.vel_y, 0.0);
+    assert_eq!(body.anchor, before);
+}

@@ -360,11 +360,28 @@ pub fn step_body<Q: SolidTileQuery>(
         }
     }
 
-    let total_dx = body.vel_x * dt;
-    let total_dy = body.vel_y * dt;
-    let max_step = params.max_substep_disp.max(0.05);
+    let raw_dx = body.vel_x * dt;
+    let raw_dy = body.vel_y * dt;
+    let max_step = if params.max_substep_disp.is_finite() {
+        params.max_substep_disp.max(0.05)
+    } else {
+        0.25
+    };
+    let max_total_disp = max_step * 64.0;
+    let total_dx = if raw_dx.is_finite() {
+        raw_dx.clamp(-max_total_disp, max_total_disp)
+    } else {
+        body.vel_x = 0.0;
+        0.0
+    };
+    let total_dy = if raw_dy.is_finite() {
+        raw_dy.clamp(-max_total_disp, max_total_disp)
+    } else {
+        body.vel_y = 0.0;
+        0.0
+    };
     let max_axis = total_dx.abs().max(total_dy.abs());
-    let substeps = (max_axis / max_step).ceil().max(1.0).min(64.0) as u32;
+    let substeps = (max_axis / max_step).ceil().clamp(1.0, 64.0) as u32;
     let step_dx = total_dx / substeps as f32;
     let step_dy = total_dy / substeps as f32;
 

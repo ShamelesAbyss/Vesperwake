@@ -1,14 +1,25 @@
 //! Additive C ABI v2 exports for the unified `EidolithRuntime`.
 //!
-//! Never unwinds across the C ABI boundary. Every exported function validates
-//! null pointers, ABI version, struct size, and integer bounds before touching state.
+//! Thread-affinity and ownership contract (eliminates simulation/audio mutable aliasing):
+//! - `EidolithRuntime` handle (simulation/main thread ONLY):
+//!   `eidolith_runtime_create_v2`, `eidolith_runtime_step_v2`,
+//!   `eidolith_runtime_set_audio_paused_v2`, `eidolith_runtime_export_sentinel_json_v2`,
+//!   `eidolith_runtime_destroy_v2`.
+//! - `EidolithAudioStream` handle (extracted ONCE via `eidolith_runtime_take_audio_stream_v2`,
+//!   owned exclusively by the real-time audio callback thread):
+//!   `eidolith_audio_stream_render_v2`, `eidolith_audio_stream_destroy_v2`.
+//! - Because both handles communicate solely through `Arc<AudioChannel<128>>`, destroying
+//!   `EidolithRuntime` before `EidolithAudioStream` safely signals shutdown and leaves zero
+//!   dangling references or concurrent mutable aliasing.
+//!
+//! Never unwinds across the C ABI boundary.
 
 #![deny(unsafe_op_in_unsafe_fn)]
 
 use eidolith::aegis::ResponsePolicy;
 use eidolith::kinetic::MoveIntent;
 use eidolith::resonance::AudioFocusState;
-use eidolith::runtime::{EidolithRuntime, EngineConfig, RuntimeFrameInput};
+use eidolith::runtime::{EidolithAudioStream, EidolithRuntime, EngineConfig, RuntimeFrameInput};
 use eidolith::sentinel::WorkloadKind;
 use eidolith::strata::WorldSizePreset;
 use eidolith::velocity::ThermalState;
@@ -24,7 +35,7 @@ pub struct EidolithRuntimeConfigV2 {
     pub abi_version: u32,
     pub struct_size: u32,
     pub seed: u64,
-    pub world_preset: u32,       // 0..=6 (Tiny..Titanic)
+    pub world_preset: u32, // 0..=6 (Tiny..Titanic)
     pub max_resident_chunks: u32,
     pub display_hz: u32,
     pub sim_tick_hz: u32,
@@ -78,7 +89,8 @@ fn preset_from_u32(v: u32) -> WorldSizePreset {
     }
 }
 
-/// Allocate a unified `EidolithRuntime` handle. Returns null on invalid config or error.
+/// Allocate a unified `EidolithRuntime` handle (simulation/main thread owner).
+/// Returns null on invalid config or error.
 ///
 /// # Safety
 /// `config` must point to a valid, initialized `EidolithRuntimeConfigV2` for the call duration.
@@ -114,7 +126,52 @@ pub unsafe extern "C" fn eidolith_runtime_create_v2(
     }
 }
 
-/// Destroy an `EidolithRuntime` created by `eidolith_runtime_create_v2`. Null-safe.
+/// Extract exclusive ownership of the audio consumer stream (call at most ONCE).
+/// Thread affinity: call on simulation/init thread before starting the audio callback thread.
+/// Returns null if `handle` is null or if the stream was already taken.
+///
+/// # Safety
+/// `handle` must be null or a live `EidolithRuntime` exclusively accessed by this call.
+#[no_mangle]
+pub unsafe extern "C" fn eidolith_runtime_take_audio_stream_v2(
+    handle: *mut EidolithRuntime,
+) -> *mut EidolithAudioStream {
+    if handle.is_null() {
+        return std::ptr::null_mut();
+    }
+    let res = catch_unwind(AssertUnwindSafe(|| {
+        let rt = unsafe { &mut *handle };
+        rt.take_audio_stream().map(|s| Box::into_raw(Box::new(s)))
+    }));
+    res.ok().flatten().unwrap_or(std::ptr::null_mut())
+}
+
+/// Request out-of-band audio pause/resume (guaranteed delivered even if voice queue is full).
+/// Thread affinity: simulation/main thread.
+///
+/// # Safety
+/// `handle` must be a live `EidolithRuntime` exclusively accessed by this call.
+#[no_mangle]
+pub unsafe extern "C" fn eidolith_runtime_set_audio_paused_v2(
+    handle: *mut EidolithRuntime,
+    paused: u8,
+) -> i32 {
+    if handle.is_null() {
+        return -1;
+    }
+    let res = catch_unwind(AssertUnwindSafe(|| {
+        let rt = unsafe { &mut *handle };
+        rt.set_audio_paused(paused != 0);
+    }));
+    if res.is_ok() {
+        0
+    } else {
+        -8
+    }
+}
+
+/// Destroy an `EidolithRuntime` (signals audio shutdown first). Null-safe.
+/// Thread affinity: simulation/main thread.
 ///
 /// # Safety
 /// `handle` must be null or a live pointer previously returned by `eidolith_runtime_create_v2`
@@ -123,12 +180,63 @@ pub unsafe extern "C" fn eidolith_runtime_create_v2(
 pub unsafe extern "C" fn eidolith_runtime_destroy_v2(handle: *mut EidolithRuntime) {
     if !handle.is_null() {
         let _ = catch_unwind(AssertUnwindSafe(|| unsafe {
-            drop(Box::from_raw(handle));
+            let mut rt = Box::from_raw(handle);
+            rt.shutdown();
+            drop(rt);
+        }));
+    }
+}
+
+/// Render interleaved stereo PCM samples from the exclusive `EidolithAudioStream`.
+/// Zero allocations, non-blocking, safe on AAudio/Oboe callback thread.
+///
+/// # Safety
+/// `stream` must be a live `EidolithAudioStream` owned exclusively by the audio thread;
+/// `out_stereo` must be writable for `frames * 2` floats.
+#[no_mangle]
+pub unsafe extern "C" fn eidolith_audio_stream_render_v2(
+    stream: *mut EidolithAudioStream,
+    out_stereo: *mut f32,
+    frames: usize,
+) -> i32 {
+    if stream.is_null() || (frames > 0 && out_stereo.is_null()) {
+        return -1;
+    }
+    let Some(sample_count) = frames.checked_mul(2) else {
+        return -2;
+    };
+    let res = catch_unwind(AssertUnwindSafe(|| {
+        let s = unsafe { &mut *stream };
+        let slice = if sample_count == 0 {
+            &mut [][..]
+        } else {
+            unsafe { slice::from_raw_parts_mut(out_stereo, sample_count) }
+        };
+        s.render_interleaved_stereo(slice);
+    }));
+    if res.is_ok() {
+        0
+    } else {
+        -8
+    }
+}
+
+/// Destroy an `EidolithAudioStream` after the audio callback has stopped. Null-safe.
+///
+/// # Safety
+/// `stream` must be null or a live pointer from `eidolith_runtime_take_audio_stream_v2`,
+/// with no concurrent callback still invoking `eidolith_audio_stream_render_v2`.
+#[no_mangle]
+pub unsafe extern "C" fn eidolith_audio_stream_destroy_v2(stream: *mut EidolithAudioStream) {
+    if !stream.is_null() {
+        let _ = catch_unwind(AssertUnwindSafe(|| unsafe {
+            drop(Box::from_raw(stream));
         }));
     }
 }
 
 /// Advance the unified runtime by one host frame. Returns `0` on success, negative on error.
+/// Thread affinity: simulation/main thread.
 ///
 /// # Safety
 /// `handle`, `input`, and `output` must be non-null, disjoint, and valid for their respective types.
@@ -192,35 +300,8 @@ pub unsafe extern "C" fn eidolith_runtime_step_v2(
     }
 }
 
-/// Render interleaved stereo PCM samples into caller buffer (zero allocations).
-///
-/// # Safety
-/// `handle` must be valid; `out_stereo` must be writable for `frames * 2` floats.
-#[no_mangle]
-pub unsafe extern "C" fn eidolith_runtime_render_audio_v2(
-    handle: *mut EidolithRuntime,
-    out_stereo: *mut f32,
-    frames: usize,
-) -> i32 {
-    if handle.is_null() || (frames > 0 && out_stereo.is_null()) {
-        return -1;
-    }
-    let Some(sample_count) = frames.checked_mul(2) else {
-        return -2;
-    };
-    let res = catch_unwind(AssertUnwindSafe(|| {
-        let rt = unsafe { &mut *handle };
-        let slice = if sample_count == 0 {
-            &mut [][..]
-        } else {
-            unsafe { slice::from_raw_parts_mut(out_stereo, sample_count) }
-        };
-        rt.render_audio(slice);
-    }));
-    if res.is_ok() { 0 } else { -8 }
-}
-
 /// Export SENTINEL telemetry JSON into caller buffer. Returns bytes written, or negative on error.
+/// Thread affinity: simulation/main thread.
 ///
 /// # Safety
 /// `handle` must be valid; `out_buf` must be writable for `out_cap` bytes.
@@ -255,9 +336,10 @@ pub unsafe extern "C" fn eidolith_runtime_export_sentinel_json_v2(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::thread;
 
     #[test]
-    fn runtime_c_abi_v2_roundtrip_lifecycle() {
+    fn split_ownership_runtime_c_abi_v2_concurrent_threads_and_safe_teardown() {
         let cfg = EidolithRuntimeConfigV2 {
             abi_version: EIDOLITH_RUNTIME_V2_ABI_VERSION,
             struct_size: size_of::<EidolithRuntimeConfigV2>() as u32,
@@ -272,21 +354,56 @@ mod tests {
         let rt = unsafe { eidolith_runtime_create_v2(&cfg) };
         assert!(!rt.is_null());
 
-        let inp = EidolithRuntimeStepInputV2 {
-            abi_version: EIDOLITH_RUNTIME_V2_ABI_VERSION,
-            struct_size: size_of::<EidolithRuntimeStepInputV2>() as u32,
-            timestamp_us: 16_666,
-            display_hz: 120,
-            move_x: 1.0,
-            ..Default::default()
-        };
-        let mut out = EidolithRuntimeStepOutputV2::default();
-        assert_eq!(unsafe { eidolith_runtime_step_v2(rt, &inp, &mut out) }, 0);
-        assert!(out.resident_chunks <= 16);
+        // Single-use extraction: second call MUST return null.
+        let audio_ptr = unsafe { eidolith_runtime_take_audio_stream_v2(rt) };
+        assert!(!audio_ptr.is_null());
+        assert!(unsafe { eidolith_runtime_take_audio_stream_v2(rt) }.is_null());
 
-        let mut pcm = [0.0f32; 256];
-        assert_eq!(unsafe { eidolith_runtime_render_audio_v2(rt, pcm.as_mut_ptr(), 128) }, 0);
-        assert!(pcm.iter().all(|s| s.is_finite()));
+        // Send exclusive audio pointer to dedicated audio thread.
+        let audio_addr = audio_ptr as usize;
+        let audio_thread = thread::spawn(move || {
+            let s = audio_addr as *mut EidolithAudioStream;
+            let mut pcm = [0.0f32; 256];
+            for _ in 0..400 {
+                let rc = unsafe { eidolith_audio_stream_render_v2(s, pcm.as_mut_ptr(), 128) };
+                assert_eq!(rc, 0);
+                assert!(pcm.iter().all(|v| v.is_finite() && v.abs() <= 1.0));
+                thread::yield_now();
+            }
+            // Wait until runtime destruction propagates shutdown, then confirm silence.
+            let mut final_buf = [1.0f32; 128];
+            let mut silenced = false;
+            for _ in 0..2000 {
+                assert_eq!(
+                    unsafe { eidolith_audio_stream_render_v2(s, final_buf.as_mut_ptr(), 64) },
+                    0
+                );
+                if final_buf.iter().all(|&v| v == 0.0) {
+                    silenced = true;
+                    break;
+                }
+                thread::yield_now();
+            }
+            assert!(silenced, "audio stream did not silence after runtime destroy");
+            unsafe { eidolith_audio_stream_destroy_v2(s) };
+        });
+
+        // Simulation thread concurrently steps runtime & pauses/resumes audio.
+        let mut out = EidolithRuntimeStepOutputV2::default();
+        for f in 0..200u64 {
+            let inp = EidolithRuntimeStepInputV2 {
+                abi_version: EIDOLITH_RUNTIME_V2_ABI_VERSION,
+                struct_size: size_of::<EidolithRuntimeStepInputV2>() as u32,
+                timestamp_us: (f + 1) * 8_333,
+                display_hz: 120,
+                audio_focus: if f == 100 { 1 } else { 0 },
+                move_x: 1.0,
+                ..Default::default()
+            };
+            assert_eq!(unsafe { eidolith_runtime_step_v2(rt, &inp, &mut out) }, 0);
+            assert!(out.resident_chunks <= 16);
+        }
+        assert_eq!(unsafe { eidolith_runtime_set_audio_paused_v2(rt, 1) }, 0);
 
         let mut json_buf = [0u8; 2048];
         let written = unsafe {
@@ -294,8 +411,10 @@ mod tests {
         };
         assert!(written > 0);
         let text = std::str::from_utf8(&json_buf[..written as usize]).unwrap();
-        assert!(text.contains("\"total_frames\":1"));
+        assert!(text.contains("\"total_frames\":200"));
 
+        // Intentionally destroy runtime BEFORE audio thread destroys audio stream.
         unsafe { eidolith_runtime_destroy_v2(rt) };
+        audio_thread.join().unwrap();
     }
 }

@@ -17,6 +17,7 @@ fn main() {
         ..Default::default()
     };
     let mut rt = EidolithRuntime::new(config).expect("init failed");
+    let mut audio = rt.take_audio_stream().expect("audio stream");
     let mut pcm = [0.0f32; 512];
     let mut ts_us = 0u64;
 
@@ -37,7 +38,7 @@ fn main() {
             fold_transition: frame == 500,
         });
         if frame % 8 == 0 {
-            rt.render_audio(&mut pcm);
+            audio.render_interleaved_stereo(&mut pcm);
         }
     }
 

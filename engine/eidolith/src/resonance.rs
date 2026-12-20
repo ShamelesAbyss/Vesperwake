@@ -4,7 +4,7 @@
 //! zero heap allocation, zero blocking locks, zero mutexes, zero file I/O in `render_block`.
 
 use std::f32::consts::FRAC_PI_2;
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicU8, AtomicUsize, Ordering};
 
 pub const MAX_VOICES: usize = 32;
 pub const DEFAULT_SAMPLE_RATE: f32 = 48_000.0;
@@ -273,6 +273,115 @@ impl<const N: usize> Default for AudioCommandQueue<N> {
     }
 }
 
+/// Shared simulation-to-audio transport combining:
+/// 1. Dedicated out-of-band atomic control registers for ESSENTIAL state (focus loss, pause,
+///    stop-all, shutdown, listener, biome ambience) — guaranteed delivered even when the
+///    transient command ring is 100% saturated.
+/// 2. A wait-free SPSC ring buffer for transient voice commands.
+pub struct AudioChannel<const N: usize> {
+    commands: AudioCommandQueue<N>,
+    focus_state: AtomicU8,
+    paused: AtomicBool,
+    shutdown: AtomicBool,
+    stop_all_epoch: AtomicU64,
+    listener_x_bits: AtomicU32,
+    listener_y_bits: AtomicU32,
+    listener_radius_bits: AtomicU32,
+    biome_packed: AtomicU64, // low 8 bits = biome ordinal, bits 32..64 = target_gain f32 bits
+}
+
+impl<const N: usize> AudioChannel<N> {
+    pub fn new() -> Self {
+        Self {
+            commands: AudioCommandQueue::new(),
+            focus_state: AtomicU8::new(0),
+            paused: AtomicBool::new(false),
+            shutdown: AtomicBool::new(false),
+            stop_all_epoch: AtomicU64::new(0),
+            listener_x_bits: AtomicU32::new(0.0f32.to_bits()),
+            listener_y_bits: AtomicU32::new(0.0f32.to_bits()),
+            listener_radius_bits: AtomicU32::new(24.0f32.to_bits()),
+            biome_packed: AtomicU64::new(0),
+        }
+    }
+
+    pub fn try_push_voice(&self, cmd: AudioCommand) -> bool {
+        match cmd {
+            AudioCommand::SetFocusState(s) => {
+                self.set_focus(s);
+                true
+            }
+            AudioCommand::SetListener {
+                world_x,
+                world_y,
+                hearing_radius,
+            } => {
+                self.set_listener(world_x, world_y, hearing_radius);
+                true
+            }
+            AudioCommand::SetBiomeAmbience { biome, target_gain } => {
+                self.set_biome_ambience(biome, target_gain);
+                true
+            }
+            other => self.commands.try_push(other),
+        }
+    }
+
+    pub fn set_focus(&self, state: AudioFocusState) {
+        let code = match state {
+            AudioFocusState::Gain => 0u8,
+            AudioFocusState::Duck => 1u8,
+            AudioFocusState::Loss => 2u8,
+        };
+        self.focus_state.store(code, Ordering::Release);
+    }
+
+    pub fn set_paused(&self, paused: bool) {
+        self.paused.store(paused, Ordering::Release);
+    }
+
+    pub fn request_shutdown(&self) {
+        self.shutdown.store(true, Ordering::Release);
+        self.paused.store(true, Ordering::Release);
+        self.stop_all();
+    }
+
+    pub fn is_shutdown_requested(&self) -> bool {
+        self.shutdown.load(Ordering::Acquire)
+    }
+
+    pub fn stop_all(&self) {
+        self.stop_all_epoch.fetch_add(1, Ordering::Release);
+    }
+
+    pub fn set_listener(&self, world_x: f32, world_y: f32, hearing_radius: f32) {
+        self.listener_x_bits.store(world_x.to_bits(), Ordering::Release);
+        self.listener_y_bits.store(world_y.to_bits(), Ordering::Release);
+        self.listener_radius_bits.store(hearing_radius.to_bits(), Ordering::Release);
+    }
+
+    pub fn set_biome_ambience(&self, biome: BiomeId, target_gain: f32) {
+        let bid = match biome {
+            BiomeId::Surface => 0u64,
+            BiomeId::Lanternfen => 1u64,
+            BiomeId::Cavern => 2u64,
+            BiomeId::Underworld => 3u64,
+        };
+        let packed = bid | (u64::from(target_gain.to_bits()) << 32);
+        self.biome_packed.store(packed, Ordering::Release);
+    }
+
+    pub fn command_queue(&self) -> &AudioCommandQueue<N> {
+        &self.commands
+    }
+}
+
+impl<const N: usize> Default for AudioChannel<N> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 #[derive(Debug, Clone, Copy)]
 struct Voice {
     active: bool,
@@ -339,6 +448,9 @@ pub struct AudioMixer {
     ambience_rng: u32,
     stolen_count: u64,
     sanitized_count: u64,
+    last_stop_all_epoch: u64,
+    paused: bool,
+    shut_down: bool,
 }
 
 impl AudioMixer {
@@ -365,7 +477,85 @@ impl AudioMixer {
             ambience_rng: 0x6D2B_79F5,
             stolen_count: 0,
             sanitized_count: 0,
+            last_stop_all_epoch: 0,
+            paused: false,
+            shut_down: false,
         }
+    }
+
+    pub fn is_paused(&self) -> bool {
+        self.paused
+    }
+
+    pub fn is_shut_down(&self) -> bool {
+        self.shut_down
+    }
+
+    /// Apply essential out-of-band atomic controls from `channel` even if the ring queue is full.
+    pub fn sync_controls<const N: usize>(&mut self, channel: &AudioChannel<N>) {
+        let stop_epoch = channel.stop_all_epoch.load(Ordering::Acquire);
+        if stop_epoch != self.last_stop_all_epoch {
+            self.last_stop_all_epoch = stop_epoch;
+            for v in &mut self.voices {
+                v.active = false;
+            }
+            for ch in &mut self.ambience {
+                ch.gain = 0.0;
+                ch.target_gain = 0.0;
+            }
+        }
+        let fs = match channel.focus_state.load(Ordering::Acquire) {
+            1 => AudioFocusState::Duck,
+            2 => AudioFocusState::Loss,
+            _ => AudioFocusState::Gain,
+        };
+        self.focus_state = fs;
+        if fs == AudioFocusState::Loss {
+            self.focus_gain = 0.0;
+        }
+        self.paused = channel.paused.load(Ordering::Acquire);
+        self.shut_down = channel.shutdown.load(Ordering::Acquire);
+
+        let lx = f32::from_bits(channel.listener_x_bits.load(Ordering::Acquire));
+        let ly = f32::from_bits(channel.listener_y_bits.load(Ordering::Acquire));
+        let lr = f32::from_bits(channel.listener_radius_bits.load(Ordering::Acquire));
+        self.listener_x = sanitize_finite(lx, self.listener_x);
+        self.listener_y = sanitize_finite(ly, self.listener_y);
+        self.hearing_radius = sanitize_finite(lr, 24.0).clamp(1.0, 512.0);
+
+        let packed = channel.biome_packed.load(Ordering::Acquire);
+        let biome = match (packed & 0xFF) as u8 {
+            1 => BiomeId::Lanternfen,
+            2 => BiomeId::Cavern,
+            3 => BiomeId::Underworld,
+            _ => BiomeId::Surface,
+        };
+        let target_gain = sanitize_finite(f32::from_bits((packed >> 32) as u32), 0.0).clamp(0.0, 1.0);
+        for ch in &mut self.ambience {
+            ch.target_gain = if ch.biome == biome { target_gain } else { 0.0 };
+        }
+    }
+
+    /// Real-time audio callback entry point: guarantees out-of-band controls even when queue is full.
+    pub fn render_from_channel<const N: usize>(
+        &mut self,
+        channel: &AudioChannel<N>,
+        interleaved_stereo: &mut [f32],
+    ) {
+        self.sync_controls(channel);
+        if self.shut_down || self.paused || self.focus_state == AudioFocusState::Loss {
+            // Drain transient voices while silent so stale sounds don't burst on resume.
+            let mut drained = 0usize;
+            while drained < N && channel.commands.try_pop().is_some() {
+                drained += 1;
+            }
+            for s in interleaved_stereo.iter_mut() {
+                *s = 0.0;
+            }
+            return;
+        }
+        self.drain_queue(&channel.commands);
+        self.render_block(interleaved_stereo);
     }
 
     pub fn active_voice_count(&self) -> usize {

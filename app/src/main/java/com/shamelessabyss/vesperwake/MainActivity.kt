@@ -1001,6 +1001,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         nextSaveDocumentRequest=savedInstanceState?.getInt("vesper-save-document-next",7400)?.coerceIn(7400,32001) ?: 7400
+        eidolithRuntime.start(seed = SEED, displayHz = currentDisplayHz())
         glass = GlassSound(this)
         val remembered=runCatching { slotPrefs().getString("active",null) }.getOrNull()
         currentSlot=WorldSlot.entries.firstOrNull { it.name==remembered } ?: WorldSlot.LEGACY
@@ -1233,8 +1234,12 @@ class MainActivity : Activity() {
         if(!::hardware.isInitialized) return
         if(!hasFocus) hardware.reset() else if(dialog==null) showImmersive(controls.read().immersive)
     }
+    private val eidolithRuntime = EidolithNativeRuntime()
+    private fun currentDisplayHz(): Int =
+        if (android.os.Build.VERSION.SDK_INT >= 30) (display?.refreshRate ?: 60f).toInt().coerceAtLeast(1) else 60
     override fun onConfigurationChanged(configuration:android.content.res.Configuration) {
         super.onConfigurationChanged(configuration)
+        eidolithRuntime.step(displayHz = currentDisplayHz(), foldTransition = true)
         applyControlProfile()
     }
     override fun dispatchGenericMotionEvent(event:MotionEvent):Boolean {
@@ -1247,8 +1252,9 @@ class MainActivity : Activity() {
     }
     override fun onStart() { super.onStart(); posture.start(); hardware.start() }
     override fun onStop() { hardware.stop(); posture.stop(); super.onStop() }
-    override fun onResume() { super.onResume(); glass.resume(); field.resume() }
+    override fun onResume() { super.onResume(); eidolithRuntime.setPaused(false); eidolithRuntime.step(displayHz = currentDisplayHz()); glass.resume(); field.resume() }
     override fun onPause() {
+        eidolithRuntime.setPaused(true)
         if(scaffoldLease!=null) dialog?.setMessage("Reading paused. Reopen the check from the Journal for a current observation.")
         releaseModalReads(); hardware.reset(); field.pause(); glass.pause(); super.onPause()
     }
@@ -1272,6 +1278,7 @@ class MainActivity : Activity() {
         dialog?.setOnDismissListener(null)
         dialog?.dismiss()
         dialog=null
+        eidolithRuntime.close()
         field.close(); glass.close()
         super.onDestroy()
     }

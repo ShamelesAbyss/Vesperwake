@@ -18,6 +18,10 @@ fn unified_runtime_drives_all_subsystems_cohesively() {
     let mut rt = EidolithRuntime::new(cfg).expect("runtime init");
     assert!(rt.is_initialized());
 
+    // Split ownership: audio stream can be taken at most ONCE.
+    let mut audio = rt.take_audio_stream().expect("first audio stream take");
+    assert!(rt.take_audio_stream().is_none());
+
     let mut ts_us = 0u64;
     let mut last_out = None;
     for frame in 0..120 {
@@ -43,9 +47,9 @@ fn unified_runtime_drives_all_subsystems_cohesively() {
     let out = last_out.unwrap();
     assert!(out.player_anchor.x > 0);
 
-    // Real-time audio callback produces finite stereo PCM.
+    // Real-time audio callback runs on its own exclusive stream handle.
     let mut pcm = vec![0.0f32; 512];
-    rt.render_audio(&mut pcm);
+    audio.render_interleaved_stereo(&mut pcm);
     assert!(pcm.iter().all(|s| s.is_finite() && s.abs() <= 1.0));
 
     // Sparse edit + HMAC-SHA256 sealed snapshot roundtrip.
@@ -54,7 +58,10 @@ fn unified_runtime_drives_all_subsystems_cohesively() {
     assert_eq!(rt.verify_world_snapshot(&snap, &tag), SaveSealStatus::Valid);
     let mut tampered = snap.clone();
     tampered[0] ^= 0xFF;
-    assert_eq!(rt.verify_world_snapshot(&tampered, &tag), SaveSealStatus::QuarantinedMismatch);
+    assert_eq!(
+        rt.verify_world_snapshot(&tampered, &tag),
+        SaveSealStatus::QuarantinedMismatch
+    );
 
     // SENTINEL reports real frame count and fold transition.
     let json = rt.export_sentinel_json();
@@ -62,6 +69,10 @@ fn unified_runtime_drives_all_subsystems_cohesively() {
     assert!(json.contains("\"fold_transitions\":1"));
     assert!(json.contains("\"gpu_mean_us\":\"unmeasured\""));
 
+    // Destroying runtime FIRST must safely silence the surviving audio stream via Arc<AudioChannel>.
     rt.shutdown();
-    assert!(!rt.is_initialized());
+    drop(rt);
+    audio.render_interleaved_stereo(&mut pcm);
+    assert!(audio.is_shut_down());
+    assert!(pcm.iter().all(|&s| s == 0.0));
 }

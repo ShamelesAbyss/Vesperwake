@@ -1,17 +1,24 @@
 //! Unified EIDOLITH Engine Runtime — cohesive, reusable orchestrator integrating
 //! VELOCITY, KINETIC, STRATA, RESONANCE, AEGIS, and SENTINEL.
 //!
+//! Ownership contract (eliminates simulation/audio mutable aliasing):
+//!   - `EidolithRuntime` is owned exclusively by the simulation/main thread.
+//!   - `EidolithAudioStream` is extracted ONCE via `take_audio_stream()` and owned
+//!     exclusively by the real-time audio callback thread.
+//!   - Communication between them flows solely through `Arc<AudioChannel<128>>`
+//!     (out-of-band atomic control registers + wait-free SPSC voice ring).
+//!
 //! Zero Vesperwake-specific creative content or lore lives in this module.
-//! Any independent procedural game can configure and drive `EidolithRuntime`.
 
 use crate::aegis::{AegisEngine, EnforcementState, ProtectedU64, ResponsePolicy, SaveIntegritySeal, SaveSealStatus};
 use crate::kinetic::{
     step_body, KinematicBody, MoveIntent, PhysicsParams, SolidTileQuery, WorldTileCoord,
 };
-use crate::resonance::{AudioCommand, AudioCommandQueue, AudioFocusState, AudioMixer, BiomeId};
+use crate::resonance::{AudioChannel, AudioCommand, AudioFocusState, AudioMixer, BiomeId};
 use crate::sentinel::{FrameSample, SentinelSummary, SentinelTelemetry, WorkloadKind};
 use crate::strata::{StrataWorld, VerticalStratum, WorldSizePreset};
 use crate::velocity::{FrameArena, PacingDecision, RefreshGovernor, ThermalState};
+use std::sync::Arc;
 use std::time::Instant;
 
 /// Engine configuration passed once at runtime initialization.
@@ -83,15 +90,33 @@ impl<'a> SolidTileQuery for StrataSolidQuery<'a> {
     }
 }
 
-/// Cohesive, reusable EIDOLITH engine runtime instance.
+/// Exclusive real-time audio-thread consumer extracted once from `EidolithRuntime`.
+/// Safe to send to and own on the AAudio/Oboe callback thread independently of `EidolithRuntime`.
+pub struct EidolithAudioStream {
+    channel: Arc<AudioChannel<128>>,
+    mixer: AudioMixer,
+}
+
+impl EidolithAudioStream {
+    /// Zero-allocation, non-blocking real-time stereo render callback.
+    pub fn render_interleaved_stereo(&mut self, out: &mut [f32]) {
+        self.mixer.render_from_channel(&self.channel, out);
+    }
+
+    pub fn is_shut_down(&self) -> bool {
+        self.mixer.is_shut_down() || self.channel.is_shutdown_requested()
+    }
+}
+
+/// Cohesive, reusable EIDOLITH engine runtime instance (simulation/main thread owner).
 pub struct EidolithRuntime {
     governor: RefreshGovernor,
     arena: FrameArena,
     world: StrataWorld,
     player: KinematicBody,
     physics: PhysicsParams,
-    audio_queue: AudioCommandQueue<128>,
-    audio_mixer: AudioMixer,
+    audio_channel: Arc<AudioChannel<128>>,
+    audio_stream_pending: Option<EidolithAudioStream>,
     aegis: AegisEngine,
     protected_stats: [ProtectedU64; 4],
     sentinel: SentinelTelemetry,
@@ -121,20 +146,31 @@ impl EidolithRuntime {
         for (i, b) in key.iter_mut().enumerate() {
             *b = ((config.seed >> ((i % 8) * 8)) as u8).wrapping_add(i as u8);
         }
+        let audio_channel = Arc::new(AudioChannel::new());
+        let audio_stream_pending = Some(EidolithAudioStream {
+            channel: Arc::clone(&audio_channel),
+            mixer: AudioMixer::new(config.sample_rate_hz),
+        });
         Ok(Self {
             governor: RefreshGovernor::new(config.display_hz, config.sim_tick_hz),
             arena,
             world,
             player,
             physics: PhysicsParams::default(),
-            audio_queue: AudioCommandQueue::new(),
-            audio_mixer: AudioMixer::new(config.sample_rate_hz),
+            audio_channel,
+            audio_stream_pending,
             aegis: AegisEngine::new(config.seed, config.sim_tick_hz, config.aegis_policy),
             protected_stats,
             sentinel: SentinelTelemetry::with_default_capacity(config.workload),
             save_seal: SaveIntegritySeal::new(key),
             initialized: true,
         })
+    }
+
+    /// Hand off exclusive ownership of the audio consumer stream to the audio thread.
+    /// Returns `Some` at most once; subsequent calls return `None`.
+    pub fn take_audio_stream(&mut self) -> Option<EidolithAudioStream> {
+        self.audio_stream_pending.take()
     }
 
     pub fn is_initialized(&self) -> bool {
@@ -153,8 +189,16 @@ impl EidolithRuntime {
         &self.player
     }
 
+    pub fn set_audio_paused(&self, paused: bool) {
+        self.audio_channel.set_paused(paused);
+    }
+
+    pub fn stop_all_audio(&self) {
+        self.audio_channel.stop_all();
+    }
+
     pub fn enqueue_audio(&self, cmd: AudioCommand) -> bool {
-        self.audio_queue.try_push(cmd)
+        self.audio_channel.try_push_voice(cmd)
     }
 
     /// Execute one unified frame across VELOCITY, KINETIC, STRATA, RESONANCE, AEGIS, and SENTINEL.
@@ -167,7 +211,8 @@ impl EidolithRuntime {
         if input.fold_transition {
             self.sentinel.record_fold_transition();
         }
-        let _ = self.audio_queue.try_push(AudioCommand::SetFocusState(input.audio_focus));
+        // Out-of-band atomic control update (guaranteed even if transient voice ring is full).
+        self.audio_channel.set_focus(input.audio_focus);
 
         // 1. VELOCITY frame pacing & fixed simulation budget.
         let prev_cpu_est = self.governor.ewma_frame_us().round().max(1.0) as u64;
@@ -184,15 +229,21 @@ impl EidolithRuntime {
         self.world.ensure_chunk_loaded(cx, cy);
         let stratum = self.world.classify_stratum(self.player.anchor.y);
         let biome = match stratum {
-            VerticalStratum::AstralFrontier | VerticalStratum::EmpyreanReach | VerticalStratum::Surface => BiomeId::Surface,
+            VerticalStratum::AstralFrontier
+            | VerticalStratum::EmpyreanReach
+            | VerticalStratum::Surface => BiomeId::Surface,
             VerticalStratum::Rootlands => BiomeId::Lanternfen,
-            VerticalStratum::HollowDeeps | VerticalStratum::BuriedAges | VerticalStratum::AbyssalCrust => BiomeId::Cavern,
+            VerticalStratum::HollowDeeps
+            | VerticalStratum::BuriedAges
+            | VerticalStratum::AbyssalCrust => BiomeId::Cavern,
             VerticalStratum::Infernum => BiomeId::Underworld,
         };
-        let _ = self.audio_queue.try_push(AudioCommand::SetBiomeAmbience {
-            biome,
-            target_gain: 0.4,
-        });
+        self.audio_channel.set_biome_ambience(biome, 0.4);
+        self.audio_channel.set_listener(
+            self.player.anchor.x as f32 + self.player.local_x,
+            self.player.anchor.y as f32 + self.player.local_y,
+            24.0,
+        );
 
         // 3. AEGIS bounded runtime integrity tick.
         let aegis_ns = self.aegis.tick_async_budget(
@@ -229,12 +280,6 @@ impl EidolithRuntime {
         }
     }
 
-    /// Real-time safe stereo audio render call (drains wait-free SPSC queue, zero allocation).
-    pub fn render_audio(&mut self, interleaved_stereo: &mut [f32]) {
-        self.audio_mixer.drain_queue(&self.audio_queue);
-        self.audio_mixer.render_block(interleaved_stereo);
-    }
-
     /// Export sparse world snapshot sealed with AEGIS HMAC-SHA256.
     pub fn export_sealed_world_snapshot(&self) -> (Vec<u8>, [u8; 32]) {
         let data = self.world.export_sparse_snapshot();
@@ -254,7 +299,15 @@ impl EidolithRuntime {
         self.sentinel.export_json()
     }
 
+    /// Request permanent audio shutdown and mark runtime uninitialized.
     pub fn shutdown(&mut self) {
+        self.audio_channel.request_shutdown();
         self.initialized = false;
+    }
+}
+
+impl Drop for EidolithRuntime {
+    fn drop(&mut self) {
+        self.audio_channel.request_shutdown();
     }
 }

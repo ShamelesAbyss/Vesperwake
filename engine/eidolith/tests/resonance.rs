@@ -187,3 +187,69 @@ fn wait_free_spsc_queue_preserves_exact_fifo_across_two_threads() {
     producer.join().unwrap();
     assert!(queue.is_empty());
 }
+
+#[test]
+fn saturated_queue_still_delivers_focus_loss_pause_stop_all_and_shutdown() {
+    use eidolith::resonance::AudioChannel;
+
+    let ch = AudioChannel::<4>::new();
+    let mut mixer = AudioMixer::new(DEFAULT_SAMPLE_RATE);
+
+    // Fill transient SPSC ring to 100% capacity.
+    for i in 0..4u32 {
+        assert!(ch.try_push_voice(AudioCommand::PlayVoice {
+            voice_tag: i,
+            sound: SoundId::CaveAmbience,
+            priority: 5,
+            gain: 0.9,
+            world_x: 0.0,
+            world_y: 0.0,
+            seed: i + 1,
+        }));
+    }
+    assert!(!ch.try_push_voice(AudioCommand::PlayVoice {
+        voice_tag: 99,
+        sound: SoundId::Jump,
+        priority: 9,
+        gain: 1.0,
+        world_x: 0.0,
+        world_y: 0.0,
+        seed: 99,
+    }));
+
+    // Essential focus loss MUST take effect immediately even while queue is full.
+    ch.set_focus(AudioFocusState::Loss);
+    let mut buf = vec![1.0f32; 256];
+    mixer.render_from_channel(&ch, &mut buf);
+    assert!(buf.iter().all(|&s| s == 0.0));
+
+    // Regain focus, start sound, verify pause silences immediately.
+    ch.set_focus(AudioFocusState::Gain);
+    assert!(ch.try_push_voice(AudioCommand::PlayVoice {
+        voice_tag: 200,
+        sound: SoundId::MiningImpact,
+        priority: 5,
+        gain: 0.9,
+        world_x: 0.0,
+        world_y: 0.0,
+        seed: 200,
+    }));
+    mixer.render_from_channel(&ch, &mut buf);
+    assert!(buf.iter().any(|&s| s.abs() > 1e-4));
+
+    ch.set_paused(true);
+    mixer.render_from_channel(&ch, &mut buf);
+    assert!(buf.iter().all(|&s| s == 0.0));
+
+    // Stop-all clears active voices.
+    ch.set_paused(false);
+    ch.stop_all();
+    mixer.render_from_channel(&ch, &mut buf);
+    assert_eq!(mixer.active_voice_count(), 0);
+
+    // Shutdown permanently silences and sets is_shut_down().
+    ch.request_shutdown();
+    mixer.render_from_channel(&ch, &mut buf);
+    assert!(mixer.is_shut_down());
+    assert!(buf.iter().all(|&s| s == 0.0));
+}
