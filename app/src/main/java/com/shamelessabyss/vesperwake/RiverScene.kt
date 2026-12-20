@@ -38,14 +38,21 @@ internal fun RootsPanel.waterworks(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,
         if(stream){
             val lo=minOf(x,ax)
             val hi=maxOf(x,ax)
-            b.gradient(lo,base-.18f*u,hi,base,0x60468092,0xc0328995.toInt())
+            b.gradient(lo,base-.29f*u,hi,base+.04f*u,0x966abca6.toInt(),0xee174b72.toInt())
+            b.rect(lo,base-.19f*u,hi,base-.13f*u,0xff52bfc3.toInt())
             val phase=(tick%36L)/36f
             for(i in 0 until 14){
                 val xx=x+(ax-x)*((i+phase)/14f)
                 b.rect(xx-.15f*u,base-.19f*u,xx+.15f*u,base-.14f*u,foam)
             }
+            // The final tile drops vertically into the open Home pilot.
+            b.gradient(ax-.21f*u,base,ax+.21f*u,foot,0xce75d9d8.toInt(),0xee286391.toInt())
             b.fen(FenArt.FALL,((tick/5)%6).toInt(),ax-.35f*u,base-.18f*u,.7f*u,2.14f*u)
             b.gradient(minOf(ax,sx(home))-.45f*u,foot-.32f*u,maxOf(ax,sx(home))+.45f*u,foot,foam,0x9060799b.toInt())
+            for(i in 0 until minOf(4,a[18])){
+                val vx=sx(home)+u*(i*.22f-.42f)
+                b.rect(vx,foot-u*(.11f+.05f*(i%2)),vx+.12f*u,foot,0xfffadd8f.toInt())
+            }
             b.fen(FenArt.MIST,((tick/8)%6).toInt(),ax-u,foot-.85f*u,2*u,u,0x9fffffff.toInt())
         }
         for(i in -2..2){

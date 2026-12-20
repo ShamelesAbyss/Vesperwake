@@ -2524,7 +2524,12 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             for(i in 0 until count)if(read(first+i)) rootsScratch.copyInto(out,i*28)
             return out
         }
-        return RootsPanel(page,p,columns(37,6),if(page==2 || p[2]==1)columns(70,4) else IntArray(0),river)
+        val worn=when {
+            page==5->p[17]
+            p[2]==1 && river.getOrNull(9) in 1..4 && read(5)->rootsScratch[17]
+            else->0
+        }
+        return RootsPanel(page,p,columns(37,6),if(page==2 || p[2]==1)columns(70,4) else IntArray(0),river,worn)
     }
     private var roadTarget:RoadTarget?=null
     private var roadDown:RoadTarget?=null
@@ -4144,7 +4149,6 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 }
                 p.road?.horizon(vkBgBatch,mx,my,cx,cy,u,p.clockTicks)
                 p.road?.verge(vkBgBatch,mx,my,cx,cy,u,p.left,p.top,cols,rows,terrainCells,p.seed,if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L)
-                p.road?.scenery?.waterworks(vkBgBatch,mx,my,cx,cy,u,if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L)
                 p.road?.scenery?.canopy(vkBgBatch,mx,my,cx,cy,u,if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L)
                 p.road?.animal(vkBgBatch,mx,my,cx,cy,u,canAnimateField && !weatherMotionReduced)
                 if(strataRef!=null && p.road?.expedition!=true) {
@@ -4164,6 +4168,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             if(passEffects) Lanternfen.shadow(vkFgBatch,terrainCells,cols,p.left,p.top,p.lights,
                 strataRef,originX,originY,u,width,height)
             if(passActors) {
+                // The pilot grate, lamp and stream sit in the open cuts.
+                // Drawing them before the terrain pass buried the water.
+                p.road?.scenery?.waterworks(vkFgBatch,mx,my,cx,cy,u,if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L)
                 // Flora (wick reeds & steppe tufts)
                 if(strataRef!=null && u>=14f) {
                     for(i in p.cells.indices) {
@@ -4299,7 +4306,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 val sx=mx+(playerX-cx).toFloat()*u
                 val sy=my+(playerY-cy).toFloat()*u
                 vkFgBatch.surveyor(sFrame,sx,sy,u,playerFacesLeft)
-                if(p.guideMode==Tile.AIR) Lanternfen.pick(vkFgBatch,sx,sy,u,playerFacesLeft,
+                val kit=p.road?.scenery
+                val holding=kit!=null && kit.worn!=0 && !kit.dead &&
+                    kit.outfit(vkFgBatch,sx,sy,u,playerFacesLeft,sFrame,p.progress>0 || kit.page==1 || p.guideMode!=Tile.AIR)
+                if(!holding && p.guideMode==Tile.AIR) Lanternfen.pick(vkFgBatch,sx,sy,u,playerFacesLeft,
                     p.upgraded,p.strideAfter,p.progress,canAnimateField)
             }
 
