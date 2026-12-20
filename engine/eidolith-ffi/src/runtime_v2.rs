@@ -758,6 +758,68 @@ pub unsafe extern "C" fn eidolith_world_begin_v2(handle: *mut EidolithRuntime, s
     .unwrap_or(0)
 }
 
+/// # Safety
+/// A live handle must be accessed exclusively; null reports failure.
+#[no_mangle]
+pub unsafe extern "C" fn eidolith_world_begin_continental_v1(
+    handle: *mut EidolithRuntime, seed: i64, high: u64, low: u64, size: u32,
+) -> u64 {
+    use eidolith::{genesis::Size, worldforge::WorldKey};
+    let Some(&size) = Size::ALL.get(size as usize) else { return 0 };
+    if handle.is_null() { return 0; }
+    let mut id = [0u8; 16];
+    id[..8].copy_from_slice(&high.to_be_bytes());
+    id[8..].copy_from_slice(&low.to_be_bytes());
+    catch_unwind(AssertUnwindSafe(|| {
+        let rt = unsafe { &mut *handle };
+        rt.vesper_begin_continental(WorldKey { id, seed, size }).unwrap_or(0)
+    })).unwrap_or(0)
+}
+
+/// Create an initial Continental save from a seed without mutating an active session.
+/// # Safety
+/// out must be writable for cap bytes and remain exclusively borrowed.
+#[no_mangle]
+pub unsafe extern "C" fn eidolith_world_create_continental_save_v1(
+    seed: i64, high: u64, low: u64, size: u32, out: *mut u8, cap: usize,
+) -> i32 {
+    use eidolith::{genesis::Size, vesper_world::VesperWorld, worldforge::WorldKey};
+    let Some(&size) = Size::ALL.get(size as usize) else { return -1 };
+    if out.is_null() || cap == 0 { return -1; }
+    let mut id = [0u8; 16];
+    id[..8].copy_from_slice(&high.to_be_bytes());
+    id[8..].copy_from_slice(&low.to_be_bytes());
+    catch_unwind(AssertUnwindSafe(|| {
+        let Some(world) = VesperWorld::begin_continental(WorldKey { id, seed, size }, 1) else { return -1 };
+        let bytes=world.encode_save();
+        if bytes.len() > cap { return -2; }
+        unsafe { std::ptr::copy_nonoverlapping(bytes.as_ptr(),out,bytes.len()) };
+        bytes.len() as i32
+    })).unwrap_or(-3)
+}
+
+/// # Safety
+/// A non-null handle must refer to a live runtime, with no overlapping accesses.
+#[no_mangle]
+pub unsafe extern "C" fn eidolith_world_profile_v1(handle: *const EidolithRuntime) -> i32 {
+    if handle.is_null() { return 0; }
+    let rt = unsafe { &*handle };
+    if rt.vesper().continental_key().is_some() { 2 } else { 1 }
+}
+
+/// # Safety
+/// A non-null handle must refer to a live runtime, with no overlapping accesses.
+#[no_mangle]
+pub unsafe extern "C" fn eidolith_world_terrain_query_v1(
+    handle: *const EidolithRuntime, x: i32, y: i32, elevation: u8,
+) -> i32 {
+    if handle.is_null() { return i32::MIN; }
+    catch_unwind(AssertUnwindSafe(|| {
+        let world = unsafe { &*handle }.vesper();
+        if elevation != 0 { world.surface(x) } else { i32::from(world.tile(x, y)) }
+    })).unwrap_or(i32::MIN)
+}
+
 /// Decode a `VSPR` v1/v2/v3 save into the authoritative Rust VesperWorld. Returns session ID (>= 1) or 0 on failure.
 ///
 /// # Safety
@@ -1266,3 +1328,74 @@ mod tests {
     }
 }
 
+
+/// Read (verb zero) or transact against the displayed session and journal revision.
+/// # Safety
+/// The caller exclusively owns a live handle and 28 writable, non-overlapping i32s.
+#[no_mangle]
+pub unsafe extern "C" fn eidolith_water_road_v1(
+    handle: *mut EidolithRuntime, sid: u64, revision: u32, verb: i32, rune: i32,
+    out: *mut i32, count: usize,
+) -> i32 {
+    if handle.is_null() || out.is_null() || count != 28 { return -1; }
+    catch_unwind(AssertUnwindSafe(|| {
+        let rt = unsafe { &mut *handle };
+        if sid == 0 || rt.vesper().world_session_id != sid { return -1; }
+        let accepted = verb != 0 && rt.road_use(sid, revision, verb, rune);
+        let frame = rt.vesper().road_frame();
+        unsafe { std::ptr::copy_nonoverlapping(frame.as_ptr(), out, frame.len()) };
+        i32::from(accepted)
+    })).unwrap_or(-8)
+}
+
+#[test]
+fn road_packet_is_bounded_and_session_scoped() {
+    let mut rt = EidolithRuntime::new(EngineConfig::default()).unwrap();
+    let sid = rt.vesper_begin(8);
+    for _ in 0..12 { rt.vesper_step_tick(0.,false); }
+    let mut packet = [0i32;28];
+    let ptr = packet.as_mut_ptr();
+    unsafe {
+        assert_eq!(eidolith_water_road_v1(&mut rt,sid,0,1,0,ptr,27),-1);
+        assert_eq!(eidolith_water_road_v1(&mut rt,sid,0,1,0,ptr,28),1);
+        assert_eq!(packet[3],6);
+        assert_eq!(eidolith_water_road_v1(&mut rt,sid,0,1,0,ptr,28),0);
+        let saved=rt.vesper_encode();
+        let reopened=rt.vesper_decode(&saved).unwrap();
+        assert_ne!(sid,reopened);
+        assert_eq!(eidolith_water_road_v1(&mut rt,sid,1,1,0,ptr,28),-1);
+        assert_eq!(eidolith_water_road_v1(&mut rt,reopened,0,0,0,ptr,28),0);
+        assert_eq!(packet[3],6);
+        assert_eq!(packet[4],1);
+    }
+}
+
+#[cfg(test)]
+mod continental_creation_contract {
+    use super::eidolith_world_create_continental_save_v1;
+    use eidolith::vesper_world::VesperWorld;
+
+    #[test]
+    fn detached_continental_creation_pins_profile_seed_size_and_id() {
+        let mut bytes = [0u8; 8192];
+        let len = unsafe {
+            eidolith_world_create_continental_save_v1(-17, 81, 82, 6, bytes.as_mut_ptr(), bytes.len())
+        };
+        assert!(len > 0);
+        let world = VesperWorld::decode_save(&bytes[..len as usize], 5).unwrap();
+        let key = world.continental_key().unwrap();
+        assert_eq!(key.seed, -17);
+        assert_eq!(key.size, eidolith::genesis::Size::Titanic);
+        assert_eq!(&key.id[..8], &81u64.to_be_bytes());
+        assert_eq!(&key.id[8..], &82u64.to_be_bytes());
+
+        let mut short = [0xa5u8; 16];
+        assert_eq!(unsafe {
+            eidolith_world_create_continental_save_v1(1, 1, 1, 0, short.as_mut_ptr(), short.len())
+        }, -2);
+        assert_eq!(short, [0xa5; 16]);
+        assert_eq!(unsafe {
+            eidolith_world_create_continental_save_v1(1, 0, 0, 0, short.as_mut_ptr(), short.len())
+        }, -1);
+    }
+}

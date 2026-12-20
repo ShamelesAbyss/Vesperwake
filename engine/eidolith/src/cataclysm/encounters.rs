@@ -186,6 +186,7 @@ pub enum Step {
     Recover,
     Finished,
 }
+#[derive(Clone, Debug)]
 pub struct Fight {
     boss: Boss,
     id: Identity,

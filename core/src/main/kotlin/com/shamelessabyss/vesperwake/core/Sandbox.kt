@@ -50,6 +50,8 @@ enum class Recipe(val output: Tile, val units: Int) {
 
 /** Optional single-authority native Rust engine delegate for VesperWorld. */
 interface NativeWorldAuthority {
+    fun generatedElevation(x:Int):Int? = null
+    fun projectedTile(x:Int,y:Int):Tile? = null
     fun stepTick(moveAxis: Double, jumpPressed: Boolean, outPose3: DoubleArray, outMeta3: LongArray): Int
     fun workMine(tx: Int, ty: Int): Int
     fun place(tx: Int, ty: Int, tileOrdinal: Int): Int
@@ -71,7 +73,7 @@ class Sandbox(val seed: Long) {
         const val MAX_EDITS = 8192
         const val DAY_TICKS = 14_400L
         const val WEATHER_TICKS = 1_800L
-        const val MAX_SAVE_LENGTH = 74 + 9 * MAX_EDITS
+        const val MAX_SAVE_LENGTH = 90 + 9 * MAX_EDITS
         private const val LIMIT = 1_000_000
         // Match the inclusive right-edge collision sample on freshly decoded poses.
         private const val BODY_RIGHT_EDGE = .279999
@@ -97,13 +99,21 @@ class Sandbox(val seed: Long) {
             }
             return world
         }
-        fun decode(bytes: ByteArray): Sandbox {
+        fun decode(bytes: ByteArray): Sandbox = decodeSnapshot(bytes, continentalMirror = false)
+
+        internal fun decodeNativeSlotMirror(bytes: ByteArray): Sandbox =
+            if (ContinentalSlotSave.matches(bytes))
+                decodeSnapshot(ContinentalSlotSave.innerSnapshot(bytes), continentalMirror = true)
+            else decode(bytes)
+
+        private fun decodeSnapshot(bytes: ByteArray, continentalMirror: Boolean): Sandbox {
             require(bytes.size in 65..MAX_SAVE_LENGTH)
             val b = ByteBuffer.wrap(bytes)
             require(b.getInt(bytes.size - 4) == crc(bytes, bytes.size - 4))
             require(b.int == MAGIC)
-            val version = b.int; require(version in 1..3)
+            val version = b.int; require(version in 1..4)
             val world = Sandbox(b.long)
+            world.continentalMirror = continentalMirror
             world.x = b.double; world.y = b.double; world.vy = b.double
             val jump = b.get().toInt()
             require(jump in 0..1); world.jumpHeld = jump == 1
@@ -111,10 +121,12 @@ class Sandbox(val seed: Long) {
                 val count = b.int; require(count in 0..MAX_EDITS); world.inventory[i] = count
             }
             val n = b.int
-            require(n in 0..MAX_EDITS && bytes.size == (when(version) { 1 -> 65; 2 -> 73; else -> 74 }) + n * 9)
+            require(n in 0..MAX_EDITS && bytes.size == (when(version) { 1 -> 65; 2 -> 73; 3 -> 74; else -> 90 }) + n * 9)
             repeat(n) {
                 val x = b.int; val y = b.int; val t = b.get().toInt()
-                require(world.editable(x, y) && t in 0..Tile.LUMEN.ordinal && world.natural(x, y) != tiles[t])
+                require(t in 0..Tile.LUMEN.ordinal)
+                if (continentalMirror) require(x in -65536..65535 && y in -4096..4095)
+                else require(world.editable(x, y) && world.natural(x, y) != tiles[t])
                 require(world.edits.put(world.key(x, y), tiles[t]) == null)
                 if(tiles[t]==Tile.LUMEN) world.lampCount++
             }
@@ -123,11 +135,32 @@ class Sandbox(val seed: Long) {
                 val owns = b.get().toInt(); require(owns in 0..1)
                 world.ownsMossboundPick = owns == 1
             }
-            require(world.x in (-LIMIT + .28)..(LIMIT - BODY_RIGHT_EDGE) && world.y in -96.0..128.0 && world.vy in -.30.. .42)
-            require(!world.blocked(world.x, world.y))
+            if (version == 4) {
+                // Preserve the native journal verbatim across portable export and detached copies.
+                val start = b.position()
+                val flags = b.int
+                val fiber = b.int
+                val cut = b.long
+                require(flags in 0..16383 && fiber in 0..99 && cut in -1L..world.clockTicks)
+                fun requires(mask:Int, dependencies:Int) =
+                    flags and mask == 0 || flags and dependencies == dependencies
+                require(requires(16,2) && requires(32,17) && requires(64,16) &&
+                    requires(384,104) && requires(512,256) && requires(1024,36) && requires(8192,4608) &&
+                    flags and 384 != 384)
+                world.roadJournal = bytes.copyOfRange(start, b.position())
+            }
+            require(world.vy in -.30.. .42)
+            if (continentalMirror) {
+                require(world.x in -65536.0..65536.0 && world.y in -4096.0..4096.0)
+            } else {
+                require(world.x in (-LIMIT + .28)..(LIMIT - BODY_RIGHT_EDGE) && world.y in -96.0..128.0)
+                require(!world.blocked(world.x, world.y))
+            }
             return world
         }
     }
+    private var continentalMirror = false
+    val usesContinentalGenerator: Boolean get() = continentalMirror || nativeContinental
     private val inventory = IntArray(tiles.size)
     private val edits = mutableMapOf<Long, Tile>()
     /** Optional pre-commit native authorization hook. When non-null, returning false blocks ALL mutation. */
@@ -136,6 +169,7 @@ class Sandbox(val seed: Long) {
     var onEditCommitted: ((tileX: Int, tileY: Int, newMaterial: Tile) -> Unit)? = null
     /** When non-null (live Android), Rust VesperWorld is the sole writer; Kotlin keeps only a read-only cache. */
     var nativeAuthority: NativeWorldAuthority? = null
+    var nativeContinental: Boolean = false
     private val snapPose = DoubleArray(3)
     private val snapInv = IntArray(6)
     private val snapMeta = LongArray(4)
@@ -160,7 +194,8 @@ class Sandbox(val seed: Long) {
     private fun syncEditsFromNativeBytes() {
         val na = nativeAuthority ?: return
         val bytes = na.encode() ?: return
-        val decoded = decode(bytes)
+        val decoded = decodeNativeSlotMirror(bytes)
+        continentalMirror = decoded.continentalMirror
         edits.clear()
         edits.putAll(decoded.edits)
         x = decoded.x
@@ -236,6 +271,7 @@ class Sandbox(val seed: Long) {
     /** Renderer/audio query delegates to the same generator; never creates a second world. */
     fun groundElevation(column:Int):Int = surface(column)
     private fun surface(x: Int): Int {
+        if(nativeContinental) nativeAuthority?.generatedElevation(x)?.let { return it }
         val c = Math.floorDiv(x, 16); val offset = Math.floorMod(x, 16)
         val a = hash(c, 0, 7) % 9 - 4; val b = hash(c + 1, 0, 7) % 9 - 4
         return 8 + Math.floorDiv(a * (16 - offset) + b * offset, 16)
@@ -257,6 +293,11 @@ class Sandbox(val seed: Long) {
 
     /** Exact first non-air in Wildlife's historical -96..18 scan, with one surface evaluation. */
     internal fun firstWildlifeGround(x:Int):WildlifeGround? {
+        if(nativeContinental) {
+            val elevation=surface(x)
+            val land=tile(x,elevation)
+            return if(land==Tile.AIR || land==Tile.BEDROCK) null else WildlifeGround(elevation,land)
+        }
         if(!editable(x,-96)) return WildlifeGround(-96,Tile.BEDROCK)
         val datum=surface(x)
         val start=if(edits.isEmpty()) maxOf(-96,datum) else -96
@@ -269,6 +310,7 @@ class Sandbox(val seed: Long) {
 
     /** True for columns whose entire sky band above the visible raster is known to be open. */
     internal fun openSkyAbove(left:Int,top:Int,columns:Int):BooleanArray {
+        if(nativeContinental) return BooleanArray(columns) { i -> openSkyAboveColumn(left+i,top) }
         require(columns in 1..128 && left.toLong()+columns-1<=Int.MAX_VALUE)
         val open=BooleanArray(columns)
         if(top>128) return open
@@ -303,6 +345,7 @@ class Sandbox(val seed: Long) {
 
     /** Exact single-column sky test without allocating a viewport-sized mask. */
     internal fun openSkyAboveColumn(x:Int,top:Int):Boolean {
+        if(nativeContinental) return top <= surface(x)
         if(top>128 || !editable(x,-96)) return false
         if(top<=-96) return true
         val datum=surface(x)
@@ -323,7 +366,9 @@ class Sandbox(val seed: Long) {
 
     private fun key(x: Int, y: Int) = (x.toLong() shl 32) or (y.toLong() and 0xffffffffL)
     private fun editable(x: Int, y: Int) = x > -LIMIT && x < LIMIT && y in -96..127
-    fun tile(x: Int, y: Int): Tile = edits[key(x, y)] ?: natural(x, y)
+    fun tile(x: Int, y: Int): Tile =
+        if(nativeContinental) nativeAuthority?.projectedTile(x,y) ?: Tile.BEDROCK
+        else edits[key(x, y)] ?: natural(x, y)
     // Restoring already-natural ore does not create an artificial survey beacon.
     internal fun isPlacedLumen(x: Int, y: Int): Boolean =
         edits[key(x, y)] == Tile.LUMEN && natural(x, y) != Tile.LUMEN
@@ -730,22 +775,25 @@ class Sandbox(val seed: Long) {
     /** Fail-closed serialization: returns null if native authority is attached and fails to encode. */
     fun encodeOrNull(): ByteArray? {
         nativeAuthority?.let { na -> return na.encode() }
-        return encodeKotlinSnapshot()
+        return if (continentalMirror) null else encodeKotlinSnapshot()
     }
     fun encode(): ByteArray {
         nativeAuthority?.let { na ->
             return na.encode() ?: throw IllegalStateException("Native world serialization failed")
         }
+        check(!continentalMirror) { "Native Continental world has no standalone Kotlin save" }
         return encodeKotlinSnapshot()
     }
+    private var roadJournal: ByteArray? = null
     private fun encodeKotlinSnapshot(): ByteArray {
-        val bytes = ByteArray(74 + 9 * edits.size)
+        val bytes = ByteArray(74 + (roadJournal?.size ?: 0) + 9 * edits.size)
         val b = ByteBuffer.wrap(bytes)
-        b.putInt(MAGIC).putInt(3).putLong(seed).putDouble(x).putDouble(y).putDouble(vy).put((if (jumpHeld) 1 else 0).toByte())
+        b.putInt(MAGIC).putInt(if (roadJournal == null) 3 else 4).putLong(seed).putDouble(x).putDouble(y).putDouble(vy).put((if (jumpHeld) 1 else 0).toByte())
         for (i in Tile.MOSS.ordinal..Tile.LUMEN.ordinal) b.putInt(inventory[i])
         b.putInt(edits.size)
         for ((k, v) in edits.toSortedMap()) b.putInt((k shr 32).toInt()).putInt(k.toInt()).put(v.ordinal.toByte())
         b.putLong(clockTicks).put((if(ownsMossboundPick) 1 else 0).toByte())
+        roadJournal?.let { b.put(it) }
         b.putInt(crc(bytes, b.position()))
         return bytes
     }

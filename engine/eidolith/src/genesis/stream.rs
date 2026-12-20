@@ -2,6 +2,8 @@
 use super::*;
 use crate::chunk::{plan, Budget, Viewport, MAX_RESIDENT};
 use std::collections::BTreeMap;
+use crate::worldforge::terrain::TerrainProfile;
+
 type Key = (i32, i32);
 type Delta = BTreeMap<(i32, i32, u16), Matter>;
 fn address(x: i32, y: i32) -> (i32, i32, u16) {
@@ -14,6 +16,7 @@ fn address(x: i32, y: i32) -> (i32, i32, u16) {
 }
 pub struct Stream {
     world: World,
+    terrain: Option<TerrainProfile>,
     resident: BTreeMap<Key, Box<[Cell; AREA]>>,
     changes: Delta,
     capacity: usize,
@@ -26,12 +29,25 @@ impl Stream {
         }
         Some(Self {
             world,
+            terrain: None,
             capacity,
             max_edits,
             resident: BTreeMap::new(),
             changes: BTreeMap::new(),
         })
     }
+    pub(crate) fn with_terrain(mut self, terrain: Option<TerrainProfile>) -> Self {
+        self.terrain = terrain;
+        self
+    }
+
+    fn base_cell(&self, x: i32, y: i32) -> Option<Cell> {
+        match self.terrain {
+            Some(profile) => profile.cell(x, y),
+            None => self.world.cell(x, y),
+        }
+    }
+
     pub fn resident(&self) -> usize {
         self.resident.len()
     }
@@ -75,7 +91,11 @@ impl Stream {
             self.resident.remove(&(k.x, k.y));
         }
         for &k in schedule.loads() {
-            let mut cells = Box::new(self.world.generate(k)?);
+            let generated = match self.terrain {
+                Some(profile) => profile.generate(k),
+                None => self.world.generate(k),
+            }?;
+            let mut cells = Box::new(generated);
             for (&(_, _, offset), &matter) in
                 self.changes.range((k.x, k.y, 0)..=(k.x, k.y, u16::MAX))
             {
@@ -85,13 +105,34 @@ impl Stream {
         }
         Some(visible + schedule.loads().len() == needed)
     }
+    pub(crate) fn resident_keys(&self) -> impl Iterator<Item = Chunk> + '_ {
+        self.resident.keys().map(|&(x, y)| Chunk { x, y })
+    }
+    pub(crate) fn admit_prepared(&mut self, k: Chunk, mut cells: Box<[Cell; AREA]>) -> bool {
+        // Never evict visible terrain, replace resident cells or discard edits
+        // just to admit prefetch. The owner handles eviction separately.
+        if self.resident.len() >= self.capacity || self.resident.contains_key(&(k.x, k.y)) {
+            return false;
+        }
+        for (&(_, _, offset), &matter) in
+            self.changes.range((k.x, k.y, 0)..=(k.x, k.y, u16::MAX))
+        {
+            cells[offset as usize].matter = matter;
+        }
+        self.resident.insert((k.x, k.y), cells);
+        true
+    }
     pub fn get(&self, x: i32, y: i32) -> Option<Cell> {
         let (cx, cy, i) = address(x, y);
         Some(self.resident.get(&(cx, cy))?[i as usize])
     }
+    pub(crate) fn resolved_matter(&self, x: i32, y: i32) -> Option<Matter> {
+        let base = self.base_cell(x, y)?.matter;
+        Some(self.changes.get(&address(x, y)).copied().unwrap_or(base))
+    }
     /// Caller validates gameplay permissions. Never mutate immutable basement.
     pub fn edit(&mut self, x: i32, y: i32, value: Matter) -> Option<()> {
-        let natural = self.world.cell(x, y)?.matter;
+        let natural = self.base_cell(x, y)?.matter;
         if natural == Matter::Bedrock || value == Matter::Bedrock {
             return None;
         }
@@ -125,7 +166,17 @@ impl Stream {
         out
     }
     pub fn restore(world: World, capacity: usize, max_edits: usize, bytes: &[u8]) -> Option<Self> {
-        let mut s = Self::new(world, capacity, max_edits)?;
+        Self::restore_with_terrain(world, capacity, max_edits, bytes, None)
+    }
+
+    pub(crate) fn restore_with_terrain(
+        world: World,
+        capacity: usize,
+        max_edits: usize,
+        bytes: &[u8],
+        terrain: Option<TerrainProfile>,
+    ) -> Option<Self> {
+        let mut s = Self::new(world, capacity, max_edits)?.with_terrain(terrain);
         if bytes.get(..15)? != &s.snapshot()[..15] {
             return None;
         }
@@ -162,7 +213,7 @@ impl Stream {
             let x = cx.checked_mul(CHUNK_SIDE)? + i32::from(i) % CHUNK_SIDE;
             let y = cy.checked_mul(CHUNK_SIDE)? + i32::from(i) / CHUNK_SIDE;
             let m = *allowed.get(record[10] as usize)?;
-            let base = world.cell(x, y)?.matter;
+            let base = s.base_cell(x, y)?.matter;
             if base == Bedrock || m == base {
                 return None;
             }

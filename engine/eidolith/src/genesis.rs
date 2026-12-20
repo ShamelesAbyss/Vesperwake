@@ -127,7 +127,7 @@ impl World {
         z ^ (z >> 31)
     }
     // Continuous integer field on an unbounded lattice. No chunk-local RNG.
-    fn field(self, x: i32, y: i32, sx: i32, sy: i32, salt: u64) -> i32 {
+    pub(crate) fn field(self, x: i32, y: i32, sx: i32, sy: i32, salt: u64) -> i32 {
         let (i, j) = (x.div_euclid(sx), y.div_euclid(sy));
         let (u, v) = (x.rem_euclid(sx), y.rem_euclid(sy));
         let row = |k| {

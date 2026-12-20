@@ -25,22 +25,32 @@ internal fun verifyMobileHudStreamFence() {
             coordinates,0,0,1f,1f,0,0,InputDevice.SOURCE_TOUCHSCREEN,0)
         try { check(hud.handle(e)) } finally { e.recycle() }
     }
+    fun checkNeutral() {
+        // Fixed controls leave the resting grips visible; no stale pointer
+        // may reclaim movement, aim, or mining during a geometry transition.
+        val i=hud.intent
+        check(i.moveAxis==0.0 && i.moveVerticalAxis==0.0)
+        check(!i.aimActive && !i.mineRequested && i.aimX==0.0 && i.aimY==0.0)
+        val move=checkNotNull(i.moveStick)
+        val aim=checkNotNull(i.aimStick)
+        check(move.dx==0.0 && move.dy==0.0 && aim.dx==0.0 && aim.dy==0.0)
+    }
     send(MotionEvent.ACTION_DOWN,left)
     send(MotionEvent.ACTION_MOVE,moved)
     check(hud.intent.moveAxis>0.5)
     hud.size(480,380,1f) // external geometry reset while Android can still deliver the old stream
-    check(hud.intent.moveStick==null && hud.intent.aimStick==null)
+    checkNeutral()
     send(MotionEvent.ACTION_MOVE,moved)
     send(MotionEvent.ACTION_POINTER_DOWN or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT),moved,right)
     send(MotionEvent.ACTION_MOVE,moved,aimed)
-    check(hud.intent.moveStick==null && !hud.intent.aimActive && hud.intent.aimStick==null)
+    checkNeutral()
     send(MotionEvent.ACTION_POINTER_UP or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT),moved,aimed)
     send(MotionEvent.ACTION_UP,moved)
     send(MotionEvent.ACTION_DOWN,right)
     send(MotionEvent.ACTION_MOVE,aimed)
     check(hud.intent.aimActive && hud.intent.aimX>0.5)
     send(MotionEvent.ACTION_CANCEL,aimed)
-    check(!hud.intent.aimActive && hud.intent.aimStick==null)
+    checkNeutral()
     // A second fresh two-finger stream still owns and controls both sticks normally.
     send(MotionEvent.ACTION_DOWN,left)
     send(MotionEvent.ACTION_POINTER_DOWN or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT),left,right)

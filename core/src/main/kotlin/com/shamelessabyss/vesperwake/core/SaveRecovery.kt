@@ -14,7 +14,7 @@ data class SaveCandidate(val exists:Boolean,val bytes:ByteArray?)
 object SaveRecovery {
     fun choose(seed:Long,primary:SaveCandidate,backup:SaveCandidate,uncommitted:Boolean):SaveDecision {
         fun verify(value:SaveCandidate):Sandbox? = if(!value.exists) null else
-            value.bytes?.let { runCatching { Sandbox.decode(it) }.getOrNull() }
+            value.bytes?.let { runCatching { Sandbox.decodeNativeSlotMirror(it) }.getOrNull() }
         val committed=verify(primary)
         if(committed!=null) return SaveDecision(committed,if(backup.exists) SaveMode.CONFLICT else SaveMode.NORMAL)
         val previous=verify(backup)

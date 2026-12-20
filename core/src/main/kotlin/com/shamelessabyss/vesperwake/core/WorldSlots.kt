@@ -58,8 +58,27 @@ object WorldSlots {
             RecoveryCopyOrigin.COMMITTED_PRIMARY -> files.primary.bytes
             RecoveryCopyOrigin.COMMITTED_BACKUP -> files.backup.bytes
         } ?: return null
+        if (ContinentalSlotSave.matches(bytes)) return null
         val exact=bytes.copyOf()
         return RecoveryCopyPlan(RecoveryCopyPreview(source,selection.world.seed,origin,exact),exact)
+    }
+
+    /**
+     * Open a same-slot recovery candidate read-only; this is not permission to
+     * clone a Continental identity or replace the original on disk.
+     */
+    internal fun recoveryOpenBytes(source:WorldSlot, files:SlotFiles):ByteArray? {
+        val primary = files.primary.bytes?.takeIf { files.primary.exists }
+        val backup = files.backup.bytes?.takeIf { files.backup.exists }
+        val primaryIsContinental = primary?.let(ContinentalSlotSave::matches) == true
+        val backupIsContinental = backup?.let(ContinentalSlotSave::matches) == true
+        if (!primaryIsContinental && !backupIsContinental) return planRecoveryCopy(source,files)?.bytes
+        if (backup == null || !backupIsContinental ||
+            runCatching { Sandbox.decodeNativeSlotMirror(backup) }.isFailure) return null
+        if (primary != null && runCatching { Sandbox.decodeNativeSlotMirror(primary) }.isSuccess) {
+            if (!primaryIsContinental || !ContinentalSlotSave.sameVerifiedWorld(primary, backup)) return null
+        }
+        return backup.copyOf()
     }
 
     fun draft(slot:WorldSlot,files:SlotFiles,input:String):Sandbox? =

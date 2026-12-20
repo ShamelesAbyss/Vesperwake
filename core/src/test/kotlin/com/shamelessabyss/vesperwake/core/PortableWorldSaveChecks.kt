@@ -51,10 +51,14 @@ fun checkPortableWorldSave() {
     val blank=Sandbox.begin(8).encode()
     val buffer=ByteBuffer.wrap(maximum).put(blank,0,57).putInt(Sandbox.MAX_EDITS)
     repeat(Sandbox.MAX_EDITS){i->buffer.putInt(1000+i).putInt(-80).put(Tile.STONE.ordinal.toByte())}
-    buffer.put(blank,61,9)
+    buffer.put(blank,61,9).putInt(4,4).putInt(0).putInt(6).putLong(0L)
     stamp(maximum)
+    val invalid=maximum.copyOf()
+    ByteBuffer.wrap(invalid).putInt(invalid.size-20,256) // Seal without vault or crown prerequisites.
+    stamp(invalid)
+    fails { PortableWorldSave.encode(invalid) }
     val maxWrapped=PortableWorldSave.encode(maximum)
     check(maxWrapped.size==PortableWorldSave.MAX_ENVELOPE_BYTES)
     check(PortableWorldSave.decode(maxWrapped).originalBytes().contentEquals(maximum))
-    println("Portable world save: v1-v3 exact bytes, maximum ${maxWrapped.size}, strict length, corruption, valid hash with invalid payload refused")
+    println("Portable world save: v1-v4 exact bytes, maximum ${maxWrapped.size}, strict length, corruption, valid hash with invalid payload refused")
 }

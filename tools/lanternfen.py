@@ -238,6 +238,126 @@ for d,i in sprite('MIST',40,18,6,4):
         y=int(15-1.2*t*(6-t)*(1+j%3*.2))
         d.line((x,y,x+1,y),ink(0xafffff,234-25*t))
 
+# Reserve the last two shelves for the Water Road. Each pose has a fixed foot pivot.
+for d,i in sprite("REGENT",44,48,3):
+    dark=ink(0x17132d)
+    for sign in [-1,1]:
+        def pt(x,y):
+            return (21+sign*x,y)
+        for j in (1,0):
+            knee=pt(19-5*j,23+j*7+i*2)
+            leg=[pt(5,22),knee,pt(12-6*j+i,42),pt(17-8*j,46)]
+            d.line(leg,dark,5)
+            d.line(leg,ink(0x38616a if j else 0x6e9b82),3)
+            d.line(leg[:2],ink(0xe8b876))
+            for x in range(3):
+                a,b=knee
+                d.line((a-x*sign,b,a-sign*(x+1),b+6+x*2),ink(0x46888a))
+            d.line((knee,pt(21-j*6,19+j*7+i*2)),ink(0xffc185),2)
+        for j in range(4):
+            horn=[pt(0,30),pt(9,23),pt(7+j*3,14),pt(5+j*5,2+(j%2)*5+i*4)]
+            d.line(horn,dark,5)
+            d.line(horn,ink(0x347078),3)
+            d.line(horn[1:],ink(0xc8b57c))
+            a,b=horn[-1]
+            d.ellipse((a-1,b-1,a+1,b+2),ink(0xffdb81))
+    d.polygon([(21,9),(32,19),(26,30),(21,35),(15,29),(10,18)],dark)
+    for j,col in enumerate((0x8f445f,0xfb794b,0xffd788,0xfffee4)):
+        w=5+2*i-j
+        d.polygon([(21,12+j),(21+w,21),(21,30-j),(21-w,21)],ink(col))
+    if i!=2:
+        for y in range(14,30,4):
+            d.line((14,y,28,y+3),ink(0x275059),2)
+    d.line((21,9,21,3),ink(0xffec9b),2)
+    d.point((21,1),ink(0xffffff))
+
+x0,y0,shelf=172,300,0
+for d,i in sprite("HERON",30,36,2):
+    for x in [13,18]:
+        d.line((x,22,x-2,29,x+1,35,x-4,35),ink(0xdc956a),2)
+    d.polygon([(8,16),(18,16),(29,26),(12,24),(8,22)],ink(0x262447))
+    d.polygon([(10,17),(16,14),(26,22),(15,21)],ink(0x7096ac))
+    a,b=(8,21) if i else (13,5)
+    d.line([(10,21),(7,15),(15,12),(a,b)],ink(0xf2d6ae),4)
+    d.polygon([(a,b),(a+8,b-5),(a+4,b)],ink(0x99c8ca))
+    d.ellipse((a-3,b-2,a+3,b+2),ink(0xf4e8c3))
+    d.polygon([(a-2,b),(0,b+4),(a-2,b+2)],ink(0xf99b56))
+    d.point((a-1,b-1),ink(0x2a153b))
+
+x0,y0,shelf=2,484,0
+for d,i in sprite("FIND",20,24,12):
+    wood=ink(0x915166)
+    sun=ink(0xffce73)
+    mint=ink(0x8adaa6)
+    shade=ink(0x241937)
+    if i<=1:
+        for x in [3,8,12,16]:
+            y=17+(x%3) if i else 1+x%6
+            d.line([(10,23),(x,12 if not i else 21),(x-2,y)],mint,2)
+            d.line((x-3,y,x-2,y+3),sun,2)
+    elif i==2:
+        d.polygon([(1,21),(15,5),(19,15),(14,21)],ink(0x726183))
+        d.line((1,21,15,5,18,12),ink(0xf5e2e4),2)
+        d.line((4,21,15,10),ink(0x96bbd5))
+    elif i==3:
+        for x,y in [(5,16),(14,14),(10,10)]:
+            d.polygon([(x,y-6),(x+4,y),(x,y+7),(x-4,y+4)],ink(0xd56840))
+            d.line((x-3,y,x,y-6,x+2,y-1),sun,2)
+    elif i==4:
+        for x,y in [(5,18),(14,12)]:
+            for s in [-3,0,3]:
+                d.line((x,y,x+s,y-4),ink(0xf3bc95),2)
+    elif i in [5,10]:
+        for x,y in [(2,12),(10,4),(4,6),(4,18)]:
+            d.line((x,y,20-x,24-y),wood,3)
+        d.ellipse((2,4,18,20),outline=sun,width=2)
+        d.ellipse((7,9,13,15),mint if i==10 else shade)
+    elif i in [6,7,11]:
+        for x in [3,15]:
+            d.rectangle((x,12,x+2,23),wood)
+        d.rectangle((1,11,19,14),shade)
+        d.line((0,10,19,10),sun,2)
+        if i!=6:
+            d.line((4,11,4,0,13,0,13,3),wood,2)
+            d.rectangle((11,3,15,8),sun)
+            d.rectangle((12,4,14,7),ink(0xfffee1))
+        if i==11:
+            d.line((2,13,18,13),mint,2)
+    elif i==8:
+        d.rectangle((0,2,19,23),shade,outline=wood,width=2)
+        for x,y in [(5,13),(10,7),(15,13)]:
+            d.polygon([(x,y-3),(x+2,y),(x,y+3),(x-2,y)],mint)
+    elif i==9:
+        d.ellipse((3,8,17,17),sun)
+        d.line((5,12,15,12),wood,2)
+        d.line((6,6,9,10,13,3),mint,2)
+
+# Embedded between waterfall and basin shelves, clear of all animation gutters.
+x0,y0,shelf=245,300,0
+for d,i in sprite("SPIRE",34,68):
+    dark=ink(0x261d47)
+    rock=ink(0x754469)
+    rose=ink(0xf19391)
+    for x in (8,24):
+        d.polygon([(x-5,67),(x,21),(x+4,21),(x+5,67)],dark)
+        d.line((x-3,66,x+1,25),rock,3)
+        for y in range(28,65,8):
+            d.line((x-1,y,x+3,y),rose)
+    d.polygon([(1,23),(4,15),(16,10),(29,15),(32,23)],dark)
+    d.line((3,16,16,11,30,16),rose,2)
+    d.line((0,23,33,23),rock,3)
+    for x,h in [(4,7),(10,14),(16,4),(23,12),(28,6)]:
+        d.line((x,h,x,19),rock,2)
+        d.line((x,h,x+3,h-3),rose,2)
+    for x in range(11,24,4):
+        d.line((x,24,x,27+x%7),ink(0xffc782))
+    d.line((16,22,16,38),ink(0xc49baa))
+    for s in [-1,1]:
+        d.line((16,37,16+s*6,41,16+s*4,48),rose,2)
+for d,i in sprite("GRIT",16,16):
+    for x,y in [(4,10),(11,8),(8,4)]:
+        d.polygon([(x-3,y),(x+2,y-4),(x+1,y+5)],ink(0x88dbf6))
+        d.line((x-3,y,x+2,y-4),ink(0xffefcb))
 raw=page.tobytes()
 Path("app/src/main/assets/prisma/lanternfen.rgba.gz").write_bytes(gzip.compress(raw,mtime=0))
 meta="""// SPDX-License-Identifier: Apache-2.0
@@ -247,4 +367,4 @@ package com.shamelessabyss.vesperwake
 internal enum class FenArt(val x:Int,val y:Int,val w:Int,val h:Int,val frames:Int,val ticks:Int) {
 """ + ",\n".join(sprites) + "\n}\n"
 Path("app/src/main/java/com/shamelessabyss/vesperwake/FenArt.kt").write_text(meta,encoding="utf8",newline="\n")
-print(hashlib.sha256(raw).hexdigest(),y0+shelf)
+print(hashlib.sha256(raw).hexdigest(),page.height)

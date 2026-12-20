@@ -18,5 +18,10 @@ internal enum class FenArt(val x:Int,val y:Int,val w:Int,val h:Int,val frames:In
     MOTH(310,434,24,18,4,3),
     SPOUT(422,434,36,13,1,0),
     SHOAL(2,462,30,8,3,0),
-    MIST(104,462,40,18,6,4)
+    MIST(104,462,40,18,6,4),
+    REGENT(368,462,44,48,3,0),
+    HERON(172,300,30,36,2,0),
+    FIND(2,484,20,24,12,0),
+    SPIRE(245,300,34,68,1,0),
+    GRIT(283,300,16,16,1,0)
 }

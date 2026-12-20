@@ -237,6 +237,24 @@ internal class EidolithNativeRuntime : AutoCloseable {
         }
     }
 
+    fun createContinentalSave(seed: Long, idHigh: Long, idLow: Long, size: Int): ByteArray? =
+        if (nativeLoaded) runCatching { nativeCreateContinentalSave(seed,idHigh,idLow,size) }.getOrNull() else null
+
+    fun worldIsContinental(): Boolean {
+        val h = handle
+        return h != 0L && runCatching { nativeWorldIsContinental(h) }.getOrDefault(false)
+    }
+
+    fun worldTile(x: Int, y: Int): Int {
+        val h = handle
+        return if (h != 0L) runCatching { nativeWorldTerrainQuery(h, x, y, false) }.getOrDefault(-1) else -1
+    }
+
+    fun worldElevation(x: Int): Int? {
+        val h = handle
+        return if (h != 0L) runCatching { nativeWorldTerrainQuery(h, x, 0, true) }.getOrNull()?.takeUnless { it == Int.MIN_VALUE } else null
+    }
+
     fun worldBegin(seed: Long): Long {
         val h = handle
         return if (h != 0L) runCatching { nativeWorldBegin(h, seed) }.getOrDefault(0L) else 0L
@@ -271,6 +289,11 @@ internal class EidolithNativeRuntime : AutoCloseable {
         return if (h != 0L) runCatching {
             nativeWorldPlace(h, sessionId, eventId, tx, ty, tile)
         }.getOrDefault(-1) else -1
+    }
+
+    fun waterRoad(session: Long, revision: Int, verb: Int, rune: Int, out: IntArray): Int {
+        val h = handle
+        return if (h == 0L) -1 else nativeWaterRoad(h, session, revision, verb, rune, out)
     }
 
     fun worldCraft(recipeId: Int, amount: Int): Boolean {
@@ -412,11 +435,15 @@ internal class EidolithNativeRuntime : AutoCloseable {
         @JvmStatic private external fun nativeGetBackendInfoJson(handle: Long): String
         @JvmStatic private external fun nativeVulkanProofSnapshot(handle: Long, out4: LongArray)
         @JvmStatic private external fun nativeWorldBegin(handle: Long, seed: Long): Long
+        @JvmStatic private external fun nativeCreateContinentalSave(seed: Long, idHigh: Long, idLow: Long, size: Int): ByteArray?
+        @JvmStatic private external fun nativeWorldIsContinental(handle: Long): Boolean
+        @JvmStatic private external fun nativeWorldTerrainQuery(handle: Long, x: Int, y: Int, elevation: Boolean): Int
         @JvmStatic private external fun nativeWorldDecode(handle: Long, bytes: ByteArray): Long
         @JvmStatic private external fun nativeWorldEncode(handle: Long): ByteArray?
         @JvmStatic private external fun nativeWorldStepTick(handle: Long, moveAxis: Double, jumpPressed: Boolean, outPose3: DoubleArray, outMeta3: LongArray): Int
         @JvmStatic private external fun nativeWorldWorkMine(handle: Long, sessionId: Long, eventId: Long, tx: Int, ty: Int): Int
         @JvmStatic private external fun nativeWorldPlace(handle: Long, sessionId: Long, eventId: Long, tx: Int, ty: Int, tile: Int): Int
+        @JvmStatic private external fun nativeWaterRoad(handle: Long, session: Long, revision: Int, verb: Int, rune: Int, out: IntArray): Int
         @JvmStatic private external fun nativeWorldCraft(handle: Long, recipeId: Int, amount: Int): Boolean
         @JvmStatic private external fun nativeWorldCraftPick(handle: Long): Boolean
         @JvmStatic private external fun nativeWorldBuildCamp(handle: Long, x0: Int, y0: Int): Boolean

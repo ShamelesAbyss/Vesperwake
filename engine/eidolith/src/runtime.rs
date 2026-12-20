@@ -327,6 +327,18 @@ impl EidolithRuntime {
         next_sid
     }
 
+    pub fn vesper_begin_continental(&mut self, key: crate::worldforge::WorldKey) -> Option<u64> {
+        let next = self.world_session_id.checked_add(1)?.max(1);
+        let mut world = VesperWorld::begin_continental(key, next)?;
+        world.qa_force_reject_edits = self.qa_force_reject_edits;
+        self.world_session_id = next;
+        self.last_edit_event_id = 0;
+        self.vesper_authoritative = true;
+        self.vesper = world;
+        self.audio_channel.set_listener(self.vesper.x as f32, self.vesper.y as f32, 24.0);
+        Some(next)
+    }
+
     /// Decode and adopt a saved `VSPR` v1/v2/v3 world as the single Rust authority.
     pub fn vesper_decode(&mut self, bytes: &[u8]) -> Result<u64, &'static str> {
         let next_sid = self.world_session_id.saturating_add(1).max(1);
@@ -387,6 +399,10 @@ impl EidolithRuntime {
             self.play_gameplay_sound(SoundId::Placement, 6, 0.80, dx, dy);
         }
         res
+    }
+
+    pub fn road_use(&mut self, sid: u64, revision: u32, verb: i32, rune: i32) -> bool {
+        self.vesper_authoritative && self.vesper.road_use(sid, revision, verb, rune)
     }
 
     pub fn vesper_craft(&mut self, recipe_id: u32, amount: i32) -> bool {
