@@ -19,7 +19,7 @@ val debugX64 = providers.gradleProperty("vesperDebugX64").map(String::toBoolean)
 require(!debugX64 || listOf(ascensionFixtureX64,enableWsi,enableVulkanProbe,qaTester,livingPlanetM3,deepCountryQa,livingPlanetV).none { it }) {
     "Emulator debugging is only available for standard, Genesis and Prisma development packages"
 }
-val engineeringTools = providers.gradleProperty("vesperEngineeringTools").map(String::toBoolean).orElse(false).get()
+val engineeringTools = debugX64 || providers.gradleProperty("vesperEngineeringTools").map(String::toBoolean).orElse(false).get()
 require(!livingPlanetV || !engineeringTools)
 val qaVersionName = providers.gradleProperty("vesperQaVersionName").orElse("0.0.3-qa").get()
 val gitShortSha = providers.exec {

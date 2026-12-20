@@ -1063,13 +1063,23 @@ class GenesisSmoke : Instrumentation() {
         // Resolve the View outside runOnMainSync: descriptiveView itself calls main.
         val firstField=descriptiveView("Vesperwake world")
         runOnMainSync { verifyPrismaTouchRoomCallbacks(firstField,profile) }
+        // The action pad now includes two visible glyphs. Verify distinct
+        // accessibility targets and keep the text-free field invariant.
+        val jumpGlyph=button("Jump")
+        val useGlyph=button("Use")
+        check(jumpGlyph!=useGlyph)
         runOnMainSync {
             firstField.setTag(R.id.vesper_prisma_proof,proof)
             val q=ArrayDeque<View>(); q.add(checkNotNull(resumed).window.decorView)
             while(q.isNotEmpty()) {
                 val v=q.removeFirst()
                 if(v is Button && v.isShown) {
-                    check(v.contentDescription?.toString() !in listOf("Jump","Use","Sound","Info"))
+                    val action=v.contentDescription?.toString()
+                    check(action !in listOf("Sound","Info"))
+                    if(action=="Jump" || action=="Use"){
+                        val hit=Rect()
+                        check(v.getGlobalVisibleRect(hit) && !hit.isEmpty && v.isEnabled)
+                    }
                     check(v.text.toString() !in listOf("Jump","Use","Craft","Survey","Info","Sound","Guard"))
                 }
                 if(v is ViewGroup) for(i in 0 until v.childCount) q.add(v.getChildAt(i))

@@ -2486,7 +2486,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val caveLight=CaveLightWindow(placedOnly=true)
     private var skyBiome:Biome?=null
     private val scale = resources.displayMetrics.density
-    private val BELL_VISIBLE=setOf(BellState.TELLS,BellState.STAGGERED,BellState.BLOCKED,BellState.DODGED,BellState.HIT)
+    private val BELL_VISIBLE=setOf(BellState.QUIET,BellState.TELLS,BellState.STAGGERED,BellState.BLOCKED,BellState.DODGED,BellState.HIT)
     private val colors = intArrayOf(0, 0xff437e70.toInt(), 0xff4c3255.toInt(), 0xff27233f.toInt(), 0xff472f62.toInt(), 0xff17112a.toInt())
     private val tileKinds = Tile.entries
     @Volatile private var area = Area(10, 10, 24f)
@@ -4255,7 +4255,17 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                                 vkFgBatch.rect(ll,by-u*.28f,ll+u,by+u*.28f,if(trial.guardWindow) 0x55fce1a5 else 0x2cc8adff)
                             }
                         }
-                        vkFgBatch.pixelDisc(bx,by,u*0.58f,if(trial.guardWindow) 0xfffce1a5.toInt() else 0xffb392e8.toInt())
+                        if(trial.state==BellState.QUIET){
+                            val fade=((bellNoticeUntil-p.clockTicks)/180f).coerceIn(0f,1f)
+                            val spread=if(canAnimateField && !weatherMotionReduced) (1f-fade)*1.75f else .6f
+                            val ice=((fade*239).toInt() shl 24) or 0x9bffde
+                            vkFgBatch.pixelDisc(bx,by,u*.25f,ice)
+                            for(d in -1..1 step 2){
+                                val px=bx+d*(spread+.35f)*u
+                                vkFgBatch.rect(px-.12f*u,by-.045f*u,px+.12f*u,by+.045f*u,ice)
+                                vkFgBatch.rect(px-.045f*u,by-.12f*u,px+.045f*u,by+.12f*u,ice)
+                            }
+                        }else vkFgBatch.pixelDisc(bx,by,u*0.58f,if(trial.guardWindow) 0xfffce1a5.toInt() else 0xffb392e8.toInt())
                     }
                 }
                 // Trail camps, seam face, echo, survey line, trail flags
