@@ -372,6 +372,7 @@ impl VesperWorld {
 
     /// Authoritative fixed-rate tick against Rust's own terrain & edit journal.
     pub fn step_tick(&mut self, raw_axis: f64, jump: bool) {
+        if self.road.down() { return; }
         let axis = if raw_axis.is_finite() {
             raw_axis.clamp(-1.0, 1.0)
         } else {
@@ -426,7 +427,7 @@ impl VesperWorld {
         true
     }
 
-    fn change_tile(&mut self, x: i32, y: i32, t: u8) -> bool {
+    pub(crate) fn change_tile(&mut self, x: i32, y: i32, t: u8) -> bool {
         let base = self.natural(x, y);
         let prev = self.edits.get(&(x, y)).copied();
         if prev.unwrap_or(base) == t {
@@ -466,7 +467,7 @@ impl VesperWorld {
     }
 
     pub fn work_mine(&mut self, session_id: u64, event_id: u64, x: i32, y: i32) -> i32 {
-        if !self.reachable(x, y) {
+        if !self.reachable(x, y) || self.locked_capstone(x,y) {
             self.cancel_mining();
             return MINE_REJECTED;
         }

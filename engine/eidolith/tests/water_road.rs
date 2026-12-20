@@ -93,6 +93,13 @@ fn crown() -> VesperWorld {
             w.clock_ticks, w.terrain_epoch, w.inventory
         );
     }
+    for _ in 0..40 {
+        w.step_tick(0., false);
+        assert_eq!(
+            w.work_mine(w.world_session_id, w.clock_ticks as u64, 4, 12),
+            MINE_REJECTED
+        );
+    }
     for rune in [2, 1, 2, 1] {
         walk(&mut w, 4);
         if rune == 2 {
@@ -197,4 +204,23 @@ fn regrowth_and_invalid_journal() {
         w.step_tick(0., false)
     }
     use_at(&mut w, 0, Cut, 0);
+}
+
+#[test]
+fn overdrill_before_lamp_can_be_repaired_with_held_earth() {
+    let mut w = VesperWorld::begin(8, 1);
+    walk(&mut w, 4);
+    for y in 10..=14 {
+        for _ in 0..40 {
+            w.step_tick(0., false);
+            if w.work_mine(1, w.clock_ticks as u64, 4, y) == MINE_MINED {
+                break;
+            }
+        }
+    }
+    for _ in 0..3 {
+        use_at(&mut w, 4, PackEarth, 0);
+    }
+    assert_eq!(w.inventory[2], 1);
+    assert_eq!(reopen(&w).edit_count(), 2);
 }

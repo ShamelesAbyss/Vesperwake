@@ -12,7 +12,7 @@ internal class WaterRoad(private val a:IntArray, val session:Long) {
     private fun has(bit:Int)=a[2] and bit != 0
     private val spring=a[27]
     val fighting=a[10]!=0
-    val actionable get()=verb in 1..16 || verb==33
+    val actionable get()=verb in 1..16 || verb==33 || verb==35 || verb==36
     fun occupies(x:Int,y:Int)=x in spring-5..spring+1 && a[17+x-spring+5]==y
     private fun prompt():String=when(verb) {
         1 -> "Cut wick reed   +6 fiber"
@@ -45,6 +45,8 @@ internal class WaterRoad(private val a:IntArray, val session:Long) {
         28 -> "Mill ready   /   Bring 1 fiber"
         33 -> "Mill 2 Lumen   /   1 fiber"
         34 -> "Need space for 2 Lumen"
+        35 -> "Step up   /   Pack 1 earth"
+        36 -> "Vault jump   /   Steer at rim"
         29 -> "Fiber pouch full"
         30 -> "Close in on solid ground"
         31 -> if(a[11]>0) "Braced" else "Watch the seed"

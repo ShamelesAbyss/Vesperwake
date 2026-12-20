@@ -130,6 +130,11 @@ class Sandbox(val seed: Long) {
                 val fiber = b.int
                 val cut = b.long
                 require(flags in 0..4095 && fiber in 0..99 && cut in -1L..world.clockTicks)
+                fun requires(mask:Int, dependencies:Int) =
+                    flags and mask == 0 || flags and dependencies == dependencies
+                require(requires(16,2) && requires(32,17) && requires(64,16) &&
+                    requires(384,104) && requires(512,256) && requires(1024,36) &&
+                    flags and 384 != 384)
                 world.roadJournal = bytes.copyOfRange(start, b.position())
             }
             require(world.x in (-LIMIT + .28)..(LIMIT - BODY_RIGHT_EDGE) && world.y in -96.0..128.0 && world.vy in -.30.. .42)

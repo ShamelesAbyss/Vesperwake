@@ -2871,6 +2871,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 }
             }
             val guardPressed=guard.getAndSet(0)!=0
+            if(guardPressed && !encounter.isExhausted && rustBellSite==null && allowSave) {
+                latest?.road?.takeIf { it.verb==11 && it.session==nativeWorldSessionId }?.let {
+                    nativeWorldRuntime?.waterRoad(it.session,it.revision,11,0,roadBuffer)
+                }
+            }
             val nrtBell = nativeWorldRuntime?.takeIf { it.isActive }
             val before = if (nrtBell != null) rustBellView else bellBelow.view
             val bellWasActive = if (nrtBell != null) rustBellSite != null else bellBelow.active
@@ -3948,7 +3953,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     val bannerW=(width.toFloat()-rightRailWidthPx-pad*2f).coerceAtLeast(180f*scale)
                     val biomeTitle=if(p.biome==Biome.LANTERNFEN) "Lanternfen" else "Vitrial Steppe"
                     val weatherLabel=if(p.weather==Weather.RAIN) " · Rain" else ""
-                    val topLine="$biomeTitle$weatherLabel"
+                    val fullTitle="$biomeTitle$weatherLabel"
                     val resolveText="Resolve ${p.resolve}/3"
                     val statusLine=p.saveNotice ?: lastStepHint ?: (if(wispArmed) action
                         else (if(drawMode==Tile.AIR) p.mineNotice ?: miningReceiptCaption(p) else null)
@@ -3956,12 +3961,17 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     val bannerH=54f*scale
                     val crit=LumenQuadBatch.FLAG_CRITICAL
                     vkFgBatch.panel(pad,pad,pad+bannerW,pad+bannerH,0xc21a122a.toInt(),0x88b99ad9.toInt(),scale.coerceAtLeast(1f),crit)
-                    vkFgBatch.text(gAtlas,topLine,pad+10f*scale,pad+6f*scale,16f*scale,0xfff3e8fa.toInt(),crit)
                     val rw=gAtlas.measureWidth(resolveText,14f*scale)+12f*scale
                     val rx=pad+bannerW-rw-8f*scale
+                    val titleRoom=(rx-pad-16f*scale).coerceAtLeast(1f)
+                    val title=if(gAtlas.measureWidth(fullTitle,16f*scale)<=titleRoom) fullTitle else biomeTitle
+                    val titleSize=minOf(16f*scale,titleRoom/gAtlas.measureWidth(title,1f))
+                    vkFgBatch.text(gAtlas,title,pad+10f*scale,pad+6f*scale,titleSize,0xfff3e8fa.toInt(),crit)
                     vkFgBatch.panel(rx,pad+6f*scale,rx+rw,pad+25f*scale,0x8832224f.toInt(),0xffa889cc.toInt(),scale.coerceAtLeast(1f),crit)
                     vkFgBatch.text(gAtlas,resolveText,rx+6f*scale,pad+8f*scale,14f*scale,0xfff7e2b5.toInt(),crit)
-                    vkFgBatch.text(gAtlas,statusLine.take(52),pad+10f*scale,pad+29f*scale,13f*scale,0xffd8cae8.toInt(),crit)
+                    val status=statusLine.take(52)
+                    val lineSize=minOf(13f*scale,(bannerW-20f*scale)/gAtlas.measureWidth(status,1f).coerceAtLeast(1f))
+                    vkFgBatch.text(gAtlas,status,pad+10f*scale,pad+29f*scale,lineSize,0xffd8cae8.toInt(),crit)
                     val road=p.road
                     if(road!=null && road.verb!=0 && !p.exhausted && p.bell?.site==null &&
                         motionContextCurrent && atPlayerCamera() && !lumenOverlay.isOpen) {

@@ -59,6 +59,8 @@ pub enum Verb {
     Repair = 32,
     Spin = 33,
     LumenFull = 34,
+    PackEarth = 35,
+    Exit = 36,
 }
 
 #[derive(Clone, Debug)]
@@ -131,6 +133,9 @@ impl Default for Road {
     }
 }
 impl Road {
+    pub(crate) fn down(&self) -> bool {
+        self.has(DOWN)
+    }
     pub(crate) fn started(&self) -> bool {
         self.flags != 0 || self.fiber != 0 || self.cut >= 0
     }
@@ -176,6 +181,30 @@ impl Road {
 }
 
 impl VesperWorld {
+    pub(crate) fn locked_capstone(&self, x: i32, y: i32) -> bool {
+        x == self.spill()
+            && y == self.surface(x) + 2
+            && self.road.has(LAMP)
+            && !self.road.has(DRIVE)
+    }
+
+    // Recover a shaft mined before lighting the lock. The player steps up on a
+    // tamped earth block only with free headroom and solid ground underneath.
+    fn earth_step(&self) -> Option<(i32, i32)> {
+        let x = self.spill();
+        let y = (self.y + 0.72).round() as i32 - 1;
+        if self.x.floor() as i32 != x
+            || y < self.surface(x) + 2
+            || !self.at_floor(y + 1)
+            || !self.footing(x, y + 1)
+            || self.blocked(self.x, self.y - 1.)
+            || self.inventory[crate::vesper_world::TILE_EARTH as usize] == 0
+            || !self.reachable(x, y)
+        {
+            return None;
+        }
+        Some((x, y))
+    }
     fn spill(&self) -> i32 {
         4 + self.seed.rem_euclid(4) as i32
     }
@@ -324,6 +353,12 @@ impl VesperWorld {
             return Guard;
         }
         let y = self.surface(x);
+        if x == s && self.earth_step().is_some() {
+            return PackEarth;
+        }
+        if x == s && j.has(DRIVE) && self.at_floor(y + 2) {
+            return Exit;
+        }
         if x == s && !j.has(DRIVE) {
             if !j.has(LAMP) {
                 return NeedLamp;
@@ -390,6 +425,19 @@ impl VesperWorld {
         if action as i32 != verb {
             return false;
         }
+        if action == PackEarth {
+            let Some((x, y)) = self.earth_step() else {
+                return false;
+            };
+            if !self.change_tile(x, y, crate::vesper_world::TILE_EARTH) {
+                return false;
+            }
+            self.inventory[crate::vesper_world::TILE_EARTH as usize] -= 1;
+            self.y -= 1.;
+            self.cancel_mining();
+            self.road.revision = self.road.revision.wrapping_add(1);
+            return true;
+        }
         let order = self.runes();
         let s = self.spill();
         let j = &mut self.road;
@@ -452,6 +500,9 @@ impl VesperWorld {
                 }
                 j.flags = (j.flags & !CROWN) | SEAL;
                 j.regent = Option::None;
+            }
+            Exit => {
+                self.vy = -0.30;
             }
             Restore => j.flags |= MILL,
             Spin => {
