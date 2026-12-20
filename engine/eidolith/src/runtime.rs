@@ -402,7 +402,11 @@ impl EidolithRuntime {
     }
 
     pub fn road_use(&mut self, sid: u64, revision: u32, verb: i32, rune: i32) -> bool {
-        self.vesper_authoritative && self.vesper.road_use(sid, revision, verb, rune)
+        self.vesper_authoritative && if self.vesper.continental_key().is_some() {
+            self.vesper.trail_use(sid, revision, verb)
+        } else {
+            self.vesper.road_use(sid, revision, verb, rune)
+        }
     }
 
     pub fn vesper_craft(&mut self, recipe_id: u32, amount: i32) -> bool {

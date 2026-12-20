@@ -221,6 +221,8 @@ pub struct VesperWorld {
     pub(crate) road: crate::water_road::Road,
     // Derived Classic plan and inspection only. Never written to VSPR.
     pub(crate) works: std::sync::OnceLock<Option<crate::water_sites::Site>>,
+    pub(crate) lift_ticks: u8,
+    pub(crate) routes: std::sync::OnceLock<crate::trails::Plan>,
     pub(crate) rating: Option<(i64,crate::water_sites::Status)>,
 }
 
@@ -252,6 +254,8 @@ impl VesperWorld {
             road: Default::default(),
             works: Default::default(),
             rating: None,
+            lift_ticks: 0,
+            routes: Default::default(),
         };
         w.y = f64::from(w.surface(0)) - 1.0;
         w
@@ -540,7 +544,15 @@ impl VesperWorld {
             self.vy = -0.30;
         }
         self.jump_held = jump;
-        self.vy = (self.vy + 0.018).min(0.42);
+        // Transient wind assistance uses the ordinary four swept collision steps.
+        // The installed vane and opened shaft survive a restart, a gust does not.
+        if self.lift_ticks>0 {
+            self.lift_ticks-=1;
+            self.vy=-0.30;
+            if self.blocked(self.x,self.y-0.31){ self.lift_ticks=0; }
+        } else {
+            self.vy = (self.vy + 0.018).min(0.42);
+        }
         self.grounded_last_tick = false;
         for _ in 0..4 {
             let step = self.vy / 4.0;
