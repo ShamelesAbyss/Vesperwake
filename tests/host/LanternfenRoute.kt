@@ -10,8 +10,17 @@ import kotlin.math.*
 /** Drive the actual simulation. Emit input for the production C++ instance builder. */
 fun main(args:Array<String>) {
     val dir=File(args.single()).apply { mkdirs() }
-    val world=Sandbox.begin(8)
-    repeat(20) { world.tick() }
+    fun snapshot(label:String):Sandbox {
+        val bytes=File(dir,"$label.vspr").readBytes()
+        val view=Sandbox.decode(bytes)
+        check(view.encode().contentEquals(bytes))
+        val sampled=File(dir,"$label.tiles").readBytes()
+        check(sampled.size==4096)
+        for(i in sampled.indices)
+            check(view.tile(i%64-32,i/64-22).ordinal==sampled[i].toInt()) { "$label viewport mismatch at $i" }
+        return view
+    }
+    var world=snapshot("surface")
     val spring=Lanternfen.spill(world.seed)
     val motion=MosskipperMotion()
     val bg=LumenQuadBatch(512)
@@ -88,6 +97,14 @@ fun main(args:Array<String>) {
         }
         Lanternfen.rain(fg,RainWindow.sample(world,left,cols),RasterIndex.build(raw,cols,rows,world,left,top),
             64,w,h,1f,tick,world.x,world.y,u,left,top)
+        if(name=="bindings") {
+            // Native UI glyphs and world art share one draw, never a texture.
+            fg.rect(0f,0f,60f,80f,0xff000000.toInt(),LumenQuadBatch.FLAG_CRITICAL)
+            fg.text(LumenUiAtlas.bake(),"A",2f,2f,14f,-1,LumenQuadBatch.FLAG_CRITICAL)
+            check(fg.flags[fg.count-1]==(3 or LumenQuadBatch.FLAG_CRITICAL))
+            fg.fen(FenArt.FALL,0,24f,2f,24f,72f)
+            check(fg.flags[fg.count-1]==4)
+        }
         val b=ByteBuffer.allocate(64+3*cells.size+68*(bg.count+fg.count)).order(ByteOrder.LITTLE_ENDIAN)
         b.putInt(cols).putInt(rows).putFloat(ox).putFloat(oy).putFloat(u).putInt(w).putInt(h)
         b.putInt(Biome.LANTERNFEN.topColor).putInt(Biome.LANTERNFEN.horizon).putFloat(day)
@@ -123,6 +140,7 @@ fun main(args:Array<String>) {
     check(fg.count==0 && fg.culled==1)
     capture("before",old=true)
     capture("surface")
+    capture("bindings")
     capture("fold",740,800,32f)
     val y=world.groundElevation(spring)
     fun impact():Int {
@@ -130,21 +148,16 @@ fun main(args:Array<String>) {
         return Lanternfen.impact(column,1,y-5,0,y-4)
     }
     check(impact()==y)
-    repeat(32){world.tick(Input(move=1))}
+    world=snapshot("walk")
     capture("walk")
     check(floor(world.x).toInt()==spring)
-    check(world.workMine(spring,y)==MineResult.MINED)
+    world=snapshot("mined")
     check(impact()==y+1)
     capture("mined")
-    check(world.place(spring,y,Tile.MOSS))
+    world=snapshot("restored")
     check(impact()==y)
-    repeat(4){world.tick(Input(move=1))}
-    repeat(4){world.tick(Input(move=-1))}
     capture("restored")
-    check(Sandbox.decode(world.encode()).tile(spring,y)==Tile.MOSS)
-    repeat(14400) {
-        if(world.weatherAt(spring)!=Weather.RAIN) { capture("clear"); return }
-        world.tick()
-    }
-    error("no weather transition")
+    world=snapshot("clear")
+    check(world.weatherAt(spring)!=Weather.RAIN)
+    capture("clear")
 }

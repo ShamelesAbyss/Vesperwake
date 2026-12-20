@@ -23,6 +23,9 @@ use crate::sentinel::{
 };
 use crate::strata::{StrataWorld, VerticalStratum, WorldSizePreset};
 use crate::velocity::{FrameArena, PacingDecision, RefreshGovernor, ThermalState};
+use crate::vesper_world::{
+    BellView, VesperWorld, BELL_QUIET, BELL_STAGGERED, BELL_TELLS, MINE_MINED, PLACE_READY,
+};
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -130,6 +133,9 @@ pub struct EidolithRuntime {
     voice_seq: u32,
     tile_edits_applied: u64,
     last_edit_event_id: u64,
+    world_session_id: u64,
+    qa_force_reject_edits: bool,
+    vesper: VesperWorld,
     audio_events_sent: u64,
     /// Optional GPU pass duration fed back from the previous completed fence slot.
     last_gpu_us: Option<u64>,
@@ -161,6 +167,7 @@ impl EidolithRuntime {
             *b = ((config.seed >> ((i % 8) * 8)) as u8).wrapping_add(i as u8);
         }
         let audio_channel = Arc::new(AudioChannel::new());
+        audio_channel.set_listener(0.0, spawn_y as f32, 24.0);
         let audio_stream_pending = Some(EidolithAudioStream {
             channel: Arc::clone(&audio_channel),
             mixer: AudioMixer::new(config.sample_rate_hz),
@@ -181,6 +188,9 @@ impl EidolithRuntime {
             voice_seq: 1,
             tile_edits_applied: 0,
             last_edit_event_id: 0,
+            world_session_id: 1,
+            qa_force_reject_edits: false,
+            vesper: VesperWorld::begin(config.seed as i64, 1),
             audio_events_sent: 0,
             last_gpu_us: None,
             lifecycle_state: LifecycleState::ActivePlay,
@@ -215,6 +225,14 @@ impl EidolithRuntime {
         self.audio_channel.set_paused(paused);
     }
 
+    pub fn set_audio_volumes(&self, master: u8, music: u8, ambience: u8, sfx: u8, muted: bool) {
+        self.audio_channel.set_volumes(master, music, ambience, sfx, muted);
+    }
+
+    pub fn audio_event_counters(&self) -> (u64, u64, u64) {
+        self.audio_channel.event_counters()
+    }
+
     pub fn stop_all_audio(&self) {
         self.audio_channel.stop_all();
     }
@@ -245,10 +263,278 @@ impl EidolithRuntime {
             self.world = StrataWorld::new(seed, preset, 32);
         }
         self.player.anchor = WorldTileCoord::new(player_x, player_y);
+        self.audio_channel
+            .set_listener(player_x as f32, player_y as f32, 24.0);
         self.world
             .ensure_chunk_loaded(player_x.div_euclid(32), player_y.div_euclid(32));
         let _ = self.protected_stats[0].set(hp);
         let _ = self.protected_stats[1].set(inv_count);
+    }
+
+    /// Advance the authoritative world session (invalidates stale edit requests from prior worlds).
+    pub fn begin_world_session(&mut self, seed: u64) -> u64 {
+        let preset = self.world.preset();
+        self.world = StrataWorld::new(seed, preset, 32);
+        self.last_edit_event_id = 0;
+        self.world_session_id = self.world_session_id.saturating_add(1).max(1);
+        self.world_session_id
+    }
+
+    pub fn world_session_id(&self) -> u64 {
+        self.world_session_id
+    }
+
+    /// QA negative-control hook: when true, every tile-edit authorization is refused.
+    pub fn set_qa_force_reject_edits(&mut self, reject: bool) {
+        self.qa_force_reject_edits = reject;
+        self.vesper.qa_force_reject_edits = reject;
+    }
+
+    /// Access authoritative VesperWorld state (read-only).
+    pub fn vesper(&self) -> &VesperWorld {
+        &self.vesper
+    }
+
+    /// Start a new authoritative VesperWorld expedition on `seed` with a fresh session ID.
+    pub fn vesper_begin(&mut self, seed: i64) -> u64 {
+        let next_sid = self.world_session_id.saturating_add(1).max(1);
+        self.world_session_id = next_sid;
+        self.last_edit_event_id = 0;
+        self.vesper = VesperWorld::begin(seed, next_sid);
+        self.vesper.qa_force_reject_edits = self.qa_force_reject_edits;
+        self.audio_channel
+            .set_listener(self.vesper.x as f32, self.vesper.y as f32, 24.0);
+        next_sid
+    }
+
+    /// Decode and adopt a saved `VSPR` v1/v2/v3 world as the single Rust authority.
+    pub fn vesper_decode(&mut self, bytes: &[u8]) -> Result<u64, &'static str> {
+        let next_sid = self.world_session_id.saturating_add(1).max(1);
+        let mut decoded = VesperWorld::decode_save(bytes, next_sid)?;
+        decoded.qa_force_reject_edits = self.qa_force_reject_edits;
+        self.world_session_id = next_sid;
+        self.last_edit_event_id = 0;
+        self.vesper = decoded;
+        self.audio_channel
+            .set_listener(self.vesper.x as f32, self.vesper.y as f32, 24.0);
+        Ok(next_sid)
+    }
+
+    /// Encode the authoritative Rust VesperWorld to `VSPR` v3 bytes.
+    pub fn vesper_encode(&self) -> Vec<u8> {
+        self.vesper.encode_save()
+    }
+
+    /// Advance the authoritative VesperWorld tick (movement, collision, gravity, clock, rain regrowth).
+    pub fn vesper_step_tick(&mut self, move_axis: f64, jump_pressed: bool) -> (f64, f64, f64, i64, i64, i32) {
+        self.vesper.step_tick(move_axis, jump_pressed);
+        self.player.anchor = WorldTileCoord::new(self.vesper.x.floor() as i64, self.vesper.y.floor() as i64);
+        self.audio_channel
+            .set_listener(self.vesper.x as f32, self.vesper.y as f32, 24.0);
+        let flags = i32::from(self.vesper.is_grounded())
+            | (i32::from(self.vesper.jump_held) << 1)
+            | (i32::from(self.vesper.grounded_last_tick) << 2);
+        (
+            self.vesper.x,
+            self.vesper.y,
+            self.vesper.vy,
+            self.vesper.clock_ticks,
+            self.vesper.terrain_epoch,
+            flags,
+        )
+    }
+
+    /// Authoritative mining work tick; emits RESONANCE MiningImpact strictly on commit.
+    pub fn vesper_work_mine(&mut self, session_id: u64, event_id: u64, tx: i32, ty: i32) -> i32 {
+        let res = self.vesper.work_mine(session_id, event_id, tx, ty);
+        if res == MINE_MINED {
+            self.tile_edits_applied = self.tile_edits_applied.saturating_add(1);
+            let dx = tx as f32 - self.vesper.x as f32;
+            let dy = ty as f32 - self.vesper.y as f32;
+            self.play_gameplay_sound(SoundId::MiningImpact, 6, 0.85, dx, dy);
+        }
+        res
+    }
+
+    /// Authoritative placement; emits RESONANCE Placement strictly on commit.
+    pub fn vesper_place(&mut self, session_id: u64, event_id: u64, tx: i32, ty: i32, tile: u8) -> i32 {
+        let res = self.vesper.place(session_id, event_id, tx, ty, tile);
+        if res == PLACE_READY {
+            self.tile_edits_applied = self.tile_edits_applied.saturating_add(1);
+            let dx = tx as f32 - self.vesper.x as f32;
+            let dy = ty as f32 - self.vesper.y as f32;
+            self.play_gameplay_sound(SoundId::Placement, 6, 0.80, dx, dy);
+        }
+        res
+    }
+
+    pub fn vesper_craft(&mut self, recipe_id: u32, amount: i32) -> bool {
+        let ok = self.vesper.craft(recipe_id, amount);
+        if ok {
+            self.play_gameplay_sound(SoundId::Craft, 5, 0.75, 0.0, 0.0);
+        }
+        ok
+    }
+
+    pub fn vesper_craft_pick(&mut self) -> bool {
+        let ok = self.vesper.craft_mossbound_pick();
+        if ok {
+            self.play_gameplay_sound(SoundId::Craft, 6, 0.85, 0.0, 0.0);
+        }
+        ok
+    }
+
+    pub fn vesper_build_camp(&mut self, x0: i32, y0: i32) -> bool {
+        let ok = self.vesper.build_camp(x0, y0);
+        if ok {
+            self.play_gameplay_sound(SoundId::Placement, 6, 0.85, x0 as f32 - self.vesper.x as f32, y0 as f32 - self.vesper.y as f32);
+        }
+        ok
+    }
+
+    pub fn vesper_build_switchback(&mut self, x0: i32, y0: i32, dir: i32) -> bool {
+        let ok = self.vesper.build_switchback(x0, y0, dir);
+        if ok {
+            self.play_gameplay_sound(SoundId::Placement, 6, 0.85, x0 as f32 - self.vesper.x as f32, y0 as f32 - self.vesper.y as f32);
+        }
+        ok
+    }
+
+    pub fn vesper_pilot_cut(&mut self, tx: i32, ty: i32, dir: i32) -> bool {
+        let ok = self.vesper.pilot_cut(tx, ty, dir);
+        if ok {
+            self.play_gameplay_sound(SoundId::MiningImpact, 6, 0.85, tx as f32 - self.vesper.x as f32, ty as f32 - self.vesper.y as f32);
+        }
+        ok
+    }
+
+    pub fn vesper_spend_lumen(&mut self) -> bool {
+        self.vesper.spend_lumen_charge()
+    }
+
+    pub fn vesper_sample_viewport(&self, left: i32, top: i32, cols: usize, rows: usize, out: &mut [u8]) -> usize {
+        self.vesper.sample_viewport(left, top, cols, rows, out)
+    }
+
+    pub fn vesper_bell_begin(&mut self, x: i32, y: i32, lamp_x: i32, warning_window: i32) -> bool {
+        let ok = self.vesper.bell_begin(x, y, lamp_x, warning_window);
+        if ok {
+            self.play_gameplay_sound(SoundId::Bell, 7, 0.80, x as f32 - self.vesper.x as f32, y as f32 - self.vesper.y as f32);
+        }
+        ok
+    }
+
+    pub fn vesper_bell_tick(&mut self, guard_pressed: bool) -> BellView {
+        let before = self.vesper.bell.view;
+        let view = self.vesper.bell_tick(guard_pressed);
+        if view.state != before.state {
+            match view.state {
+                BELL_STAGGERED => {
+                    self.play_gameplay_sound(SoundId::Echo, 7, 0.85, 0.0, 0.0);
+                }
+                BELL_QUIET => {
+                    self.play_gameplay_sound(SoundId::WayYouMade, 8, 0.90, 0.0, 0.0);
+                }
+                _ => {}
+            }
+        } else if view.state == BELL_TELLS && view.guard_window && !before.guard_window {
+            self.play_gameplay_sound(SoundId::Bell, 7, 0.75, 0.0, 0.0);
+        }
+        view
+    }
+
+    pub fn vesper_bell_cancel(&mut self) {
+        self.vesper.bell_cancel();
+    }
+
+    /// Authoritative pre-commit gate verifying session, monotonic event_id, QA reject flag,
+    /// and AEGIS reach invariant before committing in STRATA and emitting a single audio cue.
+    #[allow(clippy::too_many_arguments)]
+    pub fn authorize_tile_edit(
+        &mut self,
+        session_id: u64,
+        event_id: u64,
+        tile_x: i64,
+        tile_y: i64,
+        new_material: u16,
+        player_x: f32,
+        player_y: f32,
+    ) -> Result<u64, &'static str> {
+        if self.qa_force_reject_edits {
+            return Err("rejected by native QA negative control");
+        }
+        if session_id == 0 || session_id != self.world_session_id {
+            return Err("stale world session");
+        }
+        self.apply_tile_edit_with_event_id(event_id, tile_x, tile_y, new_material, player_x, player_y)
+    }
+
+    /// Authoritative deterministic 4-substep kinematic tick (matching Vesperwake physics constants)
+    /// executed inside Rust/KINETIC against the local 5x5 solid bitmask centered at `(floor(x), floor(y))`.
+    /// Bit layout: `bit = (dy + 2) * 5 + (dx + 2)` for `dx, dy in -2..=2`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn step_authoritative_body(
+        &mut self,
+        x: f64,
+        y: f64,
+        vy: f64,
+        jump_held: bool,
+        move_axis: f64,
+        jump_pressed: bool,
+        solid_mask_5x5: u32,
+    ) -> (f64, f64, f64, bool, bool) {
+        let base_x = x.floor() as i64;
+        let base_y = y.floor() as i64;
+        let blocked = |px: f64, py: f64| -> bool {
+            let y0 = (py - 0.72).floor() as i64;
+            let y1 = (py + 0.719_999).floor() as i64;
+            let x0 = (px - 0.28).floor() as i64;
+            let x1 = (px + 0.279_999).floor() as i64;
+            for ty in y0..=y1 {
+                for tx in x0..=x1 {
+                    let dx = tx - base_x;
+                    let dy = ty - base_y;
+                    if (-2..=2).contains(&dx) && (-2..=2).contains(&dy) {
+                        let bit = ((dy + 2) * 5 + (dx + 2)) as u32;
+                        if (solid_mask_5x5 & (1u32 << bit)) != 0 {
+                            return true;
+                        }
+                    }
+                }
+            }
+            false
+        };
+
+        let axis = if move_axis.is_finite() {
+            move_axis.clamp(-1.0, 1.0)
+        } else {
+            0.0
+        };
+        let mut px = x;
+        let mut py = y;
+        let next_x = px + axis * 0.11;
+        if !blocked(next_x, py) {
+            px = next_x;
+        }
+        let mut vel_y = vy;
+        if jump_pressed && !jump_held && blocked(px, py + 0.04) {
+            vel_y = -0.30;
+        }
+        vel_y = (vel_y + 0.018).min(0.42);
+        let mut grounded = false;
+        for _ in 0..4 {
+            let step = vel_y / 4.0;
+            if !blocked(px, py + step) {
+                py += step;
+            } else {
+                if step > 0.0 {
+                    grounded = true;
+                }
+                vel_y = 0.0;
+            }
+        }
+        self.player.anchor = WorldTileCoord::new(px.floor() as i64, py.floor() as i64);
+        (px, py, vel_y, jump_pressed, grounded)
     }
 
     /// Atomic tile-edit transaction with monotonic `event_id` deduplication.

@@ -213,3 +213,70 @@ fn sentinel_interval_deadlines_stalls_pause_gaps_and_ring_wrap() {
     assert_eq!(s2.missed_120hz_deadlines, 4); // lifetime stays 4
     assert_eq!(s2.window_missed_120hz, 2);    // rolled out the 11_111 and 16_667 samples
 }
+
+#[test]
+fn sentinel_v4_edge_cases_stalls_pauses_delayed_gpu_and_wrap() {
+    let mut telemetry = SentinelTelemetry::new(WorkloadKind::PlayableEngineValidation, 6);
+    // 1. Unsupported GPU timestamps -> "unmeasured"
+    telemetry.record(FrameSample {
+        total_us: 100,
+        cpu_us: 100,
+        frame_interval_us: Some(8_333),
+        gpu_us: None,
+        aegis_ns: None,
+        arena_high_water_bytes: 0,
+        resident_chunks: 2,
+        lifecycle_state: LifecycleState::ActivePlay,
+    });
+    assert!(telemetry.export_json().contains("\"gpu_mean_us\":\"unmeasured\""));
+
+    // 2. Known pause/picker gap (> 150 ms) vs injected active freeze (> 150 ms) + delayed GPU query arrival.
+    telemetry.record(FrameSample {
+        total_us: 100,
+        cpu_us: 100,
+        frame_interval_us: Some(300_000),
+        gpu_us: None,
+        aegis_ns: None,
+        arena_high_water_bytes: 0,
+        resident_chunks: 2,
+        lifecycle_state: LifecycleState::PausedMenu,
+    });
+    telemetry.record(FrameSample {
+        total_us: 4_200,
+        cpu_us: 300,
+        frame_interval_us: Some(180_000),
+        gpu_us: Some(3_900), // delayed query returned on completed slot fence
+        aegis_ns: None,
+        arena_high_water_bytes: 0,
+        resident_chunks: 2,
+        lifecycle_state: LifecycleState::ActivePlay,
+    });
+    let s = telemetry.summarize();
+    assert_eq!(s.long_recovery_gaps, 1);
+    assert_eq!(s.active_play_freezes, 1);
+    assert_eq!(s.worst_active_stall_us, 180_000);
+    assert_eq!(s.worst_active_stall_frame_id, 3);
+    assert_eq!(s.gpu_mean_us, Some(3_900.0));
+    assert_eq!(s.window_over_8333us, 1);
+    assert_eq!(s.window_over_16667us, 1);
+
+    // 3. Wrap ring buffer completely -> lifetime freeze & worst stall remain intact while window rolls over.
+    for _ in 0..8 {
+        telemetry.record(FrameSample {
+            total_us: 50,
+            cpu_us: 50,
+            frame_interval_us: Some(8_333),
+            gpu_us: None,
+            aegis_ns: None,
+            arena_high_water_bytes: 0,
+            resident_chunks: 2,
+            lifecycle_state: LifecycleState::ActivePlay,
+        });
+    }
+    let s_wrap = telemetry.summarize();
+    assert_eq!(s_wrap.window_frames, 6);
+    assert_eq!(s_wrap.active_play_freezes, 1);
+    assert_eq!(s_wrap.worst_active_stall_us, 180_000);
+    assert_eq!(s_wrap.window_over_8333us, 0);
+    assert_eq!(s_wrap.window_over_16667us, 0);
+}

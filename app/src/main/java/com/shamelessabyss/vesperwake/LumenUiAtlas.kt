@@ -1,25 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.shamelessabyss.vesperwake
 
-import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Paint
-import android.graphics.Typeface
-import java.nio.ByteBuffer
-import kotlin.math.ceil
-
 /**
- * Baked RGBA8 bitmap glyph atlas for LUMEN Vulkan text rendering (descriptor binding 2).
- * Rasterizes glyphs once at startup into an offscreen bitmap, uploads to DEVICE_LOCAL GPU memory,
- * and discards the bitmap immediately so runtime gameplay performs ZERO Canvas text calls.
+ * ZERO-Canvas procedural glyph atlas descriptor for LUMEN Vulkan text rendering.
+ * The RGBA8 pixel buffer is rasterized natively in pure C++17 (`eidolith_lumen_font.hpp`)
+ * and uploaded directly to DEVICE_LOCAL GPU memory — zero OS Canvas, Bitmap, or Paint imports.
  */
 internal class LumenUiAtlas private constructor(
     val width: Int,
     val height: Int,
     val lineHeightPx: Float,
-    private val glyphs: Map<Char, Glyph>,
-    private val fallback: Glyph,
-    private val rgbaBytes: ByteArray,
 ) {
     data class Glyph(
         val u0: Float,
@@ -31,84 +21,62 @@ internal class LumenUiAtlas private constructor(
         val advance: Float,
     )
 
-    fun glyph(ch: Char): Glyph = glyphs[ch] ?: fallback
+    private val inv = 1f / width.toFloat()
+
+    private fun codepointToIndex(cp: Int): Int = when {
+        cp in 32..126 -> cp - 32
+        cp == 0x00B7 -> 95  // ·
+        cp == 0x2192 -> 96  // →
+        cp == 0x2013 -> 97  // –
+        cp == 0x2191 -> 98  // ↑
+        cp == 0x2295 -> 99  // ⊕
+        cp == 0x2026 -> 100 // …
+        cp == 0x00D7 -> 101 // ×
+        cp == 0x2022 -> 102 // •
+        else -> '?'.code - 32
+    }
+
+    fun glyph(ch: Char): Glyph {
+        val idx = codepointToIndex(ch.code)
+        val col = idx % COLS
+        val row = idx / COLS
+        val x0 = (col * CELL_W + 1).toFloat()
+        val y0 = (row * CELL_H + 1).toFloat()
+        val gw = (GLYPH_W * SCALE).toFloat()
+        val gh = (GLYPH_H * SCALE).toFloat()
+        return Glyph(
+            u0 = x0 * inv,
+            v0 = y0 * inv,
+            u1 = (x0 + gw) * inv,
+            v1 = (y0 + gh) * inv,
+            w = gw,
+            h = gh,
+            advance = gw + 2f,
+        )
+    }
 
     fun measureWidth(text: String, heightPx: Float): Float {
         if (text.isEmpty() || lineHeightPx <= 0f) return 0f
         val s = heightPx / lineHeightPx
-        var total = 0f
-        for (i in text.indices) total += glyph(text[i]).advance * s
-        return total
+        return text.length * (GLYPH_W * SCALE + 2f) * s
     }
 
     fun uploadTo(runtime: EidolithNativeRuntime): Boolean =
-        runtime.uploadUiAtlas(width, height, rgbaBytes)
+        runtime.uploadNativeFontAtlas()
 
     companion object {
-        const val ATLAS_SIZE = 512
-        private const val EXTRA_CHARS = "·→–↑⊕…×•"
-        private const val BASE_FONT_PX = 28f
-        private const val PAD = 2
+        const val ATLAS_SIZE = 256
+        private const val GLYPH_W = 5
+        private const val GLYPH_H = 7
+        private const val SCALE = 2
+        private const val CELL_W = GLYPH_W * SCALE + 2
+        private const val CELL_H = GLYPH_H * SCALE + 2
+        private const val COLS = 16
 
-        fun bake(assets:android.content.res.AssetManager): LumenUiAtlas {
-            val chars = buildList {
-                for (c in 32..126) add(c.toChar())
-                for (c in EXTRA_CHARS) if (c !in this) add(c)
-            }
-            val bmp = Bitmap.createBitmap(ATLAS_SIZE, ATLAS_SIZE, Bitmap.Config.ARGB_8888)
-            val canvas = Canvas(bmp)
-            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = 0xffffffff.toInt()
-                textSize = BASE_FONT_PX
-                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
-            }
-            val fm = paint.fontMetrics
-            val ascent = -fm.ascent
-            val lineH = ceil(fm.descent - fm.ascent) + 2f
-            val cellH = ceil(lineH).toInt() + PAD * 2
-
-            val map = HashMap<Char, Glyph>(chars.size)
-            var cx = PAD
-            var cy = PAD
-            val inv = 1f / ATLAS_SIZE.toFloat()
-
-            for (ch in chars) {
-                val s = ch.toString()
-                val adv = paint.measureText(s).coerceAtLeast(1f)
-                val gw = ceil(adv).toInt() + 2
-                if (cx + gw + PAD > ATLAS_SIZE) {
-                    cx = PAD
-                    cy += cellH
-                }
-                if (cy + cellH > ATLAS_SIZE) break
-                canvas.drawText(s, cx.toFloat(), cy.toFloat() + ascent, paint)
-                val g = Glyph(
-                    u0 = cx.toFloat() * inv,
-                    v0 = cy.toFloat() * inv * .5f,
-                    u1 = (cx + gw).toFloat() * inv,
-                    v1 = (cy + ceil(lineH)).toFloat() * inv * .5f,
-                    w = gw.toFloat(),
-                    h = lineH,
-                    advance = adv,
-                )
-                map[ch] = g
-                cx += gw + PAD
-            }
-
-            val pageBytes = ATLAS_SIZE * ATLAS_SIZE * 4
-            val bytes = ByteArray(pageBytes * 2)
-            bmp.copyPixelsToBuffer(ByteBuffer.wrap(bytes))
-            bmp.recycle()
-            // One immutable second page at binding 2. Straight RGBA, no bitmap conversion.
-            assets.open("prisma/lanternfen.rgba.gz").use { compressed ->
-                java.io.DataInputStream(java.util.zip.GZIPInputStream(compressed)).use {
-                    it.readFully(bytes,pageBytes,pageBytes)
-                    check(it.read()==-1)
-                }
-            }
-
-            val fallback = map['?'] ?: Glyph(0f, 0f, 0f, 0f, BASE_FONT_PX * 0.5f, lineH, BASE_FONT_PX * 0.5f)
-            return LumenUiAtlas(ATLAS_SIZE, ATLAS_SIZE * 2, lineH, map, fallback, bytes)
-        }
+        fun bake(): LumenUiAtlas = LumenUiAtlas(
+            width = ATLAS_SIZE,
+            height = ATLAS_SIZE,
+            lineHeightPx = (GLYPH_H * SCALE).toFloat(),
+        )
     }
 }

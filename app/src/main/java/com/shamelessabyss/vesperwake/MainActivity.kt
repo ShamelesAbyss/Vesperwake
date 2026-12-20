@@ -60,7 +60,12 @@ class MainActivity : Activity() {
     private var pendingDiagnosticsRequest:Int?=null
     private var pendingDiagnosticsSnapshot:String?=null
     private var lastConfirmedGameplaySnapshot:String?=null
+    private val nextEditEventId=java.util.concurrent.atomic.AtomicLong(0L)
+    @Volatile private var activeWorldSessionId=0L
     private lateinit var vulkanSurface:EidolithVulkanSurfaceView
+    private lateinit var vulkanRecoveryNotice:LinearLayout
+    private lateinit var vulkanRecoveryText:TextView
+    private var fenUploaded=false
     private var lumenUiAtlas: LumenUiAtlas? = null
     private fun uploadPrismaSurveyorAtlasToVulkan() {
         runCatching {
@@ -81,7 +86,7 @@ class MainActivity : Activity() {
         }
     }
     private fun uploadLumenUiAtlasToVulkan(): LumenUiAtlas? = runCatching {
-        LumenUiAtlas.bake(assets).takeIf { it.uploadTo(eidolithRuntime) }
+        LumenUiAtlas.bake().also { it.uploadTo(eidolithRuntime) }
     }.getOrNull()
 
     private fun releaseModalReads() {
@@ -132,10 +137,16 @@ class MainActivity : Activity() {
             Panel.AUDIO -> {
                 val editor=AudioEditor(this,glass.readSettings(),glass::resumeAudio)
                 builder.setTitle("Audio").setView(editor.scroll)
-                    .setPositiveButton("Apply") { _,_ -> glass.updateSettings(editor.result()) }
+                    .setPositiveButton("Apply") { _,_ ->
+                        val next=editor.result()
+                        glass.updateSettings(next)
+                        eidolithRuntime.setAudioVolumes(next.master,next.music,next.ambience,next.sfx,!next.enabled)
+                    }
                     .setNeutralButton("Sound") { _,_ ->
-                        val label=if(glass.toggle()) "Game sound on" else "Game sound off"
-                        field.announceForAccessibility(label)
+                        val on=glass.toggle()
+                        val cur=glass.readSettings()
+                        eidolithRuntime.setAudioVolumes(cur.master,cur.music,cur.ambience,cur.sfx,!on)
+                        field.announceForAccessibility(if(on) "Game sound on" else "Game sound off")
                     }.setNegativeButton("Close",null)
             }
             Panel.TOOLS -> builder.setTitle("Tool management").setItems(arrayOf(
@@ -253,7 +264,7 @@ class MainActivity : Activity() {
                 val summary=runCatching {
                     val root=org.json.JSONObject(backendJson)
                     val lumen=root.optJSONObject("lumen") ?: root
-                    val active=lumen.optString("active_backend","CANVAS_FALLBACK")
+                    val active=lumen.optString("active_backend","SURFACE_UNAVAILABLE")
                     val proven=lumen.optBoolean("proven_direct_vulkan",false)
                     val genFrames=lumen.optLong("frames_presented_this_gen",0L)
                     val totalFrames=lumen.optLong("frames_presented",0L)
@@ -263,8 +274,10 @@ class MainActivity : Activity() {
                     val presUs=lumen.optLong("present_us",0L)
                     val uncertain=lumen.optBoolean("retirement_uncertain",false)
                     val reason=lumen.optString("fallback_reason","unknown")
-                    "EIDOLITH backend: $active (proven=$proven, genFrames=$genFrames, totalFrames=$totalFrames, gpu_us=$gpuUs, acq=${acqUs}us, sub=${subUs}us, pres=${presUs}us, uncertain=$uncertain, reason=$reason)\n${field.kotlinTimingSummary()}"
-                }.getOrDefault("EIDOLITH backend: CANVAS_FALLBACK (parse_error)")
+                    val reqEpoch=lumen.optLong("request_epoch",0L)
+                    val surfGen=lumen.optLong("surface_generation",0L)
+                    "Build: ${BuildConfig.VERSION_NAME} (${BuildConfig.BUILD_FLAVOR_LABEL} / ${BuildConfig.GIT_SHORT_SHA})\nEIDOLITH backend: $active (proven=$proven, epoch=$reqEpoch, gen=$surfGen, genFrames=$genFrames, totalFrames=$totalFrames, gpu_us=$gpuUs, acq=${acqUs}us, sub=${subUs}us, pres=${presUs}us, uncertain=$uncertain, reason=$reason)\n${field.kotlinTimingSummary()}"
+                }.getOrDefault("EIDOLITH backend: SURFACE_UNAVAILABLE (parse_error)")
                 val report="$summary\n"+field.diagnostics()+"\n"+glass.diagnostics()
                 builder.setTitle("Field diagnostics").setMessage(report)
                 .setPositiveButton("Close",null).setNegativeButton("Controls") { _,_-> showPanel(Panel.CONTROLS) }.apply {
@@ -313,6 +326,19 @@ class MainActivity : Activity() {
                     }
                     actions.addView(copy)
                     actions.addView(exportJson)
+                    if(BuildConfig.DEBUG) {
+                        val row=LinearLayout(this@MainActivity).apply { orientation=LinearLayout.HORIZONTAL }
+                        for((label, bit) in listOf("Terr" to 1, "Act" to 2, "FX" to 4, "HUD" to 8)) {
+                            row.addView(CheckBox(this@MainActivity).apply {
+                                text=label
+                                isChecked=(field.qaPassMask and bit)!=0
+                                setOnCheckedChangeListener { _, checked ->
+                                    field.qaPassMask=if(checked) field.qaPassMask or bit else field.qaPassMask and bit.inv()
+                                }
+                            })
+                        }
+                        actions.addView(row)
+                    }
                     setView(actions)
                     if(BuildConfig.WSI_PREVIEW) setNeutralButton("Vulkan atlas") { _,_ ->
                         val open=android.content.Intent().setClassName(packageName,"com.shamelessabyss.vesperwake.WsiPreviewActivity")
@@ -1127,6 +1153,16 @@ class MainActivity : Activity() {
         uploadPrismaTerrainAtlasToVulkan()
         uploadPrismaSurveyorAtlasToVulkan()
         lumenUiAtlas = uploadLumenUiAtlasToVulkan()
+        fenUploaded = runCatching {
+            val bytes=ByteArray(512*512*4)
+            assets.open("prisma/lanternfen.rgba.gz").use { stream ->
+                java.io.DataInputStream(java.util.zip.GZIPInputStream(stream)).use {
+                    it.readFully(bytes)
+                    check(it.read()==-1)
+                }
+            }
+            eidolithRuntime.uploadSceneAtlas(bytes)
+        }.getOrDefault(false)
         glass = GlassSound(this)
         val remembered=runCatching { slotPrefs().getString("active",null) }.getOrNull()
         currentSlot=WorldSlot.entries.firstOrNull { it.name==remembered } ?: WorldSlot.LEGACY
@@ -1143,6 +1179,35 @@ class MainActivity : Activity() {
             },
             onNativeSync = { seed, px, py, hp, inv ->
                 eidolithRuntime.syncWorld(seed, px, py, hp, inv)
+            },
+            onNativeAuthorizeEdit = { tx, ty, matId, px, py ->
+                val eid = nextEditEventId.incrementAndGet()
+                val sid = activeWorldSessionId
+                eidolithRuntime.authorizeTileEdit(sid, eid, tx, ty, matId, px, py) >= 1L
+            },
+            onNativeBeginSession = { seed ->
+                nextEditEventId.set(0L)
+                activeWorldSessionId = eidolithRuntime.beginWorldSession(seed)
+            },
+            onNativeStepBody = { x, y, vy, jh, axis, jp, mask, out ->
+                eidolithRuntime.stepAuthoritativeBody(x, y, vy, jh, axis, jp, mask, out)
+            },
+            nativeWorldRuntime = eidolithRuntime,
+            onVulkanProofChanged = { proven ->
+                runOnUiThread {
+                    if (!isDestroyed && !isFinishing && ::vulkanRecoveryNotice.isInitialized) {
+                        if (proven) {
+                            vulkanRecoveryNotice.visibility = View.GONE
+                        } else {
+                            val reason = runCatching {
+                                val root = org.json.JSONObject(eidolithRuntime.getBackendInfoJson())
+                                (root.optJSONObject("lumen") ?: root).optString("fallback_reason", "surface_epoch_pending")
+                            }.getOrDefault("surface_epoch_pending")
+                            vulkanRecoveryText.text = "Display surface paused — restoring Vulkan renderer. Gameplay halted.\nReason: $reason"
+                            vulkanRecoveryNotice.visibility = View.VISIBLE
+                        }
+                    }
+                }
             },
             onNativeTileEdit = { tx, ty, matId, px, py ->
                 eidolithRuntime.applyTileEdit(tx, ty, matId, px, py)
@@ -1164,7 +1229,13 @@ class MainActivity : Activity() {
             if(::hotbar.isInitialized) hotbar.refresh(found,field.mode)
         }
         field.bindUiAtlas(lumenUiAtlas)
-        vulkanSurface=EidolithVulkanSurfaceView(this,eidolithRuntime)
+        field.bindSceneAtlas(fenUploaded)
+        vulkanSurface=EidolithVulkanSurfaceView(this,eidolithRuntime) { attached ->
+            field.setVulkanSurfaceAttached(attached)
+            if (!attached) {
+                eidolithRuntime.setLifecycleState(EidolithNativeRuntime.LIFECYCLE_SURFACE_RECOVERY)
+            }
+        }
         hotbar=Hotbar(this,{ showPanel(Panel.BACKPACK) }) { material -> selectTool(material) }
         controls=ControlStore(this)
         hardware=ExternalControls(this,field::hardwareAxes,{field.jump.set(1)},field::holdHardware,field::resetControl,
@@ -1228,9 +1299,9 @@ class MainActivity : Activity() {
             setOnClickListener { click() }
         }
         val edge=(48*resources.displayMetrics.density).toInt()
-        val jumpButton=nativeControl("Jump","↑") { field.jump.set(1) }
+        val jumpButton=nativeControl("Jump","↑") { if(field.gameplayAllowed) field.jump.set(1) }
         var touchUse=false
-        val use=nativeControl("Use","⊕") { if(!touchUse) field.accessibleUse() }
+        val use=nativeControl("Use","⊕") { if(!touchUse && field.gameplayAllowed) field.accessibleUse() }
         use.setOnTouchListener { button,event ->
             when(event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
@@ -1255,8 +1326,10 @@ class MainActivity : Activity() {
             true
         }
         val tool=nativeControl("Cycle tool","⛏") {
-            val next=when(field.mode) { Tile.AIR -> Tile.EARTH; Tile.EARTH -> Tile.STONE; Tile.STONE -> Tile.LUMEN; else -> Tile.AIR }
-            selectTool(next)
+            if(field.gameplayAllowed) {
+                val next=when(field.mode) { Tile.AIR -> Tile.EARTH; Tile.EARTH -> Tile.STONE; Tile.STONE -> Tile.LUMEN; else -> Tile.AIR }
+                selectTool(next)
+            }
         }
         var toolTouch=false
         var touchLease:ToolAimPress?=null
@@ -1291,7 +1364,7 @@ class MainActivity : Activity() {
         }
         updateHoldTool?.invoke(controls.read().holdBuildAim)
         var touchGuard=false
-        val guardButton=nativeControl("Guard","◇") { if(!touchGuard) field.guard.set(1) }
+        val guardButton=nativeControl("Guard","◇") { if(!touchGuard && field.gameplayAllowed) field.guard.set(1) }
         guardButton.setOnTouchListener { button,event ->
             when(event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
@@ -1345,6 +1418,29 @@ class MainActivity : Activity() {
             visibility=View.GONE
         }
         outer.addView(notice,FrameLayout.LayoutParams(-1,-1))
+        vulkanRecoveryText=TextView(this).apply {
+            text="Display surface paused — restoring Vulkan renderer. Gameplay halted."
+            setTextColor(0xfff9eafa.toInt())
+            gravity=Gravity.CENTER
+            textSize=15f
+        }
+        val recoveryDiag=Button(this).apply {
+            text="Field diagnostics"
+            isAllCaps=false
+            setOnClickListener { showPanel(Panel.INFO) }
+        }
+        vulkanRecoveryNotice=LinearLayout(this).apply {
+            orientation=LinearLayout.VERTICAL
+            gravity=Gravity.CENTER
+            setBackgroundColor(0xd8181026.toInt())
+            val pad=(24*resources.displayMetrics.density).toInt()
+            setPadding(pad,pad,pad,pad)
+            isClickable=true
+            addView(vulkanRecoveryText,LinearLayout.LayoutParams(-1,-2))
+            addView(recoveryDiag,LinearLayout.LayoutParams(-2,-2).apply { topMargin=(14*resources.displayMetrics.density).toInt() })
+            visibility=View.VISIBLE
+        }
+        outer.addView(vulkanRecoveryNotice,FrameLayout.LayoutParams(-1,-1))
         posture=FoldLayout(this,outer,layout,notice,hardware::reset,field::setViewportPlayable)
         setContentView(outer)
         outer.requestApplyInsets()
@@ -1427,6 +1523,11 @@ class MainActivity : Activity() {
     }
     override fun onStart() { super.onStart(); posture.start(); hardware.start() }
     override fun onStop() { hardware.stop(); posture.stop(); super.onStop() }
+    @Deprecated("Intercepts Back for LUMEN overlay menu")
+    override fun onBackPressed() {
+        if(::field.isInitialized && field.lumenOverlay.isOpen) { field.lumenOverlay.close(); return }
+        @Suppress("DEPRECATION") super.onBackPressed()
+    }
     override fun onResume() { super.onResume(); eidolithRuntime.setLifecycleState(if(panel!=null) EidolithNativeRuntime.LIFECYCLE_PAUSED_MENU else EidolithNativeRuntime.LIFECYCLE_ACTIVE_PLAY); eidolithRuntime.setPaused(false); eidolithRuntime.step(displayHz = currentDisplayHz()); glass.resume(); field.resume() }
     override fun onPause() {
         if(pendingDiagnosticsRequest==null) eidolithRuntime.setLifecycleState(EidolithNativeRuntime.LIFECYCLE_BACKGROUNDED)
@@ -1452,6 +1553,8 @@ class MainActivity : Activity() {
         val backendRaw = runCatching { org.json.JSONObject(eidolithRuntime.getBackendInfoJson()) }.getOrElse { org.json.JSONObject() }
         return org.json.JSONObject().apply {
             put("app_version", BuildConfig.VERSION_NAME)
+            put("git_short_sha", BuildConfig.GIT_SHORT_SHA)
+            put("build_flavor", BuildConfig.BUILD_FLAVOR_LABEL)
             put("version_code", BuildConfig.VERSION_CODE)
             put("renderer_backend", backendRaw)
             put("kotlin_timing", field.kotlinTimingSummary())
@@ -1532,6 +1635,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val landingChime:(Double)->Unit,
     private val onNativeFrame:(Float,Float,Boolean,Int)->Unit = { _,_,_,_ -> },
     private val onNativeSync:(Long,Long,Long,Long,Long)->Unit = { _,_,_,_,_ -> },
+    private val onNativeAuthorizeEdit:(Long,Long,Int,Float,Float)->Boolean = { _,_,_,_,_ -> true },
+    private val onNativeBeginSession:(Long)->Unit = {},
+    private val onNativeStepBody:(Double,Double,Double,Boolean,Double,Boolean,Int,DoubleArray)->Int = { _,_,_,_,_,_,_,_ -> -1 },
+    private val nativeWorldRuntime:EidolithNativeRuntime? = null,
+    private val onVulkanProofChanged:(Boolean)->Unit = {},
     private val onNativeTileEdit:(Long,Long,Int,Float,Float)->Unit = { _,_,_,_,_ -> },
     private val onNativeSound:(Int,Int,Float,Float,Float)->Unit = { _,_,_,_,_ -> },
     private val isNativeAudioActive:()->Boolean = { false },
@@ -1539,11 +1647,43 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val inventoryChanged:(Stock)->Unit) : View(context) {
     private val vkBgBatch=LumenQuadBatch(512)
     private val vkFgBatch=LumenQuadBatch(1536)
+    val lumenOverlay=LumenOverlayMenu()
     private var uiAtlas:LumenUiAtlas?=null
-    fun bindUiAtlas(atlas:LumenUiAtlas?) {
-        uiAtlas=atlas
-        vkFgBatch.artReady=atlas!=null
+    fun bindSceneAtlas(ready:Boolean) {
+        vkBgBatch.artReady=ready
+        vkFgBatch.artReady=ready
     }
+    fun bindUiAtlas(atlas:LumenUiAtlas?) { uiAtlas=atlas }
+    private val vkProofBuf=LongArray(4)
+    private val worldPoseBuf=DoubleArray(3)
+    private val worldMetaBuf=LongArray(3)
+    private val bellViewBuf=LongArray(6)
+    private var rustBellSite:BellSite?=null
+    private var rustBellView:BellView=BellView(BellState.IDLE)
+    private var sceneMatchesRaster=true
+    private var vkRustCells=ByteArray(0)
+    @Volatile private var nativeWorldSessionId=0L
+    @Volatile private var vulkanSurfaceAttached=false
+    @Volatile private var vulkanProvenCurrentEpoch=false
+    @Volatile private var lastReportedProof=false
+    @Volatile private var lastProvenEpoch=0L
+    @Volatile private var lastProvenGeneration=0L
+    val gameplayAllowed: Boolean get() = active && viewportPlaying && !menuGate.open && vulkanSurfaceAttached && vulkanProvenCurrentEpoch
+    fun setVulkanSurfaceAttached(attached:Boolean) {
+        vulkanSurfaceAttached=attached
+        if(!attached) {
+            vulkanProvenCurrentEpoch=false
+            resetControl()
+            if(lastReportedProof) {
+                lastReportedProof=false
+                onVulkanProofChanged(false)
+            }
+        } else {
+            vulkanProvenCurrentEpoch=false
+            lastReportedProof=false
+        }
+    }
+    private val bodyStateBuf=DoubleArray(3)
     private var vkTerrainIds=ShortArray(0)
     private var vkLightLevels=ByteArray(0)
     private var vkCacheLeft=Int.MIN_VALUE
@@ -1559,14 +1699,17 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     @Volatile private var lastJniSubmitUs=0L
     @Volatile private var vkTerrainCacheHits=0L
     @Volatile private var vkTerrainCacheMisses=0L
+    @Volatile private var onDrawCalls=0L
+    @Volatile private var vulkanSubmittedFrames=0L
+    @Volatile private var sceneRevision=0L
     // QA-only pass isolation mask (bit 0 = terrain, 1 = actors, 2 = effects, 3 = HUD).
     @Volatile var qaPassMask=0x0F
     private var rightRailWidthPx=0f
     fun kotlinTimingSummary(): String =
-        "prep=${lastKotlinPrepUs}us jni=${lastJniSubmitUs}us terrainCache=${vkTerrainCacheHits}hit/${vkTerrainCacheMisses}miss"
+        "prep=${lastKotlinPrepUs}us jni=${lastJniSubmitUs}us terrainCache=${vkTerrainCacheHits}hit/${vkTerrainCacheMisses}miss onDrawCalls=$onDrawCalls vkSubmits=$vulkanSubmittedFrames sceneRev=$sceneRevision epoch=$lastProvenEpoch gen=$lastProvenGeneration rustWorldSid=$nativeWorldSessionId"
     fun updateRightRailWidth(px:Float) {
         val clamped=px.coerceAtLeast(0f)
-        if(clamped!=rightRailWidthPx) { rightRailWidthPx=clamped; invalidate() }
+        if(clamped!=rightRailWidthPx) rightRailWidthPx=clamped
     }
     private fun canonicalMaterialId(tileOrdinal:Int,installedLamp:Boolean=false):Int=when(tileOrdinal) {
         Tile.LUMEN.ordinal -> if(installedLamp) 5 else 4
@@ -1579,7 +1722,6 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val edits = ArrayBlockingQueue<Edit>(24)
     private val campRequests=ArrayBlockingQueue<CampRequest>(4)
     private val stepLease=SwitchbackPreviewLease()
-    private val stepPainter=SwitchbackTargetPainter()
     private var lastStepCommit:SwitchbackCommit?=null // World lane; only reported by the debug observer.
     private var drawnStep:SwitchbackPreviewLease.Drawn?=null
     private var lastStepHint:String?=null
@@ -1589,7 +1731,6 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         context.packageName=="com.shamelessabyss.vesperwake.qa.omega") &&
         !BuildConfig.VULKAN_PROBE && !BuildConfig.WSI_PREVIEW
     private val wisps=LumenWisps()
-    private val wispPainter=LumenWispPainter()
     // Only this paid action's lease is synchronized here. Existing edits, Echo and Guard stay untouched.
     private val wispGate=Any()
     private var wispLease=0L
@@ -1633,6 +1774,16 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             val h=hardware
             val mx=(m.moveAxis+h.move).toFloat().coerceIn(-1f,1f)
             onNativeFrame(mx,0f,jump.get()!=0,lastThermalSeverity)
+            // Single frame scheduler drives LUMEN Vulkan submission directly —
+            // completely independent of Android View invalidation.
+            latest?.let { p ->
+                val timed=drawWall.shouldTime(active && viewportPlaying && !menuGate.open && isShown && hasWindowFocus())
+                val began=if(timed) android.os.SystemClock.elapsedRealtimeNanos() else 0L
+                renderWorldFrameVulkan(p)
+                vulkanSubmittedFrames++
+                if(timed) drawWall.record(began,android.os.SystemClock.elapsedRealtimeNanos())
+                drawTimes.frame(frameTimeNanos)
+            }
             choreographer.postFrameCallback(this)
         }
     }
@@ -1758,9 +1909,6 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     @Volatile private var wildlifeLifecycle=0L
     private var wildlifeLifecycleSeen=-1L
     @Volatile private var reduceAmbientMotion=false
-    private val mosskipperPainter=MosskipperPainter()
-    private val glassbackPainter=GlassbackPainter()
-    private val miningChipPainter=MiningChipPainter()
     private var lastWildlife = Long.MIN_VALUE
     private var lastReach = Long.MIN_VALUE
     private var animals: List<Sighting> = emptyList()
@@ -1808,10 +1956,6 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     }
     private var surveyLine:SurveyLine?=null
     private var landmark:FieldLandmark?=null
-    private val landmarkPainter=FieldLandmarkPainter()
-    private val trailFlagPainter=TrailFlagPainter()
-    private val trailCampPainter=TrailCampPainter()
-    private val mothPainter=MirrorMothPainter()
     private var moths:List<MirrorMoth> = emptyList()
     private var mothTick=-4L
     private var mothTerrain=-1L
@@ -1849,14 +1993,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val rainShelter=RainShelterProbe()
     private val shelterSurvey=RainShelterSurvey()
     private val rainScoreStability=ShelterScoreStability()
-    private val skyline=SkylinePainter()
-    private val moon=MoonCrescentPainter()
-    private val rainfront=RainfrontShadePainter()
-    private val rainImpacts=RainSurfaceImpactPainter()
-    private val steppeVeil=SteppeVeil()
-    private val bellPainter=BellBelowPainter()
     private val strataWindow=StrataWindow()
-    private val strataPainter=CaveStrataPainter()
     private var reactionUntil=0L
     private var saveNotice: String? = null
     private var mineNotice:String?=null
@@ -1868,25 +2005,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private var seamOre:SeamProspect?=null
     private var seamUntil=0L
     private var allowSave = true
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val form = Path()
-    private var spriteAtlas: SpriteAtlas? = null
-    private var terrainSprites: TerrainSpritePainter? = null
     private val terrainBuffer=PrismaTerrainBuffer()
-    private val artwork = FieldArt()
-    private val startupAtlas = SpriteAtlasWarmup.claim(context.applicationContext.assets) { atlas ->
-        spriteAtlas = atlas
-        // Retired offscreen TerrainSpritePainter bitmap cache on the shipping LUMEN Vulkan path.
-        terrainSprites = null
-        artwork.bindSprites(atlas)
-        invalidate()
-    }
-    private val fieldStatus=FieldStatusPainter()
-    private val steppeTufts=SteppeSplinterPainter()
-    private val installedLamps=InstalledLampPainter()
     private val visibleRainLamps=VisibleRainLamps()
-    private val buildTargetPainter=BuildTargetPainter()
-    private val campFootprintPainter=CampFootprintPainter()
     private var drawnCampFootprint:CampFramePreview?=null
     private var drawnCampHint:String?=null
     private var lastBuildMode=Tile.AIR
@@ -1894,13 +2014,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private var lastWispArmed=false
     private var lastBuildGeneration=0L
     private var lastBuildModeRevision=0L
-    private val wickReeds=WickReedPainter()
     private val steppeProbeOrigin=if(BuildConfig.DEBUG) IntArray(2) else null
     private var playerFacesLeft = false
     private val caveLight=CaveLightWindow(placedOnly=true)
     private var skyBiome:Biome?=null
-    private val gleams=IntArray(9) { l -> (l*17 shl 24) or 0x9b5ce9 }
-    private var sky: Shader? = null
     private val scale = resources.displayMetrics.density
     private val BELL_VISIBLE=setOf(BellState.TELLS,BellState.STAGGERED,BellState.BLOCKED,BellState.DODGED,BellState.HIT)
     private val colors = intArrayOf(0, 0xff437e70.toInt(), 0xff4c3255.toInt(), 0xff27233f.toInt(), 0xff472f62.toInt(), 0xff17112a.toInt())
@@ -2145,7 +2262,6 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         post(thermalPoll)
         choreographer.postFrameCallback(frameCallback)
         loop = thread.scheduleWithFixedDelay({ pulse() }, 0, 8, TimeUnit.MILLISECONDS)
-        postInvalidateOnAnimation()
     }
     fun pause() {
         wildlifeLifecycle++
@@ -2157,6 +2273,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         resetControl(); trailRequests.clear(); echoRequest.set(0)
         thread.execute {
             clearFieldMotion()
+            nativeWorldRuntime?.worldBellCancel()
+            rustBellSite=null; rustBellView=BellView(BellState.IDLE)
             bellBelow.cancel(); bellNoticeUntil=0; wisps.clear(); time = 0; save()
         }
     }
@@ -2169,9 +2287,6 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         loop?.cancel(false); loop=null
         thread.execute { clearFieldMotion(); wisps.clear() }
         choreographer.removeFrameCallback(frameCallback); removeCallbacks(thermalPoll)
-        startupAtlas.close()
-        artwork.bindSprites(null); terrainSprites?.close(); spriteAtlas?.close()
-        terrainSprites = null; spriteAtlas = null
     }
 
     private fun load():Sandbox {
@@ -2213,11 +2328,53 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         }
         val g = world ?: load().also {
             world=it
+            val nrt = nativeWorldRuntime
+            if (nrt != null && nrt.isActive) {
+                val sid = if (it.clockTicks > 0L || it.terrainEpoch > 0L || it.ownsMossboundPick) {
+                    val decoded = nrt.worldDecode(it.encode())
+                    if (decoded > 0L) decoded else nrt.worldBegin(it.seed)
+                } else {
+                    nrt.worldBegin(it.seed)
+                }
+                if (sid > 0L) {
+                    nativeWorldSessionId = sid
+                    var localEventId = 0L
+                    it.nativeAuthority = object : com.shamelessabyss.vesperwake.core.NativeWorldAuthority {
+                        override fun stepTick(moveAxis: Double, jumpPressed: Boolean, outPose3: DoubleArray, outMeta3: LongArray): Int =
+                            nrt.worldStepTick(moveAxis, jumpPressed, outPose3, outMeta3)
+                        override fun workMine(tx: Int, ty: Int): Int {
+                            localEventId++
+                            return nrt.worldWorkMine(sid, localEventId, tx, ty)
+                        }
+                        override fun place(tx: Int, ty: Int, tileOrdinal: Int): Int {
+                            localEventId++
+                            return nrt.worldPlace(sid, localEventId, tx, ty, tileOrdinal)
+                        }
+                        override fun craft(recipeOrdinal: Int, amount: Int): Boolean =
+                            nrt.worldCraft(recipeOrdinal, amount)
+                        override fun craftPick(): Boolean = nrt.worldCraftPick()
+                        override fun buildCamp(x0: Int, y0: Int): Boolean = nrt.worldBuildCamp(x0, y0)
+                        override fun buildSwitchback(x0: Int, y0: Int, dir: Int): Boolean = nrt.worldBuildSwitchback(x0, y0, dir)
+                        override fun pilotCut(tx: Int, ty: Int, dir: Int): Boolean = nrt.worldPilotCut(tx, ty, dir)
+                        override fun spendLumen(): Boolean = nrt.worldSpendLumen()
+                        override fun readSnapshot(outPose3: DoubleArray, outInv6: IntArray, outMeta4: LongArray): Int =
+                            nrt.worldReadSnapshot(outPose3, outInv6, outMeta4)
+                        override fun encode(): ByteArray? = nrt.worldEncode()
+                    }
+                    it.syncFromNativeSnapshot()
+                }
+            }
+            onNativeBeginSession(it.seed)
             heldBuildWorker=HeldBuildWorker(it)
             hasFirstLightScaffold=it.seed==FirstLightRoute.SEED
             val invTotal=(it.count(Tile.EARTH)+it.count(Tile.MOSS)+it.count(Tile.STONE)+it.count(Tile.LUMEN)).toLong()
             val px=floor(it.x).toLong(); val py=floor(it.y).toLong()
             post { onNativeSync(it.seed,px,py,encounter.resolve.toLong(),invTotal) }
+        }
+        // Fail-closed surface recovery: keep publishing initial snapshot so Vulkan can attach and prove,
+        // but halt ALL simulation stepping and world mutations until the current surface presents!
+        if (!vulkanSurfaceAttached || !vulkanProvenCurrentEpoch) {
+            if (latest != null) return
         }
         val gate=menuGate
         if(menuSeen!=gate.revision) {
@@ -2246,7 +2403,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         var x0 = g.x; var y0 = g.y; var changed = false
         val tickBefore=g.clockTicks
         while (now - time >= PERIOD) {
-            if(!active || viewportGate!==viewport || menuGate!==gate || gate.open) { time=0L; break }
+            if(!active || viewportGate!==viewport || menuGate!==gate || gate.open || !vulkanSurfaceAttached || !vulkanProvenCurrentEpoch) { time=0L; break }
             x0 = g.x; y0 = g.y
             var usedTool=!atPlayerCamera() || edits.isNotEmpty() || campRequests.isNotEmpty() ||
                 stepLease.blocksOrdinary(aimRise)
@@ -2291,12 +2448,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     if(receipt===PlacementResult.Placed) {
                         changed=true
                         if(committedLumen==LumenOrigin.INSTALLED_LAMP) placedLampThisVisit=true
-                        val coord=placedCoord
-                        if(coord!=null) {
-                            val matId=canonicalMaterialId(e.material.ordinal,committedLumen==LumenOrigin.INSTALLED_LAMP)
-                            val px=g.x.toFloat(); val py=g.y.toFloat()
-                            post { onNativeTileEdit(coord.x.toLong(),coord.y.toLong(),matId,px,py) }
-                        }
+                        // Native edit already committed atomically inside editAuthorizer before mutation.
                     }
                     ChimeSynthesis.placementCue(e.material,receipt,committedLumen)?.let { cue -> post { chime(cue); tactile() } }
                     if(canShowBuildCommit(e)) {
@@ -2346,7 +2498,20 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             val groundedBefore=g.isGrounded
             val oldX=g.x; val oldY=g.y
             val incomingVelocity=g.verticalVelocity
-            g.tick(Input(jump=manual||upward||assisted,moveAxis=axis))
+            val wantJump=manual||upward||assisted
+            val na=g.nativeAuthority
+            if(na!=null) {
+                val flags=na.stepTick(axis,wantJump,worldPoseBuf,worldMetaBuf)
+                if(flags>=0) {
+                    g.applyAuthoritativeMotion(worldPoseBuf[0],worldPoseBuf[1],worldPoseBuf[2],(flags and 2)!=0,(flags and 1)!=0,worldMetaBuf[0],worldMetaBuf[1])
+                }
+            } else {
+                val mask5x5=g.localSolidMask5x5()
+                val bodyFlags=onNativeStepBody(g.x,g.y,g.verticalVelocity,g.isJumpHeld,axis,wantJump,mask5x5,bodyStateBuf)
+                if(bodyFlags>=0) {
+                    g.applyAuthoritativeMotion(bodyStateBuf[0],bodyStateBuf[1],bodyStateBuf[2],(bodyFlags and 2)!=0,(bodyFlags and 1)!=0)
+                }
+            }
             when {
                 groundedBefore && !g.isGrounded && g.y<oldY -> post {
                     if(isNativeAudioActive()) onNativeSound(EidolithNativeRuntime.SOUND_JUMP,6,0.65f,0f,0f)
@@ -2393,9 +2558,24 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 }
             }
             val guardPressed=guard.getAndSet(0)!=0
-            val before=bellBelow.view
-            val bellWasActive=bellBelow.active
-            val bell=if(bellWasActive) bellBelow.tick(g,guardPressed) else before
+            val nrtBell = nativeWorldRuntime?.takeIf { it.isActive }
+            val before = if (nrtBell != null) rustBellView else bellBelow.view
+            val bellWasActive = if (nrtBell != null) rustBellSite != null else bellBelow.active
+            val bell = if (bellWasActive) {
+                if (nrtBell != null) {
+                    val stateOrd = nrtBell.worldBellTick(guardPressed, bellViewBuf)
+                    val state = BellState.entries.getOrElse(stateOrd) { BellState.RETREATED }
+                    val site = if (bellViewBuf[5] != 0L) rustBellSite else null
+                    if (site == null || state == BellState.DORMANT || state == BellState.QUIET || state == BellState.RETREATED) {
+                        rustBellSite = null
+                    }
+                    val view = BellView(state, site ?: rustBellSite, bellViewBuf[1].toInt(), bellViewBuf[2].toInt(), bellViewBuf[3], bellViewBuf[4] != 0L)
+                    rustBellView = view
+                    view
+                } else {
+                    bellBelow.tick(g, guardPressed)
+                }
+            } else before
             if(bellWasActive && bell.state!=before.state) {
                 when(bell.state) {
                     BellState.STAGGERED -> post { chime(GlassCue.GUARD); echoTone(2); tactile(); announceForAccessibility("Bell resonance reflected") }
@@ -2446,9 +2626,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             val camp=campRequests.poll()?.takeIf { it.generation==controlsGeneration }
             if(camp?.action==CampAction.WISP) {
                 val launched=synchronized(wispGate) {
+                    val nrtWisp = nativeWorldRuntime?.takeIf { it.isActive }
+                    val bellActiveNow = if (nrtWisp != null) rustBellSite != null else bellBelow.active
                     if(!active || !wispsAvailable || viewportGate!==viewport || gate.open || menuGate!==gate || !atPlayerCamera() ||
                         camp.generation!=controlsGeneration || camp.wispLease!=wispLease) null
-                    else !encounter.isExhausted && !bellBelow.active &&
+                    else !encounter.isExhausted && !bellActiveNow &&
                         wisps.launch(g,camp.aim.aimX,camp.aim.aimY)
                 }
                 if(launched!=null) {
@@ -2474,9 +2656,20 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     val toward=if(request.aim.aimX>0.0) 1 else -1
                     val nearbyEnemy=animals.any { it.species==Species.GLASSBACK &&
                         hypot(g.x-it.x-.5,g.y-it.ground+.5)<=7.0 }
-                    if(target!=null && horizontal && !nearbyEnemy && !encounter.isExhausted &&
-                        encounter.warning==null && bellBelow.begin(g,BellSite(target.x-toward,target.y,target.x),
-                            if(accessibility?.isTouchExplorationEnabled==true) 32 else 20)) {
+                    val win = if(accessibility?.isTouchExplorationEnabled==true) 32 else 20
+                    val site = target?.let { BellSite(it.x-toward, it.y, it.x) }
+                    val nrtBell = nativeWorldRuntime?.takeIf { it.isActive }
+                    val begun = target!=null && site!=null && horizontal && !nearbyEnemy && !encounter.isExhausted &&
+                        encounter.warning==null && (if (nrtBell != null) {
+                            if (nrtBell.worldBellBegin(site.x, site.y, site.lampX, win)) {
+                                rustBellSite = site
+                                rustBellView = BellView(BellState.TELLS, site, 3, 3, 42L, false)
+                                true
+                            } else false
+                        } else {
+                            bellBelow.begin(g, site, win)
+                        })
+                    if(begun) {
                         post { echoTone(0) }
                         "The Bell Below awakens. Guard at the bright warning, dodge, or shelter behind stone."
                     } else "A nearby player-placed lamp, clear air, and a safe area are required."
@@ -2597,7 +2790,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         tactile()
                         if(isNativeAudioActive()) onNativeSound(EidolithNativeRuntime.SOUND_MINING_IMPACT,8,0.85f,(aim.x-px),(aim.y-py))
                         else chime(miningCue(was))
-                        onNativeTileEdit(mx,my,0,px,py)
+                        // Native edit already committed atomically inside editAuthorizer before mutation.
                     }
                 } else if(outcome==MineResult.WORKING && g.clockTicks%12==0L) {
                     val dx=(aim.x-g.x).toFloat(); val dy=(aim.y-g.y).toFloat()
@@ -2770,8 +2963,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             mineReceipt=null
         if(miningChips?.ageAt(g.clockTicks,controlsGeneration,buildModeRevision)==null)
             miningChips=null
+        val nrtBellSnap = nativeWorldRuntime?.takeIf { it.isActive }
+        val activeBellView = if (nrtBellSnap != null) rustBellView.takeIf { rustBellSite != null || g.clockTicks < bellNoticeUntil }
+            else bellBelow.view.takeIf { bellBelow.active || g.clockTicks < bellNoticeUntil }
         latest = Frame(g.seed,g.groundElevation(Lanternfen.spill(g.seed)),a,left,top,rasterEpoch,terrainRaster,raster,rasterIndex,oreAppearance,wetLampTiles,x0,y0,g.x,g.y,strideBefore,strideAfter,surveyorFlight.pose,surveyorFlight.landingAge,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,phase,weather,rainWindow,shelterSurvey.statusAt(g,sx,sy),animals,animalMotion,gate.revision,viewport.revision,motionLifecycle,reach,g.ownsMossboundPick,dig,building,buildCommitNotice,
-            miningFraction,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,g.currentSurveyStep(),selected,trailSnapshot,refreshTrailSurvey(g).route,surveyLine,camps,echoMark,camera,landmark,moths,strataWindow.sample(g,left,a.cols),twoLights.page,mineNotice,mineReceipt,miningChips,mineFocus,seamFace,bellBelow.view.takeIf { bellBelow.active || g.clockTicks<bellNoticeUntil },wisps.list(),holdPreview,stepPreview,lastStepCommit,campFootprint,g.isGrounded,visibility)
+            miningFraction,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,g.currentSurveyStep(),selected,trailSnapshot,refreshTrailSurvey(g).route,surveyLine,camps,echoMark,camera,landmark,moths,strataWindow.sample(g,left,a.cols),twoLights.page,mineNotice,mineReceipt,miningChips,mineFocus,seamFace,activeBellView,wisps.list(),holdPreview,stepPreview,lastStepCommit,campFootprint,g.isGrounded,visibility)
     }
     private fun miningCue(tile:Tile)=when(tile) {
         Tile.MOSS -> GlassCue.MOSS; Tile.EARTH -> GlassCue.EARTH
@@ -3094,20 +3290,12 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     }
     private fun blend(p: Frame) = ((System.nanoTime()-p.time).toDouble()/PERIOD).coerceIn(0.0,1.0)
 
+    /** GATE 2: Empty View.onDraw — Android Canvas never schedules or paints game frames. */
     override fun onDraw(c: Canvas) {
-        super.onDraw(c)
-        if(active) {
-            drawTimes.frame(System.nanoTime())
-            val delay=quality.tier.redrawDelayMs
-            if(delay==0L) postInvalidateOnAnimation() else postInvalidateDelayed(delay)
-        }
-        val p = latest ?: run { touchRoom.drawBeforeFrame(c,width,scale); return }
-        val timed=drawWall.shouldTime(active && viewportPlaying && !menuGate.open && isShown && hasWindowFocus())
-        val began=if(timed) android.os.SystemClock.elapsedRealtimeNanos() else 0L
-        renderWorldFrame(c,p)
-        if(timed) drawWall.record(began,android.os.SystemClock.elapsedRealtimeNanos())
+        onDrawCalls++
     }
-    private fun renderWorldFrame(c:Canvas,p:Frame) {
+    private fun renderWorldFrameVulkan(p:Frame) {
+        sceneRevision++
         val daylight = ((sin(2.0*PI*p.day)+1.0)*.5)
         val t = blend(p)
         val playerX=p.x0+(p.x-p.x0)*t; val playerY=p.y0+(p.y-p.y0)*t
@@ -3139,10 +3327,18 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 vkTerrainCacheHits++
             } else {
                 vkTerrainCacheMisses++
+                // Sample authoritative tile ordinals directly from single-owner Rust VesperWorld when live.
+                val nrtVp = nativeWorldRuntime?.takeIf { it.isActive && nativeWorldSessionId > 0L }
+                sceneMatchesRaster=true
+                val rustSampled = if (nrtVp != null) {
+                    if (vkRustCells.size < totalCells) vkRustCells = ByteArray(totalCells)
+                    nrtVp.worldSampleViewport(p.left, p.top, cols, rows, vkRustCells) == totalCells
+                } else false
                 for(i in 0 until totalCells) {
                     val col=i%cols; val row=i/cols
                     val wx=p.left+col; val wy=p.top+row
-                    val actual=p.cells[i]
+                    val actual=if(rustSampled) vkRustCells[i].toInt() and 0xFF else p.cells[i]
+                    if(actual!=p.cells[i]) sceneMatchesRaster=false
                     val tile=if(actual==Tile.LUMEN.ordinal && p.oreAppearance[i]==OreVisibility.HIDDEN) {
                         Tile.STONE.ordinal
                     } else actual
@@ -3202,7 +3398,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
 
             // BG layer: moon, stars, parallax skyline, strata cave backing
             if((qaPassMask and 4)!=0) {
-                if(uiAtlas!=null && p.biome==Biome.LANTERNFEN) {
+                if(sceneMatchesRaster && vkBgBatch.artReady && p.biome==Biome.LANTERNFEN) {
                     Lanternfen.vista(vkBgBatch,width,height,u,cx,cy,p.left,p.top,cols,terrainCells,
                         p.seed,p.flumeDatum,daylight.toFloat(),p.clockTicks,
                         canAnimateField && !weatherMotionReduced,p.weather==Weather.RAIN)
@@ -3440,16 +3636,18 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         else (if(drawMode==Tile.AIR) p.mineNotice ?: miningReceiptCaption(p) else null)
                             ?: committed?.label?.visual ?: holdHint ?: action)
                     val bannerH=54f*scale
-                    vkFgBatch.panel(pad,pad,pad+bannerW,pad+bannerH,0xc21a122a.toInt(),0x88b99ad9.toInt(),scale.coerceAtLeast(1f))
-                    vkFgBatch.text(gAtlas,topLine,pad+10f*scale,pad+6f*scale,16f*scale,0xfff3e8fa.toInt())
+                    val crit=LumenQuadBatch.FLAG_CRITICAL
+                    vkFgBatch.panel(pad,pad,pad+bannerW,pad+bannerH,0xc21a122a.toInt(),0x88b99ad9.toInt(),scale.coerceAtLeast(1f),crit)
+                    vkFgBatch.text(gAtlas,topLine,pad+10f*scale,pad+6f*scale,16f*scale,0xfff3e8fa.toInt(),crit)
                     val rw=gAtlas.measureWidth(resolveText,14f*scale)+12f*scale
                     val rx=pad+bannerW-rw-8f*scale
-                    vkFgBatch.panel(rx,pad+6f*scale,rx+rw,pad+25f*scale,0x8832224f.toInt(),0xffa889cc.toInt(),scale.coerceAtLeast(1f))
-                    vkFgBatch.text(gAtlas,resolveText,rx+6f*scale,pad+8f*scale,14f*scale,0xfff7e2b5.toInt())
-                    vkFgBatch.text(gAtlas,statusLine.take(52),pad+10f*scale,pad+29f*scale,13f*scale,0xffd8cae8.toInt())
+                    vkFgBatch.panel(rx,pad+6f*scale,rx+rw,pad+25f*scale,0x8832224f.toInt(),0xffa889cc.toInt(),scale.coerceAtLeast(1f),crit)
+                    vkFgBatch.text(gAtlas,resolveText,rx+6f*scale,pad+8f*scale,14f*scale,0xfff7e2b5.toInt(),crit)
+                    vkFgBatch.text(gAtlas,statusLine.take(52),pad+10f*scale,pad+29f*scale,13f*scale,0xffd8cae8.toInt(),crit)
                 }
                 if(hud.touchesReady) hud.drawLumen(vkFgBatch,gAtlas,mobile)
-                else if(gAtlas!=null) vkFgBatch.text(gAtlas,"Unfold or enlarge for thumb controls",10f*scale,120f*scale,13f*scale,0xffe4d9f2.toInt())
+                else if(gAtlas!=null) vkFgBatch.text(gAtlas,"Unfold or enlarge for thumb controls",10f*scale,120f*scale,13f*scale,0xffe4d9f2.toInt(),LumenQuadBatch.FLAG_CRITICAL)
+                lumenOverlay.encode(vkFgBatch,gAtlas,width,height,scale)
             }
 
             val jniStartNs=android.os.SystemClock.elapsedRealtimeNanos()
@@ -3461,13 +3659,64 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             lastJniSubmitUs=(android.os.SystemClock.elapsedRealtimeNanos()-jniStartNs)/1000L
             proven
         } else false
-        val vulkanPresented=vulkanProvenActive
+        nativeWorldRuntime?.vulkanProofSnapshot(vkProofBuf)
+        val vulkanPresented=vulkanProvenActive && vkProofBuf[0]==1L && vkProofBuf[3]>0L
         if(vulkanPresented) {
+            lastProvenEpoch=vkProofBuf[1]
+            lastProvenGeneration=vkProofBuf[2]
+            vulkanProvenCurrentEpoch=true
+            if(!lastReportedProof) {
+                lastReportedProof=true
+                onVulkanProofChanged(true)
+            }
             if(BuildConfig.DEBUG) {
                 @Suppress("UNCHECKED_CAST")
                 val proof=getTag(R.id.vesper_prisma_proof) as? AtomicReference<DrawnPrisma>
                 proof?.set(DrawnPrisma(p.clockTicks,p.x,p.y,p.moss,p.earth,p.stone,p.lumen,p.grounded,
                     0,0L,p.rasterEpoch,p.progress,p.guideMode==Tile.AIR,armedCamp!=null || stepLease.isEngaged()))
+                p.bell?.let { trial ->
+                    trial.site?.takeIf { trial.state in BELL_VISIBLE }?.let { site ->
+                        val bx=mx+(site.x+.5-cx).toFloat()*u
+                        val by=my+(site.y+.50-cy).toFloat()*u
+                        @Suppress("UNCHECKED_CAST")
+                        (getTag(R.id.vesper_bell_proof) as? AtomicReference<DrawnBell>)
+                            ?.set(DrawnBell(p.clockTicks,trial,bx,by))
+                    }
+                }
+                @Suppress("UNCHECKED_CAST")
+                (getTag(R.id.vesper_build_target_proof) as? AtomicReference<DrawnBuildPreview>)?.set(
+                    DrawnBuildPreview(
+                        mode,
+                        p.build?.cell?.x,
+                        p.build?.cell?.y,
+                        p.build?.status,
+                        p.clockTicks,
+                        when(mode) { Tile.EARTH->p.earth; Tile.MOSS->p.moss; Tile.STONE->p.stone; Tile.LUMEN->p.lumen; else->0 },
+                        lastBuildHint.orEmpty(),
+                        p.committedBuild?.tick,
+                        p.committedBuild?.let { it.receipt===PlacementResult.Placed },
+                        (p.committedBuild?.receipt as? PlacementResult.Rejected)?.status,
+                        p.committedBuild?.label?.visual
+                    )
+                )
+                drawnStep = p.step?.let { step ->
+                    stepLease.drawn(step.arm, step.scope, p.clockTicks, step.footprint)
+                }
+                @Suppress("UNCHECKED_CAST")
+                (getTag(R.id.vesper_switchback_proof) as? AtomicReference<DrawnSwitchbackProof>)?.set(
+                    DrawnSwitchbackProof(
+                        p.clockTicks,
+                        stepLease.forPreview()!=null,
+                        drawnStep?.footprint,
+                        p.stone,
+                        p.lastStepCommit?.footprint,
+                        p.lastStepCommit?.tick
+                    )
+                )
+                drawnCampFootprint = p.campFootprint
+                drawnCampHint = p.campFootprint?.let {
+                    if(it.placement.status==CampBuildStatus.READY) "Camp · Use to build" else "Camp · aim at the left of two sites"
+                }
             }
             renderedInputProof?.let { s ->
                 val controls=resolvedControls()
@@ -3479,7 +3728,12 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             }
             return
         }
-        // Surface unavailable / awaiting first Vulkan frame proof — do NOT run legacy Canvas world renderer!
+        if(lastReportedProof) {
+            vulkanProvenCurrentEpoch=false
+            lastReportedProof=false
+            onVulkanProofChanged(false)
+        }
+        // Surface unavailable / awaiting fresh Vulkan frame proof — NO Canvas fallback, NO stale proofs!
         return
     }
     private fun miningReceiptCaption(frame:Frame):String? =
@@ -3534,7 +3788,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             info.contentDescription=touchRoom.worldHint(hint)
     }
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        if(menuGate.open || !viewportPlaying) return false
+        if(lumenOverlay.isOpen) {
+            if(event.actionMasked==MotionEvent.ACTION_UP) lumenOverlay.handleTap(event.x,event.y)
+            return true
+        }
+        if(menuGate.open || !viewportPlaying || !vulkanSurfaceAttached || !vulkanProvenCurrentEpoch) return false
         val prior=mobile
         if(BuildConfig.DEBUG && (event.actionMasked==MotionEvent.ACTION_POINTER_UP || event.actionMasked==MotionEvent.ACTION_CANCEL))
             android.util.Log.i("VesperInputProof","dispatch " + event.actionMasked + " pointers=" + event.pointerCount +
@@ -3548,7 +3806,6 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         if(prior.aimActive!=mobile.aimActive || (prior.moveAxis!=0.0)!=(mobile.moveAxis!=0.0)) {
             updateSpokenControls()
         }
-        invalidate()
         return used
     }
     override fun performClick(): Boolean { super.performClick(); return true }

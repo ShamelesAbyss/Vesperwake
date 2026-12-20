@@ -20,13 +20,17 @@ Path(sys.argv[1]).write_text("""
 #include <fstream>
 #include <vector>
 #include <stdexcept>
-""" + between('constexpr int32_t kTilePx','void transitionImage(') + """
+""" + Path('app/src/main/cpp/eidolith_lumen_font.hpp').read_text().replace('#pragma once','') + "\n" + between('constexpr int32_t kTilePx','void transitionImage(') + """
 struct Host {
     int atlas_gpu_w=448,atlas_gpu_h=420;
 """ + between('    struct PendingFrame {','    mutable std::mutex') +
     between('    uint32_t buildQuadInstances(', '    void workerRenderFrame(') + """
 };
 int main(int argc, char** argv) {
+    const auto glyphs=eidolith::lumen::font::rasterizeAtlasRgba();
+    std::ofstream font(std::string(argv[0])+".font",std::ios::binary);
+    font.write(reinterpret_cast<const char*>(glyphs.data()),glyphs.size());
+    if(!font.good()) return 1;
     for(int i=1;i<argc;++i) {
         std::ifstream in(argv[i],std::ios::binary);
         in.exceptions(std::ios::badbit | std::ios::failbit);

@@ -47,6 +47,7 @@ public:
     // Upload the source-resolution PrismaAtlas surveyor RGBA8888 texture once (324x156).
     bool uploadSurveyorAtlas(int32_t width, int32_t height, const uint8_t* rgba, int32_t byte_len) noexcept;
     // Upload the cached LUMEN UI glyph RGBA8888 atlas texture (linear-filtered alpha/color).
+    bool uploadSceneAtlas(const uint8_t* rgba, int32_t byte_len) noexcept;
     bool uploadUiAtlas(int32_t width, int32_t height, const uint8_t* rgba, int32_t byte_len) noexcept;
 
     // Non-blocking UI-thread lifecycle commands (marshaled to detached worker thread).
@@ -85,6 +86,8 @@ public:
     bool hasSwapchain() const noexcept;
     uint64_t framesPresented() const noexcept;
     uint64_t swapchainRecreations() const noexcept;
+    // Writes [proven(0/1), request_epoch, swapchain_generation, frames_presented].
+    void proofSnapshot(uint64_t out[4]) const noexcept;
     // Returns latest completed GPU render-pass duration in microseconds, or -1 if unsupported/pending.
     int64_t lastGpuPassUs() const noexcept;
     std::string backendInfoJson() const;

@@ -80,13 +80,17 @@ def render(stack, streams):
             vk.VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,0,0,None,0,None,1,[b])
 
     sampler=create("Sampler",magFilter=0,minFilter=0,addressModeU=2,addressModeV=2,addressModeW=2)
+    linear=create("Sampler",magFilter=1,minFilter=1,addressModeU=2,addressModeV=2,addressModeW=2)
     images=[]
     root=Path("app/src/main/assets/prisma")
     cmd=begin()
-    for name in ("terrain","surveyor","ui"):
+    for name in ("terrain","surveyor","ui","scene"):
         if name=="ui":
-            w,h=512,1024
-            raw=bytes(w*512*4)+gzip.decompress((root/"lanternfen.rgba.gz").read_bytes())
+            w=h=256
+            font=raw=next(streams[0].parent.glob("instances*.font")).read_bytes()
+        elif name=="scene":
+            w=h=512
+            art=raw=gzip.decompress((root/"lanternfen.rgba.gz").read_bytes())
         else:
             png=Image.open(root/(name+"_atlas.png")).convert("RGBA")
             w,h=png.size
@@ -100,18 +104,18 @@ def render(stack, streams):
         barrier(cmd,img,0,dst,0,vk.VK_ACCESS_TRANSFER_WRITE_BIT)
         vk.vkCmdCopyBufferToImage(cmd,buf,img,dst,1,[copy])
         barrier(cmd,img,dst,shader,vk.VK_ACCESS_TRANSFER_WRITE_BIT,vk.VK_ACCESS_SHADER_READ_BIT)
-        images.append(vk.VkDescriptorImageInfo(sampler=sampler,imageView=view,imageLayout=shader))
+        images.append(vk.VkDescriptorImageInfo(sampler=linear if name=="ui" else sampler,imageView=view,imageLayout=shader))
     end(cmd)
 
     kind=vk.VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER
     bindings=[vk.VkDescriptorSetLayoutBinding(binding=i,descriptorType=kind,
-              descriptorCount=1,stageFlags=vk.VK_SHADER_STAGE_FRAGMENT_BIT) for i in range(3)]
+              descriptorCount=1,stageFlags=vk.VK_SHADER_STAGE_FRAGMENT_BIT) for i in range(4)]
     desc=create("DescriptorSetLayout",pBindings=bindings)
-    dp=create("DescriptorPool",maxSets=1,pPoolSizes=[vk.VkDescriptorPoolSize(type=kind,descriptorCount=3)])
+    dp=create("DescriptorPool",maxSets=1,pPoolSizes=[vk.VkDescriptorPoolSize(type=kind,descriptorCount=4)])
     ds=vk.vkAllocateDescriptorSets(d,vk.VkDescriptorSetAllocateInfo(descriptorPool=dp,pSetLayouts=[desc]))[0]
     writes=[vk.VkWriteDescriptorSet(dstSet=ds,dstBinding=i,descriptorType=kind,pImageInfo=[info],
             descriptorCount=1) for i,info in enumerate(images)]
-    vk.vkUpdateDescriptorSets(d,3,writes,0,None)
+    vk.vkUpdateDescriptorSets(d,4,writes,0,None)
     layout=create("PipelineLayout",pSetLayouts=[desc],pPushConstantRanges=[
         vk.VkPushConstantRange(stageFlags=1,offset=0,size=32)])
     attachment=vk.VkAttachmentDescription(format=fmt,samples=1,loadOp=1,storeOp=0,stencilLoadOp=2,
@@ -186,7 +190,19 @@ def render(stack, streams):
                 vk.vkGetQueryPoolResults(d,queries,0,2,16,ticks,8,vk.VK_QUERY_RESULT_64_BIT)
                 timings.append(((ticks[1]-ticks[0])&((1<<bits)-1))*period/1000)
         print(path.stem,len(raw)//68,"GPU pass median us", statistics.median(timings[10:]) if timings else "unsupported")
-        Image.frombytes("RGBA",(w,h),bytes(out)).save(path.with_suffix(".png"))
+        frame=Image.frombytes("RGBA",(w,h),bytes(out))
+        frame.save(path.with_suffix(".png"))
+        if path.stem=="bindings":
+            # A is ASCII 65, index 33, cell (1,2) with a one-texel gutter.
+            glyph=Image.frombytes("RGBA",(256,256),font).crop((13,33,23,47)).getchannel("A")
+            assert glyph.getextrema()==(0,255)
+            assert frame.crop((2,2,12,16)).getchannel("R").tobytes()==glyph.tobytes()
+            fall=Image.frombytes("RGBA",(512,512),art).crop((2,300,26,372))
+            expected=Image.new("RGB",fall.size)
+            expected.paste(fall,mask=fall.getchannel("A"))
+            actual=frame.crop((24,2,48,74)).convert("RGB")
+            assert max(abs(a-b) for a,b in zip(expected.tobytes(),actual.tobytes()))<=1
+            print("NATIVE_FONT_AND_SCENE_BINDINGS_PASS")
 
 
 if __name__=="__main__":

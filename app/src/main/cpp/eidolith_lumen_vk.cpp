@@ -11,6 +11,7 @@
 #include <cstring>
 #include <thread>
 
+#include "eidolith_lumen_budget.hpp"
 #include "eidolith_lumen_transform.hpp"
 #include "lumen_quad_frag_spv.hpp"
 #include "lumen_quad_vert_spv.hpp"
@@ -189,6 +190,7 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
     bool shutdown_requested{false};
 
     uint64_t latest_epoch{1};
+    uint64_t cached_backend_epoch{1};
 
     bool has_pending_attach{false};
     ANativeWindow* pending_attach_window{nullptr};
@@ -214,15 +216,21 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
     AtlasData pending_surveyor_atlas{};
     bool has_pending_surveyor_atlas{false};
     AtlasData pending_ui_atlas{};
+    AtlasData pending_scene_atlas{};
     bool has_pending_ui_atlas{false};
+    bool has_pending_scene_atlas{false};
     PendingFrame pending_frame{};
 
     std::atomic<bool> proven_active{false};
     std::atomic<bool> swapchain_ready{false};
     std::atomic<uint64_t> frames_presented{0};
+    std::atomic<uint64_t> proven_epoch{0};
+    std::atomic<uint64_t> proven_generation{0};
     std::atomic<uint64_t> swapchain_recreations{0};
     std::atomic<int64_t> last_gpu_pass_us{-1};
     std::atomic<uint64_t> worker_coalesces{0};
+    std::atomic<uint64_t> dropped_cosmetic_quads{0};
+    std::atomic<uint64_t> dropped_critical_quads{0};
     std::string cached_backend_json{
         "{\"active_backend\":\"SURFACE_UNAVAILABLE\",\"render_path\":\"GPU_GRAPHICS_PIPELINE\","
         "\"device_name\":\"unavailable\",\"api_version\":\"0.0.0\","
@@ -255,7 +263,9 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
     AtlasData surveyor_cpu{};
     bool surveyor_dirty{false};
     AtlasData ui_cpu{};
+    AtlasData scene_cpu{};
     bool ui_dirty{false};
+    bool scene_dirty{false};
     bool placeholders_bound{false};
 
     VkInstance instance{VK_NULL_HANDLE};
@@ -293,6 +303,7 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
     bool atlas_gpu_resident{false};
     GpuTexture surveyor_tex{};
     GpuTexture ui_tex{};
+    GpuTexture scene_tex{};
 
     // Graphics pipeline state (rebuilt only when swapchain format changes).
     VkDescriptorSetLayout desc_layout{VK_NULL_HANDLE};
@@ -329,10 +340,16 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
     }
 
     void publishStatus() noexcept {
-        const bool proven = lifecycle.hasFreshVulkanProof();
-        const bool ready = lifecycle.swapchainReady();
+        // UI rebind/pause/detach revoke and publication share one lock. An
+        // already submitted frame from the previous request cannot win the race.
+        std::lock_guard<std::mutex> lock(mu);
+        const bool current = lifecycle.requestEpoch() == latest_epoch && !paused && !shutdown_requested;
+        const bool proven = current && lifecycle.hasFreshVulkanProof();
+        const bool ready = current && lifecycle.swapchainReady();
         proven_active.store(proven, std::memory_order_release);
         swapchain_ready.store(ready, std::memory_order_release);
+        proven_epoch.store(proven ? lifecycle.requestEpoch() : 0, std::memory_order_release);
+        proven_generation.store(proven ? lifecycle.provenGeneration() : 0, std::memory_order_release);
         frames_presented.store(lifecycle.framesPresentedTotal(), std::memory_order_relaxed);
 
         char buf[1600];
@@ -365,6 +382,7 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
             "\"worker_queue_age_us\":%llu,\"worker_coalesces\":%llu,"
             "\"fence_wait_us\":%llu,\"build_quads_us\":%llu,"
             "\"acquire_us\":%llu,\"record_us\":%llu,\"submit_us\":%llu,\"present_us\":%llu,"
+            "\"dropped_cosmetic_quads\":%llu,\"dropped_critical_quads\":%llu,"
             "\"atlas_loaded\":%s,"
             "\"quarantined_semaphores\":%llu,\"quarantined_retirements\":%llu,"
             "\"fallback_reason\":\"%s\"}",
@@ -403,11 +421,13 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
             static_cast<unsigned long long>(last_record_us),
             static_cast<unsigned long long>(last_submit_us),
             static_cast<unsigned long long>(last_present_us),
+            static_cast<unsigned long long>(dropped_cosmetic_quads.load(std::memory_order_relaxed)),
+            static_cast<unsigned long long>(dropped_critical_quads.load(std::memory_order_relaxed)),
             atlas_gpu_resident ? "true" : "false",
             static_cast<unsigned long long>(lifecycle.quarantinedSemaphores()),
             static_cast<unsigned long long>(lifecycle.quarantinedRetirements()),
             fallback_reason.c_str());
-        std::lock_guard<std::mutex> lock(mu);
+        cached_backend_epoch = lifecycle.requestEpoch();
         cached_backend_json = buf;
     }
 
@@ -544,6 +564,7 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         atlas_gpu_resident = false;
         destroyGpuTexture(surveyor_tex);
         destroyGpuTexture(ui_tex);
+        destroyGpuTexture(scene_tex);
         placeholders_bound = false;
     }
 
@@ -739,9 +760,9 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
             }
         }
 
-        // Create descriptor set layout, pool, and pipeline layout once (3 textures: terrain, surveyor, UI).
-        VkDescriptorSetLayoutBinding bindings[3]{};
-        for (uint32_t b = 0; b < 3; ++b) {
+        // Create descriptor set layout, pool, and pipeline layout once (4 textures: terrain, surveyor, UI, scene).
+        VkDescriptorSetLayoutBinding bindings[4]{};
+        for (uint32_t b = 0; b < 4; ++b) {
             bindings[b].binding = b;
             bindings[b].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
             bindings[b].descriptorCount = 1;
@@ -749,14 +770,14 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         }
         VkDescriptorSetLayoutCreateInfo dslci{};
         dslci.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
-        dslci.bindingCount = 3;
+        dslci.bindingCount = 4;
         dslci.pBindings = bindings;
         if (vkCreateDescriptorSetLayout(device, &dslci, nullptr, &desc_layout) != VK_SUCCESS) {
             fallback_reason = "vkCreateDescriptorSetLayout_failed";
             return false;
         }
 
-        VkDescriptorPoolSize pool_size{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 3};
+        VkDescriptorPoolSize pool_size{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 4};
         VkDescriptorPoolCreateInfo dpci{};
         dpci.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
         dpci.maxSets = 1;
@@ -955,7 +976,11 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
             vkFreeMemory(device, staging_mem, nullptr);
             vkDestroyBuffer(device, staging_buf, nullptr);
         } else {
-            fallback_reason = "texture_upload_timeout_fail_closed";
+            // A submitted upload may still be using every local Vulkan handle.
+            // Latch fail-closed; neither retry this image nor free the device on
+            // an unproven upload. Process teardown owns this exceptional leak.
+            lifecycle.invalidateGeneration(true);
+            fallback_reason = "texture_upload_unproven_fail_closed";
             return false;
         }
 
@@ -1003,6 +1028,16 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         if (!atlas_cpu.valid() || device == VK_NULL_HANDLE) return false;
         bool terrain_ok = atlas_gpu_resident && !atlas_dirty &&
                           atlas_gpu_w == atlas_cpu.width && atlas_gpu_h == atlas_cpu.height;
+        const bool texture_change = !terrain_ok || !surveyor_tex.resident || !ui_tex.resident ||
+                                    surveyor_dirty || ui_dirty || scene_dirty || !scene_tex.resident;
+        if (texture_change) {
+            // The shared descriptor set and resident images must outlive
+            // every graphics submission that can still read from them.
+            for (const auto& slot : slots) {
+                if (slot.submit_in_flight &&
+                    vkGetFenceStatus(device, slot.in_flight) != VK_SUCCESS) return false;
+            }
+        }
         if (!terrain_ok) {
             if (atlas_sampler != VK_NULL_HANDLE) { vkDestroySampler(device, atlas_sampler, nullptr); atlas_sampler = VK_NULL_HANDLE; }
             if (atlas_view != VK_NULL_HANDLE) { vkDestroyImageView(device, atlas_view, nullptr); atlas_view = VK_NULL_HANDLE; }
@@ -1029,6 +1064,7 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
             AtlasData white{1, 1, {255, 255, 255, 255}};
             uploadGpuTexture(surveyor_tex, white, 1u, VK_FILTER_NEAREST);
         }
+        if (lifecycle.retirementUncertain()) return false;
         if (ui_cpu.valid() && (ui_dirty || !ui_tex.resident)) {
             if (uploadGpuTexture(ui_tex, ui_cpu, 2u, VK_FILTER_LINEAR)) {
                 ui_dirty = false;
@@ -1037,7 +1073,15 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
             AtlasData white{1, 1, {255, 255, 255, 255}};
             uploadGpuTexture(ui_tex, white, 2u, VK_FILTER_LINEAR);
         }
-        placeholders_bound = surveyor_tex.resident && ui_tex.resident;
+        // Binding 3 stays transparent until a scene page arrives. Never sample the font as art.
+        if (scene_cpu.valid() && (scene_dirty || !scene_tex.resident)) {
+            if (!uploadGpuTexture(scene_tex, scene_cpu, 3u, VK_FILTER_NEAREST)) return false;
+            scene_dirty = false;
+        } else if (!scene_tex.resident) {
+            AtlasData empty{1, 1, {0, 0, 0, 0}};
+            if (!uploadGpuTexture(scene_tex, empty, 3u, VK_FILTER_NEAREST)) return false;
+        }
+        placeholders_bound = surveyor_tex.resident && ui_tex.resident && scene_tex.resident;
         return atlas_gpu_resident && placeholders_bound;
     }
 
@@ -1366,7 +1410,10 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
             }
         }
 
-        if (all_submit_safe && all_present_retired) {
+        // An aborted acquire is not covered by a graphics submit fence.
+        const bool acquire_safe = std::none_of(acquire_semaphores.begin(), acquire_semaphores.end(),
+            [](const AcquireSemEntry& a) { return a.quarantined || a.in_flight_wait; });
+        if (all_submit_safe && all_present_retired && acquire_safe) {
             for (auto& slot : slots) {
                 if (slot.has_submitted) {
                     staging_ring.releaseQuarantinedSlot(QuarantineWitness::fromLease(slot.active_lease));
@@ -1381,14 +1428,14 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         QuarantinedGeneration q{};
         q.swapchain = swapchain;
         swapchain = VK_NULL_HANDLE;
-        q.has_unprovable_present = has_unprovable || !all_submit_safe;
+        q.has_unprovable_present = has_unprovable || !all_submit_safe || !acquire_safe;
         q.retirement_fences = std::move(pending_retire_fences);
-        if (is_detach) {
-            q.surface = surface;
-            surface = VK_NULL_HANDLE;
-            q.window = window;
-            window = nullptr;
-        }
+        // An uncertain generation blocks recreation. Transfer the complete
+        // bundle even on resize so later detach cannot destroy its surface.
+        q.surface = surface;
+        surface = VK_NULL_HANDLE;
+        q.window = window;
+        window = nullptr;
         for (auto& img : swapchain_images) {
             if (img.framebuffer != VK_NULL_HANDLE) q.framebuffers.push_back(img.framebuffer);
             if (img.view != VK_NULL_HANDLE) q.views.push_back(img.view);
@@ -1401,9 +1448,7 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         swapchain_images.clear();
         acquire_semaphores.clear();
 
-        if (all_submit_safe && keep_old_for_recreate && !use_present_fence && out_old) {
-            *out_old = q.swapchain;
-        }
+        // Never return an unretired swapchain for reuse.
         quarantined_generations.push_back(std::move(q));
         if (!lifecycle.recordQuarantinedRetirement()) {
             fallback_reason = "quarantine_cap_exceeded_fail_closed";
@@ -1885,6 +1930,7 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
                            has_pending_atlas ||
                            has_pending_surveyor_atlas ||
                            has_pending_ui_atlas ||
+                           has_pending_scene_atlas ||
                            detach_requested_seq > detach_completed_seq ||
                            has_pending_attach ||
                            has_pending_resize ||
@@ -1908,6 +1954,11 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
                     ui_cpu = std::move(pending_ui_atlas);
                     ui_dirty = true;
                     has_pending_ui_atlas = false;
+                }
+                if (has_pending_scene_atlas) {
+                    scene_cpu = std::move(pending_scene_atlas);
+                    scene_dirty = true;
+                    has_pending_scene_atlas = false;
                 }
                 do_shutdown = shutdown_requested;
                 if (detach_requested_seq > detach_completed_seq) {
@@ -2129,6 +2180,23 @@ bool DirectVulkanRenderer::uploadUiAtlas(
     return true;
 }
 
+bool DirectVulkanRenderer::uploadSceneAtlas(
+    const uint8_t* rgba,
+    int32_t byte_len) noexcept {
+    constexpr int width = 512, height = 512;
+    if (!state_ || !rgba) return false;
+    const size_t expected = static_cast<size_t>(width) * static_cast<size_t>(height) * 4u;
+    if (static_cast<size_t>(byte_len) != expected) return false;
+    std::lock_guard<std::mutex> lock(state_->mu);
+    if (state_->shutdown_requested) return false;
+    state_->pending_scene_atlas.width = width;
+    state_->pending_scene_atlas.height = height;
+    state_->pending_scene_atlas.rgba.assign(rgba, rgba + expected);
+    state_->has_pending_scene_atlas = true;
+    state_->cv.notify_one();
+    return true;
+}
+
 bool DirectVulkanRenderer::attachSurface(ANativeWindow* window, int32_t width, int32_t height) noexcept {
     if (!state_ || !window || width <= 0 || height <= 0) return false;
     ANativeWindow_acquire(window);
@@ -2254,15 +2322,37 @@ bool DirectVulkanRenderer::renderFrame(
         }
         pf.fg_quads.clear();
         if (fg_quad_floats && fg_quad_flags && fg_quad_count > 0) {
-            const int32_t clamped = std::min<int32_t>(fg_quad_count, static_cast<int32_t>(kMaxOverlayQuads));
-            pf.fg_quads.resize(static_cast<size_t>(clamped));
-            for (int32_t i = 0; i < clamped; ++i) {
+            const uint32_t incoming = static_cast<uint32_t>(fg_quad_count);
+            std::vector<QuadInstance> tmp;
+            tmp.reserve(std::min<uint32_t>(incoming, kTotalOverlayQuadBudget));
+            std::vector<uint32_t> raw_flags(incoming);
+            for (uint32_t i = 0; i < incoming; ++i) raw_flags[i] = static_cast<uint32_t>(fg_quad_flags[i]);
+            const OverlayBudgetStats st = applyOverlayBudget(
+                fg_quad_floats, raw_flags.data(), incoming,
+                [&](const float& /*unused*/, uint32_t stripped_flag) {
+                    (void)stripped_flag;
+                });
+            // Re-run with index so exact 16-float slice copies in original painter's order.
+            uint32_t cos_used = 0u, crit_used = 0u;
+            for (uint32_t i = 0; i < incoming; ++i) {
+                const uint32_t rf = raw_flags[i];
+                const bool crit = (rf & kQuadFlagCritical) != 0u;
+                if (crit) {
+                    if (crit_used >= kReservedCriticalHudQuads) continue;
+                    ++crit_used;
+                } else {
+                    if (cos_used >= kMaxCosmeticOverlayQuads) continue;
+                    ++cos_used;
+                }
                 const float* f = fg_quad_floats + static_cast<size_t>(i) * 16u;
-                pf.fg_quads[static_cast<size_t>(i)] = QuadInstance{
+                tmp.push_back(QuadInstance{
                     f[0], f[1], f[2], f[3], f[4], f[5], f[6], f[7],
                     f[8], f[9], f[10], f[11], f[12], f[13], f[14], f[15],
-                    static_cast<uint32_t>(fg_quad_flags[i])};
+                    rf & 0xFFu});
             }
+            pf.fg_quads = std::move(tmp);
+            state_->dropped_cosmetic_quads.fetch_add(st.cosmetic_dropped, std::memory_order_relaxed);
+            state_->dropped_critical_quads.fetch_add(st.critical_dropped, std::memory_order_relaxed);
         }
         pf.cols = cols;
         pf.rows = rows;
@@ -2300,6 +2390,22 @@ uint64_t DirectVulkanRenderer::swapchainRecreations() const noexcept {
     return state_ ? state_->swapchain_recreations.load(std::memory_order_relaxed) : 0;
 }
 
+void DirectVulkanRenderer::proofSnapshot(uint64_t out[4]) const noexcept {
+    if (!out) return;
+    if (!state_) {
+        out[0] = out[1] = out[2] = out[3] = 0;
+        return;
+    }
+    std::lock_guard<std::mutex> lock(state_->mu);
+    const bool proven = state_->proven_active.load(std::memory_order_acquire) &&
+                        state_->proven_epoch.load(std::memory_order_acquire) == state_->latest_epoch &&
+                        !state_->paused && !state_->shutdown_requested;
+    out[0] = proven ? 1u : 0u;
+    out[1] = state_->latest_epoch;
+    out[2] = proven ? state_->proven_generation.load(std::memory_order_acquire) : 0u;
+    out[3] = state_->frames_presented.load(std::memory_order_relaxed);
+}
+
 int64_t DirectVulkanRenderer::lastGpuPassUs() const noexcept {
     return state_ ? state_->last_gpu_pass_us.load(std::memory_order_relaxed) : -1;
 }
@@ -2307,6 +2413,10 @@ int64_t DirectVulkanRenderer::lastGpuPassUs() const noexcept {
 std::string DirectVulkanRenderer::backendInfoJson() const {
     if (!state_) return "{\"active_backend\":\"UNINITIALIZED\"}";
     std::lock_guard<std::mutex> lock(state_->mu);
+    if (state_->cached_backend_epoch != state_->latest_epoch) {
+        return "{\"active_backend\":\"SURFACE_UNAVAILABLE\",\"proven_direct_vulkan\":false,"
+               "\"display_timing_fps\":\"unmeasured\",\"fallback_reason\":\"surface_epoch_pending\"}";
+    }
     return state_->cached_backend_json;
 }
 

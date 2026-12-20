@@ -4,14 +4,14 @@ package com.shamelessabyss.vesperwake
 import com.shamelessabyss.vesperwake.core.*
 import kotlin.math.*
 
-/** Binding 2 is 512 x 1024. The lower half contains immutable landscape sprites. */
+/** Scene binding 3 is independent of the native 256px glyph page. */
 internal fun LumenQuadBatch.fen(art:FenArt, frame:Int, x:Float, y:Float, w:Float, h:Float,
                               tint:Int=-1, flip:Boolean=false) {
     if(!artReady || frame !in 0 until art.frames || w<=0f || h<=0f) { cull(); return }
     val l=(art.x+frame*(art.w+4))/512f
     val r=l+art.w/512f
-    val top=(512+art.y)/1024f
-    textured(x,y,x+w,y+h,if(flip) r else l,top,if(flip) l else r,top+art.h/1024f,tint,LumenQuadBatch.TEX_UI)
+    val top=art.y/512f
+    textured(x,y,x+w,y+h,if(flip) r else l,top,if(flip) l else r,top+art.h/512f,tint,LumenQuadBatch.TEX_SCENE)
 }
 
 internal object Lanternfen {

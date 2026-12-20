@@ -1621,13 +1621,13 @@ class GenesisSmoke : Instrumentation() {
             val resumed=waitFor("post-menu first tick"){!it.paused && it.modalRevision>frozen.modalRevision && it.firstResumeAfter>=0}
             check(resumed.firstResumeBefore==frozen.tick && resumed.firstResumeAfter==frozen.tick+1) { "Menu replayed a tick backlog: $resumed" }
             waitFor("several normal ticks after reopening"){it.tick>=frozen.tick+3 && !it.paused}
-            requireRendered("Canvas uses a post-menu clock snapshot"){it[4]>frozen.tick}
+            requireRendered("LUMEN Vulkan uses a post-menu clock snapshot"){it[4]>frozen.tick}
             checkpoint("modal-dismissal-resumed-one-normal-tick-without-catchup")
         } finally { MenuClockProbe.detach(proof) }
     }
     private fun verifyClipboardDiagnostics() {
         launch(); button("Jump"); waitForStableDock()
-        touch("Info"); target("Field diagnostics"); target("Android Canvas")
+        touch("Info"); target("Field diagnostics"); target("LUMEN Direct Vulkan")
         dialogAction("Copy diagnostics")
         target("Diagnostics copied")
         var report:String?=null
@@ -1636,7 +1636,7 @@ class GenesisSmoke : Instrumentation() {
             report=manager?.primaryClip?.getItemAt(0)?.text?.toString()
         }
         val copied=checkNotNull(report) { "App-owned focused diagnostics did not reach the clipboard" }
-        check(listOf("Android Canvas","Frame callback intervals","App redraw intervals","App world draw wall time","Sound:","No telemetry is sent.").all { copied.contains(it) })
+        check(listOf("EIDOLITH backend:","LUMEN Direct Vulkan","epoch=","gen=","genFrames=","Frame callback intervals","App redraw intervals","App world draw wall time","Sound:","No telemetry is sent.").all { copied.contains(it) })
         checkpoint("local-clipboard-diagnostics-validated")
     }
     private fun verifyFieldPack(evidence:java.util.concurrent.atomic.AtomicReference<MenuClockObservation>?=null) {
@@ -3573,7 +3573,7 @@ class GenesisSmoke : Instrumentation() {
             dismissDialog("A Light to Come Back To", "Guard")
             checkpoint("survey-visible-and-dismissed")
             touch("Info")
-            target("Field diagnostics"); target("Android Canvas")
+            target("Field diagnostics"); target("LUMEN Direct Vulkan")
             dismissDialog("Field diagnostics", "Sound")
             checkpoint("diagnostics-visible-and-dismissed")
             val preferences=targetContext.getSharedPreferences("vesper_audio",Context.MODE_PRIVATE)

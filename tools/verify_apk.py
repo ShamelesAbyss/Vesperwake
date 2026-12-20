@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 import re
 import subprocess
+import struct
 import zipfile
 
 PKG = "com.shamelessabyss.vesperwake"
@@ -174,7 +175,34 @@ def inspect_text(badging, manifest, signature, kind, pinned=None):
             "version_name": package.group(3), "debuggable": debuggable, "certificate_sha256": certificate,
             "requested_permissions": requested}
 
-def inspect_archive(apk, opening=False):
+NATIVE_RELEASE_MEMBER = "lib/arm64-v8a/libvesper_eidolith.so"
+
+def inspect_arm64_library(archive):
+    native = archive.getinfo(NATIVE_RELEASE_MEMBER)
+    enforce(native.compress_type == zipfile.ZIP_STORED and 0 < native.file_size <= 16 * 1024 * 1024,
+            "native library must be stored and within bounds")
+    with archive.open(native) as source:
+        image = source.read()
+    enforce(len(image) >= 64 and image[:7] == b"\x7fELF\x02\x01\x01",
+            "expected 64-bit little-endian ELF")
+    kind, machine, ver = struct.unpack_from("<HHI", image, 16)
+    enforce((kind, machine, ver) == (3, 183, 1), "expected ARM64 shared ELF")
+    offset, = struct.unpack_from("<Q", image, 32)
+    size, count = struct.unpack_from("<HH", image, 54)
+    enforce(size == 56 and 1 <= count <= 128 and 64 <= offset <= len(image) - size * count,
+            "invalid ELF program header bounds")
+    loads = 0
+    for index in range(count):
+        tag, _, start, va, _, filesz, memsz, align = struct.unpack_from("<IIQQQQQQ", image, offset + size * index)
+        if tag == 1:
+            loads += 1
+            enforce(align >= 16384 and align & (align - 1) == 0 and (va - start) % align == 0
+                    and filesz <= memsz and start + filesz <= len(image),
+                    "native ELF LOAD segment lacks valid 16 KB alignment or bounds")
+    enforce(loads > 0, "native ELF has no LOAD segments")
+
+
+def inspect_archive(apk, opening=False, native_release=False):
     enforce(apk.is_file() and not apk.is_symlink() and 0 < apk.stat().st_size <= MAX_APK_BYTES,
             "APK unavailable or outside the bounded size policy")
     with zipfile.ZipFile(apk) as archive:
@@ -186,7 +214,11 @@ def inspect_archive(apk, opening=False):
         for name in names:
             enforce(not (name.startswith("/") or "\\" in name or ".." in name.split("/")), "unsafe ZIP path")
         enforce({"AndroidManifest.xml", "classes.dex"} <= names, "missing Android app payload")
-        enforce(not any(OPTIONAL_BINARY.search(name) for name in names), "native libraries or SPIR-V in a standard APK")
+        binaries = {name for name in names if OPTIONAL_BINARY.search(name)}
+        enforce(binaries == ({NATIVE_RELEASE_MEMBER} if native_release else set()),
+                "unexpected or missing native libraries or SPIR-V in a standard APK")
+        if native_release:
+            inspect_arm64_library(archive)
         bundled = {name for name in names if PREPACKAGED_MEDIA.search(name)}
         enforce(bundled == ({OPENING_ASSET} if opening else set()), "unexpected bundled media set")
         if opening:
@@ -217,7 +249,12 @@ def main():
                            run(signer, "verify", "--print-certs", full_path),
                            params.kind, params.owner_cert)
         opening = out["version_code"] >= 2
-        inspect_archive(full_path, opening)
+        native_release = params.kind == "release" and (out["version_name"], out["version_code"]) == ("0.0.3", 3)
+        inspect_archive(full_path, opening, native_release)
+        if native_release:
+            run(params.build_tools / "zipalign", "-c", "-P", "16", "4", full_path)
+            out.update({"native_abis": ["arm64-v8a"], "native_library": NATIVE_RELEASE_MEMBER,
+                        "native_load_alignment_min_bytes": 16384})
         if opening:
             out.update({"opening_cinematic_sha256": OPENING_SHA256, "opening_cinematic_bytes": OPENING_BYTES})
         with full_path.open("rb") as file:
