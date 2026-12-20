@@ -7,7 +7,12 @@
 
 use crate::genesis::{Cell, Habitat, Matter};
 use crate::worldforge::{
-    terrain::{Province, TerrainProfile},
+    deep_country,
+    terrain::{Province, TerrainProfile, TERRAIN_PROFILE_VERSION},
+    world_plan::{
+        DeepCellMeta, DeepMaterialId, ReservationKind,
+        TERRAIN_PROFILE_VERSION_DEEP_COUNTRY, WorldPlan,
+    },
     WorldKey,
 };
 use std::collections::{BTreeMap, BTreeSet};
@@ -157,42 +162,82 @@ impl Default for BellTrial {
 }
 
 /// An immutable generator and coordinate transform, not a second edit owner.
-#[derive(Debug, Clone, Copy)]
+/// Pins `terrain_version` (`1` = legacy Continental, `2` = Deep Country) so old
+/// saves always reopen against the exact generator that created them.
+#[derive(Debug, Clone)]
 struct ContinentalTerrain {
     key: WorldKey,
+    terrain_version: u16,
     terrain: TerrainProfile,
+    plan: Option<WorldPlan>,
     y_offset: i32,
     width: i32,
     height: i32,
 }
 
 impl ContinentalTerrain {
-    fn new(key: WorldKey) -> Option<Self> {
+    fn new_versioned(key: WorldKey, terrain_version: u16) -> Option<Self> {
         if key.id == [0; 16] {
+            return None;
+        }
+        if !matches!(
+            terrain_version,
+            TERRAIN_PROFILE_VERSION | TERRAIN_PROFILE_VERSION_DEEP_COUNTRY
+        ) {
             return None;
         }
         let terrain = TerrainProfile::new(key);
         let (width, height) = key.size.dimensions();
+        let plan = if terrain_version == TERRAIN_PROFILE_VERSION_DEEP_COUNTRY {
+            Some(WorldPlan::build(key)?)
+        } else {
+            None
+        };
+        let y_offset = plan
+            .as_ref()
+            .map_or_else(|| terrain.column(0).map(|c| c.surface_y - 8), |p| Some(p.y_offset))?;
         Some(Self {
             key,
+            terrain_version,
             terrain,
-            y_offset: terrain.column(0)?.surface_y - 8,
+            plan,
+            y_offset,
             width,
             height,
         })
     }
 
-    fn cell(self, x: i32, y: i32) -> Option<Cell> {
-        self.terrain.cell(x, y.checked_add(self.y_offset)?)
+    fn cell(&self, x: i32, y: i32) -> Option<Cell> {
+        let wy = y.checked_add(self.y_offset)?;
+        if let Some(ref plan) = self.plan {
+            deep_country::sample_cell(self.terrain, plan, x, wy)
+        } else {
+            self.terrain.cell(x, wy)
+        }
     }
 
-    fn surface(self, x: i32) -> Option<i32> {
+    fn surface(&self, x: i32) -> Option<i32> {
+        if let Some(ref plan) = self.plan {
+            if let Some(reserved_y) = plan.reserved_surface_y(x) {
+                return Some(reserved_y - self.y_offset);
+            }
+        }
         Some(self.terrain.column(x)?.surface_y - self.y_offset)
     }
 
-    fn editable(self, x: i32, y: i32) -> bool {
+    fn editable(&self, x: i32, y: i32) -> bool {
         (-self.width / 2..self.width / 2).contains(&x)
             && (-self.y_offset..self.height - 2 - self.y_offset).contains(&y)
+    }
+
+    fn deep_meta(&self, x: i32, y: i32) -> DeepCellMeta {
+        let Some(ref plan) = self.plan else {
+            return DeepCellMeta::default();
+        };
+        let Some(wy) = y.checked_add(self.y_offset) else {
+            return DeepCellMeta::default();
+        };
+        deep_country::cell_meta(plan, x, wy)
     }
 }
 
@@ -287,27 +332,81 @@ impl VesperWorld {
         Self::new(seed, session_id).find_spawn()
     }
 
-    /// Load the explicit opt-in generator; does not open or mutate Classic.
-    pub fn new_continental(key: WorldKey, session_id: u64) -> Option<Self> {
-        let continental = ContinentalTerrain::new(key)?;
+    /// Load the explicit opt-in generator pinned to an exact terrain profile version.
+    /// Does not open or mutate Classic.
+    pub fn new_continental_versioned(
+        key: WorldKey,
+        terrain_version: u16,
+        session_id: u64,
+    ) -> Option<Self> {
+        let continental = ContinentalTerrain::new_versioned(key, terrain_version)?;
         let mut world = Self::new(key.seed, session_id);
         world.continental = Some(continental);
         world.y = f64::from(world.surface(0)) - 1.0;
         Some(world)
     }
 
+    pub fn begin_continental_versioned(
+        key: WorldKey,
+        terrain_version: u16,
+        session_id: u64,
+    ) -> Option<Self> {
+        let mut world = Self::new_continental_versioned(key, terrain_version, session_id)?;
+        if let Some(ref plan) = world.continental.as_ref().and_then(|c| c.plan.as_ref()) {
+            world.x = f64::from(plan.spawn_x) + 0.5;
+            world.y = f64::from(plan.spawn_y - plan.y_offset) - 1.0;
+            if !world.blocked(world.x, world.y) {
+                return Some(world);
+            }
+        }
+        Some(world.find_spawn())
+    }
+
+    /// Load a Continental world using the Deep Country v2 default generator.
+    /// Old VPC1 v1 saves always decode through `new_continental_versioned(key, 1, sid)`.
+    pub fn new_continental(key: WorldKey, session_id: u64) -> Option<Self> {
+        Self::new_continental_versioned(key, TERRAIN_PROFILE_VERSION, session_id)
+    }
+
     pub fn begin_continental(key: WorldKey, session_id: u64) -> Option<Self> {
-        Some(Self::new_continental(key, session_id)?.find_spawn())
+        Self::begin_continental_versioned(key, TERRAIN_PROFILE_VERSION, session_id)
+    }
+
+    /// Create a brand-new v0.0.4 Deep Country (Continental v2) world with pre-stream `WorldPlan`.
+    pub fn begin_deep_country(key: WorldKey, session_id: u64) -> Option<Self> {
+        Self::begin_continental_versioned(key, TERRAIN_PROFILE_VERSION_DEEP_COUNTRY, session_id)
+    }
+
+    pub fn terrain_version(&self) -> u16 {
+        self.continental.as_ref().map_or(0, |c| c.terrain_version)
+    }
+
+    pub fn world_plan(&self) -> Option<&WorldPlan> {
+        self.continental.as_ref()?.plan.as_ref()
+    }
+
+    /// Stable Deep Country metadata (`biome`, `material`, `background`, `hazard`, `reward_tier`)
+    /// directly consumable by LUMEN and Astra's art/tree/sand layers.
+    pub fn deep_cell_meta(&self, x: i32, y: i32) -> DeepCellMeta {
+        self.continental
+            .as_ref()
+            .map_or_else(DeepCellMeta::default, |c| c.deep_meta(x, y))
+    }
+
+    /// True once the Reed Regent is claimed or the aqueduct/mill is restored, opening
+    /// the sealed `SluiceChamber` shortcut directly into Flooded Clay Chambers.
+    pub fn aqueduct_sluice_open(&self) -> bool {
+        self.road.regent_claimed() || self.road.aqueduct_restored()
     }
 
     pub fn continental_key(&self) -> Option<WorldKey> {
-        self.continental.map(|terrain| terrain.key)
+        self.continental.as_ref().map(|terrain| terrain.key)
     }
 
     /// Generator terrain metadata; player edits remain in the Vesper journal.
     /// Presenters must still read tile() for actual collision/solid art.
     pub fn continental_cell(&self, x: i32, y: i32) -> Option<Cell> {
-        self.continental?.cell(x, y)
+        self.continental.as_ref()?.cell(x, y)
     }
 
     fn find_spawn(mut self) -> Self {
@@ -350,7 +449,7 @@ impl VesperWorld {
 
     #[inline]
     pub fn surface(&self, x: i32) -> i32 {
-        if let Some(terrain) = self.continental {
+        if let Some(ref terrain) = self.continental {
             return terrain.surface(x).unwrap_or(8);
         }
         let c = x.div_euclid(16);
@@ -362,7 +461,7 @@ impl VesperWorld {
 
     #[inline]
     fn editable(&self, x: i32, y: i32) -> bool {
-        if let Some(terrain) = self.continental {
+        if let Some(ref terrain) = self.continental {
             return terrain.editable(x, y);
         }
         x > -LIMIT && x < LIMIT && (-96..=127).contains(&y)
@@ -396,7 +495,21 @@ impl VesperWorld {
 
     #[inline]
     pub fn natural(&self, x: i32, y: i32) -> u8 {
-        if let Some(terrain) = self.continental {
+        if let Some(ref terrain) = self.continental {
+            // Dynamic Reed Regent / aqueduct sluice: when restored, break the 2-tile
+            // stone seal at the top of `SluiceChamber` so a new shortcut route opens.
+            if let Some(ref plan) = terrain.plan {
+                if self.aqueduct_sluice_open() {
+                    if let Some(wy) = y.checked_add(terrain.y_offset) {
+                        if let Some(sc) = plan.reservation(ReservationKind::SluiceChamber) {
+                            let dy = wy - plan.spawn_y;
+                            if (2..=3).contains(&dy) && (x == sc.anchor_x || x == sc.anchor_x + 1) {
+                                return TILE_AIR;
+                            }
+                        }
+                    }
+                }
+            }
             let Some(cell) = terrain.cell(x, y) else {
                 return TILE_BEDROCK;
             };
@@ -455,13 +568,29 @@ impl VesperWorld {
                 CanonicalMaterial::Stone
             };
         }
-        if let Some(terrain) = self.continental {
+        if let Some(ref terrain) = self.continental {
             let Some(cell) = terrain.cell(x, y) else {
                 return CanonicalMaterial::Bedrock;
             };
             let raw = self.natural(x, y);
             if raw != TILE_STONE || cell.matter != Matter::Stone {
                 return crate::materials::from_legacy_tile(raw, false).unwrap_or(CanonicalMaterial::Bedrock);
+            }
+            // Deep Country deterministic reservations & biome-linked mineral families.
+            if let Some(ref plan) = terrain.plan {
+                if let Some(wy) = y.checked_add(terrain.y_offset) {
+                    if let Some(ed) = plan.reservation(ReservationKind::EarlyDiscovery) {
+                        if x == ed.anchor_x && (wy == plan.spawn_y || wy == plan.spawn_y + 1) {
+                            return CanonicalMaterial::FlintDeposit;
+                        }
+                    }
+                    let meta = deep_country::cell_meta(plan, x, wy);
+                    match meta.material {
+                        DeepMaterialId::SiltCopperVein => return CanonicalMaterial::CopperOre,
+                        DeepMaterialId::CrystalIronVein => return CanonicalMaterial::IronOre,
+                        _ => {}
+                    }
+                }
             }
             let surf = terrain.surface(x).unwrap_or(8);
             let depth = y - surf;
@@ -517,7 +646,7 @@ impl VesperWorld {
     /// from local rain. Breaking a skylight immediately flips this back to `false`.
     #[inline]
     pub fn is_sheltered_at(&self, x: i32, y: i32) -> bool {
-        let min_y = self.continental.map_or(-96, |t| -t.y_offset);
+        let min_y = self.continental.as_ref().map_or(-96, |t| -t.y_offset);
         for step in 1..=32 {
             let cy = y - step;
             if cy < min_y {
@@ -587,7 +716,7 @@ impl VesperWorld {
     }
 
     fn climate(&self, x: i32) -> (i32, i64) {
-        match self.continental.and_then(|t| t.terrain.column(x)) {
+        match self.continental.as_ref().and_then(|t| t.terrain.column(x)) {
             Some(c) => match c.province {
                 Province::Wetland | Province::Shore | Province::Ocean => (4, 60),
                 Province::Forest => (3, 90),
@@ -633,7 +762,7 @@ impl VesperWorld {
                 continue;
             }
             let mut exposed = true;
-            let sky = self.continental.map_or(-96, |t| -t.y_offset);
+            let sky = self.continental.as_ref().map_or(-96, |t| -t.y_offset);
             for ty in (sky..top).rev() {
 
                 if self.edits.contains_key(&(col, ty)) {
@@ -676,7 +805,7 @@ impl VesperWorld {
         if !self.x.is_finite() || !self.y.is_finite() || !self.vy.is_finite() {
             return false;
         }
-        if let Some(t) = self.continental {
+        if let Some(ref t) = self.continental {
             (f64::from(-t.width / 2) + 0.28..=f64::from(t.width / 2) - BODY_RIGHT_EDGE)
                 .contains(&self.x)
                 && (f64::from(-t.y_offset)..=f64::from(t.height - t.y_offset))
@@ -1185,11 +1314,12 @@ impl VesperWorld {
         true
     }
 
-    /// Serialize Classic VSPR v3–v5 unchanged, or pin Continental VPC1 metadata to the same state.
+    /// Serialize Classic VSPR v3–v5 unchanged, or pin Continental VPC1 metadata
+    /// (including `terrain_version`: `1` legacy, `2` Deep Country) to the same state.
     pub fn encode_save(&self) -> Vec<u8> {
         let body = self.encode_vspr();
-        match self.continental_key() {
-            Some(key) => continental_save::wrap(key, &body),
+        match self.continental.as_ref() {
+            Some(c) => continental_save::wrap(c.key, c.terrain_version, &body),
             None => body,
         }
     }
@@ -1250,8 +1380,8 @@ impl VesperWorld {
     /// Validate and restore the generator before interpreting the edit records or pose (`VPC1` or `VSPR` v1–v5).
     pub fn decode_save(bytes: &[u8], session_id: u64) -> Result<Self, &'static str> {
         if continental_save::matches(bytes) {
-            let (key, body) = continental_save::unwrap(bytes)?;
-            Self::decode_vspr(body, session_id, Some(key))
+            let (key, terrain_version, body) = continental_save::unwrap(bytes)?;
+            Self::decode_vspr(body, session_id, Some((key, terrain_version)))
         } else {
             Self::decode_vspr(bytes, session_id, None)
         }
@@ -1260,7 +1390,7 @@ impl VesperWorld {
     fn decode_vspr(
         bytes: &[u8],
         session_id: u64,
-        continental_key: Option<crate::worldforge::WorldKey>,
+        continental_info: Option<(crate::worldforge::WorldKey, u16)>,
     ) -> Result<Self, &'static str> {
         if !(65..=MAX_SAVE_LENGTH).contains(&bytes.len()) {
             return Err("invalid save length");
@@ -1301,8 +1431,11 @@ impl VesperWorld {
             return Err("unsupported save version");
         }
         let seed = read_i64(&mut cur)?;
-        let mut w = match continental_key {
-            Some(key) => Self::new_continental(key, session_id).ok_or("invalid Continental world key")?,
+        let mut w = match continental_info {
+            Some((key, terrain_version)) => {
+                Self::new_continental_versioned(key, terrain_version, session_id)
+                    .ok_or("invalid Continental world key or terrain version")?
+            }
             None => Self::new(seed, session_id),
         };
         w.x = read_f64(&mut cur)?;
@@ -1336,7 +1469,7 @@ impl VesperWorld {
             let ty = read_i32(&mut cur)?;
             let mat = read_u8(&mut cur)?;
             if !w.editable(tx, ty) || mat > TILE_LUMEN || w.natural(tx, ty) == mat
-                || (continental_key.is_some() && w.natural(tx, ty) == TILE_BEDROCK) {
+                || (continental_info.is_some() && w.natural(tx, ty) == TILE_BEDROCK) {
                 return Err("invalid edit record");
             }
             if w.edits.insert((tx, ty), mat).is_some() {

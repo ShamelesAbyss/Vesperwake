@@ -119,24 +119,33 @@ impl VesperWorld {
         let here = self.x.floor() as i32;
         let foot = (self.y + 0.72).round() as i32;
         use crate::genesis::Habitat::*;
+        use crate::worldforge::world_plan::UndergroundBiomeId;
+        let deep = self.deep_cell_meta(here, foot);
         f[16] = self.surface(here);
-        f[10] = self
-            .continental_cell(here, foot)
-            .map_or(0, |cell| match cell.habitat {
-                Lanternfen => 1,
-                Windgrass => 2,
-                Cloudpine => 3,
-                Rimepeak => 4,
-                Sunscar => 5,
-                VitrialSteppe => 6,
-                Dreadtide => 7,
-                AuroralSea => 8,
-                Rootlands => 9,
-                Sporewood => 10,
-                HollowDeeps => 11,
-                CrystalVault => 12,
-                _ => 0,
-            });
+        f[25] = deep.background as i32;
+        f[26] = deep.hazard as i32;
+        f[10] = match deep.biome {
+            UndergroundBiomeId::FloodedClayChambers => 13,
+            UndergroundBiomeId::UnstableSandGalleries => 14,
+            UndergroundBiomeId::DeepCrystalShale => 15,
+            UndergroundBiomeId::None => self
+                .continental_cell(here, foot)
+                .map_or(0, |cell| match cell.habitat {
+                    Lanternfen => 1,
+                    Windgrass => 2,
+                    Cloudpine => 3,
+                    Rimepeak => 4,
+                    Sunscar => 5,
+                    VitrialSteppe => 6,
+                    Dreadtide => 7,
+                    AuroralSea => 8,
+                    Rootlands => 9,
+                    Sporewood => 10,
+                    HollowDeeps => 11,
+                    CrystalVault => 12,
+                    _ => 0,
+                }),
+        };
         let Some(s) = p.0.iter().flatten().min_by_key(|r| (r.x - here).abs()) else {
             return f;
         };
@@ -179,6 +188,11 @@ impl VesperWorld {
                 f[20 + i as usize] = (self.surface(xx) - s.detail).clamp(0, 255)
                     | ((self.surface(xx + 1) - s.detail).clamp(0, 255) << 8);
             }
+        }
+        // Keep Deep Country underground background/hazard IDs authoritative whenever underground.
+        if deep.biome != UndergroundBiomeId::None {
+            f[25] = deep.background as i32;
+            f[26] = deep.hazard as i32;
         }
         let lane = s.kind == 2 && near && below >= 1 && foot <= s.seat + 1;
         let open = (104..192).contains(&phase);

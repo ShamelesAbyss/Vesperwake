@@ -329,7 +329,7 @@ impl EidolithRuntime {
 
     pub fn vesper_begin_continental(&mut self, key: crate::worldforge::WorldKey) -> Option<u64> {
         let next = self.world_session_id.checked_add(1)?.max(1);
-        let mut world = VesperWorld::begin_continental(key, next)?;
+        let mut world = VesperWorld::begin_deep_country(key, next)?;
         world.qa_force_reject_edits = self.qa_force_reject_edits;
         self.world_session_id = next;
         self.last_edit_event_id = 0;

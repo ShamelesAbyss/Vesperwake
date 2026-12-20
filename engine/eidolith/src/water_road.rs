@@ -158,6 +158,12 @@ impl Road {
     pub(crate) fn started(&self) -> bool {
         self.flags != 0 || self.fiber != 0 || self.cut >= 0
     }
+    pub(crate) fn regent_claimed(&self) -> bool {
+        self.has(SEAL)
+    }
+    pub(crate) fn aqueduct_restored(&self) -> bool {
+        self.has(MILL)
+    }
     pub(crate) fn write(&self, out: &mut Vec<u8>) {
         out.extend(self.flags.to_be_bytes());
         out.extend(self.fiber.to_be_bytes());

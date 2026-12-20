@@ -17,6 +17,7 @@ internal class WaterRoad(private val a:IntArray, val session:Long) {
         1->"Lanternfen";2->"Windgrass";3->"Cloudpine";4->"Rimepeak"
         5->"Sunscar";6->"Vitrial Steppe";7->"Dreadtide";8->"Auroral Sea"
         9->"Rootlands";10->"Sporewood";11->"Hollow Deeps";12->"Crystal Vault"
+        13->"Flooded Clay Chambers";14->"Unstable Sand Galleries";15->"Deep Crystal Shale"
         else->"Continental"
     }
     private val landmark get()=when(a[2]){1->"Wind belfry";2->"Moth stair";else->"Pearl beacon"}

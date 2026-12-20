@@ -11,7 +11,8 @@ internal object ContinentalSlotSave {
     private const val HEADER = 38
     private const val FOOTER = 4
     private const val FORMAT = 1
-    private const val TERRAIN_PROFILE = 1
+    private const val TERRAIN_PROFILE_MIN = 1
+    private const val TERRAIN_PROFILE_MAX = 2
     const val MAX_BYTES = HEADER + Sandbox.MAX_SAVE_LENGTH + FOOTER
 
     fun matches(bytes: ByteArray): Boolean = bytes.size >= 4 && ByteBuffer.wrap(bytes).int == MAGIC
@@ -22,7 +23,7 @@ internal object ContinentalSlotSave {
     fun innerSnapshot(bytes: ByteArray): ByteArray {
         require(bytes.size in (HEADER + 74 + FOOTER)..MAX_BYTES)
         val b = ByteBuffer.wrap(bytes)
-        require(b.int == MAGIC && b.short.toInt() == FORMAT && b.short.toInt() == TERRAIN_PROFILE)
+        require(b.int == MAGIC && b.short.toInt() == FORMAT && b.short.toInt() in TERRAIN_PROFILE_MIN..TERRAIN_PROFILE_MAX)
         var idSet = false
         repeat(16) { if (b.get() != 0.toByte()) idSet = true }
         require(idSet)

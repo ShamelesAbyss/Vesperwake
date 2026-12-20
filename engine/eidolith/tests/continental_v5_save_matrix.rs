@@ -137,9 +137,9 @@ fn case_f_malformed_vpc1_envelopes_fail_closed() {
     stamp_crc(&mut bad_fmt);
     assert!(VesperWorld::decode_save(&bad_fmt, 2).is_err());
 
-    // 4. Unknown terrain profile version (2).
+    // 4. Unknown terrain profile version (3; 1 = legacy Continental, 2 = Deep Country).
     let mut bad_profile = valid.clone();
-    bad_profile[6..8].copy_from_slice(&2u16.to_be_bytes());
+    bad_profile[6..8].copy_from_slice(&3u16.to_be_bytes());
     stamp_crc(&mut bad_profile);
     assert!(VesperWorld::decode_save(&bad_profile, 2).is_err());
 

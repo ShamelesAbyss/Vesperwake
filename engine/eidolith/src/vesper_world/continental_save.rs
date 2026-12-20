@@ -1,6 +1,12 @@
 //! Continental-specific outer save envelope. No changes to the inner VSPR codec.
 use super::{crc32_ieee, MAX_SAVE_LENGTH, VSPR_MAGIC};
-use crate::{genesis::Size, worldforge::{terrain::TERRAIN_PROFILE_VERSION, WorldKey}};
+use crate::{
+    genesis::Size,
+    worldforge::{
+        terrain::TERRAIN_PROFILE_VERSION, world_plan::TERRAIN_PROFILE_VERSION_DEEP_COUNTRY,
+        WorldKey,
+    },
+};
 
 const MAGIC: &[u8; 4] = b"VPC1";
 const ENVELOPE_VERSION: u16 = 1;
@@ -12,11 +18,11 @@ pub(super) fn matches(bytes: &[u8]) -> bool {
     bytes.starts_with(MAGIC)
 }
 
-pub(super) fn wrap(key: WorldKey, body: &[u8]) -> Vec<u8> {
+pub(super) fn wrap(key: WorldKey, terrain_version: u16, body: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(HEADER + body.len() + TAIL);
     out.extend_from_slice(MAGIC);
     out.extend_from_slice(&ENVELOPE_VERSION.to_be_bytes());
-    out.extend_from_slice(&TERRAIN_PROFILE_VERSION.to_be_bytes());
+    out.extend_from_slice(&terrain_version.to_be_bytes());
     out.extend_from_slice(&key.id);
     out.extend_from_slice(&key.seed.to_be_bytes());
     out.push(key.size as u8);
@@ -27,7 +33,7 @@ pub(super) fn wrap(key: WorldKey, body: &[u8]) -> Vec<u8> {
     out
 }
 
-pub(super) fn unwrap(bytes: &[u8]) -> Result<(WorldKey, &[u8]), &'static str> {
+pub(super) fn unwrap(bytes: &[u8]) -> Result<(WorldKey, u16, &[u8]), &'static str> {
     if !(HEADER + TAIL + 74..=MAX_NATIVE_SAVE_LENGTH).contains(&bytes.len()) {
         return Err("invalid Continental save length");
     }
@@ -35,9 +41,10 @@ pub(super) fn unwrap(bytes: &[u8]) -> Result<(WorldKey, &[u8]), &'static str> {
     if u32::from_be_bytes(bytes[crc_pos..].try_into().unwrap()) != crc32_ieee(&bytes[..crc_pos]) {
         return Err("Continental save crc mismatch");
     }
+    let terrain_version = u16::from_be_bytes(bytes[6..8].try_into().unwrap());
     if !matches(bytes)
         || u16::from_be_bytes(bytes[4..6].try_into().unwrap()) != ENVELOPE_VERSION
-        || u16::from_be_bytes(bytes[6..8].try_into().unwrap()) != TERRAIN_PROFILE_VERSION
+        || !matches!(terrain_version, TERRAIN_PROFILE_VERSION | TERRAIN_PROFILE_VERSION_DEEP_COUNTRY)
         || bytes[33] != 0
     {
         return Err("unsupported Continental envelope or terrain revision");
@@ -57,5 +64,5 @@ pub(super) fn unwrap(bytes: &[u8]) -> Result<(WorldKey, &[u8]), &'static str> {
         return Err("Continental world identity mismatch");
     }
     let size = *Size::ALL.get(bytes[32] as usize).ok_or("bad Continental world size")?;
-    Ok((WorldKey { id, seed, size }, body))
+    Ok((WorldKey { id, seed, size }, terrain_version, body))
 }

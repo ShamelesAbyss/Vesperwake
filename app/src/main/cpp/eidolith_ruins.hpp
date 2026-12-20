@@ -173,4 +173,60 @@ template<class Q> unsigned drawRuin(const Q& q,Q* dst,unsigned room,float width,
     if(active&&!lit)orb(.75f,-1.45f,glow);
     return used;
 }
+
+// Deep Country (Continental v2) underground biome backdrops.
+// backgroundId: 1 = Flooded Clay Vault, 2 = Unstable Sand Arch, 3 = Deep Crystal Shale Cavern.
+// Uses the existing mapped gradient-quad emitter; zero new pipelines or textures.
+template<class Q> unsigned drawDeepBackdrop(unsigned backgroundId,Q* dst,unsigned room,
+                                            float width,float height,float camX,float phase) noexcept {
+    if(backgroundId<1||backgroundId>3||width<=0||height<=0||room==0) return 0;
+    unsigned used=0;
+    const unsigned cap=std::min(room,kTrailAllowance);
+    auto box=[&](float l,float top,float r,float b,unsigned c,unsigned end=0u) {
+        if(used>=cap||r<=0||b<=0||l>=width||top>=height||r<=l||b<=top)return;
+        if(!end)end=c;
+        auto ch=[](unsigned a,int n){return float((a>>n)&255)/255.f;};
+        dst[used++]={l,top,r,b,0,0,0,0,ch(c,16),ch(c,8),ch(c,0),ch(c,24),
+            ch(end,16),ch(end,8),ch(end,0),ch(end,24),0u};
+    };
+    const float t=phase*6.2831853f;
+    if(backgroundId==1){
+        // Flooded Clay Vault: deep slate-teal water reflection & terracotta clay arches.
+        box(0,0,width,height,0xff182636,0xff2b3344);
+        const float stride=std::max(64.f,width/7.f);
+        const float off=std::fmod(camX*0.2f,stride);
+        for(int i=-1;i<=8;++i){
+            const float x=i*stride-off;
+            box(x,height*0.18f,x+stride*0.18f,height,0xff593d37,0xff2d2530);
+            box(x+stride*0.16f,height*0.18f,x+stride*0.84f,height*0.30f,0xff493536,0x22232c3a);
+        }
+        const float ripple=std::sin(t)*height*0.01f;
+        box(0,height*0.72f+ripple,width,height,0x553b8fa3,0xcc152b3b);
+    }else if(backgroundId==2){
+        // Unstable Sand Arch: warm sandstone gallery ribs & drifting silt haze.
+        box(0,0,width,height,0xff2d222c,0xff5b4232);
+        const float stride=std::max(56.f,width/8.f);
+        const float off=std::fmod(camX*0.25f,stride);
+        for(int i=-1;i<=9;++i){
+            const float x=i*stride-off;
+            const float h=height*(0.12f+0.06f*std::abs(std::sin(float(i)*1.3f)));
+            box(x,h,x+stride*0.15f,height,0xff8e6b4a,0xff422d2a);
+            box(x,0,x+stride,h+height*0.08f,0xaa6f513b,0x004a332a);
+        }
+        box(0,height*0.58f,width,height,0x00c99e68,0x44c99e68);
+    }else{
+        // Deep Crystal Shale Cavern: indigo shale walls with luminous crystalline ribs.
+        box(0,0,width,height,0xff0f1024,0xff211938);
+        const float stride=std::max(52.f,width/9.f);
+        const float off=std::fmod(camX*0.16f,stride);
+        for(int i=-1;i<=10;++i){
+            const float x=i*stride-off;
+            const float spireH=height*(0.24f+0.14f*std::abs(std::cos(float(i)*1.9f)));
+            const unsigned glow=(i%2==0)?0x886ce6db:0x77b788ff;
+            box(x+stride*0.35f,height-spireH,x+stride*0.52f,height,glow,0xff1b1a33);
+            box(x+stride*0.39f,height-spireH*1.12f,x+stride*0.48f,height-spireH,0xddcffaf5,glow);
+        }
+    }
+    return used;
+}
 }

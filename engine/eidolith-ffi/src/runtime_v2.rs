@@ -790,7 +790,7 @@ pub unsafe extern "C" fn eidolith_world_create_continental_save_v1(
     id[..8].copy_from_slice(&high.to_be_bytes());
     id[8..].copy_from_slice(&low.to_be_bytes());
     catch_unwind(AssertUnwindSafe(|| {
-        let Some(world) = VesperWorld::begin_continental(WorldKey { id, seed, size }, 1) else { return -1 };
+        let Some(world) = VesperWorld::begin_deep_country(WorldKey { id, seed, size }, 1) else { return -1 };
         let bytes=world.encode_save();
         if bytes.len() > cap { return -2; }
         unsafe { std::ptr::copy_nonoverlapping(bytes.as_ptr(),out,bytes.len()) };
@@ -1407,6 +1407,8 @@ mod continental_creation_contract {
         };
         assert!(len > 0);
         let world = VesperWorld::decode_save(&bytes[..len as usize], 5).unwrap();
+        assert_eq!(world.terrain_version(), 2);
+        assert!(world.world_plan().is_some());
         let key = world.continental_key().unwrap();
         assert_eq!(key.seed, -17);
         assert_eq!(key.size, eidolith::genesis::Size::Titanic);
