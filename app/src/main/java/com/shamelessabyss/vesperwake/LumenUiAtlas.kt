@@ -50,7 +50,7 @@ internal class LumenUiAtlas private constructor(
         private const val BASE_FONT_PX = 28f
         private const val PAD = 2
 
-        fun bake(): LumenUiAtlas {
+        fun bake(assets:android.content.res.AssetManager): LumenUiAtlas {
             val chars = buildList {
                 for (c in 32..126) add(c.toChar())
                 for (c in EXTRA_CHARS) if (c !in this) add(c)
@@ -84,9 +84,9 @@ internal class LumenUiAtlas private constructor(
                 canvas.drawText(s, cx.toFloat(), cy.toFloat() + ascent, paint)
                 val g = Glyph(
                     u0 = cx.toFloat() * inv,
-                    v0 = cy.toFloat() * inv,
+                    v0 = cy.toFloat() * inv * .5f,
                     u1 = (cx + gw).toFloat() * inv,
-                    v1 = (cy + ceil(lineH)).toFloat() * inv,
+                    v1 = (cy + ceil(lineH)).toFloat() * inv * .5f,
                     w = gw.toFloat(),
                     h = lineH,
                     advance = adv,
@@ -95,12 +95,20 @@ internal class LumenUiAtlas private constructor(
                 cx += gw + PAD
             }
 
-            val bytes = ByteArray(ATLAS_SIZE * ATLAS_SIZE * 4)
+            val pageBytes = ATLAS_SIZE * ATLAS_SIZE * 4
+            val bytes = ByteArray(pageBytes * 2)
             bmp.copyPixelsToBuffer(ByteBuffer.wrap(bytes))
             bmp.recycle()
+            // One immutable second page at binding 2. Straight RGBA, no bitmap conversion.
+            assets.open("prisma/lanternfen.rgba.gz").use { compressed ->
+                java.io.DataInputStream(java.util.zip.GZIPInputStream(compressed)).use {
+                    it.readFully(bytes,pageBytes,pageBytes)
+                    check(it.read()==-1)
+                }
+            }
 
             val fallback = map['?'] ?: Glyph(0f, 0f, 0f, 0f, BASE_FONT_PX * 0.5f, lineH, BASE_FONT_PX * 0.5f)
-            return LumenUiAtlas(ATLAS_SIZE, ATLAS_SIZE, lineH, map, fallback, bytes)
+            return LumenUiAtlas(ATLAS_SIZE, ATLAS_SIZE * 2, lineH, map, fallback, bytes)
         }
     }
 }
