@@ -153,4 +153,34 @@ internal class MobileHud(private val zoomChanged:(Float)->Unit,private val lookC
         brush.color=(alpha shl 24) or 0xf3e6f5; brush.textSize=.23f*radius; brush.textAlign=Paint.Align.CENTER
         canvas.drawText(label,x,y+.67f*radius,brush)
     }
+    /** Render floating move/aim thumb sticks directly through LUMEN Vulkan (shared layout & hit regions). */
+    fun drawLumen(batch: LumenQuadBatch, atlas: LumenUiAtlas?, controls: MobileIntent) {
+        val now = SystemClock.uptimeMillis()
+        fun grip(current: StickPose?, released: StickPose?, whenReleased: Long, label: String, accent: Int) {
+            val stick: StickPose
+            val opacity: Float
+            if (current != null) {
+                stick = current; opacity = 1f
+            } else if (released != null && now - whenReleased in 0..159) {
+                stick = released; opacity = (160 - (now - whenReleased)) / 160f
+            } else return
+            val radius = stick.radius.toFloat()
+            val x = stick.originX.toFloat()
+            val y = stick.originY.toFloat()
+            val dx = (stick.dx * .70).toFloat()
+            val dy = (stick.dy * .70).toFloat()
+            val alpha = (255 * preferences.opacity / 100 * opacity).toInt().coerceIn(0, 255)
+            batch.pixelDisc(x, y, radius, ((alpha * 2 / 3) shl 24) or 0x201831)
+            val stroke = (radius * .038f).coerceAtLeast(2f)
+            batch.strokeRect(x - radius * 0.85f, y - radius * 0.85f, x + radius * 0.85f, y + radius * 0.85f, stroke, (alpha shl 24) or (accent and 0xffffff))
+            batch.pixelDisc(x + dx, y + dy, .23f * radius, (alpha shl 24) or (accent and 0xffffff))
+            if (atlas != null) {
+                val th = (.23f * radius).coerceAtLeast(10f)
+                val tw = atlas.measureWidth(label, th)
+                batch.text(atlas, label, x - tw * 0.5f, y + .48f * radius, th, (alpha shl 24) or 0xf3e6f5)
+            }
+        }
+        grip(controls.moveStick, fadeMove, moveReleased, if (preferences.stickJump) "MOVE/JUMP" else "MOVE", 0xffd8bfeb.toInt())
+        grip(controls.aimStick, fadeAim, aimReleased, if (inMineMode && preferences.autoMine) "MINE" else "AIM", 0xffa9e7ce.toInt())
+    }
 }

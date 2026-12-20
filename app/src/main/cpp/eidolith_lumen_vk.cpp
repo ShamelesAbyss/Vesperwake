@@ -29,7 +29,8 @@ constexpr int32_t kAtlasCols = 16;
 constexpr int32_t kTerrainCount = 240;
 constexpr int32_t kMaxColsRows = 128;
 constexpr int32_t kMaxTiles = kMaxColsRows * kMaxColsRows;
-constexpr uint32_t kMaxInstances = 1u + kMaxTiles * 2u + 64u; // sky + deep/gleam air + tiles
+constexpr uint32_t kMaxOverlayQuads = 4096u;
+constexpr uint32_t kMaxInstances = 1u + kMaxTiles * 2u + kMaxOverlayQuads; // sky + bg + tiles + fg/UI
 constexpr uint64_t kFrameWaitTimeoutNs = 100'000'000ULL;      // 100 ms
 constexpr uint64_t kTeardownWaitTimeoutNs = 250'000'000ULL;   // 250 ms
 constexpr uint32_t kDetachAckTimeoutMs = 20u;
@@ -118,6 +119,7 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         VkDeviceMemory instance_mem{VK_NULL_HANDLE};
         void* instance_mapped{nullptr};
         bool has_submitted{false};
+        bool gpu_ts_written{false};
         BufferLease active_lease{};
     };
 
@@ -173,8 +175,11 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         int32_t sky_top_argb{0};
         int32_t sky_horizon_argb{0};
         float daylight{1.0f};
+        uint64_t enqueue_ns{0};
         std::vector<int16_t> terrain_ids;
         std::vector<uint8_t> light_levels;
+        std::vector<QuadInstance> bg_quads;
+        std::vector<QuadInstance> fg_quads;
     };
 
     mutable std::mutex mu;
@@ -206,14 +211,20 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
 
     AtlasData pending_atlas{};
     bool has_pending_atlas{false};
+    AtlasData pending_surveyor_atlas{};
+    bool has_pending_surveyor_atlas{false};
+    AtlasData pending_ui_atlas{};
+    bool has_pending_ui_atlas{false};
     PendingFrame pending_frame{};
 
     std::atomic<bool> proven_active{false};
     std::atomic<bool> swapchain_ready{false};
     std::atomic<uint64_t> frames_presented{0};
     std::atomic<uint64_t> swapchain_recreations{0};
+    std::atomic<int64_t> last_gpu_pass_us{-1};
+    std::atomic<uint64_t> worker_coalesces{0};
     std::string cached_backend_json{
-        "{\"active_backend\":\"CANVAS_FALLBACK\",\"render_path\":\"GPU_GRAPHICS_PIPELINE\","
+        "{\"active_backend\":\"SURFACE_UNAVAILABLE\",\"render_path\":\"GPU_GRAPHICS_PIPELINE\","
         "\"device_name\":\"unavailable\",\"api_version\":\"0.0.0\","
         "\"swapchain_ready\":false,\"proven_direct_vulkan\":false,\"pipeline_ready\":false,"
         "\"atlas_gpu_resident\":false,\"pre_transform\":\"IDENTITY\","
@@ -229,8 +240,23 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
     // Worker-thread-only state.
     StagingRing staging_ring{kStagingSlotCount};
     GenerationTracker lifecycle{};
+    struct GpuTexture {
+        VkImage image{VK_NULL_HANDLE};
+        VkDeviceMemory mem{VK_NULL_HANDLE};
+        VkImageView view{VK_NULL_HANDLE};
+        VkSampler sampler{VK_NULL_HANDLE};
+        int32_t w{0};
+        int32_t h{0};
+        bool resident{false};
+    };
+
     AtlasData atlas_cpu{};
     bool atlas_dirty{false};
+    AtlasData surveyor_cpu{};
+    bool surveyor_dirty{false};
+    AtlasData ui_cpu{};
+    bool ui_dirty{false};
+    bool placeholders_bound{false};
 
     VkInstance instance{VK_NULL_HANDLE};
     VkPhysicalDevice phys_device{VK_NULL_HANDLE};
@@ -242,7 +268,22 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
     bool has_surface_maint1{false};
     bool use_present_fence{false};
 
-    // Resident GPU atlas texture.
+    // Vulkan GPU timestamp query pool (async readback on completed slot fences).
+    VkQueryPool gpu_ts_pool{VK_NULL_HANDLE};
+    float timestamp_period_ns{0.0f};
+    uint32_t timestamp_valid_bits{0};
+    bool gpu_ts_supported{false};
+    uint64_t last_queue_age_us{0};
+    uint64_t last_fence_wait_us{0};
+    uint64_t last_build_quads_us{0};
+    uint64_t last_acquire_us{0};
+    uint64_t last_record_us{0};
+    uint64_t last_submit_us{0};
+    uint64_t last_present_us{0};
+    uint64_t gpu_ts_sample_count{0};
+    double gpu_ts_mean_us{0.0};
+
+    // Resident GPU atlas textures (binding 0 = terrain, 1 = surveyor, 2 = UI glyph atlas).
     VkImage atlas_image{VK_NULL_HANDLE};
     VkDeviceMemory atlas_mem{VK_NULL_HANDLE};
     VkImageView atlas_view{VK_NULL_HANDLE};
@@ -250,6 +291,8 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
     int32_t atlas_gpu_w{0};
     int32_t atlas_gpu_h{0};
     bool atlas_gpu_resident{false};
+    GpuTexture surveyor_tex{};
+    GpuTexture ui_tex{};
 
     // Graphics pipeline state (rebuilt only when swapchain format changes).
     VkDescriptorSetLayout desc_layout{VK_NULL_HANDLE};
@@ -292,7 +335,17 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         swapchain_ready.store(ready, std::memory_order_release);
         frames_presented.store(lifecycle.framesPresentedTotal(), std::memory_order_relaxed);
 
-        char buf[1280];
+        char buf[1600];
+        char gpu_us_buf[32];
+        char gpu_mean_buf[32];
+        const int64_t gpu_us = last_gpu_pass_us.load(std::memory_order_relaxed);
+        if (gpu_ts_supported && gpu_us >= 0) {
+            std::snprintf(gpu_us_buf, sizeof(gpu_us_buf), "%lld", static_cast<long long>(gpu_us));
+            std::snprintf(gpu_mean_buf, sizeof(gpu_mean_buf), "%.2f", gpu_ts_mean_us);
+        } else {
+            std::snprintf(gpu_us_buf, sizeof(gpu_us_buf), "\"unmeasured\"");
+            std::snprintf(gpu_mean_buf, sizeof(gpu_mean_buf), "\"unmeasured\"");
+        }
         std::snprintf(
             buf, sizeof(buf),
             "{\"active_backend\":\"%s\",\"render_path\":\"GPU_GRAPHICS_PIPELINE\","
@@ -308,10 +361,14 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
             "\"request_epoch\":%llu,"
             "\"retirement_uncertain\":%s,\"quarantine_overflow\":%s,"
             "\"active_quarantined_generations\":%llu,\"present_fence_ext\":%s,"
+            "\"gpu_timestamps_supported\":%s,\"gpu_pass_us\":%s,\"gpu_pass_mean_us\":%s,"
+            "\"worker_queue_age_us\":%llu,\"worker_coalesces\":%llu,"
+            "\"fence_wait_us\":%llu,\"build_quads_us\":%llu,"
+            "\"acquire_us\":%llu,\"record_us\":%llu,\"submit_us\":%llu,\"present_us\":%llu,"
             "\"atlas_loaded\":%s,"
             "\"quarantined_semaphores\":%llu,\"quarantined_retirements\":%llu,"
             "\"fallback_reason\":\"%s\"}",
-            proven ? "DIRECT_VULKAN" : "CANVAS_FALLBACK",
+            proven ? "DIRECT_VULKAN" : "SURFACE_UNAVAILABLE",
             device_name.c_str(),
             VK_VERSION_MAJOR(api_version),
             VK_VERSION_MINOR(api_version),
@@ -335,6 +392,17 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
             lifecycle.quarantineOverflow() ? "true" : "false",
             static_cast<unsigned long long>(lifecycle.activeQuarantinedGenerations()),
             use_present_fence ? "true" : "false",
+            gpu_ts_supported ? "true" : "false",
+            gpu_us_buf,
+            gpu_mean_buf,
+            static_cast<unsigned long long>(last_queue_age_us),
+            static_cast<unsigned long long>(worker_coalesces.load(std::memory_order_relaxed)),
+            static_cast<unsigned long long>(last_fence_wait_us),
+            static_cast<unsigned long long>(last_build_quads_us),
+            static_cast<unsigned long long>(last_acquire_us),
+            static_cast<unsigned long long>(last_record_us),
+            static_cast<unsigned long long>(last_submit_us),
+            static_cast<unsigned long long>(last_present_us),
             atlas_gpu_resident ? "true" : "false",
             static_cast<unsigned long long>(lifecycle.quarantinedSemaphores()),
             static_cast<unsigned long long>(lifecycle.quarantinedRetirements()),
@@ -454,6 +522,17 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         pipeline_format = VK_FORMAT_UNDEFINED;
     }
 
+    void destroyGpuTexture(GpuTexture& tex) noexcept {
+        if (device == VK_NULL_HANDLE) return;
+        if (tex.sampler != VK_NULL_HANDLE) { vkDestroySampler(device, tex.sampler, nullptr); tex.sampler = VK_NULL_HANDLE; }
+        if (tex.view != VK_NULL_HANDLE) { vkDestroyImageView(device, tex.view, nullptr); tex.view = VK_NULL_HANDLE; }
+        if (tex.image != VK_NULL_HANDLE) { vkDestroyImage(device, tex.image, nullptr); tex.image = VK_NULL_HANDLE; }
+        if (tex.mem != VK_NULL_HANDLE) { vkFreeMemory(device, tex.mem, nullptr); tex.mem = VK_NULL_HANDLE; }
+        tex.w = 0;
+        tex.h = 0;
+        tex.resident = false;
+    }
+
     void destroyAtlasObjects() noexcept {
         if (device == VK_NULL_HANDLE) return;
         if (atlas_sampler != VK_NULL_HANDLE) { vkDestroySampler(device, atlas_sampler, nullptr); atlas_sampler = VK_NULL_HANDLE; }
@@ -463,6 +542,9 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         atlas_gpu_w = 0;
         atlas_gpu_h = 0;
         atlas_gpu_resident = false;
+        destroyGpuTexture(surveyor_tex);
+        destroyGpuTexture(ui_tex);
+        placeholders_bound = false;
     }
 
     void destroySlotResources(FrameSlot& slot) noexcept {
@@ -493,6 +575,7 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
                 destroyPipelineObjects();
                 destroyAtlasObjects();
                 if (pipeline_layout != VK_NULL_HANDLE) { vkDestroyPipelineLayout(device, pipeline_layout, nullptr); pipeline_layout = VK_NULL_HANDLE; }
+                if (gpu_ts_pool != VK_NULL_HANDLE) { vkDestroyQueryPool(device, gpu_ts_pool, nullptr); gpu_ts_pool = VK_NULL_HANDLE; gpu_ts_supported = false; }
                 if (desc_pool != VK_NULL_HANDLE) { vkDestroyDescriptorPool(device, desc_pool, nullptr); desc_pool = VK_NULL_HANDLE; }
                 if (desc_layout != VK_NULL_HANDLE) { vkDestroyDescriptorSetLayout(device, desc_layout, nullptr); desc_layout = VK_NULL_HANDLE; }
                 for (auto& slot : slots) destroySlotResources(slot);
@@ -567,6 +650,7 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         vkGetPhysicalDeviceProperties(phys_device, &props);
         device_name = props.deviceName;
         api_version = props.apiVersion;
+        timestamp_period_ns = props.limits.timestampPeriod;
 
         if (!hasDeviceExt(phys_device, VK_KHR_SWAPCHAIN_EXTENSION_NAME)) {
             fallback_reason = "missing_vk_khr_swapchain";
@@ -582,6 +666,7 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
             if ((qfs[i].queueFlags & VK_QUEUE_GRAPHICS_BIT) &&
                 (qfs[i].queueFlags & VK_QUEUE_TRANSFER_BIT)) {
                 queue_family = i;
+                timestamp_valid_bits = qfs[i].timestampValidBits;
                 found = true;
                 break;
             }
@@ -643,22 +728,35 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
             return false;
         }
 
-        // Create descriptor set layout, pool, and pipeline layout once.
-        VkDescriptorSetLayoutBinding binding{};
-        binding.binding = 0;
-        binding.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-        binding.descriptorCount = 1;
-        binding.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+        // Optional GPU timestamp query pool (2 queries per staging slot: begin/end render pass).
+        if (timestamp_valid_bits > 0 && timestamp_period_ns > 0.0f) {
+            VkQueryPoolCreateInfo qpci{};
+            qpci.sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO;
+            qpci.queryType = VK_QUERY_TYPE_TIMESTAMP;
+            qpci.queryCount = static_cast<uint32_t>(kStagingSlotCount * 2);
+            if (vkCreateQueryPool(device, &qpci, nullptr, &gpu_ts_pool) == VK_SUCCESS) {
+                gpu_ts_supported = true;
+            }
+        }
+
+        // Create descriptor set layout, pool, and pipeline layout once (3 textures: terrain, surveyor, UI).
+        VkDescriptorSetLayoutBinding bindings[3]{};
+        for (uint32_t b = 0; b < 3; ++b) {
+            bindings[b].binding = b;
+            bindings[b].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+            bindings[b].descriptorCount = 1;
+            bindings[b].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+        }
         VkDescriptorSetLayoutCreateInfo dslci{};
         dslci.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
-        dslci.bindingCount = 1;
-        dslci.pBindings = &binding;
+        dslci.bindingCount = 3;
+        dslci.pBindings = bindings;
         if (vkCreateDescriptorSetLayout(device, &dslci, nullptr, &desc_layout) != VK_SUCCESS) {
             fallback_reason = "vkCreateDescriptorSetLayout_failed";
             return false;
         }
 
-        VkDescriptorPoolSize pool_size{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1};
+        VkDescriptorPoolSize pool_size{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 3};
         VkDescriptorPoolCreateInfo dpci{};
         dpci.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
         dpci.maxSets = 1;
@@ -753,15 +851,11 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         return true;
     }
 
-    bool ensureGpuAtlasUploaded() noexcept {
-        if (!atlas_cpu.valid() || device == VK_NULL_HANDLE) return false;
-        if (atlas_gpu_resident && !atlas_dirty &&
-            atlas_gpu_w == atlas_cpu.width && atlas_gpu_h == atlas_cpu.height) {
-            return true;
-        }
-        destroyAtlasObjects();
+    bool uploadGpuTexture(GpuTexture& tex, const AtlasData& src, uint32_t binding, VkFilter filter) noexcept {
+        if (!src.valid() || device == VK_NULL_HANDLE) return false;
+        destroyGpuTexture(tex);
 
-        const VkDeviceSize size_bytes = static_cast<VkDeviceSize>(atlas_cpu.rgba.size());
+        const VkDeviceSize size_bytes = static_cast<VkDeviceSize>(src.rgba.size());
         VkBuffer staging_buf = VK_NULL_HANDLE;
         VkDeviceMemory staging_mem = VK_NULL_HANDLE;
         void* mapped = nullptr;
@@ -787,14 +881,14 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
             vkDestroyBuffer(device, staging_buf, nullptr);
             return false;
         }
-        std::memcpy(mapped, atlas_cpu.rgba.data(), atlas_cpu.rgba.size());
+        std::memcpy(mapped, src.rgba.data(), src.rgba.size());
         vkUnmapMemory(device, staging_mem);
 
         VkImageCreateInfo ici{};
         ici.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
         ici.imageType = VK_IMAGE_TYPE_2D;
         ici.format = VK_FORMAT_R8G8B8A8_UNORM;
-        ici.extent = {static_cast<uint32_t>(atlas_cpu.width), static_cast<uint32_t>(atlas_cpu.height), 1};
+        ici.extent = {static_cast<uint32_t>(src.width), static_cast<uint32_t>(src.height), 1};
         ici.mipLevels = 1;
         ici.arrayLayers = 1;
         ici.samples = VK_SAMPLE_COUNT_1_BIT;
@@ -802,31 +896,30 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         ici.usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
         ici.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
         ici.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-        if (vkCreateImage(device, &ici, nullptr, &atlas_image) != VK_SUCCESS) {
+        if (vkCreateImage(device, &ici, nullptr, &tex.image) != VK_SUCCESS) {
             vkFreeMemory(device, staging_mem, nullptr);
             vkDestroyBuffer(device, staging_buf, nullptr);
             return false;
         }
 
         VkMemoryRequirements ireq{};
-        vkGetImageMemoryRequirements(device, atlas_image, &ireq);
+        vkGetImageMemoryRequirements(device, tex.image, &ireq);
         const uint32_t imt = findMemoryType(ireq.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
         if (imt == UINT32_MAX) {
-            destroyAtlasObjects();
+            destroyGpuTexture(tex);
             vkFreeMemory(device, staging_mem, nullptr);
             vkDestroyBuffer(device, staging_buf, nullptr);
             return false;
         }
         VkMemoryAllocateInfo imai{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, nullptr, ireq.size, imt};
-        if (vkAllocateMemory(device, &imai, nullptr, &atlas_mem) != VK_SUCCESS ||
-            vkBindImageMemory(device, atlas_image, atlas_mem, 0) != VK_SUCCESS) {
-            destroyAtlasObjects();
+        if (vkAllocateMemory(device, &imai, nullptr, &tex.mem) != VK_SUCCESS ||
+            vkBindImageMemory(device, tex.image, tex.mem, 0) != VK_SUCCESS) {
+            destroyGpuTexture(tex);
             vkFreeMemory(device, staging_mem, nullptr);
             vkDestroyBuffer(device, staging_buf, nullptr);
             return false;
         }
 
-        // One-shot upload command buffer (never called per frame).
         VkCommandBuffer cmd = VK_NULL_HANDLE;
         VkCommandBufferAllocateInfo cbai{VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO, nullptr, cmd_pool, VK_COMMAND_BUFFER_LEVEL_PRIMARY, 1};
         VkFence fence = VK_NULL_HANDLE;
@@ -835,7 +928,7 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
             vkCreateFence(device, &fci, nullptr, &fence) != VK_SUCCESS) {
             if (cmd) vkFreeCommandBuffers(device, cmd_pool, 1, &cmd);
             if (fence) vkDestroyFence(device, fence, nullptr);
-            destroyAtlasObjects();
+            destroyGpuTexture(tex);
             vkFreeMemory(device, staging_mem, nullptr);
             vkDestroyBuffer(device, staging_buf, nullptr);
             return false;
@@ -843,13 +936,13 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
 
         VkCommandBufferBeginInfo bi{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO, nullptr, VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT, nullptr};
         vkBeginCommandBuffer(cmd, &bi);
-        transitionImage(cmd, atlas_image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+        transitionImage(cmd, tex.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
                         0, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
         VkBufferImageCopy region{};
         region.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-        region.imageExtent = {static_cast<uint32_t>(atlas_cpu.width), static_cast<uint32_t>(atlas_cpu.height), 1};
-        vkCmdCopyBufferToImage(cmd, staging_buf, atlas_image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
-        transitionImage(cmd, atlas_image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+        region.imageExtent = {static_cast<uint32_t>(src.width), static_cast<uint32_t>(src.height), 1};
+        vkCmdCopyBufferToImage(cmd, staging_buf, tex.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
+        transitionImage(cmd, tex.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
                         VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
         vkEndCommandBuffer(cmd);
 
@@ -862,49 +955,90 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
             vkFreeMemory(device, staging_mem, nullptr);
             vkDestroyBuffer(device, staging_buf, nullptr);
         } else {
-            fallback_reason = "atlas_upload_timeout_fail_closed";
+            fallback_reason = "texture_upload_timeout_fail_closed";
             return false;
         }
 
         VkImageViewCreateInfo vci{};
         vci.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
-        vci.image = atlas_image;
+        vci.image = tex.image;
         vci.viewType = VK_IMAGE_VIEW_TYPE_2D;
         vci.format = VK_FORMAT_R8G8B8A8_UNORM;
         vci.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
-        if (vkCreateImageView(device, &vci, nullptr, &atlas_view) != VK_SUCCESS) {
-            destroyAtlasObjects();
+        if (vkCreateImageView(device, &vci, nullptr, &tex.view) != VK_SUCCESS) {
+            destroyGpuTexture(tex);
             return false;
         }
 
         VkSamplerCreateInfo sci{};
         sci.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
-        sci.magFilter = VK_FILTER_NEAREST;
-        sci.minFilter = VK_FILTER_NEAREST;
+        sci.magFilter = filter;
+        sci.minFilter = filter;
         sci.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
         sci.addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
         sci.addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
         sci.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
-        if (vkCreateSampler(device, &sci, nullptr, &atlas_sampler) != VK_SUCCESS) {
-            destroyAtlasObjects();
+        if (vkCreateSampler(device, &sci, nullptr, &tex.sampler) != VK_SUCCESS) {
+            destroyGpuTexture(tex);
             return false;
         }
 
-        VkDescriptorImageInfo dii{atlas_sampler, atlas_view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+        VkDescriptorImageInfo dii{tex.sampler, tex.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
         VkWriteDescriptorSet wds{};
         wds.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
         wds.dstSet = desc_set;
-        wds.dstBinding = 0;
+        wds.dstBinding = binding;
         wds.descriptorCount = 1;
         wds.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
         wds.pImageInfo = &dii;
         vkUpdateDescriptorSets(device, 1, &wds, 0, nullptr);
 
-        atlas_gpu_w = atlas_cpu.width;
-        atlas_gpu_h = atlas_cpu.height;
-        atlas_gpu_resident = true;
-        atlas_dirty = false;
+        tex.w = src.width;
+        tex.h = src.height;
+        tex.resident = true;
         return true;
+    }
+
+    bool ensureGpuAtlasUploaded() noexcept {
+        if (!atlas_cpu.valid() || device == VK_NULL_HANDLE) return false;
+        bool terrain_ok = atlas_gpu_resident && !atlas_dirty &&
+                          atlas_gpu_w == atlas_cpu.width && atlas_gpu_h == atlas_cpu.height;
+        if (!terrain_ok) {
+            if (atlas_sampler != VK_NULL_HANDLE) { vkDestroySampler(device, atlas_sampler, nullptr); atlas_sampler = VK_NULL_HANDLE; }
+            if (atlas_view != VK_NULL_HANDLE) { vkDestroyImageView(device, atlas_view, nullptr); atlas_view = VK_NULL_HANDLE; }
+            if (atlas_image != VK_NULL_HANDLE) { vkDestroyImage(device, atlas_image, nullptr); atlas_image = VK_NULL_HANDLE; }
+            if (atlas_mem != VK_NULL_HANDLE) { vkFreeMemory(device, atlas_mem, nullptr); atlas_mem = VK_NULL_HANDLE; }
+            atlas_gpu_w = 0; atlas_gpu_h = 0; atlas_gpu_resident = false;
+            GpuTexture tmp{};
+            if (!uploadGpuTexture(tmp, atlas_cpu, 0u, VK_FILTER_NEAREST)) return false;
+            atlas_image = tmp.image;
+            atlas_mem = tmp.mem;
+            atlas_view = tmp.view;
+            atlas_sampler = tmp.sampler;
+            atlas_gpu_w = tmp.w;
+            atlas_gpu_h = tmp.h;
+            atlas_gpu_resident = true;
+            atlas_dirty = false;
+        }
+        // Upload real surveyor/UI atlases when available, otherwise ensure 1x1 white placeholders are bound.
+        if (surveyor_cpu.valid() && (surveyor_dirty || !surveyor_tex.resident)) {
+            if (uploadGpuTexture(surveyor_tex, surveyor_cpu, 1u, VK_FILTER_NEAREST)) {
+                surveyor_dirty = false;
+            }
+        } else if (!surveyor_tex.resident) {
+            AtlasData white{1, 1, {255, 255, 255, 255}};
+            uploadGpuTexture(surveyor_tex, white, 1u, VK_FILTER_NEAREST);
+        }
+        if (ui_cpu.valid() && (ui_dirty || !ui_tex.resident)) {
+            if (uploadGpuTexture(ui_tex, ui_cpu, 2u, VK_FILTER_LINEAR)) {
+                ui_dirty = false;
+            }
+        } else if (!ui_tex.resident) {
+            AtlasData white{1, 1, {255, 255, 255, 255}};
+            uploadGpuTexture(ui_tex, white, 2u, VK_FILTER_LINEAR);
+        }
+        placeholders_bound = surveyor_tex.resident && ui_tex.resident;
+        return atlas_gpu_resident && placeholders_bound;
     }
 
     bool ensurePipeline(VkFormat fmt) noexcept {
@@ -1299,6 +1433,12 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
                                 0.0f, 0.0f, 0.0f, 0.0f,
                                 tr, tg, tb, 1.0f, hr, hg, hb, 1.0f, 0u};
 
+        // 1b. Background painter-ordered quads (stars, moon, skyline, parallax strata, back rain).
+        for (const auto& q : frame.bg_quads) {
+            if (n >= kMaxInstances) break;
+            out[n++] = q;
+        }
+
         const float inv_w = 1.0f / static_cast<float>(atlas_gpu_w);
         const float inv_h = 1.0f / static_cast<float>(atlas_gpu_h);
         const int32_t cols = frame.cols;
@@ -1361,11 +1501,21 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
                                         shade, shade, shade, 1.0f, 1u};
             }
         }
+        // 3. Foreground painter-ordered quads (flora, lamps, crystals, critters, Surveyor, darkness, rain, reticle, UI/HUD).
+        for (const auto& q : frame.fg_quads) {
+            if (n >= kMaxInstances) break;
+            out[n++] = q;
+        }
         return n;
     }
 
     void workerRenderFrame(const PendingFrame& frame) noexcept {
         if (frame.epoch != lifecycle.requestEpoch()) return;
+        const auto now_ns = static_cast<uint64_t>(
+            std::chrono::duration_cast<std::chrono::nanoseconds>(
+                std::chrono::steady_clock::now().time_since_epoch()).count());
+        last_queue_age_us = (frame.enqueue_ns > 0 && now_ns >= frame.enqueue_ns)
+            ? (now_ns - frame.enqueue_ns) / 1000ULL : 0ULL;
         if (!lifecycle.swapchainReady() || lifecycle.retirementUncertain() ||
             lifecycle.quarantineOverflow() || swapchain == VK_NULL_HANDLE ||
             pipeline == VK_NULL_HANDLE || frame.cols <= 0 || frame.rows <= 0 ||
@@ -1380,7 +1530,8 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         pollPresentationRetirements();
         reapQuarantinedGenerations();
 
-        auto& slot = slots[frame_cursor];
+        const uint32_t slot_idx = static_cast<uint32_t>(frame_cursor);
+        auto& slot = slots[slot_idx];
         if (slot.submit_failed_after_reset) {
             lifecycle.invalidateGeneration(true);
             fallback_reason = "submit_failed_after_reset_fail_closed";
@@ -1388,12 +1539,39 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         }
 
         if (slot.submit_in_flight) {
+            const auto t_fw0 = std::chrono::steady_clock::now();
             VkResult wait_res = vkWaitForFences(device, 1, &slot.in_flight, VK_TRUE, kFrameWaitTimeoutNs);
+            last_fence_wait_us = static_cast<uint64_t>(
+                std::chrono::duration_cast<std::chrono::microseconds>(
+                    std::chrono::steady_clock::now() - t_fw0).count());
             if (wait_res == VK_TIMEOUT) return;
             if (wait_res != VK_SUCCESS) {
                 lifecycle.onAcquireOrSubmitFailed();
                 fallback_reason = "vkWaitForFences_failed";
                 return;
+            }
+            // Read back completed GPU timestamp queries asynchronously AFTER fence signaled.
+            if (gpu_ts_supported && gpu_ts_pool != VK_NULL_HANDLE && slot.gpu_ts_written) {
+                uint64_t ts[2]{0, 0};
+                if (vkGetQueryPoolResults(
+                        device, gpu_ts_pool, slot_idx * 2u, 2u,
+                        sizeof(ts), ts, sizeof(uint64_t),
+                        VK_QUERY_RESULT_64_BIT) == VK_SUCCESS) {
+                    const uint64_t mask = (timestamp_valid_bits >= 64)
+                        ? ~0ULL : ((1ULL << timestamp_valid_bits) - 1ULL);
+                    const uint64_t t0 = ts[0] & mask;
+                    const uint64_t t1 = ts[1] & mask;
+                    if (t1 >= t0) {
+                        const double gpu_ns = static_cast<double>(t1 - t0) * static_cast<double>(timestamp_period_ns);
+                        const int64_t gpu_us = static_cast<int64_t>(gpu_ns / 1000.0);
+                        last_gpu_pass_us.store(gpu_us, std::memory_order_relaxed);
+                        ++gpu_ts_sample_count;
+                        const double alpha = (gpu_ts_sample_count < 32)
+                            ? (1.0 / static_cast<double>(gpu_ts_sample_count)) : 0.05;
+                        gpu_ts_mean_us = gpu_ts_mean_us * (1.0 - alpha) + static_cast<double>(gpu_us) * alpha;
+                    }
+                }
+                slot.gpu_ts_written = false;
             }
             slot.submit_in_flight = false;
             if (slot.acquire_sem_index >= 0 &&
@@ -1421,11 +1599,19 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
             return;
         }
 
+        const auto t_bq0 = std::chrono::steady_clock::now();
         const uint32_t quad_count = buildQuadInstances(static_cast<QuadInstance*>(slot.instance_mapped), frame);
+        last_build_quads_us = static_cast<uint64_t>(
+            std::chrono::duration_cast<std::chrono::microseconds>(
+                std::chrono::steady_clock::now() - t_bq0).count());
         last_quad_count = quad_count;
 
         uint32_t img_idx = 0;
+        const auto t_acq0 = std::chrono::steady_clock::now();
         VkResult acq = vkAcquireNextImageKHR(device, swapchain, kFrameWaitTimeoutNs, acq_sem, VK_NULL_HANDLE, &img_idx);
+        last_acquire_us = static_cast<uint64_t>(
+            std::chrono::duration_cast<std::chrono::microseconds>(
+                std::chrono::steady_clock::now() - t_acq0).count());
         if (acq == VK_TIMEOUT || acq == VK_NOT_READY) {
             staging_ring.markGpuFenceSignaled(lease);
             staging_ring.markPresentationReleased(lease);
@@ -1518,6 +1704,7 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         }
         img.lifecycle.onFenceReset();
 
+        const auto t_rec0 = std::chrono::steady_clock::now();
         VkCommandBufferBeginInfo bi{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO, nullptr, VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT, nullptr};
         if (vkBeginCommandBuffer(slot.cmd, &bi) != VK_SUCCESS) {
             if (img.lifecycle.onAbortedBeforeSubmit()) {
@@ -1529,6 +1716,11 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
             lifecycle.onAcquireOrSubmitFailed();
             fallback_reason = "vkBeginCommandBuffer_failed";
             return;
+        }
+
+        if (gpu_ts_supported && gpu_ts_pool != VK_NULL_HANDLE) {
+            vkCmdResetQueryPool(slot.cmd, gpu_ts_pool, slot_idx * 2u, 2u);
+            vkCmdWriteTimestamp(slot.cmd, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, gpu_ts_pool, slot_idx * 2u);
         }
 
         VkClearValue clear_val{};
@@ -1562,6 +1754,10 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
 
         vkCmdEndRenderPass(slot.cmd);
 
+        if (gpu_ts_supported && gpu_ts_pool != VK_NULL_HANDLE) {
+            vkCmdWriteTimestamp(slot.cmd, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, gpu_ts_pool, slot_idx * 2u + 1u);
+        }
+
         if (vkEndCommandBuffer(slot.cmd) != VK_SUCCESS) {
             if (img.lifecycle.onAbortedBeforeSubmit()) {
                 acquire_semaphores[acq_idx].quarantined = true;
@@ -1573,6 +1769,9 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
             fallback_reason = "vkEndCommandBuffer_failed";
             return;
         }
+        last_record_us = static_cast<uint64_t>(
+            std::chrono::duration_cast<std::chrono::microseconds>(
+                std::chrono::steady_clock::now() - t_rec0).count());
 
         const VkPipelineStageFlags wait_stage = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
         VkSubmitInfo si{VK_STRUCTURE_TYPE_SUBMIT_INFO};
@@ -1584,6 +1783,7 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         si.signalSemaphoreCount = 1;
         si.pSignalSemaphores = &img.render_finished;
 
+        const auto t_sub0 = std::chrono::steady_clock::now();
         if (vkQueueSubmit(queue, 1, &si, slot.in_flight) != VK_SUCCESS) {
             slot.submit_in_flight = false;
             slot.submit_failed_after_reset = true;
@@ -1596,6 +1796,10 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
             fallback_reason = "vkQueueSubmit_failed_fail_closed";
             return;
         }
+        last_submit_us = static_cast<uint64_t>(
+            std::chrono::duration_cast<std::chrono::microseconds>(
+                std::chrono::steady_clock::now() - t_sub0).count());
+        slot.gpu_ts_written = (gpu_ts_supported && gpu_ts_pool != VK_NULL_HANDLE);
 
         img.lifecycle.onSubmitSucceeded();
         img.last_submit_fence = slot.in_flight;
@@ -1627,7 +1831,11 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         pi.pSwapchains = &swapchain;
         pi.pImageIndices = &img_idx;
 
+        const auto t_pres0 = std::chrono::steady_clock::now();
         VkResult pres = vkQueuePresentKHR(queue, &pi);
+        last_present_us = static_cast<uint64_t>(
+            std::chrono::duration_cast<std::chrono::microseconds>(
+                std::chrono::steady_clock::now() - t_pres0).count());
         img.lifecycle.onPresentSubmitted();
         if (pres == VK_SUCCESS) {
             lifecycle.onPresentResult(PresentOutcome::Success, frame.epoch);
@@ -1675,6 +1883,8 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
                 cv.wait(lock, [this]() {
                     return shutdown_requested ||
                            has_pending_atlas ||
+                           has_pending_surveyor_atlas ||
+                           has_pending_ui_atlas ||
                            detach_requested_seq > detach_completed_seq ||
                            has_pending_attach ||
                            has_pending_resize ||
@@ -1688,6 +1898,16 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
                     atlas_cpu = std::move(pending_atlas);
                     atlas_dirty = true;
                     has_pending_atlas = false;
+                }
+                if (has_pending_surveyor_atlas) {
+                    surveyor_cpu = std::move(pending_surveyor_atlas);
+                    surveyor_dirty = true;
+                    has_pending_surveyor_atlas = false;
+                }
+                if (has_pending_ui_atlas) {
+                    ui_cpu = std::move(pending_ui_atlas);
+                    ui_dirty = true;
+                    has_pending_ui_atlas = false;
                 }
                 do_shutdown = shutdown_requested;
                 if (detach_requested_seq > detach_completed_seq) {
@@ -1873,6 +2093,42 @@ bool DirectVulkanRenderer::uploadTerrainAtlas(
     return true;
 }
 
+bool DirectVulkanRenderer::uploadSurveyorAtlas(
+    int32_t width,
+    int32_t height,
+    const uint8_t* rgba,
+    int32_t byte_len) noexcept {
+    if (!state_ || width <= 0 || height <= 0 || !rgba || byte_len <= 0) return false;
+    const size_t expected = static_cast<size_t>(width) * static_cast<size_t>(height) * 4u;
+    if (static_cast<size_t>(byte_len) != expected) return false;
+    std::lock_guard<std::mutex> lock(state_->mu);
+    if (state_->shutdown_requested) return false;
+    state_->pending_surveyor_atlas.width = width;
+    state_->pending_surveyor_atlas.height = height;
+    state_->pending_surveyor_atlas.rgba.assign(rgba, rgba + expected);
+    state_->has_pending_surveyor_atlas = true;
+    state_->cv.notify_one();
+    return true;
+}
+
+bool DirectVulkanRenderer::uploadUiAtlas(
+    int32_t width,
+    int32_t height,
+    const uint8_t* rgba,
+    int32_t byte_len) noexcept {
+    if (!state_ || width <= 0 || height <= 0 || !rgba || byte_len <= 0) return false;
+    const size_t expected = static_cast<size_t>(width) * static_cast<size_t>(height) * 4u;
+    if (static_cast<size_t>(byte_len) != expected) return false;
+    std::lock_guard<std::mutex> lock(state_->mu);
+    if (state_->shutdown_requested) return false;
+    state_->pending_ui_atlas.width = width;
+    state_->pending_ui_atlas.height = height;
+    state_->pending_ui_atlas.rgba.assign(rgba, rgba + expected);
+    state_->has_pending_ui_atlas = true;
+    state_->cv.notify_one();
+    return true;
+}
+
 bool DirectVulkanRenderer::attachSurface(ANativeWindow* window, int32_t width, int32_t height) noexcept {
     if (!state_ || !window || width <= 0 || height <= 0) return false;
     ANativeWindow_acquire(window);
@@ -1960,7 +2216,13 @@ bool DirectVulkanRenderer::renderFrame(
     int32_t view_h,
     int32_t sky_top_argb,
     int32_t sky_horizon_argb,
-    float daylight) noexcept {
+    float daylight,
+    const float* bg_quad_floats,
+    const int32_t* bg_quad_flags,
+    int32_t bg_quad_count,
+    const float* fg_quad_floats,
+    const int32_t* fg_quad_flags,
+    int32_t fg_quad_count) noexcept {
     if (!state_ || cols <= 0 || rows <= 0 || cols > kMaxColsRows || rows > kMaxColsRows ||
         !terrain_ids || !light_levels || view_w <= 0 || view_h <= 0 || tile_pitch_px <= 0.0f) {
         return false;
@@ -1971,10 +2233,37 @@ bool DirectVulkanRenderer::renderFrame(
         std::lock_guard<std::mutex> lock(state_->mu);
         if (state_->shutdown_requested || state_->paused) return false;
         auto& pf = state_->pending_frame;
+        if (pf.valid) {
+            state_->worker_coalesces.fetch_add(1, std::memory_order_relaxed);
+        }
         if (pf.terrain_ids.size() != static_cast<size_t>(needed)) pf.terrain_ids.resize(static_cast<size_t>(needed));
         if (pf.light_levels.size() != static_cast<size_t>(needed)) pf.light_levels.resize(static_cast<size_t>(needed));
         std::memcpy(pf.terrain_ids.data(), terrain_ids, static_cast<size_t>(needed) * sizeof(int16_t));
         std::memcpy(pf.light_levels.data(), light_levels, static_cast<size_t>(needed));
+        pf.bg_quads.clear();
+        if (bg_quad_floats && bg_quad_flags && bg_quad_count > 0) {
+            const int32_t clamped = std::min<int32_t>(bg_quad_count, static_cast<int32_t>(kMaxOverlayQuads));
+            pf.bg_quads.resize(static_cast<size_t>(clamped));
+            for (int32_t i = 0; i < clamped; ++i) {
+                const float* f = bg_quad_floats + static_cast<size_t>(i) * 16u;
+                pf.bg_quads[static_cast<size_t>(i)] = QuadInstance{
+                    f[0], f[1], f[2], f[3], f[4], f[5], f[6], f[7],
+                    f[8], f[9], f[10], f[11], f[12], f[13], f[14], f[15],
+                    static_cast<uint32_t>(bg_quad_flags[i])};
+            }
+        }
+        pf.fg_quads.clear();
+        if (fg_quad_floats && fg_quad_flags && fg_quad_count > 0) {
+            const int32_t clamped = std::min<int32_t>(fg_quad_count, static_cast<int32_t>(kMaxOverlayQuads));
+            pf.fg_quads.resize(static_cast<size_t>(clamped));
+            for (int32_t i = 0; i < clamped; ++i) {
+                const float* f = fg_quad_floats + static_cast<size_t>(i) * 16u;
+                pf.fg_quads[static_cast<size_t>(i)] = QuadInstance{
+                    f[0], f[1], f[2], f[3], f[4], f[5], f[6], f[7],
+                    f[8], f[9], f[10], f[11], f[12], f[13], f[14], f[15],
+                    static_cast<uint32_t>(fg_quad_flags[i])};
+            }
+        }
         pf.cols = cols;
         pf.rows = rows;
         pf.origin_x = origin_x;
@@ -1985,6 +2274,9 @@ bool DirectVulkanRenderer::renderFrame(
         pf.sky_top_argb = sky_top_argb;
         pf.sky_horizon_argb = sky_horizon_argb;
         pf.daylight = daylight;
+        pf.enqueue_ns = static_cast<uint64_t>(
+            std::chrono::duration_cast<std::chrono::nanoseconds>(
+                std::chrono::steady_clock::now().time_since_epoch()).count());
         pf.epoch = state_->latest_epoch;
         pf.valid = true;
         state_->cv.notify_one();
@@ -2006,6 +2298,10 @@ uint64_t DirectVulkanRenderer::framesPresented() const noexcept {
 
 uint64_t DirectVulkanRenderer::swapchainRecreations() const noexcept {
     return state_ ? state_->swapchain_recreations.load(std::memory_order_relaxed) : 0;
+}
+
+int64_t DirectVulkanRenderer::lastGpuPassUs() const noexcept {
+    return state_ ? state_->last_gpu_pass_us.load(std::memory_order_relaxed) : -1;
 }
 
 std::string DirectVulkanRenderer::backendInfoJson() const {

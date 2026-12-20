@@ -1,4 +1,4 @@
-use eidolith::sentinel::{FrameSample, SentinelTelemetry, WorkloadKind};
+use eidolith::sentinel::{FrameSample, LifecycleState, SentinelTelemetry, WorkloadKind};
 use eidolith::velocity::{
     FrameArena, HardwareProfile, MemoryError, ObjectPool, RefreshGovernor, ThermalState,
     MAX_SUBSTEPS_PER_FRAME,
@@ -112,6 +112,7 @@ fn sentinel_percentiles_deadlines_and_unmeasured_json() {
             aegis_ns: Some(250),
             arena_high_water_bytes: (i as usize) * 64,
             resident_chunks: 16,
+            lifecycle_state: LifecycleState::ActivePlay,
         });
     }
     telemetry.record_thermal(ThermalState::Moderate);
@@ -139,7 +140,7 @@ fn sentinel_percentiles_deadlines_and_unmeasured_json() {
     assert_eq!(s.fold_transitions, 1);
 
     let json = telemetry.export_json();
-    assert!(json.contains("\"schema\":\"eidolith.sentinel.v3\""));
+    assert!(json.contains("\"schema\":\"eidolith.sentinel.v4\""));
     assert!(json.contains("\"workload\":\"host_cpu_benchmark\""));
     assert!(json.contains("\"sustained_fps\":\"unmeasured\""));
     assert!(json.contains("\"callback_interval_fps\":\"unmeasured\""));
@@ -155,18 +156,18 @@ fn sentinel_percentiles_deadlines_and_unmeasured_json() {
 #[test]
 fn sentinel_interval_deadlines_stalls_pause_gaps_and_ring_wrap() {
     let mut telemetry = SentinelTelemetry::new(WorkloadKind::PlayableEngineValidation, 8);
-    // Exact 120 Hz (8333), exact 60 Hz (16667), 50 ms stall (50000), pause gap (250000), missing (None).
+    // Exact 120 Hz (8333), exact 60 Hz (16667), 50 ms stall (50000), pause gap (250000), active freeze (220000), missing (None).
     let samples = [
-        Some(8_333),   // 120 Hz ok
-        Some(8_333),   // 120 Hz ok
-        Some(11_111),  // 90 Hz -> > 120 Hz deadline
-        Some(16_667),  // 60 Hz -> > 120 Hz deadline, <= 60 Hz target
-        Some(50_000),  // 50 ms stall -> > 120 Hz & > 60 Hz
-        Some(250_000), // pause/picker gap -> excluded into long_recovery_gaps
-        None,          // missing timestamp
-        Some(8_333),   // 120 Hz ok
+        (Some(8_333), LifecycleState::ActivePlay),
+        (Some(8_333), LifecycleState::ActivePlay),
+        (Some(11_111), LifecycleState::ActivePlay),
+        (Some(16_667), LifecycleState::ActivePlay),
+        (Some(50_000), LifecycleState::ActivePlay),
+        (Some(250_000), LifecycleState::DocumentPicker), // picker gap -> long_recovery_gaps
+        (Some(220_000), LifecycleState::ActivePlay),     // active-play freeze -> MUST be preserved!
+        (None, LifecycleState::ActivePlay),
     ];
-    for iv in samples {
+    for (iv, state) in samples {
         telemetry.record(FrameSample {
             total_us: 2, // tiny CPU step MUST NOT hide interval misses!
             cpu_us: 2,
@@ -175,19 +176,25 @@ fn sentinel_interval_deadlines_stalls_pause_gaps_and_ring_wrap() {
             aegis_ns: None,
             arena_high_water_bytes: 0,
             resident_chunks: 4,
+            lifecycle_state: state,
         });
     }
     let s = telemetry.summarize();
     assert_eq!(s.window_frames, 8);
     assert_eq!(s.interval_sample_count, 6);
-    assert_eq!(s.missed_120hz_deadlines, 3);
-    assert_eq!(s.intervals_over_60hz_target, 1);
+    assert_eq!(s.missed_120hz_deadlines, 4);
+    assert_eq!(s.intervals_over_60hz_target, 2);
     assert_eq!(s.long_recovery_gaps, 1);
+    assert_eq!(s.active_play_freezes, 1);
+    assert_eq!(s.window_missed_120hz, 4);
+    assert_eq!(s.window_over_60hz, 2);
+    assert_eq!(s.worst_active_stall_us, 220_000);
+    assert_eq!(s.worst_active_stall_frame_id, 7);
     assert_eq!(s.missed_budget_5_5ms, 0);
-    assert_eq!(s.frame_interval_max_us, Some(50_000));
+    assert_eq!(s.frame_interval_max_us, Some(220_000));
     assert!(s.sustained_fps.is_some());
 
-    // Push 4 more samples to test ring-buffer wrap without panic or drift.
+    // Push 4 more samples to test ring-buffer wrap without conflating window vs lifetime counts.
     for _ in 0..4 {
         telemetry.record(FrameSample {
             total_us: 1,
@@ -197,9 +204,12 @@ fn sentinel_interval_deadlines_stalls_pause_gaps_and_ring_wrap() {
             aegis_ns: None,
             arena_high_water_bytes: 0,
             resident_chunks: 4,
+            lifecycle_state: LifecycleState::ActivePlay,
         });
     }
     let s2 = telemetry.summarize();
     assert_eq!(s2.total_frames, 12);
     assert_eq!(s2.window_frames, 8);
+    assert_eq!(s2.missed_120hz_deadlines, 4); // lifetime stays 4
+    assert_eq!(s2.window_missed_120hz, 2);    // rolled out the 11_111 and 16_667 samples
 }
