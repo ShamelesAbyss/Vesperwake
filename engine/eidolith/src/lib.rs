@@ -20,6 +20,7 @@ pub mod water_road;
 pub mod water_sites;
 pub mod trails;
 pub mod wild;
+mod hunt;
 pub mod visibility;
 pub mod world_geometry;
 pub mod worldforge;

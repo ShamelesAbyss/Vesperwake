@@ -548,7 +548,7 @@ impl VesperWorld {
         self.jump_held = jump;
         // Transient wind assistance uses the ordinary four swept collision steps.
         // The installed vane and opened shaft survive a restart, a gust does not.
-        if self.lift_ticks>0 {
+        if self.sky_duel() { self.vy=0.; } else if self.lift_ticks>0 {
             self.lift_ticks-=1;
             self.vy = -0.30;
             if self.blocked(self.x,self.y-0.31){ self.lift_ticks=0; }
@@ -570,6 +570,7 @@ impl VesperWorld {
         self.clock_ticks = self.clock_ticks.saturating_add(1);
         self.road_tick();
         self.wildlife_tick();
+        self.battle_tick();
         if self.clock_ticks % HZ == 0 {
             self.regrow_moss_in_rain();
         }

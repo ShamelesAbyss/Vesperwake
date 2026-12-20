@@ -12,7 +12,7 @@ internal fun LumenQuadBatch.fen(art:FenArt, frame:Int, x:Float, y:Float, w:Float
     val r=l+art.w/512f
     val top=art.y/512f
     textured(x,y,x+w,y+h,if(flip) r else l,top,if(flip) l else r,top+art.h/512f,tint,LumenQuadBatch.TEX_SCENE or
-        (if(art==FenArt.REGENT || art==FenArt.HERON || art==FenArt.GLASS) LumenQuadBatch.FLAG_CRITICAL else 0))
+        (if(art==FenArt.CARILLON || art==FenArt.WIDOW || art==FenArt.SCRIBE || art==FenArt.MASK || art==FenArt.REGENT || art==FenArt.HERON || art==FenArt.GLASS) LumenQuadBatch.FLAG_CRITICAL else 0))
 }
 
 internal object Lanternfen {

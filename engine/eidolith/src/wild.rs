@@ -6,6 +6,9 @@ use crate::{
 };
 #[derive(Clone, Debug, Default)]
 pub struct Wild {
+    pub(crate) hunt: Option<crate::hunt::Hunt>,
+    pub(crate) serial: i32,
+    pub(crate) pulse: u8,
     pub animals: [Animal; 3],
     pub history: Option<History>,
     pub tools: u32,
@@ -51,6 +54,7 @@ impl VesperWorld {
         let mut p = [0; 28];
         if let Some(k) = self.continental_key() {
             p[0] = 0x574c4431;
+            self.publish_hunt(&mut p);
             p[27] = k.size as i32;
             let here = self.x.floor() as i32;
             if let Some(s) = self

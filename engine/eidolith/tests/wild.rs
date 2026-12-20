@@ -68,3 +68,89 @@ fn shoal_respects_water() {
         );
     }
 }
+fn play(w: &mut VesperWorld, v: i32) {
+    let p = w.wild_frame();
+    assert!(!w.wild_use(999, p[10] as u32, v));
+    assert!(
+        w.wild_use(91, p[10] as u32, v),
+        "{v} {p:?} at {} {}",
+        w.x,
+        w.y
+    );
+    assert!(!w.wild_use(91, p[10] as u32, v));
+}
+fn wait_land(w: &mut VesperWorld) {
+    for _ in 0..500 {
+        w.step_tick(0., false);
+        if w.is_grounded() {
+            return;
+        }
+    }
+    panic!("land");
+}
+fn defeat(w: &mut VesperWorld, lose: bool) {
+    play(w, 85);
+    for _ in 0..5000 {
+        w.step_tick(0., false);
+        let p = w.wild_frame();
+        match p[14] {
+            1 if !lose => play(w, if p[19] % 2 == 1 { 86 } else { 87 }),
+            3 if p[8] == 88 => play(w, 88),
+            4 => {
+                assert!(!lose);
+                play(w, 89);
+                return;
+            }
+            5 => {
+                assert!(lose);
+                play(w, 91);
+                return;
+            }
+            _ => (),
+        }
+    }
+    panic!("no end");
+}
+#[test]
+fn bell_from_empty_pack() {
+    for seed in [0, 5951179, 8, -197, 33807] {
+        let mut w = world(seed);
+        let col = w.ruins().unwrap().0[1].map_or(1, |s| s.x);
+        walk(&mut w, col);
+        for i in 0..100 {
+            let p = w.wild_frame();
+            if p[11] == 2 {
+                break;
+            }
+            let v = if p[9] == 81 {
+                81
+            } else if p[26] == 84 {
+                84
+            } else {
+                80
+            };
+            println!(
+                "seed {seed} {i} {v} {} depth {} stock {:?}",
+                w.y, p[21], w.inventory
+            );
+            play(&mut w, v);
+            wait_land(&mut w);
+        }
+        assert_eq!(w.wild_frame()[11], 2);
+        defeat(&mut w, true);
+        defeat(&mut w, false);
+        let bytes = w.encode_save();
+        let mut w = VesperWorld::decode_save(&bytes, 91).unwrap();
+        assert_eq!(bytes, w.encode_save());
+        let old = w.y;
+        play(&mut w, 92);
+        for _ in 0..100 {
+            w.step_tick(0., false)
+        }
+        assert!(old - w.y > 25.);
+        println!(
+            "BELL {seed} column {col} old {old} after {} stock {:?}",
+            w.y, w.inventory
+        );
+    }
+}

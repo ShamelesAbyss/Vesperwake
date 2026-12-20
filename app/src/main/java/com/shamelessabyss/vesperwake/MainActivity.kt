@@ -25,7 +25,7 @@ import kotlin.math.*
 data class DrawnBell(val tick:Long,val trial:BellView,val x:Float,val y:Float)
 data class DrawnPrisma(val tick:Long,val x:Double,val y:Double,val moss:Int,val earth:Int,val stone:Int,val lumen:Int,
     val grounded:Boolean,val terrainSlots:Int,val terrainAndLightBytes:Long,val terrainEpoch:Long,val miningProgress:Float,
-    val mineMode:Boolean,val contextual:Boolean)
+    val mineMode:Boolean,val contextual:Boolean,val profile:Int=-1,val nativeSeed:Long=0)
 
 private data class TrailSurveyView(
     val pins:List<Trailmark>,val focused:Int?,val route:TrailRoute?,val bearing:TrailmarkBearing?=null, val arrival:Trailmark?=null,
@@ -2358,7 +2358,12 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val tileKinds = Tile.entries
     @Volatile private var area = Area(10, 10, 24f)
     private data class RoadTarget(val state:WaterRoad,val generation:Long,val left:Float,val top:Float,val w:Float,val h:Float) {
-        fun contains(x:Float,y:Float)=x in left..left+w && y in top..top+h
+        fun contains(x:Float,y:Float)=x in left..left+w && y in top..top+h*(if(state.extra)2 else 1)
+        fun button(x:Float,y:Float):Int{
+            val f=(x-left)/w
+            val side=state.side(f,y>=top+h)
+            return if(if(side>=3)state.permits(side) else state.accepts(f))side else 0
+        }
     }
     private data class RoadTap(val target:RoadTarget,val rune:Int)
     private val roadTap=java.util.concurrent.atomic.AtomicReference<RoadTap?>()
@@ -2367,6 +2372,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private var roadTarget:RoadTarget?=null
     private var roadDown:RoadTarget?=null
     private var roadPointer=-1
+    private var roadButton=0
     private fun currentRoad():RoadTarget? = roadTarget?.takeIf {
         gameplayAllowed && isShown && hasWindowFocus() && !lumenOverlay.isOpen && atPlayerCamera() &&
             it.generation==controlsGeneration && it.state.session==nativeWorldSessionId
@@ -2388,6 +2394,12 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val wild=if(roadBuffer[27]==0x54524c31 && rt.waterRoad(sid,0,0,0x574c4431,wildBuffer)==0 && wildBuffer[0]==0x574c4431) wildBuffer else null
         if(previous!=null && previous.matches(sid,roadBuffer) && previous.wild.contentEquals(wild)) return previous
         val next=WaterRoad(roadBuffer.copyOf(),sid,wild?.copyOf())
+        if(next.duel && next.wild?.get(14)==1 && previous?.wild?.get(14)!=1) {
+            post { if(active && !menuGate.open && nativeWorldSessionId==sid) {
+                if(next.wild[19]!=4) echoTone(if(next.wild[19]%2==1)2 else 0)
+                announceForAccessibility(next.prompt())
+            } }
+        }
         if(next.fighting && next.verb!=previous?.verb && (next.verb in 11..12 || next.verb in 43..44)) {
             post { if(active && !menuGate.open && nativeWorldSessionId==sid) {
                 when(next.verb) {
@@ -2864,13 +2876,20 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             if(!active || viewportGate!==viewport || menuGate!==gate || gate.open || !vulkanSurfaceAttached || !vulkanProvenCurrentEpoch) { time=0L; break }
             roadTap.getAndSet(null)?.let { tap ->
                 val action=tap.target.state
+                val verb=if(tap.rune>=3) action.slot(tap.rune) else action.verb
+                val rev=if(tap.rune>=3) action.wild!![10] else action.revision
                 if(tap.target.generation==controlsGeneration && action.session==nativeWorldSessionId &&
                     !encounter.isExhausted && atPlayerCamera() && rustBellSite==null && allowSave &&
-                    nativeWorldRuntime?.waterRoad(action.session,action.revision,action.verb,tap.rune,roadBuffer)==1) {
+                    nativeWorldRuntime?.waterRoad(action.session,rev,verb,tap.rune,roadBuffer)==1) {
                     changed=true
                     if(action.verb==33 || action.verb==46 || action.verb==48 || action.expedition) g.syncFromNativeSnapshot()
-                    if(action.verb !in 10..12 && action.verb!=43) save()
-                    post { chime(when(action.verb) {
+                    if(verb !in 10..12 && verb!=43 && verb !in 85..88) save()
+                    post { if(verb==80) echoTone(if(action.wild!![20]>0)2 else 0)
+                    else chime(when(verb) {
+                        83,92 -> GlassCue.STEP
+                        86,87 -> GlassCue.GUARD
+                        88 -> GlassCue.HIT
+                        89,81,82 -> GlassCue.LUMEN
                         11 -> GlassCue.GUARD
                         12 -> GlassCue.HIT
                         43 -> GlassCue.STEP
@@ -3900,6 +3919,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     vkBgBatch.skyline(width,height,cx,daylight.toFloat())
                 }
                 p.road?.horizon(vkBgBatch,mx,my,cx,cy,u,p.clockTicks)
+                p.road?.verge(vkBgBatch,mx,my,cx,cy,u,p.left,p.top,cols,rows,terrainCells,p.seed,if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L)
                 p.road?.animal(vkBgBatch,mx,my,cx,cy,u,canAnimateField && !weatherMotionReduced)
                 if(strataRef!=null && p.road?.expedition!=true) {
                     for(sc in 0 until cols) {
@@ -3982,7 +4002,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     }
                 }
                 // Wildlife (Mosskippers & Glassbacks)
-                for(animal in p.animals) {
+                if(p.road?.expedition!=true) for(animal in p.animals) {
                     val animOk=canAnimateField && (animal.species==Species.MOSSKIPPER || animal.species==Species.GLASSBACK)
                     val pos=if(animOk) p.animalMotion.visualX(animal,p.clockTicks,t) else animal.x.toDouble()
                     val x=mx+(pos+.5-cx).toFloat()*u
@@ -3991,6 +4011,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     Lanternfen.animal(vkFgBatch,animal,p.animalMotion,if(motionContextCurrent) p.warning else null,
                         playerX,x,y,u,p.clockTicks,t,animOk)
                 }
+                p.road?.manifestation(vkFgBatch,mx,my,cx,cy,u,p.x,p.y,if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L)
                 p.road?.encode(vkFgBatch,mx,my,cx,cy,u,p.flumeDatum,if(canAnimateField) p.clockTicks else 0L)
                 // Bell Below
                 p.bell?.let { trial ->
@@ -4153,6 +4174,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         val rt=pad+bannerH+3*scale
                         val rh=48f*scale
                         road.hud(vkFgBatch,gAtlas,pad,rt,rwid,rh)
+                        road.wildBar(vkFgBatch,gAtlas,pad,rt+rh,rwid,rh)
                         roadTarget=RoadTarget(road,controlsGeneration,pad,rt,rwid,rh)
                     }
                 }
@@ -4189,7 +4211,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 val proof=getTag(R.id.vesper_prisma_proof) as? AtomicReference<DrawnPrisma>
                 proof?.set(DrawnPrisma(p.clockTicks,p.x,p.y,p.moss,p.earth,p.stone,p.lumen,p.grounded,
                     vkTerrainIds.size,2L*vkTerrainIds.size+vkLightLevels.size,
-                    p.rasterEpoch,p.progress,p.guideMode==Tile.AIR,armedCamp!=null || stepLease.isEngaged()))
+                    p.rasterEpoch,p.progress,p.guideMode==Tile.AIR,armedCamp!=null || stepLease.isEngaged(),p.road?.wild?.get(27) ?: -1,p.seed))
                 p.bell?.let { trial ->
                     trial.site?.takeIf { trial.state in BELL_VISIBLE }?.let { site ->
                         val bx=mx+(site.x+.5-cx).toFloat()*u
@@ -4316,9 +4338,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         when(event.actionMasked) {
             MotionEvent.ACTION_DOWN,MotionEvent.ACTION_POINTER_DOWN -> {
                 if(event.actionMasked==MotionEvent.ACTION_DOWN) { roadDown=null; roadPointer=-1 }
-                val target=currentRoad()?.takeIf { it.state.actionable || it.state.fighting }
+                val target=currentRoad()?.takeIf { it.state.actionable || it.state.fighting || it.state.extra }
                 if(roadPointer<0 && target!=null && target.contains(px,py)) {
-                    roadDown=target.takeIf { it.state.accepts((px-it.left)/it.w) }
+                    roadButton=target.button(px,py)
+                    roadDown=target.takeIf { roadButton!=0 }
                     roadPointer=id
                     return true
                 }
@@ -4327,8 +4350,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 val target=roadDown
                 roadDown=null; roadPointer=-1
                 if(target!=null && target.contains(px,py) && target.generation==controlsGeneration &&
-                    target.state.accepts((px-target.left)/target.w)) {
-                    roadTap.compareAndSet(null,RoadTap(target,if(px<target.left+target.w*.5f) 1 else 2))
+                    target.button(px,py)==roadButton) {
+                    roadTap.compareAndSet(null,RoadTap(target,roadButton))
                 }
                 return true
             }

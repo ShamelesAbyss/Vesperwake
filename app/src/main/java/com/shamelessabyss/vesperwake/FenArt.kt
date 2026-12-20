@@ -25,5 +25,11 @@ internal enum class FenArt(val x:Int,val y:Int,val w:Int,val h:Int,val frames:In
     SPIRE(245,300,34,68,1,0),
     GRIT(283,300,16,16,1,0),
     WHEEL(304,300,28,28,6,5),
-    INTAKE(304,332,63,40,3,0)
+    INTAKE(304,332,63,40,3,0),
+    CARILLON(462,170,46,42,1,0),
+    WIDOW(462,216,46,36,1,0),
+    SCRIBE(462,256,46,40,1,0),
+    FRACTURE(171,340,32,32,2,12),
+    WILLOW(290,484,30,25,2,18),
+    MASK(356,376,21,18,6,8)
 }
