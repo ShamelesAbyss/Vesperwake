@@ -16,9 +16,9 @@ internal class FieldStatusPainter {
         "Lanternfen" to arrayOf("LANTERNFEN  ·  CLEAR","LANTERNFEN  ·  RAIN"),
         "Vitrial Steppe" to arrayOf("VITRIAL STEPPE  ·  CLEAR","VITRIAL STEPPE  ·  RAIN")
     )
-    fun draw(c:Canvas,width:Int,dp:Float,biome:String,rain:Boolean,resolve:Int,action:String,detail:String?,urgent:Boolean) {
+    fun draw(c:Canvas,width:Int,dp:Float,biome:String,rain:Boolean,resolve:Int,action:String,detail:String?,urgent:Boolean,reservedRightPx:Float=0f) {
         if(width<96 || !dp.isFinite() || dp<=0f) return
-        val x=10f*dp; val outer=width-x
+        val x=10f*dp; val outer=(width-reservedRightPx.coerceAtLeast(0f)-x).coerceAtLeast(x+96f*dp)
         val inside=x+11f*dp; val right=outer-11f*dp
         if(right<=inside) return
         val room=right-inside

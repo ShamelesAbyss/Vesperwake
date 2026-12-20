@@ -12,7 +12,7 @@ internal class HeldBuildWorker(private val world:Sandbox,private val lease:HoldB
     enum class Submission { ORDINARY_USE, QUEUED, NOT_READY, QUEUE_FULL }
     sealed interface Commit {
         data object StaleOrMoved:Commit
-        data class Checked(val receipt:PlacementResult):Commit
+        data class Checked(val receipt:PlacementResult,val target:HoldBuildAim.Target?=null):Commit
     }
 
     /** UI receives active tick from immutable worker frame, not world directly. */
@@ -51,6 +51,7 @@ internal class HeldBuildWorker(private val world:Sandbox,private val lease:HoldB
     /** Same world lane, exact stamped cell or no placement, even if another cell is ready. */
     fun commit(scope:HoldBuildAim.Scope,request:HoldBuildAim.Request,stillOwned:()->Boolean):Commit {
         var result:PlacementResult?=null
+        var placedTarget:HoldBuildAim.Target?=null
         lease.commit(request,scope,world.clockTicks,{ aim ->
             if(!stillOwned()) null else ray(aim)
         },{ target ->
@@ -58,9 +59,10 @@ internal class HeldBuildWorker(private val world:Sandbox,private val lease:HoldB
                 // Rechecks actual rules (stock, reach, body, terrain and journal); cannot redirect.
                 val receipt=world.placeWithResult(target.x,target.y,scope.material)
                 result=receipt
+                if(receipt===PlacementResult.Placed) placedTarget=target
                 receipt===PlacementResult.Placed
             }
         })
-        return result?.let { Commit.Checked(it) } ?: Commit.StaleOrMoved
+        return result?.let { Commit.Checked(it,placedTarget) } ?: Commit.StaleOrMoved
     }
 }

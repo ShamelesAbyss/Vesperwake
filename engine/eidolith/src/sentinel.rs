@@ -3,11 +3,18 @@
 //! Every report carries an explicit [`WorkloadKind`] label so host CPU measurements are
 //! never conflated with standalone interop or physical Pixel 10 Pro Fold gameplay runs.
 
-use crate::velocity::{ThermalState, TARGET_BUDGET_120HZ_US, TARGET_PERIOD_120HZ_US};
+use crate::velocity::{ThermalState, TARGET_BUDGET_120HZ_US};
 use std::fmt::Write as _;
 
 /// Default ring-buffer depth (~17 seconds at 120 FPS, fixed memory).
 pub const DEFAULT_RING_CAPACITY: usize = 2048;
+/// Intervals above this threshold (150 ms) are classified as pause/picker/recovery gaps,
+/// not active steady-state cadence samples.
+pub const LONG_RECOVERY_GAP_US: u64 = 150_000;
+/// 120 Hz interval threshold with modest jitter headroom (8.33 ms + 0.17 ms).
+pub const INTERVAL_120HZ_DEADLINE_US: u64 = 8_500;
+/// 60 Hz interval threshold with modest jitter headroom (16.67 ms + 0.33 ms).
+pub const INTERVAL_60HZ_DEADLINE_US: u64 = 17_000;
 
 /// Explicit workload provenance required on every SENTINEL report.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -62,9 +69,16 @@ pub struct SentinelSummary {
     pub p99_9_us: u64,
     /// Mean wall-clock interval between consecutive frames (`None` when unmeasured).
     pub frame_interval_mean_us: Option<f64>,
+    pub frame_interval_p50_us: Option<u64>,
+    pub frame_interval_p95_us: Option<u64>,
+    pub frame_interval_p99_us: Option<u64>,
+    pub frame_interval_max_us: Option<u64>,
+    pub interval_sample_count: u64,
     /// Derived strictly from measured `frame_interval_us`, NEVER from `1e6 / cpu_us`.
     pub sustained_fps: Option<f64>,
     pub missed_120hz_deadlines: u64,
+    pub intervals_over_60hz_target: u64,
+    pub long_recovery_gaps: u64,
     pub missed_budget_5_5ms: u64,
     pub cpu_mean_us: f64,
     pub gpu_mean_us: Option<f64>,
@@ -85,10 +99,13 @@ pub struct SentinelTelemetry {
     workload: WorkloadKind,
     ring: Vec<FrameSample>,
     sort_scratch: Vec<u64>,
+    interval_scratch: Vec<u64>,
     write_idx: usize,
     filled: usize,
     total_frames: u64,
     missed_120hz_deadlines: u64,
+    intervals_over_60hz_target: u64,
+    long_recovery_gaps: u64,
     missed_budget_5_5ms: u64,
     peak_arena_bytes: usize,
     peak_resident_chunks: u32,
@@ -105,10 +122,13 @@ impl SentinelTelemetry {
             workload,
             ring: vec![FrameSample::default(); cap],
             sort_scratch: vec![0u64; cap],
+            interval_scratch: vec![0u64; cap],
             write_idx: 0,
             filled: 0,
             total_frames: 0,
             missed_120hz_deadlines: 0,
+            intervals_over_60hz_target: 0,
+            long_recovery_gaps: 0,
             missed_budget_5_5ms: 0,
             peak_arena_bytes: 0,
             peak_resident_chunks: 0,
@@ -143,8 +163,19 @@ impl SentinelTelemetry {
             self.filled += 1;
         }
         self.total_frames = self.total_frames.saturating_add(1);
-        if sample.total_us > TARGET_PERIOD_120HZ_US {
-            self.missed_120hz_deadlines = self.missed_120hz_deadlines.saturating_add(1);
+        // Count 120 Hz / 60 Hz pacing misses from ACTUAL callback intervals, never narrow cpu_us.
+        if let Some(iv) = sample.frame_interval_us {
+            if iv > LONG_RECOVERY_GAP_US {
+                self.long_recovery_gaps = self.long_recovery_gaps.saturating_add(1);
+            } else if iv > 0 {
+                if iv > INTERVAL_120HZ_DEADLINE_US {
+                    self.missed_120hz_deadlines = self.missed_120hz_deadlines.saturating_add(1);
+                }
+                if iv > INTERVAL_60HZ_DEADLINE_US {
+                    self.intervals_over_60hz_target =
+                        self.intervals_over_60hz_target.saturating_add(1);
+                }
+            }
         }
         if sample.total_us > TARGET_BUDGET_120HZ_US {
             self.missed_budget_5_5ms = self.missed_budget_5_5ms.saturating_add(1);
@@ -179,6 +210,8 @@ impl SentinelTelemetry {
         self.filled = 0;
         self.total_frames = 0;
         self.missed_120hz_deadlines = 0;
+        self.intervals_over_60hz_target = 0;
+        self.long_recovery_gaps = 0;
         self.missed_budget_5_5ms = 0;
         self.peak_arena_bytes = 0;
         self.peak_resident_chunks = 0;
@@ -203,8 +236,15 @@ impl SentinelTelemetry {
                 p99_us: 0,
                 p99_9_us: 0,
                 frame_interval_mean_us: None,
+                frame_interval_p50_us: None,
+                frame_interval_p95_us: None,
+                frame_interval_p99_us: None,
+                frame_interval_max_us: None,
+                interval_sample_count: 0,
                 sustained_fps: None,
                 missed_120hz_deadlines: 0,
+                intervals_over_60hz_target: 0,
+                long_recovery_gaps: 0,
                 missed_budget_5_5ms: 0,
                 cpu_mean_us: 0.0,
                 gpu_mean_us: None,
@@ -221,7 +261,7 @@ impl SentinelTelemetry {
         let mut total_sum = 0u128;
         let mut cpu_sum = 0u128;
         let mut interval_sum = 0u128;
-        let mut interval_count = 0u64;
+        let mut interval_count = 0usize;
         let mut gpu_sum = 0u128;
         let mut gpu_count = 0u64;
         let mut aegis_sum = 0u128;
@@ -232,7 +272,8 @@ impl SentinelTelemetry {
             total_sum += u128::from(sample.total_us);
             cpu_sum += u128::from(sample.cpu_us);
             if let Some(iv) = sample.frame_interval_us {
-                if iv > 0 {
+                if iv > 0 && iv <= LONG_RECOVERY_GAP_US {
+                    self.interval_scratch[interval_count] = iv;
                     interval_sum += u128::from(iv);
                     interval_count += 1;
                 }
@@ -251,10 +292,18 @@ impl SentinelTelemetry {
         sorted.sort_unstable();
 
         let mean_us = (total_sum as f64) / (n as f64);
-        let frame_interval_mean_us = if interval_count > 0 {
-            Some((interval_sum as f64) / (interval_count as f64))
+        let (frame_interval_mean_us, iv_p50, iv_p95, iv_p99, iv_max) = if interval_count > 0 {
+            let iv_sorted = &mut self.interval_scratch[..interval_count];
+            iv_sorted.sort_unstable();
+            (
+                Some((interval_sum as f64) / (interval_count as f64)),
+                Some(percentile(iv_sorted, 50.0)),
+                Some(percentile(iv_sorted, 95.0)),
+                Some(percentile(iv_sorted, 99.0)),
+                Some(iv_sorted[interval_count - 1]),
+            )
         } else {
-            None
+            (None, None, None, None, None)
         };
         let sustained_fps = frame_interval_mean_us.and_then(|iv| {
             if iv > 0.0 {
@@ -276,8 +325,15 @@ impl SentinelTelemetry {
             p99_us: percentile(sorted, 99.0),
             p99_9_us: percentile(sorted, 99.9),
             frame_interval_mean_us,
+            frame_interval_p50_us: iv_p50,
+            frame_interval_p95_us: iv_p95,
+            frame_interval_p99_us: iv_p99,
+            frame_interval_max_us: iv_max,
+            interval_sample_count: interval_count as u64,
             sustained_fps,
             missed_120hz_deadlines: self.missed_120hz_deadlines,
+            intervals_over_60hz_target: self.intervals_over_60hz_target,
+            long_recovery_gaps: self.long_recovery_gaps,
             missed_budget_5_5ms: self.missed_budget_5_5ms,
             cpu_mean_us: (cpu_sum as f64) / (n as f64),
             gpu_mean_us: if gpu_count > 0 {
@@ -319,12 +375,17 @@ impl SentinelTelemetry {
             Some(v) => format!("{v:.2}"),
             None => "\"unmeasured\"".to_string(),
         };
+        let opt_u64 = |v: Option<u64>| match v {
+            Some(x) => x.to_string(),
+            None => "\"unmeasured\"".to_string(),
+        };
         let _ = write!(
             out,
-            "{{\"schema\":\"eidolith.sentinel.v2\",\
+            "{{\"schema\":\"eidolith.sentinel.v3\",\
 \"workload\":\"{}\",\
 \"total_frames\":{},\
 \"window_frames\":{},\
+\"interval_sample_count\":{},\
 \"min_us\":{},\
 \"max_us\":{},\
 \"mean_us\":{:.2},\
@@ -333,9 +394,16 @@ impl SentinelTelemetry {
 \"p99_us\":{},\
 \"p99_9_us\":{},\
 \"frame_interval_mean_us\":{},\
+\"frame_interval_p50_us\":{},\
+\"frame_interval_p95_us\":{},\
+\"frame_interval_p99_us\":{},\
+\"frame_interval_max_us\":{},\
 \"sustained_fps\":{},\
+\"callback_interval_fps\":{},\
 \"panel_fps\":\"unmeasured\",\
 \"missed_120hz_deadlines\":{},\
+\"intervals_over_60hz_target\":{},\
+\"long_recovery_gaps\":{},\
 \"missed_budget_5_5ms\":{},\
 \"cpu_mean_us\":{:.2},\
 \"gpu_mean_us\":{},\
@@ -348,6 +416,7 @@ impl SentinelTelemetry {
             s.workload.as_str(),
             s.total_frames,
             s.window_frames,
+            s.interval_sample_count,
             s.min_us,
             s.max_us,
             s.mean_us,
@@ -356,8 +425,15 @@ impl SentinelTelemetry {
             s.p99_us,
             s.p99_9_us,
             interval_field,
+            opt_u64(s.frame_interval_p50_us),
+            opt_u64(s.frame_interval_p95_us),
+            opt_u64(s.frame_interval_p99_us),
+            opt_u64(s.frame_interval_max_us),
+            fps_field,
             fps_field,
             s.missed_120hz_deadlines,
+            s.intervals_over_60hz_target,
+            s.long_recovery_gaps,
             s.missed_budget_5_5ms,
             s.cpu_mean_us,
             gpu_field,
