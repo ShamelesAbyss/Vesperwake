@@ -903,6 +903,30 @@ pub unsafe extern "C" fn eidolith_world_craft_v2(
     .unwrap_or(-8)
 }
 
+/// Reads Living Planet mineral/tool state `[tool_tier, flint, copper, iron]` from the authoritative `VesperWorld`.
+/// Returns `0` on success, negative on error.
+///
+/// # Safety
+/// `handle` must be null or a live `EidolithRuntime`; `out_state_4` must be writable for 4 `i32`s.
+#[no_mangle]
+pub unsafe extern "C" fn eidolith_world_mineral_state_v1(
+    handle: *const EidolithRuntime,
+    out_state_4: *mut i32,
+) -> i32 {
+    if handle.is_null() || out_state_4.is_null() {
+        return -1;
+    }
+    catch_unwind(AssertUnwindSafe(|| {
+        let rt = unsafe { &*handle };
+        let st = rt.vesper_mineral_state();
+        unsafe {
+            core::ptr::copy_nonoverlapping(st.as_ptr(), out_state_4, 4);
+        }
+        0
+    }))
+    .unwrap_or(-8)
+}
+
 /// Authoritative Mossbound Pick craft in Rust. Returns `1`/`0`.
 ///
 /// # Safety

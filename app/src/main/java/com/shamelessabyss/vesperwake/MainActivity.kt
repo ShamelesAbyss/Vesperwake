@@ -348,7 +348,57 @@ class MainActivity : Activity(), MenuSaveOwner {
                     }
                 }
                 workshopBody=body
-                builder.setTitle("Workshop").setView(body).setNegativeButton("Close",null)
+                val mineralState=owner.readMineralState()
+                val view:android.view.View = if(mineralState!=null) {
+                    val tier=mineralState[0]
+                    val flint=mineralState[1]
+                    val copper=mineralState[2]
+                    val iron=mineralState[3]
+                    val tierLabel=when(tier) {
+                        0 -> "Hands"
+                        1 -> "Flint Knife"
+                        else -> "Copper Pick"
+                    }
+                    LinearLayout(builder.context).apply {
+                        orientation=LinearLayout.VERTICAL
+                        addView(body)
+                        val padH=(16*resources.displayMetrics.density).toInt()
+                        val padV=(8*resources.displayMetrics.density).toInt()
+                        addView(TextView(builder.context).apply {
+                            text="Minerals · Tool: $tierLabel\nFlint: $flint   Copper: $copper   Iron: $iron"
+                            setPadding(padH,padV,padH,padV/2)
+                            setTextColor(0xfff3e8fa.toInt())
+                            textSize=14f
+                        })
+                        if(tier<1) {
+                            addView(Button(builder.context).apply {
+                                text="Craft Flint Knife (2 Flint + 1 Stone)"
+                                isEnabled=flint>=2 && stock.stone>=1
+                                setOnClickListener {
+                                    val source=workshopSource
+                                    if(source!=null && dialog===source && source.isShowing) {
+                                        source.dismiss()
+                                        owner.craftMineralTool(2)
+                                    }
+                                }
+                            })
+                        }
+                        if(tier<2) {
+                            addView(Button(builder.context).apply {
+                                text="Craft Copper Pick (3 Copper + 2 Stone)"
+                                isEnabled=copper>=3 && stock.stone>=2
+                                setOnClickListener {
+                                    val source=workshopSource
+                                    if(source!=null && dialog===source && source.isShowing) {
+                                        source.dismiss()
+                                        owner.craftMineralTool(3)
+                                    }
+                                }
+                            })
+                        }
+                    }
+                } else body
+                builder.setTitle("Workshop").setView(view).setNegativeButton("Close",null)
                     .setNeutralButton(FieldPack.TITLE) { origin,_-> if(ownsModal(origin)) showPanel(Panel.BACKPACK) }
                     .setPositiveButton(if(trackedRecipe==null) "Track recipe" else "Change tracked recipe") { origin,_->
                         if(ownsModal(origin)) showRecipeTracking()
@@ -2345,6 +2395,19 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         isFocusable = true
         contentDescription = "Vesperwake world. Move and aim with floating thumb controls, and hold Use to mine."
     }
+    private val pendingMineralCraft = java.util.concurrent.atomic.AtomicInteger(0)
+    fun readMineralState(): IntArray? {
+        val nrt = nativeWorldRuntime ?: return null
+        if (!nrt.isActive) return null
+        val out = IntArray(4)
+        return if (nrt.worldMineralState(out)) out else null
+    }
+    fun craftMineralTool(recipeId: Int) {
+        if (recipeId != 2 && recipeId != 3) return
+        if (!pendingMineralCraft.compareAndSet(0, recipeId)) {
+            Toast.makeText(context, "Workbench is busy", Toast.LENGTH_SHORT).show()
+        }
+    }
     fun requestCraft(index:Int) {
         val plan=when(index) {
             0->BackpackCatalog.Plan.PRESS_STONE
@@ -2786,6 +2849,24 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val tickBefore=g.clockTicks
         while (now - time >= PERIOD) {
             if(!active || viewportGate!==viewport || menuGate!==gate || gate.open || !vulkanSurfaceAttached || !vulkanProvenCurrentEpoch) { time=0L; break }
+            val mineralRecipe = pendingMineralCraft.getAndSet(0)
+            if (mineralRecipe != 0) {
+                val ok = nativeWorldRuntime?.worldCraft(mineralRecipe, 1) == true
+                if (ok) {
+                    changed = true
+                    g.syncFromNativeSnapshot()
+                    save()
+                }
+                val label = when (mineralRecipe) {
+                    2 -> if (ok) "Crafted Flint Knife" else "Need 2 Flint + 1 Stone"
+                    3 -> if (ok) "Crafted Copper Pick" else "Need 3 Copper + 2 Stone"
+                    else -> if (ok) "Crafted" else "Craft refused"
+                }
+                post {
+                    if (ok) { chime(GlassCue.CRAFT); tactile() }
+                    Toast.makeText(context, label, Toast.LENGTH_SHORT).show()
+                }
+            }
             roadTap.getAndSet(null)?.let { tap ->
                 val action=tap.target.state
                 if(tap.target.generation==controlsGeneration && action.session==nativeWorldSessionId &&
@@ -3170,6 +3251,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 mineNotice=when(outcome) {
                     MineResult.EDIT_LIMIT -> "Terrain journal full. Remove a placed block or restore a mined tile."
                     MineResult.STOCK_LIMIT -> capacityNotice.read(g,was)
+                    MineResult.INSUFFICIENT_TOOL -> "Tool too weak for this seam. Craft a Flint Knife or Copper Pick in Workshop."
                     else -> null
                 }
                 mineFocus=if(mineNotice!=null && mineInputGeneration==controlsGeneration &&

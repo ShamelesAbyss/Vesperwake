@@ -188,6 +188,7 @@ int32_t eidolith_world_place_v2(
     uint8_t tile);
 int32_t eidolith_water_road_v1(EidolithRuntime*, uint64_t, uint32_t, int32_t, int32_t, int32_t*, size_t);
 int32_t eidolith_world_craft_v2(EidolithRuntime* handle, uint32_t recipe_id, int32_t amount);
+int32_t eidolith_world_mineral_state_v1(const EidolithRuntime* handle, int32_t* out_state_4);
 int32_t eidolith_world_craft_pick_v2(EidolithRuntime* handle);
 int32_t eidolith_world_build_camp_v2(EidolithRuntime* handle, int32_t x0, int32_t y0);
 int32_t eidolith_world_build_switchback_v2(EidolithRuntime* handle, int32_t x0, int32_t y0, int32_t dir);
@@ -959,6 +960,22 @@ Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeWorldCraft(
     const bool ok = eidolith_world_craft_v2(host->runtime, static_cast<uint32_t>(recipeId), amount) == 1;
     if (ok) host->sound_events++;
     return ok ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeWorldMineralState(
+    JNIEnv* env, jclass /*clazz*/, jlong handle, jintArray outState4) {
+    auto* host = reinterpret_cast<NexusHost*>(handle);
+    if (!host || !host->runtime || !outState4 || env->GetArrayLength(outState4) < 4) return JNI_FALSE;
+    jint st[4]{};
+    int32_t rc;
+    {
+        std::lock_guard<std::mutex> lock(host->runtime_mu);
+        rc = eidolith_world_mineral_state_v1(host->runtime, st);
+    }
+    if (rc != 0) return JNI_FALSE;
+    env->SetIntArrayRegion(outState4, 0, 4, st);
+    return JNI_TRUE;
 }
 
 extern "C" JNIEXPORT jboolean JNICALL
