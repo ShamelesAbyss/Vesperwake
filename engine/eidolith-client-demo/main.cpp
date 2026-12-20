@@ -308,27 +308,29 @@ int main(int argc, char** argv) {
     Tex tex1 = uploadTex(dev, pd, pool, queue, 1, 1, white, VK_FILTER_NEAREST);
     Tex tex2 = uploadTex(dev, pd, pool, queue, eidolith::lumen::font::kAtlasSize, eidolith::lumen::font::kAtlasSize, font_rgba.data(), VK_FILTER_NEAREST);
 
-    VkDescriptorSetLayoutBinding bindings[3]{};
-    for (uint32_t i = 0; i < 3; ++i) {
+    VkDescriptorSetLayoutBinding bindings[4]{};
+    for (uint32_t i = 0; i < 4; ++i) {
         bindings[i] = {i, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr};
     }
-    VkDescriptorSetLayoutCreateInfo dslci{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, nullptr, 0, 3, bindings};
+    VkDescriptorSetLayoutCreateInfo dslci{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, nullptr, 0, 4, bindings};
     VkDescriptorSetLayout dsl{}; checkVk(vkCreateDescriptorSetLayout(dev, &dslci, nullptr, &dsl), "dsl");
-    VkDescriptorPoolSize dps{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 3};
+    VkDescriptorPoolSize dps{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 4};
     VkDescriptorPoolCreateInfo dpci{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO, nullptr, 0, 1, 1, &dps};
     VkDescriptorPool dp{}; checkVk(vkCreateDescriptorPool(dev, &dpci, nullptr, &dp), "dp");
     VkDescriptorSetAllocateInfo dsai{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO, nullptr, dp, 1, &dsl};
     VkDescriptorSet ds{}; checkVk(vkAllocateDescriptorSets(dev, &dsai, &ds), "ds");
-    VkDescriptorImageInfo dii[3] = {
+    VkDescriptorImageInfo dii[4] = {
         {tex0.sampler, tex0.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
         {tex1.sampler, tex1.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
         {tex2.sampler, tex2.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
+        // Demo has no scene sprites. Keep the statically referenced descriptor valid.
+        {tex0.sampler, tex0.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
     };
-    VkWriteDescriptorSet wds[3]{};
-    for (uint32_t i = 0; i < 3; ++i) {
+    VkWriteDescriptorSet wds[4]{};
+    for (uint32_t i = 0; i < 4; ++i) {
         wds[i] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, nullptr, ds, i, 0, 1, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, &dii[i]};
     }
-    vkUpdateDescriptorSets(dev, 3, wds, 0, nullptr);
+    vkUpdateDescriptorSets(dev, 4, wds, 0, nullptr);
 
     VkPushConstantRange pcr{VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(PushConstants)};
     VkPipelineLayoutCreateInfo plci{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO, nullptr, 0, 1, &dsl, 1, &pcr};

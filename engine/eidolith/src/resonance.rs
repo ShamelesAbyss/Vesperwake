@@ -306,6 +306,8 @@ pub struct AudioChannel<const N: usize> {
     listener_y_bits: AtomicU32,
     listener_radius_bits: AtomicU32,
     biome_packed: AtomicU64, // low 8 bits = biome ordinal, bits 32..64 = target_gain f32 bits
+    music_packed: AtomicU64, // low 8 bits = track_id (0=off,1=lanternfen,2=steppe,3=cave,4=night), bits 32..64 = gain f32 bits
+    rain_packed: AtomicU64,  // b0 = rain_pct (0..=100), b1 = underground (0/1)
     volumes_packed: AtomicU64, // b0=master%, b1=music%, b2=ambience%, b3=sfx%, b4=muted(0/1)
     emitted_events: AtomicU64,
     accepted_events: AtomicU64,
@@ -325,6 +327,8 @@ impl<const N: usize> AudioChannel<N> {
             listener_y_bits: AtomicU32::new(0.0f32.to_bits()),
             listener_radius_bits: AtomicU32::new(24.0f32.to_bits()),
             biome_packed: AtomicU64::new(0),
+            music_packed: AtomicU64::new(0),
+            rain_packed: AtomicU64::new(0),
             volumes_packed: AtomicU64::new(default_vols),
             emitted_events: AtomicU64::new(0),
             accepted_events: AtomicU64::new(0),
@@ -339,6 +343,17 @@ impl<const N: usize> AudioChannel<N> {
             | (u64::from(sfx.min(100)) << 24)
             | (u64::from(muted) << 32);
         self.volumes_packed.store(packed, Ordering::Release);
+    }
+
+    pub fn set_music_state(&self, track_id: u8, target_gain: f32) {
+        let g = sanitize_finite(target_gain, 0.0).clamp(0.0, 1.0);
+        let packed = u64::from(track_id) | (u64::from(g.to_bits()) << 32);
+        self.music_packed.store(packed, Ordering::Release);
+    }
+
+    pub fn set_rain_and_depth(&self, rain_pct: u8, underground: bool) {
+        let packed = u64::from(rain_pct.min(100)) | (u64::from(underground) << 8);
+        self.rain_packed.store(packed, Ordering::Release);
     }
 
     pub fn event_counters(&self) -> (u64, u64, u64) {
@@ -497,6 +512,16 @@ pub struct AudioMixer {
     focus_gain: f32,
     ambience: [AmbienceChannel; 4],
     ambience_rng: u32,
+    music_track: u8,
+    music_gain: f32,
+    music_target_gain: f32,
+    music_phase: f32,
+    rain_gain: f32,
+    rain_target_gain: f32,
+    underground: bool,
+    music_scale: f32,
+    ambience_scale: f32,
+    sfx_scale: f32,
     stolen_count: u64,
     sanitized_count: u64,
     last_stop_all_epoch: u64,
@@ -526,6 +551,16 @@ impl AudioMixer {
                 AmbienceChannel::new(BiomeId::Underworld),
             ],
             ambience_rng: 0x6D2B_79F5,
+            music_track: 0,
+            music_gain: 0.0,
+            music_target_gain: 0.0,
+            music_phase: 0.0,
+            rain_gain: 0.0,
+            rain_target_gain: 0.0,
+            underground: false,
+            music_scale: 1.0,
+            ambience_scale: 1.0,
+            sfx_scale: 1.0,
             stolen_count: 0,
             sanitized_count: 0,
             last_stop_all_epoch: 0,
@@ -585,6 +620,12 @@ impl AudioMixer {
         for ch in &mut self.ambience {
             ch.target_gain = if ch.biome == biome { target_gain } else { 0.0 };
         }
+        let mpacked = channel.music_packed.load(Ordering::Acquire);
+        self.music_track = (mpacked & 0xFF) as u8;
+        self.music_target_gain = sanitize_finite(f32::from_bits((mpacked >> 32) as u32), 0.0).clamp(0.0, 1.0);
+        let rpacked = channel.rain_packed.load(Ordering::Acquire);
+        self.rain_target_gain = ((rpacked & 0xFF) as f32) / 100.0;
+        self.underground = ((rpacked >> 8) & 1) != 0;
     }
 
     /// Real-time audio callback entry point: guarantees out-of-band controls even when queue is full.
@@ -596,9 +637,13 @@ impl AudioMixer {
         self.sync_controls(channel);
         let vols = channel.volumes_packed.load(Ordering::Acquire);
         let master = ((vols & 0xFF) as f32) / 100.0;
+        let music_scale = (((vols >> 8) & 0xFF) as f32) / 100.0;
         let ambience_scale = (((vols >> 16) & 0xFF) as f32) / 100.0;
         let sfx_scale = (((vols >> 24) & 0xFF) as f32) / 100.0;
         let muted = ((vols >> 32) & 1) != 0;
+        self.music_scale = music_scale;
+        self.ambience_scale = ambience_scale;
+        self.sfx_scale = sfx_scale;
         if self.shut_down || self.paused || self.focus_state == AudioFocusState::Loss || muted || master <= 0.0 {
             // Drain transient voices while silent so stale sounds don't burst on resume.
             let mut drained = 0usize;
@@ -612,10 +657,9 @@ impl AudioMixer {
         }
         self.drain_queue(&channel.commands);
         self.render_block(interleaved_stereo);
-        let eff = if sfx_scale <= 0.0 && ambience_scale <= 0.0 { 0.0 } else { master };
-        if (eff - 1.0).abs() > 1e-4 {
+        if (master - 1.0).abs() > 1e-4 {
             for s in interleaved_stereo.iter_mut() {
-                *s *= eff;
+                *s *= master;
             }
         }
     }
@@ -735,7 +779,7 @@ impl AudioMixer {
                     v.world_y - self.listener_y,
                     self.hearing_radius,
                 );
-                let sample = synth_voice_sample(v, self.sample_rate) * v.gain;
+                let sample = synth_voice_sample(v, self.sample_rate) * v.gain * self.sfx_scale;
                 left += sample * lg;
                 right += sample * rg;
                 v.samples_played = v.samples_played.saturating_add(1);
@@ -744,11 +788,17 @@ impl AudioMixer {
                 }
             }
 
-            // Crossfaded biome ambience
+            // Crossfaded biome ambience + rain bed
             let noise = next_noise_f32(&mut self.ambience_rng);
+            self.rain_gain += (self.rain_target_gain - self.rain_gain) * amb_smooth;
+            if self.rain_gain > 1e-4 && !self.underground && self.ambience_scale > 0.0 {
+                let rain_bed = noise * 0.06 * self.rain_gain * self.ambience_scale;
+                left += rain_bed * 0.92;
+                right += rain_bed;
+            }
             for ch in &mut self.ambience {
                 ch.gain += (ch.target_gain - ch.gain) * amb_smooth;
-                if ch.gain < 1e-4 {
+                if ch.gain < 1e-4 || self.ambience_scale <= 0.0 {
                     continue;
                 }
                 let base_hz = match ch.biome {
@@ -759,9 +809,27 @@ impl AudioMixer {
                 };
                 ch.phase = (ch.phase + base_hz / self.sample_rate).fract();
                 let drone = (ch.phase * std::f32::consts::TAU).sin();
-                let bed = (drone * 0.65 + noise * 0.35) * 0.08 * ch.gain;
+                let bed = (drone * 0.65 + noise * 0.35) * 0.08 * ch.gain * self.ambience_scale;
                 left += bed;
                 right += bed;
+            }
+
+            // Zero-allocation procedural stereo music chord pad
+            let m_target = if self.music_track == 0 { 0.0 } else { self.music_target_gain };
+            self.music_gain += (m_target - self.music_gain) * amb_smooth;
+            if self.music_gain > 1e-4 && self.music_scale > 0.0 {
+                let root = match self.music_track {
+                    1 => 146.83, // Lanternfen (D3)
+                    2 => 164.81, // Vitrial Steppe (E3)
+                    3 => 130.81, // Under Stone (C3)
+                    _ => 110.0,  // Clear Night (A2)
+                };
+                self.music_phase = (self.music_phase + root / self.sample_rate).fract();
+                let p = self.music_phase * std::f32::consts::TAU;
+                let pad_l = (p.sin() * 0.50 + (p * 1.5).sin() * 0.30) * 0.06 * self.music_gain * self.music_scale;
+                let pad_r = (p.sin() * 0.45 + (p * 1.25).sin() * 0.35) * 0.06 * self.music_gain * self.music_scale;
+                left += pad_l;
+                right += pad_r;
             }
 
             let out_l = self.sanitize_and_limit(left * self.focus_gain);

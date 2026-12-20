@@ -32,6 +32,11 @@ internal class EidolithNativeRuntime : AutoCloseable {
         return runCatching { nativeUploadSurveyorAtlas(h, width, height, rgba) }.getOrDefault(false)
     }
 
+    fun uploadSceneAtlas(rgba: ByteArray): Boolean {
+        val h = handle
+        return h != 0L && rgba.size == 512*512*4 && nativeUploadSceneAtlas(h, rgba)
+    }
+
     fun uploadUiAtlas(width: Int, height: Int, rgba: ByteArray): Boolean {
         val h = handle
         if (h == 0L || width <= 0 || height <= 0) return false
@@ -95,6 +100,8 @@ internal class EidolithNativeRuntime : AutoCloseable {
         fgFloats: FloatArray? = null,
         fgFlags: IntArray? = null,
         fgCount: Int = 0,
+        terrainDirty: Boolean = true,
+        lightsDirty: Boolean = true,
     ): Boolean {
         val h = handle
         if (h == 0L || !isVulkanActive) return false
@@ -105,6 +112,7 @@ internal class EidolithNativeRuntime : AutoCloseable {
                 skyTopArgb, skyHorizonArgb, daylight,
                 bgFloats, bgFlags, bgCount,
                 fgFloats, fgFlags, fgCount,
+                terrainDirty, lightsDirty,
             )
         }.getOrDefault(false)
     }
@@ -185,6 +193,16 @@ internal class EidolithNativeRuntime : AutoCloseable {
     fun setAudioVolumes(master: Int, music: Int, ambience: Int, sfx: Int, muted: Boolean) {
         val h = handle
         if (h != 0L) runCatching { nativeSetAudioVolumes(h, master, music, ambience, sfx, muted) }
+    }
+
+    fun setMusicState(trackId: Int, targetGainPct: Int) {
+        val h = handle
+        if (h != 0L) runCatching { nativeSetMusicState(h, trackId, targetGainPct) }
+    }
+
+    fun setAmbienceState(biomeId: Int, rainPct: Int, underground: Boolean, targetGainPct: Int) {
+        val h = handle
+        if (h != 0L) runCatching { nativeSetAmbienceState(h, biomeId, rainPct, underground, targetGainPct) }
     }
 
     fun setPaused(paused: Boolean) {
@@ -362,6 +380,7 @@ internal class EidolithNativeRuntime : AutoCloseable {
         @JvmStatic private external fun nativeDetachSurface(handle: Long)
         @JvmStatic private external fun nativeUploadTerrainAtlas(handle: Long, width: Int, height: Int, rgba: ByteArray): Boolean
         @JvmStatic private external fun nativeUploadSurveyorAtlas(handle: Long, width: Int, height: Int, rgba: ByteArray): Boolean
+        @JvmStatic private external fun nativeUploadSceneAtlas(handle: Long, rgba: ByteArray): Boolean
         @JvmStatic private external fun nativeUploadUiAtlas(handle: Long, width: Int, height: Int, rgba: ByteArray): Boolean
         @JvmStatic private external fun nativeUploadNativeFontAtlas(handle: Long): Boolean
         @JvmStatic private external fun nativeIsAudioActive(handle: Long): Boolean
@@ -371,6 +390,7 @@ internal class EidolithNativeRuntime : AutoCloseable {
             skyTopArgb: Int, skyHorizonArgb: Int, daylight: Float,
             bgFloats: FloatArray?, bgFlags: IntArray?, bgCount: Int,
             fgFloats: FloatArray?, fgFlags: IntArray?, fgCount: Int,
+            terrainDirty: Boolean, lightsDirty: Boolean,
         ): Boolean
         @JvmStatic private external fun nativeSyncWorld(handle: Long, seed: Long, playerX: Long, playerY: Long, hp: Long, invCount: Long)
         @JvmStatic private external fun nativeApplyTileEdit(handle: Long, tileX: Long, tileY: Long, newMaterial: Int, playerX: Float, playerY: Float): Long
@@ -386,6 +406,8 @@ internal class EidolithNativeRuntime : AutoCloseable {
         ): Int
         @JvmStatic private external fun nativePlaySound(handle: Long, soundId: Int, priority: Int, gain: Float, dx: Float, dy: Float)
         @JvmStatic private external fun nativeSetAudioVolumes(handle: Long, master: Int, music: Int, ambience: Int, sfx: Int, muted: Boolean)
+        @JvmStatic private external fun nativeSetMusicState(handle: Long, trackId: Int, targetGainPct: Int)
+        @JvmStatic private external fun nativeSetAmbienceState(handle: Long, biomeId: Int, rainPct: Int, underground: Boolean, targetGainPct: Int)
         @JvmStatic private external fun nativeExportSentinelJson(handle: Long): String
         @JvmStatic private external fun nativeGetBackendInfoJson(handle: Long): String
         @JvmStatic private external fun nativeVulkanProofSnapshot(handle: Long, out4: LongArray)

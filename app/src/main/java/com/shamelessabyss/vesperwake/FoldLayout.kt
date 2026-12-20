@@ -15,10 +15,12 @@ import java.util.concurrent.Executor
 import kotlin.math.ceil
 
 internal class FoldLayout(private val activity:Activity,private val outer:FrameLayout,private val inner:View,private val notice:View,
-    private val invalidateControls:()->Unit, private val setPlayable:(Boolean)->Unit) {
+    private val invalidateControls:()->Unit, private val setPlayable:(Boolean)->Unit,
+    private val onPostureChanged:(posture:String,isRealFoldChange:Boolean)->Unit = { _,_ -> }) {
     private val adapter=WindowInfoTrackerCallbackAdapter(WindowInfoTracker.getOrCreate(activity))
     private var callback:Consumer<WindowLayoutInfo>?=null
     private var hinges:List<Fold> = emptyList()
+    private var lastPosture:String="UNKNOWN"
     private val location=IntArray(2)
     private var applied:Pane?=null
     private var evaluated=false
@@ -30,7 +32,18 @@ internal class FoldLayout(private val activity:Activity,private val outer:FrameL
     fun start() {
         if(callback!=null) return
         val c=Consumer<WindowLayoutInfo> { info ->
-            hinges=info.displayFeatures.asSequence().filterIsInstance<FoldingFeature>()
+            val features=info.displayFeatures.asSequence().filterIsInstance<FoldingFeature>().toList()
+            val nextPosture=when {
+                features.any { it.state==FoldingFeature.State.HALF_OPENED } -> "HALF_OPENED"
+                features.any { it.state==FoldingFeature.State.FLAT } -> "FLAT"
+                else -> "UNKNOWN"
+            }
+            if(nextPosture!=lastPosture) {
+                val isRealFold=lastPosture!="UNKNOWN" && nextPosture!="UNKNOWN"
+                lastPosture=nextPosture
+                onPostureChanged(nextPosture,isRealFold)
+            }
+            hinges=features.asSequence()
                 .filter { it.isSeparating || it.occlusionType==FoldingFeature.OcclusionType.FULL }
                 .take(9).map { f -> Fold(Pane(f.bounds.left,f.bounds.top,f.bounds.right,f.bounds.bottom),
                     f.orientation==FoldingFeature.Orientation.VERTICAL) }.toList()

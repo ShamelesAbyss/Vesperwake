@@ -727,8 +727,18 @@ class Sandbox(val seed: Long) {
         return PlacementResult.Placed
     }
     fun place(x:Int,y:Int,t:Tile):Boolean = placeWithResult(x,y,t)==PlacementResult.Placed
+    /** Fail-closed serialization: returns null if native authority is attached and fails to encode. */
+    fun encodeOrNull(): ByteArray? {
+        nativeAuthority?.let { na -> return na.encode() }
+        return encodeKotlinSnapshot()
+    }
     fun encode(): ByteArray {
-        nativeAuthority?.let { na -> na.encode()?.let { return it } }
+        nativeAuthority?.let { na ->
+            return na.encode() ?: throw IllegalStateException("Native world serialization failed")
+        }
+        return encodeKotlinSnapshot()
+    }
+    private fun encodeKotlinSnapshot(): ByteArray {
         val bytes = ByteArray(74 + 9 * edits.size)
         val b = ByteBuffer.wrap(bytes)
         b.putInt(MAGIC).putInt(3).putLong(seed).putDouble(x).putDouble(y).putDouble(vy).put((if (jumpHeld) 1 else 0).toByte())

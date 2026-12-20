@@ -12,7 +12,7 @@ import kotlin.math.min
  *   [4..7]  uv_rect (u0, v0, u1, v1)
  *   [8..11] color_top (r, g, b, a)
  *   [12..15] color_bot (r, g, b, a)
- *   flags: 0 = solid/gradient, 1 = terrain atlas, 2 = surveyor atlas, 3 = UI glyph atlas
+ *   flags: 0 = solid/gradient, 1 = terrain atlas, 2 = surveyor atlas, 3 = UI glyph atlas, 4 = scene atlas
  */
 internal class LumenQuadBatch(val maxQuads: Int = MAX_QUADS) {
     val floats = FloatArray(maxQuads * 16)
@@ -20,7 +20,29 @@ internal class LumenQuadBatch(val maxQuads: Int = MAX_QUADS) {
     var count: Int = 0
         private set
 
+    var artReady=true
+    var attempted=0
+        private set
+    var dropped=0
+        private set
+    var culled=0
+        private set
+    var peak=0
+        private set
+
+    private fun reserve():Boolean {
+        attempted++
+        if(count>=maxQuads) { dropped++; return false }
+        if(count>=peak) peak=count+1
+        return true
+    }
+
+    fun cull() { attempted++; culled++ }
+
     fun clear() {
+        attempted=0
+        dropped=0
+        culled=0
         count = 0
     }
 
@@ -29,7 +51,7 @@ internal class LumenQuadBatch(val maxQuads: Int = MAX_QUADS) {
     }
 
     fun gradient(x0: Float, y0: Float, x1: Float, y1: Float, topArgb: Int, botArgb: Int, extraFlags: Int = 0) {
-        if (count >= maxQuads) return
+        if (!reserve()) return
         val o = count * 16
         floats[o] = x0; floats[o + 1] = y0; floats[o + 2] = x1; floats[o + 3] = y1
         floats[o + 4] = 0f; floats[o + 5] = 0f; floats[o + 6] = 0f; floats[o + 7] = 0f
@@ -70,7 +92,7 @@ internal class LumenQuadBatch(val maxQuads: Int = MAX_QUADS) {
         tintArgb: Int,
         texFlag: Int,
     ) {
-        if (count >= maxQuads) return
+        if (!reserve()) return
         val r = ((tintArgb ushr 16) and 0xFF) / 255f
         val g = ((tintArgb ushr 8) and 0xFF) / 255f
         val b = (tintArgb and 0xFF) / 255f
@@ -206,6 +228,7 @@ internal class LumenQuadBatch(val maxQuads: Int = MAX_QUADS) {
         const val TEX_TERRAIN = 1
         const val TEX_SURVEYOR = 2
         const val TEX_UI = 3
+        const val TEX_SCENE = 4
         const val FLAG_CRITICAL = 1 shl 8
     }
 }

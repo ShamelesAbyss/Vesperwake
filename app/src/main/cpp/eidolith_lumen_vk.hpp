@@ -47,6 +47,7 @@ public:
     // Upload the source-resolution PrismaAtlas surveyor RGBA8888 texture once (324x156).
     bool uploadSurveyorAtlas(int32_t width, int32_t height, const uint8_t* rgba, int32_t byte_len) noexcept;
     // Upload the cached LUMEN UI glyph RGBA8888 atlas texture (linear-filtered alpha/color).
+    bool uploadSceneAtlas(const uint8_t* rgba, int32_t byte_len) noexcept;
     bool uploadUiAtlas(int32_t width, int32_t height, const uint8_t* rgba, int32_t byte_len) noexcept;
 
     // Non-blocking UI-thread lifecycle commands (marshaled to detached worker thread).
@@ -59,6 +60,10 @@ public:
     // Non-blocking UI-thread mailbox submit using exact Field camera transform, PrismaAtlas IDs,
     // and optional painter-ordered background/foreground/UI quad streams (16 floats + 1 uint flag per quad).
     // Returns true ONLY when a fresh VK_SUCCESS present is proven on the current generation & epoch.
+    // When terrain_dirty / lights_dirty is false and cached dims match, callers may pass nullptr
+    // to skip redundant JNI array pins/copies and reuse immutable cached snapshots.
+    bool canSkipTerrainCopy(int32_t cols, int32_t rows) const noexcept;
+    bool canSkipLightCopy(int32_t cols, int32_t rows) const noexcept;
     bool renderFrame(
         int32_t cols,
         int32_t rows,
@@ -79,7 +84,9 @@ public:
         int32_t bg_quad_count = 0,
         const float* fg_quad_floats = nullptr,
         const int32_t* fg_quad_flags = nullptr,
-        int32_t fg_quad_count = 0) noexcept;
+        int32_t fg_quad_count = 0,
+        bool terrain_dirty = true,
+        bool lights_dirty = true) noexcept;
 
     bool isActive() const noexcept;
     bool hasSwapchain() const noexcept;

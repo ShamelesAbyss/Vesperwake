@@ -40,6 +40,102 @@ class MainActivity : Activity() {
     private lateinit var field: Field
     private lateinit var posture: FoldLayout
     private lateinit var glass: GlassSound
+    private val stallFlightLog = StallFlightLog()
+    @Volatile private var currentPostureLabel = "UNKNOWN"
+    @Volatile private var foldTransitionsCount = 0L
+    @Volatile private var activeLifecycleState = EidolithNativeRuntime.LIFECYCLE_LOADING
+    @Volatile private var coldUploadPending = true
+    @Volatile private var saveIoActive = false
+    private val lifecycleTransitions = ArrayDeque<String>(32)
+    private fun recordLifecycleTransition(type: String, isRealFold: Boolean = false) {
+        if (isRealFold) foldTransitionsCount++
+        val proof = LongArray(4)
+        eidolithRuntime.vulkanProofSnapshot(proof)
+        val w = if (::field.isInitialized) field.width else 0
+        val h = if (::field.isInitialized) field.height else 0
+        val rot = if (android.os.Build.VERSION.SDK_INT >= 30) runCatching { display?.rotation ?: 0 }.getOrDefault(0) else 0
+        val entry = "{\"type\":\"$type\",\"ts_ms\":${android.os.SystemClock.elapsedRealtime()}," +
+            "\"w\":$w,\"h\":$h,\"rotation\":$rot,\"posture\":\"$currentPostureLabel\"," +
+            "\"real_fold\":$isRealFold,\"epoch\":${proof[1]},\"gen\":${proof[2]}}"
+        synchronized(lifecycleTransitions) {
+            if (lifecycleTransitions.size >= 32) lifecycleTransitions.removeFirst()
+            lifecycleTransitions.addLast(entry)
+        }
+    }
+    private fun soundIdFor(cue: GlassCue): Int = when (cue) {
+        GlassCue.STEP, GlassCue.STEP_MOSS, GlassCue.STEP_EARTH, GlassCue.STEP_STONE -> EidolithNativeRuntime.SOUND_FOOTSTEP
+        GlassCue.JUMP -> EidolithNativeRuntime.SOUND_JUMP
+        GlassCue.LAND -> EidolithNativeRuntime.SOUND_LANDING
+        GlassCue.STONE, GlassCue.EARTH, GlassCue.MOSS, GlassCue.ATTACK, GlassCue.HIT -> EidolithNativeRuntime.SOUND_MINING_IMPACT
+        GlassCue.PLACE, GlassCue.LUMEN, GlassCue.LAMP_SETTLE -> EidolithNativeRuntime.SOUND_PLACEMENT
+        GlassCue.UI, GlassCue.UI_BACK -> EidolithNativeRuntime.SOUND_UI_CLICK
+        GlassCue.CRAFT -> EidolithNativeRuntime.SOUND_CRAFT
+        GlassCue.ECHO, GlassCue.HOME_TONE, GlassCue.CREATURE -> EidolithNativeRuntime.SOUND_ECHO
+        GlassCue.ARCH, GlassCue.GUARD, GlassCue.DEFEAT -> EidolithNativeRuntime.SOUND_BELL
+        GlassCue.WAY_YOU_MADE -> EidolithNativeRuntime.SOUND_WAY_YOU_MADE
+    }
+    private fun playCue(cue: GlassCue) {
+        if (eidolithRuntime.isAudioActive) {
+            val prio = when (cue) {
+                GlassCue.ARCH, GlassCue.GUARD, GlassCue.DEFEAT, GlassCue.WAY_YOU_MADE -> 9
+                GlassCue.LAND, GlassCue.CRAFT, GlassCue.PLACE -> 7
+                GlassCue.UI, GlassCue.UI_BACK -> 4
+                else -> 5
+            }
+            eidolithRuntime.playSound(soundIdFor(cue), prio, 0.72f, 0f, 0f)
+        } else {
+            glass.play(cue)
+        }
+    }
+    private fun playSpatialCue(cue: GlassCue, dx: Double, dy: Double) {
+        if (eidolithRuntime.isAudioActive) {
+            eidolithRuntime.playSound(soundIdFor(cue), 6, 0.75f, dx.toFloat(), dy.toFloat())
+        } else {
+            glass.playAt(cue, dx, dy)
+        }
+    }
+    private fun playEchoCue(tone: Int) {
+        if (eidolithRuntime.isAudioActive) {
+            eidolithRuntime.playSound(EidolithNativeRuntime.SOUND_ECHO, 7, (0.55f + 0.08f * tone.coerceIn(0, 4)).coerceAtMost(0.95f), 0f, 0f)
+        } else {
+            glass.echo(tone)
+        }
+    }
+    private fun playLandingCue(velocity: Double) {
+        if (eidolithRuntime.isAudioActive) {
+            val g = (0.35f + (kotlin.math.abs(velocity).toFloat() * 1.4f)).coerceIn(0.35f, 0.95f)
+            eidolithRuntime.playSound(EidolithNativeRuntime.SOUND_LANDING, 7, g, 0f, 0f)
+        } else {
+            glass.land(velocity)
+        }
+    }
+    private fun updateNativeEnvironment(day: Double, weather: Weather, cave: Boolean, biome: Biome, cue: Moonwake) {
+        if (eidolithRuntime.isAudioActive) {
+            val biomeId = when {
+                cave -> 2
+                biome == Biome.LANTERNFEN -> 1
+                else -> 0
+            }
+            val rainPct = if (weather == Weather.RAIN) (if (cave) 35 else 85) else 0
+            val ambGainPct = when {
+                cave -> 50
+                weather == Weather.RAIN -> 65
+                else -> 38
+            }
+            val trackId = when {
+                cue == Moonwake.QUIET -> 0
+                cave -> 3
+                day >= 0.55 && day < 0.93 -> 4
+                biome == Biome.LANTERNFEN -> 1
+                else -> 2
+            }
+            val musicGainPct = (cue.gain * 100f).toInt().coerceIn(0, 100)
+            eidolithRuntime.setAmbienceState(biomeId, rainPct, cave, ambGainPct)
+            eidolithRuntime.setMusicState(trackId, musicGainPct)
+        } else {
+            glass.environment(day, weather, cave, biome, cue)
+        }
+    }
     private enum class Panel { CRAFT, BACKPACK, WORKSHOP, SURVEY, MARKS, INFO, CONTROLS, JOURNAL, BLUEPRINT, WORLDS, PAUSE, AUDIO, TOOLS }
     private lateinit var currentSlot:WorldSlot
     private lateinit var slotDirectory:SlotDirectory
@@ -65,6 +161,7 @@ class MainActivity : Activity() {
     private lateinit var vulkanSurface:EidolithVulkanSurfaceView
     private lateinit var vulkanRecoveryNotice:LinearLayout
     private lateinit var vulkanRecoveryText:TextView
+    private var fenUploaded=false
     private var lumenUiAtlas: LumenUiAtlas? = null
     private fun uploadPrismaSurveyorAtlasToVulkan() {
         runCatching {
@@ -311,6 +408,7 @@ class MainActivity : Activity() {
                             pendingDiagnosticsRequest=req
                             // Capture immutable pre-picker snapshot BEFORE Android opens ACTION_CREATE_DOCUMENT.
                             pendingDiagnosticsSnapshot=prePanelSnapshot
+                            activeLifecycleState = EidolithNativeRuntime.LIFECYCLE_DOCUMENT_PICKER
                             eidolithRuntime.setLifecycleState(EidolithNativeRuntime.LIFECYCLE_DOCUMENT_PICKER)
                             val intent=android.content.Intent(android.content.Intent.ACTION_CREATE_DOCUMENT).apply {
                                 addCategory(android.content.Intent.CATEGORY_OPENABLE)
@@ -382,7 +480,7 @@ class MainActivity : Activity() {
                     .setNegativeButton("Cancel",null)
             }
         }
-        glass.play(GlassCue.UI)
+        playCue(GlassCue.UI)
         val window=builder.create()
         if(next==Panel.PAUSE) pauseSource=window
         if(next==Panel.BACKPACK) packSource=window
@@ -531,6 +629,7 @@ class MainActivity : Activity() {
     private fun presentModal(window:AlertDialog,next:Panel) {
         releaseModalReads()
         field.setMenuOpen(true)
+        activeLifecycleState = EidolithNativeRuntime.LIFECYCLE_PAUSED_MENU
         eidolithRuntime.setLifecycleState(EidolithNativeRuntime.LIFECYCLE_PAUSED_MENU)
         panel=next; dialog=window
         window.setOnDismissListener {
@@ -538,6 +637,7 @@ class MainActivity : Activity() {
                 releaseModalReads()
                 dialog=null; panel=null
                 field.setMenuOpen(false)
+                activeLifecycleState = EidolithNativeRuntime.LIFECYCLE_ACTIVE_PLAY
                 eidolithRuntime.setLifecycleState(EidolithNativeRuntime.LIFECYCLE_ACTIVE_PLAY)
             }
         }
@@ -1148,15 +1248,35 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         nextSaveDocumentRequest=savedInstanceState?.getInt("vesper-save-document-next",7400)?.coerceIn(7400,32001) ?: 7400
+        savedInstanceState?.getStringArrayList("vesper-lifecycle-transitions")?.let { saved ->
+            synchronized(lifecycleTransitions) {
+                lifecycleTransitions.clear()
+                saved.takeLast(32).forEach { lifecycleTransitions.addLast(it) }
+            }
+        }
         eidolithRuntime.start(seed = SEED, displayHz = currentDisplayHz())
+        coldUploadPending = true
         uploadPrismaTerrainAtlasToVulkan()
         uploadPrismaSurveyorAtlasToVulkan()
         lumenUiAtlas = uploadLumenUiAtlasToVulkan()
+        fenUploaded = runCatching {
+            val bytes=ByteArray(512*512*4)
+            assets.open("prisma/lanternfen.rgba.gz").use { stream ->
+                java.io.DataInputStream(java.util.zip.GZIPInputStream(stream)).use {
+                    it.readFully(bytes)
+                    check(it.read()==-1)
+                }
+            }
+            eidolithRuntime.uploadSceneAtlas(bytes)
+        }.getOrDefault(false)
         glass = GlassSound(this)
+        glass.readSettings().let { s ->
+            eidolithRuntime.setAudioVolumes(s.master, s.music, s.ambience, s.sfx, !s.enabled)
+        }
         val remembered=runCatching { slotPrefs().getString("active",null) }.getOrNull()
         currentSlot=WorldSlot.entries.firstOrNull { it.name==remembered } ?: WorldSlot.LEGACY
         slotDirectory=SlotDirectory(filesDir.toPath())
-        field = Field(this,currentSlot,slotDirectory,glass::play,{day,weather,cave,biome,cue -> glass.environment(day,weather,cave,biome,cue)},glass::echo,glass::playAt,glass::land,
+        field = Field(this,currentSlot,slotDirectory,::playCue,::updateNativeEnvironment,::playEchoCue,::playSpatialCue,::playLandingCue,
             onNativeFrame = { mx, my, jumpHeld, thermal ->
                 eidolithRuntime.step(
                     displayHz = currentDisplayHz(),
@@ -1198,6 +1318,22 @@ class MainActivity : Activity() {
                     }
                 }
             },
+            onWorldLoadFailed = { failed ->
+                runOnUiThread {
+                    if (isDestroyed || isFinishing) return@runOnUiThread
+                    val b = AlertDialog.Builder(this@MainActivity, R.style.VesperFieldworkDialog)
+                        .setTitle("World could not be opened")
+                        .setMessage("${failed.notice}\n\nReason: ${failed.reason}\nSlot: ${failed.slot.displayName}")
+                        .setPositiveButton("Retry") { _, _ -> field.requestWorldReload(WorldLoadProvenance.RETRY) }
+                        .setNegativeButton("Worlds") { _, _ -> worldMenu() }
+                        .setNeutralButton("Field diagnostics") { _, _ -> showPanel(Panel.INFO) }
+                    if (failed.recoverableBackup) {
+                        b.setMessage("${failed.notice}\n\nA validated backup copy exists. Reason: ${failed.reason}\nSlot: ${failed.slot.displayName}")
+                            .setPositiveButton("Restore backup") { _, _ -> field.requestWorldReload(WorldLoadProvenance.RESTORE) }
+                    }
+                    presentModal(b.create(), Panel.WORLDS)
+                }
+            },
             onNativeTileEdit = { tx, ty, matId, px, py ->
                 eidolithRuntime.applyTileEdit(tx, ty, matId, px, py)
             },
@@ -1205,23 +1341,40 @@ class MainActivity : Activity() {
                 eidolithRuntime.playSound(soundId, prio, gain, dx, dy)
             },
             isNativeAudioActive = { eidolithRuntime.isAudioActive },
-            onVulkanRender = { cols, rows, terrainIds, lightLevels, originX, originY, tilePitchPx, viewW, viewH, skyTop, skyHorizon, daylight, bg, fg ->
+            onVulkanRender = { cols, rows, terrainIds, lightLevels, originX, originY, tilePitchPx, viewW, viewH, skyTop, skyHorizon, daylight, bg, fg, terrainDirty, lightsDirty ->
                 eidolithRuntime.renderVulkanFrame(
                     cols, rows, terrainIds, lightLevels,
                     originX, originY, tilePitchPx, viewW, viewH,
                     skyTop, skyHorizon, daylight,
                     bg.floats, bg.flags, bg.count,
                     fg.floats, fg.flags, fg.count,
+                    terrainDirty, lightsDirty,
                 )
-            }) { found ->
+            },
+            stallFlightLog = stallFlightLog,
+            readLifecycleState = { activeLifecycleState },
+            consumeColdUpload = {
+                val c = coldUploadPending
+                coldUploadPending = false
+                c
+            },
+            isSaveIoActive = { saveIoActive },
+            onSaveIoChanged = { active -> saveIoActive = active },
+            readBackendInfoJson = { eidolithRuntime.getBackendInfoJson() }) { found ->
             stock=found
             if(::hotbar.isInitialized) hotbar.refresh(found,field.mode)
         }
         field.bindUiAtlas(lumenUiAtlas)
+        field.bindSceneAtlas(fenUploaded)
         vulkanSurface=EidolithVulkanSurfaceView(this,eidolithRuntime) { attached ->
             field.setVulkanSurfaceAttached(attached)
-            if (!attached) {
+            if (attached) {
+                coldUploadPending = true
+                recordLifecycleTransition("surface_attached")
+            } else {
+                activeLifecycleState = EidolithNativeRuntime.LIFECYCLE_SURFACE_RECOVERY
                 eidolithRuntime.setLifecycleState(EidolithNativeRuntime.LIFECYCLE_SURFACE_RECOVERY)
+                recordLifecycleTransition("surface_detached")
             }
         }
         hotbar=Hotbar(this,{ showPanel(Panel.BACKPACK) }) { material -> selectTool(material) }
@@ -1429,7 +1582,13 @@ class MainActivity : Activity() {
             visibility=View.VISIBLE
         }
         outer.addView(vulkanRecoveryNotice,FrameLayout.LayoutParams(-1,-1))
-        posture=FoldLayout(this,outer,layout,notice,hardware::reset,field::setViewportPlayable)
+        posture=FoldLayout(this,outer,layout,notice,hardware::reset,field::setViewportPlayable) { nextPosture, isRealFoldChange ->
+            currentPostureLabel = nextPosture
+            recordLifecycleTransition(if (isRealFoldChange) "fold_posture_change" else "posture_observed", isRealFoldChange)
+            if (isRealFoldChange) {
+                eidolithRuntime.step(displayHz = currentDisplayHz(), foldTransition = true)
+            }
+        }
         setContentView(outer)
         outer.requestApplyInsets()
         val restored=savedInstanceState?.getString("vesper-active-panel")
@@ -1440,6 +1599,9 @@ class MainActivity : Activity() {
     override fun onSaveInstanceState(state:Bundle) {
         state.putInt("vesper-save-document-next",nextSaveDocumentRequest) // only request cursor, never URI or bytes
         panel?.let { state.putString("vesper-active-panel",it.name) }
+        synchronized(lifecycleTransitions) {
+            state.putStringArrayList("vesper-lifecycle-transitions", ArrayList(lifecycleTransitions))
+        }
         super.onSaveInstanceState(state)
     }
     private fun selectTool(material:Tile) {
@@ -1498,7 +1660,7 @@ class MainActivity : Activity() {
         if (android.os.Build.VERSION.SDK_INT >= 30) (display?.refreshRate ?: 60f).toInt().coerceAtLeast(1) else 60
     override fun onConfigurationChanged(configuration:android.content.res.Configuration) {
         super.onConfigurationChanged(configuration)
-        eidolithRuntime.step(displayHz = currentDisplayHz(), foldTransition = true)
+        recordLifecycleTransition("config_resize_or_rotation", isRealFold = false)
         applyControlProfile()
     }
     override fun dispatchGenericMotionEvent(event:MotionEvent):Boolean {
@@ -1516,9 +1678,25 @@ class MainActivity : Activity() {
         if(::field.isInitialized && field.lumenOverlay.isOpen) { field.lumenOverlay.close(); return }
         @Suppress("DEPRECATION") super.onBackPressed()
     }
-    override fun onResume() { super.onResume(); eidolithRuntime.setLifecycleState(if(panel!=null) EidolithNativeRuntime.LIFECYCLE_PAUSED_MENU else EidolithNativeRuntime.LIFECYCLE_ACTIVE_PLAY); eidolithRuntime.setPaused(false); eidolithRuntime.step(displayHz = currentDisplayHz()); glass.resume(); field.resume() }
+    override fun onResume() {
+        super.onResume()
+        val st = if(panel!=null) EidolithNativeRuntime.LIFECYCLE_PAUSED_MENU else EidolithNativeRuntime.LIFECYCLE_ACTIVE_PLAY
+        activeLifecycleState = st
+        eidolithRuntime.setLifecycleState(st)
+        eidolithRuntime.setPaused(false)
+        eidolithRuntime.step(displayHz = currentDisplayHz())
+        recordLifecycleTransition("activity_resume")
+        if (!eidolithRuntime.isAudioActive) glass.resume()
+        field.resume()
+    }
     override fun onPause() {
-        if(pendingDiagnosticsRequest==null) eidolithRuntime.setLifecycleState(EidolithNativeRuntime.LIFECYCLE_BACKGROUNDED)
+        if(pendingDiagnosticsRequest==null) {
+            activeLifecycleState = EidolithNativeRuntime.LIFECYCLE_BACKGROUNDED
+            eidolithRuntime.setLifecycleState(EidolithNativeRuntime.LIFECYCLE_BACKGROUNDED)
+        } else {
+            activeLifecycleState = EidolithNativeRuntime.LIFECYCLE_DOCUMENT_PICKER
+        }
+        recordLifecycleTransition("activity_pause")
         eidolithRuntime.setPaused(true)
         if(scaffoldLease!=null) dialog?.setMessage("Reading paused. Reopen the check from the Journal for a current observation.")
         releaseModalReads(); hardware.reset(); field.pause(); glass.pause(); super.onPause()
@@ -1539,14 +1717,27 @@ class MainActivity : Activity() {
     fun buildEidolithDiagnosticsJson(): String {
         val sentinelRaw = runCatching { org.json.JSONObject(eidolithRuntime.exportSentinelJson()) }.getOrElse { org.json.JSONObject() }
         val backendRaw = runCatching { org.json.JSONObject(eidolithRuntime.getBackendInfoJson()) }.getOrElse { org.json.JSONObject() }
+        val flightRaw = runCatching { org.json.JSONObject(stallFlightLog.exportJson()) }.getOrElse { org.json.JSONObject() }
+        val transitionsRaw = org.json.JSONArray().apply {
+            synchronized(lifecycleTransitions) {
+                lifecycleTransitions.forEach { entry ->
+                    runCatching { put(org.json.JSONObject(entry)) }
+                }
+            }
+        }
         return org.json.JSONObject().apply {
             put("app_version", BuildConfig.VERSION_NAME)
             put("git_short_sha", BuildConfig.GIT_SHORT_SHA)
             put("build_flavor", BuildConfig.BUILD_FLAVOR_LABEL)
             put("version_code", BuildConfig.VERSION_CODE)
+            put("posture", currentPostureLabel)
+            put("fold_transitions_verified", foldTransitionsCount)
+            put("audio_owner", if (eidolithRuntime.isAudioActive) "RESONANCE_AAUDIO" else "GLASSSOUND_FALLBACK")
             put("renderer_backend", backendRaw)
             put("kotlin_timing", field.kotlinTimingSummary())
             put("sentinel", sentinelRaw)
+            put("stall_flight_record", flightRaw)
+            put("lifecycle_transitions", transitionsRaw)
             put("canvas_diagnostics", field.diagnostics())
         }.toString(2)
     }
@@ -1595,7 +1786,7 @@ internal data class DrawnBuildPreview(val material:Tile,val x:Int?,val y:Int?,va
                                      val tick:Long,val stock:Int,val hint:String,
                                      val committedTick:Long?=null,val committed:Boolean?=null,
                                      val committedStatus:PlacementStatus?=null,val committedCaption:String?=null)
-private data class Frame(val area: Area, val left: Int, val top: Int, val rasterEpoch:Long, val terrainRaster:FrameTerrainRaster, val cells: IntArray, val index:RasterIndex, val oreAppearance:ByteArray, val wetLampTiles:IntArray,
+private data class Frame(val seed:Long,val flumeDatum:Int,val area: Area, val left: Int, val top: Int, val rasterEpoch:Long, val terrainRaster:FrameTerrainRaster, val cells: IntArray, val index:RasterIndex, val oreAppearance:ByteArray, val wetLampTiles:IntArray,
                          val x0: Double, val y0: Double, val x: Double, val y: Double,
                          val strideBefore:SurveyorStride.Pose,val strideAfter:SurveyorStride.Pose,
                          val flight:SurveyorFlight.Pose,val landingAge:Int,
@@ -1628,15 +1819,26 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val onNativeStepBody:(Double,Double,Double,Boolean,Double,Boolean,Int,DoubleArray)->Int = { _,_,_,_,_,_,_,_ -> -1 },
     private val nativeWorldRuntime:EidolithNativeRuntime? = null,
     private val onVulkanProofChanged:(Boolean)->Unit = {},
+    private val onWorldLoadFailed:(SessionLoadOutcome.Failed)->Unit = {},
     private val onNativeTileEdit:(Long,Long,Int,Float,Float)->Unit = { _,_,_,_,_ -> },
     private val onNativeSound:(Int,Int,Float,Float,Float)->Unit = { _,_,_,_,_ -> },
     private val isNativeAudioActive:()->Boolean = { false },
-    private val onVulkanRender:(Int,Int,ShortArray,ByteArray,Float,Float,Float,Int,Int,Int,Int,Float,LumenQuadBatch,LumenQuadBatch)->Boolean = { _,_,_,_,_,_,_,_,_,_,_,_,_,_ -> false },
+    private val onVulkanRender:(Int,Int,ShortArray,ByteArray,Float,Float,Float,Int,Int,Int,Int,Float,LumenQuadBatch,LumenQuadBatch,Boolean,Boolean)->Boolean = { _,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_ -> false },
+    private val stallFlightLog:StallFlightLog? = null,
+    private val readLifecycleState:()->Int = { EidolithNativeRuntime.LIFECYCLE_ACTIVE_PLAY },
+    private val consumeColdUpload:()->Boolean = { false },
+    private val isSaveIoActive:()->Boolean = { false },
+    private val onSaveIoChanged:(Boolean)->Unit = {},
+    private val readBackendInfoJson:()->String = { "{}" },
     private val inventoryChanged:(Stock)->Unit) : View(context) {
     private val vkBgBatch=LumenQuadBatch(512)
     private val vkFgBatch=LumenQuadBatch(1536)
     val lumenOverlay=LumenOverlayMenu()
     private var uiAtlas:LumenUiAtlas?=null
+    fun bindSceneAtlas(ready:Boolean) {
+        vkBgBatch.artReady=ready
+        vkFgBatch.artReady=ready
+    }
     fun bindUiAtlas(atlas:LumenUiAtlas?) { uiAtlas=atlas }
     private val vkProofBuf=LongArray(4)
     private val worldPoseBuf=DoubleArray(3)
@@ -1644,6 +1846,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val bellViewBuf=LongArray(6)
     private var rustBellSite:BellSite?=null
     private var rustBellView:BellView=BellView(BellState.IDLE)
+    private var sceneMatchesRaster=true
     private var vkRustCells=ByteArray(0)
     @Volatile private var nativeWorldSessionId=0L
     @Volatile private var vulkanSurfaceAttached=false
@@ -1748,10 +1951,18 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             postDelayed(this,1000)
         }
     }
+    private var lastFrameVsyncNs=0L
+    private var lastFrameExitNs=0L
+    private var lastGcCount=0L
+    private var lastTerrainCacheHit=false
+    private var lastSubmittedQuadCount=0
     private val choreographer=Choreographer.getInstance()
     private val frameCallback=object:Choreographer.FrameCallback {
         override fun doFrame(frameTimeNanos:Long) {
             if(!active) return
+            val cbStartNs=android.os.SystemClock.elapsedRealtimeNanos()
+            val intervalUs=if(lastFrameVsyncNs>0L && frameTimeNanos>lastFrameVsyncNs) (frameTimeNanos-lastFrameVsyncNs)/1000L else 0L
+            lastFrameVsyncNs=frameTimeNanos
             frameTimes.frame(frameTimeNanos)
             val m=mobile
             val h=hardware
@@ -1767,6 +1978,49 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 if(timed) drawWall.record(began,android.os.SystemClock.elapsedRealtimeNanos())
                 drawTimes.frame(frameTimeNanos)
             }
+            val cbExitNs=android.os.SystemClock.elapsedRealtimeNanos()
+            stallFlightLog?.let { log ->
+                val gcNow=runCatching { android.os.Debug.getRuntimeStat("art.gc.gc-count")?.toLongOrNull() ?: lastGcCount }.getOrDefault(lastGcCount)
+                val gcDelta=(gcNow-lastGcCount).coerceAtLeast(0L)
+                lastGcCount=gcNow
+                val s=log.scratch
+                s.frameId=vulkanSubmittedFrames
+                s.vsyncNs=frameTimeNanos
+                s.callbackStartNs=cbStartNs
+                s.prevCallbackExitNs=lastFrameExitNs
+                s.intervalUs=intervalUs
+                s.lifecycleState=readLifecycleState()
+                s.worldSessionId=nativeWorldSessionId
+                s.surfaceGen=lastProvenGeneration
+                s.requestEpoch=lastProvenEpoch
+                s.prepUs=lastKotlinPrepUs
+                s.jniCopyUs=lastJniSubmitUs
+                s.quadCount=lastSubmittedQuadCount
+                s.terrainCacheHit=lastTerrainCacheHit
+                s.coldUpload=consumeColdUpload()
+                s.saveIo=isSaveIoActive()
+                s.gcCountDelta=gcDelta
+                // Refresh worker stage timings only on slow frames to keep steady-state overhead zero.
+                if(intervalUs>StallFlightLog.ACTIVE_FREEZE_THRESHOLD_US) {
+                    runCatching {
+                        val root=org.json.JSONObject(readBackendInfoJson())
+                        val lum=root.optJSONObject("lumen") ?: root
+                        s.gpuPassUs=lum.optLong("gpu_pass_us",-1L)
+                        s.workerQueueAgeUs=lum.optLong("worker_queue_age_us",0L)
+                        s.fenceWaitUs=lum.optLong("fence_wait_us",0L)
+                        s.buildQuadsUs=lum.optLong("build_quads_us",0L)
+                        s.acquireUs=lum.optLong("acquire_us",0L)
+                        s.recordUs=lum.optLong("record_us",0L)
+                        s.submitUs=lum.optLong("submit_us",0L)
+                        s.presentUs=lum.optLong("present_us",0L)
+                    }
+                } else {
+                    s.gpuPassUs=-1L; s.workerQueueAgeUs=0L; s.fenceWaitUs=0L
+                    s.buildQuadsUs=0L; s.acquireUs=0L; s.recordUs=0L; s.submitUs=0L; s.presentUs=0L
+                }
+                log.recordScratch()
+            }
+            lastFrameExitNs=cbExitNs
             choreographer.postFrameCallback(this)
         }
     }
@@ -2272,22 +2526,53 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         choreographer.removeFrameCallback(frameCallback); removeCallbacks(thermalPoll)
     }
 
-    private fun load():Sandbox {
-        val inspected=slotDirectory.open(slot)
-        allowSave=inspected.mayAutosave || (slot==WorldSlot.LEGACY && inspected.state==SlotState.VACANT)
-        saveNotice=if(inspected.world==null && !allowSave)
-            "Original save files kept. Playing a temporary world; saving is paused." else inspected.notice
-        return inspected.world ?: Sandbox.begin(SEED)
+    private val sessionLoader=WorldSessionLoader()
+    @Volatile private var pendingLoadProvenance:WorldLoadProvenance?=null
+    @Volatile private var loadFailed=false
+    fun requestWorldReload(provenance:WorldLoadProvenance) {
+        pendingLoadProvenance=provenance
+        loadFailed=false
+        world=null
+    }
+    private fun loadWithProvenance():SessionLoadOutcome {
+        val files=slotDirectory.files(slot)
+        val explicit=pendingLoadProvenance
+        pendingLoadProvenance=null
+        val provenance=explicit ?: if(files.vacant && slot==WorldSlot.LEGACY) WorldLoadProvenance.NEW else WorldLoadProvenance.OPEN
+        val nrt=nativeWorldRuntime
+        val backend=nrt?.let { rt ->
+            object : NativeSessionBackend {
+                override val isActive: Boolean get() = rt.isActive
+                override fun worldBegin(seed: Long): Long = rt.worldBegin(seed)
+                override fun worldDecode(bytes: ByteArray): Long = rt.worldDecode(bytes)
+                override fun worldEncode(): ByteArray? = rt.worldEncode()
+                override fun readSnapshot(outPose3: DoubleArray, outInv6: IntArray, outMeta4: LongArray): Int =
+                    rt.worldReadSnapshot(outPose3, outInv6, outMeta4)
+            }
+        }
+        return sessionLoader.loadSlot(
+            slot = slot,
+            files = files,
+            provenance = provenance,
+            newSeed = if (provenance == WorldLoadProvenance.NEW) SEED else null,
+            backend = backend,
+        )
     }
     private fun save() {
         val g = world ?: return
-        if (!allowSave) return
+        if (!allowSave || loadFailed) return
+        onSaveIoChanged(true)
         try {
-            val bytes = g.encode()
+            val bytes = g.encodeOrNull()
+            if (bytes == null) {
+                saveNotice = "Save failed — native state not serialized. Previous file retained."
+                return
+            }
             val out = store.startWrite()
             try { out.write(bytes); store.finishWrite(out) }
             catch (e: Exception) { store.failWrite(out); throw e }
         } catch (_: Exception) { saveNotice = "Save failed. Previous file retained." }
+        finally { onSaveIoChanged(false) }
     }
     private fun pulse() {
         if (!active) return
@@ -2309,18 +2594,23 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             if(BuildConfig.DEBUG) ViewportClockProbe.publish(world?.clockTicks ?: -1L,viewport.revision,false,menuGate.open)
             return
         }
-        val g = world ?: load().also {
-            world=it
-            val nrt = nativeWorldRuntime
-            if (nrt != null && nrt.isActive) {
-                val sid = if (it.clockTicks > 0L || it.terrainEpoch > 0L || it.ownsMossboundPick) {
-                    val decoded = nrt.worldDecode(it.encode())
-                    if (decoded > 0L) decoded else nrt.worldBegin(it.seed)
-                } else {
-                    nrt.worldBegin(it.seed)
-                }
-                if (sid > 0L) {
-                    nativeWorldSessionId = sid
+        if (loadFailed) return
+        val g = world ?: when (val outcome = loadWithProvenance()) {
+            is SessionLoadOutcome.Failed -> {
+                allowSave = false
+                loadFailed = true
+                saveNotice = outcome.notice
+                onWorldLoadFailed(outcome)
+                return
+            }
+            is SessionLoadOutcome.Ready -> outcome.world.also {
+                allowSave = outcome.mayAutosave
+                saveNotice = outcome.notice
+                world = it
+                nativeWorldSessionId = outcome.sessionId
+                val nrt = nativeWorldRuntime
+                if (nrt != null && nrt.isActive && outcome.sessionId > 0L) {
+                    val sid = outcome.sessionId
                     var localEventId = 0L
                     it.nativeAuthority = object : com.shamelessabyss.vesperwake.core.NativeWorldAuthority {
                         override fun stepTick(moveAxis: Double, jumpPressed: Boolean, outPose3: DoubleArray, outMeta3: LongArray): Int =
@@ -2346,13 +2636,13 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     }
                     it.syncFromNativeSnapshot()
                 }
+                onNativeBeginSession(it.seed)
+                heldBuildWorker=HeldBuildWorker(it)
+                hasFirstLightScaffold=it.seed==FirstLightRoute.SEED
+                val invTotal=(it.count(Tile.EARTH)+it.count(Tile.MOSS)+it.count(Tile.STONE)+it.count(Tile.LUMEN)).toLong()
+                val px=floor(it.x).toLong(); val py=floor(it.y).toLong()
+                post { onNativeSync(it.seed,px,py,encounter.resolve.toLong(),invTotal) }
             }
-            onNativeBeginSession(it.seed)
-            heldBuildWorker=HeldBuildWorker(it)
-            hasFirstLightScaffold=it.seed==FirstLightRoute.SEED
-            val invTotal=(it.count(Tile.EARTH)+it.count(Tile.MOSS)+it.count(Tile.STONE)+it.count(Tile.LUMEN)).toLong()
-            val px=floor(it.x).toLong(); val py=floor(it.y).toLong()
-            post { onNativeSync(it.seed,px,py,encounter.resolve.toLong(),invTotal) }
         }
         // Fail-closed surface recovery: keep publishing initial snapshot so Vulkan can attach and prove,
         // but halt ALL simulation stepping and world mutations until the current surface presents!
@@ -2949,7 +3239,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val nrtBellSnap = nativeWorldRuntime?.takeIf { it.isActive }
         val activeBellView = if (nrtBellSnap != null) rustBellView.takeIf { rustBellSite != null || g.clockTicks < bellNoticeUntil }
             else bellBelow.view.takeIf { bellBelow.active || g.clockTicks < bellNoticeUntil }
-        latest = Frame(a,left,top,rasterEpoch,terrainRaster,raster,rasterIndex,oreAppearance,wetLampTiles,x0,y0,g.x,g.y,strideBefore,strideAfter,surveyorFlight.pose,surveyorFlight.landingAge,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,phase,weather,rainWindow,shelterSurvey.statusAt(g,sx,sy),animals,animalMotion,gate.revision,viewport.revision,motionLifecycle,reach,g.ownsMossboundPick,dig,building,buildCommitNotice,
+        latest = Frame(g.seed,g.groundElevation(Lanternfen.spill(g.seed)),a,left,top,rasterEpoch,terrainRaster,raster,rasterIndex,oreAppearance,wetLampTiles,x0,y0,g.x,g.y,strideBefore,strideAfter,surveyorFlight.pose,surveyorFlight.landingAge,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,phase,weather,rainWindow,shelterSurvey.statusAt(g,sx,sy),animals,animalMotion,gate.revision,viewport.revision,motionLifecycle,reach,g.ownsMossboundPick,dig,building,buildCommitNotice,
             miningFraction,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,g.currentSurveyStep(),selected,trailSnapshot,refreshTrailSurvey(g).route,surveyLine,camps,echoMark,camera,landmark,moths,strataWindow.sample(g,left,a.cols),twoLights.page,mineNotice,mineReceipt,miningChips,mineFocus,seamFace,activeBellView,wisps.list(),holdPreview,stepPreview,lastStepCommit,campFootprint,g.isGrounded,visibility)
     }
     private fun miningCue(tile:Tile)=when(tile) {
@@ -3306,12 +3596,14 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 vkCacheEpoch==p.rasterEpoch && vkCacheCellsRef===p.cells &&
                 vkCacheOreRef===p.oreAppearance && vkCacheVisHash==visHash
             val lightsSame=terrainSame && vkCacheLightsRef===p.lights
+            lastTerrainCacheHit=terrainSame
             if(terrainSame) {
                 vkTerrainCacheHits++
             } else {
                 vkTerrainCacheMisses++
                 // Sample authoritative tile ordinals directly from single-owner Rust VesperWorld when live.
                 val nrtVp = nativeWorldRuntime?.takeIf { it.isActive && nativeWorldSessionId > 0L }
+                sceneMatchesRaster=true
                 val rustSampled = if (nrtVp != null) {
                     if (vkRustCells.size < totalCells) vkRustCells = ByteArray(totalCells)
                     nrtVp.worldSampleViewport(p.left, p.top, cols, rows, vkRustCells) == totalCells
@@ -3320,6 +3612,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     val col=i%cols; val row=i/cols
                     val wx=p.left+col; val wy=p.top+row
                     val actual=if(rustSampled) vkRustCells[i].toInt() and 0xFF else p.cells[i]
+                    if(actual!=p.cells[i]) sceneMatchesRaster=false
                     val tile=if(actual==Tile.LUMEN.ordinal && p.oreAppearance[i]==OreVisibility.HIDDEN) {
                         Tile.STONE.ordinal
                     } else actual
@@ -3379,9 +3672,15 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
 
             // BG layer: moon, stars, parallax skyline, strata cave backing
             if((qaPassMask and 4)!=0) {
-                vkBgBatch.moon(width*.78f,height*.19f,u,daylight)
-                vkBgBatch.stars(width,height,scale,(1.0-daylight*.76).toFloat())
-                vkBgBatch.skyline(width,height,cx,daylight.toFloat())
+                if(sceneMatchesRaster && vkBgBatch.artReady && p.biome==Biome.LANTERNFEN) {
+                    Lanternfen.vista(vkBgBatch,width,height,u,cx,cy,p.left,p.top,cols,terrainCells,
+                        p.seed,p.flumeDatum,daylight.toFloat(),p.clockTicks,
+                        canAnimateField && !weatherMotionReduced,p.weather==Weather.RAIN)
+                } else {
+                    vkBgBatch.moon(width*.78f,height*.19f,u,daylight)
+                    vkBgBatch.stars(width,height,scale,(1.0-daylight*.76).toFloat())
+                    vkBgBatch.skyline(width,height,cx,daylight.toFloat())
+                }
                 if(strataRef!=null) {
                     for(sc in 0 until cols) {
                         val sx=floor((originX+sc*u).toDouble()).toFloat()
@@ -3395,6 +3694,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             val passActors=(qaPassMask and 2)!=0
             val passEffects=(qaPassMask and 4)!=0
             val passHud=(qaPassMask and 8)!=0
+            if(passEffects) Lanternfen.shadow(vkFgBatch,terrainCells,cols,p.left,p.top,p.lights,
+                strataRef,originX,originY,u,width,height)
             if(passActors) {
                 // Flora (wick reeds & steppe tufts)
                 if(strataRef!=null && u>=14f) {
@@ -3408,10 +3709,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         if(tx<-u || tx>width+u || ty<-u || ty>height+u) continue
                         val reed=FenSurface.reed(wx,wy,datum,true,true)
                         if(reed>=0) {
-                            val sway=WickReedSway.angleDegrees(p.clockTicks,t,wx,wy,reed,canAnimateField)
-                            val tipX=tx+u*0.5f+sway*0.04f*u
-                            vkFgBatch.rect(tx+u*0.46f,ty-u*0.48f,tx+u*0.54f,ty+u*0.04f,0xff7cb092.toInt())
-                            vkFgBatch.rect(tipX-u*0.09f,ty-u*0.56f,tipX+u*0.09f,ty-u*0.38f,0xfff2d28a.toInt())
+                            val phase=if(canAnimateField) ((p.clockTicks/12+wx) and 1L).toInt() else 0
+                            vkFgBatch.fen(FenArt.REED,reed+phase,tx,ty-u,u,u)
+                        } else if(RegionClimate.at(wx)==Biome.LANTERNFEN && (wx+wy)%3!=0) {
+                            vkFgBatch.fen(FenArt.REED,3+Math.floorMod(wx*31+wy,3),tx,ty-u*.68f,u,u*.68f)
                         }
                         val variant=SteppeSurface.variant(wx,wy,datum,true,true)
                         if(variant>=0) {
@@ -3455,11 +3756,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 for(moth in p.moths) {
                     val x=mx+(moth.x-cx).toFloat()*u; val y=my+(moth.y-cy).toFloat()*u
                     if(x>=-u && x<=width+u && y>=-u && y<=height+u) {
-                        val flap=(((p.clockTicks%16L)+t+(moth.lanternX and 7))%16.0/16.0).toFloat()
-                        val wySpan=u*(0.12f+0.12f*kotlin.math.abs(kotlin.math.sin(flap*PI*2.0)).toFloat())
-                        vkFgBatch.rect(x-u*0.26f,y-wySpan,x-u*0.04f,y+wySpan*0.6f,0xffd7c8ff.toInt())
-                        vkFgBatch.rect(x+u*0.04f,y-wySpan,x+u*0.26f,y+wySpan*0.6f,0xffd7c8ff.toInt())
-                        vkFgBatch.rect(x-u*0.05f,y-u*0.08f,x+u*0.05f,y+u*0.08f,0xfffff0c2.toInt())
+                        val flap=if(canAnimateField) ((p.clockTicks/3+moth.lanternX) and 3L).toInt() else 0
+                        vkFgBatch.fen(FenArt.MOTH,flap,x-.42f*u,y-.31f*u,.84f*u,.62f*u)
                     }
                 }
                 // Wildlife (Mosskippers & Glassbacks)
@@ -3469,16 +3767,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     val x=mx+(pos+.5-cx).toFloat()*u
                     val y=my+(animal.ground-cy).toFloat()*u
                     if(x<-u || x>width+u || y<-u || y>height+u) continue
-                    if(animal.species==Species.MOSSKIPPER) {
-                        vkFgBatch.rect(x-u*0.26f,y-u*0.30f,x+u*0.26f,y,0xff74b889.toInt())
-                        vkFgBatch.rect(x-u*0.18f,y-u*0.40f,x-u*0.06f,y-u*0.28f,0xff1b1429.toInt())
-                        vkFgBatch.rect(x+u*0.06f,y-u*0.40f,x+u*0.18f,y-u*0.28f,0xff1b1429.toInt())
-                    } else {
-                        val warned=GlassbackTelegraph.warningVisible(animal.intent==Intent.WARN,if(motionContextCurrent) p.warning else null,animal.id,p.clockTicks)
-                        val bodyCol=if(warned) 0xfff08a72.toInt() else 0xff8a7ba8.toInt()
-                        vkFgBatch.rect(x-u*0.42f,y-u*0.48f,x+u*0.42f,y,bodyCol)
-                        vkFgBatch.rect(x-u*0.28f,y-u*0.64f,x+u*0.28f,y-u*0.46f,0xffc9e4f2.toInt())
-                    }
+                    Lanternfen.animal(vkFgBatch,animal,p.animalMotion,if(motionContextCurrent) p.warning else null,
+                        playerX,x,y,u,p.clockTicks,t,animOk)
                 }
                 // Bell Below
                 p.bell?.let { trial ->
@@ -3528,6 +3818,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 val sx=mx+(playerX-cx).toFloat()*u
                 val sy=my+(playerY-cy).toFloat()*u
                 vkFgBatch.surveyor(sFrame,sx,sy,u,playerFacesLeft)
+                if(p.guideMode==Tile.AIR) Lanternfen.pick(vkFgBatch,sx,sy,u,playerFacesLeft,
+                    p.upgraded,p.strideAfter,p.progress,canAnimateField)
             }
 
             // FG layer — EFFECTS, LIGHTING, RAIN, RETICLE, PREVIEW (bit 2)
@@ -3545,42 +3837,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     atPlayerCamera() && campAction==null && !stepBusy && it.material==drawMode && it.generation==controlsGeneration
             }
             if(passEffects) {
-                // World-space foreground cave darkness veil (follows sky exposure & actual lights).
-                for(i in p.cells.indices) {
-                    val col=i%cols; val row=i/cols
-                    val wx=p.left+col; val wy=p.top+row
-                    val datum=strataRef?.elevation(col) ?: 10
-                    val depth=wy-datum
-                    if(depth<0) continue
-                    val exposed=p.cells[i]==0 || PrismaAtlas.hasAirNeighbor(p.cells,cols,rows,col,row)
-                    val level=if(!exposed) 0 else maxOf(p.lights?.at(wx,wy) ?: 0,
-                        p.lights?.at(wx-1,wy) ?: 0,p.lights?.at(wx+1,wy) ?: 0,
-                        p.lights?.at(wx,wy-1) ?: 0,p.lights?.at(wx,wy+1) ?: 0)
-                    val underground=(depth/7f).coerceIn(0f,1f)
-                    val shadow=((if(exposed) 185 else 210)*underground*(1-level/8f)).toInt().coerceIn(0,220)
-                    if(shadow>0) {
-                        val tx=mx+(wx-cx).toFloat()*u; val ty=my+(wy-cy).toFloat()*u
-                        vkFgBatch.rect(floor(tx.toDouble()).toFloat(),floor(ty.toDouble()).toFloat(),
-                            ceil((tx+u).toDouble()).toFloat(),ceil((ty+u).toDouble()).toFloat(),(shadow shl 24) or 0x0b0918)
-                    }
-                }
                 // Rain streaks (sky-occluded per tile)
                 val rainStreaks=cosmeticTier.rainStreaks(weatherMotionReduced)
-                if(p.rainWindow.any && rainStreaks>0) {
-                    val w=max(1,width); val h=max(1,height)
-                    val shift=(p.clockTicks%1800).toInt()
-                    val cap=min(rainStreaks,96)
-                    for(i in 0 until cap) {
-                        val rx=((i*109+shift*2)%w).toFloat()
-                        val ry=((i*173+shift*11)%h).toFloat()
-                        val ex=rx-3*scale; val ey=ry+12*scale
-                        val ix=floor(cx+(rx-mx)/u).toInt()-p.left; val iy=floor(cy+(ry-my)/u).toInt()-p.top
-                        val jx=floor(cx+(ex-mx)/u).toInt()-p.left; val jy=floor(cy+(ey-my)/u).toInt()-p.top
-                        if(p.rainWindow.streakVisible(p.index,ix,iy,jx,jy)) {
-                            vkFgBatch.rainStreak(rx,ry,-3*scale,12*scale,scale.coerceAtLeast(1f),0x668cbbde)
-                        }
-                    }
-                }
+                Lanternfen.rain(vkFgBatch,p.rainWindow,p.index,rainStreaks,width,height,scale,
+                    p.clockTicks,cx,cy,u,p.left,p.top)
                 // Mining chips
                 if(canAnimateField && atPlayerCamera()) p.miningChips?.let { burst ->
                     val age=burst.ageAt(p.clockTicks,controlsGeneration,buildModeRevision)
@@ -3666,9 +3926,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
 
             val jniStartNs=android.os.SystemClock.elapsedRealtimeNanos()
             lastKotlinPrepUs=(jniStartNs-prepStartNs)/1000L
+            lastSubmittedQuadCount=vkBgBatch.count+vkFgBatch.count
             val proven=if((qaPassMask and 1)!=0) {
                 onVulkanRender(cols,rows,vkTerrainIds,vkLightLevels,originX,originY,u,width,height,
-                    p.biome.topColor,p.biome.horizon,daylight.toFloat(),vkBgBatch,vkFgBatch)
+                    p.biome.topColor,p.biome.horizon,daylight.toFloat(),vkBgBatch,vkFgBatch,!terrainSame,!lightsSame)
             } else false
             lastJniSubmitUs=(android.os.SystemClock.elapsedRealtimeNanos()-jniStartNs)/1000L
             proven
