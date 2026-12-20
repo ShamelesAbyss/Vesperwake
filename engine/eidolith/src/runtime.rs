@@ -774,7 +774,14 @@ impl EidolithRuntime {
     }
 
     pub fn export_sentinel_json(&mut self) -> String {
-        self.sentinel.export_json()
+        use std::fmt::Write;
+        let mut json = self.sentinel.export_json();
+        let (track, pct, frames) = self.audio_channel.rendered_music();
+        if json.ends_with('}') {
+            json.pop();
+            let _ = write!(json, r#","music_track":{track},"music_gain_pct":{pct},"music_frames":{frames}}}"#);
+        }
+        json
     }
 
     /// Request permanent audio shutdown and mark runtime uninitialized.

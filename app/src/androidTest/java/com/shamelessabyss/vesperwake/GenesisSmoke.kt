@@ -1276,8 +1276,8 @@ class GenesisSmoke : Instrumentation() {
         }
         checkpoint("prisma-attached-low-dock-profile-and-focus-callbacks")
     }
-    /** Inject already-admitted cues into the real Field callback; observe actual MediaPlayer state. */
-    private fun verifyPrismaAdmittedPlayback(field:View) {
+    /** Observe the active mixer's response to the real Field callback, without creating a player. */
+    private fun verifyPrismaAdmittedPlayback(field:View) = evidenceClock { clock ->
         val owner=field.javaClass
         val menu=owner.getDeclaredMethod("setMenuOpen",Boolean::class.javaPrimitiveType).apply { isAccessible=true }
         val environment=owner.getDeclaredField("lastEnvironment").apply { isAccessible=true }
@@ -1285,31 +1285,64 @@ class GenesisSmoke : Instrumentation() {
         @Suppress("UNCHECKED_CAST")
         val publish=callback.get(field) as (Double,com.shamelessabyss.vesperwake.core.Weather,Boolean,
             com.shamelessabyss.vesperwake.core.Biome,com.shamelessabyss.vesperwake.core.Moonwake)->Unit
-        var audio:GlassSound?=null
-        runOnMainSync {
-            val member=MainActivity::class.java.getDeclaredField("glass").apply { isAccessible=true }
-            audio=member.get(checkNotNull(resumed)) as GlassSound
-            menu.invoke(field,true)
+        val activity=checkNotNull(resumed as? MainActivity)
+        fun audioOwner():String {
+            var report=""
+            runOnMainSync { report=activity.buildEidolithDiagnosticsJson() }
+            val diagnostics=org.json.JSONObject(report)
+            val name=diagnostics.getString("audio_owner")
+            check(name in setOf("RESONANCE_AAUDIO","GLASSSOUND_FALLBACK"))
+            check(diagnostics.getJSONObject("renderer_backend").optBoolean("aaudio_active")==
+                (name=="RESONANCE_AAUDIO")) { "Inconsistent mixer ownership: $name" }
+            return name
         }
-        // Let the existing gate consume in-flight worker publication; no second mixer is created.
-        SystemClock.sleep(100)
-        val lines=StringBuilder("Injected admitted-cue callback wiring, not physical audibility.\n")
+        val mixer=audioOwner()
+        val lines=StringBuilder("Injected admitted-cue callback wiring. Owner=$mixer. Physical audibility unmeasured.\n")
+        // Pause simulation publications only. The Activity remains resumed and audio stays live.
+        runOnMainSync { menu.invoke(field,true) }
         try {
+            val deadline=SystemClock.uptimeMillis()+5000
+            while(clock.get()?.paused!=true && SystemClock.uptimeMillis()<deadline) SystemClock.sleep(20)
+            check(clock.get()?.paused==true) { "Simulation did not acknowledge the score gate" }
+            val fallback=if(mixer=="GLASSSOUND_FALLBACK") {
+                val member=MainActivity::class.java.getDeclaredField("glass").apply { isAccessible=true }
+                member.get(activity) as GlassSound
+            } else null
             for((cue,key) in listOf(
                 com.shamelessabyss.vesperwake.core.Moonwake.FIRST_COLOR to "moonwake-FIRST_COLOR",
                 com.shamelessabyss.vesperwake.core.Moonwake.UNDER_STONE to "moonwake-UNDER_STONE",
                 com.shamelessabyss.vesperwake.core.Moonwake.RAIN to "music-RAIN")) {
-                runOnMainSync { publish(.05,com.shamelessabyss.vesperwake.core.Weather.RAIN,false,
+                val cave=cue==com.shamelessabyss.vesperwake.core.Moonwake.UNDER_STONE
+                val track=if(cave) 3 else 1
+                val gain=(cue.gain*100f).toInt()
+                runOnMainSync { publish(.05,com.shamelessabyss.vesperwake.core.Weather.RAIN,cave,
                     com.shamelessabyss.vesperwake.core.Biome.LANTERNFEN,cue) }
                 var observed=""
+                var matchedFrames:Long?=null
                 var playing=false
                 for(attempt in 0 until 160) {
-                    runOnMainSync { observed=checkNotNull(audio).diagnostics() }
-                    if(observed.contains("Music: target=$key; current=$key; playing=true; pending=false")) {
-                        playing=true; break
+                    if(fallback!=null) {
+                        runOnMainSync { observed=fallback.diagnostics() }
+                        playing=observed.contains("Music: target=$key; current=$key; playing=true; pending=false")
+                    } else {
+                        var raw=""
+                        runOnMainSync { raw=activity.exportNativeSentinelJson() }
+                        val report=org.json.JSONObject(raw)
+                        val actual=report.getInt("music_track")
+                        val target=report.getInt("music_gain_pct")
+                        val frames=report.getLong("music_frames")
+                        observed="track=$actual gain=$target expected=$track/$gain frames=$matchedFrames->$frames"
+                        // A queued target or live stream alone cannot demonstrate cue playback.
+                        // Demand two matching consumed blocks with new music frames between them.
+                        if(actual==track && target==gain) {
+                            playing=matchedFrames?.let { frames>it } ?: false
+                            matchedFrames=frames
+                        } else matchedFrames=null
                     }
+                    if(playing) break
                     SystemClock.sleep(50)
                 }
+                check(audioOwner()==mixer) { "Mixer ownership changed during $cue" }
                 check(playing) { "Admitted $cue did not reach actual player: $observed" }
                 lines.append("$cue\n$observed\n")
             }
