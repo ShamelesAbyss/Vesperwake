@@ -219,6 +219,9 @@ pub struct VesperWorld {
     pub qa_force_reject_edits: bool,
     pub bell: BellTrial,
     pub(crate) road: crate::water_road::Road,
+    // Derived Classic plan and inspection only. Never written to VSPR.
+    pub(crate) works: std::sync::OnceLock<Option<crate::water_sites::Site>>,
+    pub(crate) rating: Option<(i64,crate::water_sites::Status)>,
 }
 
 impl VesperWorld {
@@ -247,6 +250,8 @@ impl VesperWorld {
             qa_force_reject_edits: false,
             bell: BellTrial::default(),
             road: Default::default(),
+            works: Default::default(),
+            rating: None,
         };
         w.y = f64::from(w.surface(0)) - 1.0;
         w
@@ -473,7 +478,8 @@ impl VesperWorld {
                     break;
                 }
             }
-            if exposed {
+            // Excavated mill drains are persistent construction, not bare moss.
+            if exposed && !self.works.get().copied().flatten().is_some_and(|site| site.is_drain(col,top)) {
                 self.edits.remove(&(col, top));
                 self.terrain_epoch += 1;
             }
@@ -615,7 +621,7 @@ impl VesperWorld {
     }
 
     pub fn work_mine(&mut self, session_id: u64, event_id: u64, x: i32, y: i32) -> i32 {
-        if !self.reachable(x, y) || self.locked_capstone(x,y) {
+        if !self.reachable(x, y) {
             self.cancel_mining();
             return MINE_REJECTED;
         }

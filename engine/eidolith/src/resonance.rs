@@ -306,6 +306,8 @@ pub struct AudioChannel<const N: usize> {
     listener_y_bits: AtomicU32,
     listener_radius_bits: AtomicU32,
     biome_packed: AtomicU64, // low 8 bits = biome ordinal, bits 32..64 = target_gain f32 bits
+    // Single callback writer, coherent track/gain/frame witness for diagnostics.
+    rendered_music: AtomicU64,
     music_packed: AtomicU64, // low 8 bits = track_id (0=off,1=lanternfen,2=steppe,3=cave,4=night), bits 32..64 = gain f32 bits
     rain_packed: AtomicU64,  // b0 = rain_pct (0..=100), b1 = underground (0/1)
     volumes_packed: AtomicU64, // b0=master%, b1=music%, b2=ambience%, b3=sfx%, b4=muted(0/1)
@@ -327,6 +329,7 @@ impl<const N: usize> AudioChannel<N> {
             listener_y_bits: AtomicU32::new(0.0f32.to_bits()),
             listener_radius_bits: AtomicU32::new(24.0f32.to_bits()),
             biome_packed: AtomicU64::new(0),
+            rendered_music: AtomicU64::new(0),
             music_packed: AtomicU64::new(0),
             rain_packed: AtomicU64::new(0),
             volumes_packed: AtomicU64::new(default_vols),
@@ -343,6 +346,11 @@ impl<const N: usize> AudioChannel<N> {
             | (u64::from(sfx.min(100)) << 24)
             | (u64::from(muted) << 32);
         self.volumes_packed.store(packed, Ordering::Release);
+    }
+
+    pub fn rendered_music(&self) -> (u8,u8,u64) {
+        let word = self.rendered_music.load(Ordering::Acquire);
+        (word as u8, (word >> 8) as u8, word >> 16)
     }
 
     pub fn set_music_state(&self, track_id: u8, target_gain: f32) {
@@ -512,6 +520,7 @@ pub struct AudioMixer {
     focus_gain: f32,
     ambience: [AmbienceChannel; 4],
     ambience_rng: u32,
+    music_frames: u64,
     music_track: u8,
     music_gain: f32,
     music_target_gain: f32,
@@ -551,6 +560,7 @@ impl AudioMixer {
                 AmbienceChannel::new(BiomeId::Underworld),
             ],
             ambience_rng: 0x6D2B_79F5,
+            music_frames: 0,
             music_track: 0,
             music_gain: 0.0,
             music_target_gain: 0.0,
@@ -657,6 +667,9 @@ impl AudioMixer {
         }
         self.drain_queue(&channel.commands);
         self.render_block(interleaved_stereo);
+        let pct = (self.music_target_gain * 100.0).round() as u64;
+        channel.rendered_music.store((self.music_frames << 16) | (pct << 8) |
+            u64::from(self.music_track), Ordering::Release);
         if (master - 1.0).abs() > 1e-4 {
             for s in interleaved_stereo.iter_mut() {
                 *s *= master;
@@ -818,6 +831,7 @@ impl AudioMixer {
             let m_target = if self.music_track == 0 { 0.0 } else { self.music_target_gain };
             self.music_gain += (m_target - self.music_gain) * amb_smooth;
             if self.music_gain > 1e-4 && self.music_scale > 0.0 {
+                self.music_frames = self.music_frames.wrapping_add(1);
                 let root = match self.music_track {
                     1 => 146.83, // Lanternfen (D3)
                     2 => 164.81, // Vitrial Steppe (E3)
