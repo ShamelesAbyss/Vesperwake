@@ -21,6 +21,39 @@ internal fun verifyFieldworkAccessibilityForSmoke(context:Activity) = withAttach
         check(view.isAttachedToWindow) { "Fieldwork accessibility probe view is detached" }
         return AccessibilityNodeInfoCompat.wrap(view.createAccessibilityNodeInfo())
     }
+    // The real native pause menu needs no gameplay/save owner to expose its controls.
+    var pauseLive=true
+    val pauseClicks=mutableListOf<String>()
+    val pause=ExpeditionSheet(context,{ pauseLive },null)
+    pause.primary { pauseClicks.add("resume") }
+    pause.row("Field diagnostics") { pauseClicks.add("diagnostics") }
+    fixture.mountAccessibilityFixture(pause)
+    val pauseButtons=walk(pause).filterIsInstance<Button>().toList()
+    check(pauseButtons.none { it.text.toString().startsWith("Save") })
+    val resume=pauseButtons.single { it.text=="Resume expedition" }
+    val diagnostics=pauseButtons.single { it.text=="Field diagnostics" }
+    check(node(resume).isClickable && node(diagnostics).isClickable)
+    check(resume.performClick() && diagnostics.performClick() && pauseClicks==listOf("resume","diagnostics"))
+    pauseLive=false
+    check(diagnostics.performClick() && pauseClicks==listOf("resume","diagnostics"))
+
+    // Put a non-recipe between recipe labels: the second recipe must not inherit a positional plan.
+    val switchback="Switchback Step: 3 Stone · two treads"
+    val choices=listOf(FieldworkChoice("Craft first",BackpackCatalog.Plan.PRESS_STONE),
+        FieldworkChoice(switchback),FieldworkChoice("Craft last",BackpackCatalog.Plan.KINDLE_LUMEN))
+    val recipeRows=FieldworkRows(context,choices,BackpackCatalog.fromStock(2,0,0,0,false))
+    val bound=recipeRows.getView(0,null,fixture) as TextView
+    fixture.mountAccessibilityFixture(bound)
+    check(node(bound).text.toString()=="Craft first\nReady · Earth 2/2")
+    check(bound.compoundDrawablesRelative[0]!=null && recipeRows.isEnabled(0))
+    check(recipeRows.getView(1,bound,fixture)===bound)
+    check(node(bound).text.toString()==switchback && bound.compoundDrawablesRelative[0]==null)
+    check(recipeRows.getView(2,bound,fixture)===bound)
+    val last=node(bound).text.toString()
+    check(last.startsWith("Craft last\nMissing materials") &&
+        last.contains("Moss 0/1") && last.contains("Stone 0/1") && last.contains("Lumen 0/1") &&
+        bound.compoundDrawablesRelative[0]!=null && recipeRows.isEnabled(2))
+
     val pack=FieldPackContents(context,FieldPack.read(PackSnapshot(2,0,0,0,false,HotbarGlyph.EARTH)))
     fixture.mountAccessibilityFixture(pack)
     val heading=walk(pack).filterIsInstance<TextView>().first { it.text.toString()==FieldPack.MATERIALS }

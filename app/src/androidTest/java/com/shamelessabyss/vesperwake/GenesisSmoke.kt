@@ -1421,6 +1421,38 @@ class GenesisSmoke : Instrumentation() {
         return slot
     }
 
+    private fun clickNativeAction(label:String, byDescription:Boolean) {
+        repeat(60) {
+            val root=uiAutomation.rootInActiveWindow
+            val nodes=ArrayDeque<AccessibilityNodeInfo>()
+            if(root?.packageName?.toString()==targetContext.packageName) nodes.add(root)
+            var visited=0
+            while(nodes.isNotEmpty() && visited++<512) {
+                val node=nodes.removeFirst()
+                val name=if(byDescription) node.contentDescription else node.text
+                if(node.packageName?.toString()==targetContext.packageName &&
+                    node.className?.toString()==Button::class.java.name &&
+                    node.isVisibleToUser && node.isEnabled && node.isClickable &&
+                    name?.toString()==label) {
+                    check(node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+                        "Native $label rejected an accessibility click"
+                    }
+                    return
+                }
+                for(i in 0 until node.childCount.coerceAtMost(64)) node.getChild(i)?.let { nodes.add(it) }
+            }
+            SystemClock.sleep(100L)
+        }
+        error("No visible enabled native button with exact accessibility label: $label")
+    }
+
+    private fun openNativeFieldDiagnostics() {
+        clickNativeAction("Pause",byDescription=true)
+        target("Expedition paused")
+        clickNativeAction("Field diagnostics",byDescription=false)
+        target("Field diagnostics")
+    }
+
     private fun verifyWispRuntime() {
         val slot=seedWispWorld()
         val sample=java.util.concurrent.atomic.AtomicReference<DrawnWispFrame>()
@@ -1453,15 +1485,10 @@ class GenesisSmoke : Instrumentation() {
                     check(node.contentDescription?.toString()?.contains("Wisp armed · Aim and press Use")==true)
                 }
             }
-            fun nativeAction(label:String) {
-                val action=target(label)
-                check(action.isEnabled && action.isVisibleToUser && action.text.toString().equals(label,ignoreCase=true) &&
-                    action.performAction(AccessibilityNodeInfo.ACTION_CLICK)) { "Native $label action unavailable" }
-            }
             arm()
             // Use without Aim is not a cast; next native modal revokes the pending lease.
-            nativeAction("Use"); frame("unaimed Use did not charge") { it.armed && it.carried==1 && it.live==0 }
-            nativeAction("Info"); target("Field diagnostics")
+            clickNativeAction("Use",byDescription=true); frame("unaimed Use did not charge") { it.armed && it.carried==1 && it.live==0 }
+            openNativeFieldDiagnostics()
             frame("modal cancelled still-unspent arming") { !it.armed && it.carried==1 && it.live==0 }
             dismissDialog("Field diagnostics","Jump")
             arm()
@@ -1477,10 +1504,10 @@ class GenesisSmoke : Instrumentation() {
                 fingers.move(5 to (x to y-rect.height()*.15f))
                 witnessThumb(false,true,AtomicBoolean(false))
                 frame("Aim alone left Lumen available") { it.tick>armed.tick && it.armed && it.carried==1 && it.live==0 }
-                nativeAction("Guard")
+                clickNativeAction("Guard",byDescription=true)
                 val guardAt=checkNotNull(sample.get()).tick
                 frame("Guard is not a Wisp cast") { it.tick>guardAt && it.armed && it.carried==1 && it.live==0 }
-                nativeAction("Use")
+                clickNativeAction("Use",byDescription=true)
                 frame("one cast produced a rendered air glyph and charged precisely 1") {
                     !it.armed && it.carried==0 && it.live==1 && it.drawn==1
                 }
@@ -1488,7 +1515,7 @@ class GenesisSmoke : Instrumentation() {
             }
             frame("settled Wisp contributed actual cave light") {it.carried==0 && it.live==1 && it.settledLit==1}
             capture("genesis-wisp-settled.png")
-            nativeAction("Info"); target("Field diagnostics")
+            openNativeFieldDiagnostics()
             val until=SystemClock.uptimeMillis()+2_000L
             while(clock.get()?.paused!=true && SystemClock.uptimeMillis()<until) SystemClock.sleep(45L)
             val hold=checkNotNull(clock.get())
@@ -2161,11 +2188,7 @@ class GenesisSmoke : Instrumentation() {
                         else it.status==empty && it.hint==noStockHint
                 }
                 if(commit) {
-                    fun pressUse() {
-                        val use=target("Use")
-                        check(use.isVisibleToUser && use.isEnabled && use.text.toString().equals("Use",ignoreCase=true) &&
-                            use.performAction(AccessibilityNodeInfo.ACTION_CLICK)) { "Native Use action unavailable" }
-                    }
+                    fun pressUse()=clickNativeAction("Use",byDescription=true)
                     pressUse()
                     val accepted=awaitDraw("deliberate Use succeeded, spent exactly one earned Moss") {
                         it.stock==0 && it.committed==true && it.committedStatus==null &&
@@ -2183,12 +2206,9 @@ class GenesisSmoke : Instrumentation() {
                     lastAim=refused
                     capture("genesis-build-commit-moss-refused.png")
                 } else capture("genesis-build-target-moss-no-stock.png")
-                // Dispatch the actual Info button's native accessibility action; a second raw
-                // DOWN would not belong to the existing single-finger MotionEvent stream.
-                val info=target("Info")
-                check(info.isVisibleToUser && info.isEnabled &&
-                    info.performAction(AccessibilityNodeInfo.ACTION_CLICK)) { "Info action unavailable while aiming" }
-                target("Field diagnostics")
+                // Field diagnostics now lives under Pause. Use real native accessibility clicks;
+                // a second raw DOWN would not belong to the existing single-finger input stream.
+                openNativeFieldDiagnostics()
                 awaitDraw("dialog immediately suppressed the aimed reticle and receipt"){mossIdle(it,0)}
                 fingers.up(5)
             }

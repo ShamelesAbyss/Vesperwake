@@ -82,21 +82,27 @@ class MainActivity : Activity() {
         val old=dialog
         old?.setOnDismissListener(null)
         old?.dismiss()
-        val themed=next==Panel.BACKPACK || next==Panel.WORKSHOP || next==Panel.BLUEPRINT
+        val themed=next==Panel.PAUSE || next==Panel.BACKPACK || next==Panel.WORKSHOP || next==Panel.BLUEPRINT
         val builder=if(themed) AlertDialog.Builder(this,R.style.VesperFieldworkDialog)
             else AlertDialog.Builder(this)
+        var pauseSource:AlertDialog?=null
         var packSource:AlertDialog?=null
         var workshopSource:AlertDialog?=null
         val panelOwner=field
         var workshopBody:ScrollView?=null
         when(next) {
-            Panel.PAUSE -> builder.setTitle("Expedition paused").setItems(arrayOf(
-                "Resume expedition", "Controls", "Audio", "Field diagnostics", "Journal", "Tool management")) { _,index ->
-                when(index) {
-                    1 -> showPanel(Panel.CONTROLS); 2 -> showPanel(Panel.AUDIO)
-                    3 -> showPanel(Panel.INFO); 4 -> showPanel(Panel.JOURNAL); 5 -> showPanel(Panel.TOOLS)
-                }
-            }.setNegativeButton("Close",null)
+            Panel.PAUSE -> {
+                val sheet=ExpeditionSheet(this,live={
+                    panelOwner===field && panel==Panel.PAUSE && pauseSource?.let(::ownsModal)==true
+                })
+                sheet.primary { pauseSource?.dismiss() }
+                sheet.section("Settings")
+                sheet.row("Controls") { showPanel(Panel.CONTROLS) }
+                sheet.row("Audio",{ showPanel(Panel.AUDIO) },"Field diagnostics",{ showPanel(Panel.INFO) })
+                sheet.section("Expedition")
+                sheet.row("Journal",{ showPanel(Panel.JOURNAL) },"Tool management",{ showPanel(Panel.TOOLS) })
+                builder.setTitle("Expedition paused").setView(sheet).setNegativeButton("Close",null)
+            }
             Panel.AUDIO -> {
                 val editor=AudioEditor(this,glass.readSettings(),glass::resumeAudio)
                 builder.setTitle("Audio").setView(editor.scroll)
@@ -184,14 +190,16 @@ class MainActivity : Activity() {
             }
             Panel.CRAFT -> {
                 val owner=field
-                val rows=arrayOf(
-                    "Press stone: 2 earth → 1 stone", "Kindle lumen: 1 moss + 1 stone + 1 lumen → 2 lumen",
-                    "Mossbound Pick: 1 moss + 2 stone", "Build trail camp: 1 moss + 1 stone",
-                    "Rest at trail camp", "Pilot Cut: clear two supported stone tiles · 1 moss",
-                    "Fault Listening: read a deep stone seam", "The Bell Below: awaken at a placed lamp")
-                val choices=if(owner.wispsAvailable) rows+"Lumen Wisp: 1 carried Lumen · temporary light" else rows
-                val options=choices+"Switchback Step: 3 Stone · two treads"
-                builder.setTitle("Fieldwork").setItems(options) { origin,index ->
+                val rows=listOf(
+                    FieldworkChoice("Press stone: 2 earth → 1 stone",BackpackCatalog.Plan.PRESS_STONE),
+                    FieldworkChoice("Kindle lumen: 1 moss + 1 stone + 1 lumen → 2 lumen",BackpackCatalog.Plan.KINDLE_LUMEN),
+                    FieldworkChoice("Mossbound Pick: 1 moss + 2 stone",BackpackCatalog.Plan.MOSSBOUND_PICK),
+                    FieldworkChoice("Build trail camp: 1 moss + 1 stone"), FieldworkChoice("Rest at trail camp"),
+                    FieldworkChoice("Pilot Cut: clear two supported stone tiles · 1 moss"),
+                    FieldworkChoice("Fault Listening: read a deep stone seam"), FieldworkChoice("The Bell Below: awaken at a placed lamp"))
+                val choices=if(owner.wispsAvailable) rows+FieldworkChoice("Lumen Wisp: 1 carried Lumen · temporary light") else rows
+                val options=choices+FieldworkChoice("Switchback Step: 3 Stone · two treads")
+                builder.setTitle("Fieldwork").setAdapter(FieldworkRows(builder.context,options,backpackCatalog())) { origin,index ->
                     if(owner===field && ownsModal(origin)) when(index) {
                         choices.size -> owner.chooseSwitchback()
                         3 -> owner.chooseCamp(CampAction.BUILD)
@@ -274,6 +282,7 @@ class MainActivity : Activity() {
         }
         glass.play(GlassCue.UI)
         val window=builder.create()
+        if(next==Panel.PAUSE) pauseSource=window
         if(next==Panel.BACKPACK) packSource=window
         if(next==Panel.WORKSHOP) workshopSource=window
         presentModal(window,next)
