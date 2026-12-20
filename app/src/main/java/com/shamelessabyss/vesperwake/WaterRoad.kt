@@ -17,6 +17,7 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         1->"Lanternfen";2->"Windgrass";3->"Cloudpine";4->"Rimepeak"
         5->"Sunscar";6->"Vitrial Steppe";7->"Dreadtide";8->"Auroral Sea"
         9->"Rootlands";10->"Sporewood";11->"Hollow Deeps";12->"Crystal Vault"
+        13->"Buried Ages";14->"Abyssal Crust";15->"Infernum";16->"Cloudgardens";17->"Zephyr Isles";18->"Empyrean Cities";19->"Thunderwreath";20->"Astral Frontier"
         else->"Continental"
     }
     private val landmark get()=when(a[2]){1->"Wind belfry";2->"Moth stair";else->"Pearl beacon"}
@@ -74,7 +75,16 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         6->"Lightning";7->"Gust";8->"Ember";9->"Pressure";10->"Fracture"
         11->"Spores";12->"Meteor";else->"Listen"
     }
-    fun command(side:Int):String=when(slot(side)){
+    private fun herb(v:Int)=when(v){
+        100->"Star iron";101->"Rain amber";102->"Sailstone";103->"Sky bronze";104->"Storm opal"
+        105->"Prism pearl";106->"Black nacre";107->"Peat amber";108->"Glass grit";109->"Salt crystal"
+        110->"Blue ice";111->"Flax";112->"Resin";113->"Heartwood";114->"Spore silk"
+        115->"Prism ore";116->"Echo slate";117->"Relic brass";118->"Basalt glass";119->"Hellglass"
+        else->""
+    }
+    fun command(side:Int):String=when(val v=slot(side)){
+        in 100..119->herb(v)
+        96->"Seal seam"
         80->if(wild!![22] and 2!=0)"Core drill" else "Cut down"
         81->"Chime / Null";82->"Chime / Rot";83->"Chime lift";84->"Cut alcove"
         85->"Call "+boss();86->"Deflect";87->"Ground";88->"Strike"
@@ -91,6 +101,9 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
     }
     private fun wildInfo(p:IntArray)=when{
         duel->boss()+" "+p[12]+"   /   Life "+p[16]
+        p[8]==96->"Ward with one Lumen"
+        p[26] in 100..119->"Cut west / boost next duel"
+        p[16] in 100..119->herb(p[16])+" / +1 life"
         p[9]==81->"3 stone / choose blight"
         p[26]==85->boss()+" / 1 stone"
         p[26]==84->"Echo slate / widen sides"
@@ -99,6 +112,27 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         p[21]>18->"Depth "+p[21]+"  /  Seals "+p[23]
         a[2]==0->"Dig for 3 stone"
         else->hint()
+    }
+    fun status():String? {
+        val p=wild ?: return null
+        return when {
+            p[14]==1->if(p[19]==4)"Silence   /   watch the blue ring" else "Dodge the marked floor or answer the beat"
+            p[14]==3->if(p[8]==88)"Hit the exposed core" else "Watch for the next pulse"
+            p[14]==4->"Claim costs 1 stone   /   relic kept on return"
+            p[14]==5->"Recover or retreat   /   your pack is safe"
+            p[14]!=0->"Hold your stance"
+            p[9]==81->"Echo Chime   /   3 stone   /   permanent choice"
+            p[26]==85->"Offer one stone   /   "+boss()
+            p[26]==93->"Ascension   /   forge a five-block drill"
+            p[8]==96->"Place a lamp to contain the seam"
+            p[16]>=100->"Field dressing   /   +1 life on your next call"
+            p[26] in 100..119->"The west cutting protects you for 30 seconds"
+            p[26]==94->"Lamp   /   one earth and one stone"
+            p[9]==92->"Bell Tongue   /   lift through open stone"
+            p[21]>12->"Listen below   /   a wide chamber can answer"
+            p[22]==0->"Cut down for stone   /   keep the way up clear"
+            else->"Seals "+p[23]+" of 6   /   seek a change in terrain"
+        }
     }
     fun wildBar(b:LumenQuadBatch,font:LumenUiAtlas,x:Float,y:Float,w:Float,h:Float){
         val p=wild?:return
@@ -236,7 +270,10 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
                 val h=(2+k%7)*u
                 b.gradient(x,0f,x+2.2f*u,my+h,0x98262140.toInt(),0x08052b35)
                 b.gradient(x+u*.17f,0f,x+u*.26f,my+h,0x604594ab,0x02163b4a)
-                b.fen(FenArt.SPIRE,0,x,my+h*.3f,3*u,7*u,0x50577e91)
+                val tint=when(a[10]){15->0xbfff8844.toInt();12->0xbf9dafff.toInt();else->0x996fb5d8.toInt()}
+                b.fen(FenArt.SPIRE,0,x,my+h*.3f,3*u,7*u,tint)
+                b.fen(FenArt.FRACTURE,if(a[10]==15)1 else 0,x,my-.81f*h,4*u,1.6f*h,tint)
+                b.fen(FenArt.MIST,((tick/6+k)%6).toInt(),x,my+h*.2f,5*u,2*u,0xbac3dfff.toInt())
             }
             return
         }
@@ -283,7 +320,22 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         val playerX=mx+(px-cx).toFloat()*u
         val playerY=my+(py+.72-cy).toFloat()*u
         val t=(tick%360)*.017453293f
+        if(p[21]>8 || duel){
+            val warm=a[10]==15
+            val sheen=if(warm)0x28ff7d33 else 0x2263c3ce
+            b.gradient(playerX-7*u,playerY-8*u,playerX+7*u,playerY+3*u,0x00204350,sheen)
+            for(j in 0 until 16){
+                val a=j*2.3999f
+                val xx=playerX+cos(a)*u*(2.7f+j*.29f)
+                val yy=playerY-u*(2+sin(a)*3.8f+sin(t*2+j)*.58f)
+                b.rect(xx,yy,xx+u*.08f,yy+u*.09f,if(warm)0xffffa755.toInt() else 0xb39cd7dc.toInt())
+            }
+        }
         if(!duel){
+            if(p[26] in 100..119){
+                val xx=mx+(floor(px)-1.5-cx).toFloat()*u
+                b.fen(FenArt.FIND,(p[26]-100)%12,xx-u*.45f,playerY-u*1.48f,u*.9f,u*1.08f)
+            }
             if(p[25]>0){
                 val r=(1+(36-p[25].coerceAtMost(36))/10f)*u
                 val c=if(p[20]>0)0xff92ffeb.toInt() else 0xffc48d70.toInt()
@@ -326,6 +378,57 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
                 val xx=x+sin(t*2+i*.36f)*u*.18f
                 val yy=y-i*u*.56f
                 b.strokeRect(xx-u*.14f,yy-u*.31f,xx+.14f*u,yy+.31f*u,u*.085f,color,crit)
+            }
+        }
+        // Spell the attack in space as well as in the ribbon. All origins are
+        // the captured tell, never the moving camera or a predicted hit.
+        if(warning){
+            when(p[19]){
+                3,10->for(i in 0..12){
+                    val k=(i-6)/6f
+                    val h=max(0f,1f-abs(clock-abs(k))*4f)
+                    val xx=impact+span*k
+                    b.rect(xx,line-u*(.16f+h*.86f),xx+.13f*u,line-u*.09f,color,crit)
+                }
+                4,9->for(j in 0..2){
+                    val radius=(.7f+j*.52f)*(1.55f-clock)*u
+                    for(i in 0..17){
+                        val a=i*.349066f
+                        val xx=impact+cos(a)*radius
+                        val yy=line-u*.92f+sin(a)*radius
+                        b.rect(xx,yy,xx+.09f*u,yy+.09f*u,color,crit)
+                    }
+                }
+                5,7->for(i in 0..9){
+                    val xx=impact+span*(i/5f-1f)
+                    val yy=line-u*(1.1f+sin(t*4+i*.5f)*.41f)
+                    b.rect(xx,yy,xx+u*.5f,yy+u*.08f,color,crit)
+                }
+                else->for(i in 0..8){
+                    val xx=impact+span*(i/4f-1f)
+                    val yy=line-u*(1f+(i%3)*.45f+2*(1-clock))
+                    b.rect(xx,yy,xx+.09f*u,yy+u*.74f,color,crit)
+                }
+            }
+        }
+        if(p[11]==2){
+            val depth=if(warning)clock else .1f
+            for(i in -4..4){
+                val xx=impact+(i+.35f*sin(i+t))*u
+                val yy=line+u*(.38f+sin(t+i)*.2f)
+                b.rect(xx,yy,xx+.27f*u,yy+.1f*u,0xffbc866a.toInt(),crit)
+            }
+            b.gradient(x-2*u,y,x+2*u,line,0x0ae19e58,((30+depth*35).toInt() shl 24) or 0xe9b06f,crit)
+        }
+        if(p[11]>=5){
+            val arm=if(p[11]==6||p[11]==10)FenArt.SCRIBE else FenArt.FRACTURE
+            val many=if(p[11]==7)5 else if(p[11]==9)8 else 2
+            for(j in 0 until many){
+                val a=t+j*6.2831853f/many
+                val xx=x+if(many==2)(j*2-1)*u*2.7f else cos(a)*u*3.6f
+                val yy=y+sin(a)*u*(if(many==2).52f else 2.1f)
+                val piece=if(p[11]==7)FenArt.MASK else arm
+                b.fen(piece,if(p[11]==8)1 else 0,xx-u,yy-1.1f*u,2*u,2.2f*u,if(p[11]==10)0xffff9966.toInt() else -1,j%2==1)
             }
         }
         val art=when(p[11]){1->FenArt.REGENT;2->FenArt.CARILLON;3->FenArt.WIDOW;4->FenArt.SCRIBE;else->FenArt.MASK}

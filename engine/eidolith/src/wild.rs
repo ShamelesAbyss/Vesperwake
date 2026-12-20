@@ -6,6 +6,7 @@ use crate::{
 };
 #[derive(Clone, Debug, Default)]
 pub struct Wild {
+    pub(crate) remedy: Option<(i32, i64)>,
     pub(crate) hunt: Option<crate::hunt::Hunt>,
     pub(crate) serial: i32,
     pub(crate) pulse: u8,
@@ -115,11 +116,11 @@ impl VesperWorld {
         let (dx, dy) = (to.0 - from.0, to.1 - from.1);
         let n = dx.abs().max(dy.abs()) * 2;
         (1..n).all(|i| {
-            self.habitat_ok(
-                s,
+            let cell = (
                 (center(from.0) + 16 * dx * i / n).div_euclid(16),
                 (center(from.1) + 16 * dy * i / n).div_euclid(16),
-            )
+            );
+            cell == to || self.habitat_ok(s, cell.0, cell.1)
         })
     }
     fn select_goal(&self, s: Ruin, a: &Animal) -> (i32, i32, i32) {
@@ -181,7 +182,11 @@ impl VesperWorld {
                     return (x + side, s.seat - 1, 3);
                 }
                 // Leave the rock only through a real opening. Otherwise cling to the vault.
-                if phase == 1 && self.clear_ray(s, from, (x, y - 1)) {
+                if from.1 < s.y + s.detail && phase == 0 {
+                    return (x, s.seat - 2, 5);
+                }
+                if phase == 1 && self.habitat_ok(s, x, y - 1) && self.clear_ray(s, from, (x, y - 1))
+                {
                     return (x, y - 1, 5);
                 }
                 (x + dir, s.seat - 2, 2)
@@ -222,9 +227,19 @@ impl VesperWorld {
             }
             let (x, y) = (a.x.div_euclid(16), a.y.div_euclid(16));
             if !self.habitat_ok(s, x, y) {
-                a.awake = false;
-                self.wild.animals[slot] = a;
-                continue;
+                // A new solid can occupy the animal's own cell. Evacuate only
+                // to a face-adjacent valid cell, otherwise remain dormant.
+                let Some((i, j)) = [(0, -1), (-1, 0), (1, 0), (0, 1)]
+                    .into_iter()
+                    .find(|&(i, j)| self.habitat_ok(s, x + i, y + j))
+                else {
+                    a.awake = false;
+                    self.wild.animals[slot] = a;
+                    continue;
+                };
+                a.x = center(x + i);
+                a.y = center(y + j);
+                a.next = 0;
             }
             if !a.awake || self.clock_ticks >= a.next {
                 let (i, j, reason) = self.select_goal(s, &a);
@@ -270,4 +285,24 @@ impl VesperWorld {
             }
         }
     }
+}
+
+#[cfg(test)]
+#[test]
+fn an_edited_wall_breaks_the_sight_line() {
+    let key = WorldKey {
+        seed: 8,
+        size: crate::genesis::Size::Tiny,
+        id: [6; 16],
+    };
+    let mut w = VesperWorld::begin_continental(key, 91).unwrap();
+    let site = w.ruins().unwrap().0[0].unwrap();
+    let x = site.x;
+    let y = site.y - 5;
+    let ray = |w: &VesperWorld| w.clear_ray(site, (x - 2, y), (x + 2, y));
+    assert!(ray(&w));
+    assert!(w.change_tile(x, y, 3));
+    assert!(!ray(&w));
+    assert!(w.change_tile(x, y, 0));
+    assert!(ray(&w));
 }

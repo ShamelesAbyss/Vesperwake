@@ -4149,7 +4149,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     val biomeTitle=if(p.road?.expedition==true) p.road.region else if(p.biome==Biome.LANTERNFEN) "Lanternfen" else "Vitrial Steppe"
                     val weatherLabel=if(p.weather==Weather.RAIN) " · Rain" else ""
                     val fullTitle="$biomeTitle$weatherLabel"
-                    val resolveText="Resolve ${p.resolve}/3"
+                    val resolveText=if(p.road?.duel==true) "Life "+p.road.wild!![16] else "Resolve ${p.resolve}/3"
                     val statusLine=p.saveNotice ?: lastStepHint ?: (if(wispArmed) action
                         else (if(drawMode==Tile.AIR) p.mineNotice ?: miningReceiptCaption(p) else null)
                             ?: committed?.label?.visual ?: holdHint ?: action)
@@ -4164,11 +4164,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     vkFgBatch.text(gAtlas,title,pad+10f*scale,pad+6f*scale,titleSize,0xfff3e8fa.toInt(),crit)
                     vkFgBatch.panel(rx,pad+6f*scale,rx+rw,pad+25f*scale,0x8832224f.toInt(),0xffa889cc.toInt(),scale.coerceAtLeast(1f),crit)
                     vkFgBatch.text(gAtlas,resolveText,rx+6f*scale,pad+8f*scale,14f*scale,0xfff7e2b5.toInt(),crit)
-                    val status=statusLine.take(52)
+                    val status=(p.road?.status() ?: statusLine).take(52)
                     val lineSize=minOf(13f*scale,(bannerW-20f*scale)/gAtlas.measureWidth(status,1f).coerceAtLeast(1f))
                     vkFgBatch.text(gAtlas,status,pad+10f*scale,pad+29f*scale,lineSize,0xffd8cae8.toInt(),crit)
                     val road=p.road
-                    if(road!=null && road.verb!=0 && !p.exhausted && p.bell?.site==null &&
+                    if(road!=null && (road.verb!=0 || road.extra) && !p.exhausted && p.bell?.site==null &&
                         motionContextCurrent && atPlayerCamera() && !lumenOverlay.isOpen) {
                         val rwid=minOf(bannerW,310f*scale)
                         val rt=pad+bannerH+3*scale

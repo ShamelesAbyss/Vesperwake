@@ -396,11 +396,18 @@ internal class WaterJourney(
             if(cuts==10||cuts==18)shot("shaft-$cuts")
         }
         prompt("Call Unstruck")
+        fun settle(ticks:Int=19) {
+            val now=frame().tick
+            until(3500,"presentation after action"){frame().tick>=now+ticks}
+        }
+        settle()
         shot("shrine")
         if(args.getString("loss")=="1"){
             tap(prompt("Call Unstruck"))
+            settle(23)
             shot("warning")
             prompt("Recover",28000)
+            settle()
             shot("loss")
             tap(prompt("Recover"))
         }
@@ -410,16 +417,18 @@ internal class WaterJourney(
             until(10000,"tell or relic"){labels().any{it.label.startsWith("Take relic")||it.label.contains("/   Deflect")||it.label.contains("/   Ground")}}
             if(labels().any{it.label.startsWith("Take relic")})break
             val guard=if(labels().any{it.label.contains("/   Deflect")})"Deflect" else "Ground"
-            if(strikes<3)shot("tell-$strikes")
+            if(strikes<3){settle(23);shot("tell-$strikes")}
             tap(prompt(guard))
             val strike=prompt("Strike",6500)
-            if(strikes==0)shot("open")
+            if(strikes==0){settle(12);shot("open")}
             tap(strike)
             strikes++
         }
+        settle()
         shot("quiet")
         tap(prompt("Take relic"))
         prompt("Tongue lift")
+        settle(25)
         shot("reward")
         val y=frame().y
         tap(prompt("Tongue lift"))

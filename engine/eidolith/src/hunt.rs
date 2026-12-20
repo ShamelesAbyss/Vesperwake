@@ -28,7 +28,7 @@ impl VesperWorld {
     fn foot(&self) -> (i32, i32) {
         (self.x.floor() as i32, (self.y + 0.72).round() as i32)
     }
-    fn absolute(&self, y: i32) -> i32 {
+    pub(crate) fn absolute(&self, y: i32) -> i32 {
         let k = self.continental_key().unwrap();
         y + crate::worldforge::terrain::TerrainProfile::new(k)
             .column(0)
@@ -117,6 +117,11 @@ impl VesperWorld {
         let (x, y) = self.foot();
         p[21] = y - self.surface(x);
         p[22] = self.wild.tools as i32;
+        if let Some((v, expires)) = self.wild.remedy {
+            if expires > self.clock_ticks {
+                p[16] = v
+            }
+        }
         p[25] = self.wild.pulse as i32;
         if let Some(h) = &self.wild.history {
             p[23] = h.count() as i32;
@@ -184,20 +189,27 @@ impl VesperWorld {
                 && self.inventory[3] > 0
                 && self.inventory[2] > 0
                 && self.tile(x + 1, y - 1) == 0
+                && self.x <= f64::from(x) + 0.71
             {
                 p[26] = 94
             }
         } else if self.inventory[3] >= 3 {
             p[9] = 81;
             p[26] = 82
-        } else if grounded && !centered {
-            p[9] = 95
         }
         if grounded && !centered && p[8] == 0 {
             p[8] = 95;
-            if p[9] == 95 {
-                p[9] = 0
+        }
+        if grounded && (p[26] == 0 || p[26] == 94) {
+            if let Some((v, _, _)) = self.sample_ledge(x, y) {
+                p[26] = v
             }
+        }
+        if matches!(p[11], 7 | 8)
+            && self.inventory[4] > 0
+            && self.placement_check(x + 1, y - 1, TILE_LUMEN) == PLACE_READY
+        {
+            p[8] = 96;
         }
         p[10] = (x.wrapping_mul(173)
             ^ y.wrapping_mul(73856093)
@@ -267,7 +279,17 @@ impl VesperWorld {
                 self.wild.pulse = 54;
             }
             83 | 92 => {
-                self.lift_ticks = if v == 92 { 140 } else { 30 };
+                self.lift_ticks = if v == 92 {
+                    140
+                } else if self
+                    .wild
+                    .remedy
+                    .is_some_and(|(_, until)| until > self.clock_ticks)
+                {
+                    50
+                } else {
+                    30
+                };
                 self.vy = -0.30;
                 self.wild.pulse = 45;
             }
@@ -305,7 +327,15 @@ impl VesperWorld {
                     floor: y,
                     radius: 1,
                     state: 0,
-                    life: 3,
+                    life: if self
+                        .wild
+                        .remedy
+                        .is_some_and(|(_, until)| until > self.clock_ticks)
+                    {
+                        4
+                    } else {
+                        3
+                    },
                     effect: 0,
                     timer: 0,
                     answer: 0,
@@ -313,6 +343,7 @@ impl VesperWorld {
                     cycle: 0,
                     divisor: 5,
                 });
+                self.wild.remedy = None;
                 self.lift_ticks = 0;
             }
             86 | 87 => {
@@ -359,6 +390,26 @@ impl VesperWorld {
                 self.inventory[3] -= 1;
                 self.inventory[2] -= 1;
             }
+            96 => {
+                if self.placement_check(x + 1, y - 1, TILE_LUMEN) != PLACE_READY
+                    || !self.change_tile(x + 1, y - 1, TILE_LUMEN)
+                {
+                    return false;
+                }
+                self.inventory[4] -= 1;
+                self.wild.pulse = 60;
+            }
+            100..=119 => {
+                let Some((verb, tx, ty)) = self.sample_ledge(x, y) else {
+                    return false;
+                };
+                if verb != v || !self.chip(tx, ty) {
+                    return false;
+                }
+                self.wild.pulse = 60;
+                // Use the local cutting immediately for a temporary field treatment.
+                self.wild.remedy = Some((v, self.clock_ticks.saturating_add(1800)));
+            }
             95 => {
                 let px = x as f64 + 0.5;
                 if self.blocked(px, self.y) {
@@ -374,6 +425,12 @@ impl VesperWorld {
     pub(crate) fn battle_tick(&mut self) {
         self.wild.pulse = self.wild.pulse.saturating_sub(1);
         let (x, y) = self.foot();
+        let Some(view) = self.wild.hunt.as_ref() else {
+            return;
+        };
+        let lamp =
+            view.fight.phase() == 3 && (-2..=2).any(|dx| self.is_placed_lumen(x + dx, y - 1));
+        let cover = matches!(view.effect, 6 | 8 | 12) && (3..=5).any(|d| self.tile(x, y - d) != 0);
         let Some(a) = &mut self.wild.hunt else { return };
         if (x - a.x).abs() > 10 || (y - a.y).abs() > 9 {
             self.wild.hunt = None;
@@ -402,7 +459,16 @@ impl VesperWorld {
             }
             Step::Impact(_) => {
                 let avoided = (x - a.center).abs() > a.radius || y < a.floor - 1;
-                let safe = avoided || a.answer == 1;
+                let safe = avoided || a.answer == 1 || cover || (a.effect == 3 && lamp);
+                if !safe && matches!(a.effect, 5 | 7) {
+                    let step = if a.effect == 5 { -0.18 } else { 0.18 };
+                    let px = self.x + step;
+                    let target = self.y;
+                    if !self.blocked(px, target) {
+                        self.x = px;
+                    }
+                }
+                let a = self.wild.hunt.as_mut().unwrap();
                 if !safe {
                     a.life -= 1;
                 }

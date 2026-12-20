@@ -269,3 +269,63 @@ fn sundering_from_empty() {
         assert_eq!(upgraded.wild_frame()[23], 7);
     }
 }
+#[test]
+fn walking_for_a_treatment_is_a_finite_choice() {
+    let mut w = world(8);
+    let mut found = 0;
+    for x in -30..=44 {
+        crossing(&mut w, x);
+        let p = w.wild_frame();
+        if (100..120).contains(&p[26]) {
+            let n = w.edit_count();
+            play(&mut w, p[26]);
+            assert_eq!(w.edit_count(), n + 1);
+            assert_eq!(w.wild_frame()[16], p[26]);
+            let b = w.encode_save();
+            w = VesperWorld::decode_save(&b, 91).unwrap();
+            assert_ne!(w.wild_frame()[26], p[26]);
+            found += 1;
+        }
+    }
+    assert!(found > 1);
+}
+#[test]
+fn blocked_light_and_equal_rates() {
+    let mut w = world(0);
+    walk(&mut w, -82);
+    for _ in 0..9 {
+        let a = w.field_frame();
+        assert!(w.trail_use(91, a[1] as u32, 65));
+        wait_land(&mut w);
+    }
+    let s = w.ruins().unwrap().0[1].unwrap();
+    // Observational fixture. Same actor at an equal tick with four publication rates.
+    let mut fork = [w.clone(), w.clone(), w.clone(), w.clone()];
+    for i in 0..480 {
+        for (n, f) in fork.iter_mut().enumerate() {
+            f.step_tick(0., false);
+            if n != 0 || i % 2 == 0 {
+                let _ = f.wild_frame();
+            }
+            if n == 3 || n == 2 && i % 2 == 0 {
+                let _ = f.wild_frame();
+            }
+        }
+    }
+    for f in &fork {
+        assert_eq!(f.wild.animals, fork[0].wild.animals)
+    }
+    w.inventory[4] = 1;
+    let (x, y) = (s.x - 1, s.seat - 1);
+    assert_eq!(w.place(91, 1, x, y, 4), PLACE_READY);
+    let mut dark = w.clone();
+    assert!(dark.mine(91, 2, x, y));
+    let mut saw = false;
+    for _ in 0..300 {
+        w.step_tick(0., false);
+        dark.step_tick(0., false);
+        saw |= w.wild.animals[1].intent == 4;
+        assert_ne!(dark.wild.animals[1].intent, 4);
+    }
+    assert!(saw, "{:?} {:?}", w.wild.animals[1], dark.wild.animals[1]);
+}

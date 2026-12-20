@@ -121,8 +121,8 @@ impl VesperWorld {
         use crate::genesis::Habitat::*;
         f[16] = self.surface(here);
         f[10] = self
-            .continental_cell(here, foot)
-            .map_or(0, |cell| match cell.habitat {
+            .height_climate(here, foot)
+            .map_or(0, |habitat| match habitat {
                 Lanternfen => 1,
                 Windgrass => 2,
                 Cloudpine => 3,
@@ -135,7 +135,14 @@ impl VesperWorld {
                 Sporewood => 10,
                 HollowDeeps => 11,
                 CrystalVault => 12,
-                _ => 0,
+                BuriedAges => 13,
+                AbyssalCrust => 14,
+                Infernum => 15,
+                Cloudgardens => 16,
+                ZephyrIsles => 17,
+                EmpyreanCities => 18,
+                Thunderwreath => 19,
+                AstralFrontier => 20,
             });
         let Some(s) = p.0.iter().flatten().min_by_key(|r| (r.x - here).abs()) else {
             return f;
@@ -181,9 +188,9 @@ impl VesperWorld {
             }
         }
         let lane = s.kind == 2 && near && below >= 1 && foot <= s.seat + 1;
-        let animal=self.wild.animals[(s.kind-1) as usize];
+        let animal = self.wild.animals[(s.kind - 1) as usize];
         // A disturbed animal holds the opening until it settles. Absent actors never gate progress.
-        let open = !animal.awake || (animal.intent!=3 && (104..192).contains(&phase));
+        let open = !animal.awake || (animal.intent != 3 && (104..192).contains(&phase));
         f[0] = if self.lift_ticks > 0 {
             69
         } else if !near {

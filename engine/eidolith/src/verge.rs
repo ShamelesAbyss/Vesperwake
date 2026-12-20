@@ -1,0 +1,43 @@
+//! Signed ground ownership. A harvest is one exposed block, never a virtual bag.
+//! Journal removal and treatment cost stay in the normal tile transaction.
+use crate::{
+    genesis::{ecology::COMMUNITIES, Habitat},
+    vesper_world::*,
+};
+impl VesperWorld {
+    pub(crate) fn sample_ledge(&self, x: i32, foot: i32) -> Option<(i32, i32, i32)> {
+        let u = x - 2;
+        for j in -1..=1 {
+            let y = foot + j;
+            if !self.reachable(u, y)
+                || !matches!(self.tile(u, y), 1..=3)
+                || self.tile(u, y) != self.natural(u, y)
+                || self.natural(u, y - 1) != 0
+                || self.tile(u, y - 1) != 0
+                || self.tile(u, y - 2) != 0
+                || self.tile(x - 1, foot - 1) != 0
+            {
+                continue;
+            }
+            let c = self.continental_cell(u, y)?;
+            let row = COMMUNITIES.iter().position(|r| r.habitat == c.habitat)?;
+            let scale = COMMUNITIES[row].growth_period as i64;
+            let jitter = (i64::from(u.div_euclid(9)) * 617
+                + i64::from(y.div_euclid(8)) * 149
+                + self.seed.rem_euclid(179) * scale)
+                .rem_euclid(7);
+            if i64::from(u.rem_euclid(9)) == jitter {
+                return Some((100 + row as i32, u, y));
+            }
+        }
+        None
+    }
+    pub(crate) fn height_climate(&self, x: i32, y: i32) -> Option<Habitat> {
+        let k = self.continental_key()?;
+        let real = self.absolute(y);
+        if real < k.size.dimensions().1 / 4 && self.tile(x, y) == 0 && y < self.surface(x) - 8 {
+            return Some(crate::wild::identity(k).world.cell(x, real)?.habitat);
+        }
+        Some(self.continental_cell(x, y)?.habitat)
+    }
+}
