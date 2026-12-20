@@ -4,7 +4,7 @@ fun checkHighVisibilityControls() {
     val plain=ControlProfile()
     val bright=highVisibilityControls(plain)
     check(bright==plain.copy(sizeDp=68,opacity=92,reduceWeatherMotion=true))
-    check(plain==ControlProfile() && plain.sizeDp==53 && plain.opacity==75 && !plain.reduceWeatherMotion)
+    check(plain==ControlProfile() && plain.sizeDp==66 && plain.opacity==72 && plain.deadZonePercent==15 && plain.fixed && !plain.reduceWeatherMotion)
     val custom=ControlProfile(sizeDp=74,opacity=98,deadZonePercent=32,sensitivity=147,
         activationStart=45,activationWidth=22,fixed=true,mirrored=true,pinch=false,
         autoMine=true,haptics=false,autoHop=true,immersive=true,compactLandscape=true,cameraPeek=true,
