@@ -1198,6 +1198,22 @@ class MainActivity : Activity() {
                     }
                 }
             },
+            onWorldLoadFailed = { failed ->
+                runOnUiThread {
+                    if (isDestroyed || isFinishing) return@runOnUiThread
+                    val b = AlertDialog.Builder(this@MainActivity, R.style.VesperFieldworkDialog)
+                        .setTitle("World could not be opened")
+                        .setMessage("${failed.notice}\n\nReason: ${failed.reason}\nSlot: ${failed.slot.displayName}")
+                        .setPositiveButton("Retry") { _, _ -> field.requestWorldReload(WorldLoadProvenance.RETRY) }
+                        .setNegativeButton("Worlds") { _, _ -> worldMenu() }
+                        .setNeutralButton("Field diagnostics") { _, _ -> showPanel(Panel.INFO) }
+                    if (failed.recoverableBackup) {
+                        b.setMessage("${failed.notice}\n\nA validated backup copy exists. Reason: ${failed.reason}\nSlot: ${failed.slot.displayName}")
+                            .setPositiveButton("Restore backup") { _, _ -> field.requestWorldReload(WorldLoadProvenance.RESTORE) }
+                    }
+                    presentModal(b.create(), Panel.WORLDS)
+                }
+            },
             onNativeTileEdit = { tx, ty, matId, px, py ->
                 eidolithRuntime.applyTileEdit(tx, ty, matId, px, py)
             },
@@ -1628,6 +1644,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val onNativeStepBody:(Double,Double,Double,Boolean,Double,Boolean,Int,DoubleArray)->Int = { _,_,_,_,_,_,_,_ -> -1 },
     private val nativeWorldRuntime:EidolithNativeRuntime? = null,
     private val onVulkanProofChanged:(Boolean)->Unit = {},
+    private val onWorldLoadFailed:(SessionLoadOutcome.Failed)->Unit = {},
     private val onNativeTileEdit:(Long,Long,Int,Float,Float)->Unit = { _,_,_,_,_ -> },
     private val onNativeSound:(Int,Int,Float,Float,Float)->Unit = { _,_,_,_,_ -> },
     private val isNativeAudioActive:()->Boolean = { false },
@@ -2272,18 +2289,47 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         choreographer.removeFrameCallback(frameCallback); removeCallbacks(thermalPoll)
     }
 
-    private fun load():Sandbox {
-        val inspected=slotDirectory.open(slot)
-        allowSave=inspected.mayAutosave || (slot==WorldSlot.LEGACY && inspected.state==SlotState.VACANT)
-        saveNotice=if(inspected.world==null && !allowSave)
-            "Original save files kept. Playing a temporary world; saving is paused." else inspected.notice
-        return inspected.world ?: Sandbox.begin(SEED)
+    private val sessionLoader=WorldSessionLoader()
+    @Volatile private var pendingLoadProvenance:WorldLoadProvenance?=null
+    @Volatile private var loadFailed=false
+    fun requestWorldReload(provenance:WorldLoadProvenance) {
+        pendingLoadProvenance=provenance
+        loadFailed=false
+        world=null
+    }
+    private fun loadWithProvenance():SessionLoadOutcome {
+        val files=slotDirectory.files(slot)
+        val explicit=pendingLoadProvenance
+        pendingLoadProvenance=null
+        val provenance=explicit ?: if(files.vacant && slot==WorldSlot.LEGACY) WorldLoadProvenance.NEW else WorldLoadProvenance.OPEN
+        val nrt=nativeWorldRuntime
+        val backend=nrt?.let { rt ->
+            object : NativeSessionBackend {
+                override val isActive: Boolean get() = rt.isActive
+                override fun worldBegin(seed: Long): Long = rt.worldBegin(seed)
+                override fun worldDecode(bytes: ByteArray): Long = rt.worldDecode(bytes)
+                override fun worldEncode(): ByteArray? = rt.worldEncode()
+                override fun readSnapshot(outPose3: DoubleArray, outInv6: IntArray, outMeta4: LongArray): Int =
+                    rt.worldReadSnapshot(outPose3, outInv6, outMeta4)
+            }
+        }
+        return sessionLoader.loadSlot(
+            slot = slot,
+            files = files,
+            provenance = provenance,
+            newSeed = if (provenance == WorldLoadProvenance.NEW) SEED else null,
+            backend = backend,
+        )
     }
     private fun save() {
         val g = world ?: return
-        if (!allowSave) return
+        if (!allowSave || loadFailed) return
         try {
-            val bytes = g.encode()
+            val bytes = g.encodeOrNull()
+            if (bytes == null) {
+                saveNotice = "Save failed — native state not serialized. Previous file retained."
+                return
+            }
             val out = store.startWrite()
             try { out.write(bytes); store.finishWrite(out) }
             catch (e: Exception) { store.failWrite(out); throw e }
@@ -2309,18 +2355,23 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             if(BuildConfig.DEBUG) ViewportClockProbe.publish(world?.clockTicks ?: -1L,viewport.revision,false,menuGate.open)
             return
         }
-        val g = world ?: load().also {
-            world=it
-            val nrt = nativeWorldRuntime
-            if (nrt != null && nrt.isActive) {
-                val sid = if (it.clockTicks > 0L || it.terrainEpoch > 0L || it.ownsMossboundPick) {
-                    val decoded = nrt.worldDecode(it.encode())
-                    if (decoded > 0L) decoded else nrt.worldBegin(it.seed)
-                } else {
-                    nrt.worldBegin(it.seed)
-                }
-                if (sid > 0L) {
-                    nativeWorldSessionId = sid
+        if (loadFailed) return
+        val g = world ?: when (val outcome = loadWithProvenance()) {
+            is SessionLoadOutcome.Failed -> {
+                allowSave = false
+                loadFailed = true
+                saveNotice = outcome.notice
+                onWorldLoadFailed(outcome)
+                return
+            }
+            is SessionLoadOutcome.Ready -> outcome.world.also {
+                allowSave = outcome.mayAutosave
+                saveNotice = outcome.notice
+                world = it
+                nativeWorldSessionId = outcome.sessionId
+                val nrt = nativeWorldRuntime
+                if (nrt != null && nrt.isActive && outcome.sessionId > 0L) {
+                    val sid = outcome.sessionId
                     var localEventId = 0L
                     it.nativeAuthority = object : com.shamelessabyss.vesperwake.core.NativeWorldAuthority {
                         override fun stepTick(moveAxis: Double, jumpPressed: Boolean, outPose3: DoubleArray, outMeta3: LongArray): Int =
@@ -2346,13 +2397,13 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     }
                     it.syncFromNativeSnapshot()
                 }
+                onNativeBeginSession(it.seed)
+                heldBuildWorker=HeldBuildWorker(it)
+                hasFirstLightScaffold=it.seed==FirstLightRoute.SEED
+                val invTotal=(it.count(Tile.EARTH)+it.count(Tile.MOSS)+it.count(Tile.STONE)+it.count(Tile.LUMEN)).toLong()
+                val px=floor(it.x).toLong(); val py=floor(it.y).toLong()
+                post { onNativeSync(it.seed,px,py,encounter.resolve.toLong(),invTotal) }
             }
-            onNativeBeginSession(it.seed)
-            heldBuildWorker=HeldBuildWorker(it)
-            hasFirstLightScaffold=it.seed==FirstLightRoute.SEED
-            val invTotal=(it.count(Tile.EARTH)+it.count(Tile.MOSS)+it.count(Tile.STONE)+it.count(Tile.LUMEN)).toLong()
-            val px=floor(it.x).toLong(); val py=floor(it.y).toLong()
-            post { onNativeSync(it.seed,px,py,encounter.resolve.toLong(),invTotal) }
         }
         // Fail-closed surface recovery: keep publishing initial snapshot so Vulkan can attach and prove,
         // but halt ALL simulation stepping and world mutations until the current surface presents!
