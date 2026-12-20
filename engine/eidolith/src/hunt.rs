@@ -205,7 +205,9 @@ impl VesperWorld {
             p[8] = 95;
         }
         if grounded && (p[26] == 0 || p[26] == 94) {
-            if let Some((v, _, _)) = self.sample_ledge(x, y) {
+            if let Some((v, tx, ty)) = self.sample_ledge(x, y) {
+                p[17] = tx;
+                p[18] = ty;
                 p[26] = v
             }
         }
@@ -220,6 +222,8 @@ impl VesperWorld {
         let band = if matches!(p[11], 4 | 9) { -p[11] } else { y };
         p[10] = (x.wrapping_mul(173)
             ^ band.wrapping_mul(73856093)
+            ^ p[17].wrapping_mul(16777619)
+            ^ p[18].rotate_left(7)
             ^ self.terrain_epoch as i32
             ^ self.wild.serial.wrapping_mul(99991))
             & 0x7fffffff;

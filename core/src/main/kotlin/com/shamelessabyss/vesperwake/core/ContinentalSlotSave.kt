@@ -13,7 +13,7 @@ internal object ContinentalSlotSave {
     private const val FORMAT = 1
     private const val TERRAIN_PROFILE_MIN = 1
     private const val TERRAIN_PROFILE_MAX = 2
-    const val MAX_BYTES = HEADER + Sandbox.MAX_SAVE_LENGTH + FOOTER + 50
+    const val MAX_BYTES = HEADER + Sandbox.MAX_SAVE_LENGTH + FOOTER + 50 + 40 + 262144
 
     fun matches(bytes: ByteArray): Boolean = bytes.size >= 4 && ByteBuffer.wrap(bytes).int == MAGIC
 
@@ -25,15 +25,33 @@ internal object ContinentalSlotSave {
         val b = ByteBuffer.wrap(bytes)
         require(b.int == MAGIC)
         val version = b.short.toInt()
-        require(version in FORMAT..2 && b.short.toInt() in TERRAIN_PROFILE_MIN..TERRAIN_PROFILE_MAX)
+        require(version in FORMAT..3 && b.short.toInt() in TERRAIN_PROFILE_MIN..TERRAIN_PROFILE_MAX)
         var idSet = false
         repeat(16) { if (b.get() != 0.toByte()) idSet = true }
         require(idSet)
         val seed = b.long
         require(b.get().toInt() in 0..6 && b.get() == 0.toByte())
         val inner = b.int
-        require(inner in 74..Sandbox.MAX_SAVE_LENGTH && inner == bytes.size - HEADER - FOOTER - (if (version == 2) 50 else 0))
-        if (version == 2) require(b.getInt(HEADER + inner) == 0x574c4431)
+        require(inner in 74..Sandbox.MAX_SAVE_LENGTH && inner<=bytes.size-HEADER-FOOTER)
+        val tail=bytes.size-FOOTER
+        var page=HEADER+inner
+        if(version==2 || version==3 && page+4<=tail && b.getInt(page)==0x574c4431){
+            require(page+50<=tail && b.getInt(page)==0x574c4431)
+            page+=50
+        }
+        if(version==3){
+            require(page+40<=tail && b.getInt(page)==0x52525431)
+            require((0..15).all{bytes[page+4+it]==bytes[8+it]})
+            require(b.getInt(page+20) in 0..999)
+            page+=28
+            for(limit in intArrayOf(65536,65536,131072)){
+                require(page+4<=tail)
+                val size=b.getInt(page)
+                require(size in 0..limit && size<=tail-page-4)
+                page+=4+size
+            }
+        }
+        require(page==tail)
         require(b.getInt(HEADER) == VSPR && b.getInt(HEADER + 4) in 3..5 && b.getLong(HEADER + 8) == seed)
         val dataEnd = bytes.size - FOOTER
         val crc = CRC32().apply { update(bytes, 0, dataEnd) }.value.toInt()

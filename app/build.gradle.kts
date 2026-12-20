@@ -4,7 +4,8 @@ val enableWsi = providers.gradleProperty("vesperWsiPreview").map(String::toBoole
 val genesisPreview = providers.gradleProperty("vesperGenesisPreview").map(String::toBoolean).orElse(false).get()
 val prismaPreview = providers.gradleProperty("vesperPrismaPreview").map(String::toBoolean).orElse(false).get()
 // Private expeditions have a separate data directory on both test architectures.
-val wildQa = providers.gradleProperty("vesperWildQa").map(String::toBoolean).orElse(false).get()
+val rootsQa = providers.gradleProperty("vesperRootsQa").map(String::toBoolean).orElse(false).get()
+val wildQa = rootsQa || providers.gradleProperty("vesperWildQa").map(String::toBoolean).orElse(false).get()
 val trailsQa = wildQa || providers.gradleProperty("vesperTrailsQa").map(String::toBoolean).orElse(false).get()
 val trailsX64 = providers.gradleProperty("vesperTrailsX64").map(String::toBoolean).orElse(false).get()
 require(!trailsX64 || trailsQa)
@@ -21,6 +22,7 @@ val gitShortSha = providers.exec {
 }.standardOutput.asText.map { it.trim().ifEmpty { "unknown" } }.orElse("unknown").get()
 val buildFlavorLabel = when {
     ascensionFixtureX64 -> "preflight-x86-fixture"
+    rootsQa -> "roots-and-ruin"
     wildQa -> "wild-between"
     trailsQa -> "qa-trails"
     deepCountryQa -> "qa-deepcountry"
@@ -77,7 +79,8 @@ android {
     namespace = "com.shamelessabyss.vesperwake"
     compileSdk = 35
     defaultConfig {
-        applicationId = when { wildQa -> "com.shamelessabyss.vesperwake.qa.wild"
+        applicationId = when { rootsQa -> "com.shamelessabyss.vesperwake.qa.roots"
+            wildQa -> "com.shamelessabyss.vesperwake.qa.wild"
             trailsQa -> "com.shamelessabyss.vesperwake.qa.trails"
             livingPlanetV -> "com.shamelessabyss.vesperwake.qa.river"
             deepCountryQa -> "com.shamelessabyss.vesperwake.qa.deepcountry"
@@ -85,7 +88,8 @@ android {
             qaTester -> "com.shamelessabyss.vesperwake.qa.omega"
             prismaPreview -> "com.shamelessabyss.vesperwake.preview.prisma"
             genesisPreview -> "com.shamelessabyss.vesperwake.preview.genesis"; else -> "com.shamelessabyss.vesperwake" }
-        manifestPlaceholders["vesperAppLabel"] = when { wildQa -> "Vesperwake Wild QA"
+        manifestPlaceholders["vesperAppLabel"] = when { rootsQa -> "Vesperwake Roots QA"
+            wildQa -> "Vesperwake Wild QA"
             trailsQa -> "Vesperwake Trails QA"
             livingPlanetV -> "Vesperwake • Living Planet V"
             deepCountryQa -> "Vesperwake • Deep Country QA"

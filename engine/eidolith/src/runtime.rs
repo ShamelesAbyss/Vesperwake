@@ -403,7 +403,9 @@ impl EidolithRuntime {
 
     pub fn road_use(&mut self, sid: u64, revision: u32, verb: i32, rune: i32) -> bool {
         self.vesper_authoritative && if self.vesper.continental_key().is_some() {
-            if verb>=80 { self.vesper.wild_use(sid,revision,verb) } else if self.vesper.wild.hunt.is_some() {false} else {self.vesper.trail_use(sid, revision, verb)}
+            if verb>=120 { self.vesper.roots_use(sid,revision,verb) }
+            else if self.vesper.roots.hearth.hp<=0 { false }
+            else if verb>=80 { self.vesper.wild_use(sid,revision,verb) } else if self.vesper.wild.hunt.is_some() {false} else {self.vesper.trail_use(sid, revision, verb)}
         } else {
             self.vesper.road_use(sid, revision, verb, rune)
         }

@@ -255,7 +255,7 @@ pub struct VesperWorld {
     pub terrain_epoch: i64,
     pub owns_mossbound_pick: bool,
     pub inventory: [i32; 6],
-    edits: BTreeMap<(i32, i32), u8>,
+    pub(crate) edits: BTreeMap<(i32, i32), u8>,
     pub lamp_count: i64,
     mining_x: i32,
     mining_y: i32,
@@ -271,6 +271,7 @@ pub struct VesperWorld {
     pub(crate) works: std::sync::OnceLock<Option<crate::water_sites::Site>>,
     pub(crate) lift_ticks: u8,
     pub wild: crate::wild::Wild,
+    pub roots: crate::roots::Roots,
     pub(crate) routes: std::sync::OnceLock<crate::trails::Plan>,
     pub(crate) rating: Option<(i64,crate::water_sites::Status)>,
     /// Canonical `WorldSizePreset` ordinal (default `2` = Medium for legacy & standard worlds).
@@ -317,6 +318,7 @@ impl VesperWorld {
             rating: None,
             lift_ticks: 0,
             wild: Default::default(),
+            roots: Default::default(),
             routes: Default::default(),
             geometry_preset: crate::strata::WorldSizePreset::Medium as u8,
             tool_tier: 0,
@@ -358,10 +360,11 @@ impl VesperWorld {
             world.x = f64::from(plan.spawn_x) + 0.5;
             world.y = f64::from(plan.spawn_y - plan.y_offset) - 1.0;
             if !world.blocked(world.x, world.y) {
+                world.hearth_anchor();
                 return Some(world);
             }
         }
-        Some(world.find_spawn())
+        let mut world=world.find_spawn(); world.hearth_anchor(); Some(world)
     }
 
     /// Load a Continental world using the Deep Country v2 default generator.
@@ -820,7 +823,7 @@ impl VesperWorld {
 
     /// Authoritative fixed-rate tick against Rust's own terrain & edit journal.
     pub fn step_tick(&mut self, raw_axis: f64, jump: bool) {
-        if self.road.down() { return; }
+        if self.road.down() || self.roots.hearth.hp<=0 { return; }
         let axis = if raw_axis.is_finite() {
             raw_axis.clamp(-1.0, 1.0)
         } else {
@@ -859,6 +862,7 @@ impl VesperWorld {
         self.road_tick();
         self.wildlife_tick();
         self.battle_tick();
+        self.roots_tick();
         if self.clock_ticks % HZ == 0 {
             self.regrow_moss_in_rain();
         }
@@ -868,7 +872,7 @@ impl VesperWorld {
     pub fn reachable(&self, tx: i32, ty: i32) -> bool {
         let dx = f64::from(tx) + 0.5 - self.x;
         let dy = f64::from(ty) + 0.5 - self.y;
-        self.editable(tx, ty) && dx * dx + dy * dy <= 25.0
+        self.roots.hearth.hp>0 && self.editable(tx, ty) && dx * dx + dy * dy <= 25.0
     }
 
     fn check_edit_gate(&mut self, session_id: u64, event_id: u64) -> bool {
@@ -907,6 +911,7 @@ impl VesperWorld {
         }
         self.terrain_epoch += 1;
         self.disturb(x,y);
+        if self.roots.active { self.drift_changed(x,y); }
         true
     }
 
@@ -926,7 +931,7 @@ impl VesperWorld {
     }
 
     pub fn work_mine(&mut self, session_id: u64, event_id: u64, x: i32, y: i32) -> i32 {
-        if !self.reachable(x, y) {
+        if !self.reachable(x, y) || (self.roots.active && !self.drift_clear(x,y)) {
             self.cancel_mining();
             return MINE_REJECTED;
         }
@@ -983,7 +988,7 @@ impl VesperWorld {
     }
 
     pub fn mine(&mut self, session_id: u64, event_id: u64, x: i32, y: i32) -> bool {
-        if !self.reachable(x, y) {
+        if !self.reachable(x, y) || (self.roots.active && !self.drift_clear(x,y)) {
             return false;
         }
         let t = self.tile(x, y);
@@ -1092,6 +1097,7 @@ impl VesperWorld {
     }
 
     pub fn craft(&mut self, recipe_id: u32, amount: i32) -> bool {
+        if self.roots.hearth.hp<=0 {return false;}
         if !(1..=MAX_EDITS as i32).contains(&amount) || amount > self.max_craft_batch(recipe_id) {
             return false;
         }
@@ -1324,7 +1330,7 @@ impl VesperWorld {
     pub fn encode_save(&self) -> Vec<u8> {
         let body = self.encode_vspr();
         match self.continental.as_ref() {
-            Some(c) => continental_save::wrap(c.key, c.terrain_version, &body, &self.wild),
+            Some(c) => continental_save::wrap(c.key, c.terrain_version, &body, &self.wild, &self.roots),
             None => body,
         }
     }
@@ -1385,9 +1391,12 @@ impl VesperWorld {
     /// Validate and restore the generator before interpreting the edit records or pose (`VPC1` or `VSPR` v1–v5).
     pub fn decode_save(bytes: &[u8], session_id: u64) -> Result<Self, &'static str> {
         if continental_save::matches(bytes) {
-            let (key, terrain_version, body, wild) = continental_save::unwrap(bytes)?;
+            let (key, terrain_version, body, wild, roots) = continental_save::unwrap(bytes)?;
             let mut world = Self::decode_vspr(body, session_id, Some((key, terrain_version)))?;
             world.wild = wild;
+            world.roots=roots;
+            if !world.roots.active { world.hearth_anchor(); }
+            if !world.hearth_valid() {return Err("invalid home or recovery");}
             Ok(world)
         } else {
             Self::decode_vspr(bytes, session_id, None)

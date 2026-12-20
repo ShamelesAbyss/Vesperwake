@@ -96,7 +96,7 @@ internal object Lanternfen {
         if(pool) b.fen(FenArt.BASIN,cycle(FenArt.BASIN,time),sx-1.6f*u,base,4.2f*u,.48f*u)
         b.fen(FenArt.MIST,cycle(FenArt.MIST,time),sx-.34f*u,base-.64f*u,1.68f*u,.75f*u)
         if(impact==datum && supported(center-5) && supported(center-4))
-            b.fen(FenArt.SHOAL,0,sx-5*u,y-.34f*u,1.65f*u,.34f*u)
+            b.fen(FenArt.SHOAL,((time/10)%3).toInt(),sx-5*u,y-.34f*u,1.65f*u,.34f*u)
     }
 
     fun animal(b:LumenQuadBatch,a:Sighting,motion:MosskipperMotion.Frame,warning:StrikeWarning?,

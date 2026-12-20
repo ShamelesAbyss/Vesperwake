@@ -4,7 +4,7 @@ package com.shamelessabyss.vesperwake
 import kotlin.math.*
 
 /** Immutable per published frame. The Rust v1 contract owns all decisions. */
-internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntArray?=null) {
+internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntArray?=null,val roots:RootsPanel?=null) {
     init { require(a.size==28) }
     fun matches(sid:Long,words:IntArray)=session==sid && a.contentEquals(words)
     val verb=a[0]
@@ -64,7 +64,7 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
     val duel get()=(wild?.get(14) ?: 0)>0
     val extra get()=wild!=null
     fun slot(side:Int):Int=wild?.get(when(side){3->8;4->9;else->26})?:0
-    fun permits(side:Int)=if(side>=3) slot(side)!=0 else actionable
+    fun permits(side:Int)=if(side>=6) roots?.enabled(side)==true else if(roots?.open==true)false else if(side>=3)slot(side)!=0 else actionable
     fun side(f:Float,lower:Boolean)=if(lower) 3+(f*3).toInt().coerceIn(0,2) else if(f<.5f) 1 else 2
     private fun boss()=when(wild?.get(11)){
         1->"Reed Regent";2->"Unstruck Bell";3->"Pearl Widow";4->"Tempest Scribe"
@@ -115,7 +115,7 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
     private fun wildInfo(p:IntArray)=when{
         duel->boss()+" "+p[12]+"   /   Life "+p[16]
         p[8]==96->"Ward with one Lumen"
-        p[26] in 100..119->"Cut west / boost next duel"
+        p[26] in 100..119->"Cut the sprig / +1 life"
         p[16] in 100..119->herb(p[16])+" / +1 life"
         p[9]==81->"3 stone / choose blight"
         p[26]==85->boss()+" / 1 stone"
@@ -127,6 +127,7 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         else->hint()
     }
     fun status():String? {
+        if(roots?.open==true)return roots.status
         val p=wild ?: return null
         return when {
             p[14]==1->if(p[19]==4)"Silence   /   watch the blue ring" else "Dodge the marked floor or answer the beat"
@@ -140,7 +141,7 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
             p[26]==93->"Ascension   /   forge a five-block drill"
             p[8]==96->"Place a lamp to contain the seam"
             p[16]>=100->"Field dressing   /   +1 life on your next call"
-            p[26] in 100..119->"The west cutting protects you for 30 seconds"
+            p[26] in 100..119->"A cutting protects you for 30 seconds"
             p[26]==94->"Lamp   /   one earth and one stone"
             p[9]==92->"Bell Tongue   /   lift through open stone"
             p[21]>12->"Listen below   /   a wide chamber can answer"
@@ -354,8 +355,9 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
                 if(p[25]>0 && stage>0)b.fen(FenArt.HALO,0,playerX-u,playerY-1.8f*u,2.5f*u,2.5f*u,0x604ef3be)
             }
             if(p[26] in 100..119){
-                val xx=mx+(floor(px)-1.5-cx).toFloat()*u
-                b.fen(FenArt.FIND,(p[26]-100)%12,xx-u*.45f,playerY-u*1.48f,u*.9f,u*1.08f)
+                val xx=mx+(p[17]+.5-cx).toFloat()*u
+                val yy=my+(p[18]-cy).toFloat()*u
+                b.fen(FenArt.FIND,(p[26]-100)%12,xx-u*.45f,yy-u*1.08f,u*.9f,u*1.08f)
             }
             if(p[25]>0){
                 val r=(1+(36-p[25].coerceAtMost(36))/10f)*u

@@ -14,6 +14,7 @@
 #include "eidolith_lumen_budget.hpp"
 #include "eidolith_ruins.hpp"
 #include "eidolith_wild.hpp"
+#include "eidolith_grove.hpp"
 #include "eidolith_lumen_transform.hpp"
 #include "lumen_quad_frag_spv.hpp"
 #include "lumen_quad_vert_spv.hpp"
@@ -1494,7 +1495,17 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         // One expedition descriptor per view. Leave room for both terrain
         // passes and the entire admitted foreground, even under overload.
         bool trailDrawn=false,wildDrawn=false;
+        // Forest shares the existing overlay pool. The full UI, wildlife and
+        // landmark allowances are kept even on frames that won't need them.
+        const size_t held=frame.bg_quads.size()+frame.fg_quads.size()+448u;
+        unsigned treesLeft=held<kMaxOverlayQuads?std::min(352u,unsigned(kMaxOverlayQuads-held)):0u;
         for (const auto& q : frame.bg_quads) {
+            if(q.flags==kTreeCommand){
+                const auto emitted=drawTree(q,out+n,treesLeft,frame.view_w,frame.view_h);
+                treesLeft-=emitted;
+                n+=emitted;
+                continue;
+            }
             if(q.flags==kWildCommand){
                 const auto reserved=frame.fg_quads.size()+2u*kMaxTiles+frame.bg_quads.size()+400;
                 if(!wildDrawn && reserved<kMaxInstances)

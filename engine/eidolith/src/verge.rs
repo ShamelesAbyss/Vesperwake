@@ -6,28 +6,32 @@ use crate::{
 };
 impl VesperWorld {
     pub(crate) fn sample_ledge(&self, x: i32, foot: i32) -> Option<(i32, i32, i32)> {
-        let u = x - 2;
-        for j in -1..=1 {
-            let y = foot + j;
-            if !self.reachable(u, y)
-                || !matches!(self.tile(u, y), 1..=3)
-                || self.tile(u, y) != self.natural(u, y)
-                || self.natural(u, y - 1) != 0
-                || self.tile(u, y - 1) != 0
-                || self.tile(u, y - 2) != 0
-                || self.tile(x - 1, foot - 1) != 0
-            {
-                continue;
-            }
-            let c = self.continental_cell(u, y)?;
-            let row = COMMUNITIES.iter().position(|r| r.habitat == c.habitat)?;
-            let scale = COMMUNITIES[row].growth_period as i64;
-            let jitter = (i64::from(u.div_euclid(9)) * 617
-                + i64::from(y.div_euclid(8)) * 149
-                + self.seed.rem_euclid(179) * scale)
-                .rem_euclid(7);
-            if i64::from(u.rem_euclid(9)) == jitter {
-                return Some((100 + row as i32, u, y));
+        // Prefer the original west target if both sides are legal. The
+        // returned world coordinates are also the prompt and sprite anchor.
+        for side in [-1, 1] {
+            let u = x + 2 * side;
+            for j in -1..=1 {
+                let y = foot + j;
+                if !self.reachable(u, y)
+                    || !matches!(self.tile(u, y), 1..=3)
+                    || self.tile(u, y) != self.natural(u, y)
+                    || self.natural(u, y - 1) != 0
+                    || self.tile(u, y - 1) != 0
+                    || self.tile(u, y - 2) != 0
+                    || self.tile(x + side, foot - 1) != 0
+                {
+                    continue;
+                }
+                let c = self.continental_cell(u, y)?;
+                let row = COMMUNITIES.iter().position(|r| r.habitat == c.habitat)?;
+                let scale = COMMUNITIES[row].growth_period as i64;
+                let jitter = (i64::from(u.div_euclid(9)) * 617
+                    + i64::from(y.div_euclid(8)) * 149
+                    + self.seed.rem_euclid(179) * scale)
+                    .rem_euclid(7);
+                if i64::from(u.rem_euclid(9)) == jitter {
+                    return Some((100 + row as i32, u, y));
+                }
             }
         }
         None

@@ -33,5 +33,8 @@ internal enum class FenArt(val x:Int,val y:Int,val w:Int,val h:Int,val frames:In
     WILLOW(290,484,30,25,2,18),
     MASK(356,376,21,18,6,8),
     HALO(474,398,32,32,1,0),
-    RELIC(462,434,12,16,3,0)
+    RELIC(462,434,12,16,3,0),
+    BOUGH(2,282,23,14,4,8),
+    BOLE(283,320,16,22,1,0),
+    HATCHET(283,346,17,26,1,0)
 }
