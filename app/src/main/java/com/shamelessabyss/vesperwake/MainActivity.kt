@@ -4413,26 +4413,34 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     val crit=LumenQuadBatch.FLAG_CRITICAL
                     vkFgBatch.panel(pad,pad,pad+bannerW,pad+bannerH,0xc21a122a.toInt(),0x88b99ad9.toInt(),scale.coerceAtLeast(1f),crit)
                     val rw=gAtlas.measureWidth(resolveText,14f*scale)+12f*scale
-                    val rx=pad+bannerW-rw-8f*scale
-                    val titleRoom=(rx-pad-16f*scale).coerceAtLeast(1f)
+                    // Below the top tool rail the full pane is available for hints and actions.
+                    val stacked=p.road!=null && bannerW<300f*scale && height>=530f*scale
+                    val stripWidth=if(stacked) minOf(width-2f*pad,420f*scale) else bannerW
+                    val rx=if(stacked) pad+6f*scale else pad+bannerW-rw-8f*scale
+                    val lifeY=pad+(if(stacked) 28f else 6f)*scale
+                    val titleRoom=(if(stacked) bannerW-20f*scale else rx-pad-16f*scale).coerceAtLeast(1f)
                     val title=if(gAtlas.measureWidth(fullTitle,16f*scale)<=titleRoom) fullTitle else biomeTitle
                     val titleSize=minOf(16f*scale,titleRoom/gAtlas.measureWidth(title,1f))
                     vkFgBatch.text(gAtlas,title,pad+10f*scale,pad+6f*scale,titleSize,0xfff3e8fa.toInt(),crit)
-                    vkFgBatch.panel(rx,pad+6f*scale,rx+rw,pad+25f*scale,0x8832224f.toInt(),0xffa889cc.toInt(),scale.coerceAtLeast(1f),crit)
-                    vkFgBatch.text(gAtlas,resolveText,rx+6f*scale,pad+8f*scale,14f*scale,0xfff7e2b5.toInt(),crit)
+                    vkFgBatch.panel(rx,lifeY,rx+rw,lifeY+19f*scale,0x8832224f.toInt(),0xffa889cc.toInt(),scale.coerceAtLeast(1f),crit)
+                    vkFgBatch.text(gAtlas,resolveText,rx+6f*scale,lifeY+2f*scale,14f*scale,0xfff7e2b5.toInt(),crit)
                     val bearing=p.road?.roots?.takeIf { it.page==2 && it.p[17]<2 && it.p[22]>2 }?.let{
                         val diff=it.p[21]-floor(p.x).toInt()
                         when{diff<0->"Shaft   /   West "+(-diff);diff>0->"Shaft   /   East "+diff
                             else->"Dig here   /   "+(it.p[22]-(p.y+.72).roundToInt()).coerceAtLeast(0)+" to the clay plug"}
                     }
                     val status=(bearing ?: p.road?.status() ?: statusLine).take(52)
-                    val lineSize=minOf(13f*scale,(bannerW-20f*scale)/gAtlas.measureWidth(status,1f).coerceAtLeast(1f))
-                    vkFgBatch.text(gAtlas,status,pad+10f*scale,pad+29f*scale,lineSize,0xffd8cae8.toInt(),crit)
+                    val hintH=if(stacked) 24f*scale else 0f
+                    if(stacked) vkFgBatch.panel(pad,pad+bannerH,pad+stripWidth,pad+bannerH+hintH,
+                        0xeb1a122a.toInt(),0x88b99ad9.toInt(),scale.coerceAtLeast(1f),crit)
+                    val lineSize=minOf(13f*scale,(stripWidth-20f*scale)/gAtlas.measureWidth(status,1f).coerceAtLeast(1f))
+                    val hintY=if(stacked) pad+bannerH+(hintH-lineSize)*.5f else pad+29f*scale
+                    vkFgBatch.text(gAtlas,status,pad+10f*scale,hintY,lineSize,0xffd8cae8.toInt(),crit)
                     val road=p.road
                     if(road!=null && (road.verb!=0 || road.extra) && !p.exhausted && p.bell?.site==null &&
                         motionContextCurrent && atPlayerCamera() && !lumenOverlay.isOpen) {
-                        val rwid=minOf(bannerW,310f*scale)
-                        val rt=pad+bannerH+3*scale
+                        val rwid=if(stacked) stripWidth else minOf(bannerW,310f*scale)
+                        val rt=pad+bannerH+hintH+3*scale
                         val rh=48f*scale
                         if(road.roots?.open!=true){
                             road.hud(vkFgBatch,gAtlas,pad,rt,rwid,rh)

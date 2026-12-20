@@ -118,7 +118,11 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
             val t=y+(if(nav)2 else 1)*h
             val color=when{active->gold;nav->0xffcdc4ec.toInt();else->accent}
             b.panel(l+1,t+2,l+span-1,t+h,if(active)0xf0442b43.toInt() else 0xeb171628.toInt(),color,1f,crit)
-            line(s,l,t+h*.34f,span,.31f,color)
+            val space=s.indexOf(' ')
+            if(!nav && space>0 && font.measureWidth(s,h*.27f)>span-7f) {
+                line(s.substring(0,space),l,t+h*.18f,span,.29f,color)
+                line(s.substring(space+1),l,t+h*.54f,span,.29f,color)
+            } else line(s,l,t+h*.34f,span,.31f,color)
         }
     }
 }
