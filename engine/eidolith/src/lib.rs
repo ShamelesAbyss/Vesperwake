@@ -13,4 +13,5 @@ pub mod runtime;
 pub mod sentinel;
 pub mod strata;
 pub mod velocity;
+pub mod vesper_world;
 pub mod visibility;

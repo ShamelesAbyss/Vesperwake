@@ -19,8 +19,10 @@
 #include <cstdio>
 #include <cstring>
 #include <memory>
+#include <mutex>
 #include <string>
 
+#include "eidolith_lumen_font.hpp"
 #include "eidolith_lumen_vk.hpp"
 
 #define EIDOLITH_LOG_TAG "EIDOLITH-NEXUS"
@@ -108,6 +110,31 @@ int64_t eidolith_runtime_apply_tile_edit_event_v2(
     uint16_t new_material,
     float player_x,
     float player_y);
+uint64_t eidolith_runtime_begin_world_session_v2(
+    EidolithRuntime* handle,
+    uint64_t seed);
+int32_t eidolith_runtime_set_qa_reject_edits_v2(
+    EidolithRuntime* handle,
+    uint8_t reject);
+int64_t eidolith_runtime_authorize_tile_edit_v2(
+    EidolithRuntime* handle,
+    uint64_t session_id,
+    uint64_t event_id,
+    int64_t tile_x,
+    int64_t tile_y,
+    uint16_t new_material,
+    float player_x,
+    float player_y);
+int32_t eidolith_runtime_step_authoritative_body_v2(
+    EidolithRuntime* handle,
+    double x,
+    double y,
+    double vy,
+    uint8_t jump_held,
+    double move_axis,
+    uint8_t jump_pressed,
+    uint32_t solid_mask_5x5,
+    double* out_state);
 int32_t eidolith_runtime_play_sound_v2(
     EidolithRuntime* handle,
     uint32_t sound_id,
@@ -115,10 +142,69 @@ int32_t eidolith_runtime_play_sound_v2(
     float gain,
     float dx,
     float dy);
+int32_t eidolith_runtime_set_audio_volumes_v2(
+    EidolithRuntime* handle,
+    uint8_t master,
+    uint8_t music,
+    uint8_t ambience,
+    uint8_t sfx,
+    uint8_t muted);
 int32_t eidolith_runtime_set_gpu_duration_us_v2(
     EidolithRuntime* handle,
     uint8_t has_sample,
     uint64_t gpu_us);
+
+uint64_t eidolith_world_begin_v2(EidolithRuntime* handle, int64_t seed);
+uint64_t eidolith_world_decode_v2(EidolithRuntime* handle, const uint8_t* bytes, size_t len);
+int32_t eidolith_world_encode_v2(EidolithRuntime* handle, uint8_t* out_buf, size_t out_cap);
+int32_t eidolith_world_step_tick_v2(
+    EidolithRuntime* handle,
+    double move_axis,
+    uint8_t jump_pressed,
+    double* out_pose_3,
+    int64_t* out_meta_3);
+int32_t eidolith_world_work_mine_v2(
+    EidolithRuntime* handle,
+    uint64_t session_id,
+    uint64_t event_id,
+    int32_t tx,
+    int32_t ty);
+int32_t eidolith_world_place_v2(
+    EidolithRuntime* handle,
+    uint64_t session_id,
+    uint64_t event_id,
+    int32_t tx,
+    int32_t ty,
+    uint8_t tile);
+int32_t eidolith_world_craft_v2(EidolithRuntime* handle, uint32_t recipe_id, int32_t amount);
+int32_t eidolith_world_craft_pick_v2(EidolithRuntime* handle);
+int32_t eidolith_world_build_camp_v2(EidolithRuntime* handle, int32_t x0, int32_t y0);
+int32_t eidolith_world_build_switchback_v2(EidolithRuntime* handle, int32_t x0, int32_t y0, int32_t dir);
+int32_t eidolith_world_pilot_cut_v2(EidolithRuntime* handle, int32_t tx, int32_t ty, int32_t dir);
+int32_t eidolith_world_spend_lumen_v2(EidolithRuntime* handle);
+int32_t eidolith_world_read_snapshot_v2(
+    EidolithRuntime* handle,
+    double* out_pose_3,
+    int32_t* out_inv_6,
+    int64_t* out_meta_4);
+int32_t eidolith_world_sample_viewport_v2(
+    EidolithRuntime* handle,
+    int32_t left,
+    int32_t top,
+    size_t cols,
+    size_t rows,
+    uint8_t* out_cells);
+int32_t eidolith_world_bell_begin_v2(
+    EidolithRuntime* handle,
+    int32_t x,
+    int32_t y,
+    int32_t lamp_x,
+    int32_t warning_window);
+int32_t eidolith_world_bell_tick_v2(
+    EidolithRuntime* handle,
+    uint8_t guard_pressed,
+    int64_t* out_view_6);
+void eidolith_world_bell_cancel_v2(EidolithRuntime* handle);
 
 } // extern "C"
 
@@ -132,6 +218,7 @@ struct AudioCallbackCtx {
 };
 
 struct NexusHost {
+    std::mutex runtime_mu{};
     EidolithRuntime* runtime{nullptr};
     AudioCallbackCtx audio_ctx{};
     AAudioStream* aaudio{nullptr};
@@ -261,13 +348,13 @@ Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeStep(
     inp.move_x = move_x;
     inp.move_y = move_y;
 
+    EidolithRuntimeStepOutputV2 out{};
+    std::lock_guard<std::mutex> lock(host->runtime_mu);
     const int64_t gpu_us = host->vulkan.lastGpuPassUs();
     eidolith_runtime_set_gpu_duration_us_v2(
         host->runtime,
         gpu_us >= 0 ? 1 : 0,
         gpu_us >= 0 ? static_cast<uint64_t>(gpu_us) : 0ULL);
-
-    EidolithRuntimeStepOutputV2 out{};
     return eidolith_runtime_step_v2(host->runtime, &inp, &out) == 0 ? JNI_TRUE : JNI_FALSE;
 }
 
@@ -395,6 +482,22 @@ Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeUploadUiAtlas(
 }
 
 extern "C" JNIEXPORT jboolean JNICALL
+Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeUploadNativeFontAtlas(
+    JNIEnv* /*env*/,
+    jclass /*clazz*/,
+    jlong handle) {
+    auto* host = reinterpret_cast<NexusHost*>(handle);
+    if (!host) return JNI_FALSE;
+    const std::vector<uint8_t> rgba = eidolith::lumen::font::rasterizeAtlasRgba();
+    const bool ok = host->vulkan.uploadUiAtlas(
+        eidolith::lumen::font::kAtlasSize,
+        eidolith::lumen::font::kAtlasSize,
+        rgba.data(),
+        static_cast<int32_t>(rgba.size()));
+    return ok ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
 Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeIsAudioActive(
     JNIEnv* /*env*/,
     jclass /*clazz*/,
@@ -505,6 +608,7 @@ Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeApplyTileEdit(
     jfloat player_y) {
     auto* host = reinterpret_cast<NexusHost*>(handle);
     if (!host || !host->runtime) return -1;
+    std::lock_guard<std::mutex> lock(host->runtime_mu);
     const uint64_t event_id = ++host->edit_event_seq;
     const int64_t rev = eidolith_runtime_apply_tile_edit_event_v2(
         host->runtime,
@@ -516,6 +620,88 @@ Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeApplyTileEdit(
         player_y);
     if (rev >= 1) ++host->tile_edits;
     return static_cast<jlong>(rev);
+}
+
+extern "C" JNIEXPORT jlong JNICALL
+Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeBeginWorldSession(
+    JNIEnv* /*env*/,
+    jclass /*clazz*/,
+    jlong handle,
+    jlong seed) {
+    auto* host = reinterpret_cast<NexusHost*>(handle);
+    if (!host || !host->runtime) return 0;
+    std::lock_guard<std::mutex> lock(host->runtime_mu);
+    host->edit_event_seq = 0;
+    return static_cast<jlong>(eidolith_runtime_begin_world_session_v2(host->runtime, static_cast<uint64_t>(seed)));
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeSetQaRejectEdits(
+    JNIEnv* /*env*/,
+    jclass /*clazz*/,
+    jlong handle,
+    jboolean reject) {
+    auto* host = reinterpret_cast<NexusHost*>(handle);
+    if (!host || !host->runtime) return;
+    std::lock_guard<std::mutex> lock(host->runtime_mu);
+    eidolith_runtime_set_qa_reject_edits_v2(host->runtime, reject ? 1 : 0);
+}
+
+extern "C" JNIEXPORT jlong JNICALL
+Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeAuthorizeTileEdit(
+    JNIEnv* /*env*/,
+    jclass /*clazz*/,
+    jlong handle,
+    jlong session_id,
+    jlong event_id,
+    jlong tile_x,
+    jlong tile_y,
+    jint new_material,
+    jfloat player_x,
+    jfloat player_y) {
+    auto* host = reinterpret_cast<NexusHost*>(handle);
+    if (!host || !host->runtime) return -1;
+    std::lock_guard<std::mutex> lock(host->runtime_mu);
+    const int64_t rev = eidolith_runtime_authorize_tile_edit_v2(
+        host->runtime,
+        static_cast<uint64_t>(session_id < 0 ? 0 : session_id),
+        static_cast<uint64_t>(event_id < 0 ? 0 : event_id),
+        static_cast<int64_t>(tile_x),
+        static_cast<int64_t>(tile_y),
+        static_cast<uint16_t>(new_material < 0 ? 0 : new_material),
+        player_x,
+        player_y);
+    if (rev >= 1) ++host->tile_edits;
+    return static_cast<jlong>(rev);
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeStepAuthoritativeBody(
+    JNIEnv* env,
+    jclass /*clazz*/,
+    jlong handle,
+    jdouble x,
+    jdouble y,
+    jdouble vy,
+    jboolean jump_held,
+    jdouble move_axis,
+    jboolean jump_pressed,
+    jint solid_mask_5x5,
+    jdoubleArray out_state) {
+    auto* host = reinterpret_cast<NexusHost*>(handle);
+    if (!host || !host->runtime || !out_state || env->GetArrayLength(out_state) < 3) return -1;
+    double buf[3]{x, y, vy};
+    int32_t flags = -1;
+    {
+        std::lock_guard<std::mutex> lock(host->runtime_mu);
+        flags = eidolith_runtime_step_authoritative_body_v2(
+            host->runtime, x, y, vy, jump_held ? 1 : 0, move_axis, jump_pressed ? 1 : 0,
+            static_cast<uint32_t>(solid_mask_5x5), buf);
+    }
+    if (flags >= 0) {
+        env->SetDoubleArrayRegion(out_state, 0, 3, buf);
+    }
+    return static_cast<jint>(flags);
 }
 
 extern "C" JNIEXPORT void JNICALL
@@ -530,6 +716,7 @@ Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativePlaySound(
     jfloat dy) {
     auto* host = reinterpret_cast<NexusHost*>(handle);
     if (!host || !host->runtime) return;
+    std::lock_guard<std::mutex> lock(host->runtime_mu);
     if (eidolith_runtime_play_sound_v2(
             host->runtime,
             static_cast<uint32_t>(sound_id < 0 ? 0 : sound_id),
@@ -537,6 +724,271 @@ Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativePlaySound(
             gain, dx, dy) == 0) {
         ++host->sound_events;
     }
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeSetAudioVolumes(
+    JNIEnv* /*env*/,
+    jclass /*clazz*/,
+    jlong handle,
+    jint master,
+    jint music,
+    jint ambience,
+    jint sfx,
+    jboolean muted) {
+    auto* host = reinterpret_cast<NexusHost*>(handle);
+    if (!host || !host->runtime) return;
+    std::lock_guard<std::mutex> lock(host->runtime_mu);
+    eidolith_runtime_set_audio_volumes_v2(
+        host->runtime,
+        static_cast<uint8_t>(master < 0 ? 0 : (master > 100 ? 100 : master)),
+        static_cast<uint8_t>(music < 0 ? 0 : (music > 100 ? 100 : music)),
+        static_cast<uint8_t>(ambience < 0 ? 0 : (ambience > 100 ? 100 : ambience)),
+        static_cast<uint8_t>(sfx < 0 ? 0 : (sfx > 100 ? 100 : sfx)),
+        muted ? 1 : 0);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeVulkanProofSnapshot(
+    JNIEnv* env,
+    jclass /*clazz*/,
+    jlong handle,
+    jlongArray out4) {
+    if (!out4 || env->GetArrayLength(out4) < 4) return;
+    jlong buf[4] = {0, 0, 0, 0};
+    auto* host = reinterpret_cast<NexusHost*>(handle);
+    if (host) {
+        uint64_t snap[4] = {0, 0, 0, 0};
+        host->vulkan.proofSnapshot(snap);
+        for (int i = 0; i < 4; ++i) buf[i] = static_cast<jlong>(snap[i]);
+    }
+    env->SetLongArrayRegion(out4, 0, 4, buf);
+}
+
+extern "C" JNIEXPORT jlong JNICALL
+Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeWorldBegin(
+    JNIEnv* /*env*/, jclass /*clazz*/, jlong handle, jlong seed) {
+    auto* host = reinterpret_cast<NexusHost*>(handle);
+    if (!host || !host->runtime) return 0;
+    std::lock_guard<std::mutex> lock(host->runtime_mu);
+    return static_cast<jlong>(eidolith_world_begin_v2(host->runtime, static_cast<int64_t>(seed)));
+}
+
+extern "C" JNIEXPORT jlong JNICALL
+Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeWorldDecode(
+    JNIEnv* env, jclass /*clazz*/, jlong handle, jbyteArray bytes) {
+    auto* host = reinterpret_cast<NexusHost*>(handle);
+    if (!host || !host->runtime || !bytes) return 0;
+    const jsize len = env->GetArrayLength(bytes);
+    if (len <= 0 || len > 131072) return 0;
+    std::vector<uint8_t> buf(static_cast<size_t>(len));
+    env->GetByteArrayRegion(bytes, 0, len, reinterpret_cast<jbyte*>(buf.data()));
+    std::lock_guard<std::mutex> lock(host->runtime_mu);
+    return static_cast<jlong>(eidolith_world_decode_v2(host->runtime, buf.data(), buf.size()));
+}
+
+extern "C" JNIEXPORT jbyteArray JNICALL
+Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeWorldEncode(
+    JNIEnv* env, jclass /*clazz*/, jlong handle) {
+    auto* host = reinterpret_cast<NexusHost*>(handle);
+    if (!host || !host->runtime) return nullptr;
+    std::vector<uint8_t> buf(80000);
+    int32_t n = 0;
+    {
+        std::lock_guard<std::mutex> lock(host->runtime_mu);
+        n = eidolith_world_encode_v2(host->runtime, buf.data(), buf.size());
+    }
+    if (n <= 0) return nullptr;
+    jbyteArray out = env->NewByteArray(n);
+    if (!out) return nullptr;
+    env->SetByteArrayRegion(out, 0, n, reinterpret_cast<const jbyte*>(buf.data()));
+    return out;
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeWorldStepTick(
+    JNIEnv* env, jclass /*clazz*/, jlong handle, jdouble moveAxis, jboolean jumpPressed,
+    jdoubleArray outPose3, jlongArray outMeta3) {
+    auto* host = reinterpret_cast<NexusHost*>(handle);
+    if (!host || !host->runtime || !outPose3 || !outMeta3) return -1;
+    if (env->GetArrayLength(outPose3) < 3 || env->GetArrayLength(outMeta3) < 3) return -1;
+    double pose[3] = {0.0, 0.0, 0.0};
+    int64_t meta[3] = {0, 0, 0};
+    int32_t flags = -1;
+    {
+        std::lock_guard<std::mutex> lock(host->runtime_mu);
+        flags = eidolith_world_step_tick_v2(
+            host->runtime, static_cast<double>(moveAxis), jumpPressed ? 1 : 0, pose, meta);
+    }
+    env->SetDoubleArrayRegion(outPose3, 0, 3, pose);
+    jlong jmeta[3] = {static_cast<jlong>(meta[0]), static_cast<jlong>(meta[1]), static_cast<jlong>(meta[2])};
+    env->SetLongArrayRegion(outMeta3, 0, 3, jmeta);
+    return flags;
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeWorldWorkMine(
+    JNIEnv* /*env*/, jclass /*clazz*/, jlong handle, jlong sessionId, jlong eventId, jint tx, jint ty) {
+    auto* host = reinterpret_cast<NexusHost*>(handle);
+    if (!host || !host->runtime) return -1;
+    std::lock_guard<std::mutex> lock(host->runtime_mu);
+    const int32_t r = eidolith_world_work_mine_v2(
+        host->runtime, static_cast<uint64_t>(sessionId), static_cast<uint64_t>(eventId), tx, ty);
+    if (r == 3) { host->tile_edits++; host->sound_events++; }
+    return r;
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeWorldPlace(
+    JNIEnv* /*env*/, jclass /*clazz*/, jlong handle, jlong sessionId, jlong eventId, jint tx, jint ty, jint tile) {
+    auto* host = reinterpret_cast<NexusHost*>(handle);
+    if (!host || !host->runtime) return -1;
+    std::lock_guard<std::mutex> lock(host->runtime_mu);
+    const int32_t r = eidolith_world_place_v2(
+        host->runtime, static_cast<uint64_t>(sessionId), static_cast<uint64_t>(eventId), tx, ty, static_cast<uint8_t>(tile));
+    if (r == 0) { host->tile_edits++; host->sound_events++; }
+    return r;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeWorldCraft(
+    JNIEnv* /*env*/, jclass /*clazz*/, jlong handle, jint recipeId, jint amount) {
+    auto* host = reinterpret_cast<NexusHost*>(handle);
+    if (!host || !host->runtime) return JNI_FALSE;
+    std::lock_guard<std::mutex> lock(host->runtime_mu);
+    const bool ok = eidolith_world_craft_v2(host->runtime, static_cast<uint32_t>(recipeId), amount) == 1;
+    if (ok) host->sound_events++;
+    return ok ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeWorldCraftPick(
+    JNIEnv* /*env*/, jclass /*clazz*/, jlong handle) {
+    auto* host = reinterpret_cast<NexusHost*>(handle);
+    if (!host || !host->runtime) return JNI_FALSE;
+    std::lock_guard<std::mutex> lock(host->runtime_mu);
+    const bool ok = eidolith_world_craft_pick_v2(host->runtime) == 1;
+    if (ok) host->sound_events++;
+    return ok ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeWorldBuildCamp(
+    JNIEnv* /*env*/, jclass /*clazz*/, jlong handle, jint x0, jint y0) {
+    auto* host = reinterpret_cast<NexusHost*>(handle);
+    if (!host || !host->runtime) return JNI_FALSE;
+    std::lock_guard<std::mutex> lock(host->runtime_mu);
+    const bool ok = eidolith_world_build_camp_v2(host->runtime, x0, y0) == 1;
+    if (ok) { host->tile_edits += 2; host->sound_events++; }
+    return ok ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeWorldBuildSwitchback(
+    JNIEnv* /*env*/, jclass /*clazz*/, jlong handle, jint x0, jint y0, jint dir) {
+    auto* host = reinterpret_cast<NexusHost*>(handle);
+    if (!host || !host->runtime) return JNI_FALSE;
+    std::lock_guard<std::mutex> lock(host->runtime_mu);
+    const bool ok = eidolith_world_build_switchback_v2(host->runtime, x0, y0, dir) == 1;
+    if (ok) { host->tile_edits += 3; host->sound_events++; }
+    return ok ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeWorldPilotCut(
+    JNIEnv* /*env*/, jclass /*clazz*/, jlong handle, jint tx, jint ty, jint dir) {
+    auto* host = reinterpret_cast<NexusHost*>(handle);
+    if (!host || !host->runtime) return JNI_FALSE;
+    std::lock_guard<std::mutex> lock(host->runtime_mu);
+    const bool ok = eidolith_world_pilot_cut_v2(host->runtime, tx, ty, dir) == 1;
+    if (ok) { host->tile_edits += 2; host->sound_events++; }
+    return ok ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeWorldSpendLumen(
+    JNIEnv* /*env*/, jclass /*clazz*/, jlong handle) {
+    auto* host = reinterpret_cast<NexusHost*>(handle);
+    if (!host || !host->runtime) return JNI_FALSE;
+    std::lock_guard<std::mutex> lock(host->runtime_mu);
+    return eidolith_world_spend_lumen_v2(host->runtime) == 1 ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeWorldReadSnapshot(
+    JNIEnv* env, jclass /*clazz*/, jlong handle,
+    jdoubleArray outPose3, jintArray outInv6, jlongArray outMeta4) {
+    auto* host = reinterpret_cast<NexusHost*>(handle);
+    if (!host || !host->runtime || !outPose3 || !outInv6 || !outMeta4) return -1;
+    if (env->GetArrayLength(outPose3) < 3 || env->GetArrayLength(outInv6) < 6 || env->GetArrayLength(outMeta4) < 4) return -1;
+    double pose[3] = {0.0, 0.0, 0.0};
+    int32_t inv[6] = {0, 0, 0, 0, 0, 0};
+    int64_t meta[4] = {0, 0, 0, 0};
+    int32_t rc = -1;
+    {
+        std::lock_guard<std::mutex> lock(host->runtime_mu);
+        rc = eidolith_world_read_snapshot_v2(host->runtime, pose, inv, meta);
+    }
+    env->SetDoubleArrayRegion(outPose3, 0, 3, pose);
+    jint jinv[6] = {inv[0], inv[1], inv[2], inv[3], inv[4], inv[5]};
+    env->SetIntArrayRegion(outInv6, 0, 6, jinv);
+    jlong jmeta[4] = {static_cast<jlong>(meta[0]), static_cast<jlong>(meta[1]), static_cast<jlong>(meta[2]), static_cast<jlong>(meta[3])};
+    env->SetLongArrayRegion(outMeta4, 0, 4, jmeta);
+    return rc;
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeWorldSampleViewport(
+    JNIEnv* env, jclass /*clazz*/, jlong handle, jint left, jint top, jint cols, jint rows, jbyteArray outCells) {
+    auto* host = reinterpret_cast<NexusHost*>(handle);
+    if (!host || !host->runtime || !outCells || cols <= 0 || rows <= 0) return -1;
+    const int64_t total64 = static_cast<int64_t>(cols) * static_cast<int64_t>(rows);
+    if (total64 <= 0 || total64 > 16384 || env->GetArrayLength(outCells) < total64) return -2;
+    std::vector<uint8_t> buf(static_cast<size_t>(total64));
+    int32_t n = -1;
+    {
+        std::lock_guard<std::mutex> lock(host->runtime_mu);
+        n = eidolith_world_sample_viewport_v2(
+            host->runtime, left, top, static_cast<size_t>(cols), static_cast<size_t>(rows), buf.data());
+    }
+    if (n > 0) env->SetByteArrayRegion(outCells, 0, n, reinterpret_cast<const jbyte*>(buf.data()));
+    return n;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeWorldBellBegin(
+    JNIEnv* /*env*/, jclass /*clazz*/, jlong handle, jint x, jint y, jint lampX, jint warningWindow) {
+    auto* host = reinterpret_cast<NexusHost*>(handle);
+    if (!host || !host->runtime) return JNI_FALSE;
+    std::lock_guard<std::mutex> lock(host->runtime_mu);
+    const bool ok = eidolith_world_bell_begin_v2(host->runtime, x, y, lampX, warningWindow) == 1;
+    if (ok) host->sound_events++;
+    return ok ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeWorldBellTick(
+    JNIEnv* env, jclass /*clazz*/, jlong handle, jboolean guardPressed, jlongArray outView6) {
+    auto* host = reinterpret_cast<NexusHost*>(handle);
+    if (!host || !host->runtime || !outView6 || env->GetArrayLength(outView6) < 6) return 0;
+    int64_t view[6] = {0, 3, 3, 0, 0, 0};
+    int32_t st = 0;
+    {
+        std::lock_guard<std::mutex> lock(host->runtime_mu);
+        st = eidolith_world_bell_tick_v2(host->runtime, guardPressed ? 1 : 0, view);
+    }
+    jlong jv[6] = {view[0], view[1], view[2], view[3], view[4], view[5]};
+    env->SetLongArrayRegion(outView6, 0, 6, jv);
+    return st;
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeWorldBellCancel(
+    JNIEnv* /*env*/, jclass /*clazz*/, jlong handle) {
+    auto* host = reinterpret_cast<NexusHost*>(handle);
+    if (!host || !host->runtime) return;
+    std::lock_guard<std::mutex> lock(host->runtime_mu);
+    eidolith_world_bell_cancel_v2(host->runtime);
 }
 
 extern "C" JNIEXPORT jstring JNICALL

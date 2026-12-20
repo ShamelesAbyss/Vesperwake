@@ -1,0 +1,1133 @@
+//! Authoritative Vesperwake gameplay simulation, terrain edit journal, binary VSPR v1–v3
+//! save codec, and Bell Below encounter state machine.
+//!
+//! Pure, safe Rust (`#![forbid(unsafe_code)]`). Single writer for world state, movement,
+//! collision, mining, placement, crafting, inventory, camps, switchbacks, persistence, and
+//! the Bell Below encounter when attached through `EidolithRuntime`.
+
+use std::collections::BTreeMap;
+
+pub const TILE_AIR: u8 = 0;
+pub const TILE_MOSS: u8 = 1;
+pub const TILE_EARTH: u8 = 2;
+pub const TILE_STONE: u8 = 3;
+pub const TILE_LUMEN: u8 = 4;
+pub const TILE_BEDROCK: u8 = 5;
+
+pub const MINE_REJECTED: i32 = 0;
+pub const MINE_ALREADY_WORKED: i32 = 1;
+pub const MINE_WORKING: i32 = 2;
+pub const MINE_MINED: i32 = 3;
+pub const MINE_EDIT_LIMIT: i32 = 4;
+pub const MINE_STOCK_LIMIT: i32 = 5;
+
+pub const PLACE_READY: i32 = 0;
+pub const PLACE_INVALID_MATERIAL: i32 = 1;
+pub const PLACE_OUT_OF_REACH: i32 = 2;
+pub const PLACE_NO_STOCK: i32 = 3;
+pub const PLACE_OCCUPIED: i32 = 4;
+pub const PLACE_BODY_OVERLAP: i32 = 5;
+pub const PLACE_EDIT_LIMIT: i32 = 6;
+
+pub const RECIPE_PRESS_STONE: u32 = 0;
+pub const RECIPE_KINDLE_LUMEN: u32 = 1;
+
+pub const BELL_IDLE: i32 = 0;
+pub const BELL_TELLS: i32 = 1;
+pub const BELL_STAGGERED: i32 = 2;
+pub const BELL_BLOCKED: i32 = 3;
+pub const BELL_DODGED: i32 = 4;
+pub const BELL_HIT: i32 = 5;
+pub const BELL_DORMANT: i32 = 6;
+pub const BELL_QUIET: i32 = 7;
+pub const BELL_RETREATED: i32 = 8;
+
+pub const HZ: i64 = 60;
+pub const MAX_EDITS: usize = 8192;
+pub const SWITCHBACK_STONE_COST: i32 = 3;
+pub const CAMP_MOSS_COST: i32 = 2;
+pub const CAMP_STONE_COST: i32 = 1;
+pub const WEATHER_TICKS: i64 = 1_800;
+pub const MAX_SAVE_LENGTH: usize = 74 + 9 * MAX_EDITS;
+pub const BELL_LANE_REACH: i32 = 7;
+const BELL_BREAK: i64 = 48;
+
+const LIMIT: i32 = 1_000_000;
+const BODY_RIGHT_EDGE: f64 = 0.279_999;
+const VSPR_MAGIC: u32 = 0x5653_5052;
+
+const MIX_A: u64 = (-7_046_029_254_386_353_131i64) as u64;
+const MIX_B: u64 = (-4_658_895_280_553_007_687i64) as u64;
+const MIX_C: u64 = (-7_723_592_293_110_705_685i64) as u64;
+
+/// Exact IEEE 802.3 CRC32 (matches `java.util.zip.CRC32`), pure safe Rust.
+pub fn crc32_ieee(bytes: &[u8]) -> u32 {
+    let mut crc = 0xFFFF_FFFFu32;
+    for &b in bytes {
+        crc ^= u32::from(b);
+        for _ in 0..8 {
+            let mask = (crc & 1).wrapping_neg();
+            crc = (crc >> 1) ^ (0xEDB8_8320u32 & mask);
+        }
+    }
+    !crc
+}
+
+#[inline]
+fn biome_for_column(x: i32) -> (i32, i64) {
+    // Matches RegionClimate.at(x): (rainThreshold, regrowTicks)
+    match (x.div_euclid(96) + 1).rem_euclid(4) {
+        0 | 1 => (3, 60), // LANTERNFEN
+        _ => (1, 240),    // VITRIAL_STEPPE
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BellSite {
+    pub x: i32,
+    pub y: i32,
+    pub lamp_x: i32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BellView {
+    pub state: i32,
+    pub site: Option<BellSite>,
+    pub resonance: i32,
+    pub focus: i32,
+    pub remaining: i64,
+    pub guard_window: bool,
+}
+
+impl Default for BellView {
+    fn default() -> Self {
+        Self {
+            state: BELL_IDLE,
+            site: None,
+            resonance: 3,
+            focus: 3,
+            remaining: 0,
+            guard_window: false,
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct BellTrial {
+    site: Option<BellSite>,
+    session_id: u64,
+    ends: i64,
+    last: i64,
+    rest_until: i64,
+    guard_lead: i32,
+    held: bool,
+    primed: bool,
+    signals: i32,
+    focus: i32,
+    pub view: BellView,
+}
+
+impl Default for BellTrial {
+    fn default() -> Self {
+        Self {
+            site: None,
+            session_id: 0,
+            ends: 0,
+            last: -1,
+            rest_until: 0,
+            guard_lead: 20,
+            held: false,
+            primed: false,
+            signals: 3,
+            focus: 3,
+            view: BellView::default(),
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct VesperWorld {
+    pub seed: i64,
+    pub x: f64,
+    pub y: f64,
+    pub vy: f64,
+    pub jump_held: bool,
+    pub grounded_last_tick: bool,
+    pub clock_ticks: i64,
+    pub terrain_epoch: i64,
+    pub owns_mossbound_pick: bool,
+    pub inventory: [i32; 6],
+    edits: BTreeMap<(i32, i32), u8>,
+    pub lamp_count: i64,
+    mining_x: i32,
+    mining_y: i32,
+    mining_tile: u8,
+    pub mining_progress: i32,
+    last_mining_tick: i64,
+    pub world_session_id: u64,
+    pub last_edit_event_id: u64,
+    pub qa_force_reject_edits: bool,
+    pub bell: BellTrial,
+}
+
+impl VesperWorld {
+    pub fn new(seed: i64, session_id: u64) -> Self {
+        let mut w = Self {
+            seed,
+            x: 0.5,
+            y: 0.0,
+            vy: 0.0,
+            jump_held: false,
+            grounded_last_tick: false,
+            clock_ticks: 0,
+            terrain_epoch: 0,
+            owns_mossbound_pick: false,
+            inventory: [0; 6],
+            edits: BTreeMap::new(),
+            lamp_count: 0,
+            mining_x: 0,
+            mining_y: 0,
+            mining_tile: TILE_AIR,
+            mining_progress: 0,
+            last_mining_tick: -1,
+            world_session_id: session_id.max(1),
+            last_edit_event_id: 0,
+            qa_force_reject_edits: false,
+            bell: BellTrial::default(),
+        };
+        w.y = f64::from(w.surface(0)) - 1.0;
+        w
+    }
+
+    /// Exact match to Kotlin `Sandbox.begin(seed)`.
+    pub fn begin(seed: i64, session_id: u64) -> Self {
+        let mut w = Self::new(seed, session_id);
+        for width in (1..=3).rev() {
+            for distance in 0..=48 {
+                for dir in [-1i32, 1i32] {
+                    if distance == 0 && dir == 1 {
+                        continue;
+                    }
+                    let sx = distance * dir;
+                    let surf = w.surface(sx);
+                    if ((sx - width)..=(sx + width)).all(|cx| w.surface(cx) == surf) {
+                        w.x = f64::from(sx) + 0.5;
+                        w.y = f64::from(surf) - 1.0;
+                        return w;
+                    }
+                }
+            }
+        }
+        w
+    }
+
+    #[inline]
+    fn hash(&self, x: i32, y: i32, salt: i32) -> i32 {
+        let mut v = (self.seed as u64)
+            ^ ((x as i64 as u64).wrapping_mul(MIX_A))
+            ^ ((y as i64 as u64).wrapping_mul(MIX_B))
+            ^ (salt as i64 as u64);
+        v = (v ^ (v >> 30)).wrapping_mul(MIX_B);
+        v = (v ^ (v >> 27)).wrapping_mul(MIX_C);
+        let lo = (v ^ (v >> 31)) as u32;
+        (lo >> 1) as i32
+    }
+
+    #[inline]
+    pub fn surface(&self, x: i32) -> i32 {
+        let c = x.div_euclid(16);
+        let offset = x.rem_euclid(16);
+        let a = (self.hash(c, 0, 7) % 9) - 4;
+        let b = (self.hash(c + 1, 0, 7) % 9) - 4;
+        8 + (a * (16 - offset) + b * offset).div_euclid(16)
+    }
+
+    #[inline]
+    fn editable(&self, x: i32, y: i32) -> bool {
+        x > -LIMIT && x < LIMIT && (-96..=127).contains(&y)
+    }
+
+    #[inline]
+    fn natural_at_datum(&self, x: i32, y: i32, datum: i32) -> u8 {
+        let depth = y - datum;
+        if depth < 0 {
+            return TILE_AIR;
+        }
+        if depth == 0 {
+            return TILE_MOSS;
+        }
+        if depth <= 4 {
+            return TILE_EARTH;
+        }
+        let cx = x.div_euclid(12);
+        let cy = y.div_euclid(8);
+        let lx = x.rem_euclid(12) - 5;
+        let ly = y.rem_euclid(8) - 3;
+        if depth >= 8 && self.hash(cx, cy, 83) % 3 == 0 && lx * lx + 2 * ly * ly < 20 {
+            return TILE_AIR;
+        }
+        if self.hash(x, y, 41) % 57 < 3 {
+            TILE_LUMEN
+        } else {
+            TILE_STONE
+        }
+    }
+
+    #[inline]
+    pub fn natural(&self, x: i32, y: i32) -> u8 {
+        if !self.editable(x, y) {
+            TILE_BEDROCK
+        } else {
+            self.natural_at_datum(x, y, self.surface(x))
+        }
+    }
+
+    #[inline]
+    pub fn tile(&self, x: i32, y: i32) -> u8 {
+        self.edits
+            .get(&(x, y))
+            .copied()
+            .unwrap_or_else(|| self.natural(x, y))
+    }
+
+    #[inline]
+    pub fn is_placed_lumen(&self, x: i32, y: i32) -> bool {
+        self.edits.get(&(x, y)).copied() == Some(TILE_LUMEN) && self.natural(x, y) != TILE_LUMEN
+    }
+
+    pub fn edit_count(&self) -> usize {
+        self.edits.len()
+    }
+
+    pub fn weather_is_rain(&self, column: i32) -> bool {
+        let episode = self.clock_ticks / WEATHER_TICKS;
+        let mixed = (episode ^ (episode >> 32)) as i32;
+        let region = column.div_euclid(96);
+        let roll = self.hash(region, mixed, 0x5745_4154) % 5;
+        let (threshold, _) = biome_for_column(column);
+        roll >= 0 && roll < threshold
+    }
+
+    fn regrow_moss_in_rain(&mut self) {
+        if self.edits.is_empty() {
+            return;
+        }
+        let center = self.x.floor() as i32;
+        for col in (center - 12)..=(center + 12) {
+            let (_, regrow_ticks) = biome_for_column(col);
+            if self.clock_ticks <= 0 || self.clock_ticks % regrow_ticks != 0 {
+                continue;
+            }
+            let top = self.surface(col);
+            if self.edits.get(&(col, top)).copied() != Some(TILE_AIR) {
+                continue;
+            }
+            let below = self.edits.get(&(col, top + 1)).copied().unwrap_or(TILE_EARTH);
+            if below != TILE_EARTH || !self.weather_is_rain(col) {
+                continue;
+            }
+            if f64::from(col + 1) > self.x - 0.28
+                && f64::from(col) < self.x + 0.28
+                && f64::from(top + 1) > self.y - 0.72
+                && f64::from(top) < self.y + 0.72
+            {
+                continue;
+            }
+            let mut exposed = true;
+            for ty in (-96..top).rev() {
+                if self.edits.contains_key(&(col, ty)) {
+                    exposed = false;
+                    break;
+                }
+            }
+            if exposed {
+                self.edits.remove(&(col, top));
+                self.terrain_epoch += 1;
+            }
+        }
+    }
+
+    #[inline]
+    pub fn blocked(&self, px: f64, py: f64) -> bool {
+        let y0 = (py - 0.72).floor() as i32;
+        let y1 = (py + 0.719_999).floor() as i32;
+        let x0 = (px - 0.28).floor() as i32;
+        let x1 = (px + BODY_RIGHT_EDGE).floor() as i32;
+        for ty in y0..=y1 {
+            for tx in x0..=x1 {
+                if self.tile(tx, ty) != TILE_AIR {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
+    #[inline]
+    pub fn is_grounded(&self) -> bool {
+        self.vy >= 0.0 && self.blocked(self.x, self.y + 0.04)
+    }
+
+    /// Authoritative fixed-rate tick against Rust's own terrain & edit journal.
+    pub fn step_tick(&mut self, raw_axis: f64, jump: bool) {
+        let axis = if raw_axis.is_finite() {
+            raw_axis.clamp(-1.0, 1.0)
+        } else {
+            0.0
+        };
+        let next_x = self.x + axis * 0.11;
+        if !self.blocked(next_x, self.y) {
+            self.x = next_x;
+        }
+        if jump && !self.jump_held && self.blocked(self.x, self.y + 0.04) {
+            self.vy = -0.30;
+        }
+        self.jump_held = jump;
+        self.vy = (self.vy + 0.018).min(0.42);
+        self.grounded_last_tick = false;
+        for _ in 0..4 {
+            let step = self.vy / 4.0;
+            if !self.blocked(self.x, self.y + step) {
+                self.y += step;
+            } else {
+                if step > 0.0 {
+                    self.grounded_last_tick = true;
+                }
+                self.vy = 0.0;
+            }
+        }
+        self.clock_ticks = self.clock_ticks.saturating_add(1);
+        if self.clock_ticks % HZ == 0 {
+            self.regrow_moss_in_rain();
+        }
+    }
+
+    #[inline]
+    pub fn reachable(&self, tx: i32, ty: i32) -> bool {
+        let dx = f64::from(tx) + 0.5 - self.x;
+        let dy = f64::from(ty) + 0.5 - self.y;
+        self.editable(tx, ty) && dx * dx + dy * dy <= 25.0
+    }
+
+    fn check_edit_gate(&mut self, session_id: u64, event_id: u64) -> bool {
+        if self.qa_force_reject_edits {
+            return false;
+        }
+        if session_id != self.world_session_id {
+            return false;
+        }
+        if event_id == 0 || event_id <= self.last_edit_event_id {
+            return false;
+        }
+        self.last_edit_event_id = event_id;
+        true
+    }
+
+    fn change_tile(&mut self, x: i32, y: i32, t: u8) -> bool {
+        let base = self.natural(x, y);
+        let prev = self.edits.get(&(x, y)).copied();
+        if prev.unwrap_or(base) == t {
+            return true;
+        }
+        if t == base {
+            self.edits.remove(&(x, y));
+        } else {
+            if prev.is_none() && self.edits.len() >= MAX_EDITS {
+                return false;
+            }
+            self.edits.insert((x, y), t);
+        }
+        if prev == Some(TILE_LUMEN) {
+            self.lamp_count -= 1;
+        }
+        if t == TILE_LUMEN && t != base {
+            self.lamp_count += 1;
+        }
+        self.terrain_epoch += 1;
+        true
+    }
+
+    pub fn cancel_mining(&mut self) {
+        self.mining_progress = 0;
+        self.mining_tile = TILE_AIR;
+    }
+
+    pub fn required_mining_ticks(&self, t: u8) -> i32 {
+        match t {
+            TILE_MOSS => 1,
+            TILE_EARTH => if self.owns_mossbound_pick { 3 } else { 5 },
+            TILE_STONE => if self.owns_mossbound_pick { 7 } else { 15 },
+            TILE_LUMEN => if self.owns_mossbound_pick { 10 } else { 22 },
+            _ => 0,
+        }
+    }
+
+    pub fn work_mine(&mut self, session_id: u64, event_id: u64, x: i32, y: i32) -> i32 {
+        if !self.reachable(x, y) {
+            self.cancel_mining();
+            return MINE_REJECTED;
+        }
+        let t = self.tile(x, y);
+        let need = self.required_mining_ticks(t);
+        if need == 0 {
+            self.cancel_mining();
+            return MINE_REJECTED;
+        }
+        if self.inventory[usize::from(t)] >= MAX_EDITS as i32 {
+            self.cancel_mining();
+            return MINE_STOCK_LIMIT;
+        }
+        if self.edits.len() >= MAX_EDITS && !self.edits.contains_key(&(x, y)) {
+            self.cancel_mining();
+            return MINE_EDIT_LIMIT;
+        }
+        if self.last_mining_tick == self.clock_ticks {
+            return MINE_ALREADY_WORKED;
+        }
+        if self.mining_x != x
+            || self.mining_y != y
+            || self.mining_tile != t
+            || self.last_mining_tick != self.clock_ticks - 1
+        {
+            self.cancel_mining();
+        }
+        self.last_mining_tick = self.clock_ticks;
+        self.mining_x = x;
+        self.mining_y = y;
+        self.mining_tile = t;
+        self.mining_progress += 1;
+        if self.mining_progress < need {
+            return MINE_WORKING;
+        }
+        self.cancel_mining();
+        if self.mine(session_id, event_id, x, y) {
+            MINE_MINED
+        } else {
+            MINE_REJECTED
+        }
+    }
+
+    pub fn mine(&mut self, session_id: u64, event_id: u64, x: i32, y: i32) -> bool {
+        if !self.reachable(x, y) {
+            return false;
+        }
+        let t = self.tile(x, y);
+        if t == TILE_AIR || t == TILE_BEDROCK || self.inventory[usize::from(t)] >= MAX_EDITS as i32 {
+            return false;
+        }
+        if !self.check_edit_gate(session_id, event_id) {
+            return false;
+        }
+        if !self.change_tile(x, y, TILE_AIR) {
+            return false;
+        }
+        self.inventory[usize::from(t)] += 1;
+        true
+    }
+
+    pub fn placement_check(&self, x: i32, y: i32, t: u8) -> i32 {
+        if t == TILE_AIR || t >= TILE_BEDROCK {
+            return PLACE_INVALID_MATERIAL;
+        }
+        if !self.reachable(x, y) {
+            return PLACE_OUT_OF_REACH;
+        }
+        if self.inventory[usize::from(t)] == 0 {
+            return PLACE_NO_STOCK;
+        }
+        if self.tile(x, y) != TILE_AIR {
+            return PLACE_OCCUPIED;
+        }
+        if f64::from(x + 1) > self.x - 0.28
+            && f64::from(x) < self.x + 0.28
+            && f64::from(y + 1) > self.y - 0.72
+            && f64::from(y) < self.y + 0.72
+        {
+            return PLACE_BODY_OVERLAP;
+        }
+        if self.edits.len() >= MAX_EDITS && !self.edits.contains_key(&(x, y)) {
+            return PLACE_EDIT_LIMIT;
+        }
+        PLACE_READY
+    }
+
+    pub fn place(&mut self, session_id: u64, event_id: u64, x: i32, y: i32, t: u8) -> i32 {
+        let admission = self.placement_check(x, y, t);
+        if admission != PLACE_READY {
+            return admission;
+        }
+        if !self.check_edit_gate(session_id, event_id) {
+            return PLACE_OUT_OF_REACH;
+        }
+        if !self.change_tile(x, y, t) {
+            return PLACE_EDIT_LIMIT;
+        }
+        self.inventory[usize::from(t)] -= 1;
+        PLACE_READY
+    }
+
+    pub fn max_craft_batch(&self, recipe_id: u32) -> i32 {
+        let (output, units, costs): (usize, i32, [i32; 6]) = match recipe_id {
+            RECIPE_PRESS_STONE => (usize::from(TILE_STONE), 1, [0, 0, 2, 0, 0, 0]),
+            RECIPE_KINDLE_LUMEN => (usize::from(TILE_LUMEN), 2, [0, 1, 0, 1, 1, 0]),
+            _ => return 0,
+        };
+        let mut limit = MAX_EDITS as i32;
+        for i in (TILE_MOSS as usize)..=(TILE_LUMEN as usize) {
+            let held = self.inventory[i];
+            let req = costs[i];
+            if held < req {
+                return 0;
+            }
+            let delta = (if i == output { units } else { 0 }) - req;
+            let cap = if delta > 0 {
+                (MAX_EDITS as i32 - held) / delta
+            } else if delta < 0 {
+                1 + (held - req) / (-delta)
+            } else {
+                MAX_EDITS as i32
+            };
+            limit = limit.min(cap);
+        }
+        limit
+    }
+
+    pub fn craft(&mut self, recipe_id: u32, amount: i32) -> bool {
+        if !(1..=MAX_EDITS as i32).contains(&amount) || amount > self.max_craft_batch(recipe_id) {
+            return false;
+        }
+        let (output, units, costs): (usize, i32, [i32; 6]) = match recipe_id {
+            RECIPE_PRESS_STONE => (usize::from(TILE_STONE), 1, [0, 0, 2, 0, 0, 0]),
+            RECIPE_KINDLE_LUMEN => (usize::from(TILE_LUMEN), 2, [0, 1, 0, 1, 1, 0]),
+            _ => return false,
+        };
+        for i in (TILE_MOSS as usize)..=(TILE_LUMEN as usize) {
+            let delta = (if i == output { units } else { 0 }) - costs[i];
+            self.inventory[i] = (i64::from(self.inventory[i]) + i64::from(delta) * i64::from(amount)) as i32;
+        }
+        true
+    }
+
+    pub fn craft_mossbound_pick(&mut self) -> bool {
+        if self.owns_mossbound_pick
+            || self.inventory[usize::from(TILE_STONE)] < 2
+            || self.inventory[usize::from(TILE_MOSS)] < 1
+        {
+            return false;
+        }
+        self.inventory[usize::from(TILE_STONE)] -= 2;
+        self.inventory[usize::from(TILE_MOSS)] -= 1;
+        self.owns_mossbound_pick = true;
+        self.cancel_mining();
+        true
+    }
+
+    pub fn spend_lumen_charge(&mut self) -> bool {
+        let slot = usize::from(TILE_LUMEN);
+        if self.inventory[slot] <= 0 {
+            return false;
+        }
+        self.inventory[slot] -= 1;
+        true
+    }
+
+    fn camp_footing(&self, tx: i32, ty: i32) -> bool {
+        self.editable(tx, ty) && self.tile(tx, ty) != TILE_AIR
+    }
+
+    pub fn build_camp(&mut self, x0: i32, y0: i32) -> bool {
+        if !self.reachable(x0, y0) || !self.reachable(x0 + 1, y0) {
+            return false;
+        }
+        if self.inventory[usize::from(TILE_MOSS)] < CAMP_MOSS_COST
+            || self.inventory[usize::from(TILE_STONE)] < CAMP_STONE_COST
+        {
+            return false;
+        }
+        for col in x0..=(x0 + 1) {
+            if self.tile(col, y0) != TILE_AIR
+                || self.natural(col, y0) != TILE_AIR
+                || !self.camp_footing(col, y0 + 1)
+            {
+                return false;
+            }
+            if f64::from(col + 1) > self.x - 0.28
+                && f64::from(col) < self.x + 0.28
+                && f64::from(y0 + 1) > self.y - 0.72
+                && f64::from(y0) < self.y + 0.72
+            {
+                return false;
+            }
+        }
+        if self.edits.len() > MAX_EDITS - 2 {
+            return false;
+        }
+        self.edits.insert((x0, y0), TILE_STONE);
+        self.edits.insert((x0 + 1, y0), TILE_MOSS);
+        self.inventory[usize::from(TILE_STONE)] -= CAMP_STONE_COST;
+        self.inventory[usize::from(TILE_MOSS)] -= CAMP_MOSS_COST;
+        self.terrain_epoch += 1;
+        true
+    }
+
+    pub fn build_switchback(&mut self, x0: i32, y0: i32, dir: i32) -> bool {
+        if dir != 1 && dir != -1 {
+            return false;
+        }
+        let rise_x = x0 + dir;
+        if !self.reachable(x0, y0)
+            || !self.reachable(rise_x, y0)
+            || !self.reachable(rise_x, y0 - 1)
+        {
+            return false;
+        }
+        if self.inventory[usize::from(TILE_STONE)] < SWITCHBACK_STONE_COST {
+            return false;
+        }
+        if self.tile(x0, y0) != TILE_AIR
+            || self.tile(rise_x, y0) != TILE_AIR
+            || self.tile(rise_x, y0 - 1) != TILE_AIR
+        {
+            return false;
+        }
+        if !self.camp_footing(x0, y0 + 1) || !self.camp_footing(rise_x, y0 + 1) {
+            return false;
+        }
+        if self.tile(x0, y0 - 1) != TILE_AIR
+            || self.tile(x0, y0 - 2) != TILE_AIR
+            || self.tile(rise_x, y0 - 2) != TILE_AIR
+            || self.tile(rise_x, y0 - 3) != TILE_AIR
+        {
+            return false;
+        }
+        let overlaps = |tx: i32, ty: i32| {
+            f64::from(tx + 1) > self.x - 0.28
+                && f64::from(tx) < self.x + 0.28
+                && f64::from(ty + 1) > self.y - 0.72
+                && f64::from(ty) < self.y + 0.72
+        };
+        if overlaps(x0, y0) || overlaps(rise_x, y0) || overlaps(rise_x, y0 - 1) {
+            return false;
+        }
+        let delta_for = |tx: i32, ty: i32| -> isize {
+            isize::from(self.natural(tx, ty) != TILE_STONE)
+                - isize::from(self.edits.contains_key(&(tx, ty)))
+        };
+        let final_count = self.edits.len() as isize
+            + delta_for(x0, y0)
+            + delta_for(rise_x, y0)
+            + delta_for(rise_x, y0 - 1);
+        if final_count > MAX_EDITS as isize {
+            return false;
+        }
+        for (tx, ty) in [(x0, y0), (rise_x, y0), (rise_x, y0 - 1)] {
+            if self.natural(tx, ty) == TILE_STONE {
+                self.edits.remove(&(tx, ty));
+            } else {
+                self.edits.insert((tx, ty), TILE_STONE);
+            }
+        }
+        self.inventory[usize::from(TILE_STONE)] -= SWITCHBACK_STONE_COST;
+        self.terrain_epoch += 1;
+        true
+    }
+
+    pub fn pilot_cut(&mut self, tx: i32, ty: i32, dir: i32) -> bool {
+        if dir != 1 && dir != -1 {
+            return false;
+        }
+        if !self.owns_mossbound_pick
+            || self.inventory[usize::from(TILE_MOSS)] < 1
+            || self.inventory[usize::from(TILE_STONE)] > MAX_EDITS as i32 - 2
+            || !self.reachable(tx, ty)
+        {
+            return false;
+        }
+        let farther = tx + dir;
+        let approach = tx - dir;
+        if !self.reachable(farther, ty)
+            || !self.editable(approach, ty)
+            || self.tile(approach, ty) != TILE_AIR
+            || self.tile(approach, ty - 1) != TILE_AIR
+        {
+            return false;
+        }
+        let mut final_edits = self.edits.len() as isize;
+        for col in tx.min(farther)..=tx.max(farther) {
+            if self.tile(col, ty) != TILE_STONE || self.tile(col, ty - 1) != TILE_AIR {
+                return false;
+            }
+            let foot = self.tile(col, ty + 1);
+            if foot == TILE_AIR || foot == TILE_BEDROCK {
+                return false;
+            }
+            if self.edits.contains_key(&(col, ty)) {
+                final_edits -= 1;
+            }
+            if self.natural(col, ty) != TILE_AIR {
+                final_edits += 1;
+            }
+        }
+        if final_edits > MAX_EDITS as isize {
+            return false;
+        }
+        for col in tx.min(farther)..=tx.max(farther) {
+            if self.natural(col, ty) == TILE_AIR {
+                self.edits.remove(&(col, ty));
+            } else {
+                self.edits.insert((col, ty), TILE_AIR);
+            }
+        }
+        self.inventory[usize::from(TILE_MOSS)] -= 1;
+        self.inventory[usize::from(TILE_STONE)] += 2;
+        self.cancel_mining();
+        self.terrain_epoch += 1;
+        true
+    }
+
+    /// Encode authoritative world as byte-compatible `VSPR` v3 save format.
+    pub fn encode_save(&self) -> Vec<u8> {
+        let mut out = Vec::with_capacity(74 + 9 * self.edits.len());
+        out.extend_from_slice(&VSPR_MAGIC.to_be_bytes());
+        out.extend_from_slice(&3u32.to_be_bytes());
+        out.extend_from_slice(&self.seed.to_be_bytes());
+        out.extend_from_slice(&self.x.to_be_bytes());
+        out.extend_from_slice(&self.y.to_be_bytes());
+        out.extend_from_slice(&self.vy.to_be_bytes());
+        out.push(u8::from(self.jump_held));
+        for &item in &self.inventory[(TILE_MOSS as usize)..=(TILE_LUMEN as usize)] {
+            out.extend_from_slice(&item.to_be_bytes());
+        }
+        out.extend_from_slice(&(self.edits.len() as i32).to_be_bytes());
+        for (&(tx, ty), &mat) in &self.edits {
+            out.extend_from_slice(&tx.to_be_bytes());
+            out.extend_from_slice(&ty.to_be_bytes());
+            out.push(mat);
+        }
+        out.extend_from_slice(&self.clock_ticks.to_be_bytes());
+        out.push(u8::from(self.owns_mossbound_pick));
+        let crc = crc32_ieee(&out);
+        out.extend_from_slice(&crc.to_be_bytes());
+        out
+    }
+
+    /// Decode byte-compatible `VSPR` v1/v2/v3 save with strict CRC and bounds checks.
+    pub fn decode_save(bytes: &[u8], session_id: u64) -> Result<Self, &'static str> {
+        if !(65..=MAX_SAVE_LENGTH).contains(&bytes.len()) {
+            return Err("invalid save length");
+        }
+        let body = &bytes[..bytes.len() - 4];
+        let stored_crc = u32::from_be_bytes(bytes[bytes.len() - 4..].try_into().unwrap());
+        if stored_crc != crc32_ieee(body) {
+            return Err("save crc mismatch");
+        }
+        let mut cur = 0usize;
+        let read_u32 = |c: &mut usize| -> Result<u32, &'static str> {
+            let b = body.get(*c..*c + 4).ok_or("truncated u32")?;
+            *c += 4;
+            Ok(u32::from_be_bytes(b.try_into().unwrap()))
+        };
+        let read_i32 = |c: &mut usize| -> Result<i32, &'static str> {
+            Ok(read_u32(c)? as i32)
+        };
+        let read_i64 = |c: &mut usize| -> Result<i64, &'static str> {
+            let b = body.get(*c..*c + 8).ok_or("truncated i64")?;
+            *c += 8;
+            Ok(i64::from_be_bytes(b.try_into().unwrap()))
+        };
+        let read_f64 = |c: &mut usize| -> Result<f64, &'static str> {
+            Ok(f64::from_bits(read_i64(c)? as u64))
+        };
+        let read_u8 = |c: &mut usize| -> Result<u8, &'static str> {
+            let b = *body.get(*c).ok_or("truncated u8")?;
+            *c += 1;
+            Ok(b)
+        };
+
+        if read_u32(&mut cur)? != VSPR_MAGIC {
+            return Err("bad save magic");
+        }
+        let version = read_i32(&mut cur)?;
+        if !(1..=3).contains(&version) {
+            return Err("unsupported save version");
+        }
+        let seed = read_i64(&mut cur)?;
+        let mut w = Self::new(seed, session_id);
+        w.x = read_f64(&mut cur)?;
+        w.y = read_f64(&mut cur)?;
+        w.vy = read_f64(&mut cur)?;
+        let jump = read_u8(&mut cur)?;
+        if jump > 1 {
+            return Err("invalid jump flag");
+        }
+        w.jump_held = jump == 1;
+        for slot in &mut w.inventory[(TILE_MOSS as usize)..=(TILE_LUMEN as usize)] {
+            let count = read_i32(&mut cur)?;
+            if !(0..=MAX_EDITS as i32).contains(&count) {
+                return Err("inventory out of bounds");
+            }
+            *slot = count;
+        }
+        let n = read_i32(&mut cur)?;
+        let header_and_tail = match version {
+            1 => 65usize,
+            2 => 73usize,
+            _ => 74usize,
+        };
+        if n < 0 || (n as usize) > MAX_EDITS || bytes.len() != header_and_tail + (n as usize) * 9 {
+            return Err("edit count mismatch");
+        }
+        for _ in 0..n {
+            let tx = read_i32(&mut cur)?;
+            let ty = read_i32(&mut cur)?;
+            let mat = read_u8(&mut cur)?;
+            if !w.editable(tx, ty) || mat > TILE_LUMEN || w.natural(tx, ty) == mat {
+                return Err("invalid edit record");
+            }
+            if w.edits.insert((tx, ty), mat).is_some() {
+                return Err("duplicate edit record");
+            }
+            if mat == TILE_LUMEN {
+                w.lamp_count += 1;
+            }
+        }
+        if version >= 2 {
+            w.clock_ticks = read_i64(&mut cur)?;
+            if w.clock_ticks < 0 {
+                return Err("negative clock ticks");
+            }
+        }
+        if version >= 3 {
+            let owns = read_u8(&mut cur)?;
+            if owns > 1 {
+                return Err("invalid pick flag");
+            }
+            w.owns_mossbound_pick = owns == 1;
+        }
+        if !w.x.is_finite()
+            || !w.y.is_finite()
+            || !w.vy.is_finite()
+            || !(f64::from(-LIMIT) + 0.28..=f64::from(LIMIT) - BODY_RIGHT_EDGE).contains(&w.x)
+            || !(-96.0..=128.0).contains(&w.y)
+            || !(-0.30..=0.42).contains(&w.vy)
+            || w.blocked(w.x, w.y)
+        {
+            return Err("invalid pose in save");
+        }
+        Ok(w)
+    }
+
+    /// Direct authoritative viewport snapshot (same single world consumed by C++/Vulkan).
+    pub fn sample_viewport(&self, left: i32, top: i32, cols: usize, rows: usize, out: &mut [u8]) -> usize {
+        let total = cols.saturating_mul(rows).min(out.len());
+        if cols == 0 || total == 0 {
+            return 0;
+        }
+        for r in 0..rows {
+            let wy = top.wrapping_add(r as i32);
+            let row_off = r * cols;
+            for c in 0..cols {
+                let idx = row_off + c;
+                if idx >= total {
+                    return total;
+                }
+                let wx = left.wrapping_add(c as i32);
+                out[idx] = self.tile(wx, wy);
+            }
+        }
+        total
+    }
+
+    fn bell_clear_lane(&self, x: i32, end: i32, y: i32) -> bool {
+        if !(-999_999..=999_999).contains(&x)
+            || !(-999_999..=999_999).contains(&end)
+            || !(-95..=126).contains(&y)
+            || (end - x).abs() > BELL_LANE_REACH
+        {
+            return false;
+        }
+        let step = if end >= x { 1 } else { -1 };
+        for i in 0..=(end - x).abs() {
+            if self.tile(x + i * step, y) != TILE_AIR {
+                return false;
+            }
+        }
+        true
+    }
+
+    fn bell_fueled(&self, s: BellSite) -> bool {
+        if !(-999_997..=999_997).contains(&s.x)
+            || !(-95..=126).contains(&s.y)
+            || !(-999_999..=999_999).contains(&s.lamp_x)
+            || !(1..=2).contains(&(s.lamp_x - s.x).abs())
+            || !self.is_placed_lumen(s.lamp_x, s.y)
+        {
+            return false;
+        }
+        let toward = if s.lamp_x > s.x { 1 } else { -1 };
+        self.bell_clear_lane(s.x, s.lamp_x - toward, s.y)
+    }
+
+    fn bell_near(&self, s: BellSite) -> bool {
+        (self.x - (f64::from(s.x) + 0.5)).abs() <= f64::from(BELL_LANE_REACH)
+            && (self.y - (f64::from(s.y) + 0.5)).abs() <= 4.0
+    }
+
+    fn bell_in_lane(&self, s: BellSite) -> bool {
+        (self.y - (f64::from(s.y) + 0.5)).abs() <= 0.68
+            && self.bell_clear_lane(s.x, self.x.floor() as i32, s.y)
+    }
+
+    /// Begin the authoritative Bell Below trial inside Rust.
+    pub fn bell_begin(&mut self, x: i32, y: i32, lamp_x: i32, warning_window: i32) -> bool {
+        let s = BellSite { x, y, lamp_x };
+        if self.bell.site.is_some()
+            || self.clock_ticks > i64::MAX - 256
+            || !self.bell_fueled(s)
+            || !self.bell_near(s)
+        {
+            return false;
+        }
+        self.bell.guard_lead = warning_window.clamp(20, 32);
+        self.bell.session_id = self.world_session_id;
+        self.bell.site = Some(s);
+        self.bell.last = self.clock_ticks;
+        self.bell.ends = self.clock_ticks + 42;
+        self.bell.rest_until = 0;
+        self.bell.held = false;
+        self.bell.primed = false;
+        self.bell.signals = 3;
+        self.bell.focus = 3;
+        self.bell.view = BellView {
+            state: BELL_TELLS,
+            site: Some(s),
+            resonance: 3,
+            focus: 3,
+            remaining: 42,
+            guard_window: false,
+        };
+        true
+    }
+
+    pub fn bell_cancel(&mut self) {
+        if let Some(s) = self.bell.site.take() {
+            self.bell.view = BellView {
+                state: BELL_RETREATED,
+                site: Some(s),
+                resonance: self.bell.signals,
+                focus: self.bell.focus,
+                remaining: 0,
+                guard_window: false,
+            };
+        }
+    }
+
+    /// Advance the authoritative Bell Below encounter one tick.
+    pub fn bell_tick(&mut self, guard: bool) -> BellView {
+        let Some(s) = self.bell.site else {
+            return self.bell.view;
+        };
+        let t = self.clock_ticks;
+        if self.bell.session_id != self.world_session_id || !self.bell_near(s) || t > i64::MAX - 100 {
+            self.bell_cancel();
+            return self.bell.view;
+        }
+        if t <= self.bell.last {
+            return self.bell.view;
+        }
+        if t - self.bell.last != 1 {
+            self.bell_cancel();
+            return self.bell.view;
+        }
+        self.bell.last = t;
+        if !self.bell_fueled(s) {
+            self.bell.site = None;
+            self.bell.view = BellView {
+                state: BELL_DORMANT,
+                site: Some(s),
+                resonance: self.bell.signals,
+                focus: self.bell.focus,
+                remaining: 0,
+                guard_window: false,
+            };
+            return self.bell.view;
+        }
+        let rising = guard && !self.bell.held;
+        self.bell.held = guard;
+        if self.bell.rest_until != 0 {
+            if t < self.bell.rest_until {
+                return self.bell.view;
+            }
+            self.bell.rest_until = 0;
+            self.bell.primed = false;
+            let tell = match self.bell.signals {
+                3 => 42,
+                2 => 38,
+                _ => 34,
+            };
+            self.bell.ends = t + tell;
+            self.bell.view = BellView {
+                state: BELL_TELLS,
+                site: Some(s),
+                resonance: self.bell.signals,
+                focus: self.bell.focus,
+                remaining: tell,
+                guard_window: false,
+            };
+            return self.bell.view;
+        }
+        let left = self.bell.ends - t;
+        let window = left >= 1 && left <= i64::from(self.bell.guard_lead);
+        if rising && window && self.bell_in_lane(s) {
+            self.bell.primed = true;
+        }
+        if left > 0 {
+            self.bell.view = BellView {
+                state: BELL_TELLS,
+                site: Some(s),
+                resonance: self.bell.signals,
+                focus: self.bell.focus,
+                remaining: left,
+                guard_window: window,
+            };
+            return self.bell.view;
+        }
+        let state = if !self.bell_clear_lane(s.x, self.x.floor() as i32, s.y) {
+            BELL_BLOCKED
+        } else if !self.bell_in_lane(s) {
+            BELL_DODGED
+        } else if self.bell.primed {
+            self.bell.signals -= 1;
+            if self.bell.signals == 0 {
+                self.bell.site = None;
+                self.bell.view = BellView {
+                    state: BELL_QUIET,
+                    site: Some(s),
+                    resonance: 0,
+                    focus: self.bell.focus,
+                    remaining: 0,
+                    guard_window: false,
+                };
+                return self.bell.view;
+            }
+            BELL_STAGGERED
+        } else {
+            self.bell.focus -= 1;
+            if self.bell.focus == 0 {
+                self.bell_cancel();
+                return self.bell.view;
+            }
+            BELL_HIT
+        };
+        self.bell.rest_until = t + BELL_BREAK;
+        self.bell.view = BellView {
+            state,
+            site: Some(s),
+            resonance: self.bell.signals,
+            focus: self.bell.focus,
+            remaining: 0,
+            guard_window: false,
+        };
+        self.bell.view
+    }
+}

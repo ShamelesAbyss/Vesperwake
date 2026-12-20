@@ -5,6 +5,15 @@ val genesisPreview = providers.gradleProperty("vesperGenesisPreview").map(String
 val prismaPreview = providers.gradleProperty("vesperPrismaPreview").map(String::toBoolean).orElse(false).get()
 val qaTester = providers.gradleProperty("vesperQaTester").map(String::toBoolean).orElse(false).get()
 val qaVersionName = providers.gradleProperty("vesperQaVersionName").orElse("0.0.3-qa").get()
+val gitShortSha = providers.exec {
+    commandLine("git", "rev-parse", "--short=7", "HEAD")
+}.standardOutput.asText.map { it.trim().ifEmpty { "unknown" } }.orElse("unknown").get()
+val buildFlavorLabel = when {
+    qaTester -> "qa-omega"
+    prismaPreview -> "preview-prisma"
+    genesisPreview -> "preview-genesis"
+    else -> "standard"
+}
 require(listOf(enableWsi,enableVulkanProbe,genesisPreview,prismaPreview,qaTester).count { it }<=1) { "Select at most one experimental Android build flag" }
 androidComponents {
     // Explicitly no preview-enabled release variant.
@@ -46,6 +55,8 @@ android {
         buildConfigField("boolean", "VULKAN_PROBE", enableVulkanProbe.toString())
         buildConfigField("boolean", "WSI_PREVIEW", enableWsi.toString())
         buildConfigField("boolean", "EIDOLITH_NATIVE", hasEidolithFfi.toString())
+        buildConfigField("String", "GIT_SHORT_SHA", "\"$gitShortSha\"")
+        buildConfigField("String", "BUILD_FLAVOR_LABEL", "\"$buildFlavorLabel\"")
         if (enableVulkanProbe || enableWsi || hasEidolithFfi) {
             ndk {
                 abiFilters += if (hasEidolithFfi && !enableVulkanProbe && !enableWsi) listOf("arm64-v8a")
@@ -67,7 +78,7 @@ android {
         }
         testInstrumentationRunner = if(enableWsi) "com.shamelessabyss.vesperwake.WsiSmoke" else "com.shamelessabyss.vesperwake.GenesisSmoke"
         versionCode = 3
-        versionName = when { qaTester -> qaVersionName
+        versionName = when { qaTester -> "$qaVersionName.$gitShortSha"
             prismaPreview -> "0.1.0-prisma-preview.dev"
             genesisPreview -> "0.2.0-genesis-preview.dev"; else -> "0.0.3" }
     }

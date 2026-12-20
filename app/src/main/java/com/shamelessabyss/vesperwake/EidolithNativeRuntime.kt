@@ -38,6 +38,11 @@ internal class EidolithNativeRuntime : AutoCloseable {
         return runCatching { nativeUploadUiAtlas(h, width, height, rgba) }.getOrDefault(false)
     }
 
+    fun uploadNativeFontAtlas(): Boolean {
+        val h = handle
+        return h != 0L && runCatching { nativeUploadNativeFontAtlas(h) }.getOrDefault(false)
+    }
+
     fun start(
         seed: Long = 0xE1D0_1174L,
         worldPreset: Int = 2,
@@ -125,6 +130,48 @@ internal class EidolithNativeRuntime : AutoCloseable {
         if (h != 0L) nativeSyncWorld(h, seed, playerX, playerY, hp, invCount)
     }
 
+    fun beginWorldSession(seed: Long): Long {
+        val h = handle
+        return if (h != 0L) runCatching { nativeBeginWorldSession(h, seed) }.getOrDefault(0L) else 0L
+    }
+
+    fun setQaRejectEdits(reject: Boolean) {
+        val h = handle
+        if (h != 0L) runCatching { nativeSetQaRejectEdits(h, reject) }
+    }
+
+    fun authorizeTileEdit(
+        sessionId: Long,
+        eventId: Long,
+        tileX: Long,
+        tileY: Long,
+        newMaterial: Int,
+        playerX: Float,
+        playerY: Float,
+    ): Long {
+        val h = handle
+        return if (h != 0L) runCatching {
+            nativeAuthorizeTileEdit(h, sessionId, eventId, tileX, tileY, newMaterial, playerX, playerY)
+        }.getOrDefault(-1L) else -1L
+    }
+
+    /** Returns packed flags (bit 0 = grounded, bit 1 = jumpHeld), or negative on failure. */
+    fun stepAuthoritativeBody(
+        x: Double,
+        y: Double,
+        vy: Double,
+        jumpHeld: Boolean,
+        moveAxis: Double,
+        jumpPressed: Boolean,
+        solidMask5x5: Int,
+        outState: DoubleArray,
+    ): Int {
+        val h = handle
+        return if (h != 0L) runCatching {
+            nativeStepAuthoritativeBody(h, x, y, vy, jumpHeld, moveAxis, jumpPressed, solidMask5x5, outState)
+        }.getOrDefault(-1) else -1
+    }
+
     fun applyTileEdit(tileX: Long, tileY: Long, newMaterial: Int, playerX: Float, playerY: Float): Long {
         val h = handle
         return if (h != 0L) nativeApplyTileEdit(h, tileX, tileY, newMaterial, playerX, playerY) else -1L
@@ -133,6 +180,11 @@ internal class EidolithNativeRuntime : AutoCloseable {
     fun playSound(soundId: Int, priority: Int = 5, gain: Float = 0.75f, dx: Float = 0f, dy: Float = 0f) {
         val h = handle
         if (h != 0L) nativePlaySound(h, soundId, priority, gain, dx, dy)
+    }
+
+    fun setAudioVolumes(master: Int, music: Int, ambience: Int, sfx: Int, muted: Boolean) {
+        val h = handle
+        if (h != 0L) runCatching { nativeSetAudioVolumes(h, master, music, ambience, sfx, muted) }
     }
 
     fun setPaused(paused: Boolean) {
@@ -155,6 +207,115 @@ internal class EidolithNativeRuntime : AutoCloseable {
         return if (h != 0L) nativeGetBackendInfoJson(h) else "{\"active_backend\":\"UNINITIALIZED\"}"
     }
 
+    /** Writes [proven(0/1), requestEpoch, swapchainGeneration, framesPresented]. */
+    fun vulkanProofSnapshot(out4: LongArray) {
+        val h = handle
+        if (h == 0L || out4.size < 4) {
+            if (out4.size >= 4) { out4[0] = 0L; out4[1] = 0L; out4[2] = 0L; out4[3] = 0L }
+            return
+        }
+        runCatching { nativeVulkanProofSnapshot(h, out4) }.onFailure {
+            out4[0] = 0L; out4[1] = 0L; out4[2] = 0L; out4[3] = 0L
+        }
+    }
+
+    fun worldBegin(seed: Long): Long {
+        val h = handle
+        return if (h != 0L) runCatching { nativeWorldBegin(h, seed) }.getOrDefault(0L) else 0L
+    }
+
+    fun worldDecode(bytes: ByteArray): Long {
+        val h = handle
+        return if (h != 0L) runCatching { nativeWorldDecode(h, bytes) }.getOrDefault(0L) else 0L
+    }
+
+    fun worldEncode(): ByteArray? {
+        val h = handle
+        return if (h != 0L) runCatching { nativeWorldEncode(h) }.getOrNull() else null
+    }
+
+    fun worldStepTick(moveAxis: Double, jumpPressed: Boolean, outPose3: DoubleArray, outMeta3: LongArray): Int {
+        val h = handle
+        return if (h != 0L) runCatching {
+            nativeWorldStepTick(h, moveAxis, jumpPressed, outPose3, outMeta3)
+        }.getOrDefault(-1) else -1
+    }
+
+    fun worldWorkMine(sessionId: Long, eventId: Long, tx: Int, ty: Int): Int {
+        val h = handle
+        return if (h != 0L) runCatching {
+            nativeWorldWorkMine(h, sessionId, eventId, tx, ty)
+        }.getOrDefault(-1) else -1
+    }
+
+    fun worldPlace(sessionId: Long, eventId: Long, tx: Int, ty: Int, tile: Int): Int {
+        val h = handle
+        return if (h != 0L) runCatching {
+            nativeWorldPlace(h, sessionId, eventId, tx, ty, tile)
+        }.getOrDefault(-1) else -1
+    }
+
+    fun worldCraft(recipeId: Int, amount: Int): Boolean {
+        val h = handle
+        return h != 0L && runCatching { nativeWorldCraft(h, recipeId, amount) }.getOrDefault(false)
+    }
+
+    fun worldCraftPick(): Boolean {
+        val h = handle
+        return h != 0L && runCatching { nativeWorldCraftPick(h) }.getOrDefault(false)
+    }
+
+    fun worldBuildCamp(x0: Int, y0: Int): Boolean {
+        val h = handle
+        return h != 0L && runCatching { nativeWorldBuildCamp(h, x0, y0) }.getOrDefault(false)
+    }
+
+    fun worldBuildSwitchback(x0: Int, y0: Int, dir: Int): Boolean {
+        val h = handle
+        return h != 0L && runCatching { nativeWorldBuildSwitchback(h, x0, y0, dir) }.getOrDefault(false)
+    }
+
+    fun worldPilotCut(tx: Int, ty: Int, dir: Int): Boolean {
+        val h = handle
+        return h != 0L && runCatching { nativeWorldPilotCut(h, tx, ty, dir) }.getOrDefault(false)
+    }
+
+    fun worldSpendLumen(): Boolean {
+        val h = handle
+        return h != 0L && runCatching { nativeWorldSpendLumen(h) }.getOrDefault(false)
+    }
+
+    fun worldReadSnapshot(outPose3: DoubleArray, outInv6: IntArray, outMeta4: LongArray): Int {
+        val h = handle
+        return if (h != 0L) runCatching {
+            nativeWorldReadSnapshot(h, outPose3, outInv6, outMeta4)
+        }.getOrDefault(-1) else -1
+    }
+
+    fun worldSampleViewport(left: Int, top: Int, cols: Int, rows: Int, outCells: ByteArray): Int {
+        val h = handle
+        return if (h != 0L) runCatching {
+            nativeWorldSampleViewport(h, left, top, cols, rows, outCells)
+        }.getOrDefault(-1) else -1
+    }
+
+    fun worldBellBegin(x: Int, y: Int, lampX: Int, warningWindow: Int): Boolean {
+        val h = handle
+        return h != 0L && runCatching { nativeWorldBellBegin(h, x, y, lampX, warningWindow) }.getOrDefault(false)
+    }
+
+    fun worldBellTick(guardPressed: Boolean, outView6: LongArray): Int {
+        val h = handle
+        return if (h != 0L) runCatching {
+            nativeWorldBellTick(h, guardPressed, outView6)
+        }.getOrDefault(0) else 0
+    }
+
+    fun worldBellCancel() {
+        val h = handle
+        if (h != 0L) runCatching { nativeWorldBellCancel(h) }
+    }
+
     override fun close() {
         isVulkanActive = false
         val h = handle
@@ -168,6 +329,12 @@ internal class EidolithNativeRuntime : AutoCloseable {
         const val SOUND_LANDING = 2
         const val SOUND_MINING_IMPACT = 3
         const val SOUND_CAVE_AMBIENCE = 4
+        const val SOUND_PLACEMENT = 5
+        const val SOUND_UI_CLICK = 6
+        const val SOUND_CRAFT = 7
+        const val SOUND_ECHO = 8
+        const val SOUND_BELL = 9
+        const val SOUND_WAY_YOU_MADE = 10
 
         const val LIFECYCLE_ACTIVE_PLAY = 0
         const val LIFECYCLE_LOADING = 1
@@ -196,6 +363,7 @@ internal class EidolithNativeRuntime : AutoCloseable {
         @JvmStatic private external fun nativeUploadTerrainAtlas(handle: Long, width: Int, height: Int, rgba: ByteArray): Boolean
         @JvmStatic private external fun nativeUploadSurveyorAtlas(handle: Long, width: Int, height: Int, rgba: ByteArray): Boolean
         @JvmStatic private external fun nativeUploadUiAtlas(handle: Long, width: Int, height: Int, rgba: ByteArray): Boolean
+        @JvmStatic private external fun nativeUploadNativeFontAtlas(handle: Long): Boolean
         @JvmStatic private external fun nativeIsAudioActive(handle: Long): Boolean
         @JvmStatic private external fun nativeRenderVulkanFrame(
             handle: Long, cols: Int, rows: Int, terrainIds: ShortArray, lightLevels: ByteArray,
@@ -206,9 +374,38 @@ internal class EidolithNativeRuntime : AutoCloseable {
         ): Boolean
         @JvmStatic private external fun nativeSyncWorld(handle: Long, seed: Long, playerX: Long, playerY: Long, hp: Long, invCount: Long)
         @JvmStatic private external fun nativeApplyTileEdit(handle: Long, tileX: Long, tileY: Long, newMaterial: Int, playerX: Float, playerY: Float): Long
+        @JvmStatic private external fun nativeBeginWorldSession(handle: Long, seed: Long): Long
+        @JvmStatic private external fun nativeSetQaRejectEdits(handle: Long, reject: Boolean)
+        @JvmStatic private external fun nativeAuthorizeTileEdit(
+            handle: Long, sessionId: Long, eventId: Long,
+            tileX: Long, tileY: Long, newMaterial: Int, playerX: Float, playerY: Float,
+        ): Long
+        @JvmStatic private external fun nativeStepAuthoritativeBody(
+            handle: Long, x: Double, y: Double, vy: Double, jumpHeld: Boolean,
+            moveAxis: Double, jumpPressed: Boolean, solidMask5x5: Int, outState: DoubleArray,
+        ): Int
         @JvmStatic private external fun nativePlaySound(handle: Long, soundId: Int, priority: Int, gain: Float, dx: Float, dy: Float)
+        @JvmStatic private external fun nativeSetAudioVolumes(handle: Long, master: Int, music: Int, ambience: Int, sfx: Int, muted: Boolean)
         @JvmStatic private external fun nativeExportSentinelJson(handle: Long): String
         @JvmStatic private external fun nativeGetBackendInfoJson(handle: Long): String
+        @JvmStatic private external fun nativeVulkanProofSnapshot(handle: Long, out4: LongArray)
+        @JvmStatic private external fun nativeWorldBegin(handle: Long, seed: Long): Long
+        @JvmStatic private external fun nativeWorldDecode(handle: Long, bytes: ByteArray): Long
+        @JvmStatic private external fun nativeWorldEncode(handle: Long): ByteArray?
+        @JvmStatic private external fun nativeWorldStepTick(handle: Long, moveAxis: Double, jumpPressed: Boolean, outPose3: DoubleArray, outMeta3: LongArray): Int
+        @JvmStatic private external fun nativeWorldWorkMine(handle: Long, sessionId: Long, eventId: Long, tx: Int, ty: Int): Int
+        @JvmStatic private external fun nativeWorldPlace(handle: Long, sessionId: Long, eventId: Long, tx: Int, ty: Int, tile: Int): Int
+        @JvmStatic private external fun nativeWorldCraft(handle: Long, recipeId: Int, amount: Int): Boolean
+        @JvmStatic private external fun nativeWorldCraftPick(handle: Long): Boolean
+        @JvmStatic private external fun nativeWorldBuildCamp(handle: Long, x0: Int, y0: Int): Boolean
+        @JvmStatic private external fun nativeWorldBuildSwitchback(handle: Long, x0: Int, y0: Int, dir: Int): Boolean
+        @JvmStatic private external fun nativeWorldPilotCut(handle: Long, tx: Int, ty: Int, dir: Int): Boolean
+        @JvmStatic private external fun nativeWorldSpendLumen(handle: Long): Boolean
+        @JvmStatic private external fun nativeWorldReadSnapshot(handle: Long, outPose3: DoubleArray, outInv6: IntArray, outMeta4: LongArray): Int
+        @JvmStatic private external fun nativeWorldSampleViewport(handle: Long, left: Int, top: Int, cols: Int, rows: Int, outCells: ByteArray): Int
+        @JvmStatic private external fun nativeWorldBellBegin(handle: Long, x: Int, y: Int, lampX: Int, warningWindow: Int): Boolean
+        @JvmStatic private external fun nativeWorldBellTick(handle: Long, guardPressed: Boolean, outView6: LongArray): Int
+        @JvmStatic private external fun nativeWorldBellCancel(handle: Long)
         @JvmStatic private external fun nativeDestroy(handle: Long)
     }
 }
