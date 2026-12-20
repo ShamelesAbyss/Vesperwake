@@ -1,6 +1,14 @@
 name: Official Android v0.0.3 candidate
 run-name: Vesperwake v0.0.3 | owner-approved qualification
 on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/android-official-v003.yml'
+      - 'app/**'
+      - 'engine/**'
+      - 'release/v0.0.3.md'
+      - 'tools/**'
   workflow_dispatch:
     inputs:
       expected_source_commit:
@@ -10,11 +18,11 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: vesperwake-official-0.0.3
+  group: vesperwake-official-0.0.3-${{ github.ref }}
   cancel-in-progress: false
 jobs:
   unsigned:
-    if: github.repository == 'ShamelesAbyss/Vesperwake' && github.ref == 'refs/heads/main'
+    if: github.repository == 'ShamelesAbyss/Vesperwake' && (github.event_name == 'pull_request' || github.ref == 'refs/heads/main')
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
@@ -37,8 +45,10 @@ jobs:
           EXPECTED_SHA: ${{ inputs.expected_source_commit }}
         run: |
           set -euo pipefail
-          [[ "$EXPECTED_SHA" =~ ^[a-f0-9]{40}$ && "$EXPECTED_SHA" == "$GITHUB_SHA" ]]
-          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            [[ "$EXPECTED_SHA" =~ ^[a-f0-9]{40}$ && "$EXPECTED_SHA" == "$GITHUB_SHA" ]]
+          fi
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --target aarch64-linux-android
           ndk="$ANDROID_HOME/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin"
           export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$ndk/aarch64-linux-android26-clang"
@@ -74,6 +84,7 @@ jobs:
           if-no-files-found: error
           retention-days: 3
   sign:
+    if: github.event_name == 'workflow_dispatch' && github.repository == 'ShamelesAbyss/Vesperwake' && github.ref == 'refs/heads/main'
     needs: unsigned
     environment: release
     runs-on: ubuntu-24.04
