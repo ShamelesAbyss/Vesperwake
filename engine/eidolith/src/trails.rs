@@ -53,9 +53,10 @@ fn plan(w: &VesperWorld, key: WorldKey) -> Plan {
                 continue;
             }
             // Require an unbroken normal bore to a walkable gallery.
-            for t in d + 2..=d + 7 {
+            for t in d + 1..=d + 7 {
                 if w.natural(x, y + t) != 0 {
-                    if (d..t).all(|j| (-1..=1).all(|s| w.natural(x + s, y + j) == 0)) {
+                    if t >= d + 2 && (d..t).all(|j| (-1..=1).all(|s| w.natural(x + s, y + j) == 0))
+                    {
                         cave = Some(Ruin {
                             kind: 2,
                             x,
@@ -117,6 +118,25 @@ impl VesperWorld {
         f[27] = 0x54524c31;
         let here = self.x.floor() as i32;
         let foot = (self.y + 0.72).round() as i32;
+        use crate::genesis::Habitat::*;
+        f[16] = self.surface(here);
+        f[10] = self
+            .continental_cell(here, foot)
+            .map_or(0, |cell| match cell.habitat {
+                Lanternfen => 1,
+                Windgrass => 2,
+                Cloudpine => 3,
+                Rimepeak => 4,
+                Sunscar => 5,
+                VitrialSteppe => 6,
+                Dreadtide => 7,
+                AuroralSea => 8,
+                Rootlands => 9,
+                Sporewood => 10,
+                HollowDeeps => 11,
+                CrystalVault => 12,
+                _ => 0,
+            });
         let Some(s) = p.0.iter().flatten().min_by_key(|r| (r.x - here).abs()) else {
             return f;
         };
@@ -148,7 +168,7 @@ impl VesperWorld {
         f[13] = i32::from(intact);
         f[14] = self.inventory[4];
         f[15] = self.inventory[2];
-        f[16] = self.inventory[3];
+
         f[17] = p.0[2].map_or(0, |sea| sea.x - here);
         f[18] = p.0[1].map_or(0, |c| c.x - here);
         f[19] = p.0[0].map_or(0, |r| r.x - here);
@@ -190,6 +210,8 @@ impl VesperWorld {
                 65
             }
         } else if !on_top {
+            60
+        } else if s.kind == 2 {
             60
         } else if !intact {
             75

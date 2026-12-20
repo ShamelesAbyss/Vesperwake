@@ -2866,14 +2866,16 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     !encounter.isExhausted && atPlayerCamera() && rustBellSite==null && allowSave &&
                     nativeWorldRuntime?.waterRoad(action.session,action.revision,action.verb,tap.rune,roadBuffer)==1) {
                     changed=true
-                    if(action.verb==33 || action.verb==46 || action.verb==48) g.syncFromNativeSnapshot()
+                    if(action.verb==33 || action.verb==46 || action.verb==48 || action.expedition) g.syncFromNativeSnapshot()
                     if(action.verb !in 10..12 && action.verb!=43) save()
                     post { chime(when(action.verb) {
                         11 -> GlassCue.GUARD
                         12 -> GlassCue.HIT
                         43 -> GlassCue.STEP
                         46 -> GlassCue.PLACE
-                        48 -> GlassCue.LUMEN
+                        61,65,70 -> GlassCue.STONE
+                        64,68 -> GlassCue.STEP
+                        48,66,72 -> GlassCue.LUMEN
                         else -> GlassCue.CRAFT
                     }); tactile() }
                 }
@@ -3884,7 +3886,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
 
             // BG layer: moon, stars, parallax skyline, strata cave backing
             if((qaPassMask and 4)!=0) {
-                if(sceneMatchesRaster && vkBgBatch.artReady && p.biome==Biome.LANTERNFEN) {
+                if(p.road?.expedition==true) {
+                    p.road.distant(vkBgBatch,width,height,cx,cy,u,daylight.toFloat())
+                } else if(sceneMatchesRaster && vkBgBatch.artReady && p.biome==Biome.LANTERNFEN) {
                     Lanternfen.vista(vkBgBatch,width,height,u,cx,cy,p.left,p.top,cols,terrainCells,
                         p.seed,p.flumeDatum,daylight.toFloat(),p.clockTicks,
                         canAnimateField && !weatherMotionReduced,p.weather==Weather.RAIN)
@@ -3893,7 +3897,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     vkBgBatch.stars(width,height,scale,(1.0-daylight*.76).toFloat())
                     vkBgBatch.skyline(width,height,cx,daylight.toFloat())
                 }
-                if(strataRef!=null) {
+                p.road?.horizon(vkBgBatch,mx,my,cx,cy,u,p.clockTicks)
+                if(strataRef!=null && p.road?.expedition!=true) {
                     for(sc in 0 until cols) {
                         val sx=floor((originX+sc*u).toDouble()).toFloat()
                         val sy=floor((my+(strataRef.elevation(sc)-cy).toDouble()*u)).toFloat()
@@ -4117,7 +4122,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 if(gAtlas!=null) {
                     val pad=10f*scale
                     val bannerW=(width.toFloat()-rightRailWidthPx-pad*2f).coerceAtLeast(180f*scale)
-                    val biomeTitle=if(p.biome==Biome.LANTERNFEN) "Lanternfen" else "Vitrial Steppe"
+                    val biomeTitle=if(p.road?.expedition==true) p.road.region else if(p.biome==Biome.LANTERNFEN) "Lanternfen" else "Vitrial Steppe"
                     val weatherLabel=if(p.weather==Weather.RAIN) " · Rain" else ""
                     val fullTitle="$biomeTitle$weatherLabel"
                     val resolveText="Resolve ${p.resolve}/3"

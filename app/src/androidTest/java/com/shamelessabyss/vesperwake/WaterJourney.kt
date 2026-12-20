@@ -151,7 +151,7 @@ internal class WaterJourney(
         val dest=column+.5
         val originX=area.left+area.width()*.1932f
         val originY=area.top+area.height()*.85f
-        val end=now()+90000
+        val end=now()+150000
         var progress=frame()
         var jumpUntil=-1L
         var lastJump=-100L
@@ -270,6 +270,83 @@ internal class WaterJourney(
         shot("rim")
     }
 
+    /** A selected player-created Continental Tiny slot. Subscribe only to
+     * published coordinates, visible prompts and saved-and-verified UI. */
+    private fun trail(reopen:Boolean) {
+        val type=checkNotNull(args.getString("ruin"))
+        val column=checkNotNull(args.getString("column")).toInt()
+        fun arrived() {
+            walk(column)
+            until(4000,"ground at ruin"){frame().grounded}
+        }
+        if(!reopen) {
+            check(frame().moss+frame().earth+frame().stone+frame().lumen==0)
+            shot("start")
+            log("initial clues ${labels()}")
+            walk(column-if(column>0) 6 else -6)
+            shot("approach")
+            arrived()
+            shot("found")
+            when(type){
+                "ridge" -> {
+                    use("Salvage")
+                    prompt("Brace vane",6500)
+                    shot("kite")
+                    use("Brace vane",6500)
+                    prompt("Ride updraft")
+                }
+                "cave" -> {
+                    var cuts=0
+                    while(cuts<20) {
+                        until(5000,"next step or vault"){
+                            labels().any{it.label.startsWith("Split stair") || it.label.startsWith("Moth waking") || it.label.startsWith("Take Mossbound")}
+                        }
+                        if(labels().none{it.label.startsWith("Split stair")})break
+                        val depth=frame().y
+                        tap(prompt("Split stair"))
+                        until(4000,"drop to next slab"){frame().y>depth+.78 && frame().grounded}
+                        cuts++
+                        if(cuts==4)shot("well")
+                    }
+                    log("slabs $cuts")
+                    shot("chamber")
+                    use("Take Mossbound",6500)
+                    prompt("Ride echo")
+                }
+                "shore" -> {
+                    use("Sift drowned")
+                    prompt("Bind pearl",6500)
+                    shot("ray")
+                    use("Bind pearl",6500)
+                    until(4000,"two loose Lumen"){frame().lumen==2}
+                }
+                else -> error("Unknown route")
+            }
+            val tick=frame().tick
+            until(4000,"reward presentation"){frame().tick>=tick+25}
+            shot("reward")
+        } else {
+            check(abs(frame().x-column-.5)<.4)
+            log("return ${labels()} inventory ${frame().lumen}")
+            shot("return")
+            if(type=="shore"){
+                check(frame().lumen==2)
+                until(3000,"live beacon"){labels().any{it.label.startsWith("Pearl lamp")}}
+            } else {
+                val y=frame().y
+                tap(prompt(if(type=="ridge")"Ride updraft" else "Ride echo"))
+                until(4500,"travel beyond ordinary jump"){frame().y<y-4}
+                shot("flight")
+                if(type=="cave"){
+                    until(4500,"clear shaft"){frame().y<y-12}
+                    walk(column+1)
+                }
+                until(5000,"land again"){frame().grounded}
+                shot("landed")
+            }
+        }
+    }
+
     fun run() {
         val legs=linkedMapOf<String,()->Unit>(
             "cut" to { walk(0); shot("reed"); use("Cut wick") },
@@ -299,6 +376,8 @@ internal class WaterJourney(
             "wind" to { walk(-1,true); use("Wind line"); shot("line") },
             "hook" to { walk(4); prompt("Hook wall"); shot("shaft"); climb("Hook wall") },
             "reuse" to { walk(4); prompt("Hook wall"); shot("reopened"); climb("Hook wall") },
+            "trail" to { trail(false) },
+            "return" to { trail(true) },
             "west" to {
                 val wheel=checkNotNull(args.getString("wheel")).toInt()
                 val reed=checkNotNull(args.getString("reed")).toInt()
