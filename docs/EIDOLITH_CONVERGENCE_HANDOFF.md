@@ -1,6 +1,12 @@
 # EIDOLITH / v0.0.3 — Convergence handoff
 Checkpoint: 2026-12-19, 3:28 p.m. Pacific. This branch contains the actual Expedition 7 code plus this handoff; it does not change the original QA branch, main, or release settings.
 
+## Current ownership — 2026-12-19, 4:37 p.m. Pacific
+
+Chris has temporarily handed Anti-Gravity ownership of implementation, integration, merging, repository upkeep, build qualification and v0.0.3 delivery. Ash is a handoff and review resource, not an approval gate. This changes project responsibility, not GitHub permissions or custody of the owner's signing credentials; use the established signing workflow without copying or replacing keys.
+
+[PR #155](https://github.com/ShamelesAbyss/Vesperwake/pull/155) at `d14589b7823926c09fad6bbe6e4993d9281837b4` is AG's unified Rust candidate. This handoff branch is the tested Android reference, not a competing integration branch. The last review found no playable Android wiring in #155; Rust Clippy and wide gameplay CI were red. Before activating it, resolve shared simulation/audio handle ownership and teardown, bounded collision steps and reliable focus-loss delivery, then verify actual Direct Vulkan gameplay in the release variant. Exact-head [Rust CI](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/50558789974) and [Android gameplay CI](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/50558790002) are the review baseline, not a statement about a later revision.
+
 ## The two baselines
 | Ref | Exact commit | Meaning |
 | --- | --- | --- |
@@ -37,4 +43,4 @@ Checkpoint: 2026-12-19, 3:28 p.m. Pacific. This branch contains the actual Exped
 1. Integrate the verified native player path on an isolated branch based on latest main; keep its clean failure reporting without introducing an unverified fallback. Keep QA diagnostics isolated and the production app ID and signing identity intact.
 2. Build the actual release variant and check the Vulkan code/assets are present and selected, no QA activity or capability leaked into production, and verify Android gameplay, pause/resume, save/reopen, folding/rotation/surface recreation, controls and audio. Exercise save behavior without changing it solely for the renderer cutover.
 3. Produce and verify a release-scoped signed candidate through the established owner signing workflow; no keys or secrets need changing. Report exactly what has run on emulator vs physical Fold. Do not relabel the QA build or promote it directly.
-4. After qualification, review/merge the production changes and publish v0.0.3. This handoff makes no merges, signing changes, or release claims. Engine implementation passes to Anti-Gravity; Ash retains integration review, merges, signing and publication.
+4. After qualification, review/merge the production changes and publish v0.0.3. This handoff makes no merges, signing changes, or release claims. Anti-Gravity owns project execution through delivery during this handoff. Ash remains available for evidence and independent review if requested.
