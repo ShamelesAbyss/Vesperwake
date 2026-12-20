@@ -158,6 +158,6 @@ fn tool_tier_and_yield_invariants_hold_for_all_canonical_materials() {
     assert_eq!(material_behavior(CanonicalMaterial::IronOre).required_tool_tier, 2);
     assert_eq!(material_behavior(CanonicalMaterial::Bedrock).required_tool_tier, u8::MAX);
     assert_eq!(material_behavior(CanonicalMaterial::Bedrock).yield_count, 0);
-    assert_eq!(material_behavior(CanonicalMaterial::Air).solid, false);
-    assert_eq!(material_behavior(CanonicalMaterial::Stone).solid, true);
+    assert!(!material_behavior(CanonicalMaterial::Air).solid);
+    assert!(material_behavior(CanonicalMaterial::Stone).solid);
 }

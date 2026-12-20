@@ -40,13 +40,11 @@ fn wrap_vpc1_v5_with_road(
     wk: WorldKey,
     terrain_version: u16,
     road_flags: u32,
-    flint: i32,
-    copper: i32,
-    iron: i32,
-    tool_tier: u8,
+    minerals: (i32,i32,i32,u8),
     sx: f64,
     sy: f64,
 ) -> Vec<u8> {
+    let (flint,copper,iron,tool_tier)=minerals;
     let mut body = Vec::with_capacity(104);
     body.extend_from_slice(&0x5653_5052u32.to_be_bytes()); // VSPR
     body.extend_from_slice(&5u32.to_be_bytes()); // v5
@@ -277,10 +275,7 @@ fn reed_regent_aqueduct_opens_new_sluice_route() {
         wk,
         TERRAIN_PROFILE_VERSION_DEEP_COUNTRY,
         flags,
-        4,
-        3,
-        2,
-        2,
+        (4,3,2,2),
         f64::from(plan.spawn_x) + 0.5,
         f64::from(plan.spawn_y - plan.y_offset) - 1.0,
     );
@@ -302,7 +297,7 @@ fn old_v1_continental_save_stays_pinned_and_retains_astra_and_ag_state() {
 
     // Valid Road flags: EDGE|AMBER|FITTING|LAMP|BENCH|DRIVE|SEAL|MILL.
     let flags = 1 | 2 | 8 | 16 | 32 | 64 | 256 | 512;
-    let v1_bytes = wrap_vpc1_v5_with_road(wk, 1, flags, 5, 4, 3, 2, v1_ref.x, v1_ref.y);
+    let v1_bytes = wrap_vpc1_v5_with_road(wk, 1, flags, (5, 4, 3, 2), v1_ref.x, v1_ref.y);
     let reopened = VesperWorld::decode_save(&v1_bytes, 55).expect("v1 pinned reopen");
     assert_eq!(reopened.terrain_version(), 1, "old v1 save must stay pinned to v1");
     assert!(reopened.world_plan().is_none());
@@ -311,7 +306,7 @@ fn old_v1_continental_save_stays_pinned_and_retains_astra_and_ag_state() {
     assert_eq!(reopened.inventory[TILE_EARTH as usize], 4);
 
     // Unknown terrain_version (e.g. 99) must fail closed.
-    let bad = wrap_vpc1_v5_with_road(wk, 99, flags, 1, 1, 1, 1, v1_ref.x, v1_ref.y);
+    let bad = wrap_vpc1_v5_with_road(wk, 99, flags, (1, 1, 1, 1), v1_ref.x, v1_ref.y);
     assert!(VesperWorld::decode_save(&bad, 56).is_err());
 
     // Route verifier rejects forged diagonal step on VesperWorld.
