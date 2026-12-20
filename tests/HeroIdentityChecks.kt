@@ -1,0 +1,47 @@
+// SPDX-License-Identifier: Apache-2.0
+// Standalone JVM check. Compile alongside HeroIdentity.kt, run from repo root.
+package com.shamelessabyss.vesperwake
+
+import java.io.DataInputStream
+import java.io.File
+import java.nio.ByteBuffer
+import javax.imageio.ImageIO
+
+fun main() {
+    val h=HeroIdentity.newHero().copy(name="Juniper")
+    val key=h.id.toString()
+    check(HeroIdentity.decode(key,h.encode())==h)
+    check(HeroIdentity.decode(key,"1|99999999Juniper")==null)
+    check(HeroIdentity.decode(key,"1|00000000June|extra")==null)
+    check(HeroIdentity.decode(key,"1|00000000   ")==null)
+    check(HeroIdentity.decode(key,"2|00000000June")==null)
+    check(HeroIdentity.decode("oops",h.encode())==null)
+    check(HeroIdentity.newHero().id!=h.id)
+    fun prefix(bytes:ByteArray)=DataInputStream(bytes.inputStream()).use { HeroIdentity.binding(it) }
+    fun world(version:Int,id:Long)=prefix(ByteBuffer.allocate(33).putInt(0x56504331)
+        .putShort(version.toShort()).putShort(2).putLong(0).putLong(id).putLong(40101).put(0).array())
+    check(world(1,1)!=null && world(1,1)==world(4,1))
+    check(world(3,1)!=world(3,2) && world(4,0)==null && world(8,1)==null)
+    fun classic(version:Int)=prefix(ByteBuffer.allocate(16).putInt(0x56535052)
+        .putInt(version).putLong(-8).array())
+    check(classic(3)=="classic/-8" && classic(3)==classic(5))
+    val image=ImageIO.read(File("app/src/main/assets/prisma/surveyor_atlas.png"))
+    var tested=0
+    for(frame in 0..23) {
+        val source=image.getRGB((frame%9)*36+2,(frame/9)*52+2,32,48,null,0,32)
+        for((i,choices) in HeroIdentity.choices.withIndex()) {
+            val variants=mutableSetOf<Int>()
+            for(n in choices.indices){
+                val choice=h.copy(look=h.look.mapIndexed { k,j->if(k==i)n else j })
+                val pixels=source.copyOf()
+                HeroPixels.tailor(pixels,frame,choice)
+                check(!pixels.contentEquals(source))
+                check(pixels.sliceArray(41*32 until 48*32).contentEquals(source.sliceArray(41*32 until 48*32)))
+                variants.add(pixels.contentHashCode())
+                tested++
+            }
+            check(variants.size==choices.size){"Unseen variant at frame $frame choice $i"}
+        }
+    }
+    println("Verified $tested style/frame variants, Hero roundtrip and slot identity")
+}

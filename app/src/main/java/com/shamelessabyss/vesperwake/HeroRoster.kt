@@ -1,0 +1,243 @@
+// SPDX-License-Identifier: Apache-2.0
+package com.shamelessabyss.vesperwake
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.graphics.Typeface
+import android.text.Editable
+import android.text.InputFilter
+import android.text.TextWatcher
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.BaseAdapter
+import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ListView
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
+import kotlin.math.roundToInt
+
+/** Title-only owner. Closing, Back or cancelling never writes an editor draft. */
+internal class HeroRoster(private val owner:Activity) {
+    private val book=HeroWardrobe(owner)
+    private val base=HeroAtlas.base(owner)
+    private var current:AlertDialog?=null
+    private fun dp(n:Int)=(n*owner.resources.displayMetrics.density).roundToInt()
+    private fun column()=LinearLayout(owner).apply {
+        orientation=LinearLayout.VERTICAL
+        setPadding(dp(12),dp(4),dp(12),dp(4))
+    }
+    private fun text(message:String)=TextView(owner).apply {
+        text=message
+        textSize=15f
+        setTextColor(FieldworkSkin.body)
+        setPadding(dp(4),dp(6),dp(4),dp(6))
+    }
+    private fun input(label:String)=EditText(owner).apply {
+        hint=label
+        contentDescription=label
+        setTextColor(FieldworkSkin.title)
+        setHintTextColor(FieldworkSkin.dim)
+        setSingleLine(true)
+        minHeight=dp(48)
+        filters=arrayOf(InputFilter.LengthFilter(32))
+    }
+    private fun button(label:String,primary:Boolean=false,click:()->Unit)=Button(owner).apply {
+        text=label
+        isAllCaps=false
+        setOnClickListener { click() }
+        FieldworkSkin.craftButton(this,primary)
+        minHeight=dp(48)
+    }
+    private fun pair(a:View,b:View)=LinearLayout(owner).apply {
+        orientation=LinearLayout.HORIZONTAL
+        addView(a,LinearLayout.LayoutParams(0,-2,1f).apply { marginEnd=dp(6) })
+        addView(b,LinearLayout.LayoutParams(0,-2,1f))
+    }
+    fun close() {
+        current?.dismiss()
+        current=null
+    }
+    private fun present(builder:AlertDialog.Builder):AlertDialog {
+        close()
+        val dialog=builder.create()
+        current=dialog
+        dialog.setOnDismissListener { if(current===dialog) current=null }
+        dialog.show()
+        FieldworkSkin.decorateShown(dialog)
+        return dialog
+    }
+
+    fun show() {
+        if(owner.isDestroyed || owner.isFinishing) return
+        val chosen=book.chosen?.id?.toString()
+        val last=book.last
+        val heroes=book.list().sortedByDescending { it.id.toString()==last }
+        val root=column()
+        val title=book.chosen?.name ?: "Saltglass Surveyor"
+        root.addView(text("New expeditions  ·  $title").apply {
+            setTextColor(FieldworkSkin.amber)
+            setTypeface(typeface,Typeface.BOLD)
+        })
+        root.addView(text("Choose a look for new numbered worlds. Existing worlds keep their Hero. Gear and coins stay with each world."))
+        root.addView(pair(button("Create Hero",true){edit(null)},button("Use original"){
+            book.choose(null)
+            close()
+        }))
+        val search=input("Find a Hero")
+        root.addView(search)
+        var filtered=heroes
+        val list=ListView(owner)
+        val rows=object:BaseAdapter() {
+            override fun getCount()=filtered.size
+            override fun getItem(position:Int)=filtered[position]
+            override fun getItemId(position:Int)=getItem(position).id.mostSignificantBits
+            override fun getView(position:Int,convertView:View?,parent:ViewGroup):View {
+                val hero=getItem(position)
+                val row=convertView as? LinearLayout ?: LinearLayout(owner).apply {
+                    gravity=Gravity.CENTER_VERTICAL
+                    addView(HeroPreview(owner,base,true),LinearLayout.LayoutParams(dp(54),dp(70)))
+                    addView(button(""){},LinearLayout.LayoutParams(0,-2,1f))
+                    addView(button("Edit"){},LinearLayout.LayoutParams(dp(78),-2))
+                }
+                (row.getChildAt(0) as HeroPreview).show(hero)
+                (row.getChildAt(1) as Button).apply {
+                    val id=hero.id.toString()
+                    text=buildString {
+                        append(hero.name)
+                        if(id==chosen) append("\nSelected")
+                        if(id==last) append("\nLast played")
+                    }
+                    contentDescription="Choose "+hero.name+" for new worlds"
+                    setOnClickListener {
+                        book.choose(hero)
+                        Toast.makeText(owner,hero.name+" selected for new worlds",Toast.LENGTH_SHORT).show()
+                        close()
+                    }
+                }
+                (row.getChildAt(2) as Button).apply {
+                    contentDescription="Edit "+hero.name
+                    setOnClickListener { edit(hero) }
+                }
+                return row
+            }
+        }
+        val empty=text(if(heroes.isEmpty()) "Create your first Hero above." else "No matching Hero")
+        root.addView(empty)
+        empty.visibility=if(heroes.isEmpty()) View.VISIBLE else View.GONE
+        // The controls scroll with the roster on short screens. Only visible
+        // rows acquire a preview, regardless of the size of the roster.
+        list.addHeaderView(root,null,false)
+        list.adapter=rows
+        list.itemsCanFocus=true
+        search.addTextChangedListener(object:TextWatcher {
+            override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int) {}
+            override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int) {}
+            override fun afterTextChanged(s:Editable?) {
+                val query=s.toString().trim()
+                filtered=heroes.filter { it.name.contains(query,ignoreCase=true) }
+                empty.visibility=if(filtered.isEmpty()) View.VISIBLE else View.GONE
+                rows.notifyDataSetChanged()
+            }
+        })
+        present(AlertDialog.Builder(owner,R.style.VesperFieldworkDialog)
+            .setTitle("Heroes").setView(list).setNegativeButton("Done",null))
+    }
+
+    private fun edit(existing:HeroIdentity?) {
+        var draft=existing ?: HeroIdentity.newHero()
+        val history=ArrayDeque<HeroIdentity>()
+        val body=column()
+        val preview=HeroPreview(owner,base)
+        val name=input("Hero name").apply { setText(draft.name) }
+        val pose=button("Preview run") {}
+        val undo=button("Undo look") {}
+        val controls=HeroIdentity.labels.mapIndexed { i,label ->
+            button(label) {}.apply {
+                gravity=Gravity.START or Gravity.CENTER_VERTICAL
+                setOnClickListener {
+                    val options=HeroIdentity.choices[i]
+                    history.addLast(draft)
+                    if(history.size>40)history.removeFirst()
+                    draft=draft.copy(look=draft.look.mapIndexed { index,n ->
+                        if(index==i)(n+1)%options.size else n
+                    })
+                    text=label+"   ·   "+options[draft.look[i]]
+                    undo.isEnabled=true
+                    preview.show(draft)
+                }
+            }
+        }
+        fun refresh(){
+            preview.show(draft)
+            undo.isEnabled=history.isNotEmpty()
+            for((i,b) in controls.withIndex()) b.text=HeroIdentity.labels[i]+"   ·   "+
+                HeroIdentity.choices[i][draft.look[i]]
+        }
+        pose.setOnClickListener {
+            preview.running=!preview.running
+            pose.text=if(preview.running)"Preview idle" else "Preview run"
+        }
+        undo.setOnClickListener {
+            if(history.isNotEmpty()){
+                draft=history.removeLast()
+                refresh()
+            }
+        }
+        val random=button("Randomize") {
+            history.addLast(draft)
+            if(history.size>40)history.removeFirst()
+            draft=draft.copy(look=HeroIdentity.choices.map { it.indices.random() })
+            refresh()
+        }
+        body.addView(name)
+        body.addView(pair(random,undo))
+        body.addView(text("Tap a feature to cycle through styles."))
+        controls.forEach { body.addView(it) }
+        if(existing!=null) body.addView(text("Edits appear in all worlds using this Hero on the next visit."))
+        val root=LinearLayout(owner).apply {
+            orientation=LinearLayout.VERTICAL
+            setPadding(dp(8),dp(4),dp(8),dp(4))
+        }
+        val portrait=LinearLayout(owner).apply {
+            orientation=LinearLayout.VERTICAL
+            addView(preview,LinearLayout.LayoutParams(-1,dp(166)))
+            addView(pose)
+        }
+        val scroll=ScrollView(owner).apply { addView(body) }
+        root.addView(portrait)
+        root.addView(scroll)
+        root.addOnLayoutChangeListener { _,l,t,r,b,_,_,_,_ ->
+            val wide=(r-l)>dp(460) || ((b-t)<dp(330) && (r-l)>dp(320))
+            val next=if(wide) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+            if(root.orientation!=next || scroll.layoutParams.height==ViewGroup.LayoutParams.WRAP_CONTENT) {
+                root.orientation=next
+                portrait.layoutParams=if(wide) LinearLayout.LayoutParams(dp(146),-1)
+                    else LinearLayout.LayoutParams(-1,-2)
+                preview.layoutParams=if(wide) LinearLayout.LayoutParams(-1,0,1f)
+                    else LinearLayout.LayoutParams(-1,dp(152))
+                scroll.layoutParams=if(wide) LinearLayout.LayoutParams(0,-1,1f)
+                    else LinearLayout.LayoutParams(-1,0,1f)
+            }
+        }
+        refresh()
+        val dlg=present(AlertDialog.Builder(owner,R.style.VesperFieldworkDialog)
+            .setTitle(if(existing==null)"Create Hero" else "Edit Hero")
+            .setView(root).setNegativeButton("Cancel",null)
+            .setPositiveButton("Save Hero",null))
+        dlg.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener { show() }
+        dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val value=name.text.toString().trim()
+            if(!HeroIdentity.validName(value)){
+                name.error="Enter a name without line breaks or the | symbol"
+                name.requestFocus()
+                return@setOnClickListener
+            }
+            book.choose(draft.copy(name=value))
+            show()
+        }
+    }
+}

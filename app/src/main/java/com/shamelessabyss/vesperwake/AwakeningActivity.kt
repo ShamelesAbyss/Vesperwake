@@ -49,6 +49,7 @@ class AwakeningActivity : Activity() {
     private var entering = false
     private var menuNotice: String? = null
     private var expeditions: StartupExpeditions? = null
+    private var heroes: HeroRoster? = null
     private val systemPadding = Rect()
     private val windowLocation = IntArray(2)
     private val layoutTracker by lazy(LazyThreadSafetyMode.NONE) {
@@ -142,6 +143,7 @@ class AwakeningActivity : Activity() {
     }
 
     override fun onDestroy() {
+        heroes?.close()
         preferences?.dismiss()
         intro?.close()
         intro = null
@@ -151,6 +153,7 @@ class AwakeningActivity : Activity() {
     }
 
     private fun showOpening(positionMs: Int) {
+        heroes?.close()
         intro?.close()
         expeditions?.close()
         // Respond to portrait and landscape while honoring the user's rotation lock.
@@ -253,6 +256,14 @@ class AwakeningActivity : Activity() {
             id = R.id.awakening_settings
             setOnClickListener { showPreferences() }
         }
+        val roster=action("Heroes").apply {
+            setOnClickListener {
+                if(active && !entering && intro==null) {
+                    val picker=heroes ?: HeroRoster(this@AwakeningActivity).also { heroes=it }
+                    picker.show()
+                }
+            }
+        }
         for ((index,button) in listOf(enter, choose, settings).withIndex()) {
             button.setCompoundDrawablesRelative(MenuSeal(index).apply { setBounds(0,0,dp(24),dp(24)) },null,null,null)
             button.compoundDrawablePadding = dp(12)
@@ -262,8 +273,18 @@ class AwakeningActivity : Activity() {
             button.setPadding(dp(18),dp(10),dp(18),dp(10))
             button.minHeight = dp(54)
             if (index == 0) button.setTypeface(button.typeface, Typeface.BOLD)
-            panel.addView(button, LinearLayout.LayoutParams(-1, -2)
-                .apply { bottomMargin = dp(8) })
+            val margins=LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=dp(8) }
+            if(button===settings) {
+                FieldworkSkin.craftButton(roster,menuTone=true)
+                roster.minHeight=dp(54)
+                // Keep the title's original three rows and existing test IDs.
+                val pair=LinearLayout(this).apply {
+                    orientation=LinearLayout.HORIZONTAL
+                    addView(settings,LinearLayout.LayoutParams(0,-2,1.16f).apply { marginEnd=dp(6) })
+                    addView(roster,LinearLayout.LayoutParams(0,-2,.84f))
+                }
+                panel.addView(pair,margins)
+            } else panel.addView(button,margins)
         }
         menuNotice?.let { message ->
             panel.addView(TextView(this).apply {

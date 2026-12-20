@@ -191,15 +191,18 @@ class MainActivity : Activity(), MenuSaveOwner {
     private lateinit var vulkanRecoveryText:TextView
     private var fenUploaded=false
     private var lumenUiAtlas: LumenUiAtlas? = null
+    private var hero:HeroIdentity?=null
     private fun uploadPrismaSurveyorAtlasToVulkan() {
         runCatching {
             val opts = android.graphics.BitmapFactory.Options().apply {
                 inScaled = false
                 inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888
             }
-            val bmp = assets.open(PrismaAtlas.SURVEYOR_ASSET).use {
+            val base = assets.open(PrismaAtlas.SURVEYOR_ASSET).use {
                 android.graphics.BitmapFactory.decodeStream(it, null, opts)
             } ?: return
+            val bmp=runCatching { HeroAtlas.dress(base,hero) }.getOrDefault(base)
+            if(bmp!==base) base.recycle()
             if (bmp.width == PrismaAtlas.SURVEYOR_WIDTH && bmp.height == PrismaAtlas.SURVEYOR_HEIGHT) {
                 val bytes = ByteArray(bmp.width * bmp.height * 4)
                 val buf = java.nio.ByteBuffer.wrap(bytes)
@@ -344,6 +347,18 @@ class MainActivity : Activity(), MenuSaveOwner {
                             val source=packSource
                             if(source!=null && owner===field && ownsModal(source)) {
                                 showMaterialIndex(owner,owner.materialCards())
+                            }
+                        }.apply {
+                            hero?.let { person ->
+                                val size=(116*resources.displayMetrics.density).roundToInt()
+                                addView(HeroPreview(context,HeroAtlas.base(context)).apply { show(person) },
+                                    0,LinearLayout.LayoutParams(-1,size))
+                                addView(TextView(context).apply {
+                                    text=person.name
+                                    gravity=Gravity.CENTER
+                                    textSize=18f
+                                    setTextColor(FieldworkSkin.amber)
+                                },1)
                             }
                         })
                 }
@@ -1180,7 +1195,8 @@ class MainActivity : Activity(), MenuSaveOwner {
             }
             val scroll=ScrollView(this).apply { addView(pane) }
             val prompt=AlertDialog.Builder(this).setTitle("Start ${entry.slot.displayName}")
-                .setMessage("Enter a signed seed, use a random one, or choose a field route. Choosing only fills in the seed. Other worlds are kept.")
+                .setMessage("Enter a signed seed, use a random one, or choose a field route. Choosing only fills in the seed. Other worlds are kept." +
+                    (HeroWardrobe(this).chosen?.let { "\nHero · "+it.name } ?: ""))
                 .setView(scroll).setPositiveButton("Create",null)
                 .setNeutralButton("Random seed",null).setNegativeButton("Cancel",null).create()
             replaceDialog(prompt)
@@ -1299,6 +1315,7 @@ class MainActivity : Activity(), MenuSaveOwner {
                     else WorldCreation(WorldCreationStatus.NOT_CREATED,slotDirectory.open(slot))
                 }
             }
+            if(creation!=null) HeroWardrobe(this).assign(creation)
             val result=creation?.opening ?: slotDirectory.open(slot)
             val ready=if(creation!=null) creation.status==WorldCreationStatus.CREATED
                 else result.state==SlotState.READY || result.state==SlotState.READ_ONLY ||
@@ -1383,6 +1400,9 @@ class MainActivity : Activity(), MenuSaveOwner {
                 saved.takeLast(32).forEach { lifecycleTransitions.addLast(it) }
             }
         }
+        val remembered=runCatching { slotPrefs().getString("active",null) }.getOrNull()
+        currentSlot=WorldSlot.entries.firstOrNull { it.name==remembered } ?: WorldSlot.LEGACY
+        hero=HeroWardrobe(this).assigned(currentSlot)
         eidolithRuntime.start(seed = SEED, displayHz = currentDisplayHz())
         coldUploadPending = true
         uploadPrismaTerrainAtlasToVulkan()
@@ -1415,8 +1435,6 @@ class MainActivity : Activity(), MenuSaveOwner {
         glass.readSettings().let { s ->
             eidolithRuntime.setAudioVolumes(s.master, s.music, s.ambience, s.sfx, !s.enabled)
         }
-        val remembered=runCatching { slotPrefs().getString("active",null) }.getOrNull()
-        currentSlot=WorldSlot.entries.firstOrNull { it.name==remembered } ?: WorldSlot.LEGACY
         slotDirectory=SlotDirectory(filesDir.toPath())
         field = Field(this,currentSlot,slotDirectory,::playCue,::updateNativeEnvironment,::playEchoCue,::playSpatialCue,::playLandingCue,
             onNativeFrame = { mx, my, jumpHeld, thermal ->
@@ -1429,6 +1447,7 @@ class MainActivity : Activity(), MenuSaveOwner {
                 )
             },
             onNativeSync = { seed, px, py, hp, inv ->
+                if(!isDestroyed && !isFinishing) hero?.let { HeroWardrobe(this).played(it) }
                 eidolithRuntime.syncWorld(seed, px, py, hp, inv)
             },
             onNativeAuthorizeEdit = { tx, ty, matId, px, py ->
