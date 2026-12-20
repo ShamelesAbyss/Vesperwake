@@ -5,7 +5,7 @@
 <h1 align="center">Vesperwake</h1>
 <p align="center"><em>The moon left memories in the stone.</em></p>
 <p align="center">
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.2/Vesperwake-v0.0.2-android.apk"><img alt="Download the signed Android APK v0.0.2" src="https://img.shields.io/badge/Download_APK-v0.0.2-efc681?style=for-the-badge&amp;labelColor=302040"></a>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/latest"><img alt="Download the latest signed Android release" src="https://img.shields.io/github/v/release/ShamelesAbyss/Vesperwake?label=Signed%20Android%20APK&amp;style=for-the-badge&amp;color=efc681&amp;labelColor=302040"></a>
   <a href="assets/cinematics/vesperwake-opening-cinematic.mp4"><img alt="Watch The Awakening, 30 seconds" src="https://img.shields.io/badge/The_Awakening-30_sec-c3a6fa?style=for-the-badge&amp;labelColor=302040"></a>
 </p>
 <p align="center">
@@ -19,11 +19,19 @@ In **Vesperwake**, light is something you can mine. Take a piece of lumen from a
 
 An original **offline Android sandbox** about exploring seeded worlds, building shelters and finding your way back underground. Your expeditions live on your device. No account or network required.
 
-> **Play now · [v0.0.2 — Vesper Ascension](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.2)**  
-> Android 8.0+ · [Signed APK](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.2/Vesperwake-v0.0.2-android.apk) · [SHA-256 checksums](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.2/SHA256SUMS.txt) · [All releases](https://github.com/ShamelesAbyss/Vesperwake/releases)
+> **Play now · [v0.0.3 — Convergence](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.3)**  
+> Android 8.0+ · ARM64 · [Signed APK](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.3/Vesperwake-v0.0.3-android.apk) · [SHA-256](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.3/SHA256SUMS.txt) · [All releases](https://github.com/ShamelesAbyss/Vesperwake/releases)
 >
-> **In development · v0.0.3 — Convergence**  
-> The *Lanternfen Moonrise* cover comes from the new menu on `main`. The gallery below separates the released game from development artwork and experiments.
+> Update the previous signed version in place. Do not uninstall it first if you want to keep your worlds.
+
+### What’s in each build
+
+| Track | What you can play |
+| :-- | :-- |
+| **Signed release** · `7c798f1` | Lanternfen Moonrise, Rust world simulation and saves, LUMEN Direct Vulkan, updated Fieldwork screens and offline diagnostics. |
+| **Development** · [`main`](https://github.com/ShamelesAbyss/Vesperwake/tree/main) | [Tested Overdrive integration #174](https://github.com/ShamelesAbyss/Vesperwake/pull/174): WorldForge Continental as an opt-in generator for new worlds (Classic is still the default), plus Moonrise II’s Water Road, Reed Regent and Chime Spire. This is newer than the signed release. |
+| **Astra preview** · [Ruin Trails #177](https://github.com/ShamelesAbyss/Vesperwake/pull/177) | Moonrise III and terrain-driven discoveries, including the Wind Belfry, Buried Moth Stair and Pearl Beacon. Separate QA track; not in the stable APK. |
+| **Anti-Gravity preview** · [Living Planet III](https://github.com/ShamelesAbyss/Vesperwake/tree/integration/living-planet-m3-continental) | Continental mineral and tool progression in an isolated preview branch. Not part of the stable APK or the Astra tester. |
 
 ## First expedition
 
@@ -48,7 +56,7 @@ An original **offline Android sandbox** about exploring seeded worlds, building 
 
 ## Gallery
 
-### Vesper Ascension · Signed Android build
+### Vesper Ascension · Archive (v0.0.2)
 
 <p align="center">
   <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.2/signed-gameplay.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.2/signed-gameplay.png" width="48%" alt="Vesperwake v0.0.2 gameplay on seed 8"></a>
@@ -112,7 +120,7 @@ The [Fieldwork interface study](https://github.com/ShamelesAbyss/Vesperwake/pull
 
 EIDOLITH is Vesperwake’s in-house, reusable `#![forbid(unsafe_code)]` Rust simulation/audio/telemetry core with a 15-symbol panic-safe C ABI v2 bridge (`libeidolith_ffi.a` / `libvesper_eidolith.so` for `arm64-v8a`, 16 KB page-aligned). With the ARM64 native library present, Android passes movement, jump input, refresh rate, thermal state, tile edits, and spatial audio events into EIDOLITH. The AAudio callback owns an exclusive audio stream.
 
-**Rendering status** · The signed `v0.0.2` release uses Android Canvas. On `main`, First Light ([#162](https://github.com/ShamelesAbyss/Vesperwake/pull/162)) draws the gameplay world and HUD with LUMEN Direct Vulkan. The Canvas world renderer is retired; Android still hosts platform UI. A detached surface reports `SURFACE_UNAVAILABLE`, not Canvas fallback. Open **Pause → Field diagnostics → Export EIDOLITH Diagnostics** for an offline report. A Pixel 10 Pro Fold cave run confirmed native rendering; stable lifecycle and upgrade qualification and locked 120 FPS are not yet verified.
+**Rendering status** · The signed v0.0.3 release uses LUMEN Direct Vulkan for the playable world and HUD; the Canvas world renderer is retired. Android still hosts menus, accessibility and the opening cinematic. Gameplay pauses if the Vulkan surface is unavailable. The owner confirmed native rendering, fold and rotation recovery, and save reopening on a Pixel 10 Pro Fold running GrapheneOS. This does not establish panel FPS or broad Android compatibility. Open **Pause → Field diagnostics → Export EIDOLITH Diagnostics** for a no-ADB report.
 
 | System | Inside the engine |
 | :-- | :-- |
@@ -125,7 +133,7 @@ EIDOLITH is Vesperwake’s in-house, reusable `#![forbid(unsafe_code)]` Rust sim
 | [NEXUS](app/src/main/cpp/eidolith_nexus_jni.cpp) | Split-ownership C ABI v2 JNI host bridge (15 exported C ABI symbols; `EidolithRuntime` on sim thread, exclusive `EidolithAudioStream` on AAudio thread) |
 | [SENTINEL](engine/eidolith/src/sentinel.rs) | Zero-alloc ring-buffer telemetry with explicit workload provenance and in-game no-ADB JSON export |
 
-[EIDOLITH Engine API](docs/EIDOLITH_ENGINE_API.md) · [Runtime source](engine/eidolith/src/runtime.rs) · [Fold diagnostics](https://github.com/ShamelesAbyss/EIDOLITH-Diagnostics) · [Frame evidence](docs/FRAME_EVIDENCE.md) · [Architecture](docs/ARCHITECTURE.md)
+[Standalone EIDOLITH engine](https://github.com/ShamelesAbyss/EIDOLITH) · [EIDOLITH Engine API](docs/EIDOLITH_ENGINE_API.md) · [Runtime source](engine/eidolith/src/runtime.rs) · [Fold diagnostics](https://github.com/ShamelesAbyss/EIDOLITH-Diagnostics) · [Frame evidence](docs/FRAME_EVIDENCE.md) · [Architecture](docs/ARCHITECTURE.md)
 
 ## Build
 
