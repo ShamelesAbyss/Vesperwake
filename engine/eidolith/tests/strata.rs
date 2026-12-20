@@ -1,9 +1,15 @@
 use eidolith::strata::{OceanSide, StrataWorld, VerticalStratum, WorldSizePreset};
 
 #[test]
-fn all_seven_presets_exist_and_titanic_exceeds_268m_tiles() {
+fn all_seven_presets_match_genesis_canonical_dimensions() {
     assert_eq!(WorldSizePreset::ALL.len(), 7);
-    assert!(WorldSizePreset::Titanic.logical_tile_count() >= 268_435_456);
+    for (strata_p, genesis_p) in WorldSizePreset::ALL.iter().zip(eidolith::genesis::Size::ALL.iter()) {
+        let (sw, sh) = strata_p.dimensions();
+        let (gw, gh) = genesis_p.dimensions();
+        assert_eq!((sw, sh), (gw as i64, gh as i64));
+    }
+    assert_eq!(WorldSizePreset::Titanic.dimensions(), (131_072, 4_096));
+    assert!(WorldSizePreset::Titanic.logical_tile_count() >= 536_870_912);
     assert!(WorldSizePreset::Tiny.logical_tile_count() < WorldSizePreset::Titanic.logical_tile_count());
 }
 

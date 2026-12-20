@@ -74,6 +74,11 @@ class MobileInput {
         val y=height*(thumbTop+.74*(1-thumbTop))
         return StickPose(if(left) x else width-x,y,0.0,0.0,reach)
     }
+    /** Stable resting left-movement joystick base (mirrored when left-handed mode is enabled). */
+    fun restingMoveStick():StickPose? {
+        if(width<2.0 || height<2.0 || reach<=0.0) return null
+        return anchor(left=!mirror)
+    }
     private fun eligible(id:Int,x:Double,y:Double)=id>=0 && id !in contacts && contacts.size<MAX_POINTERS &&
         finite(x,y) && x>=0 && y>=0 && x<width && y<height
     fun move(id:Int,x:Double,y:Double):Boolean {

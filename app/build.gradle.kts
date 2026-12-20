@@ -4,6 +4,7 @@ val enableWsi = providers.gradleProperty("vesperWsiPreview").map(String::toBoole
 val genesisPreview = providers.gradleProperty("vesperGenesisPreview").map(String::toBoolean).orElse(false).get()
 val prismaPreview = providers.gradleProperty("vesperPrismaPreview").map(String::toBoolean).orElse(false).get()
 val qaTester = providers.gradleProperty("vesperQaTester").map(String::toBoolean).orElse(false).get()
+val engineeringTools = providers.gradleProperty("vesperEngineeringTools").map(String::toBoolean).orElse(false).get()
 val qaVersionName = providers.gradleProperty("vesperQaVersionName").orElse("0.0.3-qa").get()
 val gitShortSha = providers.exec {
     commandLine("git", "rev-parse", "--short=7", "HEAD")
@@ -55,6 +56,7 @@ android {
         buildConfigField("boolean", "VULKAN_PROBE", enableVulkanProbe.toString())
         buildConfigField("boolean", "WSI_PREVIEW", enableWsi.toString())
         buildConfigField("boolean", "EIDOLITH_NATIVE", hasEidolithFfi.toString())
+        buildConfigField("boolean", "ENGINEERING_TOOLS", engineeringTools.toString())
         buildConfigField("String", "GIT_SHORT_SHA", "\"$gitShortSha\"")
         buildConfigField("String", "BUILD_FLAVOR_LABEL", "\"$buildFlavorLabel\"")
         if (enableVulkanProbe || enableWsi || hasEidolithFfi) {

@@ -4,9 +4,11 @@
 pub mod aegis;
 pub mod cataclysm;
 pub mod chunk;
+pub mod fluid;
 pub mod frame;
 pub mod genesis;
 pub mod kinetic;
+pub mod living_planet;
 pub mod render_cache;
 pub mod resonance;
 pub mod runtime;
@@ -16,3 +18,4 @@ pub mod velocity;
 pub mod vesper_world;
 pub mod water_road;
 pub mod visibility;
+pub mod world_geometry;
