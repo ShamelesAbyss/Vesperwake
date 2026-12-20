@@ -485,7 +485,7 @@ internal class WaterJourney(
                 watch("flint")
                 hit("Dig")
                 var cuts=0
-                while(frame().stone<6 && cuts<6 && frame().y<13.0){
+                while(frame().stone<(if(args.getString("inlet")=="old")7 else 6) && cuts<6 && frame().y<13.0){
                     val prev=frame()
                     tap(prompt("Dig down"))
                     until(6000,"quarry floor"){frame().y>prev.y+.65 && frame().grounded}
@@ -496,7 +496,7 @@ internal class WaterJourney(
                 // Accumulate construction stone by ordinary held side mining.
                 // Stop at six rather than cutting through the next seam.
                 for(side in listOf(-1,1,-1,1,-1,1)){
-                    if(frame().stone>=6)break
+                    if(frame().stone>=if(args.getString("inlet")=="old")7 else 6)break
                     val ox=area.left+area.width()*.83f
                     val oy=area.top+area.height()*.63f
                     val last=frame()
@@ -723,10 +723,17 @@ internal class WaterJourney(
                 selectTab("Kit")
                 prompt("Stow")
                 photo("retained")
+                if(args.getString("bow")=="on"){
+                    hit("Prev")
+                    hit("Make")
+                    hit("Equip")
+                    prompt("Stow")
+                    photo("bow")
+                }
                 selectTab("Trail")
                 // Cross the flint cut with one deliberate lift from its
                 // eastern lip, or climb straight out if already inside.
-                if(frame().x > -4.0 && frame().y < 9.0) walk(-4)
+                if(frame().x > -4.0 && frame().y < 9.0) walk(-4,true)
                 tap(prompt("Chime lift"))
                 walk(-12,true)
                 until(7000,"mill bank"){frame().grounded}
@@ -751,6 +758,11 @@ internal class WaterJourney(
                 photo("branch")
             }
             "bed"->{
+                if(args.getString("bow")=="on"){
+                    selectTab("Kit")
+                    prompt("Stow")
+                    photo("bow-restored")
+                }
                 selectTab("River")
                 prompt("Lift marl",18000)
                 photo("receiver")
@@ -859,7 +871,7 @@ internal class WaterJourney(
             area.set(at[0],at[1],at[0]+field.width,at[1]+field.height)
             tray.getLocationOnScreen(at)
             area.bottom=at[1]
-            radius=minOf(53f*field.resources.displayMetrics.density,area.width()*.14f,area.height()*.17f)
+            radius=minOf(ControlStore(test.targetContext).read().sizeDp*field.resources.displayMetrics.density,area.width()*.14f,area.height()*.17f)
             field.setTag(R.id.vesper_prisma_proof,pose)
         }
         try {

@@ -30,8 +30,9 @@ An original **offline Android sandbox** about exploring seeded worlds, building 
 | :-- | :-- |
 | **Signed release** · `7c798f1` | Lanternfen Moonrise, Rust world simulation and saves, LUMEN Direct Vulkan, updated Fieldwork screens and offline diagnostics. |
 | **Development** · [`main`](https://github.com/ShamelesAbyss/Vesperwake/tree/main) | [Tested Overdrive integration #174](https://github.com/ShamelesAbyss/Vesperwake/pull/174): WorldForge Continental as an opt-in generator for new worlds (Classic is still the default), plus Moonrise II’s Water Road, Reed Regent and Chime Spire. This is newer than the signed release. |
-| **Astra preview** · [Ruin Trails #177](https://github.com/ShamelesAbyss/Vesperwake/pull/177) | Moonrise III and terrain-driven discoveries, including the Wind Belfry, Buried Moth Stair and Pearl Beacon. Separate QA track; not in the stable APK. |
-| **Anti-Gravity preview** · [Living Planet III](https://github.com/ShamelesAbyss/Vesperwake/tree/integration/living-planet-m3-continental) | Continental mineral and tool progression in an isolated preview branch. Not part of the stable APK or the Astra tester. |
+| **v0.0.4 development** · [The World Remembers #181](https://github.com/ShamelesAbyss/Vesperwake/pull/181) | One isolated River QA build combines the previous preview tracks. Create a new Continental Tiny world with seed `40101`. Fell a tree to the east, follow flint west and bring the water home. [Draft notes and save precautions](release/v0.0.4.md) |
+| **Earlier Astra preview** · [Ruin Trails #177](https://github.com/ShamelesAbyss/Vesperwake/pull/177) | Moonrise III and terrain-driven discoveries, including the Wind Belfry, Buried Moth Stair and Pearl Beacon. Separate QA track; not in the stable APK. |
+| **Earlier Anti-Gravity preview** · [Living Planet III](https://github.com/ShamelesAbyss/Vesperwake/tree/integration/living-planet-m3-continental) | Continental mineral and tool progression in an isolated preview branch. Included in the combined development line. The signed release remains v0.0.3. |
 
 ## First expedition
 
