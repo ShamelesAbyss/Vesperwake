@@ -107,7 +107,10 @@ internal fun verifyPersistedAutoMineChoice(context:Activity) {
     try {
         val first=ControlStore(isolated).read()
         check(first.autoMine && !storage.contains("auto_mine"))
-        check(first.fixed && first.dragAnywhere && first.sizeDp==53 && first.opacity==75 && first.deadZonePercent==15)
+        check(first == com.shamelessabyss.vesperwake.core.ControlProfile().normalized())
+        check(first.fixed && first.dragAnywhere && first.sizeDp==66 && first.opacity==72 && first.deadZonePercent==15)
+        check(storage.edit().putInt("size",53).putInt("opacity",75).commit())
+        check(ControlStore(isolated).read()==first.copy(sizeDp=53,opacity=75))
         val customized=first.copy(aimSensitivity=127,wideStart=70,wideWidth=36,mirrored=true,
             dragAnywhere=false,smoothMovement=false)
         ControlStore(isolated).write(customized)
