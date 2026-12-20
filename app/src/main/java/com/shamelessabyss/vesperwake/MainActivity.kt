@@ -2433,7 +2433,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val encounter=GlassbackEncounter()
     private val bellBelow=BellBelow()
     private val accessibility=context.getSystemService(android.view.accessibility.AccessibilityManager::class.java)
-    private var bellNoticeUntil=0L
+    @Volatile private var bellNoticeUntil=0L
     private val twoLights=TwoLightsChallenge()
     private val lightKept=LightKept()
     private val mothShelterSurvey=MothShelterSurvey()

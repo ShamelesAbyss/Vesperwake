@@ -156,7 +156,7 @@ internal class WaterJourney(
         val dest=column+.5
         val originX=area.left+area.width()*.1932f
         val originY=area.top+area.height()*.85f
-        val end=now()+(if(stage in listOf("recover","returnhome"))18000 else 150000)
+        val end=now()+(if(stage in listOf("recover","returnhome","bore","bed"))18000 else 150000)
         var progress=frame()
         var jumpUntil=-1L
         var lastJump=-100L
@@ -528,11 +528,16 @@ internal class WaterJourney(
                 hit("River")
                 watch("seal")
                 hit("Fit Seal")
-                hit(args.getString("inlet")?:"Open gate")
+                args.getString("inlet")?.let {key->
+                    hit(when(key){ "root"->"Drain roots";"dry"->"Prime mill";"old"->"Fit inlet";else->key })
+                    watch("lined")
+                }
+                if(labels().any{it.label=="Open gate"}) hit("Open gate")
                 watch("release")
                 prompt("Lift marl",18000)
                 watch("hydrated")
                 hit("Lift marl")
+                if(args.getString("inlet")=="old" && frame().stone<1) error("another stone required for pick")
                 hit("Forge pick")
                 hit("Set grate")
                 hit("Float lamp")
@@ -667,9 +672,12 @@ internal class WaterJourney(
                     check(labels().none{it.label=="Respawn"})
                     photo("safe")
                 }else{
-                    prompt("Respawn",22000)
+                    val successor=args.getString("oath")=="on"
+                    val resume=if(successor)"New scout" else "Respawn"
+                    prompt(resume,22000)
                     photo("death")
-                    tap(prompt("Respawn"))
+                    check(labels().none {it.label==if(successor)"Respawn" else "New scout"})
+                    tap(prompt(resume))
                     until(7000,"home after death"){abs(frame().x-.5)<.7 && frame().grounded}
                     photo("home")
                 }
@@ -716,7 +724,10 @@ internal class WaterJourney(
                 prompt("Stow")
                 photo("retained")
                 selectTab("Trail")
-                hit("Chime lift")
+                // Cross the flint cut with one deliberate lift from its
+                // eastern lip, or climb straight out if already inside.
+                if(frame().x > -4.0 && frame().y < 9.0) walk(-4)
+                tap(prompt("Chime lift"))
                 walk(-12,true)
                 until(7000,"mill bank"){frame().grounded}
                 selectTab("River")
