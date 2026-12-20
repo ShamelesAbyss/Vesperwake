@@ -35,17 +35,9 @@ impl WorldSizePreset {
         Self::Titanic,
     ];
 
-    /// `(width_tiles, height_tiles)` for each preset.
+    /// `(width_tiles, height_tiles)` for each preset, delegated to the canonical descriptor table.
     pub const fn dimensions(self) -> (i64, i64) {
-        match self {
-            Self::Tiny => (512, 256),
-            Self::Small => (1_024, 512),
-            Self::Medium => (2_048, 1_024),
-            Self::Large => (4_096, 2_048),
-            Self::Vast => (8_192, 4_096),
-            Self::Colossal => (12_288, 8_192),
-            Self::Titanic => (16_384, 16_384),
-        }
+        crate::world_geometry::canonical_dimensions(self)
     }
 
     pub const fn logical_tile_count(self) -> i128 {
