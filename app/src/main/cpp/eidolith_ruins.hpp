@@ -41,28 +41,13 @@ template<class Q> unsigned drawRuin(const Q& q,Q* dst,unsigned room,float width,
     };
     const unsigned dark=0xff201c36,rock=0xff483455,edge=0xff956766,
         brass=0xffffc477,blue=0xff82efdf;
-    // Distant shelf, two drifting banks of illuminated vapour, parallax trees.
+    // The panorama already contains the mountain silhouettes and distant
+    // wood. Glaze them with low mist. A second skyline hides their contour.
     const float horizon=std::min(height*.62f,q.y0-1.2f*u);
     if(horizon>0){
-        const unsigned haze=kind==1?0x84e69186:kind==2?0x8246aaae:0x827398d4;
-        box(0,horizon-6*u,width,horizon+u,0x012e285a,haze);
-        box(0,horizon+u,width,horizon+6*u,haze,0x013a2756);
-        for(int j=0;j<2;++j){
-            const float stride=width/16.f;
-            const float a=q.ba*(j?0.125f:0.0625f);
-            for(int i=-1;i<=17;++i){
-                float h=std::sin((i+std::floor(a))*1.9634954f+j);
-                float x=(i-(a-std::floor(a)))*stride;
-                float y=horizon+u*(j-1.4f+h*.84f);
-                unsigned c=j?0x36363a5b:0x274d4c76;
-                box(x,y,x+stride+1,horizon+u*5,c,0x013e2855);
-            }
-        }
-        for(int i=0;i<11;++i){
-            float x=width*(.5f+.55f*std::sin(i*2.36f))+u*std::sin(i+t);
-            float y=horizon-u*(2.4f+.45f*(i%6));
-            box(x,y,x+u*(1+i%4),y+.09f*u,0x55ffe3c0);
-        }
+        const unsigned haze=kind==1?0x39f2b692:kind==2?0x3446aaae:0x337398d4;
+        box(0,horizon-3*u,width,horizon+.25f*u,0x002e285a,haze);
+        box(0,horizon+.25f*u,width,horizon+2*u,haze,0x003a2756);
     }
     if(q.x0< -13*u||q.x0>width+13*u)return used;
     auto orb=[&](float x,float y,unsigned color){
@@ -106,7 +91,15 @@ template<class Q> unsigned drawRuin(const Q& q,Q* dst,unsigned room,float width,
             }
             rect(-.04f,y-.1f,.09f,1.34f,brass);
             float sx=.12f*std::sin(t*4);
+            // Gilded crown and three flared courses around the wind bell.
+            for(int i=0;i<3;++i){
+                float r=.13f+.09f*i;
+                rect(-r+sx,y+.49f+i*.1f,2*r,.11f,dark);
+                rect(-r+sx,y+.49f+i*.1f,.065f,.11f,brass);
+            }
             rect(-.37f+sx,y+.78f,.74f,.67f,dark);
+            rect(-.29f+sx,y+.8f,.14f,.52f,0xffd19969,0xff614055);
+            rect(-.4f+sx,y+1.22f,.8f,.08f,edge);
             rect(-.53f+sx,y+1.36f,1.06f,.19f,lit?brass:edge);
             if(lit)orb(sx,y+1.68f,brass);
         }
@@ -125,6 +118,14 @@ template<class Q> unsigned drawRuin(const Q& q,Q* dst,unsigned room,float width,
         for(int i=0;i<3;++i)rect(-.29f+.11f*i,-1.86f+i*.16f,.58f-.22f*i,.09f,blue);
         rect(-3,q.u1,6,floor-q.u1,0xff16203c,0xff372341);
         for(int i=0;i<10;++i)rect(-2.6f+i*.54f,floor-(1+i%4)*.42f,.42f,2,0xff233050);
+        // Surveyor's sounding rings inset into the bore. A broken arc, not
+        // an item or interactive emitter, marks the excavated gallery mouth.
+        for(int side:{-1,1})for(int i=0;i<5;++i){
+            float x=side*(1.18f-.13f*i);
+            float y=floor-1.1f-i*.31f;
+            rect(x-.13f,y,.3f,.38f,i%2?0xff40516f:0xff483f62);
+            rect(x-.12f,y,.25f,.055f,i==2?blue:edge);
+        }
         for(int i=0;i<std::min(int(floor),int(cap))&&used<cap;++i){
             rect(-.38f,float(i),.07f,.66f,0xffad8862);
             rect(-.38f,float(i),.33f,.085f,0xffe9b681);
@@ -149,7 +150,8 @@ template<class Q> unsigned drawRuin(const Q& q,Q* dst,unsigned room,float width,
             const float x=i-6.5f;
             rect(x,sea,1.01f,depth,0x7755ccd6,0xae122e5c);
             rect(x,sea+.09f*std::sin(3*t+i),1.01f,.1f,0xffa8f8ed);
-            for(int j=0;j<3;++j)rect(x+.24f+.2f*std::sin(i+j+t*2),sea+.32f+j*.59f,.38f,.04f,0x7287f0c6);
+            for(int j=0;j<3&&.36f+j*.59f<=depth;++j)
+                rect(x+.24f+.2f*std::sin(i+j+t*2),sea+.32f+j*.59f,.38f,.04f,0x7287f0c6);
         }
     }
 

@@ -5,14 +5,15 @@ import kotlin.math.*
 
 /** Encodes nearby authoritative trees nearest-first. Full silhouettes fit or are skipped. */
 internal fun RootsPanel.canopy(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Double,u:Float,tick:Long){
-    if(!b.artReady)return
+    if(!b.artReady || u<=0f || forest.size%28!=0)return
     val mid=forest.size/14
     for(n in 0 until forest.size/7){
         val i=(mid+if(n%2==0)n/2 else -(n+1)/2)*7
         if(forest[i+2]==0)continue
         val x=mx+(forest[i]+.5-cx).toFloat()*u
         val y=my+(forest[i+1]-cy).toFloat()*u
-        if(y< -2*u || y>my*2+20*u)continue
+        val reach=if(forest[i+2]==4)16*u else 6*u
+        if(x< -reach || x>mx*2+reach || y< -4*u || y>my*2+19*u)continue
         val j=b.count
         b.rect(x,y,u,(tick%240L).toFloat(),0,9)
         if(b.count==j)break
@@ -69,10 +70,15 @@ internal fun RootsPanel.soil(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Dou
                 else b.rect(x,y+u*.6f,x+u,y+u*.68f,0x46646376)
             }else{
                 b.rect(x,y,x+u,y+u,color)
+                if(surface && mat in 1..2 && h%3==0){
+                    // Rootlets belong to exposed soil. Removing the lip
+                    // removes the fray, and a wall always wins the slot.
+                    b.fen(FenArt.ROOTS,h%5,x,y+u*.07f,u,.55f*u,0xaac58777.toInt(),h%2==0)
+                }
                 if(side && mat in 1..13){
                     val xx=if(air(tx-1,ty))x else x+u*.87f
                     b.gradient(xx,y,xx+.13f*u,y+u,0xafdb9378.toInt(),0x80705b60.toInt())
-                    if(h%2==0)b.fen(FenArt.ROOTS,h%5,x,y,u,u,0x889e7955.toInt())
+                    if(!surface && mat<=5 && h%2==0)b.fen(FenArt.ROOTS,h%5,x,y,u,u,0x889e7955.toInt())
                 }
                 if(mat>1 && h%3!=0){
                     val yy=y+(h%8+1)*u*.1f
@@ -98,7 +104,21 @@ internal fun RootsPanel.hands(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Do
             if(p[17] in 2..3){
                 val tx=sx(p[15])
                 val ty=sy(p[16])
-                b.rect(tx-u*.48f,ty-u*1.21f,tx+u*.48f,ty-u*1.07f,0xffffbd66.toInt())
+                // Bracket the exact GRV1 cut and expose remaining bites.
+                // No frame clock can predict or duplicate a successful hit.
+                val mark=ty-u*1.12f
+                val accent=if(p[9]>1)0xffb6fbde.toInt() else 0xffffc875.toInt()
+                for(side in -1..1 step 2){
+                    val edge=tx+side*u*.52f
+                    b.rect(edge-u*.045f,mark-u*.18f,edge+u*.045f,mark+u*.18f,accent)
+                }
+                val bites=p[20].coerceIn(1,7)
+                val step=.87f*u/bites
+                b.rect(tx-.46f*u,mark-.13f*u,tx+.46f*u,mark+.13f*u,0xe424192c.toInt())
+                for(i in 0 until bites){
+                    val xx=tx-.435f*u+i*step
+                    b.rect(xx,mark-.07f*u,xx+.74f*step,mark+.07f*u,if(i<p[19])accent else 0xff754859.toInt())
+                }
                 if(reach>0)for(i in 1..5){
                     val xx=tx+dir*sin(i+t*7)*i*u*.22f
                     val yy=ty-u*(.33f+i*.32f)

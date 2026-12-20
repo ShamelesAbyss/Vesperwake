@@ -11,6 +11,9 @@ pub struct Wild {
     pub(crate) serial: i32,
     pub(crate) pulse: u8,
     pub animals: [Animal; 3],
+    // A transient, non-interactive visitor borrows the existing WLD1
+    // presentation slot when no landmark animal is nearby. No save page.
+    visitor: Option<Visitor>,
     pub history: Option<History>,
     pub tools: u32,
 }
@@ -57,25 +60,21 @@ impl VesperWorld {
             p[0] = 0x574c4431;
             self.publish_hunt(&mut p);
             p[27] = k.size as i32;
-            let here = self.x.floor() as i32;
-            if let Some(s) = self
-                .ruins()
-                .unwrap()
-                .0
-                .iter()
-                .flatten()
-                .min_by_key(|s| (s.x - here).abs())
-            {
-                let a = self.wild.animals[(s.kind - 1) as usize];
-                if a.awake {
-                    p[1] = s.kind;
-                    p[2] = a.x;
-                    p[3] = a.y;
-                    p[4] = a.facing;
-                    p[5] = a.intent;
-                    p[6] = i32::from(a.goal == (a.x, a.y));
-                    p[7] = (self.clock_ticks % 240) as i32;
-                }
+            let local = self.site_actor();
+            let visitor = self.wild.visitor.filter(|_| self.wild.hunt.is_none());
+            let actor = match (local, visitor) {
+                (Some((kind, a, d)), _) if d <= 14 * 16 => Some((kind, a)),
+                (_, Some(v)) => Some((v.kind, v.actor)),
+                (other, _) => other.map(|(kind, a, _)| (kind, a)),
+            };
+            if let Some((kind, a)) = actor {
+                p[1] = kind;
+                p[2] = a.x;
+                p[3] = a.y;
+                p[4] = a.facing;
+                p[5] = a.intent;
+                p[6] = i32::from(a.goal == (a.x, a.y));
+                p[7] = (self.clock_ticks % 240) as i32;
             }
         }
         p
@@ -95,10 +94,165 @@ pub struct Animal {
     pub next: i64,
     pub awake: bool,
 }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Visitor {
+    kind: i32,
+    root: (i32, i32),
+    variant: i32,
+    actor: Animal,
+}
 fn center(x: i32) -> i32 {
     x * 16 + 8
 }
 impl VesperWorld {
+    fn site_actor(&self) -> Option<(i32, Animal, i32)> {
+        // Compare actual active animal positions, not the entrances above
+        // them. A dormant animal must not hide another animal in view.
+        let x = (self.x * 16.) as i32;
+        let y = (self.y * 16.) as i32;
+        self.wild
+            .animals
+            .iter()
+            .copied()
+            .enumerate()
+            .filter(|(_, a)| a.awake)
+            .map(|(i, a)| (i as i32 + 1, a, (a.x - x).abs().max((a.y - y).abs())))
+            .min_by_key(|v| v.2)
+    }
+    fn visitor_cell(&self, kind: i32, x: i32, y: i32) -> bool {
+        self.tile(x, y) == 0
+            && self.continental_cell(x, y).is_some_and(|c| {
+                if kind == 3 {
+                    c.matter == Matter::Water
+                } else {
+                    c.matter == Matter::Air
+                }
+            })
+    }
+    fn seek_visitor(&self) -> Option<Visitor> {
+        // Five local pages at most per half second. An actual mature root,
+        // retained by GRV1, determines species and habitat. No generated
+        // props or dummy ruin are available as a substitute perch.
+        for offset in [-2, 2, -6, 6, -10] {
+            for t in self.trees_frame(offset).chunks_exact(7) {
+                if !matches!(t[2], 2 | 3) {
+                    continue;
+                }
+                let (x, y) = (t[0], t[1]);
+                let kind = match t[3] {
+                    6 | 7 => 3,
+                    3..=5 | 9..=13 => 1,
+                    _ => 2,
+                };
+                let row = y - if kind == 3 { 1 } else { 3 };
+                if !self.visitor_cell(kind, x, row) {
+                    continue;
+                }
+                let side = t[5];
+                let col = if self.visitor_cell(kind, x + side, row) {
+                    x + side
+                } else {
+                    x
+                };
+                return Some(Visitor {
+                    kind,
+                    root: (x, y),
+                    variant: t[6],
+                    actor: Animal {
+                        x: center(col),
+                        y: center(row),
+                        facing: side,
+                        awake: true,
+                        ..Animal::default()
+                    },
+                });
+            }
+        }
+        None
+    }
+    fn visitor_tick(&mut self) {
+        if self.wild.hunt.is_some() || self.site_actor().is_some_and(|v| v.2 <= 14 * 16) {
+            self.wild.visitor = None;
+            return;
+        }
+        let mut v = match self.wild.visitor.take() {
+            Some(v) => v,
+            None if self.clock_ticks % 30 == 0 => {
+                let Some(v) = self.seek_visitor() else {
+                    return;
+                };
+                v
+            }
+            None => return,
+        };
+        let (x, y) = v.root;
+        let dx = x - self.x.floor() as i32;
+        if dx.abs() > 12 || (y - self.y.floor() as i32).abs() > 9 {
+            return;
+        }
+        let a = &mut v.actor;
+        let legal =
+            |xx: i32, yy: i32| self.visitor_cell(v.kind, xx.div_euclid(16), yy.div_euclid(16));
+        if !legal(a.x, a.y) {
+            return;
+        }
+        if self.clock_ticks >= a.next {
+            let tree = self.trees_frame(dx);
+            if !matches!(tree[2], 2 | 3) || (tree[0], tree[1]) != v.root || tree[6] != v.variant {
+                return;
+            }
+            let alert = self.clock_ticks < a.alarm;
+            let cycle = (self.clock_ticks / 90 + v.variant as i64).rem_euclid(4);
+            let sign = if alert {
+                if dx >= 0 {
+                    1
+                } else {
+                    -1
+                }
+            } else if cycle < 2 {
+                1
+            } else {
+                -1
+            };
+            let reach = if alert { 4 } else { 1 + cycle as i32 % 2 };
+            let height = match v.kind {
+                3 => 1 + cycle as i32 % 2,
+                1 if alert => 6,
+                1 => 3 + cycle as i32 % 3,
+                _ => 2 + cycle as i32 % 3,
+            };
+            a.intent = if alert {
+                3
+            } else if v.kind == 3 {
+                6
+            } else if cycle == 0 {
+                2
+            } else {
+                1
+            };
+            a.goal = (center(x + sign * reach), center(y - height));
+            a.next = self.clock_ticks.saturating_add(15);
+        }
+        let speed = if a.intent == 3 {
+            5
+        } else if v.kind == 1 {
+            3
+        } else {
+            2
+        };
+        let sx = (a.goal.0 - a.x).clamp(-speed, speed);
+        let sy = (a.goal.1 - a.y).clamp(-speed, speed);
+        // Advance one axis at a time, always less than one tile. Neither
+        // narrow rock corners nor a drained shelf can be crossed.
+        if sx != 0 && legal(a.x + sx, a.y) {
+            a.x += sx;
+            a.facing = sx.signum();
+        }
+        if sy != 0 && legal(a.x, a.y + sy) {
+            a.y += sy;
+        }
+        self.wild.visitor = Some(v);
+    }
     fn habitat_ok(&self, s: Ruin, x: i32, y: i32) -> bool {
         if self.tile(x, y) != 0 {
             return false;
@@ -275,8 +429,17 @@ impl VesperWorld {
             }
             self.wild.animals[slot] = a;
         }
+        self.visitor_tick();
     }
     pub(crate) fn disturb(&mut self, x: i32, y: i32) {
+        if let Some(v) = self.wild.visitor.as_mut() {
+            if v.root == (x, y) {
+                self.wild.visitor = None;
+            } else if v.root.0.abs_diff(x) <= 6 && v.root.1.abs_diff(y) <= 8 {
+                v.actor.next = 0;
+                v.actor.alarm = self.clock_ticks.saturating_add(72);
+            }
+        }
         for a in &mut self.wild.animals {
             if a.awake && (a.x.div_euclid(16) - x).abs() <= 6 && (a.y.div_euclid(16) - y).abs() <= 8
             {
@@ -305,4 +468,108 @@ fn an_edited_wall_breaks_the_sight_line() {
     assert!(!ray(&w));
     assert!(w.change_tile(x, y, 0));
     assert!(ray(&w));
+}
+
+#[cfg(test)]
+mod grove_visitors {
+    use super::*;
+    use crate::genesis::Size;
+    fn start(seed: i64, size: Size, profile: u16) -> VesperWorld {
+        VesperWorld::begin_continental_versioned(
+            WorldKey {
+                id: [71; 16],
+                seed,
+                size,
+            },
+            profile,
+            42,
+        )
+        .unwrap()
+    }
+    #[test]
+    fn audit_starts_and_air_water_constraints() {
+        for profile in [1, 2] {
+            let mut starts = [0; 4];
+            for size in Size::ALL {
+                for seed in -32..32 {
+                    let mut w = start(seed, size, profile);
+                    for _ in 0..33 {
+                        w.step_tick(0., false);
+                    }
+                    let before = w.encode_save();
+                    let p = w.wild_frame();
+                    assert_eq!(p, w.wild_frame());
+                    assert_eq!(before, w.encode_save());
+                    if let Some(v) = w.wild.visitor {
+                        assert_eq!(p[1], v.kind);
+                        assert!(w.visitor_cell(v.kind, p[2].div_euclid(16), p[3].div_euclid(16)));
+                        starts[v.kind as usize] += 1;
+                    } else {
+                        starts[0] += 1;
+                    }
+                }
+            }
+            println!("V{profile} 448 starts, no visitor / kite / moth / shoal {starts:?}");
+            assert!(starts[2] > 0);
+        }
+        let mut w = start(1, Size::Tiny, 1);
+        let mut observed = 0;
+        for x in (410..480).step_by(5) {
+            w.x = x as f64 + 0.5;
+            w.y = w.surface(x) as f64 - 0.72;
+            w.wild.visitor = None;
+            for _ in 0..45 {
+                w.step_tick(0., false);
+                if let Some(v) = w.wild.visitor {
+                    if v.kind != 3 {
+                        continue;
+                    }
+                    let a = v.actor;
+                    assert_eq!(
+                        w.continental_cell(a.x.div_euclid(16), a.y.div_euclid(16))
+                            .unwrap()
+                            .matter,
+                        Matter::Water
+                    );
+                    observed += 1;
+                }
+            }
+        }
+        assert!(observed > 0);
+    }
+    #[test]
+    fn a_felled_willow_releases_its_visitor() {
+        let mut w = start(40101, Size::Tiny, 2);
+        for _ in 0..30 {
+            w.step_tick(0., false);
+        }
+        let original = w.wild.visitor.expect("visitor at first willow");
+        assert_eq!(original.kind, 2);
+        let tap = |w: &mut VesperWorld, v: i32| {
+            let p = w.roots_frame(1);
+            assert!(w.roots_use(42, p[1] as u32, v));
+        };
+        for v in 120..=123 {
+            tap(&mut w, v);
+        }
+        for _ in 0..90 {
+            if w.roots_frame(1)[3] == 124 {
+                break;
+            }
+            w.step_tick(1., false);
+        }
+        let p = w.roots_frame(1);
+        assert_eq!((p[15], p[16]), original.root);
+        for _ in 0..p[19] {
+            tap(&mut w, 124);
+            assert!(w.wild.visitor.is_none());
+            for _ in 0..12 {
+                w.step_tick(0., false);
+            }
+        }
+        for _ in 0..90 {
+            w.step_tick(0., false);
+            assert!(w.wild.visitor.map(|v| v.root) != Some(original.root));
+        }
+    }
 }

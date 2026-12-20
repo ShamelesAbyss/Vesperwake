@@ -116,7 +116,7 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         else->if(a[2]==0)"Unmarked ground" else trailTitle()
     }
     // The River page exists only on Deep Country. V1 has the original stone cost.
-    private fun offering(id:Int)=if(scenery?.tabCount!=5) "1 stone" else when(id) {
+    private fun offering(id:Int)=if(scenery?.tabCount!=6) "1 stone" else when(id) {
         3->"1 stone + 1 moss"
         4->"1 stone + 1 Lumen"
         5->"1 stone + 2 earth"
@@ -170,9 +170,9 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
             p[26]==93->"Ascension   /   forge a five-block drill"
             p[16]>=100->"Field dressing   /   +1 life on your next call"
             p[26] in 100..119->"A cutting protects you for 30 seconds"
-            roots?.tabCount==5 && p[22]!=0 && p[12] and 1==0->"Follow River to the aqueduct bank"
-            roots?.tabCount==5 && p[22]!=0 && p[12] and 2==0->"Cut down to the Hollow Deeps and widen an alcove"
-            roots?.tabCount==5 && p[9]==92->when {
+            roots?.tabCount==6 && p[22]!=0 && p[12] and 1==0->"Follow River to the aqueduct bank"
+            roots?.tabCount==6 && p[22]!=0 && p[12] and 2==0->"Cut down to the Hollow Deeps and widen an alcove"
+            roots?.tabCount==6 && p[9]==92->when {
                 p[12] and 4==0->"Pearl Widow   /   seek the western sea"
                 p[12] and 192==0->"Seek a fracture on unlit natural ground"
                 p[12] and 8==0->"Lift into Thunderwreath to find the Scribe"
@@ -309,8 +309,12 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
     // Frame-local world coordinates only. No calls back into a live session.
     fun verge(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Double,u:Float,
               left:Int,top:Int,cols:Int,rows:Int,tiles:IntArray,seed:Long,tick:Long){
-        val p=wild?:return
+        if(wild==null || u<=0f || cols<=0 || rows<=0 || tiles.size/cols<rows)return
         val surface=a[16]
+        // horizon() has already sent the dedicated native deep command.
+        // An opaque fallback gradient here would bury the regional pass.
+        if(expedition && cy>surface+1.0 && a[10] in 21..23 &&
+            a[25]==a[10]-20 && a[26]==a[25])return
         val drift=(tick%600)*.01047198f
         if(surface-cy < -9){
             // Receding vertical shelves stay behind the actual terrain.
@@ -332,24 +336,54 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
             }
             return
         }
+        // A thin, uneven veil above the far wood. Do not layer another
+        // skyline over the panorama, and keep movement in world space.
+        if(b.artReady && surface>=cy-2 && a[10] in 1..8){
+            val offset=(cx*.12).toFloat()
+            val first=floor((offset-mx/u)/18f).toInt()
+            for(i in first..first+5){
+                val key=(i*816997 xor seed.toInt()) ushr 11
+                val x=mx+(i*18f-offset+sin(drift+key%19)*.67f)*u
+                if(x>=mx*2 || x+u*11f<=0)continue
+                val y=my+(surface-cy).toFloat()*u-(2.3f+key%6*.41f)*u
+                b.fen(FenArt.MIST,((tick/13+key)%6).toInt(),x,y,9f*u,1.52f*u,
+                    if(a[10]==5)0x4cfbb07d else 0x43d5c2e5,i%2==0)
+            }
+        }
+        // Reserve the player's footing, mill and real stumps, saplings or
+        // harvestable trees. Background scrub never owns a second target.
+        val trees=scenery?.forest
+        val river=scenery?.river
+        val player=if(a[2]!=0)a[3]-a[8] else floor(cx).toInt()
+        fun occupied(col:Int):Boolean {
+            if(abs(col-player)<=1 || a[2]!=0 && abs(col-a[3])<3)return true
+            if(river!=null && river.size>=16 && river[9] in 1..4 && abs(col-river[15])<=4)return true
+            if(trees!=null)for(k in 0 until trees.size-6 step 7)
+                if(trees[k+2]>0 && abs(trees[k]-col)<=1)return true
+            return false
+        }
+        fun rank(col:Int):Int {
+            val n=(col*1103515245+seed.toInt()) xor (col*43217)
+            return (n xor (n ushr 13)) and 0x7fffffff
+        }
         // An edit changes only the anchors touching its column. No hidden ore tests.
         var count=0
         for(i in 0 until cols){
-            if(count>=44)break
+            if(count>=18)break
             val col=left+i
-            val n=(col*1103515245+seed.toInt()) xor (col*43217)
-            val hash=(n xor (n ushr 13)) and 0x7fffffff
-            if(hash%8>1)continue
+            val hash=rank(col)
+            if(hash%8>1 || occupied(col))continue
+            if((col-2..col+2).any { it!=col && rank(it)%8<=1 && rank(it)<hash })continue
             val first=maxOf(2,surface-12-top)
             val last=minOf(rows-1,surface+10-top)
             for(j in first..last){
                 val at=j*cols+i
                 if(tiles[at]==0||tiles[at-cols]!=0||tiles[at-2*cols]!=0)continue
+                if(tiles[at] !in 1..3)break
                 val x=mx+(col+.5-cx).toFloat()*u
                 val ground=my+(j+top-cy).toFloat()*u
-                val scale=.75f+(hash%13)*.08f
+                val scale=.58f+(hash%13)*.052f
                 val swing=sin(drift*3+hash%45)
-                if(abs(col-a[3])<3)break
                 when{
                     a[10] in 7..8 -> b.fen(FenArt.REED,hash%6,x-u*.5f,ground-u,u,u,0xaa92b9ed.toInt())
                     a[10]==6&&hash%3!=0->{
@@ -357,12 +391,14 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
                         b.fen(FenArt.FRACTURE,0,x-h*.42f,ground-h,h*.84f,h,0xcaf0a6bf.toInt(),hash%2==1)
                         b.fen(FenArt.GRIT,0,x+.1f*u,ground-h*.36f,u,u,0xbfffcf95.toInt())
                     }
-                    a[10]==3||a[10]==4||hash%11==0->{
-                        val h=u*(4+hash%4)
+                    (a[10]==3||a[10]==4||hash%11==0) && j>=5 &&
+                        (3..5).all { tiles[at-it*cols]==0 }->{
+                        val h=u*(3.25f+hash%4*.49f)
                         b.fen(FenArt.CYPRESS,0,x-h*.4f,ground-h,h*.8f,h,
-                            if(a[10]==4)0xe493cdf2.toInt() else 0xdfaf92b8.toInt(),hash%2==0)
+                            if(a[10]==4)0xb793cdf2.toInt() else 0xb1af92b8.toInt(),hash%2==0)
                     }
-                    else->b.fen(FenArt.WILLOW,if(swing>.35f)1 else 0,x-u*scale,ground-1.7f*u*scale,2*u*scale,1.7f*u*scale)
+                    else->b.fen(FenArt.WILLOW,if(swing>.35f)1 else 0,
+                        x-u*scale,ground-1.52f*u*scale,2*u*scale,1.52f*u*scale,0xbcd5bbd1.toInt())
                 }
                 count++;break
             }

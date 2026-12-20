@@ -14,6 +14,14 @@ struct Instance {
 int main(){
     using namespace eidolith::lumen;
     std::array<Instance,kTrailAllowance+1> out{};
+    // A distant site must not superimpose rectangular skyline silhouettes
+    // over the existing hand-painted range and conifers.
+    for(int kind=1;kind<=3;++kind){
+        Instance distant{-900,380,18,0,float(kind),0,0,0,0,0,0,0,0,0,0,0,7};
+        assert(drawRuin(distant,out.data(),400,1040,850)==2);
+        for(unsigned i=0;i<2;i++)assert(out[i].x0==0&&out[i].x1==1040&&
+            out[i].ta<=.25f&&out[i].ba<=.25f);
+    }
     for(int zone=1;zone<=3;++zone){
         Instance q{0,0,24,0,float(zone+3),0,0,0,0,0,0,0,0,0,0,1,7};
         unsigned peak=0;
