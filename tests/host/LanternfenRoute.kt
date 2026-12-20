@@ -26,7 +26,7 @@ fun main(args:Array<String>) {
         check(view.encode().contentEquals(bytes))
         val sampled=File(dir,"$label.tiles").readBytes()
         check(sampled.size==4096)
-        val start=if(label=="spire") floor(view.x).toInt()-32 else -32
+        val start=if(label=="spire" || label.startsWith("west-")) floor(view.x).toInt()-32 else -32
         for(i in sampled.indices)
             check(view.tile(i%64+start,i/64-22).ordinal==sampled[i].toInt()) { "$label viewport mismatch at $i" }
         return view
@@ -55,7 +55,7 @@ fun main(args:Array<String>) {
         val ox=w/2f+(left-world.x).toFloat()*u
         val oy=h/2f+(top-world.y).toFloat()*u
         val day=((sin(2*PI*world.dayPhase)+1)*.5).toFloat()
-        val datum=world.groundElevation(spring)
+        val datum=world.groundElevation(Lanternfen.spill(world.seed))
         val strata=checkNotNull(StrataWindow().sample(world,left,cols))
         val light=CaveLight.sample(world,left,top,cols,rows,placedOnly=true)
         val raw=IntArray(cols*rows){world.tile(left+it%cols,top+it/cols).ordinal}
@@ -196,6 +196,11 @@ fun main(args:Array<String>) {
     check(world.weatherAt(spring)!=Weather.RAIN)
     capture("clear")
     for(name in listOf("vault","warning","impact","opening","thorn","heart","claim","mill","night","hook","spire")) {
+        world=snapshot(name)
+        capture(name)
+    }
+    for(site in listOf("engine","orchard","leat")) for(time in listOf("before","after","night")) {
+        val name="west-$site-$time"
         world=snapshot(name)
         capture(name)
     }

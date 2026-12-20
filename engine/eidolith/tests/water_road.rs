@@ -8,7 +8,7 @@ fn capture(w: &VesperWorld, name: &str) {
     let mut tiles = [0u8; 4096];
     assert_eq!(
         w.sample_viewport(
-            if name == "spire" {
+            if name == "spire" || name.starts_with("west") {
                 w.x.floor() as i32 - 32
             } else {
                 -32
@@ -375,4 +375,67 @@ fn bank_loss_interrupts_without_spending_and_lock_does_not_seal_rock() {
     use_at(&mut w, 4, PackEarth, 0);
     use_at(&mut w, 4, PackEarth, 0);
     assert_eq!(w.road_verb(), Rune);
+}
+
+#[test]
+fn western_journey() {
+    use eidolith::water_sites::*;
+    for (seed, label) in [(0, "orchard"), (1, "engine"), (9, "leat")] {
+        let mut fresh = VesperWorld::begin(seed, 11);
+        let site = western(&fresh).unwrap();
+        let reed = fresh.road_frame()[27] - 4;
+        trek(&mut fresh, reed);
+        use_at(&mut fresh, reed, Cut, 0);
+        trek(&mut fresh, site.x);
+        for side in 1..=2 {
+            let mut w = fresh.clone();
+            let place = if side == 1 {
+                site.place_a()
+            } else {
+                site.place_b()
+            };
+            let target = if side == 1 { site.a } else { site.b };
+            if place {
+                let x = site.x - 2 * site.side;
+                let y = w.surface(x);
+                assert_eq!(w.work_mine(11, 1, x, y), MINE_MINED);
+                w.step_tick(0., false);
+            }
+            println!(
+                "west {seed} {label} side {side} target {target:?} stock {:?}",
+                w.inventory
+            );
+            let rev = w.road_frame()[1] as u32;
+            assert!(!w.road_use(11, rev, TurnWheel as i32, 0));
+            let pre = w.clone();
+            use_at(&mut w, site.x, RepairWorks, side);
+            let mut w = reopen(&w);
+            assert_eq!(w.road_verb(), TurnWheel);
+            if side == 1 {
+                let mut before = pre;
+                before.step_tick(0., false);
+                capture(&before, &format!("west-{label}-before"));
+                capture(&w, &format!("west-{label}-after"));
+            }
+            use_at(&mut w, site.x, TurnWheel, 0);
+            let mut w = reopen(&w);
+            assert_eq!(w.inventory[TILE_LUMEN as usize], 2);
+            assert_eq!(w.road_frame()[3], 5);
+            if side == 1 {
+                for _ in 0..10000 {
+                    w.step_tick(0., false);
+                }
+                capture(&w, &format!("west-{label}-night"));
+            }
+            let id = w.world_session_id;
+            if place {
+                assert_eq!(w.work_mine(id, 2, target.0, target.1), MINE_MINED);
+            } else {
+                assert_eq!(w.place(id, 2, target.0, target.1, TILE_MOSS), PLACE_READY);
+            }
+            let w = reopen(&w);
+            assert_eq!(w.road_frame()[14], 0);
+            assert_ne!(w.road_verb(), TurnWheel);
+        }
+    }
 }
