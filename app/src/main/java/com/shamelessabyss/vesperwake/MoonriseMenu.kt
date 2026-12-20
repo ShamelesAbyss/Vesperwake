@@ -6,9 +6,14 @@ import android.graphics.drawable.Drawable
 import android.widget.ScrollView
 
 /** Anchor the moon in the open part of the safe pane. A static scene also respects reduced motion. */
-internal class MoonriseMenu(context:Context):ScrollView(context) {
+internal class MoonriseMenu(
+    context:Context,
+    private val scene:Bitmap? = BitmapFactory.decodeResource(context.resources,R.drawable.lanternfen_moonrise)
+):ScrollView(context) {
     private val density=resources.displayMetrics.density
-    private val scene=BitmapFactory.decodeResource(resources,R.drawable.lanternfen_moonrise)
+    // A failed resource decode must never block access to the player's saves.
+    private val sky=Paint(Paint.ANTI_ALIAS_FLAG)
+    private val moon=Paint(Paint.ANTI_ALIAS_FLAG).apply { color=0xffffd69d.toInt() }
     private val dest=RectF()
     private val shade=Paint()
     private val pixels=Paint(Paint.FILTER_BITMAP_FLAG)
@@ -31,10 +36,16 @@ internal class MoonriseMenu(context:Context):ScrollView(context) {
     override fun onSizeChanged(w:Int,h:Int,oldw:Int,oldh:Int) {
         super.onSizeChanged(w,h,oldw,oldh)
         if(w<=0 || h<=0) return
-        val scale=maxOf(w.toFloat()/scene.width,h.toFloat()/scene.height)
-        val left=(w-scene.width*scale)*.78f
-        val top=(h-scene.height*scale)*.30f
-        dest.set(left,top,left+scene.width*scale,top+scene.height*scale)
+        if (scene != null) {
+            val scale=maxOf(w.toFloat()/scene.width,h.toFloat()/scene.height)
+            val left=(w-scene.width*scale)*.78f
+            val top=(h-scene.height*scale)*.30f
+            dest.set(left,top,left+scene.width*scale,top+scene.height*scale)
+        } else {
+            sky.shader=RadialGradient(w*.78f,h*.30f,maxOf(w,h)*.7f,
+                intArrayOf(0xffce7768.toInt(),0xff593663.toInt(),0xff100f27.toInt()),
+                floatArrayOf(0f,.34f,1f),Shader.TileMode.CLAMP)
+        }
         shade.shader=if(w>=h*.88f && w>=620*density)
             LinearGradient(0f,0f,w*.65f,0f,0xe4080a20.toInt(),0x00080a20,Shader.TileMode.CLAMP)
         else LinearGradient(0f,0f,0f,h.toFloat(),intArrayOf(0x10060915,0xb3080a20.toInt(),0xec080a20.toInt()),floatArrayOf(0f,.4f,1f),Shader.TileMode.CLAMP)
@@ -42,7 +53,14 @@ internal class MoonriseMenu(context:Context):ScrollView(context) {
     override fun draw(canvas:Canvas) {
         val save=canvas.save()
         canvas.translate(0f,scrollY.toFloat())
-        canvas.drawBitmap(scene,null,dest,pixels)
+        if (scene != null) {
+            canvas.drawBitmap(scene,null,dest,pixels)
+        } else {
+            canvas.drawRect(0f,0f,width.toFloat(),height.toFloat(),sky)
+            val radius=minOf(width,height)*.095f
+            canvas.drawCircle(width*.78f,height*.30f,radius,moon)
+            canvas.drawCircle(width*.78f-radius*.18f,height*.30f-radius*.18f,radius*.91f,sky)
+        }
         canvas.drawRect(0f,0f,width.toFloat(),height.toFloat(),shade)
         canvas.restoreToCount(save)
         super.draw(canvas)

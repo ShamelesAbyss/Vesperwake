@@ -3295,6 +3295,32 @@ class GenesisSmoke : Instrumentation() {
         val owner=targetContext.applicationContext as Application
         owner.registerActivityLifecycleCallbacks(observer)
         try {
+            if(scenario=="moonriseMenu") {
+                var passed=false
+                runOnMainSync {
+                    // Exercise both the packaged artwork and a failed decoder with the same menu.
+                    for (missing in listOf(false,true)) {
+                        val menu=if(missing) MoonriseMenu(targetContext,null) else MoonriseMenu(targetContext)
+                        val button=android.widget.Button(targetContext).apply { text="Continue" }
+                        menu.addView(button)
+                        for ((w,h) in listOf(540 to 1200,1041 to 851)) {
+                            fun exact(px:Int)=View.MeasureSpec.makeMeasureSpec(px,View.MeasureSpec.EXACTLY)
+                            menu.measure(exact(w),exact(h))
+                            menu.layout(0,0,w,h)
+                            check(button.width>0 && button.height>0)
+                            val bmp=android.graphics.Bitmap.createBitmap(w,h,android.graphics.Bitmap.Config.ARGB_8888)
+                            try {
+                                menu.draw(android.graphics.Canvas(bmp))
+                                check(bmp.getPixel(w*78/100,h*30/100)!=bmp.getPixel(w-1,h-1))
+                            } finally { bmp.recycle() }
+                        }
+                    }
+                    passed=true
+                }
+                check(passed)
+                result.putString("stream","\nMOONRISE_MENU_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
             if(scenario=="riverSlots") {
                 val storage=targetContext.getSharedPreferences("vesper_worlds_v1", Context.MODE_PRIVATE)
                 val slots=com.shamelessabyss.vesperwake.core.WorldSlot.entries
