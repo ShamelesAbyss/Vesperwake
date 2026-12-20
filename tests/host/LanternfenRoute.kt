@@ -9,6 +9,16 @@ import kotlin.math.*
 
 /** Drive the actual simulation. Emit input for the production C++ instance builder. */
 fun main(args:Array<String>) {
+    // Each touch point has one role across defense, attack and claim.
+    fun combat(verb:Int)=WaterRoad(IntArray(28).apply { this[0]=verb; this[10]=1 },1)
+    val targets=listOf(11,12,13,31).map(::combat)
+    for (i in 0..100) {
+        val point=i/100f
+        check(targets.count { it.accepts(point) }==1)
+        check(targets[if (i<40) 0 else if (i>60) 1 else 2].accepts(point))
+    }
+    check(targets.none { it.accepts(Float.NaN) || it.accepts(-.01f) || it.accepts(1.01f) })
+    println("REGENT_TOUCH_ZONES_PASS")
     val dir=File(args.single()).apply { mkdirs() }
     fun snapshot(label:String):Sandbox {
         val bytes=File(dir,"$label.vspr").readBytes()

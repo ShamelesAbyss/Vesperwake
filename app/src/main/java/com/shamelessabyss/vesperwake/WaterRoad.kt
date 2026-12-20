@@ -13,6 +13,18 @@ internal class WaterRoad(private val a:IntArray, val session:Long) {
     private val spring=a[27]
     val fighting=a[10]!=0
     val actionable get()=verb in 1..16 || verb==33 || verb in 35..39
+    // Reserve the entire panel for the gesture. Only a tap starting and ending
+    // in the lit zone may fire. A held finger cannot follow a phase change.
+    fun accepts(fraction:Float):Boolean {
+        if (!actionable || fraction !in 0f..1f) return false
+        if (!fighting) return true
+        return when (verb) {
+            11 -> fraction < .4f
+            12 -> fraction > .6f
+            13 -> fraction in 0.4f..0.6f
+            else -> false
+        }
+    }
     fun occupies(x:Int,y:Int)=x in spring-5..spring+1 && a[17+x-spring+5]==y
     private fun prompt():String=when(verb) {
         1 -> "Cut wick reed   +6 fiber"
@@ -171,7 +183,27 @@ internal class WaterRoad(private val a:IntArray, val session:Long) {
         }
         val icon=when(verb){1->0;2->2;3->3;4->4;5->5;6,7->7;9,14,33->10;else->-1}
         if(icon>=0 && b.artReady) b.fen(FenArt.FIND,icon,left+h*.08f,top+h*.22f,h*.42f,h*.52f)
-        if(verb==8){
+        if (fighting && verb in 11..13) {
+            val start = when (verb) { 11 -> 0f; 12 -> .6f; else -> .4f }
+            val end = when (verb) { 11 -> .4f; 12 -> 1f; else -> .6f }
+            val hue = if (verb == 11) 0xffffbb77.toInt() else 0xff92f5d9.toInt()
+            b.rect(left+w*start,top,left+w*end,top+h,0x3026b5ad,crit)
+            b.strokeRect(left+w*start,top,left+w*end,top+h,2f,hue,crit)
+            if (verb == 13) {
+                line("Claim",mid,top+.32f*h,h*.32f,.18f*w,hue)
+                line("Marsh Seal",left+w*.2f,top+.32f*h,h*.32f,.37f*w,gold)
+                line("Light flume",left+w*.8f,top+.32f*h,h*.32f,.37f*w,gold)
+            } else {
+                val guard = verb == 11
+                val button = left + w * if (guard) .2f else .8f
+                val stats = left + w * if (guard) .7f else .3f
+                val cue = if (!guard) "Open seed" else if (a[14]==1) "Thorns" else "Snare"
+                line(if (guard) "Guard" else "Strike",button,top+h*.09f,h*.38f,w*.36f,hue)
+                line(cue,button,top+h*.55f,h*.29f,w*.36f,-1)
+                line("Reed Regent "+a[9],stats,top+h*.09f,h*.34f,w*.56f,gold)
+                line("Phase "+a[10]+"   Life "+a[5],stats,top+h*.55f,h*.29f,w*.56f,-1)
+            }
+        } else if(verb==8){
             line("I",left+w*.16f,top+h*.29f,h*.4f,w*.25f,gold)
             line(prompt(),mid,top+h*.33f,h*.3f,w*.45f,-1)
             line("II",left+w*.84f,top+h*.29f,h*.4f,w*.25f,gold)

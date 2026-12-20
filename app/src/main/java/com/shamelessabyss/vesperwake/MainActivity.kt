@@ -4059,7 +4059,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         val rt=pad+bannerH+3*scale
                         val rh=48f*scale
                         road.hud(vkFgBatch,gAtlas,pad,rt,rwid,rh)
-                        if(road.actionable) roadTarget=RoadTarget(road,controlsGeneration,pad,rt,rwid,rh)
+                        if(road.actionable || road.fighting) roadTarget=RoadTarget(road,controlsGeneration,pad,rt,rwid,rh)
                     }
                 }
                 if(hud.touchesReady) hud.drawLumen(vkFgBatch,gAtlas,mobile)
@@ -4219,14 +4219,16 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 if(event.actionMasked==MotionEvent.ACTION_DOWN) { roadDown=null; roadPointer=-1 }
                 val target=roadTarget
                 if(roadPointer<0 && target!=null && target.contains(px,py)) {
-                    roadDown=target; roadPointer=id
+                    roadDown=target.takeIf { it.state.accepts((px-it.left)/it.w) }
+                    roadPointer=id
                     return true
                 }
             }
             MotionEvent.ACTION_UP,MotionEvent.ACTION_POINTER_UP -> if(id==roadPointer) {
                 val target=roadDown
                 roadDown=null; roadPointer=-1
-                if(target!=null && target.contains(px,py) && target.generation==controlsGeneration) {
+                if(target!=null && target.contains(px,py) && target.generation==controlsGeneration &&
+                    target.state.accepts((px-target.left)/target.w)) {
                     roadTap.compareAndSet(null,RoadTap(target,if(px<target.left+target.w*.5f) 1 else 2))
                 }
                 return true
