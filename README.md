@@ -156,10 +156,14 @@ Gradle looks for `engine/eidolith-ffi/target/aarch64-linux-android/release/libei
 
 [Changelog](CHANGELOG.md) · [Roadmap](docs/ROADMAP.md) · [Asset provenance](docs/ASSET_PROVENANCE.md) · [Security](SECURITY.md)
 
-## In memory
-
-In loving memory of Ashlan Haley Rapponotti  
-06.21.2003 – 11.13.2026  
-Forever remembered. Forever loved.
-
 Licensed under [Apache License 2.0](LICENSE).
+
+### In Loving Memory of Ashlan Haley Rapponotti
+
+*June 21, 2003 – November 13, 2026*
+
+For the beautiful woman who listened to my passions, believed in me, and made my world a happier place simply by being part of it.
+
+Every creation, every discovery, and every milestone reached carries a piece of my heart dedicated to you.
+
+**Forever loved. Forever missed. Forever remembered.** 💜
