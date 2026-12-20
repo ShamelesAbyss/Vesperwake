@@ -25,14 +25,16 @@ adb shell wm density "$density"
 # Do not suppress game ANRs or bypass input dispatch.
 adb shell am start -W -a android.settings.SETTINGS
 adb shell am force-stop com.android.launcher3
-trap 'adb shell wm size reset || true; adb shell wm density reset || true' EXIT
+# A dead guest cannot answer a diagnostic query. Bound each capture and
+# restore so the runner can keep the original instrumentation failure.
+trap 'timeout 12s adb shell wm size reset || true; timeout 12s adb shell wm density reset || true' EXIT
 sleep 3
 if ! timeout 150s adb shell am instrument -w -r -e geometry "$geometry" "$pkg.test/$ns.GenesisSmoke" | tee evidence/instrumentation.txt \
   || ! grep -q 'GENESIS_SMOKE_PASS' evidence/instrumentation.txt \
   || ! grep -q 'INSTRUMENTATION_CODE: -1' evidence/instrumentation.txt; then
-  adb exec-out screencap -p > evidence/smoke-failed.png || true
-  adb logcat -d -t 1000 > evidence/logcat-on-failure.txt || true
-  adb shell dumpsys activity activities | grep -E 'ResumedActivity' || true
+  timeout 15s adb exec-out screencap -p > evidence/smoke-failed.png || true
+  timeout 15s adb logcat -d -t 1000 > evidence/logcat-on-failure.txt || true
+  timeout 15s adb shell dumpsys activity activities | grep -E 'ResumedActivity' || true
   grep -E 'AndroidRuntime|INSTRUMENTATION|Vesperwake|FATAL EXCEPTION' evidence/logcat-on-failure.txt | tail -60 || true
   exit 1
 fi
