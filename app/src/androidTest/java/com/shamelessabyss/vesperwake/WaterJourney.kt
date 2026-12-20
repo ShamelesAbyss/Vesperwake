@@ -151,7 +151,7 @@ internal class WaterJourney(
         val dest=column+.5
         val originX=area.left+area.width()*.1932f
         val originY=area.top+area.height()*.85f
-        val end=now()+150000
+        val end=now()+(if(stage in listOf("recover","returnhome"))18000 else 150000)
         var progress=frame()
         var jumpUntil=-1L
         var lastJump=-100L
@@ -166,7 +166,8 @@ internal class WaterJourney(
                 if(abs(distance)<.14) break
                 if(abs(p.x-progress.x)>.08 || abs(p.y-progress.y)>.09) progress=p
                 val stuck=p.tick-progress.tick>=16 && p.grounded
-                val rim=cross && (dest-4.5)*(p.x-4.5)<0 && abs(p.x-4.5) in .75..1.65
+                val gap=(args.getString("column")?.toIntOrNull()?:4)+.5
+                val rim=cross && (dest-gap)*(p.x-gap)<0 && abs(p.x-gap) in .75..1.65
                 if((stuck || rim) && p.tick-lastJump>=15) {
                     jumpUntil=p.tick+4
                     lastJump=p.tick
@@ -663,7 +664,15 @@ internal class WaterJourney(
             "recover"->{
                 selectTab("Market")
                 photo("marker")
-                walk(shaft-1,true)
+                // A previous attempt may have slipped off the edge. Use the
+                // earned lift to leave the trench, never move the actor by fiat.
+                if(frame().y>9.0){
+                    selectTab("Trail")
+                    tap(prompt("Chime lift"))
+                    walk(shaft-1,true)
+                    until(6000,"bank after lift"){frame().grounded && frame().y<9.0}
+                    selectTab("Market")
+                } else walk(shaft-1,true)
                 prompt("Recover")
                 photo("pack")
                 hit("Recover")
