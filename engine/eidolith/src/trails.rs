@@ -209,9 +209,7 @@ impl VesperWorld {
             } else {
                 65
             }
-        } else if !on_top {
-            60
-        } else if s.kind == 2 {
+        } else if !on_top || s.kind == 2 {
             60
         } else if !intact {
             75

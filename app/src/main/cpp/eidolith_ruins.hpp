@@ -174,4 +174,3 @@ template<class Q> unsigned drawRuin(const Q& q,Q* dst,unsigned room,float width,
     return used;
 }
 }
-

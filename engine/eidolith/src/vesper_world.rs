@@ -548,7 +548,7 @@ impl VesperWorld {
         // The installed vane and opened shaft survive a restart, a gust does not.
         if self.lift_ticks>0 {
             self.lift_ticks-=1;
-            self.vy=-0.30;
+            self.vy = -0.30;
             if self.blocked(self.x,self.y-0.31){ self.lift_ticks=0; }
         } else {
             self.vy = (self.vy + 0.018).min(0.42);

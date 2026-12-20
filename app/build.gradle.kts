@@ -17,6 +17,7 @@ val gitShortSha = providers.exec {
 }.standardOutput.asText.map { it.trim().ifEmpty { "unknown" } }.orElse("unknown").get()
 val buildFlavorLabel = when {
     ascensionFixtureX64 -> "preflight-x86-fixture"
+    trailsQa -> "qa-trails"
     qaTester -> "qa-omega"
     prismaPreview -> "preview-prisma"
     genesisPreview -> "preview-genesis"
