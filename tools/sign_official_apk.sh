@@ -11,6 +11,7 @@ readonly VERSION=${3:-0.0.1}
 case "$VERSION" in
   0.0.1) readonly CODE=1 ;;
   0.0.2) readonly CODE=2 ;;
+  0.0.3) readonly CODE=3 ;;
   *) echo 'Unrecognized official signing version' >&2; exit 64 ;;
 esac
 [[ -n "${ANDROID_HOME:-}" && -n "${RUNNER_TEMP:-}" ]] || { echo 'Android SDK or trusted runner temp is unavailable' >&2; exit 64; }
@@ -58,14 +59,16 @@ Path(sys.argv[1]).write_bytes(decoded)
 print("Signing keystore input decoded; checking the original PKCS12 and APK certificate")
 PY_DECODE
 unset VESPERWAKE_KEYSTORE_BASE64
-"$build_tools/zipalign" -f -p 4 "$1" "$tmp/aligned.apk"
+alignment=(-p)
+if [[ "$VERSION" == 0.0.3 ]]; then alignment=(-P 16); fi
+"$build_tools/zipalign" -f "${alignment[@]}" 4 "$1" "$tmp/aligned.apk"
 apk="$2/Vesperwake-v$VERSION-android.apk"
 "$build_tools/apksigner" sign --ks "$keystore" --ks-type PKCS12 --ks-key-alias "$EXPECTED_ALIAS" \
   --ks-pass env:VESPERWAKE_STORE_PASSWORD --key-pass env:VESPERWAKE_KEY_PASSWORD \
   --out "$apk" "$tmp/aligned.apk"
 unset VESPERWAKE_STORE_PASSWORD VESPERWAKE_KEY_PASSWORD VESPERWAKE_KEY_ALIAS
 rm -f -- "$keystore"
-"$build_tools/zipalign" -c -p 4 "$apk"
+"$build_tools/zipalign" -c "${alignment[@]}" 4 "$apk"
 python3 "$repo_root/tools/verify_apk.py" "$apk" --build-tools "$build_tools" --kind release \
   --owner-cert "$PIN" --result "$2/APK-QUALIFICATION.json"
 python3 - "$2/APK-QUALIFICATION.json" "$VERSION" "$CODE" <<'PY'

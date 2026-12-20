@@ -1,0 +1,116 @@
+name: Official Android v0.0.3 candidate
+run-name: Vesperwake v0.0.3 | owner-approved qualification
+on:
+  workflow_dispatch:
+    inputs:
+      expected_source_commit:
+        description: Exact approved main commit SHA to build
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: vesperwake-official-0.0.3
+  cancel-in-progress: false
+jobs:
+  unsigned:
+    if: github.repository == 'ShamelesAbyss/Vesperwake' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c
+        with:
+          gradle-version: '8.11.1'
+          cache-disabled: true
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+      - run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+      - name: Build pinned ARM64 Rust archive required by the production renderer
+        env:
+          RUSTUP_TOOLCHAIN: '1.100.1'
+          EXPECTED_SHA: ${{ inputs.expected_source_commit }}
+        run: |
+          set -euo pipefail
+          [[ "$EXPECTED_SHA" =~ ^[a-f0-9]{40}$ && "$EXPECTED_SHA" == "$GITHUB_SHA" ]]
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --target aarch64-linux-android
+          ndk="$ANDROID_HOME/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$ndk/aarch64-linux-android26-clang"
+          export CARGO_TARGET_DIR="$GITHUB_WORKSPACE/engine/eidolith-ffi/target"
+          test -x "$CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER"
+          cargo build --manifest-path engine/eidolith-ffi/Cargo.toml --offline --locked --release --target aarch64-linux-android
+          archive="$CARGO_TARGET_DIR/aarch64-linux-android/release/libeidolith_ffi.a"
+          test -s "$archive"
+          "$ndk/llvm-nm" --defined-only "$archive" > "$RUNNER_TEMP/eidolith-exports.txt"
+          grep -Eq '[[:space:]]eidolith_runtime_create_v2$' "$RUNNER_TEMP/eidolith-exports.txt"
+      - name: Build the exact standard release source with no signing secrets
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          (cd tools && python3 -m unittest -v test_verify_apk.py test_official_capture_gate.py)
+          (cd tools && python3 -m unittest -v test_check_release_memorial.py test_verify_cinematic_apk.py)
+          python3 tools/check_release_memorial.py README.md release/v0.0.3.md
+          bash -n tools/sign_official_apk.sh
+          python3 tools/test_official_signing_gate.py tools/sign_official_apk.sh
+          python3 tools/test_official_publish_gate.py tools/publish_official_release.sh
+          python3 -m py_compile tools/smoke_official_apk.py
+          gradle --no-daemon :core:check :app:lintRelease :app:assembleRelease
+          python3 tools/verify_cinematic_apk.py app/build/outputs/apk/release/app-release-unsigned.apk
+          python3 -c 'from pathlib import Path; import sys; sys.path.insert(0,"tools"); from verify_apk import inspect_archive; inspect_archive(Path("app/build/outputs/apk/release/app-release-unsigned.apk"), opening=True, native_release=True)'
+          "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -P 16 4 app/build/outputs/apk/release/app-release-unsigned.apk
+          mkdir unsigned
+          cp app/build/outputs/apk/release/app-release-unsigned.apk unsigned/Vesperwake-unsigned.apk
+          printf '%s\n' "$GITHUB_SHA" > unsigned/SOURCE-COMMIT.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: vesperwake-unsigned-release-source
+          path: unsigned/
+          if-no-files-found: error
+          retention-days: 3
+  sign:
+    needs: unsigned
+    environment: release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+      - run: sdkmanager "build-tools;35.0.0"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: vesperwake-unsigned-release-source
+          path: unsigned
+      - name: Sign with owner key and pin the resulting certificate
+        env:
+          VESPERWAKE_KEYSTORE_BASE64: ${{ secrets.VESPERWAKE_KEYSTORE_BASE64 }}
+          VESPERWAKE_STORE_PASSWORD: ${{ secrets.VESPERWAKE_STORE_PASSWORD }}
+          VESPERWAKE_KEY_PASSWORD: ${{ secrets.VESPERWAKE_KEY_PASSWORD }}
+          VESPERWAKE_KEY_ALIAS: ${{ secrets.VESPERWAKE_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          mkdir signed
+          test "$(git rev-parse HEAD)" = "$(cat unsigned/SOURCE-COMMIT.txt)"
+          bash tools/sign_official_apk.sh unsigned/Vesperwake-unsigned.apk signed 0.0.3
+          cp unsigned/SOURCE-COMMIT.txt signed/
+          (cd signed; sha256sum SOURCE-COMMIT.txt >> SHA256SUMS.txt; sha256sum --strict --check SHA256SUMS.txt)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: vesperwake-owner-signed-v0.0.3
+          path: signed/
+          if-no-files-found: error
+          retention-days: 7
+  # The old x86_64 default AVD does not qualify the exact ARM64 production package.
+  # This workflow stages the owner-signed candidate ONLY; do not reattach publication
+  # until exact candidate ARM64 gameplay/upgrade/recovery evidence is gated.
