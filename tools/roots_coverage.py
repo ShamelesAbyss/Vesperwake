@@ -2,7 +2,12 @@
 """Developer audit, stdlib only. Run from any directory. No APK writes or runtime flags.
 
 python tools/roots_coverage.py --out ../roots-coverage.csv [--apk preview.apk]
-    [--survey ../roots-survey-regions.csv] [--table ../coverage.md]
+    [--survey ../roots-survey-regions.csv] [--zones ../roots-survey-zones.csv]
+    [--table ../coverage.md]
+Run separately for each terrain profile. A V2 survey automatically reads its
+adjacent roots-survey-zones.csv. Counts are observations in possibly overlapping
+windows. A TRL1 match measures the field producer at the support, before camera
+gating, occlusion, scene encoding, quad admission and drawing.
 Source links are candidate production call sites, never proof of display.
 Regional counts refer to trees. full_clear_gap is the longest eligible run
 without an accepted tree in one surveyed window. water_anchors counts water
@@ -69,9 +74,15 @@ add('RELIC', WORLD, 'hand', 'outside duel with WLD1 tools p[22]!=0', 'wild equip
 add('HATCHET', WORLD, 'hand', 'Grove open with owned axe, materials 120..122 then craft 123',
     'chop in reach, hone or reinforce, persists through death')
 trees = ('rank winner over x±2 on natural non-air/non-bedrock/non-Lumen ledge, '
-         '4 clear tiles (6 ancient), outside ruin guard, slope <=3 and climate gate beyond home, or plant')
+         '4 clear tiles (6 ancient), outside ruin guard, slope <=3 and climate gate beyond home, '
+         'V2 reserves sites and weights deep substrate and flooded ground, or plant')
 chop = 'Grove chop and take logs, changed roots and regrowth journaled'
 add('BOUGH BOLE', WORLD, 'tree component', trees, chop)
+ZONES = {'TRL1.FloodedClayVault':'1','TRL1.UnstableSandArch':'2','TRL1.DeepCrystalShaleCavern':'3'}
+for name, zone in ZONES.items():
+    add(name, 'Continental V2', 'deep backdrop', 'WorldPlan underground zone '+zone+
+        ', TRL1 region 2'+zone+' and matching background and hazard, underground view',
+        producer=r'trails.rs:f\[25\] = deep.background|WaterRoad.kt:3\s*\+\s*a\[25\]|eidolith_ruins.hpp:return drawDeepBackdrop|eidolith_lumen_vk.cpp:drawRuin\(')
 
 for i, terrain in enumerate(['east x14..86 selected rise with clear crest',
                              'west x-95..-14 three-column gallery at depth 9..17',
@@ -185,13 +196,14 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--out', type=Path, required=True)
     p.add_argument('--apk', type=Path)
-    p.add_argument('--survey', type=Path, help='roots-survey-regions.csv, one row per sampled window')
+    p.add_argument('--survey', type=Path, help='roots-survey-regions.csv, one row per habitat in a sampled window')
+    p.add_argument('--zones', type=Path, help='V2 roots-survey-zones.csv, one row per zone in a sampled window')
     p.add_argument('--table', type=Path)
     args = p.parse_args()
     git = ['git', '-c', 'safe.directory='+ROOT.as_posix(), '-C', str(ROOT)]
     try:
         rev = subprocess.check_output(git+['rev-parse','HEAD'], text=True).strip()
-        if subprocess.check_output(git+['status','--porcelain','--','app/src','engine/eidolith/src','tools/lanternfen.py']):
+        if subprocess.check_output(git+['status','--porcelain','--','app/src','engine/eidolith/src','engine/eidolith/examples/roots_survey.rs','tools/lanternfen.py','tools/roots_coverage.py']):
             rev += '+working'
     except (OSError, subprocess.CalledProcessError):
         rev = UNKNOWN
@@ -220,11 +232,34 @@ def main():
             raise ValueError('native UV contract '+name)
         callers[name] = [locate(native, r'320\.f:282\.f')] + list(map(link,tree_links.split('|')))
     survey = {}
+    versions = set()
+    windows = set()
+    zones = {}
+    zone_hash = UNKNOWN
     survey_hash = digest(args.survey.read_bytes()) if args.survey else UNKNOWN
     if args.survey:
         with args.survey.open(encoding='utf-8-sig') as f:
             for s in csv.DictReader(f):
+                versions.add(s.get('terrain_version','1'))
+                windows.add((s['seed'],s['size'],s['window'],s['left_x'],s['top_y'],s['y_offset']))
                 survey.setdefault(s['habitat'],[]).append(s)
+        if versions not in ({'1'},{'2'}):
+            p.error('use a nonempty single-profile survey')
+        if versions=={'2'} and not args.zones:
+            adjacent = args.survey.with_name('roots-survey-zones.csv')
+            if adjacent.exists():
+                args.zones = adjacent
+    profile = next(iter(versions),UNKNOWN)
+    if args.zones:
+        if profile!='2':
+            p.error('--zones requires a V2 regional survey')
+        zone_hash = digest(args.zones.read_bytes())
+        with args.zones.open(encoding='utf-8-sig') as f:
+            for s in csv.DictReader(f):
+                key = (s['seed'],s['size'],s['window'],s['left_x'],s['top_y'],s['y_offset'])
+                if s['terrain_version']!='2' or s['zone_id'] not in ZONES.values() or key not in windows:
+                    p.error('zone survey does not match the V2 terrain windows')
+                zones.setdefault(s['zone_id'],[]).append(s)
     habitats = re.search(r'pub enum Habitat \{([^}]+)',read(RS/'genesis.rs'))[1]
     species = re.findall(r'grain\([^)]+\),\s*// ([^\n]+)',read(RS/'grove.rs'))
     for habitat, wood in zip(re.findall(r'(\w+),',habitats),species,strict=True):
@@ -239,6 +274,8 @@ def main():
         for key in 'loaded eligible accepted visible emitted admitted sampled_pixels interacted capture'.split():
             row[key] = UNKNOWN
         row['survey_sha256'] = survey_hash if row['role']=='species' else 'n/a'
+        row['survey_terrain'] = profile if row['role']=='species' or name in ZONES else 'n/a'
+        row['measurement'] = 'tree packet' if row['role']=='species' else UNKNOWN
         row['culling'] = 'pass and batch limit, HUD reservation'
         if name in ('BOUGH','BOLE','grove.stair','grove.logs','grove.stump','grove.sapling') or row['role']=='species':
             row['culling'] = 'artReady, 24 nearby columns nearest first, native room >=44, forest <=352 quads, behind terrain'
@@ -246,6 +283,23 @@ def main():
             row['culling'] = 'actor pass, Dig or active RRT1, 16x28 window, ordinary batch'
         elif name.startswith('WLD1.'):
             row['culling'] = 'one actor packet, bounds expanded 3 tiles, native room >=48'
+        elif name in ZONES:
+            row['culling'] = 'expedition background, replaces horizon, cap 96 behind tile and light passes'
+            row['measurement'] = 'TRL1 packet at four-clear support'
+            row['survey_sha256'] = zone_hash
+            samples = zones.get(ZONES[name],[])
+            if samples:
+                row['eligible'] = sum(int(s['eligible']) for s in samples)
+                row['accepted'] = sum(int(s['trl1_packets']) for s in samples)
+                first = next((s for s in samples if int(s['trl1_packets'])),None)
+                if first:
+                    row['sample'] = 'V2 / {seed} {size} ({first_x},{first_y}) local / {window}'.format(**first)
+                if row['eligible']!=row['accepted']:
+                    flags.append('TRL1 producer mismatch')
+            elif profile=='2':
+                flags.append('zone unsampled')
+            else:
+                row['survey_terrain']='n/a'
         elif name.startswith('TRL1.'):
             row['culling'] = 'one site packet, native cap 400, per-box clipping behind tiles'
         elif not source:
@@ -308,7 +362,7 @@ def main():
             if not first:
                 flags.append('no observed placement' if samples else 'habitat unsampled')
             else:
-                row['sample'] = '{species} / {seed} {size} ({first_x},{first_y}) local / {window}'.format(**first)
+                row['sample'] = 'V'+profile+' / {species} / {seed} {size} ({first_x},{first_y}) local / {window}'.format(**first)
             for key in ['overlap','site_overlap','ordered_packet_diff','water_anchors','full_clear_gap']:
                 aggregate = max if key=='full_clear_gap' else sum
                 n = aggregate(int(s[key]) for s in samples) if samples else UNKNOWN
@@ -330,14 +384,16 @@ def main():
     if args.table:
         with args.table.open('w',encoding='utf-8') as f:
             print('# Roots asset coverage\n\nBase',rev,'\n\nAtlas in APK',packaged,file=f)
-            print('\nCounts are regional tree observations. All unsampled rendering and use stages remain unknown. Source links and frame alpha counts are in the CSV.',file=f)
+            print('\nTerrain profile',profile,'across',len(windows),'windows. Counts are tree packets or Deep Country field packets on four-cell-clear supports. Windows may overlap. Rendering and interaction stages remain unknown. Source links and frame alpha counts are in the CSV.',file=f)
+            if args.zones:
+                print('\nZone survey SHA256',zone_hash,'. Field packets precede the camera depth check.',file=f)
             print('\nTree survey SHA256',survey_hash,'. Longest eligible empty runs and water matter over anchor tiles are recorded per species in the CSV. The latter is a terrain query.',file=f)
             print('\n|Family|Profile|Role|Placement or trigger|Eligible|Accepted|Review|\n|---|---|---|---|---:|---:|---|',file=f)
             for r in rows.values():
                 print('|{family}|{profile}|{role}|{conditions}|{eligible}|{accepted}|{review}|'.format(**r),file=f)
     print(len(metadata),'FenArt families,',sum(v[4] for v in metadata.values()),'frames,',len(rows),'total rows')
     if args.survey:
-        print(sum(r['accepted'] for r in rows.values() if isinstance(r['accepted'],int)), 'accepted trees')
+        print('V'+profile,len(windows),'windows,',sum(r['accepted'] for r in rows.values() if r['role']=='species' and isinstance(r['accepted'],int)), 'accepted trees')
     print('\n'.join(errors))
 
 

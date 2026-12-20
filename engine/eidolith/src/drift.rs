@@ -2,7 +2,9 @@
 //! lives in the tile journal: a queued coordinate is a wakeup, not extra stock.
 use crate::{
     genesis::{Habitat, Matter},
+    materials::CanonicalMaterial,
     vesper_world::*,
+    worldforge::world_plan::{BackgroundId, DeepMaterialId, ReservationKind, UndergroundBiomeId},
 };
 use std::collections::{BTreeMap, BTreeSet};
 type Pos = (i32, i32);
@@ -117,14 +119,64 @@ impl Drift {
     }
 }
 impl VesperWorld {
-    // Seeded buried-channel lenses, one candidate per eight columns.
+    // Deep Country's gallery caps start well below the surface. The shallow
+    // approach has a separate, narrow alluvial lens between the dry plateau
+    // and descent. Only refine existing Earth; never cut a hole, create a
+    // mineral, or reinterpret any of the five reserved sites. The shaft,
+    // plug and brace anchor must all fit outside the reservations. Resolve
+    // from the immutable plan and natural cells so mining cannot move it.
+    fn approach(&self) -> Option<(i32, i32)> {
+        let plan = self.world_plan()?;
+        let spawn = plan.reservation(ReservationKind::SpawnPlateau)?;
+        let descent = plan.reservation(ReservationKind::DescentMouth)?;
+        let (lo, hi) = if descent.left > spawn.right {
+            (spawn.right + 2, descent.left - 2)
+        } else {
+            (descent.right + 2, spawn.left - 2)
+        };
+        (lo <= hi).then_some((lo, hi))
+    }
+    fn approach_plug(&self) -> Option<Pos> {
+        let (lo, hi) = self.approach()?;
+        let span = hi - lo + 1;
+        let first = self.seed.rem_euclid(i64::from(span)) as i32;
+        // Prefer three loose cells. Where a seam or hollow crosses the
+        // lower passage, keep its contents intact and use a shallower sill.
+        for depth in [4, 3] {
+            for i in 0..span {
+                let x = lo + (i + first) % span;
+                let s = self.surface(x);
+                let b = s + depth;
+                if self.surface(x - 1) != s
+                    || self.wet((x - 1, s - 1))
+                    || self.natural(x + 1, b - 1) == TILE_AIR
+                    || !(s + 1..b).all(|y| self.natural(x, y) == TILE_EARTH)
+                    || ![x - 1, x].into_iter().all(|c| {
+                        matches!(self.natural(c, b + 2), TILE_EARTH | TILE_STONE | TILE_LUMEN)
+                            && (s..b + 2).all(|y| match self.natural(c, y) {
+                                TILE_MOSS | TILE_EARTH => true,
+                                TILE_STONE => self.virgin_mineral(c, y) == CanonicalMaterial::Stone,
+                                _ => false,
+                            })
+                    })
+                {
+                    continue;
+                }
+                return Some((x, b));
+            }
+        }
+        None
+    }
+    // Legacy buried-channel lenses, one candidate per eight columns.
     fn lens(&self, x: i32) -> bool {
-        if self.terrain_version()==2 { return self.loose_source((x,self.surface(x)+1)); }
         let v = (self.seed as u64) ^ (x.div_euclid(8) as u64).wrapping_mul(0xda942042e4dd58b5);
         x.rem_euclid(8) == 2 + (((v ^ (v >> 31)).wrapping_mul(0x9e3779b97f4a7c15) >> 62) as i32)
     }
     fn shaft_site(&self) -> Pos {
         let center = self.x.floor() as i32;
+        if self.terrain_version() == 2 {
+            return self.approach_plug().unwrap_or((center, 0));
+        }
         for distance in 0..=32 {
             for x in [center + distance, center - distance] {
                 if !self.lens(x) {
@@ -156,10 +208,27 @@ impl VesperWorld {
     // A channel through inland earth is three loose cells on a clay sill.
     // The native sand of beaches, ocean and dry basins has its own loose
     // surface layer over cemented sandstone. Water itself remains a stop.
-    fn loose_source(&self, p: Pos) -> bool {
-        if self.terrain_version()==2 {
-            return self.deep_cell_meta(p.0,p.1).material==crate::worldforge::world_plan::DeepMaterialId::UnstableSand &&
-                self.natural(p.0,p.1)==TILE_EARTH;
+    fn loose_source(&self, p: Pos, plug: impl FnOnce() -> Option<Pos>) -> bool {
+        if self.terrain_version() == 2 {
+            let (x, y) = p;
+            if self.deep_cell_meta(x, y).material == DeepMaterialId::UnstableSand {
+                return self.natural(x, y) == TILE_EARTH;
+            }
+            let d = y - self.surface(x);
+            if !(0..=3).contains(&d) {
+                return false;
+            }
+            if self
+                .continental_cell(x, y)
+                .is_some_and(|c| c.matter == Matter::Sand)
+            {
+                return true;
+            }
+            return d > 0
+                && self
+                    .approach()
+                    .is_some_and(|(lo, hi)| (lo..=hi).contains(&x))
+                && plug().is_some_and(|(a, b)| x == a && y < b);
         }
         let d = p.1 - self.surface(p.0);
         (0..=3).contains(&d)
@@ -169,6 +238,9 @@ impl VesperWorld {
                 || d > 0 && self.lens(p.0) && self.natural(p.0, p.1) == TILE_EARTH)
     }
     fn sand(&self, p: Pos) -> bool {
+        self.sand_with(p, || self.approach_plug())
+    }
+    fn sand_with(&self, p: Pos, plug: impl FnOnce() -> Option<Pos>) -> bool {
         let f = self.roots.drift.flags(p);
         if f & PACKED != 0 {
             return false;
@@ -176,7 +248,7 @@ impl VesperWorld {
         if f & LOOSE != 0 {
             return self.tile(p.0, p.1) == TILE_EARTH;
         }
-        !self.edits.contains_key(&p) && self.loose_source(p)
+        !self.edits.contains_key(&p) && self.loose_source(p, plug)
     }
     /// The hand must reach the moving face. Walk every intervening cell
     /// up to the target centre, including both axes at a corner crossing.
@@ -242,7 +314,7 @@ impl VesperWorld {
         let mut f = self.roots.drift.flags(p) & WALL;
         self.roots.drift.sleep(p);
         if self.tile(x, y) == TILE_EARTH
-            && self.loose_source(p)
+            && self.loose_source(p, || self.approach_plug())
             && self.roots.drift.marks.len() < CAP
         {
             f |= PACKED
@@ -268,6 +340,11 @@ impl VesperWorld {
             (x + 1, y - 1),
         ] {
             self.wake_sand(adj, WARN)
+        }
+        // An ordinary pick may destabilise a cap before any Roots button
+        // has been used. Only persist Roots when that edit has drift state.
+        if f != 0 || !self.roots.drift.pending.is_empty() {
+            self.roots.active = true;
         }
     }
     fn overhead(&self) -> Option<Pos> {
@@ -366,6 +443,9 @@ impl VesperWorld {
         }
     }
     fn layer(&self, x: i32, y: i32, s: i32) -> u8 {
+        self.layer_at(x, y, s, self.approach_plug())
+    }
+    fn layer_at(&self, x: i32, y: i32, s: i32, plug: Option<Pos>) -> u8 {
         let p = (x, y);
         let depth = y - s;
         let flags = self.roots.drift.flags(p);
@@ -375,6 +455,13 @@ impl VesperWorld {
                 18
             } else if depth < 0 || self.wet(p) {
                 0
+            } else if self.terrain_version() == 2
+                && self.deep_cell_meta(x, y).background != BackgroundId::Default
+            {
+                match self.deep_cell_meta(x, y).background {
+                    BackgroundId::DeepCrystalShaleCavern => 17,
+                    _ => 16,
+                }
             } else if depth <= 2 {
                 15
             } else if depth < 10 {
@@ -386,16 +473,41 @@ impl VesperWorld {
         if self.pinned(p) {
             return 14;
         }
-        if self.sand(p) {
+        if t == TILE_EARTH && self.sand_with(p, || plug) {
             return 9;
         }
-        if depth == 4
-            && self.lens(x)
-            && self.sand((x, y - 1))
+        let deep = self.terrain_version() == 2;
+        let sill = if deep {
+            plug == Some(p)
+        } else {
+            depth == 4 && self.lens(x)
+        };
+        if sill
+            && self.sand_with((x, y - 1), || plug)
             && matches!(t, TILE_EARTH | TILE_STONE)
             && !self.edits.contains_key(&p)
         {
             return 6;
+        }
+        if deep && !self.edits.contains_key(&p) && flags & PACKED == 0 {
+            match (self.deep_cell_meta(x, y).biome, t) {
+                (UndergroundBiomeId::FloodedClayChambers, TILE_EARTH) => {
+                    return if [(x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)]
+                        .into_iter()
+                        .any(|q| self.wet(q))
+                    {
+                        5
+                    } else {
+                        7
+                    }
+                }
+                (UndergroundBiomeId::DeepCrystalShale, TILE_STONE | TILE_LUMEN)
+                    if !self.is_placed_lumen(x, y) =>
+                {
+                    return 11
+                }
+                _ => {}
+            }
         }
         let band = (i64::from(x.div_euclid(9)) ^ self.seed).rem_euclid(3);
         match t {
@@ -430,12 +542,20 @@ impl VesperWorld {
         if !(-128..=128).contains(&offset) {
             return packet;
         }
+        // Resolve the immutable lens at most once for a page that overlaps
+        // the approach. No mineral or site scan per rendered tile.
+        let start = self.x.floor() as i32 + offset;
+        let plug = self
+            .approach()
+            .filter(|&(lo, hi)| start <= hi && start + 3 >= lo)
+            .and_then(|_| self.approach_plug());
         for c in 0..4 {
-            let x = self.x.floor() as i32 + offset + c;
+            let x = start + c;
             let s = self.surface(x);
             for i in 0..28 {
                 let y = self.y.floor() as i32 - 12 + i;
-                packet[(c * 7 + i / 4) as usize] |= i32::from(self.layer(x, y, s)) << ((i % 4) * 8);
+                packet[(c * 7 + i / 4) as usize] |=
+                    i32::from(self.layer_at(x, y, s, plug)) << ((i % 4) * 8);
             }
         }
         packet
@@ -447,14 +567,12 @@ impl VesperWorld {
         let t = self.tile(x, y);
         matches!(t, TILE_EARTH | TILE_MOSS | TILE_STONE)
             && self.reachable(x, y)
-            && self.inventory[t as usize] < MAX_EDITS as i32
+            && self.mineable_material(x, y)
     }
     fn cut_drift(&mut self, x: i32, y: i32) -> bool {
-        let t = self.tile(x, y);
-        if !self.removable(x, y) || !self.change_tile(x, y, TILE_AIR) {
+        if !self.removable(x, y) || !self.mine_material(x, y) {
             return false;
         }
-        self.inventory[t as usize] += 1;
         self.cancel_mining();
         true
     }
@@ -482,14 +600,22 @@ impl VesperWorld {
             .drift
             .pending
             .get(&sand)
+            .or_else(|| {
+                let (_, q) = self.roots.drift.queue.first()?;
+                if q.0.abs_diff(x) <= 10 && q.1.abs_diff(y) <= 12 {
+                    self.roots.drift.pending.get(q)
+                } else {
+                    None
+                }
+            })
             .map_or(0, |&(at, _)| (at - self.clock_ticks).clamp(0, WARN) as i32);
         let buried = self.roots.drift.burial > 0 && self.overhead().is_some();
-        let stage = if brace {
-            5
-        } else if warning > 5 {
+        let stage = if warning > 5 {
             3
         } else if !self.roots.drift.pending.is_empty() {
             4
+        } else if brace {
+            5
         } else if !self.sand(sand) {
             6
         } else if near {

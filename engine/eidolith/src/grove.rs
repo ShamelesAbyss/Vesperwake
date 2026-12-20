@@ -2,8 +2,9 @@
 //! player can walk past one, but a foreground wall blocks the axe. Only
 //! deliberate changes live in the journal. Roots own trees across seams.
 use crate::{
+    genesis::Matter,
     vesper_world::{VesperWorld, HZ, TILE_AIR, TILE_BEDROCK, TILE_LUMEN, TILE_MOSS},
-    worldforge::terrain::TerrainProfile,
+    worldforge::{terrain::TerrainProfile, world_plan::UndergroundBiomeId},
 };
 use std::collections::BTreeMap;
 
@@ -213,9 +214,17 @@ impl VesperWorld {
     }
 
     // Priority uses a two-column halo independent of player edits and query
-    // order. An unsuitable winner leaves a glade, never moves to a neighbor.
+    // order. On Deep Country an open approach outranks a reserved column:
+    // the protected plateau or descent cannot win and suppress all its
+    // neighbours. Trunks stay in the rear plane. V1 retains its exact rank.
     fn root_owner(&self, x: i32) -> bool {
-        let rank = |i| (id(self.seed, (i, i32::MIN)), i);
+        let plan = self.world_plan();
+        let rank = |i| {
+            let approach = plan.is_some_and(|p| {
+                p.reserved_surface_y(i).is_some() && p.reservation_at(i, p.spawn_y).is_none()
+            });
+            (!approach, id(self.seed, (i, i32::MIN)), i)
+        };
         let own = rank(x);
         [-2, -1, 1, 2].iter().all(|dx| rank(x + dx) > own)
     }
@@ -239,8 +248,10 @@ impl VesperWorld {
     // vertical bore to its ledge. Reserve against the immutable site, even
     // after demolition. Existing persistent records are never discarded.
     fn ruin_reserved(&self, (x, y): Root) -> bool {
-        if let Some(plan)=self.world_plan(){
-            if plan.reservation_at(x,y+plan.y_offset).is_some(){return true;}
+        if let Some(plan) = self.world_plan() {
+            if plan.reservation_at(x, y + plan.y_offset).is_some() {
+                return true;
+            }
         }
         self.ruins().is_some_and(|plan| {
             plan.0.iter().flatten().any(|site| {
@@ -248,6 +259,40 @@ impl VesperWorld {
                 x.abs_diff(site.x) <= 1 && (site.y.min(site.seat) - 2..=bottom + 2).contains(&y)
             })
         })
+    }
+    // This gate handles generated V2 ledges only. Deep metadata describes
+    // whole zones, not individual solids. Check actual substrate and water
+    // after the ordinary height and headroom checks.
+    // Never infer a wet floor or unstable sand from the zone label alone.
+    fn deep_ledge(&self, (x, y): Root, surface: i32, shade: u64) -> bool {
+        use UndergroundBiomeId::*;
+        let Some(plan) = self.world_plan() else {
+            return true;
+        };
+        // Exposing a ceiling or replacing the soil must not mint a tree.
+        if (y - 4..=y).any(|row| self.edits.contains_key(&(x, row))) {
+            return false;
+        }
+        if y <= surface {
+            return true;
+        }
+        let Some(ground) = self.continental_cell(x, y) else {
+            return false;
+        };
+        let wet = self
+            .continental_cell(x, y - 1)
+            .is_some_and(|c| c.matter == Matter::Water);
+        let biome = plan.underground_zone_at(x, y + plan.y_offset);
+        let suitability = match biome {
+            FloodedClayChambers if wet && ground.matter == Matter::Soil => 4096,
+            FloodedClayChambers => 3050,
+            UnstableSandGalleries if ground.matter == Matter::Sand => 0,
+            UnstableSandGalleries => 1800,
+            DeepCrystalShale if ground.matter == Matter::Stone => 3400,
+            DeepCrystalShale => 2100,
+            None => 4096,
+        };
+        shade < suitability
     }
     fn proposed_stem(&self, x: i32, foot: i32) -> Option<(Root, Stem)> {
         if !self.root_owner(x) {
@@ -271,7 +316,7 @@ impl VesperWorld {
         let slope = self.surface(x - 1).abs_diff(self.surface(x + 1));
         if y == surface
             && (slope > 3
-                || (x.abs() > 16
+                || (x.abs_diff(self.world_plan().map_or(0, |plan| plan.spawn_x)) > 16
                     && (shade > 3000 + u64::from(column.moisture) / 4
                         || (column.heat < 720 && slope > 1))))
         {
@@ -280,6 +325,7 @@ impl VesperWorld {
         if self.ruin_reserved(p)
             || !wood_ground(self.natural(x, y))
             || !self.bare(p, 4)
+            || !self.deep_ledge(p, surface, shade)
             || self
                 .roots
                 .grove
@@ -291,7 +337,9 @@ impl VesperWorld {
             return None;
         }
         let species = self.grove_species(p)?;
-        let old = roll % 5 == 0 && self.bare(p, 6);
+        let old = roll % 5 == 0
+            && self.bare(p, 6)
+            && (self.world_plan().is_none() || (5..=6).all(|i| self.natural(x, y - i) == TILE_AIR));
         let lean = if roll & 1 == 0 { -1 } else { 1 };
         Some((p, Stem::mature(species, old, lean)))
     }
@@ -348,6 +396,7 @@ impl VesperWorld {
         let (x, y) = self.grove_foot();
         let mut target = None;
         let mut guide = None;
+        let mut level = None;
         for d in 0i32..=24 {
             for dx in [d, -d].into_iter().take(if d == 0 { 1 } else { 2 }) {
                 let Some((p, t)) = self.stem_at(x + dx) else {
@@ -365,12 +414,34 @@ impl VesperWorld {
                     target = Some((p, t));
                     break;
                 }
+                // In old, ungraded Continental starts the nearest silhouette
+                // may be on a cliff. Prefer a level return path to within two
+                // columns. This changes guidance only, never the root or cut.
+                if self.world_plan().is_none()
+                    && d > 2
+                    && p.1.abs_diff(y) <= 1
+                    && self.tile(p.0 - dx.signum(), y.min(p.1) - 1) == TILE_AIR
+                    && (1..=d - 2).all(|i| self.bare((x + i * dx.signum(), y), 2))
+                {
+                    level = Some(dx);
+                    break;
+                }
             }
-            if target.is_some() || (d >= 2 && guide.is_some()) {
+            if target.is_some()
+                || level.is_some()
+                || (d >= 2 && guide.is_some() && (self.world_plan().is_some() || d >= 12))
+            {
                 break;
             }
         }
-        (target, guide.unwrap_or(0))
+        (
+            target,
+            target
+                .map(|(p, _)| p.0 - x)
+                .or(level)
+                .or(guide)
+                .unwrap_or(0),
+        )
     }
     fn wood_site(&self, plant: bool) -> Option<Root> {
         let (x, y) = self.grove_foot();
