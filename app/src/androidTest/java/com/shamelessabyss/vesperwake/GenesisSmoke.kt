@@ -917,17 +917,17 @@ class GenesisSmoke : Instrumentation() {
         for(dx in -6..6) for(dy in -6..6)
             check(unchanged.tile(tx+dx,ty+dy)==saved.tile(tx+dx,ty+dy)) { "Camera-only input changed nearby terrain" }
         checkpoint("camera-gestures-did-not-edit-save")
-        launch(); button("Info")
+        launch(); waitForStableDock()
         val visible=fieldRect(); val y=visible.top+.72f*visible.height()
         val x=visible.left+.17f*visible.width(); val step=visible.width()*.13f
-        val info=button("Info")
+        val pause=button("Pause")
         session().use { touch ->
             touch.down(3,x,y); touch.move(3 to (x+step to y))
             requireRendered("movement before modal") { it[6]>0 && it[7]==0.0 }
-            touch.down(15,info.x,info.y); touch.up(15)
-            target("Expedition paused"); dialogAction("Field diagnostics")
-            target("Field diagnostics"); touch.up(3)
-            dismissDialog("Field diagnostics","Jump")
+            touch.down(15,pause.x,pause.y); touch.up(15)
+            target("Expedition paused"); dialogAction("Controls")
+            target("Mobile controls"); touch.up(3)
+            dismissDialog("Mobile controls","Jump")
         }
         val stopped=requireRendered("modal cleared held movement") { neutral(it) }
         val later=requireRendered("no movement across simulation ticks") { it[4]>=stopped[4]+12 && neutral(it) }
