@@ -18,7 +18,9 @@ internal object NightEquipmentChecks {
         for(cue in Moonwake.entries) for(cave in listOf(false,true)) for(biome in Biome.entries) {
             val score=NightSound.score(.31,Weather.CLEAR,cave,biome,cue)
             val fallback=AudioEnvironment.from(.31,Weather.CLEAR,cave,cue,biome).musicStream
-            check(score.id in 1..4 && score.gain==(checkNotNull(fallback).gain*100f).toInt())
+            val nativeGain=if(cue==Moonwake.QUIET)checkNotNull(fallback).gain else cue.gain
+            check(score.id in 1..4 && score.gain==(nativeGain*100f).toInt())
+            if(cue==Moonwake.RAIN)check(score.gain==20)
             if(cue==Moonwake.CLEAR_NIGHT) check(score.id==4)
             if(cue==Moonwake.QUIET && cave) check(score.id==3)
         }

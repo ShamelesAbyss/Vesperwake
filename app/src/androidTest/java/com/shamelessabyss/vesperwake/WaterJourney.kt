@@ -865,6 +865,11 @@ internal class WaterJourney(
                     if(args.getString("index")=="on") {
                         fun pick(name:String,caption:String) {
                             button("Pause")
+                            // The field also has a Pack button. Wait for the modal
+                            // before addressing the equipment index by its label.
+                            until(6000,"focused pause sheet") {
+                                search { it.text?.toString()=="Resume expedition" }!=null
+                            }
                             button("Pack")
                             button("Find equipment")
                             button("Packed")

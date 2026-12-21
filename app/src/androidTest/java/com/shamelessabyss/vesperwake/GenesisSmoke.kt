@@ -940,7 +940,12 @@ class GenesisSmoke : Instrumentation() {
                 witnessThumb(true,true,lost)
                 fingers.down(14,extra.x,extra.y)
                 witnessThumb(true,true,lost)
-                if(runs==0) capture("create-thumbs.png")
+                if(runs==0) {
+                    // An input acknowledgement can precede the SurfaceView present.
+                    SystemClock.sleep(400)
+                    witnessThumb(true,true,lost)
+                    capture("create-thumbs.png")
+                }
                 val remaining=mutableSetOf(2,9,14)
                 for(id in listOf(first,second,third)) {
                     fingers.up(id)
@@ -954,6 +959,19 @@ class GenesisSmoke : Instrumentation() {
         check(runs==6)
         touch("Survey")
         target("Minimap")
+        val stop=SystemClock.uptimeMillis()+6000
+        val picture=Rect()
+        while(SystemClock.uptimeMillis()<stop) {
+            val nodes=uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText("Explored map")
+            val map=nodes?.firstOrNull { it.contentDescription?.startsWith("Explored map.")==true && it.isVisibleToUser }
+            if(map!=null) {
+                map.getBoundsInScreen(picture)
+                if(picture.height()>=120*field.resources.displayMetrics.density)break
+            }
+            SystemClock.sleep(60)
+        }
+        check(picture.height()>=120*field.resources.displayMetrics.density) { "Collapsed map $picture" }
+        SystemClock.sleep(300)
         capture("create-visit-map.png")
         dialogAction("Close")
         waitForVulkanInputWitness()
@@ -1009,6 +1027,8 @@ class GenesisSmoke : Instrumentation() {
         val header=java.nio.ByteBuffer.wrap(File(targetContext.filesDir,slots[1].basename).readBytes())
         check(header.int==0x56504331 && header.getShort(6).toInt()==4 && header.getLong(24)==seed &&
             header.get(32).toInt()==0 && header.get(33).toInt()=='C'.code)
+        waitForStableDock()
+        waitForVulkanInputWitness()
         capture("create-title-field.png")
         checkpoint("title-to-vulkan-overdrive-$seed")
     }

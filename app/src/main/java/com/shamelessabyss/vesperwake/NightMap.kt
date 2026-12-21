@@ -38,6 +38,7 @@ internal class NightMap(private val owner:Activity, private val chart:NightChart
         textSize=14f
         FieldworkSkin.craftButton(this,false,menuTone=true)
         setTextColor(FieldworkSkin.title)
+        minimumWidth=dp(48)
         minWidth=dp(48)
         minHeight=dp(48)
         setPadding(dp(10),dp(3),dp(10),dp(3))
@@ -47,7 +48,16 @@ internal class NightMap(private val owner:Activity, private val chart:NightChart
         addView(view)
         isHorizontalScrollBarEnabled=true
     }
-    private val root=LinearLayout(owner).apply {
+    // AlertController measures custom content as WRAP_CONTENT. With only
+    // a weighted zero-height picture that collapses to just the toolbars.
+    // Spend the available panel height, including on the first layout.
+    private val root=object:LinearLayout(owner) {
+        override fun onMeasure(widthSpec:Int,heightSpec:Int) {
+            val size=MeasureSpec.getSize(heightSpec)
+            val bound=if(size>0)size else owner.window.decorView.height.coerceAtLeast(dp(240))
+            super.onMeasure(widthSpec,MeasureSpec.makeMeasureSpec(bound,MeasureSpec.EXACTLY))
+        }
+    }.apply {
         orientation=LinearLayout.VERTICAL
         setPadding(dp(6),dp(4),dp(6),dp(4))
         background=GradientDrawable().apply {
@@ -80,12 +90,12 @@ internal class NightMap(private val owner:Activity, private val chart:NightChart
                 addView(control("You"){ go(chart.x,chart.y) })
                 addView(control("−"){ zoom(2f) }.apply { contentDescription="Zoom out" })
                 addView(control("+"){ zoom(.5f) }.apply { contentDescription="Zoom in" })
-                addView(title)
                 addView(showMini)
+                addView(title)
             }),LinearLayout.LayoutParams(0,-2,1f))
             addView(control("Close"){ window.dismiss() })
         })
-        root.addView(image,LinearLayout.LayoutParams(-1,0,1f))
+        root.addView(image,LinearLayout.LayoutParams(-1,dp(64),1f))
         root.addView(rail(row().apply {
             addView(info)
             addView(text("✦ You",Color.WHITE))
@@ -144,7 +154,9 @@ internal class NightMap(private val owner:Activity, private val chart:NightChart
         w.setDimAmount(.2f)
         w.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
         w.setLayout(-1,-1)
+        root.minimumHeight=(owner.window.decorView.height*.85f).roundToInt()
         refresh()
+        image.post { if(window.isShowing)draw() }
     }
 
     fun refresh() {

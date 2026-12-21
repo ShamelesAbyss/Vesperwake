@@ -17,8 +17,8 @@ internal object NightSound {
     private const val PACK=25
     private const val AXE=26
     private const val HIT=27
-    /** Honor the same admitted cue as GlassSound. QUIET is the ordinary
-     * PRISMA day/cave bed. Player mute and channel levels remain separate. */
+    /** QUIET selects the PRISMA day/cave bed. Named cues use the gain
+     * authored for RESONANCE, independent of the fallback sample mix. */
     data class Score(val id:Int,val gain:Int)
     fun score(day:Double,weather:Weather,cave:Boolean,biome:Biome,cue:Moonwake):Score {
         val stream=AudioEnvironment.from(day,weather,cave,cue,biome).musicStream ?: return Score(0,0)
@@ -28,7 +28,8 @@ internal object NightSound {
             biome==Biome.LANTERNFEN -> 1
             else -> 2
         }
-        return Score(id,(stream.gain*100f).toInt().coerceIn(0,100))
+        val gain=if(cue==Moonwake.QUIET)stream.gain else cue.gain
+        return Score(id,(gain*100f).toInt().coerceIn(0,100))
     }
 
     fun tread(cue:GlassCue)=when(cue) {

@@ -3371,6 +3371,16 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     nativeWorldRuntime?.waterRoad(action.session,rev,verb,tap.rune,roadBuffer)==1) {
                     changed=true
                     if(action.verb==33 || action.verb==46 || action.verb==48 || action.expedition) g.syncFromNativeSnapshot()
+                    if(verb==89 && nativeWorldRuntime?.waterRoad(action.session,0,0,0x574c4431,wildBuffer)==0) {
+                        NightfallLoot.read(wildBuffer)?.let { receipt ->
+                            post {
+                                if(active && nativeWorldSessionId==action.session) {
+                                    Toast.makeText(context,receipt,Toast.LENGTH_SHORT).show()
+                                    announceForAccessibility(receipt)
+                                }
+                            }
+                        }
+                    }
                     if(verb !in 10..12 && verb!=43 && verb !in 85..88) {
                         if(save() && verb==89 && NightfallEnding.read(action.wild)==null) {
                             val sid=action.session
@@ -4806,7 +4816,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         val length=gAtlas.measureWidth(status,em)
                         val x=((above?.first ?: mx)-length/2).coerceIn(gap,max(gap,width-length-gap))
                         val base=if(road==null)rt+28*scale else rt+(if(quiet)48 else 144)*scale+gap
-                        val sy=(above?.second ?: base).coerceIn(base,minOf(height*.61f,my+u*2).coerceAtLeast(base))
+                        // Keep the surveyor and the working face clear on short displays.
+                        val desired=above?.second ?: base
+                        val ceiling=my-2.25f*u-em-gap
+                        val sy=if(base<=ceiling)desired.coerceIn(base,ceiling)
+                            else maxOf(base,my+u*2.5f).coerceAtMost(height*.79f)
                         vkFgBatch.rect(x-gap,sy-gap,x+length+gap,sy+em+gap,0xcb19152b.toInt(),crit)
                         vkFgBatch.text(gAtlas,status,x,sy,em,0xffefe0cc.toInt(),crit)
                     }
