@@ -39,6 +39,16 @@ internal object NightWaypointChecks {
         val heading=checkNotNull(chart.guidance)
         check(heading.compass(0,20)=="H NE 5" && heading.directions(0,20)=="Home NE 5 tiles · east 3 · up 4 · at 3, 16")
         check(heading.directions(3,16)=="Home · here · at 3, 16")
+        check(heading.spoken(3,16)=="Home, here. At 3, 16.")
+        check(heading.spoken(0,20)=="Home, 5 tiles northeast. 3 east, 4 up. At 3, 16.")
+        check(heading.spoken(4,16)=="Home, 1 tile west. At 3, 16.")
+        check(heading.spoken(1,15)=="Home, 2 tiles southeast. 2 east, 1 down. At 3, 16.")
+        check(heading.spoken(0,15)=="Home, 3 tiles east. 3 east, 1 down. At 3, 16.")
+        for((x,y,word) in listOf(Triple(0,1,"north"),Triple(-1,1,"northeast"),
+            Triple(-1,0,"east"),Triple(-1,-1,"southeast"),Triple(0,-1,"south"),
+            Triple(1,-1,"southwest"),Triple(1,0,"west"),Triple(1,1,"northwest"))) {
+            check("1 tile $word." in heading.spoken(3+x,16+y))
+        }
         check(chart.bearing==trail)
         see(50,6)
         check(chart.guidance?.compass(chart.x,chart.y)=="H NW 5")
@@ -86,7 +96,7 @@ internal object NightWaypointChecks {
         check(chart.guidance==null && chart.destinations.isEmpty() && !chart.guideTo(pack))
         chart.stores(report(house=Int.MAX_VALUE,bag=Int.MIN_VALUE))
         check(chart.destinations.isEmpty() && chart.guidance==null)
-        println("NIGHT_GUIDE_PASS Camp and Market reports, pin and trail isolation, stale targets, scaled flags, no revealed tiles")
+        println("NIGHT_GUIDE_PASS Camp and Market reports, spoken bearings, pin and trail isolation, stale targets, scaled flags, no revealed tiles")
     }
 
     fun verify() {

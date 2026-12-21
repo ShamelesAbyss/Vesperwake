@@ -22,6 +22,17 @@ internal object NightPackChecks {
             val listRoom=(width-32)*(if(fit.split).56f else 1f)
             val heroRoom=(width-32)*(if(fit.split).41f else 1f)
             check(listRoom/fit.columns>=48f && heroRoom/fit.slots>=48f)
+            val filterRoom=NightPackLayout.listWidth(width-32,fit.split)-16
+            check(filterRoom>=48 && filterRoom<=listRoom)
+            // Sort, gear and recipe filters share the same measured rows.
+            for(labels in listOf(listOf(91,57),listOf(52,46,36),listOf(41,46,36,63))) {
+                val sizes=labels.map { (it*font).toInt()+20 }
+                val rows=NightPackLayout.rows(filterRoom,sizes)
+                check(rows.flatten()==labels.indices.toList())
+                for(row in rows) check(row.sumOf { sizes[it].coerceAtMost(filterRoom) }<=filterRoom)
+                if(width==308 && font==2f) check(rows.size>1)
+                if(width==740 && font==1f) check(rows.size==1)
+            }
             if(height<348 || width<414) check(fit.compact)
             if(!fit.stackPortrait) check(heroRoom-94>=124f*font)
             if(!fit.stackActions) check(width-32>=320*font)

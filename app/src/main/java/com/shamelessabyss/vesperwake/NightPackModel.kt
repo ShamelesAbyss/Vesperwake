@@ -17,7 +17,7 @@ internal data class PackGeometry(
             val split=width>=540*size
             val compact=height<348*size || width<414*size
             val usable=(width-32).coerceAtLeast(1)
-            val list=if(split) usable*.56f else usable.toFloat()
+            val list=NightPackLayout.listWidth(usable,split)
             val hero=if(split) usable*.41f else usable.toFloat()
             return PackGeometry(split,compact,(list/(80*size)).toInt().coerceIn(1,6),
                 (hero/(79*size)).toInt().coerceIn(1,3),

@@ -214,10 +214,10 @@ internal class NightPack(
         place(close,naturalWidth(close))
     }
 
-    private fun wrapActions(actions:LinearLayout):View {
+    private fun wrapActions(actions:LinearLayout,available:Int=panelSpace):View {
         val controls=(0 until actions.childCount).map { actions.getChildAt(it) }
         actions.removeAllViews()
-        val room=(panelSpace-dp(16)).coerceAtLeast(dp(48))
+        val room=(available-dp(16)).coerceAtLeast(dp(48))
         val widths=controls.map(::naturalWidth)
         return stack().apply {
             for(group in NightPackLayout.rows(room,widths)) full(line().apply {
@@ -468,7 +468,7 @@ internal class NightPack(
         body.scrollTo(0,0)
     }
 
-    private fun filters()=rail(line().apply {
+    private fun filters()=wrapActions(line().apply {
         if(tab==Tab.PACK) {
             addView(button("Sort · "+listOf("Type","Name","Count","Custom")[order]) {
                 swapping=null
@@ -497,7 +497,12 @@ internal class NightPack(
                 }
             }
         }
-    })
+        // The background drawable resets the button insets. Apply these
+        // before measuring so large type wraps the row instead of hiding
+        // Worn or Workshop beyond the right edge.
+        for(i in 0 until childCount)
+            (getChildAt(i) as? Button)?.setPadding(dp(10),dp(3),dp(10),dp(3))
+    },NightPackLayout.listWidth(panelSpace,split))
 
     private fun search()=EditText(owner).apply {
         setText(query)

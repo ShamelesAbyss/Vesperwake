@@ -8,6 +8,9 @@ import android.graphics.Color
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.TtsSpan
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -95,7 +98,7 @@ internal class NightMap(private val owner:Activity, private val chart:NightChart
             if(pin==null) draw() else {
                 chart.follow(index)
                 go(pin.x,pin.y)
-                image.announceForAccessibility(pin.directions(chart.x,chart.y))
+                image.announceForAccessibility(pin.heading.spoken(chart.x,chart.y))
             }
         }
     }
@@ -225,7 +228,7 @@ internal class NightMap(private val owner:Activity, private val chart:NightChart
     private fun chooseBearing() {
         val popup=PopupMenu(owner,guide)
         val active=chart.guidance
-        fun option(title:String,select:()->Unit) {
+        fun option(title:CharSequence,select:()->Unit) {
             popup.menu.add(0,popup.menu.size()+1,0,title).setOnMenuItemClickListener {
                 if(window.isShowing) select()
                 true
@@ -233,11 +236,14 @@ internal class NightMap(private val owner:Activity, private val chart:NightChart
         }
         fun follow(heading:NightHeading,select:()->Boolean) {
             val bearing=heading.compass(chart.x,chart.y).drop(2)
-            option("Follow ${heading.title}  ·  $bearing") {
+            val title=SpannableString("Follow ${heading.title}  ·  $bearing")
+            title.setSpan(TtsSpan.TextBuilder("Follow "+heading.spoken(chart.x,chart.y)).build(),
+                0,title.length,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            option(title) {
                 if(select()) {
                     overview=true
                     pinMode(false)
-                    image.announceForAccessibility(heading.directions(chart.x,chart.y))
+                    image.announceForAccessibility(heading.spoken(chart.x,chart.y))
                 } else image.announceForAccessibility("Destination changed. Reopen Guide.")
             }
         }
@@ -292,13 +298,14 @@ internal class NightMap(private val owner:Activity, private val chart:NightChart
     private fun placed(point:NightWaypoint?) {
         if(point==null) {
             info.text="Uncharted · choose a visible tile for ${NightWaypoint.name(slot)}"
+            info.contentDescription=info.text
             caption.scrollTo(0,0)
             image.announceForAccessibility(info.text)
             return
         }
         // Disarm after one tap, so a subsequent pan or recenter cannot move it.
         pinMode(false)
-        image.announceForAccessibility(point.directions(chart.x,chart.y))
+        image.announceForAccessibility(point.heading.spoken(chart.x,chart.y))
     }
 
     private fun pinStatus():String {
@@ -315,7 +322,7 @@ internal class NightMap(private val owner:Activity, private val chart:NightChart
                 else -> name.toString()
             }
             choice.contentDescription=if(mark==null) "Choose empty pin $name"
-                else "Follow "+mark.directions(chart.x,chart.y)
+                else "Follow "+mark.heading.spoken(chart.x,chart.y)
             choice.setTextColor(NightWaypoint.color(index))
         }
         val name=NightWaypoint.name(slot)
@@ -404,8 +411,9 @@ internal class NightMap(private val owner:Activity, private val chart:NightChart
             slots.indices.any { chart.waypoint(it)!=null })
         guide.visibility=if(available) View.VISIBLE else View.GONE
         guide.setTextColor(active?.color ?: FieldworkSkin.amber)
-        guide.contentDescription=if(active==null) "Guide. Choose a known destination."
-            else "Guide. "+active.directions(chart.x,chart.y)+". Change or stop following."
+        val spoken=active?.spoken(chart.x,chart.y)
+        guide.contentDescription=if(spoken==null) "Guide. Choose a known destination."
+            else "Guide. $spoken Change or stop following."
         val guidance=if(editing) pinStatus()+"  ·  " else ""
         val bearing=active?.let { it.directions(chart.x,chart.y)+"  ·  " }.orEmpty()
         info.setTextColor(if(editing) NightWaypoint.color(slot) else active?.color ?: 0xffb7e9e4.toInt())
@@ -418,8 +426,12 @@ internal class NightMap(private val owner:Activity, private val chart:NightChart
         val room=width-guideWidth-info.paddingLeft-info.paddingRight
         info.text=if(active!=null && !editing && info.paint.measureText(bearing)>room)
             active.compass(chart.x,chart.y)+"  ·  ${active.title} at ${active.x}, ${active.y}  ·  "+span else full
-        info.contentDescription=full
+        info.contentDescription=if(spoken==null) full else "$guidance$spoken $span"
         val action=if(editing) "Select to pin the center this session." else "Select to center on player."
-        image.contentDescription="Explored map. ${title.text}. $full. $action ${gestureHint.text}"
+        val prefix="Explored map. ${title.text}. $guidance"
+        val message=SpannableString("$prefix$bearing$span. $action ${gestureHint.text}")
+        if(spoken!=null) message.setSpan(TtsSpan.TextBuilder(spoken).build(),
+            prefix.length,prefix.length+bearing.length,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        image.contentDescription=message
     }
 }

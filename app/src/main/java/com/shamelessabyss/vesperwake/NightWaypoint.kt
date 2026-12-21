@@ -41,16 +41,44 @@ internal data class NightHeading(val title:String,val code:Char,val x:Int,val y:
         }
     }
 
+    private fun sector(dx:Int,dy:Int,spoken:Boolean):String {
+        val ax=abs(dx)
+        val ay=abs(dy)
+        // Half a compass sector is 22.5 degrees. Map rows increase down.
+        val north=when {
+            ay<=ax*.41421356 -> ""
+            dy<0 -> if(spoken) "north" else "N"
+            else -> if(spoken) "south" else "S"
+        }
+        val east=when {
+            ax<=ay*.41421356 -> ""
+            dx<0 -> if(spoken) "west" else "W"
+            else -> if(spoken) "east" else "E"
+        }
+        return north+east
+    }
+    private fun range(dx:Int,dy:Int)=hypot(dx.toDouble(),dy.toDouble()).roundToInt()
+
     fun compass(fromX:Int,fromY:Int):String {
         val dx=x-fromX
         val dy=y-fromY
         if(dx==0 && dy==0) return "$code HERE"
-        val ax=abs(dx)
-        val ay=abs(dy)
-        // Half a compass sector is 22.5 degrees. Map rows increase down.
-        val north=if(ay<=ax*.41421356) "" else if(dy<0) "N" else "S"
-        val east=if(ax<=ay*.41421356) "" else if(dx<0) "W" else "E"
-        return "$code $north$east "+hypot(dx.toDouble(),dy.toDouble()).roundToInt()
+        return "$code ${sector(dx,dy,false)} ${range(dx,dy)}"
+    }
+
+    /** A spoken equivalent for short map codes such as “R SE 17”. */
+    fun spoken(fromX:Int,fromY:Int):String {
+        val dx=x-fromX
+        val dy=y-fromY
+        if(dx==0 && dy==0) return "$title, here. At $x, $y."
+        val distance=range(dx,dy)
+        val unit=if(distance==1) "tile" else "tiles"
+        val offsets=if(dx!=0 && dy!=0) {
+            val horizontal=if(dx>0) "east" else "west"
+            val vertical=if(dy>0) "down" else "up"
+            " ${abs(dx)} $horizontal, ${abs(dy)} $vertical."
+        } else ""
+        return "$title, $distance $unit ${sector(dx,dy,true)}.$offsets At $x, $y."
     }
     fun directions(fromX:Int,fromY:Int):String {
         val dx=x-fromX
