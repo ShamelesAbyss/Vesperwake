@@ -81,7 +81,48 @@ template<class Q> unsigned drawRuin(const Q& q,Q* dst,unsigned room,float width,
     };
     // Ground datums are relative to the planned foundation. Its silhouette
     // breaks when the corresponding support is removed.
-    if(kind==1){
+    if(kind==1 && (flags&4)) {
+        // Sky bell. The two load-bearing legs sit on the three cells
+        // accepted by Rust. The orrery visibly stops if a pier is cut.
+        pier(-1,0,intact?5:2);
+        pier(1,0,intact?5:1);
+        if(!intact)return used;
+        const unsigned moon=0xffb4cdff, silver=0xffede9ff;
+        const float turn=lit?t:0.f;
+        rect(-1.33f,-2.88f,2.66f,.29f,dark);
+        rect(-1.24f,-2.84f,2.48f,.06f,moon);
+        for(int side:{-1,1}) {
+            for(int i=0;i<8;++i) {
+                float x=side*(1.27f-.066f*i);
+                float y=-3.1f-i*.27f;
+                rect(x-.13f,y,.26f,.29f,rock,dark);
+                rect(x-.09f,y,.075f,.25f,moon);
+            }
+            rect(side*.81f-.04f,-6,.08f,1.3f,moon);
+        }
+        const float ox=0,oy=-5.35f;
+        for(int i=0;i<40;++i) {
+            float a=i*.15707963f;
+            float x=ox+1.4f*std::cos(a), y=oy+1.4f*std::sin(a);
+            rect(x-.13f,y-.13f,.26f,.26f,dark);
+            rect(x-.07f,y-.07f,.14f,.14f,i%5?moon:brass);
+        }
+        for(int i=0;i<28;++i) {
+            float a=turn+i*.22439948f;
+            float x=std::cos(a)*1.24f, y=std::sin(a)*.43f;
+            rect(x-.075f,oy+y-.32f*x-.06f,.15f,.12f,i==0?brass:0xff8277bd);
+        }
+        orb(0,oy,lit?blue:edge);
+        float satellite=turn+.9f;
+        orb(1.4f*std::cos(satellite),oy+1.4f*std::sin(satellite),lit?brass:moon);
+        rect(-.05f,-4,.10f,.79f,brass);
+        rect(-.28f,-3.52f,.56f,.32f,rock,lit?brass:moon);
+        rect(-.35f,-3.21f,.7f,.14f,lit?silver:edge);
+        if(lit)for(int i=0;i<12;++i){
+            float p=std::fmod(phase*2+i/12.f,1.f);
+            rect(std::sin(turn+i)*.55f,-p*7,.065f,.37f,0x0084edff,0xcab0f9ff);
+        }
+    }else if(kind==1){
         pier(-1,q.v0+1,intact?10:3);pier(1.2f,0,intact?7:2);
         if(intact){
             float y=q.v0-4.8f;
@@ -103,6 +144,15 @@ template<class Q> unsigned drawRuin(const Q& q,Q* dst,unsigned room,float width,
             rect(-.4f+sx,y+1.22f,.8f,.08f,edge);
             rect(-.53f+sx,y+1.36f,1.06f,.19f,lit?brass:edge);
             if(lit)orb(sx,y+1.68f,brass);
+            if(flags&8){
+                // A second bell above the ridge. Point along its flight.
+                const float direction=q.tg>0.f?1.f:-1.f;
+                for(int i=0;i<5;++i){
+                    float d=.12f*i;
+                    rect(direction*(.62f-d)-.05f,y-1.5f+d,.14f,.13f,blue);
+                    rect(direction*(.62f-d)-.05f,y-1.5f-d,.14f,.13f,blue);
+                }
+            }
         }
         if(lit)for(int i=0;i<18;++i){
             float p=std::fmod(phase*2+i*.142f,1.f);

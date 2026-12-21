@@ -14,6 +14,30 @@ struct Instance {
 int main(){
     using namespace eidolith::lumen;
     std::array<Instance,kTrailAllowance+1> out{};
+    // The second bell and its route pennant use the existing TRL1 budget.
+    unsigned bellPeak=0;
+    for(int side:{-1,1})for(int tier:{4,8})for(int state=0;state<4;state++){
+        std::array<Instance,kTrailAllowance+1> idle{};
+        for(int tick=0;tick<240;tick++) {
+            Instance q{320,354,32,float(tick),1,-1,40,float(state+tier),0,float(side*3),0,0,0,0,0,0,7};
+            out.fill({});
+            unsigned n=drawRuin(q,out.data(),400,640,400);
+            assert(n>0 && n<=400 && !out[n].flags && out[n].x1==0);
+            bellPeak=std::max(bellPeak,n);
+            if(!tick)idle=out;
+            if(tier==4 && state==3 && tick==31)assert(std::memcmp(idle.data(),out.data(),sizeof(out)));
+            for(unsigned j=0;j<n;j++){
+                assert(out[j].x1>out[j].x0 && out[j].y1>out[j].y0 && std::isfinite(out[j].x1));
+            }
+            for(unsigned cap:{0u,1u,12u,56u}) {
+                out[cap].flags=0xface;
+                assert(drawRuin(q,out.data(),cap,640,400)<=cap);
+                assert(out[cap].flags==0xface);
+            }
+        }
+    }
+    printf("3840 tower poses, peak %u of 400 quads\n",bellPeak);
+    out.fill({});
     // A distant site must not superimpose rectangular skyline silhouettes
     // over the existing hand-painted range and conifers.
     static_assert(kAtlasAnimalBudget<=kReedBudget);

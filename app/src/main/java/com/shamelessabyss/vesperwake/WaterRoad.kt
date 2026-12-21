@@ -264,12 +264,34 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
             else->null
         }
     }
+    val skyNotice get()=expedition && a[2]==1 && a[20] in 0x534b01..0x534b03 &&
+        !duel && roots?.open!=true && (a[20]!=0x534b01 || a[8]==0) && (a[9]<=1 || a[20]==0x534b03)
+    private fun windGuide():String {
+        val high=a[20]==0x534b03
+        val destination=bearing(a[21]-a[3]+a[8])
+        return when {
+            a[13]==0 -> "Repair the stone under the bell"
+            verb==75 -> "Clear the socket left of the bell"
+            verb==60 && a[8]==0 && a[9]==0 -> "Stand in the middle of the bell"
+            high && a[9] in -2..10 && a[8]!=0 && verb==69 -> "Climb straight until above the ledge"
+            high && a[8]!=0 -> "Steer "+bearing(a[8])+"   /   Land under the ring"
+            high && a[9]<0 && a[7]==0 -> "Release the stick to land"
+            verb==64 && a[9]<0 -> "Catch the next gust straight above the bell"
+            high && a[7]!=0 -> "Upper wind   /   Steer around stone"
+            high -> "Brace the sky bell with one block"
+            a[20]==0x534b02 && a[7]!=0 -> "Climb straight   /   Then steer "+destination
+            a[20]==0x534b02 -> "Sky bell "+destination+"   /   Bring two blocks"
+            a[7]!=0 -> "Ride the wind   /   Steer from the rim"
+            else -> "Brace the wind bell with one block"
+        }
+    }
     private fun wildInfo(p:IntArray)=fieldCue(p) ?: when{
         duel && p[11]==2 && p[13]==2 -> "Chain strikes or set Lumen"
         duel->boss()+" "+p[12]+"   /   Life "+p[16]
         p[25]>60 && p[23]==6->"Sundering   /   Ascension"
         p[20]<0->"Sand shifting / wait"
         SeamGarden.sheltered(p)->if(p[24]==1)"Quiet Choir   /   Resonator" else "Golden sanctuary   /   Living wax"
+        skyNotice && p[11]==0->windGuide()
         p[8]==96->if(p[11]==7)"Nullbloom / lamp seals" else "Gilded Rot / lamp seals"
         p[11]>0->boss()+" / "+offering(p[11])
         p[26]==107 && p[5]==13->"Reed   /   Moss and 30s guard"
@@ -303,6 +325,7 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
             p[25]>60 && p[23]==6->"Six seals   /   Ascended to Hard   /   Act to skip"
             p[20]<0->"Loose footing   /   Move to stone or wait"
             SeamGarden.sheltered(p)->SeamGarden.hint(p)
+            skyNotice && (p[11]==0 || a[9]<0)->windGuide()
             p[16]==97 && p[11]==0->"Echo   /   Higher lift and one extra boss life"
             p[16]==98 && p[11]==0->"Wax   /   One extra boss life"
             p[9]==81->"Echo Chime   /   3 stone   /   permanent choice"
@@ -360,16 +383,16 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
     }
     fun prompt():String=wild?.let { wildTitle(it) } ?: trailTitle()
     private fun trailTitle():String=when(verb) {
-        60 -> landmark+"   /   "+bearing(a[8])
+        60 -> (if(skyNotice && a[20]==0x534b03)"Sky bell" else landmark)+"   /   "+bearing(a[8])
         61 -> "Salvage fallen masonry"
         62 -> "Kite circling   /   watch"
         63 -> "Brace vane   /   1 block"
-        64 -> "Ride updraft"
+        64 -> if(skyNotice && a[9]<0)"Catch updraft" else "Ride updraft"
         65 -> "Split stair   /   dig down"
         66 -> "Take Mossbound pick"
         67 -> "Moth waking   /   watch"
         68 -> "Ride echo   /   move aside"
-        69 -> "Rise   /   steer to the rim"
+        69 -> if(skyNotice && a[20]==0x534b02)"Wind belfry   /   Rising" else "Rise   /   steer to the rim"
         70 -> "Sift drowned sand"
         71 -> "Ray diving   /   watch"
         72 -> "Bind pearl   /   1 earth"
@@ -931,8 +954,10 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         b.floats[i+4]=a[2].toFloat()
         b.floats[i+5]=(a[5]-a[4]).toFloat()
         b.floats[i+6]=(if(a[2]==3)a[6]-a[4] else a[6]).toFloat()
-        b.floats[i+7]=(a[7]+2*a[13]).toFloat()
+        val bell=if(a[2]==1)when(a[20]){0x534b03->4;0x534b02->8;else->0} else 0
+        b.floats[i+7]=(a[7]+2*a[13]+bell).toFloat()
         for(j in 0..6)b.floats[i+8+j]=a[20+j].toFloat()
+        if(bell==8)b.floats[i+9]=(a[21]-a[3]).toFloat()
         b.floats[i+15]=(cx%256).toFloat()
     }
 

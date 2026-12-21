@@ -1,5 +1,6 @@
 //! Immutable site plans on WorldForge. No new save fields or terrain overlays.
 //! An excavated opening, a braced vane and a lamp are ordinary VPC1 edits.
+mod belfry;
 use crate::{
     genesis::Matter,
     vesper_world::*,
@@ -228,6 +229,10 @@ impl VesperWorld {
         let Some(s) = p.0.iter().flatten().min_by_key(|r| (r.x - here).abs()) else {
             return f;
         };
+        // Only a C4 ridge can have a companion ruin in the sky.
+        let landing = self.sky_landing(p, here, foot);
+        let upper = landing.filter(|r| foot <= r.y + 10);
+        let s = upper.as_ref().unwrap_or(s);
         if self.watershed_rules() && here.abs_diff(s.x)>12 {return f;}
         let x = s.x;
         let y = s.y;
@@ -243,7 +248,8 @@ impl VesperWorld {
         let phase = (self.clock_ticks % 240) as i32;
         let mat = (1..=3).find(|&i| self.inventory[i] > 0).unwrap_or(0);
         let sw = self.surface(x + 2);
-        let intact = self.tile(x, y) != 0 && self.tile(x - 1, s.seat + 1) != 0;
+        let intact = self.tile(x, y) != 0 && self.tile(x - 1, s.seat + 1) != 0
+            && (upper.is_none() || (-1..=1).all(|i| self.tile(x+i,y)==TILE_STONE));
         f[2] = s.kind;
         f[3] = x;
         f[4] = y;
@@ -277,10 +283,13 @@ impl VesperWorld {
             f[25] = deep.background as i32;
             f[26] = deep.hazard as i32;
         }
+        if s.kind == 1 {
+            self.publish_belfry(&mut f, upper.is_some(), landing);
+        }
         let lane = s.kind == 2 && near && below >= 1 && foot <= s.seat + 1;
         let animal = self.wild.animals[(s.kind - 1) as usize];
         // A disturbed animal holds the opening until it settles. Absent actors never gate progress.
-        let open = !animal.awake || (animal.intent != 3 && (104..192).contains(&phase));
+        let open = upper.is_some() || !animal.awake || (animal.intent != 3 && (104..192).contains(&phase));
         f[0] = if self.lift_ticks > 0 {
             69
         } else if !near {
@@ -308,6 +317,9 @@ impl VesperWorld {
             } else {
                 65
             }
+        } else if s.kind == 1 && paid && intact && !self.is_grounded()
+            && belfry::relay(&f) && !self.blocked(self.x,self.y-0.31) {
+            64
         } else if !on_top || s.kind == 2 {
             60
         } else if !intact {
@@ -322,7 +334,7 @@ impl VesperWorld {
             75
         } else if s.kind == 1 {
             if mat == 0 {
-                if (sw - y).abs() <= 2 && (1..=3).contains(&self.tile(x + 2, sw)) {
+                if upper.is_none() && (sw - y).abs() <= 2 && (1..=3).contains(&self.tile(x + 2, sw)) {
                     61
                 } else {
                     77
@@ -358,6 +370,9 @@ impl VesperWorld {
             || self.bell.view.site.is_some()
             || self.continental_key().is_none()
         {
+            return false;
+        }
+        if matches!(verb,63 | 64) && (self.wild.hunt.is_some() || self.roots.hearth.hp <= 0) {
             return false;
         }
         let f = self.field_frame();
@@ -398,7 +413,7 @@ impl VesperWorld {
             66 => self.owns_mossbound_pick = true,
             64 | 68 => {
                 self.lift_ticks = if verb == 64 {
-                    17
+                    belfry::ride(&f)
                 } else {
                     ((f[9] * 10 + 2) / 3).clamp(1, 90) as u8
                 };

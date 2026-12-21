@@ -1,0 +1,111 @@
+// SPDX-License-Identifier: Apache-2.0
+//! A wind belfry can look up to a second ruin on a real Aetherstone ledge.
+//! Both sockets are ordinary player tile edits. A gust still uses the
+//! collision sweeps in step_tick, never a relocation or a second clock.
+use super::*;
+use crate::worldforge::watershed::COSMO_RIVER;
+
+// TRL1 kind 1 only. Other kinds use the same words for bathymetry.
+const LOWER: i32 = 0x534b01;
+const PAIRED: i32 = 0x534b02;
+const HIGH: i32 = 0x534b03;
+
+impl VesperWorld {
+    // No planning during generation or for distant travellers. Cache both
+    // hits and misses. Use the original geology only, independent of edits.
+    pub(super) fn sky_landing(&self, p: &Plan, here: i32, foot: i32) -> Option<Ruin> {
+        let ridge = p.0[0]?;
+        if self.terrain_version() != COSMO_RIVER
+            || here.abs_diff(ridge.x) > 12
+            || here.abs_diff(ridge.x) > 3 && foot > ridge.y - 8
+        {
+            return None;
+        }
+        *self.sky_belfry.get_or_init(|| self.find_landing(ridge))
+    }
+
+    fn find_landing(&self, ridge: Ruin) -> Option<Ruin> {
+        let plan = self.world_plan()?;
+        let boundary = plan.height / 4 - plan.y_offset;
+        let bottom = (boundary - 1).min(ridge.y - 16);
+        let top = (bottom - 85).max(25 - plan.y_offset);
+        let dry = |x, y| {
+            self.continental_cell(x, y)
+                .is_some_and(|c| c.matter == Matter::Air)
+        };
+        let stone = |x, y| {
+            self.continental_cell(x, y)
+                .is_some_and(|c| c.matter == Matter::Aetherstone)
+        };
+        // Only the upper domain can put solid rock above this dry ridge.
+        // Stop at the first obstruction. Never look past 86 candidate rows.
+        let mut checked = boundary;
+        for y in (top..=bottom).rev() {
+            while checked > y - 14 {
+                checked -= 1;
+                if !dry(ridge.x, checked) {
+                    return None;
+                }
+            }
+            for dx in [2, -2, 3, -3, 4, -4, 5, -5, 6, -6] {
+                let x = ridge.x + dx;
+                if !stone(x, y) || !stone(x - 1, y) || !stone(x + 1, y) {
+                    continue;
+                }
+                // Two intact piers, room to steer over the lip and eight
+                // clear rows above the landing for the arch and its bell.
+                if !(x - 1..=x + 1).all(|a| (1..=8).all(|b| dry(a, y - b)))
+                    || !(x.min(ridge.x)..=x.max(ridge.x)).all(|a| (3..=14).all(|b| dry(a, y - b)))
+                {
+                    continue;
+                }
+                return Some(Ruin {
+                    kind: 1,
+                    x,
+                    y,
+                    seat: y - 1,
+                    detail: ridge.y - y,
+                });
+            }
+        }
+        None
+    }
+
+    pub(super) fn publish_belfry(&self, f: &mut [i32; 28], high: bool, landing: Option<Ruin>) {
+        if self.terrain_version() != COSMO_RIVER {
+            return;
+        }
+        let Some(plan) = self.world_plan() else {
+            return;
+        };
+        let Some(sky) = landing else {
+            f[20] = LOWER;
+            f[23] = 50;
+            return;
+        };
+        f[20] = if high { HIGH } else { PAIRED };
+        f[21] = sky.x;
+        f[22] = if high { 8 - plan.y_offset } else { sky.y };
+        let distance = f[4] + f[9] - f[22];
+        // A final gust ends ten rows above a shelf, enough time to
+        // steer six columns as gravity takes over. Tall worlds have
+        // intermediate catches on the same vertical, paid column.
+        f[23] = if distance > 66 {
+            180
+        } else {
+            ((distance + 10) * 10 + 2).div_euclid(3).clamp(1, 255)
+        };
+    }
+}
+
+pub(super) fn relay(f: &[i32; 28]) -> bool {
+    matches!(f[20], PAIRED | HIGH) && f[9] < -2 && f[4] + f[9] > f[22] + 10
+}
+
+pub(super) fn ride(f: &[i32; 28]) -> u8 {
+    if matches!(f[20], LOWER | PAIRED | HIGH) {
+        f[23] as u8
+    } else {
+        17
+    }
+}
