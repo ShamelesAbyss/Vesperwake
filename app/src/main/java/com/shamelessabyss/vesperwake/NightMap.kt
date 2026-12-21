@@ -84,6 +84,10 @@ internal class NightMap(private val owner:Activity, private val chart:NightChart
 
     init {
         window.setCanceledOnTouchOutside(true)
+        // On a cover display the coordinates used to scroll off the
+        // right edge behind Close. Give them their own narrow caption.
+        val separateTitle=owner.resources.configuration.screenHeightDp>=420
+        if(separateTitle)root.addView(rail(title))
         root.addView(row().apply {
             addView(rail(row().apply {
                 addView(control("Overview"){ overview=true; draw() })
@@ -91,7 +95,7 @@ internal class NightMap(private val owner:Activity, private val chart:NightChart
                 addView(control("−"){ zoom(2f) }.apply { contentDescription="Zoom out" })
                 addView(control("+"){ zoom(.5f) }.apply { contentDescription="Zoom in" })
                 addView(showMini)
-                addView(title)
+                if(!separateTitle)addView(title)
             }),LinearLayout.LayoutParams(0,-2,1f))
             addView(control("Close"){ window.dismiss() })
         })
@@ -154,6 +158,12 @@ internal class NightMap(private val owner:Activity, private val chart:NightChart
         w.setDimAmount(.2f)
         w.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
         w.setLayout(-1,-1)
+        if(android.os.Build.VERSION.SDK_INT>=30 && ControlStore(owner).read().immersive) {
+            w.insetsController?.let {
+                it.systemBarsBehavior=android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                it.hide(android.view.WindowInsets.Type.systemBars())
+            }
+        }
         root.minimumHeight=(owner.window.decorView.height*.85f).roundToInt()
         refresh()
         image.post { if(window.isShowing)draw() }

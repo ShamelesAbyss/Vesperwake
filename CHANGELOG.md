@@ -1,5 +1,12 @@
 # Changelog
 
+### River QA 30039 · [Wayfarer](release/river-30039.md)
+
+- Add the Lantern Supper preset, animated stall keepers and touch testing for an earned fishing order across compact and unfolded displays.
+- Organize Pack by drag or tap, trace an ingredient to recipes and review a batch before spending supplies. Keep map coordinates on a separate line on tall screens.
+- Animate contact at wet banks and hot edges and vary the acoustic environment across 23 regions. Give priority warnings space in the mix.
+- Let display pacing yield to world work and report how often. Wait for the restored field on world returns and make audio flag precedence explicit.
+
 ### River QA 30038 · [Hearthsong](release/river-30038.md)
 
 - Prune a living tree for moss, fish an open bank and cook, sell or convert the catch to lamp oil. Use paid care at a repaired home and claim relic salvage.
