@@ -103,7 +103,7 @@ template<class Q> struct Sky {
             const float tilt=std::sin(phase)*1.31f+std::sin(phase*2.77f)*.52f;
             const float peak=base-u*(4.25f+tilt+.046f*(mix(unsigned(k)^seed)%8));
             const float left=origin+i*stride;
-            wash(left,peak,left+stride,base+u,rain?0x9d344465:0x93414678,glass?0x137beddc:0x236e405e);
+            wash(left,peak,origin+(i+1)*stride,base+u,rain?0x9d344465:0x93414678,glass?0x137beddc:0x236e405e);
         }
     }
     void blade(float x,float y,float size,float direction,int bands,bool lit) noexcept {
@@ -217,15 +217,294 @@ template<class Q> struct Sky {
             }
         }
     }
-    void draw() noexcept {
+    void fir(float x,float y,float size,unsigned key,bool far) noexcept {
+        const float l=size*.05f;
+        const float gust=std::sin(t*6+float(key%19))*l*.6f;
+        const float lean=(key&1 ? -1.f : 1.f)*l;
+        const Ink bough=far ? 0xb52b4c61 : 0xff162740;
+        wash(x-l*.46f,y-size*.9f,x+l*.46f,y,0xfd20374d,0xee101e39);
+        for(int j=0;j<6;j++){
+            const float line=size*(.115f+j*.133f);
+            const float mid=x+(lean+gust)*(1-line/size);
+            const float span=(.61f+j*.59f)*l;
+            const float height=y-size+line;
+            bar(mid-.62f*span,height-l*1.8f,mid+.62f*span,height+l,bough);
+            bar(mid-span,height-.2f*l,mid+span,height+l,bough);
+            if(!far) {
+                // The leeward tips hook down over the darker next whorl.
+                bar(mid-span,height,mid-.72f*span,height+1.57f*l,bough);
+                bar(mid+.47f*span,height-l*.12f,mid+span,height+l*.34f,0xde54938e);
+                if(j==3 || j==4){
+                    const float bead=mid+span*.92f;
+                    bar(bead-l*.13f,height+l*.53f,bead+l*.13f,height+1.45f*l,0xffffbc6e);
+                }
+            }
+        }
+        if(!far){
+            const float amber=x+gust*.23f;
+            const float foot=y-size*.26f;
+            for(int radius=3;radius>0;radius--) {
+                const float m=l*(radius*.42f);
+                bar(amber-m*.53f,foot-m,amber+m*.53f,foot+m,0x22ff964b);
+                bar(amber-m,foot-m*.52f,amber+m,foot+m*.52f,0x17ff964b);
+            }
+            wash(amber-.16f*l,foot-.5f*l,amber+.17f*l,foot+.72f*l,0xffff8d42,0xffffe784);
+        }
+    }
+    void woods() noexcept {
+        for(int layer=0;layer<2;layer++) {
+            const float stride=layer?std::max(w/8,4.8f*u):std::max(w/17,2.3f*u);
+            const float drift=eye*(layer?.35f:.17f)*u/stride+float(seed%41)/41;
+            const int start=int(std::floor(drift));
+            for(int i=0;i<=(layer?9:18);i++) {
+                const auto key=mix(seed^unsigned(start+i)^unsigned(layer));
+                if(layer && key%5==0)continue;
+                const float x=(start+i-drift+float(key%7)*.04f)*stride;
+                const float ground=base-(layer?.8f:2.5f)*u;
+                const float size=std::min(h*.33f,(layer?5.6f+float(key%8)*.64f:3.4f+float(key%8)*.31f)*u);
+                fir(x,ground,size,key,!layer);
+            }
+            const float ground=base-(layer?.8f:2.5f)*u;
+            wash(0,ground,w,h,0xff23344b,0xff151b30);
+            const auto mist=layer ? 0x87cb9c82 : 0x9e80b3ae;
+            wash(0,ground-u*(3.2f+std::sin(t*2+layer)*.47f),w,ground,0x00659fa3,mist);
+            wash(0,ground,w,ground+u*1.4f,mist,0x006c6e7e);
+        }
+    }
+    void grassland() noexcept {
+        // Three different wind fronts cross a broad copper hill.
+        const float stride=std::max(w/72,u*.42f);
+        const float drift=eye*.26f*u/stride;
+        const int first=int(std::floor(drift));
+        for(int i=0;i<74;i++){
+            const float x=(first+i-drift)*stride;
+            const auto key=mix(unsigned(first+i)^seed);
+            const float phase=(first+i)*.13f+float(seed%31);
+            const float crest=base-u*(2.f+std::sin(phase*.68f)*.79f);
+            wash(x,crest,(first+i+1-drift)*stride,base+2*u,0xff705059,0xff342c47);
+            const float gust=.4f+.37f*std::sin(phase-t*5);
+            const float top=crest-u*(.31f+key%5*.11f);
+            const float tilt=stride*gust;
+            bar(x,top,x+stride*.4f,crest,0xffa36d51);
+            const float brush=crest+u*(.25f+key%6*.12f);
+            if((first+i)%3==0)bar(x+tilt,brush,x+tilt+.6f*stride,brush+.14f*u,0x61e08254);
+            bar(x+tilt*.48f,top-u*.26f,x+tilt+stride*.41f,top+.05f*u,0xffcd8854);
+            bar(x+tilt,top-u*.32f,x+tilt+stride*.42f,top-u*.21f,0xffffd68a);
+        }
+        const float group=std::max(w*.42f,14*u);
+        const float offset=eye*.39f*u/group+float(seed%31)*.033f;
+        const int start=int(std::floor(offset));
+        for(int i=0;i<4;i++){
+            const auto key=mix(unsigned(start+i)^seed);
+            const float foot=(start+i-offset+.28f)*group;
+            const float size=(5.4f+key%7*.68f)*u;
+            const float gust=(.18f+.065f*std::sin(t*5+float(key%11)))*size;
+            for(int j=0;j<16;j++) {
+                const float f=j/16.f;
+                const float mid=foot+gust*f*f;
+                const float y=base-(j+1)*size/16;
+                const float leaf=std::min(1.f-f,f-.22f)*.4f*size;
+                bar(mid-u*.23f,y,mid+u*.14f,y+size/16,0xff39273e);
+                if(leaf>0) {
+                    const float left=mid-leaf*((j%4==3)?.78f:.54f);
+                    bar(left,y,mid+leaf,y+size/16,0xff763943);
+                    if(j%3==1)bar(left,y,left+u*.19f,y+size/16,0xff9a4d37);
+                    bar(mid-.09f*u,y,mid+.11f*u,y+size/16,0x8429183f);
+                    bar(mid+leaf*.65f,y,mid+leaf+u*.22f,y+size/16,j%3==0?0xffffac53:0xffd9733d);
+                }
+            }
+        }
+        wash(0,base-1.8f*u,w,base,0x006b474a,0xff53404b);
+        bar(0,base,w,h,0xff39283d);
+    }
+    void sea(bool trench) noexcept {
+        // Sun shafts and headlands recede behind the real coast. The low
+        // reflective plane is distant scenery, never the local water level.
+        const float water=std::clamp(base-u*2.45f,.1f*h,.77f*h);
+        if(!trench) {
+            // An aurora flowing counter to the high cloud deck.
+            const float stride=w/82;
+            for(int i=0;i<82;i++) {
+                const float arc=std::sin(i*.066f+t*2)*.085f;
+                const float wave=std::sin(i*.171f-t*3)*.026f;
+                const float crest=water*(.35f+arc+wave);
+                const float high=water*(.19f+.085f*std::cos(i*.57f+t*2));
+                wash(i*stride,crest-high,(i+1)*stride,crest,0x004faadc,0x656efad2);
+                wash(i*stride,crest,(i+1)*stride,crest+u*1.26f,0x656efad2,0x00dab6e6);
+            }
+        }
+        wash(0,water,w,h,trench?0xff284968:0xff276d86,trench?0xff0d142e:0xff161c3a);
+        for(int i=0;i<5;i++) {
+            const float shift=float(i)/5+std::sin(t*2+i)*.026f;
+            const float x=shift*w;
+            const float wide=std::min(w*.14f,u*(1.6f+i%3));
+            for(int j=0;j<12;j++){
+                const float l=x+u*.11f*j;
+                const float dy=(h-water)/12;
+                const unsigned a=unsigned(24-2*j);
+                wash(l,water+j*dy,l+wide,water+(j+1)*dy,
+                     (a<<24)|0x73d3e3,((a-2)<<24)|0x73d3e3);
+            }
+        }
+        const float jump=std::max(w*.35f,11.f*u);
+        const float shift=eye*.164f*u/jump;
+        const int first=int(std::floor(shift));
+        for(int i=-1;i<4;i++){
+            const auto key=mix(seed^unsigned(first+i));
+            const float x=(first+i-shift)*jump;
+            if(trench) {
+                // Eroded arch. Its dark undersides end well inside the haze.
+                const float radius=jump*(.27f+.026f*(key%6));
+                const int gap=int(key%3)-1;
+                const bool broken=(first+i)%2!=0;
+                const float foot=water-u*(1.2f+key%5*.6f);
+                for(int j=-10;j<=10;j++) {
+                    if(broken && std::abs(j-gap)<4)continue;
+                    const float dx=j/11.f;
+                    const float top=foot-radius*.63f*std::sqrt(1-dx*dx);
+                    const float left=x+dx*radius;
+                    const float right=left+radius/11.f;
+                    wash(left,top,right,top+u*.93f,0xff465578,0xff162541);
+                    if(std::abs(j)>=8)wash(left,top+u*.9f,right,h,0xfb18243c,0x00151c35);
+                    if((j+11)%5==0)bar(left,top,right,top+u*.08f,0xff72c1c8);
+                    const float edge=std::max(1.f,.075f*u);
+                    if(j%4==0) {
+                        bar(left,top+edge,left+edge,top+u*.93f,0xff181d34);
+                        const float end=top+(2.f+((key>>(10+j))&3u)*.37f)*u;
+                        wash(left,top+u*.93f,left+edge,end,0x98488c9b,0x57325474);
+                        bar(left-edge,end,left+edge,end+edge*2,0x9d8fdfd6);
+                    }
+                    if(j%3==1)bar(left,top-.25f*u,right,top,0xd92d3558);
+                }
+            } else {
+                if((first+i)%2) {
+                    // Bleached fan coral, before the next wreck rib.
+                    const float scale=u*(.72f+.107f*(key%7));
+                    for(int fan=-3;fan<=3;fan++){
+                        const int end=3+int((key>>(fan+3))&3u);
+                        for(int step=0;step<end;step++){
+                            const float l=x+fan*scale*(.16f+step*.126f);
+                            const float y=water-step*.51f*scale;
+                            const Ink branch=step+1==end ? 0xffa6e6cf : 0xff325778;
+                            bar(l,y-.51f*scale,l+.46f*scale,y,branch);
+                            if(step%2==1)bar(l,y-.64f*scale,l+.15f*scale,y,0xff6aa9a6);
+                        }
+                    }
+                    continue;
+                }
+                // One snapped mast and a single tattered triangular sail.
+                for(int j=-4;j<=4;j++) {
+                    const float l=x+j*.85f*u;
+                    const float top=water-u*(.72f+std::abs(j)*.39f+((key>>(j+4))&3u)*.19f);
+                    bar(l,top,l+u*.21f,water,0xff304560);
+                    bar(l,top,l+u*.24f,top+u*.16f,0xff90dacf);
+                    bar(l,water-(.41f+std::abs(j)*.15f)*u,l+.86f*u,water,0xff25334e);
+                }
+                bar(x-u,water-u*5.5f,x-u*.72f,water,0xff2c4363);
+                for(int j=0;j<11;j++){
+                    const float y=water-(5.4f-j*.31f)*u;
+                    const float end=x+u*(-.36f+j*.25f);
+                    const float tear=j%4==0?.62f*u:0.f;
+                    bar(x-u*.69f,y,end-tear,y+u*.31f,0xb5d5cab4);
+                    bar(end-.16f*u-tear,y,end-tear,y+u*.31f,0xd9f8e8bd);
+                }
+            }
+        }
+        for(unsigned i=0;i<68;i++){
+            const auto key=mix(i^seed);
+            const float v=float(key%1001)/1001;
+            const float x=w*(float((key>>12)%1024)/1024.f)+u*std::sin(t*3+v*4);
+            const float y=water+v*v*std::min(h*.32f,8*u);
+            bar(x,y,x+u*(.46f+key%7*.41f),y+std::max(1.f,u*.069f),trench?0x5ea1bada:0x949defe7);
+        }
+    }
+    void city() noexcept {
+        const float stride=std::max(w*.42f,16*u);
+        const float drift=eye*.19f*u/stride+float(seed%41)/41;
+        const int first=int(std::floor(drift));
+        for(int i=-1;i<4;i++) {
+            const unsigned key=mix(seed^unsigned(first+i));
+            const float x=(first+i-drift)*stride;
+            const float y=base-u*(1.9f+key%8*.7f);
+            const float d=std::min(u,stride/18);
+            if(x+7*d<0 || x-7*d>w)continue;
+            for(int j=-6;j<=6;j++) {
+                const float height=(1.8f+.67f*((key>>(j+6))&3u))*d;
+                const float l=x+j*d;
+                wash(l,y-height,l+d,y,0xff614875,0xff352d55);
+                bar(l-d*.08f,y-height,l+1.08f*d,y-height+.15f*d,0xffac7782);
+                bar(l+.3f*d,y-height+.55f*d,l+.55f*d,y-height+.97f*d,0xffffbc76);
+                const float fall=(6-std::abs(j))*.44f*d;
+                wash(l,y,l+d,y+d+fall,0xff242242,0xff57436a);
+                if(j%3==0)wash(l+.15f*d,y+fall,l+.24f*d,y+fall+5*d,0xff895f6c,0x00251c38);
+            }
+            if((first+i)%2) {
+                // A narrow observatory with baffled side wings stands between belfries.
+                for(int side=-1;side<=1;side+=2) for(int j=0;j<8;j++) {
+                    const float tip=x+side*(2.5f+.54f*j)*d;
+                    const float roof=y-(4.6f+.32f*j)*d;
+                    bar(tip-.36f*d,roof,tip+.36f*d,roof+1.2f*d,0xff8f5270);
+                    bar(tip-.36f*d,roof,tip+.36f*d,roof+.13f*d,0xffffcb75);
+                }
+                const float peak=y-(8.2f+.65f*(key%4))*d;
+                for(int j=0;j<11;j++){
+                    const float radius=d*(.15f+j*.19f);
+                    const float top=peak+.49f*d*j;
+                    bar(x-radius,top,x+radius,top+.49f*d,0xff6b4971);
+                    bar(x-radius,top,x-radius+.18f*d,top+.49f*d,0xffce8159);
+                }
+                bar(x-1.68f*d,peak+5.32f*d,x+1.68f*d,y-d,0xff422b55);
+                for(int j=-1;j<=1;j++)bar(x+j*d-.17f*d,peak+5.62f*d,x+j*d+.17f*d,peak+6.59f*d,0xfff5a96b);
+                continue;
+            }
+            // The bell hangs free against the sky. Never mark a false lift on
+            // the playable plane, which keeps its own native interaction cue.
+            const float crown=y-8*d;
+            for(int side=-1;side<=1;side+=2){
+                const float px=x+side*1.62f*d;
+                bar(px-.25f*d,crown,px+.25f*d,y,0xff382c54);
+                bar(px-.35f*d,crown,px+.33f*d,crown+.18f*d,0xffffb675);
+            }
+            for(int j=0;j<8;j++){
+                const float span=d*(2.5f-.29f*j);
+                const float top=crown-d*.34f*j;
+                bar(x-span,top,x+span,top+d*.34f,0xff594367);
+                bar(x-span,top,x-span+.19f*d,top+.34f*d,0xffeba166);
+            }
+            const float swing=std::sin(t*4+float(key%23))*d*.18f;
+            bar(x-.11f*d,crown,x+.11f*d,crown+1.11f*d,0xff46384f);
+            for(int j=0;j<8;j++){
+                const float span=d*(.47f+.012f*j*j);
+                const float top=crown+d*(1+j*.26f);
+                const float center=x+swing*j*.13f;
+                bar(center-span,top,center+span,top+.26f*d,0xffc47c53);
+                bar(center-span,top,center-span+.18f*d,top+.26f*d,0xffffd98b);
+            }
+            bar(x+swing-.18f*d,crown+3.f*d,x+swing+.18f*d,crown+3.51f*d,0xfff6af5f);
+        }
+        wash(0,base-u,w,h,0x00f2ac9e,0xd57a628b);
+    }
+    void draw(unsigned style) noexcept {
         moon();
         wind();
+        if(style==7 || style==8) {
+            sea(style==7);
+            return;
+        }
+        if(style==18) {
+            city();
+            return;
+        }
         ridge();
-        if(glass)spires();
-        wash(0,base-u*(5.3f+.43f*std::sin(t*2)),w,base,0x0085a6c6,glass?0xb3a3dee2:0x918c719b);
-        shelf();
-        wash(0,base-2.4f*u,w,base+u,0x00224764,0xf12f3855);
-        bar(0,base+u,w,h,0xff2f3855);
+        if(style==2) grassland();
+        else if(style==3) woods();
+        else {
+            if(glass)spires();
+            wash(0,base-u*(5.3f+.43f*std::sin(t*2)),w,base,0x0085a6c6,glass?0xb3a3dee2:0x918c719b);
+            shelf();
+            wash(0,base-2.4f*u,w,base+u,0x00224764,0xf12f3855);
+            bar(0,base+u,w,h,0xff2f3855);
+        }
         for(unsigned i=0;i<25;i++){
             const auto key=mix(seed^i);
             const float px=std::max(1.f,u*.063f);
@@ -243,13 +522,13 @@ template<class Q> unsigned drawVitrial(const Q& q,Q* dst,unsigned room,float wid
     for(float f:data) if(!std::isfinite(f)||std::abs(f)>20000000.f)return 0;
     if(!dst||q.flags!=kVistaCommand||q.ba!=1||room<kVistaBudget||
        width<1||height<1||q.x1<1||q.x1>2048||q.y0<=0||q.y1<0||q.y1>=1440||
-       q.u0<0||q.u0>1||(q.v0!=0&&q.v0!=1)||(q.u1!=0&&q.u1!=1)||
+       q.u0<0||q.u0>1||(q.v0!=0&&q.v0!=1)||(q.u1!=0&&q.u1!=1&&q.u1!=2&&q.u1!=3&&q.u1!=7&&q.u1!=8&&q.u1!=18)||
        q.v1<0||q.v1>65535||std::floor(q.v1)!=q.v1)return 0;
     // Keep the parallax plane legible on cover, tablet and unfolded views.
     const float unit=std::min({q.x1,height*.038f,width*.059f});
     vitrial::Sky<Q> view{dst,width,height,q.x0,std::min(q.y0,height*.91f),unit,
         q.y1*.00436332313f,q.u0,unsigned(q.v1),q.v0==1,q.u1==1};
-    view.draw();
+    view.draw(unsigned(q.u1));
     return view.count;
 }
 } // namespace eidolith::lumen

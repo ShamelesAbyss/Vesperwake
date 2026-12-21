@@ -76,3 +76,19 @@ The host sweep checks bounded deterministic output, malformed commands, clipping
 g++ -std=c++17 -O2 -Wall -Wextra -Werror -Iapp/src/main/cpp tests/eidolith_lumen_vitrial.cpp -o /tmp/river-vitrial
 /tmp/river-vitrial
 ```
+
+### Native panorama follow-up
+
+The same private descriptor now carries TRL1 habitat codes 2, 3, 7, 8 and 18 as additional treatments. Code 1 stays the glass view and code 0 stays the Classic missing-texture view. The same 800-quad limit applies to every view.
+
+| TRL1 habitat | Visual cues | Independent authoritative actors and resources |
+|---|---|---|
+| 2 · Windgrass | Copper hill crests, gusting sail grass, wind-bent poplars | WLD1 26 and 27. GRV1 12 |
+| 3 · Cloudpine | Two forest planes, hooked boughs, amber resin in the mist | WLD1 28 and 29. GRV1 13 |
+| 7 · Dreadtide | Eroded arches with broken keystones and dim tide shafts | WLD1 16 and 17. GRV1 7 |
+| 8 · Auroral Sea | A moving green ribbon, torn sails and bleached reef fans | WLD1 14 and 15. GRV1 6 |
+| 18 · Empyrean Cities | Hanging bells, suspended observatories, windows and chains | WLD1 10 and 11. GRV1 4 |
+
+The reflective water plane represents the distant horizon. The real depth, collision and legal footing still come from Rust. The two sea clues name the habitat required by `hunt.rs`, since their east-west ordering differs between worlds. The atmospheric layer is drawn behind the active actors and all playable terrain. No scenery draws a target prompt. The [Phase Two references](https://github.com/ShamelesAbyss/Chimera-Foundry/blob/7aaa69ab6cce7d796fa1c704df5c526af882c118/vesperwake/animation-completion/ART-INDEX.md) inform the visual contrast. No outside textures or simulation logic are bundled.
+
+The local MSVC run covered 86,016 deterministic host cases. The peak was 762 of 800 quads. The software Vulkan workflow now runs all ten LUMEN host tests with address and undefined-behavior sanitizers alongside its existing atlas readback. A passing host run does not count as visiting a region in Android.

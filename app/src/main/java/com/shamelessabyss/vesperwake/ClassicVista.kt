@@ -9,18 +9,38 @@ import kotlin.math.*
 internal object ClassicVista {
     fun steppe(b:LumenQuadBatch,w:Int,h:Int,u:Float,cx:Double,cy:Double,datum:Int,
                seed:Long,day:Float,tick:Long,rain:Boolean,glass:Boolean=true) {
+        landscape(b,w,h,u,cx,cy,datum,seed,day,tick,rain,if(glass) 6 else 1)
+    }
+
+    /** TRL1 region values. A sky city hangs well above the ground plane. */
+    fun landscape(b:LumenQuadBatch,w:Int,h:Int,u:Float,cx:Double,cy:Double,datum:Int,
+                  seed:Long,day:Float,tick:Long,rain:Boolean,region:Int) {
         if(u<=0f || w<=0 || h<=0) return
-        val ground=h*.5f+(datum-cy).toFloat()*u
+        val ground=when(region) {
+            18 -> h*.75f
+            7,8 -> (h*.5f+(datum-cy).toFloat()*u).coerceIn(.14f*h,.85f*h)
+            else -> h*.5f+(datum-cy).toFloat()*u
+        }
         if(ground<=0f) return
         val sky=when {
-            !glass -> 0xff282048
+            region==1 -> 0xff282048
+            region==7 -> 0xff100d2b
             rain -> 0xff171d3e
             day<.36f -> 0xff090f30
+            region==2 -> 0xff473662
+            region==3 -> 0xff173059
+            region==8 -> 0xff125378
+            region==18 -> 0xff38205e
             else -> 0xff274977
         }.toInt()
         val glow=when {
-            !glass -> 0xffd39386
+            region==1 -> 0xffd39386
+            region==7 -> 0xff37698a
             rain -> 0xff8faabb
+            region==2 -> if(day<.36f)0xffb76c74 else 0xffffc572
+            region==3 -> if(day<.36f)0xff567993 else 0xff95d8b5
+            region==8 -> if(day<.36f)0xff485aa2 else 0xff89f1e3
+            region==18 -> if(day<.36f)0xff8d5798 else 0xfff69f9b
             day<.36f -> 0xffa370a5
             else -> 0xffa1e2dc
         }.toInt()
@@ -33,7 +53,7 @@ internal object ClassicVista {
         val cut=index*16
         b.floats[cut+4]=day
         b.floats[cut+5]=if(rain) 1f else 0f
-        b.floats[cut+6]=if(glass) 1f else 0f
+        b.floats[cut+6]=when(region) { 6 -> 1f; 1 -> 0f; else -> region.toFloat() }
         b.floats[cut+7]=((seed xor (seed ushr 32)) and 65535L).toFloat()
         b.floats[cut+15]=1f
     }
