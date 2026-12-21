@@ -65,6 +65,26 @@ int main() {
         if (rgba[i] == 255u) ++lit_pixels;
     }
     assert(lit_pixels > 1000u);
+    // Field marks use the existing lower rows only, never the glyph cells.
+    // Verify all sources are painted, distinct and isolated by a clear gutter.
+    std::vector<uint32_t> stamps;
+    const auto check_stamp = [&](int x,int y,int width,int height) {
+        int count = 0;
+        uint32_t stamp = 2166136261u;
+        for (int j=-1;j<=height;++j) for (int i=-1;i<=width;++i) {
+            const auto* pixel = &rgba[static_cast<size_t>(((y+j)*256+x+i)*4)];
+            if (j<0 || i<0 || j==height || i==width) assert(pixel[3] == 0);
+            else {
+                if (pixel[3]) ++count;
+                for(int c=0;c<4;++c) stamp=(stamp^pixel[c])*16777619u;
+            }
+        }
+        assert(count>=30);
+        for(uint32_t previousStamp : stamps) assert(previousStamp!=stamp);
+        stamps.push_back(stamp);
+    };
+    for(int i=0;i<36;++i) check_stamp(2+(i%12)*20,114+(i/12)*20,16,16);
+    for(int i=0;i<8;++i) check_stamp(2+(i%2)*128,177+(i/2)*20,124,18);
     const font::UvRect uvA = font::uvForCodepoint('A');
     const font::UvRect uvArrow = font::uvForCodepoint(0x2192u);
     assert(uvA.u1 > uvA.u0 && uvA.v1 > uvA.v0);
