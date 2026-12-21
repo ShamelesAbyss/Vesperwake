@@ -11,6 +11,7 @@ pub struct Wild {
     pub(crate) hunt: Option<crate::hunt::Hunt>,
     pub(crate) serial: i32,
     pub(crate) pulse: u8,
+    pub(crate) salvage: Option<(i32, i64)>,
     // A site for the one-shot flourish. Only the victory mask is durable.
     pub(crate) sundering: Option<(i32, i32)>,
     pub animals: [Animal; 3],

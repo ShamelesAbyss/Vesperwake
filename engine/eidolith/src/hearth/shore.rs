@@ -1,0 +1,154 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Home services and shoreline actions reuse the four offers on Market.
+//! Casting reserves no stock. A reload, a missed bite or a drained pool
+//! cancels it without consuming bait. Only a successful reel spends moss.
+use super::*;
+use crate::vesper_world::TILE_MOSS;
+use crate::worldforge::watershed::COSMO_RIVER;
+
+pub(super) const CAST: i32 = 169;
+pub(super) const OIL: i32 = 170;
+pub(super) const SUPPER: i32 = 171;
+pub(super) const HEALER: i32 = 172;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Line {
+    bank: Point,
+    float: Point,
+    bite: i64,
+    end: i64,
+}
+
+impl VesperWorld {
+    pub(super) fn at_home_stall(&self) -> bool {
+        if self.terrain_version() != COSMO_RIVER || !self.is_grounded() {
+            return false;
+        }
+        let home = self.home();
+        home != self.original_bank()
+            && home == (self.x.floor() as i32, (self.y + 0.72).round() as i32)
+            && self.cabin_ready(home.0, home.1)
+    }
+
+    fn open_water(&self, x: i32, y: i32) -> bool {
+        self.tile(x, y) == TILE_AIR
+            && self.continental_cell(x, y).is_some_and(|c| {
+                c.matter != Matter::Lava
+                    && self
+                        .pool_depth(x, y)
+                        .map_or(c.matter == Matter::Water, |n| n >= 250)
+            })
+    }
+
+    fn catch_site(&self) -> Option<(Point, Point)> {
+        if self.terrain_version() != COSMO_RIVER || !self.is_grounded() || self.roots.hearth.hp <= 0
+        {
+            return None;
+        }
+        let x = self.x.floor() as i32;
+        let y = (self.y + 0.72).round() as i32;
+        if !self.hearth_stand(x, y) || self.open_water(x, y - 1) {
+            return None;
+        }
+        for dx in [-1, 1, -2, 2] {
+            for dy in [0, 1, -1] {
+                let (u, v) = (x + dx, y + dy);
+                if self.open_water(u, v)
+                    && !self.open_water(u, v - 1)
+                    && self.dry_air(u, v - 1)
+                    && self.hearth_reach((u, v - 1))
+                {
+                    return Some(((x, y), (u, v)));
+                }
+            }
+        }
+        None
+    }
+
+    pub(super) fn cancel_line_if_needed(&mut self) {
+        if let Some(line) = self.roots.hearth.line {
+            if self.clock_ticks >= line.end
+                || self.wild.hunt.is_some()
+                || self.catch_site() != Some((line.bank, line.float))
+            {
+                self.roots.hearth.line = None;
+            }
+        }
+    }
+
+    pub(super) fn bank_offers(&self, flags: &mut i32, mut offer: impl FnMut(i32)) {
+        let h = &self.roots.hearth;
+        if *flags & 128 != 0 && h.hp < 100 && h.coins >= 20 {
+            offer(HEALER)
+        }
+        let Some(site) = self.catch_site() else {
+            return;
+        };
+        *flags |= 256;
+        let bait = self.inventory[TILE_MOSS as usize] > 0;
+        let cook = bait && self.roots.timber > 0 && h.hp < 100;
+        let oil = bait && self.inventory[TILE_LUMEN as usize] < SLOT;
+        if bait {
+            *flags |= 2048;
+        }
+        if let Some(line) = h
+            .line
+            .filter(|line| self.clock_ticks < line.end && site == (line.bank, line.float))
+        {
+            let dx = line.float.0 - line.bank.0;
+            let dy = line.float.1 - line.bank.1;
+            *flags |= 512 | ((dx + 2) << 12) | ((dy + 1) << 15);
+            if self.clock_ticks >= line.bite {
+                *flags |= 1024;
+                if oil {
+                    offer(OIL)
+                }
+                if cook {
+                    offer(SUPPER)
+                }
+            }
+        } else if cook || oil {
+            offer(CAST)
+        }
+    }
+
+    // Called only after session, revision, capacity, bank, shelter, and
+    // the current bite window were checked by hearth_use.
+    pub(super) fn serve(&mut self, verb: i32) -> bool {
+        match verb {
+            CAST => {
+                let Some((bank, float)) = self.catch_site() else {
+                    return false;
+                };
+                let delay = if self.weather_is_rain(bank.0) {
+                    60
+                } else {
+                    120
+                };
+                let bite = self.clock_ticks.saturating_add(delay);
+                self.roots.hearth.line = Some(Line {
+                    bank,
+                    float,
+                    bite,
+                    end: bite.saturating_add(300),
+                });
+            }
+            OIL | SUPPER => {
+                self.roots.hearth.line = None;
+                self.inventory[TILE_MOSS as usize] -= 1;
+                if verb == SUPPER {
+                    self.roots.timber -= 1;
+                    self.roots.hearth.hp = (self.roots.hearth.hp + 60).min(100);
+                } else {
+                    self.inventory[TILE_LUMEN as usize] += 1;
+                }
+            }
+            HEALER => {
+                self.roots.hearth.coins -= 20;
+                self.roots.hearth.hp = (self.roots.hearth.hp + 40).min(100);
+            }
+            _ => return false,
+        }
+        true
+    }
+}
