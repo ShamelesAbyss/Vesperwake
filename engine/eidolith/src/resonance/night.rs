@@ -1,19 +1,127 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Two fixed instrument banks exchange one score on phrase changes. The
 //! callback reads a single published observation and never touches a world.
-use super::{AudioChannel, Ordering};
+use super::{AudioChannel, BiomeId, Ordering};
 
 const NIGHT: u32 = 1 << 8;
 const ROOF: u32 = 1 << 9;
 const DUEL: u32 = 1 << 10;
+pub(super) const CLASSIC: u32 = 1 << 11;
+
+// The Android Classic field has an authoritative biome selection already.
+// Join it to the clock/cover observation once per block. Do not infer
+// world geography in the mixer or change the host's Moonwake admission.
+pub(super) fn resolve(scene: u32, biome: BiomeId) -> u32 {
+    if scene & CLASSIC == 0 {
+        return scene;
+    }
+    scene
+        | match biome {
+            BiomeId::Surface => 6, // Vitrial Steppe
+            BiomeId::Lanternfen => 1,
+            BiomeId::Cavern => 11,
+            BiomeId::Underworld => 14,
+        }
+}
 
 impl<const N: usize> AudioChannel<N> {
+    pub(crate) fn set_classic_scene(&self, night: bool, sheltered: bool) {
+        let word = CLASSIC | (u32::from(night) * NIGHT) | (u32::from(sheltered) * ROOF);
+        self.scene.store(word, Ordering::Release);
+    }
+
     pub(crate) fn set_scene(&self, region: u8, night: bool, sheltered: bool, duel: bool) {
         let word = u32::from(region)
             | (u32::from(night) * NIGHT)
             | (u32::from(sheltered) * ROOF)
             | (u32::from(duel) * DUEL);
         self.scene.store(word, Ordering::Release);
+    }
+}
+
+// Texture attached to an existing approved footfall. No timer, extra
+// voice, contact extrapolation, or access to concealed terrain. Capture
+// the surface on admission so crossing a border cannot retune a live hit.
+#[derive(Clone, Copy, Debug)]
+enum Color {
+    Dry,
+    Reed,
+    Twig,
+    Rime,
+    Grit,
+    Glass,
+    Hollow,
+    Cinder,
+}
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Contact {
+    color: Color,
+    wet: bool,
+    phase: f32,
+}
+impl Contact {
+    pub(super) const DRY: Self = Self {
+        color: Color::Dry,
+        wet: false,
+        phase: 0.0,
+    };
+    pub(super) fn at(scene: u32, cave: bool, rain: f32) -> Self {
+        let region = scene & 255;
+        let color = match region {
+            0 => Color::Dry,
+            12 | 23 => Color::Glass,
+            15 => Color::Cinder,
+            21 => Color::Reed,
+            22 => Color::Grit,
+            _ if cave => Color::Hollow,
+            1 | 7 | 8 => Color::Reed,
+            2 | 5 => Color::Grit,
+            3 | 9 | 10 | 16 => Color::Twig,
+            4 | 19 => Color::Rime,
+            6 | 18 | 20 => Color::Glass,
+            11 | 13 | 14 => Color::Hollow,
+            _ => Color::Dry,
+        };
+        Self {
+            color,
+            wet: region != 0 && !cave && rain > 0.0 && scene & ROOF == 0,
+            phase: 0.0,
+        }
+    }
+
+    #[inline]
+    pub(super) fn sample(&mut self, t: f32, noise: f32, low: f32, hz: f32) -> f32 {
+        let hit = |at: f32, width: f32| (1.0 - (t - at).abs() * width).max(0.0);
+        let high = noise - low;
+        let body = match self.color {
+            Color::Dry => 0.0,
+            Color::Reed => {
+                // Soft compression, then a higher release as the toe lifts.
+                let toe = hit(0.40, 4.0);
+                low * hit(0.13, 7.0) * 0.22 + high * toe * toe * 0.15
+            }
+            Color::Twig => {
+                let snap = hit(0.14, 24.0) + hit(0.29, 15.0) * 0.65;
+                high * snap * 0.35 + low * hit(0.32, 5.0) * 0.11
+            }
+            Color::Rime => high * hit(0.23, 4.5) * 0.17 - low * 0.18,
+            Color::Grit => high * (hit(0.12, 8.0) + hit(0.33, 5.0)) * 0.13,
+            Color::Glass => {
+                // A thin shard rings behind the heel. One continuous phase
+                // across blocks, with a short attack to avoid a hard edge.
+                let tick = wave(&mut self.phase, hz * 847.0);
+                tick * (t * 30.0).min(1.0) * 0.085
+            }
+            Color::Hollow => low * hit(0.21, 4.5) * 0.24 - high * 0.08,
+            Color::Cinder => high * (hit(0.08, 22.0) + hit(0.36, 38.0)) * 0.31,
+        };
+        if self.wet {
+            // Rain leaves a short spray after the first impact. Keep the
+            // regional texture audible underneath even in a downpour.
+            body + noise * hit(0.23, 6.0) * 0.13
+        } else {
+            body
+        }
     }
 }
 
@@ -328,6 +436,8 @@ pub(super) struct Air {
     drop: f32,
     ripple: f32,
     cover: f32,
+    depth: f32,
+    resonance: f32,
     night: f32,
     insect: f32,
     pulse: f32,
@@ -364,13 +474,15 @@ impl Air {
         smooth(&mut self.leaves, matches!(id, 1..=3 | 9 | 10 | 16));
         smooth(&mut self.stream, matches!(id, 1 | 21));
         smooth(&mut self.cover, scene & ROOF != 0);
+        smooth(&mut self.depth, cave);
         smooth(&mut self.night, scene & NIGHT != 0);
         let gust = wave(&mut self.gust, hz * 0.073) * 0.5 + 0.5;
         let swell = wave(&mut self.surf, hz * 0.157) * 0.5 + 0.5;
         self.wind += (noise - self.wind) * 0.054;
         self.breeze += (noise - self.breeze) * 0.23;
         let rustle = self.breeze - self.wind;
-        let open = if cave { 0.04 } else { 1.0 - self.cover * 0.85 };
+        let outside = 1.0 - self.cover * 0.85;
+        let open = outside + (0.04 - outside) * self.depth;
         let trees = self.leaves * rustle * 0.083;
         let wind = (self.wind * 0.12 + trees) * (0.24 + 0.76 * gust) * open;
         let sea = self.sea * swell * swell * (self.wind * 0.18 + self.breeze * 0.085) * open;
@@ -393,19 +505,21 @@ impl Air {
         // Open foliage hisses, roofed rain thuds. No ticks or mutations here.
         self.drop += (noise - self.drop) * 0.11;
         let rain = wet * (self.drop * 0.11 + rustle * (0.06 + self.leaves * 0.06) * open);
-        let tunnel = if cave {
-            let air = wave(
-                &mut self.hollow,
-                hz * (49.0 + 1.35 * gust + id as f32 * 0.57),
-            );
+        // Retain a faint third harmonic above the low air column on small
+        // speakers. Crossfade both ways, including a retreat at a cave lip.
+        let tunnel = if self.depth > 0.0001 {
+            let step = hz * (49.0 + 1.35 * gust + id as f32 * 0.57);
+            let air = wave(&mut self.hollow, step);
+            let overtone = wave(&mut self.resonance, step * (3.01 + 0.019 * swell));
             self.drip += hz * (0.21 + 0.19 * swell);
             if self.drip >= 1.0 {
                 self.drip -= 1.0;
             }
             let peak = (1.0 - self.drip * 12.0).max(0.0);
             let ring = wave(&mut self.drip_pitch, hz * (750.0 + 130.0 * peak));
-            air * 0.026 * (0.55 + 0.45 * swell)
-                + ring * peak * peak * (self.drip * 600.0).min(1.0) * 0.048
+            let body = (air * 0.026 + overtone * 0.012) * (0.55 + 0.45 * swell);
+            let drop = ring * peak * peak * (self.drip * 600.0).min(1.0) * 0.048;
+            self.depth * (body + drop)
         } else {
             0.0
         };
@@ -446,6 +560,8 @@ pub(super) struct Room {
     a: usize,
     b: usize,
     feedback: f32,
+    mix: f32,
+    slew: f32,
 }
 impl Room {
     pub(super) fn new(rate: f32) -> Self {
@@ -456,14 +572,21 @@ impl Room {
             a: (rate * 0.043).min(3071.0) as usize,
             b: (rate * 0.073).min(4095.0) as usize,
             feedback: 0.0,
+            mix: 0.0,
+            slew: 24.0 / rate,
         }
+    }
+    pub(super) fn audible(&self) -> bool {
+        self.mix > 0.0001
     }
     pub(super) fn clear(&mut self) {
         self.used = 0;
         self.feedback = 0.0;
+        self.mix = 0.0;
     }
     #[inline]
-    pub(super) fn process(&mut self, left: f32, right: f32) -> (f32, f32) {
+    pub(super) fn process(&mut self, left: f32, right: f32, cave: bool) -> (f32, f32) {
+        self.mix += (f32::from(u8::from(cave)) - self.mix) * self.slew;
         let read = |n| {
             if self.used >= n {
                 self.delay[(self.index + 4096 - n) & 4095]
@@ -474,10 +597,16 @@ impl Room {
         let a = read(self.a);
         let b = read(self.b);
         self.feedback += (0.3 * a + 0.25 * b - self.feedback) * 0.43;
-        self.delay[self.index] = ((left + right) * 0.5 + self.feedback).clamp(-1.0, 1.0);
+        // On exit, release the old reflections without sending new
+        // above-ground footsteps into the abandoned chamber.
+        let send = if cave { (left + right) * 0.5 } else { 0.0 };
+        self.delay[self.index] = (send + self.feedback).clamp(-1.0, 1.0);
         self.index = (self.index + 1) & 4095;
         self.used = (self.used + 1).min(4096);
-        (a * 0.21 + b * 0.09, b * 0.22 + a * 0.08)
+        (
+            (a * 0.21 + b * 0.09) * self.mix,
+            (b * 0.22 + a * 0.08) * self.mix,
+        )
     }
 }
 
@@ -571,6 +700,110 @@ mod tests {
             world_y: 0.0,
             seed: 17,
         }
+    }
+
+    fn contact(region: u8, sound: SoundId, rain: u8, shelter: bool, block: usize) -> Vec<f32> {
+        let channel = AudioChannel::<8>::new();
+        let mut mixer = AudioMixer::new(48_000.0);
+        channel.set_scene(region, false, shelter, false);
+        channel.set_rain_and_depth(rain, false);
+        channel.set_volumes(100, 0, 0, 100, false);
+        assert!(channel.try_push_voice(cue(sound, 3, -1.0)));
+        let mut pcm = vec![0.0; 11_520];
+        for (i, samples) in pcm.chunks_mut(block * 2).enumerate() {
+            if i == 1 {
+                // The accepted strike keeps its identity across a crossing.
+                channel.set_scene(15, true, true, false);
+            }
+            mixer.render_from_channel(&channel, samples);
+        }
+        assert_eq!(mixer.active_voice_count(), 0);
+        assert!(pcm.iter().all(|v| v.is_finite() && v.abs() <= 1.0));
+        pcm
+    }
+
+    #[test]
+    fn regional_footfalls_preserve_material_pan_and_contact_across_blocks() {
+        let mut unique = std::collections::HashSet::new();
+        let mut min_rms = 1.0_f32;
+        for cue in [
+            SoundId::EarthStep,
+            SoundId::MossStep,
+            SoundId::StoneStep,
+            SoundId::Landing,
+        ] {
+            let dry = contact(17, cue, 0, false, 192);
+            for id in [1, 3, 4, 5, 6, 11, 15] {
+                let hit = contact(id, cue, 0, false, 192);
+                assert_eq!(hit, contact(id, cue, 0, false, 5760));
+                let signature = hit
+                    .iter()
+                    .step_by(13)
+                    .map(|s| (s * 32767.0) as i16)
+                    .collect::<Vec<_>>();
+                assert!(unique.insert(signature));
+                let energy = |side| hit.iter().skip(side).step_by(2).map(|s| s * s).sum::<f32>();
+                assert!(energy(0) > energy(1));
+                let delta = hit
+                    .iter()
+                    .zip(&dry)
+                    .map(|(a, b)| (a - b).powi(2))
+                    .sum::<f32>();
+                min_rms = min_rms.min((delta / hit.len() as f32).sqrt());
+            }
+            let rain = contact(6, cue, 85, false, 192);
+            assert_ne!(rain, contact(1, cue, 85, false, 192));
+            assert_ne!(rain, contact(6, cue, 0, false, 192));
+            assert_eq!(
+                contact(6, cue, 85, true, 192),
+                contact(6, cue, 0, true, 192)
+            );
+        }
+        println!(
+            "{} dry contact signatures, smallest RMS change {min_rms:.6}",
+            unique.len()
+        );
+        assert!(min_rms > 0.001);
+        // Ambiguous contact and UI cues must not infer a surface.
+        for cue in [SoundId::Footstep, SoundId::UiClick] {
+            assert_eq!(
+                contact(1, cue, 0, false, 192),
+                contact(6, cue, 85, false, 192)
+            );
+        }
+    }
+
+    #[test]
+    fn crossing_a_cave_lip_releases_the_air_and_reflections_even_with_music_off() {
+        let channel = AudioChannel::<8>::new();
+        channel.set_scene(3, false, false, false);
+        channel.set_biome_ambience(BiomeId::Surface, 0.5);
+        let mut mixer = AudioMixer::new(48_000.0);
+        let mut pcm = [0.0; 384];
+        let mut reference = AudioMixer::new(48_000.0);
+        let mut outside = pcm;
+        for _ in 0..100 {
+            reference.render_from_channel(&channel, &mut outside);
+            mixer.render_from_channel(&channel, &mut pcm);
+        }
+        reference.render_from_channel(&channel, &mut outside);
+        channel.set_rain_and_depth(0, true);
+        mixer.render_from_channel(&channel, &mut pcm);
+        // Compare against exactly the same noise block without a transition.
+        assert!((pcm[0] - outside[0]).abs() < 0.00001);
+        assert!(mixer.air.depth > 0.0 && mixer.air.depth < 0.02);
+        for _ in 0..400 {
+            mixer.render_from_channel(&channel, &mut pcm);
+        }
+        assert!(mixer.air.depth > 0.99 && mixer.room.audible());
+        channel.set_rain_and_depth(0, false);
+        mixer.render_from_channel(&channel, &mut pcm);
+        assert!(mixer.air.depth > 0.97 && mixer.room.audible());
+        for _ in 0..400 {
+            mixer.render_from_channel(&channel, &mut pcm);
+        }
+        assert!(mixer.air.depth < 0.01 && !mixer.room.audible());
+        assert_eq!(mixer.active_voice_count(), 0);
     }
 
     #[test]
