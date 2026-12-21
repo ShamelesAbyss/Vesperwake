@@ -56,10 +56,11 @@ internal class NightPack(
     private val arrangement=NightArrangement(prefs.getString("pack_order",null))
     private var showLinks=links.any
     private var assigning:String?=null
-    private class LocalCard(val key:String,val fromGrid:Boolean)
+    private class LocalCard(val key:String,val fromGrid:Boolean,val pattern:KitListing?)
     private var dragging:LocalCard?=null
     private var swapping:String?=null
     private var inspecting=false
+    private var comparing=false
     private var returnScroll=0
     private var batch:NightBatch?=null
     private val base by lazy(LazyThreadSafetyMode.NONE) { HeroAtlas.base(owner) }
@@ -399,6 +400,10 @@ internal class NightPack(
             return
         }
         if(tab==Tab.PACK && !split && page!=null) listColumn.full(text(supplies(page),teal))
+        if(tab==Tab.GEAR && hasBook && page?.dead!=true) {
+            val tip=if(split) "Tap gear or drag it to its slot to compare." else "Tap gear for a fitting preview."
+            listColumn.full(text(tip,teal))
+        }
         listColumn.full(filters())
         if(tab==Tab.CRAFT) listColumn.full(line().apply {
             val field=search()
@@ -619,15 +624,17 @@ internal class NightPack(
         swapping=null
         assigning=null
         inspecting=false
+        comparing=false
     }
 
-    private fun openCard(item:Item,saveScroll:Boolean=true) {
+    private fun openCard(item:Item,saveScroll:Boolean=true,fit:Boolean=tab==Tab.GEAR) {
         if(!window.isShowing) return
         if(saveScroll && !inspecting) returnScroll=body.scrollY
         leaveCard()
         selected=item.key
         prefs.edit().putString("selected_$tab",item.key).apply()
         inspecting=true
+        comparing=fit && item.kit!=null
         batch=NightBatch.from(item.recipe)
         if(compact) showLinks=false
         rebuild()
@@ -670,13 +677,15 @@ internal class NightPack(
     }
 
     private fun startLinkDrag(view:View,key:String,fromGrid:Boolean=false):Boolean {
-        if(dragging!=null || !window.isShowing || linked(key)==null) return true
+        if(dragging!=null || !window.isShowing) return true
+        val card=linked(key) ?: return true
         assigning=null
-        if(shortcuts.visibility!=View.VISIBLE && (!fromGrid || !compact)) {
+        val canFit=split && !inspecting && page?.dead!=true && card.kit?.let { book?.fitSlot(it) }!=null
+        if(!canFit && shortcuts.visibility!=View.VISIBLE && (!fromGrid || !compact)) {
             showLinks=true
             drawLinks()
         }
-        val draft=LocalCard(key,fromGrid)
+        val draft=LocalCard(key,fromGrid,card.kit)
         dragging=draft
         // No global flags, ClipData, URIs or item payload. Only this dialog owns the token.
         val began=try {
@@ -690,21 +699,43 @@ internal class NightPack(
         return true
     }
 
-    private fun dropTarget(index:Int,target:View,event:DragEvent,swapWith:String?=null):Boolean {
+    private fun dropTarget(index:Int,target:View,event:DragEvent,swapWith:String?=null,
+                           slot:WornSlot?=null):Boolean {
+        if(event.action==DragEvent.ACTION_DRAG_ENDED) target.isPressed=false
         val draft=dragging ?: return false
         if(event.localState!==draft) return false
+        if(slot!=null && (inspecting || page?.dead==true ||
+            draft.pattern?.let { book?.fitSlot(it) }!=slot)) return false
         when(event.action) {
             DragEvent.ACTION_DRAG_ENTERED -> target.isPressed=true
             DragEvent.ACTION_DRAG_EXITED -> target.isPressed=false
             DragEvent.ACTION_DROP -> {
                 target.isPressed=false
+                if(slot!=null) {
+                    // Preview only after drag dispatch. An old token cannot
+                    // act on a changed book, destination or closed dialog.
+                    val source=book ?: return false
+                    val from=tab
+                    root.post {
+                        if(window.isShowing && root.isAttachedToWindow && !inspecting &&
+                            book===source && tab==from) {
+                            val item=linked(draft.key)
+                            if(item!=null && item.kit===draft.pattern) {
+                                openCard(item,fit=true)
+                                root.announceForAccessibility("Previewing ${item.name} · ${slot.title}")
+                            }
+                        }
+                    }
+                    return true
+                }
                 return if(swapWith!=null) draft.fromGrid && swapCards(draft.key,swapWith)
                     else assignLink(index,draft.key)
             }
             DragEvent.ACTION_DRAG_ENDED -> {
                 dragging=null
                 showLinks=links.any
-                root.post { if(window.isShowing) drawCards() }
+                val wasInspecting=inspecting
+                root.post { if(window.isShowing && inspecting==wasInspecting) drawCards() }
             }
         }
         return true
@@ -801,12 +832,19 @@ internal class NightPack(
             }.apply {
                 textSize=13f
                 setPadding(dp(2),dp(6),dp(2),dp(6))
-                setTextColor(when { isSelected -> golden; worn!=null -> teal; else -> lilac })
+                val tone=when { isSelected -> golden; worn!=null -> teal; else -> lilac }
+                setTextColor(tone)
                 val badge=icons.badge(worn?.id ?: slot.patterns.first(),dp(25))
                 if(worn==null) badge.alpha=80
                 setCompoundDrawables(null,badge,null,null)
                 text=if(worn!=null || locked) "${slot.title}\n$note" else slot.title
                 contentDescription="${slot.title}, $note. Browse slot"
+                setOnDragListener { target,event ->
+                    val accepted=dropTarget(-1,target,event,slot=slot)
+                    if(event.action==DragEvent.ACTION_DRAG_STARTED && accepted) setTextColor(golden)
+                    if(event.action==DragEvent.ACTION_DRAG_ENDED) setTextColor(tone)
+                    accepted
+                }
             }
         }
         heroColumn.full(grid(slots,slotColumns))
@@ -827,10 +865,10 @@ internal class NightPack(
             addView(button("Back"){ returnToList() })
             val at=items.indexOfFirst { it.key==item.key }
             if(at>=0 && items.size>1) {
-                addView(button("‹"){openCard(items[(at+items.size-1)%items.size])}
+                addView(button("‹"){openCard(items[(at+items.size-1)%items.size],fit=comparing || tab==Tab.GEAR)}
                     .apply {contentDescription="Previous item"})
                 addView(text("${at+1} / ${items.size}",teal))
-                addView(button("›"){openCard(items[(at+1)%items.size])}
+                addView(button("›"){openCard(items[(at+1)%items.size],fit=comparing || tab==Tab.GEAR)}
                     .apply {contentDescription="Next item"})
             }
         }))
@@ -840,8 +878,26 @@ internal class NightPack(
             accessibilityLiveRegion=View.ACCESSIBILITY_LIVE_REGION_POLITE
         })
         val draft=batch?.takeIf { it.formula==item.recipe }
+        val source=book
+        val row=item.kit
+        val fit=if(row!=null && page?.dead!=true) source?.compare(row) else null
+        if(fit!=null) detail.full(button(if(comparing) "Item details" else "Compare · ${fit.slot.title}",comparing) {
+            if(selected==item.key && source===book) {
+                comparing=!comparing
+                drawCards()
+                body.scrollTo(0,0)
+                root.announceForAccessibility(if(comparing) "Preview · ${item.name}" else "Details · ${item.name}")
+            }
+        })
         if(draft!=null && onMake!=null && page?.dead!=true) {
             drawBatch(item,draft)
+        } else if(fit!=null && comparing && source!=null && row!=null) {
+            showComparison(fit)
+            if(!fit.owned) {
+                detail.full(text(row.cost,white))
+                val reason=source.requirement(row)
+                if(reason.isNotBlank()) detail.full(text(reason,teal))
+            }
         } else detail.full(text(item.description,white))
         if(item.recipe?.status==BackpackCatalog.Status.NEEDS_INGREDIENTS) {
             for(cost in item.recipe.ingredients.filter { it.missing>0 }) {
@@ -895,6 +951,30 @@ internal class NightPack(
             })
         }
         detail.full(if(stackActions) actions else rail(actions))
+    }
+
+    private fun showComparison(fit:PackComparison) {
+        fun side(label:String,look:PackLook,color:Int)=stack().apply {
+            background=style(0xfb1a172d.toInt(),color)
+            setPadding(dp(4),dp(5),dp(4),dp(5))
+            full(text(label,color,14f,true))
+            if(base!=null) addView(HeroPreview(owner,base,still=true).apply {
+                show(hero)
+                showFitting(look)
+                importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            },LinearLayout.LayoutParams(-1,dp(102)))
+            full(text(look.item?.name ?: "${fit.slot.title} empty",white,15f,true))
+            if(look.effect.isNotBlank()) full(text(look.effect,white))
+            if(look.detail.isNotBlank()) full(text(look.detail,color))
+        }
+        val before=side("Current",fit.now,lilac)
+        val after=side(fit.heading,fit.preview,teal)
+        if(stackActions) {
+            detail.full(before)
+            detail.full(after)
+        } else detail.full(line().apply { share(before); share(after) })
+        if(fit.displaced.isNotEmpty()) detail.full(text("Would stow "+fit.displaced.joinToString(" and "),golden))
+        detail.full(text("Preview only · change gear in Kit",teal))
     }
 
     private fun drawBatch(item:Item,draft:NightBatch) {

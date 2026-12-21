@@ -22,6 +22,8 @@ internal class NightEquipment private constructor(private val words:IntArray) {
     fun worn(slot:WornSlot)=patterns.firstOrNull { it.id in slot.patterns && equipped(it) }
     fun options(slot:WornSlot)=patterns.filter { it.id in slot.patterns }
     fun reserveOffhand()=worn(WornSlot.HAND)?.id in bothHands
+    fun takesBothHands(row:KitListing?)=row?.id in bothHands
+    fun isBow(row:KitListing?)=row?.id in bows
 
     fun inspect(row:KitListing):String {
         val hand=worn(WornSlot.HAND)
@@ -35,7 +37,11 @@ internal class NightEquipment private constructor(private val words:IntArray) {
             row.id in bothHands -> "Uses both hands."
             else -> ""
         }
-        val need=when(words[row.id+2] and 255) {
+        return listOf(row.effect,row.comparison,conflict,requirement(row)).filter { it.isNotBlank() }.joinToString("\n")
+    }
+
+    fun requirement(row:KitListing):String =
+        when(words[row.id+2] and 255) {
             1 -> "Wood · fell a tree in Grove."
             2 -> "Stone · dig below soil or press earth."
             3 -> "Moss · harvest green topsoil."
@@ -51,8 +57,6 @@ internal class NightEquipment private constructor(private val words:IntArray) {
             14 -> "Stand next to a fresh seam."
             else -> ""
         }
-        return listOf(row.effect,row.comparison,conflict,need).filter { it.isNotBlank() }.joinToString("\n")
-    }
 
     companion object {
         private val bothHands=setOf(2,14,15,16,23)
