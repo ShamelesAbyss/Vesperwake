@@ -54,7 +54,7 @@ fn walk(w: &mut VesperWorld, col: i32) {
         }
         let old = w.x;
         let jump = stuck > 2 && w.is_grounded();
-        if stuck > 30 && w.wild_frame()[9] == 92 {
+        if stuck > 30 && dx.abs() >= 0.04 && w.wild_frame()[9] == 92 {
             wild(w, 92);
         }
         w.step_tick((dx / 0.11).clamp(-1., 1.), jump);
@@ -100,6 +100,7 @@ fn gear(w: &mut VesperWorld, v: i32) {
     walk(w, p[15]);
 }
 fn claim(w: &mut VesperWorld, id: i32) {
+    let entering = w.wild.history.as_ref().unwrap().difficulty();
     println!(
         "arrival {id} {},{} actual id={} stock={:?}",
         w.x,
@@ -133,6 +134,9 @@ fn claim(w: &mut VesperWorld, id: i32) {
         assert!(!without_light.wild_use(SID, call[10] as u32, 85));
     }
     wild(w, 85);
+    let life = w.wild_frame()[16];
+    let mut witnessed = 0;
+    let mut openings = 0;
     if matches!(id, 3 | 6 | 8) {
         // Let one full windup elapse without guarding. Silk earned in the
         // west stops the eastern undertow. Moss traps the Saint's spores.
@@ -163,15 +167,39 @@ fn claim(w: &mut VesperWorld, id: i32) {
         match p[14] {
             1 => {
                 assert!(p[15] >= 80);
+                witnessed |= 1 << p[19];
                 wait(w, 30);
                 assert_eq!(&p[17..21], &w.wild_frame()[17..21]);
                 wild(w, if p[19] % 2 == 1 { 86 } else { 87 })
             }
+            3 if p[15] < 0 => {
+                assert_ne!(p[8], 88);
+                assert!(!w.wild_use(SID, p[10] as u32, 88));
+            }
             3 if p[8] == 88 => {
+                openings += 1;
+                assert!(p[15] > 36);
+                if openings == 1 && id == 4 && !unique {
+                    // The Quill earned on the first victory now pins a
+                    // guarded lightning core for every recovery beat.
+                    assert!(p[15] >= 160);
+                }
+                if openings == 1 {
+                    let mut late = w.clone();
+                    wait(&mut late, p[15]);
+                    assert_ne!(late.wild_frame()[8], 88);
+                    assert!(!late.wild_use(SID, p[10] as u32, 88));
+                }
                 wait(w, 24);
                 wild(w, 88)
             }
             4 => {
+                assert_eq!(p[16], life);
+                let effects = Boss::ALL[id as usize - 1].profile().effects;
+                assert_eq!(
+                    witnessed,
+                    (1 << (effects[0] as i32 + 1)) | (1 << (effects[1] as i32 + 1))
+                );
                 let unclaimed = VesperWorld::decode_save(&w.encode_save(), SID).unwrap();
                 assert_eq!(unclaimed.wild_frame()[12], bits);
                 assert_eq!(unclaimed.inventory, before);
@@ -185,12 +213,24 @@ fn claim(w: &mut VesperWorld, id: i32) {
                     wild(&mut spent, 90);
                     assert_eq!(spent.wild_frame()[12], bits);
                 }
+                let site = (p[21], p[22]);
+                assert!(!w.wild_use(SID + 1, p[10] as u32, 89));
                 wild(w, 89);
                 let expected = n + i32::from(qualifying);
                 let p = w.wild_frame();
                 assert_eq!(p[23], expected);
                 assert_eq!(p[12], bits | (1 << (id - 1)));
                 assert_eq!(p[25] > 60, n == 5 && qualifying);
+                if n == 5 && qualifying {
+                    assert_eq!((p[13], p[15]), site);
+                    let mut after = w.clone();
+                    wait(&mut after, 149);
+                    let f = after.wild_frame();
+                    assert_eq!(f[25], 61);
+                    assert_eq!((f[13], f[15]), site);
+                    wait(&mut after, 1);
+                    assert_eq!(after.wild_frame()[25], 60);
+                }
                 for i in 1..=4 {
                     assert_eq!(before[i] - w.inventory[i], due[i - 1]);
                 }
@@ -214,7 +254,7 @@ fn claim(w: &mut VesperWorld, id: i32) {
                     if expected >= 6 {
                         Difficulty::Hard
                     } else {
-                        Difficulty::Medium
+                        entering
                     }
                 );
                 assert_eq!(
@@ -330,6 +370,62 @@ fn both_blights_reach_the_sundering() {
     }
 }
 
+#[test]
+fn easy_and_hard_repeat_at_five_then_enter_the_astral_frontier() {
+    for (level, blight, call) in [
+        (Difficulty::Easy, Blight::Nullbloom, 81),
+        (Difficulty::Hard, Blight::GildedRot, 82),
+    ] {
+        let mut w = new_world(40101);
+        // Match the detached native creation policy, including empty tools.
+        // No history flags, pose, terrain or items are seeded.
+        w.wild.history = Some(History::new(
+            eidolith::wild::identity(w.continental_key().unwrap()),
+            level,
+            Blight::Nullbloom,
+        ));
+        w = VesperWorld::decode_save(&w.encode_save(), SID).unwrap();
+        walk(&mut w, -4);
+        mine(&mut w, -3, 8);
+        gear(&mut w, call);
+        assert_eq!(w.wild.history.as_ref().unwrap().blight(), blight);
+        claim(&mut w, 1);
+        dig(&mut w, 2);
+        claim(&mut w, 2);
+        assert!(w.craft(RECIPE_PRESS_STONE, 3));
+        assert!(w.craft(RECIPE_KINDLE_LUMEN, 2));
+        for _ in 0..2 {
+            wild(&mut w, 92);
+            wait(&mut w, 140);
+        }
+        wild(&mut w, 92);
+        wait(&mut w, 42);
+        walk(&mut w, -32);
+        claim(&mut w, if call == 81 { 7 } else { 8 });
+        walk(&mut w, -382);
+        claim(&mut w, 3);
+        walk(&mut w, -32);
+        wild(&mut w, 92);
+        walk(&mut w, 235);
+        fly(&mut w, 4);
+        claim(&mut w, 4);
+        let bits = w.wild_frame()[12];
+        assert_eq!(w.wild_frame()[23], 5);
+        claim(&mut w, 4);
+        assert_eq!(w.wild_frame()[12], bits);
+        assert_eq!(w.wild.history.as_ref().unwrap().difficulty(), level);
+        walk(&mut w, 376);
+        claim(&mut w, 6);
+        fly(&mut w, 9);
+        claim(&mut w, 9);
+        walk(&mut w, 330);
+        dig(&mut w, 5);
+        claim(&mut w, 5);
+        claim(&mut w, 10);
+        assert_eq!(w.wild_frame()[23], 7);
+    }
+}
+
 // Unlike the long Ascension journey, these routes must leave enough ground
 // to climb out on either bank. Never issue a mining command against a void.
 fn shallow_quarry(w: &mut VesperWorld) {
@@ -401,13 +497,29 @@ fn bell_route(seed: i64, col: i32) {
         q.wild_frame()[23],
         q.encode_save().len()
     );
-    if seed == 8 {
+    if matches!(seed, 8 | 40202 | 40303) {
         for _ in 0..2 {
             wait(&mut q, 40);
             wild(&mut q, 92);
             wait(&mut q, 100);
         }
-        walk(&mut q, 48);
+        let storm = if seed == 40303 { 410 } else { 48 };
+        walk(&mut q, storm);
+        // Some shafts have no Lumen flecks. Light the bank using ordinary
+        // earth and stone and mine the lamp back for the Storm Glass.
+        if q.inventory[4] == 0 {
+            for delta in 0..22 {
+                walk(&mut q, storm + delta);
+                if q.wild_frame()[26] == 94 {
+                    let floor = (q.y + 0.72).round() as i32;
+                    wild(&mut q, 94);
+                    mine(&mut q, storm + 1 + delta, floor - 1);
+                    break;
+                }
+            }
+            assert!(q.inventory[4] > 0);
+            walk(&mut q, storm);
+        }
         fly(&mut q, 4);
         claim(&mut q, 4);
         let saved = q.encode_save();
@@ -416,7 +528,7 @@ fn bell_route(seed: i64, col: i32) {
         assert!(reopened.wild.history.as_ref().unwrap().has(Boss::StormKite));
         assert_eq!(reopened.wild_frame()[12], 11);
         println!(
-            "SCRIBE_OK seed={seed} col=48 y={} history={} bytes={}",
+            "SCRIBE_OK seed={seed} col={storm} y={} history={} bytes={}",
             reopened.y,
             reopened.wild_frame()[12],
             saved.len()

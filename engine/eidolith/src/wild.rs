@@ -10,6 +10,8 @@ pub struct Wild {
     pub(crate) hunt: Option<crate::hunt::Hunt>,
     pub(crate) serial: i32,
     pub(crate) pulse: u8,
+    // A site for the one-shot flourish. Only the victory mask is durable.
+    pub(crate) sundering: Option<(i32, i32)>,
     pub animals: [Animal; 3],
     // One transient visitor borrows the existing WLD1
     // presentation slot when no landmark animal is nearby. No save page.
@@ -45,6 +47,11 @@ impl Wild {
         let tools = u32::from_be_bytes(b[46..].try_into().unwrap());
         if tools & !15 != 0 {
             return Err("unsupported Wild equipment");
+        }
+        // A pre-Chime history can carry a difficulty, never victories.
+        // Otherwise choosing a blight would silently erase an earned mask.
+        if tools & 1 == 0 && h.count() != 0 {
+            return Err("inconsistent Wild progression");
         }
         Ok(Self {
             history: Some(h),

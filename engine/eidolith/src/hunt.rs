@@ -21,12 +21,43 @@ pub struct Hunt {
     life: i32,
     effect: i32,
     timer: i32,
+    surface_in: i32,
     answer: i32,
     hit: bool,
     follow_up: bool,
     echo: bool,
     cycle: i32,
     divisor: i32,
+}
+
+impl Hunt {
+    // A burrow or surge can outlast the impact. Never offer a strike through
+    // that interval or after the aperture closes. The clock is the same fixed
+    // tick used for movement. Even the shortest opening allows a held tap.
+    fn opening(&self, shelter: bool) -> (i32, i32) {
+        use Boss::*;
+        let phase = i32::from(self.fight.phase());
+        let (delay, width) = match self.boss {
+            FenCrown => (0, 130),
+            BellEater => (0, if self.echo { 128 } else { 104 }),
+            PearlWidow => (if self.effect == 5 { 24 } else { 0 }, 84),
+            StormKite => (0, 78),
+            KilnHeart => (18, 132),
+            TideFather => (30, 104),
+            HollowChoir => (if self.cycle % 2 == 0 { 26 } else { 4 }, 90),
+            HoneySaint => (if self.effect == 10 { 20 } else { 0 }, 120),
+            StarWarden => (0, 84 - 6 * (phase - 1)),
+            CinderOracle => (if self.effect == 11 { 32 } else { 14 }, 96),
+        };
+        // Fight::tick recovers for 38-6*phase beats. Equipment and hard
+        // shelter keep a core reachable for the entire remaining interval.
+        let span = (38 - 6 * phase) * self.divisor;
+        if shelter {
+            (0, span)
+        } else {
+            (delay, width.min(span - delay))
+        }
+    }
 }
 
 /// Stock order is the existing moss, earth, stone and Lumen inventory.
@@ -227,6 +258,12 @@ impl VesperWorld {
             }
         }
         p[25] = self.wild.pulse as i32;
+        if self.wild.pulse > 60 {
+            if let Some((x, y)) = self.wild.sundering {
+                p[13] = x;
+                p[15] = y;
+            }
+        }
         if let Some(h) = self
             .wild
             .history
@@ -245,7 +282,11 @@ impl VesperWorld {
             p[12] = a.fight.health() as i32;
             p[13] = a.fight.phase() as i32;
             p[14] = a.state;
-            p[15] = a.timer;
+            p[15] = if a.surface_in > 0 {
+                -a.surface_in
+            } else {
+                a.timer
+            };
             p[16] = a.life;
             p[17] = a.center;
             p[18] = a.floor;
@@ -259,7 +300,13 @@ impl VesperWorld {
                     p[8] = 86;
                     p[9] = 87;
                 }
-                3 if !a.hit && self.core_in_reach(a, self.roots.kit.reach()) => p[8] = 88,
+                3 if !a.hit
+                    && a.surface_in == 0
+                    && (self.world_plan().is_none() || a.timer > 0)
+                    && self.core_in_reach(a, self.roots.kit.reach()) =>
+                {
+                    p[8] = 88
+                }
                 4 if self.ready_offering(a.boss).is_some() && self.core_in_reach(a, 3) => {
                     p[8] = 89;
                     p[26] = 0;
@@ -316,6 +363,22 @@ impl VesperWorld {
                 && self.x <= f64::from(x) + 0.71
             {
                 p[26] = 94
+            }
+            // A bearing to a *band*, never buried resources or an unseen
+            // walkable target. The last step still tests the real floor.
+            if self.world_plan().is_some()
+                && p[25] <= 60
+                && p[11] == 0
+                && grounded
+                && !h.has(Boss::HollowChoir)
+                && !h.has(Boss::HoneySaint)
+            {
+                let local = (x + self.seed.rem_euclid(7) as i32 * 7).rem_euclid(49);
+                p[13] = match local {
+                    0..=6 => 0,
+                    7..=27 => 6 - local,
+                    _ => 49 - local,
+                };
             }
         } else if self.inventory[3] >= 3 {
             p[9] = 81;
@@ -484,6 +547,7 @@ impl VesperWorld {
                         + self.roots.kit.life(),
                     effect: 0,
                     timer: 0,
+                    surface_in: 0,
                     answer: 0,
                     hit: false,
                     follow_up: false,
@@ -540,13 +604,14 @@ impl VesperWorld {
                 for (stock, needed) in self.inventory[1..5].iter_mut().zip(cost) {
                     *stock -= needed;
                 }
+                let site = (a.x, a.y);
                 self.wild.hunt = None;
-                self.wild.pulse =
-                    if matches!(victory, Victory::Sundering(_)) && self.world_plan().is_some() {
-                        210
-                    } else {
-                        60
-                    };
+                if matches!(victory, Victory::Sundering(_)) && self.world_plan().is_some() {
+                    self.wild.sundering = Some(site);
+                    self.wild.pulse = 210;
+                } else {
+                    self.wild.pulse = 60;
+                }
             }
             90 | 91 => self.wild.hunt = None,
             93 => {
@@ -595,6 +660,9 @@ impl VesperWorld {
             }
             _ => return false,
         }
+        if v != 89 && self.wild.sundering.take().is_some() && self.wild.pulse > 60 {
+            self.wild.pulse = 0;
+        }
         self.wild.serial = (self.wild.serial + 1) % 100000;
         true
     }
@@ -630,6 +698,9 @@ impl VesperWorld {
     }
     pub(crate) fn battle_tick(&mut self) {
         self.wild.pulse = self.wild.pulse.saturating_sub(1);
+        if self.wild.pulse <= 60 {
+            self.wild.sundering = None;
+        }
         let (x, y) = self.foot();
         let deep = self.world_plan().is_some();
         let Some(a) = &mut self.wild.hunt else { return };
@@ -640,7 +711,9 @@ impl VesperWorld {
         if a.state >= 4 {
             return;
         }
-        if a.timer > 0 {
+        if a.surface_in > 0 {
+            a.surface_in -= 1;
+        } else if a.timer > 0 {
             a.timer -= 1;
         }
         if self.clock_ticks % i64::from(a.divisor) != 0 {
@@ -649,6 +722,7 @@ impl VesperWorld {
         match a.fight.tick([(x - a.x) as i16, (y - a.y) as i16]) {
             Step::Warn(at, n) => {
                 a.state = 1;
+                a.surface_in = 0;
                 a.cycle = a.cycle.wrapping_add(1);
                 a.timer = i32::from(n) * a.divisor;
                 a.effect = at.effect as i32 + 1;
@@ -668,6 +742,15 @@ impl VesperWorld {
                 a.radius = at.radius as i32;
                 if deep {
                     match (a.boss, at.effect) {
+                        // The Regent hooks the player back toward the intake.
+                        (Boss::FenCrown, Effect::Snare) => a.center += (a.x - x).signum(),
+                        // The Widow snares the seaward edge. The Scribe's
+                        // wake is blown inward. Both retain one clear flank.
+                        (Boss::PearlWidow, Effect::Snare) => a.center += a.x.signum(),
+                        (Boss::StormKite, Effect::Gust) => a.center -= a.x.signum(),
+                        (Boss::CinderOracle, Effect::Ember) => {
+                            a.center += if a.cycle % 2 == 0 { 1 } else { -1 }
+                        }
                         (Boss::HollowChoir | Boss::StarWarden, Effect::Fracture) => {
                             a.center += if a.cycle % 2 == 0 { 1 } else { -1 };
                         }
@@ -701,6 +784,17 @@ impl VesperWorld {
                     matches!(view.effect, 6 | 8 | 11) && (3..=5).any(|d| self.tile(x, y - d) != 0);
 
                 let shelter = self.field_shelter(view, x, y);
+                // Correct guards let the Quill pin a diving core and the
+                // Crucible hold open a heated shell. The Mantle catches a
+                // meteor before it can bury the Oracle. No passive parry.
+                let sustained = deep
+                    && view.answer == 1
+                    && match view.effect {
+                        6 | 7 => self.keeps(Boss::StormKite),
+                        8 => self.keeps(Boss::KilnHeart),
+                        11 => self.keeps(Boss::StarWarden),
+                        _ => false,
+                    };
 
                 let a = view;
                 let avoided = (x - a.center).abs() > a.radius || y < a.floor - 1;
@@ -743,7 +837,11 @@ impl VesperWorld {
                 }
                 a.hit = !safe;
                 a.state = if a.life == 0 { 5 } else { 3 };
-                a.timer = 100;
+                (a.surface_in, a.timer) = if deep && safe {
+                    a.opening(sustained || shelter || cover || silk || lens || glass || avoided)
+                } else {
+                    (0, 100)
+                };
             }
             _ => (),
         }
