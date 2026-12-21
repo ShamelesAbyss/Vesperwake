@@ -237,18 +237,32 @@ inline Gem solid(int m,int f,int mask,int x,int y) noexcept {
             if(flake<3)c=lift(c,-8);
             break;
         }
-        case 28: { // Solid crust with a thin network of annealed seams.
+        case 28: { // Dark glass breaks into plates around a glowing, solid fault.
             const int d=fracture(x,y,f,mask);
-            if (flake<3) c=lift(c,-14);
-            if (pepper==17) c=lift(c,23);
-            if (d==2 && pepper>33) c=lift(c,-11);
-            if (d==1) c=pepper<15 ? 0x9a4442 : 0x502d42;
-            if (!d) c=pepper<22 ? 0xe27848 : 0xb84f3c;
+            const int facet=(x+2*y+3*f+mask)%17;
+            if (facet<5) c=lift(c,-13);
+            if (facet==5 && flake<6) c=lift(c,17);
+            if (flake<3) c=lift(c,-11);
+            if (pepper==17) c=lift(c,17);
+            if (d==3 && pepper<22) c=0x542338;
+            if (d==2) c=pepper<25 ? 0x8c3941 : 0x491c32;
+            if (d==1) c=pepper<19 ? 0xbb503c : 0x722238;
+            if (!d) c=pepper<15 ? 0xffad67 : pepper<44 ? 0xf07448 : 0xd45340;
             break;
         }
-        case 9: case 10: case 31: {
+        case 9: { // Obsidian breaks in crescent-shaped, violet glass facets.
+            const int dx=x+5-f*8, dy=y-(f==1 ? 17 : -3);
+            const int radius=dx*dx+dy*dy;
+            if (radius<94 && f) c=lift(c,-12);
+            if (radius>=94 && radius<113 && f==1) c=lift(c,flake<9 ? 12 : 5);
+            if (radius<63 && radius>48 && pepper<29 && f==2) c=lift(c,13);
+            if (f!=1 && x>3+f && x<12 && y==12-(x+2*f)/3) c=lift(c,-16);
+            if (f==1 && fleck==8 && y<7) c=lift(c,11);
+            if (fault<4 && f==0)c=lift(c,-10);
+            break;
+        }
+        case 10: case 31: {
             const int crack=m==10 ? (y + (x/8)*2 + f)%5 : fault;
-            if (m==9 && (fleck==8 || fleck==9)) c=lift(c,24);
             if (!crack) c=lift(c,-35);
             else if (crack==1) c=lift(c,22);
             if (m==31) {
@@ -391,19 +405,37 @@ inline Gem moving(int m,int f,int mask,int x,int y) noexcept {
         return {lift(ground[m],wave*6),unsigned(alpha)};
     }
     if (m==2) {
-        // Slower folds of cooling clinker, with a gold molten edge.
+        // Cooling rafts shear apart in a continuous 128-unit current.
+        // Separate the exposed gold meniscus from submerged red folds.
+        // Keep both horizontal ports in phase, and feather the buried
+        // joins to the same pigment where successive currents cross.
         const int u=(3*x+16*f)&127;
-        const int heat=crest[u/16];
-        if (!(mask&1) && y<=heat/2) return {0xffe084};
-        const int dx=(u-43)/3, dy=y-7-crest[((u/11)+3)&7];
-        const int sx=(u-97)/3, sy=y-4-heat;
-        const int d=std::min(2*dx*dx+9*dy*dy,3*sx*sx+10*sy*sy+93);
-        const int grit=crest[(u/6)&7]*14;
-        if (d<46+grit) return {0x872e36};
-        if (d<119+grit) return {0xb53b2d};
-        if (d<156+grit && (u<52 || y>5)) return {0xffcf58};
-        if (d<220+grit || (vein==8 && flow<7)) return {0xff8d25};
-        return {lift(0xe85425,heat*5)};
+        const bool top=!(mask&1);
+        constexpr int crestY[]={6,6,5,5,6,8,8,9,9,8,7,6,6,5,4,5};
+        const int i=u/8;
+        const int foldY=(crestY[i]*(8-u%8)+crestY[(i+1)&15]*(u%8))>>3;
+        const int d=y-foldY;
+        if (top && !y) return {0xffed9cu};
+        if (top && y==1) return {u<11 || (u>=66 && u<91) ? 0xffe78bu : 0xffb642u};
+        if (y==15 || !y) return {0xe95029u};
+        if (top) {
+            const int bend=u+2*d;
+            if (bend>=14 && bend<62 && d>=-1 && d<=1)
+                return {d==0 ? 0xa82f32u : 0xd83d29u};
+            if (d==-2 && u<69) return {u<47 ? 0xffb32eu : 0xff8825u};
+            if (d==1 && u>81 && u<117) return {0xffca43};
+            if (d>=-2 && d<=2) return {0xff8023};
+            if (y==11+crest[(i+1)&7] && u>52 && u<102) return {0xc3392d};
+        } else {
+            // Below the lip only the lower-temperature stream is visible.
+            const int bend=u-3*d;
+            if (bend>=31 && bend<102 && d>=0 && d<=2)
+                return {d==0 || bend<64 ? 0xcb372cu : 0xb53432u};
+            if (u<15 && d==3) return {0xbc2c32};
+            if (d==-1 && u<67) return {0xf67223u};
+            if (u>=86 && y==11-crest[i&7]) return {0xf96822u};
+        }
+        return {lift(0xe95029u,crest[i&7]*3)};
     }
     const bool bank=(!(mask&8) && x<=1) || (!(mask&2) && x>=14);
     const bool surface=!(mask&1);
@@ -578,6 +610,10 @@ inline Face neighbors(const std::vector<int16_t>& ids,int c,int r,int w,int h,
         const auto other=beds::unpack(ids[at]);
         const bool gap=dir==4 && other.fill && other.fill<15;
         if (other.material==1 && !gap) face.wet=true;
+        // Only the water side emits contact geometry. A hot bank merely
+        // borrows the lava pigment on its own already opaque rock quad.
+        if (other.material==2 && natural(other) && (material==9 || material==19 || material==28))
+            face.bank=2;
         if (other.material==material && !gap) { face.mask|=dir; return; }
         const bool air=other.tile<0 && other.material==0;
         if (dir==1) face.open=air;
@@ -634,9 +670,12 @@ inline int motif(const Clock& clock, int c, int r, int material, int mask) noexc
     } else {
         // The crest remains aligned while its sheen passes along the run.
         // Scattered glints below the surface follow the frozen world clock.
-        const auto phase=material==2 ? wx*3u+wy*5u :
+        // Adjacent currents in each layer differ by 2-4 phases so a
+        // buried flow never aligns as identical rows of clinker.
+        const auto phase=material==2 ? (wx+wy)*3u+(mix(wy)&1u) :
             (mask&1) ? mix(wx*0x537de1bdu ^ wy*0x27599bu) : wx*3u;
-        f=int((clock.tick/5u + phase)&7u);
+        const unsigned period=material==2 ? ((mask&1) ? 15u : 9u) : 5u;
+        f=int((clock.tick/period + phase)&7u);
     }
     return slot(material,f,mask);
 }
@@ -659,6 +698,17 @@ inline Dye stainPair(uint32_t x,uint32_t y) noexcept {
     return {(a*(1.f-v)+b*v)/255.f,(a*(.75f-v)+b*(.25f+v))/255.f};
 }
 
+// A slow updraft of reflected fire follows the existing mineral bands.
+// Sample both ends at their world vertices, including the signed origin.
+// One period divides the 1440-tick clock. No fluid or heat simulation.
+inline float kilnLight(uint32_t x,uint32_t y,uint32_t tick,float dye) noexcept {
+    // 16-bit turns. The input is a validated field tick (<1440).
+    // The fixed point step is 65536/240 = 4096/15.
+    const uint32_t phase=((x*7u+y*17u)<<8) + tick*4096u/15u + uint32_t(dye*16384.f);
+    const float ridge=1.f-float(std::abs(int(phase&65535u)-32768))/32768.f;
+    return ridge*ridge*(3.f-2.f*ridge);
+}
+
 // Slowly refracted light traverses more than one tile. The surface and
 // body share their boundary sample and the phase wraps at tick 1440.
 inline float caustic(uint32_t x,uint32_t y,uint32_t tick) noexcept {
@@ -674,6 +724,7 @@ void paint(Q& q,const Clock& clock,int c,int r,beds::Bed bed,Face face,
     const bool mist=m==24 || m==25;
     const bool liquid=m==1 || m==26 || m==27;
     if (m==1 && !face.unsupported) face.mask|=4;
+    if (m==2 && !face.open) face.mask|=1; // no meniscus under a sealed roof
     const float fraction=bed.fill ? bed.fill/15.f : 1.f;
     if (fraction<1.f) {
         face.mask &= ~1;
@@ -708,6 +759,20 @@ void paint(Q& q,const Clock& clock,int c,int r,beds::Bed bed,Face face,
             }
             q.tr*=.89f+.11f*a; q.tg*=.81f+.19f*a;
             q.br*=.89f+.11f*b; q.bg*=.81f+.19f*b;
+        } else if (m==28 || face.bank==2) {
+            // Keep glassy crust visibly solid. The lighter fractures
+            // carry the warm shift. Water suppresses the reflected fire.
+            const auto glaze=[&](uint32_t y,float dye,bool rim,float& red,float& g,float& blue) {
+                const float wave=kilnLight(xw,y,clock.tick,dye);
+                const float heat=face.wet ? 0.f : face.bank==2 ? .64f+.36f*wave : wave*.67f;
+                red*=.78f+.22f*dye;
+                g*=.88f+.12f*dye;
+                red+=(1.f-red)*(.66f*heat+(rim?.21f:0.f));
+                g+=(1.f-g)*(.44f*heat+(rim?.31f:0.f));
+                blue*=1.f-.24f*heat;
+            };
+            glaze(yw,a,face.open,q.tr,q.tg,q.tb);
+            glaze(yw+1u,b,false,q.br,q.bg,q.bb);
         } else if(m==4 || (m>=17 && m<=19) || m==21) {
             // Pool iron staining across several adjacent rock beds.
             // Warm ridges bleed to indigo hollows even at low light.

@@ -100,7 +100,37 @@ static void galleries() {
     std::printf("KARST_PASS %u scene cases, peak %u/%u added within %u\n",
         ncases,peak,karst::kLimit,kVistaBudget);
 }
+static void glassworks() {
+    Q still[kVistaBudget]{}, moving[kVistaBudget]{};
+    unsigned peak=0, cases=0;
+    for(int i=-720;i<720;++i) for(int shape=0;shape<3;++shape) {
+        const float w=shape==0 ? 588.f : shape==1 ? 1482.f : 2304.f;
+        const float h=shape==0 ? 1198.f : shape==1 ? 1340.f : 890.f;
+        const float u=std::min(26.f,h*.038f);
+        const unsigned seed=unsigned(i*97)&65535u;
+        vitrial::Sky<Q> sky{still,w,h,0,h,u,0,.5f,seed,false,false};
+        const float stride=std::max(w*.411f,13.7f*u);
+        const float travel=i*.013f;
+        underways::glassworks(sky,underways::ink[6],u,stride,travel,0);
+        // Three visible pots, at most 35 primitives per pot. The
+        // remainder of the background has the terrain budget untouched.
+        const unsigned n=sky.count;
+        assert(n>0 && n<=105);
+        peak=std::max(peak,n);
+        sky.dst=moving;
+        sky.count=0;
+        underways::glassworks(sky,underways::ink[6],u,stride,travel,0);
+        assert(n==sky.count && !std::memcmp(still,moving,n*sizeof(Q)));
+        sky.count=0;
+        sky.t=1;
+        underways::glassworks(sky,underways::ink[6],u,stride,travel,0);
+        assert(sky.count!=n || std::memcmp(still,moving,n*sizeof(Q)));
+        ++cases;
+    }
+    std::printf("GLASSWORKS_PASS %u cases, peak %u/105 records\n",cases,peak);
+}
 int main() {
+    glassworks();
     galleries();
     Q out[kVistaBudget+1]{}, replay[kVistaBudget]{};
     out[kVistaBudget].flags=123;
@@ -123,7 +153,7 @@ int main() {
         invalid.u1=bad;
         assert(!drawVitrial(invalid,out,kVistaBudget,1024,824));
     }
-    unsigned cases=0, peak=0;
+    unsigned cases=0, peak=0, kiln=0;
     for(unsigned style:{0,1,2,3,4,5,7,8,9,10,11,12,13,14,15,16,17,18,19,20}) for(unsigned s=0;s<128;s++) for(unsigned i=0;i<96;i++){
         const float w= i%3==0 ? 541.f : i%3==1 ? 1482.f : 2304.f;
         const float h= i%3==0 ? 1199.f : i%3==1 ? 1340.f : 890.f;
@@ -142,9 +172,11 @@ int main() {
             assert(a.flags==0);
             for(float c:{a.tr,a.tg,a.tb,a.ta,a.br,a.bg,a.bb,a.ba})assert(c>=0 && c<=1);
         }
+        if(style==15)kiln=std::max(kiln,n);
         if(n>peak)peak=n;
         cases++;
     }
+    std::printf("INFERNUM_PASS peak %u/%u\n",kiln,kVistaBudget);
     std::printf("VITRIAL_SKY_PASS %u cases, peak %u/%u\n",cases,peak,kVistaBudget);
     return 0;
 }
