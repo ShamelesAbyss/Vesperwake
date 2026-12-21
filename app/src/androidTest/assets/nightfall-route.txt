@@ -1,0 +1,92 @@
+# C4 Tiny 1963716225. Choose the gilded or null Chime at 'oath'.
+# X columns are walk targets. sink digs underfoot to a Y row. No state restores.
+root 1 120
+wait 6
+root 1 121
+wait 6
+root 1 122
+wait 6
+root 1 123
+wait 6
+move 1 5
+tree 24
+root 3 163
+wait 5
+root 3 165
+wait 5
+root 3 165
+move -1 19
+wait 8
+root 6 215
+root 6 218
+root 6 224
+root 6 215
+tree 28
+photo home
+walk 209
+cut 207 -29
+cut 207 -28
+cut 208 -28
+cut 208 -27
+cut 210 -27
+cut 207 -27
+cut 211 -27
+cut 209 -28
+cut 208 -26
+cut 207 -26
+cut 209 -27
+cut 208 -25
+cut 210 -25
+cut 207 -25
+cut 211 -25
+cut 209 -26
+root 4 204
+sink 89
+cut 210 88
+cut 210 89
+cut 211 88
+root 4 205
+make 12
+cut 211 89
+make 13
+photo copper
+sink 147
+cut 210 146
+make 15
+make 7
+make 8
+make 9
+make 10
+oath
+photo iron
+rise
+walk 188
+duel oath
+walk 204
+lift
+walk 251
+duel 1
+walk 209
+tunnel 2
+duel 2
+rise
+walk 390
+duel 3
+lift
+wait 152
+lift
+walk 80
+sky 4
+duel 4
+walk -390
+duel 6
+walk -448
+sky 9
+duel 9
+walk 318
+tunnel 5
+duel 5
+duel 10
+rise
+walk 238
+photo homecoming
