@@ -61,10 +61,12 @@ step() {
   local name=$1 scenario=$2 expected=$3
   shift 3
   timeout 10s adb shell am force-stop "$app"
-  timeout 210s adb shell am instrument -w -r -e scenario "$scenario" "$@" "$app.test/$ns.GenesisSmoke" | tee "$name.log"
+  local deadline=210
+  if [[ $scenario == riverSoak ]]; then deadline=330; fi
+  timeout "$deadline" adb shell am instrument -w -r -e scenario "$scenario" "$@" "$app.test/$ns.GenesisSmoke" | tee "$name.log"
   grep -Fq "$expected" "$name.log"
   grep -Fq "INSTRUMENTATION_CODE: -1" "$name.log"
-  if [[ $scenario == riverSlots ]]; then
+  if [[ $scenario == riverSlots || $scenario == riverSoak ]]; then
     mkdir "$name-frames"
     adb exec-out run-as "$app" tar -cf - files | tar -xf - -C "$name-frames" --wildcards 'files/switch-*'
   fi
@@ -118,12 +120,14 @@ size 1040x850 160
 step wide riverSlots RIVER_SWITCH_PASS
 if [[ ${1:-} == displays || ${1:-} == full37 ]]; then
   size 541x1199 210
-  step odd riverSlots RIVER_SWITCH_PASS
   if [[ ${1:-} == full37 ]]; then
+    step odd riverSoak RIVER_SWITCH_PASS
     for leg in grove camp homecheck; do
       step "$leg" waterJourney WATER_JOURNEY_PASS -e from "$leg" -e until "$leg" -e seed 40101 -e terrain 2 -e tree 5
       adb exec-out run-as "$app" cat files/journey/backend.json >"$leg.json"
     done
+  else
+    step odd riverSlots RIVER_SWITCH_PASS
   fi
   exit 0
 fi

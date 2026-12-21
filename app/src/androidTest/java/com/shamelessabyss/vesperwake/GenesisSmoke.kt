@@ -41,6 +41,7 @@ class GenesisSmoke : Instrumentation() {
         sendStatus(1, Bundle().apply { putString("stage",text) })
     }
     @Volatile private var resumed:Activity?=null
+    private val retiredFields=java.util.concurrent.atomic.AtomicInteger()
     private val observer=object:Application.ActivityLifecycleCallbacks {
         override fun onActivityCreated(a:Activity,b:Bundle?) {}
         override fun onActivityStarted(a:Activity) {}
@@ -48,7 +49,10 @@ class GenesisSmoke : Instrumentation() {
         override fun onActivityPaused(a:Activity) { if(resumed===a) resumed=null }
         override fun onActivityStopped(a:Activity) {}
         override fun onActivitySaveInstanceState(a:Activity,b:Bundle) {}
-        override fun onActivityDestroyed(a:Activity) { if(resumed===a) resumed=null }
+        override fun onActivityDestroyed(a:Activity) {
+            if(resumed===a) resumed=null
+            if(a is MainActivity) retiredFields.incrementAndGet()
+        }
     }
     private fun launch() {
         resumed=null
@@ -3430,7 +3434,7 @@ class GenesisSmoke : Instrumentation() {
                 result.putString("stream","\nRIVER_CREATE_PASS\n")
                 finish(Activity.RESULT_OK,result); return
             }
-            if(scenario=="riverSlots" || scenario=="riverCabin" || scenario=="riverBack") {
+            if(scenario=="riverSlots" || scenario=="riverSoak" || scenario=="riverCabin" || scenario=="riverBack") {
                 val storage=targetContext.getSharedPreferences("vesper_worlds_v1", Context.MODE_PRIVATE)
                 val slots=com.shamelessabyss.vesperwake.core.WorldSlot.entries
                 fun current()=storage.getString("active",null)
@@ -3447,10 +3451,14 @@ class GenesisSmoke : Instrumentation() {
                 val order=when(scenario) {
                     "riverCabin" -> listOf(2)
                     "riverBack" -> listOf(1)
+                    "riverSoak" -> List(3){listOf(2,3,1,2,1)}.flatten()
                     else -> listOf(2,3,1,2,1)
                 }
+                val prior=ArrayList<java.lang.ref.WeakReference<Activity>>()
+                val initialRetired=retiredFields.get()
                 for((ix,n) in order.withIndex()) {
                     val before=checkNotNull(resumed)
+                    prior.add(java.lang.ref.WeakReference(before))
                     val untouched=(1..3).filter{it!=origin && it!=n}.associateWith(::saved)
                     waitForVulkanInputWitness()
                     val screen=descriptiveView("Vesperwake world")
@@ -3483,6 +3491,29 @@ class GenesisSmoke : Instrumentation() {
                     check(doc.getJSONObject("renderer_backend").getJSONObject("lumen").getBoolean("proven_direct_vulkan"))
                     checkpoint("river: $origin -> $n, $title, Vulkan ready")
                     origin=n
+                }
+                if(scenario=="riverSoak") {
+                    val deadline=SystemClock.uptimeMillis()+12000
+                    while(retiredFields.get()-initialRetired<prior.size && SystemClock.uptimeMillis()<deadline) {
+                        SystemClock.sleep(100)
+                    }
+                    fun record(stage:String) {
+                        val mem=android.os.Debug.MemoryInfo()
+                        android.os.Debug.getMemoryInfo(mem)
+                        checkpoint("retirement $stage requested=${prior.size} destroyed=${retiredFields.get()-initialRetired}"+
+                            " referenced=${prior.count { it.get()!=null }} pss_kib=${mem.totalPss}"+
+                            " native_bytes=${android.os.Debug.getNativeHeapAllocatedSize()}")
+                    }
+                    record("live")
+                    // Only the test driver requests collection, after all normal-play
+                    // measurements. Collection timing is advisory, never a pass gate.
+                    repeat(2) {
+                        System.gc()
+                        System.runFinalization()
+                        SystemClock.sleep(1200)
+                    }
+                    record("settled")
+                    check(retiredFields.get()-initialRetired>=prior.size) { "Outgoing Activity did not retire" }
                 }
                 result.putString("stream","\nRIVER_SWITCH_PASS\n")
                 finish(Activity.RESULT_OK,result); return
