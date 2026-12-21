@@ -1733,12 +1733,18 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
                 // Only classify natural C4 beds. Journal edits, active Lumen
                 // and every untagged world keep their original Prisma IDs.
                 if (extended && strata::natural(bed) && n<kMaxInstances) {
-                    const auto face=strata::neighbors(frame.terrain_ids,c,r,cols,rows,bed.material);
+                    const auto face=strata::neighbors(frame.terrain_ids,c,r,cols,rows,bed.material,bed.fill);
                     const float t=beds::shade(deep_air,lvl,day,face.mask!=15);
                     QuadInstance q{};
                     q.x0=x0; q.y0=y0; q.x1=x1; q.y1=y1;
                     strata::paint(q,strataClock,c,r,bed,face,t,bounce);
                     out[n++]=q;
+                    // A wet edge and a moss lip are mutually exclusive.
+                    // Spend at most the two existing terrain instances.
+                    if (face.contact && n<kMaxInstances) {
+                        strata::glint(out[n++],q,strataClock,c,r,face,bed.fill,t);
+                        continue;
+                    }
                     // Exposed moss inherits the original irregular green lip.
                     // Crop its source and destination equally to show the bed.
                     if (face.open && tid>=0 && tid<48 && n<kMaxInstances) {

@@ -22,7 +22,8 @@ struct Quad {
     uint32_t flags;
 };
 static_assert(sizeof(Quad)==68);
-constexpr int n=rock::sprites+15;
+constexpr int edges=rock::sprites+15;
+constexpr int n=edges+2*rock::glints;
 constexpr int columns=32;
 constexpr int w=columns*16,h=((n+columns-1)/columns)*16;
 constexpr int sky[]={23,16,41};
@@ -54,7 +55,26 @@ struct Fixture {
             }
         }
         for(unsigned fill=1;fill<=15;fill++) tile(1,int(fill%8),14,fill);
+        for(int direction : {1,4,8,2}) for(unsigned bank : {5u,2u}) {
+            for(int f=0;f<6;++f) edge(direction,bank,f);
+        }
         if(quads.size()!=n)throw std::runtime_error("missing contact or motion frame");
+    }
+
+    void edge(int direction,unsigned bank,int f) {
+        const int idx=int(quads.size());
+        const rock::Clock clock{0,0,unsigned(f*6)};
+        Quad water{},mark{};
+        water.x0=float((idx%columns)*16);
+        water.y0=float((idx/columns)*16);
+        water.x1=water.x0+16;
+        water.y1=water.y0+16;
+        water.ta=water.ba=1.f;
+        water.flags=1;
+        rock::glint(mark,water,clock,0,0,{0,true,false,false,direction,bank},0,.81f);
+        quads.push_back(mark);
+        const int row=(direction==8 || direction==2 ? 12 : 0)+(bank==2 ? 6 : 0);
+        images.push_back(rock::sprites+row+f);
     }
 
     void tile(int m,int frame,int mask,unsigned fill) {
@@ -62,12 +82,12 @@ struct Fixture {
         rock::Clock clock{uint32_t(-718),uint32_t(-89),0};
         // Position the sample above the requested cut or animation phase.
         int c=0, probe=0;
-        for(;probe<128;++probe) {
+        for(;probe<16384;++probe) {
             c=rock::cycle(m)<0 ? probe : 0;
-            clock.tick=unsigned(probe*5);
+            clock.tick=unsigned(probe*5)%1440u;
             if(rock::motif(clock,c,0,m,mask)==image) break;
         }
-        if(probe==128)throw std::runtime_error("unreachable atlas image");
+        if(probe==16384)throw std::runtime_error("unreachable atlas image");
         const bool liquid=m==1 || (m>=24 && m<=27);
         beds::Bed bed{liquid?-1:129,unsigned(m),!(mask&1),fill};
         Quad q{};
@@ -93,9 +113,12 @@ struct Fixture {
                 const float tint[]={q.tr+(q.br-q.tr)*t,q.tg+(q.bg-q.tg)*t,q.tb+(q.bb-q.tb)*t};
                 // The original row and column come from the chosen motif,
                 // independently of the submitted normalized UVs.
-                const int sourceY=idx<rock::sprites ? y%16 :
-                    int(.05f+t*((idx-rock::sprites+1)*16.f/15.f-.1f));
-                const int offset=rock::pixelIndex(images[idx],x%16,sourceY);
+                const int facing=idx<edges ? 0 : (idx-edges)/12;
+                const int sourceX=facing==3 ? 15-x%16 : x%16;
+                const int sourceY=idx>=rock::sprites && idx<edges ?
+                    int(.05f+t*((idx-rock::sprites+1)*16.f/15.f-.1f)) :
+                    facing==1 ? 15-y%16 : y%16;
+                const int offset=rock::pixelIndex(images[idx],sourceX,sourceY);
                 const int alpha=page[offset+3];
                 if(alpha==255)++opaque; else ++blended;
                 for(int channel=0;channel<3;channel++){
@@ -116,7 +139,7 @@ struct Fixture {
             }
         }
         if(!opaque || !blended || !clear)throw std::runtime_error("missing coverage");
-        std::printf("LUMEN_MATERIAL_PASS %d motifs, 15 fills, %u opaque + %u blended + %u clear pixels\n",
+        std::printf("LUMEN_MATERIAL_PASS %d motifs, 15 fills, 48 wet interfaces, %u opaque + %u blended + %u clear pixels\n",
             rock::sprites,opaque,blended,clear);
     }
 };
