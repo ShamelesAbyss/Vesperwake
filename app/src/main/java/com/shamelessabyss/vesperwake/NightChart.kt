@@ -33,16 +33,32 @@ internal class NightChart {
     private var label=""
     private var home:NightStores.Location?=null
     private var pack:NightStores.Location?=null
+    private fun published(location:NightStores.Location?)=location?.takeIf { NightHeading.inBounds(it) }
     private var target:Trailmark?=null
     private var pins:List<Trailmark> = emptyList()
     private val waypoints=arrayOfNulls<NightWaypoint>(NightWaypoint.COUNT)
     private var observed=0L
     var following:NightWaypoint?=null; private set
+    private var destination:NightStores.Location?=null
+    var guidance:NightHeading?=null; private set
     fun waypoint(slot:Int)=waypoints.getOrNull(slot)
     fun follow(slot:Int?) {
         if(slot!=null && waypoint(slot)==null) return
         following=slot?.let(::waypoint)
+        destination=null
+        guidance=following?.heading
         updateLabel()
+    }
+    /** Only accept the actual object from this Field's latest Camp or Market
+     * observation. Navigation never submits a command or sets a trailmark. */
+    fun guideTo(point:NightStores.Location):Boolean {
+        if(!ready || (point!==home && point!==pack)) return false
+        val aim=NightHeading.location(point) ?: return false
+        following=null
+        destination=point
+        guidance=aim
+        updateLabel()
+        return true
     }
     fun erase(slot:Int) {
         if(slot !in waypoints.indices) return
@@ -65,8 +81,14 @@ internal class NightChart {
         return point
     }
     private fun updateLabel() {
+        // Clearing or replacing the nearest dropped pack ends its bearing.
+        // Equal fresh reports retain the selected point.
+        if(destination!=null && destination!=home && destination!=pack) {
+            destination=null
+            guidance=null
+        }
         val mark=target
-        label=following?.compass(x,y) ?: if(mark==null) "X $x" else {
+        label=guidance?.compass(x,y) ?: if(mark==null) "X $x" else {
             val d=mark.x-x
             "M${mark.id} "+when { d<0 -> "W ${-d}"; d>0 -> "E $d"; else -> "X 0" }
         }
@@ -84,8 +106,9 @@ internal class NightChart {
     val bearing get()=target
 
     fun stores(stores:NightStores) {
-        home=stores.home
-        pack=stores.dropped
+        home=published(stores.home)
+        pack=published(stores.dropped)
+        updateLabel()
     }
 
     fun cell(x:Int,y:Int):Int=sheets[key(x shr 4,y shr 4)]?.get(offset(x,y))?.toInt() ?: VOID
@@ -108,6 +131,8 @@ internal class NightChart {
             sheets.clear(); finds.clear()
             waypoints.fill(null)
             following=null
+            destination=null
+            guidance=null
             home=null; pack=null
             session=sid
         }
@@ -124,12 +149,12 @@ internal class NightChart {
             (y-strata.elevation(column)+1).coerceAtLeast(0) else null
         pins=marks
         target=marks.firstOrNull { it.id==focused }
-        updateLabel()
         // Values from pages already published to the HUD take precedence.
         road?.roots?.let { panel ->
-            if(panel.page==6) home=NightStores.from(null,panel.p,null,null).home
-            if(panel.page==3) pack=NightStores.from(panel.p,null,null,null).dropped
+            if(panel.page==6) home=published(NightStores.from(null,panel.p,null,null).home)
+            if(panel.page==3) pack=published(NightStores.from(panel.p,null,null,null).dropped)
         }
+        updateLabel()
         val rx=min(10,(spanX/2-1).toInt())
         val ry=min(6,(spanY/2-1).toInt())
         val minX=max(x-rx,left); val maxX=min(x+rx,left+cols-1)
@@ -221,7 +246,7 @@ internal class NightChart {
             val yy=midY+(pin.y-y).coerceIn(-6,6)*s
             batch.rect(xx-scale,yy-4*scale,xx+scale,yy+3*scale,0xffd892fc.toInt())
         }
-        val point=following
+        val point=guidance
         if(point!=null && (point.x!=x || point.y!=y)) {
             // Clip the ray to the relief's edge without skewing the bearing.
             val dx=(point.x-x).toFloat()
@@ -257,7 +282,7 @@ internal class NightChart {
 
     /** Small pixel map for the paused Android dialog. At overview scale,
      * select the most useful sample per pixel regardless of traversal order. */
-    fun pixels(width:Int,height:Int,view:Viewport,hit:NightHits?=null):IntArray {
+    fun pixels(width:Int,height:Int,view:Viewport,hit:NightHits?=null,letterScale:Int=1):IntArray {
         require(width in 32..512 && height in 32..320 && view.step>=.0625f)
         hit?.prepare(width,height,this,observed)
         val values=ByteArray(width*height)
@@ -304,26 +329,27 @@ internal class NightChart {
         home?.let { marker(it.x,it.y,5,0xffffd373.toInt()) }
         pack?.let { marker(it.x,it.y,5,0xffff8f92.toInt()) }
         for(pin in pins) marker(pin.x,pin.y,if(pin==target) 5 else 3,0xffd898ff.toInt())
-        fun pennant(pin:NightWaypoint) {
+        fun pennant(pin:NightHeading) {
             val xx=sx(pin.x)
             val yy=sy(pin.y)
-            val top=if(yy<12) yy+3 else yy-11
-            val left=if(xx+9<width) xx+1 else xx-8
+            if(xx !in 0 until width || yy !in 0 until height) return
+            val scale=letterScale.coerceIn(1,when { height>=46 -> 3; height>=36 -> 2; else -> 1 })
+            val w=3*scale+4
+            val h=5*scale+4
+            val top=if(yy<h+4) yy+4 else yy-3-h
+            val left=if(xx+w<width) xx+1 else xx-w
             val color=pin.color
-            val glyph=when(pin.slot) {
-                0 -> 0b010_101_111_101_101
-                1 -> 0b110_101_110_101_110
-                else -> 0b011_100_100_100_011
-            }
-            for(i in min(yy,top)..max(yy,top+8)) dot(xx,i,color)
-            for(i in 0..7) for(j in 0..8) {
-                val ink=i==0 || i==7 || j==0 || j==8 ||
-                    i in 2..4 && j in 2..6 && glyph and (1 shl (14-(j-2)*3-(i-2)))!=0
+            val glyph=pin.glyph
+            for(i in min(yy,top)..max(yy,top+h-1)) dot(xx,i,color)
+            for(i in 0 until w) for(j in 0 until h) {
+                val ink=i==0 || i==w-1 || j==0 || j==h-1 ||
+                    i in 2 until w-2 && j in 2 until h-2 &&
+                    glyph and (1 shl (14-(j-2)/scale*3-(i-2)/scale))!=0
                 dot(left+i,top+j,if(ink) colors[0] else color)
             }
         }
-        for(pin in waypoints) if(pin!=null && pin!=following) pennant(pin)
-        following?.let(::pennant)
+        for(pin in waypoints) if(pin!=null && pin!=following) pennant(pin.heading)
+        guidance?.let(::pennant)
         if(ready) marker(x,y,4,-1,true)
         if(hit!=null) for(dir in intArrayOf(-1,1)) for(d in 5..7) {
             dot(width/2+dir*d,height/2,0xffffdda8.toInt())

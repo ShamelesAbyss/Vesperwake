@@ -5,7 +5,92 @@ import com.shamelessabyss.vesperwake.core.*
 
 /** Exercise the actual map renderer and hit plane. Synthetic observations only. */
 internal object NightWaypointChecks {
+    private fun destinations() {
+        val chart=NightChart()
+        val trail=Trailmark(7,20,23)
+        fun see(t:Long,x:Int=0,sid:Long=2) {
+            chart.observe(sid,t,x+.1,20.1,t,x-13,12,27,17,IntArray(27*17),null,
+                null,null,null,listOf(trail),7,null,Biome.LANTERNFEN,24f,16f)
+        }
+        fun report(camp:Int=2,house:Int=3,bag:Int?= -100):NightStores {
+            val hearth=IntArray(28).apply {
+                this[0]=RootsPanel.QUERY;this[7]=90
+                if(bag!=null) {
+                    this[13]=1;this[21]=bag;this[22]=70
+                }
+            }
+            val base=IntArray(28).apply {
+                this[0]=RootsPanel.QUERY;this[7]=90
+                this[17]=camp;this[18]=house;this[19]=17
+            }
+            return NightStores.from(hearth,base,null,null)
+        }
+        val first=report()
+        val home=checkNotNull(first.home)
+        val pack=checkNotNull(first.dropped)
+        chart.stores(first)
+        check(!chart.guideTo(home))
+        see(20)
+        check(!chart.guideTo(home))
+        chart.stores(first)
+        val pin=checkNotNull(chart.pin(0,0,20))
+        check(!chart.guideTo(home.copy()) && chart.following==pin)
+        check(chart.guideTo(home) && chart.following==null && chart.waypoint(0)==pin)
+        val heading=checkNotNull(chart.guidance)
+        check(heading.compass(0,20)=="H NE 5" && heading.directions(0,20)=="Home NE 5 tiles · east 3 · up 4 · at 3, 16")
+        check(heading.directions(3,16)=="Home · here · at 3, 16")
+        check(chart.bearing==trail)
+        see(50,6)
+        check(chart.guidance?.compass(chart.x,chart.y)=="H NW 5")
+        chart.stores(report())
+        check(chart.guidance==heading && !chart.guideTo(pack))
+        chart.stores(report(house=17))
+        check(chart.guidance==null && chart.bearing==trail)
+        val location=chart.destinations.single { it.label=="Pack" }
+        check(chart.guideTo(location) && chart.guidance?.code=='P')
+        // A Market marker in fog is a published address only. No terrain
+        // pixel, permitted tap or survey sheet is created by following it.
+        val before=chart.sheetCount
+        val viewport=NightChart.Viewport(-100,70,.125f)
+        val hits=NightHits(94,216)
+        val letter=chart.pixels(94,216,viewport,hits,1)
+        val large=chart.pixels(94,216,viewport,hits,3)
+        val color=checkNotNull(chart.guidance).color
+        check(large.count { it==color }>letter.count { it==color })
+        check(hits.cells.all { it==Long.MIN_VALUE })
+        check(chart.pin(1,hits,108*94+47)==null && chart.sheetCount==before)
+        check(chart.cell(location.x,location.y)==0)
+        val batch=LumenQuadBatch(1536,320)
+        chart.mini(batch,LumenUiAtlas.bake(),600f,52f,1f,245f,410f)
+        check(batch.count in 8..80 && batch.dropped==0)
+        chart.stores(report(house=17,bag= -99))
+        check(chart.guidance==null)
+        check(chart.guideTo(chart.destinations.last()))
+        chart.stores(report(bag=null))
+        check(chart.guidance==null && chart.waypoint(0)==pin)
+        for((state,code) in listOf(0 to 'S',1 to 'H',2 to 'H',3 to 'R')) {
+            chart.stores(report(camp=state))
+            check(chart.guideTo(chart.destinations.first()) && chart.guidance?.code==code)
+            chart.follow(0)
+            check(chart.guidance==pin.heading)
+        }
+        check(!chart.guideTo(NightStores.Location("Home",0,21)))
+        check(NightHeading.location(NightStores.Location("Pack",Int.MAX_VALUE,0))==null)
+        check(NightHeading.location(NightStores.Location("Ore",1,21))==null)
+        check(chart.guideTo(chart.destinations.first()))
+        see(1)
+        check(chart.guidance==null && chart.destinations.isEmpty())
+        chart.stores(first)
+        check(chart.guideTo(pack))
+        see(90,sid=5)
+        check(chart.guidance==null && chart.destinations.isEmpty() && !chart.guideTo(pack))
+        chart.stores(report(house=Int.MAX_VALUE,bag=Int.MIN_VALUE))
+        check(chart.destinations.isEmpty() && chart.guidance==null)
+        println("NIGHT_GUIDE_PASS Camp and Market reports, pin and trail isolation, stale targets, scaled flags, no revealed tiles")
+    }
+
     fun verify() {
+        destinations()
         val chart=NightChart()
         val marks=listOf(Trailmark(31,27,21))
         val cells=IntArray(27*17)
