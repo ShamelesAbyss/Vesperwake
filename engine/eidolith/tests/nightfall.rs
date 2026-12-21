@@ -124,7 +124,97 @@ fn stride(w: &mut VesperWorld, col: i32) {
     panic!("failed to walk to {col}");
 }
 
+// Independent branches from the earned station, before and after each
+// blight victory. Nothing from a trial is granted to the main itinerary.
+fn sanctuary(mut w: VesperWorld, after: bool) {
+    let open = w.wild_frame();
+    let brew = if open[11] == 7 { 97 } else { 98 };
+    let item = if brew == 97 { 3 } else { 1 };
+    let before = w.inventory;
+    assert_eq!((open[19] >> 16, open[19] & 7), (0x4257, 5));
+    assert_eq!(open[19] & (1 << 13) != 0, after);
+    assert_eq!((open[8], open[26]), (96, 85));
+    assert!(wild(&mut w, 96));
+    assert!(!w.wild_use(w.world_session_id, open[10] as u32, 85));
+    assert_eq!(w.inventory[4], before[4] - 1);
+    let lit = w.wild_frame();
+    assert_eq!(
+        (lit[19] >> 16, lit[19] & 7, lit[11], lit[26]),
+        (0x4257, 3, 0, brew)
+    );
+    assert_eq!(lit[12], open[12]);
+    assert!(!wild(&mut w, 85));
+    reopen(&mut w);
+    assert_eq!(w.wild_frame()[19], lit[19]);
+    let mut walk = w.clone();
+    for _ in 0..9 {
+        walk.step_tick(-1., false);
+    }
+    wait(&mut walk, 8);
+    assert_eq!((walk.wild_frame()[19] & 7, walk.wild_frame()[11]), (4, 0));
+    for _ in 0..9 {
+        walk.step_tick(-1., false);
+    }
+    wait(&mut walk, 8);
+    assert_eq!(
+        (walk.wild_frame()[19] & 7, walk.wild_frame()[11]),
+        (5, open[11])
+    );
+    let mut base = w.clone();
+    assert!(dig(&mut base, 189, -31));
+    assert_eq!(base.inventory, before);
+    assert_eq!(base.wild_frame()[11], open[11]);
+    assert_eq!(base.wild_frame()[19] & 7, 5);
+    assert!(wild(&mut base, 85));
+    assert_eq!(base.wild_frame()[19] >> 16, 0);
+    assert_eq!(base.wild_frame()[26], 90);
+    let life = base.wild_frame()[16];
+    let rev = w.wild_frame()[10] as u32;
+    assert!(!wild(&mut w, 195 - brew));
+    if brew == 98 {
+        let mut hurt = w.clone();
+        hurt.hearth_damage(28);
+        let hp = hurt.roots_frame(3)[7];
+        assert!(wild(&mut hurt, 98));
+        assert_eq!(hurt.roots_frame(3)[7], hp + 20);
+    }
+    assert!(wild(&mut w, brew));
+    assert!(!w.wild_use(w.world_session_id, rev, brew));
+    assert!(!wild(&mut w, brew));
+    assert_eq!(w.inventory[item], before[item] - 1);
+    assert_eq!(w.wild_frame()[16], brew);
+    let mut cold = w.clone();
+    reopen(&mut cold);
+    assert_eq!(cold.wild_frame()[19] & !(1 << 14), lit[19]);
+    if brew == 98 && before[1] == 2 {
+        assert_ne!(cold.wild_frame()[19] & (1 << 14), 0);
+        assert!(!wild(&mut cold, 98));
+        assert_eq!(cold.inventory[1], 1);
+    }
+    assert_eq!(cold.wild_frame()[16], 0);
+    assert_eq!(cold.inventory, w.inventory);
+    let mut clock = w.clone();
+    wait(&mut clock, if after { 2699 } else { 1799 });
+    assert_eq!(clock.wild_frame()[16], brew);
+    wait(&mut clock, 1);
+    assert_eq!(clock.wild_frame()[16], 0);
+    if brew == 97 {
+        let mut high = w.clone();
+        assert!(wild(&mut high, 83));
+        assert!(wild(&mut cold, 83));
+        wait(&mut high, 67);
+        wait(&mut cold, 67);
+        assert!(high.y < cold.y, "{} vs {}", high.y, cold.y);
+    }
+    assert!(dig(&mut w, 189, -31));
+    assert!(wild(&mut w, 85));
+    assert_eq!(w.wild_frame()[16], life + 1);
+}
+
 fn claim(w: &mut VesperWorld, id: i32) {
+    if matches!(id, 7 | 8) {
+        sanctuary(w.clone(), false);
+    }
     let p = w.wild_frame();
 
     assert_eq!(p[11], id);
@@ -162,6 +252,9 @@ fn claim(w: &mut VesperWorld, id: i32) {
                     claim(&mut again, 1);
                     assert_eq!(again.inventory[1], stock[1]);
                     assert_eq!(again.inventory[3], stock[3] - 1);
+                }
+                if matches!(id, 7 | 8) {
+                    sanctuary(w.clone(), true);
                 }
                 assert_eq!(updated[14], 0);
                 assert_ne!(updated[26], 90);

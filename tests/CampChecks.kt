@@ -126,5 +126,42 @@ fun main(){
         loft.hands(rack,160f,120f,.5,0.0,16f,.5,-.72,0)
         check(rack.count==0 && "Repair" in loft.status)
     }
-    println("Camp and loft navigation, 128 storage masks, 720 keeper poses and HUD pressure passed")
+    val ritual=IntArray(28).apply { this[0]=0x574c4431 }
+    val strip=WaterRoad(IntArray(28).apply { this[27]=0x54524c31 },1L,ritual)
+    val petals=LumenQuadBatch(47)
+    for(kind in 1..2)for(habitat in 0..19)for(victory in 0..1)for(offset in listOf(0,1,3,4,5)){
+        val ward=offset!=5
+        ritual[24]=kind
+        ritual[19]=0x42570000 or offset or (habitat shl 3) or (31 shl 8) or (victory shl 13)
+        ritual[26]=if(ward) 96+kind else 85
+        ritual[11]=if(ward)0 else 6+kind
+        check(SeamGarden.present(ritual) && SeamGarden.sheltered(ritual)==ward)
+        if(ward){
+            check(strip.command(5)==if(kind==1)"Echo -1 stone" else "Wax -1 moss")
+            check(strip.status()?.contains(if(victory==1)"45s" else "30s")==true)
+            ritual[26]=0
+            ritual[19]=ritual[19] or 16384
+            check(strip.status()?.contains(if(kind==1)"Keep 2 for Choir" else "Keep 1 for Saint")==true)
+        }
+        petals.clear()
+        SeamGarden.draw(ritual,petals,128f,96f,-188.0,-30.0,16f,-187.8,-30.72,12)
+        check(petals.count==(if(ward)47 else 40) && petals.dropped==0)
+        val initial=petals.floats.copyOf()
+        petals.clear()
+        SeamGarden.draw(ritual,petals,128f,96f,-188.0,-30.0,16f,-187.4,-30.72,12)
+        check(initial.contentEquals(petals.floats))
+    }
+    ritual[26]=90
+    check(!SeamGarden.present(ritual))
+    ritual[26]=0
+    ritual[14]=1
+    check(!SeamGarden.present(ritual))
+    ritual[14]=0
+    ritual[19]=0
+    check(!SeamGarden.present(ritual))
+    ritual[19]=0x42570403
+    val low=LumenQuadBatch(366,320)
+    SeamGarden.draw(ritual,low,128f,96f,-188.0,-30.0,16f,-187.8,-30.72,12)
+    check(low.count==0 && low.dropped==0)
+    println("Camp navigation, 128 storage masks, 720 keeper poses, 400 seam projections and HUD pressure passed")
 }
