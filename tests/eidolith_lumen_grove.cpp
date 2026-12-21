@@ -12,11 +12,90 @@ struct Instance {
     float x0,y0,x1,y1,u0,v0,u1,v1,tr,tg,tb,ta,br,bg,bb,ba;
     unsigned flags;
 };
+template<int w,int h>
+static auto treeInk(Instance tree,const std::vector<unsigned char>& page){
+    using namespace eidolith::lumen;
+    std::array<Instance,kTreeBudget> batch{};
+    const auto n=drawTree(tree,batch.data(),kTreeBudget,float(w),float(h));
+    std::bitset<w*h> bits;
+    for(unsigned j=0;j<n;++j){
+        const auto& p=batch[j];
+        for(int y=int(std::ceil(p.y0-.5f));y<int(std::ceil(p.y1-.5f));++y){
+            for(int x=int(std::ceil(p.x0-.5f));x<int(std::ceil(p.x1-.5f));++x){
+                assert(x>=0 && y>=0 && x<w && y<h);
+                if(p.flags==4 && !page.empty()){
+                    const float a=(x+.5f-p.x0)/(p.x1-p.x0), b=(y+.5f-p.y0)/(p.y1-p.y0);
+                    const int u=int((p.u0+(p.u1-p.u0)*a)*512);
+                    const int v=int((p.v0+(p.v1-p.v0)*b)*512);
+                    assert(u>=0 && u<512 && v>=0 && v<512);
+                    if(page[4*(v*512+u)+3]<128)continue;
+                }
+                bits.set(y*w+x);
+            }
+        }
+    }
+    const int root=(int(tree.y0)-1)*w+int(tree.x0);
+    assert(bits.test(root));
+    return bits;
+}
+
+// Flood from the actual root after nearest-neighbor alpha sampling.
+// Small flecks on the snowy and fan-shaped tips are intentional, but
+// a whole disconnected section of branch or foliage is not.
+static void rooted(const std::vector<unsigned char>& page){
+    static constexpr int w=1104,h=704;
+    std::vector<int> stack;
+    stack.reserve(16*1024);
+    unsigned poses=0;
+    auto check=[&](int sp,int age,unsigned key,int lean,int tick,float pitch){
+        const Instance q{w*.5f+(key&7)*.125f,h-152.f+((key>>5)&7)*.125f,pitch,float(tick),
+            float(age),float(sp),3,float(lean),float(key),0,0,0,0,0,0,1,9};
+        auto ink=treeInk<w,h>(q,page);
+        const auto clear=[&](int p){
+            stack.clear();
+            stack.push_back(p);
+            ink.reset(p);
+            for(std::size_t i=0;i<stack.size();++i){
+                const int at=stack[i];
+                assert(at%w>0 && at%w<w-1 && at>=w && at<(h-1)*w);
+                for(int y=-1;y<=1;++y)for(int x=-1;x<=1;++x){
+                    const int next=at+y*w+x;
+                    if(ink.test(next)){
+                        ink.reset(next);
+                        stack.push_back(next);
+                    }
+                }
+            }
+        };
+        clear((int(q.y0)-1)*w+int(q.x0));
+        const auto limit=std::size_t(.1f*pitch*pitch);
+        if(ink.count()>limit) for(int i=0;i<w*h;++i) if(ink.test(i)){
+            clear(i);
+            assert(stack.size()<=limit);
+        }
+        ++poses;
+    };
+    constexpr float pitches[]={9.75f,11.2f,13.65f,16.1f,18.55f,26.92f,34.31f};
+    for(int sp=1;sp<=20;++sp)for(int age=1;age<=4;++age){
+        unsigned state=54821371u;
+        for(int i=0;i<(age==4?40:8);++i) {
+            state=state*1664525u+1013904223u;
+            const int sign=i<20 ? 1 : -1;
+            check(sp,age,state>>16,age==4 ? sign*(1+i%20) : (i%2?1:-1),
+                  i*47%240,pitches[(sp+i+age)%7]);
+        }
+    }
+    check(16,1,28378,-1,236,11.2f); // thin sapling
+    check(8,4,47318,-10,103,13.65f); // transparent willow tip
+    check(11,4,61260,-14,171,13.65f); // larch
+    check(15,4,39799,20,33,18.55f); // horizontal bellcap
+    std::printf("GRV1_ROOT_PASS %u fractional %s poses\n",poses,page.empty()?"bounds":"alpha");
+}
+
 // The normal run measures geometric overlap. To measure real alpha,
 // decompress app/src/main/assets/prisma/lanternfen.rgba.gz and pass that
 // raw 512x512 RGBA file as the first argument to this executable.
 static void crowns(const char* path){
-    using namespace eidolith::lumen;
     std::vector<unsigned char> page;
     if(path) {
         page.resize(512*512*4);
@@ -25,29 +104,7 @@ static void crowns(const char* path){
         assert(file && file.peek()==std::char_traits<char>::eof());
     }
     static constexpr int pitch=18,w=16*pitch;
-    auto mask=[&](Instance tree){
-        std::array<Instance,kTreeBudget> batch{};
-        const auto n=drawTree(tree,batch.data(),kTreeBudget,float(w),float(w));
-        std::bitset<w*w> bits;
-        for(unsigned j=0;j<n;++j){
-            const auto& p=batch[j];
-            for(int y=int(std::ceil(p.y0-.5f));y<int(std::ceil(p.y1-.5f));++y){
-                for(int x=int(std::ceil(p.x0-.5f));x<int(std::ceil(p.x1-.5f));++x){
-                    assert(x>=0 && y>=0 && x<w && y<w);
-                    if(p.flags==4 && !page.empty()){
-                        const float a=(x+.5f-p.x0)/(p.x1-p.x0), b=(y+.5f-p.y0)/(p.y1-p.y0);
-                        const int u=int((p.u0+(p.u1-p.u0)*a)*512);
-                        const int v=int((p.v0+(p.v1-p.v0)*b)*512);
-                        assert(u>=0 && u<512 && v>=0 && v<512);
-                        if(page[4*(v*512+u)+3]<128)continue;
-                    }
-                    bits.set(y*w+x);
-                }
-            }
-        }
-        assert(bits.test((w-pitch-1)*w+int(tree.x0)));
-        return bits;
-    };
+    rooted(page);
     for(int sp:{9,13,8}){
         unsigned key=54821371u;
         auto next=[&](){key=key*1664525u+1013904223u;return key>>16;};
@@ -58,7 +115,7 @@ static void crowns(const char* path){
                        (f&1u)?1.f:-1.f,float(f),0,0,0,0,0,0,1,9};
             Instance b=a;
             b.x0+=4*pitch;b.tr=float(m);b.v1=(m&1u)?1.f:-1.f;
-            auto near=mask(a),far=mask(b);
+            auto near=treeInk<w,w>(a,page),far=treeInk<w,w>(b,page);
             // Keep substantial cover while breaking up continuous bands.
             assert(near.count()>pitch*pitch*5);
             coverage+=double((near&far).count())/std::min(near.count(),far.count());

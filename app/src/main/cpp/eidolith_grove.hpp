@@ -129,28 +129,40 @@ template<class Q> unsigned drawTree(const Q& q,Q* dst,unsigned room,float width,
         }
         if(stage!=4)return n;
     }
+    const float tilt=std::abs(run);
     const float bend=tree.lean*growth*(.62f+.12f*((key>>11)&7u));
     auto axis=[&](float z){return (run*ht+left*z*bend+wind)*z;};
     int count=small?2:7;
     for(int i=0;i<count;i++){
         float z=i/float(count),step=ht/count;
-        float w=girth*(1-.42f*z)+std::abs(run)*step+tree.lean*growth*.17f*z;
-        if(sp==10 && i>0 && i<4)w+=girth*.37f;
+        float wood=girth*(1-.42f*z)+tree.lean*growth*.17f*z;
+        if(sp==10 && i>0 && i<4)wood+=girth*.37f;
         const bool knot=!small && (i==1+int((key>>4)%3u) || (stage==3 && i==5));
-        // BOLE has transparent cuts for the bark outline. Bridge the
-        // segment centres with heartwood so the sky cannot pierce the trunk.
-        const float next=axis((i+1)/float(count));
-        part(std::min(axis(z),next)-w*.21f,-rise*(z*ht+step)-.08f,
-             std::abs(axis(z)-next)+w*.42f,rise*step+.17f,sp>=19?shade:bark);
-        part(axis(z)-w*.5f,-rise*(z*ht+step)-.19f,w,rise*step+.32f,
+        // Keep the actual bark thickness when the stem goes from upright
+        // to nearly horizontal. Adjacent cuts share a heartwood bridge
+        // even at a transparent knot or at the end of the fall.
+        const float at=axis(z), next=axis((i+1)/float(count));
+        const float top=-rise*(z*ht+step);
+        const float half=wood*.21f;
+        const float depth=tilt*half;
+        part(std::min(at,next)-half,top-.08f-depth,
+             std::abs(at-next)+2*half,rise*step+.17f+2*depth,sp>=19?shade:bark);
+        const float span=wood*rise+tilt*step;
+        const float middle=at+run*step*.5f;
+        const float end=tilt*std::max(0.f,wood-.32f)*.5f;
+        part(middle-span*.5f,top-.19f-end,span,rise*step+.32f+2*end,
              grain,knot?4:((i+int(key>>8))%3 ? 5 : 6),left<0);
     }
     if(!small){
-        part(-.23f,-1.32f,.46f,.18f,shade);
-        part(-.24f,-1.28f,q.u1<=2?.54f:.29f,.08f,rim);
+        // The notch belongs to the moving log. A second horizontal
+        // stroke at the old height would float above the stump.
+        const float cut=stage==4 ? axis(1.32f/ht) : 0.f;
+        const float mark=-1.32f*rise-.18f*tilt;
+        part(cut-.23f,mark,.46f,.18f,shade);
+        part(cut-.24f,mark+.04f,q.u1<=2?.54f:.29f,.08f,rim);
     }
-    // Shape each pair of sprays in its own plane. Eight limbs with four
-    // parts each leave three optional inner whorls or two bronze chimes.
+    // Group the sprays in pairs. Spend the remaining slots on inner
+    // whorls, bronze chimes or the elbows of a few long falling limbs.
     const float scale=small?.41f:stage==3?1.15f:1.f;
     const float sweep=left*(.18f+.08f*((variant>>9)&3));
     for(int j=0;j<(small?4:8);j++){
@@ -188,7 +200,30 @@ template<class Q> unsigned drawTree(const Q& q,Q* dst,unsigned room,float width,
         const float d=tree.d*scale*(1.f+.11f*side*left)*(fir?1.21f:1.f);
         const float join=axis(z);
         const float tip=chime ? x+(join-x)*.14f : x;
-        part(std::min(tip,join)-.03f,y+.01f,std::abs(tip-join)+.14f,.18f*scale,bark);
+        if(stage==4) {
+            // The limb can reach above or below the stem as it falls.
+            // Join the stem to the inner edge of the opaque crown core,
+            // including when the trunk lies almost horizontal.
+            const float stem=-rise*z*ht;
+            const float endX=x+std::clamp(join-x,-.16f*w,.16f*w);
+            const float endY=y+std::clamp(stem-y,-.08f*d,.08f*d);
+            // Two shorter cuts on the longest open forks avoid a broad
+            // rectangular slab behind the leaves. Four extra cuts, only
+            // on families with a 55-instance fall pose.
+            const bool split=(sp==4 || sp==15) ? layer%2==0 : sp==1 && layer>=2;
+            const auto limb=[&](float x0,float y0,float x1,float y1) {
+                part(std::min(x0,x1)-.07f,std::min(y0,y1)-.07f,
+                     std::abs(x1-x0)+.14f,std::abs(y1-y0)+.14f,bark);
+            };
+            if(split) {
+                const float midX=(join+endX)*.5f, midY=(stem+endY)*.5f;
+                limb(join,stem,midX,midY);
+                limb(midX,midY,endX,endY);
+            } else limb(join,stem,endX,endY);
+        } else {
+            // The finest sapling limb must span a pixel at compact pitches.
+            part(std::min(tip,join)-.03f,y+.01f,std::abs(tip-join)+.14f,small?.125f:.18f*scale,bark);
+        }
         if(!small){
             if(chime){
                 // The lower fork carries two hanging seed bells. Their
@@ -197,18 +232,22 @@ template<class Q> unsigned drawTree(const Q& q,Q* dst,unsigned room,float width,
                 part(elbow-.07f,y+.04f,.14f,.29f,color.shadow);
                 if(layer==3){
                     const float strand=(.43f+irregular*.48f)*scale;
-                    part(x-.045f,y+.14f,.09f,strand,0xff955b53);
+                    part(x-.0575f,y+.14f,.115f,strand,0xff955b53);
                     part(x-.077f,y+strand+.1f,.154f,.281f,0xffffcf81);
                 }
             }else if(weep||sp==17||sp==18){
                 const float length=(sp==8?1.45f+.32f*layer:sp==14?2.6f:1.12f)+irregular;
                 const float strand=willow?.43f+.28f*irregular:.19f;
-                part(x+side*w*.17f-strand*.5f,y-.12f*scale,strand,length*rise+.24f,
+                // BOUGH 2 starts with two transparent atlas rows. Pull
+                // the top under the crown without extending the tips.
+                const float tuck=willow ? .32f*scale : 0.f;
+                part(x+side*w*(willow?.12f:.17f)-strand*.5f,y-.12f*scale-tuck,
+                    strand,length*rise+.24f+tuck,
                     willow?(layer%2?0xff6ab88c:0xff448b83):sp==17?shade:0xffaa7356,willow?2:-1,side<0);
             }else if(sp==15){
                 part(x-w*.41f,y+.12f,w*.82f,.45f,0xffbb699c,3);
             }else if(sp==1||sp==7||sp==16){
-                part(x-.075f,y-d*.43f,.15f,.16f+.30f*irregular,0xffccfaf6);
+                part(x-.075f,y-d*.22f,.15f,.15f*d+.24f*irregular,0xffccfaf6);
             }else if(pine && sp!=20){
                 if(fir){
                     // The middle whorl grows through the stem. Draw the
@@ -220,7 +259,7 @@ template<class Q> unsigned drawTree(const Q& q,Q* dst,unsigned room,float width,
                     part(x-w*.55f,y-d*.54f,w,d*.77f,0xffeffdff,1,side<0);
                 }
             }else{
-                part(x-.09f,y+.21f*d,.18f,.19f+irregular*.24f,sp==19||sp==20?0xffff6435:rim);
+                part(x-.09f,y+.09f*d,.18f,.12f*d+.19f+irregular*.24f,sp==19||sp==20?0xffff6435:rim);
             }
         }
         // Pale light on the upper whorl, a cooler shaded underside below.
