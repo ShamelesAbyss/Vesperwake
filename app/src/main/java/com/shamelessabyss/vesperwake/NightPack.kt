@@ -185,6 +185,9 @@ internal class NightPack(
             }
             addView(button("Workshop"){ onAction(Action.CRAFT) })
             addView(button("Field pack"){ onAction(Action.PACK) })
+            for (i in 0 until childCount) {
+                getChildAt(i).setPadding(dp(10), dp(3), dp(10), dp(3))
+            }
         }
         root.full(fieldActions)
     }

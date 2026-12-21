@@ -92,7 +92,7 @@ def collect(archive, root, mode):
                 if not any(name.endswith("-"+stage+".png") for name in picked):
                     raise ValueError(f"Missing fishing witness {stage}")
         if mode=="classic":
-            for pin in ("pin", "pin-reopened"):
+            for pin in ("pin", "pin-reopened", "guide"):
                 if f"files/create-map-{pin}.png" not in picked:
                     raise ValueError(f"Missing map {pin}")
             for stage in ("lanternfen","east-marsh","steppe","windbreak","steppe-reopened"):

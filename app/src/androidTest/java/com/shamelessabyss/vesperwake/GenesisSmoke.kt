@@ -1024,6 +1024,26 @@ class GenesisSmoke : Instrumentation() {
         touch("Survey")
         mapText { "Pin A" in it && coords in it && "Session" in it }
         capture("create-map-pin-reopened.png")
+        fun guideChoice(label:String,photo:Boolean=false) {
+            mapButton("Guide")
+            val option=target(label)
+            val row=Rect()
+            option.getBoundsInScreen(row)
+            check(!row.isEmpty)
+            uiAutomation.waitForIdle(150,2000)
+            if(photo) capture("create-map-guide.png")
+            target(label).getBoundsInScreen(row)
+            check(!row.isEmpty)
+            TouchSession { uiAutomation.injectInputEvent(it,true) }.use { finger ->
+                finger.down(2,row.exactCenterX(),row.exactCenterY())
+                finger.up(2)
+            }
+        }
+        guideChoice("Stop following",true)
+        mapText { "Session" in it && "Pin A" !in it }
+        guideChoice("Follow Pin A")
+        mapText { "Pin A E 1 tile" in it && coords in it && "Session" in it }
+        checkpoint("session-guide-stop-follow-without-map-edit")
         mapButton("Pins")
         mapButton("★A")
         mapText { "move A" in it && coords in it }

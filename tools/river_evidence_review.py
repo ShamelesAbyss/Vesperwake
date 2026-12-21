@@ -75,6 +75,9 @@ def review(directory, lane, head, tree, witchlight=False):
     require(set(references)==journey and len(references)==len(journey),(lane,journey^set(references)))
     require(files == {p.relative_to(directory).as_posix() for p in (directory/"files").rglob("*") if p.is_file()},
             (lane,"foreign file"))
+    if lane=="classic" and json.loads((directory/"fenwalk.json").read_text()).get("version_code",0) >= 30045:
+        require("files/create-map-guide.png" in images, "Guide menu")
+        require("session-guide-stop-follow-without-map-edit" in (directory/"thumbs.log").read_text(), "Guide toggle")
     if lane=="upgrade":
         before = (directory/"prior.sha256").read_bytes()
         require(before==(directory/"retained.sha256").read_bytes() and len(set(before.splitlines()))==3,

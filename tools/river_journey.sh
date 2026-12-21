@@ -119,7 +119,7 @@ if [[ $mode == classic ]]; then
   size 988x1024 216
   # Record the actual held-thumb pan, including load time and any stalls.
   # Keep the primary save and pixel assertions independent of codec support.
-  timeout 70s adb shell screenrecord --size 736x764 --bit-rate 2700000 --time-limit 60 /sdcard/longwatch.mp4 >record.log 2>&1 &
+  timeout 70s adb shell screenrecord --size 736x768 --bit-rate 2700000 --time-limit 60 /sdcard/longwatch.mp4 >record.log 2>&1 &
   recorder=$!
   for leg in fenwalk fenreturn; do
     step "$leg" waterJourney WATER_JOURNEY_PASS -e from "$leg" -e until "$leg" -e seed 237019
