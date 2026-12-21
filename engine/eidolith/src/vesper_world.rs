@@ -854,6 +854,12 @@ impl VesperWorld {
         let next_x = self.x + axis * 0.11;
         if !self.blocked(next_x, self.y) {
             self.x = next_x;
+        } else if !jump && axis != 0.0 {
+            if let Some(raised) = self.stride_up(next_x) {
+                self.y = raised;
+                self.x = next_x;
+                self.vy = 0.0;
+            }
         }
         if jump && !self.jump_held && self.blocked(self.x, self.y + 0.04) {
             self.vy = -0.30;
