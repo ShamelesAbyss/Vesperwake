@@ -19,14 +19,20 @@ player whenever possible. Backgrounding remembers the position and releases play
 Skip and Back also release playback and return to the menu. A valid previously chosen
 slot moves Continue above New expedition without opening a save.
 
-The launcher accepts either the platform rendering notification or a fresh texture
-timestamp. If neither arrives within 3.5 seconds or the decoder fails, it releases
+The illustrated Lanternfen title and Skip button remain visible while the film
+prepares. The cover and the menu share one image. Seeing the cover establishes
+only that the launcher drew its first screen. The film requires either the platform
+rendering notification or a fresh texture timestamp. If neither arrives within
+1.65 seconds of automatic startup or the decoder fails, the launcher releases
 the Surface player. A single worker then tries Android's AVC decoder with flexible
 YUV output directly from the same master. It samples a 640 × 360 display image,
 preserves presentation timestamps, drops late frames and allows one pending frame.
-There is no second film, disk cache or audio track. A missing asset, failed retry or
-twelve seconds without a first frame returns to the usable menu. The film has no
-hooks in the running game's update or rendering loops.
+There is no second film, disk cache or audio track. On automatic playback the
+worker allows 1.2 seconds without an initial output. The launcher sets a 3.25 s
+first-frame deadline and goes straight to the menu on failure. A deliberate replay
+from Settings allows 3.5 seconds for the primary path and twelve seconds overall.
+Neither path changes the autoplay preference. The film has no hooks in the running
+game's update or rendering loops.
 
 The VesperAwakening log distinguishes player, texture and buffer first frames.
 For recovery verification, confirm changing frames on the affected device, skip,

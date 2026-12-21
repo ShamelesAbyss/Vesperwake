@@ -13,7 +13,7 @@
     <string name="awakening_choose">Worlds</string>
     <string name="awakening_replay">Replay opening cinematic</string>
     <string name="awakening_autoplay">Play cinematic on startup</string>
-    <string name="awakening_unavailable">Opening cinematic unavailable. You can still enter the world.</string>
+    <string name="awakening_unavailable">The film couldn’t play. Retry from Settings.</string>
 
     <item name="awakening_intro" type="id" />
     <item name="awakening_video" type="id" />
