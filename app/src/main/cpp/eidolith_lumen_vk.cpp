@@ -16,6 +16,7 @@
 #include "eidolith_wild.hpp"
 #include "eidolith_owners.hpp"
 #include "eidolith_grove.hpp"
+#include "eidolith_vitrial.hpp"
 #include "eidolith_hearth.hpp"
 #include "eidolith_beds.hpp"
 #include "eidolith_idle_transfer.hpp"
@@ -1655,7 +1656,16 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         // landmark allowances are kept even on frames that won't need them.
         const size_t held=frame.bg_quads.size()+frame.fg_quads.size()+400u+kReedBudget;
         unsigned treesLeft=held<kMaxOverlayQuads?std::min(352u,unsigned(kMaxOverlayQuads-held)):0u;
+        // Give the scenery only spare capacity after all gameplay, tree and house reservations.
+        const size_t booked=held+treesLeft+3u*kHearthBudget;
+        const unsigned vistaRoom=booked<kMaxOverlayQuads?unsigned(kMaxOverlayQuads-booked):0u;
+        bool vistaSeen=false;
         for (const auto& q : frame.bg_quads) {
+            if(q.flags==kVistaCommand) {
+                if(!vistaSeen) n+=drawVitrial(q,out+n,vistaRoom,frame.view_w,frame.view_h);
+                vistaSeen=true;
+                continue;
+            }
             if(q.flags==kTreeCommand){
                 const auto emitted=drawTree(q,out+n,treesLeft,frame.view_w,frame.view_h);
                 treesLeft-=emitted;

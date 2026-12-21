@@ -50,3 +50,29 @@ The sheet rasterizes the production emitter’s exact host quads using Cairo for
 ## River 30024 evidence before the solo pass
 
 [Android run](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/50802808178) uses a merge with the same tree as dfbd434d. Create a fresh Continental Watershed Tiny world, Medium difficulty, seed 9 or 36. Watch the bank to the left. Walk close until Cut reed appears. Seed 9 gave one moss at tick 534 and seed 36 at 537. The temporary remedy code was 107. The first slot also passed a process restart. The harvested cell at the water edge stays cut through rain. This proves the paired bank path only. The solo visitor rigs need their own captures.
+
+## Nightfall · Vitrial Steppe
+
+The [Foundry index at 7aaa69ab](https://github.com/ShamelesAbyss/Chimera-Foundry/blob/7aaa69ab6cce7d796fa1c704df5c526af882c118/vesperwake/animation-completion/ART-INDEX.md#vitrial-steppe) and [original catalogue](https://github.com/ShamelesAbyss/Chimera-Foundry/blob/7aaa69ab6cce7d796fa1c704df5c526af882c118/vesperwake/coverage.json) cover 20 habitats and 159 catalogue assets. Summing the Phase Two rows gave 80 actor packs with 766 body animations, plus 40 modular blight treatments. The pinned repository tree had 9,623 paths. No standalone licence or rights notice was found there or in the reviewed Steppe manifests. Redistribution rights for external art remain unverified. This game change uses original geometry and existing Vesperwake artwork only.
+
+| Reference | Live Vesperwake identity and limits |
+|---|---|
+| Mirror Moth · 10 motions | WLD1 visitor 20. Wings in the current C++ rig while moving, settled pose at rest. The manifest's grooming and camouflage actions lack individual gameplay signals. |
+| Shard Jackal · 10 motions | WLD1 visitor 21. Watch, lunge and retreat use the live intent and four-foot rig. The defeat and stagger studies lack distinct visitor states. |
+| Glass Shepherd · 10 motions | The crook's tell and sweep still need an authoritative encounter. |
+| Chime Cutter · 9 qualifying motions | Seven new named clips plus legacy references. No named inhabitant binding verified. |
+| Chime acacia | GRV1 species 9 owns actual tree growth and harvest. Distant branching silhouettes have no interaction. |
+| Chime thorn and glass grit | Tines and wind describe the skyline. The scene adds no resource or yield. |
+
+### Scene contract
+
+For Classic the field selects the Steppe from its existing climate. For a Continental expedition the native trail frame selects habitat 6 in word 10. Word 16 supplies the surface. WLD1 animal IDs and GRV1 tree IDs are independent. The shared Kotlin sky layer emits a gradient, stars and one 68-byte background record with private flag 11. It carries camera X, ground Y in pixels, pitch, tick modulo 1440, daylight, rain, glass treatment, a folded seed and revision 1. Reduced motion freezes the phase at zero.
+
+The Vulkan worker consumes the record before terrain and sends only ordinary gradient instances to the existing shaders. The moon, moving grit, paired glass spires, glints, shelves and chime silhouettes require no scene texture. The warmer Classic fallback omits the spires and split moon. The budget holds the entire input, wildlife, ruins, trees and three hearths before admitting at most 800 additional quads from the 4,096 overlay pool. No terrain writes, collision changes, entity spawns, disk reads, new textures or save fields.
+
+The host sweep checks bounded deterministic output, malformed commands, clipping, three view shapes, signed travel, weather, atlas-independent rendering and replay. The Android checks for matching regions, visible composition, missing art, player interaction, and surface replacement require player captures before changing the TSV evidence column.
+
+```sh
+g++ -std=c++17 -O2 -Wall -Wextra -Werror -Iapp/src/main/cpp tests/eidolith_lumen_vitrial.cpp -o /tmp/river-vitrial
+/tmp/river-vitrial
+```
