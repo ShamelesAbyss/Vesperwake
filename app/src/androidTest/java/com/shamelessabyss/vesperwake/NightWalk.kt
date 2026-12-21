@@ -108,6 +108,7 @@ internal class NightWalk(
         val receipt = "checkpoint $name hp=${k[7]} wood=${k[8]} coins=${k[11]} tier=${tools[0]} " +
             "weapon=${k[21]} armor=${k[23]} camp=${c[18]},${c[19]} shape=${c[17]} " +
             "seam=${p[19]} remedy=${p[16]} action=${p[26]} " +
+            "column=$column wall=${p[13]} use=${p[8]} " +
             "boss=${p[11]} phase=${p[14]} mask=${p[12]} seals=${p[23]} blight=${p[24]} ending=${NightfallEnding.read(p)}"
         pending = Frame(name, meta[0], receipt, p[14])
         yield(Unit)
@@ -268,13 +269,31 @@ internal class NightWalk(
                     idle(arg())
                     use(1, 125)
                 }
-                "walk" -> walk(arg())
+                // Exercise both the straight and side entrances with the
+                // same earned inventory. Return through the shaft we dug.
+                "walk" -> walk(if (!rot && arg()==318) 317 else arg())
                 "cut" -> { cut(arg(), arg(2)); idle(14) }
                 "sink" -> sink(arg())
                 "make" -> make(arg())
                 "oath" -> act(if (rot) 82 else 81)
                 "rise" -> rise()
-                "duel" -> duel(if (fields[1] == "oath") (if (rot) 8 else 7) else arg())
+                "duel" -> {
+                    val boss=if (fields[1] == "oath") (if (rot) 8 else 7) else arg()
+                    if (boss==10 && !rot) {
+                        val before=wild()
+                        check(column==317 && before[8]==84 && before[13]==1 && before[26]==85)
+                        val floor=feet
+                        photo("passage")
+                        act(84)
+                        step()
+                        check(rt.worldTile(318,floor-1)==0 && rt.worldTile(318,floor-2)==0)
+                        check(rt.worldTile(318,floor)==3 && wild()[12]==cleared)
+                        photo("excavated")
+                        walk(318)
+                    }
+                    duel(boss)
+                    if (boss==10 && !rot) walk(317)
+                }
                 "lift" -> lift(required = true)
                 "tunnel" -> tunnel(arg())
                 "sky" -> rise(arg())

@@ -112,6 +112,10 @@ def review(directory, lane, head, tree, witchlight=False):
         for stage in ("seal-10", "homecoming", "reopened"):
             require(checkpoints[stage].endswith(f"mask={mask} seals=7 blight={path} ending={ending}"),
                     (lane, stage, "wrong outcome"))
+        if lane == "bloom":
+            require("column=317 wall=1 use=84 " in checkpoints["passage"], "eastward wall")
+            require("column=317 " in checkpoints["excavated"], "cut from the shaft")
+            require("column=318 " in checkpoints["seal-10"], "Oracle alcove")
         if witchlight:
             require(f" action={remedy} " in checkpoints["garden"], (lane, "recipe"))
             require(f" remedy={remedy} " in checkpoints["brewed"], (lane, "payment"))

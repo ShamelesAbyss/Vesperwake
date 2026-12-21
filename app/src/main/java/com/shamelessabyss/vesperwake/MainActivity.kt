@@ -4777,7 +4777,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     }?.let { activeRoad ->
                         val line=activeRoad.status()
                         if(activeRoad.duel || (activeRoad.wild?.get(5) ?: 0) in 8..9) line
-                        else p.coastReceipt ?: line?.takeUnless { activeRoad.roots?.open==true && it==activeRoad.roots.detail }
+                        else p.coastReceipt ?: line?.takeUnless {
+                            (activeRoad.roots?.open==true && it==activeRoad.roots.detail) ||
+                                (activeRoad.displaysSkyGuide(it) && !p.exhausted && p.bell?.site==null &&
+                                    motionContextCurrent && atPlayerCamera() && !lumenOverlay.isOpen)
+                        }
                     }
                         ?: statusLine.takeIf { p.target!=null || building!=null || p.mineNotice!=null ||
                             p.exhausted || wispArmed || committed!=null || lastStepHint!=null }).orEmpty().take(62)
