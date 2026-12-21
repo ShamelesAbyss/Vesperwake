@@ -1,5 +1,13 @@
 # Changelog
 
+### River QA 30042 · [Soundings](release/river-30042.md)
+
+- Fish for Lumen or salvage copper at a deep ocean shore. Find two eastbound routes under New expedition and two western seeds in the shore guide.
+- Tap to compare equipment. Drag a card to a slot on wide layouts to see the Hero preview.
+- Add regional footfalls, outdoor rain spray and cave transitions. Move the arrival label clear of the active field panel.
+- Take Classic terrain samples on the world worker. Reuse immutable masks and cached geology with live edits.
+- Add Android journeys for both shores with real costs, cold reopen and a second verified save.
+
 ### River QA 30041 · [Witchlight](release/river-30041.md)
 
 - Prepare Echo or Wax before a guardian battle. Spend supplies, light a garden, then mine the lamp to recover it.
