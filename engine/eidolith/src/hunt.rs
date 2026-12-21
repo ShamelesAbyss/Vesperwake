@@ -273,6 +273,11 @@ impl VesperWorld {
         {
             p[23] = h.count() as i32;
             p[24] = h.blight() as i32;
+            if h.ending().is_some() {
+                // Idle WLD1 only. This is derived display metadata. Keep
+                // the durable tool mask and the active duel's Y untouched.
+                p[22] |= 1 << 4;
+            }
             // Inactive branch of WLD1. Distinct from health in a live duel.
             p[12] = Boss::ALL
                 .iter()
@@ -533,6 +538,9 @@ impl VesperWorld {
                     .wild
                     .remedy
                     .is_some_and(|(_, until)| until > self.clock_ticks);
+                // A permanent rematch gift. Exactly one can apply, including
+                // after a process restart. Never accumulated on later claims.
+                let ending = self.wild.history.as_ref().and_then(History::ending);
                 self.wild.hunt = Some(Hunt {
                     boss: b,
                     fight,
@@ -549,7 +557,8 @@ impl VesperWorld {
                             .is_some_and(|h| h.difficulty() == Difficulty::Hard),
                     ) + i32::from(self.keeps(Boss::FenCrown))
                         + i32::from(treated)
-                        + self.roots.kit.life(),
+                        + self.roots.kit.life()
+                        + i32::from(ending == Some(Blight::GildedRot)),
                     effect: 0,
                     timer: 0,
                     surface_in: 0,
@@ -563,6 +572,7 @@ impl VesperWorld {
                         _ => 5,
                     } + self.roots.kit.warning()
                         + i32::from(self.keeps(Boss::HollowChoir))
+                        + i32::from(ending == Some(Blight::Nullbloom))
                         + i32::from(treated && self.world_plan().is_some()),
                 });
                 if !self.keeps(Boss::HoneySaint) {

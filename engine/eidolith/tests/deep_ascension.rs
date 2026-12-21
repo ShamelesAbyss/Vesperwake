@@ -365,8 +365,32 @@ fn both_blights_reach_the_sundering() {
         dig(&mut w, 5);
         assert_eq!(w.wild_frame()[22] & 2, 2);
         claim(&mut w, 5);
+        // Ascension itself is not the ending. Nor are seven qualifying wins
+        // and only one of the two late relics. The Oracle gives the last one.
+        assert_eq!(w.wild.history.as_ref().unwrap().ending(), None);
+        assert_eq!(w.wild_frame()[22] & 16, 0);
         claim(&mut w, 10);
-        assert_eq!(w.wild_frame()[23], 7);
+        // claim() already decoded and re-encoded the exact player snapshot.
+        let done = w.wild_frame();
+        assert_eq!(done[23], 7);
+        assert_eq!(done[12], if v == 81 { 0x37f } else { 0x3bf });
+        assert_eq!(done[22] & 16, 16);
+        assert_eq!(w.wild.tools & 16, 0);
+        assert_eq!(w.wild.history.as_ref().unwrap().ending(), Some(blight));
+        // A rematch applies the gift without a new claim.
+        assert!(w.inventory[4] >= 2);
+        let before = w.inventory;
+        wild(&mut w, 85);
+        wait(&mut w, 8);
+        let warn = w.wild_frame();
+        assert_eq!(warn[14], 1);
+        assert_eq!(warn[16], if v == 81 { 3 } else { 4 });
+        assert!(if v == 81 { warn[15] > 144 } else { warn[15] <= 120 });
+        wild(&mut w, 90);
+        assert_eq!(w.inventory, before);
+        let continued = VesperWorld::decode_save(&w.encode_save(), SID).unwrap();
+        assert_eq!(continued.wild_frame()[12], done[12]);
+        assert_eq!(continued.wild_frame()[22], done[22]);
     }
 }
 

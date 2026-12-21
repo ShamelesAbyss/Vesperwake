@@ -162,6 +162,15 @@ impl History {
             Age::Awakening
         }
     }
+    /// The sixth seal starts Hard. The story closes only after all seven
+    /// compatible seals and both late relics. Derive it on every read so
+    /// already completed saves gain their ending without a new history bit.
+    pub fn ending(&self) -> Option<Blight> {
+        (self.has(Boss::StarWarden)
+            && self.has(Boss::CinderOracle)
+            && self.count() == 7)
+            .then_some(self.blight)
+    }
     pub fn difficulty(&self) -> Difficulty {
         if self.age() == Age::Ascension {
             Difficulty::Hard
