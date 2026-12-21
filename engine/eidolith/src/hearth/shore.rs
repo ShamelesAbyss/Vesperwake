@@ -3,6 +3,7 @@
 //! Casting reserves no stock. A reload, a missed bite or a drained pool
 //! cancels it without consuming bait. Only a successful reel spends moss.
 use super::*;
+use crate::genesis::Habitat;
 use crate::vesper_world::TILE_MOSS;
 use crate::worldforge::watershed::COSMO_RIVER;
 
@@ -11,6 +12,16 @@ pub(super) const OIL: i32 = 170;
 pub(super) const SUPPER: i32 = 171;
 pub(super) const HEALER: i32 = 172;
 pub(super) const ORDER: i32 = 173;
+pub(super) const SHOAL: i32 = 174;
+pub(super) const DREDGE: i32 = 175;
+const BITE_WINDOW: i64 = 300;
+// Market flags above the two signed float offsets. Only a real wet column
+// in a marine habitat can publish these. The coast can swap sides by seed.
+const AURORA: i32 = 1 << 17;
+const DREAD: i32 = 2 << 17;
+const LATE: i32 = 1 << 19;
+const DARK: i32 = 1 << 20;
+const FULL: i32 = 1 << 21;
 // Less than the 150C replacement log. Buying timber to sell supper
 // always costs money, even before the cost of bait.
 const ORDER_VALUE: i64 = 125;
@@ -69,6 +80,32 @@ impl VesperWorld {
         None
     }
 
+    fn sea_catch(&self, (x, y): Point) -> i32 {
+        // catch_site already tested the live surface and line of sight.
+        // Require another cell of open ocean directly below, so a shallow
+        // pool or a player-built ledge cannot pay out a deep-water catch.
+        let Some(top) = self.continental_cell(x, y) else {
+            return 0;
+        };
+        if top.matter != Matter::Water {
+            return 0;
+        }
+        let sea = match top.habitat {
+            Habitat::AuroralSea => AURORA,
+            Habitat::Dreadtide => DREAD,
+            _ => return 0,
+        };
+        if self.open_water(x, y + 1)
+            && self
+                .continental_cell(x, y + 1)
+                .is_some_and(|c| c.matter == Matter::Water && c.habitat == top.habitat)
+        {
+            sea
+        } else {
+            0
+        }
+    }
+
     pub(super) fn cancel_line_if_needed(&mut self) {
         if let Some(line) = self.roots.hearth.line {
             if self.clock_ticks >= line.end
@@ -92,7 +129,17 @@ impl VesperWorld {
         let bait = self.inventory[TILE_MOSS as usize] > 0;
         let cook =
             bait && self.roots.timber > 0 && (h.hp < 100 || h.coins <= MAX_COINS - ORDER_VALUE);
-        let oil = bait && self.inventory[TILE_LUMEN as usize] < SLOT;
+        let lamps = self.inventory[TILE_LUMEN as usize];
+        let oil = bait && lamps < SLOT;
+        let sea = self.sea_catch(site.1);
+        *flags |= sea;
+        if sea == DREAD && lamps == 0 {
+            *flags |= DARK;
+        }
+        if sea == AURORA && lamps > SLOT - 2 || sea == DREAD && self.copper >= SLOT {
+            *flags |= FULL;
+        }
+        let catch = bait && sea != 0 && *flags & (DARK | FULL) == 0;
         if bait {
             *flags |= 2048;
         }
@@ -111,8 +158,20 @@ impl VesperWorld {
                 if cook {
                     offer(if h.hp < 100 { SUPPER } else { ORDER })
                 }
+                // Append so the normal reel and cooking controls don't move
+                // at the midpoint. The flags also invalidate an old tap.
+                let late = self.clock_ticks >= line.bite.saturating_add(BITE_WINDOW / 2);
+                if sea != 0 && late {
+                    *flags |= LATE;
+                }
+                if catch && sea == AURORA && !late {
+                    offer(SHOAL);
+                }
+                if catch && sea == DREAD && late {
+                    offer(DREDGE);
+                }
             }
-        } else if cook || oil {
+        } else if cook || oil || catch {
             offer(CAST)
         }
     }
@@ -135,20 +194,26 @@ impl VesperWorld {
                     bank,
                     float,
                     bite,
-                    end: bite.saturating_add(300),
+                    end: bite.saturating_add(BITE_WINDOW),
                 });
             }
-            OIL | SUPPER | ORDER => {
+            OIL | SUPPER | ORDER | SHOAL | DREDGE => {
                 self.roots.hearth.line = None;
                 self.inventory[TILE_MOSS as usize] -= 1;
-                if verb == OIL {
-                    self.inventory[TILE_LUMEN as usize] += 1;
-                } else {
-                    self.roots.timber -= 1;
-                    if verb == SUPPER {
-                        self.roots.hearth.hp = (self.roots.hearth.hp + 60).min(100);
-                    } else {
-                        self.roots.hearth.coins += ORDER_VALUE;
+                match verb {
+                    OIL => self.inventory[TILE_LUMEN as usize] += 1,
+                    SHOAL => self.inventory[TILE_LUMEN as usize] += 2,
+                    DREDGE => {
+                        self.inventory[TILE_LUMEN as usize] -= 1;
+                        self.copper += 1;
+                    }
+                    _ => {
+                        self.roots.timber -= 1;
+                        if verb == SUPPER {
+                            self.roots.hearth.hp = (self.roots.hearth.hp + 60).min(100);
+                        } else {
+                            self.roots.hearth.coins += ORDER_VALUE;
+                        }
                     }
                 }
             }
@@ -166,6 +231,60 @@ impl VesperWorld {
 mod tests {
     use super::*;
     use crate::{genesis::Size, worldforge::WorldKey};
+
+    #[test]
+    fn a_sea_catch_never_exceeds_its_durable_stack() {
+        for (seed, verb) in [(122, SHOAL), (117, DREDGE)] {
+            let key = WorldKey {
+                id: [9; 16],
+                seed,
+                size: Size::Tiny,
+            };
+            let mut w = VesperWorld::begin_continental_versioned(key, COSMO_RIVER, 1).unwrap();
+            for _ in 0..30 {
+                w.step_tick(0., false)
+            }
+            for _ in 0..118 {
+                w.step_tick(1., false)
+            }
+            for _ in 0..12 {
+                w.step_tick(0., false)
+            }
+            assert!(w.roots_frame(3)[27] & (AURORA | DREAD) != 0);
+            // Fixtures only for exact stack boundaries. Real routes earn
+            // all inputs by mining and fishing in tests/nightfall.rs.
+            w.inventory[TILE_MOSS as usize] = 1;
+            w.inventory[TILE_LUMEN as usize] = if verb == SHOAL { SLOT - 1 } else { SLOT };
+            w.copper = SLOT;
+            let before = w.inventory;
+            if verb == DREDGE {
+                assert!(!w.hearth_use(CAST));
+                w.copper -= 1;
+            }
+            assert!(w.hearth_use(CAST));
+            let bite = w.roots.hearth.line.unwrap().bite;
+            while w.clock_ticks < bite + if verb == SHOAL { 0 } else { 150 } {
+                w.step_tick(0., false);
+            }
+            w.copper = SLOT;
+            assert!(!w.hearth_use(verb));
+            assert_eq!(w.inventory, before);
+            assert_eq!(w.copper, SLOT);
+            assert_ne!(w.roots_frame(3)[27] & FULL, 0);
+            if verb == SHOAL {
+                w.inventory[TILE_LUMEN as usize] -= 1;
+            } else {
+                w.copper -= 1;
+            }
+            assert!(w.hearth_use(verb));
+            assert_eq!(w.inventory[TILE_MOSS as usize], 0);
+            assert_eq!(w.copper, SLOT);
+            assert_eq!(
+                w.inventory[TILE_LUMEN as usize],
+                SLOT - i32::from(verb == DREDGE)
+            );
+        }
+    }
 
     // Capacity fixtures for a live C4 bank. Public command-only progression
     // and save/reopen are exercised independently in tests/nightfall.rs.
