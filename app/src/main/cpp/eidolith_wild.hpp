@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
 #include <cmath>
+#include "eidolith_reed_bank.hpp"
 #include <algorithm>
 namespace eidolith::lumen {
 // WLD1. Twelve immutable values, no native actor handles or simulation.
@@ -9,7 +10,9 @@ constexpr unsigned kWildCommand=8;
 template<class Q> unsigned drawWild(const Q& q,Q* dst,unsigned room,float width,float height) noexcept {
     const float v[]={q.x0,q.y0,q.x1,q.y1,q.u0,q.v0,q.u1,q.v1,q.tr,q.tg,q.tb,q.ta,q.br,q.bg,q.bb,q.ba};
     for(float a:v) if(!std::isfinite(a)||std::abs(a)>20000000) return 0;
-    if(q.ba!=1||q.x1<1||q.x1>2048||q.y1<0||q.y1>=240||q.u0<1||q.u0>3||room<48)return 0;
+    if(!dst || q.x1<1 || q.x1>2048 || q.y1<0 || q.y1>=240)return 0;
+    if(q.ba==2)return drawReedBank(q,dst,room,width,height);
+    if(q.ba!=1||q.u0<1||q.u0>3||room<48)return 0;
     const int kind=int(q.u0);
     const float u=q.x1,dir=q.v0<0?-1.f:1.f;
     if(q.x0< -3*u||q.x0>width+3*u||q.y0< -3*u||q.y0>height+3*u)return 0;

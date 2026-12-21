@@ -16,6 +16,28 @@ int main(){
     std::array<Instance,kTrailAllowance+1> out{};
     // A distant site must not superimpose rectangular skyline silhouettes
     // over the existing hand-painted range and conifers.
+    unsigned marshPeak=0;
+    for(int t=0;t<240;t++)for(int side:{-1,1})for(int wade:{0,1})for(int motion:{0,1}){
+        const int step=t<66?0:t<90?t-66:t<=150?24:t<175?174-t:0;
+        const int dx=(16*step+12)/24;
+        const int up=(16*(24-step)+12)/24+(step*(24-step)*13+72)/144;
+        const int bits=dx|(up<<5)|(wade<<11)|((t>=90&&t<=150)?4096:0);
+        Instance a{420,300,36,float(t),18,float(side),13,float(bits),float(motion),0,0,0,0,0,0,2,8};
+        std::array<Instance,kReedBudget+1> reed{};
+        assert(!drawWild(a,reed.data(),kReedBudget-1,1040,850));
+        auto count=drawWild(a,reed.data(),kReedBudget,1040,850);
+        assert(count>130 && count<kReedBudget && reed[count].x0==0);
+        marshPeak=std::max(count,marshPeak);
+        for(unsigned i=0;i<count;++i){
+            auto& r=reed[i];
+            assert(r.flags==0 && r.x1>r.x0 && r.y1>r.y0 && r.ta>0);
+        }
+        a.v1=4113;
+        assert(!drawWild(a,reed.data(),kReedBudget,1040,850));
+        a.v1=float(bits);a.ba=1;
+        assert(!drawWild(a,reed.data(),kReedBudget,1040,850));
+    }
+    printf("Candle Frog and Bog Heron: %u / %u\n",marshPeak,kReedBudget);
     for(int kind=1;kind<=3;++kind){
         Instance distant{-900,380,18,0,float(kind),0,0,0,0,0,0,0,0,0,0,0,7};
         assert(drawRuin(distant,out.data(),400,1040,850)==2);

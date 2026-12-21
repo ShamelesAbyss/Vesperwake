@@ -214,6 +214,7 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         if(p[14]!=0 || p[1] !in 4..43)return null
         val name=fauna[p[1]-4].name
         return when(p[5]){
+            13->"Candle Frog   /   Bog Heron watching the reed"
             8->"$name   /   Move now or set a lamp"
             9->"$name   /   Dodge"
             11->"$name   /   Sprig underfoot"
@@ -772,6 +773,19 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
             val y=my+((p[3]/16.0-cy)*u).toFloat()
             if(u<=0f || x !in -2*u..(mx*2+2*u) || y !in -2*u..(my*2+2*u) ||
                 p[14]!=0 || abs(p[4])!=1 || p[7] !in 0..239)return
+            if(p[1]==18 && p[5]==13) {
+                // WLD1 bank pair. Send the unmodified support, phase and pose
+                // to command 8 v2. No scene construction on the host.
+                if(p[6] !in 0..8191 || b.count>=b.maxQuads)return
+                val start=b.count
+                b.rect(x,y,u,p[7].toFloat(),0,8)
+                if(start==b.count)return
+                val i=start*16
+                for(j in 4..7)b.floats[i+j]=p[if(j==4)1 else j-1].toFloat()
+                b.floats[i+8]=if(animate)1f else 0f
+                b.floats[i+15]=2f
+                return
+            }
             val art=fauna[p[1]-4]
             val alert=p[5] in 8..9
             val sign=p[4]

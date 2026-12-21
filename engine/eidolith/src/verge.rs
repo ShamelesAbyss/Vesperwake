@@ -35,6 +35,7 @@ impl VesperWorld {
         }
         let c = self.continental_cell(x, y)?;
         let row = COMMUNITIES.iter().position(|r| r.habitat == c.habitat)?;
+        if self.terrain_version()==3 && c.habitat==Habitat::Lanternfen { return self.wick_site(x,y).then_some(100+row as i32); }
         let scale = COMMUNITIES[row].growth_period as i64;
         let jitter = (i64::from(x.div_euclid(9)) * 617
             + i64::from(y.div_euclid(8)) * 149

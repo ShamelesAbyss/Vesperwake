@@ -16,6 +16,7 @@ pub struct Wild {
     // One transient visitor borrows the existing WLD1
     // presentation slot when no landmark animal is nearby. No save page.
     visitor: Option<Visitor>,
+    pub(crate) roost: Option<crate::marsh::Roost>,
     pub history: Option<History>,
     pub tools: u32,
 }
@@ -83,6 +84,7 @@ impl VesperWorld {
                 p[6] = i32::from(a.goal == (a.x, a.y));
                 p[7] = (self.clock_ticks % 240) as i32;
             }
+            self.publish_marsh(&mut p);
         }
         p
     }
@@ -256,6 +258,7 @@ impl VesperWorld {
             + self.seed.rem_euclid(1009) * 17)
             .rem_euclid(11);
         let kind = RANGE + 2 * row as i32 + i32::from(roll < 4);
+        if self.terrain_version()==3 && matches!(kind,18|19) && !self.wick_site(x,y) {return None;}
         let row = if travel(kind) == Travel::Air
             && self.visitor_cell(kind, x, y - 3)
             && self.visitor_cell(kind, x, y - 2)
@@ -733,6 +736,7 @@ impl VesperWorld {
             self.wild.animals[slot] = a;
         }
         self.visitor_tick();
+        self.marsh_tick();
     }
     pub(crate) fn disturb(&mut self, x: i32, y: i32) {
         if let Some(v) = self.wild.visitor.as_mut() {
