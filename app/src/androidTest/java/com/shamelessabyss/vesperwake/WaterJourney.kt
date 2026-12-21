@@ -48,8 +48,14 @@ internal class WaterJourney(
             test.runOnMainSync { audio=(field.context as? MainActivity)?.exportNativeSentinelJson() }
             audio?.let { File(folder,"$stamp-$stage-$name-audio.json").writeText(it) }
         }
-        val bmp=ui.takeScreenshot() ?: return
+        val bmp=checkNotNull(ui.takeScreenshot()) { "No screenshot for $stage/$name" }
         try {
+            if((stage=="fenwalk" || stage=="fenreturn") && name!="saved") {
+                val colors=HashSet<Int>()
+                for(y in bmp.height*2/5 until bmp.height*3/5 step 13)
+                    for(x in bmp.width/9 until bmp.width*8/9 step 17)colors.add(bmp.getPixel(x,y))
+                check(colors.size>=24) { "Empty Classic field in $name, only ${colors.size} central colors" }
+            }
             val f=File(folder,"$stamp-$stage-$name.png")
             f.outputStream().use { check(bmp.compress(Bitmap.CompressFormat.PNG,100,it)) }
             log("image "+f.name)
@@ -150,10 +156,18 @@ internal class WaterJourney(
     }
     private fun button(name:String) {
         var hit:Action?=null
-        until(6000,name) {
-            hit=search { it.isClickable && it.isEnabled &&
+        var since=now()
+        // Entering a second immersive dialog moves accessibility bounds
+        // while the IME/navigation insets settle. Never tap a moving row.
+        until(9000,name) {
+            val current=search { (it.text?.toString()==name || it.contentDescription?.toString()==name) &&
+                it.refresh() && it.isClickable && it.isEnabled &&
                 (it.text?.toString()==name || it.contentDescription?.toString()==name) }?.let(::action)
-            hit?.enabled==true
+            if(current!=hit) {
+                hit=current
+                since=now()
+            }
+            current?.enabled==true && now()-since>=260
         }
         tap(checkNotNull(hit))
     }

@@ -4118,6 +4118,10 @@ class GenesisSmoke : Instrumentation() {
             if(scenario=="waterJourney") {
                 launch()
                 waitForVulkanInputWitness()
+                if(journeyArgs.getString("from") in setOf("fenwalk","fenreturn")) {
+                    waitForStableDock()
+                    waitForVulkanInputWitness()
+                }
                 WaterJourney(this,descriptiveView("Vesperwake world"),
                     inputFloor(),journeyArgs).run()
                 var reported=""

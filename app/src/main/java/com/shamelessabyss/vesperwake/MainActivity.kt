@@ -848,7 +848,18 @@ class MainActivity : Activity(), MenuSaveOwner {
                 eidolithRuntime.setLifecycleState(EidolithNativeRuntime.LIFECYCLE_ACTIVE_PLAY)
             }
         }
-        try { window.show() } catch(t:RuntimeException) {
+        try {
+            window.show()
+            // A fresh dialog owns focus. Retain the field's immersive mode
+            // so Android does not slide the controls when switching sheets.
+            if(BuildConfig.RIVER_REPORT && android.os.Build.VERSION.SDK_INT>=30 &&
+                controls.read().immersive) {
+                window.window?.insetsController?.let {
+                    it.systemBarsBehavior=WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                    it.hide(WindowInsets.Type.systemBars())
+                }
+            }
+        } catch(t:RuntimeException) {
             if(dialog===window) {
                 dialog=null; panel=null
                 field.setMenuOpen(false)

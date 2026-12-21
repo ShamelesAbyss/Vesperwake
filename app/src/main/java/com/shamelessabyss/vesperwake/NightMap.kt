@@ -158,12 +158,6 @@ internal class NightMap(private val owner:Activity, private val chart:NightChart
         w.setDimAmount(.2f)
         w.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
         w.setLayout(-1,-1)
-        if(android.os.Build.VERSION.SDK_INT>=30 && ControlStore(owner).read().immersive) {
-            w.insetsController?.let {
-                it.systemBarsBehavior=android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-                it.hide(android.view.WindowInsets.Type.systemBars())
-            }
-        }
         root.minimumHeight=(owner.window.decorView.height*.85f).roundToInt()
         refresh()
         image.post { if(window.isShowing)draw() }
