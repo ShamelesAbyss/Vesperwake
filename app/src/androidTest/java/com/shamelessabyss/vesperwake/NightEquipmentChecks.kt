@@ -9,6 +9,12 @@ internal object NightEquipmentChecks {
     }
 
     fun verify() {
+        val actions=listOf("Jump","Guard","Use","Pause","Survey","Pack","Craft","Journal")
+        val sprites=actions.map { checkNotNull(nightButtonPixels(it)) }
+        check(sprites.all { it.size==256 && it.count { pixel-> pixel!=0 } in 40..190 })
+        check(sprites.distinctBy { it.contentHashCode() }.size==actions.size)
+        check(nightButtonPixels("Future action")==null)
+        check(com.shamelessabyss.vesperwake.core.Tile.entries.take(5).map(::nightToolArt).toSet()==(-4..0).toSet())
         // Independent of the grouping used in the Android menu. Matches kit.rs SLOTS.
         val masks=listOf(setOf(1,2,13,14,15,16,23),setOf(3,4,5),setOf(6),setOf(7),setOf(8,22),
             setOf(9),setOf(10),setOf(11,24,25),setOf(21))

@@ -220,15 +220,7 @@ internal class NightPack(
             else -> "Aim at a visible face and hold Use to mine."
         }
         val status=if(mining) "Mine" else "× $amount"
-        return Item("stock.$tile",name,sprite(tile),status,note,amount,tile)
-    }
-
-    private fun sprite(tile:Tile?)=when(tile) {
-        Tile.EARTH -> -1
-        Tile.MOSS -> -2
-        Tile.STONE -> -3
-        Tile.LUMEN -> -4
-        else -> 0
+        return Item("stock.$tile",name,nightToolArt(tile),status,note,amount,tile)
     }
 
     private fun pattern(row:KitListing,source:NightEquipment):Item {
@@ -252,7 +244,7 @@ internal class NightPack(
                 .joinToString(", "){ "${it.missing} ${title(it.tile)}" }
         }
         val product=recipe.outputTile?.let { "${recipe.outputQuantity} ${title(it)}" } ?: name
-        return Item("plan.${recipe.plan.key}",name,sprite(recipe.outputTile),state,
+        return Item("plan.${recipe.plan.key}",name,nightToolArt(recipe.outputTile),state,
             "$costs → $product",recipe=recipe)
     }
 
