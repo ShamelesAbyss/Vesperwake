@@ -1,0 +1,57 @@
+name: River gameplay and display regression
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/river-journey.yml'
+      - 'tools/river_journey.sh'
+      - 'app/**'
+      - 'engine/**'
+      - 'core/**'
+permissions:
+  contents: read
+concurrency:
+  group: river-journey-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  journey:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c
+        with:
+          gradle-version: '8.11.1'
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+      - run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - run: bash tools/build_debug_eidolith.sh
+      - run: gradle --no-daemon -PvesperTrailsX64=true -PvesperLivingPlanetV=true :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 35
+          target: default
+          arch: x86_64
+          profile: pixel_7
+          emulator-options: -no-window -gpu software -noaudio -no-boot-anim -camera-back none -no-snapshot
+          disable-animations: true
+          script: bash tools/river_journey.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: river-journey
+          path: |
+            river-evidence/*.txt
+            river-evidence/*.log
+            river-evidence/*.sha256
+            river-evidence/**/*.tsv
+            river-evidence/**/*.json
+            river-evidence/**/*.png
+          if-no-files-found: warn

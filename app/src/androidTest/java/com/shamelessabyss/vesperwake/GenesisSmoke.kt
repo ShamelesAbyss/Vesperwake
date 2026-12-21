@@ -326,6 +326,12 @@ class GenesisSmoke : Instrumentation() {
     private fun capture(name:String) {
         val image=uiAutomation.takeScreenshot() ?: error("Missing $name emulator screenshot")
         try {
+            if(name.startsWith("switch-")) {
+                val colors=HashSet<Int>()
+                for(y in image.height/5 until image.height*4/5 step 9)
+                    for(x in 0 until image.width step 9) colors.add(image.getPixel(x,y))
+                check(colors.size>=24) { "$name has only ${colors.size} colors across the field" }
+            }
             File(targetContext.filesDir,name).outputStream().use { out ->
                 check(image.compress(Bitmap.CompressFormat.PNG,100,out))
             }
@@ -648,6 +654,51 @@ class GenesisSmoke : Instrumentation() {
         }
         dismissDialog("Expeditions","Jump")
         checkpoint("stale-field-route-did-not-open-or-modify-existing-same-seed-world")
+    }
+
+    /** Disposable QA only. Create siblings through the same picker, never write a slot file. */
+    private fun createRiverSiblings() {
+        check(targetContext.packageName=="com.shamelessabyss.vesperwake.qa.river")
+        val slots=com.shamelessabyss.vesperwake.core.WorldSlot.entries
+        check(slots.drop(1).none { File(targetContext.filesDir,it.basename).exists() })
+        val storage=targetContext.getSharedPreferences("vesper_worlds_v1", Context.MODE_PRIVATE)
+        launch()
+        for(n in listOf(1,2,3,1)) {
+            waitForVulkanInputWitness()
+            val before=checkNotNull(resumed)
+            val surface=descriptiveView("Vesperwake world")
+            val box=Rect()
+            runOnMainSync { check(surface.getGlobalVisibleRect(box)) }
+            pointTap(PointF(box.right-28f,box.top+28f))
+            target("Resume expedition")
+            dialogAction("Worlds")
+            val create=!File(targetContext.filesDir,slots[n].basename).exists()
+            dialogAction(if(create)"World $n · empty" else "World $n · Continental")
+            if(create) {
+                target("Start World $n")
+                enterSignedSeed(40101L)
+                if(n!=3) {
+                    dialogAction("Continental generator")
+                    dialogAction("Medium")
+                    dialogAction("Tiny")
+                    target("Tiny")
+                }
+                capture("create-$n.png")
+                dialogAction("Create")
+            }
+            val end=SystemClock.uptimeMillis()+30000
+            while(SystemClock.uptimeMillis()<end &&
+                (resumed==null || resumed===before || storage.getString("active",null)!=slots[n].name)) {
+                SystemClock.sleep(60)
+            }
+            check(resumed!=null && resumed!==before && storage.getString("active",null)==slots[n].name)
+            waitForVulkanInputWitness()
+            val data=File(targetContext.filesDir,slots[n].basename).readBytes()
+            val b=java.nio.ByteBuffer.wrap(data)
+            if(n!=3) check(b.int==0x56504331 && b.getLong(24)==40101L && b.get(32).toInt()==0)
+            else check(b.int==0x56535052 && b.getLong(8)==40101L)
+            checkpoint("opened "+slots[n].displayName)
+        }
     }
 
     private fun verifyWorldSlots() {
@@ -3319,6 +3370,11 @@ class GenesisSmoke : Instrumentation() {
                 }
                 check(passed)
                 result.putString("stream","\nMOONRISE_MENU_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="riverCreate") {
+                createRiverSiblings()
+                result.putString("stream","\nRIVER_CREATE_PASS\n")
                 finish(Activity.RESULT_OK,result); return
             }
             if(scenario=="riverSlots") {
