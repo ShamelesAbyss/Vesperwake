@@ -190,7 +190,11 @@ pub fn run_negative_controls(reference: &WorldPlan) -> Vec<NegativeControlResult
     let base_hab: Vec<u8> = (-64..64).map(|i| reference.region_for_x(i * 4).family as u8).collect();
 
     // Control 1: Palette swap (elevation unchanged, flagged by geography equality).
-    let palette_flagged = base_elev == base_elev; // Physical diff == 0!
+    let mut recolored = reference.clone();
+    for region in &mut recolored.regions {
+        region.moisture = 4096 - region.moisture;
+    }
+    let palette_flagged = (-64..64).map(|i| recolored.surface_y(i * 4)).eq(base_elev.iter().copied());
 
     // Control 2: Tiny jitter (+/-1 tile flat).
     let jitter: Vec<i32> = (0..128).map(|i| 150 + (i % 2)).collect();

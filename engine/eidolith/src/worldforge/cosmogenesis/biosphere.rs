@@ -283,7 +283,7 @@ pub fn compare_hint_vs_blind_walker(
     let mut followed = 0u32;
 
     for (i, ch) in chains.iter().enumerate() {
-        let dist = (ch.target_x - ch.cue_x).abs() as u32 + (ch.target_y - ch.cue_y).abs() as u32;
+        let dist = ch.target_x.abs_diff(ch.cue_x).saturating_add(ch.target_y.abs_diff(ch.cue_y));
         if ch.is_true_lead && dist <= step_budget {
             followed += 1;
             let cost = dist.min(step_budget);

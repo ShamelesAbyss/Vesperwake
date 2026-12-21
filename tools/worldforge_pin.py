@@ -36,6 +36,40 @@ def verify(record):
         check(p.resolve() == p and sha256(p.read_bytes()).hexdigest() == digest, name)
 
 
+def adaptations(files):
+    """Exact, reviewed substitutions. An upstream change requires a new review."""
+    changed = {}
+    def edit(module, old, new, count=1):
+        path = BASE + "src/worldforge/cosmogenesis/" + module + ".rs"
+        changed.setdefault(path, sha256(files[path]).hexdigest())
+        check(files[path].count(old.encode()) == count, "review adaptation in " + path)
+        files[path] = files[path].replace(old.encode(), new.encode())
+
+    edit("pipeline", "(u64::from(spec.id) * 0x9E37_79B9_7F4A_7C15)",
+         "u64::from(spec.id).wrapping_mul(0x9E37_79B9_7F4A_7C15)")
+    edit("pipeline", "let band = match strata_coord", "match strata_coord")
+    edit("pipeline", "    };\n    band\n}", "    }\n}")
+    edit("biosphere", "(ch.target_x - ch.cue_x).abs() as u32 + (ch.target_y - ch.cue_y).abs() as u32",
+         "ch.target_x.abs_diff(ch.cue_x).saturating_add(ch.target_y.abs_diff(ch.cue_y))")
+    edit("eval", "let palette_flagged = base_elev == base_elev; // Physical diff == 0!",
+         """let mut recolored = reference.clone();
+    for region in &mut recolored.regions {
+        region.moisture = 4096 - region.moisture;
+    }
+    let palette_flagged = (-64..64).map(|i| recolored.surface_y(i * 4)).eq(base_elev.iter().copied());""")
+    edit("plan", "for ri in 0..(regions.len().saturating_sub(1)).min(MAX_TUNNELS) {",
+         "for (ri, region) in regions.iter().take(regions.len().saturating_sub(1).min(MAX_TUNNELS)).enumerate() {")
+    edit("plan", "regions[ri].x_end", "region.x_end", 2)
+    edit("plan", "regions[ri].void_mechanism", "region.void_mechanism")
+    edit("plan", "regions[ri].subsurface_habitat.wall_matter()", "region.subsurface_habitat.wall_matter()")
+    edit("plan", """self.coast.west_is_steep_cliff && (x - self.coast.west_reach_x).abs() < 12 {
+            -6
+        } else if self.coast.east_is_steep_cliff && (x - self.coast.east_reach_x).abs() < 12 {""",
+         """(self.coast.west_is_steep_cliff && x.abs_diff(self.coast.west_reach_x) < 12)
+            || (self.coast.east_is_steep_cliff && x.abs_diff(self.coast.east_reach_x) < 12) {""")
+    return [dict(path=p, source_sha256=h) for p,h in changed.items()]
+
+
 def stage(source, pin, old):
     check(re.fullmatch("[0-9a-f]{40}", pin), "require a full SHA")
     def git(*args):
@@ -51,7 +85,7 @@ def stage(source, pin, old):
         check(p.resolve() == p and (not p.exists() or name in old), "would replace " + name)
         files[name] = git("show", pin + ":" + ("LICENSE" if name == LICENSE else name))
     record = dict(repository="https://github.com/ShamelesAbyss/EIDOLITH", commit=pin,
-                  license="Apache-2.0", patches=[], features=["worldforge::cosmogenesis", "worldforge::overdrive"],
+                  license="Apache-2.0", patches=adaptations(files), features=["worldforge::cosmogenesis", "worldforge::overdrive"],
                   files={n: sha256(b).hexdigest() for n, b in files.items()})
     for name, data in files.items():
         path = ROOT / name

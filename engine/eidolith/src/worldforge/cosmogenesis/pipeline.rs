@@ -303,7 +303,7 @@ pub fn sample_cosmo_matter(plan: &WorldPlan, x: i32, y: i32) -> CosmoMatter {
 
     // Pass 09 & 15: Stratigraphic host rock using fault-offset beds.
     let strata_coord = (depth - fault_off + (r.age_index as i32)).rem_euclid(64);
-    let band = match strata_coord / 16 {
+    match strata_coord / 16 {
         0 => CosmoMatter::Chalk,
         1 => CosmoMatter::Shale,
         2 => CosmoMatter::Stone,
@@ -314,8 +314,7 @@ pub fn sample_cosmo_matter(plan: &WorldPlan, x: i32, y: i32) -> CosmoMatter {
                 CosmoMatter::Basalt
             }
         }
-    };
-    band
+    }
 }
 
 /// Convert `CosmoMatter` at `(x, y)` into a legacy `Cell` preview (explicitly
@@ -450,7 +449,7 @@ impl PassInspector {
         let sample_w = width.clamp(1, 64);
         let sample_h = height.clamp(1, 64);
         for (idx, spec) in PASS_SPECS.iter().enumerate() {
-            let mut h = plan.fingerprint ^ (u64::from(spec.id) * 0x9E37_79B9_7F4A_7C15);
+            let mut h = plan.fingerprint ^ u64::from(spec.id).wrapping_mul(0x9E37_79B9_7F4A_7C15);
             let mut changed = 0u32;
             for dy in 0..sample_h {
                 for dx in 0..sample_w {

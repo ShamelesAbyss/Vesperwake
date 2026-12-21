@@ -436,17 +436,17 @@ impl WorldPlan {
 
         // Canonical shared tunnel interfaces crossing region boundaries.
         let mut tunnels = Vec::new();
-        for ri in 0..(regions.len().saturating_sub(1)).min(MAX_TUNNELS) {
-            let h = hash_domain(fp, DOMAIN_VOIDS, ri as u64, regions[ri].x_end, sea_y, 77);
+        for (ri, region) in regions.iter().take(regions.len().saturating_sub(1).min(MAX_TUNNELS)).enumerate() {
+            let h = hash_domain(fp, DOMAIN_VOIDS, ri as u64, region.x_end, sea_y, 77);
             if (h % 3) != 0 {
                 continue;
             }
-            let seam_x = regions[ri].x_end;
+            let seam_x = region.x_end;
             let y0 = (sea_y + 44 + ((h >> 8) as i32).rem_euclid((height / 3).max(32))).min(height - 40);
             let tangent = ((h >> 16) as i32).rem_euclid(21) - 10;
             let len = 40 + (((h >> 24) as i32).rem_euclid(48));
             let y1 = (y0 + tangent * len / 100).clamp(sea_y + 20, height - 32);
-            let vk = regions[ri].void_mechanism;
+            let vk = region.void_mechanism;
             if vk == VoidKind::SolidControl {
                 continue;
             }
@@ -459,7 +459,7 @@ impl WorldPlan {
                 aperture: 3 + (((h >> 30) as i32).rem_euclid(4)),
                 tangent_y_per_100: tangent,
                 void_kind: vk,
-                wall_matter: regions[ri].subsurface_habitat.wall_matter(),
+                wall_matter: region.subsurface_habitat.wall_matter(),
             });
         }
 
@@ -617,9 +617,8 @@ impl WorldPlan {
         let r = self.region_for_x(x);
         let hill = lattice_noise(self.fingerprint, DOMAIN_UPLIFT, x, 0, 48, 1, 10) - 2048;
         let detail = lattice_noise(self.fingerprint, DOMAIN_UPLIFT, x, 0, 14, 1, 11) - 2048;
-        let cliff_step = if self.coast.west_is_steep_cliff && (x - self.coast.west_reach_x).abs() < 12 {
-            -6
-        } else if self.coast.east_is_steep_cliff && (x - self.coast.east_reach_x).abs() < 12 {
+        let cliff_step = if (self.coast.west_is_steep_cliff && x.abs_diff(self.coast.west_reach_x) < 12)
+            || (self.coast.east_is_steep_cliff && x.abs_diff(self.coast.east_reach_x) < 12) {
             -6
         } else {
             0
