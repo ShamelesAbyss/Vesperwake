@@ -91,6 +91,7 @@ internal object NightEquipmentChecks {
     }
 
     fun verifyMap() {
+        NightWaypointChecks.verify()
         val chart=NightChart()
         val cols=27
         val height=17

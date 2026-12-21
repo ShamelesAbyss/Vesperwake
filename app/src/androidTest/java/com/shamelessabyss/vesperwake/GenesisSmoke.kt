@@ -974,6 +974,64 @@ class GenesisSmoke : Instrumentation() {
         check(picture.height()>=120*field.resources.displayMetrics.density) { "Collapsed map $picture" }
         SystemClock.sleep(300)
         capture("create-visit-map.png")
+        fun mapButton(label:String) {
+            val until=SystemClock.uptimeMillis()+6000
+            while(SystemClock.uptimeMillis()<until) {
+                val item=find(label,true)
+                if(item!=null && item.isEnabled && item.isClickable &&
+                    item.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return
+                SystemClock.sleep(70)
+            }
+            error("No active map button $label")
+        }
+        fun mapText(accept:(String)->Boolean):String {
+            val until=SystemClock.uptimeMillis()+8000
+            var since=0L
+            var message=""
+            while(SystemClock.uptimeMillis()<until) {
+                val nodes=uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText("Explored map")
+                val image=nodes?.firstOrNull { it.isVisibleToUser &&
+                    it.contentDescription?.startsWith("Explored map.")==true }
+                val bounds=Rect()
+                image?.getBoundsInScreen(bounds)
+                val next=image?.contentDescription?.toString().orEmpty()
+                if(next!=message || bounds!=picture || bounds.isEmpty || !accept(next)) {
+                    message=next
+                    picture.set(bounds)
+                    since=SystemClock.uptimeMillis()
+                } else if(SystemClock.uptimeMillis()-since>=250) return message
+                SystemClock.sleep(65)
+            }
+            error("Map did not settle at $picture. Last readout $message")
+        }
+        mapButton("You")
+        mapText { "Center " in it }
+        mapButton("Pins")
+        val aiming=mapText { "set A" in it && "Center " in it }
+        val center=checkNotNull(Regex("""Center (-?\d+), (-?\d+)""").find(aiming)).groupValues
+        val span=checkNotNull(Regex("""(\d+) tiles across""").find(aiming)).groupValues[1].toInt()
+        val coords="at ${center[1].toInt()+1}, ${center[2]}"
+        // One tile east of the centered player is in the immediate sight ring.
+        // Use the measured image and its current scale, independent of density.
+        TouchSession { uiAutomation.injectInputEvent(it,true) }.use { finger ->
+            finger.down(2,picture.exactCenterX()+picture.width().toFloat()/span,picture.exactCenterY())
+            finger.up(2)
+        }
+        mapText { "Pin A E 1 tile" in it && coords in it }
+        capture("create-map-pin.png")
+        dialogAction("Close")
+        waitForVulkanInputWitness()
+        touch("Survey")
+        mapText { "Pin A" in it && coords in it && "Session" in it }
+        capture("create-map-pin-reopened.png")
+        mapButton("Pins")
+        mapButton("★A")
+        mapText { "move A" in it && coords in it }
+        mapButton("Clear")
+        mapText { "set A" in it && "Pin A" !in it }
+        mapButton("Done")
+        mapText { "Select to center on player" in it && "Pin A" !in it }
+        checkpoint("session-map-pin-tap-reopen-clear")
         dialogAction("Close")
         waitForVulkanInputWitness()
         touch("Pack")
