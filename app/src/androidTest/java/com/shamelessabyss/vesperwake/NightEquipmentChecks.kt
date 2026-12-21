@@ -9,9 +9,52 @@ internal object NightEquipmentChecks {
         verify()
         verifyMap()
         verifySound()
+        verifyHero()
         println("NIGHT_PACK_INDEX_PASS 9 slots, 25 patterns, cross-hand warnings, ammunition, validation and isolation")
         println("NIGHT_MAP_PASS visibility, signed coordinates, viewport, session, marker, Lumen budget, retention")
         println("NIGHT_SOUND_PASS material, receipt, ammunition, proximity throttling and combat transitions")
+        println("NIGHT_HERO_PASS six v1 looks, handedness, quivers, armor, stowed weapons, portrait and Lumen bounds")
+    }
+
+    fun verifyHero() {
+        val hero=HeroIdentity.newHero().copy(name="Iris")
+        val styles=NightLook.styles.map { it.applyTo(hero) }
+        check(styles.distinct().size==6 && styles.all {
+            it.name==hero.name && it.id==hero.id && HeroIdentity.decode(hero.id.toString(),it.encode())==it
+        })
+        fun slot(id:Int)=if(id>0) 1 shl (id-1) else 0
+        val b=LumenQuadBatch(64)
+        val p=IntArray(NightPortrait.WIDTH*NightPortrait.HEIGHT)
+        val full=slot(7) or slot(9) or slot(10) or slot(21)
+        val ids=listOf(0,1,2,13,14,15,16,23)
+        val stowed=mutableSetOf<Int>()
+        for(hand in ids) for(ammo in 0..5) for(body in listOf(8,22)) for(charm in listOf(11,24,25)) {
+            if(ammo in 1..2) continue
+            val shield=if(hand in listOf(0,1,13)) slot(6) else 0
+            val worn=full or shield or slot(hand) or slot(ammo) or slot(body) or slot(charm)
+            check(NightPortrait.hand(worn)==hand)
+            check(NightPortrait.emptyBow(worn)==(hand in listOf(2,23) && ammo==0))
+            if(hand!=0) check(kitItemName(hand) in NightPortrait.description(worn))
+            p.fill(0)
+            NightPortrait.compose(p,worn)
+            check(p.any { it!=0 })
+            val panel=RootsPanel(5,IntArray(28),IntArray(0),IntArray(0),worn=worn)
+            for(left in listOf(false,true)) for(busy in listOf(false,true)) {
+                b.clear()
+                val armed=panel.outfit(b,0f,0f,32f,left,0,busy)
+                check(armed==(hand!=0 && !busy) && b.dropped==0 && b.count<=64)
+                if(busy && left && ammo==0 && body==8 && charm==11)
+                    stowed.add(b.floats.copyOf(b.count*16).contentHashCode())
+                for(i in 0 until b.count) {
+                    val j=i*16
+                    val l=b.floats[j]; val t=b.floats[j+1]
+                    val r=b.floats[j+2]; val d=b.floats[j+3]
+                    check(l<r && t<d && t>=-42f && d<=26f)
+                    if(left) check(l>=-38f && r<=26f) else check(l>=-26f && r<=38f)
+                }
+            }
+        }
+        check(stowed.size==ids.size)
     }
 
     fun verifySound() {
@@ -27,6 +70,7 @@ internal object NightEquipmentChecks {
         check(NightSound.tread(GlassCue.STEP_MOSS)==18 && NightSound.tread(GlassCue.STEP_EARTH)==19)
         check(NightSound.tread(GlassCue.STEP_STONE)==20)
         check(NightSound.accepted(88,2)==21 && NightSound.accepted(88,6)==22)
+        check(NightSound.accepted(131,0)==26 && NightSound.accepted(124,0)==26)
         check(NightSound.accepted(88,(1 shl 22) or 16)==22)
         check(NightSound.accepted(80,0)==null && NightSound.accepted(89,0)==null)
         val ear=NightSound.Listener()

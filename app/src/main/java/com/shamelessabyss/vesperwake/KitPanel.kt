@@ -52,6 +52,7 @@ internal fun RootsPanel.kitLabel(v: Int): String = when (v) {
 }
 
 private fun item(n: Int) = patterns.getOrElse(n) { patterns[0] }
+internal fun kitItemName(n:Int)=item(n).name
 internal fun RootsPanel.kitTitle(): String {
     val n = p[15]
     val state = when {
