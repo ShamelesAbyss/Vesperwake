@@ -501,7 +501,15 @@ impl VesperWorld {
         }
         if v.kind >= RANGE {
             if v.variant >= 0 && self.clock_ticks % 15 == 0 {
-                let tree = self.trees_frame(dx);
+                // Use the same surface fallback as the grove viewport. A
+                // downhill step can put a still visible tree outside the
+                // narrow interaction band even with its trunk fully intact.
+                let tree = if river {
+                    let first = (self.x.floor() as i32).div_euclid(4) * 4;
+                    self.grove_view_page(x - first)
+                } else {
+                    self.trees_frame(dx)
+                };
                 if !matches!(tree[2], 2 | 3) || (tree[0], tree[1]) != v.root || tree[6] != v.variant
                 {
                     return;
@@ -1005,7 +1013,13 @@ impl VesperWorld {
     }
     pub(crate) fn disturb(&mut self, x: i32, y: i32) {
         let river = self.terrain_version() == COSMO_RIVER;
+        // A mined root releases the resident onto the terrain. An axe
+        // felling a standing tree still uses the original departure rule.
+        let excavated = river && self.edits.get(&(x, y)) == Some(&0);
         if let Some(v) = self.wild.visitor.as_mut() {
+            if excavated && v.root == (x, y) && v.variant >= 0 {
+                v.variant = -1;
+            }
             if v.variant >= 0 && v.root == (x, y) {
                 self.wild.visitor = None;
             } else if v.root.0.abs_diff(x) <= 6 && v.root.1.abs_diff(y) <= 8 {
@@ -1015,6 +1029,9 @@ impl VesperWorld {
         }
         for slot in &mut self.wild.neighbours.slots {
             if let Some(v) = slot {
+                if excavated && v.root == (x, y) && v.variant >= 0 {
+                    v.variant = -1;
+                }
                 if v.variant >= 0 && v.root == (x, y) {
                     *slot = None;
                 } else if v.actor.x.div_euclid(16).abs_diff(x) <= 6

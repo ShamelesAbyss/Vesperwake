@@ -22,6 +22,12 @@ An occupied reed cannot acquire a second frog at the same home. Moving flockmate
 
 A one-block drop takes three wildlife beats. The same home and body remain in WLF1. Only a lost foothold or unfinished fall needs the extra scan of at most four body cells per beat. Social sight tests span at most 11 columns and three rows. Deep shafts, submerged openings and blocked cells can still retire a visitor. Only the excavation persists across a reload.
 
+## Wildlife after a crossing or a rain pulse
+
+A feeding visitor can stay on a distant hillside when the player walks downhill. Tree visitors that lose their footing can use the same short drop as other residents. Mining away a tree’s support releases the animal onto that ledge. Felling a tree with the axe still releases its visitor from the scene.
+
+In Tiny seed `513`, walk right from tick 91 to 138 and jump at tick 132. Mine `-149,-5` under the grass wolf. At tick 180, rain leaves the wolf’s cell open. The same mining action one column west in a separate run lets unoccupied moss grow back. The check reads at most 14 existing bodies for a cell already eligible for rain regrowth. A later pulse can restore the ground once the animal moves away. Poses remain transient after reopening.
+
 ## Reproduction and evidence
 
 Run at the game root with a release Rust toolchain.
