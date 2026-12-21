@@ -63,7 +63,7 @@ step() {
   shift 3
   timeout 10s adb shell am force-stop "$app"
   local deadline=210
-  if [[ $scenario == riverSoak ]]; then deadline=330; fi
+  if [[ $scenario == riverSoak || $scenario == riverControl ]]; then deadline=330; fi
   timeout "$deadline" adb shell am instrument -w -r -e scenario "$scenario" "$@" "$app.test/$ns.GenesisSmoke" | tee "$name.log"
   grep -Fq "$expected" "$name.log"
   grep -Fq "INSTRUMENTATION_CODE: -1" "$name.log"
@@ -139,6 +139,7 @@ if [[ ${1:-} == displays || ${1:-} == full37 ]]; then
   size 541x1199 210
   if [[ ${1:-} == full37 ]]; then
     step odd riverSoak RIVER_SWITCH_PASS
+    step controls riverControl RIVER_SWITCH_PASS
     for leg in grove camp homecheck; do
       step "$leg" waterJourney WATER_JOURNEY_PASS -e from "$leg" -e until "$leg" -e seed 40101 -e terrain 2 -e tree 5
       adb exec-out run-as "$app" cat files/journey/backend.json >"$leg.json"

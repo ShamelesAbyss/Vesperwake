@@ -3520,7 +3520,7 @@ class GenesisSmoke : Instrumentation() {
                 result.putString("stream","\nRIVER_CREATE_PASS\n")
                 finish(Activity.RESULT_OK,result); return
             }
-            if(scenario=="riverSlots" || scenario=="riverSoak" || scenario=="riverCabin" || scenario=="riverBack") {
+            if(scenario=="riverSlots" || scenario=="riverSoak" || scenario=="riverControl" || scenario=="riverCabin" || scenario=="riverBack") {
                 val storage=targetContext.getSharedPreferences("vesper_worlds_v1", Context.MODE_PRIVATE)
                 val slots=com.shamelessabyss.vesperwake.core.WorldSlot.entries
                 fun current()=storage.getString("active",null)
@@ -3537,11 +3537,39 @@ class GenesisSmoke : Instrumentation() {
                 val order=when(scenario) {
                     "riverCabin" -> listOf(2)
                     "riverBack" -> listOf(1)
-                    "riverSoak" -> List(3){listOf(2,3,1,2,1)}.flatten()
+                    "riverSoak", "riverControl" -> List(3){listOf(2,3,1,2,1)}.flatten()
                     else -> listOf(2,3,1,2,1)
                 }
                 val prior=ArrayList<java.lang.ref.WeakReference<Activity>>()
                 val initialRetired=retiredFields.get()
+                val control=scenario=="riverControl"
+                val samples=File(targetContext.filesDir,"switch-control.tsv")
+                fun memoryPoint(stage:String,index:Int) {
+                    val mem=android.os.Debug.MemoryInfo()
+                    android.os.Debug.getMemoryInfo(mem)
+                    val runtime=Runtime.getRuntime()
+                    val managed=runtime.totalMemory()-runtime.freeMemory()
+                    val native=android.os.Debug.getNativeHeapAllocatedSize()
+                    val retired=retiredFields.get()-initialRetired
+                    val threads=Thread.getAllStackTraces().size
+                    samples.appendText("$stage\t$index\t${SystemClock.elapsedRealtime()}\t${mem.totalPss}\t${mem.totalPrivateDirty}\t$native\t$managed\t$threads\t$retired\n")
+                }
+                if(control) {
+                    samples.writeText("stage\tindex\tms\tpss_kib\tprivate_dirty_kib\tnative_bytes\tmanaged_bytes\tjava_threads\tdestroyed\n")
+                    waitForVulkanInputWitness()
+                    val first=checkNotNull(resumed)
+                    for(phase in listOf("idle","captures")) for(ix in 0 until 15) {
+                        SystemClock.sleep(1000)
+                        waitForVulkanInputWitness()
+                        check(resumed===first && current()==slots[1].name)
+                        if(phase=="captures") {
+                            // Same screen grabs and PixelCopy workload as a normal switch.
+                            capture("switch-control-$ix-still.png")
+                            capture("switch-control-$ix-to-still.png")
+                        }
+                        memoryPoint(phase,ix)
+                    }
+                }
                 for((ix,n) in order.withIndex()) {
                     val before=checkNotNull(resumed)
                     prior.add(java.lang.ref.WeakReference(before))
@@ -3560,7 +3588,7 @@ class GenesisSmoke : Instrumentation() {
                     check(title.contains("40101") && title.contains("Continental")== (n!=3))
                     val box=Rect()
                     item.getBoundsInScreen(box)
-                    capture("switch-$ix-list.png")
+                    if(!control) capture("switch-$ix-list.png")
                     pointTap(PointF(box.exactCenterX(),box.exactCenterY()))
                     val end=SystemClock.uptimeMillis()+20000
                     while(SystemClock.uptimeMillis()<end && (resumed==null || resumed===before || current()!=slots[n].name)) SystemClock.sleep(50)
@@ -3568,17 +3596,18 @@ class GenesisSmoke : Instrumentation() {
                     waitForVulkanInputWitness()
                     SystemClock.sleep(1000)
                     for((slot,bytes) in untouched)check(bytes.contentEquals(saved(slot)))
-                    capture("switch-$ix-to-$n.png")
+                    if(control) memoryPoint("switch-no-capture",ix) else capture("switch-$ix-to-$n.png")
                     var reported=""
                     runOnMainSync { reported=(checkNotNull(resumed) as MainActivity).buildEidolithDiagnosticsJson() }
-                    File(targetContext.filesDir,"switch-$ix-to-$n.json").writeText(reported)
+                    val file=if(control)"switch-control-$ix.json" else "switch-$ix-to-$n.json"
+                    File(targetContext.filesDir,file).writeText(reported)
                     val doc=org.json.JSONObject(reported)
                     check(doc.getBoolean("scene_atlas_uploaded"))
                     check(doc.getJSONObject("renderer_backend").getJSONObject("lumen").getBoolean("proven_direct_vulkan"))
                     checkpoint("river: $origin -> $n, $title, Vulkan ready")
                     origin=n
                 }
-                if(scenario=="riverSoak") {
+                if(scenario=="riverSoak" || control) {
                     val deadline=SystemClock.uptimeMillis()+12000
                     while(retiredFields.get()-initialRetired<prior.size && SystemClock.uptimeMillis()<deadline) {
                         SystemClock.sleep(100)
@@ -3599,6 +3628,10 @@ class GenesisSmoke : Instrumentation() {
                         SystemClock.sleep(1200)
                     }
                     record("settled")
+                    if(control){
+                        repeat(6) { i -> SystemClock.sleep(1000);memoryPoint("settled",i) }
+                        check(samples.readLines().size==52)
+                    }
                     check(retiredFields.get()-initialRetired>=prior.size) { "Outgoing Activity did not retire" }
                 }
                 result.putString("stream","\nRIVER_SWITCH_PASS\n")
