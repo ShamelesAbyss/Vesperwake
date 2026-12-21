@@ -272,3 +272,131 @@ fn a_mined_shelf_keeps_the_same_visible_resident_through_landing() {
     }
     assert_eq!(focused, [true, true]);
 }
+
+#[test]
+fn a_downhill_crossing_keeps_the_feeding_frog_on_the_same_tree() {
+    let mut w = world(525, 4);
+    let frog = (18, 212, -4);
+    let mut origin = None;
+    for t in 1..=1761 {
+        w.step_tick(if t < 1400 { 1. } else { -1. }, t % 44 == 0);
+        if t < 1749 {
+            continue;
+        }
+        let pose = gather(&w)[&frog];
+        let before = *origin.get_or_insert(pose);
+        assert!(pose.0.abs_diff(before.0) <= 8 && pose.1.abs_diff(before.1) <= 8);
+        if t == 1755 {
+            assert_eq!(w.trees_frame(212 - w.x.floor() as i32)[2], 0);
+            assert_eq!(w.tile(212, -4), 1);
+            assert_eq!(pose.2, 11);
+        }
+    }
+}
+
+#[test]
+fn resident_bodies_remain_visible_across_multiple_field_regions() {
+    for seed in [502, 507, -500] {
+        let mut w = world(seed, 4);
+        let mut previous = BTreeMap::<Home, Pose>::new();
+        let mut regions = std::collections::BTreeSet::new();
+        let mut close = 0;
+        for t in 1..=2800 {
+            w.step_tick(if t < 1400 { 1. } else { -1. }, t % 44 == 0);
+            if t % 3 != 0 {
+                continue;
+            }
+            regions.insert(w.field_frame()[10]);
+            let now = gather(&w);
+            for (id, &(x, y, intent)) in &previous {
+                if id.0 < 4
+                    || intent == 13
+                    || x.div_euclid(16).abs_diff(w.x.floor() as i32) > 30
+                    || y.div_euclid(16).abs_diff(w.y.floor() as i32) > 20
+                {
+                    continue;
+                }
+                let &(nx, ny, _) = now
+                    .get(id)
+                    .unwrap_or_else(|| panic!("lost {id:?} at {t} seed {seed}"));
+                assert!(x.abs_diff(nx) <= 8 && y.abs_diff(ny) <= 8);
+                close += 1;
+            }
+            previous = now;
+        }
+        assert!(
+            regions.len() >= 3 && close > 500,
+            "seed {seed} {regions:?} {close} nearby poses"
+        );
+    }
+}
+
+#[test]
+fn roots_and_rain_keep_residents_on_their_new_floor() {
+    // (seed, starting tick, cut x, cut row, resident home, first rain pulse)
+    for (seed, start, x, y, id, pulse) in [
+        (507, 138, -331, 7, (26, -331, 7), 0), // the tree's own supporting cell
+        (507, 180, -329, 7, (26, -331, 7), 0), // a grazer away from its tree
+        (513, 138, -149, -5, (27, -146, -5), 180), // a WLF1 hunter
+        (520, 222, -162, 7, (27, -154, 7), 240), // a focused WLD1 hunter
+    ] {
+        let mut w = world(seed, 4);
+        for t in 1..=start {
+            w.step_tick(if t > 90 { 1. } else { 0. }, t > 90 && t % 44 == 0);
+        }
+        let (xx, yy, _) = gather(&w)[&id];
+        assert_eq!((xx.div_euclid(16), yy.div_euclid(16)), (x, y - 1));
+        assert_eq!(w.tile(x, y), 1);
+        assert_eq!(w.tile(x, y + 1), 2);
+        if pulse != 0 {
+            // Same climate and weather, one column west, no resident.
+            // Deferring one occupied cell must not stop ordinary regrowth.
+            let mut empty = w.clone();
+            assert_eq!(empty.tile(x - 1, y), 1);
+            empty.work_mine(
+                empty.world_session_id,
+                empty.clock_ticks as u64 + 1000,
+                x - 1,
+                y,
+            );
+            assert_eq!(empty.tile(x - 1, y), 0);
+            while empty.clock_ticks < pulse {
+                empty.step_tick(0., false);
+            }
+            assert_eq!(empty.tile(x - 1, y), 1);
+        }
+        w.work_mine(w.world_session_id, w.clock_ticks as u64 + 1000, x, y);
+        assert_eq!(w.tile(x, y), 0);
+        assert!(gather(&w).contains_key(&id));
+        let stock = w.inventory;
+        let mut last = yy;
+        for t in 1..=60 {
+            w.step_tick(0., false);
+            let (sx, sy, pose) = gather(&w)[&id];
+            assert!(sy.abs_diff(last) <= 8);
+            last = sy;
+            assert_eq!(w.tile(sx.div_euclid(16), sy.div_euclid(16)), 0);
+            if t == 9 {
+                assert_eq!(sy, yy + 16);
+            }
+            if w.clock_ticks == pulse {
+                assert!(w.weather_is_rain(x));
+                assert_eq!((sx, sy, pose), (xx, yy + 16, 10));
+                assert_eq!(w.tile(x, y), 0);
+            }
+        }
+        assert_eq!(w.inventory, stock);
+        assert_eq!(w.roots_frame(1)[7], 100);
+        let saved = w.encode_save();
+        let load = || VesperWorld::decode_save(&saved, w.world_session_id + 1).unwrap();
+        let mut a = load();
+        assert_eq!(a.encode_save(), saved);
+        let mut b = load();
+        for _ in 0..90 {
+            a.step_tick(0., false);
+            b.step_tick(0., false);
+        }
+        assert_eq!(a.encode_save(), b.encode_save());
+        assert_eq!(gather(&a), gather(&b));
+    }
+}

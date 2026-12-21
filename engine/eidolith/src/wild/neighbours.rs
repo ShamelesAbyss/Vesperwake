@@ -37,6 +37,22 @@ impl Visitor {
     }
 }
 impl VesperWorld {
+    // Called only when rain could restore a mined moss cell. Inspect
+    // existing poses, never the camera or a newly generated population.
+    pub(crate) fn wildlife_occupies(&self, x: i32, y: i32) -> bool {
+        if self.terrain_version() != COSMO_RIVER {
+            return false;
+        }
+        let here = |a: &Animal| a.awake && a.x.div_euclid(16) == x && a.y.div_euclid(16) == y;
+        self.wild.animals.iter().any(here)
+            || self
+                .wild
+                .visitor
+                .iter()
+                .chain(self.wild.neighbours.slots.iter().flatten())
+                .any(|v| here(&v.actor))
+    }
+
     // Give the first occupant of a reed its home for its full lifetime.
     pub(crate) fn bank_resident_at(&self, x: i32, y: i32) -> bool {
         self.wild
@@ -246,7 +262,7 @@ impl VesperWorld {
     // on each beat because the player can place a block during the fall.
     pub(super) fn settle_on_shelf(&self, mut v: Visitor) -> Option<Visitor> {
         if self.terrain_version() != COSMO_RIVER
-            || v.variant != -1
+            || v.variant == -2
             || travel(v.kind) != Travel::Foot
         {
             return None;
