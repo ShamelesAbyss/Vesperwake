@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Intent
 import android.content.res.Configuration
 import android.content.pm.ActivityInfo
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Rect
 import android.graphics.SurfaceTexture
@@ -25,6 +26,7 @@ import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Switch
@@ -171,6 +173,11 @@ class AwakeningActivity : Activity() {
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
         frame.addView(video)
+        val recovery = ImageView(this).apply {
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            visibility = View.INVISIBLE
+        }
+        frame.addView(recovery)
         view.addView(frame, FrameLayout.LayoutParams(-1, -1))
         val skip = action(getString(R.string.awakening_skip)).apply {
             id = R.id.awakening_skip
@@ -187,7 +194,7 @@ class AwakeningActivity : Activity() {
             .apply { setMargins(dp(12), dp(12), dp(12), dp(12)) })
         root.addView(view, FrameLayout.LayoutParams(-1, -1))
         lateinit var playback: OpeningPlayback
-        playback = OpeningPlayback(video, positionMs, ::prewarmAtlas) { fallback ->
+        playback = OpeningPlayback(video, recovery, positionMs, ::prewarmAtlas) { fallback ->
             if (intro === playback && !isDestroyed && !isFinishing) {
                 if (fallback != null) menuNotice = getString(R.string.awakening_unavailable)
                 showMenu()
@@ -274,7 +281,14 @@ class AwakeningActivity : Activity() {
                 }
             }
         }
-        val actions=if(BuildConfig.RIVER_REPORT) listOf(fresh,enter,choose,settings) else listOf(enter,choose,settings)
+        // Keep the last explicit choice prominent without opening, rewriting or
+        // claiming any slot while the player is still in presentation.
+        val activeSlot = runCatching { expeditionPreferences(this).getString("active",null) }.getOrNull()
+        val actions = when {
+            !BuildConfig.RIVER_REPORT -> listOf(enter,choose,settings)
+            WorldSlot.entries.any { it.name == activeSlot } -> listOf(enter,fresh,choose,settings)
+            else -> listOf(fresh,enter,choose,settings)
+        }
         for ((index,button) in actions.withIndex()) {
             val seal=when(button) { choose -> 1; settings -> 2; else -> 0 }
             button.setCompoundDrawablesRelative(MenuSeal(seal).apply { setBounds(0,0,dp(24),dp(24)) },null,null,null)
@@ -289,11 +303,17 @@ class AwakeningActivity : Activity() {
             if(button===settings) {
                 FieldworkSkin.craftButton(roster,menuTone=true)
                 roster.minHeight=dp(54)
-                // Keep both secondary actions within one row.
+                val stacked = resources.configuration.run { screenWidthDp < 356 * fontScale }
                 val pair=LinearLayout(this).apply {
-                    orientation=LinearLayout.HORIZONTAL
-                    addView(settings,LinearLayout.LayoutParams(0,-2,1.16f).apply { marginEnd=dp(6) })
-                    addView(roster,LinearLayout.LayoutParams(0,-2,.84f))
+                    if (stacked) {
+                        orientation=LinearLayout.VERTICAL
+                        addView(settings,LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=dp(8) })
+                        addView(roster,LinearLayout.LayoutParams(-1,-2))
+                    } else {
+                        orientation=LinearLayout.HORIZONTAL
+                        addView(settings,LinearLayout.LayoutParams(0,-2,1.16f).apply { marginEnd=dp(6) })
+                        addView(roster,LinearLayout.LayoutParams(0,-2,.84f))
+                    }
                 }
                 panel.addView(pair,margins)
             } else panel.addView(button,margins)
@@ -403,6 +423,7 @@ class AwakeningActivity : Activity() {
     private fun action(label: String) = Button(this).apply {
         text = label
         isAllCaps = false
+        setSingleLine(false)
         minWidth = dp(88)
         minHeight = dp(48)
         setPadding(dp(16), dp(6), dp(16), dp(6))
@@ -494,8 +515,8 @@ private class OpeningFrame(context: android.content.Context, private val fill:Bo
         val height = MeasureSpec.getSize(heightMeasureSpec)
         val movie = PresentationBounds.movie(width, height, fill)
         // Keep the decoder surface bounded by the safe pane even on tall phones.
-        val texture = getChildAt(0) as? TextureView
-        texture?.measure(MeasureSpec.makeMeasureSpec(if (fill) width else movie.width, MeasureSpec.EXACTLY),
+        for (i in 0 until childCount) getChildAt(i).measure(
+            MeasureSpec.makeMeasureSpec(if (fill) width else movie.width, MeasureSpec.EXACTLY),
             MeasureSpec.makeMeasureSpec(if (fill) height else movie.height, MeasureSpec.EXACTLY))
         setMeasuredDimension(width, height)
     }
@@ -505,6 +526,10 @@ private class OpeningFrame(context: android.content.Context, private val fill:Bo
         val left = (width - child.measuredWidth) / 2
         val top = (height - child.measuredHeight) / 2
         child.layout(left, top, left + child.measuredWidth, top + child.measuredHeight)
+        (getChildAt(1) as? ImageView)?.let {
+            it.scaleType = if (fill) ImageView.ScaleType.CENTER_CROP else ImageView.ScaleType.FIT_CENTER
+            it.layout(left, top, left + child.measuredWidth, top + child.measuredHeight)
+        }
         if (child.width > 0 && child.height > 0 &&
             (child.width != sampledWidth || child.height != sampledHeight)) {
             sampledWidth = child.width
@@ -520,9 +545,10 @@ private class OpeningFrame(context: android.content.Context, private val fill:Bo
     }
 }
 
-/** Own exactly one sampled TextureView Surface and one decoder, exclusively on the UI lane. */
+/** Own one playback route. Release the Surface player before starting buffer recovery. */
 private class OpeningPlayback(
     private val view: TextureView,
+    private val preview: ImageView,
     startPositionMs: Int,
     private val onRendered: () -> Unit,
     private val exit: (fallback: String?) -> Unit
@@ -531,25 +557,38 @@ private class OpeningPlayback(
     private var savedPositionMs = startPositionMs.coerceAtLeast(0)
     private var player: MediaPlayer? = null
     private var surface: Surface? = null
+    private var recovery: OpeningRecovery? = null
+    private var bitmap: Bitmap? = null
+    private var rendered = false
+    private var preferBuffer = false
+    private var initialTimestamp = 0L
     private var positionAvailable = false
     private var active = false
     private var closed = false
     private val loadTimeout = Runnable { finish("first_frame_timeout") }
+    private val retry = Runnable { if (!rendered) recover("no_first_frame") }
 
     init { view.surfaceTextureListener = this }
 
     fun positionMs(): Int {
         val decoder = player
-        return if (positionAvailable && decoder != null) {
-            runCatching { decoder.currentPosition }.getOrDefault(savedPositionMs)
+        return if (positionAvailable && rendered && decoder != null) {
+            runCatching { decoder.currentPosition }.getOrDefault(savedPositionMs).coerceAtLeast(0)
         } else savedPositionMs
     }
 
     fun resume() {
         if (closed || active) return
         active = true
+        awaitFrame()
+        if (preferBuffer) recover("resume")
+        else if (view.isAvailable) view.surfaceTexture?.let(::open)
+    }
+
+    private fun awaitFrame() {
+        rendered = false
+        handler.postDelayed(retry, RETRY_AFTER_MS)
         handler.postDelayed(loadTimeout, FIRST_FRAME_TIMEOUT_MS)
-        if (view.isAvailable) view.surfaceTexture?.let(::open)
     }
 
     fun suspendPlayback() {
@@ -574,26 +613,42 @@ private class OpeningPlayback(
     override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, width: Int, height: Int) = Unit
 
     override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean {
+        if (recovery != null) return true
         savedPositionMs = positionMs()
         release()
-        if (active && !closed) handler.postDelayed(loadTimeout, FIRST_FRAME_TIMEOUT_MS)
+        if (active && !closed) awaitFrame()
         return true
     }
 
-    override fun onSurfaceTextureUpdated(texture: SurfaceTexture) = Unit
+    override fun onSurfaceTextureUpdated(texture: SurfaceTexture) {
+        // Some codecs update the texture without posting VIDEO_RENDERING_START.
+        // Ignore the previous generation's retained image on resume.
+        if (!rendered && positionAvailable && player != null && texture === view.surfaceTexture &&
+            texture.timestamp > 0 && texture.timestamp != initialTimestamp) frameShown("texture")
+    }
+
+    private fun frameShown(route: String) {
+        if (rendered || closed || !active) return
+        rendered = true
+        handler.removeCallbacks(retry)
+        handler.removeCallbacks(loadTimeout)
+        Log.i(TAG, "rendered first frame position_ms=${positionMs()} route=$route")
+        onRendered()
+    }
 
     private fun open(texture: SurfaceTexture) {
-        if (closed || !active || player != null) return
+        if (closed || !active || player != null || recovery != null) return
         try {
+            initialTimestamp = texture.timestamp
             val renderSurface = Surface(texture).also { surface = it }
             val decoder = MediaPlayer().also { player = it }
             decoder.setSurface(renderSurface)
-            view.context.assets.openFd(MASTER_ASSET).use { asset ->
+            view.context.assets.openFd(OpeningRecovery.MASTER_ASSET).use { asset ->
                 decoder.setDataSource(asset.fileDescriptor, asset.startOffset, asset.length)
             }
             decoder.setOnPreparedListener { media ->
                 if (player === media && active && !closed) {
-                    val position = savedPositionMs.coerceAtMost((media.duration - 1).coerceAtLeast(0))
+                    val position = savedPositionMs.coerceIn(0,(media.duration - 1).coerceAtLeast(0))
                     Log.i(TAG, "prepared resume_ms=$position")
                     try {
                         if (position > 0) {
@@ -602,15 +657,13 @@ private class OpeningPlayback(
                             }
                             media.seekTo(position.toLong(), MediaPlayer.SEEK_CLOSEST)
                         } else start(media)
-                    } catch (_: RuntimeException) { finish("seek_or_start") }
+                    } catch (_: RuntimeException) { recover("seek_or_start") }
                 }
             }
             decoder.setOnInfoListener { media, info, _ ->
                 if (player === media && active && !closed &&
                     info == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) {
-                    handler.removeCallbacks(loadTimeout)
-                    Log.i(TAG, "rendered first frame position_ms=${positionMs()}")
-                    onRendered()
+                    frameShown("player")
                 }
                 false
             }
@@ -621,28 +674,74 @@ private class OpeningPlayback(
                 }
             }
             decoder.setOnErrorListener { media, what, extra ->
-                if (player === media && active && !closed) finish("decoder_${what}_${extra}")
+                if (player === media && active && !closed) recover("decoder_${what}_${extra}")
                 true
             }
             decoder.prepareAsync()
-        } catch (_: Exception) { finish("open_asset_or_surface") }
+        } catch (_: java.io.FileNotFoundException) { finish("open_asset_or_surface") }
+        catch (_: Exception) { recover("open_asset_or_surface") }
     }
 
     private fun start(media: MediaPlayer) {
         try {
             media.start()
             positionAvailable = true
-        } catch (_: RuntimeException) { finish("start") }
+        } catch (_: RuntimeException) { recover("start") }
     }
 
-    private fun release() {
-        handler.removeCallbacks(loadTimeout)
+    private fun recover(reason: String) {
+        if (closed || !active || recovery != null) return
+        handler.removeCallbacks(retry)
+        if (rendered) {
+            savedPositionMs = positionMs()
+            rendered = false
+            handler.postDelayed(loadTimeout, FIRST_FRAME_TIMEOUT_MS)
+        }
+        releasePlayer()
+        preferBuffer = true
+        Log.i(TAG,"retry_buffer reason=$reason resume_ms=$savedPositionMs")
+        lateinit var session: OpeningRecovery
+        session = OpeningRecovery(view.context.assets, savedPositionMs, { pixels, position ->
+            if (active && !closed && recovery === session) {
+                val image = bitmap ?: Bitmap.createBitmap(OpeningPixels.WIDTH, OpeningPixels.HEIGHT,
+                    Bitmap.Config.ARGB_8888).also { bitmap = it }
+                image.setPixels(pixels, 0, image.width, 0, 0, image.width, image.height)
+                if (preview.drawable == null) preview.setImageBitmap(image) else preview.invalidate()
+                preview.visibility = View.VISIBLE
+                savedPositionMs = position
+                frameShown("buffer")
+            }
+        }) { duration ->
+            if (active && !closed && recovery === session) {
+                if (duration == null || !rendered) finish("buffer_decoder")
+                else {
+                    Log.i(TAG,"completed duration_ms=$duration")
+                    finish(null)
+                }
+            }
+        }
+        recovery = session
+        session.start()
+    }
+
+    private fun releasePlayer() {
         val decoder = player
         player = null
         positionAvailable = false
         decoder?.release()
         surface?.release()
         surface = null
+    }
+
+    private fun release() {
+        handler.removeCallbacks(retry)
+        handler.removeCallbacks(loadTimeout)
+        recovery?.close()
+        recovery = null
+        preview.visibility = View.INVISIBLE
+        preview.setImageDrawable(null)
+        bitmap = null
+        releasePlayer()
     }
 
     private fun finish(reason: String?) {
@@ -655,7 +754,7 @@ private class OpeningPlayback(
 
     private companion object {
         const val TAG = "VesperAwakening"
-        const val MASTER_ASSET = "vesperwake-opening-cinematic.mp4"
+        const val RETRY_AFTER_MS = 3_500L
         const val FIRST_FRAME_TIMEOUT_MS = 12_000L
     }
 }
