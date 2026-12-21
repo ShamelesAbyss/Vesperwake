@@ -1,0 +1,51 @@
+// SPDX-License-Identifier: Apache-2.0
+package com.shamelessabyss.vesperwake
+
+/** JVM-readable display tests. No world, inventory, gameplay or save fixture. */
+internal object NightEquipmentChecks {
+    @JvmStatic fun main(args:Array<String>) {
+        verify()
+        println("NIGHT_PACK_INDEX_PASS 9 slots, 25 patterns, cross-hand warnings, ammunition, validation and isolation")
+    }
+
+    fun verify() {
+        // Independent of the grouping used in the Android menu. Matches kit.rs SLOTS.
+        val masks=listOf(setOf(1,2,13,14,15,16,23),setOf(3,4,5),setOf(6),setOf(7),setOf(8,22),
+            setOf(9),setOf(10),setOf(11,24,25),setOf(21))
+        check(WornSlot.entries.map { it.patterns.toSet() }==masks)
+        fun page(vararg equipped:Int):IntArray {
+            val words=IntArray(28)
+            words[0]=RootsPanel.QUERY
+            words[2]=1
+            for(slot in masks) {
+                val active=slot.singleOrNull { it in equipped } ?: 0
+                for(id in slot) {
+                    val amount=if(id in 3..5) 18 else 1
+                    words[id+2]=(active shl 17) or (if(id==active)65536 else 0) or (amount shl 8)
+                }
+            }
+            return words
+        }
+        val old=page(1,3,6,7,22,9,10,24,21)
+        val book=checkNotNull(NightEquipment.from(old))
+        check(book.patterns.size==25 && !book.reserveOffhand())
+        check(WornSlot.entries.all { book.worn(it)!=null })
+        val ammo=checkNotNull(book.worn(WornSlot.AMMO))
+        check(book.count(ammo)==18 && book.inspect(ammo).contains("bow"))
+        check(book.inspect(book.patterns.single { it.id==23 }).contains("stows the buckler"))
+        check(book.inspect(book.patterns.single { it.id==8 }).contains("Hollow Mail"))
+        old.fill(0)
+        check(book.count(ammo)==18 && book.worn(WornSlot.BODY)?.id==22)
+        val bow=checkNotNull(NightEquipment.from(page(23,4)))
+        check(bow.reserveOffhand())
+        check(bow.inspect(checkNotNull(bow.worn(WornSlot.HAND))).contains("18 shots"))
+        check(bow.inspect(bow.patterns.single { it.id==6 }).contains("stows Marrow Bow"))
+        check(NightEquipment.from(IntArray(27))==null && NightEquipment.from(old)==null)
+        check(NightEquipment.from(page(2,6))==null)
+        check(NightEquipment.from(page(2).apply { this[3]=0 })==null)
+        check(NightEquipment.from(page(2).apply { this[4]=this[4] and 0xff00.inv() })==null)
+        check(NightEquipment.from(page(1).apply { this[4]=this[4] or 65536 })==null)
+        check(NightEquipment.from(page(3).apply { this[5]=this[5] or 0xff00 })==null)
+        check(NightEquipment.from(page().apply { this[14]=65536 })==null)
+    }
+}

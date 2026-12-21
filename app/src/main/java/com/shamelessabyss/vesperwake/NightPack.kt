@@ -1,0 +1,488 @@
+// SPDX-License-Identifier: Apache-2.0
+package com.shamelessabyss.vesperwake
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.Context
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
+import android.text.Editable
+import android.text.InputFilter
+import android.text.TextWatcher
+import android.view.Gravity
+import android.view.View
+import android.view.WindowManager
+import android.view.inputmethod.EditorInfo
+import android.widget.*
+import com.shamelessabyss.vesperwake.core.BackpackCatalog
+import com.shamelessabyss.vesperwake.core.Sandbox
+import com.shamelessabyss.vesperwake.core.Tile
+import kotlin.math.roundToInt
+
+/** The Activity owns this modal's menu gate. A card never spends or equips on inspection.
+ * Pattern activation navigates to the live Kit and still needs an explicit Rust action there. */
+internal class NightPack(
+    private val owner:Activity,
+    private val stock:BackpackCatalog.Snapshot,
+    private val tool:Tile,
+    private val hero:HeroIdentity?,
+    gear:Boolean,
+    private val road:WaterRoad?,
+    private val hasBook:Boolean
+) {
+    enum class Action { PACK, MAP, JOURNAL, CRAFT }
+    var onAction:(Action)->Unit={}
+    var onEquip:(Tile)->Unit={}
+    var onRecipe:(BackpackCatalog.Plan)->Unit={}
+    var onRoad:(Long,Int)->Unit={_,_->}
+
+    private enum class Tab { PACK, GEAR, CRAFT }
+    private var tab=if(gear) Tab.GEAR else Tab.PACK
+    private val golden=FieldworkSkin.amber
+    private val teal=0xff8ce6d9.toInt()
+    private val lilac=FieldworkSkin.lilac
+    private val white=FieldworkSkin.title
+    private val edge=0xff574669.toInt()
+    private val icons=NightPackIcons(owner.resources)
+    private val prefs=owner.getSharedPreferences("nightpack_display_v1",Context.MODE_PRIVATE)
+    private val pins=prefs.getStringSet("pins",emptySet()).orEmpty().toMutableSet()
+    private val base by lazy(LazyThreadSafetyMode.NONE) { HeroAtlas.base(owner) }
+    private var book:NightEquipment?=null
+    private var bookRead=false
+    private var choosePattern:(Int)->Unit={}
+    private var order=prefs.getInt("sort",0).coerceIn(0,2)
+    private var readyOnly=false
+    private var pinnedOnly=false
+    private var query=""
+    private var selected=if(gear) null else material(tool).key
+    private var selectedSlot:WornSlot?=null
+    private var split=false
+    private var columns=4
+    private var lastSize=0L
+    private fun dp(n:Int)=(n*owner.resources.displayMetrics.density).roundToInt()
+    private fun line()=LinearLayout(owner).apply { orientation=LinearLayout.HORIZONTAL }
+    private fun stack()=LinearLayout(owner).apply { orientation=LinearLayout.VERTICAL }
+    private fun style(fill:Int,stroke:Int=edge,radius:Int=10)=GradientDrawable().apply {
+        setColor(fill)
+        setStroke(dp(1),stroke)
+        cornerRadius=dp(radius).toFloat()
+    }
+    private fun LinearLayout.full(child:View)=addView(child,LinearLayout.LayoutParams(-1,-2))
+    private fun LinearLayout.share(child:View,weight:Float=1f)=addView(child,
+        LinearLayout.LayoutParams(0,-2,weight).apply { marginEnd=dp(3) })
+    private fun text(message:String,color:Int=lilac,sp:Float=14f,bold:Boolean=false)=TextView(owner).apply {
+        text=message
+        setTextColor(color)
+        textSize=sp
+        if(bold) setTypeface(typeface,Typeface.BOLD)
+        setPadding(dp(5),dp(3),dp(5),dp(3))
+    }
+    private fun button(label:String,accent:Boolean=false,press:()->Unit)=Button(owner).apply {
+        text=label
+        isAllCaps=false
+        textSize=14f
+        isSelected=accent
+        setSingleLine(false)
+        minWidth=dp(48)
+        minHeight=dp(48)
+        setPadding(dp(11),dp(3),dp(11),dp(3))
+        FieldworkSkin.craftButton(this,accent,menuTone=true)
+        setTextColor(if(accent)golden else white)
+        setOnClickListener { if(window.isShowing) press() }
+    }
+    private fun rail(row:LinearLayout)=HorizontalScrollView(owner).apply {
+        isHorizontalScrollBarEnabled=true
+        addView(row)
+    }
+    private val root=stack().apply {
+        setPadding(dp(10),dp(5),dp(8),dp(7))
+        background=style(0xf018122c.toInt(),0xff9078a4.toInt(),16)
+        isFocusableInTouchMode=true
+        requestFocus()
+    }
+    val window:AlertDialog=AlertDialog.Builder(owner,R.style.VesperFieldworkDialog)
+        .setView(root).create()
+    private val nav=line()
+    private val content=stack()
+    private val body=ScrollView(owner).apply {
+        addView(content)
+        isFillViewport=true
+    }
+    private val tabs=mutableListOf<Button>()
+    private val page=road?.roots
+    private val listColumn=stack()
+    private val detail=stack()
+    private val cards=stack()
+    private val heroColumn=stack()
+
+    init {
+        window.setCanceledOnTouchOutside(true)
+        for((n,item) in Tab.entries.withIndex()) {
+            val next=button(listOf("Pack","Gear","Craft")[n]) {
+                if(tab!=item) { tab=item; rebuild() }
+            }
+            tabs.add(next)
+            nav.addView(next)
+        }
+        nav.addView(button("Map"){ onAction(Action.MAP) })
+        nav.addView(button("Journal"){ onAction(Action.JOURNAL) })
+        root.full(line().apply {
+            gravity=Gravity.CENTER_VERTICAL
+            share(rail(nav))
+            addView(button("Close"){ window.dismiss() })
+        })
+        root.addView(body,LinearLayout.LayoutParams(-1,0,1f))
+        root.full(rail(line().apply {
+            // Never leave a dead or fighting party via a work shortcut.
+            if(page!=null && !page.dead && road!=null) {
+                for(index in listOf(1,2,3,6,4,5,0)) {
+                    if(index!=6 && index>=page.tabCount) continue
+                    val name=if(index==6) "Camp" else RootsPanel.tabs[index]
+                    addView(button(name){ onRoad(road.session,index) })
+                }
+            }
+            addView(button("Workshop"){ onAction(Action.CRAFT) })
+            addView(button("Field pack"){ onAction(Action.PACK) })
+        }))
+    }
+
+    /** Keep the lower field visible, without making the background touchable.
+     * This also runs after a fold, independently of Activity recreation. */
+    fun place() {
+        val w=window.window ?: return
+        w.setGravity(Gravity.TOP or Gravity.CENTER_HORIZONTAL)
+        w.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        w.setDimAmount(.14f)
+        // Craft adds its search input after show(), when Android has already
+        // classified the original AlertDialog content as non-editable.
+        w.clearFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM or
+            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL)
+        @Suppress("DEPRECATION")
+        w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        val host=owner.window.decorView
+        fun resize() {
+            if(!window.isShowing) return
+            val metrics=owner.resources.displayMetrics
+            val width=(host.width.takeIf { it>0 } ?: metrics.widthPixels)
+            val height=(host.height.takeIf { it>0 } ?: metrics.heightPixels)
+            val key=(width.toLong() shl 32) or height.toLong()
+            if(lastSize==key) return
+            lastSize=key
+            val panelW=(width-dp(12)).coerceIn(1,dp(1000))
+            val panelH=minOf(height,(height*.68f).roundToInt().coerceAtLeast(dp(256)),dp(670))
+            w.setLayout(panelW,panelH)
+            val textScale=owner.resources.configuration.fontScale.coerceAtLeast(1f)
+            split=panelW>=dp(535)*textScale
+            columns=(((panelW-dp(32))*(if(split).56f else 1f))/(dp(71)*textScale))
+                .toInt().coerceIn(2,6)
+            rebuild()
+        }
+        val fit=View.OnLayoutChangeListener { _,_,_,_,_,_,_,_,_ -> resize() }
+        host.addOnLayoutChangeListener(fit)
+        root.addOnAttachStateChangeListener(object:View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v:View)=Unit
+            override fun onViewDetachedFromWindow(v:View) {
+                host.removeOnLayoutChangeListener(fit)
+                v.removeOnAttachStateChangeListener(this)
+            }
+        })
+        resize()
+    }
+
+    fun showPatterns(snapshot:IntArray,pick:(Int)->Unit) {
+        if(!window.isShowing || !hasBook) return
+        bookRead=true
+        book=NightEquipment.from(snapshot)
+        choosePattern=pick
+        drawCards()
+        if(split || tab==Tab.GEAR) drawHero()
+    }
+
+    private data class Item(val key:String,val name:String,val art:Int,val subtitle:String,
+        val description:String,val amount:Int=0,val tile:Tile?=null,
+        val kit:KitListing?=null,val recipe:BackpackCatalog.Formula?=null) {
+        val ready get()=kit?.available ?: (recipe?.status==BackpackCatalog.Status.READY)
+    }
+
+    private fun title(t:Tile)=t.name.lowercase().replaceFirstChar { it.uppercase() }
+    private fun material(tile:Tile):Item {
+        val mining=tile==Tile.AIR
+        val amount=stock.material(tile)?.count ?: 0
+        val name=if(!mining) title(tile)
+            else if(stock.equippedPick==BackpackCatalog.Tool.MOSSBOUND_PICK) "Mossbound pick" else "Field pick"
+        val note=when(tile) {
+            Tile.EARTH -> "Fill a gap or press two earth into stone."
+            Tile.MOSS -> "A living layer for camp, crafting and light."
+            Tile.STONE -> "Build a footing or support a trail camp."
+            Tile.LUMEN -> "Place a light or kindle more with moss and stone."
+            else -> "Aim at a visible face and hold Use to mine."
+        }
+        val status=if(mining) "Mine" else "× $amount"
+        return Item("stock.$tile",name,sprite(tile),status,note,amount,tile)
+    }
+
+    private fun sprite(tile:Tile?)=when(tile) {
+        Tile.EARTH -> -1
+        Tile.MOSS -> -2
+        Tile.STONE -> -3
+        Tile.LUMEN -> -4
+        else -> 0
+    }
+
+    private fun pattern(row:KitListing,source:NightEquipment):Item {
+        val detail=if(!row.packed || row.id in 3..5) row.cost+"\n" else ""
+        return Item("kit.${row.id}",row.name,row.id,row.state,detail+source.inspect(row),
+            source.count(row),kit=row)
+    }
+
+    private fun formula(recipe:BackpackCatalog.Formula):Item {
+        val costs=recipe.ingredients.joinToString(" · "){ "${title(it.tile)} ${it.held}/${it.required}" }
+        val name=when(recipe.plan) {
+            BackpackCatalog.Plan.PRESS_STONE -> "Press stone"
+            BackpackCatalog.Plan.KINDLE_LUMEN -> "Kindle lumen"
+            BackpackCatalog.Plan.MOSSBOUND_PICK -> "Mossbound pick"
+        }
+        val state=when(recipe.status) {
+            BackpackCatalog.Status.READY -> "Ready · max ${recipe.maxBatch}"
+            BackpackCatalog.Status.OUTPUT_STACK_FULL -> "Stack full"
+            BackpackCatalog.Status.ALREADY_OWNED -> "Owned"
+            BackpackCatalog.Status.NEEDS_INGREDIENTS -> "Missing "+recipe.ingredients.filter { it.missing>0 }
+                .joinToString(", "){ "${it.missing} ${title(it.tile)}" }
+        }
+        val product=recipe.outputTile?.let { "${recipe.outputQuantity} ${title(it)}" } ?: name
+        return Item("plan.${recipe.plan.key}",name,sprite(recipe.outputTile),state,
+            "$costs → $product",recipe=recipe)
+    }
+
+    private fun rebuild() {
+        for((i,choice) in tabs.withIndex()) {
+            val active=i==tab.ordinal
+            choice.isSelected=active
+            FieldworkSkin.craftButton(choice,active,menuTone=true)
+            choice.setTextColor(if(active) golden else white)
+        }
+        for(child in listOf(listColumn,detail,cards,heroColumn)) (child.parent as? LinearLayout)?.removeView(child)
+        content.removeAllViews()
+        listColumn.removeAllViews()
+        if(tab==Tab.PACK && !split && page!=null) listColumn.full(text(supplies(page),teal))
+        listColumn.full(filters())
+        if(tab==Tab.CRAFT) listColumn.full(search())
+        listColumn.full(cards)
+        if(split) {
+            content.full(line().apply {
+                share(listColumn,1.32f)
+                share(heroColumn)
+            })
+        } else {
+            if(tab==Tab.GEAR) content.full(heroColumn)
+            content.full(listColumn)
+        }
+        content.full(detail)
+        drawCards()
+        if(split || tab==Tab.GEAR) drawHero()
+        body.scrollTo(0,0)
+    }
+
+    private fun filters()=rail(line().apply {
+        if(tab==Tab.PACK) {
+            addView(button("Sort · "+listOf("Type","Name","Count")[order]) {
+                order=(order+1)%3
+                prefs.edit().putInt("sort",order).apply()
+                rebuild()
+            })
+            addView(button("Favorites",pinnedOnly) { pinnedOnly=!pinnedOnly; rebuild() })
+        } else if(tab==Tab.CRAFT) {
+            addView(button("Ready",readyOnly) { readyOnly=!readyOnly; rebuild() })
+            addView(button("Pinned",pinnedOnly) { pinnedOnly=!pinnedOnly; rebuild() })
+            addView(button("Workshop") { onAction(Action.CRAFT) })
+        } else {
+            addView(button("All gear",selectedSlot==null){ selectedSlot=null; rebuild() })
+            selectedSlot?.let { addView(text(it.title,teal,16f,true)) }
+        }
+    })
+
+    private fun search()=EditText(owner).apply {
+        setText(query)
+        hint="Recipe, ingredient or effect"
+        contentDescription="Find recipes"
+        filters=arrayOf(InputFilter.LengthFilter(64))
+        setSingleLine(true)
+        minHeight=dp(48)
+        textSize=15f
+        imeOptions=EditorInfo.IME_ACTION_SEARCH
+        setTextColor(white)
+        setHintTextColor(lilac)
+        addTextChangedListener(object:TextWatcher {
+            override fun beforeTextChanged(s:CharSequence?,i:Int,n:Int,after:Int)=Unit
+            override fun onTextChanged(s:CharSequence?,i:Int,before:Int,n:Int)=Unit
+            override fun afterTextChanged(s:Editable?) {
+                query=s?.toString().orEmpty()
+                drawCards()
+            }
+        })
+    }
+
+    private fun visible():List<Item> {
+        val result=ArrayList<Item>()
+        if(tab!=Tab.CRAFT) {
+            if(tab==Tab.PACK) for(entry in stock.materials) result.add(material(entry.tile))
+            if(tab==Tab.PACK || selectedSlot==null) result.add(material(Tile.AIR))
+        } else stock.recipes.forEach { result.add(formula(it)) }
+        book?.let { source ->
+            val slot=selectedSlot
+            for(row in source.patterns) {
+                when(tab) {
+                    Tab.PACK -> if(!row.packed) continue
+                    Tab.GEAR -> if(slot?.let { row.id !in it.patterns } ?:
+                        WornSlot.entries.none { row.id in it.patterns }) continue
+                    Tab.CRAFT -> Unit
+                }
+                result.add(pattern(row,source))
+            }
+        }
+        if(tab==Tab.PACK) when(order) {
+            1 -> result.sortBy { it.name }
+            2 -> result.sortByDescending { it.amount }
+        }
+        if(tab==Tab.GEAR) return result
+        val words=query.trim().split(Regex("\\s+"))
+        return result.filter { it ->
+            (!pinnedOnly || it.key in pins) && (tab==Tab.PACK ||
+                ((!readyOnly || it.ready) && words.all { word ->
+                    "${it.name} ${it.subtitle} ${it.description}".contains(word,true)
+                }))
+        }
+    }
+
+    private fun grid(items:List<View>,perRow:Int)=stack().apply {
+        for(group in items.chunked(perRow)) full(line().apply {
+            gravity=Gravity.CENTER_VERTICAL
+            for(child in group) share(child)
+            repeat(perRow-group.size) { share(Space(owner)) }
+        })
+    }
+
+    private fun drawCards() {
+        val items=visible()
+        cards.removeAllViews()
+        val current=items.firstOrNull { it.key==selected } ?: items.firstOrNull()
+        if(items.isEmpty()) cards.full(text("No matches. Try another filter."))
+        cards.full(grid(items.map { tile ->
+            val chosen=current?.key==tile.key
+            val wearing=tile.kit?.let { book?.equipped(it) }==true || tile.tile==tool
+            val pinned=tile.key in pins
+            val quantity=if(tilesOnly(tile)) tile.subtitle else ""
+            val caption=when {
+                wearing && tile.tile!=null -> "In hand"
+                wearing -> tile.subtitle
+                pinned -> "Pinned"
+                tile.kit?.packed==true -> tile.subtitle
+                tile.ready -> "Ready"
+                else -> ""
+            }
+            val label=if(quantity.isNotEmpty()) tile.name+" "+quantity else tile.name
+            val tone=if(chosen) golden else if(wearing) teal else white
+            button(label,chosen) {
+                selected=tile.key
+                drawCards()
+                body.post {
+                    if(window.isShowing) body.smoothScrollTo(0,(detail.top-dp(6)).coerceAtLeast(0))
+                }
+            }.apply {
+                text=if(caption.isNotBlank() && caption!=label) "$label\n$caption" else label
+                textSize=13f
+                setTextColor(tone)
+                setPadding(dp(3),dp(8),dp(3),dp(8))
+                setCompoundDrawables(null,icons.badge(tile.art,dp(31)),null,null)
+                compoundDrawablePadding=dp(2)
+                contentDescription="${tile.name}, ${tile.subtitle}"+
+                    (if(wearing) ", equipped" else "")+(if(pinned) ", pinned" else "")
+            }
+        },columns))
+        showDetail(current)
+    }
+
+    private fun tilesOnly(item:Item)=item.tile!=null && item.tile!=Tile.AIR
+
+    private fun supplies(panel:RootsPanel):String {
+        val coins=(panel.p[12].toLong() shl 32) or (panel.p[11].toLong() and 0xffffffffL)
+        return "${panel.p[8]} wood · $coins copper"
+    }
+
+    private fun drawHero() {
+        heroColumn.removeAllViews()
+        heroColumn.full(line().apply {
+            gravity=Gravity.CENTER_VERTICAL
+            addView(HeroPreview(owner,base,still=true).apply { show(hero) },
+                LinearLayout.LayoutParams(dp(65),dp(84)))
+            share(stack().apply {
+                full(text(hero?.name ?: "Surveyor",golden,16f,true))
+                if(page!=null) {
+                    full(text("Life ${page.p[7]}/100",teal))
+                    full(text(supplies(page),white,13f))
+                } else full(text(material(Tile.AIR).name))
+            })
+        })
+        val source=book
+        if(source==null) {
+            if(hasBook) heroColumn.full(text(if(bookRead) "Inspect equipment in Kit." else "Reading equipment…"))
+            else if(page!=null) heroColumn.full(text("Field equipment"))
+            return
+        }
+        val slots=WornSlot.entries.map { slot ->
+            val worn=source.worn(slot)
+            val locked=slot==WornSlot.SHIELD && source.reserveOffhand()
+            val note=worn?.name ?: if(locked) "Both hands" else "Empty"
+            button(slot.title,tab==Tab.GEAR && slot==selectedSlot) {
+                tab=Tab.GEAR
+                selectedSlot=slot
+                selected="kit."+(worn ?: source.options(slot).first()).id
+                rebuild()
+            }.apply {
+                textSize=13f
+                setPadding(dp(2),dp(6),dp(2),dp(6))
+                setTextColor(when { isSelected -> golden; worn!=null -> teal; else -> lilac })
+                val badge=icons.badge(worn?.id ?: slot.patterns.first(),dp(25))
+                if(worn==null) badge.alpha=80
+                setCompoundDrawables(null,badge,null,null)
+                text=if(worn!=null || locked) "${slot.title}\n$note" else slot.title
+                contentDescription="${slot.title}, $note. Browse slot"
+            }
+        }
+        heroColumn.full(grid(slots,if(columns>=3)3 else 2))
+    }
+
+    private fun showDetail(item:Item?) {
+        detail.removeAllViews()
+        detail.visibility=if(item==null) View.GONE else View.VISIBLE
+        if(item==null) return
+        detail.setPadding(dp(7),dp(5),dp(7),dp(4))
+        detail.background=style(0xea291f42.toInt())
+        val subtitle=if(tilesOnly(item)) "${item.amount}/${Sandbox.MAX_EDITS}" else item.subtitle
+        detail.full(text("${item.name} · $subtitle",golden,16f,true).apply {
+            accessibilityLiveRegion=View.ACCESSIBILITY_LIVE_REGION_POLITE
+        })
+        detail.full(text(item.description,white))
+        detail.full(rail(line().apply {
+            val tile=item.tile
+            val kit=item.kit
+            val recipe=item.recipe
+            when {
+                tile!=null -> {
+                    val name=if(tile==Tile.AIR) "Equip pick" else "Equip ${item.name.lowercase()}"
+                    addView(button(name,true) { onEquip(tile) })
+                }
+                kit!=null -> addView(button("Open in Kit",true){ choosePattern(kit.id) })
+                recipe!=null -> addView(button("View recipe",true){ onRecipe(recipe.plan) })
+            }
+            val pinned=item.key in pins
+            addView(button(if(pinned) "Unpin" else "Pin",pinned) {
+                if(pinned) pins.remove(item.key) else pins.add(item.key)
+                prefs.edit().putStringSet("pins",pins.toSet()).apply()
+                drawCards()
+            })
+        }))
+    }
+}
