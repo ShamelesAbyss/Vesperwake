@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
+#include "eidolith_karst.hpp"
 #include "eidolith_summits.hpp"
 #include "eidolith_underways.hpp"
 #include <algorithm>
@@ -519,7 +520,8 @@ template<class Q> struct Sky {
 };
 } // namespace vitrial
 
-template<class Q> unsigned drawVitrial(const Q& q,Q* dst,unsigned room,float width,float height) noexcept {
+template<class Q> unsigned drawVitrial(const Q& q,Q* dst,unsigned room,float width,float height,
+                                      karst::Exposure field={}) noexcept {
     const float data[]={q.x0,q.y0,q.x1,q.y1,q.u0,q.v0,q.u1,q.v1,q.tr,q.ba,width,height};
     for(float f:data) if(!std::isfinite(f)||std::abs(f)>20000000.f)return 0;
     if(!dst||q.flags!=kVistaCommand||q.ba!=1||room<kVistaBudget||
@@ -539,6 +541,8 @@ template<class Q> unsigned drawVitrial(const Q& q,Q* dst,unsigned room,float wid
     else if(style==19) summits::storm(view);
     else if(style==20) summits::frontier(view,q.tr);
     else view.draw(style);
+    if (view.count<kVistaBudget)
+        karst::galleries(view,vitrial::mix,field,q.x1,style,kVistaBudget-1u-view.count);
     return view.count;
 }
 } // namespace eidolith::lumen
