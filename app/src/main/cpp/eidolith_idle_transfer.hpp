@@ -36,4 +36,33 @@ public:
     }
 };
 
+
+// A worker that has released its previous owner may accept one new owner.
+// There is no queue. The caller keeps the job when no worker is parked.
+// A timeout and a submission race only under the same lock.
+template<class T>
+class WaitingWorker {
+    std::mutex mu;
+    std::condition_variable ready;
+    T* receiver = nullptr;
+public:
+    bool wait(T& job, std::chrono::milliseconds lifetime) noexcept {
+        std::unique_lock<std::mutex> lock(mu);
+        if (job || receiver) return false;
+        receiver = &job;
+        if (ready.wait_for(lock, lifetime, [&]{ return receiver != &job; })) return true;
+        receiver = nullptr;
+        return false;
+    }
+    bool submit(T& job) noexcept {
+        if (!job) return false;
+        std::lock_guard<std::mutex> lock(mu);
+        if (!receiver) return false;
+        *receiver = std::move(job);
+        receiver = nullptr;
+        ready.notify_all();
+        return true;
+    }
+};
+
 } // namespace eidolith::lumen
