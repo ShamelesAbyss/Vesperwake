@@ -79,6 +79,9 @@ internal class NightPack(
     private var columns=4
     private var slotColumns=3
     private var compact=false
+    private var menuOnly=false
+    private var stackActions=false
+    private var stackPortrait=false
     private var lastSize=0L
     private fun dp(n:Int)=(n*owner.resources.displayMetrics.density).roundToInt()
     private fun line()=LinearLayout(owner).apply { orientation=LinearLayout.HORIZONTAL }
@@ -124,7 +127,10 @@ internal class NightPack(
     val window:AlertDialog=AlertDialog.Builder(owner,R.style.VesperFieldworkDialog)
         .setView(root).create()
     private val nav=line()
+    private val navRail=rail(nav)
+    private val header=line().apply { gravity=Gravity.CENTER_VERTICAL }
     private val more=button("More"){ extraActions() }
+    private val close=button("Close"){ window.dismiss() }
     private val footer=line()
     private val fieldActions=rail(footer)
     private val shortcuts=line()
@@ -157,12 +163,7 @@ internal class NightPack(
         nav.addView(button("Map"){ onAction(Action.MAP) })
         nav.addView(button("Journal"){ onAction(Action.JOURNAL) })
         nav.addView(button("Links"){ assigning=null; showLinks=!showLinks; drawLinks() })
-        root.full(line().apply {
-            gravity=Gravity.CENTER_VERTICAL
-            share(rail(nav))
-            addView(more)
-            addView(button("Close"){ window.dismiss() })
-        })
+        root.full(header)
         root.full(rail(shortcuts).apply { isFillViewport=true })
         root.addView(body,LinearLayout.LayoutParams(-1,0,1f))
         footer.apply {
@@ -178,6 +179,18 @@ internal class NightPack(
             addView(button("Field pack"){ onAction(Action.PACK) })
         }
         root.full(fieldActions)
+    }
+
+    private fun fitHeader() {
+        header.removeAllViews()
+        if(menuOnly) {
+            header.share(more)
+            header.share(close)
+        } else {
+            header.share(navRail)
+            if(compact) header.addView(more,LinearLayout.LayoutParams(-2,-2))
+            header.addView(close,LinearLayout.LayoutParams(-2,-2))
+        }
     }
 
     /** Make every rail destination reachable without swiping in cover mode. */
@@ -224,7 +237,10 @@ internal class NightPack(
             split=fit.split
             columns=fit.columns
             slotColumns=fit.slots
-            more.visibility=if(compact) View.VISIBLE else View.GONE
+            menuOnly=fit.menuOnly
+            stackActions=fit.stackActions
+            stackPortrait=fit.stackPortrait
+            fitHeader()
             fieldActions.visibility=if(compact) View.GONE else View.VISIBLE
             if(compact) showLinks=false
             dragging=null
@@ -357,6 +373,19 @@ internal class NightPack(
         for(child in listOf(listColumn,detail,cards,heroColumn)) (child.parent as? LinearLayout)?.removeView(child)
         content.removeAllViews()
         listColumn.removeAllViews()
+        if(menuOnly) content.full(text(tabs[tab.ordinal].text.toString(),teal,15f,true).apply {
+            if(android.os.Build.VERSION.SDK_INT>=28) isAccessibilityHeading=true
+        })
+        else {
+            val active=tabs[tab.ordinal]
+            navRail.post {
+                if(window.isShowing && navRail.isAttachedToWindow && active.isSelected) {
+                    if(active.left<navRail.scrollX) navRail.scrollTo(active.left,0)
+                    else if(active.right>navRail.scrollX+navRail.width)
+                        navRail.scrollTo(active.right-navRail.width,0)
+                }
+            }
+        }
         if(inspecting) {
             content.full(detail)
             drawCards()
@@ -708,7 +737,7 @@ internal class NightPack(
                 }
                 setOnDragListener { target,event -> dropTarget(index,target,event) }
             }
-            shortcuts.share(chip)
+            if(stackActions) shortcuts.addView(chip) else shortcuts.share(chip)
         }
         shortcuts.addView(button(if(pending!=null) "Cancel" else "Hide") {
             assigning=null
@@ -725,11 +754,11 @@ internal class NightPack(
     private fun drawHero() {
         heroColumn.removeAllViews()
         val showcase=page!=null && page.worn!=0 && !page.dead
-        heroColumn.full(line().apply {
+        heroColumn.full((if(stackPortrait) stack() else line()).apply {
             gravity=Gravity.CENTER_VERTICAL
             addView(HeroPreview(owner,base,still=true).apply { show(hero); showKit(page) },
                 LinearLayout.LayoutParams(dp(if(showcase)94 else 65),dp(if(showcase)104 else 84)))
-            share(stack().apply {
+            val stats=stack().apply {
                 full(text(hero?.name ?: "Surveyor",golden,16f,true))
                 if(page!=null) {
                     full(text("Life ${page.p[7]}/100",teal))
@@ -740,7 +769,8 @@ internal class NightPack(
                     }
                     full(text(supplies(page),white,13f))
                 } else full(text(material(Tile.AIR).name))
-            })
+            }
+            if(stackPortrait) full(stats) else share(stats)
         })
         if(page!=null && page.dead && page.page==3) {
             val retired=page.p[27] and 64!=0
@@ -826,7 +856,8 @@ internal class NightPack(
                 detail.full(text("+${cost.missing} $name  ·  $hint",teal))
             }
         }
-        detail.full(rail(line().apply {
+        val actions=if(stackActions) stack() else line()
+        actions.apply {
             val tile=item.tile
             val kit=item.kit
             val recipe=item.recipe
@@ -862,7 +893,8 @@ internal class NightPack(
                 saveLinks()
                 drawCards()
             })
-        }))
+        }
+        detail.full(if(stackActions) actions else rail(actions))
     }
 
     private fun drawBatch(item:Item,draft:NightBatch) {
@@ -900,7 +932,7 @@ internal class NightPack(
         max.step { draft.max }
         if(draft.max>1) {
             row.addView(less)
-            row.addView(quantity)
+            if(!stackActions) row.addView(quantity)
             row.addView(more)
             row.addView(one)
             row.addView(max)
@@ -911,14 +943,16 @@ internal class NightPack(
             prompt.removeAllViews()
             prompt.full(text("Make ${item.name} ×${token.amount}?",golden,15f,true))
             prompt.full(text(draft.details(),white))
-            prompt.full(rail(line().apply {
+            val confirm=if(stackActions) stack() else line()
+            confirm.apply {
                 addView(button("Cancel") { draft.cancel(); prompt.removeAllViews() })
                 addView(button("Make ×${token.amount}",true) {
                     val send=onMake
                     if(send!=null && batch===draft && selected==item.key && draft.take(token))
                         send(token.plan,token.amount)
                 })
-            }))
+            }
+            prompt.full(if(stackActions) confirm else rail(confirm))
             prompt.post {
                 if(window.isShowing && batch===draft && prompt.childCount>0)
                     body.smoothScrollTo(0,(detail.top+prompt.top-dp(4)).coerceAtLeast(0))
@@ -926,7 +960,13 @@ internal class NightPack(
         }
         detail.full(quote)
         refresh()
-        detail.full(line().apply {
+        if(stackActions) {
+            if(draft.max>1) {
+                detail.full(quantity)
+                detail.full(rail(row))
+            }
+            detail.full(review)
+        } else detail.full(line().apply {
             if(draft.max>1) share(rail(row))
             addView(review)
         })
