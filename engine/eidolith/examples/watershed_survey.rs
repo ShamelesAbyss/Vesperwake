@@ -25,6 +25,20 @@ fn main() {
             for r in w.ruins().unwrap().0.iter().flatten() {
                 writeln!(info, "Ruin{} {} {}", r.kind, r.x, r.seat + p.y_offset).unwrap();
             }
+            let mut transect =
+                std::fs::File::create(out.join(format!("{seed}-{rev}.surface"))).unwrap();
+            for x in -p.width / 2..p.width / 2 {
+                let y = w.surface(x);
+                let exposed = (-2..=3).find(|dy| w.exposed_mineral_hint(x, y + dy) == 1);
+                writeln!(
+                    transect,
+                    "{} {} {}",
+                    x,
+                    y + p.y_offset,
+                    exposed.map_or(-1, |d| y + d + p.y_offset)
+                )
+                .unwrap();
+            }
             for y in 0..p.height {
                 for x in -p.width / 2..p.width / 2 {
                     let cell = w.continental_cell(x, y - p.y_offset).unwrap();
