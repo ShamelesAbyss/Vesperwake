@@ -13,6 +13,9 @@ pub(crate) struct Roost {
 }
 const BANK_PAIR: i32 = 13;
 impl VesperWorld {
+    pub(crate) fn roost_at(&self, x: i32, y: i32) -> bool {
+        self.wild.roost.is_some_and(|r| (r.x, r.floor) == (x, y))
+    }
     pub(crate) fn bank_water(&self, x: i32, y: i32) -> bool {
         self.tile(x, y) == 0
             && self.continental_cell(x, y).is_some_and(|c| {
@@ -113,6 +116,11 @@ impl VesperWorld {
             .filter_map(|x| {
                 let y = self.surface(x);
                 if y.abs_diff(py) > height || !self.wick_site(x, y) {
+                    return None;
+                }
+                if self.terrain_version() == crate::worldforge::watershed::COSMO_RIVER
+                    && self.bank_resident_at(x, y)
+                {
                     return None;
                 }
                 let side = if self.bank_water(x - 1, y) { -1 } else { 1 };
