@@ -8,6 +8,7 @@ use crate::{
     wild::identity,
     worldforge::world_plan::ReservationKind,
 };
+mod oracle;
 mod sanctuary;
 #[derive(Clone, Debug)]
 pub struct Hunt {
@@ -429,6 +430,14 @@ impl VesperWorld {
             let hab = self.continental_cell(x, y).map(|c| c.habitat);
             if let Some(b) = self.station(x, y) {
                 p[11] = b as i32 + 1;
+                if b == Boss::KilnHeart
+                    && h.age() == Age::Ascension
+                    && h.has(Boss::KilnHeart)
+                    && !h.has(Boss::CinderOracle)
+                    && p[25] <= 60
+                {
+                    self.publish_oracle_passage(x, y, p);
+                }
                 if self.ready_offering(b).is_some() {
                     p[26] = 85
                 }
@@ -496,7 +505,10 @@ impl VesperWorld {
         // A touch spans several air cells. Keep the address valid inside one
         // climate band, but recheck the current station before every summon.
         let band = if matches!(p[11], 4 | 9) { -p[11] } else { y };
+        // Bind a side cut to the shown face even if only the pack or water changed.
+        let face = if p[8] == 84 { p[13] } else { 0 };
         p[10] = (x.wrapping_mul(173)
+            ^ face.wrapping_mul(486187739)
             ^ band.wrapping_mul(73856093)
             ^ p[17].wrapping_mul(16777619)
             ^ p[18].rotate_left(7)
@@ -592,6 +604,17 @@ impl VesperWorld {
                 }
                 self.lift_ticks = self.lift_ticks.saturating_add(self.roots.kit.lift());
                 self.vy = -0.30;
+                self.wild.pulse = 45;
+            }
+            84 if p[8] == 84 => {
+                // The live frame above checked the entire two-cell capacity.
+                // Only remove plain stone, preserving both the floor and the far wall.
+                let column = x + p[13];
+                for row in [y - 1, y - 2] {
+                    if self.tile(column, row) != TILE_AIR && !self.chip(column, row) {
+                        return false;
+                    }
+                }
                 self.wild.pulse = 45;
             }
             84 => {
