@@ -39,6 +39,19 @@ constexpr Ink stone[] = {
 };
 static_assert(sizeof(stone) / sizeof(Ink) == 32);
 
+// The visibility nibble still controls discovery. Lift only the displayed
+// value of earth and stone. Keep open faces readable in a shaft when the
+// personal light has moved away, with headroom for an installed lamp.
+constexpr float shade(bool deep, unsigned level, float day, bool lip = false) noexcept {
+    const float t = float(level & 15u) / 15.f;
+    if (!deep) {
+        const float sky = .72f + .28f * day + t * .20f;
+        return sky > 1.f ? 1.f : sky;
+    }
+    const float floor = lip ? .71f : .62f;
+    return floor + (1.f - floor) * t;
+}
+
 // Reflected lamp and spring light, encoded separately from visibility.
 // Keep the alpha gradient and existing quad budget.
 template<class Q>
