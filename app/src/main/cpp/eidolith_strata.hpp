@@ -7,6 +7,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <cstring>
 #include <vector>
 
 namespace eidolith::lumen::strata {
@@ -16,6 +17,10 @@ namespace eidolith::lumen::strata {
 inline constexpr unsigned kCommand = 12u;
 struct Clock {
     uint32_t left = 0, top = 0, tick = 0;
+    bool anchored = false;
+    Clock() = default;
+    Clock(uint32_t x,uint32_t y,uint32_t time) noexcept :
+        left(x),top(y),tick(time),anchored(true) {}
     template<class Q>
     void accept(const Q& q) noexcept {
         if (!(q.x0 >= -2147483648.f && q.x0 < 2147483648.f &&
@@ -24,6 +29,7 @@ struct Clock {
         left = uint32_t(int32_t(q.x0));
         top = uint32_t(int32_t(q.y0));
         tick = uint32_t(q.x1);
+        anchored = true;
     }
 };
 
@@ -31,17 +37,37 @@ struct Clock {
 // upload. 16-pixel motifs, 16 NESW combinations, 3 stone cuts or 8 motion
 // frames. No per-frame procedural rasterization or extra sampler.
 constexpr int width = 448, head = 420, size = 16, cols = width/size;
-constexpr int sprites = (31*3 + 6*5)*16;
-constexpr int height = head + ((sprites+cols-1)/cols)*size;
-static_assert((height-head)*width*4 <= 2*1024*1024);
-
 constexpr int cycle(int material) noexcept {
     return material == 1 ? 0 : material == 2 ? 1 :
            material >= 24 && material <= 27 ? material-22 : -1;
 }
+// Keep only the directional bits that change the sampled image. Vapor
+// has no contacts. Lava needs a lip. Oil and acid need both banks too.
+constexpr int keep(int m) noexcept {
+    return (m==24 || m==25) ? 0 : m==2 ? 1 : (m==26 || m==27) ? 11 : 15;
+}
+constexpr int count(int m) noexcept {
+    return keep(m)==11 ? 8 : keep(m)+1;
+}
+constexpr auto offsets() noexcept {
+    std::array<int,33> out{};
+    for (int m=1; m<=31; ++m) out[m+1]=out[m]+count(m)*(cycle(m)<0 ? 3 : 8);
+    return out;
+}
+constexpr auto page=offsets();
+constexpr int sprites=page[32];
+constexpr int height=head+((sprites+cols-1)/cols)*size;
+static_assert((height-head)*width*4 <= 1536*1024);
+
 constexpr int slot(int m, int frame, int mask) noexcept {
-    const int group = frame < 3 ? (m-1)*3 + frame : 31*3 + cycle(m)*5 + frame-3;
-    return group*16 + mask;
+    const int face=keep(m)==11 ? (mask&3)|((mask&8)>>1) : mask&keep(m);
+    return page[m]+frame*count(m)+face;
+}
+constexpr bool natural(beds::Bed b) noexcept {
+    if (!b.material || b.material>31) return false;
+    const bool passable=b.material==1 || (b.material>=24 && b.material<=27);
+    if (passable) return b.tile<0;
+    return b.tile>=0 && b.tile<240 && (b.tile<144 || b.tile>=192);
 }
 constexpr int pixelIndex(int image, int x, int y) noexcept {
     return ((head + image/cols*size + y)*width + image%cols*size + x)*4;
@@ -265,6 +291,16 @@ inline Gem moving(int m,int f,int mask,int x,int y) noexcept {
         if (lip || breaker) return {0xebff98,243u};
         return {thread ? 0xd2f86fu : lift(0x6a9e36,wave*4),187u};
     }
+    if (!(mask&4)) {
+        // A live C4 water cell has unsupported space beneath it. Vertical
+        // streaks and spray stay inside the measured volume, including
+        // fractional water disturbed by digging. Never fill an air cell.
+        const int drop=(y+16-2*f)&15;
+        if (lip || (bank && drop<4)) return {0xd3fffc,226u};
+        if ((x+drop/8)%5==1 && drop<11) return {0x85dfed,176u};
+        if (drop>12 && (foam&3)==0) return {0xc7fff9,182u};
+        return {lift(0x2576a2,(x%4)*7),139u};
+    }
     if (breaker || (lip && foam<7)) return {0xd3fffc,236u};
     if (lip) return {0x77e3e4,228u};
     if (bank && (foam<4 || flow<2)) return {0x9de2dc,187u};
@@ -273,33 +309,54 @@ inline Gem moving(int m,int f,int mask,int x,int y) noexcept {
     return {lift(surface ? 0x226f9bu : 0x184977u,wave*4),surface ? 138u : 162u};
 }
 
+inline void encode(uint8_t* dst,Gem p) noexcept {
+    dst[0]=uint8_t(p.rgb>>16);
+    dst[1]=uint8_t(p.rgb>>8);
+    dst[2]=uint8_t(p.rgb);
+    dst[3]=uint8_t(p.alpha);
+}
+
+// A one-pixel rim changes with the east and west contacts. Generate the
+// interior row once for all four lateral cuts. No per-page image cache.
+inline void stamp(std::vector<uint8_t>& bytes,int m,int f) noexcept {
+    std::array<int,size> crest{};
+    for(int x=0; x<size; ++x) crest[x]=int(mix(uint32_t(m*139 + f*331 + x/2))%3u);
+    for(int y=0;y<size;++y) for(int north=0;north<2;++north) {
+        std::array<Gem,size> cut{};
+        for(int x=0;x<size;++x) cut[x]=solid(m,f,north,x,y);
+        for(int vertical=north;vertical<=5;vertical+=4) {
+            std::array<uint8_t,size*4> row{};
+            for(int x=0;x<size;++x)
+                encode(row.data()+4*x,erode(cut[x],crest[x],vertical|10,x,y));
+            for(int side=0; side<4; ++side) {
+                const int mask=vertical|((side&1)<<1)|((side&2)<<2);
+                auto* dst=bytes.data()+pixelIndex(slot(m,f,mask),0,y);
+                std::memcpy(dst,row.data(),row.size());
+                if(!(mask&8)) encode(dst,erode(cut[0],crest[0],mask,0,y));
+                if(!(mask&2)) encode(dst+4*15,erode(cut[15],crest[15],mask,15,y));
+            }
+        }
+    }
+}
+
 inline void append(std::vector<uint8_t>& bytes,int w,int& h) {
     if (w!=width || h!=head || bytes.size()!=width*head*4u) return;
     bytes.resize(width*height*4u);
     for (int m=1; m<=31; ++m) {
         const bool animate=cycle(m)>=0;
         for (int f=0; f<(animate ? 8 : 3); ++f) {
-            // Only ore changes its interior at every boundary. Reuse each
-            // solid's cut for all other face combinations on this page.
-            std::array<Gem,2*size*size> cut{};
-            std::array<int,size> crest{};
-            if (!animate) {
-                for (int x=0; x<size; ++x)
-                    crest[x]=int(mix(uint32_t(m*139 + f*331 + x/2))%3u);
-                if (m!=31) for (int k=0; k<2*size*size; ++k)
-                    cut[k]=solid(m,f,k/(size*size),k%size,(k/size)%size);
+            if (!animate && m!=31) {
+                stamp(bytes,m,f);
+                continue;
             }
+            // Ore changes the entire vein at every junction.
             for (int mask=0; mask<16; ++mask) {
+                if (mask&~keep(m)) continue;
                 const int image=slot(m,f,mask);
                 for (int y=0; y<size; ++y) for (int x=0; x<size; ++x) {
                     const Gem p=animate ? moving(m,f,mask,x,y) :
-                        erode(m==31 ? solid(m,f,mask,x,y) : cut[(mask&1)*size*size+y*size+x],
-                              crest[x],mask,x,y);
-                    const int i=pixelIndex(image,x,y);
-                    bytes[i]=uint8_t(p.rgb>>16);
-                    bytes[i+1]=uint8_t(p.rgb>>8);
-                    bytes[i+2]=uint8_t(p.rgb);
-                    bytes[i+3]=uint8_t(p.alpha);
+                        erode(solid(m,f,mask,x,y),int(mix(uint32_t(m*139+f*331+x/2))%3u),mask,x,y);
+                    encode(bytes.data()+pixelIndex(image,x,y),p);
                 }
             }
         }
@@ -311,6 +368,7 @@ struct Face {
     int mask = 0;
     bool wet = false;
     bool open = false;
+    bool unsupported = false;
 };
 
 // A cut viewport edge is unknown and must not sprout a false bank or a
@@ -325,6 +383,7 @@ inline Face neighbors(const std::vector<int16_t>& ids,int c,int r,int w,int h,
         if (other.material==material) face.mask|=dir;
         if (other.material==1 && (dir!=4 || !other.fill || other.fill==15)) face.wet=true;
         if (dir==1) face.open=other.tile<0 && other.material==0;
+        if (dir==4) face.unsupported=other.tile<0 && other.material==0;
     };
     neighbor(r>0,i-std::size_t(w),1);
     neighbor(c+1<w,i+1,2);
@@ -353,17 +412,25 @@ void paint(Q& q,const Clock& clock,int c,int r,beds::Bed bed,Face face,
     const int m=int(bed.material);
     const bool mist=m==24 || m==25;
     const bool liquid=m==1 || m==26 || m==27;
-    if (bed.fill && bed.fill<15) {
+    if (m==1 && !face.unsupported) face.mask|=4;
+    const float fraction=bed.fill ? bed.fill/15.f : 1.f;
+    if (fraction<1.f) {
         face.mask &= ~1;
-        q.y0=q.y1 - (q.y1-q.y0)*(bed.fill/15.f);
+        q.y0=q.y1 - (q.y1-q.y0)*fraction;
     }
-    const int image=motif(clock,c,r,m,face.mask);
+    // Without a valid private clock, use Prisma's world-stable variant.
+    // Screen row/column must never determine the cut on legacy frames.
+    const int image=clock.anchored ? motif(clock,c,r,m,face.mask)
+        : slot(m,cycle(m)<0 ? std::max(0,bed.tile)%3 : 0,face.mask);
     const float x=float((image%cols)*size), y=float(head+(image/cols)*size);
     // The atlas has nearest filtering and no mipmaps. Bias inward so a
     // degenerate subpixel cap cannot pull a texel from an adjacent frame.
     q.flags=1u;
     q.u0=(x+.05f)/width; q.v0=(y+.05f)/height;
-    q.u1=(x+size-.05f)/width; q.v1=(y+size-.05f)/height;
+    q.u1=(x+size-.05f)/width;
+    // Clip a shallow puddle at its true depth instead of shrinking a full
+    // tile until the foam line is smaller than a single display pixel.
+    q.v1=(y+size*fraction-.05f)/height;
     const float t=m==2 ? 1.f : light;
     q.tr=t; q.tg=t; q.tb=t;
     q.br=t; q.bg=t; q.bb=t;
