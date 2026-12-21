@@ -585,18 +585,35 @@ internal class NightPack(
 
     private fun drawHero() {
         heroColumn.removeAllViews()
+        val showcase=page!=null && page.worn!=0 && !page.dead
         heroColumn.full(line().apply {
             gravity=Gravity.CENTER_VERTICAL
-            addView(HeroPreview(owner,base,still=true).apply { show(hero) },
-                LinearLayout.LayoutParams(dp(65),dp(84)))
+            addView(HeroPreview(owner,base,still=true).apply { show(hero); showKit(page) },
+                LinearLayout.LayoutParams(dp(if(showcase)94 else 65),dp(if(showcase)104 else 84)))
             share(stack().apply {
                 full(text(hero?.name ?: "Surveyor",golden,16f,true))
                 if(page!=null) {
                     full(text("Life ${page.p[7]}/100",teal))
+                    if(showcase) {
+                        val hand=NightPortrait.hand(page.worn)
+                        if(hand>0) full(text(kitItemName(hand),golden,14f,true))
+                        if(NightPortrait.emptyBow(page.worn)) full(text("Load arrows in Quiver",0xffff9e89.toInt()))
+                    }
                     full(text(supplies(page),white,13f))
                 } else full(text(material(Tile.AIR).name))
             })
         })
+        if(page!=null && page.dead && page.page==3) {
+            val retired=page.p[27] and 64!=0
+            val note=when {
+                (3..6).any { page.p[it]==168 } -> "This Hero is retired. New scout continues the world with the Surveyor."
+                (3..6).any { page.p[it]==160 } -> "Choose Respawn in Market. Your lost pack stays in the world."
+                retired -> "This Hero is retired. Check Market for succession."
+                else -> "Check Market for recovery."
+            }
+            heroColumn.full(text(note,golden))
+            heroColumn.full(button("Return to Market"){window.dismiss()})
+        }
         val source=book
         if(source==null) {
             if(hasBook) heroColumn.full(text(if(bookRead) "Inspect equipment in Kit." else "Reading equipment…"))
