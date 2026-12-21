@@ -71,6 +71,12 @@ step() {
     adb exec-out run-as "$app" tar -cf - files | tar -xf - -C "$name-frames" --wildcards 'files/switch-*'
   fi
 }
+if [[ $mode == watershed ]]; then
+  size 1040x850 160
+  step watershed watershed WATERSHED_PASS
+  step cold watershedCold WATERSHED_PASS
+  exit 0
+fi
 if [[ ${1:-} == upgrade ]]; then
   # This new driver uses the old player for creation and normal inputs. It
   # cannot write any save. Require a real axe, harvest and sale before replace.
