@@ -142,6 +142,26 @@ inline int fracture(int x,int y,int f,int mask) noexcept {
     return d;
 }
 
+// A two-height joint on each shared rock edge. A high port always
+// follows a low one, so all possible pairs fit the existing three cuts.
+// Key both sides by the same world edge, including across signed zero.
+inline int bedding(uint32_t x,uint32_t y,int m) noexcept {
+    const bool vertical=m==19;
+    const auto along=vertical ? y : x, across=vertical ? x : y;
+    const uint32_t addr=along*0x128511bdu+across*0x871358fbu+uint32_t(m);
+    const auto high=[](uint32_t edge){return mix(edge)>>31;};
+    if(high(addr))return high(addr-0x128511bdu) ? 0 : 2;
+    return int(high(addr+0x128511bdu));
+}
+
+// Relative to a single 16px face, one run of stone, shale or columnar
+// basalt. The ports and short shoulders meet even if a run turns back.
+constexpr int fold(int f,int along) noexcept {
+    return f==1 ? 9-(along>=2)-(along>=8)-(along>=11) :
+           f==2 ? 6+(along>=5)+(along>=7)+(along>=13) :
+           9+(along>=5 && along<12 ? 1 : 0);
+}
+
 inline Gem solid(int m,int f,int mask,int x,int y) noexcept {
     const auto seed = uint32_t(m*139 + f*331);
     const int pepper = int(mix(seed + uint32_t(x+16*y)) & 63u);
@@ -163,12 +183,19 @@ inline Gem solid(int m,int f,int mask,int x,int y) noexcept {
             if (m==11 && y<2 && !(mask&1)) c=pepper<28 ? 0x71975d : 0x56754c;
             break;
         }
-        case 4: { // Broken chips and interrupted cleavage in a cooler matrix.
-            const int cut=f ? 4+(11-y)/3-(y>9?2:0) : 6+y/4+(y>6?2:0);
-            if(f<2 && y>2+f && y<14-f && x==cut)c=lift(c,-33);
-            if(f<2 && y>4 && y<11 && x==cut+1)c=lift(c,13);
-            if(f==0 && x>8 && x<15 && y==12-x/2)c=lift(c,-19);
-            if(f==2 && flake<3)c=lift(c,-8);
+        case 4: { // Interleaved plates of country rock.
+            const int line=fold(f,x), dy=y-line;
+            const int cleft=f==1 ? 8+dy/2 : 4+3*f+(line-y)/3+(y<3 ? 1 : 0);
+            if(dy<0 && x>=cleft)c=lift(c,9);
+            if(dy>0 && x<cleft)c=lift(c,-9);
+            const bool broken=f==0 && x>5 && x<14;
+            if(!dy && !broken)c=lift(c,pepper<13 ? -15 : -31);
+            if(dy==1 && !broken && flake<10)c=lift(c,18);
+            if(dy==-2 && f && x>4 && x<12)c=lift(c,-18);
+            if(dy<0 && x==cleft && y>2+f)c=lift(c,f ? -32 : -11);
+            if(f && dy<0 && x==cleft+1 && y>3+f)c=lift(c,13);
+            if((f==2 && y==12-x/4 && x<7) || (f==1 && x>8 && y==13-x/5))c=lift(c,-21);
+            if(!f && x>7 && x<13 && y==6+(x-7)/2)c=lift(c,-16);
             if(pepper==9)c=lift(c,18);
             break;
         }
@@ -177,23 +204,36 @@ inline Gem solid(int m,int f,int mask,int x,int y) noexcept {
             if(y==ledge && pepper>23)c=lift(c,-22);
             if(y==ledge-1 && flake<6)c=lift(c,16);
             if(pepper<6)c=lift(c,23);
-            if(f==2 && x>6 && x<10 && (y==5 || y==6))c=0xb1a294;
+            const int dx=x-4-f*4, dy=y-10+f*3;
+            const int grain=dx*dx+3*dy*dy;
+            if(grain<12 && f==2)c=dy<=0 ? 0xe0d3b7 : 0x988675;
+            if(grain<5 && f==2)c=0xb1a294;
+            if(f==1 && x>3 && x<13 && y==3+x/3)c=lift(c,-17);
+            if(f==0 && x<9 && y==11-x/4)c=lift(c,-23);
             break;
         }
-        case 18: { // Incomplete, fine laminations rather than uniform stripes.
-            const int run=y+((x+f*3)/5)%2;
-            if ((run==4+f || run==11-f) && flake<12)c=lift(c,-19);
-            if ((run==3+f || run==10-f) && flake>7)c=lift(c,12);
-            if (run==13 && x>3 && x<10 && f==2)c=lift(c,-14);
-            if (pepper==3)c=lift(c,12);
+        case 18: { // Splayed shale leaves, pale on the sheared edge.
+            const int d=y-fold(f,x);
+            const bool split=f || x<4 || x>12;
+            if(d>=-3 && d<0)c=lift(c,6);
+            if(d==0 && split)c=lift(c,-24);
+            if(d==-1 && split && flake>5)c=lift(c,18);
+            if(d==2 && x>2+f && x<13)c=lift(c,-18);
+            if(d==3 && x>5 && pepper>23)c=lift(c,12);
+            if((y==3+x/6 && f==0 && x<10) || (y==12-(x+f)/7 && f==2 && x<8))c=lift(c,-18);
+            if((f==0 && y==6 && x>5 && x<12) || (f==1 && y==3 && x<9))c=lift(c,18);
+            if(pepper==3)c=lift(c,18);
             break;
         }
-        case 19: { // Fused basalt columns break across more than one course.
-            const int bend=f==1 ? y/8 : (f==2 ? (15-y)/5 : 0);
-            const int divide=3+3*f+bend;
-            if(x==divide && y>f && y<13+f)c=lift(c,-20);
-            if(x==divide+1 && y>4 && f!=1)c=lift(c,10);
-            if(y==11-(x+2)/5 && x>divide && f==0)c=lift(c,-16);
+        case 19: { // Basalt columns change course at cooling joints.
+            const int d=x-fold(f,y);
+            const int split=5+2*f+x/5;
+            if(d==0)c=lift(c,-26);
+            if(d==1)c=lift(c,20);
+            if(d>=2 && d<=4)c=lift(c,11);
+            if(d<0 && d>=-3)c=lift(c,-12);
+            if(y==split && d<0)c=lift(c,-16);
+            if(y==split+1 && d<0 && flake>4)c=lift(c,13);
             if(flake<3)c=lift(c,-8);
             break;
         }
@@ -254,15 +294,30 @@ inline Gem solid(int m,int f,int mask,int x,int y) noexcept {
             if (pepper<5) c=0x82394c;
             break;
         }
-        case 21: { // whorled shell fragments and pale grit
-            const int dx=x-(5+f*3), dy=y-(6+f);
-            const int d=dx*dx+dy*dy;
-            if (f==2 && d<21) c=0xdcae8c;
-            if (f==2 && d<10) c=0x965f56;
-            if ((f==2 && ((d<=4 && dy<=0) || (d>=13 && d<=20 && dx<dy+2))) ||
-                (f==1 && x>4 && x<10 && y==10-x/3)) c=0xffe6b1;
-            if(f<2 && d<19 && flake<7)c=lift(c,18);
-            if (pepper<8) c=lift(c,31);
+        case 21: { // Broken shell beds with occasional ribbed fans.
+            if(pepper<7)c=lift(c,25);
+            const int trace=(3*x+y+f*7)&15;
+            if(trace<3 && flake>12)c=lift(c,-32);
+            if(f==2){
+                // A splayed fossil scallop, its hinge still buried in silt.
+                const int dx=x-8, dy=11-y+x/5-2;
+                const int rim=dx*dx+dy*dy;
+                if(dy>=1 && std::abs(dx)<=dy && rim<=54){
+                    const bool rib=dx==0 || std::abs(dx)==(dy+1)/2 || std::abs(dx)==dy;
+                    c=rim>=42 ? 0xe3c49d : rib ? 0xc99676 : 0x895550;
+                }
+                if(y==11 && x>=6 && x<=10)c=0x8c5751;
+                if(y==12 && x>5 && x<11)c=0xc3a08a;
+            }else if(f){
+                const int edge=10-(x-2)/3;
+                if(x>2 && x<11 && y==edge)c=0x8c5d55;
+                if(x>4 && x<9 && y==edge-1)c=0xe1bc91;
+                if(x>8 && x<14 && y==5+x%2)c=0xb48976;
+            }else{
+                if(flake>10 && lamina==3)c=lift(c,23);
+                if(x>=3 && x<=5 && y==5)c=0xcca58a;
+                if(x>7 && x<13 && y==9+x/6)c=0x855750;
+            }
             break;
         }
         case 7: // coarse dune grains and salt
@@ -560,13 +615,22 @@ inline int fissures(uint32_t x,uint32_t y,int mask) noexcept {
 inline int motif(const Clock& clock, int c, int r, int material, int mask) noexcept {
     const uint32_t wx=clock.left+uint32_t(c), wy=clock.top+uint32_t(r);
     int f;
-    if (cycle(material)<0) {
-        const auto hash=mix(wx*0x128511bdu ^ wy*0x871358fbu ^ uint32_t(material));
+    if (material==4 || material==18 || material==19) {
+        f=bedding(wx,wy,material);
+    } else if (cycle(material)<0) {
+        const auto seed=[material](uint32_t x,uint32_t y) {
+            return mix(x*0x128511bdu ^ y*0x871358fbu ^ uint32_t(material));
+        };
+        const auto hash=seed(wx,wy);
         if (material==28) mask=fissures(wx,wy,mask);
-        const bool inclusion=material==8 || material==17 || material==20 || material==21;
-        if (inclusion) f=(hash&7u)==0 ? 2 : int((hash>>4)&1u);
-        else if (material==4) f=(hash&3u)==0 ? int((hash>>4)&1u) : 2;
-        else f=int(hash%3u);
+        const bool imprint=material==17 || material==21;
+        if (imprint || material==8 || material==20) {
+            // Adjacent scallops and chalk lenses read as object rows.
+            // Cull against the raw candidates, independent of camera order.
+            const bool rare=!(hash&7u) && (!imprint ||
+                 ((seed(wx-1u,wy)&7u) && (seed(wx,wy-1u)&7u)));
+            f=rare ? 2 : int((hash>>4)&1u);
+        } else f=int(hash%3u);
     } else {
         // The crest remains aligned while its sheen passes along the run.
         // Scattered glints below the surface follow the frozen world clock.
@@ -644,6 +708,11 @@ void paint(Q& q,const Clock& clock,int c,int r,beds::Bed bed,Face face,
             }
             q.tr*=.89f+.11f*a; q.tg*=.81f+.19f*a;
             q.br*=.89f+.11f*b; q.bg*=.81f+.19f*b;
+        } else if(m==4 || (m>=17 && m<=19) || m==21) {
+            // Pool iron staining across several adjacent rock beds.
+            // Warm ridges bleed to indigo hollows even at low light.
+            q.tr*=.69f+.31f*a; q.tg*=.82f+.18f*a; q.tb*=1.f-.16f*a;
+            q.br*=.69f+.31f*b; q.bg*=.82f+.18f*b; q.bb*=1.f-.16f*b;
         } else {
             q.tr*=.85f+.15f*a; q.tg*=.90f+.10f*a; q.tb*=1.f-.08f*a;
             q.br*=.85f+.15f*b; q.bg*=.90f+.10f*b; q.bb*=1.f-.08f*b;

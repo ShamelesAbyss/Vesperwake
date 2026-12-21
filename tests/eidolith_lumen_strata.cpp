@@ -105,6 +105,61 @@ int main() {
         assert(palette.insert(pigment).second);
     }
     assert(assigned.size()==rock::sprites && palette.size()==31);
+
+    // Traverse every shared joint in a field spanning the signed origin,
+    // then sample the same location at a different camera and clock.
+    unsigned bedJoints=0, imprints=0;
+    for (int m : {4,17,18,19,21}) {
+        const bool fossil=m==17 || m==21;
+        const int dx=m!=19, dy=m==19;
+        std::array<unsigned,3> hits{};
+        for (int y=-32;y<=32;++y) for (int x=-48;x<=48;++x) {
+            const rock::Clock world{uint32_t(x),uint32_t(y),0};
+            const rock::Clock pan{uint32_t(x-17),uint32_t(y-9),1439};
+            const int tile=rock::motif(world,0,0,m,15);
+            const int f=(tile-rock::page[m])/rock::count(m);
+            assert(f>=0 && f<3);
+            ++hits[f];
+            if (fossil) {
+                if (f==2) {
+                    assert(tile!=rock::motif(world,1,0,m,15));
+                    assert(tile!=rock::motif(world,0,1,m,15));
+                    ++imprints;
+                }
+            } else {
+                const int adjacent=rock::motif(world,dx,dy,m,15);
+                const int g=(adjacent-rock::page[m])/rock::count(m);
+                assert(rock::fold(f,15)==rock::fold(g,0));
+                ++bedJoints;
+            }
+            const beds::Bed bed{120,unsigned(m),false};
+            const float dim=beds::shade(true,0,0);
+            Quad q{}, below{}, shifted{};
+            q.x1=q.y1=16;
+            rock::paint(q,world,0,0,bed,{15},dim,0);
+            rock::paint(below,world,0,1,bed,{15},dim,0);
+            rock::paint(shifted,pan,17,9,bed,{15},dim,0);
+            assert(q.x0==0 && q.y0==0 && q.x1==16 && q.y1==16);
+            assert(q.ta==1 && q.ba==1 && q.flags==1);
+            assert(q.br==below.tr && q.bg==below.tg && q.bb==below.tb);
+            assert(q.tr==shifted.tr && q.bg==shifted.bg && q.bb==shifted.bb);
+            assert(q.u0==shifted.u0 && q.v0==shifted.v0);
+        }
+        for (auto n:hits) assert(n>300 && n<4100);
+        if (fossil) continue;
+        // Check the packed texels too. At minimum light and the coolest
+        // tint, a shared joint must still separate from its brighter lip.
+        for (int f=0;f<3;++f) for (int edge : {0,15}) {
+            const int image=rock::slot(m,f,15);
+            const auto green=[&](int offset) {
+                const int t=rock::fold(f,edge)+offset;
+                return atlas[rock::pixelIndex(image,dx ? edge:t,dy ? edge:t)+1];
+            };
+            const int gap=std::max(green(-1),green(1))-green(0);
+            assert(gap*beds::shade(true,0,0)*.82f>=9.f);
+        }
+    }
+    std::printf("BEDDING_PASS %u shared joints, %u spaced imprints\n",bedJoints,imprints);
     const auto clipped=rock::neighbors({0x4401},0,0,1,1,4);
     assert(!clipped.open && !clipped.wet && clipped.mask==15);
     assert(rock::neighbors({0x4401,0x41ff},0,0,2,1,4).wet);
