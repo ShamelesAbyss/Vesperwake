@@ -15,7 +15,88 @@ struct Quad {
     unsigned flags;
 };
 
+static void kiln() {
+    const auto lava=int16_t(0x42c3);
+    const auto crust=int16_t(0x5cc3);
+    const auto dim=beds::shade(true,0,0);
+    const auto stone=beds::unpack(crust);
+    const auto flow=beds::unpack(lava);
+    const std::array<int,4> sides{1,5,7,3};
+    for (int m : {9,19,28}) for (int side:sides) {
+        const auto base=int16_t(0x4000|(m<<8)|195);
+        std::vector<int16_t> map(9,base);
+        map[side]=lava;
+        const auto hot=rock::neighbors(map,1,1,3,3,m);
+        assert(!hot.contact && !hot.wet && hot.bank==2);
+        // Only a rendered lava bed reflects fire. Never light the rock
+        // against a Lumen cut, an untagged edit, a hole or a crop edge.
+        for (int other : {0x4290,0x42bf,195,-1,0x5bc3}) {
+            map[side]=int16_t(other);
+            assert(!rock::neighbors(map,1,1,3,3,m).bank);
+        }
+        assert(!rock::neighbors({base},0,0,1,1,m).bank);
+        map[side]=lava;
+        map[8-side]=0x41ff;
+        const auto wet=rock::neighbors(map,1,1,3,3,m);
+        assert(wet.wet && !wet.contact);
+        Quad red{},cold{},still{};
+        rock::paint(red,{0,0,0},1,1,beds::unpack(base),hot,dim,0);
+        rock::paint(cold,{0,0,0},1,1,beds::unpack(base),wet,dim,0);
+        rock::paint(still,{0,0,120},1,1,beds::unpack(base),wet,dim,0);
+        assert(red.tr>cold.tr && red.tg>cold.tg);
+        assert(cold.tr==still.tr && cold.bg==still.bg && cold.tb==still.tb);
+    }
+    const auto exposed=rock::neighbors({-1,lava},0,1,1,2,2);
+    const auto roof=rock::neighbors({crust,lava},0,1,1,2,2);
+    assert(exposed.open && !roof.open);
+    // Different phases and speeds above and below the meniscus must
+    // still share the same opaque lower and upper edge pigments.
+    for(int f=0;f<8;++f) for(int g=0;g<8;++g) for(int x=0;x<16;++x) {
+        const auto a=rock::moving(2,f,14,x,15);
+        const auto b=rock::moving(2,g,15,x,0);
+        const auto lip=rock::moving(2,f,14,x,0);
+        assert(a.rgb==b.rgb && a.alpha==255 && b.alpha==255);
+        assert(((lip.rgb>>8)&255u)>((b.rgb>>8)&255u)+100);
+    }
+    unsigned runs=0;
+    for (int y=-2;y<=2;++y) for (int x=-2;x<=2;++x) {
+        const auto wx=uint32_t(x), wy=uint32_t(y);
+        Quad start{},last{};
+        float low=1,high=0;
+        for (unsigned t=0;t<=1440;++t) {
+            const rock::Clock clock{wx,wy,t%1440};
+            const rock::Clock pan{wx-19,wy-11,t%1440};
+            Quad q{},moved{},below{},top{},sealed{},inside{};
+            rock::paint(q,clock,0,0,stone,{15},dim,0);
+            rock::paint(moved,pan,19,11,stone,{15},dim,0);
+            rock::paint(below,clock,0,1,stone,{15},dim,0);
+            if (!t) start=q;
+            else assert(std::abs(q.tr-last.tr)<.006f && std::abs(q.bb-last.bb)<.006f);
+            last=q;
+            assert(q.u0==start.u0 && q.v0==start.v0 && q.ta==1 && q.ba==1);
+            assert(q.tr==moved.tr && q.bb==moved.bb && q.u0==moved.u0 && q.v0==moved.v0);
+            assert(q.br==below.tr && q.bg==below.tg && q.bb==below.tb);
+            low=std::min(low,q.tr); high=std::max(high,q.tr);
+            rock::paint(top,clock,0,0,flow,exposed,dim,0);
+            rock::paint(sealed,clock,0,0,flow,roof,dim,0);
+            rock::paint(inside,clock,0,0,flow,{15},dim,0);
+            assert(sealed.u0==inside.u0 && sealed.v0==inside.v0);
+            assert(top.u0!=inside.u0 || top.v0!=inside.v0);
+            for (int mask : {14,15}) {
+                const int frame=(rock::motif(clock,0,0,2,mask)-rock::page[2])/rock::count(2);
+                const int next=(rock::motif(clock,0,1,2,mask)-rock::page[2])/rock::count(2);
+                const int drift=(next+8-frame)&7;
+                assert(drift>=2 && drift<=4);
+            }
+            ++runs;
+        }
+        assert(last.tr==start.tr && last.bb==start.bb && high-low>.13f);
+    }
+    std::printf("KILN_PASS %u frames, 12 hot banks, sealed roofs and clock wrap\n",runs);
+}
+
 int main() {
+    kiln();
     int h=rock::head;
     std::vector<uint8_t> atlas(rock::width*h*4u,87);
     rock::append(atlas,rock::width-1,h);

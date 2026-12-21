@@ -148,6 +148,63 @@ template<class S> void geode(S& s,Light a,float x,float y,float d,unsigned key) 
     }
 }
 
+// Suspended glass pots between the Infernum keeps. They turn up in
+// the same gap on the return trip. Only flowing glass and kiln light
+// use the field clock, never the chains, walls or silhouettes.
+template<class S>
+void glassworks(S& s,Light a,float d,float stride,float travel,float vertical) noexcept {
+    const int first=int(std::floor(travel));
+    // At most three pots intersect the viewport: 2.434 strides across,
+    // plus <=.432 for both halos and .076 of anchor jitter. Check the
+    // neighboring spans too so scrolling never pops a clipped pot.
+    for(int i=-1;i<=3;++i) {
+        const unsigned key=mix(s.seed^unsigned(first+i)^0x7cc81u);
+        const float x=(first+i-travel+.47f+.019f*(key%5))*stride;
+        const float radius=(1.41f+.14f*((key>>4)%5))*d;
+        if(x+radius*1.5f<=0 || x-radius*1.5f>=s.w) continue;
+        const float rim=s.h*(.315f+.022f*((key>>5)%11))-vertical;
+        const float foot=rim+1.15f*radius;
+        const float phase=s.t*.63661977f+(key%419)/419.f;
+        const float q=phase-std::floor(phase);
+        const float flare=.5f+.5f*std::sin(s.t*4+float(key%31));
+        for(int k=0;k<3;++k) {
+            const float halo=radius*(1.32f+.18f*flare-.36f*k);
+            s.wash(x-halo,rim-1.53f*radius,x+halo,rim,0x00ff8736,0x24ff8736);
+            s.wash(x-halo,rim,x+halo,foot+1.26f*radius,0x24ff8736,0x00ff8736);
+        }
+        for(int side=-1;side<=1;side+=2) {
+            const float pin=x+side*radius*.83f;
+            s.wash(pin-.07f*d,0,pin+.08f*d,rim,a.shadow,a.stone);
+            for(int j=1;j<=3;++j) {
+                const float band=rim-radius*j*.45f;
+                s.bar(pin-.11f*d,band,pin+.11f*d,band+.16f*d,a.shadow);
+            }
+            s.bar(pin-.14f*d,rim-.18f*radius,pin+.14f*d,rim,a.border);
+        }
+        for(int j=0;j<5;++j) {
+            const float half=radius*(1.f-.042f*j*j);
+            const float y=rim+radius*j*.23f;
+            s.bar(x-half,y,x+half,y+.23f*radius,a.shadow);
+            s.bar(x-half,y,x-half+.23f*radius,y+.23f*radius,j==4?a.border:a.stone);
+        }
+        for(int j=-1;j<=1;++j) {
+            const float vent=x+.37f*j*radius;
+            const float height=radius*(j==0 ? .74f : .45f);
+            s.wash(vent-.059f*radius,rim,vent+.059f*radius,rim+height,a.border,a.shadow);
+        }
+        s.bar(x-1.12f*radius,rim-.17f*d,x+1.12f*radius,rim,a.border);
+        s.bar(x-.77f*radius,rim-.15f*d,x+.77f*radius,rim,a.spark);
+        s.bar(x-.39f*radius,foot,x+.39f*radius,foot+.13f*d,a.border);
+        const float run=std::max(d*2.75f,s.h*.86f-foot);
+        if(key&1u) {
+            s.wash(x-d*.18f,foot,x+d*.19f,foot+run,a.border,0x00ff7536);
+            s.wash(x-d*.08f,foot,x+d*.07f,foot+run,a.spark,0x00ff9132);
+        }
+        const float drop=foot+run*q*q;
+        s.wash(x-.093f*d,drop,x+.093f*d,drop+d*(.19f+q*.45f),a.spark,0x1aff7536);
+    }
+}
+
 template<class S> void furnace(S& s,Light a,float x,float y,float d,unsigned key,bool kiln) noexcept {
     for(int j=-4;j<=4;j++) {
         const unsigned column=(key>>(j+4))&7u;
@@ -167,18 +224,24 @@ template<class S> void furnace(S& s,Light a,float x,float y,float d,unsigned key
             const float drop=y-(9.72f-j*.48f)*d;
             s.bar(xx,drop,xx+.36f*d,y,a.shadow);
             s.wash(xx+.08f*d,drop,xx+.18f*d,y,a.spark,a.border);
+            const float fall=s.t*.63661977f+.093f*j;
+            const float v=fall-std::floor(fall);
+            const float top=drop+(y-drop-d)*v*v;
+            s.wash(xx+.04f*d,top,xx+.22f*d,top+d,0x00ff8933,a.spark);
         }
         return;
     }
     const float crown=y-(11.2f+.43f*(key%5))*d;
     for(int side=-1;side<=1;side+=2) {
         const float xx=x+side*2.27f*d;
-        s.wash(xx-.84f*d,crown,xx+.84f*d,y,a.stone,a.shadow);
+        const bool ruin=key%3==2 && side==((key&1u)?1:-1);
+        const float rim=crown+(ruin ? 3.45f*d : 0.f);
+        s.wash(xx-.84f*d,rim,xx+.84f*d,y,a.stone,a.shadow);
         for(int k=-1;k<=1;k++) {
-            const float top=crown-(k==0?2.f:1.f)*d;
+            const float top=rim-(ruin ? .57f+.29f*k : k==0?2.f:1.f)*d;
             const float xx0=xx+k*.55f*d;
-            s.bar(xx0-d*.19f,top,xx0+d*.19f,crown,a.shadow);
-            s.wash(xx0-d*.09f,crown+.61f*d,xx0+d*.09f,crown+4.1f*d,a.spark,a.border);
+            s.bar(xx0-d*.19f,top,xx0+d*.19f,rim,a.shadow);
+            if(!ruin) s.wash(xx0-d*.09f,rim+.61f*d,xx0+d*.09f,crown+4.1f*d,a.spark,a.border);
         }
     }
     s.bar(x-2.7f*d,crown+4.07f*d,x+2.7f*d,y,a.shadow);
@@ -234,6 +297,7 @@ template<class S> void draw(S& s,unsigned style,float cameraY) noexcept {
     const float stride=std::max(s.w*.411f,13.7f*d);
     const float travel=s.eye*.23f*d/stride+float(s.seed%103)/103;
     const int first=int(std::floor(travel));
+    if(style==15)glassworks(s,a,d,stride,travel,vertical);
     for(int i=0;i<=3;i++){
         const unsigned key=mix(s.seed^unsigned(first+i)^17761u);
         const float x=(first+i-travel+.11f-.04f*(key%6))*stride;
