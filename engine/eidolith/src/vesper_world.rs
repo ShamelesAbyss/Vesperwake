@@ -282,6 +282,8 @@ pub struct VesperWorld {
     pub wild: crate::wild::Wild,
     pub roots: crate::roots::Roots,
     pub(crate) routes: std::sync::OnceLock<crate::trails::Plan>,
+    // Optional high landing above a wind belfry. Derived only on approach.
+    pub(crate) sky_belfry: std::sync::OnceLock<Option<crate::trails::Ruin>>,
     pub(crate) rating: Option<(i64,crate::water_sites::Status)>,
     /// Canonical `WorldSizePreset` ordinal (default `2` = Medium for legacy & standard worlds).
     pub geometry_preset: u8,
@@ -333,6 +335,7 @@ impl VesperWorld {
             wild: Default::default(),
             roots: Default::default(),
             routes: Default::default(),
+            sky_belfry: Default::default(),
             geometry_preset: crate::strata::WorldSizePreset::Medium as u8,
             tool_tier: 0,
             flint: 0,
