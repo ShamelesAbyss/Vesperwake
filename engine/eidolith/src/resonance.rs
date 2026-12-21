@@ -619,6 +619,7 @@ pub struct AudioMixer {
     scene: u32,
     score: night::Score,
     air: night::Air,
+    warning: f32,
     room: night::Room,
     rain_gain: f32,
     rain_target_gain: f32,
@@ -664,6 +665,7 @@ impl AudioMixer {
             scene: 0,
             score: night::Score::default(),
             air: night::Air::default(),
+            warning: 0.0,
             room: night::Room::new(sr),
             rain_gain: 0.0,
             rain_target_gain: 0.0,
@@ -695,6 +697,7 @@ impl AudioMixer {
             self.last_stop_all_epoch = stop_epoch;
             self.room.clear();
             self.air = night::Air::default();
+            self.warning = 0.0;
             self.score = night::Score::default();
             self.music_gain = 0.0;
             self.music_phase = 0.0;
@@ -770,6 +773,7 @@ impl AudioMixer {
         if self.shut_down || self.paused || self.focus_state == AudioFocusState::Loss || muted || master <= 0.0 {
             // Drain transient voices while silent so stale sounds don't burst on resume.
             self.room.clear();
+            self.warning = 0.0;
             let mut drained = 0usize;
             while drained < N && channel.commands.try_pop().is_some() {
                 drained += 1;
@@ -947,6 +951,7 @@ impl AudioMixer {
         let smooth = (1.0 / (self.sample_rate * 0.015)).clamp(0.0005, 0.1);
         let amb_smooth = (1.0 / (self.sample_rate * 0.08)).clamp(0.0002, 0.05);
         let regional = self.scene & 255 != 0;
+        if !regional || self.sfx_scale <= 0.0 { self.warning = 0.0; }
         let reflect = regional && self.underground && self.sfx_scale > 0.0;
         if !reflect { self.room.clear(); }
         if regional { self.score.prepare(self.scene, self.music_track, self.sample_rate); }
@@ -958,6 +963,7 @@ impl AudioMixer {
             let mut right = 0.0f32;
 
             // Spatialized voices
+            let mut warning = 0.0f32;
             for v in &mut self.voices {
                 if !v.active {
                     continue;
@@ -968,6 +974,13 @@ impl AudioMixer {
                     self.hearing_radius,
                 );
                 let sample = synth_voice_sample(v, self.sample_rate) * v.gain * self.sfx_scale;
+                // Only the strongest audible alert takes space. A distant,
+                // stolen or muted cue must not suppress the environment.
+                if regional && v.priority >= 7 &&
+                    matches!(v.sound, SoundId::Parry | SoundId::Hurt | SoundId::Bell | SoundId::Echo)
+                {
+                    warning = warning.max((lg + rg) * v.gain * self.sfx_scale);
+                }
                 left += sample * lg;
                 right += sample * rg;
                 v.samples_played = v.samples_played.saturating_add(1);
@@ -1015,7 +1028,15 @@ impl AudioMixer {
                 right += bed;
             }
 
+            // 8 ms attack and 160 ms release on the regional ambience bus.
+            // User channel levels, score and persistent water loops stay intact.
+            if warning > 0.0 || self.warning > 0.0 {
+                let rate = if warning > self.warning { 125.0 } else { 6.25 };
+                self.warning += (warning.min(1.0) - self.warning) * rate * hz;
+                if self.warning < 1e-6 && warning == 0.0 { self.warning = 0.0; }
+            }
             if ambience > 0.0 {
+                ambience *= 1.0 - 0.58 * self.warning;
                 let (l, r) = self.air.sample(self.scene, hz, noise, self.rain_gain, self.underground);
                 left += l * ambience;
                 right += r * ambience;

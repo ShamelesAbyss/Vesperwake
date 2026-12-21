@@ -207,8 +207,117 @@ impl Score {
     }
 }
 
+// Sparse local motifs over the shared weather bed. A new interval and
+// tuning are drawn from the mixer's existing noise once per gesture.
+#[derive(Default)]
+struct Accent {
+    id: u32,
+    clock: f32,
+    pitch: f32,
+    speed: f32,
+    a: f32,
+    b: f32,
+}
+
+impl Accent {
+    fn sample(
+        &mut self,
+        hz: f32,
+        noise: f32,
+        rustle: f32,
+        gust: f32,
+        open: f32,
+        night: f32,
+    ) -> f32 {
+        if self.speed == 0.0 || self.clock >= 1.0 {
+            self.clock = 0.0;
+            let (pitch, speed) = match self.id {
+                1 => (370.0, 0.33),   // double reed
+                2 => (230.0, 0.62),   // grass heads
+                3 => (1460.0, 0.25),  // pine bird
+                4 => (520.0, 0.17),   // snow whistle
+                5 => (96.0, 0.25),    // dune hiss
+                6 => (715.0, 0.30),   // glass
+                7 => (64.0, 0.18),    // undertow
+                8 => (184.0, 0.14),   // sea song
+                9 => (128.0, 0.33),   // roots knocking
+                10 => (430.0, 0.56),  // seed pods
+                11 => (86.0, 0.20),   // shaft
+                12 => (1140.0, 0.29), // crystal
+                13 => (305.0, 0.27),  // loose masonry
+                14 => (53.0, 0.19),   // deep pressure
+                15 => (82.0, 1.75),   // ember bursts
+                16 => (2140.0, 0.42), // garden bird
+                17 => (395.0, 0.13),  // thermal
+                18 => (660.0, 0.23),  // wind wires
+                19 => (118.0, 0.24),  // squall
+                20 => (880.0, 0.16),  // high bells
+                21 => (290.0, 0.75),  // bubbles
+                22 => (155.0, 0.46),  // sand falls
+                23 => (985.0, 0.54),  // thin shale
+                _ => return 0.0,
+            };
+            self.pitch = pitch * (1.0 + 0.06 * noise);
+            self.speed = speed * (1.0 + 0.22 * noise);
+        }
+        self.clock += self.speed * hz;
+        let t = self.clock.min(1.0);
+        let rise = (t * 90.0).min(1.0);
+        let arch = 4.0 * t * (1.0 - t);
+        let strike = rise * (1.0 - t) * (1.0 - t);
+        let step = hz * self.pitch;
+        let level = if matches!(self.id, 11..=15 | 21..=23) {
+            1.0
+        } else {
+            open
+        };
+        let signal = match self.id {
+            1 | 3 | 16 => {
+                // Two answering calls with a rising pitch and a long gap.
+                let p = (1.0 - (t * 18.0 - 1.0).abs()).max(0.0);
+                let q = (1.0 - (t * 14.0 - 3.0).abs()).max(0.0);
+                let call = wave(&mut self.a, step * (0.90 + 0.20 * p + 0.35 * q));
+                let light = if self.id == 1 {
+                    0.75 + 0.25 * night
+                } else {
+                    1.0 - night
+                };
+                call * (p * p + q * q * 0.75) * 0.031 * light
+            }
+            2 | 5 | 22 => {
+                let grain = wave(&mut self.a, step * (0.8 + gust)).abs();
+                (noise * 0.018 + rustle * 0.068 + grain * rustle * 0.12) * arch * (0.5 + gust)
+            }
+            4 | 8 | 11 | 14 | 17 | 19 => {
+                let breath = wave(&mut self.a, step * (0.96 + 0.09 * arch + gust * 0.06));
+                (breath * 0.021 + rustle * 0.047) * arch * arch * (0.42 + gust)
+            }
+            6 | 12 | 18 | 20 | 23 => {
+                let primary = wave(&mut self.a, step);
+                let glint = wave(&mut self.b, step * 2.41);
+                (primary * 0.018 + glint * 0.011 * strike) * strike
+            }
+            7 => wave(&mut self.a, step * (1.1 - 0.2 * t)) * arch * 0.025,
+            9 | 10 | 13 | 21 => {
+                let tap = rise * (1.0 - t * 7.0).max(0.0);
+                let knock = wave(&mut self.a, step * (1.0 + t * 1.7));
+                (knock * 0.032 + rustle * 0.055) * tap * tap
+            }
+            15 => {
+                let snap = rise * (1.0 - t * 11.0).max(0.0);
+                wave(&mut self.a, step) * strike * 0.022 + noise * snap * snap * 0.085
+            }
+            _ => 0.0,
+        };
+        level * signal
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Air {
+    accent: Accent,
+    tail: Accent,
+    exchange: f32,
     scene: u32,
     wind: f32,
     surf: f32,
@@ -300,8 +409,31 @@ impl Air {
         } else {
             0.0
         };
+        // Two fixed voices even if the player oscillates across a boundary.
+        // Preserve the gesture across day, weather and battle changes.
+        if self.accent.id != id && (self.tail.id == 0 || self.exchange >= 1.0) {
+            self.tail = std::mem::replace(
+                &mut self.accent,
+                Accent {
+                    id,
+                    ..Accent::default()
+                },
+            );
+            self.exchange = if self.tail.id == 0 { 1.0 } else { 0.0 };
+        }
+        let mut accent = self
+            .accent
+            .sample(hz, noise, rustle, gust, open, self.night);
+        if self.exchange < 1.0 {
+            let old = self.tail.sample(hz, noise, rustle, gust, open, self.night);
+            self.exchange = (self.exchange + hz * 2.5).min(1.0);
+            accent = old + (accent - old) * self.exchange;
+        }
         let bed = wind + sea + thunder + flow + rain + tunnel;
-        (bed + chirp, bed + wind * 0.15 - sea * 0.16 + chirp * 0.63)
+        (
+            bed + chirp + accent * 0.78,
+            bed + wind * 0.15 - sea * 0.16 + chirp * 0.63 + accent,
+        )
     }
 }
 
@@ -388,6 +520,107 @@ mod tests {
             pcm(3, false, false, 0, false, false)
         );
     }
+    #[test]
+    fn all_regions_have_audibly_distinct_atmosphere_with_music_off() {
+        let beds: Vec<_> = (1..=23)
+            .map(|region| pcm(region, false, false, 0, false, true))
+            .collect();
+        for (i, bed) in beds.iter().enumerate() {
+            for (j, other) in beds[..i].iter().enumerate() {
+                let diff = bed
+                    .iter()
+                    .zip(other)
+                    .step_by(10)
+                    .map(|(a, b)| (a - b).powi(2))
+                    .sum::<f32>();
+                let rms = (diff / (bed.len() / 10) as f32).sqrt();
+                // Distinct above the 16-bit noise floor, not just unequal floats.
+                assert!(rms > 0.00025, "regions {} and {}: {rms}", i + 1, j + 1);
+            }
+        }
+    }
+
+    #[test]
+    fn rapid_crossings_keep_the_newest_region_and_spend_no_gameplay_voices() {
+        for hz in [8000.0, 48000.0] {
+            let c = AudioChannel::<8>::new();
+            c.set_biome_ambience(BiomeId::Surface, 1.0);
+            c.set_rain_and_depth(100, false);
+            let mut m = AudioMixer::new(hz);
+            let mut out = [0.0; 512];
+            for i in 0..350 {
+                let id = if i < 170 { (i % 23 + 1) as u8 } else { 15 };
+                c.set_scene(id, i % 3 == 0, i % 4 == 0, i % 5 == 0);
+                m.render_from_channel(&c, &mut out);
+                assert!(out.iter().all(|v| v.is_finite() && v.abs() < 0.65));
+            }
+            assert_eq!(m.air.accent.id, 15);
+            assert_eq!(m.air.exchange, 1.0);
+            assert_eq!(m.active_voice_count(), 0);
+            assert_eq!(m.sanitized_sample_count(), 0);
+        }
+    }
+
+    fn cue(sound: SoundId, priority: u8, world_x: f32) -> AudioCommand {
+        AudioCommand::PlayVoice {
+            voice_tag: 6,
+            sound,
+            priority,
+            gain: 0.8,
+            world_x,
+            world_y: 0.0,
+            seed: 17,
+        }
+    }
+
+    #[test]
+    fn only_audible_warnings_duck_and_pause_releases_the_bed() {
+        let c = AudioChannel::<8>::new();
+        c.set_scene(1, false, false, false);
+        c.set_biome_ambience(BiomeId::Surface, 0.8);
+        let mut m = AudioMixer::new(16000.0);
+        let mut reference = AudioMixer::new(16000.0);
+        let mut out = [0.0; 1600];
+        let mut clear = [0.0; 1600];
+        m.render_from_channel(&c, &mut out);
+        reference.render_from_channel(&c, &mut clear);
+        c.try_push_voice(cue(SoundId::Echo, 7, 0.0));
+        m.render_from_channel(&c, &mut out);
+        reference.render_from_channel(&c, &mut clear);
+        assert!(m.warning > 0.95);
+        m.apply_command(AudioCommand::StopVoice { voice_tag: 6 });
+        let energy = |data: &[f32]| data.iter().map(|x| x * x).sum::<f32>();
+        m.render_from_channel(&c, &mut out);
+        reference.render_from_channel(&c, &mut clear);
+        assert!(energy(&out) < 0.41 * energy(&clear));
+        for _ in 0..20 {
+            m.render_from_channel(&c, &mut out);
+        }
+        assert!(m.warning < 0.002);
+        for alert in [SoundId::Bell, SoundId::Parry, SoundId::Hurt] {
+            c.try_push_voice(cue(alert, 8, 0.0));
+            m.render_from_channel(&c, &mut out);
+            assert!(m.warning > 0.95);
+            c.set_paused(true);
+            m.render_from_channel(&c, &mut out);
+            assert_eq!(m.warning, 0.0);
+            c.set_paused(false);
+        }
+        for event in [
+            cue(SoundId::Hurt, 9, 300.0),
+            cue(SoundId::Echo, 5, 0.0),
+            cue(SoundId::Craft, 7, 0.0),
+        ] {
+            c.try_push_voice(event);
+            m.render_from_channel(&c, &mut out);
+            assert_eq!(m.warning, 0.0);
+        }
+        c.set_volumes(100, 100, 100, 0, false);
+        c.try_push_voice(cue(SoundId::Bell, 9, 0.0));
+        m.render_from_channel(&c, &mut out);
+        assert_eq!(m.warning, 0.0);
+    }
+
     #[test]
     fn wet_surfaces_night_and_tide_are_audible_at_music_zero() {
         let day = pcm(1, false, false, 0, false, true);
