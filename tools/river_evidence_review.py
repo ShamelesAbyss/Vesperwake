@@ -2,6 +2,7 @@
 """Review downloaded River artifacts, decode their captures and reconcile saves.
 
 Usage: python tools/river_evidence_review.py <head> <tree> <output.csv> <lane=folder> ...
+Use --witchlight before <head> to require the illustrated opening, storage and paid preparations.
 The input should be freshly downloaded per-lane run directories. No raw saves.
 """
 import csv
@@ -21,7 +22,7 @@ def require(ok, detail):
     if not ok:
         raise ValueError(detail)
 
-def review(directory, lane, head, tree):
+def review(directory, lane, head, tree, witchlight=False):
     source = (directory / "source.txt").read_text().splitlines()
     merge, built_tree, _, built_head = source[0].split()
     require(built_head == head and built_tree == tree == source[1], (lane,"source mismatch"))
@@ -86,6 +87,37 @@ def review(directory, lane, head, tree):
         trace = "\n".join(p.read_text() for p in (directory/"files/journey").glob("*.tsv"))
         for anchor in ("-186,-21","-142,-28"):
             require(trace.count("harvested="+anchor+" moss=0->1 remedy=107")==1,anchor)
+    if witchlight and lane in {"supper", "lodge", "bloom", "rot"}:
+        require("files/create-opening.png" in images, (lane, "opening"))
+    if lane in {"bloom", "rot"}:
+        boss, remedy, mask, path, ending = ((7, 97, 895, 1, "NULLBLOOM") if lane == "bloom"
+                                            else (8, 98, 959, 2, "GILDED_ROT"))
+        logs = list((directory / "files/journey").glob("*.tsv"))
+        require(len(logs) == 2, (lane, "two sessions"))
+        runs = [log.read_text().splitlines() for log in logs]
+        expedition = [lines for lines in runs if any("checkpoint homecoming " in line for line in lines)]
+        require(len(expedition) == 1, (lane, "one homecoming"))
+        checkpoints = {}
+        for lines in runs:
+            for line in lines:
+                event = line.split("\t")[-1]
+                if event.startswith("checkpoint "):
+                    stage = event.split()[1]
+                    require(stage not in checkpoints, (lane, stage, "duplicate"))
+                    checkpoints[stage] = event
+                    require(any(n.endswith(f"-nightfall-{stage}.png") for n in journey), (lane, stage))
+        earned = [int(x[5:]) for x in checkpoints if x.startswith("seal-")]
+        require(earned == [boss, 1, 2, 3, 4, 6, 9, 5, 10], (lane, earned))
+        require(all("checkpoint reopened " not in row for row in expedition[0]), (lane, "cold return"))
+        for stage in ("seal-10", "homecoming", "reopened"):
+            require(checkpoints[stage].endswith(f"mask={mask} seals=7 blight={path} ending={ending}"),
+                    (lane, stage, "wrong outcome"))
+        if witchlight:
+            require(f" action={remedy} " in checkpoints["garden"], (lane, "recipe"))
+            require(f" remedy={remedy} " in checkpoints["brewed"], (lane, "payment"))
+            order = list(checkpoints)
+            require(order.index("seam") < order.index("garden") < order.index("brewed") <
+                    order.index(f"warning-{boss}"), (lane, "preparation order"))
     if lane=="supper":
         transcripts=[p.read_text() for p in (directory/"files/journey").glob("fish-*.tsv")]
         require(len(transcripts)==2, "two bank sessions")
@@ -103,6 +135,9 @@ def review(directory, lane, head, tree):
         require(trace.count("seed=2047400137 size=0 terrain=4")==3,"lodge identity")
         for stage in ("axe","down","bronze","shelter","breach","restored"):
             require(any(f"-{stage}.png" in name for name in journey),stage)
+        if witchlight:
+            for stage in ("empty", "full", "restored", "returned"):
+                require(any(n.endswith(f"-loft-{stage}.png") for n in journey), ("loft", stage))
     if lane=="pool":
         require(set(slots)=={"22001","22195","22236"},slots)
         if (directory/"files/switch-river-before.json").exists():
@@ -134,12 +169,13 @@ def review(directory, lane, head, tree):
                 dimensions=" ".join(f"{x}x{y}" for x,y in sorted(sides)))
 
 def main(args):
-    head, tree, dest, *paths = args
+    witchlight = args[:1] == ["--witchlight"]
+    head, tree, dest, *paths = args[1:] if witchlight else args
     rows = []
     for arg in paths:
         lane,folder = arg.split("=",1)
         require(lane in EXPECTED and all(x["lane"]!=lane for x in rows),lane)
-        row = review(Path(folder),lane,head,tree)
+        row = review(Path(folder),lane,head,tree,witchlight)
         print(lane,row["images"],row["journey_images"],row["saves"])
         rows.append(row)
     require(len({r["merge"] for r in rows})==1,"mixed merges")

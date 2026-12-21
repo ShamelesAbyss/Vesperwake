@@ -107,6 +107,7 @@ internal class NightWalk(
         if (won) check(NightfallEnding.read(p) == ending) else check(NightfallEnding.read(p) == null)
         val receipt = "checkpoint $name hp=${k[7]} wood=${k[8]} coins=${k[11]} tier=${tools[0]} " +
             "weapon=${k[21]} armor=${k[23]} camp=${c[18]},${c[19]} shape=${c[17]} " +
+            "seam=${p[19]} remedy=${p[16]} action=${p[26]} " +
             "boss=${p[11]} phase=${p[14]} mask=${p[12]} seals=${p[23]} blight=${p[24]} ending=${NightfallEnding.read(p)}"
         pending = Frame(name, meta[0], receipt, p[14])
         yield(Unit)
@@ -201,6 +202,22 @@ internal class NightWalk(
     }
     private suspend fun SequenceScope<Unit>.duel(id: Int) {
         check(wild()[11] == id)
+        if (id == 7 || id == 8) {
+            // Pay the posted costs on the natural ledge. Return the lamp
+            // to the pack by ordinary mining before making the offering.
+            val brew = if (id == 7) 97 else 98
+            photo("seam")
+            act(96)
+            step()
+            check(wild()[26] == brew)
+            photo("garden")
+            act(brew)
+            step()
+            check(wild()[16] == brew)
+            photo("brewed")
+            cut(189, -31)
+            check(wild()[11] == id && wild()[16] == brew)
+        }
         act(85)
         var warnings = 0
         var strikes = 0

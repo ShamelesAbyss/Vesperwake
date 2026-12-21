@@ -130,7 +130,7 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
     fun slot(side:Int):Int=wild?.get(when(side){3->8;4->9;else->26})?:0
     // UI navigation only. Never submit this value as a world verb.
     val quietTrail get()=expedition && a[2]==0 && !actionable && !duel &&
-        roots?.page==0 && !roots.dead && wild?.get(11)==0
+        roots?.page==0 && !roots.dead && wild?.get(11)==0 && wild[19] ushr 16 != 0x4257
     val shortcutCount get()=1+(3..5).count { slot(it)!=0 }
     fun shortcut(index:Int):Int {
         if(index==0)return 17

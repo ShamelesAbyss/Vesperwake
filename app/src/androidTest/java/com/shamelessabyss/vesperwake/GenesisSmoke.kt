@@ -392,7 +392,7 @@ class GenesisSmoke : Instrumentation() {
                 check(image.compress(Bitmap.CompressFormat.PNG,100,out))
             }
             if(name.startsWith("switch-") && "-to-" in name)riverWitness(name.removeSuffix(".png"))
-            if(name.startsWith("switch-")) {
+            if(name.startsWith("switch-") || name=="create-opening.png") {
                 val colors=HashSet<Int>()
                 for(y in image.height/5 until image.height*4/5 step 9)
                     for(x in 0 until image.width step 9) colors.add(image.getPixel(x,y))
@@ -915,6 +915,7 @@ class GenesisSmoke : Instrumentation() {
         }
         check(!WaterRoad(profile,1L,pulse.copyOf().apply { this[14]=1 },page).quietTrail)
         check(!WaterRoad(profile.copyOf().apply { this[2]=1 },1L,pulse,page).quietTrail)
+        check(!WaterRoad(profile,1L,pulse.copyOf().apply { this[19]=0x42570005 },page).quietTrail)
     }
     private fun nightThumbs() {
         verifyActionStrip()
@@ -1002,7 +1003,14 @@ class GenesisSmoke : Instrumentation() {
         runOnMainSync { targetContext.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
         val deadline=SystemClock.uptimeMillis()+16000
         while(find("New expedition")==null && SystemClock.uptimeMillis()<deadline) {
-            if(find("Skip cinematic")!=null) { dialogAction("Skip cinematic"); break }
+            if(find("Skip cinematic")!=null) {
+                // Sample the launch surface before skipping, including on
+                // software decoders that have yet to return a frame.
+                SystemClock.sleep(400)
+                capture("create-opening.png")
+                if(find("Skip cinematic")!=null) dialogAction("Skip cinematic")
+                break
+            }
             SystemClock.sleep(80)
         }
         target("New expedition")
