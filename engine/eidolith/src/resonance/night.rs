@@ -10,9 +10,9 @@ const DUEL: u32 = 1 << 10;
 impl<const N: usize> AudioChannel<N> {
     pub(crate) fn set_scene(&self, region: u8, night: bool, sheltered: bool, duel: bool) {
         let word = u32::from(region)
-            | u32::from(night) * NIGHT
-            | u32::from(sheltered) * ROOF
-            | u32::from(duel) * DUEL;
+            | (u32::from(night) * NIGHT)
+            | (u32::from(sheltered) * ROOF)
+            | (u32::from(duel) * DUEL);
         self.scene.store(word, Ordering::Release);
     }
 }

@@ -129,11 +129,12 @@ internal class EidolithNativeRuntime : AutoCloseable {
         jumpPressed: Boolean = false,
         jumpHeld: Boolean = false,
         foldTransition: Boolean = false,
+        displayOnly: Boolean = false,
     ): Boolean {
         val h = handle
         if (h == 0L) return false
         val tsUs = SystemClock.elapsedRealtimeNanos() / 1_000L
-        return nativeStep(h, tsUs, displayHz, thermalSeverity, audioFocus, moveX, moveY, jumpPressed, jumpHeld, foldTransition)
+        return nativeStep(h, tsUs, displayHz, thermalSeverity, audioFocus, moveX, moveY, jumpPressed, jumpHeld, foldTransition, displayOnly)
     }
 
     fun syncWorld(seed: Long, playerX: Long, playerY: Long, hp: Long, invCount: Long) {
@@ -425,7 +426,7 @@ internal class EidolithNativeRuntime : AutoCloseable {
         @JvmStatic private external fun nativeCreate(seed: Long, worldPreset: Int, displayHz: Int, sampleRateHz: Int): Long
         @JvmStatic private external fun nativeStep(
             handle: Long, timestampUs: Long, displayHz: Int, thermalSeverity: Int, audioFocus: Int,
-            moveX: Float, moveY: Float, jumpPressed: Boolean, jumpHeld: Boolean, foldTransition: Boolean,
+            moveX: Float, moveY: Float, jumpPressed: Boolean, jumpHeld: Boolean, foldTransition: Boolean, displayOnly: Boolean,
         ): Boolean
         @JvmStatic private external fun nativeSetPaused(handle: Long, paused: Boolean)
         @JvmStatic private external fun nativeSetLifecycleState(handle: Long, state: Int)

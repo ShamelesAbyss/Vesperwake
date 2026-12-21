@@ -1472,13 +1472,14 @@ class MainActivity : Activity(), MenuSaveOwner {
         }
         slotDirectory=SlotDirectory(filesDir.toPath())
         field = Field(this,currentSlot,slotDirectory,::playCue,::updateNativeEnvironment,::playEchoCue,::playSpatialCue,::playLandingCue,
-            onNativeFrame = { mx, my, jumpHeld, thermal ->
+            onNativeFrame = { mx, my, jumpHeld, thermal, displayOnly ->
                 eidolithRuntime.step(
                     displayHz = currentDisplayHz(),
                     thermalSeverity = thermal,
                     moveX = mx,
                     moveY = my,
                     jumpHeld = jumpHeld,
+                    displayOnly = displayOnly,
                 )
             },
             onNativeSync = { seed, px, py, hp, inv ->
@@ -2139,7 +2140,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val chime:(GlassCue)->Unit, private val score:(Double,Weather,Boolean,Biome,Moonwake)->Unit, private val echoTone:(Int)->Unit,
     private val spatialChime:(GlassCue,Double,Double)->Unit,
     private val landingChime:(Double)->Unit,
-    private val onNativeFrame:(Float,Float,Boolean,Int)->Unit = { _,_,_,_ -> },
+    private val onNativeFrame:(Float,Float,Boolean,Int,Boolean)->Unit = { _,_,_,_,_ -> },
     private val onNativeSync:(Long,Long,Long,Long,Long)->Unit = { _,_,_,_,_ -> },
     private val onNativeAuthorizeEdit:(Long,Long,Int,Float,Float)->Boolean = { _,_,_,_,_ -> true },
     private val onNativeBeginSession:(Long)->Unit = {},
@@ -2318,7 +2319,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             val mx=(m.moveAxis+h.move).toFloat().coerceIn(-1f,1f)
             // World decode owns the Rust mutex until the new snapshot is ready.
             // Joining it from the UI thread here used to block the first animation callback.
-            if(latest!=null && !loadFailed) onNativeFrame(mx,0f,jump.get()!=0,lastThermalSeverity)
+            if(latest!=null && !loadFailed) onNativeFrame(mx,0f,jump.get()!=0,lastThermalSeverity,nativeWorldSessionId>0L)
             // Single frame scheduler drives LUMEN Vulkan submission directly —
             // completely independent of Android View invalidation.
             latest?.let { p ->

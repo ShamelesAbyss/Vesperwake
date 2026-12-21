@@ -248,6 +248,7 @@ struct NexusHost {
     // One bounded staging buffer per host. Never borrow it across unlock.
     uint8_t river_window[2*16384]{};
     std::mutex runtime_mu{};
+    std::atomic<uint64_t> display_deferrals{0};
     EidolithRuntime* runtime{nullptr};
     AudioCallbackCtx audio_ctx{};
     AAudioStream* aaudio{nullptr};
@@ -367,7 +368,8 @@ Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeStep(
     jfloat move_y,
     jboolean jump_pressed,
     jboolean jump_held,
-    jboolean fold_transition) {
+    jboolean fold_transition,
+    jboolean display_only) {
     auto* host = reinterpret_cast<NexusHost*>(handle);
     if (!host || !host->runtime) return JNI_FALSE;
 
@@ -386,7 +388,18 @@ Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeStep(
     inp.move_y = move_y;
 
     EidolithRuntimeStepOutputV2 out{};
-    std::lock_guard<std::mutex> lock(host->runtime_mu);
+    // Only the pacing sample from a running, worker-owned VesperWorld
+    // may yield. World input, edits and saves never use this path.
+    // The next sample carries fresh absolute time and thermal state.
+    std::unique_lock<std::mutex> lock(host->runtime_mu, std::defer_lock);
+    if (display_only && !fold_transition && !jump_pressed && audio_focus == 0) {
+        if (!lock.try_lock()) {
+            host->display_deferrals.fetch_add(1, std::memory_order_relaxed);
+            return JNI_FALSE;
+        }
+    } else {
+        lock.lock();
+    }
     const int64_t gpu_us = host->vulkan.lastGpuPassUs();
     eidolith_runtime_set_gpu_duration_us_v2(
         host->runtime,
@@ -1265,7 +1278,7 @@ Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeGetBackendInfoJso
     const uint64_t fg_bytes = host->jni_fg_quad_bytes.load(std::memory_order_relaxed);
     const uint64_t t_skips = host->jni_terrain_skips.load(std::memory_order_relaxed);
     const uint64_t l_skips = host->jni_light_skips.load(std::memory_order_relaxed);
-    char tail[512];
+    char tail[896];
     std::snprintf(
         tail, sizeof(tail),
         ",\"aaudio_active\":%s,\"aaudio_callbacks\":%llu,\"aaudio_xruns\":%d,"
@@ -1273,7 +1286,7 @@ Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeGetBackendInfoJso
         "\"last_jni_copy_us\":%lld,\"jni_bytes_copied\":%llu,"
         "\"jni_terrain_bytes\":%llu,\"jni_light_bytes\":%llu,"
         "\"jni_bg_quad_bytes\":%llu,\"jni_fg_quad_bytes\":%llu,"
-        "\"jni_terrain_skips\":%llu,\"jni_light_skips\":%llu}",
+        "\"jni_terrain_skips\":%llu,\"jni_light_skips\":%llu,\"display_deferrals\":%llu}",
         host->audio_active ? "true" : "false",
         static_cast<unsigned long long>(cbs),
         xruns,
@@ -1286,9 +1299,10 @@ Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeGetBackendInfoJso
         static_cast<unsigned long long>(bg_bytes),
         static_cast<unsigned long long>(fg_bytes),
         static_cast<unsigned long long>(t_skips),
-        static_cast<unsigned long long>(l_skips));
+        static_cast<unsigned long long>(l_skips),
+        static_cast<unsigned long long>(host->display_deferrals.load(std::memory_order_relaxed)));
     std::string out;
-    out.reserve(vk.size() + 560);
+    out.reserve(vk.size() + sizeof(tail));
     out.append("{\"lumen\":");
     out.append(vk);
     out.append(tail);
