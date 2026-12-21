@@ -1,5 +1,13 @@
 # Changelog
 
+### River QA 30044 · [Cinderpath](release/river-30044.md)
+
+- Cut a passage from a spent Furnace landing to the Oracle. Keep the shaft open for the ascent home.
+- Follow moving heat across Infernum rock, glowing lava edges and suspended glassworks.
+- Fit whole tabs on the cover screen, filter equipment and review affordable stone batches.
+- Keep the opening illustration until a frame arrives. Prepare terrain and light on the world worker and submit them together.
+- Includes Farshore. Map pins are temporary. Block repairs and excavations use existing saves.
+
 ### River QA 30043 · [Farshore](release/river-30043.md)
 
 - Restore two wind towers on Tiny 142. The second lift needs a natural island with enough stone and clear air.

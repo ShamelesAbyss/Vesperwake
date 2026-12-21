@@ -28,6 +28,7 @@ An original **offline Android sandbox** about exploring seeded worlds, building 
 
 | Track | What you can play |
 | :-- | :-- |
+| **River QA** · [Cinderpath 30044](release/river-30044.md) | Follow violet sparks from the Walking Furnace to the [Oracle of Ash](docs/NIGHTFALL_ORACLE.md). Filter worn gear and plan your next craft. Includes the Wind Bells route. Private tester. |
 | **River QA** · [Farshore 30043](release/river-30043.md) | Try [Wind Bells](docs/NIGHTFALL_SKY_BELLS.md) under **New expedition**. Repair a bell on a floating island and mark your route with three temporary pins. Private tester. |
 | **River QA** · [Soundings 30042](release/river-30042.md) | Choose **Auroral Net** or **Dreadtide Salvage** to reach the [ocean](docs/NIGHTFALL_OCEANS.md). Compare gear on your Hero before returning to Kit. Private tester. |
 | **River QA** · [Witchlight 30041](release/river-30041.md) | Light a [garden at the seam](docs/NIGHTFALL_SANCTUARIES.md) before the guardian fight. Watch for individual markings in the grove. Isolated tester. |
