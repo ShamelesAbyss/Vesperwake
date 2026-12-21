@@ -470,13 +470,12 @@ impl VesperWorld {
         }
     }
     fn layer(&self, x: i32, y: i32, s: i32) -> u8 {
-        self.layer_at(x, y, s, self.approach_plug())
+        self.layer_at(x, y, s, self.approach_plug(), self.tile(x, y))
     }
-    fn layer_at(&self, x: i32, y: i32, s: i32, plug: Option<Pos>) -> u8 {
+    fn layer_at(&self, x: i32, y: i32, s: i32, plug: Option<Pos>, t: u8) -> u8 {
         let p = (x, y);
         let depth = y - s;
         let flags = self.roots.drift.flags(p);
-        let t = self.tile(x, y);
         if t == TILE_AIR {
             return if flags & WALL != 0 {
                 18
@@ -576,12 +575,15 @@ impl VesperWorld {
             .approach()
             .filter(|&(lo, hi)| start <= hi && start + 3 >= lo)
             .and_then(|_| self.approach_plug());
-        for c in 0..4 {
-            let x = start + c;
+        let top = self.y.floor() as i32 - 12;
+        let tiles = self.strata_tiles(start, top);
+        for (c, column) in tiles.into_iter().enumerate() {
+            let x = start + c as i32;
             let s = self.surface(x);
-            for i in 0..28 {
-                let y = self.y.floor() as i32 - 12 + i;
-                let mut layer = self.layer_at(x, y, s, plug);
+            for (i, tile) in column.into_iter().enumerate() {
+                let y = top + i as i32;
+                let t = tile.unwrap_or_else(|| self.tile(x, y));
+                let mut layer = self.layer_at(x, y, s, plug, t);
                 // A finished lintel is still a WALL. Only dress an exposed
                 // three-bay roof. A longer continuous wall is never tiled with
                 // overlapping gables. No extra objects in the tile journal.
@@ -600,7 +602,7 @@ impl VesperWorld {
                         .is_some_and(|(q, t)| q == bed && t > self.clock_ticks);
                     layer = 19 + u8::from(self.home() == bed) + 2 * u8::from(warm);
                 }
-                packet[(c * 7 + i / 4) as usize] |= i32::from(layer) << ((i % 4) * 8);
+                packet[c * 7 + i / 4] |= i32::from(layer) << ((i % 4) * 8);
             }
         }
         packet
