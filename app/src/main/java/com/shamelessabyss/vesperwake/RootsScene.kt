@@ -22,12 +22,15 @@ internal fun RootsPanel.canopy(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:D
     }
 }
 private val tint=intArrayOf(0,0x22578e5a,0x3a884637,0x386e4736,0x74412850,0x66544e68,0x98c15640.toInt(),0x98978491.toInt(),0x7ba9937c,0xf7e09349.toInt(),0x79956759,0x7651617a,0x63758394,0x7747446e,0xf0783732.toInt(),0xb44b3046.toInt(),0xc944334a.toInt(),0xbf373454.toInt(),0xff724234.toInt())
-internal fun RootsPanel.soil(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Double,u:Float,px:Double,py:Double,tiles:IntArray,cols:Int,rows:Int,ox:Int,oy:Int,tick:Long){
-    if(geology.size!=112)return
+internal fun RootsPanel.soil(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Double,u:Float,px:Double,py:Double,
+                             tiles:IntArray,cols:Int,rows:Int,ox:Int,oy:Int,tick:Long,natural:ByteArray?=null){
+    if(geology.size!=112 || cols<1 || rows<1 || tiles.size/cols<rows)return
     val left=floor(px).toInt()-8
     val top=floor(py).toInt()-12
-    // Only exposed courses get a cut face. Masked terrain is the same
-    // window used by PrismaAtlas. No material identity is queried here.
+    // The immutable C4 field aligns with the same masked Prisma raster.
+    // Its first byte plane alone identifies the existing wet and natural
+    // faces. Never ask a live world to resolve a foreground decoration.
+    val field=natural?.takeIf { it.size>=cols*rows }
     fun air(x:Int,y:Int)=x in 0 until cols && y in 0 until rows && tiles[y*cols+x]==0
     fun panel(c:Int,r:Int):Boolean{
         if(c !in 0..15 || r !in 0..27)return false
@@ -50,7 +53,13 @@ internal fun RootsPanel.soil(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Dou
             val h=((col*21377) xor (row*9389)) and 255
             val tx=col-ox
             val ty=row-oy
-            if(tx !in 0 until cols || ty !in 0 until rows || tiles[ty*cols+tx]==4)continue
+            if(tx !in 0 until cols || ty !in 0 until rows)continue
+            val cell=ty*cols+tx
+            if(tiles[cell]==4)continue
+            val bed=((field?.get(cell)?.toInt() ?: 0) and 255) ushr 3
+            // Installed backing and braces stay visible. Earth and hollow
+            // cutaway washes must not cover a newly disturbed live pool.
+            if(bed==1 && mat!=18 && mat!=14)continue
             val surface=air(tx,ty-1)
             val side=air(tx-1,ty) || air(tx+1,ty)
             val edge=minOf(col-left,15-(col-left))
@@ -90,14 +99,21 @@ internal fun RootsPanel.soil(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Dou
                 b.rect(x,y+.05f*u,x+u,y+.18f*u,0xffd19051.toInt())
                 b.rect(x+.1f*u,y+.09f*u,x+.18f*u,y+.16f*u,0xff21192f.toInt())
             }else if(mat==9){
-                b.gradient(x,y,x+u,y+u,color,0xf7a75036.toInt())
-                for(d in 0..3){
-                    val xx=x+((h+d*67)%71)*u*.011f
-                    val yy=y+u*(d*.21f+.04f)
-                    b.rect(xx,yy,xx+.2f*u,yy+.09f*u,if(d%2==0)0xfff4bf62.toInt() else 0xff7c3840.toInt())
+                // Loose sand needs a warning tint. Keep
+                // the native grain and wetness visible even in the Dig tab.
+                val loose=if(bed>0)0x32f8bd62 else 0x96e09349.toInt()
+                b.gradient(x,y,x+u,y+u,loose,if(bed>0)0x15954233 else 0x817e402f.toInt())
+                if(near && page==2) b.rect(x,y,x+u,y+.08f*u,0xadffce7d.toInt())
+                val chips=if(bed>0)1+h%2 else 3
+                for(d in 0 until chips){
+                    val hash=(h*2179+d*137) xor (h ushr 2)
+                    val xx=x+((hash ushr 4)%73)*u*.011f
+                    val yy=y+u*(.12f+((hash ushr 8)%11)*.063f)
+                    b.rect(xx,yy,xx+.115f*u,yy+.075f*u,if(d%2==0)0xc5ffe7a2.toInt() else 0x997c3840.toInt())
                 }
             }else if(mat>=15){
-                b.gradient(x,y,x+u,y+u,color,0xd2252039.toInt())
+                b.gradient(x,y,x+u,y+u,if(field==null)color else (color and 0xffffff) or 0x35000000,
+                    if(field==null)0xd2252039.toInt() else 0x47252039)
                 if(mat==15)b.fen(FenArt.ROOTS,h%5,x,y,u,u,0x96df9465.toInt())
                 else if(mat==17 && h%4==0)b.fen(FenArt.FRACTURE,0,x,y,u,u,0x7791bfde)
                 else {
@@ -107,7 +123,10 @@ internal fun RootsPanel.soil(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Dou
                     if(h%3==0)b.rect(x+.18f*u,yy-.11f*u,x+.64f*u,yy-.04f*u,0x6974869c)
                 }
             }else{
-                b.rect(x,y,x+u,y+u,color)
+                // The local cut overlay used to replace an entire tile as
+                // soon as the Surveyor approached it. Preserve bed color.
+                val ink=if(bed>0)(color and 0xffffff) or 0x18000000 else color
+                b.rect(x,y,x+u,y+u,ink)
                 if(surface && mat in 1..2 && h%3==0){
                     // Rootlets belong to exposed soil. Removing the lip
                     // removes the fray, and a wall always wins the slot.
@@ -115,10 +134,11 @@ internal fun RootsPanel.soil(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Dou
                 }
                 if(side && mat in 1..13){
                     val xx=if(air(tx-1,ty))x else x+u*.87f
-                    b.gradient(xx,y,xx+.13f*u,y+u,0xafdb9378.toInt(),0x80705b60.toInt())
+                    b.gradient(xx,y,xx+.13f*u,y+u,if(bed>0)0x48db9378 else 0xafdb9378.toInt(),
+                        if(bed>0)0x23705b60 else 0x80705b60.toInt())
                     if(!surface && mat<=5 && h%2==0)b.fen(FenArt.ROOTS,h%5,x,y,u,u,0x889e7955.toInt())
                 }
-                if(mat>1 && h%3!=0){
+                if(bed==0 && mat>1 && h%3!=0){
                     val yy=y+(h%8+1)*u*.1f
                     b.rect(x,yy,x+u*.73f,yy+.068f*u,if(mat==8)0xc3dac199.toInt() else 0x65998da7)
                 }

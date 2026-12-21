@@ -125,3 +125,9 @@ The local Ubuntu llvmpipe run covered 311,296 opaque, 71,552 blended and 2,176 u
 g++ -std=c++17 -Wall -Wextra -Werror -Wno-missing-field-initializers -pedantic -Iapp/src/main/cpp tests/vulkan_lumen_materials.cpp -lvulkan -o /tmp/vesper-lumen
 VK_DRIVER_FILES="$(find /usr/share/vulkan/icd.d -name 'lvp_icd*.json' -print -quit)" /tmp/vesper-lumen
 ```
+
+### Corrections from River 30037
+
+The Android 15 x86_64 emulator pool and overdrive frames show C4 texture cuts, wet banks and runoff. The copper and Unstruck Bell route images expose repetitive shading across wide chalk and slate fields. The Pearl Widow coast shows whole orange sand overlays and uniform underwater dashes. These captures predate the following corrections.
+
+Native cuts now vary their fracture direction and length, with sparse shells and crystals over a world-anchored mineral stain. Underwater glints are scattered and a full water column keeps its tint at shared edges. The RRT1 decorative layer preserves the visible C4 sand grain and keeps cutaway washes off active water. Installed walls, braces and the Dig warning remain visible. The Kotlin projection test, native contact tests and software Vulkan readback exercise these changes. Confirm their combined appearance on Android separately.

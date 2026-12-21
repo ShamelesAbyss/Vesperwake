@@ -120,6 +120,19 @@ int main() {
         rock::paint(b,{},46,62,{tile,7,false},{14,false,true},1,0);
         assert(a.u0==b.u0 && a.v0==b.v0);
     }
+    for(int x=-13;x<=13;++x) for(int y=-13;y<=13;++y) {
+        const rock::Clock corner{uint32_t(x),uint32_t(y),0};
+        const rock::Clock pan{uint32_t(x-14),uint32_t(y-3),0};
+        Quad top{},below{},other{};
+        const auto water=beds::Bed{-1,1,true};
+        rock::paint(top,corner,0,0,water,{14,false,true,false},1,0);
+        rock::paint(below,corner,0,1,water,{15,false,false,false},1,0);
+        rock::paint(other,pan,14,4,water,{15,false,false,false},1,0);
+        assert(top.br==below.tr && top.bg==below.tg && top.bb==below.tb);
+        assert(other.tr==below.tr && other.bg==below.bg && other.u0==below.u0 && other.v0==below.v0);
+        assert(std::abs(rock::stain(uint32_t(x),uint32_t(y))-
+            rock::stain(uint32_t(x+1),uint32_t(y)))<=.25001f);
+    }
     Quad supported{},fall{};
     rock::paint(supported,clock,3,2,{-1,1,true},{10,false,true,false},1,0);
     rock::paint(fall,clock,3,2,{-1,1,true},{10,false,true,true},1,0);
