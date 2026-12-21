@@ -518,6 +518,10 @@ impl VesperWorld {
     fn wood_site(&self, plant: bool) -> Option<Root> {
         let (x, y) = self.grove_foot();
         let g = &self.roots.grove;
+        // In C4 return a seed to the closest legal cut site first. Keep
+        // the old open-ground order as fallback, even at the stem cap.
+        let replant = plant && self.terrain_version() == crate::worldforge::watershed::COSMO_RIVER;
+        let mut clearing = None;
         for d in [1i32, -1, 2, -2] {
             if !plant && d.abs() > 1 {
                 continue;
@@ -545,9 +549,12 @@ impl VesperWorld {
             } else if self.stem_at(root.0).is_some() {
                 continue;
             }
-            return Some(destination);
+            if !replant {
+                return Some(destination);
+            }
+            clearing.get_or_insert(destination);
         }
-        None
+        clearing
     }
 
     pub fn grove_frame(&self, p: &mut [i32; 28]) {
@@ -988,6 +995,73 @@ mod tests {
         assert_eq!(loaded.roots.grove, w.roots.grove);
         loaded
     }
+    #[test]
+    fn replant_preserves_the_clearing_for_a_home() {
+        fn use_page(w: &mut VesperWorld, page: i32, verb: i32) {
+            let p = w.roots_frame(page);
+            assert!(p[3..7].contains(&verb), "{verb} missing in {p:?}");
+            let rev = p[1] as u32;
+            assert!(w.roots_use(w.world_session_id, rev, verb));
+            assert!(!w.roots_use(w.world_session_id, rev, verb));
+        }
+        let key = WorldKey {
+            id: [21; 16],
+            seed: 2047400137,
+            size: Size::Tiny,
+        };
+        let mut w = VesperWorld::begin_continental_versioned(
+            key,
+            crate::worldforge::watershed::COSMO_RIVER,
+            1,
+        )
+        .unwrap();
+        let wait = |w: &mut VesperWorld, n| {
+            for _ in 0..n {
+                w.step_tick(0., false);
+            }
+        };
+        wait(&mut w, 20);
+        for v in 120..=123 {
+            use_verb(&mut w, v);
+        }
+        let tree = w.roots_frame(1);
+        assert_eq!((tree[15], tree[16]), (291, 7));
+        for _ in 0..tree[19] {
+            use_verb(&mut w, 124);
+            wait(&mut w, 15);
+        }
+        wait(&mut w, 24);
+        use_verb(&mut w, 125);
+        w = reopen(&w);
+        assert_eq!(w.wood_site(true), Some((291, 7)));
+        use_verb(&mut w, 126);
+        assert_eq!(w.roots.grove.seeds, 0);
+        assert_eq!(w.roots.grove.stems[&(291, 7)].stage, SAPLING);
+        use_page(&mut w, 3, 163);
+        w = reopen(&w);
+        for _ in 0..2 {
+            use_page(&mut w, 3, 165);
+        }
+        wait(&mut w, 700);
+        for _ in 0..17 {
+            w.step_tick(1., false);
+        }
+        wait(&mut w, 12);
+        assert_eq!(w.grove_foot(), (294, 7));
+        use_page(&mut w, 6, 215);
+        use_page(&mut w, 6, 218);
+        w = reopen(&w);
+        assert_eq!(w.roots_frame(6)[17], 1);
+        use_page(&mut w, 6, 224);
+        w = reopen(&w);
+        assert_eq!(w.roots_frame(6)[17], 3);
+        use_page(&mut w, 6, 215);
+        w = reopen(&w);
+        assert_eq!(w.roots_frame(6)[17], 1);
+        assert_eq!(w.roots_frame(6)[8], 4);
+        assert_eq!(w.roots_frame(3)[11], 80);
+    }
+
     #[test]
     fn gathering_keeps_bark_and_flake_on_their_original_targets() {
         let mut w = begin(8);
