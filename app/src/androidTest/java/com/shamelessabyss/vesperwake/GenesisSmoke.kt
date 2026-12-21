@@ -715,6 +715,17 @@ class GenesisSmoke : Instrumentation() {
     }
 
     /** Disposable QA only. Create siblings through the same picker, never write a slot file. */
+    private fun checkCut(b:java.nio.ByteBuffer,cut:Pair<Int,Int>) {
+        // VPC1 header 38, then VSPR header and four inventory counts.
+        check(b.getInt(38)==0x56535052 && b.getInt(79)>=1)
+        val count=b.getInt(95)
+        check(count in 1..(b.limit()-99)/9)
+        check((0 until count).count {
+            val pos=99+it*9
+            b.getInt(pos)==cut.first && b.getInt(pos+4)==cut.second && b.get(pos+8).toInt()==0
+        }==1)
+        checkpoint("persisted-cut-${cut.first}-${cut.second}-moss-${b.getInt(79)}")
+    }
     private fun createRiverSiblings(seed:Long, watershed:Boolean=false, reeds:Boolean=false) {
         check(targetContext.packageName=="com.shamelessabyss.vesperwake.qa.river" ||
             (watershed && targetContext.packageName=="com.shamelessabyss.vesperwake.qa.horizon"))
@@ -770,7 +781,13 @@ class GenesisSmoke : Instrumentation() {
                             SystemClock.sleep(110)
                         }
                     }
-                    dualThumbWalk()
+                    val cut=if(reeds && n<=2) {
+                        WaterJourney(this,descriptiveView("Vesperwake world"),
+                            descriptiveView("Vesperwake inventory hotbar"),Bundle()).reapBank(samples[n])
+                    } else {
+                        dualThumbWalk()
+                        null
+                    }
                     capture("$name-walk.png")
                     val field=fieldRect()
                     pointTap(PointF(field.right-28f,field.top+28f))
@@ -787,6 +804,10 @@ class GenesisSmoke : Instrumentation() {
                     finally { capture("$name-receipt.png") }
                     val fresh=java.nio.ByteBuffer.wrap(File(targetContext.filesDir,slots[n].basename).readBytes())
                     check(fresh.getLong(24)==samples[n] && fresh.getShort(6).toInt()==3)
+                    if(cut!=null) {
+                        checkCut(fresh,cut)
+                        File(targetContext.filesDir,"$name-cut.txt").writeText("${cut.first} ${cut.second}")
+                    }
                     File(targetContext.filesDir,"$name.tsv").writeText("seed\tprofile\tfrom_x\tto_x\ty\tmanual save verified\n"+
                         "${samples[n]}\t3\t$initial\t${fresh.getDouble(54)}\t${fresh.getDouble(62)}\tyes\n")
                     dialogAction("Resume expedition")
@@ -3470,13 +3491,18 @@ class GenesisSmoke : Instrumentation() {
                 result.putString("stream","\nMOONRISE_MENU_PASS\n")
                 finish(Activity.RESULT_OK,result); return
             }
-            if(scenario=="watershed" || scenario=="watershedCold" || scenario=="reedBanks") {
-                if(scenario!="watershedCold") createRiverSiblings(0L,true,scenario=="reedBanks")
+            if(scenario=="watershed" || scenario=="watershedCold" || scenario=="reedBanks" || scenario=="reedCold") {
+                if(scenario!="watershedCold" && scenario!="reedCold") createRiverSiblings(0L,true,scenario=="reedBanks")
                 else {
                     val slot=com.shamelessabyss.vesperwake.core.WorldSlot.ONE
                     val bytes=File(targetContext.filesDir,slot.basename).readBytes()
                     val b=java.nio.ByteBuffer.wrap(bytes)
-                    check(b.getShort(6).toInt()==3 && b.getLong(24)==918812830L)
+                    val reedCold=scenario=="reedCold"
+                    check(b.getShort(6).toInt()==3 && b.getLong(24)==(if(reedCold)9L else 918812830L))
+                    if(reedCold) {
+                        val (x,y)=File(targetContext.filesDir,"switch-watershed-1-cut.txt").readText().split(" ").map { it.toInt() }
+                        checkCut(b,x to y)
+                    }
                     check(targetContext.getSharedPreferences("vesper_worlds_v1",Context.MODE_PRIVATE).getString("active",null)==slot.name)
                     launch()
                     waitForVulkanInputWitness()

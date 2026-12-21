@@ -75,6 +75,7 @@ step() {
 if [[ $mode == reeds ]]; then
   size 1040x850 160
   step reeds reedBanks WATERSHED_PASS -e geometry wide
+  step cold reedCold WATERSHED_PASS -e geometry wide
   exit 0
 fi
 if [[ $mode == watershed || $mode == horizon ]]; then

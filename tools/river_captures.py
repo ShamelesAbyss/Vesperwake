@@ -54,6 +54,12 @@ def collect(archive, root, mode):
     if mode != "failure":
         expected = {"reeds": 3, "watershed": 3, "displays": 0, "upgrade": 3, "outpost": 7, "full37": 3, "35": 16}[mode]
         if mode == "reeds":
+            for event in ("contact","offer","harvest"):
+                if sum(name.endswith(f"-reed-{event}.png") for name in picked)!=2:
+                    raise ValueError(f"Missing proof of {event} on two banks")
+            for key in ("1-cut.txt","2-cut.txt","to-cold.png","after-cold.png"):
+                if f"files/switch-watershed-{key}" not in picked:
+                    raise ValueError(f"Missing reed witness {key}")
             for slot in range(1,4):
                 for frame in range(10):
                     if f"files/switch-watershed-{slot}-bank-{frame}.png" not in picked:

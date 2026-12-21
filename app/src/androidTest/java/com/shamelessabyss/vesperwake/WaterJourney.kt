@@ -118,9 +118,25 @@ internal class WaterJourney(
         return checkNotNull(found)
     }
     private fun use(name:String,ms:Long=4500) {
-        val a=prompt(name,ms)
+        // A compact Grove reflows the remaining actions as one is consumed.
+        // A cached child can still refer to the old slot on the first response.
+        val a=if(stage=="grove") {
+            var seen:Action?=null
+            var since=frame().tick
+            until(ms,"settled $name") {
+                val fresh=search { it.isEnabled && it.isClickable &&
+                    it.text?.toString()?.startsWith(name)==true && it.refresh() &&
+                    it.text?.toString()?.startsWith(name)==true }?.let(::action)
+                if(seen!=fresh) { seen=fresh; since=frame().tick }
+                fresh?.enabled==true && frame().tick-since>=5
+            }
+            checkNotNull(seen)
+        } else prompt(name,ms)
         tap(a)
-        until(4500,"response to ${a.label}") { labels().none { it.label==a.label } }
+        until(4500,"response to ${a.label}") {
+            val strip=labels()
+            (stage!="grove" || strip.isNotEmpty()) && strip.none { it.label==a.label }
+        }
         log("response ${labels()}")
     }
     private fun button(name:String) {
@@ -889,6 +905,59 @@ internal class WaterJourney(
             }
         }
     }
+    /** Follow the visible bank from the rendered WLD1 packet. No fixed walk length,
+     * teleports, direct action calls or test-only terrain. */
+    fun reapBank(seed:Long):Pair<Int,Int> {
+        stage="reed"
+        trace.writeText("uptime_ms\ttick\tx\ty\tleg\tevent\n")
+        test.runOnMainSync {
+            val at=IntArray(2)
+            field.getLocationOnScreen(at)
+            area.set(at[0],at[1],at[0]+field.width,at[1]+field.height)
+            tray.getLocationOnScreen(at)
+            area.bottom=at[1]
+            radius=minOf(ControlStore(test.targetContext).read().sizeDp*field.resources.displayMetrics.density,area.width()*.14f,area.height()*.17f)
+            field.setTag(R.id.vesper_prisma_proof,pose)
+        }
+        try {
+            until(8000,"living reed") { pose.get()?.wildlife?.let { it[1]==18 && it[5]==13 }==true }
+            val start=frame()
+            check(start.nativeSeed==seed)
+            val bank=checkNotNull(start.wildlife)
+            val x=Math.floorDiv(bank[2],16)
+            val y=Math.floorDiv(bank[3],16)
+            check(abs(bank[4])==1)
+            log("seed=$seed anchor=$x,$y side=${bank[4]}")
+            until(8500,"water contact") {
+                frame().wildlife?.let { it[5]==13 && it[6] and 4096!=0 && it[2]==bank[2] && it[3]==bank[3] }==true
+            }
+            shot("contact")
+            walk(x-2*bank[4])
+            until(4500,"same reachable cutting") {
+                frame().wildlife?.let { it[26]==107 && it[17]==x && it[18]==y }==true
+            }
+            shot("offer")
+            val before=frame()
+            tap(prompt("Peat amber"))
+            until(4500,"one moss, active remedy and perch retired") {
+                val p=frame()
+                p.moss==before.moss+1 && p.wildlife?.let {
+                    it[16]==107 && (it[5]!=13 || it[2]!=bank[2] || it[3]!=bank[3]) &&
+                        (it[26]!=107 || it[17]!=x || it[18]!=y)
+                }==true
+            }
+            log("harvested=$x,$y moss=${before.moss}->${frame().moss} remedy=107")
+            shot("harvest")
+            return x to y
+        } catch(t:Throwable) {
+            log("failed $t")
+            runCatching { shot("failure") }
+            throw t
+        } finally {
+            test.runOnMainSync { field.setTag(R.id.vesper_prisma_proof,null) }
+        }
+    }
+
     fun run() {
         val legs=linkedMapOf<String,()->Unit>(
             "camp" to { homestead("camp") },
