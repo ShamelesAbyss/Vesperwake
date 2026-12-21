@@ -18,6 +18,7 @@
 #include "eidolith_grove.hpp"
 #include "eidolith_hearth.hpp"
 #include "eidolith_beds.hpp"
+#include "eidolith_idle_transfer.hpp"
 #include "eidolith_lumen_transform.hpp"
 #include "lumen_quad_frag_spv.hpp"
 #include "lumen_quad_vert_spv.hpp"
@@ -41,6 +42,29 @@ constexpr uint32_t kMaxInstances = 1u + kMaxTiles * 2u + kMaxOverlayQuads; // sk
 constexpr uint64_t kFrameWaitTimeoutNs = 100'000'000ULL;      // 100 ms
 constexpr uint64_t kTeardownWaitTimeoutNs = 250'000'000ULL;   // 250 ms
 constexpr uint32_t kDetachAckTimeoutMs = 20u;
+
+// No swapchain, queue work, allocations, descriptors, textures, session or
+// surface references cross this boundary. Transfer only on a retiring worker.
+struct IdleCore {
+    VkInstance instance{};
+    VkPhysicalDevice physical{};
+    VkDevice device{};
+    uint32_t family{}, timestamp_bits{};
+    bool caps{}, maintenance{}, fences{};
+};
+
+#ifdef VESPER_RIVER_IDLE_TRANSFER
+constexpr bool transfer_enabled = true;
+#else
+constexpr bool transfer_enabled = false;
+#endif
+
+auto& idleCoreSlot() noexcept {
+    // The synchronizer must outlive detached shutdown workers at process exit.
+    // It never owns a Vulkan handle, even while a producer is asleep.
+    static auto* const slot = new IdleTransfer<IdleCore>();
+    return *slot;
+}
 
 // Process counters contain no world state. An incoming field can report the
 // outcome of earlier workers even after their individual backends disappear.
@@ -355,7 +379,16 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         if (worker_started) return;
         worker_started = true;
         auto self = shared_from_this();
-        std::thread([self]() { self->workerLoop(); }).detach();
+        std::thread([self = std::move(self)]() mutable {
+            IdleCore retiring{};
+            self->workerLoop(retiring);
+            self.reset(); // release CPU frames and atlas copies before waiting
+            if (retiring.device && !idleCoreSlot().offer(retiring, std::chrono::seconds(20))) {
+                vkDestroyDevice(retiring.device, nullptr);
+                vkDestroyInstance(retiring.instance, nullptr);
+                devices_destroyed.fetch_add(1, std::memory_order_relaxed);
+            }
+        }).detach();
     }
 
     void publishStatus() noexcept {
@@ -606,7 +639,7 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         slot.acquire_sem_index = -1;
     }
 
-    void destroyDeviceObjects() noexcept {
+    void destroyDeviceObjects(IdleCore& retiring) noexcept {
         if (device != VK_NULL_HANDLE) {
             // Shutdown runs only on the retiring worker. Android may still be
             // replacing the outgoing layer at surfaceDestroyed. Give the whole
@@ -638,9 +671,22 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
                 if (desc_layout != VK_NULL_HANDLE) { vkDestroyDescriptorSetLayout(device, desc_layout, nullptr); desc_layout = VK_NULL_HANDLE; }
                 for (auto& slot : slots) destroySlotResources(slot);
                 if (cmd_pool != VK_NULL_HANDLE) { vkDestroyCommandPool(device, cmd_pool, nullptr); cmd_pool = VK_NULL_HANDLE; }
-                vkDestroyDevice(device, nullptr);
-                RIVER_AT("device-closed");
-                devices_destroyed.fetch_add(1, std::memory_order_relaxed);
+                if (transfer_enabled && lifecycle.framesPresentedTotal() > 0 &&
+                    !lifecycle.retirementUncertain() && swapchain == VK_NULL_HANDLE &&
+                    swapchain_images.empty() && acquire_semaphores.empty()) {
+                    if (surface) {
+                        vkDestroySurfaceKHR(instance, surface, nullptr);
+                        surface = VK_NULL_HANDLE;
+                    }
+                    retiring = {instance,phys_device,device,queue_family,timestamp_valid_bits,
+                                has_surface_caps2,has_surface_maint1,use_present_fence};
+                    instance = VK_NULL_HANDLE;
+                    RIVER_AT("device-idle");
+                } else {
+                    vkDestroyDevice(device, nullptr);
+                    RIVER_AT("device-closed");
+                    devices_destroyed.fetch_add(1, std::memory_order_relaxed);
+                }
                 device = VK_NULL_HANDLE;
             } else {
                 RIVER_AT(any_submit_failed ? "held-submit" :
@@ -667,8 +713,25 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         }
     }
 
-    bool ensureDevice() noexcept {
-        if (device != VK_NULL_HANDLE) return true;
+    bool acquireDeviceCore() noexcept {
+        IdleCore idle{};
+        if (transfer_enabled && idleCoreSlot().take(idle)) {
+            instance = idle.instance;
+            phys_device = idle.physical;
+            device = idle.device;
+            queue_family = idle.family;
+            timestamp_valid_bits = idle.timestamp_bits;
+            has_surface_caps2 = idle.caps;
+            has_surface_maint1 = idle.maintenance;
+            use_present_fence = idle.fences;
+            VkPhysicalDeviceProperties properties{};
+            vkGetPhysicalDeviceProperties(phys_device, &properties);
+            device_name = properties.deviceName;
+            api_version = properties.apiVersion;
+            timestamp_period_ns = properties.limits.timestampPeriod;
+            RIVER_AT("device-received");
+            return true;
+        }
 
         if (!hasInstanceExt(VK_KHR_SURFACE_EXTENSION_NAME) ||
             !hasInstanceExt(VK_KHR_ANDROID_SURFACE_EXTENSION_NAME)) {
@@ -789,6 +852,14 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         RIVER_AT("device-created");
         devices_opened.fetch_add(1, std::memory_order_relaxed);
         use_present_fence = enable_swap_maint1;
+        return true;
+    }
+
+    bool device_ready{false};
+
+    bool ensureDevice() noexcept {
+        if (device != VK_NULL_HANDLE) return device_ready;
+        if (instance || !acquireDeviceCore()) return false;
         vkGetDeviceQueue(device, queue_family, 0, &queue);
 
         VkCommandPoolCreateInfo pci{};
@@ -913,6 +984,7 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
             }
         }
 
+        device_ready = true;
         __android_log_print(ANDROID_LOG_INFO, LUMEN_LOG_TAG,
                             "LUMEN GPU pipeline device ready: %s (API %u.%u.%u, present_fence=%s)",
                             device_name.c_str(),
@@ -1020,7 +1092,15 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
 
         VkSubmitInfo si{VK_STRUCTURE_TYPE_SUBMIT_INFO, nullptr, 0, nullptr, nullptr, 1, &cmd, 0, nullptr};
         const bool ok_submit = vkQueueSubmit(queue, 1, &si, fence) == VK_SUCCESS;
-        const bool ok_wait = ok_submit && (vkWaitForFences(device, 1, &fence, VK_TRUE, kTeardownWaitTimeoutNs) == VK_SUCCESS);
+        // Slow initial uploads get one bounded extension on this worker.
+        // Do not resubmit or treat a device error as a timeout.
+        VkResult uploaded = ok_submit ? vkWaitForFences(device, 1, &fence, VK_TRUE, kTeardownWaitTimeoutNs)
+                                      : VK_ERROR_DEVICE_LOST;
+        if (uploaded == VK_TIMEOUT) {
+            RIVER_AT("upload-wait-extended");
+            uploaded = vkWaitForFences(device, 1, &fence, VK_TRUE, 750'000'000ULL);
+        }
+        const bool ok_wait = uploaded == VK_SUCCESS;
         if (ok_wait) {
             vkDestroyFence(device, fence, nullptr);
             vkFreeCommandBuffers(device, cmd_pool, 1, &cmd);
@@ -1771,6 +1851,16 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         last_fg_quads = static_cast<uint32_t>(frame.fg_quads.size());
 
         uint32_t img_idx = 0;
+        // Atlas creation and CPU preparation can span a detach. Until
+        // acquire there is no semaphore to consume or presentation to retire.
+        {
+            std::lock_guard<std::mutex> lock(mu);
+            if (frame.epoch != latest_epoch || paused || shutdown_requested) {
+                staging_ring.markGpuFenceSignaled(lease);
+                staging_ring.markPresentationReleased(lease);
+                return;
+            }
+        }
         const auto t_acq0 = std::chrono::steady_clock::now();
         VkResult acq = vkAcquireNextImageKHR(device, swapchain, kFrameWaitTimeoutNs, acq_sem, VK_NULL_HANDLE, &img_idx);
         last_acquire_us = static_cast<uint64_t>(
@@ -2026,6 +2116,21 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
             }
         } else {
             lifecycle.onPresentResult(PresentOutcome::Error, frame.epoch);
+            // Android can withdraw a layer during present. A lost surface is
+            // never proof of completion. Only the specific presentation fence
+            // supplied on this call can resolve this error. Retire the whole
+            // generation now. Timeouts retain the existing quarantine path.
+            if (pres == VK_ERROR_SURFACE_LOST_KHR && present_pnext && img.present_fence_submitted) {
+                lifecycle.invalidateGeneration(false);
+                if (retireCurrentSwapchain(true, false, nullptr)) {
+                    vkDestroySurfaceKHR(instance, surface, nullptr);
+                    surface = VK_NULL_HANDLE;
+                    if (window) { ANativeWindow_release(window); window = nullptr; }
+                    RIVER_AT("lost-surface-retired");
+                    fallback_reason = "lost_surface_awaiting_attach";
+                }
+                return;
+            }
             lifecycle.invalidateGeneration(true);
             RIVER_AT(pres == VK_ERROR_SURFACE_LOST_KHR ? "lost-surface" :
                      pres == VK_ERROR_DEVICE_LOST ? "lost-device" : "unknown-present",
@@ -2034,7 +2139,7 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         }
     }
 
-    void workerLoop() noexcept {
+    void workerLoop(IdleCore& retiring) noexcept {
         PendingFrame local_frame{};
         for (;;) {
             bool do_shutdown = false;
@@ -2123,7 +2228,7 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
                 if (attach_win) ANativeWindow_release(attach_win);
                 if (swapchain != VK_NULL_HANDLE) retireCurrentSwapchain(true, false, nullptr);
                 RIVER_AT("before-device-close");
-                destroyDeviceObjects();
+                destroyDeviceObjects(retiring);
                 RIVER_AT("after-device-close");
                 publishStatus();
                 std::lock_guard<std::mutex> lock(mu);
