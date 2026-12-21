@@ -12,6 +12,7 @@
 #include <thread>
 
 #include "eidolith_lumen_budget.hpp"
+#include "eidolith_lumen_present.hpp"
 #include "eidolith_ruins.hpp"
 #include "eidolith_wild.hpp"
 #include "eidolith_owners.hpp"
@@ -334,6 +335,9 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
     uint32_t timestamp_valid_bits{0};
     bool gpu_ts_supported{false};
     uint64_t last_queue_age_us{0};
+    uint64_t selected_age_us{0};
+    uint64_t refreshed_frames{0};
+    uint64_t refreshed_ns{0};
     uint64_t last_fence_wait_us{0};
     uint64_t last_build_quads_us{0};
     uint64_t last_acquire_us{0};
@@ -445,7 +449,7 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         proven_generation.store(proven ? lifecycle.provenGeneration() : 0, std::memory_order_release);
         frames_presented.store(lifecycle.framesPresentedTotal(), std::memory_order_relaxed);
 
-        char buf[2048];
+        char buf[2560];
         char gpu_us_buf[32];
         char gpu_mean_buf[32];
         const int64_t gpu_us = last_gpu_pass_us.load(std::memory_order_relaxed);
@@ -474,6 +478,7 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
             "\"devices_opened\":%u,\"devices_destroyed\":%u,\"devices_held\":%u,\"late_reaps\":%u,"
             "\"gpu_timestamps_supported\":%s,\"gpu_pass_us\":%s,\"gpu_pass_mean_us\":%s,"
             "\"worker_queue_age_us\":%llu,\"worker_coalesces\":%llu,"
+            "\"selected_age_us\":%llu,\"refreshed_frames\":%llu,\"refreshed_us\":%llu,"
             "\"fence_wait_us\":%llu,\"build_quads_us\":%llu,"
             "\"acquire_us\":%llu,\"record_us\":%llu,\"submit_us\":%llu,\"present_us\":%llu,"
             "\"dropped_cosmetic_quads\":%llu,\"dropped_critical_quads\":%llu,"
@@ -513,6 +518,9 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
             gpu_mean_buf,
             static_cast<unsigned long long>(last_queue_age_us),
             static_cast<unsigned long long>(worker_coalesces.load(std::memory_order_relaxed)),
+            static_cast<unsigned long long>(selected_age_us),
+            static_cast<unsigned long long>(refreshed_frames),
+            static_cast<unsigned long long>(refreshed_ns / 1000ULL),
             static_cast<unsigned long long>(last_fence_wait_us),
             static_cast<unsigned long long>(last_build_quads_us),
             static_cast<unsigned long long>(last_acquire_us),
@@ -1822,7 +1830,7 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         return n;
     }
 
-    void workerRenderFrame(const PendingFrame& frame) noexcept {
+    void workerRenderFrame(PendingFrame& frame) noexcept {
         if (frame.epoch != lifecycle.requestEpoch()) return;
         const auto now_ns = static_cast<uint64_t>(
             std::chrono::duration_cast<std::chrono::nanoseconds>(
@@ -1913,17 +1921,8 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
             return;
         }
 
-        const auto t_bq0 = std::chrono::steady_clock::now();
-        const uint32_t quad_count = buildQuadInstances(static_cast<QuadInstance*>(slot.instance_mapped), frame);
-        last_build_quads_us = static_cast<uint64_t>(
-            std::chrono::duration_cast<std::chrono::microseconds>(
-                std::chrono::steady_clock::now() - t_bq0).count());
-        last_quad_count = quad_count;
-        last_bg_quads = static_cast<uint32_t>(frame.bg_quads.size());
-        last_fg_quads = static_cast<uint32_t>(frame.fg_quads.size());
-
         uint32_t img_idx = 0;
-        // Atlas creation and CPU preparation can span a detach. Until
+        // Atlas creation and fence waits can span a detach. Until
         // acquire there is no semaphore to consume or presentation to retire.
         {
             std::lock_guard<std::mutex> lock(mu);
@@ -2019,6 +2018,37 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
                 return;
             }
         }
+
+        // No mapped writes until both fences and the image are ready.
+        // Refresh only when immediately available. Never abandon an
+        // acquired image or replace an atlas/epoch across a lifecycle gate.
+        {
+            std::unique_lock<std::mutex> lock(mu, std::try_to_lock);
+            if (lock.owns_lock()) {
+                const bool changing = paused || shutdown_requested ||
+                    detach_requested_seq > detach_completed_seq ||
+                    has_pending_attach || has_pending_resize || has_pending_resume ||
+                    has_pending_atlas || has_pending_ui_atlas ||
+                    has_pending_scene_atlas || has_pending_surveyor_atlas;
+                const auto delta = takeNewerFrame(frame, pending_frame, latest_epoch, changing);
+                if (delta > 0) {
+                    ++refreshed_frames;
+                    refreshed_ns += delta;
+                }
+            }
+        }
+        const auto selected_ns = static_cast<uint64_t>(std::chrono::duration_cast<
+            std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count());
+        selected_age_us = selected_ns >= frame.enqueue_ns ?
+            (selected_ns - frame.enqueue_ns) / 1000ULL : 0ULL;
+        const auto t_bq0 = std::chrono::steady_clock::now();
+        const uint32_t quad_count = buildQuadInstances(static_cast<QuadInstance*>(slot.instance_mapped), frame);
+        last_build_quads_us = static_cast<uint64_t>(
+            std::chrono::duration_cast<std::chrono::microseconds>(
+                std::chrono::steady_clock::now() - t_bq0).count());
+        last_quad_count = quad_count;
+        last_bg_quads = static_cast<uint32_t>(frame.bg_quads.size());
+        last_fg_quads = static_cast<uint32_t>(frame.fg_quads.size());
 
         if (vkResetFences(device, 1, &slot.in_flight) != VK_SUCCESS ||
             vkResetCommandBuffer(slot.cmd, 0) != VK_SUCCESS) {
