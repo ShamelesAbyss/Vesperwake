@@ -76,8 +76,18 @@ step() {
 }
 if [[ $mode == bloom || $mode == rot ]]; then
   size 1040x850 160
+  # Disposable emulator only. Capture encoder support varies by image.
+  # Keep successful PNG witnesses mandatory even when MediaCodec is absent.
+  timeout 98s adb shell screenrecord --size 832x680 --bit-rate 2400000 --time-limit 90 /sdcard/ascension.mp4 >record.log 2>&1 &
+  recorder=$!
   step ascend "nightAscend-$mode" NIGHT_ROUTE_PASS
   step reopen "nightReopen-$mode" NIGHT_ROUTE_PASS
+  if wait "$recorder" && adb pull /sdcard/ascension.mp4 recording.tmp &&
+      grep -aq moov recording.tmp && grep -aq mdat recording.tmp; then
+    mv recording.tmp "ascension-$mode.mp4"
+  else
+    echo "Emulator video unavailable. Check the PNG sequence." >>record.log
+  fi
   exit 0
 fi
 if [[ $mode == classic ]]; then

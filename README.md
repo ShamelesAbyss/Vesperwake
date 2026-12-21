@@ -28,6 +28,7 @@ An original **offline Android sandbox** about exploring seeded worlds, building 
 
 | Track | What you can play |
 | :-- | :-- |
+| **River QA** · [Lantern Reach 30036](release/river-30036.md) | Choose **New expedition** from the launcher or resume a slot from [Glass Dawn 30035](release/river-30035.md). Try the folding belt, portrait pack, regional skylines and longer woodland views. Isolated tester track. |
 | **Signed release** · `7c798f1` | Lanternfen Moonrise, Rust world simulation and saves, LUMEN Direct Vulkan, updated Fieldwork screens and offline diagnostics. |
 | **Development** · [`main`](https://github.com/ShamelesAbyss/Vesperwake/tree/main) | [Tested Overdrive integration #174](https://github.com/ShamelesAbyss/Vesperwake/pull/174): WorldForge Continental as an opt-in generator for new worlds (Classic is still the default), plus Moonrise II’s Water Road, Reed Regent and Chime Spire. This is newer than the signed release. |
 | **v0.0.4 development** · [The World Remembers #182](https://github.com/ShamelesAbyss/Vesperwake/pull/182) | In Continental Tiny, seed `40101`, fell a tree east of camp and follow the flint west. Restore the watercourse, or open **Dig → Camp** to raise a cabin and make it your home. [Draft notes and save precautions](release/v0.0.4.md) |

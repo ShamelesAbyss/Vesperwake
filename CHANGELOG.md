@@ -1,5 +1,15 @@
 # Changelog
 
+### River QA 30036 · [Lantern Reach](release/river-30036.md)
+
+- Keep a wider strip of forest resident across movement and turns. Fill gaps in the bark and canopy, give foliage a stable draw order and brighten cave rock.
+- Introduce the folding control deck, equipment pack, item links, pattern selection, regional skylines and persistent Ascension epilogues.
+- Exercise both endings through the Android world session. Report frame interval distributions separately from GPU timings.
+
+### River QA 30035 · [Glass Dawn](release/river-30035.md)
+
+- Start one of three Overdrive expeditions from the title and see the save profile before entering. Preserve Classic worlds and their generator.
+
 ### Survey trailmarks (development)
 
 - Mark safe footing, see the mark as a field flag, and remove it through Survey. The nearest reachable mark gets a flat walking hint within 16 tiles. Eight marks are kept per Field session; they are not part of world saves. A blocked, missing, or too-distant path never produces a direction.

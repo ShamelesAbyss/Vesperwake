@@ -1879,6 +1879,7 @@ class MainActivity : Activity(), MenuSaveOwner {
         presentModal(win,Panel.BACKPACK)
         if(live()) {
             sheet.place()
+            owner.readNightStores { stores -> if(live()) sheet.showStores(stores) }
             if(owner.hasPatternBook()) owner.readPatternBook { sid,page ->
                 if(live()) sheet.showPatterns(page) { id ->
                     if(live()) {
@@ -2102,7 +2103,7 @@ private data class Frame(val seed:Long,val flumeDatum:Int,val area: Area, val le
                          val upgraded: Boolean, val target: Dig?, val build:BuildPreview?, val committedBuild:BuildCommitNotice?, val progress: Float,
                          val lights: LightField?, val biome: Biome, val warning: StrikeWarning?,
                          val resolve: Int, val exhausted: Boolean, val reaction: EncounterEvent, val survey: SurveyStep, val guideMode:Tile,
-                         val pins:List<Trailmark>, val route:TrailRoute?, val surveyLine:SurveyLine?, val camps:List<Dig>,val echo:EchoDiscovery?,val look:Look,val landmark:FieldLandmark?,val moths:List<MirrorMoth>,val strata:StrataSlice?,val twoLights:JournalPage,val mineNotice:String?,val mineReceipt:MiningReceipt?,val miningChips:MiningChipBurst?,val mineFocus:MiningRefusalFocus?,val seamFace:Dig?,val bell:BellView?,val wisps:List<WispView>,val heldBuild:HeldBuildWorker.Preview?,val step:StepPreview?,val lastStepCommit:SwitchbackCommit?,val campFootprint:CampFramePreview?,val grounded:Boolean=false,val visibility:PrismaVisibilityMask?=null,val road:WaterRoad?=null)
+                         val pins:List<Trailmark>, val route:TrailRoute?, val surveyLine:SurveyLine?, val camps:List<Dig>,val echo:EchoDiscovery?,val look:Look,val landmark:FieldLandmark?,val moths:List<MirrorMoth>,val strata:StrataSlice?,val twoLights:JournalPage,val mineNotice:String?,val mineReceipt:MiningReceipt?,val miningChips:MiningChipBurst?,val mineFocus:MiningRefusalFocus?,val seamFace:Dig?,val bell:BellView?,val wisps:List<WispView>,val heldBuild:HeldBuildWorker.Preview?,val step:StepPreview?,val lastStepCommit:SwitchbackCommit?,val campFootprint:CampFramePreview?,val grounded:Boolean=false,val visibility:PrismaVisibilityMask?=null,val road:WaterRoad?=null,val wildScene:WildScene?=null)
 
 internal fun expeditionPreferences(context: Context) =
     context.getSharedPreferences("vesper_worlds_v1", Context.MODE_PRIVATE)
@@ -2626,6 +2627,18 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private data class PatternPick(val session:Long,val revision:Int,val id:Int,val selected:Boolean)
     private val pickPattern=AtomicReference<PatternPick?>()
     fun ending()=NightfallEnding.read(latest?.road?.wild)
+    fun readNightStores(deliver:(NightStores)->Unit) {
+        val sid=nativeWorldSessionId
+        val opened=menuGate
+        fun live()=active && opened.open && opened===menuGate && sid>0 && sid==nativeWorldSessionId
+        WorldLane.worker.execute {
+            if(!live()) return@execute
+            val rt=nativeWorldRuntime ?: return@execute
+            val stores=NightStores.read(rt,sid,packRoad()?.duel==false,hasPatternBook())
+            post { if(live()) deliver(stores) }
+        }
+    }
+
     fun packRoad():WaterRoad?=latest?.road?.takeIf { it.session==nativeWorldSessionId && it.roots!=null }
     fun navigatePackTab(session:Long,page:Int) {
         WorldLane.worker.execute {
@@ -3916,8 +3929,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val nrtBellSnap = nativeWorldRuntime?.takeIf { it.isActive }
         val activeBellView = if (nrtBellSnap != null) rustBellView.takeIf { rustBellSite != null || g.clockTicks < bellNoticeUntil }
             else bellBelow.view.takeIf { bellBelow.active || g.clockTicks < bellNoticeUntil }
+        val road=roadSnapshot(left,a.cols)
+        val wildScene=WildScene.read(nativeWorldRuntime,nativeWorldSessionId,road?.wild)
         latest = Frame(g.seed,g.groundElevation(Lanternfen.spill(g.seed)),a,left,top,rasterEpoch,terrainRaster,raster,geology,rasterIndex,oreAppearance,wetLampTiles,x0,y0,g.x,g.y,strideBefore,strideAfter,surveyorFlight.pose,surveyorFlight.landingAge,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,phase,weather,rainWindow,shelterSurvey.statusAt(g,sx,sy),animals,animalMotion,gate.revision,viewport.revision,motionLifecycle,reach,g.ownsMossboundPick,dig,building,buildCommitNotice,
-            miningFraction,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,g.currentSurveyStep(),selected,trailSnapshot,refreshTrailSurvey(g).route,surveyLine,camps,echoMark,camera,landmark,moths,strataWindow.sample(g,left,a.cols),twoLights.page,mineNotice,mineReceipt,miningChips,mineFocus,seamFace,activeBellView,wisps.list(),holdPreview,stepPreview,lastStepCommit,campFootprint,g.isGrounded,visibility,roadSnapshot(left,a.cols))
+            miningFraction,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,g.currentSurveyStep(),selected,trailSnapshot,refreshTrailSurvey(g).route,surveyLine,camps,echoMark,camera,landmark,moths,strataWindow.sample(g,left,a.cols),twoLights.page,mineNotice,mineReceipt,miningChips,mineFocus,seamFace,activeBellView,wisps.list(),holdPreview,stepPreview,lastStepCommit,campFootprint,g.isGrounded,visibility,road,wildScene)
     }
     private fun miningCue(tile:Tile)=when(tile) {
         Tile.MOSS -> GlassCue.MOSS; Tile.EARTH -> GlassCue.EARTH
@@ -4390,6 +4405,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 p.road?.verge(vkBgBatch,mx,my,cx,cy,u,p.left,p.top,cols,rows,terrainCells,p.seed,if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L)
                 p.road?.scenery?.canopy(vkBgBatch,mx,my,cx,cy,u,if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L)
                 p.road?.animal(vkBgBatch,mx,my,cx,cy,u,canAnimateField && !weatherMotionReduced,nativeField=true)
+                p.wildScene?.draw(vkBgBatch,mx,my,cx,cy,u,canAnimateField && !weatherMotionReduced)
                 if(strataRef!=null && p.road?.expedition!=true) {
                     for(sc in 0 until cols) {
                         val sx=floor((originX+sc*u).toDouble()).toFloat()

@@ -79,6 +79,7 @@ jobs:
         with:
           name: river-journey-${{ matrix.api }}
           path: |
+            river-evidence/*.mp4
             river-evidence/*.txt
             river-evidence/files/switch-*.txt
             river-evidence/*.log
