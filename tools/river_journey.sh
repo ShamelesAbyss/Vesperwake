@@ -7,6 +7,9 @@ serial="$(adb get-serialno)"
 [[ "$serial" =~ ^emulator-[0-9]+$ && "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" == 1 ]]
 export ANDROID_SERIAL="$serial"
 mkdir -p river-evidence
+git log -1 --format='%H %T %P' >river-evidence/source.txt
+if git rev-parse --verify --quiet 'HEAD^2^{tree}' >>river-evidence/source.txt; then echo 'PR head tree recorded'; fi
+adb shell getprop ro.build.fingerprint >>river-evidence/source.txt
 cd river-evidence
 test -z "$(adb shell pm path "$app")"
 adb install ../app/build/outputs/apk/debug/app-debug.apk
@@ -35,6 +38,9 @@ step() {
   timeout 210s adb shell am instrument -w -r -e scenario "$scenario" "$@" "$app.test/$ns.GenesisSmoke" | tee "$name.log"
   grep -Fq "$expected" "$name.log"
   grep -Fq "INSTRUMENTATION_CODE: -1" "$name.log"
+  # One Android memory sample after each instrumentation exit. Missing process
+  # is recorded explicitly rather than interpreted as a zero-byte measurement.
+  timeout 8s adb shell dumpsys meminfo "$app" >"$name-memory.txt" || echo unavailable >>"$name-memory.txt"
 }
 size 540x1200 210
 step create riverCreate RIVER_CREATE_PASS
@@ -43,6 +49,11 @@ mkdir compact
 adb exec-out run-as "$app" tar -cf - files | tar -xf - -C compact --wildcards 'files/switch-*'
 size 1040x850 160
 step wide riverSlots RIVER_SWITCH_PASS
+if [[ ${1:-} == displays ]]; then
+  size 541x1199 210
+  step odd riverSlots RIVER_SWITCH_PASS
+  exit 0
+fi
 for leg in grove quarry regent wheel shaft recover returnhome relight bore bed compact-bed; do
   if [[ $leg == compact-bed ]]; then size 540x1200 210; fi
   action=${leg#compact-}
