@@ -350,6 +350,16 @@ impl VesperWorld {
             self.roots.active = true;
         }
     }
+    /// A grounded frame can be the first tick of a long cascade. Only a
+    /// connected stack carrying a pending grain can drop this particular floor.
+    pub(crate) fn shifting_floor(&self, x: i32, y: i32) -> bool {
+        let Some((&(_, bottom), _)) = self.roots.drift.pending.range((x, y)..=(x, y + 24)).next()
+        else {
+            return false;
+        };
+        (y..=bottom).all(|row| self.sand((x, row)) && !self.pinned((x, row)))
+    }
+
     fn overhead(&self) -> Option<Pos> {
         let y = (self.y - 0.72).floor() as i32 - 1;
         let x = self.x.floor() as i32;
@@ -1255,6 +1265,23 @@ mod tests {
         }
         w
     }
+    #[test]
+    fn unstable_gallery_warns_until_the_support_column_lands() {
+        let mut w = trench(-12, 1, false);
+        w.x = -11.5;
+        w.y = 19.0 - 0.722;
+        assert!(w.is_grounded());
+        assert_eq!(w.wild_frame()[20], -1);
+        // Restoring support cancels the warning without waiting on a timer.
+        assert!(w.change_tile(-12, 30, TILE_STONE));
+        assert!(w.wild_frame()[20] >= 0);
+        assert!(w.change_tile(-12, 30, TILE_AIR));
+        assert_eq!(w.wild_frame()[20], -1);
+        wait(&mut w, 1500);
+        assert!(w.is_grounded());
+        assert!(w.wild_frame()[20] >= 0);
+    }
+
     fn settled(w: &VesperWorld, x: i32, n: i32) {
         assert!(w.roots.drift.pending.is_empty());
         assert!(w.roots.drift.queue.is_empty());

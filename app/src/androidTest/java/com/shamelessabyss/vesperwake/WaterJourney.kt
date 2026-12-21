@@ -461,15 +461,17 @@ internal class WaterJourney(
         shot("threshold")
         var cuts=0
         while(cuts<90){
-            until(7500,"survey settled"){
+            until(25000,"survey settled"){
                 frame().grounded && labels().any{it.enabled && (it.label.startsWith("Cut")||it.label=="Center"||it.label.startsWith("Call Unstruck"))}
             }
-            if(frame().y>60 && labels().any{it.label=="Cut alcove" || it.label.startsWith("Call Unstruck")}){
+            if(frame().y>60){
                 val at=frame().tick
-                until(25000,"stable bell landing"){frame().tick>at+240 && frame().grounded}
+                until(25000,"stable bell landing"){frame().tick>at+510 && frame().grounded}
+                log("vault after settling "+labels())
             }
             val actions=labels()
             if(actions.any{it.label.startsWith("Call Unstruck")})break
+            if(actions.none{it.enabled && (it.label.startsWith("Cut") || it.label=="Center")}) continue
             if(actions.any{it.label=="Center"}){tap(prompt("Center"));until(3500,"centered"){labels().none{it.label=="Center"}};continue}
             if(actions.any{it.label.startsWith("Chime /")}){
                 tap(prompt(if(args.getString("rot")=="1")"Chime / Rot" else "Chime / Null"))
@@ -481,7 +483,7 @@ internal class WaterJourney(
                 shot("slate")
                 tap(prompt("Cut alcove"))
                 val opened=frame().tick
-                until(20000,"stone settled"){frame().tick>=opened+105 && frame().grounded}
+                until(20000,"stone settled"){frame().tick>=opened+300 && frame().grounded}
                 if(labels().any{it.label.startsWith("Call Unstruck")})break
                 cuts++
                 continue

@@ -225,6 +225,7 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         duel && p[11]==2 && p[13]==2 -> "Chain strikes or set Lumen"
         duel->boss()+" "+p[12]+"   /   Life "+p[16]
         p[25]>60 && p[23]==6->"Sundering   /   Ascension"
+        p[20]<0->"Sand shifting / wait"
         p[8]==96->if(p[11]==7)"Nullbloom / lamp seals" else "Gilded Rot / lamp seals"
         p[11]>0->boss()+" / "+offering(p[11])
         p[26] in 100..119->"Cut the sprig / +1 life"
@@ -255,6 +256,7 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
             p[14]==5->"Recover or retreat   /   your pack is safe"
             p[14]!=0->"Hold your stance"
             p[25]>60 && p[23]==6->"Six seals   /   Ascended to Hard   /   Act to skip"
+            p[20]<0->"Loose footing   /   Move to stone or wait"
             p[9]==81->"Echo Chime   /   3 stone   /   permanent choice"
             p[25]>40 && p[11]>0 && p[12] and (1 shl (p[11]-1))!=0->relic(p[11])
             p[11]>0 && p[12] and (1 shl (p[11]-1))!=0->
@@ -619,6 +621,14 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
                 val xx=mx+(p[17]+.5-cx).toFloat()*u
                 val yy=my+(p[18]-cy).toFloat()*u
                 b.fen(FenArt.FIND,(p[26]-100)%12,xx-u*.45f,yy-u*1.08f,u*.9f,u*1.08f)
+            }
+            if(p[20]<0) {
+                for(i in 0..7) {
+                    val phase=((tick+7*i)%36).toFloat()/36f
+                    val x=playerX+((i*17%11)-5)*u*.094f
+                    val y=playerY+(.66f+phase*1.16f)*u
+                    b.rect(x,y,x+u*.075f,y+u*.15f,0xffffbf67.toInt(),crit)
+                }
             }
             if(p[25]>0){
                 val r=(1+(36-p[25].coerceAtMost(36))/10f)*u

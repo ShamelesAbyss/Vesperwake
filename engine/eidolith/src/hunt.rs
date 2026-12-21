@@ -141,7 +141,7 @@ impl VesperWorld {
                 return Some(Boss::StarWarden);
             }
         }
-        if !ground {
+        if !ground || self.shifting_floor(x, y) {
             return None;
         }
         let wet = self
@@ -320,7 +320,11 @@ impl VesperWorld {
                 .wrapping_add(a.state + 1000 * self.wild.serial);
             return;
         }
-        p[20] = self.resonance(x, y);
+        p[20] = if self.is_grounded() && self.shifting_floor(x, y) {
+            -1
+        } else {
+            self.resonance(x, y)
+        };
         let centered = (self.x - (x as f64 + 0.5)).abs() < 0.23;
         let grounded = self.is_grounded();
         let mineable = grounded && self.can_chip(x, y);
