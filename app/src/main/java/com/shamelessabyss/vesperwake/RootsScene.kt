@@ -257,13 +257,21 @@ internal fun RootsPanel.hands(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Do
     }
     if(page==3){
         val tx=sx(p[19]);val ty=sy(p[20])
-        if(p[27] and 8==0){
+        val reserve=(if(p[13]>0)2 else 0)+(if(p[27] and 512!=0)21 else 0)
+        if(p[27] and 8==0 && u>0f && tx in -2*u..2*mx+2*u && ty in 0f..2*my+3*u &&
+            b.canFitScene(11+reserve)){
+            val clinic=p[27] and 128!=0
             for(d in -1..1 step 2)b.rect(tx+d*u,ty-2.6f*u,tx+d*u+.13f*u,ty,0xff98643e.toInt())
             for(i in -3..3){
                 val xx=tx+i*u*.4f
-                b.gradient(xx,ty-u*2.9f,xx+.41f*u,ty-u*(if(i%2==0)2.15f else 2.26f),0xfffdbd6c.toInt(),if(i%2==0)0xffb44142.toInt() else 0xff734366.toInt())
+                val hem=if(clinic) {
+                    if(i%2==0)0xff407f7a.toInt() else 0xff24445a.toInt()
+                } else if(i%2==0)0xffb44142.toInt() else 0xff734366.toInt()
+                b.gradient(xx,ty-u*2.9f,xx+.41f*u,ty-u*(if(i%2==0)2.15f else 2.26f),
+                    if(clinic)0xffbbe6bf.toInt() else 0xfffdbd6c.toInt(),hem)
             }
             b.fen(FenArt.FIND,8,tx-.87f*u,ty-1.49f*u,u,u)
+            if(b.canFitScene(44+1+reserve))attendant(b,tx,ty,u,x,tick)
             b.rect(tx-u,ty-u*.62f,tx+u,ty-u*.43f,0xffcd824a.toInt())
         }
         if(p[13]>0){
@@ -271,5 +279,106 @@ internal fun RootsPanel.hands(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Do
             b.fen(FenArt.HALO,0,xx-2*u,yy-3*u,4*u,4*u,0xa3ffcd68.toInt())
             b.fen(FenArt.FIND,9,xx-.65f*u,yy-1.5f*u,1.3f*u,1.5f*u)
         }
+    }
+}
+
+// The Market packet supplies one real stall. Its keeper counts brass at
+// spawn. An intact registered home hosts the herbalist instead. Everything
+// below is a drawing anchored behind the same counter and has no hit box.
+private fun RootsPanel.attendant(
+    b:LumenQuadBatch, tx:Float, ty:Float, u:Float, player:Float, tick:Long
+) {
+    val healer=p[27] and 128!=0
+    val open=(3..6).any { p[it]==172 }
+    val near=p[27] and 1!=0 && !dead
+    val beat=(tick%180)*.034906585f
+    val lift=if(near)(1.5f-1.5f*cos(beat*2)).roundToInt() else 0
+    val nod=if(sin(beat)>.57f)1 else 0
+    val unit=u/16f
+    val x=tx+8*unit
+    val y=ty-33*unit
+    val look=if(player<x)-1 else 0
+    val ink=0xff211932.toInt()
+    val cream=0xffffefce.toInt()
+    val gold=0xffffbf5b.toInt()
+    val cloth=if(healer)0xff276166.toInt() else 0xff673563.toInt()
+    val silk=if(healer)0xff5bc9ae.toInt() else 0xffdb715b.toInt()
+    val skin=if(healer)0xffefb784.toInt() else 0xffc87853.toInt()
+    fun block(l:Int,t:Int,w:Int,h:Int,c:Int) {
+        b.rect(x+unit*l,y+unit*t,x+unit*(l+w),y+unit*(t+h),c)
+    }
+    // Boots beneath the counter, mantle and a bright front pleat.
+    block(-5,22,10,6,cloth)
+    for(side in -1..1 step 2){
+        block(side*3-1,28,3,4,ink)
+        block(side*3-2,31,5,2,ink)
+    }
+    block(-6,12,12,12,ink)
+    block(-7,15,14,8,ink)
+    b.gradient(x-6*unit,y+15*unit,x+6*unit,y+24*unit,cloth,ink)
+    block(-5,15,3,5,silk)
+    block(-1,15,2,8,cloth)
+    block(-1,15,1,7,gold)
+    block(4,16,2,5,silk)
+    // A blink and a glance toward the player under a heavy brow.
+    fun head(l:Int,t:Int,w:Int,h:Int,c:Int)=block(l,t+nod,w,h,c)
+    head(-5,4,10,10,ink)
+    head(-4,7,8,5,skin)
+    head(-4,8,6,2,if(healer)0xffffd496.toInt() else 0xffe89d63.toInt())
+    head(4,9,1,2,skin)
+    head(5,11,1,2,gold)
+    for(side in -1..1 step 2) {
+        val eye=2*side+look
+        head(eye,9,2,if(tick%180 in 154..159)1 else 2,ink)
+    }
+    head(-4,12,8,2,silk)
+    head(-3,14,5,1,cream)
+    head(2,13,3,2,cloth)
+    head(0,15,2,2,gold)
+    if(healer) {
+        // Green sprig tucked into a wrapped linen hood.
+        head(-4,2,8,3,ink)
+        head(-5,4,10,3,cream)
+        head(-3,3,6,2,cream)
+        head(-5,6,4,2,0xffc4d5b7.toInt())
+        head(2,6,3,2,0xffc4d5b7.toInt())
+        head(3,3,1,4,cloth)
+        head(2,1,2,3,silk)
+        head(4,2,2,2,0xffa7e07f.toInt())
+        head(3,5,2,2,gold)
+    } else {
+        // Stepped plum cap with a knotted sash and a brass clasp.
+        head(-4,2,9,4,ink)
+        head(-3,3,7,2,cloth)
+        head(1,1,4,2,silk)
+        head(-6,5,12,3,ink)
+        head(-5,5,10,2,silk)
+        head(-5,6,8,1,gold)
+        head(3,5,2,2,cream)
+        head(4,7,1,2,cloth)
+        head(-2,11,4,1,0xff824452.toInt())
+    }
+    // The vial brightens only while a paid treatment is actually offered.
+    val hand=20-lift
+    block(-7,hand,5,3,ink)
+    block(-6,hand,3,2,skin)
+    block(2,21,3,2,skin)
+    if(healer) {
+        block(-6,hand-5,2,3,cream)
+        block(-7,hand-3,4,4,ink)
+        block(-6,hand-3,2,3,if(open)0xff8effbf.toInt() else 0xff57a8a4.toInt())
+        block(-6,hand-2,1,1,cream)
+        block(-6,hand-6,2,1,gold)
+        if(open) {
+            block(-7,hand-9,1,3,cream)
+            block(-8,hand-8,3,1,cream)
+        }
+    } else {
+        val spin=if(near && cos(beat*6)<0)1 else 3
+        block(-7,hand-4,4,5,ink)
+        block(-6,hand-3,spin,3,gold)
+        block(-6,hand-3,1,2,cream)
+        block(2,19,3,2,gold)
+        block(2,19,2,1,cream)
     }
 }

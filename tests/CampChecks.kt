@@ -51,5 +51,39 @@ fun main(){
         val floatX=(batch.floats[16*16]+batch.floats[16*16+2])/2
         check(kotlin.math.abs(floatX-(320f+(dx-.3f)*16f))<.01f)
     }
-    println("Four and six tab navigation, camp commands and market quotes passed")
+    words[19]=0
+    words[20]=0
+    words[3]=172
+    val booth=LumenQuadBatch(384,320)
+    for(flags in listOf(0,1,128,129)) {
+        words[27]=flags
+        val poses=mutableSetOf<Int>()
+        repeat(180) {
+            booth.clear()
+            market.hands(booth,160f,120f,.5,0.0,16f,0.0,-.72,it.toLong())
+            check(booth.dropped==0 && booth.count in 47..55)
+            poses+=booth.floats.copyOf(16*booth.count).contentHashCode()
+        }
+        check(poses.size>=if(flags and 1!=0)6 else 3)
+    }
+    val short=LumenQuadBatch(360,320)
+    check(!short.canFitScene(-1) && short.canFitScene(40) && !short.canFitScene(41))
+    market.hands(short,160f,120f,.5,0.0,16f,0.0,-.72,0)
+    check(short.count==11 && short.dropped==0)
+    short.clear()
+    words[27]=8
+    market.hands(short,160f,120f,.5,0.0,16f,0.0,-.72,0)
+    check(short.count==0)
+    words[27]=1
+    market.hands(short,160f,120f,-100.0,0.0,16f,0.0,-.72,0)
+    check(short.count==0)
+    val tight=LumenQuadBatch(352,320)
+    words[27]=1 or 512 or (3 shl 12) or (1 shl 15)
+    market.hands(tight,160f,120f,.5,0.0,16f,0.0,-.72,15)
+    market.drawCast(tight,160f,120f,.5,0.0,16f,0.0,-.72,15)
+    check(tight.count==32 && tight.dropped==0)
+    val reserved=LumenQuadBatch(2,1)
+    reserved.rect(0f,0f,1f,1f,-1,LumenQuadBatch.FLAG_CRITICAL)
+    check(reserved.canFitScene(1) && !reserved.canFitScene(2))
+    println("Camp navigation, market quotes, 720 keeper poses and HUD pressure passed")
 }

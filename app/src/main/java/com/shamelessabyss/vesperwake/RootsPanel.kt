@@ -160,7 +160,7 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
     // Market encodes only signed offsets to the live float. The player
     // and water positions use the exact terrain camera, including negatives.
     fun drawCast(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Double,u:Float,px:Double,py:Double,tick:Long) {
-        if(page!=3 || p[27] and 512==0 || u<=0f || b.maxQuads-b.count<22)return
+        if(page!=3 || p[27] and 512==0 || u<=0f || !b.canFitScene(21))return
         val dx=(p[27] ushr 12 and 7)-2
         val dy=(p[27] ushr 15 and 3)-1
         if(dx==0 || dx !in -2..2 || dy !in -1..1)return
