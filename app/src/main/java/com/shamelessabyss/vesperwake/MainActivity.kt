@@ -3133,8 +3133,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             }
             roadTap.getAndSet(null)?.let { tap ->
                 val action=tap.target.state
-                if(tap.rune in 10..16){
-                    if(action.session==nativeWorldSessionId && tap.target.generation==controlsGeneration){
+                if(tap.rune in 10..16 || tap.rune==18){
+                    if(action.session==nativeWorldSessionId && tap.target.generation==controlsGeneration &&
+                        (tap.rune!=18 || action.roots?.enabled(18)==true)){
                         rootsTab=tap.rune-10
                         changed=true
                     }

@@ -25,8 +25,24 @@ Other species grow at different rates. A mature tree that grew from a seed or an
 
 A repaired cabin registered as your home can also serve as a stall. Stand at its home position to trade. When hurt and carrying at least 20 copper, you can pay the healer to recover up to 40 Life. The original spawn stall still works.
 
+## Put timber aside before a dangerous descent
+
+The **Timber loft** holds up to six wood at a registered Overdrive home. The spare boards sit behind the roof and floor. They stay at that site after a death or a change of home.
+
+1. For a short route start **Moonfir Grove** in an empty River QA slot. The preset uses Tiny Overdrive seed **2047400137**. Make the axe, chop the nearby tree, take the logs and plant the seed.
+2. In **Market**, sell a single log and buy two pairs of soil. You should have ten wood, four soil and 80 copper.
+3. Walk two blocks east. Use **Dig**, then **Camp**. At column 294 choose **Build 6W 3S**, then **Set home**. Four wood remain.
+4. At the cabin centre, open **Market** and tap **Loft** in the same row. Use **Stow 1W** to fasten a board and **Stow 3W** for the remainder. Check for four filled recesses. The other two remain empty.
+5. Save and reopen, then return to **Market** and **Loft**. Take one board or as many as your inventory can hold. The number on each button shows the exact transfer. Tap **Market** to return to the stall.
+
+Only carried wood goes into a dropped pack. Spare boards can pay for a replacement axe edge, a meal or a trade when you get home. If the cabin is damaged, repair it in Camp. If you moved your home, return and set the old cabin as home again to use its loft. A panel exposed by digging can also be lifted as an ordinary wall. There is only one board to recover.
+
 ## Repeatable checks
 
 The Rust integration tests in [nightfall.rs](../engine/eidolith/tests/nightfall.rs) exercise two approaches on seed 12. The upper bank uses one harvest and 118 eastward ticks. The lower bank uses two harvests, saves during both growth cycles and 105 eastward ticks. Both verify the sale and inventory after a fresh decode. The separate waterline test on seeds 12 and 13 includes an injury fixture for the healing branch.
 
 [NightFishing.kt](../app/src/androidTest/java/com/shamelessabyss/vesperwake/NightFishing.kt) is an Android test helper for the upper bank. It observes the rendered pose and screen labels, feeds touchscreen events and saves through the pause menu. Run the cold check in a new app process with the same River QA slot. The helper writes timestamped screenshots and a tab-separated trace under `files/journey`. A compiled helper alone does not establish a passing device run.
+
+The Moonfir Grove test checks equal terrain epochs and identical Drift records after a full deposit and withdrawal. It walks away to reject a stale request, removes and repairs the roof, changes the active home and checks the saved stock. The Honey Saint test sets aside six of fourteen earned boards and uses a separate lethal damage fixture to check the eight remaining boards in the dropped pack.
+
+The loft reuses the existing rear wall bit. RRT1 page 8 reports stored count and six occupied cells in words 9 and 10, access state in 13, home position in 15 and 16, transfer quantities in 17 and 18 and available cells in 19. Commands 132 through 135 move one in, one out, a stack in or a stack out. The other pages and the 28-word boundary are unchanged.

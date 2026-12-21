@@ -24,7 +24,7 @@ pub(super) struct Line {
 }
 
 impl VesperWorld {
-    pub(super) fn at_home_stall(&self) -> bool {
+    pub(crate) fn at_home_stall(&self) -> bool {
         if self.terrain_version() != COSMO_RIVER || !self.is_grounded() {
             return false;
         }

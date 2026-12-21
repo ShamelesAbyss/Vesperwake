@@ -85,5 +85,46 @@ fun main(){
     val reserved=LumenQuadBatch(2,1)
     reserved.rect(0f,0f,1f,1f,-1,LumenQuadBatch.FLAG_CRITICAL)
     check(reserved.canFitScene(1) && !reserved.canFitScene(2))
-    println("Camp navigation, market quotes, 720 keeper poses and HUD pressure passed")
+    for(count in listOf(4,6)){
+        val h=IntArray(28)
+        h[7]=100
+        h[27]=1
+        val river=IntArray(28)
+        if(count==6)river[9]=1
+        val stall=RootsPanel(3,h,IntArray(0),IntArray(0),river)
+        val bay=(3.5f/count)
+        check(stall.extraSide(bay,2)==13 && !stall.enabled(18))
+        h[27]=129
+        check(stall.extraSide(bay,2)==18 && stall.enabled(18) && stall.label(13)=="Loft")
+        h[7]=0
+        check(!stall.enabled(18) && stall.extraSide(bay,2)==13)
+        h[7]=100
+        val loft=RootsPanel(8,h,IntArray(0),IntArray(0),river)
+        h[13]=1
+        h[17]=2
+        h[18]=3
+        check(loft.extraSide(bay,2)==13 && loft.label(13)=="Market" && loft.enabled(13))
+        for((side,name) in listOf("Stow 1W","Take 1W","Stow 2W","Take 3W").withIndex()){
+            h[3+side]=132+side
+            val hit=loft.extraSide((side+.5f)/4,1)
+            check(hit==6+side && loft.enabled(hit) && loft.label(hit)==name)
+        }
+        val rack=LumenQuadBatch(368,320)
+        repeat(64) { mask->
+            h[10]=mask
+            h[9]=Integer.bitCount(mask)
+            rack.clear()
+            loft.hands(rack,160f,120f,.5,0.0,16f,.5,-.72,0)
+            check(rack.count==24+4*h[9] && rack.dropped==0)
+            check(rack.floats[0] in 136f..137f && rack.floats[1] in 76f..77f)
+        }
+        val tiny=LumenQuadBatch(367,320)
+        loft.hands(tiny,160f,120f,.5,0.0,16f,.5,-.72,0)
+        check(tiny.count==0 && tiny.dropped==0)
+        h[13]=3
+        rack.clear()
+        loft.hands(rack,160f,120f,.5,0.0,16f,.5,-.72,0)
+        check(rack.count==0 && "Repair" in loft.status)
+    }
+    println("Camp and loft navigation, 128 storage masks, 720 keeper poses and HUD pressure passed")
 }

@@ -7,6 +7,7 @@ use crate::{
     worldforge::world_plan::{BackgroundId, DeepMaterialId, ReservationKind, UndergroundBiomeId},
 };
 use std::collections::{BTreeMap, BTreeSet};
+mod loft;
 type Pos = (i32, i32);
 const WALL: u8 = 1;
 const BRACE: u8 = 2;
