@@ -163,5 +163,46 @@ fun main(){
     val low=LumenQuadBatch(366,320)
     SeamGarden.draw(ritual,low,128f,96f,-188.0,-30.0,16f,-187.8,-30.72,12)
     check(low.count==0 && low.dropped==0)
-    println("Camp navigation, 128 storage masks, 720 keeper poses, 400 seam projections and HUD pressure passed")
+    val sea=IntArray(28).apply{this[7]=100}
+    val shore=RootsPanel(3,sea,IntArray(0),IntArray(0))
+    val shoal=LumenQuadBatch(36)
+    for(kind in 1..2)for(d in listOf(-2,-1,1,2))for(v in -1..1)for(phase in 0..2){
+        val early=phase==1
+        val late=phase==2
+        val f=(kind shl 17) or 256 or 512 or 2048 or ((d+2) shl 12) or ((v+1) shl 15) or
+            (if(phase>0)1024 else 0) or (if(late)1 shl 19 else 0)
+        sea[27]=f
+        sea[3]=if(phase>0)170 else 0
+        sea[4]=when {
+            kind==1 && early->174
+            kind==2 && late->175
+            else->0
+        }
+        check(shore.title.startsWith(if(kind==1)"Auroral Sea" else "Dreadtide"))
+        check(shore.detail==shore.status)
+        if(sea[4]!=0){
+            check(shore.label(7)==if(kind==1)"Net +2 Lumen" else "Haul +1 Cu ore")
+            check("1 moss" in shore.detail)
+        }
+        for(t in 0L..179L step 9L){
+            shoal.clear()
+            shore.drawCast(shoal,128f,96f,-380.0,7.0,16f,-380.5,7.28,t)
+            check(shoal.count==if(kind==1)36 else 33)
+            check(shoal.dropped==0)
+        }
+        val crowded=LumenQuadBatch(355,320)
+        shore.drawCast(crowded,128f,96f,-380.0,7.0,16f,-380.5,7.28,12)
+        check(crowded.count==21 && crowded.dropped==0)
+    }
+    sea[4]=0
+    sea[27]=256 or 2048 or (2 shl 17) or (1 shl 20)
+    check("Reel once" in shore.detail)
+    sea[27]=256 or 2048 or (2 shl 17) or (1 shl 21)
+    check("No room" in shore.detail)
+    sea[27]=256 or 512 or 2048 or (3 shl 12) or (1 shl 15)
+    check(!OceanLine.present(sea[27]))
+    shoal.clear()
+    shore.drawCast(shoal,128f,96f,-380.0,7.0,16f,-380.5,7.28,0)
+    check(shoal.count==21 && shoal.dropped==0)
+    println("Camp navigation, 128 storage masks, 720 keeper poses, 400 seam projections, 1440 ocean frames and HUD pressure passed")
 }

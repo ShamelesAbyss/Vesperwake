@@ -565,6 +565,122 @@ fn cast_wait_reel_and_cook_at_a_real_waterline() {
     }
 }
 
+// Both seas can occur on either shore. The two eastern routes even share
+// a spawn column. The reward comes from water underneath the actual float.
+#[test]
+fn both_oceans_pay_only_in_their_live_half_of_a_bite() {
+    for (seed, shore, special) in [
+        (122, 384, 174),
+        (117, 384, 175),
+        (71, -384, 174),
+        (95, -384, 175),
+    ] {
+        let key = WorldKey {
+            seed,
+            size: Size::Tiny,
+            id: [9; 16],
+        };
+        let mut w = VesperWorld::begin_continental_versioned(key, 4, 1).unwrap();
+        wait(&mut w, 30);
+        assert_eq!(w.inventory, [0; 6]);
+        let spawn = w.x.floor() as i32;
+        let side = spawn.signum();
+        for i in 1..=2 {
+            let x = spawn - i * side;
+            let y = w.surface(x);
+            assert!(dig(&mut w, x, y));
+        }
+        assert_eq!(w.inventory[1], 2);
+        stride(&mut w, shore);
+        let market = w.roots_frame(3);
+        assert_eq!((market[27] >> 17) & 3, special - 173);
+        assert!(act(&mut w, 3, 169));
+        let cast = w.roots_frame(3);
+        assert_eq!(((cast[27] >> 12) & 7) - 2, side);
+        let mut blocked = w.clone();
+        assert_eq!(
+            blocked.place(
+                blocked.world_session_id,
+                blocked.last_edit_event_id + 1,
+                shore + side,
+                9,
+                1
+            ),
+            0
+        );
+        wait(&mut blocked, 121);
+        assert_eq!((blocked.roots_frame(3)[27] >> 17) & 3, 0);
+        assert!(!act(&mut blocked, 3, special));
+        assert!(act(&mut blocked, 3, 170));
+        // Casting is free. A moving angler, a missed bite or a cold save
+        // cannot claim the previous line.
+        let mut left = w.clone();
+        stride(&mut left, shore - 3 * side);
+        assert_eq!(left.roots_frame(3)[27] & 512, 0);
+        assert_eq!(left.inventory, w.inventory);
+        let mut cold = w.clone();
+        reopen(&mut cold);
+        assert_eq!(cold.roots_frame(3)[27] & 512, 0);
+        assert_eq!(cold.inventory, w.inventory);
+        for _ in 0..120 {
+            if w.roots_frame(3)[27] & 1024 != 0 {
+                break;
+            }
+            assert!(!act(&mut w, 3, special));
+            wait(&mut w, 1);
+        }
+        let mut missed = w.clone();
+        wait(&mut missed, 300);
+        assert_eq!(missed.roots_frame(3)[27] & 512, 0);
+        assert_eq!(missed.inventory, w.inventory);
+        if special == 175 {
+            // A copper haul needs lamp oil. Take an ordinary fish first.
+            wait(&mut w, 150);
+            assert_ne!(w.roots_frame(3)[27] & (1 << 20), 0);
+            assert!(!act(&mut w, 3, 175));
+            assert!(act(&mut w, 3, 170));
+            reopen(&mut w);
+            assert_eq!((w.inventory[1], w.inventory[4], w.copper), (1, 1, 0));
+            assert!(act(&mut w, 3, 169));
+            for _ in 0..120 {
+                if w.roots_frame(3)[27] & 1024 != 0 {
+                    break;
+                }
+                wait(&mut w, 1);
+            }
+        }
+        let early = w.roots_frame(3);
+        assert_eq!(early[27] & 1024, 1024);
+        assert_eq!(early[3], 170);
+        assert_eq!(early[4], if special == 174 { 174 } else { 0 });
+        wait(&mut w, 149);
+        assert_eq!(w.roots_frame(3)[1], early[1]);
+        let mut late = w.clone();
+        wait(&mut late, 1);
+        let next = late.roots_frame(3);
+        assert_eq!(next[3], 170);
+        assert_eq!(next[4], if special == 175 { 175 } else { 0 });
+        assert_ne!(next[1], early[1]);
+        assert!(!late.roots_use(late.world_session_id, early[1] as u32, special));
+        if special == 175 {
+            w = late;
+        } else {
+            assert!(!act(&mut late, 3, 174));
+            assert!(act(&mut late, 3, 170));
+        }
+        let receipt = w.roots_frame(3);
+        assert!(act(&mut w, 3, special));
+        assert!(!w.roots_use(w.world_session_id, receipt[1] as u32, special));
+        assert!(!act(&mut w, 3, 170));
+        reopen(&mut w);
+        assert_eq!(w.roots_frame(3)[11], market[11]);
+        assert_eq!(
+            (w.inventory[1], w.inventory[4], w.copper),
+            if special == 174 { (1, 2, 0) } else { (0, 0, 1) }
+        );
+    }
+}
+
 // A continuous fresh-slot route through the exact same two bank actions
 // as the touch test. The only bait is harvested from a replanted moon fir.
 #[test]

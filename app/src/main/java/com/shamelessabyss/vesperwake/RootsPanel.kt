@@ -58,6 +58,7 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
         169->"Cast line";170->"Reel +1 Lumen"
         171->"Cook +"+min(60,100-p[7]);172->quote("Heal +"+min(40,100-p[7]),-20)
         173->quote("Cook",125)
+        174->"Net +2 Lumen";175->"Haul +1 Cu ore"
         215->"Build "+p[22]+"W "+p[23]+"S";216->"Panel 1W";217->"Lift +"+p[9]+"W"
         218->"Set home";219->"Use spawn";220->"Stew +"+min(40,100-p[7]);221->"Rest +"+min(15,100-p[7])
         222->"Brace 1W";223->"Unbrace";224->"Cut roof"
@@ -98,6 +99,7 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
         page==2 && p[17]==3->"Move clear  /  "+((p[18]+59)/60)+"s"
         page==2 && p[17]==4->"Sand falling"
         page==2 ->material(p[23])+"  /  "+when(p[17]){2->"Loose roof";5->"Braced";6->"Settled";else->"Wood "+p[8]}
+        page==3 && OceanLine.present(p[27])->OceanLine.title(p)
         page==3 && p[27] and 1024!=0->"A bite!   /   Life "+p[7]
         page==3 && p[27] and 512!=0->"Line in water   /   Stay on the bank"
         page==3 && p[27] and 128!=0->"Home stall   /   Life "+p[7]+"   /   "+copper+"C"
@@ -124,6 +126,7 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
         page==1 && p[9]==0->"Gathered "+Integer.bitCount(p[23])+" of 3   /   use the bank"
         page==1->"Axe "+p[24]+"   Wood "+p[8]+"   Seeds "+p[25]
         page==2 && p[22]==2->"No gallery found nearby"
+        page==3 && OceanLine.present(p[27])->OceanLine.hint(p)
         page==2->"Shaft X "+p[21]+"   Floor "+p[22]+"   Soil "+p[24]
         else->""+p[15]+"G  "+p[16]+"S  "+p[17]+"B  "+p[18]+"C"
     }
@@ -166,6 +169,7 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
         page==2 && p[17]==2->"Brace first   /   the east passage can bury you"
         page==2 && p[17]==5->"The wooden brace is bearing the load"
         page==2->"Dig at the shaft   /   Camp builds a shelter"
+        page==3 && OceanLine.present(p[27])->OceanLine.hint(p)
         page==3 && (3..6).any { p[it]==173 }->"Sell cooked fish for 1 moss and 1 wood"
         page==3 && p[27] and 1024!=0->"Reel for lamp oil   /   Cooking also costs 1 wood"
         page==3 && p[27] and 512!=0->"Wait for the bite   /   Pay 1 moss on the catch"
@@ -217,6 +221,7 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
             val edge=endX+side*span
             b.rect(edge-.11f*u,endY,edge+.11f*u,endY+stroke,accent)
         }
+        OceanLine.draw(p[27],b,endX,my+(round(py+.72)+dy-cy).toFloat()*u,u,tick)
     }
     fun bar(b:LumenQuadBatch,font:LumenUiAtlas,x:Float,y:Float,w:Float,h:Float){
         val crit=LumenQuadBatch.FLAG_CRITICAL
