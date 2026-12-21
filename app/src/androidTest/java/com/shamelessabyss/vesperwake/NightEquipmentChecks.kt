@@ -71,6 +71,7 @@ internal object NightEquipmentChecks {
         check(NightSound.tread(GlassCue.STEP_STONE)==20)
         check(NightSound.accepted(88,2)==21 && NightSound.accepted(88,6)==22)
         check(NightSound.accepted(131,0)==26 && NightSound.accepted(124,0)==26)
+        check(NightSound.accepted(173,0)==EidolithNativeRuntime.SOUND_CRAFT)
         check(NightSound.accepted(88,(1 shl 22) or 16)==22)
         check(NightSound.accepted(80,0)==null && NightSound.accepted(89,0)==null)
         val ear=NightSound.Listener()

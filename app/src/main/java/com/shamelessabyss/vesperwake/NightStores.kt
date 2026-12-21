@@ -52,7 +52,7 @@ internal class NightStores private constructor(
                 }
                 val quotes=(6..9).filter {
                     val verb=labels.verb(it)
-                    trade && verb in 163..167 || verb in 169..172
+                    trade && verb in 163..167 || verb in 169..173
                 }.map { labels.label(it) }.filter { it.isNotBlank() }
                 if(quotes.isNotEmpty()) market+=quotes.joinToString("\n")
                 if(p[13]==0) recovery+="No lost packs."
