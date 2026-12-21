@@ -73,10 +73,27 @@ step() {
     adb exec-out run-as "$app" tar -cf - files | tar -xf - -C "$name-frames" --wildcards 'files/switch-*'
   fi
 }
+if [[ $mode == lodge ]]; then
+  # First slot and same-seed sibling are both new C4. Slot 3 remains Classic.
+  # Each leg force-stops, reopens and records its own verified manual save.
+  size 1040x850 160
+  step create riverLodge RIVER_CREATE_PASS -e geometry wide
+  grep -Fq 'independent-overdrive-starts' create.log
+  sibling() { adb exec-out run-as "$app" cat files/vesperwake-world-slot-2.bin | sha256sum; }
+  sibling >untouched.sha256
+  for leg in grove camp homecheck; do
+    step "$leg" waterJourney WATER_JOURNEY_PASS -e from "$leg" -e until "$leg" -e seed 2047400137 -e terrain 4 -e campColumn 294
+    adb exec-out run-as "$app" cat files/journey/backend.json >"$leg.json"
+    sibling >"$leg.sha256"
+    cmp untouched.sha256 "$leg.sha256"
+  done
+  exit 0
+fi
 if [[ $mode == pool ]]; then
   size 1040x850 160
   step pool basin WATERSHED_PASS -e geometry wide
   step cold basinCold WATERSHED_PASS -e geometry wide
+  grep -Fq 'verified-qa-report-counter-changes' pool.log
   grep -Fq 'pool-mass-' cold.log
   grep -E 'RiverStrip.*light=[1-9].*nodes=[1-9]' guest.log >spring.log
   mode=watershed

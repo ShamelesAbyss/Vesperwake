@@ -52,7 +52,7 @@ def collect(archive, root, mode):
     if not picked:
         raise ValueError("No captures")
     if mode != "failure":
-        expected = {"reeds": 3, "watershed": 3, "displays": 0, "upgrade": 3, "outpost": 7, "full37": 3, "35": 16}[mode]
+        expected = {"lodge": 3, "reeds": 3, "watershed": 3, "displays": 0, "upgrade": 3, "outpost": 7, "full37": 3, "35": 16}[mode]
         if mode == "reeds":
             for event in ("contact","offer","harvest"):
                 if sum(name.endswith(f"-reed-{event}.png") for name in picked)!=2:

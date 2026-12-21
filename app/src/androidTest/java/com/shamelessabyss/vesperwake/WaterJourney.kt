@@ -698,7 +698,7 @@ internal class WaterJourney(
                     hit("Soil2 -10C")
                     hit("Soil2 -10C")
                     photo("soil")
-                    walk(2)
+                    walk(args.getString("campColumn")?.toInt() ?: 2)
                     waitTicks(12)
                 }
                 selectTab("Dig")

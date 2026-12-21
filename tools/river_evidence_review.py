@@ -14,7 +14,7 @@ from pathlib import Path
 from PIL import Image
 from river_captures import check_image
 
-EXPECTED = {"pool": 3, "overdrive": 3, "reeds": 3, "watershed": 3, "horizon": 3, "upgrade": 3,
+EXPECTED = {"lodge": 3, "pool": 3, "overdrive": 3, "reeds": 3, "watershed": 3, "horizon": 3, "upgrade": 3,
             "outpost": 7, "35": 16, "37": 3, "slim": 0}
 
 def require(ok, detail):
@@ -86,8 +86,26 @@ def review(directory, lane, head, tree):
         trace = "\n".join(p.read_text() for p in (directory/"files/journey").glob("*.tsv"))
         for anchor in ("-186,-21","-142,-28"):
             require(trace.count("harvested="+anchor+" moss=0->1 remedy=107")==1,anchor)
+    if lane=="lodge":
+        twin=(directory/"untouched.sha256").read_bytes()
+        require(twin.split()[0]!=hashlib.sha256(b"").hexdigest().encode(),"empty sibling")
+        for leg in ("grove","camp","homecheck"):
+            require(twin==(directory/(leg+".sha256")).read_bytes(),("changed sibling",leg))
+        trace="\n".join(p.read_text() for p in (directory/"files/journey").glob("*.tsv"))
+        require(trace.count("seed=2047400137 size=0 terrain=4")==3,"lodge identity")
+        for stage in ("axe","down","bronze","shelter","breach","restored"):
+            require(any(f"-{stage}.png" in name for name in journey),stage)
     if lane=="pool":
         require(set(slots)=={"22001","22195","22236"},slots)
+        if (directory/"files/switch-river-before.json").exists():
+            reports=[json.loads((directory/f"files/switch-river-{stage}.json").read_bytes()) for stage in ("before","after")]
+            for report in reports:
+                require(report["game_commit"]==merge and report["snapshot_stage"]=="pre_picker_immutable","report source")
+                require(report["engine_commit"]=="e2dfc23ac1b1968cb58c879b30535070620e6360","upstream")
+            before,after=[report["world"] for report in reports]
+            require(before["world_id"]==after["world_id"] and after["terrain_profile"]==4,"report identity")
+            for key in ("ticks","terrain_epoch","reused","light_nodes","flow_cells"):
+                require(after[key]>before[key],("inactive adapter",key))
         masses=[]
         for name in ("pool","cold"):
             match=re.search(r"pool-mass-([1-9][0-9]*)-below-([1-9][0-9]*)",(directory/(name+".log")).read_text())

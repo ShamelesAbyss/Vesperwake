@@ -513,6 +513,27 @@ class GenesisSmoke : Instrumentation() {
         }
         error("No actionable dialog row: $label")
     }
+    private fun riverReport(stage:String,save:ByteArray):org.json.JSONObject {
+        val active=resumed as MainActivity
+        val latch=java.util.concurrent.CountDownLatch(1)
+        var reply:String?=null
+        runOnMainSync { active.captureRiverReport { reply=it; latch.countDown() } }
+        check(latch.await(6,java.util.concurrent.TimeUnit.SECONDS))
+        val frozen=checkNotNull(reply)
+        val report=org.json.JSONObject(frozen)
+        check(report.getString("snapshot_stage")=="pre_picker_immutable")
+        check(report.getString("game_commit").length==40 && report.getString("engine_commit").length==40)
+        check(report.getString("manifest_sha256_lf").length==64)
+        val w=report.getJSONObject("world")
+        check(w.getInt("terrain_profile")==4 && w.getInt("size")==0)
+        if(stage=="after") check(w.getLong("last_commit_crc32")==java.util.zip.CRC32().apply { update(save) }.value)
+        val dest=File(targetContext.filesDir,"switch-river-$stage.json")
+        if(android.os.Build.VERSION.SDK_INT>=29) {
+            RiverDocumentTest.verify(dest,frozen)
+        } else dest.writeText(frozen)
+        return report
+    }
+
     private fun enterSignedSeed(seed:Long) {
         repeat(60) {
             val nodes=ArrayDeque<AccessibilityNodeInfo>()
@@ -859,7 +880,7 @@ class GenesisSmoke : Instrumentation() {
                     dialogAction("Medium")
                     dialogAction("Tiny")
                     target("Tiny")
-                    if(watershed) {
+                    if(watershed || overdrive) {
                         dialogAction(selector)
                         val until=SystemClock.uptimeMillis()+2500
                         while(SystemClock.uptimeMillis()<until && find(selector)?.isChecked!=true)
@@ -894,6 +915,7 @@ class GenesisSmoke : Instrumentation() {
                             SystemClock.sleep(110)
                         }
                     }
+                    val startProof=if(pool && n==1) riverReport("before",data) else null
                     val cut=if(pool && n==1) {
                         WaterJourney(this,descriptiveView("Vesperwake world"),
                             descriptiveView("Vesperwake inventory hotbar"),Bundle()).breach(samples[n])
@@ -925,6 +947,17 @@ class GenesisSmoke : Instrumentation() {
                     val fresh=java.nio.ByteBuffer.wrap(File(targetContext.filesDir,slots[n].basename).readBytes())
                     check(fresh.getLong(24)==samples[n] && fresh.getShort(6).toInt()==revision)
                     if(pool && n==1) checkPool(fresh) else if(overdrive && n==1) checkOverdriveSave(fresh)
+                    if(startProof!=null) {
+                        val before=startProof.getJSONObject("world")
+                        val after=riverReport("after",fresh.array()).getJSONObject("world")
+                        for(key in listOf("ticks","terrain_epoch","sampled","reused","light_nodes","light_patches")) {
+                            check(after.getLong(key)>before.getLong(key)) { "No change in $key" }
+                        }
+                        check(after.getString("world_id")==before.getString("world_id"))
+                        check(after.getLong("last_commit_crc32")!=before.getLong("last_commit_crc32"))
+                        check(before.getInt("flow_cells")==0 && after.getInt("flow_cells")>0)
+                        checkpoint("verified-qa-report-counter-changes")
+                    }
                     if(cut!=null) {
                         checkCut(fresh,cut)
                         File(targetContext.filesDir,"$name-cut.txt").writeText("${cut.first} ${cut.second}")
@@ -933,7 +966,18 @@ class GenesisSmoke : Instrumentation() {
                         "${samples[n]}\t$revision\t$initial\t${fresh.getDouble(54)}\t${fresh.getDouble(62)}\tyes\n")
                     dialogAction("Resume expedition")
                 } else capture("$name-to-return.png")
-            } else if(n!=3) check(b.int==0x56504331 && b.getLong(24)==seed && b.get(32).toInt()==0)
+            } else if(n!=3) {
+                check(b.int==0x56504331 && b.getLong(24)==seed && b.get(32).toInt()==0)
+                if(overdrive) {
+                    check(b.getShort(6).toInt()==4 && b.get(33).toInt()=='C'.code)
+                    if(n==2) {
+                        val twin=java.nio.ByteBuffer.wrap(File(targetContext.filesDir,slots[1].basename).readBytes())
+                        check(twin.getLong(8)!=b.getLong(8) || twin.getLong(16)!=b.getLong(16))
+                        check(twin.getDouble(54)==b.getDouble(54) && kotlin.math.abs(twin.getDouble(62)-b.getDouble(62))<0.02)
+                        checkpoint("independent-overdrive-starts")
+                    }
+                }
+            }
             else check(b.int==0x56535052 && b.getLong(8)==seed)
             checkpoint("opened "+slots[n].displayName)
         }
@@ -3659,6 +3703,12 @@ class GenesisSmoke : Instrumentation() {
                 }
                 result.putString("stream","\nWATERSHED_PASS\n")
                 finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="riverLodge") {
+                createRiverSiblings(2047400137L,overdrive=true)
+                result.putString("stream","\nRIVER_CREATE_PASS\n")
+                finish(Activity.RESULT_OK,result)
+                return
             }
             if(scenario=="riverCreate" || scenario=="riverOutpost") {
                 createRiverSiblings(if(scenario=="riverOutpost") -71432969L else 40101L)
