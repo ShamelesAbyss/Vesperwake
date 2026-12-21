@@ -117,6 +117,19 @@ int main(){
                 peak=std::max(peak,n);
             }
         }
+        // Shallow excavations must never cover the visible sky.
+        q.v0=.37f;
+        q.x0=0;q.y0=0;q.x1=24;
+        auto shallow=drawRuin(q,out.data(),400,1200,800);
+        assert(shallow>1);
+        auto still=out;
+        for(unsigned j=0;j<shallow;++j) assert(out[j].y0>=296.f);
+        q.y1=71;
+        assert(drawRuin(q,out.data(),400,1200,800)==shallow);
+        assert(std::memcmp(still.data(),out.data(),sizeof(Instance)*shallow)!=0);
+        q.v0=1.1f;
+        assert(!drawRuin(q,out.data(),400,1200,800));
+        q.v0=0;q.y1=0;
         q.x0=-64;
         auto n=drawRuin(q,out.data(),400,1440,960);
         auto copy=out;

@@ -320,6 +320,53 @@ mod tests {
             .sum()
     }
     #[test]
+    fn sky_reaches_the_cut_and_reopens_from_the_same_beds() {
+        let x = -103;
+        let mut world = journey(22001, x);
+        let y = world.surface(x);
+        const N_VIEW: usize = 41 * 37;
+        let mut scan = [199; N_VIEW * 2 + 1];
+        let mut natural = [0; N_VIEW];
+        let at = N_VIEW + 16 * 41 + 20;
+        assert_eq!(
+            world.sample_lit_field(x - 20, y - 16, 41, 37, &mut scan[..N_VIEW]),
+            0
+        );
+        for j in 0..=4 {
+            if j > 0 {
+                assert!(world.mine(1, j, x, y + j as i32 - 1));
+            }
+            assert_eq!(
+                world.sample_lit_field(x - 20, y - 16, 41, 37, &mut scan),
+                N_VIEW
+            );
+            assert_eq!(
+                world.sample_field(x - 20, y - 16, 41, 37, &mut natural),
+                N_VIEW
+            );
+            assert_eq!(&scan[..N_VIEW], &natural);
+            assert_eq!(scan[N_VIEW * 2], 199);
+            assert!(scan[N_VIEW..N_VIEW * 2].iter().all(|&c| c <= 7));
+            if j == 0 {
+                assert_eq!(scan[at], 0);
+                assert!(scan[at - 41] >= 4);
+            } else {
+                assert!(scan[at] > 0);
+            }
+            let mut full = [199; N_VIEW * 2 + 1];
+            let restored = VesperWorld::decode_save(&world.encode_save(), 4).unwrap();
+            assert_eq!(
+                restored.sample_lit_field(x - 20, y - 16, 41, 37, &mut full),
+                N_VIEW
+            );
+            assert_eq!(scan, full);
+        }
+        assert_eq!(world.river_glow_stats()[2], 4);
+        assert!(world.river_glow_stats()[3] > 0);
+        world.sample_lit_field(x - 19, y - 16, 41, 37, &mut scan);
+        assert_eq!(world.river_glow_stats()[0], 2);
+    }
+    #[test]
     fn seal_or_breach_and_reopen_in_motion() {
         for (seed, x) in [(22001, -103), (22236, -219), (22285, 98), (22772, -213)] {
             let clean = journey(seed, x);

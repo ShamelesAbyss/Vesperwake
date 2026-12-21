@@ -24,7 +24,7 @@ data class DrawnBell(val tick:Long,val trial:BellView,val x:Float,val y:Float)
 data class DrawnPrisma(val tick:Long,val x:Double,val y:Double,val moss:Int,val earth:Int,val stone:Int,val lumen:Int,
     val grounded:Boolean,val terrainSlots:Int,val terrainAndLightBytes:Long,val terrainEpoch:Long,val miningProgress:Float,
     val mineMode:Boolean,val contextual:Boolean,val profile:Int=-1,val nativeSeed:Long=0,
-    val wildlife:IntArray?=null,val geology:ByteArray?=null,val fieldLeft:Int=0,val fieldTop:Int=0,val fieldWidth:Int=0)
+    val wildlife:IntArray?=null,val geology:ByteArray?=null,val fieldLeft:Int=0,val fieldTop:Int=0,val fieldWidth:Int=0,val reflected:ByteArray?=null)
 
 private data class TrailSurveyView(
     val pins:List<Trailmark>,val focused:Int?,val route:TrailRoute?,val bearing:TrailmarkBearing?=null, val arrival:Trailmark?=null,
@@ -1428,7 +1428,19 @@ class MainActivity : Activity(), MenuSaveOwner {
                     loading.setOnDismissListener(null)
                     loading.dismiss(); dialog=null; panel=null
                     // Do not resume the old Field between slot selection and Activity replacement.
-                    if (android.os.Build.VERSION.SDK_INT >= 37) {
+                    if (BuildConfig.DEBUG && probeDetachedWindow) {
+                        // Remove the old SurfaceControl before preserving the decor.
+                        val root=window.decorView
+                        (vulkanSurface.parent as? ViewGroup)?.removeView(vulkanSurface)
+                        root.postOnAnimation {
+                            root.postOnAnimation {
+                                if(!isDestroyed && !isFinishing) {
+                                    measureStage("detached")
+                                    recreate()
+                                }
+                            }
+                        }
+                    } else if (android.os.Build.VERSION.SDK_INT >= 37) {
                         // Recreating in the old window on Android 37 can leave the new
                         // SurfaceView rendering behind a black display. Finish first so
                         // singleTop cannot deliver the new slot to the outgoing Field.
@@ -1494,6 +1506,15 @@ class MainActivity : Activity(), MenuSaveOwner {
             .setMessage(page.observed+"\n\n"+page.actionHint)
             .setPositiveButton("Return to journal") { origin,_ -> if(ownsModal(origin)) showPanel(Panel.JOURNAL) }.setNegativeButton("Close",null).create()
         presentModal(note,Panel.JOURNAL)
+    }
+
+    // Disposable instrumentation only. Keep the qualified fresh-window path
+    // until memory and whole-display captures both pass the alternate route.
+    private var probeDetachedWindow=false
+    internal fun testDetachedWindow() {
+        check(BuildConfig.DEBUG && BuildConfig.APPLICATION_ID.endsWith(".qa.river") &&
+            android.os.Build.VERSION.SDK_INT >= 37 && android.os.Build.SUPPORTED_ABIS.firstOrNull()=="x86_64")
+        probeDetachedWindow=true
     }
 
     private fun measureStage(stage:String) {
@@ -3692,16 +3713,16 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         var geology=reusable?.geology
         val raster=reusable?.cells ?: if(g.nativeContinental) {
             val n=a.cols*a.rows
-            if(continentalRasterScratch.size<n) continentalRasterScratch=ByteArray(n)
+            if(continentalRasterScratch.size<2*n) continentalRasterScratch=ByteArray(2*n)
             if(nativeWorldRuntime?.worldSampleViewport(left,top,a.cols,a.rows,continentalRasterScratch,geological=true)!=n) return
             // A published frame may outlive the next query. Never share scratch.
             var tagged=false
             val tiles=IntArray(n) { i ->
                 val packed=continentalRasterScratch[i].toInt() and 255
-                if(packed>=8) tagged=true
+                if(packed>=8 || continentalRasterScratch[n+i].toInt()!=0) tagged=true
                 packed and 7
             }
-            if(tagged) geology=continentalRasterScratch.copyOf(n)
+            if(tagged) geology=continentalRasterScratch.copyOf(2*n)
             tiles
         } else IntArray(a.cols*a.rows) { i -> g.tile(left+i%a.cols,top+i/a.cols).ordinal }
         val terrainRaster=reusable?.terrainRaster ?: FrameTerrainRaster(g,rasterEpoch,left,top,a.cols,a.rows,raster)
@@ -4256,7 +4277,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     // World-space sky exposure depth (no hard wy=13 seam!).
                     val datum=strataRef?.elevation(col) ?: 13
                     val deepAir=if(wy>=datum+1) 0x80 else 0
-                    vkLightLevels[i]=(intensity or deepAir).toByte()
+                    // The second C4 plane is reflected light only. Preserve sky
+                    // exposure and the primary four-bit visibility field.
+                    val reflected=p.geology?.get(totalCells+i)?.toInt() ?: 0
+                    vkLightLevels[i]=(intensity or deepAir or (reflected shl 4)).toByte()
                 }
                 vkCacheLightsRef=p.lights
             }
@@ -4284,7 +4308,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     vkBgBatch.stars(width,height,scale,(1.0-daylight*.76).toFloat())
                     vkBgBatch.skyline(width,height,cx,daylight.toFloat())
                 }
-                p.road?.horizon(vkBgBatch,mx,my,cx,cy,u,p.clockTicks)
+                p.road?.horizon(vkBgBatch,mx,my,cx,cy,u,if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L)
                 p.road?.verge(vkBgBatch,mx,my,cx,cy,u,p.left,p.top,cols,rows,terrainCells,p.seed,if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L)
                 p.road?.scenery?.canopy(vkBgBatch,mx,my,cx,cy,u,if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L)
                 p.road?.animal(vkBgBatch,mx,my,cx,cy,u,canAnimateField && !weatherMotionReduced,nativeField=true)
@@ -4621,7 +4645,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 val proof=getTag(R.id.vesper_prisma_proof) as? AtomicReference<DrawnPrisma>
                 proof?.set(DrawnPrisma(p.clockTicks,p.x,p.y,p.moss,p.earth,p.stone,p.lumen,p.grounded,
                     vkTerrainIds.size,2L*vkTerrainIds.size+vkLightLevels.size,
-                    p.rasterEpoch,p.progress,p.guideMode==Tile.AIR,armedCamp!=null || stepLease.isEngaged(),p.road?.wild?.get(27) ?: -1,p.seed,p.road?.wild?.copyOf(),p.geology?.copyOf(),p.left,p.top,p.area.cols))
+                    p.rasterEpoch,p.progress,p.guideMode==Tile.AIR,armedCamp!=null || stepLease.isEngaged(),p.road?.wild?.get(27) ?: -1,p.seed,p.road?.wild?.copyOf(),p.geology?.copyOf(p.cells.size),p.left,p.top,p.area.cols,
+                    p.geology?.copyOfRange(p.cells.size,2*p.cells.size)))
                 p.bell?.let { trial ->
                     trial.site?.takeIf { trial.state in BELL_VISIBLE }?.let { site ->
                         val bx=mx+(site.x+.5-cx).toFloat()*u

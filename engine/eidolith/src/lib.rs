@@ -20,6 +20,7 @@ pub mod strata;
 pub mod velocity;
 #[cfg(feature = "horizon-comparison")]
 mod horizon_view;
+mod river_glow;
 mod river_view;
 mod catchments;
 mod stride;

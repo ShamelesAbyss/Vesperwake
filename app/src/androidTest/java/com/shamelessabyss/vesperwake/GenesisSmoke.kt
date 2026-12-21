@@ -3752,6 +3752,9 @@ class GenesisSmoke : Instrumentation() {
                     val box=Rect()
                     item.getBoundsInScreen(box)
                     if(!control) capture("switch-$ix-list.png")
+                    if(control && android.os.Build.VERSION.SDK_INT>=37) {
+                        runOnMainSync { (before as MainActivity).testDetachedWindow() }
+                    }
                     pointTap(PointF(box.exactCenterX(),box.exactCenterY()))
                     val end=SystemClock.uptimeMillis()+20000
                     while(SystemClock.uptimeMillis()<end && (resumed==null || resumed===before || current()!=slots[n].name)) SystemClock.sleep(50)

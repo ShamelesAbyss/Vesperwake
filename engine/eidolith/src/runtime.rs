@@ -538,6 +538,14 @@ impl EidolithRuntime {
         self.vesper.sample_viewport(left, top, cols, rows, out)
     }
 
+    pub fn vesper_sample_lit(&self, left:i32, top:i32, cols:usize, rows:usize, out:&mut [u8]) -> usize {
+        self.vesper.sample_lit_field(left,top,cols,rows,out)
+    }
+
+    pub fn river_glow_stats(&self) -> [u64;4] {
+        self.vesper.river_glow_stats()
+    }
+
     pub fn vesper_sample_field(&self, left: i32, top: i32, cols: usize, rows: usize, out: &mut [u8]) -> usize {
         self.vesper.sample_field(left, top, cols, rows, out)
     }

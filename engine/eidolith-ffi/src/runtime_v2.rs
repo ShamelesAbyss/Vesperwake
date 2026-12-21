@@ -1235,7 +1235,7 @@ pub unsafe extern "C" fn eidolith_world_sample_viewport_v2(
     rows: usize,
     out_cells: *mut u8,
 ) -> i32 {
-    unsafe { read_field(handle, left, top, cols, rows, out_cells, false) }
+    unsafe { read_field(handle, left, top, cols, rows, out_cells, Plane::Plain) }
 }
 
 /// Tile in bits 0..2, natural material in 3..7. Never persist this byte.
@@ -1251,8 +1251,41 @@ pub unsafe extern "C" fn eidolith_world_sample_field_v1(
     rows: usize,
     out_cells: *mut u8,
 ) -> i32 {
-    unsafe { read_field(handle, left, top, cols, rows, out_cells, true) }
+    unsafe { read_field(handle, left, top, cols, rows, out_cells, Plane::Classified) }
 }
+
+/// Two planes of cols * rows bytes. Returns cells per plane.
+/// # Safety
+/// The live owner must supply space for both planes and avoid concurrent mutation.
+#[no_mangle]
+pub unsafe extern "C" fn eidolith_world_sample_lit_v1(
+    handle: *mut EidolithRuntime,
+    left: i32,
+    top: i32,
+    cols: usize,
+    rows: usize,
+    out_cells: *mut u8,
+) -> i32 {
+    unsafe { read_field(handle, left, top, cols, rows, out_cells, Plane::Lit) }
+}
+
+/// # Safety
+/// A live owner and a writable, exclusive buffer for four u64 values.
+#[no_mangle]
+pub unsafe extern "C" fn eidolith_world_glow_counts_v1(
+    handle: *mut EidolithRuntime,
+    out: *mut u64,
+    capacity: usize,
+) -> i32 {
+    if handle.is_null() || out.is_null() || capacity < 4 { return -1; }
+    catch_unwind(AssertUnwindSafe(|| {
+        let stats = unsafe { &*handle }.river_glow_stats();
+        unsafe { slice::from_raw_parts_mut(out, 4) }.copy_from_slice(&stats);
+        4
+    })).unwrap_or(-8)
+}
+
+enum Plane { Plain, Classified, Lit }
 
 unsafe fn read_field(
     handle: *mut EidolithRuntime,
@@ -1261,7 +1294,7 @@ unsafe fn read_field(
     cols: usize,
     rows: usize,
     out_cells: *mut u8,
-    geological: bool,
+    plane: Plane,
 ) -> i32 {
     if handle.is_null() || out_cells.is_null() || cols == 0 || rows == 0 {
         return -1;
@@ -1274,8 +1307,12 @@ unsafe fn read_field(
     }
     catch_unwind(AssertUnwindSafe(|| {
         let rt = unsafe { &*handle };
+        if matches!(plane, Plane::Lit) {
+            let out = unsafe { slice::from_raw_parts_mut(out_cells, 2 * total) };
+            return rt.vesper_sample_lit(left, top, cols, rows, out) as i32;
+        }
         let slice = unsafe { slice::from_raw_parts_mut(out_cells, total) };
-        if geological {
+        if matches!(plane, Plane::Classified) {
             rt.vesper_sample_field(left, top, cols, rows, slice) as i32
         } else {
             rt.vesper_sample_viewport(left, top, cols, rows, slice) as i32

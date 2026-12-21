@@ -248,6 +248,7 @@ impl ContinentalTerrain {
 
 #[derive(Debug, Clone)]
 pub struct VesperWorld {
+    pub(crate) river_glow: crate::river_glow::RiverGlow,
     pub(crate) river_view: crate::river_view::RiverView,
     #[cfg(feature = "horizon-comparison")]
     pub(crate) horizon: crate::horizon_view::HorizonView,
@@ -301,6 +302,7 @@ impl VesperWorld {
         let mut w = Self {
             #[cfg(feature = "horizon-comparison")]
             horizon: Default::default(),
+            river_glow: Default::default(),
             river_view: Default::default(),
             continental: None,
             seed,

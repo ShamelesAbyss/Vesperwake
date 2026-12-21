@@ -862,6 +862,7 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
             b.rect((cx%256).toFloat(),(cy%256).toFloat(),u,(tick%240).toFloat(),0,7)
             if(start!=b.count){
                 b.floats[start*16+4]=(3+a[25]).toFloat()
+                b.floats[start*16+5]=((my+((a[16]-cy)*u).toFloat())/(my*2f).coerceAtLeast(1f)).coerceIn(0f,1f)
                 b.floats[start*16+15]=1f
             }
             return

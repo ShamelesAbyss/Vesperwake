@@ -1676,12 +1676,14 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
                 const uint8_t lbyte = (idx < frame.light_levels.size()) ? frame.light_levels[idx] : 0;
                 const bool deep_air = (lbyte & 0x80u) != 0;
                 const uint8_t lvl = lbyte & 0x0Fu;
+                const unsigned bounce = (lbyte >> 4) & 7u;
 
                 if (tid < 0 || tid >= kTerrainCount) {
                     if (bed.material != 0) {
                         QuadInstance area{x0,y0,x1,y1,0,0,0,0,0,0,0,0,0,0,0,0,0u};
                         const float glow = deep_air ? .24f + .76f * (lvl/15.f) : .72f + day*.28f;
                         const auto count = beds::illuminate(bed,area,out+n,kMaxInstances-n,glow);
+                        if (count != 0) beds::reflect(out[n],bounce);
                         n += count;
                         if (count != 0) continue;
                     }
@@ -1689,6 +1691,7 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
                         out[n++] = QuadInstance{x0, y0, x1, y1, 0.0f, 0.0f, 0.0f, 0.0f,
                                                 22.0f / 255.0f, 16.0f / 255.0f, 41.0f / 255.0f, 0.75f,
                                                 22.0f / 255.0f, 16.0f / 255.0f, 41.0f / 255.0f, 0.75f, 0u};
+                        beds::reflect(out[n-1],bounce);
                     }
                     if (lvl > 0 && n < kMaxInstances) {
                         const float ga = (static_cast<float>(lvl) / 15.0f) * 0.24f;

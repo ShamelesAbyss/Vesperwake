@@ -9,9 +9,9 @@ namespace eidolith::lumen {
 // No pointer into Java survives submit. No additional pipeline or texture.
 constexpr unsigned kTrailCommand=7;
 constexpr unsigned kTrailAllowance=448;
-constexpr unsigned kDeepAllowance=96;
+constexpr unsigned kDeepAllowance=208; // Within the 400 reserved TRL1 quads.
 template<class Q> unsigned drawDeepBackdrop(unsigned backgroundId,Q* dst,unsigned room,
-        float width,float height,float camX,float camY,float unit) noexcept;
+        float width,float height,float camX,float camY,float unit,float roof=0,float phase=0) noexcept;
 template<class Q> unsigned drawRuin(const Q& q,Q* dst,unsigned room,float width,float height) noexcept {
     const float v[]={q.x0,q.y0,q.x1,q.y1,q.u0,q.v0,q.u1,q.v1,
         q.tr,q.tg,q.tb,q.ta,q.br,q.bg,q.bb,q.ba};
@@ -21,8 +21,9 @@ template<class Q> unsigned drawRuin(const Q& q,Q* dst,unsigned room,float width,
     // coastal depth bytes (which share slots 25 and 26 on the surface).
     // Reuse the single background descriptor and its existing allowance.
     if(q.u0>=4) {
-        if(q.ba!=1.f)return 0;
-        return drawDeepBackdrop(unsigned(q.u0)-3,dst,room,width,height,q.x0,q.y0,q.x1);
+        if(q.ba!=1.f||q.v0<0.f||q.v0>1.f)return 0;
+        return drawDeepBackdrop(unsigned(q.u0)-3,dst,room,width,height,q.x0,q.y0,q.x1,
+                                q.v0*height,q.y1/240.f);
     }
     const int kind=int(q.u0),flags=int(q.v1);
     const float u=q.x1,phase=q.y1/240.f, t=phase*6.2831853f;
@@ -163,22 +164,31 @@ template<class Q> unsigned drawRuin(const Q& q,Q* dst,unsigned room,float width,
 // Behind the original tile pass and its deep-air attenuation. This is
 // distant rock only. The gameplay layer owns every pool, loose cap and vein.
 template<class Q> unsigned drawDeepBackdrop(unsigned backgroundId,Q* dst,unsigned room,
-                                            float width,float height,float camX,float camY,float unit) noexcept {
+                                            float width,float height,float camX,float camY,float unit,float roof,float phase) noexcept {
     if(backgroundId<1||backgroundId>3||!dst||!room||
        !(width>0&&width<=65536&&height>0&&height<=65536&&unit>=1&&unit<=2048)||
-       !(std::abs(camX)<=256&&std::abs(camY)<=256))return 0;
+       !(std::abs(camX)<=256&&std::abs(camY)<=256)||
+       !(roof>=0 && roof<height && phase>=0 && phase<1))return 0;
+    // The surface is still visible from a shaft. Project the vault only
+    // below the local lip, leaving the panorama, stars and tree line intact.
+    const float screenHeight=height;
+    height-=roof;
     unsigned used=0;
     const unsigned cap=std::min(room,kDeepAllowance);
     auto box=[&](float l,float top,float r,float b,unsigned c,unsigned end=0u) {
         if(used>=cap||r<=0||b<=0||l>=width||top>=height||r<=l||b<=top)return;
         if(!end)end=c;
         auto ch=[](unsigned a,int n){return float((a>>n)&255)/255.f;};
-        dst[used++]={l,top,r,b,0,0,0,0,ch(c,16),ch(c,8),ch(c,0),ch(c,24),
+        dst[used++]={l,roof+top,r,roof+b,0,0,0,0,ch(c,16),ch(c,8),ch(c,0),ch(c,24),
             ch(end,16),ch(end,8),ch(end,0),ch(end,24),0u};
     };
     const bool clay=backgroundId==1, sand=backgroundId==2;
     box(0,0,width,height,clay?0xff272231:sand?0xff372635:0xff100f23,
                          clay?0xff266176:sand?0xff76523b:0xff443261);
+    // A cool rim grades to warm reflected light in sand galleries.
+    const float light=std::min(1.f,roof/screenHeight*4);
+    if(light>0.f) box(0,0,width,height*.42f,
+        (unsigned(118.f*light)<<24)|(sand?0x00ffd9ae:0x009af3e6),0x005e4c83);
     // World-locked parallax. A span is 32 world tiles, contracted in
     // projection. Eight spans repeat exactly across the signed camera wrap.
     const float span=std::max(width/8.f,unit*(clay?6.f:sand?8.f:5.f));
@@ -194,6 +204,10 @@ template<class Q> unsigned drawDeepBackdrop(unsigned backgroundId,Q* dst,unsigne
         auto face=[&](float l,float top,float r,float bottom,unsigned c,unsigned d=0u){
             box(x+l*span,top*height,x+r*span,bottom*height,c,d);
         };
+        // Different phase offsets repeat only across the camera wrap.
+        // No animation time accumulates here. Reduced motion supplies zero.
+        const float t=phase+h-std::floor(phase+h);
+        const float pulse=.5f+.5f*std::sin(6.2831853f*t);
         if(clay){
             // Scalloped clay overhangs, iron bands and cool reflected light.
             const float y=.12f+.27f*h+lift;
@@ -205,6 +219,16 @@ template<class Q> unsigned drawDeepBackdrop(unsigned backgroundId,Q* dst,unsigne
             face(.25f,y+.14f,.29f,.82f,0x4077514d,0xb561c8c3);
             face(.11f,.87f-.1f*w,.91f,1,0x003c6b71,0xdd253849);
             face(.41f,.8f-.1f*w,.73f,.81f-.1f*w,0x665cacab);
+            // Suspended droplets and a brief reflected ripple.
+            for(int j=0;j<4;++j){
+                float a=.55f+.074f*j, toe=y+.073f+(.05f+.012f*j)*w;
+                face(a,y+.012f,a+.024f,toe,0x876a4b42,0xbf37313a);
+                face(a,toe,a+.017f,toe+.009f,0xb5a6eddd);
+            }
+            const float drop=y+.15f+t*t*(.69f-y);
+            face(.626f,drop,.642f,drop+.013f,0x20e1ffff,0xcc8ae3e1);
+            face(.60f-.18f*t,.85f,.67f+.18f*t,.855f,
+                 (unsigned((1.f-t)*135)<<24)|0x00b6fff2);
         }else if(sand){
             // Wind-scoured buttresses with horizontal bedding, no implied
             // pile of collectible foreground sand.
@@ -217,6 +241,22 @@ template<class Q> unsigned drawDeepBackdrop(unsigned backgroundId,Q* dst,unsigne
             face(.22f,y+.27f,b,.87f,0x1367453d,0x996d4538);
             face(.1f,.85f-.16f*h,.6f,1,0xff543736,0xff402b34);
             face(.07f,.89f-.16f*h,.7f,.92f-.16f*h,0xff82593b);
+            // Broken contour lines recede into each arch. A thin curtain
+            // of dust falls down the lee side, distinct from solid sand.
+            for(int j=0;j<5;++j){
+                const float a=.72f-j*.076f, lip=y+.02f*j;
+                face(a,lip,a+.094f,lip+.073f,0x9a8f5345,0xcc462f42);
+                face(.02f+.04f*j,lip-.026f,.54f-j*.036f,lip-.020f,0x80e0ab68);
+            }
+            const float dust=b+.034f;
+            face(dust,y+.25f,dust+.012f,y+.64f,0xaae8a463,0x00673c46);
+            face(dust-.045f,y+.25f,dust+.10f,y+.58f,0x3cdc894d,0x00b36655);
+            for(int j=0;j<3;++j){
+                const float grain=t+.31f*j;
+                const float g=y+.26f+.28f*(grain-std::floor(grain));
+                const float a=dust+.031f*j;
+                face(a,g,a+.014f,g+.005f,0xadeec980);
+            }
         }else{
             // Jagged shale, split planes and interrupted mineral glints.
             const float y=.68f-.44f*h+lift;
@@ -229,6 +269,14 @@ template<class Q> unsigned drawDeepBackdrop(unsigned backgroundId,Q* dst,unsigne
             face(.65f,.86f-.31f*w,.89f,1,0xff3b395c,0xff211c36);
             face(.72f,.81f-.31f*w,.86f,.86f-.31f*w,light,0xff3b395c);
             face(.05f,0,.68f,.12f+.14f*w,0xff332547,0x00232039);
+            // Split-tip crystal clusters. Never use the warm Lumen beacon.
+            for(int j=0;j<3;++j){
+                const float a=.45f+j*.063f, z=y+.029f*j;
+                face(a,z-.06f,a+.046f,y+.40f,0x9c8787b7,0x00453e7b);
+                face(a+.014f,z-.083f,a+.042f,z-.06f,0xba98aacf,0xff6663a1);
+                face(a,z-.06f,a+.009f,z+.18f,0xcaaadbec,0x00314963);
+            }
+            face(.31f,y+.064f,.56f,y+.069f,(unsigned(100*pulse)<<24)|0x00c3fafc);
         }
     }
     return used;

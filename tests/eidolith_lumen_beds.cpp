@@ -14,6 +14,14 @@ int main() {
         const auto b = beds::unpack(i);
         assert(b.tile == i && !b.contact && b.material == 0);
     }
+    for (unsigned code=0; code<8; ++code) {
+        Quad q{}; q.ta=.7f; q.ba=.4f;
+        beds::reflect(q,code);
+        assert(q.ta==.7f && q.ba==.4f);
+        if (!code) assert(q.tr==0 && q.tb==0);
+        else if (code<4) assert(q.tr>q.tb && q.br<q.tr);
+        else assert(q.tr<q.tb && q.bb<q.tb);
+    }
     unsigned seen = 0;
     for (int i = -1; i < 240; ++i) for (unsigned m = 0; m < 32; ++m)
     for (unsigned contact : {0u,1u}) for (unsigned limit : {0u,1u,2u}) {

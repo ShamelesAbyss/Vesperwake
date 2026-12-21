@@ -211,7 +211,8 @@ int32_t eidolith_world_read_snapshot_v2(
 int32_t eidolith_horizon_view_stats_v1(EidolithRuntime*, uint64_t*, size_t);
 #endif
 int32_t eidolith_river_view_stats_v1(EidolithRuntime*, uint64_t*, size_t);
-int32_t eidolith_world_sample_field_v1(EidolithRuntime*, int32_t, int32_t, size_t, size_t, uint8_t*);
+int32_t eidolith_world_glow_counts_v1(EidolithRuntime*, uint64_t*, size_t);
+int32_t eidolith_world_sample_lit_v1(EidolithRuntime*, int32_t, int32_t, size_t, size_t, uint8_t*);
 int32_t eidolith_world_sample_viewport_v2(
     EidolithRuntime* handle,
     int32_t left,
@@ -245,7 +246,7 @@ struct AudioCallbackCtx {
 struct NexusHost {
     RIVER_ACCOUNT("nexus")
     // One bounded staging buffer per host. Never borrow it across unlock.
-    uint8_t river_window[16384]{};
+    uint8_t river_window[2*16384]{};
     std::mutex runtime_mu{};
     EidolithRuntime* runtime{nullptr};
     AudioCallbackCtx audio_ctx{};
@@ -1152,30 +1153,34 @@ Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeWorldSampleViewpo
     auto* host = reinterpret_cast<NexusHost*>(handle);
     if (!host || !host->runtime || !outCells || cols <= 0 || rows <= 0) return -1;
     const int64_t total64 = static_cast<int64_t>(cols) * static_cast<int64_t>(rows);
-    if (total64 <= 0 || total64 > 16384 || env->GetArrayLength(outCells) < total64) return -2;
+    if (total64 <= 0 || total64 > 16384 || env->GetArrayLength(outCells) < total64 * (geological ? 2 : 1)) return -2;
     auto* buf = host->river_window;
     int32_t n = -1;
     {
         std::lock_guard<std::mutex> lock(host->runtime_mu);
-        const auto read = geological ? eidolith_world_sample_field_v1 : eidolith_world_sample_viewport_v2;
+        const auto read = geological ? eidolith_world_sample_lit_v1 : eidolith_world_sample_viewport_v2;
         n = read(
             host->runtime, left, top, static_cast<size_t>(cols), static_cast<size_t>(rows), buf);
         if (n > total64) return -2;
-        if (n > 0) env->SetByteArrayRegion(outCells, 0, n, reinterpret_cast<const jbyte*>(buf));
+        if (n > 0) env->SetByteArrayRegion(outCells, 0, geological ? 2*n : n, reinterpret_cast<const jbyte*>(buf));
 #ifdef VESPER_RIVER_OWNERS
         uint64_t evidence[8]{};
         if (n > 0 && eidolith_river_view_stats_v1(host->runtime,evidence,8)==8 &&
-            (evidence[0] <= 3 || evidence[0]%120 == 0)) {
+            (evidence[0] <= 3 || evidence[0]%120 == 0 || (geological && evidence[7] && evidence[0]<=64))) {
             using Value = unsigned long long;
-            int mapped = 0, extended = 0;
+            uint64_t glow[4]{};
+            eidolith_world_glow_counts_v1(host->runtime,glow,4);
+            int mapped = 0, extended = 0, colored = 0;
             for (int i = 0; i < n; ++i) {
                 mapped += (buf[i] >> 3) > 0;
                 extended += (buf[i] >> 3) > 10;
+                colored += geological && buf[i+n] != 0;
             }
             __android_log_print(ANDROID_LOG_INFO, "RiverStrip",
-              "v7 requests=%llu full=%llu sampled=%llu reused=%llu pans=%llu invalid=%llu idle=%llu edits=%llu classified=%d extended=%d",
+              "v7 requests=%llu full=%llu sampled=%llu reused=%llu pans=%llu invalid=%llu idle=%llu edits=%llu classified=%d extended=%d light=%d windows=%llu hits=%llu patches=%llu nodes=%llu",
               Value(evidence[0]),Value(evidence[1]),Value(evidence[2]),Value(evidence[3]),
-              Value(evidence[4]),Value(evidence[5]),Value(evidence[6]),Value(evidence[7]),mapped,extended);
+              Value(evidence[4]),Value(evidence[5]),Value(evidence[6]),Value(evidence[7]),mapped,extended,
+              colored,Value(glow[0]),Value(glow[1]),Value(glow[2]),Value(glow[3]));
         }
 #endif
 #ifdef VESPER_HORIZON_COMPARISON

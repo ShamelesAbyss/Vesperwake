@@ -36,6 +36,20 @@ constexpr Ink stone[] = {
 };
 static_assert(sizeof(stone) / sizeof(Ink) == 32);
 
+// Reflected lamp and spring light, encoded separately from visibility.
+// Keep the alpha gradient and existing quad budget.
+template<class Q>
+void reflect(Q& q, unsigned code) noexcept {
+    if (!code || code > 7u) return;
+    const bool blue = code >= 4;
+    const float t = blue ? (code-3)*.25f : code/3.f;
+    const float r = t*(blue ? .03f : .36f);
+    const float g = t*(blue ? .26f : .17f);
+    const float b = t*(blue ? .32f : .035f);
+    q.tr += (1.f-q.tr)*r; q.tg += (1.f-q.tg)*g; q.tb += (1.f-q.tb)*b;
+    q.br += (1.f-q.br)*r*.57f; q.bg += (1.f-q.bg)*g*.57f; q.bb += (1.f-q.bb)*b*.57f;
+}
+
 // For a solid, modify its atlas quad and optionally add one inset. For a
 // liquid use two translucent bands. No extra sampler, allocation or clock.
 template<class Q>

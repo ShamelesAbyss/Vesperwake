@@ -932,6 +932,11 @@ internal class WaterJourney(
             }.minByOrNull { abs(it%width+start.fieldLeft+.5-start.x) } ?: error("No wet roof over a visible hollow")
             val column=roof%width+start.fieldLeft
             val level=roof/width+start.fieldTop
+            fun reflectedAt(p:DrawnPrisma):Int {
+                val i=(level-p.fieldTop)*p.fieldWidth+column-p.fieldLeft
+                return checkNotNull(p.reflected)[i].toInt()
+            }
+            check(reflectedAt(start)==0)
             log("seed=$seed reservoir=$column,$level")
             walk(column)
             until(5000,"settled on pool bed"){frame().grounded && frame().mineMode}
@@ -959,7 +964,10 @@ internal class WaterJourney(
                     }
                 }==true
             }
-            log("stock=${stock(before)}->${stock(frame())} water below sill")
+            val after=frame()
+            val tone=reflectedAt(after)
+            check(tone in 4..7){"No cool light through the excavated bed ($tone)"}
+            log("stock=${stock(before)}->${stock(after)} water below sill light 0->$tone")
             shot("runoff")
         } finally {
             test.runOnMainSync {field.setTag(R.id.vesper_prisma_proof,null)}

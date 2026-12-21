@@ -78,6 +78,7 @@ if [[ $mode == pool ]]; then
   step pool basin WATERSHED_PASS -e geometry wide
   step cold basinCold WATERSHED_PASS -e geometry wide
   grep -Fq 'pool-mass-' cold.log
+  grep -E 'RiverStrip.*light=[1-9].*nodes=[1-9]' guest.log >spring.log
   mode=watershed
   exit 0
 fi
