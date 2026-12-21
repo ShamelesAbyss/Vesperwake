@@ -19,6 +19,7 @@
 #include "eidolith_vitrial.hpp"
 #include "eidolith_hearth.hpp"
 #include "eidolith_beds.hpp"
+#include "eidolith_strata.hpp"
 #include "eidolith_idle_transfer.hpp"
 #include "eidolith_lumen_transform.hpp"
 #include "lumen_quad_frag_spv.hpp"
@@ -1217,6 +1218,9 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
             if (atlas_mem != VK_NULL_HANDLE) { vkFreeMemory(device, atlas_mem, nullptr); atlas_mem = VK_NULL_HANDLE; }
             atlas_gpu_w = 0; atlas_gpu_h = 0; atlas_gpu_resident = false;
             GpuTexture tmp{};
+            // Build once on the worker, outside the mailbox lock. A retained
+            // page already contains the extension after a surface recreation.
+            strata::append(atlas_cpu.rgba,atlas_cpu.width,atlas_cpu.height);
             if (!uploadGpuTexture(tmp, atlas_cpu, 0u, VK_FILTER_NEAREST)) return false;
             atlas_image = tmp.image;
             atlas_mem = tmp.mem;
@@ -1659,7 +1663,12 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         bool trailDrawn=false, vistaSeen=false;
         unsigned treesLeft=kMaxTrees*kTreeBudget;
         unsigned visitorsLeft=kMaxVisitors;
+        strata::Clock strataClock{};
         for (const auto& q : frame.bg_quads) {
+            if (q.flags==strata::kCommand) {
+                strataClock.accept(q);
+                continue;
+            }
             if(q.flags==kVistaCommand) {
                 if(!vistaSeen) n+=drawVitrial(q,out+n,kVistaBudget,frame.view_w,frame.view_h);
                 vistaSeen=true;
@@ -1687,6 +1696,7 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
             out[n++] = q;
         }
 
+        const bool extended = atlas_gpu_w==strata::width && atlas_gpu_h==strata::height;
         const float inv_w = 1.0f / static_cast<float>(atlas_gpu_w);
         const float inv_h = 1.0f / static_cast<float>(atlas_gpu_h);
         const int32_t cols = frame.cols;
@@ -1717,6 +1727,28 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
                 const uint8_t lvl = lbyte & 0x0Fu;
                 const unsigned bounce = (lbyte >> 4) & 7u;
 
+                // Only classify natural C4 beds. Journal edits, active Lumen
+                // and every untagged world keep their original Prisma IDs.
+                if (extended && bed.material && n<kMaxInstances &&
+                    ((tid>=0 && tid<kTerrainCount && (tid<144 || tid>=192)) ||
+                     (tid<0 && (bed.material==1 || (bed.material>=24 && bed.material<=27))))) {
+                    const auto face=strata::neighbors(frame.terrain_ids,c,r,cols,rows,bed.material);
+                    const float t=beds::shade(deep_air,lvl,day,face.mask!=15);
+                    QuadInstance q{};
+                    q.x0=x0; q.y0=y0; q.x1=x1; q.y1=y1;
+                    strata::paint(q,strataClock,c,r,bed,face,t,bounce);
+                    out[n++]=q;
+                    // Exposed moss inherits the original irregular green lip.
+                    // Crop its source and destination equally to show the bed.
+                    if (face.open && tid>=0 && tid<48 && n<kMaxInstances) {
+                        const float sx=float((tid%kAtlasCols)*kAtlasStride+kAtlasPadding);
+                        const float sy=float((tid/kAtlasCols)*kAtlasStride+kAtlasPadding);
+                        out[n++]=QuadInstance{x0,y0,x1,y0+(y1-y0)*.25f,
+                            sx*inv_w,sy*inv_h,(sx+kTilePx)*inv_w,(sy+6)*inv_h,
+                            t,t,t,1.f,t,t,t,.38f,1u};
+                    }
+                    continue;
+                }
                 if (tid < 0 || tid >= kTerrainCount) {
                     if (bed.material != 0) {
                         QuadInstance area{x0,y0,x1,y1,0,0,0,0,0,0,0,0,0,0,0,0,0u};

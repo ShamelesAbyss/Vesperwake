@@ -115,6 +115,11 @@ class GenesisSmoke : Instrumentation() {
         val issue=find("World could not be opened") ?: find("Gameplay halted.")
         error("No visible focused button: $label. Active blocker: ${issue?.text ?: "none reported"}")
     }
+    private fun openSurvey() {
+        touch("Survey")
+        if(BuildConfig.RIVER_REPORT)dialogAction("Survey")
+    }
+
     private fun touch(label: String, holdMs: Long = 0) {
         if(label=="Info" || label=="Sound") {
             touch("Pause")
@@ -570,7 +575,7 @@ class GenesisSmoke : Instrumentation() {
     private fun worlds(trace:String?=null) {
         fun mark(stage:String) { if(trace!=null) checkpoint("$trace-$stage") }
         waitForVulkanInputWitness()
-        mark("survey-touch"); touch("Survey"); target("A Light to Come Back To")
+        mark("survey-touch"); openSurvey(); target("A Light to Come Back To")
         mark("trailmarks-open"); dialogAction("Manage"); target("Session trailmarks")
         mark("expeditions-open")
         dialogAction("Worlds"); target("Expeditions")
@@ -916,6 +921,11 @@ class GenesisSmoke : Instrumentation() {
             runs++
         }
         check(runs==6)
+        touch("Survey")
+        target("Minimap")
+        capture("create-visit-map.png")
+        dialogAction("Close")
+        waitForVulkanInputWitness()
         touch("Pack")
         target("Gear")
         capture("create-pack.png")
@@ -2360,7 +2370,7 @@ class GenesisSmoke : Instrumentation() {
             requireRendered("seed-two field settled") { it[4]>=20.0 }
             explorationViewport("begin")
             fun markHere() {
-                touch("Survey"); target("A Light to Come Back To")
+                openSurvey(); target("A Light to Come Back To")
                 val tick=checkNotNull(proof.get()).tick
                 dialogAction("Mark footing")
                 requireRendered("worker recorded a mark after closing Survey") { it[4]>tick+2 && it[6]==0.0 }
@@ -2378,7 +2388,7 @@ class GenesisSmoke : Instrumentation() {
                 requireRendered("movement released") { it[6]==0.0 }
             }
             markHere()
-            touch("Survey")
+            openSurvey()
             target("You’re standing at trailmark 1.") // Exact settled center of pristine seed-two spawn.
             val weatherLabels=com.shamelessabyss.vesperwake.core.RainShelterStatus.entries
                 .filter { it!=com.shamelessabyss.vesperwake.core.RainShelterStatus.NOT_READY }
@@ -2392,7 +2402,7 @@ class GenesisSmoke : Instrumentation() {
                 return listOf("You’re standing at trailmark 1.",
                     "Trailmark 1 is on this map tile. Settle on its footing.").single { report.contains(it) }
             }
-            touch("Survey"); val localMarkText=nearbyFirstMarkText()
+            openSurvey(); val localMarkText=nearbyFirstMarkText()
             val until=SystemClock.uptimeMillis()+4_000L
             while(proof.get()?.paused!=true && SystemClock.uptimeMillis()<until) SystemClock.sleep(40)
             val held=checkNotNull(proof.get()).also { check(it.paused) }
@@ -3141,7 +3151,7 @@ class GenesisSmoke : Instrumentation() {
                 it.material==earth && it.stock==1 && it.committed==true && it.committedCaption=="Placed Earth"
             }
             dialogAction("Use") // With no new aim, a second Use must not change the world.
-            touch("Survey"); target("A Light to Come Back To")
+            openSurvey(); target("A Light to Come Back To")
             dismissDialog("A Light to Come Back To","Jump")
             requireRendered("held build left normal input neutral after modal") { it[6]==0.0 && it[7]==0.0 && it[8]==0.0 }
             val old=checkNotNull(resumed)
@@ -4410,7 +4420,7 @@ class GenesisSmoke : Instrumentation() {
             checkpoint("craft-visible")
             dismissDialog("Mossbound Pick", "Craft")
             checkpoint("craft-dismissed")
-            touch("Survey")
+            openSurvey()
             target("A Light to Come Back To"); target("nearby earth")
             dismissDialog("A Light to Come Back To", "Guard")
             checkpoint("survey-visible-and-dismissed")

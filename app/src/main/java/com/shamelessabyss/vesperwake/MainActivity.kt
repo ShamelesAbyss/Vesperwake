@@ -1767,7 +1767,7 @@ class MainActivity : Activity(), MenuSaveOwner {
             hotbar.addCommands(tool,nativeControl("Craft","⚒") { showPanel(Panel.CRAFT) },
                 nativeControl("Journal","▤") { showPanel(Panel.JOURNAL) })
             val layer=NightDeck(this,face,hotbar,
-                nativeControl("Survey","⌖") { showPanel(Panel.SURVEY) },
+                nativeControl("Survey","⌖") { showNightMap() },
                 nativeControl("Pack","▣") { showNightPack() },
                 nativeControl("Pause","Ⅱ") { showPanel(Panel.PAUSE) },
                 jumpButton,use,guardButton) { field.arrangeDeck(it) }
@@ -1852,6 +1852,31 @@ class MainActivity : Activity(), MenuSaveOwner {
         }
         super.onSaveInstanceState(state)
     }
+    private fun showNightMap() {
+        val owner=field
+        if(dialog==null && !owner.gameplayAllowed) return
+        releaseModalReads()
+        hardware.reset()
+        owner.setMenuOpen(true)
+        val old=dialog
+        old?.setOnDismissListener(null)
+        old?.dismiss()
+        val map=NightMap(this,owner.nightChart)
+        val win=map.window
+        fun live()=owner===field && ownsModal(win)
+        map.onSurvey={ if(live()) showPanel(Panel.SURVEY) }
+        map.onManage={ if(live()) showTrailmarks() }
+        map.onMark={ if(live()) { owner.requestTrailmark(0); win.dismiss() } }
+        playCue(GlassCue.UI)
+        presentModal(win,Panel.SURVEY)
+        if(live()) {
+            map.place()
+            owner.readNightStores { stores ->
+                if(live()) { owner.nightChart.stores(stores); map.refresh() }
+            }
+        }
+    }
+
     private fun showNightPack(gear:Boolean=false) {
         if(dialog!=null || !field.gameplayAllowed) return
         val owner=field
@@ -1862,7 +1887,7 @@ class MainActivity : Activity(), MenuSaveOwner {
         fun live()=owner===field && ownsModal(win)
         sheet.onAction={ action -> if(live()) when(action) {
             NightPack.Action.PACK -> showPanel(Panel.BACKPACK)
-            NightPack.Action.MAP -> showPanel(Panel.SURVEY)
+            NightPack.Action.MAP -> showNightMap()
             NightPack.Action.JOURNAL -> showPanel(Panel.JOURNAL)
             NightPack.Action.CRAFT -> showPanel(Panel.WORKSHOP)
         } }
@@ -1879,7 +1904,7 @@ class MainActivity : Activity(), MenuSaveOwner {
         presentModal(win,Panel.BACKPACK)
         if(live()) {
             sheet.place()
-            owner.readNightStores { stores -> if(live()) sheet.showStores(stores) }
+            owner.readNightStores { stores -> if(live()) { owner.nightChart.stores(stores); sheet.showStores(stores) } }
             if(owner.hasPatternBook()) owner.readPatternBook { sid,page ->
                 if(live()) sheet.showPatterns(page) { id ->
                     if(live()) {
@@ -2627,6 +2652,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private data class PatternPick(val session:Long,val revision:Int,val id:Int,val selected:Boolean)
     private val pickPattern=AtomicReference<PatternPick?>()
     fun ending()=NightfallEnding.read(latest?.road?.wild)
+    val nightChart=NightChart()
     fun readNightStores(deliver:(NightStores)->Unit) {
         val sid=nativeWorldSessionId
         val opened=menuGate
@@ -4380,6 +4406,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 p.wildlifeMenu==menuGate.revision && p.wildlifeViewport==viewportGate.revision &&
                 p.wildlifeLifecycle==wildlifeLifecycle
             val canAnimateField=motionContextCurrent && p.clockTicks<Long.MAX_VALUE && !reduceAmbientMotion
+            if(BuildConfig.RIVER_REPORT)
+                vkBgBatch.rect(p.left.toFloat(),p.top.toFloat(),
+                    if(canAnimateField && !weatherMotionReduced)(p.clockTicks%1440L).toFloat() else 0f,0f,0,12)
             if(p.x!=p.x0) playerFacesLeft=p.x<p.x0
 
             // BG layer: moon, stars, parallax skyline, strata cave backing
@@ -4719,6 +4748,12 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                             p.exhausted || wispArmed || committed!=null || lastStepHint!=null }).orEmpty().take(62)
                     val rwid=minOf(width-2*gap, maxOf(288f*scale,minOf(342f*scale,width*.47f)))
                     val rt=edge+gap*2
+                    if(BuildConfig.RIVER_REPORT && age>=250 && !p.exhausted && p.warning==null &&
+                        p.bell?.site==null && road?.duel!=true && p.target==null && building==null &&
+                        status.isBlank() && motionContextCurrent && atPlayerCamera() && !lumenOverlay.isOpen)
+                        nightChart.mini(vkFgBatch,gAtlas,width-gap,rt,scale,
+                            if(road==null)width.toFloat() else width-rwid-gap*3,height.toFloat())
+
                     if(status.isNotBlank()) {
                         val aiming=building!=null || p.target!=null
                         val above=if(aiming) {
@@ -4763,6 +4798,12 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         nativeWorldRuntime?.vulkanProofSnapshot(vkProofBuf)
         val vulkanPresented=vulkanProvenActive && vkProofBuf[0]==1L && vkProofBuf[3]>0L
         if(vulkanPresented) {
+            if(BuildConfig.RIVER_REPORT && active && !menuGate.open && viewportPlaying && atPlayerCamera())
+                nightChart.observe(nativeWorldSessionId,p.clockTicks,p.x,p.y,p.rasterEpoch,
+                    p.left,p.top,p.area.cols,p.area.rows,terrainCells,p.geology,p.visibility,
+                    p.strata,p.landmark,p.pins,trailSurvey.bearing?.markId ?: p.route?.mark?.id,p.road,p.biome,
+                    width/u,height/u)
+
             lastProvenEpoch=vkProofBuf[1]
             lastProvenGeneration=vkProofBuf[2]
             vulkanProvenCurrentEpoch=true
