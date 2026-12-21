@@ -15,14 +15,19 @@ test -z "$(adb shell pm path "$app")"
 adb install ../app/build/outputs/apk/debug/app-debug.apk
 adb install -t ../app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 adb shell wm dismiss-keyguard
-adb shell am start -W -a android.settings.SETTINGS
-adb shell am force-stop com.android.launcher3
+# The slim ATD image omits both Settings and the stock launcher.
+if [[ ${1:-} != displays ]]; then
+  adb shell am start -W -a android.settings.SETTINGS
+  adb shell am force-stop com.android.launcher3
+fi
 adb logcat -v threadtime -s AndroidRuntime:E WaterJourney:I Vulkan:E libc:F >guest.log &
 logpid=$!
 finish() {
   set +e
   kill "$logpid" 2>/dev/null
   timeout 10s adb exec-out screencap -p >end.png
+  timeout 8s adb shell dumpsys SurfaceFlinger --list >layers.txt
+  timeout 8s adb shell dumpsys window windows >focus.txt
   timeout 8s adb shell dumpsys activity exit-info "$app" >exit-info.txt
   timeout 12s adb exec-out run-as "$app" tar -cf - files > capture.tar
   if test -s capture.tar; then
@@ -38,15 +43,14 @@ step() {
   timeout 210s adb shell am instrument -w -r -e scenario "$scenario" "$@" "$app.test/$ns.GenesisSmoke" | tee "$name.log"
   grep -Fq "$expected" "$name.log"
   grep -Fq "INSTRUMENTATION_CODE: -1" "$name.log"
-  # One Android memory sample after each instrumentation exit. Missing process
-  # is recorded explicitly rather than interpreted as a zero-byte measurement.
-  timeout 8s adb shell dumpsys meminfo "$app" >"$name-memory.txt" || echo unavailable >>"$name-memory.txt"
+  if [[ $scenario == riverSlots ]]; then
+    mkdir "$name-frames"
+    adb exec-out run-as "$app" tar -cf - files | tar -xf - -C "$name-frames" --wildcards 'files/switch-*'
+  fi
 }
 size 540x1200 210
 step create riverCreate RIVER_CREATE_PASS
 step compact riverSlots RIVER_SWITCH_PASS
-mkdir compact
-adb exec-out run-as "$app" tar -cf - files | tar -xf - -C compact --wildcards 'files/switch-*'
 size 1040x850 160
 step wide riverSlots RIVER_SWITCH_PASS
 if [[ ${1:-} == displays ]]; then

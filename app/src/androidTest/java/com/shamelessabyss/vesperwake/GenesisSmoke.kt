@@ -323,17 +323,57 @@ class GenesisSmoke : Instrumentation() {
         }
     }
 
+    // Compare the compositor output and the game's SurfaceView on every
+    // destination. Keep both images even if the colour assertion fails.
+    private fun riverWitness(name:String) {
+        fun surface(v:View):android.view.SurfaceView? {
+            if(v is android.view.SurfaceView)return v
+            if(v is ViewGroup) for(i in 0 until v.childCount)
+                surface(v.getChildAt(i))?.let { return it }
+            return null
+        }
+        val memory=android.os.Debug.MemoryInfo()
+        android.os.Debug.getMemoryInfo(memory)
+        File(targetContext.filesDir,"$name-memory.tsv").writeText(
+            "pss_kib\tprivate_dirty_kib\tnative_heap_bytes\n"+
+            "${memory.totalPss}\t${memory.totalPrivateDirty}\t${android.os.Debug.getNativeHeapAllocatedSize()}\n")
+        val latch=java.util.concurrent.CountDownLatch(1)
+        lateinit var buffer:Bitmap
+        var status=-1
+        runOnMainSync {
+            val view=checkNotNull(surface(checkNotNull(resumed).window.decorView))
+            check(view.width>0 && view.height>0 && view.holder.surface.isValid)
+            buffer=Bitmap.createBitmap(view.width,view.height,Bitmap.Config.ARGB_8888)
+            android.view.PixelCopy.request(view,buffer,{ result ->
+                status=result
+                latch.countDown()
+            },android.os.Handler(android.os.Looper.getMainLooper()))
+        }
+        check(latch.await(5,java.util.concurrent.TimeUnit.SECONDS)) { "Timed out copying $name" }
+        try {
+            check(status==android.view.PixelCopy.SUCCESS) { "PixelCopy $name returned $status" }
+            File(targetContext.filesDir,"$name-buffer.png").outputStream().use {
+                check(buffer.compress(Bitmap.CompressFormat.PNG,100,it))
+            }
+            val colors=HashSet<Int>()
+            for(y in buffer.height/5 until buffer.height*4/5 step 9)
+                for(x in 0 until buffer.width step 9) colors.add(buffer.getPixel(x,y))
+            check(colors.size>=24) { "$name Vulkan surface has only ${colors.size} colours" }
+        } finally { buffer.recycle() }
+    }
+
     private fun capture(name:String) {
         val image=uiAutomation.takeScreenshot() ?: error("Missing $name emulator screenshot")
         try {
+            File(targetContext.filesDir,name).outputStream().use { out ->
+                check(image.compress(Bitmap.CompressFormat.PNG,100,out))
+            }
+            if(name.startsWith("switch-") && "-to-" in name)riverWitness(name.removeSuffix(".png"))
             if(name.startsWith("switch-")) {
                 val colors=HashSet<Int>()
                 for(y in image.height/5 until image.height*4/5 step 9)
                     for(x in 0 until image.width step 9) colors.add(image.getPixel(x,y))
                 check(colors.size>=24) { "$name has only ${colors.size} colors across the field" }
-            }
-            File(targetContext.filesDir,name).outputStream().use { out ->
-                check(image.compress(Bitmap.CompressFormat.PNG,100,out))
             }
         } finally { image.recycle() }
     }
