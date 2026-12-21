@@ -462,7 +462,16 @@ fn main() -> std::io::Result<()> {
     let out = |suffix: &str| {
         File::create(folder.join(format!("roots-survey-{suffix}.csv"))).map(BufWriter::new)
     };
-    let starts_only = env::args().nth(3).as_deref() == Some("starts");
+    let holdout = env::args().nth(3).as_deref() == Some("validate");
+    let starts_only = holdout || env::args().nth(3).as_deref() == Some("starts");
+    let seeds: Vec<i64> = if holdout {
+        include_str!("../../../tests/river-timber-holdout.txt")
+            .lines()
+            .map(|x| x.parse().unwrap())
+            .collect()
+    } else {
+        (-256i64..256).chain(HOLD).chain(FRESH).collect()
+    };
     let mut starts = out("starts")?;
     let mut regions = out("regions")?;
     let mut table = out("habitats")?;
@@ -478,12 +487,14 @@ fn main() -> std::io::Result<()> {
     let mut windows = 0;
     for size in Size::ALL {
         let (width, h) = size.dimensions();
-        for seed in (-256i64..256).chain(HOLD).chain(FRESH) {
+        for &seed in &seeds {
             let mut w = settle(seed, size, profile);
             let mut p = [0; 28];
             w.grove_frame(&mut p);
             let extra = !(-256..256).contains(&seed);
-            let batch = if FRESH.contains(&seed) {
+            let batch = if holdout {
+                "validation"
+            } else if FRESH.contains(&seed) {
                 "fresh"
             } else if extra {
                 "holdout"
