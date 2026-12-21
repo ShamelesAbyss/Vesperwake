@@ -1055,14 +1055,20 @@ class GenesisSmoke : Instrumentation() {
         dialogAction("Close")
         waitForVulkanInputWitness()
         touch("Pack")
-        target("Gear")
-        capture("create-pack.png")
+        // A tab click can return before its layout and the compositor swap.
+        // Require a distinctive row from the new panel before taking evidence.
+        fun pageShot(label:String,file:String) {
+            target(label)
+            waitForIdleSync()
+            uiAutomation.waitForIdle(300,3000)
+            check(find(label)!=null) { "Panel changed before $file" }
+            capture(file)
+        }
+        pageShot("Favorites","create-pack.png")
         dialogAction("Gear")
-        uiAutomation.waitForIdle(200,2000)
-        capture("create-gear.png")
+        pageShot("Tools and building materials","create-gear.png")
         dialogAction("Craft")
-        uiAutomation.waitForIdle(200,2000)
-        capture("create-recipes.png")
+        pageShot("Pinned","create-recipes.png")
         dialogAction("Close")
         waitForVulkanInputWitness()
         witnessThumb(false,false,lost)
@@ -2343,7 +2349,7 @@ class GenesisSmoke : Instrumentation() {
             report=manager?.primaryClip?.getItemAt(0)?.text?.toString()
         }
         val copied=checkNotNull(report) { "App-owned focused diagnostics did not reach the clipboard" }
-        check(listOf("EIDOLITH backend:","LUMEN Direct Vulkan","epoch=","gen=","genFrames=","Frame callback intervals","App redraw intervals","App world draw wall time","Sound:","No telemetry is sent.").all { copied.contains(it) })
+        check(listOf("EIDOLITH backend:","LUMEN Direct Vulkan","epoch=","gen=","genFrames=","Active play ·","Repeat Vulkan counter","Frame callback intervals","App redraw intervals","App world draw wall time","Sound:","No telemetry is sent.").all { copied.contains(it) })
         checkpoint("local-clipboard-diagnostics-validated")
     }
     private fun verifyFieldPack(evidence:java.util.concurrent.atomic.AtomicReference<MenuClockObservation>?=null) {

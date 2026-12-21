@@ -1484,7 +1484,7 @@ class MainActivity : Activity(), MenuSaveOwner {
         field = Field(this,currentSlot,slotDirectory,::playCue,::updateNativeEnvironment,::playEchoCue,::playSpatialCue,::playLandingCue,
             onNativeFrame = { mx, my, jumpHeld, thermal, displayOnly ->
                 eidolithRuntime.step(
-                    displayHz = currentDisplayHz(),
+                    displayHz = liveDisplayHz,
                     thermalSeverity = thermal,
                     moveX = mx,
                     moveY = my,
@@ -1840,7 +1840,8 @@ class MainActivity : Activity(), MenuSaveOwner {
             currentPostureLabel = nextPosture
             recordLifecycleTransition(if (isRealFoldChange) "fold_posture_change" else "posture_observed", isRealFoldChange)
             if (isRealFoldChange) {
-                eidolithRuntime.step(displayHz = currentDisplayHz(), foldTransition = true)
+                liveDisplayHz=currentDisplayHz()
+                eidolithRuntime.step(displayHz = liveDisplayHz, foldTransition = true)
             }
         }
         setContentView(outer)
@@ -1980,10 +1981,20 @@ class MainActivity : Activity(), MenuSaveOwner {
             bmp.recycle()
         }
     }
+    // Main-thread only. Query the display on attachment and mode changes, not
+    // from every frame submission. Recheck on folding and activity migration.
+    private var liveDisplayHz = 60
+    private val displayEvents=object:android.hardware.display.DisplayManager.DisplayListener {
+        override fun onDisplayAdded(displayId:Int) = refresh()
+        override fun onDisplayRemoved(displayId:Int) = refresh()
+        override fun onDisplayChanged(displayId:Int) = refresh()
+        private fun refresh() { liveDisplayHz=currentDisplayHz() }
+    }
     private fun currentDisplayHz(): Int =
         if (android.os.Build.VERSION.SDK_INT >= 30) (display?.refreshRate ?: 60f).toInt().coerceAtLeast(1) else 60
     override fun onConfigurationChanged(configuration:android.content.res.Configuration) {
         super.onConfigurationChanged(configuration)
+        liveDisplayHz=currentDisplayHz()
         recordLifecycleTransition("config_resize_or_rotation", isRealFold = false)
         applyControlProfile()
     }
@@ -2009,12 +2020,21 @@ class MainActivity : Activity(), MenuSaveOwner {
         activeLifecycleState = st
         eidolithRuntime.setLifecycleState(st)
         eidolithRuntime.setPaused(false)
-        eidolithRuntime.step(displayHz = currentDisplayHz())
+        liveDisplayHz=currentDisplayHz()
+        if(android.os.Build.VERSION.SDK_INT>=30) {
+            getSystemService(android.hardware.display.DisplayManager::class.java)
+                ?.registerDisplayListener(displayEvents, null)
+        }
+        eidolithRuntime.step(displayHz = liveDisplayHz)
         recordLifecycleTransition("activity_resume")
         if (!eidolithRuntime.isAudioActive) glass.resume()
         field.resume()
     }
     override fun onPause() {
+        if(android.os.Build.VERSION.SDK_INT>=30) {
+            getSystemService(android.hardware.display.DisplayManager::class.java)
+                ?.unregisterDisplayListener(displayEvents)
+        }
         if(pendingDiagnosticsRequest==null) {
             activeLifecycleState = EidolithNativeRuntime.LIFECYCLE_BACKGROUNDED
             eidolithRuntime.setLifecycleState(EidolithNativeRuntime.LIFECYCLE_BACKGROUNDED)
@@ -3057,7 +3077,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     }
     fun diagnostics():String {
         val thermal=quality.rawStatus
-        val refresh=display?.mode?.refreshRate
+        val refresh=display?.refreshRate
         val vkl=context.packageManager.systemAvailableFeatures.firstOrNull {
             it.name==android.content.pm.PackageManager.FEATURE_VULKAN_HARDWARE_LEVEL
         }?.version
@@ -3071,7 +3091,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         }
         val local=latest
         val contextLine=if(local==null) "Field not sampled\n" else
-            "${if(local.biome==Biome.LANTERNFEN) "Lanternfen" else "Vitrial Steppe"}, ${local.weather.name.lowercase()}, resolve ${local.resolve} of 3\n"
+            "${local.road?.takeIf { it.expedition }?.region ?: if(local.biome==Biome.LANTERNFEN) "Lanternfen" else "Vitrial Steppe"}, ${local.weather.name.lowercase()}, resolve ${local.resolve} of 3\n"
         return "Renderer: LUMEN Direct Vulkan GPU Graphics Pipeline (retired Canvas world renderer)\n" + contextLine +
             ((local?.saveNotice ?: local?.mineNotice)?.let { "Field note: $it\n" } ?: "") +
             "Terrain cache (LUMEN): ${kotlinTimingSummary()}\n" +
@@ -3079,6 +3099,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             "Display refresh: ${refresh ?: "not reported"} Hz\n" +
             "Thermal status: ${thermal ?: "not reported"}; ${quality.tier.name.lowercase()} cosmetic budget\n" +
             "Android-reported Vulkan level: ${vkl ?: "not reported"}\n" +
+            "Active play · ${playTiming.recent.samples} recent intervals · median ${timingTail(playTiming.recent.percentileMs(50))} · p95 ${timingTail(playTiming.recent.percentileMs(95))} · p99 ${timingTail(playTiming.recent.percentileMs(99))}\n" +
+            "Since launch · ${playTiming.stalls} gaps over 50 ms · longest ${if(playTiming.pairs==0L) "not sampled" else (playTiming.worstUs/1000L).toString()+" ms"}\n" +
+            "Repeat Vulkan counter · ${playTiming.repeatedPresent} of ${playTiming.pairs} active pairs. This can include pending work.\n" +
             "Frame callback intervals: ${frameTimes.samples} samples; p95 ${timingTail(tail)}\n" +
             "App redraw intervals: ${drawTimes.samples} samples; p95 ${timingTail(drawTail)}\n" +
             "App world draw wall time (1 of 8 eligible draws): ${drawWall.samples} samples; p95 ${timingTail(drawWallTail)}\n" +
