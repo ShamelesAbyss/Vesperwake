@@ -114,3 +114,14 @@ TRL1 habitats 9 through 15 now fill the native panorama with twisted hanging roo
 The same scene record now selects Rimepeak (4), Sunscar (5), Cloudgardens (16), Zephyr Isles (17), Thunderwreath (19) and Astral Frontier (20). Blue alpine faces carry split snowcaps, and the desert silhouettes show layered mesas behind drifting dune grit. In the high sky, gardens trail water, sailstones carry striped canvas, narrow lightning forks stay localized to the storm banks and a ringed body rises behind drifting rubble. These cues stay on the distant plane. They grant no landing permission or movement abilities.
 
 Lanternfen retains its illustrated panorama when available. It also has a texture-independent fallback. The remaining numbered TRL1 habitats use the native panorama and the three special chamber backgrounds remain separate. The 20-treatment Linux sanitizer sweep exercised 245,760 deterministic host cases, including the fallback, with a peak of 762 of 800 quads. The host checks concern the scene emitter and do not prove full gameplay or physical display performance.
+
+### LUMEN material pixel test
+
+The software Vulkan job draws every packed motif and 15 quantities of water through the embedded Android quad vertex and fragment SPIR-V. The Linux fixture uses a CPU graphics queue, RGBA8 UNORM target, nearest terrain sampler and the same color blending equation as the game. It compares the sampled regions with the expected motif selected before sending the UVs to Vulkan. Alpha and empty space must match exactly. RGB allows one unit of UNORM rounding on a painted pixel. A second run intentionally redirects the first sample to a wrong UV and must fail with a pixel mismatch.
+
+The local Ubuntu llvmpipe run covered 311,296 opaque, 71,552 blended and 2,176 untouched pixels. This isolates atlas upload, sampling, clipping and blending. It does not run the Android compositor, the surface lifecycle or an expedition.
+
+```sh
+g++ -std=c++17 -Wall -Wextra -Werror -Wno-missing-field-initializers -pedantic -Iapp/src/main/cpp tests/vulkan_lumen_materials.cpp -lvulkan -o /tmp/vesper-lumen
+VK_DRIVER_FILES="$(find /usr/share/vulkan/icd.d -name 'lvp_icd*.json' -print -quit)" /tmp/vesper-lumen
+```
