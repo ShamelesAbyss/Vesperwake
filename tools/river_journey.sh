@@ -51,3 +51,18 @@ for leg in grove quarry regent wheel shaft recover returnhome relight bore bed c
   adb exec-out run-as "$app" cat files/vesperwake-world-slot-1.bin | sha256sum >"$leg.sha256"
 done
 step return riverSlots RIVER_SWITCH_PASS
+
+# Keep a second settlement on the same seed. Compare the original before
+# returning so a write to the wrong world cannot get hidden by reactivation.
+step cabin-switch riverCabin RIVER_SWITCH_PASS
+first=$(adb exec-out run-as "$app" cat files/vesperwake-world-slot-1.bin | sha256sum)
+for leg in grove camp homecheck; do
+  step "second-$leg" waterJourney WATER_JOURNEY_PASS -e from "$leg" -e until "$leg" -e slot 2 -e tree 5 -e seed 40101 -e terrain 2
+  test "$first" = "$(adb exec-out run-as "$app" cat files/vesperwake-world-slot-1.bin | sha256sum)"
+done
+step back riverBack RIVER_SWITCH_PASS
+size 1040x850 160
+for leg in echo tongue; do
+  step "$leg" waterJourney WATER_JOURNEY_PASS -e from "$leg" -e until "$leg" -e seed 40101 -e terrain 2 -e column -12
+  adb exec-out run-as "$app" cat files/journey/backend.json >"$leg.json"
+done

@@ -357,7 +357,7 @@ internal class WaterJourney(
     private fun duel(call:String){
         fun settle(ticks:Int=19) {
             val now=frame().tick
-            until(3500,"presentation after action"){frame().tick>=now+ticks}
+            until(12000,"presentation after action"){frame().tick>=now+ticks}
         }
         if(call=="Call Unstruck")settle()
         shot("shrine")
@@ -373,12 +373,12 @@ internal class WaterJourney(
         tap(prompt(call))
         var strikes=0
         while(strikes<7){
-            until(10000,"tell or relic"){labels().any{it.label.startsWith("Take relic")||it.label.contains("/   Deflect")||it.label.contains("/   Ground")}}
+            until(18000,"tell or relic"){labels().any{it.label.startsWith("Take relic")||it.label.contains("/   Deflect")||it.label.contains("/   Ground")}}
             if(labels().any{it.label.startsWith("Take relic")})break
             val guard=if(labels().any{it.label.contains("/   Deflect")})"Deflect" else "Ground"
-            if(strikes<3){settle(23);shot("tell-$strikes")}
+            if(strikes<3){settle(9);shot("tell-$strikes")}
             tap(prompt(guard))
-            val strike=prompt("Strike",6500)
+            val strike=prompt("Strike",12500)
             if(strikes==0){settle(12);shot("open")}
             tap(strike)
             strikes++
@@ -394,10 +394,12 @@ internal class WaterJourney(
     private fun depthRun(reopened:Boolean){
         val column=checkNotNull(args.getString("column")).toInt()
         if(reopened){
+            // A save may be mid-flight. Start measuring travel at rest.
+            until(32000,"floor on cold resume"){frame().grounded}
             val y=frame().y
             shot("return")
             tap(prompt("Tongue lift"))
-            until(6500,"relic lift"){frame().y<y-25}
+            until(14000,"relic lift"){frame().y<y-25}
             shot("ascent")
             if(args.getString("sky")=="1"){
                 repeat(12){
@@ -414,13 +416,22 @@ internal class WaterJourney(
                 }
                 error("No storm in this ascent")
             }
-            repeat(5){
-                if(frame().y<12)return@repeat
-                val start=frame().y
-                tap(prompt("Tongue lift",6000))
-                until(6000,"rise again"){frame().y<start-8}
+            val end=now()+75000
+            var next=frame().tick
+            while(now()<end && frame().y>=6) {
+                val offer=labels().firstOrNull{it.label=="Tongue lift" && it.enabled}
+                if(offer!=null && frame().tick>=next) {
+                    tap(offer)
+                    next=frame().tick+9
+                }
+                SystemClock.sleep(30)
             }
+            check(frame().y<6)
             shot("sky")
+            walk(column-4)
+            until(30000,"ground by the wheel"){frame().grounded}
+            check(frame().y < 14.0)
+            shot("bank")
             return
         }
         if(stage=="echo"){
@@ -428,7 +439,22 @@ internal class WaterJourney(
             // journal and mill all belong to this same earned campaign.
             prompt("Chime lift")
             shot("camp")
-            if(frame().y>8.5)tap(prompt("Chime lift"))
+            // A restored campaign can already be in the vault. Let loose sand
+            // settle before choosing a cut and never lift out of a found chamber.
+            if(frame().y in 8.5..12.0)tap(prompt("Chime lift"))
+            if(frame().y>60) {
+                val start=frame().tick
+                until(32000,"settled vault"){frame().tick>start+300 && frame().grounded}
+                shot("settled")
+                if(labels().any{it.label=="Cut alcove"}){
+                    tap(prompt("Cut alcove"))
+                    val progress=frame().tick
+                    until(30000,"vault floor"){frame().tick>progress+160 && frame().grounded}
+                    shot("alcove")
+                }
+                duel("Call Unstruck")
+                return
+            }
         } else check(frame().stone+frame().earth+frame().moss+frame().lumen==0)
         shot("start")
         walk(column)
@@ -437,6 +463,10 @@ internal class WaterJourney(
         while(cuts<90){
             until(7500,"survey settled"){
                 frame().grounded && labels().any{it.enabled && (it.label.startsWith("Cut")||it.label=="Center"||it.label.startsWith("Call Unstruck"))}
+            }
+            if(frame().y>60 && labels().any{it.label=="Cut alcove" || it.label.startsWith("Call Unstruck")}){
+                val at=frame().tick
+                until(25000,"stable bell landing"){frame().tick>at+240 && frame().grounded}
             }
             val actions=labels()
             if(actions.any{it.label.startsWith("Call Unstruck")})break
@@ -450,8 +480,11 @@ internal class WaterJourney(
             if(actions.any{it.label=="Cut alcove"}){
                 shot("slate")
                 tap(prompt("Cut alcove"))
-                prompt("Call Unstruck")
-                break
+                val opened=frame().tick
+                until(20000,"stone settled"){frame().tick>=opened+105 && frame().grounded}
+                if(labels().any{it.label.startsWith("Call Unstruck")})break
+                cuts++
+                continue
             }
             val y=frame().y
             tap(prompt("Cut down"))
@@ -461,6 +494,7 @@ internal class WaterJourney(
         }
         prompt("Call Unstruck")
         duel("Call Unstruck")
+        if(stage=="echo") return
         val y=frame().y
         tap(prompt("Tongue lift"))
         until(6000,"rise 25 tiles"){frame().y<y-25}
@@ -563,6 +597,8 @@ internal class WaterJourney(
                 waitForTicks(32)
                 watch("turn")
                 hit("Lift grate")
+                prompt("Set grate")
+                waitForTicks(30)
                 watch("rush")
                 hit("Set grate")
                 watch("meter")
@@ -633,6 +669,35 @@ internal class WaterJourney(
                     hit("Make 6")
                     prompt("Stow")
                     photo("ammo")
+                }
+            }
+            "camp","homecheck"->{
+                if(route=="camp"){
+                    selectTab("Market")
+                    hit("Soil2 -10C")
+                    hit("Soil2 -10C")
+                    photo("soil")
+                    walk(2)
+                    waitTicks(12)
+                }
+                selectTab("Dig")
+                selectTab("Camp")
+                if(route=="camp"){
+                    photo("site")
+                    hit("Build ")
+                    photo("shelter")
+                    hit("Set home")
+                }
+                prompt("Use spawn")
+                photo("home")
+                if(route=="homecheck"){
+                    hit("Cut roof")
+                    waitTicks(16)
+                    photo("breach")
+                    hit("Build ")
+                    waitTicks(16)
+                    prompt("Use spawn")
+                    photo("restored")
                 }
             }
             "shaft","brace"->{
@@ -798,6 +863,8 @@ internal class WaterJourney(
     }
     fun run() {
         val legs=linkedMapOf<String,()->Unit>(
+            "camp" to { homestead("camp") },
+            "homecheck" to { homestead("homecheck") },
             "grove" to { homestead("grove") },
             "quarry" to { waterworks("quarry") },
             "regent" to { waterworks("regent") },
@@ -883,14 +950,18 @@ internal class WaterJourney(
         }
         try {
             until(10000,"first rendered player") { pose.get()!=null }
-            val continental=from in listOf("quarry","regent","wheel","grove","shaft","brace","recover","returnhome","relight","bore","bed","echo","depth","tongue","trail","return")
+            val continental=from in listOf("camp","homecheck","quarry","regent","wheel","grove","shaft","brace","recover","returnhome","relight","bore","bed","echo","depth","tongue","trail","return")
             val actual=frame()
             val expected=args.getString("seed")?.toLong()
             if(continental){
                 check(expected!=null && actual.nativeSeed==expected && actual.profile==(args.getString("size")?.toInt()?:0)) {
                     "Wrong native profile or seed. Found ${actual.profile} ${actual.nativeSeed}"
                 }
-                val bytes=File(test.targetContext.filesDir,"vesperwake-world-slot-1.bin").readBytes()
+                val secondary=args.getString("slot")=="2"
+                val active=test.targetContext.getSharedPreferences("vesper_worlds_v1",0).getString("active",null)
+                check(active==(if(secondary)"TWO" else "ONE"))
+                val filename=if(secondary)"vesperwake-world-slot-2.bin" else "vesperwake-world-slot-1.bin"
+                val bytes=File(test.targetContext.filesDir,filename).readBytes()
                 val b=java.nio.ByteBuffer.wrap(bytes)
                 check(b.int==0x56504331 && b.getLong(24)==expected && b.get(32).toInt()==actual.profile)
                 val terrain=b.getShort(6).toInt()

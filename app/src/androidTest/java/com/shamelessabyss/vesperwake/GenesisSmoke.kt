@@ -3377,12 +3377,12 @@ class GenesisSmoke : Instrumentation() {
                 result.putString("stream","\nRIVER_CREATE_PASS\n")
                 finish(Activity.RESULT_OK,result); return
             }
-            if(scenario=="riverSlots") {
+            if(scenario=="riverSlots" || scenario=="riverCabin" || scenario=="riverBack") {
                 val storage=targetContext.getSharedPreferences("vesper_worlds_v1", Context.MODE_PRIVATE)
                 val slots=com.shamelessabyss.vesperwake.core.WorldSlot.entries
                 fun current()=storage.getString("active",null)
                 fun saved(n:Int)=File(targetContext.filesDir,slots[n].basename).readBytes()
-                check(current()=="ONE")
+                check(current()==(if(scenario=="riverBack") "TWO" else "ONE"))
                 val a=saved(1)
                 val b=saved(2)
                 val c=saved(3)
@@ -3390,8 +3390,13 @@ class GenesisSmoke : Instrumentation() {
                 check(a.slice(8..23)!=b.slice(8..23) && a.slice(24..32)==b.slice(24..32))
                 check(c.take(4)=="VSPR".toByteArray().toList() && c.slice(8..15)==a.slice(24..31))
                 launch()
-                var origin=1
-                for((ix,n) in listOf(2,3,1,2,1).withIndex()) {
+                var origin=if(scenario=="riverBack") 2 else 1
+                val order=when(scenario) {
+                    "riverCabin" -> listOf(2)
+                    "riverBack" -> listOf(1)
+                    else -> listOf(2,3,1,2,1)
+                }
+                for((ix,n) in order.withIndex()) {
                     val before=checkNotNull(resumed)
                     val untouched=(1..3).filter{it!=origin && it!=n}.associateWith(::saved)
                     waitForVulkanInputWitness()
