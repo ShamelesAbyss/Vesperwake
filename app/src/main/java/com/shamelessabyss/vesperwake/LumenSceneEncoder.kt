@@ -32,6 +32,10 @@ internal class LumenQuadBatch(val maxQuads: Int = MAX_QUADS, private val reserve
     var peak=0
         private set
 
+    /** Preflight a complete, noncritical drawing without spending the HUD reserve. */
+    internal fun canFitScene(n:Int):Boolean =
+        n>=0 && n<=maxQuads-count && n<=maxQuads-reserveForHud-(count-criticalCount)
+
     private fun reserve(flags:Int):Boolean {
         attempted++
         val critical=flags and FLAG_CRITICAL!=0
