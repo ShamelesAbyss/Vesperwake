@@ -9,6 +9,8 @@
 #include <cstring>
 #include <vector>
 
+#include "eidolith_field_marks.hpp"
+
 namespace eidolith::lumen::font {
 
 inline constexpr int32_t kAtlasSize = 256;
@@ -199,6 +201,8 @@ inline std::vector<uint8_t> rasterizeAtlasRgba() {
             }
         }
     }
+    static_assert(kAtlasSize==256 && ((kGlyphCount+kCols-1)/kCols)*kCellH<=112);
+    field_marks::paint(rgba);
     return rgba;
 }
 

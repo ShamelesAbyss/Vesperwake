@@ -218,37 +218,6 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
             b.rect(edge-.11f*u,endY,edge+.11f*u,endY+stroke,accent)
         }
     }
-    fun bar(b:LumenQuadBatch,font:LumenUiAtlas,x:Float,y:Float,w:Float,h:Float){
-        val crit=LumenQuadBatch.FLAG_CRITICAL
-        val white=0xfff9ead1.toInt()
-        val green=0xff9ce8cb.toInt()
-        val gold=0xffffbb68.toInt()
-        val danger=dead || page==2 && (p[14]!=0 || p[17] in 3..4)
-        val accent=if(danger)0xffff8865.toInt() else green
-        fun line(s:String,l:Float,t:Float,width:Float,em:Float,color:Int){
-            val size=min(h*em,(width-7)/font.measureWidth(s,1f).coerceAtLeast(1f))
-            b.text(font,s,l+(width-font.measureWidth(s,size))/2,t,size,color,crit)
-        }
-        if(open){
-            b.panel(x,y,x+w,y+h,0xf0201932.toInt(),accent,1f,crit)
-            line(title,x,y+h*.09f,w,.37f,if(danger)accent else white)
-            line(detail,x,y+h*.56f,w,.29f,accent)
-        }
-        for(side in (if(open)6 else 10) until 10+tabCount){
-            val s=label(side)
-            if(s.isEmpty())continue
-            val nav=side>=10
-            val active=nav && side-10==page
-            val span=w/(if(nav)tabCount else 4)
-            val l=x+(side-(if(nav)10 else 6))*span
-            val t=y+(if(nav)2 else 1)*h
-            val color=when{active->gold;nav->0xffcdc4ec.toInt();else->accent}
-            b.panel(l+1,t+2,l+span-1,t+h,if(active)0xf0442b43.toInt() else 0xeb171628.toInt(),color,1f,crit)
-            val space=s.indexOf(' ')
-            if(!nav && space>0 && font.measureWidth(s,h*.27f)>span-7f) {
-                line(s.substring(0,space),l,t+h*.18f,span,.29f,color)
-                line(s.substring(space+1),l,t+h*.54f,span,.29f,color)
-            } else line(s,l,t+h*.34f,span,.31f,color)
-        }
-    }
+    fun bar(b:LumenQuadBatch,font:LumenUiAtlas,x:Float,y:Float,w:Float,h:Float) =
+        FieldStrip.draw(this,b,font,x,y,w,h)
 }
