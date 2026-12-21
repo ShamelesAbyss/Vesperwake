@@ -936,6 +936,13 @@ internal class WaterJourney(
             until(4500,"same reachable cutting") {
                 frame().wildlife?.let { it[26]==107 && it[17]==x && it[18]==y }==true
             }
+            val offered=frame().tick
+            until(3500,"settled offer on original bank") {
+                val live=frame()
+                live.tick>=offered+25 && live.wildlife?.let {
+                    it[26]==107 && it[17]==x && it[18]==y
+                }==true
+            }
             shot("offer")
             val before=frame()
             tap(prompt("Cut reed"))

@@ -105,6 +105,41 @@ int main() {
         assert(img.canReusePresentSemaphore());
     }
 
+    // A slot can carry image B before A is acquired again. Waiting for
+    // A's stale submit token would now wait for B and potentially time out.
+    {
+        using eidolith::lumen::completeSlotSubmit;
+        struct Item { unsigned last_submit_fence; SwapchainImageLifecycle lifecycle; };
+        Item images[3]{};
+        for (auto& image : images) {
+            image.lifecycle.resetForGeneration(17);
+            image.lifecycle.onAcquired(17);
+        }
+        auto submit = [](Item& image, unsigned fence) {
+            image.last_submit_fence = fence;
+            image.lifecycle.onSubmitSucceeded();
+            image.lifecycle.onPresentSubmitted();
+        };
+        submit(images[0], 3);
+        submit(images[1], 4);
+        completeSlotSubmit(images, 0u);
+        assert(images[0].lifecycle.shouldWaitOnSubmitFence());
+        completeSlotSubmit(images, 3u);
+        assert(!images[0].last_submit_fence);
+        assert(!images[0].lifecycle.shouldWaitOnSubmitFence());
+        assert(!images[0].lifecycle.canReusePresentSemaphore());
+        assert(images[1].lifecycle.shouldWaitOnSubmitFence());
+        submit(images[2], 3);
+        assert(images[0].lifecycle.onAcquired(17));
+        assert(images[0].lifecycle.canReusePresentSemaphore());
+        assert(images[2].lifecycle.shouldWaitOnSubmitFence());
+        completeSlotSubmit(images, 3u);
+        assert(!images[2].lifecycle.canReusePresentSemaphore());
+        images[2].lifecycle.onPresentFenceSignaled();
+        assert(images[2].lifecycle.canReusePresentSemaphore());
+        assert(images[1].last_submit_fence == 4);
+    }
+
     // 3. Independent signal #2: same-generation re-acquire retires prior present.
     {
         SwapchainImageLifecycle img;

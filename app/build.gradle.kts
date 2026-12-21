@@ -131,6 +131,7 @@ android {
                     val cmakeArgs = mutableListOf(
                         "-DVESPER_PROBE=${if(enableVulkanProbe) "ON" else "OFF"}",
                         "-DVESPER_WSI=${if(enableWsi) "ON" else "OFF"}",
+                        "-DVESPER_RIVER_OWNERS=${if(livingPlanetV && trailsX64) "ON" else "OFF"}",
                         "-DVESPER_HORIZON_COMPARISON=${if(horizonComparison) "ON" else "OFF"}",
                         "-DVESPER_EIDOLITH=${if(hasEidolithFfi) "ON" else "OFF"}",
                     )
@@ -142,10 +143,10 @@ android {
             }
         }
         testInstrumentationRunner = if(enableWsi) "com.shamelessabyss.vesperwake.WsiSmoke" else "com.shamelessabyss.vesperwake.GenesisSmoke"
-        versionCode = when { livingPlanetV -> 30025; deepCountryQa -> 30004; livingPlanetM3 -> 30003; else -> 4 }
+        versionCode = when { livingPlanetV -> 30026; deepCountryQa -> 30004; livingPlanetM3 -> 30003; else -> 4 }
         versionName = when { ascensionFixtureX64 -> "preflight-x86.$gitShortSha"
-            horizonComparison -> "0.0.4-horizon.30025.$gitShortSha"
-            livingPlanetV -> "0.0.4-qa.30025.$gitShortSha"
+            horizonComparison -> "0.0.4-horizon.30026.$gitShortSha"
+            livingPlanetV -> "0.0.4-qa.30026.$gitShortSha"
             deepCountryQa -> "0.0.4-deepcountry.$gitShortSha"
             livingPlanetM3 -> "0.0.4-lp4.$gitShortSha"
             qaTester -> "$qaVersionName.$gitShortSha"

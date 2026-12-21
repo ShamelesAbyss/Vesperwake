@@ -12,6 +12,7 @@
 #include <android/log.h>
 #include <android/native_window_jni.h>
 #include <jni.h>
+#include "eidolith_owners.hpp"
 
 #include <atomic>
 #include <chrono>
@@ -239,6 +240,7 @@ struct AudioCallbackCtx {
 };
 
 struct NexusHost {
+    RIVER_ACCOUNT("nexus")
     std::mutex runtime_mu{};
     EidolithRuntime* runtime{nullptr};
     AudioCallbackCtx audio_ctx{};
@@ -339,8 +341,10 @@ Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeCreate(
     auto host = std::make_unique<NexusHost>();
     host->runtime = eidolith_runtime_create_v2(&cfg);
     if (!host->runtime) return 0;
+    RIVER_HOST("runtime-created");
     host->audio_ctx.audio_stream = eidolith_runtime_take_audio_stream_v2(host->runtime);
     openAudioOutput(host.get(), sample_rate_hz);
+    RIVER_HOST("audio-open",host->audio_active);
     return reinterpret_cast<jlong>(host.release());
 }
 
@@ -1274,6 +1278,7 @@ Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeDestroy(
     jlong handle) {
     auto* host = reinterpret_cast<NexusHost*>(handle);
     if (!host) return;
+    RIVER_HOST("closing");
     closeAudioOutput(host);
     host->vulkan.detachSurface();
     if (host->runtime) {
@@ -1284,5 +1289,6 @@ Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeDestroy(
         eidolith_audio_stream_destroy_v2(host->audio_ctx.audio_stream);
         host->audio_ctx.audio_stream = nullptr;
     }
+    RIVER_HOST("runtime-closed");
     delete host;
 }

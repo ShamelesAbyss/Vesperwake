@@ -28,7 +28,7 @@ if [[ ${1:-} != displays ]]; then
   adb shell am start -W -a android.settings.SETTINGS
   adb shell am force-stop com.android.launcher3
 fi
-adb logcat -v threadtime -s AndroidRuntime:E WaterJourney:I HorizonView:I Vulkan:E libc:F >guest.log &
+adb logcat -v threadtime -s AndroidRuntime:E WaterJourney:I HorizonView:I RiverOwners:I Vulkan:E libc:F >guest.log &
 logpid=$!
 mode=${1:-35}
 finish() {
@@ -64,6 +64,7 @@ step() {
   timeout 10s adb shell am force-stop "$app"
   local deadline=210
   if [[ $scenario == riverSoak || $scenario == riverControl ]]; then deadline=330; fi
+  echo "River phase $scenario" >>phases.log
   timeout "$deadline" adb shell am instrument -w -r -e scenario "$scenario" "$@" "$app.test/$ns.GenesisSmoke" | tee "$name.log"
   grep -Fq "$expected" "$name.log"
   grep -Fq "INSTRUMENTATION_CODE: -1" "$name.log"
@@ -139,6 +140,7 @@ if [[ ${1:-} == displays || ${1:-} == full37 ]]; then
   size 541x1199 210
   if [[ ${1:-} == full37 ]]; then
     step odd riverSoak RIVER_SWITCH_PASS
+    step reference riverReference RIVER_REFERENCE_PASS
     step controls riverControl RIVER_SWITCH_PASS
     for leg in grove camp homecheck; do
       step "$leg" waterJourney WATER_JOURNEY_PASS -e from "$leg" -e until "$leg" -e seed 40101 -e terrain 2 -e tree 5

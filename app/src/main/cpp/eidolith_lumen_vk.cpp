@@ -14,6 +14,7 @@
 #include "eidolith_lumen_budget.hpp"
 #include "eidolith_ruins.hpp"
 #include "eidolith_wild.hpp"
+#include "eidolith_owners.hpp"
 #include "eidolith_grove.hpp"
 #include "eidolith_hearth.hpp"
 #include "eidolith_lumen_transform.hpp"
@@ -118,6 +119,7 @@ SurfaceTransform toSurfaceTransform(VkSurfaceTransformFlagBitsKHR bit) noexcept 
 } // namespace
 
 struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVulkanRenderer::WorkerState> {
+    RIVER_ACCOUNT("renderer")
     struct FrameSlot {
         VkCommandBuffer cmd{VK_NULL_HANDLE};
         VkFence in_flight{VK_NULL_HANDLE};
@@ -636,9 +638,16 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
                 for (auto& slot : slots) destroySlotResources(slot);
                 if (cmd_pool != VK_NULL_HANDLE) { vkDestroyCommandPool(device, cmd_pool, nullptr); cmd_pool = VK_NULL_HANDLE; }
                 vkDestroyDevice(device, nullptr);
+                RIVER_AT("device-closed");
                 devices_destroyed.fetch_add(1, std::memory_order_relaxed);
                 device = VK_NULL_HANDLE;
             } else {
+                RIVER_AT(any_submit_failed ? "held-submit" :
+                         lifecycle.quarantinedSemaphores() ? "held-acquire" :
+                         lifecycle.quarantineOverflow() ? "held-overflow" :
+                         !quarantined_generations.empty() ? "held-generation" :
+                         !lifecycle.permitsFinalDestruction() ? "held-ambiguous" : "held-idle",
+                         quarantined_generations.size());
                 devices_held.fetch_add(1, std::memory_order_relaxed);
             }
         }
@@ -775,6 +784,7 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
             fallback_reason = "vkCreateDevice_failed";
             return false;
         }
+        RIVER_AT("device-created");
         devices_opened.fetch_add(1, std::memory_order_relaxed);
         use_present_fence = enable_swap_maint1;
         vkGetDeviceQueue(device, queue_family, 0, &queue);
@@ -1115,6 +1125,8 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         // Binding 3 stays transparent until a scene page arrives. Never sample the font as art.
         if (scene_cpu.valid() && (scene_dirty || !scene_tex.resident)) {
             if (!uploadGpuTexture(scene_tex, scene_cpu, 3u, VK_FILTER_NEAREST)) return false;
+            RIVER_AT("atlases",atlas_cpu.rgba.capacity()+surveyor_cpu.rgba.capacity()+
+                     ui_cpu.rgba.capacity()+scene_cpu.rgba.capacity());
             scene_dirty = false;
         } else if (!scene_tex.resident) {
             AtlasData empty{1, 1, {0, 0, 0, 0}};
@@ -1404,6 +1416,7 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         current_transform = caps.currentTransform;
         swapchain_images = std::move(img_states);
         acquire_semaphores = std::move(acq_sems);
+        RIVER_AT("swapchain",swapchain_images.size());
         swapchain_recreations.fetch_add(1, std::memory_order_relaxed);
         return true;
     }
@@ -1468,6 +1481,8 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         q.swapchain = swapchain;
         swapchain = VK_NULL_HANDLE;
         q.has_unprovable_present = has_unprovable || !all_submit_safe || !acquire_safe;
+        RIVER_AT(!all_submit_safe ? "wait-submit" : !acquire_safe ? "wait-acquire" :
+                 has_unprovable ? "no-present-proof" : "wait-present", pending_retire_fences.size());
         q.retirement_fences = std::move(pending_retire_fences);
         // An uncertain generation blocks recreation. Transfer the complete
         // bundle even on resize so later detach cannot destroy its surface.
@@ -1695,6 +1710,7 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
                 }
                 slot.gpu_ts_written = false;
             }
+            completeSlotSubmit(swapchain_images, slot.in_flight);
             slot.submit_in_flight = false;
             if (slot.acquire_sem_index >= 0 &&
                 static_cast<size_t>(slot.acquire_sem_index) < acquire_semaphores.size()) {
@@ -1778,7 +1794,10 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         auto& img = swapchain_images[img_idx];
         img.lifecycle.onAcquired(lifecycle.surfaceGeneration());
 
-        if (!img.lifecycle.canReusePresentSemaphore()) {
+        // Reacquisition can retire the presentation semaphore, but a
+        // separate submitted present fence still needs its own signal
+        // before reset. Never let a completed slot obscure that check.
+        if (img.present_fence_submitted || !img.lifecycle.canReusePresentSemaphore()) {
             if (img.present_fence_submitted && img.present_fence != VK_NULL_HANDLE) {
                 if (vkWaitForFences(device, 1, &img.present_fence, VK_TRUE, kFrameWaitTimeoutNs) != VK_SUCCESS) {
                     acquire_semaphores[acq_idx].quarantined = true;
@@ -1803,6 +1822,7 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
                     return;
                 }
                 img.lifecycle.onSubmitFenceSignaled();
+                img.last_submit_fence = VK_NULL_HANDLE;
             }
             if (!img.lifecycle.canReusePresentSemaphore()) {
                 acquire_semaphores[acq_idx].quarantined = true;
@@ -2075,7 +2095,9 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
             if (do_shutdown) {
                 if (attach_win) ANativeWindow_release(attach_win);
                 if (swapchain != VK_NULL_HANDLE) retireCurrentSwapchain(true, false, nullptr);
+                RIVER_AT("before-device-close");
                 destroyDeviceObjects();
+                RIVER_AT("after-device-close");
                 publishStatus();
                 std::lock_guard<std::mutex> lock(mu);
                 detach_completed_seq = detach_requested_seq;

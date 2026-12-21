@@ -133,6 +133,21 @@ struct SwapchainImageLifecycle {
     }
 };
 
+// The frame slot owns its submit fence. A swapchain image borrows it
+// only until that particular graphics submission finishes. Forget the
+// loan before the owner resets it to submit a different image.
+template<class Images, class Fence>
+void completeSlotSubmit(Images& images, Fence completed) noexcept {
+    if (completed == Fence{}) return;
+    for (auto& image : images) {
+        if (image.last_submit_fence != completed) continue;
+        if (image.lifecycle.shouldWaitOnSubmitFence()) {
+            image.lifecycle.onSubmitFenceSignaled();
+        }
+        image.last_submit_fence = Fence{};
+    }
+}
+
 class GenerationTracker final {
 public:
     static constexpr uint64_t kMaxQuarantinedGenerations = 4;

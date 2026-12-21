@@ -753,7 +753,14 @@ class GenesisSmoke : Instrumentation() {
                     dialogAction("Medium")
                     dialogAction("Tiny")
                     target("Tiny")
-                    if(watershed) dialogAction("Watershed")
+                    if(watershed) {
+                        dialogAction("Watershed")
+                        val until=SystemClock.uptimeMillis()+2500
+                        while(SystemClock.uptimeMillis()<until && find("Watershed")?.isChecked!=true)
+                            SystemClock.sleep(25)
+                        check(target("Watershed").isChecked)
+                        uiAutomation.waitForIdle(150,2000)
+                    }
                 }
                 capture("create-$n.png")
                 dialogAction("Create")
@@ -3520,7 +3527,7 @@ class GenesisSmoke : Instrumentation() {
                 result.putString("stream","\nRIVER_CREATE_PASS\n")
                 finish(Activity.RESULT_OK,result); return
             }
-            if(scenario=="riverSlots" || scenario=="riverSoak" || scenario=="riverControl" || scenario=="riverCabin" || scenario=="riverBack") {
+            if(scenario=="riverSlots" || scenario=="riverSoak" || scenario=="riverControl" || scenario=="riverReference" || scenario=="riverCabin" || scenario=="riverBack") {
                 val storage=targetContext.getSharedPreferences("vesper_worlds_v1", Context.MODE_PRIVATE)
                 val slots=com.shamelessabyss.vesperwake.core.WorldSlot.entries
                 fun current()=storage.getString("active",null)
@@ -3543,7 +3550,8 @@ class GenesisSmoke : Instrumentation() {
                 val prior=ArrayList<java.lang.ref.WeakReference<Activity>>()
                 val initialRetired=retiredFields.get()
                 val control=scenario=="riverControl"
-                val samples=File(targetContext.filesDir,"switch-control.tsv")
+                val reference=scenario=="riverReference"
+                val samples=File(targetContext.filesDir,if(reference)"switch-reference.tsv" else "switch-control.tsv")
                 fun memoryPoint(stage:String,index:Int) {
                     val mem=android.os.Debug.MemoryInfo()
                     android.os.Debug.getMemoryInfo(mem)
@@ -3552,11 +3560,24 @@ class GenesisSmoke : Instrumentation() {
                     val native=android.os.Debug.getNativeHeapAllocatedSize()
                     val retired=retiredFields.get()-initialRetired
                     val threads=Thread.getAllStackTraces().size
-                    samples.appendText("$stage\t$index\t${SystemClock.elapsedRealtime()}\t${mem.totalPss}\t${mem.totalPrivateDirty}\t$native\t$managed\t$threads\t$retired\n")
+                    val stats=mem.memoryStats
+                    val graphics=stats["summary.graphics"]?.toIntOrNull() ?: -1
+                    val fds=File("/proc/self/fd").list()?.size ?: -1
+                    val rss=File("/proc/self/status").useLines { lines ->
+                        lines.firstOrNull { it.startsWith("VmRSS:") }?.substringAfter(':')?.trim()?.substringBefore(' ')?.toLongOrNull()
+                    } ?: -1L
+                    val activity=System.identityHashCode(resumed)
+                    val slot=current()
+                    samples.appendText("$stage\t$index\t${SystemClock.elapsedRealtime()}\t${mem.totalPss}\t${mem.totalPrivateDirty}\t$native\t$managed\t$threads\t$retired\t$graphics\t$fds\t$rss\t$activity\t$slot\n")
                 }
-                if(control) {
-                    samples.writeText("stage\tindex\tms\tpss_kib\tprivate_dirty_kib\tnative_bytes\tmanaged_bytes\tjava_threads\tdestroyed\n")
+                if(control||reference) {
+                    samples.writeText("stage\tindex\tms\tpss_kib\tprivate_dirty_kib\tnative_bytes\tmanaged_bytes\tjava_threads\tdestroyed\tgraphics_kib\tfds\trss_kib\tactivity\tslot\n")
                     waitForVulkanInputWitness()
+                    memoryPoint("start",0)
+                }
+                // Independent cold processes keep the two controls out of
+                // the switch run. No reference to its first Activity survives.
+                if(reference) {
                     val first=checkNotNull(resumed)
                     for(phase in listOf("idle","captures")) for(ix in 0 until 15) {
                         SystemClock.sleep(1000)
@@ -3569,6 +3590,10 @@ class GenesisSmoke : Instrumentation() {
                         }
                         memoryPoint(phase,ix)
                     }
+                    check(samples.readLines().size==32)
+                    result.putString("stream","\nRIVER_REFERENCE_PASS\n")
+                    finish(Activity.RESULT_OK,result)
+                    return
                 }
                 for((ix,n) in order.withIndex()) {
                     val before=checkNotNull(resumed)
@@ -3630,7 +3655,7 @@ class GenesisSmoke : Instrumentation() {
                     record("settled")
                     if(control){
                         repeat(6) { i -> SystemClock.sleep(1000);memoryPoint("settled",i) }
-                        check(samples.readLines().size==52)
+                        check(samples.readLines().size==23)
                     }
                     check(retiredFields.get()-initialRetired>=prior.size) { "Outgoing Activity did not retire" }
                 }
