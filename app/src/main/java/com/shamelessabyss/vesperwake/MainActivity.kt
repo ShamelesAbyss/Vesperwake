@@ -2766,7 +2766,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             trailOrigin=p.x
             return true
         }
-        if(side in 10..16)trailOpenUntil=0L
+        if(side in 10..16 || side==18)trailOpenUntil=0L
         return roadTap.compareAndSet(null,RoadTap(target,side))
     }
     override fun getAccessibilityNodeProvider():android.view.accessibility.AccessibilityNodeProvider? =

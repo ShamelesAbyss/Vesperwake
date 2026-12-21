@@ -204,6 +204,8 @@ internal class NightFishing(
             tap(action)
             until("accepted $action") { frame().moss == 1 - index && frame().lumen == 1 }
             report("accepted $action")
+            text("Fishing bank")
+            advance(9)
             photo("caught-$stage")
         }
     }

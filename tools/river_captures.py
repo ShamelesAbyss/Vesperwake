@@ -70,6 +70,10 @@ def collect(archive, root, mode):
                     raise ValueError(f"Missing Watershed frame {case}")
         if saves != expected or (mode not in ("watershed","reeds") and frames < expected):
             raise ValueError(f"Expected {expected} saves. Found {saves} saves and {frames} images")
+        if mode=="lodge":
+            for stage in ("empty","one","full","restored","three","returned"):
+                if not any(name.endswith("-loft-"+stage+".png") for name in picked):
+                    raise ValueError(f"Missing timber loft witness {stage}")
         if mode=="supper":
             for stage in ("sapling","mature","pruned","bank","cast","bite-oil","caught-oil",
                           "bite-supper","caught-supper","receipt-coins","receipt-timber","saved",

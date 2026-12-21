@@ -729,6 +729,10 @@ internal class WaterJourney(
                     prompt("Use spawn")
                     photo("restored")
                 }
+                if(args.getString("terrain")=="4" && args.getString("seed")=="2047400137" &&
+                    args.getString("campColumn")=="294") {
+                    NightLoft.replay(route,frame(),::hit,{labels().map { it.label }},::photo)
+                }
             }
             "shaft","brace"->{
                 selectTab("Grove")
