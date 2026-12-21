@@ -1802,7 +1802,8 @@ class MainActivity : Activity(), MenuSaveOwner {
         }
         outer.addView(notice,FrameLayout.LayoutParams(-1,-1))
         vulkanRecoveryText=TextView(this).apply {
-            text="Display surface paused — restoring Vulkan renderer. Gameplay halted."
+            text=if(BuildConfig.ENGINEERING_TOOLS) "Display surface paused — restoring Vulkan renderer. Gameplay halted."
+                 else "Restoring display…"
             setTextColor(0xfff9eafa.toInt())
             gravity=Gravity.CENTER
             textSize=15f
@@ -1897,6 +1898,10 @@ class MainActivity : Activity(), MenuSaveOwner {
             win.dismiss()
         } }
         sheet.onRecipe={ plan -> if(live()) showPanel(Panel.WORKSHOP,plan) }
+        sheet.onMake={ plan,amount -> if(live()) {
+            win.dismiss()
+            owner.requestCraft(plan,amount)
+        } }
         playCue(GlassCue.UI)
         presentModal(win,Panel.BACKPACK)
         if(live()) {

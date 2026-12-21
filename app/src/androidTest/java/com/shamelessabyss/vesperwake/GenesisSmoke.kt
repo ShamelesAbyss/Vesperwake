@@ -243,7 +243,7 @@ class GenesisSmoke : Instrumentation() {
                 ready=surface.isAttachedToWindow && surface.isShown && surface.hasWindowFocus() &&
                     sample!=null && sample.size>=9 && sample[0]>0.0 && sample[3]>0.0
             }
-            val notice=find("Gameplay halted.")
+            val notice=find("Gameplay halted.") ?: find("Restoring display…")
             if(ready && notice==null) {
                 checkpoint("vulkan-ready-for-touch-injection")
                 return
@@ -1150,7 +1150,13 @@ class GenesisSmoke : Instrumentation() {
                     File(targetContext.filesDir,"$name.tsv").writeText("seed\tprofile\tfrom_x\tto_x\ty\tmanual save verified\n"+
                         "${samples[n]}\t$revision\t$initial\t${fresh.getDouble(54)}\t${fresh.getDouble(62)}\tyes\n")
                     dialogAction("Resume expedition")
-                } else capture("$name-to-return.png")
+                } else {
+                    // A submitted SurfaceView frame can precede removal of
+                    // the activity's recovery layer by several compositor frames.
+                    waitForStableDock()
+                    waitForVulkanInputWitness()
+                    capture("$name-to-return.png")
+                }
             } else if(n!=3) {
                 check(b.int==0x56504331 && b.getLong(24)==seed && b.get(32).toInt()==0)
                 if(overdrive) {
@@ -3922,6 +3928,7 @@ class GenesisSmoke : Instrumentation() {
             }
             if(scenario=="nightThumbs") {
                 NightEquipmentChecks.verify()
+                NightPackChecks.verify()
                 nightThumbs()
                 result.putString("stream","\nNIGHT_THUMBS_PASS\n")
                 finish(Activity.RESULT_OK,result); return
