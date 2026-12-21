@@ -2129,7 +2129,7 @@ internal data class DrawnBuildPreview(val material:Tile,val x:Int?,val y:Int?,va
                                      val tick:Long,val stock:Int,val hint:String,
                                      val committedTick:Long?=null,val committed:Boolean?=null,
                                      val committedStatus:PlacementStatus?=null,val committedCaption:String?=null)
-private data class Frame(val seed:Long,val flumeDatum:Int,val area: Area, val left: Int, val top: Int, val rasterEpoch:Long, val terrainRaster:FrameTerrainRaster, val cells: IntArray, val geology:ByteArray?, val index:RasterIndex, val oreAppearance:ByteArray, val wetLampTiles:IntArray,
+private data class Frame(val seed:Long,val flumeDatum:Int,val area: Area, val left: Int, val top: Int, val rasterEpoch:Long, val terrainRaster:FrameTerrainRaster, val cells: IntArray, val classicOverride:IntArray?, val geology:ByteArray?, val index:RasterIndex, val oreAppearance:ByteArray, val wetLampTiles:IntArray,
                          val x0: Double, val y0: Double, val x: Double, val y: Double,
                          val strideBefore:SurveyorStride.Pose,val strideAfter:SurveyorStride.Pose,
                          val flight:SurveyorFlight.Pose,val landingAge:Int,
@@ -2190,11 +2190,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val bellViewBuf=LongArray(6)
     private var rustBellSite:BellSite?=null
     private var rustBellView:BellView=BellView(BellState.IDLE)
-    private var sceneMatchesRaster=true
-    private var vkRustCells=ByteArray(0)
+    private var classicTileScratch=ByteArray(0)
     @Volatile private var nativeWorldSessionId=0L
     private var continentalRasterScratch = ByteArray(0)
-    @Volatile private var nativeContinentalSession = false
     @Volatile private var vulkanSurfaceAttached=false
     @Volatile private var vulkanProvenCurrentEpoch=false
     @Volatile private var lastReportedProof=false
@@ -2251,6 +2249,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             put("redraw",buckets(drawTimes))
             put("grove_columns",latest?.road?.scenery?.forest?.size?.div(7) ?: 0)
             put("bg_dropped",vkBgBatch.dropped)
+            put("mask_hits",terrainBuffer.hits)
+            put("mask_fills",terrainBuffer.fills)
             put("strip_hits",fringeHits)
             put("strip_prepared",fringePrepared)
             put("worker_wakes",loop.wakes)
@@ -2639,7 +2639,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private var seamOre:SeamProspect?=null
     private var seamUntil=0L
     private var allowSave = true
-    private val terrainBuffer=PrismaTerrainBuffer()
+    private val terrainBuffer=PublishedTerrain()
     private val visibleRainLamps=VisibleRainLamps()
     private var drawnCampFootprint:CampFramePreview?=null
     private var drawnCampHint:String?=null
@@ -3267,7 +3267,6 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     val sid = outcome.sessionId
                     val continental = nrt.worldIsContinental()
                     it.nativeContinental = continental
-                    nativeContinentalSession = continental
                     var localEventId = 0L
                     it.nativeAuthority = object : com.shamelessabyss.vesperwake.core.NativeWorldAuthority {
                         override fun generatedElevation(x:Int):Int? = if(continental) nrt.worldElevation(x) else null
@@ -3891,6 +3890,15 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             if(tagged) geology=continentalRasterScratch.copyOf(2*n)
             tiles
         } else IntArray(a.cols*a.rows) { i -> g.tile(left+i%a.cols,top+i/a.cols).ordinal }
+        // Capture Classic on the world lane. A display callback can be a
+        // tick behind and must never resample a newer edit or wait for Rust.
+        val classicOverride=if(reusable!=null) reusable.classicOverride
+        else if(!g.nativeContinental && nativeWorldSessionId>0L && nativeWorldRuntime?.isActive==true) {
+            val n=raster.size
+            if(classicTileScratch.size<n) classicTileScratch=ByteArray(n)
+            val sampled=nativeWorldRuntime.worldSampleViewport(left,top,a.cols,a.rows,classicTileScratch)
+            FieldTerrain.classicOverride(raster,classicTileScratch,sampled)
+        } else null
         val terrainRaster=reusable?.terrainRaster ?: FrameTerrainRaster(g,rasterEpoch,left,top,a.cols,a.rows,raster)
         if (savedAt == 0L) savedAt = now
         if (now - savedAt >= 15_000_000_000L) { save(); savedAt = now }
@@ -4016,7 +4024,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             else bellBelow.view.takeIf { bellBelow.active || g.clockTicks < bellNoticeUntil }
         val road=roadSnapshot(left,a.cols)
         val wildScene=WildScene.read(nativeWorldRuntime,nativeWorldSessionId,road?.wild)
-        latest = Frame(g.seed,g.groundElevation(Lanternfen.spill(g.seed)),a,left,top,rasterEpoch,terrainRaster,raster,geology,rasterIndex,oreAppearance,wetLampTiles,x0,y0,g.x,g.y,strideBefore,strideAfter,surveyorFlight.pose,surveyorFlight.landingAge,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,phase,weather,rainWindow,shelterSurvey.statusAt(g,sx,sy),animals,animalMotion,gate.revision,viewport.revision,motionLifecycle,reach,g.ownsMossboundPick,dig,building,buildCommitNotice,
+        latest = Frame(g.seed,g.groundElevation(Lanternfen.spill(g.seed)),a,left,top,rasterEpoch,terrainRaster,raster,classicOverride,geology,rasterIndex,oreAppearance,wetLampTiles,x0,y0,g.x,g.y,strideBefore,strideAfter,surveyorFlight.pose,surveyorFlight.landingAge,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,phase,weather,rainWindow,shelterSurvey.statusAt(g,sx,sy),animals,animalMotion,gate.revision,viewport.revision,motionLifecycle,reach,g.ownsMossboundPick,dig,building,buildCommitNotice,
             miningFraction,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,g.currentSurveyStep(),selected,trailSnapshot,refreshTrailSurvey(g).route,surveyLine,camps,echoMark,camera,landmark,moths,strataWindow.sample(g,left,a.cols),twoLights.page,mineNotice,mineReceipt,miningChips,mineFocus,seamFace,activeBellView,wisps.list(),holdPreview,stepPreview,lastStepCommit,campFootprint,g.isGrounded,visibility,road,wildScene)
         // Publish the requested pose before doing any speculative work.
         // On a spare simulation pulse, warm a bounded part of the leading
@@ -4372,7 +4380,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val originY=my+(p.top-cy).toFloat()*u
         // Genesis is authoritative: camouflage hidden ore before atlas policy/cache work.
         val prepStartNs=android.os.SystemClock.elapsedRealtimeNanos()
-        val terrainCells=terrainBuffer.prepare(p.cells,p.oreAppearance)
+        val sourceTiles=p.classicOverride ?: p.cells
+        val sceneMatchesRaster=p.classicOverride==null
+        val terrainCells=terrainBuffer.read(sourceTiles,p.oreAppearance)
         val totalCells=p.area.cols*p.area.rows
         val vulkanProvenActive=if(totalCells in 1..16384 && terrainCells.size>=totalCells) {
             if(vkTerrainIds.size!=totalCells) {
@@ -4395,18 +4405,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 vkTerrainCacheHits++
             } else {
                 vkTerrainCacheMisses++
-                // Sample authoritative tile ordinals directly from single-owner Rust VesperWorld when live.
-                val nrtVp = nativeWorldRuntime?.takeIf { it.isActive && nativeWorldSessionId > 0L }
-                sceneMatchesRaster=true
-                val rustSampled = if (nrtVp != null && !nativeContinentalSession) {
-                    if (vkRustCells.size < totalCells) vkRustCells = ByteArray(totalCells)
-                    nrtVp.worldSampleViewport(p.left, p.top, cols, rows, vkRustCells) == totalCells
-                } else false
                 for(i in 0 until totalCells) {
                     val col=i%cols; val row=i/cols
                     val wx=p.left+col; val wy=p.top+row
-                    val actual=if(rustSampled) vkRustCells[i].toInt() and 0xFF else p.cells[i]
-                    if(actual!=p.cells[i]) sceneMatchesRaster=false
+                    val actual=sourceTiles[i]
                     val tile=if(actual==Tile.LUMEN.ordinal && p.oreAppearance[i]==OreVisibility.HIDDEN) {
                         Tile.STONE.ordinal
                     } else actual
@@ -4781,7 +4783,13 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     val size=minOf(13f*scale,(room-6*scale).coerceAtLeast(scale)/gAtlas.measureWidth(readout,1f))
                     val rx=readoutX
                     val rw=gAtlas.measureWidth(readout,size)+6*scale
-                    val y=gap+edge*.5f
+                    if(fullTitle!=arrival || arrivalTick>p.clockTicks) { arrival=fullTitle; arrivalTick=p.clockTicks }
+                    val age=p.clockTicks-arrivalTick
+                    val rwid=minOf(width-2*gap, maxOf(288f*scale,minOf(342f*scale,width*.47f)))
+                    val showing=age<250 && !p.exhausted
+                    val measure=if(showing)gAtlas.measureWidth(fullTitle,1f).coerceAtLeast(1f) else 1f
+                    val stacked=showing && spec!=null && p.road!=null && stackArrival(width,scale,rwid,measure)
+                    val y=gap+edge*(if(stacked).30f else .5f)
                     if(size>=7f*scale) {
                         vkFgBatch.panel(rx,y-size,rx+rw,y+size,0xca18132f.toInt(),0x755d4e7d,scale,crit)
                         vkFgBatch.text(gAtlas,readout,rx+3*scale,y-size*.62f,size,0xffffdfac.toInt(),crit)
@@ -4791,17 +4799,24 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                                 if(n<p.resolve) 0xffffbe72.toInt() else 0xff695079.toInt(),crit)
                         }
                     }
-                    if(fullTitle!=arrival || arrivalTick>p.clockTicks) { arrival=fullTitle; arrivalTick=p.clockTicks }
-                    val age=p.clockTicks-arrivalTick
-                    if(age<250 && !p.exhausted) {
+                    if(showing) {
                         val opacity=if(reduceAmbientMotion)255 else ((250L-age)*5).coerceIn(0L,255L).toInt()
-                        val available=if(p.road!=null) width*.42f else width*.83f
-                        val em=minOf(15f*scale,available/gAtlas.measureWidth(fullTitle,1f).coerceAtLeast(1f))
-                        val len=gAtlas.measureWidth(fullTitle,em)
-                        val ax=if(p.road!=null) width-pad-len else (width-len)/2f
-                        val ay=edge+gap*3
-                        vkFgBatch.rect(ax-gap,ay-gap,ax+len+gap,ay+em+gap,((opacity*2/3) shl 24) or 0x19132a,crit)
-                        vkFgBatch.text(gAtlas,fullTitle,ax,ay,em,(opacity shl 24) or 0xffead2,crit)
+                        val available=when {
+                            stacked -> room-2*gap
+                            p.road!=null -> minOf(width*.42f,width-rwid-pad-3*gap)
+                            else -> width*.83f
+                        }
+                        val label=if(stacked && available<measure*9f*scale) biomeTitle else fullTitle
+                        val em=minOf((if(stacked)12f else 15f)*scale,
+                            available/gAtlas.measureWidth(label,1f).coerceAtLeast(1f))
+                        if(em>=7*scale) {
+                            val len=gAtlas.measureWidth(label,em)
+                            val ax=if(stacked)rx+gap else if(p.road!=null) width-pad-len else (width-len)/2f
+                            val ay=if(stacked)gap+edge*.73f-em*.5f else edge+gap*3
+                            val inset=if(stacked)scale else gap
+                            vkFgBatch.rect(ax-inset,ay-inset,ax+len+inset,ay+em+inset,((opacity*2/3) shl 24) or 0x19132a,crit)
+                            vkFgBatch.text(gAtlas,label,ax,ay,em,(opacity shl 24) or 0xffead2,crit)
+                        }
                     }
                     val bearing=p.road?.roots?.takeIf { it.page==2 && it.p[17]<2 && it.p[22]>2 }?.let{
                         val diff=it.p[21]-floor(p.x).toInt()
@@ -4820,7 +4835,6 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     val status=(p.saveNotice ?: bearing ?: wetHint ?: road?.takeIf { it.roots?.open==true || it.duel || it.fighting }?.status()
                         ?: statusLine.takeIf { p.target!=null || building!=null || p.mineNotice!=null ||
                             p.exhausted || wispArmed || committed!=null || lastStepHint!=null }).orEmpty().take(62)
-                    val rwid=minOf(width-2*gap, maxOf(288f*scale,minOf(342f*scale,width*.47f)))
                     if(abs(p.x-trailOrigin)>1.5 || road?.quietTrail!=true)trailOpenUntil=0L
                     val quiet=road?.quietTrail==true && android.os.SystemClock.uptimeMillis()>=trailOpenUntil
                     val rt=edge+gap*2

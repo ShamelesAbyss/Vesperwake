@@ -30,3 +30,11 @@ fun nightLayout(width:Int,height:Int,density:Float,lower:Boolean,mirror:Boolean,
         NightBox(if(mirror)gap else width-gap-unit,bottom-lift,unit,unit)
     ),unit+2*gap,if(upper)bx-gap else width-3*unit-2*gap)
 }
+
+/** The arrival text shares a row with the expedition panel only if the
+ * entire label and its gutter fit beyond the panel. Otherwise stack it
+ * inside the space between the portrait and navigation controls. */
+fun stackArrival(width: Int, density: Float, panel: Float, measure: Float): Boolean {
+    val rightRoom = width - panel - 22f*density
+    return panel > 0f && rightRoom < measure * 10f*density
+}
