@@ -2104,7 +2104,8 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
                     continue;
                 }
                 const uint64_t gen = lifecycle.beginGeneration();
-                if (createSwapchain(attach_w, attach_h, gen, VK_NULL_HANDLE)) {
+                const auto size = requestedExtent(attach_w, attach_h, do_resize, resize_w, resize_h);
+                if (createSwapchain(size.width, size.height, gen, VK_NULL_HANDLE)) {
                     lifecycle.markSwapchainReady();
                     fallback_reason = "awaiting_fresh_present_proof";
                 }
@@ -2114,8 +2115,11 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
 
             if (do_resume && surface != VK_NULL_HANDLE &&
                 !lifecycle.retirementUncertain() && !lifecycle.quarantineOverflow()) {
-                const int32_t rw = static_cast<int32_t>(swapchain_extent.width);
-                const int32_t rh = static_cast<int32_t>(swapchain_extent.height);
+                const auto size = requestedExtent(static_cast<int32_t>(swapchain_extent.width),
+                                                  static_cast<int32_t>(swapchain_extent.height),
+                                                  do_resize, resize_w, resize_h);
+                const int32_t rw = size.width;
+                const int32_t rh = size.height;
                 const uint64_t gen = lifecycle.beginGeneration();
                 VkSwapchainKHR old_sw = VK_NULL_HANDLE;
                 if (swapchain != VK_NULL_HANDLE) retireCurrentSwapchain(false, true, &old_sw);

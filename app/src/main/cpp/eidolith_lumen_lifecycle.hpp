@@ -28,6 +28,16 @@
 
 namespace eidolith::lumen {
 
+// Attach clears any older resize under WorkerState::mu. A resize dequeued
+// with attach or resume therefore supersedes its earlier dimensions.
+struct RequestedExtent { int32_t width, height; };
+constexpr RequestedExtent requestedExtent(int32_t width, int32_t height,
+                                           bool resized, int32_t new_width,
+                                           int32_t new_height) noexcept {
+    return resized ? RequestedExtent{new_width, new_height}
+                   : RequestedExtent{width, height};
+}
+
 enum class PresentOutcome : uint8_t {
     Success = 0,
     Suboptimal = 1,

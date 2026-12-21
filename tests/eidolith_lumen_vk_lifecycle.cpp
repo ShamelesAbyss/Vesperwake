@@ -9,6 +9,17 @@ using eidolith::lumen::PresentOutcome;
 using eidolith::lumen::SwapchainImageLifecycle;
 
 int main() {
+    // A single worker wakeup can observe attach+resize or resume+resize.
+    // The first swapchain in a generation must use the newest dimensions.
+    {
+        using eidolith::lumen::requestedExtent;
+        const auto original = requestedExtent(540, 1069, false, 0, 0);
+        assert(original.width == 540 && original.height == 1069);
+        const auto open = requestedExtent(540, 1069, true, 1040, 766);
+        assert(open.width == 1040 && open.height == 766);
+        const auto closed = requestedExtent(1040, 766, true, 540, 1069);
+        assert(closed.width == 540 && closed.height == 1069);
+    }
     // 1. Fresh Direct Vulkan proof requires exact VK_SUCCESS on CURRENT generation & epoch.
     {
         GenerationTracker g;
