@@ -108,3 +108,9 @@ The unlit cave multiplier now starts at 0.62 for a solid interior and 0.71 for a
 ### Under the watershed
 
 TRL1 habitats 9 through 15 now fill the native panorama with twisted hanging roots, luminous fungus gills, dripping arches, crystal clusters, brass dials, basalt vents or the broken furnace skyline. Wall profiles and motifs follow the camera on separate planes. The Y component in the private scene record uses a 1024-tile period. The older special chamber records 21 through 23 continue to select their own hazard-aware backgrounds. Only the authoritative foreground presents targets and rewards.
+
+### The sun, snow and high sky
+
+The same scene record now selects Rimepeak (4), Sunscar (5), Cloudgardens (16), Zephyr Isles (17), Thunderwreath (19) and Astral Frontier (20). Blue alpine faces carry split snowcaps, and the desert silhouettes show layered mesas behind drifting dune grit. In the high sky, gardens trail water, sailstones carry striped canvas, narrow lightning forks stay localized to the storm banks and a ringed body rises behind drifting rubble. These cues stay on the distant plane. They grant no landing permission or movement abilities.
+
+Lanternfen retains its illustrated panorama when available. It also has a texture-independent fallback. The remaining numbered TRL1 habitats use the native panorama and the three special chamber backgrounds remain separate. The 20-treatment Linux sanitizer sweep exercised 245,760 deterministic host cases, including the fallback, with a peak of 762 of 800 quads. The host checks concern the scene emitter and do not prove full gameplay or physical display performance.

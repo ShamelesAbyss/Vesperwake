@@ -388,11 +388,9 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
     fun distant(b:LumenQuadBatch,width:Int,height:Int,cx:Double,cy:Double,u:Float,day:Float,
                 seed:Long,tick:Long,rain:Boolean){
         // The trail's surface ID is independent of the WLD1 species and Classic stripe.
-        if(expedition) when(a[10]) {
-            2,3,6,7,8,in 9..15,18 -> {
-                ClassicVista.landscape(b,width,height,u,cx,cy,a[16],seed,day,tick,rain,a[10])
-                return
-            }
+        if(expedition && (a[10] in 2..20 || (a[10]==1 && !b.artReady))) {
+            ClassicVista.landscape(b,width,height,u,cx,cy,a[16],seed,day,tick,rain,a[10])
+            return
         }
         val base=height*.5f+((a[16]-cy)*u).toFloat().coerceIn(-height*.65f,height*.4f)
         val ocean=a[10]==7 || a[10]==8
