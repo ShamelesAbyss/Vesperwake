@@ -39,7 +39,8 @@ internal class NightPack(
     var onRecipe:(BackpackCatalog.Plan)->Unit={}
     var onRoad:(Long,Int)->Unit={_,_->}
 
-    private enum class Tab { PACK, GEAR, CRAFT }
+    private enum class Tab { PACK, GEAR, CRAFT, STORAGE }
+    private var stores:NightStores?=null
     private var tab=if(gear) Tab.GEAR else Tab.PACK
     private val golden=FieldworkSkin.amber
     private val teal=0xff8ce6d9.toInt()
@@ -127,7 +128,7 @@ internal class NightPack(
     init {
         window.setCanceledOnTouchOutside(true)
         for((n,item) in Tab.entries.withIndex()) {
-            val next=button(listOf("Pack","Gear","Craft")[n]) {
+            val next=button(listOf("Pack","Gear","Craft","Storage")[n]) {
                 if(tab!=item) { assigning=null; tab=item; rebuild() }
             }
             tabs.add(next)
@@ -207,7 +208,51 @@ internal class NightPack(
         book=NightEquipment.from(snapshot)
         choosePattern=pick
         drawCards()
-        if(split || tab==Tab.GEAR) drawHero()
+        if(tab!=Tab.STORAGE && (split || tab==Tab.GEAR)) drawHero()
+    }
+
+    fun showStores(snapshot:NightStores) {
+        if(!window.isShowing) return
+        stores=snapshot
+        if(tab==Tab.STORAGE) rebuild()
+    }
+
+    private fun drawStorage() {
+        val left=stack()
+        val right=if(split) stack() else left
+        fun block(parent:LinearLayout,name:String,entries:List<String>,index:Int?=null) {
+            if(entries.isEmpty()) return
+            parent.full(stack().apply {
+                setPadding(dp(5),dp(4),dp(5),dp(6))
+                background=style(0xcb231935.toInt())
+                full(text(name,teal,16f,true))
+                for(line in entries) full(text(line,white))
+                if(index!=null && road!=null && page!=null && !page.dead && !road.duel) {
+                    val label=if(index==6) "Camp" else RootsPanel.tabs[index]
+                    full(button("Open $label"){ onRoad(road.session,index) })
+                }
+            })
+        }
+        left.full(text("Tile stacks",golden,17f,true))
+        for(entry in stock.materials) {
+            val free=Sandbox.MAX_EDITS-entry.count
+            left.full(button("${title(entry.tile)}  ·  ${entry.count}  ·  ${if(free==0) "Full" else "$free free"}") {
+                inspect(material(entry.tile))
+            }.apply {
+                gravity=Gravity.CENTER_VERTICAL or Gravity.START
+                compoundDrawablePadding=dp(6)
+                setCompoundDrawablesRelative(icons.badge(nightToolArt(entry.tile),dp(26)),null,null,null)
+            })
+        }
+        val snap=stores
+        if(snap==null && page!=null) right.full(text("Checking supplies…"))
+        if(snap!=null) {
+            block(left,"Carried supplies",snap.supplies,if(hasBook)5 else null)
+            block(right,"Lost packs",snap.recovery)
+            block(right,"Market",snap.market,3)
+            block(right,"Shelter",snap.cabin,6)
+        }
+        if(split) content.full(line().apply { share(left); share(right) }) else content.full(left)
     }
 
     private data class Item(val key:String,val name:String,val art:Int,val subtitle:String,
@@ -269,6 +314,12 @@ internal class NightPack(
         for(child in listOf(listColumn,detail,cards,heroColumn)) (child.parent as? LinearLayout)?.removeView(child)
         content.removeAllViews()
         listColumn.removeAllViews()
+        if(tab==Tab.STORAGE) {
+            drawLinks()
+            drawStorage()
+            body.scrollTo(0,0)
+            return
+        }
         if(tab==Tab.PACK && !split && page!=null) listColumn.full(text(supplies(page),teal))
         listColumn.full(filters())
         if(tab==Tab.CRAFT) listColumn.full(search())
@@ -341,6 +392,7 @@ internal class NightPack(
                     Tab.GEAR -> if(slot?.let { row.id !in it.patterns } ?:
                         WornSlot.entries.none { row.id in it.patterns }) continue
                     Tab.CRAFT -> Unit
+                    Tab.STORAGE -> continue
                 }
                 result.add(pattern(row,source))
             }
@@ -368,6 +420,7 @@ internal class NightPack(
     }
 
     private fun drawCards() {
+        if(tab==Tab.STORAGE) { drawLinks(); return }
         val items=visible()
         cards.removeAllViews()
         drawLinks()
