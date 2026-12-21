@@ -194,6 +194,7 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         107->if(wild?.let { it[1]==18 && it[5]==13 && it[2]==16*it[17]+8 && it[3]==16*it[18] }==true)"Cut reed" else herb(v)
         in 100..119->herb(v)
         96->"Seal seam"
+        97->"Echo -1 stone";98->"Wax -1 moss"
         80->if(wild!![22] and 2!=0)"Core drill" else "Cut down"
         81->"Chime / Null";82->"Chime / Rot";83->"Chime lift";84->"Cut alcove"
         85->"Call "+boss();86->"Deflect";87->"Ground";88->"Strike"
@@ -259,6 +260,7 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         duel->boss()+" "+p[12]+"   /   Life "+p[16]
         p[25]>60 && p[23]==6->"Sundering   /   Ascension"
         p[20]<0->"Sand shifting / wait"
+        SeamGarden.sheltered(p)->if(p[24]==1)"Quiet Choir   /   Resonator" else "Golden sanctuary   /   Living wax"
         p[8]==96->if(p[11]==7)"Nullbloom / lamp seals" else "Gilded Rot / lamp seals"
         p[11]>0->boss()+" / "+offering(p[11])
         p[26]==107 && p[5]==13->"Reed   /   Moss and 30s guard"
@@ -291,6 +293,9 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
             p[14]!=0->"Hold your stance"
             p[25]>60 && p[23]==6->"Six seals   /   Ascended to Hard   /   Act to skip"
             p[20]<0->"Loose footing   /   Move to stone or wait"
+            SeamGarden.sheltered(p)->SeamGarden.hint(p)
+            p[16]==97 && p[11]==0->"Echo   /   Higher lift and one extra boss life"
+            p[16]==98 && p[11]==0->"Wax   /   One extra boss life"
             p[9]==81->"Echo Chime   /   3 stone   /   permanent choice"
             p[25]>40 && p[11]>0 && p[12] and (1 shl (p[11]-1))!=0->relic(p[11])
             p[11]>0 && p[12] and (1 shl (p[11]-1))!=0->
@@ -680,7 +685,8 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
                     b.rect(x-.45f*u,playerY,x+.45f*u,playerY+u*.09f,c,crit)
                 }
             }
-            if(p[11]==7||p[11]==8)b.fen(FenArt.FRACTURE,p[11]-7,playerX-2*u,playerY-1.7f*u,2*u,1.7f*u)
+            if(SeamGarden.present(p))SeamGarden.draw(p,b,mx,my,cx,cy,u,px,py,tick)
+            else if(p[11]==7||p[11]==8)b.fen(FenArt.FRACTURE,p[11]-7,playerX-2*u,playerY-1.7f*u,2*u,1.7f*u)
             return
         }
         val base=mx+(p[21]+.5-cx).toFloat()*u

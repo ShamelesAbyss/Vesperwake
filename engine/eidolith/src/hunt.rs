@@ -8,6 +8,7 @@ use crate::{
     wild::identity,
     worldforge::world_plan::ReservationKind,
 };
+mod sanctuary;
 #[derive(Clone, Debug)]
 pub struct Hunt {
     fight: Fight,
@@ -262,13 +263,15 @@ impl VesperWorld {
         }
         None
     }
-    fn seam(&self, x: i32, y: i32) -> bool {
+    fn seam_band(&self, x: i32, y: i32) -> bool {
         // Small, bounded bands. An edited floor or a placed lamp insulates the seam.
         (x.abs() > 8 || y - self.surface(x) > 8)
             && (i64::from(x.div_euclid(7)) + self.seed.rem_euclid(7)).rem_euclid(7) == 0
             && self.tile(x, y) == self.natural(x, y)
             && self.tile(x, y) > 0
-            && !(-2..=2).any(|i| self.is_placed_lumen(x + i, y - 1))
+    }
+    fn seam(&self, x: i32, y: i32) -> bool {
+        self.seam_band(x, y) && !(-2..=2).any(|i| self.is_placed_lumen(x + i, y - 1))
     }
     // Anchor is the open tile immediately above the summon floor, including
     // in a sky duel. A wall built during the hunt can block collection. The
@@ -293,11 +296,7 @@ impl VesperWorld {
         })
     }
     fn nearby_resonator(&self, x: i32, y: i32) -> bool {
-        [-1, 1].into_iter().any(|side| {
-            self.is_placed_lumen(x + side, y - 1)
-                || (self.tile(x + side, y - 1) == TILE_AIR
-                    && self.is_placed_lumen(x + 2 * side, y - 1))
-        })
+        self.resonator_offset(x, y).is_some()
     }
     fn wild_cuttable(&self, x: i32, y: i32) -> bool {
         // Wild cuts pay out a legacy tile. Leave actual ore for held mining
@@ -478,6 +477,7 @@ impl VesperWorld {
         if grounded && !centered && p[8] == 0 {
             p[8] = 95;
         }
+        self.publish_seam(x, y, p);
         if grounded && (p[26] == 0 || p[26] == 94) {
             if let Some((v, tx, ty)) = self.sample_ledge(x, y) {
                 if self.can_chip(tx, ty) {
@@ -579,7 +579,11 @@ impl VesperWorld {
                     .remedy
                     .is_some_and(|(_, until)| until > self.clock_ticks)
                 {
-                    50
+                    if self.wild.remedy.is_some_and(|(v, _)| v == 97) {
+                        75
+                    } else {
+                        50
+                    }
                 } else {
                     30
                 };
@@ -736,6 +740,11 @@ impl VesperWorld {
                 }
                 self.inventory[4] -= 1;
                 self.wild.pulse = 60;
+            }
+            97 | 98 => {
+                if !self.brew(v, &p) {
+                    return false;
+                }
             }
             100..=119 => {
                 let Some((verb, tx, ty)) = self.sample_ledge(x, y) else {
