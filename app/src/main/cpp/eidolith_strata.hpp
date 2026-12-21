@@ -63,6 +63,28 @@ constexpr int height=head+((sprites+cols-1)/cols)*size;
 static_assert((sprites+glints)*size*size <= (height-head)*width);
 static_assert((height-head)*width*4 <= 1536*1024);
 
+// These values never depend on the clock, camera or active material.
+// Use one read-only table, with no lazy initialization or worker state.
+// A cut always has the same inward bias under nearest filtering.
+struct PackTable {
+    struct Axis { float lo,hi; };
+    Axis u[cols]{}, v[(height-head)/size]{};
+    float pigment[16*255+1]{};
+    constexpr PackTable() noexcept {
+        for(int i=0;i<cols;++i) {
+            const float x=float(i*size);
+            u[i]={(x+.05f)/width,(x+size-.05f)/width};
+        }
+        for(int i=0;i<(height-head)/size;++i) {
+            const float y=float(head+i*size);
+            v[i]={(y+.05f)/height,(y+size-.05f)/height};
+        }
+        for(int i=0;i<=16*255;++i) pigment[i]=float(i)/(16*255);
+    }
+};
+inline constexpr PackTable packed{};
+static_assert(sizeof(packed)<=17*1024);
+
 constexpr int slot(int m, int frame, int mask) noexcept {
     const int face=keep(m)==11 ? (mask&3)|((mask&8)>>1) : mask&keep(m);
     return page[m]+frame*count(m)+face;
@@ -685,17 +707,18 @@ inline int motif(const Clock& clock, int c, int r, int material, int mask) noexc
 struct Dye { float top,bottom; };
 inline Dye stainPair(uint32_t x,uint32_t y) noexcept {
     const uint32_t gx=x>>2, gy=y>>2;
-    const float t=float(x&3u)*.25f;
+    // Both interpolation weights are exact quarters. Work in sixteenths
+    // until the final normalization, sharing one vertical slope. Every
+    // intermediate fits in a signed int, including negative slopes.
+    const int t=int(x&3u), v=int(y&3u);
     auto row=[&](uint32_t r) {
-        const auto a=mix(gx*0x64a1fb15u ^ r*0x839a4253u);
-        const auto b=mix(((gx+1)&0x3fffffffu)*0x64a1fb15u ^ r*0x839a4253u);
-        return (1.f-t)*float(a&255u)+t*float(b&255u);
+        const int a=int(mix(gx*0x64a1fb15u ^ r*0x839a4253u)&255u);
+        const int b=int(mix(((gx+1)&0x3fffffffu)*0x64a1fb15u ^ r*0x839a4253u)&255u);
+        return a*4+(b-a)*t;
     };
-    // Both samples share the same four corners, even on the last row
-    // of a patch. Evaluate the four hashes just once per cell.
-    const float a=row(gy), b=row((gy+1)&0x3fffffffu);
-    const float v=float(y&3u)*.25f;
-    return {(a*(1.f-v)+b*v)/255.f,(a*(.75f-v)+b*(.25f+v))/255.f};
+    const int a=row(gy), delta=row((gy+1)&0x3fffffffu)-a;
+    const int top=a*4+delta*v;
+    return {packed.pigment[top],packed.pigment[top+delta]};
 }
 
 // A slow updraft of reflected fire follows the existing mineral bands.
@@ -734,15 +757,13 @@ void paint(Q& q,const Clock& clock,int c,int r,beds::Bed bed,Face face,
     // Screen row/column must never determine the cut on legacy frames.
     const int image=clock.anchored ? motif(clock,c,r,m,face.mask)
         : slot(m,cycle(m)<0 ? std::max(0,bed.tile)%3 : 0,m==28 ? 0 : face.mask);
-    const float x=float((image%cols)*size), y=float(head+(image/cols)*size);
-    // The atlas has nearest filtering and no mipmaps. Bias inward so a
-    // degenerate subpixel cap cannot pull a texel from an adjacent frame.
+    const int row=image/cols;
+    const auto& u=packed.u[image%cols];
+    const auto& v=packed.v[row];
     q.flags=1u;
-    q.u0=(x+.05f)/width; q.v0=(y+.05f)/height;
-    q.u1=(x+size-.05f)/width;
-    // Clip a shallow puddle at its true depth instead of shrinking a full
-    // tile until the foam line is smaller than a single display pixel.
-    q.v1=(y+size*fraction-.05f)/height;
+    q.u0=u.lo; q.v0=v.lo; q.u1=u.hi;
+    // Keep an exact fractional crop for shallow puddles.
+    q.v1=fraction<1.f ? (float(head+row*size)+size*fraction-.05f)/height : v.hi;
     const float t=m==2 ? 1.f : light;
     q.tr=t; q.tg=t; q.tb=t;
     q.br=t; q.bg=t; q.bb=t;
