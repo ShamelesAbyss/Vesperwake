@@ -3,12 +3,13 @@ package com.shamelessabyss.vesperwake
 
 import com.shamelessabyss.vesperwake.core.BackpackCatalog
 import com.shamelessabyss.vesperwake.core.Sandbox
+import com.shamelessabyss.vesperwake.core.Tile
 
 /** Measured in density-independent pixels, with the font multiplier applied
  * only to readable widths. Even at 200% text the grid can become one column. */
 internal data class PackGeometry(
     val split:Boolean,val compact:Boolean,val columns:Int,val slots:Int,
-    val menuOnly:Boolean,val stackActions:Boolean,val stackPortrait:Boolean
+    val stackActions:Boolean,val stackPortrait:Boolean
 ) {
     companion object {
         fun forPanel(width:Int,height:Int,font:Float):PackGeometry {
@@ -18,12 +19,48 @@ internal data class PackGeometry(
             val usable=(width-32).coerceAtLeast(1)
             val list=if(split) usable*.56f else usable.toFloat()
             val hero=if(split) usable*.41f else usable.toFloat()
-            // A compact rail still needs space beside More and Close. At
-            // extreme widths the two controls alone share that row equally.
-            val menuOnly=compact && usable<260*size
             return PackGeometry(split,compact,(list/(80*size)).toInt().coerceIn(1,6),
-                (hero/(79*size)).toInt().coerceIn(1,3),menuOnly,
+                (hero/(79*size)).toInt().coerceIn(1,3),
                 usable<320*size,hero<94+124*size)
+        }
+    }
+}
+
+/** Filtering never invents an item from another save's worn bit or from
+ * a station pattern. A slot always uses the current paused Kit page. */
+internal enum class NightGearFilter(val label:String) {
+    ALL("All gear"),CARRIED("Carried"),WORN("Worn");
+    fun accepts(book:NightEquipment,row:KitListing,slot:WornSlot?):Boolean {
+        val actual=book.fitSlot(row) ?: return false
+        if(slot!=null && slot!=actual) return false
+        return when(this) {
+            ALL -> true
+            CARRIED -> row.packed
+            WORN -> book.equipped(row)
+        }
+    }
+}
+
+/** A shortcut to the existing Press stone recipe, capped by both the goal's
+ * missing ingredient and the Workshop's current batch limit. No automatic
+ * follow-up craft. Completing the selection still requires Review and Make. */
+internal class NightPress private constructor(
+    val recipe:BackpackCatalog.Formula,val missing:Int,val amount:Int,
+    val spend:Int,val shortEarth:Int
+) {
+    companion object {
+        fun forGoal(stock:BackpackCatalog.Snapshot,goal:BackpackCatalog.Formula):NightPress? {
+            if(stock.recipes.none { it===goal } || goal.status!=BackpackCatalog.Status.NEEDS_INGREDIENTS)
+                return null
+            val missing=goal.ingredients.singleOrNull { it.tile==Tile.STONE }?.missing ?: return null
+            if(missing<=0) return null
+            val press=stock.formula(BackpackCatalog.Plan.PRESS_STONE.key) ?: return null
+            if(press.outputTile!=Tile.STONE || press.outputQuantity!=1) return null
+            val earth=press.ingredients.singleOrNull()?.takeIf { it.tile==Tile.EARTH } ?: return null
+            val available=if(press.status==BackpackCatalog.Status.READY) press.maxBatch else 0
+            val amount=minOf(missing,available)
+            return NightPress(press,missing,amount,amount*earth.required,
+                (missing*earth.required-earth.held).coerceAtLeast(0))
         }
     }
 }
@@ -97,11 +134,12 @@ internal class NightBatch private constructor(val formula:BackpackCatalog.Formul
     }
 
     companion object {
-        fun from(formula:BackpackCatalog.Formula?):NightBatch? {
+        fun from(formula:BackpackCatalog.Formula?,initial:Int=1):NightBatch? {
             if(formula==null || formula.status!=BackpackCatalog.Status.READY ||
                 formula.maxBatch !in 1..Sandbox.MAX_EDITS) return null
             if(formula.outputTool!=null && formula.maxBatch!=1) return null
-            return NightBatch(formula)
+            if(initial !in 1..formula.maxBatch) return null
+            return NightBatch(formula).apply { amount=initial }
         }
     }
 }

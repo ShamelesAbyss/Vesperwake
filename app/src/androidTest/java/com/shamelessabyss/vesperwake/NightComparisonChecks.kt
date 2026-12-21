@@ -33,6 +33,17 @@ internal object NightComparisonChecks {
             for(row in book.patterns) {
                 val actual=book.compare(row)
                 val expected=WornSlot.entries.singleOrNull { row.id in it.patterns }
+                for(filter in NightGearFilter.entries) {
+                    val show=expected!=null && when(filter) {
+                        NightGearFilter.ALL -> true
+                        NightGearFilter.CARRIED -> row.packed
+                        NightGearFilter.WORN -> book.equipped(row)
+                    }
+                    check(filter.accepts(book,row,null)==show)
+                    check(!filter.accepts(book,previous.row(row.id),null))
+                    for(slot in WornSlot.entries)
+                        check(filter.accepts(book,row,slot)==(show && slot==expected))
+                }
                 check(book.compare(previous.row(row.id))==null)
                 check(book.fitSlot(previous.row(row.id))==null)
                 if(expected==null) { check(actual==null);continue }
