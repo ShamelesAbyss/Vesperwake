@@ -247,9 +247,9 @@ template<class S> void draw(S& s,unsigned style,float cameraY) noexcept {
             s.bar(x-span,y,x+span,y+.16f*d,a.stone);
             for(int side=-1;side<=1;side+=2) {
                 const float bank=x+side*span;
-                for(int i=0;i<4;i++) {
-                    const float xx=bank+side*d*(.15f+i*.34f);
-                    s.wash(xx-.24f*d,y+d*(i+.5f),xx+.24f*d,s.h,a.shadow,a.foot);
+                for(int stepper=0;stepper<4;stepper++) {
+                    const float xx=bank+side*d*(.15f+stepper*.34f);
+                    s.wash(xx-.24f*d,y+d*(stepper+.5f),xx+.24f*d,s.h,a.shadow,a.foot);
                 }
             }
             for(int j=-4;j<=4;j++) {

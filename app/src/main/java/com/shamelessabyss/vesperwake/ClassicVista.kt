@@ -18,7 +18,7 @@ internal object ClassicVista {
         if(u<=0f || w<=0 || h<=0) return
         val ground=when(region) {
             in 9..15 -> h.toFloat()
-            18 -> h*.75f
+            in 16..20 -> h*.75f
             7,8 -> (h*.5f+(datum-cy).toFloat()*u).coerceIn(.14f*h,.85f*h)
             else -> h*.5f+(datum-cy).toFloat()*u
         }
@@ -27,10 +27,16 @@ internal object ClassicVista {
             region in 9..15 -> 0xff120e2a
             region==1 -> 0xff282048
             region==7 -> 0xff100d2b
+            region==19 -> 0xff241938
+            region==20 -> 0xff0a0a27
             rain -> 0xff171d3e
             day<.36f -> 0xff090f30
             region==2 -> 0xff473662
             region==3 -> 0xff173059
+            region==4 -> 0xff195288
+            region==5 -> 0xff873e60
+            region==16 -> 0xff294f85
+            region==17 -> 0xff5b4c99
             region==8 -> 0xff125378
             region==18 -> 0xff38205e
             else -> 0xff274977
@@ -39,16 +45,23 @@ internal object ClassicVista {
             region in 9..15 -> 0xff403058
             region==1 -> 0xffd39386
             region==7 -> 0xff37698a
+            region==19 -> 0xffab87d2
+            region==20 -> 0xff432968
             rain -> 0xff8faabb
             region==2 -> if(day<.36f)0xffb76c74 else 0xffffc572
             region==3 -> if(day<.36f)0xff567993 else 0xff95d8b5
+            region==4 -> if(day<.36f)0xff476494 else 0xffadf1f3
+            region==5 -> if(day<.36f)0xffb75656 else 0xffffb757
+            region==16 -> if(day<.36f)0xff4888a0 else 0xff95fff2
+            region==17 -> if(day<.36f)0xff956489 else 0xffffc49a
             region==8 -> if(day<.36f)0xff485aa2 else 0xff89f1e3
             region==18 -> if(day<.36f)0xff8d5798 else 0xfff69f9b
             day<.36f -> 0xffa370a5
             else -> 0xffa1e2dc
         }.toInt()
         b.gradient(0f,0f,w.toFloat(),ground,sky,glow)
-        if(region !in 9..15) b.stars(w,h,(u/24f).coerceAtLeast(.65f),1f-day*.8f)
+        if(region in 16..20) b.gradient(0f,ground,w.toFloat(),h.toFloat(),glow,sky)
+        if(region !in 9..15) b.stars(w,h,(u/24f).coerceAtLeast(.65f),if(region==20)1f else 1f-day*.8f)
         // One private background record expanded by the Vulkan worker. No scene atlas dependency.
         val index=b.count
         b.rect(cx.toFloat(),ground,u,(tick%1440L).toFloat(),0,11)

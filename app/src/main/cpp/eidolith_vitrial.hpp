@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
+#include "eidolith_summits.hpp"
 #include "eidolith_underways.hpp"
 #include <algorithm>
 #include <cmath>
@@ -524,14 +525,20 @@ template<class Q> unsigned drawVitrial(const Q& q,Q* dst,unsigned room,float wid
     if(!dst||q.flags!=kVistaCommand||q.ba!=1||room<kVistaBudget||
        width<1||height<1||q.x1<1||q.x1>2048||q.y0<=0||q.y1<0||q.y1>=1440||
        q.u0<0||q.u0>1||(q.v0!=0&&q.v0!=1)||std::floor(q.u1)!=q.u1 ||
-       !((q.u1>=0 && q.u1<=3) || (q.u1>=7 && q.u1<=15) || q.u1==18)||
+       q.u1<0 || q.u1>20 || q.u1==6 ||
        q.v1<0||q.v1>65535||std::floor(q.v1)!=q.v1)return 0;
     // Keep the parallax plane legible on cover, tablet and unfolded views.
     const float unit=std::min({q.x1,height*.038f,width*.059f});
     vitrial::Sky<Q> view{dst,width,height,q.x0,std::min(q.y0,height*.91f),unit,
         q.y1*.00436332313f,q.u0,unsigned(q.v1),q.v0==1,q.u1==1};
-    if(q.u1>=9 && q.u1<=15) underways::draw(view,unsigned(q.u1),q.tr);
-    else view.draw(unsigned(q.u1));
+    const auto style=unsigned(q.u1);
+    if(style>=9 && style<=15) underways::draw(view,style,q.tr);
+    else if(style==4) summits::peaks(view);
+    else if(style==5) summits::mesa(view);
+    else if(style==16 || style==17) summits::floating(view,style==16,q.tr);
+    else if(style==19) summits::storm(view);
+    else if(style==20) summits::frontier(view,q.tr);
+    else view.draw(style);
     return view.count;
 }
 } // namespace eidolith::lumen
