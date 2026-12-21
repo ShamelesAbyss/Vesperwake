@@ -17,6 +17,9 @@ const CAP: usize = 4096;
 
 #[derive(Debug, Clone, Default)]
 pub struct Drift {
+    // Presentation only. Food, wood and life have already settled in
+    // the same transaction. Reloading cannot replay a meal.
+    embers: Option<(Pos, i64)>,
     marks: BTreeMap<Pos, u8>,
     queue: BTreeSet<(i64, Pos)>,
     pending: BTreeMap<Pos, (i64, u8)>,
@@ -585,6 +588,241 @@ impl VesperWorld {
                 && self.placement_check(i, y - 1, TILE_LUMEN) == PLACE_READY
         })
     }
+    // A cabin is geometry. Its six removable rear panels are the ordinary
+    // WALL marks. Its roof is real, mineable packed soil or an existing
+    // sound ceiling. Both doors are open, with no extra save object.
+    fn load_bearing(&self, x: i32, y: i32) -> bool {
+        matches!(self.tile(x, y), TILE_STONE | TILE_MOSS | TILE_EARTH)
+            && !self.sand((x, y))
+            && !self.wet((x, y))
+    }
+    fn panel(&self, x: i32, y: i32) -> bool {
+        self.roots.drift.flags((x, y)) & WALL != 0
+    }
+    fn dry_bay(&self, x: i32, y: i32) -> bool {
+        self.load_bearing(x, y) && self.open_dry((x, y - 1)) && self.open_dry((x, y - 2))
+    }
+    fn covered(&self, x: i32, y: i32) -> bool {
+        self.dry_bay(x, y) && self.load_bearing(x, y - 3)
+    }
+    pub(crate) fn cabin_ready(&self, x: i32, y: i32) -> bool {
+        (x - 1..=x + 1).all(|i| self.covered(i, y) && self.panel(i, y - 1) && self.panel(i, y - 2))
+    }
+    fn cabin_cost(&self, x: i32, y: i32) -> Option<(i32, i32)> {
+        let (sx, sy) = self.original_bank();
+        if x.abs_diff(sx) <= 1 && y.abs_diff(sy) <= 2 {
+            return None;
+        }
+        let mut wood = 0;
+        let mut earth = 0;
+        for i in x - 1..=x + 1 {
+            if !self.dry_bay(i, y) || !(1..=3).all(|j| self.reachable(i, y - j)) {
+                return None;
+            }
+            for j in 1..=2 {
+                wood += i32::from(!self.panel(i, y - j));
+            }
+            if !self.load_bearing(i, y - 3) {
+                if !self.open_dry((i, y - 3)) || self.contact((i, y - 3)) {
+                    return None;
+                }
+                earth += 1;
+            }
+        }
+        if wood + earth == 0 {
+            return Some((0, 0));
+        }
+        if self
+            .trees_frame(-1)
+            .chunks_exact(7)
+            .take(3)
+            .any(|t| t[2] != 0 && t[1].abs_diff(y) <= 2)
+        {
+            return None;
+        }
+        Some((wood, earth))
+    }
+    // Use only exposed, reachable sand. Refuse to put a prop through
+    // an intervening wall. The east abutment is the same as Dig's brace.
+    fn nearby_prop(&self, x: i32, y: i32) -> Option<Pos> {
+        for row in y - 4..=y - 1 {
+            for i in [x, x + 1, x - 1] {
+                let q = (i, row);
+                if self.sand(q)
+                    && self.drift_clear(i, row)
+                    && (self.roots.drift.flags(q) & BRACE != 0 || self.tile(i + 1, row) != TILE_AIR)
+                {
+                    return Some(q);
+                }
+            }
+        }
+        None
+    }
+    pub(crate) fn camp_frame(&self, p: &mut [i32; 28]) {
+        let x = self.x.floor() as i32;
+        let y = self.depth_floor();
+        let home = self.home();
+        let spawn = self.original_bank();
+        let here = (x, y);
+        let ready = self.cabin_ready(x, y);
+        let wall = self.panel(x, y - 1);
+        let roof = self.covered(x, y);
+        let cost = self.cabin_cost(x, y).unwrap_or((-1, -1));
+        let d = &self.roots.drift;
+        p[9] = i32::from(wall) + i32::from(self.panel(x, y - 2));
+        p[10] = self.inventory[TILE_MOSS as usize];
+        p[13] = i32::from(self.is_grounded());
+        p[14] = i32::from(d.burial > 0);
+        p[15] = x;
+        p[16] = y;
+        p[17] = if home == spawn {
+            0
+        } else if !self.cabin_ready(home.0, home.1) {
+            3
+        } else if home == here {
+            1
+        } else {
+            2
+        };
+        p[18] = home.0;
+        p[19] = home.1;
+        p[20] = self.inventory[TILE_EARTH as usize];
+        p[21] = i32::from(roof);
+        p[22] = cost.0;
+        p[23] = cost.1;
+        p[26] = i32::from(self.weather_is_rain(x));
+        if roof
+            && wall
+            && d.embers
+                .is_some_and(|(q, end)| q == here && end > self.clock_ticks)
+        {
+            p[26] |= 2;
+        }
+        p[27] = i32::from(ready);
+        if p[13] == 0 || d.burial > 0 || self.roots.hearth.hp == 0 {
+            return;
+        }
+        let mut choices = [0; 4];
+        let mut actions = choices.iter_mut();
+        let mut offer = |v| {
+            if let Some(slot) = actions.next() {
+                *slot = v;
+            }
+        };
+        if let Some(q) = self.nearby_prop(x, y) {
+            if d.flags(q) & BRACE != 0 {
+                if self.roots.timber < 999 {
+                    offer(223);
+                }
+            } else if self.roots.timber > 0 && d.marks.len() < CAP {
+                offer(222);
+            }
+            p[24] = q.0;
+            p[25] = q.1;
+        }
+        if cost.0 + cost.1 > 0
+            && self.roots.timber >= cost.0
+            && self.inventory[2] >= cost.1
+            && self.edits.len() + cost.1 as usize <= MAX_EDITS
+            && d.marks.len() + (cost.0 + cost.1) as usize <= CAP
+        {
+            offer(215);
+        }
+        if self.world_plan().is_some() {
+            if ready && y == self.surface(x) && here != home && here != spawn {
+                offer(218);
+            } else if home != spawn {
+                offer(219);
+            }
+        }
+        if wall && roof && self.roots.hearth.hp < 100 && self.roots.timber > 0 {
+            offer(if self.inventory[1] > 0 { 220 } else { 221 });
+        }
+        if self.open_dry((x, y - 1)) && self.reachable(x, y - 1) {
+            if p[9] > 0 && self.roots.timber <= 999 - p[9] {
+                offer(217);
+            } else if !wall && self.roots.timber > 0 && d.marks.len() < CAP {
+                offer(216);
+            }
+        }
+        if roof && self.tile(x, y - 3) == TILE_EARTH && self.removable(x, y - 3) {
+            offer(224);
+        }
+        p[3..7].copy_from_slice(&choices);
+    }
+    // Called after roots_use checks the complete fresh offer and revision.
+    pub(crate) fn camp_use(&mut self, v: i32) -> bool {
+        let x = self.x.floor() as i32;
+        let y = self.depth_floor();
+        match v {
+            215 => {
+                let Some((wood, earth)) = self.cabin_cost(x, y) else {
+                    return false;
+                };
+                // Every edit, mark and input unit was reserved by camp_frame.
+                // Check each roof tile against the standard placement policy
+                // before the first write, including stock and body collision.
+                if (x - 1..=x + 1).any(|i| {
+                    self.tile(i, y - 3) == TILE_AIR
+                        && self.placement_check(i, y - 3, TILE_EARTH) != PLACE_READY
+                }) {
+                    return false;
+                }
+                for i in x - 1..=x + 1 {
+                    if self.tile(i, y - 3) == TILE_AIR {
+                        assert!(self.change_tile(i, y - 3, TILE_EARTH));
+                    }
+                    for row in [y - 2, y - 1] {
+                        let q = (i, row);
+                        let f = self.roots.drift.flags(q);
+                        self.roots.drift.set(q, f | WALL);
+                    }
+                }
+                self.roots.timber -= wood;
+                self.inventory[2] -= earth;
+            }
+            216 | 217 => {
+                for row in [y - 1, y - 2] {
+                    let q = (x, row);
+                    let f = self.roots.drift.flags(q);
+                    if v == 216 && row == y - 1 || v == 217 && f & WALL != 0 {
+                        self.roots.drift.set(q, f ^ WALL);
+                        self.roots.timber += if v == 216 { -1 } else { 1 };
+                    }
+                }
+            }
+            218 => self.choose_bank((x, y)),
+            219 => self.choose_bank(self.original_bank()),
+            220 | 221 => {
+                self.roots.timber -= 1;
+                let heal = if v == 220 {
+                    self.inventory[1] -= 1;
+                    40
+                } else {
+                    15
+                };
+                self.roots.hearth.hp = (self.roots.hearth.hp + heal).min(100);
+                self.roots.drift.embers = Some(((x, y), self.clock_ticks.saturating_add(120)));
+            }
+            222 | 223 => {
+                let Some(q) = self.nearby_prop(x, y) else {
+                    return false;
+                };
+                let f = self.roots.drift.flags(q);
+                self.roots.drift.set(q, f ^ BRACE);
+                if v == 222 {
+                    self.roots.timber -= 1;
+                    self.roots.drift.sleep(q);
+                } else {
+                    self.roots.timber += 1;
+                    self.wake_sand(q, WARN);
+                }
+            }
+            224 => return self.cut_drift(x, y - 3),
+            _ => return false,
+        }
+        true
+    }
     pub fn drift_frame(&self, p: &mut [i32; 28]) {
         let x = self.x.floor() as i32;
         let y = self.depth_floor();
@@ -595,24 +833,18 @@ impl VesperWorld {
         let floor = self.is_grounded();
         let brace = self.roots.drift.flags(sand) & BRACE != 0;
         let wall = self.roots.drift.flags((x, y - 1)) & WALL != 0;
-        let warning = self
+        let active = self
             .roots
             .drift
-            .pending
-            .get(&sand)
-            .or_else(|| {
-                let (_, q) = self.roots.drift.queue.first()?;
-                if q.0.abs_diff(x) <= 10 && q.1.abs_diff(y) <= 12 {
-                    self.roots.drift.pending.get(q)
-                } else {
-                    None
-                }
-            })
-            .map_or(0, |&(at, _)| (at - self.clock_ticks).clamp(0, WARN) as i32);
+            .queue
+            .iter()
+            .take(96)
+            .find(|(_, q)| q.0.abs_diff(x) <= 10 && q.1.abs_diff(y) <= 12);
+        let warning = active.map_or(0, |&(at, _)| (at - self.clock_ticks).clamp(0, WARN) as i32);
         let buried = self.roots.drift.burial > 0 && self.overhead().is_some();
         let stage = if warning > 5 {
             3
-        } else if !self.roots.drift.pending.is_empty() {
+        } else if active.is_some() {
             4
         } else if brace {
             5
@@ -639,7 +871,7 @@ impl VesperWorld {
             self.inventory[2],
             self.roots.drift.steps,
         ]);
-        if let Some(&(_, q)) = self.roots.drift.queue.first() {
+        if let Some(&(_, q)) = active {
             p[26] = q.0;
             p[27] = q.1
         }
@@ -832,6 +1064,84 @@ mod tests {
         for _ in 0..n {
             w.step_tick(0., false);
         }
+    }
+    fn camp_action(w: &mut VesperWorld, v: i32) {
+        let page = if v < 215 { 3 } else { 6 };
+        let p = w.roots_frame(page);
+        assert!(p[3..7].contains(&v), "missing {v}: {p:?}");
+        assert!(w.roots_use(w.world_session_id, p[1] as u32, v));
+        assert!(!w.roots_use(w.world_session_id, p[1] as u32, v));
+    }
+    #[test]
+    fn cabin_receipt_healing_home_and_damage() {
+        let key = WorldKey {
+            id: [19; 16],
+            seed: 40101,
+            size: Size::Tiny,
+        };
+        let mut w = VesperWorld::begin_deep_country(key, 91).unwrap();
+        wait(&mut w, 20);
+        let spawn = w.original_bank();
+        let stall = w.roots_frame(3)[19];
+        w.roots.timber = 9;
+        camp_action(&mut w, 163);
+        let old = w.roots_frame(3)[1];
+        w.inventory[2] = 1;
+        assert!(!w.roots_use(91, old as u32, 165));
+        w.inventory[2] = 0;
+        camp_action(&mut w, 165);
+        camp_action(&mut w, 165);
+        for step in 1..50 {
+            let target = spawn.0 + step;
+            travel(&mut w, target);
+            if w.roots_frame(6)[3..7].contains(&215) {
+                break;
+            }
+        }
+        let x = w.x.floor() as i32;
+        let y = w.depth_floor();
+        eprintln!("Tiny40101 spawn {spawn:?}, stall {stall}, camp {x},{y}");
+        let cost = w.roots_frame(6);
+        assert_eq!(&cost[22..24], &[6, 3]);
+        let before = w.encode_save();
+        w.qa_force_reject_edits = true;
+        assert!(!w.roots_use(91, cost[1] as u32, 215));
+        w.qa_force_reject_edits = false;
+        assert_eq!(before, w.encode_save());
+        camp_action(&mut w, 215);
+        assert!(w.cabin_ready(x, y));
+        assert_eq!((w.roots.timber, w.inventory[2]), (2, 1));
+        camp_action(&mut w, 218);
+        assert_eq!(w.roots_frame(3)[19], stall);
+        w.hearth_damage(70);
+        w.inventory[1] = 1;
+        camp_action(&mut w, 220);
+        assert_ne!(w.roots_frame(6)[26] & 2, 0);
+        camp_action(&mut w, 221);
+        assert_eq!(
+            (w.roots.hearth.hp, w.roots.timber, w.inventory[1]),
+            (85, 0, 0)
+        );
+        let bytes = w.encode_save();
+        let mut r = VesperWorld::decode_save(&bytes, 92).unwrap();
+        assert_eq!(r.encode_save(), bytes);
+        assert_eq!(r.roots_frame(6)[17], 1);
+        assert_eq!(r.roots_frame(6)[26] & 2, 0);
+        let mut damaged = r.clone();
+        camp_action(&mut damaged, 224);
+        assert_eq!(damaged.roots_frame(6)[17], 3);
+        damaged.hearth_damage(100);
+        camp_action(&mut damaged, 160);
+        assert_eq!(damaged.x.floor() as i32, spawn.0);
+        r.hearth_damage(100);
+        camp_action(&mut r, 160);
+        assert_eq!(r.x.floor() as i32, x);
+        camp_action(&mut r, 219);
+        assert_eq!(r.home(), spawn);
+        camp_action(&mut r, 217);
+        assert_eq!(r.roots.timber, 2);
+        assert!(!r.panel(x, y - 1) && !r.panel(x, y - 2));
+        assert_eq!(r.tile(x, y - 3), TILE_EARTH);
     }
     fn shaft() -> VesperWorld {
         let mut w = world(8);

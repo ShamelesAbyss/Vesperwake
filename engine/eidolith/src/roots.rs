@@ -59,7 +59,7 @@ impl Roots {
             return Err("unknown Roots extension");
         }
         Ok(Self {
-            kit:Default::default(),
+            kit: Default::default(),
             leat: None,
             active: true,
             timber,
@@ -82,7 +82,8 @@ impl VesperWorld {
             2 => self.drift_frame(&mut p),
             3 => self.hearth_frame(&mut p),
             4 => self.river_frame(&mut p),
-            5 if self.terrain_version()==2 => self.kit_frame(&mut p),
+            5 if self.terrain_version() == 2 => self.kit_frame(&mut p),
+            6 => self.camp_frame(&mut p),
             32..=47 => return self.trees_frame((page - 40) * 4),
             64..=79 => return self.strata_frame((page - 72) * 4),
             _ => return p,
@@ -110,6 +111,13 @@ impl VesperWorld {
         ] {
             hash = hash.rotate_left(7) ^ (v as u32).wrapping_mul(0x7f4a7c15);
         }
+        // Stock, remaining room, price inputs and home destination must
+        // still match the presentation that the player accepted.
+        if matches!(page, 3 | 6) {
+            for &v in &p[9..28] {
+                hash = hash.rotate_left(7) ^ (v as u32).wrapping_mul(0x7f4a7c15);
+            }
+        }
         p[1] = (hash & 0x7fffffff) as i32;
         p
     }
@@ -120,7 +128,7 @@ impl VesperWorld {
             || self.wild.hunt.is_some()
             || self.qa_force_reject_edits
             || self.bell.view.site.is_some()
-            || self.roots.hearth.hp <= 0 && !matches!(v,160|168)
+            || self.roots.hearth.hp <= 0 && !matches!(v, 160 | 168)
         {
             return false;
         }
@@ -130,6 +138,7 @@ impl VesperWorld {
             160..=189 => 3,
             190..=209 => 4,
             210..=214 => 5,
+            215..=224 => 6,
             _ => return false,
         };
         let p = self.roots_frame(page);
@@ -143,6 +152,7 @@ impl VesperWorld {
             2 => self.drift_use(v),
             4 => self.river_use(v),
             5 => self.kit_use(v),
+            6 => self.camp_use(v),
             _ => self.hearth_use(v),
         };
         if ok {

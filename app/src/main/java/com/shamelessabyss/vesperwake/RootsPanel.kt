@@ -15,12 +15,18 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
     val dead get()=p[7]==0
     private val retired get()=dead && page==3 && p[27] and 64!=0
     fun verb(side:Int)=if(side in 6..9) p[side-3] else 0
+    // Reuse the live Dig tab as a second leaf. Existing tab hit boxes
+    // remain stable, including on the four-tab Continental layout.
+    fun navigation(side:Int)=if(page==2 && side==12)16 else side
     fun enabled(side:Int)=when(side){
+        16 -> !dead && page==2
         in 10 until 10+tabCount -> !dead && side-10!=page
         in 6..9 -> open && verb(side)!=0
         else -> false
     }
-    fun label(side:Int)=if(side in 10 until 10+tabCount) tabs[side-10] else when(verb(side)){
+    private val copper get()=(p[12].toLong() shl 32) or (p[11].toLong() and 0xffffffffL)
+    private fun quote(item:String,delta:Int)=item+" "+(if(delta>0)"+" else "")+delta+"C = "+(copper+delta)
+    fun label(side:Int)=if(navigation(side)==16)"Camp" else if(side in 10 until 10+tabCount) tabs[side-10] else when(verb(side)){
         120->"Branch";121->"Bark cord";122->"Flake";123->"Make axe";124->"Chop"
         125->"Take logs";126->"Plant";127->"Hone 1W";128->"Brace 3W";129->"Stair 2W";130->"Reset edge"
         144->"Dig down";145->"Footway";146->"Cut plug";147->"Brace 1W";148->"Unbrace"
@@ -31,11 +37,15 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
         190->"Open gate";191->"Shut gate";192->"Fit Seal";193->if(p[18]>0)"Lift marl" else "Nodule"
         194->"Forge pick";195->"Set grate";196->"Lift grate";197->"Float lamp"
         198->"Dam outlet";199->"Clear dam";200->"Fix bed";201->"Drain roots";202->"Prime mill";203->"Fit inlet"
-        160->"Respawn";161->"Recover";162->"Coins";163->"Sell 100C";164->"Lamp 40C";165->"Soil 10C";166->"Sell all";167->"Log 150C";168->"New scout"
+        160->"Respawn";161->"Recover";162->"Coins";163->quote("Sell1",100);164->quote("Lamp",-40)
+        165->quote("Soil2",-10);166->quote("Sell"+p[8],100*p[8]);167->quote("Log",-150);168->"New scout"
+        215->"Build "+p[22]+"W "+p[23]+"S";216->"Panel 1W";217->"Lift +"+p[9]+"W"
+        218->"Set home";219->"Use spawn";220->"Stew +"+min(40,100-p[7]);221->"Rest +"+min(15,100-p[7])
+        222->"Brace 1W";223->"Unbrace";224->"Cut roof"
         else->""
     }
     fun extraSide(f:Float,line:Int):Int=when{
-        line==2 -> 10+(f*tabCount).toInt().coerceIn(0,tabCount-1)
+        line==2 -> navigation(10+(f*tabCount).toInt().coerceIn(0,tabCount-1))
         line==1 && open -> 6+(f*4).toInt().coerceIn(0,3)
         else->0
     }
@@ -48,6 +58,13 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
     private fun has(bit:Int)=p[10] and bit!=0
     private fun works()=when(p[9]){1->"High Leat";2->"Orchard";3->"Dry Engine";else->"Old inlet"}
     val title get()=when{
+        page==6->when{
+            p[14]!=0->"Buried   /   Open Dig"
+            p[17]==1->"Home   /   Life "+p[7]
+            p[27]==1->"Cabin   /   Life "+p[7]
+            p[21]!=0->"Under cover   /   Life "+p[7]
+            else->(if(p[26]!=0)"Rain" else "Open sky")+"   /   Life "+p[7]
+        }
         page==5->kitTitle()
         page==4 -> works()+"   /   "+if(!has(1))dir(p[15]-p[17]) else if(p[14]>0)"Wheel "+p[14]+" rpm" else "Still"
 
@@ -62,9 +79,11 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
         page==2 && p[17]==4->"Sand falling"
         page==2 ->material(p[23])+"  /  "+when(p[17]){2->"Loose roof";5->"Braced";6->"Settled";else->"Wood "+p[8]}
         p[13]>0->"Pack   /   "+p[21]+", "+p[22]
-        else->"Wood "+p[8]+"   /   Lamps "+p[26]
+        else->"Wood "+p[8]+"   /   "+copper+" copper"
     }
     val detail get()=when{
+        page==6->"Wood "+p[8]+"   Soil "+p[20]+"   Moss "+p[10]+"   /   "+
+            (if(p[17]==0 || p[17]==3)"Spawn" else "Home "+dir(p[18]-p[15]))
         page==5->kitDetail()
         page==4->waterDetail()
         dead->"Pack   "+p[23]+" wood   "+p[24]+"C   "+p[25]+" tiles"
@@ -75,6 +94,17 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
         else->""+p[15]+"G  "+p[16]+"S  "+p[17]+"B  "+p[18]+"C"
     }
     val status get()=when{
+        page==6->when{
+            p[14]!=0->"Open Dig and dig free"
+            p[13]==0->"Stand on solid ground"
+            p[17]==3->"Damaged home   /   Spawn will receive you"
+            (3..6).any { p[it]==220 }->"Stew costs one moss and one wood"
+            (3..6).any { p[it]==221 }->"Rest costs one wood   /   Add moss for stew"
+            p[27]==1 && p[17]==1->"Your shelter is the active return point"
+            p[27]==1->"Set home on the surface away from spawn"
+            p[22]<0->"Find three level dry blocks clear of trees"
+            else->"Cabin needs "+p[22]+" wood and "+p[23]+" soil"
+        }
         page==5->kitStatus()
         page==4->waterStatus()
         retired->if(p[27] and 16!=0)"No safe landing at home" else "New scout continues as the Surveyor"
@@ -84,12 +114,12 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
         page==1 && p[17]==6->"Try planting nearby or take timber to Market"
         page==1->"Tap Chop near a trunk   /   W means wood"
         page==2 && p[14]>0->"Trapped   /   dig free before life runs out"
-        page==2 && p[17]==3->"Sand to the east   /   stay west of the plug"
+        page==2 && p[17] in 3..4->"Clear sand at X "+p[26]+"   /   Y "+p[27]
         page==2 && p[17]==2->"Brace first   /   the east passage can bury you"
         page==2 && p[17]==5->"The wooden brace is bearing the load"
-        page==2->"Go to the shaft and cut a footway below sand"
+        page==2->"Dig at the shaft   /   Camp builds a shelter"
         p[13]>0->"Recover "+p[23]+" wood, "+p[25]+" tiles, "+p[24]+" copper"
-        p[27] and 1!=0->"Sell 1 wood for 100 copper   /   100C = 1B"
+        p[27] and 1!=0->"100C per log   /   Lamps "+p[26]+"   Soil "+p[9]+" pairs   /   Room "+p[14]+" and "+p[10]
         else->"Return to the stall at "+p[19]+", "+p[20]
     }
     fun bar(b:LumenQuadBatch,font:LumenUiAtlas,x:Float,y:Float,w:Float,h:Float){

@@ -28,6 +28,11 @@ internal fun RootsPanel.soil(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Dou
     // Only exposed courses get a cut face. Masked terrain is the same
     // window used by PrismaAtlas. No material identity is queried here.
     fun air(x:Int,y:Int)=x in 0 until cols && y in 0 until rows && tiles[y*cols+x]==0
+    fun panel(c:Int,r:Int):Boolean{
+        if(c !in 0..15 || r !in 0..27)return false
+        val word=geology.getOrNull(c*7+r/4)?:return false
+        return (word ushr ((r%4)*8)) and 255==18
+    }
     for(i in geology.indices){
         val value=geology[i]
         if(value==0)continue
@@ -51,7 +56,29 @@ internal fun RootsPanel.soil(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Dou
             if(mat>=15 && !near && mat!=18)continue
             if(edge<=0 && mat!=18)continue
             val color=tint[mat]
-            if(mat==18 || mat==14){
+            if(mat==18){
+                // Continuous boards, end posts and lintels follow the
+                // installed backing, independent of the foreground tile.
+                val c=col-left
+                val r=row-top
+                val post=!panel(c-1,r) || !panel(c+1,r)
+                val head=!panel(c,r-1)
+                b.gradient(x,y,x+u,y+u,0xff864433.toInt(),0xff532e31.toInt())
+                for(d in 0..2){
+                    val yy=y+(d+.91f)*u/3f
+                    b.rect(x,yy,x+u,yy+.045f*u,0xff391f2c.toInt())
+                }
+                if(post){
+                    val xx=if(panel(c-1,r))x+.79f*u else x
+                    b.gradient(xx,y,xx+.21f*u,y+u,0xffb87849.toInt(),0xff87462d.toInt())
+                    b.rect(xx+.07f*u,y+.12f*u,xx+.16f*u,y+.21f*u,0xff312037.toInt())
+                }else if(head){
+                    b.gradient(x+.14f*u,y+.22f*u,x+.86f*u,y+.85f*u,0xfffaac51.toInt(),0xffffdd89.toInt())
+                    b.rect(x+.46f*u,y+.2f*u,x+.54f*u,y+.85f*u,0xff563139.toInt())
+                    b.rect(x+.12f*u,y+.48f*u,x+.88f*u,y+.56f*u,0xff563139.toInt())
+                }
+                if(head)b.rect(x,y,x+u,y+.15f*u,0xffd18b50.toInt())
+            }else if(mat==14){
                 b.rect(x,y,x+u,y+u,color)
                 for(d in 0..2)b.rect(x+u*d/3f,y,x+u*(d+.24f)/3f,y+u,0xff381e30.toInt())
                 b.rect(x,y+.05f*u,x+u,y+.18f*u,0xffd19051.toInt())
@@ -66,8 +93,13 @@ internal fun RootsPanel.soil(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Dou
             }else if(mat>=15){
                 b.gradient(x,y,x+u,y+u,color,0xd2252039.toInt())
                 if(mat==15)b.fen(FenArt.ROOTS,h%5,x,y,u,u,0x96df9465.toInt())
-                else if(mat==17 && h%7==0)b.fen(FenArt.FRACTURE,0,x,y,u,u,0x7791bfde)
-                else b.rect(x,y+u*.6f,x+u,y+u*.68f,0x46646376)
+                else if(mat==17 && h%4==0)b.fen(FenArt.FRACTURE,0,x,y,u,u,0x7791bfde)
+                else {
+                    // Staggered sediment bands in the excavated cell only.
+                    val yy=y+u*(.3f+(h%9)*.046f)
+                    b.rect(x,yy,x+u,yy+.06f*u,if(mat==16)0x73897766 else 0x6664658b)
+                    if(h%3==0)b.rect(x+.18f*u,yy-.11f*u,x+.64f*u,yy-.04f*u,0x6974869c)
+                }
             }else{
                 b.rect(x,y,x+u,y+u,color)
                 if(surface && mat in 1..2 && h%3==0){
@@ -147,9 +179,34 @@ internal fun RootsPanel.hands(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Do
         }else for(i in 0..2)if(p[23] and (1 shl i)==0)
             b.fen(FenArt.FIND,when(i){0->0;1->7;else->1},x+(i-1.5f)*u,foot-u,u*.74f,u)
     }
+    if(page==6){
+        if(p[26] and 2!=0){
+            val tx=sx(p[15])+.32f*u
+            val ty=sy(p[16])
+            b.fen(FenArt.HALO,0,tx-.85f*u,ty-1.25f*u,1.7f*u,1.7f*u,0x85ffaf49.toInt())
+            for(i in -1..1){
+                val xx=tx+u*i*.11f
+                b.rect(xx-u*.06f,ty-(.29f+.07f*sin(8*t+3*i))*u,xx+u*.06f,ty-.1f*u,
+                    if(i==0)0xffffe087.toInt() else 0xfffc813e.toInt())
+            }
+            b.rect(tx-.24f*u,ty-.11f*u,tx+.24f*u,ty,0xff643821.toInt())
+        }
+        if((3..6).any { p[it]==222 || p[it]==223 }){
+            val tx=sx(p[24]);val ty=sy(p[25])
+            b.strokeRect(tx-u*.5f,ty,tx+u*.5f,ty+u,.07f*u,0xffffce77.toInt())
+        } else if((3..6).any { p[it]==215 }){
+            val tx=sx(p[15]);val ty=sy(p[16])
+            for(side in -1..1 step 2){
+                val xx=tx+side*1.5f*u
+                b.rect(xx-.04f*u,ty-u*2f,xx+.04f*u,ty,0xa792f4bf.toInt())
+            }
+            b.rect(tx-u*1.5f,ty-u*2f,tx+u*1.5f,ty-u*1.91f,0xa792f4bf.toInt())
+        }
+    }
     if(page==2){
-        val tx=sx(p[15])
-        val ty=sy(p[16])
+        val live=p[17] in 3..4
+        val tx=sx(if(live)p[26] else p[15])
+        val ty=sy(if(live)p[27] else p[16])
         if(p[17] in 2..5)b.fen(FenArt.FRACTURE,1,tx-u*.5f,ty,u,u,0xfff4af60.toInt())
         if(p[17] in 2..4)for(i in 0..9){
             val xx=tx+sin(i*17f)*u*.45f

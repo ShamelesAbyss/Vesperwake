@@ -623,9 +623,9 @@ internal class WaterJourney(
                 if(args.containsKey("tree"))walk(0)
                 selectTab("Market")
                 photo("offer")
-                hit("Sell 100C")
+                hit("Sell1 +100C")
                 photo("bronze")
-                prompt("Lamp 40C")
+                prompt("Lamp -40C")
                 if(args.getString("kit")=="on"){
                     selectTab("Kit")
                     hit("Next")
@@ -707,7 +707,7 @@ internal class WaterJourney(
                 photo("owned")
                 walk(0,true)
                 val old=frame().lumen
-                hit("Lamp 40C")
+                hit("Lamp -40C")
                 until(4500,"bought one lamp"){frame().lumen==old+1}
                 photo("receipt")
             }

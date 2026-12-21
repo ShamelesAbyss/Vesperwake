@@ -309,11 +309,23 @@ impl VesperWorld {
         })
     }
 
-    fn home(&self) -> Point {
+    pub(crate) fn home(&self) -> Point {
         self.roots
             .hearth
             .home
             .unwrap_or_else(|| (0, self.surface(0)))
+    }
+    // Only Deep Country has an immutable independent spawn in its world
+    // plan. Keep old Continental anchors and all trader locations fixed.
+    pub(crate) fn original_bank(&self) -> Point {
+        self.world_plan().map_or_else(
+            || self.home(),
+            |plan| (plan.spawn_x, self.surface(plan.spawn_x)),
+        )
+    }
+    pub(crate) fn choose_bank(&mut self, point: Point) {
+        self.hearth_anchor();
+        self.roots.hearth.home = Some(point);
     }
 
     fn dry_air(&self, x: i32, y: i32) -> bool {
@@ -335,7 +347,11 @@ impl VesperWorld {
     // Preserve every player edit. Search outward from the stored elevation,
     // then test increasingly distant natural ledges. Failure leaves HP at 0.
     fn hearth_return(&self) -> Option<Point> {
-        let (hx, hy) = self.home();
+        let (hx, hy) = self.original_bank();
+        let (x, y) = self.home();
+        if (x, y) != (hx, hy) && self.cabin_ready(x, y) {
+            return Some((x, y));
+        }
         for r in 0i32..=16 {
             for dx in -r..=r {
                 let dy = r - dx.abs();
@@ -357,7 +373,7 @@ impl VesperWorld {
         None
     }
     fn market(&self) -> Option<Point> {
-        let (hx, hy) = self.home();
+        let (hx, hy) = self.original_bank();
         for dx in [0, -1, 1, -2, 2] {
             for dy in [0, -1, 1] {
                 if self.hearth_stand(hx + dx, hy + dy) {
@@ -479,10 +495,13 @@ impl VesperWorld {
         let h = &self.roots.hearth;
         p[3..7].fill(0);
         p[13] = h.packs.len() as i32;
+        p[9] = h.earth;
+        p[10] = SLOT - self.inventory[TILE_EARTH as usize];
+        p[14] = SLOT - self.inventory[TILE_LUMEN as usize];
         p[15..28].fill(0);
         p[15..19].copy_from_slice(&denominations(h.coins));
         let market = self.market();
-        let (x, y) = market.unwrap_or_else(|| self.home());
+        let (x, y) = market.unwrap_or_else(|| self.original_bank());
         p[19] = x;
         p[20] = y;
         p[26] = h.lamps;

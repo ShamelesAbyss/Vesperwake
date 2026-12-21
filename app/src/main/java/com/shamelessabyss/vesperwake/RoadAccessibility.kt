@@ -58,13 +58,14 @@ internal class RoadAccessibility(
             } else emptyList()
             val roots=road.roots
             val menu=if(roots!=null)(6 until 10+roots.tabCount).mapNotNull{ side->
-                if(!roots.enabled(side))null else {
+                val target=roots.navigation(side)
+                if(!roots.enabled(target))null else {
                     val count=if(side>=10)roots.tabCount else 4
                     val i=side-if(side>=10)10 else 6
                     val start=if(side>=10)2 else 1
-                    val v=if(side>=10)side else roots.verb(side)
+                    val v=if(side>=10)target else roots.verb(side)
                     Zone(40000+v,roots.label(side),Rect((x+w*i/count).roundToInt(),(y+h*start).roundToInt(),
-                        (x+w*(i+1)/count).roundToInt(),(y+h*(start+1)).roundToInt()),side)
+                        (x+w*(i+1)/count).roundToInt(),(y+h*(start+1)).roundToInt()),target)
                 }
             }else emptyList()
             zones = if(roots?.open==true) menu + Zone(45000,roots.title+"  "+roots.detail+"  "+roots.status,strip,0)
