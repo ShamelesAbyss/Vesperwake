@@ -44,7 +44,67 @@ internal class Hotbar(context:Context,private val openBackpack:()->Unit,private 
         addView(compact,LayoutParams(-2,-2,Gravity.CENTER_HORIZONTAL))
         refresh(Stock(),Tile.AIR)
     }
+    private val prefs=context.getSharedPreferences("night_hud",0)
+    private var positions=emptyList<View>()
+    private var cycleButton:android.widget.Button?=null
+    fun addCommands(cycle:View,craft:View,journal:View) {
+        if(BuildConfig.RIVER_REPORT) cycleButton=cycle as? android.widget.Button
+        val all=cells+listOf(cycle,craft,journal)
+        val order=prefs.getString("belt_order",null)?.split(",")?.mapNotNull { it.toIntOrNull() }
+            ?.takeIf { it.sorted()==all.indices.toList() } ?: all.indices.toList()
+        positions=order.map { all[it] }
+        val edge=kotlin.math.ceil(48*dp).toInt()
+        fun arrange() {
+            row.removeAllViews()
+            positions.forEach { row.addView(it,LinearLayout.LayoutParams(edge,edge)) }
+        }
+        fun swap(source:View,dest:View) {
+            if(source===dest || source !in positions || dest !in positions) return
+            positions=positions.map { when(it){source -> dest; dest -> source; else -> it} }
+            prefs.edit().putString("belt_order",positions.joinToString(",") { all.indexOf(it).toString() }).apply()
+            arrange()
+            announceForAccessibility("Belt slot "+(positions.indexOf(source)+1))
+        }
+        arrange()
+        for(item in all) {
+            // Drag starts only after a deliberate long press on a material.
+            // Releasing on itself inspects it, and dragging outside cancels.
+            if(item in cells) item.setOnLongClickListener {
+                it.startDragAndDrop(android.content.ClipData.newPlainText("Belt","Slot"),View.DragShadowBuilder(it),it,0)
+            }
+            item.setOnDragListener { target,event ->
+                val from=event.localState as? View
+                if(from==null || from !in positions) false else when(event.action) {
+                    android.view.DragEvent.ACTION_DROP -> {
+                        if(from===target) openBackpack() else swap(from,target)
+                        true
+                    }
+                    android.view.DragEvent.ACTION_DRAG_ENTERED -> { target.alpha=.68f; true }
+                    android.view.DragEvent.ACTION_DRAG_EXITED,
+                    android.view.DragEvent.ACTION_DRAG_ENDED -> { target.alpha=1f; true }
+                    else -> true
+                }
+            }
+            androidx.core.view.ViewCompat.addAccessibilityAction(item,"Move one slot left") { _,_ ->
+                swap(item,positions[Math.floorMod(positions.indexOf(item)-1,positions.size)])
+                true
+            }
+        }
+    }
+    override fun onMeasure(w:Int,h:Int) {
+        if(positions.isNotEmpty()) {
+            val side=MeasureSpec.getSize(h)
+            for(item in positions) {
+                val lp=item.layoutParams
+                if(lp.width!=side || lp.height!=side) {
+                    lp.width=side; lp.height=side; item.layoutParams=lp
+                }
+            }
+        }
+        super.onMeasure(w,h)
+    }
     fun refresh(stock:Stock,mode:Tile) {
+        cycleButton?.let { setNightTool(it,mode) }
         val counts=intArrayOf(stock.earth,stock.moss,stock.stone,stock.lumen,if(stock.pick) 1 else 0)
         val selected=when(mode) {
             Tile.EARTH->0; Tile.MOSS->1; Tile.STONE->2; Tile.LUMEN->3; else->4

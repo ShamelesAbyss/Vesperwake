@@ -1045,7 +1045,7 @@ internal class WaterJourney(
     fun run() {
         val legs=linkedMapOf<String,()->Unit>(
             "fenwalk" to {
-                check(abs(frame().x)<2)
+                check(abs(frame().x+3.5)<.1)
                 shot("lanternfen")
                 walk(35); shot("east-marsh")
                 walk(108); shot("steppe")

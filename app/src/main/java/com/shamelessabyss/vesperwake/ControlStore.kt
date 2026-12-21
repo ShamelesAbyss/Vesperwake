@@ -24,13 +24,13 @@ internal class ControlStore(context:Context) {
             sizeDp=data.getInt("size",defaults.sizeDp),opacity=data.getInt("opacity",defaults.opacity),
             deadZonePercent=data.getInt("dead_zone",15),sensitivity=data.getInt("sensitivity",100),
             activationStart=data.getInt("activation_start",61),activationWidth=data.getInt("activation_width",42),
-            fixed=data.getBoolean("fixed",true),mirrored=data.getBoolean("mirrored",false),
+            fixed=data.getBoolean("fixed",!BuildConfig.RIVER_REPORT),mirrored=data.getBoolean("mirrored",false),
             dragAnywhere=data.getBoolean("drag_anywhere",!data.getBoolean("fixed",false)),
             aimSensitivity=data.getInt("aim_gain",100),smoothMovement=data.getBoolean("smooth_move",!data.contains("fixed")),
             wideStart=data.getInt("wide_start",0),wideWidth=data.getInt("wide_width",0),
-            pinch=data.getBoolean("pinch",defaults.pinch),autoMine=data.getBoolean("auto_mine",defaults.autoMine),
+            pinch=data.getBoolean("pinch",BuildConfig.RIVER_REPORT || defaults.pinch),autoMine=data.getBoolean("auto_mine",defaults.autoMine),
             haptics=data.getBoolean("haptics",true),autoHop=data.getBoolean("auto_hop",false),
-            immersive=data.getBoolean("immersive",false),compactLandscape=data.getBoolean("landscape",false),cameraPeek=data.getBoolean("camera_peek",false),
+            immersive=data.getBoolean("immersive",BuildConfig.RIVER_REPORT),compactLandscape=data.getBoolean("landscape",false),cameraPeek=data.getBoolean("camera_peek",false),
             stickJump=data.getBoolean("stick_jump",defaults.stickJump),
             holdBuildAim=data.getBoolean("hold_build_aim",false),
             reduceWeatherMotion=data.getBoolean("reduce_weather_motion",false)
@@ -156,7 +156,13 @@ internal class ControlsEditor(context:Context,start:ControlProfile) {
                 else profile.copy(activationStart=y,activationWidth=x)
             reflect()
         }
+        var locked=false
+        var snap=true
+        check("Lock stick positions",false) { locked=it; top.isEnabled=!it; side.isEnabled=!it }
+        check("Snap to a 2% grid",true) { snap=it }
+        fun step(value:Int)=if(snap) (value+1)/2*2 else value
         diagram.setOnTouchListener { view,event ->
+            if(locked) return@setOnTouchListener true
             when(event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     undo=if(wide)profile.wideStart to profile.wideWidth
@@ -166,8 +172,8 @@ internal class ControlsEditor(context:Context,start:ControlProfile) {
                 MotionEvent.ACTION_MOVE -> if(event.pointerCount==1){
                     val sy=event.y/view.height
                     val sx=event.x/view.width
-                    position(((sy-.27f)*100/.94f+.5f).toInt().coerceIn(42,82),
-                        (minOf(sx,1-sx)*100/.46f+.5f).toInt().coerceIn(18,48))
+                    position(step(((sy-.27f)*100/.94f+.5f).toInt()).coerceIn(42,82),
+                        step((minOf(sx,1-sx)*100/.46f+.5f).toInt()).coerceIn(18,48))
                 }
                 MotionEvent.ACTION_CANCEL,MotionEvent.ACTION_UP -> {
                     view.parent.requestDisallowInterceptTouchEvent(false)
@@ -250,6 +256,34 @@ internal class ControlsEditor(context:Context,start:ControlProfile) {
         }
         group.addView(row)
         return row
+    }
+    private val night=context.getSharedPreferences("night_hud",0)
+    private var suffix="cover"
+    private var nextZoom=100
+    private var nextScale=100
+    private var nextLower=false
+    fun addNightOptions(current:Float,wide:Boolean) {
+        suffix=if(wide)"wide" else "cover"
+        nextZoom=(current*100+.5f).toInt()
+        nextScale=night.getInt("scale_$suffix",100)
+        nextLower=night.getBoolean("lower_$suffix",false)
+        group.addView(TextView(group.context).apply {
+            text=if(wide)"Wide display · camera and belt" else "Cover display · camera and belt"
+        })
+        slider("Camera zoom",78,160,nextZoom,"%"," percent") { nextZoom=it }
+        slider("Button size",100,135,nextScale,"%"," percent") { nextScale=it }
+        check("Dock the belt below",nextLower) {nextLower=it}
+    }
+    fun applyNightOptions():Float {
+        night.edit().putInt("scale_$suffix",nextScale).putBoolean("lower_$suffix",nextLower)
+            .putFloat("zoom_$suffix",nextZoom/100f).apply()
+        return nextZoom/100f
+    }
+    fun resetNightOptions():Float {
+        nextScale=100
+        nextLower=false
+        nextZoom=if(suffix=="wide")135 else 112
+        return applyNightOptions()
     }
     fun result():ControlProfile=profile.normalized()
 }

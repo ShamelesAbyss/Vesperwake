@@ -7,6 +7,16 @@ import java.util.zip.CRC32
 fun checkWorldSlots() {
     val absent=SaveCandidate(false,null)
     val noFiles=SlotFiles(absent,absent,false)
+    for(w in listOf(240,280,320,360,390,480,600,654,790,980,1250))
+        for(d in listOf(1f,1.35f,2.625f,3f)) for(lower in listOf(false,true))
+            for(mirror in listOf(false,true)) for(scale in listOf(100,120,135)) {
+                val spec=nightLayout((w*d).toInt(),(680*d).toInt(),d,lower,mirror,scale)
+                for((i,a) in spec.boxes.withIndex()) {
+                    check(a.x>=0 && a.y>=0 && a.x+a.w<=spec.width && a.y+a.h<=spec.height)
+                    check(a.w>=48*d && a.h>=48*d)
+                    for(b in spec.boxes.take(i)) check(a.x+a.w<=b.x || b.x+b.w<=a.x || a.y+a.h<=b.y || b.y+b.h<=a.y)
+                }
+            }
     check(WorldSlot.entries.map { it.basename }.toSet().size==7)
     check(WorldSlot.entries.drop(1).map { it.basename } == (1..6).map { "vesperwake-world-slot-$it.bin" })
     check(WorldSlot.LEGACY.basename=="vesperwake-world-v1.bin")

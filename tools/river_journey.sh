@@ -63,6 +63,7 @@ step() {
   shift 3
   timeout 10s adb shell am force-stop "$app"
   local deadline=210
+  if [[ $scenario == nightAscend* ]]; then deadline=640; fi
   if [[ $scenario == riverSoak || $scenario == riverControl ]]; then deadline=330; fi
   echo "River phase $scenario" >>phases.log
   timeout "$deadline" adb shell am instrument -w -r -e scenario "$scenario" "$@" "$app.test/$ns.GenesisSmoke" | tee "$name.log"
@@ -73,12 +74,19 @@ step() {
     adb exec-out run-as "$app" tar -cf - files | tar -xf - -C "$name-frames" --wildcards 'files/switch-*'
   fi
 }
+if [[ $mode == bloom || $mode == rot ]]; then
+  size 1040x850 160
+  step ascend "nightAscend-$mode" NIGHT_ROUTE_PASS
+  step reopen "nightReopen-$mode" NIGHT_ROUTE_PASS
+  exit 0
+fi
 if [[ $mode == classic ]]; then
   size 988x1024 216
   for leg in fenwalk fenreturn; do
     step "$leg" waterJourney WATER_JOURNEY_PASS -e from "$leg" -e until "$leg" -e seed 237019
     adb exec-out run-as "$app" cat files/journey/backend.json >"$leg.json"
   done
+  step thumbs nightThumbs NIGHT_THUMBS_PASS
   exit 0
 fi
 if [[ $mode == lodge ]]; then

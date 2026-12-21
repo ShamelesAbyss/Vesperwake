@@ -188,7 +188,7 @@ class GenesisSmoke : Instrumentation() {
                     return null
                 }
                 val surface=find(root,"Vesperwake world")
-                val tray=find(root,"Vesperwake inventory hotbar")
+                val tray=find(root,if(BuildConfig.RIVER_REPORT)"Jump" else "Vesperwake inventory hotbar")
                 lastState="activity=${owner?.javaClass?.simpleName}; windowFocus=${root?.hasWindowFocus()}; "+
                     "world=${surface!=null}; tray=${tray!=null}; insets=${surface?.rootWindowInsets}; "+
                     "size=${surface?.width}x${surface?.height}"
@@ -212,6 +212,7 @@ class GenesisSmoke : Instrumentation() {
     }
     // #166 readiness gate. The main thread may have laid out every toolbar View
     // while the current native surface is still unavailable or the slot failed.
+    private fun inputFloor()=descriptiveView(if(BuildConfig.RIVER_REPORT)"Jump" else "Vesperwake inventory hotbar")
     private fun waitForVulkanInputWitness() {
         val end=SystemClock.uptimeMillis()+20_000
         var failure="World input view not attached"
@@ -260,7 +261,7 @@ class GenesisSmoke : Instrumentation() {
         else check(rect.height()>rect.width()) { "Expected actual compact Field: $rect" }
         checkpoint("viewport-$geometry-${rect.width()}x${rect.height()}")
         val w=rect.width().toFloat(); val h=rect.height().toFloat()
-        val tray=descriptiveView("Vesperwake inventory hotbar")
+        val tray=inputFloor()
         val trayLocation=IntArray(2)
         runOnMainSync { tray.getLocationOnScreen(trayLocation) }
         val y=minOf(rect.top+.83f*h,trayLocation[1]-14f)
@@ -769,7 +770,7 @@ class GenesisSmoke : Instrumentation() {
             val sx=kotlin.math.floor(start.x).toInt()
             val sy=kotlin.math.round(start.y+.72).toInt()
             val rect=fieldRect()
-            val tray=descriptiveView("Vesperwake inventory hotbar")
+            val tray=inputFloor()
             val loc=IntArray(2)
             runOnMainSync {tray.getLocationOnScreen(loc)}
             val x=rect.left+rect.width()*.80f
@@ -880,6 +881,61 @@ class GenesisSmoke : Instrumentation() {
     }
 
     /** Cold launch through the exact River title UI on a fresh installation. */
+    private fun nightThumbs() {
+        launch()
+        waitForVulkanInputWitness()
+        waitForStableDock()
+        val field=descriptiveView("Vesperwake world")
+        val box=Rect()
+        runOnMainSync { check(field.getGlobalVisibleRect(box)) }
+        val mx=box.left+box.width()*.16f
+        val ax=box.left+box.width()*.84f
+        val y=box.top+(button("Jump").y-32*field.resources.displayMetrics.density-box.top)*.8f
+        val d=minOf(box.width(),box.height())*.115f
+        val lost=AtomicBoolean()
+        var runs=0
+        for(first in listOf(2,9,14)) for(second in listOf(14,9,2)) if(second!=first) {
+            val third=25-first-second
+            val extra=button(if(runs%2==0)"Jump" else "Guard")
+            TouchSession { uiAutomation.injectInputEvent(it,true) }.use { fingers ->
+                fingers.down(2,mx,y)
+                fingers.down(9,ax,y)
+                fingers.move(2 to (mx+d to y),9 to (ax-d*.69f to y-d*.42f))
+                witnessThumb(true,true,lost)
+                fingers.down(14,extra.x,extra.y)
+                witnessThumb(true,true,lost)
+                if(runs==0) capture("create-thumbs.png")
+                val remaining=mutableSetOf(2,9,14)
+                for(id in listOf(first,second,third)) {
+                    fingers.up(id)
+                    remaining.remove(id)
+                    witnessThumb(2 in remaining,9 in remaining,lost)
+                }
+            }
+            checkpoint("three-finger-release-$first-$second-$third")
+            runs++
+        }
+        check(runs==6)
+        touch("Pack")
+        target("Gear")
+        capture("create-pack.png")
+        dialogAction("Gear")
+        uiAutomation.waitForIdle(200,2000)
+        capture("create-gear.png")
+        dialogAction("Craft")
+        uiAutomation.waitForIdle(200,2000)
+        capture("create-recipes.png")
+        dialogAction("Close")
+        waitForVulkanInputWitness()
+        witnessThumb(false,false,lost)
+        touch("Pause")
+        dialogAction("Controls")
+        target("Mobile controls")
+        capture("create-settings.png")
+        dialogAction("Cancel")
+        waitForVulkanInputWitness()
+    }
+
     private fun startAtTitle(label:String,seed:Long) {
         check(BuildConfig.RIVER_REPORT && resumed==null)
         val intent=checkNotNull(targetContext.packageManager.getLaunchIntentForPackage(targetContext.packageName))
@@ -986,14 +1042,14 @@ class GenesisSmoke : Instrumentation() {
                     val startProof=if(pool && n==1) riverReport("before",data) else null
                     val cut=if(pool && n==1) {
                         WaterJourney(this,descriptiveView("Vesperwake world"),
-                            descriptiveView("Vesperwake inventory hotbar"),Bundle()).breach(samples[n])
+                            inputFloor(),Bundle()).breach(samples[n])
                         null
                     } else if(overdrive && n==1) {
                         overdriveMoveTile(samples[n])
                         null
                     } else if(reeds && n<=2) {
                         WaterJourney(this,descriptiveView("Vesperwake world"),
-                            descriptiveView("Vesperwake inventory hotbar"),Bundle()).reapBank(samples[n])
+                            inputFloor(),Bundle()).reapBank(samples[n])
                     } else {
                         dualThumbWalk()
                         null
@@ -3776,6 +3832,26 @@ class GenesisSmoke : Instrumentation() {
                 result.putString("stream","\nWATERSHED_PASS\n")
                 finish(Activity.RESULT_OK,result); return
             }
+            if(scenario.startsWith("nightAscend-") || scenario.startsWith("nightReopen-")) {
+                val cold=scenario.startsWith("nightReopen-")
+                if(cold) { launch(); waitForVulkanInputWitness() }
+                else startAtTitle("Honey Saint",1963716225L)
+                val walk=NightWalk(this,resumed as MainActivity,descriptiveView("Vesperwake world"),
+                    rot=scenario.endsWith("-rot"))
+                if(cold) walk.verifyReopened() else walk.run()
+                var report=""
+                runOnMainSync { report=(resumed as MainActivity).buildEidolithDiagnosticsJson() }
+                check(org.json.JSONObject(report).getBoolean("scene_atlas_uploaded"))
+                File(targetContext.filesDir,"journey/$scenario.json").writeText(report)
+                result.putString("stream","\nNIGHT_ROUTE_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="nightThumbs") {
+                NightEquipmentChecks.verify()
+                nightThumbs()
+                result.putString("stream","\nNIGHT_THUMBS_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
             if(scenario=="riverLodge") {
                 createRiverSiblings(2047400137L,overdrive=true)
                 result.putString("stream","\nRIVER_CREATE_PASS\n")
@@ -3962,7 +4038,7 @@ class GenesisSmoke : Instrumentation() {
                 launch()
                 waitForVulkanInputWitness()
                 WaterJourney(this,descriptiveView("Vesperwake world"),
-                    descriptiveView("Vesperwake inventory hotbar"),journeyArgs).run()
+                    inputFloor(),journeyArgs).run()
                 var reported=""
                 runOnMainSync { reported=(checkNotNull(resumed) as MainActivity).buildEidolithDiagnosticsJson() }
                 check(org.json.JSONObject(reported).getBoolean("scene_atlas_uploaded"))
