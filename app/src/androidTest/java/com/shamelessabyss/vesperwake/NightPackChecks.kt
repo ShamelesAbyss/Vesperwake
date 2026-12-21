@@ -12,6 +12,7 @@ internal object NightPackChecks {
     }
     fun verify() {
         FieldStripChecks.verify()
+        NightComparisonChecks.verify()
         for(width in listOf(200,240,258,292,308,344,390,480,560,620,740,980))
         for(height in listOf(200,230,256,320,400,670))
         for(font in listOf(1f,1.3f,1.6f,2f,2.5f)) {

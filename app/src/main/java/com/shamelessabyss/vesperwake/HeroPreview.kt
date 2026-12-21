@@ -50,9 +50,16 @@ internal class HeroPreview(context:Context,private val base:Bitmap?,private val 
 
     /** One update per equipment change, never one bitmap per render. */
     fun showKit(panel:RootsPanel?,compact:Boolean=false) {
-        if(!still) return
         val dead=panel?.dead==true
         val worn=if(dead) 0 else (panel?.worn ?: 0)
+        drawOutfit(worn,dead,compact)
+    }
+
+    /** Only for a local comparison portrait. Never synthesize a field page. */
+    fun showFitting(look:PackLook) = drawOutfit(look.art,false,false)
+
+    private fun drawOutfit(worn:Int,dead:Boolean,compact:Boolean) {
+        if(!still) return
         val key=if(dead) -1 else worn
         if(key==displayKey && compact==headshot) return
         val baseFrame=sheet ?: return
