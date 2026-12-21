@@ -521,14 +521,15 @@ impl VesperWorld {
             // Three one-shot field finds. Dry banks supply windfall and
             // root fibre, flooded banks driftwood and weed. A chipped stone
             // can be lifted from the exposed footing without mining a tile.
+            // Keep the three one-shot finds in place while Android publishes
+            // the collection receipt. An old hit box can never become a
+            // different find or a request to craft.
             if g.ingredients == 7 {
-                p[3] = 123;
+                p[6] = 123;
             } else if wood_ground(self.tile(x, y)) && self.tile(x, y - 1) == 0 {
-                let mut slot = 3;
-                for i in 0..3 {
+                for (i, button) in p[3..6].iter_mut().enumerate() {
                     if g.ingredients & (1 << i) == 0 {
-                        p[slot] = 120 + i;
-                        slot += 1;
+                        *button = 120 + i as i32;
                     }
                 }
             }
@@ -784,6 +785,20 @@ mod tests {
         assert_eq!(loaded.roots.grove, w.roots.grove);
         loaded
     }
+    #[test]
+    fn gathering_keeps_bark_and_flake_on_their_original_targets() {
+        let mut w = begin(8);
+        assert_eq!(&w.roots_frame(1)[3..7], &[120, 121, 122, 0]);
+        use_verb(&mut w, 120);
+        assert_eq!(&w.roots_frame(1)[3..7], &[0, 121, 122, 0]);
+        use_verb(&mut w, 121);
+        w = reopen(&w);
+        assert_eq!(&w.roots_frame(1)[3..7], &[0, 0, 122, 0]);
+        use_verb(&mut w, 122);
+        assert_eq!(&w.roots_frame(1)[3..7], &[0, 0, 0, 123]);
+        use_verb(&mut w, 123);
+    }
+
     #[test]
     fn aerial_forests_are_harvestable_without_building_a_platform() {
         let key = WorldKey {
