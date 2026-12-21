@@ -28,6 +28,7 @@ An original **offline Android sandbox** about exploring seeded worlds, building 
 
 | Track | What you can play |
 | :-- | :-- |
+| **River QA** · [Witchlight 30041](release/river-30041.md) | Light a [garden at the seam](docs/NIGHTFALL_SANCTUARIES.md) before the guardian fight. Watch for individual markings in the grove. Isolated tester. |
 | **River QA** · [Starling 30040](release/river-30040.md) | Store wood behind the roof and floor at a registered home. Try [Moonfir Grove or Lantern Supper](docs/NIGHTFALL_HOMESTEAD.md). Isolated Android candidate. |
 | **River QA** · [Wayfarer 30039](release/river-30039.md) | Choose **Lantern Supper** for the fishing trail. Reorder Pack, review crafting batches and visit the healer. Held after compact equipment and first-frame checks. |
 | **River QA** · [Hearthsong 30038](release/river-30038.md) | Use **Actions** to open Grove or Market. Prune a regrown tree, cast from a riverbank, cook a catch or sell a meal. Tested in place over Glass Dawn on hosted Android 15 ARM. |

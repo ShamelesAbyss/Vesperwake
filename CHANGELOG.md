@@ -1,5 +1,13 @@
 # Changelog
 
+### River QA 30041 · [Witchlight](release/river-30041.md)
+
+- Prepare Echo or Wax before a guardian battle. Spend supplies, light a garden, then mine the lamp to recover it.
+- Vary tree silhouettes and keep wildlife markings consistent when a nearby animal becomes the focus.
+- Give field actions distinct icons and show artwork while the opening film loads.
+- Schedule simulation wakes against the next update, with separate timing counters for overruns.
+- Require paid preparation, all nine victories and a cold return in the Android expedition evidence review.
+
 ### River QA 30040 · [Starling](release/river-30040.md)
 
 - Store up to six timber panels behind a cabin at home. Withdraw one or several at once. Repairs leave the stock intact.

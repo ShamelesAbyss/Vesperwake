@@ -85,7 +85,7 @@ def collect(archive, root, mode):
                 if not any(name.endswith("-"+stage+".png") for name in picked):
                     raise ValueError(f"Missing Classic terrain {stage}")
         if mode in ("bloom","rot"):
-            for mark in ("home","copper","iron","homecoming","reopened","ending","saved"):
+            for mark in ("home","copper","iron","seam","garden","brewed","homecoming","reopened","ending","saved"):
                 if not any(name.endswith("-nightfall-"+mark+".png") for name in picked):
                     raise ValueError(f"Missing Ascension witness {mark}")
             for prefix in ("warning","seal"):
