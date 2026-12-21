@@ -21,6 +21,7 @@ pub mod velocity;
 #[cfg(feature = "horizon-comparison")]
 mod horizon_view;
 mod river_view;
+mod catchments;
 mod stride;
 pub mod vesper_world;
 pub mod water_road;

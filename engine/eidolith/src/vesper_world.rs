@@ -823,8 +823,9 @@ impl VesperWorld {
                 }
             }
             // Excavated mill drains are persistent construction, not bare moss.
-            if exposed && !self.works.get().copied().flatten().is_some_and(|site| site.is_drain(col,top)) {
+            if exposed && !self.flowing(col,top) && !self.works.get().copied().flatten().is_some_and(|site| site.is_drain(col,top)) {
                 self.edits.remove(&(col, top));
+                self.catchment_edit(col,top,true);
                 self.terrain_epoch += 1;
             }
         }
@@ -876,7 +877,9 @@ impl VesperWorld {
         } else {
             0.0
         };
-        let next_x = self.x + axis * 0.11;
+        let wading = self.pool_depth(self.x.floor() as i32, (self.y+0.65).floor() as i32)
+            .is_some_and(|depth|depth >= 250);
+        let next_x = self.x + axis * if wading {0.068} else {0.11};
         if !self.blocked(next_x, self.y) {
             self.x = next_x;
         } else if !jump && axis != 0.0 {
@@ -916,6 +919,7 @@ impl VesperWorld {
         self.wildlife_tick();
         self.battle_tick();
         self.roots_tick();
+        self.flow_tick();
         if self.clock_ticks % HZ == 0 {
             self.regrow_moss_in_rain();
         }
@@ -948,12 +952,13 @@ impl VesperWorld {
         if prev.unwrap_or(base) == t {
             return true;
         }
+        if t != base && prev.is_none() && self.edits.len() >= MAX_EDITS { return false; }
+        if t != TILE_AIR && self.flowing(x,y) && (t != TILE_STONE || !self.face_pool(x,y)) {
+            return false;
+        }
         if t == base {
             self.edits.remove(&(x, y));
         } else {
-            if prev.is_none() && self.edits.len() >= MAX_EDITS {
-                return false;
-            }
             self.edits.insert((x, y), t);
         }
         if prev == Some(TILE_LUMEN) {
@@ -963,6 +968,7 @@ impl VesperWorld {
             self.lamp_count += 1;
         }
         self.terrain_epoch += 1;
+        self.catchment_edit(x,y,t != TILE_AIR);
         self.disturb(x,y);
         if self.roots.active || self.terrain_version()>=2 { self.drift_changed(x,y); }
         true
@@ -1105,7 +1111,7 @@ impl VesperWorld {
         if self.inventory[usize::from(t)] == 0 {
             return PLACE_NO_STOCK;
         }
-        if self.tile(x, y) != TILE_AIR {
+        if self.tile(x, y) != TILE_AIR || (self.flowing(x,y) && (t != TILE_STONE || !self.can_face_pool(x,y))) {
             return PLACE_OCCUPIED;
         }
         if f64::from(x + 1) > self.x - 0.28
@@ -1251,7 +1257,7 @@ impl VesperWorld {
             return false;
         }
         for col in x0..=(x0 + 1) {
-            if self.tile(col, y0) != TILE_AIR
+            if self.tile(col, y0) != TILE_AIR || self.flowing(col,y0)
                 || self.natural(col, y0) != TILE_AIR
                 || !self.camp_footing(col, y0 + 1)
             {
@@ -1270,6 +1276,7 @@ impl VesperWorld {
         }
         self.edits.insert((x0, y0), TILE_STONE);
         self.edits.insert((x0 + 1, y0), TILE_MOSS);
+        for x in x0..=x0+1 { self.catchment_edit(x,y0,true); }
         self.inventory[usize::from(TILE_STONE)] -= CAMP_STONE_COST;
         self.inventory[usize::from(TILE_MOSS)] -= CAMP_MOSS_COST;
         self.terrain_epoch += 1;
@@ -1312,6 +1319,7 @@ impl VesperWorld {
                 && f64::from(ty + 1) > self.y - 0.72
                 && f64::from(ty) < self.y + 0.72
         };
+        if self.flowing(x0,y0) || self.flowing(rise_x,y0) || self.flowing(rise_x,y0-1) { return false; }
         if overlaps(x0, y0) || overlaps(rise_x, y0) || overlaps(rise_x, y0 - 1) {
             return false;
         }
@@ -1332,6 +1340,7 @@ impl VesperWorld {
             } else {
                 self.edits.insert((tx, ty), TILE_STONE);
             }
+            self.catchment_edit(tx,ty,true);
         }
         self.inventory[usize::from(TILE_STONE)] -= SWITCHBACK_STONE_COST;
         self.terrain_epoch += 1;
@@ -1383,6 +1392,7 @@ impl VesperWorld {
             } else {
                 self.edits.insert((col, ty), TILE_AIR);
             }
+            self.catchment_edit(col,ty,false);
         }
         self.inventory[usize::from(TILE_MOSS)] -= 1;
         self.inventory[usize::from(TILE_STONE)] += 2;
@@ -1461,6 +1471,7 @@ impl VesperWorld {
             let mut world = Self::decode_vspr(body, session_id, Some((key, terrain_version)))?;
             world.wild = wild;
             world.roots=roots;
+            world.reconnect_beds()?;
             if !world.roots.kit.valid_for(&world) { return Err("kit provenance"); }
             if !world.valid_leat(){return Err("inconsistent waterworks");}
             if !world.roots.active { world.hearth_anchor(); }

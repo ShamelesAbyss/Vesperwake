@@ -17,6 +17,7 @@ const CAP: usize = 4096;
 
 #[derive(Debug, Clone, Default)]
 pub struct Drift {
+    pub(crate) pools: crate::catchments::Catchments,
     // Presentation only. Food, wood and life have already settled in
     // the same transaction. Reloading cannot replay a meal.
     embers: Option<(Pos, i64)>,
@@ -54,7 +55,7 @@ impl Drift {
         self.queue.insert((t, p));
     }
     pub fn encode(&self) -> Vec<u8> {
-        let mut b = vec![1];
+        let mut b = vec![if self.pools.empty() {1} else {2}];
         for i in [
             self.burial,
             self.steps,
@@ -74,10 +75,11 @@ impl Drift {
             b.extend(t.to_be_bytes());
             b.push(d);
         }
+        self.pools.append(&mut b);
         b
     }
     pub fn decode(b: &[u8]) -> Result<Self, &'static str> {
-        if b.len() < 17 || b[0] != 1 {
+        if b.len() < 17 || !matches!(b[0], 1 | 2) {
             return Err("unknown drift journal");
         }
         let num = |i: usize| i32::from_be_bytes(b[i..i + 4].try_into().unwrap());
@@ -85,13 +87,22 @@ impl Drift {
         let m = num(13) as usize;
         if n > CAP
             || m > CAP
-            || 17 + 9 * n + 17 * m != b.len()
+            || 17 + 9 * n + 17 * m > b.len()
             || !(0..=3600).contains(&num(1))
             || num(5) < 0
         {
             return Err("invalid drift lengths");
         }
+        let end = 17 + 9 * n + 17 * m;
+        let pools = if b[0] == 2 {
+            crate::catchments::Catchments::read(&b[end..])?
+        } else if end == b.len() {
+            Default::default()
+        } else {
+            return Err("drift trailing bytes");
+        };
         let mut s = Self {
+            pools,
             burial: num(1),
             steps: num(5),
             ..Self::default()
@@ -110,7 +121,7 @@ impl Drift {
                 return Err("invalid drift material");
             }
         }
-        for i in (17 + n * 9..b.len()).step_by(17) {
+        for i in (17 + n * 9..end).step_by(17) {
             let p = pos(i)?;
             let tick = i64::from_be_bytes(b[i + 8..i + 16].try_into().unwrap());
             if tick < 0 || s.pending.contains_key(&p) {
@@ -202,6 +213,7 @@ impl VesperWorld {
         (center, 0)
     }
     fn wet(&self, (x, y): Pos) -> bool {
+        if let Some(amount) = self.pool_depth(x, y) { return amount > 0; }
         self.continental_cell(x, y)
             .is_some_and(|c| c.matter == Matter::Water)
     }

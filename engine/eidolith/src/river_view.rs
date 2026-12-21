@@ -105,6 +105,7 @@ impl VesperWorld {
                 .river_strip(left, top, cols, rows, &mut out[..n])
                 .is_some()
         {
+            self.roots.drift.pools.draw(left, top, cols, rows, &mut out[..n]);
             return n;
         }
         self.sample_viewport(left, top, cols, rows, out)
