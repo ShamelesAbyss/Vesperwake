@@ -612,8 +612,13 @@ Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeRenderVulkanFrame
     if (!valid_overlay(bg_floats, bg_flags, bg_count)
         || !valid_overlay(fg_floats, fg_flags, fg_count)) return JNI_FALSE;
 
-    const bool need_terrain = (terrain_dirty == JNI_TRUE) || !host->vulkan.canSkipTerrainCopy(cols, rows);
-    const bool need_lights = (lights_dirty == JNI_TRUE) || !host->vulkan.canSkipLightCopy(cols, rows);
+    // Inspect both planes under the same mailbox lock. A fresh pair bypasses
+    // the query. renderFrame still rechecks validity when it takes ownership.
+    const bool fresh = terrain_dirty == JNI_TRUE && lights_dirty == JNI_TRUE;
+    const auto cached = fresh ? eidolith::lumen::DirectVulkanRenderer::CachedLayers{}
+                              : host->vulkan.cachedLayers(cols, rows);
+    const bool need_terrain = terrain_dirty == JNI_TRUE || !cached.terrain;
+    const bool need_lights = lights_dirty == JNI_TRUE || !cached.light;
     if ((need_terrain && !terrain_ids) || (need_lights && !light_levels)) return JNI_FALSE;
 
     const jsize id_len = (need_terrain && terrain_ids) ? env->GetArrayLength(terrain_ids) : 0;

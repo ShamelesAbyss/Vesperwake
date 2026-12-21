@@ -917,12 +917,22 @@ internal class WaterJourney(
                             button("Hand, Yew bow. Browse slot")
                             fun wornBow():Action?=search {
                                 val label=it.contentDescription?.toString().orEmpty()
-                                it.isClickable && label.startsWith("Yew bow, ") && ", equipped" in label
+                                it.isClickable && label.startsWith("Yew bow, ") && ", equipped" in label &&
+                                    it.refresh() && it.isVisibleToUser && it.contentDescription?.toString()==label
                             }?.let(::action)?.takeIf { it.enabled }
                             var bow:Action?=null
+                            // A stale pre-filter coordinate selects the spear after the
+                            // Field pick disappears. First observe the new heading,
+                            // then require a stable, freshly read target as in button().
+                            var stableSince=now()
                             until(6000,"worn bow in Hand") {
-                                bow=wornBow()
-                                bow!=null && search { it.text?.toString()=="Hand" && !it.isClickable }!=null
+                                val filtered=search { it.text?.toString()=="Hand" && !it.isClickable }!=null
+                                val current=if(filtered) wornBow() else null
+                                if(current!=bow) {
+                                    bow=current
+                                    stableSince=now()
+                                }
+                                current!=null && now()-stableSince>=260
                             }
                             tap(checkNotNull(bow))
                             until(6000,"current bow beside stowed preview") {

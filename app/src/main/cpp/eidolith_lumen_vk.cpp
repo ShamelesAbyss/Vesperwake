@@ -2623,20 +2623,14 @@ void DirectVulkanRenderer::detachSurface() noexcept {
     });
 }
 
-bool DirectVulkanRenderer::canSkipTerrainCopy(int32_t cols, int32_t rows) const noexcept {
-    if (!state_ || cols <= 0 || rows <= 0 || cols > kMaxColsRows || rows > kMaxColsRows) return false;
+DirectVulkanRenderer::CachedLayers DirectVulkanRenderer::cachedLayers(
+        int32_t cols, int32_t rows) const noexcept {
+    if (!state_ || cols <= 0 || rows <= 0 || cols > kMaxColsRows || rows > kMaxColsRows) return {};
     const size_t needed = static_cast<size_t>(cols) * static_cast<size_t>(rows);
     std::lock_guard<std::mutex> lock(state_->mu);
-    return state_->cached_cols == cols && state_->cached_rows == rows &&
-           state_->cached_terrain_valid && state_->cached_terrain_ids.size() == needed;
-}
-
-bool DirectVulkanRenderer::canSkipLightCopy(int32_t cols, int32_t rows) const noexcept {
-    if (!state_ || cols <= 0 || rows <= 0 || cols > kMaxColsRows || rows > kMaxColsRows) return false;
-    const size_t needed = static_cast<size_t>(cols) * static_cast<size_t>(rows);
-    std::lock_guard<std::mutex> lock(state_->mu);
-    return state_->cached_cols == cols && state_->cached_rows == rows &&
-           state_->cached_light_valid && state_->cached_light_levels.size() == needed;
+    if (state_->cached_cols != cols || state_->cached_rows != rows) return {};
+    return { state_->cached_terrain_valid && state_->cached_terrain_ids.size() == needed,
+             state_->cached_light_valid && state_->cached_light_levels.size() == needed };
 }
 
 bool DirectVulkanRenderer::renderFrame(

@@ -642,8 +642,9 @@ private class OpeningPlayback(
     }
 
     override fun onSurfaceTextureUpdated(texture: SurfaceTexture) {
-        // Some codecs update the texture without posting VIDEO_RENDERING_START.
-        // Ignore the previous generation's retained image on resume.
+        // MEDIA_INFO_VIDEO_RENDERING_START can arrive before the TextureView
+        // latches a buffer. Keep the illustration over the decoder until a
+        // fresh image arrives. A retained surface on resume is not evidence.
         if (!rendered && positionAvailable && player != null && texture === view.surfaceTexture &&
             texture.timestamp > 0 && texture.timestamp != initialTimestamp) frameShown("texture")
     }
@@ -681,13 +682,6 @@ private class OpeningPlayback(
                         } else start(media)
                     } catch (_: RuntimeException) { recover("seek_or_start") }
                 }
-            }
-            decoder.setOnInfoListener { media, info, _ ->
-                if (player === media && active && !closed &&
-                    info == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) {
-                    frameShown("player")
-                }
-                false
             }
             decoder.setOnCompletionListener { media ->
                 if (player === media && active && !closed) {

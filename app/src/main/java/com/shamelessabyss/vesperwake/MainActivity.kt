@@ -2128,7 +2128,7 @@ internal data class DrawnBuildPreview(val material:Tile,val x:Int?,val y:Int?,va
                                      val tick:Long,val stock:Int,val hint:String,
                                      val committedTick:Long?=null,val committed:Boolean?=null,
                                      val committedStatus:PlacementStatus?=null,val committedCaption:String?=null)
-private data class Frame(val seed:Long,val flumeDatum:Int,val area: Area, val left: Int, val top: Int, val rasterEpoch:Long, val terrainRaster:FrameTerrainRaster, val cells: IntArray, val classicOverride:IntArray?, val geology:ByteArray?, val index:RasterIndex, val oreAppearance:ByteArray, val wetLampTiles:IntArray,
+private data class Frame(val seed:Long,val flumeDatum:Int,val area: Area, val left: Int, val top: Int, val rasterEpoch:Long, val terrainRaster:FrameTerrainRaster, val layers:TerrainLayers, val cells: IntArray, val classicOverride:IntArray?, val geology:ByteArray?, val index:RasterIndex, val oreAppearance:ByteArray, val wetLampTiles:IntArray,
                          val x0: Double, val y0: Double, val x: Double, val y: Double,
                          val strideBefore:SurveyorStride.Pose,val strideAfter:SurveyorStride.Pose,
                          val flight:SurveyorFlight.Pose,val landingAge:Int,
@@ -2213,17 +2213,16 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         }
     }
     private val bodyStateBuf=DoubleArray(3)
-    private var vkTerrainIds=ShortArray(0)
-    private var vkLightLevels=ByteArray(0)
-    private var vkCacheLeft=Int.MIN_VALUE
-    private var vkCacheTop=Int.MIN_VALUE
-    private var vkCacheCols=-1
-    private var vkCacheRows=-1
-    private var vkCacheEpoch=Long.MIN_VALUE
-    private var vkCacheCellsRef:IntArray?=null
-    private var vkCacheOreRef:ByteArray?=null
-    private var vkCacheLightsRef:LightField?=null
-    private var vkCacheVisHash=0
+    // The worker publishes complete layers. Only a successful submission can
+    // become the baseline for a later native cache hit.
+    private var submittedLayers:TerrainLayers?=null
+    @Volatile private var layerReuses=0L
+    @Volatile private var layerBuilds=0L
+    @Volatile private var layerTimeNs=0L
+    @Volatile private var layerPeakNs=0L
+    private var proofSource:ByteArray?=null
+    private var proofRock:ByteArray?=null
+    private var proofLight:ByteArray?=null
     @Volatile private var lastKotlinPrepUs=0L
     @Volatile private var lastJniSubmitUs=0L
     @Volatile private var vkTerrainCacheHits=0L
@@ -2248,8 +2247,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             put("redraw",buckets(drawTimes))
             put("grove_columns",latest?.road?.scenery?.forest?.size?.div(7) ?: 0)
             put("bg_dropped",vkBgBatch.dropped)
-            put("mask_hits",terrainBuffer.hits)
-            put("mask_fills",terrainBuffer.fills)
+            put("mask_hits",layerReuses)
+            put("mask_fills",layerBuilds)
+            put("layer_build_us",layerTimeNs/1000L)
+            put("layer_peak_us",layerPeakNs/1000L)
             put("strip_hits",fringeHits)
             put("strip_prepared",fringePrepared)
             put("worker_wakes",loop.wakes)
@@ -2628,7 +2629,6 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private var seamOre:SeamProspect?=null
     private var seamUntil=0L
     private var allowSave = true
-    private val terrainBuffer=PublishedTerrain()
     private val visibleRainLamps=VisibleRainLamps()
     private var drawnCampFootprint:CampFramePreview?=null
     private var drawnCampHint:String?=null
@@ -4029,8 +4029,24 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             else bellBelow.view.takeIf { bellBelow.active || g.clockTicks < bellNoticeUntil }
         val road=roadSnapshot(left,a.cols)
         val wildScene=WildScene.read(nativeWorldRuntime,nativeWorldSessionId,road?.wild)
-        latest = Frame(g.seed,g.groundElevation(Lanternfen.spill(g.seed)),a,left,top,rasterEpoch,terrainRaster,raster,classicOverride,geology,rasterIndex,oreAppearance,wetLampTiles,x0,y0,g.x,g.y,strideBefore,strideAfter,surveyorFlight.pose,surveyorFlight.landingAge,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,phase,weather,rainWindow,shelterSurvey.statusAt(g,sx,sy),animals,animalMotion,gate.revision,viewport.revision,motionLifecycle,reach,g.ownsMossboundPick,dig,building,buildCommitNotice,
-            miningFraction,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,g.currentSurveyStep(),selected,trailSnapshot,refreshTrailSurvey(g).route,surveyLine,camps,echoMark,camera,landmark,moths,strataWindow.sample(g,left,a.cols),twoLights.page,mineNotice,mineReceipt,miningChips,mineFocus,seamFace,activeBellView,wisps.list(),holdPreview,stepPreview,lastStepCommit,campFootprint,g.isGrounded,visibility,road,wildScene,
+        val strata=strataWindow.sample(g,left,a.cols)
+        // An unchanged immutable raster also carries the identical geology and
+        // Classic sample. A new light field can uncover ore without a tile edit.
+        val layers=if(reusable!=null && reusable.lights===lit && reusable.strata===strata) {
+            layerReuses++
+            reusable.layers
+        } else {
+            val start=android.os.SystemClock.elapsedRealtimeNanos()
+            TerrainLayers.prepare(classicOverride ?: raster,oreAppearance,geology,
+                left,top,a.cols,a.rows,lit,visibility,strata).also {
+                val elapsed=android.os.SystemClock.elapsedRealtimeNanos()-start
+                layerTimeNs+=elapsed
+                layerPeakNs=max(layerPeakNs,elapsed)
+                layerBuilds++
+            }
+        }
+        latest = Frame(g.seed,g.groundElevation(Lanternfen.spill(g.seed)),a,left,top,rasterEpoch,terrainRaster,layers,raster,classicOverride,geology,rasterIndex,oreAppearance,wetLampTiles,x0,y0,g.x,g.y,strideBefore,strideAfter,surveyorFlight.pose,surveyorFlight.landingAge,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,phase,weather,rainWindow,shelterSurvey.statusAt(g,sx,sy),animals,animalMotion,gate.revision,viewport.revision,motionLifecycle,reach,g.ownsMossboundPick,dig,building,buildCommitNotice,
+            miningFraction,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,g.currentSurveyStep(),selected,trailSnapshot,refreshTrailSurvey(g).route,surveyLine,camps,echoMark,camera,landmark,moths,strata,twoLights.page,mineNotice,mineReceipt,miningChips,mineFocus,seamFace,activeBellView,wisps.list(),holdPreview,stepPreview,lastStepCommit,campFootprint,g.isGrounded,visibility,road,wildScene,
             coastReceipt?.takeIf { g.clockTicks<coastUntil && road?.roots?.page==3 && !road.roots.dead })
         // Publish the requested pose before doing any speculative work.
         // On a spare simulation pulse, warm a bounded part of the leading
@@ -4386,98 +4402,16 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val originY=my+(p.top-cy).toFloat()*u
         // Genesis is authoritative: camouflage hidden ore before atlas policy/cache work.
         val prepStartNs=android.os.SystemClock.elapsedRealtimeNanos()
-        val sourceTiles=p.classicOverride ?: p.cells
         val sceneMatchesRaster=p.classicOverride==null
-        val terrainCells=terrainBuffer.read(sourceTiles,p.oreAppearance)
+        val terrainCells=p.layers.masked
+        val vkTerrainIds=p.layers.ids
+        val vkLightLevels=p.layers.light
         val totalCells=p.area.cols*p.area.rows
-        val vulkanProvenActive=if(totalCells in 1..16384 && terrainCells.size>=totalCells) {
-            if(vkTerrainIds.size!=totalCells) {
-                vkTerrainIds=ShortArray(totalCells)
-                vkCacheEpoch=Long.MIN_VALUE
-            }
-            if(vkLightLevels.size!=totalCells) {
-                vkLightLevels=ByteArray(totalCells)
-                vkCacheLightsRef=null
-            }
+        val vulkanProvenActive=if(totalCells in 1..16384 && terrainCells.size==totalCells) {
             val cols=p.area.cols; val rows=p.area.rows
-            val visHash=p.visibility.hashCode()
-            val terrainSame=vkCacheLeft==p.left && vkCacheTop==p.top &&
-                vkCacheCols==cols && vkCacheRows==rows &&
-                vkCacheEpoch==p.rasterEpoch && vkCacheCellsRef===p.cells &&
-                vkCacheOreRef===p.oreAppearance && vkCacheVisHash==visHash
-            val lightsSame=terrainSame && vkCacheLightsRef===p.lights
+            val terrainSame=submittedLayers===p.layers
             lastTerrainCacheHit=terrainSame
-            if(terrainSame) {
-                vkTerrainCacheHits++
-            } else {
-                vkTerrainCacheMisses++
-                for(i in 0 until totalCells) {
-                    val col=i%cols; val row=i/cols
-                    val wx=p.left+col; val wy=p.top+row
-                    val actual=sourceTiles[i]
-                    val tile=if(actual==Tile.LUMEN.ordinal && p.oreAppearance[i]==OreVisibility.HIDDEN) {
-                        Tile.STONE.ordinal
-                    } else actual
-                    if(tile<=0) {
-                        vkTerrainIds[i]=-1
-                    } else {
-                        val mat=if(tile==Tile.LUMEN.ordinal &&
-                            !PrismaAtlas.isOreVisible(terrainCells,cols,rows,col,row,p.visibility)) {
-                            Tile.LUMEN.ordinal
-                        } else {
-                            PrismaAtlas.renderMaterial(terrainCells,cols,rows,col,row,p.visibility)
-                        }
-                        if(mat in 1..5) {
-                            var mask=0
-                            if(mat==Tile.LUMEN.ordinal &&
-                                !PrismaAtlas.isOreVisible(terrainCells,cols,rows,col,row,p.visibility)) {
-                                if(row==0 || terrainCells[i-cols]==mat) mask=mask or PrismaAtlas.NORTH
-                                if(col==cols-1 || terrainCells[i+1]==mat) mask=mask or PrismaAtlas.EAST
-                                if(row==rows-1 || terrainCells[i+cols]==mat) mask=mask or PrismaAtlas.SOUTH
-                                if(col==0 || terrainCells[i-1]==mat) mask=mask or PrismaAtlas.WEST
-                            } else {
-                                mask=PrismaAtlas.mask(terrainCells,cols,rows,col,row,p.visibility)
-                            }
-                            vkTerrainIds[i]=PrismaAtlas.terrainId(mat,mask,PrismaAtlas.variant(wx,wy,mat)).toShort()
-                        } else {
-                            vkTerrainIds[i]=-1
-                        }
-                    }
-                    // Keep hidden ore indistinguishable from its host. An exposed
-                    // Lumen sprite and every journal edit keep their own ink.
-                    val field=p.geology
-                    if(field!=null && tile!=Tile.LUMEN.ordinal) {
-                        val bed=(field[i].toInt() and 255) ushr 3
-                        if(bed>0) {
-                            val edge=row>0 && (field[i-cols].toInt() and 255) ushr 3 != bed
-                            // IDs 240..254 are reserved for graded liquid in air.
-                            val fill=(field[totalCells+i].toInt() ushr 3) and 15
-                            val id=if(bed==1 && fill>0 && tile==Tile.AIR.ordinal) 239+fill
-                                else vkTerrainIds[i].toInt() and 255
-                            vkTerrainIds[i]=(0x4000 or (if(edge) 0x2000 else 0) or (bed shl 8) or id).toShort()
-                        }
-                    }
-                }
-                vkCacheLeft=p.left; vkCacheTop=p.top; vkCacheCols=cols; vkCacheRows=rows
-                vkCacheEpoch=p.rasterEpoch; vkCacheCellsRef=p.cells; vkCacheOreRef=p.oreAppearance
-                vkCacheVisHash=visHash
-            }
-            if(!lightsSame) {
-                val strataRef=p.strata?.takeIf { it.first==p.left && it.columns==cols }
-                for(i in 0 until totalCells) {
-                    val col=i%cols; val row=i/cols
-                    val wx=p.left+col; val wy=p.top+row
-                    val intensity=(p.lights?.at(wx,wy) ?: 0).coerceIn(0,15)
-                    // World-space sky exposure depth (no hard wy=13 seam!).
-                    val datum=strataRef?.elevation(col) ?: 13
-                    val deepAir=if(wy>=datum+1) 0x80 else 0
-                    // The second C4 plane is reflected light only. Preserve sky
-                    // exposure and the primary four-bit visibility field.
-                    val reflected=(p.geology?.get(totalCells+i)?.toInt() ?: 0) and 7
-                    vkLightLevels[i]=(intensity or deepAir or (reflected shl 4)).toByte()
-                }
-                vkCacheLightsRef=p.lights
-            }
+            if(terrainSame) vkTerrainCacheHits++ else vkTerrainCacheMisses++
             vkBgBatch.clear()
             vkFgBatch.clear()
             val strataRef=p.strata?.takeIf { it.first==p.left && it.columns==cols }
@@ -4902,8 +4836,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             lastSubmittedQuadCount=vkBgBatch.count+vkFgBatch.count
             val proven=if((qaPassMask and 1)!=0) {
                 onVulkanRender(cols,rows,vkTerrainIds,vkLightLevels,originX,originY,u,width,height,
-                    p.biome.topColor,p.biome.horizon,daylight.toFloat(),vkBgBatch,vkFgBatch,!terrainSame,!lightsSame)
+                    p.biome.topColor,p.biome.horizon,daylight.toFloat(),vkBgBatch,vkFgBatch,!terrainSame,!terrainSame)
             } else false
+            submittedLayers=if(proven) p.layers else null
             lastJniSubmitUs=(android.os.SystemClock.elapsedRealtimeNanos()-jniStartNs)/1000L
             proven
         } else false
@@ -4930,10 +4865,16 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             if(BuildConfig.DEBUG) {
                 @Suppress("UNCHECKED_CAST")
                 val proof=getTag(R.id.vesper_prisma_proof) as? AtomicReference<DrawnPrisma>
+                // The proof may outlive the next raster. Keep the app-owned
+                // immutable planes private and split their QA copy once per change.
+                if(proof!=null && proofSource!==p.geology) {
+                    proofSource=p.geology
+                    proofRock=p.geology?.copyOf(p.cells.size)
+                    proofLight=p.geology?.copyOfRange(p.cells.size,2*p.cells.size)
+                }
                 proof?.set(DrawnPrisma(p.clockTicks,p.x,p.y,p.moss,p.earth,p.stone,p.lumen,p.grounded,
                     vkTerrainIds.size,2L*vkTerrainIds.size+vkLightLevels.size,
-                    p.rasterEpoch,p.progress,p.guideMode==Tile.AIR,armedCamp!=null || stepLease.isEngaged(),p.road?.wild?.get(27) ?: -1,p.seed,p.road?.wild?.copyOf(),p.geology?.copyOf(p.cells.size),p.left,p.top,p.area.cols,
-                    p.geology?.copyOfRange(p.cells.size,2*p.cells.size)))
+                    p.rasterEpoch,p.progress,p.guideMode==Tile.AIR,armedCamp!=null || stepLease.isEngaged(),p.road?.wild?.get(27) ?: -1,p.seed,p.road?.wild?.copyOf(),proofRock,p.left,p.top,p.area.cols,proofLight))
                 p.bell?.let { trial ->
                     trial.site?.takeIf { trial.state in BELL_VISIBLE }?.let { site ->
                         val bx=mx+(site.x+.5-cx).toFloat()*u

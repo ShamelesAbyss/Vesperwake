@@ -62,8 +62,8 @@ public:
     // Returns true ONLY when a fresh VK_SUCCESS present is proven on the current generation & epoch.
     // When terrain_dirty / lights_dirty is false and cached dims match, callers may pass nullptr
     // to skip redundant JNI array pins/copies and reuse immutable cached snapshots.
-    bool canSkipTerrainCopy(int32_t cols, int32_t rows) const noexcept;
-    bool canSkipLightCopy(int32_t cols, int32_t rows) const noexcept;
+    struct CachedLayers { bool terrain = false; bool light = false; };
+    CachedLayers cachedLayers(int32_t cols, int32_t rows) const noexcept;
     bool renderFrame(
         int32_t cols,
         int32_t rows,
