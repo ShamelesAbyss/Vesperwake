@@ -31,7 +31,7 @@ finish() {
   timeout 8s adb shell dumpsys activity exit-info "$app" >exit-info.txt
   timeout 12s adb exec-out run-as "$app" tar -cf - files > capture.tar
   if test -s capture.tar; then
-    tar -xf capture.tar --wildcards 'files/*.png' 'files/*.json' 'files/*.tsv' 2>/dev/null
+    tar -xf capture.tar --wildcards 'files/*.png' 'files/*.json' 'files/*.tsv' 'files/switch-*.txt' 2>/dev/null
   fi
 }
 trap finish EXIT

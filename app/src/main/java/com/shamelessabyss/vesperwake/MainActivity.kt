@@ -1409,7 +1409,15 @@ class MainActivity : Activity(), MenuSaveOwner {
                     loading.setOnDismissListener(null)
                     loading.dismiss(); dialog=null; panel=null
                     // Do not resume the old Field between slot selection and Activity replacement.
-                    recreate()
+                    if (android.os.Build.VERSION.SDK_INT >= 37) {
+                        // Recreating in the old window on Android 37 can leave the new
+                        // SurfaceView rendering behind a black display. Finish first so
+                        // singleTop cannot deliver the new slot to the outgoing Field.
+                        val next = android.content.Intent(this, MainActivity::class.java)
+                            .addFlags(android.content.Intent.FLAG_ACTIVITY_NO_ANIMATION)
+                        finish()
+                        startActivity(next)
+                    } else recreate()
                 } else replaceDialog(AlertDialog.Builder(this).setTitle(slot.displayName)
                     .setMessage(denial)
                     .setPositiveButton("Back to worlds") { origin,_ -> if(ownsModal(origin)) worldMenu() }.create())

@@ -373,6 +373,19 @@ class GenesisSmoke : Instrumentation() {
                 val colors=HashSet<Int>()
                 for(y in image.height/5 until image.height*4/5 step 9)
                     for(x in 0 until image.width step 9) colors.add(image.getPixel(x,y))
+                if(colors.size<24) {
+                    // Instrumentation teardown destroys the window. Capture the failing
+                    // compositor state now, on the disposable test guest only.
+                    for((probe,command) in listOf("window" to "dumpsys window windows",
+                        "layers" to "dumpsys SurfaceFlinger --list","power" to "dumpsys power")) {
+                        runCatching {
+                            val fd=uiAutomation.executeShellCommand(command)
+                            android.os.ParcelFileDescriptor.AutoCloseInputStream(fd).bufferedReader().use {
+                                File(targetContext.filesDir,"$name-$probe.txt").writeText(it.readText().take(256000))
+                            }
+                        }
+                    }
+                }
                 check(colors.size>=24) { "$name has only ${colors.size} colors across the field" }
             }
         } finally { image.recycle() }

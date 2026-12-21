@@ -60,6 +60,7 @@ jobs:
           name: river-journey-${{ matrix.api }}
           path: |
             river-evidence/*.txt
+            river-evidence/files/switch-*.txt
             river-evidence/*.log
             river-evidence/*.sha256
             river-evidence/**/*.tsv
