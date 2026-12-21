@@ -322,6 +322,7 @@ impl EidolithRuntime {
         self.vesper_authoritative = true;
         self.vesper = VesperWorld::begin(seed, next_sid);
         self.audio_channel.stop_all();
+        self.publish_acoustics();
         self.vesper.qa_force_reject_edits = self.qa_force_reject_edits;
         self.audio_channel
             .set_listener(self.vesper.x as f32, self.vesper.y as f32, 24.0);
@@ -395,14 +396,17 @@ impl EidolithRuntime {
     // the callback. Moonwake and the player's channel controls still own gain.
     fn publish_acoustics(&self) {
         let world = &self.vesper;
-        if world.continental_key().is_none() { return; }
         let x = world.x.floor() as i32;
         let y = (world.y + 0.72).round() as i32;
+        let night = (7920..13392).contains(&world.clock_ticks.rem_euclid(14_400));
+        let roof = world.weather_is_rain(x) && world.is_sheltered_at(x, y - 1);
+        if world.continental_key().is_none() {
+            // Classic already supplies RegionClimate via set_ambience_state.
+            self.audio_channel.set_classic_scene(night, roof);
+            return;
+        }
         let region = world.field_region(x, y, world.deep_cell_meta(x, y).biome);
-        let phase = world.clock_ticks.rem_euclid(14_400);
-        let roof = world.weather_is_rain(x) && world.is_sheltered_at(x, y-1);
-        self.audio_channel.set_scene(region as u8, (7920..13392).contains(&phase),
-            roof, world.wild.hunt.is_some());
+        self.audio_channel.set_scene(region as u8, night, roof, world.wild.hunt.is_some());
     }
 
     /// Advance the authoritative VesperWorld tick (movement, collision, gravity, clock, rain regrowth).

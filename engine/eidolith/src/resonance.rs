@@ -556,6 +556,7 @@ struct Voice {
     paddle_phase: f32,
     paddle_step: f32,
     filtered_noise: f32,
+    contact: night::Contact,
     rng_state: u32,
 }
 
@@ -575,6 +576,7 @@ impl Voice {
             paddle_phase: 0.0,
             paddle_step: 0.0,
             filtered_noise: 0.0,
+            contact: night::Contact::DRY,
             rng_state: 1,
         }
     }
@@ -747,7 +749,7 @@ impl AudioMixer {
         }
         let mpacked = channel.music_packed.load(Ordering::Acquire);
         self.music_track = (mpacked & 0xFF) as u8;
-        self.scene = channel.scene.load(Ordering::Acquire);
+        self.scene = night::resolve(channel.scene.load(Ordering::Acquire), biome);
         self.music_target_gain = sanitize_finite(f32::from_bits((mpacked >> 32) as u32), 0.0).clamp(0.0, 1.0);
         let rpacked = channel.rain_packed.load(Ordering::Acquire);
         self.rain_target_gain = ((rpacked & 0xFF) as f32) / 100.0;
@@ -895,6 +897,7 @@ impl AudioMixer {
                         paddle_phase: 0.0,
                         paddle_step: 8.0 / self.sample_rate,
                         filtered_noise: 0.0,
+                        contact: night::Contact::at(self.scene, self.underground, self.rain_target_gain),
                         rng_state: seed.max(1),
                     };
                 }
@@ -952,10 +955,24 @@ impl AudioMixer {
         let amb_smooth = (1.0 / (self.sample_rate * 0.08)).clamp(0.0002, 0.05);
         let regional = self.scene & 255 != 0;
         if !regional || self.sfx_scale <= 0.0 { self.warning = 0.0; }
-        let reflect = regional && self.underground && self.sfx_scale > 0.0;
+        let reflect = regional && (self.underground || self.room.audible()) && self.sfx_scale > 0.0;
         if !reflect { self.room.clear(); }
-        if regional { self.score.prepare(self.scene, self.music_track, self.sample_rate); }
+        let regional_music = regional && self.scene & night::CLASSIC == 0;
+        if regional_music { self.score.prepare(self.scene, self.music_track, self.sample_rate); }
         let hz = self.sample_rate.recip();
+
+        // Listener and voice coordinates stay fixed throughout this callback.
+        // Compute equal-power panning once per active slot, not once per sample.
+        let mut pans = [(0.0, 0.0); MAX_VOICES];
+        for (v, pan) in self.voices.iter().zip(&mut pans) {
+            if v.active {
+                *pan = spatial_gains(
+                    v.world_x - self.listener_x,
+                    v.world_y - self.listener_y,
+                    self.hearing_radius,
+                );
+            }
+        }
 
         for f in 0..frames {
             self.focus_gain += (focus_target - self.focus_gain) * smooth;
@@ -964,15 +981,10 @@ impl AudioMixer {
 
             // Spatialized voices
             let mut warning = 0.0f32;
-            for v in &mut self.voices {
+            for (v, &(lg, rg)) in self.voices.iter_mut().zip(&pans) {
                 if !v.active {
                     continue;
                 }
-                let (lg, rg) = spatial_gains(
-                    v.world_x - self.listener_x,
-                    v.world_y - self.listener_y,
-                    self.hearing_radius,
-                );
                 let sample = synth_voice_sample(v, self.sample_rate) * v.gain * self.sfx_scale;
                 // Only the strongest audible alert takes space. A distant,
                 // stolen or muted cue must not suppress the environment.
@@ -992,7 +1004,7 @@ impl AudioMixer {
             }
 
             if reflect {
-                let (l, r) = self.room.process(left, right);
+                let (l, r) = self.room.process(left, right, self.underground);
                 left += l;
                 right += r;
             }
@@ -1047,7 +1059,7 @@ impl AudioMixer {
             self.music_gain += (m_target - self.music_gain) * amb_smooth;
             if self.music_gain > 1e-4 && self.music_scale > 0.0 {
                 self.music_frames = self.music_frames.wrapping_add(1);
-                if regional {
+                if regional_music {
                     let (l, r) = self.score.sample();
                     left += l * self.music_gain * self.music_scale;
                     right += r * self.music_gain * self.music_scale;
@@ -1194,7 +1206,8 @@ fn synth_voice_sample(v: &mut Voice, sample_rate: f32) -> f32 {
             v.filtered_noise += cut * (grit - v.filtered_noise);
             v.phase = (v.phase + (pitch - 40.0 * t) / sample_rate).fract();
             let p = v.phase * std::f32::consts::TAU;
-            (p.sin() * 0.24 + v.filtered_noise * 0.5 + (p * 6.0).sin() * ring * env) * env
+            let grain = v.contact.sample(t, grit, v.filtered_noise, sample_rate.recip());
+            (p.sin() * 0.24 + v.filtered_noise * 0.5 + (p * 6.0).sin() * ring * env + grain) * env
         }
         SoundId::Swing | SoundId::Arrow | SoundId::Axe => {
             let noise = next_noise_f32(&mut v.rng_state);
@@ -1246,7 +1259,9 @@ fn synth_voice_sample(v: &mut Voice, sample_rate: f32) -> f32 {
             let freq = 130.0 - 60.0 * t;
             v.phase = (v.phase + freq / sample_rate).fract();
             let n = next_noise_f32(&mut v.rng_state);
-            ((v.phase * std::f32::consts::TAU).sin() * 0.7 + n * 0.3) * env * 0.6
+            v.filtered_noise += 0.29 * (n - v.filtered_noise);
+            let grain = v.contact.sample(t, n, v.filtered_noise, sample_rate.recip());
+            ((v.phase * std::f32::consts::TAU).sin() * 0.7 + n * 0.3 + grain) * env * 0.6
         }
         SoundId::MiningImpact => {
             let freq = 620.0 - 220.0 * t;
