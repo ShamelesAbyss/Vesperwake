@@ -1,0 +1,111 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Review downloaded River artifacts, decode their captures and reconcile saves.
+
+Usage: python tools/river_evidence_review.py <head> <tree> <output.csv> <lane=folder> ...
+The input should be freshly downloaded per-lane run directories. No raw saves.
+"""
+import csv
+import hashlib
+import io
+import json
+import re
+import sys
+from pathlib import Path
+from PIL import Image
+from river_captures import check_image
+
+EXPECTED = {"reeds": 3, "watershed": 3, "horizon": 3, "upgrade": 3,
+            "outpost": 7, "35": 16, "37": 3, "slim": 0}
+
+def require(ok, detail):
+    if not ok:
+        raise ValueError(detail)
+
+def review(directory, lane, head, tree):
+    source = (directory / "source.txt").read_text().splitlines()
+    merge, built_tree, _, built_head = source[0].split()
+    require(built_head == head and built_tree == tree == source[1], (lane,"source mismatch"))
+    manifest = (directory / "captures.sha256").read_text().splitlines()
+    files = set()
+    images = set()
+    references = []
+    receipts = []
+    slots = []
+    sides = set()
+    for line in manifest:
+        expected,name = line.split("  ",1)
+        require(re.fullmatch(r"files/(?:(?:create|switch)-[\w.-]+|journey/[\w.-]+)\.(png|txt|tsv|json)",name)
+                and name not in files,(lane,name))
+        files.add(name)
+        path = directory / name
+        require(path.resolve().is_relative_to((directory/"files").resolve()), name)
+        data = path.read_bytes()
+        require(hashlib.sha256(data).hexdigest()==expected,(lane,name,"hash"))
+        if name.endswith(".png"):
+            check_image(data,name)
+            with Image.open(io.BytesIO(data)) as image:
+                image.load()
+                sides.add(image.size)
+                require(min(image.size)>=200 and max(image.size)<=4096, (name,image.size))
+                require(any(hi-lo>10 for lo,hi in image.getextrema()[:3]),(name,"blank"))
+            images.add(name)
+        elif name.endswith(".json"):
+            json.loads(data)
+        elif name.endswith(".tsv"):
+            text = data.decode()
+            require("C:\\Users" not in text and "/home/" not in text, (name,"host path"))
+            rows = text.splitlines()
+            if name.startswith("files/journey/"):
+                for row in rows[1:]:
+                    event = row.split("\t")[-1]
+                    if event=="manual save verified":
+                        receipts.append(name)
+                    if event.startswith("image "):
+                        ref = event[6:]
+                        require(ref.startswith(path.stem+"-"),(name,ref))
+                        references.append("files/journey/"+ref)
+            if name.startswith("files/switch-watershed-") and "manual save verified" in rows[0]:
+                require(len(rows)==2 and rows[1].endswith("\tyes"),name)
+                slots.append(rows[1].split("\t")[0])
+                receipts.append(name)
+    require(len(receipts)==len(set(receipts))==EXPECTED[lane],(lane,receipts))
+    require(len(slots)==len(set(slots)),(lane,slots))
+    journey = {x for x in images if x.startswith("files/journey/")}
+    require(set(references)==journey and len(references)==len(journey),(lane,journey^set(references)))
+    require(files == {p.relative_to(directory).as_posix() for p in (directory/"files").rglob("*") if p.is_file()},
+            (lane,"foreign file"))
+    if lane=="upgrade":
+        before = (directory/"prior.sha256").read_bytes()
+        require(before==(directory/"retained.sha256").read_bytes() and len(set(before.splitlines()))==3,
+                "QA upgrade slots")
+        require((directory/"continued.sha256").read_bytes().splitlines()[0]!=before.splitlines()[0],
+                "QA upgrade continuation")
+    if lane=="reeds":
+        require(set(slots)=={"9","36","86"},slots)
+        require("persisted-cut--186--21-moss-1" in (directory/"cold.log").read_text(),"missing reopen")
+        trace = "\n".join(p.read_text() for p in (directory/"files/journey").glob("*.tsv"))
+        for anchor in ("-186,-21","-142,-28"):
+            require(trace.count("harvested="+anchor+" moss=0->1 remedy=107")==1,anchor)
+    if lane in {"watershed","horizon"}:
+        require(set(slots)=={"918812830","-1920078143","56647743"},slots)
+    return dict(lane=lane, merge=merge, head=head, tree=tree, files=len(files),
+                images=len(images), journey_images=len(journey), saves=len(receipts),
+                dimensions=" ".join(f"{x}x{y}" for x,y in sorted(sides)))
+
+def main(args):
+    head, tree, dest, *paths = args
+    rows = []
+    for arg in paths:
+        lane,folder = arg.split("=",1)
+        require(lane in EXPECTED and all(x["lane"]!=lane for x in rows),lane)
+        row = review(Path(folder),lane,head,tree)
+        print(lane,row["images"],row["journey_images"],row["saves"])
+        rows.append(row)
+    require(len({r["merge"] for r in rows})==1,"mixed merges")
+    with Path(dest).open("w",encoding="utf8",newline="") as f:
+        table=csv.DictWriter(f,fieldnames=rows[0].keys(),lineterminator="\n")
+        table.writeheader()
+        table.writerows(rows)
+
+if __name__=="__main__":
+    main(sys.argv[1:])

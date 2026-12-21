@@ -1,6 +1,10 @@
 //! Developer-only Continental placement audit. Run with --release and an
 //! output directory followed by terrain profile (1, 2 or 3, default 1). Optional third argument "starts" skips slabs.
 //!
+//! A fourth argument "hold" keeps the same axis pressed through a fall or
+//! brief blocked tick, for the same 226 tick budget per leg. The default
+//! reproduces the historical stop-on-first-block script. "jump" additionally
+//! taps jump after a grounded collision. No warps, kit grants or retries.
 //! "Starts" settle via ordinary simulation. On a detached clone use actual
 //! field commands, walk along the guide without jumps, cut, gather, return
 //! and attempt one sale. A miss does not prove the area is inaccessible.
@@ -258,8 +262,9 @@ fn field(w: &mut VesperWorld, page: i32, v: i32) -> bool {
     let p = w.roots_frame(page);
     p[3..7].contains(&v) && w.roots_use(w.world_session_id, p[1] as u32, v)
 }
-fn walk(w: &mut VesperWorld, dx: i32, effort: &mut [i64; 4]) -> (&'static str, i32, i32, i32) {
+fn walk(w: &mut VesperWorld, dx: i32, hold: bool, vault: bool, effort: &mut [i64; 4]) -> (&'static str, i32, i32, i32) {
     let home = w.x;
+    let mut jump = false;
     let start = w.clock_ticks;
     if !(120..=123).all(|v| field(w, 1, v)) {
         return ("kit", 0, 0, 0);
@@ -285,6 +290,7 @@ fn walk(w: &mut VesperWorld, dx: i32, effort: &mut [i64; 4]) -> (&'static str, i
                 return ("logs", root.0, root.1, 0);
             }
             let timber = w.roots.timber;
+            jump = false;
             effort[2] = w.clock_ticks - start;
             for _ in 0..=225 {
                 if field(w, 3, 163) {
@@ -296,8 +302,9 @@ fn walk(w: &mut VesperWorld, dx: i32, effort: &mut [i64; 4]) -> (&'static str, i
                     break;
                 }
                 let last = w.x;
-                w.step_tick(axis, false);
-                if last == w.x {
+                w.step_tick(axis, jump);
+                jump = vault && !jump && last == w.x && w.is_grounded();
+                if last == w.x && !hold {
                     break;
                 }
             }
@@ -307,8 +314,9 @@ fn walk(w: &mut VesperWorld, dx: i32, effort: &mut [i64; 4]) -> (&'static str, i
             return ("bearing", 0, 0, 0);
         }
         let last = w.x;
-        w.step_tick(dx.signum().into(), false);
-        if last == w.x || (home - w.x).abs() > dx.abs() as f64 + 0.1 {
+        w.step_tick(dx.signum().into(), jump);
+        jump = vault && !jump && last == w.x && w.is_grounded();
+        if (last == w.x && !hold) || (home - w.x).abs() > dx.abs() as f64 + 0.1 {
             break;
         }
     }
@@ -351,7 +359,8 @@ struct Zone {
 fn scan(w: &mut VesperWorld, left: i32, top: Option<i32>, offset: i32) -> ([Band; 20], [Zone; 4]) {
     // Validate against independent GENESIS sampling and substrate, not the
     // species in the published packet. An exposed tip stays in its band.
-    // Only wide V2 shelves borrow the wind belt below. Zone counts still
+    // Only wide V2 shelves borrow the wind belt below. V3 uses its own
+    // regional shelf climate from continental_cell. Zone counts still
     // describe the underlying rock, even when a crown differs from it.
     let key = w.continental_key().unwrap();
     let world_height = key.size.dimensions().1;
@@ -368,7 +377,7 @@ fn scan(w: &mut VesperWorld, left: i32, top: Option<i32>, offset: i32) -> ([Band
         for y in start - 4..start + height {
             let cell = w.continental_cell(x, y).unwrap();
             let absolute = y + offset;
-            let k = if y < surface - 8 && absolute < world_height / 4 {
+            let k = if w.terrain_version() != 3 && y < surface - 8 && absolute < world_height / 4 {
                 let shelf = w.terrain_version() == 2
                     && absolute < world_height / 8
                     && !matches!(cell.matter, Matter::Air | Matter::Water)
@@ -462,6 +471,12 @@ fn main() -> std::io::Result<()> {
     let out = |suffix: &str| {
         File::create(folder.join(format!("roots-survey-{suffix}.csv"))).map(BufWriter::new)
     };
+    let (hold, vault) = match env::args().nth(4).as_deref() {
+        None => (false, false),
+        Some("hold") => (true, false),
+        Some("jump") => (true, true),
+        _ => panic!("expected optional hold or jump"),
+    };
     let holdout = env::args().nth(3).as_deref() == Some("validate");
     let starts_only = holdout || env::args().nth(3).as_deref() == Some("starts");
     let seeds: Vec<i64> = if holdout {
@@ -505,7 +520,7 @@ fn main() -> std::io::Result<()> {
             let y = (w.y + 0.72).round() as i32;
             let kit = p[3..6] == [120, 121, 122];
             let mut ticks = [-1; 4];
-            let (result, hx, hy, wood) = walk(&mut w.clone(), p[26], &mut ticks);
+            let (result, hx, hy, wood) = walk(&mut w.clone(), p[26], hold, vault, &mut ticks);
             writeln!(
                 starts,
                 "{seed},{batch},{size:?},{x},{y},{kit},{},{},{},{},{},{},{},{profile},{result},{hx},{hy},{wood},{},{},{},{}",
