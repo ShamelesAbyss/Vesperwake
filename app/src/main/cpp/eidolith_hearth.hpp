@@ -16,11 +16,13 @@ unsigned drawHearth(const Q& q, Q* dst, unsigned room, float width, float height
        q.x1<1 || q.x1>2048 || q.y1<0 || q.y1>=240 || std::floor(q.y1)!=q.y1 ||
        q.u0<19 || q.u0>22 || std::floor(q.u0)!=q.u0 ||
        q.v0<0 || q.v0>255 || std::floor(q.v0)!=q.v0 ||
-       q.u1!=0 || q.v1!=0 || q.tr!=0 || q.tg!=0 || q.tb!=0 ||
+       q.u1<0 || q.u1>1023 || std::floor(q.u1)!=q.u1 || q.v1!=0 || q.tr!=0 || q.tg!=0 || q.tb!=0 ||
        q.ta!=0 || q.br!=0 || q.bg!=0 || q.bb!=0)return 0;
     const float u=q.x1;
     if(q.x0 < -2*u || q.x0>width+2*u || q.y0 < -2*u || q.y0 > height+3*u)return 0;
     const bool home=(int(q.u0)&1)==0, hot=q.u0>=21;
+    const unsigned victories=unsigned(q.u1);
+    if (!home && victories) return 0;
     const int seed=int(q.v0);
     unsigned n=0;
     auto part=[&](float x,float y,float w,float h,unsigned top,unsigned bottom=0u){
@@ -77,6 +79,30 @@ unsigned drawHearth(const Q& q, Q* dst, unsigned room, float width, float height
         const float x=.95f+age*.56f+.07f*std::sin(phase*4+i);
         const float w=.12f+.19f*age;
         part(x-w*.5f,-1.49f-age*1.19f,w,w*.6f,(unsigned(150*(1-age))<<24)|0xffcdbbu);
+    }
+    // Up to 18 quads remain even with a lit flue. Each earned victory
+    // has a fixed chime on the eave. The two blights cut different vanes.
+    if (victories) {
+        constexpr unsigned enamel[] = {
+            0xff8ff1b0u,0xffcea6ffu,0xfffaf7e3u,0xff89d4ffu,0xffff805cu,
+            0xff60f5f0u,0xffb892ffu,0xffffca59u,0xffe8efffu,0xffff6fa5u
+        };
+        for (unsigned i=0; i<10; ++i) if (victories & (1u<<i)) {
+            const float sway=.027f*std::sin(phase*3+i*1.91f);
+            const float length=.23f+.062f*float((7*i+seed)%4);
+            part(-1.25f+.265f*i+sway,.04f,.103f,length,brass,enamel[i]);
+        }
+        const bool honey=(victories&(1u<<7))!=0;
+        const unsigned silk=honey?0xffffb438u:((victories&(1u<<6))?0xffcb9afbu:0xff83dccau);
+        const unsigned hem=honey?0xffb4383bu:0xff553480u;
+        part(-.41f,-2.18f,.065f,1.f,gleam,brass);
+        part(-.47f,-2.24f,.19f,.15f,0xfffff3c7u,brass);
+        for(int i=0;i<5;i++) {
+            const float wave=.023f*i*std::sin(phase*2-.83f*i);
+            const float length=honey?.28f+.06f*i:.50f-.045f*i;
+            part(-.36f+.18f*i,-2.07f+wave,.182f,length,silk,hem);
+        }
+        part(-.32f,-2.07f,.075f,honey?.24f:.44f,gleam);
     }
     return n;
 }

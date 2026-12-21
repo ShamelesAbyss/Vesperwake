@@ -4,9 +4,18 @@ package com.shamelessabyss.vesperwake
 import kotlin.math.*
 
 /** Immutable UI projection of one Rust field page and bounded nearby columns. */
-internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val geology:IntArray,val river:IntArray=IntArray(0),val worn:Int=0){
+internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val geology:IntArray,val river:IntArray=IntArray(0),val worn:Int=0,val victories:Int=0){
     companion object {
         const val QUERY=0x52525431
+        // WLD1 word 12 is boss health throughout a hunt, including the
+        // first tick before state 1. Never mistake health for a victory.
+        fun victoryMask(wild:IntArray):Int {
+            if(wild.size!=28 || wild[0]!=0x574c4431 || wild[14]!=0 || wild[26]==90) return 0
+            val mask=wild[12]
+            // Only the first eight bosses count towards Ascension.
+            // A later Star Warden or Cinder Oracle still leaves a chime.
+            return if(mask in 1..1023 && Integer.bitCount(mask and 255)==wild[23]) mask else 0
+        }
         val tabs=arrayOf("Trail","Grove","Dig","Market","River","Kit")
         val species=arrayOf("Clearing", "Orbit arbor", "Mist pear", "Sail cedar", "Belfry plane", "Fork ash", "Tide mangrove", "Abyss fan", "Wickwillow", "Chime acacia", "Cistern tree", "Frost larch", "Banner poplar", "Moon fir", "Cathedral root", "Bellcap giant", "Glasswood", "Hush yew", "Archive fig", "Coalroot", "Cinder cypress")
     }
@@ -81,9 +90,18 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
         p[13]>0->"Pack   /   "+p[21]+", "+p[22]
         else->"Wood "+p[8]+"   /   "+copper+" copper"
     }
+    private fun homeBearing():String {
+        if(p[17]==0) return "Spawn"
+        val dx=p[18]-p[15]
+        val dy=p[19]-p[16]
+        val label=if(p[17]==3)"Repair" else "Home"
+        val across=if(dx==0 && dy!=0) "" else " "+dir(dx)
+        val level=when{dy<0->" Up "+(-dy);dy>0->" Down "+dy;else->""}
+        return label+across+level
+    }
     val detail get()=when{
-        page==6->"Wood "+p[8]+"   Soil "+p[20]+"   Moss "+p[10]+"   /   "+
-            (if(p[17]==0 || p[17]==3)"Spawn" else "Home "+dir(p[18]-p[15]))
+        page==6 && p[17]>=2->homeBearing()+"   /   "+p[8]+"W "+p[20]+"S "+p[10]+"M"
+        page==6->"Wood "+p[8]+"   Soil "+p[20]+"   Moss "+p[10]+"   /   "+homeBearing()
         page==5->kitDetail()
         page==4->waterDetail()
         dead->"Pack   "+p[23]+" wood   "+p[24]+"C   "+p[25]+" tiles"
@@ -100,6 +118,7 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
             p[17]==3->"Damaged home   /   Spawn will receive you"
             (3..6).any { p[it]==220 }->"Stew costs one moss and one wood"
             (3..6).any { p[it]==221 }->"Rest costs one wood   /   Add moss for stew"
+            p[27]==1 && p[17]==1 && victories!=0->"Home chimes   /   Victories "+Integer.bitCount(victories)
             p[27]==1 && p[17]==1->"Your shelter is the active return point"
             p[27]==1->"Set home on the surface away from spawn"
             p[22]<0->"Find three level dry blocks clear of trees"

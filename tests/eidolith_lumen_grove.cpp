@@ -29,7 +29,25 @@ int main(){
         q.u0=22; q.x0=std::numeric_limits<float>::infinity();
         assert(!drawHearth(q,house.data(),kHearthBudget,540,1200));
     }
-    puts("960 bounded cabin frames and invalid descriptor controls");
+    for(int mask=0;mask<1024;mask++)for(int tick:{0,35,129,239}){
+        Instance q{270,400,26,float(tick),22,255,float(mask),0,0,0,0,0,0,0,0,1,10};
+        house.back().flags=999;
+        const auto n=drawHearth(q,house.data(),kHearthBudget,540,1200);
+        assert(n==70+(mask?8+std::bitset<10>(mask).count():0));
+        assert(n<=kHearthBudget && house.back().flags==999);
+        for(unsigned i=0;i<n;++i){
+            const auto& p=house[i];
+            assert(p.x0<p.x1 && p.y0<p.y1 && !p.flags && p.ta>=0 && p.ta<=1);
+        }
+        q.u0=21;
+        if(mask)assert(!drawHearth(q,house.data(),kHearthBudget,540,1200));
+        q.u0=22;
+        for(float bad:{-1.f,.5f,1024.f}){
+            q.u1=bad;
+            assert(!drawHearth(q,house.data(),kHearthBudget,540,1200));
+        }
+    }
+    puts("960 cabin frames and 4096 victory-mask poses, guards and bounds");
     unsigned peak=0;
     std::array<Instance,45> out{};
     // Ignore palette and texture identity. Even with one shared age, lean,

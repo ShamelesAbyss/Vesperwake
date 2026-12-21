@@ -851,6 +851,34 @@ class GenesisSmoke : Instrumentation() {
         checkpoint("overdrive-persisted-$sx-$sy-at-$tx-$ty-moss-0")
     }
 
+    // New VPC1 saves can still contain the airborne starting Y. Compare
+    // settled players and actual rendered cells at equal world coordinates.
+    private data class Opening(val x:Int,val y:Int,val beds:List<Byte>)
+    private fun settledOpening(seed:Long):Opening {
+        val field=descriptiveView("Vesperwake world")
+        val pose=java.util.concurrent.atomic.AtomicReference<DrawnPrisma>()
+        runOnMainSync { field.setTag(R.id.vesper_prisma_proof,pose) }
+        try {
+            repeat(500) {
+                val p=pose.get()
+                val cells=p?.geology
+                if(p!=null && cells!=null && p.nativeSeed==seed && p.grounded && p.tick>=12) {
+                    val x=kotlin.math.floor(p.x).toInt()
+                    val y=kotlin.math.round(p.y+.72).toInt()
+                    val beds=ArrayList<Byte>(17*13)
+                    for(row in y-6..y+6) for(col in x-8..x+8) {
+                        check(col-p.fieldLeft in 0 until p.fieldWidth)
+                        beds.add(cells[(row-p.fieldTop)*p.fieldWidth+col-p.fieldLeft])
+                    }
+                    check(beds.distinct().size>=2)
+                    return Opening(x,y,beds)
+                }
+                SystemClock.sleep(20)
+            }
+            error("No grounded Overdrive frame on the opening bank")
+        } finally { runOnMainSync { field.setTag(R.id.vesper_prisma_proof,null) } }
+    }
+
     private fun createRiverSiblings(seed:Long, watershed:Boolean=false, reeds:Boolean=false, overdrive:Boolean=false, pool:Boolean=false) {
         val revision=if(overdrive)4 else 3
         val selector=if(overdrive)"Overdrive" else "Watershed"
@@ -860,6 +888,7 @@ class GenesisSmoke : Instrumentation() {
         check(slots.drop(1).none { File(targetContext.filesDir,it.basename).exists() })
         val storage=targetContext.getSharedPreferences("vesper_worlds_v1", Context.MODE_PRIVATE)
         launch()
+        var opening:Opening?=null
         val samples=if(pool) longArrayOf(0,22001,22195,22236) else if(reeds) longArrayOf(0,9,36,86) else longArrayOf(0,918812830,-1920078143,56647743)
         for(n in listOf(1,2,3,1)) {
             waitForVulkanInputWitness()
@@ -970,10 +999,14 @@ class GenesisSmoke : Instrumentation() {
                 check(b.int==0x56504331 && b.getLong(24)==seed && b.get(32).toInt()==0)
                 if(overdrive) {
                     check(b.getShort(6).toInt()==4 && b.get(33).toInt()=='C'.code)
+                    val read=settledOpening(seed)
+                    val crc=java.util.zip.CRC32().apply { update(read.beds.toByteArray()) }.value
+                    checkpoint("bank-$n-x-${read.x}-y-${read.y}-beds-$crc-header-y-${b.getDouble(62)}")
+                    if(opening==null) opening=read else check(opening==read) { "Grounded twins disagree on position or strata" }
                     if(n==2) {
                         val twin=java.nio.ByteBuffer.wrap(File(targetContext.filesDir,slots[1].basename).readBytes())
                         check(twin.getLong(8)!=b.getLong(8) || twin.getLong(16)!=b.getLong(16))
-                        check(twin.getDouble(54)==b.getDouble(54) && kotlin.math.abs(twin.getDouble(62)-b.getDouble(62))<0.02)
+                        check(twin.getDouble(54)==b.getDouble(54))
                         checkpoint("independent-overdrive-starts")
                     }
                 }

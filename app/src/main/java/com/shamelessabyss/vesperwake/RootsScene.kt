@@ -139,6 +139,7 @@ internal fun RootsPanel.soil(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Dou
         if(b.count==n)return
         b.floats[n*16+4]=face.toFloat()
         b.floats[n*16+5]=((col*21377 xor row*9389) and 255).toFloat()
+        if(face==20 || face==22) b.floats[n*16+6]=victories.toFloat()
         b.floats[n*16+15]=1f
     }
 }

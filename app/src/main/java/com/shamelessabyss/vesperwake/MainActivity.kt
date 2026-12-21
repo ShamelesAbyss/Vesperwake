@@ -2676,7 +2676,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val wildBuffer=IntArray(28)
     private var rootsTab=0
     private val rootsScratch=IntArray(28)
-    private fun rootsSnapshot(rt:EidolithNativeRuntime,sid:Long):RootsPanel?{
+    private fun rootsSnapshot(rt:EidolithNativeRuntime,sid:Long,wild:IntArray):RootsPanel?{
         fun read(page:Int)=rt.waterRoad(sid,page,0,RootsPanel.QUERY,rootsScratch)==0
         var page=rootsTab
         if(!read(page.coerceAtLeast(1)) || rootsScratch[0]!=RootsPanel.QUERY)return null
@@ -2697,7 +2697,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             p[2]==1 && river.getOrNull(9) in 1..4 && read(5)->rootsScratch[17]
             else->0
         }
-        return RootsPanel(page,p,columns(37,6),if(page==2 || p[2]==1)columns(70,4) else IntArray(0),river,worn)
+        return RootsPanel(page,p,columns(37,6),if(page==2 || p[2]==1)columns(70,4) else IntArray(0),river,worn,RootsPanel.victoryMask(wild))
     }
     private var roadTarget:RoadTarget?=null
     private var roadDown:RoadTarget?=null
@@ -2724,7 +2724,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val previous=latest?.road
         val wild=if(roadBuffer[27]==0x54524c31 && rt.waterRoad(sid,0,0,0x574c4431,wildBuffer)==0 && wildBuffer[0]==0x574c4431) wildBuffer else null
         if(wild==null && previous!=null && previous.matches(sid,roadBuffer) && previous.wild.contentEquals(wild)) return previous
-        val panel=if(wild!=null)rootsSnapshot(rt,sid) else null
+        val panel=if(wild!=null)rootsSnapshot(rt,sid,wild) else null
         if(panel!=null && panel.dead && previous?.roots?.dead!=true){
             roadTap.set(null)
             val retired=panel.p[27] and 64!=0
