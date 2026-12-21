@@ -405,13 +405,60 @@ impl VesperWorld {
         out
     }
 
+    // Look for an actual standing column from which a cut can be made.
+    // Only a short dry route gets priority over the nearest canopy. This
+    // survey is read-only and cannot place terrain or grant an interaction.
+    fn walk_to_stem(&self, (x, y): Root, (tx, ty): Root) -> bool {
+        let dx = (tx - x).signum();
+        if !self.dry_footing(x, y) {
+            return false;
+        }
+        let mut prev = y;
+        for i in 1..=(tx - x).abs() {
+            let col = x + i * dx;
+            let floor = self.surface(col);
+            if prev.abs_diff(floor) > 1 || !self.dry_footing(col, floor) {
+                return false;
+            }
+            let low = prev.min(floor);
+            if self.tile(col, low - 2) != 0
+                || self.tile(col - dx, low - 2) != 0
+                || self.world_plan().is_some_and(|p| {
+                    p.reservations
+                        .iter()
+                        .any(|r| (r.left..=r.right).contains(&col))
+                })
+            {
+                return false;
+            }
+            let remaining = tx.abs_diff(col);
+            if remaining <= 2
+                && floor.abs_diff(ty) <= 1
+                && (remaining < 2 || self.tile(col + dx, floor.min(ty) - 1) == TILE_AIR)
+            {
+                return true;
+            }
+            prev = floor;
+        }
+        false
+    }
+
     fn grove_target(&self) -> (Option<(Root, Stem)>, i32) {
         let (x, y) = self.grove_foot();
         let mut target = None;
         let mut guide = None;
         let mut level = None;
+        let watershed = self.terrain_version() == 3;
+        let first = if watershed && id(self.seed, (x, y)) & 1 == 1 {
+            -1
+        } else {
+            1
+        };
         for d in 0i32..=24 {
-            for dx in [d, -d].into_iter().take(if d == 0 { 1 } else { 2 }) {
+            for dx in [d * first, -d * first]
+                .into_iter()
+                .take(if d == 0 { 1 } else { 2 })
+            {
                 let Some((p, t)) = self.stem_at(x + dx) else {
                     continue;
                 };
@@ -425,6 +472,10 @@ impl VesperWorld {
                     && (d < 2 || self.tile(x + dx.signum(), y.min(p.1) - 1) == 0)
                 {
                     target = Some((p, t));
+                    break;
+                }
+                if watershed && d >= 2 && self.walk_to_stem((x, y), p) {
+                    level = Some(dx);
                     break;
                 }
                 // In old, ungraded Continental starts the nearest silhouette
@@ -442,7 +493,9 @@ impl VesperWorld {
             }
             if target.is_some()
                 || level.is_some()
-                || (d >= 2 && guide.is_some() && (self.world_plan().is_some() || d >= 12))
+                || (d >= 2
+                    && guide.is_some()
+                    && ((!watershed && self.world_plan().is_some()) || d >= 12))
             {
                 break;
             }
@@ -456,6 +509,7 @@ impl VesperWorld {
                 .unwrap_or(0),
         )
     }
+
     fn wood_site(&self, plant: bool) -> Option<Root> {
         let (x, y) = self.grove_foot();
         let g = &self.roots.grove;
