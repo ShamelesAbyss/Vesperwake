@@ -8,8 +8,39 @@ internal object NightEquipmentChecks {
     @JvmStatic fun main(args:Array<String>) {
         verify()
         verifyMap()
+        verifySound()
         println("NIGHT_PACK_INDEX_PASS 9 slots, 25 patterns, cross-hand warnings, ammunition, validation and isolation")
         println("NIGHT_MAP_PASS visibility, signed coordinates, viewport, session, marker, Lumen budget, retention")
+        println("NIGHT_SOUND_PASS material, receipt, ammunition, proximity throttling and combat transitions")
+    }
+
+    fun verifySound() {
+        for(cue in Moonwake.entries) for(cave in listOf(false,true)) for(biome in Biome.entries) {
+            val score=NightSound.score(.31,Weather.CLEAR,cave,biome,cue)
+            val fallback=AudioEnvironment.from(.31,Weather.CLEAR,cave,cue,biome).musicStream
+            check(score.id in 1..4 && score.gain==(checkNotNull(fallback).gain*100f).toInt())
+            if(cue==Moonwake.CLEAR_NIGHT) check(score.id==4)
+            if(cue==Moonwake.QUIET && cave) check(score.id==3)
+        }
+        check(NightSound.score(Double.NaN,Weather.CLEAR,false,Biome.LANTERNFEN,Moonwake.QUIET).gain==0)
+        check(NightSound.tread(GlassCue.STEP)==EidolithNativeRuntime.SOUND_FOOTSTEP)
+        check(NightSound.tread(GlassCue.STEP_MOSS)==18 && NightSound.tread(GlassCue.STEP_EARTH)==19)
+        check(NightSound.tread(GlassCue.STEP_STONE)==20)
+        check(NightSound.accepted(88,2)==21 && NightSound.accepted(88,6)==22)
+        check(NightSound.accepted(88,(1 shl 22) or 16)==22)
+        check(NightSound.accepted(80,0)==null && NightSound.accepted(89,0)==null)
+        val ear=NightSound.Listener()
+        val p=IntArray(28).apply { this[0]=0x574c4431; this[1]=16; this[2]=-24; this[3]=32 }
+        fun listen(sid:Long,t:Long,prior:IntArray?=null)=ear.observe(sid,t,0.0,1.0,prior,p)
+        check(listen(1,70)==null && listen(1,549)==null)
+        check(listen(1,550)==NightSound.Voice(24,2,.32f,-1.5f,1f))
+        check(listen(1,551)==null && listen(2,2000)==null)
+        p[2]=500
+        check(listen(2,2500)==null)
+        p[14]=1; p[11]=3; p[16]=2
+        val prior=p.copyOf()
+        p[16]=1
+        check(listen(2,2501,prior)?.id==27 && listen(2,2502,p)==null)
     }
 
     fun verifyMap() {

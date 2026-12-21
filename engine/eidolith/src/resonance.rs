@@ -29,6 +29,16 @@ pub enum SoundId {
     PilotStream,
     EarthCut,
     VeinBreak,
+    MossStep,
+    EarthStep,
+    StoneStep,
+    Swing,
+    Arrow,
+    Parry,
+    CreatureCall,
+    PackClasp,
+    Axe,
+    Hurt,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -136,6 +146,16 @@ fn pack_command(cmd: AudioCommand) -> (u64, u64, u64, u64) {
                 SoundId::PilotStream => 15u64,
                 SoundId::EarthCut => 16u64,
                 SoundId::VeinBreak => 17u64,
+                SoundId::MossStep => 18u64,
+                SoundId::EarthStep => 19u64,
+                SoundId::StoneStep => 20u64,
+                SoundId::Swing => 21u64,
+                SoundId::Arrow => 22u64,
+                SoundId::Parry => 23u64,
+                SoundId::CreatureCall => 24u64,
+                SoundId::PackClasp => 25u64,
+                SoundId::Axe => 26u64,
+                SoundId::Hurt => 27u64,
             };
             let w0 = 1u64 | (sid << 8) | (u64::from(priority) << 16) | (u64::from(voice_tag) << 32);
             let w1 = u64::from(gain.to_bits()) | (u64::from(seed) << 32);
@@ -197,6 +217,16 @@ fn unpack_command(w0: u64, w1: u64, w2: u64, w3: u64) -> Option<AudioCommand> {
                 15 => SoundId::PilotStream,
                 16 => SoundId::EarthCut,
                 17 => SoundId::VeinBreak,
+                18 => SoundId::MossStep,
+                19 => SoundId::EarthStep,
+                20 => SoundId::StoneStep,
+                21 => SoundId::Swing,
+                22 => SoundId::Arrow,
+                23 => SoundId::Parry,
+                24 => SoundId::CreatureCall,
+                25 => SoundId::PackClasp,
+                26 => SoundId::Axe,
+                27 => SoundId::Hurt,
                 _ => return None,
             };
             Some(AudioCommand::PlayVoice {
@@ -1053,6 +1083,12 @@ const fn sound_duration_secs(sound: SoundId) -> f32 {
         SoundId::PilotStream => 0.5,
         SoundId::EarthCut => 0.105,
         SoundId::VeinBreak => 0.18,
+        SoundId::MossStep | SoundId::EarthStep | SoundId::StoneStep => 0.105,
+        SoundId::Swing | SoundId::Arrow | SoundId::Axe => 0.23,
+        SoundId::Parry => 0.34,
+        SoundId::CreatureCall => 0.46,
+        SoundId::PackClasp => 0.15,
+        SoundId::Hurt => 0.31,
     }
 }
 
@@ -1077,6 +1113,59 @@ fn synth_voice_sample(v: &mut Voice, sample_rate: f32) -> f32 {
             v.phase = (v.phase + 140.0 / sample_rate).fract();
             let thud = (v.phase * std::f32::consts::TAU).sin();
             (n * 0.45 + thud * 0.55) * env * 0.5
+        }
+        SoundId::MossStep | SoundId::EarthStep | SoundId::StoneStep => {
+            let (pitch, cut, ring) = match v.sound {
+                SoundId::MossStep => (94.0, 0.09, 0.0),
+                SoundId::EarthStep => (135.0, 0.35, 0.0),
+                _ => (205.0, 0.58, 0.11),
+            };
+            let grit = next_noise_f32(&mut v.rng_state);
+            v.filtered_noise += cut * (grit - v.filtered_noise);
+            v.phase = (v.phase + (pitch - 40.0 * t) / sample_rate).fract();
+            let p = v.phase * std::f32::consts::TAU;
+            (p.sin() * 0.24 + v.filtered_noise * 0.5 + (p * 6.0).sin() * ring * env) * env
+        }
+        SoundId::Swing | SoundId::Arrow | SoundId::Axe => {
+            let noise = next_noise_f32(&mut v.rng_state);
+            let impact = (1.0 - (t - 0.37).abs() * 8.0).max(0.0);
+            let arrow = v.sound == SoundId::Arrow;
+            let freq = if arrow { 740.0 - t * 420.0 }
+                else if v.sound == SoundId::Axe { 158.0 - t * 70.0 }
+                else { 215.0 + t * 365.0 };
+            v.filtered_noise += (0.12 + 0.48 * impact) * (noise - v.filtered_noise);
+            v.phase = (v.phase + freq / sample_rate).fract();
+            let p = v.phase * std::f32::consts::TAU;
+            let edge = if arrow { 0.16 * env } else { 0.28 * impact };
+            ((v.filtered_noise * 0.9 + p.sin() * 0.18) * env + (p * 3.0).sin() * edge) * env
+        }
+        SoundId::Parry => {
+            v.phase = (v.phase + 527.0 / sample_rate).fract();
+            let p = v.phase * std::f32::consts::TAU;
+            (0.28 * p.sin() + 0.18 * (p * 3.0).sin()
+                + next_noise_f32(&mut v.rng_state) * env * 0.2) * env
+        }
+        SoundId::CreatureCall => {
+            let chirp = (t * 2.0).fract();
+            let attack = (chirp * 14.0).min(1.0);
+            let base = if t < 0.5 { 890.0 } else { 735.0 };
+            let bend = (v.rng_state & 255) as f32;
+            v.phase = (v.phase + (base + bend + 780.0 * chirp * (1.0 - chirp)) / sample_rate).fract();
+            (v.phase * std::f32::consts::TAU).sin() * attack * (1.0 - chirp) * (1.0 - t) * 0.38
+        }
+        SoundId::PackClasp => {
+            let u = (t * 2.0).fract();
+            let pitch = if t < 0.5 { 880.0 } else { 1320.0 };
+            v.phase = (v.phase + pitch / sample_rate).fract();
+            let click = next_noise_f32(&mut v.rng_state);
+            ((v.phase * std::f32::consts::TAU).sin() + click * 0.65)
+                * (1.0 - u).powi(4) * (1.0 - t) * 0.31
+        }
+        SoundId::Hurt => {
+            v.phase = (v.phase + (155.0 - 95.0 * t) / sample_rate).fract();
+            let grit = next_noise_f32(&mut v.rng_state);
+            v.filtered_noise += 0.13 * (grit - v.filtered_noise);
+            ((v.phase * std::f32::consts::TAU).sin() * 0.36 + v.filtered_noise * 0.52) * env
         }
         SoundId::Jump => {
             let freq = 180.0 + 260.0 * t;

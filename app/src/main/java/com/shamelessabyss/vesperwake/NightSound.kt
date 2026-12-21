@@ -1,0 +1,76 @@
+// SPDX-License-Identifier: Apache-2.0
+package com.shamelessabyss.vesperwake
+
+import com.shamelessabyss.vesperwake.core.*
+import kotlin.math.abs
+
+/** Native sound IDs 18–27 match runtime_v2.rs. Never send a new command or
+ * speculate on equipment. Dispatch only after an existing positive receipt. */
+internal object NightSound {
+    private const val MOSS=18
+    private const val EARTH=19
+    private const val STONE=20
+    private const val SWING=21
+    private const val BOW=22
+    private const val PARRY=23
+    const val CALL=24
+    private const val PACK=25
+    private const val AXE=26
+    private const val HIT=27
+    /** Honor the same admitted cue as GlassSound. QUIET is the ordinary
+     * PRISMA day/cave bed. Player mute and channel levels remain separate. */
+    data class Score(val id:Int,val gain:Int)
+    fun score(day:Double,weather:Weather,cave:Boolean,biome:Biome,cue:Moonwake):Score {
+        val stream=AudioEnvironment.from(day,weather,cave,cue,biome).musicStream ?: return Score(0,0)
+        val id=when {
+            cue==Moonwake.CLEAR_NIGHT || cue==Moonwake.VITRIAL_HUSH -> 4
+            cue==Moonwake.UNDER_STONE || (cue==Moonwake.QUIET && cave) -> 3
+            biome==Biome.LANTERNFEN -> 1
+            else -> 2
+        }
+        return Score(id,(stream.gain*100f).toInt().coerceIn(0,100))
+    }
+
+    fun tread(cue:GlassCue)=when(cue) {
+        GlassCue.STEP_MOSS -> MOSS
+        GlassCue.STEP_EARTH -> EARTH
+        GlassCue.STEP_STONE -> STONE
+        else -> EidolithNativeRuntime.SOUND_FOOTSTEP
+    }
+    fun accepted(verb:Int,worn:Int):Int?=when(verb) {
+        86,87 -> PARRY
+        88 -> if(worn and ((1 shl 1) or (1 shl 22))!=0 &&
+            worn and ((1 shl 2) or (1 shl 3) or (1 shl 4))!=0) BOW else SWING
+        124 -> AXE
+        125,161,162,163,164,165,166,167,213,214 -> PACK
+        144,145,149 -> EidolithNativeRuntime.SOUND_MINING_IMPACT
+        else -> null
+    }
+
+    /** WLD1 uses sixteenths for actors. Subscribe to present animals only. */
+    class Listener {
+        private var lastSession=0L
+        private var last=Long.MIN_VALUE
+        fun observe(sid:Long,tick:Long,x:Double,y:Double,before:IntArray?,now:IntArray?):Voice? {
+            if(sid<=0 || tick<0 || now==null || now.size!=28 || now[0]!=0x574c4431) return null
+            if(sid!=lastSession || tick<last) {
+                lastSession=sid
+                last=tick
+                return null
+            }
+            if(now[14]!=0 || now[26]==90) {
+                if(now[14] in 1..5 && before!=null && before.size==28 && before[0]==now[0] &&
+                    before[14] in 1..5 && before[11]==now[11] && before[16]>now[16])
+                    return Voice(HIT,8,.70f,0f,0f)
+                return null
+            }
+            if(tick-last<480L || now[1] !in 1..43) return null
+            val dx=now[2]/16.0-x
+            val dy=now[3]/16.0-y
+            if(!dx.isFinite() || !dy.isFinite() || abs(dx)>9 || abs(dy)>4) return null
+            last=tick
+            return Voice(CALL,2,.32f,dx.toFloat(),dy.toFloat())
+        }
+    }
+    data class Voice(val id:Int,val priority:Int,val gain:Float,val dx:Float,val dy:Float)
+}
