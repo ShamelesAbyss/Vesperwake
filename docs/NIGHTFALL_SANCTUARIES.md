@@ -14,7 +14,7 @@ The lamp protects a small section of the seam, within two columns at lamp height
 
 In a fresh Tiny Overdrive world on seed **1963716225**, follow the [expedition itinerary](../app/src/androidTest/assets/nightfall-route.txt) through `walk 188`, just before `duel oath`. Choose **Chime / Null** or **Chime / Rot** at `oath`. The ledge is at column 188 on row −30. The lamp sits at column 189 on row −31. After lighting it, step west by one column to stay under its protection, then one more to find an exposed site. Return before mining it.
 
-The [Rust route](../engine/eidolith/tests/nightfall.rs) branches at the earned station before and after both victories. It checks stale commands, payment, range, lamp recovery, reloading, exact expiration, lift height and the difference in starting duel life. A separate damage fixture checks healing. The main itinerary still completes both endings without taking a preparation.
+The [Rust route](../engine/eidolith/tests/nightfall.rs) branches at the earned station before and after both victories. It checks stale commands, payment, range, lamp recovery, reloading, exact expiration, lift height and the difference in starting duel life. A separate damage fixture checks healing. Both endings are earned with and without paying for a preparation on the main route.
 
 ```sh
 cargo test --locked --manifest-path engine/eidolith/Cargo.toml --release --test nightfall both_blights

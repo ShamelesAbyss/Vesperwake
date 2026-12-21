@@ -37,6 +37,9 @@ fn checkpoint(w: &VesperWorld, name: &str) {
         assert_eq!((c[17], c[18], c[19], c[27]), (1, 238, -20, 1));
     }
     match name {
+        "seam" => assert_eq!((p[19] & 7, p[8], p[26]), (5, 96, 85)),
+        "garden" => assert_eq!((p[19] & 7, p[11], p[26]), (3, 0, 96 + p[24])),
+        "brewed" => assert_eq!((p[19] & 7, p[11], p[16]), (3, 0, 96 + p[24])),
         "home" => assert_eq!((k[8], k[17], w.tool_tier), (14, 0, 0)),
         "copper" => assert_eq!((k[21], w.tool_tier), (13, 2)),
         "iron" | "homecoming" | "reopened" => assert_eq!((k[21], k[23], w.tool_tier), (15, 4, 2)),
@@ -211,9 +214,21 @@ fn sanctuary(mut w: VesperWorld, after: bool) {
     assert_eq!(w.wild_frame()[16], life + 1);
 }
 
-fn claim(w: &mut VesperWorld, id: i32) {
+fn claim(w: &mut VesperWorld, id: i32, prepare: bool) {
     if matches!(id, 7 | 8) {
         sanctuary(w.clone(), false);
+        if prepare {
+            let brew = if id == 7 { 97 } else { 98 };
+            checkpoint(w, "seam");
+            assert!(wild(w, 96));
+            wait(w, 1);
+            checkpoint(w, "garden");
+            assert!(wild(w, brew));
+            wait(w, 1);
+            checkpoint(w, "brewed");
+            assert!(dig(w, 189, -31));
+            assert_eq!(w.wild_frame()[16], brew);
+        }
     }
     let p = w.wild_frame();
 
@@ -249,7 +264,7 @@ fn claim(w: &mut VesperWorld, id: i32) {
                     let mut again = w.clone();
                     reopen(&mut again);
                     let stock = again.inventory;
-                    claim(&mut again, 1);
+                    claim(&mut again, 1, false);
                     assert_eq!(again.inventory[1], stock[1]);
                     assert_eq!(again.inventory[3], stock[3] - 1);
                 }
@@ -356,7 +371,7 @@ fn sink(w: &mut VesperWorld, to: i32) {
     panic!("missed {to}");
 }
 
-fn route(w: &mut VesperWorld, v: i32) {
+fn route(w: &mut VesperWorld, v: i32, prepare: bool) {
     for line in include_str!("../../../app/src/androidTest/assets/nightfall-route.txt").lines() {
         if line.is_empty() || line.starts_with('#') {
             continue;
@@ -434,6 +449,7 @@ fn route(w: &mut VesperWorld, v: i32) {
                 } else {
                     num(1)
                 },
+                prepare,
             ),
             "lift" => {
                 let a = w.wild_frame()[9];
@@ -447,9 +463,17 @@ fn route(w: &mut VesperWorld, v: i32) {
 }
 
 #[test]
-
 fn both_blights_earn_nine_claims_and_reopen_at_the_repaired_home() {
-    for (v, idle) in [(82, 20), (81, 231), (82, 56), (81, 56)] {
+    // Retain every unassisted itinerary. Repeat both from tick 56 with
+    // actual preparation costs, mining time and guard on the main route.
+    for (v, idle, prepare) in [
+        (82, 20, false),
+        (81, 231, false),
+        (82, 56, false),
+        (81, 56, false),
+        (82, 56, true),
+        (81, 56, true),
+    ] {
         let key = WorldKey {
             seed: 1963716225,
             size: Size::Tiny,
@@ -459,7 +483,7 @@ fn both_blights_earn_nine_claims_and_reopen_at_the_repaired_home() {
         assert_eq!(w.inventory, [0; 6]);
         assert_eq!(w.wild_frame()[12], 0);
         wait(&mut w, idle);
-        route(&mut w, v);
+        route(&mut w, v, prepare);
         let inventory = w.inventory;
         reopen(&mut w);
         wait(&mut w, 20);
