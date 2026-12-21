@@ -10,6 +10,10 @@ pub(super) const CAST: i32 = 169;
 pub(super) const OIL: i32 = 170;
 pub(super) const SUPPER: i32 = 171;
 pub(super) const HEALER: i32 = 172;
+pub(super) const ORDER: i32 = 173;
+// Less than the 150C replacement log. Buying timber to sell supper
+// always costs money, even before the cost of bait.
+const ORDER_VALUE: i64 = 125;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Line {
@@ -86,7 +90,8 @@ impl VesperWorld {
         };
         *flags |= 256;
         let bait = self.inventory[TILE_MOSS as usize] > 0;
-        let cook = bait && self.roots.timber > 0 && h.hp < 100;
+        let cook =
+            bait && self.roots.timber > 0 && (h.hp < 100 || h.coins <= MAX_COINS - ORDER_VALUE);
         let oil = bait && self.inventory[TILE_LUMEN as usize] < SLOT;
         if bait {
             *flags |= 2048;
@@ -104,7 +109,7 @@ impl VesperWorld {
                     offer(OIL)
                 }
                 if cook {
-                    offer(SUPPER)
+                    offer(if h.hp < 100 { SUPPER } else { ORDER })
                 }
             }
         } else if cook || oil {
@@ -133,14 +138,18 @@ impl VesperWorld {
                     end: bite.saturating_add(300),
                 });
             }
-            OIL | SUPPER => {
+            OIL | SUPPER | ORDER => {
                 self.roots.hearth.line = None;
                 self.inventory[TILE_MOSS as usize] -= 1;
-                if verb == SUPPER {
-                    self.roots.timber -= 1;
-                    self.roots.hearth.hp = (self.roots.hearth.hp + 60).min(100);
-                } else {
+                if verb == OIL {
                     self.inventory[TILE_LUMEN as usize] += 1;
+                } else {
+                    self.roots.timber -= 1;
+                    if verb == SUPPER {
+                        self.roots.hearth.hp = (self.roots.hearth.hp + 60).min(100);
+                    } else {
+                        self.roots.hearth.coins += ORDER_VALUE;
+                    }
                 }
             }
             HEALER => {
@@ -150,5 +159,53 @@ impl VesperWorld {
             _ => return false,
         }
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{genesis::Size, worldforge::WorldKey};
+
+    // Capacity fixtures for a live C4 bank. Public command-only progression
+    // and save/reopen are exercised independently in tests/nightfall.rs.
+    #[test]
+    fn a_full_purse_and_a_full_pack_never_spend_bait() {
+        let key = WorldKey {
+            id: [9; 16],
+            seed: 12,
+            size: Size::Tiny,
+        };
+        let mut w = VesperWorld::begin_continental_versioned(key, COSMO_RIVER, 1).unwrap();
+        for _ in 0..30 {
+            w.step_tick(0., false)
+        }
+        for _ in 0..105 {
+            w.step_tick(1., false)
+        }
+        for _ in 0..12 {
+            w.step_tick(0., false)
+        }
+        w.roots.timber = 1;
+        w.roots.hearth.coins = MAX_COINS - ORDER_VALUE + 1;
+        w.inventory[TILE_MOSS as usize] = 1;
+        w.inventory[TILE_LUMEN as usize] = SLOT;
+        let use_verb = |w: &mut VesperWorld, v| w.roots_use(1, w.roots_frame(3)[1] as u32, v);
+        assert!(!use_verb(&mut w, CAST));
+        w.roots.hearth.coins -= 1;
+        assert!(use_verb(&mut w, CAST));
+        for _ in 0..121 {
+            w.step_tick(0., false)
+        }
+        assert!(!use_verb(&mut w, OIL));
+        w.roots.hearth.coins += 1;
+        assert!(!use_verb(&mut w, ORDER));
+        assert_eq!(w.inventory[TILE_MOSS as usize], 1);
+        assert_eq!(w.roots.timber, 1);
+        w.roots.hearth.coins -= 1;
+        assert!(use_verb(&mut w, ORDER));
+        assert_eq!(w.roots.hearth.coins, MAX_COINS);
+        assert_eq!(w.inventory[TILE_MOSS as usize], 0);
+        assert_eq!(w.roots.timber, 0);
     }
 }

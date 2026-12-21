@@ -22,6 +22,13 @@ fun main(){
             check(batch.dropped==0)
         }
     }
+    val grove=RootsPanel(1,words,IntArray(0),IntArray(0))
+    words[3]=131
+    words[9]=1
+    words[17]=2
+    check(grove.label(6)=="Prune +2 moss" && grove.status.contains("shoot"))
+    words[17]=1
+    check(grove.status.contains("Stand clear"))
     val market=RootsPanel(3,words,IntArray(0),IntArray(0))
     words[8]=4
     words[11]=100
@@ -29,6 +36,8 @@ fun main(){
     check(market.label(6).endsWith("= 500"))
     words[3]=165
     check(market.label(6).endsWith("= 90"))
+    words[3]=173
+    check(market.label(6)=="Cook +125C = 225" && market.status.contains("fish"))
     for(verb in 169..172) {
         words[3]=verb
         check(market.label(6).isNotBlank())

@@ -624,6 +624,19 @@ impl VesperWorld {
             p[21..23].copy_from_slice(&f[5..]);
             p[27] = i32::from(t.yield_left);
         }
+        // A growing root has no action. Surface it only in the absence
+        // of a reachable cutting target, without stealing the trunk guide.
+        if target.is_none() && self.terrain_version() == crate::worldforge::watershed::COSMO_RIVER {
+            if let Some((&root, &t)) =
+                g.stems
+                    .range((x - 2, i32::MIN)..=(x + 2, i32::MAX))
+                    .find(|(r, stem)| {
+                        stem.stage == SAPLING && r.1.abs_diff(y) <= 1 && self.bare(**r, 2)
+                    })
+            {
+                p[15..20].copy_from_slice(&self.grove_words(root, t)[..5]);
+            }
+        }
         p[23] = g.ingredients.into();
         p[24] = g.wear.into();
         p[25] = g.seeds.into();
@@ -665,6 +678,16 @@ impl VesperWorld {
                 && (g.stems.len() < CAP || g.stems.contains_key(&root))
             {
                 offer(124);
+                // Coppice only intact regrowth recorded by GRV1. A wild
+                // silhouette or half-cut trunk cannot be turned into bait.
+                if self.terrain_version() == crate::worldforge::watershed::COSMO_RIVER
+                    && t.hp == t.limit()
+                    && g.stems.get(&root) == Some(&t)
+                    && self.inventory[TILE_MOSS as usize]
+                        <= crate::vesper_world::MAX_EDITS as i32 - 2
+                {
+                    offer(131);
+                }
             }
         }
         if g.seeds > 0 && self.wood_site(true).is_some() {
@@ -700,7 +723,7 @@ impl VesperWorld {
     pub fn grove_use(&mut self, v: i32) -> bool {
         let mut p = [0; 28];
         self.grove_frame(&mut p);
-        if !(120..=130).contains(&v) || !p[3..7].contains(&v) {
+        if !(120..=131).contains(&v) || !p[3..7].contains(&v) {
             return false;
         }
         match v {
@@ -796,6 +819,22 @@ impl VesperWorld {
                 self.roots.grove.wear = 48;
             }
             130 => self.roots.grove.wear = 8,
+            131 => {
+                let g = &mut self.roots.grove;
+                if self.clock_ticks < g.next_bite {
+                    return false;
+                }
+                let Some(stem) = g.stems.get_mut(&(p[15], p[16])) else {
+                    return false;
+                };
+                stem.stage = SAPLING;
+                stem.hp = 0;
+                stem.yield_left = 0;
+                stem.due = self.clock_ticks.saturating_add(stem.grain().seconds * HZ);
+                g.wear -= 1;
+                g.next_bite = self.clock_ticks.saturating_add(12);
+                self.inventory[TILE_MOSS as usize] += 2;
+            }
             _ => return false,
         }
         true
