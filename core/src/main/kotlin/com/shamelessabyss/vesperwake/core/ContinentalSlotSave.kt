@@ -12,7 +12,7 @@ internal object ContinentalSlotSave {
     private const val FOOTER = 4
     private const val FORMAT = 1
     private const val TERRAIN_PROFILE_MIN = 1
-    private const val TERRAIN_PROFILE_MAX = 2
+    private const val TERRAIN_PROFILE_MAX = 3
     const val MAX_BYTES = HEADER + Sandbox.MAX_SAVE_LENGTH + FOOTER + 50 + 40 + 262144 + 512 + 628
 
     fun matches(bytes: ByteArray): Boolean = bytes.size >= 4 && ByteBuffer.wrap(bytes).int == MAGIC
@@ -40,7 +40,7 @@ internal object ContinentalSlotSave {
             page+=50
         }
         if(version==5){
-            require(b.getShort(6).toInt()==2 && page+44<=tail && b.getInt(page)==0x424c5431)
+            require(b.getShort(6).toInt()>=2 && page+44<=tail && b.getInt(page)==0x424c5431)
             val size=b.getInt(page+4)
             require(size in 44..628 && (size-44)%8==0 && size<=tail-page)
             require((0..15).all{bytes[page+8+it]==bytes[8+it]})
@@ -48,7 +48,7 @@ internal object ContinentalSlotSave {
             page+=size
         }
         if(version==4 || version==5 && page+4<=tail && b.getInt(page)==0x4c455431){
-            require(b.getShort(6).toInt()==2 && page+48<=tail && b.getInt(page)==0x4c455431)
+            require(b.getShort(6).toInt()>=2 && page+48<=tail && b.getInt(page)==0x4c455431)
             val size=b.getInt(page+4)
             require(size in 138..512 && size<=tail-page)
             require((0..15).all{bytes[page+8+it]==bytes[8+it]})

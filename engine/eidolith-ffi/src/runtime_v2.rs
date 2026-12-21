@@ -794,7 +794,7 @@ pub unsafe extern "C" fn eidolith_world_create_continental_save_v1(
 pub unsafe extern "C" fn eidolith_world_create_continental_save_v2(
     seed:i64,high:u64,low:u64,size:u32,difficulty:u32,out:*mut u8,cap:usize
 )->i32{
-    unsafe { create_country(seed, high, low, size, difficulty, None, out, cap) }
+    unsafe { create_country(seed, high, low, size, difficulty, 2, None, out, cap) }
 }
 
 /// New Deep Country slots only. Both UUIDs are independent and nonzero.
@@ -806,11 +806,28 @@ pub unsafe extern "C" fn eidolith_world_create_oath_v1(
     hero_high:u64,hero_low:u64,out:*mut u8,cap:usize
 )->i32{
     let hero=((u128::from(hero_high)<<64)|u128::from(hero_low)).to_be_bytes();
-    unsafe { create_country(seed,high,low,size,difficulty,Some(hero),out,cap) }
+    unsafe { create_country(seed,high,low,size,difficulty,2,Some(hero),out,cap) }
+}
+
+/// Opt-in Watershed creation. Require explicit oath status, even for a null UUID.
+/// # Safety
+/// Same exclusive destination contract as create_continental_save_v2.
+#[no_mangle]
+pub unsafe extern "C" fn eidolith_world_create_watershed_v1(
+    seed:i64,high:u64,low:u64,size:u32,difficulty:u32,sworn:u32,
+    hero_high:u64,hero_low:u64,out:*mut u8,cap:usize
+)->i32{
+    let id=((u128::from(hero_high)<<64)|u128::from(hero_low)).to_be_bytes();
+    let hero=match sworn {
+        0 if id==[0;16]=>None,
+        1 if id!=[0;16]=>Some(id),
+        _=>return -1
+    };
+    unsafe { create_country(seed,high,low,size,difficulty,3,hero,out,cap) }
 }
 
 #[allow(clippy::too_many_arguments)]
-unsafe fn create_country(seed:i64,high:u64,low:u64,size:u32,difficulty:u32,hero:Option<[u8;16]>,out:*mut u8,cap:usize)->i32{
+unsafe fn create_country(seed:i64,high:u64,low:u64,size:u32,difficulty:u32,profile:u16,hero:Option<[u8;16]>,out:*mut u8,cap:usize)->i32{
     use eidolith::cataclysm::{Difficulty,History,Blight};
     let Some(&difficulty)=[Difficulty::Easy,Difficulty::Medium,Difficulty::Hard].get(difficulty as usize) else{return -1};
     use eidolith::{genesis::Size, vesper_world::VesperWorld, worldforge::WorldKey};
@@ -822,8 +839,8 @@ unsafe fn create_country(seed:i64,high:u64,low:u64,size:u32,difficulty:u32,hero:
     catch_unwind(AssertUnwindSafe(|| {
         let key=WorldKey{id,seed,size};
         let world=match hero {
-            Some(id)=>VesperWorld::begin_oath(key,id,1),
-            None=>VesperWorld::begin_deep_country(key,1),
+            Some(id)=>VesperWorld::begin_oath_versioned(key,id,profile,1),
+            None=>VesperWorld::begin_continental_versioned(key,profile,1),
         };
         let Some(mut world)=world else {return -1};
         if difficulty!=Difficulty::Medium {

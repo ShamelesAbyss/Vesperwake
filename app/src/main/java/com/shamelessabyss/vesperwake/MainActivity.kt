@@ -1224,7 +1224,13 @@ class MainActivity : Activity(), MenuSaveOwner {
                 text=if(candidate==null) "Permanent Death • select a Hero on the title screen first"
                     else "Permanent Death for "+candidate.name+" • one life, this world only"
             }
+            val watershed=CheckBox(this).apply {
+                text="Watershed · new geography (experimental)"
+                visibility=View.GONE
+            }
             continental.setOnCheckedChangeListener { _, checked ->
+                watershed.visibility=if(checked) View.VISIBLE else View.GONE
+                if(!checked) watershed.isChecked=false
                 permanent.visibility=if(checked)View.VISIBLE else View.GONE
                 if(!checked) permanent.isChecked=false
                 combat.visibility=if(checked)View.VISIBLE else View.GONE
@@ -1253,6 +1259,7 @@ class MainActivity : Activity(), MenuSaveOwner {
                     addView(combat,LinearLayout.LayoutParams(0,-2,.61f))
                 }
                 addView(choices,LinearLayout.LayoutParams(-1,-2))
+                addView(watershed,LinearLayout.LayoutParams(-1,-2))
                 addView(permanent,LinearLayout.LayoutParams(-1,-2))
                 routes.values.forEach { addView(it,LinearLayout.LayoutParams(-1,-2)) }
                 addView(hint,LinearLayout.LayoutParams(-1,-2))
@@ -1300,9 +1307,9 @@ class MainActivity : Activity(), MenuSaveOwner {
                             .setMessage("This Hero will be bound to this world alone. Other worlds using this look will switch to the original Surveyor. At zero Life this Hero retires forever, even on Easy. The world, gear and recovery pack remain for the Surveyor. Other Heroes stay safe.")
                             .setNegativeButton("Cancel"){origin,_->if(ownsModal(origin)) replaceDialog(prompt)}
                             .setPositiveButton("Bind one life"){origin,_->
-                                if(ownsModal(origin)) activate(entry.slot,seed,size,difficulty,candidate)
+                                if(ownsModal(origin)) activate(entry.slot,seed,size,difficulty,candidate,watershed.isChecked)
                             }.create())
-                    }else activate(entry.slot,seed,sizes.selectedItemPosition.takeIf { continental.isChecked },combat.selectedItemPosition)
+                    }else activate(entry.slot,seed,sizes.selectedItemPosition.takeIf { continental.isChecked },combat.selectedItemPosition,watershed=watershed.isChecked)
                 }
             }
             return
@@ -1373,7 +1380,7 @@ class MainActivity : Activity(), MenuSaveOwner {
         }
     }
 
-    private fun activate(slot:WorldSlot,seed:String?,continentalSize:Int?=null,difficulty:Int=1,oath:HeroIdentity?=null) {
+    private fun activate(slot:WorldSlot,seed:String?,continentalSize:Int?=null,difficulty:Int=1,oath:HeroIdentity?=null,watershed:Boolean=false) {
         val loading=AlertDialog.Builder(this).setTitle(slot.displayName).setMessage("Opening the local expedition…").create()
         replaceDialog(loading)
         WorldLane.worker.execute {
@@ -1383,7 +1390,9 @@ class MainActivity : Activity(), MenuSaveOwner {
                     val parsed=WorldSlots.parseSeed(raw)
                     val bytes=if(parsed!=null && slot!=WorldSlot.LEGACY && slotDirectory.files(slot).vacant) {
                         val id=java.util.UUID.randomUUID()
-                        if(oath==null) eidolithRuntime.createContinentalSave(parsed,id.mostSignificantBits,id.leastSignificantBits,continentalSize,difficulty)
+                        if(watershed) eidolithRuntime.createWatershed(parsed,id,continentalSize,difficulty,oath?.id)?.takeIf {
+                            oath==null || HeroWardrobe(this).reserve(slot,oath,id)
+                        } else if(oath==null) eidolithRuntime.createContinentalSave(parsed,id.mostSignificantBits,id.leastSignificantBits,continentalSize,difficulty)
                         else eidolithRuntime.createOathSave(parsed,id,continentalSize,difficulty,oath.id)?.takeIf {
                             HeroWardrobe(this).reserve(slot,oath,id)
                         }
