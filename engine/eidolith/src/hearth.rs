@@ -3,6 +3,8 @@
 use crate::genesis::Matter;
 use crate::vesper_world::{VesperWorld, MAX_EDITS, TILE_AIR, TILE_BEDROCK, TILE_EARTH, TILE_LUMEN};
 
+mod shore;
+
 const SLOT: i32 = MAX_EDITS as i32;
 const WOOD: i32 = 999;
 const MAX_PACKS: usize = 1024;
@@ -48,6 +50,7 @@ pub struct Hearth {
     lamps: i32,
     earth: i32,
     packs: Vec<Pack>,
+    line: Option<shore::Line>,
 }
 
 impl Default for Hearth {
@@ -63,6 +66,7 @@ impl Default for Hearth {
             lamps: STOCK,
             earth: STOCK,
             packs: Vec::new(),
+            line: None,
         }
     }
 }
@@ -213,6 +217,7 @@ impl Hearth {
             lamps,
             earth,
             packs,
+            line: None,
         })
     }
 }
@@ -452,6 +457,7 @@ impl VesperWorld {
             })
     }
     pub fn hearth_tick(&mut self) {
+        self.cancel_line_if_needed();
         let h = &mut self.roots.hearth;
         h.grace = h.grace.saturating_sub(1);
     }
@@ -508,13 +514,15 @@ impl VesperWorld {
         p[14] = SLOT - self.inventory[TILE_LUMEN as usize];
         p[15..28].fill(0);
         p[15..19].copy_from_slice(&denominations(h.coins));
-        let market = self.market();
+        let home = self.at_home_stall();
+        let market = if home { Some(self.home()) } else { self.market() };
         let (x, y) = market.unwrap_or_else(|| self.original_bank());
         p[19] = x;
         p[20] = y;
         p[26] = h.lamps;
         let near = market.is_some() && self.hearth_reach((x, y - 1)) && self.is_grounded();
         p[27] = i32::from(near)
+            | (i32::from(home) * 128)
             | (i32::from(h.grace > 0) * 4)
             | (i32::from(market.is_none()) * 8)
             | (i32::from(h.packs.len() == MAX_PACKS) * 32);
@@ -560,7 +568,10 @@ impl VesperWorld {
             } else {
                 p[27] |= 16
             }
-        } else if near {
+        } else {
+            self.bank_offers(&mut p[27], &mut offer);
+        }
+        if h.hp > 0 && near {
             if self.roots.timber > 0 && h.coins <= MAX_COINS - 100 {
                 offer(SELL)
             }
@@ -590,6 +601,7 @@ impl VesperWorld {
         }
         self.hearth_anchor();
         match v {
+            shore::CAST..=shore::HEALER => return self.serve(v),
             RETURN | SUCCESSOR => {
                 let Some((x, y)) = self.hearth_return() else {
                     return false;

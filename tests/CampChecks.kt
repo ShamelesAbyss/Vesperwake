@@ -29,5 +29,18 @@ fun main(){
     check(market.label(6).endsWith("= 500"))
     words[3]=165
     check(market.label(6).endsWith("= 90"))
+    for(verb in 169..172) {
+        words[3]=verb
+        check(market.label(6).isNotBlank())
+    }
+    val batch=LumenQuadBatch(22)
+    for(dx in listOf(-2,-1,1,2))for(dy in -1..1)for(biting in listOf(0,1024)){
+        words[27]=256 or 512 or biting or ((dx+2) shl 12) or ((dy+1) shl 15)
+        batch.clear()
+        market.drawCast(batch,320f,250f,-340.2,-2.5,16f,-340.5,-2.72,120)
+        check(batch.count==21 && batch.dropped==0)
+        val floatX=(batch.floats[16*16]+batch.floats[16*16+2])/2
+        check(kotlin.math.abs(floatX-(320f+(dx-.3f)*16f))<.01f)
+    }
     println("Four and six tab navigation, camp commands and market quotes passed")
 }

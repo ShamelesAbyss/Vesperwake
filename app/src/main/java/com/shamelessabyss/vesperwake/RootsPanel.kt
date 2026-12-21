@@ -48,6 +48,8 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
         198->"Dam outlet";199->"Clear dam";200->"Fix bed";201->"Drain roots";202->"Prime mill";203->"Fit inlet"
         160->"Respawn";161->"Recover";162->"Coins";163->quote("Sell1",100);164->quote("Lamp",-40)
         165->quote("Soil2",-10);166->quote("Sell"+p[8],100*p[8]);167->quote("Log",-150);168->"New scout"
+        169->"Cast line";170->"Reel +1 Lumen"
+        171->"Cook +"+min(60,100-p[7]);172->quote("Heal +"+min(40,100-p[7]),-20)
         215->"Build "+p[22]+"W "+p[23]+"S";216->"Panel 1W";217->"Lift +"+p[9]+"W"
         218->"Set home";219->"Use spawn";220->"Stew +"+min(40,100-p[7]);221->"Rest +"+min(15,100-p[7])
         222->"Brace 1W";223->"Unbrace";224->"Cut roof"
@@ -87,6 +89,10 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
         page==2 && p[17]==3->"Move clear  /  "+((p[18]+59)/60)+"s"
         page==2 && p[17]==4->"Sand falling"
         page==2 ->material(p[23])+"  /  "+when(p[17]){2->"Loose roof";5->"Braced";6->"Settled";else->"Wood "+p[8]}
+        page==3 && p[27] and 1024!=0->"A bite!   /   Life "+p[7]
+        page==3 && p[27] and 512!=0->"Line in water   /   Stay on the bank"
+        page==3 && p[27] and 128!=0->"Home stall   /   Life "+p[7]+"   /   "+copper+"C"
+        page==3 && p[27] and 256!=0->"Fishing bank   /   Life "+p[7]
         p[13]>0->"Pack   /   "+p[21]+", "+p[22]
         else->"Wood "+p[8]+"   /   "+copper+" copper"
     }
@@ -137,9 +143,56 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
         page==2 && p[17]==2->"Brace first   /   the east passage can bury you"
         page==2 && p[17]==5->"The wooden brace is bearing the load"
         page==2->"Dig at the shaft   /   Camp builds a shelter"
+        page==3 && p[27] and 1024!=0->"Reel for lamp oil   /   Cooking also costs 1 wood"
+        page==3 && p[27] and 512!=0->"Wait for the bite   /   Pay 1 moss on the catch"
+        page==3 && p[27] and 256!=0 && p[27] and 2048==0->"Bring 1 moss for bait"
+        page==3 && (3..6).any { p[it]==169 }->"Catch with 1 moss   /   Rain brings quicker bites"
+        page==3 && p[27] and 128!=0->"Shelter trade   /   Healer charges 20 copper"
         p[13]>0->"Recover "+p[23]+" wood, "+p[25]+" tiles, "+p[24]+" copper"
         p[27] and 1!=0->"100C per log   /   Lamps "+p[26]+"   Soil "+p[9]+" pairs   /   Room "+p[14]+" and "+p[10]
         else->"Return to the stall at "+p[19]+", "+p[20]
+    }
+    // Market encodes only signed offsets to the live float. The player
+    // and water positions use the exact terrain camera, including negatives.
+    fun drawCast(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Double,u:Float,px:Double,py:Double,tick:Long) {
+        if(page!=3 || p[27] and 512==0 || u<=0f || b.maxQuads-b.count<22)return
+        val dx=(p[27] ushr 12 and 7)-2
+        val dy=(p[27] ushr 15 and 3)-1
+        if(dx==0 || dx !in -2..2 || dy !in -1..1)return
+        val bite=p[27] and 1024!=0
+        val wave=sin((tick%180)*(.034906585f*if(bite)10f else 3f))
+        val d=dx.sign.toFloat()
+        val handX=mx+(px-cx).toFloat()*u+d*.14f*u
+        val handY=my+(py-cy).toFloat()*u
+        val endX=mx+(floor(px)+dx+.5-cx).toFloat()*u
+        val endY=my+(round(py+.72)+dy-cy).toFloat()*u+u*(if(bite).06f+.13f*wave else .025f*wave)
+        val tipX=handX+d*.59f*u
+        val tipY=handY-u*(if(bite).55f else .73f)
+        val stroke=max(1f,u*.045f)
+        // The rod and line remain attached as the player shifts in the cell.
+        fun strand(x:Float,y:Float,targetX:Float,targetY:Float,sag:Float,n:Int,color:Int){
+            var a=x
+            var c=y
+            for(i in 1..n){
+                val t=i.toFloat()/n
+                val xx=x+(targetX-x)*t
+                val yy=y+(targetY-y)*t+4f*sag*t*(1-t)
+                b.rect(min(a,xx),min(c,yy),max(a,xx)+stroke,max(c,yy)+stroke,color)
+                a=xx
+                c=yy
+            }
+        }
+        strand(handX,handY,tipX,tipY,0f,6,0xffbd8549.toInt())
+        strand(tipX,tipY,endX,endY,if(bite)0f else .31f*u,10,0xc4d3e2dc.toInt())
+        val accent=if(bite)0xffffb155.toInt() else 0xff87eec4.toInt()
+        b.rect(endX-.08f*u,endY-.32f*u,endX+.08f*u,endY+.03f*u,0xff25213a.toInt())
+        b.rect(endX-.05f*u,endY-.29f*u,endX+.05f*u,endY-.13f*u,accent)
+        b.rect(endX-.05f*u,endY-.13f*u,endX+.05f*u,endY-.04f*u,0xfffff2ce.toInt())
+        val span=u*(.22f+if(bite).18f+.12f*wave else .04f*wave)
+        for(side in -1..1 step 2) {
+            val edge=endX+side*span
+            b.rect(edge-.11f*u,endY,edge+.11f*u,endY+stroke,accent)
+        }
     }
     fun bar(b:LumenQuadBatch,font:LumenUiAtlas,x:Float,y:Float,w:Float,h:Float){
         val crit=LumenQuadBatch.FLAG_CRITICAL

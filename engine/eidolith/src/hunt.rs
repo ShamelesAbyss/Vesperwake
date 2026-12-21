@@ -76,7 +76,74 @@ fn ingredients(offering: Offering) -> [i32; 4] {
         SunlessCoal => [0, 0, 1, 2],
     }
 }
+
+// Loose salvage comes from the first binding of each relic in River.
+// The permanent relic lives in History. The pickup toast is transient.
+// Amounts use existing VSPR stacks only. Rare seam provenance is untouched.
+fn salvage(boss: Boss) -> [i32; 4] {
+    use Boss::*;
+    // Moss, Lumen, copper ore, iron ore.
+    match boss {
+        FenCrown => [3, 0, 0, 0],
+        BellEater => [0, 0, 3, 0],
+        PearlWidow => [1, 2, 0, 0],
+        StormKite => [0, 4, 0, 0],
+        KilnHeart => [0, 0, 0, 2],
+        TideFather => [2, 1, 0, 0],
+        HollowChoir => [0, 2, 1, 0],
+        HoneySaint => [4, 0, 0, 0],
+        StarWarden => [0, 3, 0, 1],
+        CinderOracle => [0, 2, 1, 1],
+    }
+}
+fn room_for_salvage(stock: [i32; 4], loot: [i32; 4]) -> bool {
+    stock
+        .into_iter()
+        .zip(loot)
+        .all(|(held, amount)| held <= MAX_EDITS as i32 - amount)
+}
+#[test]
+fn every_bundle_fits_exactly_or_returns_a_spent_stone() {
+    for boss in Boss::ALL {
+        let loot = salvage(boss);
+        let limit = loot.map(|amount| MAX_EDITS as i32 - amount);
+        assert!(room_for_salvage(limit, loot));
+        for i in 0..4 {
+            if loot[i] > 0 {
+                let mut full = limit;
+                full[i] += 1;
+                assert!(!room_for_salvage(full, loot));
+            }
+        }
+        assert!(ingredients(boss.profile().offering)[2] >= 1);
+    }
+}
 impl VesperWorld {
+    fn first_salvage(&mut self, victory: Victory) {
+        self.wild.salvage = None;
+        if self.terrain_version() != crate::worldforge::watershed::COSMO_RIVER {
+            return;
+        }
+        let boss = match victory {
+            Victory::First(boss) | Victory::Sundering(boss) => boss,
+            Victory::Repeat => return,
+        };
+        let loot = salvage(boss);
+        let stock = [self.inventory[1], self.inventory[4], self.copper, self.iron];
+        let receipt = if room_for_salvage(stock, loot) {
+            self.inventory[1] += loot[0];
+            self.inventory[4] += loot[1];
+            self.copper += loot[2];
+            self.iron += loot[3];
+            boss as i32 + 1
+        } else {
+            // Every offering just spent at least one stone. There is
+            // always room to return that stone if the entire bundle won't fit.
+            self.inventory[3] += 1;
+            11
+        };
+        self.wild.salvage = Some((receipt, self.clock_ticks.saturating_add(120)));
+    }
     fn ready_offering(&self, boss: Boss) -> Option<[i32; 4]> {
         let cost = if self.world_plan().is_some() {
             ingredients(boss.profile().offering)
@@ -133,7 +200,11 @@ impl VesperWorld {
         if sky && self.tile(x, y) == 0 {
             // The terrain profile preserves only the highest island band. Use
             // Genesis climate in open air, never replace WorldForge collision.
-            let climate = if self.watershed_rules() {cell.habitat} else {identity(k).world.cell(x, real)?.habitat};
+            let climate = if self.watershed_rules() {
+                cell.habitat
+            } else {
+                identity(k).world.cell(x, real)?.habitat
+            };
             if climate == Habitat::Thunderwreath {
                 return Some(Boss::StormKite);
             }
@@ -168,7 +239,10 @@ impl VesperWorld {
         // V1 has no protected span. On Deep Country the surrounding plateau
         // is also fen, so habitat alone would offer the crown at spawn.
         let at_intake = self.world_plan().map_or(true, |plan| {
-            if plan.watershed.is_some() { return (-2..=2).all(|dx|self.surface(x+dx).abs_diff(y)<=1) && self.surface(x)==y; }
+            if plan.watershed.is_some() {
+                return (-2..=2).all(|dx| self.surface(x + dx).abs_diff(y) <= 1)
+                    && self.surface(x) == y;
+            }
             plan.reservation(ReservationKind::AqueductSpan)
                 .is_some_and(|span| {
                     (span.left..=span.right).contains(&x)
@@ -253,6 +327,13 @@ impl VesperWorld {
         let (x, y) = self.foot();
         p[21] = y - self.surface(x);
         p[22] = self.wild.tools as i32;
+        if let Some((receipt, _)) = self
+            .wild
+            .salvage
+            .filter(|&(_, until)| self.clock_ticks < until)
+        {
+            p[22] |= receipt << 5;
+        }
         if let Some((v, expires)) = self.wild.remedy {
             if expires > self.clock_ticks {
                 p[16] = v
@@ -621,6 +702,7 @@ impl VesperWorld {
                 }
                 let site = (a.x, a.y);
                 self.wild.hunt = None;
+                self.first_salvage(victory);
                 if matches!(victory, Victory::Sundering(_)) && self.world_plan().is_some() {
                     self.wild.sundering = Some(site);
                     self.wild.pulse = 210;

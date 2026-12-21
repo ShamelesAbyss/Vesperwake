@@ -590,6 +590,7 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
             }
         }
         if(!duel){
+            roots?.drawCast(b,mx,my,cx,cy,u,px,py,tick)
             if(p[23]>=6 && scenery?.tabCount==6) ascended(b,mx,my,cx,cy,u,px,py,p,tick)
             // Two slate wind chimes mark an actual cut or a finished vault.
             // At most 26 decorative quads, anchored to the cell, never the camera.

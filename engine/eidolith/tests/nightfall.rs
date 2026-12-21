@@ -129,7 +129,7 @@ fn claim(w: &mut VesperWorld, id: i32) {
 
     assert_eq!(p[11], id);
     let prior = p[12];
-    assert_eq!(prior & (1 << (id - 1)), 0);
+    let repeat = prior & (1 << (id - 1)) != 0;
     assert_eq!(p[22] & 16, 0);
     assert!(wild(w, 85));
     let (mut guards, mut strikes) = (0, 0);
@@ -153,6 +153,16 @@ fn claim(w: &mut VesperWorld, id: i32) {
                 let updated = w.wild_frame();
                 assert_eq!(updated[12], prior | (1 << (id - 1)));
                 assert_eq!(updated[22] & 16 != 0, id == 10);
+                assert_eq!((updated[22] >> 5) & 15, if repeat { 0 } else { id });
+                if id == 1 && !repeat {
+                    // A rematch spends the usual offering but cannot repeat the first salvage.
+                    let mut again = w.clone();
+                    reopen(&mut again);
+                    let stock = again.inventory;
+                    claim(&mut again, 1);
+                    assert_eq!(again.inventory[1], stock[1]);
+                    assert_eq!(again.inventory[3], stock[3] - 1);
+                }
                 assert_eq!(updated[14], 0);
                 assert_ne!(updated[26], 90);
                 println!(
@@ -268,8 +278,24 @@ fn route(w: &mut VesperWorld, v: i32) {
                     w.step_tick(num(1) as f64, false)
                 }
             }
-            "root" => assert!(act(w, num(1), num(2))),
-            "photo" => checkpoint(w, cols[1]),
+            "root" => {
+                assert!(act(w, num(1), num(2)));
+                if num(2) == 224 {
+                    assert_eq!(w.roots_frame(3)[27] & 128, 0);
+                }
+            }
+            "photo" => {
+                checkpoint(w, cols[1]);
+                if cols[1] == "home" {
+                    assert_ne!(w.roots_frame(3)[27] & 128, 0);
+                    let mut patient = w.clone();
+                    patient.hearth_damage(45);
+                    assert!(act(&mut patient, 3, 172));
+                    reopen(&mut patient);
+                    let market = patient.roots_frame(3);
+                    assert_eq!((market[7], market[11]), (95, 60));
+                }
+            }
             "tree" => {
                 for _ in 0..w.roots_frame(1)[19] {
                     assert!(act(w, 1, 124));
@@ -327,9 +353,79 @@ fn both_blights_earn_nine_claims_and_reopen_at_the_repaired_home() {
         let inventory = w.inventory;
         reopen(&mut w);
         wait(&mut w, 20);
+        assert_eq!(w.wild_frame()[22] >> 5, 0);
         assert_eq!(w.inventory, inventory);
         assert_eq!(w.wild_frame()[12], if v == 82 { 0x3bf } else { 0x37f });
         assert_eq!(w.wild_frame()[22] & 16, 16);
         checkpoint(&w, "reopened");
+    }
+}
+
+// Full-health lamp oil uses only commands from a fresh start. The separate
+// cooking assertion feeds damage through the same hearth injury routine as
+// an enemy hit to isolate payment, healing and saturation.
+#[test]
+fn cast_wait_reel_and_cook_at_a_real_waterline() {
+    for (seed, east, col, y) in [(12, 105, -331, -2), (13, 66, -295, -4)] {
+        let key = WorldKey {
+            seed,
+            size: Size::Tiny,
+            id: [9; 16],
+        };
+        let mut w = VesperWorld::begin_continental_versioned(key, 4, 1).unwrap();
+        wait(&mut w, 30);
+        for verb in 120..=123 {
+            assert!(act(&mut w, 1, verb));
+        }
+        for _ in 0..w.roots_frame(1)[19] {
+            assert!(act(&mut w, 1, 124));
+            wait(&mut w, 15);
+        }
+        wait(&mut w, 28);
+        assert!(act(&mut w, 1, 125));
+        for _ in 0..east {
+            w.step_tick(1., false);
+        }
+        wait(&mut w, 12);
+        assert!(dig(&mut w, col, y));
+        wait(&mut w, 20);
+        assert_eq!(w.inventory[1], 1);
+        let wood = w.roots_frame(3)[8];
+        let before = w.inventory;
+        assert!(act(&mut w, 3, 169));
+        let mut cold = w.clone();
+        reopen(&mut cold);
+        assert_eq!(cold.inventory, before);
+        assert_ne!(cold.roots_frame(3)[27] & 256, 0);
+        assert_eq!(cold.roots_frame(3)[27] & 512, 0);
+        assert!(act(&mut cold, 3, 169));
+        wait(&mut cold, 430);
+        assert_eq!(cold.inventory, before);
+        assert!(cold.roots_frame(3)[3..7].contains(&169));
+        let mut away = w.clone();
+        for _ in 0..15 {
+            away.step_tick(-1., false);
+        }
+        assert_eq!(away.roots_frame(3)[27] & 512, 0);
+        assert_eq!(away.inventory, before);
+        assert!(!act(&mut w, 3, 170));
+        wait(&mut w, 121);
+        assert_eq!(w.roots_frame(3)[27] & 1536, 1536);
+        let mut dinner = w.clone();
+        let rev = w.roots_frame(3)[1] as u32;
+        assert!(!w.roots_use(2, rev, 170));
+        assert!(act(&mut w, 3, 170));
+        assert!(!w.roots_use(1, rev, 170));
+        reopen(&mut w);
+        assert_eq!((w.inventory[1], w.inventory[4]), (0, before[4] + 1));
+        assert_eq!(w.roots_frame(3)[8], wood);
+        dinner.hearth_damage(65);
+        assert!(act(&mut dinner, 3, 171));
+        reopen(&mut dinner);
+        assert_eq!((dinner.inventory[1], dinner.inventory[4]), (0, before[4]));
+        assert_eq!(
+            (dinner.roots_frame(3)[7], dinner.roots_frame(3)[8]),
+            (95, wood - 1)
+        );
     }
 }
