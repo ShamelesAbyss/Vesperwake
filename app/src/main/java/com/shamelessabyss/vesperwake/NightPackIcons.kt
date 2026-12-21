@@ -6,6 +6,9 @@ import android.graphics.Bitmap
 import android.graphics.drawable.BitmapDrawable
 import com.shamelessabyss.vesperwake.core.Tile
 
+// Menu artwork only. All positive sprite keys belong to existing Kit rows.
+internal const val MOSSBOUND_BADGE=-5
+
 internal fun nightToolArt(tile:Tile?)=when(tile) {
     Tile.EARTH -> -1
     Tile.MOSS -> -2
@@ -62,10 +65,16 @@ internal class NightPackIcons(private val resources:Resources) {
                 bar(6,5,2,6,silver);dot(4,6,silver);bar(9,6,2,5,shade)
                 bar(7,2,1,3,gold);bar(8,11,1,2,shade)
             }
-            0,17 -> {
+            MOSSBOUND_BADGE,0,17 -> {
                 haft();bar(3,2,6,2,silver);bar(7,3,4,2,silver)
                 bar(10,5,2,3,silver);bar(12,7,2,4,silver);bar(8,4,3,2,gold)
                 if(id==17) gem(3,4,violet)
+                if(id==MOSSBOUND_BADGE) {
+                    bar(2,2,5,2,mint);bar(4,1,2,2,mint);bar(6,3,3,2,mint)
+                    bar(9,5,2,2,0xff397c73.toInt());bar(8,6,2,2,mint)
+                    bar(11,6,2,2,mint);bar(5,9,2,2,mint)
+                    dot(3,2,silver);dot(7,4,silver);dot(9,6,gold)
+                }
             }
             1,13,15,16 -> {
                 haft(if(id==13) silver else brass)

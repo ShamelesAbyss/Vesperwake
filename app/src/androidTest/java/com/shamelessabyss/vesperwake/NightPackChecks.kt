@@ -13,6 +13,7 @@ internal object NightPackChecks {
     fun verify() {
         FieldStripChecks.verify()
         NightComparisonChecks.verify()
+        verifyMeasuredButtons()
         for(width in listOf(200,240,258,292,308,344,390,480,560,620,740,980))
         for(height in listOf(200,230,256,320,400,670))
         for(font in listOf(1f,1.3f,1.6f,2f,2.5f)) {
@@ -22,16 +23,11 @@ internal object NightPackChecks {
             val heroRoom=(width-32)*(if(fit.split).41f else 1f)
             check(listRoom/fit.columns>=48f && heroRoom/fit.slots>=48f)
             if(height<348 || width<414) check(fit.compact)
-            if(fit.menuOnly) {
-                check(fit.compact && fit.stackActions)
-                check((width-32)/2>=48)
-            } else if(fit.compact) check((width-32)-2*80*font>=48f)
             if(!fit.stackPortrait) check(heroRoom-94>=124f*font)
             if(!fit.stackActions) check(width-32>=320*font)
         }
         check(PackGeometry.forPanel(306,256,2f).columns==1)
-        check(PackGeometry.forPanel(306,256,2f).let { it.menuOnly && it.stackPortrait && it.stackActions })
-        check(!PackGeometry.forPanel(306,256,1f).menuOnly)
+        check(PackGeometry.forPanel(306,256,2f).let { it.stackPortrait && it.stackActions })
         check(PackGeometry.forPanel(306,256,Float.NaN)==PackGeometry.forPanel(306,256,1f))
         check(PackGeometry.forPanel(344,400,1f).stackActions)
         check(PackGeometry.forPanel(740,620,1f).split)
@@ -56,6 +52,34 @@ internal object NightPackChecks {
         fun craft(earth:Int=8,moss:Int=5,stone:Int=4,lumen:Int=1,owned:Boolean=false)=
             BackpackCatalog.fromStock(earth,moss,stone,lumen,owned)
         val book=craft()
+        // A large Earth balance must not default to pressing an entire stack.
+        for(earth in listOf(0,1,2,3,4,8,Sandbox.MAX_EDITS))
+        for(stone in listOf(0,1,2,Sandbox.MAX_EDITS))
+        for(owned in listOf(true,false)) {
+            val inventory=craft(earth=earth,stone=stone,owned=owned)
+            val pickGoal=checkNotNull(inventory.formula("mossbound-pick"))
+            val request=NightPress.forGoal(inventory,pickGoal)
+            if(owned || stone>=2) check(request==null) else {
+                check(request!=null && request.missing==2-stone)
+                check(request.amount==minOf(2-stone,earth/2))
+                check(request.spend==request.amount*2)
+                check(request.shortEarth==maxOf(0,(2-stone)*2-earth))
+                check(NightPress.forGoal(inventory,pickGoal.copy())==null)
+                val preview=NightBatch.from(request.recipe,request.amount)
+                if(request.amount==0) check(preview==null) else {
+                    check(preview!=null && preview.amount==request.amount)
+                    check("${request.spend} Earth" in preview.details())
+                    val token=checkNotNull(preview.review())
+                    preview.cancel()
+                    check(!preview.take(token))
+                }
+            }
+            val refill=NightPress.forGoal(inventory,checkNotNull(inventory.formula("kindle-lumen")))
+            if(stone==0) check(refill?.amount==minOf(1,earth/2)) else check(refill==null)
+            check(inventory==craft(earth=earth,stone=stone,owned=owned))
+        }
+        check(NightBatch.from(book.formula("press-stone"),0)==null)
+        check(NightBatch.from(book.formula("press-stone"),5)==null)
         val press=checkNotNull(NightBatch.from(book.formula("press-stone")))
         check(press.amount==1 && press.max==4)
         check(!press.set(0) && !press.set(Int.MAX_VALUE))
@@ -82,5 +106,37 @@ internal object NightPackChecks {
         check(NightBatch.from(craft(lumen=Sandbox.MAX_EDITS).formula("kindle-lumen"))==null)
         check(NightBatch.from(craft(lumen=Sandbox.MAX_EDITS-1).formula("kindle-lumen"))?.max==1)
         check(book==craft())
+    }
+
+    private fun verifyMeasuredButtons() {
+        var count=0
+        // Exercise the panel widths from the 540x1200 cover, Classic
+        // 988x1024 and 1040x850 captures plus extremes on either side.
+        for(width in listOf(168,208,248,274,312,367,399,480,688,968))
+        for(scale in listOf(1f,1.3f,1.6f,2f,2.5f))
+        for(active in 0..3)
+        for(footerHidden in listOf(true,false)) {
+            fun button(text:Int)=maxOf(48,(text*scale).toInt()+12)
+            val tabs=listOf(33,32,34,51,27,48,33).map(::button)
+            val more=button(34)
+            val close=button(37)
+            val plan=NightPackLayout.header(width,tabs,active,more,close,footerHidden)
+            if(footerHidden) check(plan.more)
+            if(!plan.more) check(plan.direct==tabs.indices.toList())
+            if(plan.direct.isEmpty()) {
+                check(width/2>=48 && more+close+tabs[active]>width)
+            } else {
+                check(active in plan.direct && plan.direct==plan.direct.distinct().sorted())
+                check(plan.direct.sumOf { tabs[it] }+close+(if(plan.more)more else 0)<=width)
+            }
+            if(width==367 && scale==1f) check((0..3).all { it in plan.direct })
+            if(width>=688 && scale==1f) check(plan.direct==tabs.indices.toList())
+            val sizes=listOf(99,41,55,31,68,133).map(::button)
+            val groups=NightPackLayout.rows(width,sizes)
+            check(groups.flatten()==sizes.indices.toList())
+            for(group in groups) check(group.sumOf { sizes[it].coerceAtMost(width) }<=width)
+            count++
+        }
+        println("PACK_HEADER_PASS $count measured-width cases, complete tabs, active destination, wrapped actions")
     }
 }
