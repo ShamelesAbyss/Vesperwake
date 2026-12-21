@@ -47,9 +47,16 @@ fn reversals_eviction_edits_reopen() {
         for _ in 0..12 {
             w.step_tick(0., false);
         }
+        let before = w.horizon_view_stats().unwrap();
         assert!(w.mine(1, 1, x, y));
         compare(&w, x - 7, y - 3);
-        assert!(w.horizon_view_stats().unwrap()[5] > 0);
+        let after = w.horizon_view_stats().unwrap();
+        assert_eq!(before[2], after[2]);
+        assert_eq!(after[3] - before[3], 47 * 27);
+        assert_eq!(after[5], before[5]);
+        w.world_session_id += 1;
+        compare(&w, x - 7, y - 3);
+        assert_eq!(w.horizon_view_stats().unwrap()[5], before[5] + 1);
         compare(&w, -510, 0);
         let cold = VesperWorld::decode_save(&w.encode_save(), 2).unwrap();
         assert!(cold.horizon_view_stats().is_none());

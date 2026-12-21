@@ -12,7 +12,7 @@ struct Page {
     rows: [[u8; SIDE]; SIDE],
 }
 struct Resident {
-    identity: (WorldKey, u16, u64, i64, bool),
+    identity: (WorldKey, u16, u64, bool),
     pages: BoundedCache<(i32, i32), Page>,
     frames: u64,
     reused: u64,
@@ -51,11 +51,13 @@ impl HorizonView {
         }
         left.checked_add(cols as i32 - 1)?;
         top.checked_add(rows as i32 - 1)?;
+        // A mining epoch changes the edit overlay, never the underlying
+        // natural terrain. Resolve the current overlay on every cell below.
+        // The sluice is the only live input to natural() in this profile.
         let identity = (
             world.continental_key()?,
             world.terrain_version(),
             world.world_session_id,
-            world.terrain_epoch,
             world.aqueduct_sluice_open(),
         );
         let mut slot = self.0.lock().ok()?;
