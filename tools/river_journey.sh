@@ -12,7 +12,14 @@ if git rev-parse --verify --quiet 'HEAD^2^{tree}' >>river-evidence/source.txt; t
 adb shell getprop ro.build.fingerprint >>river-evidence/source.txt
 cd river-evidence
 test -z "$(adb shell pm path "$app")"
-adb install ../app/build/outputs/apk/debug/app-debug.apk
+current=../app/build/outputs/apk/debug/app-debug.apk
+if [[ ${1:-} == upgrade ]]; then
+  previous=../qa08/app/build/outputs/apk/debug/app-debug.apk
+  sha256sum "$previous" "$current" >packages.sha256
+  adb install "$previous"
+else
+  adb install "$current"
+fi
 adb install -t ../app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 adb shell wm dismiss-keyguard
 # The slim ATD image omits both Settings and the stock launcher.
@@ -48,14 +55,50 @@ step() {
     adb exec-out run-as "$app" tar -cf - files | tar -xf - -C "$name-frames" --wildcards 'files/switch-*'
   fi
 }
+if [[ ${1:-} == upgrade ]]; then
+  # This new driver uses the old player for creation and normal inputs. It
+  # cannot write any save. Require a real axe, harvest and sale before replace.
+  size 1040x850 160
+  adb shell dumpsys package "$app" | grep -F 'versionCode=30013 ' >prior-version.txt
+  step create riverCreate RIVER_CREATE_PASS
+  step prior-grove waterJourney WATER_JOURNEY_PASS -e from grove -e until grove -e tree 5 -e seed 40101 -e terrain 2
+  adb exec-out run-as "$app" cat files/journey/backend.json >prior.json
+  adb shell am force-stop "$app"
+  slots() {
+    for n in 1 2 3; do
+      adb exec-out run-as "$app" cat "files/vesperwake-world-slot-$n.bin" | sha256sum
+    done
+  }
+  slots >prior.sha256
+  test "$(sort -u prior.sha256 | wc -l)" -eq 3
+  if grep -q '^e3b0c44298fc1c149afbf4c8996fb924' prior.sha256; then exit 1; fi
+  adb install -r "$current"
+  adb shell dumpsys package "$app" | grep -F 'versionCode=' >new-version.txt
+  slots >retained.sha256
+  cmp prior.sha256 retained.sha256
+  step migrated riverSlots RIVER_SWITCH_PASS
+  for leg in camp homecheck; do
+    step "$leg" waterJourney WATER_JOURNEY_PASS -e from "$leg" -e until "$leg" -e seed 40101 -e terrain 2
+    adb exec-out run-as "$app" cat files/journey/backend.json >"$leg.json"
+  done
+  slots >continued.sha256
+  test "$(head -1 continued.sha256)" != "$(head -1 prior.sha256)"
+  exit 0
+fi
 size 540x1200 210
 step create riverCreate RIVER_CREATE_PASS
 step compact riverSlots RIVER_SWITCH_PASS
 size 1040x850 160
 step wide riverSlots RIVER_SWITCH_PASS
-if [[ ${1:-} == displays ]]; then
+if [[ ${1:-} == displays || ${1:-} == full37 ]]; then
   size 541x1199 210
   step odd riverSlots RIVER_SWITCH_PASS
+  if [[ ${1:-} == full37 ]]; then
+    for leg in grove camp homecheck; do
+      step "$leg" waterJourney WATER_JOURNEY_PASS -e from "$leg" -e until "$leg" -e seed 40101 -e terrain 2 -e tree 5
+      adb exec-out run-as "$app" cat files/journey/backend.json >"$leg.json"
+    done
+  fi
   exit 0
 fi
 for leg in grove quarry regent wheel shaft recover returnhome relight bore bed compact-bed; do

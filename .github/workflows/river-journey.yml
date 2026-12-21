@@ -4,6 +4,7 @@ on:
     paths:
       - '.github/workflows/river-journey.yml'
       - 'tools/river_journey.sh'
+      - 'tools/river_display37.sh'
       - 'app/**'
       - 'engine/**'
       - 'core/**'
@@ -19,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [35, 37]
+        api: [35, 37, 'slim', 'upgrade']
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -36,16 +37,32 @@ jobs:
       - run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
       - run: bash tools/build_debug_eidolith.sh
       - run: gradle --no-daemon -PvesperTrailsX64=true -PvesperLivingPlanetV=true :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Check out the merged Preview 08 tree for the isolated QA upgrade
+        if: matrix.api == 'upgrade'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 80326484b7746cc0082db62ae024c113b5a9c7c4
+          path: qa08
+          persist-credentials: false
+      - name: Build the old QA player with the same disposable debug certificate
+        if: matrix.api == 'upgrade'
+        working-directory: qa08
+        run: |
+          test "$(git rev-parse HEAD)" = 80326484b7746cc0082db62ae024c113b5a9c7c4
+          export RUSTUP_TOOLCHAIN=1.100.1
+          export CARGO_TARGET_X86_64_LINUX_ANDROID_LINKER="$ANDROID_HOME/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android26-clang"
+          cargo build --manifest-path engine/eidolith-ffi/Cargo.toml --offline --locked --release --target x86_64-linux-android
+          gradle --no-daemon -PvesperTrailsX64=true -PvesperLivingPlanetV=true :app:assembleDebug
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: Run compact and unfolded on Android 37
-        if: matrix.api == 37
-        run: bash tools/river_display37.sh
+        if: matrix.api == 37 || matrix.api == 'slim'
+        run: bash tools/river_display37.sh ${{ matrix.api }}
       - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
-        if: matrix.api == 35
+        if: matrix.api == 35 || matrix.api == 'upgrade'
         with:
           api-level: 35
           target: default
@@ -53,7 +70,7 @@ jobs:
           profile: pixel_7
           emulator-options: -no-window -gpu software -noaudio -no-boot-anim -camera-back none -no-snapshot
           disable-animations: true
-          script: bash tools/river_journey.sh
+          script: bash tools/river_journey.sh ${{ matrix.api }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:

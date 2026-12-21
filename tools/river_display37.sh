@@ -2,7 +2,11 @@
 # AOSP ATD has a decimal system-image name. Run in its own hosted Linux VM.
 set -euo pipefail
 test "${GITHUB_ACTIONS:-}" = true
-image='system-images;android-37.0;aosp_atd;x86_64'
+case "${1:-37}" in
+  slim) image='system-images;android-37.0;aosp_atd;x86_64'; mode=displays ;;
+  37) image='system-images;android-37.0;default;x86_64'; mode=full37 ;;
+  *) exit 2 ;;
+esac
 sdkmanager "emulator" "$image" </dev/null
 export ANDROID_AVD_HOME="${RUNNER_TEMP:?}/river-avd"
 mkdir -p "$ANDROID_AVD_HOME"
@@ -29,4 +33,4 @@ test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 37
 for scale in window_animation_scale transition_animation_scale animator_duration_scale; do
   adb shell settings put global "$scale" 0
 done
-bash tools/river_journey.sh displays
+bash tools/river_journey.sh "$mode"
