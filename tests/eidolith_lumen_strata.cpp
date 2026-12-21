@@ -77,6 +77,7 @@ int main() {
                     // motion frames, to the direct per-pixel reference.
                     const int crest=int(rock::mix(uint32_t(m*139+frame*331+x/2))%3u);
                     const auto p=animated ? rock::moving(m,frame,mask,x,y) :
+                        m==28 ? rock::solid(m,frame,mask,x,y) :
                         rock::erode(rock::solid(m,frame,mask,x,y),crest,mask,x,y);
                     assert(atlas[i]==uint8_t(p.rgb>>16) && atlas[i+1]==uint8_t(p.rgb>>8));
                     assert(atlas[i+2]==uint8_t(p.rgb) && atlas[i+3]==p.alpha);
@@ -130,9 +131,94 @@ int main() {
         rock::paint(other,pan,14,4,water,{15,false,false,false},1,0);
         assert(top.br==below.tr && top.bg==below.tg && top.bb==below.tb);
         assert(other.tr==below.tr && other.bg==below.bg && other.u0==below.u0 && other.v0==below.v0);
-        assert(std::abs(rock::stain(uint32_t(x),uint32_t(y))-
-            rock::stain(uint32_t(x+1),uint32_t(y)))<=.25001f);
+        const auto a=rock::stainPair(uint32_t(x),uint32_t(y));
+        const auto b=rock::stainPair(uint32_t(x+1),uint32_t(y));
+        const auto d=rock::stainPair(uint32_t(x),uint32_t(y+1));
+        assert(a.bottom==d.top && std::abs(a.top-b.top)<=.25001f);
+        for (int liquid : {1,2}) {
+            // A surface ripple traverses the shared port in three phases.
+            const int aFrame=(rock::motif(corner,0,0,liquid,14)-rock::page[liquid])/rock::count(liquid);
+            const int bFrame=(rock::motif(corner,1,0,liquid,14)-rock::page[liquid])/rock::count(liquid);
+            assert(((aFrame+3)&7)==bFrame);
+        }
+        const auto joins=rock::fissures(uint32_t(x),uint32_t(y),15);
+        assert((joins&2)==((rock::fissures(uint32_t(x+1),uint32_t(y),15)&8)>>2));
+        assert((joins&4)==((rock::fissures(uint32_t(x),uint32_t(y+1),15)&1)<<2));
+        for(int mask=0;mask<16;++mask)
+            assert(rock::fissures(uint32_t(x),uint32_t(y),mask)==(joins&mask));
     }
+    // A retained wall and a disturbed lower cell invalidate the fast
+    // path even when all four Prisma variants have matching low bytes.
+    std::vector<int16_t> patch(9,0x41ff);
+    patch[1]=0x61fe;
+    patch[3]=0x41f0;
+    auto center=rock::neighbors(patch,1,1,3,3,1);
+    assert(center.mask==15 && !center.contact && center.wet && !center.unsupported);
+    patch[7]=0x61fd;
+    center=rock::neighbors(patch,1,1,3,3,1);
+    assert(center.mask==11 && !center.contact && center.unsupported);
+    patch[7]=120;
+    center=rock::neighbors(patch,1,1,3,3,1);
+    assert(center.mask==11 && center.contact==4 && !center.unsupported);
+    patch[7]=-1;
+    center=rock::neighbors(patch,1,1,3,3,1);
+    assert(center.mask==11 && !center.contact && center.unsupported);
+    for (int f=0;f<3;f++) for (int mask=0;mask<16;++mask) {
+        assert((rock::fracture(8,0,f,mask)==0)==bool(mask&1));
+        assert((rock::fracture(15,8,f,mask)==0)==bool(mask&2));
+        assert((rock::fracture(8,15,f,mask)==0)==bool(mask&4));
+        assert((rock::fracture(0,8,f,mask)==0)==bool(mask&8));
+    }
+    assert(rock::natural({195,27,true})); // C4 Corrosive shares the Lava projection
+    assert(!rock::natural({151,27,true})); // Lumen still wins
+    assert(!rock::neighbors({0x41ff},0,0,1,1,1).contact);
+    assert(!rock::neighbors({0x41ff,0x41ff},0,0,2,1,1).contact);
+    assert(!rock::neighbors({0x41ff,0x41f8},0,0,1,2,1).contact);
+    assert(rock::neighbors({0x41ff,0x41f8},0,0,1,2,1).unsupported);
+    assert(rock::neighbors({0x4578,0x41ff,0x42cf},1,0,3,1,1).bank==2);
+    assert(rock::neighbors({0x41ff,71},0,0,2,1,1).contact==2); // retaining wall
+    assert(!rock::neighbors({0x41ff,-1},0,0,2,1,1).contact); // mined out
+    const std::array<int,4> side{1,5,7,3};
+    std::set<int> details;
+    unsigned edges=0;
+    for (int m : {2,4,5,7,13,14,16,24,26,27,28}) for (int dir=0;dir<4;++dir) {
+        for (unsigned fill=1;fill<=15;++fill) {
+            std::vector<int16_t> map(9,-1);
+            map[4]=int16_t(0x4100u|(239u+fill));
+            map[side[dir]]=int16_t(0x4000|(m<<8)|((m==24 || m==26) ? 255 : 199));
+            const auto face=rock::neighbors(map,1,1,3,3,1,fill);
+            if (!dir && fill<15) { assert(!face.contact); continue; }
+            assert(face.contact==(1<<dir) && face.bank==unsigned(m));
+            for (unsigned f=0;f<6;++f) {
+                rock::Clock a{uint32_t(-1),uint32_t(-1),6*f};
+                rock::Clock b{uint32_t(-15),uint32_t(-3),6*f};
+                Quad base{},mark{},pan{};
+                base.x1=base.y1=15;
+                rock::paint(base,a,1,1,beds::unpack(map[4]),face,.72f,5);
+                rock::glint(mark,base,a,1,1,face,fill,.72f);
+                rock::glint(pan,base,b,15,3,face,fill,.72f);
+                assert(mark.y0==base.y0 && mark.y1==base.y1 && mark.flags==1);
+                assert(mark.u0==pan.u0 && mark.v0==pan.v0 && mark.u1==pan.u1 && mark.v1==pan.v1);
+                assert((mark.u1<mark.u0)==(dir==1) && (mark.v1<mark.v0)==(dir==2));
+                assert(std::abs(std::abs(mark.v1-mark.v0)*rock::height-(16*fill/15.f-.1f))<.001f);
+                const int u=int((mark.u0+mark.u1)*.5f*rock::width);
+                const int v=int((mark.v0+mark.v1)*.5f*rock::height);
+                const int image=(v-rock::head)/16*rock::cols+u/16;
+                assert(image==rock::sprites+((dir&1)?12:0)+((m==2 || m==24)?6:0)+int(f));
+                assert(image<rock::sprites+rock::glints);
+                details.insert(image);
+                ++edges;
+            }
+        }
+    }
+    assert(details.size()==rock::glints);
+    for (int i : details) {
+        int visible=0;
+        for (int y=0;y<16;++y) for(int x=0;x<16;++x)
+            if (atlas[rock::pixelIndex(i,x,y)+3]) ++visible;
+        assert(visible>32 && visible<144);
+    }
+    std::printf("RIPPLE_PASS %u wet edges, %d contact frames\n",edges,rock::glints);
     Quad supported{},fall{};
     rock::paint(supported,clock,3,2,{-1,1,true},{10,false,true,false},1,0);
     rock::paint(fall,clock,3,2,{-1,1,true},{10,false,true,true},1,0);

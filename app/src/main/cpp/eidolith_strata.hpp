@@ -56,7 +56,11 @@ constexpr auto offsets() noexcept {
 }
 constexpr auto page=offsets();
 constexpr int sprites=page[32];
+// Fill the unused tail of the final row with six frames of two edge
+// treatments, in two orientations. West and south mirror the samples.
+constexpr int glints=2*2*6;
 constexpr int height=head+((sprites+cols-1)/cols)*size;
+static_assert((sprites+glints)*size*size <= (height-head)*width);
 static_assert((height-head)*width*4 <= 1536*1024);
 
 constexpr int slot(int m, int frame, int mask) noexcept {
@@ -65,9 +69,12 @@ constexpr int slot(int m, int frame, int mask) noexcept {
 }
 constexpr bool natural(beds::Bed b) noexcept {
     if (!b.material || b.material>31) return false;
-    const bool passable=b.material==1 || (b.material>=24 && b.material<=27);
-    if (passable) return b.tile<0;
-    return b.tile>=0 && b.tile<240 && (b.tile<144 || b.tile>=192);
+    const bool passable=b.material==1 || (b.material>=24 && b.material<=26);
+    // Watershed projects Corrosive to Lava on a solid bed. Accept that
+    // presentation as well as the air projection of a free liquid.
+    if (b.tile<0) return passable || b.material==27;
+    if (passable) return false;
+    return b.tile<240 && (b.tile<144 || b.tile>=192);
 }
 constexpr int pixelIndex(int image, int x, int y) noexcept {
     return ((head + image/cols*size + y)*width + image%cols*size + x)*4;
@@ -115,6 +122,24 @@ inline int seam(int x, int y, int f, int mask) noexcept {
     const int across = (mask & (dx<0 ? 8 : 2)) ? std::abs(dy-bias*arcX) : 16;
     const int down = (mask & (dy<0 ? 1 : 4)) ? std::abs(dx+bias*arcY) : 16;
     return std::min(across,down);
+}
+
+// Glassy crust fractures towards an off-center junction. Each spoke
+// shares its port with the next cut but bends around a different chip.
+inline int fracture(int x,int y,int f,int mask) noexcept {
+    const int cx=5+(mask*3+f)%7, cy=5+(mask+5*f)%7;
+    const auto spur=[](int a,int b,int end,int port) {
+        if (a>end) return 16;
+        const int bend=std::min(a,end-a)/3;
+        const int pin=(8*(end-a)+port*a+end/2)/end;
+        return std::abs(b-pin-(port<8 ? bend : -bend));
+    };
+    int d=16;
+    if (mask&1) d=std::min(d,spur(y,x,cy,cx));
+    if (mask&2) d=std::min(d,spur(15-x,y,15-cx,cy));
+    if (mask&4) d=std::min(d,spur(15-y,x,15-cy,cx));
+    if (mask&8) d=std::min(d,spur(x,y,cx,cy));
+    return d;
 }
 
 inline Gem solid(int m,int f,int mask,int x,int y) noexcept {
@@ -172,12 +197,20 @@ inline Gem solid(int m,int f,int mask,int x,int y) noexcept {
             if(flake<3)c=lift(c,-8);
             break;
         }
-        case 9: case 10: case 28: case 31: {
+        case 28: { // Solid crust with a thin network of annealed seams.
+            const int d=fracture(x,y,f,mask);
+            if (flake<3) c=lift(c,-14);
+            if (pepper==17) c=lift(c,23);
+            if (d==2 && pepper>33) c=lift(c,-11);
+            if (d==1) c=pepper<15 ? 0x9a4442 : 0x502d42;
+            if (!d) c=pepper<22 ? 0xe27848 : 0xb84f3c;
+            break;
+        }
+        case 9: case 10: case 31: {
             const int crack=m==10 ? (y + (x/8)*2 + f)%5 : fault;
             if (m==9 && (fleck==8 || fleck==9)) c=lift(c,24);
             if (!crack) c=lift(c,-35);
             else if (crack==1) c=lift(c,22);
-            if (m==28 && (crack==0 || lamina==1)) c=pepper<32 ? 0xec7341 : 0xb84434;
             if (m==31) {
                 const int d=seam(x,y,f,mask);
                 if (!d || ((mask!=15 || f==1) && std::abs(x-7)+std::abs(y-8)<=2))
@@ -190,9 +223,12 @@ inline Gem solid(int m,int f,int mask,int x,int y) noexcept {
             const int slant=(x+y/2+f*3)&7;
             c=lift(c,slant<3 ? (f==2?20:10) : -5);
             if (m==5) {
-                if (fault==2 || (fleck==3 && x<9)) c=0xd3fff7;
-                else if (fault==3) c=0x4e90ba;
-                if (fleck==10) c=lift(c,31);
+                const int hairline=f ? 3+y/3+(y>8?2:0) : 12-y/2;
+                if (f!=2 && x==hairline && y>2+f && y<15-f) c=0xd3fff7;
+                if (f!=2 && x==hairline+1 && y>6 && y<13) c=0x4e90ba;
+                if (f==0 && y==8-x/3 && x>2 && x<10) c=0xc2ebf2;
+                if ((f==2 && flake>11) || pepper==10) c=lift(c,26);
+                if (!(mask&1) && y<2 && pepper>18) c=0xd5faff;
             } else if (m==30) {
                 const int ring=(x-7)*(x-7)+(y-8)*(y-8);
                 if (ring>=10 && ring<19) c=0xef9532;
@@ -300,12 +336,19 @@ inline Gem moving(int m,int f,int mask,int x,int y) noexcept {
         return {lift(ground[m],wave*6),unsigned(alpha)};
     }
     if (m==2) {
-        unsigned c=0xa33333;
-        if (vein<9) c=0xde4927;
-        if (vein<4 || foam==0) c=0xff9026;
-        if (vein==1 || (!(mask&1) && y<=wave/2)) c=0xffe084;
-        if ((vein+3*flow)%13==0 && y>5) c=0x763040;
-        return {c};
+        // Slower folds of cooling clinker, with a gold molten edge.
+        const int u=(3*x+16*f)&127;
+        const int heat=crest[u/16];
+        if (!(mask&1) && y<=heat/2) return {0xffe084};
+        const int dx=(u-43)/3, dy=y-7-crest[((u/11)+3)&7];
+        const int sx=(u-97)/3, sy=y-4-heat;
+        const int d=std::min(2*dx*dx+9*dy*dy,3*sx*sx+10*sy*sy+93);
+        const int grit=crest[(u/6)&7]*14;
+        if (d<46+grit) return {0x872e36};
+        if (d<119+grit) return {0xb53b2d};
+        if (d<156+grit && (u<52 || y>5)) return {0xffcf58};
+        if (d<220+grit || (vein==8 && flow<7)) return {0xff8d25};
+        return {lift(0xe85425,heat*5)};
     }
     const bool bank=(!(mask&8) && x<=1) || (!(mask&2) && x>=14);
     const bool surface=!(mask&1);
@@ -335,16 +378,49 @@ inline Gem moving(int m,int f,int mask,int x,int y) noexcept {
     if (breaker) return {0xd3fffc,236u};
     if (bank && (foam<4 || flow<2)) return {0x9de2dc,187u};
     if (surface) {
-        const bool sparkle=(flow<3+f && (f&1)) || (f==4 && x>5);
-        if (!y) return sparkle ? Gem{0xd3fffc,236u} : Gem{0x6fd7d9,213u};
-        if (sparkle && y==1 && flow>3) return {0x87ede8,191u};
-        if (y<6) return {lift(0x3199b7,wave*8-y*4),146u};
+        // Three narrow ripples across eight tiles. A world step advances
+        // the phase by 48 units, exactly the width of this cut (3*16).
+        const int phase=(3*x+16*f)&127;
+        if (!y) return phase<30 || (phase>47 && phase<54)
+            ? Gem{0xe1fffa,240u} : Gem{0x67d1d8,208u};
+        if (y==1 && phase<39) return {0x87ede8,207u};
+        if (y==2 && (phase<14 || (phase>93 && phase<114))) return {0x73cddd,174u};
+        if (y==3 && phase>65 && phase<84) return {0x96e4da,155u};
+        if (y<6) return {lift(0x3199b7,crest[phase/16]*8-y*4),146u};
         if ((f==2 || f==5) && thread && flow<5) return {0x50a6b5,147u};
     } else {
         if (f==2 && ((x==6 && y==3) || (x==9 && y==9))) return {0x8bd1db,155u};
         if ((f==1 || f==6) && vein==8 && flow<8) return {0x32849d,138u};
     }
     return {lift(0x1d6085,wave),surface ? unsigned(131+2*y) : 161u};
+}
+
+// A local reflection on the water side of an actual interface. White
+// pigment allows the instance to borrow color from the touching material.
+inline Gem ripple(int frame,bool bubble,int along,int depth) noexcept {
+    if (bubble) {
+        const int t=(frame+3)%6;
+        const int dx=along-4-frame/3, dy=depth-2-frame;
+        const int sx=along-11+t/4, sy=depth-1-t;
+        const int r=dx*dx+dy*dy, s=sx*sx+sy*sy;
+        if (frame>=2 && frame<=4 && r>=2 && r<=5)
+            return {0xfffff0,unsigned(dy<0 ? 218 : 131)};
+        if ((frame==1 && r==1) || (t==2 && s<=1) || (t==3 && s==0))
+            return {0xffffff,169u};
+        if (frame==5 && depth==8 && (along==3 || along==7)) return {0xffffff,155u};
+        if (depth<2) return {0xffedd2,unsigned((along+frame)%5 ? 146 : 183)};
+        if (depth<6) return {0xffe4c5,unsigned(72-10*depth)};
+    } else {
+        constexpr int wave[]={0,0,1,2,2,1};
+        const int peak=wave[(along/3+frame)%6];
+        const int offset=(along+2*frame)%13;
+        if (!depth) return {0xffffff,unsigned(125+peak*20)};
+        if (depth==1 && offset<8) return {0xe3ffff,123u};
+        if (depth==2+peak && offset<5) return {0xffffff,181u};
+        if (depth==5+peak && offset==10) return {0xf8fff9,149u};
+        if (depth<5) return {0xc7ffef,unsigned(74-13*depth)};
+    }
+    return {0,0};
 }
 
 inline void encode(uint8_t* dst,Gem p) noexcept {
@@ -383,20 +459,27 @@ inline void append(std::vector<uint8_t>& bytes,int w,int& h) {
     for (int m=1; m<=31; ++m) {
         const bool animate=cycle(m)>=0;
         for (int f=0; f<(animate ? 8 : 3); ++f) {
-            if (!animate && m!=31) {
+            if (!animate && m!=31 && m!=28) {
                 stamp(bytes,m,f);
                 continue;
             }
-            // Ore changes the entire vein at every junction.
+            // Crust and ore change the entire vein at each junction.
             for (int mask=0; mask<16; ++mask) {
                 if (mask&~keep(m)) continue;
                 const int image=slot(m,f,mask);
                 for (int y=0; y<size; ++y) for (int x=0; x<size; ++x) {
-                    const Gem p=animate ? moving(m,f,mask,x,y) :
+                    const Gem p=animate ? moving(m,f,mask,x,y) : m==28 ? solid(m,f,mask,x,y) :
                         erode(solid(m,f,mask,x,y),int(mix(uint32_t(m*139+f*331+x/2))%3u),mask,x,y);
                     encode(bytes.data()+pixelIndex(image,x,y),p);
                 }
             }
+        }
+    }
+    for (int i=0;i<glints;++i) {
+        const bool vertical=(i>=12);
+        for(int y=0;y<size;++y) for(int x=0;x<size;++x) {
+            const auto p=ripple(i%6,(i%12)>=6,vertical ? y : x,vertical ? x : y);
+            encode(bytes.data()+pixelIndex(sprites+i,x,y),p);
         }
     }
     h=height;
@@ -407,21 +490,55 @@ struct Face {
     bool wet = false;
     bool open = false;
     bool unsupported = false;
+    int contact = 0; // NESW direction of one visible water interface
+    unsigned bank = 0;
 };
+
+constexpr unsigned priority(unsigned m) noexcept {
+    return m==2 ? 7u : m==5 ? 6u : m==24 ? 5u : (m==26 || m==27) ? 4u :
+           m==28 ? 3u : (m==13 || m==14 || m==16) ? 2u : 1u;
+}
 
 // A cut viewport edge is unknown and must not sprout a false bank or a
 // glint. The supplied raster is the single source of contacts and wetness.
 inline Face neighbors(const std::vector<int16_t>& ids,int c,int r,int w,int h,
-                      unsigned material) noexcept {
+                      unsigned material,unsigned fill=0) noexcept {
     const auto i=std::size_t(r)*std::size_t(w)+std::size_t(c);
+    // Most of the raster is the interior of a broad natural patch.
+    // The tag, sign and material decide homogeneous contact. Ignore
+    // Prisma cut and contact bits, but preserve gaps over partial water.
+    const auto stride=std::size_t(w);
+    if (c>0 && c+1<w && r>0 && r+1<h && i+stride<ids.size()) {
+        const auto* a=ids.data()+i;
+        const unsigned tag=0x4000u|(material<<8);
+        const unsigned below=uint16_t(a[stride]);
+        const unsigned delta=(uint16_t(a[-1])^tag)|(uint16_t(a[1])^tag)|
+                             (uint16_t(ids[i-stride])^tag)|(below^tag);
+        if (!(delta&0xdf00u) && (material!=1 || (below&255u)>=254u || (below&255u)<240u))
+            return {15,material==1,false,false};
+    }
     Face face{};
     auto neighbor=[&](bool present, std::size_t at, int dir) {
         if (!present || at>=ids.size()) { face.mask|=dir; return; }
         const auto other=beds::unpack(ids[at]);
-        if (other.material==material) face.mask|=dir;
-        if (other.material==1 && (dir!=4 || !other.fill || other.fill==15)) face.wet=true;
-        if (dir==1) face.open=other.tile<0 && other.material==0;
-        if (dir==4) face.unsupported=other.tile<0 && other.material==0;
+        const bool gap=dir==4 && other.fill && other.fill<15;
+        if (other.material==1 && !gap) face.wet=true;
+        if (other.material==material && !gap) { face.mask|=dir; return; }
+        const bool air=other.tile<0 && other.material==0;
+        if (dir==1) face.open=air;
+        if (dir==4) face.unsupported=air || gap;
+        if (material!=1 || air || gap || other.material==25) return;
+        // A partial column has no physical contact across its ceiling.
+        if (dir==1) {
+            if (fill && fill<15) return;
+            if (other.tile>=0) face.mask|=1; // no surface sparkle under a roof
+        }
+        // A single detail per wet tile. A thermal or ice interface wins
+        // over ordinary surf when a pool corners against several banks.
+        if (!face.contact || priority(other.material)>priority(face.bank)) {
+            face.contact=dir;
+            face.bank=other.material;
+        }
     };
     neighbor(r>0,i-std::size_t(w),1);
     neighbor(c+1<w,i+1,2);
@@ -430,17 +547,31 @@ inline Face neighbors(const std::vector<int16_t>& ids,int c,int r,int w,int h,
     return face;
 }
 
+// Each shared edge owns a single decision. Opposing ports match across
+// the signed origin. A contact with another material closes the fissure.
+inline int fissures(uint32_t x,uint32_t y,int mask) noexcept {
+    const uint32_t addr=x*0x128511bdu + y*0x871358fbu;
+    const auto join=[](uint32_t a) { return (mix(a)&7u)<3u; };
+    const uint32_t vertical=addr+0x38495u;
+    return mask & (int(join(addr)) | (int(join(vertical+0x128511bdu))<<1) |
+        (int(join(addr+0x871358fbu))<<2) | (int(join(vertical))<<3));
+}
+
 inline int motif(const Clock& clock, int c, int r, int material, int mask) noexcept {
     const uint32_t wx=clock.left+uint32_t(c), wy=clock.top+uint32_t(r);
     int f;
     if (cycle(material)<0) {
         const auto hash=mix(wx*0x128511bdu ^ wy*0x871358fbu ^ uint32_t(material));
-        const bool inclusion=material==8 || material==20 || material==21;
-        f=inclusion ? ((hash&7u)==0 ? 2 : int((hash>>4)&1u)) : int(hash%3u);
+        if (material==28) mask=fissures(wx,wy,mask);
+        const bool inclusion=material==8 || material==17 || material==20 || material==21;
+        if (inclusion) f=(hash&7u)==0 ? 2 : int((hash>>4)&1u);
+        else if (material==4) f=(hash&3u)==0 ? int((hash>>4)&1u) : 2;
+        else f=int(hash%3u);
     } else {
         // The crest remains aligned while its sheen passes along the run.
         // Scattered glints below the surface follow the frozen world clock.
-        const auto phase=(mask&1) ? mix(wx*0x537de1bdu ^ wy*0x27599bu) : wx*3u;
+        const auto phase=material==2 ? wx*3u+wy*5u :
+            (mask&1) ? mix(wx*0x537de1bdu ^ wy*0x27599bu) : wx*3u;
         f=int((clock.tick/5u + phase)&7u);
     }
     return slot(material,f,mask);
@@ -448,7 +579,8 @@ inline int motif(const Clock& clock, int c, int r, int material, int mask) noexc
 
 // A continuous field of iron and mineral staining spans neighboring
 // cuts. Integer wrapping keeps both sides of the world origin aligned.
-inline float stain(uint32_t x,uint32_t y) noexcept {
+struct Dye { float top,bottom; };
+inline Dye stainPair(uint32_t x,uint32_t y) noexcept {
     const uint32_t gx=x>>2, gy=y>>2;
     const float t=float(x&3u)*.25f;
     auto row=[&](uint32_t r) {
@@ -456,8 +588,19 @@ inline float stain(uint32_t x,uint32_t y) noexcept {
         const auto b=mix(((gx+1)&0x3fffffffu)*0x64a1fb15u ^ r*0x839a4253u);
         return (1.f-t)*float(a&255u)+t*float(b&255u);
     };
+    // Both samples share the same four corners, even on the last row
+    // of a patch. Evaluate the four hashes just once per cell.
+    const float a=row(gy), b=row((gy+1)&0x3fffffffu);
     const float v=float(y&3u)*.25f;
-    return (row(gy)*(1.f-v)+row((gy+1)&0x3fffffffu)*v)/255.f;
+    return {(a*(1.f-v)+b*v)/255.f,(a*(.75f-v)+b*(.25f+v))/255.f};
+}
+
+// Slowly refracted light traverses more than one tile. The surface and
+// body share their boundary sample and the phase wraps at tick 1440.
+inline float caustic(uint32_t x,uint32_t y,uint32_t tick) noexcept {
+    const uint32_t phase=(x*5u+y*3u+tick/3u)&31u;
+    const float distance=float(phase<16 ? phase : 32u-phase);
+    return std::max(0.f,1.f-distance*.125f);
 }
 
 template<class Q>
@@ -475,7 +618,7 @@ void paint(Q& q,const Clock& clock,int c,int r,beds::Bed bed,Face face,
     // Without a valid private clock, use Prisma's world-stable variant.
     // Screen row/column must never determine the cut on legacy frames.
     const int image=clock.anchored ? motif(clock,c,r,m,face.mask)
-        : slot(m,cycle(m)<0 ? std::max(0,bed.tile)%3 : 0,face.mask);
+        : slot(m,cycle(m)<0 ? std::max(0,bed.tile)%3 : 0,m==28 ? 0 : face.mask);
     const float x=float((image%cols)*size), y=float(head+(image/cols)*size);
     // The atlas has nearest filtering and no mipmaps. Bias inward so a
     // degenerate subpixel cap cannot pull a texel from an adjacent frame.
@@ -491,8 +634,14 @@ void paint(Q& q,const Clock& clock,int c,int r,beds::Bed bed,Face face,
     q.ta=1.f; q.ba=1.f;
     if (clock.anchored && !mist && m!=2) {
         const auto xw=clock.left+uint32_t(c), yw=clock.top+uint32_t(r);
-        const float a=stain(xw,yw), b=stain(xw,yw+1u);
+        const auto [a,b]=stainPair(xw,yw);
         if (liquid) {
+            if (m==1) {
+                const float upper=caustic(xw,yw,clock.tick);
+                const float lower=caustic(xw,yw+1u,clock.tick);
+                q.tg*=.87f+.13f*upper; q.tb*=.94f+.06f*upper;
+                q.bg*=.87f+.13f*lower; q.bb*=.94f+.06f*lower;
+            }
             q.tr*=.89f+.11f*a; q.tg*=.81f+.19f*a;
             q.br*=.89f+.11f*b; q.bg*=.81f+.19f*b;
         } else {
@@ -510,6 +659,38 @@ void paint(Q& q,const Clock& clock,int c,int r,beds::Bed bed,Face face,
         q.br*=.68f; q.bg*=.78f; q.bb*=.88f;
     }
     if (m!=2) beds::reflect(q,bounce);
+}
+
+// Submit at most one translucent detail inside a real water cell. The
+// same terrain page already holds the rotated cuts. Mirroring costs no
+// extra sampler or shader code. A clipped fill crops the edge in place.
+template<class Q>
+void glint(Q& q,const Q& water,const Clock& clock,int c,int r,Face face,
+           unsigned fill,float light) noexcept {
+    const auto bank=face.bank;
+    const bool vertical=face.contact==2 || face.contact==8;
+    const bool bubble=bank==2 || bank==24;
+    const uint32_t along=vertical ? clock.top+uint32_t(r) : clock.left+uint32_t(c);
+    const int frame=clock.anchored ? int(((along%6u)*5u+clock.tick/6u)%6u) : 0;
+    const int image=sprites+(vertical ? 12 : 0)+(bubble ? 6 : 0)+frame;
+    const float x=float((image%cols)*size), y=float(head+(image/cols)*size);
+    const float fraction=fill ? float(fill)/15.f : 1.f;
+    q=water;
+    q.u0=(x+.05f)/width; q.u1=(x+size-.05f)/width;
+    const float crop=vertical ? size*(1.f-fraction) : 0.f;
+    q.v0=(y+crop+.05f)/height; q.v1=(y+crop+size*fraction-.05f)/height;
+    if (face.contact==2) std::swap(q.u0,q.u1);
+    if (face.contact==4) std::swap(q.v0,q.v1);
+    // Bright orange requires actual molten rock. Solid crust, ice and
+    // oils have distinct reflections. Never emit a new vapor volume.
+    const unsigned rgb=bank==2 ? 0xffac57 : bank==5 ? 0xc5faff :
+        bank==24 ? 0xe1f8fc : bank==26 ? 0xb18cc7 : bank==27 ? 0xd3ee77 :
+        bank==28 ? 0xc28784 : (bank==13 || bank==14 || bank==16) ? 0xb1c0a4 :
+        bank==7 ? 0xd4ecce : 0x89c6ce;
+    const float t=(bank==2 ? 1.f : light)/255.f;
+    q.tr=q.br=t*float(rgb>>16);
+    q.tg=q.bg=t*float((rgb>>8)&255u);
+    q.tb=q.bb=t*float(rgb&255u);
 }
 
 } // namespace eidolith::lumen::strata
