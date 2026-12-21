@@ -3,6 +3,8 @@
 use crate::chunk::{Chunk, Viewport, CHUNK_SIDE};
 use crate::genesis::{self, stream::Stream, Cell, Habitat, Matter, Size};
 
+pub mod cosmogenesis;
+pub mod overdrive;
 pub mod deep_country;
 pub mod population;
 pub mod region_store;

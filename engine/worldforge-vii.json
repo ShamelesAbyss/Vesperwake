@@ -1,0 +1,35 @@
+{
+  "repository": "https://github.com/ShamelesAbyss/EIDOLITH",
+  "commit": "e2dfc23ac1b1968cb58c879b30535070620e6360",
+  "license": "Apache-2.0",
+  "patches": [],
+  "features": [
+    "worldforge::cosmogenesis",
+    "worldforge::overdrive"
+  ],
+  "files": {
+    "engine/eidolith/WORLD_FORGE_LICENSE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    "engine/eidolith/src/worldforge/cosmogenesis.rs": "fbee33f2cae7cc70d4421c573c2a629e3e09a86a4e0ce1dab43d9df0b5c529f5",
+    "engine/eidolith/src/worldforge/cosmogenesis/alchemy.rs": "be2547dd457ec5acc70667c63ba28a8dfbc929664384352fc68a7a6c05193651",
+    "engine/eidolith/src/worldforge/cosmogenesis/biosphere.rs": "63e6147efc327ca2c9dab33bb07a9b25ef3c7cb158cedf843efa785f6d2cd0aa",
+    "engine/eidolith/src/worldforge/cosmogenesis/descriptor.rs": "0649a6eefa8b570446488545dec2014d1d53cd7f14f7ba1429819aaa7b6fdd32",
+    "engine/eidolith/src/worldforge/cosmogenesis/eval.rs": "f0107b8c8bab33d940ffe68f529cfeed146907218fe8940e207c6cb5a1ac1606",
+    "engine/eidolith/src/worldforge/cosmogenesis/geology.rs": "cdfdf85775d19bd924b7bff76177c4ae82a67b96177dfabf7c5a693aeb5fdaad",
+    "engine/eidolith/src/worldforge/cosmogenesis/materials.rs": "73fe67fc2de3eec5bb35b13ab054e0db45f003a162378b51663427f0580e53ca",
+    "engine/eidolith/src/worldforge/cosmogenesis/open_frontier.rs": "c11b971d0ba8ed0a5481804c018607f4193a9e49b9239c38bf1fde504fe3f7a3",
+    "engine/eidolith/src/worldforge/cosmogenesis/physics.rs": "a356355c5abc3039b123723742d4a7c3ebdc3278a03e9bfd42efbf32dd7f6d05",
+    "engine/eidolith/src/worldforge/cosmogenesis/pipeline.rs": "3463a1e499d8a474de0664cd2fd611285e27bceaf5a6f41589a4ebc09105a9f6",
+    "engine/eidolith/src/worldforge/cosmogenesis/plan.rs": "3efb350869fc861dac13e02770746296bbaa64d0c5ae00c752b55b10e271a052",
+    "engine/eidolith/src/worldforge/overdrive.rs": "235849045068b2808f7e2d914247a5ea23ea2c14aefe4a46ebdd73eab365d115",
+    "engine/eidolith/src/worldforge/overdrive/active_sim.rs": "698d438fc69a693ad64ae5d6d25dd08cadc35b522adc79a8ea9f8a407f6b8a77",
+    "engine/eidolith/src/worldforge/overdrive/ai.rs": "5d52d3aee47bbfd87b725c987cf3f653dd1acc39a3a142d315a49869db6e6877",
+    "engine/eidolith/src/worldforge/overdrive/broken_ridge.rs": "8643e50fcf47e12fdf73f1318b4fcadc08d21da854e5e3d2d446ca5dd1469162",
+    "engine/eidolith/src/worldforge/overdrive/ecology_sim.rs": "fee591c19fca3a1b267ed35da1b1deef458022592a97f252504671b4c3859c4c",
+    "engine/eidolith/src/worldforge/overdrive/flight_recorder.rs": "9ccdf7e6b60ac0986addc4ff163113c8405c452fe73377f8ce3ce7a69ea1a304",
+    "engine/eidolith/src/worldforge/overdrive/lighting.rs": "a79274ede92f872e274ed6059483d29ea02b3be8b94fdba96cabf42c3109fb6f",
+    "engine/eidolith/src/worldforge/overdrive/view_cache.rs": "8c174421171d0cdfaf12ebff3a678e3d47c2ef220b7a9c7211fdc8a5875e6653",
+    "engine/eidolith/tests/cosmogenesis_core.rs": "e7329896ba929db2524a6a5eb1ced4b3ba6bb6834e03ad766cbaa90828c67414",
+    "engine/eidolith/tests/cosmogenesis_qualification.rs": "609a231d98122791486847927ddf1b1f57fcb7be82ba36b6cd43136d7336255a",
+    "engine/eidolith/tests/overdrive_core.rs": "943ac5c994c8ffd45f28b2c0fa580024de4ca3de2f1a72dfba40b985591eb62f"
+  }
+}

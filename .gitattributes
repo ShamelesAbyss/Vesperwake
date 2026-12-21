@@ -1,0 +1,12 @@
+# The release check compares the original memorial block byte for byte.
+/README.md text eol=lf
+/release/v*.md text eol=lf
+
+# Keep the byte-verified upstream files portable across Git checkouts.
+/engine/eidolith/WORLD_FORGE_LICENSE text eol=lf
+/engine/eidolith/src/worldforge/cosmogenesis*.rs text eol=lf
+/engine/eidolith/src/worldforge/overdrive*.rs text eol=lf
+/engine/eidolith/src/worldforge/cosmogenesis/*.rs text eol=lf
+/engine/eidolith/src/worldforge/overdrive/*.rs text eol=lf
+/engine/eidolith/tests/cosmogenesis*.rs text eol=lf
+/engine/eidolith/tests/overdrive_core.rs text eol=lf
