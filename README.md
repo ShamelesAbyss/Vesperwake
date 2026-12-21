@@ -28,6 +28,7 @@ An original **offline Android sandbox** about exploring seeded worlds, building 
 
 | Track | What you can play |
 | :-- | :-- |
+| **River QA** · [Farshore 30043](release/river-30043.md) | Try [Wind Bells](docs/NIGHTFALL_SKY_BELLS.md) under **New expedition**. Repair a bell on a floating island and mark your route with three temporary pins. Private tester. |
 | **River QA** · [Soundings 30042](release/river-30042.md) | Choose **Auroral Net** or **Dreadtide Salvage** to reach the [ocean](docs/NIGHTFALL_OCEANS.md). Compare gear on your Hero before returning to Kit. Private tester. |
 | **River QA** · [Witchlight 30041](release/river-30041.md) | Light a [garden at the seam](docs/NIGHTFALL_SANCTUARIES.md) before the guardian fight. Watch for individual markings in the grove. Isolated tester. |
 | **River QA** · [Starling 30040](release/river-30040.md) | Store wood behind the roof and floor at a registered home. Try [Moonfir Grove or Lantern Supper](docs/NIGHTFALL_HOMESTEAD.md). Isolated Android candidate. |

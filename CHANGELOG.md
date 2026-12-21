@@ -1,5 +1,12 @@
 # Changelog
 
+### River QA 30043 · [Farshore](release/river-30043.md)
+
+- Restore two wind towers on Tiny 142. The second lift needs a natural island with enough stone and clear air.
+- Follow three map pins on explored ground during a visit. Check a paid catch directly in the field.
+- Connect stone and shale bands, add basalt fractures and fossils, and prepare Classic trees farther outside the screen.
+- Read stall timings without generating a full renderer report. Repairs use the existing save format.
+
 ### River QA 30042 · [Soundings](release/river-30042.md)
 
 - Fish for Lumen or salvage copper at a deep ocean shore. Find two eastbound routes under New expedition and two western seeds in the shore guide.
