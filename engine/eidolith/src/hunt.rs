@@ -133,7 +133,7 @@ impl VesperWorld {
         if sky && self.tile(x, y) == 0 {
             // The terrain profile preserves only the highest island band. Use
             // Genesis climate in open air, never replace WorldForge collision.
-            let climate = identity(k).world.cell(x, real)?.habitat;
+            let climate = if self.terrain_version()==3 {cell.habitat} else {identity(k).world.cell(x, real)?.habitat};
             if climate == Habitat::Thunderwreath {
                 return Some(Boss::StormKite);
             }
@@ -168,6 +168,7 @@ impl VesperWorld {
         // V1 has no protected span. On Deep Country the surrounding plateau
         // is also fen, so habitat alone would offer the crown at spawn.
         let at_intake = self.world_plan().map_or(true, |plan| {
+            if plan.version==3 { return (-2..=2).all(|dx|self.surface(x+dx).abs_diff(y)<=1) && self.surface(x)==y; }
             plan.reservation(ReservationKind::AqueductSpan)
                 .is_some_and(|span| {
                     (span.left..=span.right).contains(&x)

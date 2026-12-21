@@ -42,6 +42,7 @@ pub fn cell_meta(plan: &WorldPlan, x: i32, y: i32) -> DeepCellMeta {
         UndergroundBiomeId::FloodedClayChambers => {
             let h = hash_u32(plan.key.seed, x.div_euclid(4), y.div_euclid(3), 0x434c_4159);
             let vein = h % 7 == 0 && (hash_u32(plan.key.seed, x, y, 0x434c_415a) % 3 == 0);
+            let vein=plan.watershed.as_ref().map_or(vein,|w| w.vein(x,y));
             DeepCellMeta {
                 biome,
                 material: if vein {
@@ -64,6 +65,7 @@ pub fn cell_meta(plan: &WorldPlan, x: i32, y: i32) -> DeepCellMeta {
         UndergroundBiomeId::DeepCrystalShale => {
             let h = hash_u32(plan.key.seed, x.div_euclid(4), y.div_euclid(3), 0x5348_414c);
             let vein = h % 6 == 0 && (hash_u32(plan.key.seed, x, y, 0x5348_414d) % 3 == 0);
+            let vein=plan.watershed.as_ref().map_or(vein,|w| w.vein(x,y));
             DeepCellMeta {
                 biome,
                 material: if vein {
@@ -82,6 +84,7 @@ pub fn cell_meta(plan: &WorldPlan, x: i32, y: i32) -> DeepCellMeta {
 /// Evaluate one Deep Country cell in WorldForge coordinates (Y grows down).
 /// Respects every `WorldPlan` reservation before applying underground biome carving.
 pub fn sample_cell(base: TerrainProfile, plan: &WorldPlan, x: i32, y: i32) -> Option<Cell> {
+    if let Some(w) = &plan.watershed { return w.cell(plan,x,y); }
     if !plan.key.base().contains(x, y) {
         return None;
     }

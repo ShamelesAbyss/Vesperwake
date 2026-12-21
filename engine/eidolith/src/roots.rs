@@ -32,7 +32,10 @@ impl Roots {
             out.extend(page);
         }
     }
-    pub fn read(mut bytes: &[u8], id: [u8; 16]) -> Result<Self, &'static str> {
+    pub fn read(bytes: &[u8], id: [u8; 16]) -> Result<Self, &'static str> {
+        Self::read_for(bytes,id,None)
+    }
+    pub(crate) fn read_for(mut bytes: &[u8], id: [u8; 16], half_width:Option<i32>) -> Result<Self, &'static str> {
         if bytes.len() < 40 || &bytes[..4] != b"RRT1" || bytes[4..20] != id {
             return Err("wrong Roots world");
         }
@@ -53,7 +56,7 @@ impl Roots {
             Ok(page)
         }
         let grove = Grove::decode(take(&mut bytes, 65536)?)?;
-        let hearth = Hearth::decode(take(&mut bytes, 65536)?)?;
+        let hearth = Hearth::decode_for(take(&mut bytes, 65536)?, half_width)?;
         let drift = Drift::decode(take(&mut bytes, 131072)?)?;
         if !bytes.is_empty() {
             return Err("unknown Roots extension");
@@ -82,9 +85,9 @@ impl VesperWorld {
             2 => self.drift_frame(&mut p),
             3 => self.hearth_frame(&mut p),
             4 => self.river_frame(&mut p),
-            5 if self.terrain_version() == 2 => self.kit_frame(&mut p),
+            5 if self.terrain_version() >= 2 => self.kit_frame(&mut p),
             6 => self.camp_frame(&mut p),
-            7 if self.terrain_version() == 2 => return self.kit_index(),
+            7 if self.terrain_version() >= 2 => return self.kit_index(),
             32..=47 => return self.trees_frame((page - 40) * 4),
             64..=79 => return self.strata_frame((page - 72) * 4),
             _ => return p,
@@ -140,7 +143,7 @@ impl VesperWorld {
             190..=209 => 4,
             210..=214 | 225..=229 => 5,
             215..=224 => 6,
-            230..=254 if self.terrain_version() == 2 => 7,
+            230..=254 if self.terrain_version() >= 2 => 7,
             _ => return false,
         };
         let p = self.roots_frame(page);

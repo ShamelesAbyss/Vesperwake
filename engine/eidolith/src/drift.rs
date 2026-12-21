@@ -177,7 +177,7 @@ impl VesperWorld {
     }
     fn shaft_site(&self) -> Pos {
         let center = self.x.floor() as i32;
-        if self.terrain_version() == 2 {
+        if self.terrain_version() >= 2 {
             return self.approach_plug().unwrap_or((center, 0));
         }
         for distance in 0..=32 {
@@ -212,8 +212,9 @@ impl VesperWorld {
     // The native sand of beaches, ocean and dry basins has its own loose
     // surface layer over cemented sandstone. Water itself remains a stop.
     fn loose_source(&self, p: Pos, plug: impl FnOnce() -> Option<Pos>) -> bool {
-        if self.terrain_version() == 2 {
+        if self.terrain_version() >= 2 {
             let (x, y) = p;
+            if self.terrain_version() == 3 { return self.continental_cell(x,y).is_some_and(|c|c.matter==Matter::Sand); }
             if self.deep_cell_meta(x, y).material == DeepMaterialId::UnstableSand {
                 return self.natural(x, y) == TILE_EARTH;
             }
@@ -468,7 +469,7 @@ impl VesperWorld {
                 18
             } else if depth < 0 || self.wet(p) {
                 0
-            } else if self.terrain_version() == 2
+            } else if self.terrain_version() >= 2
                 && self.deep_cell_meta(x, y).background != BackgroundId::Default
             {
                 match self.deep_cell_meta(x, y).background {
@@ -489,7 +490,7 @@ impl VesperWorld {
         if t == TILE_EARTH && self.sand_with(p, || plug) {
             return 9;
         }
-        let deep = self.terrain_version() == 2;
+        let deep = self.terrain_version() >= 2;
         let sill = if deep {
             plug == Some(p)
         } else {

@@ -113,7 +113,10 @@ impl Hearth {
         b
     }
 
-    pub fn decode(mut b: &[u8]) -> Result<Self, &'static str> {
+    pub fn decode(b: &[u8]) -> Result<Self, &'static str> {
+        Self::decode_for(b,None)
+    }
+    pub(crate) fn decode_for(mut b: &[u8],half_width:Option<i32>) -> Result<Self, &'static str> {
         const BAD: &str = "invalid hearth";
         if b.is_empty() {
             return Ok(Self::default());
@@ -146,7 +149,7 @@ impl Hearth {
         let owner = take(&mut b);
         let home = match (int(&mut b), int(&mut b)) {
             (i32::MIN, i32::MIN) => None,
-            (x, y) if x.abs_diff(0) <= 48 && y.abs_diff(0) <= 4096 => Some((x, y)),
+            (x, y) if half_width.map_or_else(||x.abs_diff(0)<=48,|half|(-half..half).contains(&x)) && y.abs_diff(0) <= 4096 => Some((x, y)),
             _ => return Err(BAD),
         };
         let hp = int(&mut b);
@@ -218,10 +221,13 @@ impl VesperWorld {
     /// The only opt-in path starts a fresh Deep Country slot. Difficulty
     /// and the Sundering cannot turn an existing Hero into a mortal.
     pub fn begin_oath(key: crate::worldforge::WorldKey, hero: [u8; 16], sid: u64) -> Option<Self> {
-        if hero == [0; 16] || hero == key.id || sid == 0 {
+        Self::begin_oath_versioned(key,hero,2,sid)
+    }
+    pub fn begin_oath_versioned(key:crate::worldforge::WorldKey,hero:[u8;16],profile:u16,sid:u64)->Option<Self>{
+        if !matches!(profile,2|3) || hero == [0; 16] || hero == key.id || sid == 0 {
             return None;
         }
-        let mut w = Self::begin_deep_country(key, sid)?;
+        let mut w = Self::begin_continental_versioned(key,profile,sid)?;
         w.hearth_anchor();
         w.roots.hearth.oath = Some(hero);
         w.roots.active = true;
@@ -272,7 +278,9 @@ impl VesperWorld {
         if self.roots.hearth.home.is_some() {
             return;
         }
-        let x = if self.clock_ticks == 0 && self.x.abs() < 49. {
+        let x = if let Some(p) = self.world_plan().filter(|p|p.version==3) {
+            p.spawn_x
+        } else if self.clock_ticks == 0 && self.x.abs() < 49. {
             self.x.floor() as i32
         } else if let Some(key) = self.continental_key() {
             // An unextended save may have moved since first spawn. Use the
@@ -288,7 +296,7 @@ impl VesperWorld {
     pub fn hearth_valid(&self) -> bool {
         let h = &self.roots.hearth;
         if h.oath.is_some()
-            && (self.terrain_version() != 2 || !self.roots.active || h.home.is_none())
+            && (self.terrain_version() < 2 || !self.roots.active || h.home.is_none())
         {
             return false;
         }

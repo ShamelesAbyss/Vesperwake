@@ -45,7 +45,7 @@ impl VesperWorld {
     pub(crate) fn height_climate(&self, x: i32, y: i32) -> Option<Habitat> {
         let k = self.continental_key()?;
         let real = self.absolute(y);
-        if real < k.size.dimensions().1 / 4 && self.tile(x, y) == 0 && y < self.surface(x) - 8 {
+        if self.terrain_version()!=3 && real < k.size.dimensions().1 / 4 && self.tile(x, y) == 0 && y < self.surface(x) - 8 {
             return Some(crate::wild::identity(k).world.cell(x, real)?.habitat);
         }
         Some(self.continental_cell(x, y)?.habitat)

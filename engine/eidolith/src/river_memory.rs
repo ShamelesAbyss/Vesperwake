@@ -56,7 +56,8 @@ pub fn select_waterworks(plan: &WorldPlan) -> SiteSelection {
     let mut rejected = Vec::new();
     let aq = plan.reservation(ReservationKind::AqueductSpan);
     let anchor_x = aq.map_or(plan.spawn_x + 12, |r| r.anchor_x);
-    let anchor_y = plan.spawn_y - plan.y_offset;
+    let altitude=if plan.version==3 { aq.map_or(plan.spawn_y, |r|r.anchor_y) } else {plan.spawn_y};
+    let anchor_y = altitude - plan.y_offset;
 
     let prov = plan
         .surface_regions
@@ -65,7 +66,7 @@ pub fn select_waterworks(plan: &WorldPlan) -> SiteSelection {
         .map(|s| s.province)
         .unwrap_or(Province::Meadow);
 
-    let relief = plan.sea_y - plan.spawn_y;
+    let relief = plan.sea_y - altitude;
     let family = match prov {
         Province::Highlands | Province::Alpine if relief >= 14 => WaterworksFamily::HighLeat,
         Province::Wetland | Province::Shore => {

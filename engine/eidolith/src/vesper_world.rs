@@ -182,13 +182,15 @@ impl ContinentalTerrain {
         }
         if !matches!(
             terrain_version,
-            TERRAIN_PROFILE_VERSION | TERRAIN_PROFILE_VERSION_DEEP_COUNTRY
+            TERRAIN_PROFILE_VERSION | TERRAIN_PROFILE_VERSION_DEEP_COUNTRY | crate::worldforge::watershed::VERSION
         ) {
             return None;
         }
         let terrain = TerrainProfile::new(key);
         let (width, height) = key.size.dimensions();
-        let plan = if terrain_version == TERRAIN_PROFILE_VERSION_DEEP_COUNTRY {
+        let plan = if terrain_version == crate::worldforge::watershed::VERSION {
+            Some(crate::worldforge::watershed::Watershed::build(key)?)
+        } else if terrain_version == TERRAIN_PROFILE_VERSION_DEEP_COUNTRY {
             Some(WorldPlan::build(key)?)
         } else {
             None
@@ -218,6 +220,7 @@ impl ContinentalTerrain {
 
     fn surface(&self, x: i32) -> Option<i32> {
         if let Some(ref plan) = self.plan {
+            if let Some(w) = &plan.watershed { return Some(w.column(x)?.surface_y - self.y_offset); }
             if let Some(reserved_y) = plan.reserved_surface_y(x) {
                 return Some(reserved_y - self.y_offset);
             }
@@ -364,6 +367,7 @@ impl VesperWorld {
                 return Some(world);
             }
         }
+        if terrain_version == 3 { return None; }
         let mut world=world.find_spawn(); world.hearth_anchor(); Some(world)
     }
 
@@ -507,7 +511,7 @@ impl VesperWorld {
                 if self.aqueduct_sluice_open() {
                     if let Some(wy) = y.checked_add(terrain.y_offset) {
                         if let Some(sc) = plan.reservation(ReservationKind::SluiceChamber) {
-                            let dy = wy - plan.spawn_y;
+                            let dy = wy - if plan.version==3 { sc.top - 2 } else { plan.spawn_y };
                             if (2..=3).contains(&dy) && (x == sc.anchor_x || x == sc.anchor_x + 1) {
                                 return TILE_AIR;
                             }
@@ -529,8 +533,8 @@ impl VesperWorld {
                 // A Lumen fleck must not consume either of the two guaranteed
                 // starter knife charges. Keep legacy profiles and edits intact.
                 Matter::Stone if terrain.plan.as_ref().is_some_and(|p|
-                    p.reservation(ReservationKind::EarlyDiscovery).is_some_and(|ed|
-                      ed.anchor_x==x && (p.spawn_y..=p.spawn_y+1).contains(&(y+terrain.y_offset)))) => TILE_STONE,
+                    p.watershed.as_ref().map_or_else(||p.reservation(ReservationKind::EarlyDiscovery).is_some_and(|ed|
+                      ed.anchor_x==x && (p.spawn_y..=p.spawn_y+1).contains(&(y+terrain.y_offset))),|w|w.flint(x,y+terrain.y_offset))) => TILE_STONE,
                 Matter::Stone if {
                     let threshold = if cell.habitat == Habitat::CrystalVault { 12 } else { 3 };
                     self.hash(x, y, 41) % 57 < threshold
@@ -594,7 +598,9 @@ impl VesperWorld {
             // Deep Country deterministic reservations & biome-linked mineral families.
             if let Some(ref plan) = terrain.plan {
                 if let Some(wy) = y.checked_add(terrain.y_offset) {
-                    if let Some(ed) = plan.reservation(ReservationKind::EarlyDiscovery) {
+                    if let Some(land)=&plan.watershed {
+                        if land.flint(x,wy) { return CanonicalMaterial::FlintDeposit; }
+                    } else if let Some(ed) = plan.reservation(ReservationKind::EarlyDiscovery) {
                         if x == ed.anchor_x && (wy == plan.spawn_y || wy == plan.spawn_y + 1) {
                             return CanonicalMaterial::FlintDeposit;
                         }
@@ -607,6 +613,7 @@ impl VesperWorld {
                     }
                 }
             }
+            if terrain.terrain_version==3 { return CanonicalMaterial::Stone; }
             let surf = terrain.surface(x).unwrap_or(8);
             let depth = y - surf;
             let vx = x.div_euclid(4);
@@ -731,7 +738,7 @@ impl VesperWorld {
     }
 
     fn climate(&self, x: i32) -> (i32, i64) {
-        match self.continental.as_ref().and_then(|t| t.terrain.column(x)) {
+        match self.continental.as_ref().and_then(|t| t.plan.as_ref().and_then(|p|p.watershed.as_ref()).map_or_else(||t.terrain.column(x),|w|w.column(x))) {
             Some(c) => match c.province {
                 Province::Wetland | Province::Shore | Province::Ocean => (4, 60),
                 Province::Forest => (3, 90),
@@ -922,7 +929,7 @@ impl VesperWorld {
         }
         self.terrain_epoch += 1;
         self.disturb(x,y);
-        if self.roots.active || self.terrain_version()==2 { self.drift_changed(x,y); }
+        if self.roots.active || self.terrain_version()>=2 { self.drift_changed(x,y); }
         true
     }
 

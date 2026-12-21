@@ -9,6 +9,7 @@ pub mod region_store;
 pub mod scheduling;
 pub mod terrain;
 pub mod world_plan;
+pub mod watershed;
 
 pub const GENERATOR_VERSION: u16 = 1;
 
