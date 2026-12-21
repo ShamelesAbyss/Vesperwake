@@ -205,6 +205,9 @@ int32_t eidolith_world_read_snapshot_v2(
     double* out_pose_3,
     int32_t* out_inv_6,
     int64_t* out_meta_4);
+#ifdef VESPER_HORIZON_COMPARISON
+int32_t eidolith_horizon_view_stats_v1(EidolithRuntime*, uint64_t*, size_t);
+#endif
 int32_t eidolith_world_sample_viewport_v2(
     EidolithRuntime* handle,
     int32_t left,
@@ -1146,6 +1149,16 @@ Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeWorldSampleViewpo
         std::lock_guard<std::mutex> lock(host->runtime_mu);
         n = eidolith_world_sample_viewport_v2(
             host->runtime, left, top, static_cast<size_t>(cols), static_cast<size_t>(rows), buf.data());
+#ifdef VESPER_HORIZON_COMPARISON
+        uint64_t s[6]{};
+        if (n > 0 && eidolith_horizon_view_stats_v1(host->runtime, s, 6) == 6 &&
+            (s[0] <= 3 || s[0] % 120 == 0)) {
+            using Count = unsigned long long;
+            __android_log_print(ANDROID_LOG_INFO, "HorizonView",
+                "v1 frame=%llu pages=%llu generated=%llu reused=%llu evicted=%llu invalidated=%llu",
+                Count(s[0]), Count(s[1]), Count(s[2]), Count(s[3]), Count(s[4]), Count(s[5]));
+        }
+#endif
     }
     if (n > 0) env->SetByteArrayRegion(outCells, 0, n, reinterpret_cast<const jbyte*>(buf.data()));
     return n;

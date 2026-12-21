@@ -716,7 +716,8 @@ class GenesisSmoke : Instrumentation() {
 
     /** Disposable QA only. Create siblings through the same picker, never write a slot file. */
     private fun createRiverSiblings(seed:Long, watershed:Boolean=false, reeds:Boolean=false) {
-        check(targetContext.packageName=="com.shamelessabyss.vesperwake.qa.river")
+        check(targetContext.packageName=="com.shamelessabyss.vesperwake.qa.river" ||
+            (watershed && targetContext.packageName=="com.shamelessabyss.vesperwake.qa.horizon"))
         val slots=com.shamelessabyss.vesperwake.core.WorldSlot.entries
         check(slots.drop(1).none { File(targetContext.filesDir,it.basename).exists() })
         val storage=targetContext.getSharedPreferences("vesper_worlds_v1", Context.MODE_PRIVATE)

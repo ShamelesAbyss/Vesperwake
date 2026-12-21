@@ -12,6 +12,8 @@ val qaTester = trailsQa || providers.gradleProperty("vesperQaTester").map(String
 val livingPlanetM3 = providers.gradleProperty("vesperLivingPlanetM3").map(String::toBoolean).orElse(false).get()
 val deepCountryQa = providers.gradleProperty("vesperDeepCountryQa").map(String::toBoolean).orElse(false).get()
 val livingPlanetV = providers.gradleProperty("vesperLivingPlanetV").map(String::toBoolean).orElse(false).get()
+val horizonComparison = providers.gradleProperty("vesperHorizonComparison").map(String::toBoolean).orElse(false).get()
+require(!horizonComparison || livingPlanetV)
 require(!trailsX64 || trailsQa || livingPlanetV)
 // Only the disposable release-mode emulator fixture uses x86_64.
 val ascensionFixtureX64 = providers.gradleProperty("vesperAscensionFixtureX64").map(String::toBoolean).orElse(false).get()
@@ -31,6 +33,7 @@ val buildFlavorLabel = when {
     wildQa -> "wild-between"
     trailsQa -> "qa-trails"
     deepCountryQa -> "qa-deepcountry"
+    horizonComparison -> "horizon-comparison"
     livingPlanetV -> "world-remembers"
     livingPlanetM3 -> "livingplanet-iv"
     qaTester -> "qa-omega"
@@ -60,7 +63,8 @@ android {
         sourceSets.getByName("androidTest").java.srcDir("src/wsiPreviewTest/java")
     }
     val eidolithRustTarget = if (debugX64 || ascensionFixtureX64 || trailsX64) "x86_64-linux-android" else "aarch64-linux-android"
-    val eidolithFfi = rootProject.file("engine/eidolith-ffi/target/$eidolithRustTarget/release/libeidolith_ffi.a")
+    val rustBuild = if (horizonComparison) "target/horizon" else "target"
+    val eidolithFfi = rootProject.file("engine/eidolith-ffi/$rustBuild/$eidolithRustTarget/release/libeidolith_ffi.a")
     val hasEidolithFfi = eidolithFfi.isFile
     require(!debugX64 || (hasEidolithFfi && eidolithFfi.length()>0)) { "Build the x86_64 debug FFI first" }
     require(!trailsQa || (hasEidolithFfi && eidolithFfi.length()>0)) { "Build the expedition FFI first" }
@@ -88,6 +92,7 @@ android {
         applicationId = when { rootsQa -> "com.shamelessabyss.vesperwake.qa.roots"
             wildQa -> "com.shamelessabyss.vesperwake.qa.wild"
             trailsQa -> "com.shamelessabyss.vesperwake.qa.trails"
+            horizonComparison -> "com.shamelessabyss.vesperwake.qa.horizon"
             livingPlanetV -> "com.shamelessabyss.vesperwake.qa.river"
             deepCountryQa -> "com.shamelessabyss.vesperwake.qa.deepcountry"
             livingPlanetM3 -> "com.shamelessabyss.vesperwake.livingplanet.m3"
@@ -97,6 +102,7 @@ android {
         manifestPlaceholders["vesperAppLabel"] = when { rootsQa -> "Vesperwake Roots QA"
             wildQa -> "Vesperwake Wild QA"
             trailsQa -> "Vesperwake Trails QA"
+            horizonComparison -> "Vesperwake • Horizon QA"
             livingPlanetV -> "Vesperwake • Living Planet V"
             deepCountryQa -> "Vesperwake • Deep Country QA"
             livingPlanetM3 -> "Vesperwake • Living Planet IV"
@@ -125,6 +131,7 @@ android {
                     val cmakeArgs = mutableListOf(
                         "-DVESPER_PROBE=${if(enableVulkanProbe) "ON" else "OFF"}",
                         "-DVESPER_WSI=${if(enableWsi) "ON" else "OFF"}",
+                        "-DVESPER_HORIZON_COMPARISON=${if(horizonComparison) "ON" else "OFF"}",
                         "-DVESPER_EIDOLITH=${if(hasEidolithFfi) "ON" else "OFF"}",
                     )
                     if (hasEidolithFfi) {
@@ -135,9 +142,10 @@ android {
             }
         }
         testInstrumentationRunner = if(enableWsi) "com.shamelessabyss.vesperwake.WsiSmoke" else "com.shamelessabyss.vesperwake.GenesisSmoke"
-        versionCode = when { livingPlanetV -> 30022; deepCountryQa -> 30004; livingPlanetM3 -> 30003; else -> 4 }
+        versionCode = when { livingPlanetV -> 30023; deepCountryQa -> 30004; livingPlanetM3 -> 30003; else -> 4 }
         versionName = when { ascensionFixtureX64 -> "preflight-x86.$gitShortSha"
-            livingPlanetV -> "0.0.4-qa.30022.$gitShortSha"
+            horizonComparison -> "0.0.4-horizon.30023.$gitShortSha"
+            livingPlanetV -> "0.0.4-qa.30023.$gitShortSha"
             deepCountryQa -> "0.0.4-deepcountry.$gitShortSha"
             livingPlanetM3 -> "0.0.4-lp4.$gitShortSha"
             qaTester -> "$qaVersionName.$gitShortSha"

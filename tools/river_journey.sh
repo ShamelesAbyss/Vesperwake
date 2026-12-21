@@ -2,6 +2,7 @@
 # Run only in a disposable Android emulator. Uses the player package and a separate driver.
 set -euo pipefail
 app=com.shamelessabyss.vesperwake.qa.river
+if [[ ${1:-} == horizon ]]; then app=com.shamelessabyss.vesperwake.qa.horizon; fi
 ns=com.shamelessabyss.vesperwake
 serial="$(adb get-serialno)"
 [[ "$serial" =~ ^emulator-[0-9]+$ && "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" == 1 ]]
@@ -27,7 +28,7 @@ if [[ ${1:-} != displays ]]; then
   adb shell am start -W -a android.settings.SETTINGS
   adb shell am force-stop com.android.launcher3
 fi
-adb logcat -v threadtime -s AndroidRuntime:E WaterJourney:I Vulkan:E libc:F >guest.log &
+adb logcat -v threadtime -s AndroidRuntime:E WaterJourney:I HorizonView:I Vulkan:E libc:F >guest.log &
 logpid=$!
 mode=${1:-35}
 finish() {
@@ -76,10 +77,14 @@ if [[ $mode == reeds ]]; then
   step reeds reedBanks WATERSHED_PASS -e geometry wide
   exit 0
 fi
-if [[ $mode == watershed ]]; then
+if [[ $mode == watershed || $mode == horizon ]]; then
   size 1040x850 160
   step watershed watershed WATERSHED_PASS -e geometry wide
   step cold watershedCold WATERSHED_PASS -e geometry wide
+  if [[ $mode == horizon ]]; then
+    grep -E 'HorizonView.*v1 frame=.* reused=[1-9]' guest.log >horizon.log
+    mode=watershed
+  fi
   exit 0
 fi
 if [[ ${1:-} == upgrade ]]; then

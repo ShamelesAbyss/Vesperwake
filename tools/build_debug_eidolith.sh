@@ -11,7 +11,12 @@ ndk="$ANDROID_HOME/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin"
 export CARGO_TARGET_X86_64_LINUX_ANDROID_LINKER="$ndk/x86_64-linux-android26-clang"
 export CARGO_TARGET_DIR="$GITHUB_WORKSPACE/engine/eidolith-ffi/target"
 test -x "$CARGO_TARGET_X86_64_LINUX_ANDROID_LINKER"
-cargo build --manifest-path engine/eidolith-ffi/Cargo.toml --offline --locked --release --target x86_64-linux-android
+features=()
+if [[ ${HORIZON_COMPARISON:-false} == true ]]; then
+    export CARGO_TARGET_DIR="$CARGO_TARGET_DIR/horizon"
+    features=(--features horizon-comparison)
+fi
+cargo build "${features[@]}" --manifest-path engine/eidolith-ffi/Cargo.toml --offline --locked --release --target x86_64-linux-android
 archive="$CARGO_TARGET_DIR/x86_64-linux-android/release/libeidolith_ffi.a"
 test -s "$archive"
 "$ndk/llvm-nm" --defined-only "$archive" > "$RUNNER_TEMP/eidolith-debug-exports.txt"

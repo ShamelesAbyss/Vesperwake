@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [35, 37, 'slim', 'upgrade', 'outpost', 'watershed', 'reeds']
+        api: [35, 37, 'slim', 'upgrade', 'outpost', 'watershed', 'reeds', 'horizon']
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -37,7 +37,9 @@ jobs:
       - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
       - run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
       - run: bash tools/build_debug_eidolith.sh
-      - run: gradle --no-daemon -PvesperTrailsX64=true -PvesperLivingPlanetV=true :app:assembleDebug :app:assembleDebugAndroidTest
+        env:
+          HORIZON_COMPARISON: ${{ matrix.api == 'horizon' }}
+      - run: gradle --no-daemon -PvesperTrailsX64=true -PvesperLivingPlanetV=true -PvesperHorizonComparison=${{ matrix.api == 'horizon' }} :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Check out the merged Preview 08 tree for the isolated QA upgrade
         if: matrix.api == 'upgrade'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -63,7 +65,7 @@ jobs:
         if: matrix.api == 37 || matrix.api == 'slim'
         run: bash tools/river_display37.sh ${{ matrix.api }}
       - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
-        if: matrix.api == 35 || matrix.api == 'upgrade' || matrix.api == 'outpost' || matrix.api == 'watershed' || matrix.api == 'reeds'
+        if: matrix.api == 35 || matrix.api == 'upgrade' || matrix.api == 'outpost' || matrix.api == 'watershed' || matrix.api == 'reeds' || matrix.api == 'horizon'
         with:
           api-level: 35
           target: default
