@@ -221,6 +221,7 @@ impl VesperWorld {
         let Some(s) = p.0.iter().flatten().min_by_key(|r| (r.x - here).abs()) else {
             return f;
         };
+        if self.terrain_version()==3 && here.abs_diff(s.x)>12 {return f;}
         let x = s.x;
         let y = s.y;
         let near = here == x && (self.x - (x as f64 + 0.5)).abs() < 0.31;
@@ -253,6 +254,9 @@ impl VesperWorld {
         f[17] = p.0[2].map_or(0, |sea| sea.x - here);
         f[18] = p.0[1].map_or(0, |c| c.x - here);
         f[19] = p.0[0].map_or(0, |r| r.x - here);
+        if self.terrain_version()==3 {
+            for dx in &mut f[17..=19] { if dx.unsigned_abs()>12 { *dx=0; } }
+        }
         // 14 columns clipped to the real sea surface, never a rendered inland river.
         if s.kind == 3 && (here - x).abs() < 32 {
             for i in 0..=6 {

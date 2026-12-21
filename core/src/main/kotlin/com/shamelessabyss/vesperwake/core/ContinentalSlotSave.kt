@@ -25,12 +25,13 @@ internal object ContinentalSlotSave {
         val b = ByteBuffer.wrap(bytes)
         require(b.int == MAGIC)
         val version = b.short.toInt()
-        require(version in FORMAT..5 && b.short.toInt() in TERRAIN_PROFILE_MIN..TERRAIN_PROFILE_MAX)
+        val profile=b.short.toInt()
+        require(version in FORMAT..5 && profile in TERRAIN_PROFILE_MIN..TERRAIN_PROFILE_MAX)
         var idSet = false
         repeat(16) { if (b.get() != 0.toByte()) idSet = true }
         require(idSet)
         val seed = b.long
-        require(b.get().toInt() in 0..6 && b.get() == 0.toByte())
+        require(b.get().toInt() in 0..6 && b.get().toInt() == (if(profile==3) 'W'.code else 0))
         val inner = b.int
         require(inner in 74..Sandbox.MAX_SAVE_LENGTH && inner<=bytes.size-HEADER-FOOTER)
         val tail=bytes.size-FOOTER

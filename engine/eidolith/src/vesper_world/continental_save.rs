@@ -48,7 +48,8 @@ pub(super) fn wrap(
     out.extend_from_slice(&key.id);
     out.extend_from_slice(&key.seed.to_be_bytes());
     out.push(key.size as u8);
-    out.push(0);
+    // The profile marker distinguishes Watershed from a damaged V2 tag.
+    out.push(if terrain_version==3 { b'W' } else { 0 });
     out.extend_from_slice(&(body.len() as u32).to_be_bytes());
     out.extend_from_slice(body);
     wild.append(&mut out);
@@ -83,7 +84,7 @@ pub(super) fn unwrap(
             terrain_version,
             TERRAIN_PROFILE_VERSION | TERRAIN_PROFILE_VERSION_DEEP_COUNTRY | crate::worldforge::watershed::VERSION
         )
-        || bytes[33] != 0
+        || bytes[33] != if terrain_version==3 { b'W' } else { 0 }
     {
         return Err("unsupported Continental envelope or terrain revision");
     }
