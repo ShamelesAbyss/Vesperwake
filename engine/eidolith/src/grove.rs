@@ -234,12 +234,25 @@ impl VesperWorld {
     fn grove_species(&self, (x, y): Root) -> Option<u8> {
         let key = self.continental_key()?;
         let mut habitat = self.continental_cell(x, y)?.habitat;
-        // Continental preserves the highest islands. Existing GENESIS sky
-        // climate selects the wood on player-built lower aerial terraces.
+        // Never change V1 terrain or reroll an existing stem. In Deep Country
+        // the undersides of high islands sit over four different wind belts.
+        // Wide supported crowns catch seeds from that belt. Keep the exposed
+        // tips and single-tile rock spires for astral wood.
         if y < self.surface(x) - 8 {
             let absolute = self.absolute(y);
-            if absolute < key.size.dimensions().1 / 4 {
-                habitat = crate::wild::identity(key).world.cell(x, absolute)?.habitat;
+            let height = key.size.dimensions().1;
+            if absolute < height / 4 {
+                let sky = crate::wild::identity(key).world;
+                habitat = sky.cell(x, absolute)?.habitat;
+                if self.terrain_version() == 2
+                    && absolute < height / 8
+                    && [-2, -1, 0, 1, 2].iter().all(|dx| {
+                        wood_ground(self.natural(x + dx, y + 1))
+                            && self.natural(x + dx, y - 2) == TILE_AIR
+                    })
+                {
+                    habitat = sky.cell(x, height / 6)?.habitat;
+                }
             }
         }
         Some(habitat as u8 + 1)
@@ -771,6 +784,77 @@ mod tests {
         assert_eq!(loaded.roots.grove, w.roots.grove);
         loaded
     }
+    #[test]
+    fn aerial_forests_are_harvestable_without_building_a_platform() {
+        let key = WorldKey {
+            id: [20; 16],
+            seed: 40101,
+            size: Size::Tiny,
+        };
+        let mut w = VesperWorld::begin_continental_versioned(key, 2, 1).unwrap();
+        for _ in 0..12 {
+            w.step_tick(0., false);
+        }
+        for verb in 120..=123 {
+            use_verb(&mut w, verb);
+        }
+        let (width, height) = key.size.dimensions();
+        let offset = w.world_plan().unwrap().y_offset;
+        let mut seen = [false; 5];
+        // Survey the real upper islands. Move the observer only. The terrain,
+        // inventory, trees, harvest commands and reloaded states are all live.
+        for x in -width / 2 + 6..width / 2 - 6 {
+            if !w.root_owner(x) {
+                continue;
+            }
+            for abs in 8..height / 8 {
+                let y = abs - offset;
+                if w.natural(x, y) == TILE_AIR || w.natural(x, y - 1) != TILE_AIR {
+                    continue;
+                }
+                let mut a = w.clone();
+                a.x = f64::from(x) + 0.5;
+                a.y = f64::from(y) - 0.723;
+                a.vy = 0.;
+                for _ in 0..12 {
+                    a.step_tick(0., false);
+                }
+                let p = a.roots_frame(1);
+                if !a.is_grounded() || p[15] != x || p[16] != y || !(1..=5).contains(&p[18]) {
+                    continue;
+                }
+                let index = (p[18] - 1) as usize;
+                if seen[index] {
+                    continue;
+                }
+                let packet = a.trees_frame(0);
+                assert_eq!(packet[3], p[18]);
+                assert_eq!(reopen(&a).trees_frame(0), packet);
+                for _ in 0..p[19] {
+                    use_verb(&mut a, 124);
+                    for _ in 0..15 {
+                        a.step_tick(0., false);
+                    }
+                }
+                for _ in 0..30 {
+                    a.step_tick(0., false);
+                }
+                use_verb(&mut a, 125);
+                let loaded = reopen(&a);
+                assert!(loaded.roots.timber > 0);
+                println!(
+                    "species={} x={} y={} timber={}",
+                    p[18], x, y, loaded.roots.timber
+                );
+                seen[index] = true;
+                if seen.iter().all(|&v| v) {
+                    return;
+                }
+            }
+        }
+        panic!("missing harvests on untouched aerial ledges: {seen:?}");
+    }
+
     #[test]
     fn first_hatchet_and_first_tree() {
         let mut completed = 0;
