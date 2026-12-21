@@ -4839,7 +4839,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     }
                     val road=p.road
                     val status=(p.saveNotice ?: bearing ?: wetHint ?: road?.takeIf {
-                        it.roots?.open==true || it.duel || it.fighting || it.fieldNotice
+                        it.roots?.open==true || it.duel || it.fighting || it.fieldNotice || it.skyNotice
                     }?.let { activeRoad ->
                         val line=activeRoad.status()
                         if(activeRoad.duel || (activeRoad.wild?.get(5) ?: 0) in 8..9) line

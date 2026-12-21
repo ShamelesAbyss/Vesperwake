@@ -3979,6 +3979,19 @@ class GenesisSmoke : Instrumentation() {
                 result.putString("stream","\nNIGHT_ROUTE_PASS\n")
                 finish(Activity.RESULT_OK,result); return
             }
+            if(scenario=="nightBells" || scenario=="nightBellReturn") {
+                val cold=scenario=="nightBellReturn"
+                if(cold) { launch(); waitForVulkanInputWitness() }
+                else startAtTitle("Wind Bells",142L)
+                waitForStableDock()
+                NightBelfry(this,resumed as MainActivity,descriptiveView("Vesperwake world"),inputFloor()).run(reopened=cold)
+                var report=""
+                runOnMainSync { report=(resumed as MainActivity).buildEidolithDiagnosticsJson() }
+                check(org.json.JSONObject(report).getBoolean("scene_atlas_uploaded"))
+                File(targetContext.filesDir,"journey/$scenario.json").writeText(report)
+                result.putString("stream","\nNIGHT_BELLS_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
             if(scenario.startsWith("nightCoast-") || scenario.startsWith("nightCoastReturn-")) {
                 val cold=scenario.startsWith("nightCoastReturn-")
                 val (label,seed)=when(scenario.substringAfter('-')) {

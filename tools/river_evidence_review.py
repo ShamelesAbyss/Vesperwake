@@ -15,7 +15,7 @@ from pathlib import Path
 from PIL import Image
 from river_captures import check_image
 
-EXPECTED = {"aurora": 2, "salvage": 2, "supper": 1, "rot": 2, "bloom": 2, "classic": 2, "lodge": 3, "pool": 3, "overdrive": 3, "reeds": 3, "watershed": 3, "horizon": 3, "upgrade": 3,
+EXPECTED = {"bells": 1, "aurora": 2, "salvage": 2, "supper": 1, "rot": 2, "bloom": 2, "classic": 2, "lodge": 3, "pool": 3, "overdrive": 3, "reeds": 3, "watershed": 3, "horizon": 3, "upgrade": 3,
             "outpost": 7, "35": 16, "37": 3, "slim": 0}
 
 def require(ok, detail):
@@ -87,7 +87,7 @@ def review(directory, lane, head, tree, witchlight=False):
         trace = "\n".join(p.read_text() for p in (directory/"files/journey").glob("*.tsv"))
         for anchor in ("-186,-21","-142,-28"):
             require(trace.count("harvested="+anchor+" moss=0->1 remedy=107")==1,anchor)
-    if witchlight and lane in {"supper", "lodge", "bloom", "rot", "aurora", "salvage"}:
+    if witchlight and lane in {"supper", "lodge", "bloom", "rot", "aurora", "salvage", "bells"}:
         require("files/create-opening.png" in images, (lane, "opening"))
     if lane in {"bloom", "rot"}:
         boss, remedy, mask, path, ending = ((7, 97, 895, 1, "NULLBLOOM") if lane == "bloom"
@@ -118,6 +118,15 @@ def review(directory, lane, head, tree, witchlight=False):
             order = list(checkpoints)
             require(order.index("seam") < order.index("garden") < order.index("brewed") <
                     order.index(f"warning-{boss}"), (lane, "preparation order"))
+    if lane == "bells":
+        trips = [p.read_text() for p in (directory / "files/journey").glob("bell-*.tsv")]
+        require(len(trips) == 2, "two bell sessions")
+        for cold in ("true", "false"):
+            require(any(f"complete seed=142 reopened={cold}" in log and
+                        f"upper gust gained at least 12 rows reopened={cold}" in log and
+                        "VPC1 CRCs=ok seed=142 terrain=4" in log for log in trips), ("bells", cold))
+        for remaining in (0, 1):
+            require(sum(log.count(f"paid vane remaining={remaining}") for log in trips) == 1, remaining)
     if lane in {"aurora", "salvage"}:
         seed, actions = ((122, ["Net +2 Lumen"]) if lane == "aurora"
                          else (117, ["Reel +1 Lumen", "Haul +1 Cu ore"]))

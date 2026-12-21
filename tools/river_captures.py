@@ -52,7 +52,7 @@ def collect(archive, root, mode):
     if not picked:
         raise ValueError("No captures")
     if mode != "failure":
-        expected = {"aurora": 2, "salvage": 2, "supper": 1, "rot": 2, "bloom": 2, "classic": 2, "lodge": 3, "reeds": 3, "watershed": 3, "displays": 0, "upgrade": 3, "outpost": 7, "full37": 3, "35": 16}[mode]
+        expected = {"bells": 1, "aurora": 2, "salvage": 2, "supper": 1, "rot": 2, "bloom": 2, "classic": 2, "lodge": 3, "reeds": 3, "watershed": 3, "displays": 0, "upgrade": 3, "outpost": 7, "full37": 3, "35": 16}[mode]
         if mode == "reeds":
             for event in ("contact","offer","harvest"):
                 if sum(name.endswith(f"-reed-{event}.png") for name in picked)!=2:
@@ -74,6 +74,11 @@ def collect(archive, root, mode):
             for stage in ("empty","one","full","restored","three","returned"):
                 if not any(name.endswith("-loft-"+stage+".png") for name in picked):
                     raise ValueError(f"Missing timber loft witness {stage}")
+        if mode=="bells":
+            for stage in ("moss", "ground", "braced", "ascent", "landing", "upper", "reward",
+                          "returned", "saved", "reopened", "reopened-reward", "returned-cold"):
+                if not any(n.endswith(f"-{stage}.png") for n in picked):
+                    raise ValueError(f"Missing sky bell witness {stage}")
         if mode in ("aurora", "salvage"):
             casts = ("shoal",) if mode == "aurora" else ("oil", "haul")
             for stage in ("shore", "receipt", "saved", "reopened", "resaved") + tuple(
@@ -87,6 +92,9 @@ def collect(archive, root, mode):
                 if not any(name.endswith("-"+stage+".png") for name in picked):
                     raise ValueError(f"Missing fishing witness {stage}")
         if mode=="classic":
+            for pin in ("pin", "pin-reopened"):
+                if f"files/create-map-{pin}.png" not in picked:
+                    raise ValueError(f"Missing map {pin}")
             for stage in ("lanternfen","east-marsh","steppe","windbreak","steppe-reopened"):
                 if not any(name.endswith("-"+stage+".png") for name in picked):
                     raise ValueError(f"Missing Classic terrain {stage}")
@@ -98,7 +106,7 @@ def collect(archive, root, mode):
                 matches={name.split("-nightfall-"+prefix+"-")[-1] for name in picked if "-nightfall-"+prefix+"-" in name}
                 if len(matches)!=9:
                     raise ValueError(f"Expected 9 {prefix} records")
-        pickers = () if mode=="classic" else (1,) if mode in ("bloom","rot","supper","aurora","salvage") else range(1,4)
+        pickers = () if mode=="classic" else (1,) if mode in ("bloom","rot","supper","aurora","salvage","bells") else range(1,4)
         for index in pickers:
             if f"files/create-{index}.png" not in picked:
                 raise ValueError(f"Missing picker {index}")

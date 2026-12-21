@@ -126,6 +126,7 @@ internal fun planExpedition(activity:Activity,slot:WorldSlot,replaceDialog:(Aler
     val supper=routeButton("Lantern Supper · prune, fish and cook")
     val aurora=routeButton("Auroral Net · catch the first bite")
     val salvage=routeButton("Dreadtide Salvage · raise sunken copper")
+    val bells=routeButton("Wind Bells · ride to a sky island")
     val summary=TextView(activity).apply {
         accessibilityLiveRegion=View.ACCESSIBILITY_LIVE_REGION_POLITE
     }
@@ -152,6 +153,7 @@ internal fun planExpedition(activity:Activity,slot:WorldSlot,replaceDialog:(Aler
             addView(supper,LinearLayout.LayoutParams(-1,-2))
             addView(aurora,LinearLayout.LayoutParams(-1,-2))
             addView(salvage,LinearLayout.LayoutParams(-1,-2))
+            addView(bells,LinearLayout.LayoutParams(-1,-2))
         }
         routes.values.forEach { addView(it,LinearLayout.LayoutParams(-1,-2)) }
         addView(hint,LinearLayout.LayoutParams(-1,-2))
@@ -198,6 +200,7 @@ internal fun planExpedition(activity:Activity,slot:WorldSlot,replaceDialog:(Aler
         supper.setOnClickListener { fill(12L,true) }
         aurora.setOnClickListener { fill(122L,true) }
         salvage.setOnClickListener { fill(117L,true) }
+        bells.setOnClickListener { fill(142L,true) }
     }
     edit.addTextChangedListener(object:TextWatcher {
         override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int) {}
