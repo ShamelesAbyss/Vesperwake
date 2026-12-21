@@ -934,7 +934,7 @@ internal class WaterJourney(
             val level=roof/width+start.fieldTop
             fun reflectedAt(p:DrawnPrisma):Int {
                 val i=(level-p.fieldTop)*p.fieldWidth+column-p.fieldLeft
-                return checkNotNull(p.reflected)[i].toInt()
+                return checkNotNull(p.reflected)[i].toInt() and 7
             }
             check(reflectedAt(start)==0)
             log("seed=$seed reservoir=$column,$level")
@@ -965,9 +965,11 @@ internal class WaterJourney(
                 }==true
             }
             val after=frame()
+            val depths=checkNotNull(after.reflected).map { (it.toInt() ushr 3) and 15 }
+            check(depths.any { it in 1..14 }){"No partial water levels in the final plane"}
             val tone=reflectedAt(after)
             check(tone in 4..7){"No cool light through the excavated bed ($tone)"}
-            log("stock=${stock(before)}->${stock(after)} water below sill light 0->$tone")
+            log("stock=${stock(before)}->${stock(after)} water below sill light 0->$tone partial=${depths.count{it in 1..14}}")
             shot("runoff")
         } finally {
             test.runOnMainSync {field.setTag(R.id.vesper_prisma_proof,null)}

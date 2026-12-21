@@ -3729,6 +3729,42 @@ class GenesisSmoke : Instrumentation() {
                         memoryPoint(phase,ix)
                     }
                     check(samples.readLines().size==32)
+                    // Separate dialog windows and SurfaceView reattachment
+                    // from replacing the whole Activity. Same slot, same GPU
+                    // owner. No screenshots, direct save changes or second game.
+                    fun findSurface(v:View):android.view.SurfaceView? {
+                        if(v is android.view.SurfaceView) return v
+                        if(v is android.view.ViewGroup) for(i in 0 until v.childCount) {
+                            val found=findSurface(v.getChildAt(i))
+                            if(found!=null) return found
+                        }
+                        return null
+                    }
+                    repeat(6) { ix ->
+                        waitForVulkanInputWitness()
+                        val field=descriptiveView("Vesperwake world")
+                        val pos=Rect()
+                        runOnMainSync {check(field.getGlobalVisibleRect(pos))}
+                        pointTap(PointF(pos.right-28f,pos.top+28f))
+                        target("Resume expedition")
+                        dialogAction("Worlds")
+                        target("World 1 ·")
+                        dialogAction("Close")
+                        waitForVulkanInputWitness()
+                        SystemClock.sleep(750)
+                        check(resumed===first && current()==slots[1].name)
+                        memoryPoint("menus",ix)
+                    }
+                    repeat(6) { ix ->
+                        runOnMainSync { checkNotNull(findSurface(first.window.decorView)).visibility=View.GONE }
+                        SystemClock.sleep(400)
+                        runOnMainSync { checkNotNull(findSurface(first.window.decorView)).visibility=View.VISIBLE }
+                        SystemClock.sleep(1000)
+                        waitForVulkanInputWitness()
+                        check(resumed===first && current()==slots[1].name)
+                        memoryPoint("surface",ix)
+                    }
+                    check(samples.readLines().size==44)
                     result.putString("stream","\nRIVER_REFERENCE_PASS\n")
                     finish(Activity.RESULT_OK,result)
                     return
@@ -3752,9 +3788,6 @@ class GenesisSmoke : Instrumentation() {
                     val box=Rect()
                     item.getBoundsInScreen(box)
                     if(!control) capture("switch-$ix-list.png")
-                    if(control && android.os.Build.VERSION.SDK_INT>=37) {
-                        runOnMainSync { (before as MainActivity).testDetachedWindow() }
-                    }
                     pointTap(PointF(box.exactCenterX(),box.exactCenterY()))
                     val end=SystemClock.uptimeMillis()+20000
                     while(SystemClock.uptimeMillis()<end && (resumed==null || resumed===before || current()!=slots[n].name)) SystemClock.sleep(50)

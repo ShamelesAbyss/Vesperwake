@@ -1285,7 +1285,18 @@ pub unsafe extern "C" fn eidolith_world_glow_counts_v1(
     })).unwrap_or(-8)
 }
 
-enum Plane { Plain, Classified, Lit }
+/// Same two-plane read as v1, with high light bits 3..6 holding
+/// disturbed pool depth (1..15), zero for natural water and other materials.
+/// # Safety
+/// Use a live handle under its owner lock and a writable 2 * cols * rows buffer.
+#[no_mangle]
+pub unsafe extern "C" fn eidolith_world_sample_lit_v2(
+    handle: *mut EidolithRuntime, left: i32, top: i32, cols: usize, rows: usize, out_cells: *mut u8,
+) -> i32 {
+    unsafe { read_field(handle, left, top, cols, rows, out_cells, Plane::Basin) }
+}
+
+enum Plane { Plain, Classified, Lit, Basin }
 
 unsafe fn read_field(
     handle: *mut EidolithRuntime,
@@ -1307,6 +1318,10 @@ unsafe fn read_field(
     }
     catch_unwind(AssertUnwindSafe(|| {
         let rt = unsafe { &*handle };
+        if matches!(plane, Plane::Basin) {
+            let out = unsafe { slice::from_raw_parts_mut(out_cells, 2 * total) };
+            return rt.vesper_sample_basin(left, top, cols, rows, out) as i32;
+        }
         if matches!(plane, Plane::Lit) {
             let out = unsafe { slice::from_raw_parts_mut(out_cells, 2 * total) };
             return rt.vesper_sample_lit(left, top, cols, rows, out) as i32;

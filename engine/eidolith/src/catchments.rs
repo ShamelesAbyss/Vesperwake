@@ -457,6 +457,63 @@ mod tests {
         }
     }
     #[test]
+    fn draining_a_pool_moves_the_swimming_boundary() {
+        let (x, y) = (-103, -19);
+        let mut w = journey(22001, x);
+        assert!(w.visitor_cell(14, x, y - 1));
+        assert!(!w.visitor_cell(14, x, y + 4));
+        for j in 0..4 {
+            assert!(w.mine(1, j + 1, x, y + j as i32));
+        }
+        for _ in 0..153 {
+            w.step_tick(0., false);
+        }
+        let restored = VesperWorld::decode_save(&w.encode_save(), 2).unwrap();
+        let mut gained = 0;
+        let mut lost = 0;
+        for dx in -8..=8 {
+            for dy in -5..=12 {
+                let (u, v) = (x + dx, y + dy);
+                let amount = w.pool_depth(u, v).unwrap();
+                assert_eq!(w.visitor_cell(14, u, v), amount >= 250);
+                assert_eq!(restored.visitor_cell(14, u, v), amount >= 250);
+                if amount > 0 {
+                    assert!(!restored.visitor_cell(20, u, v));
+                }
+                if amount >= 250 && dy >= 4 {
+                    gained += 1;
+                }
+                if amount == 0 && w.generated_water(u, v) {
+                    lost += 1;
+                }
+            }
+        }
+        assert!(gained > 0 && lost > 0, "lower {gained}, dry {lost}");
+        let mut first = [0; N * 2];
+        let mut second = [0; N * 2];
+        assert_eq!(w.sample_basin_field(x - 8, y - 5, W, H, &mut first), N);
+        assert_eq!(
+            restored.sample_basin_field(x - 8, y - 5, W, H, &mut second),
+            N
+        );
+        assert_eq!(first, second);
+        let mut partial = 0;
+        for i in 0..N {
+            let q = first[N + i] >> 3;
+            let amount = w
+                .pool_depth(x - 8 + (i % W) as i32, y - 5 + (i / W) as i32)
+                .unwrap();
+            assert_eq!(q > 0, amount > 0);
+            if q > 0 {
+                assert_eq!(first[i], 8);
+            }
+            if (1..15).contains(&q) {
+                partial += 1
+            }
+        }
+        assert!(partial > 0);
+    }
+    #[test]
     fn prevent_flood_loss_and_reject_corruption() {
         let (x, y) = (-103, -19);
         let mut w = journey(22001, x);

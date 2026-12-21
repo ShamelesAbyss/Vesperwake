@@ -15,9 +15,12 @@ const BANK_PAIR: i32 = 13;
 impl VesperWorld {
     pub(crate) fn bank_water(&self, x: i32, y: i32) -> bool {
         self.tile(x, y) == 0
-            && self
-                .continental_cell(x, y)
-                .is_some_and(|c| c.habitat == Habitat::Lanternfen && c.matter == Matter::Water)
+            && self.continental_cell(x, y).is_some_and(|c| {
+                c.habitat == Habitat::Lanternfen
+                    && self
+                        .pool_depth(x, y)
+                        .map_or(c.matter == Matter::Water, |n| n >= 250)
+            })
     }
     /// Rain can restore moss on dirt. It cannot rebuild a cut bank beside
     /// open water. Consult the immutable bed so filling the pool later
@@ -40,7 +43,7 @@ impl VesperWorld {
             && self
                 .continental_cell(x, y - 1)
                 .is_some_and(|c| c.matter == Matter::Air)
-            && (1..=2).all(|i| self.tile(x, y - i) == 0)
+            && (1..=2).all(|i| self.tile(x, y - i) == 0 && !self.flowing(x, y - i))
             && [-1, 1].into_iter().any(|d| self.bank_water(x + d, y))
     }
     fn roost_fits(&self, r: Roost) -> bool {
@@ -60,7 +63,9 @@ impl VesperWorld {
             && self
                 .continental_cell(bird, foot)
                 .is_some_and(|c| c.habitat == Habitat::Lanternfen)
-            && (0..=2).all(|i| (1..=3).all(|j| self.tile(x + i * s, y - j) == 0))
+            && (0..=2).all(|i| {
+                (1..=3).all(|j| self.tile(x + i * s, y - j) == 0 && !self.flowing(x + i * s, y - j))
+            })
             && (0..=2).all(|i| {
                 self.continental_cell(x + i * s, y - 1)
                     .is_some_and(|c| c.matter == Matter::Air)

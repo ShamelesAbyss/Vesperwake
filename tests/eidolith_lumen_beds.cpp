@@ -22,6 +22,14 @@ int main() {
         else if (code<4) assert(q.tr>q.tb && q.br<q.tr);
         else assert(q.tr<q.tb && q.bb<q.tb);
     }
+    for (unsigned i=1; i<=15; ++i) {
+        const auto water = beds::unpack(int(0x6100u | (239+i)));
+        assert(water.tile==-1 && water.material==1 && water.fill==i);
+        Quad box{}; box.x1=15; box.y1=15;
+        Quad q[3]{};
+        assert(beds::illuminate(water,box,q,2,.5f)==2);
+        assert(std::fabs(q[0].y0-(15-i))<.001f && q[1].y1<=15.f && !q[2].x1);
+    }
     unsigned seen = 0;
     for (int i = -1; i < 240; ++i) for (unsigned m = 0; m < 32; ++m)
     for (unsigned contact : {0u,1u}) for (unsigned limit : {0u,1u,2u}) {

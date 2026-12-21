@@ -212,7 +212,7 @@ int32_t eidolith_horizon_view_stats_v1(EidolithRuntime*, uint64_t*, size_t);
 #endif
 int32_t eidolith_river_view_stats_v1(EidolithRuntime*, uint64_t*, size_t);
 int32_t eidolith_world_glow_counts_v1(EidolithRuntime*, uint64_t*, size_t);
-int32_t eidolith_world_sample_lit_v1(EidolithRuntime*, int32_t, int32_t, size_t, size_t, uint8_t*);
+int32_t eidolith_world_sample_lit_v2(EidolithRuntime*, int32_t, int32_t, size_t, size_t, uint8_t*);
 int32_t eidolith_world_sample_viewport_v2(
     EidolithRuntime* handle,
     int32_t left,
@@ -1158,7 +1158,7 @@ Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeWorldSampleViewpo
     int32_t n = -1;
     {
         std::lock_guard<std::mutex> lock(host->runtime_mu);
-        const auto read = geological ? eidolith_world_sample_lit_v1 : eidolith_world_sample_viewport_v2;
+        const auto read = geological ? eidolith_world_sample_lit_v2 : eidolith_world_sample_viewport_v2;
         n = read(
             host->runtime, left, top, static_cast<size_t>(cols), static_cast<size_t>(rows), buf);
         if (n > total64) return -2;
@@ -1174,7 +1174,7 @@ Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeWorldSampleViewpo
             for (int i = 0; i < n; ++i) {
                 mapped += (buf[i] >> 3) > 0;
                 extended += (buf[i] >> 3) > 10;
-                colored += geological && buf[i+n] != 0;
+                colored += geological && (buf[i+n] & 7u) != 0;
             }
             __android_log_print(ANDROID_LOG_INFO, "RiverStrip",
               "v7 requests=%llu full=%llu sampled=%llu reused=%llu pans=%llu invalid=%llu idle=%llu edits=%llu classified=%d extended=%d light=%d windows=%llu hits=%llu patches=%llu nodes=%llu",

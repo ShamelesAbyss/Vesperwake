@@ -1230,7 +1230,7 @@ class MainActivity : Activity(), MenuSaveOwner {
                 visibility=View.GONE
             }
             val overdrive=CheckBox(this).apply {
-                text="Overdrive · fault country (experimental)"
+                setText(R.string.overdrive_fault_country)
                 visibility=View.GONE
             }
             watershed.setOnCheckedChangeListener { _,on->if(on) overdrive.isChecked=false }
@@ -1428,19 +1428,7 @@ class MainActivity : Activity(), MenuSaveOwner {
                     loading.setOnDismissListener(null)
                     loading.dismiss(); dialog=null; panel=null
                     // Do not resume the old Field between slot selection and Activity replacement.
-                    if (BuildConfig.DEBUG && probeDetachedWindow) {
-                        // Remove the old SurfaceControl before preserving the decor.
-                        val root=window.decorView
-                        (vulkanSurface.parent as? ViewGroup)?.removeView(vulkanSurface)
-                        root.postOnAnimation {
-                            root.postOnAnimation {
-                                if(!isDestroyed && !isFinishing) {
-                                    measureStage("detached")
-                                    recreate()
-                                }
-                            }
-                        }
-                    } else if (android.os.Build.VERSION.SDK_INT >= 37) {
+                    if (android.os.Build.VERSION.SDK_INT >= 37) {
                         // Recreating in the old window on Android 37 can leave the new
                         // SurfaceView rendering behind a black display. Finish first so
                         // singleTop cannot deliver the new slot to the outgoing Field.
@@ -1506,15 +1494,6 @@ class MainActivity : Activity(), MenuSaveOwner {
             .setMessage(page.observed+"\n\n"+page.actionHint)
             .setPositiveButton("Return to journal") { origin,_ -> if(ownsModal(origin)) showPanel(Panel.JOURNAL) }.setNegativeButton("Close",null).create()
         presentModal(note,Panel.JOURNAL)
-    }
-
-    // Disposable instrumentation only. Keep the qualified fresh-window path
-    // until memory and whole-display captures both pass the alternate route.
-    private var probeDetachedWindow=false
-    internal fun testDetachedWindow() {
-        check(BuildConfig.DEBUG && BuildConfig.APPLICATION_ID.endsWith(".qa.river") &&
-            android.os.Build.VERSION.SDK_INT >= 37 && android.os.Build.SUPPORTED_ABIS.firstOrNull()=="x86_64")
-        probeDetachedWindow=true
     }
 
     private fun measureStage(stage:String) {
@@ -4259,7 +4238,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         val bed=(field[i].toInt() and 255) ushr 3
                         if(bed>0) {
                             val edge=row>0 && (field[i-cols].toInt() and 255) ushr 3 != bed
-                            val id=vkTerrainIds[i].toInt() and 255
+                            // IDs 240..254 are reserved for graded liquid in air.
+                            val fill=(field[totalCells+i].toInt() ushr 3) and 15
+                            val id=if(bed==1 && fill>0 && tile==Tile.AIR.ordinal) 239+fill
+                                else vkTerrainIds[i].toInt() and 255
                             vkTerrainIds[i]=(0x4000 or (if(edge) 0x2000 else 0) or (bed shl 8) or id).toShort()
                         }
                     }
@@ -4279,7 +4261,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     val deepAir=if(wy>=datum+1) 0x80 else 0
                     // The second C4 plane is reflected light only. Preserve sky
                     // exposure and the primary four-bit visibility field.
-                    val reflected=p.geology?.get(totalCells+i)?.toInt() ?: 0
+                    val reflected=(p.geology?.get(totalCells+i)?.toInt() ?: 0) and 7
                     vkLightLevels[i]=(intensity or deepAir or (reflected shl 4)).toByte()
                 }
                 vkCacheLightsRef=p.lights

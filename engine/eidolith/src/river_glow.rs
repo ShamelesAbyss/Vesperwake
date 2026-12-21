@@ -217,6 +217,33 @@ impl VesperWorld {
         colors.copy_from_slice(&s.dye);
         n
     }
+    /// Internal presentation extension. Bits 3..6 hold the fractional
+    /// depth in fifteenths for disturbed water only. Preserve v1 callers.
+    pub fn sample_basin_field(
+        &self,
+        left: i32,
+        top: i32,
+        w: usize,
+        h: usize,
+        out: &mut [u8],
+    ) -> usize {
+        let n = self.sample_lit_field(left, top, w, h, out);
+        if n == 0 || self.roots.drift.pools.empty() {
+            return n;
+        }
+        let (tiles, light) = out[..2 * n].split_at_mut(n);
+        for (i, &tile) in tiles.iter().enumerate() {
+            if tile != 8 {
+                continue;
+            }
+            if let Some(amount) = self.pool_depth(left + (i % w) as i32, top + (i / w) as i32) {
+                let fill = (u32::from(amount) * 15 + 500) / 1000;
+                light[i] |= (fill.clamp(1, 15) as u8) << 3;
+            }
+        }
+        n
+    }
+
     /// Full window fills, hits, patches and upstream frontier visits.
     pub fn river_glow_stats(&self) -> [u64; 4] {
         self.river_glow

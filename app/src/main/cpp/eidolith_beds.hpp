@@ -10,11 +10,14 @@ struct Bed {
     int tile;
     unsigned material;
     bool contact;
+    unsigned fill = 0;
 };
 constexpr Bed unpack(int raw) noexcept {
     if (raw < 0 || !(raw & 0x4000)) return {raw, 0, false};
     const int tile = raw & 255;
-    return {tile == 255 ? -1 : tile, (unsigned(raw) >> 8) & 31u, (raw & 0x2000) != 0};
+    const unsigned kind = (unsigned(raw) >> 8) & 31u;
+    const unsigned fill = kind == 1 && tile >= 240 && tile < 255 ? unsigned(tile-239) : 0;
+    return {tile == 255 || fill ? -1 : tile, kind, (raw & 0x2000) != 0, fill};
 }
 
 // Pigment and cut follow the ordered CosmoMatter discriminants. A contact is
@@ -66,12 +69,14 @@ unsigned illuminate(Bed b, Q& base, Q* marks, unsigned remaining, float light) n
         if (!remaining || (cut != Cut::pool && cut != Cut::vapor)) return 0;
         const bool mist = cut == Cut::vapor;
         const float t = .28f + light * .56f;
-        const float y = base.y0 + ((b.contact && !mist) ? h * .16f : 0.f);
+        const float y = b.fill ? base.y1 - h*(b.fill/15.f)
+                               : base.y0 + ((b.contact && !mist) ? h * .16f : 0.f);
         marks[0] = Q{base.x0,y,base.x1,base.y1,0,0,0,0,
             r*t,g*t,z*t,mist ? .04f : .49f,
             r*t*.30f,g*t*.54f,z*t*.86f,mist ? .14f : .63f,0u};
-        if (!b.contact || remaining < 2 || mist) return 1;
-        marks[1] = Q{base.x0,y,base.x1,y+h*.09f,0,0,0,0,
+        if ((!b.contact && (!b.fill || b.fill==15)) || remaining < 2 || mist) return 1;
+        const float cap = b.fill && b.fill<2 ? h*.04f : h*.09f;
+        marks[1] = Q{base.x0,y,base.x1,y+cap,0,0,0,0,
             r*t,g*t,z*t,.93f, r*t,g*t,z*t,.36f,0u};
         return 2;
     }
