@@ -123,6 +123,7 @@ internal fun planExpedition(activity:Activity,slot:WorldSlot,replaceDialog:(Aler
     val grove=routeButton("Moonfir Grove · forest camp")
     val quarry=routeButton("Honey Saint · the deep quarry")
     val basin=routeButton("Spring Hollow · a living reservoir")
+    val supper=routeButton("Lantern Supper · prune, fish and cook")
     val summary=TextView(activity).apply {
         accessibilityLiveRegion=View.ACCESSIBILITY_LIVE_REGION_POLITE
     }
@@ -146,6 +147,7 @@ internal fun planExpedition(activity:Activity,slot:WorldSlot,replaceDialog:(Aler
         if(river) {
             addView(quarry,LinearLayout.LayoutParams(-1,-2))
             addView(basin,LinearLayout.LayoutParams(-1,-2))
+            addView(supper,LinearLayout.LayoutParams(-1,-2))
         }
         routes.values.forEach { addView(it,LinearLayout.LayoutParams(-1,-2)) }
         addView(hint,LinearLayout.LayoutParams(-1,-2))
@@ -189,6 +191,7 @@ internal fun planExpedition(activity:Activity,slot:WorldSlot,replaceDialog:(Aler
         grove.setOnClickListener { fill(2047400137L,true) }
         quarry.setOnClickListener { fill(1963716225L,true) }
         basin.setOnClickListener { fill(22001L,true) }
+        supper.setOnClickListener { fill(12L,true) }
     }
     edit.addTextChangedListener(object:TextWatcher {
         override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int) {}
