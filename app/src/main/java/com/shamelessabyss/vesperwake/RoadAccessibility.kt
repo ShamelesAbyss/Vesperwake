@@ -24,12 +24,15 @@ internal class RoadAccessibility(
     private data class Zone(val id: Int, val label: String, val bounds: Rect, val side: Int)
     private var zones = emptyList<Zone>()
     private var published: WaterRoad? = null
+    private var shortcutsShown=false
     private val strip = Rect()
     private var focused = 0
     private var hovered = 0
 
-    fun publish(state: WaterRoad?, x: Float = 0f, y: Float = 0f, w: Float = 0f, h: Float = 0f) {
+    fun publish(state: WaterRoad?, x: Float = 0f, y: Float = 0f, w: Float = 0f, h: Float = 0f, compact:Boolean=false) {
         val last = published
+        val sameStyle=compact==shortcutsShown
+        shortcutsShown=compact
         published = if (manager?.isEnabled == true) state else null
         val road = published
         if (road == null) {
@@ -40,6 +43,11 @@ internal class RoadAccessibility(
             val t = y.roundToInt()
             val r = (x + w).roundToInt()
             val b = (y + h).roundToInt()
+            // Keep the latest immutable command revisions, but don't build
+            // virtual nodes or wake accessibility services for idle frames.
+            if(compact && sameStyle && last!=null && last.session==road.session &&
+                strip.left==l && strip.top==t && strip.right==r && strip.bottom==b &&
+                (3..5).all { last.slot(it)==road.slot(it) && last.command(it)==road.command(it) })return
             if (road.roots==null && last?.roots==null && last!=null && last.extra==road.extra && (!road.extra ||
                 (last.wild!![10]==road.wild!![10] && (3..5).all{ last.slot(it)==road.slot(it) && last.command(it)==road.command(it)})) &&
                 last.verb == road.verb && last.revision == road.revision &&
@@ -51,35 +59,45 @@ internal class RoadAccessibility(
             fun zone(start: Float, end: Float, side: Int, label: String = road.prompt()) =
                 Zone(road.verb * 4 + side, label,
                     Rect((x + w * start).roundToInt(), t, (x + w * end).roundToInt(), b), side)
-            val extra=if(road.extra) (3..5).mapNotNull { side ->
-                val v=road.slot(side)
-                if(v==0)null else Zone(1000+v*128+side*16+(road.wild?.get(11)?:0),road.command(side),
-                    Rect((x+w*(side-3)/3).roundToInt(),b,(x+w*(side-2)/3).roundToInt(),(y+h*2).roundToInt()),side)
-            } else emptyList()
-            val roots=road.roots
-            val menu=if(roots!=null)(6 until 10+roots.tabCount).mapNotNull{ side->
-                val target=roots.navigation(side)
-                if(!roots.enabled(target))null else {
-                    val count=if(side>=10)roots.tabCount else 4
-                    val i=side-if(side>=10)10 else 6
-                    val start=if(side>=10)2 else 1
-                    val v=if(side>=10)target else roots.verb(side)
-                    Zone(40000+v,roots.label(side),Rect((x+w*i/count).roundToInt(),(y+h*start).roundToInt(),
-                        (x+w*(i+1)/count).roundToInt(),(y+h*(start+1)).roundToInt()),target)
+            if(compact && road.quietTrail) {
+                val n=road.shortcutCount
+                zones=List(n) { i ->
+                    val side=road.shortcut(i)
+                    val title=if(side==17)"Actions" else road.command(side)
+                    val id=if(side==17)46000 else 1000+road.slot(side)*128+side*16+(road.wild?.get(11)?:0)
+                    Zone(id,title,Rect((x+w*i/n).roundToInt(),t,(x+w*(i+1)/n).roundToInt(),b),side)
                 }
-            }else emptyList()
-            zones = if(roots?.open==true) menu + Zone(45000,roots.title+"  "+roots.detail+"  "+roots.status,strip,0)
-            else when {
-                road.verb == 46 -> listOfNotNull(
-                    if (road.accepts(.25f)) zone(0f,.5f,1,road.socket(1)) else null,
-                    zone(.5f,1f,2,road.socket(2)))
-                road.verb == 8 -> listOf(zone(0f, .5f, 1, "Left rune I. " + road.prompt()),
-                    zone(.5f, 1f, 2, "Right rune II. " + road.prompt()))
-                road.fighting && road.accepts(.2f) -> listOf(zone(0f, .4f, 1))
-                road.fighting && road.accepts(.8f) -> listOf(zone(.6f, 1f, 2))
-                road.fighting && road.accepts(.5f) -> listOf(zone(.4f, .6f, 2))
-                else -> listOf(zone(0f, 1f, 2))
-            } + extra + menu
+            } else {
+                val extra=if(road.extra) (3..5).mapNotNull { side ->
+                    val v=road.slot(side)
+                    if(v==0)null else Zone(1000+v*128+side*16+(road.wild?.get(11)?:0),road.command(side),
+                        Rect((x+w*(side-3)/3).roundToInt(),b,(x+w*(side-2)/3).roundToInt(),(y+h*2).roundToInt()),side)
+                } else emptyList()
+                val roots=road.roots
+                val menu=if(roots!=null)(6 until 10+roots.tabCount).mapNotNull{ side->
+                    val target=roots.navigation(side)
+                    if(!roots.enabled(target))null else {
+                        val count=if(side>=10)roots.tabCount else 4
+                        val i=side-if(side>=10)10 else 6
+                        val start=if(side>=10)2 else 1
+                        val v=if(side>=10)target else roots.verb(side)
+                        Zone(40000+v,roots.label(side),Rect((x+w*i/count).roundToInt(),(y+h*start).roundToInt(),
+                            (x+w*(i+1)/count).roundToInt(),(y+h*(start+1)).roundToInt()),target)
+                    }
+                }else emptyList()
+                zones = if(roots?.open==true) menu + Zone(45000,roots.title+"  "+roots.detail+"  "+roots.status,strip,0)
+                else when {
+                    road.verb == 46 -> listOfNotNull(
+                        if (road.accepts(.25f)) zone(0f,.5f,1,road.socket(1)) else null,
+                        zone(.5f,1f,2,road.socket(2)))
+                    road.verb == 8 -> listOf(zone(0f, .5f, 1, "Left rune I. " + road.prompt()),
+                        zone(.5f, 1f, 2, "Right rune II. " + road.prompt()))
+                    road.fighting && road.accepts(.2f) -> listOf(zone(0f, .4f, 1))
+                    road.fighting && road.accepts(.8f) -> listOf(zone(.6f, 1f, 2))
+                    road.fighting && road.accepts(.5f) -> listOf(zone(.4f, .6f, 2))
+                    else -> listOf(zone(0f, 1f, 2))
+                } + extra + menu
+            }
         }
         if (focused != 0 && zones.none { it.id == focused }) clearFocus()
         if (hovered != 0 && zones.none { it.id == hovered }) hover(0)

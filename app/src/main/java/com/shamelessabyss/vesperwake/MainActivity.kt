@@ -2635,10 +2635,13 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val colors = intArrayOf(0, 0xff437e70.toInt(), 0xff4c3255.toInt(), 0xff27233f.toInt(), 0xff472f62.toInt(), 0xff17112a.toInt())
     private val tileKinds = Tile.entries
     @Volatile private var area = Area(10, 10, 24f)
-    private data class RoadTarget(val state:WaterRoad,val generation:Long,val left:Float,val top:Float,val w:Float,val h:Float) {
-        fun contains(x:Float,y:Float)=x in left..left+w && y in top..top+h*(if(state.roots!=null)3 else if(state.extra)2 else 1)
+    private var trailOpenUntil=0L
+    private var trailOrigin=0.0
+    private data class RoadTarget(val state:WaterRoad,val generation:Long,val left:Float,val top:Float,val w:Float,val h:Float,val compact:Boolean=false) {
+        fun contains(x:Float,y:Float)=x in left..left+w && y in top..top+h*(if(compact)1 else if(state.roots!=null)3 else if(state.extra)2 else 1)
         fun button(x:Float,y:Float):Int{
             val f=(x-left)/w
+            if(compact)return state.shortcut((f*state.shortcutCount).toInt().coerceAtMost(state.shortcutCount-1))
             state.roots?.let {
                 val side=it.extraSide(f,((y-top)/h).toInt())
                 if(side!=0 || it.open)return if(it.enabled(side))side else 0
@@ -2745,8 +2748,18 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     }
     private val roadAccessibility=RoadAccessibility(this,{ currentRoad()?.state }) { state,side ->
         val target=currentRoad()
-        target!=null && target.state===state && roadPointer<0 &&
-            roadTap.compareAndSet(null,RoadTap(target,side))
+        target!=null && target.state===state && roadPointer<0 && submitRoad(target,side)
+    }
+    private fun submitRoad(target:RoadTarget,side:Int):Boolean {
+        if(side==17) {
+            val p=latest ?: return false
+            if(!target.compact || !target.state.quietTrail || p.road?.session!=target.state.session)return false
+            trailOpenUntil=android.os.SystemClock.uptimeMillis()+12_000L
+            trailOrigin=p.x
+            return true
+        }
+        if(side in 10..16)trailOpenUntil=0L
+        return roadTap.compareAndSet(null,RoadTap(target,side))
     }
     override fun getAccessibilityNodeProvider():android.view.accessibility.AccessibilityNodeProvider? =
         roadAccessibility
@@ -4773,6 +4786,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         ?: statusLine.takeIf { p.target!=null || building!=null || p.mineNotice!=null ||
                             p.exhausted || wispArmed || committed!=null || lastStepHint!=null }).orEmpty().take(62)
                     val rwid=minOf(width-2*gap, maxOf(288f*scale,minOf(342f*scale,width*.47f)))
+                    if(abs(p.x-trailOrigin)>1.5 || road?.quietTrail!=true)trailOpenUntil=0L
+                    val quiet=road?.quietTrail==true && android.os.SystemClock.uptimeMillis()>=trailOpenUntil
                     val rt=edge+gap*2
                     if(BuildConfig.RIVER_REPORT && age>=250 && !p.exhausted && p.warning==null &&
                         p.bell?.site==null && road?.duel!=true && p.target==null && building==null &&
@@ -4790,7 +4805,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         val em=minOf(13f*scale,(width*.88f)/gAtlas.measureWidth(status,1f).coerceAtLeast(1f))
                         val length=gAtlas.measureWidth(status,em)
                         val x=((above?.first ?: mx)-length/2).coerceIn(gap,max(gap,width-length-gap))
-                        val base=if(road==null)rt+28*scale else rt+3*48*scale+gap
+                        val base=if(road==null)rt+28*scale else rt+(if(quiet)48 else 144)*scale+gap
                         val sy=(above?.second ?: base).coerceIn(base,minOf(height*.61f,my+u*2).coerceAtLeast(base))
                         vkFgBatch.rect(x-gap,sy-gap,x+length+gap,sy+em+gap,0xcb19152b.toInt(),crit)
                         vkFgBatch.text(gAtlas,status,x,sy,em,0xffefe0cc.toInt(),crit)
@@ -4798,12 +4813,18 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     if(road!=null && (road.verb!=0 || road.extra) && !p.exhausted && p.bell?.site==null &&
                         motionContextCurrent && atPlayerCamera() && !lumenOverlay.isOpen) {
                         val rh=48f*scale
-                        if(road.roots?.open!=true){
-                            road.hud(vkFgBatch,gAtlas,gap,rt,rwid,rh)
-                            road.wildBar(vkFgBatch,gAtlas,gap,rt+rh,rwid,rh)
+                        if(quiet) {
+                            val row=minOf(rwid,road.shortcutCount*rh*1.88f)
+                            road.shortcuts(vkFgBatch,gAtlas,gap,rt,row,rh)
+                            roadTarget=RoadTarget(road,controlsGeneration,gap,rt,row,rh,true)
+                        } else {
+                            if(road.roots?.open!=true){
+                                road.hud(vkFgBatch,gAtlas,gap,rt,rwid,rh)
+                                road.wildBar(vkFgBatch,gAtlas,gap,rt+rh,rwid,rh)
+                            }
+                            road.roots?.bar(vkFgBatch,gAtlas,gap,rt,rwid,rh)
+                            roadTarget=RoadTarget(road,controlsGeneration,gap,rt,rwid,rh)
                         }
-                        road.roots?.bar(vkFgBatch,gAtlas,gap,rt,rwid,rh)
-                        roadTarget=RoadTarget(road,controlsGeneration,gap,rt,rwid,rh)
                     }
                 }
                 if(hud.touchesReady) hud.drawLumen(vkFgBatch,mobile)
@@ -4835,7 +4856,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             vulkanProvenCurrentEpoch=true
             val target=currentRoad()
             if(target==null) roadAccessibility.publish(null)
-            else roadAccessibility.publish(target.state,target.left,target.top,target.w,target.h)
+            else roadAccessibility.publish(target.state,target.left,target.top,target.w,target.h,target.compact)
             if(!lastReportedProof) {
                 lastReportedProof=true
                 onVulkanProofChanged(true)
@@ -5005,7 +5026,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 roadDown=null; roadPointer=-1
                 if(target!=null && target.contains(px,py) && target.generation==controlsGeneration &&
                     target.button(px,py)==roadButton) {
-                    roadTap.compareAndSet(null,RoadTap(target,roadButton))
+                    submitRoad(target,roadButton)
                 }
                 return true
             }

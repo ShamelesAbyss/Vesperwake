@@ -898,7 +898,26 @@ class GenesisSmoke : Instrumentation() {
     }
 
     /** Cold launch through the exact River title UI on a fresh installation. */
+    private fun verifyActionStrip() {
+        val profile=IntArray(28).apply { this[27]=0x54524c31 }
+        val stats=IntArray(28).apply { this[7]=80 }
+        val pulse=IntArray(28).apply { this[0]=0x574c4431 }
+        val page=RootsPanel(0,stats,IntArray(0),IntArray(0))
+        for(mask in 0..7) {
+            val codes=intArrayOf(8,9,26)
+            val p=pulse.copyOf()
+            for(i in 0..2)if(mask and (1 shl i)!=0)p[codes[i]]=80+i
+            val view=WaterRoad(profile,1L,p,page)
+            check(view.quietTrail && view.permits(17))
+            val buttons=(0 until view.shortcutCount).map { view.shortcut(it) }
+            check(buttons==listOf(17)+(3..5).filter { view.slot(it)!=0 })
+            check(buttons.all { view.permits(it) })
+        }
+        check(!WaterRoad(profile,1L,pulse.copyOf().apply { this[14]=1 },page).quietTrail)
+        check(!WaterRoad(profile.copyOf().apply { this[2]=1 },1L,pulse,page).quietTrail)
+    }
     private fun nightThumbs() {
+        verifyActionStrip()
         launch()
         waitForVulkanInputWitness()
         waitForStableDock()

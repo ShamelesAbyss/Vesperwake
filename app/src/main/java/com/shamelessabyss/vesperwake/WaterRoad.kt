@@ -128,7 +128,38 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
     val duel get()=(wild?.get(14) ?: 0)>0
     val extra get()=wild!=null
     fun slot(side:Int):Int=wild?.get(when(side){3->8;4->9;else->26})?:0
-    fun permits(side:Int)=if(side>=6) roots?.enabled(side)==true else if(roots?.open==true)false else if(side>=3)slot(side)!=0 else actionable
+    // UI navigation only. Never submit this value as a world verb.
+    val quietTrail get()=expedition && a[2]==0 && !actionable && !duel &&
+        roots?.page==0 && !roots.dead && wild?.get(11)==0
+    val shortcutCount get()=1+(3..5).count { slot(it)!=0 }
+    fun shortcut(index:Int):Int {
+        if(index==0)return 17
+        var i=0
+        for(side in 3..5)if(slot(side)!=0 && ++i==index)return side
+        return 0
+    }
+    fun shortcuts(b:LumenQuadBatch,font:LumenUiAtlas,x:Float,y:Float,w:Float,h:Float) {
+        val tag=LumenQuadBatch.FLAG_CRITICAL
+        val n=shortcutCount
+        val span=w/n
+        for(i in 0 until n) {
+            val l=x+span*i
+            val r=l+span
+            val a=shortcut(i)
+            val tone=if(i==0)0xfff4cc91.toInt() else 0xff9eedda.toInt()
+            val bg=if(i==0)0xcb281930.toInt() else 0xcf142032.toInt()
+            val d=h/16f
+            // Notched slate with a single lit edge. Hit box stays at 48dp.
+            b.rect(l+3*d,y+d,r-3*d,y+15*d,bg,tag)
+            b.rect(l+d,y+3*d,l+3*d,y+13*d,bg,tag)
+            b.rect(r-3*d,y+3*d,r-d,y+13*d,bg,tag)
+            b.rect(l+3*d,y+d,r-3*d,y+d*1.42f,tone,tag)
+            val title=if(i==0)"Actions" else command(a)
+            val size=min(h*.305f,(span-d*5)/font.measureWidth(title,1f).coerceAtLeast(1f))
+            b.text(font,title,l+(span-font.measureWidth(title,size))/2,y+(h-size)/2,size,tone,tag)
+        }
+    }
+    fun permits(side:Int)=if(side==17)quietTrail else if(side>=6) roots?.enabled(side)==true else if(roots?.open==true)false else if(side>=3)slot(side)!=0 else actionable
     fun side(f:Float,lower:Boolean)=if(lower) 3+(f*3).toInt().coerceIn(0,2) else if(f<.5f) 1 else 2
     private fun boss()=when(wild?.get(11)){
         1->"Reed Regent";2->"Unstruck Bell";3->"Pearl Widow";4->"Tempest Scribe"
