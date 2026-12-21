@@ -435,7 +435,7 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
             a[25]==a[10]-20 && a[26]==a[25])return
         val drift=(tick%600)*.01047198f
         if(surface-cy < -9){
-            if(expedition && (a[10] in 7..8 || a[10]==18))return
+            if(expedition && a[10] in 7..20)return
             // Receding vertical shelves stay behind the actual terrain.
             val col=if(a[10]==11) 0xff385268.toInt() else 0xff4d3864.toInt()
             b.gradient(0f,0f,2*mx,2*my,0xff120f23.toInt(),col)

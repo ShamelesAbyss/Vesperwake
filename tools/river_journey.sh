@@ -7,6 +7,9 @@ ns=com.shamelessabyss.vesperwake
 serial="$(adb get-serialno)"
 [[ "$serial" =~ ^emulator-[0-9]+$ && "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" == 1 ]]
 export ANDROID_SERIAL="$serial"
+# Disposable AVD only. The one-time Android fullscreen tutorial owns touch
+# input even when the field underneath it reports a live Vulkan frame.
+adb shell settings put secure immersive_mode_confirmations confirmed
 mkdir -p river-evidence
 git log -1 --format='%H %T %P' >river-evidence/source.txt
 if git rev-parse --verify --quiet 'HEAD^2^{tree}' >>river-evidence/source.txt; then echo 'PR head tree recorded'; fi

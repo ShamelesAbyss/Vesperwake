@@ -1,5 +1,12 @@
 # Changelog
 
+### River QA 30037 · [Tideglass](release/river-30037.md)
+
+- Chart visited terrain in a session map and collapsible minimap. Give underground habitats their own skylines and place fractured, granular and water faces in world coordinates.
+- Keep natural cells available for reversals, prepare approaching strips on spare worker pulses, and retain the live edits and fluid overlay.
+- Connect predator, flock, shelter and sleep poses. Dispatch native footsteps and cues from the accepted gameplay action.
+- Handle Android's fullscreen tutorial in emulator setup. Refresh footing after a command excavates the floor in the Ascension driver.
+
 ### River QA 30036 · [Lantern Reach](release/river-30036.md)
 
 - Keep a wider strip of forest resident across movement and turns. Fill gaps in the bark and canopy, give foliage a stable draw order and brighten cave rock.

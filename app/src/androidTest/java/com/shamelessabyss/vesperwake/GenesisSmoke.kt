@@ -222,6 +222,18 @@ class GenesisSmoke : Instrumentation() {
         val end=SystemClock.uptimeMillis()+20_000
         var failure="World input view not attached"
         while(SystemClock.uptimeMillis()<end) {
+            if(BuildConfig.RIVER_REPORT) {
+                val root=uiAutomation.rootInActiveWindow
+                if(root!=null && root.packageName?.toString() in setOf("com.android.systemui","android") &&
+                    root.findAccessibilityNodeInfosByText("Viewing full screen").isNotEmpty()) {
+                    val note=root.findAccessibilityNodeInfosByText("Got it").singleOrNull()
+                    if(note?.isVisibleToUser==true && note.text?.toString()=="Got it") {
+                        note.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                        SystemClock.sleep(250)
+                        continue
+                    }
+                }
+            }
             val failed=find("World could not be opened")
             check(failed==null) { "World load failed before input. Check native ABI and save admission." }
             val surface=descriptiveView("Vesperwake world")

@@ -148,14 +148,9 @@ class MainActivity : Activity(), MenuSaveOwner {
                 weather == Weather.RAIN -> 65
                 else -> 38
             }
-            val trackId = when {
-                cue == Moonwake.QUIET -> 0
-                cave -> 3
-                day >= 0.55 && day < 0.93 -> 4
-                biome == Biome.LANTERNFEN -> 1
-                else -> 2
-            }
-            val musicGainPct = (cue.gain * 100f).toInt().coerceIn(0, 100)
+            val choice=NightSound.score(day,weather,cave,biome,cue)
+            val trackId=choice.id
+            val musicGainPct=choice.gain
             eidolithRuntime.setAmbienceState(biomeId, rainPct, cave, ambGainPct)
             eidolithRuntime.setMusicState(trackId, musicGainPct)
         } else {
@@ -2600,6 +2595,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         lightKeptPage=if(phase==LightKept.Phase.SEEK_PERCH) null else lightKept.journalPage()
     }
     private var reaction=EncounterEvent.NONE
+    private val nightSounds=NightSound.Listener()
     private var lastEnvironment:AudioEnvironment?=null
     private var lastAudioBiome:Biome?=null
     private var lastAdmittedScore=Moonwake.QUIET // World lane: never re-derived from raw UI weather.
@@ -2775,6 +2771,14 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             }) }
         }
         val next=WaterRoad(roadBuffer.copyOf(),sid,wild?.copyOf(),panel)
+        world?.let { g -> nightSounds.observe(sid,g.clockTicks,g.x,g.y,previous?.wild,next.wild) }?.let { voice ->
+            post { if(active && !menuGate.open && nativeWorldSessionId==sid && hasWindowFocus() && viewportPlaying) {
+                if(isNativeAudioActive()) onNativeSound(voice.id,voice.priority,voice.gain,voice.dx,voice.dy)
+                else if(voice.id==NightSound.CALL) spatialChime(GlassCue.CREATURE,voice.dx.toDouble(),voice.dy.toDouble())
+                else chime(GlassCue.HIT)
+            } }
+        }
+
         if(next.duel && next.wild?.get(14)==1 && previous?.wild?.get(14)!=1) {
             post { if(active && !menuGate.open && nativeWorldSessionId==sid) {
                 if(next.wild[19]!=4) echoTone(if(next.wild[19]%2==1)2 else 0)
@@ -3364,8 +3368,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                             },900)
                         }
                     }
+                    val acceptedSound=NightSound.accepted(verb,action.scenery?.worn ?: 0)
                     post { if(verb==146 || verb==148) { echoTone(0); announceForAccessibility("Sand released. Move clear.") }
                     else if(verb==80) echoTone(if(action.wild!![20]>0)2 else 0)
+                    else if(acceptedSound!=null && isNativeAudioActive())
+                        onNativeSound(acceptedSound,7,.72f,0f,0f)
                     else chime(when(verb) {
                         83,92,120,121,122,126,153 -> GlassCue.STEP
                         86,87 -> GlassCue.GUARD
@@ -3498,8 +3505,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 !groundedBefore && g.isGrounded -> post {
                     if(active && hasWindowFocus() && wildlifeLifecycle==motionLifecycle && viewportPlaying &&
                         viewportGate===viewport && menuGate===gate && !gate.open) {
-                        if(isNativeAudioActive()) onNativeSound(EidolithNativeRuntime.SOUND_LANDING,7,0.75f,0f,0f)
-                        else landingChime(incomingVelocity)
+                        landingChime(incomingVelocity)
                     }
                 }
                 g.isGrounded && g.x!=oldX && g.clockTicks-lastFootstep>=12 -> {
@@ -3508,7 +3514,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     if(stepCue!=null) post {
                         if(active && hasWindowFocus() && wildlifeLifecycle==motionLifecycle && viewportPlaying &&
                             viewportGate===viewport && menuGate===gate && !gate.open) {
-                            if(isNativeAudioActive()) onNativeSound(EidolithNativeRuntime.SOUND_FOOTSTEP,3,0.45f,0f,0f)
+                            if(isNativeAudioActive()) onNativeSound(NightSound.tread(stepCue),3,0.45f,0f,0f)
                             else chime(stepCue)
                         }
                     }
