@@ -714,13 +714,13 @@ class GenesisSmoke : Instrumentation() {
     }
 
     /** Disposable QA only. Create siblings through the same picker, never write a slot file. */
-    private fun createRiverSiblings(seed:Long, watershed:Boolean=false) {
+    private fun createRiverSiblings(seed:Long, watershed:Boolean=false, reeds:Boolean=false) {
         check(targetContext.packageName=="com.shamelessabyss.vesperwake.qa.river")
         val slots=com.shamelessabyss.vesperwake.core.WorldSlot.entries
         check(slots.drop(1).none { File(targetContext.filesDir,it.basename).exists() })
         val storage=targetContext.getSharedPreferences("vesper_worlds_v1", Context.MODE_PRIVATE)
         launch()
-        val samples=longArrayOf(0,918812830,-1920078143,56647743)
+        val samples=if(reeds) longArrayOf(0,9,36,86) else longArrayOf(0,918812830,-1920078143,56647743)
         for(n in listOf(1,2,3,1)) {
             waitForVulkanInputWitness()
             val before=checkNotNull(resumed)
@@ -755,11 +755,19 @@ class GenesisSmoke : Instrumentation() {
             val data=File(targetContext.filesDir,slots[n].basename).readBytes()
             val b=java.nio.ByteBuffer.wrap(data)
             if(watershed) {
-                check(b.getInt(0)==0x56504331 && b.getShort(6).toInt()==3 && b.getLong(24)==samples[n] && b.get(32).toInt()==0)
+                check(b.getInt(0)==0x56504331 && b.getShort(6).toInt()==3 && b.get(33).toInt()=='W'.code && b.getLong(24)==samples[n] && b.get(32).toInt()==0)
                 val name="switch-watershed-"+n
                 val initial=b.getDouble(54)
                 if(create) {
+                    waitForStableDock()
+                    waitForVulkanInputWitness()
                     capture("$name-to-start.png")
+                    if(reeds) {
+                        repeat(10) { j ->
+                            capture("$name-bank-$j.png")
+                            SystemClock.sleep(110)
+                        }
+                    }
                     dualThumbWalk()
                     capture("$name-walk.png")
                     val field=fieldRect()
@@ -3452,8 +3460,8 @@ class GenesisSmoke : Instrumentation() {
                 result.putString("stream","\nMOONRISE_MENU_PASS\n")
                 finish(Activity.RESULT_OK,result); return
             }
-            if(scenario=="watershed" || scenario=="watershedCold") {
-                if(scenario=="watershed") createRiverSiblings(0L,true)
+            if(scenario=="watershed" || scenario=="watershedCold" || scenario=="reedBanks") {
+                if(scenario!="watershedCold") createRiverSiblings(0L,true,scenario=="reedBanks")
                 else {
                     val slot=com.shamelessabyss.vesperwake.core.WorldSlot.ONE
                     val bytes=File(targetContext.filesDir,slot.basename).readBytes()
@@ -3461,6 +3469,8 @@ class GenesisSmoke : Instrumentation() {
                     check(b.getShort(6).toInt()==3 && b.getLong(24)==918812830L)
                     check(targetContext.getSharedPreferences("vesper_worlds_v1",Context.MODE_PRIVATE).getString("active",null)==slot.name)
                     launch()
+                    waitForVulkanInputWitness()
+                    waitForStableDock()
                     waitForVulkanInputWitness()
                     capture("switch-watershed-to-cold.png")
                     dualThumbWalk()

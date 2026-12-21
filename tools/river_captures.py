@@ -52,12 +52,17 @@ def collect(archive, root, mode):
     if not picked:
         raise ValueError("No captures")
     if mode != "failure":
-        expected = {"watershed": 3, "displays": 0, "upgrade": 3, "outpost": 7, "full37": 3, "35": 16}[mode]
+        expected = {"reeds": 3, "watershed": 3, "displays": 0, "upgrade": 3, "outpost": 7, "full37": 3, "35": 16}[mode]
+        if mode == "reeds":
+            for slot in range(1,4):
+                for frame in range(10):
+                    if f"files/switch-watershed-{slot}-bank-{frame}.png" not in picked:
+                        raise ValueError(f"Missing bank {slot} frame {frame}")
         if mode == "watershed":
             for case in ["1-to-start","2-to-start","3-to-start","1-walk","2-walk","3-walk","1-to-return","to-cold","after-cold"]:
                 if f"files/switch-watershed-{case}.png" not in picked:
                     raise ValueError(f"Missing Watershed frame {case}")
-        if saves != expected or (mode != "watershed" and frames < expected):
+        if saves != expected or (mode not in ("watershed","reeds") and frames < expected):
             raise ValueError(f"Expected {expected} saves. Found {saves} saves and {frames} images")
         for index in range(1, 4):
             if f"files/create-{index}.png" not in picked:

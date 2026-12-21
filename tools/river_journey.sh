@@ -71,10 +71,15 @@ step() {
     adb exec-out run-as "$app" tar -cf - files | tar -xf - -C "$name-frames" --wildcards 'files/switch-*'
   fi
 }
+if [[ $mode == reeds ]]; then
+  size 1040x850 160
+  step reeds reedBanks WATERSHED_PASS -e geometry wide
+  exit 0
+fi
 if [[ $mode == watershed ]]; then
   size 1040x850 160
-  step watershed watershed WATERSHED_PASS
-  step cold watershedCold WATERSHED_PASS
+  step watershed watershed WATERSHED_PASS -e geometry wide
+  step cold watershedCold WATERSHED_PASS -e geometry wide
   exit 0
 fi
 if [[ ${1:-} == upgrade ]]; then

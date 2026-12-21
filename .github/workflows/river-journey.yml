@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [35, 37, 'slim', 'upgrade', 'outpost', 'watershed']
+        api: [35, 37, 'slim', 'upgrade', 'outpost', 'watershed', 'reeds']
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -63,7 +63,7 @@ jobs:
         if: matrix.api == 37 || matrix.api == 'slim'
         run: bash tools/river_display37.sh ${{ matrix.api }}
       - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
-        if: matrix.api == 35 || matrix.api == 'upgrade' || matrix.api == 'outpost' || matrix.api == 'watershed'
+        if: matrix.api == 35 || matrix.api == 'upgrade' || matrix.api == 'outpost' || matrix.api == 'watershed' || matrix.api == 'reeds'
         with:
           api-level: 35
           target: default
