@@ -2815,7 +2815,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val next=WaterRoad(roadBuffer.copyOf(),sid,wild?.copyOf(),panel)
         world?.let { g -> nightSounds.observe(sid,g.clockTicks,g.x,g.y,previous?.wild,next.wild) }?.let { voice ->
             post { if(active && !menuGate.open && nativeWorldSessionId==sid && hasWindowFocus() && viewportPlaying) {
-                if(isNativeAudioActive()) onNativeSound(voice.id,voice.priority,voice.gain,voice.dx,voice.dy)
+                if(isNativeAudioActive()) onNativeSound(voice.nativeId,voice.priority,voice.gain,voice.dx,voice.dy)
                 else if(voice.id==NightSound.CALL) spatialChime(GlassCue.CREATURE,voice.dx.toDouble(),voice.dy.toDouble())
                 else chime(GlassCue.HIT)
             } }

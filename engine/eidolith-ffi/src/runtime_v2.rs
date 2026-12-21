@@ -641,7 +641,11 @@ pub unsafe extern "C" fn eidolith_runtime_play_sound_v2(
         25 => SoundId::PackClasp,
         26 => SoundId::Axe,
         27 => SoundId::Hurt,
-        _ => return -2,
+        // WLD1 kinds 4..43 occupy 64..103. Never truncate unknown host IDs.
+        code => match SoundId::visitor_call(code) {
+            Some(call) => call,
+            None => return -2,
+        },
     };
     let res = catch_unwind(AssertUnwindSafe(|| {
         let rt = unsafe { &mut *handle };

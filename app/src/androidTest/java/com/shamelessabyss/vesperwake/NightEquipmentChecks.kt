@@ -80,7 +80,10 @@ internal object NightEquipmentChecks {
         val p=IntArray(28).apply { this[0]=0x574c4431; this[1]=16; this[2]=-24; this[3]=32 }
         fun listen(sid:Long,t:Long,prior:IntArray?=null)=ear.observe(sid,t,0.0,1.0,prior,p)
         check(listen(1,70)==null && listen(1,549)==null)
-        check(listen(1,550)==NightSound.Voice(24,2,.32f,-1.5f,1f))
+        val whale=checkNotNull(listen(1,550))
+        check(whale==NightSound.Voice(24,2,.32f,-1.5f,1f,16) && whale.nativeId==76)
+        for(kind in 1..43) check(whale.copy(species=kind).nativeId==(if(kind<4)24 else 60+kind))
+        check(whale.copy(id=27).nativeId==27 && whale.copy(species=44).nativeId==24)
         check(listen(1,551)==null && listen(2,2000)==null)
         p[2]=500
         check(listen(2,2500)==null)

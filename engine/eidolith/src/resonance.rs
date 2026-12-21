@@ -7,6 +7,7 @@ use std::f32::consts::FRAC_PI_2;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicU8, AtomicUsize, Ordering};
 
 mod night;
+mod calls;
 
 pub const MAX_VOICES: usize = 32;
 pub const DEFAULT_SAMPLE_RATE: f32 = 48_000.0;
@@ -38,6 +39,7 @@ pub enum SoundId {
     Arrow,
     Parry,
     CreatureCall,
+    VisitorCall(calls::Visitor),
     PackClasp,
     Axe,
     Hurt,
@@ -155,6 +157,7 @@ fn pack_command(cmd: AudioCommand) -> (u64, u64, u64, u64) {
                 SoundId::Arrow => 22u64,
                 SoundId::Parry => 23u64,
                 SoundId::CreatureCall => 24u64,
+                SoundId::VisitorCall(visitor) => u64::from(visitor.code()),
                 SoundId::PackClasp => 25u64,
                 SoundId::Axe => 26u64,
                 SoundId::Hurt => 27u64,
@@ -229,6 +232,7 @@ fn unpack_command(w0: u64, w1: u64, w2: u64, w3: u64) -> Option<AudioCommand> {
                 25 => SoundId::PackClasp,
                 26 => SoundId::Axe,
                 27 => SoundId::Hurt,
+                id @ 64..=103 => SoundId::visitor_call(u32::from(id))?,
                 _ => return None,
             };
             Some(AudioCommand::PlayVoice {
@@ -1168,7 +1172,7 @@ const fn sound_duration_secs(sound: SoundId) -> f32 {
         SoundId::MossStep | SoundId::EarthStep | SoundId::StoneStep => 0.105,
         SoundId::Swing | SoundId::Arrow | SoundId::Axe => 0.23,
         SoundId::Parry => 0.34,
-        SoundId::CreatureCall => 0.46,
+        SoundId::CreatureCall | SoundId::VisitorCall(_) => 0.46,
         SoundId::PackClasp => 0.15,
         SoundId::Hurt => 0.31,
     }
@@ -1228,6 +1232,7 @@ fn synth_voice_sample(v: &mut Voice, sample_rate: f32) -> f32 {
             (0.28 * p.sin() + 0.18 * (p * 3.0).sin()
                 + next_noise_f32(&mut v.rng_state) * env * 0.2) * env
         }
+        SoundId::VisitorCall(visitor) => calls::sample(visitor, v, t, sample_rate),
         SoundId::CreatureCall => {
             let chirp = (t * 2.0).fract();
             let attack = (chirp * 14.0).min(1.0);
