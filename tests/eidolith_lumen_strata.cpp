@@ -58,15 +58,28 @@ int main() {
             if (mask&8) ids[3]=raw;
             const auto face=rock::neighbors(ids,1,1,3,3,m);
             assert(face.mask==mask && face.open==!(mask&1));
+            assert(face.unsupported==!(mask&4));
+            assert(rock::natural(beds::unpack(raw)));
+            assert(!rock::natural({144,unsigned(m),false}));
+            assert(!rock::natural({191,unsigned(m),false}));
+            assert(!rock::natural({240,unsigned(m),false}));
             for (int frame=0; frame<(animated ? 8 : 3); ++frame) {
                 const int image=rock::slot(m,frame,mask);
                 assert(image>=0 && image<rock::sprites);
-                assert(assigned.insert(image).second);
+                const bool unique=assigned.insert(image).second;
+                assert(unique==((mask&~rock::keep(m))==0));
                 for (int y=0; y<16; ++y) for (int x=0; x<16; ++x) {
                     const int i=rock::pixelIndex(image,x,y);
                     assert(atlas[i+3]>0);
                     if (!animated || m==2) assert(atlas[i+3]==255);
                     else assert(atlas[i+3]<255);
+                    // Compare every packed row, including deduplicated
+                    // motion frames, to the direct per-pixel reference.
+                    const int crest=int(rock::mix(uint32_t(m*139+frame*331+x/2))%3u);
+                    const auto p=animated ? rock::moving(m,frame,mask,x,y) :
+                        rock::erode(rock::solid(m,frame,mask,x,y),crest,mask,x,y);
+                    assert(atlas[i]==uint8_t(p.rgb>>16) && atlas[i+1]==uint8_t(p.rgb>>8));
+                    assert(atlas[i+2]==uint8_t(p.rgb) && atlas[i+3]==p.alpha);
                     pigment=pigment*31u+uint32_t(atlas[i])*11u+uint32_t(atlas[i+1])*3u+atlas[i+2];
                 }
                 for (unsigned level=0; level<=15; ++level) {
@@ -99,7 +112,18 @@ int main() {
         Quad q{}; q.x1=q.y1=15;
         rock::paint(q,clock,0,0,beds::unpack(int(0x4100u|(239u+fill))),{15,true,false},1,3);
         assert(std::abs(q.y0-float(15-fill))<.001f && q.y1==15);
+        assert(std::abs((q.v1-q.v0)*rock::height-(16*fill/15.f-.1f))<.001f);
     }
+    for (int tile=0; tile<144; ++tile) {
+        Quad a{},b{};
+        rock::paint(a,{},0,0,{tile,7,false},{14,false,true},1,0);
+        rock::paint(b,{},46,62,{tile,7,false},{14,false,true},1,0);
+        assert(a.u0==b.u0 && a.v0==b.v0);
+    }
+    Quad supported{},fall{};
+    rock::paint(supported,clock,3,2,{-1,1,true},{10,false,true,false},1,0);
+    rock::paint(fall,clock,3,2,{-1,1,true},{10,false,true,true},1,0);
+    assert(fall.u0!=supported.u0 || fall.v0!=supported.v0);
     for (int f=0; f<3; ++f) {
         assert(rock::seam(0,8,f,8)==0 && rock::seam(15,8,f,2)==0);
         assert(rock::seam(8,0,f,1)==0 && rock::seam(8,15,f,4)==0);

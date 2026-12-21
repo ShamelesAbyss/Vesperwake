@@ -1732,9 +1732,7 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
 
                 // Only classify natural C4 beds. Journal edits, active Lumen
                 // and every untagged world keep their original Prisma IDs.
-                if (extended && bed.material && n<kMaxInstances &&
-                    ((tid>=0 && tid<kTerrainCount && (tid<144 || tid>=192)) ||
-                     (tid<0 && (bed.material==1 || (bed.material>=24 && bed.material<=27))))) {
+                if (extended && strata::natural(bed) && n<kMaxInstances) {
                     const auto face=strata::neighbors(frame.terrain_ids,c,r,cols,rows,bed.material);
                     const float t=beds::shade(deep_air,lvl,day,face.mask!=15);
                     QuadInstance q{};
