@@ -807,7 +807,7 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
             }
         }
     }
-    fun animal(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Double,u:Float,animate:Boolean,nativeField:Boolean=false) {
+    fun animal(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Double,u:Float,animate:Boolean,nativeField:Boolean=false,homeMark:Int=0) {
         val p=wild ?: return
         if(p[1] in 4..43){
             val x=mx+((p[2]/16.0-cx)*u).toFloat()
@@ -841,6 +841,8 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
                 b.floats[i+7]=p[6].toFloat()
                 b.floats[i+8]=if(animate)1f else 0f
                 b.floats[i+9]=Math.floorMod(p[2]*p[4],16).toFloat()
+                // WLD1 remains valid without a matching WLF1 home.
+                if(homeMark in 1..32768)b.floats[i+10]=homeMark.toFloat()
                 b.floats[i+15]=3f
                 return
             }

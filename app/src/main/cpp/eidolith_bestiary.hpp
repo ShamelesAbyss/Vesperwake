@@ -20,13 +20,18 @@ template<class Q> struct Brush {
     unsigned n=0;
     bool overflow=false;
     const int id, action;
+    // Optional WLF1 home-cell mark in command 8 revision 3's unused tb.
+    // Zero is the legacy WLD1 projection. Never seed from the screen pose.
+    const unsigned mark, pattern;
     const bool move, watch, strike, feed, sleeping, stalking, sheltering;
     const float wing, stride;
     explicit Brush(const Q& source,Q* dst) noexcept:
         q(source),out(dst),id(int(q.u0)),action(int(q.u1)),
+        mark(unsigned(q.tb)),pattern((mark^(mark>>7))&3u),
         move(q.tr!=0 && q.v1==0 && action!=8),watch(action==8),strike(action==9),feed(action==11),
         sleeping(action==4),stalking(action==5),sheltering(action==7),
-        wing(move?std::sin(q.y1*tau*(id==12?19.f:id==8?14.f:id==4?2.f:7.f)/240.f):0.f),
+        wing(move?std::sin(q.y1*tau*(id==12?19.f:id==8?14.f:id==4?2.f:7.f)/240.f
+                          +float(mark&31u)*(tau/32.f)):0.f),
         stride(move?q.tg*tau/16.f:0.f) {}
     void block(float x,float y,float w,float h,unsigned a,unsigned b=0) noexcept {
         if(w<=0||h<=0)return;
@@ -83,8 +88,10 @@ template<class Q> struct Brush {
         const float back=(tall?-.095f:hare||vole?.265f:bear?.018f:.109f)
                          +(watch?.105f:strike?-.035f:sleeping?.106f:stalking?.079f:sheltering?.056f:0.f);
         const float span=vole?.236f:hare?.285f:bear?.45f:wolf?.44f:lynx?.301f:.37f;
-        unsigned fur=deer?0xffbf663d:goat?0xffe0e1ce:bear?0xff594254:hare?0xfff1c076:
-            jackal?0xff93587d:lynx?0xff9398a8:wolf?0xff70534c:0xff945b40;
+        constexpr unsigned briar[]={0xff594254,0xff77514c,0xff5b3b39,0xff67526a};
+        constexpr unsigned shard[]={0xff93587d,0xffb45f86,0xff875499,0xff865d7a};
+        unsigned fur=deer?0xffbf663d:goat?0xffe0e1ce:bear?briar[pattern]:hare?0xfff1c076:
+            jackal?shard[pattern]:lynx?0xff9398a8:wolf?0xff70534c:0xff945b40;
         unsigned shade=goat?0xff7c8198:hare?0xffa65143:0xff412f44;
         if(deer||wolf||jackal||vole) {
             float ty=back+(vole?.17f:deer?(action==3?-.42f:.17f):watch?.19f:-.15f+.07f*wing);
@@ -118,8 +125,24 @@ template<class Q> struct Brush {
             for(int i=0;i<4;i++)
                 bone(span*.31f+.064f*i,back-.168f,span*.13f+.06f*i,back-.324f+i*.026f,.062f,.02f,bear?gold:fur,5);
         }
-        if(jackal||lynx||wolf) for(int i=0;i<4;i++)
-            block(-.23f+i*.11f,back-.177f,.066f,.084f+(i%2)*.057f,jackal?0xffe2aec9:night);
+        if(bear) {
+            // Serrated ochre guard hairs continue the gold shoulder ridge.
+            for(int i=0;i<3;i++){
+                float x=-.284f+.115f*i;
+                float tip=back-.248f-((pattern>>i)&1u)*.065f;
+                bone(x,back-.119f,x-.087f,tip,.068f,.027f,0xffb17449,4);
+                block(x-.117f,tip-.032f,.062f,.062f,ivory);
+            }
+        }
+        if(jackal||lynx||wolf) for(int i=0;i<4;i++){
+            float x=-.23f+i*.11f;
+            if(jackal) {
+                // Angled flashes on the flanks echo the glass shelves.
+                float y=back-.138f+((pattern+i)%2)*.081f;
+                block(x-.043f,back-.178f,.078f,y-back+.238f,0xffe2aec9);
+                block(x,y,.071f,.089f,(i%2)?cool:ivory);
+            } else block(x,back-.177f,.066f,.084f+(i%2)*.057f,night);
+        }
         float hx=span+.094f+(feed?.085f:sleeping?-.141f:stalking?.077f:0.f);
         float hy=feed?.295f:sleeping?.244f:back-(sheltering?.052f:stalking?.017f:tall?.31f:vole?.058f:watch?.01f:.126f);
         bone(span*.72f,back,hx,hy,.155f,.099f,fur);
@@ -155,8 +178,11 @@ template<class Q> struct Brush {
         const bool spire=id==11, kite=id==7, hollow=id==36, prism=id==34;
         const float reach=spire?.73f:dragon?.99f:hawk?.83f:swift?.64f:kite?.77f:hollow?.69f:owl?.48f:.52f;
         const float beat=folded?-.39f:stalking?-.14f+wing*.1f:.30f+wing*.42f;
-        unsigned hue=id==12?0xffcf813e:id==20?0xfff59fcc:id==34?0xffb6a1ff:id==36?0xff624575:
-            dragon?(id==9?0xff579dc1:0xffc18c57):owl?0xff986349:hawk?0xffa57469:
+        constexpr unsigned mirror[]={0xfff59fcc,0xffbc9ff3,0xffe881aa,0xff91c7df};
+        constexpr unsigned spark[]={0xffcf813e,0xffdd9350,0xffc66345,0xffb87644};
+        constexpr unsigned tuft[]={0xff986349,0xffaa764f,0xff865b56,0xff85614b};
+        unsigned hue=id==12?spark[pattern]:id==20?mirror[pattern]:id==34?0xffb6a1ff:id==36?0xff624575:
+            dragon?(id==9?0xff579dc1:0xffc18c57):owl?tuft[pattern]:hawk?0xffa57469:
             swift?0xff425d96:id==7?0xffa24452:0xffdface6;
         if(dragon)for(int i=0;i<14;i++)
             block(-.15f-i*.066f,.065f+.118f*std::sin(.38f*i+wing),.119f,.135f-i*.006f,hue,night);
@@ -193,12 +219,24 @@ template<class Q> struct Brush {
                 if(id==12)edge+=.158f*f;
                 block(dx*s-.048f,edge,.096f,depth,hue,ink);
                 block(dx*s-.043f,edge,.086f,.037f,(moth||i%4==1)?ivory:night);
-                if(moth&&i%3==0)block(dx*s-.038f,edge+.093f,.08f,.086f,id==20?cool:ink);
+                if(id==12&&i%3==0)block(dx*s-.038f,edge+.093f,.08f,.086f,ink);
+                if(id==20&&i%4==0)block(dx*s-.038f,edge+.042f,.08f,.084f,cool);
+                if(owl && i>3 && (i+(pattern&1u))%3==0)
+                    block(dx*s-.038f,edge+depth-.092f,.076f,.079f,ivory);
                 if((bat||dragon)&&i%4==0)block(dx*s-.018f,edge,.04f,depth,night);
             }
             if(moth) {
-                oval(s*(id==20?.232f:.186f),.197f,id==20?.215f:.121f,id==20?.133f:.205f,hue,night,5);
-                if(id==20)bone(s*.218f,.194f,s*.413f,.416f,.056f,.019f,cool,7);
+                if(id==20){
+                    // Swallowtail follows the wing rather than hanging in
+                    // midair as the front pair close. Mirror the two eyespots.
+                    float x=folded?.118f:.239f+.015f*float(pattern);
+                    float y=folded?.253f:.163f-beat*.126f;
+                    bone(s*x,y,s*(x+(folded?.062f:.164f)),y+.241f,.055f,.019f,cool,7);
+                    oval(s*x,y,folded?.112f:.216f,.148f,hue,night,6);
+                    block(s*x-.081f,y-.079f,.162f,.162f,ivory);
+                    block(s*x-.055f,y-.049f,.11f,.105f,ink);
+                    block(s*x-.033f,y-.062f,.066f,.064f,cool);
+                } else oval(s*(folded?.116f:.186f),.197f,.121f,.205f,hue,night,5);
                 bone(0,-.095f,s*.115f,-.29f,.025f,.018f,gold,4);
             }
         }
@@ -207,7 +245,10 @@ template<class Q> struct Brush {
         if(owl||bat) {
             for(float s:{-1.f,1.f}) {
                 bone(s*.086f,-.065f,s*.135f,-.234f,.06f,.025f,ink,4);
-                if(owl)oval(s*.075f,-.043f,.082f,.091f,ivory,gold,4);
+                if(owl){
+                    bone(s*.102f,-.108f,s*.196f,-.282f,.046f,.022f,hue,5);
+                    oval(s*.075f,-.043f,.082f,.091f,ivory,gold,4);
+                }
                 eye(s*.077f,-.04f);
             }
             block(-.031f,.05f,.062f,.074f,gold);
@@ -394,7 +435,8 @@ template<class Q> struct Brush {
             eye(.412f,head-.021f);
         } else {
             bool frog=id==18;
-            unsigned hide=frog?0xffaaba4e:0xffd34b42;
+            constexpr unsigned reed[]={0xffaaba4e,0xff8db85b,0xffc8bc57,0xff78b37a};
+            unsigned hide=frog?reed[pattern]:0xffd34b42;
             if(!frog)bone(-.116f,.285f,-.68f,.35f+.05f*wing,.109f,.025f,red,10);
             oval(0,.285f,frog?.307f:.395f,.15f,hide,night);
             oval(.222f,.284f,.148f,.122f,hide,gold);
@@ -405,6 +447,7 @@ template<class Q> struct Brush {
             }
             if(frog){
                 oval(-.192f,.319f,.169f,.118f,hide,0xff537338);
+                for(int i=0;i<3;++i)block(-.21f+.12f*i,.179f+.042f*((pattern+i)%2),.067f,.067f,ivory);
                 oval(.215f,.361f,.11f,.085f,gold,red,5);
                 oval(.207f,.174f,.112f,.092f,hide,hide,5);
                 for(int i=0;i<3;i++)block(.165f+i*.081f,.439f,.055f,.06f,gold);
@@ -434,6 +477,7 @@ template<class Q> unsigned drawAtlasAnimal(const Q& q,Q* dst,unsigned room,float
        std::abs(q.v0)!=1||q.u1<0||q.u1>12||q.u1!=std::floor(q.u1)||
        (q.v1!=0&&q.v1!=1)||(q.tr!=0&&q.tr!=1)||q.tg<0||q.tg>=16||
        q.tg!=std::floor(q.tg)||q.y1!=std::floor(q.y1)||
+       q.tb<0||q.tb>32768||q.tb!=std::floor(q.tb)||
        q.x0< -2*q.x1||q.x0>width+2*q.x1||q.y0< -2*q.x1||q.y0>height+2*q.x1)return 0;
     bestiary::Brush<Q> brush(q,dst);
     brush.paint();

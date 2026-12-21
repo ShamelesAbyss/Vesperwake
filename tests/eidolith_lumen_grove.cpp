@@ -6,11 +6,72 @@
 #include <cassert>
 #include <cstdio>
 #include <limits>
+#include <fstream>
+#include <vector>
 struct Instance {
     float x0,y0,x1,y1,u0,v0,u1,v1,tr,tg,tb,ta,br,bg,bb,ba;
     unsigned flags;
 };
-int main(){
+// The normal run measures geometric overlap. To measure real alpha,
+// decompress app/src/main/assets/prisma/lanternfen.rgba.gz and pass that
+// raw 512x512 RGBA file as the first argument to this executable.
+static void crowns(const char* path){
+    using namespace eidolith::lumen;
+    std::vector<unsigned char> page;
+    if(path) {
+        page.resize(512*512*4);
+        std::ifstream file(path,std::ios::binary);
+        file.read(reinterpret_cast<char*>(page.data()),page.size());
+        assert(file && file.peek()==std::char_traits<char>::eof());
+    }
+    static constexpr int pitch=18,w=16*pitch;
+    auto mask=[&](Instance tree){
+        std::array<Instance,kTreeBudget> batch{};
+        const auto n=drawTree(tree,batch.data(),kTreeBudget,float(w),float(w));
+        std::bitset<w*w> bits;
+        for(unsigned j=0;j<n;++j){
+            const auto& p=batch[j];
+            for(int y=int(std::ceil(p.y0-.5f));y<int(std::ceil(p.y1-.5f));++y){
+                for(int x=int(std::ceil(p.x0-.5f));x<int(std::ceil(p.x1-.5f));++x){
+                    assert(x>=0 && y>=0 && x<w && y<w);
+                    if(p.flags==4 && !page.empty()){
+                        const float a=(x+.5f-p.x0)/(p.x1-p.x0), b=(y+.5f-p.y0)/(p.y1-p.y0);
+                        const int u=int((p.u0+(p.u1-p.u0)*a)*512);
+                        const int v=int((p.v0+(p.v1-p.v0)*b)*512);
+                        assert(u>=0 && u<512 && v>=0 && v<512);
+                        if(page[4*(v*512+u)+3]<128)continue;
+                    }
+                    bits.set(y*w+x);
+                }
+            }
+        }
+        assert(bits.test((w-pitch-1)*w+int(tree.x0)));
+        return bits;
+    };
+    for(int sp:{9,13,8}){
+        unsigned key=54821371u;
+        auto next=[&](){key=key*1664525u+1013904223u;return key>>16;};
+        double coverage=0;
+        for(int i=0;i<96;i++){
+            const auto f=next(),m=next();
+            Instance a{w/2-2*pitch,w-pitch,pitch,float((i*7)%240),2,float(sp),3,
+                       (f&1u)?1.f:-1.f,float(f),0,0,0,0,0,0,1,9};
+            Instance b=a;
+            b.x0+=4*pitch;b.tr=float(m);b.v1=(m&1u)?1.f:-1.f;
+            auto near=mask(a),far=mask(b);
+            // Keep substantial cover while breaking up continuous bands.
+            assert(near.count()>pitch*pitch*5);
+            coverage+=double((near&far).count())/std::min(near.count(),far.count());
+        }
+        const double mean=100*coverage/96.;
+        std::printf("GRV1 species %d mean %s overlap %.2f%% for 96 pairs\n",
+                    sp,path?"opaque":"bounds",mean);
+        assert(mean<(path ? 8.0 : 16.0));
+    }
+}
+
+int main(int argc,char** argv){
+    crowns(argc>1 ? argv[1] : nullptr);
     using eidolith::lumen::drawTree;
     using namespace eidolith::lumen;
     std::array<Instance,kHearthBudget+1> house{};

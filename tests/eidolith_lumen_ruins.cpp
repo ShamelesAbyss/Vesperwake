@@ -59,13 +59,57 @@ int main(){
     assert(closest>=10);
     {
         Instance q{24,24,20,10,4,1,1,0,1,3,0,0,0,0,0,3,8};
-        for(auto field:{&q.u0,&q.v0,&q.u1,&q.v1,&q.tr,&q.tg,&q.y1,&q.ba}){
+        for(auto field:{&q.u0,&q.v0,&q.u1,&q.v1,&q.tr,&q.tg,&q.tb,&q.y1,&q.ba}){
             auto saved=*field;
             for(float invalid:{-2.f,44.5f,std::numeric_limits<float>::quiet_NaN()}){
                 *field=invalid;
                 assert(!drawWild(q,out.data(),kAtlasAnimalBudget,48,48));
             }
             *field=saved;
+        }
+    }
+    // Revision 3 accepts an optional WLF1 mark, including the final
+    // representable variant. It changes plumage even with motion reduced.
+    for(int id:{12,18,20,21,28,29}){
+        std::array<Instance,kAtlasAnimalBudget> still{},other{};
+        Instance q{24,24,20,0,float(id),1,1,0,0,0,1,0,0,0,0,3,8};
+        assert(drawWild(q,still.data(),kAtlasAnimalBudget,48,48));
+        q.tb=2;
+        assert(drawWild(q,other.data(),kAtlasAnimalBudget,48,48));
+        assert(std::memcmp(still.data(),other.data(),sizeof(still)));
+        q.tb=32769;
+        assert(!drawWild(q,other.data(),kAtlasAnimalBudget,48,48));
+        for(int key:{1,2,3,4,77,32768})for(int action:{1,4,7,8,9}){
+            q.u1=float(action);
+            q.tb=float(key);
+            for(int motion:{0,1})for(int stop:{0,1}){
+                q.tr=float(motion);q.v1=float(stop);
+                for(int t:{0,13,55,89,150,239}){
+                    q.y1=float(t);q.tg=float(t%16);
+                    unsigned n=drawWild(q,other.data(),kAtlasAnimalBudget,48,48);
+                    assert(n&&n<=kAtlasAnimalBudget);
+                    if(!t)still=other;
+                    if(!motion||stop||action==8)
+                        assert(!std::memcmp(still.data(),other.data(),sizeof(Instance)*n));
+                    if(action==8||action==9)assert(other[n-1].y0<=9&&other[n-1].ta==1);
+                    for(unsigned j=0;j<n;j++)
+                        assert(other[j].x0>=0&&other[j].x1<=48&&other[j].y0>=0&&other[j].y1<=48);
+                }
+            }
+        }
+    }
+    // Same pigment, different homes. Wing beats separate in motion, yet
+    // a resting or warned animal never picks a time-dependent phase.
+    {
+        std::array<Instance,kAtlasAnimalBudget> a{},b{};
+        Instance q{24,24,20,0,20,1,1,0,0,0,1,0,0,0,0,3,8};
+        for(float motion:{0.f,1.f}){
+            q.tr=motion;
+            q.tb=1;
+            unsigned n=drawWild(q,a.data(),kAtlasAnimalBudget,48,48);
+            q.tb=5;
+            assert(n&&n==drawWild(q,b.data(),kAtlasAnimalBudget,48,48));
+            assert((std::memcmp(a.data(),b.data(),sizeof(Instance)*n)!=0)==(motion!=0));
         }
     }
     // The same stationary body must remain legible when the ecological
