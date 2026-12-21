@@ -6,6 +6,10 @@ package com.shamelessabyss.vesperwake
 internal object NightPackLayout {
     data class Header(val direct:List<Int>,val more:Boolean)
 
+    /** The list shares a 1.32 : 1 split with the portrait. Leave the
+     * fractional edge and row margins free when measuring filter buttons. */
+    fun listWidth(available:Int,split:Boolean)=if(split) (available*.56f).toInt() else available
+
     fun header(available:Int,widths:List<Int>,active:Int,more:Int,close:Int,
                needMore:Boolean):Header {
         if(!needMore && widths.sum()+close<=available) return Header(widths.indices.toList(),false)
