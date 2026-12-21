@@ -90,6 +90,22 @@ internal object FieldStripChecks {
             }
             check(p.contentEquals(before))
         }
+        for(verb in listOf(170,174,175)) {
+            val p=IntArray(28).apply {
+                this[0]=RootsPanel.QUERY
+                this[7]=90
+                this[3]=verb
+                this[27]=256+512+1024
+            }
+            val shore=RootsPanel(3,p,IntArray(0),IntArray(0))
+            check(FieldStrip.actionMark(shore,verb)==22 && NightSound.accepted(verb,0)==25)
+            val offer=shore.label(6)
+            val market=NightStores.from(p,null,null,null).market
+            // An earlier RootsPanel may not know the coastal variants. Only
+            // display an offered service when it has a real resource label.
+            check(market.last()==(offer.ifBlank { "A bite on your line" }))
+            check(" = " !in offer)
+        }
         check(NightSound.accepted(97,0)==NightSound.accepted(98,0) && NightSound.accepted(97,0)!=null)
         println("FIELD_STRIP_PASS ${sample.size*8} batches, peak $peak/320, exact touch centers and no inactive action labels")
     }
