@@ -414,7 +414,11 @@ impl VesperWorld {
             + self.seed.rem_euclid(1009) * 17)
             .rem_euclid(11);
         let kind = RANGE + 2 * row as i32 + i32::from(roll < 4);
-        if self.watershed_rules() && matches!(kind, 18 | 19) && !self.wick_site(x, y) {
+        if self.watershed_rules()
+            && matches!(kind, 18 | 19)
+            && (!self.wick_site(x, y)
+                || (self.terrain_version() == COSMO_RIVER && self.roost_at(x, y)))
+        {
             return None;
         }
         let row = if travel(kind) == Travel::Air
@@ -594,14 +598,16 @@ impl VesperWorld {
         let previous = v;
         let a = &mut v.actor;
         let (x, y) = (a.x.div_euclid(16), a.y.div_euclid(16));
-        if !self.visitor_cell(v.kind, x, y) {
-            return None;
+        let mode = travel(v.kind);
+        // A grounded body normally sits at the row centre. Finish the last
+        // fraction of a fall even after its feet first enter a valid cell.
+        if !self.visitor_cell(v.kind, x, y) || (mode == Travel::Foot && a.y.rem_euclid(16) != 8) {
+            return self.settle_on_shelf(v);
         }
         let (px, py) = (self.x.floor() as i32, self.y.floor() as i32);
         let (rx, ry) = v.root;
         let now = self.clock_ticks;
         let creature = species(v.kind);
-        let mode = travel(v.kind);
         let d = x.abs_diff(px).max(y.abs_diff(py));
         let predator = v.kind % 2 != 0;
         let ward = predator && d <= 6 && self.range_ward(px, py);
@@ -773,6 +779,16 @@ impl VesperWorld {
             && self.visitor_cell(v.kind, a.x.div_euclid(16), (a.y + sy).div_euclid(16))
         {
             a.y += sy;
+        }
+        // WLD1 and WLF1 identify the focus by species and body position.
+        // Leave space for flockmates instead of merging into the same pose.
+        if !predator
+            && (a.x, a.y) != (previous.actor.x, previous.actor.y)
+            && self.terrain_version() == COSMO_RIVER
+            && self.crowds_neighbour(v.kind, (a.x, a.y), (previous.actor.x, previous.actor.y))
+        {
+            a.x = previous.actor.x;
+            a.y = previous.actor.y;
         }
         // Contact in the same legal cell, once per warning. Wildlife
         // cannot kill, spill a pack, or consume a boss treatment.
@@ -988,12 +1004,12 @@ impl VesperWorld {
         self.marsh_tick();
     }
     pub(crate) fn disturb(&mut self, x: i32, y: i32) {
+        let river = self.terrain_version() == COSMO_RIVER;
         if let Some(v) = self.wild.visitor.as_mut() {
             if v.variant >= 0 && v.root == (x, y) {
                 self.wild.visitor = None;
             } else if v.root.0.abs_diff(x) <= 6 && v.root.1.abs_diff(y) <= 8 {
-                v.actor.next = 0;
-                v.actor.alarm = self.clock_ticks.saturating_add(72);
+                v.heard_cut(self.clock_ticks, river);
                 self.wild.last_cut = Some((x, y));
             }
         }
@@ -1004,8 +1020,7 @@ impl VesperWorld {
                 } else if v.actor.x.div_euclid(16).abs_diff(x) <= 6
                     && v.actor.y.div_euclid(16).abs_diff(y) <= 8
                 {
-                    v.actor.next = 0;
-                    v.actor.alarm = self.clock_ticks.saturating_add(72);
+                    v.heard_cut(self.clock_ticks, river);
                     self.wild.last_cut = Some((x, y));
                 }
             }

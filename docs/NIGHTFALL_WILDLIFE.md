@@ -12,6 +12,16 @@ The active slot still uses WLD1. On the worker that publishes that slot, `waterR
 
 In ordinary wildlife decisions, compatible predators stalk visible prey, grazers break away, and schools and flocks can follow a neighbour. Rain drives visitors toward a nearby canopy or overhang. Grazers and perched birds can settle at night. The species rig handles posture, ears, folded wings and closed eyes. These interactions do not grant inventory, silently damage the player or permanently remove prey.
 
+## Cutting a path for a stranded animal
+
+On River terrain 4, mine the block under a ground animal. An ordinary resident now drops to the first stable, dry shelf up to three blocks below. Open the wall beside a stranded grazer and it can walk into that space. A falling hunter breaks off its attack and takes the usual 270 ticks to recover. Further digging cannot shorten that interval. A solid ceiling or a sealed diagonal corner also breaks a predator’s view of prey.
+
+The [mining test](../engine/eidolith/tests/neighbours.rs) uses five fresh Tiny starts. On seed `40303`, wait 12 ticks, mine `105,5` below the banner deer, wait 12 more ticks and open `106,5`. On `1963716225`, start mining `244,-20` at tick 72 under the snow goat, then open `243,-20` after it lands. These timings reproduce the host checks. Wildlife moves during normal play.
+
+An occupied reed cannot acquire a second frog at the same home. Moving flockmates keep a small gap so they stay visible as separate bodies. The spacing check compares at most ten other residents and reads no terrain.
+
+A one-block drop takes three wildlife beats. The same home and body remain in WLF1. Only a lost foothold or unfinished fall needs the extra scan of at most four body cells per beat. Social sight tests span at most 11 columns and three rows. Deep shafts, submerged openings and blocked cells can still retire a visitor. Only the excavation persists across a reload.
+
 ## Reproduction and evidence
 
 Run at the game root with a release Rust toolchain.
@@ -24,8 +34,8 @@ c++ -std=c++17 -O2 -Iapp/src/main/cpp tests/eidolith_lumen_ruins.cpp -o wildlife
 ./wildlife-probe
 ```
 
-* Twelve C4 Tiny starts, each walking and jumping 700 ticks, saw up to 12 simultaneous descriptors. The test checks movement bounds, continuity around the former cutoffs, focus identity and immutable reads. Seed 1963716225 averaged five actors in the test window. Seed 40101 averaged one. Population remains dependent on the available habitat.
-* A full 14,400-tick cycle at each of these starts observed 14 regional species in total. The suite requires sleep, pursuit, group travel, shelter and feeding. It rejects a visitor observed in solid terrain. The native C++ sweep exercised 145,600 poses across 40 regional rigs with a 169 of 176 peak. The paired bank used 193 of 224. Those are host observations. They do not establish device frame time or a physical Fold result.
+* Fourteen C4 Tiny starts, including the reed at seed 1021 and the two tuft owls at seed −1010, each walking and jumping 700 ticks, saw up to 12 simultaneous descriptors. The test checks movement bounds, continuity around the former cutoffs, focus identity and immutable reads. Seed 1963716225 averaged five actors in the test window. Seed 40101 averaged one. Population remains dependent on the available habitat.
+* A full 14,400-tick cycle at each of the original twelve starts observed 14 regional species in total. The suite requires sleep, pursuit, group travel, shelter and feeding. It rejects a visitor observed in solid terrain. The native C++ sweep exercised 145,600 poses across 40 regional rigs with a 169 of 176 peak. The paired bank used 193 of 224. Those are host observations. They do not establish device frame time or a physical Fold result.
 * [The shared route](../app/src/androidTest/assets/nightfall-route.txt) starts empty in C4 Tiny seed 1963716225. Gather, barter, build and repair a shelter, mine and forge equipment, choose a Chime, defend and strike in nine fights, claim each reward and return to column 238. The host test verifies mask 959 for Gilded Rot or 895 for Nullbloom and a byte-identical reload before continuing. The Android test accelerates the same ordinary simulation commands and holds each milestone for a rendered frame. It uses touches for Save and the ending. A second invocation verifies a normal cold reopening. This is a command replay, with separate touch and device checks still needed to judge controller usability.
 
 ## Foundry cross-check

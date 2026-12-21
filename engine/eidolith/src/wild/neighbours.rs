@@ -15,6 +15,13 @@ pub(super) struct Neighbours {
     bearing: i32,
 }
 impl Visitor {
+    pub(super) fn heard_cut(&mut self, now: i64, river: bool) {
+        // More digging must not bring a recovering predator back into combat early.
+        if !river || self.actor.intent != RETREAT {
+            self.actor.next = 0;
+        }
+        self.actor.alarm = now.saturating_add(72);
+    }
     pub(super) fn resident(&self, x: i32, y: i32) -> bool {
         let ax = self.actor.x.div_euclid(16);
         let ay = self.actor.y.div_euclid(16);
@@ -30,6 +37,32 @@ impl Visitor {
     }
 }
 impl VesperWorld {
+    // Give the first occupant of a reed its home for its full lifetime.
+    pub(crate) fn bank_resident_at(&self, x: i32, y: i32) -> bool {
+        self.wild
+            .neighbours
+            .slots
+            .iter()
+            .flatten()
+            .chain(self.wild.visitor.iter())
+            .any(|v| matches!(v.kind, 18 | 19) && v.root == (x, y))
+    }
+    pub(super) fn crowds_neighbour(&self, kind: i32, next: (i32, i32), prev: (i32, i32)) -> bool {
+        self.wild
+            .neighbours
+            .slots
+            .iter()
+            .flatten()
+            .chain(self.wild.visitor.iter())
+            .any(|v| {
+                if v.kind != kind || v.variant == -2 {
+                    return false;
+                }
+                let gap = |(x, y)| v.actor.x.abs_diff(x).max(v.actor.y.abs_diff(y));
+                let d = gap(next);
+                d < 6 && d < gap(prev)
+            })
+    }
     // One new area per wildlife beat. Candidate columns are anchored in world
     // space. Neither the screen width nor crossing a cache boundary rerolls them.
     fn recruit(&mut self, x: i32, foot: i32) {
@@ -208,6 +241,78 @@ pub(super) const FOLLOW: i32 = 6;
 pub(super) const SHELTER: i32 = 7;
 
 impl VesperWorld {
+    // A mined floor is not a death. Keep the same identity and horizontal
+    // position while settling onto a short, dry drop. Recheck the column
+    // on each beat because the player can place a block during the fall.
+    pub(super) fn settle_on_shelf(&self, mut v: Visitor) -> Option<Visitor> {
+        if self.terrain_version() != COSMO_RIVER
+            || v.variant != -1
+            || travel(v.kind) != Travel::Foot
+        {
+            return None;
+        }
+        let a = &mut v.actor;
+        let (x, y) = (a.x.div_euclid(16), a.y.div_euclid(16));
+        for row in y..=y + 3 {
+            if self.tile(x, row) != 0
+                || self.flowing(x, row)
+                || matches!(
+                    self.continental_cell(x, row)?.matter,
+                    Matter::Water | Matter::Lava
+                )
+            {
+                return None;
+            }
+            if self.tile(x, row + 1) == 0 {
+                continue;
+            }
+            if !self.visitor_cell(v.kind, x, row) || self.shifting_floor(x, row + 1) {
+                return None;
+            }
+            let target = center(row);
+            let step = if a.y.rem_euclid(16) == 8 { 4 } else { 8 };
+            a.y += (target - a.y).clamp(-step, step);
+            a.goal = (a.x, target);
+            // Falling interrupts even a committed lunge. Hunters take the
+            // existing full recovery interval before any new warning.
+            let predator = v.kind % 2 != 0;
+            a.intent = if predator { RETREAT } else { 3 };
+            a.next = self
+                .clock_ticks
+                .saturating_add(if predator { 270 } else { 18 });
+            return Some(v);
+        }
+        None
+    }
+
+    // Sample along the longer axis, including vertical lines. A diagonal
+    // may pass a corner only when at least one orthogonal step is legal.
+    // The social scan admits spans of at most 11 columns and three rows.
+    fn visible_neighbour(&self, kind: i32, from: (i32, i32), to: (i32, i32)) -> bool {
+        let (dx, dy) = (to.0 - from.0, to.1 - from.1);
+        if dx.abs() > 11 || dy.abs() > 3 {
+            return false;
+        }
+        let n = dx.abs().max(dy.abs());
+        let mut prev = from;
+        for i in 1..=n {
+            let next = (
+                (center(from.0) + 16 * dx * i / n).div_euclid(16),
+                (center(from.1) + 16 * dy * i / n).div_euclid(16),
+            );
+            if !self.visitor_cell(kind, next.0, next.1)
+                || (next.0 != prev.0
+                    && next.1 != prev.1
+                    && !self.visitor_cell(kind, next.0, prev.1)
+                    && !self.visitor_cell(kind, prev.0, next.1))
+            {
+                return false;
+            }
+            prev = next;
+        }
+        true
+    }
+
     // One decision per existing AI interval, not a second animal clock.
     // Nearby residents can be sensed on the same ledge or in the same
     // medium. The normal axis-by-axis movement test still owns collision.
@@ -257,13 +362,8 @@ impl VesperWorld {
             };
             // Only chase a visible target. A wall, blocked pool or missing
             // footing breaks the pursuit, even at less than one tile.
-            let sight = || {
-                (1..=x.abs_diff(target) as i32).all(|i| {
-                    let along = x + i * toward;
-                    let delta = other.actor.y.div_euclid(16) - y;
-                    self.visitor_cell(v.kind, along, y + delta * i / (target - x).abs().max(1))
-                })
-            };
+            let sight =
+                || self.visible_neighbour(v.kind, (x, y), (target, other.actor.y.div_euclid(16)));
             if hunter
                 && behavior != Behavior::Guard
                 && (behavior != Behavior::Ambush || range <= 3)
@@ -289,7 +389,7 @@ impl VesperWorld {
                 .min_by_key(|t| t[0].abs_diff(x))
                 .map(|t| t[0]);
             if let Some(col) = under_tree {
-                if self.visitor_cell(v.kind, col, y) {
+                if self.visible_neighbour(v.kind, (x, y), (col, y)) {
                     return Some((SHELTER, (center(col), center(y))));
                 }
             }
@@ -308,11 +408,125 @@ impl VesperWorld {
             if matches!(behavior, Behavior::Flock | Behavior::School)
                 && gap >= 3
                 && x.abs_diff(v.root.0) < 6
+                && self.visible_neighbour(
+                    v.kind,
+                    (x, y),
+                    (r.actor.x.div_euclid(16), r.actor.y.div_euclid(16)),
+                )
             {
                 let behind = r.actor.x - (r.actor.facing * 2 * 16);
                 return Some((FOLLOW, (behind, r.actor.y)));
             }
         }
         None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::genesis::Size;
+
+    fn river() -> VesperWorld {
+        VesperWorld::begin_continental_versioned(
+            WorldKey {
+                seed: 40303,
+                size: Size::Tiny,
+                id: [44; 16],
+            },
+            COSMO_RIVER,
+            1,
+        )
+        .unwrap()
+    }
+
+    fn actor(kind: i32, x: i32, y: i32) -> Visitor {
+        Visitor {
+            kind,
+            root: (x, y + 1),
+            variant: -1,
+            climb: None,
+            actor: Animal {
+                x: center(x),
+                y: center(y),
+                facing: 1,
+                awake: true,
+                ..Animal::default()
+            },
+        }
+    }
+
+    #[test]
+    fn overhead_and_diagonal_cover_break_pursuit_in_both_directions() {
+        let mut w = river();
+        let (x, y) = (-31, w.surface(-31) - 18);
+        let hawk = actor(13, x, y);
+        for dx in [-1, 0, 1] {
+            let moth = actor(12, x + dx, y + 3);
+            w.wild.neighbours.slots[0] = Some(hawk);
+            w.wild.neighbours.slots[1] = Some(moth);
+            assert_eq!(w.social_goal(hawk, false).unwrap().0, STALK);
+            assert_eq!(w.social_goal(moth, false).unwrap().0, 3);
+            assert!(w.change_tile(x, y + 1, 3));
+            assert_eq!(w.social_goal(hawk, false), None);
+            assert_eq!(w.social_goal(moth, false), None);
+            assert!(w.change_tile(x, y + 1, 0));
+        }
+        // The short diagonal between two solid faces is sealed.
+        assert!(w.change_tile(x, y + 1, 3));
+        assert!(w.change_tile(x + 1, y, 3));
+        assert!(!w.visible_neighbour(13, (x, y), (x + 1, y + 1)));
+        assert!(w.change_tile(x, y + 1, 0));
+        assert!(w.visible_neighbour(13, (x, y), (x + 1, y + 1)));
+        assert!(w.visible_neighbour(13, (x, y), (x, y)));
+        assert!(!w.visible_neighbour(13, (x, y), (x - 12, y)));
+        assert!(!w.visible_neighbour(13, (x, y), (x, y + 4)));
+    }
+
+    #[test]
+    fn a_cut_can_interrupt_a_strike_but_never_land_it_or_cross_a_block() {
+        let mut w = river();
+        let x = w.world_plan().unwrap().spawn_x + 45;
+        let y = w.surface(x) - 16;
+        // A controlled encounter fixture. The integration test mines a
+        // natural resident's support with the public work_mine command.
+        w.x = x as f64 + 0.5;
+        w.y = (y + 3) as f64 + 0.28;
+        w.roots.active = true;
+        w.wild.tools = 1;
+        let mut v = actor(27, x, y);
+        v.actor.intent = LUNGE;
+        v.actor.goal = (center(x), center(y + 3));
+        v.actor.next = 30;
+        assert!(w.change_tile(x, y + 5, 3));
+        assert!(w.advance_range(v, true).is_none()); // No floor in the budget.
+        assert!(w.change_tile(x, y + 4, 3));
+        let mut blocked = w.clone();
+        let mid = blocked.advance_range(v, true).unwrap();
+        assert!(blocked.change_tile(x, y + 1, 4));
+        assert!(blocked.advance_range(mid, true).is_none()); // A placed lamp is not a landing.
+        assert!(blocked.change_tile(x, y + 1, 0));
+        assert!(blocked.change_tile(x, y, 3));
+        assert!(blocked.advance_range(mid, true).is_none());
+        for _ in 0..9 {
+            w.clock_ticks += 3;
+            let last = v;
+            v = w.advance_range(v, true).unwrap();
+            assert_eq!(v.actor.intent, RETREAT);
+            assert_eq!(v.actor.x, last.actor.x);
+            assert!((0..=8).contains(&(v.actor.y - last.actor.y)));
+            assert_eq!(w.roots.hearth.hp, 100);
+        }
+        assert_eq!(v.actor.y, center(y + 3));
+        assert!(v.actor.next >= w.clock_ticks + 240);
+        w.wild.visitor = Some(v);
+        w.disturb(x + 1, y);
+        assert_eq!(w.wild.visitor.take().unwrap().actor.next, v.actor.next);
+        w.wild.neighbours.slots[0] = Some(v);
+        w.disturb(x + 1, y);
+        assert_eq!(
+            w.wild.neighbours.slots[0].take().unwrap().actor.next,
+            v.actor.next
+        );
     }
 }
