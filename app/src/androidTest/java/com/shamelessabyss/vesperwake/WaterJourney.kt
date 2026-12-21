@@ -110,15 +110,18 @@ internal class WaterJourney(
         send(MotionEvent.ACTION_UP)
     }
     private fun prompt(name:String,ms:Long=4500):Action {
-        if(name in listOf("Grove","Dig","Market","River","Kit")) {
-            labels().firstOrNull { it.enabled && it.label=="Actions" }?.let { menu ->
-                tap(menu)
-                until(ms,"open field actions") { labels().none { it.label=="Actions" } && labels().isNotEmpty() }
-            }
-        }
+        val tab=name in listOf("Grove","Dig","Market","River","Kit")
+        var opened=false
         var found:Action?=null
         until(ms,name) {
-            found=labels().firstOrNull { it.enabled && it.label.startsWith(name) }
+            val items=labels()
+            found=items.firstOrNull { it.enabled && it.label.startsWith(name) }
+            if(tab && found==null && !opened) {
+                items.firstOrNull { it.enabled && it.label=="Actions" }?.let { menu ->
+                    tap(menu)
+                    opened=true
+                }
+            }
             found!=null
         }
         return checkNotNull(found)

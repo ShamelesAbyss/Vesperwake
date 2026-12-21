@@ -1768,6 +1768,7 @@ class MainActivity : Activity(), MenuSaveOwner {
                 jumpButton,use,guardButton) { field.arrangeDeck(it) }
             deck=layer
             layer.refreshHero(hero)
+            field.onPortraitKit={ face.showKit(it,compact=true) }
             layer.update(controls.read().mirrored)
             layout.addView(layer,FrameLayout.LayoutParams(-1,-1))
         } else {
@@ -2654,6 +2655,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val pickPattern=AtomicReference<PatternPick?>()
     fun ending()=NightfallEnding.read(latest?.road?.wild)
     val nightChart=NightChart()
+    var onPortraitKit:((RootsPanel?)->Unit)?=null
     fun readNightStores(deliver:(NightStores)->Unit) {
         val sid=nativeWorldSessionId
         val opened=menuGate
@@ -4859,6 +4861,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         nativeWorldRuntime?.vulkanProofSnapshot(vkProofBuf)
         val vulkanPresented=vulkanProvenActive && vkProofBuf[0]==1L && vkProofBuf[3]>0L
         if(vulkanPresented) {
+            onPortraitKit?.invoke(p.road?.scenery)
             if(BuildConfig.RIVER_REPORT && active && !menuGate.open && viewportPlaying && atPlayerCamera())
                 nightChart.observe(nativeWorldSessionId,p.clockTicks,p.x,p.y,p.rasterEpoch,
                     p.left,p.top,p.area.cols,p.area.rows,terrainCells,p.geology,p.visibility,
