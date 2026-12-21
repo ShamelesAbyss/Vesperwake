@@ -1,4 +1,5 @@
 //! WLD1 is an opt-in extension to VPC1. No changes to Classic or TRL1.
+mod neighbours;
 use crate::{
     cataclysm::{History, Identity},
     vesper_world::VesperWorld,
@@ -15,9 +16,10 @@ pub struct Wild {
     pub animals: [Animal; 3],
     // Short-lived cue on the active visitor, never an inventory or history event.
     last_cut: Option<(i32, i32)>,
-    // One transient visitor borrows the existing WLD1
+    // The nearest visitor borrows the existing WLD1
     // presentation slot when no landmark animal is nearby. No save page.
     visitor: Option<Visitor>,
+    neighbours: neighbours::Neighbours,
     pub(crate) roost: Option<crate::marsh::Roost>,
     pub history: Option<History>,
     pub tools: u32,
@@ -445,7 +447,9 @@ impl VesperWorld {
         })
     }
     fn visitor_tick(&mut self) {
-        if self.wild.hunt.is_some() || self.site_actor().is_some_and(|v| v.2 <= 14 * 16) {
+        let river = self.terrain_version() == COSMO_RIVER;
+        let hidden = self.wild.hunt.is_some() || self.site_actor().is_some_and(|v| v.2 <= 14 * 16);
+        if hidden && !river {
             self.wild.visitor = None;
             return;
         }
@@ -461,7 +465,12 @@ impl VesperWorld {
         };
         let (x, y) = v.root;
         let dx = x - self.x.floor() as i32;
-        if dx.abs() > 12 || (y - self.y.floor() as i32).abs() > 9 {
+        let out_of_range = if river {
+            !v.resident(self.x.floor() as i32, self.y.floor() as i32)
+        } else {
+            dx.abs() > 12 || (y - self.y.floor() as i32).abs() > 9
+        };
+        if out_of_range {
             return;
         }
         if v.variant == -2 {
@@ -493,7 +502,7 @@ impl VesperWorld {
                     return;
                 }
             }
-            self.range_tick(v);
+            self.wild.visitor = self.advance_range(v, !hidden);
             return;
         }
         let a = &mut v.actor;
@@ -573,17 +582,18 @@ impl VesperWorld {
                     })
                 })
     }
-    fn range_tick(&mut self, mut v: Visitor) {
+    #[cfg(test)]
+    fn range_tick(&mut self, v: Visitor) {
+        self.wild.visitor = self.advance_range(v, true);
+    }
+    fn advance_range(&mut self, mut v: Visitor, focused: bool) -> Option<Visitor> {
         if v.climb.is_some() {
-            if !self.climb_lip(&mut v) {
-                self.wild.visitor = Some(v);
-            }
-            return;
+            return (!self.climb_lip(&mut v)).then_some(v);
         }
         let a = &mut v.actor;
         let (x, y) = (a.x.div_euclid(16), a.y.div_euclid(16));
         if !self.visitor_cell(v.kind, x, y) {
-            return;
+            return None;
         }
         let (px, py) = (self.x.floor() as i32, self.y.floor() as i32);
         let (rx, ry) = v.root;
@@ -593,7 +603,8 @@ impl VesperWorld {
         let d = x.abs_diff(px).max(y.abs_diff(py));
         let predator = v.kind % 2 != 0;
         let ward = predator && d <= 6 && self.range_ward(px, py);
-        let engage = predator
+        let engage = focused
+            && predator
             && !ward
             && self.roots.active
             && self.roots.hearth.hp > 1
@@ -636,8 +647,7 @@ impl VesperWorld {
                 a.goal = goal;
                 v.climb = climb;
                 if climb.is_some() {
-                    self.wild.visitor = Some(v);
-                    return;
+                    return Some(v);
                 }
             } else if a.intent == LUNGE {
                 a.intent = RETREAT;
@@ -763,7 +773,7 @@ impl VesperWorld {
             a.goal = (center(rx), center(ry - 1));
             a.next = now.saturating_add(270);
         }
-        self.wild.visitor = Some(v);
+        Some(v)
     }
     fn habitat_ok(&self, s: Ruin, x: i32, y: i32) -> bool {
         if self.tile(x, y) != 0 {
@@ -885,7 +895,16 @@ impl VesperWorld {
         for s in sites.into_iter().flatten() {
             let slot = (s.kind - 1) as usize;
             let mut a = self.wild.animals[slot];
-            if (self.x - s.x as f64).abs() > 48. || (self.y - s.y as f64).abs() > 52. {
+            let (radius_x, radius_y) = if self.terrain_version() == COSMO_RIVER {
+                if a.awake {
+                    (76., 76.)
+                } else {
+                    (68., 68.)
+                }
+            } else {
+                (48., 52.)
+            };
+            if (self.x - s.x as f64).abs() > radius_x || (self.y - s.y as f64).abs() > radius_y {
                 self.wild.animals[slot].awake = false;
                 continue;
             }
@@ -948,17 +967,33 @@ impl VesperWorld {
             }
             self.wild.animals[slot] = a;
         }
+        if self.terrain_version() == COSMO_RIVER {
+            self.neighbourhood_tick();
+        }
         self.visitor_tick();
         self.marsh_tick();
     }
     pub(crate) fn disturb(&mut self, x: i32, y: i32) {
         if let Some(v) = self.wild.visitor.as_mut() {
-            if v.root == (x, y) {
+            if v.variant >= 0 && v.root == (x, y) {
                 self.wild.visitor = None;
             } else if v.root.0.abs_diff(x) <= 6 && v.root.1.abs_diff(y) <= 8 {
                 v.actor.next = 0;
                 v.actor.alarm = self.clock_ticks.saturating_add(72);
                 self.wild.last_cut = Some((x, y));
+            }
+        }
+        for slot in &mut self.wild.neighbours.slots {
+            if let Some(v) = slot {
+                if v.variant >= 0 && v.root == (x, y) {
+                    *slot = None;
+                } else if v.actor.x.div_euclid(16).abs_diff(x) <= 6
+                    && v.actor.y.div_euclid(16).abs_diff(y) <= 8
+                {
+                    v.actor.next = 0;
+                    v.actor.alarm = self.clock_ticks.saturating_add(72);
+                    self.wild.last_cut = Some((x, y));
+                }
             }
         }
         for a in &mut self.wild.animals {

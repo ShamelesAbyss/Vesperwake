@@ -1560,6 +1560,8 @@ pub unsafe extern "C" fn eidolith_water_road_v1(
             rt.vesper().roots_frame(revision as i32)
         } else if verb==0 && rune==0x574c4431 {
             rt.vesper().wild_frame()
+        } else if verb==0 && rune==0x574c4631 {
+            rt.vesper().wildlife_page(revision)
         } else { rt.vesper().field_frame() };
         unsafe { std::ptr::copy_nonoverlapping(frame.as_ptr(), out, frame.len()) };
         i32::from(accepted)
