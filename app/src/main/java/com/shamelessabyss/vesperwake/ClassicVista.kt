@@ -86,9 +86,10 @@ internal object ClassicVista {
         if(u<10f || cols<3) return
         val spring=Lanternfen.spill(seed)
         val sway=sin((tick%360)*PI/180).toFloat()
-        var used=0
         for(i in 1 until cols-1) {
-            if(used>=16 || b.count>b.maxQuads-24) break
+            // World-ranked anchors are at least three columns apart.
+            // Never let a new anchor on the left evict a visible one on the right.
+            if(!b.canFitScene(7))break
             val wx=left+i
             if(wx in spring-15..spring+10) continue
             val fen=RegionClimate.at(wx)==Biome.LANTERNFEN
@@ -107,16 +108,39 @@ internal object ClassicVista {
             val x=ox+(i+.5f)*u
             val y=oy+row*u
             if(y<0f || y>h+u*10 || x< -5*u || x>w+5*u) continue
-            used++
             if(fen && slope<=1) {
                 val size=u*(5.1f+key%7*.74f)
-                val shade=if(day<.24f) 0xc88186ae.toInt() else 0xe2b3cae0.toInt()
+                val shade=if(day<.24f) 0xff8186ae.toInt() else 0xffb3cae0.toInt()
                 b.fen(FenArt.CYPRESS,0,x-size*.36f,y-size,size*.72f,size+.2f*u,shade,key%2==0)
                 b.fen(FenArt.MIST,((tick/14+key)%6).toInt(),x-u*(2.6f+sway*.4f),y-u*1.9f,
                     u*5.2f,u*.95f,0x50a7c6ed)
             } else if(!fen) {
-                // Fine wind-bent tines behind a genuine open lip. No collectible or tree hitbox.
-                val offset=.095f*sway*u
+                // Low, combed glass grass on the lip, with a fan of
+                // seedheads on level ground. Keep the root still as the
+                // tips change. These use the background art, never a pickup.
+                val flip=key and 8!=0
+                val lean=if(flip)-1f else 1f
+                val tint=if(day<.24f)0xff7897c9.toInt() else 0xffbde6f5.toInt()
+                val rise=(if(slope==0)1.35f else .72f)+.13f*(key%6)
+                val fan=u*rise
+                val phase=sin(((tick%360)+key%360)*PI/180).toFloat()
+                if(slope==0 && key%3!=1) {
+                    val fw=fan*1.23f
+                    val anchor=if(flip).55f else .45f
+                    b.fen(FenArt.WILLOW,if(phase>.1f)1 else 0,x-anchor*fw,y-fan,fw,fan+.025f*u,tint,flip)
+                } else {
+                    // The ridged face on a steep grade sits below the
+                    // flower stalks, giving exposed shelves a broken profile.
+                    b.fen(FenArt.FRACTURE,key and 1,x-.57f*u,y-.6f*fan,1.14f*u,.62f*fan,tint,flip)
+                }
+                val w=u*(.78f+.08f*(key%5))
+                b.fen(FenArt.REED,3+key%3,x-w*.5f,y-w*.77f,w,w*.78f,0xffbaf3ff.toInt(),!flip)
+                val bud=x+.19f*lean*u
+                val height=u*(.8f+.11f*(key%4))
+                b.gradient(bud-.036f*u,y-height,bud+.036f*u,y,0xffbdd8be.toInt(),0xff403d67.toInt())
+                b.rect(bud-.054f*u,y-height-.1f*u,bud+.054f*u,y-height+.1f*u,
+                    if(key and 4==0)0xfff9bc70.toInt() else 0xff72e9f4.toInt())
+                val offset=.095f*phase*u
                 for(tine in -1..1) {
                     val tip=x+tine*.15f*u
                     val size=u*(if(tine==0) .53f else .28f+key%5*.03f)

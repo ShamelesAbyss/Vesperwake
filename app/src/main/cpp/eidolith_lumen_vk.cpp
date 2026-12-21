@@ -235,6 +235,7 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
     bool shutdown_requested{false};
 
     uint64_t latest_epoch{1};
+    PresentedCosts cached_costs{};
     uint64_t cached_backend_epoch{1};
 
     bool has_pending_attach{false};
@@ -533,6 +534,9 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
             static_cast<unsigned long long>(lifecycle.quarantinedSemaphores()),
             static_cast<unsigned long long>(lifecycle.quarantinedRetirements()),
             fallback_reason.c_str());
+        cached_costs = {gpu_ts_supported ? gpu_us : -1, last_queue_age_us, last_fence_wait_us,
+                        last_build_quads_us, last_acquire_us, last_record_us, last_submit_us,
+                        last_present_us};
         cached_backend_epoch = lifecycle.requestEpoch();
         cached_backend_json = buf;
     }
@@ -2762,9 +2766,10 @@ uint64_t DirectVulkanRenderer::swapchainRecreations() const noexcept {
     return state_ ? state_->swapchain_recreations.load(std::memory_order_relaxed) : 0;
 }
 
-void DirectVulkanRenderer::proofSnapshot(uint64_t out[4]) const noexcept {
+void DirectVulkanRenderer::proofSnapshot(uint64_t out[4], int64_t* costs) const noexcept {
     if (!out) return;
     if (!state_) {
+        PresentedCosts{}.copy(costs, false);
         out[0] = out[1] = out[2] = out[3] = 0;
         return;
     }
@@ -2772,6 +2777,7 @@ void DirectVulkanRenderer::proofSnapshot(uint64_t out[4]) const noexcept {
     const bool proven = state_->proven_active.load(std::memory_order_acquire) &&
                         state_->proven_epoch.load(std::memory_order_acquire) == state_->latest_epoch &&
                         !state_->paused && !state_->shutdown_requested;
+    state_->cached_costs.copy(costs, proven && state_->cached_backend_epoch == state_->latest_epoch);
     out[0] = proven ? 1u : 0u;
     out[1] = state_->latest_epoch;
     out[2] = proven ? state_->proven_generation.load(std::memory_order_acquire) : 0u;

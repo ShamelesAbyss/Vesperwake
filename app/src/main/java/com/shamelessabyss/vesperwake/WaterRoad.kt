@@ -131,6 +131,9 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
     // UI navigation only. Never submit this value as a world verb.
     val quietTrail get()=expedition && a[2]==0 && !actionable && !duel &&
         roots?.page==0 && !roots.dead && wild?.get(11)==0 && wild[19] ushr 16 != 0x4257
+    // A nearby chamber or lamp can occupy unmarked terrain. The actual
+    // hazard still takes priority on the second line and the action strip.
+    val fieldNotice get() = wild?.let { it[14]==0 && (it[11]>0 || SeamGarden.present(it)) } == true
     val shortcutCount get()=1+(3..5).count { slot(it)!=0 }
     fun shortcut(index:Int):Int {
         if(index==0)return 17
@@ -216,7 +219,13 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         }
         4->if(p[8]==89)"Quiet   /   Claim relic" else "Return to core"
         5->"Fallen   /   Chime kept"
-        else->if(a[2]==0)"Unmarked ground" else trailTitle()
+        else->when {
+            SeamGarden.sheltered(p)->if(p[24]==1)"Quiet Choir" else "Wax garden"
+            SeamGarden.present(p)->if(p[24]==1)"Nullbloom seam" else "Gilded seam"
+            p[11]>0 && a[2]==0->boss()
+            a[2]==0->"Unmarked ground"
+            else->trailTitle()
+        }
     }
     // The River page exists only on Deep Country. V1 has the original stone cost.
     private fun offering(id:Int)=if(scenery?.tabCount!=6) "1 stone" else when(id) {

@@ -130,6 +130,13 @@ tasks.register<JavaExec>("checkFieldTerrain") {
 }
 tasks.check { dependsOn("checkFieldTerrain") }
 
+tasks.register<JavaExec>("checkStallCosts") {
+    dependsOn(tasks.testClasses)
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass.set("com.shamelessabyss.vesperwake.core.StallFlightLogChecksKt")
+}
+tasks.check { dependsOn("checkStallCosts") }
+
 tasks.register<JavaExec>("checkSurveyTransect") {
     dependsOn(tasks.testClasses)
     classpath = sourceSets.test.get().runtimeClasspath

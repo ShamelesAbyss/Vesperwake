@@ -882,15 +882,19 @@ Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeVulkanProofSnapsh
     jclass /*clazz*/,
     jlong handle,
     jlongArray out4) {
-    if (!out4 || env->GetArrayLength(out4) < 4) return;
-    jlong buf[4] = {0, 0, 0, 0};
+    const jsize length = out4 ? env->GetArrayLength(out4) : 0;
+    if (length < 4) return;
+    const bool detailed = length == 12;
+    jlong buf[12] = {0, 0, 0, 0, -1};
     auto* host = reinterpret_cast<NexusHost*>(handle);
     if (host) {
-        uint64_t snap[4] = {0, 0, 0, 0};
-        host->vulkan.proofSnapshot(snap);
+        uint64_t snap[4]{};
+        int64_t costs[8]{};
+        host->vulkan.proofSnapshot(snap, detailed ? costs : nullptr);
         for (int i = 0; i < 4; ++i) buf[i] = static_cast<jlong>(snap[i]);
+        if (detailed) for (int i = 0; i < 8; ++i) buf[4+i] = static_cast<jlong>(costs[i]);
     }
-    env->SetLongArrayRegion(out4, 0, 4, buf);
+    env->SetLongArrayRegion(out4, 0, detailed ? 12 : 4, buf);
 }
 
 extern "C" JNIEXPORT jlong JNICALL

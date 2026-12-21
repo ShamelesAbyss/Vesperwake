@@ -221,6 +221,10 @@ internal class NightCoast(
 
     private fun land(action: String, resultMoss: Int, resultLumen: Int) {
         tap("Cast line")
+        // The accessible offer can lead the compositor by a few frames.
+        // Let it settle, then resolve its live position again before input.
+        prompt(action)
+        advance(9)
         val hit = prompt(action).rect
         report("live $action $hit")
         // Do not spend a short bite encoding a PNG. Get the actual offer

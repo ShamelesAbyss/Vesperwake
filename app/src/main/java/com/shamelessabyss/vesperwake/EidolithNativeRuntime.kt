@@ -229,7 +229,8 @@ internal class EidolithNativeRuntime : AutoCloseable {
         return if (h != 0L) nativeGetBackendInfoJson(h) else "{\"active_backend\":\"UNINITIALIZED\"}"
     }
 
-    /** Writes [proven(0/1), requestEpoch, swapchainGeneration, framesPresented]. */
+    /** Four proof words. A twelve-word destination also requests the last
+     * published GPU, queue, fence, build, acquire, record, submit and present costs in µs. */
     fun vulkanProofSnapshot(out4: LongArray) {
         val h = handle
         if (h == 0L || out4.size < 4) {

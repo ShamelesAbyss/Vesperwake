@@ -160,10 +160,10 @@ android {
             }
         }
         testInstrumentationRunner = if(enableWsi) "com.shamelessabyss.vesperwake.WsiSmoke" else "com.shamelessabyss.vesperwake.GenesisSmoke"
-        versionCode = when { livingPlanetV -> 30042; deepCountryQa -> 30004; livingPlanetM3 -> 30003; else -> 4 }
+        versionCode = when { livingPlanetV -> 30043; deepCountryQa -> 30004; livingPlanetM3 -> 30003; else -> 4 }
         versionName = when { ascensionFixtureX64 -> "preflight-x86.$gitShortSha"
-            horizonComparison -> "0.0.4-horizon.30042.$gitShortSha"
-            livingPlanetV -> "0.0.4-qa.30042.$gitShortSha"
+            horizonComparison -> "0.0.4-horizon.30043.$gitShortSha"
+            livingPlanetV -> "0.0.4-qa.30043.$gitShortSha"
             deepCountryQa -> "0.0.4-deepcountry.$gitShortSha"
             livingPlanetM3 -> "0.0.4-lp4.$gitShortSha"
             qaTester -> "$qaVersionName.$gitShortSha"

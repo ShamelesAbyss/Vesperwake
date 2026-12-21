@@ -14,6 +14,17 @@ struct Sample {
 };
 
 int main() {
+    using eidolith::lumen::PresentedCosts;
+    const PresentedCosts costs{11, 12, 13, 14, 15, 16, 17, 18};
+    int64_t slots[10]{};
+    slots[0] = slots[9] = -99;
+    costs.copy(nullptr, true);
+    costs.copy(slots + 1, true);
+    for (int i = 1; i <= 8; ++i) assert(slots[i] == i + 10);
+    costs.copy(slots + 1, false);
+    assert(slots[1] == -1);
+    for (int i = 2; i <= 8; ++i) assert(slots[i] == 0);
+    assert(slots[0] == -99 && slots[9] == -99);
     using eidolith::lumen::takeNewerFrame;
     Sample current{true, 9, 100, 541, 1199, -3, {-1}, {0}, {1}, {2}};
     for (int n = 1; n <= 4096; ++n) {

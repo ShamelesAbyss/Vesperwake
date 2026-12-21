@@ -136,6 +136,13 @@ fun main(){
         ritual[26]=if(ward) 96+kind else 85
         ritual[11]=if(ward)0 else 6+kind
         check(SeamGarden.present(ritual) && SeamGarden.sheltered(ritual)==ward)
+        check(strip.fieldNotice && strip.prompt()!="Unmarked ground")
+        check(strip.prompt()==when {
+            ward && kind==1 -> "Quiet Choir"
+            ward -> "Wax garden"
+            kind==1 -> "Nullbloom seam"
+            else -> "Gilded seam"
+        })
         if(ward){
             check(strip.command(5)==if(kind==1)"Echo -1 stone" else "Wax -1 moss")
             check(strip.status()?.contains(if(victory==1)"45s" else "30s")==true)

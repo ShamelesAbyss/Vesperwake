@@ -7,6 +7,18 @@ package com.shamelessabyss.vesperwake.core
  */
 fun main() {
     val log = StallFlightLog()
+    val timing = StallFlightLog.Entry()
+    val detail = LongArray(12) { it.toLong() }.apply { this[0] = 1 }
+    for (missing in listOf(longArrayOf(1,2,3,4), detail.copyOf(11), detail.copyOf().apply { this[0] = 0 })) {
+        timing.workerCosts(detail)
+        check(timing.gpuPassUs == 4L && timing.workerQueueAgeUs == 5L && timing.fenceWaitUs == 6L)
+        check(timing.buildQuadsUs == 7L && timing.acquireUs == 8L && timing.recordUs == 9L)
+        check(timing.submitUs == 10L && timing.presentUs == 11L)
+        timing.workerCosts(missing)
+        check(timing.gpuPassUs == -1L && timing.workerQueueAgeUs == 0L && timing.fenceWaitUs == 0L)
+        check(timing.buildQuadsUs == 0L && timing.acquireUs == 0L && timing.recordUs == 0L)
+        check(timing.submitUs == 0L && timing.presentUs == 0L)
+    }
     fun push(
         id: Long,
         intervalUs: Long,

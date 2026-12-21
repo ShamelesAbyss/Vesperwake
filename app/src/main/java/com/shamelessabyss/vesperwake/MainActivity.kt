@@ -1590,8 +1590,7 @@ class MainActivity : Activity(), MenuSaveOwner {
                 c
             },
             isSaveIoActive = { saveIoActive },
-            onSaveIoChanged = { active -> saveIoActive = active },
-            readBackendInfoJson = { eidolithRuntime.getBackendInfoJson() }) { found ->
+            onSaveIoChanged = { active -> saveIoActive = active }) { found ->
             stock=found
             if(::hotbar.isInitialized) hotbar.refresh(found,field.mode)
         }
@@ -2140,7 +2139,7 @@ private data class Frame(val seed:Long,val flumeDatum:Int,val area: Area, val le
                          val upgraded: Boolean, val target: Dig?, val build:BuildPreview?, val committedBuild:BuildCommitNotice?, val progress: Float,
                          val lights: LightField?, val biome: Biome, val warning: StrikeWarning?,
                          val resolve: Int, val exhausted: Boolean, val reaction: EncounterEvent, val survey: SurveyStep, val guideMode:Tile,
-                         val pins:List<Trailmark>, val route:TrailRoute?, val surveyLine:SurveyLine?, val camps:List<Dig>,val echo:EchoDiscovery?,val look:Look,val landmark:FieldLandmark?,val moths:List<MirrorMoth>,val strata:StrataSlice?,val twoLights:JournalPage,val mineNotice:String?,val mineReceipt:MiningReceipt?,val miningChips:MiningChipBurst?,val mineFocus:MiningRefusalFocus?,val seamFace:Dig?,val bell:BellView?,val wisps:List<WispView>,val heldBuild:HeldBuildWorker.Preview?,val step:StepPreview?,val lastStepCommit:SwitchbackCommit?,val campFootprint:CampFramePreview?,val grounded:Boolean=false,val visibility:PrismaVisibilityMask?=null,val road:WaterRoad?=null,val wildScene:WildScene?=null)
+                         val pins:List<Trailmark>, val route:TrailRoute?, val surveyLine:SurveyLine?, val camps:List<Dig>,val echo:EchoDiscovery?,val look:Look,val landmark:FieldLandmark?,val moths:List<MirrorMoth>,val strata:StrataSlice?,val twoLights:JournalPage,val mineNotice:String?,val mineReceipt:MiningReceipt?,val miningChips:MiningChipBurst?,val mineFocus:MiningRefusalFocus?,val seamFace:Dig?,val bell:BellView?,val wisps:List<WispView>,val heldBuild:HeldBuildWorker.Preview?,val step:StepPreview?,val lastStepCommit:SwitchbackCommit?,val campFootprint:CampFramePreview?,val grounded:Boolean=false,val visibility:PrismaVisibilityMask?=null,val road:WaterRoad?=null,val wildScene:WildScene?=null,val coastReceipt:String?=null)
 
 internal fun expeditionPreferences(context: Context) =
     context.getSharedPreferences("vesper_worlds_v1", Context.MODE_PRIVATE)
@@ -2173,7 +2172,6 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val consumeColdUpload:()->Boolean = { false },
     private val isSaveIoActive:()->Boolean = { false },
     private val onSaveIoChanged:(Boolean)->Unit = {},
-    private val readBackendInfoJson:()->String = { "{}" },
     private val inventoryChanged:(Stock)->Unit) : View(context) {
     private val vkBgBatch=LumenQuadBatch(1024)
     private val vkFgBatch=LumenQuadBatch(1536,reserveForHud=320)
@@ -2184,7 +2182,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         vkFgBatch.artReady=ready
     }
     fun bindUiAtlas(atlas:LumenUiAtlas?) { uiAtlas=atlas }
-    private val vkProofBuf=LongArray(4)
+    private val proofOnly=LongArray(4)
+    private val proofWithCosts=LongArray(12)
     private val worldPoseBuf=DoubleArray(3)
     private val worldMetaBuf=LongArray(3)
     private val bellViewBuf=LongArray(6)
@@ -2342,10 +2341,14 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             if(latest!=null && !loadFailed) onNativeFrame(mx,0f,jump.get()!=0,lastThermalSeverity,nativeWorldSessionId>0L)
             // Single frame scheduler drives LUMEN Vulkan submission directly —
             // completely independent of Android View invalidation.
+            val sampleCosts=stallFlightLog!=null && intervalUs>StallFlightLog.ACTIVE_FREEZE_THRESHOLD_US
+            val proof=if(sampleCosts) proofWithCosts else proofOnly
+            // A missing frame or revoked native handle cannot donate old timings.
+            proof[0]=0L
             latest?.let { p ->
                 val timed=drawWall.shouldTime(active && viewportPlaying && !menuGate.open && isShown && hasWindowFocus())
                 val began=if(timed) android.os.SystemClock.elapsedRealtimeNanos() else 0L
-                renderWorldFrameVulkan(p)
+                renderWorldFrameVulkan(p,proof)
                 vulkanSubmittedFrames++
                 if(timed) drawWall.record(began,android.os.SystemClock.elapsedRealtimeNanos())
                 drawTimes.frame(frameTimeNanos)
@@ -2372,24 +2375,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 s.coldUpload=consumeColdUpload()
                 s.saveIo=isSaveIoActive()
                 s.gcCountDelta=gcDelta
-                // Refresh worker stage timings only on slow frames to keep steady-state overhead zero.
-                if(intervalUs>StallFlightLog.ACTIVE_FREEZE_THRESHOLD_US) {
-                    runCatching {
-                        val root=org.json.JSONObject(readBackendInfoJson())
-                        val lum=root.optJSONObject("lumen") ?: root
-                        s.gpuPassUs=lum.optLong("gpu_pass_us",-1L)
-                        s.workerQueueAgeUs=lum.optLong("worker_queue_age_us",0L)
-                        s.fenceWaitUs=lum.optLong("fence_wait_us",0L)
-                        s.buildQuadsUs=lum.optLong("build_quads_us",0L)
-                        s.acquireUs=lum.optLong("acquire_us",0L)
-                        s.recordUs=lum.optLong("record_us",0L)
-                        s.submitUs=lum.optLong("submit_us",0L)
-                        s.presentUs=lum.optLong("present_us",0L)
-                    }
-                } else {
-                    s.gpuPassUs=-1L; s.workerQueueAgeUs=0L; s.fenceWaitUs=0L
-                    s.buildQuadsUs=0L; s.acquireUs=0L; s.recordUs=0L; s.submitUs=0L; s.presentUs=0L
-                }
+                // No JSON serialization, audio query, or second Vulkan lock after a stall.
+                s.workerCosts(proof)
                 log.recordScratch()
             }
             lastFrameExitNs=cbExitNs
@@ -2630,6 +2617,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val strataWindow=StrataWindow()
     private var reactionUntil=0L
     private var saveNotice: String? = null
+    private var coastReceipt:String?=null
+    private var coastUntil=0L
     private var mineNotice:String?=null
     private var mineReceipt:MiningReceipt?=null
     private var miningChips:MiningChipBurst?=null
@@ -3414,6 +3403,18 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                             },900)
                         }
                     }
+                    // Only acknowledge an accepted, paid command. The worker owns
+                    // expiry so pausing cannot consume the time to read it.
+                    coastReceipt=when(verb) {
+                        170 -> "Reeled in   /   +1 Lumen"
+                        174 -> "Shoal netted   /   +2 Lumen"
+                        175 -> "Salvaged   /   +1 copper ore"
+                        else -> null
+                    }
+                    coastReceipt?.let { line ->
+                        coastUntil=g.clockTicks+120
+                        post { if(active && action.session==nativeWorldSessionId) announceForAccessibility(line) }
+                    }
                     val acceptedSound=NightSound.accepted(verb,action.scenery?.worn ?: 0)
                     post { if(verb==146 || verb==148) { echoTone(0); announceForAccessibility("Sand released. Move clear.") }
                     else if(verb==80) echoTone(if(action.wild!![20]>0)2 else 0)
@@ -3865,7 +3866,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             MenuClockProbe.publish(g.clockTicks,gate.revision,gate.open,resumeFrom,resumedThrough)
             if(viewportGate===viewport) ViewportClockProbe.publish(g.clockTicks,viewport.revision,true,gate.open)
         }
-        val a = area
+        // Classic cypresses can extend 3.5 tiles past their trunk. The
+        // renderer also reads the adjacent slope, so keep six columns on
+        // either side. Continental already owns the longer GroveWindow.
+        val visible = area
+        val a = if(g.nativeContinental) visible else visible.copy(cols=visible.cols+8)
         val camera=look
         val left = floor(g.x+camera.x).toInt() - a.cols/2
         val top = floor(g.y+camera.y).toInt() - a.rows/2
@@ -4025,7 +4030,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val road=roadSnapshot(left,a.cols)
         val wildScene=WildScene.read(nativeWorldRuntime,nativeWorldSessionId,road?.wild)
         latest = Frame(g.seed,g.groundElevation(Lanternfen.spill(g.seed)),a,left,top,rasterEpoch,terrainRaster,raster,classicOverride,geology,rasterIndex,oreAppearance,wetLampTiles,x0,y0,g.x,g.y,strideBefore,strideAfter,surveyorFlight.pose,surveyorFlight.landingAge,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,phase,weather,rainWindow,shelterSurvey.statusAt(g,sx,sy),animals,animalMotion,gate.revision,viewport.revision,motionLifecycle,reach,g.ownsMossboundPick,dig,building,buildCommitNotice,
-            miningFraction,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,g.currentSurveyStep(),selected,trailSnapshot,refreshTrailSurvey(g).route,surveyLine,camps,echoMark,camera,landmark,moths,strataWindow.sample(g,left,a.cols),twoLights.page,mineNotice,mineReceipt,miningChips,mineFocus,seamFace,activeBellView,wisps.list(),holdPreview,stepPreview,lastStepCommit,campFootprint,g.isGrounded,visibility,road,wildScene)
+            miningFraction,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,g.currentSurveyStep(),selected,trailSnapshot,refreshTrailSurvey(g).route,surveyLine,camps,echoMark,camera,landmark,moths,strataWindow.sample(g,left,a.cols),twoLights.page,mineNotice,mineReceipt,miningChips,mineFocus,seamFace,activeBellView,wisps.list(),holdPreview,stepPreview,lastStepCommit,campFootprint,g.isGrounded,visibility,road,wildScene,
+            coastReceipt?.takeIf { g.clockTicks<coastUntil && road?.roots?.page==3 && !road.roots.dead })
         // Publish the requested pose before doing any speculative work.
         // On a spare simulation pulse, warm a bounded part of the leading
         // edge. No unbounded jobs, JNI from the UI, or prefetch during saves.
@@ -4369,7 +4375,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     override fun onDraw(c: Canvas) {
         onDrawCalls++
     }
-    private fun renderWorldFrameVulkan(p:Frame) {
+    private fun renderWorldFrameVulkan(p:Frame,vkProofBuf:LongArray) {
         sceneRevision++
         val daylight = ((sin(2.0*PI*p.day)+1.0)*.5)
         val t = blend(p)
@@ -4832,7 +4838,13 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                             "Water underfoot   /   Press stone to seal a leak" else null
                     }
                     val road=p.road
-                    val status=(p.saveNotice ?: bearing ?: wetHint ?: road?.takeIf { it.roots?.open==true || it.duel || it.fighting }?.status()
+                    val status=(p.saveNotice ?: bearing ?: wetHint ?: road?.takeIf {
+                        it.roots?.open==true || it.duel || it.fighting || it.fieldNotice
+                    }?.let { activeRoad ->
+                        val line=activeRoad.status()
+                        if(activeRoad.duel || (activeRoad.wild?.get(5) ?: 0) in 8..9) line
+                        else p.coastReceipt ?: line?.takeUnless { activeRoad.roots?.open==true && it==activeRoad.roots.detail }
+                    }
                         ?: statusLine.takeIf { p.target!=null || building!=null || p.mineNotice!=null ||
                             p.exhausted || wispArmed || committed!=null || lastStepHint!=null }).orEmpty().take(62)
                     if(abs(p.x-trailOrigin)>1.5 || road?.quietTrail!=true)trailOpenUntil=0L
