@@ -6,6 +6,13 @@ import java.nio.ByteBuffer
 /** Exercise presentation and color math without a decoder. No asset derivative. */
 internal object OpeningRecoveryChecks {
     @JvmStatic fun main(args: Array<String>) {
+        val cold = OpeningLimits.STARTUP
+        check(cold.deadlineMs <= 3_250 && cold.retryMs + cold.firstBufferMs < cold.deadlineMs)
+        check(!cold.stalled(false,1_199) && cold.stalled(false,1_200))
+        check(!cold.stalled(true,3_999) && cold.stalled(true,4_000))
+        val manual = OpeningLimits.REPLAY
+        check(!manual.stalled(false,3_999) && manual.stalled(false,4_000))
+        check(manual.deadlineMs == 12_000L && manual.retryMs == 3_500L)
         val clock = OpeningClock(0)
         check(clock.delay(0,1_000) == 0L)
         check(clock.delay(40_000,1_025) == 15L)

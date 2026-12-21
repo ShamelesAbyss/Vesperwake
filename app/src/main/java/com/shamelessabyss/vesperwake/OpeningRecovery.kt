@@ -25,6 +25,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 internal class OpeningRecovery(
     private val assets: AssetManager,
     private val positionMs: Int,
+    private val limits: OpeningLimits,
     private val frame: (IntArray, Int) -> Unit,
     private val finished: (durationMs: Int?) -> Unit
 ) : Runnable {
@@ -55,7 +56,7 @@ internal class OpeningRecovery(
         if (!cancelled) ui.post { if (!cancelled) finished(duration) }
     }
 
-    private fun play(extractor: MediaExtractor): Int {
+    private fun play(extractor: MediaExtractor): Int? {
         assets.openFd(MASTER_ASSET).use {
             extractor.setDataSource(it.fileDescriptor, it.startOffset, it.length)
         }
@@ -81,16 +82,17 @@ internal class OpeningRecovery(
             codec.start()
             Log.i(TAG, "buffer decoder=${codec.name} start_ms=${startUs/1000}")
             Log.i(TAG, "prepared resume_ms=${startUs/1000}")
-            pump(extractor, codec, startUs, durationUs)
+            if (!pump(extractor, codec, startUs, durationUs)) return null
         } finally { codec.release() }
         return (durationUs / 1000L).toInt()
     }
 
-    private fun pump(extractor: MediaExtractor, codec: MediaCodec, startUs: Long, durationUs: Long) {
+    private fun pump(extractor: MediaExtractor, codec: MediaCodec, startUs: Long, durationUs: Long): Boolean {
         val pixels = OpeningPixels()
         val clock = OpeningClock(startUs)
         val info = MediaCodec.BufferInfo()
         var inputDone = false
+        var samples = 0
         var lastOutput = SystemClock.uptimeMillis()
         var lastPosted = 0L
         var hd = true
@@ -104,6 +106,7 @@ internal class OpeningRecovery(
                         inputDone = true
                     } else {
                         codec.queueInputBuffer(input, 0, size, extractor.sampleTime, 0)
+                        samples++
                         extractor.advance()
                     }
                 }
@@ -115,7 +118,10 @@ internal class OpeningRecovery(
                     hd = output.getInteger(MediaFormat.KEY_COLOR_STANDARD) == MediaFormat.COLOR_STANDARD_BT709
             }
             if (out < 0) {
-                check(SystemClock.uptimeMillis() - lastOutput < 4_000)
+                if (limits.stalled(lastPosted != 0L, SystemClock.uptimeMillis() - lastOutput)) {
+                    if (!cancelled) Log.w(TAG,"buffer stalled samples=$samples eos=$inputDone output=${lastPosted != 0L}")
+                    return false
+                }
                 continue
             }
             lastOutput = SystemClock.uptimeMillis()
@@ -150,9 +156,10 @@ internal class OpeningRecovery(
             if (end) {
                 check(lastPosted != 0L)
                 clock.delay(durationUs,SystemClock.uptimeMillis())?.let(::waitForFrame)
-                return
+                return !cancelled
             }
         }
+        return false
     }
 
     private fun waitForFrame(ms: Long) {

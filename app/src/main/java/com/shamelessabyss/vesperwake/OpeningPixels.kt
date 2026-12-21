@@ -3,6 +3,16 @@ package com.shamelessabyss.vesperwake
 
 import java.nio.ByteBuffer
 
+/** Cold launches prioritize entry. A deliberate replay can give the device
+ * extra time to initialize the codec. Only an actual movie frame ends the wait. */
+internal enum class OpeningLimits(val retryMs: Long, val deadlineMs: Long, val firstBufferMs: Long) {
+    STARTUP(1_650, 3_250, 1_200),
+    REPLAY(3_500, 12_000, 4_000);
+
+    fun stalled(displayed: Boolean, sinceOutputMs: Long) =
+        sinceOutputMs >= if (displayed) 4_000L else firstBufferMs
+}
+
 /** The only master is 1920 x 1080. Sample the center of each 3 x 3 block.
  * The recovery path owns a single 900 KiB ARGB scratch and three scanlines. */
 internal class OpeningPixels {
