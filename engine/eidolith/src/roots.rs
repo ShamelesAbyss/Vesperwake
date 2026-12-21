@@ -87,6 +87,7 @@ impl VesperWorld {
             4 => self.river_frame(&mut p),
             5 if self.terrain_version() >= 2 => self.kit_frame(&mut p),
             6 => self.camp_frame(&mut p),
+            8 if self.terrain_version() == crate::worldforge::watershed::COSMO_RIVER => self.loft_frame(&mut p),
             7 if self.terrain_version() >= 2 => return self.kit_index(),
             32..=47 => return self.trees_frame((page - 40) * 4),
             64..=79 => return self.strata_frame((page - 72) * 4),
@@ -121,7 +122,7 @@ impl VesperWorld {
         }
         // Stock, remaining room, price inputs and home destination must
         // still match the presentation that the player accepted.
-        if matches!(page, 3 | 6) {
+        if matches!(page, 3 | 6 | 8) {
             for &v in &p[9..28] {
                 hash = hash.rotate_left(7) ^ (v as u32).wrapping_mul(0x7f4a7c15);
             }
@@ -141,6 +142,7 @@ impl VesperWorld {
             return false;
         }
         let page = match v {
+            132..=135 if self.terrain_version() == crate::worldforge::watershed::COSMO_RIVER => 8,
             120..=143 => 1,
             144..=159 => 2,
             160..=189 => 3,
@@ -169,6 +171,7 @@ impl VesperWorld {
             4 => self.river_use(v),
             5 | 7 => self.kit_use(v),
             6 => self.camp_use(v),
+            8 => self.loft_use(&p, v),
             _ => self.hearth_use(v),
         };
         if ok {

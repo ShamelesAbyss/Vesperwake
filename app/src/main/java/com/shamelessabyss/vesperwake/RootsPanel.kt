@@ -26,18 +26,25 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
     fun verb(side:Int)=if(side in 6..9) p[side-3] else 0
     // Reuse the live Dig tab as a second leaf. Existing tab hit boxes
     // remain stable, including on the four-tab Continental layout.
-    fun navigation(side:Int)=if(page==2 && side==12)16 else side
+    private val homeMarket get()=page==3 && !dead && p[27] and 129==129
+    fun navigation(side:Int)=when {
+        page==2 && side==12 -> 16
+        homeMarket && side==13 -> 18
+        else -> side
+    }
     fun enabled(side:Int)=when(side){
         16 -> !dead && page==2
+        18 -> homeMarket
         in 10 until 10+tabCount -> !dead && side-10!=page
         in 6..9 -> open && verb(side)!=0
         else -> false
     }
     private val copper get()=(p[12].toLong() shl 32) or (p[11].toLong() and 0xffffffffL)
     private fun quote(item:String,delta:Int)=item+" "+(if(delta>0)"+" else "")+delta+"C = "+(copper+delta)
-    fun label(side:Int)=if(navigation(side)==16)"Camp" else if(side in 10 until 10+tabCount) tabs[side-10] else when(verb(side)){
+    fun label(side:Int)=if(navigation(side)==16)"Camp" else if(navigation(side)==18)"Loft" else if(side in 10 until 10+tabCount) tabs[side-10] else when(verb(side)){
         120->"Branch";121->"Bark cord";122->"Flake";123->"Make axe";124->"Chop"
         125->"Take logs";126->"Plant";127->"Hone 1W";128->"Brace 3W";129->"Stair 2W";130->"Reset edge";131->"Prune +2 moss"
+        132->"Stow 1W";133->"Take 1W";134->"Stow "+p[17]+"W";135->"Take "+p[18]+"W"
         144->"Dig down";145->"Footway";146->"Cut plug";147->"Brace 1W";148->"Unbrace"
         149->"Dig free";150->"Wall 1W";151->"Lift wall";152->"Pour sand";153->"Step up";154->"Fit lamp"
         in 210..214, in 225..229->kitLabel(verb(side))
@@ -70,6 +77,7 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
     private fun has(bit:Int)=p[10] and bit!=0
     private fun works()=when(p[9]){1->"High Leat";2->"Orchard";3->"Dry Engine";else->"Old inlet"}
     val title get()=when{
+        page==8->"Timber loft   /   "+p[9]+" of 6"
         page==6->when{
             p[14]!=0->"Buried   /   Open Dig"
             p[17]==1->"Home   /   Life "+p[7]
@@ -107,6 +115,7 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
         return label+across+level
     }
     val detail get()=when{
+        page==8->"Carrying "+p[8]+" wood   /   Stored "+p[9]
         page==6 && p[17]>=2->homeBearing()+"   /   "+p[8]+"W "+p[20]+"S "+p[10]+"M"
         page==6->"Wood "+p[8]+"   Soil "+p[20]+"   Moss "+p[10]+"   /   "+homeBearing()
         page==5->kitDetail()
@@ -119,6 +128,16 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
         else->""+p[15]+"G  "+p[16]+"S  "+p[17]+"B  "+p[18]+"C"
     }
     val status get()=when{
+        page==8->when{
+            p[13]==0->"Build a cabin and set it as home"
+            p[13]==2->"Return to your home at "+p[15]+", "+p[16]
+            p[13]==3->"Repair your cabin in Camp to reach the loft"
+            p[13]!=1->"Stand on solid ground inside your home"
+            p[9]==6->"Loft full   /   Take wood to make room"
+            p[9]==0 && p[8]==0->"Cut a tree in Grove and bring home the logs"
+            p[19]==0->"No space for another panel"
+            else->"Stored boards stay here when you fall"
+        }
         page==6->when{
             p[14]!=0->"Open Dig and dig free"
             p[13]==0->"Stand on solid ground"
@@ -152,7 +171,7 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
         page==3 && p[27] and 512!=0->"Wait for the bite   /   Pay 1 moss on the catch"
         page==3 && p[27] and 256!=0 && p[27] and 2048==0->"Bring 1 moss for bait"
         page==3 && (3..6).any { p[it]==169 }->"Catch with 1 moss   /   Rain brings quicker bites"
-        page==3 && p[27] and 128!=0->"Shelter trade   /   Healer charges 20 copper"
+        page==3 && p[27] and 128!=0->"Loft stores timber   /   Healer charges 20 copper"
         p[13]>0->"Recover "+p[23]+" wood, "+p[25]+" tiles, "+p[24]+" copper"
         p[27] and 1!=0->"100C per log   /   Lamps "+p[26]+"   Soil "+p[9]+" pairs   /   Room "+p[14]+" and "+p[10]
         else->"Return to the stall at "+p[19]+", "+p[20]

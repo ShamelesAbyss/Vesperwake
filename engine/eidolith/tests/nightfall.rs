@@ -288,6 +288,23 @@ fn route(w: &mut VesperWorld, v: i32) {
                 checkpoint(w, cols[1]);
                 if cols[1] == "home" {
                     assert_ne!(w.roots_frame(3)[27] & 128, 0);
+                    // Keep one cabin's worth of real building material
+                    // separate from the pack. Death is a damage fixture.
+                    let mut stored = w.clone();
+                    assert!(act(&mut stored, 8, 134));
+                    assert_eq!(&stored.roots_frame(8)[8..11], &[8, 6, 63]);
+                    assert!(!act(&mut stored, 8, 132));
+                    stored.hearth_damage(100);
+                    reopen(&mut stored);
+                    assert_eq!(stored.roots_frame(3)[23], 8);
+                    assert!(act(&mut stored, 3, 160));
+                    wait(&mut stored, 10);
+                    assert!(act(&mut stored, 8, 135));
+                    assert_eq!(&stored.roots_frame(8)[8..11], &[6, 0, 0]);
+                    assert!(act(&mut stored, 3, 161));
+                    reopen(&mut stored);
+                    assert_eq!(stored.roots_frame(8)[8], 14);
+                    assert_eq!(stored.roots_frame(3)[13], 0);
                     let mut patient = w.clone();
                     patient.hearth_damage(45);
                     assert!(act(&mut patient, 3, 172));
@@ -516,4 +533,85 @@ fn cook_at_bank(harvests: i32, east: i32) {
         (stall[7], stall[8], stall[11], stall[12]),
         (100, 10, 125, 0)
     );
+}
+
+// Moonfir Grove. Plant the first cutting and build two columns east.
+// Four carried boards remain. First prove a closed round trip, then
+// damage the cabin, relocate and register it again, all through commands.
+#[test]
+fn a_repaired_loft_keeps_its_boards_through_relocation_and_reopen() {
+    let key = WorldKey {
+        id: [21; 16],
+        seed: 2047400137,
+        size: Size::Tiny,
+    };
+    let mut w = VesperWorld::begin_continental_versioned(key, 4, 1).unwrap();
+    wait(&mut w, 20);
+    assert!(!act(&mut w, 8, 132));
+    for v in 120..=123 {
+        assert!(act(&mut w, 1, v));
+    }
+    for _ in 0..w.roots_frame(1)[19] {
+        assert!(act(&mut w, 1, 124));
+        wait(&mut w, 15);
+    }
+    wait(&mut w, 24);
+    assert!(act(&mut w, 1, 125));
+    assert!(act(&mut w, 1, 126));
+    for v in [163, 165, 165] {
+        assert!(act(&mut w, 3, v));
+    }
+    wait(&mut w, 700);
+    for _ in 0..17 {
+        w.step_tick(1., false);
+    }
+    wait(&mut w, 12);
+    assert!(act(&mut w, 6, 215));
+    assert!(!act(&mut w, 8, 132));
+    assert!(act(&mut w, 6, 218));
+    let home = w.roots_frame(8);
+    assert_eq!(
+        (home[8], home[9], home[13], home[15], home[16]),
+        (4, 0, 1, 294, 7)
+    );
+    let initial = w.roots.drift.encode();
+    let epoch = w.terrain_epoch;
+    assert!(!w.roots_use(w.world_session_id + 1, home[1] as u32, 132));
+    assert!(act(&mut w, 8, 132));
+    assert!(!w.roots_use(w.world_session_id, home[1] as u32, 132));
+    assert!(act(&mut w, 8, 134));
+    assert_eq!(&w.roots_frame(8)[8..11], &[0, 4, 15]);
+    assert!(!act(&mut w, 8, 132));
+    assert_eq!(w.terrain_epoch, epoch);
+    assert_eq!(w.roots_frame(6)[17], 1);
+    assert!(act(&mut w, 8, 133));
+    assert!(act(&mut w, 8, 135));
+    assert_eq!(w.roots.drift.encode(), initial);
+    assert_eq!(&w.roots_frame(8)[8..11], &[4, 0, 0]);
+    assert!(act(&mut w, 8, 134));
+    reopen(&mut w);
+    let rev = w.roots_frame(8)[1] as u32;
+    for _ in 0..10 {
+        w.step_tick(-1., false);
+    }
+    wait(&mut w, 8);
+    assert!(!w.roots_use(w.world_session_id, rev, 135));
+    assert!(!act(&mut w, 8, 135));
+    for _ in 0..10 {
+        w.step_tick(1., false);
+    }
+    wait(&mut w, 8);
+    assert!(act(&mut w, 6, 224));
+    assert_eq!(w.roots_frame(8)[13], 3);
+    assert!(!act(&mut w, 8, 135));
+    reopen(&mut w);
+    assert!(act(&mut w, 6, 215));
+    assert!(act(&mut w, 6, 219));
+    assert!(!act(&mut w, 8, 135));
+    reopen(&mut w);
+    assert!(act(&mut w, 6, 218));
+    assert!(act(&mut w, 8, 135));
+    assert_eq!(&w.roots_frame(8)[8..11], &[4, 0, 0]);
+    assert_eq!(w.roots_frame(6)[17], 1);
+    assert_eq!(w.roots_frame(3)[11], 80);
 }

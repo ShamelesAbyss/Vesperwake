@@ -255,6 +255,7 @@ internal fun RootsPanel.hands(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Do
             b.rect(xx,yy,xx+.12f*u,yy+.1f*u,0xffffd980.toInt())
         }
     }
+    if(page==8)drawLoft(b,sx(p[15]),sy(p[16]),u)
     if(page==3){
         val tx=sx(p[19]);val ty=sy(p[20])
         val reserve=(if(p[13]>0)2 else 0)+(if(p[27] and 512!=0)21 else 0)
@@ -380,5 +381,34 @@ private fun RootsPanel.attendant(
         block(-6,hand-3,1,2,cream)
         block(2,19,3,2,gold)
         block(2,19,2,1,cream)
+    }
+}
+
+// The two rows line up exactly with the three roof and three floor cells.
+// Filled recesses mirror the authoritative WALL mask in the loft packet.
+private fun RootsPanel.drawLoft(b:LumenQuadBatch,x:Float,y:Float,u:Float){
+    if(p[13]!=1 || u<=0f || !b.canFitScene(48)) return
+    val edge=0xff36212c.toInt()
+    val iron=0xffb7c8b2.toInt()
+    for(i in 0..5) {
+        val cellX=x+(i%3-1)*u
+        val cellY=y+(if(i<3)-2.5f else .5f)*u
+        val l=cellX-.46f*u
+        val r=cellX+.46f*u
+        val t=cellY-.23f*u
+        val bottom=cellY+.23f*u
+        b.gradient(l,t,r,bottom,0xff181628.toInt(),0xff432f39.toInt())
+        b.rect(l,bottom,r,bottom+.07f*u,0xff865d45.toInt())
+        val filled=p[10] and (1 shl i)!=0
+        if(filled) {
+            b.gradient(l+.05f*u,t+.04f*u,r-.05f*u,bottom-.03f*u,0xfff3bd71.toInt(),0xff91502f.toInt())
+            b.rect(l+.05f*u,t+.04f*u,r-.05f*u,t+.1f*u,0xffffe7a6.toInt())
+            b.rect(l+.19f*u,cellY,r-.11f*u,cellY+.055f*u,0xffa15834.toInt())
+            b.rect(l+.29f*u,cellY+.11f*u,r-.31f*u,cellY+.16f*u,edge)
+        }
+        for(sign in -1..1 step 2){
+            val clip=cellX+sign*.32f*u
+            b.gradient(clip-.04f*u,t,clip+.04f*u,bottom,if(filled)iron else 0xff796271.toInt(),edge)
+        }
     }
 }
