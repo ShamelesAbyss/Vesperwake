@@ -172,8 +172,7 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
             b.rect(r-3*d,y+3*d,r-d,y+13*d,bg,tag)
             b.rect(l+3*d,y+d,r-3*d,y+d*1.42f,tone,tag)
             val title=if(i==0)"Actions" else command(a)
-            val size=min(h*.305f,(span-d*5)/font.measureWidth(title,1f).coerceAtLeast(1f))
-            b.text(font,title,l+(span-font.measureWidth(title,size))/2,y+(h-size)/2,size,tone,tag)
+            b.actionLabel(font,title,l+span*.5f,y+h*.5f,span-d*5,h,tone,tag)
         }
     }
     fun permits(side:Int)=if(side==17)quietTrail else if(side>=6) roots?.enabled(side)==true else if(roots?.open==true)false else if(side>=3)slot(side)!=0 else actionable
@@ -402,8 +401,7 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
             val l=x+w*i/3
             val tint=if(duel && i!=2)0xffffcd84.toInt() else 0xffa8e4dd.toInt()
             b.panel(l+1,y+2,l+w/3-1,y+h,0xf21d2034.toInt(),tint,1f,crit)
-            val size=min(h*.30f,(w/3-8)/font.measureWidth(label,1f).coerceAtLeast(1f))
-            b.text(font,label,l+(w/3-font.measureWidth(label,size))/2,y+(h-size)/2,size,tint,crit)
+            b.actionLabel(font,label,l+w/6,y+h*.5f,w/3-8,h,tint,crit)
         }
         if(p[14] in 1..2)b.rect(x,y-3,x+w*(p[15]/180f).coerceIn(.01f,1f),y,0xffffbe7b.toInt(),crit)
         if(p[14]==3 && p[8]==88)b.rect(x,y-3,x+w*(p[15]/160f).coerceIn(.01f,1f),y,0xff87f5ce.toInt(),crit)

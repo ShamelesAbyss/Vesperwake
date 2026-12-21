@@ -141,12 +141,48 @@ internal class LumenQuadBatch(val maxQuads: Int = MAX_QUADS, private val reserve
     }
 
     fun text(atlas: LumenUiAtlas, str: String, x: Float, y: Float, heightPx: Float, argb: Int, extraFlags: Int = 0) {
-        if (str.isEmpty() || atlas.lineHeightPx <= 0f) return
+        textRun(atlas, str, 0, str.length, x, y, heightPx, argb, extraFlags)
+    }
+
+    // Centered, monospaced field action. Preserve the complete label without
+    // changing the touch grid or allocating substrings on every pan.
+    fun actionLabel(font:LumenUiAtlas, label:String, cx:Float, cy:Float, room:Float,
+                    height:Float, tone:Int, flags:Int) {
+        if (label.isEmpty() || room <= 0f || height <= 0f) return
+        val advance = font.measureWidth("M", 1f)
+        if (advance <= 0f) return
+        val target = height * .30f
+        val single = minOf(target, room / (advance * label.length))
+        var cut = 0
+        var longest = label.length
+        if (single < height * .25f) {
+            for (i in 1 until label.lastIndex) if (label[i] == ' ') {
+                val count = maxOf(i, label.lastIndex-i)
+                if (count < longest) {
+                    cut = i
+                    longest = count
+                }
+            }
+        }
+        if (cut == 0) {
+            text(font, label, cx-label.length*advance*single*.5f, cy-single*.5f, single, tone, flags)
+            return
+        }
+        val em = minOf(target, room / (advance*longest))
+        val half = advance*em*.5f
+        textRun(font, label, 0, cut, cx-cut*half, cy-em*1.08f, em, tone, flags)
+        textRun(font, label, cut+1, label.length, cx-(label.lastIndex-cut)*half, cy+em*.08f, em, tone, flags)
+    }
+
+    private fun textRun(atlas:LumenUiAtlas, str:String, start:Int, end:Int,
+                        x:Float, y:Float, heightPx:Float, argb:Int, extraFlags:Int) {
+        if (start >= end || atlas.lineHeightPx <= 0f) return
         val s = heightPx / atlas.lineHeightPx
         var cx = x
-        for (i in str.indices) {
+        for (i in start until end) {
             val g = atlas.glyph(str[i])
-            if (g.w > 0f && g.h > 0f) {
+            // A space advances the cursor, but its atlas cell is blank.
+            if (str[i] != ' ' && g.w > 0f && g.h > 0f) {
                 textured(cx, y, cx + g.w * s, y + g.h * s, g.u0, g.v0, g.u1, g.v1, argb, TEX_UI or extraFlags)
             }
             cx += g.advance * s

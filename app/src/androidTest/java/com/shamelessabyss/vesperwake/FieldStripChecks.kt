@@ -8,6 +8,27 @@ internal object FieldStripChecks {
     fun verify() {
         val font=LumenUiAtlas.bake()
         val batch=LumenQuadBatch(320,320)
+        for(ch in Char.MIN_VALUE..Char.MAX_VALUE) check(font.glyph(ch)===font.glyph(ch))
+        val ink=LumenQuadBatch(2)
+        ink.text(font, "A   B", 0f, 0f, 14f, -1)
+        check(ink.count==2 && ink.dropped==0 && ink.floats[16]==font.measureWidth("A   ",14f))
+        val labels=listOf("Call Walking Furnace","Call Oracle of Ash","Core drill","Cut E 1","Deflect","Echo -1 stone")
+        for (w in 70..210 step 5) for (label in labels) {
+            batch.clear()
+            batch.actionLabel(font,label,w*.5f,24f,w.toFloat(),48f,-1,LumenQuadBatch.FLAG_CRITICAL)
+            check(batch.dropped==0 && batch.count==label.count { it!=' ' })
+            var lines=0
+            var y=-1f
+            repeat(batch.count) {
+                val i=it*16
+                val f=batch.floats
+                check(f[i]>=-.01f && f[i+2]<=w+.01f && f[i+1]>=0 && f[i+3]<=48.01f)
+                if(y!=f[i+1]) { y=f[i+1]; lines++ }
+            }
+            check(lines in 1..2)
+            if(label=="Call Walking Furnace" && w<120) check(lines==2)
+        }
+        batch.clear()
         val sample=listOf(
             0 to intArrayOf(),
             1 to intArrayOf(120,121,122),

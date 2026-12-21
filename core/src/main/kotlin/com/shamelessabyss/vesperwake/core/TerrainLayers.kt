@@ -33,6 +33,17 @@ class TerrainLayers private constructor(
                     masked[i] = Tile.STONE.ordinal
                 }
             }
+            // Resolve a lamp's neighbour appearance once. The lamp itself
+            // keeps its sprite, but unlit lamps join stone edges around them.
+            // This local projection can share masked unless a lamp differs.
+            var edges = masked
+            for (i in masked.indices) {
+                if (masked[i] == lumen &&
+                    !PrismaAtlas.isOreVisible(masked, cols, rows, i%cols, i/cols, visibility)) {
+                    if (edges === masked) edges = masked.copyOf()
+                    edges[i] = Tile.STONE.ordinal
+                }
+            }
             val ids = ShortArray(count)
             val light = ByteArray(count)
             var i = 0
@@ -49,15 +60,12 @@ class TerrainLayers private constructor(
                     if (tile in 1..5) {
                         // An installed lamp can be enclosed. Keep its own sprite even
                         // when the ordinary ore policy would draw its host instead.
-                        val mask = if (tile == lumen &&
-                            !PrismaAtlas.isOreVisible(masked, cols, rows, col, row, visibility)) {
-                            var m = 0
-                            if (row == 0 || masked[i-cols] == tile) m = m or PrismaAtlas.NORTH
-                            if (col+1 == cols || masked[i+1] == tile) m = m or PrismaAtlas.EAST
-                            if (row+1 == rows || masked[i+cols] == tile) m = m or PrismaAtlas.SOUTH
-                            if (col == 0 || masked[i-1] == tile) m = m or PrismaAtlas.WEST
-                            m
-                        } else PrismaAtlas.mask(masked, cols, rows, col, row, visibility)
+                        val plane = if (tile == lumen && edges[i] != lumen) masked else edges
+                        var mask = 0
+                        if (row == 0 || PrismaAtlas.connects(tile, plane[i-cols])) mask = mask or PrismaAtlas.NORTH
+                        if (col+1 == cols || PrismaAtlas.connects(tile, plane[i+1])) mask = mask or PrismaAtlas.EAST
+                        if (row+1 == rows || PrismaAtlas.connects(tile, plane[i+cols])) mask = mask or PrismaAtlas.SOUTH
+                        if (col == 0 || PrismaAtlas.connects(tile, plane[i-1])) mask = mask or PrismaAtlas.WEST
                         id = PrismaAtlas.terrainId(tile, mask, PrismaAtlas.variant(x, y, tile))
                     }
                     if (geology != null && tile != lumen) {

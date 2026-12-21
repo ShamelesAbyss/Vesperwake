@@ -24,12 +24,17 @@ internal class RoadAccessibility(
     private data class Zone(val id: Int, val label: String, val bounds: Rect, val side: Int)
     private var zones = emptyList<Zone>()
     private var published: WaterRoad? = null
+    var repeats=0L
+        private set
+    var changes=0L
+        private set
     private var shortcutsShown=false
     private val strip = Rect()
     private var focused = 0
     private var hovered = 0
 
     fun publish(state: WaterRoad?, x: Float = 0f, y: Float = 0f, w: Float = 0f, h: Float = 0f, compact:Boolean=false) {
+        val previous = zones
         val last = published
         val sameStyle=compact==shortcutsShown
         shortcutsShown=compact
@@ -43,17 +48,13 @@ internal class RoadAccessibility(
             val t = y.roundToInt()
             val r = (x + w).roundToInt()
             val b = (y + h).roundToInt()
-            // Keep the latest immutable command revisions, but don't build
-            // virtual nodes or wake accessibility services for idle frames.
-            if(compact && sameStyle && last!=null && last.session==road.session &&
-                strip.left==l && strip.top==t && strip.right==r && strip.bottom==b &&
-                (3..5).all { last.slot(it)==road.slot(it) && last.command(it)==road.command(it) })return
-            if (road.roots==null && last?.roots==null && last!=null && last.extra==road.extra && (!road.extra ||
-                (last.wild!![10]==road.wild!![10] && (3..5).all{ last.slot(it)==road.slot(it) && last.command(it)==road.command(it)})) &&
-                last.verb == road.verb && last.revision == road.revision &&
-                last.session == road.session && last.fighting == road.fighting &&
-                strip.left == l && strip.top == t && strip.right == r && strip.bottom == b &&
-                (last === road || last.prompt() == road.prompt())) return
+            // The same immutable publication can span several display callbacks.
+            // A session or geometry change must take the full layout path.
+            if(sameStyle && last===road && strip.left==l && strip.top==t &&
+                strip.right==r && strip.bottom==b) {
+                repeats++
+                return
+            }
             strip.set(l, t, r, b)
             // IDs encode the command, not its position. A cached attack cannot become a claim.
             fun zone(start: Float, end: Float, side: Int, label: String = road.prompt()) =
@@ -85,7 +86,7 @@ internal class RoadAccessibility(
                             (x+w*(i+1)/count).roundToInt(),(y+h*(start+1)).roundToInt()),target)
                     }
                 }else emptyList()
-                zones = if(roots?.open==true) menu + Zone(45000,roots.title+"  "+roots.detail+"  "+roots.status,strip,0)
+                zones = if(roots?.open==true) menu + Zone(45000,roots.title+"  "+roots.detail+"  "+roots.status,Rect(strip),0)
                 else when {
                     road.verb == 46 -> listOfNotNull(
                         if (road.accepts(.25f)) zone(0f,.5f,1,road.socket(1)) else null,
@@ -99,6 +100,16 @@ internal class RoadAccessibility(
                 } + extra + menu
             }
         }
+        // Always publish the current command revision. Repeating a subtree
+        // event for an unchanged strip invalidates the service cache in the
+        // middle of a gesture. Compare clickability too, even with equal text.
+        if(last!=null && road!=null && last.session==road.session && sameStyle &&
+            previous==zones && zones.all { last.permits(it.side)==road.permits(it.side) }) {
+            zones=previous
+            repeats++
+            return
+        }
+        changes++
         if (focused != 0 && zones.none { it.id == focused }) clearFocus()
         if (hovered != 0 && zones.none { it.id == hovered }) hover(0)
         if (manager?.isEnabled == true) {

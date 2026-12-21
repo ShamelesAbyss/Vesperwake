@@ -2244,6 +2244,17 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             put("bucket_ms",1)
             put("overflow_ms",250)
             put("callback",buckets(frameTimes))
+            put("active_play",buckets(playTiming.recent).apply {
+                put("intervals",playTiming.pairs)
+                put("same_present",playTiming.repeatedPresent)
+                put("gaps_over_50ms",playTiming.stalls)
+                put("worst_us",playTiming.worstUs)
+                put("previous_frame",playTiming.worstPreviousFrame)
+                put("previous_prep_us",playTiming.worstPreviousPrepUs)
+                put("previous_jni_us",playTiming.worstPreviousJniUs)
+            })
+            put("action_changes",roadAccessibility.changes)
+            put("action_repeats",roadAccessibility.repeats)
             put("redraw",buckets(drawTimes))
             put("grove_columns",latest?.road?.scenery?.forest?.size?.div(7) ?: 0)
             put("bg_dropped",vkBgBatch.dropped)
@@ -2305,6 +2316,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     @Volatile private var witnessedCover:JournalPage?=null
     private val renderedInputProof=if(BuildConfig.DEBUG) DoubleArray(9) else null
     private val caveProbeOrigin=if(BuildConfig.DEBUG) IntArray(2) else null
+    private val playTiming=PlayIntervals()
     private val frameTimes=FrameWindow()
     private val drawTimes=FrameWindow()
     private val drawWall=DrawWallSamples()
@@ -2354,6 +2366,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 if(timed) drawWall.record(began,android.os.SystemClock.elapsedRealtimeNanos())
                 drawTimes.frame(frameTimeNanos)
             }
+            if(gameplayAllowed && isShown && hasWindowFocus() &&
+                readLifecycleState()==StallFlightLog.LIFECYCLE_ACTIVE_PLAY) {
+                playTiming.record(frameTimeNanos,nativeWorldSessionId,proof,vulkanSubmittedFrames,
+                    lastKotlinPrepUs,lastJniSubmitUs)
+            } else playTiming.interrupt()
             val cbExitNs=android.os.SystemClock.elapsedRealtimeNanos()
             stallFlightLog?.let { log ->
                 val gcNow=runCatching { android.os.Debug.getRuntimeStat("art.gc.gc-count")?.toLongOrNull() ?: lastGcCount }.getOrDefault(lastGcCount)
@@ -3074,6 +3091,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             if(active) return
             active=true
         }
+        playTiming.interrupt()
         frameTimes.reset(); drawTimes.reset(); drawWall.reset(); thermals.interruptSampling()
         post(thermalPoll)
         choreographer.postFrameCallback(frameCallback)

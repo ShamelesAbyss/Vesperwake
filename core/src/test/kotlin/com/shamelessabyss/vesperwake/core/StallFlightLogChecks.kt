@@ -6,6 +6,7 @@ package com.shamelessabyss.vesperwake.core
  * and surrounding ±8 frame ring capture with zero PII or save payload leakage.
  */
 fun main() {
+    checkPlayIntervals()
     val log = StallFlightLog()
     val timing = StallFlightLog.Entry()
     val detail = LongArray(12) { it.toLong() }.apply { this[0] = 1 }
@@ -91,4 +92,51 @@ fun main() {
     check(json.contains("\"stage_timing_legend\""))
     check(json.contains("\"frame_id\":15"))
     println("STALL_FLIGHT_LOG_CHECKS_PASSED")
+}
+
+// Keep transition gaps in the main recorder only. A genuine 1.3 s stall
+// between playable frames must be visible even after the rolling window wraps.
+private fun checkPlayIntervals() {
+    val trace = PlayIntervals()
+    val proof = longArrayOf(1,3,4,6)
+    var now = 1_000_000L
+    var id = 0L
+    fun next(ms:Long, sid:Long=9L) {
+        now += ms*1_000_000L
+        id++
+        trace.record(now,sid,proof,id,id*11,id*13)
+    }
+    next(2800)
+    next(16)
+    check(trace.pairs==1L && trace.repeatedPresent==1L)
+    trace.interrupt()
+    next(3200)
+    proof[1]++
+    next(3100)
+    proof[2]++
+    next(3000)
+    proof[3]=1
+    next(3700)
+    next(4400,11)
+    next(4400)
+    proof[0]=0
+    next(4400)
+    proof[0]=1
+    next(4400)
+    id++
+    next(3800)
+    check(trace.pairs==1L && trace.stalls==0L)
+    val previous=id
+    next(1300)
+    check(trace.worstUs==1_300_000L && trace.stalls==1L)
+    check(trace.worstPreviousFrame==previous && trace.worstPreviousPrepUs==previous*11 &&
+        trace.worstPreviousJniUs==previous*13)
+    check(trace.recent.percentileMs(99)==250)
+    repeat(512) { proof[3]++; next(8) }
+    check(trace.pairs==514L && trace.repeatedPresent==2L && trace.stalls==1L)
+    check(trace.recent.samples==240 && trace.recent.percentileMs(99)==8 && trace.worstUs==1_300_000L)
+    next(50)
+    next(51)
+    check(trace.stalls==2L)
+    println("Active gameplay intervals retain 1.3s stall, reject 9 transitions and wrap at 240 samples")
 }
