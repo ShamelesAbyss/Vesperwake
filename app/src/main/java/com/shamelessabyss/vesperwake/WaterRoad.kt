@@ -389,7 +389,7 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
                 seed:Long,tick:Long,rain:Boolean){
         // The trail's surface ID is independent of the WLD1 species and Classic stripe.
         if(expedition) when(a[10]) {
-            2,3,6,7,8,18 -> {
+            2,3,6,7,8,in 9..15,18 -> {
                 ClassicVista.landscape(b,width,height,u,cx,cy,a[16],seed,day,tick,rain,a[10])
                 return
             }

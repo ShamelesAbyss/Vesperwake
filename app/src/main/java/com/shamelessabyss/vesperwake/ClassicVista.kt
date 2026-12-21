@@ -17,12 +17,14 @@ internal object ClassicVista {
                   seed:Long,day:Float,tick:Long,rain:Boolean,region:Int) {
         if(u<=0f || w<=0 || h<=0) return
         val ground=when(region) {
+            in 9..15 -> h.toFloat()
             18 -> h*.75f
             7,8 -> (h*.5f+(datum-cy).toFloat()*u).coerceIn(.14f*h,.85f*h)
             else -> h*.5f+(datum-cy).toFloat()*u
         }
         if(ground<=0f) return
         val sky=when {
+            region in 9..15 -> 0xff120e2a
             region==1 -> 0xff282048
             region==7 -> 0xff100d2b
             rain -> 0xff171d3e
@@ -34,6 +36,7 @@ internal object ClassicVista {
             else -> 0xff274977
         }.toInt()
         val glow=when {
+            region in 9..15 -> 0xff403058
             region==1 -> 0xffd39386
             region==7 -> 0xff37698a
             rain -> 0xff8faabb
@@ -45,7 +48,7 @@ internal object ClassicVista {
             else -> 0xffa1e2dc
         }.toInt()
         b.gradient(0f,0f,w.toFloat(),ground,sky,glow)
-        b.stars(w,h,(u/24f).coerceAtLeast(.65f),1f-day*.8f)
+        if(region !in 9..15) b.stars(w,h,(u/24f).coerceAtLeast(.65f),1f-day*.8f)
         // One private background record expanded by the Vulkan worker. No scene atlas dependency.
         val index=b.count
         b.rect(cx.toFloat(),ground,u,(tick%1440L).toFloat(),0,11)
@@ -55,6 +58,7 @@ internal object ClassicVista {
         b.floats[cut+5]=if(rain) 1f else 0f
         b.floats[cut+6]=when(region) { 6 -> 1f; 1 -> 0f; else -> region.toFloat() }
         b.floats[cut+7]=((seed xor (seed ushr 32)) and 65535L).toFloat()
+        b.floats[cut+8]=(cy%1024.0).toFloat()
         b.floats[cut+15]=1f
     }
 

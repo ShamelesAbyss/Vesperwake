@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
+#include "eidolith_underways.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -518,17 +519,19 @@ template<class Q> struct Sky {
 } // namespace vitrial
 
 template<class Q> unsigned drawVitrial(const Q& q,Q* dst,unsigned room,float width,float height) noexcept {
-    const float data[]={q.x0,q.y0,q.x1,q.y1,q.u0,q.v0,q.u1,q.v1,q.ba,width,height};
+    const float data[]={q.x0,q.y0,q.x1,q.y1,q.u0,q.v0,q.u1,q.v1,q.tr,q.ba,width,height};
     for(float f:data) if(!std::isfinite(f)||std::abs(f)>20000000.f)return 0;
     if(!dst||q.flags!=kVistaCommand||q.ba!=1||room<kVistaBudget||
        width<1||height<1||q.x1<1||q.x1>2048||q.y0<=0||q.y1<0||q.y1>=1440||
-       q.u0<0||q.u0>1||(q.v0!=0&&q.v0!=1)||(q.u1!=0&&q.u1!=1&&q.u1!=2&&q.u1!=3&&q.u1!=7&&q.u1!=8&&q.u1!=18)||
+       q.u0<0||q.u0>1||(q.v0!=0&&q.v0!=1)||std::floor(q.u1)!=q.u1 ||
+       !((q.u1>=0 && q.u1<=3) || (q.u1>=7 && q.u1<=15) || q.u1==18)||
        q.v1<0||q.v1>65535||std::floor(q.v1)!=q.v1)return 0;
     // Keep the parallax plane legible on cover, tablet and unfolded views.
     const float unit=std::min({q.x1,height*.038f,width*.059f});
     vitrial::Sky<Q> view{dst,width,height,q.x0,std::min(q.y0,height*.91f),unit,
         q.y1*.00436332313f,q.u0,unsigned(q.v1),q.v0==1,q.u1==1};
-    view.draw(unsigned(q.u1));
+    if(q.u1>=9 && q.u1<=15) underways::draw(view,unsigned(q.u1),q.tr);
+    else view.draw(unsigned(q.u1));
     return view.count;
 }
 } // namespace eidolith::lumen
