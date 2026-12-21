@@ -22,7 +22,8 @@ internal fun RootsPanel.canopy(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:D
     }
 }
 private val tint=intArrayOf(0,0x22578e5a,0x3a884637,0x386e4736,0x74412850,0x66544e68,0x98c15640.toInt(),0x98978491.toInt(),0x7ba9937c,0xf7e09349.toInt(),0x79956759,0x7651617a,0x63758394,0x7747446e,0xf0783732.toInt(),0xb44b3046.toInt(),0xc944334a.toInt(),0xbf373454.toInt(),0xff724234.toInt())
-internal fun RootsPanel.soil(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Double,u:Float,px:Double,py:Double,tiles:IntArray,cols:Int,rows:Int,ox:Int,oy:Int){
+internal fun RootsPanel.soil(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Double,u:Float,px:Double,py:Double,tiles:IntArray,cols:Int,rows:Int,ox:Int,oy:Int,tick:Long){
+    if(geology.size!=112)return
     val left=floor(px).toInt()-8
     val top=floor(py).toInt()-12
     // Only exposed courses get a cut face. Masked terrain is the same
@@ -31,15 +32,18 @@ internal fun RootsPanel.soil(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Dou
     fun panel(c:Int,r:Int):Boolean{
         if(c !in 0..15 || r !in 0..27)return false
         val word=geology.getOrNull(c*7+r/4)?:return false
-        return (word ushr ((r%4)*8)) and 255==18
+        return ((word ushr ((r%4)*8)) and 255) in 18..22
     }
+    // At most three indices in three nine-bit fields, zero denotes empty.
+    var roofs=0
     for(i in geology.indices){
         val value=geology[i]
         if(value==0)continue
         val col=left+i/7
         val x=mx+(col-cx).toFloat()*u
         for(j in 0..3){
-            val mat=(value ushr (j*8)) and 255
+            val face=(value ushr (j*8)) and 255
+            val mat=if(face in 19..22)18 else face
             if(mat !in 1..18)continue
             val row=top+i%7*4+j
             val y=my+(row-cy).toFloat()*u
@@ -57,6 +61,8 @@ internal fun RootsPanel.soil(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Dou
             if(edge<=0 && mat!=18)continue
             val color=tint[mat]
             if(mat==18){
+                if(face>18 && roofs ushr 18==0 && x>=-2*u && x<=2*mx+2*u && y>=-2*u && y<=2*my+3*u)
+                    roofs=(roofs shl 9) or (i*4+j+1)
                 // Continuous boards, end posts and lintels follow the
                 // installed backing, independent of the foreground tile.
                 val c=col-left
@@ -118,6 +124,22 @@ internal fun RootsPanel.soil(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Dou
                 }
             }
         }
+    }
+    // Finish after all three columns. Keep the actual blocks underneath
+    // even if native declines a cosmetic command under load.
+    while(roofs!=0){
+        val index=(roofs and 511)-1
+        roofs=roofs ushr 9
+        val face=(geology[index/4] ushr ((index%4)*8)) and 255
+        val col=left+index/28
+        val row=top+index%28
+        if((col-1..col+1).any { !air(it-ox,row-oy) })continue
+        val n=b.count
+        b.rect(mx+(col+.5-cx).toFloat()*u,my+(row-cy).toFloat()*u,u,(tick%240L).toFloat(),0,10)
+        if(b.count==n)return
+        b.floats[n*16+4]=face.toFloat()
+        b.floats[n*16+5]=((col*21377 xor row*9389) and 255).toFloat()
+        b.floats[n*16+15]=1f
     }
 }
 internal fun RootsPanel.hands(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Double,u:Float,px:Double,py:Double,tick:Long){

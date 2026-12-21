@@ -567,8 +567,26 @@ impl VesperWorld {
             let s = self.surface(x);
             for i in 0..28 {
                 let y = self.y.floor() as i32 - 12 + i;
-                packet[(c * 7 + i / 4) as usize] |=
-                    i32::from(self.layer_at(x, y, s, plug)) << ((i % 4) * 8);
+                let mut layer = self.layer_at(x, y, s, plug);
+                // A finished lintel is still a WALL. Only dress an exposed
+                // three-bay roof. A longer continuous wall is never tiled with
+                // overlapping gables. No extra objects in the tile journal.
+                if layer == 18
+                    && self.panel(x, y + 1)
+                    && !self.panel(x - 2, y)
+                    && !self.panel(x + 2, y)
+                    && self.cabin_ready(x, y + 2)
+                    && (x - 1..=x + 1).all(|col| self.open_dry((col, y - 2)))
+                {
+                    let bed = (x, y + 2);
+                    let warm = self
+                        .roots
+                        .drift
+                        .embers
+                        .is_some_and(|(q, t)| q == bed && t > self.clock_ticks);
+                    layer = 19 + u8::from(self.home() == bed) + 2 * u8::from(warm);
+                }
+                packet[(c * 7 + i / 4) as usize] |= i32::from(layer) << ((i % 4) * 8);
             }
         }
         packet
@@ -1120,6 +1138,12 @@ mod tests {
         assert_eq!(before, w.encode_save());
         camp_action(&mut w, 215);
         assert!(w.cabin_ready(x, y));
+        let beam = |world: &VesperWorld| {
+            let offset = x - world.x.floor() as i32;
+            let row = y - 2 - world.y.floor() as i32 + 12;
+            (world.strata_frame(offset)[(row / 4) as usize] >> ((row % 4) * 8)) & 255
+        };
+        assert_eq!(beam(&w), 19);
         assert_eq!((w.roots.timber, w.inventory[2]), (2, 1));
         camp_action(&mut w, 218);
         assert_eq!(w.roots_frame(3)[19], stall);
@@ -1127,6 +1151,7 @@ mod tests {
         w.inventory[1] = 1;
         camp_action(&mut w, 220);
         assert_ne!(w.roots_frame(6)[26] & 2, 0);
+        assert_eq!(beam(&w), 22);
         camp_action(&mut w, 221);
         assert_eq!(
             (w.roots.hearth.hp, w.roots.timber, w.inventory[1]),
@@ -1136,10 +1161,12 @@ mod tests {
         let mut r = VesperWorld::decode_save(&bytes, 92).unwrap();
         assert_eq!(r.encode_save(), bytes);
         assert_eq!(r.roots_frame(6)[17], 1);
+        assert_eq!(beam(&r), 20);
         assert_eq!(r.roots_frame(6)[26] & 2, 0);
         let mut damaged = r.clone();
         camp_action(&mut damaged, 224);
         assert_eq!(damaged.roots_frame(6)[17], 3);
+        assert_eq!(beam(&damaged), 18);
         damaged.hearth_damage(100);
         camp_action(&mut damaged, 160);
         assert_eq!(damaged.x.floor() as i32, spawn.0);

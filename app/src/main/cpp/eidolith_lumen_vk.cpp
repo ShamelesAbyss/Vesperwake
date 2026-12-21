@@ -15,6 +15,7 @@
 #include "eidolith_ruins.hpp"
 #include "eidolith_wild.hpp"
 #include "eidolith_grove.hpp"
+#include "eidolith_hearth.hpp"
 #include "eidolith_lumen_transform.hpp"
 #include "lumen_quad_frag_spv.hpp"
 #include "lumen_quad_vert_spv.hpp"
@@ -1587,8 +1588,19 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
             }
         }
         // 3. Foreground painter-ordered quads (flora, lamps, crystals, critters, Surveyor, darkness, rain, reticle, UI/HUD).
+        // Admit up to three complete hearths. Reserve all unconsumed
+        // foreground slots before expanding a descriptor, including HUD.
+        const auto used = static_cast<size_t>(n) + frame.fg_quads.size();
+        unsigned trim = used < kMaxInstances ?
+            std::min(3u * kHearthBudget, static_cast<unsigned>(kMaxInstances-used)) : 0u;
         for (const auto& q : frame.fg_quads) {
             if (n >= kMaxInstances) break;
+            if (q.flags == kHearthCommand) {
+                const auto emitted = drawHearth(q, out+n, trim, frame.view_w, frame.view_h);
+                if (emitted) trim -= kHearthBudget;
+                n += emitted;
+                continue;
+            }
             out[n++] = q;
         }
         return n;

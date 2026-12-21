@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "eidolith_grove.hpp"
+#include "eidolith_hearth.hpp"
 #include <array>
 #include <bitset>
 #include <cassert>
@@ -11,6 +12,24 @@ struct Instance {
 };
 int main(){
     using eidolith::lumen::drawTree;
+    using namespace eidolith::lumen;
+    std::array<Instance,kHearthBudget+1> house{};
+    for(int style=19;style<=22;style++)for(int tick=0;tick<240;tick++){
+        Instance q{270,400,26,float(tick),float(style),float(tick),0,0,0,0,0,0,0,0,0,1,10};
+        house.back().flags=999;
+        assert(!drawHearth(q,house.data(),kHearthBudget-1,540,1200));
+        const auto count=drawHearth(q,house.data(),kHearthBudget,540,1200);
+        assert(count>50 && count<=kHearthBudget && house.back().flags==999);
+        for(unsigned j=0;j<count;++j){
+            const auto& p=house[j];
+            assert(p.x0<p.x1 && p.y0<p.y1 && !p.flags && p.ta>=0 && p.ta<=1);
+        }
+        q.flags=9; assert(!drawHearth(q,house.data(),kHearthBudget,540,1200));
+        q.flags=10; q.u0+=.5f; assert(!drawHearth(q,house.data(),kHearthBudget,540,1200));
+        q.u0=22; q.x0=std::numeric_limits<float>::infinity();
+        assert(!drawHearth(q,house.data(),kHearthBudget,540,1200));
+    }
+    puts("960 bounded cabin frames and invalid descriptor controls");
     unsigned peak=0;
     std::array<Instance,45> out{};
     // Ignore palette and texture identity. Even with one shared age, lean,
