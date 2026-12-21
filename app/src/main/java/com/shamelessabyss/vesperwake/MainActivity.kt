@@ -4500,7 +4500,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             val passEffects=(qaPassMask and 4)!=0
             val passHud=(qaPassMask and 8)!=0
             if(passActors)p.road?.scenery?.soil(vkFgBatch,mx,my,cx,cy,u,p.x,p.y,terrainCells,cols,rows,p.left,p.top,
-                if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L)
+                if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L,p.geology)
             if(passEffects) Lanternfen.shadow(vkFgBatch,terrainCells,cols,p.left,p.top,p.lights,
                 strataRef,originX,originY,u,width,height)
             if(passActors) {

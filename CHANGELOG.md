@@ -1,5 +1,12 @@
 # Changelog
 
+### River QA 30038 · [Hearthsong](release/river-30038.md)
+
+- Prune a living tree for moss, fish an open bank and cook, sell or convert the catch to lamp oil. Use paid care at a repaired home and claim relic salvage.
+- Choose from six Hero looks or customize individual features. Carried gear appears in portraits and in the world. A single Actions row replaces idle navigation.
+- Give the twenty regions different horizons and musical cues. Share native atlas rows and limit waterfall streaks to flowing cells.
+- Size the map explicitly inside Android dialogs, restore authored rain volume and verify actual viewport bounds. Test production LUMEN shader samples through Vulkan readback.
+
 ### River QA 30037 · [Tideglass](release/river-30037.md)
 
 - Chart visited terrain in a session map and collapsible minimap. Give underground habitats their own skylines and place fractured, granular and water faces in world coordinates.
