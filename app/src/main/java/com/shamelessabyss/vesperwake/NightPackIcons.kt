@@ -4,6 +4,15 @@ package com.shamelessabyss.vesperwake
 import android.content.res.Resources
 import android.graphics.Bitmap
 import android.graphics.drawable.BitmapDrawable
+import com.shamelessabyss.vesperwake.core.Tile
+
+internal fun nightToolArt(tile:Tile?)=when(tile) {
+    Tile.EARTH -> -1
+    Tile.MOSS -> -2
+    Tile.STONE -> -3
+    Tile.LUMEN -> -4
+    else -> 0
+}
 
 /** Original menu sprites confined to this dialog. Gameplay remains on LUMEN. */
 internal class NightPackIcons(private val resources:Resources) {
