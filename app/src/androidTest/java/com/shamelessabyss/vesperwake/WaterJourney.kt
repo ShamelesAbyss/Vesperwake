@@ -894,6 +894,35 @@ internal class WaterJourney(
                         pick("2  Yew bow","equipped")
                         prompt("Stow")
                         photo("bow-selected")
+                        if(BuildConfig.RIVER_REPORT) {
+                            // Use the restored player's own bow. Selecting Hand first
+                            // also puts its cards above the fold on the cover screen.
+                            button("Pack")
+                            button("Gear")
+                            until(6000,"gear list ready") { search { it.text?.toString()=="All gear" }!=null }
+                            button("Hand, Yew bow. Browse slot")
+                            fun wornBow():Action?=search {
+                                val label=it.contentDescription?.toString().orEmpty()
+                                it.isClickable && label.startsWith("Yew bow, ") && ", equipped" in label
+                            }?.let(::action)?.takeIf { it.enabled }
+                            var bow:Action?=null
+                            until(6000,"worn bow in Hand") {
+                                bow=wornBow()
+                                bow!=null && search { it.text?.toString()=="Hand" && !it.isClickable }!=null
+                            }
+                            tap(checkNotNull(bow))
+                            until(6000,"current bow beside stowed preview") {
+                                listOf("Current","Yew bow","If stowed","Hand empty").all { label ->
+                                    search { it.text?.toString()==label }!=null
+                                }
+                            }
+                            photo("bow-fit")
+                            button("Back")
+                            until(6000,"preview cancelled with bow still worn") { wornBow()!=null }
+                            button("Close")
+                            waitTicks(5)
+                            prompt("Stow")
+                        }
                     }
                 }
                 selectTab("River")
