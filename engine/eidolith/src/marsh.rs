@@ -84,7 +84,13 @@ impl VesperWorld {
         }
         let (px, py) = (self.x.floor() as i32, self.y.floor() as i32);
         if let Some(r) = self.wild.roost {
-            if r.x.abs_diff(px) <= 12 && r.floor.abs_diff(py) <= 8 && self.roost_fits(r) {
+            let (keep_x, keep_y) =
+                if self.terrain_version() == crate::worldforge::watershed::COSMO_RIVER {
+                    (56, 44)
+                } else {
+                    (12, 8)
+                };
+            if r.x.abs_diff(px) <= keep_x && r.floor.abs_diff(py) <= keep_y && self.roost_fits(r) {
                 return;
             }
             self.wild.roost = None;
@@ -95,10 +101,18 @@ impl VesperWorld {
         let Some(land) = self.world_plan().and_then(|p| p.watershed.as_ref()) else {
             return;
         };
-        self.wild.roost = (px - 10..=px + 10)
+        // Prepare a bank before it reaches the camera. The interaction
+        // window stays small and remains independently reach-checked.
+        let (reach, height) = if self.terrain_version() == crate::worldforge::watershed::COSMO_RIVER
+        {
+            (44, 32)
+        } else {
+            (10, 7)
+        };
+        self.wild.roost = (px - reach..=px + reach)
             .filter_map(|x| {
                 let y = self.surface(x);
-                if y.abs_diff(py) > 7 || !self.wick_site(x, y) {
+                if y.abs_diff(py) > height || !self.wick_site(x, y) {
                     return None;
                 }
                 let side = if self.bank_water(x - 1, y) { -1 } else { 1 };
@@ -116,7 +130,19 @@ impl VesperWorld {
         let Some(r) = self.wild.roost else {
             return;
         };
-        if self.wild.hunt.is_some() || matches!(p[5], 8 | 9 | 12) || !self.roost_fits(r) {
+        if matches!(p[5], 8 | 9 | 12)
+            || r.x.abs_diff(self.x.floor() as i32) > 12
+            || r.floor.abs_diff(self.y.floor() as i32) > 8
+        {
+            return;
+        }
+        self.bank_pose(p)
+    }
+    pub(crate) fn bank_pose(&self, p: &mut [i32; 28]) {
+        let Some(r) = self.wild.roost else {
+            return;
+        };
+        if self.wild.hunt.is_some() || !self.roost_fits(r) {
             return;
         }
         let t = (self.clock_ticks - r.started).rem_euclid(240) as i32;
