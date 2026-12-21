@@ -1138,6 +1138,20 @@ Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeWorldReadSnapshot
     {
         std::lock_guard<std::mutex> lock(host->runtime_mu);
         rc = eidolith_world_read_snapshot_v2(host->runtime, pose, inv, meta);
+#ifdef VESPER_RIVER_REPORT
+        // River's explicit 16-word read appends counters from the same owner
+        // lock. The normal four-word call does no extra work or telemetry IO.
+        if (rc == 0 && env->GetArrayLength(outMeta4) == 16) {
+            uint64_t stats[12]{};
+            const int view = eidolith_river_view_stats_v1(host->runtime, stats, 8);
+            const int lighting = eidolith_world_glow_counts_v1(host->runtime, stats + 8, 4);
+            if (view < 0 || lighting != 4) return -2;
+            jlong words[12];
+            for (int i = 0; i < 12; ++i)
+                words[i] = i < 8 && view != 8 ? -1 : static_cast<jlong>(stats[i]);
+            env->SetLongArrayRegion(outMeta4, 4, 12, words);
+        }
+#endif
     }
     env->SetDoubleArrayRegion(outPose3, 0, 3, pose);
     jint jinv[6] = {inv[0], inv[1], inv[2], inv[3], inv[4], inv[5]};

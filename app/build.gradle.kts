@@ -1,3 +1,5 @@
+import java.security.MessageDigest
+
 plugins { id("com.android.application"); kotlin("android") }
 val enableVulkanProbe = providers.gradleProperty("vesperVulkanProbe").map(String::toBoolean).orElse(false).get()
 val enableWsi = providers.gradleProperty("vesperWsiPreview").map(String::toBoolean).orElse(false).get()
@@ -27,6 +29,15 @@ val qaVersionName = providers.gradleProperty("vesperQaVersionName").orElse("0.0.
 val gitShortSha = providers.exec {
     commandLine("git", "rev-parse", "--short=7", "HEAD")
 }.standardOutput.asText.map { it.trim().ifEmpty { "unknown" } }.orElse("unknown").get()
+val riverReport = livingPlanetV && !horizonComparison
+val fullRevision = if (riverReport) providers.exec {
+    commandLine("git", "rev-parse", "HEAD")
+}.standardOutput.asText.get().trim() else ""
+val forgeRecord = rootProject.file("engine/worldforge-vii.json")
+val forgeSha = if (riverReport) Regex(""""commit":\s*"([0-9a-f]{40})"""")
+    .find(forgeRecord.readText())!!.groupValues[1] else ""
+val forgeDigest = if (riverReport) MessageDigest.getInstance("SHA-256")
+    .digest(forgeRecord.readText().replace("\r\n", "\n").toByteArray()).joinToString("") { "%02x".format(it) } else ""
 val buildFlavorLabel = when {
     ascensionFixtureX64 -> "preflight-x86-fixture"
     rootsQa -> "roots-and-ruin"
@@ -115,6 +126,10 @@ android {
         buildConfigField("boolean", "VULKAN_PROBE", enableVulkanProbe.toString())
         buildConfigField("boolean", "WSI_PREVIEW", enableWsi.toString())
         buildConfigField("boolean", "EIDOLITH_NATIVE", hasEidolithFfi.toString())
+        buildConfigField("boolean", "RIVER_REPORT", riverReport.toString())
+        buildConfigField("String", "FULL_REVISION", "\"$fullRevision\"")
+        buildConfigField("String", "FORGE_REVISION", "\"$forgeSha\"")
+        buildConfigField("String", "FORGE_MANIFEST", "\"$forgeDigest\"")
         buildConfigField("boolean", "ENGINEERING_TOOLS", engineeringTools.toString())
         buildConfigField("String", "GIT_SHORT_SHA", "\"$gitShortSha\"")
         buildConfigField("String", "BUILD_FLAVOR_LABEL", "\"$buildFlavorLabel\"")
@@ -131,6 +146,7 @@ android {
                     val cmakeArgs = mutableListOf(
                         "-DVESPER_PROBE=${if(enableVulkanProbe) "ON" else "OFF"}",
                         "-DVESPER_WSI=${if(enableWsi) "ON" else "OFF"}",
+                        "-DVESPER_RIVER_REPORT=${if(riverReport) "ON" else "OFF"}",
                         "-DVESPER_RIVER_IDLE_TRANSFER=OFF",
                         "-DVESPER_RIVER_OWNERS=${if(livingPlanetV && trailsX64) "ON" else "OFF"}",
                         "-DVESPER_HORIZON_COMPARISON=${if(horizonComparison) "ON" else "OFF"}",
@@ -144,10 +160,10 @@ android {
             }
         }
         testInstrumentationRunner = if(enableWsi) "com.shamelessabyss.vesperwake.WsiSmoke" else "com.shamelessabyss.vesperwake.GenesisSmoke"
-        versionCode = when { livingPlanetV -> 30031; deepCountryQa -> 30004; livingPlanetM3 -> 30003; else -> 4 }
+        versionCode = when { livingPlanetV -> 30032; deepCountryQa -> 30004; livingPlanetM3 -> 30003; else -> 4 }
         versionName = when { ascensionFixtureX64 -> "preflight-x86.$gitShortSha"
-            horizonComparison -> "0.0.4-horizon.30031.$gitShortSha"
-            livingPlanetV -> "0.0.4-qa.30031.$gitShortSha"
+            horizonComparison -> "0.0.4-horizon.30032.$gitShortSha"
+            livingPlanetV -> "0.0.4-qa.30032.$gitShortSha"
             deepCountryQa -> "0.0.4-deepcountry.$gitShortSha"
             livingPlanetM3 -> "0.0.4-lp4.$gitShortSha"
             qaTester -> "$qaVersionName.$gitShortSha"

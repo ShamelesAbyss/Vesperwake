@@ -229,6 +229,49 @@ class MainActivity : Activity(), MenuSaveOwner {
     private var trackedRecipe:BackpackCatalog.Plan?=null
     private val surveyExhibit by lazy(LazyThreadSafetyMode.NONE) { SurveyTableExhibit.read() }
 
+    private var preparingReport=false
+
+    // Fetch the world on its ordered lane and the host on the main looper.
+    // Never accept a late answer from another session or activity.
+    internal fun captureRiverReport(done:(String?)->Unit) {
+        check(BuildConfig.RIVER_REPORT && android.os.Looper.myLooper()==android.os.Looper.getMainLooper())
+        val owner=field
+        val session=owner.saveSession
+        WorldLane.worker.execute {
+            val sample=runCatching { owner.riverReportOnLane(session) }.getOrNull()
+            handler.post {
+                val live=owner===field && !isFinishing && !isDestroyed && owner.saveSession==session
+                done(if(live && sample!=null) runCatching {
+                    RiverReport.freeze(buildEidolithDiagnosticsJson(),sample)
+                }.getOrNull() else null)
+            }
+        }
+    }
+
+    private fun requestRiverReport() {
+        if(!BuildConfig.RIVER_REPORT || preparingReport || pendingDiagnosticsRequest!=null) return
+        val origin=dialog ?: return
+        if(panel!=Panel.PAUSE || !ownsModal(origin)) return
+        preparingReport=true
+        captureRiverReport { report ->
+            preparingReport=false
+            if(isDestroyed || isFinishing || panel!=Panel.PAUSE || !ownsModal(origin) ||
+                activeLifecycleState!=EidolithNativeRuntime.LIFECYCLE_PAUSED_MENU) return@captureRiverReport
+            if(report==null || nextSaveDocumentRequest>32000) {
+                Toast.makeText(this,"QA report unavailable. Reopen the expedition and try again.",Toast.LENGTH_LONG).show()
+                return@captureRiverReport
+            }
+            val request=nextSaveDocumentRequest++
+            pendingDiagnosticsSnapshot=report
+            pendingDiagnosticsRequest=request
+            runCatching { startActivityForResult(RiverReport.document(),request) }.onFailure {
+                pendingDiagnosticsRequest=null
+                pendingDiagnosticsSnapshot=null
+                Toast.makeText(this,"Document picker unavailable. Report was not written.",Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
     private fun showAboutDialog() {
         val label = applicationInfo.loadLabel(packageManager).toString()
         val msg = "$label\n" +
@@ -239,7 +282,11 @@ class MainActivity : Activity(), MenuSaveOwner {
             "• Continental — WorldForge, Ruin Trails & Mineral Progression"
         AlertDialog.Builder(this)
             .setTitle("About")
-            .setMessage(msg)
+            .setMessage(if(BuildConfig.RIVER_REPORT)
+                msg+"\n\nThe optional QA report includes timing, a world identifier and live engine counters. It stays in the file you choose." else msg)
+            .apply {
+                if(BuildConfig.RIVER_REPORT) setNeutralButton("Save QA report") { _,_-> requestRiverReport() }
+            }
             .setPositiveButton("Close", null)
             .show()
     }
@@ -951,6 +998,17 @@ class MainActivity : Activity(), MenuSaveOwner {
             }
             val uri=data?.data ?: run {
                 Toast.makeText(this,"No document URI returned",Toast.LENGTH_SHORT).show()
+                return
+            }
+            if(BuildConfig.RIVER_REPORT) {
+                val context=applicationContext
+                Thread {
+                    val ok=prePickerJson!=null && RiverReport.writeAndVerify(context.contentResolver,uri,prePickerJson)
+                    handler.post {
+                        Toast.makeText(context,if(ok) "QA report saved and verified." else
+                            "Could not verify QA report. Check the selected file.",Toast.LENGTH_LONG).show()
+                    }
+                }.start()
                 return
             }
             // Write immutable pre-picker snapshot; record post-picker state separately without overwriting it.
@@ -2050,6 +2108,8 @@ class MainActivity : Activity(), MenuSaveOwner {
         }.toString(2)
     }
     override fun onDestroy() {
+        pendingDiagnosticsRequest=null
+        pendingDiagnosticsSnapshot=null
         pendingSaveDocument=null
         saveDocumentSignal?.cancel(); saveDocumentSignal=null
         pendingImportDocument=null
@@ -3045,6 +3105,17 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             }
         }
     }
+    fun riverReportOnLane(session:Long):org.json.JSONObject {
+        check(BuildConfig.RIVER_REPORT && session>0 && session==nativeWorldSessionId && !loadFailed)
+        val g=checkNotNull(world)
+        val rt=checkNotNull(nativeWorldRuntime)
+        val frame=checkNotNull(latest)
+        val meta=LongArray(16){-1L}
+        check(rt.worldReadSnapshot(DoubleArray(3),IntArray(6),meta)==0 && meta[12]>=0)
+        return RiverReport.world(session,meta,committedBytes.takeIf { allowSave },g.nativeContinental,
+            frame.road?.takeIf { it.session==session }?.wild,frame.geology,frame.cells.size,frame.clockTicks)
+    }
+
     private fun save():Boolean {
         val g=world ?: return false
         if(!allowSave || loadFailed)return false
