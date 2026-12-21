@@ -145,7 +145,8 @@ internal class NightWalk(
         error("Ascent failed")
     }
     private suspend fun SequenceScope<Unit>.cut(x: Int, y: Int) {
-        check(rt.worldTile(x, y) in 1..4)
+        val tile = rt.worldTile(x, y)
+        check(tile in 1..4) { "No mineable tile at $x $y (tile=$tile, grounded=$grounded)" }
         repeat(32) {
             val result = rt.worldWorkMine(sid, meta[0] + 10000, x, y)
             step()
@@ -169,6 +170,7 @@ internal class NightWalk(
         repeat(350) {
             var fall = 0
             while (!grounded && fall++ < 150) step()
+            check(grounded) { "No landing beneath $column for arena $boss" }
             val p = wild()
             when {
                 p[11] == boss -> {
@@ -176,8 +178,10 @@ internal class NightWalk(
                     if (wild()[11] == boss) return
                 }
                 p[26] == 93 -> act(93)
-                p[26] == 84 && boss == 2 -> act(84)
-                p[8] == 80 -> act(80)
+                // The movement packet still describes the floor *before* an
+                // edit. Advance Rust once before consuming grounded again.
+                p[26] == 84 && boss == 2 -> { act(84); step() }
+                p[8] == 80 -> { act(80); step() }
                 else -> cut(column, feet)
             }
         }

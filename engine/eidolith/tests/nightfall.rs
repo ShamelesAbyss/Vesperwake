@@ -191,6 +191,7 @@ fn tunnel(w: &mut VesperWorld, id: i32) {
             }
             w.step_tick(0., false);
         }
+        assert!(w.is_grounded());
         let p = w.wild_frame();
         if p[11] == id {
             wait(w, 45);
@@ -205,10 +206,12 @@ fn tunnel(w: &mut VesperWorld, id: i32) {
         }
         if p[26] == 84 && id == 2 {
             assert!(wild(w, 84));
+            w.step_tick(0., false);
             continue;
         }
         if p[8] == 80 {
             assert!(wild(w, 80));
+            w.step_tick(0., false);
             continue;
         }
         let x = w.x.floor() as i32;
@@ -310,7 +313,7 @@ fn route(w: &mut VesperWorld, v: i32) {
 #[test]
 
 fn both_blights_earn_nine_claims_and_reopen_at_the_repaired_home() {
-    for (v, idle) in [(82, 20), (81, 231)] {
+    for (v, idle) in [(82, 20), (81, 231), (82, 56), (81, 56)] {
         let key = WorldKey {
             seed: 1963716225,
             size: Size::Tiny,
