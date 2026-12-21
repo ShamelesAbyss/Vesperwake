@@ -17,7 +17,7 @@ fn all_field_accents_roundtrip_and_respect_sfx() {
         Hurt,
     ]
     .into_iter()
-    .chain((64..=103).map(|code| eidolith::resonance::SoundId::visitor_call(code).unwrap()))
+    .chain((128..=167).map(|code| eidolith::resonance::SoundId::visitor_call(code).unwrap()))
     {
         let c = AudioChannel::<8>::new();
         let mut m = AudioMixer::new(48000.0);
@@ -189,7 +189,7 @@ fn field_callback_stays_finite_under_repeated_full_pool_contacts() {
 
 #[test]
 fn visitor_call_codes_cannot_alias_another_sound() {
-    for code in [0, 24, 27, 63, 104, 320, u32::MAX] {
+    for code in [0, 24, 27, 63, 99, 104, 127, 168, 384, u32::MAX] {
         assert!(eidolith::resonance::SoundId::visitor_call(code).is_none());
     }
 }

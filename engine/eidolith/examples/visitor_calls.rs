@@ -18,7 +18,7 @@ fn main() -> io::Result<()> {
         assert_eq!(community.fauna.len(), 2);
         for (i, species) in community.fauna.iter().enumerate() {
             let offset = (n * 2 + i) as u32;
-            let sound = SoundId::visitor_call(64 + offset).unwrap();
+            let sound = SoundId::visitor_call(128 + offset).unwrap();
             println!("{}\t{:?}\t{}", offset + 4, community.habitat, species.name);
             assert!(channel.try_push_voice(AudioCommand::PlayVoice {
                 voice_tag: offset + 1,

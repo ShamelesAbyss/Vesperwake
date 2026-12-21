@@ -232,7 +232,7 @@ fn unpack_command(w0: u64, w1: u64, w2: u64, w3: u64) -> Option<AudioCommand> {
                 25 => SoundId::PackClasp,
                 26 => SoundId::Axe,
                 27 => SoundId::Hurt,
-                id @ 64..=103 => SoundId::visitor_call(u32::from(id))?,
+                id @ 128..=167 => SoundId::visitor_call(u32::from(id))?,
                 _ => return None,
             };
             Some(AudioCommand::PlayVoice {

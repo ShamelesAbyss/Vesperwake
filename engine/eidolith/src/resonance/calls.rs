@@ -10,14 +10,14 @@ pub struct Visitor(u8);
 
 impl Visitor {
     pub(super) fn code(self) -> u8 {
-        64 + self.0
+        128 + self.0
     }
 }
 
 impl SoundId {
     pub fn visitor_call(code: u32) -> Option<Self> {
         match code {
-            64..=103 => Some(Self::VisitorCall(Visitor((code - 64) as u8))),
+            128..=167 => Some(Self::VisitorCall(Visitor((code - 128) as u8))),
             _ => None,
         }
     }

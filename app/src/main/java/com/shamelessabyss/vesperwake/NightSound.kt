@@ -4,7 +4,7 @@ package com.shamelessabyss.vesperwake
 import com.shamelessabyss.vesperwake.core.*
 import kotlin.math.abs
 
-/** Native sound IDs 18–27 and 64–103 match runtime_v2.rs. Never send a new command or
+/** Native sound IDs 18–27 and 128–167 match runtime_v2.rs. Never send a new command or
  * speculate on equipment. Dispatch only after an existing positive receipt. */
 internal object NightSound {
     private const val MOSS=18
@@ -76,6 +76,6 @@ internal object NightSound {
     }
     data class Voice(val id:Int,val priority:Int,val gain:Float,val dx:Float,val dy:Float,val species:Int=0) {
         // Keep landmark and GlassSound fallback calls on their original IDs.
-        val nativeId get()=if(id==CALL && species in 4..43) 64+(species-4) else id
+        val nativeId get()=if(id==CALL && species in 4..43) 128+(species-4) else id
     }
 }

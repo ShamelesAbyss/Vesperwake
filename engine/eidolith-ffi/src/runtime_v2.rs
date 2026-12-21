@@ -641,7 +641,7 @@ pub unsafe extern "C" fn eidolith_runtime_play_sound_v2(
         25 => SoundId::PackClasp,
         26 => SoundId::Axe,
         27 => SoundId::Hurt,
-        // WLD1 kinds 4..43 occupy 64..103. Never truncate unknown host IDs.
+        // WLD1 kinds 4..43 occupy 128..167. Never truncate unknown host IDs.
         code => match SoundId::visitor_call(code) {
             Some(call) => call,
             None => return -2,
@@ -1528,10 +1528,10 @@ mod tests {
         let rev = unsafe { eidolith_runtime_apply_tile_edit_v2(rt, 11, 20, 0, 10.0, 20.0) };
         assert!(rev >= 1);
         assert_eq!(unsafe { eidolith_runtime_play_sound_v2(rt, 1, 5, 0.8, 0.0, 0.0) }, 0);
-        for sound in 18..=27 {
+        for sound in (18..=27).chain([128, 167]) {
             assert_eq!(unsafe { eidolith_runtime_play_sound_v2(rt, sound, 5, 0.6, 2.0, 0.0) }, 0);
         }
-        for sound in [11, 17, 28] {
+        for sound in [11, 17, 28, 127, 168, 384] {
             assert_eq!(unsafe { eidolith_runtime_play_sound_v2(rt, sound, 5, 0.6, 2.0, 0.0) }, -2);
         }
         assert_eq!(unsafe { eidolith_runtime_play_sound_v2(rt, 99, 5, 0.8, 0.0, 0.0) }, -2);
