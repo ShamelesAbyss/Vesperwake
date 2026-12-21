@@ -630,6 +630,17 @@ pub unsafe extern "C" fn eidolith_runtime_play_sound_v2(
         8 => SoundId::Echo,
         9 => SoundId::Bell,
         10 => SoundId::WayYouMade,
+        // 11..17 remain private to native waterworks and committed mining.
+        18 => SoundId::MossStep,
+        19 => SoundId::EarthStep,
+        20 => SoundId::StoneStep,
+        21 => SoundId::Swing,
+        22 => SoundId::Arrow,
+        23 => SoundId::Parry,
+        24 => SoundId::CreatureCall,
+        25 => SoundId::PackClasp,
+        26 => SoundId::Axe,
+        27 => SoundId::Hurt,
         _ => return -2,
     };
     let res = catch_unwind(AssertUnwindSafe(|| {
@@ -1513,6 +1524,12 @@ mod tests {
         let rev = unsafe { eidolith_runtime_apply_tile_edit_v2(rt, 11, 20, 0, 10.0, 20.0) };
         assert!(rev >= 1);
         assert_eq!(unsafe { eidolith_runtime_play_sound_v2(rt, 1, 5, 0.8, 0.0, 0.0) }, 0);
+        for sound in 18..=27 {
+            assert_eq!(unsafe { eidolith_runtime_play_sound_v2(rt, sound, 5, 0.6, 2.0, 0.0) }, 0);
+        }
+        for sound in [11, 17, 28] {
+            assert_eq!(unsafe { eidolith_runtime_play_sound_v2(rt, sound, 5, 0.6, 2.0, 0.0) }, -2);
+        }
         assert_eq!(unsafe { eidolith_runtime_play_sound_v2(rt, 99, 5, 0.8, 0.0, 0.0) }, -2);
 
         let payload = b"vesperwake-v002-save-fixture";
