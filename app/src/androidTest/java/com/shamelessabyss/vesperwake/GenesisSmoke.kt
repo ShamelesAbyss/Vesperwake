@@ -781,7 +781,9 @@ class GenesisSmoke : Instrumentation() {
                 clickNativeAction("Use",byDescription=true)
                 awaitTarget{it.committed==true && it.stock==0 && it.tick>t.tick}
                 fingers.up(5)
-                awaitState{it.moss==0 && it.terrainEpoch>mined.terrainEpoch}
+                val committed=awaitState{it.moss==0 && it.terrainEpoch>mined.terrainEpoch}
+                awaitState{it.tick>=committed.tick+18 && it.moss==0}
+                waitForVulkanInputWitness()
                 capture("switch-overdrive-placed.png")
                 File(targetContext.filesDir,"switch-overdrive-cells.txt").writeText("$sx $sy $tx $ty")
                 checkpoint("overdrive-placed-$sx-$sy-at-$tx-$ty")
@@ -793,6 +795,28 @@ class GenesisSmoke : Instrumentation() {
             }
         }
     }
+    private fun checkPool(b:java.nio.ByteBuffer) {
+        val end=b.limit()-4
+        val i=(end-28 downTo 52).first { b.getInt(it)==0x45464c31 && b.getInt(it-4)==end-it }
+        val page=b.duplicate().order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        check(page.getInt(i+4)==17 && page.getInt(i+8)==18)
+        val mass=b.getShort(i-6).toInt()*1000
+        val cells=page.getInt(i+20)
+        check(cells in 1..306 && page.getLong(i+12)>0)
+        var lower=0
+        var sum=0
+        for(n in 0 until cells) {
+            val pos=i+24+n*11
+            val qty=page.getShort(pos+9).toInt()
+            check(qty in 1..1000 && page.get(pos+8).toInt()==1)
+            sum+=qty
+            if(page.getInt(pos+4)>5) lower+=qty
+        }
+        check(sum==mass && lower>0)
+        val note="pool-mass-$mass-below-$lower"
+        checkpoint(note)
+    }
+
     private fun checkOverdriveSave(b:java.nio.ByteBuffer) {
         val (sx,sy,tx,ty)=File(targetContext.filesDir,"switch-overdrive-cells.txt").readText().split(" ").map{it.toInt()}
         check(b.get(33).toInt()=='C'.code && b.getInt(38)==0x56535052 && b.getInt(79)==0)
@@ -806,7 +830,7 @@ class GenesisSmoke : Instrumentation() {
         checkpoint("overdrive-persisted-$sx-$sy-at-$tx-$ty-moss-0")
     }
 
-    private fun createRiverSiblings(seed:Long, watershed:Boolean=false, reeds:Boolean=false, overdrive:Boolean=false) {
+    private fun createRiverSiblings(seed:Long, watershed:Boolean=false, reeds:Boolean=false, overdrive:Boolean=false, pool:Boolean=false) {
         val revision=if(overdrive)4 else 3
         val selector=if(overdrive)"Overdrive" else "Watershed"
         check(targetContext.packageName=="com.shamelessabyss.vesperwake.qa.river" ||
@@ -815,7 +839,7 @@ class GenesisSmoke : Instrumentation() {
         check(slots.drop(1).none { File(targetContext.filesDir,it.basename).exists() })
         val storage=targetContext.getSharedPreferences("vesper_worlds_v1", Context.MODE_PRIVATE)
         launch()
-        val samples=if(reeds) longArrayOf(0,9,36,86) else longArrayOf(0,918812830,-1920078143,56647743)
+        val samples=if(pool) longArrayOf(0,22001,22195,22236) else if(reeds) longArrayOf(0,9,36,86) else longArrayOf(0,918812830,-1920078143,56647743)
         for(n in listOf(1,2,3,1)) {
             waitForVulkanInputWitness()
             val before=checkNotNull(resumed)
@@ -870,7 +894,11 @@ class GenesisSmoke : Instrumentation() {
                             SystemClock.sleep(110)
                         }
                     }
-                    val cut=if(overdrive && n==1) {
+                    val cut=if(pool && n==1) {
+                        WaterJourney(this,descriptiveView("Vesperwake world"),
+                            descriptiveView("Vesperwake inventory hotbar"),Bundle()).breach(samples[n])
+                        null
+                    } else if(overdrive && n==1) {
                         overdriveMoveTile(samples[n])
                         null
                     } else if(reeds && n<=2) {
@@ -896,7 +924,7 @@ class GenesisSmoke : Instrumentation() {
                     finally { capture("$name-receipt.png") }
                     val fresh=java.nio.ByteBuffer.wrap(File(targetContext.filesDir,slots[n].basename).readBytes())
                     check(fresh.getLong(24)==samples[n] && fresh.getShort(6).toInt()==revision)
-                    if(overdrive && n==1) checkOverdriveSave(fresh)
+                    if(pool && n==1) checkPool(fresh) else if(overdrive && n==1) checkOverdriveSave(fresh)
                     if(cut!=null) {
                         checkCut(fresh,cut)
                         File(targetContext.filesDir,"$name-cut.txt").writeText("${cut.first} ${cut.second}")
@@ -3605,16 +3633,17 @@ class GenesisSmoke : Instrumentation() {
                 result.putString("stream","\nRIVER_EMPTY_PASS\n")
                 finish(Activity.RESULT_OK,result);return
             }
-            val overdrive=scenario=="cosmo" || scenario=="cosmoCold"
+            val pool=scenario=="basin" || scenario=="basinCold"
+            val overdrive=pool || scenario=="cosmo" || scenario=="cosmoCold"
             if(overdrive || scenario=="watershed" || scenario=="watershedCold" || scenario=="reedBanks" || scenario=="reedCold") {
-                if(scenario!="watershedCold" && scenario!="reedCold" && scenario!="cosmoCold") createRiverSiblings(0L,true,scenario=="reedBanks",overdrive)
+                if(scenario!="watershedCold" && scenario!="reedCold" && scenario!="cosmoCold" && scenario!="basinCold") createRiverSiblings(0L,true,scenario=="reedBanks",overdrive,pool)
                 else {
                     val slot=com.shamelessabyss.vesperwake.core.WorldSlot.ONE
                     val bytes=File(targetContext.filesDir,slot.basename).readBytes()
                     val b=java.nio.ByteBuffer.wrap(bytes)
                     val reedCold=scenario=="reedCold"
-                    if(overdrive) checkOverdriveSave(b)
-                    check(b.getShort(6).toInt()==(if(overdrive)4 else 3) && b.getLong(24)==(if(reedCold)9L else 918812830L))
+                    if(pool) checkPool(b) else if(overdrive) checkOverdriveSave(b)
+                    check(b.getShort(6).toInt()==(if(overdrive)4 else 3) && b.getLong(24)==(if(pool)22001L else if(reedCold)9L else 918812830L))
                     if(reedCold) {
                         val (x,y)=File(targetContext.filesDir,"switch-watershed-1-cut.txt").readText().split(" ").map { it.toInt() }
                         checkCut(b,x to y)

@@ -24,7 +24,7 @@ data class DrawnBell(val tick:Long,val trial:BellView,val x:Float,val y:Float)
 data class DrawnPrisma(val tick:Long,val x:Double,val y:Double,val moss:Int,val earth:Int,val stone:Int,val lumen:Int,
     val grounded:Boolean,val terrainSlots:Int,val terrainAndLightBytes:Long,val terrainEpoch:Long,val miningProgress:Float,
     val mineMode:Boolean,val contextual:Boolean,val profile:Int=-1,val nativeSeed:Long=0,
-    val wildlife:IntArray?=null)
+    val wildlife:IntArray?=null,val geology:ByteArray?=null,val fieldLeft:Int=0,val fieldTop:Int=0,val fieldWidth:Int=0)
 
 private data class TrailSurveyView(
     val pins:List<Trailmark>,val focused:Int?,val route:TrailRoute?,val bearing:TrailmarkBearing?=null, val arrival:Trailmark?=null,
@@ -1496,6 +1496,13 @@ class MainActivity : Activity(), MenuSaveOwner {
         presentModal(note,Panel.JOURNAL)
     }
 
+    private fun measureStage(stage:String) {
+        if(BuildConfig.DEBUG && BuildConfig.APPLICATION_ID.endsWith(".qa.river") &&
+            android.os.Build.SUPPORTED_ABIS.firstOrNull()=="x86_64") {
+            android.util.Log.i("RiverAlloc","$stage ${android.os.Debug.getNativeHeapAllocatedSize()}")
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         nextSaveDocumentRequest=savedInstanceState?.getInt("vesper-save-document-next",7400)?.coerceIn(7400,32001) ?: 7400
@@ -1510,9 +1517,13 @@ class MainActivity : Activity(), MenuSaveOwner {
         hero=HeroWardrobe(this).assigned(currentSlot)
         eidolithRuntime.start(seed = SEED, displayHz = currentDisplayHz())
         coldUploadPending = true
+        measureStage("runtime")
         uploadPrismaTerrainAtlasToVulkan()
+        measureStage("terrain")
         uploadPrismaSurveyorAtlasToVulkan()
+        measureStage("surveyor")
         lumenUiAtlas = uploadLumenUiAtlasToVulkan()
+        measureStage("glyphs")
         fenUploaded = runCatching {
             val bytes = ByteArray(512 * 512 * 4)
             // AAPT2 strips .gz and decompresses lanternfen.rgba.gz into prisma/lanternfen.rgba in APKs;
@@ -1536,7 +1547,9 @@ class MainActivity : Activity(), MenuSaveOwner {
             }
             eidolithRuntime.uploadSceneAtlas(bytes)
         }.getOrDefault(false)
+        measureStage("scene")
         glass = GlassSound(this)
+        measureStage("sound")
         glass.readSettings().let { s ->
             eidolithRuntime.setAudioVolumes(s.master, s.music, s.ambience, s.sfx, !s.enabled)
         }
@@ -1654,6 +1667,7 @@ class MainActivity : Activity(), MenuSaveOwner {
             if(::hotbar.isInitialized) hotbar.refresh(found,field.mode)
         }
         field.bindUiAtlas(lumenUiAtlas)
+        measureStage("field")
         field.bindSceneAtlas(fenUploaded)
         vulkanSurface=EidolithVulkanSurfaceView(this,eidolithRuntime) { attached ->
             field.setVulkanSurfaceAttached(attached)
@@ -1881,6 +1895,7 @@ class MainActivity : Activity(), MenuSaveOwner {
             }
         }
         setContentView(outer)
+        measureStage("layout")
         outer.requestApplyInsets()
         val restored=savedInstanceState?.getString("vesper-active-panel")
         Panel.entries.firstOrNull { it.name==restored && it!=Panel.MARKS }?.let { prior ->
@@ -1971,6 +1986,7 @@ class MainActivity : Activity(), MenuSaveOwner {
     }
     override fun onResume() {
         super.onResume()
+        measureStage("resume")
         val st = if(panel!=null) EidolithNativeRuntime.LIFECYCLE_PAUSED_MENU else EidolithNativeRuntime.LIFECYCLE_ACTIVE_PLAY
         activeLifecycleState = st
         eidolithRuntime.setLifecycleState(st)
@@ -2046,6 +2062,7 @@ class MainActivity : Activity(), MenuSaveOwner {
         field.close()
         eidolithRuntime.close()
         glass.close()
+        measureStage("closed")
         super.onDestroy()
     }
 }
@@ -4542,7 +4559,15 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         when{diff<0->"Shaft   /   West "+(-diff);diff>0->"Shaft   /   East "+diff
                             else->"Dig here   /   "+(it.p[22]-(p.y+.72).roundToInt()).coerceAtLeast(0)+" to the clay plug"}
                     }
-                    val status=(bearing ?: p.road?.status() ?: statusLine).take(52)
+                    val wetHint=p.geology?.takeIf { p.road?.duel!=true && p.road?.roots?.open!=true &&
+                        p.saveNotice==null && drawMode==Tile.AIR }?.let { cells ->
+                        val col=floor(p.x).toInt()-p.left
+                        val row=floor(p.y+.65).toInt()-p.top
+                        if(col in 0 until p.area.cols && row in 0 until p.area.rows &&
+                            cells[row*p.area.cols+col].toInt()==8)
+                            "Water underfoot   /   Press stone to seal a leak" else null
+                    }
+                    val status=(bearing ?: wetHint ?: p.road?.status() ?: statusLine).take(52)
                     val hintH=if(stacked) 24f*scale else 0f
                     if(stacked) vkFgBatch.panel(pad,pad+bannerH,pad+stripWidth,pad+bannerH+hintH,
                         0xeb1a122a.toInt(),0x88b99ad9.toInt(),scale.coerceAtLeast(1f),crit)
@@ -4596,7 +4621,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 val proof=getTag(R.id.vesper_prisma_proof) as? AtomicReference<DrawnPrisma>
                 proof?.set(DrawnPrisma(p.clockTicks,p.x,p.y,p.moss,p.earth,p.stone,p.lumen,p.grounded,
                     vkTerrainIds.size,2L*vkTerrainIds.size+vkLightLevels.size,
-                    p.rasterEpoch,p.progress,p.guideMode==Tile.AIR,armedCamp!=null || stepLease.isEngaged(),p.road?.wild?.get(27) ?: -1,p.seed,p.road?.wild?.copyOf()))
+                    p.rasterEpoch,p.progress,p.guideMode==Tile.AIR,armedCamp!=null || stepLease.isEngaged(),p.road?.wild?.get(27) ?: -1,p.seed,p.road?.wild?.copyOf(),p.geology?.copyOf(),p.left,p.top,p.area.cols))
                 p.bell?.let { trial ->
                     trial.site?.takeIf { trial.state in BELL_VISIBLE }?.let { site ->
                         val bx=mx+(site.x+.5-cx).toFloat()*u

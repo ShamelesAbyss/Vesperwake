@@ -907,6 +907,65 @@ internal class WaterJourney(
     }
     /** Follow the visible bank from the rendered WLD1 packet. No fixed walk length,
      * teleports, direct action calls or test-only terrain. */
+    /** Use the on-screen pool and local bedding. No preview map or test edits. */
+    fun breach(seed:Long) {
+        stage="spill"
+        trace.writeText("uptime_ms\ttick\tx\ty\tleg\tevent\n")
+        test.runOnMainSync {
+            val at=IntArray(2)
+            field.getLocationOnScreen(at)
+            area.set(at[0],at[1],at[0]+field.width,at[1]+field.height)
+            tray.getLocationOnScreen(at)
+            area.bottom=at[1]
+            radius=minOf(ControlStore(test.targetContext).read().sizeDp*field.resources.displayMetrics.density,area.width()*.14f,area.height()*.17f)
+            field.setTag(R.id.vesper_prisma_proof,pose)
+        }
+        try {
+            until(8000,"profile 4 pool"){pose.get()?.let{it.nativeSeed==seed && it.grounded && it.geology!=null}==true}
+            val start=frame()
+            val bed=checkNotNull(start.geology)
+            val width=start.fieldWidth
+            val roof=bed.indices.filter { i ->
+                i>=width && i%width>0 && i+4*width<bed.size && bed[i-width].toInt()==8 && bed[i-width-1].toInt()==8 &&
+                (0..3).all { (bed[i+it*width].toInt() and 7) in 1..3 } &&
+                bed[i+4*width].toInt()==0 && abs(i/width+start.fieldTop-start.y)<9
+            }.minByOrNull { abs(it%width+start.fieldLeft+.5-start.x) } ?: error("No wet roof over a visible hollow")
+            val column=roof%width+start.fieldLeft
+            val level=roof/width+start.fieldTop
+            log("seed=$seed reservoir=$column,$level")
+            walk(column)
+            until(5000,"settled on pool bed"){frame().grounded && frame().mineMode}
+            val before=frame()
+            check(kotlin.math.floor(before.x).toInt()==column && kotlin.math.round(before.y+.72).toInt()==level)
+            shot("roof")
+            val x=area.left+area.width()*.80f
+            val y=area.top+area.height()*.80f
+            fun stock(p:DrawnPrisma)=p.moss+p.earth+p.stone+p.lumen
+            send(MotionEvent.ACTION_DOWN,x,y)
+            try {
+                send(MotionEvent.ACTION_MOVE,x,y+radius)
+                until(12500,"first cut"){stock(frame())>stock(before)}
+                log("breach first cut")
+                shot("first")
+                until(22000,"open the lower corridor"){stock(frame())>=stock(before)+4}
+            } finally {send(MotionEvent.ACTION_UP)}
+            val open=frame()
+            until(8000,"water below the old sill") {
+                val p=frame()
+                p.tick>=open.tick+25 && p.geology?.let { layer ->
+                    layer.indices.any { i ->
+                        val dy=i/p.fieldWidth+p.fieldTop-level
+                        dy in 1..12 && abs(i%p.fieldWidth+p.fieldLeft-column)<=8 && layer[i].toInt()==8
+                    }
+                }==true
+            }
+            log("stock=${stock(before)}->${stock(frame())} water below sill")
+            shot("runoff")
+        } finally {
+            test.runOnMainSync {field.setTag(R.id.vesper_prisma_proof,null)}
+        }
+    }
+
     fun reapBank(seed:Long):Pair<Int,Int> {
         stage="reed"
         trace.writeText("uptime_ms\ttick\tx\ty\tleg\tevent\n")

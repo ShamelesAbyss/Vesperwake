@@ -28,7 +28,7 @@ if [[ ${1:-} != displays ]]; then
   adb shell am start -W -a android.settings.SETTINGS
   adb shell am force-stop com.android.launcher3
 fi
-adb logcat -v threadtime -s AndroidRuntime:E WaterJourney:I HorizonView:I RiverStrip:I RiverOwners:I Vulkan:E libc:F >guest.log &
+adb logcat -v threadtime -s AndroidRuntime:E WaterJourney:I HorizonView:I RiverStrip:I RiverOwners:I RiverAlloc:I Vulkan:E libc:F >guest.log &
 logpid=$!
 mode=${1:-35}
 finish() {
@@ -73,6 +73,14 @@ step() {
     adb exec-out run-as "$app" tar -cf - files | tar -xf - -C "$name-frames" --wildcards 'files/switch-*'
   fi
 }
+if [[ $mode == pool ]]; then
+  size 1040x850 160
+  step pool basin WATERSHED_PASS -e geometry wide
+  step cold basinCold WATERSHED_PASS -e geometry wide
+  grep -Fq 'pool-mass-' cold.log
+  mode=watershed
+  exit 0
+fi
 if [[ $mode == overdrive ]]; then
   size 1040x850 160
   step empty riverNoWindow RIVER_EMPTY_PASS
