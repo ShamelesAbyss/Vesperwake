@@ -11,18 +11,30 @@ internal object NightPackChecks {
         println("NIGHT_PACK_TOUCH_PASS compact widths and fonts, custom order, stale review, capacity, gross/net")
     }
     fun verify() {
-        for(width in listOf(240,258,308,344,390,480,560,620,740,980))
-        for(height in listOf(230,256,320,400,670))
-        for(font in listOf(1f,1.3f,1.6f,2f)) {
+        for(width in listOf(200,240,258,292,308,344,390,480,560,620,740,980))
+        for(height in listOf(200,230,256,320,400,670))
+        for(font in listOf(1f,1.3f,1.6f,2f,2.5f)) {
             val fit=PackGeometry.forPanel(width,height,font)
             check(fit.columns in 1..6 && fit.slots in 1..3)
             val listRoom=(width-32)*(if(fit.split).56f else 1f)
             val heroRoom=(width-32)*(if(fit.split).41f else 1f)
             check(listRoom/fit.columns>=48f && heroRoom/fit.slots>=48f)
             if(height<348 || width<414) check(fit.compact)
+            if(fit.menuOnly) {
+                check(fit.compact && fit.stackActions)
+                check((width-32)/2>=48)
+            } else if(fit.compact) check((width-32)-2*80*font>=48f)
+            if(!fit.stackPortrait) check(heroRoom-94>=124f*font)
+            if(!fit.stackActions) check(width-32>=320*font)
         }
         check(PackGeometry.forPanel(306,256,2f).columns==1)
+        check(PackGeometry.forPanel(306,256,2f).let { it.menuOnly && it.stackPortrait && it.stackActions })
+        check(!PackGeometry.forPanel(306,256,1f).menuOnly)
+        check(PackGeometry.forPanel(306,256,Float.NaN)==PackGeometry.forPanel(306,256,1f))
+        check(PackGeometry.forPanel(344,400,1f).stackActions)
         check(PackGeometry.forPanel(740,620,1f).split)
+        for(verb in 132..135) check(NightSound.accepted(verb,0)==25)
+        check(NightSound.accepted(136,0)==null)
         val items=listOf("stock.AIR","stock.EARTH","kit.7","kit.21")
         val layout=NightArrangement("kit.0|kit.7|kit.7|stock.BEDROCK|bad|kit.26|stock.EARTH")
         check(layout.encode()=="kit.7|stock.EARTH")

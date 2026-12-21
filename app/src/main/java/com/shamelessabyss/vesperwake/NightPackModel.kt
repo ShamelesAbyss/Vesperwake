@@ -6,7 +6,10 @@ import com.shamelessabyss.vesperwake.core.Sandbox
 
 /** Measured in density-independent pixels, with the font multiplier applied
  * only to readable widths. Even at 200% text the grid can become one column. */
-internal data class PackGeometry(val split:Boolean,val compact:Boolean,val columns:Int,val slots:Int) {
+internal data class PackGeometry(
+    val split:Boolean,val compact:Boolean,val columns:Int,val slots:Int,
+    val menuOnly:Boolean,val stackActions:Boolean,val stackPortrait:Boolean
+) {
     companion object {
         fun forPanel(width:Int,height:Int,font:Float):PackGeometry {
             val size=font.takeIf { it.isFinite() }?.coerceIn(1f,3f) ?: 1f
@@ -15,8 +18,12 @@ internal data class PackGeometry(val split:Boolean,val compact:Boolean,val colum
             val usable=(width-32).coerceAtLeast(1)
             val list=if(split) usable*.56f else usable.toFloat()
             val hero=if(split) usable*.41f else usable.toFloat()
+            // A compact rail still needs space beside More and Close. At
+            // extreme widths the two controls alone share that row equally.
+            val menuOnly=compact && usable<260*size
             return PackGeometry(split,compact,(list/(80*size)).toInt().coerceIn(1,6),
-                (hero/(79*size)).toInt().coerceIn(1,3))
+                (hero/(79*size)).toInt().coerceIn(1,3),menuOnly,
+                usable<320*size,hero<94+124*size)
         }
     }
 }
