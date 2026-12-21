@@ -45,7 +45,7 @@ internal class NightFishing(
                 check(image.compress(Bitmap.CompressFormat.PNG, 100, it))
             }
         } finally { image.recycle() }
-        report("photo $name")
+        report("image $stamp-$name.png")
     }
     private fun until(what: String, ms: Long = 9000, ok: () -> Boolean) {
         val end = now() + ms
@@ -116,6 +116,12 @@ internal class NightFishing(
         lastY = y
     }
     private fun tap(name: String) {
+        if (name == "Grove" || name == "Market") {
+            until("field navigation") {
+                find(true) { it == name || it == "Actions" } != null
+            }
+            if (find(true) { it == "Actions" } != null) tap("Actions")
+        }
         val hit = prompt(name).rect
         report("tap $name $hit")
         finger(MotionEvent.ACTION_DOWN, hit.exactCenterX(), hit.exactCenterY())
@@ -215,8 +221,10 @@ internal class NightFishing(
     private fun save() {
         stage = "save"
         tap("Pause")
+        text("Resume expedition")
         tap("Save")
         text("Saved and verified.")
+        report("manual save verified")
         photo("saved")
         tap("Resume expedition")
         advance(5)

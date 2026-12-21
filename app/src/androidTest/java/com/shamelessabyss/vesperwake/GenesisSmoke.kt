@@ -3907,6 +3907,19 @@ class GenesisSmoke : Instrumentation() {
                 result.putString("stream","\nNIGHT_ROUTE_PASS\n")
                 finish(Activity.RESULT_OK,result); return
             }
+            if(scenario=="nightFishing" || scenario=="nightFishReopen") {
+                val cold=scenario=="nightFishReopen"
+                if(cold) { launch(); waitForVulkanInputWitness() }
+                else startAtTitle("Lantern Supper",12L)
+                waitForStableDock()
+                NightFishing(this,descriptiveView("Vesperwake world"),inputFloor()).run(reopened=cold)
+                var report=""
+                runOnMainSync { report=(resumed as MainActivity).buildEidolithDiagnosticsJson() }
+                check(org.json.JSONObject(report).getBoolean("scene_atlas_uploaded"))
+                File(targetContext.filesDir,"journey/$scenario.json").writeText(report)
+                result.putString("stream","\nNIGHT_FISH_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
             if(scenario=="nightThumbs") {
                 NightEquipmentChecks.verify()
                 nightThumbs()

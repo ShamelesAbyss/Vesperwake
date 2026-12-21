@@ -14,7 +14,7 @@ from pathlib import Path
 from PIL import Image
 from river_captures import check_image
 
-EXPECTED = {"rot": 2, "bloom": 2, "classic": 2, "lodge": 3, "pool": 3, "overdrive": 3, "reeds": 3, "watershed": 3, "horizon": 3, "upgrade": 3,
+EXPECTED = {"supper": 1, "rot": 2, "bloom": 2, "classic": 2, "lodge": 3, "pool": 3, "overdrive": 3, "reeds": 3, "watershed": 3, "horizon": 3, "upgrade": 3,
             "outpost": 7, "35": 16, "37": 3, "slim": 0}
 
 def require(ok, detail):
@@ -86,6 +86,14 @@ def review(directory, lane, head, tree):
         trace = "\n".join(p.read_text() for p in (directory/"files/journey").glob("*.tsv"))
         for anchor in ("-186,-21","-142,-28"):
             require(trace.count("harvested="+anchor+" moss=0->1 remedy=107")==1,anchor)
+    if lane=="supper":
+        transcripts=[p.read_text() for p in (directory/"files/journey").glob("fish-*.tsv")]
+        require(len(transcripts)==2, "two bank sessions")
+        for cold in ("true","false"):
+            require(any("VPC1 and rendered seed=12 profile=0 terrain=4 reopened="+cold in t
+                        and "complete reopened="+cold in t for t in transcripts), ("bank",cold))
+        for action in ("Reel +1 Lumen","Cook +125C = 125"):
+            require(sum(t.count("accepted "+action) for t in transcripts)==1, action)
     if lane=="lodge":
         twin=(directory/"untouched.sha256").read_bytes()
         require(twin.split()[0]!=hashlib.sha256(b"").hexdigest().encode(),"empty sibling")
