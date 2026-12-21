@@ -1670,7 +1670,9 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
                 continue;
             }
             if(q.flags==kVistaCommand) {
-                if(!vistaSeen) n+=drawVitrial(q,out+n,kVistaBudget,frame.view_w,frame.view_h);
+                if(!vistaSeen) n+=drawVitrial(q,out+n,kVistaBudget,frame.view_w,frame.view_h,
+                    {frame.light_levels.data(),frame.light_levels.size(),frame.cols,frame.rows,
+                     frame.origin_x,frame.origin_y});
                 vistaSeen=true;
                 continue;
             }
