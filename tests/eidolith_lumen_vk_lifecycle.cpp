@@ -183,6 +183,26 @@ int main() {
         assert(g.activeQuarantinedGenerations() == GenerationTracker::kMaxQuarantinedGenerations - 1);
     }
 
+    // Presentation timed out at detach, then every presentation fence
+    // signalled on the retiring worker. This permits destruction, never reuse.
+    {
+        GenerationTracker g;
+        assert(g.permitsFinalDestruction());
+        assert(g.recordQuarantinedRetirement());
+        assert(!g.permitsFinalDestruction());
+        g.onQuarantinedGenerationReaped();
+        assert(g.permitsFinalDestruction());
+        assert(g.retirementUncertain());
+        g.beginGeneration();
+        g.markSwapchainReady();
+        assert(!g.swapchainReady() && !g.hasFreshVulkanProof());
+        g.invalidateGeneration(true);
+        assert(!g.permitsFinalDestruction());
+        GenerationTracker lost;
+        lost.recordQuarantinedSemaphore();
+        assert(!lost.permitsFinalDestruction());
+    }
+
     // 7. Shutdown while a generation is in flight revokes proof and rejects late completion.
     {
         GenerationTracker g;

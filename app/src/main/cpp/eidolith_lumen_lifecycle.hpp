@@ -168,6 +168,7 @@ public:
         if (surface_generation_ == 0) ++surface_generation_;
         if (uncertain) {
             retirement_uncertain_ = true;
+            ambiguous_failure_ = true;
         }
     }
 
@@ -241,6 +242,12 @@ public:
     uint64_t framesPresentedTotal() const noexcept { return frames_presented_total_; }
     bool swapchainReady() const noexcept { return swapchain_ready_; }
     bool retirementUncertain() const noexcept { return retirement_uncertain_; }
+    // A reaped presentation is a destruction witness only. It must never
+    // revive this swapchain or clear the sticky renderer failure.
+    bool permitsFinalDestruction() const noexcept {
+        return !ambiguous_failure_ && !quarantine_overflow_ &&
+            quarantined_semaphores_ == 0 && active_quarantined_generations_ == 0;
+    }
     bool quarantineOverflow() const noexcept { return quarantine_overflow_; }
     uint64_t quarantinedSemaphores() const noexcept { return quarantined_semaphores_; }
     uint64_t quarantinedRetirements() const noexcept { return quarantined_retirements_total_; }
@@ -255,6 +262,7 @@ private:
     uint64_t frames_presented_total_{0};
     bool swapchain_ready_{false};
     bool retirement_uncertain_{false};
+    bool ambiguous_failure_{false};
     bool quarantine_overflow_{false};
     uint64_t quarantined_semaphores_{0};
     uint64_t quarantined_retirements_total_{0};

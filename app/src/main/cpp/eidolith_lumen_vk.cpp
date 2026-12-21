@@ -40,6 +40,10 @@ constexpr uint64_t kFrameWaitTimeoutNs = 100'000'000ULL;      // 100 ms
 constexpr uint64_t kTeardownWaitTimeoutNs = 250'000'000ULL;   // 250 ms
 constexpr uint32_t kDetachAckTimeoutMs = 20u;
 
+// Process counters contain no world state. An incoming field can report the
+// outcome of earlier workers even after their individual backends disappear.
+std::atomic<uint32_t> devices_opened{0}, devices_destroyed{0}, devices_held{0}, late_reaps{0};
+
 struct QuadInstance {
     float x0, y0, x1, y1; // location 0: vec4 rect_px
     float u0, v0, u1, v1; // location 1: vec4 uv_rect
@@ -364,7 +368,7 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         proven_generation.store(proven ? lifecycle.provenGeneration() : 0, std::memory_order_release);
         frames_presented.store(lifecycle.framesPresentedTotal(), std::memory_order_relaxed);
 
-        char buf[1792];
+        char buf[2048];
         char gpu_us_buf[32];
         char gpu_mean_buf[32];
         const int64_t gpu_us = last_gpu_pass_us.load(std::memory_order_relaxed);
@@ -390,6 +394,7 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
             "\"request_epoch\":%llu,"
             "\"retirement_uncertain\":%s,\"quarantine_overflow\":%s,"
             "\"active_quarantined_generations\":%llu,\"present_fence_ext\":%s,"
+            "\"devices_opened\":%u,\"devices_destroyed\":%u,\"devices_held\":%u,\"late_reaps\":%u,"
             "\"gpu_timestamps_supported\":%s,\"gpu_pass_us\":%s,\"gpu_pass_mean_us\":%s,"
             "\"worker_queue_age_us\":%llu,\"worker_coalesces\":%llu,"
             "\"fence_wait_us\":%llu,\"build_quads_us\":%llu,"
@@ -424,6 +429,8 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
             lifecycle.quarantineOverflow() ? "true" : "false",
             static_cast<unsigned long long>(lifecycle.activeQuarantinedGenerations()),
             use_present_fence ? "true" : "false",
+            devices_opened.load(std::memory_order_relaxed), devices_destroyed.load(std::memory_order_relaxed),
+            devices_held.load(std::memory_order_relaxed), late_reaps.load(std::memory_order_relaxed),
             gpu_ts_supported ? "true" : "false",
             gpu_us_buf,
             gpu_mean_buf,
@@ -598,15 +605,28 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
 
     void destroyDeviceObjects() noexcept {
         if (device != VK_NULL_HANDLE) {
+            // Shutdown runs only on the retiring worker. Android may still be
+            // replacing the outgoing layer at surfaceDestroyed. Give the whole
+            // set one last bounded wait, then require individual fence proof.
+            // Never wait on a reset submit fence or guess a presentation result.
+            std::vector<VkFence> pending;
+            for (const auto& q : quarantined_generations) {
+                if (!q.has_unprovable_present) {
+                    pending.insert(pending.end(), q.retirement_fences.begin(), q.retirement_fences.end());
+                }
+            }
+            if (!pending.empty()) {
+                (void)vkWaitForFences(device, static_cast<uint32_t>(pending.size()),
+                                      pending.data(), VK_TRUE, 1'000'000'000ULL);
+            }
             reapQuarantinedGenerations();
             bool any_submit_failed = false;
             for (const auto& slot : slots) {
                 if (slot.submit_failed_after_reset) any_submit_failed = true;
             }
-            if (!any_submit_failed && !lifecycle.retirementUncertain()) {
-                vkDeviceWaitIdle(device);
-                for (auto& q : quarantined_generations) destroyQuarantinedEntry(q);
-                quarantined_generations.clear();
+            if (!any_submit_failed && lifecycle.permitsFinalDestruction() &&
+                quarantined_generations.empty() && vkDeviceWaitIdle(device) == VK_SUCCESS) {
+                if (lifecycle.retirementUncertain()) late_reaps.fetch_add(1, std::memory_order_relaxed);
                 destroyPipelineObjects();
                 destroyAtlasObjects();
                 if (pipeline_layout != VK_NULL_HANDLE) { vkDestroyPipelineLayout(device, pipeline_layout, nullptr); pipeline_layout = VK_NULL_HANDLE; }
@@ -616,10 +636,14 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
                 for (auto& slot : slots) destroySlotResources(slot);
                 if (cmd_pool != VK_NULL_HANDLE) { vkDestroyCommandPool(device, cmd_pool, nullptr); cmd_pool = VK_NULL_HANDLE; }
                 vkDestroyDevice(device, nullptr);
+                devices_destroyed.fetch_add(1, std::memory_order_relaxed);
                 device = VK_NULL_HANDLE;
+            } else {
+                devices_held.fetch_add(1, std::memory_order_relaxed);
             }
         }
-        if (surface != VK_NULL_HANDLE && instance != VK_NULL_HANDLE && !lifecycle.retirementUncertain()) {
+        if (device != VK_NULL_HANDLE || !lifecycle.permitsFinalDestruction()) return;
+        if (surface != VK_NULL_HANDLE && instance != VK_NULL_HANDLE) {
             vkDestroySurfaceKHR(instance, surface, nullptr);
             surface = VK_NULL_HANDLE;
         }
@@ -627,7 +651,7 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
             vkDestroyInstance(instance, nullptr);
             instance = VK_NULL_HANDLE;
         }
-        if (window && !lifecycle.retirementUncertain()) {
+        if (window) {
             ANativeWindow_release(window);
             window = nullptr;
         }
@@ -751,6 +775,7 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
             fallback_reason = "vkCreateDevice_failed";
             return false;
         }
+        devices_opened.fetch_add(1, std::memory_order_relaxed);
         use_present_fence = enable_swap_maint1;
         vkGetDeviceQueue(device, queue_family, 0, &queue);
 
