@@ -3921,6 +3921,24 @@ class GenesisSmoke : Instrumentation() {
                 result.putString("stream","\nNIGHT_ROUTE_PASS\n")
                 finish(Activity.RESULT_OK,result); return
             }
+            if(scenario.startsWith("nightCoast-") || scenario.startsWith("nightCoastReturn-")) {
+                val cold=scenario.startsWith("nightCoastReturn-")
+                val (label,seed)=when(scenario.substringAfter('-')) {
+                    "aurora" -> "Auroral Net" to 122L
+                    "salvage" -> "Dreadtide Salvage" to 117L
+                    else -> error("Unknown coast")
+                }
+                if(cold) { launch(); waitForVulkanInputWitness() }
+                else startAtTitle(label,seed)
+                waitForStableDock()
+                NightCoast(this,descriptiveView("Vesperwake world"),inputFloor(),seed).run(reopened=cold)
+                var report=""
+                runOnMainSync { report=(resumed as MainActivity).buildEidolithDiagnosticsJson() }
+                check(org.json.JSONObject(report).getBoolean("scene_atlas_uploaded"))
+                File(targetContext.filesDir,"journey/$scenario.json").writeText(report)
+                result.putString("stream","\nNIGHT_COAST_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
             if(scenario=="nightFishing" || scenario=="nightFishReopen") {
                 val cold=scenario=="nightFishReopen"
                 if(cold) { launch(); waitForVulkanInputWitness() }

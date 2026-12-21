@@ -268,7 +268,7 @@ internal class NightCoast(
         tap("Save")
         text("Saved and verified.")
         verifySlot(true)
-        report("manual save verified reopened=$reopened")
+        report("manual save verified")
         photo(if (reopened) "resaved" else "saved")
         tap("Resume expedition")
         advance(5)

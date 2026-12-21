@@ -66,7 +66,7 @@ step() {
   shift 3
   timeout 10s adb shell am force-stop "$app"
   local deadline=210
-  if [[ $scenario == nightFishing ]]; then deadline=320; fi
+  if [[ $scenario == nightFishing || $scenario == nightCoast-* ]]; then deadline=320; fi
   if [[ $scenario == nightAscend* ]]; then deadline=640; fi
   if [[ $scenario == riverSoak || $scenario == riverControl ]]; then deadline=330; fi
   echo "River phase $scenario" >>phases.log
@@ -92,6 +92,13 @@ if [[ $mode == bloom || $mode == rot ]]; then
   else
     echo "Emulator video unavailable. Check the PNG sequence." >>record.log
   fi
+  exit 0
+fi
+if [[ $mode == aurora || $mode == salvage ]]; then
+  size 540x1200 216
+  step coast "nightCoast-$mode" NIGHT_COAST_PASS
+  size 988x1024 216
+  step reopen "nightCoastReturn-$mode" NIGHT_COAST_PASS
   exit 0
 fi
 if [[ $mode == supper ]]; then

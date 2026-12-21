@@ -15,7 +15,7 @@ from pathlib import Path
 from PIL import Image
 from river_captures import check_image
 
-EXPECTED = {"supper": 1, "rot": 2, "bloom": 2, "classic": 2, "lodge": 3, "pool": 3, "overdrive": 3, "reeds": 3, "watershed": 3, "horizon": 3, "upgrade": 3,
+EXPECTED = {"aurora": 2, "salvage": 2, "supper": 1, "rot": 2, "bloom": 2, "classic": 2, "lodge": 3, "pool": 3, "overdrive": 3, "reeds": 3, "watershed": 3, "horizon": 3, "upgrade": 3,
             "outpost": 7, "35": 16, "37": 3, "slim": 0}
 
 def require(ok, detail):
@@ -87,7 +87,7 @@ def review(directory, lane, head, tree, witchlight=False):
         trace = "\n".join(p.read_text() for p in (directory/"files/journey").glob("*.tsv"))
         for anchor in ("-186,-21","-142,-28"):
             require(trace.count("harvested="+anchor+" moss=0->1 remedy=107")==1,anchor)
-    if witchlight and lane in {"supper", "lodge", "bloom", "rot"}:
+    if witchlight and lane in {"supper", "lodge", "bloom", "rot", "aurora", "salvage"}:
         require("files/create-opening.png" in images, (lane, "opening"))
     if lane in {"bloom", "rot"}:
         boss, remedy, mask, path, ending = ((7, 97, 895, 1, "NULLBLOOM") if lane == "bloom"
@@ -118,6 +118,20 @@ def review(directory, lane, head, tree, witchlight=False):
             order = list(checkpoints)
             require(order.index("seam") < order.index("garden") < order.index("brewed") <
                     order.index(f"warning-{boss}"), (lane, "preparation order"))
+    if lane in {"aurora", "salvage"}:
+        seed, actions = ((122, ["Net +2 Lumen"]) if lane == "aurora"
+                         else (117, ["Reel +1 Lumen", "Haul +1 Cu ore"]))
+        events = [p.read_text().splitlines() for p in
+                  (directory / "files/journey").glob(f"coast-{seed}-*.tsv")]
+        require(len(events) == 2, (lane, "two shore visits"))
+        for cold in ("true", "false"):
+            session = [lines for lines in events if any(
+                line.endswith(f"complete seed={seed} reopened={cold}") for line in lines)]
+            require(len(session) == 1, (lane, cold))
+            catches = [line.split("\t")[-1] for line in session[0]
+                       if line.split("\t")[-1].startswith("accepted ")]
+            expected = [] if cold == "true" else ["accepted " + a for a in actions]
+            require(catches == expected, (lane, catches))
     if lane=="supper":
         transcripts=[p.read_text() for p in (directory/"files/journey").glob("fish-*.tsv")]
         require(len(transcripts)==2, "two bank sessions")
