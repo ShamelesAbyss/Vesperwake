@@ -160,6 +160,7 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         else->""
     }
     fun command(side:Int):String=when(val v=slot(side)){
+        107->if(wild?.let { it[1]==18 && it[5]==13 && it[2]==16*it[17]+8 && it[3]==16*it[18] }==true)"Cut reed" else herb(v)
         in 100..119->herb(v)
         96->"Seal seam"
         80->if(wild!![22] and 2!=0)"Core drill" else "Cut down"
@@ -229,6 +230,7 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         p[20]<0->"Sand shifting / wait"
         p[8]==96->if(p[11]==7)"Nullbloom / lamp seals" else "Gilded Rot / lamp seals"
         p[11]>0->boss()+" / "+offering(p[11])
+        p[26]==107 && p[5]==13->"Reed   /   Moss and 30s guard"
         p[26] in 100..119->"Cut the sprig / +1 life"
         p[16] in 100..119->herb(p[16])+" / +1 life"
         p[9]==81->"3 stone / choose blight"

@@ -68,12 +68,23 @@ template<class Q> unsigned drawReedBank(const Q& q,Q* dst,unsigned room,float wi
     // Bog Heron. Ankle, reversed knee and hip share the same planted toes.
     const float watch=ramp(24,57)-ramp(108,138);
     const float jab=ramp(102,108)-ramp(111,135);
-    const float hip=-1.04f+.16f*watch+.11f*jab, foot=wade?.84f:0.f;
+    const float hip=-1.04f+.16f*watch+.11f*jab, foot=wade?1.f:0.f;
     for(float s:{-1.f,1.f}){
         float knee=2.05f+s*.18f+.13f*watch;
         joint(2.f+s*.11f,hip,knee,hip*.46f+foot*.54f,8,.069f,.05f,0xffad7658);
         joint(knee,hip*.46f+foot*.54f,1.92f+s*.21f,foot-.04f,10,.054f,.042f,0xffc88954);
         box(1.74f+s*.21f,foot-.064f,.25f,.07f,0xffefb972);
+    }
+    // Broken reflected lines cross the leg at the water plane and die
+    // toward the shelf. Seven narrow bands are cheaper than a second pass.
+    if(wade) {
+        const float drift=quiet?0.f:.042f*std::sin(tick*.07853982f);
+        box(1.5f,0,1.f,1.f,0x5434abac,0xa4183658);
+        for(int i=0;i<7;i++) {
+            float k=i/7.f;
+            box(1.6f+drift*(i%2?1.f:-1.f)+.12f*k,.065f+.104f*i,.64f-.37f*k,.029f,
+                i%3?0x8a70b9b6:0xa8c49865);
+        }
     }
     lens(2.02f,hip-.15f,.57f,.30f,7,0xff994e46,ink);
     for(int i=0;i<7;i++) {
@@ -82,6 +93,9 @@ template<class Q> unsigned drawReedBank(const Q& q,Q* dst,unsigned room,float wi
             i==0?0xffb7b4bf:0xff55637d,0xff30314e);
     }
     for(int i=0;i<3;i++) box(2.28f+.07f*i,hip-.16f+.078f*i,.32f-.07f*i,.07f,ink);
+    // Pale folded pinions taper to a darker blade behind the haunch.
+    for(int i=0;i<5;i++)
+        box(1.95f+i*.122f,hip-.36f+i*.075f,.27f-i*.024f,.054f,0xff92a0b4,0xff5d708a);
     const float ex=1.46f-.32f*jab, ey=hip-.89f+.34f*watch+1.06f*jab;
     joint(1.73f,hip-.14f,1.83f-.29f*jab,hip-.5f+.4f*jab,6,.16f,.102f,0xff985340);
     joint(1.83f-.29f*jab,hip-.5f+.4f*jab,ex,ey,8,.10f,.094f,0xffd6844e);
@@ -102,18 +116,32 @@ template<class Q> unsigned drawReedBank(const Q& q,Q* dst,unsigned room,float wi
     const auto frog=[&](float x,float y,float a,float b,int bands,unsigned hi,unsigned lo){
         lens(fx+face*x,back+y,a,b,bands,hi,lo);
     };
+    if(!quiet && light>0.f) {
+        const unsigned alpha=unsigned(light*56.f)<<24;
+        frog(.23f,.045f,.41f,.34f,7,alpha|0xffb129,alpha|0xff651d);
+    }
     frog(-.02f,-.047f,.461f,.24f-.055f*load,7,ink,ink);
     frog(-.04f,-.074f,.416f,.183f-.04f*load,6,0xffb5b755,0xff61742e);
     frog(.22f,.052f,.19f+.035f*light,.135f+.058f*light,6,light>.2f?edge:honey,0xffc66f28);
     frog(.23f,-.102f,.248f,.132f,5,0xffbdc557,0xff829338);
     frog(.207f,-.224f,.105f,.107f,4,ink,ink);
     frog(.222f,-.229f,.062f,.062f,3,edge,honey);
-    box(fx+.225f*face-.021f,back-.264f,.044f,.076f,ink);
+    const float gaze=.188f+.072f*(ramp(32,48)-ramp(116,132));
+    box(fx+gaze*face-.031f,back-.271f,.062f,.085f,ink);
+    box(fx+gaze*face-.026f,back-.283f,.047f,.039f,edge);
     box(fx+face*.30f-.168f,back-.032f,.336f,.026f,ink);
     frog(-.284f,.031f,.195f,.14f,5,0xffa8af43,0xff49592b);
     joint(fx-.19f*face,back+.046f,fx-face*(.30f+.42f*leap),ground-.055f,5,.062f,.043f,0xff909c35);
     joint(fx+.024f*face,back+.018f,fx+face*(.123f+.32f*leap),ground-.052f,5,.069f,.04f,0xffd8a13e);
     for(int i=0;i<3;++i)box(fx+face*(.04f+i*.114f+.32f*leap)-.041f,ground-.069f,.082f,.075f,edge,honey);
+    if(wet && !quiet) {
+        // Moving wavelets break the warm throat reflection, never in air.
+        const float spread=ramp(90,150);
+        for(int i=0;i<4;i++) {
+            const float drift=(i%2?1.f:-1.f)*(.04f+.16f*spread);
+            box(.84f+drift,.07f+.071f*i,.36f-.053f*i,.033f,i%2?0xb2f1b24b:0x9eb7cf75);
+        }
+    }
     if(wet) box(.57f,-.025f,.86f,.065f,0xcbdaf9df,0xa8349393);
     return n;
 }

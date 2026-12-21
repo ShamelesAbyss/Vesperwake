@@ -929,7 +929,7 @@ internal class WaterJourney(
             check(abs(bank[4])==1)
             log("seed=$seed anchor=$x,$y side=${bank[4]}")
             until(8500,"water contact") {
-                frame().wildlife?.let { it[5]==13 && it[6] and 4096!=0 && it[2]==bank[2] && it[3]==bank[3] }==true
+                frame().wildlife?.let { it[5]==13 && it[7] in 110..130 && it[6] and 4096!=0 && it[2]==bank[2] && it[3]==bank[3] }==true
             }
             shot("contact")
             walk(x-2*bank[4])
@@ -938,7 +938,7 @@ internal class WaterJourney(
             }
             shot("offer")
             val before=frame()
-            tap(prompt("Peat amber"))
+            tap(prompt("Cut reed"))
             until(4500,"one moss, active remedy and perch retired") {
                 val p=frame()
                 p.moss==before.moss+1 && p.wildlife?.let {
@@ -947,6 +947,14 @@ internal class WaterJourney(
                 }==true
             }
             log("harvested=$x,$y moss=${before.moss}->${frame().moss} remedy=107")
+            // UiAutomation snapshots the composed surface, which may trail
+            // the published Vulkan pose. Confirm the settled receipt too.
+            val applied=frame().tick
+            until(3500,"settled cutting") { frame().tick>=applied+25 }
+            val settled=frame()
+            check(settled.moss==before.moss+1 && settled.wildlife?.let {
+                it[16]==107 && (it[5]!=13 || it[2]!=bank[2] || it[3]!=bank[3])
+            }==true)
             shot("harvest")
             return x to y
         } catch(t:Throwable) {
