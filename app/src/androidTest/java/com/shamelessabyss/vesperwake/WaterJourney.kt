@@ -661,9 +661,12 @@ internal class WaterJourney(
                 if(args.containsKey("tree"))walk(0)
                 selectTab("Market")
                 photo("offer")
-                hit("Sell1 +100C")
+                // The upgrade route first drives the actual merged Preview 08.
+                // Its labels predate the balance forecasts shown in the new market.
+                val prior=args.getString("fromBuild")=="30013"
+                hit(if(prior) "Sell 100C" else "Sell1 +100C")
                 photo("bronze")
-                prompt("Lamp -40C")
+                prompt(if(prior) "Lamp 40C" else "Lamp -40C")
                 if(args.getString("kit")=="on"){
                     selectTab("Kit")
                     hit("Next")
@@ -758,15 +761,17 @@ internal class WaterJourney(
             "recover"->{
                 selectTab("Market")
                 photo("marker")
+                // Reach the sling from the bank nearest spawn on either route.
+                val rim=if(shaft<0) shaft+1 else shaft-1
                 // A previous attempt may have slipped off the edge. Use the
                 // earned lift to leave the trench, never move the actor by fiat.
                 if(frame().y>9.0){
                     selectTab("Trail")
                     tap(prompt("Chime lift"))
-                    walk(shaft-1,true)
+                    walk(rim,true)
                     until(6000,"bank after lift"){frame().grounded && frame().y<9.0}
                     selectTab("Market")
-                } else walk(shaft-1,true)
+                } else walk(rim,true)
                 prompt("Recover")
                 photo("pack")
                 hit("Recover")
@@ -785,7 +790,7 @@ internal class WaterJourney(
                 selectTab("Grove")
                 photo("return")
                 selectTab("Dig")
-                walk(shaft-1,true)
+                walk(if(shaft<0) shaft+1 else shaft-1,true)
                 photo("collapse")
                 val balance=frame().lumen
                 hit("Fit lamp")

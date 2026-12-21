@@ -29,17 +29,31 @@ if [[ ${1:-} != displays ]]; then
 fi
 adb logcat -v threadtime -s AndroidRuntime:E WaterJourney:I Vulkan:E libc:F >guest.log &
 logpid=$!
+mode=${1:-35}
 finish() {
+  local result=$? archive
+  trap - EXIT
   set +e
+  if (( result != 0 )); then mode=failure; fi
   kill "$logpid" 2>/dev/null
   timeout 10s adb exec-out screencap -p >end.png
   timeout 8s adb shell dumpsys SurfaceFlinger --list >layers.txt
   timeout 8s adb shell dumpsys window windows >focus.txt
   timeout 8s adb shell dumpsys activity exit-info "$app" >exit-info.txt
-  timeout 12s adb exec-out run-as "$app" tar -cf - files > capture.tar
-  if test -s capture.tar; then
-    tar -xf capture.tar --wildcards 'files/*.png' 'files/*.json' 'files/*.tsv' 'files/switch-*.txt' 2>/dev/null
-  fi
+  archive=$(mktemp "${RUNNER_TEMP:-/tmp}/river.XXXXXXXX") || exit 1
+  # shell v2 reports the remote exit code and keeps stderr out of the tar.
+  # A short transfer must not silently turn a green run into missing evidence.
+  for attempt in 1 2 3; do
+    if timeout 45s adb shell -T run-as "$app" tar -cf - files >"$archive" &&
+      python3 ../tools/river_captures.py "$archive" "$mode"; then
+      rm -f -- "$archive"
+      exit "$result"
+    fi
+    sleep "$attempt"
+  done
+  rm -f -- "$archive"
+  echo 'Missing or invalid River capture after three tries' >&2
+  exit 1
 }
 trap finish EXIT
 size() { adb shell wm size "$1"; adb shell wm density "$2"; sleep 3; }
@@ -61,7 +75,7 @@ if [[ ${1:-} == upgrade ]]; then
   size 1040x850 160
   adb shell dumpsys package "$app" | grep -F 'versionCode=30013 ' >prior-version.txt
   step create riverCreate RIVER_CREATE_PASS
-  step prior-grove waterJourney WATER_JOURNEY_PASS -e from grove -e until grove -e tree 5 -e seed 40101 -e terrain 2
+  step prior-grove waterJourney WATER_JOURNEY_PASS -e fromBuild 30013 -e from grove -e until grove -e tree 5 -e seed 40101 -e terrain 2
   adb exec-out run-as "$app" cat files/journey/backend.json >prior.json
   adb shell am force-stop "$app"
   slots() {
@@ -74,6 +88,7 @@ if [[ ${1:-} == upgrade ]]; then
   if grep -q '^e3b0c44298fc1c149afbf4c8996fb924' prior.sha256; then exit 1; fi
   adb install -r "$current"
   adb shell dumpsys package "$app" | grep -F 'versionCode=' >new-version.txt
+  if cmp -s prior-version.txt new-version.txt; then exit 1; fi
   slots >retained.sha256
   cmp prior.sha256 retained.sha256
   step migrated riverSlots RIVER_SWITCH_PASS
@@ -83,6 +98,17 @@ if [[ ${1:-} == upgrade ]]; then
   done
   slots >continued.sha256
   test "$(head -1 continued.sha256)" != "$(head -1 prior.sha256)"
+  exit 0
+fi
+if [[ ${1:-} == outpost ]]; then
+  # Held out from the original expedition routes. Here the forest and sand
+  # lie west of home. Both the early quarry and the regulator lie east.
+  size 1040x850 160
+  step create riverOutpost RIVER_CREATE_PASS
+  for leg in grove quarry regent wheel shaft recover returnhome; do
+    step "$leg" waterJourney WATER_JOURNEY_PASS -e from "$leg" -e until "$leg" -e seed -71432969 -e tree -5 -e ore 6 -e span 10 -e column -7 -e terrain 2
+    adb exec-out run-as "$app" cat files/journey/backend.json >"$leg.json"
+  done
   exit 0
 fi
 size 540x1200 210

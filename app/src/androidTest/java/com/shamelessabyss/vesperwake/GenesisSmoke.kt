@@ -710,7 +710,7 @@ class GenesisSmoke : Instrumentation() {
     }
 
     /** Disposable QA only. Create siblings through the same picker, never write a slot file. */
-    private fun createRiverSiblings() {
+    private fun createRiverSiblings(seed:Long) {
         check(targetContext.packageName=="com.shamelessabyss.vesperwake.qa.river")
         val slots=com.shamelessabyss.vesperwake.core.WorldSlot.entries
         check(slots.drop(1).none { File(targetContext.filesDir,it.basename).exists() })
@@ -729,7 +729,7 @@ class GenesisSmoke : Instrumentation() {
             dialogAction(if(create)"World $n · empty" else "World $n · Continental")
             if(create) {
                 target("Start World $n")
-                enterSignedSeed(40101L)
+                enterSignedSeed(seed)
                 if(n!=3) {
                     dialogAction("Continental generator")
                     dialogAction("Medium")
@@ -748,8 +748,8 @@ class GenesisSmoke : Instrumentation() {
             waitForVulkanInputWitness()
             val data=File(targetContext.filesDir,slots[n].basename).readBytes()
             val b=java.nio.ByteBuffer.wrap(data)
-            if(n!=3) check(b.int==0x56504331 && b.getLong(24)==40101L && b.get(32).toInt()==0)
-            else check(b.int==0x56535052 && b.getLong(8)==40101L)
+            if(n!=3) check(b.int==0x56504331 && b.getLong(24)==seed && b.get(32).toInt()==0)
+            else check(b.int==0x56535052 && b.getLong(8)==seed)
             checkpoint("opened "+slots[n].displayName)
         }
     }
@@ -3425,8 +3425,8 @@ class GenesisSmoke : Instrumentation() {
                 result.putString("stream","\nMOONRISE_MENU_PASS\n")
                 finish(Activity.RESULT_OK,result); return
             }
-            if(scenario=="riverCreate") {
-                createRiverSiblings()
+            if(scenario=="riverCreate" || scenario=="riverOutpost") {
+                createRiverSiblings(if(scenario=="riverOutpost") -71432969L else 40101L)
                 result.putString("stream","\nRIVER_CREATE_PASS\n")
                 finish(Activity.RESULT_OK,result); return
             }
