@@ -7,7 +7,8 @@ import java.util.zip.CRC32
 fun checkWorldSlots() {
     val absent=SaveCandidate(false,null)
     val noFiles=SlotFiles(absent,absent,false)
-    check(WorldSlot.entries.map { it.basename }.toSet().size==4)
+    check(WorldSlot.entries.map { it.basename }.toSet().size==7)
+    check(WorldSlot.entries.drop(1).map { it.basename } == (1..6).map { "vesperwake-world-slot-$it.bin" })
     check(WorldSlot.LEGACY.basename=="vesperwake-world-v1.bin")
     check(WorldSlot.entries.all { '/' !in it.basename && '\\' !in it.basename })
     check(WorldSlots.parseSeed("-9223372036854775808")==Long.MIN_VALUE)

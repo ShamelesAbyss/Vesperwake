@@ -52,7 +52,7 @@ def collect(archive, root, mode):
     if not picked:
         raise ValueError("No captures")
     if mode != "failure":
-        expected = {"lodge": 3, "reeds": 3, "watershed": 3, "displays": 0, "upgrade": 3, "outpost": 7, "full37": 3, "35": 16}[mode]
+        expected = {"classic": 2, "lodge": 3, "reeds": 3, "watershed": 3, "displays": 0, "upgrade": 3, "outpost": 7, "full37": 3, "35": 16}[mode]
         if mode == "reeds":
             for event in ("contact","offer","harvest"):
                 if sum(name.endswith(f"-reed-{event}.png") for name in picked)!=2:
@@ -70,7 +70,11 @@ def collect(archive, root, mode):
                     raise ValueError(f"Missing Watershed frame {case}")
         if saves != expected or (mode not in ("watershed","reeds") and frames < expected):
             raise ValueError(f"Expected {expected} saves. Found {saves} saves and {frames} images")
-        for index in range(1, 4):
+        if mode=="classic":
+            for stage in ("lanternfen","east-marsh","steppe","windbreak","steppe-reopened"):
+                if not any(name.endswith("-"+stage+".png") for name in picked):
+                    raise ValueError(f"Missing Classic terrain {stage}")
+        for index in (() if mode=="classic" else range(1, 4)):
             if f"files/create-{index}.png" not in picked:
                 raise ValueError(f"Missing picker {index}")
     for name, data in picked.items():

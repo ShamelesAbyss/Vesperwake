@@ -5,8 +5,6 @@ import android.app.AlertDialog
 import android.content.Context
 import android.graphics.*
 import android.os.Bundle
-import android.text.Editable
-import android.text.TextWatcher
 import android.view.*
 import android.widget.*
 import androidx.core.view.ViewCompat
@@ -851,7 +849,7 @@ class MainActivity : Activity(), MenuSaveOwner {
             throw t
         }
     }
-    private data class SlotSummary(val slot:WorldSlot,val state:SlotState,val seed:Long?,val notice:String?,val continental:Boolean)
+    private data class SlotSummary(val slot:WorldSlot,val state:SlotState,val seed:Long?,val notice:String?,val terrain:String)
     private fun slotPrefs()=expeditionPreferences(this)
     private fun replaceDialog(view:AlertDialog) {
         field.setMenuOpen(true)
@@ -867,19 +865,19 @@ class MainActivity : Activity(), MenuSaveOwner {
             val entries=WorldSlot.entries.map { slot ->
                 val x=slotDirectory.open(slot)
                 if(x.state==SlotState.VACANT && slotDirectory.files(slot).vacant) HeroWardrobe(this).releaseVacant(slot)
-                SlotSummary(slot,x.state,x.seed,x.notice,x.world?.usesContinentalGenerator==true)
+                SlotSummary(slot,x.state,x.seed,x.notice,x.terrainLabel())
             }
             handler.post {
                 if(isDestroyed || isFinishing || dialog!==loading || !loading.isShowing) return@post
                 val labels=entries.map { entry ->
                     val status=when(entry.state) {
-                        SlotState.VACANT -> if(entry.slot==WorldSlot.LEGACY) "default seed" else "empty"
+                        SlotState.VACANT -> if(entry.slot==WorldSlot.LEGACY) "Classic · default seed" else "empty"
                         SlotState.READY -> "seed ${entry.seed}"
                         SlotState.READ_ONLY -> "seed ${entry.seed}, read-only"
                         SlotState.DAMAGED -> "damaged, preserved"
                         SlotState.INTERRUPTED -> "interrupted, preserved"
                     }
-                    val generator=if(entry.continental) " · Continental" else ""
+                    val generator=entry.terrain
                     "${entry.slot.displayName}$generator · $status"+(if(entry.slot==currentSlot) " · active" else "")
                 }.toTypedArray()
                 val enabled=entries.map { entry ->
@@ -1251,135 +1249,7 @@ class MainActivity : Activity(), MenuSaveOwner {
             return
         }
         if(entry.state==SlotState.VACANT && entry.slot!=WorldSlot.LEGACY) {
-            val edit=EditText(this).apply {
-                hint="World seed"
-                contentDescription="World seed, signed 64-bit integer"
-                inputType=android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_SIGNED
-                filters=arrayOf(android.text.InputFilter.LengthFilter(20))
-            }
-            val continental=CheckBox(this).apply {
-                text="Continental generator (WorldForge)"
-                isChecked=false
-            }
-            val sizes=Spinner(this).apply {
-                contentDescription="Continental world size"
-                adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,
-                    arrayOf("Tiny","Small","Medium","Large","Vast","Colossal","Titanic"))
-                setSelection(2)
-                visibility=View.GONE
-            }
-            val combat=Spinner(this).apply {
-                contentDescription="Initial combat difficulty"
-                adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,
-                    arrayOf("Easy    /    longer warnings","Medium    /    normal warnings","Hard    /    one less life"))
-                setSelection(1)
-                visibility=View.GONE
-            }
-            val candidate=HeroWardrobe(this).chosen
-            val permanent=CheckBox(this).apply {
-                visibility=View.GONE
-                isChecked=false
-                isEnabled=candidate!=null
-                text=if(candidate==null) "Permanent Death • select a Hero on the title screen first"
-                    else "Permanent Death for "+candidate.name+" • one life, this world only"
-            }
-            val watershed=CheckBox(this).apply {
-                text="Watershed · new geography (experimental)"
-                visibility=View.GONE
-            }
-            val overdrive=CheckBox(this).apply {
-                setText(R.string.overdrive_fault_country)
-                visibility=View.GONE
-            }
-            watershed.setOnCheckedChangeListener { _,on->if(on) overdrive.isChecked=false }
-            overdrive.setOnCheckedChangeListener { _,on->if(on) watershed.isChecked=false }
-            continental.setOnCheckedChangeListener { _, checked ->
-                overdrive.visibility=if(checked && BuildConfig.DEBUG && BuildConfig.APPLICATION_ID.endsWith(".qa.river")) View.VISIBLE else View.GONE
-                if(!checked) overdrive.isChecked=false
-                watershed.visibility=if(checked) View.VISIBLE else View.GONE
-                if(!checked) watershed.isChecked=false
-                permanent.visibility=if(checked)View.VISIBLE else View.GONE
-                if(!checked) permanent.isChecked=false
-                combat.visibility=if(checked)View.VISIBLE else View.GONE
-                sizes.visibility=if(checked) View.VISIBLE else View.GONE
-            }
-            val routes=FieldRoutePreset.entries.associateWith { route ->
-                Button(this).apply {
-                    text="Choose field route · ${route.title}"
-                    isAllCaps=false
-                    minHeight=(48*resources.displayMetrics.density+.5f).toInt()
-                    setSingleLine(false)
-                }
-            }
-            val hint=TextView(this).apply {
-                visibility=View.GONE
-                accessibilityLiveRegion=View.ACCESSIBILITY_LIVE_REGION_POLITE
-            }
-            val pane=LinearLayout(this).apply {
-                orientation=LinearLayout.VERTICAL
-                val pad=(18*resources.displayMetrics.density).toInt()
-                setPadding(pad,0,pad,0); addView(edit,LinearLayout.LayoutParams(-1,-2))
-                addView(continental,LinearLayout.LayoutParams(-1,-2))
-                val choices=LinearLayout(this@MainActivity).apply {
-                    orientation=LinearLayout.HORIZONTAL
-                    addView(sizes,LinearLayout.LayoutParams(0,-2,.39f))
-                    addView(combat,LinearLayout.LayoutParams(0,-2,.61f))
-                }
-                addView(choices,LinearLayout.LayoutParams(-1,-2))
-                addView(watershed,LinearLayout.LayoutParams(-1,-2))
-                addView(overdrive,LinearLayout.LayoutParams(-1,-2))
-                addView(permanent,LinearLayout.LayoutParams(-1,-2))
-                routes.values.forEach { addView(it,LinearLayout.LayoutParams(-1,-2)) }
-                addView(hint,LinearLayout.LayoutParams(-1,-2))
-            }
-            val scroll=ScrollView(this).apply { addView(pane) }
-            val prompt=AlertDialog.Builder(this).setTitle("Start ${entry.slot.displayName}")
-                .setMessage("Enter a signed seed, use a random one, or choose a field route. Choosing only fills in the seed. Other worlds are kept." +
-                    (HeroWardrobe(this).chosen?.let { "\nHero · "+it.name } ?: ""))
-                .setView(scroll).setPositiveButton("Create",null)
-                .setNeutralButton("Random seed",null).setNegativeButton("Cancel",null).create()
-            replaceDialog(prompt)
-            edit.addTextChangedListener(object:TextWatcher {
-                override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int) {}
-                override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int) {
-                    val preset=FieldRoutePreset.fromSeedField(s?.toString().orEmpty())
-                    val message=preset?.hint.orEmpty()
-                    if(hint.text!=message) hint.text=message
-                    hint.visibility=if(preset==null) View.GONE else View.VISIBLE
-                }
-                override fun afterTextChanged(s:Editable?) {}
-            })
-            routes.forEach { (route,button) ->
-                button.setOnClickListener {
-                    if(ownsModal(prompt)) {
-                        continental.isChecked=false
-                        edit.error=null
-                        edit.setText(route.seed.toString())
-                        edit.setSelection(edit.length())
-                        scroll.scrollTo(0,0)
-                    }
-                }
-            }
-            prompt.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
-                if(ownsModal(prompt)) edit.setText(java.security.SecureRandom().nextLong().toString())
-            }
-            prompt.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                if(ownsModal(prompt)) {
-                    val seed=edit.text.toString()
-                    if(WorldSlots.parseSeed(seed)==null) edit.error="Enter a signed 64-bit whole number"
-                    else if(continental.isChecked && permanent.isChecked && candidate!=null){
-                        val size=sizes.selectedItemPosition
-                        val difficulty=combat.selectedItemPosition
-                        replaceDialog(AlertDialog.Builder(this)
-                            .setTitle("Permanent Death for "+candidate.name+"?")
-                            .setMessage("This Hero will be bound to this world alone. Other worlds using this look will switch to the original Surveyor. At zero Life this Hero retires forever, even on Easy. The world, gear and recovery pack remain for the Surveyor. Other Heroes stay safe.")
-                            .setNegativeButton("Cancel"){origin,_->if(ownsModal(origin)) replaceDialog(prompt)}
-                            .setPositiveButton("Bind one life"){origin,_->
-                                if(ownsModal(origin)) activate(entry.slot,seed,size,difficulty,candidate,watershed.isChecked,overdrive.isChecked)
-                            }.create())
-                    }else activate(entry.slot,seed,sizes.selectedItemPosition.takeIf { continental.isChecked },combat.selectedItemPosition,watershed=watershed.isChecked,overdrive=overdrive.isChecked)
-                }
-            }
+            planExpedition(this,entry.slot,::replaceDialog,::ownsModal) { activate(entry.slot,it) }
             return
         }
         activate(entry.slot,null)
@@ -1448,29 +1318,11 @@ class MainActivity : Activity(), MenuSaveOwner {
         }
     }
 
-    private fun activate(slot:WorldSlot,seed:String?,continentalSize:Int?=null,difficulty:Int=1,oath:HeroIdentity?=null,watershed:Boolean=false,overdrive:Boolean=false) {
+    private fun activate(slot:WorldSlot,plan:ExpeditionPlan?) {
         val loading=AlertDialog.Builder(this).setTitle(slot.displayName).setMessage("Opening the local expedition…").create()
         replaceDialog(loading)
         WorldLane.worker.execute {
-            val creation=seed?.let { raw ->
-                if(continentalSize==null) slotDirectory.createWithReceipt(slot,raw) else {
-                    // Pure native world creation: no active runtime, surfaces or audio are touched.
-                    val parsed=WorldSlots.parseSeed(raw)
-                    val bytes=if(parsed!=null && slot!=WorldSlot.LEGACY && slotDirectory.files(slot).vacant) {
-                        val id=java.util.UUID.randomUUID()
-                        if(watershed || overdrive) eidolithRuntime.createWatershed(parsed,id,continentalSize,difficulty,oath?.id,overdrive)?.takeIf {
-                            oath==null || HeroWardrobe(this).reserve(slot,oath,id)
-                        } else if(oath==null) eidolithRuntime.createContinentalSave(parsed,id.mostSignificantBits,id.leastSignificantBits,continentalSize,difficulty)
-                        else eidolithRuntime.createOathSave(parsed,id,continentalSize,difficulty,oath.id)?.takeIf {
-                            HeroWardrobe(this).reserve(slot,oath,id)
-                        }
-                    } else null
-                    if(bytes!=null) slotDirectory.createContinentalWithReceipt(slot,bytes)
-                    else WorldCreation(WorldCreationStatus.NOT_CREATED,slotDirectory.open(slot))
-                }
-            }
-            if(creation!=null) HeroWardrobe(this).assign(creation)
-            if(oath!=null && slotDirectory.files(slot).vacant) HeroWardrobe(this).releaseVacant(slot)
+            val creation=plan?.commit(this,slotDirectory,slot)
             val result=creation?.opening ?: slotDirectory.open(slot)
             val ready=if(creation!=null) creation.status==WorldCreationStatus.CREATED
                 else result.state==SlotState.READY || result.state==SlotState.READ_ONLY ||
@@ -4356,10 +4208,19 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     Lanternfen.vista(vkBgBatch,width,height,u,cx,cy,p.left,p.top,cols,terrainCells,
                         p.seed,p.flumeDatum,daylight.toFloat(),p.clockTicks,
                         canAnimateField && !weatherMotionReduced,p.weather==Weather.RAIN)
+                } else if(vkBgBatch.artReady && p.biome==Biome.VITRIAL_STEPPE) {
+                    ClassicVista.steppe(vkBgBatch,width,height,u,cx,cy,p.flumeDatum,p.seed,
+                        daylight.toFloat(),if(canAnimateField && !weatherMotionReduced) p.clockTicks else 0L,
+                        p.weather==Weather.RAIN)
                 } else {
                     vkBgBatch.moon(width*.78f,height*.19f,u,daylight)
                     vkBgBatch.stars(width,height,scale,(1.0-daylight*.76).toFloat())
                     vkBgBatch.skyline(width,height,cx,daylight.toFloat())
+                }
+                if(p.road?.expedition!=true && sceneMatchesRaster && vkBgBatch.artReady && strataRef!=null) {
+                    ClassicVista.fringe(vkBgBatch,width,height,u,originX,originY,p.left,p.top,
+                        cols,terrainCells,strataRef,p.seed,daylight.toFloat(),
+                        if(canAnimateField && !weatherMotionReduced) p.clockTicks else 0L)
                 }
                 p.road?.horizon(vkBgBatch,mx,my,cx,cy,u,if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L)
                 p.road?.verge(vkBgBatch,mx,my,cx,cy,u,p.left,p.top,cols,rows,terrainCells,p.seed,if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L)

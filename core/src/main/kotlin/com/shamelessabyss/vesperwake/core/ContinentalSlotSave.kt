@@ -17,6 +17,9 @@ internal object ContinentalSlotSave {
 
     fun matches(bytes: ByteArray): Boolean = bytes.size >= 4 && ByteBuffer.wrap(bytes).int == MAGIC
 
+    /** For a snapshot that passed innerSnapshot and the VSPR decoder. */
+    fun verifiedProfile(bytes:ByteArray):Int = ByteBuffer.wrap(bytes).getShort(6).toInt()
+
     /** Call only after both envelopes have independently passed structural checks. */
     fun sameVerifiedWorld(first:ByteArray, second:ByteArray):Boolean =
         (6..32).all { first[it] == second[it] }

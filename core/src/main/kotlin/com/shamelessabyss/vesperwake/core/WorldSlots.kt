@@ -6,7 +6,10 @@ enum class WorldSlot(val displayName:String,val basename:String) {
     LEGACY("Original world","vesperwake-world-v1.bin"),
     ONE("World 1","vesperwake-world-slot-1.bin"),
     TWO("World 2","vesperwake-world-slot-2.bin"),
-    THREE("World 3","vesperwake-world-slot-3.bin")
+    THREE("World 3","vesperwake-world-slot-3.bin"),
+    FOUR("World 4","vesperwake-world-slot-4.bin"),
+    FIVE("World 5","vesperwake-world-slot-5.bin"),
+    SIX("World 6","vesperwake-world-slot-6.bin")
 }
 enum class SlotState { VACANT, READY, READ_ONLY, DAMAGED, INTERRUPTED }
 data class SlotFiles(val primary:SaveCandidate,val backup:SaveCandidate,val uncommitted:Boolean) {

@@ -238,17 +238,27 @@ class AwakeningActivity : Activity() {
         }
         panel.addView(title, LinearLayout.LayoutParams(-2, -2))
         panel.addView(subtitle, LinearLayout.LayoutParams(-2, -2))
+        fun picker()=expeditions ?: StartupExpeditions(this,::enterExpedition).also { expeditions=it }
+        val fresh=action("New expedition").apply {
+            setOnClickListener {
+                if(active && !entering && intro==null) picker().show(newWorld=true)
+            }
+        }
         val enter = action(getString(R.string.awakening_enter)).apply {
             id = R.id.awakening_enter
-            setOnClickListener { enterExpedition(null) }
+            setOnClickListener {
+                if(active && !entering && intro==null) {
+                    if(BuildConfig.RIVER_REPORT && !expeditionPreferences(this@AwakeningActivity).contains("active"))
+                        picker().show(resumeOriginal=true)
+                    else enterExpedition(null)
+                }
+            }
         }
         val choose = action(getString(R.string.awakening_choose)).apply {
             id = R.id.awakening_choose
             setOnClickListener {
                 if (active && !entering && intro == null) {
-                    val picker = expeditions ?: StartupExpeditions(this@AwakeningActivity, ::enterExpedition)
-                        .also { expeditions = it }
-                    picker.show()
+                    picker().show()
                 }
             }
         }
@@ -264,8 +274,10 @@ class AwakeningActivity : Activity() {
                 }
             }
         }
-        for ((index,button) in listOf(enter, choose, settings).withIndex()) {
-            button.setCompoundDrawablesRelative(MenuSeal(index).apply { setBounds(0,0,dp(24),dp(24)) },null,null,null)
+        val actions=if(BuildConfig.RIVER_REPORT) listOf(fresh,enter,choose,settings) else listOf(enter,choose,settings)
+        for ((index,button) in actions.withIndex()) {
+            val seal=when(button) { choose -> 1; settings -> 2; else -> 0 }
+            button.setCompoundDrawablesRelative(MenuSeal(seal).apply { setBounds(0,0,dp(24),dp(24)) },null,null,null)
             button.compoundDrawablePadding = dp(12)
             button.gravity = Gravity.START or Gravity.CENTER_VERTICAL
             button.textSize = 17f
@@ -277,7 +289,7 @@ class AwakeningActivity : Activity() {
             if(button===settings) {
                 FieldworkSkin.craftButton(roster,menuTone=true)
                 roster.minHeight=dp(54)
-                // Keep the title's original three rows and existing test IDs.
+                // Keep both secondary actions within one row.
                 val pair=LinearLayout(this).apply {
                     orientation=LinearLayout.HORIZONTAL
                     addView(settings,LinearLayout.LayoutParams(0,-2,1.16f).apply { marginEnd=dp(6) })

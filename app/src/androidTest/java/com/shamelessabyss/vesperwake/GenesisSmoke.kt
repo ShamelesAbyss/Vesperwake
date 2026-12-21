@@ -879,6 +879,43 @@ class GenesisSmoke : Instrumentation() {
         } finally { runOnMainSync { field.setTag(R.id.vesper_prisma_proof,null) } }
     }
 
+    /** Cold launch through the exact River title UI on a fresh installation. */
+    private fun startAtTitle(label:String,seed:Long) {
+        check(BuildConfig.RIVER_REPORT && resumed==null)
+        val intent=checkNotNull(targetContext.packageManager.getLaunchIntentForPackage(targetContext.packageName))
+        check(intent.component?.className==AwakeningActivity::class.java.name)
+        runOnMainSync { targetContext.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        val deadline=SystemClock.uptimeMillis()+16000
+        while(find("New expedition")==null && SystemClock.uptimeMillis()<deadline) {
+            if(find("Skip cinematic")!=null) { dialogAction("Skip cinematic"); break }
+            SystemClock.sleep(80)
+        }
+        target("New expedition")
+        capture("create-title.png")
+        dialogAction("New expedition")
+        target("Start World 1")
+        scrollDialogTo(label)
+        dialogAction(label)
+        target("Overdrive · experimental")
+        check(target(seed.toString()).isEditable)
+        capture("create-1.png")
+        dialogAction("Create")
+        target("World 1 is ready")
+        target("Continental · Overdrive")
+        dialogAction("Enter expedition")
+        val stop=SystemClock.uptimeMillis()+20000
+        while(resumed==null && SystemClock.uptimeMillis()<stop) SystemClock.sleep(50)
+        check(resumed!=null)
+        waitForVulkanInputWitness()
+        val slots=com.shamelessabyss.vesperwake.core.WorldSlot.entries
+        check(!File(targetContext.filesDir,slots[0].basename).exists())
+        val header=java.nio.ByteBuffer.wrap(File(targetContext.filesDir,slots[1].basename).readBytes())
+        check(header.int==0x56504331 && header.getShort(6).toInt()==4 && header.getLong(24)==seed &&
+            header.get(32).toInt()==0 && header.get(33).toInt()=='C'.code)
+        capture("create-title-field.png")
+        checkpoint("title-to-vulkan-overdrive-$seed")
+    }
+
     private fun createRiverSiblings(seed:Long, watershed:Boolean=false, reeds:Boolean=false, overdrive:Boolean=false, pool:Boolean=false) {
         val revision=if(overdrive)4 else 3
         val selector=if(overdrive)"Overdrive" else "Watershed"
@@ -887,10 +924,11 @@ class GenesisSmoke : Instrumentation() {
         val slots=com.shamelessabyss.vesperwake.core.WorldSlot.entries
         check(slots.drop(1).none { File(targetContext.filesDir,it.basename).exists() })
         val storage=targetContext.getSharedPreferences("vesper_worlds_v1", Context.MODE_PRIVATE)
-        launch()
-        var opening:Opening?=null
+        val title=overdrive && !watershed
+        if(title) startAtTitle("Moonfir Grove",seed) else launch()
+        var opening:Opening?=if(title)settledOpening(seed) else null
         val samples=if(pool) longArrayOf(0,22001,22195,22236) else if(reeds) longArrayOf(0,9,36,86) else longArrayOf(0,918812830,-1920078143,56647743)
-        for(n in listOf(1,2,3,1)) {
+        for(n in (if(title)listOf(2,3,1) else listOf(1,2,3,1))) {
             waitForVulkanInputWitness()
             val before=checkNotNull(resumed)
             val surface=descriptiveView("Vesperwake world")
@@ -910,11 +948,12 @@ class GenesisSmoke : Instrumentation() {
                     dialogAction("Tiny")
                     target("Tiny")
                     if(watershed || overdrive) {
+                        scrollDialogTo(selector)
                         dialogAction(selector)
                         val until=SystemClock.uptimeMillis()+2500
-                        while(SystemClock.uptimeMillis()<until && find(selector)?.isChecked!=true)
+                        while(SystemClock.uptimeMillis()<until && find(if(overdrive) "Overdrive · fault" else "Watershed · new")?.isChecked!=true)
                             SystemClock.sleep(25)
-                        check(target(selector).isChecked)
+                        check(target(if(overdrive) "Overdrive · fault" else "Watershed · new").isChecked)
                         uiAutomation.waitForIdle(150,2000)
                     }
                 }

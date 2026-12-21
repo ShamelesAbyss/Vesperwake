@@ -73,12 +73,22 @@ step() {
     adb exec-out run-as "$app" tar -cf - files | tar -xf - -C "$name-frames" --wildcards 'files/switch-*'
   fi
 }
+if [[ $mode == classic ]]; then
+  size 988x1024 216
+  for leg in fenwalk fenreturn; do
+    step "$leg" waterJourney WATER_JOURNEY_PASS -e from "$leg" -e until "$leg" -e seed 237019
+    adb exec-out run-as "$app" cat files/journey/backend.json >"$leg.json"
+  done
+  exit 0
+fi
 if [[ $mode == lodge ]]; then
   # First slot and same-seed sibling are both new C4. Slot 3 remains Classic.
   # Each leg force-stops, reopens and records its own verified manual save.
-  size 1040x850 160
+  size 988x1024 216
   step create riverLodge RIVER_CREATE_PASS -e geometry wide
+  grep -Fq 'title-to-vulkan-overdrive-2047400137' create.log
   grep -Fq 'independent-overdrive-starts' create.log
+  size 1040x850 160
   sibling() { adb exec-out run-as "$app" cat files/vesperwake-world-slot-2.bin | sha256sum; }
   sibling >untouched.sha256
   for leg in grove camp homecheck; do
