@@ -1,5 +1,13 @@
 # Changelog
 
+### River QA 30045 · [Longwatch](release/river-30045.md)
+
+- Follow known destinations and session pins from Survey. Stop following without clearing a mark.
+- Keep wildlife on dry ledges after short falls. Break an attack by digging out the footing or slipping behind solid cover.
+- Give Pack buttons room and wrap long field actions.
+- Reuse terrain neighbors, glyph metrics and native atlas data. Measure consecutive gameplay frames and repeated presentations separately from startup.
+- Existing River saves keep their format. Map guidance stays local to the session.
+
 ### River QA 30044 · [Cinderpath](release/river-30044.md)
 
 - Cut a passage from a spent Furnace landing to the Oracle. Keep the shaft open for the ascent home.
