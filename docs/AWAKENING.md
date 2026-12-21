@@ -12,13 +12,24 @@ for the pinned source and media properties. The app never fetches the film or re
 network permission. The canonical master has no audio stream; no replacement or
 soundtrack-enhanced derivative is included in this package.
 
-A separate launcher activity owns the Android MediaPlayer and TextureView Surface.
-Android chooses the available AVC decoder; seeing frames on an emulator is not proof of
-hardware decoding on a physical device. Video always fits a centered 16:9 frame inside
-the safe drawing area; no crop, stretch, redundant overlay logo, or forced screen
-orientation. Active configuration changes resize the same video surface; when the
-surface is lost or the app backgrounds, remember position, release the decoder, and seek
-on reopen. Completion, skipping, or a playback error releases the player and surface
-before world initialization. Startup with no frame for twelve seconds also falls back
-to the usable menu. Film playback has no hooks in the running game's update or rendering
-loops. Platform, device, display, and playback verification belongs in the release results.
+A separate launcher activity owns Android MediaPlayer and the TextureView Surface.
+The default Fit mode centers a full 16:9 picture inside the safe pane. Fill crops the
+edges on request. Both follow the user's rotation preference. Resizing keeps the same
+player whenever possible. Backgrounding remembers the position and releases playback.
+Skip and Back also release playback and return to the menu. A valid previously chosen
+slot moves Continue above New expedition without opening a save.
+
+The launcher accepts either the platform rendering notification or a fresh texture
+timestamp. If neither arrives within 3.5 seconds or the decoder fails, it releases
+the Surface player. A single worker then tries Android's AVC decoder with flexible
+YUV output directly from the same master. It samples a 640 × 360 display image,
+preserves presentation timestamps, drops late frames and allows one pending frame.
+There is no second film, disk cache or audio track. A missing asset, failed retry or
+twelve seconds without a first frame returns to the usable menu. The film has no
+hooks in the running game's update or rendering loops.
+
+The VesperAwakening log distinguishes player, texture and buffer first frames.
+For recovery verification, confirm changing frames on the affected device, skip,
+replay, background and resume, Fit and Fill, and natural completion at 30.16 s.
+Host timing and color checks in `tests/OpeningRecoveryChecks.kt` cover conversion and
+seek arithmetic only. Device playback and decoder selection require separate evidence.
