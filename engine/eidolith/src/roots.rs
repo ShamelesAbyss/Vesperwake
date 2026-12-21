@@ -169,7 +169,7 @@ impl VesperWorld {
         };
         if ok {
             self.roots.serial = self.roots.serial.wrapping_add(1);
-            if matches!(v, 124 | 125 | 129) {
+            if matches!(v, 124 | 125 | 129 | 131) {
                 self.disturb(p[15], p[16])
             }
         } else {

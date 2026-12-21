@@ -37,7 +37,7 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
     private fun quote(item:String,delta:Int)=item+" "+(if(delta>0)"+" else "")+delta+"C = "+(copper+delta)
     fun label(side:Int)=if(navigation(side)==16)"Camp" else if(side in 10 until 10+tabCount) tabs[side-10] else when(verb(side)){
         120->"Branch";121->"Bark cord";122->"Flake";123->"Make axe";124->"Chop"
-        125->"Take logs";126->"Plant";127->"Hone 1W";128->"Brace 3W";129->"Stair 2W";130->"Reset edge"
+        125->"Take logs";126->"Plant";127->"Hone 1W";128->"Brace 3W";129->"Stair 2W";130->"Reset edge";131->"Prune +2 moss"
         144->"Dig down";145->"Footway";146->"Cut plug";147->"Brace 1W";148->"Unbrace"
         149->"Dig free";150->"Wall 1W";151->"Lift wall";152->"Pour sand";153->"Step up";154->"Fit lamp"
         in 210..214, in 225..229->kitLabel(verb(side))
@@ -50,6 +50,7 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
         165->quote("Soil2",-10);166->quote("Sell"+p[8],100*p[8]);167->quote("Log",-150);168->"New scout"
         169->"Cast line";170->"Reel +1 Lumen"
         171->"Cook +"+min(60,100-p[7]);172->quote("Heal +"+min(40,100-p[7]),-20)
+        173->quote("Cook",125)
         215->"Build "+p[22]+"W "+p[23]+"S";216->"Panel 1W";217->"Lift +"+p[9]+"W"
         218->"Set home";219->"Use spawn";220->"Stew +"+min(40,100-p[7]);221->"Rest +"+min(15,100-p[7])
         222->"Brace 1W";223->"Unbrace";224->"Cut roof"
@@ -135,6 +136,9 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
         retired->if(p[27] and 16!=0)"No safe landing at home" else "New scout continues as the Surveyor"
         dead->"A cave-in took your pack. Your axe is safe."
         page==1 && p[9]==0->"Choose each material, then bind the axe"
+        page==1 && p[17]==1->"Stand clear while it grows, then prune for bait"
+        page==1 && (3..6).any { p[it]==131 }->"Prune for moss and leave a living shoot"
+        page==1 && (3..6).any { p[it]==126 }->"Plant a seed, then prune the grown tree for bait"
         page==1 && p[17]==5->"Take the wood. The stump will grow back."
         page==1 && p[17]==6->"Try planting nearby or take timber to Market"
         page==1->"Tap Chop near a trunk   /   W means wood"
@@ -143,6 +147,7 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
         page==2 && p[17]==2->"Brace first   /   the east passage can bury you"
         page==2 && p[17]==5->"The wooden brace is bearing the load"
         page==2->"Dig at the shaft   /   Camp builds a shelter"
+        page==3 && (3..6).any { p[it]==173 }->"Sell cooked fish for 1 moss and 1 wood"
         page==3 && p[27] and 1024!=0->"Reel for lamp oil   /   Cooking also costs 1 wood"
         page==3 && p[27] and 512!=0->"Wait for the bite   /   Pay 1 moss on the catch"
         page==3 && p[27] and 256!=0 && p[27] and 2048==0->"Bring 1 moss for bait"

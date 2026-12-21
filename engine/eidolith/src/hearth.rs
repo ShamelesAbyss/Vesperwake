@@ -601,7 +601,7 @@ impl VesperWorld {
         }
         self.hearth_anchor();
         match v {
-            shore::CAST..=shore::HEALER => return self.serve(v),
+            shore::CAST..=shore::ORDER => return self.serve(v),
             RETURN | SUCCESSOR => {
                 let Some((x, y)) = self.hearth_return() else {
                     return false;

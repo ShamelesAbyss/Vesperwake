@@ -420,6 +420,7 @@ fn cast_wait_reel_and_cook_at_a_real_waterline() {
         assert_eq!((w.inventory[1], w.inventory[4]), (0, before[4] + 1));
         assert_eq!(w.roots_frame(3)[8], wood);
         dinner.hearth_damage(65);
+        assert!(!act(&mut dinner, 3, 173));
         assert!(act(&mut dinner, 3, 171));
         reopen(&mut dinner);
         assert_eq!((dinner.inventory[1], dinner.inventory[4]), (0, before[4]));
@@ -428,4 +429,71 @@ fn cast_wait_reel_and_cook_at_a_real_waterline() {
             (95, wood - 1)
         );
     }
+}
+
+// A continuous fresh-slot route through the exact same two bank actions
+// as the touch test. The only bait is harvested from a replanted moon fir.
+#[test]
+fn prune_twice_then_land_oil_and_a_cooked_order() {
+    let key = WorldKey {
+        seed: 12,
+        size: Size::Tiny,
+        id: [9; 16],
+    };
+    let mut w = VesperWorld::begin_continental_versioned(key, 4, 1).unwrap();
+    wait(&mut w, 30);
+    for v in 120..=123 {
+        assert!(act(&mut w, 1, v));
+    }
+    let fir = w.roots_frame(1);
+    assert_eq!(fir[15..20], [-340, -1, 2, 13, 3]);
+    assert!(!act(&mut w, 1, 131));
+    for _ in 0..3 {
+        assert!(act(&mut w, 1, 124));
+        wait(&mut w, 15);
+    }
+    wait(&mut w, 28);
+    assert!(act(&mut w, 1, 125));
+    assert_eq!(w.roots_frame(1)[25], 1);
+    assert!(act(&mut w, 1, 126));
+    for harvest in 1..=2 {
+        reopen(&mut w);
+        let shoot = w.roots_frame(1);
+        assert_eq!(shoot[15..20], [-340, -1, 1, 13, 0]);
+        assert_eq!(shoot[25], 0);
+        assert!(!act(&mut w, 1, 131));
+        wait(&mut w, 50 * 60);
+        assert_eq!(w.trees_frame(1)[2], 1);
+        reopen(&mut w);
+        wait(&mut w, 90);
+        let crown = w.roots_frame(1);
+        assert_eq!(crown[15..20], fir[15..20]);
+        assert!(act(&mut w, 1, 131));
+        assert!(!w.roots_use(w.world_session_id, crown[1] as u32, 131));
+        assert_eq!(w.trees_frame(1)[2], 1);
+        assert_eq!(w.inventory[1], 2 * harvest);
+        assert_eq!(w.roots_frame(1)[24], 21 - harvest);
+        assert_eq!(w.roots_frame(1)[8], 11);
+    }
+    reopen(&mut w);
+    for _ in 0..105 {
+        w.step_tick(1., false);
+    }
+    wait(&mut w, 12);
+    for verb in [170, 173] {
+        assert!(!act(&mut w, 3, verb));
+        assert!(act(&mut w, 3, 169));
+        assert!(!act(&mut w, 3, verb));
+        wait(&mut w, 121);
+        assert!(!act(&mut w, 3, 171));
+        assert!(act(&mut w, 3, verb));
+        assert!(!act(&mut w, 3, verb));
+    }
+    reopen(&mut w);
+    assert_eq!((w.inventory[1], w.inventory[4]), (2, 1));
+    let stall = w.roots_frame(3);
+    assert_eq!(
+        (stall[7], stall[8], stall[11], stall[12]),
+        (100, 10, 125, 0)
+    );
 }
