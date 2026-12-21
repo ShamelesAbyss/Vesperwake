@@ -434,7 +434,18 @@ fn cast_wait_reel_and_cook_at_a_real_waterline() {
 // A continuous fresh-slot route through the exact same two bank actions
 // as the touch test. The only bait is harvested from a replanted moon fir.
 #[test]
+fn lantern_supper() {
+    // Upper bank, one harvest, no reloads before supper, as on Android.
+    cook_at_bank(1, 118);
+}
+
+#[test]
 fn prune_twice_then_land_oil_and_a_cooked_order() {
+    // Lower bank, repeated cold saves during both growth cycles.
+    cook_at_bank(2, 105);
+}
+
+fn cook_at_bank(harvests: i32, east: i32) {
     let key = WorldKey {
         seed: 12,
         size: Size::Tiny,
@@ -456,15 +467,19 @@ fn prune_twice_then_land_oil_and_a_cooked_order() {
     assert!(act(&mut w, 1, 125));
     assert_eq!(w.roots_frame(1)[25], 1);
     assert!(act(&mut w, 1, 126));
-    for harvest in 1..=2 {
-        reopen(&mut w);
+    for harvest in 1..=harvests {
+        if harvests > 1 {
+            reopen(&mut w);
+        }
         let shoot = w.roots_frame(1);
         assert_eq!(shoot[15..20], [-340, -1, 1, 13, 0]);
         assert_eq!(shoot[25], 0);
         assert!(!act(&mut w, 1, 131));
         wait(&mut w, 50 * 60);
         assert_eq!(w.trees_frame(1)[2], 1);
-        reopen(&mut w);
+        if harvests > 1 {
+            reopen(&mut w);
+        }
         wait(&mut w, 90);
         let crown = w.roots_frame(1);
         assert_eq!(crown[15..20], fir[15..20]);
@@ -475,11 +490,16 @@ fn prune_twice_then_land_oil_and_a_cooked_order() {
         assert_eq!(w.roots_frame(1)[24], 21 - harvest);
         assert_eq!(w.roots_frame(1)[8], 11);
     }
-    reopen(&mut w);
-    for _ in 0..105 {
+    if harvests > 1 {
+        reopen(&mut w);
+    }
+    for _ in 0..east {
         w.step_tick(1., false);
     }
     wait(&mut w, 12);
+    if harvests == 1 {
+        assert!((w.x + 327.55).abs() < 0.05);
+    }
     for verb in [170, 173] {
         assert!(!act(&mut w, 3, verb));
         assert!(act(&mut w, 3, 169));
@@ -490,7 +510,7 @@ fn prune_twice_then_land_oil_and_a_cooked_order() {
         assert!(!act(&mut w, 3, verb));
     }
     reopen(&mut w);
-    assert_eq!((w.inventory[1], w.inventory[4]), (2, 1));
+    assert_eq!((w.inventory[1], w.inventory[4]), (2 * harvests - 2, 1));
     let stall = w.roots_frame(3);
     assert_eq!(
         (stall[7], stall[8], stall[11], stall[12]),
