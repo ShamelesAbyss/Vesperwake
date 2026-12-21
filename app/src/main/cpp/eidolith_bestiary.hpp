@@ -20,11 +20,12 @@ template<class Q> struct Brush {
     unsigned n=0;
     bool overflow=false;
     const int id, action;
-    const bool move, watch, strike, feed;
+    const bool move, watch, strike, feed, sleeping, stalking, sheltering;
     const float wing, stride;
     explicit Brush(const Q& source,Q* dst) noexcept:
         q(source),out(dst),id(int(q.u0)),action(int(q.u1)),
         move(q.tr!=0 && q.v1==0 && action!=8),watch(action==8),strike(action==9),feed(action==11),
+        sleeping(action==4),stalking(action==5),sheltering(action==7),
         wing(move?std::sin(q.y1*tau*(id==12?19.f:id==8?14.f:id==4?2.f:7.f)/240.f):0.f),
         stride(move?q.tg*tau/16.f:0.f) {}
     void block(float x,float y,float w,float h,unsigned a,unsigned b=0) noexcept {
@@ -51,8 +52,14 @@ template<class Q> struct Brush {
         }
     }
     void eye(float x,float y) noexcept {
+        if(sleeping) {
+            // Closed lids stay at the anatomical eye rather than using a
+            // floating sleep marker. Sleep does not advance the gait.
+            block(x-.062f,y-.008f,.126f,.032f,ink);
+            return;
+        }
         block(x-.057f,y-.054f,.116f,.112f,ink);
-        block(x-.023f,y-.046f,.073f,.064f,watch||strike?gold:ivory);
+        block(x-.023f,y-.046f,.073f,stalking?.043f:.064f,watch||strike||stalking?gold:ivory);
     }
     void signal() noexcept {
         // Never tied to decorative motion. Same action intervals as the HUD.
@@ -74,7 +81,7 @@ template<class Q> struct Brush {
         const bool jackal=id==21, lynx=id==25, wolf=id==27;
         const bool tall=deer||goat;
         const float back=(tall?-.095f:hare||vole?.265f:bear?.018f:.109f)
-                         +(watch?.105f:strike?-.035f:0.f);
+                         +(watch?.105f:strike?-.035f:sleeping?.106f:stalking?.079f:sheltering?.056f:0.f);
         const float span=vole?.236f:hare?.285f:bear?.45f:wolf?.44f:lynx?.301f:.37f;
         unsigned fur=deer?0xffbf663d:goat?0xffe0e1ce:bear?0xff594254:hare?0xfff1c076:
             jackal?0xff93587d:lynx?0xff9398a8:wolf?0xff70534c:0xff945b40;
@@ -90,9 +97,9 @@ template<class Q> struct Brush {
         for(int j=0;j<4;++j) {
             const float hip=(j<2?-1.f:1.f)*span*.72f+(j%2?.04f:-.046f);
             const float phase=std::fmod(stride/tau+(j%2?.5f:0.f)+(j<2?.4f:0.f),1.f);
-            const float sweep=move?(phase<.50f?.25f-phase:phase-.75f):0.f;
-            const float lift=move && phase>.5f?.13f*std::sin((phase-.5f)*tau):0.f;
-            float ankle=hip+sweep,sole=.468f-lift;
+            const float sweep=move&&!sleeping?(phase<.50f?.25f-phase:phase-.75f):0.f;
+            const float lift=move && !sleeping && phase>.5f?.13f*std::sin((phase-.5f)*tau):0.f;
+            float ankle=hip+sweep+(sleeping?(j<2?.08f:-.08f):0.f),sole=.468f-lift;
             float knee=hip+(j<2?.098f:-.055f)+sweep*.42f;
             float mid=(back+sole)*.5f;
             auto color=j%2?fur:shade;
@@ -113,8 +120,8 @@ template<class Q> struct Brush {
         }
         if(jackal||lynx||wolf) for(int i=0;i<4;i++)
             block(-.23f+i*.11f,back-.177f,.066f,.084f+(i%2)*.057f,jackal?0xffe2aec9:night);
-        float hx=span+.094f+(feed?.085f:0.f);
-        float hy=feed?.295f:back-(tall?.31f:vole?.058f:watch?.01f:.126f);
+        float hx=span+.094f+(feed?.085f:sleeping?-.141f:stalking?.077f:0.f);
+        float hy=feed?.295f:sleeping?.244f:back-(sheltering?.052f:stalking?.017f:tall?.31f:vole?.058f:watch?.01f:.126f);
         bone(span*.72f,back,hx,hy,.155f,.099f,fur);
         oval(hx,hy,.169f,.149f,fur,shade);
         block(hx+.062f,hy+.016f,vole?.11f:.205f,.105f,ivory,fur);
@@ -124,9 +131,10 @@ template<class Q> struct Brush {
             float length=hare?.37f:jackal?.216f:lynx?.17f:.115f;
             if(bear||vole)oval(ear,hy-.115f,.073f,.085f,shade,fur,4);
             else {
-                bone(ear,hy-.085f,ear-(watch?.179f:.066f),hy-.085f-length*(watch?.30f:1.f),.078f,.033f,lynx?ink:fur,7);
-                if(lynx&&!watch)bone(ear-.054f,hy-.225f,ear-.092f,hy-.369f,.033f,.015f,ink,6);
-                if(hare&&!watch)block(ear-.079f,hy-.38f,.049f,.215f,red);
+                const bool flattened=watch||sleeping||stalking||sheltering;
+                bone(ear,hy-.085f,ear-(flattened?.179f:.066f),hy-.085f-length*(flattened?.30f:1.f),.078f,.033f,lynx?ink:fur,7);
+                if(lynx&&!flattened)bone(ear-.054f,hy-.225f,ear-.092f,hy-.369f,.033f,.015f,ink,6);
+                if(hare&&!flattened)block(ear-.079f,hy-.38f,.049f,.215f,red);
             }
             if(tall && !feed) {
                 float tx=ear+s*.108f-(goat?.273f:.084f);
@@ -143,10 +151,10 @@ template<class Q> struct Brush {
     void wings() noexcept {
         const bool moth=id==12||id==20, bat=id==34||id==36, dragon=id==9||id==11;
         const bool owl=id==28, hawk=id==13, swift=id==8;
-        const bool folded=q.v1==1 && (bat||moth||owl);
+        const bool folded=sleeping||sheltering||(q.v1==1 && (bat||moth||owl));
         const bool spire=id==11, kite=id==7, hollow=id==36, prism=id==34;
         const float reach=spire?.73f:dragon?.99f:hawk?.83f:swift?.64f:kite?.77f:hollow?.69f:owl?.48f:.52f;
-        const float beat=folded?-.39f:.30f+wing*.42f;
+        const float beat=folded?-.39f:stalking?-.14f+wing*.1f:.30f+wing*.42f;
         unsigned hue=id==12?0xffcf813e:id==20?0xfff59fcc:id==34?0xffb6a1ff:id==36?0xff624575:
             dragon?(id==9?0xff579dc1:0xffc18c57):owl?0xff986349:hawk?0xffa57469:
             swift?0xff425d96:id==7?0xffa24452:0xffdface6;
@@ -371,7 +379,7 @@ template<class Q> struct Brush {
                 eye(x,.165f);
             }
         } else if(id==19) {
-            float head=strike?.217f:-.823f;
+            float head=strike?.217f:stalking?-.313f:sheltering?-.465f:-.823f;
             for(float s:{-1.f,1.f}){
                 bone(s*.094f,-.084f,s*.127f-.09f,.218f,.046f,.03f,gold,7);
                 bone(s*.127f-.09f,.218f,s*.125f,.46f,.036f,.025f,gold,7);

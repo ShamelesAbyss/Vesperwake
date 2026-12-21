@@ -68,6 +68,19 @@ int main(){
             *field=saved;
         }
     }
+    // The same stationary body must remain legible when the ecological
+    // pose changes without advancing the time or signed stride.
+    for(int id:{21,22,24,26,27,29,30}) {
+        std::array<Instance,kAtlasAnimalBudget> ordinary{},posed{};
+        Instance q{24,24,20,0,float(id),1,1,1,0,0,0,0,0,0,0,3,8};
+        assert(drawWild(q,ordinary.data(),kAtlasAnimalBudget,48,48));
+        for(int action:{4,5,7}) {
+            q.u1=float(action);
+            posed.fill({});
+            assert(drawWild(q,posed.data(),kAtlasAnimalBudget,48,48));
+            assert(std::memcmp(ordinary.data(),posed.data(),sizeof(ordinary)));
+        }
+    }
     unsigned marshPeak=0;
     for(int t=0;t<240;t++)for(int side:{-1,1})for(int wade:{0,1})for(int motion:{0,1}){
         const int step=t<66?0:t<90?t-66:t<=150?24:t<175?174-t:0;

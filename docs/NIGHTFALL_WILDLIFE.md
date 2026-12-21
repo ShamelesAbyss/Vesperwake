@@ -1,0 +1,44 @@
+# River wildlife and Nightfall route verification
+
+## Where the animals went
+
+A travelling player could lose an ordinary visitor 12 columns or nine rows from its home, even while both were on screen. Entering a ruin’s 14-tile focus radius deleted that visitor. The bank pair could occupy the same display slot. The Vulkan background pass also admitted a single wildlife command. Increasing the camera range exposed more of each failure.
+
+River terrain revision 4 keeps the ordinary residents and the three ruin residents in Rust. An actual roost can hold a reed-bank pair. One focus can threaten the player. Every other resident uses the same collision, medium and locomotion checks. Changing focus transfers the existing visitor with its pose and decisions intact. Only a completed warning can start a lunge at the player. A warning or a committed lunge prevents an ordinary focus swap.
+
+One probe area opens per wildlife beat. Ten-column regions are rooted in world space, with forward probes first when travelling. An ordinary visitor is unloaded after both its home and its body leave the 58-column by 48-row half-extents. Rivers retain their roost beyond interaction range. Digging away the bank or filling the water still invalidates a roost. Witnesses and poses are transient. Loading a slot reconstructs residents from terrain and the simulation clock. There is no new save page.
+
+The active slot still uses WLD1. On the worker that publishes that slot, `waterRoad` reads WLF1 with verb zero, query `0x574c4631` and page 0 through 4. Each 28-word packet holds its magic and three rows. A row has kind, x and y in sixteenths, facing, intent, at-goal flag or bank pose, animation phase, home x and home y. Older terrain revisions and invalid page numbers return zeroes. A stale session or an incorrect packet length is rejected. The Android snapshot skips the exact WLD1 body and delivers the rest to the existing native command 8. Up to 15 rows are available, including the focus. The renderer must admit more than one command in the background pass.
+
+In ordinary wildlife decisions, compatible predators stalk visible prey, grazers break away, and schools and flocks can follow a neighbour. Rain drives visitors toward a nearby canopy or overhang. Grazers and perched birds can settle at night. The species rig handles posture, ears, folded wings and closed eyes. These interactions do not grant inventory, silently damage the player or permanently remove prey.
+
+## Reproduction and evidence
+
+Run at the game root with a release Rust toolchain.
+
+```sh
+cargo test --release --locked --manifest-path engine/eidolith/Cargo.toml --test neighbours --test wild --test wild_production --test nightfall -- --nocapture
+cargo test --release --locked --manifest-path engine/eidolith/Cargo.toml --lib -- wild:: marsh:: grove::
+cargo test --locked --manifest-path engine/eidolith-ffi/Cargo.toml wlf1_companion
+c++ -std=c++17 -O2 -Iapp/src/main/cpp tests/eidolith_lumen_ruins.cpp -o wildlife-probe
+./wildlife-probe
+```
+
+* Twelve C4 Tiny starts, each walking and jumping 700 ticks, saw up to 12 simultaneous descriptors. The test checks movement bounds, continuity around the former cutoffs, focus identity and immutable reads. Seed 1963716225 averaged five actors in the test window. Seed 40101 averaged one. Population remains dependent on the available habitat.
+* A full 14,400-tick cycle at each of these starts observed 14 regional species in total. The suite requires sleep, pursuit, group travel, shelter and feeding. It rejects a visitor observed in solid terrain. The native C++ sweep exercised 145,600 poses across 40 regional rigs with a 169 of 176 peak. The paired bank used 193 of 224. Those are host observations. They do not establish device frame time or a physical Fold result.
+* [The shared route](../app/src/androidTest/assets/nightfall-route.txt) starts empty in C4 Tiny seed 1963716225. Gather, barter, build and repair a shelter, mine and forge equipment, choose a Chime, defend and strike in nine fights, claim each reward and return to column 238. The host test verifies mask 959 for Gilded Rot or 895 for Nullbloom and a byte-identical reload before continuing. The Android test accelerates the same ordinary simulation commands and holds each milestone for a rendered frame. It uses touches for Save and the ending. A second invocation verifies a normal cold reopening. This is a command replay, with separate touch and device checks still needed to judge controller usability.
+
+## Foundry cross-check
+
+The [Foundry inventory](https://github.com/ShamelesAbyss/Chimera-Foundry/blob/986757af1dabf565df1e825bc6fb394f5c1610ad/vesperwake/coverage.json) contains 159 entries across 20 habitats. All IDs occur in the [game register](LIVING_ATLAS.tsv), which also tracks two mechanical studies. The [motion ledger](https://github.com/ShamelesAbyss/Chimera-Foundry/blob/986757af1dabf565df1e825bc6fb394f5c1610ad/vesperwake/animation-completion/progress.json) ties its 80 sets to those same IDs.
+
+| Role | Sets | Authored clips | Frames |
+| --- | ---: | ---: | ---: |
+| Wildlife | 20 | 187 | 968 |
+| Enemy | 20 | 195 | 1,033 |
+| Regional guardian | 13 | 124 | 696 |
+| Major boss | 10 | 96 | 431 |
+| NPC | 17 | 164 | 869 |
+| Total | 80 | 766 | 3,997 |
+
+The ledger lists another 87 scenery modules with 673 states, including 40 blight modules with 480 states. All 167 manifest paths and 168 named archive parts were present in the pinned repository tree. This verifies catalogue references only. The [Foundry integration notes](https://github.com/ShamelesAbyss/Chimera-Foundry/blob/986757af1dabf565df1e825bc6fb394f5c1610ad/vesperwake/INTEGRATION.md) distinguish authored source work from gameplay. Vesperwake retains its original procedural C++ rigs. No Foundry pixels or clips are packaged by this change. Full character animation parity, guardian and NPC coverage, all-habitat Android captures and lasting wildlife populations across reloads remain open.

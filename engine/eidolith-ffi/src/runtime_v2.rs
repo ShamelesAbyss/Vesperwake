@@ -1569,6 +1569,35 @@ pub unsafe extern "C" fn eidolith_water_road_v1(
 }
 
 #[test]
+fn wlf1_companion_poses_are_session_scoped_and_read_only() {
+    use eidolith::{genesis::Size, vesper_world::VesperWorld, worldforge::WorldKey};
+    let key = WorldKey { seed: 1963716225, size: Size::Tiny, id: [5; 16] };
+    let fresh = VesperWorld::begin_continental_versioned(key, 4, 1).unwrap();
+    let mut rt = EidolithRuntime::new(EngineConfig::default()).unwrap();
+    let sid = rt.vesper_decode(&fresh.encode_save()).unwrap();
+    for _ in 0..45 { rt.vesper_step_tick(0., false); }
+    let saved = rt.vesper_encode();
+    let mut page = [0i32; 28];
+    let mut count = 0;
+    let query = 0x574c4631;
+    unsafe {
+        let ptr = page.as_mut_ptr();
+        assert_eq!(eidolith_water_road_v1(&mut rt, sid, 0, 0, query, ptr, 27), -1);
+        for index in 0..5 {
+            assert_eq!(eidolith_water_road_v1(&mut rt, sid, index, 0, query, ptr, 28), 0);
+            assert_eq!(page, rt.vesper().wildlife_page(index));
+            count += page[1..].chunks_exact(9).filter(|r| r[0] > 0).count();
+        }
+        assert!((2..=15).contains(&count));
+        assert_eq!(saved, rt.vesper_encode());
+        let reopened = rt.vesper_decode(&saved).unwrap();
+        assert_eq!(eidolith_water_road_v1(&mut rt, sid, 0, 0, query, ptr, 28), -1);
+        assert_eq!(eidolith_water_road_v1(&mut rt, reopened, 5, 0, query, ptr, 28), 0);
+        assert_eq!(page, [0; 28]);
+    }
+}
+
+#[test]
 fn road_packet_is_bounded_and_session_scoped() {
     let mut rt = EidolithRuntime::new(EngineConfig::default()).unwrap();
     let sid = rt.vesper_begin(8);

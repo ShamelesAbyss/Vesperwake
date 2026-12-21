@@ -137,3 +137,47 @@ fn older_worlds_keep_their_existing_wld1_contract() {
         assert_eq!(w.wildlife_page(0), [0; 28]);
     }
 }
+
+#[test]
+fn a_day_of_field_observations() {
+    let mut witnessed = [0; 14];
+    let mut unique = std::collections::BTreeSet::new();
+    for seed in [
+        1963716225, 40101, 40202, 40303, 8, -84134848, 17, 902, 0, -11, 373, 1961,
+    ] {
+        let mut w = world(seed, 4);
+        for t in 1..=14400 {
+            w.step_tick(0., false);
+            if t % 18 != 0 {
+                continue;
+            }
+            for ((kind, hx, hy), (x, y, pose)) in gather(&w) {
+                if kind < 4 || pose == 13 {
+                    continue;
+                }
+                unique.insert(kind);
+                witnessed[pose as usize] += 1;
+                if pose == 4 {
+                    assert!((8700..=13218).contains(&t));
+                    assert_eq!(kind % 2, 0);
+                }
+                if pose == 5 {
+                    assert_eq!(kind % 2, 1);
+                }
+                assert_eq!(
+                    w.tile(x.div_euclid(16), y.div_euclid(16)),
+                    0,
+                    "solid {kind} at {hx} {hy}"
+                );
+            }
+        }
+    }
+    println!("{} species. States {witnessed:?}", unique.len());
+    assert!(
+        witnessed[4] > 0
+            && witnessed[5] > 0
+            && witnessed[6] > 0
+            && witnessed[7] > 0
+            && witnessed[11] > 0
+    );
+}
