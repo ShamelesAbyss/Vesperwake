@@ -321,6 +321,7 @@ impl EidolithRuntime {
         self.last_edit_event_id = 0;
         self.vesper_authoritative = true;
         self.vesper = VesperWorld::begin(seed, next_sid);
+        self.audio_channel.stop_all();
         self.vesper.qa_force_reject_edits = self.qa_force_reject_edits;
         self.audio_channel
             .set_listener(self.vesper.x as f32, self.vesper.y as f32, 24.0);
@@ -329,12 +330,14 @@ impl EidolithRuntime {
 
     pub fn vesper_begin_continental(&mut self, key: crate::worldforge::WorldKey) -> Option<u64> {
         let next = self.world_session_id.checked_add(1)?.max(1);
-        let mut world = VesperWorld::begin_continental(key, next)?;
+        let mut world = VesperWorld::begin_deep_country(key, next)?;
         world.qa_force_reject_edits = self.qa_force_reject_edits;
         self.world_session_id = next;
         self.last_edit_event_id = 0;
         self.vesper_authoritative = true;
         self.vesper = world;
+        self.audio_channel.stop_all();
+        self.publish_waterworks();
         self.audio_channel.set_listener(self.vesper.x as f32, self.vesper.y as f32, 24.0);
         Some(next)
     }
@@ -348,6 +351,8 @@ impl EidolithRuntime {
         self.last_edit_event_id = 0;
         self.vesper_authoritative = true;
         self.vesper = decoded;
+        self.audio_channel.stop_all();
+        self.publish_waterworks();
         self.audio_channel
             .set_listener(self.vesper.x as f32, self.vesper.y as f32, 24.0);
         Ok(next_sid)
@@ -358,9 +363,47 @@ impl EidolithRuntime {
         self.vesper.encode_save()
     }
 
+    fn publish_waterworks(&self) {
+        if let Some(l) = &self.vesper.roots.leat {
+            let c = &l.water;
+            if let Some((x, y)) = Self::flowing_pilot(l) {
+                self.audio_channel.pilot_stream(x as i16, y as i16);
+            } else {
+                self.audio_channel.waterworks(l.x as i16, l.y as i16, c.wheel_rpm,
+                    c.active_flow_rate == 0 && c.stored_volume > 0);
+            }
+        } else if let Some(plan) = self.vesper.world_plan() {
+            // Even an untouched intake has a bounded initial head. Publish its
+            // position on arrival without operating it or creating save state.
+            let s = crate::river_memory::select_waterworks(plan);
+            let held = crate::river_memory::RiverChannel::new(s.family).stored_volume > 0;
+            self.audio_channel.waterworks(s.anchor_x as i16, s.anchor_y as i16, 0, held);
+        }
+    }
+
+    fn flowing_pilot(l: &crate::leat::Leat) -> Option<(i32, i32)> {
+        let c = &l.water;
+        if c.active_flow_rate == 0 || c.wheel_rpm != 0 {
+            return None;
+        }
+        c.grates.keys().copied().find(|&(_, y)| y == l.y + 1)
+    }
+
     /// Advance the authoritative VesperWorld tick (movement, collision, gravity, clock, rain regrowth).
     pub fn vesper_step_tick(&mut self, move_axis: f64, jump_pressed: bool) -> (f64, f64, f64, i64, i64, i32) {
+        let previous=self.vesper.roots.leat.as_ref().map(|l|(l.water.tick,l.water.active_flow_rate,l.water.marl_available));
         self.vesper.step_tick(move_axis, jump_pressed);
+        if let (Some((tick,flow,marl)),Some(l))=(previous,&self.vesper.roots.leat){
+            if tick!=l.water.tick {
+                self.publish_waterworks();
+                let sound=if flow==0 && l.water.active_flow_rate>0 {Some(SoundId::WaterBreakthrough)}
+                    else if l.water.marl_available>marl {Some(SoundId::LanternMarlChime)}else{None};
+                if let Some(sound)=sound{
+                    let (x, y) = Self::flowing_pilot(l).unwrap_or((l.x, l.y));
+                    self.play_gameplay_sound(sound,6,0.60,x as f32 + 0.5-self.vesper.x as f32,y as f32 + 0.5-self.vesper.y as f32);
+                }
+            }
+        }
         self.player.anchor = WorldTileCoord::new(self.vesper.x.floor() as i64, self.vesper.y.floor() as i64);
         self.audio_channel
             .set_listener(self.vesper.x as f32, self.vesper.y as f32, 24.0);
@@ -377,14 +420,26 @@ impl EidolithRuntime {
         )
     }
 
-    /// Authoritative mining work tick; emits RESONANCE MiningImpact strictly on commit.
+    /// Emit exactly one strike on commit. Inspect the credited material, since
+    /// the actual tile and its ore marker have already gone by that point.
     pub fn vesper_work_mine(&mut self, session_id: u64, event_id: u64, tx: i32, ty: i32) -> i32 {
+        use crate::vesper_world::{TILE_EARTH, TILE_LUMEN, TILE_MOSS};
+        let inventory = self.vesper.inventory;
+        let ore = self.vesper_mineral_state();
         let res = self.vesper.work_mine(session_id, event_id, tx, ty);
         if res == MINE_MINED {
             self.tile_edits_applied = self.tile_edits_applied.saturating_add(1);
             let dx = tx as f32 - self.vesper.x as f32;
             let dy = ty as f32 - self.vesper.y as f32;
-            self.play_gameplay_sound(SoundId::MiningImpact, 6, 0.85, dx, dy);
+            let gained = |id: u8| self.vesper.inventory[id as usize] > inventory[id as usize];
+            let sound = if gained(TILE_LUMEN) || self.vesper_mineral_state() != ore {
+                SoundId::VeinBreak
+            } else if gained(TILE_MOSS) || gained(TILE_EARTH) {
+                SoundId::EarthCut
+            } else {
+                SoundId::MiningImpact
+            };
+            self.play_gameplay_sound(sound, 6, 0.85, dx, dy);
         }
         res
     }
@@ -402,15 +457,36 @@ impl EidolithRuntime {
     }
 
     pub fn road_use(&mut self, sid: u64, revision: u32, verb: i32, rune: i32) -> bool {
-        self.vesper_authoritative && self.vesper.road_use(sid, revision, verb, rune)
+        self.vesper_authoritative && if self.vesper.continental_key().is_some() {
+            if verb>=120 { self.vesper.roots_use(sid,revision,verb) }
+            else if self.vesper.roots.hearth.hp<=0 { false }
+            else if verb>=80 { self.vesper.wild_use(sid,revision,verb) } else if self.vesper.wild.hunt.is_some() {false} else {self.vesper.trail_use(sid, revision, verb)}
+        } else {
+            self.vesper.road_use(sid, revision, verb, rune)
+        }
     }
 
     pub fn vesper_craft(&mut self, recipe_id: u32, amount: i32) -> bool {
-        let ok = self.vesper.craft(recipe_id, amount);
+        let ok = match recipe_id {
+            crate::vesper_world::RECIPE_FLINT_KNIFE
+            | crate::vesper_world::RECIPE_COPPER_PICK => {
+                amount == 1 && self.vesper.craft_mineral_tool(recipe_id)
+            }
+            _ => self.vesper.craft(recipe_id, amount),
+        };
         if ok {
             self.play_gameplay_sound(SoundId::Craft, 5, 0.75, 0.0, 0.0);
         }
         ok
+    }
+
+    pub fn vesper_mineral_state(&self) -> [i32; 4] {
+        [
+            i32::from(self.vesper.tool_tier),
+            self.vesper.flint,
+            self.vesper.copper,
+            self.vesper.iron,
+        ]
     }
 
     pub fn vesper_craft_pick(&mut self) -> bool {
@@ -645,8 +721,8 @@ impl EidolithRuntime {
             sound,
             priority,
             gain,
-            world_x: self.player.anchor.x as f32 + dx,
-            world_y: self.player.anchor.y as f32 + dy,
+            world_x: if self.vesper_authoritative { self.vesper.x as f32 } else { self.player.anchor.x as f32 } + dx,
+            world_y: if self.vesper_authoritative { self.vesper.y as f32 } else { self.player.anchor.y as f32 } + dy,
             seed: tag.wrapping_mul(2_654_435_761),
         });
         if ok {
@@ -786,7 +862,16 @@ impl EidolithRuntime {
     }
 
     pub fn export_sentinel_json(&mut self) -> String {
-        self.sentinel.export_json()
+        use std::fmt::Write;
+        let mut json = self.sentinel.export_json();
+        let (track, pct, frames) = self.audio_channel.rendered_music();
+        let (mode, rpm, voices, water_frames) = self.audio_channel.rendered_water();
+        if json.ends_with('}') {
+            json.pop();
+            let _ = write!(json, r#","water_mode":{mode},"water_rpm":{rpm},"water_voices":{voices},"water_frames":{water_frames}"#);
+            let _ = write!(json, r#","music_track":{track},"music_gain_pct":{pct},"music_frames":{frames}}}"#);
+        }
+        json
     }
 
     /// Request permanent audio shutdown and mark runtime uninitialized.

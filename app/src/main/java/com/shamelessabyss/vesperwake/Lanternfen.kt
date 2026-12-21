@@ -12,7 +12,7 @@ internal fun LumenQuadBatch.fen(art:FenArt, frame:Int, x:Float, y:Float, w:Float
     val r=l+art.w/512f
     val top=art.y/512f
     textured(x,y,x+w,y+h,if(flip) r else l,top,if(flip) l else r,top+art.h/512f,tint,LumenQuadBatch.TEX_SCENE or
-        (if(art==FenArt.REGENT || art==FenArt.HERON || art==FenArt.GLASS) LumenQuadBatch.FLAG_CRITICAL else 0))
+        (if(art==FenArt.CARILLON || art==FenArt.WIDOW || art==FenArt.SCRIBE || art==FenArt.MASK || art==FenArt.REGENT || art==FenArt.HERON || art==FenArt.GLASS) LumenQuadBatch.FLAG_CRITICAL else 0))
 }
 
 internal object Lanternfen {
@@ -96,7 +96,7 @@ internal object Lanternfen {
         if(pool) b.fen(FenArt.BASIN,cycle(FenArt.BASIN,time),sx-1.6f*u,base,4.2f*u,.48f*u)
         b.fen(FenArt.MIST,cycle(FenArt.MIST,time),sx-.34f*u,base-.64f*u,1.68f*u,.75f*u)
         if(impact==datum && supported(center-5) && supported(center-4))
-            b.fen(FenArt.SHOAL,0,sx-5*u,y-.34f*u,1.65f*u,.34f*u)
+            b.fen(FenArt.SHOAL,((time/10)%3).toInt(),sx-5*u,y-.34f*u,1.65f*u,.34f*u)
     }
 
     fun animal(b:LumenQuadBatch,a:Sighting,motion:MosskipperMotion.Frame,warning:StrikeWarning?,

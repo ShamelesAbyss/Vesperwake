@@ -1,0 +1,236 @@
+// SPDX-License-Identifier: Apache-2.0
+#pragma once
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+namespace eidolith::lumen {
+// One CPU-only background descriptor in the normal pending-frame buffer.
+// Emit solid gradient instances directly into mapped memory, behind live tiles.
+// No pointer into Java survives submit. No additional pipeline or texture.
+constexpr unsigned kTrailCommand=7;
+constexpr unsigned kTrailAllowance=448;
+constexpr unsigned kDeepAllowance=96;
+template<class Q> unsigned drawDeepBackdrop(unsigned backgroundId,Q* dst,unsigned room,
+        float width,float height,float camX,float camY,float unit) noexcept;
+template<class Q> unsigned drawRuin(const Q& q,Q* dst,unsigned room,float width,float height) noexcept {
+    const float v[]={q.x0,q.y0,q.x1,q.y1,q.u0,q.v0,q.u1,q.v1,
+        q.tr,q.tg,q.tb,q.ta,q.br,q.bg,q.bb,q.ba};
+    for(float a:v) if(!std::isfinite(a)||std::abs(a)>20000000) return 0;
+    if(q.x1<1||q.x1>2048||q.u0<1||q.u0>6||q.y1<0||q.y1>=240||std::floor(q.u0)!=q.u0)return 0;
+    // WaterRoad.horizon tags a validated TRL1 region, never the packed
+    // coastal depth bytes (which share slots 25 and 26 on the surface).
+    // Reuse the single background descriptor and its existing allowance.
+    if(q.u0>=4) {
+        if(q.ba!=1.f)return 0;
+        return drawDeepBackdrop(unsigned(q.u0)-3,dst,room,width,height,q.x0,q.y0,q.x1);
+    }
+    const int kind=int(q.u0),flags=int(q.v1);
+    const float u=q.x1,phase=q.y1/240.f, t=phase*6.2831853f;
+    const bool lit=flags&1, intact=flags&2;
+    unsigned used=0;
+    const unsigned cap=std::min(room,kTrailAllowance);
+    auto box=[&](float l,float top,float r,float b,unsigned c,unsigned end=0u) {
+        if(used>=cap || r<=0||b<=0||l>=width||top>=height||r<=l||b<=top)return;
+        if(!end)end=c;
+        auto ch=[](unsigned a,int n){return float((a>>n)&255)/255.f;};
+        dst[used++]={l,top,r,b,0,0,0,0,ch(c,16),ch(c,8),ch(c,0),ch(c,24),
+            ch(end,16),ch(end,8),ch(end,0),ch(end,24),0u};
+    };
+    auto rect=[&](float x,float y,float w,float h,unsigned c,unsigned d=0u){
+        box(q.x0+x*u,q.y0+y*u,q.x0+(x+w)*u,q.y0+(y+h)*u,c,d);
+    };
+    const unsigned dark=0xff201c36,rock=0xff483455,edge=0xff956766,
+        brass=0xffffc477,blue=0xff82efdf;
+    // The panorama already contains the mountain silhouettes and distant
+    // wood. Glaze them with low mist. A second skyline hides their contour.
+    const float horizon=std::min(height*.62f,q.y0-1.2f*u);
+    if(horizon>0){
+        const unsigned haze=kind==1?0x39f2b692:kind==2?0x3446aaae:0x337398d4;
+        box(0,horizon-3*u,width,horizon+.25f*u,0x002e285a,haze);
+        box(0,horizon+.25f*u,width,horizon+2*u,haze,0x003a2756);
+    }
+    if(q.x0< -13*u||q.x0>width+13*u)return used;
+    auto orb=[&](float x,float y,unsigned color){
+        for(int i=4;i>=1;--i) {
+            float r=.14f*i;
+            rect(x-r,y-r,2*r,2*r,0x0ffffcaf);
+        }
+        rect(x-.17f,y-.1f,.34f,.2f,color);rect(x-.08f,y-.2f,.16f,.4f,color);
+        rect(x-.05f,y-.05f,.1f,.1f,0xffffffff);
+    };
+    auto pier=[&](float x,float foot,int stones){
+        for(int i=1;i<=stones;++i){
+            float y=foot-i*.48f;
+            rect(x-.36f,y,.72f,.5f,dark);
+            rect(x-.3f,y+.05f,.55f,.38f,rock,0xff352943);
+            rect(x-.31f,y+.05f,.1f,.32f,edge);
+            if(i%2)rect(x+.14f,y+.15f,.15f,.15f,0xff567069);
+        }
+        const float y=foot-stones*.48f;
+        rect(x-.51f,y-.27f,1.02f,.34f,dark);
+        rect(x-.49f,y-.27f,.98f,.09f,brass);
+    };
+    auto pennant=[&](float x,float y){
+        for(int i=0;i<11;++i){
+            float h=.6f-i*.037f;
+            float a=y+.13f*std::sin(i*.62f-3*t);
+            rect(x+i*.16f,a,.17f,h,0xffba545b,0xff6e3349);
+            rect(x+i*.16f,a,.17f,.065f,brass);
+        }
+    };
+    // Ground datums are relative to the planned foundation. Its silhouette
+    // breaks when the corresponding support is removed.
+    if(kind==1){
+        pier(-1,q.v0+1,intact?10:3);pier(1.2f,0,intact?7:2);
+        if(intact){
+            float y=q.v0-4.8f;
+            rect(-1.2f,y-2,.18f,2,dark);pennant(-1,y-1.9f);
+            for(int i=0;i<9;++i){
+                float x=-1+i*.28f,top=y-.2f-.1f*float(std::min(i,8-i));
+                rect(x-.15f,top,.32f,.45f,rock);rect(x-.15f,top,.32f,.09f,edge);
+            }
+            rect(-.04f,y-.1f,.09f,1.34f,brass);
+            float sx=.12f*std::sin(t*4);
+            // Gilded crown and three flared courses around the wind bell.
+            for(int i=0;i<3;++i){
+                float r=.13f+.09f*i;
+                rect(-r+sx,y+.49f+i*.1f,2*r,.11f,dark);
+                rect(-r+sx,y+.49f+i*.1f,.065f,.11f,brass);
+            }
+            rect(-.37f+sx,y+.78f,.74f,.67f,dark);
+            rect(-.29f+sx,y+.8f,.14f,.52f,0xffd19969,0xff614055);
+            rect(-.4f+sx,y+1.22f,.8f,.08f,edge);
+            rect(-.53f+sx,y+1.36f,1.06f,.19f,lit?brass:edge);
+            if(lit)orb(sx,y+1.68f,brass);
+        }
+        if(lit)for(int i=0;i<18;++i){
+            float p=std::fmod(phase*2+i*.142f,1.f);
+            rect(std::sin(t+i)*.72f,-p*7,.055f,.45f,0x1bffe7a0,0xa6fff4ca);
+        }
+    }else if(kind==2){
+        float floor=q.v0;
+        pier(-1.2f,0,6);pier(1.2f,0,4);
+        for(int i=0;i<5;++i) {
+            rect(-1.45f+i*.33f,-3.1f-i*.22f,.41f,.64f,rock);
+            rect(-1.45f+i*.33f,-3.1f-i*.22f,.41f,.08f,edge);
+        }
+        orb(0,-2.22f,blue);
+        for(int i=0;i<3;++i)rect(-.29f+.11f*i,-1.86f+i*.16f,.58f-.22f*i,.09f,blue);
+        rect(-3,q.u1,6,floor-q.u1,0xff16203c,0xff372341);
+        for(int i=0;i<10;++i)rect(-2.6f+i*.54f,floor-(1+i%4)*.42f,.42f,2,0xff233050);
+        // Surveyor's sounding rings inset into the bore. A broken arc, not
+        // an item or interactive emitter, marks the excavated gallery mouth.
+        for(int side:{-1,1})for(int i=0;i<5;++i){
+            float x=side*(1.18f-.13f*i);
+            float y=floor-1.1f-i*.31f;
+            rect(x-.13f,y,.3f,.38f,i%2?0xff40516f:0xff483f62);
+            rect(x-.12f,y,.25f,.055f,i==2?blue:edge);
+        }
+        for(int i=0;i<std::min(int(floor),int(cap))&&used<cap;++i){
+            rect(-.38f,float(i),.07f,.66f,0xffad8862);
+            rect(-.38f,float(i),.33f,.085f,0xffe9b681);
+        }
+        for(int i=0;i<9;++i) {
+            float x=-1.8f+i*.45f;
+            rect(x,floor-.22f*(i%4+1),.18f,1.1f,0xff86cec5,0xff395581);
+        }
+    }else{
+        const float sea=q.u1;
+        pier(-1,q.v0+1,intact?11:3);pier(1.7f,0,5);
+        if(intact){
+            float y=q.v0-4.8f;
+            rect(-1.7f,y-.8f,1.4f,.74f,dark);
+            rect(-1.43f,y-.7f,.86f,.51f,lit?brass:rock);
+            for(int i=0;i<5;++i)rect(-1.99f+i*.16f,y-.83f-i*.14f,2.f-.32f*i,.17f,0xff24616b);
+            if(lit)orb(-1,y-.5f,brass);
+        }
+        for(int i=0;i<14;++i){
+            const float depth=float((int(v[8+i/2])>>(8*(i%2)))&255);
+            if(depth==0)continue;
+            const float x=i-6.5f;
+            rect(x,sea,1.01f,depth,0x7755ccd6,0xae122e5c);
+            rect(x,sea+.09f*std::sin(3*t+i),1.01f,.1f,0xffa8f8ed);
+            for(int j=0;j<3&&.36f+j*.59f<=depth;++j)
+                rect(x+.24f+.2f*std::sin(i+j+t*2),sea+.32f+j*.59f,.38f,.04f,0x7287f0c6);
+        }
+    }
+
+    return used;
+}
+
+// Deep Country (Continental v2) underground biome backdrops.
+// backgroundId: 1 = Flooded Clay Vault, 2 = Unstable Sand Arch, 3 = Deep Crystal Shale Cavern.
+// Behind the original tile pass and its deep-air attenuation. This is
+// distant rock only. The gameplay layer owns every pool, loose cap and vein.
+template<class Q> unsigned drawDeepBackdrop(unsigned backgroundId,Q* dst,unsigned room,
+                                            float width,float height,float camX,float camY,float unit) noexcept {
+    if(backgroundId<1||backgroundId>3||!dst||!room||
+       !(width>0&&width<=65536&&height>0&&height<=65536&&unit>=1&&unit<=2048)||
+       !(std::abs(camX)<=256&&std::abs(camY)<=256))return 0;
+    unsigned used=0;
+    const unsigned cap=std::min(room,kDeepAllowance);
+    auto box=[&](float l,float top,float r,float b,unsigned c,unsigned end=0u) {
+        if(used>=cap||r<=0||b<=0||l>=width||top>=height||r<=l||b<=top)return;
+        if(!end)end=c;
+        auto ch=[](unsigned a,int n){return float((a>>n)&255)/255.f;};
+        dst[used++]={l,top,r,b,0,0,0,0,ch(c,16),ch(c,8),ch(c,0),ch(c,24),
+            ch(end,16),ch(end,8),ch(end,0),ch(end,24),0u};
+    };
+    const bool clay=backgroundId==1, sand=backgroundId==2;
+    box(0,0,width,height,clay?0xff272231:sand?0xff372635:0xff100f23,
+                         clay?0xff266176:sand?0xff76523b:0xff443261);
+    // World-locked parallax. A span is 32 world tiles, contracted in
+    // projection. Eight spans repeat exactly across the signed camera wrap.
+    const float span=std::max(width/8.f,unit*(clay?6.f:sand?8.f:5.f));
+    const float cx=camX/32.f;
+    const float lift=.05f*std::sin(camY*(6.2831853f/256.f));
+    const int first=int(std::floor(cx));
+    constexpr float cuts[]={.19f,.65f,.48f,.93f,.14f,.35f,.76f,.27f};
+    for(int i=-5;i<=4 && used+8<=cap;++i){
+        const unsigned k=unsigned(first+i)&7u;
+        const float x=width*.5f+(i-(cx-first))*span;
+        if(x>=width||x+span<=0)continue;
+        const float h=cuts[k], w=cuts[(k+3)&7];
+        auto face=[&](float l,float top,float r,float bottom,unsigned c,unsigned d=0u){
+            box(x+l*span,top*height,x+r*span,bottom*height,c,d);
+        };
+        if(clay){
+            // Scalloped clay overhangs, iron bands and cool reflected light.
+            const float y=.12f+.27f*h+lift;
+            face(0,0,1,y,0xff301f31,0xff744449);
+            face(.08f,y-.04f,.91f,y,0xffac6855,0xff794344);
+            face(.11f,y,.79f,y+.06f,0xff774547,0xff522f3a);
+            face(.18f,y+.06f,.55f,y+.14f,0xff663d3e,0xff44313b);
+            face(.25f,y+.14f,.33f+.15f*w,1,0xff422e39,0xff395060);
+            face(.25f,y+.14f,.29f,.82f,0x4077514d,0xb561c8c3);
+            face(.11f,.87f-.1f*w,.91f,1,0x003c6b71,0xdd253849);
+            face(.41f,.8f-.1f*w,.73f,.81f-.1f*w,0x665cacab);
+        }else if(sand){
+            // Wind-scoured buttresses with horizontal bedding, no implied
+            // pile of collectible foreground sand.
+            const float y=.11f+.14f*h+lift, b=.23f+.29f*w;
+            face(0,0,1,y,0xff533541,0xff926044);
+            face(.11f,y,.9f,y+.07f,0xff895741,0xff694035);
+            face(.14f,y+.07f,.66f,y+.16f,0xffac8054,0xff694435);
+            face(.21f,y+.16f,b,1,0xff906142,0xff3a2936);
+            face(.17f,y+.23f,b+.03f,y+.26f,0xffbe8650,0xff5f413b);
+            face(.22f,y+.27f,b,.87f,0x1367453d,0x996d4538);
+            face(.1f,.85f-.16f*h,.6f,1,0xff543736,0xff402b34);
+            face(.07f,.89f-.16f*h,.7f,.92f-.16f*h,0xff82593b);
+        }else{
+            // Jagged shale, split planes and interrupted mineral glints.
+            const float y=.68f-.44f*h+lift;
+            const unsigned light=k%3==1?0xaa87b4d2:0x998576b6;
+            face(.08f,y+.19f,.74f,1,0xff4c4472,0xff211c37);
+            face(.23f,y+.09f,.66f,1,0xff463960,0xff26203d);
+            face(.34f,y,.53f,1,0xff685489,0xff23213d);
+            face(.34f,y,.39f,y+.32f,light,0x00537698);
+            face(.24f,y+.09f,.34f,y+.106f,light);
+            face(.65f,.86f-.31f*w,.89f,1,0xff3b395c,0xff211c36);
+            face(.72f,.81f-.31f*w,.86f,.86f-.31f*w,light,0xff3b395c);
+            face(.05f,0,.68f,.12f+.14f*w,0xff332547,0x00232039);
+        }
+    }
+    return used;
+}
+}

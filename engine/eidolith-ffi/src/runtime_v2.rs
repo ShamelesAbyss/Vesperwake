@@ -783,6 +783,36 @@ pub unsafe extern "C" fn eidolith_world_begin_continental_v1(
 pub unsafe extern "C" fn eidolith_world_create_continental_save_v1(
     seed: i64, high: u64, low: u64, size: u32, out: *mut u8, cap: usize,
 ) -> i32 {
+    unsafe {eidolith_world_create_continental_save_v2(seed,high,low,size,1,out,cap)}
+}
+
+/// Create a detached world. A pre-Chime history owns difficulty but no tools,
+/// victory or reward. The player still chooses their blight at the anvil.
+/// # Safety
+/// The same exclusive buffer requirements as the original factory apply.
+#[no_mangle]
+pub unsafe extern "C" fn eidolith_world_create_continental_save_v2(
+    seed:i64,high:u64,low:u64,size:u32,difficulty:u32,out:*mut u8,cap:usize
+)->i32{
+    unsafe { create_country(seed, high, low, size, difficulty, None, out, cap) }
+}
+
+/// New Deep Country slots only. Both UUIDs are independent and nonzero.
+/// # Safety
+/// As for the normal factory, out must be exclusively writable for cap bytes.
+#[no_mangle]
+pub unsafe extern "C" fn eidolith_world_create_oath_v1(
+    seed:i64,high:u64,low:u64,size:u32,difficulty:u32,
+    hero_high:u64,hero_low:u64,out:*mut u8,cap:usize
+)->i32{
+    let hero=((u128::from(hero_high)<<64)|u128::from(hero_low)).to_be_bytes();
+    unsafe { create_country(seed,high,low,size,difficulty,Some(hero),out,cap) }
+}
+
+#[allow(clippy::too_many_arguments)]
+unsafe fn create_country(seed:i64,high:u64,low:u64,size:u32,difficulty:u32,hero:Option<[u8;16]>,out:*mut u8,cap:usize)->i32{
+    use eidolith::cataclysm::{Difficulty,History,Blight};
+    let Some(&difficulty)=[Difficulty::Easy,Difficulty::Medium,Difficulty::Hard].get(difficulty as usize) else{return -1};
     use eidolith::{genesis::Size, vesper_world::VesperWorld, worldforge::WorldKey};
     let Some(&size) = Size::ALL.get(size as usize) else { return -1 };
     if out.is_null() || cap == 0 { return -1; }
@@ -790,7 +820,15 @@ pub unsafe extern "C" fn eidolith_world_create_continental_save_v1(
     id[..8].copy_from_slice(&high.to_be_bytes());
     id[8..].copy_from_slice(&low.to_be_bytes());
     catch_unwind(AssertUnwindSafe(|| {
-        let Some(world) = VesperWorld::begin_continental(WorldKey { id, seed, size }, 1) else { return -1 };
+        let key=WorldKey{id,seed,size};
+        let world=match hero {
+            Some(id)=>VesperWorld::begin_oath(key,id,1),
+            None=>VesperWorld::begin_deep_country(key,1),
+        };
+        let Some(mut world)=world else {return -1};
+        if difficulty!=Difficulty::Medium {
+            world.wild.history=Some(History::new(eidolith::wild::identity(key),difficulty,Blight::Nullbloom));
+        }
         let bytes=world.encode_save();
         if bytes.len() > cap { return -2; }
         unsafe { std::ptr::copy_nonoverlapping(bytes.as_ptr(),out,bytes.len()) };
@@ -961,6 +999,30 @@ pub unsafe extern "C" fn eidolith_world_craft_v2(
     catch_unwind(AssertUnwindSafe(|| {
         let rt = unsafe { &mut *handle };
         i32::from(rt.vesper_craft(recipe_id, amount))
+    }))
+    .unwrap_or(-8)
+}
+
+/// Reads Living Planet mineral/tool state `[tool_tier, flint, copper, iron]` from the authoritative `VesperWorld`.
+/// Returns `0` on success, negative on error.
+///
+/// # Safety
+/// `handle` must be null or a live `EidolithRuntime`; `out_state_4` must be writable for 4 `i32`s.
+#[no_mangle]
+pub unsafe extern "C" fn eidolith_world_mineral_state_v1(
+    handle: *const EidolithRuntime,
+    out_state_4: *mut i32,
+) -> i32 {
+    if handle.is_null() || out_state_4.is_null() {
+        return -1;
+    }
+    catch_unwind(AssertUnwindSafe(|| {
+        let rt = unsafe { &*handle };
+        let st = rt.vesper_mineral_state();
+        unsafe {
+            core::ptr::copy_nonoverlapping(st.as_ptr(), out_state_4, 4);
+        }
+        0
     }))
     .unwrap_or(-8)
 }
@@ -1342,7 +1404,12 @@ pub unsafe extern "C" fn eidolith_water_road_v1(
         let rt = unsafe { &mut *handle };
         if sid == 0 || rt.vesper().world_session_id != sid { return -1; }
         let accepted = verb != 0 && rt.road_use(sid, revision, verb, rune);
-        let frame = rt.vesper().road_frame();
+        // WLD1 is a separate, read-only page. TRL1 keeps all 28 original words.
+        let frame = if verb==0 && rune==0x52525431 {
+            rt.vesper().roots_frame(revision as i32)
+        } else if verb==0 && rune==0x574c4431 {
+            rt.vesper().wild_frame()
+        } else { rt.vesper().field_frame() };
         unsafe { std::ptr::copy_nonoverlapping(frame.as_ptr(), out, frame.len()) };
         i32::from(accepted)
     })).unwrap_or(-8)
@@ -1383,6 +1450,8 @@ mod continental_creation_contract {
         };
         assert!(len > 0);
         let world = VesperWorld::decode_save(&bytes[..len as usize], 5).unwrap();
+        assert_eq!(world.terrain_version(), 2);
+        assert!(world.world_plan().is_some());
         let key = world.continental_key().unwrap();
         assert_eq!(key.seed, -17);
         assert_eq!(key.size, eidolith::genesis::Size::Titanic);
@@ -1397,5 +1466,67 @@ mod continental_creation_contract {
         assert_eq!(unsafe {
             eidolith_world_create_continental_save_v1(1, 0, 0, 0, short.as_mut_ptr(), short.len())
         }, -1);
+    }
+}
+
+// Difficulty is a world policy. Choosing it must never grant a Chime, a
+// corruption-specific reward, or an encounter before paying for the tool.
+#[cfg(test)]
+mod creation_policy {
+    use super::eidolith_world_create_continental_save_v2;
+    use eidolith::vesper_world::VesperWorld;
+
+    #[test]
+    fn oath_is_explicit_at_every_difficulty_before_any_chime() {
+        use super::eidolith_world_create_oath_v1;
+        for level in 0..=2 {
+            let mut bytes=[0u8;8192];
+            for (hi,lo) in [(0,0),(15,4)] {
+                assert_eq!(unsafe{eidolith_world_create_oath_v1(
+                    40101,15,4,0,level,hi,lo,bytes.as_mut_ptr(),bytes.len()
+                )},-1);
+            }
+            let n=unsafe{eidolith_world_create_oath_v1(
+                40101,15,4,0,level,u64::MAX,5,bytes.as_mut_ptr(),bytes.len()
+            )};
+            assert!(n>0);
+            let mut w=VesperWorld::decode_save(&bytes[..n as usize],9).unwrap();
+            assert_eq!(w.encode_save(),bytes[..n as usize]);
+            assert_eq!(&w.roots_frame(31)[1..6],&[1,-1,-1,0,5]);
+            assert_eq!(w.wild.tools,0);
+            assert_eq!(w.wild.history.as_ref().map_or(1,|h|h.difficulty() as u32),level);
+            w.hearth_damage(100);
+            let mut dead=VesperWorld::decode_save(&w.encode_save(),10).unwrap();
+            assert_eq!(dead.roots_frame(31)[1],2);
+            let rev=dead.roots_frame(3)[1] as u32;
+            assert!(!dead.roots_use(10,rev,160));
+            assert!(dead.roots_use(10,rev,168));
+            assert_eq!(dead.roots_frame(31)[1],3);
+            assert_eq!(dead.wild.tools,0);
+            assert_eq!(dead.inventory,[0;6]);
+            assert_eq!(dead.wild.history.as_ref().map_or(1,|h|h.difficulty() as u32),level);
+        }
+    }
+
+    #[test]
+    fn initial_combat_rules_are_explicit_and_do_not_unlock_progress() {
+        for difficulty in 0..=3 {
+            let mut bytes=[0u8;8192];
+            let n=unsafe{eidolith_world_create_continental_save_v2(
+                40101,15,4,0,difficulty,bytes.as_mut_ptr(),bytes.len()
+            )};
+            if difficulty==3 {
+                assert_eq!(n,-1);
+                continue;
+            }
+            let w=VesperWorld::decode_save(&bytes[..n as usize],9).unwrap();
+            let state=w.wild_frame();
+            assert_eq!(w.roots_frame(31)[1],0);
+            assert_eq!(w.wild.tools,0);
+            assert!(!state[8..10].contains(&83));
+            assert_eq!(state[23],0);
+            assert_eq!(w.wild.history.as_ref().map_or(1,|h|h.difficulty() as u32),difficulty);
+            assert_eq!(w.encode_save(),bytes[..n as usize]);
+        }
     }
 }

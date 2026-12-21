@@ -7,10 +7,15 @@
 
 use crate::genesis::{Cell, Habitat, Matter};
 use crate::worldforge::{
-    terrain::{Province, TerrainProfile},
+    deep_country,
+    terrain::{Province, TerrainProfile, TERRAIN_PROFILE_VERSION},
+    world_plan::{
+        DeepCellMeta, DeepMaterialId, ReservationKind,
+        TERRAIN_PROFILE_VERSION_DEEP_COUNTRY, WorldPlan,
+    },
     WorldKey,
 };
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 
 pub const TILE_AIR: u8 = 0;
@@ -26,6 +31,7 @@ pub const MINE_WORKING: i32 = 2;
 pub const MINE_MINED: i32 = 3;
 pub const MINE_EDIT_LIMIT: i32 = 4;
 pub const MINE_STOCK_LIMIT: i32 = 5;
+pub const MINE_INSUFFICIENT_TOOL: i32 = 6;
 
 pub const PLACE_READY: i32 = 0;
 pub const PLACE_INVALID_MATERIAL: i32 = 1;
@@ -37,6 +43,8 @@ pub const PLACE_EDIT_LIMIT: i32 = 6;
 
 pub const RECIPE_PRESS_STONE: u32 = 0;
 pub const RECIPE_KINDLE_LUMEN: u32 = 1;
+pub const RECIPE_FLINT_KNIFE: u32 = 2;
+pub const RECIPE_COPPER_PICK: u32 = 3;
 
 pub const BELL_IDLE: i32 = 0;
 pub const BELL_TELLS: i32 = 1;
@@ -54,7 +62,7 @@ pub const SWITCHBACK_STONE_COST: i32 = 3;
 pub const CAMP_MOSS_COST: i32 = 2;
 pub const CAMP_STONE_COST: i32 = 1;
 pub const WEATHER_TICKS: i64 = 1_800;
-pub const MAX_SAVE_LENGTH: usize = 90 + 9 * MAX_EDITS;
+pub const MAX_SAVE_LENGTH: usize = 104 + 9 * MAX_EDITS;
 mod continental_save;
 pub use continental_save::MAX_NATIVE_SAVE_LENGTH;
 pub const BELL_LANE_REACH: i32 = 7;
@@ -154,42 +162,82 @@ impl Default for BellTrial {
 }
 
 /// An immutable generator and coordinate transform, not a second edit owner.
-#[derive(Debug, Clone, Copy)]
+/// Pins `terrain_version` (`1` = legacy Continental, `2` = Deep Country) so old
+/// saves always reopen against the exact generator that created them.
+#[derive(Debug, Clone)]
 struct ContinentalTerrain {
     key: WorldKey,
+    terrain_version: u16,
     terrain: TerrainProfile,
+    plan: Option<WorldPlan>,
     y_offset: i32,
     width: i32,
     height: i32,
 }
 
 impl ContinentalTerrain {
-    fn new(key: WorldKey) -> Option<Self> {
+    fn new_versioned(key: WorldKey, terrain_version: u16) -> Option<Self> {
         if key.id == [0; 16] {
+            return None;
+        }
+        if !matches!(
+            terrain_version,
+            TERRAIN_PROFILE_VERSION | TERRAIN_PROFILE_VERSION_DEEP_COUNTRY
+        ) {
             return None;
         }
         let terrain = TerrainProfile::new(key);
         let (width, height) = key.size.dimensions();
+        let plan = if terrain_version == TERRAIN_PROFILE_VERSION_DEEP_COUNTRY {
+            Some(WorldPlan::build(key)?)
+        } else {
+            None
+        };
+        let y_offset = plan
+            .as_ref()
+            .map_or_else(|| terrain.column(0).map(|c| c.surface_y - 8), |p| Some(p.y_offset))?;
         Some(Self {
             key,
+            terrain_version,
             terrain,
-            y_offset: terrain.column(0)?.surface_y - 8,
+            plan,
+            y_offset,
             width,
             height,
         })
     }
 
-    fn cell(self, x: i32, y: i32) -> Option<Cell> {
-        self.terrain.cell(x, y.checked_add(self.y_offset)?)
+    fn cell(&self, x: i32, y: i32) -> Option<Cell> {
+        let wy = y.checked_add(self.y_offset)?;
+        if let Some(ref plan) = self.plan {
+            deep_country::sample_cell(self.terrain, plan, x, wy)
+        } else {
+            self.terrain.cell(x, wy)
+        }
     }
 
-    fn surface(self, x: i32) -> Option<i32> {
+    fn surface(&self, x: i32) -> Option<i32> {
+        if let Some(ref plan) = self.plan {
+            if let Some(reserved_y) = plan.reserved_surface_y(x) {
+                return Some(reserved_y - self.y_offset);
+            }
+        }
         Some(self.terrain.column(x)?.surface_y - self.y_offset)
     }
 
-    fn editable(self, x: i32, y: i32) -> bool {
+    pub(crate) fn editable(&self, x: i32, y: i32) -> bool {
         (-self.width / 2..self.width / 2).contains(&x)
             && (-self.y_offset..self.height - 2 - self.y_offset).contains(&y)
+    }
+
+    fn deep_meta(&self, x: i32, y: i32) -> DeepCellMeta {
+        let Some(ref plan) = self.plan else {
+            return DeepCellMeta::default();
+        };
+        let Some(wy) = y.checked_add(self.y_offset) else {
+            return DeepCellMeta::default();
+        };
+        deep_country::cell_meta(plan, x, wy)
     }
 }
 
@@ -207,7 +255,7 @@ pub struct VesperWorld {
     pub terrain_epoch: i64,
     pub owns_mossbound_pick: bool,
     pub inventory: [i32; 6],
-    edits: BTreeMap<(i32, i32), u8>,
+    pub(crate) edits: BTreeMap<(i32, i32), u8>,
     pub lamp_count: i64,
     mining_x: i32,
     mining_y: i32,
@@ -219,6 +267,25 @@ pub struct VesperWorld {
     pub qa_force_reject_edits: bool,
     pub bell: BellTrial,
     pub(crate) road: crate::water_road::Road,
+    // Derived Classic plan and inspection only. Never written to VSPR.
+    pub(crate) works: std::sync::OnceLock<Option<crate::water_sites::Site>>,
+    pub(crate) lift_ticks: u8,
+    pub wild: crate::wild::Wild,
+    pub roots: crate::roots::Roots,
+    pub(crate) routes: std::sync::OnceLock<crate::trails::Plan>,
+    pub(crate) rating: Option<(i64,crate::water_sites::Status)>,
+    /// Canonical `WorldSizePreset` ordinal (default `2` = Medium for legacy & standard worlds).
+    pub geometry_preset: u8,
+    /// Living Planet tool tier: `0` = hands/base, `1` = Flint Knife, `2` = Copper Pick.
+    pub tool_tier: u8,
+    /// Living Planet mineral reserves (bounded `0..=MAX_EDITS`).
+    pub flint: i32,
+    pub copper: i32,
+    pub iron: i32,
+    /// Tracks natural ore coordinates mined during the active session so replacing a
+    /// mined seam with ordinary stone cannot infinitely duplicate minerals in-session.
+    /// Note: persisting re-filled seam provenance across reload requires VSPR v6.
+    depleted_veins: BTreeSet<(i32, i32)>,
 }
 
 impl VesperWorld {
@@ -247,6 +314,18 @@ impl VesperWorld {
             qa_force_reject_edits: false,
             bell: BellTrial::default(),
             road: Default::default(),
+            works: Default::default(),
+            rating: None,
+            lift_ticks: 0,
+            wild: Default::default(),
+            roots: Default::default(),
+            routes: Default::default(),
+            geometry_preset: crate::strata::WorldSizePreset::Medium as u8,
+            tool_tier: 0,
+            flint: 0,
+            copper: 0,
+            iron: 0,
+            depleted_veins: BTreeSet::new(),
         };
         w.y = f64::from(w.surface(0)) - 1.0;
         w
@@ -257,27 +336,82 @@ impl VesperWorld {
         Self::new(seed, session_id).find_spawn()
     }
 
-    /// Load the explicit opt-in generator; does not open or mutate Classic.
-    pub fn new_continental(key: WorldKey, session_id: u64) -> Option<Self> {
-        let continental = ContinentalTerrain::new(key)?;
+    /// Load the explicit opt-in generator pinned to an exact terrain profile version.
+    /// Does not open or mutate Classic.
+    pub fn new_continental_versioned(
+        key: WorldKey,
+        terrain_version: u16,
+        session_id: u64,
+    ) -> Option<Self> {
+        let continental = ContinentalTerrain::new_versioned(key, terrain_version)?;
         let mut world = Self::new(key.seed, session_id);
         world.continental = Some(continental);
         world.y = f64::from(world.surface(0)) - 1.0;
         Some(world)
     }
 
+    pub fn begin_continental_versioned(
+        key: WorldKey,
+        terrain_version: u16,
+        session_id: u64,
+    ) -> Option<Self> {
+        let mut world = Self::new_continental_versioned(key, terrain_version, session_id)?;
+        if let Some(plan) = world.continental.as_ref().and_then(|c| c.plan.as_ref()) {
+            world.x = f64::from(plan.spawn_x) + 0.5;
+            world.y = f64::from(plan.spawn_y - plan.y_offset) - 1.0;
+            if !world.blocked(world.x, world.y) {
+                world.hearth_anchor();
+                return Some(world);
+            }
+        }
+        let mut world=world.find_spawn(); world.hearth_anchor(); Some(world)
+    }
+
+    /// Load a Continental world using the Deep Country v2 default generator.
+    /// Old VPC1 v1 saves always decode through `new_continental_versioned(key, 1, sid)`.
+    pub fn new_continental(key: WorldKey, session_id: u64) -> Option<Self> {
+        Self::new_continental_versioned(key, TERRAIN_PROFILE_VERSION, session_id)
+    }
+
     pub fn begin_continental(key: WorldKey, session_id: u64) -> Option<Self> {
-        Some(Self::new_continental(key, session_id)?.find_spawn())
+        Self::begin_continental_versioned(key, TERRAIN_PROFILE_VERSION, session_id)
+    }
+
+    /// Create a brand-new v0.0.4 Deep Country (Continental v2) world with pre-stream `WorldPlan`.
+    pub fn begin_deep_country(key: WorldKey, session_id: u64) -> Option<Self> {
+        Self::begin_continental_versioned(key, TERRAIN_PROFILE_VERSION_DEEP_COUNTRY, session_id)
+    }
+
+    pub fn terrain_version(&self) -> u16 {
+        self.continental.as_ref().map_or(0, |c| c.terrain_version)
+    }
+
+    pub fn world_plan(&self) -> Option<&WorldPlan> {
+        self.continental.as_ref()?.plan.as_ref()
+    }
+
+    /// Stable Deep Country metadata (`biome`, `material`, `background`, `hazard`, `reward_tier`)
+    /// directly consumable by LUMEN and Astra's art/tree/sand layers.
+    pub fn deep_cell_meta(&self, x: i32, y: i32) -> DeepCellMeta {
+        self.continental
+            .as_ref()
+            .map_or_else(DeepCellMeta::default, |c| c.deep_meta(x, y))
+    }
+
+    /// True once the Reed Regent is claimed or the aqueduct/mill is restored, opening
+    /// the sealed `SluiceChamber` shortcut directly into Flooded Clay Chambers.
+    pub fn aqueduct_sluice_open(&self) -> bool {
+        self.road.regent_claimed() || self.road.aqueduct_restored() || self.roots.leat.as_ref().is_some_and(|l|l.water.aqueduct_restored)
     }
 
     pub fn continental_key(&self) -> Option<WorldKey> {
-        self.continental.map(|terrain| terrain.key)
+        self.continental.as_ref().map(|terrain| terrain.key)
     }
 
     /// Generator terrain metadata; player edits remain in the Vesper journal.
     /// Presenters must still read tile() for actual collision/solid art.
     pub fn continental_cell(&self, x: i32, y: i32) -> Option<Cell> {
-        self.continental?.cell(x, y)
+        self.continental.as_ref()?.cell(x, y)
     }
 
     fn find_spawn(mut self) -> Self {
@@ -320,7 +454,7 @@ impl VesperWorld {
 
     #[inline]
     pub fn surface(&self, x: i32) -> i32 {
-        if let Some(terrain) = self.continental {
+        if let Some(ref terrain) = self.continental {
             return terrain.surface(x).unwrap_or(8);
         }
         let c = x.div_euclid(16);
@@ -331,8 +465,8 @@ impl VesperWorld {
     }
 
     #[inline]
-    fn editable(&self, x: i32, y: i32) -> bool {
-        if let Some(terrain) = self.continental {
+    pub(crate) fn editable(&self, x: i32, y: i32) -> bool {
+        if let Some(ref terrain) = self.continental {
             return terrain.editable(x, y);
         }
         x > -LIMIT && x < LIMIT && (-96..=127).contains(&y)
@@ -366,7 +500,21 @@ impl VesperWorld {
 
     #[inline]
     pub fn natural(&self, x: i32, y: i32) -> u8 {
-        if let Some(terrain) = self.continental {
+        if let Some(ref terrain) = self.continental {
+            // Dynamic Reed Regent / aqueduct sluice: when restored, break the 2-tile
+            // stone seal at the top of `SluiceChamber` so a new shortcut route opens.
+            if let Some(ref plan) = terrain.plan {
+                if self.aqueduct_sluice_open() {
+                    if let Some(wy) = y.checked_add(terrain.y_offset) {
+                        if let Some(sc) = plan.reservation(ReservationKind::SluiceChamber) {
+                            let dy = wy - plan.spawn_y;
+                            if (2..=3).contains(&dy) && (x == sc.anchor_x || x == sc.anchor_x + 1) {
+                                return TILE_AIR;
+                            }
+                        }
+                    }
+                }
+            }
             let Some(cell) = terrain.cell(x, y) else {
                 return TILE_BEDROCK;
             };
@@ -378,6 +526,11 @@ impl VesperWorld {
                 Matter::Bedrock | Matter::Lava => TILE_BEDROCK,
                 Matter::Soil if terrain.surface(x) == Some(y) => TILE_MOSS,
                 Matter::Soil | Matter::Sand => TILE_EARTH,
+                // A Lumen fleck must not consume either of the two guaranteed
+                // starter knife charges. Keep legacy profiles and edits intact.
+                Matter::Stone if terrain.plan.as_ref().is_some_and(|p|
+                    p.reservation(ReservationKind::EarlyDiscovery).is_some_and(|ed|
+                      ed.anchor_x==x && (p.spawn_y..=p.spawn_y+1).contains(&(y+terrain.y_offset)))) => TILE_STONE,
                 Matter::Stone if {
                     let threshold = if cell.habitat == Habitat::CrystalVault { 12 } else { 3 };
                     self.hash(x, y, 41) % 57 < threshold
@@ -405,6 +558,165 @@ impl VesperWorld {
         self.edits.get(&(x, y)).copied() == Some(TILE_LUMEN) && self.natural(x, y) != TILE_LUMEN
     }
 
+    /// Canonical mineral resolution for a cell:
+    /// - Edited cells NEVER generate natural ore (player-placed stone stays stone;
+    ///   reinstalled lamps preserve provenance).
+    /// - Continental worlds inspect real `Matter::Stone` + `Habitat` with bounded
+    ///   local vein clustering (no unrelated second lottery over Air/Water/Soil/Lava).
+    /// - Classic worlds keep their exact M2 mineral distribution untouched.
+    #[inline]
+    pub fn mineral_at(&self, x: i32, y: i32) -> crate::materials::CanonicalMaterial {
+        use crate::materials::CanonicalMaterial;
+        if let Some(&raw) = self.edits.get(&(x, y)) {
+            let placed = raw == TILE_LUMEN && self.natural(x, y) != TILE_LUMEN;
+            return crate::materials::from_legacy_tile(raw, placed).unwrap_or(CanonicalMaterial::Stone);
+        }
+        if self.depleted_veins.contains(&(x, y)) {
+            return if self.natural(x, y) == TILE_AIR {
+                CanonicalMaterial::Air
+            } else {
+                CanonicalMaterial::Stone
+            };
+        }
+        self.virgin_mineral(x,y)
+    }
+
+    pub(crate) fn virgin_mineral(&self,x:i32,y:i32)->crate::materials::CanonicalMaterial {
+        use crate::materials::CanonicalMaterial;
+        if let Some(ref terrain) = self.continental {
+            let Some(cell) = terrain.cell(x, y) else {
+                return CanonicalMaterial::Bedrock;
+            };
+            let raw = self.natural(x, y);
+            if raw != TILE_STONE || cell.matter != Matter::Stone {
+                return crate::materials::from_legacy_tile(raw, false).unwrap_or(CanonicalMaterial::Bedrock);
+            }
+            // Deep Country deterministic reservations & biome-linked mineral families.
+            if let Some(ref plan) = terrain.plan {
+                if let Some(wy) = y.checked_add(terrain.y_offset) {
+                    if let Some(ed) = plan.reservation(ReservationKind::EarlyDiscovery) {
+                        if x == ed.anchor_x && (wy == plan.spawn_y || wy == plan.spawn_y + 1) {
+                            return CanonicalMaterial::FlintDeposit;
+                        }
+                    }
+                    let meta = deep_country::cell_meta(plan, x, wy);
+                    match meta.material {
+                        DeepMaterialId::SiltCopperVein => return CanonicalMaterial::CopperOre,
+                        DeepMaterialId::CrystalIronVein => return CanonicalMaterial::IronOre,
+                        _ => {}
+                    }
+                }
+            }
+            let surf = terrain.surface(x).unwrap_or(8);
+            let depth = y - surf;
+            let vx = x.div_euclid(4);
+            let vy = y.div_euclid(3);
+            let flint_mod = 9;
+            let copper_mod = match cell.habitat {
+                Habitat::HollowDeeps | Habitat::CrystalVault | Habitat::AbyssalCrust => 7,
+                _ => 12,
+            };
+            let iron_mod = match cell.habitat {
+                Habitat::AbyssalCrust | Habitat::Infernum | Habitat::HollowDeeps => 8,
+                _ => 15,
+            };
+            if (1..=16).contains(&depth)
+                && self.hash(vx, vy, 0x464C_4E54) % flint_mod == 0
+                && self.hash(x, y, 0x464C_4E55) % 3 == 0
+            {
+                return CanonicalMaterial::FlintDeposit;
+            }
+            if depth >= 5
+                && self.hash(vx, vy, 0x434F_5050) % copper_mod == 0
+                && self.hash(x, y, 0x434F_5051) % 3 == 0
+            {
+                return CanonicalMaterial::CopperOre;
+            }
+            if depth >= 10
+                && self.hash(vx, vy, 0x4952_4F4E) % iron_mod == 0
+                && self.hash(x, y, 0x4952_4F4F) % 3 == 0
+            {
+                return CanonicalMaterial::IronOre;
+            }
+            return CanonicalMaterial::Stone;
+        }
+        let raw = self.natural(x, y);
+        if raw != TILE_STONE {
+            return crate::materials::from_legacy_tile(raw, false).unwrap_or(CanonicalMaterial::Stone);
+        }
+        let depth = y - self.surface(x);
+        if (2..=18).contains(&depth) && self.hash(x, y, 0x464C_4E54) % 13 == 0 {
+            return CanonicalMaterial::FlintDeposit;
+        }
+        if depth >= 6 && self.hash(x, y, 0x434F_5050) % 17 == 0 {
+            return CanonicalMaterial::CopperOre;
+        }
+        if depth >= 12 && self.hash(x, y, 0x4952_4F4E) % 23 == 0 {
+            return CanonicalMaterial::IronOre;
+        }
+        CanonicalMaterial::Stone
+    }
+
+    /// True if solid terrain directly overhead (up to 32 cells above) shelters `(x, y)`
+    /// from local rain. Breaking a skylight immediately flips this back to `false`.
+    #[inline]
+    pub fn is_sheltered_at(&self, x: i32, y: i32) -> bool {
+        let min_y = self.continental.as_ref().map_or(-96, |t| -t.y_offset);
+        for step in 1..=32 {
+            let cy = y - step;
+            if cy < min_y {
+                break;
+            }
+            if self.tile(x, cy) != TILE_AIR {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Returns a visible mineral selector (`0=none/concealed, 1=Flint, 2=Copper, 3=Iron`)
+    /// strictly when the cell is an unedited mineral seam AND touches at least one
+    /// adjacent `TILE_AIR` cell — ensuring concealed underground ore NEVER leaks.
+    #[inline]
+    pub fn exposed_mineral_hint(&self, x: i32, y: i32) -> u8 {
+        use crate::materials::CanonicalMaterial;
+        let exposed = self.tile(x - 1, y) == TILE_AIR
+            || self.tile(x + 1, y) == TILE_AIR
+            || self.tile(x, y - 1) == TILE_AIR
+            || self.tile(x, y + 1) == TILE_AIR;
+        if !exposed {
+            return 0;
+        }
+        match self.mineral_at(x, y) {
+            CanonicalMaterial::FlintDeposit => 1,
+            CanonicalMaterial::CopperOre => 2,
+            CanonicalMaterial::IronOre => 3,
+            _ => 0,
+        }
+    }
+
+    #[inline]
+    fn mineral_stock_ok(&self, mat: crate::materials::CanonicalMaterial) -> bool {
+        use crate::materials::CanonicalMaterial;
+        match mat {
+            CanonicalMaterial::FlintDeposit => self.flint < MAX_EDITS as i32,
+            CanonicalMaterial::CopperOre => self.copper < MAX_EDITS as i32,
+            CanonicalMaterial::IronOre => self.iron < MAX_EDITS as i32,
+            _ => true,
+        }
+    }
+
+    #[inline]
+    fn award_mineral(&mut self, mat: crate::materials::CanonicalMaterial) {
+        use crate::materials::CanonicalMaterial;
+        match mat {
+            CanonicalMaterial::FlintDeposit => self.flint = (self.flint + 1).min(MAX_EDITS as i32),
+            CanonicalMaterial::CopperOre => self.copper = (self.copper + 1).min(MAX_EDITS as i32),
+            CanonicalMaterial::IronOre => self.iron = (self.iron + 1).min(MAX_EDITS as i32),
+            _ => {}
+        }
+    }
+
     pub fn edit_count(&self) -> usize {
         self.edits.len()
     }
@@ -419,7 +731,7 @@ impl VesperWorld {
     }
 
     fn climate(&self, x: i32) -> (i32, i64) {
-        match self.continental.and_then(|t| t.terrain.column(x)) {
+        match self.continental.as_ref().and_then(|t| t.terrain.column(x)) {
             Some(c) => match c.province {
                 Province::Wetland | Province::Shore | Province::Ocean => (4, 60),
                 Province::Forest => (3, 90),
@@ -442,6 +754,7 @@ impl VesperWorld {
                 continue;
             }
             let top = self.surface(col);
+            if self.leat_cut(col,top) { continue; }
             if self.edits.get(&(col, top)).copied() != Some(TILE_AIR) {
                 continue;
             }
@@ -465,7 +778,7 @@ impl VesperWorld {
                 continue;
             }
             let mut exposed = true;
-            let sky = self.continental.map_or(-96, |t| -t.y_offset);
+            let sky = self.continental.as_ref().map_or(-96, |t| -t.y_offset);
             for ty in (sky..top).rev() {
 
                 if self.edits.contains_key(&(col, ty)) {
@@ -473,7 +786,8 @@ impl VesperWorld {
                     break;
                 }
             }
-            if exposed {
+            // Excavated mill drains are persistent construction, not bare moss.
+            if exposed && !self.works.get().copied().flatten().is_some_and(|site| site.is_drain(col,top)) {
                 self.edits.remove(&(col, top));
                 self.terrain_epoch += 1;
             }
@@ -507,7 +821,7 @@ impl VesperWorld {
         if !self.x.is_finite() || !self.y.is_finite() || !self.vy.is_finite() {
             return false;
         }
-        if let Some(t) = self.continental {
+        if let Some(ref t) = self.continental {
             (f64::from(-t.width / 2) + 0.28..=f64::from(t.width / 2) - BODY_RIGHT_EDGE)
                 .contains(&self.x)
                 && (f64::from(-t.y_offset)..=f64::from(t.height - t.y_offset))
@@ -520,7 +834,7 @@ impl VesperWorld {
 
     /// Authoritative fixed-rate tick against Rust's own terrain & edit journal.
     pub fn step_tick(&mut self, raw_axis: f64, jump: bool) {
-        if self.road.down() { return; }
+        if self.road.down() || self.roots.hearth.hp<=0 { return; }
         let axis = if raw_axis.is_finite() {
             raw_axis.clamp(-1.0, 1.0)
         } else {
@@ -534,7 +848,15 @@ impl VesperWorld {
             self.vy = -0.30;
         }
         self.jump_held = jump;
-        self.vy = (self.vy + 0.018).min(0.42);
+        // Transient wind assistance uses the ordinary four swept collision steps.
+        // The installed vane and opened shaft survive a restart, a gust does not.
+        if self.sky_duel() { self.vy=0.; } else if self.lift_ticks>0 {
+            self.lift_ticks-=1;
+            self.vy = -0.30;
+            if self.blocked(self.x,self.y-0.31){ self.lift_ticks=0; }
+        } else {
+            self.vy = (self.vy + 0.018).min(0.42);
+        }
         self.grounded_last_tick = false;
         for _ in 0..4 {
             let step = self.vy / 4.0;
@@ -549,6 +871,9 @@ impl VesperWorld {
         }
         self.clock_ticks = self.clock_ticks.saturating_add(1);
         self.road_tick();
+        self.wildlife_tick();
+        self.battle_tick();
+        self.roots_tick();
         if self.clock_ticks % HZ == 0 {
             self.regrow_moss_in_rain();
         }
@@ -558,7 +883,7 @@ impl VesperWorld {
     pub fn reachable(&self, tx: i32, ty: i32) -> bool {
         let dx = f64::from(tx) + 0.5 - self.x;
         let dy = f64::from(ty) + 0.5 - self.y;
-        self.editable(tx, ty) && dx * dx + dy * dy <= 25.0
+        self.roots.hearth.hp>0 && self.editable(tx, ty) && dx * dx + dy * dy <= 25.0
     }
 
     fn check_edit_gate(&mut self, session_id: u64, event_id: u64) -> bool {
@@ -596,6 +921,8 @@ impl VesperWorld {
             self.lamp_count += 1;
         }
         self.terrain_epoch += 1;
+        self.disturb(x,y);
+        if self.roots.active || self.terrain_version()==2 { self.drift_changed(x,y); }
         true
     }
 
@@ -615,7 +942,7 @@ impl VesperWorld {
     }
 
     pub fn work_mine(&mut self, session_id: u64, event_id: u64, x: i32, y: i32) -> i32 {
-        if !self.reachable(x, y) || self.locked_capstone(x,y) {
+        if !self.reachable(x, y) || (self.roots.active && !self.drift_clear(x,y)) {
             self.cancel_mining();
             return MINE_REJECTED;
         }
@@ -625,7 +952,19 @@ impl VesperWorld {
             self.cancel_mining();
             return MINE_REJECTED;
         }
-        if self.inventory[usize::from(t)] >= MAX_EDITS as i32 {
+        let mat = self.mineral_at(x, y);
+        let beh = crate::materials::material_behavior(mat);
+        if matches!(
+            mat,
+            crate::materials::CanonicalMaterial::FlintDeposit
+                | crate::materials::CanonicalMaterial::CopperOre
+                | crate::materials::CanonicalMaterial::IronOre
+        ) && self.tool_tier < beh.required_tool_tier
+        {
+            self.cancel_mining();
+            return MINE_INSUFFICIENT_TOOL;
+        }
+        if self.inventory[usize::from(t)] >= MAX_EDITS as i32 || !self.mineral_stock_ok(mat) {
             self.cancel_mining();
             return MINE_STOCK_LIMIT;
         }
@@ -660,20 +999,57 @@ impl VesperWorld {
     }
 
     pub fn mine(&mut self, session_id: u64, event_id: u64, x: i32, y: i32) -> bool {
-        if !self.reachable(x, y) {
+        if !self.reachable(x, y) || (self.roots.active && !self.drift_clear(x,y)) {
             return false;
         }
+        if !self.mineable_material(x,y) || !self.check_edit_gate(session_id,event_id) {
+            return false;
+        }
+        self.mine_material(x,y)
+    }
+
+    pub(crate) fn mineable_material(&self,x:i32,y:i32)->bool {
         let t = self.tile(x, y);
-        if t == TILE_AIR || t == TILE_BEDROCK || self.inventory[usize::from(t)] >= MAX_EDITS as i32 {
+        let mat = self.mineral_at(x, y);
+        let beh = crate::materials::material_behavior(mat);
+        if matches!(
+            mat,
+            crate::materials::CanonicalMaterial::FlintDeposit
+                | crate::materials::CanonicalMaterial::CopperOre
+                | crate::materials::CanonicalMaterial::IronOre
+        ) && self.tool_tier < beh.required_tool_tier
+        {
             return false;
         }
-        if !self.check_edit_gate(session_id, event_id) {
+        if t == TILE_AIR
+            || t == TILE_BEDROCK
+            || self.inventory[usize::from(t)] >= MAX_EDITS as i32
+            || !self.mineral_stock_ok(mat)
+        {
             return false;
         }
+        true
+    }
+
+    // A validated Roots action has its own ordered serial. Both command paths
+    // still enforce identical tool requirements, stock and vein provenance.
+    pub(crate) fn mine_material(&mut self,x:i32,y:i32)->bool {
+        if !self.mineable_material(x,y) {return false;}
+        let t = self.tile(x,y);
+        let mat = self.mineral_at(x,y);
         if !self.change_tile(x, y, TILE_AIR) {
             return false;
         }
         self.inventory[usize::from(t)] += 1;
+        if matches!(
+            mat,
+            crate::materials::CanonicalMaterial::FlintDeposit
+                | crate::materials::CanonicalMaterial::CopperOre
+                | crate::materials::CanonicalMaterial::IronOre
+        ) {
+            self.depleted_veins.insert((x, y));
+        }
+        self.award_mineral(mat);
         true
     }
 
@@ -745,6 +1121,7 @@ impl VesperWorld {
     }
 
     pub fn craft(&mut self, recipe_id: u32, amount: i32) -> bool {
+        if self.roots.hearth.hp<=0 {return false;}
         if !(1..=MAX_EDITS as i32).contains(&amount) || amount > self.max_craft_batch(recipe_id) {
             return false;
         }
@@ -772,6 +1149,41 @@ impl VesperWorld {
         self.owns_mossbound_pick = true;
         self.cancel_mining();
         true
+    }
+
+    /// Atomic Living Planet tool crafting on the authoritative `VesperWorld`.
+    /// - `RECIPE_FLINT_KNIFE` (2): 2 Flint + 1 Stone -> raises `tool_tier` to 1.
+    /// - `RECIPE_COPPER_PICK` (3): 3 Copper + 2 Stone -> raises `tool_tier` to 2.
+    pub fn craft_mineral_tool(&mut self, recipe_id: u32) -> bool {
+        match recipe_id {
+            RECIPE_FLINT_KNIFE => {
+                if self.tool_tier >= 1
+                    || self.flint < 2
+                    || self.inventory[usize::from(TILE_STONE)] < 1
+                {
+                    return false;
+                }
+                self.flint -= 2;
+                self.inventory[usize::from(TILE_STONE)] -= 1;
+                self.tool_tier = 1;
+                self.cancel_mining();
+                true
+            }
+            RECIPE_COPPER_PICK => {
+                if self.tool_tier >= 2
+                    || self.copper < 3
+                    || self.inventory[usize::from(TILE_STONE)] < 2
+                {
+                    return false;
+                }
+                self.copper -= 3;
+                self.inventory[usize::from(TILE_STONE)] -= 2;
+                self.tool_tier = 2;
+                self.cancel_mining();
+                true
+            }
+            _ => false,
+        }
     }
 
     pub fn spend_lumen_charge(&mut self) -> bool {
@@ -937,20 +1349,37 @@ impl VesperWorld {
         true
     }
 
-    /// Serialize Classic VSPR unchanged, or pin Continental metadata to the same state.
+    /// Serialize Classic VSPR v3–v5 unchanged, or pin Continental VPC1 metadata
+    /// (including `terrain_version`: `1` legacy, `2` Deep Country) to the same state.
     pub fn encode_save(&self) -> Vec<u8> {
         let body = self.encode_vspr();
-        match self.continental_key() {
-            Some(key) => continental_save::wrap(key, &body),
+        match self.continental.as_ref() {
+            Some(c) => continental_save::wrap(c.key, c.terrain_version, &body, &self.wild, &self.roots),
             None => body,
         }
     }
 
-    /// Inner VSPR codec used by both world profiles.
+    /// Inner VSPR v3/v4/v5 codec used by both world profiles.
     fn encode_vspr(&self) -> Vec<u8> {
-        let mut out = Vec::with_capacity(74 + 9 * self.edits.len());
+        let needs_v5 = self.tool_tier > 0
+            || self.flint > 0
+            || self.copper > 0
+            || self.iron > 0
+            || self.geometry_preset != (crate::strata::WorldSizePreset::Medium as u8);
+        let version = if needs_v5 {
+            5u32
+        } else if self.road.started() {
+            4u32
+        } else {
+            3u32
+        };
+        let cap = match version {
+            5 => 104,
+            4 => 90,
+            _ => 74,
+        };
+        let mut out = Vec::with_capacity(cap + 9 * self.edits.len());
         out.extend_from_slice(&VSPR_MAGIC.to_be_bytes());
-        let version = if self.road.started() { 4u32 } else { 3 };
         out.extend_from_slice(&version.to_be_bytes());
         out.extend_from_slice(&self.seed.to_be_bytes());
         out.extend_from_slice(&self.x.to_be_bytes());
@@ -968,17 +1397,33 @@ impl VesperWorld {
         }
         out.extend_from_slice(&self.clock_ticks.to_be_bytes());
         out.push(u8::from(self.owns_mossbound_pick));
-        if version == 4 { self.road.write(&mut out); }
+        if version >= 4 {
+            self.road.write(&mut out);
+        }
+        if version == 5 {
+            out.push(self.geometry_preset);
+            out.push(self.tool_tier);
+            out.extend_from_slice(&self.flint.to_be_bytes());
+            out.extend_from_slice(&self.copper.to_be_bytes());
+            out.extend_from_slice(&self.iron.to_be_bytes());
+        }
         let crc = crc32_ieee(&out);
         out.extend_from_slice(&crc.to_be_bytes());
         out
     }
 
-    /// Validate and restore the generator before interpreting the edit records or pose.
+    /// Validate and restore the generator before interpreting the edit records or pose (`VPC1` or `VSPR` v1–v5).
     pub fn decode_save(bytes: &[u8], session_id: u64) -> Result<Self, &'static str> {
         if continental_save::matches(bytes) {
-            let (key, body) = continental_save::unwrap(bytes)?;
-            Self::decode_vspr(body, session_id, Some(key))
+            let (key, terrain_version, body, wild, roots) = continental_save::unwrap(bytes)?;
+            let mut world = Self::decode_vspr(body, session_id, Some((key, terrain_version)))?;
+            world.wild = wild;
+            world.roots=roots;
+            if !world.roots.kit.valid_for(&world) { return Err("kit provenance"); }
+            if !world.valid_leat(){return Err("inconsistent waterworks");}
+            if !world.roots.active { world.hearth_anchor(); }
+            if !world.hearth_valid() {return Err("invalid home or recovery");}
+            Ok(world)
         } else {
             Self::decode_vspr(bytes, session_id, None)
         }
@@ -987,7 +1432,7 @@ impl VesperWorld {
     fn decode_vspr(
         bytes: &[u8],
         session_id: u64,
-        continental_key: Option<crate::worldforge::WorldKey>,
+        continental_info: Option<(crate::worldforge::WorldKey, u16)>,
     ) -> Result<Self, &'static str> {
         if !(65..=MAX_SAVE_LENGTH).contains(&bytes.len()) {
             return Err("invalid save length");
@@ -1024,12 +1469,15 @@ impl VesperWorld {
             return Err("bad save magic");
         }
         let version = read_i32(&mut cur)?;
-        if !(1..=4).contains(&version) {
+        if !(1..=5).contains(&version) {
             return Err("unsupported save version");
         }
         let seed = read_i64(&mut cur)?;
-        let mut w = match continental_key {
-            Some(key) => Self::new_continental(key, session_id).ok_or("invalid Continental world key")?,
+        let mut w = match continental_info {
+            Some((key, terrain_version)) => {
+                Self::new_continental_versioned(key, terrain_version, session_id)
+                    .ok_or("invalid Continental world key or terrain version")?
+            }
             None => Self::new(seed, session_id),
         };
         w.x = read_f64(&mut cur)?;
@@ -1052,7 +1500,8 @@ impl VesperWorld {
             1 => 65usize,
             2 => 73usize,
             3 => 74usize,
-            _ => 90usize,
+            4 => 90usize,
+            _ => 104usize,
         };
         if n < 0 || (n as usize) > MAX_EDITS || bytes.len() != header_and_tail + (n as usize) * 9 {
             return Err("edit count mismatch");
@@ -1062,7 +1511,7 @@ impl VesperWorld {
             let ty = read_i32(&mut cur)?;
             let mat = read_u8(&mut cur)?;
             if !w.editable(tx, ty) || mat > TILE_LUMEN || w.natural(tx, ty) == mat
-                || (continental_key.is_some() && w.natural(tx, ty) == TILE_BEDROCK) {
+                || (continental_info.is_some() && w.natural(tx, ty) == TILE_BEDROCK) {
                 return Err("invalid edit record");
             }
             if w.edits.insert((tx, ty), mat).is_some() {
@@ -1085,8 +1534,29 @@ impl VesperWorld {
             }
             w.owns_mossbound_pick = owns == 1;
         }
-        if version == 4 {
+        if version >= 4 {
             w.road = crate::water_road::Road::read(read_u32(&mut cur)?, read_u32(&mut cur)?, read_i64(&mut cur)?, w.clock_ticks)?;
+        }
+        if version == 5 {
+            let preset = read_u8(&mut cur)?;
+            let tier = read_u8(&mut cur)?;
+            let flint = read_i32(&mut cur)?;
+            let copper = read_i32(&mut cur)?;
+            let iron = read_i32(&mut cur)?;
+            let max_i = MAX_EDITS as i32;
+            if preset > 6
+                || tier > 2
+                || !(0..=max_i).contains(&flint)
+                || !(0..=max_i).contains(&copper)
+                || !(0..=max_i).contains(&iron)
+            {
+                return Err("invalid living planet tail");
+            }
+            w.geometry_preset = preset;
+            w.tool_tier = tier;
+            w.flint = flint;
+            w.copper = copper;
+            w.iron = iron;
         }
         if !w.pose_in_bounds()
             || !(-0.30..=0.42).contains(&w.vy)

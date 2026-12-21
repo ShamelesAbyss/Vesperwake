@@ -7,11 +7,18 @@ data class ControlProfile(
     val pinch:Boolean=false, val autoMine:Boolean=true, val haptics:Boolean=true, val autoHop:Boolean=false,
     val immersive:Boolean=false, val compactLandscape:Boolean=false, val cameraPeek:Boolean=false,
     val stickJump:Boolean=true,
-    val holdBuildAim:Boolean=false, val reduceWeatherMotion:Boolean=false
+    val holdBuildAim:Boolean=false, val reduceWeatherMotion:Boolean=false,
+    val dragAnywhere:Boolean=true, val aimSensitivity:Int=100, val smoothMovement:Boolean=true,
+    val wideStart:Int=0, val wideWidth:Int=0
 ) {
     fun normalized()=copy(
         sizeDp=sizeDp.coerceIn(34,76), opacity=opacity.coerceIn(35,100),
         deadZonePercent=deadZonePercent.coerceIn(5,50), sensitivity=sensitivity.coerceIn(50,175),
-        activationStart=activationStart.coerceIn(42,82), activationWidth=activationWidth.coerceIn(18,48)
+        activationStart=activationStart.coerceIn(42,82), activationWidth=activationWidth.coerceIn(18,48),
+        aimSensitivity=aimSensitivity.coerceIn(50,175),
+        wideStart=if(wideStart==0) 0 else wideStart.coerceIn(42,82),
+        wideWidth=if(wideWidth==0) 0 else wideWidth.coerceIn(18,48)
     )
+    fun top(expanded:Boolean)=if(expanded && wideStart!=0) wideStart else activationStart
+    fun side(expanded:Boolean)=if(expanded && wideWidth!=0) wideWidth else activationWidth
 }

@@ -26,7 +26,9 @@ export PULSE_SINK=vesperwake
 timeout --kill-after=2s 8s emulator -help-audio > evidence/emulator-audio-help.txt 2>&1 || true
 # Input-only guests do not need the audio or gfxstream path that complicated
 # prior compact instrumentation. Gameplay retains independent capture.
-renderer=(-audio pa -gpu swiftshader_indirect -no-snapshot-save)
+# Use the same cold-boot software device as the passing compact Field Pack
+# lane. Keep PA, screen recording and the independent Vulkan proof for gameplay.
+renderer=(-audio pa -gpu software -no-snapshot)
 case "${VESPER_PRISMA_LANE:-gameplay}" in
   field-pack|optional-input) renderer=(-noaudio -gpu software -no-snapshot) ;;
 esac

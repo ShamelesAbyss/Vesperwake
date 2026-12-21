@@ -12,7 +12,7 @@ import com.shamelessabyss.vesperwake.core.StickPose
 import kotlin.math.abs
 import kotlin.math.min
 
-/** Floating grips draw only while owned. Android pointer IDs survive reorder and crossings. */
+/** Layout and rendering share the reducer's fixed origins and pointer ownership. */
 internal class MobileHud(private val zoomChanged:(Float)->Unit,private val lookChanged:(Float,Float)->Unit) {
     private val reducer=MobileInput()
     private val brush=Paint(Paint.ANTI_ALIAS_FLAG)
@@ -37,10 +37,13 @@ internal class MobileHud(private val zoomChanged:(Float)->Unit,private val lookC
         width=w.toFloat(); height=h.toFloat(); lastDensity=density
         if(w<2 || h<2) return
         val r=min(preferences.sizeDp*density,min(width*.14f,height*.17f)).coerceAtLeast(1f)
-        thumbTop=preferences.activationStart/100.0
+        val expanded=width>=600f*density
+        thumbTop=preferences.top(expanded)/100.0
         reducer.configure(width.toDouble(),height.toDouble(),r.toDouble(),mirrored=preferences.mirrored,
-            thumbTopFraction=thumbTop,thumbSideFraction=preferences.activationWidth/100.0,
-            deadZone=preferences.deadZonePercent/100.0,gain=preferences.sensitivity/100.0,fixed=preferences.fixed)
+            thumbTopFraction=thumbTop,thumbSideFraction=preferences.side(expanded)/100.0,
+            deadZone=preferences.deadZonePercent/100.0,gain=preferences.sensitivity/100.0,fixed=preferences.fixed,
+            dragAnywhere=preferences.dragAnywhere,aimSensitivity=preferences.aimSensitivity/100.0,
+            smoothMovement=preferences.smoothMovement)
         publish()
     }
     fun profile(value:ControlProfile) {
@@ -76,6 +79,8 @@ internal class MobileHud(private val zoomChanged:(Float)->Unit,private val lookC
         intent=after
     }
     val touchesReady get()=width>=2f && height>=2f
+    /** The strip owns the first pointer. A later pointer can still take a grip. */
+    fun beginStripStream() { cancel(); touchStreamOpen=true }
     fun handle(event:MotionEvent):Boolean {
         if(width<2 || height<2) return false
         // A View can still receive pointer packets after an external layout or focus reset.
@@ -158,10 +163,10 @@ internal class MobileHud(private val zoomChanged:(Float)->Unit,private val lookC
         val now = SystemClock.uptimeMillis()
         val crit = LumenQuadBatch.FLAG_CRITICAL
         // Always-visible left movement joystick at rest (moonlit brass + translucent ink-violet).
-        val moveActive = controls.moveStick != null
+        val moveActive = controls.moveHeld
         val moveStick = controls.moveStick ?: reducer.restingMoveStick()
         if (moveStick != null) {
-            val radius = moveStick.radius.toFloat()
+            val radius = moveStick.radius.toFloat()*1.16f
             val x = moveStick.originX.toFloat()
             val y = moveStick.originY.toFloat()
             val dx = (moveStick.dx * .70).toFloat()
@@ -169,9 +174,9 @@ internal class MobileHud(private val zoomChanged:(Float)->Unit,private val lookC
             val baseOpacity = if (moveActive) 1.0f else 0.72f
             val alpha = (255 * preferences.opacity / 100 * baseOpacity).toInt().coerceIn(0, 255)
             val ringAlpha = (alpha * (if (moveActive) 1.0f else 0.85f)).toInt().coerceIn(0, 255)
-            val brass = 0xd8bfeb
+            val brass = 0xffd795
             val inkFill = ((alpha * (if (moveActive) 2 else 1) / 3) shl 24) or 0x1a122a
-            batch.pixelDisc(x, y, radius, inkFill)
+            disc(batch,x,y,radius,inkFill)
             val stroke = (radius * .045f).coerceAtLeast(2f)
             batch.strokeRect(x - radius * 0.86f, y - radius * 0.86f, x + radius * 0.86f, y + radius * 0.86f, stroke, (ringAlpha shl 24) or brass, crit)
             // Directional cardinal ticks so neutral & thumb axes stay legible at rest.
@@ -183,12 +188,12 @@ internal class MobileHud(private val zoomChanged:(Float)->Unit,private val lookC
             batch.rect(x - 1.5f, y + radius * 0.78f - tick, x + 1.5f, y + radius * 0.78f, tickColor, crit)
             // Thumb knob (returns to exact neutral center on release).
             val knobColor = (alpha shl 24) or (if (moveActive) 0xf3e6f5 else brass)
-            batch.pixelDisc(x + dx, y + dy, .24f * radius, knobColor)
+            disc(batch,x+dx,y+dy,.31f*radius,knobColor)
             if (!moveActive) {
-                batch.pixelDisc(x, y, (.06f * radius).coerceAtLeast(2f), (ringAlpha shl 24) or 0x1a122a)
+                disc(batch,x,y,(.07f*radius).coerceAtLeast(2f),(ringAlpha shl 24) or 0x1a122a)
             }
-            if (atlas != null && moveActive) {
-                val label = if (preferences.stickJump) "MOVE/JUMP" else "MOVE"
+            if (atlas != null) {
+                val label = if (preferences.stickJump && moveActive) "MOVE/JUMP" else "MOVE"
                 val th = (.21f * radius).coerceAtLeast(10f)
                 val tw = atlas.measureWidth(label, th)
                 batch.text(atlas, label, x - tw * 0.5f, y + .48f * radius, th, (alpha shl 24) or 0xf3e6f5, crit)
@@ -200,27 +205,34 @@ internal class MobileHud(private val zoomChanged:(Float)->Unit,private val lookC
         val aimStick: StickPose
         val aimOpacity: Float
         when {
-            curAim != null -> { aimStick = curAim; aimOpacity = 1f }
+            curAim != null -> { aimStick = curAim; aimOpacity = if(controls.aimHeld)1f else .72f }
             prevAim != null && now - aimReleased in 0..159 -> {
                 aimStick = prevAim; aimOpacity = (160 - (now - aimReleased)) / 160f
             }
             else -> return
         }
-        val radius = aimStick.radius.toFloat()
+        val radius = aimStick.radius.toFloat()*1.16f
         val x = aimStick.originX.toFloat()
         val y = aimStick.originY.toFloat()
         val dx = (aimStick.dx * .70).toFloat()
         val dy = (aimStick.dy * .70).toFloat()
         val alpha = (255 * preferences.opacity / 100 * aimOpacity).toInt().coerceIn(0, 255)
-        batch.pixelDisc(x, y, radius, ((alpha * 2 / 3) shl 24) or 0x201831)
+        disc(batch,x,y,radius,((alpha*2/3) shl 24) or 0x201831)
         val stroke = (radius * .038f).coerceAtLeast(2f)
         batch.strokeRect(x - radius * 0.85f, y - radius * 0.85f, x + radius * 0.85f, y + radius * 0.85f, stroke, (alpha shl 24) or 0xa9e7ce, crit)
-        batch.pixelDisc(x + dx, y + dy, .23f * radius, (alpha shl 24) or 0xa9e7ce)
+        disc(batch,x+dx,y+dy,.31f*radius,(alpha shl 24) or 0xa9e7ce)
         if (atlas != null) {
             val label = if (inMineMode && preferences.autoMine) "MINE" else "AIM"
             val th = (.23f * radius).coerceAtLeast(10f)
             val tw = atlas.measureWidth(label, th)
             batch.text(atlas, label, x - tw * 0.5f, y + .48f * radius, th, (alpha shl 24) or 0xf3e6f5, crit)
         }
+    }
+    // Reserve the thumb itself along with the outline, even in dense terrain.
+    private fun disc(batch:LumenQuadBatch,x:Float,y:Float,r:Float,color:Int) {
+        val crit=LumenQuadBatch.FLAG_CRITICAL
+        batch.rect(x-r,y-.7f*r,x+r,y+.7f*r,color,crit)
+        batch.rect(x-.7f*r,y-r,x+.7f*r,y-.7f*r,color,crit)
+        batch.rect(x-.7f*r,y+.7f*r,x+.7f*r,y+r,color,crit)
     }
 }

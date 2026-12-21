@@ -1,0 +1,301 @@
+use eidolith::{genesis::Size, vesper_world::*, worldforge::WorldKey};
+const SID: u64 = 91;
+fn new_world(seed: i64) -> VesperWorld {
+    let key = WorldKey {
+        seed,
+        size: Size::Tiny,
+        id: [6; 16],
+    };
+    let mut w = VesperWorld::begin_continental_versioned(key, 2, SID).unwrap();
+    assert_eq!(w.continental_key(), Some(key));
+    assert_eq!(w.terrain_version(), 2);
+    assert_eq!(w.world_plan().unwrap().version, 2);
+    for _ in 0..30 {
+        w.step_tick(0., false);
+    }
+    w
+}
+fn walk(w: &mut VesperWorld, col: i32) {
+    for _ in 0..600 {
+        let dx = col as f64 + 0.5 - w.x;
+        if dx.abs() < 0.05 && w.is_grounded() {
+            return;
+        }
+        w.step_tick((dx / 0.11).clamp(-1., 1.), false);
+    }
+    panic!("stuck at {},{}", w.x, w.y);
+}
+fn mine(w: &mut VesperWorld, x: i32, y: i32) {
+    for _ in 0..150 {
+        w.step_tick(0., false);
+        let code = w.work_mine(SID, w.clock_ticks as u64, x, y);
+        if code == MINE_MINED {
+            return;
+        }
+        assert_eq!(code, MINE_WORKING, "at {},{} target {x},{y}", w.x, w.y);
+    }
+    panic!("timeout");
+}
+fn play(w: &mut VesperWorld, v: i32) {
+    let p = w.wild_frame();
+    assert!(!w.wild_use(SID + 1, p[10] as u32, v));
+    assert!(
+        w.wild_use(SID, p[10] as u32, v),
+        "v={v} at {},{} {p:?}",
+        w.x,
+        w.y
+    );
+    assert!(!w.wild_use(SID, p[10] as u32, v));
+}
+fn idle(w: &mut VesperWorld, n: i32) {
+    for _ in 0..n {
+        w.step_tick(0., false);
+    }
+}
+fn land(w: &mut VesperWorld) {
+    for _ in 0..180 {
+        w.step_tick(0., false);
+        if w.is_grounded() {
+            return;
+        }
+    }
+    panic!("falling {}", w.y)
+}
+
+fn tap(w: &mut VesperWorld, v: i32) {
+    let p = w.roots_frame(if v < 210 { 1 } else { 5 });
+    assert!(p[3..7].contains(&v), "{v}: {p:?}");
+    assert!(!w.roots_use(SID + 1, p[1] as u32, v));
+    assert!(w.roots_use(SID, p[1] as u32, v));
+    assert!(!w.roots_use(SID, p[1] as u32, v));
+    let k = &w.roots.kit;
+    assert_eq!(eidolith::kit::Kit::read(&k.encode()).as_ref(), Ok(k));
+    assert!(k.valid_for(w));
+}
+fn select(w: &mut VesperWorld, n: i32) {
+    for _ in 0..25 {
+        if w.roots_frame(5)[15] == n {
+            return;
+        }
+        tap(w, 211);
+    }
+    panic!("unknown {n}")
+}
+
+#[test]
+fn harvest_carve_load_and_hunt_without_fixture_stock() {
+    let mut w = new_world(40101);
+    assert!(w.roots.kit.encode().is_empty());
+    let f = w.roots_frame(5);
+    assert_eq!(f[5], 0);
+    assert!(!w.roots_use(SID, f[1] as u32, 212));
+    for v in 120..=123 {
+        tap(&mut w, v);
+    }
+    let tree = w.roots_frame(1)[26] + w.x.floor() as i32;
+    walk(&mut w, tree);
+    for _ in 0..w.roots_frame(1)[19] {
+        tap(&mut w, 124);
+        idle(&mut w, 12);
+    }
+    idle(&mut w, 12);
+    tap(&mut w, 125);
+    let timber = w.roots.timber;
+    assert!(timber >= 8);
+    walk(&mut w, -7);
+    mine(&mut w, -6, 8);
+    for d in 8..=13 {
+        mine(&mut w, -7, d);
+        land(&mut w);
+    }
+    mine(&mut w, -8, 13);
+    mine(&mut w, -6, 13);
+    let stock = w.inventory;
+    select(&mut w, 2);
+    tap(&mut w, 212);
+    tap(&mut w, 213);
+    assert_eq!(w.inventory[1], stock[1] - 1);
+    select(&mut w, 3);
+    tap(&mut w, 212);
+    assert_eq!(w.roots.timber, timber - 3);
+    assert_eq!(w.roots_frame(5)[18], 6);
+    assert_eq!(&w.roots_frame(5)[21..23], &[2, 3]);
+    let mut swap = w.clone();
+    select(&mut swap, 6);
+    tap(&mut swap, 212);
+    tap(&mut swap, 213);
+    assert_eq!(swap.roots_frame(5)[21], 0);
+    assert_eq!(swap.roots_frame(5)[26], 1);
+    select(&mut swap, 2);
+    tap(&mut swap, 213);
+    assert_eq!(swap.roots_frame(5)[26], 0);
+    play(&mut w, 81);
+    idle(&mut w, 18);
+    play(&mut w, 83);
+    walk(&mut w, -12);
+    play(&mut w, 85);
+    let p = w.roots_frame(5);
+    assert!(!w.roots_use(SID, p[1] as u32, 214));
+    let mut shots = 0;
+    for _ in 0..3000 {
+        idle(&mut w, 1);
+        let p = w.wild_frame();
+        match p[14] {
+            1 => play(&mut w, if p[19] % 2 == 1 { 86 } else { 87 }),
+            3 if p[8] == 88 => {
+                play(&mut w, 88);
+                shots += 1;
+                assert_eq!(w.roots_frame(5)[18], 6 - shots);
+                if shots == 1 {
+                    assert_eq!(w.wild_frame()[12], 111);
+                }
+            }
+            4 => {
+                play(&mut w, 89);
+                break;
+            }
+            _ => (),
+        }
+    }
+    assert_eq!(w.wild_frame()[23], 1);
+    assert_eq!(shots, 3);
+}
+
+#[test]
+fn bench_gear_and_capacity_rejections_are_atomic() {
+    let mut w = new_world(40101);
+    w.roots.timber = 100;
+    w.inventory[1] = 30;
+    w.inventory[3] = 30;
+    w.inventory[4] = 30;
+    w.copper = 10;
+    w.iron = 15;
+    w.tool_tier = 2;
+    select(&mut w, 13);
+    assert_eq!(w.roots_frame(5)[25], 10);
+    select(&mut w, 1);
+    for n in 1..=16 {
+        select(&mut w, n);
+        tap(&mut w, 212);
+        if n != 12 && w.roots_frame(5)[6] == 213 {
+            tap(&mut w, 213);
+        }
+    }
+    assert_eq!(w.roots_frame(5)[21], 16);
+    assert_eq!(w.roots_frame(5)[23], 4);
+    assert_eq!(w.roots_frame(5)[26], 2);
+    select(&mut w, 5);
+    for _ in 0..9 {
+        tap(&mut w, 212);
+    }
+    assert_eq!(w.roots_frame(5)[20], 60);
+    let p = w.roots_frame(5);
+    let before = (w.roots.timber, w.iron, w.roots.kit.encode());
+    assert!(!w.roots_use(SID, p[1] as u32, 212));
+    assert_eq!((w.roots.timber, w.iron, w.roots.kit.encode()), before);
+    let mut bad = before.2;
+    for i in 1..bad.len() {
+        assert!(eidolith::kit::Kit::read(&bad[..i]).is_err());
+    }
+    bad[15] = 61;
+    assert!(eidolith::kit::Kit::read(&bad).is_err());
+    bad[15] = 60;
+    bad[12] |= 1;
+    assert!(eidolith::kit::Kit::read(&bad).is_err());
+    select(&mut w, 20);
+    assert_eq!(w.roots_frame(5)[25], 11);
+}
+
+// Fixture-local positioning and victories isolate the two post-Ascension recipe branches.
+// The floors, minerals, prices, command dispatch, debit and equipment are production paths.
+#[test]
+fn forge_requires_real_exposed_deposits_and_the_right_blight() {
+    use eidolith::cataclysm::{Blight, Boss, Difficulty, History, Mineral};
+    for blight in [Blight::Nullbloom, Blight::GildedRot] {
+        let mut w = new_world(40101);
+        let mut h = History::new(
+            eidolith::wild::identity(w.continental_key().unwrap()),
+            Difficulty::Medium,
+            blight,
+        );
+        for b in Boss::ALL {
+            h.defeat(b);
+        }
+        w.wild.history = Some(h.clone());
+        w.tool_tier = 2;
+        select(&mut w, 17);
+        let offset = w.world_plan().unwrap().y_offset;
+        let mut ore = [0, 0];
+        let mut event = 100;
+        'outer: for y in 0..510 {
+            for x in -512..512 {
+                let i = if y >= 415 { 1 } else { 0 };
+                if ore[i] >= [17, 11][i] {
+                    continue;
+                }
+                if h.deposit(x, y, false) != Some([Mineral::MoonSilver, Mineral::Dawnslag][i]) {
+                    continue;
+                }
+                let row = y - offset;
+                if w.tile(x, row) != TILE_STONE {
+                    continue;
+                }
+                // Start at a real opening and mine intervening rock. Natural
+                // obsidian seams are seldom already exposed on both tiles.
+                let Some(start) = (row - 80..=row)
+                    .rev()
+                    .find(|&r| w.tile(x, r - 1) == TILE_AIR && w.tile(x, r - 2) == TILE_AIR)
+                else {
+                    continue;
+                };
+                if (start..row).any(|r| w.tile(x, r) == TILE_BEDROCK) {
+                    continue;
+                }
+                w.x = x as f64 + 0.5;
+                for r in start..row {
+                    w.y = r as f64 - 0.721;
+                    if w.tile(x, r) != TILE_AIR {
+                        assert!(w.mine(SID, event, x, r));
+                        event += 1;
+                    }
+                }
+                w.y = row as f64 - 0.721;
+                if w.roots_frame(5)[5] != 212 {
+                    continue;
+                }
+                assert_eq!(w.roots_frame(5)[13], i as i32 + 1);
+                tap(&mut w, 212);
+                assert_eq!(w.tile(x, row), TILE_AIR);
+                ore[i] += 1;
+                if ore == [17, 11] {
+                    break 'outer;
+                }
+            }
+        }
+        assert_eq!(ore, [17, 11]);
+        w.inventory[4] = 5;
+        w.inventory[1] = 5;
+        let dark = blight == Blight::Nullbloom;
+        select(&mut w, if dark { 18 } else { 19 });
+        for _ in 0..5 {
+            tap(&mut w, 212);
+        }
+        for n in 20..=25 {
+            select(&mut w, n);
+            if n == if dark { 23 } else { 22 } {
+                assert_eq!(w.roots_frame(5)[5], 0);
+                continue;
+            }
+            tap(&mut w, 212);
+            if n != 20 {
+                tap(&mut w, 213);
+            }
+        }
+        assert_eq!(w.roots_frame(5)[9], 0);
+        assert_eq!(w.roots_frame(5)[26], if dark { 2 } else { 0 });
+        assert!(!w.roots.kit.valid_for(&new_world(40101)));
+        let mut b = w.roots.kit.encode();
+        b[20..24].copy_from_slice(&i32::MIN.to_be_bytes());
+        assert!(!eidolith::kit::Kit::read(&b).unwrap().valid_for(&w));
+    }
+}

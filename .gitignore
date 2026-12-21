@@ -6,3 +6,6 @@ local.properties
 *.keystore
 *.apk
 *.aab
+
+/app/.cxx/
+__pycache__/

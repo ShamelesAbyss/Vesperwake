@@ -1,33 +1,74 @@
 //! Continental-specific outer save envelope. No changes to the inner VSPR codec.
 use super::{crc32_ieee, MAX_SAVE_LENGTH, VSPR_MAGIC};
-use crate::{genesis::Size, worldforge::{terrain::TERRAIN_PROFILE_VERSION, WorldKey}};
+use crate::{
+    genesis::Size,
+    worldforge::{
+        terrain::TERRAIN_PROFILE_VERSION, world_plan::TERRAIN_PROFILE_VERSION_DEEP_COUNTRY,
+        WorldKey,
+    },
+};
 
 const MAGIC: &[u8; 4] = b"VPC1";
 const ENVELOPE_VERSION: u16 = 1;
 const HEADER: usize = 38;
 const TAIL: usize = 4;
-pub const MAX_NATIVE_SAVE_LENGTH: usize = MAX_SAVE_LENGTH + HEADER + TAIL;
+pub const MAX_NATIVE_SAVE_LENGTH: usize =
+    MAX_SAVE_LENGTH + HEADER + TAIL + 50 + 40 + 262144 + crate::leat::MAX_LEAT + MAX_BELT;
+const MAX_BELT: usize = 628;
 
 pub(super) fn matches(bytes: &[u8]) -> bool {
     bytes.starts_with(MAGIC)
 }
 
-pub(super) fn wrap(key: WorldKey, body: &[u8]) -> Vec<u8> {
+pub(super) fn wrap(
+    key: WorldKey,
+    terrain_version: u16,
+    body: &[u8],
+    wild: &crate::wild::Wild,
+    roots: &crate::roots::Roots,
+) -> Vec<u8> {
+    let kit = roots.kit.encode();
     let mut out = Vec::with_capacity(HEADER + body.len() + TAIL);
     out.extend_from_slice(MAGIC);
-    out.extend_from_slice(&ENVELOPE_VERSION.to_be_bytes());
-    out.extend_from_slice(&TERRAIN_PROFILE_VERSION.to_be_bytes());
+    out.extend_from_slice(
+        &(if !kit.is_empty() {
+            5u16
+        } else if roots.leat.is_some() {
+            4u16
+        } else if roots.active {
+            3u16
+        } else if wild.history.is_some() {
+            2u16
+        } else {
+            ENVELOPE_VERSION
+        })
+        .to_be_bytes(),
+    );
+    out.extend_from_slice(&terrain_version.to_be_bytes());
     out.extend_from_slice(&key.id);
     out.extend_from_slice(&key.seed.to_be_bytes());
     out.push(key.size as u8);
     out.push(0);
     out.extend_from_slice(&(body.len() as u32).to_be_bytes());
     out.extend_from_slice(body);
+    wild.append(&mut out);
+    if !kit.is_empty() {
+        out.extend_from_slice(b"BLT1");
+        out.extend_from_slice(&((24 + kit.len()) as u32).to_be_bytes());
+        out.extend_from_slice(&key.id);
+        out.extend_from_slice(&kit);
+    }
+    if let Some(leat) = &roots.leat {
+        leat.append(&mut out, key.id);
+    }
+    roots.append(&mut out, key.id);
     out.extend_from_slice(&crc32_ieee(&out).to_be_bytes());
     out
 }
 
-pub(super) fn unwrap(bytes: &[u8]) -> Result<(WorldKey, &[u8]), &'static str> {
+pub(super) fn unwrap(
+    bytes: &[u8],
+) -> Result<(WorldKey, u16, &[u8], crate::wild::Wild, crate::roots::Roots), &'static str> {
     if !(HEADER + TAIL + 74..=MAX_NATIVE_SAVE_LENGTH).contains(&bytes.len()) {
         return Err("invalid Continental save length");
     }
@@ -35,20 +76,31 @@ pub(super) fn unwrap(bytes: &[u8]) -> Result<(WorldKey, &[u8]), &'static str> {
     if u32::from_be_bytes(bytes[crc_pos..].try_into().unwrap()) != crc32_ieee(&bytes[..crc_pos]) {
         return Err("Continental save crc mismatch");
     }
+    let terrain_version = u16::from_be_bytes(bytes[6..8].try_into().unwrap());
     if !matches(bytes)
-        || u16::from_be_bytes(bytes[4..6].try_into().unwrap()) != ENVELOPE_VERSION
-        || u16::from_be_bytes(bytes[6..8].try_into().unwrap()) != TERRAIN_PROFILE_VERSION
+        || !(1..=5).contains(&u16::from_be_bytes(bytes[4..6].try_into().unwrap()))
+        || !matches!(
+            terrain_version,
+            TERRAIN_PROFILE_VERSION | TERRAIN_PROFILE_VERSION_DEEP_COUNTRY
+        )
         || bytes[33] != 0
     {
         return Err("unsupported Continental envelope or terrain revision");
     }
     let declared = u32::from_be_bytes(bytes[34..38].try_into().unwrap()) as usize;
-    let body = &bytes[HEADER..crc_pos];
+    if declared > MAX_SAVE_LENGTH || declared > crc_pos - HEADER {
+        return Err("bad VSPR length");
+    }
+    let end = HEADER + declared;
+    if end < HEADER + 74 {
+        return Err("short VSPR");
+    }
+    let body = &bytes[HEADER..end];
     if body.len() != declared || body[..4] != VSPR_MAGIC.to_be_bytes() {
         return Err("invalid Continental save body");
     }
     let body_version = u32::from_be_bytes(body[4..8].try_into().unwrap());
-    if !(3..=4).contains(&body_version) {
+    if !(3..=5).contains(&body_version) {
         return Err("unsupported Continental save body version");
     }
     let id = bytes[8..24].try_into().unwrap();
@@ -56,6 +108,65 @@ pub(super) fn unwrap(bytes: &[u8]) -> Result<(WorldKey, &[u8]), &'static str> {
     if id == [0; 16] || i64::from_be_bytes(body[8..16].try_into().unwrap()) != seed {
         return Err("Continental world identity mismatch");
     }
-    let size = *Size::ALL.get(bytes[32] as usize).ok_or("bad Continental world size")?;
-    Ok((WorldKey { id, seed, size }, body))
+    let size = *Size::ALL
+        .get(bytes[32] as usize)
+        .ok_or("bad Continental world size")?;
+    let key = WorldKey { id, seed, size };
+    let extra = &bytes[end..crc_pos];
+    let n = match bytes[5] {
+        1 if extra.is_empty() => 0,
+        2 if extra.len() == 50 => 50,
+        3..=5 if extra.starts_with(b"WLD1") && extra.len() >= 90 => 50,
+        5 if extra.starts_with(b"BLT1") => 0,
+        4 if extra.starts_with(b"LET1") => 0,
+        3 if extra.starts_with(b"RRT1") => 0,
+        _ => return Err("wrong VPC1 page directory"),
+    };
+    let mut pages = &extra[n..];
+    let mut channel = None;
+    let mut kit = crate::kit::Kit::default();
+    if bytes[5] == 5 {
+        if terrain_version != 2
+            || pages.len() < 44
+            || !pages.starts_with(b"BLT1")
+            || pages[8..24] != id
+        {
+            return Err("invalid equipment binding");
+        }
+        let length = u32::from_be_bytes(pages[4..8].try_into().unwrap()) as usize;
+        if !(44..=MAX_BELT).contains(&length) || length > pages.len() {
+            return Err("equipment length");
+        }
+        kit = crate::kit::Kit::read(&pages[24..length])?;
+        if kit.encode() != pages[24..length] {
+            return Err("noncanonical equipment");
+        }
+        pages = &pages[length..];
+    }
+    if bytes[5] == 4 || (bytes[5] == 5 && pages.starts_with(b"LET1")) {
+        if terrain_version != 2 || pages.len() < 8 || &pages[..4] != b"LET1" {
+            return Err("missing waterworks");
+        }
+        let length = u32::from_be_bytes(pages[4..8].try_into().unwrap()) as usize;
+        channel = Some(crate::leat::Leat::read(
+            pages.get(..length).ok_or("truncated span")?,
+            id,
+        )?);
+        pages = &pages[length..];
+    }
+    let roots = if bytes[5] >= 3 {
+        let mut roots = crate::roots::Roots::read(pages, id)?;
+        roots.kit = kit;
+        roots.leat = channel;
+        roots
+    } else {
+        Default::default()
+    };
+    Ok((
+        key,
+        terrain_version,
+        body,
+        crate::wild::Wild::read(key, &extra[..n])?,
+        roots,
+    ))
 }

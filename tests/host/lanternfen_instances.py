@@ -19,6 +19,10 @@ Path(sys.argv[1]).write_text("""
 #include <cstdint>
 #include <fstream>
 #include <vector>
+#include "eidolith_ruins.hpp"
+#include "eidolith_wild.hpp"
+#include "eidolith_grove.hpp"
+using namespace eidolith::lumen;
 #include <stdexcept>
 """ + Path('app/src/main/cpp/eidolith_lumen_font.hpp').read_text().replace('#pragma once','') + "\n" + between('constexpr int32_t kTilePx','void transitionImage(') + """
 struct Host {

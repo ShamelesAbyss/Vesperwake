@@ -7,10 +7,12 @@ import android.view.Surface
 /**
  * Host lifecycle owner for the unified EIDOLITH native runtime:
  * LUMEN Direct Vulkan + STRATA/KINETIC/AEGIS/VELOCITY/SENTINEL + RESONANCE AAudio.
- * Construct, step, render, pause/resume, and close on the Android main/simulation thread only.
+ * Activity and surface work runs on the main looper. Simulation and save
+ * callbacks run on WorldLane. No other thread may borrow the native handle.
  */
 internal class EidolithNativeRuntime : AutoCloseable {
-    private var handle: Long = 0L
+    @Volatile private var handle: Long = 0L
+    private var closing = false // main looper only
     val isActive: Boolean get() = handle != 0L
     val isAudioActive: Boolean
         get() {
@@ -54,6 +56,7 @@ internal class EidolithNativeRuntime : AutoCloseable {
         displayHz: Int = 120,
         sampleRateHz: Int = 48_000,
     ): Boolean {
+        if (closing) return false
         if (handle != 0L || !nativeLoaded) return handle != 0L
         handle = runCatching { nativeCreate(seed, worldPreset, displayHz, sampleRateHz) }.getOrDefault(0L)
         return handle != 0L
@@ -237,8 +240,14 @@ internal class EidolithNativeRuntime : AutoCloseable {
         }
     }
 
-    fun createContinentalSave(seed: Long, idHigh: Long, idLow: Long, size: Int): ByteArray? =
-        if (nativeLoaded) runCatching { nativeCreateContinentalSave(seed,idHigh,idLow,size) }.getOrNull() else null
+    fun createContinentalSave(seed: Long, idHigh: Long, idLow: Long, size: Int, difficulty:Int=1): ByteArray? =
+        if (nativeLoaded) runCatching { nativeCreateContinentalSave(seed,idHigh,idLow,size,difficulty) }.getOrNull() else null
+
+    fun createOathSave(seed:Long, world:java.util.UUID, size:Int, difficulty:Int, hero:java.util.UUID):ByteArray? =
+        if(nativeLoaded) runCatching {
+            nativeCreateOathSave(seed,world.mostSignificantBits,world.leastSignificantBits,size,difficulty,
+                hero.mostSignificantBits,hero.leastSignificantBits)
+        }.getOrNull() else null
 
     fun worldIsContinental(): Boolean {
         val h = handle
@@ -301,6 +310,11 @@ internal class EidolithNativeRuntime : AutoCloseable {
         return h != 0L && runCatching { nativeWorldCraft(h, recipeId, amount) }.getOrDefault(false)
     }
 
+    fun worldMineralState(outState4: IntArray): Boolean {
+        val h = handle
+        return h != 0L && outState4.size >= 4 && runCatching { nativeWorldMineralState(h, outState4) }.getOrDefault(false)
+    }
+
     fun worldCraftPick(): Boolean {
         val h = handle
         return h != 0L && runCatching { nativeWorldCraftPick(h) }.getOrDefault(false)
@@ -358,10 +372,21 @@ internal class EidolithNativeRuntime : AutoCloseable {
     }
 
     override fun close() {
+        val main = android.os.Looper.getMainLooper()
+        check(android.os.Looper.myLooper() == main)
+        if (closing) return
+        closing = true
         isVulkanActive = false
-        val h = handle
-        handle = 0L
-        if (h != 0L) nativeDestroy(h)
+        // Field.close has cancelled the periodic task. Drain its running tick
+        // and onPause save before revoking access on the only world worker.
+        // Main may still be using a borrowed handle, so destroy on the next
+        // main turn. Both lanes see zero before the host can be freed.
+        val owner = android.os.Handler(main)
+        WorldLane.worker.execute {
+            val retired = handle
+            handle = 0L
+            if (retired != 0L) owner.post { nativeDestroy(retired) }
+        }
     }
 
     companion object {
@@ -435,7 +460,8 @@ internal class EidolithNativeRuntime : AutoCloseable {
         @JvmStatic private external fun nativeGetBackendInfoJson(handle: Long): String
         @JvmStatic private external fun nativeVulkanProofSnapshot(handle: Long, out4: LongArray)
         @JvmStatic private external fun nativeWorldBegin(handle: Long, seed: Long): Long
-        @JvmStatic private external fun nativeCreateContinentalSave(seed: Long, idHigh: Long, idLow: Long, size: Int): ByteArray?
+        @JvmStatic private external fun nativeCreateContinentalSave(seed: Long, idHigh: Long, idLow: Long, size: Int,difficulty:Int): ByteArray?
+        @JvmStatic private external fun nativeCreateOathSave(seed:Long,high:Long,low:Long,size:Int,difficulty:Int,heroHigh:Long,heroLow:Long):ByteArray?
         @JvmStatic private external fun nativeWorldIsContinental(handle: Long): Boolean
         @JvmStatic private external fun nativeWorldTerrainQuery(handle: Long, x: Int, y: Int, elevation: Boolean): Int
         @JvmStatic private external fun nativeWorldDecode(handle: Long, bytes: ByteArray): Long
@@ -445,6 +471,7 @@ internal class EidolithNativeRuntime : AutoCloseable {
         @JvmStatic private external fun nativeWorldPlace(handle: Long, sessionId: Long, eventId: Long, tx: Int, ty: Int, tile: Int): Int
         @JvmStatic private external fun nativeWaterRoad(handle: Long, session: Long, revision: Int, verb: Int, rune: Int, out: IntArray): Int
         @JvmStatic private external fun nativeWorldCraft(handle: Long, recipeId: Int, amount: Int): Boolean
+        @JvmStatic private external fun nativeWorldMineralState(handle: Long, outState4: IntArray): Boolean
         @JvmStatic private external fun nativeWorldCraftPick(handle: Long): Boolean
         @JvmStatic private external fun nativeWorldBuildCamp(handle: Long, x0: Int, y0: Int): Boolean
         @JvmStatic private external fun nativeWorldBuildSwitchback(handle: Long, x0: Int, y0: Int, dir: Int): Boolean

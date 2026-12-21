@@ -27,11 +27,13 @@ import java.util.concurrent.atomic.AtomicBoolean
 class GenesisSmoke : Instrumentation() {
     private var geometry="compact"
     private var scenario="default"
+    private var journeyArgs=Bundle()
     private var switchbackEvidence=false
     override fun onCreate(arguments:Bundle?) {
         super.onCreate(arguments)
         geometry=arguments?.getString("geometry") ?: "compact"
         scenario=arguments?.getString("scenario") ?: "default"
+        if(scenario=="waterJourney" && arguments!=null) journeyArgs=Bundle(arguments)
         switchbackEvidence=arguments?.getString("switchbackEvidence")=="true"
         start()
     }
@@ -105,7 +107,8 @@ class GenesisSmoke : Instrumentation() {
             point?.let { return it }
             SystemClock.sleep(150)
         }
-        error("No visible focused button: $label")
+        val issue=find("World could not be opened") ?: find("Gameplay halted.")
+        error("No visible focused button: $label. Active blocker: ${issue?.text ?: "none reported"}")
     }
     private fun touch(label: String, holdMs: Long = 0) {
         if(label=="Info" || label=="Sound") {
@@ -202,10 +205,36 @@ class GenesisSmoke : Instrumentation() {
         }
         error("No stable focused world and toolbar geometry for touch injection: $lastState; prior=$prior")
     }
+    // #166 readiness gate. The main thread may have laid out every toolbar View
+    // while the current native surface is still unavailable or the slot failed.
+    private fun waitForVulkanInputWitness() {
+        val end=SystemClock.uptimeMillis()+20_000
+        var failure="World input view not attached"
+        while(SystemClock.uptimeMillis()<end) {
+            val failed=find("World could not be opened")
+            check(failed==null) { "World load failed before input. Check native ABI and save admission." }
+            val surface=descriptiveView("Vesperwake world")
+            var ready=false
+            runOnMainSync {
+                val sample=surface.tag as? DoubleArray
+                ready=surface.isAttachedToWindow && surface.isShown && surface.hasWindowFocus() &&
+                    sample!=null && sample.size>=9 && sample[0]>0.0 && sample[3]>0.0
+            }
+            val notice=find("Gameplay halted.")
+            if(ready && notice==null) {
+                checkpoint("vulkan-ready-for-touch-injection")
+                return
+            }
+            failure=notice?.text?.toString() ?: "Waiting for focused Vulkan gameplay proof"
+            SystemClock.sleep(100)
+        }
+        error("No current Vulkan input surface: $failure")
+    }
     private fun dualThumbWalk() {
         repeat(2) { attempt ->
             button("Jump") // fixture must hold real window focus before a touch starts
             waitForStableDock()
+            waitForVulkanInputWitness()
             try { dualThumbAttempt(); return }
             catch(failure:FocusInterruption) {
                 checkpoint("external-focus-or-layout-interruption-${attempt+1}")
@@ -454,6 +483,7 @@ class GenesisSmoke : Instrumentation() {
     }
     private fun worlds(trace:String?=null) {
         fun mark(stage:String) { if(trace!=null) checkpoint("$trace-$stage") }
+        waitForVulkanInputWitness()
         mark("survey-touch"); touch("Survey"); target("A Light to Come Back To")
         mark("trailmarks-open"); dialogAction("Manage"); target("Session trailmarks")
         mark("expeditions-open")
@@ -794,7 +824,9 @@ class GenesisSmoke : Instrumentation() {
         error("Option did not change to $expected: $label")
     }
     private fun openControls() {
-        touch("Info"); target("Field diagnostics"); dialogAction("Controls"); target("Mobile controls")
+        waitForStableDock()
+        touch("Pause"); target("Expedition paused")
+        dialogAction("Controls"); target("Mobile controls")
     }
     private fun verifyWeatherMotionPreference() {
         val isQemu=android.os.ParcelFileDescriptor.AutoCloseInputStream(
@@ -915,17 +947,17 @@ class GenesisSmoke : Instrumentation() {
         for(dx in -6..6) for(dy in -6..6)
             check(unchanged.tile(tx+dx,ty+dy)==saved.tile(tx+dx,ty+dy)) { "Camera-only input changed nearby terrain" }
         checkpoint("camera-gestures-did-not-edit-save")
-        launch(); button("Info")
+        launch(); waitForStableDock()
         val visible=fieldRect(); val y=visible.top+.72f*visible.height()
         val x=visible.left+.17f*visible.width(); val step=visible.width()*.13f
-        val info=button("Info")
+        val pause=button("Pause")
         session().use { touch ->
             touch.down(3,x,y); touch.move(3 to (x+step to y))
             requireRendered("movement before modal") { it[6]>0 && it[7]==0.0 }
-            touch.down(15,info.x,info.y); touch.up(15)
-            target("Expedition paused"); dialogAction("Field diagnostics")
-            target("Field diagnostics"); touch.up(3)
-            dismissDialog("Field diagnostics","Jump")
+            touch.down(15,pause.x,pause.y); touch.up(15)
+            target("Expedition paused"); dialogAction("Controls")
+            target("Mobile controls"); touch.up(3)
+            dismissDialog("Mobile controls","Jump")
         }
         val stopped=requireRendered("modal cleared held movement") { neutral(it) }
         val later=requireRendered("no movement across simulation ticks") { it[4]>=stopped[4]+12 && neutral(it) }
@@ -1025,18 +1057,29 @@ class GenesisSmoke : Instrumentation() {
         file.writeBytes(natural.encode())
         check(targetContext.getSharedPreferences("vesper_audio",Context.MODE_PRIVATE)
             .getBoolean("cues_enabled",true))
-        launch(); button("Craft"); button("Guard"); button("Pause"); button("Tool")
+        launch(); button("Craft"); button("Guard"); button("Pause"); button("Cycle tool")
+        waitForVulkanInputWitness()
         val proof=java.util.concurrent.atomic.AtomicReference<DrawnPrisma>()
         // Resolve the View outside runOnMainSync: descriptiveView itself calls main.
         val firstField=descriptiveView("Vesperwake world")
         runOnMainSync { verifyPrismaTouchRoomCallbacks(firstField,profile) }
+        // The action pad now includes two visible glyphs. Verify distinct
+        // accessibility targets and keep the text-free field invariant.
+        val jumpGlyph=button("Jump")
+        val useGlyph=button("Use")
+        check(jumpGlyph!=useGlyph)
         runOnMainSync {
             firstField.setTag(R.id.vesper_prisma_proof,proof)
             val q=ArrayDeque<View>(); q.add(checkNotNull(resumed).window.decorView)
             while(q.isNotEmpty()) {
                 val v=q.removeFirst()
                 if(v is Button && v.isShown) {
-                    check(v.contentDescription?.toString() !in listOf("Jump","Use","Sound","Info"))
+                    val action=v.contentDescription?.toString()
+                    check(action !in listOf("Sound","Info"))
+                    if(action=="Jump" || action=="Use"){
+                        val hit=Rect()
+                        check(v.getGlobalVisibleRect(hit) && !hit.isEmpty && v.isEnabled)
+                    }
                     check(v.text.toString() !in listOf("Jump","Use","Craft","Survey","Info","Sound","Guard"))
                 }
                 if(v is ViewGroup) for(i in 0 until v.childCount) q.add(v.getChildAt(i))
@@ -1055,8 +1098,23 @@ class GenesisSmoke : Instrumentation() {
                 after.miningProgress==0f) { "Fenced aim mutated world: $before -> $after" }
         }
         val initial=await("natural launch") { it.tick>20 && it.grounded }
-        check(initial.moss==0 && initial.earth==0 && initial.lumen==0 && initial.terrainBatches>0 && initial.cacheBytes in 1..4L*1024*1024)
+        check(initial.moss==0 && initial.earth==0 && initial.lumen==0)
+        // LUMEN presents a Short terrain ID and Byte light per viewport slot.
+        // Canvas bitmap chunk counts no longer witness the gameplay path.
+        check(initial.terrainSlots in 1..16384 && initial.terrainAndLightBytes==3L*initial.terrainSlots)
         waitForStableDock(); capture("prisma-surface.png")
+        val reed=target("Cut wick reed")
+        val panel=Rect().also { reed.getBoundsInScreen(it) }
+        check(reed.className?.toString()=="android.widget.Button" && reed.isEnabled &&
+            reed.isClickable && !panel.isEmpty && fieldRect().contains(panel))
+        touch("Pause"); target("Expedition paused")
+        check(!reed.performAction(AccessibilityNodeInfo.ACTION_CLICK)) { "A paused world accepted a stale harvest" }
+        dismissDialog("Expedition paused","Pause")
+        val resumedReed=target("Cut wick reed")
+        check(resumedReed.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+        val spent=target("Reed cut")
+        check(!spent.isClickable && !resumedReed.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+        checkpoint("prisma-road-virtual-button-pause-fence-harvest-and-stale-refusal")
         val rect=fieldRect()
         val tray=descriptiveView("Vesperwake inventory hotbar")
         val loc=IntArray(2); runOnMainSync { tray.getLocationOnScreen(loc) }
@@ -1230,8 +1288,8 @@ class GenesisSmoke : Instrumentation() {
         }
         checkpoint("prisma-attached-low-dock-profile-and-focus-callbacks")
     }
-    /** Inject already-admitted cues into the real Field callback; observe actual MediaPlayer state. */
-    private fun verifyPrismaAdmittedPlayback(field:View) {
+    /** Observe the active mixer's response to the real Field callback, without creating a player. */
+    private fun verifyPrismaAdmittedPlayback(field:View) = evidenceClock { clock ->
         val owner=field.javaClass
         val menu=owner.getDeclaredMethod("setMenuOpen",Boolean::class.javaPrimitiveType).apply { isAccessible=true }
         val environment=owner.getDeclaredField("lastEnvironment").apply { isAccessible=true }
@@ -1239,31 +1297,64 @@ class GenesisSmoke : Instrumentation() {
         @Suppress("UNCHECKED_CAST")
         val publish=callback.get(field) as (Double,com.shamelessabyss.vesperwake.core.Weather,Boolean,
             com.shamelessabyss.vesperwake.core.Biome,com.shamelessabyss.vesperwake.core.Moonwake)->Unit
-        var audio:GlassSound?=null
-        runOnMainSync {
-            val member=MainActivity::class.java.getDeclaredField("glass").apply { isAccessible=true }
-            audio=member.get(checkNotNull(resumed)) as GlassSound
-            menu.invoke(field,true)
+        val activity=checkNotNull(resumed as? MainActivity)
+        fun audioOwner():String {
+            var report=""
+            runOnMainSync { report=activity.buildEidolithDiagnosticsJson() }
+            val diagnostics=org.json.JSONObject(report)
+            val name=diagnostics.getString("audio_owner")
+            check(name in setOf("RESONANCE_AAUDIO","GLASSSOUND_FALLBACK"))
+            check(diagnostics.getJSONObject("renderer_backend").optBoolean("aaudio_active")==
+                (name=="RESONANCE_AAUDIO")) { "Inconsistent mixer ownership: $name" }
+            return name
         }
-        // Let the existing gate consume in-flight worker publication; no second mixer is created.
-        SystemClock.sleep(100)
-        val lines=StringBuilder("Injected admitted-cue callback wiring, not physical audibility.\n")
+        val mixer=audioOwner()
+        val lines=StringBuilder("Injected admitted-cue callback wiring. Owner=$mixer. Physical audibility unmeasured.\n")
+        // Pause simulation publications only. The Activity remains resumed and audio stays live.
+        runOnMainSync { menu.invoke(field,true) }
         try {
+            val deadline=SystemClock.uptimeMillis()+5000
+            while(clock.get()?.paused!=true && SystemClock.uptimeMillis()<deadline) SystemClock.sleep(20)
+            check(clock.get()?.paused==true) { "Simulation did not acknowledge the score gate" }
+            val fallback=if(mixer=="GLASSSOUND_FALLBACK") {
+                val member=MainActivity::class.java.getDeclaredField("glass").apply { isAccessible=true }
+                member.get(activity) as GlassSound
+            } else null
             for((cue,key) in listOf(
                 com.shamelessabyss.vesperwake.core.Moonwake.FIRST_COLOR to "moonwake-FIRST_COLOR",
                 com.shamelessabyss.vesperwake.core.Moonwake.UNDER_STONE to "moonwake-UNDER_STONE",
                 com.shamelessabyss.vesperwake.core.Moonwake.RAIN to "music-RAIN")) {
-                runOnMainSync { publish(.05,com.shamelessabyss.vesperwake.core.Weather.RAIN,false,
+                val cave=cue==com.shamelessabyss.vesperwake.core.Moonwake.UNDER_STONE
+                val track=if(cave) 3 else 1
+                val gain=(cue.gain*100f).toInt()
+                runOnMainSync { publish(.05,com.shamelessabyss.vesperwake.core.Weather.RAIN,cave,
                     com.shamelessabyss.vesperwake.core.Biome.LANTERNFEN,cue) }
                 var observed=""
+                var matchedFrames:Long?=null
                 var playing=false
                 for(attempt in 0 until 160) {
-                    runOnMainSync { observed=checkNotNull(audio).diagnostics() }
-                    if(observed.contains("Music: target=$key; current=$key; playing=true; pending=false")) {
-                        playing=true; break
+                    if(fallback!=null) {
+                        runOnMainSync { observed=fallback.diagnostics() }
+                        playing=observed.contains("Music: target=$key; current=$key; playing=true; pending=false")
+                    } else {
+                        var raw=""
+                        runOnMainSync { raw=activity.exportNativeSentinelJson() }
+                        val report=org.json.JSONObject(raw)
+                        val actual=report.getInt("music_track")
+                        val target=report.getInt("music_gain_pct")
+                        val frames=report.getLong("music_frames")
+                        observed="track=$actual gain=$target expected=$track/$gain frames=$matchedFrames->$frames"
+                        // A queued target or live stream alone cannot demonstrate cue playback.
+                        // Demand two matching consumed blocks with new music frames between them.
+                        if(actual==track && target==gain) {
+                            playing=matchedFrames?.let { frames>it } ?: false
+                            matchedFrames=frames
+                        } else matchedFrames=null
                     }
+                    if(playing) break
                     SystemClock.sleep(50)
                 }
+                check(audioOwner()==mixer) { "Mixer ownership changed during $cue" }
                 check(playing) { "Admitted $cue did not reach actual player: $observed" }
                 lines.append("$cue\n$observed\n")
             }
@@ -1732,7 +1823,7 @@ class GenesisSmoke : Instrumentation() {
         runOnMainSync { surface.setTag(R.id.vesper_build_target_proof,build) }
         try {
             val tell=if(cover) {
-                touch("Tool"); descriptiveView("Earth, 2 available, selected")
+                touch("Cycle tool"); descriptiveView("Earth, 2 available, selected")
                 val rect=fieldRect()
                 val tray=descriptiveView("Vesperwake inventory hotbar")
                 val screen=IntArray(2)
@@ -1901,11 +1992,11 @@ class GenesisSmoke : Instrumentation() {
                 error("No native positive announcement witness: $text")
             }
             val beforeTool=SystemClock.uptimeMillis()
-            touch("Tool")
+            touch("Cycle tool")
             expectSpoken("Build with earth",beforeTool)
-            repeat(2){touch("Tool")}
+            repeat(2){touch("Cycle tool")}
             val beforeMine=SystemClock.uptimeMillis()
-            touch("Tool")
+            touch("Cycle tool")
             expectSpoken("Mine",beforeMine)
             descriptiveView("Earth, 8192 available")
             fun hasExactDescription():Boolean {
@@ -1967,7 +2058,7 @@ class GenesisSmoke : Instrumentation() {
                     it.time in began..ended && it.text.contains("Earth full.",ignoreCase=true)
                 }) { "Held stock refusal generated an unsolicited announcement" }
                 val positive=SystemClock.uptimeMillis()
-                touch("Tool")
+                touch("Cycle tool")
                 expectSpoken("Build with earth",positive)
             }
             touch("Info"); target("Field diagnostics"); dismissDialog("Field diagnostics","Jump")
@@ -2543,7 +2634,7 @@ class GenesisSmoke : Instrumentation() {
         tools.write(tools.read().copy(holdBuildAim=true))
         launch(); button("Jump"); waitForStableDock()
         explorationViewport("begin")
-        touch("Tool") // The ordinary tap must still cycle Mine to Earth with opt-in enabled.
+        touch("Cycle tool") // The ordinary tap must still cycle Mine to Earth with opt-in enabled.
         descriptiveView("Earth, 2 available, selected")
         val field=descriptiveView("Vesperwake world")
         val proof=java.util.concurrent.atomic.AtomicReference<DrawnBuildPreview>()
@@ -2562,7 +2653,7 @@ class GenesisSmoke : Instrumentation() {
             val x=rect.left+rect.width()*.78f
             val y=minOf(rect.top+rect.height()*.83f,trayTop[1]-24f)
             check(y>=rect.top+rect.height()*.63f)
-            val tool=button("Tool")
+            val tool=button("Cycle tool")
             var aimed:DrawnBuildPreview?=null
             TouchSession { uiAutomation.injectInputEvent(it,true) }.use { fingers ->
                 fingers.down(5,x,y)
@@ -2760,7 +2851,7 @@ class GenesisSmoke : Instrumentation() {
                 check(game.hasWindowFocus())
                 check(materials.all { it.isShown && !it.isSelected }) { "Space proof must begin in Mine mode" }
                 fun findTool(view:View):Button? {
-                    if(view is Button && view.contentDescription?.toString()=="Tool" && view.isShown) return view
+                    if(view is Button && view.contentDescription?.toString()=="Cycle tool" && view.isShown) return view
                     if(view is ViewGroup) for(i in 0 until view.childCount) findTool(view.getChildAt(i))?.let { return it }
                     return null
                 }
@@ -3204,6 +3295,96 @@ class GenesisSmoke : Instrumentation() {
         val owner=targetContext.applicationContext as Application
         owner.registerActivityLifecycleCallbacks(observer)
         try {
+            if(scenario=="moonriseMenu") {
+                var passed=false
+                runOnMainSync {
+                    // Exercise both the packaged artwork and a failed decoder with the same menu.
+                    for (missing in listOf(false,true)) {
+                        val menu=if(missing) MoonriseMenu(targetContext,null) else MoonriseMenu(targetContext)
+                        val button=android.widget.Button(targetContext).apply { text="Continue" }
+                        menu.addView(button)
+                        for ((w,h) in listOf(540 to 1200,1041 to 851)) {
+                            fun exact(px:Int)=View.MeasureSpec.makeMeasureSpec(px,View.MeasureSpec.EXACTLY)
+                            menu.measure(exact(w),exact(h))
+                            menu.layout(0,0,w,h)
+                            check(button.width>0 && button.height>0)
+                            val bmp=android.graphics.Bitmap.createBitmap(w,h,android.graphics.Bitmap.Config.ARGB_8888)
+                            try {
+                                menu.draw(android.graphics.Canvas(bmp))
+                                check(bmp.getPixel(w*78/100,h*30/100)!=bmp.getPixel(w-1,h-1))
+                            } finally { bmp.recycle() }
+                        }
+                    }
+                    passed=true
+                }
+                check(passed)
+                result.putString("stream","\nMOONRISE_MENU_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="riverSlots") {
+                val storage=targetContext.getSharedPreferences("vesper_worlds_v1", Context.MODE_PRIVATE)
+                val slots=com.shamelessabyss.vesperwake.core.WorldSlot.entries
+                fun current()=storage.getString("active",null)
+                fun saved(n:Int)=File(targetContext.filesDir,slots[n].basename).readBytes()
+                check(current()=="ONE")
+                val a=saved(1)
+                val b=saved(2)
+                val c=saved(3)
+                check(a.take(4)==b.take(4) && a.take(4)=="VPC1".toByteArray().toList())
+                check(a.slice(8..23)!=b.slice(8..23) && a.slice(24..32)==b.slice(24..32))
+                check(c.take(4)=="VSPR".toByteArray().toList() && c.slice(8..15)==a.slice(24..31))
+                launch()
+                var origin=1
+                for((ix,n) in listOf(2,3,1,2,1).withIndex()) {
+                    val before=checkNotNull(resumed)
+                    val untouched=(1..3).filter{it!=origin && it!=n}.associateWith(::saved)
+                    waitForVulkanInputWitness()
+                    val screen=descriptiveView("Vesperwake world")
+                    val rect=Rect()
+                    runOnMainSync { check(screen.getGlobalVisibleRect(rect)) }
+                    pointTap(PointF(rect.right-28f,rect.top+28f))
+                    target("Resume expedition")
+                    dialogAction("Worlds")
+                    val here=target("World "+origin+" ·")
+                    check(here.text.contains("active"))
+                    val item=target("World "+n+" ·")
+                    val title=item.text.toString()
+                    check(title.contains("40101") && title.contains("Continental")== (n!=3))
+                    val box=Rect()
+                    item.getBoundsInScreen(box)
+                    capture("switch-$ix-list.png")
+                    pointTap(PointF(box.exactCenterX(),box.exactCenterY()))
+                    val end=SystemClock.uptimeMillis()+20000
+                    while(SystemClock.uptimeMillis()<end && (resumed==null || resumed===before || current()!=slots[n].name)) SystemClock.sleep(50)
+                    check(resumed!=null && resumed!==before && current()==slots[n].name)
+                    waitForVulkanInputWitness()
+                    SystemClock.sleep(1000)
+                    for((slot,bytes) in untouched)check(bytes.contentEquals(saved(slot)))
+                    capture("switch-$ix-to-$n.png")
+                    var reported=""
+                    runOnMainSync { reported=(checkNotNull(resumed) as MainActivity).buildEidolithDiagnosticsJson() }
+                    File(targetContext.filesDir,"switch-$ix-to-$n.json").writeText(reported)
+                    val doc=org.json.JSONObject(reported)
+                    check(doc.getBoolean("scene_atlas_uploaded"))
+                    check(doc.getJSONObject("renderer_backend").getJSONObject("lumen").getBoolean("proven_direct_vulkan"))
+                    checkpoint("river: $origin -> $n, $title, Vulkan ready")
+                    origin=n
+                }
+                result.putString("stream","\nRIVER_SWITCH_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="waterJourney") {
+                launch()
+                waitForVulkanInputWitness()
+                WaterJourney(this,descriptiveView("Vesperwake world"),
+                    descriptiveView("Vesperwake inventory hotbar"),journeyArgs).run()
+                var reported=""
+                runOnMainSync { reported=(checkNotNull(resumed) as MainActivity).buildEidolithDiagnosticsJson() }
+                check(org.json.JSONObject(reported).getBoolean("scene_atlas_uploaded"))
+                File(targetContext.filesDir,"journey/backend.json").writeText(reported)
+                result.putString("stream","\nWATER_JOURNEY_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
             if(scenario=="prisma") {
                 runOnMainSync { qualifyReportedControllerAxes(targetContext) }
                 checkpoint("prisma-reported-axis-adapter-bounds-neutral-and-disconnect")

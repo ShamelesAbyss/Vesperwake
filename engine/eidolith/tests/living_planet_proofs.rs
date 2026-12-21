@@ -1,4 +1,6 @@
-use eidolith::fluid::{FluidCell, FluidGrid, FluidKind, LIQUID_MAX, REACTION_COST};
+use eidolith::fluid::{
+    FluidCell, FluidGrid, FluidKind, FluidPlacementError, LIQUID_MAX, REACTION_COST,
+};
 use eidolith::genesis::Size as GenesisSize;
 use eidolith::living_planet::{LivingPlanetWorld, MaterialId, MineOutcome, PlaceOutcome};
 use eidolith::strata::WorldSizePreset;
@@ -275,4 +277,80 @@ fn proof_e_mineral_discovery_tool_tiers_craft_and_persistent_depletion() {
     assert!(reopened.inventory.has_flint_knife);
     assert!(reopened.inventory.has_copper_pick);
     assert_eq!(reopened.inventory.tool_tier, 2);
+}
+
+#[test]
+fn proof_c2_try_place_solid_conserves_mass_and_rejects_sealed_corner() {
+    // Open basin: placing a solid block into water displaces 100% of fluid mass into neighbors.
+    let mut open = FluidGrid::new(5, 5);
+    for x in 0..5 {
+        open.set_solid(x, 4, true);
+    }
+    open.set_fluid(2, 3, FluidCell::water(800));
+    open.set_fluid(1, 3, FluidCell::water(500));
+    let before = open.total_mass(FluidKind::Water);
+    let displaced = open.try_place_solid(2, 3).expect("open basin must displace");
+    assert_eq!(displaced, 800);
+    assert!(open.is_solid(2, 3));
+    assert_eq!(open.cell(2, 3).amount, 0);
+    assert_eq!(open.total_mass(FluidKind::Water), before);
+
+    // Sealed 1x1 corner pocket: zero reachable capacity -> rejected cleanly, grid untouched.
+    let mut sealed = FluidGrid::new(3, 3);
+    for y in 0..3 {
+        for x in 0..3 {
+            if (x, y) != (1, 1) {
+                sealed.set_solid(x, y, true);
+            }
+        }
+    }
+    sealed.set_fluid(1, 1, FluidCell::water(650));
+    let res = sealed.try_place_solid(1, 1);
+    assert_eq!(res, Err(FluidPlacementError::NoDisplacementCapacity));
+    assert!(!sealed.is_solid(1, 1));
+    assert_eq!(sealed.cell(1, 1).amount, 650);
+    assert_eq!(sealed.total_mass(FluidKind::Water), 650);
+
+    // Partially filled sealed 2-cell pocket: total free capacity (300) < cell amount (600) -> rejected cleanly.
+    let mut tight = FluidGrid::new(4, 3);
+    for y in 0..3 {
+        for x in 0..4 {
+            if (x, y) != (1, 1) && (x, y) != (2, 1) {
+                tight.set_solid(x, y, true);
+            }
+        }
+    }
+    tight.set_fluid(1, 1, FluidCell::water(600));
+    tight.set_fluid(2, 1, FluidCell::water(700));
+    assert_eq!(
+        tight.try_place_solid(1, 1),
+        Err(FluidPlacementError::NoDisplacementCapacity)
+    );
+    assert!(!tight.is_solid(1, 1));
+    assert_eq!(tight.cell(1, 1).amount, 600);
+    assert_eq!(tight.cell(2, 1).amount, 700);
+    assert_eq!(tight.total_mass(FluidKind::Water), 1_300);
+}
+
+#[test]
+fn proof_c3_cooled_stone_positions_drain_once_without_reload_duplication() {
+    let mut rx = FluidGrid::new(5, 5);
+    rx.set_solid(2, 4, true);
+    rx.set_fluid(2, 2, FluidCell::water(LIQUID_MAX));
+    rx.set_fluid(2, 3, FluidCell::lava(LIQUID_MAX));
+    let stats = rx.step();
+    assert_eq!(stats.cooled_stone_formed, 1);
+    let first = rx.drain_cooled_stone_positions();
+    assert_eq!(first, vec![(2, 3)]);
+    let second = rx.drain_cooled_stone_positions();
+    assert!(second.is_empty(), "drained cooled stone must not duplicate");
+
+    // Round-trip reload preserves solid stone and empty pending cooled list.
+    let solid_snap: Vec<bool> = (0..5)
+        .flat_map(|y| (0..5).map(move |x| (x, y)))
+        .map(|(x, y)| rx.is_solid(x, y))
+        .collect();
+    let mut reloaded = FluidGrid::decode(&rx.encode(), solid_snap).unwrap();
+    assert!(reloaded.is_solid(2, 3));
+    assert!(reloaded.drain_cooled_stone_positions().is_empty());
 }

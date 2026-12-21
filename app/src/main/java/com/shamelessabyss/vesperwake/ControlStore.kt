@@ -2,29 +2,36 @@ package com.shamelessabyss.vesperwake
 
 import android.content.Context
 import android.view.View
+import android.view.MotionEvent
 import android.widget.Button
 import android.widget.CheckBox
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
 import androidx.core.view.ViewCompat
 import com.shamelessabyss.vesperwake.core.ControlProfile
+import com.shamelessabyss.vesperwake.core.MobileInput
 import com.shamelessabyss.vesperwake.core.highVisibilityControls
 
 /** UI preferences, never mixed with or allowed to overwrite a world save. */
 internal class ControlStore(context:Context) {
     private val data=context.getSharedPreferences("vesper_controls_v1",Context.MODE_PRIVATE)
     fun read():ControlProfile = try {
+        val defaults=ControlProfile()
         ControlProfile(
-            sizeDp=data.getInt("size",53),opacity=data.getInt("opacity",75),
-            deadZonePercent=data.getInt("dead_zone",18),sensitivity=data.getInt("sensitivity",100),
+            sizeDp=data.getInt("size",defaults.sizeDp),opacity=data.getInt("opacity",defaults.opacity),
+            deadZonePercent=data.getInt("dead_zone",15),sensitivity=data.getInt("sensitivity",100),
             activationStart=data.getInt("activation_start",61),activationWidth=data.getInt("activation_width",42),
-            fixed=data.getBoolean("fixed",false),mirrored=data.getBoolean("mirrored",false),
-            pinch=data.getBoolean("pinch",ControlProfile().pinch),autoMine=data.getBoolean("auto_mine",ControlProfile().autoMine),
+            fixed=data.getBoolean("fixed",true),mirrored=data.getBoolean("mirrored",false),
+            dragAnywhere=data.getBoolean("drag_anywhere",!data.getBoolean("fixed",false)),
+            aimSensitivity=data.getInt("aim_gain",100),smoothMovement=data.getBoolean("smooth_move",!data.contains("fixed")),
+            wideStart=data.getInt("wide_start",0),wideWidth=data.getInt("wide_width",0),
+            pinch=data.getBoolean("pinch",defaults.pinch),autoMine=data.getBoolean("auto_mine",defaults.autoMine),
             haptics=data.getBoolean("haptics",true),autoHop=data.getBoolean("auto_hop",false),
             immersive=data.getBoolean("immersive",false),compactLandscape=data.getBoolean("landscape",false),cameraPeek=data.getBoolean("camera_peek",false),
-            stickJump=data.getBoolean("stick_jump",ControlProfile().stickJump),
+            stickJump=data.getBoolean("stick_jump",defaults.stickJump),
             holdBuildAim=data.getBoolean("hold_build_aim",false),
             reduceWeatherMotion=data.getBoolean("reduce_weather_motion",false)
         ).normalized()
@@ -35,6 +42,9 @@ internal class ControlStore(context:Context) {
             .putInt("dead_zone",v.deadZonePercent).putInt("sensitivity",v.sensitivity)
             .putInt("activation_start",v.activationStart).putInt("activation_width",v.activationWidth)
             .putBoolean("fixed",v.fixed).putBoolean("mirrored",v.mirrored)
+            .putBoolean("drag_anywhere",v.dragAnywhere).putInt("aim_gain",v.aimSensitivity)
+            .putBoolean("smooth_move",v.smoothMovement)
+            .putInt("wide_start",v.wideStart).putInt("wide_width",v.wideWidth)
             .putBoolean("pinch",v.pinch).putBoolean("auto_mine",v.autoMine)
             .putBoolean("haptics",v.haptics).putBoolean("auto_hop",v.autoHop)
             .putBoolean("immersive",v.immersive).putBoolean("landscape",v.compactLandscape).putBoolean("camera_peek",v.cameraPeek)
@@ -46,6 +56,7 @@ internal class ControlStore(context:Context) {
 
 internal class ControlsEditor(context:Context,start:ControlProfile) {
     private var profile=start.normalized()
+    private var refreshPreview:(()->Unit)?=null
     private val group=LinearLayout(context).apply {
         orientation=LinearLayout.VERTICAL
         val pad=(18*resources.displayMetrics.density).toInt()
@@ -63,16 +74,125 @@ internal class ControlsEditor(context:Context,start:ControlProfile) {
             text="Larger, more opaque sticks where they fit, and less moving weather. Tap Apply to keep these settings."
         })
         group.addView(TextView(group.context).apply {
-            text="Floating grips start at your touch anywhere in the matching screen half. Buttons keep touch priority."
+            text="Fixed grips stay in place. Drag on either side to move or aim. Turn off full-side drags to use only the rings."
         })
         val size=slider("Stick size",34,76,profile.sizeDp," dp"," density-independent pixels") { profile=profile.copy(sizeDp=it) }
         val opacity=slider("Stick opacity",35,100,profile.opacity,"%"," percent") { profile=profile.copy(opacity=it) }
         slider("Dead zone",5,50,profile.deadZonePercent,"%"," percent") { profile=profile.copy(deadZonePercent=it) }
         slider("Movement sensitivity",50,175,profile.sensitivity,"%"," percent") { profile=profile.copy(sensitivity=it) }
-        slider("Fixed-stick top area",42,82,profile.activationStart,"% down"," percent from the top, in fixed mode") { profile=profile.copy(activationStart=it) }
-        slider("Fixed-stick side area",18,48,profile.activationWidth,"% per side"," percent per side, in fixed mode") { profile=profile.copy(activationWidth=it) }
-        check("Fixed grips",profile.fixed) { profile=profile.copy(fixed=it) }
+        slider("Aim sensitivity",50,175,profile.aimSensitivity,"%"," percent") { profile=profile.copy(aimSensitivity=it) }
+        check("Ease into movement",profile.smoothMovement) { profile=profile.copy(smoothMovement=it) }
+        val fixed=check("Fixed grips",profile.fixed) { profile=profile.copy(fixed=it) }
+        val extended=check("Full-side drags",profile.dragAnywhere) { profile=profile.copy(dragAnywhere=it) }
         check("Left-handed layout",profile.mirrored) { profile=profile.copy(mirrored=it) }
+        var wide=false
+        val expanded=check("Edit wide layout (600 dp or wider)",false) {}
+        val top=slider("Fixed-stick top area",42,82,profile.activationStart,"% down"," percent from the top, in fixed mode") {
+            profile=if(wide) profile.copy(wideStart=it) else profile.copy(activationStart=it)
+        }
+        val side=slider("Fixed-stick side area",18,48,profile.activationWidth,"% per side"," percent per side, in fixed mode") {
+            profile=if(wide) profile.copy(wideWidth=it) else profile.copy(activationWidth=it)
+        }
+        val diagram=FrameLayout(context).apply {
+            setBackgroundColor(0xff201831.toInt())
+            importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        }
+        val density=context.resources.displayMetrics.density
+        fun ring(label:String,tint:Int)=TextView(context).apply {
+            text=label
+            textSize=11f
+            gravity=android.view.Gravity.CENTER
+            setTextColor(0xffffffff.toInt())
+            background=android.graphics.drawable.GradientDrawable().apply {
+                shape=android.graphics.drawable.GradientDrawable.OVAL
+                setColor(0xff443451.toInt())
+                setStroke((density*2).toInt().coerceAtLeast(1),tint)
+            }
+            diagram.addView(this,FrameLayout.LayoutParams(1,1))
+        }
+        val move=ring("M",0xffffd795.toInt())
+        val aim=ring("A",0xffa9e7ce.toInt())
+        val tip=TextView(context).apply { text="Drag a ring or use the sliders. M moves and A aims. Edges keep both rings on screen." }
+        group.addView(tip)
+        group.addView(diagram,LinearLayout.LayoutParams(-1,(154*density).toInt()))
+        var undo:Pair<Int,Int>?=null
+        val back=Button(context).apply {
+            text="Undo drag"; isAllCaps=false; isEnabled=false
+            group.addView(this)
+        }
+        refreshPreview={
+            extended.isEnabled=profile.fixed
+            diagram.visibility=if(profile.fixed)View.VISIBLE else View.GONE
+            tip.visibility=diagram.visibility
+            back.visibility=diagram.visibility
+            back.isEnabled=undo!=null
+            if(diagram.width>1 && diagram.height>1) {
+                val w=diagram.width.toDouble()
+                val h=diagram.height.toDouble()
+                val preview=MobileInput()
+                val radius=minOf(profile.sizeDp*w/(if(wide)840.0 else 390.0),w*.14,h*.17)
+                preview.configure(w,h,radius,profile.mirrored,profile.top(wide)/100.0,
+                    profile.side(wide)/100.0,fixed=true)
+                val rest=preview.snapshot()
+                val diameter=(2.32*radius).toInt().coerceAtLeast(1)
+                fun show(icon:TextView,x:Double,y:Double) {
+                    if(icon.layoutParams.width!=diameter) icon.layoutParams=FrameLayout.LayoutParams(diameter,diameter)
+                    icon.x=x.toFloat()-diameter*.5f
+                    icon.y=y.toFloat()-diameter*.5f
+                    icon.alpha=profile.opacity*.01f
+                }
+                rest.moveStick?.let { show(move,it.originX,it.originY) }
+                rest.aimStick?.let { show(aim,it.originX,it.originY) }
+            }
+        }
+        diagram.addOnLayoutChangeListener { _,_,_,_,_,_,_,_,_ -> refreshPreview?.invoke() }
+        fun reflect() {
+            top.progress=profile.top(wide)
+            side.progress=profile.side(wide)
+            refreshPreview?.invoke()
+        }
+        fun position(y:Int,x:Int){
+            profile=if(wide)profile.copy(wideStart=y,wideWidth=x)
+                else profile.copy(activationStart=y,activationWidth=x)
+            reflect()
+        }
+        diagram.setOnTouchListener { view,event ->
+            when(event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    undo=if(wide)profile.wideStart to profile.wideWidth
+                        else profile.activationStart to profile.activationWidth
+                    view.parent.requestDisallowInterceptTouchEvent(true)
+                }
+                MotionEvent.ACTION_MOVE -> if(event.pointerCount==1){
+                    val sy=event.y/view.height
+                    val sx=event.x/view.width
+                    position(((sy-.27f)*100/.94f+.5f).toInt().coerceIn(42,82),
+                        (minOf(sx,1-sx)*100/.46f+.5f).toInt().coerceIn(18,48))
+                }
+                MotionEvent.ACTION_CANCEL,MotionEvent.ACTION_UP -> {
+                    view.parent.requestDisallowInterceptTouchEvent(false)
+                    if(event.actionMasked==MotionEvent.ACTION_UP) view.performClick()
+                    else undo?.let { undo=null; position(it.first,it.second) }
+                }
+            }
+            true
+        }
+        back.setOnClickListener { undo?.let { undo=null; position(it.first,it.second) } }
+        fixed.setOnCheckedChangeListener { _,on ->
+            profile=profile.copy(fixed=on)
+            refreshPreview?.invoke()
+        }
+        expanded.setOnCheckedChangeListener { _,enabled -> wide=enabled; undo=null; reflect() }
+        reflect()
+        group.addView(Button(context).apply {
+            text="Reset stick position"
+            isAllCaps=false
+            setOnClickListener {
+                profile=if(wide)profile.copy(wideStart=0,wideWidth=0)
+                    else profile.copy(activationStart=61,activationWidth=42)
+                reflect()
+            }
+        })
         check("Pinch to zoom",profile.pinch) { profile=profile.copy(pinch=it) }
         check("Upper screen camera peek",profile.cameraPeek) { profile=profile.copy(cameraPeek=it) }
         check("Auto-mine with aim stick (off: aim only; hold Use to mine)",profile.autoMine) { profile=profile.copy(autoMine=it) }
@@ -103,6 +223,7 @@ internal class ControlsEditor(context:Context,start:ControlProfile) {
         }
         val seek=SeekBar(group.context).apply {
             id=View.generateViewId(); min=low; max=high; progress=value
+            minimumHeight=(48*resources.displayMetrics.density).toInt()
             contentDescription=label
         }
         fun update(next:Int) {
@@ -116,6 +237,7 @@ internal class ControlsEditor(context:Context,start:ControlProfile) {
             override fun onStopTrackingTouch(bar:SeekBar) {}
             override fun onProgressChanged(bar:SeekBar,progress:Int,fromUser:Boolean) {
                 update(progress); if(fromUser) select(progress)
+                refreshPreview?.invoke()
             }
         })
         return seek
@@ -124,7 +246,7 @@ internal class ControlsEditor(context:Context,start:ControlProfile) {
         val row=CheckBox(group.context).apply {
             text=label; isChecked=initial
             minHeight=(48*resources.displayMetrics.density).toInt()
-            setOnCheckedChangeListener { _,checked -> select(checked) }
+            setOnCheckedChangeListener { _,checked -> select(checked); refreshPreview?.invoke() }
         }
         group.addView(row)
         return row

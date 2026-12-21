@@ -38,7 +38,58 @@ class SlotDirectory(private val root:Path) {
         } catch(_:Exception) { null }
         return SaveCandidate(true,bytes)
     }
-    fun files(slot:WorldSlot)=SlotFiles(candidate(base(slot)),candidate(previous(slot)),exists(staged(slot)))
+    // The platform's .bak remains recovery evidence, never our rotating copy.
+    // A good primary always wins. A missing or unreadable primary can offer the
+    // previous verified generation read-only without ever replacing the damaged file.
+    private fun lastGood(slot:WorldSlot)=root.resolve(slot.basename+".verified")
+    fun files(slot:WorldSlot):SlotFiles {
+        val primary=candidate(base(slot))
+        var backup=candidate(previous(slot))
+        if(!backup.exists && exists(lastGood(slot)) &&
+            primary.bytes?.let{runCatching{Sandbox.decodeNativeSlotMirror(it)}.isSuccess}!=true){
+            backup=candidate(lastGood(slot))
+        }
+        return SlotFiles(primary,backup,exists(staged(slot)))
+    }
+
+    /** Called on WorldLane only. An older Field cannot overwrite a successor,
+     * even when both sessions used the same seed and native session counter. */
+    fun commitCurrent(slot:WorldSlot,expected:ByteArray?,snapshot:ByteArray):Boolean {
+        fun valid(bytes:ByteArray)=Sandbox.decodeNativeSlotMirror(bytes)
+        fun unchanged():Boolean{
+            if(exists(previous(slot)) || exists(staged(slot)))return false
+            if(expected==null)return slot==WorldSlot.LEGACY && !exists(base(slot)) && !exists(lastGood(slot))
+            return candidate(base(slot)).bytes?.contentEquals(expected)==true
+        }
+        fun replace(path:Path,bytes:ByteArray) {
+            val tmp=Files.createTempFile(root,".vesper-", ".pending")
+            try {
+                FileChannel.open(tmp,StandardOpenOption.WRITE).use{out->
+                    val data=ByteBuffer.wrap(bytes)
+                    while(data.hasRemaining())check(out.write(data)>0)
+                    out.force(true)
+                }
+                check(candidate(tmp).bytes?.contentEquals(bytes)==true && unchanged())
+                Files.move(tmp,path,java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+                check(candidate(path).bytes?.contentEquals(bytes)==true)
+            }finally{Files.deleteIfExists(tmp)}
+        }
+        return runCatching {
+            require(snapshot.size<=ContinentalSlotSave.MAX_BYTES && unchanged())
+            val world=valid(snapshot)
+            if(expected!=null){
+                require(valid(expected).seed==world.seed)
+                val continental=ContinentalSlotSave.matches(expected)
+                require(continental==ContinentalSlotSave.matches(snapshot))
+                require(!continental || ContinentalSlotSave.sameVerifiedWorld(expected,snapshot))
+                if(expected.contentEquals(snapshot))return true
+                replace(lastGood(slot),expected)
+            }
+            replace(base(slot),snapshot)
+            true
+        }.getOrDefault(false)
+    }
     fun open(slot:WorldSlot)=WorldSlots.inspect(slot,files(slot))
 
     private fun writeNew(path:Path,bytes:ByteArray) {

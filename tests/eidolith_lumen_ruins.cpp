@@ -1,0 +1,106 @@
+// SPDX-License-Identifier: Apache-2.0
+#include "eidolith_ruins.hpp"
+#include "eidolith_wild.hpp"
+#include <array>
+#include <cassert>
+#include <chrono>
+#include <cstdio>
+#include <cstring>
+#include <limits>
+struct Instance {
+    float x0,y0,x1,y1,u0,v0,u1,v1,tr,tg,tb,ta,br,bg,bb,ba;
+    unsigned flags;
+};
+int main(){
+    using namespace eidolith::lumen;
+    std::array<Instance,kTrailAllowance+1> out{};
+    // A distant site must not superimpose rectangular skyline silhouettes
+    // over the existing hand-painted range and conifers.
+    for(int kind=1;kind<=3;++kind){
+        Instance distant{-900,380,18,0,float(kind),0,0,0,0,0,0,0,0,0,0,0,7};
+        assert(drawRuin(distant,out.data(),400,1040,850)==2);
+        for(unsigned i=0;i<2;i++)assert(out[i].x0==0&&out[i].x1==1040&&
+            out[i].ta<=.25f&&out[i].ba<=.25f);
+    }
+    for(int zone=1;zone<=3;++zone){
+        Instance q{0,0,24,0,float(zone+3),0,0,0,0,0,0,0,0,0,0,1,7};
+        unsigned peak=0;
+        for(float width:{400.f,1080.f,2208.f})for(float height:{410.f,1920.f})
+        for(float pitch:{12.f,32.f,88.f})for(float col:{-255.5f,-143.f,-1.f,0.f,81.5f,255.5f}){
+            q.x0=col;
+            q.y0=col;
+            q.x1=pitch;
+            for(unsigned cap:{0u,1u,7u,31u,kDeepAllowance,400u}){
+                out[cap].flags=999;
+                const auto n=drawRuin(q,out.data(),cap,width,height);
+                assert(n<=cap&&n<=kDeepAllowance&&out[cap].flags==999);
+                if(cap>=kDeepAllowance)assert(n>1);
+                for(unsigned i=0;i<n;++i){
+                    auto& a=out[i];
+                    assert(a.flags==0&&a.x1>a.x0&&a.y1>a.y0&&a.x1>0&&a.y1>0);
+                    assert(a.x0<width&&a.y0<height&&a.ta>=0&&a.ta<=1&&a.ba>=0&&a.ba<=1);
+                }
+                peak=std::max(peak,n);
+            }
+        }
+        q.x0=-64;
+        auto n=drawRuin(q,out.data(),400,1440,960);
+        auto copy=out;
+        q.x0+=256;
+        assert(drawRuin(q,out.data(),400,1440,960)==n);
+        assert(!std::memcmp(copy.data(),out.data(),sizeof(Instance)*n));
+        q.ba=0;
+        assert(!drawRuin(q,out.data(),400,1440,960));
+        q.ba=1;
+        q.y0=257;
+        assert(!drawRuin(q,out.data(),400,1440,960));
+        q.y0=12;
+        q.x1=28;
+        const auto start=std::chrono::steady_clock::now();
+        unsigned total=0;
+        constexpr unsigned samples=12000;
+        for(unsigned tick=0;tick<samples;++tick){
+            q.x0=float(tick%2048)*.125f;
+            total+=drawRuin(q,out.data(),400,1440,960);
+        }
+        const auto ns=std::chrono::duration_cast<std::chrono::nanoseconds>(
+            std::chrono::steady_clock::now()-start).count();
+        printf("TRL1 deep %d peak %u / %u, %.1f quads, host emitter %.1f ns/frame\n",
+               zone,peak,kDeepAllowance,double(total)/samples,double(ns)/samples);
+    }
+    for(int kind=1;kind<=3;++kind){
+        unsigned peak=0;
+        for(int tick=0;tick<240;tick++)for(int intent=1;intent<=7;intent++)for(int dir:{-1,1}){
+            Instance a{500,320,20,float(tick),float(kind),float(dir),float(intent),1,0,0,0,0,0,0,0,1,8};
+            out[48].flags=999;
+            assert(drawWild(a,out.data(),47,1040,850)==0);
+            auto n=drawWild(a,out.data(),48,1040,850);
+            assert(n>0&&n<=48&&out[48].flags==999);
+            peak=std::max(n,peak);
+            a.ba=2;
+            assert(!drawWild(a,out.data(),48,1040,850));
+        }
+        printf("WLD1 %d peak %u / 48\n",kind,peak);
+    }
+    for(int kind=1;kind<=3;kind++){
+        unsigned peak=0;
+        for(int tick=0;tick<240;++tick)for(int state=0;state<4;++state){
+            Instance site{520,380,18,float(tick),float(kind),kind==2?12.f:-1.f,
+                kind==3?-3.f:9.f,float(state),513,513,513,513,513,513,513,50,7};
+            for(unsigned cap:{0u,7u,109u,kTrailAllowance}){
+                out[cap].flags=999;
+                const unsigned n=drawRuin(site,out.data(),cap,1040,850);
+                assert(n<=cap && out[cap].flags==999);
+                for(unsigned i=0;i<n;i++){
+                    auto& q=out[i];
+                    assert(q.flags==0 && q.x1>q.x0 && q.y1>q.y0 && q.ta>=0 && q.ba<=1);
+                }
+                peak=std::max(peak,n);
+            }
+            site.x1=std::numeric_limits<float>::quiet_NaN();
+            assert(!drawRuin(site,out.data(),kTrailAllowance,1040,850));
+        }
+        assert(peak>100&&peak<kTrailAllowance);
+        printf("family %d peak %u / %u\n",kind,peak,kTrailAllowance);
+    }
+}

@@ -1,0 +1,988 @@
+//! GRV1 — Continental woody understorey. Trees occupy the rear plane: a
+//! player can walk past one, but a foreground wall blocks the axe. Only
+//! deliberate changes live in the journal. Roots own trees across seams.
+use crate::{
+    genesis::Matter,
+    vesper_world::{VesperWorld, HZ, TILE_AIR, TILE_BEDROCK, TILE_LUMEN, TILE_MOSS},
+    worldforge::{terrain::TerrainProfile, world_plan::UndergroundBiomeId},
+};
+use std::collections::BTreeMap;
+
+type Root = (i32, i32);
+const CAP: usize = 1024;
+const FALL: i64 = 20;
+const SAPLING: u8 = 1;
+const MATURE: u8 = 2;
+const ANCIENT: u8 = 3;
+const FALLING: u8 = 4;
+const LOGS: u8 = 5;
+const STUMP: u8 = 6;
+const STAIR: u8 = 7;
+
+// Habitat discriminant + 1 in the packet, never an atlas index. Heartwood
+// density controls bite count, sawn length controls usable timber. Vigorous
+// species put out a second shoot sooner than mineralized or frozen wood.
+#[derive(Clone, Copy)]
+struct Grain {
+    density: u8,
+    boards: u8,
+    seconds: i64,
+}
+const fn grain(density: u8, boards: u8, seconds: i64) -> Grain {
+    Grain {
+        density,
+        boards,
+        seconds,
+    }
+}
+const WOOD: [Grain; 20] = [
+    grain(5, 11, 88), // Orbit arbor
+    grain(3, 9, 36),  // Mist pear
+    grain(3, 10, 48), // Sail cedar
+    grain(4, 11, 63), // Belfry plane
+    grain(4, 10, 68), // Fork ash
+    grain(3, 9, 40),  // Tide mangrove
+    grain(4, 10, 74), // Abyss fan
+    grain(3, 9, 45),  // Wickwillow
+    grain(4, 10, 56), // Chime acacia
+    grain(3, 8, 65),  // Cistern tree
+    grain(4, 10, 70), // Frost larch
+    grain(3, 10, 38), // Banner poplar
+    grain(3, 11, 51), // Moon fir
+    grain(5, 12, 82), // Cathedral root
+    grain(3, 8, 32),  // Bellcap giant
+    grain(4, 9, 62),  // Glasswood
+    grain(3, 9, 48),  // Hush yew
+    grain(4, 10, 61), // Archive fig
+    grain(4, 10, 79), // Coalroot
+    grain(5, 11, 90), // Cinder cypress
+];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Stem {
+    species: u8,
+    stage: u8,
+    hp: u8,
+    lean: i8,
+    yield_left: u8,
+    due: i64,
+}
+impl Stem {
+    fn grain(self) -> Grain {
+        WOOD[self.species as usize - 1]
+    }
+    fn height(self) -> i32 {
+        match self.stage {
+            SAPLING => 2,
+            MATURE => 4,
+            ANCIENT => 6,
+            _ => 1,
+        }
+    }
+    fn limit(self) -> u8 {
+        self.grain().density + if self.stage == ANCIENT { 2 } else { 0 }
+    }
+    fn mature(species: u8, ancient: bool, lean: i8) -> Self {
+        let mut t = Self {
+            species,
+            stage: if ancient { ANCIENT } else { MATURE },
+            lean,
+            hp: 0,
+            due: 0,
+            yield_left: 0,
+        };
+        t.hp = t.limit();
+        t.yield_left = t.grain().boards + if ancient { 2 } else { 0 };
+        t
+    }
+    fn valid(self) -> bool {
+        if !(1..=20).contains(&self.species) || !matches!(self.lean, -1 | 1) || self.due < 0 {
+            return false;
+        }
+        match self.stage {
+            MATURE | ANCIENT => {
+                self.due == 0
+                    && (1..=self.limit()).contains(&self.hp)
+                    && self.yield_left
+                        == self.grain().boards + if self.stage == ANCIENT { 2 } else { 0 }
+            }
+            SAPLING | STUMP => self.hp == 0 && self.due > 0 && self.yield_left == 0,
+            LOGS | FALLING => {
+                self.hp == 0
+                    && (self.due > 0) == (self.stage == FALLING)
+                    && (1..=self.grain().boards + 2).contains(&self.yield_left)
+            }
+            STAIR => self.due == 0 && self.hp == 0 && self.yield_left == 0,
+            _ => false,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Grove {
+    ingredients: u8,
+    axe: u8,
+    wear: u8,
+    seeds: u8,
+    next_bite: i64,
+    stems: BTreeMap<Root, Stem>,
+}
+impl Grove {
+    /// 18-byte header + at most 1024 records of 21 bytes. Enclosing world
+    /// save provides identity, clock and checksum. No unbounded allocation.
+    pub fn encode(&self) -> Vec<u8> {
+        let mut b = Vec::with_capacity(18 + 21 * self.stems.len());
+        b.extend(*b"GRV1");
+        b.extend([self.ingredients, self.axe, self.wear, self.seeds]);
+        b.extend(self.next_bite.to_be_bytes());
+        b.extend((self.stems.len() as u16).to_be_bytes());
+        for (&(x, y), t) in &self.stems {
+            b.extend(x.to_be_bytes());
+            b.extend(y.to_be_bytes());
+            b.extend([t.species, t.stage, t.hp, t.lean as u8, t.yield_left]);
+            b.extend(t.due.to_be_bytes());
+        }
+        b
+    }
+    pub fn decode(b: &[u8]) -> Result<Self, &'static str> {
+        if b.len() < 18 || &b[..4] != b"GRV1" {
+            return Err("bad grove header");
+        }
+        let n = u16::from_be_bytes([b[16], b[17]]) as usize;
+        if n > CAP || b.len() != 18 + 21 * n {
+            return Err("bad grove size");
+        }
+        let mut g = Self {
+            ingredients: b[4],
+            axe: b[5],
+            wear: b[6],
+            seeds: b[7],
+            next_bite: i64::from_be_bytes(b[8..16].try_into().unwrap()),
+            ..Self::default()
+        };
+        if g.ingredients > 7
+            || g.axe > 2
+            || g.wear > g.axe * 24
+            || g.seeds > 99
+            || g.next_bite < 0
+            || (g.axe != 0 && g.ingredients != 0)
+            || (g.axe == 0 && (g.next_bite != 0 || g.seeds != 0 || n != 0))
+        {
+            return Err("bad grove equipment");
+        }
+        for r in b[18..].chunks_exact(21) {
+            let x = i32::from_be_bytes(r[..4].try_into().unwrap());
+            let y = i32::from_be_bytes(r[4..8].try_into().unwrap());
+            let t = Stem {
+                species: r[8],
+                stage: r[9],
+                hp: r[10],
+                lean: r[11] as i8,
+                yield_left: r[12],
+                due: i64::from_be_bytes(r[13..21].try_into().unwrap()),
+            };
+            if !(-65536..65536).contains(&x)
+                || !(-4096..4096).contains(&y)
+                || !t.valid()
+                || g.stems
+                    .last_key_value()
+                    .is_some_and(|(&last, _)| last >= (x, y))
+            {
+                return Err("bad tree record");
+            }
+            g.stems.insert((x, y), t);
+        }
+        Ok(g)
+    }
+}
+
+fn hash(mut z: u64) -> u64 {
+    z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+    z ^ (z >> 31)
+}
+fn id(seed: i64, (x, y): Root) -> u64 {
+    hash(hash(seed as u64 ^ 0x4752_5631_0000_0002) ^ ((x as u32 as u64) << 32) ^ y as u32 as u64)
+}
+fn wood_ground(t: u8) -> bool {
+    !matches!(t, TILE_AIR | TILE_BEDROCK | TILE_LUMEN)
+}
+
+impl VesperWorld {
+    fn grove_foot(&self) -> Root {
+        (self.x.floor() as i32, (self.y + 0.72).round() as i32)
+    }
+
+    // Priority uses a two-column halo independent of player edits and query
+    // order. On Deep Country an open approach outranks a reserved column:
+    // the protected plateau or descent cannot win and suppress all its
+    // neighbours. Trunks stay in the rear plane. V1 retains its exact rank.
+    fn root_owner(&self, x: i32) -> bool {
+        let plan = self.world_plan();
+        let rank = |i| {
+            let approach = plan.is_some_and(|p| {
+                p.reserved_surface_y(i).is_some() && p.reservation_at(i, p.spawn_y).is_none()
+            });
+            (!approach, id(self.seed, (i, i32::MIN)), i)
+        };
+        let own = rank(x);
+        [-2, -1, 1, 2].iter().all(|dx| rank(x + dx) > own)
+    }
+    fn bare(&self, (x, y): Root, height: i32) -> bool {
+        wood_ground(self.tile(x, y)) && (1..=height).all(|i| self.tile(x, y - i) == TILE_AIR)
+    }
+    fn grove_species(&self, (x, y): Root) -> Option<u8> {
+        let key = self.continental_key()?;
+        let mut habitat = self.continental_cell(x, y)?.habitat;
+        // Continental preserves the highest islands. Existing GENESIS sky
+        // climate selects the wood on player-built lower aerial terraces.
+        if y < self.surface(x) - 8 {
+            let absolute = self.absolute(y);
+            if absolute < key.size.dimensions().1 / 4 {
+                habitat = crate::wild::identity(key).world.cell(x, absolute)?.habitat;
+            }
+        }
+        Some(habitat as u8 + 1)
+    }
+    // TRL1 owns the opening, both shoulders, the valve socket and the
+    // vertical bore to its ledge. Reserve against the immutable site, even
+    // after demolition. Existing persistent records are never discarded.
+    fn ruin_reserved(&self, (x, y): Root) -> bool {
+        if let Some(plan) = self.world_plan() {
+            if plan.reservation_at(x, y + plan.y_offset).is_some() {
+                return true;
+            }
+        }
+        self.ruins().is_some_and(|plan| {
+            plan.0.iter().flatten().any(|site| {
+                let bottom = site.y.max(site.seat);
+                x.abs_diff(site.x) <= 1 && (site.y.min(site.seat) - 2..=bottom + 2).contains(&y)
+            })
+        })
+    }
+    // This gate handles generated V2 ledges only. Deep metadata describes
+    // whole zones, not individual solids. Check actual substrate and water
+    // after the ordinary height and headroom checks.
+    // Never infer a wet floor or unstable sand from the zone label alone.
+    fn deep_ledge(&self, (x, y): Root, surface: i32, shade: u64) -> bool {
+        use UndergroundBiomeId::*;
+        let Some(plan) = self.world_plan() else {
+            return true;
+        };
+        // Exposing a ceiling or replacing the soil must not mint a tree.
+        if (y - 4..=y).any(|row| self.edits.contains_key(&(x, row))) {
+            return false;
+        }
+        if y <= surface {
+            return true;
+        }
+        let Some(ground) = self.continental_cell(x, y) else {
+            return false;
+        };
+        let wet = self
+            .continental_cell(x, y - 1)
+            .is_some_and(|c| c.matter == Matter::Water);
+        let biome = plan.underground_zone_at(x, y + plan.y_offset);
+        let suitability = match biome {
+            FloodedClayChambers if wet && ground.matter == Matter::Soil => 4096,
+            FloodedClayChambers => 3050,
+            UnstableSandGalleries if ground.matter == Matter::Sand => 0,
+            UnstableSandGalleries => 1800,
+            DeepCrystalShale if ground.matter == Matter::Stone => 3400,
+            DeepCrystalShale => 2100,
+            None => 4096,
+        };
+        shade < suitability
+    }
+    fn proposed_stem(&self, x: i32, foot: i32) -> Option<(Root, Stem)> {
+        if !self.root_owner(x) {
+            return None;
+        }
+        let column = TerrainProfile::new(self.continental_key()?).column(x)?;
+        let surface = self.surface(x);
+        let y = if foot.abs_diff(surface) <= 8 {
+            surface
+        } else {
+            // One local natural ledge per view column. Never make mining a
+            // new cave reroll a second trunk.
+            [0, -1, 1, -2, 2, -3, 3]
+                .into_iter()
+                .map(|dy| foot + dy)
+                .find(|&y| wood_ground(self.natural(x, y)) && self.natural(x, y - 1) == 0)?
+        };
+        let p = (x, y);
+        let roll = id(self.seed, p);
+        let shade = (roll >> 40) % 4096;
+        let slope = self.surface(x - 1).abs_diff(self.surface(x + 1));
+        if y == surface
+            && (slope > 3
+                || (x.abs_diff(self.world_plan().map_or(0, |plan| plan.spawn_x)) > 16
+                    && (shade > 3000 + u64::from(column.moisture) / 4
+                        || (column.heat < 720 && slope > 1))))
+        {
+            return None;
+        }
+        if self.ruin_reserved(p)
+            || !wood_ground(self.natural(x, y))
+            || !self.bare(p, 4)
+            || !self.deep_ledge(p, surface, shade)
+            || self
+                .roots
+                .grove
+                .stems
+                .range((x, y - 3)..=(x, y + 3))
+                .next()
+                .is_some()
+        {
+            return None;
+        }
+        let species = self.grove_species(p)?;
+        let old = roll % 5 == 0
+            && self.bare(p, 6)
+            && (self.world_plan().is_none() || (5..=6).all(|i| self.natural(x, y - i) == TILE_AIR));
+        let lean = if roll & 1 == 0 { -1 } else { 1 };
+        Some((p, Stem::mature(species, old, lean)))
+    }
+    fn stem_at(&self, x: i32) -> Option<(Root, Stem)> {
+        let foot = self.grove_foot().1;
+        for (&p, &t) in self
+            .roots
+            .grove
+            .stems
+            .range((x, foot - 10)..=(x, foot + 10))
+        {
+            let visible = match t.stage {
+                STAIR => self.tile(p.0, p.1) == TILE_MOSS,
+                LOGS | FALLING => self.tile(p.0, p.1 - 1) == 0,
+                _ => self.bare(p, t.height()),
+            };
+            if visible {
+                return Some((p, t));
+            }
+        }
+        self.proposed_stem(x, foot)
+    }
+    fn grove_words(&self, p: Root, t: Stem) -> [i32; 7] {
+        let lean = i32::from(t.lean)
+            * if t.stage == FALLING {
+                (FALL + 1 - t.due.saturating_sub(self.clock_ticks)).clamp(1, FALL) as i32
+            } else {
+                1
+            };
+        [
+            p.0,
+            p.1,
+            t.stage as i32,
+            t.species as i32,
+            t.hp as i32,
+            lean,
+            (id(self.seed, p) & 0xffff) as i32,
+        ]
+    }
+    pub fn trees_frame(&self, offset: i32) -> [i32; 28] {
+        let mut out = [0; 28];
+        if self.continental_key().is_none() || offset.unsigned_abs() > 128 {
+            return out;
+        }
+        for (i, words) in out.chunks_exact_mut(7).enumerate() {
+            if let Some((p, t)) = self.stem_at(self.grove_foot().0 + offset + i as i32) {
+                words.copy_from_slice(&self.grove_words(p, t));
+            }
+        }
+        out
+    }
+
+    fn grove_target(&self) -> (Option<(Root, Stem)>, i32) {
+        let (x, y) = self.grove_foot();
+        let mut target = None;
+        let mut guide = None;
+        let mut level = None;
+        for d in 0i32..=24 {
+            for dx in [d, -d].into_iter().take(if d == 0 { 1 } else { 2 }) {
+                let Some((p, t)) = self.stem_at(x + dx) else {
+                    continue;
+                };
+                if !matches!(t.stage, MATURE | ANCIENT | LOGS | FALLING) {
+                    continue;
+                }
+                guide.get_or_insert(dx);
+                if d <= 2
+                    && p.1.abs_diff(y) <= 1
+                    && self.reachable(p.0, p.1 - 1)
+                    && (d < 2 || self.tile(x + dx.signum(), y.min(p.1) - 1) == 0)
+                {
+                    target = Some((p, t));
+                    break;
+                }
+                // In old, ungraded Continental starts the nearest silhouette
+                // may be on a cliff. Prefer a level return path to within two
+                // columns. This changes guidance only, never the root or cut.
+                if self.world_plan().is_none()
+                    && d > 2
+                    && p.1.abs_diff(y) <= 1
+                    && self.tile(p.0 - dx.signum(), y.min(p.1) - 1) == TILE_AIR
+                    && (1..=d - 2).all(|i| self.bare((x + i * dx.signum(), y), 2))
+                {
+                    level = Some(dx);
+                    break;
+                }
+            }
+            if target.is_some()
+                || level.is_some()
+                || (d >= 2 && guide.is_some() && (self.world_plan().is_some() || d >= 12))
+            {
+                break;
+            }
+        }
+        (
+            target,
+            target
+                .map(|(p, _)| p.0 - x)
+                .or(level)
+                .or(guide)
+                .unwrap_or(0),
+        )
+    }
+    fn wood_site(&self, plant: bool) -> Option<Root> {
+        let (x, y) = self.grove_foot();
+        let g = &self.roots.grove;
+        for d in [1i32, -1, 2, -2] {
+            if !plant && d.abs() > 1 {
+                continue;
+            }
+            let root = (x + d, y);
+            let destination = if plant { root } else { (x + d, y - 1) };
+            if g.stems.len() >= CAP && !g.stems.contains_key(&destination) {
+                continue;
+            }
+            if self.ruin_reserved(root)
+                || !self.bare(root, if plant { 4 } else { 3 })
+                || self.grove_species(root).is_none()
+                || self.x + 0.28 > (x + d) as f64 && self.x - 0.28 < (x + d + 1) as f64
+                || (d.abs() > 1 && self.tile(x + d.signum(), y - 1) != 0)
+            {
+                continue;
+            }
+            if plant {
+                if g.stems.get(&root).is_some_and(|t| t.stage == STUMP) {
+                    return Some(root);
+                }
+                if (root.0 - 1..=root.0 + 1).any(|col| self.stem_at(col).is_some()) {
+                    continue;
+                }
+            } else if self.stem_at(root.0).is_some() {
+                continue;
+            }
+            return Some(destination);
+        }
+        None
+    }
+
+    pub fn grove_frame(&self, p: &mut [i32; 28]) {
+        p[3..7].fill(0);
+        p[15..28].fill(0);
+        let g = &self.roots.grove;
+        p[9] = i32::from(g.axe);
+        if self.continental_key().is_none() {
+            return;
+        }
+        let (x, y) = self.grove_foot();
+        let (target, guide) = self.grove_target();
+        p[15] = x;
+        p[16] = y;
+        if let Some((root, t)) = target {
+            let f = self.grove_words(root, t);
+            p[15..20].copy_from_slice(&f[..5]);
+            p[20] = i32::from(t.limit());
+            p[21..23].copy_from_slice(&f[5..]);
+            p[27] = i32::from(t.yield_left);
+        }
+        p[23] = g.ingredients.into();
+        p[24] = g.wear.into();
+        p[25] = g.seeds.into();
+        p[26] = guide;
+        if !self.is_grounded() || self.roots.hearth.hp <= 0 || self.wild.hunt.is_some() {
+            return;
+        }
+        if g.axe == 0 {
+            // Three one-shot field finds. Dry banks supply windfall and
+            // root fibre, flooded banks driftwood and weed. A chipped stone
+            // can be lifted from the exposed footing without mining a tile.
+            if g.ingredients == 7 {
+                p[3] = 123;
+            } else if wood_ground(self.tile(x, y)) && self.tile(x, y - 1) == 0 {
+                let mut slot = 3;
+                for i in 0..3 {
+                    if g.ingredients & (1 << i) == 0 {
+                        p[slot] = 120 + i;
+                        slot += 1;
+                    }
+                }
+            }
+            return;
+        }
+        let mut next = 3;
+        let mut offer = |v| {
+            if next < 7 {
+                p[next] = v;
+                next += 1;
+            }
+        };
+        if let Some((root, t)) = target {
+            if t.stage == LOGS && self.roots.timber < 999 {
+                offer(125);
+            }
+            if matches!(t.stage, MATURE | ANCIENT)
+                && g.wear > 0
+                && (g.stems.len() < CAP || g.stems.contains_key(&root))
+            {
+                offer(124);
+            }
+        }
+        if g.seeds > 0 && self.wood_site(true).is_some() {
+            offer(126);
+        }
+        if g.axe == 1 && self.roots.timber >= 3 {
+            offer(128);
+        }
+        if self.roots.timber >= 2 && self.wood_site(false).is_some() && g.wear != 0 {
+            offer(129);
+        }
+        if g.wear <= 6 && self.roots.timber >= 1 {
+            offer(127);
+        }
+        // A spent tool must still have a recovery path after spending all
+        // boards. A field stone and a fresh binding restore a rough edge.
+        if g.wear == 0 && self.roots.timber == 0 && wood_ground(self.tile(x, y)) {
+            offer(130);
+        }
+    }
+
+    // Front solids stop the rotation. An obstructed trunk breaks at the
+    // root, leaving its complete recoverable bundle on this side of the wall.
+    fn sweep_free(&self, (x, y): Root, sign: i8, height: i32) -> bool {
+        (1..=height).all(|dx| {
+            (1..=height).all(|dy| {
+                dx * dx + dy * dy > height * height + 1
+                    || self.tile(x + dx * sign as i32, y - dy) == 0
+            })
+        })
+    }
+
+    pub fn grove_use(&mut self, v: i32) -> bool {
+        let mut p = [0; 28];
+        self.grove_frame(&mut p);
+        if !(120..=130).contains(&v) || !p[3..7].contains(&v) {
+            return false;
+        }
+        match v {
+            120..=122 => self.roots.grove.ingredients |= 1 << (v - 120),
+            123 => {
+                let g = &mut self.roots.grove;
+                g.ingredients = 0;
+                g.axe = 1;
+                g.wear = 24;
+            }
+            124 => {
+                if self.clock_ticks < self.roots.grove.next_bite {
+                    return false;
+                }
+                let Some((root, mut tree)) = self.grove_target().0 else {
+                    return false;
+                };
+                let reinforced = self.roots.grove.axe == 2;
+                tree.hp = tree.hp.saturating_sub(if reinforced { 2 } else { 1 });
+                if tree.hp == 0 {
+                    let dir = match self.grove_foot().0.cmp(&root.0) {
+                        std::cmp::Ordering::Less => 1,
+                        std::cmp::Ordering::Greater => -1,
+                        std::cmp::Ordering::Equal => tree.lean,
+                    };
+                    if self.sweep_free(root, dir, tree.height()) {
+                        tree.lean = dir;
+                    } else if self.sweep_free(root, -dir, tree.height()) {
+                        tree.lean = -dir;
+                    } else {
+                        tree.stage = LOGS;
+                    }
+                    if tree.stage != LOGS {
+                        tree.stage = FALLING;
+                        tree.due = self.clock_ticks.saturating_add(FALL);
+                    }
+                }
+                let g = &mut self.roots.grove;
+                g.wear -= 1;
+                g.next_bite = self
+                    .clock_ticks
+                    .saturating_add(if reinforced { 8 } else { 12 });
+                g.stems.insert(root, tree);
+            }
+            125 => {
+                let g = &mut self.roots.grove;
+                let Some(t) = g.stems.get_mut(&(p[15], p[16])) else {
+                    return false;
+                };
+                let n = i32::from(t.yield_left).min(999 - self.roots.timber);
+                t.yield_left -= n as u8;
+                self.roots.timber += n;
+                if t.yield_left == 0 {
+                    t.stage = STUMP;
+                    t.due = self.clock_ticks.saturating_add(20 * 60 * HZ);
+                    g.seeds = (g.seeds + 1).min(99);
+                }
+            }
+            126 | 129 => {
+                let Some(at) = self.wood_site(v == 126) else {
+                    return false;
+                };
+                let Some(species) = self.grove_species(at) else {
+                    return false;
+                };
+                let mut stem = Stem {
+                    species,
+                    stage: SAPLING,
+                    hp: 0,
+                    lean: if id(self.seed, at) & 1 == 0 { 1 } else { -1 },
+                    yield_left: 0,
+                    due: 0,
+                };
+                if v == 129 {
+                    if !self.change_tile(at.0, at.1, TILE_MOSS) {
+                        return false;
+                    }
+                    stem.stage = STAIR;
+                    self.roots.timber -= 2;
+                } else {
+                    stem.due = self.clock_ticks.saturating_add(stem.grain().seconds * HZ);
+                    self.roots.grove.seeds -= 1;
+                }
+                self.roots.grove.stems.insert(at, stem);
+            }
+            127 => {
+                self.roots.timber -= 1;
+                self.roots.grove.wear = 24 * self.roots.grove.axe;
+            }
+            128 => {
+                self.roots.timber -= 3;
+                self.roots.grove.axe = 2;
+                self.roots.grove.wear = 48;
+            }
+            130 => self.roots.grove.wear = 8,
+            _ => return false,
+        }
+        true
+    }
+
+    pub fn grove_tick(&mut self) {
+        if self.roots.grove.stems.is_empty() {
+            return;
+        }
+        let now = self.clock_ticks;
+        // At most one local attempt per half-second. Distant stems retain
+        // their deadlines until revisited. No per-tick full-world growth scan.
+        let (cx, _) = self.grove_foot();
+        for (_, t) in self
+            .roots
+            .grove
+            .stems
+            .range_mut((cx - 24, i32::MIN)..=(cx + 24, i32::MAX))
+        {
+            if t.stage == FALLING && now >= t.due {
+                t.stage = LOGS;
+                t.due = 0;
+            }
+        }
+        if now % 30 != 0 {
+            return;
+        }
+        let g = &self.roots.grove;
+        let pending = g
+            .stems
+            .range((cx - 24, i32::MIN)..=(cx + 24, i32::MAX))
+            .find_map(|(&p, &t)| match t.stage {
+                STAIR if self.tile(p.0, p.1) != TILE_MOSS => Some((p, t)),
+                STUMP | SAPLING
+                    if now >= t.due
+                        && !self.ruin_reserved(p)
+                        && self.bare(p, 4)
+                        && !(self.x + 0.28 > p.0 as f64
+                            && self.x - 0.28 < (p.0 + 1) as f64
+                            && self.y + 0.72 > (p.1 - 4) as f64
+                            && self.y - 0.72 < p.1 as f64) =>
+                {
+                    Some((p, t))
+                }
+                _ => None,
+            });
+        if let Some((p, mut t)) = pending {
+            match t.stage {
+                STAIR => {
+                    self.roots.grove.stems.remove(&p);
+                }
+                STUMP => {
+                    t.stage = SAPLING;
+                    t.due = now.saturating_add(t.grain().seconds * HZ);
+                    self.roots.grove.stems.insert(p, t);
+                }
+                _ => {
+                    self.roots
+                        .grove
+                        .stems
+                        .insert(p, Stem::mature(t.species, false, t.lean));
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{genesis::Size, worldforge::WorldKey};
+    fn begin(seed: i64) -> VesperWorld {
+        let key = WorldKey {
+            id: [12; 16],
+            seed,
+            size: Size::Tiny,
+        };
+        let mut w = VesperWorld::begin_continental(key, 1).unwrap();
+        for _ in 0..10 {
+            w.step_tick(0., false);
+        }
+        assert!(w.is_grounded());
+        w
+    }
+    fn use_verb(w: &mut VesperWorld, v: i32) {
+        let p = w.roots_frame(1);
+        let sid = w.world_session_id;
+        assert!(
+            p[3..7].contains(&v),
+            "seed {} needs {v}, actual {p:?}",
+            w.seed
+        );
+        assert!(!w.roots_use(sid + 1, p[1] as u32, v));
+        assert!(w.roots_use(sid, p[1] as u32, v));
+        assert!(!w.roots_use(sid, p[1] as u32, v));
+    }
+    fn reopen(w: &VesperWorld) -> VesperWorld {
+        let bytes = w.encode_save();
+        let loaded = VesperWorld::decode_save(&bytes, w.world_session_id + 1).unwrap();
+        assert_eq!(loaded.encode_save(), bytes);
+        assert_eq!(loaded.roots.grove, w.roots.grove);
+        loaded
+    }
+    #[test]
+    fn first_hatchet_and_first_tree() {
+        let mut completed = 0;
+        for seed in [8, 0, 1, 2, 3, 4, 5, 6, 7, -1, -2, -3] {
+            let mut w = begin(seed);
+            let (x, y) = w.grove_foot();
+            let p = w.roots_frame(1);
+            println!(
+                "Tiny {seed} start=({x},{y}) target={:?} dx={} yield={}",
+                &p[15..23],
+                p[26],
+                p[27]
+            );
+            for v in [120, 121, 122, 123] {
+                use_verb(&mut w, v);
+            }
+            assert_eq!(w.roots.grove.wear, 24);
+            if p[17] == 0 {
+                continue;
+            }
+            let root = (p[15], p[16]);
+            for i in 0..p[19] {
+                if i != 0 {
+                    for _ in 0..12 {
+                        w.step_tick(0., false);
+                    }
+                }
+                use_verb(&mut w, 124);
+                let snap = w.encode_save();
+                assert!(!w.roots_use(w.world_session_id, w.roots_frame(1)[1] as u32, 124));
+                assert_eq!(snap, w.encode_save());
+                w = reopen(&w);
+            }
+            assert_eq!(w.roots.timber, 0);
+            for _ in 0..10 {
+                w.step_tick(0., false);
+            }
+            w = reopen(&w);
+            for _ in 0..10 {
+                w.step_tick(0., false);
+            }
+            assert_eq!(w.roots.grove.stems[&root].stage, LOGS);
+            let mut full = w.clone();
+            full.roots.timber = 999;
+            assert!(!full.grove_use(125));
+            full.roots.timber -= 1;
+            use_verb(&mut full, 125);
+            assert_eq!(full.roots.grove.stems[&root].yield_left as i32, p[27] - 1);
+            assert_eq!(full.roots.grove.seeds, 0);
+            use_verb(&mut w, 125);
+            w = reopen(&w);
+            assert_eq!(w.roots.timber, p[27]);
+            assert!(w.roots.timber >= 8);
+            assert_eq!(w.roots.grove.stems[&root].stage, STUMP);
+            assert_eq!(w.roots.grove.stems[&root].due - w.clock_ticks, 20 * 60 * HZ);
+            assert!(!w.grove_use(125));
+            println!(
+                "Tiny {seed} after collection {:?} stock {}",
+                &w.roots_frame(1)[3..7],
+                w.roots.timber
+            );
+            use_verb(&mut w, 128);
+            assert_eq!(w.roots.grove.wear, 48);
+            if let Some(at) = w.wood_site(false) {
+                use_verb(&mut w, 129);
+                w = reopen(&w);
+                assert_eq!(w.tile(at.0, at.1), TILE_MOSS);
+                assert_eq!(w.roots.timber, p[27] - 5);
+            }
+            completed += 1;
+        }
+        assert!(completed >= 3);
+    }
+
+    #[test]
+    fn growth_waits_for_clearance() {
+        let mut w = begin(8);
+        let (cx, y) = w.grove_foot();
+        let x = cx + 1;
+        assert!(w.bare((x, y), 4));
+        let t = Stem {
+            species: 8,
+            stage: SAPLING,
+            hp: 0,
+            lean: 1,
+            yield_left: 0,
+            due: 30,
+        };
+        w.roots.grove.stems.insert((x, y), t);
+        assert!(w.change_tile(x, y - 3, TILE_MOSS));
+        w.clock_ticks = 60;
+        w.grove_tick();
+        assert_eq!(w.roots.grove.stems[&(x, y)], t);
+        assert!(w.change_tile(x, y - 3, TILE_AIR));
+        w.clock_ticks = 90;
+        w.grove_tick();
+        assert_eq!(w.roots.grove.stems[&(x, y)].stage, MATURE);
+    }
+
+    #[test]
+    fn species_and_wire_bounds() {
+        let mut g = Grove {
+            axe: 1,
+            wear: 24,
+            ..Grove::default()
+        };
+        for s in 1..=20 {
+            let t = Stem::mature(s, s % 2 == 0, 1);
+            assert!(t.valid());
+            assert!(t.yield_left >= 8);
+            g.stems.insert((s as i32 - 12, 7), t);
+        }
+        let bytes = g.encode();
+        assert_eq!(Grove::decode(&bytes).unwrap(), g);
+        for i in 0..bytes.len() {
+            assert!(Grove::decode(&bytes[..i]).is_err());
+        }
+        for (i, invalid) in [
+            (3, b'2'),
+            (5, 0),
+            (6, 25),
+            (7, 100),
+            (16, 255),
+            (26, 21),
+            (27, 0),
+            (28, 255),
+            (29, 0),
+            (30, 15),
+        ] {
+            let mut bad = bytes.clone();
+            bad[i] = invalid;
+            assert!(Grove::decode(&bad).is_err(), "offset {i}");
+        }
+    }
+
+    #[test]
+    fn root_owner_is_independent_of_view() {
+        let w = begin(8);
+        let bytes = w.encode_save();
+        let mut a = Vec::new();
+        for offset in (-32..32).step_by(4) {
+            a.push(w.trees_frame(offset));
+        }
+        for (i, offset) in (-32..32).step_by(4).enumerate().rev() {
+            assert_eq!(a[i], w.trees_frame(offset));
+            assert_eq!(a[i][7..], w.trees_frame(offset + 1)[..21]);
+        }
+        assert_eq!(w.encode_save(), bytes);
+    }
+
+    // Scan only generator starts, not a claim that every tree is traversable.
+    #[test]
+    fn starter_survey() {
+        for size in Size::ALL {
+            let mut reachable = 0;
+            let mut marked = 0;
+            let mut flake = 0;
+            let mut longest = 0;
+            for seed in -256..256 {
+                let key = WorldKey {
+                    id: [33; 16],
+                    size,
+                    seed,
+                };
+                let mut w = VesperWorld::begin_continental(key, 1).unwrap();
+                for _ in 0..12 {
+                    if w.is_grounded() {
+                        break;
+                    }
+                    w.step_tick(0., false);
+                }
+                let mut p = [0; 28];
+                w.grove_frame(&mut p);
+                if p[17] > 0 {
+                    assert!(p[27] >= 8);
+                    reachable += 1;
+                } else if p[26] != 0 {
+                    longest = longest.max(p[26].abs());
+                    marked += 1;
+                } else {
+                    println!("no tree bearing {size:?} {seed}");
+                }
+                if p[3..6] == [120, 121, 122] {
+                    flake += 1;
+                } else {
+                    println!("no field kit {size:?} {seed}");
+                }
+                assert!(w.roots.grove.stems.is_empty());
+            }
+            println!("{size:?}: {flake}/512 starter kits, {reachable} in reach, {marked} on bearing, max {longest} tiles");
+            assert_eq!(flake, 512);
+            assert_eq!(reachable + marked, 512);
+        }
+    }
+
+    #[test]
+    fn ruin_shoulders_and_bores_stay_clear() {
+        let mut sites = 0;
+        for seed in [-208, -128, -96, 8, 1] {
+            let w = begin(seed);
+            for site in w.ruins().unwrap().0.iter().flatten() {
+                sites += 1;
+                for x in site.x - 1..=site.x + 1 {
+                    for y in [site.y, site.seat] {
+                        assert!(w.ruin_reserved((x, y)));
+                        if let Some(((rx, ry), _)) = w.proposed_stem(x, y) {
+                            assert!(!w.ruin_reserved((rx, ry)));
+                        }
+                    }
+                }
+            }
+        }
+        assert!(sites > 0);
+    }
+}

@@ -1,0 +1,917 @@
+// SPDX-License-Identifier: Apache-2.0
+package com.shamelessabyss.vesperwake
+
+import android.app.Instrumentation
+import android.graphics.Bitmap
+import android.graphics.Rect
+import android.os.Bundle
+import android.os.SystemClock
+import android.view.InputDevice
+import android.view.MotionEvent
+import android.view.View
+import android.view.accessibility.AccessibilityNodeInfo
+import java.io.File
+import java.util.concurrent.atomic.AtomicReference
+import kotlin.math.abs
+import kotlin.math.sign
+
+/** Android test APK only. Launch with a player-created seed 8 slot already selected.
+ * Reads location/tick from the rendered pose and labels from Android accessibility.
+ * Every action, including Save, is a screen touch. No file or preference setup.
+ */
+internal class WaterJourney(
+    private val test:Instrumentation, private val field:View, private val tray:View,
+    private val args:Bundle
+) {
+    private val ui=test.uiAutomation
+    private val pose=AtomicReference<DrawnPrisma>()
+    private val folder=File(test.targetContext.filesDir,"journey").apply { mkdirs() }
+    private val stamp=System.currentTimeMillis()
+    private val trace=File(folder,"$stamp.tsv")
+    private fun now()=SystemClock.uptimeMillis()
+    private var stage="start"
+    private val area=Rect()
+    private var radius=0f
+    private val prefix="Vesperwake world"
+    private var cached:AccessibilityNodeInfo?=null
+
+    private fun log(message:String) {
+        val p=pose.get()
+        val line="${now()}\t${p?.tick}\t${p?.x}\t${p?.y}\t$stage\t$message"
+        android.util.Log.i("WaterJourney",line)
+        trace.appendText(line+"\n")
+    }
+    private fun shot(name:String) {
+        if(args.getString("shots")=="off") return
+        if(stage in listOf("regent","wheel","bore","bed","quarry")){
+            var audio:String?=null
+            test.runOnMainSync { audio=(field.context as? MainActivity)?.exportNativeSentinelJson() }
+            audio?.let { File(folder,"$stamp-$stage-$name-audio.json").writeText(it) }
+        }
+        val bmp=ui.takeScreenshot() ?: return
+        try {
+            val f=File(folder,"$stamp-$stage-$name.png")
+            f.outputStream().use { check(bmp.compress(Bitmap.CompressFormat.PNG,100,it)) }
+            log("image "+f.name)
+        } finally { bmp.recycle() }
+    }
+    private fun frame()=checkNotNull(pose.get()) { "Waiting for a rendered player pose" }
+    private fun until(ms:Long,why:String,ok:()->Boolean) {
+        val end=now()+ms
+        while(now()<end) {
+            if(ok()) return
+            SystemClock.sleep(12)
+        }
+        error("Timeout waiting for $why at $stage. Visible strip: ${labels()}")
+    }
+
+    private fun search(predicate:(AccessibilityNodeInfo)->Boolean):AccessibilityNodeInfo? {
+        val root=ui.rootInActiveWindow ?: return null
+        if(root.packageName?.toString()!=test.targetContext.packageName) return null
+        val q=java.util.ArrayDeque<AccessibilityNodeInfo>()
+        q.add(root)
+        while(q.isNotEmpty()) {
+            val node=q.removeFirst()
+            if(node.isVisibleToUser && predicate(node)) return node
+            for(i in 0 until node.childCount) node.getChild(i)?.let(q::add)
+        }
+        return null
+    }
+    private data class Action(val label:String,val box:Rect,val enabled:Boolean)
+    private fun action(node:AccessibilityNodeInfo):Action {
+        val bounds=Rect()
+        node.getBoundsInScreen(bounds)
+        return Action(node.text?.toString().orEmpty(),bounds,
+            node.isEnabled && node.isClickable && node.isVisibleToUser && !bounds.isEmpty)
+    }
+    private fun labels():List<Action> {
+        val world=cached?.takeIf { it.refresh() && it.isVisibleToUser }
+            ?: search { it.contentDescription?.toString()?.startsWith(prefix)==true }?.also { cached=it }
+            ?: return emptyList()
+        return (0 until world.childCount).mapNotNull { world.getChild(it)?.let(::action) }
+    }
+
+    private var downAt=0L
+    private var lastX=0f
+    private var lastY=0f
+    private fun send(mask:Int,x:Float=lastX,y:Float=lastY) {
+        val clock=now()
+        if(mask==MotionEvent.ACTION_DOWN) downAt=clock
+        val ev=MotionEvent.obtain(downAt,clock,mask,x,y,0)
+        ev.source=InputDevice.SOURCE_TOUCHSCREEN
+        try { check(ui.injectInputEvent(ev,false)) { "Touch refused $mask at $x, $y" } }
+        finally { ev.recycle() }
+        lastX=x; lastY=y
+    }
+    private fun tap(a:Action) {
+        check(a.enabled) { "Inactive $a" }
+        log("tap ${a.label} ${a.box}")
+        send(MotionEvent.ACTION_DOWN,a.box.exactCenterX(),a.box.exactCenterY())
+        send(MotionEvent.ACTION_UP)
+    }
+    private fun prompt(name:String,ms:Long=4500):Action {
+        var found:Action?=null
+        until(ms,name) {
+            found=labels().firstOrNull { it.enabled && it.label.startsWith(name) }
+            found!=null
+        }
+        return checkNotNull(found)
+    }
+    private fun use(name:String,ms:Long=4500) {
+        val a=prompt(name,ms)
+        tap(a)
+        until(4500,"response to ${a.label}") { labels().none { it.label==a.label } }
+        log("response ${labels()}")
+    }
+    private fun save() {
+        fun button(name:String) {
+            var hit:Action?=null
+            until(6000,name) {
+                hit=search { it.isClickable && it.isEnabled &&
+                    (it.text?.toString()==name || it.contentDescription?.toString()==name) }?.let(::action)
+                hit?.enabled==true
+            }
+            tap(checkNotNull(hit))
+        }
+        button("Pause")
+        button("Save")
+        until(15000,"verified manual save") { search { it.text?.toString()=="Saved and verified." }!=null }
+        log("manual save verified")
+        shot("saved")
+        button("Resume expedition")
+    }
+
+    /** Horizontal servo uses only the Surveyor's rendered coordinates. Deflect up
+     * to clear the shaft or when a genuine ledge stops horizontal movement. */
+    private fun walk(column:Int,cross:Boolean=false) {
+        repeat(7) {
+            if(abs(frame().x-(column+.5))<.24) return
+            approach(column,cross)
+            if(abs(frame().x-(column+.5))<.34) return
+        }
+        error("Missed column $column")
+    }
+
+    private fun approach(column:Int,cross:Boolean) {
+        val dest=column+.5
+        val originX=area.left+area.width()*.1932f
+        val originY=area.top+area.height()*.85f
+        val end=now()+(if(stage in listOf("recover","returnhome","bore","bed"))18000 else 150000)
+        var progress=frame()
+        var jumpUntil=-1L
+        var lastJump=-100L
+        var lastWalkTick=-100L
+        var old=Double.NaN
+        log("walk $column")
+        send(MotionEvent.ACTION_DOWN,originX,originY)
+        try {
+            while(now()<end) {
+                val p=frame()
+                val distance=dest-p.x
+                if(abs(distance)<.14) break
+                if(abs(p.x-progress.x)>.08 || abs(p.y-progress.y)>.09) progress=p
+                val stuck=p.tick-progress.tick>=16 && p.grounded
+                val gap=(args.getString("column")?.toIntOrNull()?:4)+.5
+                val rim=cross && (dest-gap)*(p.x-gap)<0 && abs(p.x-gap) in .75..1.65
+                if((stuck || rim) && p.tick-lastJump>=15) {
+                    jumpUntil=p.tick+4
+                    lastJump=p.tick
+                    log("jump")
+                }
+                val speed=when {
+                    p.tick<jumpUntil -> .82
+                    abs(distance)>1.65 -> 1.0
+                    abs(distance)>.75 -> .45
+                    else -> .29
+                } * distance.sign
+                val key=if(p.tick<jumpUntil) 2.0*distance.sign else speed
+                if(key!=old) {
+                    send(MotionEvent.ACTION_MOVE,originX+radius*speed.toFloat(),
+                        originY-(if(p.tick<jumpUntil) radius else 0f))
+                    old=key
+                }
+                if(p.tick-lastWalkTick>100) { log("travel"); lastWalkTick=p.tick }
+                SystemClock.sleep(9)
+            }
+        } finally { send(MotionEvent.ACTION_UP) }
+        val stopped=frame().tick
+        until(3000,"stick release") { frame().tick>=stopped+3 }
+        check(now()<end) { "Blocked on the approach to $column" }
+        log("arrived")
+    }
+    private fun drill() {
+        walk(4)
+        repeat(5) {
+            val available=labels()
+            if(available.any { a -> a.label.startsWith("Left rune") }) return
+            if(available.any { a -> a.label.startsWith("Step up") }) {
+                tap(prompt("Step up"))
+                val t=frame().tick
+                until(2500,"packed earth") { frame().tick>=t+6 }
+            } else {
+                until(2500,"digging hint") { labels().any { it.label.startsWith("Mine down") } }
+                val x=area.left+area.width()*.83f
+                val y=area.top+area.height()*.63f
+                val t=frame().tick
+                log("aim down")
+                send(MotionEvent.ACTION_DOWN,x,y)
+                try {
+                    send(MotionEvent.ACTION_MOVE,x,y+radius)
+                    until(3000,"drilling pulse") { frame().tick>=t+7 }
+                } finally { send(MotionEvent.ACTION_UP) }
+                val stop=frame().tick
+                until(3500,"settle in shaft") { frame().tick>=stop+25 }
+            }
+        }
+        prompt("Left rune")
+    }
+    private fun fight() {
+        walk(6,true)
+        shot("bank")
+        if(labels().any { it.label.startsWith("Recover") }) use("Recover")
+        use("Call Regent")
+        var prior=""
+        val seen=mutableSetOf<String>()
+        var previousTap=""
+        var tapTick=-100L
+        val end=now()+60000
+        while(now()<end) {
+            val a=labels().firstOrNull()
+            val name=a?.label.orEmpty()
+            if(prior!=name) {
+                log("cue $name")
+                prior=name
+            }
+            if(name.startsWith("Recover")) error("Defeat. Retry from fight")
+            if(a!=null && a.enabled && (name!=previousTap || frame().tick-tapTick>12)) {
+                when {
+                    name.startsWith("Claim") -> {
+                        shot("claim")
+                        use("Claim")
+                        shot("light")
+                        return
+                    }
+                    name.startsWith("Thorns") -> {
+                        SystemClock.sleep(args.getString("leapMs")?.toLong() ?: 130L)
+                        if(labels().none { it.label==name }) continue
+                    }
+                    !name.startsWith("Guard") && !name.startsWith("Strike exposed") -> error("Unrecognized combat cue $name")
+                }
+                tap(a)
+                if(name.startsWith("Guard") && seen.add("guard")) shot("guard")
+                if(name.startsWith("Thorns") && seen.add("jump")) shot("jump")
+                previousTap=name
+                tapTick=frame().tick
+            }
+            SystemClock.sleep(10)
+        }
+        error("No claim in sixty seconds")
+    }
+    private fun climb(label:String) {
+        val y=frame().y
+        tap(prompt(label))
+        until(3500,"rise from shaft") { frame().y<y-1.92 }
+        walk(2)
+        until(3500,"land beside shaft") { abs(frame().y-9.28)<.1 }
+        shot("rim")
+    }
+
+    /** A selected player-created Continental Tiny slot. Subscribe only to
+     * published coordinates, visible prompts and saved-and-verified UI. */
+    private fun trail(reopen:Boolean) {
+        val type=checkNotNull(args.getString("ruin"))
+        val column=checkNotNull(args.getString("column")).toInt()
+        fun arrived() {
+            walk(column)
+            until(4000,"ground at ruin"){frame().grounded}
+        }
+        if(!reopen) {
+            check(frame().moss+frame().earth+frame().stone+frame().lumen==0)
+            shot("start")
+            log("initial clues ${labels()}")
+            walk(column-if(column>0) 6 else -6)
+            shot("approach")
+            arrived()
+            shot("found")
+            when(type){
+                "ridge" -> {
+                    use("Salvage")
+                    shot("flight-response")
+                    prompt("Brace vane",6500)
+                    shot("kite")
+                    use("Brace vane",6500)
+                    prompt("Ride updraft")
+                }
+                "cave" -> {
+                    var cuts=0
+                    while(cuts<20) {
+                        until(5000,"next step or vault"){
+                            labels().any{it.label.startsWith("Split stair") || it.label.startsWith("Moth waking") || it.label.startsWith("Take Mossbound")}
+                        }
+                        if(labels().none{it.label.startsWith("Split stair")})break
+                        val depth=frame().y
+                        tap(prompt("Split stair"))
+                        until(4000,"drop to next slab"){frame().y>depth+.78 && frame().grounded}
+                        cuts++
+                        if(cuts==4)shot("well")
+                    }
+                    log("slabs $cuts")
+                    shot("chamber")
+                    use("Take Mossbound",6500)
+                    prompt("Ride echo")
+                }
+                "shore" -> {
+                    use("Sift drowned")
+                    prompt("Bind pearl",6500)
+                    shot("ray")
+                    use("Bind pearl",6500)
+                    until(4000,"two loose Lumen"){frame().lumen==2}
+                }
+                else -> error("Unknown route")
+            }
+            val tick=frame().tick
+            until(4000,"reward presentation"){frame().tick>=tick+25}
+            shot("reward")
+        } else {
+            check(abs(frame().x-column-.5)<.4)
+            log("return ${labels()} inventory ${frame().lumen}")
+            shot("return")
+            if(type=="shore"){
+                check(frame().lumen==2)
+                until(3000,"live beacon"){labels().any{it.label.startsWith("Pearl lamp")}}
+            } else {
+                val y=frame().y
+                tap(prompt(if(type=="ridge")"Ride updraft" else "Ride echo"))
+                until(4500,"travel beyond ordinary jump"){frame().y<y-4}
+                shot("flight")
+                if(type=="cave"){
+                    until(4500,"clear shaft"){frame().y<y-12}
+                    walk(column+1)
+                }
+                until(5000,"land again"){frame().grounded}
+                shot("landed")
+            }
+        }
+    }
+
+    private fun duel(call:String){
+        fun settle(ticks:Int=19) {
+            val now=frame().tick
+            until(3500,"presentation after action"){frame().tick>=now+ticks}
+        }
+        if(call=="Call Unstruck")settle()
+        shot("shrine")
+        if(args.getString("loss")=="1"){
+            tap(prompt(call))
+            settle(23)
+            shot("warning")
+            prompt("Recover",28000)
+            settle()
+            shot("loss")
+            tap(prompt("Recover"))
+        }
+        tap(prompt(call))
+        var strikes=0
+        while(strikes<7){
+            until(10000,"tell or relic"){labels().any{it.label.startsWith("Take relic")||it.label.contains("/   Deflect")||it.label.contains("/   Ground")}}
+            if(labels().any{it.label.startsWith("Take relic")})break
+            val guard=if(labels().any{it.label.contains("/   Deflect")})"Deflect" else "Ground"
+            if(strikes<3){settle(23);shot("tell-$strikes")}
+            tap(prompt(guard))
+            val strike=prompt("Strike",6500)
+            if(strikes==0){settle(12);shot("open")}
+            tap(strike)
+            strikes++
+        }
+        settle()
+        shot("quiet")
+        tap(prompt("Take relic"))
+        prompt(if(call=="Call Reed")"Chime lift" else "Tongue lift")
+        settle(25)
+        shot("reward")
+    }
+
+    private fun depthRun(reopened:Boolean){
+        val column=checkNotNull(args.getString("column")).toInt()
+        if(reopened){
+            val y=frame().y
+            shot("return")
+            tap(prompt("Tongue lift"))
+            until(6500,"relic lift"){frame().y<y-25}
+            shot("ascent")
+            if(args.getString("sky")=="1"){
+                repeat(12){
+                    until(6500,"cloud layer or lift"){
+                        labels().any{it.enabled && (it.label=="Tongue lift"||it.label.startsWith("Call Tempest"))}
+                    }
+                    if(labels().any{it.label.startsWith("Call Tempest")}){
+                        duel("Call Tempest")
+                        return
+                    }
+                    tap(prompt("Tongue lift"))
+                    val t=frame().tick
+                    until(1500,"next lift"){frame().tick>t+12}
+                }
+                error("No storm in this ascent")
+            }
+            repeat(5){
+                if(frame().y<12)return@repeat
+                val start=frame().y
+                tap(prompt("Tongue lift",6000))
+                until(6000,"rise again"){frame().y<start-8}
+            }
+            shot("sky")
+            return
+        }
+        if(stage=="echo"){
+            // Leave the player's own receiver intact. The equipped bow, light,
+            // journal and mill all belong to this same earned campaign.
+            prompt("Chime lift")
+            shot("camp")
+            if(frame().y>8.5)tap(prompt("Chime lift"))
+        } else check(frame().stone+frame().earth+frame().moss+frame().lumen==0)
+        shot("start")
+        walk(column)
+        shot("threshold")
+        var cuts=0
+        while(cuts<90){
+            until(7500,"survey settled"){
+                frame().grounded && labels().any{it.enabled && (it.label.startsWith("Cut")||it.label=="Center"||it.label.startsWith("Call Unstruck"))}
+            }
+            val actions=labels()
+            if(actions.any{it.label.startsWith("Call Unstruck")})break
+            if(actions.any{it.label=="Center"}){tap(prompt("Center"));until(3500,"centered"){labels().none{it.label=="Center"}};continue}
+            if(actions.any{it.label.startsWith("Chime /")}){
+                tap(prompt(if(args.getString("rot")=="1")"Chime / Rot" else "Chime / Null"))
+                prompt("Chime lift")
+                shot("chime")
+                continue
+            }
+            if(actions.any{it.label=="Cut alcove"}){
+                shot("slate")
+                tap(prompt("Cut alcove"))
+                prompt("Call Unstruck")
+                break
+            }
+            val y=frame().y
+            tap(prompt("Cut down"))
+            until(9000,"land after cut"){frame().y>y+.7 && frame().grounded}
+            cuts++
+            if(cuts==10||cuts==18)shot("shaft-$cuts")
+        }
+        prompt("Call Unstruck")
+        duel("Call Unstruck")
+        val y=frame().y
+        tap(prompt("Tongue lift"))
+        until(6000,"rise 25 tiles"){frame().y<y-25}
+        shot("flight")
+        until(10000,"back on stone"){frame().grounded && abs(frame().y-y)<.5}
+    }
+    private fun waterworks(route:String){
+        fun waitForTicks(n:Int){
+            val tick=frame().tick
+            until(maxOf(5000L,n*90L),"clock +$n"){frame().tick>=tick+n}
+        }
+        fun hit(s:String){
+            tap(prompt(s))
+            waitForTicks(12)
+            log("after $s "+labels())
+        }
+        fun watch(s:String){
+            log("capture $s "+labels()+" stock "+frame())
+            shot(s)
+        }
+        val ore=args.getString("ore")?.toInt()?:-7
+        val span=args.getString("span")?.toInt()?:-12
+        when(route){
+            "quarry"->{
+                hit("River")
+                watch("bearing")
+                if(frame().y<9.0)walk(ore)
+                watch("flint")
+                hit("Dig")
+                var cuts=0
+                while(frame().stone<(if(args.getString("inlet")=="old")7 else 6) && cuts<6 && frame().y<13.0){
+                    val prev=frame()
+                    tap(prompt("Dig down"))
+                    until(6000,"quarry floor"){frame().y>prev.y+.65 && frame().grounded}
+                    cuts++
+                    log("cut $cuts "+frame())
+                    if(cuts==2)watch("seam")
+                }
+                // Accumulate construction stone by ordinary held side mining.
+                // Stop at six rather than cutting through the next seam.
+                for(side in listOf(-1,1,-1,1,-1,1)){
+                    if(frame().stone>=if(args.getString("inlet")=="old")7 else 6)break
+                    val ox=area.left+area.width()*.83f
+                    val oy=area.top+area.height()*.63f
+                    val last=frame()
+                    send(MotionEvent.ACTION_DOWN,ox,oy)
+                    try{
+                        send(MotionEvent.ACTION_MOVE,ox+side*radius,oy)
+                        until(6000,"work quarry face"){frame().stone>last.stone || frame().tick-last.tick>90}
+                    }finally{send(MotionEvent.ACTION_UP)}
+                    waitForTicks(6)
+                    log("face $side "+frame())
+                }
+                hit("River")
+                watch("stock")
+                hit("Flint knife")
+                watch("knife")
+                hit("Trail")
+                hit("Chime / Null")
+                watch("chime")
+            }
+            "regent"->{
+                tap(prompt("Chime lift"))
+                walk(span)
+                until(7000,"ground after lift"){frame().grounded}
+                hit("River")
+                watch("dry")
+                hit("Nodule")
+                tap(prompt("Trail"))
+                duel("Call Reed")
+                hit("River")
+                watch("seal")
+                hit("Fit Seal")
+                args.getString("inlet")?.let {key->
+                    hit(when(key){ "root"->"Drain roots";"dry"->"Prime mill";"old"->"Fit inlet";else->key })
+                    watch("lined")
+                }
+                if(labels().any{it.label=="Open gate"}) hit("Open gate")
+                watch("release")
+                prompt("Lift marl",18000)
+                watch("hydrated")
+                hit("Lift marl")
+                if(args.getString("inlet")=="old" && frame().stone<1) error("another stone required for pick")
+                hit("Forge pick")
+                hit("Set grate")
+                hit("Float lamp")
+                prompt("Dam outlet")
+                waitForTicks(20)
+                watch("metered")
+            }
+            "wheel"->{
+                hit("River")
+                prompt("Lift grate")
+                watch("resumed")
+                hit("Dam outlet")
+                prompt("Clear dam")
+                waitForTicks(32)
+                watch("stalled")
+                hit("Clear dam")
+                waitForTicks(32)
+                watch("turn")
+                hit("Lift grate")
+                watch("rush")
+                hit("Set grate")
+                watch("meter")
+                tap(prompt("Trail"))
+                tap(prompt("Chime lift"))
+                walk(0,true)
+                until(7000,"home"){frame().grounded}
+                watch("home")
+            }
+        }
+    }
+
+    private fun homestead(route:String) {
+        fun waitTicks(n:Int){
+            val t=frame().tick
+            until(6000,"$n simulation ticks"){frame().tick>=t+n}
+        }
+        fun selectTab(s:String){
+            tap(prompt(s))
+            SystemClock.sleep(400)
+            log("opened $s "+labels())
+        }
+        fun photo(s:String){
+            SystemClock.sleep(275)
+            log("state $s "+labels())
+            shot(s)
+        }
+        fun hit(s:String){
+            tap(prompt(s))
+            SystemClock.sleep(390)
+        }
+        val shaft=args.getString("column")?.toInt()?:4
+        when(route){
+            "grove"->{
+                check(frame().stone+frame().earth+frame().moss+frame().lumen==0)
+                photo("start")
+                selectTab("Grove")
+                photo("kit")
+                use("Branch");use("Bark cord");use("Flake");use("Make axe")
+                waitTicks(18)
+                photo("axe")
+                args.getString("tree")?.toInt()?.let{walk(it)}
+                var taps=0
+                while(taps<10 && labels().none{it.label=="Take logs"}){
+                    until(6500,"trunk or logs"){labels().any{it.label=="Take logs" || it.label=="Chop"}}
+                    if(labels().any{it.label=="Take logs"}) break
+                    tap(prompt("Chop"))
+                    waitTicks(14)
+                    taps++
+                    if(taps==1)photo("notch")
+                    if(taps==4)shot("fall")
+                }
+                prompt("Take logs")
+                photo("down")
+                use("Take logs")
+                photo("stump")
+                if(labels().any{it.label=="Plant"}){hit("Plant");photo("sapling")}
+                if(args.containsKey("tree"))walk(0)
+                selectTab("Market")
+                photo("offer")
+                hit("Sell 100C")
+                photo("bronze")
+                prompt("Lamp 40C")
+                if(args.getString("kit")=="on"){
+                    selectTab("Kit")
+                    hit("Next")
+                    hit("Next")
+                    hit("Make 6")
+                    prompt("Stow")
+                    photo("ammo")
+                }
+            }
+            "shaft","brace"->{
+                selectTab("Grove")
+                photo("saved-stump")
+                check(labels().none{it.label=="Take logs"||it.label=="Branch"})
+                selectTab("Dig")
+                photo("bank")
+                walk(shaft,true)
+                photo("lip")
+                var cuts=0
+                while(cuts<12){
+                    until(7000,"bank settled"){frame().grounded && labels().any{it.label=="Footway"||it.label=="Dig down"}}
+                    if(labels().any{it.label=="Footway"})break
+                    val y=frame().y
+                    tap(prompt("Dig down"))
+                    until(6500,"land after excavation"){frame().grounded && frame().y>y+.65}
+                    cuts++
+                    if(cuts==2||cuts==4)photo("cut-$cuts")
+                }
+                photo("under")
+                if(labels().any{it.label=="Wall 1W"}){
+                    hit("Wall 1W")
+                    prompt("Lift wall")
+                    photo("lining")
+                    use("Lift wall")
+                    photo("exposed")
+                    hit("Wall 1W")
+                }
+                use("Footway")
+                prompt("Cut plug")
+                photo("plug")
+                if(route=="brace"){hit("Brace 1W");prompt("Unbrace");photo("beam")}
+                val before=frame().tick
+                tap(prompt("Cut plug"))
+                waitTicks(9)
+                shot("grains")
+                walk(shaft+1)
+                log("under sand after "+(frame().tick-before))
+                shot("risk")
+                if(route=="brace"){
+                    waitTicks(330)
+                    check(labels().none{it.label=="Respawn"})
+                    photo("safe")
+                }else{
+                    val successor=args.getString("oath")=="on"
+                    val resume=if(successor)"New scout" else "Respawn"
+                    prompt(resume,22000)
+                    photo("death")
+                    check(labels().none {it.label==if(successor)"Respawn" else "New scout"})
+                    tap(prompt(resume))
+                    until(7000,"home after death"){abs(frame().x-.5)<.7 && frame().grounded}
+                    photo("home")
+                }
+            }
+            "recover"->{
+                selectTab("Market")
+                photo("marker")
+                // A previous attempt may have slipped off the edge. Use the
+                // earned lift to leave the trench, never move the actor by fiat.
+                if(frame().y>9.0){
+                    selectTab("Trail")
+                    tap(prompt("Chime lift"))
+                    walk(shaft-1,true)
+                    until(6000,"bank after lift"){frame().grounded && frame().y<9.0}
+                    selectTab("Market")
+                } else walk(shaft-1,true)
+                prompt("Recover")
+                photo("pack")
+                hit("Recover")
+                check(labels().none{it.label=="Recover"})
+                photo("owned")
+                walk(0,true)
+                val old=frame().lumen
+                hit("Lamp 40C")
+                until(4500,"bought one lamp"){frame().lumen==old+1}
+                photo("receipt")
+            }
+            "returnhome"->{
+                selectTab("Market")
+                photo("ledger")
+                check(frame().lumen>0)
+                selectTab("Grove")
+                photo("return")
+                selectTab("Dig")
+                walk(shaft-1,true)
+                photo("collapse")
+                val balance=frame().lumen
+                hit("Fit lamp")
+                until(6000,"spend purchased lamp"){frame().lumen==balance-1}
+                photo("light")
+            }
+            "bore"->{
+                selectTab("Kit")
+                prompt("Stow")
+                photo("retained")
+                if(args.getString("bow")=="on"){
+                    hit("Prev")
+                    hit("Make")
+                    hit("Equip")
+                    prompt("Stow")
+                    photo("bow")
+                }
+                selectTab("Trail")
+                // Cross the flint cut with one deliberate lift from its
+                // eastern lip, or climb straight out if already inside.
+                if(frame().x > -4.0 && frame().y < 9.0) walk(-4,true)
+                tap(prompt("Chime lift"))
+                walk(-12,true)
+                until(7000,"mill bank"){frame().grounded}
+                selectTab("River")
+                hit("Lift grate")
+                walk(-10)
+                photo("fault")
+                hit("Brace 1W")
+                walk(0,true)
+                until(7000,"home bank"){frame().grounded}
+                selectTab("Dig")
+                repeat(2){
+                    val y=frame().y
+                    hit("Dig down")
+                    until(7000,"pilot"){frame().grounded && frame().y>y+.6}
+                }
+                selectTab("River")
+                photo("pilot")
+                hit("Bore home")
+                hit("Recall lamp")
+                prompt("Lift marl",18000)
+                photo("branch")
+            }
+            "bed"->{
+                if(args.getString("bow")=="on"){
+                    selectTab("Kit")
+                    prompt("Stow")
+                    photo("bow-restored")
+                }
+                selectTab("River")
+                prompt("Lift marl",18000)
+                photo("receiver")
+                hit("Lift marl")
+                photo("harvest")
+                hit("Lift grate")
+                waitTicks(36)
+                photo("removed")
+                hit("Bore home")
+                waitTicks(36)
+                photo("diverted")
+            }
+            "relight"->{
+                selectTab("Dig")
+                photo("reopened")
+                // A natural Lumen seam in a Deep Country bank remains
+                // separate from the one purchased and installed here.
+                val saved=File(test.targetContext.filesDir,"vesperwake-world-slot-1.bin").readBytes()
+                val expected=java.nio.ByteBuffer.wrap(saved).getInt(38+53)
+                check(frame().lumen==expected)
+                log("purchased lamp still installed, loose stock="+expected)
+                selectTab("Market")
+                check(labels().none{it.label=="Recover"})
+                photo("cleared")
+            }
+        }
+    }
+    fun run() {
+        val legs=linkedMapOf<String,()->Unit>(
+            "grove" to { homestead("grove") },
+            "quarry" to { waterworks("quarry") },
+            "regent" to { waterworks("regent") },
+            "wheel" to { waterworks("wheel") },
+            "shaft" to { homestead("shaft") },
+            "brace" to { homestead("brace") },
+            "recover" to { homestead("recover") },
+            "returnhome" to { homestead("returnhome") },
+            "bore" to { homestead("bore") },
+            "bed" to { homestead("bed") },
+            "relight" to { homestead("relight") },
+            "echo" to { depthRun(false) },
+            "depth" to { depthRun(false) },
+            "tongue" to { depthRun(true) },
+            "cut" to { walk(0); shot("reed"); use("Cut wick") },
+            "pry" to { walk(1); use("Pry stone") },
+            "amber" to { walk(2); use("Extract peat") },
+            "tracks" to { walk(3); use("Read heron") },
+            "fitting" to { walk(5); use("Salvage wheel") },
+            "lamp" to { walk(-1); use("Bind lamp") },
+            "bench" to { walk(-1); use("Build bench"); shot("workspace") },
+            "lure" to { walk(3); use("Set heron") },
+            "drill" to { drill(); shot("lock") },
+            "rune" to { use("Left rune"); use("Right rune"); use("Left rune"); shot("drive") },
+            "exit" to { climb("Vault jump") },
+            "weave" to { walk(-1); use("Weave crown") },
+            "fight" to { fight() },
+            "fit" to { walk(-1,true); use("Fit seal"); shot("mill") },
+            "recut" to { walk(0); use("Cut wick",30000) },
+            "spin" to {
+                walk(-1)
+                val a=prompt("Mill 2")
+                tap(a)
+                val t=frame().tick
+                until(2000,"mill turn") { frame().tick>=t+12 }
+                shot("lumen")
+            },
+            "grit" to { walk(105,true); shot("tower"); use("Lift glass") },
+            "wind" to { walk(-1,true); use("Wind line"); shot("line") },
+            "hook" to { walk(4); prompt("Hook wall"); shot("shaft"); climb("Hook wall") },
+            "reuse" to { walk(4); prompt("Hook wall"); shot("reopened"); climb("Hook wall") },
+            "trail" to { trail(false) },
+            "return" to { trail(true) },
+            "west" to {
+                val wheel=checkNotNull(args.getString("wheel")).toInt()
+                val reed=checkNotNull(args.getString("reed")).toInt()
+                walk(reed)
+                use("Cut wick")
+                val gather=args.getString("gather")?.toInt()
+                if(gather!=null) {
+                    walk(gather)
+                    val x=area.left+area.width()*.83f
+                    val y=area.top+area.height()*.65f
+                    send(MotionEvent.ACTION_DOWN,x,y)
+                    try {
+                        send(MotionEvent.ACTION_MOVE,x,y+radius)
+                        until(2500,"collect bank") { frame().moss>0 }
+                    } finally { send(MotionEvent.ACTION_UP) }
+                }
+                walk(wheel)
+                shot("approach")
+                use(checkNotNull(args.getString("choice")))
+                shot("flow")
+                val before=frame().lumen
+                tap(prompt("Mill 2"))
+                until(4500,"milled fiber") { frame().lumen==before+2 }
+                shot("milled")
+            }
+        )
+        val keys=legs.keys.toList()
+        val from=args.getString("from") ?: "cut"
+        val to=args.getString("until") ?: if(from=="reuse") "reuse" else "hook"
+        require(from in keys && to in keys && keys.indexOf(from)<=keys.indexOf(to)) { "Choose legs from $keys" }
+        trace.writeText("uptime_ms\ttick\tx\ty\tleg\tevent\n")
+        test.runOnMainSync {
+            val at=IntArray(2)
+            field.getLocationOnScreen(at)
+            area.set(at[0],at[1],at[0]+field.width,at[1]+field.height)
+            tray.getLocationOnScreen(at)
+            area.bottom=at[1]
+            radius=minOf(ControlStore(test.targetContext).read().sizeDp*field.resources.displayMetrics.density,area.width()*.14f,area.height()*.17f)
+            field.setTag(R.id.vesper_prisma_proof,pose)
+        }
+        try {
+            until(10000,"first rendered player") { pose.get()!=null }
+            val continental=from in listOf("quarry","regent","wheel","grove","shaft","brace","recover","returnhome","relight","bore","bed","echo","depth","tongue","trail","return")
+            val actual=frame()
+            val expected=args.getString("seed")?.toLong()
+            if(continental){
+                check(expected!=null && actual.nativeSeed==expected && actual.profile==(args.getString("size")?.toInt()?:0)) {
+                    "Wrong native profile or seed. Found ${actual.profile} ${actual.nativeSeed}"
+                }
+                val bytes=File(test.targetContext.filesDir,"vesperwake-world-slot-1.bin").readBytes()
+                val b=java.nio.ByteBuffer.wrap(bytes)
+                check(b.int==0x56504331 && b.getLong(24)==expected && b.get(32).toInt()==actual.profile)
+                val terrain=b.getShort(6).toInt()
+                args.getString("terrain")?.toInt()?.let{check(terrain==it){"Wrong terrain revision $terrain"}}
+                log("native + VPC1 verified seed=$expected size=${actual.profile} terrain=$terrain envelope="+b.getShort(4))
+            }else check(actual.profile<0 && (expected==null || actual.nativeSeed==expected))
+            log("begin $from through $to $area radius=$radius")
+            for(name in keys.subList(keys.indexOf(from),keys.indexOf(to)+1)) {
+                stage=name
+                log("start")
+                legs.getValue(name)()
+                log("done")
+            }
+            save()
+        } catch(t:Throwable) {
+            log("failed $t")
+            runCatching { shot("failure") }
+            val p=pose.get()
+            throw IllegalStateException("Leg $stage at ${p?.x},${p?.y}, tick ${p?.tick}. $t",t)
+        } finally {
+            test.runOnMainSync { field.setTag(R.id.vesper_prisma_proof,null) }
+        }
+    }
+}

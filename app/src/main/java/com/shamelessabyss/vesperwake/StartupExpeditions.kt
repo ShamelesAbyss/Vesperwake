@@ -92,7 +92,8 @@ internal class StartupExpeditions(
             filters = arrayOf(InputFilter.LengthFilter(20))
         }
         val dialog = AlertDialog.Builder(activity,R.style.VesperFieldworkDialog).setTitle("Start ${slot.displayName}")
-            .setMessage("Enter a seed or choose a random one. Creating this expedition does not replace any existing world.")
+            .setMessage("Enter a seed or choose a random one. Creating this expedition does not replace any existing world." +
+                (HeroWardrobe(activity).chosen?.let { "\nHero · "+it.name } ?: ""))
             .setView(seed).setPositiveButton("Create", null).setNeutralButton("Random seed", null)
             .setNegativeButton("Cancel", null).create()
         show(dialog)
@@ -113,6 +114,7 @@ internal class StartupExpeditions(
         show(saving)
         WorldLane.worker.execute {
             val made = runCatching { directory.createWithReceipt(slot, seed) }.getOrNull()
+            HeroWardrobe(activity).assign(made)
             main.post {
                 if (!owns(saving)) return@post
                 val success = made?.status == WorldCreationStatus.CREATED

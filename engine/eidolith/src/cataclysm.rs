@@ -170,7 +170,11 @@ impl History {
         }
     }
     pub fn admits(&self, b: Boss) -> bool {
-        b.compatible(self.blight) && (b.qualifies() || self.age() == Age::Ascension)
+        // The Oracle rises from a cooled Furnace. Validate the same prerequisite
+        // at claim and on decode that station discovery enforces in the field.
+        b.compatible(self.blight)
+            && (b.qualifies() || self.age() == Age::Ascension)
+            && (b != Boss::CinderOracle || self.has(Boss::KilnHeart))
     }
     /// Invoke only on authoritative defeat. Commit the returned reward and this
     /// updated history together before publishing effects or unlocking a station.

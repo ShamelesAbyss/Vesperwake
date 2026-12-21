@@ -166,7 +166,8 @@ int32_t eidolith_runtime_set_gpu_duration_us_v2(
     uint64_t gpu_us);
 
 uint64_t eidolith_world_begin_v2(EidolithRuntime* handle, int64_t seed);
-int32_t eidolith_world_create_continental_save_v1(int64_t, uint64_t, uint64_t, uint32_t, uint8_t*, size_t);
+int32_t eidolith_world_create_continental_save_v2(int64_t, uint64_t, uint64_t, uint32_t, uint32_t, uint8_t*, size_t);
+int32_t eidolith_world_create_oath_v1(int64_t, uint64_t, uint64_t, uint32_t, uint32_t, uint64_t, uint64_t, uint8_t*, size_t);
 int32_t eidolith_world_profile_v1(const EidolithRuntime*);
 int32_t eidolith_world_terrain_query_v1(const EidolithRuntime*, int32_t, int32_t, uint8_t);
 uint64_t eidolith_world_decode_v2(EidolithRuntime* handle, const uint8_t* bytes, size_t len);
@@ -192,6 +193,7 @@ int32_t eidolith_world_place_v2(
     uint8_t tile);
 int32_t eidolith_water_road_v1(EidolithRuntime*, uint64_t, uint32_t, int32_t, int32_t, int32_t*, size_t);
 int32_t eidolith_world_craft_v2(EidolithRuntime* handle, uint32_t recipe_id, int32_t amount);
+int32_t eidolith_world_mineral_state_v1(const EidolithRuntime* handle, int32_t* out_state_4);
 int32_t eidolith_world_craft_pick_v2(EidolithRuntime* handle);
 int32_t eidolith_world_build_camp_v2(EidolithRuntime* handle, int32_t x0, int32_t y0);
 int32_t eidolith_world_build_switchback_v2(EidolithRuntime* handle, int32_t x0, int32_t y0, int32_t dir);
@@ -398,7 +400,10 @@ Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeSetPaused(
     jboolean paused) {
     auto* host = reinterpret_cast<NexusHost*>(handle);
     if (!host || !host->runtime) return;
-    eidolith_runtime_set_audio_paused_v2(host->runtime, paused ? 1 : 0);
+    {
+        std::lock_guard<std::mutex> lock(host->runtime_mu);
+        eidolith_runtime_set_audio_paused_v2(host->runtime, paused ? 1 : 0);
+    }
     host->vulkan.setPaused(paused);
     if (host->aaudio) {
         if (paused) AAudioStream_requestPause(host->aaudio);
@@ -872,11 +877,25 @@ Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeWorldBegin(
 
 extern "C" JNIEXPORT jbyteArray JNICALL
 Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeCreateContinentalSave(
-    JNIEnv* env, jclass, jlong seed, jlong high, jlong low, jint size) {
-    if (size < 0) return nullptr;
+    JNIEnv* env, jclass, jlong seed, jlong high, jlong low, jint size, jint difficulty) {
+    if (size < 0 || difficulty < 0 || difficulty > 2) return nullptr;
     std::vector<uint8_t> bytes(8192);
-    const int32_t len = eidolith_world_create_continental_save_v1(seed, static_cast<uint64_t>(high),
-        static_cast<uint64_t>(low), static_cast<uint32_t>(size), bytes.data(), bytes.size());
+    const int32_t len = eidolith_world_create_continental_save_v2(seed, static_cast<uint64_t>(high),
+        static_cast<uint64_t>(low), static_cast<uint32_t>(size), static_cast<uint32_t>(difficulty), bytes.data(), bytes.size());
+    if (len <= 0 || static_cast<size_t>(len) > bytes.size()) return nullptr;
+    jbyteArray result = env->NewByteArray(len);
+    if (result) env->SetByteArrayRegion(result, 0, len, reinterpret_cast<const jbyte*>(bytes.data()));
+    return result;
+}
+
+extern "C" JNIEXPORT jbyteArray JNICALL
+Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeCreateOathSave(
+    JNIEnv* env, jclass, jlong seed, jlong high, jlong low, jint size, jint difficulty, jlong heroHigh, jlong heroLow) {
+    if (size < 0 || difficulty < 0 || difficulty > 2) return nullptr;
+    std::vector<uint8_t> bytes(8192);
+    const int32_t len = eidolith_world_create_oath_v1(seed, static_cast<uint64_t>(high),
+        static_cast<uint64_t>(low), static_cast<uint32_t>(size), static_cast<uint32_t>(difficulty),
+        static_cast<uint64_t>(heroHigh), static_cast<uint64_t>(heroLow), bytes.data(), bytes.size());
     if (len <= 0 || static_cast<size_t>(len) > bytes.size()) return nullptr;
     jbyteArray result = env->NewByteArray(len);
     if (result) env->SetByteArrayRegion(result, 0, len, reinterpret_cast<const jbyte*>(bytes.data()));
@@ -901,13 +920,16 @@ Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeWorldTerrainQuery
     return eidolith_world_terrain_query_v1(host->runtime, x, y, elevation);
 }
 
+// VSPR + VPC1 + WLD1 + RRT1 directory, bounded pages and LET1.
+// Mirror ContinentalSlotSave.MAX_BYTES and Rust MAX_NATIVE_SAVE_LENGTH.
+static constexpr jsize kMaxNativeSlot = 104 + 9 * 8192 + 38 + 4 + 50 + 40 + 262144 + 512 + 628;
 extern "C" JNIEXPORT jlong JNICALL
 Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeWorldDecode(
     JNIEnv* env, jclass /*clazz*/, jlong handle, jbyteArray bytes) {
     auto* host = reinterpret_cast<NexusHost*>(handle);
     if (!host || !host->runtime || !bytes) return 0;
     const jsize len = env->GetArrayLength(bytes);
-    if (len <= 0 || len > 131072) return 0;
+    if (len <= 0 || len > kMaxNativeSlot) return 0;
     std::vector<uint8_t> buf(static_cast<size_t>(len));
     env->GetByteArrayRegion(bytes, 0, len, reinterpret_cast<jbyte*>(buf.data()));
     std::lock_guard<std::mutex> lock(host->runtime_mu);
@@ -919,13 +941,13 @@ Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeWorldEncode(
     JNIEnv* env, jclass /*clazz*/, jlong handle) {
     auto* host = reinterpret_cast<NexusHost*>(handle);
     if (!host || !host->runtime) return nullptr;
-    std::vector<uint8_t> buf(80000);
+    std::vector<uint8_t> buf(kMaxNativeSlot);
     int32_t n = 0;
     {
         std::lock_guard<std::mutex> lock(host->runtime_mu);
         n = eidolith_world_encode_v2(host->runtime, buf.data(), buf.size());
     }
-    if (n <= 0) return nullptr;
+    if (n <= 0 || static_cast<size_t>(n) > buf.size()) return nullptr;
     jbyteArray out = env->NewByteArray(n);
     if (!out) return nullptr;
     env->SetByteArrayRegion(out, 0, n, reinterpret_cast<const jbyte*>(buf.data()));
@@ -1002,6 +1024,22 @@ Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeWorldCraft(
     const bool ok = eidolith_world_craft_v2(host->runtime, static_cast<uint32_t>(recipeId), amount) == 1;
     if (ok) host->sound_events++;
     return ok ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeWorldMineralState(
+    JNIEnv* env, jclass /*clazz*/, jlong handle, jintArray outState4) {
+    auto* host = reinterpret_cast<NexusHost*>(handle);
+    if (!host || !host->runtime || !outState4 || env->GetArrayLength(outState4) < 4) return JNI_FALSE;
+    jint st[4]{};
+    int32_t rc;
+    {
+        std::lock_guard<std::mutex> lock(host->runtime_mu);
+        rc = eidolith_world_mineral_state_v1(host->runtime, st);
+    }
+    if (rc != 0) return JNI_FALSE;
+    env->SetIntArrayRegion(outState4, 0, 4, st);
+    return JNI_TRUE;
 }
 
 extern "C" JNIEXPORT jboolean JNICALL
@@ -1190,7 +1228,12 @@ Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeExportSentinelJso
     auto* host = reinterpret_cast<NexusHost*>(handle);
     if (!host || !host->runtime) return env->NewStringUTF("{}");
     uint8_t buf[4096];
-    const int32_t written = eidolith_runtime_export_sentinel_json_v2(host->runtime, buf, sizeof(buf) - 1);
+    int32_t written;
+    {
+        // Export borrows the mutable simulation owner. AAudio owns a separate stream.
+        std::lock_guard<std::mutex> lock(host->runtime_mu);
+        written = eidolith_runtime_export_sentinel_json_v2(host->runtime, buf, sizeof(buf) - 1);
+    }
     if (written <= 0) return env->NewStringUTF("{}");
     buf[written] = '\0';
     return env->NewStringUTF(reinterpret_cast<const char*>(buf));

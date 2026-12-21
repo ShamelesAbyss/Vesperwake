@@ -3,10 +3,12 @@
 use crate::chunk::{Chunk, Viewport, CHUNK_SIDE};
 use crate::genesis::{self, stream::Stream, Cell, Habitat, Matter, Size};
 
+pub mod deep_country;
 pub mod population;
 pub mod region_store;
 pub mod scheduling;
 pub mod terrain;
+pub mod world_plan;
 
 pub const GENERATOR_VERSION: u16 = 1;
 

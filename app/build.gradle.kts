@@ -3,28 +3,48 @@ val enableVulkanProbe = providers.gradleProperty("vesperVulkanProbe").map(String
 val enableWsi = providers.gradleProperty("vesperWsiPreview").map(String::toBoolean).orElse(false).get()
 val genesisPreview = providers.gradleProperty("vesperGenesisPreview").map(String::toBoolean).orElse(false).get()
 val prismaPreview = providers.gradleProperty("vesperPrismaPreview").map(String::toBoolean).orElse(false).get()
-val qaTester = providers.gradleProperty("vesperQaTester").map(String::toBoolean).orElse(false).get()
+// Private expeditions have a separate data directory on both test architectures.
+val rootsQa = providers.gradleProperty("vesperRootsQa").map(String::toBoolean).orElse(false).get()
+val wildQa = rootsQa || providers.gradleProperty("vesperWildQa").map(String::toBoolean).orElse(false).get()
+val trailsQa = wildQa || providers.gradleProperty("vesperTrailsQa").map(String::toBoolean).orElse(false).get()
+val trailsX64 = providers.gradleProperty("vesperTrailsX64").map(String::toBoolean).orElse(false).get()
+val qaTester = trailsQa || providers.gradleProperty("vesperQaTester").map(String::toBoolean).orElse(false).get()
+val livingPlanetM3 = providers.gradleProperty("vesperLivingPlanetM3").map(String::toBoolean).orElse(false).get()
+val deepCountryQa = providers.gradleProperty("vesperDeepCountryQa").map(String::toBoolean).orElse(false).get()
+val livingPlanetV = providers.gradleProperty("vesperLivingPlanetV").map(String::toBoolean).orElse(false).get()
+require(!trailsX64 || trailsQa || livingPlanetV)
 // Only the disposable release-mode emulator fixture uses x86_64.
 val ascensionFixtureX64 = providers.gradleProperty("vesperAscensionFixtureX64").map(String::toBoolean).orElse(false).get()
-val engineeringTools = providers.gradleProperty("vesperEngineeringTools").map(String::toBoolean).orElse(false).get()
+val debugX64 = providers.gradleProperty("vesperDebugX64").map(String::toBoolean).orElse(false).get()
+require(!debugX64 || listOf(ascensionFixtureX64,enableWsi,enableVulkanProbe,qaTester,livingPlanetM3,deepCountryQa,livingPlanetV).none { it }) {
+    "Emulator debugging is only available for standard, Genesis and Prisma development packages"
+}
+val engineeringTools = debugX64 || providers.gradleProperty("vesperEngineeringTools").map(String::toBoolean).orElse(false).get()
+require(!livingPlanetV || !engineeringTools)
 val qaVersionName = providers.gradleProperty("vesperQaVersionName").orElse("0.0.3-qa").get()
 val gitShortSha = providers.exec {
     commandLine("git", "rev-parse", "--short=7", "HEAD")
 }.standardOutput.asText.map { it.trim().ifEmpty { "unknown" } }.orElse("unknown").get()
 val buildFlavorLabel = when {
     ascensionFixtureX64 -> "preflight-x86-fixture"
+    rootsQa -> "roots-and-ruin"
+    wildQa -> "wild-between"
+    trailsQa -> "qa-trails"
+    deepCountryQa -> "qa-deepcountry"
+    livingPlanetV -> "world-remembers"
+    livingPlanetM3 -> "livingplanet-iv"
     qaTester -> "qa-omega"
     prismaPreview -> "preview-prisma"
     genesisPreview -> "preview-genesis"
     else -> "standard"
 }
-require(listOf(enableWsi,enableVulkanProbe,genesisPreview,prismaPreview,qaTester).count { it }<=1) { "Select at most one experimental Android build flag" }
-require(!ascensionFixtureX64 || listOf(enableWsi,enableVulkanProbe,genesisPreview,prismaPreview,qaTester).none { it }) {
+require(listOf(enableWsi,enableVulkanProbe,genesisPreview,prismaPreview,qaTester,livingPlanetM3,deepCountryQa,livingPlanetV).count { it }<=1) { "Select at most one experimental Android build flag" }
+require(!ascensionFixtureX64 || listOf(enableWsi,enableVulkanProbe,genesisPreview,prismaPreview,qaTester,livingPlanetM3,deepCountryQa,livingPlanetV).none { it }) {
     "The x86_64 launch fixture cannot be combined with a preview"
 }
 androidComponents {
     // Explicitly no preview-enabled release variant.
-    beforeVariants(selector().withBuildType("release")) { if (enableWsi || enableVulkanProbe || genesisPreview || prismaPreview || qaTester) it.enable = false }
+    beforeVariants(selector().withBuildType("release")) { if (debugX64 || enableWsi || enableVulkanProbe || genesisPreview || prismaPreview || qaTester || livingPlanetM3 || deepCountryQa || livingPlanetV) it.enable = false }
 }
 android {
     buildFeatures { buildConfig = true }
@@ -39,11 +59,22 @@ android {
         }
         sourceSets.getByName("androidTest").java.srcDir("src/wsiPreviewTest/java")
     }
-    val eidolithRustTarget = if (ascensionFixtureX64) "x86_64-linux-android" else "aarch64-linux-android"
+    val eidolithRustTarget = if (debugX64 || ascensionFixtureX64 || trailsX64) "x86_64-linux-android" else "aarch64-linux-android"
     val eidolithFfi = rootProject.file("engine/eidolith-ffi/target/$eidolithRustTarget/release/libeidolith_ffi.a")
     val hasEidolithFfi = eidolithFfi.isFile
+    require(!debugX64 || (hasEidolithFfi && eidolithFfi.length()>0)) { "Build the x86_64 debug FFI first" }
+    require(!trailsQa || (hasEidolithFfi && eidolithFfi.length()>0)) { "Build the expedition FFI first" }
     require(!ascensionFixtureX64 || hasEidolithFfi) {
         "Build the x86_64 EIDOLITH Rust archive before assembling the launch fixture"
+    }
+    require(!livingPlanetM3 || hasEidolithFfi) {
+        "Build ARM64 libeidolith_ffi.a before assembling Living Planet M3"
+    }
+    require(!deepCountryQa || hasEidolithFfi) {
+        "Build ARM64 libeidolith_ffi.a before assembling Deep Country QA"
+    }
+    require(!livingPlanetV || hasEidolithFfi) {
+        "Build ARM64 libeidolith_ffi.a before assembling Living Planet V"
     }
     if (enableVulkanProbe || enableWsi || hasEidolithFfi) {
         ndkVersion = "27.2.12479018"
@@ -54,10 +85,22 @@ android {
     namespace = "com.shamelessabyss.vesperwake"
     compileSdk = 35
     defaultConfig {
-        applicationId = when { qaTester -> "com.shamelessabyss.vesperwake.qa.omega"
+        applicationId = when { rootsQa -> "com.shamelessabyss.vesperwake.qa.roots"
+            wildQa -> "com.shamelessabyss.vesperwake.qa.wild"
+            trailsQa -> "com.shamelessabyss.vesperwake.qa.trails"
+            livingPlanetV -> "com.shamelessabyss.vesperwake.qa.river"
+            deepCountryQa -> "com.shamelessabyss.vesperwake.qa.deepcountry"
+            livingPlanetM3 -> "com.shamelessabyss.vesperwake.livingplanet.m3"
+            qaTester -> "com.shamelessabyss.vesperwake.qa.omega"
             prismaPreview -> "com.shamelessabyss.vesperwake.preview.prisma"
             genesisPreview -> "com.shamelessabyss.vesperwake.preview.genesis"; else -> "com.shamelessabyss.vesperwake" }
-        manifestPlaceholders["vesperAppLabel"] = when { qaTester -> "Vesperwake v0.0.3 QA"
+        manifestPlaceholders["vesperAppLabel"] = when { rootsQa -> "Vesperwake Roots QA"
+            wildQa -> "Vesperwake Wild QA"
+            trailsQa -> "Vesperwake Trails QA"
+            livingPlanetV -> "Vesperwake • Living Planet V"
+            deepCountryQa -> "Vesperwake • Deep Country QA"
+            livingPlanetM3 -> "Vesperwake • Living Planet IV"
+            qaTester -> "Vesperwake v0.0.3 QA"
             prismaPreview -> "Vesperwake Prisma Preview"
             genesisPreview -> "Vesperwake Genesis Preview"; else -> "Vesperwake" }
         manifestPlaceholders["vesperFieldExported"] = false
@@ -72,7 +115,7 @@ android {
         if (enableVulkanProbe || enableWsi || hasEidolithFfi) {
             ndk {
                 abiFilters += when {
-                    ascensionFixtureX64 -> listOf("x86_64")
+                    debugX64 || ascensionFixtureX64 || trailsX64 -> listOf("x86_64")
                     hasEidolithFfi && !enableVulkanProbe && !enableWsi -> listOf("arm64-v8a")
                     else -> listOf("arm64-v8a", "x86_64")
                 }
@@ -92,14 +135,17 @@ android {
             }
         }
         testInstrumentationRunner = if(enableWsi) "com.shamelessabyss.vesperwake.WsiSmoke" else "com.shamelessabyss.vesperwake.GenesisSmoke"
-        versionCode = 3
+        versionCode = when { livingPlanetV -> 30013; deepCountryQa -> 30004; livingPlanetM3 -> 30003; else -> 4 }
         versionName = when { ascensionFixtureX64 -> "preflight-x86.$gitShortSha"
+            livingPlanetV -> "0.0.4-preview8.$gitShortSha"
+            deepCountryQa -> "0.0.4-deepcountry.$gitShortSha"
+            livingPlanetM3 -> "0.0.4-lp4.$gitShortSha"
             qaTester -> "$qaVersionName.$gitShortSha"
             prismaPreview -> "0.1.0-prisma-preview.dev"
-            genesisPreview -> "0.2.0-genesis-preview.dev"; else -> "0.0.3" }
+            genesisPreview -> "0.2.0-genesis-preview.dev"; else -> "0.0.4" }
     }
     buildTypes.getByName("debug") {
-        manifestPlaceholders["vesperFieldExported"] = true
+        manifestPlaceholders["vesperFieldExported"] = !(livingPlanetM3 || deepCountryQa || livingPlanetV)
         if(enableWsi) applicationIdSuffix = ".wsi"
     }
     compileOptions {
