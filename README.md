@@ -28,6 +28,7 @@ An original **offline Android sandbox** about exploring seeded worlds, building 
 
 | Track | What you can play |
 | :-- | :-- |
+| **River QA** · [Afterglow 30046](release/river-30046.md) | Listen for 40 regional calls, follow hillside wildlife through the rain and see branches stay attached as a tree falls. Private tester. |
 | **River QA** · [Longwatch 30045](release/river-30045.md) | Use **Survey → Guide** to find a lost Pack or a marked cave entrance. Watch wildlife drop onto lower shelves as you dig. Private tester. |
 | **River QA** · [Cinderpath 30044](release/river-30044.md) | Follow violet sparks from the Walking Furnace to the [Oracle of Ash](docs/NIGHTFALL_ORACLE.md). Filter worn gear and plan your next craft. Includes the Wind Bells route. Private tester. |
 | **River QA** · [Farshore 30043](release/river-30043.md) | Try [Wind Bells](docs/NIGHTFALL_SKY_BELLS.md) under **New expedition**. Repair a bell on a floating island and mark your route with three temporary pins. Private tester. |

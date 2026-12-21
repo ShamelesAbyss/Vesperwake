@@ -1,5 +1,13 @@
 # Changelog
 
+### River QA 30046 · [Afterglow](release/river-30046.md)
+
+- Give 40 wild visitors individual positional calls. Keep the existing sound controls and voice limits.
+- Delay moss regrowth in occupied cells, retain feeding animals on hillsides and connect branches during felling.
+- Wrap narrow Pack filters. Speak full bearings in Survey.
+- Refresh display rate on system events. Show active intervals and the actual region in Field diagnostics.
+- Correct the Longwatch fall range to three rows. Save formats remain unchanged.
+
 ### River QA 30045 · [Longwatch](release/river-30045.md)
 
 - Follow known destinations and session pins from Survey. Stop following without clearing a mark.
