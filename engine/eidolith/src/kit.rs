@@ -3,7 +3,7 @@
 use crate::{
     cataclysm::{
         encounters::{Craft, Stock},
-        Age, History, Mineral,
+        Age, Blight, History, Mineral,
     },
     materials::CanonicalMaterial,
     vesper_world::*,
@@ -30,6 +30,12 @@ const SLOTS: [u32; 9] = [
 ];
 const PRODUCTS: u32 = ((1 << LAST) - 1) & !(bit(17) | bit(18) | bit(19));
 const MAX_STACK: u8 = 60;
+const BIND: i32 = 225;
+const FLETCH: i32 = 226;
+const FACE_WEST: i32 = 227;
+const FACE_EAST: i32 = 228;
+const RECOVER_SHAFTS: i32 = 229;
+const ARMOR: u32 = bit(7) | bit(8) | bit(9) | bit(10) | bit(22);
 const LATE: [Craft; 6] = [
     Craft::DawnForge,
     Craft::Wings,
@@ -224,6 +230,19 @@ impl Kit {
     pub(crate) fn paired(&self) -> bool {
         self.wearing(14)
     }
+    fn armor_count(&self) -> i32 {
+        (self.worn & ARMOR).count_ones() as i32
+    }
+    // The entry bow and the Marrow Bow both draw from this one stack.
+    // Dismantling also uses this path, including the final six shafts.
+    fn spend_arrows(&mut self, n: u8, count: u8) {
+        let a = &mut self.ammo[(n - 3) as usize];
+        *a -= count;
+        if *a == 0 {
+            self.owned &= !bit(n);
+            self.worn &= !bit(n);
+        }
+    }
     pub(crate) fn reach(&self) -> i32 {
         match self.active(HAND) {
             2 | 23 if self.active(ARROWS) != 0 => 8,
@@ -242,17 +261,15 @@ impl Kit {
             16 => 190,
             bow @ (2 | 23) if self.active(ARROWS) != 0 => {
                 let n = self.active(ARROWS);
-                let a = &mut self.ammo[(n - 3) as usize];
-                *a -= 1;
-                if *a == 0 {
-                    self.owned &= !bit(n);
-                    self.worn &= !bit(n);
-                }
+                self.spend_arrows(n, 1);
                 115 + u32::from(n - 3) * 25 + if bow == 23 { 30 } else { 0 }
             }
             _ => 100,
         };
-        base * scale / 100
+        // Multiplicative bonus for all four distinct armor slots. Calculate
+        // once before rounding so small paired strikes keep their benefit.
+        let bonus = if self.armor_count() == 4 { 110 } else { 100 };
+        ((u64::from(base) * u64::from(scale) * bonus / 10_000).min(u64::from(u32::MAX))) as u32
     }
     fn forge(&self, h: &History, n: u8) -> Option<[u8; 4]> {
         let [silver, slag, crystal, amber] = self.stock.map(u16::from);
@@ -281,15 +298,18 @@ impl VesperWorld {
                 .world_plan()
                 .is_some_and(|p| p.reservation_at(x, self.absolute(y)).is_some())
     }
-    // Only work the exposed floor beneath the player. No search through walls.
-    fn kit_seam(&self) -> Option<(i32, i32, usize)> {
-        let x = self.x.floor() as i32;
-        let y = (self.y + 0.72).round() as i32;
+    // The floor or a single exposed face touching the player's lower body.
+    // No search through walls, reservations or player-built stone.
+    fn kit_seam(&self, dx: i32) -> Option<(i32, i32, usize)> {
+        let col = self.x.floor() as i32;
+        let floor = (self.y + 0.72).round() as i32;
+        let x = col + dx;
+        let y = floor - i32::from(dx != 0);
         let k = &self.roots.kit;
         if !self.is_grounded()
             || !self.reachable(x, y)
             || self.tile(x, y) != TILE_STONE
-            || self.tile(x, y - 1) != TILE_AIR
+            || self.tile(col, floor - 1) != TILE_AIR
             || !self.kit_rock(x, y)
             || k.seams.contains(&(x, y))
             || self.edits.contains_key(&(x, y))
@@ -308,6 +328,45 @@ impl VesperWorld {
             Mineral::Dawnslag => 1,
         };
         (k.stock[i] < 20).then_some((x, y, i))
+    }
+    fn kit_cut(&mut self, dx: i32) -> bool {
+        if self.tool_tier < 2 {
+            return false;
+        }
+        let Some((x, y, i)) = self.kit_seam(dx) else {
+            return false;
+        };
+        if !self.mine_material(x, y) {
+            return false;
+        }
+        self.cancel_mining();
+        self.roots.kit.seams.insert((x, y));
+        self.roots.kit.stock[i] += 1;
+        true
+    }
+    fn can_bind(&self) -> bool {
+        (1..100).contains(&self.roots.hearth.hp)
+            && self.inventory[TILE_MOSS as usize] > 0
+            && self.inventory[TILE_EARTH as usize] > 0
+            && self.is_grounded()
+    }
+    // Quote a full bench batch before taking anything. The player selects
+    // the grade by loading arrows, never through a client-supplied price.
+    fn kit_batch(&self) -> Option<u8> {
+        let k = &self.roots.kit;
+        let grade = k.active(ARROWS);
+        if !k.has(12) || grade == 0 || k.ammo[(grade - 3) as usize] > MAX_STACK - 12 {
+            return None;
+        }
+        let [wood, stone, _, _, _, iron, _] = COST[usize::from(grade - 1)];
+        (self.roots.timber >= wood * 2
+            && self.inventory[TILE_STONE as usize] >= stone * 2
+            && self.iron >= iron * 2)
+            .then_some(grade)
+    }
+    fn can_recover_shafts(&self) -> bool {
+        let k = &self.roots.kit;
+        k.has(12) && k.ammo[0] >= 6 && self.roots.timber < 999
     }
     // reason, have, need. Costs and unlocks are evaluated again at commit.
     fn kit_need(&self, n: u8) -> (i32, i32, i32) {
@@ -335,7 +394,29 @@ impl VesperWorld {
                 return (12, 0, 0);
             }
             if n >= 20 {
-                return (if k.forge(h, n).is_some() { 0 } else { 13 }, 0, 0);
+                if k.forge(h, n).is_some() {
+                    return (0, 0, 0);
+                }
+                // Ask the real forge with sufficient materials to distinguish a
+                // missing relic from a short stack, without mutating inventory.
+                let mut supply = Stock {
+                    silver: 20,
+                    slag: 20,
+                    crystal: 5,
+                    amber: 5,
+                    forge: k.has(20),
+                };
+                let reason = if matches!(
+                    (n, h.blight()),
+                    (22, Blight::GildedRot) | (23, Blight::Nullbloom)
+                ) {
+                    1
+                } else if !supply.craft(h, LATE[usize::from(n - 20)]) {
+                    2
+                } else {
+                    3
+                };
+                return (13, reason, 0);
             }
             if n >= 18 && k.stock[usize::from(n - 16)] >= 5 {
                 return (8, 0, 0);
@@ -357,7 +438,7 @@ impl VesperWorld {
         }
         if n == 17 {
             return self
-                .kit_seam()
+                .kit_seam(0)
                 .map_or((14, 0, 0), |(_, _, i)| (0, i as i32 + 1, 0));
         }
         (0, 0, 0)
@@ -387,15 +468,63 @@ impl VesperWorld {
         p[18..21].copy_from_slice(&k.ammo.map(i32::from));
         p[21] = k.active(HAND).into();
         p[22] = k.active(ARROWS).into();
-        p[23] = (k.worn & (bit(7) | bit(8) | bit(9) | bit(10) | bit(22))).count_ones() as i32;
+        p[23] = k.armor_count();
         p[24] = self.tool_tier.into();
         p[25] = need;
         p[26] = k.life();
         p[27] = LAST.into();
+        match n {
+            7 | 12 if k.has(n) => {
+                if self.can_bind() {
+                    p[5] = BIND;
+                }
+                if n == 12 && self.can_recover_shafts() {
+                    p[6] = RECOVER_SHAFTS;
+                }
+            }
+            2 | 23 if k.has(n) && self.kit_batch().is_some() => p[5] = FLETCH,
+            17 if matches!(need, 0 | 14) => {
+                // West and east each use two bits: absent, silver, slag.
+                let mut available = if need == 0 { 6 } else { 5 };
+                for (dx, verb, shift) in [(-1, FACE_WEST, 0), (1, FACE_EAST, 2)] {
+                    if let Some((_, _, i)) = self.kit_seam(dx) {
+                        if available > 6 {
+                            break;
+                        }
+                        p[14] |= (i as i32 + 1) << shift;
+                        p[available] = verb;
+                        available += 1;
+                    }
+                }
+            }
+            _ => {}
+        }
     }
     pub(crate) fn kit_use(&mut self, v: i32) -> bool {
         let n = self.roots.kit.cursor + 1;
         match v {
+            BIND if matches!(n, 7 | 12) && self.roots.kit.has(n) && self.can_bind() => {
+                self.inventory[TILE_MOSS as usize] -= 1;
+                self.inventory[TILE_EARTH as usize] -= 1;
+                self.roots.hearth.hp = (self.roots.hearth.hp + 30).min(100);
+            }
+            FLETCH if matches!(n, 2 | 23) && self.roots.kit.has(n) => {
+                let Some(grade) = self.kit_batch() else {
+                    return false;
+                };
+                let [wood, stone, _, _, _, iron, _] = COST[usize::from(grade - 1)];
+                self.roots.timber -= wood * 2;
+                self.inventory[TILE_STONE as usize] -= stone * 2;
+                self.iron -= iron * 2;
+                self.roots.kit.ammo[(grade - 3) as usize] += 12;
+            }
+            FACE_WEST | FACE_EAST if n == 17 => {
+                return self.kit_cut(if v == FACE_WEST { -1 } else { 1 })
+            }
+            RECOVER_SHAFTS if n == 12 && self.can_recover_shafts() => {
+                self.roots.kit.spend_arrows(3, 6);
+                self.roots.timber += 1;
+            }
             210 => self.roots.kit.cursor = (n + LAST - 2) % LAST,
             211 => self.roots.kit.cursor = n % LAST,
             213 | 214 if self.roots.kit.has(n) && n != 12 && n != 20 => {
@@ -411,15 +540,7 @@ impl VesperWorld {
             }
             212 if self.kit_need(n).0 == 0 => {
                 if n == 17 {
-                    let Some((x, y, i)) = self.kit_seam() else {
-                        return false;
-                    };
-                    if !self.mine_material(x, y) {
-                        return false;
-                    }
-                    self.cancel_mining();
-                    self.roots.kit.seams.insert((x, y));
-                    self.roots.kit.stock[i] += 1;
+                    return self.kit_cut(0);
                 } else if n >= 20 {
                     let Some(stock) = self
                         .wild
@@ -480,6 +601,21 @@ mod tests {
         }
     }
 
+    #[test]
+    fn bonus_needs_four_distinct_armor_slots() {
+        let mut k = Kit::default();
+        for id in [1, 7, 8, 9] {
+            k.equip(id);
+        }
+        assert_eq!(k.strike(100), 125);
+        k.equip(10);
+        assert_eq!(k.strike(100), 137);
+        k.equip(22);
+        assert_eq!(k.armor_count(), 4);
+        assert_eq!(k.strike(100), 137);
+        k.worn &= !bit(7);
+        assert_eq!(k.strike(100), 125);
+    }
     #[test]
     fn armor_slots_and_combat_profiles() {
         let mut k = Kit::default();

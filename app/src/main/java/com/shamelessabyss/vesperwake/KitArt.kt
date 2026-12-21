@@ -36,6 +36,15 @@ internal fun RootsPanel.outfit(b:LumenQuadBatch,x:Float,y:Float,u:Float,left:Boo
     }
     if(has(9))for(i in -1..1 step 2)block(i*5-2,9,5,5,jewel)
     if(has(10))for(i in -1..1 step 2)block(i*5-2,15,7,3,brass)
+    // A complete set has a linked sash with an eight-point clasp. Keep
+    // the silhouette readable at rest, including reduced-motion play.
+    if(has(7) && (has(8) || has(22)) && has(9) && has(10)){
+        val thread=if(has(22))silver else brass
+        for(i in 0..3)block(-7+i*3,5-i*2,4,2,thread)
+        block(-8,0,7,5,ink)
+        block(-7,2,5,1,silver)
+        block(-5,0,1,5,silver)
+    }
     if(has(11) || has(24) || has(25)){
         block(1,-5,5,6,ink)
         block(2,-4,3,4,when{has(24)->silver;has(25)->brass;else->jewel})
@@ -57,7 +66,22 @@ internal fun RootsPanel.outfit(b:LumenQuadBatch,x:Float,y:Float,u:Float,left:Boo
         block(21,-5,3,9,ash)
         if(has(3)||has(4)||has(5)){
             block(11,-2,19,2,brass)
-            block(29,-4,4,6,if(has(5))silver else if(has(4))jewel else ash)
+            block(11,-4,4,2,ash)
+            block(11,0,4,2,ash)
+            when {
+                has(5) -> {
+                    block(28,-5,3,8,silver)
+                    block(31,-3,3,4,silver)
+                    block(34,-2,2,2,silver)
+                    block(15,-3,2,4,silver)
+                }
+                has(4) -> {
+                    block(28,-4,4,6,jewel)
+                    block(32,-2,2,2,jewel)
+                    block(15,-3,2,4,jewel)
+                }
+                else -> block(29,-3,3,4,ash)
+            }
         }
         return true
     }

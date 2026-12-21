@@ -11,9 +11,9 @@ private val patterns = arrayOf(
     Pattern("Wood arrows", "1 wood", "6 shots / +15%"),
     Pattern("Stone arrows", "1 wood 1 stone", "6 shots / +40%"),
     Pattern("Iron arrows", "1 wood 1 iron", "6 shots / +65%"),
-    Pattern("Buckler", "2 wood 1 stone", "Offhand / +1 life"),
-    Pattern("Moss hood", "1 wood 1 moss", "Head / +1 life"),
-    Pattern("Bark coat", "2 wood 2 stone", "Chest / +1 life"),
+    Pattern("Buckler", "2 wood 1 stone", "Offhand / +1 hunt life"),
+    Pattern("Moss hood", "1 wood 1 moss", "Head / +1 hunt life"),
+    Pattern("Bark coat", "2 wood 2 stone", "Chest / +1 hunt life"),
     Pattern("Reed guards", "1 wood 1 moss", "Legs / half push"),
     Pattern("Spring boots", "1 wood 1 stone", "Feet / +12 lift ticks"),
     Pattern("Glow knot", "1 moss 1 Lumen", "Charm / longer guard"),
@@ -22,12 +22,12 @@ private val patterns = arrayOf(
     Pattern("Twin knives", "1 stone 2 copper", "Reach 2 / two 85% hits"),
     Pattern("Hook halberd", "1 wood 2 iron", "Reach 4 / +65%"),
     Pattern("Maul", "2 wood 3 stone", "Reach 2 / +90%"),
-    Pattern("Prospect", "Copper pick", "Underfoot"),
+    Pattern("Prospect", "Copper pick", "Floor or adjacent wall"),
     Pattern("Cut crystal", "1 Lumen", "For Hollow Mail"),
     Pattern("Press amber", "1 moss", "For Marrow Bow"),
     Pattern("Dawn Forge", "4 silver 3 slag", "Opens 21-25"),
     Pattern("Kite wings", "7 silver 1 slag", "+25 lift ticks"),
-    Pattern("Hollow Mail", "3 silver 2 slag 5 crystal", "+2 life"),
+    Pattern("Hollow Mail", "3 silver 2 slag 5 crystal", "+2 hunt life"),
     Pattern("Marrow Bow", "3 silver 2 slag 5 amber", "+30% shot"),
     Pattern("Star Dial", "2 silver 1 slag", "Longer guard"),
     Pattern("Oracle Key", "1 silver 4 slag", "Blocks embers")
@@ -37,12 +37,17 @@ internal fun RootsPanel.kitLabel(v: Int): String = when (v) {
     210 -> "Prev"
     211 -> "Next"
     212 -> when (p[15]) {
-        17 -> if (p[13] == 1) "Silver" else "Slag"
+        17 -> if (p[13] == 1) "Silver below" else "Slag below"
         in 3..5 -> "Make 6"
         else -> "Make"
     }
     213 -> if (p[15] in 3..5) "Load" else "Equip"
     214 -> "Stow"
+    225 -> "Heal +" + (100 - p[7]).coerceIn(0, 30)
+    226 -> "Make 12"
+    227 -> if (p[14] and 3 == 1) "Silver west" else "Slag west"
+    228 -> if (p[14] ushr 2 == 1) "Silver east" else "Slag east"
+    229 -> "Unmake 6"
     else -> ""
 }
 
@@ -50,7 +55,7 @@ private fun item(n: Int) = patterns.getOrElse(n) { patterns[0] }
 internal fun RootsPanel.kitTitle(): String {
     val n = p[15]
     val state = when {
-        n in 3..5 -> "  " + p[15 + n] + if (p[22] == n) " loaded" else "/60"
+        n in 3..5 -> "  " + p[15 + n] + "/60" + if (p[22] == n) " loaded" else ""
         p[6] == 214 -> "  Worn"
         p[6] == 213 -> "  Packed"
         p[25] == 9 -> "  Ready"
@@ -60,10 +65,20 @@ internal fun RootsPanel.kitTitle(): String {
 }
 
 internal fun RootsPanel.kitDetail(): String {
-    val recipe = item(p[15])
-    return if (p[25] == 9) {
-        recipe.effect + "   /   Life +" + p[26] + "   Armor " + p[23] + "/4"
-    } else recipe.cost + "   /   " + recipe.effect
+    val n = p[15]
+    val recipe = item(n)
+    val armor = if (p[23] == 4) "Set +10% damage" else "Armor " + p[23] + "/4"
+    return when {
+        p[5] == 225 -> "HP " + p[7] + "/100   /   1 moss 1 earth"
+        n == 12 && p[25] == 9 -> "Weapons 13-16   /   Heal   /   Arrows"
+        p[5] == 226 -> item(p[22]).name + "   /   2 wood" + when (p[22]) {
+            4 -> " 2 stone"
+            5 -> " 2 iron"
+            else -> ""
+        }
+        p[25] == 9 -> recipe.effect + "   /   " + armor
+        else -> recipe.cost + "   /   " + recipe.effect
+    }
 }
 
 internal fun RootsPanel.kitStatus(): String {
@@ -71,36 +86,53 @@ internal fun RootsPanel.kitStatus(): String {
     val missing = p[25]
     val supply = arrayOf("", "wood", "stone", "moss", "Lumen", "copper", "iron", "tool tier")
     when (missing) {
-        in 1..7 -> return "Need " + supply[missing] + "   " + p[13] + "/" + p[14] + when (missing) {
-            1 -> "   /   Fell a tree"
-            7 -> "   /   River tools"
-            else -> ""
+        in 1..7 -> return "Need " + supply[missing] + " " + p[13] + "/" + p[14] + when (missing) {
+            1 -> "   /   Fell a tree in Grove"
+            2 -> "   /   Dig below the soil"
+            3 -> "   /   Cut green topsoil"
+            4 -> "   /   Buy a lamp at Market"
+            5 -> "   /   Mine with flint knife"
+            6 -> "   /   Mine with copper pick"
+            else -> if (p[14] == 1) "   /   River flint knife" else "   /   River copper pick"
         }
-        8 -> return "Stack full"
+        8 -> return if (n in 3..5) "Need room for 6   /   Load and hunt" else "Stack full   /   Use at Dawn Forge"
         10 -> return "Make the field bench at 12 first"
         11 -> return "Win six distinct hunts to ascend"
         12 -> return "Build Dawn Forge at 20 first"
-        14 -> return "Stand on exposed stone or deep slag"
+        13 -> when (p[13]) {
+            1 -> return if (n == 22) "Nullbloom only   /   Try Marrow Bow" else "Gilded Rot only   /   Try Hollow Mail"
+            2 -> return "Defeat " + when (n) {
+                21 -> "Storm Kite"
+                22 -> "Hollow Choir"
+                23 -> "Honey Saint"
+                24 -> "Pearl Widow"
+                else -> "Kiln Heart"
+            } + " to unlock"
+        }
+        14 -> if (p[14] == 0) return "Find fresh rock   /   Stand beside a seam"
     }
+    if (p[6] == 229) return "6 wood arrows for 1 timber   /   Have " + p[18]
+    if (n == 12 && missing == 9) return "Heal with moss and earth   /   Reuse 6 wood arrows"
+    if (n == 7 && missing == 9 && p[7] in 1..99 && p[5] != 225)
+        return "Stand on ground with 1 moss and 1 earth"
     if (n >= 17 && missing != 9) {
         val s = p[9]
-        val gate = when (n) {
-            21 -> "Kite"
-            22 -> "Choir"
-            23 -> "Saint"
-            24 -> "Widow"
-            25 -> "Kiln"
-            else -> ""
-        }
-        val need = if (missing == 13 && gate.isNotEmpty()) " / $gate" else ""
-        return "Ag " + (s ushr 24) + " Slag " + (s ushr 16 and 255) +
-            " Gem " + (s ushr 8 and 255) + " Amber " + (s and 255) + need
+        return "Silver " + (s ushr 24) + " Slag " + (s ushr 16 and 255) +
+            " Crystal " + (s ushr 8 and 255) + " Amber " + (s and 255)
     }
+    val twoHands = n == 2 || n in 14..16 || n == 23
+    val wearsShield = p[17] and (1 shl 5) != 0
+    if (twoHands && wearsShield) return "Two hands   /   Equipping stows Buckler"
+    if (n == 6 && p[21] != 0 && p[21] != 1 && p[21] != 13)
+        return "Equipping stows " + item(p[21]).name
+    if (p[6] == 213 && p[10] != 0) return "Replaces " + item(p[10]).name + "   /   " + item(p[10]).effect
     if (n == 2 || n == 23) {
         return if (p[22] == 0) "Load arrows at 3-5 or strike by hand"
         else item(p[22]).name + "   /   " + p[p[22] + 15] + " shots"
     }
     if (n == 6) return "Pairs with spear or sword only"
-    if (n == 12 || n == 20) return "Carried workshop   /   Pick tier " + p[24]
+    if (n == 20) return "Forge ready   /   Prospect at 17"
+    if (p[6] == 214) return "Hunt life +" + p[26] + "   /   " +
+        if (p[23] == 4) "Full set +10% damage" else "Full armor grants +10% damage"
     return "Slot   " + item(p[10]).name + "   /   Hand   " + item(p[21]).name
 }

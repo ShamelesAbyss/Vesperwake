@@ -31,7 +31,7 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
         125->"Take logs";126->"Plant";127->"Hone 1W";128->"Brace 3W";129->"Stair 2W";130->"Reset edge"
         144->"Dig down";145->"Footway";146->"Cut plug";147->"Brace 1W";148->"Unbrace"
         149->"Dig free";150->"Wall 1W";151->"Lift wall";152->"Pour sand";153->"Step up";154->"Fit lamp"
-        in 210..214->kitLabel(verb(side))
+        in 210..214, in 225..229->kitLabel(verb(side))
         206->"Bore home";207->"Lift grate";208->"Recall lamp";209->if(p[8]>0)"Brace 1W" else "Bed 1 soil"
         204->"Flint knife";205->"Copper pick"
         190->"Open gate";191->"Shut gate";192->"Fit Seal";193->if(p[18]>0)"Lift marl" else "Nodule"
