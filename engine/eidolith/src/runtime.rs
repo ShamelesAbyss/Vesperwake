@@ -525,6 +525,11 @@ impl EidolithRuntime {
         self.vesper.spend_lumen_charge()
     }
 
+    #[cfg(feature = "horizon-comparison")]
+    pub fn horizon_view_stats(&self) -> Option<[u64; 6]> {
+        self.vesper.horizon_view_stats()
+    }
+
     pub fn vesper_sample_viewport(&self, left: i32, top: i32, cols: usize, rows: usize, out: &mut [u8]) -> usize {
         self.vesper.sample_viewport(left, top, cols, rows, out)
     }

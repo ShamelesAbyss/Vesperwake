@@ -1,0 +1,14 @@
+[package]
+name = "eidolith-horizon"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.70"
+description = "Opt-in long-horizon streaming runtime, paged edit overlay, and transactional multi-region persistence for EIDOLITH"
+license = "Apache-2.0"
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+eidolith = { path = "../eidolith" }
+eidolith-horizon-stream = { path = "stream" }

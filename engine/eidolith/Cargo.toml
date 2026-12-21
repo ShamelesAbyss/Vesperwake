@@ -8,3 +8,9 @@ license = "Apache-2.0"
 
 [lib]
 path = "src/lib.rs"
+
+[features]
+horizon-comparison = ["dep:eidolith-horizon-stream"]
+
+[dependencies]
+eidolith-horizon-stream = { path = "../eidolith-horizon/stream", optional = true }

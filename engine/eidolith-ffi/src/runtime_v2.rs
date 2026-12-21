@@ -1172,6 +1172,22 @@ pub unsafe extern "C" fn eidolith_world_read_snapshot_v2(
     .unwrap_or(-8)
 }
 
+/// QA-only resident viewport counters. No borrowed pages escape the runtime.
+/// # Safety
+/// A live handle on its owner thread and space for six u64 values are required.
+#[cfg(feature = "horizon-comparison")]
+#[no_mangle]
+pub unsafe extern "C" fn eidolith_horizon_view_stats_v1(
+    handle: *mut EidolithRuntime, out: *mut u64, count: usize,
+) -> i32 {
+    if handle.is_null() || out.is_null() || count < 6 { return -1; }
+    catch_unwind(AssertUnwindSafe(|| {
+        let Some(stats) = (unsafe { &*handle }).horizon_view_stats() else { return 0 };
+        unsafe { std::ptr::copy_nonoverlapping(stats.as_ptr(), out, stats.len()); }
+        6
+    })).unwrap_or(-8)
+}
+
 /// Sample tile IDs directly from the authoritative Rust VesperWorld viewport.
 ///
 /// # Safety

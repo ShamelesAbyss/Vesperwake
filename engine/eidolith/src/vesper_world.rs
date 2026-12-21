@@ -246,6 +246,8 @@ impl ContinentalTerrain {
 
 #[derive(Debug, Clone)]
 pub struct VesperWorld {
+    #[cfg(feature = "horizon-comparison")]
+    pub(crate) horizon: crate::horizon_view::HorizonView,
     continental: Option<ContinentalTerrain>,
 
     pub seed: i64,
@@ -294,6 +296,8 @@ pub struct VesperWorld {
 impl VesperWorld {
     pub fn new(seed: i64, session_id: u64) -> Self {
         let mut w = Self {
+            #[cfg(feature = "horizon-comparison")]
+            horizon: Default::default(),
             continental: None,
             seed,
             x: 0.5,
@@ -1579,6 +1583,10 @@ impl VesperWorld {
         let total = cols.saturating_mul(rows).min(out.len());
         if cols == 0 || total == 0 {
             return 0;
+        }
+        #[cfg(feature = "horizon-comparison")]
+        if self.sample_horizon(left, top, cols, rows, &mut out[..total]) {
+            return total;
         }
         for r in 0..rows {
             let wy = top.wrapping_add(r as i32);

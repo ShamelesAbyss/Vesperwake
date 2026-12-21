@@ -18,6 +18,8 @@ pub mod runtime;
 pub mod sentinel;
 pub mod strata;
 pub mod velocity;
+#[cfg(feature = "horizon-comparison")]
+mod horizon_view;
 pub mod vesper_world;
 pub mod water_road;
 pub mod water_sites;

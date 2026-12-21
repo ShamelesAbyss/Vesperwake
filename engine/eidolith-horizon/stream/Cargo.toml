@@ -1,0 +1,7 @@
+[package]
+name = "eidolith-horizon-stream"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.70"
+license = "Apache-2.0"
+description = "Shared Horizon bounded cache, extracted to avoid a game dependency cycle"
