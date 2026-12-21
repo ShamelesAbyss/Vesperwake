@@ -1,11 +1,64 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.shamelessabyss.vesperwake
 
+import com.shamelessabyss.vesperwake.core.*
+
 /** JVM-readable display tests. No world, inventory, gameplay or save fixture. */
 internal object NightEquipmentChecks {
     @JvmStatic fun main(args:Array<String>) {
         verify()
+        verifyMap()
         println("NIGHT_PACK_INDEX_PASS 9 slots, 25 patterns, cross-hand warnings, ammunition, validation and isolation")
+        println("NIGHT_MAP_PASS visibility, signed coordinates, viewport, session, marker, Lumen budget, retention")
+    }
+
+    fun verifyMap() {
+        val chart=NightChart()
+        val cols=27
+        val height=17
+        val cells=IntArray(cols*height)
+        val geology=ByteArray(cells.size)
+        val center=8*cols+13
+        val marks=listOf(Trailmark(31,-70,20))
+        fun sample(sid:Long,time:Long,x:Int,light:PrismaVisibilityMask?=null,focused:Int?=31) {
+            chart.observe(sid,time,x+.5,20.2,time,x-13,12,cols,height,cells,geology,light,
+                null,null,marks,focused,null,Biome.LANTERNFEN,24f,16f)
+        }
+        cells[center+2]=Tile.LUMEN.ordinal
+        cells[center+1+cols]=Tile.MOSS.ordinal
+        cells[center+1+2*cols]=Tile.STONE.ordinal
+        geology[center-2]=8
+        sample(1,20,-1)
+        check(chart.cell(-1,20)==NightChart.TRACK && chart.cell(-3,20)==NightChart.WATER)
+        check(chart.cell(1,20)==NightChart.ROCK && chart.cell(2,20)==0)
+        check(chart.cell(0,21)==NightChart.GRASS && chart.cell(0,22)==0)
+        check(chart.cell(-12,20)==0 && chart.bearing?.id==31)
+        val viewport=chart.fit(200,120)
+        val original=chart.pixels(200,120,viewport)
+        cells[center+2]=Tile.STONE.ordinal
+        sample(1,40,-1)
+        check(original.contentEquals(chart.pixels(200,120,viewport)))
+        sample(2,80,10,PrismaVisibilityMask(BooleanArray(cols*height)),null)
+        check(chart.cell(-1,20)==0 && chart.cell(7,20)==0 && chart.bearing==null)
+        sample(2,1,100)
+        check(chart.cell(10,20)==0 && chart.cell(100,20)==NightChart.TRACK)
+        val batch=LumenQuadBatch(1536,320)
+        val atlas=LumenUiAtlas.bake()
+        chart.mini(batch,atlas,600f,52f,1f,245f,410f)
+        check(batch.count in 6..80 && batch.dropped==0)
+        chart.mini(batch,atlas,600f,52f,1f,50f,410f)
+        chart.miniEnabled=false
+        val count=batch.count
+        chart.mini(batch,atlas,600f,52f,1f,245f,410f)
+        check(batch.count==count)
+        chart.miniEnabled=true
+        while(batch.count<1140) batch.rect(0f,0f,1f,1f,-1)
+        chart.mini(batch,atlas,600f,52f,1f,245f,410f)
+        check(batch.count==1140 && batch.dropped==0)
+        for(i in 0..900) sample(3,i.toLong(),i*48-6000)
+        check(chart.sheetCount==NightChart.LIMIT && chart.cell(-6000,20)==0)
+        check(chart.cell(900*48-6000,20)==NightChart.TRACK)
+        check(chart.pixels(300,100,chart.fit(300,100)).size==30_000)
     }
 
     fun verify() {
