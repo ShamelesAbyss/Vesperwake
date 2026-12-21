@@ -61,12 +61,13 @@ struct Fixture {
         const int idx=int(quads.size()), image=rock::slot(m,frame,mask);
         rock::Clock clock{uint32_t(-718),uint32_t(-89),0};
         // Position the sample above the requested cut or animation phase.
-        int c=0;
-        for(;c<128;++c) {
-            clock.tick=unsigned(c*5);
+        int c=0, probe=0;
+        for(;probe<128;++probe) {
+            c=rock::cycle(m)<0 ? probe : 0;
+            clock.tick=unsigned(probe*5);
             if(rock::motif(clock,c,0,m,mask)==image) break;
         }
-        if(c==128)throw std::runtime_error("unreachable atlas image");
+        if(probe==128)throw std::runtime_error("unreachable atlas image");
         const bool liquid=m==1 || (m>=24 && m<=27);
         beds::Bed bed{liquid?-1:129,unsigned(m),!(mask&1),fill};
         Quad q{};

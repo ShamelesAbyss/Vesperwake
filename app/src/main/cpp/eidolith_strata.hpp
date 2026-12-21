@@ -138,18 +138,45 @@ inline Gem solid(int m,int f,int mask,int x,int y) noexcept {
             if (m==11 && y<2 && !(mask&1)) c=pepper<28 ? 0x71975d : 0x56754c;
             break;
         }
-        case 4: case 9: case 10: case 17: case 18: case 19: case 28: case 31: {
-            // Basalt columns, laminated shale, chalk and obsidian fracture
-            // differently. Bedrock keeps the cross-course and iron seams.
-            int crack = fault;
-            if (m==10) crack=(y + (x/8)*2 + f)%5;
-            if (m==18) crack=lamina%4;
-            if (m==19) crack=(x+y/9+f)%6;
-            if (m==9 && (fleck==8 || fleck==9)) c = lift(c,24);
-            if (m==17 && pepper<8) c = lift(c,27);
-            if (!crack) c = lift(c,-35);
-            else if (crack==1) c = lift(c,22);
-            if ((m==4 || m==17 || m==19) && y<9 && (x-y+16+f*2)%13==2) c=lift(c,-24);
+        case 4: { // Broken chips and interrupted cleavage in a cooler matrix.
+            const int cut=f ? 4+(11-y)/3-(y>9?2:0) : 6+y/4+(y>6?2:0);
+            if(f<2 && y>2+f && y<14-f && x==cut)c=lift(c,-33);
+            if(f<2 && y>4 && y<11 && x==cut+1)c=lift(c,13);
+            if(f==0 && x>8 && x<15 && y==12-x/2)c=lift(c,-19);
+            if(f==2 && flake<3)c=lift(c,-8);
+            if(pepper==9)c=lift(c,18);
+            break;
+        }
+        case 17: { // Chalk lenses and fine calcite dust.
+            const int ledge=5+f*2+(x>7?1:0)+((x+f)/6)%2;
+            if(y==ledge && pepper>23)c=lift(c,-22);
+            if(y==ledge-1 && flake<6)c=lift(c,16);
+            if(pepper<6)c=lift(c,23);
+            if(f==2 && x>6 && x<10 && (y==5 || y==6))c=0xb1a294;
+            break;
+        }
+        case 18: { // Incomplete, fine laminations rather than uniform stripes.
+            const int run=y+((x+f*3)/5)%2;
+            if ((run==4+f || run==11-f) && flake<12)c=lift(c,-19);
+            if ((run==3+f || run==10-f) && flake>7)c=lift(c,12);
+            if (run==13 && x>3 && x<10 && f==2)c=lift(c,-14);
+            if (pepper==3)c=lift(c,12);
+            break;
+        }
+        case 19: { // Fused basalt columns break across more than one course.
+            const int bend=f==1 ? y/8 : (f==2 ? (15-y)/5 : 0);
+            const int divide=3+3*f+bend;
+            if(x==divide && y>f && y<13+f)c=lift(c,-20);
+            if(x==divide+1 && y>4 && f!=1)c=lift(c,10);
+            if(y==11-(x+2)/5 && x>divide && f==0)c=lift(c,-16);
+            if(flake<3)c=lift(c,-8);
+            break;
+        }
+        case 9: case 10: case 28: case 31: {
+            const int crack=m==10 ? (y + (x/8)*2 + f)%5 : fault;
+            if (m==9 && (fleck==8 || fleck==9)) c=lift(c,24);
+            if (!crack) c=lift(c,-35);
+            else if (crack==1) c=lift(c,22);
             if (m==28 && (crack==0 || lamina==1)) c=pepper<32 ? 0xec7341 : 0xb84434;
             if (m==31) {
                 const int d=seam(x,y,f,mask);
@@ -161,7 +188,7 @@ inline Gem solid(int m,int f,int mask,int x,int y) noexcept {
         }
         case 5: case 8: case 20: case 30: {  // panes, shard faces, resin inclusions
             const int slant=(x+y/2+f*3)&7;
-            c=lift(c,slant<3 ? 24 : -7);
+            c=lift(c,slant<3 ? (f==2?20:10) : -5);
             if (m==5) {
                 if (fault==2 || (fleck==3 && x<9)) c=0xd3fff7;
                 else if (fault==3) c=0x4e90ba;
@@ -172,10 +199,11 @@ inline Gem solid(int m,int f,int mask,int x,int y) noexcept {
                 if (ring<9) c=0xffd261;
                 if (pepper==5) c=0xffef99;
             } else {
-                const int facet=std::abs(x-4-3*f)*2+std::abs(y-7);
-                if (facet<8) c = x<4+3*f ? (m==8 ? 0xb7abf8 : 0x6fd6da)
+                const int facet=std::abs(x-5-2*f)*2+std::abs(y-9+f);
+                if (f==2 && facet<7) c=x<9 ? (m==8 ? 0xb7abf8 : 0x6fd6da)
                                            : (m==8 ? 0x8872de : 0x2a8baa);
-                if (facet==7 || (slant==2 && y<4)) c=m==8 ? 0xe0ccff : 0xd3fff3;
+                if (f==1 && fleck==10 && x>5 && x<11) c=lift(c,39);
+                if ((f==2 && facet==6) || pepper==5) c=m==8 ? 0xb9a7f1 : 0xa9eada;
             }
             break;
         }
@@ -193,10 +221,11 @@ inline Gem solid(int m,int f,int mask,int x,int y) noexcept {
         case 21: { // whorled shell fragments and pale grit
             const int dx=x-(5+f*3), dy=y-(6+f);
             const int d=dx*dx+dy*dy;
-            if (d<21) c=0xdcae8c;
-            if (d<10) c=0x965f56;
-            if ((d<=4 && dy<=0) || (d>=13 && d<=20 && dx<dy+2) ||
-                (x<4 && y==12-x/2) || (x>10 && y==14)) c=0xffe6b1;
+            if (f==2 && d<21) c=0xdcae8c;
+            if (f==2 && d<10) c=0x965f56;
+            if ((f==2 && ((d<=4 && dy<=0) || (d>=13 && d<=20 && dx<dy+2))) ||
+                (f==1 && x>4 && x<10 && y==10-x/3)) c=0xffe6b1;
+            if(f<2 && d<19 && flake<7)c=lift(c,18);
             if (pepper<8) c=lift(c,31);
             break;
         }
@@ -301,12 +330,21 @@ inline Gem moving(int m,int f,int mask,int x,int y) noexcept {
         if (drop>12 && (foam&3)==0) return {0xc7fff9,182u};
         return {lift(0x2576a2,(x%4)*7),139u};
     }
-    if (breaker || (lip && foam<7)) return {0xd3fffc,236u};
-    if (lip) return {0x77e3e4,228u};
+    // Shared hairline, several lengths of broken reflection and occasional
+    // suspended bubbles. Keep the broad pool clear behind the swimmer.
+    if (breaker) return {0xd3fffc,236u};
     if (bank && (foam<4 || flow<2)) return {0x9de2dc,187u};
-    if (surface && y<5) return {lift(0x3199b7,wave*10),146u};
-    if (thread) return {surface ? 0x61cbceu : 0x3d9eafu,142u};
-    return {lift(surface ? 0x226f9bu : 0x184977u,wave*4),surface ? 138u : 162u};
+    if (surface) {
+        const bool sparkle=(flow<3+f && (f&1)) || (f==4 && x>5);
+        if (!y) return sparkle ? Gem{0xd3fffc,236u} : Gem{0x6fd7d9,213u};
+        if (sparkle && y==1 && flow>3) return {0x87ede8,191u};
+        if (y<6) return {lift(0x3199b7,wave*8-y*4),146u};
+        if ((f==2 || f==5) && thread && flow<5) return {0x50a6b5,147u};
+    } else {
+        if (f==2 && ((x==6 && y==3) || (x==9 && y==9))) return {0x8bd1db,155u};
+        if ((f==1 || f==6) && vein==8 && flow<8) return {0x32849d,138u};
+    }
+    return {lift(0x1d6085,wave),surface ? unsigned(131+2*y) : 161u};
 }
 
 inline void encode(uint8_t* dst,Gem p) noexcept {
@@ -396,14 +434,30 @@ inline int motif(const Clock& clock, int c, int r, int material, int mask) noexc
     const uint32_t wx=clock.left+uint32_t(c), wy=clock.top+uint32_t(r);
     int f;
     if (cycle(material)<0) {
-        f=int(mix(wx*0x128511bdu ^ wy*0x871358fbu ^ uint32_t(material))%3u);
+        const auto hash=mix(wx*0x128511bdu ^ wy*0x871358fbu ^ uint32_t(material));
+        const bool inclusion=material==8 || material==20 || material==21;
+        f=inclusion ? ((hash&7u)==0 ? 2 : int((hash>>4)&1u)) : int(hash%3u);
     } else {
-        // Keep crests synchronized across each row. Stagger the reflected
-        // caustics below the lip. A zero or frozen clock cannot free-run.
-        const auto phase=(mask&1) ? mix(wx*0x537de1bdu ^ wy*0x27599bu) : 0u;
+        // The crest remains aligned while its sheen passes along the run.
+        // Scattered glints below the surface follow the frozen world clock.
+        const auto phase=(mask&1) ? mix(wx*0x537de1bdu ^ wy*0x27599bu) : wx*3u;
         f=int((clock.tick/5u + phase)&7u);
     }
     return slot(material,f,mask);
+}
+
+// A continuous field of iron and mineral staining spans neighboring
+// cuts. Integer wrapping keeps both sides of the world origin aligned.
+inline float stain(uint32_t x,uint32_t y) noexcept {
+    const uint32_t gx=x>>2, gy=y>>2;
+    const float t=float(x&3u)*.25f;
+    auto row=[&](uint32_t r) {
+        const auto a=mix(gx*0x64a1fb15u ^ r*0x839a4253u);
+        const auto b=mix(((gx+1)&0x3fffffffu)*0x64a1fb15u ^ r*0x839a4253u);
+        return (1.f-t)*float(a&255u)+t*float(b&255u);
+    };
+    const float v=float(y&3u)*.25f;
+    return (row(gy)*(1.f-v)+row((gy+1)&0x3fffffffu)*v)/255.f;
 }
 
 template<class Q>
@@ -435,7 +489,21 @@ void paint(Q& q,const Clock& clock,int c,int r,beds::Bed bed,Face face,
     q.tr=t; q.tg=t; q.tb=t;
     q.br=t; q.bg=t; q.bb=t;
     q.ta=1.f; q.ba=1.f;
+    if (clock.anchored && !mist && m!=2) {
+        const auto xw=clock.left+uint32_t(c), yw=clock.top+uint32_t(r);
+        const float a=stain(xw,yw), b=stain(xw,yw+1u);
+        if (liquid) {
+            q.tr*=.89f+.11f*a; q.tg*=.81f+.19f*a;
+            q.br*=.89f+.11f*b; q.bg*=.81f+.19f*b;
+        } else {
+            q.tr*=.85f+.15f*a; q.tg*=.90f+.10f*a; q.tb*=1.f-.08f*a;
+            q.br*=.85f+.15f*b; q.bg*=.90f+.10f*b; q.bb*=1.f-.08f*b;
+        }
+    }
     if (liquid) {
+        // Only the exposed lip darkens into the column. Beginning a
+        // fresh light-to-dark ramp on every row made open water striped.
+        if(face.mask&1) { q.tr*=.74f; q.tg*=.90f; }
         q.br*=.74f; q.bg*=.90f;
     } else if (!mist && face.wet && m!=2) {
         q.tr*=.80f; q.tg*=.90f;
