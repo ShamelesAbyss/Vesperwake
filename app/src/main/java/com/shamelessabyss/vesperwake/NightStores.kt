@@ -42,8 +42,19 @@ internal class NightStores private constructor(
                     else -> "In reach  ·  ${p[9]} earth  ·  ${p[26]} lamps"
                 }
                 val labels=RootsPanel(3,p,IntArray(0),IntArray(0))
-                val quotes=(6..9).filter { labels.verb(it) in 163..167 }
-                if(trade && quotes.isNotEmpty()) market+=quotes.joinToString("\n"){ labels.label(it) }
+                // Show only services actually offered in this RRT1 snapshot.
+                // Earlier worlds neither set these bits nor offer fishing verbs.
+                if(flags and 128!=0) market+="Home stall"
+                when {
+                    flags and 1024!=0 -> market+="A bite on your line"
+                    flags and 512!=0 -> market+="Line in the water"
+                    flags and 256!=0 -> market+="Fishing shore"
+                }
+                val quotes=(6..9).filter {
+                    val verb=labels.verb(it)
+                    trade && verb in 163..167 || verb in 169..172
+                }.map { labels.label(it) }.filter { it.isNotBlank() }
+                if(quotes.isNotEmpty()) market+=quotes.joinToString("\n")
                 if(p[13]==0) recovery+="No lost packs."
                 if(p[13] in 1..1024) {
                     pack=Location("Pack",p[21],p[22])

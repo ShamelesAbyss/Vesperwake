@@ -107,6 +107,9 @@ internal object NightEquipmentChecks {
         check(stores.recovery.last().contains("Coins") && stores.market.none { it.contains("lamps") })
         check(stores.supplies.first().contains("8589934591"))
         check(stores.supplies.any { it.contains("Silver 7") && it.contains("Amber 2") })
+        check(stores.market.none { it.contains("line") })
+        market[27]=256 or 512 or 1024
+        check(NightStores.from(market,null,null,null).market.contains("A bite on your line"))
         market.fill(0)
         check(stores.dropped?.x==-12)
         val actions=listOf("Jump","Guard","Use","Pause","Survey","Pack","Craft","Journal")
