@@ -2239,6 +2239,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             put("redraw",buckets(drawTimes))
             put("grove_columns",latest?.road?.scenery?.forest?.size?.div(7) ?: 0)
             put("bg_dropped",vkBgBatch.dropped)
+            put("strip_hits",fringeHits)
+            put("strip_prepared",fringePrepared)
         }
     }
     fun kotlinTimingSummary(): String =
@@ -2704,6 +2706,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val rootsScratch=IntArray(28)
     private val groveWindow=com.shamelessabyss.vesperwake.core.GroveWindow()
     private val groveKey=IntArray(28)
+    private var warmTerrain=false
+    private var warmTick=Long.MIN_VALUE
+    @Volatile private var fringeHits=0
+    @Volatile private var fringePrepared=0
     private fun rootsSnapshot(rt:EidolithNativeRuntime,sid:Long,wild:IntArray,left:Int,cols:Int):RootsPanel?{
         fun read(page:Int)=rt.waterRoad(sid,page,0,RootsPanel.QUERY,rootsScratch)==0
         var page=rootsTab
@@ -3959,6 +3965,20 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val wildScene=WildScene.read(nativeWorldRuntime,nativeWorldSessionId,road?.wild)
         latest = Frame(g.seed,g.groundElevation(Lanternfen.spill(g.seed)),a,left,top,rasterEpoch,terrainRaster,raster,geology,rasterIndex,oreAppearance,wetLampTiles,x0,y0,g.x,g.y,strideBefore,strideAfter,surveyorFlight.pose,surveyorFlight.landingAge,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,phase,weather,rainWindow,shelterSurvey.statusAt(g,sx,sy),animals,animalMotion,gate.revision,viewport.revision,motionLifecycle,reach,g.ownsMossboundPick,dig,building,buildCommitNotice,
             miningFraction,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,g.currentSurveyStep(),selected,trailSnapshot,refreshTrailSurvey(g).route,surveyLine,camps,echoMark,camera,landmark,moths,strataWindow.sample(g,left,a.cols),twoLights.page,mineNotice,mineReceipt,miningChips,mineFocus,seamFace,activeBellView,wisps.list(),holdPreview,stepPreview,lastStepCommit,campFootprint,g.isGrounded,visibility,road,wildScene)
+        // Publish the requested pose before doing any speculative work.
+        // On a spare simulation pulse, warm a bounded part of the leading
+        // edge. No unbounded jobs, JNI from the UI, or prefetch during saves.
+        if(reusable==null)warmTerrain=road?.expedition==true
+        else if(warmTerrain && !gate.open && active && g.clockTicks!=warmTick &&
+            System.nanoTime()-now in 0L..5_000_000L) {
+            warmTick=g.clockTicks
+            val ok=nativeWorldRuntime?.waterRoad(nativeWorldSessionId,97,0,RootsPanel.QUERY,rootsScratch)==0
+            warmTerrain=ok && rootsScratch[2]==1
+            if(ok) {
+                fringeHits=rootsScratch[0]
+                fringePrepared=rootsScratch[1]
+            }
+        }
     }
     private fun miningCue(tile:Tile)=when(tile) {
         Tile.MOSS -> GlassCue.MOSS; Tile.EARTH -> GlassCue.EARTH

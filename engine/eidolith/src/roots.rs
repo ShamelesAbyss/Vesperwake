@@ -92,6 +92,7 @@ impl VesperWorld {
             64..=79 => return self.strata_frame((page - 72) * 4),
             // Read-only, aligned world pages. Keep all historical RRT1 offsets intact.
             96 => return self.grove_view_key(),
+            97 => return self.prepare_fringe(),
             128..=191 => return self.grove_view_page((page - 160) * 4),
             _ => return p,
         }

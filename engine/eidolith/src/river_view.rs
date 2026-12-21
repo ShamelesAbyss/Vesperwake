@@ -17,6 +17,68 @@ struct Window {
     identity: (WorldKey, u16, u64, bool),
     cache: RevisionedViewCache,
     counts: [u64; 8],
+    fringe: Fringe,
+}
+
+// Cache *only* classified natural cells. The live journal, fluids and light are
+// still composed on every real sample. Allocation is lazy and bounded at 64 KiB.
+// Low seven bits of each coordinate select a slot, the remaining signed bits
+// identify it exactly. Outside this domain just sample directly.
+#[derive(Default)]
+struct Fringe {
+    slots: Vec<u32>,
+    origin: Option<(i32, i32)>,
+    direction: (i32, i32),
+    cursor: usize,
+    hits: u64,
+    prepared: u64,
+}
+
+impl Fringe {
+    fn address(x: i32, y: i32) -> Option<(usize, u32)> {
+        let bx = i16::try_from(x >> 7).ok()?;
+        let by = i8::try_from(y >> 7).ok()?;
+        if by == i8::MIN {
+            return None;
+        }
+        let slot = (x & 127) | ((y & 127) << 7);
+        let tag = (u32::from(bx as u16) << 16) | (u32::from((by as u8) ^ 128) << 8);
+        Some((slot as usize, tag))
+    }
+
+    fn sample(&mut self, world: &VesperWorld, x: i32, y: i32, ahead: bool) -> u8 {
+        let address = Self::address(x, y);
+        if let Some((i, tag)) = address {
+            if self.slots.is_empty() {
+                self.slots.resize(128 * 128, 0);
+            }
+            let cell = self.slots[i];
+            if cell & !255 == tag {
+                self.hits += u64::from(!ahead);
+                return cell as u8;
+            }
+        }
+        let mut material = 0;
+        let tile = world.natural_classified(x, y, &mut material);
+        debug_assert!(tile < 8 && material < 32);
+        let value = tile | (material << 3);
+        if let Some((i, tag)) = address {
+            self.slots[i] = tag | u32::from(value);
+            self.prepared += u64::from(ahead);
+        }
+        value
+    }
+
+    fn moved(&mut self, left: i32, top: i32) {
+        if let Some((x, y)) = self.origin {
+            if (x, y) == (left, top) {
+                return;
+            }
+            self.direction = (left.saturating_sub(x).signum(), top.saturating_sub(y).signum());
+        }
+        self.cursor = 0;
+        self.origin = Some((left, top));
+    }
 }
 impl Clone for RiverView {
     fn clone(&self) -> Self {
@@ -50,9 +112,11 @@ impl VesperWorld {
             identity,
             cache: RevisionedViewCache::new(w, h),
             counts: [0; 8],
+            fringe: Fringe::default(),
         });
         if s.identity != identity || (s.cache.width, s.cache.height) != (w, h) {
             s.identity = identity;
+            s.fringe = Fringe::default();
             s.counts[5] += 1;
             s.cache = RevisionedViewCache::new(w, h);
         }
@@ -62,12 +126,8 @@ impl VesperWorld {
             session_gen: self.world_session_id,
             content_rev: (u64::from(self.terrain_version()) << 1) | u64::from(sluice),
         };
-        s.cache.update(view, left, top, |x, y| {
-            let mut material = 0;
-            let tile = self.natural_classified(x, y, &mut material);
-            debug_assert!(tile < 8 && material < 32);
-            tile | (material << 3)
-        });
+        s.fringe.moved(left, top);
+        s.cache.update(view, left, top, |x, y| s.fringe.sample(self, x, y, false));
         out.copy_from_slice(s.cache.cells());
         let after = s.cache.stats;
         s.counts[0] += 1;
@@ -109,6 +169,43 @@ impl VesperWorld {
             return n;
         }
         self.sample_viewport(left, top, cols, rows, out)
+    }
+
+    /// On a spare WorldLane pulse, prepare up to sixteen cells in the last
+    /// direction of travel. This never waits for a worker, loads a saved tile,
+    /// moves the visible window or affects what the player can interact with.
+    pub(crate) fn prepare_fringe(&self) -> [i32; 28] {
+        let mut out = [0; 28];
+        let Ok(mut guard) = self.river_view.0.try_lock() else { return out };
+        let Some(s) = guard.as_mut() else { return out };
+        let f = &mut s.fringe;
+        let Some((left, top)) = f.origin else { return out };
+        let (w, h) = (s.cache.width, s.cache.height);
+        let (dx, dy) = f.direction;
+        let across = if dx == 0 { 0 } else { h };
+        let per_layer = across + if dy == 0 { 0 } else { w };
+        if per_layer > 0 && w <= 96 && h <= 96 {
+            let stop = (f.cursor + 16).min(per_layer * 6);
+            while f.cursor < stop {
+                let d = (f.cursor / per_layer) as i32;
+                let i = f.cursor % per_layer;
+                f.cursor += 1;
+                let (ox, oy) = if i < across {
+                    (if dx < 0 { -1 - d } else { w as i32 + d }, i as i32)
+                } else {
+                    ((i - across) as i32, if dy < 0 { -1 - d } else { h as i32 + d })
+                };
+                if let (Some(x), Some(y)) = (left.checked_add(ox), top.checked_add(oy)) {
+                    if Fringe::address(x, y).is_some() {
+                        f.sample(self, x, y, true);
+                    }
+                }
+            }
+        }
+        out[0] = f.hits.min(i32::MAX as u64) as i32;
+        out[1] = f.prepared.min(i32::MAX as u64) as i32;
+        out[2] = i32::from(f.cursor < per_layer * 6 && w <= 96 && h <= 96);
+        out
     }
 
     /// Requests, full rebuilds, generated, reused, pans, invalidations,

@@ -60,6 +60,30 @@ fn different_namespaces_no_conversion() {
     }
 }
 #[test]
+fn advance_strips_are_bounded_and_reversible() {
+    let mut w = VesperWorld::begin_continental_versioned(key(-71432969), 2, 7).unwrap();
+    let save = w.encode_save();
+    compare(&w, -128, -17, 44, 30);
+    assert_eq!(w.roots_frame(97), [0; 28]);
+    compare(&w, -127, -17, 44, 30);
+    assert_eq!(&w.roots_frame(97)[..3], &[0, 16, 1]);
+    for _ in 0..16 { w.roots_frame(97); }
+    assert_eq!(&w.roots_frame(97)[..3], &[0, 180, 0]);
+    compare(&w, -126, -17, 44, 30);
+    assert_eq!(w.roots_frame(97)[0], 30);
+    compare(&w, -127, -17, 44, 30);
+    assert_eq!(w.roots_frame(97)[0], 60);
+    for &(x,y) in &[(-128,-18),(0,-18),(128,-18),(-128,-18),(127,110),(-128,-18)] {
+        compare(&w,x,y,44,30);
+        for _ in 0..8 { w.roots_frame(97); }
+    }
+    assert_eq!(w.encode_save(),save);
+    w.world_session_id += 1;
+    compare(&w, -127, -17, 44, 30);
+    assert_eq!(w.roots_frame(97), [0; 28]);
+}
+
+#[test]
 fn negative_seam_reversal_and_shape_change() {
     let mut w = VesperWorld::begin_continental_versioned(key(-71432969), 2, 7).unwrap();
     let save = w.encode_save();
