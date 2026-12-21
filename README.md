@@ -28,7 +28,8 @@ An original **offline Android sandbox** about exploring seeded worlds, building 
 
 | Track | What you can play |
 | :-- | :-- |
-| **River QA** · [Wayfarer 30039](release/river-30039.md) | Choose **Lantern Supper** for the fishing trail. Reorder Pack, review crafting batches and visit the healer. Under test. |
+| **River QA** · [Starling 30040](release/river-30040.md) | Store wood behind the roof and floor at a registered home. Try [Moonfir Grove or Lantern Supper](docs/NIGHTFALL_HOMESTEAD.md). Isolated Android candidate. |
+| **River QA** · [Wayfarer 30039](release/river-30039.md) | Choose **Lantern Supper** for the fishing trail. Reorder Pack, review crafting batches and visit the healer. Held after compact equipment and first-frame checks. |
 | **River QA** · [Hearthsong 30038](release/river-30038.md) | Use **Actions** to open Grove or Market. Prune a regrown tree, cast from a riverbank, cook a catch or sell a meal. Tested in place over Glass Dawn on hosted Android 15 ARM. |
 | **River QA** · [Tideglass 30037](release/river-30037.md) | Map your explored country, follow creature groups, listen for changes underfoot and compare cave geology. Withheld after map and audio checks. |
 | **River QA** · [Lantern Reach 30036](release/river-30036.md) | Choose **New expedition** from the launcher or resume a slot from [Glass Dawn 30035](release/river-30035.md). Try the folding belt, portrait pack, regional skylines and longer woodland views. Isolated tester track. |

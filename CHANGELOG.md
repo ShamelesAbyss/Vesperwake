@@ -1,5 +1,12 @@
 # Changelog
 
+### River QA 30040 · [Starling](release/river-30040.md)
+
+- Store up to six timber panels behind a cabin at home. Withdraw one or several at once. Repairs leave the stock intact.
+- Frame exposed caverns with distant arches, hanging roots and mineral mist. Place no hidden resource hints in the backdrop.
+- Refresh the entire pending scene after Vulkan image and fence waits. Retain the last complete frame when the surface or atlases change.
+- Add a second playback path for the existing film. Adapt pack controls to large text and keep immersive windows consistent. Reject captures with a blank central playfield and wait for settled dialog coordinates.
+
 ### River QA 30039 · [Wayfarer](release/river-30039.md)
 
 - Add the Lantern Supper preset, animated stall keepers and touch testing for an earned fishing order across compact and unfolded displays.
