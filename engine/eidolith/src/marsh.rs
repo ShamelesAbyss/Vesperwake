@@ -19,14 +19,24 @@ impl VesperWorld {
                 .continental_cell(x, y)
                 .is_some_and(|c| c.habitat == Habitat::Lanternfen && c.matter == Matter::Water)
     }
-    pub(crate) fn wick_site(&self, x: i32, y: i32) -> bool {
+    /// Rain can restore moss on dirt. It cannot rebuild a cut bank beside
+    /// open water. Consult the immutable bed so filling the pool later
+    /// cannot restore the reward or erase an old excavation.
+    pub(crate) fn native_wick_bed(&self, x: i32, y: i32) -> bool {
         self.terrain_version() == 3
             && self.surface(x) == y
-            && self.tile(x, y) == 1
-            && !self.edits.contains_key(&(x, y))
             && self
                 .continental_cell(x, y)
-                .is_some_and(|c| c.habitat == Habitat::Lanternfen)
+                .is_some_and(|c| c.habitat == Habitat::Lanternfen && c.matter == Matter::Soil)
+            && [-1, 1].into_iter().any(|d| {
+                self.continental_cell(x + d, y)
+                    .is_some_and(|c| c.habitat == Habitat::Lanternfen && c.matter == Matter::Water)
+            })
+    }
+    pub(crate) fn wick_site(&self, x: i32, y: i32) -> bool {
+        self.tile(x, y) == 1
+            && self.native_wick_bed(x, y)
+            && !self.edits.contains_key(&(x, y))
             && self
                 .continental_cell(x, y - 1)
                 .is_some_and(|c| c.matter == Matter::Air)
@@ -175,6 +185,33 @@ mod tests {
                 }
             }
             assert!(contact);
+            let mut bad = w.clone();
+            // Filling the channel, losing the supporting shelf, or boxing in
+            // the jump must all veto the very same roost.
+            let bird = r.x + 2 * r.side;
+            let foot = r.floor + i32::from(w.bank_water(bird, r.floor));
+            for (x, y, tile) in [
+                (r.x + r.side, r.floor, 3),
+                (bird, foot, 0),
+                (r.x, r.floor - 2, 3),
+            ] {
+                bad.edits.insert((x, y), tile);
+                assert!(!bad.roost_fits(r));
+                bad.edits.remove(&(x, y));
+                assert!(bad.roost_fits(r));
+            }
+            let dry = (-500..500)
+                .find(|&x| {
+                    let y = w.surface(x);
+                    w.continental_cell(x, y).unwrap().habitat != Habitat::Lanternfen
+                        && w.tile(x, y) == 1
+                })
+                .unwrap();
+            assert!(!w.roost_fits(Roost {
+                x: dry,
+                floor: w.surface(dry),
+                ..r
+            }));
             let stand = r.x - 2 * r.side;
             for _ in 0..120 {
                 let dx = stand as f64 + 0.5 - w.x;
@@ -194,8 +231,16 @@ mod tests {
             assert!(!w.wild_use(7, page[10] as u32, 107));
             assert!(!w.roost_fits(r));
             let mut cold = VesperWorld::decode_save(&w.encode_save(), 8).unwrap();
-            for _ in 0..30 {
+            let mut rain = false;
+            for _ in 0..1800 {
                 cold.step_tick(0., false);
+                rain |= cold.weather_is_rain(r.x);
+                assert_eq!(
+                    cold.tile(r.x, r.floor),
+                    0,
+                    "seed {seed} tick {} rain={rain}",
+                    cold.clock_ticks
+                );
             }
             assert!(!cold.wick_site(r.x, r.floor));
             assert!(cold.wild.roost.map_or(true, |q| q.x != r.x));

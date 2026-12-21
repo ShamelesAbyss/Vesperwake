@@ -765,7 +765,7 @@ impl VesperWorld {
                 continue;
             }
             let top = self.surface(col);
-            if self.leat_cut(col,top) { continue; }
+            if self.leat_cut(col,top) || self.native_wick_bed(col, top) { continue; }
             if self.edits.get(&(col, top)).copied() != Some(TILE_AIR) {
                 continue;
             }
