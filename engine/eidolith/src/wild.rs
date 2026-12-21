@@ -590,6 +590,7 @@ impl VesperWorld {
         if v.climb.is_some() {
             return (!self.climb_lip(&mut v)).then_some(v);
         }
+        let previous = v;
         let a = &mut v.actor;
         let (x, y) = (a.x.div_euclid(16), a.y.div_euclid(16));
         if !self.visitor_cell(v.kind, x, y) {
@@ -708,7 +709,18 @@ impl VesperWorld {
                 );
                 // Graze at the real treatment. Walk the whole ledge to
                 // validate support: no "follow me" trail through a wall.
-                if !predator && mode == Travel::Foot {
+                let social = if self.terrain_version() == COSMO_RIVER && !flee {
+                    self.social_goal(previous, matches!(weather, Weather::Rain))
+                } else {
+                    None
+                };
+                if let Some((pose, goal)) = social {
+                    a.intent = pose;
+                    a.goal = goal;
+                } else if !predator
+                    && mode == Travel::Foot
+                    && !(flee && self.terrain_version() == COSMO_RIVER)
+                {
                     'search: for sign in [side, -side] {
                         for step in 0..=4 {
                             let u = x + sign * step;
@@ -731,7 +743,8 @@ impl VesperWorld {
             a.intent = 1;
         }
         let speed = match a.intent {
-            WATCH => 0,
+            WATCH | neighbours::REST => 0,
+            neighbours::STALK => 3,
             LUNGE => 8,
             3 | WARD => 4,
             _ => match creature.behavior {
