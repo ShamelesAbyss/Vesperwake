@@ -9,6 +9,22 @@ internal object NightEquipmentChecks {
     }
 
     fun verify() {
+        val invalid=NightStores.from(IntArray(28),IntArray(2),IntArray(0),IntArray(1))
+        check(invalid.home==null && invalid.dropped==null && invalid.supplies.isEmpty())
+        val market=IntArray(28).apply {
+            this[0]=RootsPanel.QUERY; this[7]=80; this[8]=42; this[11]=-1; this[12]=1
+            this[13]=3; this[21]=-12; this[22]=33; this[27]=2; this[3]=161; this[4]=162
+        }
+        val cabin=market.copyOf().apply { this[17]=3; this[18]=-8; this[19]=13 }
+        val kit=market.copyOf().apply { this[9]=0x07080102; this[18]=6; this[27]=25 }
+        val stores=NightStores.from(market,cabin,kit,intArrayOf(2,14,15,16))
+        check(stores.home==NightStores.Location("Repair home",-8,12))
+        check(stores.dropped==NightStores.Location("Pack",-12,33))
+        check(stores.recovery.last().contains("Coins") && stores.market.none { it.contains("lamps") })
+        check(stores.supplies.first().contains("8589934591"))
+        check(stores.supplies.any { it.contains("Silver 7") && it.contains("Amber 2") })
+        market.fill(0)
+        check(stores.dropped?.x==-12)
         val actions=listOf("Jump","Guard","Use","Pause","Survey","Pack","Craft","Journal")
         val sprites=actions.map { checkNotNull(nightButtonPixels(it)) }
         check(sprites.all { it.size==256 && it.count { pixel-> pixel!=0 } in 40..190 })
