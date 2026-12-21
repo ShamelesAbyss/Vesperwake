@@ -469,13 +469,12 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
                     if(a[10]==5)0x4cfbb07d else 0x43d5c2e5,i%2==0)
             }
         }
-        // Reserve the player's footing, mill and real stumps, saplings or
+        // Reserve the mill and real stumps, saplings or
         // harvestable trees. Background scrub never owns a second target.
         val trees=scenery?.forest
         val river=scenery?.river
-        val player=if(a[2]!=0)a[3]-a[8] else floor(cx).toInt()
         fun occupied(col:Int):Boolean {
-            if(abs(col-player)<=1 || a[2]!=0 && abs(col-a[3])<3)return true
+            if(a[2]!=0 && abs(col-a[3])<3)return true
             if(river!=null && river.size>=16 && river[9] in 1..4 && abs(col-river[15])<=4)return true
             if(trees!=null)for(k in 0 until trees.size-6 step 7)
                 if(trees[k+2]>0 && abs(trees[k]-col)<=1)return true
@@ -486,9 +485,9 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
             return (n xor (n ushr 13)) and 0x7fffffff
         }
         // An edit changes only the anchors touching its column. No hidden ore tests.
-        var count=0
+        // Local rank guarantees at most one winner per three columns.
+        // A moving left-to-right quota caused right-edge plants to blink.
         for(i in 0 until cols){
-            if(count>=18)break
             val col=left+i
             val hash=rank(col)
             if(hash%8>1 || occupied(col))continue
@@ -515,12 +514,12 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
                         (3..5).all { tiles[at-it*cols]==0 }->{
                         val h=u*(3.25f+hash%4*.49f)
                         b.fen(FenArt.CYPRESS,0,x-h*.4f,ground-h,h*.8f,h,
-                            if(a[10]==4)0xb793cdf2.toInt() else 0xb1af92b8.toInt(),hash%2==0)
+                            if(a[10]==4)0xff93cdf2.toInt() else 0xffaf92b8.toInt(),hash%2==0)
                     }
                     else->b.fen(FenArt.WILLOW,if(swing>.35f)1 else 0,
                         x-u*scale,ground-1.52f*u*scale,2*u*scale,1.52f*u*scale,0xbcd5bbd1.toInt())
                 }
-                count++;break
+                break
             }
         }
     }

@@ -3,16 +3,14 @@ package com.shamelessabyss.vesperwake
 
 import kotlin.math.*
 
-/** Encodes nearby authoritative trees nearest-first. Full silhouettes fit or are skipped. */
+/** Paint in stable world order, including crowns rooted outside the viewport. */
 internal fun RootsPanel.canopy(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Double,u:Float,tick:Long){
     if(!b.artReady || u<=0f || forest.size%28!=0)return
-    val mid=forest.size/14
-    for(n in 0 until forest.size/7){
-        val i=(mid+if(n%2==0)n/2 else -(n+1)/2)*7
+    for(i in forest.indices step 7){
         if(forest[i+2]==0)continue
         val x=mx+(forest[i]+.5-cx).toFloat()*u
         val y=my+(forest[i+1]-cy).toFloat()*u
-        val reach=if(forest[i+2]==4)16*u else 6*u
+        val reach=if(forest[i+2]==4)16*u else 9*u
         if(x< -reach || x>mx*2+reach || y< -4*u || y>my*2+19*u)continue
         val j=b.count
         b.rect(x,y,u,(tick%240L).toFloat(),0,9)

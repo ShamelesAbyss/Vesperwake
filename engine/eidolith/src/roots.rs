@@ -90,6 +90,9 @@ impl VesperWorld {
             7 if self.terrain_version() >= 2 => return self.kit_index(),
             32..=47 => return self.trees_frame((page - 40) * 4),
             64..=79 => return self.strata_frame((page - 72) * 4),
+            // Read-only, aligned world pages. Keep all historical RRT1 offsets intact.
+            96 => return self.grove_view_key(),
+            128..=191 => return self.grove_view_page((page - 160) * 4),
             _ => return p,
         }
         p[0] = RRT1;

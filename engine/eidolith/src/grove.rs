@@ -362,7 +362,9 @@ impl VesperWorld {
         Some((p, Stem::mature(species, old, lean)))
     }
     fn stem_at(&self, x: i32) -> Option<(Root, Stem)> {
-        let foot = self.grove_foot().1;
+        self.stem_near(x, self.grove_foot().1)
+    }
+    fn stem_near(&self, x: i32, foot: i32) -> Option<(Root, Stem)> {
         for (&p, &t) in self
             .roots
             .grove
@@ -397,6 +399,52 @@ impl VesperWorld {
             (id(self.seed, p) & 0xffff) as i32,
         ]
     }
+    // The viewport reader caches immutable strips. Explicit stems are capped by
+    // GRV1. Include passive growth and the actual fall pose, even on idle frames.
+    pub(crate) fn grove_view_key(&self) -> [i32; 28] {
+        let (cx, foot) = self.grove_foot();
+        let mut stamp = u64::from(self.roots.serial);
+        for (&p, &t) in &self.roots.grove.stems {
+            stamp = stamp.rotate_left(13) ^ id(self.seed, p);
+            for word in &self.grove_words(p, t)[2..6] {
+                stamp = stamp.wrapping_mul(0x100000001b3) ^ *word as u64;
+            }
+        }
+        let mut out = [0; 28];
+        out[..6].copy_from_slice(&[
+            cx.div_euclid(4) * 4,
+            foot,
+            stamp as i32,
+            (stamp >> 32) as i32,
+            self.terrain_epoch as i32,
+            (self.terrain_epoch >> 32) as i32,
+        ]);
+        out
+    }
+
+    pub(crate) fn grove_view_page(&self, offset: i32) -> [i32; 28] {
+        let (cx, foot) = self.grove_foot();
+        let first = cx.div_euclid(4) * 4 + offset;
+        let mut out = [0; 28];
+        for (i, words) in out.chunks_exact_mut(7).enumerate() {
+            let x = first + i as i32;
+            // Keep slopes and ridgelines in view through jumps. The local
+            // cave / island and any actual interaction always take precedence.
+            let found = self.stem_near(x, foot).or_else(|| {
+                let surface = self.surface(x);
+                if (9..=96).contains(&foot.abs_diff(surface)) {
+                    self.stem_near(x, surface)
+                } else {
+                    None
+                }
+            });
+            if let Some((p, t)) = found {
+                words.copy_from_slice(&self.grove_words(p, t));
+            }
+        }
+        out
+    }
+
     pub fn trees_frame(&self, offset: i32) -> [i32; 28] {
         let mut out = [0; 28];
         if self.continental_key().is_none() || offset.unsigned_abs() > 128 {
@@ -1421,6 +1469,32 @@ mod tests {
             bad[i] = invalid;
             assert!(Grove::decode(&bad).is_err(), "offset {i}");
         }
+    }
+
+    #[test]
+    fn resident_groves_are_stable_across_negative_seams_and_preserve_legacy_reads() {
+        let mut w = begin(8);
+        let mut seen = 0;
+        for x in -66..67 {
+            w.x = x as f64 + 0.25;
+            let before = w.encode_save();
+            let key = w.roots_frame(96);
+            let base = key[0];
+            assert!((0..4).contains(&(x - base)));
+            let a = w.roots_frame(160);
+            let old = w.trees_frame(base - x);
+            for (i, col) in old.chunks_exact(7).enumerate() {
+                if col[2] != 0 {
+                    assert_eq!(col, &a[7 * i..7 * i + 7]);
+                    seen += 1;
+                }
+            }
+            assert_eq!(w.encode_save(), before);
+            w.x += 4.;
+            assert_eq!(w.roots_frame(159), a);
+            assert_eq!(w.roots_frame(191), w.grove_view_page(124));
+        }
+        assert!(seen > 0);
     }
 
     #[test]

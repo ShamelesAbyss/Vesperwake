@@ -2030,6 +2030,12 @@ class MainActivity : Activity(), MenuSaveOwner {
             put("scene_atlas_uploaded", fenUploaded)
             put("renderer_backend", backendRaw)
             put("kotlin_timing", field.kotlinTimingSummary())
+            put("frame_intervals",field.frameIntervals())
+            put("heap_java_bytes",Runtime.getRuntime().let { it.totalMemory()-it.freeMemory() })
+            put("heap_native_bytes",android.os.Debug.getNativeHeapAllocatedSize())
+            if(android.os.Build.VERSION.SDK_INT>=29) {
+                getSystemService(android.os.PowerManager::class.java)?.let { put("thermal_status",it.currentThermalStatus) }
+            }
             put("sentinel", sentinelRaw)
             put("stall_flight_record", flightRaw)
             put("lifecycle_transitions", transitionsRaw)
@@ -2131,7 +2137,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val onSaveIoChanged:(Boolean)->Unit = {},
     private val readBackendInfoJson:()->String = { "{}" },
     private val inventoryChanged:(Stock)->Unit) : View(context) {
-    private val vkBgBatch=LumenQuadBatch(512)
+    private val vkBgBatch=LumenQuadBatch(1024)
     private val vkFgBatch=LumenQuadBatch(1536,reserveForHud=320)
     val lumenOverlay=LumenOverlayMenu()
     private var uiAtlas:LumenUiAtlas?=null
@@ -2195,6 +2201,20 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private var arrivalTick=0L
     private var arrival=""
     private var rightRailWidthPx=0f
+    fun frameIntervals():org.json.JSONObject {
+        fun buckets(w:FrameWindow)=org.json.JSONObject().apply {
+            put("samples",w.samples)
+            for(q in intArrayOf(50,95,99))put("p"+q+"_ms",w.percentileMs(q) ?: org.json.JSONObject.NULL)
+        }
+        return org.json.JSONObject().apply {
+            put("bucket_ms",1)
+            put("overflow_ms",250)
+            put("callback",buckets(frameTimes))
+            put("redraw",buckets(drawTimes))
+            put("grove_columns",latest?.road?.scenery?.forest?.size?.div(7) ?: 0)
+            put("bg_dropped",vkBgBatch.dropped)
+        }
+    }
     fun kotlinTimingSummary(): String =
         "prep=${lastKotlinPrepUs}us jni=${lastJniSubmitUs}us terrainCache=${vkTerrainCacheHits}hit/${vkTerrainCacheMisses}miss onDrawCalls=$onDrawCalls vkSubmits=$vulkanSubmittedFrames sceneRev=$sceneRevision epoch=$lastProvenEpoch gen=$lastProvenGeneration rustWorldSid=$nativeWorldSessionId"
     fun updateRightRailWidth(px:Float) {
@@ -2643,7 +2663,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val wildBuffer=IntArray(28)
     private var rootsTab=0
     private val rootsScratch=IntArray(28)
-    private fun rootsSnapshot(rt:EidolithNativeRuntime,sid:Long,wild:IntArray):RootsPanel?{
+    private val groveWindow=com.shamelessabyss.vesperwake.core.GroveWindow()
+    private val groveKey=IntArray(28)
+    private fun rootsSnapshot(rt:EidolithNativeRuntime,sid:Long,wild:IntArray,left:Int,cols:Int):RootsPanel?{
         fun read(page:Int)=rt.waterRoad(sid,page,0,RootsPanel.QUERY,rootsScratch)==0
         var page=rootsTab
         if(!read(page.coerceAtLeast(1)) || rootsScratch[0]!=RootsPanel.QUERY)return null
@@ -2664,7 +2686,12 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             p[2]==1 && river.getOrNull(9) in 1..4 && read(5)->rootsScratch[17]
             else->0
         }
-        return RootsPanel(page,p,columns(37,6),if(page==2 || p[2]==1)columns(70,4) else IntArray(0),river,worn,RootsPanel.victoryMask(wild))
+        if(!read(96))return null
+        rootsScratch.copyInto(groveKey,0,0,6)
+        val trees=groveWindow.read(sid,left,cols,groveKey) { id,out,offset ->
+            if(!read(id))false else { rootsScratch.copyInto(out,offset); true }
+        } ?: return null
+        return RootsPanel(page,p,trees,if(page==2 || p[2]==1)columns(70,4) else IntArray(0),river,worn,RootsPanel.victoryMask(wild))
     }
     private var roadTarget:RoadTarget?=null
     private var roadDown:RoadTarget?=null
@@ -2684,14 +2711,14 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         roadAccessibility
     override fun dispatchHoverEvent(event:MotionEvent):Boolean =
         roadAccessibility.explore(event) || super.dispatchHoverEvent(event)
-    private fun roadSnapshot():WaterRoad? {
+    private fun roadSnapshot(left:Int,cols:Int):WaterRoad? {
         val rt=nativeWorldRuntime ?: return null
         val sid=nativeWorldSessionId
         if(sid<=0 || !rt.isActive || rt.waterRoad(sid,0,0,0,roadBuffer)<0) return null
         val previous=latest?.road
         val wild=if(roadBuffer[27]==0x54524c31 && rt.waterRoad(sid,0,0,0x574c4431,wildBuffer)==0 && wildBuffer[0]==0x574c4431) wildBuffer else null
         if(wild==null && previous!=null && previous.matches(sid,roadBuffer) && previous.wild.contentEquals(wild)) return previous
-        val panel=if(wild!=null)rootsSnapshot(rt,sid,wild) else null
+        val panel=if(wild!=null)rootsSnapshot(rt,sid,wild,left,cols) else null
         if(panel!=null && panel.dead && previous?.roots?.dead!=true){
             roadTap.set(null)
             val retired=panel.p[27] and 64!=0
@@ -3890,7 +3917,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val activeBellView = if (nrtBellSnap != null) rustBellView.takeIf { rustBellSite != null || g.clockTicks < bellNoticeUntil }
             else bellBelow.view.takeIf { bellBelow.active || g.clockTicks < bellNoticeUntil }
         latest = Frame(g.seed,g.groundElevation(Lanternfen.spill(g.seed)),a,left,top,rasterEpoch,terrainRaster,raster,geology,rasterIndex,oreAppearance,wetLampTiles,x0,y0,g.x,g.y,strideBefore,strideAfter,surveyorFlight.pose,surveyorFlight.landingAge,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,phase,weather,rainWindow,shelterSurvey.statusAt(g,sx,sy),animals,animalMotion,gate.revision,viewport.revision,motionLifecycle,reach,g.ownsMossboundPick,dig,building,buildCommitNotice,
-            miningFraction,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,g.currentSurveyStep(),selected,trailSnapshot,refreshTrailSurvey(g).route,surveyLine,camps,echoMark,camera,landmark,moths,strataWindow.sample(g,left,a.cols),twoLights.page,mineNotice,mineReceipt,miningChips,mineFocus,seamFace,activeBellView,wisps.list(),holdPreview,stepPreview,lastStepCommit,campFootprint,g.isGrounded,visibility,roadSnapshot())
+            miningFraction,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,g.currentSurveyStep(),selected,trailSnapshot,refreshTrailSurvey(g).route,surveyLine,camps,echoMark,camera,landmark,moths,strataWindow.sample(g,left,a.cols),twoLights.page,mineNotice,mineReceipt,miningChips,mineFocus,seamFace,activeBellView,wisps.list(),holdPreview,stepPreview,lastStepCommit,campFootprint,g.isGrounded,visibility,roadSnapshot(left,a.cols))
     }
     private fun miningCue(tile:Tile)=when(tile) {
         Tile.MOSS -> GlassCue.MOSS; Tile.EARTH -> GlassCue.EARTH

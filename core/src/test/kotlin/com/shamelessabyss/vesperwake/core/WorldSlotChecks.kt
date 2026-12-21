@@ -4,7 +4,38 @@ import java.nio.ByteBuffer
 import java.nio.file.Files
 import java.util.zip.CRC32
 
+private fun checkGroveWindow() {
+    for(width in listOf(20,43,74,78,128)) {
+        val strips=GroveWindow()
+        var reads=0
+        var last=IntArray(0)
+        for(x in (-92..95)+(94 downTo -92)) {
+            val base=Math.floorDiv(x,4)*4
+            val key=intArrayOf(base,4,2,0,4,0)
+            val left=x-width/2+(if(x>0)7 else -7)
+            val view=checkNotNull(strips.read(9,left,width,key) { id,out,index ->
+                check(id in 128..191)
+                reads++
+                for(j in 0..3)out[index+j*7]=base+(id-160)*4+j
+                true
+            })
+            check(view.first()<=left-16 && view[view.size-7]>=left+width+15)
+            for(i in view.indices step 7)check(view[i]==view.first()+i/7)
+            check(strips.read(9,left,width,key) { _,_,_ -> error("idle resampled") }===view)
+            if(last.isNotEmpty() && last!==view)check(last[7]==last[0]+1)
+            last=view
+        }
+        check(reads<210)
+        // Failed fills never publish a partially empty view. Session and edits invalidate.
+        val key=intArrayOf(-92,4,2,0,5,0)
+        check(strips.read(9,-92-width/2,width,key) { _,_,_ -> false }==null)
+        check(strips.read(10,-92-width/2,width,key) { _,_,_ -> false }==null)
+        check(last[7]==last[0]+1)
+    }
+}
+
 fun checkWorldSlots() {
+    checkGroveWindow()
     val absent=SaveCandidate(false,null)
     val noFiles=SlotFiles(absent,absent,false)
     for(w in listOf(240,280,320,360,390,480,600,654,790,980,1250))

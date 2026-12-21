@@ -49,13 +49,13 @@ int main(){
     }
     puts("960 cabin frames and 4096 victory-mask poses, guards and bounds");
     unsigned peak=0;
-    std::array<Instance,45> out{};
+    std::array<Instance,kTreeBudget+1> out{};
     // Ignore palette and texture identity. Even with one shared age, lean,
     // tick and root key every family must occupy a distinct coarse outline.
     std::array<std::bitset<96*96>,20> masks{};
     for(int species=0;species<20;++species){
         Instance tree{48,90,7,0,2,float(species+1),3,1,4321,0,0,0,0,0,0,1,9};
-        const unsigned count=drawTree(tree,out.data(),44,96,96);
+        const unsigned count=drawTree(tree,out.data(),kTreeBudget,96,96);
         int knots=0;
         for(unsigned j=0;j<count;++j){
             const auto& q=out[j];
@@ -67,27 +67,28 @@ int main(){
         for(int prev=0;prev<species;++prev)
             assert((masks[species]^masks[prev]).count()>24);
         tree.v0+=.5f;
-        assert(!drawTree(tree,out.data(),44,96,96));
+        assert(!drawTree(tree,out.data(),kTreeBudget,96,96));
     }
     puts("20 distinct tree geometry masks at fixed age and variation");
     for(int i=1;i<=20;i++)for(int stage=1;stage<=7;stage++)
     for(int dir:{-1,1})for(int frame=1;frame<=20;frame++){
         Instance a{540,460,26,float(frame*11),float(stage),float(i),2,float(frame*dir),32717,0,0,0,0,0,0,1,9};
-        out[44].flags=999;
-        assert(!drawTree(a,out.data(),43,1040,850));
-        auto n=drawTree(a,out.data(),44,1040,850);
-        assert(n>0&&n<=44&&out[44].flags==999);
+        out[kTreeBudget].flags=999;
+        assert(!drawTree(a,out.data(),kTreeBudget-1,1040,850));
+        auto n=drawTree(a,out.data(),kTreeBudget,1040,850);
+        assert(n>0&&n<=kTreeBudget&&out[kTreeBudget].flags==999);
         peak=std::max(n,peak);
         for(unsigned j=0;j<n;j++){
             auto q=out[j];
             assert(q.x0<=q.x1 && q.y0<=q.y1);
             assert(q.flags==0||q.flags==4);
+            assert(q.ta==1.f && q.ba==1.f);
             if(q.flags==4)assert(q.u0>=0&&q.u0<=1&&q.u1<=1&&q.u1>=0&&q.v0>=0&&q.v1<=1);
         }
         a.ba=2;
-        assert(!drawTree(a,out.data(),44,1040,850));
+        assert(!drawTree(a,out.data(),kTreeBudget,1040,850));
         a.ba=1;a.u0=std::numeric_limits<float>::quiet_NaN();
-        assert(!drawTree(a,out.data(),44,1040,850));
+        assert(!drawTree(a,out.data(),kTreeBudget,1040,850));
     }
-    printf("RRT1 5600 poses peak %u / 44 per tree, 352 per view\n",peak);
+    printf("RRT1 5600 poses peak %u / 60 per tree\n",peak);
 }

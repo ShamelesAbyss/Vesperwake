@@ -39,7 +39,14 @@ constexpr int32_t kTerrainCount = 240;
 constexpr int32_t kMaxColsRows = 128;
 constexpr int32_t kMaxTiles = kMaxColsRows * kMaxColsRows;
 constexpr uint32_t kMaxOverlayQuads = 4096u;
-constexpr uint32_t kMaxInstances = 1u + kMaxTiles * 2u + kMaxOverlayQuads; // sky + bg + tiles + fg/UI
+// Reserve independently so a change in HUD, weather or actor count cannot
+// evict the last tree or an entire skyline. One tree per column at most,
+// plus both falling-crown margins. Allocated once per in-flight buffer.
+constexpr unsigned kMaxTrees = kMaxColsRows + 2u * 16u + 1u;
+constexpr unsigned kMaxVisitors = 16u;
+constexpr uint32_t kMaxInstances = 1u + kMaxTiles * 2u + kMaxOverlayQuads +
+    kTotalOverlayQuadBudget + kMaxTrees * kTreeBudget + kMaxVisitors * kReedBudget +
+    400u + 3u * kHearthBudget + kVistaBudget;
 constexpr uint64_t kFrameWaitTimeoutNs = 100'000'000ULL;      // 100 ms
 constexpr uint64_t kTeardownWaitTimeoutNs = 250'000'000ULL;   // 250 ms
 constexpr uint32_t kDetachAckTimeoutMs = 20u;
@@ -1649,20 +1656,12 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
                                 tr, tg, tb, 1.0f, hr, hg, hb, 1.0f, 0u};
 
         // 1b. Background painter-ordered quads (stars, moon, skyline, parallax strata, back rain).
-        // One expedition descriptor per view. Leave room for both terrain
-        // passes and the entire admitted foreground, even under overload.
-        bool trailDrawn=false,wildDrawn=false;
-        // Forest shares the existing overlay pool. The full UI, wildlife and
-        // landmark allowances are kept even on frames that won't need them.
-        const size_t held=frame.bg_quads.size()+frame.fg_quads.size()+400u+kReedBudget;
-        unsigned treesLeft=held<kMaxOverlayQuads?std::min(352u,unsigned(kMaxOverlayQuads-held)):0u;
-        // Give the scenery only spare capacity after all gameplay, tree and house reservations.
-        const size_t booked=held+treesLeft+3u*kHearthBudget;
-        const unsigned vistaRoom=booked<kMaxOverlayQuads?unsigned(kMaxOverlayQuads-booked):0u;
-        bool vistaSeen=false;
+        bool trailDrawn=false, vistaSeen=false;
+        unsigned treesLeft=kMaxTrees*kTreeBudget;
+        unsigned visitorsLeft=kMaxVisitors;
         for (const auto& q : frame.bg_quads) {
             if(q.flags==kVistaCommand) {
-                if(!vistaSeen) n+=drawVitrial(q,out+n,vistaRoom,frame.view_w,frame.view_h);
+                if(!vistaSeen) n+=drawVitrial(q,out+n,kVistaBudget,frame.view_w,frame.view_h);
                 vistaSeen=true;
                 continue;
             }
@@ -1673,16 +1672,14 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
                 continue;
             }
             if(q.flags==kWildCommand){
-                const auto reserved=1u+frame.fg_quads.size()+2u*kMaxTiles+frame.bg_quads.size()+400u;
-                if(!wildDrawn && reserved<kMaxInstances)
-                    n+=drawWild(q,out+n,static_cast<unsigned>(kMaxInstances-reserved),frame.view_w,frame.view_h);
-                wildDrawn=true;
+                if(visitorsLeft){
+                    --visitorsLeft;
+                    n+=drawWild(q,out+n,kReedBudget,frame.view_w,frame.view_h);
+                }
                 continue;
             }
             if(q.flags==kTrailCommand){
-                const auto reserved = 1u+frame.fg_quads.size()+2u*kMaxTiles+frame.bg_quads.size();
-                if(!trailDrawn && reserved<kMaxInstances)
-                    n+=drawRuin(q,out+n,std::min(400u,static_cast<unsigned>(kMaxInstances-reserved)),frame.view_w,frame.view_h);
+                if(!trailDrawn)n+=drawRuin(q,out+n,400u,frame.view_w,frame.view_h);
                 trailDrawn=true;
                 continue;
             }

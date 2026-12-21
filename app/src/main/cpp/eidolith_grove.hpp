@@ -6,6 +6,7 @@ namespace eidolith::lumen {
 // RRT1 local scene expansion. Selector 9 never reaches a shader. Coordinates
 // refer to BOUGH and BOLE in the padded Lanternfen page. No simulation here.
 constexpr unsigned kTreeCommand=9;
+constexpr unsigned kTreeBudget=60;
 // Height, basal diameter, lean, crown span from stem, distance between
 // whorls, cluster width/height and atlas cut. Indexed by GRV1 species - 1.
 struct Habit { float h,base,lean,spread,drop,w,d; int cut; };
@@ -34,7 +35,7 @@ constexpr Habit habits[]={
 template<class Q> unsigned drawTree(const Q& q,Q* dst,unsigned room,float width,float height) noexcept {
     const float v[]={q.x0,q.y0,q.x1,q.y1,q.u0,q.v0,q.u1,q.v1,q.tr,q.tg,q.tb,q.ta,q.br,q.bg,q.bb,q.ba};
     for(float a:v) if(!std::isfinite(a)||std::abs(a)>20000000.f)return 0;
-    if(!dst || room<44 || q.ba!=1 || q.x1<1 || q.x1>2048 || q.u0<1 || q.u0>7 ||
+    if(!dst || room<kTreeBudget || q.ba!=1 || q.x1<1 || q.x1>2048 || q.u0<1 || q.u0>7 ||
        q.v0<1 || q.v0>20 || std::abs(q.v1)>20 || q.tr<0 || q.tr>65535 ||
        q.y1<0 || q.y1>=240 || std::floor(q.u0)!=q.u0 || std::floor(q.v0)!=q.v0)return 0;
     const int stage=int(q.u0), sp=int(q.v0), variant=int(q.tr);
@@ -104,6 +105,11 @@ template<class Q> unsigned drawTree(const Q& q,Q* dst,unsigned room,float width,
         float w=girth*(1-.42f*z)+std::abs(run)*step+tree.lean*growth*.17f*z;
         if(sp==10 && i>0 && i<4)w+=girth*.37f;
         const bool knot=!small && (i==1+(variant&1) || (stage==3 && i==5));
+        // BOLE has transparent cuts for the bark outline. Bridge the
+        // segment centres with heartwood so the sky cannot pierce the trunk.
+        const float next=axis((i+1)/float(count));
+        part(std::min(axis(z),next)-w*.21f,-rise*(z*ht+step)-.08f,
+             std::abs(axis(z)-next)+w*.42f,rise*step+.17f,sp>=19?shade:bark);
         part(axis(z)-w*.5f,-rise*(z*ht+step)-.19f,w,rise*step+.32f,
              sp>=19?0xffa294aa:sp==11?0xffb8cdff:0xffffffff,knot?4:5,left<0);
     }
@@ -153,6 +159,10 @@ template<class Q> unsigned drawTree(const Q& q,Q* dst,unsigned room,float width,
         // Pale light on the upper whorl, a cooler shaded underside below.
         const unsigned leaf=foliage[sp];
         const unsigned tint=layer==3 ? (leaf&0xff000000u)|(((leaf&0x00fcfcfcu)>>2)*3u) : leaf;
+        // Dense interior beneath the textured spray. Preserve the negative
+        // space between branches and the irregular tips of the atlas cut.
+        const unsigned core=0xff000000u|((tint&0x00fefefeu)>>1);
+        part(x-w*.20f,y-d*.12f,w*.40f,d*.26f,core);
         part(x-w*.51f,y-d*.50f,w,d,tint,tree.cut,side<0);
     }
     if(weep||sp==13||sp==9){
