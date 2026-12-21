@@ -371,8 +371,13 @@ fn sink(w: &mut VesperWorld, to: i32) {
     panic!("missed {to}");
 }
 
-fn route(w: &mut VesperWorld, v: i32, prepare: bool) {
-    for line in include_str!("../../../app/src/androidTest/assets/nightfall-route.txt").lines() {
+#[path = "nightfall/oracle.rs"]
+mod oracle;
+
+const ROUTE: &str = include_str!("../../../app/src/androidTest/assets/nightfall-route.txt");
+
+fn route(w: &mut VesperWorld, v: i32, prepare: bool, itinerary: &str) {
+    for line in itinerary.lines() {
         if line.is_empty() || line.starts_with('#') {
             continue;
         }
@@ -483,7 +488,7 @@ fn both_blights_earn_nine_claims_and_reopen_at_the_repaired_home() {
         assert_eq!(w.inventory, [0; 6]);
         assert_eq!(w.wild_frame()[12], 0);
         wait(&mut w, idle);
-        route(&mut w, v, prepare);
+        route(&mut w, v, prepare, ROUTE);
         let inventory = w.inventory;
         reopen(&mut w);
         wait(&mut w, 20);

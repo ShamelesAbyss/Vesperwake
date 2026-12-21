@@ -133,7 +133,21 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         roots?.page==0 && !roots.dead && wild?.get(11)==0 && wild[19] ushr 16 != 0x4257
     // A nearby chamber or lamp can occupy unmarked terrain. The actual
     // hazard still takes priority on the second line and the action strip.
-    val fieldNotice get() = wild?.let { it[14]==0 && (it[11]>0 || SeamGarden.present(it)) } == true
+    val fieldNotice get() = wild?.let {
+        it[14]==0 && (it[11]>0 || SeamGarden.present(it) || deepTrail(it))
+    } == true
+    // Only the Rust station selects a viable side. During Sundering or a
+    // duel the same bearing word belongs to the camera or the boss phase.
+    private fun oracleGate(p:IntArray)=p[11]==5 && p[14]==0 && p[25]<=60 &&
+        p[23]>=6 && RootsPanel.victoryMask(p) and 0x210==0x10
+    private fun deepTrail(p:IntArray)=p[11]==0 && p[9]==92 && p[23]>=6 &&
+        RootsPanel.victoryMask(p) and 0x300==0x100 && p[21]>45 && p[25]<=60 && p[14]==0 &&
+        p[26]!=84 && p[26]!=93 && a[2]==0 && scenery?.tabCount==6
+    private fun oracleHint(p:IntArray)=when {
+        abs(p[13])!=1->"Oracle   /   Lift out and dig one column over"
+        p[8]==84->"Oracle   /   Cut "+bearing(p[13])+" through stone"
+        else->"Walk "+bearing(p[13])+"   /   Oracle needs "+offering(10)
+    }
     val shortcutCount get()=1+(3..5).count { slot(it)!=0 }
     fun shortcut(index:Int):Int {
         if(index==0)return 17
@@ -199,7 +213,8 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         96->"Seal seam"
         97->"Echo -1 stone";98->"Wax -1 moss"
         80->if(wild!![22] and 2!=0)"Core drill" else "Cut down"
-        81->"Chime / Null";82->"Chime / Rot";83->"Chime lift";84->"Cut alcove"
+        81->"Chime / Null";82->"Chime / Rot";83->"Chime lift"
+        84->if(side==3 && oracleGate(wild!!)) "Cut "+bearing(wild[13]) else "Cut alcove"
         85->"Call "+boss();86->"Deflect";87->"Ground";88->"Strike"
         89->"Take relic";90->"Withdraw";91->"Recover";92->"Tongue lift";93->"Core drill"
         94->"Set lamp";95->"Center";else->""
@@ -222,6 +237,8 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         else->when {
             SeamGarden.sheltered(p)->if(p[24]==1)"Quiet Choir" else "Wax garden"
             SeamGarden.present(p)->if(p[24]==1)"Nullbloom seam" else "Gilded seam"
+            oracleGate(p) && abs(p[13])==1->"Oracle passage"
+            deepTrail(p)->"Infernum descent"
             p[11]>0 && a[2]==0->boss()
             a[2]==0->"Unmarked ground"
             else->trailTitle()
@@ -285,6 +302,8 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
             else -> "Brace the wind bell with one block"
         }
     }
+    internal fun displaysSkyGuide(line:String):Boolean =
+        skyNotice && wild!=null && roots?.open!=true && line==wildInfo(wild)
     private fun wildInfo(p:IntArray)=fieldCue(p) ?: when{
         duel && p[11]==2 && p[13]==2 -> "Chain strikes or set Lumen"
         duel->boss()+" "+p[12]+"   /   Life "+p[16]
@@ -293,6 +312,7 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         SeamGarden.sheltered(p)->if(p[24]==1)"Quiet Choir   /   Resonator" else "Golden sanctuary   /   Living wax"
         skyNotice && p[11]==0->windGuide()
         p[8]==96->if(p[11]==7)"Nullbloom / lamp seals" else "Gilded Rot / lamp seals"
+        oracleGate(p) && abs(p[13])==1->"Rematch / "+offering(5)
         p[11]>0->boss()+" / "+offering(p[11])
         p[26]==107 && p[5]==13->"Reed   /   Moss and 30s guard"
         p[26] in 100..119->"Cut the sprig / +1 life"
@@ -329,6 +349,13 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
             p[16]==97 && p[11]==0->"Echo   /   Higher lift and one extra boss life"
             p[16]==98 && p[11]==0->"Wax   /   One extra boss life"
             p[9]==81->"Echo Chime   /   3 stone   /   permanent choice"
+            oracleGate(p)->oracleHint(p)
+            deepTrail(p)->when {
+                p[8]==95->"Center before cutting deeper"
+                p[8]!=80->"Mine by hand or lift out to try a new shaft"
+                p[12] and 16==0->"Dig to the Furnace   /   Bring "+offering(5)
+                else->"Dig to Infernum   /   Oracle needs "+offering(10)
+            }
             p[25]>40 && p[11]>0 && p[12] and (1 shl (p[11]-1))!=0->relic(p[11])
             p[11]>0 && p[12] and (1 shl (p[11]-1))!=0->
                 if(p[26]==85)"Rematch costs "+offering(p[11])+"   /   No new seal" else relic(p[11])
@@ -719,6 +746,20 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
             }
             if(SeamGarden.present(p))SeamGarden.draw(p,b,mx,my,cx,cy,u,px,py,tick)
             else if(p[11]==7||p[11]==8)b.fen(FenArt.FRACTURE,p[11]-7,playerX-2*u,playerY-1.7f*u,2*u,1.7f*u)
+            // Five moving sparks form a violet chevron on the actual face.
+            // Keep the same silhouette with motion off and skip under pressure.
+            if(oracleGate(p) && abs(p[13])==1 && b.canFitScene(5)){
+                val x=mx+(floor(px)+.5-cx).toFloat()*u
+                val y=my+(round(py+.72)-cy).toFloat()*u
+                val ramp=if(tick==0L)1f else .74f+.26f*sin((tick%240)*.02617994f)
+                val tip=x+p[13]*u*(.87f+.22f*ramp)
+                for(i in -2..2){
+                    val xx=tip-p[13]*abs(i)*.12f*u
+                    val yy=y-u*(1f+i*.14f)
+                    b.rect(xx-.09f*u,yy-.09f*u,xx+.09f*u,yy+.09f*u,
+                        if(i==0)0xfffff4dc.toInt() else 0xfff2a2ff.toInt())
+                }
+            }
             return
         }
         val base=mx+(p[21]+.5-cx).toFloat()*u
