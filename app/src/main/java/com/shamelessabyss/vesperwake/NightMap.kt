@@ -106,6 +106,11 @@ internal class NightMap(private val owner:Activity, private val chart:NightChart
         image.announceForAccessibility("Cleared pin "+NightWaypoint.name(slot))
     }
     private val stop=control("Stop following"){ chart.follow(null); pinMode(false) }
+    private val guide=control("Guide"){ chooseBearing() }.apply {
+        visibility=View.GONE
+        tooltipText="Follow a known destination"
+    }
+    private val gestureHint=text("Tap to center  ·  Drag to pan  ·  Session pins")
     private val caption=rail(row().apply {
         addView(info)
         addView(text("✦ You",Color.WHITE))
@@ -113,7 +118,6 @@ internal class NightMap(private val owner:Activity, private val chart:NightChart
         addView(text("Water",0xff59bbef.toInt()))
         addView(text("Moss",0xff70d5aa.toInt()))
         addView(text("Rock",0xffb98c9e.toInt()))
-        addView(text("Tap to center  ·  Drag to pan  ·  Pins last this session"))
     })
     private val showMini=control("Minimap") {
         chart.miniEnabled=!chart.miniEnabled
@@ -125,7 +129,10 @@ internal class NightMap(private val owner:Activity, private val chart:NightChart
         // On a cover display the coordinates used to scroll off the
         // right edge behind Close. Give them their own narrow caption.
         val separateTitle=owner.resources.configuration.screenHeightDp>=420
-        if(separateTitle)root.addView(rail(title))
+        if(separateTitle)root.addView(rail(row().apply {
+            addView(title)
+            addView(gestureHint)
+        }))
         root.addView(row().apply {
             addView(rail(row().apply {
                 addView(control("Overview"){ overview=true; draw() })
@@ -138,7 +145,10 @@ internal class NightMap(private val owner:Activity, private val chart:NightChart
             addView(control("Close"){ window.dismiss() })
         })
         root.addView(image,LinearLayout.LayoutParams(-1,dp(64),1f))
-        root.addView(caption)
+        root.addView(row().apply {
+            addView(guide)
+            addView(caption,LinearLayout.LayoutParams(0,-2,1f))
+        })
         surveyTools.apply {
             addView(control("Mark footing"){ onMark() })
             addView(control("Manage"){ onManage() })
@@ -210,12 +220,63 @@ internal class NightMap(private val owner:Activity, private val chart:NightChart
         }
     }
 
+    /** Existing location buttons still only recenter. Guide is a deliberate,
+     * local choice. None of these menu entries operates the native Survey. */
+    private fun chooseBearing() {
+        val popup=PopupMenu(owner,guide)
+        val active=chart.guidance
+        fun option(title:String,select:()->Unit) {
+            popup.menu.add(0,popup.menu.size()+1,0,title).setOnMenuItemClickListener {
+                if(window.isShowing) select()
+                true
+            }
+        }
+        fun follow(heading:NightHeading,select:()->Boolean) {
+            val bearing=heading.compass(chart.x,chart.y).drop(2)
+            option("Follow ${heading.title}  ·  $bearing") {
+                if(select()) {
+                    overview=true
+                    pinMode(false)
+                    image.announceForAccessibility(heading.directions(chart.x,chart.y))
+                } else image.announceForAccessibility("Destination changed. Reopen Guide.")
+            }
+        }
+        for(loc in chart.destinations) {
+            val heading=NightHeading.location(loc) ?: continue
+            follow(heading) { chart.guideTo(loc) }
+        }
+        for(index in slots.indices) {
+            val mark=chart.waypoint(index) ?: continue
+            follow(mark.heading) {
+                if(chart.waypoint(index)!==mark) false else {
+                    chart.follow(index)
+                    true
+                }
+            }
+        }
+        if(active!=null) {
+            option("Center ${active.title}") {
+                if(chart.guidance===active) go(active.x,active.y)
+            }
+            option("Stop following") {
+                if(chart.guidance===active) {
+                    chart.follow(null)
+                    pinMode(false)
+                    image.announceForAccessibility("Map guidance off")
+                }
+            }
+        }
+        if(popup.menu.size()>0) popup.show()
+    }
+
     private fun pinMode(open:Boolean) {
         editing=open
         if(open) slot=slots.indices.firstOrNull { chart.waypoint(it)==null } ?: chart.following?.slot ?: 0
         pinToggle.text=if(open) "Done" else "Pins"
         pinToggle.contentDescription=if(open) "Done editing session pins" else "Pins"
         pinToggle.setTextColor(if(open) FieldworkSkin.amber else FieldworkSkin.title)
+        gestureHint.text=if(open) "Tap to pin  ·  Drag to pan  ·  Session only"
+            else "Tap to center  ·  Drag to pan  ·  Session pins"
         surveyTools.visibility=if(open) View.GONE else View.VISIBLE
         pinTools.visibility=if(open) View.VISIBLE else View.GONE
         tools.scrollTo(0,0)
@@ -261,9 +322,9 @@ internal class NightMap(private val owner:Activity, private val chart:NightChart
         val moving=chart.waypoint(slot)!=null
         erase.isEnabled=moving
         erase.contentDescription="Clear pin $name"
-        stop.isEnabled=chart.following!=null
+        stop.isEnabled=chart.guidance!=null
         center.contentDescription="Set pin $name at center ${frame.x}, ${frame.y}"
-        return "Tap a charted tile to "+(if(moving) "move" else "set")+" $name"
+        return "Tap to "+(if(moving) "move" else "set")+" $name · charted tiles"
     }
 
     private fun miniState() {
@@ -317,6 +378,13 @@ internal class NightMap(private val owner:Activity, private val chart:NightChart
         val width=image.width
         val height=image.height
         if(width<=0 || height<=0 || !window.isShowing) return
+        // Never let a partially visible hint trail off after the legend.
+        // The title row may carry the entire message when space permits.
+        fun measured(view:TextView)=view.paint.measureText(view.text.toString())+
+            view.paddingLeft+view.paddingRight
+        gestureHint.visibility=if(measured(title)+measured(gestureHint)+dp(6)<=width)
+            View.VISIBLE else View.GONE
+        image.tooltipText=gestureHint.text
         val ratio=max(width/400f,height/216f)
         val w=(width/ratio).roundToInt().coerceIn(32,400)
         val h=(height/ratio).roundToInt().coerceIn(32,216)
@@ -328,15 +396,30 @@ internal class NightMap(private val owner:Activity, private val chart:NightChart
             }
         painting++
         hits=if(editing) hits?.takeIf { it.width==w && it.height==h } ?: NightHits(w,h) else null
-        raster.setPixels(chart.pixels(w,h,frame,hits),0,w,0,0,w,h)
+        val flagScale=ceil(info.textSize*.85f/(5f*ratio)).toInt().coerceIn(1,3)
+        raster.setPixels(chart.pixels(w,h,frame,hits,flagScale),0,w,0,0,w,h)
         image.invalidate()
-        val active=chart.following
+        val active=chart.guidance
+        val available=chart.ready && (chart.destinations.isNotEmpty() ||
+            slots.indices.any { chart.waypoint(it)!=null })
+        guide.visibility=if(available) View.VISIBLE else View.GONE
+        guide.setTextColor(active?.color ?: FieldworkSkin.amber)
+        guide.contentDescription=if(active==null) "Guide. Choose a known destination."
+            else "Guide. "+active.directions(chart.x,chart.y)+". Change or stop following."
         val guidance=if(editing) pinStatus()+"  ·  " else ""
         val bearing=active?.let { it.directions(chart.x,chart.y)+"  ·  " }.orEmpty()
         info.setTextColor(if(editing) NightWaypoint.color(slot) else active?.color ?: 0xffb7e9e4.toInt())
-        info.text=guidance+bearing+(if(overview) "Session" else "Center ${frame.x}, ${frame.y}")+
+        val span=(if(overview) "Session" else "Center ${frame.x}, ${frame.y}")+
             "  ·  ${(w*frame.step).roundToInt()} tiles across"
+        val full=guidance+bearing+span
+        // Keep heading and range first on large type. Retain the exact
+        // offsets in the accessible description even in compact mode.
+        val guideWidth=if(available) max(dp(48),guide.paint.measureText("Guide").roundToInt()+dp(20)) else 0
+        val room=width-guideWidth-info.paddingLeft-info.paddingRight
+        info.text=if(active!=null && !editing && info.paint.measureText(bearing)>room)
+            active.compass(chart.x,chart.y)+"  ·  ${active.title} at ${active.x}, ${active.y}  ·  "+span else full
+        info.contentDescription=full
         val action=if(editing) "Select to pin the center this session." else "Select to center on player."
-        image.contentDescription="Explored map. ${title.text}. ${info.text}. $action"
+        image.contentDescription="Explored map. ${title.text}. $full. $action ${gestureHint.text}"
     }
 }
