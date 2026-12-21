@@ -84,6 +84,7 @@ impl VesperWorld {
             4 => self.river_frame(&mut p),
             5 if self.terrain_version() == 2 => self.kit_frame(&mut p),
             6 => self.camp_frame(&mut p),
+            7 if self.terrain_version() == 2 => return self.kit_index(),
             32..=47 => return self.trees_frame((page - 40) * 4),
             64..=79 => return self.strata_frame((page - 72) * 4),
             _ => return p,
@@ -139,10 +140,18 @@ impl VesperWorld {
             190..=209 => 4,
             210..=214 | 225..=229 => 5,
             215..=224 => 6,
+            230..=254 if self.terrain_version() == 2 => 7,
             _ => return false,
         };
         let p = self.roots_frame(page);
-        if p[1] as u32 != rev || !p[3..7].contains(&v) {
+        let offered = if page == 7 {
+            // An index command changes only the highlighted pattern.
+            // Actual crafting still requires a fresh page 5 transaction.
+            v - 229 != p[2]
+        } else {
+            p[3..7].contains(&v)
+        };
+        if p[1] as u32 != rev || !offered {
             return false;
         }
         let active = self.roots.active;
@@ -151,7 +160,7 @@ impl VesperWorld {
             1 => self.grove_use(v),
             2 => self.drift_use(v),
             4 => self.river_use(v),
-            5 => self.kit_use(v),
+            5 | 7 => self.kit_use(v),
             6 => self.camp_use(v),
             _ => self.hearth_use(v),
         };

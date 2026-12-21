@@ -46,7 +46,7 @@ step wide riverSlots RIVER_SWITCH_PASS
 for leg in grove quarry regent wheel shaft recover returnhome relight bore bed compact-bed; do
   if [[ $leg == compact-bed ]]; then size 540x1200 210; fi
   action=${leg#compact-}
-  step "$leg" waterJourney WATER_JOURNEY_PASS -e from "$action" -e until "$action" -e column 8 -e seed 40101 -e tree 5 -e terrain 2 -e kit on -e bow on
+  step "$leg" waterJourney WATER_JOURNEY_PASS -e from "$action" -e until "$action" -e column 8 -e seed 40101 -e tree 5 -e terrain 2 -e kit on -e bow on -e index on
   adb exec-out run-as "$app" cat files/journey/backend.json >"$leg.json"
   adb exec-out run-as "$app" cat files/vesperwake-world-slot-1.bin | sha256sum >"$leg.sha256"
 done

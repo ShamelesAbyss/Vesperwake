@@ -443,6 +443,41 @@ impl VesperWorld {
         }
         (0, 0, 0)
     }
+    /// Read once when the pack opens. Each row describes an existing pattern,
+    /// including the real recipe gate, rather than duplicating recipes on Android.
+    pub(crate) fn kit_index(&self) -> [i32; 28] {
+        let k = &self.roots.kit;
+        let mut view = [0; 28];
+        view[0] = crate::roots::RRT1;
+        view[2] = i32::from(k.cursor) + 1;
+        for n in 1..=LAST {
+            let (mut reason, _, _) = self.kit_need(n);
+            if n == 17
+                && reason == 14
+                && (self.kit_seam(-1).is_some() || self.kit_seam(1).is_some())
+            {
+                reason = 0;
+            }
+            let count = if (3..=5).contains(&n) {
+                i32::from(k.ammo[usize::from(n - 3)])
+            } else {
+                i32::from(k.has(n))
+            };
+            let slot = SLOTS
+                .iter()
+                .find(|&&s| s & bit(n) != 0)
+                .map_or(0, |&s| k.active(s));
+            view[2 + usize::from(n)] =
+                reason | (count << 8) | (i32::from(k.wearing(n)) << 16) | (i32::from(slot) << 17);
+        }
+        let mut rev = self.roots.serial.wrapping_mul(0x93731171) ^ self.terrain_epoch as u32;
+        for &v in &view[2..] {
+            rev = rev.rotate_left(7) ^ (v as u32).wrapping_mul(0x7f4a7c15);
+        }
+        view[1] = (rev & 0x7fff_ffff) as i32;
+        view
+    }
+
     pub(crate) fn kit_frame(&self, p: &mut [i32; 28]) {
         let k = &self.roots.kit;
         let n = k.cursor + 1;
@@ -525,6 +560,7 @@ impl VesperWorld {
                 self.roots.kit.spend_arrows(3, 6);
                 self.roots.timber += 1;
             }
+            230..=254 => self.roots.kit.cursor = (v - 230) as u8,
             210 => self.roots.kit.cursor = (n + LAST - 2) % LAST,
             211 => self.roots.kit.cursor = n % LAST,
             213 | 214 if self.roots.kit.has(n) && n != 12 && n != 20 => {

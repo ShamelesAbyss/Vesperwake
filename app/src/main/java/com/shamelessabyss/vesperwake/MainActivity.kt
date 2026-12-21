@@ -348,6 +348,16 @@ class MainActivity : Activity(), MenuSaveOwner {
                                 showMaterialIndex(owner,owner.materialCards())
                             }
                         }.apply {
+                            if(owner.hasPatternBook()) addView(Button(context).apply {
+                                text="Find equipment"
+                                FieldworkSkin.craftButton(this,true)
+                                isAllCaps=false
+                                setOnClickListener {
+                                    packSource?.let { source ->
+                                        if(owner===field && ownsModal(source)) showPatternBook(owner,source)
+                                    }
+                                }
+                            },0)
                             hero?.let { person ->
                                 val size=(116*resources.displayMetrics.density).roundToInt()
                                 addView(HeroPreview(context,HeroAtlas.base(context)).apply { show(person) },
@@ -624,6 +634,29 @@ class MainActivity : Activity(), MenuSaveOwner {
         }
     }
     private fun backpackCatalog()=BackpackCatalog.fromStock(stock.earth,stock.moss,stock.stone,stock.lumen,stock.pick)
+
+    private fun showPatternBook(owner:Field,origin:AlertDialog) {
+        owner.readPatternBook { sid,page ->
+            if(owner!==field || !ownsModal(origin)) return@readPatternBook
+            lateinit var window:AlertDialog
+            val browser=PatternBrowser(this,page) { id ->
+                if(owner===field && ownsModal(window)) {
+                    owner.selectPattern(sid,page[1],id,id==page[2])
+                    window.dismiss()
+                }
+            }
+            window=AlertDialog.Builder(this,R.style.VesperFieldworkDialog)
+                .setTitle("Equipment patterns").setView(browser)
+                .setNegativeButton("Close",null)
+                .setPositiveButton("Pack") { source,_ ->
+                    if(owner===field && ownsModal(source)) showPanel(Panel.BACKPACK)
+                }.create()
+            origin.setOnDismissListener(null)
+            origin.dismiss()
+            presentModal(window,Panel.BACKPACK)
+            if(ownsModal(window)) FieldworkSkin.decorateShown(window)
+        }
+    }
 
     private fun showMaterialIndex(owner:Field,cards:List<MaterialInspection.Card>?,startOn:Tile?=null) {
         val inspector=materialInspectorDialog(this,cards,
@@ -2510,6 +2543,29 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             return if(if(side>=3)state.permits(side) else state.accepts(f))side else 0
         }
     }
+    private data class PatternPick(val session:Long,val revision:Int,val id:Int,val selected:Boolean)
+    private val pickPattern=AtomicReference<PatternPick?>()
+    fun hasPatternBook():Boolean {
+        val road=latest?.road ?: return false
+        val panel=road.roots ?: return false
+        return !road.duel && !panel.dead && panel.tabCount==6
+    }
+    fun readPatternBook(deliver:(Long,IntArray)->Unit) {
+        val sid=nativeWorldSessionId
+        val opened=menuGate
+        fun live()=active && opened.open && opened===menuGate && sid>0 && sid==nativeWorldSessionId
+        WorldLane.worker.execute {
+            if(!live()) return@execute
+            val page=IntArray(28)
+            if(nativeWorldRuntime?.waterRoad(sid,7,0,RootsPanel.QUERY,page)==0 && page[0]==RootsPanel.QUERY)
+                post { if(live()) deliver(sid,page) }
+        }
+    }
+    fun selectPattern(session:Long,revision:Int,id:Int,selected:Boolean) {
+        if(id in 1..25 && session==nativeWorldSessionId && hasPatternBook())
+            pickPattern.set(PatternPick(session,revision,id,selected))
+    }
+
     private data class RoadTap(val target:RoadTarget,val rune:Int)
     private val roadTap=java.util.concurrent.atomic.AtomicReference<RoadTap?>()
     private val roadBuffer=IntArray(28)
@@ -3098,6 +3154,15 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     if (ok) { if(!isNativeAudioActive()) chime(GlassCue.CRAFT); tactile() }
                     Toast.makeText(context, label, Toast.LENGTH_SHORT).show()
                 }
+            }
+            pickPattern.getAndSet(null)?.let { pick ->
+                if(pick.session==nativeWorldSessionId && allowSave && !encounter.isExhausted &&
+                    atPlayerCamera() && rustBellSite==null && (pick.selected ||
+                        nativeWorldRuntime?.waterRoad(pick.session,pick.revision,229+pick.id,0,roadBuffer)==1)) {
+                    rootsTab=5
+                    changed=true
+                    if(!pick.selected) save()
+                } else post { if(active) Toast.makeText(context,"Open the pack again to refresh patterns.",Toast.LENGTH_SHORT).show() }
             }
             roadTap.getAndSet(null)?.let { tap ->
                 val action=tap.target.state

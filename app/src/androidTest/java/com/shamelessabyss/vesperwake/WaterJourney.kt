@@ -123,16 +123,16 @@ internal class WaterJourney(
         until(4500,"response to ${a.label}") { labels().none { it.label==a.label } }
         log("response ${labels()}")
     }
-    private fun save() {
-        fun button(name:String) {
-            var hit:Action?=null
-            until(6000,name) {
-                hit=search { it.isClickable && it.isEnabled &&
-                    (it.text?.toString()==name || it.contentDescription?.toString()==name) }?.let(::action)
-                hit?.enabled==true
-            }
-            tap(checkNotNull(hit))
+    private fun button(name:String) {
+        var hit:Action?=null
+        until(6000,name) {
+            hit=search { it.isClickable && it.isEnabled &&
+                (it.text?.toString()==name || it.contentDescription?.toString()==name) }?.let(::action)
+            hit?.enabled==true
         }
+        tap(checkNotNull(hit))
+    }
+    private fun save() {
         button("Pause")
         button("Save")
         until(15000,"verified manual save") { search { it.text?.toString()=="Saved and verified." }!=null }
@@ -833,6 +833,27 @@ internal class WaterJourney(
                     selectTab("Kit")
                     prompt("Stow")
                     photo("bow-restored")
+                    if(args.getString("index")=="on") {
+                        fun pick(name:String,caption:String) {
+                            button("Pause")
+                            button("Pack")
+                            button("Find equipment")
+                            button("Packed")
+                            var row:Action?=null
+                            until(6000,name) {
+                                row=search { it.isClickable && it.contentDescription?.startsWith(name)==true }?.let(::action)
+                                row?.enabled==true
+                            }
+                            shot(caption)
+                            tap(checkNotNull(row))
+                        }
+                        pick("3  Wood arrows","packed")
+                        prompt("Make 6")
+                        photo("arrows-selected")
+                        pick("2  Yew bow","equipped")
+                        prompt("Stow")
+                        photo("bow-selected")
+                    }
                 }
                 selectTab("River")
                 prompt("Lift marl",18000)

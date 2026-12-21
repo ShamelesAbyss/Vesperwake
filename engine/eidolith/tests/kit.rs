@@ -418,3 +418,36 @@ fn forge_requires_real_exposed_deposits_and_the_right_blight() {
         assert!(!eidolith::kit::Kit::read(&b).unwrap().valid_for(&w));
     }
 }
+
+#[test]
+fn pattern_index_is_a_read_only_view_and_selects_only_a_cursor() {
+    let mut w = new_world(40101);
+    let initial = w.encode_save();
+    let list = w.roots_frame(7);
+    assert_eq!(list[0], 0x52525431);
+    assert_eq!(list[2], 1);
+    assert_eq!(w.encode_save(), initial);
+    let revision = list[1] as u32;
+    assert!(!w.roots_use(SID + 1, revision, 231));
+    assert!(!w.roots_use(SID, revision, 255));
+    assert!(!w.roots_use(SID, revision, 230));
+    assert_eq!(initial, w.encode_save());
+    let pack = w.roots_frame(5);
+    assert!(w.roots_use(SID, revision, 231));
+    assert!(!w.roots_use(SID, revision, 254));
+    let after = w.roots_frame(5);
+    assert_eq!(after[15], 2);
+    assert_eq!(after[16..24], pack[16..24]);
+    let mut reloaded = VesperWorld::decode_save(&w.encode_save(), SID).unwrap();
+    assert_eq!(reloaded.roots_frame(7)[2], 2);
+    for n in 1..=25 {
+        let view = reloaded.roots_frame(7);
+        assert!(reloaded.roots_use(SID, view[1] as u32, 229 + n));
+        let page = reloaded.roots_frame(5);
+        assert_eq!(page[15], n);
+        assert_eq!(page[25], view[(2 + n) as usize] & 255);
+    }
+    let mut old = VesperWorld::begin_continental(w.continental_key().unwrap(), SID).unwrap();
+    assert_eq!(old.roots_frame(7), [0; 28]);
+    assert!(!old.roots_use(SID, 0, 231));
+}

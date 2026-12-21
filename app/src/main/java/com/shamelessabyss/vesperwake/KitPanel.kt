@@ -136,3 +136,35 @@ internal fun RootsPanel.kitStatus(): String {
         if (p[23] == 4) "Full set +10% damage" else "Full armor grants +10% damage"
     return "Slot   " + item(p[10]).name + "   /   Hand   " + item(p[21]).name
 }
+
+// The catalogue is a snapshot from one paused Rust session. A result only
+// navigates to a pattern. Payment and equipping still need fresh Kit actions.
+internal data class KitListing(val id:Int, val name:String, val cost:String,
+    val effect:String, val state:String, val packed:Boolean, val available:Boolean,
+    val comparison:String)
+
+internal fun kitListings(page:IntArray,query:String,filter:Int):List<KitListing> {
+    require(page.size==28 && page[0]==RootsPanel.QUERY)
+    val terms=query.trim().split(Regex("\\s+"))
+    return (1 until patterns.size).mapNotNull { id ->
+        val row=page[id+2]
+        val n=(row ushr 8) and 255
+        val worn=row and 65536!=0
+        val ready=(row and 255)==0
+        val active=row ushr 17
+        val state=when {
+            worn && id in 3..5 -> "Loaded ×$n"
+            worn -> "Worn"
+            n>0 && id in 3..5 -> "Packed ×$n"
+            n>0 -> "Packed"
+            ready -> "Ready"
+            else -> "Needs supplies or progress"
+        }
+        val compare=if(active!=0 && active!=id) "Equipped · "+item(active).name+" · "+item(active).effect else ""
+        val p=item(id)
+        val text="$id ${p.name} ${p.cost} ${p.effect} $state"
+        if((filter==1 && n==0) || (filter==2 && !ready) || (filter==3 && !worn) ||
+            terms.any { !text.contains(it,ignoreCase=true) }) null
+        else KitListing(id,p.name,p.cost,p.effect,state,n>0,ready,compare)
+    }.sortedBy { when { it.packed->0;it.available->1;else->2 } }
+}
