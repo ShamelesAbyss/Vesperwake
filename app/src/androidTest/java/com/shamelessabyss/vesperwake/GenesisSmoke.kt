@@ -64,7 +64,7 @@ class GenesisSmoke : Instrumentation() {
         }
         error("No activity resume callback")
     }
-    private fun find(text:String):AccessibilityNodeInfo? {
+    private fun find(text:String,exact:Boolean=false):AccessibilityNodeInfo? {
         val root=uiAutomation.rootInActiveWindow ?: return null
         if (root.packageName?.toString() != targetContext.packageName) return null
         val queue=ArrayDeque<AccessibilityNodeInfo>()
@@ -72,7 +72,8 @@ class GenesisSmoke : Instrumentation() {
         var steps=0
         while(queue.isNotEmpty() && steps++<512) {
             val n=queue.removeFirst()
-            if(n.isVisibleToUser && n.text?.toString()?.contains(text,ignoreCase=true)==true) return n
+            if(n.isVisibleToUser && (if(exact) n.text?.toString()==text
+                else n.text?.toString()?.contains(text,ignoreCase=true)==true)) return n
             for(i in 0 until n.childCount.coerceAtMost(64)) n.getChild(i)?.let { queue.add(it) }
         }
         return null
@@ -773,8 +774,16 @@ class GenesisSmoke : Instrumentation() {
                     val field=fieldRect()
                     pointTap(PointF(field.right-28f,field.top+28f))
                     target("Resume expedition")
-                    dialogAction("Save")
-                    target("Saved and verified.")
+                    // The full-width "Save & Return" is shallower in the
+                    // accessibility tree than the Save button beside Resume.
+                    val save=checkNotNull(find("Save",exact=true))
+                    check(save.isEnabled && save.isClickable)
+                    val hit=Rect()
+                    save.getBoundsInScreen(hit)
+                    capture("$name-menu.png")
+                    pointTap(PointF(hit.exactCenterX(),hit.exactCenterY()))
+                    try { target("Saved and verified.") }
+                    finally { capture("$name-receipt.png") }
                     val fresh=java.nio.ByteBuffer.wrap(File(targetContext.filesDir,slots[n].basename).readBytes())
                     check(fresh.getLong(24)==samples[n] && fresh.getShort(6).toInt()==3)
                     File(targetContext.filesDir,"$name.tsv").writeText("seed\tprofile\tfrom_x\tto_x\ty\tmanual save verified\n"+
