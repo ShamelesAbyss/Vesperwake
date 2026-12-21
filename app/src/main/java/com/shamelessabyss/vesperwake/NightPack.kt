@@ -16,6 +16,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import android.widget.*
 import com.shamelessabyss.vesperwake.core.BackpackCatalog
 import com.shamelessabyss.vesperwake.core.Sandbox
@@ -37,6 +38,7 @@ internal class NightPack(
     var onAction:(Action)->Unit={}
     var onEquip:(Tile)->Unit={}
     var onRecipe:(BackpackCatalog.Plan)->Unit={}
+    var onMake:((BackpackCatalog.Plan,Int)->Unit)?=null
     var onRoad:(Long,Int)->Unit={_,_->}
 
     private enum class Tab { PACK, GEAR, CRAFT, STORAGE }
@@ -51,22 +53,32 @@ internal class NightPack(
     private val prefs=owner.getSharedPreferences("nightpack_display_v1",Context.MODE_PRIVATE)
     private val pins=prefs.getStringSet("pins",emptySet()).orEmpty().toMutableSet()
     private val links=NightLinks(prefs.getString("links",null))
+    private val arrangement=NightArrangement(prefs.getString("pack_order",null))
     private var showLinks=links.any
     private var assigning:String?=null
-    private class LocalCard(val key:String)
+    private class LocalCard(val key:String,val fromGrid:Boolean)
     private var dragging:LocalCard?=null
+    private var swapping:String?=null
+    private var inspecting=false
+    private var returnScroll=0
+    private var batch:NightBatch?=null
     private val base by lazy(LazyThreadSafetyMode.NONE) { HeroAtlas.base(owner) }
     private var book:NightEquipment?=null
     private var bookRead=false
     private var choosePattern:(Int)->Unit={}
-    private var order=prefs.getInt("sort",0).coerceIn(0,2)
+    private var order=prefs.getInt("sort",0).coerceIn(0,3)
     private var readyOnly=false
-    private var pinnedOnly=false
+    private val pinnedTabs=mutableSetOf<Tab>()
+    private var pinnedOnly:Boolean
+        get()=tab in pinnedTabs
+        set(value) { if(value) pinnedTabs.add(tab) else pinnedTabs.remove(tab) }
     private var query=""
-    private var selected=if(gear) null else material(tool).key
+    private var selected=prefs.getString("selected_$tab",null) ?: if(gear) null else material(tool).key
     private var selectedSlot:WornSlot?=null
     private var split=false
     private var columns=4
+    private var slotColumns=3
+    private var compact=false
     private var lastSize=0L
     private fun dp(n:Int)=(n*owner.resources.displayMetrics.density).roundToInt()
     private fun line()=LinearLayout(owner).apply { orientation=LinearLayout.HORIZONTAL }
@@ -112,6 +124,9 @@ internal class NightPack(
     val window:AlertDialog=AlertDialog.Builder(owner,R.style.VesperFieldworkDialog)
         .setView(root).create()
     private val nav=line()
+    private val more=button("More"){ extraActions() }
+    private val footer=line()
+    private val fieldActions=rail(footer)
     private val shortcuts=line()
     private val content=stack()
     private val body=ScrollView(owner).apply {
@@ -129,7 +144,12 @@ internal class NightPack(
         window.setCanceledOnTouchOutside(true)
         for((n,item) in Tab.entries.withIndex()) {
             val next=button(listOf("Pack","Gear","Craft","Storage")[n]) {
-                if(tab!=item) { assigning=null; tab=item; rebuild() }
+                if(tab!=item) {
+                    leaveCard()
+                    tab=item
+                    selected=prefs.getString("selected_$tab",null)
+                    rebuild()
+                } else if(inspecting) returnToList()
             }
             tabs.add(next)
             nav.addView(next)
@@ -140,11 +160,12 @@ internal class NightPack(
         root.full(line().apply {
             gravity=Gravity.CENTER_VERTICAL
             share(rail(nav))
+            addView(more)
             addView(button("Close"){ window.dismiss() })
         })
-        root.full(shortcuts)
+        root.full(rail(shortcuts).apply { isFillViewport=true })
         root.addView(body,LinearLayout.LayoutParams(-1,0,1f))
-        root.full(rail(line().apply {
+        footer.apply {
             // Never leave a dead or fighting party via a work shortcut.
             if(page!=null && !page.dead && road!=null) {
                 for(index in listOf(1,2,3,6,4,5,0)) {
@@ -155,7 +176,21 @@ internal class NightPack(
             }
             addView(button("Workshop"){ onAction(Action.CRAFT) })
             addView(button("Field pack"){ onAction(Action.PACK) })
-        }))
+        }
+        root.full(fieldActions)
+    }
+
+    /** Make every rail destination reachable without swiping in cover mode. */
+    private fun extraActions() {
+        val popup=PopupMenu(owner,more)
+        for(group in listOf(nav,footer)) for(i in 0 until group.childCount) {
+            val action=group.getChildAt(i) as? Button ?: continue
+            popup.menu.add(action.text).setOnMenuItemClickListener {
+                if(window.isShowing) action.performClick()
+                true
+            }
+        }
+        popup.show()
     }
 
     /** Keep the lower field visible, without making the background touchable.
@@ -183,11 +218,17 @@ internal class NightPack(
             val panelW=(width-dp(12)).coerceIn(1,dp(1000))
             val panelH=minOf(height,(height*.68f).roundToInt().coerceAtLeast(dp(256)),dp(670))
             w.setLayout(panelW,panelH)
-            if(panelH<dp(350)) showLinks=false
-            val textScale=owner.resources.configuration.fontScale.coerceAtLeast(1f)
-            split=panelW>=dp(535)*textScale
-            columns=(((panelW-dp(32))*(if(split).56f else 1f))/(dp(71)*textScale))
-                .toInt().coerceIn(2,6)
+            val fit=PackGeometry.forPanel((panelW/metrics.density).toInt(),
+                (panelH/metrics.density).toInt(),owner.resources.configuration.fontScale)
+            compact=fit.compact
+            split=fit.split
+            columns=fit.columns
+            slotColumns=fit.slots
+            more.visibility=if(compact) View.VISIBLE else View.GONE
+            fieldActions.visibility=if(compact) View.GONE else View.VISIBLE
+            if(compact) showLinks=false
+            dragging=null
+            swapping=null
             rebuild()
         }
         val fit=View.OnLayoutChangeListener { _,_,_,_,_,_,_,_,_ -> resize() }
@@ -207,6 +248,7 @@ internal class NightPack(
         bookRead=true
         book=NightEquipment.from(snapshot)
         choosePattern=pick
+        if(inspecting && batch!=null) { drawLinks(); return }
         drawCards()
         if(tab!=Tab.STORAGE && (split || tab==Tab.GEAR)) drawHero()
     }
@@ -305,6 +347,7 @@ internal class NightPack(
 
     private fun rebuild() {
         assigning=null
+        batch?.cancel()
         for((i,choice) in tabs.withIndex()) {
             val active=i==tab.ordinal
             choice.isSelected=active
@@ -314,6 +357,12 @@ internal class NightPack(
         for(child in listOf(listColumn,detail,cards,heroColumn)) (child.parent as? LinearLayout)?.removeView(child)
         content.removeAllViews()
         listColumn.removeAllViews()
+        if(inspecting) {
+            content.full(detail)
+            drawCards()
+            body.scrollTo(0,0)
+            return
+        }
         if(tab==Tab.STORAGE) {
             drawLinks()
             drawStorage()
@@ -322,7 +371,14 @@ internal class NightPack(
         }
         if(tab==Tab.PACK && !split && page!=null) listColumn.full(text(supplies(page),teal))
         listColumn.full(filters())
-        if(tab==Tab.CRAFT) listColumn.full(search())
+        if(tab==Tab.CRAFT) listColumn.full(line().apply {
+            val field=search()
+            share(field)
+            addView(button("×") { field.text.clear(); hideKeyboard() }.apply {
+                contentDescription="Clear recipe search"
+                textSize=18f
+            })
+        })
         listColumn.full(cards)
         if(split) {
             content.full(line().apply {
@@ -330,7 +386,7 @@ internal class NightPack(
                 share(heroColumn)
             })
         } else {
-            if(tab==Tab.GEAR) content.full(heroColumn)
+            if(tab==Tab.GEAR && selectedSlot==null) content.full(heroColumn)
             content.full(listColumn)
         }
         content.full(detail)
@@ -341,15 +397,19 @@ internal class NightPack(
 
     private fun filters()=rail(line().apply {
         if(tab==Tab.PACK) {
-            addView(button("Sort · "+listOf("Type","Name","Count")[order]) {
-                order=(order+1)%3
+            addView(button("Sort · "+listOf("Type","Name","Count","Custom")[order]) {
+                swapping=null
+                order=(order+1)%4
                 prefs.edit().putInt("sort",order).apply()
                 rebuild()
             })
-            addView(button("Favorites",pinnedOnly) { pinnedOnly=!pinnedOnly; rebuild() })
+            addView(button("Favorites",pinnedOnly) { swapping=null; pinnedOnly=!pinnedOnly; rebuild() })
         } else if(tab==Tab.CRAFT) {
             addView(button("Ready",readyOnly) { readyOnly=!readyOnly; rebuild() })
             addView(button("Pinned",pinnedOnly) { pinnedOnly=!pinnedOnly; rebuild() })
+            if(query.isNotBlank() || pinnedOnly || readyOnly) addView(button("Clear"){
+                query=""; pinnedOnly=false; readyOnly=false; rebuild()
+            })
             addView(button("Workshop") { onAction(Action.CRAFT) })
         } else {
             addView(button("All gear",selectedSlot==null){ selectedSlot=null; rebuild() })
@@ -366,6 +426,10 @@ internal class NightPack(
         minHeight=dp(48)
         textSize=15f
         imeOptions=EditorInfo.IME_ACTION_SEARCH
+        setOnEditorActionListener { _,action,_ ->
+            if(action!=EditorInfo.IME_ACTION_SEARCH) false
+            else { hideKeyboard(); true }
+        }
         setTextColor(white)
         setHintTextColor(lilac)
         addTextChangedListener(object:TextWatcher {
@@ -400,13 +464,14 @@ internal class NightPack(
         if(tab==Tab.PACK) when(order) {
             1 -> result.sortBy { it.name }
             2 -> result.sortByDescending { it.amount }
+            3 -> result.sortBy { arrangement.rank(it.key) }
         }
         if(tab==Tab.GEAR) return result
         val words=query.trim().split(Regex("\\s+"))
         return result.filter { it ->
             (!pinnedOnly || it.key in pins) && (tab==Tab.PACK ||
                 ((!readyOnly || it.ready) && words.all { word ->
-                    "${it.name} ${it.subtitle} ${it.description}".contains(word,true)
+                    "${it.name} ${it.subtitle} ${it.description} ${it.kit?.cost.orEmpty()}".contains(word,true)
                 }))
         }
     }
@@ -424,8 +489,28 @@ internal class NightPack(
         val items=visible()
         cards.removeAllViews()
         drawLinks()
+        if(inspecting) {
+            val item=linked(selected)
+            if(item!=null) {
+                showDetail(item,items)
+                return
+            }
+            leaveCard()
+            rebuild()
+            return
+        }
+        val move=swapping?.takeIf { key -> tab==Tab.PACK && items.any { it.key==key } }
+        swapping=move
+        if(move!=null) cards.full(button("Moving ${linked(move)?.name} · Cancel",true) {
+            swapping=null; drawCards()
+        })
         val current=items.firstOrNull { it.key==selected } ?: items.firstOrNull()
-        if(items.isEmpty()) cards.full(text("No matches. Try another filter."))
+        if(items.isEmpty()) cards.full(button("No matches · Clear filters") {
+            pinnedOnly=false
+            if(tab==Tab.CRAFT) {query=""; readyOnly=false}
+            if(tab==Tab.GEAR) selectedSlot=null
+            rebuild()
+        })
         cards.full(grid(items.map { tile ->
             val chosen=current?.key==tile.key
             val wearing=tile.kit?.let { book?.equipped(it) }==true || tile.tile==tool
@@ -442,14 +527,15 @@ internal class NightPack(
             val label=if(quantity.isNotEmpty()) tile.name+" "+quantity else tile.name
             val tone=if(chosen) golden else if(wearing) teal else white
             button(label,chosen) {
-                assigning=null
-                selected=tile.key
-                drawCards()
-                body.post {
-                    if(window.isShowing) body.smoothScrollTo(0,(detail.top-dp(6)).coerceAtLeast(0))
-                }
+                if(move==null) openCard(tile)
+                else { swapCards(move,tile.key); swapping=null; drawCards() }
             }.apply {
-                setOnLongClickListener { startLinkDrag(it,tile.key) }
+                setOnLongClickListener { startLinkDrag(it,tile.key,tab==Tab.PACK) }
+                if(tab==Tab.PACK) setOnDragListener { target,event ->
+                    val token=dragging
+                    if(token==null || !token.fromGrid) false
+                    else dropTarget(-1,target,event,tile.key)
+                }
                 text=if(caption.isNotBlank() && caption!=label) "$label\n$caption" else label
                 textSize=13f
                 setTextColor(tone)
@@ -457,7 +543,8 @@ internal class NightPack(
                 setCompoundDrawables(null,icons.badge(tile.art,dp(31)),null,null)
                 compoundDrawablePadding=dp(2)
                 contentDescription="${tile.name}, ${tile.subtitle}"+
-                    (if(wearing) ", equipped" else "")+(if(pinned) ", pinned" else "")
+                    (if(wearing) ", equipped" else "")+(if(pinned) ", pinned" else "")+
+                    (if(move!=null) ", swap here" else "")
             }
         },columns))
         showDetail(current)
@@ -491,25 +578,76 @@ internal class NightPack(
         return true
     }
 
-    private fun inspect(item:Item) {
-        selected=item.key
-        query=""
-        readyOnly=false
-        pinnedOnly=false
-        selectedSlot=null
-        tab=if(item.tile!=null || item.kit?.packed==true) Tab.PACK else Tab.CRAFT
-        rebuild()
-        body.post { if(window.isShowing) body.smoothScrollTo(0,detail.top) }
+    private fun hideKeyboard() {
+        owner.getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(root.windowToken,0)
+        root.requestFocus()
     }
 
-    private fun startLinkDrag(view:View,key:String):Boolean {
+    private fun leaveCard() {
+        hideKeyboard()
+        batch?.cancel()
+        batch=null
+        swapping=null
+        assigning=null
+        inspecting=false
+    }
+
+    private fun openCard(item:Item,saveScroll:Boolean=true) {
+        if(!window.isShowing) return
+        if(saveScroll && !inspecting) returnScroll=body.scrollY
+        leaveCard()
+        selected=item.key
+        prefs.edit().putString("selected_$tab",item.key).apply()
+        inspecting=true
+        batch=NightBatch.from(item.recipe)
+        if(compact) showLinks=false
+        rebuild()
+    }
+
+    private fun returnToList(move:String?=null) {
+        leaveCard()
+        swapping=move
+        rebuild()
+        val from=tab
+        body.post { if(window.isShowing && tab==from && !inspecting) body.scrollTo(0,returnScroll) }
+    }
+
+    private fun swapCards(a:String,b:String):Boolean {
+        if(tab!=Tab.PACK || inspecting || !window.isShowing || !root.isAttachedToWindow) return false
+        if(!arrangement.swap(a,b,visible().map { it.key })) return false
+        order=3
+        selected=a
+        prefs.edit().putString("pack_order",arrangement.encode()).putInt("sort",order)
+            .putString("selected_$tab",a).apply()
+        root.announceForAccessibility("Moved ${linked(a)?.name} · Custom order")
+        // Finish drag dispatch before detaching any of its targets.
+        root.post { if(window.isShowing && tab==Tab.PACK && !inspecting) {
+            val y=body.scrollY
+            rebuild()
+            body.scrollTo(0,y)
+        } }
+        return true
+    }
+
+    private fun inspect(item:Item) {
+        leaveCard()
+        query=""
+        readyOnly=false
+        selectedSlot=null
+        tab=if(item.tile!=null || item.kit?.packed==true) Tab.PACK else Tab.CRAFT
+        pinnedOnly=false
+        returnScroll=0
+        openCard(item,false)
+    }
+
+    private fun startLinkDrag(view:View,key:String,fromGrid:Boolean=false):Boolean {
         if(dragging!=null || !window.isShowing || linked(key)==null) return true
         assigning=null
-        if(shortcuts.visibility!=View.VISIBLE) {
+        if(shortcuts.visibility!=View.VISIBLE && (!fromGrid || !compact)) {
             showLinks=true
             drawLinks()
         }
-        val draft=LocalCard(key)
+        val draft=LocalCard(key,fromGrid)
         dragging=draft
         // No global flags, ClipData, URIs or item payload. Only this dialog owns the token.
         val began=try {
@@ -523,7 +661,7 @@ internal class NightPack(
         return true
     }
 
-    private fun dropTarget(index:Int,target:View,event:DragEvent):Boolean {
+    private fun dropTarget(index:Int,target:View,event:DragEvent,swapWith:String?=null):Boolean {
         val draft=dragging ?: return false
         if(event.localState!==draft) return false
         when(event.action) {
@@ -531,7 +669,8 @@ internal class NightPack(
             DragEvent.ACTION_DRAG_EXITED -> target.isPressed=false
             DragEvent.ACTION_DROP -> {
                 target.isPressed=false
-                return assignLink(index,draft.key)
+                return if(swapWith!=null) draft.fromGrid && swapCards(draft.key,swapWith)
+                    else assignLink(index,draft.key)
             }
             DragEvent.ACTION_DRAG_ENDED -> {
                 dragging=null
@@ -640,20 +779,53 @@ internal class NightPack(
                 contentDescription="${slot.title}, $note. Browse slot"
             }
         }
-        heroColumn.full(grid(slots,if(columns>=3)3 else 2))
+        heroColumn.full(grid(slots,slotColumns))
     }
 
-    private fun showDetail(item:Item?) {
+    private fun showDetail(item:Item?,items:List<Item> = emptyList()) {
         detail.removeAllViews()
         detail.visibility=if(item==null) View.GONE else View.VISIBLE
         if(item==null) return
         detail.setPadding(dp(7),dp(5),dp(7),dp(4))
         detail.background=style(0xea291f42.toInt())
         val subtitle=if(tilesOnly(item)) "${item.amount}/${Sandbox.MAX_EDITS}" else item.subtitle
+        if(!inspecting) {
+            detail.full(button("${item.name} · $subtitle · Details",true){openCard(item)})
+            return
+        }
+        detail.full(rail(line().apply {
+            addView(button("Back"){ returnToList() })
+            val at=items.indexOfFirst { it.key==item.key }
+            if(at>=0 && items.size>1) {
+                addView(button("‹"){openCard(items[(at+items.size-1)%items.size])}
+                    .apply {contentDescription="Previous item"})
+                addView(text("${at+1} / ${items.size}",teal))
+                addView(button("›"){openCard(items[(at+1)%items.size])}
+                    .apply {contentDescription="Next item"})
+            }
+        }))
         detail.full(text("${item.name} · $subtitle",golden,16f,true).apply {
+            setCompoundDrawablesRelative(icons.badge(item.art,dp(28)),null,null,null)
+            compoundDrawablePadding=dp(7)
             accessibilityLiveRegion=View.ACCESSIBILITY_LIVE_REGION_POLITE
         })
-        detail.full(text(item.description,white))
+        val draft=batch?.takeIf { it.formula==item.recipe }
+        if(draft!=null && onMake!=null && page?.dead!=true) {
+            drawBatch(item,draft)
+        } else detail.full(text(item.description,white))
+        if(item.recipe?.status==BackpackCatalog.Status.NEEDS_INGREDIENTS) {
+            for(cost in item.recipe.ingredients.filter { it.missing>0 }) {
+                val name=title(cost.tile)
+                val hint=when(cost.tile) {
+                    Tile.STONE -> "Press earth in Workshop"
+                    Tile.LUMEN -> "Carry one light from ore or Market"
+                    Tile.MOSS -> "Gather moss from green surface tiles"
+                    Tile.EARTH -> "Mine soil or visit Market"
+                    else -> continue
+                }
+                detail.full(text("+${cost.missing} $name  ·  $hint",teal))
+            }
+        }
         detail.full(rail(line().apply {
             val tile=item.tile
             val kit=item.kit
@@ -662,9 +834,18 @@ internal class NightPack(
                 tile!=null -> {
                     val name=if(tile==Tile.AIR) "Equip pick" else "Equip ${item.name.lowercase()}"
                     addView(button(name,true) { onEquip(tile) })
+                    if(tile!=Tile.AIR) addView(button("Uses"){
+                        leaveCard()
+                        tab=Tab.CRAFT
+                        query=title(tile)
+                        readyOnly=false
+                        pinnedOnly=false
+                        selected=null
+                        rebuild()
+                    })
                 }
                 kit!=null -> addView(button("Open in Kit",true){ choosePattern(kit.id) })
-                recipe!=null -> addView(button("View recipe",true){ onRecipe(recipe.plan) })
+                recipe!=null -> addView(button("View recipe",draft==null){ onRecipe(recipe.plan) })
             }
             val pinned=item.key in pins
             addView(button(if(pinned) "Unpin" else "Pin",pinned) {
@@ -674,11 +855,81 @@ internal class NightPack(
             })
             val index=(0..2).firstOrNull { links[it]==item.key }
             addView(button("Link"){ assigning=item.key; drawLinks() })
+            if(tab==Tab.PACK && items.size>1 && items.any { it.key==item.key })
+                addView(button("Swap"){ returnToList(item.key) })
             if(index!=null) addView(button("Unlink"){
                 links.clear(index)
                 saveLinks()
                 drawCards()
             })
         }))
+    }
+
+    private fun drawBatch(item:Item,draft:NightBatch) {
+        draft.cancel()
+        val quote=text("",white).apply { accessibilityLiveRegion=View.ACCESSIBILITY_LIVE_REGION_POLITE }
+        val prompt=stack()
+        val quantity=text("",teal,15f,true)
+        val row=line().apply { gravity=Gravity.CENTER_VERTICAL }
+        val less=button("−") {}.apply { contentDescription="Decrease quantity" }
+        val more=button("+") {}.apply { contentDescription="Increase quantity" }
+        val one=button("One") {}
+        val max=button("Max") {}.apply { contentDescription="Set maximum quantity" }
+        fun refresh() {
+            prompt.removeAllViews()
+            quote.text=draft.details()
+            quantity.text="${draft.amount} / ${draft.max}"
+            less.isEnabled=draft.amount>1
+            one.isEnabled=less.isEnabled
+            more.isEnabled=draft.amount<draft.max
+            max.isEnabled=more.isEnabled
+            for(control in listOf(less,one,more,max)) control.setTextColor(if(control.isEnabled)white else lilac)
+        }
+        fun Button.step(value:()->Int) {
+            setOnClickListener {
+                if(window.isShowing && batch===draft && draft.set(value())) {
+                    refresh()
+                    if(!isEnabled && !isInTouchMode)
+                        (if(more.isEnabled) more else less).requestFocus()
+                }
+            }
+        }
+        less.step { draft.amount-1 }
+        more.step { draft.amount+1 }
+        one.step { 1 }
+        max.step { draft.max }
+        if(draft.max>1) {
+            row.addView(less)
+            row.addView(quantity)
+            row.addView(more)
+            row.addView(one)
+            row.addView(max)
+        }
+        val review=button("Review",true) {
+            if(batch!==draft || selected!=item.key) return@button
+            val token=draft.review() ?: return@button
+            prompt.removeAllViews()
+            prompt.full(text("Make ${item.name} ×${token.amount}?",golden,15f,true))
+            prompt.full(text(draft.details(),white))
+            prompt.full(rail(line().apply {
+                addView(button("Cancel") { draft.cancel(); prompt.removeAllViews() })
+                addView(button("Make ×${token.amount}",true) {
+                    val send=onMake
+                    if(send!=null && batch===draft && selected==item.key && draft.take(token))
+                        send(token.plan,token.amount)
+                })
+            }))
+            prompt.post {
+                if(window.isShowing && batch===draft && prompt.childCount>0)
+                    body.smoothScrollTo(0,(detail.top+prompt.top-dp(4)).coerceAtLeast(0))
+            }
+        }
+        detail.full(quote)
+        refresh()
+        detail.full(line().apply {
+            if(draft.max>1) share(rail(row))
+            addView(review)
+        })
+        detail.full(prompt)
     }
 }
