@@ -6,6 +6,8 @@
 use std::f32::consts::FRAC_PI_2;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicU8, AtomicUsize, Ordering};
 
+mod night;
+
 pub const MAX_VOICES: usize = 32;
 pub const DEFAULT_SAMPLE_RATE: f32 = 48_000.0;
 
@@ -363,6 +365,7 @@ pub struct AudioChannel<const N: usize> {
     // Single callback writer, coherent track/gain/frame witness for diagnostics.
     rendered_music: AtomicU64,
     music_packed: AtomicU64, // low 8 bits = track_id (0=off,1=lanternfen,2=steppe,3=cave,4=night), bits 32..64 = gain f32 bits
+    scene: AtomicU32,
     rain_packed: AtomicU64,  // b0 = rain_pct (0..=100), b1 = underground (0/1)
     volumes_packed: AtomicU64, // b0=master%, b1=music%, b2=ambience%, b3=sfx%, b4=muted(0/1)
     emitted_events: AtomicU64,
@@ -388,6 +391,7 @@ impl<const N: usize> AudioChannel<N> {
             biome_packed: AtomicU64::new(0),
             rendered_music: AtomicU64::new(0),
             music_packed: AtomicU64::new(0),
+            scene: AtomicU32::new(0),
             rain_packed: AtomicU64::new(0),
             volumes_packed: AtomicU64::new(default_vols),
             emitted_events: AtomicU64::new(0),
@@ -502,6 +506,7 @@ impl<const N: usize> AudioChannel<N> {
 
     pub fn stop_all(&self) {
         self.waterworks.store(0, Ordering::Release);
+        self.scene.store(0, Ordering::Release);
         // Only the consumer may advance head. Record the queue boundary so
         // pending impacts from the previous save do not play in its successor.
         self.stop_tail.store(self.commands.tail.load(Ordering::Acquire), Ordering::Release);
@@ -611,6 +616,10 @@ pub struct AudioMixer {
     music_gain: f32,
     music_target_gain: f32,
     music_phase: f32,
+    scene: u32,
+    score: night::Score,
+    air: night::Air,
+    room: night::Room,
     rain_gain: f32,
     rain_target_gain: f32,
     underground: bool,
@@ -652,6 +661,10 @@ impl AudioMixer {
             music_gain: 0.0,
             music_target_gain: 0.0,
             music_phase: 0.0,
+            scene: 0,
+            score: night::Score::default(),
+            air: night::Air::default(),
+            room: night::Room::new(sr),
             rain_gain: 0.0,
             rain_target_gain: 0.0,
             underground: false,
@@ -680,6 +693,12 @@ impl AudioMixer {
         let stop_epoch = channel.stop_all_epoch.load(Ordering::Acquire);
         if stop_epoch != self.last_stop_all_epoch {
             self.last_stop_all_epoch = stop_epoch;
+            self.room.clear();
+            self.air = night::Air::default();
+            self.score = night::Score::default();
+            self.music_gain = 0.0;
+            self.music_phase = 0.0;
+            self.rain_gain = 0.0;
             let cut = channel.stop_tail.load(Ordering::Acquire);
             let head = channel.commands.head.load(Ordering::Relaxed);
             if cut.wrapping_sub(head) <= N {
@@ -725,6 +744,7 @@ impl AudioMixer {
         }
         let mpacked = channel.music_packed.load(Ordering::Acquire);
         self.music_track = (mpacked & 0xFF) as u8;
+        self.scene = channel.scene.load(Ordering::Acquire);
         self.music_target_gain = sanitize_finite(f32::from_bits((mpacked >> 32) as u32), 0.0).clamp(0.0, 1.0);
         let rpacked = channel.rain_packed.load(Ordering::Acquire);
         self.rain_target_gain = ((rpacked & 0xFF) as f32) / 100.0;
@@ -749,6 +769,7 @@ impl AudioMixer {
         self.sfx_scale = sfx_scale;
         if self.shut_down || self.paused || self.focus_state == AudioFocusState::Loss || muted || master <= 0.0 {
             // Drain transient voices while silent so stale sounds don't burst on resume.
+            self.room.clear();
             let mut drained = 0usize;
             while drained < N && channel.commands.try_pop().is_some() {
                 drained += 1;
@@ -925,6 +946,11 @@ impl AudioMixer {
         };
         let smooth = (1.0 / (self.sample_rate * 0.015)).clamp(0.0005, 0.1);
         let amb_smooth = (1.0 / (self.sample_rate * 0.08)).clamp(0.0002, 0.05);
+        let regional = self.scene & 255 != 0;
+        let reflect = regional && self.underground && self.sfx_scale > 0.0;
+        if !reflect { self.room.clear(); }
+        if regional { self.score.prepare(self.scene, self.music_track, self.sample_rate); }
+        let hz = self.sample_rate.recip();
 
         for f in 0..frames {
             self.focus_gain += (focus_target - self.focus_gain) * smooth;
@@ -952,17 +978,28 @@ impl AudioMixer {
                 }
             }
 
+            if reflect {
+                let (l, r) = self.room.process(left, right);
+                left += l;
+                right += r;
+            }
+
             // Crossfaded biome ambience + rain bed
             let noise = next_noise_f32(&mut self.ambience_rng);
             self.rain_gain += (self.rain_target_gain - self.rain_gain) * amb_smooth;
-            if self.rain_gain > 1e-4 && !self.underground && self.ambience_scale > 0.0 {
+            if !regional && self.rain_gain > 1e-4 && !self.underground && self.ambience_scale > 0.0 {
                 let rain_bed = noise * 0.06 * self.rain_gain * self.ambience_scale;
                 left += rain_bed * 0.92;
                 right += rain_bed;
             }
+            let mut ambience = 0.0;
             for ch in &mut self.ambience {
                 ch.gain += (ch.target_gain - ch.gain) * amb_smooth;
                 if ch.gain < 1e-4 || self.ambience_scale <= 0.0 {
+                    continue;
+                }
+                if regional {
+                    ambience += ch.gain * self.ambience_scale;
                     continue;
                 }
                 let base_hz = match ch.biome {
@@ -978,23 +1015,35 @@ impl AudioMixer {
                 right += bed;
             }
 
-            // Zero-allocation procedural stereo music chord pad
+            if ambience > 0.0 {
+                let (l, r) = self.air.sample(self.scene, hz, noise, self.rain_gain, self.underground);
+                left += l * ambience;
+                right += r * ambience;
+            }
+
+            // The title and legacy hosts keep the original four pads.
             let m_target = if self.music_track == 0 { 0.0 } else { self.music_target_gain };
             self.music_gain += (m_target - self.music_gain) * amb_smooth;
             if self.music_gain > 1e-4 && self.music_scale > 0.0 {
                 self.music_frames = self.music_frames.wrapping_add(1);
-                let root = match self.music_track {
-                    1 => 146.83, // Lanternfen (D3)
-                    2 => 164.81, // Vitrial Steppe (E3)
-                    3 => 130.81, // Under Stone (C3)
-                    _ => 110.0,  // Clear Night (A2)
-                };
-                self.music_phase = (self.music_phase + root / self.sample_rate).fract();
-                let p = self.music_phase * std::f32::consts::TAU;
-                let pad_l = (p.sin() * 0.50 + (p * 1.5).sin() * 0.30) * 0.06 * self.music_gain * self.music_scale;
-                let pad_r = (p.sin() * 0.45 + (p * 1.25).sin() * 0.35) * 0.06 * self.music_gain * self.music_scale;
-                left += pad_l;
-                right += pad_r;
+                if regional {
+                    let (l, r) = self.score.sample();
+                    left += l * self.music_gain * self.music_scale;
+                    right += r * self.music_gain * self.music_scale;
+                } else {
+                    let root = match self.music_track {
+                        1 => 146.83, // Lanternfen (D3)
+                        2 => 164.81, // Vitrial Steppe (E3)
+                        3 => 130.81, // Under Stone (C3)
+                        _ => 110.0,  // Clear Night (A2)
+                    };
+                    self.music_phase = (self.music_phase + root / self.sample_rate).fract();
+                    let p = self.music_phase * std::f32::consts::TAU;
+                    let pad_l = (p.sin() * 0.50 + (p * 1.5).sin() * 0.30) * 0.06 * self.music_gain * self.music_scale;
+                    let pad_r = (p.sin() * 0.45 + (p * 1.25).sin() * 0.35) * 0.06 * self.music_gain * self.music_scale;
+                    left += pad_l;
+                    right += pad_r;
+                }
             }
 
             let out_l = self.sanitize_and_limit(left * self.focus_gain);

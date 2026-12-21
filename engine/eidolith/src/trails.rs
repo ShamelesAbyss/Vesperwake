@@ -173,23 +173,12 @@ impl VesperWorld {
         let key = self.continental_key()?;
         Some(self.routes.get_or_init(|| plan(self, key)))
     }
-    // The original road packet stays completely dark on Continental. Only the
-    // versioned field adapter dispatches its disjoint set of verbs (60..79).
-    pub fn field_frame(&self) -> [i32; 28] {
-        let Some(p) = self.ruins() else {
-            return self.road_frame();
-        };
-        let mut f = [0; 28];
-        f[27] = 0x54524c31;
-        let here = self.x.floor() as i32;
-        let foot = (self.y + 0.72).round() as i32;
+    // Single TRL1 habitat index for the published field and native score.
+    pub(crate) fn field_region(&self, here:i32, foot:i32,
+        biome:crate::worldforge::world_plan::UndergroundBiomeId) -> i32 {
         use crate::genesis::Habitat::*;
         use crate::worldforge::world_plan::UndergroundBiomeId;
-        let deep = self.deep_cell_meta(here, foot);
-        f[16] = self.surface(here);
-        f[25] = deep.background as i32;
-        f[26] = deep.hazard as i32;
-        f[10] = match deep.biome {
+        match biome {
             UndergroundBiomeId::FloodedClayChambers => 21,
             UndergroundBiomeId::UnstableSandGalleries => 22,
             UndergroundBiomeId::DeepCrystalShale => 23,
@@ -217,7 +206,25 @@ impl VesperWorld {
                     Thunderwreath => 19,
                     AstralFrontier => 20,
                 }),
+        }
+    }
+
+    // The original road packet stays completely dark on Continental. Only the
+    // versioned field adapter dispatches its disjoint set of verbs (60..79).
+    pub fn field_frame(&self) -> [i32; 28] {
+        let Some(p) = self.ruins() else {
+            return self.road_frame();
         };
+        let mut f = [0; 28];
+        f[27] = 0x54524c31;
+        let here = self.x.floor() as i32;
+        let foot = (self.y + 0.72).round() as i32;
+        use crate::worldforge::world_plan::UndergroundBiomeId;
+        let deep = self.deep_cell_meta(here, foot);
+        f[16] = self.surface(here);
+        f[25] = deep.background as i32;
+        f[26] = deep.hazard as i32;
+        f[10] = self.field_region(here, foot, deep.biome);
         let Some(s) = p.0.iter().flatten().min_by_key(|r| (r.x - here).abs()) else {
             return f;
         };

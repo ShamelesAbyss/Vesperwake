@@ -43,3 +43,35 @@ fn all_field_accents_roundtrip_and_respect_sfx() {
         assert!(pcm.iter().all(|v| *v == 0.0));
     }
 }
+
+#[test]
+fn real_continental_adoption_matches_the_scene_regardless_of_save_or_seed() {
+    use eidolith::genesis::Size;
+    use eidolith::runtime::{EidolithRuntime, EngineConfig};
+    use eidolith::worldforge::WorldKey;
+    for seed in [8, 41, -764] {
+        let mut game = EidolithRuntime::new(EngineConfig::default()).unwrap();
+        let mut stream = game.take_audio_stream().unwrap();
+        game.vesper_begin_continental(WorldKey {
+            id: [12; 16],
+            seed,
+            size: Size::Small,
+        })
+        .unwrap();
+        let saved = game.vesper_encode();
+        let field = game.vesper().field_frame();
+        assert!((1..=23).contains(&field[10]));
+        game.set_music_state(1, 45);
+        game.set_audio_volumes(100, 100, 0, 0, false);
+        let mut a = vec![0.0; 48000];
+        stream.render_interleaved_stereo(&mut a);
+        assert!(a.iter().any(|s| s.abs() > 0.001));
+        assert_eq!(game.vesper_encode(), saved);
+        game.vesper_decode(&saved).unwrap();
+        assert_eq!(game.vesper().field_frame()[10], field[10]);
+        let mut b = vec![0.0; a.len()];
+        stream.render_interleaved_stereo(&mut b);
+        assert_eq!(game.vesper_encode(), saved);
+        assert_eq!(&a[a.len() - 500..], &b[b.len() - 500..]);
+    }
+}
