@@ -11,6 +11,7 @@ import android.graphics.drawable.GradientDrawable
 import android.text.Editable
 import android.text.InputFilter
 import android.text.TextWatcher
+import android.view.DragEvent
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
@@ -48,6 +49,11 @@ internal class NightPack(
     private val icons=NightPackIcons(owner.resources)
     private val prefs=owner.getSharedPreferences("nightpack_display_v1",Context.MODE_PRIVATE)
     private val pins=prefs.getStringSet("pins",emptySet()).orEmpty().toMutableSet()
+    private val links=NightLinks(prefs.getString("links",null))
+    private var showLinks=links.any
+    private var assigning:String?=null
+    private class LocalCard(val key:String)
+    private var dragging:LocalCard?=null
     private val base by lazy(LazyThreadSafetyMode.NONE) { HeroAtlas.base(owner) }
     private var book:NightEquipment?=null
     private var bookRead=false
@@ -105,6 +111,7 @@ internal class NightPack(
     val window:AlertDialog=AlertDialog.Builder(owner,R.style.VesperFieldworkDialog)
         .setView(root).create()
     private val nav=line()
+    private val shortcuts=line()
     private val content=stack()
     private val body=ScrollView(owner).apply {
         addView(content)
@@ -121,18 +128,20 @@ internal class NightPack(
         window.setCanceledOnTouchOutside(true)
         for((n,item) in Tab.entries.withIndex()) {
             val next=button(listOf("Pack","Gear","Craft")[n]) {
-                if(tab!=item) { tab=item; rebuild() }
+                if(tab!=item) { assigning=null; tab=item; rebuild() }
             }
             tabs.add(next)
             nav.addView(next)
         }
         nav.addView(button("Map"){ onAction(Action.MAP) })
         nav.addView(button("Journal"){ onAction(Action.JOURNAL) })
+        nav.addView(button("Links"){ assigning=null; showLinks=!showLinks; drawLinks() })
         root.full(line().apply {
             gravity=Gravity.CENTER_VERTICAL
             share(rail(nav))
             addView(button("Close"){ window.dismiss() })
         })
+        root.full(shortcuts)
         root.addView(body,LinearLayout.LayoutParams(-1,0,1f))
         root.full(rail(line().apply {
             // Never leave a dead or fighting party via a work shortcut.
@@ -173,6 +182,7 @@ internal class NightPack(
             val panelW=(width-dp(12)).coerceIn(1,dp(1000))
             val panelH=minOf(height,(height*.68f).roundToInt().coerceAtLeast(dp(256)),dp(670))
             w.setLayout(panelW,panelH)
+            if(panelH<dp(350)) showLinks=false
             val textScale=owner.resources.configuration.fontScale.coerceAtLeast(1f)
             split=panelW>=dp(535)*textScale
             columns=(((panelW-dp(32))*(if(split).56f else 1f))/(dp(71)*textScale))
@@ -249,6 +259,7 @@ internal class NightPack(
     }
 
     private fun rebuild() {
+        assigning=null
         for((i,choice) in tabs.withIndex()) {
             val active=i==tab.ordinal
             choice.isSelected=active
@@ -359,6 +370,7 @@ internal class NightPack(
     private fun drawCards() {
         val items=visible()
         cards.removeAllViews()
+        drawLinks()
         val current=items.firstOrNull { it.key==selected } ?: items.firstOrNull()
         if(items.isEmpty()) cards.full(text("No matches. Try another filter."))
         cards.full(grid(items.map { tile ->
@@ -377,12 +389,14 @@ internal class NightPack(
             val label=if(quantity.isNotEmpty()) tile.name+" "+quantity else tile.name
             val tone=if(chosen) golden else if(wearing) teal else white
             button(label,chosen) {
+                assigning=null
                 selected=tile.key
                 drawCards()
                 body.post {
                     if(window.isShowing) body.smoothScrollTo(0,(detail.top-dp(6)).coerceAtLeast(0))
                 }
             }.apply {
+                setOnLongClickListener { startLinkDrag(it,tile.key) }
                 text=if(caption.isNotBlank() && caption!=label) "$label\n$caption" else label
                 textSize=13f
                 setTextColor(tone)
@@ -397,6 +411,119 @@ internal class NightPack(
     }
 
     private fun tilesOnly(item:Item)=item.tile!=null && item.tile!=Tile.AIR
+
+    // A link is a local address into this paused snapshot, never a copied stack.
+    // Re-resolve on every open. A kit link in Classic cannot reveal or activate any gear.
+    private fun linked(key:String?):Item? {
+        if(key==null) return null
+        for(t in listOf(Tile.AIR,Tile.EARTH,Tile.MOSS,Tile.STONE,Tile.LUMEN))
+            if(key=="stock.$t") return material(t)
+        for(r in stock.recipes) if(key=="plan.${r.plan.key}") return formula(r)
+        val source=book ?: return null
+        return source.patterns.firstOrNull { key=="kit.${it.id}" }?.let { pattern(it,source) }
+    }
+
+    private fun saveLinks() {
+        prefs.edit().putString("links",links.encode()).apply()
+        assigning=null
+        showLinks=links.any
+    }
+
+    private fun assignLink(index:Int,key:String):Boolean {
+        if(!window.isShowing || !root.isAttachedToWindow) return false
+        val source=linked(key) ?: return false
+        if(!links.assign(index,source.key)) return false
+        saveLinks()
+        root.announceForAccessibility("${source.name} linked to slot ${index+1}")
+        return true
+    }
+
+    private fun inspect(item:Item) {
+        selected=item.key
+        query=""
+        readyOnly=false
+        pinnedOnly=false
+        selectedSlot=null
+        tab=if(item.tile!=null || item.kit?.packed==true) Tab.PACK else Tab.CRAFT
+        rebuild()
+        body.post { if(window.isShowing) body.smoothScrollTo(0,detail.top) }
+    }
+
+    private fun startLinkDrag(view:View,key:String):Boolean {
+        if(dragging!=null || !window.isShowing || linked(key)==null) return true
+        assigning=null
+        if(shortcuts.visibility!=View.VISIBLE) {
+            showLinks=true
+            drawLinks()
+        }
+        val draft=LocalCard(key)
+        dragging=draft
+        // No global flags, ClipData, URIs or item payload. Only this dialog owns the token.
+        val began=try {
+            view.isAttachedToWindow && view.startDragAndDrop(null,View.DragShadowBuilder(view),draft,0)
+        } catch(_:IllegalStateException) { false }
+        if(!began) {
+            dragging=null
+            assigning=key
+            drawLinks()
+        }
+        return true
+    }
+
+    private fun dropTarget(index:Int,target:View,event:DragEvent):Boolean {
+        val draft=dragging ?: return false
+        if(event.localState!==draft) return false
+        when(event.action) {
+            DragEvent.ACTION_DRAG_ENTERED -> target.isPressed=true
+            DragEvent.ACTION_DRAG_EXITED -> target.isPressed=false
+            DragEvent.ACTION_DROP -> {
+                target.isPressed=false
+                return assignLink(index,draft.key)
+            }
+            DragEvent.ACTION_DRAG_ENDED -> {
+                dragging=null
+                showLinks=links.any
+                root.post { if(window.isShowing) drawCards() }
+            }
+        }
+        return true
+    }
+
+    private fun drawLinks() {
+        if(dragging!=null) return
+        shortcuts.removeAllViews()
+        val pending=linked(assigning)
+        shortcuts.visibility=if(showLinks || pending!=null) View.VISIBLE else View.GONE
+        if(shortcuts.visibility!=View.VISIBLE) return
+        for(index in 0..2) {
+            val item=linked(links[index])
+            val position=index+1
+            val label=if(pending!=null) "Set $position" else if(item!=null) "$position" else "$position +"
+            val chip=button(label,pending!=null) {
+                if(pending!=null) {
+                    if(assignLink(index,pending.key)) drawCards()
+                } else if(item!=null) inspect(item)
+                else Toast.makeText(owner,"Choose a card and tap Link, or drag it here.",Toast.LENGTH_SHORT).show()
+            }.apply {
+                setPadding(dp(3),0,dp(3),0)
+                val current=item?.name ?: if(links[index]==null) "Empty" else "Unavailable here"
+                contentDescription=if(pending==null) "Shortcut $position, $current"
+                    else "Link ${pending.name} to shortcut $position, $current"
+                tooltipText=contentDescription
+                if(item!=null) {
+                    setCompoundDrawablesRelative(icons.badge(item.art,dp(22)),null,null,null)
+                    setOnLongClickListener { startLinkDrag(it,item.key) }
+                }
+                setOnDragListener { target,event -> dropTarget(index,target,event) }
+            }
+            shortcuts.share(chip)
+        }
+        shortcuts.addView(button(if(pending!=null) "Cancel" else "Hide") {
+            assigning=null
+            showLinks=false
+            drawLinks()
+        })
+    }
 
     private fun supplies(panel:RootsPanel):String {
         val coins=(panel.p[12].toLong() shl 32) or (panel.p[11].toLong() and 0xffffffffL)
@@ -473,6 +600,13 @@ internal class NightPack(
             addView(button(if(pinned) "Unpin" else "Pin",pinned) {
                 if(pinned) pins.remove(item.key) else pins.add(item.key)
                 prefs.edit().putStringSet("pins",pins.toSet()).apply()
+                drawCards()
+            })
+            val index=(0..2).firstOrNull { links[it]==item.key }
+            addView(button("Link"){ assigning=item.key; drawLinks() })
+            if(index!=null) addView(button("Unlink"){
+                links.clear(index)
+                saveLinks()
                 drawCards()
             })
         }))
