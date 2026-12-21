@@ -343,18 +343,37 @@ struct Zone {
     trees: u32,
     first: Option<(i32, i32)>,
 }
-fn scan(w: &mut VesperWorld, left: i32, top: Option<i32>) -> ([Band; 20], [Zone; 4]) {
+fn scan(w: &mut VesperWorld, left: i32, top: Option<i32>, offset: i32) -> ([Band; 20], [Zone; 4]) {
+    // Validate against independent GENESIS sampling and substrate, not the
+    // species in the published packet. An exposed tip stays in its band.
+    // Only wide V2 shelves borrow the wind belt below. Zone counts still
+    // describe the underlying rock, even when a crown differs from it.
+    let key = w.continental_key().unwrap();
+    let world_height = key.size.dimensions().1;
+    let sky = eidolith::wild::identity(key).world;
     let mut bands = [Band::default(); 20];
     let mut zones = [Zone::default(); 4];
     let sites = w.ruins().unwrap().0;
     for i in 0..WIDTH {
         let x = left + i as i32;
-        let start = top.unwrap_or_else(|| w.surface(x));
+        let surface = w.surface(x);
+        let start = top.unwrap_or(surface);
         let height = if top.is_some() { 32 } else { 1 };
         let mut clear = 0;
         for y in start - 4..start + height {
             let cell = w.continental_cell(x, y).unwrap();
-            let k = cell.habitat as usize;
+            let absolute = y + offset;
+            let k = if y < surface - 8 && absolute < world_height / 4 {
+                let shelf = w.terrain_version() == 2
+                    && absolute < world_height / 8
+                    && !matches!(cell.matter, Matter::Air | Matter::Water)
+                    && (x - 2..=x + 2)
+                        .all(|c| matches!(w.natural(c, y + 1), 1..=3) && w.natural(c, y - 2) == 0);
+                let band = if shelf { world_height / 6 } else { absolute };
+                sky.cell(x, band).unwrap().habitat as usize
+            } else {
+                cell.habitat as usize
+            };
             let band = &mut bands[k];
             let zone_id = w.deep_cell_meta(x, y).biome as usize;
             let z = &mut zones[zone_id];
@@ -513,7 +532,7 @@ fn main() -> std::io::Result<()> {
                     .map(|t| t.to_string())
                     .unwrap_or_else(|| "surface".into());
                 windows += 1;
-                let (bands, zones) = scan(&mut w, left, top);
+                let (bands, zones) = scan(&mut w, left, top, offset);
                 for (id, z) in zones.into_iter().enumerate().skip(1) {
                     if z.cells == 0 {
                         continue;
