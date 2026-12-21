@@ -538,6 +538,10 @@ impl EidolithRuntime {
         self.vesper.sample_viewport(left, top, cols, rows, out)
     }
 
+    pub fn vesper_sample_field(&self, left: i32, top: i32, cols: usize, rows: usize, out: &mut [u8]) -> usize {
+        self.vesper.sample_field(left, top, cols, rows, out)
+    }
+
     pub fn vesper_bell_begin(&mut self, x: i32, y: i32, lamp_x: i32, warning_window: i32) -> bool {
         let ok = self.vesper.bell_begin(x, y, lamp_x, warning_window);
         if ok {

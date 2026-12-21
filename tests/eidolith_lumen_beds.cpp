@@ -1,0 +1,35 @@
+// SPDX-License-Identifier: Apache-2.0
+#include "eidolith_beds.hpp"
+#include <cassert>
+#include <cmath>
+#include <cstdio>
+#include <initializer_list>
+using namespace eidolith::lumen;
+struct Quad {
+    float x0,y0,x1,y1,u0,v0,u1,v1,tr,tg,tb,ta,br,bg,bb,ba;
+    unsigned flags;
+};
+int main() {
+    for (int i = -1; i < 240; ++i) {
+        const auto b = beds::unpack(i);
+        assert(b.tile == i && !b.contact && b.material == 0);
+    }
+    unsigned seen = 0;
+    for (int i = -1; i < 240; ++i) for (unsigned m = 0; m < 32; ++m)
+    for (unsigned contact : {0u,1u}) for (unsigned limit : {0u,1u,2u}) {
+        auto b = beds::unpack(0x4000 | (contact << 13) | (m << 8) | (i&255));
+        assert(b.tile == i && b.material == m && b.contact == (contact == 1));
+        Quad base{-8,0,16,23,0,0,0,0,1,1,1,1,1,1,1,1,1u};
+        Quad marks[3]{};
+        auto n = beds::illuminate(b,base,limit ? marks : nullptr,limit,.24f);
+        assert(n <= limit && marks[n].x1 == 0 && n <= (i < 0 ? 2u : 1u));
+        for (unsigned j = 0; j < n; ++j) {
+            const auto &q = marks[j];
+            assert(q.x0 >= base.x0 && q.y0 >= base.y0 && q.x1 <= base.x1 && q.y1 <= base.y1);
+            assert(q.x1 > q.x0 && q.y1 > q.y0 && std::isfinite(q.tr) && q.flags == 0);
+        }
+        if(n) seen |= 1u << m;
+    }
+    assert(seen == (0xffffffffu ^ 1u ^ (1u << 10)));
+    std::puts("32 material codes, 241 atlas positions, 2 contacts and 3 limits passed");
+}

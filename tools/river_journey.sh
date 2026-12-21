@@ -80,6 +80,8 @@ if [[ $mode == overdrive ]]; then
   step cold cosmoCold WATERSHED_PASS -e geometry wide
   grep -Fq 'overdrive-persisted-' cold.log
   grep -E 'RiverStrip.*v7 requests=.* reused=[1-9]' guest.log >strip.log
+  grep -Eq 'classified=[1-9]' strip.log
+  grep -Eq 'RiverOwners: .*strata-contacts [0-9]+ [1-9]' guest.log
   mode=watershed
   exit 0
 fi

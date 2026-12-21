@@ -353,10 +353,10 @@ internal class EidolithNativeRuntime : AutoCloseable {
         }.getOrDefault(-1) else -1
     }
 
-    fun worldSampleViewport(left: Int, top: Int, cols: Int, rows: Int, outCells: ByteArray): Int {
+    fun worldSampleViewport(left: Int, top: Int, cols: Int, rows: Int, outCells: ByteArray, geological: Boolean = false): Int {
         val h = handle
         return if (h != 0L) runCatching {
-            nativeWorldSampleViewport(h, left, top, cols, rows, outCells)
+            nativeWorldSampleViewport(h, left, top, cols, rows, outCells, geological)
         }.getOrDefault(-1) else -1
     }
 
@@ -485,7 +485,7 @@ internal class EidolithNativeRuntime : AutoCloseable {
         @JvmStatic private external fun nativeWorldPilotCut(handle: Long, tx: Int, ty: Int, dir: Int): Boolean
         @JvmStatic private external fun nativeWorldSpendLumen(handle: Long): Boolean
         @JvmStatic private external fun nativeWorldReadSnapshot(handle: Long, outPose3: DoubleArray, outInv6: IntArray, outMeta4: LongArray): Int
-        @JvmStatic private external fun nativeWorldSampleViewport(handle: Long, left: Int, top: Int, cols: Int, rows: Int, outCells: ByteArray): Int
+        @JvmStatic private external fun nativeWorldSampleViewport(handle: Long, left: Int, top: Int, cols: Int, rows: Int, outCells: ByteArray, geological: Boolean): Int
         @JvmStatic private external fun nativeWorldBellBegin(handle: Long, x: Int, y: Int, lampX: Int, warningWindow: Int): Boolean
         @JvmStatic private external fun nativeWorldBellTick(handle: Long, guardPressed: Boolean, outView6: LongArray): Int
         @JvmStatic private external fun nativeWorldBellCancel(handle: Long)

@@ -62,7 +62,12 @@ impl VesperWorld {
             session_gen: self.world_session_id,
             content_rev: (u64::from(self.terrain_version()) << 1) | u64::from(sluice),
         };
-        s.cache.update(view, left, top, |x, y| self.natural(x, y));
+        s.cache.update(view, left, top, |x, y| {
+            let mut material = 0;
+            let tile = self.natural_classified(x, y, &mut material);
+            debug_assert!(tile < 8 && material < 32);
+            tile | (material << 3)
+        });
         out.copy_from_slice(s.cache.cells());
         let after = s.cache.stats;
         s.counts[0] += 1;
@@ -83,6 +88,28 @@ impl VesperWorld {
         }
         Some(())
     }
+    /// Presentation only. Low 3 bits are precisely sample_viewport; high
+    /// 5 bits are the winning natural material (zero for journal edits).
+    /// Full C4 windows only. No cache is required for a playable frame.
+    pub fn sample_field(
+        &self,
+        left: i32,
+        top: i32,
+        cols: usize,
+        rows: usize,
+        out: &mut [u8],
+    ) -> usize {
+        let n = cols.saturating_mul(rows).min(out.len());
+        if self.terrain_version() == crate::worldforge::watershed::COSMO_RIVER
+            && self
+                .river_strip(left, top, cols, rows, &mut out[..n])
+                .is_some()
+        {
+            return n;
+        }
+        self.sample_viewport(left, top, cols, rows, out)
+    }
+
     /// Requests, full rebuilds, generated, reused, pans, invalidations,
     /// stationary hits and visible overlay cells copied. All cumulative.
     pub fn river_view_stats(&self) -> Option<[u64; 8]> {

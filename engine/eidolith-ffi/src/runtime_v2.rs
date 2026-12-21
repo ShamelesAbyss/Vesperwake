@@ -1235,6 +1235,34 @@ pub unsafe extern "C" fn eidolith_world_sample_viewport_v2(
     rows: usize,
     out_cells: *mut u8,
 ) -> i32 {
+    unsafe { read_field(handle, left, top, cols, rows, out_cells, false) }
+}
+
+/// Tile in bits 0..2, natural material in 3..7. Never persist this byte.
+///
+/// # Safety
+/// Same handle, ownership and output contract as eidolith_world_sample_viewport_v2.
+#[no_mangle]
+pub unsafe extern "C" fn eidolith_world_sample_field_v1(
+    handle: *mut EidolithRuntime,
+    left: i32,
+    top: i32,
+    cols: usize,
+    rows: usize,
+    out_cells: *mut u8,
+) -> i32 {
+    unsafe { read_field(handle, left, top, cols, rows, out_cells, true) }
+}
+
+unsafe fn read_field(
+    handle: *mut EidolithRuntime,
+    left: i32,
+    top: i32,
+    cols: usize,
+    rows: usize,
+    out_cells: *mut u8,
+    geological: bool,
+) -> i32 {
     if handle.is_null() || out_cells.is_null() || cols == 0 || rows == 0 {
         return -1;
     }
@@ -1247,7 +1275,11 @@ pub unsafe extern "C" fn eidolith_world_sample_viewport_v2(
     catch_unwind(AssertUnwindSafe(|| {
         let rt = unsafe { &*handle };
         let slice = unsafe { slice::from_raw_parts_mut(out_cells, total) };
-        rt.vesper_sample_viewport(left, top, cols, rows, slice) as i32
+        if geological {
+            rt.vesper_sample_field(left, top, cols, rows, slice) as i32
+        } else {
+            rt.vesper_sample_viewport(left, top, cols, rows, slice) as i32
+        }
     }))
     .unwrap_or(-8)
 }

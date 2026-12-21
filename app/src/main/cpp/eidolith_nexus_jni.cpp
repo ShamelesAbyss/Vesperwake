@@ -211,6 +211,7 @@ int32_t eidolith_world_read_snapshot_v2(
 int32_t eidolith_horizon_view_stats_v1(EidolithRuntime*, uint64_t*, size_t);
 #endif
 int32_t eidolith_river_view_stats_v1(EidolithRuntime*, uint64_t*, size_t);
+int32_t eidolith_world_sample_field_v1(EidolithRuntime*, int32_t, int32_t, size_t, size_t, uint8_t*);
 int32_t eidolith_world_sample_viewport_v2(
     EidolithRuntime* handle,
     int32_t left,
@@ -1147,7 +1148,7 @@ Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeWorldReadSnapshot
 
 extern "C" JNIEXPORT jint JNICALL
 Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeWorldSampleViewport(
-    JNIEnv* env, jclass /*clazz*/, jlong handle, jint left, jint top, jint cols, jint rows, jbyteArray outCells) {
+    JNIEnv* env, jclass /*clazz*/, jlong handle, jint left, jint top, jint cols, jint rows, jbyteArray outCells, jboolean geological) {
     auto* host = reinterpret_cast<NexusHost*>(handle);
     if (!host || !host->runtime || !outCells || cols <= 0 || rows <= 0) return -1;
     const int64_t total64 = static_cast<int64_t>(cols) * static_cast<int64_t>(rows);
@@ -1156,7 +1157,8 @@ Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeWorldSampleViewpo
     int32_t n = -1;
     {
         std::lock_guard<std::mutex> lock(host->runtime_mu);
-        n = eidolith_world_sample_viewport_v2(
+        const auto read = geological ? eidolith_world_sample_field_v1 : eidolith_world_sample_viewport_v2;
+        n = read(
             host->runtime, left, top, static_cast<size_t>(cols), static_cast<size_t>(rows), buf);
         if (n > total64) return -2;
         if (n > 0) env->SetByteArrayRegion(outCells, 0, n, reinterpret_cast<const jbyte*>(buf));
@@ -1165,10 +1167,15 @@ Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeWorldSampleViewpo
         if (n > 0 && eidolith_river_view_stats_v1(host->runtime,evidence,8)==8 &&
             (evidence[0] <= 3 || evidence[0]%120 == 0)) {
             using Value = unsigned long long;
+            int mapped = 0, extended = 0;
+            for (int i = 0; i < n; ++i) {
+                mapped += (buf[i] >> 3) > 0;
+                extended += (buf[i] >> 3) > 10;
+            }
             __android_log_print(ANDROID_LOG_INFO, "RiverStrip",
-              "v7 requests=%llu full=%llu sampled=%llu reused=%llu pans=%llu invalid=%llu idle=%llu edits=%llu",
+              "v7 requests=%llu full=%llu sampled=%llu reused=%llu pans=%llu invalid=%llu idle=%llu edits=%llu classified=%d extended=%d",
               Value(evidence[0]),Value(evidence[1]),Value(evidence[2]),Value(evidence[3]),
-              Value(evidence[4]),Value(evidence[5]),Value(evidence[6]),Value(evidence[7]));
+              Value(evidence[4]),Value(evidence[5]),Value(evidence[6]),Value(evidence[7]),mapped,extended);
         }
 #endif
 #ifdef VESPER_HORIZON_COMPARISON

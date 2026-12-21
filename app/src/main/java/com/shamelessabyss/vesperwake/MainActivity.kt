@@ -2079,7 +2079,7 @@ internal data class DrawnBuildPreview(val material:Tile,val x:Int?,val y:Int?,va
                                      val tick:Long,val stock:Int,val hint:String,
                                      val committedTick:Long?=null,val committed:Boolean?=null,
                                      val committedStatus:PlacementStatus?=null,val committedCaption:String?=null)
-private data class Frame(val seed:Long,val flumeDatum:Int,val area: Area, val left: Int, val top: Int, val rasterEpoch:Long, val terrainRaster:FrameTerrainRaster, val cells: IntArray, val index:RasterIndex, val oreAppearance:ByteArray, val wetLampTiles:IntArray,
+private data class Frame(val seed:Long,val flumeDatum:Int,val area: Area, val left: Int, val top: Int, val rasterEpoch:Long, val terrainRaster:FrameTerrainRaster, val cells: IntArray, val geology:ByteArray?, val index:RasterIndex, val oreAppearance:ByteArray, val wetLampTiles:IntArray,
                          val x0: Double, val y0: Double, val x: Double, val y: Double,
                          val strideBefore:SurveyorStride.Pose,val strideAfter:SurveyorStride.Pose,
                          val flight:SurveyorFlight.Pose,val landingAge:Int,
@@ -3672,11 +3672,20 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val reusable=previous?.takeIf {
             fieldRasterReusable(it.rasterEpoch,rasterEpoch,it.area==a && it.left==left && it.top==top)
         }
+        var geology=reusable?.geology
         val raster=reusable?.cells ?: if(g.nativeContinental) {
             val n=a.cols*a.rows
             if(continentalRasterScratch.size<n) continentalRasterScratch=ByteArray(n)
-            if(nativeWorldRuntime?.worldSampleViewport(left,top,a.cols,a.rows,continentalRasterScratch)!=n) return
-            IntArray(n) { i -> continentalRasterScratch[i].toInt() and 0xff }
+            if(nativeWorldRuntime?.worldSampleViewport(left,top,a.cols,a.rows,continentalRasterScratch,geological=true)!=n) return
+            // A published frame may outlive the next query. Never share scratch.
+            var tagged=false
+            val tiles=IntArray(n) { i ->
+                val packed=continentalRasterScratch[i].toInt() and 255
+                if(packed>=8) tagged=true
+                packed and 7
+            }
+            if(tagged) geology=continentalRasterScratch.copyOf(n)
+            tiles
         } else IntArray(a.cols*a.rows) { i -> g.tile(left+i%a.cols,top+i/a.cols).ordinal }
         val terrainRaster=reusable?.terrainRaster ?: FrameTerrainRaster(g,rasterEpoch,left,top,a.cols,a.rows,raster)
         if (savedAt == 0L) savedAt = now
@@ -3801,7 +3810,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val nrtBellSnap = nativeWorldRuntime?.takeIf { it.isActive }
         val activeBellView = if (nrtBellSnap != null) rustBellView.takeIf { rustBellSite != null || g.clockTicks < bellNoticeUntil }
             else bellBelow.view.takeIf { bellBelow.active || g.clockTicks < bellNoticeUntil }
-        latest = Frame(g.seed,g.groundElevation(Lanternfen.spill(g.seed)),a,left,top,rasterEpoch,terrainRaster,raster,rasterIndex,oreAppearance,wetLampTiles,x0,y0,g.x,g.y,strideBefore,strideAfter,surveyorFlight.pose,surveyorFlight.landingAge,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,phase,weather,rainWindow,shelterSurvey.statusAt(g,sx,sy),animals,animalMotion,gate.revision,viewport.revision,motionLifecycle,reach,g.ownsMossboundPick,dig,building,buildCommitNotice,
+        latest = Frame(g.seed,g.groundElevation(Lanternfen.spill(g.seed)),a,left,top,rasterEpoch,terrainRaster,raster,geology,rasterIndex,oreAppearance,wetLampTiles,x0,y0,g.x,g.y,strideBefore,strideAfter,surveyorFlight.pose,surveyorFlight.landingAge,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,phase,weather,rainWindow,shelterSurvey.statusAt(g,sx,sy),animals,animalMotion,gate.revision,viewport.revision,motionLifecycle,reach,g.ownsMossboundPick,dig,building,buildCommitNotice,
             miningFraction,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,g.currentSurveyStep(),selected,trailSnapshot,refreshTrailSurvey(g).route,surveyLine,camps,echoMark,camera,landmark,moths,strataWindow.sample(g,left,a.cols),twoLights.page,mineNotice,mineReceipt,miningChips,mineFocus,seamFace,activeBellView,wisps.list(),holdPreview,stepPreview,lastStepCommit,campFootprint,g.isGrounded,visibility,roadSnapshot())
     }
     private fun miningCue(tile:Tile)=when(tile) {
@@ -4203,6 +4212,17 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                             vkTerrainIds[i]=PrismaAtlas.terrainId(mat,mask,PrismaAtlas.variant(wx,wy,mat)).toShort()
                         } else {
                             vkTerrainIds[i]=-1
+                        }
+                    }
+                    // Keep hidden ore indistinguishable from its host. An exposed
+                    // Lumen sprite and every journal edit keep their own ink.
+                    val field=p.geology
+                    if(field!=null && tile!=Tile.LUMEN.ordinal) {
+                        val bed=(field[i].toInt() and 255) ushr 3
+                        if(bed>0) {
+                            val edge=row>0 && (field[i-cols].toInt() and 255) ushr 3 != bed
+                            val id=vkTerrainIds[i].toInt() and 255
+                            vkTerrainIds[i]=(0x4000 or (if(edge) 0x2000 else 0) or (bed shl 8) or id).toShort()
                         }
                     }
                 }

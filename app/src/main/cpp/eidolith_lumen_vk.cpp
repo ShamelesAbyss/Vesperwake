@@ -17,6 +17,7 @@
 #include "eidolith_owners.hpp"
 #include "eidolith_grove.hpp"
 #include "eidolith_hearth.hpp"
+#include "eidolith_beds.hpp"
 #include "eidolith_lumen_transform.hpp"
 #include "lumen_quad_frag_spv.hpp"
 #include "lumen_quad_vert_spv.hpp"
@@ -1572,6 +1573,9 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         const int32_t cols = frame.cols;
         const int32_t rows = frame.rows;
         const float u = frame.tile_pitch_px;
+#ifdef VESPER_RIVER_OWNERS
+        unsigned contacts = 0;
+#endif
 
         for (int32_t r = 0; r < rows; ++r) {
             const float y0 = std::floor(frame.origin_y + static_cast<float>(r) * u);
@@ -1584,12 +1588,23 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
                 if (x1 <= 0.0f || x0 >= static_cast<float>(frame.view_w)) continue;
 
                 const size_t idx = static_cast<size_t>(r) * static_cast<size_t>(cols) + static_cast<size_t>(c);
-                const int16_t tid = (idx < frame.terrain_ids.size()) ? frame.terrain_ids[idx] : -1;
+                const auto bed = beds::unpack(idx < frame.terrain_ids.size() ? frame.terrain_ids[idx] : -1);
+                const int tid = bed.tile;
+#ifdef VESPER_RIVER_OWNERS
+                contacts += bed.contact;
+#endif
                 const uint8_t lbyte = (idx < frame.light_levels.size()) ? frame.light_levels[idx] : 0;
                 const bool deep_air = (lbyte & 0x80u) != 0;
                 const uint8_t lvl = lbyte & 0x0Fu;
 
                 if (tid < 0 || tid >= kTerrainCount) {
+                    if (bed.material != 0) {
+                        QuadInstance area{x0,y0,x1,y1,0,0,0,0,0,0,0,0,0,0,0,0,0u};
+                        const float glow = deep_air ? .24f + .76f * (lvl/15.f) : .72f + day*.28f;
+                        const auto count = beds::illuminate(bed,area,out+n,kMaxInstances-n,glow);
+                        n += count;
+                        if (count != 0) continue;
+                    }
                     if (deep_air && n < kMaxInstances) {
                         out[n++] = QuadInstance{x0, y0, x1, y1, 0.0f, 0.0f, 0.0f, 0.0f,
                                                 22.0f / 255.0f, 16.0f / 255.0f, 41.0f / 255.0f, 0.75f,
@@ -1627,8 +1642,15 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
                 out[n++] = QuadInstance{x0, y0, x1, y1, u0, v0, u1, v1,
                                         shade, shade, shade, 1.0f,
                                         shade, shade, shade, 1.0f, 1u};
+                if (!is_lumen && bed.material) {
+                    n += beds::illuminate(bed,out[n-1],out+n,kMaxInstances-n,shade);
+                }
             }
         }
+#ifdef VESPER_RIVER_OWNERS
+        if (contacts && frames_presented.load(std::memory_order_relaxed) < 2)
+            RIVER_AT("strata-contacts",contacts);
+#endif
         // 3. Foreground painter-ordered quads (flora, lamps, crystals, critters, Surveyor, darkness, rain, reticle, UI/HUD).
         // Admit up to three complete hearths. Reserve all unconsumed
         // foreground slots before expanding a descriptor, including HUD.

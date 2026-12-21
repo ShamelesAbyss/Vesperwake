@@ -492,6 +492,15 @@ impl Watershed {
         self.forge.as_ref()
     }
     pub fn cell(&self, plan: &WorldPlan, x: i32, y: i32) -> Option<Cell> {
+        self.classified_cell(plan, x, y, &mut None)
+    }
+
+    // Set only by the winning VI pass. A reservation, fracture or crust
+    // must never inherit the identity of the bed it displaced.
+    pub(crate) fn classified_cell(
+        &self, plan: &WorldPlan, x: i32, y: i32, source: &mut Option<Rock>,
+    ) -> Option<Cell> {
+        *source = None;
         let b = self.bank(x)?;
         if !(0..self.height).contains(&y) {
             return None;
@@ -561,6 +570,7 @@ impl Watershed {
         };
         if !split {
             if let Some(rock) = self.stratum(x, y) {
+                *source = Some(rock);
                 // Ground contacts still use the game's established matter
                 // classes. Never reinterpret a CosmoMatter ID as a tile ID.
                 let matter = match rock {

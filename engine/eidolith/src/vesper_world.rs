@@ -515,6 +515,11 @@ impl VesperWorld {
 
     #[inline]
     pub fn natural(&self, x: i32, y: i32) -> u8 {
+        self.natural_classified(x, y, &mut 0)
+    }
+
+    pub(crate) fn natural_classified(&self, x: i32, y: i32, material: &mut u8) -> u8 {
+        *material = 0;
         if let Some(ref terrain) = self.continental {
             // Dynamic Reed Regent / aqueduct sluice: when restored, break the 2-tile
             // stone seal at the top of `SluiceChamber` so a new shortcut route opens.
@@ -530,9 +535,22 @@ impl VesperWorld {
                     }
                 }
             }
-            let Some(cell) = terrain.cell(x, y) else {
+            let mut source = None;
+            let cell = if terrain.terrain_version == crate::worldforge::watershed::COSMO_RIVER {
+                terrain.plan.as_ref().and_then(|plan| {
+                    plan.watershed.as_ref()?.classified_cell(plan, x, y.checked_add(terrain.y_offset)?, &mut source)
+                })
+            } else {
+                terrain.cell(x, y)
+            };
+            let Some(cell) = cell else {
                 return TILE_BEDROCK;
             };
+            if terrain.terrain_version == crate::worldforge::watershed::COSMO_RIVER {
+                // The first eleven Genesis materials have the same discriminants
+                // in both enums. Neither is a game Tile or an inventory index.
+                *material = source.map_or(cell.matter as u8, |m| m as u8);
+            }
             // v0.0.3's inventory and renderer both use the same six-value
             // vocabulary. Project ocean water to air and lava to an immutable
             // barrier rather than presenting unsupported tags as mineable.
@@ -1602,6 +1620,9 @@ impl VesperWorld {
             return total;
         }
         if self.river_strip(left, top, cols, rows, &mut out[..total]).is_some() {
+            if self.terrain_version() == crate::worldforge::watershed::COSMO_RIVER {
+                for cell in &mut out[..total] { *cell &= 7; }
+            }
             return total;
         }
         for r in 0..rows {

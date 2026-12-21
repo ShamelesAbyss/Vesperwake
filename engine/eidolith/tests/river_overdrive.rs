@@ -40,6 +40,11 @@ fn different_namespaces_no_conversion() {
         let new = WorldPlan::build(WorldDescriptor::decode_bytes(&ecds).unwrap());
         let old = VesperWorld::decode_save(&bytes, 11).unwrap();
         assert_eq!(old.terrain_version(), 3);
+        let mut field = [255; 37 * 41];
+        let mut tiles = [255; 37 * 41];
+        assert_eq!(old.sample_field(-18, 7, 37, 41, &mut field), field.len());
+        old.sample_viewport(-18, 7, 37, 41, &mut tiles);
+        assert_eq!(field, tiles);
         assert_eq!(old.encode_save(), bytes);
         assert_eq!(new.descriptor.seed, seed);
         assert!(new.explain_cell(new.spawn_x, new.spawn_y).is_some());
@@ -145,6 +150,11 @@ fn cosmo_river_worlds_are_distinct_and_preserve_history() {
             assert_eq!(forge.descriptor.seed, seed);
             assert_eq!(p.sea_y, forge.sea_y);
             let origin = (p.spawn_x, p.spawn_y);
+            let mut strata = [0; 36 * 16];
+            assert_eq!(
+                w.sample_field(-18, p.height / 2 - p.y_offset, 36, 16, &mut strata),
+                strata.len()
+            );
             let mut open = 0;
             for y in (p.height / 2)..(p.height / 2 + 16) {
                 for x in -18..18 {
@@ -155,6 +165,9 @@ fn cosmo_river_worlds_are_distinct_and_preserve_history() {
                             forge, x, y
                         )
                     );
+                    let packed = strata[((y - p.height / 2) * 36 + x + 18) as usize];
+                    assert_eq!(packed >> 3, matter as u8);
+                    assert_eq!(packed & 7, w.tile(x, y - p.y_offset));
                     if !matter.is_solid() {
                         open += 1;
                     }
@@ -185,6 +198,23 @@ fn cosmo_river_worlds_are_distinct_and_preserve_history() {
                 (cold.tile(x, y), cold.tile(a, b), cold.inventory),
                 (0, t, inv)
             );
+            let mut after = [255; 32 * 32];
+            for world in [&w, &cold] {
+                for left in [x - 15, x - 16, x - 15] {
+                    assert_eq!(
+                        world.sample_field(left, y - 16, 32, 32, &mut after),
+                        after.len()
+                    );
+                    assert_eq!(after[(16 * 32 + x - left) as usize], 0);
+                    assert_eq!(after[((b - y + 16) * 32 + a - left) as usize], t);
+                    for (i, cell) in after.iter().enumerate() {
+                        assert_eq!(
+                            cell & 7,
+                            world.tile(left + (i % 32) as i32, y - 16 + (i / 32) as i32)
+                        );
+                    }
+                }
+            }
             assert_eq!(cold.encode_save(), bytes);
             compare(&cold, x - 15, y - 16, 32, 32);
             compare(&cold, -18, 45, 36, 22);
