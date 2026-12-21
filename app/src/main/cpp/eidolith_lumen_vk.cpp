@@ -1723,7 +1723,7 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
                 if (tid < 0 || tid >= kTerrainCount) {
                     if (bed.material != 0) {
                         QuadInstance area{x0,y0,x1,y1,0,0,0,0,0,0,0,0,0,0,0,0,0u};
-                        const float glow = deep_air ? .24f + .76f * (lvl/15.f) : .72f + day*.28f;
+                        const float glow = beds::shade(deep_air,lvl,day);
                         const auto count = beds::illuminate(bed,area,out+n,kMaxInstances-n,glow);
                         if (count != 0) beds::reflect(out[n],bounce);
                         n += count;
@@ -1731,8 +1731,8 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
                     }
                     if (deep_air && n < kMaxInstances) {
                         out[n++] = QuadInstance{x0, y0, x1, y1, 0.0f, 0.0f, 0.0f, 0.0f,
-                                                22.0f / 255.0f, 16.0f / 255.0f, 41.0f / 255.0f, 0.75f,
-                                                22.0f / 255.0f, 16.0f / 255.0f, 41.0f / 255.0f, 0.75f, 0u};
+                                                .095f, .086f, .19f, .48f,
+                                                .096f, .108f, .21f, .48f, 0u};
                         beds::reflect(out[n-1],bounce);
                     }
                     if (lvl > 0 && n < kMaxInstances) {
@@ -1755,19 +1755,13 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
                 // Fixed daylight vs cave lighting curve: surface stays lush & legible in daytime,
                 // underground caves remain atmospheric and reward lamps.
                 const bool is_lumen = (tid >= 3 * 48 && tid < 4 * 48);
-                float shade = 1.0f;
-                if (!is_lumen) {
-                    const float light_norm = static_cast<float>(lvl) / 15.0f;
-                    if (!deep_air) {
-                        shade = std::min(1.0f, 0.72f + 0.28f * day + light_norm * 0.20f);
-                    } else {
-                        shade = 0.24f + 0.76f * light_norm;
-                    }
-                }
+                const bool lip = bed.contact || ((tid / 3) & 15) != 15;
+                const float shade = is_lumen ? 1.f : beds::shade(deep_air,lvl,day,lip);
                 out[n++] = QuadInstance{x0, y0, x1, y1, u0, v0, u1, v1,
                                         shade, shade, shade, 1.0f,
                                         shade, shade, shade, 1.0f, 1u};
                 if (!is_lumen && bed.material) {
+                    beds::reflect(out[n-1],bounce);
                     n += beds::illuminate(bed,out[n-1],out+n,kMaxInstances-n,shade);
                 }
             }

@@ -14,6 +14,20 @@ int main() {
         const auto b = beds::unpack(i);
         assert(b.tile == i && !b.contact && b.material == 0);
     }
+    for (bool lip : {false,true}) for (float day : {0.f,.5f,1.f}) {
+        float last = 0;
+        for (unsigned lvl=0; lvl<=15; ++lvl) {
+            const float value = beds::shade(true,lvl,day,lip);
+            assert(value > last && value <= 1.f);
+            // Include Lanternfen's deepest, darkest foreground wash.
+            assert(value * (1.f-32.f/255.f) > .54f);
+            assert(value == beds::shade(true,lvl,1.f-day,lip));
+            const float surface = beds::shade(false,lvl,day,lip);
+            assert(surface >= .72f && surface <= 1.f);
+            last = value;
+        }
+        assert(last == 1.f && beds::shade(true,0,day,lip) < .75f);
+    }
     for (unsigned code=0; code<8; ++code) {
         Quad q{}; q.ta=.7f; q.ba=.4f;
         beds::reflect(q,code);

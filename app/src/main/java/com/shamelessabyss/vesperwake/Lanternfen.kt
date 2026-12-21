@@ -166,7 +166,10 @@ internal object Lanternfen {
                         val level=if(!exposed || light==null) 0 else maxOf(light.at(wx,wy),
                             maxOf(light.at(wx-1,wy),light.at(wx+1,wy)),
                             maxOf(light.at(wx,wy-1),light.at(wx,wy+1)))
-                        alpha=((if(exposed) 135 else 146)*(depth/7f).coerceAtMost(1f)*(1-level/8f)).toInt()
+                        // Native lighting already shades each face, even beyond the
+                        // lantern. Leave the texture visible under a light depth tint.
+                        alpha=((if(exposed) 18 else 32)*(depth/7f).coerceAtMost(1f)*
+                            (1-level/8f).coerceAtLeast(0f)).toInt()
                         if(row>0 && cells[i]==0 && cells[i-cols] in 1..2 && level>0 && b.count<stop)
                             b.fen(FenArt.ROOTS,Math.floorMod(wx*47+wy,5),x,y,u,u)
                     }
