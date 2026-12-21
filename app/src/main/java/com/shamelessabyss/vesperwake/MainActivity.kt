@@ -12,7 +12,6 @@ import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import com.shamelessabyss.vesperwake.core.*
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.ScheduledThreadPoolExecutor
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
@@ -2254,6 +2253,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             put("bg_dropped",vkBgBatch.dropped)
             put("strip_hits",fringeHits)
             put("strip_prepared",fringePrepared)
+            put("worker_wakes",loop.wakes)
+            put("worker_overruns",loop.overruns)
         }
     }
     fun kotlinTimingSummary(): String =
@@ -2268,7 +2269,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         else -> tileOrdinal.coerceIn(0,3)
     }
     private val thread=WorldLane.worker
-    private var loop: java.util.concurrent.ScheduledFuture<*>? = null
+    private val loop = WorldPulse(thread,PERIOD) {
+        pulse()
+        if(active && !menuGate.open && viewportGate.playable && !loadFailed)time else 0L
+    }
     private var committedBytes:ByteArray?=null
     val saveSession get()=nativeWorldSessionId
     private val edits = ArrayBlockingQueue<Edit>(24)
@@ -3084,7 +3088,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         frameTimes.reset(); drawTimes.reset(); drawWall.reset(); thermals.interruptSampling()
         post(thermalPoll)
         choreographer.postFrameCallback(frameCallback)
-        loop = thread.scheduleWithFixedDelay({ pulse() }, 0, 8, TimeUnit.MILLISECONDS)
+        loop.start()
     }
     fun pause() {
         wildlifeLifecycle++
@@ -3092,7 +3096,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         synchronized(craftGate) { active=false; recipes.clear() }
         choreographer.removeFrameCallback(frameCallback)
         removeCallbacks(thermalPoll); thermals.interruptSampling()
-        loop?.cancel(false); loop = null
+        loop.stop()
         resetControl(); trailRequests.clear(); echoRequest.set(0)
         thread.execute {
             clearFieldMotion()
@@ -3108,7 +3112,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         heldBuildWorker?.invalidate()
         revokeWispInput()
         synchronized(craftGate) { active=false; recipes.clear() }
-        loop?.cancel(false); loop=null
+        loop.stop()
         thread.execute { clearFieldMotion(); wisps.clear() }
         choreographer.removeFrameCallback(frameCallback); removeCallbacks(thermalPoll)
     }
