@@ -700,6 +700,7 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         inst_ci.pApplicationInfo = &app_info;
         inst_ci.enabledExtensionCount = static_cast<uint32_t>(inst_exts.size());
         inst_ci.ppEnabledExtensionNames = inst_exts.data();
+        RIVER_AT("before-instance");
         if (vkCreateInstance(&inst_ci, nullptr, &instance) != VK_SUCCESS) {
             fallback_reason = "vkCreateInstance_failed";
             return false;
@@ -1029,6 +1030,7 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
             // Latch fail-closed; neither retry this image nor free the device on
             // an unproven upload. Process teardown owns this exceptional leak.
             lifecycle.invalidateGeneration(true);
+            RIVER_AT(ok_submit ? "upload-wait-unknown" : "upload-submit-unknown");
             fallback_reason = "texture_upload_unproven_fail_closed";
             return false;
         }
@@ -2003,6 +2005,9 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         } else {
             lifecycle.onPresentResult(PresentOutcome::Error, frame.epoch);
             lifecycle.invalidateGeneration(true);
+            RIVER_AT(pres == VK_ERROR_SURFACE_LOST_KHR ? "lost-surface" :
+                     pres == VK_ERROR_DEVICE_LOST ? "lost-device" : "unknown-present",
+                     static_cast<uint32_t>(pres));
             fallback_reason = "vkQueuePresentKHR_failed_fail_closed";
         }
     }

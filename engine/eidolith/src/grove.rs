@@ -238,7 +238,7 @@ impl VesperWorld {
         // the undersides of high islands sit over four different wind belts.
         // Wide supported crowns catch seeds from that belt. Keep the exposed
         // tips and single-tile rock spires for astral wood.
-        if self.terrain_version()!=3 && y < self.surface(x) - 8 {
+        if !self.watershed_rules() && y < self.surface(x) - 8 {
             let absolute = self.absolute(y);
             let height = key.size.dimensions().1;
             if absolute < height / 4 {
@@ -329,7 +329,7 @@ impl VesperWorld {
         let slope = self.surface(x - 1).abs_diff(self.surface(x + 1));
         if y == surface
             && (slope > 3
-                || ((self.terrain_version()==3 || x.abs_diff(self.world_plan().map_or(0, |plan| plan.spawn_x)) > 16)
+                || ((self.watershed_rules() || x.abs_diff(self.world_plan().map_or(0, |plan| plan.spawn_x)) > 16)
                     && (shade > 3000 + u64::from(column.moisture) / 4
                         || (column.heat < 720 && slope > 1))))
         {
@@ -448,7 +448,7 @@ impl VesperWorld {
         let mut target = None;
         let mut guide = None;
         let mut level = None;
-        let watershed = self.terrain_version() == 3;
+        let watershed = self.watershed_rules();
         let first = if watershed && id(self.seed, (x, y)) & 1 == 1 {
             -1
         } else {

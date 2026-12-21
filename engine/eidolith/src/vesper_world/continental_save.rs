@@ -49,7 +49,7 @@ pub(super) fn wrap(
     out.extend_from_slice(&key.seed.to_be_bytes());
     out.push(key.size as u8);
     // The profile marker distinguishes Watershed from a damaged V2 tag.
-    out.push(if terrain_version==3 { b'W' } else { 0 });
+    out.push(crate::worldforge::watershed::marker(terrain_version));
     out.extend_from_slice(&(body.len() as u32).to_be_bytes());
     out.extend_from_slice(body);
     wild.append(&mut out);
@@ -82,9 +82,9 @@ pub(super) fn unwrap(
         || !(1..=5).contains(&u16::from_be_bytes(bytes[4..6].try_into().unwrap()))
         || !matches!(
             terrain_version,
-            TERRAIN_PROFILE_VERSION | TERRAIN_PROFILE_VERSION_DEEP_COUNTRY | crate::worldforge::watershed::VERSION
+            TERRAIN_PROFILE_VERSION | TERRAIN_PROFILE_VERSION_DEEP_COUNTRY | crate::worldforge::watershed::VERSION | crate::worldforge::watershed::COSMO_RIVER
         )
-        || bytes[33] != if terrain_version==3 { b'W' } else { 0 }
+        || bytes[33] != crate::worldforge::watershed::marker(terrain_version)
     {
         return Err("unsupported Continental envelope or terrain revision");
     }
@@ -158,7 +158,7 @@ pub(super) fn unwrap(
     let roots = if bytes[5] >= 3 {
         // Watershed alone admits noncentral landings. The HRT bytes and
         // caps are unchanged. Check the natural height again on admission.
-        let half=(terrain_version==3).then(||key.size.dimensions().0/2);
+        let half=matches!(terrain_version,3|4).then(||key.size.dimensions().0/2);
         let mut roots = crate::roots::Roots::read_for(pages, id,half)?;
         roots.kit = kit;
         roots.leat = channel;

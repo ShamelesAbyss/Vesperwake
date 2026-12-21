@@ -182,7 +182,7 @@ impl ContinentalTerrain {
         }
         if !matches!(
             terrain_version,
-            TERRAIN_PROFILE_VERSION | TERRAIN_PROFILE_VERSION_DEEP_COUNTRY | crate::worldforge::watershed::VERSION
+            TERRAIN_PROFILE_VERSION | TERRAIN_PROFILE_VERSION_DEEP_COUNTRY | crate::worldforge::watershed::VERSION | crate::worldforge::watershed::COSMO_RIVER
         ) {
             return None;
         }
@@ -190,6 +190,8 @@ impl ContinentalTerrain {
         let (width, height) = key.size.dimensions();
         let plan = if terrain_version == crate::worldforge::watershed::VERSION {
             Some(crate::worldforge::watershed::Watershed::build(key)?)
+        } else if terrain_version == crate::worldforge::watershed::COSMO_RIVER {
+            Some(crate::worldforge::watershed::Watershed::overdrive(key)?)
         } else if terrain_version == TERRAIN_PROFILE_VERSION_DEEP_COUNTRY {
             Some(WorldPlan::build(key)?)
         } else {
@@ -246,6 +248,7 @@ impl ContinentalTerrain {
 
 #[derive(Debug, Clone)]
 pub struct VesperWorld {
+    pub(crate) river_view: crate::river_view::RiverView,
     #[cfg(feature = "horizon-comparison")]
     pub(crate) horizon: crate::horizon_view::HorizonView,
     continental: Option<ContinentalTerrain>,
@@ -298,6 +301,7 @@ impl VesperWorld {
         let mut w = Self {
             #[cfg(feature = "horizon-comparison")]
             horizon: Default::default(),
+            river_view: Default::default(),
             continental: None,
             seed,
             x: 0.5,
@@ -371,7 +375,7 @@ impl VesperWorld {
                 return Some(world);
             }
         }
-        if terrain_version == 3 { return None; }
+        if matches!(terrain_version,3|4) { return None; }
         let mut world=world.find_spawn(); world.hearth_anchor(); Some(world)
     }
 
@@ -390,6 +394,9 @@ impl VesperWorld {
         Self::begin_continental_versioned(key, TERRAIN_PROFILE_VERSION_DEEP_COUNTRY, session_id)
     }
 
+    pub(crate) fn watershed_rules(&self) -> bool {
+        self.world_plan().is_some_and(|p|p.watershed.is_some())
+    }
     pub fn terrain_version(&self) -> u16 {
         self.continental.as_ref().map_or(0, |c| c.terrain_version)
     }
@@ -515,7 +522,7 @@ impl VesperWorld {
                 if self.aqueduct_sluice_open() {
                     if let Some(wy) = y.checked_add(terrain.y_offset) {
                         if let Some(sc) = plan.reservation(ReservationKind::SluiceChamber) {
-                            let dy = wy - if plan.version==3 { sc.top - 2 } else { plan.spawn_y };
+                            let dy = wy - if plan.watershed.is_some() { sc.top - 2 } else { plan.spawn_y };
                             if (2..=3).contains(&dy) && (x == sc.anchor_x || x == sc.anchor_x + 1) {
                                 return TILE_AIR;
                             }
@@ -617,7 +624,7 @@ impl VesperWorld {
                     }
                 }
             }
-            if terrain.terrain_version==3 { return CanonicalMaterial::Stone; }
+            if self.watershed_rules() { return CanonicalMaterial::Stone; }
             let surf = terrain.surface(x).unwrap_or(8);
             let depth = y - surf;
             let vx = x.div_euclid(4);
@@ -1592,6 +1599,9 @@ impl VesperWorld {
         }
         #[cfg(feature = "horizon-comparison")]
         if self.sample_horizon(left, top, cols, rows, &mut out[..total]) {
+            return total;
+        }
+        if self.river_strip(left, top, cols, rows, &mut out[..total]).is_some() {
             return total;
         }
         for r in 0..rows {

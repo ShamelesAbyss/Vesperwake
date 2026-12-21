@@ -214,7 +214,7 @@ impl VesperWorld {
     fn loose_source(&self, p: Pos, plug: impl FnOnce() -> Option<Pos>) -> bool {
         if self.terrain_version() >= 2 {
             let (x, y) = p;
-            if self.terrain_version() == 3 { return self.continental_cell(x,y).is_some_and(|c|c.matter==Matter::Sand); }
+            if self.watershed_rules() { return self.continental_cell(x,y).is_some_and(|c|c.matter==Matter::Sand); }
             if self.deep_cell_meta(x, y).material == DeepMaterialId::UnstableSand {
                 return self.natural(x, y) == TILE_EARTH;
             }

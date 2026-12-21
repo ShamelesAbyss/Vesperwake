@@ -278,7 +278,7 @@ impl VesperWorld {
         if self.roots.hearth.home.is_some() {
             return;
         }
-        let x = if let Some(p) = self.world_plan().filter(|p|p.version==3) {
+        let x = if let Some(p) = self.world_plan().filter(|p|p.watershed.is_some()) {
             p.spawn_x
         } else if self.clock_ticks == 0 && self.x.abs() < 49. {
             self.x.floor() as i32

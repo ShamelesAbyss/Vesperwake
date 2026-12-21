@@ -16,7 +16,7 @@ impl VesperWorld {
     }
 
     pub(crate) fn stride_up(&self, next: f64) -> Option<f64> {
-        if self.terrain_version() != 3
+        if !self.watershed_rules()
             || self.lift_ticks > 0
             || !self.is_grounded()
             || self.sky_duel()

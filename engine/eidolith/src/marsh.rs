@@ -23,7 +23,7 @@ impl VesperWorld {
     /// open water. Consult the immutable bed so filling the pool later
     /// cannot restore the reward or erase an old excavation.
     pub(crate) fn native_wick_bed(&self, x: i32, y: i32) -> bool {
-        self.terrain_version() == 3
+        self.watershed_rules()
             && self.surface(x) == y
             && self
                 .continental_cell(x, y)
@@ -73,7 +73,7 @@ impl VesperWorld {
                 .any(|a| a.left <= x + 2 && a.right >= x - 2)
     }
     pub(crate) fn marsh_tick(&mut self) {
-        if self.terrain_version() != 3 || self.wild.hunt.is_some() {
+        if !self.watershed_rules() || self.wild.hunt.is_some() {
             self.wild.roost = None;
             return;
         }

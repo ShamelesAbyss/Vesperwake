@@ -1229,7 +1229,15 @@ class MainActivity : Activity(), MenuSaveOwner {
                 text="Watershed · new geography (experimental)"
                 visibility=View.GONE
             }
+            val overdrive=CheckBox(this).apply {
+                text="Overdrive · fault country (experimental)"
+                visibility=View.GONE
+            }
+            watershed.setOnCheckedChangeListener { _,on->if(on) overdrive.isChecked=false }
+            overdrive.setOnCheckedChangeListener { _,on->if(on) watershed.isChecked=false }
             continental.setOnCheckedChangeListener { _, checked ->
+                overdrive.visibility=if(checked && BuildConfig.DEBUG && BuildConfig.APPLICATION_ID.endsWith(".qa.river")) View.VISIBLE else View.GONE
+                if(!checked) overdrive.isChecked=false
                 watershed.visibility=if(checked) View.VISIBLE else View.GONE
                 if(!checked) watershed.isChecked=false
                 permanent.visibility=if(checked)View.VISIBLE else View.GONE
@@ -1261,6 +1269,7 @@ class MainActivity : Activity(), MenuSaveOwner {
                 }
                 addView(choices,LinearLayout.LayoutParams(-1,-2))
                 addView(watershed,LinearLayout.LayoutParams(-1,-2))
+                addView(overdrive,LinearLayout.LayoutParams(-1,-2))
                 addView(permanent,LinearLayout.LayoutParams(-1,-2))
                 routes.values.forEach { addView(it,LinearLayout.LayoutParams(-1,-2)) }
                 addView(hint,LinearLayout.LayoutParams(-1,-2))
@@ -1308,9 +1317,9 @@ class MainActivity : Activity(), MenuSaveOwner {
                             .setMessage("This Hero will be bound to this world alone. Other worlds using this look will switch to the original Surveyor. At zero Life this Hero retires forever, even on Easy. The world, gear and recovery pack remain for the Surveyor. Other Heroes stay safe.")
                             .setNegativeButton("Cancel"){origin,_->if(ownsModal(origin)) replaceDialog(prompt)}
                             .setPositiveButton("Bind one life"){origin,_->
-                                if(ownsModal(origin)) activate(entry.slot,seed,size,difficulty,candidate,watershed.isChecked)
+                                if(ownsModal(origin)) activate(entry.slot,seed,size,difficulty,candidate,watershed.isChecked,overdrive.isChecked)
                             }.create())
-                    }else activate(entry.slot,seed,sizes.selectedItemPosition.takeIf { continental.isChecked },combat.selectedItemPosition,watershed=watershed.isChecked)
+                    }else activate(entry.slot,seed,sizes.selectedItemPosition.takeIf { continental.isChecked },combat.selectedItemPosition,watershed=watershed.isChecked,overdrive=overdrive.isChecked)
                 }
             }
             return
@@ -1381,7 +1390,7 @@ class MainActivity : Activity(), MenuSaveOwner {
         }
     }
 
-    private fun activate(slot:WorldSlot,seed:String?,continentalSize:Int?=null,difficulty:Int=1,oath:HeroIdentity?=null,watershed:Boolean=false) {
+    private fun activate(slot:WorldSlot,seed:String?,continentalSize:Int?=null,difficulty:Int=1,oath:HeroIdentity?=null,watershed:Boolean=false,overdrive:Boolean=false) {
         val loading=AlertDialog.Builder(this).setTitle(slot.displayName).setMessage("Opening the local expedition…").create()
         replaceDialog(loading)
         WorldLane.worker.execute {
@@ -1391,7 +1400,7 @@ class MainActivity : Activity(), MenuSaveOwner {
                     val parsed=WorldSlots.parseSeed(raw)
                     val bytes=if(parsed!=null && slot!=WorldSlot.LEGACY && slotDirectory.files(slot).vacant) {
                         val id=java.util.UUID.randomUUID()
-                        if(watershed) eidolithRuntime.createWatershed(parsed,id,continentalSize,difficulty,oath?.id)?.takeIf {
+                        if(watershed || overdrive) eidolithRuntime.createWatershed(parsed,id,continentalSize,difficulty,oath?.id,overdrive)?.takeIf {
                             oath==null || HeroWardrobe(this).reserve(slot,oath,id)
                         } else if(oath==null) eidolithRuntime.createContinentalSave(parsed,id.mostSignificantBits,id.leastSignificantBits,continentalSize,difficulty)
                         else eidolithRuntime.createOathSave(parsed,id,continentalSize,difficulty,oath.id)?.takeIf {

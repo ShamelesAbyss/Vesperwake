@@ -56,7 +56,7 @@ pub fn select_waterworks(plan: &WorldPlan) -> SiteSelection {
     let mut rejected = Vec::new();
     let aq = plan.reservation(ReservationKind::AqueductSpan);
     let anchor_x = aq.map_or(plan.spawn_x + 12, |r| r.anchor_x);
-    let altitude=if plan.version==3 { aq.map_or(plan.spawn_y, |r|r.anchor_y) } else {plan.spawn_y};
+    let altitude=if plan.watershed.is_some() { aq.map_or(plan.spawn_y, |r|r.anchor_y) } else {plan.spawn_y};
     let anchor_y = altitude - plan.y_offset;
 
     let prov = plan

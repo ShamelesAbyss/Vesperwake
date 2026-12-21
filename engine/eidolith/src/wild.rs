@@ -258,7 +258,7 @@ impl VesperWorld {
             + self.seed.rem_euclid(1009) * 17)
             .rem_euclid(11);
         let kind = RANGE + 2 * row as i32 + i32::from(roll < 4);
-        if self.terrain_version()==3 && matches!(kind,18|19) && !self.wick_site(x,y) {return None;}
+        if self.watershed_rules() && matches!(kind,18|19) && !self.wick_site(x,y) {return None;}
         let row = if travel(kind) == Travel::Air
             && self.visitor_cell(kind, x, y - 3)
             && self.visitor_cell(kind, x, y - 2)

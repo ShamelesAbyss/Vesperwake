@@ -35,7 +35,7 @@ impl VesperWorld {
         }
         let c = self.continental_cell(x, y)?;
         let row = COMMUNITIES.iter().position(|r| r.habitat == c.habitat)?;
-        if self.terrain_version()==3 && c.habitat==Habitat::Lanternfen { return self.wick_site(x,y).then_some(100+row as i32); }
+        if self.watershed_rules() && c.habitat==Habitat::Lanternfen { return self.wick_site(x,y).then_some(100+row as i32); }
         let scale = COMMUNITIES[row].growth_period as i64;
         let jitter = (i64::from(x.div_euclid(9)) * 617
             + i64::from(y.div_euclid(8)) * 149
@@ -46,7 +46,7 @@ impl VesperWorld {
     pub(crate) fn height_climate(&self, x: i32, y: i32) -> Option<Habitat> {
         let k = self.continental_key()?;
         let real = self.absolute(y);
-        if self.terrain_version()!=3 && real < k.size.dimensions().1 / 4 && self.tile(x, y) == 0 && y < self.surface(x) - 8 {
+        if !self.watershed_rules() && real < k.size.dimensions().1 / 4 && self.tile(x, y) == 0 && y < self.surface(x) - 8 {
             return Some(crate::wild::identity(k).world.cell(x, real)?.habitat);
         }
         Some(self.continental_cell(x, y)?.habitat)

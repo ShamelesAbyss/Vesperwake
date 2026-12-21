@@ -12,7 +12,7 @@ internal object ContinentalSlotSave {
     private const val FOOTER = 4
     private const val FORMAT = 1
     private const val TERRAIN_PROFILE_MIN = 1
-    private const val TERRAIN_PROFILE_MAX = 3
+    private const val TERRAIN_PROFILE_MAX = 4
     const val MAX_BYTES = HEADER + Sandbox.MAX_SAVE_LENGTH + FOOTER + 50 + 40 + 262144 + 512 + 628
 
     fun matches(bytes: ByteArray): Boolean = bytes.size >= 4 && ByteBuffer.wrap(bytes).int == MAGIC
@@ -31,7 +31,7 @@ internal object ContinentalSlotSave {
         repeat(16) { if (b.get() != 0.toByte()) idSet = true }
         require(idSet)
         val seed = b.long
-        require(b.get().toInt() in 0..6 && b.get().toInt() == (if(profile==3) 'W'.code else 0))
+        require(b.get().toInt() in 0..6 && b.get().toInt() == (when(profile) { 3 -> 'W'.code; 4 -> 'C'.code; else -> 0 }))
         val inner = b.int
         require(inner in 74..Sandbox.MAX_SAVE_LENGTH && inner<=bytes.size-HEADER-FOOTER)
         val tail=bytes.size-FOOTER

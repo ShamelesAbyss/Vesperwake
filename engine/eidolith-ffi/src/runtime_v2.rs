@@ -809,6 +809,24 @@ pub unsafe extern "C" fn eidolith_world_create_oath_v1(
     unsafe { create_country(seed,high,low,size,difficulty,2,Some(hero),out,cap) }
 }
 
+/// Create only Vesperwake VPC1 revision 4 (C), never a Lab EHS2 session.
+/// # Safety
+/// Same exclusive destination contract as create_continental_save_v2.
+#[no_mangle]
+pub unsafe extern "C" fn eidolith_world_create_overdrive_v1(
+    seed:i64,high:u64,low:u64,size:u32,difficulty:u32,sworn:u32,
+    hero_high:u64,hero_low:u64,out:*mut u8,cap:usize
+)->i32{
+    let id=((u128::from(hero_high)<<64)|u128::from(hero_low)).to_be_bytes();
+    let hero=match sworn {
+        0 if id==[0;16]=>None,
+        1 if id!=[0;16]=>Some(id),
+        _=>return -1
+    };
+    unsafe { create_country(seed,high,low,size,difficulty,
+        eidolith::worldforge::watershed::COSMO_RIVER,hero,out,cap) }
+}
+
 /// Opt-in Watershed creation. Require explicit oath status, even for a null UUID.
 /// # Safety
 /// Same exclusive destination contract as create_continental_save_v2.
@@ -1170,6 +1188,22 @@ pub unsafe extern "C" fn eidolith_world_read_snapshot_v2(
         0
     }))
     .unwrap_or(-8)
+}
+
+/// River viewport telemetry. Never produces or loads a viewport itself.
+/// # Safety
+/// Handle must be live on its owner thread with exclusive access. The output
+/// must be disjoint and writable for eight aligned u64s.
+#[no_mangle]
+pub unsafe extern "C" fn eidolith_river_view_stats_v1(
+    handle: *mut EidolithRuntime, out: *mut u64, count: usize,
+) -> i32 {
+    if handle.is_null() || out.is_null() || count < 8 { return -1; }
+    catch_unwind(AssertUnwindSafe(|| {
+        let Some(stats) = (unsafe { &*handle }).river_view_stats() else { return 0 };
+        unsafe { std::ptr::copy_nonoverlapping(stats.as_ptr(), out, stats.len()); }
+        8
+    })).unwrap_or(-8)
 }
 
 /// QA-only resident viewport counters. No borrowed pages escape the runtime.

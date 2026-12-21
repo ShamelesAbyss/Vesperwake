@@ -14,7 +14,7 @@ from pathlib import Path
 from PIL import Image
 from river_captures import check_image
 
-EXPECTED = {"reeds": 3, "watershed": 3, "horizon": 3, "upgrade": 3,
+EXPECTED = {"overdrive": 3, "reeds": 3, "watershed": 3, "horizon": 3, "upgrade": 3,
             "outpost": 7, "35": 16, "37": 3, "slim": 0}
 
 def require(ok, detail):
@@ -86,7 +86,12 @@ def review(directory, lane, head, tree):
         trace = "\n".join(p.read_text() for p in (directory/"files/journey").glob("*.tsv"))
         for anchor in ("-186,-21","-142,-28"):
             require(trace.count("harvested="+anchor+" moss=0->1 remedy=107")==1,anchor)
-    if lane in {"watershed","horizon"}:
+    if lane=="overdrive":
+        require("overdrive-persisted-" in (directory/"cold.log").read_text(), "missing cold return")
+        require(all("files/switch-overdrive-"+tag+".png" in images for tag in ("mined","reticle","placed")), "missing transfer")
+        require(all((directory/f"files/switch-watershed-{i}.tsv").read_text().splitlines()[1].split("\t")[1]=="4" for i in range(1,4)), "wrong profile")
+        require(re.search(r"RiverStrip.*v7 requests=.* reused=[1-9]", (directory/"strip.log").read_text()), "inactive cache")
+    if lane in {"watershed","horizon","overdrive"}:
         require(set(slots)=={"918812830","-1920078143","56647743"},slots)
     return dict(lane=lane, merge=merge, head=head, tree=tree, files=len(files),
                 images=len(images), journey_images=len(journey), saves=len(receipts),

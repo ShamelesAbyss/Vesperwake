@@ -726,7 +726,89 @@ class GenesisSmoke : Instrumentation() {
         }==1)
         checkpoint("persisted-cut-${cut.first}-${cut.second}-moss-${b.getInt(79)}")
     }
-    private fun createRiverSiblings(seed:Long, watershed:Boolean=false, reeds:Boolean=false) {
+    /** No grants, fixture terrain, direct actions or writes to a slot. */
+    private fun overdriveMoveTile(seed:Long) {
+        val field=descriptiveView("Vesperwake world")
+        val pose=java.util.concurrent.atomic.AtomicReference<DrawnPrisma>()
+        val aim=java.util.concurrent.atomic.AtomicReference<DrawnBuildPreview>()
+        runOnMainSync {
+            field.setTag(R.id.vesper_prisma_proof,pose)
+            field.setTag(R.id.vesper_build_target_proof,aim)
+        }
+        fun awaitState(match:(DrawnPrisma)->Boolean):DrawnPrisma {
+            repeat(500){pose.get()?.let{ if(match(it))return it };SystemClock.sleep(15)}
+            error("No Overdrive frame for tile transfer ${pose.get()} ${aim.get()}")
+        }
+        fun awaitTarget(match:(DrawnBuildPreview)->Boolean):DrawnBuildPreview {
+            repeat(400){aim.get()?.let{ if(match(it))return it };SystemClock.sleep(20)}
+            error("Overdrive reticle did not settle ${aim.get()}")
+        }
+        try {
+            val start=awaitState{it.nativeSeed==seed && it.mineMode && it.grounded && it.moss==0}
+            val sx=kotlin.math.floor(start.x).toInt()
+            val sy=kotlin.math.round(start.y+.72).toInt()
+            val rect=fieldRect()
+            val tray=descriptiveView("Vesperwake inventory hotbar")
+            val loc=IntArray(2)
+            runOnMainSync {tray.getLocationOnScreen(loc)}
+            val x=rect.left+rect.width()*.80f
+            val y=minOf(rect.top+rect.height()*.77f,loc[1]-76f)
+            val radius=minOf(53*field.resources.displayMetrics.density,rect.width()*.14f,(loc[1]-rect.top)*.17f)
+            checkpoint("overdrive-source-$sx-$sy")
+            TouchSession { uiAutomation.injectInputEvent(it,true) }.use { fingers ->
+                fingers.down(5,x,y)
+                fingers.move(5 to (x to (y+radius)))
+                awaitState {it.moss==1 && it.terrainEpoch>start.terrainEpoch}
+                fingers.up(5)
+            }
+            val mined=awaitState {it.moss==1 && it.grounded && it.y>start.y+.6}
+            capture("switch-overdrive-mined.png")
+            val where=IntArray(2)
+            val moss=descriptiveView("Moss, 1 available")
+            runOnMainSync {
+                moss.getLocationOnScreen(where)
+                where[0]+=moss.width/2;where[1]+=moss.height/2
+            }
+            pointTap(PointF(where[0].toFloat(),where[1].toFloat()))
+            awaitState{!it.mineMode && it.tick>mined.tick}
+            TouchSession { uiAutomation.injectInputEvent(it,true) }.use { fingers ->
+                fingers.down(5,x,y)
+                fingers.move(5 to (x to (y-rect.height()*.15f)))
+                val t=awaitTarget{it.stock==1 && it.status==com.shamelessabyss.vesperwake.core.PlacementStatus.READY}
+                val tx=checkNotNull(t.x); val ty=checkNotNull(t.y)
+                check(sx!=tx || sy!=ty)
+                capture("switch-overdrive-reticle.png")
+                clickNativeAction("Use",byDescription=true)
+                awaitTarget{it.committed==true && it.stock==0 && it.tick>t.tick}
+                fingers.up(5)
+                awaitState{it.moss==0 && it.terrainEpoch>mined.terrainEpoch}
+                capture("switch-overdrive-placed.png")
+                File(targetContext.filesDir,"switch-overdrive-cells.txt").writeText("$sx $sy $tx $ty")
+                checkpoint("overdrive-placed-$sx-$sy-at-$tx-$ty")
+            }
+        } finally {
+            runOnMainSync {
+                field.setTag(R.id.vesper_prisma_proof,null)
+                field.setTag(R.id.vesper_build_target_proof,null)
+            }
+        }
+    }
+    private fun checkOverdriveSave(b:java.nio.ByteBuffer) {
+        val (sx,sy,tx,ty)=File(targetContext.filesDir,"switch-overdrive-cells.txt").readText().split(" ").map{it.toInt()}
+        check(b.get(33).toInt()=='C'.code && b.getInt(38)==0x56535052 && b.getInt(79)==0)
+        val n=b.getInt(95)
+        check(n in 2..(b.limit()-99)/9)
+        fun edited(x:Int,y:Int,t:Int)=(0 until n).count {
+            val i=99+9*it
+            b.getInt(i)==x && b.getInt(i+4)==y && b.get(i+8).toInt()==t
+        }==1
+        check(edited(sx,sy,0) && edited(tx,ty,1))
+        checkpoint("overdrive-persisted-$sx-$sy-at-$tx-$ty-moss-0")
+    }
+
+    private fun createRiverSiblings(seed:Long, watershed:Boolean=false, reeds:Boolean=false, overdrive:Boolean=false) {
+        val revision=if(overdrive)4 else 3
+        val selector=if(overdrive)"Overdrive" else "Watershed"
         check(targetContext.packageName=="com.shamelessabyss.vesperwake.qa.river" ||
             (watershed && targetContext.packageName=="com.shamelessabyss.vesperwake.qa.horizon"))
         val slots=com.shamelessabyss.vesperwake.core.WorldSlot.entries
@@ -754,11 +836,11 @@ class GenesisSmoke : Instrumentation() {
                     dialogAction("Tiny")
                     target("Tiny")
                     if(watershed) {
-                        dialogAction("Watershed")
+                        dialogAction(selector)
                         val until=SystemClock.uptimeMillis()+2500
-                        while(SystemClock.uptimeMillis()<until && find("Watershed")?.isChecked!=true)
+                        while(SystemClock.uptimeMillis()<until && find(selector)?.isChecked!=true)
                             SystemClock.sleep(25)
-                        check(target("Watershed").isChecked)
+                        check(target(selector).isChecked)
                         uiAutomation.waitForIdle(150,2000)
                     }
                 }
@@ -775,7 +857,7 @@ class GenesisSmoke : Instrumentation() {
             val data=File(targetContext.filesDir,slots[n].basename).readBytes()
             val b=java.nio.ByteBuffer.wrap(data)
             if(watershed) {
-                check(b.getInt(0)==0x56504331 && b.getShort(6).toInt()==3 && b.get(33).toInt()=='W'.code && b.getLong(24)==samples[n] && b.get(32).toInt()==0)
+                check(b.getInt(0)==0x56504331 && b.getShort(6).toInt()==revision && b.get(33).toInt()==(if(overdrive)'C' else 'W').code && b.getLong(24)==samples[n] && b.get(32).toInt()==0)
                 val name="switch-watershed-"+n
                 val initial=b.getDouble(54)
                 if(create) {
@@ -788,7 +870,10 @@ class GenesisSmoke : Instrumentation() {
                             SystemClock.sleep(110)
                         }
                     }
-                    val cut=if(reeds && n<=2) {
+                    val cut=if(overdrive && n==1) {
+                        overdriveMoveTile(samples[n])
+                        null
+                    } else if(reeds && n<=2) {
                         WaterJourney(this,descriptiveView("Vesperwake world"),
                             descriptiveView("Vesperwake inventory hotbar"),Bundle()).reapBank(samples[n])
                     } else {
@@ -810,13 +895,14 @@ class GenesisSmoke : Instrumentation() {
                     try { target("Saved and verified.") }
                     finally { capture("$name-receipt.png") }
                     val fresh=java.nio.ByteBuffer.wrap(File(targetContext.filesDir,slots[n].basename).readBytes())
-                    check(fresh.getLong(24)==samples[n] && fresh.getShort(6).toInt()==3)
+                    check(fresh.getLong(24)==samples[n] && fresh.getShort(6).toInt()==revision)
+                    if(overdrive && n==1) checkOverdriveSave(fresh)
                     if(cut!=null) {
                         checkCut(fresh,cut)
                         File(targetContext.filesDir,"$name-cut.txt").writeText("${cut.first} ${cut.second}")
                     }
                     File(targetContext.filesDir,"$name.tsv").writeText("seed\tprofile\tfrom_x\tto_x\ty\tmanual save verified\n"+
-                        "${samples[n]}\t3\t$initial\t${fresh.getDouble(54)}\t${fresh.getDouble(62)}\tyes\n")
+                        "${samples[n]}\t$revision\t$initial\t${fresh.getDouble(54)}\t${fresh.getDouble(62)}\tyes\n")
                     dialogAction("Resume expedition")
                 } else capture("$name-to-return.png")
             } else if(n!=3) check(b.int==0x56504331 && b.getLong(24)==seed && b.get(32).toInt()==0)
@@ -3498,14 +3584,37 @@ class GenesisSmoke : Instrumentation() {
                 result.putString("stream","\nMOONRISE_MENU_PASS\n")
                 finish(Activity.RESULT_OK,result); return
             }
-            if(scenario=="watershed" || scenario=="watershedCold" || scenario=="reedBanks" || scenario=="reedCold") {
-                if(scenario!="watershedCold" && scenario!="reedCold") createRiverSiblings(0L,true,scenario=="reedBanks")
+            if(scenario=="riverNoWindow") {
+                check(targetContext.packageName=="com.shamelessabyss.vesperwake.qa.river")
+                // No activities, slot access, game UI, swapchains or screenshots.
+                // Match the actual close order on WorldLane and the main looper.
+                repeat(16) { i->
+                    val done=java.util.concurrent.CountDownLatch(1)
+                    runOnMainSync {
+                        val runtime=EidolithNativeRuntime()
+                        check(runtime.start())
+                        runtime.close()
+                        WorldLane.worker.execute {
+                            android.os.Handler(android.os.Looper.getMainLooper()).post {done.countDown()}
+                        }
+                    }
+                    check(done.await(4,java.util.concurrent.TimeUnit.SECONDS))
+                    SystemClock.sleep(280)
+                    checkpoint("empty-cycle-$i-native-"+android.os.Debug.getNativeHeapAllocatedSize())
+                }
+                result.putString("stream","\nRIVER_EMPTY_PASS\n")
+                finish(Activity.RESULT_OK,result);return
+            }
+            val overdrive=scenario=="cosmo" || scenario=="cosmoCold"
+            if(overdrive || scenario=="watershed" || scenario=="watershedCold" || scenario=="reedBanks" || scenario=="reedCold") {
+                if(scenario!="watershedCold" && scenario!="reedCold" && scenario!="cosmoCold") createRiverSiblings(0L,true,scenario=="reedBanks",overdrive)
                 else {
                     val slot=com.shamelessabyss.vesperwake.core.WorldSlot.ONE
                     val bytes=File(targetContext.filesDir,slot.basename).readBytes()
                     val b=java.nio.ByteBuffer.wrap(bytes)
                     val reedCold=scenario=="reedCold"
-                    check(b.getShort(6).toInt()==3 && b.getLong(24)==(if(reedCold)9L else 918812830L))
+                    if(overdrive) checkOverdriveSave(b)
+                    check(b.getShort(6).toInt()==(if(overdrive)4 else 3) && b.getLong(24)==(if(reedCold)9L else 918812830L))
                     if(reedCold) {
                         val (x,y)=File(targetContext.filesDir,"switch-watershed-1-cut.txt").readText().split(" ").map { it.toInt() }
                         checkCut(b,x to y)

@@ -243,10 +243,10 @@ internal class EidolithNativeRuntime : AutoCloseable {
     fun createContinentalSave(seed: Long, idHigh: Long, idLow: Long, size: Int, difficulty:Int=1): ByteArray? =
         if (nativeLoaded) runCatching { nativeCreateContinentalSave(seed,idHigh,idLow,size,difficulty) }.getOrNull() else null
 
-    fun createWatershed(seed:Long,world:java.util.UUID,size:Int,difficulty:Int,hero:java.util.UUID?):ByteArray? =
+    fun createWatershed(seed:Long,world:java.util.UUID,size:Int,difficulty:Int,hero:java.util.UUID?,overdrive:Boolean=false):ByteArray? =
         if(nativeLoaded) runCatching {
             nativeCreateWatershed(seed,world.mostSignificantBits,world.leastSignificantBits,size,difficulty,
-                hero!=null,hero?.mostSignificantBits?:0L,hero?.leastSignificantBits?:0L)
+                hero!=null,hero?.mostSignificantBits?:0L,hero?.leastSignificantBits?:0L,overdrive)
         }.getOrNull() else null
 
     fun createOathSave(seed:Long, world:java.util.UUID, size:Int, difficulty:Int, hero:java.util.UUID):ByteArray? =
@@ -467,7 +467,7 @@ internal class EidolithNativeRuntime : AutoCloseable {
         @JvmStatic private external fun nativeVulkanProofSnapshot(handle: Long, out4: LongArray)
         @JvmStatic private external fun nativeWorldBegin(handle: Long, seed: Long): Long
         @JvmStatic private external fun nativeCreateContinentalSave(seed: Long, idHigh: Long, idLow: Long, size: Int,difficulty:Int): ByteArray?
-        @JvmStatic private external fun nativeCreateWatershed(seed:Long,high:Long,low:Long,size:Int,difficulty:Int,sworn:Boolean,heroHigh:Long,heroLow:Long):ByteArray?
+        @JvmStatic private external fun nativeCreateWatershed(seed:Long,high:Long,low:Long,size:Int,difficulty:Int,sworn:Boolean,heroHigh:Long,heroLow:Long,overdrive:Boolean):ByteArray?
         @JvmStatic private external fun nativeCreateOathSave(seed:Long,high:Long,low:Long,size:Int,difficulty:Int,heroHigh:Long,heroLow:Long):ByteArray?
         @JvmStatic private external fun nativeWorldIsContinental(handle: Long): Boolean
         @JvmStatic private external fun nativeWorldTerrainQuery(handle: Long, x: Int, y: Int, elevation: Boolean): Int

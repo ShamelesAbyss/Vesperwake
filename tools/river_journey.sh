@@ -28,7 +28,7 @@ if [[ ${1:-} != displays ]]; then
   adb shell am start -W -a android.settings.SETTINGS
   adb shell am force-stop com.android.launcher3
 fi
-adb logcat -v threadtime -s AndroidRuntime:E WaterJourney:I HorizonView:I RiverOwners:I Vulkan:E libc:F >guest.log &
+adb logcat -v threadtime -s AndroidRuntime:E WaterJourney:I HorizonView:I RiverStrip:I RiverOwners:I Vulkan:E libc:F >guest.log &
 logpid=$!
 mode=${1:-35}
 finish() {
@@ -73,6 +73,16 @@ step() {
     adb exec-out run-as "$app" tar -cf - files | tar -xf - -C "$name-frames" --wildcards 'files/switch-*'
   fi
 }
+if [[ $mode == overdrive ]]; then
+  size 1040x850 160
+  step empty riverNoWindow RIVER_EMPTY_PASS
+  step overdrive cosmo WATERSHED_PASS -e geometry wide
+  step cold cosmoCold WATERSHED_PASS -e geometry wide
+  grep -Fq 'overdrive-persisted-' cold.log
+  grep -E 'RiverStrip.*v7 requests=.* reused=[1-9]' guest.log >strip.log
+  mode=watershed
+  exit 0
+fi
 if [[ $mode == reeds ]]; then
   size 1040x850 160
   step reeds reedBanks WATERSHED_PASS -e geometry wide
@@ -140,6 +150,7 @@ if [[ ${1:-} == displays || ${1:-} == full37 ]]; then
   size 541x1199 210
   if [[ ${1:-} == full37 ]]; then
     step odd riverSoak RIVER_SWITCH_PASS
+    step empty riverNoWindow RIVER_EMPTY_PASS
     step reference riverReference RIVER_REFERENCE_PASS
     step controls riverControl RIVER_SWITCH_PASS
     for leg in grove camp homecheck; do

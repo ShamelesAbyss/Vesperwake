@@ -132,7 +132,7 @@ impl VesperWorld {
     }
     fn home_bank(&self) -> i32 {
         self.world_plan().map_or(0, |plan| {
-            if plan.version==3 {
+            if plan.watershed.is_some() {
                 if let Some(site)=plan.reservation(ReservationKind::AqueductSpan) {return site.anchor_x-3*site.anchor_x.signum();}
             }
             plan.spawn_x

@@ -8,6 +8,16 @@ use super::{
 use crate::genesis::{Cell, Habitat, Layer, Matter};
 use std::sync::Arc;
 pub const VERSION: u16 = 3;
+/// Vesperwake VPC1 identity, not an upstream Profile discriminant.
+pub const COSMO_RIVER: u16 = 4;
+use super::cosmogenesis::{self as vi, CosmoMatter as Rock};
+pub fn marker(profile: u16) -> u8 {
+    match profile {
+        VERSION => b'W',
+        COSMO_RIVER => b'C',
+        _ => 0,
+    }
+}
 
 fn mix(mut x: u64) -> u64 {
     x = (x ^ (x >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
@@ -54,6 +64,7 @@ struct Bank {
 }
 #[derive(Clone, Debug)]
 pub struct Watershed {
+    forge: Option<vi::WorldPlan>,
     field: Field,
     banks: Box<[Bank]>,
     height: i32,
@@ -77,7 +88,7 @@ impl Watershed {
     pub fn priority(&self, domain: u64, x: i32, y: i32) -> u64 {
         self.field.rank(domain, x, y)
     }
-    fn geography(key: WorldKey) -> Self {
+    fn geography(key: WorldKey, forge: Option<vi::WorldPlan>) -> Self {
         let (width, height) = key.size.dimensions();
         let edge = width / 2;
         let sea = key.base().sea();
@@ -85,8 +96,11 @@ impl Watershed {
             ^ (width as u64).rotate_left(37)
             ^ 0x5741544552530003));
         let scale = |d| width / 14 + (f.rank(d, 0, 0) % (width as u64 / 10)) as i32;
-        let west = -edge + scale(1);
-        let east = edge - scale(2);
+        let (west, east) = forge.as_ref().map_or_else(
+            || (-edge + scale(1), edge - scale(2)),
+            |p| (p.coast.west_reach_x, p.coast.east_reach_x),
+        );
+        let sea = forge.as_ref().map_or(sea, |p| p.sea_y);
         let dawn_west = f.rank(3, 0, 0) & 1 == 1;
         let range = 68 + (f.rank(4, 0, 0) % 100) as i32;
         let fold = 20 + (f.rank(5, 0, 0) % 29) as i32;
@@ -95,6 +109,9 @@ impl Watershed {
             let n = |d, w| f.noise(d, x, 0, w, 1);
             let inland = (x - west).min(east - x);
             let wet = (2048 + n(16, 91) + n(17, 23)).clamp(0, 4095);
+            let wet = forge
+                .as_ref()
+                .map_or(wet, |p| (wet + i32::from(p.region_for_x(x).moisture)) / 2);
             let crest = n(10, range) + n(11, fold) / 2;
             let fault = n(12, 35);
             let ridge = crest.max(0) * crest.max(0) / 26000;
@@ -112,8 +129,24 @@ impl Watershed {
                     rise = rise.min(-1);
                 }
             }
+            // A V4 roof keeps the regional relief, drainage and fault throws
+            // of VI. Blend the local Watershed cuts into its shoulders before
+            // selecting any spawn, ore, entrance or mill. V3 never enters here.
+            if let Some(p) = &forge {
+                let relief = p.sea_y - p.surface_y(x);
+                rise = if inland < 0 {
+                    ((2 * relief + rise) / 3).min(-1)
+                } else {
+                    let ramp = inland.clamp(0, 18);
+                    let ridge = (2 * relief + p.fault_offset_at(x) + rise) / 3;
+                    (rise * (18 - ramp) + ridge.max(1) * ramp) / 18
+                };
+            }
             let mut surface = sea - rise;
             let heat = (2260 + n(19, 105) + n(20, 32) / 2 - rise.max(0) * 22).clamp(0, 4095);
+            let heat = forge
+                .as_ref()
+                .map_or(heat, |p| (heat + i32::from(p.region_for_x(x).heat)) / 2);
             let mut water = surface;
             let (province, habitat) = if inland < 0 {
                 water = sea.min(surface);
@@ -195,6 +228,7 @@ impl Watershed {
             }
         }
         Self {
+            forge,
             field: f,
             banks: banks.into_boxed_slice(),
             height,
@@ -204,12 +238,22 @@ impl Watershed {
         }
     }
     pub fn build(key: WorldKey) -> Option<WorldPlan> {
+        Self::settle(key, None)
+    }
+    pub fn overdrive(key: WorldKey) -> Option<WorldPlan> {
+        let desc = vi::WorldDescriptor::new(key.size, key.seed, vi::ModifierFlags::FAULT_SEASON);
+        Self::settle(key, Some(vi::WorldPlan::build(desc)))
+    }
+    fn settle(key: WorldKey, forge: Option<vi::WorldPlan>) -> Option<WorldPlan> {
         if key.id == [0; 16] {
             return None;
         }
-        let land = Self::geography(key);
+        let land = Self::geography(key, forge);
         let (width, height) = key.size.dimensions();
-        let sea_y = key.base().sea();
+        let sea_y = land
+            .forge
+            .as_ref()
+            .map_or_else(|| key.base().sea(), |p| p.sea_y);
         let mut spans: Vec<SurfaceRegionSpan> = Vec::new();
         let mut spawn = None;
         let mut mill = None;
@@ -316,7 +360,11 @@ impl Watershed {
         };
         Some(WorldPlan {
             key,
-            version: VERSION,
+            version: if land.forge.is_some() {
+                COSMO_RIVER
+            } else {
+                VERSION
+            },
             width,
             height,
             sea_y,
@@ -429,6 +477,20 @@ impl Watershed {
             },
         }
     }
+    /// Geological identity is retained separately from the six inventory
+    /// slots. Ignore the VI surface pass above the local Watershed roof.
+    /// The same absolute coordinates drive shared tunnels and buried rooms.
+    pub fn stratum(&self, x: i32, y: i32) -> Option<Rock> {
+        let p = self.forge.as_ref()?;
+        let b = self.bank(x)?;
+        if y < b.c.surface_y + 4 || y >= self.height || y < p.surface_y(x) {
+            return None;
+        }
+        Some(vi::pipeline::sample_cosmo_matter(p, x, y))
+    }
+    pub fn forge_plan(&self) -> Option<&vi::WorldPlan> {
+        self.forge.as_ref()
+    }
     pub fn cell(&self, plan: &WorldPlan, x: i32, y: i32) -> Option<Cell> {
         let b = self.bank(x)?;
         if !(0..self.height).contains(&y) {
@@ -497,6 +559,35 @@ impl Watershed {
             Habitat::Rootlands | Habitat::Sporewood => Layer::Rootlands,
             _ => Layer::HollowDeeps,
         };
+        if !split {
+            if let Some(rock) = self.stratum(x, y) {
+                // Ground contacts still use the game's established matter
+                // classes. Never reinterpret a CosmoMatter ID as a tile ID.
+                let matter = match rock {
+                    Rock::Air | Rock::Smoke | Rock::Steam => Matter::Air,
+                    Rock::Water | Rock::Oil => Matter::Water,
+                    Rock::Lava | Rock::Corrosive => Matter::Lava,
+                    Rock::Soil | Rock::Topsoil | Rock::Loam | Rock::WetClay | Rock::Peat => {
+                        Matter::Soil
+                    }
+                    Rock::Sand | Rock::Gravel | Rock::Silt | Rock::Ash => Matter::Sand,
+                    Rock::Stone | Rock::Chalk | Rock::Shale | Rock::Basalt | Rock::OreVein => {
+                        Matter::Stone
+                    }
+                    Rock::Ice => Matter::Ice,
+                    Rock::ShellBand | Rock::Reef => Matter::Reef,
+                    Rock::CrystalHost | Rock::Aetherstone | Rock::Resin => Matter::Aetherstone,
+                    Rock::Obsidian | Rock::Crust | Rock::CharredWood => Matter::Obsidian,
+                    Rock::Timber => Matter::Soil,
+                    Rock::Bedrock => Matter::Bedrock,
+                };
+                return Some(Cell {
+                    matter,
+                    layer,
+                    habitat,
+                });
+            }
+        }
         // Fracture and bedding fields intersect without requiring a tunnel
         // below each surface region. The same bed may be sealed, wet or dry.
         let fault = seam + f(39, 5, 13) / 4;
