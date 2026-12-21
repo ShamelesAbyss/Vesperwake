@@ -278,14 +278,14 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
                 else->"Cut down to the Hollow Deeps and widen an alcove"
             }
             roots?.tabCount==6 && p[9]==92->when {
-                p[12] and 4==0->"Pearl Widow   /   seek the western sea"
+                p[12] and 4==0->"Pearl Widow   /   wet footing in Auroral Sea"
                 p[12] and 192==0->when {
                     p[13]==0->"Seek an unlit fracture on natural ground"
                     p[24]==1->"Nullbloom band   /   "+bearing(p[13])+"   /   Unlit stone"
                     else->"Gilded band   /   "+bearing(p[13])+"   /   Seek moss"
                 }
                 p[12] and 8==0->"Lift into Thunderwreath to find the Scribe"
-                p[12] and 32==0->"Last Sounding   /   seek the eastern sea"
+                p[12] and 32==0->"Last Sounding   /   wet footing in Dreadtide"
                 p[23]>=6 && p[12] and 256==0->"Ascension   /   climb above the storm"
                 p[12] and 16==0->"Dig down to the Walking Furnace"
                 p[23]>=6 && p[12] and 512==0->"Seek the Oracle on an even Infernum column"
@@ -385,7 +385,13 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         else -> ""
     }
 
-    fun distant(b:LumenQuadBatch,width:Int,height:Int,cx:Double,cy:Double,u:Float,day:Float){
+    fun distant(b:LumenQuadBatch,width:Int,height:Int,cx:Double,cy:Double,u:Float,day:Float,
+                seed:Long,tick:Long,rain:Boolean){
+        // The trail's surface ID is independent of the WLD1 species and Classic stripe.
+        if(expedition && a[10]==6) {
+            ClassicVista.steppe(b,width,height,u,cx,cy,a[16],seed,day,tick,rain)
+            return
+        }
         val base=height*.5f+((a[16]-cy)*u).toFloat().coerceIn(-height*.65f,height*.4f)
         val ocean=a[10]==7 || a[10]==8
         val ice=a[10]==4
@@ -496,10 +502,11 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
                 val swing=sin(drift*3+hash%45)
                 when{
                     a[10] in 7..8 -> b.fen(FenArt.REED,hash%6,x-u*.5f,ground-u,u,u,0xaa92b9ed.toInt())
-                    a[10]==6&&hash%3!=0->{
-                        val h=scale*2.4f*u
-                        b.fen(FenArt.FRACTURE,0,x-h*.42f,ground-h,h*.84f,h,0xcaf0a6bf.toInt(),hash%2==1)
-                        b.fen(FenArt.GRIT,0,x+.1f*u,ground-h*.36f,u,u,0xbfffcf95.toInt())
+                    a[10]==6->{
+                        // Keep jumping room legible. The backed thorns have no GRV1 reward.
+                        val h=scale*.82f*u
+                        val dx=.08f*u*swing
+                        b.fen(FenArt.FRACTURE,0,x-h*.42f+dx,ground-h,h*.84f,h,0x8793e0dd.toInt(),hash%2==1)
                     }
                     (a[10]==3||a[10]==4||hash%11==0) && j>=5 &&
                         (3..5).all { tiles[at-it*cols]==0 }->{
