@@ -768,7 +768,7 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
             }
         }
     }
-    fun animal(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Double,u:Float,animate:Boolean) {
+    fun animal(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Double,u:Float,animate:Boolean,nativeField:Boolean=false) {
         val p=wild ?: return
         if(p[1] in 4..43){
             val x=mx+((p[2]/16.0-cx)*u).toFloat()
@@ -786,6 +786,23 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
                 for(j in 4..7)b.floats[i+j]=p[if(j==4)1 else j-1].toFloat()
                 b.floats[i+8]=if(animate)1f else 0f
                 b.floats[i+15]=2f
+                return
+            }
+            if(nativeField) {
+                // WLD1 command revision 3. Copy actor state and the signed
+                // sub-tile step. No host animation, palette or simulated gait.
+                if(p[5] !in 0..12 || p[6] !in 0..1 || b.count>=b.maxQuads)return
+                val start=b.count
+                b.rect(x,y,u,p[7].toFloat(),0,8)
+                if(start==b.count)return
+                val i=start*16
+                b.floats[i+4]=p[1].toFloat()
+                b.floats[i+5]=p[4].toFloat()
+                b.floats[i+6]=p[5].toFloat()
+                b.floats[i+7]=p[6].toFloat()
+                b.floats[i+8]=if(animate)1f else 0f
+                b.floats[i+9]=Math.floorMod(p[2]*p[4],16).toFloat()
+                b.floats[i+15]=3f
                 return
             }
             val art=fauna[p[1]-4]

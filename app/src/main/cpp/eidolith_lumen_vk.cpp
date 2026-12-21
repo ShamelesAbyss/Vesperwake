@@ -1523,7 +1523,7 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         bool trailDrawn=false,wildDrawn=false;
         // Forest shares the existing overlay pool. The full UI, wildlife and
         // landmark allowances are kept even on frames that won't need them.
-        const size_t held=frame.bg_quads.size()+frame.fg_quads.size()+448u;
+        const size_t held=frame.bg_quads.size()+frame.fg_quads.size()+400u+kReedBudget;
         unsigned treesLeft=held<kMaxOverlayQuads?std::min(352u,unsigned(kMaxOverlayQuads-held)):0u;
         for (const auto& q : frame.bg_quads) {
             if(q.flags==kTreeCommand){
@@ -1533,14 +1533,14 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
                 continue;
             }
             if(q.flags==kWildCommand){
-                const auto reserved=frame.fg_quads.size()+2u*kMaxTiles+frame.bg_quads.size()+400;
+                const auto reserved=1u+frame.fg_quads.size()+2u*kMaxTiles+frame.bg_quads.size()+400u;
                 if(!wildDrawn && reserved<kMaxInstances)
                     n+=drawWild(q,out+n,static_cast<unsigned>(kMaxInstances-reserved),frame.view_w,frame.view_h);
                 wildDrawn=true;
                 continue;
             }
             if(q.flags==kTrailCommand){
-                const auto reserved = frame.fg_quads.size()+2u*kMaxTiles+frame.bg_quads.size();
+                const auto reserved = 1u+frame.fg_quads.size()+2u*kMaxTiles+frame.bg_quads.size();
                 if(!trailDrawn && reserved<kMaxInstances)
                     n+=drawRuin(q,out+n,std::min(400u,static_cast<unsigned>(kMaxInstances-reserved)),frame.view_w,frame.view_h);
                 trailDrawn=true;
