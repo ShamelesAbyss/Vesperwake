@@ -32,14 +32,21 @@ int main() {
         broken.*field=std::numeric_limits<float>::quiet_NaN();
         assert(!drawVitrial(broken,out,kVistaBudget,1024,824));
     }
+    for(float bad:{-1.f,1.5f,4.f,17.f,19.f}) {
+        auto invalid=q;
+        invalid.u1=bad;
+        assert(!drawVitrial(invalid,out,kVistaBudget,1024,824));
+    }
     unsigned cases=0, peak=0;
-    for(unsigned s=0;s<128;s++) for(unsigned i=0;i<96;i++){
+    for(unsigned style:{0,1,2,3,7,8,18}) for(unsigned s=0;s<128;s++) for(unsigned i=0;i<96;i++){
         const float w= i%3==0 ? 541.f : i%3==1 ? 1482.f : 2304.f;
         const float h= i%3==0 ? 1199.f : i%3==1 ? 1340.f : 890.f;
         auto record=marker((int(s)-64)*871.5f,h*(.22f+.008f*i),14.f+.58f*i,
                            float((s*443+i*17)%1440),(s*101+i*29)%65536,i%4!=0,i%2==0,i*.01f);
+        record.u1=float(style);
         const unsigned n=drawVitrial(record,out,kVistaBudget,w,h);
-        assert(n>0 && n<=kVistaBudget && out[kVistaBudget].flags==123);
+        if(n==kVistaBudget)std::fprintf(stderr,"saturated style %u seed %u i %u\n",style,s,i);
+        assert(n>0 && n<kVistaBudget && out[kVistaBudget].flags==123);
         assert(n==drawVitrial(record,replay,kVistaBudget,w,h));
         assert(std::memcmp(out,replay,n*sizeof(Q))==0);
         for(unsigned j=0;j<n;j++){

@@ -2,12 +2,32 @@ name: Software Vulkan evidence
 on:
   push:
     branches: [main]
-    paths: ['tests/vulkan_readback.cpp', 'tests/atlas_grid.cpp', 'app/src/main/cpp/atlas_grid.hpp', 'tests/terrain_atlas_reference.py', 'tests/vulkan_atlas_matrix.py', 'tests/vulkan_atlas_batch.py', 'tests/vulkan_atlas_capture.py', 'tests/terrain_atlas_manifest.py', 'tests/test_terrain_atlas_manifest.py', 'shaders/terrain_atlas.comp', 'shaders/terrain_atlas_batch.comp', '.github/workflows/vulkan-software.yml']
+    paths: ['tests/eidolith_lumen_*.cpp', 'app/src/main/cpp/eidolith_*.hpp', 'app/src/main/cpp/eidolith_lumen_vk.cpp', 'tests/vulkan_readback.cpp', 'tests/atlas_grid.cpp', 'app/src/main/cpp/atlas_grid.hpp', 'tests/terrain_atlas_reference.py', 'tests/vulkan_atlas_matrix.py', 'tests/vulkan_atlas_batch.py', 'tests/vulkan_atlas_capture.py', 'tests/terrain_atlas_manifest.py', 'tests/test_terrain_atlas_manifest.py', 'shaders/terrain_atlas.comp', 'shaders/terrain_atlas_batch.comp', '.github/workflows/vulkan-software.yml']
   pull_request:
-    paths: ['tests/vulkan_readback.cpp', 'tests/atlas_grid.cpp', 'app/src/main/cpp/atlas_grid.hpp', 'tests/terrain_atlas_reference.py', 'tests/vulkan_atlas_matrix.py', 'tests/vulkan_atlas_batch.py', 'tests/vulkan_atlas_capture.py', 'tests/terrain_atlas_manifest.py', 'tests/test_terrain_atlas_manifest.py', 'shaders/terrain_atlas.comp', 'shaders/terrain_atlas_batch.comp', '.github/workflows/vulkan-software.yml']
+    paths: ['tests/eidolith_lumen_*.cpp', 'app/src/main/cpp/eidolith_*.hpp', 'app/src/main/cpp/eidolith_lumen_vk.cpp', 'tests/vulkan_readback.cpp', 'tests/atlas_grid.cpp', 'app/src/main/cpp/atlas_grid.hpp', 'tests/terrain_atlas_reference.py', 'tests/vulkan_atlas_matrix.py', 'tests/vulkan_atlas_batch.py', 'tests/vulkan_atlas_capture.py', 'tests/terrain_atlas_manifest.py', 'tests/test_terrain_atlas_manifest.py', 'shaders/terrain_atlas.comp', 'shaders/terrain_atlas_batch.comp', '.github/workflows/vulkan-software.yml']
 permissions:
   contents: read
 jobs:
+  native-scenes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exercise LUMEN scene, input and lifetime invariants under ASan and UBSan
+        shell: bash
+        run: |
+          set -euo pipefail
+          for source in tests/eidolith_lumen_*.cpp; do
+            name=$(basename "$source" .cpp)
+            echo "::group::$name"
+            g++ -std=c++17 -O0 -g -Wall -Wextra -fno-omit-frame-pointer -no-pie \
+              -fsanitize=address,undefined -fno-sanitize-recover=all -pthread \
+              -Iapp/src/main/cpp "$source" -o "$RUNNER_TEMP/$name"
+            timeout 90s "$RUNNER_TEMP/$name"
+            echo "::endgroup::"
+          done
   readback:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
