@@ -10,6 +10,16 @@
 #include <cstdio>
 #include <cstring>
 #include <thread>
+#include <zlib.h>
+#undef far // zconf.h defines a legacy pointer qualifier that shadows skyline depth.
+
+// Keep compressed art in read-only storage. No AssetManager call on the
+// animation path. The build dependency follows changes to the binary page.
+asm(".pushsection .rodata.vesperwake,\"a\",%progbits\n"
+    ".balign 16\n.hidden vesper_body_page\nvesper_body_page:\n"
+    ".incbin \"" VESPER_FOUNDRY_PAGE "\"\n"
+    ".hidden vesper_body_end\nvesper_body_end:\n.popsection\n");
+extern "C" const uint8_t vesper_body_page[], vesper_body_end[];
 
 #include "eidolith_lumen_budget.hpp"
 #include "eidolith_lumen_present.hpp"
@@ -322,6 +332,10 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
     bool surveyor_dirty{false};
     AtlasData ui_cpu{};
     AtlasData scene_cpu{};
+    mutable foundry::Playback foundry_clock{};
+#ifdef VESPER_RIVER_OWNERS
+    mutable uint64_t foundry_seen=0;
+#endif
     bool ui_dirty{false};
     bool scene_dirty{false};
     bool placeholders_bound{false};
@@ -1099,7 +1113,12 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         if (!src.valid() || device == VK_NULL_HANDLE) return false;
         destroyGpuTexture(tex);
 
-        const VkDeviceSize size_bytes = static_cast<VkDeviceSize>(src.rgba.size());
+        // The resident body sheet shares binding 3 and the existing upload
+        // fence. Inflate directly into the temporary staging allocation.
+        const bool combined=binding==3 && src.width==512 && src.height==512;
+        const int32_t w=combined ? int32_t(foundry::width) : src.width;
+        const int32_t h=combined ? int32_t(foundry::height) : src.height;
+        const VkDeviceSize size_bytes=VkDeviceSize(w)*VkDeviceSize(h)*4;
         VkBuffer staging_buf = VK_NULL_HANDLE;
         VkDeviceMemory staging_mem = VK_NULL_HANDLE;
         void* mapped = nullptr;
@@ -1125,14 +1144,29 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
             vkDestroyBuffer(device, staging_buf, nullptr);
             return false;
         }
-        std::memcpy(mapped, src.rgba.data(), src.rgba.size());
+        if (combined) {
+            auto* dest=static_cast<uint8_t*>(mapped);
+            constexpr size_t header=512u*foundry::width*4;
+            std::memset(dest,0,header);
+            for (size_t row=0;row<512;++row)
+                std::memcpy(dest+row*foundry::width*4,src.rgba.data()+row*512*4,512*4);
+            uLongf decoded=size_bytes-header;
+            if (uintptr_t(vesper_body_end)-uintptr_t(vesper_body_page)!=foundry::bytes ||
+                uncompress(dest+header,&decoded,vesper_body_page,foundry::bytes)!=Z_OK ||
+                decoded!=size_bytes-header) {
+                vkUnmapMemory(device,staging_mem);
+                vkDestroyBuffer(device,staging_buf,nullptr);
+                vkFreeMemory(device,staging_mem,nullptr);
+                return false;
+            }
+        } else std::memcpy(mapped, src.rgba.data(), src.rgba.size());
         vkUnmapMemory(device, staging_mem);
 
         VkImageCreateInfo ici{};
         ici.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
         ici.imageType = VK_IMAGE_TYPE_2D;
         ici.format = VK_FORMAT_R8G8B8A8_UNORM;
-        ici.extent = {static_cast<uint32_t>(src.width), static_cast<uint32_t>(src.height), 1};
+        ici.extent = {static_cast<uint32_t>(w), static_cast<uint32_t>(h), 1};
         ici.mipLevels = 1;
         ici.arrayLayers = 1;
         ici.samples = VK_SAMPLE_COUNT_1_BIT;
@@ -1184,7 +1218,7 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
                         0, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
         VkBufferImageCopy region{};
         region.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-        region.imageExtent = {static_cast<uint32_t>(src.width), static_cast<uint32_t>(src.height), 1};
+        region.imageExtent = {static_cast<uint32_t>(w), static_cast<uint32_t>(h), 1};
         vkCmdCopyBufferToImage(cmd, staging_buf, tex.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
         transitionImage(cmd, tex.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
                         VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
@@ -1250,8 +1284,8 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         wds.pImageInfo = &dii;
         vkUpdateDescriptorSets(device, 1, &wds, 0, nullptr);
 
-        tex.w = src.width;
-        tex.h = src.height;
+        tex.w = w;
+        tex.h = h;
         tex.resident = true;
         return true;
     }
@@ -1727,6 +1761,9 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         unsigned skySlots=2;
         unsigned treesLeft=kMaxTrees*kTreeBudget;
         unsigned visitorsLeft=kMaxVisitors;
+        const bool combined=scene_tex.resident && scene_tex.w==int32_t(foundry::width) &&
+                            scene_tex.h==int32_t(foundry::height);
+        foundry_clock.begin();
         strata::Clock strataClock{};
         for (const auto& q : frame.bg_quads) {
             if (q.flags==strata::kCommand) {
@@ -1751,7 +1788,16 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
             if(q.flags==kWildCommand){
                 if(visitorsLeft){
                     --visitorsLeft;
-                    n+=drawWild(q,out+n,kReedBudget,frame.view_w,frame.view_h);
+                    const auto count=drawWild(q,out+n,kReedBudget,frame.view_w,frame.view_h,
+                                              combined ? &foundry_clock : nullptr);
+#ifdef VESPER_RIVER_OWNERS
+                    if (count && out[n].flags==4u) {
+                        const uint64_t bit=uint64_t{1}<<unsigned(q.u0);
+                        if (!(foundry_seen&bit)) RIVER_AT("foundry-body",size_t(q.u0));
+                        foundry_seen|=bit;
+                    }
+#endif
+                    n+=count;
                 }
                 continue;
             }
@@ -1768,7 +1814,7 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
                 continue;
             }
             if (n >= kMaxInstances) break;
-            out[n++] = q;
+            out[n++] = combined ? foundry::scene(q) : q;
         }
 
         const bool extended = atlas_gpu_w==strata::width && atlas_gpu_h==strata::height;
@@ -1892,7 +1938,7 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
                 n += emitted;
                 continue;
             }
-            out[n++] = q;
+            out[n++] = combined ? foundry::scene(q) : q;
         }
         return n;
     }

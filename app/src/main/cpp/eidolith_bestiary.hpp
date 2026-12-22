@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
 #include <algorithm>
+#include "eidolith_foundry.hpp"
 #include <cmath>
 #include <cstdint>
 
@@ -472,7 +473,8 @@ template<class Q> struct Brush {
     }
 };
 } // namespace bestiary
-template<class Q> unsigned drawAtlasAnimal(const Q& q,Q* dst,unsigned room,float width,float height) noexcept {
+template<class Q> unsigned drawAtlasAnimal(const Q& q,Q* dst,unsigned room,float width,float height,
+                                            foundry::Playback* playback=nullptr) noexcept {
     if(!dst||room<kAtlasAnimalBudget||q.u0<4||q.u0>43||std::floor(q.u0)!=q.u0||
        std::abs(q.v0)!=1||q.u1<0||q.u1>12||q.u1!=std::floor(q.u1)||
        (q.v1!=0&&q.v1!=1)||(q.tr!=0&&q.tr!=1)||q.tg<0||q.tg>=16||
@@ -480,7 +482,11 @@ template<class Q> unsigned drawAtlasAnimal(const Q& q,Q* dst,unsigned room,float
        q.tb<0||q.tb>32768||q.tb!=std::floor(q.tb)||
        q.x0< -2*q.x1||q.x0>width+2*q.x1||q.y0< -2*q.x1||q.y0>height+2*q.x1)return 0;
     bestiary::Brush<Q> brush(q,dst);
-    brush.paint();
+    if (playback) {
+        playback->body(q,dst[0]);
+        brush.n=1;
+        brush.signal(); // Always retain the existing combat and feeding cues.
+    } else brush.paint();
     return brush.overflow?0:brush.n;
 }
 } // namespace eidolith::lumen
