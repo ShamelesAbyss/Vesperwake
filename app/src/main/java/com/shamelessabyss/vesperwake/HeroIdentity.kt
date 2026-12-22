@@ -4,7 +4,7 @@ package com.shamelessabyss.vesperwake
 import java.io.DataInputStream
 import java.util.UUID
 
-/** Cosmetic profile. A new Deep Country oath may bind only its stable UUID.
+/** Cosmetic profile. A new Continental oath may bind only its stable UUID.
  * Equipment, pack contents and progression always stay with the world. */
 internal data class HeroIdentity(val id: UUID, val name: String, val look: List<Int>) {
     companion object {

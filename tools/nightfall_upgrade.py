@@ -118,17 +118,17 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
         settle()
         return position(1), stock()
 
-    def select_hero():
+    def select_hero(hero="Lark"):
         tap("Heroes")
         tap("Create Hero")
         tap_setting("Hero name")
-        adb("shell","input","text","Lark")
-        wait("Lark")
+        adb("shell","input","text",hero)
+        wait(hero)
         tap("Save Hero")
-        wait("Choose Lark for new worlds")
+        wait(f"Choose {hero} for new worlds")
         tap("Done")
 
-    def create_continent(slot, name, profile):
+    def create_continent(slot, name, profile, sworn=None):
         tap("New expedition")
         wait(f"Start World {slot}")
         wait("Continental · "+profile)
@@ -141,12 +141,23 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
         adb("shell","input","text","142")
         wait("142")
         wait(name)
-        checkpoint("v5-planner" if profile=="Nightfall" else "v4-planner")
+        if sworn:
+            tap_setting("Advanced settings")
+            tap_setting("Permanent Death for "+sworn)
+            need(wait("Permanent Death for "+sworn).get("checked")=="true","Oath checkbox was not set")
+        else:
+            checkpoint("v5-planner" if profile=="Nightfall" else "v4-planner")
         tap("Create World")
+        if sworn:
+            wait("Permanent Death for "+sworn+"?")
+            checkpoint("v6-oath-confirm",hero=sworn)
+            tap("Bind one life")
         wait(f"World {slot} is ready",seconds=90)
+        if sworn:
+            checkpoint("v6-oath-ready",hero=sworn)
         tap("Enter expedition")
         settle()
-        wait("Equipment · Lark")
+        wait("Equipment · "+(sworn or "Lark"))
 
     def list_worlds():
         tap("Survey")
@@ -215,6 +226,27 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
         need(resume()==(saved,more),"Further progress lost on cold reopen")
         wait("Equipment · Lark")
         checkpoint("v6-reopened",inventory=more,position=saved,hero="Lark")
+        # Exercise the same title path as a player who has just created a
+        # new Hero. Never rebind the existing Hero to the test expedition.
+        close()
+        open_title()
+        select_hero("Wren")
+        create_continent(2,"Stillwater","Nightfall",sworn="Wren")
+        oath_start=position(1),stock()
+        checkpoint("v6-oath-entered",hero="Wren",position=oath_start[0],inventory=oath_start[1])
+        close()
+        need(resume()==oath_start,"Permanent Death slot did not survive a cold reopen")
+        wait("Equipment · Wren")
+        checkpoint("v6-oath-reopened",hero="Wren",position=oath_start[0],inventory=oath_start[1])
+        list_worlds()
+        verified_discovery_row(wait,"World 2 · Stillwater · Continental · Nightfall · seed 142 · active")
+        original="World 1 · Starfall · Continental · Nightfall · seed 142"
+        wait(original,prefix=True)
+        tap(original,prefix=True)
+        settle()
+        wait("Equipment · Lark")
+        need((position(1),stock())==(saved,more),"Binding Wren affected Starfall")
+        checkpoint("v6-original-return",hero="Lark",position=saved,inventory=more)
         stage("SIGNED_RAINLINE_UPGRADE_PASS")
 
     def upgrade_overdrive():

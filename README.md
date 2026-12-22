@@ -26,6 +26,8 @@ Hear [The Well of Stars](soundtrack/runtime/well-of-stars.ogg) and [House at the
 
 [Rainline](release/v0.0.6.md) brings the neighboring landscape and its sounds into view on a long approach. It also fixes the bark and leaf texture coordinates that could leave gaps or show bits of wildlife in trees.
 
+Rainline also fixes new **Permanent Death** expeditions. If Wayfarer could not confirm a save, keep the installation and pick the same unbound Hero after upgrading. Choose **New expedition → Advanced settings → Permanent Death**, then **Bind one life**. The Hero retires at zero Life. The world remains playable as the Surveyor.
+
 ## Wayfarer · v0.0.5
 
 **[Install on ARM64](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.5/Vesperwake-v0.0.5-android.apk)** · [Release notes and checksums](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.5) · [Nine places to find](release/v0.0.5.md)

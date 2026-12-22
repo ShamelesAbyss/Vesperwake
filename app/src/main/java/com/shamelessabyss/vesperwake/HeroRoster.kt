@@ -87,7 +87,7 @@ internal class HeroRoster(private val owner:Activity) {
             setTextColor(FieldworkSkin.amber)
             setTypeface(typeface,Typeface.BOLD)
         })
-        root.addView(text("Select a Hero for new worlds. Permanent Death is optional at Deep Country creation. A sworn Hero belongs to one world. Gear and coins stay with each world."))
+        root.addView(text("Select a Hero for new worlds. You can choose Permanent Death in Advanced settings when starting a Continental world. A sworn Hero belongs to one world. Gear and coins stay with each world."))
         root.addView(pair(button("Create Hero",true){edit(null)},button("Use original"){
             book.choose(null)
             close()

@@ -6,7 +6,9 @@ import java.nio.ByteBuffer
 /** Cold launches prioritize entry. A deliberate replay can give the device
  * extra time to initialize the codec. Only an actual movie frame ends the wait. */
 internal enum class OpeningLimits(val retryMs: Long, val deadlineMs: Long, val firstBufferMs: Long) {
-    STARTUP(950, 3_250, 1_200),
+    // On a busy cold boot the first MediaPlayer preparation can take
+    // over 1.6 s. Leave room for a surface latch and a full decoder retry.
+    STARTUP(2_500, 5_500, 1_800),
     REPLAY(3_500, 12_000, 4_000);
 
     fun stalled(displayed: Boolean, sinceOutputMs: Long) =

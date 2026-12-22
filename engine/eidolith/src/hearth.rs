@@ -223,13 +223,18 @@ impl Hearth {
 }
 
 impl VesperWorld {
-    /// The only opt-in path starts a fresh Deep Country slot. Difficulty
+    /// Only an explicit new expedition may bind a Hero. Difficulty
     /// and the Sundering cannot turn an existing Hero into a mortal.
     pub fn begin_oath(key: crate::worldforge::WorldKey, hero: [u8; 16], sid: u64) -> Option<Self> {
         Self::begin_oath_versioned(key,hero,2,sid)
     }
     pub fn begin_oath_versioned(key:crate::worldforge::WorldKey,hero:[u8;16],profile:u16,sid:u64)->Option<Self>{
-        if !matches!(profile,2|3) || hero == [0; 16] || hero == key.id || sid == 0 {
+        // The hearth and its retirement ledger require Deep Country or later.
+        // Let the same versioned factory as ordinary creation decide which
+        // terrain revisions exist. A second whitelist stranded modern saves.
+        if profile < crate::worldforge::world_plan::TERRAIN_PROFILE_VERSION_DEEP_COUNTRY
+            || hero == [0; 16] || hero == key.id || sid == 0
+        {
             return None;
         }
         let mut w = Self::begin_continental_versioned(key,profile,sid)?;
@@ -698,6 +703,10 @@ mod tests {
             size: Size::Tiny,
             id: [7; 16],
         };
+        for invalid in [0,1,6,u16::MAX] {
+            assert!(VesperWorld::begin_oath_versioned(key,[8;16],invalid,1).is_none());
+        }
+        assert!(VesperWorld::begin_oath_versioned(key,[8;16],5,0).is_none());
         assert!(VesperWorld::begin_oath(key, key.id, 1).is_none());
         assert!(VesperWorld::begin_oath(key, [0; 16], 1).is_none());
         let w = VesperWorld::begin_oath(key, [8; 16], 1).unwrap();
