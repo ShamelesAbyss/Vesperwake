@@ -7,7 +7,7 @@ import kotlin.math.*
 /** Main-thread cartography from confirmed frames only. No native sampling,
  * prediction, terrain generation, or serialized world state. The sheet and
  * the mini share one bounded survey for the lifetime of this Field. */
-internal class NightChart {
+internal class NightChart(private val announce:(String)->Unit={}) {
     companion object {
         const val LIMIT=768
         const val ROCK=2
@@ -41,6 +41,15 @@ internal class NightChart {
     var following:NightWaypoint?=null; private set
     private var destination:NightStores.Location?=null
     var guidance:NightHeading?=null; private set
+    private var survey:SiteSurvey?=null
+    val tracksSites get()=survey!=null
+    val sites get()=survey?.places.orEmpty()
+    val currentSite get()=survey?.current
+    class Discovery(val title:String,val start:Long) {
+        val banner="Mapped · $title"
+    }
+    private var arrival:Discovery?=null
+    fun discovery(sid:Long,time:Long)=arrival?.takeIf { sid==session && time-it.start in 0L..249L }
     fun waypoint(slot:Int)=waypoints.getOrNull(slot)
     fun follow(slot:Int?) {
         if(slot!=null && waypoint(slot)==null) return
@@ -59,6 +68,29 @@ internal class NightChart {
         guidance=aim
         updateLabel()
         return true
+    }
+    /** Accept only the exact address from this session's public survey. */
+    fun guideToSite(point:NightHeading):Boolean {
+        if(!ready || sites.none { it===point }) return false
+        following=null
+        destination=null
+        guidance=point
+        updateLabel()
+        return true
+    }
+    private fun observeSites(next:SiteSurvey,time:Long) {
+        val prior=survey
+        survey=next
+        val active=guidance
+        if(active!=null && active.code in '1'..'9' && next.places.none { it===active }) guidance=null
+        // On reopen the first page is the baseline, never a list of new arrivals.
+        if(prior==null) return
+        val added=next.mask and prior.mask.inv()
+        if(added==0) return
+        val title=if(Integer.bitCount(added)>1) "${Integer.bitCount(added)} new sites" else
+            next.places.first { it.code=='1'+Integer.numberOfTrailingZeros(added) }.title
+        arrival=Discovery(title,time)
+        announce("Mapped $title. Open the map and choose Guide for a bearing.")
     }
     fun erase(slot:Int) {
         if(slot !in waypoints.indices) return
@@ -133,10 +165,13 @@ internal class NightChart {
             following=null
             destination=null
             guidance=null
+            survey=null
+            arrival=null
             home=null; pack=null
             session=sid
         }
-        if(ready && cx==x && cy==y && focused==target?.id && marks===pins &&
+        val next=road?.sites?.takeIf { road.session==sid && road.expedition }
+        if(ready && (next==null || next===survey) && cx==x && cy==y && focused==target?.id && marks===pins &&
             time>=tick && time-tick<if(revision==epoch)24L else 5L) return
         x=cx; y=cy
         observed++
@@ -149,6 +184,7 @@ internal class NightChart {
             (y-strata.elevation(column)+1).coerceAtLeast(0) else null
         pins=marks
         target=marks.firstOrNull { it.id==focused }
+        if(next!=null && next!==survey) observeSites(next,time)
         // Values from pages already published to the HUD take precedence.
         road?.roots?.let { panel ->
             if(panel.page==6) home=published(NightStores.from(null,panel.p,null,null).home)
@@ -276,6 +312,7 @@ internal class NightChart {
         for(pin in pins) add(pin.x,pin.y)
         for(pin in waypoints) if(pin!=null) add(pin.x,pin.y)
         for(pos in destinations) add(pos.x,pos.y)
+        for(site in sites) add(site.x,site.y)
         for(pos in landmarks) add(pos.x,pos.y)
         return Viewport((a+b)/2,(c+d)/2,max(.125f,max((b-a+2f)/(width-20),(d-c+2f)/(height-20))))
     }
@@ -326,6 +363,7 @@ internal class NightChart {
             }
         }
         for(loc in landmarks) marker(loc.x,loc.y,3,0xff8fead9.toInt())
+        for(site in sites) marker(site.x,site.y,5,site.color)
         home?.let { marker(it.x,it.y,5,0xffffd373.toInt()) }
         pack?.let { marker(it.x,it.y,5,0xffff8f92.toInt()) }
         for(pin in pins) marker(pin.x,pin.y,if(pin==target) 5 else 3,0xffd898ff.toInt())

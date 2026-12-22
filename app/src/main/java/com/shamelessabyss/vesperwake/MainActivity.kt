@@ -2751,7 +2751,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private data class PatternPick(val session:Long,val revision:Int,val id:Int,val selected:Boolean)
     private val pickPattern=AtomicReference<PatternPick?>()
     fun ending()=NightfallEnding.read(latest?.road?.wild)
-    val nightChart=NightChart()
+    val nightChart=NightChart { announceForAccessibility(it) }
     var onPortraitKit:((RootsPanel?)->Unit)?=null
     fun readNightStores(deliver:(NightStores)->Unit) {
         val sid=nativeWorldSessionId
@@ -2802,6 +2802,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val wildBuffer=IntArray(28)
     private var rootsTab=0
     private val rootsScratch=IntArray(28)
+    private val sitePage=SitePage()
     private val groveWindow=com.shamelessabyss.vesperwake.core.GroveWindow()
     private val groveKey=IntArray(28)
     private var warmTerrain=false
@@ -2882,7 +2883,12 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 else -> "Buried under sand. Respawn at home."
             }) }
         }
-        val next=WaterRoad(roadBuffer.copyOf(),sid,wild?.copyOf(),panel)
+        val sites=if(BuildConfig.NIGHTFALL && wild!=null) world?.let { g ->
+            sitePage.sample(sid,g.clockTicks) { out ->
+                rt.waterRoad(sid,SitePage.PAGE,0,RootsPanel.QUERY,out)==0
+            }
+        } else null
+        val next=WaterRoad(roadBuffer.copyOf(),sid,wild?.copyOf(),panel,sites)
         world?.let { g -> nightSounds.observe(sid,g.clockTicks,g.x,g.y,previous?.wild,next.wild) }?.let { voice ->
             post { if(active && !menuGate.open && nativeWorldSessionId==sid && hasWindowFocus() && viewportPlaying) {
                 if(isNativeAudioActive()) onNativeSound(voice.nativeId,voice.priority,voice.gain,voice.dx,voice.dy)
@@ -4803,7 +4809,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     val bannerW=(width.toFloat()-rightRailWidthPx-pad*2f).coerceAtLeast(180f*scale)
                     val biomeTitle=if(p.road?.expedition==true) p.road.region else if(p.biome==Biome.LANTERNFEN) "Lanternfen" else "Vitrial Steppe"
                     val weatherLabel=if(p.weather==Weather.RAIN) " · Rain" else ""
-                    val fullTitle="$biomeTitle$weatherLabel"
+                    val regionTitle="$biomeTitle$weatherLabel"
+                    val discovery=nightChart.discovery(nativeWorldSessionId,p.clockTicks)
+                    val fullTitle=discovery?.banner ?: regionTitle
                     val resolveText=if(p.road?.roots?.open==true)"Life "+p.road.roots.p[7] else if(p.road?.duel==true) "Life "+p.road.wild!![16] else "Resolve ${p.resolve}/3"
                     val statusLine=p.saveNotice ?: lastStepHint ?: (if(wispArmed) action
                         else (if(drawMode==Tile.AIR) p.mineNotice ?: miningReceiptCaption(p) else null)
@@ -4819,8 +4827,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     val size=minOf(13f*scale,(room-6*scale).coerceAtLeast(scale)/gAtlas.measureWidth(readout,1f))
                     val rx=readoutX
                     val rw=gAtlas.measureWidth(readout,size)+6*scale
-                    if(fullTitle!=arrival || arrivalTick>p.clockTicks) { arrival=fullTitle; arrivalTick=p.clockTicks }
-                    val age=p.clockTicks-arrivalTick
+                    if(regionTitle!=arrival || arrivalTick>p.clockTicks) { arrival=regionTitle; arrivalTick=p.clockTicks }
+                    val age=p.clockTicks-(discovery?.start ?: arrivalTick)
                     val rwid=minOf(width-2*gap, maxOf(288f*scale,minOf(342f*scale,width*.47f)))
                     val showing=age<250 && !p.exhausted
                     val measure=if(showing)gAtlas.measureWidth(fullTitle,1f).coerceAtLeast(1f) else 1f
@@ -4842,7 +4850,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                             p.road!=null -> minOf(width*.42f,width-rwid-pad-3*gap)
                             else -> width*.83f
                         }
-                        val label=if(stacked && available<measure*9f*scale) biomeTitle else fullTitle
+                        val label=if(stacked && available<measure*9f*scale) discovery?.title ?: biomeTitle else fullTitle
                         val em=minOf((if(stacked)12f else 15f)*scale,
                             available/gAtlas.measureWidth(label,1f).coerceAtLeast(1f))
                         if(em>=7*scale) {
