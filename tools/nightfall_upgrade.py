@@ -166,6 +166,7 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
         open_title()
         select_hero()
         create_continent(1,"Starfall","Nightfall")
+        checkpoint("v5-landing",hero="Lark",seed=142)
         mine_behind(baseline,adb,wait,stock)
         start=position(1)
         saved=move(2,start)

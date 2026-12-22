@@ -8,6 +8,7 @@ on:
       - 'app/**'
       - 'core/**'
       - 'soundtrack/**'
+      - 'tests/eidolith_lumen_grove.cpp'
       - 'engine/**'
       - 'release/v0.0.6.md'
       - 'tools/**'
@@ -68,6 +69,9 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           (cd tools && python3 -m unittest -v test_verify_apk.py test_nightfall_upgrade.py test_official_capture_gate.py)
           (cd tools && python3 -m unittest -v test_check_release_memorial.py test_verify_cinematic_apk.py)
+          gzip -dc app/src/main/assets/prisma/lanternfen.rgba.gz > "$RUNNER_TEMP/grove.rgba"
+          g++ -std=c++17 -O2 -Wall -Wextra -Werror -Iapp/src/main/cpp tests/eidolith_lumen_grove.cpp -o "$RUNNER_TEMP/grove"
+          "$RUNNER_TEMP/grove" "$RUNNER_TEMP/grove.rgba"
           python3 tools/check_release_memorial.py README.md release/v0.0.6.md
           bash -n tools/sign_official_apk.sh
           python3 tools/test_official_signing_gate.py tools/sign_official_apk.sh

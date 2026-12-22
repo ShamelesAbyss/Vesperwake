@@ -1780,7 +1780,7 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
                 continue;
             }
             if(q.flags==kTreeCommand){
-                const auto emitted=drawTree(q,out+n,treesLeft,frame.view_w,frame.view_h);
+                const auto emitted=drawTree(q,out+n,treesLeft,frame.view_w,frame.view_h,combined);
                 treesLeft-=emitted;
                 n+=emitted;
                 continue;

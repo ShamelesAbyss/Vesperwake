@@ -196,8 +196,25 @@ int main(int argc,char** argv){
         auto n=drawTree(a,out.data(),kTreeBudget,1040,850);
         assert(n>0&&n<=kTreeBudget&&out[kTreeBudget].flags==999);
         peak=std::max(n,peak);
+        std::array<Instance,kTreeBudget+1> atlas{};
+        atlas.back().flags=999;
+        assert(drawTree(a,atlas.data(),kTreeBudget,1040,850,true)==n);
+        assert(atlas.back().flags==999);
         for(unsigned j=0;j<n;j++){
             auto q=out[j];
+            const auto& mapped=atlas[j];
+            assert(mapped.flags==q.flags && mapped.x0==q.x0 && mapped.y0==q.y0 &&
+                   mapped.x1==q.x1 && mapped.y1==q.y1 && mapped.ta==q.ta && mapped.ba==q.ba);
+            // Keep both ends and the handedness of every cut, including
+            // mirrored branches. No UV may escape into the actor cells.
+            auto pixel=[](float old,float value,unsigned size){
+                assert(std::abs(old*512.f-value*size)<0.001f);
+                assert(value>=0.f && value*size<512.f);
+            };
+            pixel(q.u0,mapped.u0,foundry::width);
+            pixel(q.v0,mapped.v0,foundry::height);
+            pixel(q.u1,mapped.u1,foundry::width);
+            pixel(q.v1,mapped.v1,foundry::height);
             assert(q.x0<=q.x1 && q.y0<=q.y1);
             assert(q.flags==0||q.flags==4);
             assert(q.ta==1.f && q.ba==1.f);
@@ -208,5 +225,5 @@ int main(int argc,char** argv){
         a.ba=1;a.u0=std::numeric_limits<float>::quiet_NaN();
         assert(!drawTree(a,out.data(),kTreeBudget,1040,850));
     }
-    printf("RRT1 5600 poses peak %u / 60 per tree\n",peak);
+    printf("RRT1 legacy + combined UV parity, 5600 poses peak %u / 60 per tree\n",peak);
 }
