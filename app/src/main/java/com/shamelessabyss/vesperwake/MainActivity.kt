@@ -869,7 +869,7 @@ class MainActivity : Activity(), MenuSaveOwner {
             throw t
         }
     }
-    private data class SlotSummary(val slot:WorldSlot,val state:SlotState,val seed:Long?,val notice:String?,val terrain:String,val displayName:String)
+    private data class SlotSummary(val slot:WorldSlot,val state:SlotState,val seed:Long?,val notice:String?,val terrain:String,val displayName:String,val discoveries:String)
     private fun slotPrefs()=expeditionPreferences(this)
     private fun replaceDialog(view:AlertDialog) {
         field.setMenuOpen(true)
@@ -886,7 +886,7 @@ class MainActivity : Activity(), MenuSaveOwner {
                 val x=slotDirectory.open(slot)
                 if(x.state==SlotState.VACANT && slotDirectory.files(slot).vacant) HeroWardrobe(this).releaseVacant(slot)
                 SlotSummary(slot,x.state,x.seed,x.notice,x.terrainLabel(),
-                    if(x.state==SlotState.READY)HeroWardrobe(this).displayName(slot) else slot.displayName)
+                    if(x.state==SlotState.READY)HeroWardrobe(this).displayName(slot) else slot.displayName,x.discoveryLabel())
             }
             handler.post {
                 if(isDestroyed || isFinishing || dialog!==loading || !loading.isShowing) return@post
@@ -899,7 +899,7 @@ class MainActivity : Activity(), MenuSaveOwner {
                         SlotState.INTERRUPTED -> "interrupted, preserved"
                     }
                     val generator=entry.terrain
-                    "${entry.displayName}$generator · $status"+(if(entry.slot==currentSlot) " · active" else "")
+                    "${entry.displayName}$generator · $status"+(if(entry.slot==currentSlot) " · active" else "")+entry.discoveries
                 }.toTypedArray()
                 val enabled=entries.map { entry ->
                     expeditionRowActionable(entry.slot==currentSlot,entry.state==SlotState.READ_ONLY,BuildConfig.DEBUG)
@@ -1340,11 +1340,13 @@ class MainActivity : Activity(), MenuSaveOwner {
     }
 
     private fun activate(slot:WorldSlot,plan:ExpeditionPlan?) {
-        val loading=AlertDialog.Builder(this).setTitle(slot.displayName).setMessage("Opening the local expedition…").create()
+        val progress=if(plan?.continentalSize!=null)CreationProgress(this,slot,plan) else null
+        val loading=progress?.dialog ?: AlertDialog.Builder(this).setTitle(slot.displayName).setMessage("Opening the local expedition…").create()
         replaceDialog(loading)
+        if(progress!=null && ownsModal(loading))FieldworkSkin.decorateShown(loading)
         WorldLane.worker.execute {
             val creation=plan?.commit(this,slotDirectory,slot) { stage ->
-                handler.post { if(ownsModal(loading))loading.setMessage(stage) }
+                if(progress!=null)handler.post { if(ownsModal(loading))progress.showStep(stage) }
             }
             val result=creation?.opening ?: slotDirectory.open(slot)
             val ready=if(creation!=null) creation.status==WorldCreationStatus.CREATED

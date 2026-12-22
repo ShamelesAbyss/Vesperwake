@@ -7,6 +7,8 @@ import java.nio.file.LinkOption
 import java.nio.file.Path
 import java.nio.file.StandardOpenOption
 
+/** Observed boundaries on the ordered writer. There are no elapsed-time milestones. */
+enum class ContinentalWriteStep { VALIDATE, PUBLISH, REOPEN }
 enum class WorldCreationStatus { CREATED, NOT_CREATED }
 data class WorldCreation(val status:WorldCreationStatus,val opening:SlotOpening)
 
@@ -121,16 +123,25 @@ class SlotDirectory(private val root:Path) {
     /** Keep the returned opening for inspection, not as proof we created it. */
     fun create(slot:WorldSlot,seed:String):SlotOpening=createWithReceipt(slot,seed).opening
     /** Publish only previously encoded native bytes into a confirmed vacant nonlegacy slot. */
-    fun createContinentalWithReceipt(slot: WorldSlot, nativeBytes: ByteArray): WorldCreation {
+    fun createContinentalWithReceipt(
+        slot: WorldSlot,
+        nativeBytes: ByteArray,
+        expectedProfile: Int? = null,
+        onStep: (ContinentalWriteStep) -> Unit = {}
+    ): WorldCreation {
+        onStep(ContinentalWriteStep.VALIDATE)
         if (slot == WorldSlot.LEGACY || !files(slot).vacant ||
             !ContinentalSlotSave.matches(nativeBytes) || nativeBytes.size > ContinentalSlotSave.MAX_BYTES) {
             return WorldCreation(WorldCreationStatus.NOT_CREATED, open(slot))
         }
         val bytes = nativeBytes.copyOf()
-        if (runCatching { Sandbox.decodeNativeSlotMirror(bytes) }.isFailure) {
+        val decoded = runCatching { Sandbox.decodeNativeSlotMirror(bytes) }.getOrNull()
+        if (decoded == null || expectedProfile != null && decoded.savedTerrainProfile != expectedProfile) {
             return WorldCreation(WorldCreationStatus.NOT_CREATED, open(slot))
         }
+        onStep(ContinentalWriteStep.PUBLISH)
         val created = publish(slot, bytes)
+        onStep(ContinentalWriteStep.REOPEN)
         val evidence = files(slot)
         val opening = WorldSlots.inspect(slot, evidence)
         val verified = created && opening.mayAutosave && !evidence.uncommitted &&

@@ -1,12 +1,13 @@
-"""Black-box v3 -> v4. Only entered from smoke_official_apk on a clean verified emulator."""
+"""Black-box v3 -> v4 or v4 -> v5. Only entered from smoke_official_apk on a clean verified emulator."""
 import hashlib
 import json
 import re
 import subprocess
 import time
 import xml.etree.ElementTree as ET
-from smoke_official_apk import PKG, need, stage, xy
+from smoke_official_apk import PKG, close_keyboard, need, stage, verified_discovery_row, xy
 
+OVERDRIVE = "fde6ae130c9497450f1652291515178c3b2546b8e827997d1990045f5b7d638b"
 BASELINE = "a40afa4c919dd7f2d0f739fd138bfbaa5629bad30c2f220001f7c90671bc63e9"
 
 
@@ -17,11 +18,12 @@ def digest(path):
 
 def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_setting):
     old = args.previous or args.apk
-    need(digest(old) == BASELINE, "Unexpected v0.0.3 artifact")
+    baseline=digest(old)
+    need(baseline in (BASELINE,OVERDRIVE), "Unexpected official baseline artifact")
     abi = adb("shell", "getprop", "ro.product.cpu.abilist").strip()
     stage("supported-abis " + abi)
     need("arm64-v8a" in abi.split(","), "This image cannot execute the signed ARM64 packages")
-    report = dict(source=args.source_commit, run=args.workflow_run, baseline=BASELINE,
+    report = dict(source=args.source_commit, run=args.workflow_run, baseline=baseline,
                   abi=abi, physical_device=False, package=PKG, snapshots=[])
 
     def checkpoint(name, **data):
@@ -56,7 +58,7 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
 
     def move(number, before):
         left,top,right,bottom = xy(wait("Vesperwake world",prefix=True))
-        _,dock,_,_ = xy(wait("Jump" if "candidate" in report else "Vesperwake inventory hotbar"))
+        _,dock,_,_ = xy(wait("Jump" if baseline==OVERDRIVE or "candidate" in report else "Vesperwake inventory hotbar"))
         y = top + int((min(bottom,dock)-top)*.76)
         adb("shell","input","touchscreen","swipe",left+int((right-left)*.16),y,
             left+int((right-left)*.35),y,1150,limit=20)
@@ -71,7 +73,7 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
         adb("shell","am","force-stop",PKG)
 
     def install(path, code):
-        options = ["-r"] if code == 4 else []
+        options = ["-r"] if args.previous and path==args.apk else []
         need("Success" in adb("install",*options,path,limit=150), "Install failed")
         package = adb("shell","dumpsys","package",PKG)
         need(f"versionCode={code} " in package and f"versionName=0.0.{code}" in package,
@@ -87,8 +89,99 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
         settle()
         return position(1), stock()
 
+    def select_hero():
+        tap("Heroes")
+        tap("Create Hero")
+        tap_setting("Hero name")
+        adb("shell","input","text","Lark")
+        wait("Lark")
+        tap("Save Hero")
+        wait("Choose Lark for new worlds")
+        tap("Done")
+
+    def create_continent(slot, name, profile):
+        tap("New expedition")
+        wait(f"Start World {slot}")
+        wait("Continental · "+profile)
+        tap_setting("World name, optional")
+        adb("shell","input","text",name)
+        wait(name)
+        close_keyboard(adb)
+        tap_setting("World seed, signed 64-bit integer")
+        adb("shell","input","text","142")
+        wait("142")
+        close_keyboard(adb)
+        wait("142")
+        checkpoint("v5-planner" if profile=="Nightfall" else "v4-planner")
+        tap("Create World")
+        wait(f"World {slot} is ready",seconds=90)
+        tap("Enter expedition")
+        settle()
+        wait("Equipment · Lark")
+
+    def list_worlds():
+        tap("Survey")
+        tap("Manage")
+        wait("Session trailmarks")
+        tap("Worlds")
+        wait("Expeditions")
+
+    def presentation():
+        log = adb("logcat","-d","-s","VesperAwakening:I")
+        presents = re.findall(r"lumen_atlas_resident generation=([1-9][0-9]*) presents=([1-9][0-9]*)",log)
+        need(presents,"No direct Vulkan presentation with resident atlas")
+        return presents[-1]
+
+    def upgrade_overdrive():
+        uid=install(old,4)
+        open_title()
+        select_hero()
+        create_continent(1,"Starfall","Overdrive")
+        before=position(1)
+        saved=move(2,before)
+        inventory=stock()
+        checkpoint("v4-hero-before",seed=142,position=saved,inventory=inventory,hero="Lark",uid=uid)
+        close()
+        need(resume()==(saved,inventory),"Overdrive save changed on baseline cold restart")
+        wait("Equipment · Lark")
+        checkpoint("v4-hero-reopened",position=saved,inventory=inventory)
+        if not args.previous:
+            stage("BASELINE_ONLY_PASS")
+            return
+        close()
+        adb("logcat","-c")
+        need(install(args.apk,5)==uid,"Application UID changed")
+        report["candidate"]=digest(args.apk)
+        need(resume()==(saved,inventory),"Overdrive pose or inventory changed during update")
+        wait("Equipment · Lark")
+        checkpoint("v5-hero-upgraded",hero="Lark",position=saved,inventory=inventory,uid=uid,
+                   presentation=presentation())
+        list_worlds()
+        legacy="World 1 · Starfall · Continental · Overdrive · seed 142"
+        wait(legacy+" · active",enabled=False)
+        close()
+        open_title()
+        create_continent(2,"Wayfarer","Nightfall")
+        arrival=position(1),stock()
+        checkpoint("v5-unified",position=arrival[0],inventory=arrival[1],hero="Lark")
+        close()
+        need(resume()==arrival,"Unified world changed on cold restart")
+        wait("Equipment · Lark")
+        list_worlds()
+        discovered=verified_discovery_row(wait,"World 2 · Wayfarer · Continental · Nightfall · seed 142 · active")
+        wait(legacy)
+        checkpoint("v5-both-worlds",discovered=discovered)
+        tap(legacy)
+        settle()
+        wait("Equipment · Lark")
+        need((position(1),stock())==(saved,inventory),"Visiting the new slot changed the previous world")
+        checkpoint("v5-overdrive-return",position=saved,inventory=inventory,hero="Lark")
+        stage("SIGNED_NIGHTFALL_UPGRADE_PASS")
+
     adb("shell","input","keyevent","KEYCODE_WAKEUP")
     adb("shell","wm","dismiss-keyguard")
+    if baseline==OVERDRIVE:
+        return upgrade_overdrive()
     uid = install(old,3)
     open_title()
     tap_id("awakening_choose")
@@ -152,43 +245,16 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
     # second world and retain the exact upgraded Classic world alongside it.
     close()
     open_title()
-    tap("Heroes")
-    tap("Create Hero")
-    tap_setting("Hero name")
-    adb("shell","input","text","Lark")
-    wait("Lark")
-    tap("Save Hero")
-    wait("Choose Lark for new worlds")
-    tap("Done")
-    tap("New expedition")
-    wait("Start World 2")
-    wait("Continental · Overdrive")
-    tap_setting("World name, optional")
-    adb("shell","input","text","Starfall")
-    wait("Starfall")
-    tap_setting("World seed, signed 64-bit integer")
-    adb("shell","input","text","142")
-    wait("142")
-    checkpoint("v4-planner")
-    tap("Create World")
-    wait("World 2 is ready",seconds=90)
-    tap("Enter expedition")
-    settle()
-    wait("Equipment · Lark")
+    select_hero()
+    create_continent(2,"Starfall","Overdrive")
     spawn, initial = position(1), stock()
     checkpoint("v4-hero",hero="Lark",position=spawn,inventory=initial)
     close()
     resumed, owned = resume()
     wait("Equipment · Lark")
     need(resumed == spawn and owned == initial,"Hero world did not survive exit")
-    log = adb("logcat","-d","-s","VesperAwakening:I")
-    presents = re.findall(r"lumen_atlas_resident generation=([1-9][0-9]*) presents=([1-9][0-9]*)",log)
-    need(presents,"No direct Vulkan presentation with resident atlas")
-    checkpoint("v4-hero-restored",hero="Lark",position=resumed,inventory=owned,presentation=presents[-1])
-    tap("Survey")
-    tap("Manage")
-    wait("Session trailmarks")
-    tap("Worlds")
+    checkpoint("v4-hero-restored",hero="Lark",position=resumed,inventory=owned,presentation=presentation())
+    list_worlds()
     wait("World 2 · Starfall · Continental · Overdrive · seed 142 · active",enabled=False)
     wait("World 1 · Classic · seed 8")
     checkpoint("v4-both-worlds")
