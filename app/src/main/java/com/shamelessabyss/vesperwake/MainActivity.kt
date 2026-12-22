@@ -1983,7 +1983,8 @@ class MainActivity : Activity(), MenuSaveOwner {
     }
     // Main-thread only. Query the display on attachment and mode changes, not
     // from every frame submission. Recheck on folding and activity migration.
-    private var liveDisplayHz = 60
+    internal var liveDisplayHz = 60
+        private set
     private val displayEvents=object:android.hardware.display.DisplayManager.DisplayListener {
         override fun onDisplayAdded(displayId:Int) = refresh()
         override fun onDisplayRemoved(displayId:Int) = refresh()
@@ -2261,6 +2262,28 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             put("samples",w.samples)
             for(q in intArrayOf(50,95,99))put("p"+q+"_ms",w.percentileMs(q) ?: org.json.JSONObject.NULL)
         }
+        fun range(r:SceneRange)=org.json.JSONObject().apply {
+            val data=r.sortedUs()
+            put("samples",data.size)
+            for(q in intArrayOf(50,95,99))put("p"+q+"_us",
+                if(data.isEmpty())org.json.JSONObject.NULL else data[(data.size*q+99)/100-1])
+            put("worst_us",r.worstUs)
+        }
+        fun crossings(s:SceneIntervals)=org.json.JSONObject().apply {
+            put("crossings",s.crossings)
+            put("last_from",s.from)
+            put("last_to",s.to)
+            put("intervals",s.pairs)
+            put("same_present",s.samePresent)
+            put("gaps_over_50ms",s.gaps)
+            put("over_budget",s.overBudget)
+            put("estimated_missed_vsyncs",s.missedPeriods)
+            put("callbacks",range(s.intervals))
+            put("background_cpu",range(s.builderCpu))
+            put("worst_previous_background_cpu_us",s.worstPreviousBuilderUs)
+            put("worst_previous_prep_us",s.worstPreviousPrepUs)
+            put("worst_previous_jni_us",s.worstPreviousJniUs)
+        }
         return org.json.JSONObject().apply {
             put("bucket_ms",1)
             put("overflow_ms",250)
@@ -2273,6 +2296,17 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 put("previous_frame",playTiming.worstPreviousFrame)
                 put("previous_prep_us",playTiming.worstPreviousPrepUs)
                 put("previous_jni_us",playTiming.worstPreviousJniUs)
+            })
+            put("scene_transitions",org.json.JSONObject().apply {
+                put("window_ms",400)
+                put("recent_capacity",240)
+                put("current_display_hz",(context as? MainActivity)?.liveDisplayHz ?: 0)
+                put("star_cache_hits",vkBgBatch.starHits)
+                put("star_cache_fills",vkBgBatch.starBuilds)
+                put("biome",crossings(playTiming.biome))
+                put("depth",crossings(playTiming.depth))
+                put("rain",crossings(playTiming.rain))
+                put("steady",crossings(playTiming.steady))
             })
             put("action_changes",roadAccessibility.changes)
             put("action_repeats",roadAccessibility.repeats)
@@ -2338,6 +2372,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val renderedInputProof=if(BuildConfig.DEBUG) DoubleArray(9) else null
     private val caveProbeOrigin=if(BuildConfig.DEBUG) IntArray(2) else null
     private val playTiming=PlayIntervals()
+    private var sceneRegion=0
+    private var sceneDepth=0
+    private var sceneRain=0
+    private var sceneBuilderUs=-1L
     private val frameTimes=FrameWindow()
     private val drawTimes=FrameWindow()
     private val drawWall=DrawWallSamples()
@@ -2379,6 +2417,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             val proof=if(sampleCosts) proofWithCosts else proofOnly
             // A missing frame or revoked native handle cannot donate old timings.
             proof[0]=0L
+            sceneRegion=0
+            sceneBuilderUs=-1L
             latest?.let { p ->
                 val timed=drawWall.shouldTime(active && viewportPlaying && !menuGate.open && isShown && hasWindowFocus())
                 val began=if(timed) android.os.SystemClock.elapsedRealtimeNanos() else 0L
@@ -2390,7 +2430,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             if(gameplayAllowed && isShown && hasWindowFocus() &&
                 readLifecycleState()==StallFlightLog.LIFECYCLE_ACTIVE_PLAY) {
                 playTiming.record(frameTimeNanos,nativeWorldSessionId,proof,vulkanSubmittedFrames,
-                    lastKotlinPrepUs,lastJniSubmitUs)
+                    lastKotlinPrepUs,lastJniSubmitUs,sceneRegion,sceneDepth,sceneRain,
+                    sceneBuilderUs,(context as? MainActivity)?.liveDisplayHz ?: 0)
             } else playTiming.interrupt()
             val cbExitNs=android.os.SystemClock.elapsedRealtimeNanos()
             stallFlightLog?.let { log ->
@@ -3103,6 +3144,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             "Active play · ${playTiming.recent.samples} recent intervals · median ${timingTail(playTiming.recent.percentileMs(50))} · p95 ${timingTail(playTiming.recent.percentileMs(95))} · p99 ${timingTail(playTiming.recent.percentileMs(99))}\n" +
             "Since launch · ${playTiming.stalls} gaps over 50 ms · longest ${if(playTiming.pairs==0L) "not sampled" else (playTiming.worstUs/1000L).toString()+" ms"}\n" +
             "Repeat Vulkan counter · ${playTiming.repeatedPresent} of ${playTiming.pairs} active pairs. This can include pending work.\n" +
+            "Region changes · ${playTiming.biome.crossings} crossings · ${playTiming.biome.gaps} gaps over 50 ms within 400 ms · longest ${playTiming.biome.intervals.worstUs/1000L} ms\n" +
             "Frame callback intervals: ${frameTimes.samples} samples; p95 ${timingTail(tail)}\n" +
             "App redraw intervals: ${drawTimes.samples} samples; p95 ${timingTail(drawTail)}\n" +
             "App world draw wall time (1 of 8 eligible draws): ${drawWall.samples} samples; p95 ${timingTail(drawWallTail)}\n" +
@@ -4470,6 +4512,15 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
 
             // BG layer: moon, stars, parallax skyline, strata cave backing
             if((qaPassMask and 4)!=0) {
+                val road=p.road
+                val continental=road?.expedition==true
+                sceneRegion=if(continental)road!!.regionId else if(p.biome==Biome.LANTERNFEN)1 else 6
+                val eye=floor(p.x).toInt()-p.left
+                val surface=if(continental)road!!.surfaceRow else
+                    if(strataRef!=null && eye in 0 until cols)strataRef.elevation(eye) else p.flumeDatum
+                sceneDepth=if(p.y-surface>=4.0)1 else 0
+                sceneRain=if(p.weather==Weather.RAIN)1 else 0
+                val sceneBegan=android.os.Debug.threadCpuTimeNanos()
                 skyTransit.draw(vkBgBatch,width,height,u,cx,cy,p.left,p.top,cols,terrainCells,
                     p.road,p.seed,p.flumeDatum,p.biome,sceneMatchesRaster,daylight.toFloat(),
                     p.clockTicks,t,canAnimateField && !weatherMotionReduced,p.weather==Weather.RAIN)
@@ -4490,6 +4541,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         val sy=floor((my+(strataRef.elevation(sc)-cy).toDouble()*u)).toFloat()
                         if(sy<height) vkBgBatch.rect(sx,sy,sx+u+1f,height.toFloat(),0xc8181229.toInt())
                     }
+                }
+                if(sceneBegan>0L) {
+                    val stop=android.os.Debug.threadCpuTimeNanos()
+                    if(stop>=sceneBegan)sceneBuilderUs=(stop-sceneBegan)/1000L
                 }
             }
 

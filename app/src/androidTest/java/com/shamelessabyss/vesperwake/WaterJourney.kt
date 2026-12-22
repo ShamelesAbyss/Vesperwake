@@ -1120,6 +1120,12 @@ internal class WaterJourney(
                 shot("lanternfen")
                 walk(35); shot("east-marsh")
                 walk(108); shot("steppe")
+                // Seed 237019 crosses from Lanternfen to Vitrial at x=96.
+                // Re-enter twice on the same surface. Do not reset the
+                // renderer, reposition the character or clear the cache.
+                walk(93); shot("west-return")
+                walk(101); shot("east-return")
+                walk(93)
                 walk(133); shot("windbreak")
             },
             "fenreturn" to {
@@ -1239,6 +1245,17 @@ internal class WaterJourney(
                 log("done")
             }
             save()
+            if(from=="fenwalk") {
+                // Sampling after Save keeps serialization out of the walking series.
+                var snapshot=""
+                test.runOnMainSync { snapshot=(field.context as MainActivity).buildEidolithDiagnosticsJson() }
+                val stats=org.json.JSONObject(snapshot).getJSONObject("frame_intervals")
+                    .getJSONObject("scene_transitions").getJSONObject("biome")
+                log("biome crossings="+stats.getLong("crossings")+" pairs="+stats.getLong("intervals"))
+                check(stats.getLong("crossings")>=5 && stats.getLong("intervals")>=5)
+                check(stats.getInt("last_from")==1 && stats.getInt("last_to")==6)
+                check(stats.getJSONObject("callbacks").getLong("p95_us")>0)
+            }
         } catch(t:Throwable) {
             log("failed $t")
             runCatching { shot("failure") }
