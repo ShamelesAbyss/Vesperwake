@@ -100,7 +100,7 @@ internal class MobileHud(private val zoomChanged:(Float)->Unit,private val lookC
                 // Outside the two lower grip zones, a pinch must never start mining.
                 // Ownership is fixed on down even if either thumb crosses a boundary.
                 val cameraZone=(preferences.pinch || preferences.cameraPeek) && y<height*thumbTop
-                if(BuildConfig.RIVER_REPORT && cameraZone || !reducer.down(id,x,y) && cameraZone) {
+                if(BuildConfig.NIGHTFALL && cameraZone || !reducer.down(id,x,y) && cameraZone) {
                     val slot=camera.indexOfFirst { it<0 }
                     if(slot>=0 && reducer.downSpare(id,x,y)) {
                         camera[slot]=id

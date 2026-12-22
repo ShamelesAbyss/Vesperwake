@@ -1103,7 +1103,7 @@ class GenesisSmoke : Instrumentation() {
         target("Start World 1")
         scrollDialogTo(label)
         dialogAction(label)
-        target("Overdrive · experimental")
+        target("Overdrive · living expedition")
         check(target(seed.toString()).isEditable)
         capture("create-1.png")
         dialogAction("Create")

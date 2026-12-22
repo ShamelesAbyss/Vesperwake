@@ -18,9 +18,9 @@ internal class StartupExpeditions(
     private val main = Handler(Looper.getMainLooper())
     private var current: AlertDialog? = null
 
-    private data class Row(val slot: WorldSlot, val state: SlotState?, val seed: Long?, val terrain: String) {
+    private data class Row(val slot: WorldSlot, val state: SlotState?, val seed: Long?, val terrain: String, val displayName:String) {
         val enabled get() = state == SlotState.READY || state == SlotState.VACANT
-        val text: String get() = "${slot.displayName}$terrain · " + when (state) {
+        val text: String get() = "$displayName$terrain · " + when (state) {
             SlotState.READY -> "seed $seed"
             SlotState.VACANT -> if (slot == WorldSlot.LEGACY) "start Classic world" else "empty · create world"
             SlotState.READ_ONLY -> "read-only · kept"
@@ -39,7 +39,8 @@ internal class StartupExpeditions(
         WorldLane.worker.execute {
             val rows = WorldSlot.entries.map { slot ->
                 val existing = runCatching { directory.open(slot) }.getOrNull()
-                Row(slot,existing?.state,existing?.seed,existing?.terrainLabel().orEmpty())
+                Row(slot,existing?.state,existing?.seed,existing?.terrainLabel().orEmpty(),
+                    if(existing?.state==SlotState.READY)HeroWardrobe(activity).displayName(slot) else slot.displayName)
             }
             main.post {
                 if (!owns(waiting)) return@post
@@ -101,7 +102,9 @@ internal class StartupExpeditions(
             .setMessage("Verifying a new save in this empty slot…").setCancelable(false).create()
         show(saving)
         WorldLane.worker.execute {
-            val made = runCatching { plan.commit(activity,directory,slot) }.getOrNull()
+            val made = runCatching { plan.commit(activity,directory,slot) { stage ->
+                main.post { if(owns(saving))saving.setMessage(stage) }
+            } }.getOrNull()
             main.post {
                 if (!owns(saving)) return@post
                 val success = made?.status == WorldCreationStatus.CREATED

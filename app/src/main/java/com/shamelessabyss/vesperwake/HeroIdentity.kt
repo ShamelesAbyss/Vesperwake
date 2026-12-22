@@ -39,6 +39,14 @@ internal data class HeroIdentity(val id: UUID, val name: String, val look: List<
             return HeroIdentity(id,name,look)
         }
 
+        fun matchesOath(binding:String?,world:UUID):Boolean =
+            binding!=null && (2..4).any { binding.startsWith("continental/$it/$world/") }
+
+        fun worldName(binding:String?,entry:String?):String? {
+            if(binding==null || entry==null || !entry.startsWith("$binding|"))return null
+            return entry.substringAfter('|').takeIf(::validName)
+        }
+
         // Exactly the immutable prefix. The VPC1 envelope version and VSPR
         // body version can advance independently without changing identity.
         // Classic has no UUID. Its assignment is local to the slot and seed.
@@ -50,7 +58,7 @@ internal data class HeroIdentity(val id: UUID, val name: String, val look: List<
                 val id=UUID(input.readLong(),input.readLong())
                 val seed=input.readLong()
                 val size=input.readUnsignedByte()
-                if(envelope !in 1..5 || terrain !in 1..3 || id==UUID(0,0) || size !in 0..6) null
+                if(envelope !in 1..5 || terrain !in 1..4 || id==UUID(0,0) || size !in 0..6) null
                 else "continental/$terrain/$id/$seed/$size"
             }
             else -> null

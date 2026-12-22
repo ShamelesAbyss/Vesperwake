@@ -67,7 +67,7 @@ internal class HeroWardrobe(private val files:File,private val store:android.con
     fun record(slot:WorldSlot,oath:HeroOath):Boolean {
         val world=oath.world.toString()
         val id=oath.hero.toString()
-        if(header(slot)?.startsWith("continental/2/$world/")!=true) return false
+        if(!HeroIdentity.matchesOath(header(slot),oath.world)) return false
         if(store.getString("oath."+id,world)!=world || store.getString("oathHero."+world,id)!=id ||
             (!oath.retired && retired(oath.hero))) return false
         val edit=store.edit().putString("oath."+id,world).putString("oathHero."+world,id)
@@ -78,13 +78,20 @@ internal class HeroWardrobe(private val files:File,private val store:android.con
 
     // Run on WorldLane after the slot publisher has verified the exact bytes.
     // This never enables a world to load or changes the publisher's receipt.
-    fun assign(made:WorldCreation?) {
+    fun displayName(slot:WorldSlot):String = runCatching {
+        val tag=store.getString("name."+slot.name,null) ?: return slot.displayName
+        HeroIdentity.worldName(header(slot),tag)?.let { slot.displayName+" · "+it }
+    }.getOrNull() ?: slot.displayName
+
+    fun assign(made:WorldCreation?,name:String="") {
         if(made==null || made.status!=WorldCreationStatus.CREATED) return
         val slot=made.opening.slot
         val identity=header(slot)
         val world=identity?.split('/')?.getOrNull(2)
         val hero=world?.let { read(store.getString("oathHero."+it,null)) } ?: chosen
         val edit=store.edit()
+        if(identity!=null && HeroIdentity.validName(name))edit.putString("name."+slot.name,"$identity|$name")
+        else edit.remove("name."+slot.name)
         if(identity==null || hero==null) {
             edit.remove("world."+slot.name)
         } else {

@@ -9,7 +9,7 @@ import java.nio.ByteBuffer
 import java.util.UUID
 import java.util.zip.CRC32
 
-/** Only the River QA menu calls this. No save payloads, player names, paths or account IDs. */
+/** Opt-in local export via the Android document picker. No save payloads, player names, paths or account IDs. */
 internal object RiverReport {
     private val counters=listOf("ticks","terrain_epoch","mossbound_pick","lamps",
         "requests","full","sampled","reused","pans","invalidations","stationary","edit_overlays",
@@ -17,11 +17,11 @@ internal object RiverReport {
 
     fun world(session:Long, meta:LongArray, committed:ByteArray?, continental:Boolean,
               wild:IntArray?, plane:ByteArray?, tiles:Int, frameTick:Long):JSONObject {
-        check(BuildConfig.RIVER_REPORT && session>0 && meta.size==counters.size)
+        check(BuildConfig.NIGHTFALL && session>0 && meta.size==counters.size)
         val o=JSONObject().put("session",session).put("frame_tick",frameTick)
         counters.forEachIndexed { i,key -> if(meta[i]>=0) o.put(key,meta[i]) }
         o.put("family",if(continental) "VPC1" else "VSPR")
-        if(committed!=null) {
+        if(BuildConfig.RIVER_REPORT && committed!=null) {
             // Identity only, from the already verified writable slot. No new decoder.
             if(continental) {
                 val header=ByteBuffer.wrap(committed)
@@ -55,8 +55,15 @@ internal object RiverReport {
     }
 
     fun freeze(host:String,world:JSONObject):String {
-        check(BuildConfig.RIVER_REPORT)
-        return JSONObject(host).put("snapshot_stage","pre_picker_immutable")
+        check(BuildConfig.NIGHTFALL)
+        val data=JSONObject(host)
+        if(!BuildConfig.RIVER_REPORT) {
+            // Keep only the measurements needed to diagnose a stutter.
+            data.remove("canvas_diagnostics")
+            data.remove("sentinel")
+            data.remove("kotlin_timing")
+        }
+        return data.put("snapshot_stage","pre_picker_immutable")
             .put("game_commit",BuildConfig.FULL_REVISION)
             .put("engine_commit",BuildConfig.FORGE_REVISION)
             .put("manifest_sha256_lf",BuildConfig.FORGE_MANIFEST)
@@ -66,13 +73,14 @@ internal object RiverReport {
     fun document()=Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
         addCategory(Intent.CATEGORY_OPENABLE)
         type="application/json"
-        putExtra(Intent.EXTRA_TITLE,"Vesperwake-River-${BuildConfig.VERSION_CODE}-${BuildConfig.GIT_SHORT_SHA}-${System.currentTimeMillis()}.json")
+        val kind=if(BuildConfig.RIVER_REPORT) "River" else "Gameplay"
+        putExtra(Intent.EXTRA_TITLE,"Vesperwake-$kind-${BuildConfig.VERSION_CODE}-${BuildConfig.GIT_SHORT_SHA}-${System.currentTimeMillis()}.json")
     }
 
     // Require a bounded readback before confirming success. Cloud providers can
     // delay making a file readable. Failure to verify is not proof of deletion.
     fun writeAndVerify(resolver:ContentResolver,uri:Uri,receipt:String):Boolean = runCatching {
-        check(BuildConfig.RIVER_REPORT && uri.scheme==ContentResolver.SCHEME_CONTENT)
+        check(BuildConfig.NIGHTFALL && uri.scheme==ContentResolver.SCHEME_CONTENT)
         val bytes=receipt.toByteArray(Charsets.UTF_8)
         check(bytes.size in 1..1_048_576)
         checkNotNull(resolver.openOutputStream(uri,"wt")).use { it.write(bytes); it.flush() }

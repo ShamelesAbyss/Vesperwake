@@ -30,13 +30,17 @@ val gitShortSha = providers.exec {
     commandLine("git", "rev-parse", "--short=7", "HEAD")
 }.standardOutput.asText.map { it.trim().ifEmpty { "unknown" } }.orElse("unknown").get()
 val riverReport = livingPlanetV && !horizonComparison
-val fullRevision = if (riverReport) providers.exec {
+// The standard ARM game and the release-mode preflight use the same expedition
+// code. The debug compatibility fixtures keep their own input and survey contract.
+val nightfall = riverReport || !(enableVulkanProbe || enableWsi || genesisPreview || prismaPreview ||
+    qaTester || livingPlanetM3 || deepCountryQa || livingPlanetV || debugX64)
+val fullRevision = if (nightfall) providers.exec {
     commandLine("git", "rev-parse", "HEAD")
 }.standardOutput.asText.get().trim() else ""
 val forgeRecord = rootProject.file("engine/worldforge-vii.json")
-val forgeSha = if (riverReport) Regex(""""commit":\s*"([0-9a-f]{40})"""")
+val forgeSha = if (nightfall) Regex(""""commit":\s*"([0-9a-f]{40})"""")
     .find(forgeRecord.readText())!!.groupValues[1] else ""
-val forgeDigest = if (riverReport) MessageDigest.getInstance("SHA-256")
+val forgeDigest = if (nightfall) MessageDigest.getInstance("SHA-256")
     .digest(forgeRecord.readText().replace("\r\n", "\n").toByteArray()).joinToString("") { "%02x".format(it) } else ""
 val buildFlavorLabel = when {
     ascensionFixtureX64 -> "preflight-x86-fixture"
@@ -58,7 +62,7 @@ require(!ascensionFixtureX64 || listOf(enableWsi,enableVulkanProbe,genesisPrevie
 }
 androidComponents {
     // Explicitly no preview-enabled release variant.
-    beforeVariants(selector().withBuildType("release")) { if (debugX64 || enableWsi || enableVulkanProbe || genesisPreview || prismaPreview || qaTester || livingPlanetM3 || deepCountryQa || livingPlanetV) it.enable = false }
+    beforeVariants(selector().withBuildType("release")) { if (debugX64 || engineeringTools || enableWsi || enableVulkanProbe || genesisPreview || prismaPreview || qaTester || livingPlanetM3 || deepCountryQa || livingPlanetV) it.enable = false }
 }
 android {
     buildFeatures { buildConfig = true }
@@ -90,6 +94,14 @@ android {
     }
     require(!livingPlanetV || hasEidolithFfi) {
         "Build ARM64 libeidolith_ffi.a before assembling Living Planet V"
+    }
+    // Never let a missing archive silently turn a release into a shell.
+    tasks.matching { it.name == "preReleaseBuild" }.configureEach {
+        doFirst {
+            check(hasEidolithFfi && eidolithFfi.length() > 0 && nightfall) {
+                "Build the matching EIDOLITH archive before configuring a Nightfall release"
+            }
+        }
     }
     if (enableVulkanProbe || enableWsi || hasEidolithFfi) {
         ndkVersion = "27.2.12479018"
@@ -126,6 +138,7 @@ android {
         buildConfigField("boolean", "VULKAN_PROBE", enableVulkanProbe.toString())
         buildConfigField("boolean", "WSI_PREVIEW", enableWsi.toString())
         buildConfigField("boolean", "EIDOLITH_NATIVE", hasEidolithFfi.toString())
+        buildConfigField("boolean", "NIGHTFALL", nightfall.toString())
         buildConfigField("boolean", "RIVER_REPORT", riverReport.toString())
         buildConfigField("String", "FULL_REVISION", "\"$fullRevision\"")
         buildConfigField("String", "FORGE_REVISION", "\"$forgeSha\"")
@@ -146,7 +159,7 @@ android {
                     val cmakeArgs = mutableListOf(
                         "-DVESPER_PROBE=${if(enableVulkanProbe) "ON" else "OFF"}",
                         "-DVESPER_WSI=${if(enableWsi) "ON" else "OFF"}",
-                        "-DVESPER_RIVER_REPORT=${if(riverReport) "ON" else "OFF"}",
+                        "-DVESPER_NIGHTFALL=${if(nightfall) "ON" else "OFF"}",
                         "-DVESPER_RIVER_IDLE_TRANSFER=OFF",
                         "-DVESPER_RIVER_OWNERS=${if(livingPlanetV && trailsX64) "ON" else "OFF"}",
                         "-DVESPER_HORIZON_COMPARISON=${if(horizonComparison) "ON" else "OFF"}",

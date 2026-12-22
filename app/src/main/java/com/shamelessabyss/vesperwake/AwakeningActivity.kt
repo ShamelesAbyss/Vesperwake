@@ -245,7 +245,7 @@ class AwakeningActivity : Activity() {
             id = R.id.awakening_enter
             setOnClickListener {
                 if(active && !entering && intro==null) {
-                    if(BuildConfig.RIVER_REPORT && !expeditionPreferences(this@AwakeningActivity).contains("active"))
+                    if(BuildConfig.NIGHTFALL && !expeditionPreferences(this@AwakeningActivity).contains("active"))
                         picker().show(resumeOriginal=true)
                     else enterExpedition(null)
                 }
@@ -275,7 +275,7 @@ class AwakeningActivity : Activity() {
         // claiming any slot while the player is still in presentation.
         val activeSlot = runCatching { expeditionPreferences(this).getString("active",null) }.getOrNull()
         val actions = when {
-            !BuildConfig.RIVER_REPORT -> listOf(enter,choose,settings)
+            !BuildConfig.NIGHTFALL -> listOf(enter,choose,settings)
             WorldSlot.entries.any { it.name == activeSlot } -> listOf(enter,fresh,choose,settings)
             else -> listOf(fresh,enter,choose,settings)
         }
