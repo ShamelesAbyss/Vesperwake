@@ -78,7 +78,7 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
     private val spring=a[27]
     val expedition=a[27]==0x54524c31
     val fighting=!expedition && a[10]!=0
-    val region get()=when(a[10]){
+    val region get()=when(regionId){
         1->"Lanternfen";2->"Windgrass";3->"Cloudpine";4->"Rimepeak"
         5->"Sunscar";6->"Vitrial Steppe";7->"Dreadtide";8->"Auroral Sea"
         9->"Rootlands";10->"Sporewood";11->"Hollow Deeps";12->"Crystal Vault"
@@ -480,14 +480,17 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
     }
 
     val surfaceRow get() = a[16]
-    val regionId get() = a[10]
-    fun skyRegion(cy:Double):Int = when {
+    // The shared score and panorama follow Rust's regional observation.
+    // TRL1 remains local for scenery, hazards and every interaction.
+    private val horizon=if(expedition)scenery?.horizon?.takeIf { it in 1..23 } else null
+    val regionId get() = horizon ?: a[10]
+    fun skyRegion(cy:Double):Int = horizon ?: when {
         deepBackdrop(cy) -> a[10]
         wild!=null && cy>a[16]+9.0 && a[10] !in 7..20 -> 24
         a[10] in 1..20 -> a[10]
         else -> 1
     }
-    private fun deepBackdrop(cy:Double)=expedition && cy>a[16]+1.0 && a[10] in 21..23 &&
+    private fun deepBackdrop(cy:Double)=if(horizon!=null) horizon in 21..23 else expedition && cy>a[16]+1.0 && a[10] in 21..23 &&
             a[25]==a[10]-20 && a[26]==a[25]
 
     fun distant(b:LumenQuadBatch,width:Int,height:Int,cx:Double,cy:Double,u:Float,day:Float,
@@ -1022,7 +1025,7 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
     }
     fun horizon(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Double,u:Float,tick:Long,skyDrawn:Boolean=false) {
         if(deepBackdrop(cy)){
-            if(!skyDrawn)deepSky(b,my,cx,cy,u,tick,a[10],a[16].toDouble())
+            if(!skyDrawn)deepSky(b,my,cx,cy,u,tick,regionId,a[16].toDouble())
             return
         }
         if(!expedition || a[2]==0)return

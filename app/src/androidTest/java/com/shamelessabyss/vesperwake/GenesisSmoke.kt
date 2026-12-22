@@ -1082,7 +1082,11 @@ class GenesisSmoke : Instrumentation() {
 
     private fun openFixturePlanner(number:Int) {
         target("Start World $number")
-        if(BuildConfig.RIVER_REPORT) {
+        // The upgrade journey deliberately drives the actual Preview 08
+        // package before installing this APK. That planner predates Nightfall.
+        @Suppress("DEPRECATION")
+        val installed=targetContext.packageManager.getPackageInfo(targetContext.packageName,0).versionCode
+        if(BuildConfig.RIVER_REPORT && installed!=30013) {
             dialogAction("QA route fixtures")
             target("Moonfir Grove")
         }

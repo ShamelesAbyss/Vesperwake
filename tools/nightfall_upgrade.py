@@ -80,7 +80,19 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
         adb("shell","input","touchscreen","swipe",left+int((right-left)*.16),y,
             left+int((right-left)*.35),y,1150,limit=20)
         time.sleep(1.5)
-        after = position(number)
+        try:
+            after = position(number)
+        except RuntimeError as error:
+            # Seed 142 has a ledge east of spawn. A player straddling its
+            # edge has no markable footing. Take one more real step and
+            # require the same missing mark, never infer a coordinate.
+            if baseline!=OVERDRIVE or str(error)!=f"Fresh world never reported trailmark {number}":
+                raise
+            png("v4-step.png")
+            adb("shell","input","touchscreen","swipe",left+int((right-left)*.16),y,
+                left+int((right-left)*.35),y,780,limit=20)
+            time.sleep(2)
+            after=position(number)
         need(after[0] > before[0], f"Expected eastward movement {before} -> {after}")
         return after
 

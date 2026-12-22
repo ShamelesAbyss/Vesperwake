@@ -2319,6 +2319,14 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             put("action_changes",roadAccessibility.changes)
             put("action_repeats",roadAccessibility.repeats)
             put("redraw",buckets(drawTimes))
+            latest?.road?.scenery?.let { sky ->
+                put("region_active",sky.horizon)
+                put("region_switches",sky.skyChanges)
+                put("region_column_reads",sky.skyReads)
+                put("region_sample",sky.sampledRegion)
+                put("region_sample_changes",sky.sampleChanges)
+                put("region_support_pct",sky.regionalShare)
+            }
             put("grove_columns",latest?.road?.scenery?.forest?.size?.div(7) ?: 0)
             put("bg_dropped",vkBgBatch.dropped)
             put("mask_hits",layerReuses)
@@ -2831,11 +2839,12 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             else->0
         }
         if(!read(96))return null
-        rootsScratch.copyInto(groveKey,0,0,6)
+        rootsScratch.copyInto(groveKey,0,0,12)
         val trees=groveWindow.read(sid,left,cols,groveKey) { id,out,offset ->
             if(!read(id))false else { rootsScratch.copyInto(out,offset); true }
         } ?: return null
-        return RootsPanel(page,p,trees,if(page==2 || p[2]==1)columns(70,4) else IntArray(0),river,worn,RootsPanel.victoryMask(wild))
+        return RootsPanel(page,p,trees,if(page==2 || p[2]==1)columns(70,4) else IntArray(0),river,worn,RootsPanel.victoryMask(wild),
+            groveKey[6],groveKey[7],groveKey[8],groveKey[9],groveKey[10],groveKey[11])
     }
     private var roadTarget:RoadTarget?=null
     private var roadDown:RoadTarget?=null
