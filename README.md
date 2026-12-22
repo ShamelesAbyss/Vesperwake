@@ -7,7 +7,7 @@
 <p align="center"><strong>Offline Android sandbox &nbsp; · &nbsp; Seeded worlds &nbsp; · &nbsp; Built on EIDOLITH</strong></p>
 
 <p align="center">
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.3/Vesperwake-v0.0.3-android.apk"><strong>Download v0.0.3 for ARM64</strong></a> &nbsp; ✦ &nbsp;
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.4/Vesperwake-v0.0.4-android.apk"><strong>Download v0.0.4 for ARM64</strong></a> &nbsp; ✦ &nbsp;
   <a href="assets/cinematics/vesperwake-opening-cinematic.mp4">Watch The Awakening</a> &nbsp; ✦ &nbsp;
   <a href="docs/evidence/genesis/vitrial-hush-generated.wav">Hear Vitrial Hush</a>
 </p>
@@ -21,6 +21,14 @@ You play the **Surveyor**. Dig through the ridge, build a trail camp and leave l
 </p>
 
 ## The World Remembers · v0.0.4
+
+<p align="center">
+  <img width="29%" src="docs/evidence/v0.0.4/v4-upgraded.png" alt="The upgraded Classic world beneath the aqueduct, with three earth and two moss on the belt">
+  <img width="29%" src="docs/evidence/v0.0.4/v4-hero-restored.png" alt="Lark returns to Starfall at sunset, above the cavern floor">
+  <img width="29%" src="docs/evidence/v0.0.4/v4-both-worlds.png" alt="The Classic save and the new Continental world together in the expedition list">
+</p>
+
+From the signed release on an Android 14 emulator using the ARM64 native bridge. [See the ten captures](docs/evidence/v0.0.4) and [in-place upgrade record](docs/evidence/v0.0.4/upgrade.json).
 
 [Player guide and save notes](release/v0.0.4.md) · [Release history](https://github.com/ShamelesAbyss/Vesperwake/releases)
 
@@ -48,7 +56,7 @@ These entries trace the builds that led to [the combined game](https://github.co
 | **River QA** · [Lantern Reach 30036](release/river-30036.md) | Choose **New expedition** from the launcher or resume a slot from [Glass Dawn 30035](release/river-30035.md). Try the folding belt, portrait pack, regional skylines and longer woodland views. Isolated tester track. |
 | **Signed release** · `7c798f1` | Lanternfen Moonrise, Rust world simulation and saves, LUMEN Direct Vulkan, updated Fieldwork screens and offline diagnostics. |
 | **Development** · [`main`](https://github.com/ShamelesAbyss/Vesperwake/tree/main) | [Tested Overdrive integration #174](https://github.com/ShamelesAbyss/Vesperwake/pull/174): WorldForge Continental as an opt-in generator for new worlds (Classic is still the default), plus Moonrise II’s Water Road, Reed Regent and Chime Spire. This is newer than the signed release. |
-| **v0.0.4 development** · [The World Remembers #182](https://github.com/ShamelesAbyss/Vesperwake/pull/182) | In Continental Tiny, seed `40101`, fell a tree east of camp and follow the flint west. Restore the watercourse, or open **Dig → Camp** to raise a cabin and make it your home. [Player notes and save precautions](release/v0.0.4.md) |
+| **v0.0.4** · [The World Remembers #182](https://github.com/ShamelesAbyss/Vesperwake/pull/182) | In Continental Tiny, seed `40101`, fell a tree east of camp and follow the flint west. Restore the watercourse, or open **Dig → Camp** to raise a cabin and make it your home. [Player notes and save precautions](release/v0.0.4.md) |
 | **Earlier Astra preview** · [Ruin Trails #177](https://github.com/ShamelesAbyss/Vesperwake/pull/177) | Moonrise III and terrain-driven discoveries, including the Wind Belfry, Buried Moth Stair and Pearl Beacon. Separate QA track; not in the stable APK. |
 | **Living Planet** · [The River Remembers #179](https://github.com/ShamelesAbyss/Vesperwake/pull/179) | The reservoir, mill and Home share a water supply. |
 
@@ -58,11 +66,11 @@ These entries trace the builds that led to [the combined game](https://github.co
 
 ## First expedition
 
-**[Convergence · v0.0.3](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.3)** is the public release. It targets ARM64 phones and foldables running Android 8.0 or newer with Vulkan support. No account or network connection is required to play.
+**[The World Remembers · v0.0.4](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.4)** is the current stable release. It targets ARM64 phones and foldables running Android 8.0 or newer with Vulkan support. No account or network connection is required to play.
 
-[Signed APK](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.3/Vesperwake-v0.0.3-android.apk) · [SHA-256 checksums](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.3/SHA256SUMS.txt) · [Build record](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/50598322105) · [All releases](https://github.com/ShamelesAbyss/Vesperwake/releases)
+[Signed APK](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.4/Vesperwake-v0.0.4-android.apk) · [SHA-256 checksums](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.4/SHA256SUMS.txt) · [Build record](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/51021371057) · [All releases](https://github.com/ShamelesAbyss/Vesperwake/releases)
 
-If you're coming from v0.0.2, install the signed update over your existing game. **Uninstalling can erase your local worlds.**
+If you're coming from v0.0.3, install the signed update over your existing game. **Uninstalling can erase your local worlds.**
 
 <p align="center">
   <img src="docs/gallery/moonrise-compact-host.png" width="64%" alt="Lanternfen Moonrise menu in landscape, with the falls to the right of the menu">
@@ -93,7 +101,7 @@ If you're coming from v0.0.2, install the signed update over your existing game.
 
 **Afterglow · River QA 30046** &nbsp; / &nbsp; [Development build #182](https://github.com/ShamelesAbyss/Vesperwake/pull/182)
 
-These seven screenshots come from the Android emulator running the private River build. They show the controls and terrain in development for v0.0.4. The public APK above is Convergence.
+These seven emulator screenshots show the earlier River QA controls and terrain. The signed release captures appear at the top of this page.
 
 <p align="center">
   <img width="49%" src="docs/gallery/afterglow/lanternfen.png" alt="Rain in Lanternfen, with willow branches hanging over a broken aqueduct and a turquoise waterfall">
@@ -125,13 +133,13 @@ There are three places to follow Vesperwake. Choose the one that matches what yo
 
 | Edition | Where to start |
 | --- | --- |
-| **[Convergence](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.3)** · signed v0.0.3 | Download the public APK for Lanternfen Moonrise, camp building, Fieldwork and the two-light challenge. |
+| **[Convergence](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.3)** · signed v0.0.3 | Previous release with Lanternfen Moonrise, camp building, Fieldwork and the two-light challenge. |
 | **[The World Remembers](https://github.com/ShamelesAbyss/Vesperwake/pull/181)** · merged source | Build `main` to explore the Water Road or create a Continental world. [Integration ledger](docs/WORLD_REMEMBERS_INTEGRATION.md) |
-| **[Nightfall III](https://github.com/ShamelesAbyss/Vesperwake/pull/182)** · v0.0.4 in development | Follow the River tests for expanded wildlife, fishing, homes, sky routes and both paths to Ascension. The QA app has its own storage. |
+| **[Nightfall III](https://github.com/ShamelesAbyss/Vesperwake/pull/182)** · signed v0.0.4 | Explore expanded wildlife, fishing, homes, sky routes and both paths to Ascension. The QA app has its own storage. |
 
 ### Which way does the river run?
 
-In the merged game, a new **Classic** slot follows the authored Water Road. Choose **Continental** in a vacant numbered slot for terrain shaped by WorldForge. Pick Tiny, Small, Medium, Large, Vast, Colossal or Titanic. Existing worlds reopen with their recorded generator.
+New expeditions default to **Continental · Overdrive** in a vacant numbered slot. Choose **Advanced settings → Legacy Classic terrain** for the earlier Water Road. Pick Tiny, Small, Medium, Large, Vast, Colossal or Titanic. Existing worlds reopen with their recorded generator.
 
 For a short expedition, choose **Continental · Tiny · Medium difficulty** and leave Permanent Death off. The same supplies lead you in different directions.
 

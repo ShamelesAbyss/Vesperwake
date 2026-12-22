@@ -1,0 +1,177 @@
+{
+  "source": "1aee692b44618c33cb43442c44a0568fe8b873e6",
+  "run": "51022451402",
+  "baseline": "a40afa4c919dd7f2d0f739fd138bfbaa5629bad30c2f220001f7c90671bc63e9",
+  "abi": "x86_64,arm64-v8a",
+  "physical_device": false,
+  "package": "com.shamelessabyss.vesperwake",
+  "snapshots": [
+    {
+      "stage": "v3-world",
+      "capture": {
+        "sha256": "e0b8cacac64208dcb578a0f64085b9860ee780839166d3297450bb2db3b9a65a",
+        "width": 1080,
+        "height": 2400
+      },
+      "seed": 8,
+      "start": [
+        0,
+        9
+      ],
+      "moved": [
+        5,
+        9
+      ],
+      "inventory": {
+        "Earth": 3,
+        "Moss": 2,
+        "Stone": 0,
+        "Lumen": 0
+      },
+      "uid": "package:com.shamelessabyss.vesperwake uid:10192"
+    },
+    {
+      "stage": "v3-reopened",
+      "capture": {
+        "sha256": "6d0011f32e93125480d78d00d18b9cd4e3b8f182e610a9b70844711abe83c361",
+        "width": 1080,
+        "height": 2400
+      },
+      "position": [
+        5,
+        9
+      ],
+      "inventory": {
+        "Earth": 3,
+        "Moss": 2,
+        "Stone": 0,
+        "Lumen": 0
+      }
+    },
+    {
+      "stage": "v4-upgraded",
+      "capture": {
+        "sha256": "475b5d26c333a3d2782089f5b165bfb25e0588eeb28af50509bca286e575d85a",
+        "width": 1080,
+        "height": 2400
+      },
+      "position": [
+        5,
+        9
+      ],
+      "inventory": {
+        "Earth": 3,
+        "Moss": 2,
+        "Stone": 0,
+        "Lumen": 0
+      },
+      "hero": "Equipment \u00b7 Saltglass Surveyor",
+      "uid": "package:com.shamelessabyss.vesperwake uid:10192"
+    },
+    {
+      "stage": "v4-gameplay",
+      "capture": {
+        "sha256": "a39d388da810a4bc21108c83bc24792e48e05a333ae37b8a7f43ab7845429ff0",
+        "width": 1080,
+        "height": 2400
+      },
+      "position": [
+        9,
+        9
+      ],
+      "inventory": {
+        "Earth": 3,
+        "Moss": 2,
+        "Stone": 0,
+        "Lumen": 0
+      }
+    },
+    {
+      "stage": "v4-reopened",
+      "capture": {
+        "sha256": "808c0ba1c49de92daa2211d7ce673805fcb7d66a1ff69f5f2b39596149653348",
+        "width": 1080,
+        "height": 2400
+      },
+      "position": [
+        9,
+        9
+      ],
+      "inventory": {
+        "Earth": 3,
+        "Moss": 2,
+        "Stone": 0,
+        "Lumen": 0
+      },
+      "hero": "Equipment \u00b7 Saltglass Surveyor"
+    },
+    {
+      "stage": "v4-slot",
+      "capture": {
+        "sha256": "0c4212b9e42083449f85708efbe4a95c23fb69f042080c78fdf18aeff4d934cb",
+        "width": 1080,
+        "height": 2400
+      },
+      "seed": 8
+    },
+    {
+      "stage": "v4-planner",
+      "capture": {
+        "sha256": "232c44b5d98baf6aa391a3a4ef1213a760a7a5e50733a6eb86583243113a9cf3",
+        "width": 1080,
+        "height": 2400
+      }
+    },
+    {
+      "stage": "v4-hero",
+      "capture": {
+        "sha256": "51ce1c1e15e0251bbc15baf09a95cf7e14399445ba1e6b3f80be1606e98a528a",
+        "width": 1080,
+        "height": 2400
+      },
+      "hero": "Lark",
+      "position": [
+        277,
+        2
+      ],
+      "inventory": {
+        "Earth": 0,
+        "Moss": 0,
+        "Stone": 0,
+        "Lumen": 0
+      }
+    },
+    {
+      "stage": "v4-hero-restored",
+      "capture": {
+        "sha256": "01aba86e144148b2a60625956c623a80a428a8497cd685e1e6156a5f3d7204d2",
+        "width": 1080,
+        "height": 2400
+      },
+      "hero": "Lark",
+      "position": [
+        277,
+        2
+      ],
+      "inventory": {
+        "Earth": 0,
+        "Moss": 0,
+        "Stone": 0,
+        "Lumen": 0
+      },
+      "presentation": [
+        "3",
+        "1"
+      ]
+    },
+    {
+      "stage": "v4-both-worlds",
+      "capture": {
+        "sha256": "5f2923387933af47609d5edd273d6975467793a57ae4b4736e40ce0affbe40a1",
+        "width": 1080,
+        "height": 2400
+      }
+    }
+  ],
+  "candidate": "fde6ae130c9497450f1652291515178c3b2546b8e827997d1990045f5b7d638b"
+}
