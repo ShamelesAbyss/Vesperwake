@@ -4,6 +4,8 @@
 //! fields share one global lattice through chunk and region boundaries. Field
 //! version changes are terrain changes: a host must pin its selected profile.
 
+pub mod character;
+
 use super::WorldKey;
 use crate::chunk::{Chunk, CHUNK_SIDE};
 use crate::genesis::{self, Cell, Habitat, Layer, Matter, AREA};

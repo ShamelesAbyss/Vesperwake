@@ -47,8 +47,10 @@ impl EcologySim {
         }
     }
 
-    /// Advance ecology by `target_tick` (strictly idempotent: reloading at the
-    /// same `target_tick` grants ZERO duplicate growth!).
+    /// Advance ecology deterministically up to `target_tick`.
+    /// Replay-equivalent across any chunked schedule: jumping `0 -> 24` produces
+    /// the exact same patch state as `0 -> 6 -> 12 -> 18 -> 24` or 24 single ticks!
+    /// Reloading at the same `target_tick` grants ZERO duplicate growth.
     pub fn advance_to(&mut self, target_tick: u64) -> EcoTickReport {
         if target_tick <= self.tick {
             return EcoTickReport { tick: self.tick, ..Default::default() };
@@ -58,30 +60,30 @@ impl EcologySim {
             if p.last_tick >= target_tick {
                 continue; // Idempotent guard against reload exploits!
             }
-            let delta = (target_tick - p.last_tick).min(16) as u16;
-            if p.moisture < 150 {
-                // Drought drives dormancy / dieback
-                p.dormant = true;
-                let loss = delta * 8;
-                let before = p.biomass;
-                p.biomass = p.biomass.saturating_sub(loss);
-                if before > 0 && p.biomass == 0 {
-                    rep.deaths += 1;
+            while p.last_tick < target_tick {
+                if p.moisture < 150 {
+                    // Drought drives dormancy / dieback
+                    p.dormant = true;
+                    let before = p.biomass;
+                    p.biomass = p.biomass.saturating_sub(8);
+                    if before > 0 && p.biomass == 0 {
+                        rep.deaths += 1;
+                    }
+                    rep.patches_dormant += 1;
+                } else if p.light > 300 && p.nutrients > 100 {
+                    // Recolonization / growth when water + light + finite nutrients exist
+                    let was_zero = p.biomass == 0;
+                    p.dormant = false;
+                    let gain = 6u16.min(p.nutrients);
+                    p.biomass = (p.biomass + gain).min(1000);
+                    p.nutrients = p.nutrients.saturating_sub(gain / 2);
+                    if was_zero && p.biomass > 0 {
+                        rep.births += 1;
+                    }
+                    rep.patches_grown += 1;
                 }
-                rep.patches_dormant += 1;
-            } else if p.light > 300 && p.nutrients > 100 {
-                // Recolonization / growth when water + light + finite nutrients exist
-                let was_zero = p.biomass == 0;
-                p.dormant = false;
-                let gain = (delta * 6).min(p.nutrients);
-                p.biomass = (p.biomass + gain).min(1000);
-                p.nutrients = p.nutrients.saturating_sub(gain / 2);
-                if was_zero && p.biomass > 0 {
-                    rep.births += 1;
-                }
-                rep.patches_grown += 1;
+                p.last_tick += 1;
             }
-            p.last_tick = target_tick;
         }
         self.tick = target_tick;
         rep

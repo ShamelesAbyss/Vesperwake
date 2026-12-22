@@ -106,6 +106,32 @@ impl LightingField {
         self.emitters.remove(&id)
     }
 
+    /// Propagate RGB light outward from a caller-provided seed queue with bounded work.
+    fn propagate_queue(&mut self, queue: &mut VecDeque<(i32, i32)>, absorption_at: &impl Fn(i32, i32) -> u8) -> usize {
+        let mut processed = 0usize;
+        while let Some((x, y)) = queue.pop_front() {
+            if processed >= self.max_frontier_nodes {
+                break;
+            }
+            processed += 1;
+            let cur = self.get(x, y);
+            for &(dx, dy) in &[(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                let nx = x + dx;
+                let ny = y + dy;
+                let Some(ni) = self.idx(nx, ny) else { continue };
+                let loss = absorption_at(nx, ny).max(16);
+                let cand = cur.atten(loss);
+                let prev = self.light[ni];
+                let merged = prev.component_max(cand);
+                if merged != prev {
+                    self.light[ni] = merged;
+                    queue.push_back((nx, ny));
+                }
+            }
+        }
+        processed
+    }
+
     /// Reference full deterministic rebuild (sky columns + colored emitters).
     pub fn rebuild_reference(&mut self, absorption_at: impl Fn(i32, i32) -> u8) {
         self.light.fill(LightRgb::ZERO);
@@ -136,30 +162,167 @@ impl LightingField {
             }
         }
 
-        let mut processed = 0usize;
-        while let Some((x, y)) = queue.pop_front() {
-            if processed >= self.max_frontier_nodes {
-                break;
+        let processed = self.propagate_queue(&mut queue, &absorption_at);
+        self.stats.nodes_propagated += processed as u64;
+        self.stats.rebuilds += 1;
+    }
+
+    /// Incremental emitter insertion: propagates ONLY from `(e.x, e.y)`.
+    /// Matches `rebuild_reference()` bit-for-bit on a valid existing field.
+    pub fn apply_emitter_added(&mut self, e: LightEmitter, absorption_at: impl Fn(i32, i32) -> u8) {
+        self.emitters.insert(e.id, e);
+        let mut queue = VecDeque::new();
+        if let Some(i) = self.idx(e.x, e.y) {
+            let next = self.light[i].component_max(e.color);
+            if next != self.light[i] {
+                self.light[i] = next;
+                queue.push_back((e.x, e.y));
             }
-            processed += 1;
-            let cur = self.get(x, y);
-            for &(dx, dy) in &[(1, 0), (-1, 0), (0, 1), (0, -1)] {
-                let nx = x + dx;
-                let ny = y + dy;
-                let Some(ni) = self.idx(nx, ny) else { continue };
-                let loss = absorption_at(nx, ny).max(16);
-                let cand = cur.atten(loss);
-                let prev = self.light[ni];
-                let merged = prev.component_max(cand);
-                if merged != prev {
-                    self.light[ni] = merged;
-                    queue.push_back((nx, ny));
+        }
+        let processed = self.propagate_queue(&mut queue, &absorption_at);
+        self.stats.nodes_propagated += processed as u64;
+        self.stats.incremental_updates += 1;
+    }
+
+    /// Helper: clear a channel-by-channel bounded darkness frontier around `seeds`,
+    /// then re-seed surviving brighter neighbors, live sky cells, and live emitters
+    /// inside the cleared region. Guarantees exact parity with `rebuild_reference()`.
+    fn clear_and_reseed(
+        &mut self,
+        seeds: &[(i32, i32, LightRgb)],
+        absorption_at: &impl Fn(i32, i32) -> u8,
+    ) -> usize {
+        let mut remove_q = VecDeque::new();
+        let mut reseed_q = VecDeque::new();
+        let mut cleared = std::collections::BTreeSet::new();
+
+        for &(sx, sy, old_val) in seeds {
+            if let Some(i) = self.idx(sx, sy) {
+                if old_val.max_chan() > 0 {
+                    remove_q.push_back((sx, sy, old_val));
+                    self.light[i] = LightRgb::ZERO;
+                    cleared.insert((sx, sy));
                 }
             }
         }
 
+        let mut visited = 0usize;
+        while let Some((x, y, old_cur)) = remove_q.pop_front() {
+            if visited >= self.max_frontier_nodes {
+                break;
+            }
+            visited += 1;
+            for &(dx, dy) in &[(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                let nx = x + dx;
+                let ny = y + dy;
+                let Some(ni) = self.idx(nx, ny) else { continue };
+                let nval = self.light[ni];
+                if nval.max_chan() == 0 {
+                    continue;
+                }
+                let loss = absorption_at(nx, ny).max(16);
+                let could_come = old_cur.atten(loss);
+                let r_dep = could_come.r > 0 && nval.r <= could_come.r;
+                let g_dep = could_come.g > 0 && nval.g <= could_come.g;
+                let b_dep = could_come.b > 0 && nval.b <= could_come.b;
+                if r_dep || g_dep || b_dep {
+                    let prev = nval;
+                    self.light[ni] = LightRgb {
+                        r: if r_dep { 0 } else { nval.r },
+                        g: if g_dep { 0 } else { nval.g },
+                        b: if b_dep { 0 } else { nval.b },
+                    };
+                    cleared.insert((nx, ny));
+                    remove_q.push_back((nx, ny, prev));
+                } else {
+                    reseed_q.push_back((nx, ny));
+                }
+            }
+        }
+
+        // Re-seed sky cells in any affected column and any surviving emitters in cleared cells.
+        for &(cx, cy) in &cleared {
+            // Check whether `(cx, cy)` still has unobstructed sky above it.
+            let mut sun = true;
+            let mut wy = self.y_min;
+            while wy <= cy {
+                if absorption_at(cx, wy) >= 120 {
+                    sun = false;
+                    break;
+                }
+                wy += 1;
+            }
+            if sun {
+                if let Some(i) = self.idx(cx, cy) {
+                    self.light[i] = self.light[i].component_max(self.sky_color);
+                    reseed_q.push_back((cx, cy));
+                }
+            }
+        }
+        for e in self.emitters.values() {
+            if let Some(i) = self.idx(e.x, e.y) {
+                if cleared.contains(&(e.x, e.y)) || self.light[i].r < e.color.r || self.light[i].g < e.color.g || self.light[i].b < e.color.b {
+                    self.light[i] = self.light[i].component_max(e.color);
+                    reseed_q.push_back((e.x, e.y));
+                }
+            }
+        }
+        // Also re-seed non-cleared boundary neighbors around cleared cells.
+        for &(cx, cy) in &cleared {
+            for &(dx, dy) in &[(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                let nx = cx + dx;
+                let ny = cy + dy;
+                if !cleared.contains(&(nx, ny)) && self.get(nx, ny).max_chan() > 0 {
+                    reseed_q.push_back((nx, ny));
+                }
+            }
+        }
+
+        visited + self.propagate_queue(&mut reseed_q, absorption_at)
+    }
+
+    /// Incremental emitter removal matching `rebuild_reference()` bit-for-bit.
+    pub fn apply_emitter_removed(&mut self, id: u64, absorption_at: impl Fn(i32, i32) -> u8) -> Option<LightEmitter> {
+        let removed = self.emitters.remove(&id)?;
+        let old = self.get(removed.x, removed.y);
+        let processed = self.clear_and_reseed(&[(removed.x, removed.y, old)], &absorption_at);
         self.stats.nodes_propagated += processed as u64;
-        self.stats.rebuilds += 1;
+        self.stats.incremental_updates += 1;
+        Some(removed)
+    }
+
+    /// Incremental tile opacity change (e.g. opening/closing a skylight roof).
+    /// Updates only the affected column and local removal/re-propagation frontier.
+    pub fn apply_tile_changed(&mut self, x: i32, y: i32, absorption_at: impl Fn(i32, i32) -> u8) {
+        let mut seeds = Vec::new();
+        // Collect affected vertical segment below `(x, y)` (sky shadow may open or close).
+        let mut wy = y.max(self.y_min);
+        while wy < self.y_min + self.height as i32 {
+            let old = self.get(x, wy);
+            seeds.push((x, wy, old));
+            wy += 1;
+        }
+        let processed = self.clear_and_reseed(&seeds, &absorption_at);
+        // Ensure newly exposed sky column cells also propagate outward even if old was zero.
+        let mut sky_q = VecDeque::new();
+        let mut sun = true;
+        for ly in 0..self.height {
+            let cy = self.y_min + ly as i32;
+            if sun && absorption_at(x, cy) < 120 {
+                if let Some(i) = self.idx(x, cy) {
+                    let next = self.light[i].component_max(self.sky_color);
+                    if next != self.light[i] {
+                        self.light[i] = next;
+                    }
+                    sky_q.push_back((x, cy));
+                }
+            } else {
+                sun = false;
+            }
+        }
+        let p2 = self.propagate_queue(&mut sky_q, &absorption_at);
+        self.stats.nodes_propagated += (processed + p2) as u64;
+        self.stats.incremental_updates += 1;
     }
 
     /// Snapshot buffer for exact parity comparison between incremental & reference.

@@ -265,6 +265,10 @@ internal class SkyTransit {
         }
         // Paint behind all interactive layers. Lamps, minerals and actors
         // stay legible. No terrain read or extra texture is needed here.
+        // One gradient in the existing Vulkan batch. The foreground, HUD
+        // and light mask keep their unmodified contrast.
+        val zenith=sky?.zenith ?: 0
+        if(zenith!=0) b.gradient(0f,0f,w.toFloat(),h.toFloat(),0x29000000 or zenith,0x08000000 or zenith)
         if(veil>0.004) {
             val dusk=(veil*135).toInt() shl 24
             val haze=(veil*66).toInt() shl 24

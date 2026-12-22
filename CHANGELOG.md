@@ -2,6 +2,7 @@
 
 ## v0.0.6 · [Rainline](release/v0.0.6.md)
 
+- Adopt EIDOLITH v0.3.0 for 2D generation, lighting, acoustic paths and collision queries. Preserve the previous furnace boundary on existing saves. Keep prototype 3D code out of Android.
 - Fix Permanent Death creation in Nightfall and Overdrive. Keep the same one-world binding, retirement and Surveyor succession rules.
 - Test nine arrivals and nine save restores per world with earned tools on four Tiny seeds.
 - Keep a slow cold start from abandoning a just-prepared video. Allow a bounded decoder retry behind the skippable cover. Pin both original score recordings in the package verifier.

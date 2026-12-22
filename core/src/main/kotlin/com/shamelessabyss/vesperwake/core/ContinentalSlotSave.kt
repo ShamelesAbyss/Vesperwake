@@ -43,7 +43,14 @@ internal object ContinentalSlotSave {
         repeat(16) { if (b.get() != 0.toByte()) idSet = true }
         require(idSet)
         val seed = b.long
-        require(b.get().toInt() in 0..6 && b.get().toInt() == (when(profile) { 3 -> 'W'.code; 4 -> 'C'.code; UNIFIED -> 'U'.code; else -> 0 }))
+        require(b.get().toInt() in 0..6)
+        val marker = b.get().toInt()
+        require(when (profile) {
+            3 -> marker == 'W'.code
+            4 -> marker == 'C'.code
+            UNIFIED -> marker == 'U'.code || marker == 'I'.code
+            else -> marker == 0
+        })
         val inner = b.int
         require(inner in 74..Sandbox.MAX_SAVE_LENGTH && inner<=bytes.size-HEADER-FOOTER)
         val dataEnd = bytes.size - FOOTER

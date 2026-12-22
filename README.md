@@ -22,6 +22,8 @@ You play the **Surveyor**. Dig through the ridge, build a trail camp and leave l
 
 ## Rainline · v0.0.6 in development
 
+[EIDOLITH v0.3.0 · INFINITUM](https://github.com/ShamelesAbyss/EIDOLITH/releases/tag/v0.3.0) powers Rainline’s 2D worlds. New Nightfall expeditions follow a winding thermal boundary deep below the surface. Earlier expeditions keep their original geology.
+
 Hear [The Well of Stars](soundtrack/runtime/well-of-stars.ogg) and [House at the Rainline](soundtrack/runtime/house-at-the-rainline.ogg). The opening theme returns in 23 regional pieces as you cross the world. The [cue sheet and production sources](soundtrack/README.md) include a way to record each one from the game mixer.
 
 [Rainline](release/v0.0.6.md) brings the neighboring landscape and its sounds into view on a long approach. It also fixes the bark and leaf texture coordinates that could leave gaps or show bits of wildlife in trees.
