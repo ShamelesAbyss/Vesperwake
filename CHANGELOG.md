@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.0.4 · [The World Remembers](release/v0.0.4.md)
+
+- Bring Continental Overdrive, Hero selection and custom world names to the standard ARM64 application. Keep old Classic worlds and saved terrain revisions. Preserve Classic creation in Advanced settings.
+- Add the Pack, survey chart, cabin, grove, fishing, cooking, ore, waterworks, wind bell and Ascension journeys to the standard game. Keep reproducible test presets out of the standard planner.
+- Draw 40 wildlife and enemy bodies and ten bosses from Chimera Foundry in the Vulkan scene. Render the old and incoming skyline across region boundaries. Retain the musical phrase when walking back.
+- Expose an optional gameplay report with frame gaps at weather, depth and biome changes. Include compositor timestamps on drivers that supply them.
+- Check three saves made by the Convergence writer, along with stock, position and reopening in the signed Android upgrade procedure. Keep the original application ID and pinned production certificate.
+
 ### River QA 30046 · [Afterglow](release/river-30046.md)
 
 - Give 40 wild visitors individual positional calls. Keep the existing sound controls and voice limits.

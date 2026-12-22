@@ -190,7 +190,7 @@ def run(args):
     if getattr(args,"verify_upgrade",False):
         from nightfall_upgrade import exercise
         try:
-            return exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png)
+            return exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_setting)
         except Exception:
             try: png("failure.png")
             except Exception: pass

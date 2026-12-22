@@ -20,6 +20,14 @@ You play the **Surveyor**. Dig through the ridge, build a trail camp and leave l
   <a href="#first-expedition">Start playing</a> · <a href="#gallery">Field gallery</a> · <a href="#the-world-remembers">Worlds</a> · <a href="#eidolith">Engine &amp; art</a> · <a href="#build">Build</a> · <a href="#in-memory">In memory</a>
 </p>
 
+## The World Remembers · v0.0.4
+
+[Player guide and save notes](release/v0.0.4.md) · [Release history](https://github.com/ShamelesAbyss/Vesperwake/releases)
+
+Use **Continue** for an existing expedition. To try the new terrain without replacing that save, choose **Heroes**, create a Hero and open **New expedition**. For an early climb, choose Tiny, Medium difficulty and seed `142`. Gather two moss west of camp, then head east to brace the low vane. Name your world so you can find it again.
+
+Open **Survey** for directions to a place you know. Under **Pause → About**, choose **Save gameplay report** to record frame timing on your screen. You can play and save offline.
+
 <details>
 <summary><strong>Expedition archive · development milestones</strong></summary>
 
@@ -40,7 +48,7 @@ These entries trace the builds that led to [the combined game](https://github.co
 | **River QA** · [Lantern Reach 30036](release/river-30036.md) | Choose **New expedition** from the launcher or resume a slot from [Glass Dawn 30035](release/river-30035.md). Try the folding belt, portrait pack, regional skylines and longer woodland views. Isolated tester track. |
 | **Signed release** · `7c798f1` | Lanternfen Moonrise, Rust world simulation and saves, LUMEN Direct Vulkan, updated Fieldwork screens and offline diagnostics. |
 | **Development** · [`main`](https://github.com/ShamelesAbyss/Vesperwake/tree/main) | [Tested Overdrive integration #174](https://github.com/ShamelesAbyss/Vesperwake/pull/174): WorldForge Continental as an opt-in generator for new worlds (Classic is still the default), plus Moonrise II’s Water Road, Reed Regent and Chime Spire. This is newer than the signed release. |
-| **v0.0.4 development** · [The World Remembers #182](https://github.com/ShamelesAbyss/Vesperwake/pull/182) | In Continental Tiny, seed `40101`, fell a tree east of camp and follow the flint west. Restore the watercourse, or open **Dig → Camp** to raise a cabin and make it your home. [Draft notes and save precautions](release/v0.0.4.md) |
+| **v0.0.4 development** · [The World Remembers #182](https://github.com/ShamelesAbyss/Vesperwake/pull/182) | In Continental Tiny, seed `40101`, fell a tree east of camp and follow the flint west. Restore the watercourse, or open **Dig → Camp** to raise a cabin and make it your home. [Player notes and save precautions](release/v0.0.4.md) |
 | **Earlier Astra preview** · [Ruin Trails #177](https://github.com/ShamelesAbyss/Vesperwake/pull/177) | Moonrise III and terrain-driven discoveries, including the Wind Belfry, Buried Moth Stair and Pearl Beacon. Separate QA track; not in the stable APK. |
 | **Living Planet** · [The River Remembers #179](https://github.com/ShamelesAbyss/Vesperwake/pull/179) | The reservoir, mill and Home share a water supply. |
 

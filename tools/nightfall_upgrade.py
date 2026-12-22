@@ -1,7 +1,10 @@
 """Black-box v3 -> v4. Only entered from smoke_official_apk on a clean verified emulator."""
 import hashlib
 import json
+import re
+import subprocess
 import time
+import xml.etree.ElementTree as ET
 from smoke_official_apk import PKG, need, stage, xy
 
 BASELINE = "a40afa4c919dd7f2d0f739fd138bfbaa5629bad30c2f220001f7c90671bc63e9"
@@ -12,7 +15,7 @@ def digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png):
+def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_setting):
     old = args.previous or args.apk
     need(digest(old) == BASELINE, "Unexpected v0.0.3 artifact")
     abi = adb("shell", "getprop", "ro.product.cpu.abilist").strip()
@@ -32,7 +35,12 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png):
         need("Status: ok" in out and "Error:" not in out, out)
         end = time.monotonic() + 75
         while time.monotonic() < end:
-            for entry in nodes():
+            try:
+                visible = nodes()
+            except (RuntimeError, subprocess.TimeoutExpired, ET.ParseError):
+                time.sleep(.4)
+                continue
+            for entry in visible:
                 resource = entry.get("resource-id","").split("/")[-1]
                 if resource == "awakening_enter": return
                 if resource == "awakening_skip":
@@ -48,7 +56,7 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png):
 
     def move(number, before):
         left,top,right,bottom = xy(wait("Vesperwake world",prefix=True))
-        _,dock,_,_ = xy(wait("Jump" if number == 2 and "candidate" in report else "Vesperwake inventory hotbar"))
+        _,dock,_,_ = xy(wait("Jump" if "candidate" in report else "Vesperwake inventory hotbar"))
         y = top + int((min(bottom,dock)-top)*.76)
         adb("shell","input","touchscreen","swipe",left+int((right-left)*.16),y,
             left+int((right-left)*.35),y,1150,limit=20)
@@ -93,9 +101,21 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png):
     wait("World 1 is ready")
     tap("Enter expedition")
     settle()
+    # Mine a block behind the planned eastward walk. Empty hotbars cannot
+    # establish whether inventory was preserved or reset to its defaults.
+    l,t,r,b = xy(wait("Vesperwake world",prefix=True))
+    _,dock,_,_ = xy(wait("Vesperwake inventory hotbar"))
+    width,height = r-l, min(dock,b)-t
+    for slope in (.12,.17,.09):
+        adb("shell","input","touchscreen","swipe",l+int(width*.88),t+int(height*.68),
+            l+int(width*.63),t+int(height*(.68+slope)),1680,limit=20)
+        time.sleep(1)
+        if sum(stock().values()) > 0: break
+    need(sum(stock().values()) > 0, "No stock mined on the official baseline")
     start = position(1)
     saved = move(2,start)
     inventory = stock()
+    need(sum(inventory.values()) > 0, "Inventory empty before save")
     checkpoint("v3-world", seed=8, start=start, moved=saved, inventory=inventory, uid=uid)
     close()
     restored, items = resume()
@@ -128,4 +148,48 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png):
     need(any("World 1" in x and "seed 8" in x and "active" in x for x in rows),
          f"World 1 seed 8 is not active: {rows}")
     checkpoint("v4-slot",seed=8)
+    # Convergence predates named Heroes. Verify a newly assigned Hero in a
+    # second world and retain the exact upgraded Classic world alongside it.
+    close()
+    open_title()
+    tap("Heroes")
+    tap("Create Hero")
+    tap_setting("Hero name")
+    adb("shell","input","text","Lark")
+    wait("Lark")
+    tap("Save Hero")
+    wait("Choose Lark for new worlds")
+    tap("Done")
+    tap("New expedition")
+    wait("Start World 2")
+    wait("Continental · Overdrive")
+    tap_setting("World name, optional")
+    adb("shell","input","text","Starfall")
+    wait("Starfall")
+    tap_setting("World seed, signed 64-bit integer")
+    adb("shell","input","text","142")
+    wait("142")
+    checkpoint("v4-planner")
+    tap("Create World")
+    wait("World 2 is ready",seconds=90)
+    tap("Enter expedition")
+    settle()
+    wait("Equipment · Lark")
+    spawn, initial = position(1), stock()
+    checkpoint("v4-hero",hero="Lark",position=spawn,inventory=initial)
+    close()
+    resumed, owned = resume()
+    wait("Equipment · Lark")
+    need(resumed == spawn and owned == initial,"Hero world did not survive exit")
+    log = adb("logcat","-d","-s","VesperAwakening:I")
+    presents = re.findall(r"lumen_atlas_resident generation=([1-9][0-9]*) presents=([1-9][0-9]*)",log)
+    need(presents,"No direct Vulkan presentation with resident atlas")
+    checkpoint("v4-hero-restored",hero="Lark",position=resumed,inventory=owned,presentation=presents[-1])
+    tap("Survey")
+    tap("Manage")
+    wait("Session trailmarks")
+    tap("Worlds")
+    wait("World 2 · Starfall · Continental · Overdrive · seed 142 · active",enabled=False)
+    wait("World 1 · Classic · seed 8")
+    checkpoint("v4-both-worlds")
     stage("SIGNED_NIGHTFALL_UPGRADE_PASS")
