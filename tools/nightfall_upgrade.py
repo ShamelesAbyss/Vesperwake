@@ -5,7 +5,7 @@ import re
 import subprocess
 import time
 import xml.etree.ElementTree as ET
-from smoke_official_apk import PKG, close_keyboard, need, stage, verified_discovery_row, xy
+from smoke_official_apk import PKG, need, stage, verified_discovery_row, xy
 
 from verify_nightfall_upgrade import CONVERGENCE as BASELINE, OVERDRIVE
 
@@ -123,12 +123,12 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
         tap_setting("World name, optional")
         adb("shell","input","text",name)
         wait(name)
-        close_keyboard(adb)
+        # Transfer focus directly. Back can dismiss the entire planner
+        # after Android's first keyboard prompt has already been denied.
         tap_setting("World seed, signed 64-bit integer")
         adb("shell","input","text","142")
         wait("142")
-        close_keyboard(adb)
-        wait("142")
+        wait(name)
         checkpoint("v5-planner" if profile=="Nightfall" else "v4-planner")
         tap("Create World")
         wait(f"World {slot} is ready",seconds=90)
