@@ -186,7 +186,7 @@ DEBUG_X64_MEMBER = "lib/x86_64/libvesper_eidolith.so"
 def uses_release_runtime(version_name, version_code):
     # Legacy 1 and 2 were Canvas-only. Reject mismatched or future tags
     # instead of qualifying an unknown build as an older Kotlin package.
-    enforce((version_name, version_code) in (("0.0.1",1),("0.0.2",2),("0.0.3",3),("0.0.4",4)),
+    enforce((version_name, version_code) in (("0.0.1",1),("0.0.2",2),("0.0.3",3),("0.0.4",4),("0.0.5",5)),
             "unknown production version or code")
     return version_code >= 3
 
