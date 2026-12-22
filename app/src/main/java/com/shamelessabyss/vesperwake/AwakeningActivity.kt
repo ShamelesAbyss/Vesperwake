@@ -651,6 +651,10 @@ private class OpeningPlayback(
         active = false
         savedPositionMs = positionMs()
         cover.visibility = View.VISIBLE
+        // A startup interrupted before latching a single frame already
+        // paid for an unsuccessful surface. Give the buffer route the full
+        // next window instead of opening and tearing down a second player.
+        if(!manual && !rendered && player!=null) preferBuffer=true
         Log.i(TAG, "suspend position_ms=$savedPositionMs")
         release()
     }

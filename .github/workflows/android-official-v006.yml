@@ -87,7 +87,7 @@ jobs:
           grep -Fq "package: name='com.shamelessabyss.vesperwake' versionCode='6' versionName='0.0.6'" "$RUNNER_TEMP/badging.txt"
           python3 tools/verify_cinematic_apk.py app/build/outputs/apk/release/app-release-unsigned.apk
           python3 tools/verify_soundtrack.py app/build/outputs/apk/release/app-release-unsigned.apk
-          python3 -c 'from pathlib import Path; import sys; sys.path.insert(0,"tools"); from verify_apk import inspect_archive; inspect_archive(Path("app/build/outputs/apk/release/app-release-unsigned.apk"), opening=True, native_release=True)'
+          python3 -c 'from pathlib import Path; import sys; sys.path.insert(0,"tools"); from verify_apk import inspect_archive; inspect_archive(Path("app/build/outputs/apk/release/app-release-unsigned.apk"), opening=True, native_release=True, soundtrack=True)'
           "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -P 16 4 app/build/outputs/apk/release/app-release-unsigned.apk
           mkdir unsigned
           cp app/build/outputs/apk/release/app-release-unsigned.apk unsigned/Vesperwake-unsigned.apk

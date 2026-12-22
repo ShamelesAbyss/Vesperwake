@@ -7,6 +7,7 @@ import java.nio.ByteBuffer
 internal object OpeningRecoveryChecks {
     @JvmStatic fun main(args: Array<String>) {
         val cold = OpeningLimits.STARTUP
+        check(cold.deadlineMs-cold.retryMs >= 2_300)
         check(cold.deadlineMs <= 3_250 && cold.retryMs + cold.firstBufferMs < cold.deadlineMs)
         check(!cold.stalled(false,1_199) && cold.stalled(false,1_200))
         check(!cold.stalled(true,3_999) && cold.stalled(true,4_000))

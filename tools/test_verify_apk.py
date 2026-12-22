@@ -144,6 +144,34 @@ class Qualification(unittest.TestCase):
                         with self.assertRaises(ValueError):
                             inspect_archive(apk, opening=True)
 
+    def test_rainline_requires_exact_seekable_pair_and_no_other_media(self):
+        film=b"movie"
+        tracks={"assets/well-of-stars.ogg":b"stars","assets/house-at-the-rainline.ogg":b"rain"}
+        pins={k:(len(v),hashlib.sha256(v).hexdigest()) for k,v in tracks.items()}
+        with TemporaryDirectory() as path, patch("verify_apk.OPENING_BYTES",len(film)), patch(
+                "verify_apk.OPENING_SHA256",hashlib.sha256(film).hexdigest()), patch("verify_apk.RAINLINE",pins):
+            apk=Path(path)/"test.apk"
+            for case in ("correct","missing","changed","compressed","extra"):
+                with ZipFile(apk,"w") as archive:
+                    archive.writestr("AndroidManifest.xml",b"test")
+                    archive.writestr("classes.dex",b"test")
+                    archive.writestr(OPENING_ASSET,film)
+                    for name,data in tracks.items():
+                        if case=="missing" and "stars" in name:
+                            continue
+                        archive.writestr(name,data[::-1] if case=="changed" else data,
+                                         compress_type=ZIP_DEFLATED if case=="compressed" else ZIP_STORED)
+                    if case=="extra":
+                        archive.writestr("assets/unapproved.ogg",b"no")
+                with self.subTest(case=case):
+                    if case=="correct":
+                        inspect_archive(apk,opening=True,soundtrack=True)
+                    else:
+                        with self.assertRaises(ValueError):
+                            inspect_archive(apk,opening=True,soundtrack=True)
+                    with self.assertRaises(ValueError):
+                        inspect_archive(apk,opening=True)
+
     def test_awakening_release_has_one_public_launcher_and_internal_expedition(self):
         release = BADGING.replace("versionCode='1'", "versionCode='2'")
         launcher = LAUNCHER.replace(".MainActivity", ".AwakeningActivity")

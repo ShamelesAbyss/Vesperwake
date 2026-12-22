@@ -2,6 +2,7 @@
 
 ## v0.0.6 · [Rainline](release/v0.0.6.md)
 
+- Give the opening decoder more of the existing first-frame budget after a launch interruption. Pin both original score recordings in the package verifier.
 - Fix trees that sampled animal sprites or empty pixels on the combined Foundry page. Map every bark and leaf cut into its original 512-pixel square.
 - Preview broad neighboring landscapes with the existing two skylines. Keep narrow patches local and preserve the blend during reversals. Match the moon’s bearing across the fen, steppe and dunes.
 - Let surf and foliage enter before the name changes. Fade surface light and air with depth and enclosure. Record the additional diagnostics in the gameplay report.
