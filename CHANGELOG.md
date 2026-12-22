@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased · Resonance
+## v0.0.6 · [Rainline](release/v0.0.6.md)
+
+- Preview broad neighboring landscapes with the existing two skylines. Keep narrow patches local and preserve the blend during reversals. Match the moon’s bearing across the fen, steppe and dunes.
+- Let surf and foliage enter before the name changes. Fade surface light and air with depth and enclosure. Record the additional diagnostics in the gameplay report.
 
 - Play three to six minutes of changing harmony, counterpoint and rests in each of the 23 regional scores. Keep phase and fractional timing at the loop. Export listening copies from the game mixer.
 - Add an original 30.16-second score alongside the unchanged opening film and a 192-second menu loop. Follow picture position on replay and resume.

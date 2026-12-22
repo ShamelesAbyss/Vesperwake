@@ -4,7 +4,7 @@ from unittest.mock import Mock, call, patch
 from nightfall_upgrade import mine_behind
 from smoke_official_apk import close_keyboard, verified_discovery_row
 
-from verify_nightfall_upgrade import compare, CONVERGENCE, OVERDRIVE, PKG, OWNER_CERT, NATIVE_RELEASE_MEMBER
+from verify_nightfall_upgrade import compare, CONVERGENCE, OVERDRIVE, WAYFARER, PKG, OWNER_CERT, NATIVE_RELEASE_MEMBER
 
 
 class UpgradeGateTests(unittest.TestCase):
@@ -14,7 +14,20 @@ class UpgradeGateTests(unittest.TestCase):
                         version_name="0.0.3", sha256=CONVERGENCE, native_abis=["arm64-v8a"],
                         native_library=NATIVE_RELEASE_MEMBER, native_load_alignment_min_bytes=16384)
         self.new = dict(self.old, version_code=4, version_name="0.0.4", sha256=OVERDRIVE)
-        self.wayfarer = dict(self.new, version_code=5, version_name="0.0.5", sha256="e" * 64)
+        self.wayfarer = dict(self.new, version_code=5, version_name="0.0.5", sha256=WAYFARER)
+
+    def test_rainline_requires_exact_wayfarer(self):
+        current = dict(self.wayfarer,version_name="0.0.6",version_code=6,sha256="b"*64)
+        self.assertTrue(compare(self.wayfarer,current)["package_upgrade_identity_valid"])
+        for change in (dict(version_code=5),dict(version_name="0.0.6-qa"),
+                       dict(sha256=WAYFARER),dict(native_abis=["x86_64"]),
+                       dict(certificate_sha256="e"*64),dict(debuggable=True)):
+            with self.subTest(change=change),self.assertRaises(ValueError):
+                compare(self.wayfarer,dict(current,**change))
+        with self.assertRaises(ValueError):
+            compare(dict(self.wayfarer,sha256="c"*64),current)
+        with self.assertRaises(ValueError):
+            compare(self.new,current)
 
     def test_wayfarer_requires_exact_overdrive_baseline(self):
         report = compare(self.new, self.wayfarer)
@@ -60,7 +73,7 @@ class InventoryProofTests(unittest.TestCase):
     def test_mining_must_increase_live_inventory_on_both_baselines(self, _sleep):
         world = {"bounds":"[0,0][1000,1000]"}
         dock = {"bounds":"[0,800][1000,1000]"}
-        for source, label in ((CONVERGENCE, "Vesperwake inventory hotbar"), (OVERDRIVE, "Jump")):
+        for source, label in ((CONVERGENCE, "Vesperwake inventory hotbar"), (OVERDRIVE, "Jump"), (WAYFARER, "Jump")):
             wait = Mock(side_effect=[world, dock])
             adb = Mock()
             stock = Mock(side_effect=[{"Stone":1},{"Stone":1},{"Stone":2}])
