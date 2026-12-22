@@ -25,11 +25,18 @@ pub(crate) struct RegionalSky {
     local: u8,
     local_changes: i32,
     support: i32,
+    neighbor: u8,
+    share: u8,
+    shelter: u8,
 }
 
 impl RegionalSky {
     pub fn region(&self) -> u8 {
         self.active
+    }
+
+    pub fn approach(&self) -> (u8, u8, u8) {
+        (self.neighbor, self.share, self.shelter)
     }
 
     // Optional presentation suffix in the unused words of the grove key.
@@ -41,6 +48,11 @@ impl RegionalSky {
             i32::from(self.local),
             self.local_changes,
             self.support,
+        ]);
+        words[12..15].copy_from_slice(&[
+            self.neighbor.into(),
+            self.share.into(),
+            self.shelter.into(),
         ]);
     }
     fn enclosed(depth: i32, roof: bool, prior: bool) -> bool {
@@ -61,6 +73,9 @@ impl RegionalSky {
                 .count()
                 >= 2;
         self.below = Self::enclosed(depth, roof, self.below);
+        // A shaft admits daylight substantially farther than a roofed gallery.
+        // A shallow dip or a jump on a slope carries no subterranean tint.
+        self.shelter = Self::shade(depth, roof);
         let sky = depth < -12 && matches!(w.field_region(x, y, UndergroundBiomeId::None), 16..=20);
         let row = if self.below || sky { y } else { i32::MIN };
         let key = (x, row, self.below, w.terrain_epoch);
@@ -94,9 +109,20 @@ impl RegionalSky {
         }
         self.select(x);
     }
+    fn shade(depth: i32, roof: bool) -> u8 {
+        if roof {
+            ((depth.clamp(3, 13) - 3) * 10) as u8
+        } else {
+            ((depth.clamp(6, 21) - 6) * 100 / 15) as u8
+        }
+    }
     fn select(&mut self, x: i32) {
+        self.neighbor = 0;
+        self.share = 0;
         let mut weight = [0u32; 24];
         let mut extent = [0u8; 24];
+        let mut broad = [false; 24];
+        let mut start = 0;
         let mut total = 0;
         let mut last = 0;
         let mut run = 0;
@@ -108,6 +134,14 @@ impl RegionalSky {
             run = if id == last { run + 1 } else { 1 };
             last = id;
             let i = usize::from(id);
+            if run == 1 {
+                start = dx;
+            }
+            // Four adjacent votes must span at least nine real columns.
+            // One narrow oasis must not summon a second landscape.
+            if run >= RUN && dx - start >= 8 {
+                broad[i] = true;
+            }
             extent[i] = extent[i].max(run);
             let points = 12 - dx.unsigned_abs() / 2;
             weight[i] += points;
@@ -127,8 +161,34 @@ impl RegionalSky {
         self.support = (100 * weight[best] / total) as i32;
         if current == 0 {
             self.active = best as u8;
+        }
+        self.commit_region(x, &weight, &extent, total, best);
+        // Only mix two landscapes, including during reversals. Compute AFTER
+        // hysteresis so the two shares complement one another on handoff.
+        let primary = self.active as usize;
+        if !broad[primary] {
             return;
         }
+        if let Some(next) = (1..24)
+            .filter(|&i| i != primary && broad[i])
+            .max_by_key(|&i| weight[i])
+        {
+            let share = 100 * weight[next] / (weight[next] + weight[primary]);
+            if share >= 7 {
+                self.neighbor = next as u8;
+                self.share = share.min(48) as u8;
+            }
+        }
+    }
+    fn commit_region(
+        &mut self,
+        x: i32,
+        weight: &[u32; 24],
+        extent: &[u8; 24],
+        total: u32,
+        best: usize,
+    ) {
+        let current = self.active as usize;
         // An old region with no remaining samples cannot stick indefinitely
         // through a mixed coast. Do not trade one small patch for another.
         let established = weight[best] * 100 >= ENTER * total && extent[best] >= RUN;
@@ -205,6 +265,39 @@ mod tests {
         assert!(RegionalSky::enclosed(10, true, false));
         assert!(RegionalSky::enclosed(5, true, true));
         assert!(!RegionalSky::enclosed(3, true, true));
+    }
+
+    #[test]
+    fn approaches_reveal_the_coast_without_flipping_the_desert() {
+        for a in 1..=23 {
+            for b in 1..=23 {
+                if a == b {
+                    continue;
+                }
+                let border = |x| if x < 0 { a } else { b };
+                let far = traverse(-40..=-16, border);
+                let near = traverse(-40..=-6, border);
+                let at = traverse(-40..=0, border);
+                assert_eq!(far.approach(), (0, 0, 0));
+                assert_eq!((near.active, near.neighbor), (a, b));
+                assert!(near.share > 0 && near.share < at.share && at.share <= 48);
+                let back = traverse((-40..=0).chain((-40..0).rev()), border);
+                assert_eq!((back.active, back.switches, back.share), (a, 0, 0));
+                let retreat = traverse((-40..=40).chain((0..40).rev()), border);
+                assert_eq!(
+                    (retreat.active, retreat.neighbor, retreat.switches),
+                    (b, a, 1)
+                );
+                assert!(at.share.abs_diff(retreat.share) <= 5);
+                for x in -22..23 {
+                    let pocket = traverse([x], |p| if (0..7).contains(&p) { b } else { a });
+                    assert_eq!(pocket.share, 0);
+                }
+            }
+        }
+        assert_eq!(RegionalSky::shade(3, true), 0);
+        assert!(RegionalSky::shade(10, false) < RegionalSky::shade(10, true));
+        assert_eq!(RegionalSky::shade(30, false), 100);
     }
 
     #[test]

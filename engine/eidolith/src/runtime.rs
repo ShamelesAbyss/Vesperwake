@@ -422,7 +422,7 @@ impl EidolithRuntime {
         }
         self.sky.observe(world,x,y);
         let region = self.sky.region();
-        self.audio_channel.set_scene(region, night, roof, world.wild.hunt.is_some());
+        self.audio_channel.set_landscape(region, night, roof, world.wild.hunt.is_some(),Some(self.sky.approach()));
     }
 
     /// Advance the authoritative VesperWorld tick (movement, collision, gravity, clock, rain regrowth).

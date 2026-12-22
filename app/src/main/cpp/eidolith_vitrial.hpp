@@ -45,7 +45,7 @@ template<class Q> struct Sky {
         // A circular body split by thin refracting layers. The rim changes
         // register across each break but its two ends always meet the limb.
         const float rad=std::min({u*2.42f,h*.087f,w*.15f});
-        const float x=w*(glass?.685f:.62f);
+        const float x=w*.64f; // One celestial bearing across biomes and weather.
         const float y=std::min(h*.295f,base-std::min(h*.298f,u*10.5f));
         const float unit=rad/16;
         const Ink light=glass ? (rain?0xfff2ebdc:0xfffff3d2) : 0xffffcf95;

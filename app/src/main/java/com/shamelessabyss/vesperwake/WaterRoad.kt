@@ -515,8 +515,11 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         b.gradient(0f,0f,w,base,if(ocean) 0xff172253.toInt() else 0xff332855.toInt(),glow)
         b.stars(width,height,(u/24f).coerceAtLeast(.7f),1f-day*.85f)
         if(!b.artReady)return
-        val d=min(u*7f,height*.28f)
-        b.fen(FenArt.MOON,0,w*.64f-d*.5f,base-d*1.31f,d,d,0xeaffffff.toInt())
+        // Match the native disc on the adjacent skyline even on a folded screen.
+        val unit=min(u,min(height*.038f,width*.059f))
+        val d=min(unit*2.42f,min(height*.087f,width*.15f))*2f
+        val bearing=min(height*.295f,base-min(height*.298f,unit*10.5f))
+        b.fen(FenArt.MOON,0,w*.64f-d*.5f,bearing-d*.5f,d,d,0xeaffffff.toInt())
         for(i in 0..1){
             if(ocean && i==1)break
             val art=if(i==0)FenArt.RANGE else FenArt.WOOD

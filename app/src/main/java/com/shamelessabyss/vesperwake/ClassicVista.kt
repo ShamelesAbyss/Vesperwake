@@ -163,9 +163,9 @@ internal class SkyTransit {
     private var lastTime=Double.NaN
     private var lastX=0.0
     private var lastY=0.0
-    private var lower=0
-    private var upper=0
-    private var weight=0.0
+    private val exchange=SkyExchange()
+    val starts get()=exchange.starts
+    private var veil=0.0
     private var datum=0.0
     private var target=0.0
     private var continental=false
@@ -185,17 +185,22 @@ internal class SkyTransit {
             classicVisible && b.artReady && biome==Biome.LANTERNFEN -> 1
             else -> 0
         }
-        val band=when {
-            continent && region !in 2..20 -> if(day>.6f)1 else 0
-            !continent && region==1 -> if(day<.24f)0 else if(day>.68f)2 else 1
-            else -> if(day<.36f)0 else 1
+        fun style(id:Int):Int {
+            val band=when {
+                continent && id !in 2..20 -> if(day>.6f)1 else 0
+                !continent && id==1 -> if(day<.24f)0 else if(day>.68f)2 else 1
+                else -> if(day<.36f)0 else 1
+            }
+            return id+(if(rain)32 else 0)+64*band
         }
-        val key=region+(if(rain)32 else 0)+64*band
+        val key=style(region)
+        val sky=if(continent)road?.scenery else null
+        val adjacent=sky?.neighbor?.takeIf { it in 1..23 } ?: region
+        val shade=(sky?.shade ?: 0).coerceIn(0,100)*.01
         if(!elapsed.isFinite() || elapsed< -1.01 || elapsed>90 || seed!=world || session!=visit ||
             continent!=continental || abs(cx-lastX)>12 || abs(cy-lastY)>12) {
-            lower=key
-            upper=key
-            weight=0.0
+            exchange.reset(key)
+            veil=shade
             datum=row
             target=row
             seed=world
@@ -209,33 +214,27 @@ internal class SkyTransit {
             val delta=(target-datum).coerceIn(-1.0,1.0)
             datum+=delta*(.125*dt)
             target=row
-            if(lower==upper && lower!=key) upper=key
-            if(upper!=lower) {
-                // If a third style intervenes, finish toward the nearer
-                // endpoint before reusing its neighbour's slot.
-                val rising=key==upper || (key!=lower && weight>=.5)
-                weight=(weight+(if(rising)dt else -dt)/20).coerceIn(0.0,1.0)
-                if(weight==1.0){lower=upper;weight=0.0}
-                else if(weight==0.0 && !rising)upper=lower
-            }
+            exchange.advance(key,style(adjacent),sky?.approach ?: 0,dt)
+            veil+=(shade-veil).coerceIn(-.04*dt,.04*dt)
         }
+        val weight=exchange.weight
         lastTime=now
         lastX=cx
         lastY=cy
         val time=if(animate)tick else 0L
         for(layer in 0..1) {
             if(layer==1 && weight<=0.0) break
-            val style=if(layer==0)lower else upper
-            val id=style and 31
-            val wet=style and 32!=0
-            val sun=if(style/64==band && id==region) day else when {
-                continent && id !in 2..20 -> if(style<64)day.coerceAtMost(.6f) else day.coerceAtLeast(.601f)
-                !continent && id==1 -> when(style/64) {
+            val layerKey=if(layer==0)exchange.lower else exchange.upper
+            val id=layerKey and 31
+            val wet=layerKey and 32!=0
+            val sun=if(layerKey/64==style(id)/64) day else when {
+                continent && id !in 2..20 -> if(layerKey<64)day.coerceAtMost(.6f) else day.coerceAtLeast(.601f)
+                !continent && id==1 -> when(layerKey/64) {
                     0 -> day.coerceAtMost(.239f)
                     1 -> day.coerceIn(.24f,.68f)
                     else -> day.coerceAtLeast(.681f)
                 }
-                else -> if(style<64)day.coerceAtMost(.359f) else day.coerceAtLeast(.36f)
+                else -> if(layerKey<64)day.coerceAtMost(.359f) else day.coerceAtLeast(.36f)
             }
             val start=b.count
             if(continent) {
@@ -263,6 +262,13 @@ internal class SkyTransit {
                     }
                 }
             }
+        }
+        // Paint behind all interactive layers. Lamps, minerals and actors
+        // stay legible. No terrain read or extra texture is needed here.
+        if(veil>0.004) {
+            val dusk=(veil*135).toInt() shl 24
+            val haze=(veil*66).toInt() shl 24
+            b.gradient(0f,0f,w.toFloat(),h.toFloat(),dusk or 0x0c0e28,haze or 0x332457)
         }
     }
 }

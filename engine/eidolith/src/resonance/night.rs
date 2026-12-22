@@ -30,11 +30,29 @@ impl<const N: usize> AudioChannel<N> {
         self.scene.store(word, Ordering::Release);
     }
 
+    #[cfg(test)]
     pub(crate) fn set_scene(&self, region: u8, night: bool, sheltered: bool, duel: bool) {
+        self.set_landscape(region, night, sheltered, duel, None);
+    }
+    pub(crate) fn set_landscape(
+        &self,
+        region: u8,
+        night: bool,
+        sheltered: bool,
+        duel: bool,
+        approach: Option<(u8, u8, u8)>,
+    ) {
+        // A missing field observation keeps the original binary cave control.
+        let has_shade = u32::from(approach.is_some()) << 30;
+        let approach = approach.unwrap_or_default();
         let word = u32::from(region)
             | (u32::from(night) * NIGHT)
             | (u32::from(sheltered) * ROOF)
-            | (u32::from(duel) * DUEL);
+            | (u32::from(duel) * DUEL)
+            | (u32::from(approach.0.min(23)) << 12)
+            | (u32::from(approach.1.min(48)) << 17)
+            | (u32::from(approach.2.min(100)) << 23)
+            | has_shade;
         self.scene.store(word, Ordering::Release);
     }
 }
@@ -176,7 +194,13 @@ fn wave(phase: &mut f32, step: f32) -> f32 {
 #[derive(Default)]
 struct Part {
     key: u32,
-    phase: [f32; 6],
+    phase: [f32; 10],
+    string_step: [f32; 2],
+    string_level: [f32; 2],
+    string_decay: f32,
+    strike: usize,
+    pulse_depth: f32,
+    mallet: f32,
     meter: f32,
     index: usize,
     root: f32,
@@ -232,6 +256,9 @@ impl Part {
             } else {
                 9
             },
+            // Opposite banks of a resonating soundboard. No delay buffer or
+            // gameplay voice. Release lengths are independent of device rate.
+            string_decay: 1.0 - [3.0, 5.1, 2.1, 2.5, 4.4, 3.4][shape] / rate,
             level: 1.0,
             target: 1.0,
             slew: 1.0 / (rate * 0.23),
@@ -296,6 +323,50 @@ impl Part {
         } else {
             self.chord * SCALE[degree] * if high { 3.0 } else { 2.0 }
         };
+        // Plucked accompaniment and a brushed downbeat. Low desert strings
+        // accent 3+3+2, the coasts rock between two voicings, glass answers
+        // on the offbeat. Leave the three bars of air completely exposed.
+        let stroke = match region {
+            5 | 13 | 15 | 22 => 0b01001001,
+            7 | 8 | 14 | 21 => 0b00010001,
+            4 | 6 | 12 | 20 | 23 => 0b10010010,
+            2 | 9 | 10 | 17 => 0b10100101,
+            _ => 0b00100101,
+        };
+        self.strike = 2;
+        if !quiet && stroke & (1 << beat) != 0 {
+            let voice = usize::from((3..6).contains(&beat));
+            self.strike = voice;
+            let strings = match self.shape {
+                0 | 2 => [1.5, 2.25, 2.4, 3.0],
+                1 | 4 => [1.0, 1.5, 2.0, 2.4],
+                _ => [2.0, 2.4, 3.0, 3.6],
+            };
+            let degree = if beat == 0 {
+                0
+            } else {
+                (bar + beat + phrase + region) % 4
+            };
+            self.string_step[voice] = self.chord * strings[degree];
+            self.pulse_depth = if phrase == 0 || phrase == 8 {
+                0.0
+            } else if self.key & DUEL != 0 {
+                0.052
+            } else if matches!(region, 2 | 5 | 9 | 13 | 15 | 17 | 19 | 22) {
+                0.040
+            } else {
+                0.014
+            };
+            self.mallet = if phrase == 3 {
+                0.019
+            } else if beat == 0 {
+                0.041
+            } else {
+                0.033
+            };
+        } else {
+            self.pulse_depth = 0.;
+        }
         // A lower countermelody in the second half, voiced once per note.
         self.answer = if self.key & DUEL == 0
             && matches!(phrase, 2 | 5 | 6 | 7)
@@ -354,10 +425,38 @@ impl Part {
         } else {
             0.0
         };
-        let bed = bass * 0.037 + root * 0.022 + pulse;
+        // Keep the phase when re-plucking a ringing string. The upper
+        // partial fades before the body and the second string leans right.
+        let mut strings = [0.0; 2];
+        for (i, sound) in strings.iter_mut().enumerate() {
+            let level = &mut self.string_level[i];
+            if self.strike == i && t < 0.035 {
+                *level += (self.mallet - *level) * (880.0 * 60.0 / self.minute as f32);
+            } else {
+                *level *= self.string_decay;
+            }
+            if *level < 0.000001 {
+                *level = 0.;
+                continue;
+            }
+            let tone = wave(&mut self.phase[6 + 2 * i], self.string_step[i]);
+            let color = if matches!(self.shape, 3 | 5) {
+                2.743
+            } else if self.shape == 2 {
+                1.006
+            } else {
+                2.008
+            };
+            let overtone = wave(&mut self.phase[7 + 2 * i], self.string_step[i] * color);
+            *sound = *level * (tone + overtone * (*level * 13.0));
+        }
+        let brush = envelope * envelope * self.pulse_depth;
+        let bed = bass * (0.024 + brush) + root * 0.013 + pulse;
         (
-            (bed + fifth * 0.019 + note * 0.073 + reply * 0.52) * self.level,
-            (bed + fifth * 0.026 + note * 0.051 + reply) * self.level,
+            (bed + fifth * 0.015 + note * 0.083 + reply * 0.52 + strings[0] + strings[1] * 0.48)
+                * self.level,
+            (bed + fifth * 0.020 + note * 0.064 + reply + strings[1] + strings[0] * 0.48)
+                * self.level,
         )
     }
 }
@@ -564,11 +663,32 @@ impl Air {
         let slow = hz * 3.5;
         let smooth =
             |state: &mut f32, target: bool| *state += (f32::from(u8::from(target)) - *state) * slow;
-        smooth(&mut self.sea, matches!(id, 7 | 8));
-        smooth(&mut self.leaves, matches!(id, 1..=3 | 9 | 10 | 16));
-        smooth(&mut self.stream, matches!(id, 1 | 21));
+        // These upper bits never enter the score or gesture key. Surf and
+        // foliage arrive from the next stretch before the theme hands over.
+        let other = (scene >> 12) & 31;
+        let mix = ((scene >> 17) & 63) as f32 * 0.01;
+        let blend = |state: &mut f32, a: bool, b: bool| {
+            let target = if a { 1. - mix } else { 0. } + if b { mix } else { 0. };
+            *state += (target - *state) * slow;
+        };
+        blend(&mut self.sea, matches!(id, 7 | 8), matches!(other, 7 | 8));
+        blend(
+            &mut self.leaves,
+            matches!(id, 1..=3 | 9 | 10 | 16),
+            matches!(other, 1..=3 | 9 | 10 | 16),
+        );
+        blend(
+            &mut self.stream,
+            matches!(id, 1 | 21),
+            matches!(other, 1 | 21),
+        );
         smooth(&mut self.cover, scene & ROOF != 0);
-        smooth(&mut self.depth, cave);
+        let depth = if scene & (1 << 30) == 0 {
+            f32::from(u8::from(cave))
+        } else {
+            ((scene >> 23) & 127) as f32 * 0.01
+        };
+        self.depth += (depth - self.depth) * slow;
         smooth(&mut self.night, scene & NIGHT != 0);
         let gust = wave(&mut self.gust, hz * 0.073) * 0.5 + 0.5;
         let swell = wave(&mut self.surf, hz * 0.157) * 0.5 + 0.5;
@@ -755,7 +875,7 @@ mod tests {
             } else {
                 BiomeId::Surface
             },
-            0.26,
+            0.13,
         );
         c.set_rain_and_depth(
             if matches!(region, 1 | 3 | 8 | 19) {
@@ -824,6 +944,24 @@ mod tests {
                 assert_eq!(part.index, 0);
                 assert_eq!(part.clock, part.tempo - 1);
             }
+        }
+    }
+    #[test]
+    fn shore_sounds_before_the_music_changes() {
+        let c = AudioChannel::<8>::new();
+        let mut air = Air::default();
+        let mut music = Score::default();
+        for (next, weight) in [(0, 0), (7, 30), (7, 48), (0, 0)] {
+            c.set_landscape(5, false, false, false, Some((next, weight, 0)));
+            let scene = c.scene.load(Ordering::Acquire);
+            music.prepare(scene, 1, 48000.);
+            for _ in 0..48000 {
+                air.sample(scene, 1. / 48000., 0.2, 0., false);
+            }
+            assert!((air.sea - f32::from(weight) * 0.01).abs() < 0.02);
+            assert_eq!(music.active.key, 5 | (1 << 16));
+            assert_eq!(music.old.key, 0);
+            assert_eq!(air.accent.id, 5);
         }
     }
     #[test]
