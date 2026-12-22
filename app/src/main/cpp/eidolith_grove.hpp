@@ -2,6 +2,7 @@
 #pragma once
 #include <cmath>
 #include <algorithm>
+#include "eidolith_foundry.hpp"
 namespace eidolith::lumen {
 namespace timber {
 // Variation comes from the existing GRV1 root word. High and low cuts
@@ -51,7 +52,8 @@ constexpr Habit habits[]={
     {4.9f,1.2f,.83f,1.2f,.13f,1.97f,1.42f,2},  // Coalroot
     {7.3f,.80f,.47f,.74f,.15f,1.67f,2.21f,1}   // Cinder cypress
 };
-template<class Q> unsigned drawTree(const Q& q,Q* dst,unsigned room,float width,float height) noexcept {
+template<class Q> unsigned drawTree(const Q& q,Q* dst,unsigned room,float width,float height,
+                                    bool combined=false) noexcept {
     const float v[]={q.x0,q.y0,q.x1,q.y1,q.u0,q.v0,q.u1,q.v1,q.tr,q.tg,q.tb,q.ta,q.br,q.bg,q.bb,q.ba};
     for(float a:v) if(!std::isfinite(a)||std::abs(a)>20000000.f)return 0;
     if(!dst || room<kTreeBudget || q.ba!=1 || q.x1<1 || q.x1>2048 || q.u0<1 || q.u0>7 ||
@@ -78,7 +80,11 @@ template<class Q> unsigned drawTree(const Q& q,Q* dst,unsigned room,float width,
             if(flip)std::swap(a,c);
         }
         const float r=channel(color,16),g=channel(color,8),blue=channel(color,0),alpha=channel(color,24);
-        dst[n++]={l,t,l+w*u,t+h*u,a,b,c,d,r,g,blue,alpha,r,g,blue,alpha,art>=0?4u:0u};
+        // Native expansion skips the generic scene-quad pass. The original
+        // BOUGH/BOLE page is the upper-left 512 square of the combined atlas.
+        // Transform only the emitted sample coordinates, never the descriptor.
+        Q cut{l,t,l+w*u,t+h*u,a,b,c,d,r,g,blue,alpha,r,g,blue,alpha,art>=0?4u:0u};
+        dst[n++]=combined ? foundry::scene(cut) : cut;
     };
     constexpr unsigned bark=0xff5a3040, shade=0xff29182c, rim=0xffedac65;
     constexpr unsigned foliage[]={0,0xffaf98ee,0xff95e6e8,0xffc8dd90,0xffefbf95,0xffc1a6eb,

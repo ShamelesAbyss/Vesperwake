@@ -371,7 +371,7 @@ pub struct AudioChannel<const N: usize> {
     music_packed: AtomicU64, // low 8 bits = track_id (0=off,1=lanternfen,2=steppe,3=cave,4=night), bits 32..64 = gain f32 bits
     scene: AtomicU32,
     rain_packed: AtomicU64,  // b0 = rain_pct (0..=100), b1 = underground (0/1)
-    volumes_packed: AtomicU64, // b0=master%, b1=music%, b2=ambience%, b3=sfx%, b4=muted(0/1)
+    volumes_packed: AtomicU64, // b0=master%, b1=music%, b2=ambience%, b3=sfx%, b4=muted(0/1), b5=creatures%
     emitted_events: AtomicU64,
     accepted_events: AtomicU64,
     dropped_events: AtomicU64,
@@ -379,7 +379,7 @@ pub struct AudioChannel<const N: usize> {
 
 impl<const N: usize> AudioChannel<N> {
     pub fn new() -> Self {
-        let default_vols = 100u64 | (100u64 << 8) | (100u64 << 16) | (100u64 << 24);
+        let default_vols = 100u64 | (100u64 << 8) | (100u64 << 16) | (100u64 << 24) | (100u64 << 40);
         Self {
             commands: AudioCommandQueue::new(),
             focus_state: AtomicU8::new(0),
@@ -405,11 +405,17 @@ impl<const N: usize> AudioChannel<N> {
     }
 
     pub fn set_volumes(&self, master: u8, music: u8, ambience: u8, sfx: u8, muted: bool) {
+        self.set_mix([master,music,ambience,sfx,sfx], muted);
+    }
+
+    /// A single atomic update for all sliders. Legacy clients use SFX for calls.
+    pub fn set_mix(&self, [master,music,ambience,sfx,creatures]: [u8;5], muted: bool) {
         let packed = u64::from(master.min(100))
             | (u64::from(music.min(100)) << 8)
             | (u64::from(ambience.min(100)) << 16)
             | (u64::from(sfx.min(100)) << 24)
-            | (u64::from(muted) << 32);
+            | (u64::from(muted) << 32)
+            | (u64::from(creatures.min(100)) << 40);
         self.volumes_packed.store(packed, Ordering::Release);
     }
 
@@ -633,6 +639,7 @@ pub struct AudioMixer {
     music_scale: f32,
     ambience_scale: f32,
     sfx_scale: f32,
+    creature_scale: f32,
     stolen_count: u64,
     sanitized_count: u64,
     last_stop_all_epoch: u64,
@@ -679,6 +686,7 @@ impl AudioMixer {
             music_scale: 1.0,
             ambience_scale: 1.0,
             sfx_scale: 1.0,
+            creature_scale: 1.0,
             stolen_count: 0,
             sanitized_count: 0,
             last_stop_all_epoch: 0,
@@ -776,6 +784,7 @@ impl AudioMixer {
         self.music_scale = music_scale;
         self.ambience_scale = ambience_scale;
         self.sfx_scale = sfx_scale;
+        self.creature_scale = (((vols >> 40) & 0xFF) as f32) / 100.0;
         if self.shut_down || self.paused || self.focus_state == AudioFocusState::Loss || muted || master <= 0.0 {
             // Drain transient voices while silent so stale sounds don't burst on resume.
             self.room.clear();
@@ -967,14 +976,19 @@ impl AudioMixer {
 
         // Listener and voice coordinates stay fixed throughout this callback.
         // Compute equal-power panning once per active slot, not once per sample.
-        let mut pans = [(0.0, 0.0); MAX_VOICES];
+        let mut pans = [(0.0, 0.0, 0.0); MAX_VOICES];
         for (v, pan) in self.voices.iter().zip(&mut pans) {
             if v.active {
-                *pan = spatial_gains(
+                let (left,right) = spatial_gains(
                     v.world_x - self.listener_x,
                     v.world_y - self.listener_y,
                     self.hearing_radius,
                 );
+                let level = match v.sound {
+                    SoundId::CreatureCall | SoundId::VisitorCall(_) => self.creature_scale,
+                    _ => self.sfx_scale,
+                };
+                *pan=(left,right,level);
             }
         }
 
@@ -985,11 +999,11 @@ impl AudioMixer {
 
             // Spatialized voices
             let mut warning = 0.0f32;
-            for (v, &(lg, rg)) in self.voices.iter_mut().zip(&pans) {
+            for (v, &(lg, rg, level)) in self.voices.iter_mut().zip(&pans) {
                 if !v.active {
                     continue;
                 }
-                let sample = synth_voice_sample(v, self.sample_rate) * v.gain * self.sfx_scale;
+                let sample = synth_voice_sample(v, self.sample_rate) * v.gain * level;
                 // Only the strongest audible alert takes space. A distant,
                 // stolen or muted cue must not suppress the environment.
                 if regional && v.priority >= 7 &&

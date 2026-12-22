@@ -4,6 +4,32 @@ import java.nio.ByteBuffer
 import java.nio.file.Files
 import java.util.zip.CRC32
 
+private fun checkSkyExchange() {
+    val layers=SkyExchange()
+    layers.reset(5)
+    repeat(200) { layers.advance(5,5,0,1.0) }
+    check(layers.starts==0)
+    repeat(10) { layers.advance(5,3,27,1.0) }
+    check(layers.lower==5 && layers.upper==3 && layers.weight==.27)
+    repeat(400) {
+        val before=layers.weight
+        if(it%2==0) layers.advance(3,5,48,1.0)
+        else layers.advance(5,3,48,1.0)
+        check(kotlin.math.abs(layers.weight-before)<.05001)
+    }
+    check(layers.starts==1)
+    repeat(20) { layers.advance(5,5,0,1.0) }
+    check(layers.lower==5 && layers.upper==5 && layers.weight==0.0)
+    repeat(20) { layers.advance(3,3,0,1.0) }
+    check(layers.lower==3 && layers.starts==2)
+    repeat(12) { layers.advance(3,5,47,1.0) }
+    repeat(60) { layers.advance(35,37,30,1.0) }
+    check(layers.lower==35 && layers.upper==37 && layers.weight==.3)
+    layers.reset(7)
+    layers.advance(8,7,42,Double.NaN)
+    check(layers.starts==0 && layers.weight==0.0)
+}
+
 private fun checkGroveWindow() {
     for(width in listOf(20,43,74,78,128)) {
         val strips=GroveWindow()
@@ -92,6 +118,7 @@ private fun checkGroveReturns() {
 
 fun checkWorldSlots() {
     checkGroveReturns()
+    checkSkyExchange()
     checkGroveWindow()
     val absent=SaveCandidate(false,null)
     val noFiles=SlotFiles(absent,absent,false)

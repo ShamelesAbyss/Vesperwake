@@ -54,6 +54,7 @@ jobs:
           build_tools="$ANDROID_HOME/build-tools/35.0.0"
           input=app/build/outputs/apk/release/app-release-unsigned.apk
           python3 tools/verify_cinematic_apk.py "$input"
+          python3 tools/verify_soundtrack.py "$input"
           unzip -Z1 "$input" > "$RUNNER_TEMP/eidolith-fixture-apk-members.txt"
           grep -Fxq 'lib/x86_64/libvesper_eidolith.so' "$RUNNER_TEMP/eidolith-fixture-apk-members.txt"
           if grep -Eq '^lib/(arm64-v8a|armeabi-v7a|x86)/' "$RUNNER_TEMP/eidolith-fixture-apk-members.txt"; then

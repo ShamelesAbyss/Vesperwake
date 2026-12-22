@@ -13,6 +13,7 @@ import sys
 from verify_apk import PKG, NATIVE_RELEASE_MEMBER, enforce, run
 
 OWNER_CERT = "4a7206a2417cbe0369b512351d5523f12bd4766003e2646587770a4438b3b47f"
+WAYFARER = "a811b9b9db385462a7fd52681f208ef32a10ca0c3599960048e90c6d1823cc1c"
 OVERDRIVE = "fde6ae130c9497450f1652291515178c3b2546b8e827997d1990045f5b7d638b"
 CONVERGENCE = "a40afa4c919dd7f2d0f739fd138bfbaa5629bad30c2f220001f7c90671bc63e9"
 
@@ -34,10 +35,13 @@ def compare(previous, current):
     if previous["sha256"] == CONVERGENCE:
         first = 3
         enforce(current["sha256"] == OVERDRIVE, "Expected the published v0.0.4 APK")
+    elif previous["sha256"] == WAYFARER:
+        first = 5
+        enforce(current["sha256"] not in (CONVERGENCE,OVERDRIVE,WAYFARER),"Expected a new Rainline candidate")
     else:
         first = 4
         enforce(previous["sha256"] == OVERDRIVE, "Expected the published v0.0.4 baseline")
-        enforce(current["sha256"] not in (CONVERGENCE, OVERDRIVE), "Expected a different candidate")
+        enforce(current["sha256"] == WAYFARER, "Expected the published Wayfarer APK")
     for record, code in ((previous, first), (current, first+1)):
         version = f"0.0.{code}"
         enforce(record["package"] == PKG and record["certificate_sha256"] == OWNER_CERT,

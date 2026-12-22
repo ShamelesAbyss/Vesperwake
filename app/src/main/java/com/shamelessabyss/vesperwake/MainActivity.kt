@@ -338,12 +338,12 @@ class MainActivity : Activity(), MenuSaveOwner {
                     .setPositiveButton("Apply") { _,_ ->
                         val next=editor.result()
                         glass.updateSettings(next)
-                        eidolithRuntime.setAudioVolumes(next.master,next.music,next.ambience,next.sfx,!next.enabled)
+                        eidolithRuntime.setAudioVolumes(next.master,next.music,next.ambience,next.sfx,!next.enabled,next.creatures)
                     }
                     .setNeutralButton("Sound") { _,_ ->
                         val on=glass.toggle()
                         val cur=glass.readSettings()
-                        eidolithRuntime.setAudioVolumes(cur.master,cur.music,cur.ambience,cur.sfx,!on)
+                        eidolithRuntime.setAudioVolumes(cur.master,cur.music,cur.ambience,cur.sfx,!on,cur.creatures)
                         field.announceForAccessibility(if(on) "Game sound on" else "Game sound off")
                     }.setNegativeButton("Close",null)
             }
@@ -1486,7 +1486,7 @@ class MainActivity : Activity(), MenuSaveOwner {
         glass = GlassSound(this)
         measureStage("sound")
         glass.readSettings().let { s ->
-            eidolithRuntime.setAudioVolumes(s.master, s.music, s.ambience, s.sfx, !s.enabled)
+            eidolithRuntime.setAudioVolumes(s.master, s.music, s.ambience, s.sfx, !s.enabled,s.creatures)
         }
         slotDirectory=SlotDirectory(filesDir.toPath())
         field = Field(this,currentSlot,slotDirectory,::playCue,::updateNativeEnvironment,::playEchoCue,::playSpatialCue,::playLandingCue,
@@ -2326,6 +2326,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 put("region_sample",sky.sampledRegion)
                 put("region_sample_changes",sky.sampleChanges)
                 put("region_support_pct",sky.regionalShare)
+                put("region_neighbor",sky.neighbor)
+                put("approach_pct",sky.approach)
+                put("enclosure_pct",sky.shade)
+                put("sky_blends",skyTransit.starts)
             }
             put("grove_columns",latest?.road?.scenery?.forest?.size?.div(7) ?: 0)
             put("bg_dropped",vkBgBatch.dropped)
@@ -2839,12 +2843,12 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             else->0
         }
         if(!read(96))return null
-        rootsScratch.copyInto(groveKey,0,0,12)
+        rootsScratch.copyInto(groveKey,0,0,15)
         val trees=groveWindow.read(sid,left,cols,groveKey) { id,out,offset ->
             if(!read(id))false else { rootsScratch.copyInto(out,offset); true }
         } ?: return null
         return RootsPanel(page,p,trees,if(page==2 || p[2]==1)columns(70,4) else IntArray(0),river,worn,RootsPanel.victoryMask(wild),
-            groveKey[6],groveKey[7],groveKey[8],groveKey[9],groveKey[10],groveKey[11])
+            groveKey[6],groveKey[7],groveKey[8],groveKey[9],groveKey[10],groveKey[11],groveKey[12],groveKey[13],groveKey[14])
     }
     private var roadTarget:RoadTarget?=null
     private var roadDown:RoadTarget?=null

@@ -15,6 +15,22 @@ def run(qa):
         adb("shell", "am", "force-stop", PKG)
     def media():
         return adb("logcat", "-d", "-s", "VesperAwakening:I")
+    def score_log():
+        return adb("logcat","-d","-s","VesperScore:I").splitlines()
+    def confirm_score(track,start):
+        deadline=time.monotonic()+10
+        while time.monotonic()<deadline:
+            for line in score_log()[start:]:
+                match=re.search(r"playing "+re.escape(track)+r" at_ms=(\d+) picture_ms=(\d+|null)",line)
+                if not match: continue
+                audio,picture=match.groups()
+                if track=="well-of-stars.ogg":
+                    need(picture!="null" and abs(int(audio)-int(picture))<=350,
+                         "Cinematic audio did not start near the displayed frame")
+                print("SIGNED_ANDROID_STAGE: "+match[0],flush=True)
+                return match[0]
+            time.sleep(.25)
+        raise RuntimeError("Missing title music playback: "+track)
     def observed(marker, start=0, seconds=45, different=None, last=False):
         until = time.monotonic() + seconds
         while time.monotonic() < until:
@@ -50,10 +66,12 @@ def run(qa):
     adb("shell","wm","user-rotation","lock","0")
     try:
         start = len(media().splitlines())
+        soundtrack_start=len(score_log())
         launch()
         observed("rendered first frame", start)
         first_frame = time.monotonic()
         compact = letterbox(observed("fit width=", start))
+        film_audio=confirm_score("well-of-stars.ogg",soundtrack_start)
         time.sleep(5)
         rotation_start = len(media().splitlines())
         adb("shell","wm","user-rotation","lock","1")
@@ -72,6 +90,7 @@ def run(qa):
     finally:
         adb("shell","wm","user-rotation","free")
     wait_id("awakening_menu")
+    menu_audio=confirm_score("house-at-the-rainline.ogg",soundtrack_start)
 
     start = len(media().splitlines())
     tap_id("awakening_settings")
@@ -85,9 +104,11 @@ def run(qa):
         adb("shell", "input", "keyevent", "KEYCODE_HOME")
         suspended = observed("suspend position_ms=", start)
         resume_start = len(media().splitlines())
+        sound_resume=len(score_log())
         launch()
         prepared = observed("prepared resume_ms=", resume_start)
         observed("rendered first frame", resume_start)
+        resumed_audio=confirm_score("well-of-stars.ogg",sound_resume)
         saved, resumed = (int(v.rsplit("=",1)[1]) for v in (suspended,prepared))
         need(saved>0 and abs(saved-resumed)<=500,"Playback position did not survive background/resume")
         skip_after(resize_start)
@@ -137,7 +158,7 @@ def run(qa):
     wait_id("awakening_enter")
     need(not any("fallback reason=" in row for row in media().splitlines()[start:]),
          "Opening reached menu through an unexpected playback failure")
-    return dict(complete=True, replay=True, skipped=True, setting_persisted=True, fill_video_px=[fw,fh], fill_pane_px=[pw,ph],
+    return dict(film_audio=film_audio,menu_audio=menu_audio,resumed_audio=resumed_audio,complete=True, replay=True, skipped=True, setting_persisted=True, fill_video_px=[fw,fh], fill_pane_px=[pw,ph],
                 backgrounded=True, rotation=True, landscape_video_px=landscape,
                 compact_video_px=compact, expanded_video_px=expanded,
                 suspended_ms=saved, resumed_ms=resumed, capture=capture, launch=launch, launch_upgrade=launch_upgrade)

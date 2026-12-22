@@ -556,6 +556,22 @@ pub unsafe extern "C" fn eidolith_runtime_set_audio_volumes_v2(
     .unwrap_or(-8)
 }
 
+/// Set independent call volume without changing the existing volume ABI.
+///
+/// # Safety
+/// `handle` must be null or a live runtime exclusively accessed by this call.
+#[no_mangle]
+pub unsafe extern "C" fn eidolith_runtime_set_audio_mix_v2(
+    handle:*mut EidolithRuntime, master:u8, music:u8, ambience:u8, sfx:u8, calls:u8, muted:u8,
+) -> i32 {
+    if handle.is_null() {return -1}
+    catch_unwind(AssertUnwindSafe(|| {
+        let rt = unsafe { &mut *handle };
+        rt.set_audio_mix([master,music,ambience,sfx,calls],muted!=0);
+        0
+    })).unwrap_or(-8)
+}
+
 /// Update RESONANCE procedural music layer out-of-band (0=off, 1=lanternfen, 2=steppe, 3=cave, 4=night).
 ///
 /// # Safety
@@ -1726,6 +1742,50 @@ mod creation_policy {
             assert_eq!(dead.wild.tools,0);
             assert_eq!(dead.inventory,[0;6]);
             assert_eq!(dead.wild.history.as_ref().map_or(1,|h|h.difficulty() as u32),level);
+        }
+    }
+
+    #[test]
+    fn permanent_death_survives_every_modern_factory_size_and_difficulty() {
+        use super::{eidolith_world_create_overdrive_v1, eidolith_world_create_unified_v1,
+                    eidolith_world_create_watershed_v1};
+        use eidolith::worldforge::watershed::{VERSION, COSMO_RIVER, UNIFIED};
+
+        for profile in [UNIFIED, COSMO_RIVER, VERSION] {
+            let factory = match profile {
+                UNIFIED => eidolith_world_create_unified_v1,
+                COSMO_RIVER => eidolith_world_create_overdrive_v1,
+                _ => eidolith_world_create_watershed_v1,
+            };
+            let mut buf=[0xa5;8192];
+            for (sworn,hi,lo) in [(1,0,0),(1,15,4),(0,0,5),(2,7,8)] {
+                assert_eq!(unsafe {factory(142,15,4,2,1,sworn,hi,lo,buf.as_mut_ptr(),buf.len())},-1);
+                assert_eq!(buf,[0xa5;8192]);
+            }
+            for size in 0..7 {
+                for difficulty in 0..=2 {
+                    let n=unsafe {factory(142,15,4,size,difficulty,1,u64::MAX,5,buf.as_mut_ptr(),buf.len())};
+                    assert!(n>0,"profile={profile} size={size} difficulty={difficulty} returned {n}");
+                    let save=&buf[..n as usize];
+                    assert_eq!(&save[6..8],&profile.to_be_bytes());
+                    let mut living=VesperWorld::decode_save(save,9).expect("reopen the bound world");
+                    assert_eq!(save,living.encode_save());
+                    assert_eq!(&living.roots_frame(31)[1..10],&[1,-1,-1,0,5,0,15,0,4]);
+                    assert_eq!(living.wild.history.as_ref().map_or(1,|h|h.difficulty() as u32),difficulty);
+                    if profile==UNIFIED {
+                        assert_eq!(&living.roots_frame(98)[0..2],&[0x57415931,0]);
+                    }
+                    living.hearth_damage(100);
+                    let mut fallen=VesperWorld::decode_save(&living.encode_save(),10).unwrap();
+                    assert_eq!(fallen.roots_frame(31)[1],2);
+                    let revision=fallen.roots_frame(3)[1] as u32;
+                    assert!(!fallen.roots_use(10,revision,160));
+                    assert!(fallen.roots_use(10,revision,168));
+                    let heir=VesperWorld::decode_save(&fallen.encode_save(),11).unwrap();
+                    assert_eq!(&heir.roots_frame(31)[1..10],&[3,-1,-1,0,5,0,15,0,4]);
+                    assert_eq!(heir.roots_frame(98),living.roots_frame(98));
+                }
+            }
         }
     }
 

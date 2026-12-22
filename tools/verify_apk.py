@@ -22,6 +22,12 @@ OPTIONAL_BINARY = re.compile(r"\.(?:so(?:\.[0-9]+)*|spv)$", re.I)
 PREPACKAGED_MEDIA = re.compile(r"(?:^res/raw(?:-[^/]+)?/|\.(?:aac|aiff?|flac|m4a|mp3|oga|ogg|opus|wav|mid|midi|mp4|m4v|mov|webm|3gp|mkv)$)", re.I)
 MAX_APK_BYTES = 64 * 1024 * 1024
 OPENING_ASSET = "assets/vesperwake-opening-cinematic.mp4"
+# The older signed games contain only the film. Starting with Rainline,
+# both seekable Vorbis masters must match the reviewed release bytes.
+RAINLINE = {
+    "assets/well-of-stars.ogg": (329350,"6122acd0807addb58b9fe98c58a39ee9a2f74cafe7a010a974e05e4c298c1685"),
+    "assets/house-at-the-rainline.ogg": (2125914,"35e25f2c51a2f527df7dda2b530a83c8d27e40249a7a25b175b6dff34d61e7b1"),
+}
 OPENING_BYTES = 44_709_752
 OPENING_SHA256 = "2506bc2bc9c202dee66a95c18b0c582dc3e3458d0711b413ca983c427e158000"
 
@@ -186,7 +192,7 @@ DEBUG_X64_MEMBER = "lib/x86_64/libvesper_eidolith.so"
 def uses_release_runtime(version_name, version_code):
     # Legacy 1 and 2 were Canvas-only. Reject mismatched or future tags
     # instead of qualifying an unknown build as an older Kotlin package.
-    enforce((version_name, version_code) in (("0.0.1",1),("0.0.2",2),("0.0.3",3),("0.0.4",4),("0.0.5",5)),
+    enforce((version_name, version_code) in (("0.0.1",1),("0.0.2",2),("0.0.3",3),("0.0.4",4),("0.0.5",5),("0.0.6",6)),
             "unknown production version or code")
     return version_code >= 3
 
@@ -216,7 +222,7 @@ def inspect_native_library(archive, member, cpu):
     enforce(loads > 0, "native ELF has no LOAD segments")
 
 
-def inspect_archive(apk, opening=False, native_release=False, *, debug_x64=False):
+def inspect_archive(apk, opening=False, native_release=False, *, debug_x64=False, soundtrack=False):
     enforce(not (native_release and debug_x64), "debug runtime cannot qualify as release")
     enforce(apk.is_file() and not apk.is_symlink() and 0 < apk.stat().st_size <= MAX_APK_BYTES,
             "APK unavailable or outside the bounded size policy")
@@ -238,7 +244,18 @@ def inspect_archive(apk, opening=False, native_release=False, *, debug_x64=False
         if debug_x64:
             inspect_native_library(archive, DEBUG_X64_MEMBER, 62)
         bundled = {name for name in names if PREPACKAGED_MEDIA.search(name)}
-        enforce(bundled == ({OPENING_ASSET} if opening else set()), "unexpected bundled media set")
+        expected = {OPENING_ASSET} if opening else set()
+        if soundtrack:
+            enforce(opening, "score without opening")
+            expected.update(RAINLINE)
+        enforce(bundled == expected, "unexpected bundled media set")
+        if soundtrack:
+            for name, (length, digest) in RAINLINE.items():
+                member = archive.getinfo(name)
+                enforce(member.compress_type == zipfile.ZIP_STORED and member.file_size == length,
+                        "soundtrack must be stored unchanged for direct offline playback")
+                with archive.open(member) as stream:
+                    enforce(hashlib.file_digest(stream,"sha256").hexdigest() == digest, "soundtrack SHA-256 mismatch")
         if opening:
             member = archive.getinfo(OPENING_ASSET)
             enforce(member.compress_type == zipfile.ZIP_STORED and member.file_size == OPENING_BYTES,
@@ -271,7 +288,10 @@ def main():
                            params.kind, params.owner_cert)
         opening = out["version_code"] >= 2
         native_release = params.kind == "release" and uses_release_runtime(out["version_name"], out["version_code"])
-        inspect_archive(full_path, opening, native_release, debug_x64=params.debug_x64)
+        inspect_archive(full_path, opening, native_release, debug_x64=params.debug_x64,
+                        soundtrack=out["version_code"] >= 6)
+        if out["version_code"] >= 6:
+            out["soundtrack_sha256"] = {k:v[1] for k,v in RAINLINE.items()}
         if params.debug_x64:
             run(params.build_tools / "zipalign", "-c", "-P", "16", "4", full_path)
             out.update({"native_abis": ["x86_64"], "native_library": DEBUG_X64_MEMBER,

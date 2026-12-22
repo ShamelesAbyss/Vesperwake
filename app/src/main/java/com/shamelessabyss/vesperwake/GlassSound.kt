@@ -40,7 +40,7 @@ import java.io.File
 import java.util.concurrent.Executors
 
 /** The only native playback owner. Construct and call on main; no service/background audio. */
-internal class GlassSound(context: Context) {
+internal class GlassSound(context: Context, private val titleOnly:Boolean=false) {
     private val app = context.applicationContext
     private val handler = Handler(Looper.getMainLooper())
     private val io = Executors.newSingleThreadExecutor()
@@ -51,6 +51,7 @@ internal class GlassSound(context: Context) {
         .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build()
     // SoundPool is exclusively short one-shot PCM, not long-form or looped music.
     private val pool = SoundPool.Builder().setMaxStreams(MAX_EFFECTS).setAudioAttributes(attrs).build()
+    private val score = if(titleOnly) TitleScore(app,handler,attrs) else null
     private val effectWarmup = EffectWarmup()
     private val effects = IntArray(GlassCue.entries.size)
     private val ready = HashSet<Int>()
@@ -128,7 +129,21 @@ internal class GlassSound(context: Context) {
         }
     }
 
+    fun title(clock:(()->Int)?=null) {
+        assertMain()
+        if(closed)return
+        settings=readPreferences()
+        score?.choose(clock)
+        sync()
+    }
+
+    fun clearTitle() {
+        score?.clear()
+        if(!closed && titleOnly)abandonFocus(resetPolicy=policy.canPlay)
+    }
+
     private fun warmEffectsIfEnabled() {
+        if(titleOnly)return
         if(closed || !effectWarmup.claim(policy.foreground,enabled)) return
         io.execute {
             for(cue in GlassCue.entries) {
@@ -265,6 +280,7 @@ internal class GlassSound(context: Context) {
         if (closed) return
         pause()
         closed = true
+        score?.clear()
         unregisterRoutes()
         io.shutdownNow()
         music.release()
@@ -279,11 +295,12 @@ internal class GlassSound(context: Context) {
     private fun readPreferences(): AudioSettings {
         fun integer(key: String): Int? = if (preferences.contains(key)) runCatching { preferences.getInt(key, 0) }.getOrNull() else null
         val enabled = if (preferences.contains("cues_enabled")) runCatching { preferences.getBoolean("cues_enabled", false) }.getOrDefault(false) else null
-        return AudioSettings.fromSaved(enabled, integer("master"), integer("music"), integer("ambience"), integer("sfx"))
+        return AudioSettings.fromSaved(enabled, integer("master"), integer("music"), integer("ambience"), integer("sfx"), integer("cinematic"), integer("creatures"))
     }
     private fun persist(value: AudioSettings) {
         preferences.edit().putBoolean("cues_enabled", value.enabled).putInt("master", value.master)
-            .putInt("music", value.music).putInt("ambience", value.ambience).putInt("sfx", value.sfx).apply()
+            .putInt("music", value.music).putInt("ambience", value.ambience).putInt("sfx", value.sfx).putInt("cinematic",value.cinematic)
+            .putInt("creatures",value.creatures).apply()
     }
 
     private fun desiredMusic(): AudioMusic? = when (val cue = legacyScore) {
@@ -293,13 +310,18 @@ internal class GlassSound(context: Context) {
     }
 
     private fun hasDesiredStreams(): Boolean = settings.enabled && settings.master > 0 &&
-        ((settings.music > 0 && !music.failed && desiredMusic() != null) ||
+        (score?.wanted(settings)==true || (settings.music > 0 && !music.failed && desiredMusic() != null) ||
             (settings.ambience > 0 && !ambience.failed && desired.ambience != PrismaAmbience.SILENT))
 
     private fun sync() {
         if (closed || !policy.foreground || !settings.enabled || settings.master == 0) return
         if (hasDesiredStreams() && !ensureFocus()) return
         if (!policy.canPlay) return
+        if (score!=null) {
+            score.sync(settings,policy.routeGain)
+            if(!hasDesiredStreams())scheduleIdleFocus()
+            return
+        }
         val stream = desiredMusic().takeIf { settings.music > 0 }
         if (stream == null) music.target(null)
         else music.target(stream.key, stream.gain) { stream.encode() }
@@ -352,6 +374,7 @@ internal class GlassSound(context: Context) {
         if (!ticking && !closed && policy.canPlay) { ticking = true; handler.postDelayed(fadeTick, 40) }
     }
     private fun suspendPlayback() {
+        score?.pause()
         handler.removeCallbacks(fadeTick)
         ticking = false
         lastTick = 0
@@ -360,6 +383,7 @@ internal class GlassSound(context: Context) {
         ambience.pauseVoices()
     }
     private fun stopPlayback() {
+        score?.release()
         suspendPlayback()
         music.release()
         ambience.release()
@@ -384,6 +408,7 @@ internal class GlassSound(context: Context) {
     }
     private fun refreshRouteGain() {
         if (closed || !policy.canPlay) return
+        score?.sync(settings,policy.routeGain)
         music.applyGain(musicGain)
         ambience.applyGain(ambienceGain)
         updateEffectVolumes()

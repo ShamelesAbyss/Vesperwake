@@ -125,3 +125,23 @@ fn gate4_music_and_rain_ambience_mix_focus_silence_and_resume() {
     let resumed_peak = pcm.iter().fold(0.0f32, |a, s| a.max(s.abs()));
     assert!(resumed_peak > 0.005, "music + rain ambience must resume after focus regain");
 }
+
+#[test]
+fn calls_and_impacts_obey_independent_sliders() {
+    let peak=|sound,fx,creatures| {
+        let ch:AudioChannel<32>=AudioChannel::new();
+        let mut mixer=AudioMixer::new(48000.0);
+        ch.set_mix([100,0,0,fx,creatures],false);
+        ch.set_listener(0.0,0.0,24.0);
+        assert!(ch.try_push_voice(AudioCommand::PlayVoice {
+            voice_tag:1,sound,priority:6,gain:0.8,world_x:0.0,world_y:0.0,seed:32
+        }));
+        let mut pcm=[0.0;4096];
+        mixer.render_from_channel(&ch,&mut pcm);
+        pcm.iter().fold(0.0f32,|v,x|v.max(x.abs()))
+    };
+    assert_eq!(peak(SoundId::CreatureCall,100,0),0.0);
+    assert!(peak(SoundId::CreatureCall,0,100)>0.001);
+    assert_eq!(peak(SoundId::Placement,0,100),0.0);
+    assert!(peak(SoundId::Placement,100,0)>0.001);
+}

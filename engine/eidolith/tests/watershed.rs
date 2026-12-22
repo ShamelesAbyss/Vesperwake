@@ -87,19 +87,23 @@ fn all_scales_support_both_oceans_and_a_new_oath() {
             id: [97; 16],
             size,
         };
-        let w = VesperWorld::begin_oath_versioned(key, [4; 16], 3, 1).unwrap();
-        let p = w.world_plan().unwrap();
-        let edge = p.width / 2;
-        assert_ne!(
-            w.continental_cell(-edge, 8).unwrap().habitat,
-            w.continental_cell(edge - 1, 8).unwrap().habitat
-        );
-        assert_eq!(w.continental_cell(edge, 8), None);
-        let bytes = w.encode_save();
-        assert_eq!(
-            VesperWorld::decode_save(&bytes, 2).unwrap().encode_save(),
-            bytes
-        );
-        assert!(VesperWorld::begin_oath_versioned(key, [4; 16], 4, 1).is_none());
+        use eidolith::worldforge::watershed::{COSMO_RIVER, UNIFIED, VERSION};
+        for profile in [VERSION, COSMO_RIVER, UNIFIED] {
+            let w = VesperWorld::begin_oath_versioned(key, [4; 16], profile, 1).unwrap();
+            let p = w.world_plan().unwrap();
+            let edge = p.width / 2;
+            assert_ne!(
+                w.continental_cell(-edge, 8).unwrap().habitat,
+                w.continental_cell(edge - 1, 8).unwrap().habitat
+            );
+            assert_eq!(w.continental_cell(edge, 8), None);
+            let bytes = w.encode_save();
+            assert_eq!(
+                VesperWorld::decode_save(&bytes, 2).unwrap().encode_save(),
+                bytes
+            );
+            assert_eq!(w.terrain_version(), profile);
+        }
+        assert!(VesperWorld::begin_oath_versioned(key, [4; 16], u16::MAX, 1).is_none());
     }
 }

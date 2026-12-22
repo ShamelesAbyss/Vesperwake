@@ -298,6 +298,14 @@ def run(args):
         if args.awakening and not args.previous:
             if nightfall:
                 wait("New expedition")
+                tap("Heroes")
+                tap("Create Hero")
+                tap_setting("Hero name")
+                adb("shell","input","text","Wren")
+                wait("Wren")
+                tap("Save Hero")
+                wait("Choose Wren for new worlds")
+                tap("Done")
             tap_id("awakening_choose")
             tap("World 1 · empty · create world")
         else:
@@ -377,8 +385,16 @@ def run(args):
             close_keyboard(adb)
             wait("142")
             png("signed-nightfall-planner.png")
+            tap_setting("Advanced settings")
+            tap_setting("Permanent Death for Wren")
+            need(wait("Permanent Death for Wren").get("checked")=="true","Permanent Death was not selected")
             tap("Create World")
+            wait("Permanent Death for Wren?")
+            png("signed-oath-confirm.png")
+            tap("Bind one life")
             wait("Vesperwake world",prefix=True)
+            wait("Equipment · Wren")
+            stage("nightfall-permanent-death-entered")
             wait("Pack"); wait("Survey"); wait("Jump")
             world_menu()
             discovered=verified_discovery_row(wait,"World 2 · Starfall · Continental · Nightfall · seed 142 · active")
@@ -389,7 +405,7 @@ def run(args):
             png("signed-nightfall-report.png")
             tap("Close"); tap("Close"); wait("Survey")
             awakening["nightfall_expedition"]=dict(seed=142,slot=2,profile="Nightfall",name="Starfall",
-                                                  classic_slot_preserved=True,discovered=discovered)
+                                                  classic_slot_preserved=True,discovered=discovered,permanent_death="Wren")
             stage("nightfall-unified-world-and-report-visible")
         with args.apk.open("rb") as f:
             digest=hashlib.file_digest(f,"sha256").hexdigest()

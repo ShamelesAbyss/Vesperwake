@@ -20,6 +20,14 @@ You play the **Surveyor**. Dig through the ridge, build a trail camp and leave l
   <a href="#first-expedition">Start playing</a> · <a href="#gallery">Field gallery</a> · <a href="#the-world-remembers">Worlds</a> · <a href="#eidolith">Engine &amp; art</a> · <a href="#build">Build</a> · <a href="#in-memory">In memory</a>
 </p>
 
+## Rainline · v0.0.6 in development
+
+Hear [The Well of Stars](soundtrack/runtime/well-of-stars.ogg) and [House at the Rainline](soundtrack/runtime/house-at-the-rainline.ogg). The opening theme returns in 23 regional pieces as you cross the world. The [cue sheet and production sources](soundtrack/README.md) include a way to record each one from the game mixer.
+
+[Rainline](release/v0.0.6.md) brings the neighboring landscape and its sounds into view on a long approach. It also fixes the bark and leaf texture coordinates that could leave gaps or show bits of wildlife in trees.
+
+Rainline also fixes new **Permanent Death** expeditions. If Wayfarer could not confirm a save, keep the installation and pick the same unbound Hero after upgrading. Choose **New expedition → Advanced settings → Permanent Death**, then **Bind one life**. The Hero retires at zero Life. The world remains playable as the Surveyor.
+
 ## Wayfarer · v0.0.5
 
 **[Install on ARM64](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.5/Vesperwake-v0.0.5-android.apk)** · [Release notes and checksums](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.5) · [Nine places to find](release/v0.0.5.md)
