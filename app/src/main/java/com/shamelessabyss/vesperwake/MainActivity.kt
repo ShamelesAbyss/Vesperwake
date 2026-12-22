@@ -2843,12 +2843,12 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             else->0
         }
         if(!read(96))return null
-        rootsScratch.copyInto(groveKey,0,0,15)
+        rootsScratch.copyInto(groveKey,0,0,16)
         val trees=groveWindow.read(sid,left,cols,groveKey) { id,out,offset ->
             if(!read(id))false else { rootsScratch.copyInto(out,offset); true }
         } ?: return null
         return RootsPanel(page,p,trees,if(page==2 || p[2]==1)columns(70,4) else IntArray(0),river,worn,RootsPanel.victoryMask(wild),
-            groveKey[6],groveKey[7],groveKey[8],groveKey[9],groveKey[10],groveKey[11],groveKey[12],groveKey[13],groveKey[14])
+            groveKey[6],groveKey[7],groveKey[8],groveKey[9],groveKey[10],groveKey[11],groveKey[12],groveKey[13],groveKey[14],groveKey[15])
     }
     private var roadTarget:RoadTarget?=null
     private var roadDown:RoadTarget?=null

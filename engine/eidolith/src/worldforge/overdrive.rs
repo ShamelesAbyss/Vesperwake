@@ -13,7 +13,10 @@ pub mod view_cache;
 
 pub use active_sim::{ActiveAlchemySolver, GasPressureEvent, ActiveSimStats};
 pub use ai::{AiActor, AiGoal, AiSpeciesKind, LocomotionClass, MotionPhase};
-pub use broken_ridge::{discover_broken_ridge_seed, run_broken_ridge_experiment, BrokenRidgeOutcome, BrokenRidgeSite};
+pub use broken_ridge::{
+    discover_broken_ridge_seed, run_broken_ridge_experiment, run_broken_ridge_on_generated_world,
+    run_broken_ridge_synthetic_fixture, BrokenRidgeOutcome, BrokenRidgeSite,
+};
 pub use ecology_sim::{EcoPatch, EcoTickReport, EcologySim};
 pub use flight_recorder::{FlightEvent, FlightRecorder, FlightTrigger};
 pub use lighting::{LightEmitter, LightRgb, LightingField, LightingStats};

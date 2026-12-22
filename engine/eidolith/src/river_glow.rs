@@ -15,6 +15,8 @@ impl Clone for RiverGlow {
     }
 }
 
+const WATER:crate::lumen_atmosphere::MaterialAppearance=crate::lumen_atmosphere::material_appearance(
+    crate::worldforge::cosmogenesis::CosmoMatter::Water);
 const WALL: u8 = 0;
 const VOID: u8 = 1;
 const WET: u8 = 2;
@@ -106,9 +108,9 @@ impl Window {
                 let i = y * w + x;
                 let color = match self.mask[i] {
                     GLASS => LightRgb {
-                        r: 18,
-                        g: 106,
-                        b: 112,
+                        r: WATER.albedo[0]/2 + WATER.emission[0],
+                        g: WATER.albedo[1]/5*4 + WATER.emission[1],
+                        b: WATER.albedo[2]/2 + WATER.emission[2],
                     },
                     OPEN => LightRgb {
                         r: 23,
@@ -133,7 +135,7 @@ impl Window {
         if !field.emitters.is_empty() {
             field.rebuild_reference(|x, y| match self.mask[y as usize * w + x as usize] {
                 WALL | LAMP => 255,
-                WET | GLASS => 26,
+                WET | GLASS => 16 + (255-WATER.transmittance)/4,
                 _ => 16,
             });
         }

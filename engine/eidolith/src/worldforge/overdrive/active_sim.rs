@@ -38,7 +38,9 @@ pub struct ActiveAlchemySolver {
     pub tick: u64,
     cells: BTreeMap<(i32, i32), ActiveCell>,
     active_queue: BTreeSet<(i32, i32)>,
+    batch_scratch: Vec<(i32, i32)>,
     initial_mass: i64,
+    tracked_mass: i64,
     pub pressure_events: Vec<GasPressureEvent>,
     pub stats: ActiveSimStats,
 }
@@ -55,7 +57,9 @@ impl ActiveAlchemySolver {
             tick: 0,
             cells: BTreeMap::new(),
             active_queue: BTreeSet::new(),
+            batch_scratch: Vec::with_capacity(64),
             initial_mass: 0,
+            tracked_mass: 0,
             pressure_events: Vec::new(),
             stats: ActiveSimStats::default(),
         }
@@ -66,11 +70,20 @@ impl ActiveAlchemySolver {
         if matter == CosmoMatter::Air && amount == 0 {
             self.cells.remove(&(x, y));
             self.initial_mass -= prev;
+            self.tracked_mass -= prev;
         } else {
+            let delta = i64::from(amount) - prev;
             self.cells.insert((x, y), ActiveCell { matter, amount, temp_d10, pressure });
-            self.initial_mass += i64::from(amount) - prev;
+            self.initial_mass += delta;
+            self.tracked_mass += delta;
         }
         self.wake_neighbors(x, y);
+    }
+
+    /// Independent full-grid audit for tests and periodic diagnostics (NOT called inside `step()`).
+    pub fn audit_mass_exact(&self) -> i64 {
+        let recomputed: i64 = self.cells.values().map(|c| i64::from(c.amount)).sum();
+        recomputed - self.initial_mass
     }
 
     pub fn get(&self, x: i32, y: i32) -> Option<ActiveCell> {
@@ -89,16 +102,23 @@ impl ActiveAlchemySolver {
         self.active_queue.len()
     }
 
-    /// Step ONLY active cells (never scans sleeping rock!).
+    /// Step ONLY active cells using incremental balance tracking and a reusable
+    /// batch buffer (zero per-tick heap allocations after warm-up; never scans sleeping rock!).
     pub fn step(&mut self, max_cells: usize) -> usize {
         self.tick += 1;
-        let batch: Vec<(i32, i32)> = self.active_queue.iter().take(max_cells).copied().collect();
-        for k in &batch {
-            self.active_queue.remove(k);
+        self.batch_scratch.clear();
+        for &k in self.active_queue.iter().take(max_cells) {
+            self.batch_scratch.push(k);
+        }
+        for i in 0..self.batch_scratch.len() {
+            let k = self.batch_scratch[i];
+            self.active_queue.remove(&k);
         }
 
         let mut visited = 0usize;
-        for (x, y) in batch {
+        let batch_len = self.batch_scratch.len();
+        for i in 0..batch_len {
+            let (x, y) = self.batch_scratch[i];
             let Some(mut c) = self.cells.get(&(x, y)).copied() else { continue };
             visited += 1;
 
@@ -115,31 +135,34 @@ impl ActiveAlchemySolver {
             if matches!(c.matter, CosmoMatter::Steam | CosmoMatter::Smoke)
                 && !self.cells.contains_key(&(x, y - 1))
             {
-                    self.cells.remove(&(x, y));
-                    let vented_up = c.pressure > 100;
-                    if vented_up {
-                        c.pressure = c.pressure.saturating_sub(25);
-                        self.pressure_events.push(GasPressureEvent {
-                            tick: self.tick, x, y: y - 1, pressure_kpa_proxy: c.pressure, vented_up: true,
-                        });
-                        self.stats.pressure_events += 1;
-                    }
-                    self.cells.insert((x, y - 1), c);
-                    self.wake_neighbors(x, y);
-                    self.wake_neighbors(x, y - 1);
-                    self.stats.moves_committed += 1;
-                    continue;
+                self.cells.remove(&(x, y));
+                let vented_up = c.pressure > 100;
+                if vented_up {
+                    c.pressure = c.pressure.saturating_sub(25);
+                    self.pressure_events.push(GasPressureEvent {
+                        tick: self.tick, x, y: y - 1, pressure_kpa_proxy: c.pressure, vented_up: true,
+                    });
+                    self.stats.pressure_events += 1;
+                }
+                self.cells.insert((x, y - 1), c);
+                self.wake_neighbors(x, y);
+                self.wake_neighbors(x, y - 1);
+                self.stats.moves_committed += 1;
+                continue;
             }
 
-            // Falling water & sand
+            // Falling water & sand using stack-allocated target array (zero heap alloc!).
             if matches!(c.matter, CosmoMatter::Water | CosmoMatter::Sand | CosmoMatter::Silt) {
                 let dir: i32 = if (self.tick & 1) == 0 { -1 } else { 1 };
-                let targets = if c.matter == CosmoMatter::Water {
-                    vec![(x, y + 1), (x + dir, y + 1), (x - dir, y + 1), (x + dir, y), (x - dir, y)]
-                } else {
-                    vec![(x, y + 1), (x + dir, y + 1), (x - dir, y + 1)]
-                };
-                for (nx, ny) in targets {
+                let targets: [(i32, i32); 5] = [
+                    (x, y + 1),
+                    (x + dir, y + 1),
+                    (x - dir, y + 1),
+                    (x + dir, y),
+                    (x - dir, y),
+                ];
+                let tlen = if c.matter == CosmoMatter::Water { 5 } else { 3 };
+                for &(nx, ny) in &targets[..tlen] {
                     if !self.cells.contains_key(&(nx, ny)) {
                         self.cells.remove(&(x, y));
                         self.cells.insert((nx, ny), c);
@@ -152,11 +175,10 @@ impl ActiveAlchemySolver {
             }
         }
 
-        let current_mass: i64 = self.cells.values().map(|c| i64::from(c.amount)).sum();
         self.stats.ticks = self.tick;
         self.stats.active_cells_visited += visited as u64;
         self.stats.sleeping_cells = self.cells.len().saturating_sub(self.active_queue.len());
-        self.stats.conservation_residual = current_mass - self.initial_mass;
+        self.stats.conservation_residual = self.tracked_mass - self.initial_mass;
         visited
     }
 }

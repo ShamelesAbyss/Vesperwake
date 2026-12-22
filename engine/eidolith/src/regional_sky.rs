@@ -3,6 +3,56 @@
 //! Never alter TRL1, the habitat at a creature, a save, or an interaction.
 use crate::{vesper_world::VesperWorld, worldforge::world_plan::UndergroundBiomeId};
 
+use crate::{
+    kinetic_bodies::raycast_tiles,
+    lumen_atmosphere::{AtmosphereBlender, BiomeAtmosphereWeights},
+    resonance_acoustics::trace_acoustic_path,
+    worldforge::cosmogenesis::CosmoMatter,
+};
+
+// Read the live edit journal and water surface on the simulation thread.
+// The audio callback only receives the computed gain and ambience controls.
+fn matter(w: &VesperWorld, x: i32, y: i32) -> CosmoMatter {
+    match w.tile(x, y) {
+        0 if w.flowing(x, y) => CosmoMatter::Water,
+        0 => CosmoMatter::Air,
+        1 => CosmoMatter::Topsoil,
+        2 => CosmoMatter::Soil,
+        4 => CosmoMatter::CrystalHost,
+        _ => CosmoMatter::Stone,
+    }
+}
+
+pub(crate) fn spatial_gain(w: &VesperWorld, dx: f32, dy: f32) -> f32 {
+    if w.terrain_version() < 4 || !(2.25..=576.0).contains(&(dx * dx + dy * dy)) {
+        return 1.0;
+    }
+    let x = w.x as f32;
+    let y = w.y as f32;
+    let path = trace_acoustic_path(
+        (x + dx).floor() as i32,
+        (y + dy).floor() as i32,
+        x.floor() as i32,
+        y.floor() as i32,
+        |a, b| matter(w, a, b),
+    );
+    // Remove distance attenuation already handled by the stereo panner.
+    let through = (path.occlusion_gain * (1.0 + path.distance * 0.045)).min(1.0);
+    (through.sqrt() + path.enclosure * (1.0 - through) * 0.16).clamp(0.24, 1.0)
+}
+
+fn ceiling(w: &VesperWorld, x: i32, y: i32) -> bool {
+    // A ray traverses quarter tiles. Query each crossed cell only once.
+    let mut last = (i32::MIN, CosmoMatter::Air);
+    raycast_tiles(x as f32 + 0.5, y as f32 - 1.5, 0.0, -1.0, 6.0, |a, b| {
+        if b != last.0 {
+            last = (b, matter(w, a, b));
+        }
+        last.1
+    })
+    .is_some()
+}
+
 const ENTER: u32 = 54;
 const LEAVE: u32 = 40;
 const RUN: u8 = 4;
@@ -12,6 +62,9 @@ const OFFSETS: [i32; 17] = [
 
 #[derive(Default)]
 pub(crate) struct RegionalSky {
+    atmosphere: Option<AtmosphereBlender>,
+    target: Option<BiomeAtmosphereWeights>,
+    zenith: i32,
     active: u8,
     candidate: u8,
     votes: u8,
@@ -41,6 +94,7 @@ impl RegionalSky {
 
     // Optional presentation suffix in the unused words of the grove key.
     pub fn report(&self, words: &mut [i32; 28]) {
+        words[15] = self.zenith;
         words[6..12].copy_from_slice(&[
             i32::from(self.active),
             self.switches,
@@ -69,7 +123,7 @@ impl RegionalSky {
         let roof = (4..15).contains(&depth)
             && [-1, 0, 1]
                 .into_iter()
-                .filter(|dx| (2..=8).any(|d| matches!(w.tile(x + dx, y - d), 1..=4)))
+                .filter(|dx| ceiling(w, x + dx, y))
                 .count()
                 >= 2;
         self.below = Self::enclosed(depth, roof, self.below);
@@ -78,8 +132,23 @@ impl RegionalSky {
         self.shelter = Self::shade(depth, roof);
         let sky = depth < -12 && matches!(w.field_region(x, y, UndergroundBiomeId::None), 16..=20);
         let row = if self.below || sky { y } else { i32::MIN };
-        let key = (x, row, self.below, w.terrain_epoch);
+        // The sample window is centered on even columns. Reuse it on the
+        // intervening step, including the more expensive underground path.
+        let key = (x.div_euclid(2), row, self.below, w.terrain_epoch);
         if self.observed != Some(key) {
+            if let Some(plan) = w
+                .world_plan()
+                .and_then(|p| p.watershed.as_ref())
+                .and_then(|land| land.forge_plan())
+            {
+                // The bank may have been graded after Cosmogenesis. Align
+                // depth to the actual walking surface, even on a terrace.
+                self.target = Some(BiomeAtmosphereWeights::sample_from_plan(
+                    plan,
+                    x,
+                    plan.surface_y(x) + depth,
+                ));
+            }
             let center = x.div_euclid(2) * 2;
             for (i, dx) in OFFSETS.into_iter().enumerate() {
                 let col = center + dx;
@@ -106,6 +175,16 @@ impl RegionalSky {
                 self.samples[i] = id;
             }
             self.observed = Some(key);
+        }
+        if let Some(target) = self.target {
+            let blend = self
+                .atmosphere
+                .get_or_insert_with(|| AtmosphereBlender::new(target, 0.12));
+            let tint = blend.step_toward(target);
+            let time = w.clock_ticks.rem_euclid(14_400) as f32 / 14_400.0;
+            let [red, green, blue] = tint.sky_zenith_rgb(time + 0.225);
+            self.zenith = i32::from_be_bytes([0, red, green, blue]);
+            self.shelter = self.shelter.max((tint.cavern * 65.0) as u8);
         }
         self.select(x);
     }
@@ -265,6 +344,28 @@ mod tests {
         assert!(RegionalSky::enclosed(10, true, false));
         assert!(RegionalSky::enclosed(5, true, true));
         assert!(!RegionalSky::enclosed(3, true, true));
+    }
+
+    #[test]
+    fn infinitum_uses_live_barriers_and_a_bounded_zenith() {
+        use crate::{genesis::Size, worldforge::WorldKey};
+        let key = WorldKey {
+            seed: 142,
+            size: Size::Tiny,
+            id: [9; 16],
+        };
+        let mut w = VesperWorld::begin_continental_versioned(key, 5, 1).unwrap();
+        let mut sky = RegionalSky::default();
+        let (x, y) = (w.x.floor() as i32, w.y.floor() as i32);
+        sky.observe(&w, x, y);
+        assert_ne!(sky.zenith, 0);
+        let initial = spatial_gain(&w, 0.0, -6.0);
+        assert!(!ceiling(&w, x, y));
+        assert!(w.change_tile(x, y - 3, crate::vesper_world::TILE_STONE));
+        assert!(ceiling(&w, x, y));
+        assert!(spatial_gain(&w, 0.0, -6.0) < initial);
+        assert!(w.change_tile(x, y - 3, crate::vesper_world::TILE_AIR));
+        assert_eq!(spatial_gain(&w, 0.0, -6.0), initial);
     }
 
     #[test]

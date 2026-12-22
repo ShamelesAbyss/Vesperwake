@@ -3,7 +3,7 @@
 
 Verify with no arguments. To refresh, pass --source <local read-only git
 checkout> --pin <reviewed 40-digit revision> on an isolated game branch.
-Only the two listed modules, their tests and the license may be written.
+Only the listed 2D modules, their tests and the license may be written.
 """
 import argparse
 from hashlib import sha256
@@ -19,6 +19,30 @@ MODULES = ("cosmogenesis", "overdrive")
 NAMES = {BASE + "src/worldforge/" + n + ".rs" for n in MODULES}
 NAMES.update(BASE + "tests/" + n + ".rs" for n in
              ("cosmogenesis_core", "cosmogenesis_qualification", "overdrive_core"))
+NAMES.update(BASE + n for n in [
+    "src/content_pack.rs",
+    "src/kinetic_bodies.rs",
+    "src/lumen_atmosphere.rs",
+    "src/resonance_acoustics.rs",
+    "src/worldforge/discovery.rs",
+    "src/worldforge/population.rs",
+    "src/worldforge/render_snapshot.rs",
+    "src/worldforge/terrain.rs",
+    "src/worldforge/terrain/character.rs",
+    "tests/content_pack.rs",
+    "tests/kinetic_bodies.rs",
+    "tests/lumen_atmosphere.rs",
+    "tests/resonance_acoustics.rs",
+    "tests/worldforge.rs",
+    "tests/worldforge_character.rs",
+    "tests/worldforge_discovery.rs",
+    "tests/worldforge_population.rs",
+    "tests/worldforge_qualification.rs",
+    "tests/worldforge_region_store.rs",
+    "tests/worldforge_render_snapshot.rs",
+    "tests/worldforge_scheduling.rs",
+    "tests/worldforge_terrain.rs"
+])
 LICENSE = BASE + "WORLD_FORGE_LICENSE"
 PATH = re.compile(BASE + r"src/worldforge/(?:cosmogenesis|overdrive)/[a-z_]+\.rs")
 
@@ -67,6 +91,21 @@ def adaptations(files):
         } else if self.coast.east_is_steep_cliff && (x - self.coast.east_reach_x).abs() < 12 {""",
          """(self.coast.west_is_steep_cliff && x.abs_diff(self.coast.west_reach_x) < 12)
             || (self.coast.east_is_steep_cliff && x.abs_diff(self.coast.east_reach_x) < 12) {""")
+    edit("pipeline", 'pub fn sample_cosmo_matter(plan: &WorldPlan, x: i32, y: i32) -> CosmoMatter {', 'pub fn sample_cosmo_matter(plan: &WorldPlan, x: i32, y: i32) -> CosmoMatter {\n    sample_pinned_matter(plan,x,y,true)\n}\n\n/// Pre-Infinitum saves pin the original thermal ceiling.\npub(crate) fn sample_pinned_matter(plan: &WorldPlan, x: i32, y: i32, infinitum: bool) -> CosmoMatter {')
+    edit("pipeline", 'let furnace_ceiling = (plan.height * 3 / 4) + thermal_wave;', 'let furnace_ceiling = plan.height * 3 / 4 + if infinitum { thermal_wave } else { 0 };')
+    for name, old, new in [
+        ('src/resonance_acoustics.rs', '0xA11CE_5EED_0001', '0x000A_11CE_5EED_0001'),
+        ('src/worldforge/discovery.rs', "fn edit_lookup<'a, W: TileWorld>(\n    world: &'a W,", 'fn edit_lookup<W: TileWorld>(\n    world: &W,'),
+        ('src/worldforge/discovery.rs', '    let mut best_cost: BTreeMap<((i32, i32), Vec<((i32, i32), u8)>), u32>', '    type SearchKey = ((i32, i32), Vec<((i32, i32), u8)>);\n    let mut best_cost: BTreeMap<SearchKey, u32>'),
+        ('src/worldforge/discovery.rs', 'pub fn evaluate_opportunity<W, P, I>(', '#[allow(clippy::too_many_arguments)] // Public v0.3.0 adapter signature.\npub fn evaluate_opportunity<W, P, I>('),
+        ('src/worldforge/discovery.rs', '    if dx.abs() == 1 && dy < 0 {\n        if !body_fits(from.0, from.1 - 1, profile, &mut get) {\n            return false;\n        }\n    }', '    if (dx.abs() == 1 && dy < 0) && !body_fits(from.0, from.1 - 1, profile, &mut get) {\n        return false;\n    }'),
+        ('src/worldforge/discovery.rs', '        if (x0, y0) != a && (x0, y0) != b {\n            if world.matter(x0, y0).is_some_and(is_blocking) {\n                return false;\n            }\n        }', '        if ((x0, y0) != a && (x0, y0) != b) && world.matter(x0, y0).is_some_and(is_blocking) {\n            return false;\n        }'),
+        ('src/worldforge/discovery.rs', '            if opp.kind == OpportunityKind::VisibleClue || opp.kind.is_actionable() {\n                if seen_clues.insert(opp.anchor) && first_clue_cost.is_none() {\n                    *first_clue_cost = Some(total_cost);\n                }\n            }', '            if (opp.kind == OpportunityKind::VisibleClue || opp.kind.is_actionable()) && seen_clues.insert(opp.anchor) && first_clue_cost.is_none() {\n                *first_clue_cost = Some(total_cost);\n            }'),
+    ]:
+        path=BASE+name
+        changed.setdefault(path, sha256(files[path]).hexdigest())
+        check(files[path].count(old.encode())==1, "review adaptation in "+path)
+        files[path]=files[path].replace(old.encode(), new.encode())
     return [dict(path=p, source_sha256=h) for p,h in changed.items()]
 
 

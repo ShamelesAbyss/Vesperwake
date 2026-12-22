@@ -331,6 +331,44 @@ mod tests {
         vesper_world::{crc32_ieee, VesperWorld, TILE_AIR, TILE_BEDROCK},
     };
 
+    #[test]
+    fn infinitum_keeps_wayfarer_furnace_and_rejects_foreign_tags() {
+        let key=WorldKey{seed:142,size:Size::Tiny,id:[37;16]};
+        let fresh=VesperWorld::begin_oath_versioned(key,[6;16],UNIFIED,21).unwrap();
+        let current=fresh.encode_save();
+        assert_eq!(current[33],b'I');
+        let reloaded=VesperWorld::decode_save(&current,22).unwrap();
+        assert_eq!(reloaded.encode_save(),current);
+        let mut original=current.clone();
+        let n=original.len()-4;
+        for marker in [b'C',b'W',0,b'U'] {
+            original[33]=marker;
+            let crc=crc32_ieee(&original[..n]);
+            original[n..].copy_from_slice(&crc.to_be_bytes());
+            if marker!=b'U' { assert!(VesperWorld::decode_save(&original,23).is_err()); }
+        }
+        let earlier=VesperWorld::decode_save(&original,24).unwrap();
+        assert_eq!(earlier.encode_save(),original);
+        let plan=earlier.world_plan().unwrap();
+        let region=plan.watershed.as_ref().unwrap();
+        let next=reloaded.world_plan().unwrap().watershed.as_ref().unwrap();
+        assert!(!region.infinitum && next.infinitum);
+        let ceiling=plan.height*3/4;
+        let mut changed=0;
+        for x in (-480..480).step_by(7) {
+            for y in ceiling-24..=ceiling+24 {
+                let a=region.stratum(x,y);
+                let b=next.stratum(x,y);
+                if a!=b {
+                    assert!(y.abs_diff(ceiling)<=22);
+                    changed+=1;
+                }
+            }
+        }
+        assert!(changed>0);
+        assert_eq!(earlier.roots_frame(31),reloaded.roots_frame(31));
+    }
+
     fn sample(seed: i64, size: Size, round_trip: bool) {
         let key = WorldKey {
             seed,
