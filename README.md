@@ -7,7 +7,7 @@
 <p align="center"><strong>Offline Android sandbox &nbsp; · &nbsp; Seeded worlds &nbsp; · &nbsp; Built on EIDOLITH</strong></p>
 
 <p align="center">
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.4/Vesperwake-v0.0.4-android.apk"><strong>Download v0.0.4 for ARM64</strong></a> &nbsp; ✦ &nbsp;
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.5/Vesperwake-v0.0.5-android.apk"><strong>Download v0.0.5 for ARM64</strong></a> &nbsp; ✦ &nbsp;
   <a href="assets/cinematics/vesperwake-opening-cinematic.mp4">Watch The Awakening</a> &nbsp; ✦ &nbsp;
   <a href="docs/evidence/genesis/vitrial-hush-generated.wav">Hear Vitrial Hush</a>
 </p>
@@ -19,6 +19,22 @@ You play the **Surveyor**. Dig through the ridge, build a trail camp and leave l
 <p align="center">
   <a href="#first-expedition">Start playing</a> · <a href="#gallery">Field gallery</a> · <a href="#the-world-remembers">Worlds</a> · <a href="#eidolith">Engine &amp; art</a> · <a href="#build">Build</a> · <a href="#in-memory">In memory</a>
 </p>
+
+## Wayfarer · v0.0.5
+
+**[Install on ARM64](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.5/Vesperwake-v0.0.5-android.apk)** · [Release notes and checksums](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.5) · [Nine places to find](release/v0.0.5.md)
+
+**Continue** takes you back to your existing world. Choose **New expedition** in an empty slot for Continental · Nightfall. Look for two flint seams near camp. Follow the seam below the surface to find First Light Below. Each place you discover adds a diamond to Survey. Your next bearing will guide you back even after you close the game.
+
+The skyline and music follow the surrounding landscape. A grove in the middle of the desert can hold its own wildlife without replacing the distant dunes.
+
+<p align="center">
+  <img width="29%" src="docs/evidence/v0.0.5/v5-hero-upgraded.png" alt="Lark in Starfall after the in-place upgrade from v0.0.4">
+  <img width="29%" src="docs/evidence/v0.0.5/v5-unified.png" alt="Lark enters the new Nightfall expedition on seed 142">
+  <img width="29%" src="docs/evidence/v0.0.5/v5-both-worlds.png" alt="The Overdrive and Nightfall saves in separate expedition slots">
+</p>
+
+[Android 14 captures](docs/evidence/v0.0.5) · [Signed upgrade record](docs/evidence/v0.0.5/upgrade.json). Both production APKs ran on the emulator through its ARM64 native bridge.
 
 ## The World Remembers · v0.0.4
 
@@ -32,13 +48,9 @@ From the signed release on an Android 14 emulator using the ARM64 native bridge.
 
 [Player guide and save notes](release/v0.0.4.md) · [Release history](https://github.com/ShamelesAbyss/Vesperwake/releases)
 
-Use **Continue** for an existing expedition. To try the new terrain without replacing that save, choose **Heroes**, create a Hero and open **New expedition**. For an early climb, choose Tiny, Medium difficulty and seed `142`. Gather two moss west of camp, then head east to brace the low vane. Name your world so you can find it again.
+Use **Continue** for an existing expedition. To start another expedition alongside that save, choose **Heroes**, create a Hero and open **New expedition**. For an early climb, choose Tiny, Medium difficulty and seed `142`. Gather two moss west of camp, then head east to brace the low vane. Name your world so you can find it again.
 
 Open **Survey** for directions to a place you know. Under **Pause → About**, choose **Save gameplay report** to record frame timing on your screen. You can play and save offline.
-
-### Wayfarer · next expedition
-
-[Wayfarer](release/v0.0.5.md) brings nine named locations into one new Continental · Nightfall world. Dig beneath the paired flint seam near your landing, then use Survey to revisit discovered places. Worlds made in previous versions keep their own terrain. The panorama and score follow the broader landscape, so small clearings can keep their own plants and animals without changing the whole skyline.
 
 <details>
 <summary><strong>Expedition archive · development milestones</strong></summary>

@@ -2,6 +2,7 @@
 
 ## v0.0.5 · [Wayfarer](release/v0.0.5.md)
 
+- [Stable release and checksums](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.5). The [signed Android 14 upgrade](docs/evidence/v0.0.5/upgrade.json) preserved Lark, the mined inventory and the saved position in Starfall. A second slot reopened on Nightfall terrain before the test returned to Starfall.
 - Keep scenery, regional labels and native music together through small habitat changes. Keep harvesting and combat tied to the local terrain. Add regional counters to the gameplay report and reuse nearby grove strips during jumps.
 - Start fallback movie decoding earlier inside the existing startup limit.
 - Reserve nine linked destinations across all seven world sizes, with starter geology, dry fishing banks, an aligned wind lift and two sets of progression encounters.
