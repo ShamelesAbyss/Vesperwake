@@ -80,6 +80,18 @@ def run(args):
         # Android's first immersive-mode explanation can temporarily own focus.
         # Dismiss this one system affordance on the verified disposable AVD only.
         if nightfall or getattr(args,"verify_upgrade",False):
+            # Some AOSP images ask for the keyboard's contacts permission
+            # when a text field first receives focus. Keep the test offline
+            # and deny only this specific IME request on the disposable AVD.
+            permission="com.android.permissioncontroller"
+            controls={n.get("resource-id"):n for n in tree.iter("node") if n.get("package")==permission}
+            prompt=controls.get(permission+":id/permission_message")
+            deny=controls.get(permission+":id/permission_deny_button")
+            if (prompt is not None and deny is not None and
+                    prompt.get("text")=="Allow Android Keyboard (AOSP) to access your contacts?"):
+                l,t,r,b=xy(deny)
+                adb("shell","input","tap",(l+r)//2,(t+b)//2)
+                return []
             system=[n for n in tree.iter("node") if n.get("package") in ("android","com.android.systemui")]
             if find(system,"Viewing full screen",prefix=True,enabled=None) is not None:
                 ok=find(system,"Got it")

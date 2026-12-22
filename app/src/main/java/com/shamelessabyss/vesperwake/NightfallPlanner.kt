@@ -27,6 +27,8 @@ internal fun planNightfall(activity:Activity,slot:WorldSlot,replace:(AlertDialog
     fun entry(title:String,hintText:String,limit:Int)=EditText(activity).apply {
         contentDescription=title
         hint=hintText
+        inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        imeOptions=imeOptions or android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
         setSingleLine()
         filters=arrayOf(InputFilter.LengthFilter(limit))
         minHeight=dp(48)

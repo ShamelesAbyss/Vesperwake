@@ -41,6 +41,8 @@ internal class HeroRoster(private val owner:Activity) {
         hint=label
         contentDescription=label
         setTextColor(FieldworkSkin.title)
+        inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        imeOptions=imeOptions or android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
         setHintTextColor(FieldworkSkin.dim)
         setSingleLine(true)
         minHeight=dp(48)
