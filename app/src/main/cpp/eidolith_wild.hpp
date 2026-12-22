@@ -8,11 +8,12 @@ namespace eidolith::lumen {
 // WLD1. Twelve immutable values, no native actor handles or simulation.
 // Attachment geometry is emitted atomically. Lower tiers lose glints first.
 constexpr unsigned kWildCommand=8;
-template<class Q> unsigned drawWild(const Q& q,Q* dst,unsigned room,float width,float height) noexcept {
+template<class Q> unsigned drawWild(const Q& q,Q* dst,unsigned room,float width,float height,
+                                     foundry::Playback* playback=nullptr) noexcept {
     const float v[]={q.x0,q.y0,q.x1,q.y1,q.u0,q.v0,q.u1,q.v1,q.tr,q.tg,q.tb,q.ta,q.br,q.bg,q.bb,q.ba};
     for(float a:v) if(!std::isfinite(a)||std::abs(a)>20000000) return 0;
     if(!dst || q.x1<1 || q.x1>2048 || q.y1<0 || q.y1>=240)return 0;
-    if(q.ba==3)return drawAtlasAnimal(q,dst,room,width,height);
+    if(q.ba==3)return drawAtlasAnimal(q,dst,room,width,height,playback);
     if(q.ba==2)return drawReedBank(q,dst,room,width,height);
     if(q.ba!=1||q.u0<1||q.u0>3||room<48)return 0;
     const int kind=int(q.u0);

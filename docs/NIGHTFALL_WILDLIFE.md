@@ -44,7 +44,25 @@ c++ -std=c++17 -O2 -Iapp/src/main/cpp tests/eidolith_lumen_ruins.cpp -o wildlife
 * A full 14,400-tick cycle at each of the original twelve starts observed 14 regional species in total. The suite requires sleep, pursuit, group travel, shelter and feeding. It rejects a visitor observed in solid terrain. The native C++ sweep exercised 145,600 poses across 40 regional rigs with a 169 of 176 peak. The paired bank used 193 of 224. Those are host observations. They do not establish device frame time or a physical Fold result.
 * [The shared route](../app/src/androidTest/assets/nightfall-route.txt) starts empty in C4 Tiny seed 1963716225. Gather, barter, build and repair a shelter, mine and forge equipment, choose a Chime, defend and strike in nine fights, claim each reward and return to column 238. The host test verifies mask 959 for Gilded Rot or 895 for Nullbloom and a byte-identical reload before continuing. The Android test accelerates the same ordinary simulation commands and holds each milestone for a rendered frame. It uses touches for Save and the ending. A second invocation verifies a normal cold reopening. This is a command replay, with separate touch and device checks still needed to judge controller usability.
 
-## Foundry cross-check
+## Crosswind · runtime artwork
+
+The game now draws regional bodies from the [Chimera Foundry runtime archives](https://github.com/ShamelesAbyss/Chimera-Foundry/blob/e3c0edecd41eeb636d62c0dbb94f80b6be7778bf/vesperwake/INTEGRATION.md). The [pack register](../tools/foundry-packs.json) records the source path, Git blob and SHA-256 for each of the 40 species. The [playback index](FOUNDRY_RUNTIME.tsv) records 301 named motion tracks and their durations. Of these, 244 use separate east and west rows. For single-facing cells only, the renderer reflects once around the source pivot.
+
+Rebuild from the repository root with Python 3.11+, Pillow 13.0.0, zlib and an authenticated GitHub CLI.
+
+```sh
+python tools/compile_foundry.py ../foundry-art --fetch
+g++ -std=c++17 -Wall -Wextra -Werror -Iapp/src/main/cpp tests/eidolith_lumen_foundry.cpp -o foundry-test
+./foundry-test
+```
+
+The compiler samples complete runtime cells at mobile density before trimming transparent margins. It carries each anchor through trimming, includes per-pose lift and keeps frame durations in milliseconds. The generated scene sheet uses straight RGBA, transparent gutters and nearest sampling. The game inflates the packed bytes into the same staging transfer as the original scene. The 1536 × 1840 resident page takes 10.78 MiB including the original scene. No per-biome file access or descriptor changes occur. There are 32 bounded presentation cursors per renderer. Command 8 still draws the native warning and feeding marks. Actor positions and intents come from Rust.
+
+Try a Tiny expedition with seed −1010 for tuft owls. Pause, resume, walk under them and reverse direction. On a disposable x86 QA emulator, `RiverOwners` records the first authored body emitted for each species on the current renderer as `foundry-body`, followed by memory use and the actor number. This confirms command expansion. A gameplay capture is required to judge the visible result.
+
+The paired reed-bank encounter and three landmark visitors retain their special rigs. The native fallback also remains available until the scene texture is ready. A stationary actor can change motion when its intent changes. Damage and death need an authoritative event to select a distinct clip. These clips are not counted as connected just because the original archive contains them. The host test checks clip bounds, both directions, one-shots, loop boundaries, warnings and 343,200 sampled draws.
+
+## Previous Foundry cross-check at Afterglow
 
 The [Foundry inventory](https://github.com/ShamelesAbyss/Chimera-Foundry/blob/986757af1dabf565df1e825bc6fb394f5c1610ad/vesperwake/coverage.json) contains 159 entries across 20 habitats. All IDs occur in the [game register](LIVING_ATLAS.tsv), which also tracks two mechanical studies. The [motion ledger](https://github.com/ShamelesAbyss/Chimera-Foundry/blob/986757af1dabf565df1e825bc6fb394f5c1610ad/vesperwake/animation-completion/progress.json) ties its 80 sets to those same IDs.
 
@@ -57,4 +75,4 @@ The [Foundry inventory](https://github.com/ShamelesAbyss/Chimera-Foundry/blob/98
 | NPC | 17 | 164 | 869 |
 | Total | 80 | 766 | 3,997 |
 
-The ledger lists another 87 scenery modules with 673 states, including 40 blight modules with 480 states. All 167 manifest paths and 168 named archive parts were present in the pinned repository tree. This verifies catalogue references only. The [Foundry integration notes](https://github.com/ShamelesAbyss/Chimera-Foundry/blob/986757af1dabf565df1e825bc6fb394f5c1610ad/vesperwake/INTEGRATION.md) distinguish authored source work from gameplay. Vesperwake retains its original procedural C++ rigs. No Foundry pixels or clips are packaged by this change. Full character animation parity, guardian and NPC coverage, all-habitat Android captures and lasting wildlife populations across reloads remain open.
+The ledger lists another 87 scenery modules with 673 states, including 40 blight modules with 480 states. All 167 manifest paths and 168 named archive parts were present in the pinned repository tree. This verifies catalogue references only. The [Foundry integration notes](https://github.com/ShamelesAbyss/Chimera-Foundry/blob/986757af1dabf565df1e825bc6fb394f5c1610ad/vesperwake/INTEGRATION.md) distinguish authored source work from gameplay. Afterglow used only the original procedural C++ rigs. The new pack register above supersedes that historical count for visitors. Full character animation parity, guardian and NPC coverage, all-habitat Android captures and lasting wildlife populations across reloads remain open.
