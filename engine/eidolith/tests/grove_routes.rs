@@ -33,7 +33,16 @@ fn walk(w: &mut VesperWorld, x: i32) {
 
 #[test]
 fn axe_harvest_home_market_and_flint() {
-    for (version, seed) in [(1, 8), (1, 1), (2, 40101), (2, 40202), (2, 40303)] {
+    for (version, seed) in [
+        (1, 8),
+        (1, 1),
+        (2, 40101),
+        (2, 40202),
+        (2, 40303),
+        (2, -71432969),
+        (2, 81013277),
+        (2, 71922391),
+    ] {
         let key = WorldKey {
             seed,
             id: [47; 16],
@@ -123,6 +132,52 @@ fn axe_harvest_home_market_and_flint() {
                 .unwrap();
             walk(&mut w, dm.anchor_x + 3 * (home - dm.anchor_x).signum());
             assert!(w.is_grounded());
+        }
+    }
+}
+
+#[test]
+fn first_expedition_bearings_survive_the_entire_size_range() {
+    for seed in [-71432969, 81013277, 71922391] {
+        for size in Size::ALL {
+            let key = WorldKey {
+                seed,
+                id: [69; 16],
+                size,
+            };
+            let mut w = VesperWorld::begin_deep_country(key, 19).unwrap();
+            for _ in 0..30 {
+                w.step_tick(0., false);
+            }
+            let home = w.x.floor() as i32;
+            let tree = w.roots_frame(1)[26];
+            let dig = w.roots_frame(2);
+            let river = w.roots_frame(4);
+            let grade = (-72..72)
+                .map(|i| w.surface(home + i).abs_diff(w.surface(home + i + 1)))
+                .max()
+                .unwrap();
+            let density = (-8..=7)
+                .map(|i| {
+                    w.roots_frame(40 + i)
+                        .chunks_exact(7)
+                        .filter(|stem| matches!(stem[2], 2 | 3))
+                        .count()
+                })
+                .sum::<usize>();
+            println!("SURVEY {seed} {size:?} spawn={home} tree={tree} flint={} site={} kind={} shaft={} floor={} largest_step={grade} mature={density}",river[21],river[15],river[9],dig[21],dig[22]);
+            assert_eq!(w.terrain_version(), 2);
+            assert_ne!(tree, 0);
+            assert_eq!(
+                w.mineral_at(river[21], river[16]),
+                CanonicalMaterial::FlintDeposit
+            );
+            for v in 120..=123 {
+                tap(&mut w, v);
+            }
+            let r = reopen(&w);
+            assert_eq!(r.roots_frame(1)[26], tree);
+            assert_eq!(&r.roots_frame(4)[15..22], &river[15..22]);
         }
     }
 }

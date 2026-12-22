@@ -97,7 +97,10 @@ internal class MobileHud(private val zoomChanged:(Float)->Unit,private val lookC
                     return event.actionMasked!=MotionEvent.ACTION_DOWN
                 }
                 if(event.actionMasked==MotionEvent.ACTION_DOWN) touchStreamOpen=true
-                if(!reducer.down(id,x,y) && (preferences.pinch || preferences.cameraPeek) && y<height*thumbTop) {
+                // Outside the two lower grip zones, a pinch must never start mining.
+                // Ownership is fixed on down even if either thumb crosses a boundary.
+                val cameraZone=(preferences.pinch || preferences.cameraPeek) && y<height*thumbTop
+                if(BuildConfig.NIGHTFALL && cameraZone || !reducer.down(id,x,y) && cameraZone) {
                     val slot=camera.indexOfFirst { it<0 }
                     if(slot>=0 && reducer.downSpare(id,x,y)) {
                         camera[slot]=id
@@ -123,7 +126,10 @@ internal class MobileHud(private val zoomChanged:(Float)->Unit,private val lookC
                 reducer.up(id)
                 for(i in camera.indices) if(camera[i]==id) { camera[i]=-1; lookChanged(0f,0f) }
                 if(camera[0]<0 && camera[1]<0) pinchStarted=false
-                if(event.actionMasked==MotionEvent.ACTION_UP) touchStreamOpen=false
+                if(event.actionMasked==MotionEvent.ACTION_UP) {
+                    touchStreamOpen=false
+                    if(pinchStarted) pinchStart=zoom
+                }
             }
             MotionEvent.ACTION_CANCEL -> { cancel(); return true }
         }
@@ -159,80 +165,54 @@ internal class MobileHud(private val zoomChanged:(Float)->Unit,private val lookC
         canvas.drawText(label,x,y+.67f*radius,brush)
     }
     /** Render permanent left movement stick + active aim stick through LUMEN Vulkan (shared layout & hit regions). */
-    fun drawLumen(batch: LumenQuadBatch, atlas: LumenUiAtlas?, controls: MobileIntent) {
-        val now = SystemClock.uptimeMillis()
-        val crit = LumenQuadBatch.FLAG_CRITICAL
-        // Always-visible left movement joystick at rest (moonlit brass + translucent ink-violet).
-        val moveActive = controls.moveHeld
-        val moveStick = controls.moveStick ?: reducer.restingMoveStick()
-        if (moveStick != null) {
-            val radius = moveStick.radius.toFloat()*1.16f
-            val x = moveStick.originX.toFloat()
-            val y = moveStick.originY.toFloat()
-            val dx = (moveStick.dx * .70).toFloat()
-            val dy = (moveStick.dy * .70).toFloat()
-            val baseOpacity = if (moveActive) 1.0f else 0.72f
-            val alpha = (255 * preferences.opacity / 100 * baseOpacity).toInt().coerceIn(0, 255)
-            val ringAlpha = (alpha * (if (moveActive) 1.0f else 0.85f)).toInt().coerceIn(0, 255)
-            val brass = 0xffd795
-            val inkFill = ((alpha * (if (moveActive) 2 else 1) / 3) shl 24) or 0x1a122a
-            disc(batch,x,y,radius,inkFill)
-            val stroke = (radius * .045f).coerceAtLeast(2f)
-            batch.strokeRect(x - radius * 0.86f, y - radius * 0.86f, x + radius * 0.86f, y + radius * 0.86f, stroke, (ringAlpha shl 24) or brass, crit)
-            // Directional cardinal ticks so neutral & thumb axes stay legible at rest.
-            val tick = (radius * 0.14f).coerceAtLeast(4f)
-            val tickColor = ((ringAlpha * 3 / 4) shl 24) or brass
-            batch.rect(x - radius * 0.78f, y - 1.5f, x - radius * 0.78f + tick, y + 1.5f, tickColor, crit)
-            batch.rect(x + radius * 0.78f - tick, y - 1.5f, x + radius * 0.78f, y + 1.5f, tickColor, crit)
-            batch.rect(x - 1.5f, y - radius * 0.78f, x + 1.5f, y - radius * 0.78f + tick, tickColor, crit)
-            batch.rect(x - 1.5f, y + radius * 0.78f - tick, x + 1.5f, y + radius * 0.78f, tickColor, crit)
-            // Thumb knob (returns to exact neutral center on release).
-            val knobColor = (alpha shl 24) or (if (moveActive) 0xf3e6f5 else brass)
-            disc(batch,x+dx,y+dy,.31f*radius,knobColor)
-            if (!moveActive) {
-                disc(batch,x,y,(.07f*radius).coerceAtLeast(2f),(ringAlpha shl 24) or 0x1a122a)
+    fun syncZoom(value:Float) { zoom=value; pinchStart=value }
+
+    // The thumb graphic and the reducer share the same pose. Rings use disjoint
+    // horizontal strips to avoid opacity buildup on low-end Vulkan devices.
+    fun drawLumen(batch:LumenQuadBatch, controls:MobileIntent) {
+        val now=SystemClock.uptimeMillis()
+        fun grip(current:StickPose?,fading:StickPose?,released:Long,held:Boolean,accent:Int) {
+            val age=now-released
+            val pose=current ?: fading?.takeIf { age in 0..179 } ?: return
+            val strength=when {
+                held -> 1f
+                current==null -> 1f-age/180f
+                else -> .27f
             }
-            if (atlas != null) {
-                val label = if (preferences.stickJump && moveActive) "MOVE/JUMP" else "MOVE"
-                val th = (.21f * radius).coerceAtLeast(10f)
-                val tw = atlas.measureWidth(label, th)
-                batch.text(atlas, label, x - tw * 0.5f, y + .48f * radius, th, (alpha shl 24) or 0xf3e6f5, crit)
+            val a=(255*preferences.opacity/100*strength).toInt().coerceIn(0,255)
+            val x=pose.originX.toFloat()
+            val y=pose.originY.toFloat()
+            val r=pose.radius.toFloat()
+            val ink=LumenQuadBatch.FLAG_CRITICAL
+            fun circle(x0:Float,y0:Float,radius:Float,color:Int,steps:Int) {
+                val dy=radius*2/steps
+                for(i in 0 until steps) {
+                    val yy=(i+.5f)*dy-radius
+                    val dx=kotlin.math.sqrt((radius*radius-yy*yy).coerceAtLeast(0f))
+                    batch.rect(x0-dx,y0-radius+i*dy,x0+dx,y0-radius+(i+1)*dy,color,ink)
+                }
             }
-        }
-        // Right aim stick still renders while active or briefly fading out after release.
-        val curAim = controls.aimStick
-        val prevAim = fadeAim
-        val aimStick: StickPose
-        val aimOpacity: Float
-        when {
-            curAim != null -> { aimStick = curAim; aimOpacity = if(controls.aimHeld)1f else .72f }
-            prevAim != null && now - aimReleased in 0..159 -> {
-                aimStick = prevAim; aimOpacity = (160 - (now - aimReleased)) / 160f
+            circle(x,y,r,((a/2) shl 24) or 0x19112d,21)
+            for(i in 0 until 24) {
+                val arm=if(i%6==0) .12f else .034f
+                val dx=unit[i*2]*r
+                val dy=unit[i*2+1]*r
+                val cx=x+dx*(1-arm*.5f)
+                val cy=y+dy*(1-arm*.5f)
+                val w=if(i%12==0) r*arm*.5f else r*.019f
+                val h=if(i%12==6) r*arm*.5f else r*.019f
+                batch.rect(cx-w,cy-h,cx+w,cy+h,(a shl 24) or accent,ink)
             }
-            else -> return
+            val kx=x+(pose.dx*.68).toFloat()
+            val ky=y+(pose.dy*.68).toFloat()
+            circle(kx,ky,r*.29f,(a shl 24) or accent,13)
+            circle(kx,ky,r*.17f,((a*2/3) shl 24) or 0x271939,9)
         }
-        val radius = aimStick.radius.toFloat()*1.16f
-        val x = aimStick.originX.toFloat()
-        val y = aimStick.originY.toFloat()
-        val dx = (aimStick.dx * .70).toFloat()
-        val dy = (aimStick.dy * .70).toFloat()
-        val alpha = (255 * preferences.opacity / 100 * aimOpacity).toInt().coerceIn(0, 255)
-        disc(batch,x,y,radius,((alpha*2/3) shl 24) or 0x201831)
-        val stroke = (radius * .038f).coerceAtLeast(2f)
-        batch.strokeRect(x - radius * 0.85f, y - radius * 0.85f, x + radius * 0.85f, y + radius * 0.85f, stroke, (alpha shl 24) or 0xa9e7ce, crit)
-        disc(batch,x+dx,y+dy,.31f*radius,(alpha shl 24) or 0xa9e7ce)
-        if (atlas != null) {
-            val label = if (inMineMode && preferences.autoMine) "MINE" else "AIM"
-            val th = (.23f * radius).coerceAtLeast(10f)
-            val tw = atlas.measureWidth(label, th)
-            batch.text(atlas, label, x - tw * 0.5f, y + .48f * radius, th, (alpha shl 24) or 0xf3e6f5, crit)
-        }
+        grip(controls.moveStick,fadeMove,moveReleased,controls.moveHeld,0xffd795)
+        grip(controls.aimStick,fadeAim,aimReleased,controls.aimHeld,0x8df7da)
     }
-    // Reserve the thumb itself along with the outline, even in dense terrain.
-    private fun disc(batch:LumenQuadBatch,x:Float,y:Float,r:Float,color:Int) {
-        val crit=LumenQuadBatch.FLAG_CRITICAL
-        batch.rect(x-r,y-.7f*r,x+r,y+.7f*r,color,crit)
-        batch.rect(x-.7f*r,y-r,x+.7f*r,y-.7f*r,color,crit)
-        batch.rect(x-.7f*r,y+.7f*r,x+.7f*r,y+r,color,crit)
+    private val unit=FloatArray(48) {
+        val phase=it/2*Math.PI/12
+        (if(it%2==0) Math.cos(phase) else Math.sin(phase)).toFloat()
     }
 }

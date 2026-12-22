@@ -25,6 +25,7 @@ internal class HeroRoster(private val owner:Activity) {
     private val book=HeroWardrobe(owner)
     private val base=HeroAtlas.base(owner)
     private var current:AlertDialog?=null
+    private var picker:AlertDialog?=null
     private fun dp(n:Int)=(n*owner.resources.displayMetrics.density).roundToInt()
     private fun column()=LinearLayout(owner).apply {
         orientation=LinearLayout.VERTICAL
@@ -40,6 +41,8 @@ internal class HeroRoster(private val owner:Activity) {
         hint=label
         contentDescription=label
         setTextColor(FieldworkSkin.title)
+        inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        imeOptions=imeOptions or android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
         setHintTextColor(FieldworkSkin.dim)
         setSingleLine(true)
         minHeight=dp(48)
@@ -58,6 +61,8 @@ internal class HeroRoster(private val owner:Activity) {
         addView(b,LinearLayout.LayoutParams(0,-2,1f))
     }
     fun close() {
+        picker?.dismiss()
+        picker=null
         current?.dismiss()
         current=null
     }
@@ -161,27 +166,40 @@ internal class HeroRoster(private val owner:Activity) {
         val name=input("Hero name").apply { setText(draft.name) }
         val pose=button("Preview run") {}
         val undo=button("Undo look") {}
-        val controls=HeroIdentity.labels.mapIndexed { i,label ->
-            button(label) {}.apply {
-                gravity=Gravity.START or Gravity.CENTER_VERTICAL
-                setOnClickListener {
-                    val options=HeroIdentity.choices[i]
-                    history.addLast(draft)
-                    if(history.size>40)history.removeFirst()
-                    draft=draft.copy(look=draft.look.mapIndexed { index,n ->
-                        if(index==i)(n+1)%options.size else n
-                    })
-                    text=label+"   ·   "+options[draft.look[i]]
-                    undo.isEnabled=true
-                    preview.show(draft)
-                }
-            }
+        val controls=HeroIdentity.labels.map { label ->
+            button(label) {}.apply { gravity=Gravity.START or Gravity.CENTER_VERTICAL }
         }
         fun refresh(){
             preview.show(draft)
             undo.isEnabled=history.isNotEmpty()
             for((i,b) in controls.withIndex()) b.text=HeroIdentity.labels[i]+"   ·   "+
                 HeroIdentity.choices[i][draft.look[i]]
+        }
+        fun remember(next:HeroIdentity) {
+            if(next==draft) return
+            history.addLast(draft)
+            if(history.size>40)history.removeFirst()
+            draft=next
+            refresh()
+        }
+        for((index,feature) in controls.withIndex()) {
+            val options=HeroIdentity.choices[index]
+            fun select(chosen:Int)=remember(draft.copy(look=draft.look.mapIndexed { i,n ->
+                if(i==index) chosen else n
+            }))
+            feature.setOnClickListener { select((draft.look[index]+1)%options.size) }
+            feature.setOnLongClickListener {
+                picker?.dismiss()
+                picker=AlertDialog.Builder(owner,R.style.VesperFieldworkDialog)
+                    .setTitle(HeroIdentity.labels[index])
+                    .setSingleChoiceItems(options.toTypedArray(),draft.look[index]) { d,chosen ->
+                        if(picker===d && current?.isShowing==true) select(chosen)
+                        d.dismiss()
+                    }.setNegativeButton("Cancel",null).show().also { dlg ->
+                        dlg.setOnDismissListener { if(picker===dlg) picker=null }
+                    }
+                true
+            }
         }
         pose.setOnClickListener {
             preview.running=!preview.running
@@ -194,14 +212,18 @@ internal class HeroRoster(private val owner:Activity) {
             }
         }
         val random=button("Randomize") {
-            history.addLast(draft)
-            if(history.size>40)history.removeFirst()
-            draft=draft.copy(look=HeroIdentity.choices.map { it.indices.random() })
-            refresh()
+            remember(draft.copy(look=HeroIdentity.choices.map { it.indices.random() }))
         }
         body.addView(name)
         body.addView(pair(random,undo))
-        body.addView(text("Tap a feature to cycle through styles."))
+        body.addView(text("Choose a look, then tap a feature to cycle or hold to choose."))
+        body.addView(android.widget.HorizontalScrollView(owner).apply {
+            addView(LinearLayout(owner).apply {
+                for(style in NightLook.styles) addView(button(style.name) {
+                    remember(style.applyTo(draft))
+                }.apply { contentDescription="Try the ${style.name} look" })
+            })
+        })
         controls.forEach { body.addView(it) }
         if(existing!=null) body.addView(text("Edits appear in all worlds using this Hero on the next visit."))
         val root=LinearLayout(owner).apply {

@@ -1,4 +1,5 @@
 //! WLD1 is an opt-in extension to VPC1. No changes to Classic or TRL1.
+mod neighbours;
 use crate::{
     cataclysm::{History, Identity},
     vesper_world::VesperWorld,
@@ -10,10 +11,17 @@ pub struct Wild {
     pub(crate) hunt: Option<crate::hunt::Hunt>,
     pub(crate) serial: i32,
     pub(crate) pulse: u8,
+    pub(crate) salvage: Option<(i32, i64)>,
+    // A site for the one-shot flourish. Only the victory mask is durable.
+    pub(crate) sundering: Option<(i32, i32)>,
     pub animals: [Animal; 3],
-    // One transient visitor borrows the existing WLD1
+    // Short-lived cue on the active visitor, never an inventory or history event.
+    last_cut: Option<(i32, i32)>,
+    // The nearest visitor borrows the existing WLD1
     // presentation slot when no landmark animal is nearby. No save page.
     visitor: Option<Visitor>,
+    neighbours: neighbours::Neighbours,
+    pub(crate) roost: Option<crate::marsh::Roost>,
     pub history: Option<History>,
     pub tools: u32,
 }
@@ -46,6 +54,11 @@ impl Wild {
         if tools & !15 != 0 {
             return Err("unsupported Wild equipment");
         }
+        // A pre-Chime history can carry a difficulty, never victories.
+        // Otherwise choosing a blight would silently erase an earned mask.
+        if tools & 1 == 0 && h.count() != 0 {
+            return Err("inconsistent Wild progression");
+        }
         Ok(Self {
             history: Some(h),
             tools,
@@ -76,6 +89,7 @@ impl VesperWorld {
                 p[6] = i32::from(a.goal == (a.x, a.y));
                 p[7] = (self.clock_ticks % 240) as i32;
             }
+            self.publish_marsh(&mut p);
         }
         p
     }
@@ -138,6 +152,123 @@ struct Visitor {
     root: (i32, i32),
     variant: i32,
     actor: Animal,
+    climb: Option<Climb>,
+}
+// WorldForge chooses a direction. The Vesperwake visitor still owns its
+// pose, lifetime and movement. One call per decision, never a second tick.
+use crate::worldforge::{
+    cosmogenesis::CosmoMatter,
+    overdrive::{AiActor, AiGoal, AiSpeciesKind, LocomotionClass},
+    watershed::COSMO_RIVER,
+};
+const BARK_VOLE: i32 = 30;
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Climb {
+    lip: (i32, i32),
+    dir: i32,
+    leg: u8,
+}
+impl VesperWorld {
+    fn ground_escape(
+        &self,
+        kind: i32,
+        from: (i32, i32),
+        noise: (i32, i32),
+    ) -> Option<((i32, i32), Option<Climb>)> {
+        let (x, y) = from;
+        let mut grazer = AiActor::new(
+            kind as u64,
+            AiSpeciesKind::Grazer,
+            LocomotionClass::Ground,
+            x,
+            y,
+        );
+        grazer.sense_noise(noise.0, noise.1, 14);
+        grazer.tick(|_, _| CosmoMatter::Air, &[]);
+        if grazer.goal != AiGoal::FleeToCover {
+            return None;
+        }
+        let dir = grazer.x - x;
+        let mut target = x;
+        for step in 1..=4 {
+            let col = x + dir * step;
+            if !self.visitor_cell(kind, col, y) {
+                break;
+            }
+            target = col;
+            if step >= 2 && (self.tile(col, y - 2) != 0 || self.sprig_at(col, y + 1).is_some()) {
+                break;
+            }
+        }
+        if target == x && kind == BARK_VOLE {
+            let mut vole = AiActor::new(
+                kind as u64,
+                AiSpeciesKind::Burrower,
+                LocomotionClass::Burrow,
+                x,
+                y,
+            );
+            // Reflect the local x axis for a westward flight. VII's vertical
+            // detour is only a proposal. Check both lips and the landing.
+            vole.tick(
+                |u, v| match self.tile(x + dir * (u - x), v) {
+                    3 => CosmoMatter::Stone,
+                    1 | 2 => CosmoMatter::Topsoil,
+                    _ => CosmoMatter::Air,
+                },
+                &[],
+            );
+            let path = Climb {
+                lip: (x + dir, y),
+                dir,
+                leg: 0,
+            };
+            if vole.goal == AiGoal::RerouteAroundStone && self.clear_lip(path) {
+                return Some(((center(x + 2 * dir), center(y)), Some(path)));
+            }
+        }
+        Some(((center(target), center(y)), None))
+    }
+
+    fn clear_lip(&self, p: Climb) -> bool {
+        let (x, y) = p.lip;
+        self.tile(x, y) == 3
+            && [-1, 1]
+                .into_iter()
+                .all(|d| self.visitor_cell(BARK_VOLE, x + d, y))
+            && (-1..=1).all(|d| self.tile(x + d, y - 1) == 0 && !self.flowing(x + d, y - 1))
+    }
+    fn climb_lip(&self, v: &mut Visitor) -> bool {
+        let Some(mut path) = v.climb else {
+            return false;
+        };
+        // A newly placed block or water can invalidate an in-flight plan.
+        // Give up this transient visitor instead of putting it inside a wall.
+        if !self.clear_lip(path) {
+            return true;
+        }
+        let (x, y) = path.lip;
+        let (u, w) = match path.leg {
+            0 => (x - path.dir, y - 1),
+            1 => (x, y - 1),
+            2 => (x + path.dir, y - 1),
+            _ => (x + path.dir, y),
+        };
+        let a = &mut v.actor;
+        a.facing = path.dir;
+        a.intent = 3;
+        a.x += (center(u) - a.x).clamp(-4, 4);
+        // Align to the near lip before leaving the floor.
+        if a.x == center(u) {
+            a.y += (center(w) - a.y).clamp(-4, 4);
+        }
+        if (a.x, a.y) == (center(u), center(w)) {
+            path.leg += 1;
+        }
+        v.climb = (path.leg < 4).then_some(path);
+        a.next = self.clock_ticks.saturating_add(6);
+        false
+    }
 }
 fn center(x: i32) -> i32 {
     x * 16 + 8
@@ -157,7 +288,24 @@ impl VesperWorld {
             .map(|(i, a)| (i as i32 + 1, a, (a.x - x).abs().max((a.y - y).abs())))
             .min_by_key(|v| v.2)
     }
-    fn visitor_cell(&self, kind: i32, x: i32, y: i32) -> bool {
+    pub(crate) fn visitor_cell(&self, kind: i32, x: i32, y: i32) -> bool {
+        // Generated matter describes the original lake. Inside a disturbed
+        // catchment the live grid supersedes it, even on a fully drained tile.
+        if let Some(amount) = self.pool_depth(x, y) {
+            if self.tile(x, y) != 0 {
+                return false;
+            }
+            let mode = match kind {
+                3 => Travel::Water,
+                1 | 2 => Travel::Air,
+                _ => travel(kind),
+            };
+            return match mode {
+                Travel::Water => amount >= 250,
+                Travel::Air => amount == 0,
+                Travel::Foot => amount == 0 && matches!(self.tile(x, y + 1), 1..=3),
+            };
+        }
         if kind >= RANGE {
             let mode = travel(kind);
             return self.tile(x, y) == 0
@@ -180,6 +328,22 @@ impl VesperWorld {
             })
     }
     fn seek_visitor(&self) -> Option<Visitor> {
+        if let Some(((x, y), kind)) = self.wind_perch() {
+            return Some(Visitor {
+                kind,
+                root: (x, y),
+                variant: -2,
+                climb: None,
+                actor: Animal {
+                    x: center(x),
+                    y: center(y - 4),
+                    next: self.clock_ticks.saturating_add(84),
+                    facing: 1,
+                    awake: true,
+                    ..Animal::default()
+                },
+            });
+        }
         // Five local pages at most per half second. An actual mature root,
         // retained by GRV1, determines species and habitat. No generated
         // props or dummy ruin are available as a substitute perch.
@@ -214,6 +378,7 @@ impl VesperWorld {
                     kind,
                     root: (x, y),
                     variant: t[6],
+                    climb: None,
                     actor: Animal {
                         x: center(col),
                         y: center(row),
@@ -249,6 +414,13 @@ impl VesperWorld {
             + self.seed.rem_euclid(1009) * 17)
             .rem_euclid(11);
         let kind = RANGE + 2 * row as i32 + i32::from(roll < 4);
+        if self.watershed_rules()
+            && matches!(kind, 18 | 19)
+            && (!self.wick_site(x, y)
+                || (self.terrain_version() == COSMO_RIVER && self.roost_at(x, y)))
+        {
+            return None;
+        }
         let row = if travel(kind) == Travel::Air
             && self.visitor_cell(kind, x, y - 3)
             && self.visitor_cell(kind, x, y - 2)
@@ -269,6 +441,7 @@ impl VesperWorld {
             kind,
             root: (x, y),
             variant,
+            climb: None,
             actor: Animal {
                 x: center(col),
                 y: center(row),
@@ -279,7 +452,9 @@ impl VesperWorld {
         })
     }
     fn visitor_tick(&mut self) {
-        if self.wild.hunt.is_some() || self.site_actor().is_some_and(|v| v.2 <= 14 * 16) {
+        let river = self.terrain_version() == COSMO_RIVER;
+        let hidden = self.wild.hunt.is_some() || self.site_actor().is_some_and(|v| v.2 <= 14 * 16);
+        if hidden && !river {
             self.wild.visitor = None;
             return;
         }
@@ -295,18 +470,52 @@ impl VesperWorld {
         };
         let (x, y) = v.root;
         let dx = x - self.x.floor() as i32;
-        if dx.abs() > 12 || (y - self.y.floor() as i32).abs() > 9 {
+        let out_of_range = if river {
+            !v.resident(self.x.floor() as i32, self.y.floor() as i32)
+        } else {
+            dx.abs() > 12 || (y - self.y.floor() as i32).abs() > 9
+        };
+        if out_of_range {
+            return;
+        }
+        if v.variant == -2 {
+            if self.wind_perch() != Some((v.root, v.kind)) {
+                return;
+            }
+            let a = &mut v.actor;
+            let landing = center(y - 1);
+            if a.y < landing {
+                a.y = (a.y + 2).min(landing);
+                a.goal = (center(x), landing);
+                a.intent = 1;
+            } else if self.clock_ticks >= a.next {
+                if self.wind_sow(v.root, v.kind) {
+                    return;
+                }
+                a.next = self.clock_ticks.saturating_add(90);
+            } else {
+                a.intent = FEED
+            }
+            self.wild.visitor = Some(v);
             return;
         }
         if v.kind >= RANGE {
             if v.variant >= 0 && self.clock_ticks % 15 == 0 {
-                let tree = self.trees_frame(dx);
+                // Use the same surface fallback as the grove viewport. A
+                // downhill step can put a still visible tree outside the
+                // narrow interaction band even with its trunk fully intact.
+                let tree = if river {
+                    let first = (self.x.floor() as i32).div_euclid(4) * 4;
+                    self.grove_view_page(x - first)
+                } else {
+                    self.trees_frame(dx)
+                };
                 if !matches!(tree[2], 2 | 3) || (tree[0], tree[1]) != v.root || tree[6] != v.variant
                 {
                     return;
                 }
             }
-            self.range_tick(v);
+            self.wild.visitor = self.advance_range(v, !hidden);
             return;
         }
         let a = &mut v.actor;
@@ -386,21 +595,32 @@ impl VesperWorld {
                     })
                 })
     }
-    fn range_tick(&mut self, mut v: Visitor) {
+    #[cfg(test)]
+    fn range_tick(&mut self, v: Visitor) {
+        self.wild.visitor = self.advance_range(v, true);
+    }
+    fn advance_range(&mut self, mut v: Visitor, focused: bool) -> Option<Visitor> {
+        if v.climb.is_some() {
+            return (!self.climb_lip(&mut v)).then_some(v);
+        }
+        let previous = v;
         let a = &mut v.actor;
         let (x, y) = (a.x.div_euclid(16), a.y.div_euclid(16));
-        if !self.visitor_cell(v.kind, x, y) {
-            return;
+        let mode = travel(v.kind);
+        // A grounded body normally sits at the row centre. Finish the last
+        // fraction of a fall even after its feet first enter a valid cell.
+        if !self.visitor_cell(v.kind, x, y) || (mode == Travel::Foot && a.y.rem_euclid(16) != 8) {
+            return self.settle_on_shelf(v);
         }
         let (px, py) = (self.x.floor() as i32, self.y.floor() as i32);
         let (rx, ry) = v.root;
         let now = self.clock_ticks;
         let creature = species(v.kind);
-        let mode = travel(v.kind);
         let d = x.abs_diff(px).max(y.abs_diff(py));
         let predator = v.kind % 2 != 0;
         let ward = predator && d <= 6 && self.range_ward(px, py);
-        let engage = predator
+        let engage = focused
+            && predator
             && !ward
             && self.roots.active
             && self.roots.hearth.hp > 1
@@ -423,7 +643,29 @@ impl VesperWorld {
             let cycle = (now / 72 + rx as i64).rem_euclid(4) as i32;
             let side = if cycle < 2 { 1 } else { -1 };
             a.next = now.saturating_add(18);
-            if a.intent == LUNGE {
+            let noise = if now < a.alarm {
+                self.wild.last_cut
+            } else if intent == Intent::Flee && x.abs_diff(rx) < 4 {
+                Some((px, py))
+            } else {
+                None
+            };
+            let escape = if self.terrain_version() == COSMO_RIVER
+                && creature.behavior == Behavior::Graze
+                && !predator
+            {
+                noise.and_then(|cue| self.ground_escape(v.kind, (x, y), cue))
+            } else {
+                None
+            };
+            if let Some((goal, climb)) = escape {
+                a.intent = 3;
+                a.goal = goal;
+                v.climb = climb;
+                if climb.is_some() {
+                    return Some(v);
+                }
+            } else if a.intent == LUNGE {
                 a.intent = RETREAT;
                 a.next = now.saturating_add(270);
                 a.goal = (center(rx), center(ry - 1));
@@ -482,7 +724,18 @@ impl VesperWorld {
                 );
                 // Graze at the real treatment. Walk the whole ledge to
                 // validate support: no "follow me" trail through a wall.
-                if !predator && mode == Travel::Foot {
+                let social = if self.terrain_version() == COSMO_RIVER && !flee {
+                    self.social_goal(previous, matches!(weather, Weather::Rain))
+                } else {
+                    None
+                };
+                if let Some((pose, goal)) = social {
+                    a.intent = pose;
+                    a.goal = goal;
+                } else if !predator
+                    && mode == Travel::Foot
+                    && !(flee && self.terrain_version() == COSMO_RIVER)
+                {
                     'search: for sign in [side, -side] {
                         for step in 0..=4 {
                             let u = x + sign * step;
@@ -505,7 +758,8 @@ impl VesperWorld {
             a.intent = 1;
         }
         let speed = match a.intent {
-            WATCH => 0,
+            WATCH | neighbours::REST => 0,
+            neighbours::STALK => 3,
             LUNGE => 8,
             3 | WARD => 4,
             _ => match creature.behavior {
@@ -534,6 +788,16 @@ impl VesperWorld {
         {
             a.y += sy;
         }
+        // WLD1 and WLF1 identify the focus by species and body position.
+        // Leave space for flockmates instead of merging into the same pose.
+        if !predator
+            && (a.x, a.y) != (previous.actor.x, previous.actor.y)
+            && self.terrain_version() == COSMO_RIVER
+            && self.crowds_neighbour(v.kind, (a.x, a.y), (previous.actor.x, previous.actor.y))
+        {
+            a.x = previous.actor.x;
+            a.y = previous.actor.y;
+        }
         // Contact in the same legal cell, once per warning. Wildlife
         // cannot kill, spill a pack, or consume a boss treatment.
         if a.intent == LUNGE && engage && a.x.div_euclid(16) == px && a.y.div_euclid(16) == py {
@@ -547,11 +811,18 @@ impl VesperWorld {
             a.goal = (center(rx), center(ry - 1));
             a.next = now.saturating_add(270);
         }
-        self.wild.visitor = Some(v);
+        Some(v)
     }
     fn habitat_ok(&self, s: Ruin, x: i32, y: i32) -> bool {
         if self.tile(x, y) != 0 {
             return false;
+        }
+        if let Some(amount) = self.pool_depth(x, y) {
+            return if s.kind == 3 {
+                amount >= 250
+            } else {
+                amount == 0
+            };
         }
         let water = self
             .continental_cell(x, y)
@@ -662,7 +933,16 @@ impl VesperWorld {
         for s in sites.into_iter().flatten() {
             let slot = (s.kind - 1) as usize;
             let mut a = self.wild.animals[slot];
-            if (self.x - s.x as f64).abs() > 48. || (self.y - s.y as f64).abs() > 52. {
+            let (radius_x, radius_y) = if self.terrain_version() == COSMO_RIVER {
+                if a.awake {
+                    (76., 76.)
+                } else {
+                    (68., 68.)
+                }
+            } else {
+                (48., 52.)
+            };
+            if (self.x - s.x as f64).abs() > radius_x || (self.y - s.y as f64).abs() > radius_y {
                 self.wild.animals[slot].awake = false;
                 continue;
             }
@@ -725,15 +1005,41 @@ impl VesperWorld {
             }
             self.wild.animals[slot] = a;
         }
+        if self.terrain_version() == COSMO_RIVER {
+            self.neighbourhood_tick();
+        }
         self.visitor_tick();
+        self.marsh_tick();
     }
     pub(crate) fn disturb(&mut self, x: i32, y: i32) {
+        let river = self.terrain_version() == COSMO_RIVER;
+        // A mined root releases the resident onto the terrain. An axe
+        // felling a standing tree still uses the original departure rule.
+        let excavated = river && self.edits.get(&(x, y)) == Some(&0);
         if let Some(v) = self.wild.visitor.as_mut() {
-            if v.root == (x, y) {
+            if excavated && v.root == (x, y) && v.variant >= 0 {
+                v.variant = -1;
+            }
+            if v.variant >= 0 && v.root == (x, y) {
                 self.wild.visitor = None;
             } else if v.root.0.abs_diff(x) <= 6 && v.root.1.abs_diff(y) <= 8 {
-                v.actor.next = 0;
-                v.actor.alarm = self.clock_ticks.saturating_add(72);
+                v.heard_cut(self.clock_ticks, river);
+                self.wild.last_cut = Some((x, y));
+            }
+        }
+        for slot in &mut self.wild.neighbours.slots {
+            if let Some(v) = slot {
+                if excavated && v.root == (x, y) && v.variant >= 0 {
+                    v.variant = -1;
+                }
+                if v.variant >= 0 && v.root == (x, y) {
+                    *slot = None;
+                } else if v.actor.x.div_euclid(16).abs_diff(x) <= 6
+                    && v.actor.y.div_euclid(16).abs_diff(y) <= 8
+                {
+                    v.heard_cut(self.clock_ticks, river);
+                    self.wild.last_cut = Some((x, y));
+                }
             }
         }
         for a in &mut self.wild.animals {
@@ -868,6 +1174,67 @@ mod grove_visitors {
         assert!(counts.iter().all(|n| *n > 0));
     }
     #[test]
+    fn grazer_uses_the_cut_and_vole_scrambles_over_one_safe_stone() {
+        let mut w = start(22001, Size::Tiny, COSMO_RIVER);
+        let x = -103;
+        let y = w.surface(x) - 10;
+        for dx in -4..=4 {
+            assert!(w.change_tile(x + dx, y + 1, 3));
+        }
+        assert!(w.change_tile(x - 2, y - 2, 3));
+        assert_eq!(
+            w.ground_escape(24, (x, y), (x + 1, y)).unwrap().0,
+            (center(x - 2), center(y))
+        );
+        for dir in [-1, 1] {
+            let lip = x + dir;
+            assert!(w.change_tile(lip, y, 3));
+            let mut v = Visitor {
+                kind: BARK_VOLE,
+                root: (x, y + 1),
+                variant: -1,
+                climb: None,
+                actor: Animal {
+                    x: center(x),
+                    y: center(y),
+                    awake: true,
+                    ..Animal::default()
+                },
+            };
+            w.wild.visitor = Some(v);
+            w.disturb(x - dir, y);
+            // Move the Surveyor to the other side. The cut, not the
+            // current position, determines the remembered flight direction.
+            w.x = f64::from(x + dir * 2);
+            w.y = f64::from(y);
+            v = w.wild.visitor.take().unwrap();
+            w.range_tick(v);
+            v = w.wild.visitor.take().unwrap();
+            let mut blocked = w.clone();
+            assert!(blocked.change_tile(lip, y - 1, 3));
+            blocked.range_tick(v);
+            assert!(blocked.wild.visitor.is_none());
+            assert_eq!(v.climb.unwrap().dir, dir);
+            let mut over = false;
+            for _ in 0..20 {
+                w.clock_ticks += 3;
+                let last = v.actor;
+                w.range_tick(v);
+                v = w.wild.visitor.take().unwrap();
+                let (a, b) = (v.actor.x.div_euclid(16), v.actor.y.div_euclid(16));
+                assert!(v.actor.x.abs_diff(last.x) + v.actor.y.abs_diff(last.y) <= 4);
+                assert_eq!(w.tile(a, b), 0);
+                over |= a == lip && b == y - 1;
+                if v.climb.is_none() {
+                    break;
+                }
+            }
+            assert!(over);
+            assert_eq!((v.actor.x, v.actor.y), (center(x + dir * 2), center(y)));
+            assert!(w.change_tile(lip, y, 0));
+        }
+    }
+    #[test]
     fn warning_locked_target_dodge_lamp_and_nonlethal_recovery() {
         let mut w = start(40101, Size::Tiny, 2);
         let x = (65..320)
@@ -882,6 +1249,7 @@ mod grove_visitors {
             kind: 19,
             root: (x + 2, y + 1),
             variant: -1,
+            climb: None,
             actor: Animal {
                 x: center(x + 2),
                 y: center(y),

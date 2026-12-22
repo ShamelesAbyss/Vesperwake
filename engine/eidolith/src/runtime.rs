@@ -322,6 +322,7 @@ impl EidolithRuntime {
         self.vesper_authoritative = true;
         self.vesper = VesperWorld::begin(seed, next_sid);
         self.audio_channel.stop_all();
+        self.publish_acoustics();
         self.vesper.qa_force_reject_edits = self.qa_force_reject_edits;
         self.audio_channel
             .set_listener(self.vesper.x as f32, self.vesper.y as f32, 24.0);
@@ -337,6 +338,7 @@ impl EidolithRuntime {
         self.vesper_authoritative = true;
         self.vesper = world;
         self.audio_channel.stop_all();
+        self.publish_acoustics();
         self.publish_waterworks();
         self.audio_channel.set_listener(self.vesper.x as f32, self.vesper.y as f32, 24.0);
         Some(next)
@@ -352,6 +354,7 @@ impl EidolithRuntime {
         self.vesper_authoritative = true;
         self.vesper = decoded;
         self.audio_channel.stop_all();
+        self.publish_acoustics();
         self.publish_waterworks();
         self.audio_channel
             .set_listener(self.vesper.x as f32, self.vesper.y as f32, 24.0);
@@ -389,10 +392,28 @@ impl EidolithRuntime {
         c.grates.keys().copied().find(|&(_, y)| y == l.y + 1)
     }
 
+    // Bounded simulation-lane observation. No terrain reads, JNI or mutexes in
+    // the callback. Moonwake and the player's channel controls still own gain.
+    fn publish_acoustics(&self) {
+        let world = &self.vesper;
+        let x = world.x.floor() as i32;
+        let y = (world.y + 0.72).round() as i32;
+        let night = (7920..13392).contains(&world.clock_ticks.rem_euclid(14_400));
+        let roof = world.weather_is_rain(x) && world.is_sheltered_at(x, y - 1);
+        if world.continental_key().is_none() {
+            // Classic already supplies RegionClimate via set_ambience_state.
+            self.audio_channel.set_classic_scene(night, roof);
+            return;
+        }
+        let region = world.field_region(x, y, world.deep_cell_meta(x, y).biome);
+        self.audio_channel.set_scene(region as u8, night, roof, world.wild.hunt.is_some());
+    }
+
     /// Advance the authoritative VesperWorld tick (movement, collision, gravity, clock, rain regrowth).
     pub fn vesper_step_tick(&mut self, move_axis: f64, jump_pressed: bool) -> (f64, f64, f64, i64, i64, i32) {
         let previous=self.vesper.roots.leat.as_ref().map(|l|(l.water.tick,l.water.active_flow_rate,l.water.marl_available));
         self.vesper.step_tick(move_axis, jump_pressed);
+        if self.vesper.clock_ticks % 18 == 1 { self.publish_acoustics(); }
         if let (Some((tick,flow,marl)),Some(l))=(previous,&self.vesper.roots.leat){
             if tick!=l.water.tick {
                 self.publish_waterworks();
@@ -525,8 +546,33 @@ impl EidolithRuntime {
         self.vesper.spend_lumen_charge()
     }
 
+    #[cfg(feature = "horizon-comparison")]
+    pub fn horizon_view_stats(&self) -> Option<[u64; 6]> {
+        self.vesper.horizon_view_stats()
+    }
+
+    pub fn river_view_stats(&self) -> Option<[u64; 8]> {
+        self.vesper.river_view_stats()
+    }
+
     pub fn vesper_sample_viewport(&self, left: i32, top: i32, cols: usize, rows: usize, out: &mut [u8]) -> usize {
         self.vesper.sample_viewport(left, top, cols, rows, out)
+    }
+
+    pub fn vesper_sample_basin(&self, left:i32, top:i32, cols:usize, rows:usize, out:&mut [u8]) -> usize {
+        self.vesper.sample_basin_field(left,top,cols,rows,out)
+    }
+
+    pub fn vesper_sample_lit(&self, left:i32, top:i32, cols:usize, rows:usize, out:&mut [u8]) -> usize {
+        self.vesper.sample_lit_field(left,top,cols,rows,out)
+    }
+
+    pub fn river_glow_stats(&self) -> [u64;4] {
+        self.vesper.river_glow_stats()
+    }
+
+    pub fn vesper_sample_field(&self, left: i32, top: i32, cols: usize, rows: usize, out: &mut [u8]) -> usize {
+        self.vesper.sample_field(left, top, cols, rows, out)
     }
 
     pub fn vesper_bell_begin(&mut self, x: i32, y: i32, lamp_x: i32, warning_window: i32) -> bool {

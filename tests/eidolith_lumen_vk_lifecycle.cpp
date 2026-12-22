@@ -9,6 +9,17 @@ using eidolith::lumen::PresentOutcome;
 using eidolith::lumen::SwapchainImageLifecycle;
 
 int main() {
+    // A single worker wakeup can observe attach+resize or resume+resize.
+    // The first swapchain in a generation must use the newest dimensions.
+    {
+        using eidolith::lumen::requestedExtent;
+        const auto original = requestedExtent(540, 1069, false, 0, 0);
+        assert(original.width == 540 && original.height == 1069);
+        const auto open = requestedExtent(540, 1069, true, 1040, 766);
+        assert(open.width == 1040 && open.height == 766);
+        const auto closed = requestedExtent(1040, 766, true, 540, 1069);
+        assert(closed.width == 540 && closed.height == 1069);
+    }
     // 1. Fresh Direct Vulkan proof requires exact VK_SUCCESS on CURRENT generation & epoch.
     {
         GenerationTracker g;
@@ -94,6 +105,41 @@ int main() {
         assert(img.canReusePresentSemaphore());
     }
 
+    // A slot can carry image B before A is acquired again. Waiting for
+    // A's stale submit token would now wait for B and potentially time out.
+    {
+        using eidolith::lumen::completeSlotSubmit;
+        struct Item { unsigned last_submit_fence; SwapchainImageLifecycle lifecycle; };
+        Item images[3]{};
+        for (auto& image : images) {
+            image.lifecycle.resetForGeneration(17);
+            image.lifecycle.onAcquired(17);
+        }
+        auto submit = [](Item& image, unsigned fence) {
+            image.last_submit_fence = fence;
+            image.lifecycle.onSubmitSucceeded();
+            image.lifecycle.onPresentSubmitted();
+        };
+        submit(images[0], 3);
+        submit(images[1], 4);
+        completeSlotSubmit(images, 0u);
+        assert(images[0].lifecycle.shouldWaitOnSubmitFence());
+        completeSlotSubmit(images, 3u);
+        assert(!images[0].last_submit_fence);
+        assert(!images[0].lifecycle.shouldWaitOnSubmitFence());
+        assert(!images[0].lifecycle.canReusePresentSemaphore());
+        assert(images[1].lifecycle.shouldWaitOnSubmitFence());
+        submit(images[2], 3);
+        assert(images[0].lifecycle.onAcquired(17));
+        assert(images[0].lifecycle.canReusePresentSemaphore());
+        assert(images[2].lifecycle.shouldWaitOnSubmitFence());
+        completeSlotSubmit(images, 3u);
+        assert(!images[2].lifecycle.canReusePresentSemaphore());
+        images[2].lifecycle.onPresentFenceSignaled();
+        assert(images[2].lifecycle.canReusePresentSemaphore());
+        assert(images[1].last_submit_fence == 4);
+    }
+
     // 3. Independent signal #2: same-generation re-acquire retires prior present.
     {
         SwapchainImageLifecycle img;
@@ -170,6 +216,26 @@ int main() {
         // Reaping a completed generation decrements active count cleanly.
         g.onQuarantinedGenerationReaped();
         assert(g.activeQuarantinedGenerations() == GenerationTracker::kMaxQuarantinedGenerations - 1);
+    }
+
+    // Presentation timed out at detach, then every presentation fence
+    // signalled on the retiring worker. This permits destruction, never reuse.
+    {
+        GenerationTracker g;
+        assert(g.permitsFinalDestruction());
+        assert(g.recordQuarantinedRetirement());
+        assert(!g.permitsFinalDestruction());
+        g.onQuarantinedGenerationReaped();
+        assert(g.permitsFinalDestruction());
+        assert(g.retirementUncertain());
+        g.beginGeneration();
+        g.markSwapchainReady();
+        assert(!g.swapchainReady() && !g.hasFreshVulkanProof());
+        g.invalidateGeneration(true);
+        assert(!g.permitsFinalDestruction());
+        GenerationTracker lost;
+        lost.recordQuarantinedSemaphore();
+        assert(!lost.permitsFinalDestruction());
     }
 
     // 7. Shutdown while a generation is in flight revokes proof and rejects late completion.

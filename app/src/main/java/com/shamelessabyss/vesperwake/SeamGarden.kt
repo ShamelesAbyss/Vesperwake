@@ -1,0 +1,101 @@
+// SPDX-License-Identifier: Apache-2.0
+package com.shamelessabyss.vesperwake
+
+import kotlin.math.*
+
+/** Projection of the idle WLD1 seam. Only Rust admits faces and anchors. */
+internal object SeamGarden {
+    fun present(p:IntArray)=p.size==28 && p[0]==0x574c4431 &&
+        p[14]==0 && p[26]!=90 && p[24] in 1..2 &&
+        p[19] ushr 16==0x4257 && p[19] and 7 in 0..5 &&
+        p[19] and 7!=2 && p[19] and 1024!=0
+
+    fun sheltered(p:IntArray)=present(p) && p[19] and 7!=5
+
+    fun hint(p:IntArray):String {
+        val seconds=if(p[19] and 8192!=0)"45s" else "30s"
+        return when {
+            p[16] in 97..98->"Guard ready   /   Mine the lamp to challenge"
+            p[16] in 100..119->"Dressing active   /   Mine the lamp to challenge"
+            p[26]==97->"Higher lift and one boss life for "+seconds
+            p[26]==98->"Heal up to 20 and gain one boss life for "+seconds
+            p[19] and 16384!=0->if(p[24]==1)"Bring 3 stone   /   Keep 2 for Choir"
+                else "Bring 2 moss   /   Keep 1 for Saint"
+            p[26]==93->"Forge the drill or mine the lamp to challenge"
+            else->"Mine the placed lamp to wake the seam"
+        }
+    }
+
+    // Five admitted faces at eight quads each, plus a halo, two ribbons
+    // and four sparks. Sub-cell player movement never drags the flowers.
+    fun draw(p:IntArray,b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Double,
+             u:Float,px:Double,py:Double,tick:Long){
+        if(!present(p) || u<=0f || !b.canFitScene(47))return
+        val code=p[19]
+        val lit=code and 7!=5
+        val echo=p[24]==1
+        val victory=code and 8192!=0
+        val ground=my+(round(py+.72)-cy).toFloat()*u
+        val col=floor(px).toInt()
+        val center=mx+(col+.5-cx).toFloat()*u
+        val habitat=code ushr 3 and 31
+        val wave=(tick%240)*.02617994f
+        val deep=if(echo)0xff36224e.toInt() else 0xff612733.toInt()
+        val bloom=when {
+            echo && lit->0xff90d8fe.toInt()
+            echo->0xffad7fdf.toInt()
+            lit->0xffffd471.toInt()
+            else->0xffdf692e.toInt()
+        }
+        val light=if(echo)0xffeeeaff.toInt() else 0xfffff1b8.toInt()
+        if(lit){
+            val x=center+((code and 7)-2)*u
+            val halo=if(echo)0x7062b6ee else 0x70ffa550
+            b.fen(FenArt.HALO,0,x-1.45f*u,ground-1.95f*u,2.9f*u,2.8f*u,halo)
+            for(d in -1..1 step 2){
+                val edge=x+d*.27f*u
+                b.gradient(edge-.04f*u,ground-1.14f*u,edge+.04f*u,ground-.4f*u,0,halo)
+            }
+            repeat(4){i->
+                val t=((tick+31*i)%120)/120f
+                val sx=x+sin(wave*3+i*1.9f)*(.3f+.26f*t)*u
+                val sy=ground-(.42f+1.28f*t)*u
+                b.rect(sx,sy,sx+.074f*u,sy+.088f*u,if(victory)light else bloom)
+            }
+        }
+        for(d in -2..2){
+            if(code and (1 shl (10+d))==0)continue
+            val h=((col+d)*31+habitat*13) and 15
+            val x=center+(d+if(h and 1==0).19f else -.19f)*u
+            val pulse=sin(wave*(if(lit)2f else 5f)+h)
+            val height=(.25f+h*.016f+if(lit).18f else 0f)*u
+            val top=ground-height
+            b.rect(x-.22f*u,ground-.035f*u,x+.22f*u,ground+.05f*u,deep)
+            if(echo){
+                // Violet splinters soften into a pair of silver chimes.
+                b.gradient(x-.048f*u,top,x+.048f*u,ground,bloom,deep)
+                for(sign in -1..1 step 2){
+                    val a=x+sign*.13f*u
+                    val tip=top+sign*.055f*u
+                    b.rect(a-.05f*u,tip,a+.05f*u,tip+.21f*u,deep)
+                    b.rect(a-.026f*u,tip-.056f*u,a+.026f*u,tip+.14f*u,bloom)
+                }
+                val note=top-(if(lit).13f+.045f*pulse else .025f)*u
+                b.rect(x-.055f*u,note,x+.055f*u,note+.11f*u,light)
+                b.rect(x-.13f*u,top+.12f*u,x+.13f*u,top+.17f*u,bloom)
+            } else {
+                // A resin seam weeps wax, then opens into a gilded blossom.
+                b.gradient(x-.065f*u,top,x+.065f*u,ground,bloom,deep)
+                val spread=(if(lit).18f else .1f)*u
+                for(sign in -1..1 step 2){
+                    val a=x+sign*spread
+                    b.rect(a-.085f*u,top,a+.085f*u,top+.17f*u,deep)
+                    b.rect(a-.068f*u,top-.024f*u,a+.068f*u,top+.11f*u,bloom)
+                }
+                val bead=top+(.08f+.036f*pulse)*u
+                b.rect(x-.09f*u,bead,x+.09f*u,bead+.16f*u,if(lit)light else bloom)
+                b.rect(x-.06f*u,top-.09f*u,x+.06f*u,top+.04f*u,light)
+            }
+        }
+    }
+}

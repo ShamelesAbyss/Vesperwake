@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -29,7 +30,11 @@ def enforce(condition, why):
         raise ValueError(why)
 
 def run(tool, *args):
-    result = subprocess.run([str(tool), *map(str, args)], check=False,
+    command = [str(tool)]
+    if os.name == "nt" and Path(tool).name == "apksigner":
+        # Invoke the SDK jar directly to keep APK paths out of cmd.exe.
+        command = ["java", "-jar", str(Path(tool).parent / "lib" / "apksigner.jar")]
+    result = subprocess.run([*command, *map(str, args)], check=False,
                             text=True, capture_output=True, timeout=45)
     enforce(result.returncode == 0, f"{Path(tool).name} rejected the APK (exit {result.returncode})")
     return result.stdout
@@ -178,6 +183,14 @@ def inspect_text(badging, manifest, signature, kind, pinned=None):
 NATIVE_RELEASE_MEMBER = "lib/arm64-v8a/libvesper_eidolith.so"
 DEBUG_X64_MEMBER = "lib/x86_64/libvesper_eidolith.so"
 
+def uses_release_runtime(version_name, version_code):
+    # Legacy 1 and 2 were Canvas-only. Reject mismatched or future tags
+    # instead of qualifying an unknown build as an older Kotlin package.
+    enforce((version_name, version_code) in (("0.0.1",1),("0.0.2",2),("0.0.3",3),("0.0.4",4)),
+            "unknown production version or code")
+    return version_code >= 3
+
+
 def inspect_native_library(archive, member, cpu):
     native = archive.getinfo(member)
     enforce(native.compress_type == zipfile.ZIP_STORED and 0 < native.file_size <= 16 * 1024 * 1024,
@@ -257,7 +270,7 @@ def main():
                            run(signer, "verify", "--print-certs", full_path),
                            params.kind, params.owner_cert)
         opening = out["version_code"] >= 2
-        native_release = params.kind == "release" and (out["version_name"], out["version_code"]) == ("0.0.3", 3)
+        native_release = params.kind == "release" and uses_release_runtime(out["version_name"], out["version_code"])
         inspect_archive(full_path, opening, native_release, debug_x64=params.debug_x64)
         if params.debug_x64:
             run(params.build_tools / "zipalign", "-c", "-P", "16", "4", full_path)

@@ -154,6 +154,7 @@ pub struct WorldPlan {
     pub surface_regions: Vec<SurfaceRegionSpan>,
     pub depth_bands: DepthBands,
     pub reservations: Vec<SiteReservation>,
+    pub watershed: Option<std::sync::Arc<super::watershed::Watershed>>,
     pub underground_zones: Vec<UndergroundZone>,
 }
 
@@ -383,6 +384,7 @@ impl WorldPlan {
             surface_regions,
             depth_bands,
             reservations,
+            watershed: None,
             underground_zones,
         })
     }
@@ -403,6 +405,7 @@ impl WorldPlan {
     /// Resolve the underground biome at WorldForge `(x, y)` (earlier central zone wins).
     #[inline]
     pub fn underground_zone_at(&self, x: i32, y: i32) -> UndergroundBiomeId {
+        if let Some(w) = &self.watershed { return w.zone(x,y); }
         for z in &self.underground_zones {
             if z.contains(x, y) {
                 return z.biome;
@@ -414,6 +417,7 @@ impl WorldPlan {
     /// Surface height override for reserved starter plateau / aqueduct / early discovery / descent approach.
     #[inline]
     pub fn reserved_surface_y(&self, x: i32) -> Option<i32> {
+        if self.watershed.is_some() { return None; }
         for r in &self.reservations {
             if matches!(
                 r.kind,

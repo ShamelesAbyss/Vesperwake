@@ -1,0 +1,274 @@
+// SPDX-License-Identifier: Apache-2.0
+package com.shamelessabyss.vesperwake
+
+import android.app.Instrumentation
+import android.graphics.Bitmap
+import android.graphics.Rect
+import android.os.SystemClock
+import android.view.InputDevice
+import android.view.MotionEvent
+import android.view.View
+import android.view.accessibility.AccessibilityNodeInfo
+import java.io.File
+import java.nio.ByteBuffer
+import java.util.concurrent.atomic.AtomicReference
+import kotlin.math.abs
+import kotlin.math.sign
+
+/** Lantern Supper. Android QA only. Uses rendered poses and Android labels
+ * for observation. Every gameplay input is a touchscreen event. */
+internal class NightFishing(
+    private val test: Instrumentation,
+    private val field: View,
+    private val floor: View
+) {
+    private val ui = test.uiAutomation
+    private val pose = AtomicReference<DrawnPrisma>()
+    private val area = Rect()
+    private var radius = 0f
+    private val folder = File(test.targetContext.filesDir, "journey")
+    private val stamp = "fish-" + System.currentTimeMillis()
+    private val log = File(folder, "$stamp.tsv")
+    private var stage = "boot"
+    private fun now() = SystemClock.uptimeMillis()
+    private fun frame() = checkNotNull(pose.get())
+    private fun report(message: String) {
+        val p = pose.get()
+        val row = "${now()}\t${p?.tick}\t${p?.x}\t${p?.y}\t${p?.moss}\t${p?.lumen}\t$stage\t$message"
+        android.util.Log.i("NightFishing", row)
+        log.appendText(row + "\n")
+    }
+    private fun photo(name: String) {
+        val image = checkNotNull(ui.takeScreenshot())
+        try {
+            File(folder, "$stamp-$name.png").outputStream().use {
+                check(image.compress(Bitmap.CompressFormat.PNG, 100, it))
+            }
+        } finally { image.recycle() }
+        report("image $stamp-$name.png")
+    }
+    private fun until(what: String, ms: Long = 9000, ok: () -> Boolean) {
+        val end = now() + ms
+        do {
+            if (ok()) return
+            SystemClock.sleep(28)
+        } while (now() < end)
+        error("Timed out on $what at $stage")
+    }
+    private fun advance(ticks: Long) {
+        val end = frame().tick + ticks
+        until("$ticks rendered ticks") { frame().tick >= end }
+    }
+
+    private data class Label(val name: String, val rect: Rect)
+    private fun find(clickable: Boolean, matches: (String) -> Boolean): Label? {
+        val start = ui.rootInActiveWindow ?: return null
+        if (start.packageName?.toString() != test.targetContext.packageName) return null
+        val queue = java.util.ArrayDeque<AccessibilityNodeInfo>()
+        queue.add(start)
+        while (queue.isNotEmpty()) {
+            val n = queue.removeFirst()
+            fun label() = n.text?.toString()?.takeIf(matches) ?: n.contentDescription?.toString().orEmpty()
+            if (n.isVisibleToUser && matches(label()) && n.refresh() && n.isVisibleToUser &&
+                matches(label()) && (!clickable || n.isEnabled && n.isClickable)) {
+                val bounds = Rect()
+                n.getBoundsInScreen(bounds)
+                if (!bounds.isEmpty) return Label(label(), bounds)
+            }
+            for (i in 0 until n.childCount) n.getChild(i)?.let(queue::add)
+        }
+        return null
+    }
+    private fun prompt(name: String): Label {
+        var button: Label? = null
+        var since = 0L
+        until(name) {
+            val fresh = find(true) { it == name }
+            if (button != fresh) {
+                button = fresh
+                since = frame().tick
+            }
+            // A Grove button can move after an earlier material is taken.
+            // Pause controls must also work when the simulation has stopped.
+            fresh != null && (stage == "save" || frame().tick - since >= 3)
+        }
+        return checkNotNull(button)
+    }
+    private fun text(part: String) {
+        var seen: Label? = null
+        until(part, 15000) {
+            seen = find(false) { part in it }
+            seen != null
+        }
+        report("screen ${checkNotNull(seen).name}")
+    }
+
+    private var down = 0L
+    private var lastX = 0f
+    private var lastY = 0f
+    private fun finger(type: Int, x: Float = lastX, y: Float = lastY) {
+        val time = now()
+        if (type == MotionEvent.ACTION_DOWN) down = time
+        val ev = MotionEvent.obtain(down, time, type, x, y, 0)
+        ev.source = InputDevice.SOURCE_TOUCHSCREEN
+        try { check(ui.injectInputEvent(ev, false)) } finally { ev.recycle() }
+        lastX = x
+        lastY = y
+    }
+    private fun tap(name: String) {
+        if (name == "Grove" || name == "Market") {
+            until("field navigation") {
+                find(true) { it == name || it == "Actions" } != null
+            }
+            if (find(true) { it == "Actions" } != null) tap("Actions")
+        }
+        val hit = prompt(name).rect
+        report("tap $name $hit")
+        finger(MotionEvent.ACTION_DOWN, hit.exactCenterX(), hit.exactCenterY())
+        finger(MotionEvent.ACTION_UP)
+        if (stage != "save") advance(7)
+    }
+
+    private fun bank() {
+        val x = area.left + .1932f * area.width()
+        val y = area.top + .85f * area.height()
+        val target = -327.55
+        repeat(5) {
+            if (abs(frame().x - target) <= .25 && frame().grounded) return
+            var previous = 0f
+            finger(MotionEvent.ACTION_DOWN, x, y)
+            try {
+                until("the first raised bank", 20000) {
+                    val distance = target - frame().x
+                    val strength = when {
+                        abs(distance) > 1.8 -> 1f
+                        abs(distance) > .8 -> .48f
+                        else -> .31f
+                    } * distance.sign.toFloat()
+                    if (strength != previous) {
+                        finger(MotionEvent.ACTION_MOVE, x + radius * strength, y)
+                        previous = strength
+                    }
+                    abs(distance) <= .15
+                }
+            } finally { finger(MotionEvent.ACTION_UP) }
+            advance(10)
+            report("stick released")
+        }
+        check(frame().x in -327.9..-327.15 && frame().grounded)
+    }
+
+    private fun grow() {
+        stage = "grove"
+        check(frame().moss == 0 && frame().lumen == 0 && abs(frame().x + 340.5) < .15)
+        tap("Grove")
+        for (part in listOf("Branch", "Bark cord", "Flake", "Make axe")) tap(part)
+        text("Moon fir")
+        repeat(3) {
+            tap("Chop")
+            advance(14)
+        }
+        tap("Take logs")
+        tap("Plant")
+        text("Sapling")
+        photo("sapling")
+        stage = "growth"
+        val start = frame().tick
+        until("the fir to grow back", 175000) {
+            if (frame().tick < start + 2850) {
+                SystemClock.sleep(250)
+                false
+            } else find(true) { it == "Prune +2 moss" } != null
+        }
+        text("Prune for moss")
+        photo("mature")
+        tap("Prune +2 moss")
+        until("two moss") { frame().moss == 2 }
+        text("Sapling")
+        photo("pruned")
+    }
+
+    private fun fish() {
+        stage = "walk"
+        tap("Market")
+        bank()
+        text("Fishing bank")
+        photo("bank")
+        for ((index, action) in listOf("Reel +1 Lumen", "Cook +125C = 125").withIndex()) {
+            stage = if (index == 0) "oil" else "supper"
+            tap("Cast line")
+            if (index == 0) photo("cast")
+            prompt(action)
+            check(frame().moss == 2 - index)
+            photo("bite-$stage")
+            tap(action)
+            until("accepted $action") { frame().moss == 1 - index && frame().lumen == 1 }
+            report("accepted $action")
+            text("Fishing bank")
+            advance(9)
+            photo("caught-$stage")
+        }
+    }
+    private fun receipt(reopened: Boolean) {
+        stage = if (reopened) "reopened" else "receipt"
+        check(frame().x in -328.0..-327.0 && frame().moss == 0 && frame().lumen == 1)
+        if (reopened) tap("Market")
+        text("Fishing bank")
+        text("1B  25C")
+        photo("$stage-coins")
+        tap("Grove")
+        text("Wood 10")
+        photo("$stage-timber")
+    }
+    private fun save() {
+        stage = "save"
+        tap("Pause")
+        text("Resume expedition")
+        tap("Save")
+        text("Saved and verified.")
+        report("manual save verified")
+        photo("saved")
+        tap("Resume expedition")
+        advance(5)
+    }
+
+    fun run(reopened: Boolean) {
+        val ctx = test.targetContext
+        check(BuildConfig.DEBUG && BuildConfig.RIVER_REPORT &&
+            ctx.packageName == "com.shamelessabyss.vesperwake.qa.river")
+        check(ctx.getSharedPreferences("vesper_worlds_v1", 0).getString("active", null) == "ONE")
+        val b = ByteBuffer.wrap(File(ctx.filesDir, "vesperwake-world-slot-1.bin").readBytes())
+        check(b.int == 0x56504331 && b.getShort(6).toInt() == 4 &&
+            b.getLong(24) == 12L && b.get(32).toInt() == 0)
+        folder.mkdirs()
+        log.writeText("uptime_ms\ttick\tx\ty\tmoss\tlumen\tstage\tevent\n")
+        test.runOnMainSync {
+            val pos = IntArray(2)
+            field.getLocationOnScreen(pos)
+            area.set(pos[0], pos[1], pos[0] + field.width, pos[1] + field.height)
+            floor.getLocationOnScreen(pos)
+            area.bottom = pos[1]
+            radius = minOf(ControlStore(ctx).read().sizeDp * field.resources.displayMetrics.density,
+                area.width() * .14f, area.height() * .17f)
+            field.setTag(R.id.vesper_prisma_proof, pose)
+        }
+        try {
+            until("live grounded pose", 15000) { pose.get()?.grounded == true }
+            check(frame().nativeSeed == 12L && frame().profile == 0)
+            report("VPC1 and rendered seed=12 profile=0 terrain=4 reopened=$reopened")
+            if (!reopened) {
+                grow()
+                fish()
+            }
+            receipt(reopened)
+            if (!reopened) save()
+            report("complete reopened=$reopened")
+        } catch (t: Throwable) {
+            report("failed $t")
+            runCatching { photo("failure") }
+            throw t
+        } finally {
+            test.runOnMainSync { field.setTag(R.id.vesper_prisma_proof, null) }
+        }
+    }
+}

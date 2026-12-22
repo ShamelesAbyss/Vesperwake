@@ -8,6 +8,8 @@ use crate::{
     wild::identity,
     worldforge::world_plan::ReservationKind,
 };
+mod oracle;
+mod sanctuary;
 #[derive(Clone, Debug)]
 pub struct Hunt {
     fight: Fight,
@@ -21,12 +23,43 @@ pub struct Hunt {
     life: i32,
     effect: i32,
     timer: i32,
+    surface_in: i32,
     answer: i32,
     hit: bool,
     follow_up: bool,
     echo: bool,
     cycle: i32,
     divisor: i32,
+}
+
+impl Hunt {
+    // A burrow or surge can outlast the impact. Never offer a strike through
+    // that interval or after the aperture closes. The clock is the same fixed
+    // tick used for movement. Even the shortest opening allows a held tap.
+    fn opening(&self, shelter: bool) -> (i32, i32) {
+        use Boss::*;
+        let phase = i32::from(self.fight.phase());
+        let (delay, width) = match self.boss {
+            FenCrown => (0, 130),
+            BellEater => (0, if self.echo { 128 } else { 104 }),
+            PearlWidow => (if self.effect == 5 { 24 } else { 0 }, 84),
+            StormKite => (0, 78),
+            KilnHeart => (18, 132),
+            TideFather => (30, 104),
+            HollowChoir => (if self.cycle % 2 == 0 { 26 } else { 4 }, 90),
+            HoneySaint => (if self.effect == 10 { 20 } else { 0 }, 120),
+            StarWarden => (0, 84 - 6 * (phase - 1)),
+            CinderOracle => (if self.effect == 11 { 32 } else { 14 }, 96),
+        };
+        // Fight::tick recovers for 38-6*phase beats. Equipment and hard
+        // shelter keep a core reachable for the entire remaining interval.
+        let span = (38 - 6 * phase) * self.divisor;
+        if shelter {
+            (0, span)
+        } else {
+            (delay, width.min(span - delay))
+        }
+    }
 }
 
 /// Stock order is the existing moss, earth, stone and Lumen inventory.
@@ -45,7 +78,74 @@ fn ingredients(offering: Offering) -> [i32; 4] {
         SunlessCoal => [0, 0, 1, 2],
     }
 }
+
+// Loose salvage comes from the first binding of each relic in River.
+// The permanent relic lives in History. The pickup toast is transient.
+// Amounts use existing VSPR stacks only. Rare seam provenance is untouched.
+fn salvage(boss: Boss) -> [i32; 4] {
+    use Boss::*;
+    // Moss, Lumen, copper ore, iron ore.
+    match boss {
+        FenCrown => [3, 0, 0, 0],
+        BellEater => [0, 0, 3, 0],
+        PearlWidow => [1, 2, 0, 0],
+        StormKite => [0, 4, 0, 0],
+        KilnHeart => [0, 0, 0, 2],
+        TideFather => [2, 1, 0, 0],
+        HollowChoir => [0, 2, 1, 0],
+        HoneySaint => [4, 0, 0, 0],
+        StarWarden => [0, 3, 0, 1],
+        CinderOracle => [0, 2, 1, 1],
+    }
+}
+fn room_for_salvage(stock: [i32; 4], loot: [i32; 4]) -> bool {
+    stock
+        .into_iter()
+        .zip(loot)
+        .all(|(held, amount)| held <= MAX_EDITS as i32 - amount)
+}
+#[test]
+fn every_bundle_fits_exactly_or_returns_a_spent_stone() {
+    for boss in Boss::ALL {
+        let loot = salvage(boss);
+        let limit = loot.map(|amount| MAX_EDITS as i32 - amount);
+        assert!(room_for_salvage(limit, loot));
+        for i in 0..4 {
+            if loot[i] > 0 {
+                let mut full = limit;
+                full[i] += 1;
+                assert!(!room_for_salvage(full, loot));
+            }
+        }
+        assert!(ingredients(boss.profile().offering)[2] >= 1);
+    }
+}
 impl VesperWorld {
+    fn first_salvage(&mut self, victory: Victory) {
+        self.wild.salvage = None;
+        if self.terrain_version() != crate::worldforge::watershed::COSMO_RIVER {
+            return;
+        }
+        let boss = match victory {
+            Victory::First(boss) | Victory::Sundering(boss) => boss,
+            Victory::Repeat => return,
+        };
+        let loot = salvage(boss);
+        let stock = [self.inventory[1], self.inventory[4], self.copper, self.iron];
+        let receipt = if room_for_salvage(stock, loot) {
+            self.inventory[1] += loot[0];
+            self.inventory[4] += loot[1];
+            self.copper += loot[2];
+            self.iron += loot[3];
+            boss as i32 + 1
+        } else {
+            // Every offering just spent at least one stone. There is
+            // always room to return that stone if the entire bundle won't fit.
+            self.inventory[3] += 1;
+            11
+        };
+        self.wild.salvage = Some((receipt, self.clock_ticks.saturating_add(120)));
+    }
     fn ready_offering(&self, boss: Boss) -> Option<[i32; 4]> {
         let cost = if self.world_plan().is_some() {
             ingredients(boss.profile().offering)
@@ -102,7 +202,11 @@ impl VesperWorld {
         if sky && self.tile(x, y) == 0 {
             // The terrain profile preserves only the highest island band. Use
             // Genesis climate in open air, never replace WorldForge collision.
-            let climate = identity(k).world.cell(x, real)?.habitat;
+            let climate = if self.watershed_rules() {
+                cell.habitat
+            } else {
+                identity(k).world.cell(x, real)?.habitat
+            };
             if climate == Habitat::Thunderwreath {
                 return Some(Boss::StormKite);
             }
@@ -110,7 +214,7 @@ impl VesperWorld {
                 return Some(Boss::StarWarden);
             }
         }
-        if !ground {
+        if !ground || self.shifting_floor(x, y) {
             return None;
         }
         let wet = self
@@ -137,6 +241,10 @@ impl VesperWorld {
         // V1 has no protected span. On Deep Country the surrounding plateau
         // is also fen, so habitat alone would offer the crown at spawn.
         let at_intake = self.world_plan().map_or(true, |plan| {
+            if plan.watershed.is_some() {
+                return (-2..=2).all(|dx| self.surface(x + dx).abs_diff(y) <= 1)
+                    && self.surface(x) == y;
+            }
             plan.reservation(ReservationKind::AqueductSpan)
                 .is_some_and(|span| {
                     (span.left..=span.right).contains(&x)
@@ -156,13 +264,15 @@ impl VesperWorld {
         }
         None
     }
-    fn seam(&self, x: i32, y: i32) -> bool {
+    fn seam_band(&self, x: i32, y: i32) -> bool {
         // Small, bounded bands. An edited floor or a placed lamp insulates the seam.
         (x.abs() > 8 || y - self.surface(x) > 8)
             && (i64::from(x.div_euclid(7)) + self.seed.rem_euclid(7)).rem_euclid(7) == 0
             && self.tile(x, y) == self.natural(x, y)
             && self.tile(x, y) > 0
-            && !(-2..=2).any(|i| self.is_placed_lumen(x + i, y - 1))
+    }
+    fn seam(&self, x: i32, y: i32) -> bool {
+        self.seam_band(x, y) && !(-2..=2).any(|i| self.is_placed_lumen(x + i, y - 1))
     }
     // Anchor is the open tile immediately above the summon floor, including
     // in a sky duel. A wall built during the hunt can block collection. The
@@ -187,11 +297,7 @@ impl VesperWorld {
         })
     }
     fn nearby_resonator(&self, x: i32, y: i32) -> bool {
-        [-1, 1].into_iter().any(|side| {
-            self.is_placed_lumen(x + side, y - 1)
-                || (self.tile(x + side, y - 1) == TILE_AIR
-                    && self.is_placed_lumen(x + 2 * side, y - 1))
-        })
+        self.resonator_offset(x, y).is_some()
     }
     fn wild_cuttable(&self, x: i32, y: i32) -> bool {
         // Wild cuts pay out a legacy tile. Leave actual ore for held mining
@@ -221,12 +327,25 @@ impl VesperWorld {
         let (x, y) = self.foot();
         p[21] = y - self.surface(x);
         p[22] = self.wild.tools as i32;
+        if let Some((receipt, _)) = self
+            .wild
+            .salvage
+            .filter(|&(_, until)| self.clock_ticks < until)
+        {
+            p[22] |= receipt << 5;
+        }
         if let Some((v, expires)) = self.wild.remedy {
             if expires > self.clock_ticks {
                 p[16] = v
             }
         }
         p[25] = self.wild.pulse as i32;
+        if self.wild.pulse > 60 {
+            if let Some((x, y)) = self.wild.sundering {
+                p[13] = x;
+                p[15] = y;
+            }
+        }
         if let Some(h) = self
             .wild
             .history
@@ -235,6 +354,11 @@ impl VesperWorld {
         {
             p[23] = h.count() as i32;
             p[24] = h.blight() as i32;
+            if h.ending().is_some() {
+                // Idle WLD1 only. This is derived display metadata. Keep
+                // the durable tool mask and the active duel's Y untouched.
+                p[22] |= 1 << 4;
+            }
             // Inactive branch of WLD1. Distinct from health in a live duel.
             p[12] = Boss::ALL
                 .iter()
@@ -245,7 +369,11 @@ impl VesperWorld {
             p[12] = a.fight.health() as i32;
             p[13] = a.fight.phase() as i32;
             p[14] = a.state;
-            p[15] = a.timer;
+            p[15] = if a.surface_in > 0 {
+                -a.surface_in
+            } else {
+                a.timer
+            };
             p[16] = a.life;
             p[17] = a.center;
             p[18] = a.floor;
@@ -259,7 +387,13 @@ impl VesperWorld {
                     p[8] = 86;
                     p[9] = 87;
                 }
-                3 if !a.hit && self.core_in_reach(a, self.roots.kit.reach()) => p[8] = 88,
+                3 if !a.hit
+                    && a.surface_in == 0
+                    && (self.world_plan().is_none() || a.timer > 0)
+                    && self.core_in_reach(a, self.roots.kit.reach()) =>
+                {
+                    p[8] = 88
+                }
                 4 if self.ready_offering(a.boss).is_some() && self.core_in_reach(a, 3) => {
                     p[8] = 89;
                     p[26] = 0;
@@ -273,7 +407,11 @@ impl VesperWorld {
                 .wrapping_add(a.state + 1000 * self.wild.serial);
             return;
         }
-        p[20] = self.resonance(x, y);
+        p[20] = if self.is_grounded() && self.shifting_floor(x, y) {
+            -1
+        } else {
+            self.resonance(x, y)
+        };
         let centered = (self.x - (x as f64 + 0.5)).abs() < 0.23;
         let grounded = self.is_grounded();
         let mineable = grounded && self.can_chip(x, y);
@@ -292,6 +430,14 @@ impl VesperWorld {
             let hab = self.continental_cell(x, y).map(|c| c.habitat);
             if let Some(b) = self.station(x, y) {
                 p[11] = b as i32 + 1;
+                if b == Boss::KilnHeart
+                    && h.age() == Age::Ascension
+                    && h.has(Boss::KilnHeart)
+                    && !h.has(Boss::CinderOracle)
+                    && p[25] <= 60
+                {
+                    self.publish_oracle_passage(x, y, p);
+                }
                 if self.ready_offering(b).is_some() {
                     p[26] = 85
                 }
@@ -317,6 +463,22 @@ impl VesperWorld {
             {
                 p[26] = 94
             }
+            // A bearing to a *band*, never buried resources or an unseen
+            // walkable target. The last step still tests the real floor.
+            if self.world_plan().is_some()
+                && p[25] <= 60
+                && p[11] == 0
+                && grounded
+                && !h.has(Boss::HollowChoir)
+                && !h.has(Boss::HoneySaint)
+            {
+                let local = (x + self.seed.rem_euclid(7) as i32 * 7).rem_euclid(49);
+                p[13] = match local {
+                    0..=6 => 0,
+                    7..=27 => 6 - local,
+                    _ => 49 - local,
+                };
+            }
         } else if self.inventory[3] >= 3 {
             p[9] = 81;
             p[26] = 82
@@ -324,6 +486,7 @@ impl VesperWorld {
         if grounded && !centered && p[8] == 0 {
             p[8] = 95;
         }
+        self.publish_seam(x, y, p);
         if grounded && (p[26] == 0 || p[26] == 94) {
             if let Some((v, tx, ty)) = self.sample_ledge(x, y) {
                 if self.can_chip(tx, ty) {
@@ -342,7 +505,10 @@ impl VesperWorld {
         // A touch spans several air cells. Keep the address valid inside one
         // climate band, but recheck the current station before every summon.
         let band = if matches!(p[11], 4 | 9) { -p[11] } else { y };
+        // Bind a side cut to the shown face even if only the pack or water changed.
+        let face = if p[8] == 84 { p[13] } else { 0 };
         p[10] = (x.wrapping_mul(173)
+            ^ face.wrapping_mul(486187739)
             ^ band.wrapping_mul(73856093)
             ^ p[17].wrapping_mul(16777619)
             ^ p[18].rotate_left(7)
@@ -425,7 +591,11 @@ impl VesperWorld {
                     .remedy
                     .is_some_and(|(_, until)| until > self.clock_ticks)
                 {
-                    50
+                    if self.wild.remedy.is_some_and(|(v, _)| v == 97) {
+                        75
+                    } else {
+                        50
+                    }
                 } else {
                     30
                 };
@@ -434,6 +604,17 @@ impl VesperWorld {
                 }
                 self.lift_ticks = self.lift_ticks.saturating_add(self.roots.kit.lift());
                 self.vy = -0.30;
+                self.wild.pulse = 45;
+            }
+            84 if p[8] == 84 => {
+                // The live frame above checked the entire two-cell capacity.
+                // Only remove plain stone, preserving both the floor and the far wall.
+                let column = x + p[13];
+                for row in [y - 1, y - 2] {
+                    if self.tile(column, row) != TILE_AIR && !self.chip(column, row) {
+                        return false;
+                    }
+                }
                 self.wild.pulse = 45;
             }
             84 => {
@@ -465,6 +646,9 @@ impl VesperWorld {
                     .wild
                     .remedy
                     .is_some_and(|(_, until)| until > self.clock_ticks);
+                // A permanent rematch gift. Exactly one can apply, including
+                // after a process restart. Never accumulated on later claims.
+                let ending = self.wild.history.as_ref().and_then(History::ending);
                 self.wild.hunt = Some(Hunt {
                     boss: b,
                     fight,
@@ -481,9 +665,11 @@ impl VesperWorld {
                             .is_some_and(|h| h.difficulty() == Difficulty::Hard),
                     ) + i32::from(self.keeps(Boss::FenCrown))
                         + i32::from(treated)
-                        + self.roots.kit.life(),
+                        + self.roots.kit.life()
+                        + i32::from(ending == Some(Blight::GildedRot)),
                     effect: 0,
                     timer: 0,
+                    surface_in: 0,
                     answer: 0,
                     hit: false,
                     follow_up: false,
@@ -494,6 +680,7 @@ impl VesperWorld {
                         _ => 5,
                     } + self.roots.kit.warning()
                         + i32::from(self.keeps(Boss::HollowChoir))
+                        + i32::from(ending == Some(Blight::Nullbloom))
                         + i32::from(treated && self.world_plan().is_some()),
                 });
                 if !self.keeps(Boss::HoneySaint) {
@@ -540,13 +727,15 @@ impl VesperWorld {
                 for (stock, needed) in self.inventory[1..5].iter_mut().zip(cost) {
                     *stock -= needed;
                 }
+                let site = (a.x, a.y);
                 self.wild.hunt = None;
-                self.wild.pulse =
-                    if matches!(victory, Victory::Sundering(_)) && self.world_plan().is_some() {
-                        210
-                    } else {
-                        60
-                    };
+                self.first_salvage(victory);
+                if matches!(victory, Victory::Sundering(_)) && self.world_plan().is_some() {
+                    self.wild.sundering = Some(site);
+                    self.wild.pulse = 210;
+                } else {
+                    self.wild.pulse = 60;
+                }
             }
             90 | 91 => self.wild.hunt = None,
             93 => {
@@ -575,6 +764,11 @@ impl VesperWorld {
                 self.inventory[4] -= 1;
                 self.wild.pulse = 60;
             }
+            97 | 98 => {
+                if !self.brew(v, &p) {
+                    return false;
+                }
+            }
             100..=119 => {
                 let Some((verb, tx, ty)) = self.sample_ledge(x, y) else {
                     return false;
@@ -594,6 +788,9 @@ impl VesperWorld {
                 self.x = px;
             }
             _ => return false,
+        }
+        if v != 89 && self.wild.sundering.take().is_some() && self.wild.pulse > 60 {
+            self.wild.pulse = 0;
         }
         self.wild.serial = (self.wild.serial + 1) % 100000;
         true
@@ -630,6 +827,9 @@ impl VesperWorld {
     }
     pub(crate) fn battle_tick(&mut self) {
         self.wild.pulse = self.wild.pulse.saturating_sub(1);
+        if self.wild.pulse <= 60 {
+            self.wild.sundering = None;
+        }
         let (x, y) = self.foot();
         let deep = self.world_plan().is_some();
         let Some(a) = &mut self.wild.hunt else { return };
@@ -640,7 +840,9 @@ impl VesperWorld {
         if a.state >= 4 {
             return;
         }
-        if a.timer > 0 {
+        if a.surface_in > 0 {
+            a.surface_in -= 1;
+        } else if a.timer > 0 {
             a.timer -= 1;
         }
         if self.clock_ticks % i64::from(a.divisor) != 0 {
@@ -649,6 +851,7 @@ impl VesperWorld {
         match a.fight.tick([(x - a.x) as i16, (y - a.y) as i16]) {
             Step::Warn(at, n) => {
                 a.state = 1;
+                a.surface_in = 0;
                 a.cycle = a.cycle.wrapping_add(1);
                 a.timer = i32::from(n) * a.divisor;
                 a.effect = at.effect as i32 + 1;
@@ -668,6 +871,15 @@ impl VesperWorld {
                 a.radius = at.radius as i32;
                 if deep {
                     match (a.boss, at.effect) {
+                        // The Regent hooks the player back toward the intake.
+                        (Boss::FenCrown, Effect::Snare) => a.center += (a.x - x).signum(),
+                        // The Widow snares the seaward edge. The Scribe's
+                        // wake is blown inward. Both retain one clear flank.
+                        (Boss::PearlWidow, Effect::Snare) => a.center += a.x.signum(),
+                        (Boss::StormKite, Effect::Gust) => a.center -= a.x.signum(),
+                        (Boss::CinderOracle, Effect::Ember) => {
+                            a.center += if a.cycle % 2 == 0 { 1 } else { -1 }
+                        }
                         (Boss::HollowChoir | Boss::StarWarden, Effect::Fracture) => {
                             a.center += if a.cycle % 2 == 0 { 1 } else { -1 };
                         }
@@ -701,6 +913,17 @@ impl VesperWorld {
                     matches!(view.effect, 6 | 8 | 11) && (3..=5).any(|d| self.tile(x, y - d) != 0);
 
                 let shelter = self.field_shelter(view, x, y);
+                // Correct guards let the Quill pin a diving core and the
+                // Crucible hold open a heated shell. The Mantle catches a
+                // meteor before it can bury the Oracle. No passive parry.
+                let sustained = deep
+                    && view.answer == 1
+                    && match view.effect {
+                        6 | 7 => self.keeps(Boss::StormKite),
+                        8 => self.keeps(Boss::KilnHeart),
+                        11 => self.keeps(Boss::StarWarden),
+                        _ => false,
+                    };
 
                 let a = view;
                 let avoided = (x - a.center).abs() > a.radius || y < a.floor - 1;
@@ -743,7 +966,11 @@ impl VesperWorld {
                 }
                 a.hit = !safe;
                 a.state = if a.life == 0 { 5 } else { 3 };
-                a.timer = 100;
+                (a.surface_in, a.timer) = if deep && safe {
+                    a.opening(sustained || shelter || cover || silk || lens || glass || avoided)
+                } else {
+                    (0, 100)
+                };
             }
             _ => (),
         }

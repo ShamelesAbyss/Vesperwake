@@ -36,8 +36,12 @@ internal class LumenUiAtlas private constructor(
         else -> '?'.code - 32
     }
 
-    fun glyph(ch: Char): Glyph {
-        val idx = codepointToIndex(ch.code)
+    // Same 95 printable ASCII cells and eight symbols as the native font.
+    // Do not allocate a glyph on every HUD character on every vsync.
+    private val glyphs = Array(95 + 8) { descriptor(it) }
+    fun glyph(ch: Char): Glyph = glyphs[codepointToIndex(ch.code)]
+
+    private fun descriptor(idx: Int): Glyph {
         val col = idx % COLS
         val row = idx / COLS
         val x0 = (col * CELL_W + 1).toFloat()

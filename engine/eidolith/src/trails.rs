@@ -1,5 +1,6 @@
 //! Immutable site plans on WorldForge. No new save fields or terrain overlays.
 //! An excavated opening, a braced vane and a lamp are ordinary VPC1 edits.
+mod belfry;
 use crate::{
     genesis::Matter,
     vesper_world::*,
@@ -20,6 +21,9 @@ pub struct Plan(pub [Option<Ruin>; 3]);
 // A fixed search budget per world, independent of map area and visit order.
 // First generous three-column hollow (not a pocket in a single wall).
 fn plan(w: &VesperWorld, key: WorldKey) -> Plan {
+    if let Some(p) = w.world_plan().filter(|p|p.watershed.is_some()) {
+        return watershed_ruins(w,p);
+    }
     let mut ridge = None;
     let mut score = 1;
     let mut cave = None;
@@ -103,28 +107,79 @@ fn plan(w: &VesperWorld, key: WorldKey) -> Plan {
     Plan([ridge, cave, coast])
 }
 
+// TRL1 assigns one persistent identity to each mechanism. Rank valid
+// candidates across both shores and all inland basins, never by distance
+// to the Surveyor. Limit deep probes independently of continental area.
+fn watershed_ruins(w:&VesperWorld, plan:&crate::worldforge::world_plan::WorldPlan)->Plan {
+    let land=plan.watershed.as_ref().unwrap();
+    let mut picked=[None;3];
+    let mut ranks=[0;3];
+    let mut put=|r:Ruin| {
+        let index=r.kind as usize-1;
+        let score=land.priority(230+index as u64,r.x,r.y);
+        if picked[index].is_none() || score>ranks[index] {
+            ranks[index]=score;
+            picked[index]=Some(r);
+        }
+    };
+    let half=plan.width/2;
+    let stride=(plan.width/1024).max(1);
+    let sea=plan.sea_y-plan.y_offset;
+    for base in (-half..half).step_by(stride as usize) {
+        let x=base+(land.priority(229,base,0)%stride as u64)as i32;
+        if x.abs()>=half-6 || plan.reservations.iter().any(|r| (r.left-4..=r.right+4).contains(&x)) { continue; }
+        let y=w.surface(x);
+        let left=w.surface(x-1);
+        let solid=|a,b|!matches!(w.natural(a,b),TILE_AIR|TILE_BEDROCK);
+        let dry=|a,b|w.continental_cell(a,b).is_some_and(|c|c.matter==Matter::Air);
+        if (2..=6).contains(&(y-sea)) && (left-y).abs()<=1 &&
+            (-1..=1).all(|i|w.continental_cell(x+i,sea).is_some_and(|c|c.matter==Matter::Water) && solid(x+i,w.surface(x+i))) &&
+            w.natural(x-1,left)==TILE_EARTH {
+            put(Ruin{kind:3,x,y,seat:left-1,detail:sea});
+            continue;
+        }
+        if !(-1..=1).all(|i| {
+            let a=x+i; let b=w.surface(a);
+            b.abs_diff(y)<=1 && solid(a,b) && dry(a,b-1) && dry(a,b-2)
+        }) {continue;}
+        let drop=(w.surface(x-5).max(w.surface(x+5))-y).max(0);
+        if drop>=3 {
+            put(Ruin{kind:1,x,y,seat:left-1,detail:drop});
+            continue;
+        }
+        // A collapsed survey room needs an intact dry lintel, a clear bay
+        // and three supported standing positions. Leave the roof mineable.
+        if land.priority(232,x,y)&3!=0 {continue;}
+        for d in 7..=20 {
+            if !dry(x,y+d) {continue;}
+            if !(0..d).all(|j|solid(x,y+j)) {break;}
+            for t in d+2..=d+7 {
+                if (-1..=1).all(|i|solid(x+i,y+t) && (d..t).all(|j|dry(x+i,y+j))) {
+                    put(Ruin{kind:2,x,y,seat:y+t,detail:d});
+                    break;
+                }
+            }
+            break;
+        }
+    }
+    // No chamber underneath a tower and no mooring through its foundation.
+    if let [Some(tower),Some(room),_]=picked {
+        if tower.x.abs_diff(room.x)<5 {picked[1]=None;}
+    }
+    Plan(picked)
+}
+
 impl VesperWorld {
     pub fn ruins(&self) -> Option<&Plan> {
         let key = self.continental_key()?;
         Some(self.routes.get_or_init(|| plan(self, key)))
     }
-    // The original road packet stays completely dark on Continental. Only the
-    // versioned field adapter dispatches its disjoint set of verbs (60..79).
-    pub fn field_frame(&self) -> [i32; 28] {
-        let Some(p) = self.ruins() else {
-            return self.road_frame();
-        };
-        let mut f = [0; 28];
-        f[27] = 0x54524c31;
-        let here = self.x.floor() as i32;
-        let foot = (self.y + 0.72).round() as i32;
+    // Single TRL1 habitat index for the published field and native score.
+    pub(crate) fn field_region(&self, here:i32, foot:i32,
+        biome:crate::worldforge::world_plan::UndergroundBiomeId) -> i32 {
         use crate::genesis::Habitat::*;
         use crate::worldforge::world_plan::UndergroundBiomeId;
-        let deep = self.deep_cell_meta(here, foot);
-        f[16] = self.surface(here);
-        f[25] = deep.background as i32;
-        f[26] = deep.hazard as i32;
-        f[10] = match deep.biome {
+        match biome {
             UndergroundBiomeId::FloodedClayChambers => 21,
             UndergroundBiomeId::UnstableSandGalleries => 22,
             UndergroundBiomeId::DeepCrystalShale => 23,
@@ -152,10 +207,33 @@ impl VesperWorld {
                     Thunderwreath => 19,
                     AstralFrontier => 20,
                 }),
+        }
+    }
+
+    // The original road packet stays completely dark on Continental. Only the
+    // versioned field adapter dispatches its disjoint set of verbs (60..79).
+    pub fn field_frame(&self) -> [i32; 28] {
+        let Some(p) = self.ruins() else {
+            return self.road_frame();
         };
+        let mut f = [0; 28];
+        f[27] = 0x54524c31;
+        let here = self.x.floor() as i32;
+        let foot = (self.y + 0.72).round() as i32;
+        use crate::worldforge::world_plan::UndergroundBiomeId;
+        let deep = self.deep_cell_meta(here, foot);
+        f[16] = self.surface(here);
+        f[25] = deep.background as i32;
+        f[26] = deep.hazard as i32;
+        f[10] = self.field_region(here, foot, deep.biome);
         let Some(s) = p.0.iter().flatten().min_by_key(|r| (r.x - here).abs()) else {
             return f;
         };
+        // Only a C4 ridge can have a companion ruin in the sky.
+        let landing = self.sky_landing(p, here, foot);
+        let upper = landing.filter(|r| foot <= r.y + 10);
+        let s = upper.as_ref().unwrap_or(s);
+        if self.watershed_rules() && here.abs_diff(s.x)>12 {return f;}
         let x = s.x;
         let y = s.y;
         let near = here == x && (self.x - (x as f64 + 0.5)).abs() < 0.31;
@@ -170,7 +248,8 @@ impl VesperWorld {
         let phase = (self.clock_ticks % 240) as i32;
         let mat = (1..=3).find(|&i| self.inventory[i] > 0).unwrap_or(0);
         let sw = self.surface(x + 2);
-        let intact = self.tile(x, y) != 0 && self.tile(x - 1, s.seat + 1) != 0;
+        let intact = self.tile(x, y) != 0 && self.tile(x - 1, s.seat + 1) != 0
+            && (upper.is_none() || (-1..=1).all(|i| self.tile(x+i,y)==TILE_STONE));
         f[2] = s.kind;
         f[3] = x;
         f[4] = y;
@@ -188,6 +267,9 @@ impl VesperWorld {
         f[17] = p.0[2].map_or(0, |sea| sea.x - here);
         f[18] = p.0[1].map_or(0, |c| c.x - here);
         f[19] = p.0[0].map_or(0, |r| r.x - here);
+        if self.watershed_rules() {
+            for dx in &mut f[17..=19] { if dx.unsigned_abs()>12 { *dx=0; } }
+        }
         // 14 columns clipped to the real sea surface, never a rendered inland river.
         if s.kind == 3 && (here - x).abs() < 32 {
             for i in 0..=6 {
@@ -201,10 +283,13 @@ impl VesperWorld {
             f[25] = deep.background as i32;
             f[26] = deep.hazard as i32;
         }
+        if s.kind == 1 {
+            self.publish_belfry(&mut f, upper.is_some(), landing);
+        }
         let lane = s.kind == 2 && near && below >= 1 && foot <= s.seat + 1;
         let animal = self.wild.animals[(s.kind - 1) as usize];
         // A disturbed animal holds the opening until it settles. Absent actors never gate progress.
-        let open = !animal.awake || (animal.intent != 3 && (104..192).contains(&phase));
+        let open = upper.is_some() || !animal.awake || (animal.intent != 3 && (104..192).contains(&phase));
         f[0] = if self.lift_ticks > 0 {
             69
         } else if !near {
@@ -232,6 +317,9 @@ impl VesperWorld {
             } else {
                 65
             }
+        } else if s.kind == 1 && paid && intact && !self.is_grounded()
+            && belfry::relay(&f) && !self.blocked(self.x,self.y-0.31) {
+            64
         } else if !on_top || s.kind == 2 {
             60
         } else if !intact {
@@ -246,7 +334,7 @@ impl VesperWorld {
             75
         } else if s.kind == 1 {
             if mat == 0 {
-                if (sw - y).abs() <= 2 && (1..=3).contains(&self.tile(x + 2, sw)) {
+                if upper.is_none() && (sw - y).abs() <= 2 && (1..=3).contains(&self.tile(x + 2, sw)) {
                     61
                 } else {
                     77
@@ -282,6 +370,9 @@ impl VesperWorld {
             || self.bell.view.site.is_some()
             || self.continental_key().is_none()
         {
+            return false;
+        }
+        if matches!(verb,63 | 64) && (self.wild.hunt.is_some() || self.roots.hearth.hp <= 0) {
             return false;
         }
         let f = self.field_frame();
@@ -322,7 +413,7 @@ impl VesperWorld {
             66 => self.owns_mossbound_pick = true,
             64 | 68 => {
                 self.lift_ticks = if verb == 64 {
-                    17
+                    belfry::ride(&f)
                 } else {
                     ((f[9] * 10 + 2) / 3).clamp(1, 90) as u8
                 };

@@ -630,7 +630,22 @@ pub unsafe extern "C" fn eidolith_runtime_play_sound_v2(
         8 => SoundId::Echo,
         9 => SoundId::Bell,
         10 => SoundId::WayYouMade,
-        _ => return -2,
+        // 11..17 remain private to native waterworks and committed mining.
+        18 => SoundId::MossStep,
+        19 => SoundId::EarthStep,
+        20 => SoundId::StoneStep,
+        21 => SoundId::Swing,
+        22 => SoundId::Arrow,
+        23 => SoundId::Parry,
+        24 => SoundId::CreatureCall,
+        25 => SoundId::PackClasp,
+        26 => SoundId::Axe,
+        27 => SoundId::Hurt,
+        // WLD1 kinds 4..43 occupy 128..167. Never truncate unknown host IDs.
+        code => match SoundId::visitor_call(code) {
+            Some(call) => call,
+            None => return -2,
+        },
     };
     let res = catch_unwind(AssertUnwindSafe(|| {
         let rt = unsafe { &mut *handle };
@@ -794,7 +809,7 @@ pub unsafe extern "C" fn eidolith_world_create_continental_save_v1(
 pub unsafe extern "C" fn eidolith_world_create_continental_save_v2(
     seed:i64,high:u64,low:u64,size:u32,difficulty:u32,out:*mut u8,cap:usize
 )->i32{
-    unsafe { create_country(seed, high, low, size, difficulty, None, out, cap) }
+    unsafe { create_country(seed, high, low, size, difficulty, 2, None, out, cap) }
 }
 
 /// New Deep Country slots only. Both UUIDs are independent and nonzero.
@@ -806,11 +821,46 @@ pub unsafe extern "C" fn eidolith_world_create_oath_v1(
     hero_high:u64,hero_low:u64,out:*mut u8,cap:usize
 )->i32{
     let hero=((u128::from(hero_high)<<64)|u128::from(hero_low)).to_be_bytes();
-    unsafe { create_country(seed,high,low,size,difficulty,Some(hero),out,cap) }
+    unsafe { create_country(seed,high,low,size,difficulty,2,Some(hero),out,cap) }
+}
+
+/// Create only Vesperwake VPC1 revision 4 (C), never a Lab EHS2 session.
+/// # Safety
+/// Same exclusive destination contract as create_continental_save_v2.
+#[no_mangle]
+pub unsafe extern "C" fn eidolith_world_create_overdrive_v1(
+    seed:i64,high:u64,low:u64,size:u32,difficulty:u32,sworn:u32,
+    hero_high:u64,hero_low:u64,out:*mut u8,cap:usize
+)->i32{
+    let id=((u128::from(hero_high)<<64)|u128::from(hero_low)).to_be_bytes();
+    let hero=match sworn {
+        0 if id==[0;16]=>None,
+        1 if id!=[0;16]=>Some(id),
+        _=>return -1
+    };
+    unsafe { create_country(seed,high,low,size,difficulty,
+        eidolith::worldforge::watershed::COSMO_RIVER,hero,out,cap) }
+}
+
+/// Opt-in Watershed creation. Require explicit oath status, even for a null UUID.
+/// # Safety
+/// Same exclusive destination contract as create_continental_save_v2.
+#[no_mangle]
+pub unsafe extern "C" fn eidolith_world_create_watershed_v1(
+    seed:i64,high:u64,low:u64,size:u32,difficulty:u32,sworn:u32,
+    hero_high:u64,hero_low:u64,out:*mut u8,cap:usize
+)->i32{
+    let id=((u128::from(hero_high)<<64)|u128::from(hero_low)).to_be_bytes();
+    let hero=match sworn {
+        0 if id==[0;16]=>None,
+        1 if id!=[0;16]=>Some(id),
+        _=>return -1
+    };
+    unsafe { create_country(seed,high,low,size,difficulty,3,hero,out,cap) }
 }
 
 #[allow(clippy::too_many_arguments)]
-unsafe fn create_country(seed:i64,high:u64,low:u64,size:u32,difficulty:u32,hero:Option<[u8;16]>,out:*mut u8,cap:usize)->i32{
+unsafe fn create_country(seed:i64,high:u64,low:u64,size:u32,difficulty:u32,profile:u16,hero:Option<[u8;16]>,out:*mut u8,cap:usize)->i32{
     use eidolith::cataclysm::{Difficulty,History,Blight};
     let Some(&difficulty)=[Difficulty::Easy,Difficulty::Medium,Difficulty::Hard].get(difficulty as usize) else{return -1};
     use eidolith::{genesis::Size, vesper_world::VesperWorld, worldforge::WorldKey};
@@ -822,8 +872,8 @@ unsafe fn create_country(seed:i64,high:u64,low:u64,size:u32,difficulty:u32,hero:
     catch_unwind(AssertUnwindSafe(|| {
         let key=WorldKey{id,seed,size};
         let world=match hero {
-            Some(id)=>VesperWorld::begin_oath(key,id,1),
-            None=>VesperWorld::begin_deep_country(key,1),
+            Some(id)=>VesperWorld::begin_oath_versioned(key,id,profile,1),
+            None=>VesperWorld::begin_continental_versioned(key,profile,1),
         };
         let Some(mut world)=world else {return -1};
         if difficulty!=Difficulty::Medium {
@@ -1155,6 +1205,38 @@ pub unsafe extern "C" fn eidolith_world_read_snapshot_v2(
     .unwrap_or(-8)
 }
 
+/// River viewport telemetry. Never produces or loads a viewport itself.
+/// # Safety
+/// Handle must be live on its owner thread with exclusive access. The output
+/// must be disjoint and writable for eight aligned u64s.
+#[no_mangle]
+pub unsafe extern "C" fn eidolith_river_view_stats_v1(
+    handle: *mut EidolithRuntime, out: *mut u64, count: usize,
+) -> i32 {
+    if handle.is_null() || out.is_null() || count < 8 { return -1; }
+    catch_unwind(AssertUnwindSafe(|| {
+        let Some(stats) = (unsafe { &*handle }).river_view_stats() else { return 0 };
+        unsafe { std::ptr::copy_nonoverlapping(stats.as_ptr(), out, stats.len()); }
+        8
+    })).unwrap_or(-8)
+}
+
+/// QA-only resident viewport counters. No borrowed pages escape the runtime.
+/// # Safety
+/// A live handle on its owner thread and space for six u64 values are required.
+#[cfg(feature = "horizon-comparison")]
+#[no_mangle]
+pub unsafe extern "C" fn eidolith_horizon_view_stats_v1(
+    handle: *mut EidolithRuntime, out: *mut u64, count: usize,
+) -> i32 {
+    if handle.is_null() || out.is_null() || count < 6 { return -1; }
+    catch_unwind(AssertUnwindSafe(|| {
+        let Some(stats) = (unsafe { &*handle }).horizon_view_stats() else { return 0 };
+        unsafe { std::ptr::copy_nonoverlapping(stats.as_ptr(), out, stats.len()); }
+        6
+    })).unwrap_or(-8)
+}
+
 /// Sample tile IDs directly from the authoritative Rust VesperWorld viewport.
 ///
 /// # Safety
@@ -1168,6 +1250,78 @@ pub unsafe extern "C" fn eidolith_world_sample_viewport_v2(
     rows: usize,
     out_cells: *mut u8,
 ) -> i32 {
+    unsafe { read_field(handle, left, top, cols, rows, out_cells, Plane::Plain) }
+}
+
+/// Tile in bits 0..2, natural material in 3..7. Never persist this byte.
+///
+/// # Safety
+/// Same handle, ownership and output contract as eidolith_world_sample_viewport_v2.
+#[no_mangle]
+pub unsafe extern "C" fn eidolith_world_sample_field_v1(
+    handle: *mut EidolithRuntime,
+    left: i32,
+    top: i32,
+    cols: usize,
+    rows: usize,
+    out_cells: *mut u8,
+) -> i32 {
+    unsafe { read_field(handle, left, top, cols, rows, out_cells, Plane::Classified) }
+}
+
+/// Two planes of cols * rows bytes. Returns cells per plane.
+/// # Safety
+/// The live owner must supply space for both planes and avoid concurrent mutation.
+#[no_mangle]
+pub unsafe extern "C" fn eidolith_world_sample_lit_v1(
+    handle: *mut EidolithRuntime,
+    left: i32,
+    top: i32,
+    cols: usize,
+    rows: usize,
+    out_cells: *mut u8,
+) -> i32 {
+    unsafe { read_field(handle, left, top, cols, rows, out_cells, Plane::Lit) }
+}
+
+/// # Safety
+/// A live owner and a writable, exclusive buffer for four u64 values.
+#[no_mangle]
+pub unsafe extern "C" fn eidolith_world_glow_counts_v1(
+    handle: *mut EidolithRuntime,
+    out: *mut u64,
+    capacity: usize,
+) -> i32 {
+    if handle.is_null() || out.is_null() || capacity < 4 { return -1; }
+    catch_unwind(AssertUnwindSafe(|| {
+        let stats = unsafe { &*handle }.river_glow_stats();
+        unsafe { slice::from_raw_parts_mut(out, 4) }.copy_from_slice(&stats);
+        4
+    })).unwrap_or(-8)
+}
+
+/// Same two-plane read as v1, with high light bits 3..6 holding
+/// disturbed pool depth (1..15), zero for natural water and other materials.
+/// # Safety
+/// Use a live handle under its owner lock and a writable 2 * cols * rows buffer.
+#[no_mangle]
+pub unsafe extern "C" fn eidolith_world_sample_lit_v2(
+    handle: *mut EidolithRuntime, left: i32, top: i32, cols: usize, rows: usize, out_cells: *mut u8,
+) -> i32 {
+    unsafe { read_field(handle, left, top, cols, rows, out_cells, Plane::Basin) }
+}
+
+enum Plane { Plain, Classified, Lit, Basin }
+
+unsafe fn read_field(
+    handle: *mut EidolithRuntime,
+    left: i32,
+    top: i32,
+    cols: usize,
+    rows: usize,
+    out_cells: *mut u8,
+    plane: Plane,
+) -> i32 {
     if handle.is_null() || out_cells.is_null() || cols == 0 || rows == 0 {
         return -1;
     }
@@ -1179,8 +1333,20 @@ pub unsafe extern "C" fn eidolith_world_sample_viewport_v2(
     }
     catch_unwind(AssertUnwindSafe(|| {
         let rt = unsafe { &*handle };
+        if matches!(plane, Plane::Basin) {
+            let out = unsafe { slice::from_raw_parts_mut(out_cells, 2 * total) };
+            return rt.vesper_sample_basin(left, top, cols, rows, out) as i32;
+        }
+        if matches!(plane, Plane::Lit) {
+            let out = unsafe { slice::from_raw_parts_mut(out_cells, 2 * total) };
+            return rt.vesper_sample_lit(left, top, cols, rows, out) as i32;
+        }
         let slice = unsafe { slice::from_raw_parts_mut(out_cells, total) };
-        rt.vesper_sample_viewport(left, top, cols, rows, slice) as i32
+        if matches!(plane, Plane::Classified) {
+            rt.vesper_sample_field(left, top, cols, rows, slice) as i32
+        } else {
+            rt.vesper_sample_viewport(left, top, cols, rows, slice) as i32
+        }
     }))
     .unwrap_or(-8)
 }
@@ -1362,6 +1528,12 @@ mod tests {
         let rev = unsafe { eidolith_runtime_apply_tile_edit_v2(rt, 11, 20, 0, 10.0, 20.0) };
         assert!(rev >= 1);
         assert_eq!(unsafe { eidolith_runtime_play_sound_v2(rt, 1, 5, 0.8, 0.0, 0.0) }, 0);
+        for sound in (18..=27).chain([128, 167]) {
+            assert_eq!(unsafe { eidolith_runtime_play_sound_v2(rt, sound, 5, 0.6, 2.0, 0.0) }, 0);
+        }
+        for sound in [11, 17, 28, 127, 168, 384] {
+            assert_eq!(unsafe { eidolith_runtime_play_sound_v2(rt, sound, 5, 0.6, 2.0, 0.0) }, -2);
+        }
         assert_eq!(unsafe { eidolith_runtime_play_sound_v2(rt, 99, 5, 0.8, 0.0, 0.0) }, -2);
 
         let payload = b"vesperwake-v002-save-fixture";
@@ -1409,10 +1581,41 @@ pub unsafe extern "C" fn eidolith_water_road_v1(
             rt.vesper().roots_frame(revision as i32)
         } else if verb==0 && rune==0x574c4431 {
             rt.vesper().wild_frame()
+        } else if verb==0 && rune==0x574c4631 {
+            rt.vesper().wildlife_page(revision)
         } else { rt.vesper().field_frame() };
         unsafe { std::ptr::copy_nonoverlapping(frame.as_ptr(), out, frame.len()) };
         i32::from(accepted)
     })).unwrap_or(-8)
+}
+
+#[test]
+fn wlf1_companion_poses_are_session_scoped_and_read_only() {
+    use eidolith::{genesis::Size, vesper_world::VesperWorld, worldforge::WorldKey};
+    let key = WorldKey { seed: 1963716225, size: Size::Tiny, id: [5; 16] };
+    let fresh = VesperWorld::begin_continental_versioned(key, 4, 1).unwrap();
+    let mut rt = EidolithRuntime::new(EngineConfig::default()).unwrap();
+    let sid = rt.vesper_decode(&fresh.encode_save()).unwrap();
+    for _ in 0..45 { rt.vesper_step_tick(0., false); }
+    let saved = rt.vesper_encode();
+    let mut page = [0i32; 28];
+    let mut count = 0;
+    let query = 0x574c4631;
+    unsafe {
+        let ptr = page.as_mut_ptr();
+        assert_eq!(eidolith_water_road_v1(&mut rt, sid, 0, 0, query, ptr, 27), -1);
+        for index in 0..5 {
+            assert_eq!(eidolith_water_road_v1(&mut rt, sid, index, 0, query, ptr, 28), 0);
+            assert_eq!(page, rt.vesper().wildlife_page(index));
+            count += page[1..].chunks_exact(9).filter(|r| r[0] > 0).count();
+        }
+        assert!((2..=15).contains(&count));
+        assert_eq!(saved, rt.vesper_encode());
+        let reopened = rt.vesper_decode(&saved).unwrap();
+        assert_eq!(eidolith_water_road_v1(&mut rt, sid, 0, 0, query, ptr, 28), -1);
+        assert_eq!(eidolith_water_road_v1(&mut rt, reopened, 5, 0, query, ptr, 28), 0);
+        assert_eq!(page, [0; 28]);
+    }
 }
 
 #[test]

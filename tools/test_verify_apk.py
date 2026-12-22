@@ -74,7 +74,15 @@ class Qualification(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         inspect_archive(apk, native_release=True, debug_x64=debug)
 
-    def test_v003_requires_exact_stored_aligned_aarch64_library(self):
+    def test_nightfall_version_requires_arm_release_runtime(self):
+        from verify_apk import uses_release_runtime
+        for code in range(1, 5):
+            self.assertEqual(uses_release_runtime(f"0.0.{code}", code), code >= 3)
+        for name, code in [("0.0.4", 3), ("0.0.3", 4), ("0.0.4-qa", 30046), ("0.0.5", 5)]:
+            with self.assertRaises(ValueError):
+                uses_release_runtime(name, code)
+
+    def test_native_release_requires_exact_stored_aligned_aarch64_library(self):
         elf = bytearray(128)
         elf[:7] = b"\x7fELF\x02\x01\x01"
         struct.pack_into("<HHI", elf, 16, 3, 183, 1)

@@ -35,6 +35,18 @@ class StallFlightLog {
         var submitUs: Long = 0L
         var presentUs: Long = 0L
 
+        fun workerCosts(proof: LongArray) {
+            val current = proof.size == 12 && proof[0] == 1L
+            gpuPassUs = if (current) proof[4] else -1L
+            workerQueueAgeUs = if (current) proof[5] else 0L
+            fenceWaitUs = if (current) proof[6] else 0L
+            buildQuadsUs = if (current) proof[7] else 0L
+            acquireUs = if (current) proof[8] else 0L
+            recordUs = if (current) proof[9] else 0L
+            submitUs = if (current) proof[10] else 0L
+            presentUs = if (current) proof[11] else 0L
+        }
+
         fun copyFrom(src: Entry) {
             frameId = src.frameId
             vsyncNs = src.vsyncNs

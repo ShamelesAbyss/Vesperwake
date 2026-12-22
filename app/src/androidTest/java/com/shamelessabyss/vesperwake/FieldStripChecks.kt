@@ -1,0 +1,133 @@
+// SPDX-License-Identifier: Apache-2.0
+package com.shamelessabyss.vesperwake
+
+/** Exercise the actual field quads at the existing touch centers. */
+internal object FieldStripChecks {
+    @JvmStatic fun main(args:Array<String>) = verify()
+
+    fun verify() {
+        val font=LumenUiAtlas.bake()
+        val batch=LumenQuadBatch(320,320)
+        for(ch in Char.MIN_VALUE..Char.MAX_VALUE) check(font.glyph(ch)===font.glyph(ch))
+        val ink=LumenQuadBatch(2)
+        ink.text(font, "A   B", 0f, 0f, 14f, -1)
+        check(ink.count==2 && ink.dropped==0 && ink.floats[16]==font.measureWidth("A   ",14f))
+        val labels=listOf("Call Walking Furnace","Call Oracle of Ash","Core drill","Cut E 1","Deflect","Echo -1 stone")
+        for (w in 70..210 step 5) for (label in labels) {
+            batch.clear()
+            batch.actionLabel(font,label,w*.5f,24f,w.toFloat(),48f,-1,LumenQuadBatch.FLAG_CRITICAL)
+            check(batch.dropped==0 && batch.count==label.count { it!=' ' })
+            var lines=0
+            var y=-1f
+            repeat(batch.count) {
+                val i=it*16
+                val f=batch.floats
+                check(f[i]>=-.01f && f[i+2]<=w+.01f && f[i+1]>=0 && f[i+3]<=48.01f)
+                if(y!=f[i+1]) { y=f[i+1]; lines++ }
+            }
+            check(lines in 1..2)
+            if(label=="Call Walking Furnace" && w<120) check(lines==2)
+        }
+        batch.clear()
+        val sample=listOf(
+            0 to intArrayOf(),
+            1 to intArrayOf(120,121,122),
+            1 to intArrayOf(0,0,0,123),
+            2 to intArrayOf(144,145,147,154),
+            3 to intArrayOf(),
+            3 to intArrayOf(169),
+            3 to intArrayOf(170,171,173),
+            3 to intArrayOf(163,164,166,172),
+            3 to intArrayOf(160),
+            3 to intArrayOf(161),
+            3 to intArrayOf(163),
+            4 to intArrayOf(190,195,201,202),
+            5 to intArrayOf(210,211,212,213),
+            6 to intArrayOf(215,216,217,220),
+            8 to intArrayOf(132,133,134,135)
+        )
+        var peak=0
+        for((page,actions) in sample) for(n in listOf(4,6)) {
+            val p=IntArray(28).apply {
+                this[0]=RootsPanel.QUERY
+                this[7]=if(160 in actions) 0 else 95
+                this[8]=999
+                this[11]=123456
+                this[15]=2
+                this[17]=3
+                this[18]=2
+                this[27]=when {
+                    page==5 -> 25
+                    161 in actions -> 2
+                    163 in actions -> 129
+                    170 in actions -> 1024+512+256
+                    page==3 -> 256
+                    else -> 0
+                }
+                actions.copyInto(this,3)
+            }
+            val before=p.copyOf()
+            val panel=RootsPanel(page,p,IntArray(0),IntArray(0),
+                IntArray(10).apply { this[9]=if(n==6)1 else 0 })
+            for(i in 0 until n) {
+                val hit=panel.extraSide((i+.5f)/n,2)
+                check(hit==when {
+                    page==2 && i==2 -> 16
+                    163 in actions && i==3 -> 18
+                    else -> i+10
+                })
+                check(panel.label(i+10).isNotEmpty())
+            }
+            if(page!=0)for(i in 0..3) {
+                val hit=panel.extraSide((i+.5f)/4f,1)
+                check(hit==6+i && panel.enabled(hit)==(p[3+i]!=0))
+                check(panel.label(hit).isNotEmpty()==panel.enabled(hit))
+            }
+            for(width in listOf(288f,342f,388f,432f)) {
+                val h=when(width) { 388f->64.5f;432f->72f;else->48f }
+                batch.clear()
+                panel.bar(batch,font,3f,20f,width,h)
+                peak=maxOf(batch.count,peak)
+                check(batch.dropped==0 && batch.count<=196)
+                val labels=IntArray(4)
+                var banners=0
+                for(i in 0 until batch.count) {
+                    val k=i*16
+                    val f=batch.floats
+                    check(f[k]>=2.999f && f[k]<f[k+2] && f[k+2]<=3.001f+width)
+                    check(f[k+1]>=19.999f && f[k+1]<f[k+3] && f[k+3]<=20.001f+3*h)
+                    check(batch.flags[i] and LumenQuadBatch.FLAG_CRITICAL != 0)
+                    if(batch.flags[i] and 255 != LumenQuadBatch.TEX_UI) continue
+                    check(f[k+4] in 0f..1f && f[k+5] in 0f..1f && f[k+6] in 0f..1f && f[k+7] in 0f..1f)
+                    if(f[k+5]>=177/256f) { banners++; continue }
+                    if(f[k+1] in 20f+h..<20f+2*h) {
+                        val slot=((f[k]-3f)*4/width).toInt()
+                        check(slot in 0..3 && f[k+2]<=3.001f+width*(slot+1)/4)
+                        labels[slot]++
+                    }
+                }
+                if(page!=0) for(slot in 0..3) check((labels[slot]>0)==panel.enabled(slot+6))
+                check(banners==if(page!=0 && (3..6).any { p[it]==0 })1 else 0)
+            }
+            check(p.contentEquals(before))
+        }
+        for(verb in listOf(170,174,175)) {
+            val p=IntArray(28).apply {
+                this[0]=RootsPanel.QUERY
+                this[7]=90
+                this[3]=verb
+                this[27]=256+512+1024
+            }
+            val shore=RootsPanel(3,p,IntArray(0),IntArray(0))
+            check(FieldStrip.actionMark(shore,verb)==22 && NightSound.accepted(verb,0)==25)
+            val offer=shore.label(6)
+            val market=NightStores.from(p,null,null,null).market
+            // An earlier RootsPanel may not know the coastal variants. Only
+            // display an offered service when it has a real resource label.
+            check(market.last()==(offer.ifBlank { "A bite on your line" }))
+            check(" = " !in offer)
+        }
+        check(NightSound.accepted(97,0)==NightSound.accepted(98,0) && NightSound.accepted(97,0)!=null)
+        println("FIELD_STRIP_PASS ${sample.size*8} batches, peak $peak/320, exact touch centers and no inactive action labels")
+    }
+}

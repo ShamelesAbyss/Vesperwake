@@ -18,11 +18,18 @@ pub mod runtime;
 pub mod sentinel;
 pub mod strata;
 pub mod velocity;
+#[cfg(feature = "horizon-comparison")]
+mod horizon_view;
+mod river_glow;
+mod river_view;
+mod catchments;
+mod stride;
 pub mod vesper_world;
 pub mod water_road;
 pub mod water_sites;
 pub mod trails;
 pub mod wild;
+mod marsh;
 pub mod roots;
 pub mod grove;
 pub mod drift;

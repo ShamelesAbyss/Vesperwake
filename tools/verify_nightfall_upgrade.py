@@ -1,0 +1,67 @@
+#!/usr/bin/env python3
+"""Compare the actual production APK pair, independently of the signing job.
+
+A successful check covers the APKs only. Installation, a moved world, inventory
+and save reopening must be observed separately on a disposable Android target.
+"""
+import argparse
+import json
+from pathlib import Path
+import subprocess
+import sys
+
+from verify_apk import PKG, NATIVE_RELEASE_MEMBER, enforce, run
+
+OWNER_CERT = "4a7206a2417cbe0369b512351d5523f12bd4766003e2646587770a4438b3b47f"
+CONVERGENCE = "a40afa4c919dd7f2d0f739fd138bfbaa5629bad30c2f220001f7c90671bc63e9"
+
+
+def verified(apk, tools):
+    # Use the same movie, manifest, ELF, signer and alignment verifier as release.
+    result = subprocess.run([sys.executable, Path(__file__).with_name("verify_apk.py"),
+                             apk, "--build-tools", tools, "--kind", "release", "--owner-cert", OWNER_CERT],
+                            text=True, capture_output=True, timeout=180)
+    enforce(result.returncode == 0, f"{apk.name}: {result.stderr.strip()[:240]}")
+    record = json.loads(result.stdout)
+    manifest = run(tools / "aapt", "dump", "badging", apk).splitlines()
+    enforce("sdkVersion:'26'" in manifest and "targetSdkVersion:'35'" in manifest,
+            "Unexpected required or target Android SDK")
+    return record
+
+
+def compare(previous, current):
+    for record, version, code in ((previous, "0.0.3", 3), (current, "0.0.4", 4)):
+        enforce(record["package"] == PKG and record["certificate_sha256"] == OWNER_CERT,
+                "Unexpected application ID or certificate")
+        enforce(record["distribution"] == "release" and record["debuggable"] is False,
+                "Only standard release APKs qualify")
+        enforce((record["version_name"], record["version_code"]) == (version, code),
+                f"Expected {version} ({code})")
+        enforce(record["native_abis"] == ["arm64-v8a"] and record["native_library"] == NATIVE_RELEASE_MEMBER
+                and record["native_load_alignment_min_bytes"] == 16384, "Unexpected runtime")
+    enforce(previous["sha256"] == CONVERGENCE, "Expected the published Convergence APK")
+    enforce(current["sha256"] != CONVERGENCE, "Expected a different candidate")
+    enforce(previous["requested_permissions"] == current["requested_permissions"], "Changed permissions")
+    return dict(previous=previous, current=current, package_upgrade_identity_valid=True,
+                installation_verified_by_this_check=False, save_preservation_verified_by_this_check=False)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("previous", type=Path)
+    parser.add_argument("current", type=Path)
+    parser.add_argument("--build-tools", required=True, type=Path)
+    parser.add_argument("--result", required=True, type=Path)
+    args = parser.parse_args()
+    try:
+        enforce(args.result.resolve() not in (args.previous.resolve(), args.current.resolve())
+                and not args.result.is_symlink(), "Output must be a separate regular file")
+        report = compare(verified(args.previous, args.build_tools), verified(args.current, args.build_tools))
+        args.result.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        print("Production upgrade identity verified", report["previous"]["sha256"], "->", report["current"]["sha256"])
+    except (ValueError, OSError, KeyError, subprocess.SubprocessError) as error:
+        parser.exit(1, f"Upgrade rejected: {error}\n")
+
+
+if __name__ == "__main__":
+    main()

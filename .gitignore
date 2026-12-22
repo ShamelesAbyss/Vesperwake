@@ -9,3 +9,5 @@ local.properties
 
 /app/.cxx/
 __pycache__/
+/engine/eidolith-horizon/target/
+/engine/eidolith-horizon/stream/target/

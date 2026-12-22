@@ -1,5 +1,98 @@
 # Changelog
 
+## v0.0.4 · [The World Remembers](release/v0.0.4.md)
+
+- Bring Continental Overdrive, Hero selection and custom world names to the standard ARM64 application. Keep old Classic worlds and saved terrain revisions. Preserve Classic creation in Advanced settings.
+- Add the Pack, survey chart, cabin, grove, fishing, cooking, ore, waterworks, wind bell and Ascension journeys to the standard game. Keep reproducible test presets out of the standard planner.
+- Draw 40 wildlife and enemy bodies and ten bosses from Chimera Foundry in the Vulkan scene. Render the old and incoming skyline across region boundaries. Retain the musical phrase when walking back.
+- Expose an optional gameplay report with frame gaps at weather, depth and biome changes. Include compositor timestamps on drivers that supply them.
+- Check three saves made by the Convergence writer, along with stock, position and reopening in the signed Android upgrade procedure. Keep the original application ID and pinned production certificate.
+
+### River QA 30046 · [Afterglow](release/river-30046.md)
+
+- Give 40 wild visitors individual positional calls. Keep the existing sound controls and voice limits.
+- Delay moss regrowth in occupied cells, retain feeding animals on hillsides and connect branches during felling.
+- Wrap narrow Pack filters. Speak full bearings in Survey.
+- Refresh display rate on system events. Show active intervals and the actual region in Field diagnostics.
+- Correct the Longwatch fall range to three rows. Save formats remain unchanged.
+
+### River QA 30045 · [Longwatch](release/river-30045.md)
+
+- Follow known destinations and session pins from Survey. Stop following without clearing a mark.
+- Keep wildlife on dry ledges after short falls. Break an attack by digging out the footing or slipping behind solid cover.
+- Give Pack buttons room and wrap long field actions.
+- Reuse terrain neighbors, glyph metrics and native atlas data. Measure consecutive gameplay frames and repeated presentations separately from startup.
+- Existing River saves keep their format. Map guidance stays local to the session.
+
+### River QA 30044 · [Cinderpath](release/river-30044.md)
+
+- Cut a passage from a spent Furnace landing to the Oracle. Keep the shaft open for the ascent home.
+- Follow moving heat across Infernum rock, glowing lava edges and suspended glassworks.
+- Fit whole tabs on the cover screen, filter equipment and review affordable stone batches.
+- Keep the opening illustration until a frame arrives. Prepare terrain and light on the world worker and submit them together.
+- Includes Farshore. Map pins are temporary. Block repairs and excavations use existing saves.
+
+### River QA 30043 · [Farshore](release/river-30043.md)
+
+- Restore two wind towers on Tiny 142. The second lift needs a natural island with enough stone and clear air.
+- Follow three map pins on explored ground during a visit. Check a paid catch directly in the field.
+- Connect stone and shale bands, add basalt fractures and fossils, and prepare Classic trees farther outside the screen.
+- Read stall timings without generating a full renderer report. Repairs use the existing save format.
+
+### River QA 30042 · [Soundings](release/river-30042.md)
+
+- Fish for Lumen or salvage copper at a deep ocean shore. Find two eastbound routes under New expedition and two western seeds in the shore guide.
+- Tap to compare equipment. Drag a card to a slot on wide layouts to see the Hero preview.
+- Add regional footfalls, outdoor rain spray and cave transitions. Move the arrival label clear of the active field panel.
+- Take Classic terrain samples on the world worker. Reuse immutable masks and cached geology with live edits.
+- Add Android journeys for both shores with real costs, cold reopen and a second verified save.
+
+### River QA 30041 · [Witchlight](release/river-30041.md)
+
+- Prepare Echo or Wax before a guardian battle. Spend supplies, light a garden, then mine the lamp to recover it.
+- Vary tree silhouettes and keep wildlife markings consistent when a nearby animal becomes the focus.
+- Give field actions distinct icons and show artwork while the opening film loads.
+- Schedule simulation wakes against the next update, with separate timing counters for overruns.
+- Require paid preparation, all nine victories and a cold return in the Android expedition evidence review.
+
+### River QA 30040 · [Starling](release/river-30040.md)
+
+- Store up to six timber panels behind a cabin at home. Withdraw one or several at once. Repairs leave the stock intact.
+- Frame exposed caverns with distant arches, hanging roots and mineral mist. Place no hidden resource hints in the backdrop.
+- Refresh the entire pending scene after Vulkan image and fence waits. Retain the last complete frame when the surface or atlases change.
+- Add a second playback path for the existing film. Adapt pack controls to large text and keep immersive windows consistent. Reject captures with a blank central playfield and wait for settled dialog coordinates.
+
+### River QA 30039 · [Wayfarer](release/river-30039.md)
+
+- Add the Lantern Supper preset, animated stall keepers and touch testing for an earned fishing order across compact and unfolded displays.
+- Organize Pack by drag or tap, trace an ingredient to recipes and review a batch before spending supplies. Keep map coordinates on a separate line on tall screens.
+- Animate contact at wet banks and hot edges and vary the acoustic environment across 23 regions. Give priority warnings space in the mix.
+- Let display pacing yield to world work and report how often. Wait for the restored field on world returns and make audio flag precedence explicit.
+
+### River QA 30038 · [Hearthsong](release/river-30038.md)
+
+- Prune a living tree for moss, fish an open bank and cook, sell or convert the catch to lamp oil. Use paid care at a repaired home and claim relic salvage.
+- Choose from six Hero looks or customize individual features. Carried gear appears in portraits and in the world. A single Actions row replaces idle navigation.
+- Give the twenty regions different horizons and musical cues. Share native atlas rows and limit waterfall streaks to flowing cells.
+- Size the map explicitly inside Android dialogs, restore authored rain volume and verify actual viewport bounds. Test production LUMEN shader samples through Vulkan readback.
+
+### River QA 30037 · [Tideglass](release/river-30037.md)
+
+- Chart visited terrain in a session map and collapsible minimap. Give underground habitats their own skylines and place fractured, granular and water faces in world coordinates.
+- Keep natural cells available for reversals, prepare approaching strips on spare worker pulses, and retain the live edits and fluid overlay.
+- Connect predator, flock, shelter and sleep poses. Dispatch native footsteps and cues from the accepted gameplay action.
+- Handle Android's fullscreen tutorial in emulator setup. Refresh footing after a command excavates the floor in the Ascension driver.
+
+### River QA 30036 · [Lantern Reach](release/river-30036.md)
+
+- Keep a wider strip of forest resident across movement and turns. Fill gaps in the bark and canopy, give foliage a stable draw order and brighten cave rock.
+- Introduce the folding control deck, equipment pack, item links, pattern selection, regional skylines and persistent Ascension epilogues.
+- Exercise both endings through the Android world session. Report frame interval distributions separately from GPU timings.
+
+### River QA 30035 · [Glass Dawn](release/river-30035.md)
+
+- Start one of three Overdrive expeditions from the title and see the save profile before entering. Preserve Classic worlds and their generator.
+
 ### Survey trailmarks (development)
 
 - Mark safe footing, see the mark as a field flag, and remove it through Survey. The nearest reachable mark gets a flat walking hint within 16 tiles. Eight marks are kept per Field session; they are not part of world saves. A blocked, missing, or too-distant path never produces a direction.

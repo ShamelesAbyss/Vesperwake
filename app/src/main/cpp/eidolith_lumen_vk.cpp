@@ -10,11 +10,29 @@
 #include <cstdio>
 #include <cstring>
 #include <thread>
+#include <zlib.h>
+#undef far // zconf.h defines a legacy pointer qualifier that shadows skyline depth.
+
+// Keep compressed art in read-only storage. No AssetManager call on the
+// animation path. The build dependency follows changes to the binary page.
+asm(".pushsection .rodata.vesperwake,\"a\",%progbits\n"
+    ".balign 16\n.hidden vesper_body_page\nvesper_body_page:\n"
+    ".incbin \"" VESPER_FOUNDRY_PAGE "\"\n"
+    ".hidden vesper_body_end\nvesper_body_end:\n.popsection\n");
+extern "C" const uint8_t vesper_body_page[], vesper_body_end[];
 
 #include "eidolith_lumen_budget.hpp"
+#include "eidolith_lumen_present.hpp"
+#include "eidolith_display_intervals.hpp"
 #include "eidolith_ruins.hpp"
 #include "eidolith_wild.hpp"
+#include "eidolith_owners.hpp"
 #include "eidolith_grove.hpp"
+#include "eidolith_vitrial.hpp"
+#include "eidolith_hearth.hpp"
+#include "eidolith_beds.hpp"
+#include "eidolith_strata.hpp"
+#include "eidolith_idle_transfer.hpp"
 #include "eidolith_lumen_transform.hpp"
 #include "lumen_quad_frag_spv.hpp"
 #include "lumen_quad_vert_spv.hpp"
@@ -34,10 +52,45 @@ constexpr int32_t kTerrainCount = 240;
 constexpr int32_t kMaxColsRows = 128;
 constexpr int32_t kMaxTiles = kMaxColsRows * kMaxColsRows;
 constexpr uint32_t kMaxOverlayQuads = 4096u;
-constexpr uint32_t kMaxInstances = 1u + kMaxTiles * 2u + kMaxOverlayQuads; // sky + bg + tiles + fg/UI
+// Reserve independently so a change in HUD, weather or actor count cannot
+// evict the last tree or an entire skyline. One tree per column at most,
+// plus both falling-crown margins. Allocated once per in-flight buffer.
+constexpr unsigned kMaxTrees = kMaxColsRows + 2u * 16u + 1u;
+constexpr unsigned kMaxVisitors = 16u;
+constexpr uint32_t kMaxInstances = 1u + kMaxTiles * 2u + kMaxOverlayQuads +
+    kTotalOverlayQuadBudget + kMaxTrees * kTreeBudget + kMaxVisitors * kReedBudget +
+    400u + 3u * kHearthBudget + 2u * kVistaBudget;
+static_assert(kDeepAllowance <= kVistaBudget);
 constexpr uint64_t kFrameWaitTimeoutNs = 100'000'000ULL;      // 100 ms
 constexpr uint64_t kTeardownWaitTimeoutNs = 250'000'000ULL;   // 250 ms
 constexpr uint32_t kDetachAckTimeoutMs = 20u;
+
+// No swapchain, queue work, allocations, descriptors, textures, session or
+// surface references cross this boundary. Transfer only on a retiring worker.
+struct IdleCore {
+    VkInstance instance{};
+    VkPhysicalDevice physical{};
+    VkDevice device{};
+    uint32_t family{}, timestamp_bits{};
+    bool caps{}, maintenance{}, fences{}, display_times{};
+};
+
+#ifdef VESPER_RIVER_IDLE_TRANSFER
+constexpr bool transfer_enabled = true;
+#else
+constexpr bool transfer_enabled = false;
+#endif
+
+auto& idleCoreSlot() noexcept {
+    // The synchronizer must outlive detached shutdown workers at process exit.
+    // It never owns a Vulkan handle, even while a producer is asleep.
+    static auto* const slot = new IdleTransfer<IdleCore>();
+    return *slot;
+}
+
+// Process counters contain no world state. An incoming field can report the
+// outcome of earlier workers even after their individual backends disappear.
+std::atomic<uint32_t> devices_opened{0}, devices_destroyed{0}, devices_held{0}, late_reaps{0};
 
 struct QuadInstance {
     float x0, y0, x1, y1; // location 0: vec4 rect_px
@@ -113,6 +166,7 @@ SurfaceTransform toSurfaceTransform(VkSurfaceTransformFlagBitsKHR bit) noexcept 
 } // namespace
 
 struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVulkanRenderer::WorkerState> {
+    RIVER_ACCOUNT("renderer")
     struct FrameSlot {
         VkCommandBuffer cmd{VK_NULL_HANDLE};
         VkFence in_flight{VK_NULL_HANDLE};
@@ -193,7 +247,12 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
     bool shutdown_requested{false};
 
     uint64_t latest_epoch{1};
+    PresentedCosts cached_costs{};
     uint64_t cached_backend_epoch{1};
+    DisplayIntervals published_times{};
+    uint64_t published_query_peak{};
+    uint32_t published_time_errors{};
+    bool timings_available{};
 
     bool has_pending_attach{false};
     ANativeWindow* pending_attach_window{nullptr};
@@ -273,6 +332,10 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
     bool surveyor_dirty{false};
     AtlasData ui_cpu{};
     AtlasData scene_cpu{};
+    mutable foundry::Playback foundry_clock{};
+#ifdef VESPER_RIVER_OWNERS
+    mutable uint64_t foundry_seen=0;
+#endif
     bool ui_dirty{false};
     bool scene_dirty{false};
     bool placeholders_bound{false};
@@ -286,6 +349,30 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
     bool has_surface_caps2{false};
     bool has_surface_maint1{false};
     bool use_present_fence{false};
+    bool display_times{false};
+    PFN_vkGetPastPresentationTimingGOOGLE past_times{};
+    uint32_t timing_id{};
+    DisplayIntervals display_history{};
+    uint64_t timing_query_peak_us{};
+    uint32_t timing_errors{};
+    std::string status_scratch;
+    // Never call the driver from an app thread or under the lifecycle lock.
+    void collectTimes() noexcept {
+        if (!past_times || (timing_id % 6u) != 0) return;
+        VkPastPresentationTimingGOOGLE rows[16]{};
+        uint32_t n=16;
+        const auto start=std::chrono::steady_clock::now();
+        const auto result=past_times(device,swapchain,&n,rows);
+        timing_query_peak_us=std::max(timing_query_peak_us,static_cast<uint64_t>(
+            std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now()-start).count()));
+        if (result!=VK_SUCCESS && result!=VK_INCOMPLETE) {
+            ++timing_errors;
+            past_times=nullptr;
+            return;
+        }
+        for (uint32_t i=0;i<n && i<16;++i)
+            display_history.accept(rows[i].presentID,rows[i].actualPresentTime);
+    }
 
     // Vulkan GPU timestamp query pool (async readback on completed slot fences).
     VkQueryPool gpu_ts_pool{VK_NULL_HANDLE};
@@ -293,6 +380,9 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
     uint32_t timestamp_valid_bits{0};
     bool gpu_ts_supported{false};
     uint64_t last_queue_age_us{0};
+    uint64_t selected_age_us{0};
+    uint64_t refreshed_frames{0};
+    uint64_t refreshed_ns{0};
     uint64_t last_fence_wait_us{0};
     uint64_t last_build_quads_us{0};
     uint64_t last_acquire_us{0};
@@ -343,27 +433,66 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
     std::string device_name{"unavailable"};
     std::string fallback_reason{"surface_not_attached"};
 
+#if (defined(VESPER_RIVER_OWNERS) || defined(VESPER_NIGHTFALL)) && !defined(VESPER_RIVER_IDLE_TRANSFER)
+    // Park a single bare thread between overlapping
+    // activities. This process-lifetime mailbox never owns a Vulkan resource.
+    static WaitingWorker<std::shared_ptr<WorkerState>>& parked() noexcept {
+        static auto* const idle = new WaitingWorker<std::shared_ptr<WorkerState>>();
+        return *idle;
+    }
+#endif
+
     void ensureWorkerStarted() noexcept {
         if (worker_started) return;
         worker_started = true;
         auto self = shared_from_this();
-        std::thread([self]() { self->workerLoop(); }).detach();
+#if (defined(VESPER_RIVER_OWNERS) || defined(VESPER_NIGHTFALL)) && !defined(VESPER_RIVER_IDLE_TRANSFER)
+        if (parked().submit(self)) return;
+        std::thread([self = std::move(self)]() mutable {
+#if defined(VESPER_RIVER_OWNERS)
+            unsigned ordinal = 0;
+#endif
+            do {
+#if defined(VESPER_RIVER_OWNERS)
+                self->account.mark(ordinal ? "worker-reused" : "worker-start", ordinal);
+                ++ordinal;
+#endif
+                IdleCore retiring{};
+                self->workerLoop(retiring);
+                const bool safe = !retiring.device && !self->instance && !self->device &&
+                    !self->surface && !self->window && self->quarantined_generations.empty() &&
+                    self->lifecycle.permitsFinalDestruction() &&
+                    !self->lifecycle.retirementUncertain() && !self->lifecycle.quarantineOverflow();
+                self.reset();
+                if (!safe) return;
+            } while (parked().wait(self, std::chrono::seconds(45)));
+        }).detach();
+#else
+        std::thread([self = std::move(self)]() mutable {
+            IdleCore retiring{};
+            self->workerLoop(retiring);
+            self.reset(); // release CPU frames and atlas copies before waiting
+            if (retiring.device && !idleCoreSlot().offer(retiring, std::chrono::seconds(20))) {
+                vkDestroyDevice(retiring.device, nullptr);
+                vkDestroyInstance(retiring.instance, nullptr);
+                devices_destroyed.fetch_add(1, std::memory_order_relaxed);
+            }
+        }).detach();
+#endif
     }
 
     void publishStatus() noexcept {
         // UI rebind/pause/detach revoke and publication share one lock. An
         // already submitted frame from the previous request cannot win the race.
-        std::lock_guard<std::mutex> lock(mu);
+        std::unique_lock<std::mutex> lock(mu);
         const bool current = lifecycle.requestEpoch() == latest_epoch && !paused && !shutdown_requested;
         const bool proven = current && lifecycle.hasFreshVulkanProof();
         const bool ready = current && lifecycle.swapchainReady();
-        proven_active.store(proven, std::memory_order_release);
-        swapchain_ready.store(ready, std::memory_order_release);
-        proven_epoch.store(proven ? lifecycle.requestEpoch() : 0, std::memory_order_release);
-        proven_generation.store(proven ? lifecycle.provenGeneration() : 0, std::memory_order_release);
-        frames_presented.store(lifecycle.framesPresentedTotal(), std::memory_order_relaxed);
-
-        char buf[1792];
+        // Status formatting used to hold the very lock that the UI needs
+        // to enqueue a frame and to sample proof. Format on the worker,
+        // recheck the epoch under the lock, then publish the whole snapshot.
+        lock.unlock();
+        char buf[2560];
         char gpu_us_buf[32];
         char gpu_mean_buf[32];
         const int64_t gpu_us = last_gpu_pass_us.load(std::memory_order_relaxed);
@@ -389,8 +518,10 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
             "\"request_epoch\":%llu,"
             "\"retirement_uncertain\":%s,\"quarantine_overflow\":%s,"
             "\"active_quarantined_generations\":%llu,\"present_fence_ext\":%s,"
+            "\"devices_opened\":%u,\"devices_destroyed\":%u,\"devices_held\":%u,\"late_reaps\":%u,"
             "\"gpu_timestamps_supported\":%s,\"gpu_pass_us\":%s,\"gpu_pass_mean_us\":%s,"
             "\"worker_queue_age_us\":%llu,\"worker_coalesces\":%llu,"
+            "\"selected_age_us\":%llu,\"refreshed_frames\":%llu,\"refreshed_us\":%llu,"
             "\"fence_wait_us\":%llu,\"build_quads_us\":%llu,"
             "\"acquire_us\":%llu,\"record_us\":%llu,\"submit_us\":%llu,\"present_us\":%llu,"
             "\"dropped_cosmetic_quads\":%llu,\"dropped_critical_quads\":%llu,"
@@ -423,11 +554,16 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
             lifecycle.quarantineOverflow() ? "true" : "false",
             static_cast<unsigned long long>(lifecycle.activeQuarantinedGenerations()),
             use_present_fence ? "true" : "false",
+            devices_opened.load(std::memory_order_relaxed), devices_destroyed.load(std::memory_order_relaxed),
+            devices_held.load(std::memory_order_relaxed), late_reaps.load(std::memory_order_relaxed),
             gpu_ts_supported ? "true" : "false",
             gpu_us_buf,
             gpu_mean_buf,
             static_cast<unsigned long long>(last_queue_age_us),
             static_cast<unsigned long long>(worker_coalesces.load(std::memory_order_relaxed)),
+            static_cast<unsigned long long>(selected_age_us),
+            static_cast<unsigned long long>(refreshed_frames),
+            static_cast<unsigned long long>(refreshed_ns / 1000ULL),
             static_cast<unsigned long long>(last_fence_wait_us),
             static_cast<unsigned long long>(last_build_quads_us),
             static_cast<unsigned long long>(last_acquire_us),
@@ -440,8 +576,25 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
             static_cast<unsigned long long>(lifecycle.quarantinedSemaphores()),
             static_cast<unsigned long long>(lifecycle.quarantinedRetirements()),
             fallback_reason.c_str());
+        status_scratch.assign(buf);
+        lock.lock();
+        if (current != (lifecycle.requestEpoch() == latest_epoch && !paused && !shutdown_requested)) return;
+        proven_active.store(proven, std::memory_order_release);
+        swapchain_ready.store(ready, std::memory_order_release);
+        proven_epoch.store(proven ? lifecycle.requestEpoch() : 0, std::memory_order_release);
+        proven_generation.store(proven ? lifecycle.provenGeneration() : 0, std::memory_order_release);
+        frames_presented.store(lifecycle.framesPresentedTotal(), std::memory_order_relaxed);
+
+        if (published_times.id!=display_history.id || published_times.invalid!=display_history.invalid ||
+            cached_backend_epoch!=lifecycle.requestEpoch()) published_times=display_history;
+        published_query_peak=timing_query_peak_us;
+        published_time_errors=timing_errors;
+        timings_available=past_times!=nullptr;
+        cached_costs = {gpu_ts_supported ? gpu_us : -1, last_queue_age_us, last_fence_wait_us,
+                        last_build_quads_us, last_acquire_us, last_record_us, last_submit_us,
+                        last_present_us};
         cached_backend_epoch = lifecycle.requestEpoch();
-        cached_backend_json = buf;
+        cached_backend_json.swap(status_scratch);
     }
 
     uint32_t findMemoryType(uint32_t type_filter, VkMemoryPropertyFlags props) const noexcept {
@@ -595,17 +748,30 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         slot.acquire_sem_index = -1;
     }
 
-    void destroyDeviceObjects() noexcept {
+    void destroyDeviceObjects(IdleCore& retiring) noexcept {
         if (device != VK_NULL_HANDLE) {
+            // Shutdown runs only on the retiring worker. Android may still be
+            // replacing the outgoing layer at surfaceDestroyed. Give the whole
+            // set one last bounded wait, then require individual fence proof.
+            // Never wait on a reset submit fence or guess a presentation result.
+            std::vector<VkFence> pending;
+            for (const auto& q : quarantined_generations) {
+                if (!q.has_unprovable_present) {
+                    pending.insert(pending.end(), q.retirement_fences.begin(), q.retirement_fences.end());
+                }
+            }
+            if (!pending.empty()) {
+                (void)vkWaitForFences(device, static_cast<uint32_t>(pending.size()),
+                                      pending.data(), VK_TRUE, 1'000'000'000ULL);
+            }
             reapQuarantinedGenerations();
             bool any_submit_failed = false;
             for (const auto& slot : slots) {
                 if (slot.submit_failed_after_reset) any_submit_failed = true;
             }
-            if (!any_submit_failed && !lifecycle.retirementUncertain()) {
-                vkDeviceWaitIdle(device);
-                for (auto& q : quarantined_generations) destroyQuarantinedEntry(q);
-                quarantined_generations.clear();
+            if (!any_submit_failed && lifecycle.permitsFinalDestruction() &&
+                quarantined_generations.empty() && vkDeviceWaitIdle(device) == VK_SUCCESS) {
+                if (lifecycle.retirementUncertain()) late_reaps.fetch_add(1, std::memory_order_relaxed);
                 destroyPipelineObjects();
                 destroyAtlasObjects();
                 if (pipeline_layout != VK_NULL_HANDLE) { vkDestroyPipelineLayout(device, pipeline_layout, nullptr); pipeline_layout = VK_NULL_HANDLE; }
@@ -614,11 +780,35 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
                 if (desc_layout != VK_NULL_HANDLE) { vkDestroyDescriptorSetLayout(device, desc_layout, nullptr); desc_layout = VK_NULL_HANDLE; }
                 for (auto& slot : slots) destroySlotResources(slot);
                 if (cmd_pool != VK_NULL_HANDLE) { vkDestroyCommandPool(device, cmd_pool, nullptr); cmd_pool = VK_NULL_HANDLE; }
-                vkDestroyDevice(device, nullptr);
+                if (transfer_enabled && lifecycle.framesPresentedTotal() > 0 &&
+                    !lifecycle.retirementUncertain() && swapchain == VK_NULL_HANDLE &&
+                    swapchain_images.empty() && acquire_semaphores.empty()) {
+                    if (surface) {
+                        vkDestroySurfaceKHR(instance, surface, nullptr);
+                        surface = VK_NULL_HANDLE;
+                    }
+                    retiring = {instance,phys_device,device,queue_family,timestamp_valid_bits,
+                                has_surface_caps2,has_surface_maint1,use_present_fence,display_times};
+                    instance = VK_NULL_HANDLE;
+                    RIVER_AT("device-idle");
+                } else {
+                    vkDestroyDevice(device, nullptr);
+                    RIVER_AT("device-closed");
+                    devices_destroyed.fetch_add(1, std::memory_order_relaxed);
+                }
                 device = VK_NULL_HANDLE;
+            } else {
+                RIVER_AT(any_submit_failed ? "held-submit" :
+                         lifecycle.quarantinedSemaphores() ? "held-acquire" :
+                         lifecycle.quarantineOverflow() ? "held-overflow" :
+                         !quarantined_generations.empty() ? "held-generation" :
+                         !lifecycle.permitsFinalDestruction() ? "held-ambiguous" : "held-idle",
+                         quarantined_generations.size());
+                devices_held.fetch_add(1, std::memory_order_relaxed);
             }
         }
-        if (surface != VK_NULL_HANDLE && instance != VK_NULL_HANDLE && !lifecycle.retirementUncertain()) {
+        if (device != VK_NULL_HANDLE || !lifecycle.permitsFinalDestruction()) return;
+        if (surface != VK_NULL_HANDLE && instance != VK_NULL_HANDLE) {
             vkDestroySurfaceKHR(instance, surface, nullptr);
             surface = VK_NULL_HANDLE;
         }
@@ -626,14 +816,32 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
             vkDestroyInstance(instance, nullptr);
             instance = VK_NULL_HANDLE;
         }
-        if (window && !lifecycle.retirementUncertain()) {
+        if (window) {
             ANativeWindow_release(window);
             window = nullptr;
         }
     }
 
-    bool ensureDevice() noexcept {
-        if (device != VK_NULL_HANDLE) return true;
+    bool acquireDeviceCore() noexcept {
+        IdleCore idle{};
+        if (transfer_enabled && idleCoreSlot().take(idle)) {
+            instance = idle.instance;
+            phys_device = idle.physical;
+            device = idle.device;
+            queue_family = idle.family;
+            timestamp_valid_bits = idle.timestamp_bits;
+            has_surface_caps2 = idle.caps;
+            has_surface_maint1 = idle.maintenance;
+            use_present_fence = idle.fences;
+            display_times = idle.display_times;
+            VkPhysicalDeviceProperties properties{};
+            vkGetPhysicalDeviceProperties(phys_device, &properties);
+            device_name = properties.deviceName;
+            api_version = properties.apiVersion;
+            timestamp_period_ns = properties.limits.timestampPeriod;
+            RIVER_AT("device-received");
+            return true;
+        }
 
         if (!hasInstanceExt(VK_KHR_SURFACE_EXTENSION_NAME) ||
             !hasInstanceExt(VK_KHR_ANDROID_SURFACE_EXTENSION_NAME)) {
@@ -666,6 +874,7 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         inst_ci.pApplicationInfo = &app_info;
         inst_ci.enabledExtensionCount = static_cast<uint32_t>(inst_exts.size());
         inst_ci.ppEnabledExtensionNames = inst_exts.data();
+        RIVER_AT("before-instance");
         if (vkCreateInstance(&inst_ci, nullptr, &instance) != VK_SUCCESS) {
             fallback_reason = "vkCreateInstance_failed";
             return false;
@@ -730,6 +939,8 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         }
 
         std::vector<const char*> dev_exts = {VK_KHR_SWAPCHAIN_EXTENSION_NAME};
+        display_times = hasDeviceExt(phys_device, VK_GOOGLE_DISPLAY_TIMING_EXTENSION_NAME);
+        if (display_times) dev_exts.push_back(VK_GOOGLE_DISPLAY_TIMING_EXTENSION_NAME);
         if (enable_swap_maint1) dev_exts.push_back(VK_EXT_SWAPCHAIN_MAINTENANCE_1_EXTENSION_NAME);
 
         const float prio = 1.0f;
@@ -750,8 +961,20 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
             fallback_reason = "vkCreateDevice_failed";
             return false;
         }
+        RIVER_AT("device-created");
+        devices_opened.fetch_add(1, std::memory_order_relaxed);
         use_present_fence = enable_swap_maint1;
+        return true;
+    }
+
+    bool device_ready{false};
+
+    bool ensureDevice() noexcept {
+        if (device != VK_NULL_HANDLE) return device_ready;
+        if (instance || !acquireDeviceCore()) return false;
         vkGetDeviceQueue(device, queue_family, 0, &queue);
+        if (display_times) past_times = reinterpret_cast<PFN_vkGetPastPresentationTimingGOOGLE>(
+            vkGetDeviceProcAddr(device, "vkGetPastPresentationTimingGOOGLE"));
 
         VkCommandPoolCreateInfo pci{};
         pci.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
@@ -875,6 +1098,7 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
             }
         }
 
+        device_ready = true;
         __android_log_print(ANDROID_LOG_INFO, LUMEN_LOG_TAG,
                             "LUMEN GPU pipeline device ready: %s (API %u.%u.%u, present_fence=%s)",
                             device_name.c_str(),
@@ -889,7 +1113,12 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         if (!src.valid() || device == VK_NULL_HANDLE) return false;
         destroyGpuTexture(tex);
 
-        const VkDeviceSize size_bytes = static_cast<VkDeviceSize>(src.rgba.size());
+        // The resident body sheet shares binding 3 and the existing upload
+        // fence. Inflate directly into the temporary staging allocation.
+        const bool combined=binding==3 && src.width==512 && src.height==512;
+        const int32_t w=combined ? int32_t(foundry::width) : src.width;
+        const int32_t h=combined ? int32_t(foundry::height) : src.height;
+        const VkDeviceSize size_bytes=VkDeviceSize(w)*VkDeviceSize(h)*4;
         VkBuffer staging_buf = VK_NULL_HANDLE;
         VkDeviceMemory staging_mem = VK_NULL_HANDLE;
         void* mapped = nullptr;
@@ -915,14 +1144,29 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
             vkDestroyBuffer(device, staging_buf, nullptr);
             return false;
         }
-        std::memcpy(mapped, src.rgba.data(), src.rgba.size());
+        if (combined) {
+            auto* dest=static_cast<uint8_t*>(mapped);
+            constexpr size_t header=512u*foundry::width*4;
+            std::memset(dest,0,header);
+            for (size_t row=0;row<512;++row)
+                std::memcpy(dest+row*foundry::width*4,src.rgba.data()+row*512*4,512*4);
+            uLongf decoded=size_bytes-header;
+            if (uintptr_t(vesper_body_end)-uintptr_t(vesper_body_page)!=foundry::bytes ||
+                uncompress(dest+header,&decoded,vesper_body_page,foundry::bytes)!=Z_OK ||
+                decoded!=size_bytes-header) {
+                vkUnmapMemory(device,staging_mem);
+                vkDestroyBuffer(device,staging_buf,nullptr);
+                vkFreeMemory(device,staging_mem,nullptr);
+                return false;
+            }
+        } else std::memcpy(mapped, src.rgba.data(), src.rgba.size());
         vkUnmapMemory(device, staging_mem);
 
         VkImageCreateInfo ici{};
         ici.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
         ici.imageType = VK_IMAGE_TYPE_2D;
         ici.format = VK_FORMAT_R8G8B8A8_UNORM;
-        ici.extent = {static_cast<uint32_t>(src.width), static_cast<uint32_t>(src.height), 1};
+        ici.extent = {static_cast<uint32_t>(w), static_cast<uint32_t>(h), 1};
         ici.mipLevels = 1;
         ici.arrayLayers = 1;
         ici.samples = VK_SAMPLE_COUNT_1_BIT;
@@ -974,7 +1218,7 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
                         0, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
         VkBufferImageCopy region{};
         region.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-        region.imageExtent = {static_cast<uint32_t>(src.width), static_cast<uint32_t>(src.height), 1};
+        region.imageExtent = {static_cast<uint32_t>(w), static_cast<uint32_t>(h), 1};
         vkCmdCopyBufferToImage(cmd, staging_buf, tex.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
         transitionImage(cmd, tex.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
                         VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
@@ -982,7 +1226,15 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
 
         VkSubmitInfo si{VK_STRUCTURE_TYPE_SUBMIT_INFO, nullptr, 0, nullptr, nullptr, 1, &cmd, 0, nullptr};
         const bool ok_submit = vkQueueSubmit(queue, 1, &si, fence) == VK_SUCCESS;
-        const bool ok_wait = ok_submit && (vkWaitForFences(device, 1, &fence, VK_TRUE, kTeardownWaitTimeoutNs) == VK_SUCCESS);
+        // Slow initial uploads get one bounded extension on this worker.
+        // Do not resubmit or treat a device error as a timeout.
+        VkResult uploaded = ok_submit ? vkWaitForFences(device, 1, &fence, VK_TRUE, kTeardownWaitTimeoutNs)
+                                      : VK_ERROR_DEVICE_LOST;
+        if (uploaded == VK_TIMEOUT) {
+            RIVER_AT("upload-wait-extended");
+            uploaded = vkWaitForFences(device, 1, &fence, VK_TRUE, 750'000'000ULL);
+        }
+        const bool ok_wait = uploaded == VK_SUCCESS;
         if (ok_wait) {
             vkDestroyFence(device, fence, nullptr);
             vkFreeCommandBuffers(device, cmd_pool, 1, &cmd);
@@ -993,6 +1245,7 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
             // Latch fail-closed; neither retry this image nor free the device on
             // an unproven upload. Process teardown owns this exceptional leak.
             lifecycle.invalidateGeneration(true);
+            RIVER_AT(ok_submit ? "upload-wait-unknown" : "upload-submit-unknown");
             fallback_reason = "texture_upload_unproven_fail_closed";
             return false;
         }
@@ -1031,8 +1284,8 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         wds.pImageInfo = &dii;
         vkUpdateDescriptorSets(device, 1, &wds, 0, nullptr);
 
-        tex.w = src.width;
-        tex.h = src.height;
+        tex.w = w;
+        tex.h = h;
         tex.resident = true;
         return true;
     }
@@ -1058,6 +1311,9 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
             if (atlas_mem != VK_NULL_HANDLE) { vkFreeMemory(device, atlas_mem, nullptr); atlas_mem = VK_NULL_HANDLE; }
             atlas_gpu_w = 0; atlas_gpu_h = 0; atlas_gpu_resident = false;
             GpuTexture tmp{};
+            // Build once on the worker, outside the mailbox lock. A retained
+            // page already contains the extension after a surface recreation.
+            strata::append(atlas_cpu.rgba,atlas_cpu.width,atlas_cpu.height);
             if (!uploadGpuTexture(tmp, atlas_cpu, 0u, VK_FILTER_NEAREST)) return false;
             atlas_image = tmp.image;
             atlas_mem = tmp.mem;
@@ -1089,6 +1345,8 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         // Binding 3 stays transparent until a scene page arrives. Never sample the font as art.
         if (scene_cpu.valid() && (scene_dirty || !scene_tex.resident)) {
             if (!uploadGpuTexture(scene_tex, scene_cpu, 3u, VK_FILTER_NEAREST)) return false;
+            RIVER_AT("atlases",atlas_cpu.rgba.capacity()+surveyor_cpu.rgba.capacity()+
+                     ui_cpu.rgba.capacity()+scene_cpu.rgba.capacity());
             scene_dirty = false;
         } else if (!scene_tex.resident) {
             AtlasData empty{1, 1, {0, 0, 0, 0}};
@@ -1373,11 +1631,14 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         }
 
         swapchain = new_sw;
+        timing_id=0;
+        display_history={};
         swapchain_format = chosen.format;
         swapchain_extent = extent;
         current_transform = caps.currentTransform;
         swapchain_images = std::move(img_states);
         acquire_semaphores = std::move(acq_sems);
+        RIVER_AT("swapchain",swapchain_images.size());
         swapchain_recreations.fetch_add(1, std::memory_order_relaxed);
         return true;
     }
@@ -1442,6 +1703,8 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         q.swapchain = swapchain;
         swapchain = VK_NULL_HANDLE;
         q.has_unprovable_present = has_unprovable || !all_submit_safe || !acquire_safe;
+        RIVER_AT(!all_submit_safe ? "wait-submit" : !acquire_safe ? "wait-acquire" :
+                 has_unprovable ? "no-present-proof" : "wait-present", pending_retire_fences.size());
         q.retirement_fences = std::move(pending_retire_fences);
         // An uncertain generation blocks recreation. Transfer the complete
         // bundle even on resize so later detach cannot destroy its surface.
@@ -1492,14 +1755,30 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
                                 tr, tg, tb, 1.0f, hr, hg, hb, 1.0f, 0u};
 
         // 1b. Background painter-ordered quads (stars, moon, skyline, parallax strata, back rain).
-        // One expedition descriptor per view. Leave room for both terrain
-        // passes and the entire admitted foreground, even under overload.
-        bool trailDrawn=false,wildDrawn=false;
-        // Forest shares the existing overlay pool. The full UI, wildlife and
-        // landmark allowances are kept even on frames that won't need them.
-        const size_t held=frame.bg_quads.size()+frame.fg_quads.size()+448u;
-        unsigned treesLeft=held<kMaxOverlayQuads?std::min(352u,unsigned(kMaxOverlayQuads-held)):0u;
+        bool trailDrawn=false;
+        // Two adjacent skies can meet, independent of the single live landmark.
+        // The second slot costs 54,400 bytes per preallocated instance buffer.
+        unsigned skySlots=2;
+        unsigned treesLeft=kMaxTrees*kTreeBudget;
+        unsigned visitorsLeft=kMaxVisitors;
+        const bool combined=scene_tex.resident && scene_tex.w==int32_t(foundry::width) &&
+                            scene_tex.h==int32_t(foundry::height);
+        foundry_clock.begin();
+        strata::Clock strataClock{};
         for (const auto& q : frame.bg_quads) {
+            if (q.flags==strata::kCommand) {
+                strataClock.accept(q);
+                continue;
+            }
+            if(q.flags==kVistaCommand) {
+                if(skySlots) {
+                    --skySlots;
+                    n+=drawVitrial(q,out+n,kVistaBudget,frame.view_w,frame.view_h,
+                        {frame.light_levels.data(),frame.light_levels.size(),frame.cols,frame.rows,
+                         frame.origin_x,frame.origin_y});
+                }
+                continue;
+            }
             if(q.flags==kTreeCommand){
                 const auto emitted=drawTree(q,out+n,treesLeft,frame.view_w,frame.view_h);
                 treesLeft-=emitted;
@@ -1507,28 +1786,46 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
                 continue;
             }
             if(q.flags==kWildCommand){
-                const auto reserved=frame.fg_quads.size()+2u*kMaxTiles+frame.bg_quads.size()+400;
-                if(!wildDrawn && reserved<kMaxInstances)
-                    n+=drawWild(q,out+n,static_cast<unsigned>(kMaxInstances-reserved),frame.view_w,frame.view_h);
-                wildDrawn=true;
+                if(visitorsLeft){
+                    --visitorsLeft;
+                    const auto count=drawWild(q,out+n,kReedBudget,frame.view_w,frame.view_h,
+                                              combined ? &foundry_clock : nullptr);
+#ifdef VESPER_RIVER_OWNERS
+                    if (count && out[n].flags==4u) {
+                        const uint64_t bit=uint64_t{1}<<unsigned(q.u0);
+                        if (!(foundry_seen&bit)) RIVER_AT("foundry-body",size_t(q.u0));
+                        foundry_seen|=bit;
+                    }
+#endif
+                    n+=count;
+                }
                 continue;
             }
             if(q.flags==kTrailCommand){
-                const auto reserved = frame.fg_quads.size()+2u*kMaxTiles+frame.bg_quads.size();
-                if(!trailDrawn && reserved<kMaxInstances)
-                    n+=drawRuin(q,out+n,std::min(400u,static_cast<unsigned>(kMaxInstances-reserved)),frame.view_w,frame.view_h);
+                if(q.u0>=4.f) {
+                    if(skySlots) {
+                        --skySlots;
+                        n+=drawRuin(q,out+n,kDeepAllowance,frame.view_w,frame.view_h);
+                    }
+                    continue;
+                }
+                if(!trailDrawn)n+=drawRuin(q,out+n,400u,frame.view_w,frame.view_h);
                 trailDrawn=true;
                 continue;
             }
             if (n >= kMaxInstances) break;
-            out[n++] = q;
+            out[n++] = combined ? foundry::scene(q) : q;
         }
 
+        const bool extended = atlas_gpu_w==strata::width && atlas_gpu_h==strata::height;
         const float inv_w = 1.0f / static_cast<float>(atlas_gpu_w);
         const float inv_h = 1.0f / static_cast<float>(atlas_gpu_h);
         const int32_t cols = frame.cols;
         const int32_t rows = frame.rows;
         const float u = frame.tile_pitch_px;
+#ifdef VESPER_RIVER_OWNERS
+        unsigned contacts = 0;
+#endif
 
         for (int32_t r = 0; r < rows; ++r) {
             const float y0 = std::floor(frame.origin_y + static_cast<float>(r) * u);
@@ -1541,16 +1838,56 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
                 if (x1 <= 0.0f || x0 >= static_cast<float>(frame.view_w)) continue;
 
                 const size_t idx = static_cast<size_t>(r) * static_cast<size_t>(cols) + static_cast<size_t>(c);
-                const int16_t tid = (idx < frame.terrain_ids.size()) ? frame.terrain_ids[idx] : -1;
+                const auto bed = beds::unpack(idx < frame.terrain_ids.size() ? frame.terrain_ids[idx] : -1);
+                const int tid = bed.tile;
+#ifdef VESPER_RIVER_OWNERS
+                contacts += bed.contact;
+#endif
                 const uint8_t lbyte = (idx < frame.light_levels.size()) ? frame.light_levels[idx] : 0;
                 const bool deep_air = (lbyte & 0x80u) != 0;
                 const uint8_t lvl = lbyte & 0x0Fu;
+                const unsigned bounce = (lbyte >> 4) & 7u;
 
+                // Only classify natural C4 beds. Journal edits, active Lumen
+                // and every untagged world keep their original Prisma IDs.
+                if (extended && strata::natural(bed) && n<kMaxInstances) {
+                    const auto face=strata::neighbors(frame.terrain_ids,c,r,cols,rows,bed.material,bed.fill);
+                    const float t=beds::shade(deep_air,lvl,day,face.mask!=15);
+                    QuadInstance q{};
+                    q.x0=x0; q.y0=y0; q.x1=x1; q.y1=y1;
+                    strata::paint(q,strataClock,c,r,bed,face,t,bounce);
+                    out[n++]=q;
+                    // A wet edge and a moss lip are mutually exclusive.
+                    // Spend at most the two existing terrain instances.
+                    if (face.contact && n<kMaxInstances) {
+                        strata::glint(out[n++],q,strataClock,c,r,face,bed.fill,t);
+                        continue;
+                    }
+                    // Exposed moss inherits the original irregular green lip.
+                    // Crop its source and destination equally to show the bed.
+                    if (face.open && tid>=0 && tid<48 && n<kMaxInstances) {
+                        const float sx=float((tid%kAtlasCols)*kAtlasStride+kAtlasPadding);
+                        const float sy=float((tid/kAtlasCols)*kAtlasStride+kAtlasPadding);
+                        out[n++]=QuadInstance{x0,y0,x1,y0+(y1-y0)*.25f,
+                            sx*inv_w,sy*inv_h,(sx+kTilePx)*inv_w,(sy+6)*inv_h,
+                            t,t,t,1.f,t,t,t,.38f,1u};
+                    }
+                    continue;
+                }
                 if (tid < 0 || tid >= kTerrainCount) {
+                    if (bed.material != 0) {
+                        QuadInstance area{x0,y0,x1,y1,0,0,0,0,0,0,0,0,0,0,0,0,0u};
+                        const float glow = beds::shade(deep_air,lvl,day);
+                        const auto count = beds::illuminate(bed,area,out+n,kMaxInstances-n,glow);
+                        if (count != 0) beds::reflect(out[n],bounce);
+                        n += count;
+                        if (count != 0) continue;
+                    }
                     if (deep_air && n < kMaxInstances) {
                         out[n++] = QuadInstance{x0, y0, x1, y1, 0.0f, 0.0f, 0.0f, 0.0f,
-                                                22.0f / 255.0f, 16.0f / 255.0f, 41.0f / 255.0f, 0.75f,
-                                                22.0f / 255.0f, 16.0f / 255.0f, 41.0f / 255.0f, 0.75f, 0u};
+                                                .095f, .086f, .19f, .48f,
+                                                .096f, .108f, .21f, .48f, 0u};
+                        beds::reflect(out[n-1],bounce);
                     }
                     if (lvl > 0 && n < kMaxInstances) {
                         const float ga = (static_cast<float>(lvl) / 15.0f) * 0.24f;
@@ -1572,29 +1909,57 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
                 // Fixed daylight vs cave lighting curve: surface stays lush & legible in daytime,
                 // underground caves remain atmospheric and reward lamps.
                 const bool is_lumen = (tid >= 3 * 48 && tid < 4 * 48);
-                float shade = 1.0f;
-                if (!is_lumen) {
-                    const float light_norm = static_cast<float>(lvl) / 15.0f;
-                    if (!deep_air) {
-                        shade = std::min(1.0f, 0.72f + 0.28f * day + light_norm * 0.20f);
-                    } else {
-                        shade = 0.24f + 0.76f * light_norm;
-                    }
-                }
+                const bool lip = bed.contact || ((tid / 3) & 15) != 15;
+                const float shade = is_lumen ? 1.f : beds::shade(deep_air,lvl,day,lip);
                 out[n++] = QuadInstance{x0, y0, x1, y1, u0, v0, u1, v1,
                                         shade, shade, shade, 1.0f,
                                         shade, shade, shade, 1.0f, 1u};
+                if (!is_lumen && bed.material) {
+                    beds::reflect(out[n-1],bounce);
+                    n += beds::illuminate(bed,out[n-1],out+n,kMaxInstances-n,shade);
+                }
             }
         }
+#ifdef VESPER_RIVER_OWNERS
+        if (contacts && frames_presented.load(std::memory_order_relaxed) < 2)
+            RIVER_AT("strata-contacts",contacts);
+#endif
         // 3. Foreground painter-ordered quads (flora, lamps, crystals, critters, Surveyor, darkness, rain, reticle, UI/HUD).
+        // Admit up to three complete hearths. Reserve all unconsumed
+        // foreground slots before expanding a descriptor, including HUD.
+        const auto used = static_cast<size_t>(n) + frame.fg_quads.size();
+        unsigned trim = used < kMaxInstances ?
+            std::min(3u * kHearthBudget, static_cast<unsigned>(kMaxInstances-used)) : 0u;
         for (const auto& q : frame.fg_quads) {
             if (n >= kMaxInstances) break;
-            out[n++] = q;
+            if (q.flags==14u) {
+                auto portrait=q;
+                if (combined && foundry_clock.duel(portrait)) {
+                    out[n++]=portrait;
+#ifdef VESPER_RIVER_OWNERS
+                    const uint64_t bit=uint64_t{1}<<(unsigned(q.br)+44u);
+                    if (!(foundry_seen&bit)) RIVER_AT("foundry-boss",size_t(q.br));
+                    foundry_seen|=bit;
+#endif
+                } else {
+                    portrait.br=q.tr; portrait.bg=q.tg; portrait.bb=q.tb; portrait.ba=q.ta;
+                    portrait.flags=4u;
+                    out[n++]=combined ? foundry::scene(portrait) : portrait;
+                }
+                continue;
+            }
+            if (q.flags == kHearthCommand) {
+                const auto emitted = drawHearth(q, out+n, trim, frame.view_w, frame.view_h);
+                if (emitted) trim -= kHearthBudget;
+                n += emitted;
+                continue;
+            }
+            out[n++] = combined ? foundry::scene(q) : q;
         }
         return n;
     }
 
-    void workerRenderFrame(const PendingFrame& frame) noexcept {
+    void workerRenderFrame(PendingFrame& frame) noexcept {
         if (frame.epoch != lifecycle.requestEpoch()) return;
         const auto now_ns = static_cast<uint64_t>(
             std::chrono::duration_cast<std::chrono::nanoseconds>(
@@ -1658,6 +2023,7 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
                 }
                 slot.gpu_ts_written = false;
             }
+            completeSlotSubmit(swapchain_images, slot.in_flight);
             slot.submit_in_flight = false;
             if (slot.acquire_sem_index >= 0 &&
                 static_cast<size_t>(slot.acquire_sem_index) < acquire_semaphores.size()) {
@@ -1684,16 +2050,17 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
             return;
         }
 
-        const auto t_bq0 = std::chrono::steady_clock::now();
-        const uint32_t quad_count = buildQuadInstances(static_cast<QuadInstance*>(slot.instance_mapped), frame);
-        last_build_quads_us = static_cast<uint64_t>(
-            std::chrono::duration_cast<std::chrono::microseconds>(
-                std::chrono::steady_clock::now() - t_bq0).count());
-        last_quad_count = quad_count;
-        last_bg_quads = static_cast<uint32_t>(frame.bg_quads.size());
-        last_fg_quads = static_cast<uint32_t>(frame.fg_quads.size());
-
         uint32_t img_idx = 0;
+        // Atlas creation and fence waits can span a detach. Until
+        // acquire there is no semaphore to consume or presentation to retire.
+        {
+            std::lock_guard<std::mutex> lock(mu);
+            if (frame.epoch != latest_epoch || paused || shutdown_requested) {
+                staging_ring.markGpuFenceSignaled(lease);
+                staging_ring.markPresentationReleased(lease);
+                return;
+            }
+        }
         const auto t_acq0 = std::chrono::steady_clock::now();
         VkResult acq = vkAcquireNextImageKHR(device, swapchain, kFrameWaitTimeoutNs, acq_sem, VK_NULL_HANDLE, &img_idx);
         last_acquire_us = static_cast<uint64_t>(
@@ -1741,7 +2108,10 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         auto& img = swapchain_images[img_idx];
         img.lifecycle.onAcquired(lifecycle.surfaceGeneration());
 
-        if (!img.lifecycle.canReusePresentSemaphore()) {
+        // Reacquisition can retire the presentation semaphore, but a
+        // separate submitted present fence still needs its own signal
+        // before reset. Never let a completed slot obscure that check.
+        if (img.present_fence_submitted || !img.lifecycle.canReusePresentSemaphore()) {
             if (img.present_fence_submitted && img.present_fence != VK_NULL_HANDLE) {
                 if (vkWaitForFences(device, 1, &img.present_fence, VK_TRUE, kFrameWaitTimeoutNs) != VK_SUCCESS) {
                     acquire_semaphores[acq_idx].quarantined = true;
@@ -1766,6 +2136,7 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
                     return;
                 }
                 img.lifecycle.onSubmitFenceSignaled();
+                img.last_submit_fence = VK_NULL_HANDLE;
             }
             if (!img.lifecycle.canReusePresentSemaphore()) {
                 acquire_semaphores[acq_idx].quarantined = true;
@@ -1776,6 +2147,37 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
                 return;
             }
         }
+
+        // No mapped writes until both fences and the image are ready.
+        // Refresh only when immediately available. Never abandon an
+        // acquired image or replace an atlas/epoch across a lifecycle gate.
+        {
+            std::unique_lock<std::mutex> lock(mu, std::try_to_lock);
+            if (lock.owns_lock()) {
+                const bool changing = paused || shutdown_requested ||
+                    detach_requested_seq > detach_completed_seq ||
+                    has_pending_attach || has_pending_resize || has_pending_resume ||
+                    has_pending_atlas || has_pending_ui_atlas ||
+                    has_pending_scene_atlas || has_pending_surveyor_atlas;
+                const auto delta = takeNewerFrame(frame, pending_frame, latest_epoch, changing);
+                if (delta > 0) {
+                    ++refreshed_frames;
+                    refreshed_ns += delta;
+                }
+            }
+        }
+        const auto selected_ns = static_cast<uint64_t>(std::chrono::duration_cast<
+            std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count());
+        selected_age_us = selected_ns >= frame.enqueue_ns ?
+            (selected_ns - frame.enqueue_ns) / 1000ULL : 0ULL;
+        const auto t_bq0 = std::chrono::steady_clock::now();
+        const uint32_t quad_count = buildQuadInstances(static_cast<QuadInstance*>(slot.instance_mapped), frame);
+        last_build_quads_us = static_cast<uint64_t>(
+            std::chrono::duration_cast<std::chrono::microseconds>(
+                std::chrono::steady_clock::now() - t_bq0).count());
+        last_quad_count = quad_count;
+        last_bg_quads = static_cast<uint32_t>(frame.bg_quads.size());
+        last_fg_quads = static_cast<uint32_t>(frame.fg_quads.size());
 
         if (vkResetFences(device, 1, &slot.in_flight) != VK_SUCCESS ||
             vkResetCommandBuffer(slot.cmd, 0) != VK_SUCCESS) {
@@ -1911,7 +2313,18 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         }
 
         VkPresentInfoKHR pi{VK_STRUCTURE_TYPE_PRESENT_INFO_KHR};
+        VkPresentTimeGOOGLE time{};
+        VkPresentTimesInfoGOOGLE times{};
         pi.pNext = present_pnext;
+        if (past_times && timing_id!=UINT32_MAX) {
+            time.presentID=++timing_id;
+            // Zero desiredPresentTime preserves the application's existing pacing.
+            times.sType=VK_STRUCTURE_TYPE_PRESENT_TIMES_INFO_GOOGLE;
+            times.pNext=present_pnext;
+            times.swapchainCount=1;
+            times.pTimes=&time;
+            pi.pNext=&times;
+        }
         pi.waitSemaphoreCount = 1;
         pi.pWaitSemaphores = &img.render_finished;
         pi.swapchainCount = 1;
@@ -1925,6 +2338,7 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
                 std::chrono::steady_clock::now() - t_pres0).count());
         img.lifecycle.onPresentSubmitted();
         if (pres == VK_SUCCESS) {
+            collectTimes();
             lifecycle.onPresentResult(PresentOutcome::Success, frame.epoch);
             if (lifecycle.hasFreshVulkanProof()) fallback_reason = "none";
         } else if (pres == VK_SUBOPTIMAL_KHR || pres == VK_ERROR_OUT_OF_DATE_KHR) {
@@ -1945,12 +2359,30 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
             }
         } else {
             lifecycle.onPresentResult(PresentOutcome::Error, frame.epoch);
+            // Android can withdraw a layer during present. A lost surface is
+            // never proof of completion. Only the specific presentation fence
+            // supplied on this call can resolve this error. Retire the whole
+            // generation now. Timeouts retain the existing quarantine path.
+            if (pres == VK_ERROR_SURFACE_LOST_KHR && present_pnext && img.present_fence_submitted) {
+                lifecycle.invalidateGeneration(false);
+                if (retireCurrentSwapchain(true, false, nullptr)) {
+                    vkDestroySurfaceKHR(instance, surface, nullptr);
+                    surface = VK_NULL_HANDLE;
+                    if (window) { ANativeWindow_release(window); window = nullptr; }
+                    RIVER_AT("lost-surface-retired");
+                    fallback_reason = "lost_surface_awaiting_attach";
+                }
+                return;
+            }
             lifecycle.invalidateGeneration(true);
+            RIVER_AT(pres == VK_ERROR_SURFACE_LOST_KHR ? "lost-surface" :
+                     pres == VK_ERROR_DEVICE_LOST ? "lost-device" : "unknown-present",
+                     static_cast<uint32_t>(pres));
             fallback_reason = "vkQueuePresentKHR_failed_fail_closed";
         }
     }
 
-    void workerLoop() noexcept {
+    void workerLoop(IdleCore& retiring) noexcept {
         PendingFrame local_frame{};
         for (;;) {
             bool do_shutdown = false;
@@ -2038,7 +2470,9 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
             if (do_shutdown) {
                 if (attach_win) ANativeWindow_release(attach_win);
                 if (swapchain != VK_NULL_HANDLE) retireCurrentSwapchain(true, false, nullptr);
-                destroyDeviceObjects();
+                RIVER_AT("before-device-close");
+                destroyDeviceObjects(retiring);
+                RIVER_AT("after-device-close");
                 publishStatus();
                 std::lock_guard<std::mutex> lock(mu);
                 detach_completed_seq = detach_requested_seq;
@@ -2104,7 +2538,8 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
                     continue;
                 }
                 const uint64_t gen = lifecycle.beginGeneration();
-                if (createSwapchain(attach_w, attach_h, gen, VK_NULL_HANDLE)) {
+                const auto size = requestedExtent(attach_w, attach_h, do_resize, resize_w, resize_h);
+                if (createSwapchain(size.width, size.height, gen, VK_NULL_HANDLE)) {
                     lifecycle.markSwapchainReady();
                     fallback_reason = "awaiting_fresh_present_proof";
                 }
@@ -2114,8 +2549,11 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
 
             if (do_resume && surface != VK_NULL_HANDLE &&
                 !lifecycle.retirementUncertain() && !lifecycle.quarantineOverflow()) {
-                const int32_t rw = static_cast<int32_t>(swapchain_extent.width);
-                const int32_t rh = static_cast<int32_t>(swapchain_extent.height);
+                const auto size = requestedExtent(static_cast<int32_t>(swapchain_extent.width),
+                                                  static_cast<int32_t>(swapchain_extent.height),
+                                                  do_resize, resize_w, resize_h);
+                const int32_t rw = size.width;
+                const int32_t rh = size.height;
                 const uint64_t gen = lifecycle.beginGeneration();
                 VkSwapchainKHR old_sw = VK_NULL_HANDLE;
                 if (swapchain != VK_NULL_HANDLE) retireCurrentSwapchain(false, true, &old_sw);
@@ -2320,20 +2758,14 @@ void DirectVulkanRenderer::detachSurface() noexcept {
     });
 }
 
-bool DirectVulkanRenderer::canSkipTerrainCopy(int32_t cols, int32_t rows) const noexcept {
-    if (!state_ || cols <= 0 || rows <= 0 || cols > kMaxColsRows || rows > kMaxColsRows) return false;
+DirectVulkanRenderer::CachedLayers DirectVulkanRenderer::cachedLayers(
+        int32_t cols, int32_t rows) const noexcept {
+    if (!state_ || cols <= 0 || rows <= 0 || cols > kMaxColsRows || rows > kMaxColsRows) return {};
     const size_t needed = static_cast<size_t>(cols) * static_cast<size_t>(rows);
     std::lock_guard<std::mutex> lock(state_->mu);
-    return state_->cached_cols == cols && state_->cached_rows == rows &&
-           state_->cached_terrain_valid && state_->cached_terrain_ids.size() == needed;
-}
-
-bool DirectVulkanRenderer::canSkipLightCopy(int32_t cols, int32_t rows) const noexcept {
-    if (!state_ || cols <= 0 || rows <= 0 || cols > kMaxColsRows || rows > kMaxColsRows) return false;
-    const size_t needed = static_cast<size_t>(cols) * static_cast<size_t>(rows);
-    std::lock_guard<std::mutex> lock(state_->mu);
-    return state_->cached_cols == cols && state_->cached_rows == rows &&
-           state_->cached_light_valid && state_->cached_light_levels.size() == needed;
+    if (state_->cached_cols != cols || state_->cached_rows != rows) return {};
+    return { state_->cached_terrain_valid && state_->cached_terrain_ids.size() == needed,
+             state_->cached_light_valid && state_->cached_light_levels.size() == needed };
 }
 
 bool DirectVulkanRenderer::renderFrame(
@@ -2463,9 +2895,10 @@ uint64_t DirectVulkanRenderer::swapchainRecreations() const noexcept {
     return state_ ? state_->swapchain_recreations.load(std::memory_order_relaxed) : 0;
 }
 
-void DirectVulkanRenderer::proofSnapshot(uint64_t out[4]) const noexcept {
+void DirectVulkanRenderer::proofSnapshot(uint64_t out[4], int64_t* costs) const noexcept {
     if (!out) return;
     if (!state_) {
+        PresentedCosts{}.copy(costs, false);
         out[0] = out[1] = out[2] = out[3] = 0;
         return;
     }
@@ -2473,6 +2906,7 @@ void DirectVulkanRenderer::proofSnapshot(uint64_t out[4]) const noexcept {
     const bool proven = state_->proven_active.load(std::memory_order_acquire) &&
                         state_->proven_epoch.load(std::memory_order_acquire) == state_->latest_epoch &&
                         !state_->paused && !state_->shutdown_requested;
+    state_->cached_costs.copy(costs, proven && state_->cached_backend_epoch == state_->latest_epoch);
     out[0] = proven ? 1u : 0u;
     out[1] = state_->latest_epoch;
     out[2] = proven ? state_->proven_generation.load(std::memory_order_acquire) : 0u;
@@ -2485,12 +2919,31 @@ int64_t DirectVulkanRenderer::lastGpuPassUs() const noexcept {
 
 std::string DirectVulkanRenderer::backendInfoJson() const {
     if (!state_) return "{\"active_backend\":\"UNINITIALIZED\"}";
-    std::lock_guard<std::mutex> lock(state_->mu);
+    std::unique_lock<std::mutex> lock(state_->mu);
     if (state_->cached_backend_epoch != state_->latest_epoch) {
         return "{\"active_backend\":\"SURFACE_UNAVAILABLE\",\"proven_direct_vulkan\":false,"
                "\"display_timing_fps\":\"unmeasured\",\"fallback_reason\":\"surface_epoch_pending\"}";
     }
-    return state_->cached_backend_json;
+    auto json=state_->cached_backend_json;
+    const auto times=state_->published_times;
+    const auto available=state_->timings_available;
+    const auto peak=state_->published_query_peak;
+    const auto errors=state_->published_time_errors;
+    lock.unlock();
+    const auto r=times.report();
+    if (!json.empty() && json.back()=='}') {
+        json.pop_back();
+        char extra[512];
+        std::snprintf(extra,sizeof(extra),
+          ",\"display_intervals\":{\"source\":\"%s\",\"samples\":%u,\"median_us\":%u,"
+          "\"p95_us\":%u,\"p99_us\":%u,\"worst_us\":%llu,\"missing_ids\":%llu,"
+          "\"invalid\":%llu,\"query_peak_us\":%llu,\"query_errors\":%u}}",
+          available ? "VK_GOOGLE_display_timing" : "unavailable",r.n,r.median,r.p95,r.p99,
+          static_cast<unsigned long long>(times.worst_us),static_cast<unsigned long long>(times.missing_ids),
+          static_cast<unsigned long long>(times.invalid),static_cast<unsigned long long>(peak),errors);
+        json+=extra;
+    }
+    return json;
 }
 
 } // namespace eidolith::lumen

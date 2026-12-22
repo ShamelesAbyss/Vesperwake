@@ -1,0 +1,192 @@
+// SPDX-License-Identifier: Apache-2.0
+package com.shamelessabyss.vesperwake.core
+
+/**
+ * Keep the original all-callback trace intact. This second measurement covers
+ * consecutive playable callbacks on ONE proven surface, including long gaps.
+ * A repeated present counter is not necessarily a dropped frame. Two callbacks
+ * can sample the same Vulkan commit before the worker reaches the next one.
+ */
+class PlayIntervals {
+    val recent = FrameWindow()
+    var pairs = 0L
+        private set
+    var repeatedPresent = 0L
+        private set
+    var stalls = 0L
+        private set
+    var worstUs = 0L
+        private set
+    var worstPreviousPrepUs = 0L
+        private set
+    var worstPreviousJniUs = 0L
+        private set
+    var worstPreviousFrame = 0L
+        private set
+    private var lastVsync = 0L
+    private var lastSession = 0L
+    private var lastEpoch = 0L
+    private var lastGeneration = 0L
+    private var lastPresent = 0L
+    private var lastFrame = 0L
+    private var lastPrep = 0L
+    private var lastJni = 0L
+
+    val biome = SceneIntervals()
+    val depth = SceneIntervals()
+    val rain = SceneIntervals()
+    val steady = SceneIntervals()
+    private var lastRegion = 0
+    private var lastDepth = 0
+    private var lastRain = 0
+    private var lastBuilderUs = -1L
+    private var lastHz = 0
+
+    private fun forgetEdges() {
+        biome.interrupt()
+        depth.interrupt()
+        rain.interrupt()
+    }
+    fun interrupt() {
+        lastPresent = 0L
+        forgetEdges()
+    }
+
+    fun record(vsyncNs:Long, session:Long, proof:LongArray, frame:Long, prepUs:Long, jniUs:Long,
+               region:Int=0, below:Int=0, wet:Int=0, builderUs:Long=-1L, hz:Int=0) {
+        if (proof.size < 4 || proof[0] != 1L || proof[2] == 0L || proof[3] <= 0L) {
+            interrupt()
+            return
+        }
+        if (lastPresent != 0L && lastSession == session && lastEpoch == proof[1] &&
+            lastGeneration == proof[2] && lastPresent <= proof[3] &&
+            frame == lastFrame+1 && vsyncNs > lastVsync) {
+            val gap = vsyncNs-lastVsync
+            val repeated = lastPresent == proof[3]
+            if (region>0 && lastRegion>0 && hz==lastHz) {
+                val change = biome.observe(vsyncNs,lastRegion,region)
+                val dive = depth.observe(vsyncNs,lastDepth,below)
+                val storm = rain.observe(vsyncNs,lastRain,wet)
+                if (change) biome.record(gap,repeated,hz,builderUs,lastBuilderUs,lastPrep,lastJni)
+                if (dive) depth.record(gap,repeated,hz,builderUs,lastBuilderUs,lastPrep,lastJni)
+                if (storm) rain.record(gap,repeated,hz,builderUs,lastBuilderUs,lastPrep,lastJni)
+                if (!change && !dive && !storm)
+                    steady.record(gap,repeated,hz,builderUs,lastBuilderUs,lastPrep,lastJni)
+            } else forgetEdges()
+            recent.duration(gap)
+            pairs++
+            if (lastPresent == proof[3]) repeatedPresent++
+            if (gap > StallFlightLog.ACTIVE_FREEZE_THRESHOLD_US*1000L) stalls++
+            // An interval ends BEFORE the new callback's preparation starts.
+            // Preserve the previous costs as context, not a causal diagnosis.
+            if (gap/1000L > worstUs) {
+                worstUs = gap/1000L
+                worstPreviousFrame = lastFrame
+                worstPreviousPrepUs = lastPrep
+                worstPreviousJniUs = lastJni
+            }
+        } else forgetEdges()
+        lastRegion = region
+        lastDepth = below
+        lastRain = wet
+        lastBuilderUs = builderUs
+        lastHz = hz
+        lastVsync = vsyncNs
+        lastSession = session
+        lastEpoch = proof[1]
+        lastGeneration = proof[2]
+        lastPresent = proof[3]
+        lastFrame = frame
+        lastPrep = prepUs
+        lastJni = jniUs
+    }
+}
+
+/** Last 240 matching samples. No allocation or sorting in the renderer. */
+class SceneRange {
+    private val samples = LongArray(240)
+    var count = 0
+        private set
+    var worstUs = 0L
+        private set
+    private var next = 0
+
+    internal fun record(us:Long) {
+        if (us < 0) return
+        if (us > worstUs) worstUs = us
+        samples[next] = us
+        if (count < samples.size) count++
+        if (++next == samples.size) next = 0
+    }
+
+    /** Export only. The worst value above spans the whole measurement. */
+    fun sortedUs() = samples.copyOf(count).also { it.sort() }
+}
+
+/**
+ * Consecutive display callbacks on the same live surface. The crossing
+ * sample itself plus following callbacks for 400 ms form a local window.
+ * An overlapping weather change and descent belong in both groups.
+ */
+class SceneIntervals {
+    val intervals = SceneRange()
+    val builderCpu = SceneRange()
+    var crossings = 0L
+        private set
+    var from = 0
+        private set
+    var to = 0
+        private set
+    var pairs = 0L
+        private set
+    var gaps = 0L
+        private set
+    var samePresent = 0L
+        private set
+    var overBudget = 0L
+        private set
+    var missedPeriods = 0L
+        private set
+    var worstPreviousBuilderUs = -1L
+        private set
+    var worstPreviousPrepUs = 0L
+        private set
+    var worstPreviousJniUs = 0L
+        private set
+    private var edge = 0L
+    private var tracking = false
+
+    internal fun observe(vsync:Long, previous:Int, current:Int):Boolean {
+        if (previous != current) {
+            crossings++
+            from = previous
+            to = current
+            tracking = true
+            edge = vsync
+        }
+        return tracking && vsync - edge <= 400_000_000L
+    }
+
+    internal fun interrupt() { tracking = false }
+
+    internal fun record(gap:Long, repeated:Boolean, hz:Int, builderUs:Long, priorBuilder:Long,
+                        priorPrep:Long, priorJni:Long) {
+        if (gap/1000L > intervals.worstUs) {
+            worstPreviousBuilderUs = priorBuilder
+            worstPreviousPrepUs = priorPrep
+            worstPreviousJniUs = priorJni
+        }
+        intervals.record(gap/1000L)
+        builderCpu.record(builderUs)
+        pairs++
+        if (repeated) samePresent++
+        if (gap > StallFlightLog.ACTIVE_FREEZE_THRESHOLD_US*1000L) gaps++
+        if (hz in 1..1000) {
+            val period = 1_000_000_000L / hz
+            // Allow small phase errors from a rounded display rate. Count
+            // missed vsync periods separately from repeated present counters.
+            if (gap > period+period/100) overBudget++
+            if (gap >= period+period/2) missedPeriods += (gap-period/2)/period
+        }
+    }
+}

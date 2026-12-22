@@ -43,7 +43,7 @@ class OfficialCaptureGateTests(unittest.TestCase):
         self.note = self.root / "note.md"
         self.device.mkdir()
         self.signed.mkdir()
-        self.note.write_text("# Test notes\n\n## In memory\nOpaque memorial fixture\n")
+        self.note.write_bytes(b"# Test notes\n\n## In memory\nOpaque memorial fixture\n")
 
     def test_smoke_rejects_header_plausible_truncation(self):
         for image in (GAME, SAVE):

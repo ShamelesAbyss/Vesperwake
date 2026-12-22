@@ -7,76 +7,181 @@ internal fun RootsPanel.outfit(b:LumenQuadBatch,x:Float,y:Float,u:Float,left:Boo
     val scale=u/32f
     val bob=when(frame){5,9,12,13,19->-1;18->-2;21,23->1;22->3;else->0}
     // Reflect around the original sheet pivot instead of swapping item slots.
-    fun block(l:Int,t:Int,w:Int,h:Int,c:Int){
+    return kitBlocks(worn,busy) { l,t,w,h,c ->
         val a=x+scale*(if(left)-l-w else l)
         val d=y+scale*(t+bob)
         b.rect(a,d,a+w*scale,d+h*scale,c,LumenQuadBatch.FLAG_CRITICAL)
     }
-    fun has(id:Int)=worn and (1 shl (id-1))!=0
+}
+
+internal fun Int.hasKit(id:Int)=this and (1 shl(id-1))!=0
+
+/** The portrait and field share right-facing pixels. Mirror and bob are
+ * applied at the final placement, never by mutating equipped slot IDs. */
+internal inline fun kitBlocks(worn:Int,busy:Boolean,block:(Int,Int,Int,Int,Int)->Unit):Boolean {
     val brass=0xffefae61.toInt()
     val ink=0xff211934.toInt()
     val silver=0xffaff4df.toInt()
     val ash=0xff855059.toInt()
     val dusk=0xff534369.toInt()
     val jewel=0xff59cfbf.toInt()
-    if(has(21)){
+    if(worn.hasKit(21)){
         for(i in 0..3){
             block(-23+i*3,-18+i*6,5,10,if(i%2==0)silver else jewel)
             block(-23+i*3,-8+i*6,5,2,dusk)
         }
     }
-    if(has(7)){
-        block(-10,-20,16,4,ink)
-        block(-11,-18,20,3,jewel)
-        block(-11,-15,4,9,0xff2d696e.toInt())
+    if(worn.hasKit(7)){
+        block(-8,-21,14,4,ink)
+        block(-10,-19,18,4,0xff29726e.toInt())
+        block(-10,-18,19,2,jewel)
+        block(-11,-16,4,10,0xff2d696e.toInt())
+        block(-9,-20,6,2,jewel)
+        block(-9,-16,1,7,brass)
+        block(5,-18,2,3,silver)
     }
-    if(has(8) || has(22)){
-        block(-7,-4,14,12,if(has(22))dusk else ash)
-        for(i in 0..2)block(-6,i*4-3,12-i*2,2,if(has(22))silver else brass)
+    if(worn.hasKit(8) || worn.hasKit(22)){
+        block(-7,-4,14,12,if(worn.hasKit(22))dusk else ash)
+        for(i in 0..2)block(-6,i*4-3,12-i*2,2,if(worn.hasKit(22))silver else brass)
     }
-    if(has(9))for(i in -1..1 step 2)block(i*5-2,9,5,5,jewel)
-    if(has(10))for(i in -1..1 step 2)block(i*5-2,15,7,3,brass)
-    if(has(11) || has(24) || has(25)){
+    if(worn.hasKit(9))for(i in -1..1 step 2)block(i*5-2,9,5,5,jewel)
+    if(worn.hasKit(10))for(i in -1..1 step 2)block(i*5-2,15,7,3,brass)
+    // A complete set has a linked sash with an eight-point clasp. Keep
+    // the silhouette readable at rest, including reduced-motion play.
+    if(worn.hasKit(7) && (worn.hasKit(8) || worn.hasKit(22)) && worn.hasKit(9) && worn.hasKit(10)){
+        val thread=if(worn.hasKit(22))silver else brass
+        for(i in 0..3)block(-7+i*3,5-i*2,4,2,thread)
+        block(-8,0,7,5,ink)
+        block(-7,2,5,1,silver)
+        block(-5,0,1,5,silver)
+    }
+    if(worn.hasKit(11) || worn.hasKit(24) || worn.hasKit(25)){
         block(1,-5,5,6,ink)
-        block(2,-4,3,4,when{has(24)->silver;has(25)->brass;else->jewel})
+        block(2,-4,3,4,when{worn.hasKit(24)->silver;worn.hasKit(25)->brass;else->jewel})
     }
-    if(busy)return false
-    if(has(6)){
+    // Loaded shafts remain visible even when the bow is out of hand.
+    if(worn.hasKit(3) || worn.hasKit(4) || worn.hasKit(5)){
+        val flight=when { worn.hasKit(5)->silver; worn.hasKit(4)->jewel; else->brass }
+        block(-15,-6,6,11,ink)
+        block(-14,-5,4,9,ash)
+        block(-15,-4,6,2,brass)
+        for(n in 0..1) {
+            block(-15+n*3,-12+n*2,1,7,brass)
+            block(-16+n*3,-13+n*2,3,3,flight)
+        }
+    }
+    if(busy) {
+        // Active mining and placement retain the hand. Keep an equipped
+        // weapon on the pack instead of dropping its silhouette entirely.
+        val mount=when {
+            worn.hasKit(2) || worn.hasKit(23) -> {
+                val rim=if(worn.hasKit(23)) silver else brass
+                block(-16,-16,1,29,dusk)
+                for(i in 0..2){
+                    block(-18-i*2,-16+i*4,3,5,rim)
+                    block(-18-i*2,9-i*4,3,5,rim)
+                }
+                block(-23,-4,3,7,ash)
+                -22
+            }
+            worn.hasKit(1) || worn.hasKit(15) || worn.hasKit(16) -> {
+                block(-19,-24,2,36,ash)
+                block(-19,-9,2,5,brass)
+                if(worn.hasKit(16)) {
+                    block(-24,-26,13,8,ink); block(-23,-25,11,5,brass);block(-20,-25,5,5,ash)
+                } else {
+                    block(-21,-28,6,7,jewel);block(-19,-32,2,9,silver)
+                    if(worn.hasKit(15)) {block(-25,-27,5,3,brass);block(-26,-29,3,9,silver)}
+                }
+                -19
+            }
+            worn.hasKit(13) || worn.hasKit(14) -> {
+                val paired=worn.hasKit(14)
+                for(n in 0..(if(paired)1 else 0)) {
+                    val grip=-16-n*5
+                    block(grip,-15,3,9,ash);block(grip-2,-9,7,3,brass)
+                    block(grip,-6,3,if(paired)11 else 17,dusk)
+                    block(grip,-6,1,if(paired)11 else 17,brass)
+                }
+                if(paired) -21 else -16
+            }
+            else -> 0
+        }
+        if(mount!=0) {
+            block(mount,-3,-mount-4,6,ink)
+            block(mount,-2,-mount-4,3,ash)
+            block(mount+1,-2,3,2,brass)
+            block(-8,-2,2,4,silver)
+        }
+        return false
+    }
+    if(worn.hasKit(6)){
         block(-17,-4,12,16,ink)
         block(-16,-3,10,12,brass)
         block(-14,0,6,6,ash)
         block(-12,2,2,2,silver)
     }
-    if(has(2) || has(23)){
-        val limb=if(has(23))silver else brass
+    val bow=worn.hasKit(2) || worn.hasKit(23)
+    if(bow || worn.hasKit(1) || worn.hasKit(13) || worn.hasKit(14) || worn.hasKit(15) || worn.hasKit(16)) {
+        // Bridge the fixed 32px atlas forearm up to each actual weapon grip.
+        val grip=if(bow) 21 else 14
+        block(5,-3,grip-3,6,ink)
+        block(6,-2,grip-6,3,dusk)
+        block(grip-5,-2,2,4,brass)
+        if(worn.hasKit(14)) {block(-13,-2,7,4,ink);block(-12,-1,6,2,brass)}
+    }
+    if(bow){
+        val limb=if(worn.hasKit(23))silver else brass
         block(13,-20,1,39,silver)
         for(i in 0..3){
             block(14+i*2,-20+i*4,3,5,limb)
             block(14+i*2,14-i*4,3,5,limb)
         }
         block(21,-5,3,9,ash)
-        if(has(3)||has(4)||has(5)){
+        block(20,0,5,3,brass)
+        block(21,2,3,1,silver)
+        if(worn.hasKit(3)||worn.hasKit(4)||worn.hasKit(5)){
             block(11,-2,19,2,brass)
-            block(29,-4,4,6,if(has(5))silver else if(has(4))jewel else ash)
+            block(11,-4,4,2,ash)
+            block(11,0,4,2,ash)
+            when {
+                worn.hasKit(5) -> {
+                    block(28,-5,3,8,silver)
+                    block(31,-3,3,4,silver)
+                    block(34,-2,2,2,silver)
+                    block(15,-3,2,4,silver)
+                }
+                worn.hasKit(4) -> {
+                    block(28,-4,4,6,jewel)
+                    block(32,-2,2,2,jewel)
+                    block(15,-3,2,4,jewel)
+                }
+                else -> block(29,-3,3,4,ash)
+            }
         }
         return true
     }
-    if(has(13)||has(14)){
+    if(worn.hasKit(13)||worn.hasKit(14)){
         for(d in -1..1 step 2){
-            if(d<0 && !has(14))continue
+            if(d<0 && !worn.hasKit(14))continue
             block(14*d,-6,3,11,ash)
+            block(14*d-1,-2,5,3,brass)
+            block(14*d,4,3,2,jewel)
             block(14*d-4,-7,11,3,brass)
-            val len=if(has(14))12 else 22
+            val len=if(worn.hasKit(14))12 else 22
             block(14*d-1,-6-len,5,len,silver)
             block(14*d+2,-6-len,2,len,jewel)
             block(14*d,-8-len,3,2,silver)
         }
         return true
     }
-    if(has(1)||has(15)||has(16)){
+    if(worn.hasKit(1)||worn.hasKit(15)||worn.hasKit(16)){
         block(14,-28,3,44,ash)
+        block(15,-26,1,40,0xffcc8651.toInt())
         block(14,-8,3,7,brass)
-        if(has(16)){
+        block(13,-2,5,3,brass)
+        block(14,15,3,2,jewel)
+        if(worn.hasKit(16)){
             block(5,-28,21,12,ink)
             block(6,-27,19,8,brass)
             block(10,-27,11,8,ash)
@@ -84,7 +189,7 @@ internal fun RootsPanel.outfit(b:LumenQuadBatch,x:Float,y:Float,u:Float,left:Boo
             block(11,-32,9,8,jewel)
             block(13,-36,5,9,silver)
             block(15,-40,2,7,silver)
-            if(has(15)){
+            if(worn.hasKit(15)){
                 block(18,-31,9,4,brass)
                 block(24,-33,4,13,silver)
             }

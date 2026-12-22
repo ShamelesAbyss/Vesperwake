@@ -129,11 +129,12 @@ internal class EidolithNativeRuntime : AutoCloseable {
         jumpPressed: Boolean = false,
         jumpHeld: Boolean = false,
         foldTransition: Boolean = false,
+        displayOnly: Boolean = false,
     ): Boolean {
         val h = handle
         if (h == 0L) return false
         val tsUs = SystemClock.elapsedRealtimeNanos() / 1_000L
-        return nativeStep(h, tsUs, displayHz, thermalSeverity, audioFocus, moveX, moveY, jumpPressed, jumpHeld, foldTransition)
+        return nativeStep(h, tsUs, displayHz, thermalSeverity, audioFocus, moveX, moveY, jumpPressed, jumpHeld, foldTransition, displayOnly)
     }
 
     fun syncWorld(seed: Long, playerX: Long, playerY: Long, hp: Long, invCount: Long) {
@@ -228,7 +229,8 @@ internal class EidolithNativeRuntime : AutoCloseable {
         return if (h != 0L) nativeGetBackendInfoJson(h) else "{\"active_backend\":\"UNINITIALIZED\"}"
     }
 
-    /** Writes [proven(0/1), requestEpoch, swapchainGeneration, framesPresented]. */
+    /** Four proof words. A twelve-word destination also requests the last
+     * published GPU, queue, fence, build, acquire, record, submit and present costs in µs. */
     fun vulkanProofSnapshot(out4: LongArray) {
         val h = handle
         if (h == 0L || out4.size < 4) {
@@ -242,6 +244,12 @@ internal class EidolithNativeRuntime : AutoCloseable {
 
     fun createContinentalSave(seed: Long, idHigh: Long, idLow: Long, size: Int, difficulty:Int=1): ByteArray? =
         if (nativeLoaded) runCatching { nativeCreateContinentalSave(seed,idHigh,idLow,size,difficulty) }.getOrNull() else null
+
+    fun createWatershed(seed:Long,world:java.util.UUID,size:Int,difficulty:Int,hero:java.util.UUID?,overdrive:Boolean=false):ByteArray? =
+        if(nativeLoaded) runCatching {
+            nativeCreateWatershed(seed,world.mostSignificantBits,world.leastSignificantBits,size,difficulty,
+                hero!=null,hero?.mostSignificantBits?:0L,hero?.leastSignificantBits?:0L,overdrive)
+        }.getOrNull() else null
 
     fun createOathSave(seed:Long, world:java.util.UUID, size:Int, difficulty:Int, hero:java.util.UUID):ByteArray? =
         if(nativeLoaded) runCatching {
@@ -347,10 +355,10 @@ internal class EidolithNativeRuntime : AutoCloseable {
         }.getOrDefault(-1) else -1
     }
 
-    fun worldSampleViewport(left: Int, top: Int, cols: Int, rows: Int, outCells: ByteArray): Int {
+    fun worldSampleViewport(left: Int, top: Int, cols: Int, rows: Int, outCells: ByteArray, geological: Boolean = false): Int {
         val h = handle
         return if (h != 0L) runCatching {
-            nativeWorldSampleViewport(h, left, top, cols, rows, outCells)
+            nativeWorldSampleViewport(h, left, top, cols, rows, outCells, geological)
         }.getOrDefault(-1) else -1
     }
 
@@ -419,7 +427,7 @@ internal class EidolithNativeRuntime : AutoCloseable {
         @JvmStatic private external fun nativeCreate(seed: Long, worldPreset: Int, displayHz: Int, sampleRateHz: Int): Long
         @JvmStatic private external fun nativeStep(
             handle: Long, timestampUs: Long, displayHz: Int, thermalSeverity: Int, audioFocus: Int,
-            moveX: Float, moveY: Float, jumpPressed: Boolean, jumpHeld: Boolean, foldTransition: Boolean,
+            moveX: Float, moveY: Float, jumpPressed: Boolean, jumpHeld: Boolean, foldTransition: Boolean, displayOnly: Boolean,
         ): Boolean
         @JvmStatic private external fun nativeSetPaused(handle: Long, paused: Boolean)
         @JvmStatic private external fun nativeSetLifecycleState(handle: Long, state: Int)
@@ -461,6 +469,7 @@ internal class EidolithNativeRuntime : AutoCloseable {
         @JvmStatic private external fun nativeVulkanProofSnapshot(handle: Long, out4: LongArray)
         @JvmStatic private external fun nativeWorldBegin(handle: Long, seed: Long): Long
         @JvmStatic private external fun nativeCreateContinentalSave(seed: Long, idHigh: Long, idLow: Long, size: Int,difficulty:Int): ByteArray?
+        @JvmStatic private external fun nativeCreateWatershed(seed:Long,high:Long,low:Long,size:Int,difficulty:Int,sworn:Boolean,heroHigh:Long,heroLow:Long,overdrive:Boolean):ByteArray?
         @JvmStatic private external fun nativeCreateOathSave(seed:Long,high:Long,low:Long,size:Int,difficulty:Int,heroHigh:Long,heroLow:Long):ByteArray?
         @JvmStatic private external fun nativeWorldIsContinental(handle: Long): Boolean
         @JvmStatic private external fun nativeWorldTerrainQuery(handle: Long, x: Int, y: Int, elevation: Boolean): Int
@@ -478,7 +487,7 @@ internal class EidolithNativeRuntime : AutoCloseable {
         @JvmStatic private external fun nativeWorldPilotCut(handle: Long, tx: Int, ty: Int, dir: Int): Boolean
         @JvmStatic private external fun nativeWorldSpendLumen(handle: Long): Boolean
         @JvmStatic private external fun nativeWorldReadSnapshot(handle: Long, outPose3: DoubleArray, outInv6: IntArray, outMeta4: LongArray): Int
-        @JvmStatic private external fun nativeWorldSampleViewport(handle: Long, left: Int, top: Int, cols: Int, rows: Int, outCells: ByteArray): Int
+        @JvmStatic private external fun nativeWorldSampleViewport(handle: Long, left: Int, top: Int, cols: Int, rows: Int, outCells: ByteArray, geological: Boolean): Int
         @JvmStatic private external fun nativeWorldBellBegin(handle: Long, x: Int, y: Int, lampX: Int, warningWindow: Int): Boolean
         @JvmStatic private external fun nativeWorldBellTick(handle: Long, guardPressed: Boolean, outView6: LongArray): Int
         @JvmStatic private external fun nativeWorldBellCancel(handle: Long)

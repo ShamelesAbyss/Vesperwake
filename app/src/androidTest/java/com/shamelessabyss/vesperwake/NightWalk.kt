@@ -1,0 +1,448 @@
+// SPDX-License-Identifier: Apache-2.0
+package com.shamelessabyss.vesperwake
+
+import android.app.Instrumentation
+import android.graphics.Bitmap
+import android.graphics.Rect
+import android.os.SystemClock
+import android.util.Log
+import android.view.InputDevice
+import android.view.MotionEvent
+import android.view.View
+import android.view.accessibility.AccessibilityNodeInfo
+import java.io.File
+import java.nio.ByteBuffer
+import java.util.concurrent.atomic.AtomicReference
+import kotlin.math.abs
+import kotlin.math.floor
+import kotlin.math.roundToInt
+
+/**
+ * Test APK only. Run the host test's route on the live slot. Accelerate ordinary
+ * ticks in bounded batches on WorldLane, then wait for the rendered checkpoint.
+ * Expedition commands go through JNI. Pause, the epilogue and Save use touches.
+ * verifyReopened runs in a second instrumentation process after normal selection.
+ */
+internal class NightWalk(
+    private val test: Instrumentation,
+    private val activity: MainActivity,
+    private val field: View,
+    private val rot: Boolean
+) {
+    private val ending = if (rot) NightfallEnding.GILDED_ROT else NightfallEnding.NULLBLOOM
+    private val ui = test.uiAutomation
+    private val folder = File(test.targetContext.filesDir, "journey")
+    private val stamp = System.currentTimeMillis()
+    private val trace = File(folder, "$stamp.tsv")
+    private val drawn = AtomicReference<DrawnPrisma>()
+    private val itinerary = test.context.assets.open("nightfall-route.txt").bufferedReader().useLines {
+        lines -> lines.filter { it.isNotBlank() && !it.startsWith('#') }.toList()
+    }
+
+    // Only WorldLane holds the active session and advances the iterator.
+    private lateinit var rt: EidolithNativeRuntime
+    private var sid = 0L
+    private val pose = DoubleArray(3)
+    private val meta = LongArray(3)
+    private val grounded get() = (meta[2] and 1L) != 0L
+    private val column get() = floor(pose[0]).toInt()
+    private val feet get() = (pose[1] + .72).roundToInt()
+    private var batch = 0
+    private var cleared = 0
+    private val scratch = IntArray(28)
+    private data class Frame(val name: String, val tick: Long, val receipt: String, val phase: Int)
+    @Volatile private var pending: Frame? = null
+    @Volatile private var done = false
+    @Volatile private var failure: Throwable? = null
+    @Volatile private var command = "opening"
+
+    private fun packet(page: Int, query: Int): IntArray = IntArray(28).also {
+        check(rt.waterRoad(sid, page, 0, query, it) == 0 && it[0] == query)
+    }
+    private fun root(page: Int) = packet(page, 0x52525431)
+    private fun wild() = packet(0, 0x574c4431)
+    private fun use(page: Int, verb: Int) {
+        val p = root(page)
+        val slot = (3..6).firstOrNull { p[it] == verb } ?: error("Missing $verb on ${p.contentToString()}")
+        check(rt.waterRoad(sid, p[1], verb, slot + 3, scratch) == 1) { "Rejected $verb" }
+    }
+    private fun act(verb: Int) {
+        val p = wild()
+        val slot = when (verb) {
+            p[8] -> 3
+            p[9] -> 4
+            p[26] -> 5
+            else -> error("Missing $verb on ${p.contentToString()}")
+        }
+        check(verb > 0 && rt.waterRoad(sid, p[10], verb, slot, scratch) == 1) { "Rejected $verb" }
+    }
+
+    private suspend fun SequenceScope<Unit>.step(axis: Double = 0.0, jump: Boolean = false) {
+        check(rt.worldStepTick(axis, jump, pose, meta) >= 0)
+        if (++batch >= 120) {
+            batch = 0
+            yield(Unit)
+        }
+    }
+    private suspend fun SequenceScope<Unit>.idle(ticks: Int) {
+        repeat(ticks) { step() }
+    }
+
+    private suspend fun SequenceScope<Unit>.photo(name: String) {
+        val p = wild()
+        val k = root(5)
+        val c = root(6)
+        val tools = IntArray(4)
+        check(rt.worldMineralState(tools))
+        check(k[7] > 0 && k[11] == 80)
+        if (name == "home" || name == "homecoming" || name == "reopened") {
+            check(column == 238 && c[17] == 1 && c[18] == 238 && c[19] == -20 && c[27] == 1)
+        }
+        when (name) {
+            "home" -> check(k[8] == 14 && k[17] == 0 && tools[0] == 0)
+            "copper" -> check(k[21] == 13 && tools[0] == 2)
+            "iron", "homecoming", "reopened" -> check(k[21] == 15 && k[23] == 4 && tools[0] == 2)
+        }
+        val won = name == "homecoming" || name == "reopened" || name == "seal-10"
+        if (won) check(NightfallEnding.read(p) == ending) else check(NightfallEnding.read(p) == null)
+        val receipt = "checkpoint $name hp=${k[7]} wood=${k[8]} coins=${k[11]} tier=${tools[0]} " +
+            "weapon=${k[21]} armor=${k[23]} camp=${c[18]},${c[19]} shape=${c[17]} " +
+            "seam=${p[19]} remedy=${p[16]} action=${p[26]} " +
+            "column=$column wall=${p[13]} use=${p[8]} " +
+            "boss=${p[11]} phase=${p[14]} mask=${p[12]} seals=${p[23]} blight=${p[24]} ending=${NightfallEnding.read(p)}"
+        pending = Frame(name, meta[0], receipt, p[14])
+        yield(Unit)
+    }
+
+    private suspend fun SequenceScope<Unit>.walk(target: Int) {
+        var stuck = 0
+        repeat(13000) {
+            val dx = target + .5 - pose[0]
+            if (abs(dx) < .03 && grounded) return
+            val old = pose[0]
+            if (stuck > 12 && abs(dx) > .03 && grounded) {
+                lift()
+                stuck = 0
+            }
+            step((dx / .11).coerceIn(-1.0, 1.0), stuck > 2 && grounded)
+            stuck = if (old == pose[0]) stuck + 1 else 0
+        }
+        error("Stuck walking to $target")
+    }
+    private fun lift(required: Boolean = false) {
+        val v = wild()[9]
+        if (v == 83 || v == 92) act(v) else check(!required) { "Lift unavailable" }
+    }
+    private suspend fun SequenceScope<Unit>.rise(boss: Int = 0) {
+        val top = checkNotNull(rt.worldElevation(column)) - 2
+        repeat(2000) {
+            if (boss == 0 && pose[1] < top) return
+            if (boss != 0 && wild()[11] == boss) {
+                idle(4)
+                return
+            }
+            lift()
+            step()
+        }
+        error("Ascent failed")
+    }
+    private suspend fun SequenceScope<Unit>.cut(x: Int, y: Int) {
+        val tile = rt.worldTile(x, y)
+        check(tile in 1..4) { "No mineable tile at $x $y (tile=$tile, grounded=$grounded)" }
+        repeat(32) {
+            val result = rt.worldWorkMine(sid, meta[0] + 10000, x, y)
+            step()
+            if (rt.worldTile(x, y) == 0) return
+            check(result >= 0) { "Mine $x $y returned $result" }
+        }
+        error("Unbroken tile at $x $y")
+    }
+    private suspend fun SequenceScope<Unit>.sink(to: Int) {
+        repeat(200) {
+            idle(14)
+            if (grounded) {
+                if (feet == to) return
+                check(feet < to)
+                cut(column, feet)
+            }
+        }
+        error("Vein missed at $to")
+    }
+    private suspend fun SequenceScope<Unit>.tunnel(boss: Int) {
+        repeat(350) {
+            var fall = 0
+            while (!grounded && fall++ < 150) step()
+            check(grounded) { "No landing beneath $column for arena $boss" }
+            val p = wild()
+            when {
+                p[11] == boss -> {
+                    idle(45)
+                    if (wild()[11] == boss) return
+                }
+                p[26] == 93 -> act(93)
+                // The movement packet still describes the floor *before* an
+                // edit. Advance Rust once before consuming grounded again.
+                p[26] == 84 && boss == 2 -> { act(84); step() }
+                p[8] == 80 -> { act(80); step() }
+                else -> cut(column, feet)
+            }
+        }
+        error("Underground arena missed")
+    }
+    private suspend fun SequenceScope<Unit>.make(pattern: Int) {
+        var turns = 0
+        while (root(5)[15] != pattern) {
+            check(++turns <= 25)
+            use(5, 211)
+            idle(3)
+        }
+        use(5, 212)
+        idle(6)
+        if (pattern != 12) use(5, 213)
+        idle(6)
+    }
+    private suspend fun SequenceScope<Unit>.duel(id: Int) {
+        check(wild()[11] == id)
+        if (id == 7 || id == 8) {
+            // Pay the posted costs on the natural ledge. Return the lamp
+            // to the pack by ordinary mining before making the offering.
+            val brew = if (id == 7) 97 else 98
+            photo("seam")
+            act(96)
+            step()
+            check(wild()[26] == brew)
+            photo("garden")
+            act(brew)
+            step()
+            check(wild()[16] == brew)
+            photo("brewed")
+            cut(189, -31)
+            check(wild()[11] == id && wild()[16] == brew)
+        }
+        act(85)
+        var warnings = 0
+        var strikes = 0
+        repeat(2300) {
+            step()
+            val p = wild()
+            when (p[14]) {
+                1 -> {
+                    if (++warnings == 1) photo("warning-$id")
+                    idle(16)
+                    act(if (p[19] % 2 == 1) 86 else 87)
+                }
+                3 -> if (p[8] == 88) {
+                    idle(12)
+                    act(88)
+                    strikes++
+                }
+                4 -> {
+                    check(warnings > 0 && strikes > 0)
+                    act(89)
+                    cleared = cleared or (1 shl (id - 1))
+                    check(wild()[12] == cleared)
+                    photo("seal-$id")
+                    return
+                }
+                5 -> error("Defeated by $id")
+            }
+        }
+        error("No victory for $id")
+    }
+    private fun journey(reopened: Boolean) = sequence<Unit> {
+        idle(20)
+        if (reopened) {
+            photo("reopened")
+            return@sequence
+        }
+        check(column == 240 && wild()[12] == 0 && root(5)[16] == 0 && root(1)[8] == 0)
+        for (line in itinerary) {
+            command = line
+            val fields = line.split(' ')
+            fun arg(i: Int = 1) = fields[i].toInt()
+            when (fields[0]) {
+                "wait" -> idle(arg())
+                "move" -> repeat(arg(2)) { step(arg().toDouble()) }
+                "root" -> use(arg(), arg(2))
+                "tree" -> {
+                    repeat(root(1)[19]) { use(1, 124); idle(15) }
+                    idle(arg())
+                    use(1, 125)
+                }
+                // Exercise both the straight and side entrances with the
+                // same earned inventory. Return through the shaft we dug.
+                "walk" -> walk(if (!rot && arg()==318) 317 else arg())
+                "cut" -> { cut(arg(), arg(2)); idle(14) }
+                "sink" -> sink(arg())
+                "make" -> make(arg())
+                "oath" -> act(if (rot) 82 else 81)
+                "rise" -> rise()
+                "duel" -> {
+                    val boss=if (fields[1] == "oath") (if (rot) 8 else 7) else arg()
+                    if (boss==10 && !rot) {
+                        val before=wild()
+                        check(column==317 && before[8]==84 && before[13]==1 && before[26]==85)
+                        val floor=feet
+                        photo("passage")
+                        act(84)
+                        step()
+                        check(rt.worldTile(318,floor-1)==0 && rt.worldTile(318,floor-2)==0)
+                        check(rt.worldTile(318,floor)==3 && wild()[12]==cleared)
+                        photo("excavated")
+                        walk(318)
+                    }
+                    duel(boss)
+                    if (boss==10 && !rot) walk(317)
+                }
+                "lift" -> lift(required = true)
+                "tunnel" -> tunnel(arg())
+                "sky" -> rise(arg())
+                "photo" -> photo(fields[1])
+                else -> error("Unknown command $line")
+            }
+        }
+    }.iterator()
+
+    // Instrumentation thread only below. No save manipulation or activity reset.
+    private fun now() = SystemClock.uptimeMillis()
+    private fun log(message: String) {
+        val p = drawn.get()
+        val row = "${now()}\t${p?.tick}\t${p?.x}\t${p?.y}\tnightfall\t$message"
+        Log.i("NightWalk", row)
+        trace.appendText("$row\n")
+    }
+    private fun until(label: String, timeout: Long = 10000, ok: () -> Boolean) {
+        val limit = now() + timeout
+        while (now() < limit) {
+            failure?.let { throw it }
+            if (ok()) return
+            SystemClock.sleep(15)
+        }
+        error("Timeout waiting for $label during $command. Rendered tick ${drawn.get()?.tick}")
+    }
+    private fun shot(name: String) {
+        SystemClock.sleep(200)
+        val bitmap = checkNotNull(ui.takeScreenshot())
+        try {
+            val file = File(folder, "$stamp-nightfall-$name.png")
+            file.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+            log("image ${file.name}")
+        } finally {
+            bitmap.recycle()
+        }
+    }
+    private fun find(matches: (AccessibilityNodeInfo) -> Boolean): AccessibilityNodeInfo? {
+        val window = ui.rootInActiveWindow ?: return null
+        if (window.packageName?.toString() != test.targetContext.packageName) return null
+        val nodes = java.util.ArrayDeque<AccessibilityNodeInfo>()
+        nodes.add(window)
+        while (nodes.isNotEmpty()) {
+            val n = nodes.removeFirst()
+            if (n.isVisibleToUser && matches(n)) return n
+            for (i in 0 until n.childCount) n.getChild(i)?.let(nodes::add)
+        }
+        return null
+    }
+    private fun button(name: String) = find { n ->
+        n.isEnabled && n.isClickable && (name.equals(n.text?.toString(), true) ||
+            name.equals(n.contentDescription?.toString(), true))
+    }
+    private fun tap(name: String, scroll: Boolean = false) {
+        val area = Rect()
+        var nextScroll = now() + 600L
+        until(name) {
+            val hit = button(name)
+            if (hit == null && scroll && now() >= nextScroll) {
+                find { it.isScrollable }?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
+                nextScroll = now() + 500L
+            }
+            hit?.getBoundsInScreen(area)
+            hit != null && !area.isEmpty
+        }
+        log("tap $name $area")
+        val down = now()
+        for (action in intArrayOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+            val event = MotionEvent.obtain(down, now(), action, area.exactCenterX(), area.exactCenterY(), 0)
+            event.source = InputDevice.SOURCE_TOUCHSCREEN
+            try { check(ui.injectInputEvent(event, true)) } finally { event.recycle() }
+        }
+    }
+    private fun saveAndRead() {
+        tap("Pause")
+        tap("Save")
+        until("manual save receipt", 15000) { find { it.text?.toString() == "Saved and verified." } != null }
+        log("manual save verified")
+        shot("saved")
+        tap(ending.title, scroll = true)
+        until("epilogue") { button("Keep exploring") != null }
+        log("epilogue ${ending.title}")
+        shot("ending")
+        tap("Keep exploring")
+        until("continued play") { button("Pause") != null }
+    }
+    private fun validateSlot() {
+        val ctx = test.targetContext
+        check(ctx.getSharedPreferences("vesper_worlds_v1", 0).getString("active", null) == "ONE")
+        val b = ByteBuffer.wrap(File(ctx.filesDir, "vesperwake-world-slot-1.bin").readBytes())
+        check(b.int == 0x56504331 && b.getShort(6).toInt() == 4 && b.getLong(24) == 1963716225L &&
+            b.get(32).toInt() == 0)
+        val p = checkNotNull(drawn.get())
+        check(p.profile == 0 && p.nativeSeed == 1963716225L)
+        log("native + VPC1 verified seed=${p.nativeSeed} size=${p.profile} terrain=4")
+    }
+    private fun play(reopened: Boolean) {
+        check(BuildConfig.DEBUG && BuildConfig.RIVER_REPORT &&
+            test.targetContext.packageName == "com.shamelessabyss.vesperwake.qa.river")
+        folder.mkdirs()
+        trace.writeText("uptime_ms\ttick\tx\ty\tleg\tevent\n")
+        test.runOnMainSync { field.setTag(R.id.vesper_prisma_proof, drawn) }
+        try {
+            until("live continental frame", 30000) { (drawn.get()?.profile ?: -1) >= 0 }
+            validateSlot()
+            log("start ending=$ending reopened=$reopened accelerated JNI commands, touch save")
+            val path = journey(reopened)
+            val drive: (EidolithNativeRuntime, Long) -> Unit = { runtime, session ->
+                if (!done && pending == null) {
+                    try {
+                        if (sid == 0L) { rt = runtime; sid = session }
+                        check(session > 0 && sid == session && runtime === rt)
+                        if (path.hasNext()) path.next() else done = true
+                    } catch (t: Throwable) {
+                        failure = IllegalStateException("During $command at tick ${meta[0]} ${pose.contentToString()}", t)
+                        done = true
+                    }
+                }
+            }
+            test.runOnMainSync { activity.driveForDebug(drive) }
+            try {
+                until("journey", 360000) {
+                    pending?.let { frame ->
+                        until("render ${frame.name} tick ${frame.tick}", 15000) {
+                            val p = drawn.get()
+                            p?.tick == frame.tick && p.wildlife?.get(14) == frame.phase
+                        }
+                        log(frame.receipt)
+                        shot(frame.name)
+                        pending = null
+                    }
+                    done
+                }
+                failure?.let { throw it }
+            } finally {
+                test.runOnMainSync { activity.driveForDebug(null) }
+            }
+            val tick = checkNotNull(drawn.get()).tick
+            until("normal gameplay") { (drawn.get()?.tick ?: 0) >= tick + 2 }
+            check(NightfallEnding.read(drawn.get()?.wildlife) == ending)
+            saveAndRead()
+            log("complete ending=$ending reopened=$reopened")
+        } catch (t: Throwable) {
+            log("failed $command $t cause=${t.cause}")
+            throw t
+        } finally {
+            test.runOnMainSync { field.setTag(R.id.vesper_prisma_proof, null) }
+        }
+    }
+    fun run() = play(false)
+    fun verifyReopened() = play(true)
+}

@@ -234,12 +234,25 @@ impl VesperWorld {
     fn grove_species(&self, (x, y): Root) -> Option<u8> {
         let key = self.continental_key()?;
         let mut habitat = self.continental_cell(x, y)?.habitat;
-        // Continental preserves the highest islands. Existing GENESIS sky
-        // climate selects the wood on player-built lower aerial terraces.
-        if y < self.surface(x) - 8 {
+        // Never change V1 terrain or reroll an existing stem. In Deep Country
+        // the undersides of high islands sit over four different wind belts.
+        // Wide supported crowns catch seeds from that belt. Keep the exposed
+        // tips and single-tile rock spires for astral wood.
+        if !self.watershed_rules() && y < self.surface(x) - 8 {
             let absolute = self.absolute(y);
-            if absolute < key.size.dimensions().1 / 4 {
-                habitat = crate::wild::identity(key).world.cell(x, absolute)?.habitat;
+            let height = key.size.dimensions().1;
+            if absolute < height / 4 {
+                let sky = crate::wild::identity(key).world;
+                habitat = sky.cell(x, absolute)?.habitat;
+                if self.terrain_version() == 2
+                    && absolute < height / 8
+                    && [-2, -1, 0, 1, 2].iter().all(|dx| {
+                        wood_ground(self.natural(x + dx, y + 1))
+                            && self.natural(x + dx, y - 2) == TILE_AIR
+                    })
+                {
+                    habitat = sky.cell(x, height / 6)?.habitat;
+                }
             }
         }
         Some(habitat as u8 + 1)
@@ -298,7 +311,11 @@ impl VesperWorld {
         if !self.root_owner(x) {
             return None;
         }
-        let column = TerrainProfile::new(self.continental_key()?).column(x)?;
+        let column = if let Some(w) = self.world_plan().and_then(|p| p.watershed.as_ref()) {
+            w.column(x)?
+        } else {
+            TerrainProfile::new(self.continental_key()?).column(x)?
+        };
         let surface = self.surface(x);
         let y = if foot.abs_diff(surface) <= 8 {
             surface
@@ -316,7 +333,8 @@ impl VesperWorld {
         let slope = self.surface(x - 1).abs_diff(self.surface(x + 1));
         if y == surface
             && (slope > 3
-                || (x.abs_diff(self.world_plan().map_or(0, |plan| plan.spawn_x)) > 16
+                || ((self.watershed_rules()
+                    || x.abs_diff(self.world_plan().map_or(0, |plan| plan.spawn_x)) > 16)
                     && (shade > 3000 + u64::from(column.moisture) / 4
                         || (column.heat < 720 && slope > 1))))
         {
@@ -344,7 +362,9 @@ impl VesperWorld {
         Some((p, Stem::mature(species, old, lean)))
     }
     fn stem_at(&self, x: i32) -> Option<(Root, Stem)> {
-        let foot = self.grove_foot().1;
+        self.stem_near(x, self.grove_foot().1)
+    }
+    fn stem_near(&self, x: i32, foot: i32) -> Option<(Root, Stem)> {
         for (&p, &t) in self
             .roots
             .grove
@@ -379,6 +399,52 @@ impl VesperWorld {
             (id(self.seed, p) & 0xffff) as i32,
         ]
     }
+    // The viewport reader caches immutable strips. Explicit stems are capped by
+    // GRV1. Include passive growth and the actual fall pose, even on idle frames.
+    pub(crate) fn grove_view_key(&self) -> [i32; 28] {
+        let (cx, foot) = self.grove_foot();
+        let mut stamp = u64::from(self.roots.serial);
+        for (&p, &t) in &self.roots.grove.stems {
+            stamp = stamp.rotate_left(13) ^ id(self.seed, p);
+            for word in &self.grove_words(p, t)[2..6] {
+                stamp = stamp.wrapping_mul(0x100000001b3) ^ *word as u64;
+            }
+        }
+        let mut out = [0; 28];
+        out[..6].copy_from_slice(&[
+            cx.div_euclid(4) * 4,
+            foot,
+            stamp as i32,
+            (stamp >> 32) as i32,
+            self.terrain_epoch as i32,
+            (self.terrain_epoch >> 32) as i32,
+        ]);
+        out
+    }
+
+    pub(crate) fn grove_view_page(&self, offset: i32) -> [i32; 28] {
+        let (cx, foot) = self.grove_foot();
+        let first = cx.div_euclid(4) * 4 + offset;
+        let mut out = [0; 28];
+        for (i, words) in out.chunks_exact_mut(7).enumerate() {
+            let x = first + i as i32;
+            // Keep slopes and ridgelines in view through jumps. The local
+            // cave / island and any actual interaction always take precedence.
+            let found = self.stem_near(x, foot).or_else(|| {
+                let surface = self.surface(x);
+                if (9..=96).contains(&foot.abs_diff(surface)) {
+                    self.stem_near(x, surface)
+                } else {
+                    None
+                }
+            });
+            if let Some((p, t)) = found {
+                words.copy_from_slice(&self.grove_words(p, t));
+            }
+        }
+        out
+    }
+
     pub fn trees_frame(&self, offset: i32) -> [i32; 28] {
         let mut out = [0; 28];
         if self.continental_key().is_none() || offset.unsigned_abs() > 128 {
@@ -392,13 +458,60 @@ impl VesperWorld {
         out
     }
 
+    // Look for an actual standing column from which a cut can be made.
+    // Only a short dry route gets priority over the nearest canopy. This
+    // survey is read-only and cannot place terrain or grant an interaction.
+    fn walk_to_stem(&self, (x, y): Root, (tx, ty): Root) -> bool {
+        let dx = (tx - x).signum();
+        if !self.dry_footing(x, y) {
+            return false;
+        }
+        let mut prev = y;
+        for i in 1..=(tx - x).abs() {
+            let col = x + i * dx;
+            let floor = self.surface(col);
+            if prev.abs_diff(floor) > 1 || !self.dry_footing(col, floor) {
+                return false;
+            }
+            let low = prev.min(floor);
+            if self.tile(col, low - 2) != 0
+                || self.tile(col - dx, low - 2) != 0
+                || self.world_plan().is_some_and(|p| {
+                    p.reservations
+                        .iter()
+                        .any(|r| (r.left..=r.right).contains(&col))
+                })
+            {
+                return false;
+            }
+            let remaining = tx.abs_diff(col);
+            if remaining <= 2
+                && floor.abs_diff(ty) <= 1
+                && (remaining < 2 || self.tile(col + dx, floor.min(ty) - 1) == TILE_AIR)
+            {
+                return true;
+            }
+            prev = floor;
+        }
+        false
+    }
+
     fn grove_target(&self) -> (Option<(Root, Stem)>, i32) {
         let (x, y) = self.grove_foot();
         let mut target = None;
         let mut guide = None;
         let mut level = None;
+        let watershed = self.watershed_rules();
+        let first = if watershed && id(self.seed, (x, y)) & 1 == 1 {
+            -1
+        } else {
+            1
+        };
         for d in 0i32..=24 {
-            for dx in [d, -d].into_iter().take(if d == 0 { 1 } else { 2 }) {
+            for dx in [d * first, -d * first]
+                .into_iter()
+                .take(if d == 0 { 1 } else { 2 })
+            {
                 let Some((p, t)) = self.stem_at(x + dx) else {
                     continue;
                 };
@@ -412,6 +525,10 @@ impl VesperWorld {
                     && (d < 2 || self.tile(x + dx.signum(), y.min(p.1) - 1) == 0)
                 {
                     target = Some((p, t));
+                    break;
+                }
+                if watershed && d >= 2 && self.walk_to_stem((x, y), p) {
+                    level = Some(dx);
                     break;
                 }
                 // In old, ungraded Continental starts the nearest silhouette
@@ -429,7 +546,9 @@ impl VesperWorld {
             }
             if target.is_some()
                 || level.is_some()
-                || (d >= 2 && guide.is_some() && (self.world_plan().is_some() || d >= 12))
+                || (d >= 2
+                    && guide.is_some()
+                    && ((!watershed && self.world_plan().is_some()) || d >= 12))
             {
                 break;
             }
@@ -443,9 +562,14 @@ impl VesperWorld {
                 .unwrap_or(0),
         )
     }
+
     fn wood_site(&self, plant: bool) -> Option<Root> {
         let (x, y) = self.grove_foot();
         let g = &self.roots.grove;
+        // In C4 return a seed to the closest legal cut site first. Keep
+        // the old open-ground order as fallback, even at the stem cap.
+        let replant = plant && self.terrain_version() == crate::worldforge::watershed::COSMO_RIVER;
+        let mut clearing = None;
         for d in [1i32, -1, 2, -2] {
             if !plant && d.abs() > 1 {
                 continue;
@@ -473,9 +597,12 @@ impl VesperWorld {
             } else if self.stem_at(root.0).is_some() {
                 continue;
             }
-            return Some(destination);
+            if !replant {
+                return Some(destination);
+            }
+            clearing.get_or_insert(destination);
         }
-        None
+        clearing
     }
 
     pub fn grove_frame(&self, p: &mut [i32; 28]) {
@@ -497,6 +624,19 @@ impl VesperWorld {
             p[21..23].copy_from_slice(&f[5..]);
             p[27] = i32::from(t.yield_left);
         }
+        // A growing root has no action. Surface it only in the absence
+        // of a reachable cutting target, without stealing the trunk guide.
+        if target.is_none() && self.terrain_version() == crate::worldforge::watershed::COSMO_RIVER {
+            if let Some((&root, &t)) =
+                g.stems
+                    .range((x - 2, i32::MIN)..=(x + 2, i32::MAX))
+                    .find(|(r, stem)| {
+                        stem.stage == SAPLING && r.1.abs_diff(y) <= 1 && self.bare(**r, 2)
+                    })
+            {
+                p[15..20].copy_from_slice(&self.grove_words(root, t)[..5]);
+            }
+        }
         p[23] = g.ingredients.into();
         p[24] = g.wear.into();
         p[25] = g.seeds.into();
@@ -508,14 +648,15 @@ impl VesperWorld {
             // Three one-shot field finds. Dry banks supply windfall and
             // root fibre, flooded banks driftwood and weed. A chipped stone
             // can be lifted from the exposed footing without mining a tile.
+            // Keep the three one-shot finds in place while Android publishes
+            // the collection receipt. An old hit box can never become a
+            // different find or a request to craft.
             if g.ingredients == 7 {
-                p[3] = 123;
+                p[6] = 123;
             } else if wood_ground(self.tile(x, y)) && self.tile(x, y - 1) == 0 {
-                let mut slot = 3;
-                for i in 0..3 {
+                for (i, button) in p[3..6].iter_mut().enumerate() {
                     if g.ingredients & (1 << i) == 0 {
-                        p[slot] = 120 + i;
-                        slot += 1;
+                        *button = 120 + i as i32;
                     }
                 }
             }
@@ -537,6 +678,16 @@ impl VesperWorld {
                 && (g.stems.len() < CAP || g.stems.contains_key(&root))
             {
                 offer(124);
+                // Coppice only intact regrowth recorded by GRV1. A wild
+                // silhouette or half-cut trunk cannot be turned into bait.
+                if self.terrain_version() == crate::worldforge::watershed::COSMO_RIVER
+                    && t.hp == t.limit()
+                    && g.stems.get(&root) == Some(&t)
+                    && self.inventory[TILE_MOSS as usize]
+                        <= crate::vesper_world::MAX_EDITS as i32 - 2
+                {
+                    offer(131);
+                }
             }
         }
         if g.seeds > 0 && self.wood_site(true).is_some() {
@@ -572,7 +723,7 @@ impl VesperWorld {
     pub fn grove_use(&mut self, v: i32) -> bool {
         let mut p = [0; 28];
         self.grove_frame(&mut p);
-        if !(120..=130).contains(&v) || !p[3..7].contains(&v) {
+        if !(120..=131).contains(&v) || !p[3..7].contains(&v) {
             return false;
         }
         match v {
@@ -668,11 +819,164 @@ impl VesperWorld {
                 self.roots.grove.wear = 48;
             }
             130 => self.roots.grove.wear = 8,
+            131 => {
+                let g = &mut self.roots.grove;
+                if self.clock_ticks < g.next_bite {
+                    return false;
+                }
+                let Some(stem) = g.stems.get_mut(&(p[15], p[16])) else {
+                    return false;
+                };
+                stem.stage = SAPLING;
+                stem.hp = 0;
+                stem.yield_left = 0;
+                stem.due = self.clock_ticks.saturating_add(stem.grain().seconds * HZ);
+                g.wear -= 1;
+                g.next_bite = self.clock_ticks.saturating_add(12);
+                self.inventory[TILE_MOSS as usize] += 2;
+            }
             _ => return false,
         }
         true
     }
 
+    // Sky trees root in their own humus over natural Aetherstone. Once
+    // cut, that shallow organic bed survives only on the original support.
+    fn aerial_root_mat(&self, p: Root) -> bool {
+        self.roots
+            .grove
+            .stems
+            .get(&p)
+            .is_some_and(|t| matches!(t.species, 3 | 4) && matches!(t.stage, STUMP | SAPLING))
+            && !self.edits.contains_key(&p)
+            && self
+                .continental_cell(p.0, p.1)
+                .is_some_and(|c| c.matter == Matter::Aetherstone)
+    }
+
+    // A persisted cut is also a perch. GRV1 is the sole seed receipt.
+    // A swift or finch can return over the same root after a cold load.
+    pub(crate) fn wind_perch(&self) -> Option<(Root, i32)> {
+        use crate::worldforge::watershed::COSMO_RIVER;
+        if self.terrain_version() != COSMO_RIVER || !self.roots.active {
+            return None;
+        }
+        let (cx, cy) = self.grove_foot();
+        self.roots
+            .grove
+            .stems
+            .range((cx - 8, i32::MIN)..=(cx + 8, i32::MAX))
+            .filter(|(_, s)| s.stage == STUMP && matches!(s.species, 3 | 4))
+            .find_map(|(&p, t)| {
+                let (x, y) = p;
+                let kind = if t.species == 3 { 8 } else { 10 };
+                (y.abs_diff(cy) <= 7
+                    && (self.tile(x, y) == TILE_MOSS || self.aerial_root_mat(p))
+                    && self.bare(p, 4)
+                    && (1..=4).all(|j| !self.flowing(x, y - j))
+                    && !self.ruin_reserved(p))
+                .then_some((p, kind))
+            })
+    }
+    pub(crate) fn wind_sow(&mut self, p: Root, kind: i32) -> bool {
+        use crate::worldforge::{
+            cosmogenesis::CosmoMatter,
+            overdrive::{AiActor, AiGoal, AiSpeciesKind, LocomotionClass},
+        };
+        if self.wind_perch() != Some((p, kind)) || self.wild.hunt.is_some() {
+            return false;
+        }
+        let (x, y) = p;
+        let mut carrier = AiActor::new(
+            id(self.seed, p),
+            AiSpeciesKind::SeedCarrier,
+            LocomotionClass::Fly,
+            x,
+            y - 1,
+        );
+        carrier.tick(
+            |u, v| {
+                if self.tile(u, v) == TILE_MOSS {
+                    CosmoMatter::Topsoil
+                } else if self.aerial_root_mat((u, v)) {
+                    CosmoMatter::Loam
+                } else {
+                    CosmoMatter::Stone
+                }
+            },
+            &[],
+        );
+        if carrier.goal != AiGoal::DisperseSeed
+            || carrier.seeds_planted != 1
+            || !self.shoot_can_grow(p, false)
+        {
+            return false;
+        }
+        let Some(t) = self.roots.grove.stems.get_mut(&p) else {
+            return false;
+        };
+        if t.stage != STUMP {
+            return false;
+        }
+        t.stage = SAPLING;
+        t.due = self.clock_ticks.saturating_add(t.grain().seconds * HZ);
+        true
+    }
+
+    // One local habitat test at the existing growth deadline. GRV1 keeps
+    // the stage and next opportunity. No parallel ecology clock or payout.
+    fn shoot_can_grow(&self, p: Root, aquatic: bool) -> bool {
+        use crate::worldforge::{
+            overdrive::{EcoPatch, EcologySim},
+            watershed::COSMO_RIVER,
+        };
+        if self.terrain_version() != COSMO_RIVER {
+            return true;
+        }
+        let (x, y) = p;
+        let spring = self.flowing(x, y - 1);
+        let mut lamp = false;
+        let mut open = true;
+        for h in 1..=8 {
+            if self.tile(x, y - h) != TILE_AIR {
+                open = false;
+                lamp |= self.is_placed_lumen(x, y - h);
+                break;
+            }
+        }
+        for sign in [-1, 1] {
+            lamp |= (1..=4).any(|h| self.is_placed_lumen(x + sign, y - h));
+        }
+        let damp = self.weather_is_rain(x) || [-1, 1].iter().any(|d| self.flowing(x + d, y - 1));
+        let soil = matches!(self.tile(x, y), 1 | 2) || self.aerial_root_mat(p);
+        let patch_id = id(self.seed, p);
+        let now = self.clock_ticks.max(1) as u64;
+        let mut test = EcologySim::new();
+        test.patches.insert(
+            patch_id,
+            EcoPatch {
+                patch_id,
+                moisture: if spring && !aquatic {
+                    0
+                } else if damp || spring {
+                    950
+                } else {
+                    400
+                },
+                light: if lamp || open || y > self.surface(x) + 8 {
+                    750
+                } else {
+                    120
+                },
+                nutrients: if soil || damp || lamp { 480 } else { 80 },
+                canopy: if open { 0 } else { 800 },
+                biomass: 0,
+                dormant: false,
+                last_tick: now - 1,
+            },
+        );
+        test.advance_to(now).births == 1
+    }
     pub fn grove_tick(&mut self) {
         if self.roots.grove.stems.is_empty() {
             return;
@@ -715,6 +1019,13 @@ impl VesperWorld {
                 _ => None,
             });
         if let Some((p, mut t)) = pending {
+            if matches!(t.stage, STUMP | SAPLING)
+                && !self.shoot_can_grow(p, matches!(t.species, 6..=8))
+            {
+                t.due = now.saturating_add(180);
+                self.roots.grove.stems.insert(p, t);
+                return;
+            }
             match t.stage {
                 STAIR => {
                     self.roots.grove.stems.remove(&p);
@@ -771,6 +1082,245 @@ mod tests {
         assert_eq!(loaded.roots.grove, w.roots.grove);
         loaded
     }
+    #[test]
+    fn replant_preserves_the_clearing_for_a_home() {
+        fn use_page(w: &mut VesperWorld, page: i32, verb: i32) {
+            let p = w.roots_frame(page);
+            assert!(p[3..7].contains(&verb), "{verb} missing in {p:?}");
+            let rev = p[1] as u32;
+            assert!(w.roots_use(w.world_session_id, rev, verb));
+            assert!(!w.roots_use(w.world_session_id, rev, verb));
+        }
+        let key = WorldKey {
+            id: [21; 16],
+            seed: 2047400137,
+            size: Size::Tiny,
+        };
+        let mut w = VesperWorld::begin_continental_versioned(
+            key,
+            crate::worldforge::watershed::COSMO_RIVER,
+            1,
+        )
+        .unwrap();
+        let wait = |w: &mut VesperWorld, n| {
+            for _ in 0..n {
+                w.step_tick(0., false);
+            }
+        };
+        wait(&mut w, 20);
+        for v in 120..=123 {
+            use_verb(&mut w, v);
+        }
+        let tree = w.roots_frame(1);
+        assert_eq!((tree[15], tree[16]), (291, 7));
+        for _ in 0..tree[19] {
+            use_verb(&mut w, 124);
+            wait(&mut w, 15);
+        }
+        wait(&mut w, 24);
+        use_verb(&mut w, 125);
+        w = reopen(&w);
+        assert_eq!(w.wood_site(true), Some((291, 7)));
+        use_verb(&mut w, 126);
+        assert_eq!(w.roots.grove.seeds, 0);
+        assert_eq!(w.roots.grove.stems[&(291, 7)].stage, SAPLING);
+        use_page(&mut w, 3, 163);
+        w = reopen(&w);
+        for _ in 0..2 {
+            use_page(&mut w, 3, 165);
+        }
+        wait(&mut w, 700);
+        for _ in 0..17 {
+            w.step_tick(1., false);
+        }
+        wait(&mut w, 12);
+        assert_eq!(w.grove_foot(), (294, 7));
+        use_page(&mut w, 6, 215);
+        use_page(&mut w, 6, 218);
+        w = reopen(&w);
+        assert_eq!(w.roots_frame(6)[17], 1);
+        use_page(&mut w, 6, 224);
+        w = reopen(&w);
+        assert_eq!(w.roots_frame(6)[17], 3);
+        use_page(&mut w, 6, 215);
+        w = reopen(&w);
+        assert_eq!(w.roots_frame(6)[17], 1);
+        assert_eq!(w.roots_frame(6)[8], 4);
+        assert_eq!(w.roots_frame(3)[11], 80);
+    }
+
+    #[test]
+    fn gathering_keeps_bark_and_flake_on_their_original_targets() {
+        let mut w = begin(8);
+        assert_eq!(&w.roots_frame(1)[3..7], &[120, 121, 122, 0]);
+        use_verb(&mut w, 120);
+        assert_eq!(&w.roots_frame(1)[3..7], &[0, 121, 122, 0]);
+        use_verb(&mut w, 121);
+        w = reopen(&w);
+        assert_eq!(&w.roots_frame(1)[3..7], &[0, 0, 122, 0]);
+        use_verb(&mut w, 122);
+        assert_eq!(&w.roots_frame(1)[3..7], &[0, 0, 0, 123]);
+        use_verb(&mut w, 123);
+    }
+
+    #[test]
+    fn aerial_forests_are_harvestable_without_building_a_platform() {
+        let key = WorldKey {
+            id: [20; 16],
+            seed: 40101,
+            size: Size::Tiny,
+        };
+        let mut w = VesperWorld::begin_continental_versioned(key, 2, 1).unwrap();
+        for _ in 0..12 {
+            w.step_tick(0., false);
+        }
+        for verb in 120..=123 {
+            use_verb(&mut w, verb);
+        }
+        let (width, height) = key.size.dimensions();
+        let offset = w.world_plan().unwrap().y_offset;
+        let mut seen = [false; 5];
+        // Survey the real upper islands. Move the observer only. The terrain,
+        // inventory, trees, harvest commands and reloaded states are all live.
+        for x in -width / 2 + 6..width / 2 - 6 {
+            if !w.root_owner(x) {
+                continue;
+            }
+            for abs in 8..height / 8 {
+                let y = abs - offset;
+                if w.natural(x, y) == TILE_AIR || w.natural(x, y - 1) != TILE_AIR {
+                    continue;
+                }
+                let mut a = w.clone();
+                a.x = f64::from(x) + 0.5;
+                a.y = f64::from(y) - 0.723;
+                a.vy = 0.;
+                for _ in 0..12 {
+                    a.step_tick(0., false);
+                }
+                let p = a.roots_frame(1);
+                if !a.is_grounded() || p[15] != x || p[16] != y || !(1..=5).contains(&p[18]) {
+                    continue;
+                }
+                let index = (p[18] - 1) as usize;
+                if seen[index] {
+                    continue;
+                }
+                let packet = a.trees_frame(0);
+                assert_eq!(packet[3], p[18]);
+                assert_eq!(reopen(&a).trees_frame(0), packet);
+                for _ in 0..p[19] {
+                    use_verb(&mut a, 124);
+                    for _ in 0..15 {
+                        a.step_tick(0., false);
+                    }
+                }
+                for _ in 0..30 {
+                    a.step_tick(0., false);
+                }
+                use_verb(&mut a, 125);
+                let loaded = reopen(&a);
+                assert!(loaded.roots.timber > 0);
+                println!(
+                    "species={} x={} y={} timber={}",
+                    p[18], x, y, loaded.roots.timber
+                );
+                seen[index] = true;
+                if seen.iter().all(|&v| v) {
+                    return;
+                }
+            }
+        }
+        panic!("missing harvests on untouched aerial ledges: {seen:?}");
+    }
+
+    #[test]
+    fn wind_birds_land_on_harvested_c4_stumps() {
+        let key = WorldKey {
+            id: [20; 16],
+            seed: 40101,
+            size: Size::Tiny,
+        };
+        let mut w = VesperWorld::begin_continental_versioned(key, 4, 1).unwrap();
+        for _ in 0..12 {
+            w.step_tick(0., false);
+        }
+        for verb in 120..=123 {
+            use_verb(&mut w, verb);
+        }
+        let (width, height) = key.size.dimensions();
+        let offset = w.world_plan().unwrap().y_offset;
+        let mut seen = [false; 2];
+        // Survey the real upper islands. Move the observer only. The terrain,
+        // inventory, trees, harvest commands and reloaded states are all live.
+        for x in -width / 2 + 6..width / 2 - 6 {
+            if !w.root_owner(x) {
+                continue;
+            }
+            for abs in 8..height / 4 {
+                let y = abs - offset;
+                if w.natural(x, y) == TILE_AIR || w.natural(x, y - 1) != TILE_AIR {
+                    continue;
+                }
+                let mut a = w.clone();
+                a.x = f64::from(x) + 0.5;
+                a.y = f64::from(y) - 0.723;
+                a.vy = 0.;
+                for _ in 0..12 {
+                    a.step_tick(0., false);
+                }
+                let p = a.roots_frame(1);
+                if !a.is_grounded() || p[15] != x || p[16] != y || !(3..=4).contains(&p[18]) {
+                    continue;
+                }
+                let index = (p[18] - 3) as usize;
+                if seen[index] {
+                    continue;
+                }
+                let packet = a.trees_frame(0);
+                assert_eq!(packet[3], p[18]);
+                assert_eq!(reopen(&a).trees_frame(0), packet);
+                for _ in 0..p[19] {
+                    use_verb(&mut a, 124);
+                    for _ in 0..15 {
+                        a.step_tick(0., false);
+                    }
+                }
+                for _ in 0..30 {
+                    a.step_tick(0., false);
+                }
+                use_verb(&mut a, 125);
+                let mut loaded = reopen(&a);
+                let Some((pos, bird)) = loaded.wind_perch() else {
+                    continue;
+                };
+                assert_eq!(pos, (x, y));
+                let timber = loaded.roots.timber;
+                let mut seen_bird = false;
+                for _ in 0..167 {
+                    loaded.step_tick(0., false);
+                    seen_bird |= loaded.wild_frame()[1] == bird;
+                }
+                if !seen_bird || loaded.roots.grove.stems[&pos].stage != SAPLING {
+                    continue;
+                }
+                let reopened = reopen(&loaded);
+                assert_eq!(reopened.roots.timber, timber);
+                assert_eq!(reopened.wind_perch(), None);
+                assert!(loaded.roots.timber > 0);
+                println!(
+                    "species={} x={} y={} timber={}",
+                    p[18], x, y, loaded.roots.timber
+                );
+                seen[index] = true;
+                if seen.iter().all(|&v| v) {
+                    return;
+                }
+            }
+        }
+        panic!("missing harvests on untouched aerial ledges: {seen:?}");
+    }
+
     #[test]
     fn first_hatchet_and_first_tree() {
         let mut completed = 0;
@@ -846,6 +1396,60 @@ mod tests {
     }
 
     #[test]
+    fn wind_perch_reopens_once_and_needs_light() {
+        let mut w = VesperWorld::begin_continental_versioned(
+            WorldKey {
+                seed: 22001,
+                id: [16; 16],
+                size: Size::Tiny,
+            },
+            4,
+            41,
+        )
+        .unwrap();
+        w.roots.active = true;
+        let (cx, cy) = w.grove_foot();
+        let p = (cx - 8..=cx + 8)
+            .map(|x| (x, w.surface(x)))
+            .find(|&p| {
+                !w.ruin_reserved(p)
+                    && p.1.abs_diff(cy) <= 7
+                    && w.bare(p, 8)
+                    && w.tile(p.0, p.1) == TILE_MOSS
+            })
+            .unwrap();
+        w.clock_ticks = 90;
+        w.roots.grove.axe = 1;
+        w.roots.grove.stems.insert(
+            p,
+            Stem {
+                species: 4,
+                stage: STUMP,
+                hp: 0,
+                lean: 1,
+                yield_left: 0,
+                due: 9000,
+            },
+        );
+        let (x, y) = p;
+        assert_eq!(w.wind_perch(), Some((p, 10)));
+        assert!(w.change_tile(x, y - 6, 3));
+        assert!(!w.wind_sow(p, 10));
+        assert!(w.change_tile(x, y - 6, TILE_AIR));
+        let mut copy = reopen(&w);
+        let kit = copy.inventory;
+        assert_eq!(copy.wind_perch(), Some((p, 10)));
+        for _ in 0..98 {
+            copy.wildlife_tick();
+            copy.clock_ticks += 1;
+        }
+        assert_eq!(copy.roots.grove.stems[&p].stage, SAPLING);
+        let mut again = reopen(&copy);
+        assert!(!again.wind_sow(p, 10));
+        assert_eq!(again.inventory, kit);
+        assert_eq!(again.roots.timber, 0);
+    }
+    #[test]
     fn growth_waits_for_clearance() {
         let mut w = begin(8);
         let (cx, y) = w.grove_foot();
@@ -904,6 +1508,32 @@ mod tests {
             bad[i] = invalid;
             assert!(Grove::decode(&bad).is_err(), "offset {i}");
         }
+    }
+
+    #[test]
+    fn resident_groves_are_stable_across_negative_seams_and_preserve_legacy_reads() {
+        let mut w = begin(8);
+        let mut seen = 0;
+        for x in -66..67 {
+            w.x = x as f64 + 0.25;
+            let before = w.encode_save();
+            let key = w.roots_frame(96);
+            let base = key[0];
+            assert!((0..4).contains(&(x - base)));
+            let a = w.roots_frame(160);
+            let old = w.trees_frame(base - x);
+            for (i, col) in old.chunks_exact(7).enumerate() {
+                if col[2] != 0 {
+                    assert_eq!(col, &a[7 * i..7 * i + 7]);
+                    seen += 1;
+                }
+            }
+            assert_eq!(w.encode_save(), before);
+            w.x += 4.;
+            assert_eq!(w.roots_frame(159), a);
+            assert_eq!(w.roots_frame(191), w.grove_view_page(124));
+        }
+        assert!(seen > 0);
     }
 
     #[test]

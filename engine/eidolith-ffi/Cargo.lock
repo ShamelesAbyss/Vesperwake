@@ -5,6 +5,9 @@ version = 3
 [[package]]
 name = "eidolith"
 version = "0.1.0"
+dependencies = [
+ "eidolith-horizon-stream",
+]
 
 [[package]]
 name = "eidolith-ffi"
@@ -12,3 +15,7 @@ version = "0.1.0"
 dependencies = [
  "eidolith",
 ]
+
+[[package]]
+name = "eidolith-horizon-stream"
+version = "0.1.0"

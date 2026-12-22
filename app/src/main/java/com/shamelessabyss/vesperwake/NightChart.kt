@@ -1,0 +1,360 @@
+// SPDX-License-Identifier: Apache-2.0
+package com.shamelessabyss.vesperwake
+
+import com.shamelessabyss.vesperwake.core.*
+import kotlin.math.*
+
+/** Main-thread cartography from confirmed frames only. No native sampling,
+ * prediction, terrain generation, or serialized world state. The sheet and
+ * the mini share one bounded survey for the lifetime of this Field. */
+internal class NightChart {
+    companion object {
+        const val LIMIT=768
+        const val ROCK=2
+        const val WATER=3
+        const val GRASS=4
+        const val TRACK=5
+        const val RADIUS=14
+        private const val AIR=1
+        private const val VOID=0
+        private fun key(x:Int,y:Int)=(x.toLong() shl 32) or (y.toLong() and 0xffffffffL)
+        private fun offset(x:Int,y:Int)=(x and 15) or ((y and 15) shl 4)
+        private val colors=intArrayOf(0xff110f23.toInt(),0xff302546.toInt(),0xff986c82.toInt(),
+            0xff59bbef.toInt(),0xff70d5aa.toInt(),0xffffc772.toInt())
+    }
+
+    private val sheets=LinkedHashMap<Long,ByteArray>(64,.75f,true)
+    private val finds=LinkedHashMap<Long,NightStores.Location>()
+    private val profile=IntArray(RADIUS*2+1)
+    private val trace=IntArray(profile.size)
+    private var session=0L
+    private var epoch=Long.MIN_VALUE
+    private var tick=Long.MIN_VALUE
+    private var label=""
+    private var home:NightStores.Location?=null
+    private var pack:NightStores.Location?=null
+    private fun published(location:NightStores.Location?)=location?.takeIf { NightHeading.inBounds(it) }
+    private var target:Trailmark?=null
+    private var pins:List<Trailmark> = emptyList()
+    private val waypoints=arrayOfNulls<NightWaypoint>(NightWaypoint.COUNT)
+    private var observed=0L
+    var following:NightWaypoint?=null; private set
+    private var destination:NightStores.Location?=null
+    var guidance:NightHeading?=null; private set
+    fun waypoint(slot:Int)=waypoints.getOrNull(slot)
+    fun follow(slot:Int?) {
+        if(slot!=null && waypoint(slot)==null) return
+        following=slot?.let(::waypoint)
+        destination=null
+        guidance=following?.heading
+        updateLabel()
+    }
+    /** Only accept the actual object from this Field's latest Camp or Market
+     * observation. Navigation never submits a command or sets a trailmark. */
+    fun guideTo(point:NightStores.Location):Boolean {
+        if(!ready || (point!==home && point!==pack)) return false
+        val aim=NightHeading.location(point) ?: return false
+        following=null
+        destination=point
+        guidance=aim
+        updateLabel()
+        return true
+    }
+    fun erase(slot:Int) {
+        if(slot !in waypoints.indices) return
+        waypoints[slot]=null
+        if(following?.slot==slot) follow(null)
+    }
+    fun pin(slot:Int,hit:NightHits,pixel:Int):NightWaypoint? {
+        if(hit.source!==this || hit.revision!=observed || pixel !in hit.cells.indices) return null
+        val where=hit.cells[pixel]
+        if(where==Long.MIN_VALUE) return null
+        return pin(slot,(where shr 32).toInt(),where.toInt())
+    }
+    fun pin(slot:Int,tx:Int,ty:Int):NightWaypoint? {
+        if(slot !in waypoints.indices || tx !in -1_000_096..1_000_096 || ty !in -1024..1024 ||
+            cell(tx,ty)==VOID) return null
+        // A second tap on the same point recalls it instead of covering it.
+        val point=waypoints.firstOrNull { it?.x==tx && it.y==ty } ?: NightWaypoint(slot,tx,ty)
+        waypoints[point.slot]=point
+        follow(point.slot)
+        return point
+    }
+    private fun updateLabel() {
+        // Clearing or replacing the nearest dropped pack ends its bearing.
+        // Equal fresh reports retain the selected point.
+        if(destination!=null && destination!=home && destination!=pack) {
+            destination=null
+            guidance=null
+        }
+        val mark=target
+        label=guidance?.compass(x,y) ?: if(mark==null) "X $x" else {
+            val d=mark.x-x
+            "M${mark.id} "+when { d<0 -> "W ${-d}"; d>0 -> "E $d"; else -> "X 0" }
+        }
+    }
+    var x=0; private set
+    var y=0; private set
+    var region=""; private set
+    var depth:Int?=null; private set
+    var miniEnabled=true
+    val ready get()=sheets.isNotEmpty()
+    val sheetCount get()=sheets.size
+    val landmarks get()=finds.values
+    val flags get()=pins
+    val destinations get()=listOfNotNull(home,pack)
+    val bearing get()=target
+
+    fun stores(stores:NightStores) {
+        home=published(stores.home)
+        pack=published(stores.dropped)
+        updateLabel()
+    }
+
+    fun cell(x:Int,y:Int):Int=sheets[key(x shr 4,y shr 4)]?.get(offset(x,y))?.toInt() ?: VOID
+
+    /** Omit the padding outside the display, looking no further than ten
+     * columns. Stop at the first solid face and collapse ore into rock. */
+    fun observe(sid:Long,time:Long,px:Double,py:Double,revision:Long,
+                left:Int,top:Int,cols:Int,rows:Int,cells:IntArray,geology:ByteArray?,
+                light:PrismaVisibilityMask?,strata:StrataSlice?,landmark:FieldLandmark?,
+                marks:List<Trailmark>,focused:Int?,road:WaterRoad?,biome:Biome,
+                spanX:Float,spanY:Float) {
+        if(cols !in 1..16384 || rows !in 1..16384 || cols*rows !in 1..16384 ||
+            cells.size<cols*rows || !px.isFinite() || !py.isFinite() ||
+            px !in -1_000_096.0..1_000_096.0 || py !in -1024.0..1024.0 ||
+            !spanX.isFinite() || !spanY.isFinite() || spanX<2f || spanY<2f) return
+        val cx=floor(px).toInt()
+        val cy=floor(py).toInt()
+        if(cx-left !in 0 until cols || cy-top !in 0 until rows) return
+        if(sid!=session || time<tick) {
+            sheets.clear(); finds.clear()
+            waypoints.fill(null)
+            following=null
+            destination=null
+            guidance=null
+            home=null; pack=null
+            session=sid
+        }
+        if(ready && cx==x && cy==y && focused==target?.id && marks===pins &&
+            time>=tick && time-tick<if(revision==epoch)24L else 5L) return
+        x=cx; y=cy
+        observed++
+        tick=time
+        epoch=revision
+        region=if(road?.expedition==true) road.region else
+            if(biome==Biome.LANTERNFEN) "Lanternfen" else "Vitrial Steppe"
+        val column=if(strata==null) -1 else x-strata.first
+        depth=if(strata!=null && column in 0 until strata.columns)
+            (y-strata.elevation(column)+1).coerceAtLeast(0) else null
+        pins=marks
+        target=marks.firstOrNull { it.id==focused }
+        // Values from pages already published to the HUD take precedence.
+        road?.roots?.let { panel ->
+            if(panel.page==6) home=published(NightStores.from(null,panel.p,null,null).home)
+            if(panel.page==3) pack=published(NightStores.from(panel.p,null,null,null).dropped)
+        }
+        updateLabel()
+        val rx=min(10,(spanX/2-1).toInt())
+        val ry=min(6,(spanY/2-1).toInt())
+        val minX=max(x-rx,left); val maxX=min(x+rx,left+cols-1)
+        val minY=max(y-ry,top); val maxY=min(y+ry,top+rows-1)
+        val start=(y-top)*cols+x-left
+        fun clear(dx:Int,dy:Int):Boolean {
+            val steps=max(abs(dx),abs(dy))
+            for(i in 1 until steps) {
+                val mx=(dx*i+if(dx<0) -steps/2 else steps/2)/steps
+                val my=(dy*i+if(dy<0) -steps/2 else steps/2)/steps
+                if(cells[start+my*cols+mx]!=Tile.AIR.ordinal) return false
+            }
+            return true
+        }
+        for(v in (minY shr 4)..(maxY shr 4)) for(u in (minX shr 4)..(maxX shr 4)) {
+            val k=key(u,v)
+            var bytes=sheets[k]
+            val baseX=u*16; val baseY=v*16
+            for(j in max(minY,baseY)..min(maxY,baseY+15)) {
+                for(i in max(minX,baseX)..min(maxX,baseX+15)) {
+                    val idx=(j-top)*cols+i-left
+                    val distance=max(abs(i-x),abs(j-y))
+                    if(distance>2 && light!=null && (idx>=light.size || !light.isLit(idx))) continue
+                    if(!clear(i-x,j-y)) continue
+                    if(bytes==null) {
+                        if(sheets.size>=LIMIT) sheets.remove(sheets.keys.first())
+                        bytes=ByteArray(256)
+                        sheets[k]=bytes
+                    }
+                    val off=offset(i,j)
+                    val tile=cells[idx]
+                    val value=when {
+                        i==x && j==y -> TRACK
+                        tile==Tile.MOSS.ordinal -> GRASS
+                        tile!=Tile.AIR.ordinal -> ROCK
+                        bytes[off].toInt()==TRACK -> TRACK
+                        geology?.getOrNull(idx)?.toInt()==8 -> WATER
+                        else -> AIR
+                    }
+                    bytes[off]=value.toByte()
+                }
+            }
+        }
+        if(landmark!=null && abs(landmark.x-x)<=1 && abs(landmark.y-y)<=1 &&
+            cell(landmark.x,landmark.y)!=VOID && (light==null ||
+                ((landmark.y-top)*cols+landmark.x-left).let { it in 0 until light.size && light.isLit(it) })) {
+            val k=key(landmark.x,landmark.y)
+            if(k !in finds && finds.size>=32) finds.remove(finds.keys.first())
+            finds[k]=NightStores.Location(landmark.kind.title,landmark.x,landmark.y)
+        }
+        // Cache a profile so idle frames are allocation free.
+        for(n in profile.indices) {
+            profile[n]=0; trace[n]=0
+            for(r in 0..12) {
+                val dy=if(r%2==0) -(r/2) else (r+1)/2
+                val tile=cell(x+n-RADIUS,y+dy)
+                if(tile==TRACK && trace[n]==0) trace[n]=dy+7
+                if(tile in ROCK..GRASS && profile[n]==0) profile[n]=(tile shl 8) or (dy+7)
+            }
+        }
+    }
+
+    /** Local relief and breadcrumb trail. Never borrow the HUD reserve.
+     * 5 border quads + 58 samples + 5 marker quads + <=12 glyphs. */
+    fun mini(batch:LumenQuadBatch,atlas:LumenUiAtlas?,right:Float,top:Float,scale:Float,
+             room:Float,height:Float) {
+        if(!miniEnabled || !ready || room<110*scale || height<top+235*scale ||
+            batch.maxQuads-batch.count<400 || scale<=0f) return
+        val left=right-103f*scale
+        val s=3.25f*scale
+        val midX=(left+right)*.5f
+        val midY=top+25f*scale
+        batch.panel(left,top,right,top+61f*scale,0xbf141126.toInt(),0xaa68567c.toInt(),scale)
+        for(n in profile.indices) {
+            val xx=midX+(n-RADIUS)*s
+            val v=profile[n]
+            if(v!=0) {
+                val yy=midY+((v and 255)-7)*s
+                batch.rect(xx-s*.5f,yy,xx+s*.5f,yy+s,colors[v ushr 8])
+            }
+            if(trace[n]!=0) {
+                val yy=midY+(trace[n]-7)*s
+                batch.rect(xx-scale,yy-scale,xx+scale,yy+scale,colors[TRACK])
+            }
+        }
+        val pin=target
+        if(pin!=null) {
+            val xx=midX+(pin.x-x).coerceIn(-RADIUS,RADIUS)*s
+            val yy=midY+(pin.y-y).coerceIn(-6,6)*s
+            batch.rect(xx-scale,yy-4*scale,xx+scale,yy+3*scale,0xffd892fc.toInt())
+        }
+        val point=guidance
+        if(point!=null && (point.x!=x || point.y!=y)) {
+            // Clip the ray to the relief's edge without skewing the bearing.
+            val dx=(point.x-x).toFloat()
+            val dy=(point.y-y).toFloat()
+            val trim=max(1f,max(abs(dx)/RADIUS,abs(dy)/6f))
+            val xx=midX+s*dx/trim
+            val yy=midY+s*dy/trim
+            batch.rect(xx-3*scale,yy-3*scale,xx+3*scale,yy+3*scale,colors[0])
+            batch.rect(xx-2*scale,yy-2*scale,xx+2*scale,yy+2*scale,point.color)
+        }
+        batch.rect(midX-s,midY-scale,midX+s,midY+scale,-1)
+        batch.rect(midX-scale,midY-s,midX+scale,midY+s,-1)
+        if(atlas!=null) {
+            val size=min(11f,93f/atlas.measureWidth(label,1f).coerceAtLeast(1f))
+            batch.text(atlas,label,left+5*scale,top+47*scale,size*scale,point?.color ?: 0xffffdda8.toInt())
+        }
+    }
+
+    data class Viewport(val x:Int,val y:Int,val step:Float)
+    fun fit(width:Int,height:Int):Viewport {
+        var a=x; var b=x; var c=y; var d=y
+        fun add(i:Int,j:Int) { a=min(a,i); b=max(b,i); c=min(c,j); d=max(d,j) }
+        for(k in sheets.keys) {
+            val tx=(k shr 32).toInt()*16; val ty=k.toInt()*16
+            add(tx,ty); add(tx+15,ty+15)
+        }
+        for(pin in pins) add(pin.x,pin.y)
+        for(pin in waypoints) if(pin!=null) add(pin.x,pin.y)
+        for(pos in destinations) add(pos.x,pos.y)
+        for(pos in landmarks) add(pos.x,pos.y)
+        return Viewport((a+b)/2,(c+d)/2,max(.125f,max((b-a+2f)/(width-20),(d-c+2f)/(height-20))))
+    }
+
+    /** Small pixel map for the paused Android dialog. At overview scale,
+     * select the most useful sample per pixel regardless of traversal order. */
+    fun pixels(width:Int,height:Int,view:Viewport,hit:NightHits?=null,letterScale:Int=1):IntArray {
+        require(width in 32..512 && height in 32..320 && view.step>=.0625f)
+        hit?.prepare(width,height,this,observed)
+        val values=ByteArray(width*height)
+        val result=IntArray(width*height)
+        val size=max(1,ceil(1f/view.step).toInt())
+        fun sx(i:Int)=width/2+((i-view.x)/view.step).roundToInt()
+        fun sy(j:Int)=height/2+((j-view.y)/view.step).roundToInt()
+        for((k,page) in sheets) {
+            val tx=(k shr 32).toInt()*16; val ty=k.toInt()*16
+            if(sx(tx)>=width+size || sx(tx+15)<-size || sy(ty)>=height+size || sy(ty+15)<-size) continue
+            for(i in page.indices) {
+                val v=page[i]
+                if(v.toInt()==VOID) continue
+                val wx=tx+(i and 15)
+                val wy=ty+(i shr 4)
+                val l=sx(wx)-size/2
+                val t=sy(wy)-size/2
+                for(row in max(0,t) until min(height,t+size)) {
+                    for(col in max(0,l) until min(width,l+size)) {
+                        val off=row*width+col
+                        if(v>values[off]) {
+                            values[off]=v
+                            if(hit!=null) hit.cells[off]=key(wx,wy)
+                        }
+                    }
+                }
+            }
+        }
+        for(i in values.indices) {
+            val v=values[i].toInt()
+            result[i]=if(v==VOID && i%width%16==0 && i/width%16==0) 0xff473957.toInt() else colors[v]
+        }
+        fun dot(i:Int,j:Int,color:Int) {
+            if(i in 0 until width && j in 0 until height) result[j*width+i]=color
+        }
+        fun marker(i:Int,j:Int,r:Int,color:Int,cross:Boolean=false) {
+            val xx=sx(i); val yy=sy(j)
+            for(dx in -r..r) for(dy in -r..r) {
+                val n=abs(dx)+abs(dy)
+                if(n<=r) dot(xx+dx,yy+dy,if(n==r || cross && dx*dy!=0) colors[0] else color)
+            }
+        }
+        for(loc in landmarks) marker(loc.x,loc.y,3,0xff8fead9.toInt())
+        home?.let { marker(it.x,it.y,5,0xffffd373.toInt()) }
+        pack?.let { marker(it.x,it.y,5,0xffff8f92.toInt()) }
+        for(pin in pins) marker(pin.x,pin.y,if(pin==target) 5 else 3,0xffd898ff.toInt())
+        fun pennant(pin:NightHeading) {
+            val xx=sx(pin.x)
+            val yy=sy(pin.y)
+            if(xx !in 0 until width || yy !in 0 until height) return
+            val scale=letterScale.coerceIn(1,when { height>=46 -> 3; height>=36 -> 2; else -> 1 })
+            val w=3*scale+4
+            val h=5*scale+4
+            val top=if(yy<h+4) yy+4 else yy-3-h
+            val left=if(xx+w<width) xx+1 else xx-w
+            val color=pin.color
+            val glyph=pin.glyph
+            for(i in min(yy,top)..max(yy,top+h-1)) dot(xx,i,color)
+            for(i in 0 until w) for(j in 0 until h) {
+                val ink=i==0 || i==w-1 || j==0 || j==h-1 ||
+                    i in 2 until w-2 && j in 2 until h-2 &&
+                    glyph and (1 shl (14-(j-2)/scale*3-(i-2)/scale))!=0
+                dot(left+i,top+j,if(ink) colors[0] else color)
+            }
+        }
+        for(pin in waypoints) if(pin!=null && pin!=following) pennant(pin.heading)
+        guidance?.let(::pennant)
+        if(ready) marker(x,y,4,-1,true)
+        if(hit!=null) for(dir in intArrayOf(-1,1)) for(d in 5..7) {
+            dot(width/2+dir*d,height/2,0xffffdda8.toInt())
+            dot(width/2,height/2+dir*d,0xffffdda8.toInt())
+        }
+        return result
+    }
+}

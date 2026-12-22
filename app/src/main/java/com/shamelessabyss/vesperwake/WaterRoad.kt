@@ -128,7 +128,54 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
     val duel get()=(wild?.get(14) ?: 0)>0
     val extra get()=wild!=null
     fun slot(side:Int):Int=wild?.get(when(side){3->8;4->9;else->26})?:0
-    fun permits(side:Int)=if(side>=6) roots?.enabled(side)==true else if(roots?.open==true)false else if(side>=3)slot(side)!=0 else actionable
+    // UI navigation only. Never submit this value as a world verb.
+    val quietTrail get()=expedition && a[2]==0 && !actionable && !duel &&
+        roots?.page==0 && !roots.dead && wild?.get(11)==0 && wild[19] ushr 16 != 0x4257
+    // A nearby chamber or lamp can occupy unmarked terrain. The actual
+    // hazard still takes priority on the second line and the action strip.
+    val fieldNotice get() = wild?.let {
+        it[14]==0 && (it[11]>0 || SeamGarden.present(it) || deepTrail(it))
+    } == true
+    // Only the Rust station selects a viable side. During Sundering or a
+    // duel the same bearing word belongs to the camera or the boss phase.
+    private fun oracleGate(p:IntArray)=p[11]==5 && p[14]==0 && p[25]<=60 &&
+        p[23]>=6 && RootsPanel.victoryMask(p) and 0x210==0x10
+    private fun deepTrail(p:IntArray)=p[11]==0 && p[9]==92 && p[23]>=6 &&
+        RootsPanel.victoryMask(p) and 0x300==0x100 && p[21]>45 && p[25]<=60 && p[14]==0 &&
+        p[26]!=84 && p[26]!=93 && a[2]==0 && scenery?.tabCount==6
+    private fun oracleHint(p:IntArray)=when {
+        abs(p[13])!=1->"Oracle   /   Lift out and dig one column over"
+        p[8]==84->"Oracle   /   Cut "+bearing(p[13])+" through stone"
+        else->"Walk "+bearing(p[13])+"   /   Oracle needs "+offering(10)
+    }
+    val shortcutCount get()=1+(3..5).count { slot(it)!=0 }
+    fun shortcut(index:Int):Int {
+        if(index==0)return 17
+        var i=0
+        for(side in 3..5)if(slot(side)!=0 && ++i==index)return side
+        return 0
+    }
+    fun shortcuts(b:LumenQuadBatch,font:LumenUiAtlas,x:Float,y:Float,w:Float,h:Float) {
+        val tag=LumenQuadBatch.FLAG_CRITICAL
+        val n=shortcutCount
+        val span=w/n
+        for(i in 0 until n) {
+            val l=x+span*i
+            val r=l+span
+            val a=shortcut(i)
+            val tone=if(i==0)0xfff4cc91.toInt() else 0xff9eedda.toInt()
+            val bg=if(i==0)0xcb281930.toInt() else 0xcf142032.toInt()
+            val d=h/16f
+            // Notched slate with a single lit edge. Hit box stays at 48dp.
+            b.rect(l+3*d,y+d,r-3*d,y+15*d,bg,tag)
+            b.rect(l+d,y+3*d,l+3*d,y+13*d,bg,tag)
+            b.rect(r-3*d,y+3*d,r-d,y+13*d,bg,tag)
+            b.rect(l+3*d,y+d,r-3*d,y+d*1.42f,tone,tag)
+            val title=if(i==0)"Actions" else command(a)
+            b.actionLabel(font,title,l+span*.5f,y+h*.5f,span-d*5,h,tone,tag)
+        }
+    }
+    fun permits(side:Int)=if(side==17)quietTrail else if(side>=6) roots?.enabled(side)==true else if(roots?.open==true)false else if(side>=3)slot(side)!=0 else actionable
     fun side(f:Float,lower:Boolean)=if(lower) 3+(f*3).toInt().coerceIn(0,2) else if(f<.5f) 1 else 2
     private fun boss()=when(wild?.get(11)){
         1->"Reed Regent";2->"Unstruck Bell";3->"Pearl Widow";4->"Tempest Scribe"
@@ -139,12 +186,12 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         1->"Marsh Seal / one more life"
         2->"Bell Tongue / long ascent"
         3->"Tide Silk / resist undertow"
-        4->"Quill / climb higher in open sky"
-        5->"Crucible / deeper drill cuts"
+        4->"Quill / longer lift and storm counters"
+        5->"Crucible / deeper drill and ember counters"
         6->"Abyss Lens / resist silence"
         7->"Void Chord / longer warnings"
         8->"Golden Marrow / keep dressings"
-        9->"Star Mantle / greater lift"
+        9->"Star Mantle / greater lift and meteor counters"
         10->"Oracle Glass / resist embers"
         else->"Take relic"
     }
@@ -160,10 +207,13 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         else->""
     }
     fun command(side:Int):String=when(val v=slot(side)){
+        107->if(wild?.let { it[1]==18 && it[5]==13 && it[2]==16*it[17]+8 && it[3]==16*it[18] }==true)"Cut reed" else herb(v)
         in 100..119->herb(v)
         96->"Seal seam"
+        97->"Echo -1 stone";98->"Wax -1 moss"
         80->if(wild!![22] and 2!=0)"Core drill" else "Cut down"
-        81->"Chime / Null";82->"Chime / Rot";83->"Chime lift";84->"Cut alcove"
+        81->"Chime / Null";82->"Chime / Rot";83->"Chime lift"
+        84->if(side==3 && oracleGate(wild!!)) "Cut "+bearing(wild[13]) else "Cut alcove"
         85->"Call "+boss();86->"Deflect";87->"Ground";88->"Strike"
         89->"Take relic";90->"Withdraw";91->"Recover";92->"Tongue lift";93->"Core drill"
         94->"Set lamp";95->"Center";else->""
@@ -171,10 +221,27 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
     private fun wildTitle(p:IntArray)=when(p[14]){
         1->attack()+"   /   "+(if(p[19]%2==1)"Deflect" else "Ground")
         2->"Listen for contact"
-        3->if(p[8]==88)"Open   /   Strike now" else "Recovering"
+        3->when {
+            p[8]==88->"Open   /   Strike now"
+            p[15]<0->when(p[11]){
+                3,6->"Watch the receding tide"
+                7->"Masks shifting"
+                8->"Wax hardening"
+                else->"Watch the rising coals"
+            }
+            else->"Recovering"
+        }
         4->if(p[8]==89)"Quiet   /   Claim relic" else "Return to core"
         5->"Fallen   /   Chime kept"
-        else->if(a[2]==0)"Unmarked ground" else trailTitle()
+        else->when {
+            SeamGarden.sheltered(p)->if(p[24]==1)"Quiet Choir" else "Wax garden"
+            SeamGarden.present(p)->if(p[24]==1)"Nullbloom seam" else "Gilded seam"
+            oracleGate(p) && abs(p[13])==1->"Oracle passage"
+            deepTrail(p)->"Infernum descent"
+            p[11]>0 && a[2]==0->boss()
+            a[2]==0->"Unmarked ground"
+            else->trailTitle()
+        }
     }
     // The River page exists only on Deep Country. V1 has the original stone cost.
     private fun offering(id:Int)=if(scenery?.tabCount!=6) "1 stone" else when(id) {
@@ -189,19 +256,23 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         else->"1 stone"
     }
     private fun warning(p:IntArray)=when(p[19]) {
-        4->"Silence   /   watch the blue ring"
+        1->if(p[11]==3)"Snare   /   dodge toward dry land" else "Snare   /   jump clear of the roots"
+        2->"Thorns   /   ground the incoming barbs"
+        3->if(p[11]==5)"Quake   /   take shelter on earth" else "Quake   /   jump above the marked floor"
+        4->if(p[11]==2)"Silence   /   a lamp carries the echo" else "Silence   /   watch the blue ring"
         5->"Undertow   /   reach dry land or deflect"
         6->"Lightning   /   clear the marked stroke"
         7->"Gust   /   deflect or leave the lane"
         8,11->"Stand beneath a low roof or dodge"
-        9->"Fracture   /   cross the nearest edge"
-        10->"Spores   /   ground or leave the cloud"
+        9->if(p[11]==7)"Fracture   /   stand beside placed Lumen" else "Fracture   /   cross the nearest edge"
+        10->"Spores   /   stand on moss or ground"
         else->"Dodge the marked floor or answer the beat"
     }
     private fun fieldCue(p:IntArray):String? {
         if(p[14]!=0 || p[1] !in 4..43)return null
         val name=fauna[p[1]-4].name
         return when(p[5]){
+            13->"Candle Frog   /   Bog Heron watching the reed"
             8->"$name   /   Move now or set a lamp"
             9->"$name   /   Dodge"
             11->"$name   /   Sprig underfoot"
@@ -209,12 +280,40 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
             else->null
         }
     }
+    val skyNotice get()=expedition && a[2]==1 && a[20] in 0x534b01..0x534b03 &&
+        !duel && roots?.open!=true && (a[20]!=0x534b01 || a[8]==0) && (a[9]<=1 || a[20]==0x534b03)
+    private fun windGuide():String {
+        val high=a[20]==0x534b03
+        val destination=bearing(a[21]-a[3]+a[8])
+        return when {
+            a[13]==0 -> "Repair the stone under the bell"
+            verb==75 -> "Clear the socket left of the bell"
+            verb==60 && a[8]==0 && a[9]==0 -> "Stand in the middle of the bell"
+            high && a[9] in -2..10 && a[8]!=0 && verb==69 -> "Climb straight until above the ledge"
+            high && a[8]!=0 -> "Steer "+bearing(a[8])+"   /   Land under the ring"
+            high && a[9]<0 && a[7]==0 -> "Release the stick to land"
+            verb==64 && a[9]<0 -> "Catch the next gust straight above the bell"
+            high && a[7]!=0 -> "Upper wind   /   Steer around stone"
+            high -> "Brace the sky bell with one block"
+            a[20]==0x534b02 && a[7]!=0 -> "Climb straight   /   Then steer "+destination
+            a[20]==0x534b02 -> "Sky bell "+destination+"   /   Bring two blocks"
+            a[7]!=0 -> "Ride the wind   /   Steer from the rim"
+            else -> "Brace the wind bell with one block"
+        }
+    }
+    internal fun displaysSkyGuide(line:String):Boolean =
+        skyNotice && wild!=null && roots?.open!=true && line==wildInfo(wild)
     private fun wildInfo(p:IntArray)=fieldCue(p) ?: when{
-        p[11]==2 && p[13]==2 -> "Chain strikes or set Lumen"
+        duel && p[11]==2 && p[13]==2 -> "Chain strikes or set Lumen"
         duel->boss()+" "+p[12]+"   /   Life "+p[16]
         p[25]>60 && p[23]==6->"Sundering   /   Ascension"
-        p[8]==96->"Ward with one Lumen"
+        p[20]<0->"Sand shifting / wait"
+        SeamGarden.sheltered(p)->if(p[24]==1)"Quiet Choir   /   Resonator" else "Golden sanctuary   /   Living wax"
+        skyNotice && p[11]==0->windGuide()
+        p[8]==96->if(p[11]==7)"Nullbloom / lamp seals" else "Gilded Rot / lamp seals"
+        oracleGate(p) && abs(p[13])==1->"Rematch / "+offering(5)
         p[11]>0->boss()+" / "+offering(p[11])
+        p[26]==107 && p[5]==13->"Reed   /   Moss and 30s guard"
         p[26] in 100..119->"Cut the sprig / +1 life"
         p[16] in 100..119->herb(p[16])+" / +1 life"
         p[9]==81->"3 stone / choose blight"
@@ -223,6 +322,8 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         p[25]>0->if(p[20]>0)"Hollow / "+p[20]+" away" else "Solid / muted"
         p[1] in 4..43 -> fauna[p[1]-4].name+"   /   "+region
         p[21]>18->"Depth "+p[21]+"  /  Seals "+p[23]
+        p[23]>=6->"Ascended / Hard"
+        p[22]!=0->"Seals "+p[23]+" of 6"
         a[2]==0->"Dig for 3 stone"
         else->hint()
     }
@@ -232,14 +333,32 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         val p=wild ?: return null
         return when {
             p[14]==1->warning(p)
-            p[14]==3->if(p[8]==88)"Hit the exposed core" else "Watch for the next pulse"
+            p[14]==3->when {
+                p[8]==88->"Strike the gold mark before the bar closes"
+                p[15]<0->"Wait for the core to surface"
+                else->"Watch for the next pulse"
+            }
             p[14]==4->if(p[8]==89) relic(p[11]) else "Return to the core with the offering"
             p[14]==5->"Recover or retreat   /   your pack is safe"
             p[14]!=0->"Hold your stance"
-            p[25]>60 && p[23]==6->"Six seals   /   Hard combat and the Star Keeper"
+            p[25]>60 && p[23]==6->"Six seals   /   Ascended to Hard   /   Act to skip"
+            p[20]<0->"Loose footing   /   Move to stone or wait"
+            SeamGarden.sheltered(p)->SeamGarden.hint(p)
+            skyNotice && (p[11]==0 || a[9]<0)->windGuide()
+            p[16]==97 && p[11]==0->"Echo   /   Higher lift and one extra boss life"
+            p[16]==98 && p[11]==0->"Wax   /   One extra boss life"
             p[9]==81->"Echo Chime   /   3 stone   /   permanent choice"
+            oracleGate(p)->oracleHint(p)
+            deepTrail(p)->when {
+                p[8]==95->"Center before cutting deeper"
+                p[8]!=80->"Mine by hand or lift out to try a new shaft"
+                p[12] and 16==0->"Dig to the Furnace   /   Bring "+offering(5)
+                else->"Dig to Infernum   /   Oracle needs "+offering(10)
+            }
             p[25]>40 && p[11]>0 && p[12] and (1 shl (p[11]-1))!=0->relic(p[11])
-            p[11]>0 && p[12] and (1 shl (p[11]-1))==0->
+            p[11]>0 && p[12] and (1 shl (p[11]-1))!=0->
+                if(p[26]==85)"Rematch costs "+offering(p[11])+"   /   No new seal" else relic(p[11])
+            p[11]>0->
                 (if(p[26]==85)"Pay on claim   /   " else "Bring   /   ")+offering(p[11])
             p[26]==93->"Ascension   /   forge a five-block drill"
             p[16]>=100->"Field dressing   /   +1 life on your next call"
@@ -253,10 +372,14 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
                 else->"Cut down to the Hollow Deeps and widen an alcove"
             }
             roots?.tabCount==6 && p[9]==92->when {
-                p[12] and 4==0->"Pearl Widow   /   seek the western sea"
-                p[12] and 192==0->"Seek a fracture on unlit natural ground"
+                p[12] and 4==0->"Pearl Widow   /   wet footing in Auroral Sea"
+                p[12] and 192==0->when {
+                    p[13]==0->"Seek an unlit fracture on natural ground"
+                    p[24]==1->"Nullbloom band   /   "+bearing(p[13])+"   /   Unlit stone"
+                    else->"Gilded band   /   "+bearing(p[13])+"   /   Seek moss"
+                }
                 p[12] and 8==0->"Lift into Thunderwreath to find the Scribe"
-                p[12] and 32==0->"Last Sounding   /   seek the eastern sea"
+                p[12] and 32==0->"Last Sounding   /   wet footing in Dreadtide"
                 p[23]>=6 && p[12] and 256==0->"Ascension   /   climb above the storm"
                 p[12] and 16==0->"Dig down to the Walking Furnace"
                 p[23]>=6 && p[12] and 512==0->"Seek the Oracle on an even Infernum column"
@@ -278,23 +401,23 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
             val l=x+w*i/3
             val tint=if(duel && i!=2)0xffffcd84.toInt() else 0xffa8e4dd.toInt()
             b.panel(l+1,y+2,l+w/3-1,y+h,0xf21d2034.toInt(),tint,1f,crit)
-            val size=min(h*.30f,(w/3-8)/font.measureWidth(label,1f).coerceAtLeast(1f))
-            b.text(font,label,l+(w/3-font.measureWidth(label,size))/2,y+(h-size)/2,size,tint,crit)
+            b.actionLabel(font,label,l+w/6,y+h*.5f,w/3-8,h,tint,crit)
         }
         if(p[14] in 1..2)b.rect(x,y-3,x+w*(p[15]/180f).coerceIn(.01f,1f),y,0xffffbe7b.toInt(),crit)
+        if(p[14]==3 && p[8]==88)b.rect(x,y-3,x+w*(p[15]/160f).coerceIn(.01f,1f),y,0xff87f5ce.toInt(),crit)
     }
     fun prompt():String=wild?.let { wildTitle(it) } ?: trailTitle()
     private fun trailTitle():String=when(verb) {
-        60 -> landmark+"   /   "+bearing(a[8])
+        60 -> (if(skyNotice && a[20]==0x534b03)"Sky bell" else landmark)+"   /   "+bearing(a[8])
         61 -> "Salvage fallen masonry"
         62 -> "Kite circling   /   watch"
         63 -> "Brace vane   /   1 block"
-        64 -> "Ride updraft"
+        64 -> if(skyNotice && a[9]<0)"Catch updraft" else "Ride updraft"
         65 -> "Split stair   /   dig down"
         66 -> "Take Mossbound pick"
         67 -> "Moth waking   /   watch"
         68 -> "Ride echo   /   move aside"
-        69 -> "Rise   /   steer to the rim"
+        69 -> if(skyNotice && a[20]==0x534b02)"Wind belfry   /   Rising" else "Rise   /   steer to the rim"
         70 -> "Sift drowned sand"
         71 -> "Ray diving   /   watch"
         72 -> "Bind pearl   /   1 earth"
@@ -355,10 +478,31 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         else -> ""
     }
 
-    fun distant(b:LumenQuadBatch,width:Int,height:Int,cx:Double,cy:Double,u:Float,day:Float){
-        val base=height*.5f+((a[16]-cy)*u).toFloat().coerceIn(-height*.65f,height*.4f)
-        val ocean=a[10]==7 || a[10]==8
-        val ice=a[10]==4
+    val surfaceRow get() = a[16]
+    val regionId get() = a[10]
+    fun skyRegion(cy:Double):Int = when {
+        deepBackdrop(cy) -> a[10]
+        wild!=null && cy>a[16]+9.0 && a[10] !in 7..20 -> 24
+        a[10] in 1..20 -> a[10]
+        else -> 1
+    }
+    private fun deepBackdrop(cy:Double)=expedition && cy>a[16]+1.0 && a[10] in 21..23 &&
+            a[25]==a[10]-20 && a[26]==a[25]
+
+    fun distant(b:LumenQuadBatch,width:Int,height:Int,cx:Double,cy:Double,u:Float,day:Float,
+                seed:Long,tick:Long,rain:Boolean,region:Int,datum:Double,cols:Int) {
+        if(region==24) {
+            shelves(b,width*.5f,height*.5f,cx,u,cols,seed,tick)
+            return
+        }
+        // The trail's surface ID is independent of the WLD1 species and Classic stripe.
+        if(expedition && (region in 2..20 || (region==1 && !b.artReady))) {
+            ClassicVista.landscape(b,width,height,u,cx,cy,datum,seed,day,tick,rain,region)
+            return
+        }
+        val base=height*.5f+((datum-cy)*u).toFloat().coerceIn(-height*.65f,height*.4f)
+        val ocean=region==7 || region==8
+        val ice=region==4
         val glow=when { ice->0xff85cde0.toInt(); ocean->0xff83bacd.toInt()
             day>.6f->0xfff5ae7c.toInt();else->0xffa66791.toInt() }
         val w=width.toFloat()
@@ -385,35 +529,39 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         }
     }
 
+    private fun shelves(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,u:Float,cols:Int,seed:Long,tick:Long) {
+        val drift=(tick%600)*.01047198f
+        // Receding vertical shelves stay behind the actual terrain.
+        val col=if(!expedition && a[10]==11) 0xff385268.toInt() else 0xff4d3864.toInt()
+        b.gradient(0f,0f,2*mx,2*my,0xff120f23.toInt(),col)
+        val offset=(cx*.26).toFloat()
+        val start=floor(offset-mx/u).toInt()-4
+        for(j in start..start+cols+8 step 1){
+            if(Math.floorMod(j,4)!=1)continue
+            val k=(j*1103515245+seed.toInt()) ushr 18
+            val x=mx+(j-offset)*u
+            val h=(2+k%7)*u
+            b.gradient(x,0f,x+2.2f*u,my+h,0x98262140.toInt(),0x08052b35)
+            b.gradient(x+u*.17f,0f,x+u*.26f,my+h,0x604594ab,0x02163b4a)
+            val tint=when(if(expedition)0 else a[10]){15->0xbfff8844.toInt();12->0xbf9dafff.toInt();else->0x996fb5d8.toInt()}
+            b.fen(FenArt.SPIRE,0,x,my+h*.3f,3*u,7*u,tint)
+            b.fen(FenArt.FRACTURE,if(!expedition && a[10]==15)1 else 0,x,my-.81f*h,4*u,1.6f*h,tint)
+            b.fen(FenArt.MIST,((tick/6+k)%6).toInt(),x,my+h*.2f,5*u,2*u,0xbac3dfff.toInt())
+        }
+    }
+
     // A private LUMEN command, expanded on the native worker before terrain.
     // Frame-local world coordinates only. No calls back into a live session.
     fun verge(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Double,u:Float,
               left:Int,top:Int,cols:Int,rows:Int,tiles:IntArray,seed:Long,tick:Long){
         if(wild==null || u<=0f || cols<=0 || rows<=0 || tiles.size/cols<rows)return
         val surface=a[16]
-        // horizon() has already sent the dedicated native deep command.
+        // SkyTransit has already sent the dedicated native deep command.
         // An opaque fallback gradient here would bury the regional pass.
-        if(expedition && cy>surface+1.0 && a[10] in 21..23 &&
-            a[25]==a[10]-20 && a[26]==a[25])return
+        if(deepBackdrop(cy))return
         val drift=(tick%600)*.01047198f
         if(surface-cy < -9){
-            // Receding vertical shelves stay behind the actual terrain.
-            val col=if(a[10]==11) 0xff385268.toInt() else 0xff4d3864.toInt()
-            b.gradient(0f,0f,2*mx,2*my,0xff120f23.toInt(),col)
-            val offset=(cx*.26).toFloat()
-            val start=floor(offset-mx/u).toInt()-4
-            for(j in start..start+cols+8 step 1){
-                if(Math.floorMod(j,4)!=1)continue
-                val k=(j*1103515245+seed.toInt()) ushr 18
-                val x=mx+(j-offset)*u
-                val h=(2+k%7)*u
-                b.gradient(x,0f,x+2.2f*u,my+h,0x98262140.toInt(),0x08052b35)
-                b.gradient(x+u*.17f,0f,x+u*.26f,my+h,0x604594ab,0x02163b4a)
-                val tint=when(a[10]){15->0xbfff8844.toInt();12->0xbf9dafff.toInt();else->0x996fb5d8.toInt()}
-                b.fen(FenArt.SPIRE,0,x,my+h*.3f,3*u,7*u,tint)
-                b.fen(FenArt.FRACTURE,if(a[10]==15)1 else 0,x,my-.81f*h,4*u,1.6f*h,tint)
-                b.fen(FenArt.MIST,((tick/6+k)%6).toInt(),x,my+h*.2f,5*u,2*u,0xbac3dfff.toInt())
-            }
+            if(!expedition)shelves(b,mx,my,cx,u,cols,seed,tick)
             return
         }
         // A thin, uneven veil above the far wood. Do not layer another
@@ -430,13 +578,12 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
                     if(a[10]==5)0x4cfbb07d else 0x43d5c2e5,i%2==0)
             }
         }
-        // Reserve the player's footing, mill and real stumps, saplings or
+        // Reserve the mill and real stumps, saplings or
         // harvestable trees. Background scrub never owns a second target.
         val trees=scenery?.forest
         val river=scenery?.river
-        val player=if(a[2]!=0)a[3]-a[8] else floor(cx).toInt()
         fun occupied(col:Int):Boolean {
-            if(abs(col-player)<=1 || a[2]!=0 && abs(col-a[3])<3)return true
+            if(a[2]!=0 && abs(col-a[3])<3)return true
             if(river!=null && river.size>=16 && river[9] in 1..4 && abs(col-river[15])<=4)return true
             if(trees!=null)for(k in 0 until trees.size-6 step 7)
                 if(trees[k+2]>0 && abs(trees[k]-col)<=1)return true
@@ -447,13 +594,19 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
             return (n xor (n ushr 13)) and 0x7fffffff
         }
         // An edit changes only the anchors touching its column. No hidden ore tests.
-        var count=0
+        // Local rank guarantees at most one winner per three columns.
+        // A moving left-to-right quota caused right-edge plants to blink.
         for(i in 0 until cols){
-            if(count>=18)break
             val col=left+i
             val hash=rank(col)
             if(hash%8>1 || occupied(col))continue
-            if((col-2..col+2).any { it!=col && rank(it)%8<=1 && rank(it)<hash })continue
+            var beaten=false
+            for(offset in -2..2) {
+                if(offset==0)continue
+                val neighbour=rank(col+offset)
+                if(neighbour%8<=1 && neighbour<hash) { beaten=true;break }
+            }
+            if(beaten)continue
             val first=maxOf(2,surface-12-top)
             val last=minOf(rows-1,surface+10-top)
             for(j in first..last){
@@ -466,21 +619,78 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
                 val swing=sin(drift*3+hash%45)
                 when{
                     a[10] in 7..8 -> b.fen(FenArt.REED,hash%6,x-u*.5f,ground-u,u,u,0xaa92b9ed.toInt())
-                    a[10]==6&&hash%3!=0->{
-                        val h=scale*2.4f*u
-                        b.fen(FenArt.FRACTURE,0,x-h*.42f,ground-h,h*.84f,h,0xcaf0a6bf.toInt(),hash%2==1)
-                        b.fen(FenArt.GRIT,0,x+.1f*u,ground-h*.36f,u,u,0xbfffcf95.toInt())
+                    a[10]==6->{
+                        // Keep jumping room legible. The backed thorns have no GRV1 reward.
+                        val h=scale*.82f*u
+                        val dx=.08f*u*swing
+                        b.fen(FenArt.FRACTURE,0,x-h*.42f+dx,ground-h,h*.84f,h,0x8793e0dd.toInt(),hash%2==1)
                     }
                     (a[10]==3||a[10]==4||hash%11==0) && j>=5 &&
-                        (3..5).all { tiles[at-it*cols]==0 }->{
+                        tiles[at-3*cols]==0 && tiles[at-4*cols]==0 && tiles[at-5*cols]==0->{
                         val h=u*(3.25f+hash%4*.49f)
                         b.fen(FenArt.CYPRESS,0,x-h*.4f,ground-h,h*.8f,h,
-                            if(a[10]==4)0xb793cdf2.toInt() else 0xb1af92b8.toInt(),hash%2==0)
+                            if(a[10]==4)0xff93cdf2.toInt() else 0xffaf92b8.toInt(),hash%2==0)
                     }
                     else->b.fen(FenArt.WILLOW,if(swing>.35f)1 else 0,
                         x-u*scale,ground-1.52f*u*scale,2*u*scale,1.52f*u*scale,0xbcd5bbd1.toInt())
                 }
-                count++;break
+                break
+            }
+        }
+    }
+    // World-space light only. The six cuts are transient at the claim site.
+    // Later visits derive their sky, channel and gate from the saved seal count.
+    // Motion disabled supplies tick zero and leaves every signal at full strength.
+    private fun ascended(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Double,u:Float,
+                         px:Double,py:Double,p:IntArray,tick:Long){
+        val ramp=if(tick==0L)1f else .74f+.26f*sin((tick%240)*.02617994f)
+        val gold=0xffffda93.toInt()
+        val cyan=0xff83f6e2.toInt()
+        if(p[25]>60 && roots?.open!=true){
+            val x=mx+(p[13]+.5-cx).toFloat()*u
+            val y=my+(p[15]-cy).toFloat()*u
+            val count=if(tick==0L)6 else (1+(210-p[25])/16).coerceIn(1,6)
+            for(i in 0..5){
+                val xx=x+(i-2.5f)*.94f*u
+                val yy=y-(.5f+.135f*(i-2.5f)*(i-2.5f))*u
+                val bright=i<count
+                if(bright)b.fen(FenArt.HALO,0,xx-u,yy-1.4f*u,2*u,2*u,0x88ffb766.toInt())
+                b.rect(xx-.26f*u,yy-.75f*u,xx+.26f*u,yy+.08f*u,0xff383050.toInt())
+                b.rect(xx-.19f*u,yy-.82f*u,xx+.19f*u,yy-.68f*u,if(bright)gold else 0xff8485a2.toInt())
+                b.rect(xx-.055f*u,yy-.65f*u,xx+.055f*u,yy-.08f*u,if(bright)cyan else 0xff171928.toInt())
+            }
+        }
+        val river=scenery?.river
+        if(river!=null && river.size>=17 && abs(cx-river[15])<32 && abs(cy-river[16])<18){
+            val x=mx+(river[15]+.5-cx).toFloat()*u
+            val y=my+(river[16]-cy).toFloat()*u
+            b.gradient(x-4*u,y-.48f*u*ramp,x+4*u,y,0x0048f5ed,0x8331d4e8.toInt())
+            for(i in -3..3){
+                val xx=x+i*u
+                b.rect(xx-.37f*u,y-.08f*u,xx+.37f*u,y,cyan)
+            }
+        }
+        if(a[10] in 16..20 || p[11]==4 || p[11]==9){
+            // Slow parallax keeps this sextet distinct from the near sky.
+            for(i in 0..5){
+                val angle=i*1.047198f
+                val xx=mx+u*(4.8f*cos(angle)+sin((cx*.01).toFloat()))
+                val yy=my-u*(4.2f+1.25f*sin(angle*2)+.25f*i)
+                val r=u*(if(i==0).24f else .15f)*ramp
+                b.fen(FenArt.HALO,0,xx-u,yy-u,2*u,2*u,0x6485c0ff)
+                b.rect(xx-r,yy-r*.23f,xx+r,yy+r*.23f,cyan)
+                b.rect(xx-r*.22f,yy-r,xx+r*.22f,yy+r,gold)
+            }
+        }else if(p[11]==5 || p[11]==10){
+            val x=mx+(floor(px)+.5-cx).toFloat()*u
+            val y=my+(round(py+.72)-cy).toFloat()*u
+            val glow=if(p[11]==10)0xfff2a2ff.toInt() else 0xffff853e.toInt()
+            b.fen(FenArt.HALO,0,x-3*u,y-4*u,6*u,5*u,(glow and 0xffffff) or 0x60000000)
+            for(side in -1..1 step 2){
+                val post=x+side*1.75f*u
+                b.rect(post-.17f*u,y-2.6f*u,post+.17f*u,y+.48f*u,0xff502c46.toInt())
+                b.rect(post-.06f*u,y-(1.4f+ramp)*u,post+.06f*u,y,glow)
+                b.rect(min(post,x),y-2.6f*u,max(post,x),y-2.48f*u,glow)
             }
         }
     }
@@ -504,6 +714,8 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
             }
         }
         if(!duel){
+            roots?.drawCast(b,mx,my,cx,cy,u,px,py,tick)
+            if(p[23]>=6 && scenery?.tabCount==6) ascended(b,mx,my,cx,cy,u,px,py,p,tick)
             // Two slate wind chimes mark an actual cut or a finished vault.
             // At most 26 decorative quads, anchored to the cell, never the camera.
             if(p[26]==84 || p[11]==2){
@@ -538,6 +750,14 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
                 val yy=my+(p[18]-cy).toFloat()*u
                 b.fen(FenArt.FIND,(p[26]-100)%12,xx-u*.45f,yy-u*1.08f,u*.9f,u*1.08f)
             }
+            if(p[20]<0) {
+                for(i in 0..7) {
+                    val phase=((tick+7*i)%36).toFloat()/36f
+                    val x=playerX+((i*17%11)-5)*u*.094f
+                    val y=playerY+(.66f+phase*1.16f)*u
+                    b.rect(x,y,x+u*.075f,y+u*.15f,0xffffbf67.toInt(),crit)
+                }
+            }
             if(p[25]>0){
                 val r=(1+(36-p[25].coerceAtMost(36))/10f)*u
                 val c=if(p[20]>0)0xff92ffeb.toInt() else 0xffc48d70.toInt()
@@ -546,7 +766,22 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
                     b.rect(x-.45f*u,playerY,x+.45f*u,playerY+u*.09f,c,crit)
                 }
             }
-            if(p[11]==7||p[11]==8)b.fen(FenArt.FRACTURE,p[11]-7,playerX-2*u,playerY-1.7f*u,2*u,1.7f*u)
+            if(SeamGarden.present(p))SeamGarden.draw(p,b,mx,my,cx,cy,u,px,py,tick)
+            else if(p[11]==7||p[11]==8)b.fen(FenArt.FRACTURE,p[11]-7,playerX-2*u,playerY-1.7f*u,2*u,1.7f*u)
+            // Five moving sparks form a violet chevron on the actual face.
+            // Keep the same silhouette with motion off and skip under pressure.
+            if(oracleGate(p) && abs(p[13])==1 && b.canFitScene(5)){
+                val x=mx+(floor(px)+.5-cx).toFloat()*u
+                val y=my+(round(py+.72)-cy).toFloat()*u
+                val ramp=if(tick==0L)1f else .74f+.26f*sin((tick%240)*.02617994f)
+                val tip=x+p[13]*u*(.87f+.22f*ramp)
+                for(i in -2..2){
+                    val xx=tip-p[13]*abs(i)*.12f*u
+                    val yy=y-u*(1f+i*.14f)
+                    b.rect(xx-.09f*u,yy-.09f*u,xx+.09f*u,yy+.09f*u,
+                        if(i==0)0xfffff4dc.toInt() else 0xfff2a2ff.toInt())
+                }
+            }
             return
         }
         val base=mx+(p[21]+.5-cx).toFloat()*u
@@ -654,10 +889,28 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         }
         val art=when(p[11]){1->FenArt.REGENT;2->FenArt.CARILLON;3->FenArt.WIDOW;4->FenArt.SCRIBE;else->FenArt.MASK}
         val size=if(p[14]==4)2.1f*u else 5f*u
-        if(b.artReady)b.fen(art,if(p[11]>=5)p[11]-5 else 0,x-size/2,y-size/2,size,size,
-            if(p[14]==3)0xff89ffda.toInt() else -1)
-        else b.strokeRect(x-size/2,y-size/2,x+size/2,y+size/2,3f,color,crit)
-        if(p[14]==3||p[14]==4)b.rect(x-.14f*u,y+u,x+.14f*u,y+2.9f*u,0xffffda93.toInt(),crit)
+        if(b.artReady) {
+            val slot=b.count
+            b.fen(art,if(p[11]>=5)p[11]-5 else 0,x-size/2,y-size/2,size,size,
+                if(p[14]==3)0xff89ffda.toInt() else -1)
+            if(b.count>slot && p[11] in 1..10 && p[14] in 1..5){
+                // LUMEN command 14. The native pass consumes these four words
+                // before submission. The top tint and original Fen UV survive.
+                val i=slot*16
+                b.floats[i+12]=p[11].toFloat()
+                b.floats[i+13]=p[14].toFloat()
+                b.floats[i+14]=abs(p[15].toFloat())*(if(p[13]>=2) -1f else 1f)
+                b.floats[i+15]=if(tick<=0) 0f else ((tick%240)+1).toFloat()*(if(playerX<x) -1f else 1f)
+                b.flags[slot]=14 or crit
+            }
+        } else b.strokeRect(x-size/2,y-size/2,x+size/2,y+size/2,3f,color,crit)
+        // Claim and strike both test the real anchor, not the animated head.
+        if(p[14]==4 || p[8]==88){
+            val center=foot-.5f*u
+            val radius=if(p[14]==4).51f*u else .36f*u
+            b.fen(FenArt.HALO,0,base-1.5f*u,center-1.5f*u,3*u,3*u,0x8effc776.toInt())
+            b.strokeRect(base-radius,center-radius,base+radius,center+radius,.065f*u,0xffffda93.toInt(),crit)
+        }
         if(warning){
             for(i in 0..13){
                 val angle=i*.448799f+t
@@ -667,13 +920,45 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
             }
         }
     }
-    fun animal(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Double,u:Float,animate:Boolean) {
+    fun animal(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Double,u:Float,animate:Boolean,nativeField:Boolean=false,homeMark:Int=0) {
         val p=wild ?: return
         if(p[1] in 4..43){
             val x=mx+((p[2]/16.0-cx)*u).toFloat()
             val y=my+((p[3]/16.0-cy)*u).toFloat()
             if(u<=0f || x !in -2*u..(mx*2+2*u) || y !in -2*u..(my*2+2*u) ||
                 p[14]!=0 || abs(p[4])!=1 || p[7] !in 0..239)return
+            if(p[1]==18 && p[5]==13) {
+                // WLD1 bank pair. Send the unmodified support, phase and pose
+                // to command 8 v2. No scene construction on the host.
+                if(p[6] !in 0..8191 || b.count>=b.maxQuads)return
+                val start=b.count
+                b.rect(x,y,u,p[7].toFloat(),0,8)
+                if(start==b.count)return
+                val i=start*16
+                for(j in 4..7)b.floats[i+j]=p[if(j==4)1 else j-1].toFloat()
+                b.floats[i+8]=if(animate)1f else 0f
+                b.floats[i+15]=2f
+                return
+            }
+            if(nativeField) {
+                // WLD1 command revision 3. Copy actor state and the signed
+                // sub-tile step. No host animation, palette or simulated gait.
+                if(p[5] !in 0..12 || p[6] !in 0..1 || b.count>=b.maxQuads)return
+                val start=b.count
+                b.rect(x,y,u,p[7].toFloat(),0,8)
+                if(start==b.count)return
+                val i=start*16
+                b.floats[i+4]=p[1].toFloat()
+                b.floats[i+5]=p[4].toFloat()
+                b.floats[i+6]=p[5].toFloat()
+                b.floats[i+7]=p[6].toFloat()
+                b.floats[i+8]=if(animate)1f else 0f
+                b.floats[i+9]=Math.floorMod(p[2]*p[4],16).toFloat()
+                // WLD1 remains valid without a matching WLF1 home.
+                if(homeMark in 1..32768)b.floats[i+10]=homeMark.toFloat()
+                b.floats[i+15]=3f
+                return
+            }
             val art=fauna[p[1]-4]
             val alert=p[5] in 8..9
             val sign=p[4]
@@ -725,14 +1010,18 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         b.floats[i+7]=p[6].toFloat()
         b.floats[i+15]=1f
     }
-    fun horizon(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Double,u:Float,tick:Long) {
-        if(expedition && cy>a[16]+1.0 && a[10] in 21..23 && a[25]==a[10]-20 && a[26]==a[25]){
-            val start=b.count
-            b.rect((cx%256).toFloat(),(cy%256).toFloat(),u,(tick%240).toFloat(),0,7)
-            if(start!=b.count){
-                b.floats[start*16+4]=(3+a[25]).toFloat()
-                b.floats[start*16+15]=1f
-            }
+    fun deepSky(b:LumenQuadBatch,my:Float,cx:Double,cy:Double,u:Float,tick:Long,region:Int,datum:Double) {
+        val start=b.count
+        b.rect((cx%256).toFloat(),(cy%256).toFloat(),u,(tick%240).toFloat(),0,7)
+        if(start!=b.count){
+            b.floats[start*16+4]=(3+region-20).toFloat()
+            b.floats[start*16+5]=((my+((datum-cy)*u).toFloat())/(my*2f).coerceAtLeast(1f)).coerceIn(0f,1f)
+            b.floats[start*16+15]=1f
+        }
+    }
+    fun horizon(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Double,u:Float,tick:Long,skyDrawn:Boolean=false) {
+        if(deepBackdrop(cy)){
+            if(!skyDrawn)deepSky(b,my,cx,cy,u,tick,a[10],a[16].toDouble())
             return
         }
         if(!expedition || a[2]==0)return
@@ -743,8 +1032,10 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         b.floats[i+4]=a[2].toFloat()
         b.floats[i+5]=(a[5]-a[4]).toFloat()
         b.floats[i+6]=(if(a[2]==3)a[6]-a[4] else a[6]).toFloat()
-        b.floats[i+7]=(a[7]+2*a[13]).toFloat()
+        val bell=if(a[2]==1)when(a[20]){0x534b03->4;0x534b02->8;else->0} else 0
+        b.floats[i+7]=(a[7]+2*a[13]+bell).toFloat()
         for(j in 0..6)b.floats[i+8+j]=a[20+j].toFloat()
+        if(bell==8)b.floats[i+9]=(a[21]-a[3]).toFloat()
         b.floats[i+15]=(cx%256).toFloat()
     }
 

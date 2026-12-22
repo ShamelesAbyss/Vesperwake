@@ -80,6 +80,7 @@ impl Leat {
 }
 impl VesperWorld {
     fn intake(&self) -> Option<Leat> {
+        self.world_plan()?.reservation(ReservationKind::AqueductSpan)?;
         let s = select_waterworks(self.world_plan()?);
         Some(Leat {
             x: s.anchor_x,
@@ -130,7 +131,12 @@ impl VesperWorld {
             && c.sand_plugs.iter().all(|&p| p == l.outlet())
     }
     fn home_bank(&self) -> i32 {
-        self.world_plan().map_or(0, |plan| plan.spawn_x)
+        self.world_plan().map_or(0, |plan| {
+            if plan.watershed.is_some() {
+                if let Some(site)=plan.reservation(ReservationKind::AqueductSpan) {return site.anchor_x-3*site.anchor_x.signum();}
+            }
+            plan.spawn_x
+        })
     }
     // Regrowth must not fill a deliberately drained orchard or a pilot shaft.
     pub(crate) fn leat_cut(&self, x: i32, y: i32) -> bool {

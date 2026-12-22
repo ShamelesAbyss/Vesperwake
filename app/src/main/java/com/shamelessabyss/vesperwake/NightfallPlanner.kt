@@ -1,0 +1,133 @@
+// SPDX-License-Identifier: Apache-2.0
+package com.shamelessabyss.vesperwake
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.DialogInterface
+import android.graphics.Typeface
+import android.text.InputFilter
+import android.text.InputType
+import android.view.View
+import android.widget.*
+import com.shamelessabyss.vesperwake.core.WorldSlot
+import com.shamelessabyss.vesperwake.core.WorldSlots
+
+/** One ordinary world. The legacy choice is explicit and never rewrites existing slots. */
+internal fun planNightfall(activity:Activity,slot:WorldSlot,replace:(AlertDialog)->Unit,
+    owns:(DialogInterface)->Boolean,create:(ExpeditionPlan)->Unit) {
+    val hero=HeroWardrobe(activity).chosen
+    fun dp(value:Int)=(activity.resources.displayMetrics.density*value+.5f).toInt()
+    fun label(value:String,heading:Boolean=false)=TextView(activity).apply {
+        text=value
+        setTextColor(if(heading) FieldworkSkin.amber else FieldworkSkin.body)
+        setPadding(dp(4),dp(9),dp(4),dp(3))
+        if(heading)typeface=Typeface.create("serif",Typeface.BOLD)
+        textSize=if(heading)17f else 14f
+    }
+    fun entry(title:String,hintText:String,limit:Int)=EditText(activity).apply {
+        contentDescription=title
+        hint=hintText
+        inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        imeOptions=imeOptions or android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+        setSingleLine()
+        filters=arrayOf(InputFilter.LengthFilter(limit))
+        minHeight=dp(48)
+        setHintTextColor(FieldworkSkin.dim)
+        setTextColor(FieldworkSkin.title)
+    }
+    fun options(title:String,values:Array<String>,index:Int)=Spinner(activity).apply {
+        contentDescription=title
+        minimumHeight=dp(48)
+        adapter=ArrayAdapter(activity,android.R.layout.simple_spinner_dropdown_item,values)
+        setSelection(index)
+    }
+    fun toggle(title:String)=CheckBox(activity).apply {
+        text=title
+        minHeight=dp(48)
+        setTextColor(FieldworkSkin.body)
+    }
+    val name=entry("World name, optional",slot.displayName,32)
+    val seed=entry("World seed, signed 64-bit integer","Blank for a random seed",20).apply {
+        inputType=InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_SIGNED
+    }
+    val size=options("World size",arrayOf("Tiny","Small","Medium","Large","Vast","Colossal","Titanic"),2)
+    val difficulty=options("Combat difficulty",arrayOf("Easy · longer warnings","Medium · standard","Hard · one less life"),1)
+    val oath=toggle(if(hero==null)"Permanent Death · choose a Hero first" else "Permanent Death for "+hero.name).apply {
+        isEnabled=hero!=null
+    }
+    val advanced=toggle("Advanced settings")
+    val classic=toggle("Legacy Classic terrain")
+    val legacyNote=label("For older journeys. Classic uses its original rules and geography.")
+    val settings=LinearLayout(activity).apply {
+        orientation=LinearLayout.VERTICAL
+        addView(label("World size",true)); addView(size)
+        addView(label("Difficulty",true)); addView(difficulty)
+        addView(label("Corruption",true))
+        addView(label("Choose Nullbloom or Gilded Rot at the Chime during your journey."))
+    }
+    val extra=LinearLayout(activity).apply {
+        orientation=LinearLayout.VERTICAL
+        visibility=View.GONE
+        addView(oath);addView(classic);addView(legacyNote)
+    }
+    val title=label("Continental · Overdrive",true).apply {
+        accessibilityLiveRegion=View.ACCESSIBILITY_LIVE_REGION_POLITE
+        val icon=MenuSeal(1).apply { setBounds(0,0,dp(23),dp(23)) }
+        setCompoundDrawablesRelative(icon,null,null,null)
+        compoundDrawablePadding=dp(10)
+    }
+    advanced.setOnCheckedChangeListener { _,on-> extra.visibility=if(on)View.VISIBLE else View.GONE }
+    classic.setOnCheckedChangeListener { _,on->
+        settings.visibility=if(on)View.GONE else View.VISIBLE
+        if(on)oath.isChecked=false
+        oath.isEnabled=!on && hero!=null
+        title.text=if(on)"Classic · original terrain" else "Continental · Overdrive"
+    }
+    val pane=LinearLayout(activity).apply {
+        orientation=LinearLayout.VERTICAL
+        setPadding(dp(18),0,dp(18),dp(10))
+        addView(title)
+        addView(label(hero?.let { "Hero · "+it.name } ?: "Hero · Surveyor"))
+        addView(label("World name",true)); addView(name)
+        addView(label("Seed",true)); addView(seed)
+        addView(settings);addView(advanced);addView(extra)
+    }
+    val scroll=ScrollView(activity).apply { addView(pane) }
+    classic.setOnClickListener { scroll.post { scroll.scrollTo(0,0) } }
+    val dialog=AlertDialog.Builder(activity,R.style.VesperFieldworkDialog).setTitle("Start "+slot.displayName)
+        .setView(scroll)
+        .setPositiveButton("Create World",null).setNegativeButton("Cancel",null)
+        .setNeutralButton("Random seed",null).create()
+    fun randomize(){seed.setText(java.security.SecureRandom().nextLong().toString())}
+    replace(dialog)
+    if(!owns(dialog))return
+    FieldworkSkin.decorateShown(dialog)
+    dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { if(owns(dialog))randomize() }
+    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+        if(!owns(dialog))return@setOnClickListener
+        val caption=name.text.toString().trim()
+        if(caption.isNotEmpty() && !HeroIdentity.validName(caption)) {
+            name.error="Use a name without control characters or vertical bars"
+            name.requestFocus()
+            return@setOnClickListener
+        }
+        if(seed.text.isBlank()) randomize()
+        val value=seed.text.toString()
+        if(WorldSlots.parseSeed(value)==null){
+            seed.error="Enter a signed 64-bit whole number"
+            seed.requestFocus()
+            return@setOnClickListener
+        }
+        val overdrive=!classic.isChecked
+        val bound=hero?.takeIf { overdrive && oath.isChecked }
+        val plan=ExpeditionPlan(value,size.selectedItemPosition.takeIf { overdrive },difficulty.selectedItemPosition,
+            bound,false,overdrive,caption)
+        if(bound==null)create(plan) else {
+            replace(AlertDialog.Builder(activity,R.style.VesperFieldworkDialog)
+                .setTitle("Permanent Death for "+bound.name+"?")
+                .setMessage("This Hero belongs to this world alone. Other worlds using this look return to the Surveyor. At zero Life this Hero retires forever, even on Easy. The world, gear and recovery pack remain.")
+                .setNegativeButton("Cancel"){origin,_->if(owns(origin))replace(dialog)}
+                .setPositiveButton("Bind one life"){origin,_->if(owns(origin))create(plan)}.create())
+        }
+    }
+}

@@ -229,8 +229,10 @@ fn permanent_hero_real_cave_in_and_surveyor_succession() {
 
 #[test]
 fn signed_tiny_holdout() {
-    passage(-96714023);
-    recovery(-96714023);
+    for seed in [-96714023, -71432969, 81013277, 71922391] {
+        passage(seed);
+        recovery(seed);
+    }
 }
 
 #[test]

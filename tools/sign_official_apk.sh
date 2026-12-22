@@ -12,6 +12,7 @@ case "$VERSION" in
   0.0.1) readonly CODE=1 ;;
   0.0.2) readonly CODE=2 ;;
   0.0.3) readonly CODE=3 ;;
+  0.0.4) readonly CODE=4 ;;
   *) echo 'Unrecognized official signing version' >&2; exit 64 ;;
 esac
 [[ -n "${ANDROID_HOME:-}" && -n "${RUNNER_TEMP:-}" ]] || { echo 'Android SDK or trusted runner temp is unavailable' >&2; exit 64; }
@@ -60,7 +61,7 @@ print("Signing keystore input decoded; checking the original PKCS12 and APK cert
 PY_DECODE
 unset VESPERWAKE_KEYSTORE_BASE64
 alignment=(-p)
-if [[ "$VERSION" == 0.0.3 ]]; then alignment=(-P 16); fi
+if (( CODE >= 3 )); then alignment=(-P 16); fi
 "$build_tools/zipalign" -f "${alignment[@]}" 4 "$1" "$tmp/aligned.apk"
 apk="$2/Vesperwake-v$VERSION-android.apk"
 "$build_tools/apksigner" sign --ks "$keystore" --ks-type PKCS12 --ks-key-alias "$EXPECTED_ALIAS" \

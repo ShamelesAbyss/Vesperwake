@@ -1,6 +1,10 @@
 //! Developer-only Continental placement audit. Run with --release and an
-//! output directory followed by terrain profile (1 or 2, default 1).
+//! output directory followed by terrain profile (1, 2 or 3, default 1). Optional third argument "starts" skips slabs.
 //!
+//! A fourth argument "hold" keeps the same axis pressed through a fall or
+//! brief blocked tick, for the same 226 tick budget per leg. The default
+//! reproduces the historical stop-on-first-block script. "jump" additionally
+//! taps jump after a grounded collision. No warps, kit grants or retries.
 //! "Starts" settle via ordinary simulation. On a detached clone use actual
 //! field commands, walk along the guide without jumps, cut, gather, return
 //! and attempt one sale. A miss does not prove the area is inaccessible.
@@ -258,17 +262,21 @@ fn field(w: &mut VesperWorld, page: i32, v: i32) -> bool {
     let p = w.roots_frame(page);
     p[3..7].contains(&v) && w.roots_use(w.world_session_id, p[1] as u32, v)
 }
-fn walk(mut w: VesperWorld, dx: i32) -> (&'static str, i32, i32, i32) {
+fn walk(w: &mut VesperWorld, dx: i32, hold: bool, vault: bool, effort: &mut [i64; 4]) -> (&'static str, i32, i32, i32) {
     let home = w.x;
-    if !(120..=123).all(|v| field(&mut w, 1, v)) {
+    let mut jump = false;
+    let start = w.clock_ticks;
+    if !(120..=123).all(|v| field(w, 1, v)) {
         return ("kit", 0, 0, 0);
     }
+    effort[0] = w.clock_ticks - start;
     for _ in 0..=225 {
         let p = w.roots_frame(1);
         if p[3..7].contains(&124) {
             let root = (p[15], p[16]);
+            effort[1] = w.clock_ticks - start;
             for _ in 0..p[19] {
-                if !field(&mut w, 1, 124) {
+                if !field(w, 1, 124) {
                     return ("bite", root.0, root.1, 0);
                 }
                 for _ in 0..12 {
@@ -278,12 +286,15 @@ fn walk(mut w: VesperWorld, dx: i32) -> (&'static str, i32, i32, i32) {
             for _ in 0..8 {
                 w.step_tick(0., false);
             }
-            if !field(&mut w, 1, 125) {
+            if !field(w, 1, 125) {
                 return ("logs", root.0, root.1, 0);
             }
             let timber = w.roots.timber;
+            jump = false;
+            effort[2] = w.clock_ticks - start;
             for _ in 0..=225 {
-                if field(&mut w, 3, 163) {
+                if field(w, 3, 163) {
+                    effort[3] = w.clock_ticks - start;
                     return ("sold", root.0, root.1, timber);
                 }
                 let axis = (home - w.x).signum();
@@ -291,8 +302,9 @@ fn walk(mut w: VesperWorld, dx: i32) -> (&'static str, i32, i32, i32) {
                     break;
                 }
                 let last = w.x;
-                w.step_tick(axis, false);
-                if last == w.x {
+                w.step_tick(axis, jump);
+                jump = vault && !jump && last == w.x && w.is_grounded();
+                if last == w.x && !hold {
                     break;
                 }
             }
@@ -302,8 +314,9 @@ fn walk(mut w: VesperWorld, dx: i32) -> (&'static str, i32, i32, i32) {
             return ("bearing", 0, 0, 0);
         }
         let last = w.x;
-        w.step_tick(dx.signum().into(), false);
-        if last == w.x || (home - w.x).abs() > dx.abs() as f64 + 0.1 {
+        w.step_tick(dx.signum().into(), jump);
+        jump = vault && !jump && last == w.x && w.is_grounded();
+        if (last == w.x && !hold) || (home - w.x).abs() > dx.abs() as f64 + 0.1 {
             break;
         }
     }
@@ -343,18 +356,38 @@ struct Zone {
     trees: u32,
     first: Option<(i32, i32)>,
 }
-fn scan(w: &mut VesperWorld, left: i32, top: Option<i32>) -> ([Band; 20], [Zone; 4]) {
+fn scan(w: &mut VesperWorld, left: i32, top: Option<i32>, offset: i32) -> ([Band; 20], [Zone; 4]) {
+    // Validate against independent GENESIS sampling and substrate, not the
+    // species in the published packet. An exposed tip stays in its band.
+    // Only wide V2 shelves borrow the wind belt below. V3 uses its own
+    // regional shelf climate from continental_cell. Zone counts still
+    // describe the underlying rock, even when a crown differs from it.
+    let key = w.continental_key().unwrap();
+    let world_height = key.size.dimensions().1;
+    let sky = eidolith::wild::identity(key).world;
     let mut bands = [Band::default(); 20];
     let mut zones = [Zone::default(); 4];
     let sites = w.ruins().unwrap().0;
     for i in 0..WIDTH {
         let x = left + i as i32;
-        let start = top.unwrap_or_else(|| w.surface(x));
+        let surface = w.surface(x);
+        let start = top.unwrap_or(surface);
         let height = if top.is_some() { 32 } else { 1 };
         let mut clear = 0;
         for y in start - 4..start + height {
             let cell = w.continental_cell(x, y).unwrap();
-            let k = cell.habitat as usize;
+            let absolute = y + offset;
+            let k = if w.terrain_version() != 3 && y < surface - 8 && absolute < world_height / 4 {
+                let shelf = w.terrain_version() == 2
+                    && absolute < world_height / 8
+                    && !matches!(cell.matter, Matter::Air | Matter::Water)
+                    && (x - 2..=x + 2)
+                        .all(|c| matches!(w.natural(c, y + 1), 1..=3) && w.natural(c, y - 2) == 0);
+                let band = if shelf { world_height / 6 } else { absolute };
+                sky.cell(x, band).unwrap().habitat as usize
+            } else {
+                cell.habitat as usize
+            };
             let band = &mut bands[k];
             let zone_id = w.deep_cell_meta(x, y).biome as usize;
             let z = &mut zones[zone_id];
@@ -431,18 +464,35 @@ fn main() -> std::io::Result<()> {
     let profile = match env::args().nth(2).as_deref() {
         None | Some("1") => 1,
         Some("2") => 2,
-        _ => panic!("expected terrain profile 1 or 2"),
+        Some("3") => 3,
+        _ => panic!("expected terrain profile 1, 2 or 3"),
     };
     std::fs::create_dir_all(&folder)?;
     let out = |suffix: &str| {
         File::create(folder.join(format!("roots-survey-{suffix}.csv"))).map(BufWriter::new)
+    };
+    let (hold, vault) = match env::args().nth(4).as_deref() {
+        None => (false, false),
+        Some("hold") => (true, false),
+        Some("jump") => (true, true),
+        _ => panic!("expected optional hold or jump"),
+    };
+    let holdout = env::args().nth(3).as_deref() == Some("validate");
+    let starts_only = holdout || env::args().nth(3).as_deref() == Some("starts");
+    let seeds: Vec<i64> = if holdout {
+        include_str!("../../../tests/river-timber-holdout.txt")
+            .lines()
+            .map(|x| x.parse().unwrap())
+            .collect()
+    } else {
+        (-256i64..256).chain(HOLD).chain(FRESH).collect()
     };
     let mut starts = out("starts")?;
     let mut regions = out("regions")?;
     let mut table = out("habitats")?;
     let mut deep = out("zones")?;
     writeln!(deep,"seed,batch,size,window,left_x,top_y,y_offset,terrain_version,zone_id,cells,air,water,sand,stone,eligible,trl1_packets,trees,first_x,first_y")?;
-    writeln!(starts,"seed,batch,size,spawn_x,spawn_y,starter_kit,tree_stage,tree_x,tree_y,species,hp,timber,bearing_dx,terrain_version,walk_result,harvest_x,harvest_y,harvest_wood")?;
+    writeln!(starts,"seed,batch,size,spawn_x,spawn_y,starter_kit,tree_stage,tree_x,tree_y,species,hp,timber,bearing_dx,terrain_version,walk_result,harvest_x,harvest_y,harvest_wood,craft_tick,in_reach_tick,wood_tick,sale_tick")?;
     writeln!(
         regions,
         "seed,batch,size,window,left_x,top_y,y_offset,first_x,first_y,terrain_version,{HEADER}"
@@ -452,12 +502,14 @@ fn main() -> std::io::Result<()> {
     let mut windows = 0;
     for size in Size::ALL {
         let (width, h) = size.dimensions();
-        for seed in (-256i64..256).chain(HOLD).chain(FRESH) {
+        for &seed in &seeds {
             let mut w = settle(seed, size, profile);
             let mut p = [0; 28];
             w.grove_frame(&mut p);
             let extra = !(-256..256).contains(&seed);
-            let batch = if FRESH.contains(&seed) {
+            let batch = if holdout {
+                "validation"
+            } else if FRESH.contains(&seed) {
                 "fresh"
             } else if extra {
                 "holdout"
@@ -467,12 +519,16 @@ fn main() -> std::io::Result<()> {
             let x = w.x.floor() as i32;
             let y = (w.y + 0.72).round() as i32;
             let kit = p[3..6] == [120, 121, 122];
-            let (result, hx, hy, wood) = walk(w.clone(), p[26]);
+            let mut ticks = [-1; 4];
+            let (result, hx, hy, wood) = walk(&mut w.clone(), p[26], hold, vault, &mut ticks);
             writeln!(
                 starts,
-                "{seed},{batch},{size:?},{x},{y},{kit},{},{},{},{},{},{},{},{profile},{result},{hx},{hy},{wood}",
-                p[17], p[15], p[16], p[18], p[19], p[27], p[26]
+                "{seed},{batch},{size:?},{x},{y},{kit},{},{},{},{},{},{},{},{profile},{result},{hx},{hy},{wood},{},{},{},{}",
+                p[17], p[15], p[16], p[18], p[19], p[27], p[26],ticks[0],ticks[1],ticks[2],ticks[3]
             )?;
+            if starts_only {
+                continue;
+            }
             // Regular 1-in-16 subsample plus every holdout. Slabs straddle
             // signed chunk boundaries. No scan grows with world dimensions.
             if !extra && seed.rem_euclid(16) != 0 {
@@ -513,7 +569,7 @@ fn main() -> std::io::Result<()> {
                     .map(|t| t.to_string())
                     .unwrap_or_else(|| "surface".into());
                 windows += 1;
-                let (bands, zones) = scan(&mut w, left, top);
+                let (bands, zones) = scan(&mut w, left, top, offset);
                 for (id, z) in zones.into_iter().enumerate().skip(1) {
                     if z.cells == 0 {
                         continue;

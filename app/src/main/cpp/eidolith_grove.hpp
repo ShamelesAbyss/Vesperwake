@@ -3,9 +3,29 @@
 #include <cmath>
 #include <algorithm>
 namespace eidolith::lumen {
+namespace timber {
+// Variation comes from the existing GRV1 root word. High and low cuts
+// express age and species without deriving a second placement or identity.
+struct Crown {
+    unsigned sun,shadow;
+};
+constexpr Crown color(int species,unsigned key,unsigned base) noexcept {
+    const auto tone=(key>>7)%3u;
+    switch(species) {
+        case 6: return {tone ? 0xff83d6b2u : 0xff94d596u,0xff3d927e};
+        case 8: return {tone==1 ? 0xff5dc290u : tone==2 ? 0xff67c5a2u : 0xff5bb9aeu,0xff32796f};
+        case 9: return {tone==1 ? 0xfffd9396u : tone==2 ? 0xffe58aafu : 0xffef798au,0xffa34268};
+        case 11:return {tone ? 0xffcceaffu : 0xffabd8ffu,0xff7092b4};
+        case 12:return {tone ? 0xffcee573u : 0xffd5d369u,0xff799f55};
+        case 13:return {tone==1 ? 0xff4fada9u : tone==2 ? 0xff56a0bfu : 0xff53b2beu,0xff306276};
+        default:return {base,(base&0xff000000u)|(((base&0x00fcfcfcu)>>2)*3u)};
+    }
+}
+} // namespace timber
 // RRT1 local scene expansion. Selector 9 never reaches a shader. Coordinates
 // refer to BOUGH and BOLE in the padded Lanternfen page. No simulation here.
 constexpr unsigned kTreeCommand=9;
+constexpr unsigned kTreeBudget=60;
 // Height, basal diameter, lean, crown span from stem, distance between
 // whorls, cluster width/height and atlas cut. Indexed by GRV1 species - 1.
 struct Habit { float h,base,lean,spread,drop,w,d; int cut; };
@@ -34,7 +54,7 @@ constexpr Habit habits[]={
 template<class Q> unsigned drawTree(const Q& q,Q* dst,unsigned room,float width,float height) noexcept {
     const float v[]={q.x0,q.y0,q.x1,q.y1,q.u0,q.v0,q.u1,q.v1,q.tr,q.tg,q.tb,q.ta,q.br,q.bg,q.bb,q.ba};
     for(float a:v) if(!std::isfinite(a)||std::abs(a)>20000000.f)return 0;
-    if(!dst || room<44 || q.ba!=1 || q.x1<1 || q.x1>2048 || q.u0<1 || q.u0>7 ||
+    if(!dst || room<kTreeBudget || q.ba!=1 || q.x1<1 || q.x1>2048 || q.u0<1 || q.u0>7 ||
        q.v0<1 || q.v0>20 || std::abs(q.v1)>20 || q.tr<0 || q.tr>65535 ||
        q.y1<0 || q.y1>=240 || std::floor(q.u0)!=q.u0 || std::floor(q.v0)!=q.v0)return 0;
     const int stage=int(q.u0), sp=int(q.v0), variant=int(q.tr);
@@ -52,6 +72,9 @@ template<class Q> unsigned drawTree(const Q& q,Q* dst,unsigned room,float width,
             b=(art>=4?320.f:282.f)/512.f;
             c=a+(art>=4?16.f:23.f)/512.f;
             d=b+(art==5?6.f:art==4?22.f:14.f)/512.f;
+            // Keep one broad rim on the sunward side but interrupt the
+            // ruler-straight highlight where the trunk curves into a fork.
+            if(art==6){a+=4.f/512.f;c-=2.f/512.f;d=b+6.f/512.f;}
             if(flip)std::swap(a,c);
         }
         const float r=channel(color,16),g=channel(color,8),blue=channel(color,0),alpha=channel(color,24);
@@ -71,19 +94,28 @@ template<class Q> unsigned drawTree(const Q& q,Q* dst,unsigned room,float width,
     const Habit& tree=habits[sp-1];
     const bool small=stage==1, pine=tree.cut==1;
     const bool weep=sp==8||sp==6||sp==14;
+    const bool fir=sp==13, willow=sp==8, chime=sp==9;
+    const unsigned key=unsigned(variant);
+    const auto color=timber::color(sp,key,foliage[sp]);
+    const unsigned grain=sp>=19 ? 0xffa294aa : sp==11 ? 0xffb8cdff :
+        fir ? 0xffb7d2d7 : chime ? 0xfff7cfb2 : weep ? 0xffc6dab7 : 0xffffffff;
     const float left=q.v1<0?-1.f:1.f;
     const float growth=small?.32f:stage==3?1.31f:1.f;
-    const float ht=small?1.65f:tree.h*growth*(.91f+.032f*(variant%7));
+    const float vigor=.855f+.019f*((key>>2)&15u);
+    const float ht=small?1.65f:tree.h*growth*vigor;
     const float girth=tree.base*growth*(.94f+.035f*((variant>>5)&3));
     const float wind=std::sin(q.y1*.02618f+(variant%43))*.16f;
     const float f=stage==4?std::abs(q.v1)/20.f:0.f;
     const float rise=std::cos(1.52f*f*f),run=left*std::sin(1.52f*f*f);
     for(int dir:{-1,1}){
-        part(dir*girth*.57f-girth*.6f,-.3f*girth,girth*1.2f,.33f*girth,shade);
-        part(dir*girth*.55f-girth*.5f,-.42f*girth,girth,.22f*girth,bark);
-        if(weep)part(dir*1.08f*girth-.12f,-.66f*girth,.21f,.65f*girth,0xff9b6551);
+        // Flare outwards from the buttress. Keep each root attached to
+        // the main stem instead of leaving two upright posts beside it.
+        const float toe=girth*(.94f+((key>>(dir<0?5:9))&3u)*.085f);
+        part(dir<0?-toe:0.f,-.19f*girth,toe,.20f*girth,shade);
+        part(dir<0?-toe*.77f:0.f,-.34f*girth,toe*.77f,.22f*girth,bark);
+        if(weep)part(dir<0?-toe*.65f:0.f,-.55f*girth,toe*.65f,.23f*girth,0xff784954);
     }
-    part(-girth*.7f,-.84f*girth,girth*1.4f,.85f*girth,0xffffffff,4);
+    part(-girth*.7f,-.84f*girth,girth*1.4f,.85f*girth,grain,4);
     if(stage==5||stage==6||stage==4){
         part(-girth*.6f,-.78f*girth,1.23f*girth,.16f,rim);
         part(-girth*.28f,-.76f*girth,.67f*girth,.07f,bark);
@@ -97,65 +129,152 @@ template<class Q> unsigned drawTree(const Q& q,Q* dst,unsigned room,float width,
         }
         if(stage!=4)return n;
     }
-    auto axis=[&](float z){return (run*ht+left*z*tree.lean*growth+wind)*z;};
+    const float tilt=std::abs(run);
+    const float bend=tree.lean*growth*(.62f+.12f*((key>>11)&7u));
+    auto axis=[&](float z){return (run*ht+left*z*bend+wind)*z;};
     int count=small?2:7;
     for(int i=0;i<count;i++){
         float z=i/float(count),step=ht/count;
-        float w=girth*(1-.42f*z)+std::abs(run)*step+tree.lean*growth*.17f*z;
-        if(sp==10 && i>0 && i<4)w+=girth*.37f;
-        const bool knot=!small && (i==1+(variant&1) || (stage==3 && i==5));
-        part(axis(z)-w*.5f,-rise*(z*ht+step)-.19f,w,rise*step+.32f,
-             sp>=19?0xffa294aa:sp==11?0xffb8cdff:0xffffffff,knot?4:5,left<0);
+        float wood=girth*(1-.42f*z)+tree.lean*growth*.17f*z;
+        if(sp==10 && i>0 && i<4)wood+=girth*.37f;
+        const bool knot=!small && (i==1+int((key>>4)%3u) || (stage==3 && i==5));
+        // Keep the actual bark thickness when the stem goes from upright
+        // to nearly horizontal. Adjacent cuts share a heartwood bridge
+        // even at a transparent knot or at the end of the fall.
+        const float at=axis(z), next=axis((i+1)/float(count));
+        const float top=-rise*(z*ht+step);
+        const float half=wood*.21f;
+        const float depth=tilt*half;
+        part(std::min(at,next)-half,top-.08f-depth,
+             std::abs(at-next)+2*half,rise*step+.17f+2*depth,sp>=19?shade:bark);
+        const float span=wood*rise+tilt*step;
+        const float middle=at+run*step*.5f;
+        const float end=tilt*std::max(0.f,wood-.32f)*.5f;
+        part(middle-span*.5f,top-.19f-end,span,rise*step+.32f+2*end,
+             grain,knot?4:((i+int(key>>8))%3 ? 5 : 6),left<0);
     }
     if(!small){
-        part(-.23f,-1.32f,.46f,.18f,shade);
-        part(-.24f,-1.28f,q.u1<=2?.54f:.29f,.08f,rim);
+        // The notch belongs to the moving log. A second horizontal
+        // stroke at the old height would float above the stump.
+        const float cut=stage==4 ? axis(1.32f/ht) : 0.f;
+        const float mark=-1.32f*rise-.18f*tilt;
+        part(cut-.23f,mark,.46f,.18f,shade);
+        part(cut-.24f,mark+.04f,q.u1<=2?.54f:.29f,.08f,rim);
     }
-    // Eight clusters, eight supporting limbs, eight accents at most.
-    // Lateral and vertical variation uses the root key, never the camera.
+    // Group the sprays in pairs. Spend the remaining slots on inner
+    // whorls, bronze chimes or the elbows of a few long falling limbs.
     const float scale=small?.41f:stage==3?1.15f:1.f;
     const float sweep=left*(.18f+.08f*((variant>>9)&3));
     for(int j=0;j<(small?4:8);j++){
         const float side=j%2?1.f:-1.f;
-        const int layer=j/2;
-        const float z=1.f-layer*tree.drop;
-        const float irregular=float((variant>>(2*j))&3)/3.f;
+        const int layer=fir&&!small ? 3-j/2 : j/2;
+        const float irregular=float((key>>(2*j))&3u)/3.f;
+        const float fork=side==left ? .68f : 1.f;
+        float z=1.f-layer*tree.drop;
+        if (!small) {
+            if(fir)z=1.f-layer*(.12f+irregular*.016f)-(side==left?.024f:0.f);
+            if(chime)z=1.f-layer*.082f-(side==left?.086f:0.f)-.036f*irregular;
+            if(willow)z=1.f-layer*.093f-(side==left?.05f:0.f)-.03f*irregular;
+            if(sp==11)z-=side==left ? .067f : 0.f;
+        }
         float reach=.18f+layer*.28f;
         if(sp==5||sp==7||sp==16)reach=1.f-layer*.19f;
         if(sp==15)reach=layer%2?.16f:1.f;
         if(sp==8||sp==2||sp==18)reach=layer==3?.74f:.28f+layer*.37f;
         float arm=side*tree.spread*reach;
-        if(sp==3||sp==9||sp==11)arm+=sweep*layer;
+        if(sp==3||sp==11)arm+=sweep*layer*(sp==3?.71f:.83f);
         if(sp==4)arm=side*tree.spread*(layer%2?.35f:.88f);
+        if(fir)arm=side*(.055f+layer*.34f)*(.87f+.21f*irregular);
+        if(chime) {
+            constexpr float forks[]={.17f,.71f,1.41f,.85f};
+            arm=side*forks[layer]*(.9f+.20f*irregular)*fork;
+        }
+        if(willow)arm*=.83f*fork;
+        if(sp==3 || sp==6 || sp==11) arm*=.83f;
         arm*=scale;
         const float x=axis(z)+arm*rise+wind*side;
         const float y=-rise*z*ht+arm*run-irregular*.28f*scale;
-        const float w=tree.w*scale*(.90f+.20f*irregular)*(pine?.56f+layer*.19f:1.f);
-        const float d=tree.d*scale*(1.f+.11f*side*left);
+        const float widen=chime ? .53f+.077f*layer : willow ? .87f :
+            pine ? .56f+layer*.19f : sp==3 || sp==6 ? .92f : 1.f;
+        const float w=tree.w*scale*(.88f+.24f*irregular)*widen;
+        const float d=tree.d*scale*(1.f+.11f*side*left)*(fir?1.21f:1.f);
         const float join=axis(z);
-        part(std::min(x,join)-.03f,y+.01f,std::abs(x-join)+.14f,.18f*scale,bark);
+        const float tip=chime ? x+(join-x)*.14f : x;
+        if(stage==4) {
+            // The limb can reach above or below the stem as it falls.
+            // Join the stem to the inner edge of the opaque crown core,
+            // including when the trunk lies almost horizontal.
+            const float stem=-rise*z*ht;
+            const float endX=x+std::clamp(join-x,-.16f*w,.16f*w);
+            const float endY=y+std::clamp(stem-y,-.08f*d,.08f*d);
+            // Two shorter cuts on the longest open forks avoid a broad
+            // rectangular slab behind the leaves. Four extra cuts, only
+            // on families with a 55-instance fall pose.
+            const bool split=(sp==4 || sp==15) ? layer%2==0 : sp==1 && layer>=2;
+            const auto limb=[&](float x0,float y0,float x1,float y1) {
+                part(std::min(x0,x1)-.07f,std::min(y0,y1)-.07f,
+                     std::abs(x1-x0)+.14f,std::abs(y1-y0)+.14f,bark);
+            };
+            if(split) {
+                const float midX=(join+endX)*.5f, midY=(stem+endY)*.5f;
+                limb(join,stem,midX,midY);
+                limb(midX,midY,endX,endY);
+            } else limb(join,stem,endX,endY);
+        } else {
+            // The finest sapling limb must span a pixel at compact pitches.
+            part(std::min(tip,join)-.03f,y+.01f,std::abs(tip-join)+.14f,small?.125f:.18f*scale,bark);
+        }
         if(!small){
-            if(weep||sp==17||sp==18){
+            if(chime){
+                // The lower fork carries two hanging seed bells. Their
+                // brass reflections stay under the branch as it falls.
+                const float elbow=x-arm*.28f*rise;
+                part(elbow-.07f,y+.04f,.14f,.29f,color.shadow);
+                if(layer==3){
+                    const float strand=(.43f+irregular*.48f)*scale;
+                    part(x-.0575f,y+.14f,.115f,strand,0xff955b53);
+                    part(x-.077f,y+strand+.1f,.154f,.281f,0xffffcf81);
+                }
+            }else if(weep||sp==17||sp==18){
                 const float length=(sp==8?1.45f+.32f*layer:sp==14?2.6f:1.12f)+irregular;
-                const float strand=sp==8?.46f:.19f;
-                part(x+side*w*.17f-strand*.5f,y,strand,length*rise+.08f,
-                    sp==8?0xff549e88:sp==17?shade:0xffaa7356,sp==8?2:-1,side<0);
+                const float strand=willow?.43f+.28f*irregular:.19f;
+                // BOUGH 2 starts with two transparent atlas rows. Pull
+                // the top under the crown without extending the tips.
+                const float tuck=willow ? .32f*scale : 0.f;
+                part(x+side*w*(willow?.12f:.17f)-strand*.5f,y-.12f*scale-tuck,
+                    strand,length*rise+.24f+tuck,
+                    willow?(layer%2?0xff6ab88c:0xff448b83):sp==17?shade:0xffaa7356,willow?2:-1,side<0);
             }else if(sp==15){
                 part(x-w*.41f,y+.12f,w*.82f,.45f,0xffbb699c,3);
             }else if(sp==1||sp==7||sp==16){
-                part(x-.075f,y-d*.43f,.15f,.16f+.30f*irregular,0xffccfaf6);
+                part(x-.075f,y-d*.22f,.15f,.15f*d+.24f*irregular,0xffccfaf6);
             }else if(pine && sp!=20){
-                part(x-w*.55f,y-d*.48f,w,d*.82f,sp==11?0xffeffdff:0xff83cabe,1,side<0);
+                if(fir){
+                    // The middle whorl grows through the stem. Draw the
+                    // paired sprays from bottom to tip to close the gaps.
+                    if(layer>0 && side<0)
+                        part(join-w*.41f,y-d*.22f,w*.82f,d*.93f,color.shadow,1,left<0);
+                    part(x-w*.48f,y-d*.26f,w*.94f,d*.94f,color.shadow,1,side<0);
+                }else {
+                    part(x-w*.55f,y-d*.54f,w,d*.77f,0xffeffdff,1,side<0);
+                }
             }else{
-                part(x-.09f,y+.21f*d,.18f,.19f+irregular*.24f,sp==19||sp==20?0xffff6435:rim);
+                part(x-.09f,y+.09f*d,.18f,.12f*d+.19f+irregular*.24f,sp==19||sp==20?0xffff6435:rim);
             }
         }
         // Pale light on the upper whorl, a cooler shaded underside below.
-        const unsigned leaf=foliage[sp];
-        const unsigned tint=layer==3 ? (leaf&0xff000000u)|(((leaf&0x00fcfcfcu)>>2)*3u) : leaf;
+        const unsigned tint=layer==3 ? color.shadow : color.sun;
+        // Dense interior beneath the textured spray. Preserve the negative
+        // space between branches and the irregular tips of the atlas cut.
+        const unsigned core=0xff000000u|((tint&0x00fefefeu)>>1);
+        part(x-w*.20f,y-d*.12f,w*.40f,d*.26f,core);
         part(x-w*.51f,y-d*.50f,w,d,tint,tree.cut,side<0);
     }
-    if(weep||sp==13||sp==9){
+    if(chime&&!small){
+        const float shoulder=axis(.55f);
+        part(shoulder-girth*.38f,-ht*.55f*rise,.25f*girth,.105f,rim);
+    }
+    if(weep||fir){
         part(axis(.62f)+.16f,-ht*rise*.64f,.12f,.24f,0xffffcd70);
         part(axis(.56f)-.33f,-ht*rise*.56f,.1f,.14f,0xffffeeae);
     }

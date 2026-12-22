@@ -1,0 +1,278 @@
+#!/usr/bin/env bash
+# Run only in a disposable Android emulator. Uses the player package and a separate driver.
+set -euo pipefail
+app=com.shamelessabyss.vesperwake.qa.river
+if [[ ${1:-} == horizon ]]; then app=com.shamelessabyss.vesperwake.qa.horizon; fi
+ns=com.shamelessabyss.vesperwake
+serial="$(adb get-serialno)"
+[[ "$serial" =~ ^emulator-[0-9]+$ && "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" == 1 ]]
+export ANDROID_SERIAL="$serial"
+# Disposable AVD only. The one-time Android fullscreen tutorial owns touch
+# input even when the field underneath it reports a live Vulkan frame.
+adb shell settings put secure immersive_mode_confirmations confirmed
+mkdir -p river-evidence
+git log -1 --format='%H %T %P' >river-evidence/source.txt
+if git rev-parse --verify --quiet 'HEAD^2^{tree}' >>river-evidence/source.txt; then echo 'PR head tree recorded'; fi
+adb shell getprop ro.build.fingerprint >>river-evidence/source.txt
+cd river-evidence
+test -z "$(adb shell pm path "$app")"
+current=../app/build/outputs/apk/debug/app-debug.apk
+if [[ ${1:-} == upgrade ]]; then
+  previous=../qa08/app/build/outputs/apk/debug/app-debug.apk
+  sha256sum "$previous" "$current" >packages.sha256
+  adb install "$previous"
+else
+  adb install "$current"
+fi
+adb install -t ../app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+adb shell wm dismiss-keyguard
+# The slim ATD image omits both Settings and the stock launcher.
+if [[ ${1:-} != displays ]]; then
+  adb shell am start -W -a android.settings.SETTINGS
+  adb shell am force-stop com.android.launcher3
+fi
+adb logcat -v threadtime -s AndroidRuntime:E WaterJourney:I HorizonView:I RiverStrip:I RiverOwners:I RiverAlloc:I Vulkan:E libc:F >guest.log &
+logpid=$!
+mode=${1:-35}
+finish() {
+  local result=$? archive
+  trap - EXIT
+  set +e
+  if (( result != 0 )); then mode=failure; fi
+  kill "$logpid" 2>/dev/null
+  timeout 10s adb exec-out screencap -p >end.png
+  timeout 8s adb shell dumpsys SurfaceFlinger --list >layers.txt
+  timeout 8s adb shell dumpsys window windows >focus.txt
+  timeout 8s adb shell dumpsys activity exit-info "$app" >exit-info.txt
+  archive=$(mktemp "${RUNNER_TEMP:-/tmp}/river.XXXXXXXX") || exit 1
+  # shell v2 reports the remote exit code and keeps stderr out of the tar.
+  # A short transfer must not silently turn a green run into missing evidence.
+  for attempt in 1 2 3; do
+    if timeout 45s adb shell -T run-as "$app" tar -cf - files >"$archive" &&
+      python3 ../tools/river_captures.py "$archive" "$mode"; then
+      rm -f -- "$archive"
+      exit "$result"
+    fi
+    sleep "$attempt"
+  done
+  rm -f -- "$archive"
+  echo 'Missing or invalid River capture after three tries' >&2
+  exit 1
+}
+trap finish EXIT
+size() { adb shell wm size "$1"; adb shell wm density "$2"; sleep 3; }
+step() {
+  local name=$1 scenario=$2 expected=$3
+  shift 3
+  timeout 10s adb shell am force-stop "$app"
+  local deadline=210
+  if [[ $scenario == nightFishing || $scenario == nightCoast-* || $scenario == nightBells ]]; then deadline=320; fi
+  if [[ $scenario == nightAscend* ]]; then deadline=640; fi
+  if [[ $scenario == riverSoak || $scenario == riverControl ]]; then deadline=330; fi
+  echo "River phase $scenario" >>phases.log
+  timeout "$deadline" adb shell am instrument -w -r -e scenario "$scenario" "$@" "$app.test/$ns.GenesisSmoke" | tee "$name.log"
+  grep -Fq "$expected" "$name.log"
+  grep -Fq "INSTRUMENTATION_CODE: -1" "$name.log"
+  if [[ $scenario == riverSlots || $scenario == riverSoak ]]; then
+    mkdir "$name-frames"
+    adb exec-out run-as "$app" tar -cf - files | tar -xf - -C "$name-frames" --wildcards 'files/switch-*'
+  fi
+}
+if [[ $mode == bloom || $mode == rot ]]; then
+  size 1040x850 160
+  # Disposable emulator only. Capture encoder support varies by image.
+  # Keep successful PNG witnesses mandatory even when MediaCodec is absent.
+  timeout 98s adb shell screenrecord --size 832x680 --bit-rate 2400000 --time-limit 90 /sdcard/ascension.mp4 >record.log 2>&1 &
+  recorder=$!
+  step ascend "nightAscend-$mode" NIGHT_ROUTE_PASS
+  step reopen "nightReopen-$mode" NIGHT_ROUTE_PASS
+  if wait "$recorder" && adb pull /sdcard/ascension.mp4 recording.tmp &&
+      grep -aq moov recording.tmp && grep -aq mdat recording.tmp; then
+    mv recording.tmp "ascension-$mode.mp4"
+  else
+    echo "Emulator video unavailable. Check the PNG sequence." >>record.log
+  fi
+  exit 0
+fi
+if [[ $mode == bells ]]; then
+  size 540x1200 216
+  step ascent nightBells NIGHT_BELLS_PASS
+  size 988x1024 216
+  step reopen nightBellReturn NIGHT_BELLS_PASS
+  exit 0
+fi
+if [[ $mode == aurora || $mode == salvage ]]; then
+  size 540x1200 216
+  step coast "nightCoast-$mode" NIGHT_COAST_PASS
+  size 988x1024 216
+  step reopen "nightCoastReturn-$mode" NIGHT_COAST_PASS
+  exit 0
+fi
+if [[ $mode == supper ]]; then
+  size 540x1200 216
+  step cast nightFishing NIGHT_FISH_PASS
+  size 988x1024 216
+  step reopen nightFishReopen NIGHT_FISH_PASS
+  exit 0
+fi
+if [[ $mode == classic ]]; then
+  size 988x1024 216
+  # Record the actual held-thumb pan, including load time and any stalls.
+  # Keep the primary save and pixel assertions independent of codec support.
+  timeout 70s adb shell screenrecord --size 736x768 --bit-rate 2700000 --time-limit 60 /sdcard/longwatch.mp4 >record.log 2>&1 &
+  recorder=$!
+  for leg in fenwalk fenreturn; do
+    step "$leg" waterJourney WATER_JOURNEY_PASS -e from "$leg" -e until "$leg" -e seed 237019
+    adb exec-out run-as "$app" cat files/journey/backend.json >"$leg.json"
+  done
+  if wait "$recorder" && adb pull /sdcard/longwatch.mp4 recording.tmp &&
+      grep -aq moov recording.tmp && grep -aq mdat recording.tmp; then
+    mv recording.tmp longwatch.mp4
+  else
+    echo "No playable Classic recording. Keep the independent PNG witnesses." >>record.log
+  fi
+  step thumbs nightThumbs NIGHT_THUMBS_PASS
+  exit 0
+fi
+if [[ $mode == lodge ]]; then
+  # First slot and same-seed sibling are both new C4. Slot 3 remains Classic.
+  # Each leg force-stops, reopens and records its own verified manual save.
+  size 988x1024 216
+  step create riverLodge RIVER_CREATE_PASS -e geometry wide
+  grep -Fq 'title-to-vulkan-overdrive-2047400137' create.log
+  grep -Fq 'independent-overdrive-starts' create.log
+  size 1040x850 160
+  sibling() { adb exec-out run-as "$app" cat files/vesperwake-world-slot-2.bin | sha256sum; }
+  sibling >untouched.sha256
+  for leg in grove camp homecheck; do
+    step "$leg" waterJourney WATER_JOURNEY_PASS -e from "$leg" -e until "$leg" -e seed 2047400137 -e terrain 4 -e campColumn 294
+    adb exec-out run-as "$app" cat files/journey/backend.json >"$leg.json"
+    sibling >"$leg.sha256"
+    cmp untouched.sha256 "$leg.sha256"
+  done
+  exit 0
+fi
+if [[ $mode == pool ]]; then
+  size 1040x850 160
+  step pool basin WATERSHED_PASS -e geometry wide
+  step cold basinCold WATERSHED_PASS -e geometry wide
+  grep -Fq 'verified-qa-report-counter-changes' pool.log
+  grep -Fq 'pool-mass-' cold.log
+  grep -E 'RiverStrip.*light=[1-9].*nodes=[1-9]' guest.log >spring.log
+  mode=watershed
+  exit 0
+fi
+if [[ $mode == overdrive ]]; then
+  size 1040x850 160
+  step empty riverNoWindow RIVER_EMPTY_PASS
+  step overdrive cosmo WATERSHED_PASS -e geometry wide
+  step cold cosmoCold WATERSHED_PASS -e geometry wide
+  grep -Fq 'overdrive-persisted-' cold.log
+  grep -E 'RiverStrip.*v7 requests=.* reused=[1-9]' guest.log >strip.log
+  grep -Eq 'classified=[1-9]' strip.log
+  grep -Eq 'RiverOwners: .*strata-contacts [0-9]+ [1-9]' guest.log
+  mode=watershed
+  exit 0
+fi
+if [[ $mode == reeds ]]; then
+  size 1040x850 160
+  step reeds reedBanks WATERSHED_PASS -e geometry wide
+  step cold reedCold WATERSHED_PASS -e geometry wide
+  exit 0
+fi
+if [[ $mode == watershed || $mode == horizon ]]; then
+  size 1040x850 160
+  step watershed watershed WATERSHED_PASS -e geometry wide
+  step cold watershedCold WATERSHED_PASS -e geometry wide
+  if [[ $mode == horizon ]]; then
+    grep -E 'HorizonView.*v1 frame=.* reused=[1-9]' guest.log >horizon.log
+    mode=watershed
+  fi
+  exit 0
+fi
+if [[ ${1:-} == upgrade ]]; then
+  # This new driver uses the old player for creation and normal inputs. It
+  # cannot write any save. Require a real axe, harvest and sale before replace.
+  size 1040x850 160
+  adb shell dumpsys package "$app" | grep -F 'versionCode=30013 ' >prior-version.txt
+  step create riverCreate RIVER_CREATE_PASS
+  step prior-grove waterJourney WATER_JOURNEY_PASS -e fromBuild 30013 -e from grove -e until grove -e tree 5 -e seed 40101 -e terrain 2
+  adb exec-out run-as "$app" cat files/journey/backend.json >prior.json
+  adb shell am force-stop "$app"
+  slots() {
+    for n in 1 2 3; do
+      adb exec-out run-as "$app" cat "files/vesperwake-world-slot-$n.bin" | sha256sum
+    done
+  }
+  slots >prior.sha256
+  test "$(sort -u prior.sha256 | wc -l)" -eq 3
+  if grep -q '^e3b0c44298fc1c149afbf4c8996fb924' prior.sha256; then exit 1; fi
+  adb install -r "$current"
+  adb shell dumpsys package "$app" | grep -F 'versionCode=' >new-version.txt
+  if cmp -s prior-version.txt new-version.txt; then exit 1; fi
+  slots >retained.sha256
+  cmp prior.sha256 retained.sha256
+  step migrated riverSlots RIVER_SWITCH_PASS
+  for leg in camp homecheck; do
+    step "$leg" waterJourney WATER_JOURNEY_PASS -e from "$leg" -e until "$leg" -e seed 40101 -e terrain 2
+    adb exec-out run-as "$app" cat files/journey/backend.json >"$leg.json"
+  done
+  slots >continued.sha256
+  test "$(head -1 continued.sha256)" != "$(head -1 prior.sha256)"
+  exit 0
+fi
+if [[ ${1:-} == outpost ]]; then
+  # Held out from the original expedition routes. Here the forest and sand
+  # lie west of home. Both the early quarry and the regulator lie east.
+  size 1040x850 160
+  step create riverOutpost RIVER_CREATE_PASS
+  for leg in grove quarry regent wheel shaft recover returnhome; do
+    step "$leg" waterJourney WATER_JOURNEY_PASS -e from "$leg" -e until "$leg" -e seed -71432969 -e tree -5 -e ore 6 -e span 10 -e column -7 -e terrain 2
+    adb exec-out run-as "$app" cat files/journey/backend.json >"$leg.json"
+  done
+  exit 0
+fi
+size 540x1200 210
+step create riverCreate RIVER_CREATE_PASS
+step compact riverSlots RIVER_SWITCH_PASS
+size 1040x850 160
+step wide riverSlots RIVER_SWITCH_PASS
+if [[ ${1:-} == displays || ${1:-} == full37 ]]; then
+  size 541x1199 210
+  if [[ ${1:-} == full37 ]]; then
+    step odd riverSoak RIVER_SWITCH_PASS
+    step empty riverNoWindow RIVER_EMPTY_PASS
+    step reference riverReference RIVER_REFERENCE_PASS
+    step controls riverControl RIVER_SWITCH_PASS
+    for leg in grove camp homecheck; do
+      step "$leg" waterJourney WATER_JOURNEY_PASS -e from "$leg" -e until "$leg" -e seed 40101 -e terrain 2 -e tree 5
+      adb exec-out run-as "$app" cat files/journey/backend.json >"$leg.json"
+    done
+  else
+    step odd riverSlots RIVER_SWITCH_PASS
+  fi
+  exit 0
+fi
+for leg in grove quarry regent wheel shaft recover returnhome relight bore bed compact-bed; do
+  if [[ $leg == compact-bed ]]; then size 540x1200 210; fi
+  action=${leg#compact-}
+  step "$leg" waterJourney WATER_JOURNEY_PASS -e from "$action" -e until "$action" -e column 8 -e seed 40101 -e tree 5 -e terrain 2 -e kit on -e bow on -e index on
+  adb exec-out run-as "$app" cat files/journey/backend.json >"$leg.json"
+  adb exec-out run-as "$app" cat files/vesperwake-world-slot-1.bin | sha256sum >"$leg.sha256"
+done
+step return riverSlots RIVER_SWITCH_PASS
+
+# Keep a second settlement on the same seed. Compare the original before
+# returning so a write to the wrong world cannot get hidden by reactivation.
+step cabin-switch riverCabin RIVER_SWITCH_PASS
+first=$(adb exec-out run-as "$app" cat files/vesperwake-world-slot-1.bin | sha256sum)
+for leg in grove camp homecheck; do
+  step "second-$leg" waterJourney WATER_JOURNEY_PASS -e from "$leg" -e until "$leg" -e slot 2 -e tree 5 -e seed 40101 -e terrain 2
+  test "$first" = "$(adb exec-out run-as "$app" cat files/vesperwake-world-slot-1.bin | sha256sum)"
+done
+step back riverBack RIVER_SWITCH_PASS
+size 1040x850 160
+for leg in echo tongue; do
+  step "$leg" waterJourney WATER_JOURNEY_PASS -e from "$leg" -e until "$leg" -e seed 40101 -e terrain 2 -e column -12
+  adb exec-out run-as "$app" cat files/journey/backend.json >"$leg.json"
+done

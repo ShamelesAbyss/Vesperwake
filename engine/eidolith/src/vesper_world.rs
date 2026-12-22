@@ -182,13 +182,17 @@ impl ContinentalTerrain {
         }
         if !matches!(
             terrain_version,
-            TERRAIN_PROFILE_VERSION | TERRAIN_PROFILE_VERSION_DEEP_COUNTRY
+            TERRAIN_PROFILE_VERSION | TERRAIN_PROFILE_VERSION_DEEP_COUNTRY | crate::worldforge::watershed::VERSION | crate::worldforge::watershed::COSMO_RIVER
         ) {
             return None;
         }
         let terrain = TerrainProfile::new(key);
         let (width, height) = key.size.dimensions();
-        let plan = if terrain_version == TERRAIN_PROFILE_VERSION_DEEP_COUNTRY {
+        let plan = if terrain_version == crate::worldforge::watershed::VERSION {
+            Some(crate::worldforge::watershed::Watershed::build(key)?)
+        } else if terrain_version == crate::worldforge::watershed::COSMO_RIVER {
+            Some(crate::worldforge::watershed::Watershed::overdrive(key)?)
+        } else if terrain_version == TERRAIN_PROFILE_VERSION_DEEP_COUNTRY {
             Some(WorldPlan::build(key)?)
         } else {
             None
@@ -218,6 +222,7 @@ impl ContinentalTerrain {
 
     fn surface(&self, x: i32) -> Option<i32> {
         if let Some(ref plan) = self.plan {
+            if let Some(w) = &plan.watershed { return Some(w.column(x)?.surface_y - self.y_offset); }
             if let Some(reserved_y) = plan.reserved_surface_y(x) {
                 return Some(reserved_y - self.y_offset);
             }
@@ -243,6 +248,10 @@ impl ContinentalTerrain {
 
 #[derive(Debug, Clone)]
 pub struct VesperWorld {
+    pub(crate) river_glow: crate::river_glow::RiverGlow,
+    pub(crate) river_view: crate::river_view::RiverView,
+    #[cfg(feature = "horizon-comparison")]
+    pub(crate) horizon: crate::horizon_view::HorizonView,
     continental: Option<ContinentalTerrain>,
 
     pub seed: i64,
@@ -273,6 +282,8 @@ pub struct VesperWorld {
     pub wild: crate::wild::Wild,
     pub roots: crate::roots::Roots,
     pub(crate) routes: std::sync::OnceLock<crate::trails::Plan>,
+    // Optional high landing above a wind belfry. Derived only on approach.
+    pub(crate) sky_belfry: std::sync::OnceLock<Option<crate::trails::Ruin>>,
     pub(crate) rating: Option<(i64,crate::water_sites::Status)>,
     /// Canonical `WorldSizePreset` ordinal (default `2` = Medium for legacy & standard worlds).
     pub geometry_preset: u8,
@@ -291,6 +302,10 @@ pub struct VesperWorld {
 impl VesperWorld {
     pub fn new(seed: i64, session_id: u64) -> Self {
         let mut w = Self {
+            #[cfg(feature = "horizon-comparison")]
+            horizon: Default::default(),
+            river_glow: Default::default(),
+            river_view: Default::default(),
             continental: None,
             seed,
             x: 0.5,
@@ -320,6 +335,7 @@ impl VesperWorld {
             wild: Default::default(),
             roots: Default::default(),
             routes: Default::default(),
+            sky_belfry: Default::default(),
             geometry_preset: crate::strata::WorldSizePreset::Medium as u8,
             tool_tier: 0,
             flint: 0,
@@ -364,6 +380,7 @@ impl VesperWorld {
                 return Some(world);
             }
         }
+        if matches!(terrain_version,3|4) { return None; }
         let mut world=world.find_spawn(); world.hearth_anchor(); Some(world)
     }
 
@@ -382,6 +399,9 @@ impl VesperWorld {
         Self::begin_continental_versioned(key, TERRAIN_PROFILE_VERSION_DEEP_COUNTRY, session_id)
     }
 
+    pub(crate) fn watershed_rules(&self) -> bool {
+        self.world_plan().is_some_and(|p|p.watershed.is_some())
+    }
     pub fn terrain_version(&self) -> u16 {
         self.continental.as_ref().map_or(0, |c| c.terrain_version)
     }
@@ -500,6 +520,11 @@ impl VesperWorld {
 
     #[inline]
     pub fn natural(&self, x: i32, y: i32) -> u8 {
+        self.natural_classified(x, y, &mut 0)
+    }
+
+    pub(crate) fn natural_classified(&self, x: i32, y: i32, material: &mut u8) -> u8 {
+        *material = 0;
         if let Some(ref terrain) = self.continental {
             // Dynamic Reed Regent / aqueduct sluice: when restored, break the 2-tile
             // stone seal at the top of `SluiceChamber` so a new shortcut route opens.
@@ -507,7 +532,7 @@ impl VesperWorld {
                 if self.aqueduct_sluice_open() {
                     if let Some(wy) = y.checked_add(terrain.y_offset) {
                         if let Some(sc) = plan.reservation(ReservationKind::SluiceChamber) {
-                            let dy = wy - plan.spawn_y;
+                            let dy = wy - if plan.watershed.is_some() { sc.top - 2 } else { plan.spawn_y };
                             if (2..=3).contains(&dy) && (x == sc.anchor_x || x == sc.anchor_x + 1) {
                                 return TILE_AIR;
                             }
@@ -515,9 +540,22 @@ impl VesperWorld {
                     }
                 }
             }
-            let Some(cell) = terrain.cell(x, y) else {
+            let mut source = None;
+            let cell = if terrain.terrain_version == crate::worldforge::watershed::COSMO_RIVER {
+                terrain.plan.as_ref().and_then(|plan| {
+                    plan.watershed.as_ref()?.classified_cell(plan, x, y.checked_add(terrain.y_offset)?, &mut source)
+                })
+            } else {
+                terrain.cell(x, y)
+            };
+            let Some(cell) = cell else {
                 return TILE_BEDROCK;
             };
+            if terrain.terrain_version == crate::worldforge::watershed::COSMO_RIVER {
+                // The first eleven Genesis materials have the same discriminants
+                // in both enums. Neither is a game Tile or an inventory index.
+                *material = source.map_or(cell.matter as u8, |m| m as u8);
+            }
             // v0.0.3's inventory and renderer both use the same six-value
             // vocabulary. Project ocean water to air and lava to an immutable
             // barrier rather than presenting unsupported tags as mineable.
@@ -529,8 +567,8 @@ impl VesperWorld {
                 // A Lumen fleck must not consume either of the two guaranteed
                 // starter knife charges. Keep legacy profiles and edits intact.
                 Matter::Stone if terrain.plan.as_ref().is_some_and(|p|
-                    p.reservation(ReservationKind::EarlyDiscovery).is_some_and(|ed|
-                      ed.anchor_x==x && (p.spawn_y..=p.spawn_y+1).contains(&(y+terrain.y_offset)))) => TILE_STONE,
+                    p.watershed.as_ref().map_or_else(||p.reservation(ReservationKind::EarlyDiscovery).is_some_and(|ed|
+                      ed.anchor_x==x && (p.spawn_y..=p.spawn_y+1).contains(&(y+terrain.y_offset))),|w|w.flint(x,y+terrain.y_offset))) => TILE_STONE,
                 Matter::Stone if {
                     let threshold = if cell.habitat == Habitat::CrystalVault { 12 } else { 3 };
                     self.hash(x, y, 41) % 57 < threshold
@@ -594,7 +632,9 @@ impl VesperWorld {
             // Deep Country deterministic reservations & biome-linked mineral families.
             if let Some(ref plan) = terrain.plan {
                 if let Some(wy) = y.checked_add(terrain.y_offset) {
-                    if let Some(ed) = plan.reservation(ReservationKind::EarlyDiscovery) {
+                    if let Some(land)=&plan.watershed {
+                        if land.flint(x,wy) { return CanonicalMaterial::FlintDeposit; }
+                    } else if let Some(ed) = plan.reservation(ReservationKind::EarlyDiscovery) {
                         if x == ed.anchor_x && (wy == plan.spawn_y || wy == plan.spawn_y + 1) {
                             return CanonicalMaterial::FlintDeposit;
                         }
@@ -607,6 +647,7 @@ impl VesperWorld {
                     }
                 }
             }
+            if self.watershed_rules() { return CanonicalMaterial::Stone; }
             let surf = terrain.surface(x).unwrap_or(8);
             let depth = y - surf;
             let vx = x.div_euclid(4);
@@ -731,7 +772,7 @@ impl VesperWorld {
     }
 
     fn climate(&self, x: i32) -> (i32, i64) {
-        match self.continental.as_ref().and_then(|t| t.terrain.column(x)) {
+        match self.continental.as_ref().and_then(|t| t.plan.as_ref().and_then(|p|p.watershed.as_ref()).map_or_else(||t.terrain.column(x),|w|w.column(x))) {
             Some(c) => match c.province {
                 Province::Wetland | Province::Shore | Province::Ocean => (4, 60),
                 Province::Forest => (3, 90),
@@ -754,7 +795,7 @@ impl VesperWorld {
                 continue;
             }
             let top = self.surface(col);
-            if self.leat_cut(col,top) { continue; }
+            if self.leat_cut(col,top) || self.native_wick_bed(col, top) { continue; }
             if self.edits.get(&(col, top)).copied() != Some(TILE_AIR) {
                 continue;
             }
@@ -787,8 +828,10 @@ impl VesperWorld {
                 }
             }
             // Excavated mill drains are persistent construction, not bare moss.
-            if exposed && !self.works.get().copied().flatten().is_some_and(|site| site.is_drain(col,top)) {
+            if exposed && !self.flowing(col,top) && !self.works.get().copied().flatten().is_some_and(|site| site.is_drain(col,top))
+                && !self.wildlife_occupies(col,top) {
                 self.edits.remove(&(col, top));
+                self.catchment_edit(col,top,true);
                 self.terrain_epoch += 1;
             }
         }
@@ -840,9 +883,17 @@ impl VesperWorld {
         } else {
             0.0
         };
-        let next_x = self.x + axis * 0.11;
+        let wading = self.pool_depth(self.x.floor() as i32, (self.y+0.65).floor() as i32)
+            .is_some_and(|depth|depth >= 250);
+        let next_x = self.x + axis * if wading {0.068} else {0.11};
         if !self.blocked(next_x, self.y) {
             self.x = next_x;
+        } else if !jump && axis != 0.0 {
+            if let Some(raised) = self.stride_up(next_x) {
+                self.y = raised;
+                self.x = next_x;
+                self.vy = 0.0;
+            }
         }
         if jump && !self.jump_held && self.blocked(self.x, self.y + 0.04) {
             self.vy = -0.30;
@@ -874,6 +925,7 @@ impl VesperWorld {
         self.wildlife_tick();
         self.battle_tick();
         self.roots_tick();
+        self.flow_tick();
         if self.clock_ticks % HZ == 0 {
             self.regrow_moss_in_rain();
         }
@@ -906,12 +958,13 @@ impl VesperWorld {
         if prev.unwrap_or(base) == t {
             return true;
         }
+        if t != base && prev.is_none() && self.edits.len() >= MAX_EDITS { return false; }
+        if t != TILE_AIR && self.flowing(x,y) && (t != TILE_STONE || !self.face_pool(x,y)) {
+            return false;
+        }
         if t == base {
             self.edits.remove(&(x, y));
         } else {
-            if prev.is_none() && self.edits.len() >= MAX_EDITS {
-                return false;
-            }
             self.edits.insert((x, y), t);
         }
         if prev == Some(TILE_LUMEN) {
@@ -921,8 +974,9 @@ impl VesperWorld {
             self.lamp_count += 1;
         }
         self.terrain_epoch += 1;
+        self.catchment_edit(x,y,t != TILE_AIR);
         self.disturb(x,y);
-        if self.roots.active || self.terrain_version()==2 { self.drift_changed(x,y); }
+        if self.roots.active || self.terrain_version()>=2 { self.drift_changed(x,y); }
         true
     }
 
@@ -1063,7 +1117,7 @@ impl VesperWorld {
         if self.inventory[usize::from(t)] == 0 {
             return PLACE_NO_STOCK;
         }
-        if self.tile(x, y) != TILE_AIR {
+        if self.tile(x, y) != TILE_AIR || (self.flowing(x,y) && (t != TILE_STONE || !self.can_face_pool(x,y))) {
             return PLACE_OCCUPIED;
         }
         if f64::from(x + 1) > self.x - 0.28
@@ -1209,7 +1263,7 @@ impl VesperWorld {
             return false;
         }
         for col in x0..=(x0 + 1) {
-            if self.tile(col, y0) != TILE_AIR
+            if self.tile(col, y0) != TILE_AIR || self.flowing(col,y0)
                 || self.natural(col, y0) != TILE_AIR
                 || !self.camp_footing(col, y0 + 1)
             {
@@ -1228,6 +1282,7 @@ impl VesperWorld {
         }
         self.edits.insert((x0, y0), TILE_STONE);
         self.edits.insert((x0 + 1, y0), TILE_MOSS);
+        for x in x0..=x0+1 { self.catchment_edit(x,y0,true); }
         self.inventory[usize::from(TILE_STONE)] -= CAMP_STONE_COST;
         self.inventory[usize::from(TILE_MOSS)] -= CAMP_MOSS_COST;
         self.terrain_epoch += 1;
@@ -1270,6 +1325,7 @@ impl VesperWorld {
                 && f64::from(ty + 1) > self.y - 0.72
                 && f64::from(ty) < self.y + 0.72
         };
+        if self.flowing(x0,y0) || self.flowing(rise_x,y0) || self.flowing(rise_x,y0-1) { return false; }
         if overlaps(x0, y0) || overlaps(rise_x, y0) || overlaps(rise_x, y0 - 1) {
             return false;
         }
@@ -1290,6 +1346,7 @@ impl VesperWorld {
             } else {
                 self.edits.insert((tx, ty), TILE_STONE);
             }
+            self.catchment_edit(tx,ty,true);
         }
         self.inventory[usize::from(TILE_STONE)] -= SWITCHBACK_STONE_COST;
         self.terrain_epoch += 1;
@@ -1341,6 +1398,7 @@ impl VesperWorld {
             } else {
                 self.edits.insert((col, ty), TILE_AIR);
             }
+            self.catchment_edit(col,ty,false);
         }
         self.inventory[usize::from(TILE_MOSS)] -= 1;
         self.inventory[usize::from(TILE_STONE)] += 2;
@@ -1419,6 +1477,7 @@ impl VesperWorld {
             let mut world = Self::decode_vspr(body, session_id, Some((key, terrain_version)))?;
             world.wild = wild;
             world.roots=roots;
+            world.reconnect_beds()?;
             if !world.roots.kit.valid_for(&world) { return Err("kit provenance"); }
             if !world.valid_leat(){return Err("inconsistent waterworks");}
             if !world.roots.active { world.hearth_anchor(); }
@@ -1572,6 +1631,16 @@ impl VesperWorld {
         let total = cols.saturating_mul(rows).min(out.len());
         if cols == 0 || total == 0 {
             return 0;
+        }
+        #[cfg(feature = "horizon-comparison")]
+        if self.sample_horizon(left, top, cols, rows, &mut out[..total]) {
+            return total;
+        }
+        if self.river_strip(left, top, cols, rows, &mut out[..total]).is_some() {
+            if self.terrain_version() == crate::worldforge::watershed::COSMO_RIVER {
+                for cell in &mut out[..total] { *cell &= 7; }
+            }
+            return total;
         }
         for r in 0..rows {
             let wy = top.wrapping_add(r as i32);

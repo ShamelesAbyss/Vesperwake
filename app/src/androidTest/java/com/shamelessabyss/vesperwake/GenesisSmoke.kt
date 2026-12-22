@@ -41,6 +41,7 @@ class GenesisSmoke : Instrumentation() {
         sendStatus(1, Bundle().apply { putString("stage",text) })
     }
     @Volatile private var resumed:Activity?=null
+    private val retiredFields=java.util.concurrent.atomic.AtomicInteger()
     private val observer=object:Application.ActivityLifecycleCallbacks {
         override fun onActivityCreated(a:Activity,b:Bundle?) {}
         override fun onActivityStarted(a:Activity) {}
@@ -48,7 +49,10 @@ class GenesisSmoke : Instrumentation() {
         override fun onActivityPaused(a:Activity) { if(resumed===a) resumed=null }
         override fun onActivityStopped(a:Activity) {}
         override fun onActivitySaveInstanceState(a:Activity,b:Bundle) {}
-        override fun onActivityDestroyed(a:Activity) { if(resumed===a) resumed=null }
+        override fun onActivityDestroyed(a:Activity) {
+            if(resumed===a) resumed=null
+            if(a is MainActivity) retiredFields.incrementAndGet()
+        }
     }
     private fun launch() {
         resumed=null
@@ -60,7 +64,7 @@ class GenesisSmoke : Instrumentation() {
         }
         error("No activity resume callback")
     }
-    private fun find(text:String):AccessibilityNodeInfo? {
+    private fun find(text:String,exact:Boolean=false):AccessibilityNodeInfo? {
         val root=uiAutomation.rootInActiveWindow ?: return null
         if (root.packageName?.toString() != targetContext.packageName) return null
         val queue=ArrayDeque<AccessibilityNodeInfo>()
@@ -68,7 +72,8 @@ class GenesisSmoke : Instrumentation() {
         var steps=0
         while(queue.isNotEmpty() && steps++<512) {
             val n=queue.removeFirst()
-            if(n.isVisibleToUser && n.text?.toString()?.contains(text,ignoreCase=true)==true) return n
+            if(n.isVisibleToUser && (if(exact) n.text?.toString()==text
+                else n.text?.toString()?.contains(text,ignoreCase=true)==true)) return n
             for(i in 0 until n.childCount.coerceAtMost(64)) n.getChild(i)?.let { queue.add(it) }
         }
         return null
@@ -110,6 +115,11 @@ class GenesisSmoke : Instrumentation() {
         val issue=find("World could not be opened") ?: find("Gameplay halted.")
         error("No visible focused button: $label. Active blocker: ${issue?.text ?: "none reported"}")
     }
+    private fun openSurvey() {
+        touch("Survey")
+        if(BuildConfig.RIVER_REPORT)dialogAction("Survey")
+    }
+
     private fun touch(label: String, holdMs: Long = 0) {
         if(label=="Info" || label=="Sound") {
             touch("Pause")
@@ -183,7 +193,7 @@ class GenesisSmoke : Instrumentation() {
                     return null
                 }
                 val surface=find(root,"Vesperwake world")
-                val tray=find(root,"Vesperwake inventory hotbar")
+                val tray=find(root,if(BuildConfig.RIVER_REPORT)"Jump" else "Vesperwake inventory hotbar")
                 lastState="activity=${owner?.javaClass?.simpleName}; windowFocus=${root?.hasWindowFocus()}; "+
                     "world=${surface!=null}; tray=${tray!=null}; insets=${surface?.rootWindowInsets}; "+
                     "size=${surface?.width}x${surface?.height}"
@@ -207,10 +217,23 @@ class GenesisSmoke : Instrumentation() {
     }
     // #166 readiness gate. The main thread may have laid out every toolbar View
     // while the current native surface is still unavailable or the slot failed.
+    private fun inputFloor()=descriptiveView(if(BuildConfig.RIVER_REPORT)"Jump" else "Vesperwake inventory hotbar")
     private fun waitForVulkanInputWitness() {
         val end=SystemClock.uptimeMillis()+20_000
         var failure="World input view not attached"
         while(SystemClock.uptimeMillis()<end) {
+            if(BuildConfig.RIVER_REPORT) {
+                val root=uiAutomation.rootInActiveWindow
+                if(root!=null && root.packageName?.toString() in setOf("com.android.systemui","android") &&
+                    root.findAccessibilityNodeInfosByText("Viewing full screen").isNotEmpty()) {
+                    val note=root.findAccessibilityNodeInfosByText("Got it").singleOrNull()
+                    if(note?.isVisibleToUser==true && note.text?.toString()=="Got it") {
+                        note.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                        SystemClock.sleep(250)
+                        continue
+                    }
+                }
+            }
             val failed=find("World could not be opened")
             check(failed==null) { "World load failed before input. Check native ABI and save admission." }
             val surface=descriptiveView("Vesperwake world")
@@ -220,7 +243,7 @@ class GenesisSmoke : Instrumentation() {
                 ready=surface.isAttachedToWindow && surface.isShown && surface.hasWindowFocus() &&
                     sample!=null && sample.size>=9 && sample[0]>0.0 && sample[3]>0.0
             }
-            val notice=find("Gameplay halted.")
+            val notice=find("Gameplay halted.") ?: find("Restoring display…")
             if(ready && notice==null) {
                 checkpoint("vulkan-ready-for-touch-injection")
                 return
@@ -255,7 +278,7 @@ class GenesisSmoke : Instrumentation() {
         else check(rect.height()>rect.width()) { "Expected actual compact Field: $rect" }
         checkpoint("viewport-$geometry-${rect.width()}x${rect.height()}")
         val w=rect.width().toFloat(); val h=rect.height().toFloat()
-        val tray=descriptiveView("Vesperwake inventory hotbar")
+        val tray=inputFloor()
         val trayLocation=IntArray(2)
         runOnMainSync { tray.getLocationOnScreen(trayLocation) }
         val y=minOf(rect.top+.83f*h,trayLocation[1]-14f)
@@ -323,11 +346,70 @@ class GenesisSmoke : Instrumentation() {
         }
     }
 
+    // Compare the compositor output and the game's SurfaceView on every
+    // destination. Keep both images even if the colour assertion fails.
+    private fun riverWitness(name:String) {
+        fun surface(v:View):android.view.SurfaceView? {
+            if(v is android.view.SurfaceView)return v
+            if(v is ViewGroup) for(i in 0 until v.childCount)
+                surface(v.getChildAt(i))?.let { return it }
+            return null
+        }
+        val memory=android.os.Debug.MemoryInfo()
+        android.os.Debug.getMemoryInfo(memory)
+        File(targetContext.filesDir,"$name-memory.tsv").writeText(
+            "pss_kib\tprivate_dirty_kib\tnative_heap_bytes\n"+
+            "${memory.totalPss}\t${memory.totalPrivateDirty}\t${android.os.Debug.getNativeHeapAllocatedSize()}\n")
+        val latch=java.util.concurrent.CountDownLatch(1)
+        lateinit var buffer:Bitmap
+        var status=-1
+        runOnMainSync {
+            val view=checkNotNull(surface(checkNotNull(resumed).window.decorView))
+            check(view.width>0 && view.height>0 && view.holder.surface.isValid)
+            buffer=Bitmap.createBitmap(view.width,view.height,Bitmap.Config.ARGB_8888)
+            android.view.PixelCopy.request(view,buffer,{ result ->
+                status=result
+                latch.countDown()
+            },android.os.Handler(android.os.Looper.getMainLooper()))
+        }
+        check(latch.await(5,java.util.concurrent.TimeUnit.SECONDS)) { "Timed out copying $name" }
+        try {
+            check(status==android.view.PixelCopy.SUCCESS) { "PixelCopy $name returned $status" }
+            File(targetContext.filesDir,"$name-buffer.png").outputStream().use {
+                check(buffer.compress(Bitmap.CompressFormat.PNG,100,it))
+            }
+            val colors=HashSet<Int>()
+            for(y in buffer.height/5 until buffer.height*4/5 step 9)
+                for(x in 0 until buffer.width step 9) colors.add(buffer.getPixel(x,y))
+            check(colors.size>=24) { "$name Vulkan surface has only ${colors.size} colours" }
+        } finally { buffer.recycle() }
+    }
+
     private fun capture(name:String) {
         val image=uiAutomation.takeScreenshot() ?: error("Missing $name emulator screenshot")
         try {
             File(targetContext.filesDir,name).outputStream().use { out ->
                 check(image.compress(Bitmap.CompressFormat.PNG,100,out))
+            }
+            if(name.startsWith("switch-") && "-to-" in name)riverWitness(name.removeSuffix(".png"))
+            if(name.startsWith("switch-") || name=="create-opening.png") {
+                val colors=HashSet<Int>()
+                for(y in image.height/5 until image.height*4/5 step 9)
+                    for(x in 0 until image.width step 9) colors.add(image.getPixel(x,y))
+                if(colors.size<24) {
+                    // Instrumentation teardown destroys the window. Capture the failing
+                    // compositor state now, on the disposable test guest only.
+                    for((probe,command) in listOf("window" to "dumpsys window windows",
+                        "layers" to "dumpsys SurfaceFlinger --list","power" to "dumpsys power")) {
+                        runCatching {
+                            val fd=uiAutomation.executeShellCommand(command)
+                            android.os.ParcelFileDescriptor.AutoCloseInputStream(fd).bufferedReader().use {
+                                File(targetContext.filesDir,"$name-$probe.txt").writeText(it.readText().take(256000))
+                            }
+                        }
+                    }
+                }
+                check(colors.size>=24) { "$name has only ${colors.size} colors across the field" }
             }
         } finally { image.recycle() }
     }
@@ -449,6 +531,27 @@ class GenesisSmoke : Instrumentation() {
         }
         error("No actionable dialog row: $label")
     }
+    private fun riverReport(stage:String,save:ByteArray):org.json.JSONObject {
+        val active=resumed as MainActivity
+        val latch=java.util.concurrent.CountDownLatch(1)
+        var reply:String?=null
+        runOnMainSync { active.captureRiverReport { reply=it; latch.countDown() } }
+        check(latch.await(6,java.util.concurrent.TimeUnit.SECONDS))
+        val frozen=checkNotNull(reply)
+        val report=org.json.JSONObject(frozen)
+        check(report.getString("snapshot_stage")=="pre_picker_immutable")
+        check(report.getString("game_commit").length==40 && report.getString("engine_commit").length==40)
+        check(report.getString("manifest_sha256_lf").length==64)
+        val w=report.getJSONObject("world")
+        check(w.getInt("terrain_profile")==4 && w.getInt("size")==0)
+        if(stage=="after") check(w.getLong("last_commit_crc32")==java.util.zip.CRC32().apply { update(save) }.value)
+        val dest=File(targetContext.filesDir,"switch-river-$stage.json")
+        if(android.os.Build.VERSION.SDK_INT>=29) {
+            RiverDocumentTest.verify(dest,frozen)
+        } else dest.writeText(frozen)
+        return report
+    }
+
     private fun enterSignedSeed(seed:Long) {
         repeat(60) {
             val nodes=ArrayDeque<AccessibilityNodeInfo>()
@@ -484,7 +587,7 @@ class GenesisSmoke : Instrumentation() {
     private fun worlds(trace:String?=null) {
         fun mark(stage:String) { if(trace!=null) checkpoint("$trace-$stage") }
         waitForVulkanInputWitness()
-        mark("survey-touch"); touch("Survey"); target("A Light to Come Back To")
+        mark("survey-touch"); openSurvey(); target("A Light to Come Back To")
         mark("trailmarks-open"); dialogAction("Manage"); target("Session trailmarks")
         mark("expeditions-open")
         dialogAction("Worlds"); target("Expeditions")
@@ -648,6 +751,523 @@ class GenesisSmoke : Instrumentation() {
         }
         dismissDialog("Expeditions","Jump")
         checkpoint("stale-field-route-did-not-open-or-modify-existing-same-seed-world")
+    }
+
+    /** Disposable QA only. Create siblings through the same picker, never write a slot file. */
+    private fun checkCut(b:java.nio.ByteBuffer,cut:Pair<Int,Int>) {
+        // VPC1 header 38, then VSPR header and four inventory counts.
+        check(b.getInt(38)==0x56535052 && b.getInt(79)>=1)
+        val count=b.getInt(95)
+        check(count in 1..(b.limit()-99)/9)
+        check((0 until count).count {
+            val pos=99+it*9
+            b.getInt(pos)==cut.first && b.getInt(pos+4)==cut.second && b.get(pos+8).toInt()==0
+        }==1)
+        checkpoint("persisted-cut-${cut.first}-${cut.second}-moss-${b.getInt(79)}")
+    }
+    /** No grants, fixture terrain, direct actions or writes to a slot. */
+    private fun overdriveMoveTile(seed:Long) {
+        val field=descriptiveView("Vesperwake world")
+        val pose=java.util.concurrent.atomic.AtomicReference<DrawnPrisma>()
+        val aim=java.util.concurrent.atomic.AtomicReference<DrawnBuildPreview>()
+        runOnMainSync {
+            field.setTag(R.id.vesper_prisma_proof,pose)
+            field.setTag(R.id.vesper_build_target_proof,aim)
+        }
+        fun awaitState(match:(DrawnPrisma)->Boolean):DrawnPrisma {
+            repeat(500){pose.get()?.let{ if(match(it))return it };SystemClock.sleep(15)}
+            error("No Overdrive frame for tile transfer ${pose.get()} ${aim.get()}")
+        }
+        fun awaitTarget(match:(DrawnBuildPreview)->Boolean):DrawnBuildPreview {
+            repeat(400){aim.get()?.let{ if(match(it))return it };SystemClock.sleep(20)}
+            error("Overdrive reticle did not settle ${aim.get()}")
+        }
+        try {
+            val start=awaitState{it.nativeSeed==seed && it.mineMode && it.grounded && it.moss==0}
+            val sx=kotlin.math.floor(start.x).toInt()
+            val sy=kotlin.math.round(start.y+.72).toInt()
+            val rect=fieldRect()
+            val tray=inputFloor()
+            val loc=IntArray(2)
+            runOnMainSync {tray.getLocationOnScreen(loc)}
+            val x=rect.left+rect.width()*.80f
+            val y=minOf(rect.top+rect.height()*.77f,loc[1]-76f)
+            val radius=minOf(53*field.resources.displayMetrics.density,rect.width()*.14f,(loc[1]-rect.top)*.17f)
+            checkpoint("overdrive-source-$sx-$sy")
+            TouchSession { uiAutomation.injectInputEvent(it,true) }.use { fingers ->
+                fingers.down(5,x,y)
+                fingers.move(5 to (x to (y+radius)))
+                awaitState {it.moss==1 && it.terrainEpoch>start.terrainEpoch}
+                fingers.up(5)
+            }
+            val mined=awaitState {it.moss==1 && it.grounded && it.y>start.y+.6}
+            capture("switch-overdrive-mined.png")
+            val where=IntArray(2)
+            val moss=descriptiveView("Moss, 1 available")
+            runOnMainSync {
+                moss.getLocationOnScreen(where)
+                where[0]+=moss.width/2;where[1]+=moss.height/2
+            }
+            pointTap(PointF(where[0].toFloat(),where[1].toFloat()))
+            awaitState{!it.mineMode && it.tick>mined.tick}
+            TouchSession { uiAutomation.injectInputEvent(it,true) }.use { fingers ->
+                fingers.down(5,x,y)
+                fingers.move(5 to (x to (y-rect.height()*.15f)))
+                val t=awaitTarget{it.stock==1 && it.status==com.shamelessabyss.vesperwake.core.PlacementStatus.READY}
+                val tx=checkNotNull(t.x); val ty=checkNotNull(t.y)
+                check(sx!=tx || sy!=ty)
+                capture("switch-overdrive-reticle.png")
+                clickNativeAction("Use",byDescription=true)
+                awaitTarget{it.committed==true && it.stock==0 && it.tick>t.tick}
+                fingers.up(5)
+                val committed=awaitState{it.moss==0 && it.terrainEpoch>mined.terrainEpoch}
+                awaitState{it.tick>=committed.tick+18 && it.moss==0}
+                waitForVulkanInputWitness()
+                capture("switch-overdrive-placed.png")
+                File(targetContext.filesDir,"switch-overdrive-cells.txt").writeText("$sx $sy $tx $ty")
+                checkpoint("overdrive-placed-$sx-$sy-at-$tx-$ty")
+            }
+        } finally {
+            runOnMainSync {
+                field.setTag(R.id.vesper_prisma_proof,null)
+                field.setTag(R.id.vesper_build_target_proof,null)
+            }
+        }
+    }
+    private fun checkPool(b:java.nio.ByteBuffer) {
+        val end=b.limit()-4
+        val i=(end-28 downTo 52).first { b.getInt(it)==0x45464c31 && b.getInt(it-4)==end-it }
+        val page=b.duplicate().order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        check(page.getInt(i+4)==17 && page.getInt(i+8)==18)
+        val mass=b.getShort(i-6).toInt()*1000
+        val cells=page.getInt(i+20)
+        check(cells in 1..306 && page.getLong(i+12)>0)
+        var lower=0
+        var sum=0
+        for(n in 0 until cells) {
+            val pos=i+24+n*11
+            val qty=page.getShort(pos+9).toInt()
+            check(qty in 1..1000 && page.get(pos+8).toInt()==1)
+            sum+=qty
+            if(page.getInt(pos+4)>5) lower+=qty
+        }
+        check(sum==mass && lower>0)
+        val note="pool-mass-$mass-below-$lower"
+        checkpoint(note)
+    }
+
+    private fun checkOverdriveSave(b:java.nio.ByteBuffer) {
+        val (sx,sy,tx,ty)=File(targetContext.filesDir,"switch-overdrive-cells.txt").readText().split(" ").map{it.toInt()}
+        check(b.get(33).toInt()=='C'.code && b.getInt(38)==0x56535052 && b.getInt(79)==0)
+        val n=b.getInt(95)
+        check(n in 2..(b.limit()-99)/9)
+        fun edited(x:Int,y:Int,t:Int)=(0 until n).count {
+            val i=99+9*it
+            b.getInt(i)==x && b.getInt(i+4)==y && b.get(i+8).toInt()==t
+        }==1
+        check(edited(sx,sy,0) && edited(tx,ty,1))
+        checkpoint("overdrive-persisted-$sx-$sy-at-$tx-$ty-moss-0")
+    }
+
+    // New VPC1 saves can still contain the airborne starting Y. Compare
+    // settled players and actual rendered cells at equal world coordinates.
+    private data class Opening(val x:Int,val y:Int,val beds:List<Byte>)
+    private fun settledOpening(seed:Long):Opening {
+        val field=descriptiveView("Vesperwake world")
+        val pose=java.util.concurrent.atomic.AtomicReference<DrawnPrisma>()
+        runOnMainSync { field.setTag(R.id.vesper_prisma_proof,pose) }
+        try {
+            repeat(500) {
+                val p=pose.get()
+                val cells=p?.geology
+                if(p!=null && cells!=null && p.nativeSeed==seed && p.grounded && p.tick>=12) {
+                    val x=kotlin.math.floor(p.x).toInt()
+                    val y=kotlin.math.round(p.y+.72).toInt()
+                    val beds=ArrayList<Byte>(17*13)
+                    for(row in y-6..y+6) for(col in x-8..x+8) {
+                        check(col-p.fieldLeft in 0 until p.fieldWidth)
+                        beds.add(cells[(row-p.fieldTop)*p.fieldWidth+col-p.fieldLeft])
+                    }
+                    check(beds.distinct().size>=2)
+                    return Opening(x,y,beds)
+                }
+                SystemClock.sleep(20)
+            }
+            error("No grounded Overdrive frame on the opening bank")
+        } finally { runOnMainSync { field.setTag(R.id.vesper_prisma_proof,null) } }
+    }
+
+    /** Cold launch through the exact River title UI on a fresh installation. */
+    private fun verifyActionStrip() {
+        val profile=IntArray(28).apply { this[27]=0x54524c31 }
+        val stats=IntArray(28).apply { this[7]=80 }
+        val pulse=IntArray(28).apply { this[0]=0x574c4431 }
+        val page=RootsPanel(0,stats,IntArray(0),IntArray(0))
+        for(mask in 0..7) {
+            val codes=intArrayOf(8,9,26)
+            val p=pulse.copyOf()
+            for(i in 0..2)if(mask and (1 shl i)!=0)p[codes[i]]=80+i
+            val view=WaterRoad(profile,1L,p,page)
+            check(view.quietTrail && view.permits(17))
+            val buttons=(0 until view.shortcutCount).map { view.shortcut(it) }
+            check(buttons==listOf(17)+(3..5).filter { view.slot(it)!=0 })
+            check(buttons.all { view.permits(it) })
+        }
+        check(!WaterRoad(profile,1L,pulse.copyOf().apply { this[14]=1 },page).quietTrail)
+        check(!WaterRoad(profile.copyOf().apply { this[2]=1 },1L,pulse,page).quietTrail)
+        check(!WaterRoad(profile,1L,pulse.copyOf().apply { this[19]=0x42570005 },page).quietTrail)
+    }
+    private fun nightThumbs() {
+        verifyActionStrip()
+        launch()
+        waitForVulkanInputWitness()
+        waitForStableDock()
+        val field=descriptiveView("Vesperwake world")
+        val box=Rect()
+        runOnMainSync { check(field.getGlobalVisibleRect(box)) }
+        val mx=box.left+box.width()*.16f
+        val ax=box.left+box.width()*.84f
+        val y=box.top+(button("Jump").y-32*field.resources.displayMetrics.density-box.top)*.8f
+        val d=minOf(box.width(),box.height())*.115f
+        val lost=AtomicBoolean()
+        var runs=0
+        for(first in listOf(2,9,14)) for(second in listOf(14,9,2)) if(second!=first) {
+            val third=25-first-second
+            val extra=button(if(runs%2==0)"Jump" else "Guard")
+            TouchSession { uiAutomation.injectInputEvent(it,true) }.use { fingers ->
+                fingers.down(2,mx,y)
+                fingers.down(9,ax,y)
+                fingers.move(2 to (mx+d to y),9 to (ax-d*.69f to y-d*.42f))
+                witnessThumb(true,true,lost)
+                fingers.down(14,extra.x,extra.y)
+                witnessThumb(true,true,lost)
+                if(runs==0) {
+                    // An input acknowledgement can precede the SurfaceView present.
+                    SystemClock.sleep(400)
+                    witnessThumb(true,true,lost)
+                    capture("create-thumbs.png")
+                }
+                val remaining=mutableSetOf(2,9,14)
+                for(id in listOf(first,second,third)) {
+                    fingers.up(id)
+                    remaining.remove(id)
+                    witnessThumb(2 in remaining,9 in remaining,lost)
+                }
+            }
+            checkpoint("three-finger-release-$first-$second-$third")
+            runs++
+        }
+        check(runs==6)
+        touch("Survey")
+        target("Minimap")
+        val stop=SystemClock.uptimeMillis()+6000
+        val picture=Rect()
+        while(SystemClock.uptimeMillis()<stop) {
+            val nodes=uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText("Explored map")
+            val map=nodes?.firstOrNull { it.contentDescription?.startsWith("Explored map.")==true && it.isVisibleToUser }
+            if(map!=null) {
+                map.getBoundsInScreen(picture)
+                if(picture.height()>=120*field.resources.displayMetrics.density)break
+            }
+            SystemClock.sleep(60)
+        }
+        check(picture.height()>=120*field.resources.displayMetrics.density) { "Collapsed map $picture" }
+        SystemClock.sleep(300)
+        capture("create-visit-map.png")
+        fun mapButton(label:String) {
+            val until=SystemClock.uptimeMillis()+6000
+            while(SystemClock.uptimeMillis()<until) {
+                val item=find(label,true)
+                if(item!=null && item.isEnabled && item.isClickable &&
+                    item.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return
+                SystemClock.sleep(70)
+            }
+            error("No active map button $label")
+        }
+        fun mapText(accept:(String)->Boolean):String {
+            val until=SystemClock.uptimeMillis()+8000
+            var since=0L
+            var message=""
+            while(SystemClock.uptimeMillis()<until) {
+                val nodes=uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText("Explored map")
+                val image=nodes?.firstOrNull { it.isVisibleToUser &&
+                    it.contentDescription?.startsWith("Explored map.")==true }
+                val bounds=Rect()
+                image?.getBoundsInScreen(bounds)
+                val next=image?.contentDescription?.toString().orEmpty()
+                if(next!=message || bounds!=picture || bounds.isEmpty || !accept(next)) {
+                    message=next
+                    picture.set(bounds)
+                    since=SystemClock.uptimeMillis()
+                } else if(SystemClock.uptimeMillis()-since>=250) return message
+                SystemClock.sleep(65)
+            }
+            error("Map did not settle at $picture. Last readout $message")
+        }
+        mapButton("You")
+        mapText { "Center " in it }
+        mapButton("Pins")
+        val aiming=mapText { "set A" in it && "Center " in it }
+        val center=checkNotNull(Regex("""Center (-?\d+), (-?\d+)""").find(aiming)).groupValues
+        val span=checkNotNull(Regex("""(\d+) tiles across""").find(aiming)).groupValues[1].toInt()
+        val coords="at ${center[1].toInt()+1}, ${center[2]}"
+        // One tile east of the centered player is in the immediate sight ring.
+        // Use the measured image and its current scale, independent of density.
+        TouchSession { uiAutomation.injectInputEvent(it,true) }.use { finger ->
+            finger.down(2,picture.exactCenterX()+picture.width().toFloat()/span,picture.exactCenterY())
+            finger.up(2)
+        }
+        mapText { "Pin A E 1 tile" in it && coords in it }
+        capture("create-map-pin.png")
+        dialogAction("Close")
+        waitForVulkanInputWitness()
+        touch("Survey")
+        mapText { "Pin A" in it && coords in it && "Session" in it }
+        capture("create-map-pin-reopened.png")
+        fun guideChoice(label:String,photo:Boolean=false) {
+            mapButton("Guide")
+            val option=target(label)
+            val row=Rect()
+            option.getBoundsInScreen(row)
+            check(!row.isEmpty)
+            uiAutomation.waitForIdle(150,2000)
+            if(photo) capture("create-map-guide.png")
+            target(label).getBoundsInScreen(row)
+            check(!row.isEmpty)
+            TouchSession { uiAutomation.injectInputEvent(it,true) }.use { finger ->
+                finger.down(2,row.exactCenterX(),row.exactCenterY())
+                finger.up(2)
+            }
+        }
+        guideChoice("Stop following",true)
+        mapText { "Session" in it && "Pin A" !in it }
+        guideChoice("Follow Pin A")
+        mapText { "Pin A E 1 tile" in it && coords in it && "Session" in it }
+        checkpoint("session-guide-stop-follow-without-map-edit")
+        mapButton("Pins")
+        mapButton("★A")
+        mapText { "move A" in it && coords in it }
+        mapButton("Clear")
+        mapText { "set A" in it && "Pin A" !in it }
+        mapButton("Done")
+        mapText { "Select to center on player" in it && "Pin A" !in it }
+        checkpoint("session-map-pin-tap-reopen-clear")
+        dialogAction("Close")
+        waitForVulkanInputWitness()
+        touch("Pack")
+        // A tab click can return before its layout and the compositor swap.
+        // Require a distinctive row from the new panel before taking evidence.
+        fun pageShot(label:String,file:String) {
+            target(label)
+            waitForIdleSync()
+            uiAutomation.waitForIdle(300,3000)
+            check(find(label)!=null) { "Panel changed before $file" }
+            capture(file)
+        }
+        pageShot("Favorites","create-pack.png")
+        dialogAction("Gear")
+        pageShot("Tools and building materials","create-gear.png")
+        dialogAction("Craft")
+        pageShot("Pinned","create-recipes.png")
+        dialogAction("Close")
+        waitForVulkanInputWitness()
+        witnessThumb(false,false,lost)
+        touch("Pause")
+        dialogAction("Controls")
+        target("Mobile controls")
+        capture("create-settings.png")
+        dialogAction("Cancel")
+        waitForVulkanInputWitness()
+    }
+
+    private fun startAtTitle(label:String,seed:Long) {
+        check(BuildConfig.RIVER_REPORT && resumed==null)
+        val intent=checkNotNull(targetContext.packageManager.getLaunchIntentForPackage(targetContext.packageName))
+        check(intent.component?.className==AwakeningActivity::class.java.name)
+        runOnMainSync { targetContext.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        val deadline=SystemClock.uptimeMillis()+16000
+        while(find("New expedition")==null && SystemClock.uptimeMillis()<deadline) {
+            if(find("Skip cinematic")!=null) {
+                // Sample the launch surface before skipping, including on
+                // software decoders that have yet to return a frame.
+                SystemClock.sleep(400)
+                capture("create-opening.png")
+                if(find("Skip cinematic")!=null) dialogAction("Skip cinematic")
+                break
+            }
+            SystemClock.sleep(80)
+        }
+        target("New expedition")
+        capture("create-title.png")
+        dialogAction("New expedition")
+        target("Start World 1")
+        scrollDialogTo(label)
+        dialogAction(label)
+        target("Overdrive · living expedition")
+        check(target(seed.toString()).isEditable)
+        capture("create-1.png")
+        dialogAction("Create")
+        target("World 1 is ready")
+        target("Continental · Overdrive")
+        dialogAction("Enter expedition")
+        val stop=SystemClock.uptimeMillis()+20000
+        while(resumed==null && SystemClock.uptimeMillis()<stop) SystemClock.sleep(50)
+        check(resumed!=null)
+        waitForVulkanInputWitness()
+        val slots=com.shamelessabyss.vesperwake.core.WorldSlot.entries
+        check(!File(targetContext.filesDir,slots[0].basename).exists())
+        val header=java.nio.ByteBuffer.wrap(File(targetContext.filesDir,slots[1].basename).readBytes())
+        check(header.int==0x56504331 && header.getShort(6).toInt()==4 && header.getLong(24)==seed &&
+            header.get(32).toInt()==0 && header.get(33).toInt()=='C'.code)
+        waitForStableDock()
+        waitForVulkanInputWitness()
+        capture("create-title-field.png")
+        checkpoint("title-to-vulkan-overdrive-$seed")
+    }
+
+    private fun createRiverSiblings(seed:Long, watershed:Boolean=false, reeds:Boolean=false, overdrive:Boolean=false, pool:Boolean=false) {
+        val revision=if(overdrive)4 else 3
+        val selector=if(overdrive)"Overdrive" else "Watershed"
+        check(targetContext.packageName=="com.shamelessabyss.vesperwake.qa.river" ||
+            (watershed && targetContext.packageName=="com.shamelessabyss.vesperwake.qa.horizon"))
+        val slots=com.shamelessabyss.vesperwake.core.WorldSlot.entries
+        check(slots.drop(1).none { File(targetContext.filesDir,it.basename).exists() })
+        val storage=targetContext.getSharedPreferences("vesper_worlds_v1", Context.MODE_PRIVATE)
+        val title=overdrive && !watershed
+        if(title) startAtTitle("Moonfir Grove",seed) else launch()
+        var opening:Opening?=if(title)settledOpening(seed) else null
+        val samples=if(pool) longArrayOf(0,22001,22195,22236) else if(reeds) longArrayOf(0,9,36,86) else longArrayOf(0,918812830,-1920078143,56647743)
+        for(n in (if(title)listOf(2,3,1) else listOf(1,2,3,1))) {
+            waitForVulkanInputWitness()
+            val before=checkNotNull(resumed)
+            val surface=descriptiveView("Vesperwake world")
+            val box=Rect()
+            runOnMainSync { check(surface.getGlobalVisibleRect(box)) }
+            pointTap(PointF(box.right-28f,box.top+28f))
+            target("Resume expedition")
+            dialogAction("Worlds")
+            val create=!File(targetContext.filesDir,slots[n].basename).exists()
+            dialogAction(if(create)"World $n · empty" else "World $n · Continental")
+            if(create) {
+                target("Start World $n")
+                enterSignedSeed(if(watershed)samples[n] else seed)
+                if(n!=3 || watershed) {
+                    dialogAction("Continental generator")
+                    dialogAction("Medium")
+                    dialogAction("Tiny")
+                    target("Tiny")
+                    if(watershed || overdrive) {
+                        scrollDialogTo(selector)
+                        dialogAction(selector)
+                        val until=SystemClock.uptimeMillis()+2500
+                        while(SystemClock.uptimeMillis()<until && find(if(overdrive) "Overdrive · fault" else "Watershed · new")?.isChecked!=true)
+                            SystemClock.sleep(25)
+                        check(target(if(overdrive) "Overdrive · fault" else "Watershed · new").isChecked)
+                        uiAutomation.waitForIdle(150,2000)
+                    }
+                }
+                capture("create-$n.png")
+                dialogAction("Create")
+            }
+            val end=SystemClock.uptimeMillis()+30000
+            while(SystemClock.uptimeMillis()<end &&
+                (resumed==null || resumed===before || storage.getString("active",null)!=slots[n].name)) {
+                SystemClock.sleep(60)
+            }
+            check(resumed!=null && resumed!==before && storage.getString("active",null)==slots[n].name)
+            waitForVulkanInputWitness()
+            val data=File(targetContext.filesDir,slots[n].basename).readBytes()
+            val b=java.nio.ByteBuffer.wrap(data)
+            if(watershed) {
+                check(b.getInt(0)==0x56504331 && b.getShort(6).toInt()==revision && b.get(33).toInt()==(if(overdrive)'C' else 'W').code && b.getLong(24)==samples[n] && b.get(32).toInt()==0)
+                val name="switch-watershed-"+n
+                val initial=b.getDouble(54)
+                if(create) {
+                    waitForStableDock()
+                    waitForVulkanInputWitness()
+                    capture("$name-to-start.png")
+                    if(reeds) {
+                        repeat(10) { j ->
+                            capture("$name-bank-$j.png")
+                            SystemClock.sleep(110)
+                        }
+                    }
+                    val startProof=if(pool && n==1) riverReport("before",data) else null
+                    val cut=if(pool && n==1) {
+                        WaterJourney(this,descriptiveView("Vesperwake world"),
+                            inputFloor(),Bundle()).breach(samples[n])
+                        null
+                    } else if(overdrive && n==1) {
+                        overdriveMoveTile(samples[n])
+                        null
+                    } else if(reeds && n<=2) {
+                        WaterJourney(this,descriptiveView("Vesperwake world"),
+                            inputFloor(),Bundle()).reapBank(samples[n])
+                    } else {
+                        dualThumbWalk()
+                        null
+                    }
+                    capture("$name-walk.png")
+                    val field=fieldRect()
+                    pointTap(PointF(field.right-28f,field.top+28f))
+                    target("Resume expedition")
+                    // The full-width "Save & Return" is shallower in the
+                    // accessibility tree than the Save button beside Resume.
+                    val save=checkNotNull(find("Save",exact=true))
+                    check(save.isEnabled && save.isClickable)
+                    val hit=Rect()
+                    save.getBoundsInScreen(hit)
+                    capture("$name-menu.png")
+                    pointTap(PointF(hit.exactCenterX(),hit.exactCenterY()))
+                    try { target("Saved and verified.") }
+                    finally { capture("$name-receipt.png") }
+                    val fresh=java.nio.ByteBuffer.wrap(File(targetContext.filesDir,slots[n].basename).readBytes())
+                    check(fresh.getLong(24)==samples[n] && fresh.getShort(6).toInt()==revision)
+                    if(pool && n==1) checkPool(fresh) else if(overdrive && n==1) checkOverdriveSave(fresh)
+                    if(startProof!=null) {
+                        val before=startProof.getJSONObject("world")
+                        val after=riverReport("after",fresh.array()).getJSONObject("world")
+                        for(key in listOf("ticks","terrain_epoch","sampled","reused","light_nodes","light_patches")) {
+                            check(after.getLong(key)>before.getLong(key)) { "No change in $key" }
+                        }
+                        check(after.getString("world_id")==before.getString("world_id"))
+                        check(after.getLong("last_commit_crc32")!=before.getLong("last_commit_crc32"))
+                        check(before.getInt("flow_cells")==0 && after.getInt("flow_cells")>0)
+                        checkpoint("verified-qa-report-counter-changes")
+                    }
+                    if(cut!=null) {
+                        checkCut(fresh,cut)
+                        File(targetContext.filesDir,"$name-cut.txt").writeText("${cut.first} ${cut.second}")
+                    }
+                    File(targetContext.filesDir,"$name.tsv").writeText("seed\tprofile\tfrom_x\tto_x\ty\tmanual save verified\n"+
+                        "${samples[n]}\t$revision\t$initial\t${fresh.getDouble(54)}\t${fresh.getDouble(62)}\tyes\n")
+                    dialogAction("Resume expedition")
+                } else {
+                    // A submitted SurfaceView frame can precede removal of
+                    // the activity's recovery layer by several compositor frames.
+                    waitForStableDock()
+                    waitForVulkanInputWitness()
+                    capture("$name-to-return.png")
+                }
+            } else if(n!=3) {
+                check(b.int==0x56504331 && b.getLong(24)==seed && b.get(32).toInt()==0)
+                if(overdrive) {
+                    check(b.getShort(6).toInt()==4 && b.get(33).toInt()=='C'.code)
+                    val read=settledOpening(seed)
+                    val crc=java.util.zip.CRC32().apply { update(read.beds.toByteArray()) }.value
+                    checkpoint("bank-$n-x-${read.x}-y-${read.y}-beds-$crc-header-y-${b.getDouble(62)}")
+                    if(opening==null) opening=read else check(opening==read) { "Grounded twins disagree on position or strata" }
+                    if(n==2) {
+                        val twin=java.nio.ByteBuffer.wrap(File(targetContext.filesDir,slots[1].basename).readBytes())
+                        check(twin.getLong(8)!=b.getLong(8) || twin.getLong(16)!=b.getLong(16))
+                        check(twin.getDouble(54)==b.getDouble(54))
+                        checkpoint("independent-overdrive-starts")
+                    }
+                }
+            }
+            else check(b.int==0x56535052 && b.getLong(8)==seed)
+            checkpoint("opened "+slots[n].displayName)
+        }
     }
 
     private fun verifyWorldSlots() {
@@ -966,6 +1586,8 @@ class GenesisSmoke : Instrumentation() {
     }
     private fun verifyToolbarCrossing() {
         launch(); button("Jump")
+        waitForStableDock()
+        waitForVulkanInputWitness()
         val rect=fieldRect()
         val upperY=rect.top+rect.height()*.18f
         val left=rect.left+rect.width()*.17f; val right=rect.left+rect.width()*.83f
@@ -1727,7 +2349,7 @@ class GenesisSmoke : Instrumentation() {
             report=manager?.primaryClip?.getItemAt(0)?.text?.toString()
         }
         val copied=checkNotNull(report) { "App-owned focused diagnostics did not reach the clipboard" }
-        check(listOf("EIDOLITH backend:","LUMEN Direct Vulkan","epoch=","gen=","genFrames=","Frame callback intervals","App redraw intervals","App world draw wall time","Sound:","No telemetry is sent.").all { copied.contains(it) })
+        check(listOf("EIDOLITH backend:","LUMEN Direct Vulkan","epoch=","gen=","genFrames=","Active play ·","Repeat Vulkan counter","Frame callback intervals","App redraw intervals","App world draw wall time","Sound:","No telemetry is sent.").all { copied.contains(it) })
         checkpoint("local-clipboard-diagnostics-validated")
     }
     private fun verifyFieldPack(evidence:java.util.concurrent.atomic.AtomicReference<MenuClockObservation>?=null) {
@@ -1897,7 +2519,7 @@ class GenesisSmoke : Instrumentation() {
             requireRendered("seed-two field settled") { it[4]>=20.0 }
             explorationViewport("begin")
             fun markHere() {
-                touch("Survey"); target("A Light to Come Back To")
+                openSurvey(); target("A Light to Come Back To")
                 val tick=checkNotNull(proof.get()).tick
                 dialogAction("Mark footing")
                 requireRendered("worker recorded a mark after closing Survey") { it[4]>tick+2 && it[6]==0.0 }
@@ -1915,7 +2537,7 @@ class GenesisSmoke : Instrumentation() {
                 requireRendered("movement released") { it[6]==0.0 }
             }
             markHere()
-            touch("Survey")
+            openSurvey()
             target("You’re standing at trailmark 1.") // Exact settled center of pristine seed-two spawn.
             val weatherLabels=com.shamelessabyss.vesperwake.core.RainShelterStatus.entries
                 .filter { it!=com.shamelessabyss.vesperwake.core.RainShelterStatus.NOT_READY }
@@ -1929,7 +2551,7 @@ class GenesisSmoke : Instrumentation() {
                 return listOf("You’re standing at trailmark 1.",
                     "Trailmark 1 is on this map tile. Settle on its footing.").single { report.contains(it) }
             }
-            touch("Survey"); val localMarkText=nearbyFirstMarkText()
+            openSurvey(); val localMarkText=nearbyFirstMarkText()
             val until=SystemClock.uptimeMillis()+4_000L
             while(proof.get()?.paused!=true && SystemClock.uptimeMillis()<until) SystemClock.sleep(40)
             val held=checkNotNull(proof.get()).also { check(it.paused) }
@@ -2678,7 +3300,7 @@ class GenesisSmoke : Instrumentation() {
                 it.material==earth && it.stock==1 && it.committed==true && it.committedCaption=="Placed Earth"
             }
             dialogAction("Use") // With no new aim, a second Use must not change the world.
-            touch("Survey"); target("A Light to Come Back To")
+            openSurvey(); target("A Light to Come Back To")
             dismissDialog("A Light to Come Back To","Jump")
             requireRendered("held build left normal input neutral after modal") { it[6]==0.0 && it[7]==0.0 && it[8]==0.0 }
             val old=checkNotNull(resumed)
@@ -3321,12 +3943,136 @@ class GenesisSmoke : Instrumentation() {
                 result.putString("stream","\nMOONRISE_MENU_PASS\n")
                 finish(Activity.RESULT_OK,result); return
             }
-            if(scenario=="riverSlots") {
+            if(scenario=="riverNoWindow") {
+                check(targetContext.packageName=="com.shamelessabyss.vesperwake.qa.river")
+                // No activities, slot access, game UI, swapchains or screenshots.
+                // Match the actual close order on WorldLane and the main looper.
+                repeat(16) { i->
+                    val done=java.util.concurrent.CountDownLatch(1)
+                    runOnMainSync {
+                        val runtime=EidolithNativeRuntime()
+                        check(runtime.start())
+                        runtime.close()
+                        WorldLane.worker.execute {
+                            android.os.Handler(android.os.Looper.getMainLooper()).post {done.countDown()}
+                        }
+                    }
+                    check(done.await(4,java.util.concurrent.TimeUnit.SECONDS))
+                    SystemClock.sleep(280)
+                    checkpoint("empty-cycle-$i-native-"+android.os.Debug.getNativeHeapAllocatedSize())
+                }
+                result.putString("stream","\nRIVER_EMPTY_PASS\n")
+                finish(Activity.RESULT_OK,result);return
+            }
+            val pool=scenario=="basin" || scenario=="basinCold"
+            val overdrive=pool || scenario=="cosmo" || scenario=="cosmoCold"
+            if(overdrive || scenario=="watershed" || scenario=="watershedCold" || scenario=="reedBanks" || scenario=="reedCold") {
+                if(scenario!="watershedCold" && scenario!="reedCold" && scenario!="cosmoCold" && scenario!="basinCold") createRiverSiblings(0L,true,scenario=="reedBanks",overdrive,pool)
+                else {
+                    val slot=com.shamelessabyss.vesperwake.core.WorldSlot.ONE
+                    val bytes=File(targetContext.filesDir,slot.basename).readBytes()
+                    val b=java.nio.ByteBuffer.wrap(bytes)
+                    val reedCold=scenario=="reedCold"
+                    if(pool) checkPool(b) else if(overdrive) checkOverdriveSave(b)
+                    check(b.getShort(6).toInt()==(if(overdrive)4 else 3) && b.getLong(24)==(if(pool)22001L else if(reedCold)9L else 918812830L))
+                    if(reedCold) {
+                        val (x,y)=File(targetContext.filesDir,"switch-watershed-1-cut.txt").readText().split(" ").map { it.toInt() }
+                        checkCut(b,x to y)
+                    }
+                    check(targetContext.getSharedPreferences("vesper_worlds_v1",Context.MODE_PRIVATE).getString("active",null)==slot.name)
+                    launch()
+                    waitForVulkanInputWitness()
+                    waitForStableDock()
+                    waitForVulkanInputWitness()
+                    capture("switch-watershed-to-cold.png")
+                    dualThumbWalk()
+                    capture("switch-watershed-after-cold.png")
+                }
+                result.putString("stream","\nWATERSHED_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario.startsWith("nightAscend-") || scenario.startsWith("nightReopen-")) {
+                val cold=scenario.startsWith("nightReopen-")
+                if(cold) { launch(); waitForVulkanInputWitness() }
+                else startAtTitle("Honey Saint",1963716225L)
+                val walk=NightWalk(this,resumed as MainActivity,descriptiveView("Vesperwake world"),
+                    rot=scenario.endsWith("-rot"))
+                if(cold) walk.verifyReopened() else walk.run()
+                var report=""
+                runOnMainSync { report=(resumed as MainActivity).buildEidolithDiagnosticsJson() }
+                check(org.json.JSONObject(report).getBoolean("scene_atlas_uploaded"))
+                File(targetContext.filesDir,"journey/$scenario.json").writeText(report)
+                result.putString("stream","\nNIGHT_ROUTE_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="nightBells" || scenario=="nightBellReturn") {
+                val cold=scenario=="nightBellReturn"
+                if(cold) { launch(); waitForVulkanInputWitness() }
+                else startAtTitle("Wind Bells",142L)
+                waitForStableDock()
+                NightBelfry(this,resumed as MainActivity,descriptiveView("Vesperwake world"),inputFloor()).run(reopened=cold)
+                var report=""
+                runOnMainSync { report=(resumed as MainActivity).buildEidolithDiagnosticsJson() }
+                check(org.json.JSONObject(report).getBoolean("scene_atlas_uploaded"))
+                File(targetContext.filesDir,"journey/$scenario.json").writeText(report)
+                result.putString("stream","\nNIGHT_BELLS_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario.startsWith("nightCoast-") || scenario.startsWith("nightCoastReturn-")) {
+                val cold=scenario.startsWith("nightCoastReturn-")
+                val (label,seed)=when(scenario.substringAfter('-')) {
+                    "aurora" -> "Auroral Net" to 122L
+                    "salvage" -> "Dreadtide Salvage" to 117L
+                    else -> error("Unknown coast")
+                }
+                if(cold) { launch(); waitForVulkanInputWitness() }
+                else startAtTitle(label,seed)
+                waitForStableDock()
+                NightCoast(this,descriptiveView("Vesperwake world"),inputFloor(),seed).run(reopened=cold)
+                var report=""
+                runOnMainSync { report=(resumed as MainActivity).buildEidolithDiagnosticsJson() }
+                check(org.json.JSONObject(report).getBoolean("scene_atlas_uploaded"))
+                File(targetContext.filesDir,"journey/$scenario.json").writeText(report)
+                result.putString("stream","\nNIGHT_COAST_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="nightFishing" || scenario=="nightFishReopen") {
+                val cold=scenario=="nightFishReopen"
+                if(cold) { launch(); waitForVulkanInputWitness() }
+                else startAtTitle("Lantern Supper",12L)
+                waitForStableDock()
+                NightFishing(this,descriptiveView("Vesperwake world"),inputFloor()).run(reopened=cold)
+                var report=""
+                runOnMainSync { report=(resumed as MainActivity).buildEidolithDiagnosticsJson() }
+                check(org.json.JSONObject(report).getBoolean("scene_atlas_uploaded"))
+                File(targetContext.filesDir,"journey/$scenario.json").writeText(report)
+                result.putString("stream","\nNIGHT_FISH_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="nightThumbs") {
+                NightEquipmentChecks.verify()
+                NightPackChecks.verify()
+                nightThumbs()
+                result.putString("stream","\nNIGHT_THUMBS_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="riverLodge") {
+                createRiverSiblings(2047400137L,overdrive=true)
+                result.putString("stream","\nRIVER_CREATE_PASS\n")
+                finish(Activity.RESULT_OK,result)
+                return
+            }
+            if(scenario=="riverCreate" || scenario=="riverOutpost") {
+                createRiverSiblings(if(scenario=="riverOutpost") -71432969L else 40101L)
+                result.putString("stream","\nRIVER_CREATE_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario=="riverSlots" || scenario=="riverSoak" || scenario=="riverControl" || scenario=="riverReference" || scenario=="riverCabin" || scenario=="riverBack") {
                 val storage=targetContext.getSharedPreferences("vesper_worlds_v1", Context.MODE_PRIVATE)
                 val slots=com.shamelessabyss.vesperwake.core.WorldSlot.entries
                 fun current()=storage.getString("active",null)
                 fun saved(n:Int)=File(targetContext.filesDir,slots[n].basename).readBytes()
-                check(current()=="ONE")
+                check(current()==(if(scenario=="riverBack") "TWO" else "ONE"))
                 val a=saved(1)
                 val b=saved(2)
                 val c=saved(3)
@@ -3334,9 +4080,100 @@ class GenesisSmoke : Instrumentation() {
                 check(a.slice(8..23)!=b.slice(8..23) && a.slice(24..32)==b.slice(24..32))
                 check(c.take(4)=="VSPR".toByteArray().toList() && c.slice(8..15)==a.slice(24..31))
                 launch()
-                var origin=1
-                for((ix,n) in listOf(2,3,1,2,1).withIndex()) {
+                var origin=if(scenario=="riverBack") 2 else 1
+                val order=when(scenario) {
+                    "riverCabin" -> listOf(2)
+                    "riverBack" -> listOf(1)
+                    "riverSoak", "riverControl" -> List(3){listOf(2,3,1,2,1)}.flatten()
+                    else -> listOf(2,3,1,2,1)
+                }
+                val prior=ArrayList<java.lang.ref.WeakReference<Activity>>()
+                val initialRetired=retiredFields.get()
+                val control=scenario=="riverControl"
+                val reference=scenario=="riverReference"
+                val samples=File(targetContext.filesDir,if(reference)"switch-reference.tsv" else "switch-control.tsv")
+                fun memoryPoint(stage:String,index:Int) {
+                    val mem=android.os.Debug.MemoryInfo()
+                    android.os.Debug.getMemoryInfo(mem)
+                    val runtime=Runtime.getRuntime()
+                    val managed=runtime.totalMemory()-runtime.freeMemory()
+                    val native=android.os.Debug.getNativeHeapAllocatedSize()
+                    val retired=retiredFields.get()-initialRetired
+                    val threads=Thread.getAllStackTraces().size
+                    val stats=mem.memoryStats
+                    val graphics=stats["summary.graphics"]?.toIntOrNull() ?: -1
+                    val fds=File("/proc/self/fd").list()?.size ?: -1
+                    val rss=File("/proc/self/status").useLines { lines ->
+                        lines.firstOrNull { it.startsWith("VmRSS:") }?.substringAfter(':')?.trim()?.substringBefore(' ')?.toLongOrNull()
+                    } ?: -1L
+                    val activity=System.identityHashCode(resumed)
+                    val slot=current()
+                    samples.appendText("$stage\t$index\t${SystemClock.elapsedRealtime()}\t${mem.totalPss}\t${mem.totalPrivateDirty}\t$native\t$managed\t$threads\t$retired\t$graphics\t$fds\t$rss\t$activity\t$slot\n")
+                }
+                if(control||reference) {
+                    samples.writeText("stage\tindex\tms\tpss_kib\tprivate_dirty_kib\tnative_bytes\tmanaged_bytes\tjava_threads\tdestroyed\tgraphics_kib\tfds\trss_kib\tactivity\tslot\n")
+                    waitForVulkanInputWitness()
+                    memoryPoint("start",0)
+                }
+                // Independent cold processes keep the two controls out of
+                // the switch run. No reference to its first Activity survives.
+                if(reference) {
+                    val first=checkNotNull(resumed)
+                    for(phase in listOf("idle","captures")) for(ix in 0 until 15) {
+                        SystemClock.sleep(1000)
+                        waitForVulkanInputWitness()
+                        check(resumed===first && current()==slots[1].name)
+                        if(phase=="captures") {
+                            // Same screen grabs and PixelCopy workload as a normal switch.
+                            capture("switch-control-$ix-still.png")
+                            capture("switch-control-$ix-to-still.png")
+                        }
+                        memoryPoint(phase,ix)
+                    }
+                    check(samples.readLines().size==32)
+                    // Separate dialog windows and SurfaceView reattachment
+                    // from replacing the whole Activity. Same slot, same GPU
+                    // owner. No screenshots, direct save changes or second game.
+                    fun findSurface(v:View):android.view.SurfaceView? {
+                        if(v is android.view.SurfaceView) return v
+                        if(v is android.view.ViewGroup) for(i in 0 until v.childCount) {
+                            val found=findSurface(v.getChildAt(i))
+                            if(found!=null) return found
+                        }
+                        return null
+                    }
+                    repeat(6) { ix ->
+                        waitForVulkanInputWitness()
+                        val field=descriptiveView("Vesperwake world")
+                        val pos=Rect()
+                        runOnMainSync {check(field.getGlobalVisibleRect(pos))}
+                        pointTap(PointF(pos.right-28f,pos.top+28f))
+                        target("Resume expedition")
+                        dialogAction("Worlds")
+                        target("World 1 ·")
+                        dialogAction("Close")
+                        waitForVulkanInputWitness()
+                        SystemClock.sleep(750)
+                        check(resumed===first && current()==slots[1].name)
+                        memoryPoint("menus",ix)
+                    }
+                    repeat(6) { ix ->
+                        runOnMainSync { checkNotNull(findSurface(first.window.decorView)).visibility=View.GONE }
+                        SystemClock.sleep(400)
+                        runOnMainSync { checkNotNull(findSurface(first.window.decorView)).visibility=View.VISIBLE }
+                        SystemClock.sleep(1000)
+                        waitForVulkanInputWitness()
+                        check(resumed===first && current()==slots[1].name)
+                        memoryPoint("surface",ix)
+                    }
+                    check(samples.readLines().size==44)
+                    result.putString("stream","\nRIVER_REFERENCE_PASS\n")
+                    finish(Activity.RESULT_OK,result)
+                    return
+                }
+                for((ix,n) in order.withIndex()) {
                     val before=checkNotNull(resumed)
+                    prior.add(java.lang.ref.WeakReference(before))
                     val untouched=(1..3).filter{it!=origin && it!=n}.associateWith(::saved)
                     waitForVulkanInputWitness()
                     val screen=descriptiveView("Vesperwake world")
@@ -3352,7 +4189,7 @@ class GenesisSmoke : Instrumentation() {
                     check(title.contains("40101") && title.contains("Continental")== (n!=3))
                     val box=Rect()
                     item.getBoundsInScreen(box)
-                    capture("switch-$ix-list.png")
+                    if(!control) capture("switch-$ix-list.png")
                     pointTap(PointF(box.exactCenterX(),box.exactCenterY()))
                     val end=SystemClock.uptimeMillis()+20000
                     while(SystemClock.uptimeMillis()<end && (resumed==null || resumed===before || current()!=slots[n].name)) SystemClock.sleep(50)
@@ -3360,15 +4197,43 @@ class GenesisSmoke : Instrumentation() {
                     waitForVulkanInputWitness()
                     SystemClock.sleep(1000)
                     for((slot,bytes) in untouched)check(bytes.contentEquals(saved(slot)))
-                    capture("switch-$ix-to-$n.png")
+                    if(control) memoryPoint("switch-no-capture",ix) else capture("switch-$ix-to-$n.png")
                     var reported=""
                     runOnMainSync { reported=(checkNotNull(resumed) as MainActivity).buildEidolithDiagnosticsJson() }
-                    File(targetContext.filesDir,"switch-$ix-to-$n.json").writeText(reported)
+                    val file=if(control)"switch-control-$ix.json" else "switch-$ix-to-$n.json"
+                    File(targetContext.filesDir,file).writeText(reported)
                     val doc=org.json.JSONObject(reported)
                     check(doc.getBoolean("scene_atlas_uploaded"))
                     check(doc.getJSONObject("renderer_backend").getJSONObject("lumen").getBoolean("proven_direct_vulkan"))
                     checkpoint("river: $origin -> $n, $title, Vulkan ready")
                     origin=n
+                }
+                if(scenario=="riverSoak" || control) {
+                    val deadline=SystemClock.uptimeMillis()+12000
+                    while(retiredFields.get()-initialRetired<prior.size && SystemClock.uptimeMillis()<deadline) {
+                        SystemClock.sleep(100)
+                    }
+                    fun record(stage:String) {
+                        val mem=android.os.Debug.MemoryInfo()
+                        android.os.Debug.getMemoryInfo(mem)
+                        checkpoint("retirement $stage requested=${prior.size} destroyed=${retiredFields.get()-initialRetired}"+
+                            " referenced=${prior.count { it.get()!=null }} pss_kib=${mem.totalPss}"+
+                            " native_bytes=${android.os.Debug.getNativeHeapAllocatedSize()}")
+                    }
+                    record("live")
+                    // Only the test driver requests collection, after all normal-play
+                    // measurements. Collection timing is advisory, never a pass gate.
+                    repeat(2) {
+                        System.gc()
+                        System.runFinalization()
+                        SystemClock.sleep(1200)
+                    }
+                    record("settled")
+                    if(control){
+                        repeat(6) { i -> SystemClock.sleep(1000);memoryPoint("settled",i) }
+                        check(samples.readLines().size==23)
+                    }
+                    check(retiredFields.get()-initialRetired>=prior.size) { "Outgoing Activity did not retire" }
                 }
                 result.putString("stream","\nRIVER_SWITCH_PASS\n")
                 finish(Activity.RESULT_OK,result); return
@@ -3376,8 +4241,12 @@ class GenesisSmoke : Instrumentation() {
             if(scenario=="waterJourney") {
                 launch()
                 waitForVulkanInputWitness()
+                if(journeyArgs.getString("from") in setOf("fenwalk","fenreturn")) {
+                    waitForStableDock()
+                    waitForVulkanInputWitness()
+                }
                 WaterJourney(this,descriptiveView("Vesperwake world"),
-                    descriptiveView("Vesperwake inventory hotbar"),journeyArgs).run()
+                    inputFloor(),journeyArgs).run()
                 var reported=""
                 runOnMainSync { reported=(checkNotNull(resumed) as MainActivity).buildEidolithDiagnosticsJson() }
                 check(org.json.JSONObject(reported).getBoolean("scene_atlas_uploaded"))
@@ -3749,7 +4618,7 @@ class GenesisSmoke : Instrumentation() {
             checkpoint("craft-visible")
             dismissDialog("Mossbound Pick", "Craft")
             checkpoint("craft-dismissed")
-            touch("Survey")
+            openSurvey()
             target("A Light to Come Back To"); target("nearby earth")
             dismissDialog("A Light to Come Back To", "Guard")
             checkpoint("survey-visible-and-dismissed")

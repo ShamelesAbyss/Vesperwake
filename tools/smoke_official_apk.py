@@ -57,6 +57,9 @@ def run(args):
          "Expected exact source revision and workflow ID")
     need(re.fullmatch(r"emulator-\d+",args.serial) and args.apk.is_file() and not args.apk.is_symlink(),
          "Expected named disposable emulator and regular APK")
+    nightfall = getattr(args,"nightfall",False)
+    need(not nightfall or (args.awakening and not args.previous),
+         "Nightfall smoke requires the standard launcher and a clean fixture")
     args.out.mkdir(parents=True,exist_ok=True)
     command = ["adb","-s",args.serial]
     def adb(*a,binary=False,limit=25,ok=True):
@@ -64,7 +67,9 @@ def run(args):
         if ok and p.returncode:
             raise RuntimeError(f"adb {a[:3]} failed: {p.stderr} {p.stdout if not binary else b''}")
         return p.stdout
+    permission_events=0
     def nodes():
+        nonlocal permission_events
         remote = "/data/local/tmp/vesperwake-signed-ui.xml"
         # A failed dump can leave a previous XML file behind on Android. Never use it.
         adb("shell","rm","-f",remote)
@@ -73,7 +78,31 @@ def run(args):
         xml=adb("exec-out","cat",remote,binary=True)
         need(0 < len(xml) <= 2_000_000,"Bad hierarchy size")
         (args.out/"latest-hierarchy.xml").write_bytes(xml)
-        return [n for n in ET.fromstring(xml).iter("node") if n.get("package")==PKG]
+        tree=ET.fromstring(xml)
+        # Android's first immersive-mode explanation can temporarily own focus.
+        # Dismiss this one system affordance on the verified disposable AVD only.
+        if nightfall or getattr(args,"verify_upgrade",False):
+            # Some AOSP images ask for the keyboard's contacts permission
+            # when a text field first receives focus. Keep the test offline
+            # and deny only this specific IME request on the disposable AVD.
+            permission="com.android.permissioncontroller"
+            controls={n.get("resource-id"):n for n in tree.iter("node") if n.get("package")==permission}
+            prompt=controls.get(permission+":id/permission_message")
+            deny=controls.get(permission+":id/permission_deny_button")
+            if (prompt is not None and deny is not None and
+                    prompt.get("text")=="Allow Android Keyboard (AOSP) to access your contacts?"):
+                permission_events+=1
+                l,t,r,b=xy(deny)
+                adb("shell","input","tap",(l+r)//2,(t+b)//2)
+                return []
+            system=[n for n in tree.iter("node") if n.get("package") in ("android","com.android.systemui")]
+            if find(system,"Viewing full screen",prefix=True,enabled=None) is not None:
+                ok=find(system,"Got it")
+                if ok is not None:
+                    l,t,r,b=xy(ok)
+                    adb("shell","input","tap",(l+r)//2,(t+b)//2)
+                    return []
+        return [n for n in tree.iter("node") if n.get("package")==PKG]
     def wait(label,prefix=False,enabled=True,seconds=38):
         end=time.monotonic()+seconds
         while time.monotonic()<end:
@@ -85,8 +114,52 @@ def run(args):
             time.sleep(.25)
         raise RuntimeError(f"Missing visible app control: {label!r}")
     def tap(label,prefix=False):
-        l,t,r,b=xy(wait(label,prefix))
+        action=wait(label,prefix)
+        # The first keyboard contacts prompt may steal focus *between* a
+        # hierarchy dump and an input event. Only submit after the same
+        # positive button is stationary across two app-owned hierarchies.
+        if label in ("Create World","Save Hero") and (nightfall or getattr(args,"verify_upgrade",False)):
+            for _ in range(4):
+                time.sleep(.55)
+                current=wait(label,prefix)
+                if xy(action)==xy(current):
+                    action=current
+                    break
+                action=current
+            else:
+                raise RuntimeError("Unstable confirmation control: "+label)
+        before=permission_events
+        l,t,r,b=xy(action)
         adb("shell","input","tap",(l+r)//2,(t+b)//2)
+        if label in ("Create World","Save Hero") and (nightfall or getattr(args,"verify_upgrade",False)):
+            time.sleep(.7)
+            try:
+                nodes()
+            except (RuntimeError, ET.ParseError, subprocess.TimeoutExpired):
+                return
+            if permission_events!=before:
+                time.sleep(.7)
+                still_open=find(nodes(),label)
+                if still_open is not None:
+                    l,t,r,b=xy(still_open)
+                    adb("shell","input","tap",(l+r)//2,(t+b)//2)
+    def tap_setting(label):
+        # The world planner may scroll on compact screens and after rotation.
+        for _ in range(5):
+            visible=nodes()
+            target=find(visible,label)
+            if target is not None:
+                l,t,r,b=xy(target)
+                if b-t>=36:
+                    adb("shell","input","tap",(l+r)//2,(t+b)//2)
+                    return
+            pane=next((n for n in visible if n.get("class")=="android.widget.ScrollView"
+                       and n.get("scrollable")=="true"),None)
+            if pane is not None:
+                l,t,r,b=xy(pane)
+                adb("shell","input","swipe",(l+r)//2,b-(b-t)//6,(l+r)//2,t+(b-t)//4,400)
+            time.sleep(.35)
+        raise RuntimeError("Missing visible planner setting: "+label)
     def wait_id(resource, seconds=30):
         end=time.monotonic()+seconds
         expected=PKG+":id/"+resource
@@ -118,7 +191,7 @@ def run(args):
         wait("Survey")
         stage("native-gameplay-controls-visible")
     def world_menu():
-        tap("Survey"); wait("A Light to Come Back To")
+        tap("Survey"); wait("Mark footing" if nightfall else "A Light to Come Back To")
         tap("Manage"); wait("Session trailmarks")
         tap("Worlds"); wait("Expeditions"); wait("Original world",prefix=True,enabled=None)
     def position(k):
@@ -156,6 +229,18 @@ def run(args):
     need(bool(packages) and all(re.fullmatch(r"package:[A-Za-z0-9_.]+",p.strip()) for p in packages),
          "Cannot establish clean emulator package inventory")
     need(f"package:{PKG}" not in {p.strip() for p in packages},"Refuse to replace installed app")
+    if nightfall or getattr(args,"verify_upgrade",False):
+        # The test emulator is configured with a hardware keyboard. Route
+        # input through it so the AOSP software keyboard cannot steal taps.
+        adb("shell","settings","put","secure","show_ime_with_hard_keyboard","0")
+    if getattr(args,"verify_upgrade",False):
+        from nightfall_upgrade import exercise
+        try:
+            return exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_setting)
+        except Exception:
+            try: png("failure.png")
+            except Exception: pass
+            raise
     need("Success" in adb("install",args.apk,limit=95),"APK did not install")
     stage("exact-signed-apk-installed")
     try:
@@ -173,6 +258,8 @@ def run(args):
                 need("Success" in adb("install",args.previous,limit=95),"Historical APK did not install")
                 upgrade_launcher,game_launcher = game_launcher,None
         if args.awakening and not args.previous:
+            if nightfall:
+                wait("New expedition")
             tap_id("awakening_choose")
             tap("World 1 · empty · create world")
         else:
@@ -180,19 +267,24 @@ def run(args):
             world_menu()
             tap("World 1 · empty")
         wait("Start World 1")
+        if nightfall:
+            wait("Continental · Overdrive")
+            tap_setting("Advanced settings")
+            tap_setting("Legacy Classic terrain")
+            wait("Classic · original terrain")
         tap("World seed, signed 64-bit integer")
         adb("shell","input","text","8")
-        wait("8"); tap("Create")
+        wait("8"); tap("Create World" if nightfall else "Create")
         if args.awakening and not args.previous:
             wait("World 1 is ready")
             tap("Enter expedition")
             awakening["title_world_creation"]=True
-        active="World 1 · seed 8 · active"
+        active="World 1 · Classic · seed 8 · active" if nightfall else "World 1 · seed 8 · active"
         wait("Survey"); world_menu(); wait(active,enabled=False); tap("Close"); wait("Survey")
         stage("native-seed-8-slot-created")
         before=position(1)
         l,t,r,b=xy(wait("Vesperwake world",prefix=True))
-        _,dock_y,_,_=xy(wait("Vesperwake inventory hotbar"))
+        _,dock_y,_,_=xy(wait("Jump" if nightfall else "Vesperwake inventory hotbar"))
         playable=min(b,dock_y)-t
         y=t+int(playable*.78); x=l+int((r-l)*.18); end_x=l+int((r-l)*.36)
         need(playable>0 and t+playable*.61<y<min(b,dock_y) and l<x<end_x<l+(r-l)*.42,
@@ -230,6 +322,34 @@ def run(args):
             awakening["inventory_before"]=old_inventory
             awakening["inventory_after"]=new_inventory
         need(restored==moved,f"Moved position not restored: {moved} -> {restored}")
+        if nightfall:
+            # Exercise the release variant itself. No exported Field, test runner,
+            # QA intent, injected slot or grant can satisfy this journey.
+            world_menu()
+            tap("World 2 · empty")
+            wait("Start World 2")
+            wait("Continental · Overdrive")
+            tap_setting("World name, optional")
+            adb("shell","input","text","Starfall")
+            wait("Starfall")
+            tap_setting("World seed, signed 64-bit integer")
+            adb("shell","input","text","142")
+            wait("142")
+            png("signed-nightfall-planner.png")
+            tap("Create World")
+            wait("Vesperwake world",prefix=True)
+            wait("Pack"); wait("Survey"); wait("Jump")
+            world_menu()
+            wait("World 2 · Starfall · Continental · Overdrive · seed 142 · active",enabled=False)
+            wait("World 1 · Classic · seed 8")
+            tap("Close"); wait("Survey")
+            png("signed-nightfall-world.png")
+            tap("Pause"); tap("About"); wait("Save gameplay report")
+            png("signed-nightfall-report.png")
+            tap("Close"); tap("Close"); wait("Survey")
+            awakening["nightfall_expedition"]=dict(seed=142,slot=2,profile="Overdrive",name="Starfall",
+                                                  classic_slot_preserved=True)
+            stage("nightfall-overdrive-world-and-report-visible")
         with args.apk.open("rb") as f:
             digest=hashlib.file_digest(f,"sha256").hexdigest()
         need(gameplay["sha256"]!=restored_slot["sha256"], "Expected two distinct role captures")
@@ -265,5 +385,7 @@ if __name__=="__main__":
     p.add_argument("apk",type=Path);p.add_argument("--serial",required=True);p.add_argument("--out",type=Path,required=True)
     p.add_argument("--source-commit",required=True);p.add_argument("--workflow-run",required=True)
     p.add_argument("--awakening",action="store_true");p.add_argument("--previous",type=Path)
+    p.add_argument("--verify-upgrade", action="store_true")
     p.add_argument("--vulkan-atlas-fixture",action="store_true")
+    p.add_argument("--nightfall",action="store_true")
     run(p.parse_args())

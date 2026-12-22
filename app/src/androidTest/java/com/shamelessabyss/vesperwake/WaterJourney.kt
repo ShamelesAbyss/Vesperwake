@@ -48,8 +48,14 @@ internal class WaterJourney(
             test.runOnMainSync { audio=(field.context as? MainActivity)?.exportNativeSentinelJson() }
             audio?.let { File(folder,"$stamp-$stage-$name-audio.json").writeText(it) }
         }
-        val bmp=ui.takeScreenshot() ?: return
+        val bmp=checkNotNull(ui.takeScreenshot()) { "No screenshot for $stage/$name" }
         try {
+            if((stage=="fenwalk" || stage=="fenreturn") && name!="saved") {
+                val colors=HashSet<Int>()
+                for(y in bmp.height*2/5 until bmp.height*3/5 step 13)
+                    for(x in bmp.width/9 until bmp.width*8/9 step 17)colors.add(bmp.getPixel(x,y))
+                check(colors.size>=24) { "Empty Classic field in $name, only ${colors.size} central colors" }
+            }
             val f=File(folder,"$stamp-$stage-$name.png")
             f.outputStream().use { check(bmp.compress(Bitmap.CompressFormat.PNG,100,it)) }
             log("image "+f.name)
@@ -110,29 +116,62 @@ internal class WaterJourney(
         send(MotionEvent.ACTION_UP)
     }
     private fun prompt(name:String,ms:Long=4500):Action {
+        val tab=name in listOf("Grove","Dig","Market","River","Kit")
+        var opened=false
         var found:Action?=null
         until(ms,name) {
-            found=labels().firstOrNull { it.enabled && it.label.startsWith(name) }
+            val items=labels()
+            found=items.firstOrNull { it.enabled && it.label.startsWith(name) }
+            if(tab && found==null && !opened) {
+                items.firstOrNull { it.enabled && it.label=="Actions" }?.let { menu ->
+                    tap(menu)
+                    opened=true
+                }
+            }
             found!=null
         }
         return checkNotNull(found)
     }
     private fun use(name:String,ms:Long=4500) {
-        val a=prompt(name,ms)
+        // A compact Grove reflows the remaining actions as one is consumed.
+        // A cached child can still refer to the old slot on the first response.
+        val a=if(stage=="grove") {
+            var seen:Action?=null
+            var since=frame().tick
+            until(ms,"settled $name") {
+                val fresh=search { it.isEnabled && it.isClickable &&
+                    it.text?.toString()?.startsWith(name)==true && it.refresh() &&
+                    it.text?.toString()?.startsWith(name)==true }?.let(::action)
+                if(seen!=fresh) { seen=fresh; since=frame().tick }
+                fresh?.enabled==true && frame().tick-since>=5
+            }
+            checkNotNull(seen)
+        } else prompt(name,ms)
         tap(a)
-        until(4500,"response to ${a.label}") { labels().none { it.label==a.label } }
+        until(4500,"response to ${a.label}") {
+            val strip=labels()
+            (stage!="grove" || strip.isNotEmpty()) && strip.none { it.label==a.label }
+        }
         log("response ${labels()}")
     }
-    private fun save() {
-        fun button(name:String) {
-            var hit:Action?=null
-            until(6000,name) {
-                hit=search { it.isClickable && it.isEnabled &&
-                    (it.text?.toString()==name || it.contentDescription?.toString()==name) }?.let(::action)
-                hit?.enabled==true
+    private fun button(name:String) {
+        var hit:Action?=null
+        var since=now()
+        // Entering a second immersive dialog moves accessibility bounds
+        // while the IME/navigation insets settle. Never tap a moving row.
+        until(9000,name) {
+            val current=search { (it.text?.toString()==name || it.contentDescription?.toString()==name) &&
+                it.refresh() && it.isClickable && it.isEnabled &&
+                (it.text?.toString()==name || it.contentDescription?.toString()==name) }?.let(::action)
+            if(current!=hit) {
+                hit=current
+                since=now()
             }
-            tap(checkNotNull(hit))
+            current?.enabled==true && now()-since>=260
         }
+        tap(checkNotNull(hit))
+    }
+    private fun save() {
         button("Pause")
         button("Save")
         until(15000,"verified manual save") { search { it.text?.toString()=="Saved and verified." }!=null }
@@ -357,7 +396,7 @@ internal class WaterJourney(
     private fun duel(call:String){
         fun settle(ticks:Int=19) {
             val now=frame().tick
-            until(3500,"presentation after action"){frame().tick>=now+ticks}
+            until(12000,"presentation after action"){frame().tick>=now+ticks}
         }
         if(call=="Call Unstruck")settle()
         shot("shrine")
@@ -373,12 +412,12 @@ internal class WaterJourney(
         tap(prompt(call))
         var strikes=0
         while(strikes<7){
-            until(10000,"tell or relic"){labels().any{it.label.startsWith("Take relic")||it.label.contains("/   Deflect")||it.label.contains("/   Ground")}}
+            until(18000,"tell or relic"){labels().any{it.label.startsWith("Take relic")||it.label.contains("/   Deflect")||it.label.contains("/   Ground")}}
             if(labels().any{it.label.startsWith("Take relic")})break
             val guard=if(labels().any{it.label.contains("/   Deflect")})"Deflect" else "Ground"
-            if(strikes<3){settle(23);shot("tell-$strikes")}
+            if(strikes<3){settle(9);shot("tell-$strikes")}
             tap(prompt(guard))
-            val strike=prompt("Strike",6500)
+            val strike=prompt("Strike",12500)
             if(strikes==0){settle(12);shot("open")}
             tap(strike)
             strikes++
@@ -394,10 +433,12 @@ internal class WaterJourney(
     private fun depthRun(reopened:Boolean){
         val column=checkNotNull(args.getString("column")).toInt()
         if(reopened){
+            // A save may be mid-flight. Start measuring travel at rest.
+            until(32000,"floor on cold resume"){frame().grounded}
             val y=frame().y
             shot("return")
             tap(prompt("Tongue lift"))
-            until(6500,"relic lift"){frame().y<y-25}
+            until(14000,"relic lift"){frame().y<y-25}
             shot("ascent")
             if(args.getString("sky")=="1"){
                 repeat(12){
@@ -414,13 +455,22 @@ internal class WaterJourney(
                 }
                 error("No storm in this ascent")
             }
-            repeat(5){
-                if(frame().y<12)return@repeat
-                val start=frame().y
-                tap(prompt("Tongue lift",6000))
-                until(6000,"rise again"){frame().y<start-8}
+            val end=now()+75000
+            var next=frame().tick
+            while(now()<end && frame().y>=6) {
+                val offer=labels().firstOrNull{it.label=="Tongue lift" && it.enabled}
+                if(offer!=null && frame().tick>=next) {
+                    tap(offer)
+                    next=frame().tick+9
+                }
+                SystemClock.sleep(30)
             }
+            check(frame().y<6)
             shot("sky")
+            walk(column-4)
+            until(30000,"ground by the wheel"){frame().grounded}
+            check(frame().y < 14.0)
+            shot("bank")
             return
         }
         if(stage=="echo"){
@@ -428,18 +478,39 @@ internal class WaterJourney(
             // journal and mill all belong to this same earned campaign.
             prompt("Chime lift")
             shot("camp")
-            if(frame().y>8.5)tap(prompt("Chime lift"))
+            // A restored campaign can already be in the vault. Let loose sand
+            // settle before choosing a cut and never lift out of a found chamber.
+            if(frame().y in 8.5..12.0)tap(prompt("Chime lift"))
+            if(frame().y>60) {
+                val start=frame().tick
+                until(32000,"settled vault"){frame().tick>start+300 && frame().grounded}
+                shot("settled")
+                if(labels().any{it.label=="Cut alcove"}){
+                    tap(prompt("Cut alcove"))
+                    val progress=frame().tick
+                    until(30000,"vault floor"){frame().tick>progress+160 && frame().grounded}
+                    shot("alcove")
+                }
+                duel("Call Unstruck")
+                return
+            }
         } else check(frame().stone+frame().earth+frame().moss+frame().lumen==0)
         shot("start")
         walk(column)
         shot("threshold")
         var cuts=0
         while(cuts<90){
-            until(7500,"survey settled"){
+            until(25000,"survey settled"){
                 frame().grounded && labels().any{it.enabled && (it.label.startsWith("Cut")||it.label=="Center"||it.label.startsWith("Call Unstruck"))}
+            }
+            if(frame().y>60){
+                val at=frame().tick
+                until(25000,"stable bell landing"){frame().tick>at+510 && frame().grounded}
+                log("vault after settling "+labels())
             }
             val actions=labels()
             if(actions.any{it.label.startsWith("Call Unstruck")})break
+            if(actions.none{it.enabled && (it.label.startsWith("Cut") || it.label=="Center")}) continue
             if(actions.any{it.label=="Center"}){tap(prompt("Center"));until(3500,"centered"){labels().none{it.label=="Center"}};continue}
             if(actions.any{it.label.startsWith("Chime /")}){
                 tap(prompt(if(args.getString("rot")=="1")"Chime / Rot" else "Chime / Null"))
@@ -450,8 +521,11 @@ internal class WaterJourney(
             if(actions.any{it.label=="Cut alcove"}){
                 shot("slate")
                 tap(prompt("Cut alcove"))
-                prompt("Call Unstruck")
-                break
+                val opened=frame().tick
+                until(20000,"stone settled"){frame().tick>=opened+300 && frame().grounded}
+                if(labels().any{it.label.startsWith("Call Unstruck")})break
+                cuts++
+                continue
             }
             val y=frame().y
             tap(prompt("Cut down"))
@@ -461,6 +535,7 @@ internal class WaterJourney(
         }
         prompt("Call Unstruck")
         duel("Call Unstruck")
+        if(stage=="echo") return
         val y=frame().y
         tap(prompt("Tongue lift"))
         until(6000,"rise 25 tiles"){frame().y<y-25}
@@ -563,6 +638,8 @@ internal class WaterJourney(
                 waitForTicks(32)
                 watch("turn")
                 hit("Lift grate")
+                prompt("Set grate")
+                waitForTicks(30)
                 watch("rush")
                 hit("Set grate")
                 watch("meter")
@@ -623,9 +700,12 @@ internal class WaterJourney(
                 if(args.containsKey("tree"))walk(0)
                 selectTab("Market")
                 photo("offer")
-                hit("Sell 100C")
+                // The upgrade route first drives the actual merged Preview 08.
+                // Its labels predate the balance forecasts shown in the new market.
+                val prior=args.getString("fromBuild")=="30013"
+                hit(if(prior) "Sell 100C" else "Sell1 +100C")
                 photo("bronze")
-                prompt("Lamp 40C")
+                prompt(if(prior) "Lamp 40C" else "Lamp -40C")
                 if(args.getString("kit")=="on"){
                     selectTab("Kit")
                     hit("Next")
@@ -633,6 +713,39 @@ internal class WaterJourney(
                     hit("Make 6")
                     prompt("Stow")
                     photo("ammo")
+                }
+            }
+            "camp","homecheck"->{
+                if(route=="camp"){
+                    selectTab("Market")
+                    hit("Soil2 -10C")
+                    hit("Soil2 -10C")
+                    photo("soil")
+                    walk(args.getString("campColumn")?.toInt() ?: 2)
+                    waitTicks(12)
+                }
+                selectTab("Dig")
+                selectTab("Camp")
+                if(route=="camp"){
+                    photo("site")
+                    hit("Build ")
+                    photo("shelter")
+                    hit("Set home")
+                }
+                prompt("Use spawn")
+                photo("home")
+                if(route=="homecheck"){
+                    hit("Cut roof")
+                    waitTicks(16)
+                    photo("breach")
+                    hit("Build ")
+                    waitTicks(16)
+                    prompt("Use spawn")
+                    photo("restored")
+                }
+                if(args.getString("terrain")=="4" && args.getString("seed")=="2047400137" &&
+                    args.getString("campColumn")=="294") {
+                    NightLoft.replay(route,frame(),::hit,{labels().map { it.label }},::photo)
                 }
             }
             "shaft","brace"->{
@@ -691,15 +804,17 @@ internal class WaterJourney(
             "recover"->{
                 selectTab("Market")
                 photo("marker")
+                // Reach the sling from the bank nearest spawn on either route.
+                val rim=if(shaft<0) shaft+1 else shaft-1
                 // A previous attempt may have slipped off the edge. Use the
                 // earned lift to leave the trench, never move the actor by fiat.
                 if(frame().y>9.0){
                     selectTab("Trail")
                     tap(prompt("Chime lift"))
-                    walk(shaft-1,true)
+                    walk(rim,true)
                     until(6000,"bank after lift"){frame().grounded && frame().y<9.0}
                     selectTab("Market")
-                } else walk(shaft-1,true)
+                } else walk(rim,true)
                 prompt("Recover")
                 photo("pack")
                 hit("Recover")
@@ -707,7 +822,7 @@ internal class WaterJourney(
                 photo("owned")
                 walk(0,true)
                 val old=frame().lumen
-                hit("Lamp 40C")
+                hit("Lamp -40C")
                 until(4500,"bought one lamp"){frame().lumen==old+1}
                 photo("receipt")
             }
@@ -718,7 +833,7 @@ internal class WaterJourney(
                 selectTab("Grove")
                 photo("return")
                 selectTab("Dig")
-                walk(shaft-1,true)
+                walk(if(shaft<0) shaft+1 else shaft-1,true)
                 photo("collapse")
                 val balance=frame().lumen
                 hit("Fit lamp")
@@ -768,6 +883,71 @@ internal class WaterJourney(
                     selectTab("Kit")
                     prompt("Stow")
                     photo("bow-restored")
+                    if(args.getString("index")=="on") {
+                        fun pick(name:String,caption:String) {
+                            button("Pause")
+                            // The field also has a Pack button. Wait for the modal
+                            // before addressing the equipment index by its label.
+                            until(6000,"focused pause sheet") {
+                                search { it.text?.toString()=="Resume expedition" }!=null
+                            }
+                            button("Pack")
+                            button("Find equipment")
+                            button("Packed")
+                            var row:Action?=null
+                            until(6000,name) {
+                                row=search { it.isClickable && it.contentDescription?.startsWith(name)==true }?.let(::action)
+                                row?.enabled==true
+                            }
+                            shot(caption)
+                            tap(checkNotNull(row))
+                        }
+                        pick("3  Wood arrows","packed")
+                        prompt("Make 6")
+                        photo("arrows-selected")
+                        pick("2  Yew bow","equipped")
+                        prompt("Stow")
+                        photo("bow-selected")
+                        if(BuildConfig.RIVER_REPORT) {
+                            // Use the restored player's own bow. Selecting Hand first
+                            // also puts its cards above the fold on the cover screen.
+                            button("Pack")
+                            button("Gear")
+                            until(6000,"gear list ready") { search { it.text?.toString()=="All gear" }!=null }
+                            button("Hand, Yew bow. Browse slot")
+                            fun wornBow():Action?=search {
+                                val label=it.contentDescription?.toString().orEmpty()
+                                it.isClickable && label.startsWith("Yew bow, ") && ", equipped" in label &&
+                                    it.refresh() && it.isVisibleToUser && it.contentDescription?.toString()==label
+                            }?.let(::action)?.takeIf { it.enabled }
+                            var bow:Action?=null
+                            // A stale pre-filter coordinate selects the spear after the
+                            // Field pick disappears. First observe the new heading,
+                            // then require a stable, freshly read target as in button().
+                            var stableSince=now()
+                            until(6000,"worn bow in Hand") {
+                                val filtered=search { it.text?.toString()=="Hand" && !it.isClickable }!=null
+                                val current=if(filtered) wornBow() else null
+                                if(current!=bow) {
+                                    bow=current
+                                    stableSince=now()
+                                }
+                                current!=null && now()-stableSince>=260
+                            }
+                            tap(checkNotNull(bow))
+                            until(6000,"current bow beside stowed preview") {
+                                listOf("Current","Yew bow","If stowed","Hand empty").all { label ->
+                                    search { it.text?.toString()==label }!=null
+                                }
+                            }
+                            photo("bow-fit")
+                            button("Back")
+                            until(6000,"preview cancelled with bow still worn") { wornBow()!=null }
+                            button("Close")
+                            waitTicks(5)
+                            prompt("Stow")
+                        }
+                    }
                 }
                 selectTab("River")
                 prompt("Lift marl",18000)
@@ -796,8 +976,164 @@ internal class WaterJourney(
             }
         }
     }
+    /** Follow the visible bank from the rendered WLD1 packet. No fixed walk length,
+     * teleports, direct action calls or test-only terrain. */
+    /** Use the on-screen pool and local bedding. No preview map or test edits. */
+    fun breach(seed:Long) {
+        stage="spill"
+        trace.writeText("uptime_ms\ttick\tx\ty\tleg\tevent\n")
+        test.runOnMainSync {
+            val at=IntArray(2)
+            field.getLocationOnScreen(at)
+            area.set(at[0],at[1],at[0]+field.width,at[1]+field.height)
+            tray.getLocationOnScreen(at)
+            area.bottom=at[1]
+            radius=minOf(ControlStore(test.targetContext).read().sizeDp*field.resources.displayMetrics.density,area.width()*.14f,area.height()*.17f)
+            field.setTag(R.id.vesper_prisma_proof,pose)
+        }
+        try {
+            until(8000,"profile 4 pool"){pose.get()?.let{it.nativeSeed==seed && it.grounded && it.geology!=null}==true}
+            val start=frame()
+            val bed=checkNotNull(start.geology)
+            val width=start.fieldWidth
+            val roof=bed.indices.filter { i ->
+                i>=width && i%width>0 && i+4*width<bed.size && bed[i-width].toInt()==8 && bed[i-width-1].toInt()==8 &&
+                (0..3).all { (bed[i+it*width].toInt() and 7) in 1..3 } &&
+                bed[i+4*width].toInt()==0 && abs(i/width+start.fieldTop-start.y)<9
+            }.minByOrNull { abs(it%width+start.fieldLeft+.5-start.x) } ?: error("No wet roof over a visible hollow")
+            val column=roof%width+start.fieldLeft
+            val level=roof/width+start.fieldTop
+            fun reflectedAt(p:DrawnPrisma):Int {
+                val i=(level-p.fieldTop)*p.fieldWidth+column-p.fieldLeft
+                return checkNotNull(p.reflected)[i].toInt() and 7
+            }
+            check(reflectedAt(start)==0)
+            log("seed=$seed reservoir=$column,$level")
+            walk(column)
+            until(5000,"settled on pool bed"){frame().grounded && frame().mineMode}
+            val before=frame()
+            check(kotlin.math.floor(before.x).toInt()==column && kotlin.math.round(before.y+.72).toInt()==level)
+            shot("roof")
+            val x=area.left+area.width()*.80f
+            val y=area.top+area.height()*.80f
+            fun stock(p:DrawnPrisma)=p.moss+p.earth+p.stone+p.lumen
+            send(MotionEvent.ACTION_DOWN,x,y)
+            try {
+                send(MotionEvent.ACTION_MOVE,x,y+radius)
+                until(12500,"first cut"){stock(frame())>stock(before)}
+                log("breach first cut")
+                shot("first")
+                until(22000,"open the lower corridor"){stock(frame())>=stock(before)+4}
+            } finally {send(MotionEvent.ACTION_UP)}
+            val open=frame()
+            until(8000,"water below the old sill") {
+                val p=frame()
+                p.tick>=open.tick+25 && p.geology?.let { layer ->
+                    layer.indices.any { i ->
+                        val dy=i/p.fieldWidth+p.fieldTop-level
+                        dy in 1..12 && abs(i%p.fieldWidth+p.fieldLeft-column)<=8 && layer[i].toInt()==8
+                    }
+                }==true
+            }
+            val after=frame()
+            val depths=checkNotNull(after.reflected).map { (it.toInt() ushr 3) and 15 }
+            check(depths.any { it in 1..14 }){"No partial water levels in the final plane"}
+            val tone=reflectedAt(after)
+            check(tone in 4..7){"No cool light through the excavated bed ($tone)"}
+            log("stock=${stock(before)}->${stock(after)} water below sill light 0->$tone partial=${depths.count{it in 1..14}}")
+            shot("runoff")
+        } finally {
+            test.runOnMainSync {field.setTag(R.id.vesper_prisma_proof,null)}
+        }
+    }
+
+    fun reapBank(seed:Long):Pair<Int,Int> {
+        stage="reed"
+        trace.writeText("uptime_ms\ttick\tx\ty\tleg\tevent\n")
+        test.runOnMainSync {
+            val at=IntArray(2)
+            field.getLocationOnScreen(at)
+            area.set(at[0],at[1],at[0]+field.width,at[1]+field.height)
+            tray.getLocationOnScreen(at)
+            area.bottom=at[1]
+            radius=minOf(ControlStore(test.targetContext).read().sizeDp*field.resources.displayMetrics.density,area.width()*.14f,area.height()*.17f)
+            field.setTag(R.id.vesper_prisma_proof,pose)
+        }
+        try {
+            until(8000,"living reed") { pose.get()?.wildlife?.let { it[1]==18 && it[5]==13 }==true }
+            val start=frame()
+            check(start.nativeSeed==seed)
+            val bank=checkNotNull(start.wildlife)
+            val x=Math.floorDiv(bank[2],16)
+            val y=Math.floorDiv(bank[3],16)
+            check(abs(bank[4])==1)
+            log("seed=$seed anchor=$x,$y side=${bank[4]}")
+            until(8500,"water contact") {
+                frame().wildlife?.let { it[5]==13 && it[7] in 110..130 && it[6] and 4096!=0 && it[2]==bank[2] && it[3]==bank[3] }==true
+            }
+            shot("contact")
+            walk(x-2*bank[4])
+            until(4500,"same reachable cutting") {
+                frame().wildlife?.let { it[26]==107 && it[17]==x && it[18]==y }==true
+            }
+            val offered=frame().tick
+            until(3500,"settled offer on original bank") {
+                val live=frame()
+                live.tick>=offered+25 && live.wildlife?.let {
+                    it[26]==107 && it[17]==x && it[18]==y
+                }==true
+            }
+            shot("offer")
+            val before=frame()
+            tap(prompt("Cut reed"))
+            until(4500,"one moss, active remedy and perch retired") {
+                val p=frame()
+                p.moss==before.moss+1 && p.wildlife?.let {
+                    it[16]==107 && (it[5]!=13 || it[2]!=bank[2] || it[3]!=bank[3]) &&
+                        (it[26]!=107 || it[17]!=x || it[18]!=y)
+                }==true
+            }
+            log("harvested=$x,$y moss=${before.moss}->${frame().moss} remedy=107")
+            // UiAutomation snapshots the composed surface, which may trail
+            // the published Vulkan pose. Confirm the settled receipt too.
+            val applied=frame().tick
+            until(3500,"settled cutting") { frame().tick>=applied+25 }
+            val settled=frame()
+            check(settled.moss==before.moss+1 && settled.wildlife?.let {
+                it[16]==107 && (it[5]!=13 || it[2]!=bank[2] || it[3]!=bank[3])
+            }==true)
+            shot("harvest")
+            return x to y
+        } catch(t:Throwable) {
+            log("failed $t")
+            runCatching { shot("failure") }
+            throw t
+        } finally {
+            test.runOnMainSync { field.setTag(R.id.vesper_prisma_proof,null) }
+        }
+    }
+
     fun run() {
         val legs=linkedMapOf<String,()->Unit>(
+            "fenwalk" to {
+                check(abs(frame().x+3.5)<.1)
+                shot("lanternfen")
+                walk(35); shot("east-marsh")
+                walk(108); shot("steppe")
+                // Seed 237019 crosses from Lanternfen to Vitrial at x=96.
+                // Re-enter twice on the same surface. Do not reset the
+                // renderer, reposition the character or clear the cache.
+                walk(93); shot("west-return")
+                walk(101); shot("east-return")
+                walk(93)
+                walk(133); shot("windbreak")
+            },
+            "fenreturn" to {
+                check(abs(frame().x-133.5)<.6)
+                shot("steppe-reopened")
+            },
+            "camp" to { homestead("camp") },
+            "homecheck" to { homestead("homecheck") },
             "grove" to { homestead("grove") },
             "quarry" to { waterworks("quarry") },
             "regent" to { waterworks("regent") },
@@ -883,14 +1219,18 @@ internal class WaterJourney(
         }
         try {
             until(10000,"first rendered player") { pose.get()!=null }
-            val continental=from in listOf("quarry","regent","wheel","grove","shaft","brace","recover","returnhome","relight","bore","bed","echo","depth","tongue","trail","return")
+            val continental=from in listOf("camp","homecheck","quarry","regent","wheel","grove","shaft","brace","recover","returnhome","relight","bore","bed","echo","depth","tongue","trail","return")
             val actual=frame()
             val expected=args.getString("seed")?.toLong()
             if(continental){
                 check(expected!=null && actual.nativeSeed==expected && actual.profile==(args.getString("size")?.toInt()?:0)) {
                     "Wrong native profile or seed. Found ${actual.profile} ${actual.nativeSeed}"
                 }
-                val bytes=File(test.targetContext.filesDir,"vesperwake-world-slot-1.bin").readBytes()
+                val secondary=args.getString("slot")=="2"
+                val active=test.targetContext.getSharedPreferences("vesper_worlds_v1",0).getString("active",null)
+                check(active==(if(secondary)"TWO" else "ONE"))
+                val filename=if(secondary)"vesperwake-world-slot-2.bin" else "vesperwake-world-slot-1.bin"
+                val bytes=File(test.targetContext.filesDir,filename).readBytes()
                 val b=java.nio.ByteBuffer.wrap(bytes)
                 check(b.int==0x56504331 && b.getLong(24)==expected && b.get(32).toInt()==actual.profile)
                 val terrain=b.getShort(6).toInt()
@@ -905,6 +1245,17 @@ internal class WaterJourney(
                 log("done")
             }
             save()
+            if(from=="fenwalk") {
+                // Sampling after Save keeps serialization out of the walking series.
+                var snapshot=""
+                test.runOnMainSync { snapshot=(field.context as MainActivity).buildEidolithDiagnosticsJson() }
+                val stats=org.json.JSONObject(snapshot).getJSONObject("frame_intervals")
+                    .getJSONObject("scene_transitions").getJSONObject("biome")
+                log("biome crossings="+stats.getLong("crossings")+" pairs="+stats.getLong("intervals"))
+                check(stats.getLong("crossings")>=5 && stats.getLong("intervals")>=5)
+                check(stats.getInt("last_from")==1 && stats.getInt("last_to")==6)
+                check(stats.getJSONObject("callbacks").getLong("p95_us")>0)
+            }
         } catch(t:Throwable) {
             log("failed $t")
             runCatching { shot("failure") }

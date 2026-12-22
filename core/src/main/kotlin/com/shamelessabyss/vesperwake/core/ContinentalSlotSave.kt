@@ -12,10 +12,13 @@ internal object ContinentalSlotSave {
     private const val FOOTER = 4
     private const val FORMAT = 1
     private const val TERRAIN_PROFILE_MIN = 1
-    private const val TERRAIN_PROFILE_MAX = 2
+    private const val TERRAIN_PROFILE_MAX = 4
     const val MAX_BYTES = HEADER + Sandbox.MAX_SAVE_LENGTH + FOOTER + 50 + 40 + 262144 + 512 + 628
 
     fun matches(bytes: ByteArray): Boolean = bytes.size >= 4 && ByteBuffer.wrap(bytes).int == MAGIC
+
+    /** For a snapshot that passed innerSnapshot and the VSPR decoder. */
+    fun verifiedProfile(bytes:ByteArray):Int = ByteBuffer.wrap(bytes).getShort(6).toInt()
 
     /** Call only after both envelopes have independently passed structural checks. */
     fun sameVerifiedWorld(first:ByteArray, second:ByteArray):Boolean =
@@ -25,12 +28,13 @@ internal object ContinentalSlotSave {
         val b = ByteBuffer.wrap(bytes)
         require(b.int == MAGIC)
         val version = b.short.toInt()
-        require(version in FORMAT..5 && b.short.toInt() in TERRAIN_PROFILE_MIN..TERRAIN_PROFILE_MAX)
+        val profile=b.short.toInt()
+        require(version in FORMAT..5 && profile in TERRAIN_PROFILE_MIN..TERRAIN_PROFILE_MAX)
         var idSet = false
         repeat(16) { if (b.get() != 0.toByte()) idSet = true }
         require(idSet)
         val seed = b.long
-        require(b.get().toInt() in 0..6 && b.get() == 0.toByte())
+        require(b.get().toInt() in 0..6 && b.get().toInt() == (when(profile) { 3 -> 'W'.code; 4 -> 'C'.code; else -> 0 }))
         val inner = b.int
         require(inner in 74..Sandbox.MAX_SAVE_LENGTH && inner<=bytes.size-HEADER-FOOTER)
         val tail=bytes.size-FOOTER
@@ -40,7 +44,7 @@ internal object ContinentalSlotSave {
             page+=50
         }
         if(version==5){
-            require(b.getShort(6).toInt()==2 && page+44<=tail && b.getInt(page)==0x424c5431)
+            require(b.getShort(6).toInt()>=2 && page+44<=tail && b.getInt(page)==0x424c5431)
             val size=b.getInt(page+4)
             require(size in 44..628 && (size-44)%8==0 && size<=tail-page)
             require((0..15).all{bytes[page+8+it]==bytes[8+it]})
@@ -48,7 +52,7 @@ internal object ContinentalSlotSave {
             page+=size
         }
         if(version==4 || version==5 && page+4<=tail && b.getInt(page)==0x4c455431){
-            require(b.getShort(6).toInt()==2 && page+48<=tail && b.getInt(page)==0x4c455431)
+            require(b.getShort(6).toInt()>=2 && page+48<=tail && b.getInt(page)==0x4c455431)
             val size=b.getInt(page+4)
             require(size in 138..512 && size<=tail-page)
             require((0..15).all{bytes[page+8+it]==bytes[8+it]})

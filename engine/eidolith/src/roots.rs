@@ -32,7 +32,10 @@ impl Roots {
             out.extend(page);
         }
     }
-    pub fn read(mut bytes: &[u8], id: [u8; 16]) -> Result<Self, &'static str> {
+    pub fn read(bytes: &[u8], id: [u8; 16]) -> Result<Self, &'static str> {
+        Self::read_for(bytes,id,None)
+    }
+    pub(crate) fn read_for(mut bytes: &[u8], id: [u8; 16], half_width:Option<i32>) -> Result<Self, &'static str> {
         if bytes.len() < 40 || &bytes[..4] != b"RRT1" || bytes[4..20] != id {
             return Err("wrong Roots world");
         }
@@ -53,13 +56,13 @@ impl Roots {
             Ok(page)
         }
         let grove = Grove::decode(take(&mut bytes, 65536)?)?;
-        let hearth = Hearth::decode(take(&mut bytes, 65536)?)?;
+        let hearth = Hearth::decode_for(take(&mut bytes, 65536)?, half_width)?;
         let drift = Drift::decode(take(&mut bytes, 131072)?)?;
         if !bytes.is_empty() {
             return Err("unknown Roots extension");
         }
         Ok(Self {
-            kit:Default::default(),
+            kit: Default::default(),
             leat: None,
             active: true,
             timber,
@@ -82,9 +85,16 @@ impl VesperWorld {
             2 => self.drift_frame(&mut p),
             3 => self.hearth_frame(&mut p),
             4 => self.river_frame(&mut p),
-            5 if self.terrain_version()==2 => self.kit_frame(&mut p),
+            5 if self.terrain_version() >= 2 => self.kit_frame(&mut p),
+            6 => self.camp_frame(&mut p),
+            8 if self.terrain_version() == crate::worldforge::watershed::COSMO_RIVER => self.loft_frame(&mut p),
+            7 if self.terrain_version() >= 2 => return self.kit_index(),
             32..=47 => return self.trees_frame((page - 40) * 4),
             64..=79 => return self.strata_frame((page - 72) * 4),
+            // Read-only, aligned world pages. Keep all historical RRT1 offsets intact.
+            96 => return self.grove_view_key(),
+            97 => return self.prepare_fringe(),
+            128..=191 => return self.grove_view_page((page - 160) * 4),
             _ => return p,
         }
         p[0] = RRT1;
@@ -110,6 +120,13 @@ impl VesperWorld {
         ] {
             hash = hash.rotate_left(7) ^ (v as u32).wrapping_mul(0x7f4a7c15);
         }
+        // Stock, remaining room, price inputs and home destination must
+        // still match the presentation that the player accepted.
+        if matches!(page, 3 | 6 | 8) {
+            for &v in &p[9..28] {
+                hash = hash.rotate_left(7) ^ (v as u32).wrapping_mul(0x7f4a7c15);
+            }
+        }
         p[1] = (hash & 0x7fffffff) as i32;
         p
     }
@@ -120,20 +137,30 @@ impl VesperWorld {
             || self.wild.hunt.is_some()
             || self.qa_force_reject_edits
             || self.bell.view.site.is_some()
-            || self.roots.hearth.hp <= 0 && !matches!(v,160|168)
+            || self.roots.hearth.hp <= 0 && !matches!(v, 160 | 168)
         {
             return false;
         }
         let page = match v {
+            132..=135 if self.terrain_version() == crate::worldforge::watershed::COSMO_RIVER => 8,
             120..=143 => 1,
             144..=159 => 2,
             160..=189 => 3,
             190..=209 => 4,
-            210..=214 => 5,
+            210..=214 | 225..=229 => 5,
+            215..=224 => 6,
+            230..=254 if self.terrain_version() >= 2 => 7,
             _ => return false,
         };
         let p = self.roots_frame(page);
-        if p[1] as u32 != rev || !p[3..7].contains(&v) {
+        let offered = if page == 7 {
+            // An index command changes only the highlighted pattern.
+            // Actual crafting still requires a fresh page 5 transaction.
+            v - 229 != p[2]
+        } else {
+            p[3..7].contains(&v)
+        };
+        if p[1] as u32 != rev || !offered {
             return false;
         }
         let active = self.roots.active;
@@ -142,12 +169,14 @@ impl VesperWorld {
             1 => self.grove_use(v),
             2 => self.drift_use(v),
             4 => self.river_use(v),
-            5 => self.kit_use(v),
+            5 | 7 => self.kit_use(v),
+            6 => self.camp_use(v),
+            8 => self.loft_use(&p, v),
             _ => self.hearth_use(v),
         };
         if ok {
             self.roots.serial = self.roots.serial.wrapping_add(1);
-            if matches!(v, 124 | 125 | 129) {
+            if matches!(v, 124 | 125 | 129 | 131) {
                 self.disturb(p[15], p[16])
             }
         } else {

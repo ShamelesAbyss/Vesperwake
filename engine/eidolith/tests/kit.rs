@@ -103,6 +103,7 @@ fn harvest_carve_load_and_hunt_without_fixture_stock() {
     let timber = w.roots.timber;
     assert!(timber >= 8);
     walk(&mut w, -7);
+    mine(&mut w, -5, 8);
     mine(&mut w, -6, 8);
     for d in 8..=13 {
         mine(&mut w, -7, d);
@@ -120,6 +121,39 @@ fn harvest_carve_load_and_hunt_without_fixture_stock() {
     assert_eq!(w.roots.timber, timber - 3);
     assert_eq!(w.roots_frame(5)[18], 6);
     assert_eq!(&w.roots_frame(5)[21..23], &[2, 3]);
+    // Fork before the hunt. All workshop ingredients come from this
+    // expedition. The bench is optional on the unchanged first-hunt route.
+    let mut bench = w.clone();
+    select(&mut bench, 2);
+    assert!(!bench.roots_frame(5)[3..7].contains(&226));
+    select(&mut bench, 12);
+    tap(&mut bench, 212);
+    assert_eq!(bench.roots.timber, timber - 5);
+    select(&mut bench, 2);
+    tap(&mut bench, 226);
+    assert_eq!(bench.roots.timber, timber - 7);
+    assert_eq!(bench.roots_frame(5)[18], 18);
+    select(&mut bench, 12);
+    for _ in 0..3 {
+        tap(&mut bench, 229)
+    }
+    assert_eq!(bench.roots.timber, timber - 4);
+    assert_eq!(bench.roots_frame(5)[18], 0);
+    assert_eq!(bench.roots_frame(5)[22], 0);
+    assert!(!bench.roots_frame(5)[3..7].contains(&229));
+    let b = bench.encode_save();
+    let mut bench = VesperWorld::decode_save(&b, SID).unwrap();
+    assert_eq!(bench.encode_save(), b);
+    assert!(!bench.roots_frame(5)[3..7].contains(&225));
+    let inv = bench.inventory;
+    bench.hearth_damage(22);
+    land(&mut bench);
+    assert!(inv[1] > 0 && inv[2] > 0, "available {inv:?}");
+    tap(&mut bench, 225);
+    assert_eq!(bench.roots.hearth.hp, 100);
+    assert_eq!(bench.inventory[1], inv[1] - 1);
+    assert_eq!(bench.inventory[2], inv[2] - 1);
+    assert!(!bench.roots_frame(5)[3..7].contains(&225));
     let mut swap = w.clone();
     select(&mut swap, 6);
     tap(&mut swap, 212);
@@ -184,6 +218,24 @@ fn bench_gear_and_capacity_rejections_are_atomic() {
     assert_eq!(w.roots_frame(5)[21], 16);
     assert_eq!(w.roots_frame(5)[23], 4);
     assert_eq!(w.roots_frame(5)[26], 2);
+    // The bench uses the loaded grade. Only a complete pair of batches fits.
+    let mut bench = w.clone();
+    select(&mut bench, 2);
+    let iron = bench.iron;
+    let wood = bench.roots.timber;
+    for _ in 0..4 {
+        tap(&mut bench, 226)
+    }
+    assert_eq!(bench.iron, iron - 8);
+    assert_eq!(bench.roots.timber, wood - 8);
+    assert_eq!(bench.roots_frame(5)[20], 54);
+    let p = bench.roots_frame(5);
+    let before = bench.encode_save();
+    assert!(!bench.roots_use(SID, p[1] as u32, 226));
+    assert_eq!(bench.encode_save(), before);
+    select(&mut bench, 5);
+    tap(&mut bench, 212);
+    assert_eq!(bench.roots_frame(5)[20], 60);
     select(&mut w, 5);
     for _ in 0..9 {
         tap(&mut w, 212);
@@ -204,6 +256,72 @@ fn bench_gear_and_capacity_rejections_are_atomic() {
     assert!(eidolith::kit::Kit::read(&bad).is_err());
     select(&mut w, 20);
     assert_eq!(w.roots_frame(5)[25], 11);
+}
+
+// As in the two forge branches below, isolate the late age and starting
+// location. Work only the adjacent exposed face on original Deep Country rock.
+#[test]
+fn prospect_both_walls_without_losing_footing() {
+    use eidolith::cataclysm::{Blight, Boss, Difficulty, History};
+    for (dir, verb) in [(-1, 227), (1, 228)] {
+        let mut w = new_world(40101);
+        let mut h = History::new(
+            eidolith::wild::identity(w.continental_key().unwrap()),
+            Difficulty::Medium,
+            Blight::Nullbloom,
+        );
+        for b in Boss::ALL {
+            h.defeat(b);
+        }
+        w.wild.history = Some(h.clone());
+        w.tool_tier = 2;
+        select(&mut w, 17);
+        let offset = w.world_plan().unwrap().y_offset;
+        let mut found = false;
+        'mine: for y in 40..510 {
+            for x in -510..510 {
+                let row = y - offset;
+                let col = x - dir;
+                if h.deposit(x, y, false).is_none()
+                    || w.tile(x, row) != TILE_STONE
+                    || w.tile(col, row) != TILE_AIR
+                    || w.tile(col, row - 1) != TILE_AIR
+                    || w.tile(col, row + 1) == TILE_AIR
+                {
+                    continue;
+                }
+                w.x = col as f64 + 0.5;
+                w.y = row as f64 + 0.279;
+                let p = w.roots_frame(5);
+                if !p[3..7].contains(&verb) {
+                    continue;
+                }
+                let grade = (p[14] >> if dir < 0 { 0 } else { 2 }) & 3;
+                assert!((1..=2).contains(&grade));
+                w.tool_tier = 1;
+                assert!(!w.roots_use(SID, p[1] as u32, verb));
+                w.tool_tier = 2;
+                let feet = w.tile(col, row + 1);
+                tap(&mut w, verb);
+                assert_eq!(w.tile(x, row), TILE_AIR);
+                assert_eq!(w.tile(col, row + 1), feet);
+                assert!(w.is_grounded());
+                assert_eq!(
+                    w.roots_frame(5)[9],
+                    if grade == 1 { 1 << 24 } else { 1 << 16 }
+                );
+                assert!(!w.roots_frame(5)[3..7].contains(&verb));
+                assert_eq!(w.place(SID, 555, x, row, TILE_STONE), PLACE_READY);
+                assert!(
+                    !w.roots_frame(5)[3..7].contains(&verb),
+                    "replacing stone regenerated a vein"
+                );
+                found = true;
+                break 'mine;
+            }
+        }
+        assert!(found, "no exposed seam for {verb}");
+    }
 }
 
 // Fixture-local positioning and victories isolate the two post-Ascension recipe branches.
@@ -284,6 +402,7 @@ fn forge_requires_real_exposed_deposits_and_the_right_blight() {
             select(&mut w, n);
             if n == if dark { 23 } else { 22 } {
                 assert_eq!(w.roots_frame(5)[5], 0);
+                assert_eq!(w.roots_frame(5)[13], 1, "opposite blight");
                 continue;
             }
             tap(&mut w, 212);
@@ -298,4 +417,37 @@ fn forge_requires_real_exposed_deposits_and_the_right_blight() {
         b[20..24].copy_from_slice(&i32::MIN.to_be_bytes());
         assert!(!eidolith::kit::Kit::read(&b).unwrap().valid_for(&w));
     }
+}
+
+#[test]
+fn pattern_index_is_a_read_only_view_and_selects_only_a_cursor() {
+    let mut w = new_world(40101);
+    let initial = w.encode_save();
+    let list = w.roots_frame(7);
+    assert_eq!(list[0], 0x52525431);
+    assert_eq!(list[2], 1);
+    assert_eq!(w.encode_save(), initial);
+    let revision = list[1] as u32;
+    assert!(!w.roots_use(SID + 1, revision, 231));
+    assert!(!w.roots_use(SID, revision, 255));
+    assert!(!w.roots_use(SID, revision, 230));
+    assert_eq!(initial, w.encode_save());
+    let pack = w.roots_frame(5);
+    assert!(w.roots_use(SID, revision, 231));
+    assert!(!w.roots_use(SID, revision, 254));
+    let after = w.roots_frame(5);
+    assert_eq!(after[15], 2);
+    assert_eq!(after[16..24], pack[16..24]);
+    let mut reloaded = VesperWorld::decode_save(&w.encode_save(), SID).unwrap();
+    assert_eq!(reloaded.roots_frame(7)[2], 2);
+    for n in 1..=25 {
+        let view = reloaded.roots_frame(7);
+        assert!(reloaded.roots_use(SID, view[1] as u32, 229 + n));
+        let page = reloaded.roots_frame(5);
+        assert_eq!(page[15], n);
+        assert_eq!(page[25], view[(2 + n) as usize] & 255);
+    }
+    let mut old = VesperWorld::begin_continental(w.continental_key().unwrap(), SID).unwrap();
+    assert_eq!(old.roots_frame(7), [0; 28]);
+    assert!(!old.roots_use(SID, 0, 231));
 }

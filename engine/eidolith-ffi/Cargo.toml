@@ -9,5 +9,8 @@ license = "Apache-2.0"
 [lib]
 crate-type = ["staticlib"]
 
+[features]
+horizon-comparison = ["eidolith/horizon-comparison"]
+
 [dependencies]
 eidolith = { path = "../eidolith" }

@@ -62,8 +62,8 @@ public:
     // Returns true ONLY when a fresh VK_SUCCESS present is proven on the current generation & epoch.
     // When terrain_dirty / lights_dirty is false and cached dims match, callers may pass nullptr
     // to skip redundant JNI array pins/copies and reuse immutable cached snapshots.
-    bool canSkipTerrainCopy(int32_t cols, int32_t rows) const noexcept;
-    bool canSkipLightCopy(int32_t cols, int32_t rows) const noexcept;
+    struct CachedLayers { bool terrain = false; bool light = false; };
+    CachedLayers cachedLayers(int32_t cols, int32_t rows) const noexcept;
     bool renderFrame(
         int32_t cols,
         int32_t rows,
@@ -93,7 +93,7 @@ public:
     uint64_t framesPresented() const noexcept;
     uint64_t swapchainRecreations() const noexcept;
     // Writes [proven(0/1), request_epoch, swapchain_generation, frames_presented].
-    void proofSnapshot(uint64_t out[4]) const noexcept;
+    void proofSnapshot(uint64_t out[4], int64_t* costs = nullptr) const noexcept;
     // Returns latest completed GPU render-pass duration in microseconds, or -1 if unsupported/pending.
     int64_t lastGpuPassUs() const noexcept;
     std::string backendInfoJson() const;

@@ -1,13 +1,13 @@
-name: Official Android v0.0.3 candidate
-run-name: Vesperwake v0.0.3 | owner-approved qualification
+name: Official Android v0.0.4 candidate
+run-name: Vesperwake v0.0.4 | owner-approved qualification
 on:
   pull_request:
     branches: [main]
     paths:
-      - '.github/workflows/android-official-v003.yml'
+      - '.github/workflows/android-official-v004.yml'
       - 'app/**'
       - 'engine/**'
-      - 'release/v0.0.3.md'
+      - 'release/v0.0.4.md'
       - 'tools/**'
   workflow_dispatch:
     inputs:
@@ -18,7 +18,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: vesperwake-official-0.0.3-${{ github.ref }}
+  group: vesperwake-official-0.0.4-${{ github.ref }}
   cancel-in-progress: false
 jobs:
   unsigned:
@@ -65,12 +65,19 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           (cd tools && python3 -m unittest -v test_verify_apk.py test_official_capture_gate.py)
           (cd tools && python3 -m unittest -v test_check_release_memorial.py test_verify_cinematic_apk.py)
-          python3 tools/check_release_memorial.py README.md release/v0.0.3.md
+          python3 tools/check_release_memorial.py README.md release/v0.0.4.md
           bash -n tools/sign_official_apk.sh
           python3 tools/test_official_signing_gate.py tools/sign_official_apk.sh
           python3 tools/test_official_publish_gate.py tools/publish_official_release.sh
           python3 -m py_compile tools/smoke_official_apk.py
           gradle --no-daemon :core:check :app:lintRelease :app:assembleRelease
+          config=app/build/generated/source/buildConfig/release/com/shamelessabyss/vesperwake/BuildConfig.java
+          for flag in 'NIGHTFALL = true' 'EIDOLITH_NATIVE = true' 'RIVER_REPORT = false' 'DEBUG = false' 'ENGINEERING_TOOLS = false'; do
+            grep -Fq "public static final boolean $flag;" "$config"
+          done
+          grep -Fq "FULL_REVISION = \"$GITHUB_SHA\";" "$config"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging app/build/outputs/apk/release/app-release-unsigned.apk > "$RUNNER_TEMP/badging.txt"
+          grep -Fq "package: name='com.shamelessabyss.vesperwake' versionCode='4' versionName='0.0.4'" "$RUNNER_TEMP/badging.txt"
           python3 tools/verify_cinematic_apk.py app/build/outputs/apk/release/app-release-unsigned.apk
           python3 -c 'from pathlib import Path; import sys; sys.path.insert(0,"tools"); from verify_apk import inspect_archive; inspect_archive(Path("app/build/outputs/apk/release/app-release-unsigned.apk"), opening=True, native_release=True)'
           "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -P 16 4 app/build/outputs/apk/release/app-release-unsigned.apk
@@ -113,12 +120,12 @@ jobs:
           set -euo pipefail
           mkdir signed
           test "$(git rev-parse HEAD)" = "$(cat unsigned/SOURCE-COMMIT.txt)"
-          bash tools/sign_official_apk.sh unsigned/Vesperwake-unsigned.apk signed 0.0.3
+          bash tools/sign_official_apk.sh unsigned/Vesperwake-unsigned.apk signed 0.0.4
           cp unsigned/SOURCE-COMMIT.txt signed/
           (cd signed; sha256sum SOURCE-COMMIT.txt >> SHA256SUMS.txt; sha256sum --strict --check SHA256SUMS.txt)
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: vesperwake-owner-signed-v0.0.3
+          name: vesperwake-owner-signed-v0.0.4
           path: signed/
           if-no-files-found: error
           retention-days: 7

@@ -1,0 +1,127 @@
+"""Verify Android guest captures and copy only test evidence to the CI artifact."""
+from hashlib import sha256
+import json
+from pathlib import Path
+import re
+import sys
+import tarfile
+import zlib
+
+
+def check_image(data, name):
+    if not data.startswith(b"\x89PNG\r\n\x1a\n"):
+        raise ValueError(f"Not PNG: {name}")
+    pos = 8
+    tags = set()
+    while pos + 12 <= len(data):
+        end = pos + 8 + int.from_bytes(data[pos:pos + 4], "big")
+        tag = data[pos + 4:pos + 8]
+        tags.add(tag)
+        if end + 4 > len(data) or zlib.crc32(data[pos + 4:end]) != int.from_bytes(data[end:end + 4], "big"):
+            raise ValueError(f"Damaged PNG chunk in {name}")
+        pos = end + 4
+        if tag == b"IEND" and pos == len(data) and {b"IHDR", b"IDAT"} <= tags:
+            return
+    raise ValueError(f"Truncated PNG: {name}")
+
+
+def collect(archive, root, mode):
+    # Android tar includes the private slot files. Never extract arbitrary
+    # members, follow links or put that tar under the upload directory.
+    picked = {}
+    frames = 0
+    saves = 0
+    with tarfile.open(archive, "r:") as tar:
+        for entry in tar:
+            name = entry.name
+            if not entry.isfile() or not re.fullmatch(
+                r"files/(?:(?:create|switch)-[\w.-]+\.(?:txt|png|json|tsv)|journey/[\w.-]+\.(?:png|json|tsv))", name
+            ):
+                continue
+            if name in picked or entry.size > 16 * 1024 * 1024:
+                raise ValueError(f"Unexpected capture: {name}")
+            data = tar.extractfile(entry).read()
+            if name.endswith(".png"):
+                check_image(data, name)
+                frames += int(name.startswith("files/journey/"))
+            elif name.endswith(".json"):
+                json.loads(data)
+            elif name.endswith(".tsv"):
+                saves += data.decode("utf-8").count("manual save verified")
+            picked[name] = data
+    if not picked:
+        raise ValueError("No captures")
+    if mode != "failure":
+        expected = {"bells": 1, "aurora": 2, "salvage": 2, "supper": 1, "rot": 2, "bloom": 2, "classic": 2, "lodge": 3, "reeds": 3, "watershed": 3, "displays": 0, "upgrade": 3, "outpost": 7, "full37": 3, "35": 16}[mode]
+        if mode == "reeds":
+            for event in ("contact","offer","harvest"):
+                if sum(name.endswith(f"-reed-{event}.png") for name in picked)!=2:
+                    raise ValueError(f"Missing proof of {event} on two banks")
+            for key in ("1-cut.txt","2-cut.txt","to-cold.png","after-cold.png"):
+                if f"files/switch-watershed-{key}" not in picked:
+                    raise ValueError(f"Missing reed witness {key}")
+            for slot in range(1,4):
+                for frame in range(10):
+                    if f"files/switch-watershed-{slot}-bank-{frame}.png" not in picked:
+                        raise ValueError(f"Missing bank {slot} frame {frame}")
+        if mode == "watershed":
+            for case in ["1-to-start","2-to-start","3-to-start","1-walk","2-walk","3-walk","1-to-return","to-cold","after-cold"]:
+                if f"files/switch-watershed-{case}.png" not in picked:
+                    raise ValueError(f"Missing Watershed frame {case}")
+        if saves != expected or (mode not in ("watershed","reeds") and frames < expected):
+            raise ValueError(f"Expected {expected} saves. Found {saves} saves and {frames} images")
+        if mode=="lodge":
+            for stage in ("empty","one","full","restored","three","returned"):
+                if not any(name.endswith("-loft-"+stage+".png") for name in picked):
+                    raise ValueError(f"Missing timber loft witness {stage}")
+        if mode=="bells":
+            for stage in ("moss", "ground", "braced", "ascent", "landing", "upper", "reward",
+                          "returned", "saved", "reopened", "reopened-reward", "returned-cold"):
+                if not any(n.endswith(f"-{stage}.png") for n in picked):
+                    raise ValueError(f"Missing sky bell witness {stage}")
+        if mode in ("aurora", "salvage"):
+            casts = ("shoal",) if mode == "aurora" else ("oil", "haul")
+            for stage in ("shore", "receipt", "saved", "reopened", "resaved") + tuple(
+                    prefix + cast for cast in casts for prefix in ("offer-", "landed-")):
+                if not any(name.endswith(f"-{stage}.png") for name in picked):
+                    raise ValueError(f"Missing coast witness {stage}")
+        if mode=="supper":
+            for stage in ("sapling","mature","pruned","bank","cast","bite-oil","caught-oil",
+                          "bite-supper","caught-supper","receipt-coins","receipt-timber","saved",
+                          "reopened-coins","reopened-timber"):
+                if not any(name.endswith("-"+stage+".png") for name in picked):
+                    raise ValueError(f"Missing fishing witness {stage}")
+        if mode=="classic":
+            for pin in ("pin", "pin-reopened", "guide"):
+                if f"files/create-map-{pin}.png" not in picked:
+                    raise ValueError(f"Missing map {pin}")
+            for stage in ("lanternfen","east-marsh","steppe","windbreak","steppe-reopened"):
+                if not any(name.endswith("-"+stage+".png") for name in picked):
+                    raise ValueError(f"Missing Classic terrain {stage}")
+        if mode in ("bloom","rot"):
+            if mode == "bloom":
+                for mark in ("passage","excavated"):
+                    if not any(name.endswith("-nightfall-"+mark+".png") for name in picked):
+                        raise ValueError(f"Missing Oracle passage witness {mark}")
+            for mark in ("home","copper","iron","seam","garden","brewed","homecoming","reopened","ending","saved"):
+                if not any(name.endswith("-nightfall-"+mark+".png") for name in picked):
+                    raise ValueError(f"Missing Ascension witness {mark}")
+            for prefix in ("warning","seal"):
+                matches={name.split("-nightfall-"+prefix+"-")[-1] for name in picked if "-nightfall-"+prefix+"-" in name}
+                if len(matches)!=9:
+                    raise ValueError(f"Expected 9 {prefix} records")
+        pickers = () if mode=="classic" else (1,) if mode in ("bloom","rot","supper","aurora","salvage","bells") else range(1,4)
+        for index in pickers:
+            if f"files/create-{index}.png" not in picked:
+                raise ValueError(f"Missing picker {index}")
+    for name, data in picked.items():
+        target = root / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(data)
+    manifest = "".join(f"{sha256(data).hexdigest()}  {name}\n" for name, data in sorted(picked.items()))
+    (root / "captures.sha256").write_text(manifest, encoding="utf-8")
+    print(f"Verified {len(picked)} files including {frames} journey frames and {saves} saves")
+
+
+if __name__ == "__main__":
+    collect(Path(sys.argv[1]), Path.cwd(), sys.argv[2])

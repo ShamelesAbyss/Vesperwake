@@ -48,7 +48,8 @@ pub(super) fn wrap(
     out.extend_from_slice(&key.id);
     out.extend_from_slice(&key.seed.to_be_bytes());
     out.push(key.size as u8);
-    out.push(0);
+    // The profile marker distinguishes Watershed from a damaged V2 tag.
+    out.push(crate::worldforge::watershed::marker(terrain_version));
     out.extend_from_slice(&(body.len() as u32).to_be_bytes());
     out.extend_from_slice(body);
     wild.append(&mut out);
@@ -81,9 +82,9 @@ pub(super) fn unwrap(
         || !(1..=5).contains(&u16::from_be_bytes(bytes[4..6].try_into().unwrap()))
         || !matches!(
             terrain_version,
-            TERRAIN_PROFILE_VERSION | TERRAIN_PROFILE_VERSION_DEEP_COUNTRY
+            TERRAIN_PROFILE_VERSION | TERRAIN_PROFILE_VERSION_DEEP_COUNTRY | crate::worldforge::watershed::VERSION | crate::worldforge::watershed::COSMO_RIVER
         )
-        || bytes[33] != 0
+        || bytes[33] != crate::worldforge::watershed::marker(terrain_version)
     {
         return Err("unsupported Continental envelope or terrain revision");
     }
@@ -126,7 +127,7 @@ pub(super) fn unwrap(
     let mut channel = None;
     let mut kit = crate::kit::Kit::default();
     if bytes[5] == 5 {
-        if terrain_version != 2
+        if terrain_version < 2
             || pages.len() < 44
             || !pages.starts_with(b"BLT1")
             || pages[8..24] != id
@@ -144,7 +145,7 @@ pub(super) fn unwrap(
         pages = &pages[length..];
     }
     if bytes[5] == 4 || (bytes[5] == 5 && pages.starts_with(b"LET1")) {
-        if terrain_version != 2 || pages.len() < 8 || &pages[..4] != b"LET1" {
+        if terrain_version < 2 || pages.len() < 8 || &pages[..4] != b"LET1" {
             return Err("missing waterworks");
         }
         let length = u32::from_be_bytes(pages[4..8].try_into().unwrap()) as usize;
@@ -155,7 +156,10 @@ pub(super) fn unwrap(
         pages = &pages[length..];
     }
     let roots = if bytes[5] >= 3 {
-        let mut roots = crate::roots::Roots::read(pages, id)?;
+        // Watershed alone admits noncentral landings. The HRT bytes and
+        // caps are unchanged. Check the natural height again on admission.
+        let half=matches!(terrain_version,3|4).then(||key.size.dimensions().0/2);
+        let mut roots = crate::roots::Roots::read_for(pages, id,half)?;
         roots.kit = kit;
         roots.leat = channel;
         roots

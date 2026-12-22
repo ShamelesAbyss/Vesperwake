@@ -20,6 +20,14 @@ You play the **Surveyor**. Dig through the ridge, build a trail camp and leave l
   <a href="#first-expedition">Start playing</a> · <a href="#gallery">Field gallery</a> · <a href="#the-world-remembers">Worlds</a> · <a href="#eidolith">Engine &amp; art</a> · <a href="#build">Build</a> · <a href="#in-memory">In memory</a>
 </p>
 
+## The World Remembers · v0.0.4
+
+[Player guide and save notes](release/v0.0.4.md) · [Release history](https://github.com/ShamelesAbyss/Vesperwake/releases)
+
+Use **Continue** for an existing expedition. To try the new terrain without replacing that save, choose **Heroes**, create a Hero and open **New expedition**. For an early climb, choose Tiny, Medium difficulty and seed `142`. Gather two moss west of camp, then head east to brace the low vane. Name your world so you can find it again.
+
+Open **Survey** for directions to a place you know. Under **Pause → About**, choose **Save gameplay report** to record frame timing on your screen. You can play and save offline.
+
 <details>
 <summary><strong>Expedition archive · development milestones</strong></summary>
 
@@ -27,9 +35,20 @@ These entries trace the builds that led to [the combined game](https://github.co
 
 | Track | What you can play |
 | :-- | :-- |
+| **River QA** · [Afterglow 30046](release/river-30046.md) | Listen for 40 regional calls, follow hillside wildlife through the rain and see branches stay attached as a tree falls. Private tester. |
+| **River QA** · [Longwatch 30045](release/river-30045.md) | Use **Survey → Guide** to find a lost Pack or a marked cave entrance. Watch wildlife drop onto lower shelves as you dig. Private tester. |
+| **River QA** · [Cinderpath 30044](release/river-30044.md) | Follow violet sparks from the Walking Furnace to the [Oracle of Ash](docs/NIGHTFALL_ORACLE.md). Filter worn gear and plan your next craft. Includes the Wind Bells route. Private tester. |
+| **River QA** · [Farshore 30043](release/river-30043.md) | Try [Wind Bells](docs/NIGHTFALL_SKY_BELLS.md) under **New expedition**. Repair a bell on a floating island and mark your route with three temporary pins. Private tester. |
+| **River QA** · [Soundings 30042](release/river-30042.md) | Choose **Auroral Net** or **Dreadtide Salvage** to reach the [ocean](docs/NIGHTFALL_OCEANS.md). Compare gear on your Hero before returning to Kit. Private tester. |
+| **River QA** · [Witchlight 30041](release/river-30041.md) | Light a [garden at the seam](docs/NIGHTFALL_SANCTUARIES.md) before the guardian fight. Watch for individual markings in the grove. Isolated tester. |
+| **River QA** · [Starling 30040](release/river-30040.md) | Store wood behind the roof and floor at a registered home. Try [Moonfir Grove or Lantern Supper](docs/NIGHTFALL_HOMESTEAD.md). Isolated Android candidate. |
+| **River QA** · [Wayfarer 30039](release/river-30039.md) | Choose **Lantern Supper** for the fishing trail. Reorder Pack, review crafting batches and visit the healer. Held after compact equipment and first-frame checks. |
+| **River QA** · [Hearthsong 30038](release/river-30038.md) | Use **Actions** to open Grove or Market. Prune a regrown tree, cast from a riverbank, cook a catch or sell a meal. Tested in place over Glass Dawn on hosted Android 15 ARM. |
+| **River QA** · [Tideglass 30037](release/river-30037.md) | Map your explored country, follow creature groups, listen for changes underfoot and compare cave geology. Withheld after map and audio checks. |
+| **River QA** · [Lantern Reach 30036](release/river-30036.md) | Choose **New expedition** from the launcher or resume a slot from [Glass Dawn 30035](release/river-30035.md). Try the folding belt, portrait pack, regional skylines and longer woodland views. Isolated tester track. |
 | **Signed release** · `7c798f1` | Lanternfen Moonrise, Rust world simulation and saves, LUMEN Direct Vulkan, updated Fieldwork screens and offline diagnostics. |
 | **Development** · [`main`](https://github.com/ShamelesAbyss/Vesperwake/tree/main) | [Tested Overdrive integration #174](https://github.com/ShamelesAbyss/Vesperwake/pull/174): WorldForge Continental as an opt-in generator for new worlds (Classic is still the default), plus Moonrise II’s Water Road, Reed Regent and Chime Spire. This is newer than the signed release. |
-| **v0.0.4 development** · [The World Remembers #181](https://github.com/ShamelesAbyss/Vesperwake/pull/181) | One isolated River QA build combines the previous preview tracks. Create a new Continental Tiny world with seed `40101`. Fell a tree to the east, follow flint west and bring the water home. [Draft notes and save precautions](release/v0.0.4.md) |
+| **v0.0.4 development** · [The World Remembers #182](https://github.com/ShamelesAbyss/Vesperwake/pull/182) | In Continental Tiny, seed `40101`, fell a tree east of camp and follow the flint west. Restore the watercourse, or open **Dig → Camp** to raise a cabin and make it your home. [Player notes and save precautions](release/v0.0.4.md) |
 | **Earlier Astra preview** · [Ruin Trails #177](https://github.com/ShamelesAbyss/Vesperwake/pull/177) | Moonrise III and terrain-driven discoveries, including the Wind Belfry, Buried Moth Stair and Pearl Beacon. Separate QA track; not in the stable APK. |
 | **Living Planet** · [The River Remembers #179](https://github.com/ShamelesAbyss/Vesperwake/pull/179) | The reservoir, mill and Home share a water supply. |
 

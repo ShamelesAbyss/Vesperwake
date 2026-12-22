@@ -103,7 +103,9 @@ class Sandbox(val seed: Long) {
 
         internal fun decodeNativeSlotMirror(bytes: ByteArray): Sandbox =
             if (ContinentalSlotSave.matches(bytes))
-                decodeSnapshot(ContinentalSlotSave.innerSnapshot(bytes), continentalMirror = true)
+                decodeSnapshot(ContinentalSlotSave.innerSnapshot(bytes), continentalMirror = true).also {
+                    it.savedTerrainProfile=ContinentalSlotSave.verifiedProfile(bytes)
+                }
             else decode(bytes)
 
         private fun decodeSnapshot(bytes: ByteArray, continentalMirror: Boolean): Sandbox {
@@ -171,6 +173,8 @@ class Sandbox(val seed: Long) {
             return world
         }
     }
+    var savedTerrainProfile: Int = 0
+        private set
     private var continentalMirror = false
     val usesContinentalGenerator: Boolean get() = continentalMirror || nativeContinental
     private val inventory = IntArray(tiles.size)
@@ -208,6 +212,7 @@ class Sandbox(val seed: Long) {
         val bytes = na.encode() ?: return
         val decoded = decodeNativeSlotMirror(bytes)
         continentalMirror = decoded.continentalMirror
+        savedTerrainProfile = decoded.savedTerrainProfile
         edits.clear()
         edits.putAll(decoded.edits)
         x = decoded.x

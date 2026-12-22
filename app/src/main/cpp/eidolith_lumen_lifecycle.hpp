@@ -28,6 +28,16 @@
 
 namespace eidolith::lumen {
 
+// Attach clears any older resize under WorkerState::mu. A resize dequeued
+// with attach or resume therefore supersedes its earlier dimensions.
+struct RequestedExtent { int32_t width, height; };
+constexpr RequestedExtent requestedExtent(int32_t width, int32_t height,
+                                           bool resized, int32_t new_width,
+                                           int32_t new_height) noexcept {
+    return resized ? RequestedExtent{new_width, new_height}
+                   : RequestedExtent{width, height};
+}
+
 enum class PresentOutcome : uint8_t {
     Success = 0,
     Suboptimal = 1,
@@ -123,6 +133,21 @@ struct SwapchainImageLifecycle {
     }
 };
 
+// The frame slot owns its submit fence. A swapchain image borrows it
+// only until that particular graphics submission finishes. Forget the
+// loan before the owner resets it to submit a different image.
+template<class Images, class Fence>
+void completeSlotSubmit(Images& images, Fence completed) noexcept {
+    if (completed == Fence{}) return;
+    for (auto& image : images) {
+        if (image.last_submit_fence != completed) continue;
+        if (image.lifecycle.shouldWaitOnSubmitFence()) {
+            image.lifecycle.onSubmitFenceSignaled();
+        }
+        image.last_submit_fence = Fence{};
+    }
+}
+
 class GenerationTracker final {
 public:
     static constexpr uint64_t kMaxQuarantinedGenerations = 4;
@@ -158,6 +183,7 @@ public:
         if (surface_generation_ == 0) ++surface_generation_;
         if (uncertain) {
             retirement_uncertain_ = true;
+            ambiguous_failure_ = true;
         }
     }
 
@@ -231,6 +257,12 @@ public:
     uint64_t framesPresentedTotal() const noexcept { return frames_presented_total_; }
     bool swapchainReady() const noexcept { return swapchain_ready_; }
     bool retirementUncertain() const noexcept { return retirement_uncertain_; }
+    // A reaped presentation is a destruction witness only. It must never
+    // revive this swapchain or clear the sticky renderer failure.
+    bool permitsFinalDestruction() const noexcept {
+        return !ambiguous_failure_ && !quarantine_overflow_ &&
+            quarantined_semaphores_ == 0 && active_quarantined_generations_ == 0;
+    }
     bool quarantineOverflow() const noexcept { return quarantine_overflow_; }
     uint64_t quarantinedSemaphores() const noexcept { return quarantined_semaphores_; }
     uint64_t quarantinedRetirements() const noexcept { return quarantined_retirements_total_; }
@@ -245,6 +277,7 @@ private:
     uint64_t frames_presented_total_{0};
     bool swapchain_ready_{false};
     bool retirement_uncertain_{false};
+    bool ambiguous_failure_{false};
     bool quarantine_overflow_{false};
     uint64_t quarantined_semaphores_{0};
     uint64_t quarantined_retirements_total_{0};

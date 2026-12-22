@@ -11,6 +11,14 @@ is published by this integration.
   choose WorldForge terrain and one of its seven sizes. Signed seed or random
   seed selection still works. Named field-route buttons use Classic because
   their terrain, POIs and encounter scripts are authored for it.
+  River QA offers three explicit Overdrive routes in the same planner from
+  New expedition, Worlds and Pause → Worlds. Moonfir Grove, Honey Saint
+  and Spring Hollow select Tiny, Medium and a signed seed. Creation still
+  requires Create. New expedition chooses the first vacant numbered slot
+  among six. Continue respects the remembered world and existing original.
+  On an empty installation it opens the planner. The displayed profile
+  comes from the verified envelope. The three earlier numbered paths and
+  the original filename are unchanged.
 - **Existing slot:** use the generator recorded by the save, never a slot
   number, application flag, or a seed heuristic. Classic `VSPR` remains on
   Classic, including the native VSPR4 Water Road journal. Continental uses

@@ -4,6 +4,8 @@ import android.app.Activity
 import android.content.Intent
 import android.content.res.Configuration
 import android.content.pm.ActivityInfo
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Rect
 import android.graphics.SurfaceTexture
@@ -25,6 +27,7 @@ import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Switch
@@ -44,6 +47,10 @@ import kotlin.math.roundToInt
 /** Owns presentation only. A Field and its workers exist only after entering the expedition. */
 class AwakeningActivity : Activity() {
     private lateinit var root: FrameLayout
+    // Reuse the original title bitmap for the waiting screen and the menu.
+    private val moonrise by lazy(LazyThreadSafetyMode.NONE) {
+        BitmapFactory.decodeResource(resources, R.drawable.lanternfen_moonrise)
+    }
     private var intro: OpeningPlayback? = null
     private var active = false
     private var entering = false
@@ -73,7 +80,8 @@ class AwakeningActivity : Activity() {
         }
         setContentView(root)
         val showIntro = state?.getBoolean(KEY_PLAYING) ?: prefs.getBoolean(KEY_AUTOPLAY, true)
-        if (showIntro) showOpening(state?.getInt(KEY_POSITION) ?: 0) else showMenu()
+        if (showIntro) showOpening(state?.getInt(KEY_POSITION) ?: 0, state?.getBoolean(KEY_REPLAY) == true)
+        else showMenu()
     }
 
     override fun onStart() {
@@ -133,6 +141,7 @@ class AwakeningActivity : Activity() {
 
     override fun onSaveInstanceState(state: Bundle) {
         state.putBoolean(KEY_PLAYING, intro != null)
+        state.putBoolean(KEY_REPLAY, intro?.manual == true)
         state.putInt(KEY_POSITION, intro?.positionMs() ?: 0)
         super.onSaveInstanceState(state)
     }
@@ -152,7 +161,7 @@ class AwakeningActivity : Activity() {
         super.onDestroy()
     }
 
-    private fun showOpening(positionMs: Int) {
+    private fun showOpening(positionMs: Int, manual: Boolean) {
         heroes?.close()
         intro?.close()
         expeditions?.close()
@@ -171,7 +180,20 @@ class AwakeningActivity : Activity() {
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
         frame.addView(video)
+        val recovery = ImageView(this).apply {
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            visibility = View.INVISIBLE
+        }
+        frame.addView(recovery)
         view.addView(frame, FrameLayout.LayoutParams(-1, -1))
+        // Leave the real TextureView attached and visible for the decoder.
+        // The initial picture is title art, never counted as a movie frame.
+        val cover = MoonriseMenu(this, moonrise).apply {
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            isFocusable = false
+            addView(titlePanel(),FrameLayout.LayoutParams(-1,-2))
+        }
+        view.addView(cover,FrameLayout.LayoutParams(-1,-1))
         val skip = action(getString(R.string.awakening_skip)).apply {
             id = R.id.awakening_skip
             addOnLayoutChangeListener { button, _, _, _, _, _, _, _, _ ->
@@ -187,7 +209,7 @@ class AwakeningActivity : Activity() {
             .apply { setMargins(dp(12), dp(12), dp(12), dp(12)) })
         root.addView(view, FrameLayout.LayoutParams(-1, -1))
         lateinit var playback: OpeningPlayback
-        playback = OpeningPlayback(video, positionMs, ::prewarmAtlas) { fallback ->
+        playback = OpeningPlayback(video, recovery, cover, manual, positionMs, ::prewarmAtlas) { fallback ->
             if (intro === playback && !isDestroyed && !isFinishing) {
                 if (fallback != null) menuNotice = getString(R.string.awakening_unavailable)
                 showMenu()
@@ -208,47 +230,32 @@ class AwakeningActivity : Activity() {
         if (active) prewarmAtlas()
         root.removeAllViews()
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        val scroll = MoonriseMenu(this).apply {
+        val scroll = MoonriseMenu(this, moonrise).apply {
             id = R.id.awakening_menu
             isFillViewport = true
-
         }
-        val panel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(dp(20), dp(14), dp(20), dp(14))
+        val panel = titlePanel()
+        fun picker()=expeditions ?: StartupExpeditions(this,::enterExpedition).also { expeditions=it }
+        val fresh=action("New expedition").apply {
+            setOnClickListener {
+                if(active && !entering && intro==null) picker().show(newWorld=true)
+            }
         }
-        val title = TextView(this).apply {
-            text = getString(R.string.awakening_title)
-            setTextColor(0xfff4e8fa.toInt())
-            textSize = 29f
-            setShadowLayer(dp(6).toFloat(), 0f, 2f, Color.BLACK)
-            typeface = Typeface.create("serif", Typeface.NORMAL)
-            letterSpacing = .055f
-            gravity = Gravity.CENTER
-            if (Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true
-        }
-        val subtitle = TextView(this).apply {
-            text = getString(R.string.awakening_subtitle)
-            setTextColor(FieldworkSkin.title)
-            setShadowLayer(dp(4).toFloat(), 0f, 1f, Color.BLACK)
-            textSize = 14f
-            gravity = Gravity.CENTER
-            setPadding(0, dp(8), 0, dp(17))
-        }
-        panel.addView(title, LinearLayout.LayoutParams(-2, -2))
-        panel.addView(subtitle, LinearLayout.LayoutParams(-2, -2))
         val enter = action(getString(R.string.awakening_enter)).apply {
             id = R.id.awakening_enter
-            setOnClickListener { enterExpedition(null) }
+            setOnClickListener {
+                if(active && !entering && intro==null) {
+                    if(BuildConfig.NIGHTFALL && !expeditionPreferences(this@AwakeningActivity).contains("active"))
+                        picker().show(resumeOriginal=true)
+                    else enterExpedition(null)
+                }
+            }
         }
         val choose = action(getString(R.string.awakening_choose)).apply {
             id = R.id.awakening_choose
             setOnClickListener {
                 if (active && !entering && intro == null) {
-                    val picker = expeditions ?: StartupExpeditions(this@AwakeningActivity, ::enterExpedition)
-                        .also { expeditions = it }
-                    picker.show()
+                    picker().show()
                 }
             }
         }
@@ -264,8 +271,17 @@ class AwakeningActivity : Activity() {
                 }
             }
         }
-        for ((index,button) in listOf(enter, choose, settings).withIndex()) {
-            button.setCompoundDrawablesRelative(MenuSeal(index).apply { setBounds(0,0,dp(24),dp(24)) },null,null,null)
+        // Keep the last explicit choice prominent without opening, rewriting or
+        // claiming any slot while the player is still in presentation.
+        val activeSlot = runCatching { expeditionPreferences(this).getString("active",null) }.getOrNull()
+        val actions = when {
+            !BuildConfig.NIGHTFALL -> listOf(enter,choose,settings)
+            WorldSlot.entries.any { it.name == activeSlot } -> listOf(enter,fresh,choose,settings)
+            else -> listOf(fresh,enter,choose,settings)
+        }
+        for ((index,button) in actions.withIndex()) {
+            val seal=when(button) { choose -> 1; settings -> 2; else -> 0 }
+            button.setCompoundDrawablesRelative(MenuSeal(seal).apply { setBounds(0,0,dp(24),dp(24)) },null,null,null)
             button.compoundDrawablePadding = dp(12)
             button.gravity = Gravity.START or Gravity.CENTER_VERTICAL
             button.textSize = 17f
@@ -277,11 +293,17 @@ class AwakeningActivity : Activity() {
             if(button===settings) {
                 FieldworkSkin.craftButton(roster,menuTone=true)
                 roster.minHeight=dp(54)
-                // Keep the title's original three rows and existing test IDs.
+                val stacked = resources.configuration.run { screenWidthDp < 356 * fontScale }
                 val pair=LinearLayout(this).apply {
-                    orientation=LinearLayout.HORIZONTAL
-                    addView(settings,LinearLayout.LayoutParams(0,-2,1.16f).apply { marginEnd=dp(6) })
-                    addView(roster,LinearLayout.LayoutParams(0,-2,.84f))
+                    if (stacked) {
+                        orientation=LinearLayout.VERTICAL
+                        addView(settings,LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=dp(8) })
+                        addView(roster,LinearLayout.LayoutParams(-1,-2))
+                    } else {
+                        orientation=LinearLayout.HORIZONTAL
+                        addView(settings,LinearLayout.LayoutParams(0,-2,1.16f).apply { marginEnd=dp(6) })
+                        addView(roster,LinearLayout.LayoutParams(0,-2,.84f))
+                    }
                 }
                 panel.addView(pair,margins)
             } else panel.addView(button,margins)
@@ -299,6 +321,30 @@ class AwakeningActivity : Activity() {
         root.addView(scroll, FrameLayout.LayoutParams(-1, -1))
         root.requestApplyInsets()
         applyImmersive()
+    }
+
+    private fun titlePanel() = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER
+        setPadding(dp(20), dp(14), dp(20), dp(14))
+        addView(TextView(context).apply {
+            text = getString(R.string.awakening_title)
+            setTextColor(0xfff4e8fa.toInt())
+            textSize = 29f
+            setShadowLayer(dp(6).toFloat(), 0f, 2f, Color.BLACK)
+            typeface = Typeface.create("serif", Typeface.NORMAL)
+            letterSpacing = .055f
+            gravity = Gravity.CENTER
+            if (Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true
+        }, LinearLayout.LayoutParams(-2, -2))
+        addView(TextView(context).apply {
+            text = getString(R.string.awakening_subtitle)
+            setTextColor(FieldworkSkin.title)
+            setShadowLayer(dp(4).toFloat(), 0f, 1f, Color.BLACK)
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setPadding(0, dp(8), 0, dp(17))
+        }, LinearLayout.LayoutParams(-2, -2))
     }
 
     private var preferences: android.app.AlertDialog? = null
@@ -353,7 +399,7 @@ class AwakeningActivity : Activity() {
         },LinearLayout.LayoutParams(-1,-2))
         val replay = action(getString(R.string.awakening_replay)).apply {
             id = R.id.awakening_replay
-            setOnClickListener { if (!entering && intro == null) { preferences?.dismiss(); showOpening(0) } }
+            setOnClickListener { if (!entering && intro == null) { preferences?.dismiss(); showOpening(0,true) } }
         }
         body.addView(replay, LinearLayout.LayoutParams(-1,-2))
         val sheet = android.app.AlertDialog.Builder(this, R.style.VesperFieldworkDialog)
@@ -391,6 +437,7 @@ class AwakeningActivity : Activity() {
     private fun action(label: String) = Button(this).apply {
         text = label
         isAllCaps = false
+        setSingleLine(false)
         minWidth = dp(88)
         minHeight = dp(48)
         setPadding(dp(16), dp(6), dp(16), dp(6))
@@ -468,6 +515,7 @@ class AwakeningActivity : Activity() {
 
     private companion object {
         const val KEY_PLAYING = "vesperwakening.playing"
+        const val KEY_REPLAY = "vesperwakening.replay"
         const val KEY_POSITION = "vesperwakening.positionMs"
         const val KEY_FILL = "opening-fill"
         const val KEY_AUTOPLAY = "opening-autoplay"
@@ -482,8 +530,8 @@ private class OpeningFrame(context: android.content.Context, private val fill:Bo
         val height = MeasureSpec.getSize(heightMeasureSpec)
         val movie = PresentationBounds.movie(width, height, fill)
         // Keep the decoder surface bounded by the safe pane even on tall phones.
-        val texture = getChildAt(0) as? TextureView
-        texture?.measure(MeasureSpec.makeMeasureSpec(if (fill) width else movie.width, MeasureSpec.EXACTLY),
+        for (i in 0 until childCount) getChildAt(i).measure(
+            MeasureSpec.makeMeasureSpec(if (fill) width else movie.width, MeasureSpec.EXACTLY),
             MeasureSpec.makeMeasureSpec(if (fill) height else movie.height, MeasureSpec.EXACTLY))
         setMeasuredDimension(width, height)
     }
@@ -493,6 +541,10 @@ private class OpeningFrame(context: android.content.Context, private val fill:Bo
         val left = (width - child.measuredWidth) / 2
         val top = (height - child.measuredHeight) / 2
         child.layout(left, top, left + child.measuredWidth, top + child.measuredHeight)
+        (getChildAt(1) as? ImageView)?.let {
+            it.scaleType = if (fill) ImageView.ScaleType.CENTER_CROP else ImageView.ScaleType.FIT_CENTER
+            it.layout(left, top, left + child.measuredWidth, top + child.measuredHeight)
+        }
         if (child.width > 0 && child.height > 0 &&
             (child.width != sampledWidth || child.height != sampledHeight)) {
             sampledWidth = child.width
@@ -508,42 +560,62 @@ private class OpeningFrame(context: android.content.Context, private val fill:Bo
     }
 }
 
-/** Own exactly one sampled TextureView Surface and one decoder, exclusively on the UI lane. */
+/** Own one playback route. Release the Surface player before starting buffer recovery. */
 private class OpeningPlayback(
     private val view: TextureView,
+    private val preview: ImageView,
+    private val cover: View,
+    val manual: Boolean,
     startPositionMs: Int,
     private val onRendered: () -> Unit,
     private val exit: (fallback: String?) -> Unit
 ) : TextureView.SurfaceTextureListener {
     private val handler = Handler(Looper.getMainLooper())
+    private val limits = if (manual) OpeningLimits.REPLAY else OpeningLimits.STARTUP
     private var savedPositionMs = startPositionMs.coerceAtLeast(0)
     private var player: MediaPlayer? = null
     private var surface: Surface? = null
+    private var recovery: OpeningRecovery? = null
+    private var bitmap: Bitmap? = null
+    private var rendered = false
+    private var preferBuffer = false
+    private var initialTimestamp = 0L
     private var positionAvailable = false
     private var active = false
     private var closed = false
     private val loadTimeout = Runnable { finish("first_frame_timeout") }
+    private val retry = Runnable { if (!rendered) recover("no_first_frame") }
 
     init { view.surfaceTextureListener = this }
 
     fun positionMs(): Int {
         val decoder = player
-        return if (positionAvailable && decoder != null) {
-            runCatching { decoder.currentPosition }.getOrDefault(savedPositionMs)
+        return if (positionAvailable && rendered && decoder != null) {
+            runCatching { decoder.currentPosition }.getOrDefault(savedPositionMs).coerceAtLeast(0)
         } else savedPositionMs
     }
 
     fun resume() {
         if (closed || active) return
         active = true
-        handler.postDelayed(loadTimeout, FIRST_FRAME_TIMEOUT_MS)
-        if (view.isAvailable) view.surfaceTexture?.let(::open)
+        awaitFrame()
+        if (preferBuffer) recover("resume")
+        else if (view.isAvailable) view.surfaceTexture?.let(::open)
+    }
+
+    private fun awaitFrame() {
+        rendered = false
+        cover.visibility = View.VISIBLE
+        Log.i(TAG, "title_cover awaiting_frame_ms=${limits.deadlineMs}")
+        handler.postDelayed(retry, limits.retryMs)
+        handler.postDelayed(loadTimeout, limits.deadlineMs)
     }
 
     fun suspendPlayback() {
         if (!active) return
         active = false
         savedPositionMs = positionMs()
+        cover.visibility = View.VISIBLE
         Log.i(TAG, "suspend position_ms=$savedPositionMs")
         release()
     }
@@ -562,26 +634,44 @@ private class OpeningPlayback(
     override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, width: Int, height: Int) = Unit
 
     override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean {
+        if (recovery != null) return true
         savedPositionMs = positionMs()
         release()
-        if (active && !closed) handler.postDelayed(loadTimeout, FIRST_FRAME_TIMEOUT_MS)
+        if (active && !closed) awaitFrame()
         return true
     }
 
-    override fun onSurfaceTextureUpdated(texture: SurfaceTexture) = Unit
+    override fun onSurfaceTextureUpdated(texture: SurfaceTexture) {
+        // MEDIA_INFO_VIDEO_RENDERING_START can arrive before the TextureView
+        // latches a buffer. Keep the illustration over the decoder until a
+        // fresh image arrives. A retained surface on resume is not evidence.
+        if (!rendered && positionAvailable && player != null && texture === view.surfaceTexture &&
+            texture.timestamp > 0 && texture.timestamp != initialTimestamp) frameShown("texture")
+    }
+
+    private fun frameShown(route: String) {
+        if (rendered || closed || !active) return
+        rendered = true
+        cover.visibility = View.INVISIBLE
+        handler.removeCallbacks(retry)
+        handler.removeCallbacks(loadTimeout)
+        Log.i(TAG, "rendered first frame position_ms=${positionMs()} route=$route")
+        onRendered()
+    }
 
     private fun open(texture: SurfaceTexture) {
-        if (closed || !active || player != null) return
+        if (closed || !active || player != null || recovery != null) return
         try {
+            initialTimestamp = texture.timestamp
             val renderSurface = Surface(texture).also { surface = it }
             val decoder = MediaPlayer().also { player = it }
             decoder.setSurface(renderSurface)
-            view.context.assets.openFd(MASTER_ASSET).use { asset ->
+            view.context.assets.openFd(OpeningRecovery.MASTER_ASSET).use { asset ->
                 decoder.setDataSource(asset.fileDescriptor, asset.startOffset, asset.length)
             }
             decoder.setOnPreparedListener { media ->
                 if (player === media && active && !closed) {
-                    val position = savedPositionMs.coerceAtMost((media.duration - 1).coerceAtLeast(0))
+                    val position = savedPositionMs.coerceIn(0,(media.duration - 1).coerceAtLeast(0))
                     Log.i(TAG, "prepared resume_ms=$position")
                     try {
                         if (position > 0) {
@@ -590,17 +680,8 @@ private class OpeningPlayback(
                             }
                             media.seekTo(position.toLong(), MediaPlayer.SEEK_CLOSEST)
                         } else start(media)
-                    } catch (_: RuntimeException) { finish("seek_or_start") }
+                    } catch (_: RuntimeException) { recover("seek_or_start") }
                 }
-            }
-            decoder.setOnInfoListener { media, info, _ ->
-                if (player === media && active && !closed &&
-                    info == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) {
-                    handler.removeCallbacks(loadTimeout)
-                    Log.i(TAG, "rendered first frame position_ms=${positionMs()}")
-                    onRendered()
-                }
-                false
             }
             decoder.setOnCompletionListener { media ->
                 if (player === media && active && !closed) {
@@ -609,28 +690,75 @@ private class OpeningPlayback(
                 }
             }
             decoder.setOnErrorListener { media, what, extra ->
-                if (player === media && active && !closed) finish("decoder_${what}_${extra}")
+                if (player === media && active && !closed) recover("decoder_${what}_${extra}")
                 true
             }
             decoder.prepareAsync()
-        } catch (_: Exception) { finish("open_asset_or_surface") }
+        } catch (_: java.io.FileNotFoundException) { finish("open_asset_or_surface") }
+        catch (_: Exception) { recover("open_asset_or_surface") }
     }
 
     private fun start(media: MediaPlayer) {
         try {
             media.start()
             positionAvailable = true
-        } catch (_: RuntimeException) { finish("start") }
+        } catch (_: RuntimeException) { recover("start") }
     }
 
-    private fun release() {
-        handler.removeCallbacks(loadTimeout)
+    private fun recover(reason: String) {
+        if (closed || !active || recovery != null) return
+        handler.removeCallbacks(retry)
+        if (rendered) {
+            savedPositionMs = positionMs()
+            rendered = false
+            cover.visibility = View.VISIBLE
+            handler.postDelayed(loadTimeout, limits.deadlineMs)
+        }
+        releasePlayer()
+        preferBuffer = true
+        Log.i(TAG,"retry_buffer reason=$reason resume_ms=$savedPositionMs")
+        lateinit var session: OpeningRecovery
+        session = OpeningRecovery(view.context.assets, savedPositionMs, limits, { pixels, position ->
+            if (active && !closed && recovery === session) {
+                val image = bitmap ?: Bitmap.createBitmap(OpeningPixels.WIDTH, OpeningPixels.HEIGHT,
+                    Bitmap.Config.ARGB_8888).also { bitmap = it }
+                image.setPixels(pixels, 0, image.width, 0, 0, image.width, image.height)
+                if (preview.drawable == null) preview.setImageBitmap(image) else preview.invalidate()
+                preview.visibility = View.VISIBLE
+                savedPositionMs = position
+                frameShown("buffer")
+            }
+        }) { duration ->
+            if (active && !closed && recovery === session) {
+                if (duration == null || !rendered) finish("buffer_decoder")
+                else {
+                    Log.i(TAG,"completed duration_ms=$duration")
+                    finish(null)
+                }
+            }
+        }
+        recovery = session
+        session.start()
+    }
+
+    private fun releasePlayer() {
         val decoder = player
         player = null
         positionAvailable = false
         decoder?.release()
         surface?.release()
         surface = null
+    }
+
+    private fun release() {
+        handler.removeCallbacks(retry)
+        handler.removeCallbacks(loadTimeout)
+        recovery?.close()
+        recovery = null
+        preview.visibility = View.INVISIBLE
+        preview.setImageDrawable(null)
+        bitmap = null
+        releasePlayer()
     }
 
     private fun finish(reason: String?) {
@@ -643,7 +771,5 @@ private class OpeningPlayback(
 
     private companion object {
         const val TAG = "VesperAwakening"
-        const val MASTER_ASSET = "vesperwake-opening-cinematic.mp4"
-        const val FIRST_FRAME_TIMEOUT_MS = 12_000L
     }
 }

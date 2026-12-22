@@ -12,6 +12,7 @@
 #include <android/log.h>
 #include <android/native_window_jni.h>
 #include <jni.h>
+#include "eidolith_owners.hpp"
 
 #include <atomic>
 #include <chrono>
@@ -167,6 +168,8 @@ int32_t eidolith_runtime_set_gpu_duration_us_v2(
 
 uint64_t eidolith_world_begin_v2(EidolithRuntime* handle, int64_t seed);
 int32_t eidolith_world_create_continental_save_v2(int64_t, uint64_t, uint64_t, uint32_t, uint32_t, uint8_t*, size_t);
+int32_t eidolith_world_create_overdrive_v1(int64_t, uint64_t, uint64_t, uint32_t, uint32_t, uint32_t, uint64_t, uint64_t, uint8_t*, size_t);
+int32_t eidolith_world_create_watershed_v1(int64_t, uint64_t, uint64_t, uint32_t, uint32_t, uint32_t, uint64_t, uint64_t, uint8_t*, size_t);
 int32_t eidolith_world_create_oath_v1(int64_t, uint64_t, uint64_t, uint32_t, uint32_t, uint64_t, uint64_t, uint8_t*, size_t);
 int32_t eidolith_world_profile_v1(const EidolithRuntime*);
 int32_t eidolith_world_terrain_query_v1(const EidolithRuntime*, int32_t, int32_t, uint8_t);
@@ -204,6 +207,12 @@ int32_t eidolith_world_read_snapshot_v2(
     double* out_pose_3,
     int32_t* out_inv_6,
     int64_t* out_meta_4);
+#ifdef VESPER_HORIZON_COMPARISON
+int32_t eidolith_horizon_view_stats_v1(EidolithRuntime*, uint64_t*, size_t);
+#endif
+int32_t eidolith_river_view_stats_v1(EidolithRuntime*, uint64_t*, size_t);
+int32_t eidolith_world_glow_counts_v1(EidolithRuntime*, uint64_t*, size_t);
+int32_t eidolith_world_sample_lit_v2(EidolithRuntime*, int32_t, int32_t, size_t, size_t, uint8_t*);
 int32_t eidolith_world_sample_viewport_v2(
     EidolithRuntime* handle,
     int32_t left,
@@ -235,7 +244,11 @@ struct AudioCallbackCtx {
 };
 
 struct NexusHost {
+    RIVER_ACCOUNT("nexus")
+    // One bounded staging buffer per host. Never borrow it across unlock.
+    uint8_t river_window[2*16384]{};
     std::mutex runtime_mu{};
+    std::atomic<uint64_t> display_deferrals{0};
     EidolithRuntime* runtime{nullptr};
     AudioCallbackCtx audio_ctx{};
     AAudioStream* aaudio{nullptr};
@@ -335,8 +348,10 @@ Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeCreate(
     auto host = std::make_unique<NexusHost>();
     host->runtime = eidolith_runtime_create_v2(&cfg);
     if (!host->runtime) return 0;
+    RIVER_HOST("runtime-created");
     host->audio_ctx.audio_stream = eidolith_runtime_take_audio_stream_v2(host->runtime);
     openAudioOutput(host.get(), sample_rate_hz);
+    RIVER_HOST("audio-open",host->audio_active);
     return reinterpret_cast<jlong>(host.release());
 }
 
@@ -353,7 +368,8 @@ Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeStep(
     jfloat move_y,
     jboolean jump_pressed,
     jboolean jump_held,
-    jboolean fold_transition) {
+    jboolean fold_transition,
+    jboolean display_only) {
     auto* host = reinterpret_cast<NexusHost*>(handle);
     if (!host || !host->runtime) return JNI_FALSE;
 
@@ -372,7 +388,18 @@ Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeStep(
     inp.move_y = move_y;
 
     EidolithRuntimeStepOutputV2 out{};
-    std::lock_guard<std::mutex> lock(host->runtime_mu);
+    // Only the pacing sample from a running, worker-owned VesperWorld
+    // may yield. World input, edits and saves never use this path.
+    // The next sample carries fresh absolute time and thermal state.
+    std::unique_lock<std::mutex> lock(host->runtime_mu, std::defer_lock);
+    if (display_only && !fold_transition && !jump_pressed && audio_focus == 0) {
+        if (!lock.try_lock()) {
+            host->display_deferrals.fetch_add(1, std::memory_order_relaxed);
+            return JNI_FALSE;
+        }
+    } else {
+        lock.lock();
+    }
     const int64_t gpu_us = host->vulkan.lastGpuPassUs();
     eidolith_runtime_set_gpu_duration_us_v2(
         host->runtime,
@@ -585,8 +612,13 @@ Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeRenderVulkanFrame
     if (!valid_overlay(bg_floats, bg_flags, bg_count)
         || !valid_overlay(fg_floats, fg_flags, fg_count)) return JNI_FALSE;
 
-    const bool need_terrain = (terrain_dirty == JNI_TRUE) || !host->vulkan.canSkipTerrainCopy(cols, rows);
-    const bool need_lights = (lights_dirty == JNI_TRUE) || !host->vulkan.canSkipLightCopy(cols, rows);
+    // Inspect both planes under the same mailbox lock. A fresh pair bypasses
+    // the query. renderFrame still rechecks validity when it takes ownership.
+    const bool fresh = terrain_dirty == JNI_TRUE && lights_dirty == JNI_TRUE;
+    const auto cached = fresh ? eidolith::lumen::DirectVulkanRenderer::CachedLayers{}
+                              : host->vulkan.cachedLayers(cols, rows);
+    const bool need_terrain = terrain_dirty == JNI_TRUE || !cached.terrain;
+    const bool need_lights = lights_dirty == JNI_TRUE || !cached.light;
     if ((need_terrain && !terrain_ids) || (need_lights && !light_levels)) return JNI_FALSE;
 
     const jsize id_len = (need_terrain && terrain_ids) ? env->GetArrayLength(terrain_ids) : 0;
@@ -855,15 +887,19 @@ Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeVulkanProofSnapsh
     jclass /*clazz*/,
     jlong handle,
     jlongArray out4) {
-    if (!out4 || env->GetArrayLength(out4) < 4) return;
-    jlong buf[4] = {0, 0, 0, 0};
+    const jsize length = out4 ? env->GetArrayLength(out4) : 0;
+    if (length < 4) return;
+    const bool detailed = length == 12;
+    jlong buf[12] = {0, 0, 0, 0, -1};
     auto* host = reinterpret_cast<NexusHost*>(handle);
     if (host) {
-        uint64_t snap[4] = {0, 0, 0, 0};
-        host->vulkan.proofSnapshot(snap);
+        uint64_t snap[4]{};
+        int64_t costs[8]{};
+        host->vulkan.proofSnapshot(snap, detailed ? costs : nullptr);
         for (int i = 0; i < 4; ++i) buf[i] = static_cast<jlong>(snap[i]);
+        if (detailed) for (int i = 0; i < 8; ++i) buf[4+i] = static_cast<jlong>(costs[i]);
     }
-    env->SetLongArrayRegion(out4, 0, 4, buf);
+    env->SetLongArrayRegion(out4, 0, detailed ? 12 : 4, buf);
 }
 
 extern "C" JNIEXPORT jlong JNICALL
@@ -882,6 +918,21 @@ Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeCreateContinental
     std::vector<uint8_t> bytes(8192);
     const int32_t len = eidolith_world_create_continental_save_v2(seed, static_cast<uint64_t>(high),
         static_cast<uint64_t>(low), static_cast<uint32_t>(size), static_cast<uint32_t>(difficulty), bytes.data(), bytes.size());
+    if (len <= 0 || static_cast<size_t>(len) > bytes.size()) return nullptr;
+    jbyteArray result = env->NewByteArray(len);
+    if (result) env->SetByteArrayRegion(result, 0, len, reinterpret_cast<const jbyte*>(bytes.data()));
+    return result;
+}
+
+extern "C" JNIEXPORT jbyteArray JNICALL
+Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeCreateWatershed(
+    JNIEnv* env, jclass, jlong seed, jlong high, jlong low, jint size, jint difficulty, jboolean sworn, jlong heroHigh, jlong heroLow, jboolean overdrive) {
+    if (size < 0 || difficulty < 0 || difficulty > 2) return nullptr;
+    std::vector<uint8_t> bytes(8192);
+    const auto create = overdrive ? eidolith_world_create_overdrive_v1 : eidolith_world_create_watershed_v1;
+    const int32_t len = create(seed, static_cast<uint64_t>(high),
+        static_cast<uint64_t>(low), static_cast<uint32_t>(size), static_cast<uint32_t>(difficulty),
+        sworn ? 1u : 0u, static_cast<uint64_t>(heroHigh), static_cast<uint64_t>(heroLow), bytes.data(), bytes.size());
     if (len <= 0 || static_cast<size_t>(len) > bytes.size()) return nullptr;
     jbyteArray result = env->NewByteArray(len);
     if (result) env->SetByteArrayRegion(result, 0, len, reinterpret_cast<const jbyte*>(bytes.data()));
@@ -1109,6 +1160,20 @@ Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeWorldReadSnapshot
     {
         std::lock_guard<std::mutex> lock(host->runtime_mu);
         rc = eidolith_world_read_snapshot_v2(host->runtime, pose, inv, meta);
+#ifdef VESPER_NIGHTFALL
+        // The report's explicit 16-word read appends counters from the same owner
+        // lock. The normal four-word call does no extra work or telemetry IO.
+        if (rc == 0 && env->GetArrayLength(outMeta4) == 16) {
+            uint64_t stats[12]{};
+            const int view = eidolith_river_view_stats_v1(host->runtime, stats, 8);
+            const int lighting = eidolith_world_glow_counts_v1(host->runtime, stats + 8, 4);
+            if (view < 0 || lighting != 4) return -2;
+            jlong words[12];
+            for (int i = 0; i < 12; ++i)
+                words[i] = i < 8 && view != 8 ? -1 : static_cast<jlong>(stats[i]);
+            env->SetLongArrayRegion(outMeta4, 4, 12, words);
+        }
+#endif
     }
     env->SetDoubleArrayRegion(outPose3, 0, 3, pose);
     jint jinv[6] = {inv[0], inv[1], inv[2], inv[3], inv[4], inv[5]};
@@ -1120,19 +1185,51 @@ Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeWorldReadSnapshot
 
 extern "C" JNIEXPORT jint JNICALL
 Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeWorldSampleViewport(
-    JNIEnv* env, jclass /*clazz*/, jlong handle, jint left, jint top, jint cols, jint rows, jbyteArray outCells) {
+    JNIEnv* env, jclass /*clazz*/, jlong handle, jint left, jint top, jint cols, jint rows, jbyteArray outCells, jboolean geological) {
     auto* host = reinterpret_cast<NexusHost*>(handle);
     if (!host || !host->runtime || !outCells || cols <= 0 || rows <= 0) return -1;
     const int64_t total64 = static_cast<int64_t>(cols) * static_cast<int64_t>(rows);
-    if (total64 <= 0 || total64 > 16384 || env->GetArrayLength(outCells) < total64) return -2;
-    std::vector<uint8_t> buf(static_cast<size_t>(total64));
+    if (total64 <= 0 || total64 > 16384 || env->GetArrayLength(outCells) < total64 * (geological ? 2 : 1)) return -2;
+    auto* buf = host->river_window;
     int32_t n = -1;
     {
         std::lock_guard<std::mutex> lock(host->runtime_mu);
-        n = eidolith_world_sample_viewport_v2(
-            host->runtime, left, top, static_cast<size_t>(cols), static_cast<size_t>(rows), buf.data());
+        const auto read = geological ? eidolith_world_sample_lit_v2 : eidolith_world_sample_viewport_v2;
+        n = read(
+            host->runtime, left, top, static_cast<size_t>(cols), static_cast<size_t>(rows), buf);
+        if (n > total64) return -2;
+        if (n > 0) env->SetByteArrayRegion(outCells, 0, geological ? 2*n : n, reinterpret_cast<const jbyte*>(buf));
+#ifdef VESPER_RIVER_OWNERS
+        uint64_t evidence[8]{};
+        if (n > 0 && eidolith_river_view_stats_v1(host->runtime,evidence,8)==8 &&
+            (evidence[0] <= 3 || evidence[0]%120 == 0 || (geological && evidence[7] && evidence[0]<=64))) {
+            using Value = unsigned long long;
+            uint64_t glow[4]{};
+            eidolith_world_glow_counts_v1(host->runtime,glow,4);
+            int mapped = 0, extended = 0, colored = 0;
+            for (int i = 0; i < n; ++i) {
+                mapped += (buf[i] >> 3) > 0;
+                extended += (buf[i] >> 3) > 10;
+                colored += geological && (buf[i+n] & 7u) != 0;
+            }
+            __android_log_print(ANDROID_LOG_INFO, "RiverStrip",
+              "v7 requests=%llu full=%llu sampled=%llu reused=%llu pans=%llu invalid=%llu idle=%llu edits=%llu classified=%d extended=%d light=%d windows=%llu hits=%llu patches=%llu nodes=%llu",
+              Value(evidence[0]),Value(evidence[1]),Value(evidence[2]),Value(evidence[3]),
+              Value(evidence[4]),Value(evidence[5]),Value(evidence[6]),Value(evidence[7]),mapped,extended,
+              colored,Value(glow[0]),Value(glow[1]),Value(glow[2]),Value(glow[3]));
+        }
+#endif
+#ifdef VESPER_HORIZON_COMPARISON
+        uint64_t s[6]{};
+        if (n > 0 && eidolith_horizon_view_stats_v1(host->runtime, s, 6) == 6 &&
+            (s[0] <= 3 || s[0] % 120 == 0)) {
+            using Count = unsigned long long;
+            __android_log_print(ANDROID_LOG_INFO, "HorizonView",
+                "v1 frame=%llu pages=%llu generated=%llu reused=%llu evicted=%llu invalidated=%llu",
+                Count(s[0]), Count(s[1]), Count(s[2]), Count(s[3]), Count(s[4]), Count(s[5]));
+        }
+#endif
     }
-    if (n > 0) env->SetByteArrayRegion(outCells, 0, n, reinterpret_cast<const jbyte*>(buf.data()));
     return n;
 }
 
@@ -1190,7 +1287,7 @@ Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeGetBackendInfoJso
     const uint64_t fg_bytes = host->jni_fg_quad_bytes.load(std::memory_order_relaxed);
     const uint64_t t_skips = host->jni_terrain_skips.load(std::memory_order_relaxed);
     const uint64_t l_skips = host->jni_light_skips.load(std::memory_order_relaxed);
-    char tail[512];
+    char tail[896];
     std::snprintf(
         tail, sizeof(tail),
         ",\"aaudio_active\":%s,\"aaudio_callbacks\":%llu,\"aaudio_xruns\":%d,"
@@ -1198,7 +1295,7 @@ Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeGetBackendInfoJso
         "\"last_jni_copy_us\":%lld,\"jni_bytes_copied\":%llu,"
         "\"jni_terrain_bytes\":%llu,\"jni_light_bytes\":%llu,"
         "\"jni_bg_quad_bytes\":%llu,\"jni_fg_quad_bytes\":%llu,"
-        "\"jni_terrain_skips\":%llu,\"jni_light_skips\":%llu}",
+        "\"jni_terrain_skips\":%llu,\"jni_light_skips\":%llu,\"display_deferrals\":%llu}",
         host->audio_active ? "true" : "false",
         static_cast<unsigned long long>(cbs),
         xruns,
@@ -1211,9 +1308,10 @@ Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeGetBackendInfoJso
         static_cast<unsigned long long>(bg_bytes),
         static_cast<unsigned long long>(fg_bytes),
         static_cast<unsigned long long>(t_skips),
-        static_cast<unsigned long long>(l_skips));
+        static_cast<unsigned long long>(l_skips),
+        static_cast<unsigned long long>(host->display_deferrals.load(std::memory_order_relaxed)));
     std::string out;
-    out.reserve(vk.size() + 560);
+    out.reserve(vk.size() + sizeof(tail));
     out.append("{\"lumen\":");
     out.append(vk);
     out.append(tail);
@@ -1246,6 +1344,7 @@ Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeDestroy(
     jlong handle) {
     auto* host = reinterpret_cast<NexusHost*>(handle);
     if (!host) return;
+    RIVER_HOST("closing");
     closeAudioOutput(host);
     host->vulkan.detachSurface();
     if (host->runtime) {
@@ -1256,5 +1355,6 @@ Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeDestroy(
         eidolith_audio_stream_destroy_v2(host->audio_ctx.audio_stream);
         host->audio_ctx.audio_stream = nullptr;
     }
+    RIVER_HOST("runtime-closed");
     delete host;
 }

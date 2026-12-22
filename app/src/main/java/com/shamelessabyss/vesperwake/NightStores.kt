@@ -1,0 +1,100 @@
+// SPDX-License-Identifier: Apache-2.0
+package com.shamelessabyss.vesperwake
+
+/** One ordered read on the paused world's worker. The sheet can navigate to a
+ * live Roots page but never stores or submits the verbs or their revisions. */
+internal class NightStores private constructor(
+    val supplies:List<String>, val market:List<String>, val recovery:List<String>,
+    val cabin:List<String>, val home:Location?, val dropped:Location?
+) {
+    data class Location(val label:String,val x:Int,val y:Int)
+
+    companion object {
+        fun read(rt:EidolithNativeRuntime,sid:Long,roots:Boolean,kit:Boolean):NightStores {
+            fun frame(id:Int):IntArray? {
+                if(!roots) return null
+                val p=IntArray(28)
+                return if(rt.waterRoad(sid,id,0,RootsPanel.QUERY,p)==0) p else null
+            }
+            val ore=IntArray(4).takeIf { rt.isActive && rt.worldMineralState(it) }
+            return from(frame(3),frame(6),if(kit) frame(5) else null,ore)
+        }
+
+        private fun validate(p:IntArray?)=p?.takeIf {
+            it.size==28 && it[0]==RootsPanel.QUERY && it[7] in 0..100 && it[8] in 0..999
+        }
+
+        fun from(hearth:IntArray?,camp:IntArray?,kit:IntArray?,ore:IntArray?):NightStores {
+            val carried=mutableListOf<String>()
+            val market=mutableListOf<String>()
+            val recovery=mutableListOf<String>()
+            val cabin=mutableListOf<String>()
+            var home:Location?=null
+            var pack:Location?=null
+            validate(hearth)?.let { p ->
+                val coins=(p[12].toLong() shl 32) or (p[11].toLong() and 0xffffffffL)
+                carried+="Timber ${p[8]}/999  ·  $coins copper coins"
+                val flags=p[27]
+                val trade=flags and 1!=0
+                market+=when {
+                    flags and 8!=0 -> "Stall unavailable"
+                    !trade -> "Visit the stall on solid ground to trade."
+                    else -> "In reach  ·  ${p[9]} earth  ·  ${p[26]} lamps"
+                }
+                val labels=RootsPanel(3,p,IntArray(0),IntArray(0))
+                // Show only services actually offered in this RRT1 snapshot.
+                // Earlier worlds neither set these bits nor offer fishing verbs.
+                if(flags and 128!=0) market+="Home stall"
+                when {
+                    flags and 1024!=0 -> market+="A bite on your line"
+                    flags and 512!=0 -> market+="Line in the water"
+                    flags and 256!=0 -> market+="Fishing shore"
+                }
+                val quotes=(6..9).filter {
+                    val verb=labels.verb(it)
+                    trade && verb in 163..167 || verb in 169..175
+                }.map { labels.label(it) }.filter { it.isNotBlank() }
+                if(quotes.isNotEmpty()) market+=quotes.joinToString("\n")
+                if(p[13]==0) recovery+="No lost packs."
+                if(p[13] in 1..1024) {
+                    pack=Location("Pack",p[21],p[22])
+                    val coinsText=if(p[24]==Int.MAX_VALUE) "${p[24]}+" else p[24].toString()
+                    recovery+="${p[13]} lost  ·  nearest at ${p[21]}, ${p[22]}"
+                    recovery+="${p[23]} timber  ·  ${p[25]} tiles  ·  $coinsText copper"
+                    recovery+=when {
+                        p[7]==0 -> "Return to the field first."
+                        flags and 2==0 -> "Go to the pack, then open Market."
+                        (3..6).any { p[it]==162 } -> "Market offers Recover or Coins."
+                        (3..6).any { p[it]==161 } -> "Use Recover in Market."
+                        else -> "Check your capacity before recovery."
+                    }
+                    if(flags and 32!=0) recovery+="Lost pack limit reached."
+                }
+            }
+            if(ore!=null && ore.size==4 && ore.all { it>=0 })
+                carried+="Flint ${ore[1]}  ·  Copper ore ${ore[2]}  ·  Iron ${ore[3]}"
+            validate(kit)?.takeIf { it[27]==25 }?.let { p ->
+                val s=p[9]
+                carried+="Silver ${s ushr 24}  ·  Slag ${s ushr 16 and 255}  ·  Crystal ${s ushr 8 and 255}  ·  Amber ${s and 255}"
+                carried+="Arrows  ·  Wood ${p[18]}/60  ·  Stone ${p[19]}/60  ·  Iron ${p[20]}/60"
+                if(p[16] and (1 shl 11)!=0) carried+="Field bench packed"
+                if(p[16] and (1 shl 19)!=0) carried+="Forge packed"
+            }
+            validate(camp)?.takeIf { it[17] in 0..3 }?.let { p ->
+                // Camp reports the support row. The marker sits one tile above it.
+                val label=when(p[17]) { 0->"Spawn"; 3->"Repair home"; else->"Home" }
+                val at=Location(label,p[18],p[19]-1)
+                home=at
+                cabin+="$label  ·  ${at.x}, ${at.y}"
+                cabin+=when {
+                    p[17]==1 -> "At home"
+                    p[27]==1 -> "Cabin ready here"
+                    p[22]>=0 && p[23]>=0 -> "Cabin here  ·  ${p[22]} timber + ${p[23]} stone"
+                    p[21]!=0 -> "Under cover"
+                    else -> "Open sky"
+                }
+            }
+            return NightStores(carried,market,recovery,cabin,home,pack)
+        }
+    }
+}

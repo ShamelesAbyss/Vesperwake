@@ -1,0 +1,402 @@
+// SPDX-License-Identifier: Apache-2.0
+// Offscreen software Vulkan regression. This draws the shipped LUMEN shaders,
+// not the standalone compute probe or a device/gameplay capture.
+#include "eidolith_strata.hpp"
+#include "lumen_quad_frag_spv.hpp"
+#include "lumen_quad_vert_spv.hpp"
+
+#include <vulkan/vulkan.h>
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <cstdio>
+#include <cstring>
+#include <stdexcept>
+#include <vector>
+
+namespace rock=eidolith::lumen::strata;
+namespace beds=eidolith::lumen::beds;
+namespace {
+struct Quad {
+    float x0,y0,x1,y1,u0,v0,u1,v1,tr,tg,tb,ta,br,bg,bb,ba;
+    uint32_t flags;
+};
+static_assert(sizeof(Quad)==68);
+constexpr int edges=rock::sprites+15;
+constexpr int n=edges+2*rock::glints;
+constexpr int columns=32;
+constexpr int w=columns*16,h=((n+columns-1)/columns)*16;
+constexpr int sky[]={23,16,41};
+constexpr VkFormat rgba=VK_FORMAT_R8G8B8A8_UNORM;
+constexpr VkImageSubresourceRange color{VK_IMAGE_ASPECT_COLOR_BIT,0,1,0,1};
+constexpr VkDeviceSize vertices=rock::width*rock::height*4;
+constexpr VkDeviceSize readback=vertices+n*sizeof(Quad);
+constexpr VkDeviceSize total=readback+w*h*4;
+static_assert(readback%4==0 && w<2048 && h<2048);
+
+void check(VkResult result,const char* what) {
+    if(result!=VK_SUCCESS) {
+        std::fprintf(stderr,"%s failed (%d)\n",what,int(result));
+        throw std::runtime_error(what);
+    }
+}
+
+struct Fixture {
+    std::vector<uint8_t> page=std::vector<uint8_t>(rock::width*rock::head*4,213);
+    std::vector<Quad> quads;
+    std::vector<int> images;
+    Fixture() {
+        int height=rock::head;
+        rock::append(page,rock::width,height);
+        for(int m=1;m<=31;++m) for(int f=0;f<(rock::cycle(m)<0?3:8);++f) {
+            for(int mask=0;mask<16;++mask) {
+                if(mask&~rock::keep(m))continue;
+                tile(m,f,mask,0);
+            }
+        }
+        for(unsigned fill=1;fill<=15;fill++) tile(1,int(fill%8),14,fill);
+        for(int direction : {1,4,8,2}) for(unsigned bank : {5u,2u}) {
+            for(int f=0;f<6;++f) edge(direction,bank,f);
+        }
+        if(quads.size()!=n)throw std::runtime_error("missing contact or motion frame");
+    }
+
+    void edge(int direction,unsigned bank,int f) {
+        const int idx=int(quads.size());
+        const rock::Clock clock{0,0,unsigned(f*6)};
+        Quad water{},mark{};
+        water.x0=float((idx%columns)*16);
+        water.y0=float((idx/columns)*16);
+        water.x1=water.x0+16;
+        water.y1=water.y0+16;
+        water.ta=water.ba=1.f;
+        water.flags=1;
+        rock::glint(mark,water,clock,0,0,{0,true,false,false,direction,bank},0,.81f);
+        quads.push_back(mark);
+        const int row=(direction==8 || direction==2 ? 12 : 0)+(bank==2 ? 6 : 0);
+        images.push_back(rock::sprites+row+f);
+    }
+
+    void tile(int m,int frame,int mask,unsigned fill) {
+        const int idx=int(quads.size()), image=rock::slot(m,frame,mask);
+        rock::Clock clock{uint32_t(-718),uint32_t(-89),0};
+        // Position the sample above the requested cut or animation phase.
+        int c=0, probe=0;
+        for(;probe<16384;++probe) {
+            c=rock::cycle(m)<0 ? probe : 0;
+            clock.tick=unsigned(probe*5)%1440u;
+            if(rock::motif(clock,c,0,m,mask)==image) break;
+        }
+        if(probe==16384)throw std::runtime_error("unreachable atlas image");
+        const bool liquid=m==1 || (m>=24 && m<=27);
+        beds::Bed bed{liquid?-1:129,unsigned(m),!(mask&1),fill};
+        Quad q{};
+        q.x0=float((idx%columns)*16);
+        q.y0=float((idx/columns)*16);
+        q.x1=q.x0+16;
+        q.y1=q.y0+(fill?15:16);
+        rock::paint(q,clock,c,0,bed,{mask,(idx&1)!=0,!(mask&1),!(mask&4)},
+            beds::shade(true,unsigned(idx&15),.55f,mask!=15),unsigned(idx&7));
+        quads.push_back(q);
+        images.push_back(image);
+    }
+
+    void compare(const uint8_t* data) const {
+        unsigned opaque=0,blended=0,clear=0;
+        for(int y=0;y<h;y++) for(int x=0;x<w;x++){
+            const int idx=y/16*columns+x/16;
+            std::array<int,4> expected{sky[0],sky[1],sky[2],255};
+            const bool painted=idx<n && y>=quads[idx].y0 && y<quads[idx].y1;
+            if(painted){
+                const Quad& q=quads[idx];
+                const float t=(float(y)+.5f-q.y0)/(q.y1-q.y0);
+                const float tint[]={q.tr+(q.br-q.tr)*t,q.tg+(q.bg-q.tg)*t,q.tb+(q.bb-q.tb)*t};
+                // The original row and column come from the chosen motif,
+                // independently of the submitted normalized UVs.
+                const int facing=idx<edges ? 0 : (idx-edges)/12;
+                const int sourceX=facing==3 ? 15-x%16 : x%16;
+                const int sourceY=idx>=rock::sprites && idx<edges ?
+                    int(.05f+t*((idx-rock::sprites+1)*16.f/15.f-.1f)) :
+                    facing==1 ? 15-y%16 : y%16;
+                const int offset=rock::pixelIndex(images[idx],sourceX,sourceY);
+                const int alpha=page[offset+3];
+                if(alpha==255)++opaque; else ++blended;
+                for(int channel=0;channel<3;channel++){
+                    const float v=page[offset+channel]*tint[channel];
+                    expected[channel]=int(std::lround((v*alpha+sky[channel]*(255-alpha))/255.f));
+                }
+            } else ++clear;
+            for(int ch=0;ch<4;ch++){
+                const int actual=data[4*(y*w+x)+ch];
+                // A UNORM implementation may round before blending. Alpha
+                // and unpainted pixels must remain exact.
+                const int tolerance=ch==3 || !painted ? 0 : 1;
+                if(std::abs(actual-expected[ch])>tolerance){
+                    std::fprintf(stderr,"pixel mismatch at %d,%d quad %d channel %d: got %d expected %d\n",
+                        x,y,idx,ch,actual,expected[ch]);
+                    throw std::runtime_error("LUMEN material readback mismatch");
+                }
+            }
+        }
+        if(!opaque || !blended || !clear)throw std::runtime_error("missing coverage");
+        std::printf("LUMEN_MATERIAL_PASS %d motifs, 15 fills, 48 wet interfaces, %u opaque + %u blended + %u clear pixels\n",
+            rock::sprites,opaque,blended,clear);
+    }
+};
+
+struct Texture { VkImage image{}; VkDeviceMemory memory{}; VkImageView view{}; };
+struct Probe {
+    VkInstance instance{};
+    VkPhysicalDevice cpu{};
+    uint32_t family{};
+    VkDevice device{};
+    VkQueue queue{};
+    VkCommandPool pool{};
+    VkFence fence{};
+    VkBuffer buffer{};
+    VkDeviceMemory host{};
+    void* mapped{};
+    Texture atlas{}, target{};
+    VkSampler sampler{};
+    VkRenderPass pass{};
+    VkFramebuffer framebuffer{};
+    VkDescriptorPool descriptors{};
+    VkDescriptorSetLayout setLayout{};
+    VkDescriptorSet set{};
+    VkPipelineLayout layout{};
+    VkPipeline pipeline{};
+    VkShaderModule vert{},frag{};
+
+    ~Probe() {
+        if(device){
+            vkDeviceWaitIdle(device);
+            if(fence)vkDestroyFence(device,fence,nullptr);
+            if(pool)vkDestroyCommandPool(device,pool,nullptr);
+            if(pipeline)vkDestroyPipeline(device,pipeline,nullptr);
+            if(vert)vkDestroyShaderModule(device,vert,nullptr);
+            if(frag)vkDestroyShaderModule(device,frag,nullptr);
+            if(layout)vkDestroyPipelineLayout(device,layout,nullptr);
+            if(descriptors)vkDestroyDescriptorPool(device,descriptors,nullptr);
+            if(setLayout)vkDestroyDescriptorSetLayout(device,setLayout,nullptr);
+            if(framebuffer)vkDestroyFramebuffer(device,framebuffer,nullptr);
+            if(pass)vkDestroyRenderPass(device,pass,nullptr);
+            if(sampler)vkDestroySampler(device,sampler,nullptr);
+            for(auto t:{atlas,target}){
+                if(t.view)vkDestroyImageView(device,t.view,nullptr);
+                if(t.image)vkDestroyImage(device,t.image,nullptr);
+                if(t.memory)vkFreeMemory(device,t.memory,nullptr);
+            }
+            if(mapped)vkUnmapMemory(device,host);
+            if(buffer)vkDestroyBuffer(device,buffer,nullptr);
+            if(host)vkFreeMemory(device,host,nullptr);
+            vkDestroyDevice(device,nullptr);
+        }
+        if(instance)vkDestroyInstance(instance,nullptr);
+    }
+    void init(){
+        VkApplicationInfo app{VK_STRUCTURE_TYPE_APPLICATION_INFO};
+        app.pApplicationName="Vesperwake offscreen material verification";
+        app.apiVersion=VK_API_VERSION_1_1;
+        VkInstanceCreateInfo info{VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO};
+        info.pApplicationInfo=&app;
+        check(vkCreateInstance(&info,nullptr,&instance),"instance");
+        uint32_t count=0;
+        check(vkEnumeratePhysicalDevices(instance,&count,nullptr),"count devices");
+        std::vector<VkPhysicalDevice> devices(count);
+        check(vkEnumeratePhysicalDevices(instance,&count,devices.data()),"enumerate devices");
+        for(auto dev:devices){
+            VkPhysicalDeviceProperties props{};
+            vkGetPhysicalDeviceProperties(dev,&props);
+            if(props.deviceType!=VK_PHYSICAL_DEVICE_TYPE_CPU || props.apiVersion<VK_API_VERSION_1_1)continue;
+            vkGetPhysicalDeviceQueueFamilyProperties(dev,&count,nullptr);
+            std::vector<VkQueueFamilyProperties> families(count);
+            vkGetPhysicalDeviceQueueFamilyProperties(dev,&count,families.data());
+            for(family=0;family<count;family++)if(families[family].queueFlags&VK_QUEUE_GRAPHICS_BIT)break;
+            if(family==count)continue;
+            cpu=dev;
+            std::printf("Offscreen CPU Vulkan on %s\n",props.deviceName);
+            break;
+        }
+        if(!cpu)throw std::runtime_error("no CPU Vulkan 1.1 graphics queue");
+        const float priority=1;
+        VkDeviceQueueCreateInfo qc{VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO,nullptr,0,family,1,&priority};
+        VkDeviceCreateInfo dc{VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO,nullptr,0,1,&qc};
+        check(vkCreateDevice(cpu,&dc,nullptr,&device),"CPU device");
+        vkGetDeviceQueue(device,family,0,&queue);
+    }
+    void allocate(VkMemoryRequirements req,VkMemoryPropertyFlags flags,VkDeviceMemory* out){
+        VkPhysicalDeviceMemoryProperties types{};
+        vkGetPhysicalDeviceMemoryProperties(cpu,&types);
+        for(uint32_t i=0;i<types.memoryTypeCount;++i){
+            if(!(req.memoryTypeBits&(1u<<i)) || (types.memoryTypes[i].propertyFlags&flags)!=flags)continue;
+            VkMemoryAllocateInfo ai{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,nullptr,req.size,i};
+            check(vkAllocateMemory(device,&ai,nullptr,out),"memory");
+            return;
+        }
+        throw std::runtime_error("no compatible memory");
+    }
+    void image(Texture& texture,VkExtent3D extent,VkImageUsageFlags usage){
+        VkImageCreateInfo ci{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,nullptr,0,VK_IMAGE_TYPE_2D,rgba,
+            extent,1,1,VK_SAMPLE_COUNT_1_BIT,VK_IMAGE_TILING_OPTIMAL,usage,VK_SHARING_MODE_EXCLUSIVE};
+        check(vkCreateImage(device,&ci,nullptr,&texture.image),"image");
+        VkMemoryRequirements req{};
+        vkGetImageMemoryRequirements(device,texture.image,&req);
+        allocate(req,VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,&texture.memory);
+        check(vkBindImageMemory(device,texture.image,texture.memory,0),"image memory");
+        VkImageViewCreateInfo vi{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,nullptr,0,texture.image,
+            VK_IMAGE_VIEW_TYPE_2D,rgba,{},color};
+        check(vkCreateImageView(device,&vi,nullptr,&texture.view),"image view");
+    }
+    void resources(const Fixture& fixture){
+        image(atlas,{rock::width,rock::height,1},VK_IMAGE_USAGE_SAMPLED_BIT|VK_IMAGE_USAGE_TRANSFER_DST_BIT);
+        image(target,{w,h,1},VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT|VK_IMAGE_USAGE_TRANSFER_SRC_BIT);
+        VkBufferCreateInfo bc{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,nullptr,0,total,
+            VK_BUFFER_USAGE_VERTEX_BUFFER_BIT|VK_BUFFER_USAGE_TRANSFER_SRC_BIT|VK_BUFFER_USAGE_TRANSFER_DST_BIT};
+        check(vkCreateBuffer(device,&bc,nullptr,&buffer),"buffer");
+        VkMemoryRequirements req{};
+        vkGetBufferMemoryRequirements(device,buffer,&req);
+        allocate(req,VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT|VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,&host);
+        check(vkBindBufferMemory(device,buffer,host,0),"bind host memory");
+        check(vkMapMemory(device,host,0,total,0,&mapped),"map");
+        std::memcpy(mapped,fixture.page.data(),vertices);
+        std::memcpy(static_cast<uint8_t*>(mapped)+vertices,fixture.quads.data(),n*sizeof(Quad));
+        VkSamplerCreateInfo sci{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
+        sci.minFilter=sci.magFilter=VK_FILTER_NEAREST;
+        sci.addressModeU=sci.addressModeV=sci.addressModeW=VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+        check(vkCreateSampler(device,&sci,nullptr,&sampler),"sampler");
+        // All four bindings are statically used by the shipped shader. Only
+        // the terrain binding will be selected by the generated instances.
+        constexpr auto type=VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        VkDescriptorSetLayoutBinding bindings[4]{};
+        for(unsigned i=0;i<4;i++) bindings[i]={i,type,1,VK_SHADER_STAGE_FRAGMENT_BIT,nullptr};
+        VkDescriptorSetLayoutCreateInfo sl{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,nullptr,0,4,bindings};
+        check(vkCreateDescriptorSetLayout(device,&sl,nullptr,&setLayout),"set layout");
+        VkDescriptorPoolSize ps{type,4};
+        VkDescriptorPoolCreateInfo pi{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,nullptr,0,1,1,&ps};
+        check(vkCreateDescriptorPool(device,&pi,nullptr,&descriptors),"descriptor pool");
+        VkDescriptorSetAllocateInfo si{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,nullptr,descriptors,1,&setLayout};
+        check(vkAllocateDescriptorSets(device,&si,&set),"descriptor set");
+        VkDescriptorImageInfo tex{sampler,atlas.view,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+        VkWriteDescriptorSet writes[4]{};
+        for(unsigned i=0;i<4;i++)writes[i]={VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,nullptr,set,i,0,1,type,&tex};
+        vkUpdateDescriptorSets(device,4,writes,0,nullptr);
+    }
+    void graphics(){
+        VkAttachmentDescription attachment{0,rgba,VK_SAMPLE_COUNT_1_BIT,VK_ATTACHMENT_LOAD_OP_CLEAR,
+            VK_ATTACHMENT_STORE_OP_STORE,VK_ATTACHMENT_LOAD_OP_DONT_CARE,VK_ATTACHMENT_STORE_OP_DONT_CARE,
+            VK_IMAGE_LAYOUT_UNDEFINED,VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL};
+        VkAttachmentReference ref{0,VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL};
+        VkSubpassDescription sub{0,VK_PIPELINE_BIND_POINT_GRAPHICS,0,nullptr,1,&ref};
+        VkRenderPassCreateInfo ri{VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO,nullptr,0,1,&attachment,1,&sub};
+        check(vkCreateRenderPass(device,&ri,nullptr,&pass),"render pass");
+        VkFramebufferCreateInfo fi{VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO,nullptr,0,pass,1,&target.view,w,h,1};
+        check(vkCreateFramebuffer(device,&fi,nullptr,&framebuffer),"framebuffer");
+        VkPushConstantRange range{VK_SHADER_STAGE_VERTEX_BIT,0,32};
+        VkPipelineLayoutCreateInfo li{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,nullptr,0,1,&setLayout,1,&range};
+        check(vkCreatePipelineLayout(device,&li,nullptr,&layout),"pipeline layout");
+        using namespace eidolith::lumen;
+        VkShaderModuleCreateInfo vs{VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO,nullptr,0,kLumenQuadVertSpvSizeBytes,kLumenQuadVertSpv};
+        VkShaderModuleCreateInfo fs{VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO,nullptr,0,kLumenQuadFragSpvSizeBytes,kLumenQuadFragSpv};
+        check(vkCreateShaderModule(device,&vs,nullptr,&vert),"LUMEN vertex shader");
+        check(vkCreateShaderModule(device,&fs,nullptr,&frag),"LUMEN fragment shader");
+        VkPipelineShaderStageCreateInfo stage[]={
+            {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,nullptr,0,VK_SHADER_STAGE_VERTEX_BIT,vert,"main"},
+            {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,nullptr,0,VK_SHADER_STAGE_FRAGMENT_BIT,frag,"main"}
+        };
+        constexpr VkFormat vec=VK_FORMAT_R32G32B32A32_SFLOAT;
+        VkVertexInputBindingDescription binding{0,sizeof(Quad),VK_VERTEX_INPUT_RATE_INSTANCE};
+        VkVertexInputAttributeDescription attrs[]={{0,0,vec,offsetof(Quad,x0)},{1,0,vec,offsetof(Quad,u0)},
+            {2,0,vec,offsetof(Quad,tr)},{3,0,vec,offsetof(Quad,br)},{4,0,VK_FORMAT_R32_UINT,offsetof(Quad,flags)}};
+        VkPipelineVertexInputStateCreateInfo input{VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO,
+            nullptr,0,1,&binding,5,attrs};
+        VkPipelineInputAssemblyStateCreateInfo assembly{VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO,
+            nullptr,0,VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST};
+        VkViewport vp{0,0,float(w),float(h),0,1};
+        VkRect2D bounds{{0,0},{w,h}};
+        VkPipelineViewportStateCreateInfo viewport{VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO,
+            nullptr,0,1,&vp,1,&bounds};
+        VkPipelineRasterizationStateCreateInfo raster{VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO};
+        raster.lineWidth=1;
+        VkPipelineMultisampleStateCreateInfo samples{VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO};
+        samples.rasterizationSamples=VK_SAMPLE_COUNT_1_BIT;
+        VkPipelineColorBlendAttachmentState blend{VK_TRUE,VK_BLEND_FACTOR_SRC_ALPHA,VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA,
+            VK_BLEND_OP_ADD,VK_BLEND_FACTOR_ONE,VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA,VK_BLEND_OP_ADD,15};
+        VkPipelineColorBlendStateCreateInfo colors{VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO};
+        colors.attachmentCount=1;
+        colors.pAttachments=&blend;
+        VkGraphicsPipelineCreateInfo ci{VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO};
+        ci.layout=layout;
+        ci.stageCount=2; ci.pStages=stage;
+        ci.pVertexInputState=&input; ci.pInputAssemblyState=&assembly; ci.pViewportState=&viewport;
+        ci.pRasterizationState=&raster; ci.pMultisampleState=&samples; ci.pColorBlendState=&colors;
+        ci.renderPass=pass;
+        check(vkCreateGraphicsPipelines(device,VK_NULL_HANDLE,1,&ci,nullptr,&pipeline),"LUMEN pipeline");
+    }
+    void execute(){
+        VkCommandPoolCreateInfo poolInfo{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO,nullptr,0,family};
+        check(vkCreateCommandPool(device,&poolInfo,nullptr,&pool),"command pool");
+        VkCommandBuffer cmd{};
+        VkCommandBufferAllocateInfo ai{VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO,nullptr,pool,
+            VK_COMMAND_BUFFER_LEVEL_PRIMARY,1};
+        check(vkAllocateCommandBuffers(device,&ai,&cmd),"command buffer");
+        VkCommandBufferBeginInfo bi{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
+        check(vkBeginCommandBuffer(cmd,&bi),"begin");
+        auto barrier=[&](VkImage im,VkImageLayout from,VkImageLayout to,VkAccessFlags src,VkAccessFlags dst,
+                        VkPipelineStageFlags before,VkPipelineStageFlags after) {
+            VkImageMemoryBarrier b{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,nullptr,src,dst,from,to,
+                VK_QUEUE_FAMILY_IGNORED,VK_QUEUE_FAMILY_IGNORED,im,color};
+            vkCmdPipelineBarrier(cmd,before,after,0,0,nullptr,0,nullptr,1,&b);
+        };
+        barrier(atlas.image,VK_IMAGE_LAYOUT_UNDEFINED,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,0,
+            VK_ACCESS_TRANSFER_WRITE_BIT,VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,VK_PIPELINE_STAGE_TRANSFER_BIT);
+        VkBufferImageCopy region{0,0,0,{VK_IMAGE_ASPECT_COLOR_BIT,0,0,1},{},{rock::width,rock::height,1}};
+        vkCmdCopyBufferToImage(cmd,buffer,atlas.image,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,1,&region);
+        barrier(atlas.image,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+            VK_ACCESS_TRANSFER_WRITE_BIT,VK_ACCESS_SHADER_READ_BIT,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
+        VkClearValue clear{};
+        for(int i=0;i<3;i++)clear.color.float32[i]=sky[i]/255.f;
+        clear.color.float32[3]=1;
+        VkRenderPassBeginInfo begin{VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO,nullptr,pass,framebuffer,{{0,0},{w,h}},1,&clear};
+        vkCmdBeginRenderPass(cmd,&begin,VK_SUBPASS_CONTENTS_INLINE);
+        vkCmdBindPipeline(cmd,VK_PIPELINE_BIND_POINT_GRAPHICS,pipeline);
+        vkCmdBindVertexBuffers(cmd,0,1,&buffer,&vertices);
+        vkCmdBindDescriptorSets(cmd,VK_PIPELINE_BIND_POINT_GRAPHICS,layout,0,1,&set,0,nullptr);
+        const float push[]={float(w),float(h),0,0,1,0,0,1};
+        vkCmdPushConstants(cmd,layout,VK_SHADER_STAGE_VERTEX_BIT,0,sizeof(push),push);
+        vkCmdDraw(cmd,6,n,0,0);
+        vkCmdEndRenderPass(cmd);
+        barrier(target.image,VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+            VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,VK_ACCESS_TRANSFER_READ_BIT,VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+            VK_PIPELINE_STAGE_TRANSFER_BIT);
+        region.bufferOffset=readback;
+        region.imageExtent={w,h,1};
+        vkCmdCopyImageToBuffer(cmd,target.image,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,buffer,1,&region);
+        VkMemoryBarrier hostRead{VK_STRUCTURE_TYPE_MEMORY_BARRIER,nullptr,VK_ACCESS_TRANSFER_WRITE_BIT,VK_ACCESS_HOST_READ_BIT};
+        vkCmdPipelineBarrier(cmd,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_HOST_BIT,0,1,&hostRead,0,nullptr,0,nullptr);
+        check(vkEndCommandBuffer(cmd),"end");
+        VkFenceCreateInfo fi{VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
+        check(vkCreateFence(device,&fi,nullptr,&fence),"fence");
+        VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO,nullptr,0,nullptr,nullptr,1,&cmd};
+        check(vkQueueSubmit(queue,1,&submit,fence),"submit");
+        check(vkWaitForFences(device,1,&fence,VK_TRUE,10000000000ull),"wait");
+    }
+};
+} // namespace
+
+int main(int argc,char** argv) try {
+    Fixture fixture;
+    if(argc==2 && std::strcmp(argv[1],"--wrong-uv")==0){
+        fixture.quads[0].v0=0;
+        fixture.quads[0].v1=.01f;
+    } else if(argc!=1)throw std::runtime_error("usage: vulkan-lumen-materials [--wrong-uv]");
+    Probe probe;
+    probe.init();
+    probe.resources(fixture);
+    probe.graphics();
+    probe.execute();
+    fixture.compare(static_cast<const uint8_t*>(probe.mapped)+readback);
+    return 0;
+} catch(const std::exception& e) {
+    std::fprintf(stderr,"%s\n",e.what());
+    return 1;
+}

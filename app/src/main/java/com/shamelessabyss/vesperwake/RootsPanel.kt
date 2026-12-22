@@ -4,9 +4,18 @@ package com.shamelessabyss.vesperwake
 import kotlin.math.*
 
 /** Immutable UI projection of one Rust field page and bounded nearby columns. */
-internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val geology:IntArray,val river:IntArray=IntArray(0),val worn:Int=0){
+internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val geology:IntArray,val river:IntArray=IntArray(0),val worn:Int=0,val victories:Int=0){
     companion object {
         const val QUERY=0x52525431
+        // WLD1 word 12 is boss health throughout a hunt, including the
+        // first tick before state 1. Never mistake health for a victory.
+        fun victoryMask(wild:IntArray):Int {
+            if(wild.size!=28 || wild[0]!=0x574c4431 || wild[14]!=0 || wild[26]==90) return 0
+            val mask=wild[12]
+            // Only the first eight bosses count towards Ascension.
+            // A later Star Warden or Cinder Oracle still leaves a chime.
+            return if(mask in 1..1023 && Integer.bitCount(mask and 255)==wild[23]) mask else 0
+        }
         val tabs=arrayOf("Trail","Grove","Dig","Market","River","Kit")
         val species=arrayOf("Clearing", "Orbit arbor", "Mist pear", "Sail cedar", "Belfry plane", "Fork ash", "Tide mangrove", "Abyss fan", "Wickwillow", "Chime acacia", "Cistern tree", "Frost larch", "Banner poplar", "Moon fir", "Cathedral root", "Bellcap giant", "Glasswood", "Hush yew", "Archive fig", "Coalroot", "Cinder cypress")
     }
@@ -15,27 +24,48 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
     val dead get()=p[7]==0
     private val retired get()=dead && page==3 && p[27] and 64!=0
     fun verb(side:Int)=if(side in 6..9) p[side-3] else 0
+    // Reuse the live Dig tab as a second leaf. Existing tab hit boxes
+    // remain stable, including on the four-tab Continental layout.
+    private val homeMarket get()=page==3 && !dead && p[27] and 129==129
+    fun navigation(side:Int)=when {
+        page==2 && side==12 -> 16
+        homeMarket && side==13 -> 18
+        else -> side
+    }
     fun enabled(side:Int)=when(side){
+        16 -> !dead && page==2
+        18 -> homeMarket
         in 10 until 10+tabCount -> !dead && side-10!=page
         in 6..9 -> open && verb(side)!=0
         else -> false
     }
-    fun label(side:Int)=if(side in 10 until 10+tabCount) tabs[side-10] else when(verb(side)){
+    private val copper get()=(p[12].toLong() shl 32) or (p[11].toLong() and 0xffffffffL)
+    private fun quote(item:String,delta:Int)=item+" "+(if(delta>0)"+" else "")+delta+"C = "+(copper+delta)
+    fun label(side:Int)=if(navigation(side)==16)"Camp" else if(navigation(side)==18)"Loft" else if(side in 10 until 10+tabCount) tabs[side-10] else when(verb(side)){
         120->"Branch";121->"Bark cord";122->"Flake";123->"Make axe";124->"Chop"
-        125->"Take logs";126->"Plant";127->"Hone 1W";128->"Brace 3W";129->"Stair 2W";130->"Reset edge"
+        125->"Take logs";126->"Plant";127->"Hone 1W";128->"Brace 3W";129->"Stair 2W";130->"Reset edge";131->"Prune +2 moss"
+        132->"Stow 1W";133->"Take 1W";134->"Stow "+p[17]+"W";135->"Take "+p[18]+"W"
         144->"Dig down";145->"Footway";146->"Cut plug";147->"Brace 1W";148->"Unbrace"
         149->"Dig free";150->"Wall 1W";151->"Lift wall";152->"Pour sand";153->"Step up";154->"Fit lamp"
-        in 210..214->kitLabel(verb(side))
+        in 210..214, in 225..229->kitLabel(verb(side))
         206->"Bore home";207->"Lift grate";208->"Recall lamp";209->if(p[8]>0)"Brace 1W" else "Bed 1 soil"
         204->"Flint knife";205->"Copper pick"
         190->"Open gate";191->"Shut gate";192->"Fit Seal";193->if(p[18]>0)"Lift marl" else "Nodule"
         194->"Forge pick";195->"Set grate";196->"Lift grate";197->"Float lamp"
         198->"Dam outlet";199->"Clear dam";200->"Fix bed";201->"Drain roots";202->"Prime mill";203->"Fit inlet"
-        160->"Respawn";161->"Recover";162->"Coins";163->"Sell 100C";164->"Lamp 40C";165->"Soil 10C";166->"Sell all";167->"Log 150C";168->"New scout"
+        160->"Respawn";161->"Recover";162->"Coins";163->quote("Sell1",100);164->quote("Lamp",-40)
+        165->quote("Soil2",-10);166->quote("Sell"+p[8],100*p[8]);167->quote("Log",-150);168->"New scout"
+        169->"Cast line";170->"Reel +1 Lumen"
+        171->"Cook +"+min(60,100-p[7]);172->quote("Heal +"+min(40,100-p[7]),-20)
+        173->quote("Cook",125)
+        174->"Net +2 Lumen";175->"Haul +1 Cu ore"
+        215->"Build "+p[22]+"W "+p[23]+"S";216->"Panel 1W";217->"Lift +"+p[9]+"W"
+        218->"Set home";219->"Use spawn";220->"Stew +"+min(40,100-p[7]);221->"Rest +"+min(15,100-p[7])
+        222->"Brace 1W";223->"Unbrace";224->"Cut roof"
         else->""
     }
     fun extraSide(f:Float,line:Int):Int=when{
-        line==2 -> 10+(f*tabCount).toInt().coerceIn(0,tabCount-1)
+        line==2 -> navigation(10+(f*tabCount).toInt().coerceIn(0,tabCount-1))
         line==1 && open -> 6+(f*4).toInt().coerceIn(0,3)
         else->0
     }
@@ -48,6 +78,14 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
     private fun has(bit:Int)=p[10] and bit!=0
     private fun works()=when(p[9]){1->"High Leat";2->"Orchard";3->"Dry Engine";else->"Old inlet"}
     val title get()=when{
+        page==8->"Timber loft   /   "+p[9]+" of 6"
+        page==6->when{
+            p[14]!=0->"Buried   /   Open Dig"
+            p[17]==1->"Home   /   Life "+p[7]
+            p[27]==1->"Cabin   /   Life "+p[7]
+            p[21]!=0->"Under cover   /   Life "+p[7]
+            else->(if(p[26]!=0)"Rain" else "Open sky")+"   /   Life "+p[7]
+        }
         page==5->kitTitle()
         page==4 -> works()+"   /   "+if(!has(1))dir(p[15]-p[17]) else if(p[14]>0)"Wheel "+p[14]+" rpm" else "Still"
 
@@ -61,68 +99,130 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
         page==2 && p[17]==3->"Move clear  /  "+((p[18]+59)/60)+"s"
         page==2 && p[17]==4->"Sand falling"
         page==2 ->material(p[23])+"  /  "+when(p[17]){2->"Loose roof";5->"Braced";6->"Settled";else->"Wood "+p[8]}
+        page==3 && OceanLine.present(p[27])->OceanLine.title(p)
+        page==3 && p[27] and 1024!=0->"A bite!   /   Life "+p[7]
+        page==3 && p[27] and 512!=0->"Line in water   /   Stay on the bank"
+        page==3 && p[27] and 128!=0->"Home stall   /   Life "+p[7]+"   /   "+copper+"C"
+        page==3 && p[27] and 256!=0->"Fishing bank   /   Life "+p[7]
         p[13]>0->"Pack   /   "+p[21]+", "+p[22]
-        else->"Wood "+p[8]+"   /   Lamps "+p[26]
+        else->"Wood "+p[8]+"   /   "+copper+" copper"
+    }
+    private fun homeBearing():String {
+        if(p[17]==0) return "Spawn"
+        val dx=p[18]-p[15]
+        val dy=p[19]-p[16]
+        val label=if(p[17]==3)"Repair" else "Home"
+        val across=if(dx==0 && dy!=0) "" else " "+dir(dx)
+        val level=when{dy<0->" Up "+(-dy);dy>0->" Down "+dy;else->""}
+        return label+across+level
     }
     val detail get()=when{
+        page==8->"Carrying "+p[8]+" wood   /   Stored "+p[9]
+        page==6 && p[17]>=2->homeBearing()+"   /   "+p[8]+"W "+p[20]+"S "+p[10]+"M"
+        page==6->"Wood "+p[8]+"   Soil "+p[20]+"   Moss "+p[10]+"   /   "+homeBearing()
         page==5->kitDetail()
         page==4->waterDetail()
         dead->"Pack   "+p[23]+" wood   "+p[24]+"C   "+p[25]+" tiles"
         page==1 && p[9]==0->"Gathered "+Integer.bitCount(p[23])+" of 3   /   use the bank"
         page==1->"Axe "+p[24]+"   Wood "+p[8]+"   Seeds "+p[25]
         page==2 && p[22]==2->"No gallery found nearby"
+        page==3 && OceanLine.present(p[27])->OceanLine.hint(p)
         page==2->"Shaft X "+p[21]+"   Floor "+p[22]+"   Soil "+p[24]
         else->""+p[15]+"G  "+p[16]+"S  "+p[17]+"B  "+p[18]+"C"
     }
     val status get()=when{
+        page==8->when{
+            p[13]==0->"Build a cabin and set it as home"
+            p[13]==2->"Return to your home at "+p[15]+", "+p[16]
+            p[13]==3->"Repair your cabin in Camp to reach the loft"
+            p[13]!=1->"Stand on solid ground inside your home"
+            p[9]==6->"Loft full   /   Take wood to make room"
+            p[9]==0 && p[8]==0->"Cut a tree in Grove and bring home the logs"
+            p[19]==0->"No space for another panel"
+            else->"Stored boards stay here when you fall"
+        }
+        page==6->when{
+            p[14]!=0->"Open Dig and dig free"
+            p[13]==0->"Stand on solid ground"
+            p[17]==3->"Damaged home   /   Spawn will receive you"
+            (3..6).any { p[it]==220 }->"Stew costs one moss and one wood"
+            (3..6).any { p[it]==221 }->"Rest costs one wood   /   Add moss for stew"
+            p[27]==1 && p[17]==1 && victories!=0->"Home chimes   /   Victories "+Integer.bitCount(victories)
+            p[27]==1 && p[17]==1->"Your shelter is the active return point"
+            p[27]==1->"Set home on the surface away from spawn"
+            p[22]<0->"Find three level dry blocks clear of trees"
+            else->"Cabin needs "+p[22]+" wood and "+p[23]+" soil"
+        }
         page==5->kitStatus()
         page==4->waterStatus()
         retired->if(p[27] and 16!=0)"No safe landing at home" else "New scout continues as the Surveyor"
         dead->"A cave-in took your pack. Your axe is safe."
         page==1 && p[9]==0->"Choose each material, then bind the axe"
+        page==1 && p[17]==1->"Stand clear while it grows, then prune for bait"
+        page==1 && (3..6).any { p[it]==131 }->"Prune for moss and leave a living shoot"
+        page==1 && (3..6).any { p[it]==126 }->"Plant a seed, then prune the grown tree for bait"
         page==1 && p[17]==5->"Take the wood. The stump will grow back."
         page==1 && p[17]==6->"Try planting nearby or take timber to Market"
         page==1->"Tap Chop near a trunk   /   W means wood"
         page==2 && p[14]>0->"Trapped   /   dig free before life runs out"
-        page==2 && p[17]==3->"Sand to the east   /   stay west of the plug"
+        page==2 && p[17] in 3..4->"Clear sand at X "+p[26]+"   /   Y "+p[27]
         page==2 && p[17]==2->"Brace first   /   the east passage can bury you"
         page==2 && p[17]==5->"The wooden brace is bearing the load"
-        page==2->"Go to the shaft and cut a footway below sand"
+        page==2->"Dig at the shaft   /   Camp builds a shelter"
+        page==3 && OceanLine.present(p[27])->OceanLine.hint(p)
+        page==3 && (3..6).any { p[it]==173 }->"Sell cooked fish for 1 moss and 1 wood"
+        page==3 && p[27] and 1024!=0->"Reel for lamp oil   /   Cooking also costs 1 wood"
+        page==3 && p[27] and 512!=0->"Wait for the bite   /   Pay 1 moss on the catch"
+        page==3 && p[27] and 256!=0 && p[27] and 2048==0->"Bring 1 moss for bait"
+        page==3 && (3..6).any { p[it]==169 }->"Catch with 1 moss   /   Rain brings quicker bites"
+        page==3 && p[27] and 128!=0->"Loft stores timber   /   Healer charges 20 copper"
         p[13]>0->"Recover "+p[23]+" wood, "+p[25]+" tiles, "+p[24]+" copper"
-        p[27] and 1!=0->"Sell 1 wood for 100 copper   /   100C = 1B"
+        p[27] and 1!=0->"100C per log   /   Lamps "+p[26]+"   Soil "+p[9]+" pairs   /   Room "+p[14]+" and "+p[10]
         else->"Return to the stall at "+p[19]+", "+p[20]
     }
-    fun bar(b:LumenQuadBatch,font:LumenUiAtlas,x:Float,y:Float,w:Float,h:Float){
-        val crit=LumenQuadBatch.FLAG_CRITICAL
-        val white=0xfff9ead1.toInt()
-        val green=0xff9ce8cb.toInt()
-        val gold=0xffffbb68.toInt()
-        val danger=dead || page==2 && (p[14]!=0 || p[17] in 3..4)
-        val accent=if(danger)0xffff8865.toInt() else green
-        fun line(s:String,l:Float,t:Float,width:Float,em:Float,color:Int){
-            val size=min(h*em,(width-7)/font.measureWidth(s,1f).coerceAtLeast(1f))
-            b.text(font,s,l+(width-font.measureWidth(s,size))/2,t,size,color,crit)
+    // Market encodes only signed offsets to the live float. The player
+    // and water positions use the exact terrain camera, including negatives.
+    fun drawCast(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Double,u:Float,px:Double,py:Double,tick:Long) {
+        if(page!=3 || p[27] and 512==0 || u<=0f || !b.canFitScene(21))return
+        val dx=(p[27] ushr 12 and 7)-2
+        val dy=(p[27] ushr 15 and 3)-1
+        if(dx==0 || dx !in -2..2 || dy !in -1..1)return
+        val bite=p[27] and 1024!=0
+        val wave=sin((tick%180)*(.034906585f*if(bite)10f else 3f))
+        val d=dx.sign.toFloat()
+        val handX=mx+(px-cx).toFloat()*u+d*.14f*u
+        val handY=my+(py-cy).toFloat()*u
+        val endX=mx+(floor(px)+dx+.5-cx).toFloat()*u
+        val endY=my+(round(py+.72)+dy-cy).toFloat()*u+u*(if(bite).06f+.13f*wave else .025f*wave)
+        val tipX=handX+d*.59f*u
+        val tipY=handY-u*(if(bite).55f else .73f)
+        val stroke=max(1f,u*.045f)
+        // The rod and line remain attached as the player shifts in the cell.
+        fun strand(x:Float,y:Float,targetX:Float,targetY:Float,sag:Float,n:Int,color:Int){
+            var a=x
+            var c=y
+            for(i in 1..n){
+                val t=i.toFloat()/n
+                val xx=x+(targetX-x)*t
+                val yy=y+(targetY-y)*t+4f*sag*t*(1-t)
+                b.rect(min(a,xx),min(c,yy),max(a,xx)+stroke,max(c,yy)+stroke,color)
+                a=xx
+                c=yy
+            }
         }
-        if(open){
-            b.panel(x,y,x+w,y+h,0xf0201932.toInt(),accent,1f,crit)
-            line(title,x,y+h*.09f,w,.37f,if(danger)accent else white)
-            line(detail,x,y+h*.56f,w,.29f,accent)
+        strand(handX,handY,tipX,tipY,0f,6,0xffbd8549.toInt())
+        strand(tipX,tipY,endX,endY,if(bite)0f else .31f*u,10,0xc4d3e2dc.toInt())
+        val accent=if(bite)0xffffb155.toInt() else 0xff87eec4.toInt()
+        b.rect(endX-.08f*u,endY-.32f*u,endX+.08f*u,endY+.03f*u,0xff25213a.toInt())
+        b.rect(endX-.05f*u,endY-.29f*u,endX+.05f*u,endY-.13f*u,accent)
+        b.rect(endX-.05f*u,endY-.13f*u,endX+.05f*u,endY-.04f*u,0xfffff2ce.toInt())
+        val span=u*(.22f+if(bite).18f+.12f*wave else .04f*wave)
+        for(side in -1..1 step 2) {
+            val edge=endX+side*span
+            b.rect(edge-.11f*u,endY,edge+.11f*u,endY+stroke,accent)
         }
-        for(side in (if(open)6 else 10) until 10+tabCount){
-            val s=label(side)
-            if(s.isEmpty())continue
-            val nav=side>=10
-            val active=nav && side-10==page
-            val span=w/(if(nav)tabCount else 4)
-            val l=x+(side-(if(nav)10 else 6))*span
-            val t=y+(if(nav)2 else 1)*h
-            val color=when{active->gold;nav->0xffcdc4ec.toInt();else->accent}
-            b.panel(l+1,t+2,l+span-1,t+h,if(active)0xf0442b43.toInt() else 0xeb171628.toInt(),color,1f,crit)
-            val space=s.indexOf(' ')
-            if(!nav && space>0 && font.measureWidth(s,h*.27f)>span-7f) {
-                line(s.substring(0,space),l,t+h*.18f,span,.29f,color)
-                line(s.substring(space+1),l,t+h*.54f,span,.29f,color)
-            } else line(s,l,t+h*.34f,span,.31f,color)
-        }
+        OceanLine.draw(p[27],b,endX,my+(round(py+.72)+dy-cy).toFloat()*u,u,tick)
     }
+    fun bar(b:LumenQuadBatch,font:LumenUiAtlas,x:Float,y:Float,w:Float,h:Float) =
+        FieldStrip.draw(this,b,font,x,y,w,h)
 }

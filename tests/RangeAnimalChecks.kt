@@ -22,6 +22,19 @@ fun main(){
                 val s=i*16
                 check(b.floats[s+2]>b.floats[s] && b.floats[s+3]>b.floats[s+1])
             }
+            val native=LumenQuadBatch(1)
+            val original=packet.copyOf()
+            road.animal(native,128f,128f,0.0,0.0,38f,true,nativeField=true)
+            check(native.count==1 && native.flags[0]==8 && native.floats[15]==3f)
+            check(native.floats[4]==kind.toFloat() && native.floats[5]==direction.toFloat())
+            check(native.floats[6]==intent.toFloat() && native.floats[3]==t.toFloat())
+            check(native.floats[10]==0f)
+            if(t==0)for(mark in listOf(1,32768,-1,32769)){
+                native.clear()
+                road.animal(native,128f,128f,0.0,0.0,38f,true,nativeField=true,homeMark=mark)
+                check(native.count==1 && native.floats[10]==if(mark in 1..32768)mark.toFloat() else 0f)
+            }
+            check(packet.contentEquals(original))
             if(intent==8)check(road.status()?.contains("Move")==true)
             if(direction==1 && intent==1 && t==0){
                 val shape=mutableSetOf<Pair<Int,Int>>()

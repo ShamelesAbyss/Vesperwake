@@ -1,0 +1,154 @@
+// SPDX-License-Identifier: Apache-2.0
+package com.shamelessabyss.vesperwake
+
+import android.content.res.ColorStateList
+import android.graphics.Bitmap
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.InsetDrawable
+import android.graphics.drawable.LayerDrawable
+import android.graphics.drawable.LevelListDrawable
+import android.graphics.drawable.RippleDrawable
+import android.graphics.drawable.BitmapDrawable
+import android.os.Build
+import android.widget.Button
+import com.shamelessabyss.vesperwake.core.Tile
+
+/** Original sixteen-pixel deck art. These are menu drawables, not new touch surfaces. */
+internal fun nightButtonPixels(label:String):IntArray? {
+    val px=IntArray(256)
+    val dark=0xff493050.toInt()
+    val dusk=0xff966da0.toInt()
+    val brass=0xffdb8253.toInt()
+    val gold=0xffffce7b.toInt()
+    val cream=0xffffebbf.toInt()
+    val mint=0xff83ebcc.toInt()
+    val jade=0xff278e99.toInt()
+    val ice=0xffcffaff.toInt()
+    fun bar(x:Int,y:Int,w:Int,h:Int,color:Int) {
+        for(j in y until y+h) for(i in x until x+w) px[j*16+i]=color
+    }
+    fun spark(x:Int,y:Int,color:Int) {
+        bar(x-1,y,3,1,color);bar(x,y-1,1,3,color)
+    }
+    when(label) {
+        "Jump" -> {
+            // Flight boot with a rising chevron and two loose feathers.
+            for(i in 0..3) {bar(6-i,1+i,2,2,cream);bar(7+i,1+i,2,2,cream)}
+            bar(5,6,5,8,brass);bar(5,11,9,3,gold);bar(5,13,9,1,dusk)
+            bar(5,6,5,1,gold);bar(8,7,2,4,gold);bar(6,8,2,3,dark)
+            for(i in 0..2) {bar(1+i,6+i,4,1,mint);bar(2+i,9+i,4,1,jade)}
+            spark(13,7,ice)
+        }
+        "Guard" -> {
+            // Tapered reed shield, split down the spine.
+            for(i in 0..5) {
+                val y=if(i<2) 1 else if(i<4) 2 else 3
+                bar(7-i,y,1,14-i-y,gold);bar(8+i,y,1,14-i-y,brass)
+                if(i<5) {
+                    bar(7-i,y+1,1,12-i-y,jade);bar(8+i,y+1,1,12-i-y,dusk)
+                }
+            }
+            bar(7,3,1,10,mint);bar(4,6,8,1,gold);bar(6,5,4,3,gold)
+            bar(7,5,2,3,cream);bar(5,3,1,2,ice)
+        }
+        "Use" -> {
+            // Hand gathering the wick. The palm stays legible over a dark ore face.
+            spark(4,3,gold);spark(12,2,cream)
+            bar(9,4,2,6,ice);bar(6,2,2,9,mint);bar(11,6,2,5,mint)
+            bar(13,8,1,3,jade);bar(4,8,9,4,mint)
+            bar(2,6,2,4,ice);bar(3,8,2,3,mint);bar(4,11,2,1,jade)
+            bar(6,12,6,2,jade);bar(6,13,6,1,gold)
+            bar(8,8,2,3,jade);bar(7,9,4,1,jade);bar(8,9,2,1,ice)
+        }
+        "Pause" -> {
+            for(x in intArrayOf(3,10)) {
+                bar(x,2,3,12,gold);bar(x,2,1,11,cream);bar(x,12,3,2,brass)
+                bar(x-1,2,5,1,cream);bar(x-1,13,5,1,gold)
+            }
+            spark(8,8,mint)
+        }
+        "Survey" -> {
+            for(i in 0..2) {
+                val y=if(i==1)4 else 2
+                bar(1+i*4,y,5,10,if(i==1)brass else gold)
+                bar(2+i*4,y+1,3,8,if(i==1)dusk else cream)
+            }
+            bar(3,7,3,1,jade);bar(5,8,2,1,jade);bar(7,9,2,1,jade)
+            bar(9,6,1,3,jade);bar(10,4,3,2,dark);bar(11,3,1,4,dark)
+            bar(11,4,1,1,mint);spark(13,2,ice)
+        }
+        "Pack" -> {
+            bar(5,1,6,4,gold);bar(6,2,4,2,dark)
+            bar(3,3,10,11,brass);bar(2,5,12,7,brass);bar(1,9,14,4,dusk)
+            bar(3,8,10,5,brass);bar(3,4,10,4,gold);bar(4,4,7,1,cream)
+            bar(4,7,8,1,dark);bar(5,10,6,3,dark)
+            bar(6,6,4,3,jade);bar(7,6,2,2,mint)
+            bar(5,10,6,1,gold);bar(4,13,8,1,dusk)
+        }
+        "Craft" -> {
+            for(i in 0..5) bar(3+i,7-i,2,2,brass)
+            for(i in 0..4) bar(6+i,1+i,3,2,if(i<3)ice else mint)
+            spark(13,3,gold);spark(2,4,cream)
+            bar(2,9,12,2,ice);bar(4,11,7,1,jade);bar(6,12,4,2,dusk)
+            bar(4,14,8,1,gold);bar(1,8,5,1,mint);bar(10,8,4,1,gold)
+        }
+        "Journal" -> {
+            bar(2,2,11,12,dusk);bar(3,1,10,12,brass);bar(5,2,7,10,dark)
+            bar(4,12,10,2,cream);bar(3,14,11,1,brass);bar(4,2,1,9,gold)
+            for(y in 3..9 step 3) bar(1,y,3,1,cream)
+            bar(6,4,5,1,gold);bar(7,6,3,1,ice);bar(9,9,2,6,mint);bar(10,14,1,1,jade)
+        }
+        else -> return null
+    }
+    return px
+}
+
+/** A 48 dp control keeps the parent layout's exact hit area, input listeners and spoken action.
+ * Level zero is the pick. Other levels are the actual stock icons from the open pack. */
+internal fun styleNightButton(button:Button,label:String) {
+    val resources=button.resources
+    val density=resources.displayMetrics.density
+    val use=label=="Use"
+    val round=use || label=="Guard" || label=="Jump"
+    val icon=if(label=="Cycle tool") {
+        val sprites=NightPackIcons(resources)
+        LevelListDrawable().apply {
+            for(tile in listOf(Tile.AIR,Tile.EARTH,Tile.MOSS,Tile.STONE,Tile.LUMEN)) {
+                addLevel(tile.ordinal,tile.ordinal,sprites.badge(nightToolArt(tile),32))
+            }
+        }
+    } else {
+        val pixels=nightButtonPixels(label) ?: return
+        BitmapDrawable(resources,Bitmap.createBitmap(pixels,16,16,Bitmap.Config.ARGB_8888)).apply {
+            setFilterBitmap(false)
+        }
+    }
+    val states=arrayOf(intArrayOf(-android.R.attr.state_enabled),intArrayOf(android.R.attr.state_pressed),
+        intArrayOf(android.R.attr.state_focused),intArrayOf(android.R.attr.state_selected),
+        intArrayOf(android.R.attr.state_activated),intArrayOf())
+    val focus=0xffffd699.toInt()
+    val idle=if(use)0xff7ae3cf.toInt() else 0xbca087bd.toInt()
+    val shell=GradientDrawable().apply {
+        if(round) shape=GradientDrawable.OVAL else cornerRadius=density*10
+        setColor(ColorStateList(states,intArrayOf(0x80291f37.toInt(),0xf5534270.toInt(),
+            0xe640325b.toInt(),0xed453351.toInt(),0xee31284d.toInt(),
+            if(use)0xe0203545.toInt() else 0xca211833.toInt())))
+        setStroke((density*(if(use)2f else 1.1f)).toInt().coerceAtLeast(1),
+            ColorStateList(states,intArrayOf(0x77413454,focus,0xff98ebde.toInt(),focus,focus,idle)))
+    }
+    val content=LayerDrawable(arrayOf(InsetDrawable(shell,.05f),InsetDrawable(icon,if(round).19f else .17f)))
+    content.paddingMode=LayerDrawable.PADDING_MODE_STACK
+    button.backgroundTintList=null
+    button.background=RippleDrawable(ColorStateList.valueOf(0x6cefe4ff),content,null)
+    button.text=null
+    button.setPadding(0,0,0,0)
+}
+
+internal fun setNightTool(button:Button,mode:Tile) {
+    val tile=if(mode==Tile.BEDROCK) Tile.AIR else mode
+    button.background.level=tile.ordinal
+    button.isActivated=tile!=Tile.AIR
+    val name=if(tile==Tile.AIR) "Mine" else "Build with "+tile.name.lowercase()
+    button.tooltipText="Cycle tool · $name"
+    if(Build.VERSION.SDK_INT>=30) button.stateDescription=name
+}

@@ -1,0 +1,109 @@
+// SPDX-License-Identifier: Apache-2.0
+//! C4 only. The ward is an actual placed lamp. The idle WLD1 effect word
+//! describes the local seam and never adds another save journal or clock.
+use super::*;
+use crate::worldforge::watershed::COSMO_RIVER;
+
+const SEAM: i32 = 0x4257_0000;
+const OPEN: i32 = 5;
+
+impl VesperWorld {
+    // Same exposure as field_shelter: a wall can cut the path to the lamp.
+    pub(super) fn resonator_offset(&self, x: i32, y: i32) -> Option<i32> {
+        [-1, 1].into_iter().find_map(|side| {
+            if self.is_placed_lumen(x + side, y - 1) {
+                Some(side)
+            } else if self.tile(x + side, y - 1) == TILE_AIR
+                && self.is_placed_lumen(x + 2 * side, y - 1)
+            {
+                Some(2 * side)
+            } else {
+                None
+            }
+        })
+    }
+
+    pub(super) fn publish_seam(&self, x: i32, y: i32, p: &mut [i32; 28]) {
+        if self.terrain_version() != COSMO_RIVER
+            || !matches!(p[24], 1 | 2)
+            || !self.is_grounded()
+            || p[20] < 0
+        {
+            return;
+        }
+        let lamp = match p[11] {
+            7 | 8 => None,
+            0 if self.lamp_count > 0 && self.seam_band(x, y) => {
+                let Some(dx) = self.resonator_offset(x, y) else {
+                    return;
+                };
+                Some(dx)
+            }
+            _ => return,
+        };
+        let Some(cell) = self.continental_cell(x, y) else {
+            return;
+        };
+        // Only adjacent exposed faces in the same continuous row. Stop at
+        // a cut, obstruction, boundary of the band, or edge of this light.
+        let mut bed = 1 << 2;
+        for sign in [-1, 1] {
+            for i in 1..=2 {
+                let d = sign * i;
+                if self.tile(x + d, y - 1) != TILE_AIR
+                    || !match lamp {
+                        Some(dx) => (dx - d).abs() <= 2 && self.seam_band(x + d, y),
+                        None => self.seam(x + d, y),
+                    }
+                {
+                    break;
+                }
+                bed |= 1 << (d + 2);
+            }
+        }
+        let relic = if p[24] == 1 {
+            Boss::HollowChoir
+        } else {
+            Boss::HoneySaint
+        };
+        let mature = self.keeps(relic);
+        // 0..4 lamp dx+2, 5 exposed. Then habitat, five rooted faces,
+        // and the durable local victory. Duel effect packets bypass this.
+        p[19] = SEAM
+            | lamp.map_or(OPEN, |dx| dx + 2)
+            | ((cell.habitat as i32) << 3)
+            | (bed << 8)
+            | (i32::from(mature) << 13);
+        if lamp.is_some() && p[16] == 0 && matches!(p[26], 0 | 94) {
+            // Reserve the corresponding offering even on old slots whose
+            // only moss was meant for a return visit to the Honey Saint.
+            let (brew, item) = if p[24] == 1 {
+                (97, TILE_STONE as usize)
+            } else {
+                (98, TILE_MOSS as usize)
+            };
+            if self.inventory[item] > ingredients(relic.profile().offering)[item - 1] {
+                p[26] = brew;
+            } else {
+                p[19] |= 1 << 14;
+            }
+        }
+    }
+
+    // wild_use recomputes the full offer and checks the session, position,
+    // and terrain epoch before payment. An old tap can never brew twice.
+    pub(super) fn brew(&mut self, v: i32, p: &[i32; 28]) -> bool {
+        if p[19] >> 16 != SEAM >> 16 || p[19] & 7 == OPEN || p[26] != v {
+            return false;
+        }
+        let item = if v == 97 { TILE_STONE } else { TILE_MOSS };
+        self.inventory[item as usize] -= 1;
+        if v == 98 {
+            self.roots.hearth.hp = (self.roots.hearth.hp + 20).min(100);
+        }
+        let seconds = if p[19] & (1 << 13) != 0 { 45 } else { 30 };
+        self.wild.remedy = Some((v, self.clock_ticks.saturating_add(seconds * HZ)));
+        self.wild.pulse = 48;
+        true
+    }
+}

@@ -32,6 +32,10 @@ internal class LumenQuadBatch(val maxQuads: Int = MAX_QUADS, private val reserve
     var peak=0
         private set
 
+    /** Preflight a complete, noncritical drawing without spending the HUD reserve. */
+    internal fun canFitScene(n:Int):Boolean =
+        n>=0 && n<=maxQuads-count && n<=maxQuads-reserveForHud-(count-criticalCount)
+
     private fun reserve(flags:Int):Boolean {
         attempted++
         val critical=flags and FLAG_CRITICAL!=0
@@ -137,21 +141,92 @@ internal class LumenQuadBatch(val maxQuads: Int = MAX_QUADS, private val reserve
     }
 
     fun text(atlas: LumenUiAtlas, str: String, x: Float, y: Float, heightPx: Float, argb: Int, extraFlags: Int = 0) {
-        if (str.isEmpty() || atlas.lineHeightPx <= 0f) return
+        textRun(atlas, str, 0, str.length, x, y, heightPx, argb, extraFlags)
+    }
+
+    // Centered, monospaced field action. Preserve the complete label without
+    // changing the touch grid or allocating substrings on every pan.
+    fun actionLabel(font:LumenUiAtlas, label:String, cx:Float, cy:Float, room:Float,
+                    height:Float, tone:Int, flags:Int) {
+        if (label.isEmpty() || room <= 0f || height <= 0f) return
+        val advance = font.measureWidth("M", 1f)
+        if (advance <= 0f) return
+        val target = height * .30f
+        val single = minOf(target, room / (advance * label.length))
+        var cut = 0
+        var longest = label.length
+        if (single < height * .25f) {
+            for (i in 1 until label.lastIndex) if (label[i] == ' ') {
+                val count = maxOf(i, label.lastIndex-i)
+                if (count < longest) {
+                    cut = i
+                    longest = count
+                }
+            }
+        }
+        if (cut == 0) {
+            text(font, label, cx-label.length*advance*single*.5f, cy-single*.5f, single, tone, flags)
+            return
+        }
+        val em = minOf(target, room / (advance*longest))
+        val half = advance*em*.5f
+        textRun(font, label, 0, cut, cx-cut*half, cy-em*1.08f, em, tone, flags)
+        textRun(font, label, cut+1, label.length, cx-(label.lastIndex-cut)*half, cy+em*.08f, em, tone, flags)
+    }
+
+    private fun textRun(atlas:LumenUiAtlas, str:String, start:Int, end:Int,
+                        x:Float, y:Float, heightPx:Float, argb:Int, extraFlags:Int) {
+        if (start >= end || atlas.lineHeightPx <= 0f) return
         val s = heightPx / atlas.lineHeightPx
         var cx = x
-        for (i in str.indices) {
+        for (i in start until end) {
             val g = atlas.glyph(str[i])
-            if (g.w > 0f && g.h > 0f) {
+            // A space advances the cursor, but its atlas cell is blank.
+            if (str[i] != ' ' && g.w > 0f && g.h > 0f) {
                 textured(cx, y, cx + g.w * s, y + g.h * s, g.u0, g.v0, g.u1, g.v1, argb, TEX_UI or extraFlags)
             }
             cx += g.advance * s
         }
     }
 
+    // The entire star field shares three opacities. Both sides of a
+    // transition stay warm through direction reversals. No global or
+    // cross-surface resources. A fully populated pair takes 12,672 bytes.
+    private class StarSheet {
+        val words=FloatArray(99*16)
+        var width=0
+        var height=0
+        var pixel=0f
+        var tone=-1
+        fun matches(w:Int,h:Int,s:Float,t:Int)=width==w && height==h && pixel==s && tone==t
+    }
+    private val night=Array(2){StarSheet()}
+    private var nextSheet=0
+    var starHits=0L
+        private set
+    var starBuilds=0L
+        private set
     fun stars(viewW: Int, viewH: Int, scale: Float, visibility: Float) {
         val vis = visibility.coerceIn(0f, 1f)
         if (vis <= 0.01f) return
+        val tone=((255*vis).toInt() shl 16) or ((0x77*vis).toInt() shl 8) or (0x88*vis).toInt()
+        val start=count
+        // Under pressure preserve the exact partial draw and drop accounting.
+        val fit=canFitScene(99)
+        if(fit) {
+            for(i in 0..1) {
+                val sheet=night[i]
+                if(!sheet.matches(viewW,viewH,scale,tone))continue
+                sheet.words.copyInto(floats,start*16)
+                flags.fill(TEX_SOLID,start,start+99)
+                count+=99
+                attempted+=99
+                peak=max(peak,count)
+                nextSheet=1-i
+                starHits++
+                return
+            }
+        }
         for (i in 0 until 85) {
             val a = sample(bits(i, 0, 173))
             val b = sample(bits(i, 7, 947))
@@ -170,6 +245,13 @@ internal class LumenQuadBatch(val maxQuads: Int = MAX_QUADS, private val reserve
                 rect(sx - 2f * scale, sy - 0.5f * scale, sx + 2f * scale, sy + 0.5f * scale, col)
                 rect(sx - 0.5f * scale, sy - 2f * scale, sx + 0.5f * scale, sy + 2f * scale, col)
             }
+        }
+        if(fit) {
+            val sheet=night[nextSheet]
+            floats.copyInto(sheet.words,0,start*16,count*16)
+            sheet.width=viewW;sheet.height=viewH;sheet.pixel=scale;sheet.tone=tone
+            nextSheet=1-nextSheet
+            starBuilds++
         }
     }
 

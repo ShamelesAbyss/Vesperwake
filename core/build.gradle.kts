@@ -116,6 +116,27 @@ tasks.register<JavaExec>("surveyLivingReturns") {
     mainClass.set("com.shamelessabyss.vesperwake.core.LivingReturnSurveyKt")
 }
 
+tasks.register<JavaExec>("checkWorldPulse") {
+    dependsOn(tasks.testClasses)
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass.set("com.shamelessabyss.vesperwake.core.WorldPulseChecksKt")
+}
+tasks.check { dependsOn("checkWorldPulse") }
+
+tasks.register<JavaExec>("checkFieldTerrain") {
+    dependsOn(tasks.testClasses)
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass.set("com.shamelessabyss.vesperwake.core.FieldTerrainChecksKt")
+}
+tasks.check { dependsOn("checkFieldTerrain") }
+
+tasks.register<JavaExec>("checkStallCosts") {
+    dependsOn(tasks.testClasses)
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass.set("com.shamelessabyss.vesperwake.core.StallFlightLogChecksKt")
+}
+tasks.check { dependsOn("checkStallCosts") }
+
 tasks.register<JavaExec>("checkSurveyTransect") {
     dependsOn(tasks.testClasses)
     classpath = sourceSets.test.get().runtimeClasspath

@@ -3,6 +3,8 @@
 use crate::genesis::Matter;
 use crate::vesper_world::{VesperWorld, MAX_EDITS, TILE_AIR, TILE_BEDROCK, TILE_EARTH, TILE_LUMEN};
 
+mod shore;
+
 const SLOT: i32 = MAX_EDITS as i32;
 const WOOD: i32 = 999;
 const MAX_PACKS: usize = 1024;
@@ -48,6 +50,7 @@ pub struct Hearth {
     lamps: i32,
     earth: i32,
     packs: Vec<Pack>,
+    line: Option<shore::Line>,
 }
 
 impl Default for Hearth {
@@ -63,6 +66,7 @@ impl Default for Hearth {
             lamps: STOCK,
             earth: STOCK,
             packs: Vec::new(),
+            line: None,
         }
     }
 }
@@ -113,7 +117,10 @@ impl Hearth {
         b
     }
 
-    pub fn decode(mut b: &[u8]) -> Result<Self, &'static str> {
+    pub fn decode(b: &[u8]) -> Result<Self, &'static str> {
+        Self::decode_for(b,None)
+    }
+    pub(crate) fn decode_for(mut b: &[u8],half_width:Option<i32>) -> Result<Self, &'static str> {
         const BAD: &str = "invalid hearth";
         if b.is_empty() {
             return Ok(Self::default());
@@ -146,7 +153,7 @@ impl Hearth {
         let owner = take(&mut b);
         let home = match (int(&mut b), int(&mut b)) {
             (i32::MIN, i32::MIN) => None,
-            (x, y) if x.abs_diff(0) <= 48 && y.abs_diff(0) <= 4096 => Some((x, y)),
+            (x, y) if half_width.map_or_else(||x.abs_diff(0)<=48,|half|(-half..half).contains(&x)) && y.abs_diff(0) <= 4096 => Some((x, y)),
             _ => return Err(BAD),
         };
         let hp = int(&mut b);
@@ -210,6 +217,7 @@ impl Hearth {
             lamps,
             earth,
             packs,
+            line: None,
         })
     }
 }
@@ -218,10 +226,13 @@ impl VesperWorld {
     /// The only opt-in path starts a fresh Deep Country slot. Difficulty
     /// and the Sundering cannot turn an existing Hero into a mortal.
     pub fn begin_oath(key: crate::worldforge::WorldKey, hero: [u8; 16], sid: u64) -> Option<Self> {
-        if hero == [0; 16] || hero == key.id || sid == 0 {
+        Self::begin_oath_versioned(key,hero,2,sid)
+    }
+    pub fn begin_oath_versioned(key:crate::worldforge::WorldKey,hero:[u8;16],profile:u16,sid:u64)->Option<Self>{
+        if !matches!(profile,2|3) || hero == [0; 16] || hero == key.id || sid == 0 {
             return None;
         }
-        let mut w = Self::begin_deep_country(key, sid)?;
+        let mut w = Self::begin_continental_versioned(key,profile,sid)?;
         w.hearth_anchor();
         w.roots.hearth.oath = Some(hero);
         w.roots.active = true;
@@ -272,7 +283,9 @@ impl VesperWorld {
         if self.roots.hearth.home.is_some() {
             return;
         }
-        let x = if self.clock_ticks == 0 && self.x.abs() < 49. {
+        let x = if let Some(p) = self.world_plan().filter(|p|p.watershed.is_some()) {
+            p.spawn_x
+        } else if self.clock_ticks == 0 && self.x.abs() < 49. {
             self.x.floor() as i32
         } else if let Some(key) = self.continental_key() {
             // An unextended save may have moved since first spawn. Use the
@@ -288,7 +301,7 @@ impl VesperWorld {
     pub fn hearth_valid(&self) -> bool {
         let h = &self.roots.hearth;
         if h.oath.is_some()
-            && (self.terrain_version() != 2 || !self.roots.active || h.home.is_none())
+            && (self.terrain_version() < 2 || !self.roots.active || h.home.is_none())
         {
             return false;
         }
@@ -309,11 +322,23 @@ impl VesperWorld {
         })
     }
 
-    fn home(&self) -> Point {
+    pub(crate) fn home(&self) -> Point {
         self.roots
             .hearth
             .home
             .unwrap_or_else(|| (0, self.surface(0)))
+    }
+    // Only Deep Country has an immutable independent spawn in its world
+    // plan. Keep old Continental anchors and all trader locations fixed.
+    pub(crate) fn original_bank(&self) -> Point {
+        self.world_plan().map_or_else(
+            || self.home(),
+            |plan| (plan.spawn_x, self.surface(plan.spawn_x)),
+        )
+    }
+    pub(crate) fn choose_bank(&mut self, point: Point) {
+        self.hearth_anchor();
+        self.roots.hearth.home = Some(point);
     }
 
     fn dry_air(&self, x: i32, y: i32) -> bool {
@@ -335,7 +360,11 @@ impl VesperWorld {
     // Preserve every player edit. Search outward from the stored elevation,
     // then test increasingly distant natural ledges. Failure leaves HP at 0.
     fn hearth_return(&self) -> Option<Point> {
-        let (hx, hy) = self.home();
+        let (hx, hy) = self.original_bank();
+        let (x, y) = self.home();
+        if (x, y) != (hx, hy) && self.cabin_ready(x, y) {
+            return Some((x, y));
+        }
         for r in 0i32..=16 {
             for dx in -r..=r {
                 let dy = r - dx.abs();
@@ -357,7 +386,7 @@ impl VesperWorld {
         None
     }
     fn market(&self) -> Option<Point> {
-        let (hx, hy) = self.home();
+        let (hx, hy) = self.original_bank();
         for dx in [0, -1, 1, -2, 2] {
             for dy in [0, -1, 1] {
                 if self.hearth_stand(hx + dx, hy + dy) {
@@ -428,6 +457,7 @@ impl VesperWorld {
             })
     }
     pub fn hearth_tick(&mut self) {
+        self.cancel_line_if_needed();
         let h = &mut self.roots.hearth;
         h.grace = h.grace.saturating_sub(1);
     }
@@ -479,15 +509,20 @@ impl VesperWorld {
         let h = &self.roots.hearth;
         p[3..7].fill(0);
         p[13] = h.packs.len() as i32;
+        p[9] = h.earth;
+        p[10] = SLOT - self.inventory[TILE_EARTH as usize];
+        p[14] = SLOT - self.inventory[TILE_LUMEN as usize];
         p[15..28].fill(0);
         p[15..19].copy_from_slice(&denominations(h.coins));
-        let market = self.market();
-        let (x, y) = market.unwrap_or_else(|| self.home());
+        let home = self.at_home_stall();
+        let market = if home { Some(self.home()) } else { self.market() };
+        let (x, y) = market.unwrap_or_else(|| self.original_bank());
         p[19] = x;
         p[20] = y;
         p[26] = h.lamps;
         let near = market.is_some() && self.hearth_reach((x, y - 1)) && self.is_grounded();
         p[27] = i32::from(near)
+            | (i32::from(home) * 128)
             | (i32::from(h.grace > 0) * 4)
             | (i32::from(market.is_none()) * 8)
             | (i32::from(h.packs.len() == MAX_PACKS) * 32);
@@ -533,7 +568,10 @@ impl VesperWorld {
             } else {
                 p[27] |= 16
             }
-        } else if near {
+        } else {
+            self.bank_offers(&mut p[27], &mut offer);
+        }
+        if h.hp > 0 && near {
             if self.roots.timber > 0 && h.coins <= MAX_COINS - 100 {
                 offer(SELL)
             }
@@ -563,6 +601,7 @@ impl VesperWorld {
         }
         self.hearth_anchor();
         match v {
+            shore::CAST..=shore::DREDGE => return self.serve(v),
             RETURN | SUCCESSOR => {
                 let Some((x, y)) = self.hearth_return() else {
                     return false;

@@ -22,24 +22,30 @@ internal class EidolithVulkanSurfaceView(
 
     val isVulkanActive: Boolean get() = runtime.isVulkanActive
 
+    private var created = false
+    private var attached = false
+
     override fun surfaceCreated(holder: SurfaceHolder) {
-        val frame = holder.surfaceFrame
-        val w = frame.width().takeIf { it > 0 } ?: width.coerceAtLeast(1)
-        val h = frame.height().takeIf { it > 0 } ?: height.coerceAtLeast(1)
-        val ok = runtime.attachSurface(holder.surface, w, h)
-        onSurfaceState(ok)
+        // The initial surfaceChanged always follows creation with actual buffer
+        // dimensions. Avoid a provisional swapchain followed by an immediate
+        // retirement while the first frame is still being recorded.
+        created = true
+        attached = false
     }
 
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
-        val ok = if (runtime.isVulkanActive) {
+        if (!created || width <= 0 || height <= 0) return
+        attached = if (attached && runtime.isVulkanActive) {
             runtime.resizeSurface(width, height)
         } else {
             runtime.attachSurface(holder.surface, width, height)
         }
-        onSurfaceState(ok)
+        onSurfaceState(attached)
     }
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
+        created = false
+        attached = false
         onSurfaceState(false)
         runtime.detachSurface()
     }

@@ -14,8 +14,163 @@ struct Instance {
 int main(){
     using namespace eidolith::lumen;
     std::array<Instance,kTrailAllowance+1> out{};
+    // The second bell and its route pennant use the existing TRL1 budget.
+    unsigned bellPeak=0;
+    for(int side:{-1,1})for(int tier:{4,8})for(int state=0;state<4;state++){
+        std::array<Instance,kTrailAllowance+1> idle{};
+        for(int tick=0;tick<240;tick++) {
+            Instance q{320,354,32,float(tick),1,-1,40,float(state+tier),0,float(side*3),0,0,0,0,0,0,7};
+            out.fill({});
+            unsigned n=drawRuin(q,out.data(),400,640,400);
+            assert(n>0 && n<=400 && !out[n].flags && out[n].x1==0);
+            bellPeak=std::max(bellPeak,n);
+            if(!tick)idle=out;
+            if(tier==4 && state==3 && tick==31)assert(std::memcmp(idle.data(),out.data(),sizeof(out)));
+            for(unsigned j=0;j<n;j++){
+                assert(out[j].x1>out[j].x0 && out[j].y1>out[j].y0 && std::isfinite(out[j].x1));
+            }
+            for(unsigned cap:{0u,1u,12u,56u}) {
+                out[cap].flags=0xface;
+                assert(drawRuin(q,out.data(),cap,640,400)<=cap);
+                assert(out[cap].flags==0xface);
+            }
+        }
+    }
+    printf("3840 tower poses, peak %u of 400 quads\n",bellPeak);
+    out.fill({});
     // A distant site must not superimpose rectangular skyline silhouettes
     // over the existing hand-painted range and conifers.
+    static_assert(kAtlasAnimalBudget<=kReedBudget);
+    using Mask=std::array<unsigned char,48*48>;
+    std::array<Mask,40> silhouettes{};
+    unsigned peakAnimal=0,poses=0,closest=48*48;
+    int first=0,second=0;
+    for(int id=4;id<=43;++id){
+        for(int sign:{-1,1})for(int act=0;act<=12;act++)for(int motion:{0,1})for(int stop:{0,1}){
+            std::array<Instance,kAtlasAnimalBudget+1> still{};
+            for(int tick=0;tick<240;tick+=7){
+                std::array<Instance,kAtlasAnimalBudget+1> a{};
+                Instance q{24,24,20,float(tick),float(id),float(sign),float(act),float(stop),float(motion),
+                           float(tick%16),0,0,0,0,0,3,8};
+                a.back().flags=0xaced;
+                assert(!drawWild(q,a.data(),kAtlasAnimalBudget-1,48,48) && a[0].x1==0);
+                unsigned n=drawWild(q,a.data(),kAtlasAnimalBudget,48,48);
+                assert(n>0 && n<=kAtlasAnimalBudget && a.back().flags==0xaced);
+                peakAnimal=std::max(peakAnimal,n);
+                ++poses;
+                const bool measure=sign==1 && act==1 && !motion && !stop && tick==0;
+                if(tick==0)still=a;
+                if(!motion||stop||act==8)assert(!std::memcmp(a.data(),still.data(),sizeof(a)));
+                for(unsigned j=0;j<n;j++){
+                    const auto& b=a[j];
+                    assert(!b.flags&&b.x1>b.x0&&b.y1>b.y0&&b.x0>=0&&b.x1<=48&&b.y0>=0&&b.y1<=48);
+                    assert(b.ta>0&&b.ta<=1&&b.ba>0&&b.ba<=1);
+                    if(measure)for(int y=int(b.y0+.5f);y<int(b.y1+.5f);y++)
+                        for(int x=int(b.x0+.5f);x<int(b.x1+.5f);x++)silhouettes[id-4][y*48+x]=1;
+                }
+                if(act==8||act==9)assert(a[n-1].y0<=9 && a[n-1].ta==1);
+            }
+        }
+        for(int prev=4;prev<id;++prev){
+            unsigned diff=0;
+            for(unsigned j=0;j<48*48;j++)diff+=silhouettes[id-4][j]!=silhouettes[prev-4][j];
+            if(diff<closest){closest=diff;first=prev;second=id;}
+        }
+    }
+    printf("%u poses, peak %u / %u. Nearest neutral pair %d and %d differ by %u pixels at 20px.\n",
+           poses,peakAnimal,kAtlasAnimalBudget,first,second,closest);
+    fflush(stdout);
+    assert(closest>=10);
+    {
+        Instance q{24,24,20,10,4,1,1,0,1,3,0,0,0,0,0,3,8};
+        for(auto field:{&q.u0,&q.v0,&q.u1,&q.v1,&q.tr,&q.tg,&q.tb,&q.y1,&q.ba}){
+            auto saved=*field;
+            for(float invalid:{-2.f,44.5f,std::numeric_limits<float>::quiet_NaN()}){
+                *field=invalid;
+                assert(!drawWild(q,out.data(),kAtlasAnimalBudget,48,48));
+            }
+            *field=saved;
+        }
+    }
+    // Revision 3 accepts an optional WLF1 mark, including the final
+    // representable variant. It changes plumage even with motion reduced.
+    for(int id:{12,18,20,21,28,29}){
+        std::array<Instance,kAtlasAnimalBudget> still{},other{};
+        Instance q{24,24,20,0,float(id),1,1,0,0,0,1,0,0,0,0,3,8};
+        assert(drawWild(q,still.data(),kAtlasAnimalBudget,48,48));
+        q.tb=2;
+        assert(drawWild(q,other.data(),kAtlasAnimalBudget,48,48));
+        assert(std::memcmp(still.data(),other.data(),sizeof(still)));
+        q.tb=32769;
+        assert(!drawWild(q,other.data(),kAtlasAnimalBudget,48,48));
+        for(int key:{1,2,3,4,77,32768})for(int action:{1,4,7,8,9}){
+            q.u1=float(action);
+            q.tb=float(key);
+            for(int motion:{0,1})for(int stop:{0,1}){
+                q.tr=float(motion);q.v1=float(stop);
+                for(int t:{0,13,55,89,150,239}){
+                    q.y1=float(t);q.tg=float(t%16);
+                    unsigned n=drawWild(q,other.data(),kAtlasAnimalBudget,48,48);
+                    assert(n&&n<=kAtlasAnimalBudget);
+                    if(!t)still=other;
+                    if(!motion||stop||action==8)
+                        assert(!std::memcmp(still.data(),other.data(),sizeof(Instance)*n));
+                    if(action==8||action==9)assert(other[n-1].y0<=9&&other[n-1].ta==1);
+                    for(unsigned j=0;j<n;j++)
+                        assert(other[j].x0>=0&&other[j].x1<=48&&other[j].y0>=0&&other[j].y1<=48);
+                }
+            }
+        }
+    }
+    // Same pigment, different homes. Wing beats separate in motion, yet
+    // a resting or warned animal never picks a time-dependent phase.
+    {
+        std::array<Instance,kAtlasAnimalBudget> a{},b{};
+        Instance q{24,24,20,0,20,1,1,0,0,0,1,0,0,0,0,3,8};
+        for(float motion:{0.f,1.f}){
+            q.tr=motion;
+            q.tb=1;
+            unsigned n=drawWild(q,a.data(),kAtlasAnimalBudget,48,48);
+            q.tb=5;
+            assert(n&&n==drawWild(q,b.data(),kAtlasAnimalBudget,48,48));
+            assert((std::memcmp(a.data(),b.data(),sizeof(Instance)*n)!=0)==(motion!=0));
+        }
+    }
+    // The same stationary body must remain legible when the ecological
+    // pose changes without advancing the time or signed stride.
+    for(int id:{21,22,24,26,27,29,30}) {
+        std::array<Instance,kAtlasAnimalBudget> ordinary{},posed{};
+        Instance q{24,24,20,0,float(id),1,1,1,0,0,0,0,0,0,0,3,8};
+        assert(drawWild(q,ordinary.data(),kAtlasAnimalBudget,48,48));
+        for(int action:{4,5,7}) {
+            q.u1=float(action);
+            posed.fill({});
+            assert(drawWild(q,posed.data(),kAtlasAnimalBudget,48,48));
+            assert(std::memcmp(ordinary.data(),posed.data(),sizeof(ordinary)));
+        }
+    }
+    unsigned marshPeak=0;
+    for(int t=0;t<240;t++)for(int side:{-1,1})for(int wade:{0,1})for(int motion:{0,1}){
+        const int step=t<66?0:t<90?t-66:t<=150?24:t<175?174-t:0;
+        const int dx=(16*step+12)/24;
+        const int up=(16*(24-step)+12)/24+(step*(24-step)*13+72)/144;
+        const int bits=dx|(up<<5)|(wade<<11)|((t>=90&&t<=150)?4096:0);
+        Instance a{420,300,36,float(t),18,float(side),13,float(bits),float(motion),0,0,0,0,0,0,2,8};
+        std::array<Instance,kReedBudget+1> reed{};
+        assert(!drawWild(a,reed.data(),kReedBudget-1,1040,850));
+        auto count=drawWild(a,reed.data(),kReedBudget,1040,850);
+        assert(count>130 && count<kReedBudget && reed[count].x0==0);
+        marshPeak=std::max(count,marshPeak);
+        for(unsigned i=0;i<count;++i){
+            auto& r=reed[i];
+            assert(r.flags==0 && r.x1>r.x0 && r.y1>r.y0 && r.ta>0);
+        }
+        a.v1=4113;
+        assert(!drawWild(a,reed.data(),kReedBudget,1040,850));
+        a.v1=float(bits);a.ba=1;
+        assert(!drawWild(a,reed.data(),kReedBudget,1040,850));
+    }
+    printf("Candle Frog and Bog Heron: %u / %u\n",marshPeak,kReedBudget);
     for(int kind=1;kind<=3;++kind){
         Instance distant{-900,380,18,0,float(kind),0,0,0,0,0,0,0,0,0,0,0,7};
         assert(drawRuin(distant,out.data(),400,1040,850)==2);
@@ -43,6 +198,19 @@ int main(){
                 peak=std::max(peak,n);
             }
         }
+        // Shallow excavations must never cover the visible sky.
+        q.v0=.37f;
+        q.x0=0;q.y0=0;q.x1=24;
+        auto shallow=drawRuin(q,out.data(),400,1200,800);
+        assert(shallow>1);
+        auto still=out;
+        for(unsigned j=0;j<shallow;++j) assert(out[j].y0>=296.f);
+        q.y1=71;
+        assert(drawRuin(q,out.data(),400,1200,800)==shallow);
+        assert(std::memcmp(still.data(),out.data(),sizeof(Instance)*shallow)!=0);
+        q.v0=1.1f;
+        assert(!drawRuin(q,out.data(),400,1200,800));
+        q.v0=0;q.y1=0;
         q.x0=-64;
         auto n=drawRuin(q,out.data(),400,1440,960);
         auto copy=out;
