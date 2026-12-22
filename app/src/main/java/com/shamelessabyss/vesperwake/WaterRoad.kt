@@ -479,6 +479,7 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
     }
 
     val surfaceRow get() = a[16]
+    val regionId get() = a[10]
     fun skyRegion(cy:Double):Int = when {
         deepBackdrop(cy) -> a[10]
         wild!=null && cy>a[16]+9.0 && a[10] !in 7..20 -> 24

@@ -7,6 +7,7 @@ package com.shamelessabyss.vesperwake.core
  */
 fun main() {
     checkPlayIntervals()
+    checkCrossings()
     val log = StallFlightLog()
     val timing = StallFlightLog.Entry()
     val detail = LongArray(12) { it.toLong() }.apply { this[0] = 1 }
@@ -139,4 +140,53 @@ private fun checkPlayIntervals() {
     next(51)
     check(trace.stalls==2L)
     println("Active gameplay intervals retain 1.3s stall, reject 9 transitions and wrap at 240 samples")
+}
+
+private fun checkCrossings() {
+    val trace=PlayIntervals()
+    val proof=longArrayOf(1,3,4,6)
+    var now=0L
+    var id=0L
+    fun sample(region:Int,ms:Long=8,depth:Int=0,rain:Int=0,hz:Int=120,sid:Long=7) {
+        now+=ms*1_000_000
+        id++
+        trace.record(now,sid,proof,id,id*3,id*5,region,depth,rain,id*7,hz)
+    }
+    sample(1)
+    sample(6,16)
+    check(trace.biome.pairs==1L && trace.biome.missedPeriods==1L && trace.biome.overBudget==1L)
+    check(trace.biome.from==1 && trace.biome.to==6)
+    sample(1,60)
+    check(trace.biome.crossings==2L && trace.biome.gaps==1L && trace.biome.samePresent==2L)
+    check(trace.biome.worstPreviousBuilderUs==14L && trace.biome.worstPreviousPrepUs==6L &&
+        trace.biome.worstPreviousJniUs==10L)
+    proof[3]++
+    sample(1,16,1,1)
+    check(trace.depth.crossings==1L && trace.rain.crossings==1L && trace.biome.pairs==3L)
+    repeat(50) { sample(1,8,1,1) }
+    check(trace.biome.pairs==51L && trace.depth.pairs==51L && trace.rain.pairs==51L && trace.steady.pairs==0L)
+    sample(1,8,1,1)
+    check(trace.steady.pairs==1L && trace.depth.pairs==51L)
+    trace.interrupt()
+    sample(3,500)
+    sample(1,500,hz=60)
+    proof[2]++
+    sample(2,500)
+    proof[1]++
+    sample(3,500)
+    sample(4,500,sid=2L)
+    sample(5,500)
+    id++
+    sample(6,500)
+    proof[0]=0
+    sample(3,500)
+    proof[0]=1
+    sample(2,500)
+    check(trace.biome.crossings==2L && trace.rain.crossings==1L)
+    repeat(300){ sample(2+((it+1)%2),8) }
+    check(trace.biome.crossings==302L && trace.biome.intervals.count==240)
+    check(trace.biome.intervals.sortedUs().all { it==8000L })
+    check(trace.biome.intervals.worstUs==60000L)
+    check(trace.biome.builderCpu.sortedUs().last()==id*7)
+    println("Scene crossings reject unrelated lifecycle, display, session and proof gaps, preserve overlaps and wrap cleanly")
 }
