@@ -65,7 +65,8 @@ private val fauna=arrayOf(
 )
 
 /** Immutable per published frame. The Rust v1 contract owns all decisions. */
-internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntArray?=null,val scenery:RootsPanel?=null) {
+internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntArray?=null,
+                        val scenery:RootsPanel?=null,val sites:SiteSurvey?=null) {
     // Keep scenery and river telemetry on screen during combat. Only the
     // action surface changes ownership while the boss controls the strip.
     val roots=scenery?.takeIf { wild==null || wild[14]==0 }

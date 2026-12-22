@@ -251,6 +251,7 @@ internal class NightMap(private val owner:Activity, private val chart:NightChart
             val heading=NightHeading.location(loc) ?: continue
             follow(heading) { chart.guideTo(loc) }
         }
+        for(site in chart.sites) follow(site) { chart.guideToSite(site) }
         for(index in slots.indices) {
             val mark=chart.waypoint(index) ?: continue
             follow(mark.heading) {
@@ -352,14 +353,17 @@ internal class NightMap(private val owner:Activity, private val chart:NightChart
     }
 
     fun refresh() {
-        title.text=if(chart.ready) "${chart.region}  ·  ${chart.x}, ${chart.y}"+
-            (chart.depth?.let { "  ·  Depth $it" } ?: "") else "Waiting for first sighting"
+        title.text=if(chart.ready) (chart.currentSite?.let { "${it.title}  ·  " } ?: "")+
+            "${chart.region}  ·  ${chart.x}, ${chart.y}"+
+            (chart.depth?.let { "  ·  Depth $it" } ?: "")+
+            (if(chart.tracksSites) "  ·  ${chart.sites.size}/${SitePage.count} sites" else "") else "Waiting for first sighting"
         spots.removeAllViews()
         fun add(label:String,x:Int,y:Int,color:Int) {
             spots.addView(control("$label  $x, $y"){ go(x,y) }.apply { setTextColor(color) })
         }
         for(loc in chart.destinations) add(loc.label,loc.x,loc.y,if(loc.label=="Pack")
             0xffff8f92.toInt() else 0xffffd373.toInt())
+        for(site in chart.sites) add("${site.code}  ${site.title}",site.x,site.y,site.color)
         for(pin in chart.flags) add((if(chart.bearing==pin) "★ " else "")+"M${pin.id}",
             pin.x,pin.y,0xffd898ff.toInt())
         for(loc in chart.landmarks) add(loc.label,loc.x,loc.y,0xff8fead9.toInt())
@@ -407,7 +411,7 @@ internal class NightMap(private val owner:Activity, private val chart:NightChart
         raster.setPixels(chart.pixels(w,h,frame,hits,flagScale),0,w,0,0,w,h)
         image.invalidate()
         val active=chart.guidance
-        val available=chart.ready && (chart.destinations.isNotEmpty() ||
+        val available=chart.ready && (chart.destinations.isNotEmpty() || chart.sites.isNotEmpty() ||
             slots.indices.any { chart.waypoint(it)!=null })
         guide.visibility=if(available) View.VISIBLE else View.GONE
         guide.setTextColor(active?.color ?: FieldworkSkin.amber)
@@ -417,7 +421,7 @@ internal class NightMap(private val owner:Activity, private val chart:NightChart
         val guidance=if(editing) pinStatus()+"  ·  " else ""
         val bearing=active?.let { it.directions(chart.x,chart.y)+"  ·  " }.orEmpty()
         info.setTextColor(if(editing) NightWaypoint.color(slot) else active?.color ?: 0xffb7e9e4.toInt())
-        val span=(if(overview) "Session" else "Center ${frame.x}, ${frame.y}")+
+        val span=(if(overview) (if(chart.tracksSites) "Overview" else "Session") else "Center ${frame.x}, ${frame.y}")+
             "  ·  ${(w*frame.step).roundToInt()} tiles across"
         val full=guidance+bearing+span
         // Keep heading and range first on large type. Retain the exact

@@ -5,6 +5,73 @@ import com.shamelessabyss.vesperwake.core.*
 
 /** Exercise the actual map renderer and hit plane. Synthetic observations only. */
 internal object NightWaypointChecks {
+    private fun discoveries() {
+        val page=SitePage()
+        var reads=0
+        check(page.sample(1,1) { false }==null)
+        check(page.sample(1,2) { it[0]=RootsPanel.QUERY; true }==null)
+        check(page.sample(1,3) { error("Unsupported profile sampled again") }==null)
+        fun read(t:Long,mask:Int,current:Int,sid:Long=2):SiteSurvey?=page.sample(sid,t) { words ->
+            reads++
+            words.fill(Int.MAX_VALUE) // Poison redacted positions and reserved words.
+            words[0]=0x57415931; words[1]=mask; words[2]=current
+            for(i in 0..8) if(mask and (1 shl i)!=0) {
+                words[3+i*2]=i*100-225
+                words[4+i*2]=i*20-30
+            }
+            true
+        }
+        check(read(1,1,2)==null && read(2,512,0)==null)
+        val saved=checkNotNull(read(3,1,0))
+        check(saved.places.single().title=="Moonfir Grove" && saved.current==null)
+        check(read(3,1,0)===saved && reads==3)
+        repeat(600) { check(read(4L+it,1,0)===saved) }
+        check(page.sample(2,604) { it[0]=SitePage.MAGIC; it[1]=3; true }===saved)
+        val alerts=mutableListOf<String>()
+        val chart=NightChart { alerts.add(it) }
+        val cells=IntArray(27*17)
+        val road=IntArray(28).apply { this[27]=0x54524c31; this[10]=3 }
+        fun see(t:Long,sites:SiteSurvey?,sid:Long=2) {
+            chart.observe(sid,t,.1,20.1,1,-13,12,27,17,cells,null,null,null,null,emptyList(),
+                null,WaterRoad(road,sid,sites=sites),Biome.LANTERNFEN,24f,16f)
+        }
+        see(605,saved)
+        val grove=chart.sites.single()
+        check(alerts.isEmpty() && chart.discovery(2,605)==null && chart.guideToSite(grove))
+        check(chart.guidance?.compass(0,20)=="1 W 230")
+        check(!chart.guideToSite(grove.copy()))
+        // A new discovery must bypass the idle map throttle, even if the
+        // player and the terrain raster did not move.
+        val roadFound=checkNotNull(read(606,257,9))
+        see(606,roadFound)
+        check(chart.currentSite?.title=="Vitrial Road" && chart.guidance===grove)
+        check(alerts.single().contains("Vitrial Road") && chart.discovery(2,606)?.title=="Vitrial Road")
+        check(chart.discovery(2,855)!=null && chart.discovery(2,856)==null && chart.discovery(3,606)==null)
+        val distant=chart.sites.last()
+        check(chart.guideToSite(distant))
+        val hits=NightHits(94,216)
+        val pixels=chart.pixels(94,216,NightChart.Viewport(distant.x,distant.y,.25f),hits)
+        check(pixels.contains(distant.color) && hits.cells.all { it==Long.MIN_VALUE })
+        check(chart.cell(distant.x,distant.y)==0 && chart.pin(2,distant.x,distant.y)==null)
+        see(607,read(607,257,0))
+        check(chart.currentSite==null && chart.guidance===distant)
+        see(608,read(608,257,9))
+        check(alerts.size==1 && chart.currentSite===distant)
+        see(609,read(609,511,8))
+        check(alerts.size==2 && chart.currentSite?.title=="First Light Below")
+        check(chart.sites.map { it.glyph }.toSet().size==9 && chart.sites.all { it.glyph!=0 })
+        see(1,read(1,511,8,3),3)
+        check(chart.guidance==null && !chart.guideToSite(distant) && chart.sites.size==9)
+        check(alerts.size==2 && chart.discovery(3,1)==null)
+        see(1,null,4)
+        check(!chart.tracksSites && chart.sites.isEmpty() && chart.currentSite==null)
+        see(2,read(2,0,0,4),4)
+        check(chart.tracksSites && chart.sites.isEmpty() && chart.guidance==null)
+        see(3,read(3,2,2,4),4)
+        check(alerts.last().contains("Honey Saint") && chart.currentSite?.title=="Honey Saint")
+        println("NIGHT_SITES_PASS nine guides, idle reuse, old profiles, redaction, no fog hits or replay")
+    }
+
     private fun destinations() {
         val chart=NightChart()
         val trail=Trailmark(7,20,23)
@@ -100,6 +167,7 @@ internal object NightWaypointChecks {
     }
 
     fun verify() {
+        discoveries()
         destinations()
         val chart=NightChart()
         val marks=listOf(Trailmark(31,27,21))
