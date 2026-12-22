@@ -55,21 +55,48 @@ fun main(){
     words[20]=0
     words[3]=172
     val booth=LumenQuadBatch(384,320)
+    // Preserve the original procedural keepers on the atlas fallback path.
+    booth.artReady=false
     for(flags in listOf(0,1,128,129)) {
         words[27]=flags
         val poses=mutableSetOf<Int>()
         repeat(180) {
             booth.clear()
             market.hands(booth,160f,120f,.5,0.0,16f,0.0,-.72,it.toLong())
-            check(booth.dropped==0 && booth.count in 47..55)
+            check(booth.dropped==0 && booth.count in 46..54)
+            check(booth.flags.take(booth.count).none { it==15 })
             poses+=booth.floats.copyOf(16*booth.count).contentHashCode()
         }
         check(poses.size>=if(flags and 1!=0)6 else 3)
     }
+    booth.artReady=true
+    for(flags in listOf(0,1,128,129))for(hp in listOf(0,80,100))for(verb in listOf(0,164,172)){
+        words[27]=flags
+        words[7]=hp
+        words[3]=0
+        words[6]=verb
+        val home=flags and 128!=0
+        val near=flags and 1!=0 && hp>0
+        val open=near && verb==(if(home)172 else 164)
+        val pose=if(open)2f else if(near && (!home || hp<100))1f else 0f
+        for(tick in listOf(0L,239L,240L,529L))for(player in listOf(-2.0,2.0)){
+            booth.clear()
+            market.hands(booth,160f,120f,.5,0.0,16f,player,-.72,tick)
+            val keeper=(0 until booth.count).single{booth.flags[it]==15}*16
+            check(booth.dropped==0 && booth.count==if(open)14 else 12)
+            check(booth.floats[keeper+3]==(tick%240).toFloat())
+            check(booth.floats[keeper+4]==if(home)1f else 0f)
+            check(booth.floats[keeper+5]==if(player<0)-1f else 1f)
+            check(booth.floats[keeper+6]==pose && booth.floats[keeper+7]==if(tick==0L)0f else 1f)
+        }
+    }
+    words[7]=80
+    words[6]=0
+    words[3]=172
     val short=LumenQuadBatch(360,320)
     check(!short.canFitScene(-1) && short.canFitScene(40) && !short.canFitScene(41))
     market.hands(short,160f,120f,.5,0.0,16f,0.0,-.72,0)
-    check(short.count==11 && short.dropped==0)
+    check(short.count==14 && short.dropped==0)
     short.clear()
     words[27]=8
     market.hands(short,160f,120f,.5,0.0,16f,0.0,-.72,0)
@@ -82,6 +109,16 @@ fun main(){
     market.hands(tight,160f,120f,.5,0.0,16f,0.0,-.72,15)
     market.drawCast(tight,160f,120f,.5,0.0,16f,0.0,-.72,15)
     check(tight.count==32 && tight.dropped==0)
+    words[3]=164
+    words[13]=1
+    for(space in 34..37){
+        val reduced=LumenQuadBatch(320+space,320)
+        market.hands(reduced,160f,120f,.5,0.0,16f,0.0,-.72,15)
+        market.drawCast(reduced,160f,120f,.5,0.0,16f,0.0,-.72,15)
+        check(reduced.dropped==0 && reduced.count==if(space==36)35 else space)
+        check((0 until reduced.count).any{reduced.flags[it]==15}==(space>=35))
+    }
+    words[13]=0
     val reserved=LumenQuadBatch(2,1)
     reserved.rect(0f,0f,1f,1f,-1,LumenQuadBatch.FLAG_CRITICAL)
     check(reserved.canFitScene(1) && !reserved.canFitScene(2))
@@ -211,5 +248,5 @@ fun main(){
     shoal.clear()
     shore.drawCast(shoal,128f,96f,-380.0,7.0,16f,-380.5,7.28,0)
     check(shoal.count==21 && shoal.dropped==0)
-    println("Camp navigation, 128 storage masks, 720 keeper poses, 400 seam projections, 1440 ocean frames and HUD pressure passed")
+    println("Camp navigation, 128 storage masks, 720 fallback poses, 288 market projections, 400 seam projections, 1440 ocean frames and HUD pressure passed")
 }

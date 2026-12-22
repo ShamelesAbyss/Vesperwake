@@ -84,6 +84,14 @@ def boss_clips(z):
         yield name,loop,{'east':dirs['neutral']} if 'neutral' in dirs else dirs
 
 
+def motion_clip(z, ref):
+    c = json.loads(z.read(ref['manifest']))
+    sheet = (Path(ref['manifest']).parent / c['atlas']).as_posix()
+    return c['name'], c['loop'], {
+        d: [(sheet, f['rect'], c['origin_px'], f['duration_ms'])
+            for f in c['poses'] if f['facing'] == d] for d in ('east', 'west')}
+
+
 def clips(z, m):
     """Yield name, looping and lists of (texture, XYWH, pivot, duration_ms) by facing."""
     def cells(c, pivot, rect='rects'):
@@ -93,11 +101,7 @@ def clips(z, m):
 
     if 'new_clips' in m:
         for ref in m['new_clips']:
-            c = json.loads(z.read(ref['manifest']))
-            sheet = str(Path(ref['manifest']).parent / c['atlas']).replace('\\', '/')
-            yield c['name'], c['loop'], {
-                d: [(sheet, f['rect'], c['origin_px'], f['duration_ms'])
-                    for f in c['poses'] if f['facing'] == d] for d in ('east', 'west')}
+            yield motion_clip(z,ref)
         if 'legacy/manifest.json' in z.namelist():
             legacy = json.loads(z.read('legacy/manifest.json'))
             rows = legacy['clips']
@@ -217,10 +221,38 @@ def compile_atlas():
                     duels[kind,label] = len(tracks)
                     process('duel-'+str(kind),slug,label,loop,faces,z,68)
     assert len(duels)==60
+    # Append the two actual Market roles on a separate shelf. Stable body
+    # and duel coordinates let us audit the existing atlas independently.
+    start_market = len(images)
+    keepers = []
+    market = {
+        'wick-tender': (30, ('towpath-idle', 'towpath-greeting', 'lift-and-inspect')),
+        'pitch-keeper': (45, ('cloudpine-wind-listen', 'inspect-amber-catch', 'cap-and-seal')),
+    }
+    for kind,slug,path,blob,sha in json.loads((BASE/'tools/foundry-market.json').read_text()):
+        assert kind == len(keepers) and slug == list(market)[kind]
+        role = ('bank','home')[kind]
+        assert ledger[f'RRT1 Market {role}']['reference_name'].lower().replace(' ','-') == slug
+        with fetch(path,blob,sha) as z:
+            m = json.loads(z.read('manifest.json'))
+            density, names = market[slug]
+            refs = {ref['name']: ref for ref in m['new_clips']}
+            row = []
+            for name in names:
+                label, loop, faces = motion_clip(z, refs[name])
+                assert label == name and all(len(f)==6 for f in faces.values())
+                row.append(len(tracks))
+                process('market-'+str(kind),slug,label,loop,faces,z,density)
+            keepers.append(row)
+    assert len(keepers)==2
     width = 1792
     x=y=height=0
     coords={}
-    for index in sorted(range(len(images)),key=lambda i:-images[i].height):
+    order = sorted(range(start_market),key=lambda i:-images[i].height)
+    for index in order + list(range(start_market,len(images))):
+        if index == start_market:
+            x=0
+            y=(height+15)&~15
         image=images[index]
         if x+image.width+2>width:
             x=0
@@ -249,6 +281,7 @@ def compile_atlas():
         array('Track tracks[]',tracks)
         array('unsigned short bodies[][8]',actors)
         array('unsigned short bosses[][6]',[[duels[k,l] for l in row] for k,row in DUELS.items()])
+        array('unsigned short market[][3]',keepers)
     with (BASE/'docs/FOUNDRY_RUNTIME.tsv').open('w',encoding='utf8',newline='') as out:
         writer=csv.writer(out,delimiter='\t',lineterminator='\n')
         writer.writerow(['WLD1','actor','motion','facing','loop','frames_per_facing','duration_ms'])
