@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.0.5 · [Wayfarer](release/v0.0.5.md)
+
+- Reserve nine linked destinations across all seven world sizes, with starter geology, dry fishing banks, an aligned wind lift and two sets of progression encounters.
+- Remember visits in the world save. Add the arrival announcement, map diamonds, bearings and slot totals. Keep unexplored destinations hidden.
+- Animate Wick Tender and Pitch Keeper services with the existing market offers and texture binding.
+- Separate fixture routes from normal world creation and surface worker progress. Preserve the four earlier Continental profiles and Classic.
+
 ## v0.0.4 · [The World Remembers](release/v0.0.4.md)
 
 - Bring Continental Overdrive, Hero selection and custom world names to the standard ARM64 application. Keep old Classic worlds and saved terrain revisions. Preserve Classic creation in Advanced settings.
