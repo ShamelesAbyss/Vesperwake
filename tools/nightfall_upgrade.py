@@ -1,0 +1,131 @@
+"""Black-box v3 -> v4. Only entered from smoke_official_apk on a clean verified emulator."""
+import hashlib
+import json
+import time
+from smoke_official_apk import PKG, need, stage, xy
+
+BASELINE = "a40afa4c919dd7f2d0f739fd138bfbaa5629bad30c2f220001f7c90671bc63e9"
+
+
+def digest(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png):
+    old = args.previous or args.apk
+    need(digest(old) == BASELINE, "Unexpected v0.0.3 artifact")
+    abi = adb("shell", "getprop", "ro.product.cpu.abilist").strip()
+    stage("supported-abis " + abi)
+    need("arm64-v8a" in abi.split(","), "This image cannot execute the signed ARM64 packages")
+    report = dict(source=args.source_commit, run=args.workflow_run, baseline=BASELINE,
+                  abi=abi, physical_device=False, package=PKG, snapshots=[])
+
+    def checkpoint(name, **data):
+        image = png(name + ".png")
+        report["snapshots"].append(dict(stage=name, capture=image, **data))
+        (args.out / "upgrade.json").write_text(json.dumps(report, indent=2)+"\n")
+        stage(f"{name} {data}")
+
+    def open_title():
+        out = adb("shell","am","start","-W","-n",PKG+"/.AwakeningActivity",limit=80)
+        need("Status: ok" in out and "Error:" not in out, out)
+        end = time.monotonic() + 75
+        while time.monotonic() < end:
+            for entry in nodes():
+                resource = entry.get("resource-id","").split("/")[-1]
+                if resource == "awakening_enter": return
+                if resource == "awakening_skip":
+                    left,top,right,bottom = xy(entry)
+                    adb("shell","input","tap",(left+right)//2,(top+bottom)//2)
+                    break
+        raise RuntimeError("Title did not open")
+
+    def settle():
+        wait("Survey",seconds=90)
+        wait("Vesperwake world",prefix=True)
+        time.sleep(1)
+
+    def move(number, before):
+        left,top,right,bottom = xy(wait("Vesperwake world",prefix=True))
+        _,dock,_,_ = xy(wait("Jump" if number == 2 and "candidate" in report else "Vesperwake inventory hotbar"))
+        y = top + int((min(bottom,dock)-top)*.76)
+        adb("shell","input","touchscreen","swipe",left+int((right-left)*.16),y,
+            left+int((right-left)*.35),y,1150,limit=20)
+        time.sleep(1.5)
+        after = position(number)
+        need(after[0] > before[0], f"Expected eastward movement {before} -> {after}")
+        return after
+
+    def close():
+        adb("shell","input","keyevent","KEYCODE_HOME")
+        time.sleep(3)
+        adb("shell","am","force-stop",PKG)
+
+    def install(path, code):
+        options = ["-r"] if code == 4 else []
+        need("Success" in adb("install",*options,path,limit=150), "Install failed")
+        package = adb("shell","dumpsys","package",PKG)
+        need(f"versionCode={code} " in package and f"versionName=0.0.{code}" in package,
+             "Wrong installed game version")
+        uid = adb("shell","pm","list","packages","-U",PKG).strip()
+        need(uid.startswith(f"package:{PKG} uid:"), "Package UID unavailable")
+        stage(f"installed code {code} {uid}")
+        return uid
+
+    def resume():
+        open_title()
+        tap_id("awakening_enter")
+        settle()
+        return position(1), stock()
+
+    adb("shell","input","keyevent","KEYCODE_WAKEUP")
+    adb("shell","wm","dismiss-keyguard")
+    uid = install(old,3)
+    open_title()
+    tap_id("awakening_choose")
+    tap("World 1 · empty · create world")
+    wait("Start World 1")
+    tap("World seed, signed 64-bit integer")
+    adb("shell","input","text","8")
+    wait("8")
+    tap("Create")
+    wait("World 1 is ready")
+    tap("Enter expedition")
+    settle()
+    start = position(1)
+    saved = move(2,start)
+    inventory = stock()
+    checkpoint("v3-world", seed=8, start=start, moved=saved, inventory=inventory, uid=uid)
+    close()
+    restored, items = resume()
+    need(restored == saved and items == inventory, "Baseline save did not survive process exit")
+    checkpoint("v3-reopened", position=restored, inventory=items)
+    if not args.previous:
+        stage("BASELINE_ONLY_PASS")
+        return
+    close()
+    need(install(args.apk,4) == uid,"Application UID changed")
+    report["candidate"] = digest(args.apk)
+    restored, items = resume()
+    need(restored == saved and items == inventory,"In-place update changed position or inventory")
+    hero = wait("Equipment · ",prefix=True).get("content-desc")
+    checkpoint("v4-upgraded",position=restored, inventory=items, hero=hero, uid=uid)
+    moved = move(2,restored)
+    final_items = stock()
+    checkpoint("v4-gameplay",position=moved, inventory=final_items)
+    close()
+    again, items = resume()
+    need(again == moved and items == final_items, "v4 save did not reopen intact")
+    need(wait("Equipment · ",prefix=True).get("content-desc") == hero, "Hero changed")
+    checkpoint("v4-reopened",position=again, inventory=items, hero=hero)
+    tap("Survey")
+    tap("Manage")
+    wait("Session trailmarks")
+    tap("Worlds")
+    wait("Expeditions")
+    rows = [n.get("text","") for n in nodes()]
+    need(any("World 1" in x and "seed 8" in x and "active" in x for x in rows),
+         f"World 1 seed 8 is not active: {rows}")
+    checkpoint("v4-slot",seed=8)
+    stage("SIGNED_NIGHTFALL_UPGRADE_PASS")

@@ -79,7 +79,7 @@ def run(args):
         tree=ET.fromstring(xml)
         # Android's first immersive-mode explanation can temporarily own focus.
         # Dismiss this one system affordance on the verified disposable AVD only.
-        if nightfall:
+        if nightfall or getattr(args,"verify_upgrade",False):
             system=[n for n in tree.iter("node") if n.get("package") in ("android","com.android.systemui")]
             if find(system,"Viewing full screen",prefix=True,enabled=None) is not None:
                 ok=find(system,"Got it")
@@ -187,6 +187,14 @@ def run(args):
     need(bool(packages) and all(re.fullmatch(r"package:[A-Za-z0-9_.]+",p.strip()) for p in packages),
          "Cannot establish clean emulator package inventory")
     need(f"package:{PKG}" not in {p.strip() for p in packages},"Refuse to replace installed app")
+    if getattr(args,"verify_upgrade",False):
+        from nightfall_upgrade import exercise
+        try:
+            return exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png)
+        except Exception:
+            try: png("failure.png")
+            except Exception: pass
+            raise
     need("Success" in adb("install",args.apk,limit=95),"APK did not install")
     stage("exact-signed-apk-installed")
     try:
@@ -331,6 +339,7 @@ if __name__=="__main__":
     p.add_argument("apk",type=Path);p.add_argument("--serial",required=True);p.add_argument("--out",type=Path,required=True)
     p.add_argument("--source-commit",required=True);p.add_argument("--workflow-run",required=True)
     p.add_argument("--awakening",action="store_true");p.add_argument("--previous",type=Path)
+    p.add_argument("--verify-upgrade", action="store_true")
     p.add_argument("--vulkan-atlas-fixture",action="store_true")
     p.add_argument("--nightfall",action="store_true")
     run(p.parse_args())
