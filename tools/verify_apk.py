@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -29,7 +30,11 @@ def enforce(condition, why):
         raise ValueError(why)
 
 def run(tool, *args):
-    result = subprocess.run([str(tool), *map(str, args)], check=False,
+    command = [str(tool)]
+    if os.name == "nt" and Path(tool).name == "apksigner":
+        # Invoke the SDK jar directly to keep APK paths out of cmd.exe.
+        command = ["java", "-jar", str(Path(tool).parent / "lib" / "apksigner.jar")]
+    result = subprocess.run([*command, *map(str, args)], check=False,
                             text=True, capture_output=True, timeout=45)
     enforce(result.returncode == 0, f"{Path(tool).name} rejected the APK (exit {result.returncode})")
     return result.stdout
