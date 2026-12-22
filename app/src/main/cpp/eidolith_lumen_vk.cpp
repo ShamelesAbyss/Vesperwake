@@ -13,6 +13,7 @@
 
 #include "eidolith_lumen_budget.hpp"
 #include "eidolith_lumen_present.hpp"
+#include "eidolith_display_intervals.hpp"
 #include "eidolith_ruins.hpp"
 #include "eidolith_wild.hpp"
 #include "eidolith_owners.hpp"
@@ -60,7 +61,7 @@ struct IdleCore {
     VkPhysicalDevice physical{};
     VkDevice device{};
     uint32_t family{}, timestamp_bits{};
-    bool caps{}, maintenance{}, fences{};
+    bool caps{}, maintenance{}, fences{}, display_times{};
 };
 
 #ifdef VESPER_RIVER_IDLE_TRANSFER
@@ -237,6 +238,10 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
     uint64_t latest_epoch{1};
     PresentedCosts cached_costs{};
     uint64_t cached_backend_epoch{1};
+    DisplayIntervals published_times{};
+    uint64_t published_query_peak{};
+    uint32_t published_time_errors{};
+    bool timings_available{};
 
     bool has_pending_attach{false};
     ANativeWindow* pending_attach_window{nullptr};
@@ -329,6 +334,30 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
     bool has_surface_caps2{false};
     bool has_surface_maint1{false};
     bool use_present_fence{false};
+    bool display_times{false};
+    PFN_vkGetPastPresentationTimingGOOGLE past_times{};
+    uint32_t timing_id{};
+    DisplayIntervals display_history{};
+    uint64_t timing_query_peak_us{};
+    uint32_t timing_errors{};
+    std::string status_scratch;
+    // Never call the driver from an app thread or under the lifecycle lock.
+    void collectTimes() noexcept {
+        if (!past_times || (timing_id % 6u) != 0) return;
+        VkPastPresentationTimingGOOGLE rows[16]{};
+        uint32_t n=16;
+        const auto start=std::chrono::steady_clock::now();
+        const auto result=past_times(device,swapchain,&n,rows);
+        timing_query_peak_us=std::max(timing_query_peak_us,static_cast<uint64_t>(
+            std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now()-start).count()));
+        if (result!=VK_SUCCESS && result!=VK_INCOMPLETE) {
+            ++timing_errors;
+            past_times=nullptr;
+            return;
+        }
+        for (uint32_t i=0;i<n && i<16;++i)
+            display_history.accept(rows[i].presentID,rows[i].actualPresentTime);
+    }
 
     // Vulkan GPU timestamp query pool (async readback on completed slot fences).
     VkQueryPool gpu_ts_pool{VK_NULL_HANDLE};
@@ -440,16 +469,14 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
     void publishStatus() noexcept {
         // UI rebind/pause/detach revoke and publication share one lock. An
         // already submitted frame from the previous request cannot win the race.
-        std::lock_guard<std::mutex> lock(mu);
+        std::unique_lock<std::mutex> lock(mu);
         const bool current = lifecycle.requestEpoch() == latest_epoch && !paused && !shutdown_requested;
         const bool proven = current && lifecycle.hasFreshVulkanProof();
         const bool ready = current && lifecycle.swapchainReady();
-        proven_active.store(proven, std::memory_order_release);
-        swapchain_ready.store(ready, std::memory_order_release);
-        proven_epoch.store(proven ? lifecycle.requestEpoch() : 0, std::memory_order_release);
-        proven_generation.store(proven ? lifecycle.provenGeneration() : 0, std::memory_order_release);
-        frames_presented.store(lifecycle.framesPresentedTotal(), std::memory_order_relaxed);
-
+        // Status formatting used to hold the very lock that the UI needs
+        // to enqueue a frame and to sample proof. Format on the worker,
+        // recheck the epoch under the lock, then publish the whole snapshot.
+        lock.unlock();
         char buf[2560];
         char gpu_us_buf[32];
         char gpu_mean_buf[32];
@@ -534,11 +561,25 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
             static_cast<unsigned long long>(lifecycle.quarantinedSemaphores()),
             static_cast<unsigned long long>(lifecycle.quarantinedRetirements()),
             fallback_reason.c_str());
+        status_scratch.assign(buf);
+        lock.lock();
+        if (current != (lifecycle.requestEpoch() == latest_epoch && !paused && !shutdown_requested)) return;
+        proven_active.store(proven, std::memory_order_release);
+        swapchain_ready.store(ready, std::memory_order_release);
+        proven_epoch.store(proven ? lifecycle.requestEpoch() : 0, std::memory_order_release);
+        proven_generation.store(proven ? lifecycle.provenGeneration() : 0, std::memory_order_release);
+        frames_presented.store(lifecycle.framesPresentedTotal(), std::memory_order_relaxed);
+
+        if (published_times.id!=display_history.id || published_times.invalid!=display_history.invalid ||
+            cached_backend_epoch!=lifecycle.requestEpoch()) published_times=display_history;
+        published_query_peak=timing_query_peak_us;
+        published_time_errors=timing_errors;
+        timings_available=past_times!=nullptr;
         cached_costs = {gpu_ts_supported ? gpu_us : -1, last_queue_age_us, last_fence_wait_us,
                         last_build_quads_us, last_acquire_us, last_record_us, last_submit_us,
                         last_present_us};
         cached_backend_epoch = lifecycle.requestEpoch();
-        cached_backend_json = buf;
+        cached_backend_json.swap(status_scratch);
     }
 
     uint32_t findMemoryType(uint32_t type_filter, VkMemoryPropertyFlags props) const noexcept {
@@ -732,7 +773,7 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
                         surface = VK_NULL_HANDLE;
                     }
                     retiring = {instance,phys_device,device,queue_family,timestamp_valid_bits,
-                                has_surface_caps2,has_surface_maint1,use_present_fence};
+                                has_surface_caps2,has_surface_maint1,use_present_fence,display_times};
                     instance = VK_NULL_HANDLE;
                     RIVER_AT("device-idle");
                 } else {
@@ -777,6 +818,7 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
             has_surface_caps2 = idle.caps;
             has_surface_maint1 = idle.maintenance;
             use_present_fence = idle.fences;
+            display_times = idle.display_times;
             VkPhysicalDeviceProperties properties{};
             vkGetPhysicalDeviceProperties(phys_device, &properties);
             device_name = properties.deviceName;
@@ -882,6 +924,8 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         }
 
         std::vector<const char*> dev_exts = {VK_KHR_SWAPCHAIN_EXTENSION_NAME};
+        display_times = hasDeviceExt(phys_device, VK_GOOGLE_DISPLAY_TIMING_EXTENSION_NAME);
+        if (display_times) dev_exts.push_back(VK_GOOGLE_DISPLAY_TIMING_EXTENSION_NAME);
         if (enable_swap_maint1) dev_exts.push_back(VK_EXT_SWAPCHAIN_MAINTENANCE_1_EXTENSION_NAME);
 
         const float prio = 1.0f;
@@ -914,6 +958,8 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         if (device != VK_NULL_HANDLE) return device_ready;
         if (instance || !acquireDeviceCore()) return false;
         vkGetDeviceQueue(device, queue_family, 0, &queue);
+        if (display_times) past_times = reinterpret_cast<PFN_vkGetPastPresentationTimingGOOGLE>(
+            vkGetDeviceProcAddr(device, "vkGetPastPresentationTimingGOOGLE"));
 
         VkCommandPoolCreateInfo pci{};
         pci.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
@@ -1550,6 +1596,8 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         }
 
         swapchain = new_sw;
+        timing_id=0;
+        display_history={};
         swapchain_format = chosen.format;
         swapchain_extent = extent;
         current_transform = caps.currentTransform;
@@ -2190,7 +2238,18 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         }
 
         VkPresentInfoKHR pi{VK_STRUCTURE_TYPE_PRESENT_INFO_KHR};
+        VkPresentTimeGOOGLE time{};
+        VkPresentTimesInfoGOOGLE times{};
         pi.pNext = present_pnext;
+        if (past_times && timing_id!=UINT32_MAX) {
+            time.presentID=++timing_id;
+            // Zero desiredPresentTime preserves the application's existing pacing.
+            times.sType=VK_STRUCTURE_TYPE_PRESENT_TIMES_INFO_GOOGLE;
+            times.pNext=present_pnext;
+            times.swapchainCount=1;
+            times.pTimes=&time;
+            pi.pNext=&times;
+        }
         pi.waitSemaphoreCount = 1;
         pi.pWaitSemaphores = &img.render_finished;
         pi.swapchainCount = 1;
@@ -2204,6 +2263,7 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
                 std::chrono::steady_clock::now() - t_pres0).count());
         img.lifecycle.onPresentSubmitted();
         if (pres == VK_SUCCESS) {
+            collectTimes();
             lifecycle.onPresentResult(PresentOutcome::Success, frame.epoch);
             if (lifecycle.hasFreshVulkanProof()) fallback_reason = "none";
         } else if (pres == VK_SUBOPTIMAL_KHR || pres == VK_ERROR_OUT_OF_DATE_KHR) {
@@ -2784,12 +2844,31 @@ int64_t DirectVulkanRenderer::lastGpuPassUs() const noexcept {
 
 std::string DirectVulkanRenderer::backendInfoJson() const {
     if (!state_) return "{\"active_backend\":\"UNINITIALIZED\"}";
-    std::lock_guard<std::mutex> lock(state_->mu);
+    std::unique_lock<std::mutex> lock(state_->mu);
     if (state_->cached_backend_epoch != state_->latest_epoch) {
         return "{\"active_backend\":\"SURFACE_UNAVAILABLE\",\"proven_direct_vulkan\":false,"
                "\"display_timing_fps\":\"unmeasured\",\"fallback_reason\":\"surface_epoch_pending\"}";
     }
-    return state_->cached_backend_json;
+    auto json=state_->cached_backend_json;
+    const auto times=state_->published_times;
+    const auto available=state_->timings_available;
+    const auto peak=state_->published_query_peak;
+    const auto errors=state_->published_time_errors;
+    lock.unlock();
+    const auto r=times.report();
+    if (!json.empty() && json.back()=='}') {
+        json.pop_back();
+        char extra[512];
+        std::snprintf(extra,sizeof(extra),
+          ",\"display_intervals\":{\"source\":\"%s\",\"samples\":%u,\"median_us\":%u,"
+          "\"p95_us\":%u,\"p99_us\":%u,\"worst_us\":%llu,\"missing_ids\":%llu,"
+          "\"invalid\":%llu,\"query_peak_us\":%llu,\"query_errors\":%u}}",
+          available ? "VK_GOOGLE_display_timing" : "unavailable",r.n,r.median,r.p95,r.p99,
+          static_cast<unsigned long long>(times.worst_us),static_cast<unsigned long long>(times.missing_ids),
+          static_cast<unsigned long long>(times.invalid),static_cast<unsigned long long>(peak),errors);
+        json+=extra;
+    }
+    return json;
 }
 
 } // namespace eidolith::lumen

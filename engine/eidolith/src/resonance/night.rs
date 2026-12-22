@@ -290,8 +290,14 @@ impl Score {
         if key == self.active.key {
             return;
         }
-        // Never accumulate voices on rapid boundary crossings. Let the
-        // current pair finish its exchange before accepting another cue.
+        // A retreat during a crossfade reverses the same two oscillators.
+        // Complementing the envelope preserves the instantaneous weights.
+        if key == self.old.key && self.fade < 1.0 {
+            std::mem::swap(&mut self.active, &mut self.old);
+            self.fade = 1.0 - self.fade;
+            return;
+        }
+        // A third destination waits until the current pair settles.
         if self.old.key != 0 && self.fade < 1.0 {
             return;
         }
@@ -525,6 +531,10 @@ impl Air {
         };
         // Two fixed voices even if the player oscillates across a boundary.
         // Preserve the gesture across day, weather and battle changes.
+        if self.accent.id != id && self.tail.id == id && id != 0 && self.exchange < 1.0 {
+            std::mem::swap(&mut self.accent, &mut self.tail);
+            self.exchange = 1.0 - self.exchange;
+        }
         if self.accent.id != id && (self.tail.id == 0 || self.exchange >= 1.0) {
             self.tail = std::mem::replace(
                 &mut self.accent,
@@ -864,6 +874,30 @@ mod tests {
             pcm(1, false, false, 92, false, true),
             pcm(1, false, false, 92, true, true)
         );
+    }
+    #[test]
+    fn stepping_back_across_the_ridge_keeps_the_phrase() {
+        let mut s = Score::default();
+        s.prepare(3, 1, 48000.0);
+        for _ in 0..6021 {
+            s.sample();
+        }
+        for _ in 0..24 {
+            s.prepare(6, 2, 48000.0);
+            for _ in 0..96 {
+                s.sample();
+            }
+            let phase = s.old.phase;
+            let weight = 1.0 - s.fade;
+            s.prepare(3, 1, 48000.0);
+            assert_eq!(s.active.phase, phase);
+            assert_eq!(s.fade, weight);
+            for _ in 0..12 {
+                s.sample();
+            }
+        }
+        assert_eq!(s.active.key & 255, 3);
+        assert!(s.active.meter > 0.0);
     }
     #[test]
     fn region_exchange_is_continuous_and_respects_pause() {
