@@ -48,6 +48,42 @@ ROLES = {
 }
 
 
+# WLD1 duel rows. Tell, second tell, impact, opening, defeat, player defeat.
+# Bell and Furnace have neutral facing. Regent uses two multipart subfolders.
+DUELS = {
+    1: ('thorn-windup','crown-opens','thorn-thrust','stagger','seed-settle','open-arch-idle'),
+    2: ('engraved-windup','reinforcement-guard','pendulum-strike','clapper-reveal','inert-collapse','suspension-idle'),
+    3: ('raise-grab-recover','mantle-reveal','close-pincer-snap','pearl-shield-reaction','seabed-settle','poised-idle'),
+    4: ('inscribe','climb','gale','stagger','spent','hover'),
+    5: ('brace-shield','pilon-walk','fore-pile-stomp','lost-footing','kiln-shutdown','cold-suspension'),
+    6: ('pressure-telegraph','arrival','attack','hurt','defeat','idle'),
+    7: ('warning-displacement','gathering-entrance','outward-division','asymmetric-recoil','quiet-low-settle','empty-vigil'),
+    8: ('raise-amber-halo','mantle-offering','weathered-mantle-sweep','expose-narrow-recess','spent-low-repose','enshrined-idle'),
+    9: ('catch','arrival','conduit','stagger','spent','idle'),
+    10: ('rise','mantle','decree','recoil','spent','throne-idle'),
+}
+
+
+def boss_clips(z):
+    if 'PART-MANIFEST.json' in z.namelist():
+        part=json.loads(z.read('PART-MANIFEST.json'))
+        for name in part['included_clip_directories']:
+            prefix='runtime/'+name+'/'
+            c=json.loads(z.read(prefix+'manifest.json'))
+            yield name, c['loop'], {d:[(prefix+c['atlas'], f['rect'], c['pivot_px'], f['duration_ms'])
+                                      for f in c['poses'] if f['facing']==d] for d in ('east','west')}
+        return
+    m=json.loads(z.read('manifest.json'))
+    if 'render_origin_px' in m:
+        assert m['facing']=='neutral'
+        for c in m['clips']:
+            yield c['name'],c['loop'],{'east':[(c['atlas'],f['rect'],m['render_origin_px'],f['duration_ms'])
+                                               for f in c['frames']]}
+        return
+    for name,loop,dirs in clips(z,m):
+        yield name,loop,{'east':dirs['neutral']} if 'neutral' in dirs else dirs
+
+
 def clips(z, m):
     """Yield name, looping and lists of (texture, XYWH, pivot, duration_ms) by facing."""
     def cells(c, pivot, rect='rects'):
@@ -107,11 +143,11 @@ def clips(z, m):
 
 # Fixed density per sheet, not per pose. Keep original pivot and timing even
 # when a spreading wing or an attack changes the occupied rectangle.
-def cell(sheet, rect, pivot):
+def cell(sheet, rect, pivot, density):
     x,y,w,h = rect
     assert x>=0 and y>=0 and x+w<=sheet.width and y+h<=sheet.height
     sprite = sheet.crop((x,y,x+w,y+h))
-    scale = 42/max(w,h)
+    scale = density/max(w,h)
     width,height = round(w*scale), round(h*scale)
     sprite = sprite.resize((width,height), Image.Resampling.LANCZOS)
     bounds = sprite.getbbox()
@@ -122,11 +158,35 @@ def cell(sheet, rect, pivot):
 def compile_atlas():
     frames, tracks, actors, images, labels = [], [], [], [], []
     seen = {}
+    def process(kind,slug,label,loop,faces,z,density):
+        labels.append((kind,slug,label,'both' if 'west' in faces else ('neutral' if density!=42 else 'reflect'),int(loop),
+                       len(faces['east']),sum(f[-1] for f in faces['east'])))
+        first = len(frames)
+        for direction in ('east','west'):
+            if direction not in faces:
+                break
+            assert len(faces[direction]) == len(faces['east'])
+            tex = None
+            elapsed = 0
+            for sheet,rect,pivot,ms in faces[direction]:
+                assert 0 < ms < 65536
+                if tex is None:
+                    tex = Image.open(io.BytesIO(z.read(sheet))).convert('RGBA')
+                image,origin = cell(tex, rect, pivot, density)
+                key = image.size,image.tobytes()
+                if key not in seen:
+                    seen[key]=len(images)
+                    images.append(image)
+                elapsed+=ms
+                frames.append((seen[key],*origin,elapsed))
+            assert elapsed == labels[-1][-1]
+        tracks.append((first,len(faces['east']),int('west' in faces),int(loop)))
+
     packs=json.loads((BASE/'tools/foundry-packs.json').read_text())
     assert [x[0] for x in packs] == list(range(4,44))
     with (BASE/'docs/LIVING_ATLAS.tsv').open(encoding='utf8') as fd:
         ledger={row['game_cross_reference']:row for row in csv.DictReader(fd, delimiter='\t')}
-    for kind,slug,path,blob,sha in packs:
+    def fetch(path,blob,sha):
         file = CACHE / Path(path).name
         if not file.exists() and '--fetch' in sys.argv:
             data = subprocess.check_output(['gh','api','repos/ShamelesAbyss/Chimera-Foundry/git/blobs/'+blob,
@@ -134,7 +194,9 @@ def compile_atlas():
             assert hashlib.sha256(data).hexdigest() == sha
             file.write_bytes(data)
         assert hashlib.sha256(file.read_bytes()).hexdigest() == sha
-        with zipfile.ZipFile(file) as z:
+        return zipfile.ZipFile(file)
+    for kind,slug,path,blob,sha in packs:
+        with fetch(path,blob,sha) as z:
             m = json.loads(z.read('manifest.json'))
             assert ledger[f'WLD1 actor {kind}']['reference_name'].lower().replace(' ','-') == slug
             available = list(clips(z,m))
@@ -143,30 +205,19 @@ def compile_atlas():
                 label, loop, faces = available[index]
                 assert not label.startswith('detached') and 'east' in faces
                 lut[index] = len(tracks)
-                labels.append((kind,slug,label,'both' if 'west' in faces else 'reflect',int(loop),
-                               len(faces['east']),sum(f[-1] for f in faces['east'])))
-                first = len(frames)
-                for direction in ('east','west'):
-                    if direction not in faces:
-                        break
-                    assert len(faces[direction]) == len(faces['east'])
-                    tex = None
-                    elapsed = 0
-                    for sheet,rect,pivot,ms in faces[direction]:
-                        assert 0 < ms < 65536
-                        if tex is None:
-                            tex = Image.open(io.BytesIO(z.read(sheet))).convert('RGBA')
-                        image,origin = cell(tex, rect, pivot)
-                        key = image.size,image.tobytes()
-                        if key not in seen:
-                            seen[key]=len(images)
-                            images.append(image)
-                        elapsed+=ms
-                        frames.append((seen[key],*origin,elapsed))
-                    assert elapsed == labels[-1][-1]
-                tracks.append((first,len(faces['east']),int('west' in faces),int(loop)))
+                process(kind,slug,label,loop,faces,z,42)
             actors.append([lut[i] for i in ROLES[kind]])
-    width = 1536
+    boss_packs=json.loads((BASE/'tools/foundry-bosses.json').read_text())
+    duels={}
+    for kind,slug,path,blob,sha in boss_packs:
+        with fetch(path,blob,sha) as z:
+            for label,loop,faces in boss_clips(z):
+                if label in DUELS[kind]:
+                    assert (kind,label) not in duels
+                    duels[kind,label] = len(tracks)
+                    process('duel-'+str(kind),slug,label,loop,faces,z,68)
+    assert len(duels)==60
+    width = 1792
     x=y=height=0
     coords={}
     for index in sorted(range(len(images)),key=lambda i:-images[i].height):
@@ -197,6 +248,7 @@ def compile_atlas():
         array('Frame cells[]', [(*coords[i],dx,dy,t) for i,dx,dy,t in frames])
         array('Track tracks[]',tracks)
         array('unsigned short bodies[][8]',actors)
+        array('unsigned short bosses[][6]',[[duels[k,l] for l in row] for k,row in DUELS.items()])
     with (BASE/'docs/FOUNDRY_RUNTIME.tsv').open('w',encoding='utf8',newline='') as out:
         writer=csv.writer(out,delimiter='\t',lineterminator='\n')
         writer.writerow(['WLD1','actor','motion','facing','loop','frames_per_facing','duration_ms'])

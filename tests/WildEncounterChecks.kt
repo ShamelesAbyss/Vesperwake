@@ -42,6 +42,10 @@ fun main(){
             w[15]=72
             check(render(0)>0)
             check(render(121)>0)
+            val slot=(0 until q.count).single { q.flags[it] == (14 or LumenQuadBatch.FLAG_CRITICAL) }
+            val j=slot*16
+            check(q.floats[j+12]==id.toFloat() && q.floats[j+13]==state.toFloat())
+            check(q.floats[j+14]==72f && kotlin.math.abs(q.floats[j+15])==122f)
         }
     }
     println("Sundering, reduced motion, post-claim bank/sky/gate, 1100 encounter projections, peak "+q.peak+" quads")

@@ -36,6 +36,24 @@ int main() {
         }
     }
     Playback clock;
+    static_assert(std::size(bosses)==10);
+    for (const auto& row:bosses) for (auto i:row) assert(i<std::size(tracks));
+    for (unsigned id=1;id<=10;++id) {
+        for (unsigned phase=1;phase<=5;++phase) for (int wave:{-1,1}) {
+            for (unsigned tick=0;tick<300;++tick) {
+                clock.begin();
+                Q q{10,15,110,115,0,0,1,1,1,.8f,.6f,1,float(id),float(phase),
+                    float(wave)*float(299-tick),float(wave)*float(1+tick%240),14};
+                assert(clock.duel(q) && q.flags==4);
+                assert(q.u0>0 && q.u1<=1.f && q.v0>512.f/height && q.v1<1.f);
+                assert(q.x1>q.x0 && q.y1>q.y0 && q.br==q.tr && q.ba==1.f);
+            }
+        }
+    }
+    Q malformed{};
+    assert(!clock.duel(malformed));
+    malformed.br=std::nanf("");
+    assert(!clock.duel(malformed));
     Q out[kAtlasAnimalBudget]{};
     for (int id=4;id<=43;++id) {
         bool changed=false;
@@ -60,6 +78,6 @@ int main() {
         }
         assert(changed);
     }
-    std::printf("WLD1 body playback verified: %zu tracks, %zu directional poses, 343200 draws\n",
+    std::printf("WLD1 body playback verified: %zu tracks, %zu directional poses, 343200 visitors plus 30000 duel draws\n",
                 std::size(tracks), std::size(cells));
 }
