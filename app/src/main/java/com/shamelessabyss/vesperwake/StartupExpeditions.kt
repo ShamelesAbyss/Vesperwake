@@ -39,7 +39,7 @@ internal class StartupExpeditions(
         WorldLane.worker.execute {
             val rows = WorldSlot.entries.map { slot ->
                 val existing = runCatching { directory.open(slot) }.getOrNull()
-                Row(slot,existing?.state,existing?.seed,existing?.terrainLabel().orEmpty(),
+                Row(slot,existing?.state,existing?.seed,existing?.let { it.terrainLabel()+it.discoveryLabel() }.orEmpty(),
                     if(existing?.state==SlotState.READY)HeroWardrobe(activity).displayName(slot) else slot.displayName)
             }
             main.post {
@@ -98,12 +98,13 @@ internal class StartupExpeditions(
     }
 
     private fun create(directory: SlotDirectory, slot: WorldSlot, plan: ExpeditionPlan) {
-        val saving = AlertDialog.Builder(activity,R.style.VesperFieldworkDialog).setTitle("Creating ${slot.displayName}")
+        val progress=if(plan.continentalSize!=null)CreationProgress(activity,slot,plan) else null
+        val saving = progress?.dialog ?: AlertDialog.Builder(activity,R.style.VesperFieldworkDialog).setTitle("Creating ${slot.displayName}")
             .setMessage("Verifying a new save in this empty slot…").setCancelable(false).create()
         show(saving)
         WorldLane.worker.execute {
             val made = runCatching { plan.commit(activity,directory,slot) { stage ->
-                main.post { if(owns(saving))saving.setMessage(stage) }
+                if(progress!=null)main.post { if(owns(saving))progress.showStep(stage) }
             } }.getOrNull()
             main.post {
                 if (!owns(saving)) return@post

@@ -10,6 +10,7 @@ import android.widget.*
 import com.shamelessabyss.vesperwake.core.*
 
 internal fun SlotOpening.terrainLabel():String=when(world?.savedTerrainProfile) {
+    5 -> " · Continental · Nightfall"
     4 -> " · Continental · Overdrive"
     3 -> " · Continental · Watershed"
     2 -> " · Continental · Deep Country"
@@ -18,20 +19,24 @@ internal fun SlotOpening.terrainLabel():String=when(world?.savedTerrainProfile) 
     else -> ""
 }
 
+internal fun SlotOpening.discoveryLabel():String =
+    world?.savedDiscoveryCount?.let { " · $it/9 discovered" }.orEmpty()
+
 /** A plan has no side effects until Create. Commit on WorldLane only. */
 internal data class ExpeditionPlan(val seed:String,val continentalSize:Int?,val difficulty:Int,
-    val oath:HeroIdentity?,val watershed:Boolean,val overdrive:Boolean,val name:String="") {
-    fun commit(activity:Activity,slotDirectory:SlotDirectory,slot:WorldSlot,progress:(String)->Unit={}):WorldCreation {
+    val oath:HeroIdentity?,val watershed:Boolean,val overdrive:Boolean,val unified:Boolean=false,val name:String="") {
+    fun commit(activity:Activity,slotDirectory:SlotDirectory,slot:WorldSlot,progress:(CreationStep)->Unit={}):WorldCreation {
         val wardrobe=HeroWardrobe(activity)
         val eidolithRuntime=EidolithNativeRuntime() // detached encoder, never started
-        progress(if(continentalSize==null)"Preparing Classic terrain…" else "Forging continental terrain and waterways…")
+        progress(CreationStep.CHECK)
         val creation=seed.let { raw ->
             if(continentalSize==null) slotDirectory.createWithReceipt(slot,raw) else {
                 // Pure native world creation: no active runtime, surfaces or audio are touched.
                 val parsed=WorldSlots.parseSeed(raw)
                 val bytes=if(parsed!=null && slot!=WorldSlot.LEGACY && slotDirectory.files(slot).vacant) {
                     val id=java.util.UUID.randomUUID()
-                    if(watershed || overdrive) eidolithRuntime.createWatershed(parsed,id,continentalSize,difficulty,oath?.id,overdrive)?.takeIf {
+                    progress(CreationStep.FORGE)
+                    if(watershed || overdrive) eidolithRuntime.createWatershed(parsed,id,continentalSize,difficulty,oath?.id,overdrive,unified=unified)?.takeIf {
                         oath==null || wardrobe.reserve(slot,oath,id)
                     } else if(oath==null) eidolithRuntime.createContinentalSave(parsed,id.mostSignificantBits,id.leastSignificantBits,continentalSize,difficulty)
                     else eidolithRuntime.createOathSave(parsed,id,continentalSize,difficulty,oath.id)?.takeIf {
@@ -39,12 +44,24 @@ internal data class ExpeditionPlan(val seed:String,val continentalSize:Int?,val 
                     }
                 } else null
                 if(bytes!=null) {
-                    progress("Saving the world and checking its identity…")
-                    slotDirectory.createContinentalWithReceipt(slot,bytes)
+                    val expected=when {
+                        unified -> 5
+                        overdrive -> 4
+                        watershed -> 3
+                        else -> null
+                    }
+                    slotDirectory.createContinentalWithReceipt(slot,bytes,expected) { actual ->
+                        progress(when(actual) {
+                            ContinentalWriteStep.VALIDATE -> CreationStep.VALIDATE
+                            ContinentalWriteStep.PUBLISH -> CreationStep.WRITE
+                            ContinentalWriteStep.REOPEN -> CreationStep.REOPEN
+                        })
+                    }
                 }
                 else WorldCreation(WorldCreationStatus.NOT_CREATED,slotDirectory.open(slot))
             }
         }
+        if(creation.status==WorldCreationStatus.CREATED)progress(CreationStep.BIND)
         wardrobe.assign(creation,name)
         if(oath!=null && slotDirectory.files(slot).vacant) wardrobe.releaseVacant(slot)
         return creation
@@ -53,10 +70,15 @@ internal data class ExpeditionPlan(val seed:String,val continentalSize:Int?,val 
 
 internal fun planExpedition(activity:Activity,slot:WorldSlot,replaceDialog:(AlertDialog)->Unit,
     ownsModal:(DialogInterface)->Boolean,create:(ExpeditionPlan)->Unit) {
-    if(BuildConfig.NIGHTFALL && !BuildConfig.RIVER_REPORT) {
-        planNightfall(activity,slot,replaceDialog,ownsModal,create)
-        return
-    }
+    if(BuildConfig.NIGHTFALL) {
+        planNightfall(activity,slot,replaceDialog,ownsModal,create) {
+            if(BuildConfig.RIVER_REPORT)planFixture(activity,slot,replaceDialog,ownsModal,create)
+        }
+    } else planFixture(activity,slot,replaceDialog,ownsModal,create)
+}
+
+private fun planFixture(activity:Activity,slot:WorldSlot,replaceDialog:(AlertDialog)->Unit,
+    ownsModal:(DialogInterface)->Boolean,create:(ExpeditionPlan)->Unit) {
     val edit=EditText(activity).apply {
         hint="World seed"
         contentDescription="World seed, signed 64-bit integer"
@@ -97,8 +119,15 @@ internal fun planExpedition(activity:Activity,slot:WorldSlot,replaceDialog:(Aler
         setText(R.string.overdrive_fault_country)
         visibility=View.GONE
     }
+    val replay=CheckBox(activity).apply {
+        text="QA · replay original Overdrive terrain"
+        visibility=View.GONE
+    }
     watershed.setOnCheckedChangeListener { _,on->if(on) overdrive.isChecked=false }
-    overdrive.setOnCheckedChangeListener { _,on->if(on) watershed.isChecked=false }
+    overdrive.setOnCheckedChangeListener { _,on->
+        if(on) watershed.isChecked=false else replay.isChecked=false
+        replay.visibility=if(on && BuildConfig.RIVER_REPORT)View.VISIBLE else View.GONE
+    }
     continental.setOnCheckedChangeListener { _, checked ->
         overdrive.visibility=if(checked && BuildConfig.NIGHTFALL) View.VISIBLE else View.GONE
         if(!checked) overdrive.isChecked=false
@@ -154,6 +183,7 @@ internal fun planExpedition(activity:Activity,slot:WorldSlot,replaceDialog:(Aler
         addView(choices,LinearLayout.LayoutParams(-1,-2))
         addView(watershed,LinearLayout.LayoutParams(-1,-2))
         addView(overdrive,LinearLayout.LayoutParams(-1,-2))
+        if(expeditions)addView(replay,LinearLayout.LayoutParams(-1,-2))
         addView(permanent,LinearLayout.LayoutParams(-1,-2))
         if(expeditions) {
             addView(quarry,LinearLayout.LayoutParams(-1,-2))
@@ -173,7 +203,7 @@ internal fun planExpedition(activity:Activity,slot:WorldSlot,replaceDialog:(Aler
     fun describe() {
         val mode=when {
             !continental.isChecked -> "Classic · original terrain"
-            overdrive.isChecked -> "Overdrive · living expedition"
+            overdrive.isChecked -> if(replay.isChecked)"Overdrive · living expedition" else "Continental · Nightfall"
             watershed.isChecked -> "Watershed · experimental"
             else -> "Continental · Deep Country"
         }
@@ -182,10 +212,12 @@ internal fun planExpedition(activity:Activity,slot:WorldSlot,replaceDialog:(Aler
         hint.text=preset?.hint.orEmpty()
         hint.visibility=if(preset==null) View.GONE else View.VISIBLE
     }
-    for(toggle in listOf(continental,watershed,overdrive)) toggle.setOnClickListener { describe() }
+    for(toggle in listOf(continental,watershed,overdrive,replay)) toggle.setOnClickListener { describe() }
     describe()
     replaceDialog(prompt)
     if(!ownsModal(prompt)) return
+    // Original benchmark terrain requires an explicit QA fixture or replay opt-in.
+    fun unified()=overdrive.isChecked && !replay.isChecked
     fun fill(seed:Long,overdriveRoute:Boolean) {
         if(!ownsModal(prompt)) return
         continental.isChecked=overdriveRoute
@@ -197,6 +229,7 @@ internal fun planExpedition(activity:Activity,slot:WorldSlot,replaceDialog:(Aler
         }
         edit.error=null
         edit.setText(seed.toString())
+        replay.isChecked=overdriveRoute
         edit.setSelection(edit.length())
         describe()
         scroll.post { scroll.scrollTo(0,0) }
@@ -213,6 +246,7 @@ internal fun planExpedition(activity:Activity,slot:WorldSlot,replaceDialog:(Aler
     edit.addTextChangedListener(object:TextWatcher {
         override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int) {}
         override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int) {
+            replay.isChecked=false
             describe()
         }
         override fun afterTextChanged(s:Editable?) {}
@@ -233,9 +267,9 @@ internal fun planExpedition(activity:Activity,slot:WorldSlot,replaceDialog:(Aler
                     .setMessage("This Hero will be bound to this world alone. Other worlds using this look will switch to the original Surveyor. At zero Life this Hero retires forever, even on Easy. The world, gear and recovery pack remain for the Surveyor. Other Heroes stay safe.")
                     .setNegativeButton("Cancel"){origin,_->if(ownsModal(origin)) replaceDialog(prompt)}
                     .setPositiveButton("Bind one life"){origin,_->
-                        if(ownsModal(origin)) create(ExpeditionPlan(seed,size,difficulty,candidate,watershed.isChecked,overdrive.isChecked))
+                        if(ownsModal(origin)) create(ExpeditionPlan(seed,size,difficulty,candidate,watershed.isChecked,overdrive.isChecked,unified()))
                     }.create())
-            }else create(ExpeditionPlan(seed,sizes.selectedItemPosition.takeIf { continental.isChecked },combat.selectedItemPosition,null,watershed.isChecked,overdrive.isChecked))
+            }else create(ExpeditionPlan(seed,sizes.selectedItemPosition.takeIf { continental.isChecked },combat.selectedItemPosition,null,watershed.isChecked,overdrive.isChecked,unified()))
         }
     }
 }
