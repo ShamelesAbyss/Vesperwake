@@ -105,6 +105,7 @@ class Sandbox(val seed: Long) {
             if (ContinentalSlotSave.matches(bytes))
                 decodeSnapshot(ContinentalSlotSave.innerSnapshot(bytes), continentalMirror = true).also {
                     it.savedTerrainProfile=ContinentalSlotSave.verifiedProfile(bytes)
+                    it.savedDiscoveryCount=ContinentalSlotSave.verifiedDiscoveryCount(bytes)
                 }
             else decode(bytes)
 
@@ -175,6 +176,9 @@ class Sandbox(val seed: Long) {
     }
     var savedTerrainProfile: Int = 0
         private set
+    /** Last decoded WAY1 receipt. Never used to grant active gameplay progress. */
+    var savedDiscoveryCount: Int? = null
+        private set
     private var continentalMirror = false
     val usesContinentalGenerator: Boolean get() = continentalMirror || nativeContinental
     private val inventory = IntArray(tiles.size)
@@ -213,6 +217,7 @@ class Sandbox(val seed: Long) {
         val decoded = decodeNativeSlotMirror(bytes)
         continentalMirror = decoded.continentalMirror
         savedTerrainProfile = decoded.savedTerrainProfile
+        savedDiscoveryCount = decoded.savedDiscoveryCount
         edits.clear()
         edits.putAll(decoded.edits)
         x = decoded.x

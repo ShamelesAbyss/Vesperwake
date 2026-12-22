@@ -23,7 +23,7 @@ private fun checkLeatReadback(dir: SlotDirectory) {
     val bytes = hex.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
     val b = ByteBuffer.wrap(bytes)
     check(b.getShort(4).toInt() == 4 && b.getShort(6).toInt() == 2)
-    check(ContinentalSlotSave.MAX_BYTES == 337248)
+    check(ContinentalSlotSave.MAX_BYTES == 337256)
     val start = 38 + b.getInt(34)
     val roots = start + b.getInt(start + 4)
     check(b.getInt(start) == 0x4c455431 && b.getInt(roots) == 0x52525431)
@@ -71,9 +71,67 @@ private fun checkLeatReadback(dir: SlotDirectory) {
     println("CONTINENTAL_LEAT_READBACK_PASS")
 }
 
+// Structural fixtures exercise the mirror only. Rust owns generation and discovery.
+private fun checkWaypoints(dir: SlotDirectory) {
+    val base = wrapForTest(142L, 5, Sandbox.begin(142L).encode())
+    val trailer = base.size - 4
+    fun seal(bytes: ByteArray): ByteArray {
+        val end = bytes.size - 4
+        ByteBuffer.wrap(bytes).putInt(end, CRC32().apply { update(bytes, 0, end) }.value.toInt())
+        return bytes
+    }
+    fun saved(mask: Int, profile: Int = 5, marker: Char = 'U'): ByteArray {
+        val bytes = base.copyOf(base.size + 8)
+        ByteBuffer.wrap(bytes).putShort(6, profile.toShort()).put(33, marker.code.toByte())
+            .putInt(trailer, 0x57415931).putInt(trailer + 4, mask)
+        return seal(bytes)
+    }
+    fun reject(bytes: ByteArray) {
+        check(runCatching { Sandbox.decodeNativeSlotMirror(bytes) }.isFailure)
+        val phases = mutableListOf<ContinentalWriteStep>()
+        val result = dir.createContinentalWithReceipt(WorldSlot.TWO, bytes) { phases.add(it) }
+        check(result.status == WorldCreationStatus.NOT_CREATED && dir.files(WorldSlot.TWO).vacant)
+        check(phases == listOf(ContinentalWriteStep.VALIDATE))
+    }
+    val fresh = saved(0)
+    val phases = mutableListOf<ContinentalWriteStep>()
+    check(dir.createContinentalWithReceipt(WorldSlot.ONE, fresh, 5) { phases.add(it) }.status == WorldCreationStatus.CREATED)
+    check(phases == ContinentalWriteStep.entries)
+    check(dir.open(WorldSlot.ONE).world!!.savedDiscoveryCount == 0)
+    check(dir.createContinentalWithReceipt(WorldSlot.TWO, base, 5).status == WorldCreationStatus.NOT_CREATED)
+    check(dir.files(WorldSlot.TWO).vacant)
+    val across = saved(0x101)
+    check(dir.commitCurrent(WorldSlot.ONE, fresh, across))
+    check(dir.open(WorldSlot.ONE).world!!.savedDiscoveryCount == 2)
+    for (mask in 0..511) {
+        val mirror = Sandbox.decodeNativeSlotMirror(saved(mask))
+        check(mirror.savedTerrainProfile == 5 && mirror.savedDiscoveryCount == mask.countOneBits())
+        check(mirror.encodeOrNull() == null)
+    }
+    for ((profile, marker) in listOf(1 to '\u0000', 2 to '\u0000', 3 to 'W', 4 to 'C')) {
+        val extended = saved(0, profile, marker)
+        reject(extended)
+        val legacy = seal(extended.copyOf(base.size))
+        val old = Sandbox.decodeNativeSlotMirror(legacy)
+        check(old.savedTerrainProfile == profile && old.savedDiscoveryCount == null)
+        check(!dir.commitCurrent(WorldSlot.ONE, across, legacy))
+    }
+    reject(saved(1, marker = 'C'))
+    reject(saved(1, marker = 'W'))
+    reject(saved(1, profile = 6))
+    for (mask in listOf(512, -1, Int.MIN_VALUE)) reject(saved(mask))
+    for (i in 0..7) reject(seal(fresh.copyOf(base.size + i)))
+    reject(seal(fresh.copyOf(fresh.size + 1)))
+    reject(seal(fresh.copyOf().also { it[trailer] = 0 }))
+    reject(fresh.copyOf().also { it[trailer + 7] = 1 }) // legal mask, stale CRC
+    check(dir.files(WorldSlot.ONE).primary.bytes!!.contentEquals(across))
+    println("UNIFIED_WAY1_SAVE_PASS")
+}
+
 fun main() {
     val folder = Files.createTempDirectory("overdrive-save-test")
     try {
+        checkWaypoints(SlotDirectory(Files.createDirectory(folder.resolve("unified"))))
         checkLeatReadback(SlotDirectory(Files.createDirectory(folder.resolve("leat"))))
         val dir = SlotDirectory(folder)
         val seed = -764L

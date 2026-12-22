@@ -169,6 +169,7 @@ int32_t eidolith_runtime_set_gpu_duration_us_v2(
 uint64_t eidolith_world_begin_v2(EidolithRuntime* handle, int64_t seed);
 int32_t eidolith_world_create_continental_save_v2(int64_t, uint64_t, uint64_t, uint32_t, uint32_t, uint8_t*, size_t);
 int32_t eidolith_world_create_overdrive_v1(int64_t, uint64_t, uint64_t, uint32_t, uint32_t, uint32_t, uint64_t, uint64_t, uint8_t*, size_t);
+int32_t eidolith_world_create_unified_v1(int64_t, uint64_t, uint64_t, uint32_t, uint32_t, uint32_t, uint64_t, uint64_t, uint8_t*, size_t);
 int32_t eidolith_world_create_watershed_v1(int64_t, uint64_t, uint64_t, uint32_t, uint32_t, uint32_t, uint64_t, uint64_t, uint8_t*, size_t);
 int32_t eidolith_world_create_oath_v1(int64_t, uint64_t, uint64_t, uint32_t, uint32_t, uint64_t, uint64_t, uint8_t*, size_t);
 int32_t eidolith_world_profile_v1(const EidolithRuntime*);
@@ -926,10 +927,11 @@ Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeCreateContinental
 
 extern "C" JNIEXPORT jbyteArray JNICALL
 Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeCreateWatershed(
-    JNIEnv* env, jclass, jlong seed, jlong high, jlong low, jint size, jint difficulty, jboolean sworn, jlong heroHigh, jlong heroLow, jboolean overdrive) {
+    JNIEnv* env, jclass, jlong seed, jlong high, jlong low, jint size, jint difficulty, jboolean sworn, jlong heroHigh, jlong heroLow, jboolean overdrive, jboolean unified) {
     if (size < 0 || difficulty < 0 || difficulty > 2) return nullptr;
     std::vector<uint8_t> bytes(8192);
-    const auto create = overdrive ? eidolith_world_create_overdrive_v1 : eidolith_world_create_watershed_v1;
+    const auto create = unified ? eidolith_world_create_unified_v1
+        : overdrive ? eidolith_world_create_overdrive_v1 : eidolith_world_create_watershed_v1;
     const int32_t len = create(seed, static_cast<uint64_t>(high),
         static_cast<uint64_t>(low), static_cast<uint32_t>(size), static_cast<uint32_t>(difficulty),
         sworn ? 1u : 0u, static_cast<uint64_t>(heroHigh), static_cast<uint64_t>(heroLow), bytes.data(), bytes.size());
@@ -973,7 +975,7 @@ Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeWorldTerrainQuery
 
 // VSPR + VPC1 + WLD1 + RRT1 directory, bounded pages and LET1.
 // Mirror ContinentalSlotSave.MAX_BYTES and Rust MAX_NATIVE_SAVE_LENGTH.
-static constexpr jsize kMaxNativeSlot = 104 + 9 * 8192 + 38 + 4 + 50 + 40 + 262144 + 512 + 628;
+static constexpr jsize kMaxNativeSlot = 104 + 9 * 8192 + 38 + 4 + 50 + 40 + 262144 + 512 + 628 + 8;
 extern "C" JNIEXPORT jlong JNICALL
 Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeWorldDecode(
     JNIEnv* env, jclass /*clazz*/, jlong handle, jbyteArray bytes) {
