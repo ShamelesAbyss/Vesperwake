@@ -1,30 +1,29 @@
 <p align="center">
-  <img src="app/src/main/res/drawable-nodpi/lanternfen_moonrise.png" width="100%" alt="Lanternfen Moonrise, the main menu artwork. A gold moon rises over a ruined aqueduct, violet mountains and waterfalls reflected in the lake.">
+  <img src="docs/gallery/afterglow/moonrise.svg" width="100%" alt="Vesperwake — a lantern-lit aqueduct frames the rising moon over a violet lake">
 </p>
 
 <h1 align="center">Vesperwake</h1>
 <p align="center"><em>The moon left memories in the stone.</em></p>
+<p align="center"><strong>Offline Android sandbox &nbsp; · &nbsp; Seeded worlds &nbsp; · &nbsp; Built on EIDOLITH</strong></p>
+
 <p align="center">
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/latest"><img alt="Download the latest signed Android release" src="https://img.shields.io/github/v/release/ShamelesAbyss/Vesperwake?label=Signed%20Android%20APK&amp;style=for-the-badge&amp;color=efc681&amp;labelColor=302040"></a>
-  <a href="assets/cinematics/vesperwake-opening-cinematic.mp4"><img alt="Watch The Awakening, 30 seconds" src="https://img.shields.io/badge/The_Awakening-30_sec-c3a6fa?style=for-the-badge&amp;labelColor=302040"></a>
-</p>
-<p align="center">
-  <a href="#first-expedition">First expedition</a> &nbsp; ✦ &nbsp;
-  <a href="#gallery">Gallery</a> &nbsp; ✦ &nbsp;
-  <a href="#eidolith">EIDOLITH</a> &nbsp; ✦ &nbsp;
-  <a href="#build">Build</a>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.3/Vesperwake-v0.0.3-android.apk"><strong>Download v0.0.3 for ARM64</strong></a> &nbsp; ✦ &nbsp;
+  <a href="assets/cinematics/vesperwake-opening-cinematic.mp4">Watch The Awakening</a> &nbsp; ✦ &nbsp;
+  <a href="docs/evidence/genesis/vitrial-hush-generated.wav">Hear Vitrial Hush</a>
 </p>
 
-In **Vesperwake**, light is something you can mine. Take a piece of lumen from a cave wall and set it above your camp. Come back at dusk and you might find a Mirror Moth circling the lamp. When the rain starts, watch where it goes.
+Mine a piece of **lumen** before dusk. You can spend it to find another vein, or set it above your camp and wait for a Mirror Moth. When the rain starts, follow the moth. It knows where the roof still holds.
 
-An original **offline Android sandbox** about exploring seeded worlds, building shelters and finding your way back underground. Your expeditions live on your device. No account or network required.
+You play the **Surveyor**. Dig through the ridge, build a trail camp and leave lights along the way back. Each expedition keeps the ground you cut, the gear you carry and the hour you left it. Everything runs on your device, even the music.
 
-> **Play now · [v0.0.3 — Convergence](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.3)**  
-> Android 8.0+ · ARM64 · [Signed APK](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.3/Vesperwake-v0.0.3-android.apk) · [SHA-256](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.3/SHA256SUMS.txt) · [All releases](https://github.com/ShamelesAbyss/Vesperwake/releases)
->
-> Update the previous signed version in place. Do not uninstall it first if you want to keep your worlds.
+<p align="center">
+  <a href="#first-expedition">Start playing</a> · <a href="#gallery">Field gallery</a> · <a href="#the-world-remembers">Worlds</a> · <a href="#eidolith">Engine &amp; art</a> · <a href="#build">Build</a> · <a href="#in-memory">In memory</a>
+</p>
 
-### What’s in each build
+<details>
+<summary><strong>Expedition archive · development milestones</strong></summary>
+
+These entries trace the builds that led to [the combined game](https://github.com/ShamelesAbyss/Vesperwake/pull/181). Preview labels describe each milestone at the time of its handoff.
 
 | Track | What you can play |
 | :-- | :-- |
@@ -43,138 +42,205 @@ An original **offline Android sandbox** about exploring seeded worlds, building 
 | **Development** · [`main`](https://github.com/ShamelesAbyss/Vesperwake/tree/main) | [Tested Overdrive integration #174](https://github.com/ShamelesAbyss/Vesperwake/pull/174): WorldForge Continental as an opt-in generator for new worlds (Classic is still the default), plus Moonrise II’s Water Road, Reed Regent and Chime Spire. This is newer than the signed release. |
 | **v0.0.4 development** · [The World Remembers #182](https://github.com/ShamelesAbyss/Vesperwake/pull/182) | In Continental Tiny, seed `40101`, fell a tree east of camp and follow the flint west. Restore the watercourse, or open **Dig → Camp** to raise a cabin and make it your home. [Draft notes and save precautions](release/v0.0.4.md) |
 | **Earlier Astra preview** · [Ruin Trails #177](https://github.com/ShamelesAbyss/Vesperwake/pull/177) | Moonrise III and terrain-driven discoveries, including the Wind Belfry, Buried Moth Stair and Pearl Beacon. Separate QA track; not in the stable APK. |
-| **Earlier Anti-Gravity preview** · [Living Planet III](https://github.com/ShamelesAbyss/Vesperwake/tree/integration/living-planet-m3-continental) | Continental mineral and tool progression in an isolated preview branch. Included in the combined development line. The signed release remains v0.0.3. |
+| **Living Planet** · [The River Remembers #179](https://github.com/ShamelesAbyss/Vesperwake/pull/179) | The reservoir, mill and Home share a water supply. |
+
+[Signed v0.0.2 gameplay](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.2/signed-gameplay.png) · [Reopened save](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.2/signed-restored-slot.png) · [Earlier Android evidence](docs/evidence/README.md)
+
+</details>
 
 ## First expedition
 
-**Start at the surface.** Skip the opening film or let it play, then enter an expedition. Drag on the left to move and on the right to aim. New profiles mine eligible blocks as you aim. Prefer to line up the cut first? Turn off contextual mining and hold **Use** when you’re ready.
+**[Convergence · v0.0.3](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.3)** is the public release. It targets ARM64 phones and foldables running Android 8.0 or newer with Vulkan support. No account or network connection is required to play.
 
-**Make camp before dark.** Gather moss and press two earth into one stone. Choose **Craft → Build trail camp** and tap the left of two open, supported spaces. Once the nearby Glassback moves on, rest at camp to recover resolve. [Trail Camp guide](docs/TRAIL_CAMP.md)
+[Signed APK](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.3/Vesperwake-v0.0.3-android.apk) · [SHA-256 checksums](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.3/SHA256SUMS.txt) · [Build record](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/50598322105) · [All releases](https://github.com/ShamelesAbyss/Vesperwake/releases)
 
-**Leave yourself a light.** Select lumen in the hotbar and tap **Use** to place it. A lamp attracts [Mirror Moths](docs/MIRROR_MOTHS.md) at dusk. Natural ore won’t. If you need a lead underground, a successful [Lumen Echo](docs/LUMEN_ECHO.md) spends one lumen to reveal a reachable deposit.
+If you're coming from v0.0.2, install the signed update over your existing game. **Uninstalling can erase your local worlds.**
 
-**Try The Two Lights.** Rest at a living Lantern Perch in Lanternfen and stand beneath a natural Chime Arch in the Vitrial Steppe. Either order works. Complete both in one session. Your camp and tiles persist after the journal challenge resets. [Field notes](docs/TWO_LIGHTS.md)
+<p align="center">
+  <img src="docs/gallery/moonrise-compact-host.png" width="64%" alt="Lanternfen Moonrise menu in landscape, with the falls to the right of the menu">
+  <img src="docs/gallery/moonrise-fold-host.png" width="31%" alt="The same menu arranged around the lake on a wider foldable display">
+</p>
+
+*Lanternfen Moonrise · [Menu layout studies](docs/gallery/README.md) for the cover and unfolded screens.*
+
+1. **Cut a path.** Drag on the left to move and on the right to aim. Contextual mining cuts eligible blocks as you aim. For a careful cut, switch it off and hold **Use**.
+2. **[Raise a camp](docs/TRAIL_CAMP.md).** Collect moss and press two earth into one stone. Choose **Craft → Build trail camp** and tap the left of two empty, supported spaces. Rest once the Glassback has moved away.
+3. **[Spend your light](docs/LUMEN_ECHO.md).** A successful Echo spends one lumen to mark a natural vein for three seconds. A placed lamp instead draws [Mirror Moths](docs/MIRROR_MOTHS.md) at dusk. Ore left in the wall won't attract them.
+4. **[Find the Two Lights](docs/TWO_LIGHTS.md).** Rest at a living Lantern Perch in Lanternfen and stand beneath a natural Chime Arch in the Vitrial Steppe. Either order works. The challenge resets between sessions. Your camp stays.
 
 <details>
-<summary><strong>Controls, world slots and sound</strong></summary>
+<summary><strong>Controls, independent worlds, sound and recovery</strong></summary>
 
-- **Controls** · Adjust handedness, stick size, dead zone, sensitivity, pinch zoom and camera peek under **Info → Controls**. See [touch controls](docs/MOBILE_CONTROLS.md) and [keyboard and gamepad mappings](docs/EXTERNAL_CONTROLS.md).
-- **Worlds** · **Survey → Manage → Worlds** holds up to three seeded expeditions alongside your original. Each keeps its own terrain, clock, inventory and position. [Expedition saves](docs/EXPEDITIONS.md)
-- **Tools** · The Mossbound Pick supports a [Pilot Cut](docs/PILOT_CUT.md) and [Fault Listening](docs/FAULT_LISTENING.md). Listen against a stone face for ore just behind it.
-- **Sound** · Enable audio to hear footsteps change with the ground. When rain begins, step beneath a roof and listen for *Under Stone*. [How the score works](docs/GENESIS_SCORE.md) · [Listen to Vitrial Hush](docs/evidence/genesis/vitrial-hush-generated.wav)
-- **The Awakening** · The original [1080p opening film](assets/cinematics/vesperwake-opening-cinematic.mp4) is silent. Replay it or turn off autoplay from the menu.
+- **Reach and aim** · Under **Info → Controls**, adjust handedness, stick size, sensitivity and dead zone. See [touch and camera controls](docs/MOBILE_CONTROLS.md) and [keyboard and gamepad mappings](docs/EXTERNAL_CONTROLS.md).
+- **Worlds** · **Survey → Manage → Worlds** gives you three seeded slots alongside your original expedition. [How slots work](docs/EXPEDITIONS.md)
+- **Prospecting** · Try a [Pilot Cut](docs/PILOT_CUT.md) with the Mossbound Pick, then use [Fault Listening](docs/FAULT_LISTENING.md) against a stone wall.
+- **Sound** · Stay outside until rain starts, then step under a roof. The score softens into *Under Stone*. [How Moonwake works](docs/GENESIS_SCORE.md)
+- **Display recovery** · Gameplay pauses when the Vulkan surface disappears. For a device report, use **Pause → Field diagnostics** in Convergence. No USB debugging is required. [Frame evidence](docs/FRAME_EVIDENCE.md)
 
 </details>
+
+<img src="docs/gallery/afterglow/tide.svg" width="100%" alt="">
 
 ## Gallery
 
-### Vesper Ascension · Archive (v0.0.2)
+**Afterglow · River QA 30046** &nbsp; / &nbsp; [Development build #182](https://github.com/ShamelesAbyss/Vesperwake/pull/182)
+
+These seven screenshots come from the Android emulator running the private River build. They show the controls and terrain in development for v0.0.4. The public APK above is Convergence.
 
 <p align="center">
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.2/signed-gameplay.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.2/signed-gameplay.png" width="48%" alt="Vesperwake v0.0.2 gameplay on seed 8"></a>
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.2/signed-restored-slot.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.2/signed-restored-slot.png" width="48%" alt="The saved expedition after reopening the same slot"></a>
+  <img width="49%" src="docs/gallery/afterglow/lanternfen.png" alt="Rain in Lanternfen, with willow branches hanging over a broken aqueduct and a turquoise waterfall">
+  <img width="49%" src="docs/gallery/afterglow/steppe.png" alt="Vitrial Steppe under a pale moon, with blue glass spires and a chime arch">
 </p>
 
-The [signed Android test](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/50150405082) created seed 8, moved the Surveyor from `(0, 9)` to `(2, 9)` and reopened the world at the same spot. These are emulator captures from the published APK.
-
-[Opening frame](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.2/signed-opening.png) · [Gameplay](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.2/signed-gameplay.png) · [Reopened world](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.2/signed-restored-slot.png) · [Earlier Android captures](docs/evidence/README.md)
-
-### Lanternfen Moonrise · Menu studies
+**Lanternfen → Vitrial Steppe.** One walk, two horizons. Follow the aqueduct out of the willows. By the time you reach the chime arch, the warm light has given way to blue glass.
 
 <p align="center">
-  <img src="docs/gallery/moonrise-compact-host.png" width="64%" alt="Landscape menu with Continue, Worlds and Settings beside the moonlit falls">
-  <img src="docs/gallery/moonrise-fold-host.png" width="31%" alt="Fold layout with the moon above the menu and its reflection below">
+  <img width="49%" src="docs/gallery/afterglow/home.png" alt="The active return point is a timber cabin nestled among flowering trees">
+  <img width="49%" src="docs/gallery/afterglow/spill.png" alt="A shaft dug through the pool bed lets water flow into a lower cave">
 </p>
 
-The same moon rises over both layouts. On a wide screen the actions sit among the trees on the left, leaving the falls in view. These [desktop-rendered Android menu studies](https://github.com/ShamelesAbyss/Vesperwake/pull/115) show how the illustration adapts to different screens. [Menu source](app/src/main/java/com/shamelessabyss/vesperwake/MoonriseMenu.kt)
-
-### AURORA · Below the tree line
+**A roof above you. A reservoir below.** On seed `2047400137`, a cabin becomes your return point. On `22001`, four cuts open the bottom of a pool. Water reaches the chamber below, and daylight reaches the floor through the same shaft.
 
 <p align="center">
-  <img src="docs/gallery/aurora-surface.png" width="49%" alt="A Surveyor on the forest ridge above folded rock and a buried chamber">
-  <img src="docs/gallery/aurora-cave.png" width="49%" alt="Underground chambers between layers of blue shale with luminous edges">
+  <img width="31%" src="docs/gallery/afterglow/shore.png" alt="Auroral Net route at the edge of a deep ocean, with a cliff and water visible in section">
+  <img width="31%" src="docs/gallery/afterglow/supper.png" alt="A fishing expedition on a wooded riverbank beneath the moon">
+  <img width="31%" src="docs/gallery/afterglow/bells.png" alt="The upper Wind Bell on a floating island above the clouds">
 </p>
 
-Follow the folds in the rock from the forest floor to a buried arch. The [AURORA terrain study](https://github.com/ShamelesAbyss/Vesperwake/pull/132) anchors roots, mineral fans and bands of shale to world coordinates so the patterns stay in place as the camera moves.
+**From left to right** · The coast on the Auroral Net route, a catch on Lantern Supper, and the upper tower on Wind Bells. On the cover screen, the quick belt sits within thumb reach at the bottom.
 
-### CATACLYSM · Two kinds of corruption
+[Capture sources and checksums](docs/gallery/afterglow/README.md) · [18 Android journeys](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/50919897909) · [Afterglow field notes](https://github.com/ShamelesAbyss/Vesperwake/blob/a1cd009f5140c5db9938e389851ad507b0ccb097/release/river-30046.md) · [Earlier studies](docs/gallery/README.md)
 
-<p align="center">
-  <img src="docs/gallery/null-ascension.png" width="49%" alt="Nullbloom forms a fractured violet lattice in the rock">
-  <img src="docs/gallery/rot-ascension.png" width="49%" alt="The Gilded Rot spreads gold filaments through the soil">
-</p>
+## The World Remembers
 
-**Nullbloom** fractures the stone into violet cells. **The Gilded Rot** threads gold through the earth beneath the trees. Both are [Ascension-stage render studies](https://github.com/ShamelesAbyss/Vesperwake/pull/148) driven by the corruption simulation.
+There are three places to follow Vesperwake. Choose the one that matches what you're running.
+
+| Edition | Where to start |
+| --- | --- |
+| **[Convergence](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.3)** · signed v0.0.3 | Download the public APK for Lanternfen Moonrise, camp building, Fieldwork and the two-light challenge. |
+| **[The World Remembers](https://github.com/ShamelesAbyss/Vesperwake/pull/181)** · merged source | Build `main` to explore the Water Road or create a Continental world. [Integration ledger](docs/WORLD_REMEMBERS_INTEGRATION.md) |
+| **[Nightfall III](https://github.com/ShamelesAbyss/Vesperwake/pull/182)** · v0.0.4 in development | Follow the River tests for expanded wildlife, fishing, homes, sky routes and both paths to Ascension. The QA app has its own storage. |
+
+### Which way does the river run?
+
+In the merged game, a new **Classic** slot follows the authored Water Road. Choose **Continental** in a vacant numbered slot for terrain shaped by WorldForge. Pick Tiny, Small, Medium, Large, Vast, Colossal or Titanic. Existing worlds reopen with their recorded generator.
+
+For a short expedition, choose **Continental · Tiny · Medium difficulty** and leave Permanent Death off. The same supplies lead you in different directions.
+
+| Seed | First landmark | What to try |
+| --- | --- | --- |
+| `40101` | Timber east, flint west | Make an axe, sell a log and follow the flint below the arches. At the mill, take a nodule before you restore the gate. |
+| `40202` | Timber west, flint east | Save one earth block to prime the Dry Engine. |
+| `40303` | Sand passage west of the landing | Check the support above you before cutting into the loose bed. |
+
+The mill remembers where you left its grate. Dam the channel and the wheel stops. Clear the bed and it turns again. In this version the reservoir, wheel and Home share a bounded watercourse. [Water Road notes](release/v0.0.4.md) · [WorldForge and saves](docs/WORLDFORGE_INTEGRATION.md)
+
+### Five things to try in River
+
+- **[Moonfir Grove](https://github.com/ShamelesAbyss/Vesperwake/blob/a1cd009f5140c5db9938e389851ad507b0ccb097/release/river-30040.md)** · Fell a tree, register a shelter and store wood in the loft. Remove part of the roof, then repair it and check where Home points.
+- **[The two tides](https://github.com/ShamelesAbyss/Vesperwake/blob/a1cd009f5140c5db9938e389851ad507b0ccb097/docs/NIGHTFALL_OCEANS.md)** · Net the first bright fish in the Auroral Sea. In Dreadtide, wait for the late bite to haul up copper.
+- **[Wind Bells](https://github.com/ShamelesAbyss/Vesperwake/blob/a1cd009f5140c5db9938e389851ad507b0ccb097/docs/NIGHTFALL_SKY_BELLS.md)** · Gather two moss west of spawn. Go east to the pennant and keep one brace for the bell above the clouds.
+- **[Afterglow](https://github.com/ShamelesAbyss/Vesperwake/blob/a1cd009f5140c5db9938e389851ad507b0ccb097/release/river-30046.md)** · Turn up SFX. A tuft owl sings two falling notes. A candle frog answers in three pulses. Each of the 40 regional visitors has its own call.
+- **[The Oracle of Ash](https://github.com/ShamelesAbyss/Vesperwake/blob/a1cd009f5140c5db9938e389851ad507b0ccb097/docs/NIGHTFALL_ORACLE.md)** · Earn Ascension, defeat the Walking Furnace and look for violet sparks along the wall. Save one stone and two lumen for the Oracle.
 
 <details>
-<summary><strong>More from the workshop · Seed 8, crafting and the pack</strong></summary>
+<summary><strong>Two blights, two routes to Ascension · contains spoilers</strong></summary>
 
 <p align="center">
-  <img src="docs/gallery/expedition-host.png" width="78%" alt="Six desktop Vulkan views following the Surveyor from the surface down a shaft to a lit chamber">
+  <img src="docs/gallery/null-ascension.png" width="49%" alt="Nullbloom fractures the rock into violet cells">
+  <img src="docs/gallery/rot-ascension.png" width="49%" alt="The Gilded Rot spreads through the soil in golden filaments">
 </p>
 
-Read across, then down. The Surveyor mines the first block, jumps, descends a shaft and lights a chamber. These [six scripted scenes](https://github.com/ShamelesAbyss/Vesperwake/pull/149) were rendered offscreen with desktop Vulkan.
+*Nullbloom and the Gilded Rot · [CATACLYSM render studies](docs/gallery/README.md).*
 
-<p align="center">
-  <img src="docs/gallery/craft-host.png" width="54%" alt="Crafting list showing stock, costs and missing ingredients">
-  <img src="docs/gallery/pack-host.png" width="36%" alt="Backpack with moss selected and available materials listed">
-</p>
+On the documented Tiny route, nine of ten named encounters are available in a single world. The blight you choose determines who guards the seam.
 
-The [Fieldwork interface study](https://github.com/ShamelesAbyss/Vesperwake/pull/124) brings ingredient counts into the crafting list and highlights the selected building material in the pack.
+| At the seam | How to read the fight |
+| --- | --- |
+| **Nullbloom · Hollow Choir** | Leave the seam unlit to summon the Choir. Watch the edge of the moving fracture. |
+| **Gilded Rot · Saint of Wax** | Keep a patch of moss intact. You'll need to stand on it during Spores. |
+
+Move out of the marked strike zone, then hit the exposed core. Stay within three tiles of the place you called the creature to claim its relic. The offering is spent when you claim it.
+
+The [Deep Country guide](docs/DEEP_COUNTRY_ROUTES.md) traces both routes from flint to Ascension on seed `40101`. In Afterglow, start from **Honey Saint**. The [River test record](https://github.com/ShamelesAbyss/Vesperwake/pull/182) distinguishes accelerated Android runs from full playthroughs.
 
 </details>
 
-*The menu, terrain, corruption and workshop studies are development previews. The [gallery index](docs/gallery/README.md) links each image to its original revision and capture method.*
+<img src="docs/gallery/afterglow/tide.svg" width="100%" alt="">
 
 ## EIDOLITH
 
 *From mathematics, worlds emerge.*
 
-EIDOLITH is Vesperwake’s in-house, reusable `#![forbid(unsafe_code)]` Rust simulation/audio/telemetry core with a 15-symbol panic-safe C ABI v2 bridge (`libeidolith_ffi.a` / `libvesper_eidolith.so` for `arm64-v8a`, 16 KB page-aligned). With the ARM64 native library present, Android passes movement, jump input, refresh rate, thermal state, tile edits, and spatial audio events into EIDOLITH. The AAudio callback owns an exclusive audio stream.
+A single swing of the pick crosses three languages. Kotlin tracks the thumb holding the stick. Rust checks the target against the live world and records the cut. C++ sends the changed terrain to Vulkan. The next time you open that slot, the hole is still there.
 
-**Rendering status** · The signed v0.0.3 release uses LUMEN Direct Vulkan for the playable world and HUD; the Canvas world renderer is retired. Android still hosts menus, accessibility and the opening cinematic. Gameplay pauses if the Vulkan surface is unavailable. The owner confirmed native rendering, fold and rotation recovery, and save reopening on a Pixel 10 Pro Fold running GrapheneOS. This does not establish panel FPS or broad Android compatibility. Open **Pause → Field diagnostics → Export EIDOLITH Diagnostics** for a no-ADB report.
+| Inside Vesperwake | Follow the source |
+| --- | --- |
+| **Android & Kotlin** | [Launcher](app/src/main/java/com/shamelessabyss/vesperwake/AwakeningActivity.kt) → [field and menus](app/src/main/java/com/shamelessabyss/vesperwake/MainActivity.kt) · [touch input](core/src/main/kotlin/com/shamelessabyss/vesperwake/core/MobileInput.kt) · [world slots](core/src/main/kotlin/com/shamelessabyss/vesperwake/core/WorldSlots.kt) |
+| **WorldForge** | [Terrain identity](engine/eidolith/src/worldforge.rs) · [Deep Country](engine/eidolith/src/worldforge/deep_country.rs) · [groves](engine/eidolith/src/grove.rs) · [wildlife](engine/eidolith/src/wild.rs) |
+| **Rust simulation** | [World and edit journal](engine/eidolith/src/vesper_world.rs) · [Water Road](engine/eidolith/src/water_road.rs) · [waterworks](engine/eidolith/src/leat.rs) · [loose ground](engine/eidolith/src/drift.rs) · [equipment](engine/eidolith/src/kit.rs) |
+| **NEXUS & LUMEN** | [Runtime bridge](engine/eidolith-ffi/src/runtime_v2.rs) → [JNI](app/src/main/cpp/eidolith_nexus_jni.cpp) → [Direct Vulkan](app/src/main/cpp/eidolith_lumen_vk.cpp) · [surface lifecycle](app/src/main/cpp/eidolith_lumen_lifecycle.hpp) |
+| **RESONANCE & SENTINEL** | [Native audio mixer](engine/eidolith/src/resonance.rs) · [telemetry](engine/eidolith/src/sentinel.rs) · [frame measurements](docs/FRAME_EVIDENCE.md) |
 
-| System | Inside the engine |
-| :-- | :-- |
-| [STRATA](engine/eidolith/src/strata.rs) | 7 world presets (`Tiny`–`Titanic`, 268M+ logical tiles), bounded LRU chunk storage, 8 vertical strata, East/West oceans, `EST1` sparse edits |
-| [LUMEN](app/src/main/cpp/eidolith_lumen_vk.hpp) | Session-scoped 2-slot dual-completion `StagingRing` + persistent `VK_KHR_android_surface` Direct Vulkan renderer and C ABI v2 `PrismaAtlas` transport |
-| [KINETIC](engine/eidolith/src/kinetic.rs) | Fixed-step 60 Hz accumulator, `i64` coordinates, swept AABB collision (64-substep anti-tunneling clamp + `NaN`/`Inf` sanitization), deterministic `SpatialGrid` |
-| [RESONANCE](engine/eidolith/src/resonance.rs) | Wait-free atomic SPSC ring + out-of-band atomic control registers (focus/pause/stop-all/shutdown), 32-voice stereo mixer, AAudio output |
-| [VELOCITY](engine/eidolith/src/velocity.rs) | Zero-alloc `FrameArena`, generational `ObjectPool`, capless thermal-aware `RefreshGovernor` |
-| [AEGIS](engine/eidolith/src/aegis.rs) | Encoded/rotating protected values, reach checks, decoys, clock monitor, simulation invariants, pure-Rust RFC HMAC-SHA256 save sealing |
-| [NEXUS](app/src/main/cpp/eidolith_nexus_jni.cpp) | Split-ownership C ABI v2 JNI host bridge (15 exported C ABI symbols; `EidolithRuntime` on sim thread, exclusive `EidolithAudioStream` on AAudio thread) |
-| [SENTINEL](engine/eidolith/src/sentinel.rs) | Zero-alloc ring-buffer telemetry with explicit workload provenance and in-game no-ADB JSON export |
+The simulation targets 60 ticks per second. Display refresh and actual presented frames are separate measurements. The [Convergence release record](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.3) covers folding, rotation and reopening on a Pixel 10 Pro Fold running GrapheneOS. Sustained device frame rates remain unverified.
 
-[Standalone EIDOLITH engine](https://github.com/ShamelesAbyss/EIDOLITH) · [EIDOLITH Engine API](docs/EIDOLITH_ENGINE_API.md) · [Runtime source](engine/eidolith/src/runtime.rs) · [Fold diagnostics](https://github.com/ShamelesAbyss/EIDOLITH-Diagnostics) · [Frame evidence](docs/FRAME_EVIDENCE.md) · [Architecture](docs/ARCHITECTURE.md)
+### Where the world comes from
 
-## Build
-
-Use JDK 17 or 21, Gradle 8.11.1, Android SDK 35 and Build Tools 35.0.0. Run from the repository root.
-
-```sh
-gradle :core:check :app:lintDebug :app:assembleDebug
-```
-
-The development APK is written to `app/build/outputs/apk/debug/app-debug.apk`. Keep the signed release installed if you want to preserve your expedition. A debug APK signed with a different key cannot update it.
+| Companion project | What it contributes |
+| --- | --- |
+| [**EIDOLITH**](https://github.com/ShamelesAbyss/EIDOLITH) | The reusable engine and world generation experiments. This repository builds its own [integrated Rust source](engine/eidolith/src/lib.rs). |
+| [**Chimera Foundry**](https://github.com/ShamelesAbyss/Chimera-Foundry) | Visual studies across 20 habitats. Compare the Field Guide with the game's [Living Atlas](https://github.com/ShamelesAbyss/Vesperwake/blob/a1cd009f5140c5db9938e389851ad507b0ccb097/docs/LIVING_ATLAS.md) and its [implementation register](https://github.com/ShamelesAbyss/Vesperwake/blob/a1cd009f5140c5db9938e389851ad507b0ccb097/docs/LIVING_ATLAS.tsv) to see which creatures have reached the field. |
+| [**EIDOLITH Diagnostics**](https://github.com/ShamelesAbyss/EIDOLITH-Diagnostics) | The separate Android test app for graphics and display behavior. For an issue inside an expedition, start with the game's own diagnostics. |
 
 <details>
-<summary><strong>Build with the ARM64 native runtime</strong></summary>
+<summary><strong>From a Foundry drawing to a living creature</strong></summary>
 
-Install Rust, Android NDK 27.2.12479018 and CMake 3.22.1. Build the Rust archive **before** starting Gradle. The [Android build](app/build.gradle.kts) checks for the archive during configuration and enables the native bridge when it finds it.
+The [ecology model](engine/eidolith/src/genesis/ecology.rs) describes habitat candidates. The [world](engine/eidolith/src/wild.rs) decides which animal is present and what it does. The [native renderer](app/src/main/cpp/eidolith_wild.hpp) draws that state. In Afterglow, the mixer uses the same visitor and position for its call.
 
-```sh
-rustup target add aarch64-linux-android
-cargo test --release --manifest-path engine/eidolith/Cargo.toml
-cargo test --manifest-path engine/eidolith-ffi/Cargo.toml
-cargo build --release --target aarch64-linux-android --manifest-path engine/eidolith-ffi/Cargo.toml
-gradle :app:assembleDebug
-```
-
-Gradle looks for `engine/eidolith-ffi/target/aarch64-linux-android/release/libeidolith_ffi.a`. This configuration targets `arm64-v8a`. See the [native build definition](app/src/main/cpp/CMakeLists.txt).
+The Foundry catalogue is a design reference. The [Afterglow renderer](https://github.com/ShamelesAbyss/Vesperwake/blob/a1cd009f5140c5db9938e389851ad507b0ccb097/app/src/main/cpp/eidolith_bestiary.hpp) constructs its own shapes. A completed animation study and a creature encountered on Android are different milestones.
 
 </details>
 
-[Changelog](CHANGELOG.md) · [Roadmap](docs/ROADMAP.md) · [Asset provenance](docs/ASSET_PROVENANCE.md) · [Security](SECURITY.md)
+## Build
+
+**Build the native archive first.** [Gradle](app/build.gradle.kts) checks for it when configuring the app. Use a Git checkout with JDK 21, Gradle 8.11.1, Rust via rustup, Android SDK 35, Build Tools 35.0.0, NDK 27.2.12479018 and CMake 3.22.1.
+
+From the repository root, build an **ARM64 debug APK** with the integrated runtime.
+
+```sh
+rustup target add aarch64-linux-android
+cargo build --locked --release --target aarch64-linux-android \
+  --manifest-path engine/eidolith-ffi/Cargo.toml \
+  --target-dir engine/eidolith-ffi/target
+gradle :app:assembleDebug
+```
+
+Output is `app/build/outputs/apk/debug/app-debug.apk`. The default debug build shares the production package name and uses a different signer. Use a separate test device or the isolated option below if you already have the signed game installed.
+
+<details>
+<summary><strong>Isolated River build, host checks and Android CI</strong></summary>
+
+After building the same ARM64 archive, run the following to select the River package in your checkout.
+
+```sh
+gradle -PvesperLivingPlanetV=true :app:assembleDebug
+```
+
+This selects `com.shamelessabyss.vesperwake.qa.river`. The revision determines which features are present. For the gallery revision use [Afterglow source](https://github.com/ShamelesAbyss/Vesperwake/tree/a1cd009f5140c5db9938e389851ad507b0ccb097) in a separate checkout. A local debug key may differ from the key on an installed tester.
+
+```sh
+cargo test --locked --release --manifest-path engine/eidolith/Cargo.toml
+cargo test --locked --manifest-path engine/eidolith-ffi/Cargo.toml
+gradle :core:check :app:lintDebug
+```
+
+[Android workflow](.github/workflows/android.yml) · [Emulator Rust target](tools/build_debug_eidolith.sh) · [Native linking](app/src/main/cpp/CMakeLists.txt) · [Engine API](docs/EIDOLITH_ENGINE_API.md) · [Architecture notes](docs/ARCHITECTURE.md)
+
+</details>
+
+[Changelog](CHANGELOG.md) · [Asset credits](docs/ASSET_PROVENANCE.md) · [Gallery provenance](docs/gallery/afterglow/README.md) · [Security](SECURITY.md) · [License](LICENSE)
+
+<img src="docs/gallery/afterglow/tide.svg" width="100%" alt="">
 
 ## In memory
 
