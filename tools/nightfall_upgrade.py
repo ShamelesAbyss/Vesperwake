@@ -15,6 +15,22 @@ def digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
+def mine_behind(baseline, adb, wait, stock):
+    # Mine a block behind the planned eastward walk. Empty hotbars cannot
+    # establish whether inventory was preserved or reset to its defaults.
+    l,t,r,b = xy(wait("Vesperwake world",prefix=True))
+    _,dock,_,_ = xy(wait("Jump" if baseline == OVERDRIVE else "Vesperwake inventory hotbar"))
+    width,height = r-l, min(dock,b)-t
+    initial = sum(stock().values())
+    for slope in (.12,.17,.09):
+        adb("shell","input","touchscreen","swipe",l+int(width*.88),t+int(height*.68),
+            l+int(width*.63),t+int(height*(.68+slope)),1680,limit=20)
+        time.sleep(1)
+        if sum(stock().values()) > initial:
+            return
+    raise RuntimeError("No stock mined on the official baseline")
+
+
 def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_setting):
     old = args.previous or args.apk
     baseline=digest(old)
@@ -138,10 +154,12 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
         open_title()
         select_hero()
         create_continent(1,"Starfall","Overdrive")
+        mine_behind(baseline, adb, wait, stock)
         before=position(1)
         saved=move(2,before)
         inventory=stock()
-        checkpoint("v4-hero-before",seed=142,position=saved,inventory=inventory,hero="Lark",uid=uid)
+        need(sum(inventory.values()) > 0, "Inventory empty before save")
+        checkpoint("v4-hero-before",seed=142,start=before,position=saved,inventory=inventory,hero="Lark",uid=uid)
         close()
         need(resume()==(saved,inventory),"Overdrive save changed on baseline cold restart")
         wait("Equipment · Lark")
@@ -195,17 +213,7 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
     wait("World 1 is ready")
     tap("Enter expedition")
     settle()
-    # Mine a block behind the planned eastward walk. Empty hotbars cannot
-    # establish whether inventory was preserved or reset to its defaults.
-    l,t,r,b = xy(wait("Vesperwake world",prefix=True))
-    _,dock,_,_ = xy(wait("Vesperwake inventory hotbar"))
-    width,height = r-l, min(dock,b)-t
-    for slope in (.12,.17,.09):
-        adb("shell","input","touchscreen","swipe",l+int(width*.88),t+int(height*.68),
-            l+int(width*.63),t+int(height*(.68+slope)),1680,limit=20)
-        time.sleep(1)
-        if sum(stock().values()) > 0: break
-    need(sum(stock().values()) > 0, "No stock mined on the official baseline")
+    mine_behind(baseline, adb, wait, stock)
     start = position(1)
     saved = move(2,start)
     inventory = stock()

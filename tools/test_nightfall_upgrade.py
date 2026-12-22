@@ -1,6 +1,7 @@
 import unittest
 from unittest.mock import Mock, call, patch
 
+from nightfall_upgrade import mine_behind
 from smoke_official_apk import close_keyboard, verified_discovery_row
 
 from verify_nightfall_upgrade import compare, CONVERGENCE, OVERDRIVE, PKG, OWNER_CERT, NATIVE_RELEASE_MEMBER
@@ -52,6 +53,22 @@ class UpgradeGateTests(unittest.TestCase):
                        dict(native_load_alignment_min_bytes=4096), dict(sha256=CONVERGENCE)):
             with self.subTest(change=change), self.assertRaises(ValueError):
                 compare(self.old, dict(self.new, **change))
+
+
+class InventoryProofTests(unittest.TestCase):
+    @patch("nightfall_upgrade.time.sleep")
+    def test_mining_must_increase_live_inventory_on_both_baselines(self, _sleep):
+        world = {"bounds":"[0,0][1000,1000]"}
+        dock = {"bounds":"[0,800][1000,1000]"}
+        for source, label in ((CONVERGENCE, "Vesperwake inventory hotbar"), (OVERDRIVE, "Jump")):
+            wait = Mock(side_effect=[world, dock])
+            adb = Mock()
+            stock = Mock(side_effect=[{"Stone":1},{"Stone":1},{"Stone":2}])
+            mine_behind(source, adb, wait, stock)
+            wait.assert_called_with(label)
+            self.assertEqual(adb.call_count, 2)
+            with self.assertRaises(RuntimeError):
+                mine_behind(source, adb, Mock(side_effect=[world,dock]), Mock(return_value={"Stone":1}))
 
 
 class ConfirmationControlTests(unittest.TestCase):
