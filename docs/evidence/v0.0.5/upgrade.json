@@ -1,0 +1,141 @@
+{
+  "source": "3233ed66d23c5762889fd4b8bf2bd5af010b0a65",
+  "run": "51038952442",
+  "baseline": "fde6ae130c9497450f1652291515178c3b2546b8e827997d1990045f5b7d638b",
+  "abi": "x86_64,arm64-v8a",
+  "physical_device": false,
+  "package": "com.shamelessabyss.vesperwake",
+  "snapshots": [
+    {
+      "stage": "v4-planner",
+      "capture": {
+        "sha256": "69e5b3cdb7f1cc2e84561d881c1e0d0fc4ffe0c9475d99b52258a57f67234588",
+        "width": 1080,
+        "height": 2400
+      }
+    },
+    {
+      "stage": "v4-hero-before",
+      "capture": {
+        "sha256": "f3bc5e2dd7653b2651572fac6c7dfb6e57c15c0a48e980d403f6485ddede5c60",
+        "width": 1080,
+        "height": 2400
+      },
+      "seed": 142,
+      "start": [
+        277,
+        2
+      ],
+      "position": [
+        284,
+        0
+      ],
+      "inventory": {
+        "Earth": 3,
+        "Moss": 2,
+        "Stone": 0,
+        "Lumen": 0
+      },
+      "hero": "Lark",
+      "uid": "package:com.shamelessabyss.vesperwake uid:10192"
+    },
+    {
+      "stage": "v4-hero-reopened",
+      "capture": {
+        "sha256": "1fbabde51a80c90d915edbbc844ead2e1b197219a95da9375d460f3c8e4fe90f",
+        "width": 1080,
+        "height": 2400
+      },
+      "position": [
+        284,
+        0
+      ],
+      "inventory": {
+        "Earth": 3,
+        "Moss": 2,
+        "Stone": 0,
+        "Lumen": 0
+      }
+    },
+    {
+      "stage": "v5-hero-upgraded",
+      "capture": {
+        "sha256": "fbfed6b416bc72e0ee89b1c73856202c76fa1650ee3dcd3bbd9054028d709c17",
+        "width": 1080,
+        "height": 2400
+      },
+      "hero": "Lark",
+      "position": [
+        284,
+        0
+      ],
+      "inventory": {
+        "Earth": 3,
+        "Moss": 2,
+        "Stone": 0,
+        "Lumen": 0
+      },
+      "uid": "package:com.shamelessabyss.vesperwake uid:10192",
+      "presentation": [
+        "3",
+        "1"
+      ]
+    },
+    {
+      "stage": "v5-planner",
+      "capture": {
+        "sha256": "38b702d2e62d564f4ff8406d75a92780245db42309a58c29149e1cd9b4c89385",
+        "width": 1080,
+        "height": 2400
+      }
+    },
+    {
+      "stage": "v5-unified",
+      "capture": {
+        "sha256": "5eab42e9963699172eafb0de6154bb300d6ed8f1235e12fa12db0b10e490840d",
+        "width": 1080,
+        "height": 2400
+      },
+      "position": [
+        552,
+        5
+      ],
+      "inventory": {
+        "Earth": 0,
+        "Moss": 0,
+        "Stone": 0,
+        "Lumen": 0
+      },
+      "hero": "Lark"
+    },
+    {
+      "stage": "v5-both-worlds",
+      "capture": {
+        "sha256": "c5d99f1f938d0b892c3c1df43a7fd71b64ac953f674f93b04e697adbb775f3ed",
+        "width": 1080,
+        "height": 2400
+      },
+      "discovered": 0
+    },
+    {
+      "stage": "v5-overdrive-return",
+      "capture": {
+        "sha256": "61db6adc26bebdea4f57ae298d9d33aa77929efaa5c985538e8ea5e72fe886b6",
+        "width": 1080,
+        "height": 2400
+      },
+      "position": [
+        284,
+        0
+      ],
+      "inventory": {
+        "Earth": 3,
+        "Moss": 2,
+        "Stone": 0,
+        "Lumen": 0
+      },
+      "hero": "Lark"
+    }
+  ],
+  "candidate": "a811b9b9db385462a7fd52681f208ef32a10ca0c3599960048e90c6d1823cc1c"
+}
