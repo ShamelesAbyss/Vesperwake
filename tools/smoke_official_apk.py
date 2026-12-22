@@ -67,7 +67,9 @@ def run(args):
         if ok and p.returncode:
             raise RuntimeError(f"adb {a[:3]} failed: {p.stderr} {p.stdout if not binary else b''}")
         return p.stdout
+    permission_events=0
     def nodes():
+        nonlocal permission_events
         remote = "/data/local/tmp/vesperwake-signed-ui.xml"
         # A failed dump can leave a previous XML file behind on Android. Never use it.
         adb("shell","rm","-f",remote)
@@ -89,6 +91,7 @@ def run(args):
             deny=controls.get(permission+":id/permission_deny_button")
             if (prompt is not None and deny is not None and
                     prompt.get("text")=="Allow Android Keyboard (AOSP) to access your contacts?"):
+                permission_events+=1
                 l,t,r,b=xy(deny)
                 adb("shell","input","tap",(l+r)//2,(t+b)//2)
                 return []
@@ -111,8 +114,35 @@ def run(args):
             time.sleep(.25)
         raise RuntimeError(f"Missing visible app control: {label!r}")
     def tap(label,prefix=False):
-        l,t,r,b=xy(wait(label,prefix))
+        action=wait(label,prefix)
+        # The first keyboard contacts prompt may steal focus *between* a
+        # hierarchy dump and an input event. Only submit after the same
+        # positive button is stationary across two app-owned hierarchies.
+        if label in ("Create World","Save Hero") and (nightfall or getattr(args,"verify_upgrade",False)):
+            for _ in range(4):
+                time.sleep(.55)
+                current=wait(label,prefix)
+                if xy(action)==xy(current):
+                    action=current
+                    break
+                action=current
+            else:
+                raise RuntimeError("Unstable confirmation control: "+label)
+        before=permission_events
+        l,t,r,b=xy(action)
         adb("shell","input","tap",(l+r)//2,(t+b)//2)
+        if label in ("Create World","Save Hero") and (nightfall or getattr(args,"verify_upgrade",False)):
+            time.sleep(.7)
+            try:
+                nodes()
+            except (RuntimeError, ET.ParseError, subprocess.TimeoutExpired):
+                return
+            if permission_events!=before:
+                time.sleep(.7)
+                still_open=find(nodes(),label)
+                if still_open is not None:
+                    l,t,r,b=xy(still_open)
+                    adb("shell","input","tap",(l+r)//2,(t+b)//2)
     def tap_setting(label):
         # The world planner may scroll on compact screens and after rotation.
         for _ in range(5):
@@ -199,6 +229,10 @@ def run(args):
     need(bool(packages) and all(re.fullmatch(r"package:[A-Za-z0-9_.]+",p.strip()) for p in packages),
          "Cannot establish clean emulator package inventory")
     need(f"package:{PKG}" not in {p.strip() for p in packages},"Refuse to replace installed app")
+    if nightfall or getattr(args,"verify_upgrade",False):
+        # The test emulator is configured with a hardware keyboard. Route
+        # input through it so the AOSP software keyboard cannot steal taps.
+        adb("shell","settings","put","secure","show_ime_with_hard_keyboard","0")
     if getattr(args,"verify_upgrade",False):
         from nightfall_upgrade import exercise
         try:
