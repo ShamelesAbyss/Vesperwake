@@ -4,11 +4,11 @@
 
 <h1 align="center">Vesperwake</h1>
 <p align="center"><em>The moon left memories in the stone.</em></p>
-<p align="center"><strong>Offline survival sandbox for Android &nbsp; ✦ &nbsp; v0.0.6 Rainline &nbsp; ✦ &nbsp; EIDOLITH 0.3.0</strong></p>
+<p align="center"><strong>Offline survival sandbox for Android &nbsp; ✦ &nbsp; v0.0.7 Heartstrike &nbsp; ✦ &nbsp; EIDOLITH 0.3.0</strong></p>
 
 <p align="center">
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.6/Vesperwake-v0.0.6-android.apk"><strong>Download Rainline · Signed ARM64 APK · 56.8 MiB</strong></a><br>
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.6">Release notes</a> &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.6/SHA256SUMS.txt">Checksums</a> &nbsp; · &nbsp; <a href="soundtrack/runtime/well-of-stars.ogg">Listen to the opening theme</a>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.7/Vesperwake-v0.0.7-android.apk"><strong>Download Heartstrike · Signed ARM64 APK</strong></a><br>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.7">Release notes</a> &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.7/SHA256SUMS.txt">Checksums</a> &nbsp; · &nbsp; <a href="soundtrack/runtime/well-of-stars.ogg">Listen to the opening theme</a>
 </p>
 
 On the road to Dreadtide, you can hear the ocean before you see it. Follow the shoreline until you find the drowned beacon. Leave a lamp at the entrance. When you come back at dusk, a Mirror Moth might have found it first.
@@ -18,6 +18,8 @@ Play as the **Surveyor** or choose a **Hero**. Cut a staircase into a cliff, bui
 <p align="center">
   <a href="#first-expedition">Start playing</a> &nbsp; · &nbsp; <a href="#gallery">Screenshots</a> &nbsp; · &nbsp; <a href="#the-world-remembers">Nine destinations</a> &nbsp; · &nbsp; <a href="#soundtrack">Music</a> &nbsp; · &nbsp; <a href="#eidolith">Engine</a> &nbsp; · &nbsp; <a href="#build">Build</a> &nbsp; · &nbsp; <a href="#in-memory">In memory</a>
 </p>
+
+**New in [Heartstrike](release/v0.0.7.md)** · Pick in hand, follow the gold mark with the right stick while you move. Jump clear of the Regent’s roots just before they strike. Counter as the crown falls, claim the relic and take two wood and one moss to a Field bench for your first Fen sickle.
 
 ## Gallery
 
@@ -46,7 +48,7 @@ Lark started in **Starfall** on Wayfarer, mined earth, moss and stone, then reop
 
 ## First expedition
 
-**Android 8.0 or newer · ARM64 · Vulkan.** Play offline without an account. If you have the official Wayfarer build, install Rainline over it. **Uninstalling can erase local worlds.** River QA uses a separate app and saves.
+**Android 8.0 or newer · ARM64 · Vulkan.** Play offline without an account. If you have the official Rainline build, install Heartstrike over it. **Uninstalling can erase local worlds.** River QA uses a separate app and saves.
 
 1. Open **New expedition** and choose an empty slot. For a short first trip, pick **Nightfall**, **Tiny**, **Medium** difficulty and seed **142**. Leave Permanent Death off.
 2. Walk west to the flint at column **42**. Drag on the left to move and aim on the right. Gather two flint and one stone for a knife.
@@ -107,7 +109,7 @@ The [opening film](assets/cinematics/vesperwake-opening-cinematic.mp4) is silent
 
 ## EIDOLITH
 
-**[EIDOLITH 0.3.0 · INFINITUM](https://github.com/ShamelesAbyss/EIDOLITH/tree/1d0e71641841c39c2efc0eaaed67ca17fe3d1433)** powers Rainline. Kotlin reads your touch, Rust checks what your tools can reach, and C++ sends the changed terrain to Vulkan. When you reopen the expedition, the hole you cut is still there.
+**[EIDOLITH 0.3.0 · INFINITUM](https://github.com/ShamelesAbyss/EIDOLITH/tree/1d0e71641841c39c2efc0eaaed67ca17fe3d1433)** powers Heartstrike. Kotlin reads your touch, Rust checks what your tools can reach, and C++ sends the changed terrain to Vulkan. When you reopen the expedition, the hole you cut is still there.
 
 | In the field | Under the hood |
 | --- | --- |
@@ -128,6 +130,7 @@ Rainline also fixes a texture error that could put part of an animal in a tree. 
 
 | Version | Milestone |
 | --- | --- |
+| [**0.0.7 · Heartstrike**](release/v0.0.7.md) | Aim for moving weak points, dodge through openings and forge three new weapons. Each of the ten hunts has its own score. |
 | [**0.0.6 · Rainline**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.6) | INFINITUM, the opening and menu scores, regional scenery transitions and a fix for one-life expeditions. |
 | [0.0.5 · Wayfarer](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.5) | Nine destinations in one Nightfall world, with saved discoveries and a guide home. |
 | [0.0.4 · The World Remembers](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.4) | Continental Overdrive, working shelters, fishing, sky islands and paths to Ascension. |

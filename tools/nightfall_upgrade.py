@@ -1,4 +1,4 @@
-"""Black-box v3 -> v4 or v4 -> v5 or v5 -> v6. Only entered from smoke_official_apk on a clean verified emulator."""
+"""Black-box v3 -> v4 or v4 -> v5 or v5 -> v6 or v6 -> v7. Only entered from smoke_official_apk on a clean verified emulator."""
 import hashlib
 import json
 import re
@@ -7,7 +7,7 @@ import time
 import xml.etree.ElementTree as ET
 from smoke_official_apk import PKG, need, stage, verified_discovery_row, xy
 
-from verify_nightfall_upgrade import CONVERGENCE as BASELINE, OVERDRIVE, WAYFARER
+from verify_nightfall_upgrade import CONVERGENCE as BASELINE, OVERDRIVE, WAYFARER, RAINLINE
 
 
 def digest(path):
@@ -19,7 +19,7 @@ def mine_behind(baseline, adb, wait, stock):
     # Mine a block behind the planned eastward walk. Empty hotbars cannot
     # establish whether inventory was preserved or reset to its defaults.
     l,t,r,b = xy(wait("Vesperwake world",prefix=True))
-    _,dock,_,_ = xy(wait("Jump" if baseline in (OVERDRIVE,WAYFARER) else "Vesperwake inventory hotbar"))
+    _,dock,_,_ = xy(wait("Jump" if baseline in (OVERDRIVE,WAYFARER,RAINLINE) else "Vesperwake inventory hotbar"))
     width,height = r-l, min(dock,b)-t
     initial = sum(stock().values())
     for slope in (.12,.17,.09):
@@ -34,7 +34,8 @@ def mine_behind(baseline, adb, wait, stock):
 def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_setting):
     old = args.previous or args.apk
     baseline=digest(old)
-    need(baseline in (BASELINE,OVERDRIVE,WAYFARER), "Unexpected official baseline artifact")
+    first = {BASELINE:3, OVERDRIVE:4, WAYFARER:5, RAINLINE:6}.get(baseline)
+    need(baseline in (BASELINE,OVERDRIVE,WAYFARER,RAINLINE), "Unexpected official baseline artifact")
     if args.previous and baseline == BASELINE:
         need(digest(args.apk) == OVERDRIVE, "Expected the exact published Overdrive update")
     abi = adb("shell", "getprop", "ro.product.cpu.abilist").strip()
@@ -75,7 +76,7 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
 
     def move(number, before):
         left,top,right,bottom = xy(wait("Vesperwake world",prefix=True))
-        _,dock,_,_ = xy(wait("Jump" if baseline in (OVERDRIVE,WAYFARER) or "candidate" in report else "Vesperwake inventory hotbar"))
+        _,dock,_,_ = xy(wait("Jump" if baseline in (OVERDRIVE,WAYFARER,RAINLINE) or "candidate" in report else "Vesperwake inventory hotbar"))
         y = top + int((min(bottom,dock)-top)*.76)
         adb("shell","input","touchscreen","swipe",left+int((right-left)*.16),y,
             left+int((right-left)*.35),y,1150,limit=20)
@@ -86,9 +87,9 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
             # Seed 142 has a ledge east of spawn. A player straddling its
             # edge has no markable footing. Take one more real step and
             # require the same missing mark, never infer a coordinate.
-            if baseline not in (OVERDRIVE,WAYFARER) or str(error)!=f"Fresh world never reported trailmark {number}":
+            if baseline not in (OVERDRIVE,WAYFARER,RAINLINE) or str(error)!=f"Fresh world never reported trailmark {number}":
                 raise
-            png("v5-step.png" if baseline==WAYFARER else "v4-step.png")
+            png(f"v{first}-step.png")
             adb("shell","input","touchscreen","swipe",left+int((right-left)*.16),y,
                 left+int((right-left)*.35),y,780,limit=20)
             time.sleep(2)
@@ -146,15 +147,15 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
             tap_setting("Permanent Death for "+sworn)
             need(wait("Permanent Death for "+sworn).get("checked")=="true","Oath checkbox was not set")
         else:
-            checkpoint("v5-planner" if profile=="Nightfall" else "v4-planner")
+            checkpoint(f"v{first}-planner" if profile=="Nightfall" else "v4-planner")
         tap("Create World")
         if sworn:
             wait("Permanent Death for "+sworn+"?")
-            checkpoint("v6-oath-confirm",hero=sworn)
+            checkpoint(f"v{first+1}-oath-confirm",hero=sworn)
             tap("Bind one life")
         wait(f"World {slot} is ready",seconds=90)
         if sworn:
-            checkpoint("v6-oath-ready",hero=sworn)
+            checkpoint(f"v{first+1}-oath-ready",hero=sworn)
         tap("Enter expedition")
         settle()
         wait("Equipment · "+(sworn or "Lark"))
@@ -172,31 +173,31 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
         need(presents,"No direct Vulkan presentation with resident atlas")
         return presents[-1]
 
-    def upgrade_wayfarer():
-        uid=install(old,5)
+    def upgrade_nightfall():
+        uid=install(old,first)
         open_title()
         select_hero()
         create_continent(1,"Starfall","Nightfall")
-        checkpoint("v5-landing",hero="Lark",seed=142)
+        checkpoint(f"v{first}-landing",hero="Lark",seed=142)
         mine_behind(baseline,adb,wait,stock)
         start=position(1)
         saved=move(2,start)
         inventory=stock()
         need(sum(inventory.values())>0,"Expected a mined inventory")
-        checkpoint("v5-before",seed=142,hero="Lark",uid=uid,start=start,position=saved,inventory=inventory)
+        checkpoint(f"v{first}-before",seed=142,hero="Lark",uid=uid,start=start,position=saved,inventory=inventory)
         close()
-        need(resume()==(saved,inventory),"Wayfarer failed to reopen")
+        need(resume()==(saved,inventory),"Baseline failed to reopen")
         wait("Equipment · Lark")
         list_worlds()
         active="World 1 · Starfall · Continental · Nightfall · seed 142 · active"
         known=verified_discovery_row(wait,active)
-        checkpoint("v5-reopened",position=saved,inventory=inventory,discovered=known)
+        checkpoint(f"v{first}-reopened",position=saved,inventory=inventory,discovered=known)
         if not args.previous:
             stage("BASELINE_ONLY_PASS")
             return
         close()
         adb("logcat","-c")
-        need(install(args.apk,6)==uid,"Application UID changed")
+        need(install(args.apk,first+1)==uid,"Application UID changed")
         report["candidate"]=digest(args.apk)
         open_title()
         heard=adb("logcat","-d","-s","VesperScore:I")
@@ -206,26 +207,26 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
             time.sleep(.4)
             heard=adb("logcat","-d","-s","VesperScore:I")
         need("playing house-at-the-rainline.ogg" in heard,"No menu playback marker")
-        checkpoint("v6-title",menu_playback=True)
+        checkpoint(f"v{first+1}-title",menu_playback=True)
         tap_id("awakening_enter")
         settle()
         wait("Equipment · Lark")
-        need((position(1),stock())==(saved,inventory),"Rainline changed pose or inventory")
-        checkpoint("v6-upgraded",hero="Lark",uid=uid,position=saved,inventory=inventory,presentation=presentation())
+        need((position(1),stock())==(saved,inventory),"Update changed pose or inventory")
+        checkpoint(f"v{first+1}-upgraded",hero="Lark",uid=uid,position=saved,inventory=inventory,presentation=presentation())
         list_worlds()
         need(verified_discovery_row(wait,active)==known,"Lost discoveries")
-        checkpoint("v6-worlds",discovered=known)
+        checkpoint(f"v{first+1}-worlds",discovered=known)
         close()
-        need(resume()==(saved,inventory),"Rainline failed to reopen after upgrade")
+        need(resume()==(saved,inventory),"Update failed to reopen after upgrade")
         wait("Equipment · Lark")
         mine_behind(baseline,adb,wait,stock)
         more=stock()
         need(sum(more.values())>sum(inventory.values()),"No progress after upgrade")
-        checkpoint("v6-play",inventory=more)
+        checkpoint(f"v{first+1}-play",inventory=more)
         close()
         need(resume()==(saved,more),"Further progress lost on cold reopen")
         wait("Equipment · Lark")
-        checkpoint("v6-reopened",inventory=more,position=saved,hero="Lark")
+        checkpoint(f"v{first+1}-reopened",inventory=more,position=saved,hero="Lark")
         # Exercise the same title path as a player who has just created a
         # new Hero. Never rebind the existing Hero to the test expedition.
         close()
@@ -233,11 +234,11 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
         select_hero("Wren")
         create_continent(2,"Stillwater","Nightfall",sworn="Wren")
         oath_start=position(1),stock()
-        checkpoint("v6-oath-entered",hero="Wren",position=oath_start[0],inventory=oath_start[1])
+        checkpoint(f"v{first+1}-oath-entered",hero="Wren",position=oath_start[0],inventory=oath_start[1])
         close()
         need(resume()==oath_start,"Permanent Death slot did not survive a cold reopen")
         wait("Equipment · Wren")
-        checkpoint("v6-oath-reopened",hero="Wren",position=oath_start[0],inventory=oath_start[1])
+        checkpoint(f"v{first+1}-oath-reopened",hero="Wren",position=oath_start[0],inventory=oath_start[1])
         list_worlds()
         verified_discovery_row(wait,"World 2 · Stillwater · Continental · Nightfall · seed 142 · active")
         original="World 1 · Starfall · Continental · Nightfall · seed 142"
@@ -246,8 +247,8 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
         settle()
         wait("Equipment · Lark")
         need((position(1),stock())==(saved,more),"Binding Wren affected Starfall")
-        checkpoint("v6-original-return",hero="Lark",position=saved,inventory=more)
-        stage("SIGNED_RAINLINE_UPGRADE_PASS")
+        checkpoint(f"v{first+1}-original-return",hero="Lark",position=saved,inventory=more)
+        stage("SIGNED_HEARTSTRIKE_UPGRADE_PASS" if first==6 else "SIGNED_RAINLINE_UPGRADE_PASS")
 
     def upgrade_overdrive():
         uid=install(old,4)
@@ -299,8 +300,8 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
 
     adb("shell","input","keyevent","KEYCODE_WAKEUP")
     adb("shell","wm","dismiss-keyguard")
-    if baseline==WAYFARER:
-        return upgrade_wayfarer()
+    if baseline in (WAYFARER,RAINLINE):
+        return upgrade_nightfall()
     if baseline==OVERDRIVE:
         return upgrade_overdrive()
     uid = install(old,3)

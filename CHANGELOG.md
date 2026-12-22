@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.0.7 · [Heartstrike](release/v0.0.7.md)
+
+- Added aimed openings, timed dodges, split attacks and individual score arrangements to ten hunts. Preserved button controls.
+- Added the Windlass crossbow, Fen sickle and Bell staff with crafting, victory checks, ammunition and equipment comparisons. Kept the existing kit record size.
+- Added nighttime packs, sight-based pursuit, escape behavior, patrols and cave roosting.
+- Prevented nearby actors from overwriting the current combat target. Added a retry for incomplete Android planner reads during launch checks.
+- Advanced Android to version code 7 and pinned the official Rainline APK for upgrade checks.
+
 ## v0.0.6 · [Rainline](release/v0.0.6.md)
 
 - Adopt EIDOLITH v0.3.0 for 2D generation, lighting, acoustic paths and collision queries. Preserve the previous furnace boundary on existing saves. Keep prototype 3D code out of Android.

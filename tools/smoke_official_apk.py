@@ -183,8 +183,17 @@ def run(args):
                     adb("shell","input","tap",(l+r)//2,(t+b)//2)
     def tap_setting(label):
         # The world planner may scroll on compact screens and after rotation.
-        for _ in range(5):
-            visible=nodes()
+        # A layout pass while the advanced section expands can invalidate
+        # a UIAutomator dump. Retry only the read, never a checkbox tap.
+        deadline=time.monotonic()+65
+        scrolls=0
+        while time.monotonic()<deadline and scrolls<5:
+            try:
+                visible=nodes()
+            except (RuntimeError,ET.ParseError,subprocess.TimeoutExpired) as error:
+                print(f"Hierarchy retry for setting {label}: {error}",flush=True)
+                time.sleep(.35)
+                continue
             target=find(visible,label)
             if target is not None:
                 l,t,r,b=xy(target)
@@ -194,6 +203,7 @@ def run(args):
             pane=next((n for n in visible if n.get("class")=="android.widget.ScrollView"
                        and n.get("scrollable")=="true"),None)
             if pane is not None:
+                scrolls+=1
                 l,t,r,b=xy(pane)
                 adb("shell","input","swipe",(l+r)//2,b-(b-t)//6,(l+r)//2,t+(b-t)//4,400)
             time.sleep(.35)

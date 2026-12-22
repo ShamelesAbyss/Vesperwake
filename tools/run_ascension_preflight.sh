@@ -11,9 +11,12 @@ if [[ "${GITHUB_ACTIONS:-}" == true && "$(adb -s "$serial" shell getprop ro.kern
   adb -s "$serial" shell am start -W -a android.settings.SETTINGS
   adb -s "$serial" shell am force-stop com.android.launcher3
 fi
-if ! timeout 600s python3 tools/smoke_official_apk.py "$RUNNER_TEMP/test-only.apk" \
+if ! timeout --kill-after=20s 900s python3 tools/smoke_official_apk.py "$RUNNER_TEMP/test-only.apk" \
   --serial "$serial" --out evidence --source-commit "$GITHUB_SHA" --workflow-run "$GITHUB_RUN_ID" --awakening --vulkan-atlas-fixture --nightfall |
   tee evidence/preflight-smoke.log; then
+  codes=("${PIPESTATUS[@]}")
+  echo "::error::Android smoke failed (runner=${codes[0]}, log=${codes[1]}). Last stage follows."
+  grep '^SIGNED_ANDROID_STAGE:' evidence/preflight-smoke.log | tail -1 || true
   adb -s "$serial" shell dumpsys window windows > evidence/focus-after-failure.txt || true
   adb -s "$serial" logcat -d -t 8000 > evidence/preflight-logcat.txt || true
   exit 1
