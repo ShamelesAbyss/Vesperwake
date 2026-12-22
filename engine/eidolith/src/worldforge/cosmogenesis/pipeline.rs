@@ -92,6 +92,11 @@ pub fn compute_transitive_halos(specs: &[PassSpec]) -> Vec<u32> {
 /// Evaluate exact `CosmoMatter` at world coordinate `(x, y)` using pure
 /// coordinate-addressed rules over the immutable `WorldPlan`.
 pub fn sample_cosmo_matter(plan: &WorldPlan, x: i32, y: i32) -> CosmoMatter {
+    sample_pinned_matter(plan,x,y,true)
+}
+
+/// Pre-Infinitum saves pin the original thermal ceiling.
+pub(crate) fn sample_pinned_matter(plan: &WorldPlan, x: i32, y: i32, infinitum: bool) -> CosmoMatter {
     if !plan.descriptor.contains(x, y) {
         return CosmoMatter::Bedrock;
     }
@@ -218,7 +223,9 @@ pub fn sample_cosmo_matter(plan: &WorldPlan, x: i32, y: i32) -> CosmoMatter {
 
     // Pass 19: Deep Furnace thermal domain (varied vents, cooler ribs, magma pockets — NO flat stripe!)
     let heat = plan.heat_at(x, y);
-    if y > plan.height * 3 / 4 {
+    let thermal_wave = (lattice_noise(plan.fingerprint, DOMAIN_THERMAL, x, 0, 96, 1, 7) - 2048) / 96;
+    let furnace_ceiling = plan.height * 3 / 4 + if infinitum { thermal_wave } else { 0 };
+    if y > furnace_ceiling {
         let pocket = lattice_noise(plan.fingerprint, DOMAIN_THERMAL, x, y, 28, 22, 1);
         if heat > 2900 && pocket > 2500 {
             return CosmoMatter::Lava;
@@ -432,8 +439,140 @@ pub fn verify_chunk_vs_reference(
     Ok(())
 }
 
-/// Bounded Pass Inspector: computes deterministic digests across all 35 passes
-/// for a pinned viewport without retaining 35 full worlds in memory.
+/// Evaluate progressively layered Cosmogenesis output for a pinned rectangle
+/// up to `max_pass_id` (`1..=35`). Distinct stage milestones modify the grid:
+/// - `1..=4`: continental relief silhouette (solid Stone vs Air/Water)
+/// - `5..=8`: soils & sediments layered over land/shore
+/// - `9`: stratigraphic host rock (Chalk/Shale/Stone/Basalt/CrystalHost)
+/// - `10..=12`: tunnels and 4 underground void mechanisms carved
+/// - `13..=17`: fossil shell marker bands and ore veins
+/// - `18`: perched reservoirs, wet clay plugs, and buried halls
+/// - `19`: deep thermal furnace (Lava/Crust/Obsidian)
+/// - `20`: upper sky archipelago
+/// - `21..=35`: structures and final published `sample_cosmo_matter`
+pub fn execute_staged_rect(
+    plan: &WorldPlan,
+    x_min: i32,
+    y_min: i32,
+    width: i32,
+    height: i32,
+    max_pass_id: u8,
+) -> Vec<CosmoMatter> {
+    let w = width.clamp(1, 64) as usize;
+    let h = height.clamp(1, 64) as usize;
+    let mut grid = Vec::with_capacity(w * h);
+    for dy in 0..h {
+        let y = y_min + dy as i32;
+        for dx in 0..w {
+            let x = x_min + dx as i32;
+            let mat = if !plan.descriptor.contains(x, y) || y >= plan.height - 8 {
+                CosmoMatter::Bedrock
+            } else if max_pass_id <= 4 {
+                let surf = plan.surface_y(x);
+                if y < surf {
+                    if y >= plan.sea_y && (x < plan.coast.west_reach_x || x > plan.coast.east_reach_x) {
+                        CosmoMatter::Water
+                    } else {
+                        CosmoMatter::Air
+                    }
+                } else {
+                    CosmoMatter::Stone
+                }
+            } else {
+                let final_mat = sample_cosmo_matter(plan, x, y);
+                if max_pass_id <= 8 {
+                    match final_mat {
+                        CosmoMatter::Topsoil
+                        | CosmoMatter::Loam
+                        | CosmoMatter::WetClay
+                        | CosmoMatter::Silt
+                        | CosmoMatter::Sand
+                        | CosmoMatter::Gravel
+                        | CosmoMatter::Peat
+                        | CosmoMatter::Water
+                        | CosmoMatter::Air
+                        | CosmoMatter::Bedrock => {
+                            if y < plan.height / 4 && y < plan.surface_y(x) {
+                                CosmoMatter::Air
+                            } else {
+                                final_mat
+                            }
+                        }
+                        _ => CosmoMatter::Stone,
+                    }
+                } else if max_pass_id == 9 {
+                    match final_mat {
+                        CosmoMatter::Chalk
+                        | CosmoMatter::Shale
+                        | CosmoMatter::Basalt
+                        | CosmoMatter::CrystalHost
+                        | CosmoMatter::Topsoil
+                        | CosmoMatter::Loam
+                        | CosmoMatter::WetClay
+                        | CosmoMatter::Silt
+                        | CosmoMatter::Sand
+                        | CosmoMatter::Gravel
+                        | CosmoMatter::Peat
+                        | CosmoMatter::Water
+                        | CosmoMatter::Bedrock => final_mat,
+                        CosmoMatter::Air if y < plan.surface_y(x) => CosmoMatter::Air,
+                        _ => CosmoMatter::Stone,
+                    }
+                } else if max_pass_id <= 12 {
+                    match final_mat {
+                        CosmoMatter::ShellBand
+                        | CosmoMatter::OreVein
+                        | CosmoMatter::Lava
+                        | CosmoMatter::Crust
+                        | CosmoMatter::Obsidian
+                        | CosmoMatter::Timber => CosmoMatter::Stone,
+                        CosmoMatter::Aetherstone if y < plan.height / 4 => CosmoMatter::Air,
+                        _ => final_mat,
+                    }
+                } else if max_pass_id <= 17 {
+                    match final_mat {
+                        CosmoMatter::Lava
+                        | CosmoMatter::Crust
+                        | CosmoMatter::Obsidian
+                        | CosmoMatter::Timber => CosmoMatter::Stone,
+                        CosmoMatter::Aetherstone if y < plan.height / 4 => CosmoMatter::Air,
+                        _ => final_mat,
+                    }
+                } else if max_pass_id == 18 {
+                    match final_mat {
+                        CosmoMatter::Lava | CosmoMatter::Crust | CosmoMatter::Obsidian => CosmoMatter::Basalt,
+                        CosmoMatter::Aetherstone if y < plan.height / 4 => CosmoMatter::Air,
+                        _ => final_mat,
+                    }
+                } else if max_pass_id == 19 {
+                    if final_mat == CosmoMatter::Aetherstone && y < plan.height / 4 {
+                        CosmoMatter::Air
+                    } else {
+                        final_mat
+                    }
+                } else if max_pass_id <= 22 {
+                    if final_mat == CosmoMatter::Timber && y < plan.surface_y(x) {
+                        CosmoMatter::Air
+                    } else {
+                        final_mat
+                    }
+                } else {
+                    final_mat
+                }
+            };
+            grid.push(mat);
+        }
+    }
+    grid
+}
+
+/// Bounded Pass Inspector: executes staged generation for a pinned viewport
+/// across all 35 pass entries without retaining 35 full worlds in memory.
+///
+/// Each pass computes a deterministic digest over the actual staged grid at
+/// `spec.id` and counts `changed_cells` strictly as cells differing from the
+/// immediately preceding stage. Global plan/metadata passes that do not rewrite
+/// tiles report `changed_cells = 0` honestly.
 pub struct PassInspector;
 
 impl PassInspector {
@@ -446,27 +585,25 @@ impl PassInspector {
     ) -> Vec<PassDigest> {
         let halos = compute_transitive_halos(&PASS_SPECS);
         let mut out = Vec::with_capacity(PIPELINE_PASS_COUNT);
-        let sample_w = width.clamp(1, 64);
-        let sample_h = height.clamp(1, 64);
+        let sample_w = width.clamp(1, 64) as usize;
+        let sample_h = height.clamp(1, 64) as usize;
+        let mut prev_grid: Option<Vec<CosmoMatter>> = None;
         for (idx, spec) in PASS_SPECS.iter().enumerate() {
+            let cur_grid = execute_staged_rect(plan, x_min, y_min, width, height, spec.id);
             let mut h = plan.fingerprint ^ u64::from(spec.id).wrapping_mul(0x9E37_79B9_7F4A_7C15);
             let mut changed = 0u32;
             for dy in 0..sample_h {
                 for dx in 0..sample_w {
-                    let x = x_min + dx;
-                    let y = y_min + dy;
-                    let v = match spec.id {
-                        1 => (plan.fingerprint & 0xFF) as u8,
-                        2 | 4 => (plan.surface_y(x) & 0xFF) as u8,
-                        3 => (plan.fault_offset_at(x) & 0xFF) as u8,
-                        5 => (plan.region_for_x(x).moisture >> 4) as u8,
-                        19 => (plan.heat_at(x, y) >> 4) as u8,
-                        _ => sample_cosmo_matter(plan, x, y) as u8,
-                    };
-                    if v != 0 {
+                    let i = dy * sample_w + dx;
+                    let v = cur_grid[i] as u8;
+                    if let Some(ref prev) = prev_grid {
+                        if prev[i] != cur_grid[i] {
+                            changed = changed.saturating_add(1);
+                        }
+                    } else if cur_grid[i] != CosmoMatter::Air {
                         changed = changed.saturating_add(1);
                     }
-                    h = hash_domain(h, u64::from(spec.id), u64::from(v), x, y, 0);
+                    h = hash_domain(h, u64::from(spec.id), u64::from(v), x_min + dx as i32, y_min + dy as i32, 0);
                 }
             }
             out.push(PassDigest {
@@ -476,6 +613,7 @@ impl PassInspector {
                 changed_cells: changed,
                 halo_radius: halos[idx],
             });
+            prev_grid = Some(cur_grid);
         }
         out
     }

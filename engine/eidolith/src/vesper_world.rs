@@ -1417,7 +1417,8 @@ impl VesperWorld {
     pub fn encode_save(&self) -> Vec<u8> {
         let body = self.encode_vspr();
         match self.continental.as_ref() {
-            Some(c) => continental_save::wrap(c.key, c.terrain_version, &body, &self.wild, &self.roots),
+            Some(c) => continental_save::wrap(c.key, c.terrain_version,
+                c.plan.as_ref().and_then(|p|p.watershed.as_ref()).is_some_and(|w|w.infinitum), &body, &self.wild, &self.roots),
             None => body,
         }
     }
@@ -1479,7 +1480,7 @@ impl VesperWorld {
     pub fn decode_save(bytes: &[u8], session_id: u64) -> Result<Self, &'static str> {
         if continental_save::matches(bytes) {
             let (key, terrain_version, body, wild, roots) = continental_save::unwrap(bytes)?;
-            let mut world = Self::decode_vspr(body, session_id, Some((key, terrain_version)))?;
+            let mut world = Self::decode_vspr(body, session_id, Some((key, terrain_version, bytes[33])))?;
             world.wild = wild;
             world.roots=roots;
             world.reconnect_beds()?;
@@ -1496,7 +1497,7 @@ impl VesperWorld {
     fn decode_vspr(
         bytes: &[u8],
         session_id: u64,
-        continental_info: Option<(crate::worldforge::WorldKey, u16)>,
+        continental_info: Option<(crate::worldforge::WorldKey, u16, u8)>,
     ) -> Result<Self, &'static str> {
         if !(65..=MAX_SAVE_LENGTH).contains(&bytes.len()) {
             return Err("invalid save length");
@@ -1538,12 +1539,19 @@ impl VesperWorld {
         }
         let seed = read_i64(&mut cur)?;
         let mut w = match continental_info {
-            Some((key, terrain_version)) => {
+            Some((key, terrain_version, _)) => {
                 Self::new_continental_versioned(key, terrain_version, session_id)
                     .ok_or("invalid Continental world key or terrain version")?
             }
             None => Self::new(seed, session_id),
         };
+        // Select the old ceiling before resolving a single edit or pose.
+        if let Some((_, crate::worldforge::watershed::UNIFIED, b'U')) = continental_info {
+            let land = w.continental.as_mut().and_then(|c| c.plan.as_mut())
+                .and_then(|p|p.watershed.as_mut()).and_then(std::sync::Arc::get_mut)
+                .ok_or("missing original Nightfall generator")?;
+            land.infinitum=false;
+        }
         w.x = read_f64(&mut cur)?;
         w.y = read_f64(&mut cur)?;
         w.vy = read_f64(&mut cur)?;

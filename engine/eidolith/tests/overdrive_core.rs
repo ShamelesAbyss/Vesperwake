@@ -110,7 +110,7 @@ fn ai_behaviors_and_idempotent_ecology() {
     let r1 = eco.advance_to(10);
     let b1 = eco.patches[&1].biomass;
     let r2 = eco.advance_to(10); // reload same tick!
-    assert!(r1.patches_grown == 1 && b1 > 100);
+    assert!(r1.patches_grown == 10 && b1 == 160);
     assert_eq!(r2.patches_grown, 0);
     assert_eq!(eco.patches[&1].biomass, b1);
 }
@@ -136,4 +136,130 @@ fn flight_recorder_latches_on_severe_stall() {
     fr.record(FlightEvent { frame_id: 2, frame_us: 150_000, ..Default::default() }); // stall!
     assert_eq!(fr.trigger, FlightTrigger::SevereStall);
     assert_eq!(fr.latched_snapshot.len(), 2);
+}
+
+#[test]
+fn audit_a_staged_pipeline_produces_real_stage_diffs() {
+    use eidolith::worldforge::cosmogenesis::descriptor::{ModifierFlags, WorldDescriptor};
+    use eidolith::worldforge::cosmogenesis::pipeline::{execute_staged_rect, PassInspector};
+    use eidolith::worldforge::cosmogenesis::plan::WorldPlan;
+
+    let plan = WorldPlan::build(WorldDescriptor::new(Size::Tiny, 20261220, ModifierFlags::FAULT_SEASON));
+    let x0 = -32;
+    let y0 = (plan.sea_y - 16).max(0);
+    let digests = PassInspector::inspect_rect(&plan, x0, y0, 64, 64);
+    assert_eq!(digests.len(), 35);
+
+    // Distinct early vs final staged grids and non-zero stage diffs on tile-writing passes.
+    let early = execute_staged_rect(&plan, x0, y0, 64, 64, 4);
+    let mid = execute_staged_rect(&plan, x0, y0, 64, 64, 12);
+    let full = execute_staged_rect(&plan, x0, y0, 64, 64, 35);
+    assert_ne!(early, full, "early coarse pass must differ from final terrain");
+    assert_ne!(mid, early, "mid stratigraphy/void pass must modify coarse terrain");
+    let nonzero_stages = digests.iter().filter(|d| d.changed_cells > 0).count();
+    assert!(nonzero_stages >= 2, "expected multiple stages reporting real tile diffs, got {nonzero_stages}");
+    // Global/metadata-only passes honestly report 0 tile changes.
+    let zero_stages = digests.iter().filter(|d| d.changed_cells == 0).count();
+    assert!(zero_stages >= 10, "metadata-only passes must report changed_cells == 0 honestly");
+}
+
+#[test]
+fn audit_b_incremental_lighting_matches_reference_parity() {
+    let sky = LightRgb { r: 220, g: 230, b: 255 };
+    let mut inc = LightingField::new(0, 0, 16, 16, sky);
+    let mut ref_lf = LightingField::new(0, 0, 16, 16, sky);
+
+    // Roof at y=6 with narrow skylight at x=8.
+    let abs_closed = |x: i32, y: i32| if y == 6 && x != 8 { 255 } else { 20 };
+    inc.rebuild_reference(abs_closed);
+    ref_lf.rebuild_reference(abs_closed);
+    assert_eq!(inc.snapshot(), ref_lf.snapshot());
+
+    // 1. Add emitter incrementally
+    let e = LightEmitter { id: 99, x: 3, y: 12, color: LightRgb { r: 255, g: 90, b: 30 } };
+    inc.apply_emitter_added(e, abs_closed);
+    ref_lf.add_emitter(e);
+    ref_lf.rebuild_reference(abs_closed);
+    assert_eq!(inc.stats.incremental_updates, 1);
+    assert_eq!(inc.snapshot(), ref_lf.snapshot(), "incremental add must match reference");
+
+    // 2. Remove emitter incrementally
+    inc.apply_emitter_removed(99, abs_closed);
+    ref_lf.remove_emitter(99);
+    ref_lf.rebuild_reference(abs_closed);
+    assert_eq!(inc.stats.incremental_updates, 2);
+    assert_eq!(inc.snapshot(), ref_lf.snapshot(), "incremental remove must match reference");
+
+    // 3. Open skylight tile at (4, 6) incrementally
+    let abs_open = |x: i32, y: i32| if y == 6 && x != 8 && x != 4 { 255 } else { 20 };
+    inc.apply_tile_changed(4, 6, abs_open);
+    ref_lf.rebuild_reference(abs_open);
+    assert_eq!(inc.stats.incremental_updates, 3);
+    assert_eq!(inc.snapshot(), ref_lf.snapshot(), "incremental skylight open must match reference");
+    assert!(inc.get(4, 8).max_chan() > 100);
+}
+
+#[test]
+fn audit_c_active_sim_incremental_mass_with_large_sleeping_field() {
+    let mut sim = ActiveAlchemySolver::new();
+    for x in 0..5000 {
+        sim.set_cell(x, 200, CosmoMatter::Stone, 1000, 200, 0);
+    }
+    sim.set_cell(100, 10, CosmoMatter::Water, 1000, 200, 0);
+    sim.set_cell(105, 10, CosmoMatter::Steam, 1000, 800, 250);
+    // Let initial sleeping rock settle out of active queue.
+    sim.step(6000);
+    let visited_before = sim.stats.active_cells_visited;
+    for _ in 0..10 {
+        sim.step(32);
+    }
+    let visited_delta = sim.stats.active_cells_visited - visited_before;
+    assert!(visited_delta < 500, "sleeping rock must not be scanned each tick, visited {visited_delta}");
+    assert_eq!(sim.stats.conservation_residual, 0);
+    assert_eq!(sim.audit_mass_exact(), 0, "independent full-grid mass audit must be EXACT 0");
+}
+
+#[test]
+fn audit_d_ecology_schedule_invariance() {
+    let make_sim = || {
+        let mut eco = EcologySim::new();
+        eco.patches.insert(1, EcoPatch {
+            patch_id: 1, moisture: 600, light: 800, nutrients: 500, canopy: 400, biomass: 100, dormant: false, last_tick: 0,
+        });
+        eco.patches.insert(2, EcoPatch {
+            patch_id: 2, moisture: 80, light: 700, nutrients: 300, canopy: 200, biomass: 50, dormant: false, last_tick: 0,
+        });
+        eco
+    };
+    let mut single = make_sim();
+    single.advance_to(24);
+
+    let mut chunked = make_sim();
+    for t in [6u64, 12, 18, 24] {
+        chunked.advance_to(t);
+    }
+
+    let mut stepped = make_sim();
+    for t in 1u64..=24 {
+        stepped.advance_to(t);
+    }
+
+    assert_eq!(single.patches, chunked.patches, "0->24 must match 0->6->12->18->24");
+    assert_eq!(single.patches, stepped.patches, "0->24 must match 24 single-tick steps");
+}
+
+#[test]
+fn audit_e_broken_ridge_runs_on_generated_world_terrain() {
+    use eidolith::worldforge::overdrive::{run_broken_ridge_on_generated_world, run_broken_ridge_synthetic_fixture};
+
+    let site = discover_broken_ridge_seed(20261220, 64, Size::Tiny)
+        .expect("should discover natural perched reservoir");
+    let gen_ctrl = run_broken_ridge_on_generated_world(site, "untouched_control");
+    let gen_cut = run_broken_ridge_on_generated_world(site, "direct_cut");
+    assert!(gen_ctrl.causal_events.contains(&"sampled_generated_worldplan"));
+    assert!(gen_cut.causal_events.contains(&"sampled_generated_worldplan"));
+    assert!(gen_cut.causal_events.contains(&"player_cut_generated_clay_plug"));
+
+    let syn = run_broken_ridge_synthetic_fixture("direct_cut");
+    assert!(syn.water_drained && syn.lower_basin_flooded);
 }

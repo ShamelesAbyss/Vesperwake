@@ -7,7 +7,7 @@ import kotlin.math.*
 internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val geology:IntArray,val river:IntArray=IntArray(0),val worn:Int=0,val victories:Int=0,
     val horizon:Int=0,val skyChanges:Int=0,val skyReads:Int=0,val sampledRegion:Int=0,
     val sampleChanges:Int=0,val regionalShare:Int=0,
-    val neighbor:Int=0,val approach:Int=0,val shade:Int=0){
+    val neighbor:Int=0,val approach:Int=0,val shade:Int=0,val zenith:Int=0){
     companion object {
         const val QUERY=0x52525431
         // WLD1 word 12 is boss health throughout a hunt, including the

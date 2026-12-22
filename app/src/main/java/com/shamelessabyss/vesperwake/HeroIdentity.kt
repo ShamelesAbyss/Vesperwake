@@ -59,7 +59,7 @@ internal data class HeroIdentity(val id: UUID, val name: String, val look: List<
                 val seed=input.readLong()
                 val size=input.readUnsignedByte()
                 if(envelope !in 1..5 || terrain !in 1..5 || id==UUID(0,0) || size !in 0..6) null
-                else if(terrain==5 && input.read()!='U'.code) null
+                else if(terrain==5 && input.read().let { it!='U'.code && it!='I'.code }) null
                 else "continental/$terrain/$id/$seed/$size"
             }
             else -> null

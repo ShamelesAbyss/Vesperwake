@@ -23,6 +23,7 @@ pub(super) fn matches(bytes: &[u8]) -> bool {
 pub(super) fn wrap(
     key: WorldKey,
     terrain_version: u16,
+    infinitum: bool,
     body: &[u8],
     wild: &crate::wild::Wild,
     roots: &crate::roots::Roots,
@@ -49,7 +50,8 @@ pub(super) fn wrap(
     out.extend_from_slice(&key.seed.to_be_bytes());
     out.push(key.size as u8);
     // The profile marker distinguishes Watershed from a damaged V2 tag.
-    out.push(crate::worldforge::watershed::marker(terrain_version));
+    // I and U are distinct geological revisions of the Nightfall profile.
+    out.push(if infinitum { b'I' } else { crate::worldforge::watershed::marker(terrain_version) });
     out.extend_from_slice(&(body.len() as u32).to_be_bytes());
     out.extend_from_slice(body);
     wild.append(&mut out);
@@ -88,7 +90,8 @@ pub(super) fn unwrap(
             terrain_version,
             TERRAIN_PROFILE_VERSION | TERRAIN_PROFILE_VERSION_DEEP_COUNTRY | crate::worldforge::watershed::VERSION | crate::worldforge::watershed::COSMO_RIVER | crate::worldforge::watershed::UNIFIED
         )
-        || bytes[33] != crate::worldforge::watershed::marker(terrain_version)
+        || (bytes[33] != crate::worldforge::watershed::marker(terrain_version)
+            && !(terrain_version == crate::worldforge::watershed::UNIFIED && bytes[33] == b'I'))
     {
         return Err("unsupported Continental envelope or terrain revision");
     }

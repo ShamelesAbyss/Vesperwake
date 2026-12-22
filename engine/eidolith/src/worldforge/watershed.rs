@@ -68,6 +68,7 @@ struct Bank {
 #[derive(Clone, Debug)]
 pub struct Watershed {
     forge: Option<vi::WorldPlan>,
+    pub(crate) infinitum: bool,
     field: Field,
     banks: Box<[Bank]>,
     height: i32,
@@ -233,6 +234,7 @@ impl Watershed {
         }
         Self {
             forge,
+            infinitum:false,
             field: f,
             banks: banks.into_boxed_slice(),
             height,
@@ -258,6 +260,7 @@ impl Watershed {
             return None;
         }
         let mut land = Self::geography(key, forge);
+        land.infinitum = unified;
         if unified { land.reserve_atlas()?; }
         let (width, height) = key.size.dimensions();
         let sea_y = land
@@ -502,7 +505,7 @@ impl Watershed {
         if y < b.c.surface_y + 4 || y >= self.height || y < p.surface_y(x) {
             return None;
         }
-        Some(vi::pipeline::sample_cosmo_matter(p, x, y))
+        Some(vi::pipeline::sample_pinned_matter(p, x, y, self.infinitum))
     }
     pub fn forge_plan(&self) -> Option<&vi::WorldPlan> {
         self.forge.as_ref()

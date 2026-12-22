@@ -55,11 +55,14 @@ pub fn discover_broken_ridge_seed(start_seed: i64, max_tries: i64, size: Size) -
     None
 }
 
-/// Run the 3-sibling Broken Ridge experiment:
+/// Run the 3-sibling Broken Ridge **synthetic deterministic fixture**:
 /// 1. `"untouched_control"` — no edits
 /// 2. `"direct_cut"` — cut weak wet-clay bank directly
 /// 3. `"braced_diversion"` — place stone diversion brace before cutting
-pub fn run_broken_ridge_experiment(variant: &'static str) -> BrokenRidgeOutcome {
+///
+/// NOTE: Distinct from `run_broken_ridge_on_generated_world`, which samples
+/// real `WorldPlan` terrain via `sample_cosmo_matter`.
+pub fn run_broken_ridge_synthetic_fixture(variant: &'static str) -> BrokenRidgeOutcome {
     let mut s = AlchemySolver::new(AlchemyConfig::default());
     // Build perched basin, weak bank, lower dry basin, and stone walls.
     for x in 0..=4 {
@@ -112,6 +115,91 @@ pub fn run_broken_ridge_experiment(variant: &'static str) -> BrokenRidgeOutcome 
     } else if brace_held && !lower_basin_flooded {
         events.push("diversion_contained_flow");
     }
+
+    BrokenRidgeOutcome {
+        variant,
+        water_drained,
+        lower_basin_flooded,
+        brace_held,
+        causal_events: events,
+    }
+}
+
+/// API-compatible delegate to `run_broken_ridge_synthetic_fixture`.
+pub fn run_broken_ridge_experiment(variant: &'static str) -> BrokenRidgeOutcome {
+    run_broken_ridge_synthetic_fixture(variant)
+}
+
+/// Execute the Broken Ridge experiment directly against **real generated `WorldPlan`
+/// terrain** sampled via `sample_cosmo_matter` around `site`.
+pub fn run_broken_ridge_on_generated_world(site: BrokenRidgeSite, variant: &'static str) -> BrokenRidgeOutcome {
+    use crate::worldforge::cosmogenesis::pipeline::sample_cosmo_matter;
+    let plan = WorldPlan::build(WorldDescriptor::new(site.size, site.seed, ModifierFlags::FAULT_SEASON));
+    let mut s = AlchemySolver::new(AlchemyConfig::default());
+
+    let x0 = site.plug_x - 16;
+    let x1 = site.plug_x + 16;
+    let y0 = (site.water_top_y - 2).max(0);
+    let y1 = (site.buried_hall_y + 6).min(plan.height - 1);
+
+    let mut initial_water_cells = Vec::new();
+    for y in y0..=y1 {
+        for x in x0..=x1 {
+            let m = sample_cosmo_matter(&plan, x, y);
+            if m != CosmoMatter::Air {
+                s.set_cell(x, y, FineCell::new(m), false);
+                if m == CosmoMatter::Water && y < site.plug_y + 2 {
+                    initial_water_cells.push((x, y));
+                }
+            }
+        }
+    }
+
+    let mut events = vec!["sampled_generated_worldplan"];
+    let mut brace_held = false;
+    match variant {
+        "direct_cut" => {
+            // Cut real clay plug and immediate floor opening beneath the perched lake.
+            for dy in -1..=2 {
+                for dx in -1..=1 {
+                    s.set_cell(site.plug_x + dx, site.plug_y + dy, FineCell::new(CosmoMatter::Air), true);
+                }
+            }
+            events.push("player_cut_generated_clay_plug");
+        }
+        "braced_diversion" => {
+            for dx in -2..=2 {
+                s.set_cell(site.plug_x + dx, site.plug_y + 3, FineCell::new(CosmoMatter::Stone), true);
+            }
+            s.set_cell(site.plug_x, site.plug_y, FineCell::new(CosmoMatter::Air), true);
+            events.push("player_placed_generated_brace");
+            events.push("player_cut_generated_clay_plug");
+            brace_held = true;
+        }
+        _ => {
+            events.push("no_edit_control");
+        }
+    }
+
+    let mut saw_flow = false;
+    for _ in 0..12 {
+        let rep = s.step();
+        if rep.water_flow_events > 0 {
+            saw_flow = true;
+        }
+    }
+    if saw_flow {
+        events.push("water_flow_observed");
+    }
+
+    let remaining_water = initial_water_cells
+        .iter()
+        .filter(|&&(x, y)| s.get_cell(x, y).matter == CosmoMatter::Water)
+        .count();
+    let water_drained = remaining_water < initial_water_cells.len();
+    let lower_basin_flooded = (x0..=x1).any(|x| {
+        ((site.plug_y + 4)..=y1).any(|y| s.get_cell(x, y).matter == CosmoMatter::Water)
+    });
 
     BrokenRidgeOutcome {
         variant,

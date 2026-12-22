@@ -776,6 +776,9 @@ impl EidolithRuntime {
         dx: f32,
         dy: f32,
     ) -> bool {
+        let gain = if self.vesper_authoritative {
+            gain * crate::regional_sky::spatial_gain(&self.vesper,dx,dy)
+        } else {gain};
         let tag = self.voice_seq;
         self.voice_seq = self.voice_seq.wrapping_add(1).max(1);
         let ok = self.audio_channel.try_push_voice(AudioCommand::PlayVoice {
