@@ -70,7 +70,7 @@ internal object ContinentalSlotSave {
             val size=b.getInt(page+4)
             require(size in 44..628 && (size-44)%8==0 && size<=tail-page)
             require((0..15).all{bytes[page+8+it]==bytes[8+it]})
-            require(b.getInt(page+24)==0x4b495431 && (bytes[page+28].toInt() in 0..24))
+            require(b.getInt(page+24)==0x4b495431 && (bytes[page+28].toInt() in 0..27))
             page+=size
         }
         if(version==4 || version==5 && page+4<=tail && b.getInt(page)==0x4c455431){

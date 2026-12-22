@@ -48,7 +48,7 @@ internal fun NightEquipment.compare(row:KitListing):PackComparison? {
         val detail=when(slot) {
             WornSlot.HAND -> when {
                 unloaded -> "Hand strikes only"
-                isBow(hand) && ammo!=null -> "${ammo.name} · ${count(ammo)} shots"
+                isBow(hand) && ammo!=null -> "${ammo.name} · ${shots(hand,ammo)}"
                 takesBothHands(hand) -> "Uses both hands"
                 shield!=null -> "${shield.name} · ${shield.effect}"
                 else -> "Offhand free"
@@ -56,7 +56,7 @@ internal fun NightEquipment.compare(row:KitListing):PackComparison? {
             WornSlot.AMMO -> when {
                 !isBow(hand) -> "Equip a bow to shoot"
                 unloaded -> "No shots ready"
-                ammo!=null -> "${hand?.name} · ${count(ammo)} shots"
+                ammo!=null -> "${hand?.name} · ${shots(hand,ammo)}"
                 else -> ""
             }
             WornSlot.SHIELD -> when {

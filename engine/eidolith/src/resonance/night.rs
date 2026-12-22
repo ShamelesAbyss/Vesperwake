@@ -6,6 +6,12 @@ use super::{AudioChannel, BiomeId, Ordering};
 const NIGHT: u32 = 1 << 8;
 const ROOF: u32 = 1 << 9;
 const DUEL: u32 = 1 << 10;
+// 23 regions need five bits. Keep the boss and landscape in the same
+// atomic publication, using bits 5..7 and 31 for the ten encounter scores.
+pub(super) const REGION: u32 = 31;
+fn motif(scene: u32) -> u32 {
+    ((scene >> 5) & 7) | ((scene >> 28) & 8)
+}
 pub(super) const CLASSIC: u32 = 1 << 11;
 
 // The Android Classic field has an authoritative biome selection already.
@@ -32,23 +38,26 @@ impl<const N: usize> AudioChannel<N> {
 
     #[cfg(test)]
     pub(crate) fn set_scene(&self, region: u8, night: bool, sheltered: bool, duel: bool) {
-        self.set_landscape(region, night, sheltered, duel, None);
+        self.set_landscape(region, night, sheltered, u8::from(duel), None);
     }
     pub(crate) fn set_landscape(
         &self,
         region: u8,
         night: bool,
         sheltered: bool,
-        duel: bool,
+        boss: u8,
         approach: Option<(u8, u8, u8)>,
     ) {
         // A missing field observation keeps the original binary cave control.
         let has_shade = u32::from(approach.is_some()) << 30;
         let approach = approach.unwrap_or_default();
-        let word = u32::from(region)
+        let score = u32::from(boss.min(10));
+        let word = (u32::from(region) & REGION)
+            | ((score & 7) << 5)
+            | ((score & 8) << 28)
             | (u32::from(night) * NIGHT)
             | (u32::from(sheltered) * ROOF)
-            | (u32::from(duel) * DUEL)
+            | (u32::from(boss != 0) * DUEL)
             | (u32::from(approach.0.min(23)) << 12)
             | (u32::from(approach.1.min(48)) << 17)
             | (u32::from(approach.2.min(100)) << 23)
@@ -84,7 +93,7 @@ impl Contact {
         phase: 0.0,
     };
     pub(super) fn at(scene: u32, cave: bool, rain: f32) -> Self {
-        let region = scene & 255;
+        let region = scene & REGION;
         let color = match region {
             0 => Color::Dry,
             12 | 23 => Color::Glass,
@@ -231,10 +240,24 @@ impl Part {
             };
         }
         if key & DUEL != 0 {
-            tempo = 236;
-            root *= 0.75;
-            rests = 0x2024;
-            shape = 4;
+            // Root ratio, subdivision rate, rest pattern and instrument.
+            // The home key stays audible beneath each encounter.
+            let (shift, speed, gaps, voice) = match (key >> 11) & 15 {
+                1 => (0.75, 212, 0x2244, 1),  // Fen Crown, paired calls
+                2 => (0.5, 198, 0x5454, 2),   // Bell Eater, tolls
+                3 => (1.25, 226, 0x4888, 0),  // Pearl Widow
+                4 => (1.5, 264, 0x0812, 5),   // Storm Kite
+                5 => (0.5, 242, 0x4040, 4),   // Kiln Heart
+                6 => (0.625, 204, 0x4924, 3), // Tide Father
+                7 => (0.75, 196, 0x5144, 0),  // Hollow Choir
+                8 => (1.0, 232, 0x1248, 1),   // Honey Saint
+                9 => (1.125, 252, 0x4210, 2), // Star Warden
+                _ => (0.75, 236, 0x2024, 4),  // Cinder Oracle
+            };
+            root *= shift;
+            tempo = speed;
+            rests = gaps;
+            shape = voice;
         } else if track == 3 || track == 4 {
             root *= 0.75;
             tempo = tempo * 4 / 5;
@@ -473,7 +496,7 @@ impl Score {
         if track == 0 {
             return;
         }
-        let key = scene & (255 | DUEL) | (u32::from(track) << 16);
+        let key = scene & (REGION | DUEL) | (motif(scene) << 11) | (u32::from(track) << 16);
         if key == self.active.key {
             return;
         }
@@ -652,7 +675,7 @@ impl Air {
         wet: f32,
         cave: bool,
     ) -> (f32, f32) {
-        let id = scene & 255;
+        let id = scene & REGION;
         if self.scene != scene {
             // A long roll about ten seconds into the first wet passage.
             if self.scene == 0 {
@@ -947,12 +970,35 @@ mod tests {
         }
     }
     #[test]
+    fn ten_battle_scores_keep_the_home_biome_and_weather() {
+        let channel = AudioChannel::<8>::new();
+        let mut scores = std::collections::BTreeSet::new();
+        for boss in 1..=10 {
+            channel.set_landscape(23, true, true, boss, Some((17, 43, 98)));
+            let scene = channel.scene.load(Ordering::Acquire);
+            assert_eq!(scene & REGION, 23);
+            assert_eq!(scene & (NIGHT | ROOF | DUEL | CLASSIC), NIGHT | ROOF | DUEL);
+            assert_eq!(scene >> 12 & 31, 17);
+            assert_eq!(scene >> 17 & 63, 43);
+            assert_eq!(scene >> 23 & 127, 98);
+            let mut score = Score::default();
+            score.prepare(scene, 1, 48000.);
+            let mut hash = 0u64;
+            for _ in 0..48000 {
+                let (l, r) = score.sample();
+                assert!(l.is_finite() && r.is_finite());
+                hash = hash.rotate_left(5) ^ u64::from((l + r).to_bits());
+            }
+            assert!(scores.insert(hash));
+        }
+    }
+    #[test]
     fn shore_sounds_before_the_music_changes() {
         let c = AudioChannel::<8>::new();
         let mut air = Air::default();
         let mut music = Score::default();
         for (next, weight) in [(0, 0), (7, 30), (7, 48), (0, 0)] {
-            c.set_landscape(5, false, false, false, Some((next, weight, 0)));
+            c.set_landscape(5, false, false, 0, Some((next, weight, 0)));
             let scene = c.scene.load(Ordering::Acquire);
             music.prepare(scene, 1, 48000.);
             for _ in 0..48000 {

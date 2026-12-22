@@ -155,6 +155,25 @@ internal class NightPackIcons(private val resources:Resources) {
                 haft(gold);bar(8,1,6,6,brass);bar(9,2,4,4,shade)
                 bar(4,11,2,3,gold);dot(11,3,mint)
             }
+            26 -> {
+                haft();bar(9,2,4,4,silver)
+                for(i in 0..9) dot(4+i,1+i,gold)
+                bar(3,1,3,4,mint);bar(11,9,4,3,mint)
+                bar(4,5,2,6,shade);bar(5,10,7,1,shade)
+                bar(12,1,2,2,silver)
+            }
+            27 -> {
+                for(i in 0..6) bar(i+2,12-i,2,2,brass)
+                bar(4,3,10,3,mint);bar(6,2,6,2,silver)
+                bar(12,4,3,5,silver);bar(11,8,3,3,silver)
+                bar(9,11,3,1,silver);bar(5,6,3,2,gold)
+            }
+            28 -> {
+                bar(7,1,2,14,shade);bar(5,3,6,5,brass)
+                bar(4,6,8,3,gold);bar(3,8,10,1,silver)
+                bar(6,3,1,4,silver);bar(7,1,2,2,mint)
+                bar(7,9,2,2,mint);bar(7,13,2,2,brass)
+            }
         }
         return Bitmap.createBitmap(px,16,16,Bitmap.Config.ARGB_8888)
     }

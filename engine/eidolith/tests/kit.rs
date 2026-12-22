@@ -73,7 +73,7 @@ fn tap(w: &mut VesperWorld, v: i32) {
     assert!(k.valid_for(w));
 }
 fn select(w: &mut VesperWorld, n: i32) {
-    for _ in 0..25 {
+    for _ in 0..w.roots_frame(5)[27] {
         if w.roots_frame(5)[15] == n {
             return;
         }
@@ -193,6 +193,65 @@ fn harvest_carve_load_and_hunt_without_fixture_stock() {
     }
     assert_eq!(w.wild_frame()[23], 1);
     assert_eq!(shots, 3);
+    // The claim itself earns the sickle pattern on this ordinary harvest route.
+    select(&mut w, 27);
+    assert_eq!(w.roots_frame(5)[25], 10);
+    select(&mut w, 12);
+    tap(&mut w, 212);
+    select(&mut w, 27);
+    tap(&mut w, 212);
+    tap(&mut w, 213);
+    let b = w.encode_save();
+    let reopened = VesperWorld::decode_save(&b, SID).unwrap();
+    assert_eq!(reopened.roots_frame(5)[21], 27);
+    assert_eq!(reopened.encode_save(), b);
+}
+
+#[test]
+fn armory_checks_victory_provenance_and_material_costs() {
+    use eidolith::cataclysm::{Blight, Boss, Difficulty, History};
+    let mut w = new_world(40101);
+    w.roots.timber = 10;
+    w.inventory[1] = 1;
+    w.inventory[3] = 2;
+    w.inventory[4] = 1;
+    w.copper = 2;
+    w.iron = 1;
+    w.tool_tier = 2;
+    select(&mut w, 12);
+    tap(&mut w, 212);
+    select(&mut w, 26);
+    let page = w.roots_frame(5);
+    assert_eq!((page[25], page[13], page[14]), (6, 1, 2));
+    let before = w.encode_save();
+    assert!(!w.roots_use(SID, page[1] as u32, 212));
+    assert_eq!(before, w.encode_save());
+    w.iron = 2;
+    tap(&mut w, 212);
+    tap(&mut w, 213);
+    assert_eq!((w.roots.timber, w.copper, w.iron), (6, 1, 0));
+    let mut h = History::new(
+        eidolith::wild::identity(w.continental_key().unwrap()),
+        Difficulty::Medium,
+        Blight::Nullbloom,
+    );
+    for (n, boss) in [(27, Boss::FenCrown), (28, Boss::BellEater)] {
+        select(&mut w, n);
+        let page = w.roots_frame(5);
+        assert_eq!(page[25], 15);
+        assert!(!w.roots_use(SID, page[1] as u32, 212));
+        let prior = w.clone();
+        h.defeat(boss).unwrap();
+        w.wild.history = Some(h.clone());
+        tap(&mut w, 212);
+        tap(&mut w, 213);
+        assert!(!w.roots.kit.valid_for(&prior));
+        assert_eq!(w.roots_frame(5)[21], n);
+        let view = w.roots_frame(7);
+        assert_eq!((view[if n == 27 { 19 } else { 22 }] as u32) >> 24, 0xe9);
+        assert_eq!(view[3] >> 17, n);
+    }
+    assert_eq!((w.roots.timber, w.copper, w.inventory[4]), (3, 0, 0));
 }
 
 #[test]
@@ -429,7 +488,7 @@ fn pattern_index_is_a_read_only_view_and_selects_only_a_cursor() {
     assert_eq!(w.encode_save(), initial);
     let revision = list[1] as u32;
     assert!(!w.roots_use(SID + 1, revision, 231));
-    assert!(!w.roots_use(SID, revision, 255));
+    assert!(!w.roots_use(SID, revision, 258));
     assert!(!w.roots_use(SID, revision, 230));
     assert_eq!(initial, w.encode_save());
     let pack = w.roots_frame(5);
@@ -440,12 +499,17 @@ fn pattern_index_is_a_read_only_view_and_selects_only_a_cursor() {
     assert_eq!(after[16..24], pack[16..24]);
     let mut reloaded = VesperWorld::decode_save(&w.encode_save(), SID).unwrap();
     assert_eq!(reloaded.roots_frame(7)[2], 2);
-    for n in 1..=25 {
+    for n in 1..=28 {
         let view = reloaded.roots_frame(7);
         assert!(reloaded.roots_use(SID, view[1] as u32, 229 + n));
         let page = reloaded.roots_frame(5);
         assert_eq!(page[15], n);
-        assert_eq!(page[25], view[(2 + n) as usize] & 255);
+        let reason = if n <= 25 {
+            view[(2 + n) as usize] & 255
+        } else {
+            (view[[14, 19, 22][(n - 26) as usize]] >> 24) & 31
+        };
+        assert_eq!(page[25], reason);
     }
     let mut old = VesperWorld::begin_continental(w.continental_key().unwrap(), SID).unwrap();
     assert_eq!(old.roots_frame(7), [0; 28]);

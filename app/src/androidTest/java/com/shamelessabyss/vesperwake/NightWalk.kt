@@ -192,7 +192,7 @@ internal class NightWalk(
     private suspend fun SequenceScope<Unit>.make(pattern: Int) {
         var turns = 0
         while (root(5)[15] != pattern) {
-            check(++turns <= 25)
+            check(++turns <= root(5)[27])
             use(5, 211)
             idle(3)
         }

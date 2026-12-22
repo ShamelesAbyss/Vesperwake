@@ -10,7 +10,7 @@ internal object NightEquipmentChecks {
         verifyMap()
         verifySound()
         verifyHero()
-        println("NIGHT_PACK_INDEX_PASS 9 slots, 25 patterns, cross-hand warnings, ammunition, validation and isolation")
+        println("NIGHT_PACK_INDEX_PASS 9 slots, 28 patterns, cross-hand warnings, ammunition, validation and isolation")
         println("NIGHT_MAP_PASS visibility, signed coordinates, viewport, session, marker, Lumen budget, retention")
         println("NIGHT_SOUND_PASS material, receipt, ammunition, proximity throttling and combat transitions")
         println("NIGHT_HERO_PASS six v1 looks, handedness, quivers, armor, stowed weapons, portrait and Lumen bounds")
@@ -26,14 +26,14 @@ internal object NightEquipmentChecks {
         val b=LumenQuadBatch(64)
         val p=IntArray(NightPortrait.WIDTH*NightPortrait.HEIGHT)
         val full=slot(7) or slot(9) or slot(10) or slot(21)
-        val ids=listOf(0,1,2,13,14,15,16,23)
+        val ids=listOf(0,1,2,13,14,15,16,23,26,27,28)
         val stowed=mutableSetOf<Int>()
         for(hand in ids) for(ammo in 0..5) for(body in listOf(8,22)) for(charm in listOf(11,24,25)) {
             if(ammo in 1..2) continue
-            val shield=if(hand in listOf(0,1,13)) slot(6) else 0
+            val shield=if(hand in listOf(0,1,13,27)) slot(6) else 0
             val worn=full or shield or slot(hand) or slot(ammo) or slot(body) or slot(charm)
             check(NightPortrait.hand(worn)==hand)
-            check(NightPortrait.emptyBow(worn)==(hand in listOf(2,23) && ammo==0))
+            check(NightPortrait.emptyBow(worn)==(hand in listOf(2,23,26) && ammo==0))
             if(hand!=0) check(kitItemName(hand) in NightPortrait.description(worn))
             p.fill(0)
             NightPortrait.compose(p,worn)
@@ -75,6 +75,7 @@ internal object NightEquipmentChecks {
         check(NightSound.accepted(131,0)==26 && NightSound.accepted(124,0)==26)
         check(NightSound.accepted(173,0)==EidolithNativeRuntime.SOUND_CRAFT)
         check(NightSound.accepted(88,(1 shl 22) or 16)==22)
+        check(NightSound.accepted(88,(1 shl 25) or 16)==22)
         check(NightSound.accepted(80,0)==null && NightSound.accepted(89,0)==null)
         val ear=NightSound.Listener()
         val p=IntArray(28).apply { this[0]=0x574c4431; this[1]=16; this[2]=-24; this[3]=32 }
@@ -180,7 +181,7 @@ internal object NightEquipmentChecks {
         check(again[0]==null && links[0]=="kit.11")
         check(!NightLinks("bad|bad").any && NightLinks("kit.1|kit.1|")[1]==null)
         // Independent of the grouping used in the Android menu. Matches kit.rs SLOTS.
-        val masks=listOf(setOf(1,2,13,14,15,16,23),setOf(3,4,5),setOf(6),setOf(7),setOf(8,22),
+        val masks=listOf(setOf(1,2,13,14,15,16,23,26,27,28),setOf(3,4,5),setOf(6),setOf(7),setOf(8,22),
             setOf(9),setOf(10),setOf(11,24,25),setOf(21))
         check(WornSlot.entries.map { it.patterns.toSet() }==masks)
         fun page(vararg equipped:Int):IntArray {
@@ -191,14 +192,25 @@ internal object NightEquipmentChecks {
                 val active=slot.singleOrNull { it in equipped } ?: 0
                 for(id in slot) {
                     val amount=if(id in 3..5) 18 else 1
+                    if(id>25) {
+                        words[intArrayOf(14,19,22)[id-26]]=(if(id==active)0xe9 else 0xa9) shl 24
+                        continue
+                    }
                     words[id+2]=(active shl 17) or (if(id==active)65536 else 0) or (amount shl 8)
                 }
             }
             return words
         }
+        val legacy=page(1).apply { this[14]=0;this[19]=0;this[22]=0 }
+        check(NightEquipment.from(legacy)?.patterns?.size==25)
+        check(NightEquipment.from(page(27,6).apply { this[14]=0 })==null)
+        check(NightEquipment.from(page(28,6))==null)
+        check(NightEquipment.from(page(27,6))?.worn(WornSlot.HAND)?.id==27)
+        check(kitListings(page(26),"",4).size==10)
+        check(kitListings(page(27),"Reed Regent",5).single().id==27)
         val old=page(1,3,6,7,22,9,10,24,21)
         val book=checkNotNull(NightEquipment.from(old))
-        check(book.patterns.size==25 && !book.reserveOffhand())
+        check(book.patterns.size==28 && !book.reserveOffhand())
         check(WornSlot.entries.all { book.worn(it)!=null })
         val ammo=checkNotNull(book.worn(WornSlot.AMMO))
         check(book.count(ammo)==18 && book.inspect(ammo).contains("bow"))

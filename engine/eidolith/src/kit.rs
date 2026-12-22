@@ -3,19 +3,34 @@
 use crate::{
     cataclysm::{
         encounters::{Craft, Stock},
-        Age, Blight, History, Mineral,
+        Age, Blight, Boss, History, Mineral,
     },
     materials::CanonicalMaterial,
     vesper_world::*,
 };
 use std::collections::BTreeSet;
 
-const LAST: u8 = 25;
+const WINDLASS: u8 = 26;
+const SICKLE: u8 = 27;
+const STAFF: u8 = 28;
+const LAST: u8 = STAFF;
+// The three non-equipment rows have no active sibling. Each lends its
+// high byte to a new hand pattern on RRT1 page 7. See KitPanel.kt.
+const EXTENSION_ROWS: [u8; 3] = [12, 17, 20];
 const fn bit(n: u8) -> u32 {
     1 << (n - 1)
 }
-const HAND: u32 = bit(1) | bit(2) | bit(13) | bit(14) | bit(15) | bit(16) | bit(23);
-const BOTH: u32 = HAND & !(bit(1) | bit(13));
+const HAND: u32 = bit(1)
+    | bit(2)
+    | bit(13)
+    | bit(14)
+    | bit(15)
+    | bit(16)
+    | bit(23)
+    | bit(WINDLASS)
+    | bit(SICKLE)
+    | bit(STAFF);
+const BOTH: u32 = HAND & !(bit(1) | bit(13) | bit(SICKLE));
 const ARROWS: u32 = bit(3) | bit(4) | bit(5);
 const SLOTS: [u32; 9] = [
     HAND,
@@ -67,6 +82,23 @@ const COST: [[i32; 7]; 19] = [
     [0, 0, 0, 1, 0, 0, 0],
     [0, 0, 1, 0, 0, 0, 0],
 ];
+
+fn field_cost(n: u8) -> [i32; 7] {
+    match n {
+        WINDLASS => [2, 0, 0, 0, 1, 2, 2],
+        SICKLE => [2, 0, 1, 0, 0, 0, 0],
+        STAFF => [1, 0, 0, 1, 1, 0, 1],
+        _ => COST[usize::from(n - 1)],
+    }
+}
+
+fn trophy(n: u8) -> Option<Boss> {
+    match n {
+        SICKLE => Some(Boss::FenCrown),
+        STAFF => Some(Boss::BellEater),
+        _ => None,
+    }
+}
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Kit {
@@ -121,7 +153,7 @@ impl Kit {
             || k.worn & (bit(12) | bit(20)) != 0
             || SLOTS.iter().any(|slot| (k.worn & slot).count_ones() > 1)
             || k.wearing(6) && k.worn & BOTH != 0
-            || (13..=16).any(|n| k.has(n)) && !k.has(12)
+            || (13..=16).chain(WINDLASS..=LAST).any(|n| k.has(n)) && !k.has(12)
             || (21..=25).any(|n| k.has(n)) && !k.has(20)
             || k.ammo
                 .iter()
@@ -146,6 +178,11 @@ impl Kit {
     /// Verify against the owning world's history after all extensions are loaded.
     /// Replaying only the durable crafts also checks their blight-specific gates.
     pub fn valid_for(&self, w: &VesperWorld) -> bool {
+        for n in [SICKLE, STAFF] {
+            if self.has(n) && !w.kit_unlocked(n) {
+                return false;
+            }
+        }
         if self.seams.is_empty() && self.stock == [0; 4] && !self.has(20) {
             return true;
         }
@@ -212,28 +249,27 @@ impl Kit {
             + 2 * i32::from(self.wearing(22))
     }
     pub(crate) fn warning(&self) -> i32 {
-        i32::from(self.wearing(11)) + 2 * i32::from(self.wearing(24))
+        i32::from(self.wearing(11))
+            + 2 * i32::from(self.wearing(24))
+            + i32::from(self.wearing(STAFF))
     }
     pub(crate) fn lift(&self) -> u8 {
         12 * u8::from(self.wearing(10)) + 25 * u8::from(self.wearing(21))
     }
     pub(crate) fn push(&self, n: i32) -> i32 {
-        if self.wearing(9) {
-            n / 2
-        } else {
-            n
-        }
+        let braced = if self.wearing(9) { n / 2 } else { n };
+        (braced - i32::from(self.wearing(STAFF))).max(0)
     }
     pub(crate) fn fireproof(&self) -> bool {
         self.wearing(25)
     }
     pub(crate) fn paired(&self) -> bool {
-        self.wearing(14)
+        self.wearing(14) || self.wearing(SICKLE)
     }
     fn armor_count(&self) -> i32 {
         (self.worn & ARMOR).count_ones() as i32
     }
-    // The entry bow and the Marrow Bow both draw from this one stack.
+    // All three bows draw from this one stack.
     // Dismantling also uses this path, including the final six shafts.
     fn spend_arrows(&mut self, n: u8, count: u8) {
         let a = &mut self.ammo[(n - 3) as usize];
@@ -246,7 +282,9 @@ impl Kit {
     pub(crate) fn reach(&self) -> i32 {
         match self.active(HAND) {
             2 | 23 if self.active(ARROWS) != 0 => 8,
-            13 => 3,
+            WINDLASS if self.active(ARROWS) != 0 => 10,
+            13 | SICKLE => 3,
+            STAFF => 6,
             14 | 16 => 2,
             15 => 4,
             _ => 5,
@@ -259,10 +297,22 @@ impl Kit {
             14 => 85,
             15 => 165,
             16 => 190,
-            bow @ (2 | 23) if self.active(ARROWS) != 0 => {
+            SICKLE => 80,
+            STAFF => 130,
+            bow @ (2 | 23 | WINDLASS) if self.active(ARROWS) != 0 => {
                 let n = self.active(ARROWS);
-                self.spend_arrows(n, 1);
-                115 + u32::from(n - 3) * 25 + if bow == 23 { 30 } else { 0 }
+                // Fire a single ordinary shaft if only one remains. Never
+                // charge for an empty shot or strand one arrow in the stack.
+                let volley = bow == WINDLASS && self.ammo[usize::from(n - 3)] >= 2;
+                self.spend_arrows(n, if volley { 2 } else { 1 });
+                let power = if volley {
+                    155
+                } else if bow == 23 {
+                    145
+                } else {
+                    115
+                };
+                power + u32::from(n - 3) * 25
             }
             _ => 100,
         };
@@ -290,6 +340,15 @@ impl Kit {
 }
 
 impl VesperWorld {
+    fn kit_unlocked(&self, n: u8) -> bool {
+        let Some(boss) = trophy(n) else { return true };
+        self.continental_key().is_some_and(|key| {
+            self.wild
+                .history
+                .as_ref()
+                .is_some_and(|h| h.identity() == crate::wild::identity(key) && h.has(boss))
+        })
+    }
     fn kit_rock(&self, x: i32, y: i32) -> bool {
         self.editable(x, y)
             && self.natural(x, y) == TILE_STONE
@@ -378,10 +437,13 @@ impl VesperWorld {
         } else if k.has(n) {
             return (9, 0, 0);
         }
-        if (13..=16).contains(&n) && !k.has(12) {
+        if !self.kit_unlocked(n) {
+            return (15, 0, 0);
+        }
+        if matches!(n, 13..=16 | WINDLASS..=LAST) && !k.has(12) {
             return (10, 0, 0);
         }
-        if n >= 17 {
+        if (17..=25).contains(&n) {
             let Some(h) = self
                 .wild
                 .history
@@ -431,7 +493,7 @@ impl VesperWorld {
             self.iron,
             i32::from(self.tool_tier),
         ];
-        for (i, cost) in COST[usize::from(n - 1)].iter().copied().enumerate() {
+        for (i, cost) in field_cost(n).into_iter().enumerate() {
             if have[i] < cost {
                 return (i as i32 + 1, have[i], cost);
             }
@@ -463,6 +525,14 @@ impl VesperWorld {
             } else {
                 i32::from(k.has(n))
             };
+            if n >= WINDLASS {
+                let carrier = EXTENSION_ROWS[usize::from(n - WINDLASS)];
+                // Present, worn, owned, five-bit reason. Hand sibling is
+                // already published identically on every hand row.
+                let extra = 128 | (i32::from(k.wearing(n)) << 6) | (count << 5) | reason;
+                view[2 + usize::from(carrier)] |= extra << 24;
+                continue;
+            }
             let slot = SLOTS
                 .iter()
                 .find(|&&s| s & bit(n) != 0)
@@ -517,7 +587,7 @@ impl VesperWorld {
                     p[6] = RECOVER_SHAFTS;
                 }
             }
-            2 | 23 if k.has(n) && self.kit_batch().is_some() => p[5] = FLETCH,
+            2 | 23 | WINDLASS if k.has(n) && self.kit_batch().is_some() => p[5] = FLETCH,
             17 if matches!(need, 0 | 14) => {
                 // West and east each use two bits: absent, silver, slag.
                 let mut available = if need == 0 { 6 } else { 5 };
@@ -543,7 +613,7 @@ impl VesperWorld {
                 self.inventory[TILE_EARTH as usize] -= 1;
                 self.roots.hearth.hp = (self.roots.hearth.hp + 30).min(100);
             }
-            FLETCH if matches!(n, 2 | 23) && self.roots.kit.has(n) => {
+            FLETCH if matches!(n, 2 | 23 | WINDLASS) && self.roots.kit.has(n) => {
                 let Some(grade) = self.kit_batch() else {
                     return false;
                 };
@@ -560,7 +630,7 @@ impl VesperWorld {
                 self.roots.kit.spend_arrows(3, 6);
                 self.roots.timber += 1;
             }
-            230..=254 => self.roots.kit.cursor = (v - 230) as u8,
+            230..=257 => self.roots.kit.cursor = (v - 230) as u8,
             210 => self.roots.kit.cursor = (n + LAST - 2) % LAST,
             211 => self.roots.kit.cursor = n % LAST,
             213 | 214 if self.roots.kit.has(n) && n != 12 && n != 20 => {
@@ -577,7 +647,7 @@ impl VesperWorld {
             212 if self.kit_need(n).0 == 0 => {
                 if n == 17 {
                     return self.kit_cut(0);
-                } else if n >= 20 {
+                } else if (20..=25).contains(&n) {
                     let Some(stock) = self
                         .wild
                         .history
@@ -588,7 +658,7 @@ impl VesperWorld {
                     };
                     self.roots.kit.stock = stock;
                 } else {
-                    let [wood, stone, moss, lumen, copper, iron, _] = COST[usize::from(n - 1)];
+                    let [wood, stone, moss, lumen, copper, iron, _] = field_cost(n);
                     self.roots.timber -= wood;
                     self.inventory[3] -= stone;
                     self.inventory[1] -= moss;
@@ -602,7 +672,7 @@ impl VesperWorld {
                             k.equip(n)
                         }
                     }
-                    if n >= 18 {
+                    if matches!(n, 18 | 19) {
                         k.stock[usize::from(n - 16)] += 1
                     }
                 }
@@ -617,6 +687,57 @@ impl VesperWorld {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn windlass_uses_two_arrows_then_fires_a_single_without_underflow() {
+        for (grade, damage) in [(3, 155), (4, 180), (5, 205)] {
+            let mut k = Kit {
+                owned: bit(12) | bit(WINDLASS) | bit(grade),
+                ..Kit::default()
+            };
+            k.ammo[usize::from(grade - 3)] = 3;
+            k.equip(grade);
+            k.equip(WINDLASS);
+            assert_eq!(k.reach(), 10);
+            assert_eq!(k.strike(100), damage);
+            assert_eq!(k.ammo[usize::from(grade - 3)], 1);
+            let mut k = Kit::read(&k.encode()).unwrap();
+            assert_eq!(k.strike(100), damage - 40);
+            assert_eq!(k.active(ARROWS), 0);
+            assert_eq!(k.reach(), 5);
+            assert_eq!(k.strike(100), 100);
+            assert_eq!(Kit::read(&k.encode()).unwrap(), k);
+        }
+    }
+
+    #[test]
+    fn relics_trade_follow_up_and_buckler_for_guard_and_bracing() {
+        let mut k = Kit {
+            owned: bit(12) | bit(SICKLE) | bit(STAFF) | bit(6) | bit(9),
+            ..Kit::default()
+        };
+        k.equip(SICKLE);
+        k.equip(6);
+        assert!(k.paired() && k.wearing(6));
+        assert_eq!(
+            (k.reach(), k.strike(100), k.warning(), k.push(4)),
+            (3, 80, 0, 4)
+        );
+        k.equip(STAFF);
+        assert!(!k.paired() && !k.wearing(6));
+        assert_eq!(
+            (k.reach(), k.strike(100), k.warning(), k.push(4)),
+            (6, 130, 1, 3)
+        );
+        k.equip(9);
+        assert_eq!((k.push(4), k.push(1)), (1, 0));
+        assert_eq!(Kit::read(&k.encode()).unwrap(), k);
+        k.worn |= bit(6);
+        assert!(Kit::read(&k.encode()).is_err());
+        k.worn &= !bit(6);
+        k.owned &= !bit(12);
+        assert!(Kit::read(&k.encode()).is_err());
+    }
 
     #[test]
     fn last_shot_clears_the_stack_and_reverts_to_hand_reach() {

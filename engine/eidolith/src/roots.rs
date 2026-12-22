@@ -188,7 +188,7 @@ impl VesperWorld {
             190..=209 => 4,
             210..=214 | 225..=229 => 5,
             215..=224 => 6,
-            230..=254 if self.terrain_version() >= 2 => 7,
+            230..=257 if self.terrain_version() >= 2 => 7,
             _ => return false,
         };
         let p = self.roots_frame(page);

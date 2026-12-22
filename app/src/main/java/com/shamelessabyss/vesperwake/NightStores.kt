@@ -73,7 +73,7 @@ internal class NightStores private constructor(
             }
             if(ore!=null && ore.size==4 && ore.all { it>=0 })
                 carried+="Flint ${ore[1]}  ·  Copper ore ${ore[2]}  ·  Iron ${ore[3]}"
-            validate(kit)?.takeIf { it[27]==25 }?.let { p ->
+            validate(kit)?.takeIf { it[27]==25 || it[27]==KIT_LAST }?.let { p ->
                 val s=p[9]
                 carried+="Silver ${s ushr 24}  ·  Slag ${s ushr 16 and 255}  ·  Crystal ${s ushr 8 and 255}  ·  Amber ${s and 255}"
                 carried+="Arrows  ·  Wood ${p[18]}/60  ·  Stone ${p[19]}/60  ·  Iron ${p[20]}/60"

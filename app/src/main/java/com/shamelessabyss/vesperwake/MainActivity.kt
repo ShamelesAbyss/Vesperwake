@@ -2804,7 +2804,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         }
     }
     fun selectPattern(session:Long,revision:Int,id:Int,selected:Boolean) {
-        if(id in 1..25 && session==nativeWorldSessionId && hasPatternBook())
+        if(id in 1..28 && session==nativeWorldSessionId && hasPatternBook())
             pickPattern.set(PatternPick(session,revision,id,selected))
     }
 
@@ -3910,7 +3910,26 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 if(g.clockTicks>=echoUntil || !echo.stillThere(g,mark))
                     echoMark=null
             }
-            val aim=if(camp==null && !treatedStep && armedCamp==null && !stepLease.blocksOrdinary(aimRise) &&
+            // Use the displayed WLD1 revision. The engine checks the window,
+            // target, weapon reach and line of sight against the live fight.
+            val duel=latest?.road?.takeIf { it.session==nativeWorldSessionId && it.duel }?.wild
+            if(duel!=null && duel[14] in 1..3 && g.clockTicks%3==0L &&
+                camp==null && !treatedStep && armedCamp==null && !stepLease.blocksOrdinary(aimRise) &&
+                gesture.aimActive && gesture.mineRequested && mode==Tile.AIR && atPlayerCamera() &&
+                active && viewportGate===viewport && menuGate===gate && !gate.open &&
+                mineInputGeneration==controlsGeneration && mineModeRevision==buildModeRevision) {
+                val dx=(gesture.aimX*100).roundToInt()
+                val dy=(gesture.aimY*100).roundToInt()
+                val vector=(dx shl 16) or (dy and 65535)
+                if(nativeWorldRuntime?.waterRoad(nativeWorldSessionId,duel[10],258,vector,roadBuffer)==1) {
+                    val sound=NightSound.accepted(88,latest?.road?.scenery?.worn ?: 0)
+                    post {
+                        if(sound!=null && isNativeAudioActive()) onNativeSound(sound,7,.72f,0f,0f)
+                        else chime(GlassCue.HIT)
+                    }
+                }
+            }
+            val aim=if(duel==null && camp==null && !treatedStep && armedCamp==null && !stepLease.blocksOrdinary(aimRise) &&
                 atPlayerCamera() && gesture.aimActive && gesture.mineRequested && mode==Tile.AIR) targeted(gesture,g.x,g.y,true,g::tile) else null
             if(aim==null || encounter.isExhausted) { g.cancelMining(); mineNotice=null; mineFocus=null }
             else {
@@ -4087,7 +4106,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 CampFramePreview(campArm,scope,it)
             }
         } else null
-        val dig=if(armedCamp==null && !stepBusy && aimed.aimActive && atPlayerCamera() &&
+        val dig=if(latest?.road?.duel!=true && armedCamp==null && !stepBusy && aimed.aimActive && atPlayerCamera() &&
             aimed.mineRequested && selected==Tile.AIR)
             targeted(aimed,g.x,g.y,true,g::tile) else null
         val holdPreview=if(!stepBusy && controlProfile.holdBuildAim && !encounter.isExhausted) {

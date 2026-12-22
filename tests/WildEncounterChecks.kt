@@ -48,5 +48,21 @@ fun main(){
             check(q.floats[j+14]==72f && kotlin.math.abs(q.floats[j+15])==122f)
         }
     }
+    // The same WLD1 sample must put the boss and aim cue at the
+    // authoritative coordinate, independent of presentation time.
+    w[4]=180;w[5]=1;w[6]=180;w[7]=-5
+    w[11]=1;w[12]=58;w[13]=3;w[14]=1;w[19]=2
+    w[2]=32;w[3]=100;w[8]=86
+    for(t in listOf(0L,121L)){
+        render(t)
+        val slot=(0 until q.count).single { q.flags[it] == (14 or LumenQuadBatch.FLAG_CRITICAL) }
+        val j=slot*16
+        check((q.floats[j]+q.floats[j+2])*.5f==432f)
+        check((0 until q.count).any {
+            val k=it*16
+            (q.floats[k]+q.floats[k+2])*.5f==432f &&
+                (q.floats[k+1]+q.floats[k+3])*.5f==209f
+        })
+    }
     println("Sundering, reduced motion, post-claim bank/sky/gate, 1100 encounter projections, peak "+q.peak+" quads")
 }

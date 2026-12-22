@@ -27,7 +27,7 @@ internal object NightPortrait {
     const val Y=42
 
     fun hand(worn:Int)=WornSlot.HAND.patterns.firstOrNull { worn.hasKit(it) } ?: 0
-    fun emptyBow(worn:Int)=hand(worn).let { it==2 || it==23 } &&
+    fun emptyBow(worn:Int)=hand(worn) in kitBows &&
         WornSlot.AMMO.patterns.none { worn.hasKit(it) }
     fun description(worn:Int):String {
         val names=WornSlot.entries.mapNotNull { slot ->

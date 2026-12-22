@@ -40,7 +40,7 @@ internal object NightSound {
     }
     fun accepted(verb:Int,worn:Int):Int?=when(verb) {
         86,87 -> PARRY
-        88 -> if(worn and ((1 shl 1) or (1 shl 22))!=0 &&
+        88 -> if(worn and ((1 shl 1) or (1 shl 22) or (1 shl 25))!=0 &&
             worn and ((1 shl 2) or (1 shl 3) or (1 shl 4))!=0) BOW else SWING
         124,131 -> AXE
         125,in 132..135,161,162,163,164,165,166,167,170,172,174,175,213,214 -> PACK

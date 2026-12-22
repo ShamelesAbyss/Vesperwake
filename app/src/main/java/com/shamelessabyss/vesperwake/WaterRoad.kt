@@ -184,16 +184,16 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         9->"Star Keeper";10->"Oracle of Ash";else->""
     }
     private fun relic(id:Int)=when(id){
-        1->"Marsh Seal / one more life"
-        2->"Bell Tongue / long ascent"
+        1->if(scenery?.tabCount==6)"Marsh Seal / +1 life / Fen sickle at bench" else "Marsh Seal / one more life"
+        2->if(scenery?.tabCount==6)"Bell Tongue / lift / Bell staff at bench" else "Bell Tongue / long ascent"
         3->"Tide Silk / resist undertow"
         4->"Quill / longer lift and storm counters"
         5->"Crucible / deeper drill and ember counters"
         6->"Abyss Lens / resist silence"
         7->"Void Chord / longer warnings"
         8->"Golden Marrow / keep dressings"
-        9->"Star Mantle / greater lift and meteor counters"
-        10->"Oracle Glass / resist embers"
+        9->"Star Mantle / lift and easier perfect dodges"
+        10->"Oracle Glass / resist embers and pierce harder"
         else->"Take relic"
     }
     private fun attack()=when(wild?.get(19)){
@@ -223,6 +223,7 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         1->attack()+"   /   "+(if(p[19]%2==1)"Deflect" else "Ground")
         2->"Listen for contact"
         3->when {
+            p[8]==88 && p[5] and 2!=0->"Perfect dodge   /   Strike +50%"
             p[8]==88->"Open   /   Strike now"
             p[15]<0->when(p[11]){
                 3,6->"Watch the receding tide"
@@ -306,7 +307,7 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         skyNotice && wild!=null && roots?.open!=true && line==wildInfo(wild)
     private fun wildInfo(p:IntArray)=fieldCue(p) ?: when{
         duel && p[11]==2 && p[13]==2 -> "Chain strikes or set Lumen"
-        duel->boss()+" "+p[12]+"   /   Life "+p[16]
+        duel->boss()+" "+p[12]+(if(p[13]==3 && p[12]>0)"  /  Rage" else "  /  Life "+p[16])
         p[25]>60 && p[23]==6->"Sundering   /   Ascension"
         p[20]<0->"Sand shifting / wait"
         SeamGarden.sheltered(p)->if(p[24]==1)"Quiet Choir   /   Resonator" else "Golden sanctuary   /   Living wax"
@@ -333,15 +334,17 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         if(roots?.open==true)return roots.status
         val p=wild ?: return null
         return when {
+            p[14]==1 && p[5] and 1!=0->"Right stick at gold   /   Dodge on impact"
+            p[14]==1 && p[5] and 8!=0->"Shell cracked   /   Guard or dodge"
             p[14]==1->warning(p)
             p[14]==3->when {
-                p[8]==88->"Strike the gold mark before the bar closes"
+                p[8]==88->"Aim at gold or tap Strike before it fades"
                 p[15]<0->"Wait for the core to surface"
                 else->"Watch for the next pulse"
             }
             p[14]==4->if(p[8]==89) relic(p[11]) else "Return to the core with the offering"
             p[14]==5->"Recover or retreat   /   your pack is safe"
-            p[14]!=0->"Hold your stance"
+            p[14]!=0->if(p[7]!=0)"Avoid both marks   /   The gap is safe" else "Hold your stance"
             p[25]>60 && p[23]==6->"Six seals   /   Ascended to Hard   /   Act to skip"
             p[20]<0->"Loose footing   /   Move to stone or wait"
             SeamGarden.sheltered(p)->SeamGarden.hint(p)
@@ -404,8 +407,15 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
             b.panel(l+1,y+2,l+w/3-1,y+h,0xf21d2034.toInt(),tint,1f,crit)
             b.actionLabel(font,label,l+w/6,y+h*.5f,w/3-8,h,tint,crit)
         }
-        if(p[14] in 1..2)b.rect(x,y-3,x+w*(p[15]/180f).coerceIn(.01f,1f),y,0xffffbe7b.toInt(),crit)
-        if(p[14]==3 && p[8]==88)b.rect(x,y-3,x+w*(p[15]/160f).coerceIn(.01f,1f),y,0xff87f5ce.toInt(),crit)
+        if(duel && p[4]>0 && p[12]>0){
+            val health=(p[12].toFloat()/p[4]).coerceIn(.01f,1f)
+            b.rect(x,y-11,x+w,y-6,0xec311d32.toInt(),crit)
+            b.rect(x,y-11,x+w*health,y-6,if(p[13]==3)0xffff614c.toInt() else 0xffe18ead.toInt(),crit)
+            for(i in 1..2)b.rect(x+w*i/3-1,y-11,x+w*i/3+1,y-6,0xff311d32.toInt(),crit)
+        }
+        val span=if(p[6]>0)p[6].toFloat() else 180f
+        if(p[14] in 1..2)b.rect(x,y-3,x+w*(p[15]/span).coerceIn(.01f,1f),y,0xffffbe7b.toInt(),crit)
+        if(p[14]==3 && p[8]==88)b.rect(x,y-3,x+w*(p[15]/span).coerceIn(.01f,1f),y,0xff87f5ce.toInt(),crit)
     }
     fun prompt():String=wild?.let { wildTitle(it) } ?: trailTitle()
     private fun trailTitle():String=when(verb) {
@@ -798,7 +808,7 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         val line=my+(p[18]-cy).toFloat()*u
         val color=if(p[19]%2==1)0xffffb562.toInt() else 0xff95e5f9.toInt()
         val span=(p[20]+.5f)*u
-        val clock=1f-(p[15]/180f).coerceIn(0f,1f)
+        val clock=1f-(p[15]/(if(p[6]>0)p[6].toFloat() else 180f)).coerceIn(0f,1f)
         if(warning){
             b.gradient(impact-span,line-1.8f*u,impact+span,line,0x00000000,(color and 0xffffff) or 0x45000000,crit)
             for(s in -1..1 step 2){
@@ -808,15 +818,17 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
                 b.rect(head-.17f*u,line-u*.22f,head+.17f*u,line,color,crit)
             }
             b.rect(impact-span,line,impact+span,line+.09f*u,color,crit)
+            if(p[7]!=0){
+                val flank=impact+p[7]*u
+                b.gradient(flank-.5f*u,line-1.8f*u,flank+.5f*u,line,0x00000000,0x85ff7064.toInt(),crit)
+                b.strokeRect(flank-.5f*u,line-u*(.4f+clock),flank+.5f*u,line+.09f*u,.07f*u,color,crit)
+            }
         }
-        val x=base+when(p[11]){
-            2->cos(t*2)*2.5f
-            3,6->sin(t)*4.5f
-            4->if(warning)4f-7f*clock else -3f
-            7,8->if(sin(t)>0)3f else -3f
-            else->cos(t*2)*1.7f
-        }*u
-        val y=foot-(if(p[14]==4)2.7f else 5.5f+sin(t*3)*.39f)*u
+        // Duel WLD1 publishes the moving weak point in sixteenths of a
+        // tile. The head follows that socket. No host-side combat clock.
+        val x=if(p[4]>0)mx+(p[2]/16.0-cx).toFloat()*u else base
+        val socket=if(p[4]>0)my+(p[3]/16.0-cy).toFloat()*u else foot-.5f*u
+        val y=socket-(if(p[14]==4)1.3f else 2.15f+sin(t*3)*.13f)*u
         b.fen(FenArt.HALO,0,x-4.4f*u,y-4.4f*u,8.8f*u,8.8f*u,(color and 0xffffff) or 0x48000000)
         if(p[11]==2){
             for(i in 0..10){
@@ -899,7 +911,12 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         if(b.artReady) {
             val slot=b.count
             b.fen(art,if(p[11]>=5)p[11]-5 else 0,x-size/2,y-size/2,size,size,
-                if(p[14]==3)0xff89ffda.toInt() else -1)
+                when {
+                    p[5] and 4!=0->0xffffb56c.toInt()
+                    p[14]==3 && p[8]==88->0xff89ffda.toInt()
+                    p[13]==3 && warning->0xffffa897.toInt()
+                    else->-1
+                })
             if(b.count>slot && p[11] in 1..10 && p[14] in 1..5){
                 // LUMEN command 14. The native pass consumes these four words
                 // before submission. The top tint and original Fen UV survive.
@@ -911,12 +928,12 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
                 b.flags[slot]=14 or crit
             }
         } else b.strokeRect(x-size/2,y-size/2,x+size/2,y+size/2,3f,color,crit)
-        // Claim and strike both test the real anchor, not the animated head.
-        if(p[14]==4 || p[8]==88){
-            val center=foot-.5f*u
+        if(p[14]==4 || p[8]==88 || p[5] and 1!=0){
+            val center=socket
             val radius=if(p[14]==4).51f*u else .36f*u
-            b.fen(FenArt.HALO,0,base-1.5f*u,center-1.5f*u,3*u,3*u,0x8effc776.toInt())
-            b.strokeRect(base-radius,center-radius,base+radius,center+radius,.065f*u,0xffffda93.toInt(),crit)
+            b.fen(FenArt.HALO,0,x-1.5f*u,center-1.5f*u,3*u,3*u,0x8effc776.toInt())
+            b.strokeRect(x-radius,center-radius,x+radius,center+radius,.085f*u,0xffffda93.toInt(),crit)
+            b.rect(x-.09f*u,center-.09f*u,x+.09f*u,center+.09f*u,0xfffff6d4.toInt(),crit)
         }
         if(warning){
             for(i in 0..13){

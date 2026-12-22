@@ -12,6 +12,11 @@ internal object NightComparisonChecks {
             val active=slot.patterns.singleOrNull { it in wearing } ?: 0
             for(id in slot.patterns) {
                 val n=when { empty->0; id in 3..5->12; else->1 }
+                if(id>25) {
+                    val packed=when { empty->0x81; active==id->0xe9; else->0xa9 }
+                    p[intArrayOf(14,19,22)[id-26]]=packed shl 24
+                    continue
+                }
                 p[id+2]=(active shl 17) or (if(active==id)65536 else 0) or (n shl 8) or (if(empty)1 else 0)
             }
         }
@@ -22,7 +27,7 @@ internal object NightComparisonChecks {
     fun verify() {
         val sample=listOf(
             page(),page(empty=true),page(1,3,6,7,8,9,10,11,21),page(2,4),
-            page(23),page(13,6,22,25),page(15,5,24)
+            page(23),page(13,6,22,25),page(15,5,24),page(26,4),page(27,6),page(28)
         )
         var previews=0
         for(raw in sample) {
@@ -60,11 +65,14 @@ internal object NightComparisonChecks {
             }
             check(snapshot.contentEquals(raw))
         }
-        check(previews==140)
+        check(previews==230)
         val dressed=checkNotNull(NightEquipment.from(page(1,3,6,7,8,9,10)))
         val both=dressed.fit(23)
         check(both.displaced.toSet()==setOf("Reed spear","Buckler"))
         check(both.preview.detail.contains("12 shots"))
+        check(dressed.fit(26).preview.detail.contains("6 volleys"))
+        check(dressed.fit(27).displaced==listOf("Reed spear"))
+        check(dressed.fit(28).displaced.toSet()==setOf("Reed spear","Buckler"))
         check(dressed.fit(8).let { it.stowing && "+10%" in it.now.detail && "3/4" in it.preview.detail })
         check(dressed.fit(22).let { "+2 hunt life" in it.preview.effect && "4/4" in it.preview.detail })
         val bow=checkNotNull(NightEquipment.from(page(2)))
@@ -73,6 +81,6 @@ internal object NightComparisonChecks {
         check(bow.fit(3).preview.detail.contains("12 shots"))
         val locked=checkNotNull(NightEquipment.from(page(empty=true)))
         check(!locked.fit(24).owned && "Grove" in locked.requirement(locked.row(24)))
-        println("NIGHT_COMPARISON_PASS $previews fittings, 9 slots, 25 patterns, stale rows and no inventory changes")
+        println("NIGHT_COMPARISON_PASS $previews fittings, 9 slots, 28 patterns, stale rows and no inventory changes")
     }
 }
