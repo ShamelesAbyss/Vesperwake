@@ -10,11 +10,14 @@ use std::sync::Arc;
 pub const VERSION: u16 = 3;
 /// Vesperwake VPC1 identity, not an upstream Profile discriminant.
 pub const COSMO_RIVER: u16 = 4;
+pub const UNIFIED: u16 = 5;
+pub(crate) mod atlas;
 use super::cosmogenesis::{self as vi, CosmoMatter as Rock};
 pub fn marker(profile: u16) -> u8 {
     match profile {
         VERSION => b'W',
         COSMO_RIVER => b'C',
+        UNIFIED => b'U',
         _ => 0,
     }
 }
@@ -71,6 +74,7 @@ pub struct Watershed {
     west: i32,
     east: i32,
     pub dawn_west: bool,
+    pub(crate) atlas: Option<Box<atlas::Atlas>>,
 }
 impl Watershed {
     fn bank(&self, x: i32) -> Option<Bank> {
@@ -235,20 +239,26 @@ impl Watershed {
             west,
             east,
             dawn_west,
+            atlas: None,
         }
     }
     pub fn build(key: WorldKey) -> Option<WorldPlan> {
-        Self::settle(key, None)
+        Self::settle(key, None, false)
     }
     pub fn overdrive(key: WorldKey) -> Option<WorldPlan> {
         let desc = vi::WorldDescriptor::new(key.size, key.seed, vi::ModifierFlags::FAULT_SEASON);
-        Self::settle(key, Some(vi::WorldPlan::build(desc)))
+        Self::settle(key, Some(vi::WorldPlan::build(desc)), false)
     }
-    fn settle(key: WorldKey, forge: Option<vi::WorldPlan>) -> Option<WorldPlan> {
+    pub fn unified(key: WorldKey) -> Option<WorldPlan> {
+        let desc = vi::WorldDescriptor::new(key.size, key.seed, vi::ModifierFlags::FAULT_SEASON);
+        Self::settle(key, Some(vi::WorldPlan::build(desc)), true)
+    }
+    fn settle(key: WorldKey, forge: Option<vi::WorldPlan>, unified: bool) -> Option<WorldPlan> {
         if key.id == [0; 16] {
             return None;
         }
-        let land = Self::geography(key, forge);
+        let mut land = Self::geography(key, forge);
+        if unified { land.reserve_atlas()?; }
         let (width, height) = key.size.dimensions();
         let sea_y = land
             .forge
@@ -323,6 +333,12 @@ impl Watershed {
             }
             choose(0, x, y, &mut spawn);
         }
+        if let Some(atlas) = &land.atlas {
+            spawn = Some(atlas.spawn);
+            mill = Some(atlas.places[2]);
+            discovery = Some(atlas.entrance);
+            fissure = fissure.filter(|&(x,_)| atlas.places.iter().all(|&(a,_)| a.abs_diff(x)>8));
+        }
         let (spawn_x, spawn_y) = spawn?;
         let mut reservations = vec![];
         let mut site = |kind, x: i32, y: i32, half: i32, up, down| {
@@ -360,7 +376,7 @@ impl Watershed {
         };
         Some(WorldPlan {
             key,
-            version: if land.forge.is_some() {
+            version: if unified { UNIFIED } else if land.forge.is_some() {
                 COSMO_RIVER
             } else {
                 VERSION
@@ -504,6 +520,9 @@ impl Watershed {
         let b = self.bank(x)?;
         if !(0..self.height).contains(&y) {
             return None;
+        }
+        if let Some(atlas) = &self.atlas {
+            if let Some(cell) = atlas.cell(x,y,self.height) { return Some(cell); }
         }
         let d = y - b.c.surface_y;
         if y < self.height / 4 && d < -12 {

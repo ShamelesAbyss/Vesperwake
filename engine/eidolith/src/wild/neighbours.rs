@@ -40,7 +40,7 @@ impl VesperWorld {
     // Called only when rain could restore a mined moss cell. Inspect
     // existing poses, never the camera or a newly generated population.
     pub(crate) fn wildlife_occupies(&self, x: i32, y: i32) -> bool {
-        if self.terrain_version() != COSMO_RIVER {
+        if self.terrain_version() < COSMO_RIVER {
             return false;
         }
         let here = |a: &Animal| a.awake && a.x.div_euclid(16) == x && a.y.div_euclid(16) == y;
@@ -190,7 +190,7 @@ impl VesperWorld {
     /// The producer never allocates, ticks, samples a new actor or edits a save.
     pub fn wildlife_page(&self, page: u32) -> [i32; 28] {
         let mut p = [0; 28];
-        if page >= 5 || self.terrain_version() != COSMO_RIVER {
+        if page >= 5 || self.terrain_version() < COSMO_RIVER {
             return p;
         }
         p[0] = 0x574c4631;
@@ -261,7 +261,7 @@ impl VesperWorld {
     // position while settling onto a short, dry drop. Recheck the column
     // on each beat because the player can place a block during the fall.
     pub(super) fn settle_on_shelf(&self, mut v: Visitor) -> Option<Visitor> {
-        if self.terrain_version() != COSMO_RIVER
+        if self.terrain_version() < COSMO_RIVER
             || v.variant == -2
             || travel(v.kind) != Travel::Foot
         {

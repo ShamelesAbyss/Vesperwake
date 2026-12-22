@@ -842,6 +842,24 @@ pub unsafe extern "C" fn eidolith_world_create_overdrive_v1(
         eidolith::worldforge::watershed::COSMO_RIVER,hero,out,cap) }
 }
 
+/// Create only Vesperwake VPC1 revision 5 (U), never a Lab EHS2 session.
+/// # Safety
+/// Same exclusive destination contract as create_continental_save_v2.
+#[no_mangle]
+pub unsafe extern "C" fn eidolith_world_create_unified_v1(
+    seed:i64,high:u64,low:u64,size:u32,difficulty:u32,sworn:u32,
+    hero_high:u64,hero_low:u64,out:*mut u8,cap:usize
+)->i32{
+    let id=((u128::from(hero_high)<<64)|u128::from(hero_low)).to_be_bytes();
+    let hero=match sworn {
+        0 if id==[0;16]=>None,
+        1 if id!=[0;16]=>Some(id),
+        _=>return -1
+    };
+    unsafe { create_country(seed,high,low,size,difficulty,
+        eidolith::worldforge::watershed::UNIFIED,hero,out,cap) }
+}
+
 /// Opt-in Watershed creation. Require explicit oath status, even for a null UUID.
 /// # Safety
 /// Same exclusive destination contract as create_continental_save_v2.

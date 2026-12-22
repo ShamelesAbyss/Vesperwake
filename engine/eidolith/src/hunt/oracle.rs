@@ -7,7 +7,7 @@ use crate::worldforge::watershed::COSMO_RIVER;
 
 impl VesperWorld {
     pub(super) fn publish_oracle_passage(&self, x: i32, y: i32, p: &mut [i32; 28]) {
-        if self.terrain_version() != COSMO_RIVER || x.rem_euclid(2) != 1 {
+        if self.terrain_version() < COSMO_RIVER || x.rem_euclid(2) != 1 {
             return;
         }
         // Prefer an open passage, then the least cutting. A tie points east.

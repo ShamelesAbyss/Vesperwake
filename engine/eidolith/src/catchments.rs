@@ -41,7 +41,7 @@ impl Pool {
         let Some(p) = w.world_plan() else {
             return false;
         };
-        w.terrain_version() == COSMO_RIVER
+        w.terrain_version() >= COSMO_RIVER
             && x > p.west_ocean_end
             && x < p.east_ocean_start - W as i32
             && w.editable(x, y)
@@ -203,7 +203,7 @@ impl VesperWorld {
         })
     }
     pub(crate) fn catchment_edit(&mut self, x: i32, y: i32, solid: bool) {
-        if self.terrain_version() != COSMO_RIVER {
+        if self.terrain_version() < COSMO_RIVER {
             return;
         }
         let pools = &mut self.roots.drift.pools.0;

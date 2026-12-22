@@ -223,7 +223,9 @@ impl VesperWorld {
             let approach = plan.is_some_and(|p| {
                 p.reserved_surface_y(i).is_some() && p.reservation_at(i, p.spawn_y).is_none()
             });
-            (!approach, id(self.seed, (i, i32::MIN)), i)
+            let grove=plan.and_then(|p|p.watershed.as_ref()?.atlas.as_deref())
+                .is_some_and(|a| a.orchard(i));
+            (!grove,!approach, id(self.seed, (i, i32::MIN)), i)
         };
         let own = rank(x);
         [-2, -1, 1, 2].iter().all(|dx| rank(x + dx) > own)
@@ -329,7 +331,9 @@ impl VesperWorld {
         };
         let p = (x, y);
         let roll = id(self.seed, p);
-        let shade = (roll >> 40) % 4096;
+        let orchard=self.world_plan().and_then(|p|p.watershed.as_ref()?.atlas.as_deref())
+            .is_some_and(|a| y==surface && a.orchard(x));
+        let shade = if orchard { 0 } else { (roll >> 40) % 4096 };
         let slope = self.surface(x - 1).abs_diff(self.surface(x + 1));
         if y == surface
             && (slope > 3
@@ -360,6 +364,10 @@ impl VesperWorld {
             && (self.world_plan().is_none() || (5..=6).all(|i| self.natural(x, y - i) == TILE_AIR));
         let lean = if roll & 1 == 0 { -1 } else { 1 };
         Some((p, Stem::mature(species, old, lean)))
+    }
+    #[cfg(test)]
+    pub(crate) fn test_grove_tree(&self,x:i32,y:i32)->bool {
+        self.proposed_stem(x,y).is_some()
     }
     fn stem_at(&self, x: i32) -> Option<(Root, Stem)> {
         self.stem_near(x, self.grove_foot().1)
@@ -568,7 +576,7 @@ impl VesperWorld {
         let g = &self.roots.grove;
         // In C4 return a seed to the closest legal cut site first. Keep
         // the old open-ground order as fallback, even at the stem cap.
-        let replant = plant && self.terrain_version() == crate::worldforge::watershed::COSMO_RIVER;
+        let replant = plant && self.terrain_version() >= crate::worldforge::watershed::COSMO_RIVER;
         let mut clearing = None;
         for d in [1i32, -1, 2, -2] {
             if !plant && d.abs() > 1 {
@@ -626,7 +634,7 @@ impl VesperWorld {
         }
         // A growing root has no action. Surface it only in the absence
         // of a reachable cutting target, without stealing the trunk guide.
-        if target.is_none() && self.terrain_version() == crate::worldforge::watershed::COSMO_RIVER {
+        if target.is_none() && self.terrain_version() >= crate::worldforge::watershed::COSMO_RIVER {
             if let Some((&root, &t)) =
                 g.stems
                     .range((x - 2, i32::MIN)..=(x + 2, i32::MAX))
@@ -680,7 +688,7 @@ impl VesperWorld {
                 offer(124);
                 // Coppice only intact regrowth recorded by GRV1. A wild
                 // silhouette or half-cut trunk cannot be turned into bait.
-                if self.terrain_version() == crate::worldforge::watershed::COSMO_RIVER
+                if self.terrain_version() >= crate::worldforge::watershed::COSMO_RIVER
                     && t.hp == t.limit()
                     && g.stems.get(&root) == Some(&t)
                     && self.inventory[TILE_MOSS as usize]
@@ -858,7 +866,7 @@ impl VesperWorld {
     // A swift or finch can return over the same root after a cold load.
     pub(crate) fn wind_perch(&self) -> Option<(Root, i32)> {
         use crate::worldforge::watershed::COSMO_RIVER;
-        if self.terrain_version() != COSMO_RIVER || !self.roots.active {
+        if self.terrain_version() < COSMO_RIVER || !self.roots.active {
             return None;
         }
         let (cx, cy) = self.grove_foot();
@@ -930,7 +938,7 @@ impl VesperWorld {
             overdrive::{EcoPatch, EcologySim},
             watershed::COSMO_RIVER,
         };
-        if self.terrain_version() != COSMO_RIVER {
+        if self.terrain_version() < COSMO_RIVER {
             return true;
         }
         let (x, y) = p;

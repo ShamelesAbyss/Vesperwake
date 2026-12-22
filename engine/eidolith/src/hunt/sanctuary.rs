@@ -24,7 +24,7 @@ impl VesperWorld {
     }
 
     pub(super) fn publish_seam(&self, x: i32, y: i32, p: &mut [i32; 28]) {
-        if self.terrain_version() != COSMO_RIVER
+        if self.terrain_version() < COSMO_RIVER
             || !matches!(p[24], 1 | 2)
             || !self.is_grounded()
             || p[20] < 0

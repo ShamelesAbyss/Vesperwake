@@ -12,6 +12,7 @@ pub struct Roots {
     pub timber: i32,
     pub leat: Option<crate::leat::Leat>,
     pub active: bool,
+    pub discoveries: u32,
     pub serial: u32,
 }
 impl Roots {
@@ -65,6 +66,7 @@ impl Roots {
             kit: Default::default(),
             leat: None,
             active: true,
+            discoveries: 0,
             timber,
             serial,
             grove,
@@ -74,6 +76,42 @@ impl Roots {
     }
 }
 impl VesperWorld {
+    fn atlas(&self) -> Option<(&crate::worldforge::watershed::atlas::Atlas, i32)> {
+        let plan = self.world_plan()?;
+        Some((plan.watershed.as_ref()?.atlas.as_deref()?, plan.y_offset))
+    }
+
+    fn current_site(&self) -> Option<usize> {
+        let (atlas, offset) = self.atlas()?;
+        let foot = (self.y + 0.72).round() as i32 + offset;
+        let x = self.x.floor() as i32;
+        atlas.places.iter().position(|&(a,b)| a.abs_diff(x) <= 4 && b.abs_diff(foot) <= 3)
+    }
+
+    pub(crate) fn discover_sites(&mut self) {
+        if let Some(i) = self.current_site() {
+            self.roots.discoveries |= 1 << i;
+        }
+    }
+
+    fn waypoints(&self) -> [i32;28] {
+        let mut page=[0;28];
+        let Some((atlas,offset)) = self.atlas() else { return page };
+        let mask=self.roots.discoveries;
+        page[0]=0x57415931;
+        page[1]=mask as i32;
+        if let Some(i)=self.current_site().filter(|&i| mask & (1<<i)!=0) {
+            page[2]=1+i as i32;
+        }
+        for (i,&(x,y)) in atlas.places.iter().enumerate() {
+            if mask & (1<<i)!=0 {
+                page[3+i*2]=x;
+                page[4+i*2]=y-offset;
+            }
+        }
+        page
+    }
+
     pub fn roots_frame(&self, page: i32) -> [i32; 28] {
         let mut p = [0; 28];
         if self.continental_key().is_none() {
@@ -87,13 +125,14 @@ impl VesperWorld {
             4 => self.river_frame(&mut p),
             5 if self.terrain_version() >= 2 => self.kit_frame(&mut p),
             6 => self.camp_frame(&mut p),
-            8 if self.terrain_version() == crate::worldforge::watershed::COSMO_RIVER => self.loft_frame(&mut p),
+            8 if self.terrain_version() >= crate::worldforge::watershed::COSMO_RIVER => self.loft_frame(&mut p),
             7 if self.terrain_version() >= 2 => return self.kit_index(),
             32..=47 => return self.trees_frame((page - 40) * 4),
             64..=79 => return self.strata_frame((page - 72) * 4),
             // Read-only, aligned world pages. Keep all historical RRT1 offsets intact.
             96 => return self.grove_view_key(),
             97 => return self.prepare_fringe(),
+            98 => return self.waypoints(),
             128..=191 => return self.grove_view_page((page - 160) * 4),
             _ => return p,
         }
@@ -142,7 +181,7 @@ impl VesperWorld {
             return false;
         }
         let page = match v {
-            132..=135 if self.terrain_version() == crate::worldforge::watershed::COSMO_RIVER => 8,
+            132..=135 if self.terrain_version() >= crate::worldforge::watershed::COSMO_RIVER => 8,
             120..=143 => 1,
             144..=159 => 2,
             160..=189 => 3,
