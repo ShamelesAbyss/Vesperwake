@@ -48,7 +48,7 @@ internal class Hotbar(context:Context,private val openBackpack:()->Unit,private 
     private var positions=emptyList<View>()
     private var cycleButton:android.widget.Button?=null
     fun addCommands(cycle:View,craft:View,journal:View) {
-        if(BuildConfig.RIVER_REPORT) cycleButton=cycle as? android.widget.Button
+        if(BuildConfig.NIGHTFALL) cycleButton=cycle as? android.widget.Button
         val all=cells+listOf(cycle,craft,journal)
         val order=prefs.getString("belt_order",null)?.split(",")?.mapNotNull { it.toIntOrNull() }
             ?.takeIf { it.sorted()==all.indices.toList() } ?: all.indices.toList()

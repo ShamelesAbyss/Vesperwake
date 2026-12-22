@@ -227,7 +227,7 @@ class MainActivity : Activity(), MenuSaveOwner {
     // Fetch the world on its ordered lane and the host on the main looper.
     // Never accept a late answer from another session or activity.
     internal fun captureRiverReport(done:(String?)->Unit) {
-        check(BuildConfig.RIVER_REPORT && android.os.Looper.myLooper()==android.os.Looper.getMainLooper())
+        check(BuildConfig.NIGHTFALL && android.os.Looper.myLooper()==android.os.Looper.getMainLooper())
         val owner=field
         val session=owner.saveSession
         WorldLane.worker.execute {
@@ -242,7 +242,7 @@ class MainActivity : Activity(), MenuSaveOwner {
     }
 
     private fun requestRiverReport() {
-        if(!BuildConfig.RIVER_REPORT || preparingReport || pendingDiagnosticsRequest!=null) return
+        if(!BuildConfig.NIGHTFALL || preparingReport || pendingDiagnosticsRequest!=null) return
         val origin=dialog ?: return
         if(panel!=Panel.PAUSE || !ownsModal(origin)) return
         preparingReport=true
@@ -251,7 +251,7 @@ class MainActivity : Activity(), MenuSaveOwner {
             if(isDestroyed || isFinishing || panel!=Panel.PAUSE || !ownsModal(origin) ||
                 activeLifecycleState!=EidolithNativeRuntime.LIFECYCLE_PAUSED_MENU) return@captureRiverReport
             if(report==null || nextSaveDocumentRequest>32000) {
-                Toast.makeText(this,"QA report unavailable. Reopen the expedition and try again.",Toast.LENGTH_LONG).show()
+                Toast.makeText(this,"Report unavailable. Reopen the expedition and try again.",Toast.LENGTH_LONG).show()
                 return@captureRiverReport
             }
             val request=nextSaveDocumentRequest++
@@ -267,6 +267,7 @@ class MainActivity : Activity(), MenuSaveOwner {
 
     private fun showAboutDialog() {
         val label = applicationInfo.loadLabel(packageManager).toString()
+        val reportName=if(BuildConfig.RIVER_REPORT) "QA report" else "gameplay report"
         val msg = "$label\n" +
             "Version: ${BuildConfig.VERSION_NAME} (${BuildConfig.GIT_SHORT_SHA})\n" +
             "Flavor: ${BuildConfig.BUILD_FLAVOR_LABEL}\n\n" +
@@ -275,10 +276,12 @@ class MainActivity : Activity(), MenuSaveOwner {
             "• Continental — WorldForge, Ruin Trails & Mineral Progression"
         AlertDialog.Builder(this)
             .setTitle("About")
-            .setMessage(if(BuildConfig.RIVER_REPORT)
-                msg+"\n\nThe optional QA report includes timing, a world identifier and live engine counters. It stays in the file you choose." else msg)
+            .setMessage(if(BuildConfig.NIGHTFALL)
+                msg+"\n\nThe optional $reportName includes timing and live engine counters"+
+                    (if(BuildConfig.RIVER_REPORT) " with a world identifier" else "")+
+                    ". It stays in the file you choose." else msg)
             .apply {
-                if(BuildConfig.RIVER_REPORT) setNeutralButton("Save QA report") { _,_-> requestRiverReport() }
+                if(BuildConfig.NIGHTFALL) setNeutralButton("Save $reportName") { _,_-> requestRiverReport() }
             }
             .setPositiveButton("Close", null)
             .show()
@@ -652,13 +655,13 @@ class MainActivity : Activity(), MenuSaveOwner {
             Panel.CONTROLS -> {
                 val current=controls.read()
                 val content=ControlsEditor(this,current)
-                if(BuildConfig.RIVER_REPORT) content.addNightOptions(field.currentZoom(),field.width>=600*resources.displayMetrics.density)
+                if(BuildConfig.NIGHTFALL) content.addNightOptions(field.currentZoom(),field.width>=600*resources.displayMetrics.density)
                 builder.setTitle("Mobile controls").setView(content.scroll)
                     .setPositiveButton("Apply") { _,_ -> controls.write(content.result())
-                        if(BuildConfig.RIVER_REPORT) field.changeZoom(content.applyNightOptions())
+                        if(BuildConfig.NIGHTFALL) field.changeZoom(content.applyNightOptions())
                         applyControlProfile() }
-                    .setNeutralButton("Defaults") { _,_ -> controls.write(if(BuildConfig.RIVER_REPORT) ControlProfile(fixed=false,dragAnywhere=true,pinch=true,immersive=true) else ControlProfile())
-                        if(BuildConfig.RIVER_REPORT) field.changeZoom(content.resetNightOptions())
+                    .setNeutralButton("Defaults") { _,_ -> controls.write(if(BuildConfig.NIGHTFALL) ControlProfile(fixed=false,dragAnywhere=true,pinch=true,immersive=true) else ControlProfile())
+                        if(BuildConfig.NIGHTFALL) field.changeZoom(content.resetNightOptions())
                         applyControlProfile() }
                     .setNegativeButton("Cancel",null)
             }
@@ -851,7 +854,7 @@ class MainActivity : Activity(), MenuSaveOwner {
             window.show()
             // A fresh dialog owns focus. Retain the field's immersive mode
             // so Android does not slide the controls when switching sheets.
-            if(BuildConfig.RIVER_REPORT && android.os.Build.VERSION.SDK_INT>=30 &&
+            if(BuildConfig.NIGHTFALL && android.os.Build.VERSION.SDK_INT>=30 &&
                 controls.read().immersive) {
                 window.window?.insetsController?.let {
                     it.systemBarsBehavior=WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
@@ -866,7 +869,7 @@ class MainActivity : Activity(), MenuSaveOwner {
             throw t
         }
     }
-    private data class SlotSummary(val slot:WorldSlot,val state:SlotState,val seed:Long?,val notice:String?,val terrain:String)
+    private data class SlotSummary(val slot:WorldSlot,val state:SlotState,val seed:Long?,val notice:String?,val terrain:String,val displayName:String)
     private fun slotPrefs()=expeditionPreferences(this)
     private fun replaceDialog(view:AlertDialog) {
         field.setMenuOpen(true)
@@ -882,7 +885,8 @@ class MainActivity : Activity(), MenuSaveOwner {
             val entries=WorldSlot.entries.map { slot ->
                 val x=slotDirectory.open(slot)
                 if(x.state==SlotState.VACANT && slotDirectory.files(slot).vacant) HeroWardrobe(this).releaseVacant(slot)
-                SlotSummary(slot,x.state,x.seed,x.notice,x.terrainLabel())
+                SlotSummary(slot,x.state,x.seed,x.notice,x.terrainLabel(),
+                    if(x.state==SlotState.READY)HeroWardrobe(this).displayName(slot) else slot.displayName)
             }
             handler.post {
                 if(isDestroyed || isFinishing || dialog!==loading || !loading.isShowing) return@post
@@ -895,7 +899,7 @@ class MainActivity : Activity(), MenuSaveOwner {
                         SlotState.INTERRUPTED -> "interrupted, preserved"
                     }
                     val generator=entry.terrain
-                    "${entry.slot.displayName}$generator · $status"+(if(entry.slot==currentSlot) " · active" else "")
+                    "${entry.displayName}$generator · $status"+(if(entry.slot==currentSlot) " · active" else "")
                 }.toTypedArray()
                 val enabled=entries.map { entry ->
                     expeditionRowActionable(entry.slot==currentSlot,entry.state==SlotState.READ_ONLY,BuildConfig.DEBUG)
@@ -1015,13 +1019,13 @@ class MainActivity : Activity(), MenuSaveOwner {
                 Toast.makeText(this,"No document URI returned",Toast.LENGTH_SHORT).show()
                 return
             }
-            if(BuildConfig.RIVER_REPORT) {
+            if(BuildConfig.NIGHTFALL) {
                 val context=applicationContext
                 Thread {
                     val ok=prePickerJson!=null && RiverReport.writeAndVerify(context.contentResolver,uri,prePickerJson)
                     handler.post {
-                        Toast.makeText(context,if(ok) "QA report saved and verified." else
-                            "Could not verify QA report. Check the selected file.",Toast.LENGTH_LONG).show()
+                        Toast.makeText(context,if(ok) "Report saved and verified." else
+                            "Could not verify the report. Check the selected file.",Toast.LENGTH_LONG).show()
                     }
                 }.start()
                 return
@@ -1339,7 +1343,9 @@ class MainActivity : Activity(), MenuSaveOwner {
         val loading=AlertDialog.Builder(this).setTitle(slot.displayName).setMessage("Opening the local expedition…").create()
         replaceDialog(loading)
         WorldLane.worker.execute {
-            val creation=plan?.commit(this,slotDirectory,slot)
+            val creation=plan?.commit(this,slotDirectory,slot) { stage ->
+                handler.post { if(ownsModal(loading))loading.setMessage(stage) }
+            }
             val result=creation?.opening ?: slotDirectory.open(slot)
             val ready=if(creation!=null) creation.status==WorldCreationStatus.CREATED
                 else result.state==SlotState.READY || result.state==SlotState.READ_ONLY ||
@@ -1608,7 +1614,7 @@ class MainActivity : Activity(), MenuSaveOwner {
                 recordLifecycleTransition("surface_detached")
             }
         }
-        hotbar=Hotbar(this,{ if(BuildConfig.RIVER_REPORT) showNightPack() else showPanel(Panel.BACKPACK) }) { material -> selectTool(material) }
+        hotbar=Hotbar(this,{ if(BuildConfig.NIGHTFALL) showNightPack() else showPanel(Panel.BACKPACK) }) { material -> selectTool(material) }
         controls=ControlStore(this)
         hardware=ExternalControls(this,field::hardwareAxes,{field.jump.set(1)},field::holdHardware,field::resetControl,
             field::queueGamepadJump,field::revokeGamepadJump)
@@ -1668,7 +1674,7 @@ class MainActivity : Activity(), MenuSaveOwner {
             }
             background=android.graphics.drawable.RippleDrawable(
                 android.content.res.ColorStateList.valueOf(0x65d5b6eb),shape,null)
-            if(BuildConfig.RIVER_REPORT) styleNightButton(this,label)
+            if(BuildConfig.NIGHTFALL) styleNightButton(this,label)
             setOnClickListener { click() }
         }
         val edge=(48*resources.displayMetrics.density).toInt()
@@ -1764,7 +1770,7 @@ class MainActivity : Activity(), MenuSaveOwner {
         field.refreshActions()
         layout.addView(vulkanSurface, FrameLayout.LayoutParams(-1,-1))
         layout.addView(field, FrameLayout.LayoutParams(-1,-1))
-        if(BuildConfig.RIVER_REPORT) {
+        if(BuildConfig.NIGHTFALL) {
             val face=HeroPreview(this,HeroAtlas.base(this),true).apply {
                 isFocusable=true
                 setOnClickListener { showNightPack(true) }
@@ -3219,7 +3225,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         }
     }
     fun riverReportOnLane(session:Long):org.json.JSONObject {
-        check(BuildConfig.RIVER_REPORT && session>0 && session==nativeWorldSessionId && !loadFailed)
+        check(BuildConfig.NIGHTFALL && session>0 && session==nativeWorldSessionId && !loadFailed)
         val g=checkNotNull(world)
         val rt=checkNotNull(nativeWorldRuntime)
         val frame=checkNotNull(latest)
@@ -4462,7 +4468,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 p.wildlifeMenu==menuGate.revision && p.wildlifeViewport==viewportGate.revision &&
                 p.wildlifeLifecycle==wildlifeLifecycle
             val canAnimateField=motionContextCurrent && p.clockTicks<Long.MAX_VALUE && !reduceAmbientMotion
-            if(BuildConfig.RIVER_REPORT)
+            if(BuildConfig.NIGHTFALL)
                 vkBgBatch.rect(p.left.toFloat(),p.top.toFloat(),
                     if(canAnimateField && !weatherMotionReduced)(p.clockTicks%1440L).toFloat() else 0f,0f,0,12)
             if(p.x!=p.x0) playerFacesLeft=p.x<p.x0
@@ -4829,7 +4835,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     if(abs(p.x-trailOrigin)>1.5 || road?.quietTrail!=true)trailOpenUntil=0L
                     val quiet=road?.quietTrail==true && android.os.SystemClock.uptimeMillis()>=trailOpenUntil
                     val rt=edge+gap*2
-                    if(BuildConfig.RIVER_REPORT && age>=250 && !p.exhausted && p.warning==null &&
+                    if(BuildConfig.NIGHTFALL && age>=250 && !p.exhausted && p.warning==null &&
                         p.bell?.site==null && road?.duel!=true && p.target==null && building==null &&
                         status.isBlank() && motionContextCurrent && atPlayerCamera() && !lumenOverlay.isOpen)
                         nightChart.mini(vkFgBatch,gAtlas,width-gap,rt,scale,
@@ -4891,7 +4897,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val vulkanPresented=vulkanProvenActive && vkProofBuf[0]==1L && vkProofBuf[3]>0L
         if(vulkanPresented) {
             onPortraitKit?.invoke(p.road?.scenery)
-            if(BuildConfig.RIVER_REPORT && active && !menuGate.open && viewportPlaying && atPlayerCamera())
+            if(BuildConfig.NIGHTFALL && active && !menuGate.open && viewportPlaying && atPlayerCamera())
                 nightChart.observe(nativeWorldSessionId,p.clockTicks,p.x,p.y,p.rasterEpoch,
                     p.left,p.top,p.area.cols,p.area.rows,terrainCells,p.geology,p.visibility,
                     p.strata,p.landmark,p.pins,trailSurvey.bearing?.markId ?: p.route?.mark?.id,p.road,p.biome,

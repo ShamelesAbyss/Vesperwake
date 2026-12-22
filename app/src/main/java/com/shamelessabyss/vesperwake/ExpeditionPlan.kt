@@ -14,16 +14,17 @@ internal fun SlotOpening.terrainLabel():String=when(world?.savedTerrainProfile) 
     3 -> " · Continental · Watershed"
     2 -> " · Continental · Deep Country"
     1 -> " · Continental"
-    0 -> if(BuildConfig.RIVER_REPORT) " · Classic" else ""
+    0 -> if(BuildConfig.NIGHTFALL) " · Classic" else ""
     else -> ""
 }
 
 /** A plan has no side effects until Create. Commit on WorldLane only. */
 internal data class ExpeditionPlan(val seed:String,val continentalSize:Int?,val difficulty:Int,
-    val oath:HeroIdentity?,val watershed:Boolean,val overdrive:Boolean) {
-    fun commit(activity:Activity,slotDirectory:SlotDirectory,slot:WorldSlot):WorldCreation {
+    val oath:HeroIdentity?,val watershed:Boolean,val overdrive:Boolean,val name:String="") {
+    fun commit(activity:Activity,slotDirectory:SlotDirectory,slot:WorldSlot,progress:(String)->Unit={}):WorldCreation {
         val wardrobe=HeroWardrobe(activity)
         val eidolithRuntime=EidolithNativeRuntime() // detached encoder, never started
+        progress(if(continentalSize==null)"Preparing Classic terrain…" else "Forging continental terrain and waterways…")
         val creation=seed.let { raw ->
             if(continentalSize==null) slotDirectory.createWithReceipt(slot,raw) else {
                 // Pure native world creation: no active runtime, surfaces or audio are touched.
@@ -37,11 +38,14 @@ internal data class ExpeditionPlan(val seed:String,val continentalSize:Int?,val 
                         wardrobe.reserve(slot,oath,id)
                     }
                 } else null
-                if(bytes!=null) slotDirectory.createContinentalWithReceipt(slot,bytes)
+                if(bytes!=null) {
+                    progress("Saving the world and checking its identity…")
+                    slotDirectory.createContinentalWithReceipt(slot,bytes)
+                }
                 else WorldCreation(WorldCreationStatus.NOT_CREATED,slotDirectory.open(slot))
             }
         }
-        wardrobe.assign(creation)
+        wardrobe.assign(creation,name)
         if(oath!=null && slotDirectory.files(slot).vacant) wardrobe.releaseVacant(slot)
         return creation
     }
@@ -49,6 +53,10 @@ internal data class ExpeditionPlan(val seed:String,val continentalSize:Int?,val 
 
 internal fun planExpedition(activity:Activity,slot:WorldSlot,replaceDialog:(AlertDialog)->Unit,
     ownsModal:(DialogInterface)->Boolean,create:(ExpeditionPlan)->Unit) {
+    if(BuildConfig.NIGHTFALL && !BuildConfig.RIVER_REPORT) {
+        planNightfall(activity,slot,replaceDialog,ownsModal,create)
+        return
+    }
     val edit=EditText(activity).apply {
         hint="World seed"
         contentDescription="World seed, signed 64-bit integer"
@@ -92,7 +100,7 @@ internal fun planExpedition(activity:Activity,slot:WorldSlot,replaceDialog:(Aler
     watershed.setOnCheckedChangeListener { _,on->if(on) overdrive.isChecked=false }
     overdrive.setOnCheckedChangeListener { _,on->if(on) watershed.isChecked=false }
     continental.setOnCheckedChangeListener { _, checked ->
-        overdrive.visibility=if(checked && BuildConfig.DEBUG && BuildConfig.APPLICATION_ID.endsWith(".qa.river")) View.VISIBLE else View.GONE
+        overdrive.visibility=if(checked && BuildConfig.NIGHTFALL) View.VISIBLE else View.GONE
         if(!checked) overdrive.isChecked=false
         watershed.visibility=if(checked) View.VISIBLE else View.GONE
         if(!checked) watershed.isChecked=false
@@ -113,7 +121,7 @@ internal fun planExpedition(activity:Activity,slot:WorldSlot,replaceDialog:(Aler
         visibility=View.GONE
         accessibilityLiveRegion=View.ACCESSIBILITY_LIVE_REGION_POLITE
     }
-    val river=BuildConfig.DEBUG && BuildConfig.RIVER_REPORT
+    val expeditions=BuildConfig.RIVER_REPORT
     fun routeButton(label:String)=Button(activity).apply {
         text=label
         isAllCaps=false
@@ -134,7 +142,7 @@ internal fun planExpedition(activity:Activity,slot:WorldSlot,replaceDialog:(Aler
         orientation=LinearLayout.VERTICAL
         val pad=(18*resources.displayMetrics.density).toInt()
         setPadding(pad,0,pad,0)
-        if(river) addView(grove,LinearLayout.LayoutParams(-1,-2))
+        if(expeditions) addView(grove,LinearLayout.LayoutParams(-1,-2))
         addView(summary,LinearLayout.LayoutParams(-1,-2))
         addView(edit,LinearLayout.LayoutParams(-1,-2))
         addView(continental,LinearLayout.LayoutParams(-1,-2))
@@ -147,7 +155,7 @@ internal fun planExpedition(activity:Activity,slot:WorldSlot,replaceDialog:(Aler
         addView(watershed,LinearLayout.LayoutParams(-1,-2))
         addView(overdrive,LinearLayout.LayoutParams(-1,-2))
         addView(permanent,LinearLayout.LayoutParams(-1,-2))
-        if(river) {
+        if(expeditions) {
             addView(quarry,LinearLayout.LayoutParams(-1,-2))
             addView(basin,LinearLayout.LayoutParams(-1,-2))
             addView(supper,LinearLayout.LayoutParams(-1,-2))
@@ -165,7 +173,7 @@ internal fun planExpedition(activity:Activity,slot:WorldSlot,replaceDialog:(Aler
     fun describe() {
         val mode=when {
             !continental.isChecked -> "Classic · original terrain"
-            overdrive.isChecked -> "Overdrive · experimental"
+            overdrive.isChecked -> "Overdrive · living expedition"
             watershed.isChecked -> "Watershed · experimental"
             else -> "Continental · Deep Country"
         }
@@ -193,7 +201,7 @@ internal fun planExpedition(activity:Activity,slot:WorldSlot,replaceDialog:(Aler
         describe()
         scroll.post { scroll.scrollTo(0,0) }
     }
-    if(river) {
+    if(expeditions) {
         grove.setOnClickListener { fill(2047400137L,true) }
         quarry.setOnClickListener { fill(1963716225L,true) }
         basin.setOnClickListener { fill(22001L,true) }

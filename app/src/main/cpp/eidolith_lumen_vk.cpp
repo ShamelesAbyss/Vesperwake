@@ -389,8 +389,8 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
     std::string device_name{"unavailable"};
     std::string fallback_reason{"surface_not_attached"};
 
-#if (defined(VESPER_RIVER_OWNERS) || defined(VESPER_RIVER_REPORT)) && !defined(VESPER_RIVER_IDLE_TRANSFER)
-    // River QA and x86 comparisons only. Park a single bare thread between overlapping
+#if (defined(VESPER_RIVER_OWNERS) || defined(VESPER_NIGHTFALL)) && !defined(VESPER_RIVER_IDLE_TRANSFER)
+    // Park a single bare thread between overlapping
     // activities. This process-lifetime mailbox never owns a Vulkan resource.
     static WaitingWorker<std::shared_ptr<WorkerState>>& parked() noexcept {
         static auto* const idle = new WaitingWorker<std::shared_ptr<WorkerState>>();
@@ -402,7 +402,7 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         if (worker_started) return;
         worker_started = true;
         auto self = shared_from_this();
-#if (defined(VESPER_RIVER_OWNERS) || defined(VESPER_RIVER_REPORT)) && !defined(VESPER_RIVER_IDLE_TRANSFER)
+#if (defined(VESPER_RIVER_OWNERS) || defined(VESPER_NIGHTFALL)) && !defined(VESPER_RIVER_IDLE_TRANSFER)
         if (parked().submit(self)) return;
         std::thread([self = std::move(self)]() mutable {
 #if defined(VESPER_RIVER_OWNERS)

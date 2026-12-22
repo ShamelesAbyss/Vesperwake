@@ -1160,8 +1160,8 @@ Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeWorldReadSnapshot
     {
         std::lock_guard<std::mutex> lock(host->runtime_mu);
         rc = eidolith_world_read_snapshot_v2(host->runtime, pose, inv, meta);
-#ifdef VESPER_RIVER_REPORT
-        // River's explicit 16-word read appends counters from the same owner
+#ifdef VESPER_NIGHTFALL
+        // The report's explicit 16-word read appends counters from the same owner
         // lock. The normal four-word call does no extra work or telemetry IO.
         if (rc == 0 && env->GetArrayLength(outMeta4) == 16) {
             uint64_t stats[12]{};
