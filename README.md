@@ -7,7 +7,7 @@
 <p align="center"><strong>Offline Android sandbox &nbsp; · &nbsp; Seeded worlds &nbsp; · &nbsp; Built on EIDOLITH</strong></p>
 
 <p align="center">
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.5/Vesperwake-v0.0.5-android.apk"><strong>Download v0.0.5 for ARM64</strong></a> &nbsp; ✦ &nbsp;
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.6/Vesperwake-v0.0.6-android.apk"><strong>Download v0.0.6 for ARM64</strong></a> &nbsp; ✦ &nbsp;
   <a href="assets/cinematics/vesperwake-opening-cinematic.mp4">Watch The Awakening</a> &nbsp; ✦ &nbsp;
   <a href="docs/evidence/genesis/vitrial-hush-generated.wav">Hear Vitrial Hush</a>
 </p>
@@ -20,7 +20,11 @@ You play the **Surveyor**. Dig through the ridge, build a trail camp and leave l
   <a href="#first-expedition">Start playing</a> · <a href="#gallery">Field gallery</a> · <a href="#the-world-remembers">Worlds</a> · <a href="#eidolith">Engine &amp; art</a> · <a href="#build">Build</a> · <a href="#in-memory">In memory</a>
 </p>
 
-## Rainline · v0.0.6 in development
+## Rainline · v0.0.6
+
+**[Install Rainline for ARM64](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.6/Vesperwake-v0.0.6-android.apk)** · [Release notes and checksums](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.6)
+
+Install the update over Wayfarer to keep your worlds and Heroes.
 
 [EIDOLITH v0.3.0 · INFINITUM](https://github.com/ShamelesAbyss/EIDOLITH/releases/tag/v0.3.0) powers Rainline’s 2D worlds. New Nightfall expeditions follow a winding thermal boundary deep below the surface. Earlier expeditions keep their original geology.
 
@@ -29,6 +33,14 @@ Hear [The Well of Stars](soundtrack/runtime/well-of-stars.ogg) and [House at the
 [Rainline](release/v0.0.6.md) brings the neighboring landscape and its sounds into view on a long approach. It also fixes the bark and leaf texture coordinates that could leave gaps or show bits of wildlife in trees.
 
 Rainline also fixes new **Permanent Death** expeditions. If Wayfarer could not confirm a save, keep the installation and pick the same unbound Hero after upgrading. Choose **New expedition → Advanced settings → Permanent Death**, then **Bind one life**. The Hero retires at zero Life. The world remains playable as the Surveyor.
+
+<p align="center">
+  <img width="29%" src="docs/evidence/v0.0.6/v6-oath-confirm.png" alt="The one-life choice for Wren before creating Stillwater">
+  <img width="29%" src="docs/evidence/v0.0.6/v6-oath-reopened.png" alt="Wren in Stillwater after a cold launch">
+  <img width="29%" src="docs/evidence/v0.0.6/v6-original-return.png" alt="Lark back in Starfall with the saved supplies">
+</p>
+
+[Android upgrade record](docs/evidence/v0.0.6/upgrade.json) · [All captures](docs/evidence/v0.0.6). On an Android 14 emulator the signed update preserved Lark in Starfall. Creating Wren in the next slot, closing the game and opening both expeditions restored the correct Hero in each.
 
 ## Wayfarer · v0.0.5
 
