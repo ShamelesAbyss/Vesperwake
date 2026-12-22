@@ -173,7 +173,7 @@ android {
             }
         }
         testInstrumentationRunner = if(enableWsi) "com.shamelessabyss.vesperwake.WsiSmoke" else "com.shamelessabyss.vesperwake.GenesisSmoke"
-        versionCode = when { livingPlanetV -> 30046; deepCountryQa -> 30004; livingPlanetM3 -> 30003; else -> 4 }
+        versionCode = when { livingPlanetV -> 30046; deepCountryQa -> 30004; livingPlanetM3 -> 30003; else -> 5 }
         versionName = when { ascensionFixtureX64 -> "preflight-x86.$gitShortSha"
             horizonComparison -> "0.0.4-horizon.30046.$gitShortSha"
             livingPlanetV -> "0.0.4-qa.30046.$gitShortSha"
@@ -181,7 +181,7 @@ android {
             livingPlanetM3 -> "0.0.4-lp4.$gitShortSha"
             qaTester -> "$qaVersionName.$gitShortSha"
             prismaPreview -> "0.1.0-prisma-preview.dev"
-            genesisPreview -> "0.2.0-genesis-preview.dev"; else -> "0.0.4" }
+            genesisPreview -> "0.2.0-genesis-preview.dev"; else -> "0.0.5" }
     }
     buildTypes.getByName("debug") {
         manifestPlaceholders["vesperFieldExported"] = !(livingPlanetM3 || deepCountryQa || livingPlanetV)

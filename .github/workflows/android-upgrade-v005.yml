@@ -1,16 +1,19 @@
 name: Official Android upgrade
-run-name: Signed production Android continuity
+run-name: Wayfarer | Signed production Android continuity
 on:
   pull_request:
     branches: [main]
     paths:
-      - '.github/workflows/android-upgrade-v004.yml'
+      - '.github/workflows/android-upgrade-v005.yml'
       - 'tools/nightfall_upgrade.py'
+      - 'tools/verify_nightfall_upgrade.py'
+      - 'tools/test_nightfall_upgrade.py'
+      - 'tools/check_production_continuity.sh'
       - 'tools/smoke_official_apk.py'
   workflow_dispatch:
     inputs:
       signing_run:
-        description: Successful main-only official v0.0.4 Actions run ID
+        description: Successful main-only official v0.0.5 Actions run ID
         required: true
         type: string
 permissions:
@@ -18,7 +21,7 @@ permissions:
   actions: read
 jobs:
   continuity:
-    if: github.repository == 'ShamelesAbyss/Vesperwake'
+    if: github.repository == 'ShamelesAbyss/Vesperwake' && (github.event_name == 'pull_request' || github.ref == 'refs/heads/main')
     runs-on: ubuntu-24.04
     timeout-minutes: 28
     steps:
@@ -35,8 +38,9 @@ jobs:
           set -euo pipefail
           (cd tools && python3 -m unittest test_nightfall_upgrade)
           sdkmanager "build-tools;35.0.0"
-          curl -fLsS --retry 3 -O https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.3/Vesperwake-v0.0.3-android.apk
-          echo 'a40afa4c919dd7f2d0f739fd138bfbaa5629bad30c2f220001f7c90671bc63e9  Vesperwake-v0.0.3-android.apk' | sha256sum -c -
+          curl -fLsS --retry 3 -O https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.4/Vesperwake-v0.0.4-android.apk
+          echo 'fde6ae130c9497450f1652291515178c3b2546b8e827997d1990045f5b7d638b  Vesperwake-v0.0.4-android.apk' | sha256sum -c -
+          python3 tools/verify_apk.py Vesperwake-v0.0.4-android.apk --kind release --build-tools "$ANDROID_HOME/build-tools/35.0.0" --owner-cert 4a7206a2417cbe0369b512351d5523f12bd4766003e2646587770a4438b3b47f --result baseline-identity.json
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
@@ -49,11 +53,12 @@ jobs:
           set -euo pipefail
           [[ "$SIGN_RUN" =~ ^[1-9][0-9]*$ ]]
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SIGN_RUN" > run.json
-          jq -e '.event=="workflow_dispatch" and .head_branch=="main" and .path==".github/workflows/android-official-v004.yml" and .conclusion=="success"' run.json
-          gh run download "$SIGN_RUN" -n vesperwake-owner-signed-v0.0.4 -D signed
+          jq -e '.event=="workflow_dispatch" and .head_branch=="main" and .path==".github/workflows/android-official-v005.yml" and .conclusion=="success"' run.json
+          test "$GITHUB_SHA" = "$(jq -r .head_sha run.json)"
+          gh run download "$SIGN_RUN" -n vesperwake-owner-signed-v0.0.5 -D signed
           (cd signed; sha256sum --strict -c SHA256SUMS.txt)
           test "$(cat signed/SOURCE-COMMIT.txt)" = "$(jq -r .head_sha run.json)"
-          python3 tools/verify_nightfall_upgrade.py Vesperwake-v0.0.3-android.apk signed/Vesperwake-v0.0.4-android.apk --build-tools "$ANDROID_HOME/build-tools/35.0.0" --result upgrade-identity.json
+          python3 tools/verify_nightfall_upgrade.py Vesperwake-v0.0.4-android.apk signed/Vesperwake-v0.0.5-android.apk --build-tools "$ANDROID_HOME/build-tools/35.0.0" --result upgrade-identity.json
       - name: Run unmodified ARM64 packages on an isolated Android image with native bridge
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         with:
@@ -69,6 +74,7 @@ jobs:
         with:
           name: production-continuity
           path: |
+            baseline-identity.json
             upgrade-identity.json
             continuity/
           if-no-files-found: warn

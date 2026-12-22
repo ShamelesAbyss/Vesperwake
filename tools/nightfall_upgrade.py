@@ -7,8 +7,7 @@ import time
 import xml.etree.ElementTree as ET
 from smoke_official_apk import PKG, close_keyboard, need, stage, verified_discovery_row, xy
 
-OVERDRIVE = "fde6ae130c9497450f1652291515178c3b2546b8e827997d1990045f5b7d638b"
-BASELINE = "a40afa4c919dd7f2d0f739fd138bfbaa5629bad30c2f220001f7c90671bc63e9"
+from verify_nightfall_upgrade import CONVERGENCE as BASELINE, OVERDRIVE
 
 
 def digest(path):
@@ -20,6 +19,8 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
     old = args.previous or args.apk
     baseline=digest(old)
     need(baseline in (BASELINE,OVERDRIVE), "Unexpected official baseline artifact")
+    if args.previous and baseline == BASELINE:
+        need(digest(args.apk) == OVERDRIVE, "Expected the exact published Overdrive update")
     abi = adb("shell", "getprop", "ro.product.cpu.abilist").strip()
     stage("supported-abis " + abi)
     need("arm64-v8a" in abi.split(","), "This image cannot execute the signed ARM64 packages")

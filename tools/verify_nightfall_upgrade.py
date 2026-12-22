@@ -13,6 +13,7 @@ import sys
 from verify_apk import PKG, NATIVE_RELEASE_MEMBER, enforce, run
 
 OWNER_CERT = "4a7206a2417cbe0369b512351d5523f12bd4766003e2646587770a4438b3b47f"
+OVERDRIVE = "fde6ae130c9497450f1652291515178c3b2546b8e827997d1990045f5b7d638b"
 CONVERGENCE = "a40afa4c919dd7f2d0f739fd138bfbaa5629bad30c2f220001f7c90671bc63e9"
 
 
@@ -30,7 +31,15 @@ def verified(apk, tools):
 
 
 def compare(previous, current):
-    for record, version, code in ((previous, "0.0.3", 3), (current, "0.0.4", 4)):
+    if previous["sha256"] == CONVERGENCE:
+        first = 3
+        enforce(current["sha256"] == OVERDRIVE, "Expected the published v0.0.4 APK")
+    else:
+        first = 4
+        enforce(previous["sha256"] == OVERDRIVE, "Expected the published v0.0.4 baseline")
+        enforce(current["sha256"] not in (CONVERGENCE, OVERDRIVE), "Expected a different candidate")
+    for record, code in ((previous, first), (current, first+1)):
+        version = f"0.0.{code}"
         enforce(record["package"] == PKG and record["certificate_sha256"] == OWNER_CERT,
                 "Unexpected application ID or certificate")
         enforce(record["distribution"] == "release" and record["debuggable"] is False,
@@ -39,8 +48,6 @@ def compare(previous, current):
                 f"Expected {version} ({code})")
         enforce(record["native_abis"] == ["arm64-v8a"] and record["native_library"] == NATIVE_RELEASE_MEMBER
                 and record["native_load_alignment_min_bytes"] == 16384, "Unexpected runtime")
-    enforce(previous["sha256"] == CONVERGENCE, "Expected the published Convergence APK")
-    enforce(current["sha256"] != CONVERGENCE, "Expected a different candidate")
     enforce(previous["requested_permissions"] == current["requested_permissions"], "Changed permissions")
     return dict(previous=previous, current=current, package_upgrade_identity_valid=True,
                 installation_verified_by_this_check=False, save_preservation_verified_by_this_check=False)

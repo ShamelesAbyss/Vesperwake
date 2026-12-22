@@ -3,7 +3,7 @@ from unittest.mock import Mock, call, patch
 
 from smoke_official_apk import close_keyboard, verified_discovery_row
 
-from verify_nightfall_upgrade import compare, CONVERGENCE, PKG, OWNER_CERT, NATIVE_RELEASE_MEMBER
+from verify_nightfall_upgrade import compare, CONVERGENCE, OVERDRIVE, PKG, OWNER_CERT, NATIVE_RELEASE_MEMBER
 
 
 class UpgradeGateTests(unittest.TestCase):
@@ -12,7 +12,25 @@ class UpgradeGateTests(unittest.TestCase):
                         distribution="release", requested_permissions=[], version_code=3,
                         version_name="0.0.3", sha256=CONVERGENCE, native_abis=["arm64-v8a"],
                         native_library=NATIVE_RELEASE_MEMBER, native_load_alignment_min_bytes=16384)
-        self.new = dict(self.old, version_code=4, version_name="0.0.4", sha256="e" * 64)
+        self.new = dict(self.old, version_code=4, version_name="0.0.4", sha256=OVERDRIVE)
+        self.wayfarer = dict(self.new, version_code=5, version_name="0.0.5", sha256="e" * 64)
+
+    def test_wayfarer_requires_exact_overdrive_baseline(self):
+        report = compare(self.new, self.wayfarer)
+        self.assertTrue(report["package_upgrade_identity_valid"])
+        self.assertFalse(report["installation_verified_by_this_check"])
+        self.assertFalse(report["save_preservation_verified_by_this_check"])
+        for change in (dict(version_code=4), dict(version_name="0.0.5-qa"),
+                       dict(sha256=OVERDRIVE), dict(native_abis=["x86_64"]),
+                       dict(certificate_sha256="e"*64), dict(debuggable=True)):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                compare(self.new, dict(self.wayfarer, **change))
+        with self.assertRaises(ValueError):
+            compare(dict(self.new, sha256="d"*64), self.wayfarer)
+        with self.assertRaises(ValueError):
+            compare(self.old, self.wayfarer)
+        with self.assertRaises(ValueError):
+            compare(self.old, dict(self.new, sha256="a"*64))
 
     def test_static_checks_have_no_runtime_claim(self):
         report = compare(self.old, self.new)
