@@ -1,4 +1,7 @@
 import unittest
+from unittest.mock import Mock, call, patch
+
+from smoke_official_apk import close_keyboard, verified_discovery_row
 
 from verify_nightfall_upgrade import compare, CONVERGENCE, PKG, OWNER_CERT, NATIVE_RELEASE_MEMBER
 
@@ -31,3 +34,34 @@ class UpgradeGateTests(unittest.TestCase):
                        dict(native_load_alignment_min_bytes=4096), dict(sha256=CONVERGENCE)):
             with self.subTest(change=change), self.assertRaises(ValueError):
                 compare(self.old, dict(self.new, **change))
+
+
+class ConfirmationControlTests(unittest.TestCase):
+    def test_software_keyboard_must_go_away_before_tapping(self):
+        adb = Mock(side_effect=["mImeWindowVis=0x3", "", "mImeWindowVis=0x3", "mImeWindowVis=0x1"])
+        with patch("smoke_official_apk.time.sleep"):
+            close_keyboard(adb)
+        self.assertEqual(adb.call_args_list.count(call("shell","input","keyevent","KEYCODE_BACK")), 1)
+        self.assertEqual(adb.call_count, 4)
+
+    def test_hardware_keyboard_never_closes_the_dialog(self):
+        for state in ("mInputShown=false", "mImeWindowVis=0x1 mInputShown=true"):
+            adb = Mock(return_value=state)
+            close_keyboard(adb)
+            adb.assert_called_once_with("shell","dumpsys","input_method")
+
+    def test_unknown_keyboard_state_and_stuck_keyboard_block_submission(self):
+        with patch("smoke_official_apk.time.sleep"):
+            for state in ("", "mInputShown=true"):
+                with self.assertRaises(RuntimeError):
+                    close_keyboard(Mock(return_value=state))
+
+    def test_active_profile_and_discovery_count(self):
+        label="World 2 · Wayfarer · Continental · Nightfall · seed 142 · active"
+        for n in range(10):
+            row=Mock(return_value={"text":label+f" · {n}/9 discovered"})
+            self.assertEqual(verified_discovery_row(row,label),n)
+            row.assert_called_once_with(label,prefix=True,enabled=False)
+        for text in (label, label+" · 10/9 discovered", label.replace("142","1426")+" · 1/9 discovered"):
+            with self.assertRaises(RuntimeError):
+                verified_discovery_row(Mock(return_value={"text":text}),label)

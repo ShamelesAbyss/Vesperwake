@@ -52,6 +52,37 @@ def save_capture(path, data):
     return descriptor
 
 
+def close_keyboard(adb):
+    """Send Back only if Android currently reports a visible keyboard.
+
+    A numeric key can cover the submit button's previous coordinates. A
+    hardware keyboard or already hidden IME must never close the dialog.
+    """
+    def visible():
+        state=adb("shell","dumpsys","input_method")
+        visibility=re.search(r"\bmImeWindowVis=(0x[0-9a-fA-F]+|\d+)\b",state)
+        if visibility:
+            return bool(int(visibility[1],0) & 2)  # InputMethodService.IME_VISIBLE
+        shown=re.search(r"\bmInputShown=(true|false)\b",state)
+        need(shown is not None,"Cannot verify input method visibility")
+        return shown[1]=="true"
+
+    if visible():
+        adb("shell","input","keyevent","KEYCODE_BACK")
+        for _ in range(12):
+            time.sleep(.2)
+            if not visible():
+                return
+        raise RuntimeError("Keyboard still covers the confirmation sheet")
+
+
+def verified_discovery_row(wait, prefix):
+    row=wait(prefix,prefix=True,enabled=False).get("text","")
+    count=re.fullmatch(re.escape(prefix)+r" · ([0-9])/9 discovered",row)
+    need(count is not None,f"Missing verified discovery count: {row!r}")
+    return int(count[1])
+
+
 def run(args):
     need(re.fullmatch(r"[a-f0-9]{40}", args.source_commit) and re.fullmatch(r"[1-9][0-9]*", args.workflow_run),
          "Expected exact source revision and workflow ID")
@@ -114,11 +145,14 @@ def run(args):
             time.sleep(.25)
         raise RuntimeError(f"Missing visible app control: {label!r}")
     def tap(label,prefix=False):
+        submit=label in ("Create","Create World","Save Hero") and (nightfall or getattr(args,"verify_upgrade",False))
+        if submit:
+            close_keyboard(adb)
         action=wait(label,prefix)
         # The first keyboard contacts prompt may steal focus *between* a
         # hierarchy dump and an input event. Only submit after the same
         # positive button is stationary across two app-owned hierarchies.
-        if label in ("Create World","Save Hero") and (nightfall or getattr(args,"verify_upgrade",False)):
+        if submit:
             for _ in range(4):
                 time.sleep(.55)
                 current=wait(label,prefix)
@@ -131,7 +165,7 @@ def run(args):
         before=permission_events
         l,t,r,b=xy(action)
         adb("shell","input","tap",(l+r)//2,(t+b)//2)
-        if label in ("Create World","Save Hero") and (nightfall or getattr(args,"verify_upgrade",False)):
+        if submit:
             time.sleep(.7)
             try:
                 nodes()
@@ -268,7 +302,7 @@ def run(args):
             tap("World 1 · empty")
         wait("Start World 1")
         if nightfall:
-            wait("Continental · Overdrive")
+            wait("Continental · Nightfall")
             tap_setting("Advanced settings")
             tap_setting("Legacy Classic terrain")
             wait("Classic · original terrain")
@@ -328,28 +362,31 @@ def run(args):
             world_menu()
             tap("World 2 · empty")
             wait("Start World 2")
-            wait("Continental · Overdrive")
+            wait("Continental · Nightfall")
             tap_setting("World name, optional")
             adb("shell","input","text","Starfall")
             wait("Starfall")
+            close_keyboard(adb)
             tap_setting("World seed, signed 64-bit integer")
             adb("shell","input","text","142")
+            wait("142")
+            close_keyboard(adb)
             wait("142")
             png("signed-nightfall-planner.png")
             tap("Create World")
             wait("Vesperwake world",prefix=True)
             wait("Pack"); wait("Survey"); wait("Jump")
             world_menu()
-            wait("World 2 · Starfall · Continental · Overdrive · seed 142 · active",enabled=False)
+            discovered=verified_discovery_row(wait,"World 2 · Starfall · Continental · Nightfall · seed 142 · active")
             wait("World 1 · Classic · seed 8")
             tap("Close"); wait("Survey")
             png("signed-nightfall-world.png")
-            tap("Pause"); tap("About"); wait("Save gameplay report")
+            tap("Pause"); tap_setting("About"); wait("Save gameplay report")
             png("signed-nightfall-report.png")
             tap("Close"); tap("Close"); wait("Survey")
-            awakening["nightfall_expedition"]=dict(seed=142,slot=2,profile="Overdrive",name="Starfall",
-                                                  classic_slot_preserved=True)
-            stage("nightfall-overdrive-world-and-report-visible")
+            awakening["nightfall_expedition"]=dict(seed=142,slot=2,profile="Nightfall",name="Starfall",
+                                                  classic_slot_preserved=True,discovered=discovered)
+            stage("nightfall-unified-world-and-report-visible")
         with args.apk.open("rb") as f:
             digest=hashlib.file_digest(f,"sha256").hexdigest()
         need(gameplay["sha256"]!=restored_slot["sha256"], "Expected two distinct role captures")
