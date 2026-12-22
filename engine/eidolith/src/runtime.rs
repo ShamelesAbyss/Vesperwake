@@ -233,6 +233,10 @@ impl EidolithRuntime {
         self.audio_channel.set_volumes(master, music, ambience, sfx, muted);
     }
 
+    pub fn set_audio_mix(&self, levels: [u8;5], muted: bool) {
+        self.audio_channel.set_mix(levels,muted);
+    }
+
     pub fn set_music_state(&self, track_id: u8, target_gain_pct: u8) {
         self.audio_channel
             .set_music_state(track_id, (target_gain_pct.min(100) as f32) / 100.0);

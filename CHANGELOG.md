@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased · Resonance
+
+- Add an original 30.16-second score alongside the unchanged opening film and a 192-second menu loop. Follow picture position on replay and resume.
+- Share the existing Android audio focus policy and expose separate cinematic and native creature call levels. Carry forward each player’s previous effects setting for calls.
+- Verify the compressed soundtrack against its cue manifest and require actual score-start markers from Android launch preflight.
+
 ## v0.0.5 · [Wayfarer](release/v0.0.5.md)
 
 - Keep scenery, regional labels and native music together through small habitat changes. Keep harvesting and combat tied to the local terrain. Add regional counters to the gameplay report and reuse nearby grove strips during jumps.

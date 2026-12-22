@@ -52,6 +52,14 @@ class AwakeningActivity : Activity() {
         BitmapFactory.decodeResource(resources, R.drawable.lanternfen_moonrise)
     }
     private var intro: OpeningPlayback? = null
+    private var sound:GlassSound?=null
+    private fun titleSound():GlassSound = sound ?: GlassSound(this,titleOnly=true).also {
+        sound=it
+        if(active)it.resume()
+    }
+    private fun startMenuMusic() {
+        if(active && !entering && intro==null)titleSound().title()
+    }
     private var active = false
     private var entering = false
     private var menuNotice: String? = null
@@ -114,13 +122,17 @@ class AwakeningActivity : Activity() {
         super.onResume()
         active = true
         entering = false
+        sound?.resume()
         intro?.resume()
+        startMenuMusic()
         if (intro == null) prewarmAtlas()
         applyImmersive()
     }
 
     override fun onPause() {
         active = false
+        sound?.clearTitle()
+        sound?.pause()
         intro?.suspendPlayback()
         if (!entering) SpriteAtlasWarmup.discardUnclaimed()
         super.onPause()
@@ -158,10 +170,13 @@ class AwakeningActivity : Activity() {
         intro = null
         expeditions?.close()
         if (!entering) SpriteAtlasWarmup.discardUnclaimed()
+        sound?.close()
+        sound=null
         super.onDestroy()
     }
 
     private fun showOpening(positionMs: Int, manual: Boolean) {
+        sound?.clearTitle()
         heroes?.close()
         intro?.close()
         expeditions?.close()
@@ -209,7 +224,12 @@ class AwakeningActivity : Activity() {
             .apply { setMargins(dp(12), dp(12), dp(12), dp(12)) })
         root.addView(view, FrameLayout.LayoutParams(-1, -1))
         lateinit var playback: OpeningPlayback
-        playback = OpeningPlayback(video, recovery, cover, manual, positionMs, ::prewarmAtlas) { fallback ->
+        playback = OpeningPlayback(video, recovery, cover, manual, positionMs, {
+            prewarmAtlas()
+            if(active && intro===playback)titleSound().title {
+                if(active && intro===playback)playback.positionMs() else -1
+            }
+        }) { fallback ->
             if (intro === playback && !isDestroyed && !isFinishing) {
                 if (fallback != null) menuNotice = getString(R.string.awakening_unavailable)
                 showMenu()
@@ -226,6 +246,7 @@ class AwakeningActivity : Activity() {
         val previous = intro
         intro = null
         previous?.close()
+        startMenuMusic()
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         if (active) prewarmAtlas()
         root.removeAllViews()
@@ -402,6 +423,19 @@ class AwakeningActivity : Activity() {
             setOnClickListener { if (!entering && intro == null) { preferences?.dismiss(); showOpening(0,true) } }
         }
         body.addView(replay, LinearLayout.LayoutParams(-1,-2))
+        body.addView(action("Sound and music").apply {
+            setOnClickListener {
+                if(active && !entering && intro==null) {
+                    preferences?.dismiss()
+                    val owner=titleSound()
+                    val draft=AudioEditor(this@AwakeningActivity,owner.readSettings(),owner::resumeAudio)
+                    presentPreferences(android.app.AlertDialog.Builder(this@AwakeningActivity,R.style.VesperFieldworkDialog)
+                        .setTitle("Sound and music").setView(draft.scroll)
+                        .setPositiveButton("Apply"){ _,_ -> owner.updateSettings(draft.result()) }
+                        .setNegativeButton("Cancel",null).create())
+                }
+            }
+        }, LinearLayout.LayoutParams(-1,-2))
         val sheet = android.app.AlertDialog.Builder(this, R.style.VesperFieldworkDialog)
             .setTitle("Settings").setView(ScrollView(this).apply { addView(body) })
             .setNegativeButton("Done", null).create()
@@ -430,6 +464,7 @@ class AwakeningActivity : Activity() {
     private fun enterExpedition(slot: WorldSlot?) {
         if (!active || entering || intro != null) return
         entering = true
+        sound?.clearTitle()
         if (slot != null) expeditionPreferences(this).edit().putString("active", slot.name).apply()
         startActivity(Intent(this, MainActivity::class.java))
     }

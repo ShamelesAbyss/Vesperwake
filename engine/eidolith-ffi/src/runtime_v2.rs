@@ -556,6 +556,22 @@ pub unsafe extern "C" fn eidolith_runtime_set_audio_volumes_v2(
     .unwrap_or(-8)
 }
 
+/// Set independent call volume without changing the existing volume ABI.
+///
+/// # Safety
+/// `handle` must be null or a live runtime exclusively accessed by this call.
+#[no_mangle]
+pub unsafe extern "C" fn eidolith_runtime_set_audio_mix_v2(
+    handle:*mut EidolithRuntime, master:u8, music:u8, ambience:u8, sfx:u8, calls:u8, muted:u8,
+) -> i32 {
+    if handle.is_null() {return -1}
+    catch_unwind(AssertUnwindSafe(|| {
+        let rt = unsafe { &mut *handle };
+        rt.set_audio_mix([master,music,ambience,sfx,calls],muted!=0);
+        0
+    })).unwrap_or(-8)
+}
+
 /// Update RESONANCE procedural music layer out-of-band (0=off, 1=lanternfen, 2=steppe, 3=cave, 4=night).
 ///
 /// # Safety

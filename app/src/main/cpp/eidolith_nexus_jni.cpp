@@ -151,6 +151,8 @@ int32_t eidolith_runtime_set_audio_volumes_v2(
     uint8_t ambience,
     uint8_t sfx,
     uint8_t muted);
+int32_t eidolith_runtime_set_audio_mix_v2(
+    EidolithRuntime*, uint8_t, uint8_t, uint8_t, uint8_t, uint8_t, uint8_t);
 int32_t eidolith_runtime_set_music_state_v2(
     EidolithRuntime* handle,
     uint8_t track_id,
@@ -833,16 +835,18 @@ Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeSetAudioVolumes(
     jint music,
     jint ambience,
     jint sfx,
+    jint creatures,
     jboolean muted) {
     auto* host = reinterpret_cast<NexusHost*>(handle);
     if (!host || !host->runtime) return;
     std::lock_guard<std::mutex> lock(host->runtime_mu);
-    eidolith_runtime_set_audio_volumes_v2(
+    eidolith_runtime_set_audio_mix_v2(
         host->runtime,
         static_cast<uint8_t>(master < 0 ? 0 : (master > 100 ? 100 : master)),
         static_cast<uint8_t>(music < 0 ? 0 : (music > 100 ? 100 : music)),
         static_cast<uint8_t>(ambience < 0 ? 0 : (ambience > 100 ? 100 : ambience)),
         static_cast<uint8_t>(sfx < 0 ? 0 : (sfx > 100 ? 100 : sfx)),
+        static_cast<uint8_t>(creatures < 0 ? 0 : (creatures > 100 ? 100 : creatures)),
         muted ? 1 : 0);
 }
 

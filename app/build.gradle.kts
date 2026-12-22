@@ -68,7 +68,8 @@ android {
     buildFeatures { buildConfig = true }
     // The archived canonical master is also the sole packaged film; no duplicate copy or transcode.
     sourceSets.getByName("main").assets.srcDir(rootProject.file("assets/cinematics"))
-    androidResources { noCompress += "mp4" }
+    sourceSets.getByName("main").assets.srcDir(rootProject.file("soundtrack/runtime"))
+    androidResources { noCompress += listOf("mp4","ogg") }
     if (enableWsi) {
         sourceSets.getByName("debug").apply {
             manifest.srcFile("src/wsiPreview/AndroidManifest.xml")

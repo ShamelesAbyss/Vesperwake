@@ -7,9 +7,11 @@ data class AudioSettings(
     val music: Int = 70,
     val ambience: Int = 60,
     val sfx: Int = 85,
+    val cinematic: Int = 100,
+    val creatures: Int = sfx,
 ) {
     fun sanitized(): AudioSettings = copy(master = master.coerceIn(0, 100),
-        music = music.coerceIn(0, 100), ambience = ambience.coerceIn(0, 100), sfx = sfx.coerceIn(0, 100))
+        music = music.coerceIn(0, 100), ambience = ambience.coerceIn(0, 100), sfx = sfx.coerceIn(0, 100), cinematic = cinematic.coerceIn(0, 100), creatures = creatures.coerceIn(0,100))
 
     fun effective(channel: AudioChannel): Float {
         if (!enabled) return 0f
@@ -18,6 +20,8 @@ data class AudioSettings(
             AudioChannel.MUSIC -> music
             AudioChannel.AMBIENCE -> ambience
             AudioChannel.SFX -> sfx
+            AudioChannel.CINEMATIC -> cinematic
+            AudioChannel.CREATURES -> creatures
         }
         return master.coerceIn(0, 100) * value.coerceIn(0, 100) / 10_000f
     }
@@ -27,20 +31,22 @@ data class AudioSettings(
         AudioChannel.MUSIC -> copy(music = value.coerceIn(0, 100))
         AudioChannel.AMBIENCE -> copy(ambience = value.coerceIn(0, 100))
         AudioChannel.SFX -> copy(sfx = value.coerceIn(0, 100))
+        AudioChannel.CINEMATIC -> copy(cinematic = value.coerceIn(0, 100))
+        AudioChannel.CREATURES -> copy(creatures = value.coerceIn(0,100))
     }
 
     companion object {
         /** Null means a new installation; an explicitly saved false must stay false. */
         fun fromSaved(enabled: Boolean?, master: Int? = null, music: Int? = null,
-            ambience: Int? = null, sfx: Int? = null): AudioSettings {
+            ambience: Int? = null, sfx: Int? = null, cinematic: Int? = null, creatures: Int? = null): AudioSettings {
             val defaults = AudioSettings()
             return AudioSettings(enabled ?: defaults.enabled, master ?: defaults.master,
-                music ?: defaults.music, ambience ?: defaults.ambience, sfx ?: defaults.sfx).sanitized()
+                music ?: defaults.music, ambience ?: defaults.ambience, sfx ?: defaults.sfx, cinematic ?: defaults.cinematic, creatures ?: sfx ?: defaults.sfx).sanitized()
         }
     }
 }
 
-enum class AudioChannel { MASTER, MUSIC, AMBIENCE, SFX }
+enum class AudioChannel { MASTER, MUSIC, AMBIENCE, SFX, CINEMATIC, CREATURES }
 enum class PrismaTheme(val gain: Float) { SILENT(0f), DAY(.48f), NIGHT(.40f), CAVE(.44f), RAIN(.42f) }
 enum class PrismaAmbience(val gain: Float) { SILENT(0f), FIELD(.34f), NIGHT(.32f), CAVE(.36f), RAIN(.40f) }
 

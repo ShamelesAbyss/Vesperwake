@@ -338,12 +338,12 @@ class MainActivity : Activity(), MenuSaveOwner {
                     .setPositiveButton("Apply") { _,_ ->
                         val next=editor.result()
                         glass.updateSettings(next)
-                        eidolithRuntime.setAudioVolumes(next.master,next.music,next.ambience,next.sfx,!next.enabled)
+                        eidolithRuntime.setAudioVolumes(next.master,next.music,next.ambience,next.sfx,!next.enabled,next.creatures)
                     }
                     .setNeutralButton("Sound") { _,_ ->
                         val on=glass.toggle()
                         val cur=glass.readSettings()
-                        eidolithRuntime.setAudioVolumes(cur.master,cur.music,cur.ambience,cur.sfx,!on)
+                        eidolithRuntime.setAudioVolumes(cur.master,cur.music,cur.ambience,cur.sfx,!on,cur.creatures)
                         field.announceForAccessibility(if(on) "Game sound on" else "Game sound off")
                     }.setNegativeButton("Close",null)
             }
@@ -1486,7 +1486,7 @@ class MainActivity : Activity(), MenuSaveOwner {
         glass = GlassSound(this)
         measureStage("sound")
         glass.readSettings().let { s ->
-            eidolithRuntime.setAudioVolumes(s.master, s.music, s.ambience, s.sfx, !s.enabled)
+            eidolithRuntime.setAudioVolumes(s.master, s.music, s.ambience, s.sfx, !s.enabled,s.creatures)
         }
         slotDirectory=SlotDirectory(filesDir.toPath())
         field = Field(this,currentSlot,slotDirectory,::playCue,::updateNativeEnvironment,::playEchoCue,::playSpatialCue,::playLandingCue,

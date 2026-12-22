@@ -194,9 +194,9 @@ internal class EidolithNativeRuntime : AutoCloseable {
         if (h != 0L) nativePlaySound(h, soundId, priority, gain, dx, dy)
     }
 
-    fun setAudioVolumes(master: Int, music: Int, ambience: Int, sfx: Int, muted: Boolean) {
+    fun setAudioVolumes(master: Int, music: Int, ambience: Int, sfx: Int, muted: Boolean, creatures: Int=sfx) {
         val h = handle
-        if (h != 0L) runCatching { nativeSetAudioVolumes(h, master, music, ambience, sfx, muted) }
+        if (h != 0L) runCatching { nativeSetAudioVolumes(h, master, music, ambience, sfx, creatures, muted) }
     }
 
     fun setMusicState(trackId: Int, targetGainPct: Int) {
@@ -461,7 +461,7 @@ internal class EidolithNativeRuntime : AutoCloseable {
             moveAxis: Double, jumpPressed: Boolean, solidMask5x5: Int, outState: DoubleArray,
         ): Int
         @JvmStatic private external fun nativePlaySound(handle: Long, soundId: Int, priority: Int, gain: Float, dx: Float, dy: Float)
-        @JvmStatic private external fun nativeSetAudioVolumes(handle: Long, master: Int, music: Int, ambience: Int, sfx: Int, muted: Boolean)
+        @JvmStatic private external fun nativeSetAudioVolumes(handle: Long, master: Int, music: Int, ambience: Int, sfx: Int, creatures: Int, muted: Boolean)
         @JvmStatic private external fun nativeSetMusicState(handle: Long, trackId: Int, targetGainPct: Int)
         @JvmStatic private external fun nativeSetAmbienceState(handle: Long, biomeId: Int, rainPct: Int, underground: Boolean, targetGainPct: Int)
         @JvmStatic private external fun nativeExportSentinelJson(handle: Long): String

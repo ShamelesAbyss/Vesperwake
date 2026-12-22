@@ -21,7 +21,8 @@ internal class AudioEditor(context:Context,start:AudioSettings,resumeOutput:()->
         })
         for(channel in AudioChannel.entries) {
             val value=when(channel) { AudioChannel.MASTER->settings.master; AudioChannel.MUSIC->settings.music
-                AudioChannel.AMBIENCE->settings.ambience; AudioChannel.SFX->settings.sfx }
+                AudioChannel.AMBIENCE->settings.ambience; AudioChannel.SFX->settings.sfx
+                AudioChannel.CINEMATIC->settings.cinematic; AudioChannel.CREATURES->settings.creatures }
             val caption=TextView(context)
             val label=if(channel==AudioChannel.SFX) "SFX" else channel.name.lowercase().replaceFirstChar { it.uppercase() }
             val slider=SeekBar(context).apply {

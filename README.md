@@ -20,6 +20,10 @@ You play the **Surveyor**. Dig through the ridge, build a trail camp and leave l
   <a href="#first-expedition">Start playing</a> · <a href="#gallery">Field gallery</a> · <a href="#the-world-remembers">Worlds</a> · <a href="#eidolith">Engine &amp; art</a> · <a href="#build">Build</a> · <a href="#in-memory">In memory</a>
 </p>
 
+## In development · Resonance
+
+Hear [The Well of Stars](soundtrack/runtime/well-of-stars.ogg) and [House at the Rainline](soundtrack/runtime/house-at-the-rainline.ogg). The two pieces share a four-note theme. The [score and cue sheet](soundtrack/README.md) include the production source and a list of regional music still in progress. These recordings are separate from the signed Wayfarer candidate.
+
 ## The World Remembers · v0.0.4
 
 <p align="center">

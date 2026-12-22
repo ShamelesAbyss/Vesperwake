@@ -22,6 +22,13 @@ object PrismaAudioChecks {
     private fun settings() {
         val fresh = AudioSettings.fromSaved(null)
         check(fresh.enabled)
+        check(AudioSettings.fromSaved(true,sfx=0).creatures==0)
+        val separate=AudioSettings.fromSaved(true,sfx=60,creatures=0)
+        check(separate.effective(AudioChannel.CREATURES)==0f && separate.sfx==60)
+        val film=AudioSettings.fromSaved(true,master=50,music=0,cinematic=60)
+        check(film.effective(AudioChannel.CINEMATIC)==.3f && film.effective(AudioChannel.MUSIC)==0f)
+        check(film.withVolume(AudioChannel.CINEMATIC,-1).cinematic==0)
+        check(film.withVolume(AudioChannel.CINEMATIC,101).cinematic==100)
         check(!AudioSettings.fromSaved(false).enabled)
         check(AudioSettings.fromSaved(true, -1, 101, Int.MIN_VALUE, Int.MAX_VALUE) ==
             AudioSettings(true, 0, 100, 0, 100))
