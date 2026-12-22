@@ -1,6 +1,10 @@
 import unittest
+from unittest.mock import Mock, call, patch
 
-from verify_nightfall_upgrade import compare, CONVERGENCE, PKG, OWNER_CERT, NATIVE_RELEASE_MEMBER
+from nightfall_upgrade import mine_behind
+from smoke_official_apk import close_keyboard, verified_discovery_row
+
+from verify_nightfall_upgrade import compare, CONVERGENCE, OVERDRIVE, PKG, OWNER_CERT, NATIVE_RELEASE_MEMBER
 
 
 class UpgradeGateTests(unittest.TestCase):
@@ -9,7 +13,25 @@ class UpgradeGateTests(unittest.TestCase):
                         distribution="release", requested_permissions=[], version_code=3,
                         version_name="0.0.3", sha256=CONVERGENCE, native_abis=["arm64-v8a"],
                         native_library=NATIVE_RELEASE_MEMBER, native_load_alignment_min_bytes=16384)
-        self.new = dict(self.old, version_code=4, version_name="0.0.4", sha256="e" * 64)
+        self.new = dict(self.old, version_code=4, version_name="0.0.4", sha256=OVERDRIVE)
+        self.wayfarer = dict(self.new, version_code=5, version_name="0.0.5", sha256="e" * 64)
+
+    def test_wayfarer_requires_exact_overdrive_baseline(self):
+        report = compare(self.new, self.wayfarer)
+        self.assertTrue(report["package_upgrade_identity_valid"])
+        self.assertFalse(report["installation_verified_by_this_check"])
+        self.assertFalse(report["save_preservation_verified_by_this_check"])
+        for change in (dict(version_code=4), dict(version_name="0.0.5-qa"),
+                       dict(sha256=OVERDRIVE), dict(native_abis=["x86_64"]),
+                       dict(certificate_sha256="e"*64), dict(debuggable=True)):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                compare(self.new, dict(self.wayfarer, **change))
+        with self.assertRaises(ValueError):
+            compare(dict(self.new, sha256="d"*64), self.wayfarer)
+        with self.assertRaises(ValueError):
+            compare(self.old, self.wayfarer)
+        with self.assertRaises(ValueError):
+            compare(self.old, dict(self.new, sha256="a"*64))
 
     def test_static_checks_have_no_runtime_claim(self):
         report = compare(self.old, self.new)
@@ -31,3 +53,50 @@ class UpgradeGateTests(unittest.TestCase):
                        dict(native_load_alignment_min_bytes=4096), dict(sha256=CONVERGENCE)):
             with self.subTest(change=change), self.assertRaises(ValueError):
                 compare(self.old, dict(self.new, **change))
+
+
+class InventoryProofTests(unittest.TestCase):
+    @patch("nightfall_upgrade.time.sleep")
+    def test_mining_must_increase_live_inventory_on_both_baselines(self, _sleep):
+        world = {"bounds":"[0,0][1000,1000]"}
+        dock = {"bounds":"[0,800][1000,1000]"}
+        for source, label in ((CONVERGENCE, "Vesperwake inventory hotbar"), (OVERDRIVE, "Jump")):
+            wait = Mock(side_effect=[world, dock])
+            adb = Mock()
+            stock = Mock(side_effect=[{"Stone":1},{"Stone":1},{"Stone":2}])
+            mine_behind(source, adb, wait, stock)
+            wait.assert_called_with(label)
+            self.assertEqual(adb.call_count, 2)
+            with self.assertRaises(RuntimeError):
+                mine_behind(source, adb, Mock(side_effect=[world,dock]), Mock(return_value={"Stone":1}))
+
+
+class ConfirmationControlTests(unittest.TestCase):
+    def test_software_keyboard_must_go_away_before_tapping(self):
+        adb = Mock(side_effect=["mImeWindowVis=0x3", "", "mImeWindowVis=0x3", "mImeWindowVis=0x1"])
+        with patch("smoke_official_apk.time.sleep"):
+            close_keyboard(adb)
+        self.assertEqual(adb.call_args_list.count(call("shell","input","keyevent","KEYCODE_BACK")), 1)
+        self.assertEqual(adb.call_count, 4)
+
+    def test_hardware_keyboard_never_closes_the_dialog(self):
+        for state in ("mInputShown=false", "mImeWindowVis=0x1 mInputShown=true"):
+            adb = Mock(return_value=state)
+            close_keyboard(adb)
+            adb.assert_called_once_with("shell","dumpsys","input_method")
+
+    def test_unknown_keyboard_state_and_stuck_keyboard_block_submission(self):
+        with patch("smoke_official_apk.time.sleep"):
+            for state in ("", "mInputShown=true"):
+                with self.assertRaises(RuntimeError):
+                    close_keyboard(Mock(return_value=state))
+
+    def test_active_profile_and_discovery_count(self):
+        label="World 2 · Wayfarer · Continental · Nightfall · seed 142 · active"
+        for n in range(10):
+            row=Mock(return_value={"text":label+f" · {n}/9 discovered"})
+            self.assertEqual(verified_discovery_row(row,label),n)
+            row.assert_called_once_with(label,prefix=True,enabled=False)
+        for text in (label, label+" · 10/9 discovered", label.replace("142","1426")+" · 1/9 discovered"):
+            with self.assertRaises(RuntimeError):
+                verified_discovery_row(Mock(return_value={"text":text}),label)

@@ -34,7 +34,64 @@ private fun checkGroveWindow() {
     }
 }
 
+private fun checkGroveReturns() {
+    val strips=GroveWindow()
+    var pages=0
+    fun view(foot:Int,x:Int=0,id:Long=9,stamp:Int=3,edit:Int=4,width:Int=78,offset:Int=0):IntArray {
+        val base=Math.floorDiv(x,4)*4
+        val left=x-width/2+offset
+        val words=checkNotNull(strips.read(id,left,width,intArrayOf(base,foot,stamp,0,edit,0)){ page,out,i ->
+            check(page in 128..191)
+            pages++
+            for(j in 0..3){
+                val pos=i+j*7
+                out[pos]=base+(page-160)*4+j
+                out[pos+1]=foot
+                out[pos+2]=stamp
+                out[pos+3]=edit
+                out[pos+4]=id.toInt()
+            }
+            true
+        })
+        check(words.size<=256*7 && words.first()<=left-16 && words[words.size-7]>=left+width+15)
+        for(i in words.indices step 7){
+            check(words[i]==words[0]+i/7 && words[i+1]==foot && words[i+2]==stamp)
+            check(words[i+3]==edit && words[i+4]==id.toInt())
+        }
+        return words
+    }
+    val first=view(0)
+    val snapshot=first.copyOf()
+    for(y in 1..5)view(y)
+    val cold=pages
+    repeat(100){
+        for(y in 0..5)view(y)
+        for(y in 4 downTo 0)view(y)
+    }
+    check(pages==cold && first===view(0))
+    // A seventh elevation evicts the least recently visited strip.
+    view(6)
+    val before=pages
+    view(5)
+    check(pages>before)
+    for(x in (-140..140)+(139 downTo -140))view(Math.floorMod(x,5),x)
+    val retained=view(1)
+    check(strips.read(9,-39,78,intArrayOf(0,1,5,0,4,0)){ _,_,_ -> false }==null)
+    check(retained===view(1))
+    view(2,stamp=5)
+    view(1,stamp=5)
+    view(2,stamp=5,edit=6)
+    view(1,stamp=5,edit=6)
+    view(2,id=10,stamp=5,edit=6)
+    view(1,id=10,stamp=5,edit=6)
+    view(2,x=4,width=128,offset=43)
+    view(2,x=-4,width=128,offset=-43)
+    check(first.contentEquals(snapshot))
+    println("GROVE_RETURNS_PASS coldPages=$cold warmPages=0 samples=1100")
+}
+
 fun checkWorldSlots() {
+    checkGroveReturns()
     checkGroveWindow()
     val absent=SaveCandidate(false,null)
     val noFiles=SlotFiles(absent,absent,false)

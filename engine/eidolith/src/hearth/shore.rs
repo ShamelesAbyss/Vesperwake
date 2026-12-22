@@ -36,7 +36,7 @@ pub(super) struct Line {
 
 impl VesperWorld {
     pub(crate) fn at_home_stall(&self) -> bool {
-        if self.terrain_version() != COSMO_RIVER || !self.is_grounded() {
+        if self.terrain_version() < COSMO_RIVER || !self.is_grounded() {
             return false;
         }
         let home = self.home();
@@ -55,8 +55,12 @@ impl VesperWorld {
             })
     }
 
+    #[cfg(test)]
+    pub(crate) fn test_fishing_bank(&self)->Option<i32>{
+        self.catch_site().map(|site|self.sea_catch(site.1)>>17)
+    }
     fn catch_site(&self) -> Option<(Point, Point)> {
-        if self.terrain_version() != COSMO_RIVER || !self.is_grounded() || self.roots.hearth.hp <= 0
+        if self.terrain_version() < COSMO_RIVER || !self.is_grounded() || self.roots.hearth.hp <= 0
         {
             return None;
         }

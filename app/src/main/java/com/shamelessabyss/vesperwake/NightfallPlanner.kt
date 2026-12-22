@@ -14,7 +14,7 @@ import com.shamelessabyss.vesperwake.core.WorldSlots
 
 /** One ordinary world. The legacy choice is explicit and never rewrites existing slots. */
 internal fun planNightfall(activity:Activity,slot:WorldSlot,replace:(AlertDialog)->Unit,
-    owns:(DialogInterface)->Boolean,create:(ExpeditionPlan)->Unit) {
+    owns:(DialogInterface)->Boolean,create:(ExpeditionPlan)->Unit,fixtures:()->Unit) {
     val hero=HeroWardrobe(activity).chosen
     fun dp(value:Int)=(activity.resources.displayMetrics.density*value+.5f).toInt()
     fun label(value:String,heading:Boolean=false)=TextView(activity).apply {
@@ -70,7 +70,7 @@ internal fun planNightfall(activity:Activity,slot:WorldSlot,replace:(AlertDialog
         visibility=View.GONE
         addView(oath);addView(classic);addView(legacyNote)
     }
-    val title=label("Continental · Overdrive",true).apply {
+    val title=label("Continental · Nightfall",true).apply {
         accessibilityLiveRegion=View.ACCESSIBILITY_LIVE_REGION_POLITE
         val icon=MenuSeal(1).apply { setBounds(0,0,dp(23),dp(23)) }
         setCompoundDrawablesRelative(icon,null,null,null)
@@ -81,12 +81,18 @@ internal fun planNightfall(activity:Activity,slot:WorldSlot,replace:(AlertDialog
         settings.visibility=if(on)View.GONE else View.VISIBLE
         if(on)oath.isChecked=false
         oath.isEnabled=!on && hero!=null
-        title.text=if(on)"Classic · original terrain" else "Continental · Overdrive"
+        title.text=if(on)"Classic · original terrain" else "Continental · Nightfall"
     }
+    val qaRoutes=if(BuildConfig.RIVER_REPORT)Button(activity).apply {
+        text="QA route fixtures"
+        isAllCaps=false
+        FieldworkSkin.craftButton(this)
+    } else null
     val pane=LinearLayout(activity).apply {
         orientation=LinearLayout.VERTICAL
         setPadding(dp(18),0,dp(18),dp(10))
         addView(title)
+        if(qaRoutes!=null)addView(qaRoutes)
         addView(label(hero?.let { "Hero · "+it.name } ?: "Hero · Surveyor"))
         addView(label("World name",true)); addView(name)
         addView(label("Seed",true)); addView(seed)
@@ -102,6 +108,7 @@ internal fun planNightfall(activity:Activity,slot:WorldSlot,replace:(AlertDialog
     replace(dialog)
     if(!owns(dialog))return
     FieldworkSkin.decorateShown(dialog)
+    qaRoutes?.setOnClickListener { if(owns(dialog))fixtures() }
     dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { if(owns(dialog))randomize() }
     dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
         if(!owns(dialog))return@setOnClickListener
@@ -118,10 +125,10 @@ internal fun planNightfall(activity:Activity,slot:WorldSlot,replace:(AlertDialog
             seed.requestFocus()
             return@setOnClickListener
         }
-        val overdrive=!classic.isChecked
-        val bound=hero?.takeIf { overdrive && oath.isChecked }
-        val plan=ExpeditionPlan(value,size.selectedItemPosition.takeIf { overdrive },difficulty.selectedItemPosition,
-            bound,false,overdrive,caption)
+        val unified=!classic.isChecked
+        val bound=hero?.takeIf { unified && oath.isChecked }
+        val plan=ExpeditionPlan(value,size.selectedItemPosition.takeIf { unified },difficulty.selectedItemPosition,
+            oath=bound,watershed=false,overdrive=unified,unified=unified,name=caption)
         if(bound==null)create(plan) else {
             replace(AlertDialog.Builder(activity,R.style.VesperFieldworkDialog)
                 .setTitle("Permanent Death for "+bound.name+"?")

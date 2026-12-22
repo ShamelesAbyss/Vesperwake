@@ -272,7 +272,9 @@ internal fun RootsPanel.hands(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Do
                     if(clinic)0xffbbe6bf.toInt() else 0xfffdbd6c.toInt(),hem)
             }
             b.fen(FenArt.FIND,8,tx-.87f*u,ty-1.49f*u,u,u)
-            if(b.canFitScene(44+1+reserve))attendant(b,tx,ty,u,x,tick)
+            if(b.artReady) {
+                if(b.canFitScene(2+reserve))keeper(b,tx,ty,u,x,tick,clinic,reserve)
+            } else if(b.canFitScene(44+1+reserve))attendant(b,tx,ty,u,x,tick)
             b.rect(tx-u,ty-u*.62f,tx+u,ty-u*.43f,0xffcd824a.toInt())
         }
         if(p[13]>0){
@@ -283,9 +285,35 @@ internal fun RootsPanel.hands(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Do
     }
 }
 
-// The Market packet supplies one real stall. Its keeper counts brass at
-// spawn. An intact registered home hosts the herbalist instead. Everything
-// below is a drawing anchored behind the same counter and has no hit box.
+// FG 15 carries a single existing Market attendant. Only the Rust page
+// can offer a lamp or a paid treatment. The glint stays while the service
+// remains available even after the one-shot gesture settles.
+private fun RootsPanel.keeper(
+    b:LumenQuadBatch, tx:Float, ty:Float, u:Float, player:Float, tick:Long, clinic:Boolean, reserve:Int
+) {
+    val near=p[27] and 1!=0 && !dead
+    val service=if(clinic)172 else 164
+    val offered=near && (3..6).any { p[it]==service }
+    val pose=when {
+        offered -> 2f
+        near && (!clinic || p[7]<100) -> 1f
+        else -> 0f
+    }
+    // The home stall is directly under the Surveyor. Keep the attendant
+    // on the right and the service mark above the Surveyor's head.
+    val x=tx+.64f*u
+    b.textured(x,ty,u,(tick%240L).toFloat(),if(clinic)1f else 0f,if(player<x)-1f else 1f,
+        pose,if(tick!=0L)1f else 0f,-1,15)
+    if(offered && b.canFitScene(3+reserve)){
+        val cx=tx-.4f*u
+        val cy=ty-1.78f*u
+        val tint=if(clinic)0xff94ffd5.toInt() else 0xffffd771.toInt()
+        b.rect(cx-.04f*u,cy-.17f*u,cx+.04f*u,cy+.17f*u,tint)
+        b.rect(cx-.14f*u,cy-.04f*u,cx+.14f*u,cy+.04f*u,-1)
+    }
+}
+
+// Keep the original procedural attendants when the texture is unavailable.
 private fun RootsPanel.attendant(
     b:LumenQuadBatch, tx:Float, ty:Float, u:Float, player:Float, tick:Long
 ) {

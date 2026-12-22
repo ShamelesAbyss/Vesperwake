@@ -54,6 +54,37 @@ int main() {
     assert(!clock.duel(malformed));
     malformed.br=std::nanf("");
     assert(!clock.duel(malformed));
+    static_assert(std::size(market)==2);
+    assert(!clock.keeper(malformed));
+    for (unsigned role=0;role<=1;++role) for (unsigned mode=0;mode<3;++mode) {
+        const auto& t=tracks[market[role][mode]];
+        assert(t.count==6 && t.west);
+        for (float dir:{-1.f,1.f}) {
+            Playback counter;
+            unsigned poses=0;
+            for (unsigned step=0;step<300;++step) {
+                counter.begin();
+                Q q{140,120,20,float((231+step)%240),float(role),dir,float(mode),1,1,1,1,1,1,1,1,1,15};
+                Q invalid=q;
+                invalid.u1=std::nanf("");
+                assert(!counter.keeper(invalid));
+                invalid=q;
+                invalid.u0=2;
+                assert(!counter.keeper(invalid));
+                assert(counter.keeper(q) && q.flags==4);
+                assert(q.x0<140 && q.x1>140 && q.y0>75 && q.y0<96 && q.y1>=120 && q.y1<126);
+                for (unsigned i=0;i<t.count;++i) {
+                    const auto& f=cells[t.start+(dir<0 ? t.count : 0)+i];
+                    if (q.u0==float(f.x)/width && q.v0==float(f.y)/height) poses|=1u<<i;
+                }
+                if (!t.loop && step>120) {
+                    const auto& f=pose(t,dir<0,duration(t));
+                    assert(q.u0==float(f.x)/width && q.v0==float(f.y)/height);
+                }
+            }
+            assert(poses==63);
+        }
+    }
     Q out[kAtlasAnimalBudget]{};
     for (int id=4;id<=43;++id) {
         bool changed=false;
@@ -78,6 +109,6 @@ int main() {
         }
         assert(changed);
     }
-    std::printf("WLD1 body playback verified: %zu tracks, %zu directional poses, 343200 visitors plus 30000 duel draws\n",
+    std::printf("Foundry playback verified: %zu tracks, %zu poses, 343200 visitors, 30000 duels, 3600 market draws\n",
                 std::size(tracks), std::size(cells));
 }

@@ -18,9 +18,9 @@ fun main() {
     check(HeroIdentity.decode("oops",h.encode())==null)
     check(HeroIdentity.newHero().id!=h.id)
     fun prefix(bytes:ByteArray)=DataInputStream(bytes.inputStream()).use { HeroIdentity.binding(it) }
-    fun world(version:Int,id:Long,terrain:Int=2)=prefix(ByteBuffer.allocate(33).putInt(0x56504331)
-        .putShort(version.toShort()).putShort(terrain.toShort()).putLong(0).putLong(id).putLong(40101).put(0).array())
-    for(terrain in 2..4) {
+    fun world(version:Int,id:Long,terrain:Int=2,marker:Int=if(terrain==5)'U'.code else 0)=prefix(ByteBuffer.allocate(34).putInt(0x56504331)
+        .putShort(version.toShort()).putShort(terrain.toShort()).putLong(0).putLong(id).putLong(40101).put(0).put(marker.toByte()).array())
+    for(terrain in 2..5) {
         val tag=checkNotNull(world(1,1,terrain))
         check(HeroIdentity.matchesOath(tag,java.util.UUID(0,1)))
         check(!HeroIdentity.matchesOath(tag,java.util.UUID(0,2)))
@@ -29,7 +29,9 @@ fun main() {
         check(HeroIdentity.worldName(tag,"$tag|A|B")==null)
     }
     check(!HeroIdentity.matchesOath(world(1,1,1),java.util.UUID(0,1)))
-    check(world(1,1,5)==null)
+    check(world(1,1,6)==null)
+    check(world(1,1,5,'C'.code)==null)
+    check(world(5,1,5)!=null)
     check(world(1,1)!=null && world(1,1)==world(4,1))
     check(world(1,1)==world(5,1))
     check(HeroIdentity.decode(key,"1|00210110Juniper")==h)

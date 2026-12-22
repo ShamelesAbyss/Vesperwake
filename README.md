@@ -36,6 +36,10 @@ Use **Continue** for an existing expedition. To try the new terrain without repl
 
 Open **Survey** for directions to a place you know. Under **Pause → About**, choose **Save gameplay report** to record frame timing on your screen. You can play and save offline.
 
+### Wayfarer · next expedition
+
+[Wayfarer](release/v0.0.5.md) brings nine named locations into one new Continental · Nightfall world. Dig beneath the paired flint seam near your landing, then use Survey to revisit discovered places. Worlds made in previous versions keep their own terrain. The panorama and score follow the broader landscape, so small clearings can keep their own plants and animals without changing the whole skyline.
+
 <details>
 <summary><strong>Expedition archive · development milestones</strong></summary>
 

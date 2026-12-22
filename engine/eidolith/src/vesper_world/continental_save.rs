@@ -13,7 +13,7 @@ const ENVELOPE_VERSION: u16 = 1;
 const HEADER: usize = 38;
 const TAIL: usize = 4;
 pub const MAX_NATIVE_SAVE_LENGTH: usize =
-    MAX_SAVE_LENGTH + HEADER + TAIL + 50 + 40 + 262144 + crate::leat::MAX_LEAT + MAX_BELT;
+    MAX_SAVE_LENGTH + HEADER + TAIL + 50 + 40 + 262144 + crate::leat::MAX_LEAT + MAX_BELT + 8;
 const MAX_BELT: usize = 628;
 
 pub(super) fn matches(bytes: &[u8]) -> bool {
@@ -63,6 +63,10 @@ pub(super) fn wrap(
         leat.append(&mut out, key.id);
     }
     roots.append(&mut out, key.id);
+    if terrain_version == crate::worldforge::watershed::UNIFIED {
+        out.extend_from_slice(b"WAY1");
+        out.extend_from_slice(&roots.discoveries.to_be_bytes());
+    }
     out.extend_from_slice(&crc32_ieee(&out).to_be_bytes());
     out
 }
@@ -82,7 +86,7 @@ pub(super) fn unwrap(
         || !(1..=5).contains(&u16::from_be_bytes(bytes[4..6].try_into().unwrap()))
         || !matches!(
             terrain_version,
-            TERRAIN_PROFILE_VERSION | TERRAIN_PROFILE_VERSION_DEEP_COUNTRY | crate::worldforge::watershed::VERSION | crate::worldforge::watershed::COSMO_RIVER
+            TERRAIN_PROFILE_VERSION | TERRAIN_PROFILE_VERSION_DEEP_COUNTRY | crate::worldforge::watershed::VERSION | crate::worldforge::watershed::COSMO_RIVER | crate::worldforge::watershed::UNIFIED
         )
         || bytes[33] != crate::worldforge::watershed::marker(terrain_version)
     {
@@ -114,6 +118,16 @@ pub(super) fn unwrap(
         .ok_or("bad Continental world size")?;
     let key = WorldKey { id, seed, size };
     let extra = &bytes[end..crc_pos];
+    let (extra, discoveries) = if terrain_version == crate::worldforge::watershed::UNIFIED {
+        let (pages, way) = extra.split_at(extra.len().checked_sub(8).ok_or("missing discoveries")?);
+        let mask = u32::from_be_bytes(way[4..].try_into().unwrap());
+        if &way[..4] != b"WAY1" || mask >> 9 != 0 {
+            return Err("invalid world discoveries");
+        }
+        (pages, mask)
+    } else {
+        (extra, 0)
+    };
     let n = match bytes[5] {
         1 if extra.is_empty() => 0,
         2 if extra.len() == 50 => 50,
@@ -155,10 +169,10 @@ pub(super) fn unwrap(
         )?);
         pages = &pages[length..];
     }
-    let roots = if bytes[5] >= 3 {
+    let mut roots = if bytes[5] >= 3 {
         // Watershed alone admits noncentral landings. The HRT bytes and
         // caps are unchanged. Check the natural height again on admission.
-        let half=matches!(terrain_version,3|4).then(||key.size.dimensions().0/2);
+        let half=matches!(terrain_version,3..=5).then(||key.size.dimensions().0/2);
         let mut roots = crate::roots::Roots::read_for(pages, id,half)?;
         roots.kit = kit;
         roots.leat = channel;
@@ -166,6 +180,7 @@ pub(super) fn unwrap(
     } else {
         Default::default()
     };
+    roots.discoveries = discoveries;
     Ok((
         key,
         terrain_version,

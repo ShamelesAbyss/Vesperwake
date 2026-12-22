@@ -72,6 +72,27 @@ class Playback {
 public:
     void begin() noexcept { ++serial; }
 
+    // Command 15. The counter supplies the foot position, tile pitch,
+    // animation tick, role, facing, offer state and motion permission.
+    template<class Q> bool keeper(Q& q) noexcept {
+        if (!(std::isfinite(q.x0) && std::isfinite(q.y0) && q.x1>0.f && q.x1<=1024.f &&
+              q.y1>=0.f && q.y1<240.f && q.y1==std::floor(q.y1) &&
+              (q.u0==0.f || q.u0==1.f) && (q.v0==-1.f || q.v0==1.f) &&
+              q.u1>=0.f && q.u1<=2.f && q.u1==std::floor(q.u1) &&
+              (q.v1==0.f || q.v1==1.f))) return false;
+        const unsigned role=unsigned(q.u0);
+        const unsigned track=market[role][unsigned(q.u1)];
+        const auto& f=pose(tracks[track],q.v0<0.f,
+            advance(0x500000u+role,track,unsigned(q.y1),q.v1!=0.f));
+        // Equal standing heights for the two different source cell sizes.
+        const float scale=q.x1/13.5f;
+        const float left=q.x0-f.ox*scale, top=q.y0-f.oy*scale;
+        q={left,top,left+f.w*scale,top+f.h*scale,
+           f.x/float(width),f.y/float(height),(f.x+f.w)/float(width),(f.y+f.h)/float(height),
+           1,1,1,1,1,1,1,1,4u};
+        return true;
+    }
+
     // Command 14 uses the original portrait rectangle, UV and top tint as
     // a fallback. The four copied bottom floats carry the WLD1 fields.
     template<class Q> bool duel(Q& q) noexcept {

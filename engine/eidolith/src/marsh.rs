@@ -88,7 +88,7 @@ impl VesperWorld {
         let (px, py) = (self.x.floor() as i32, self.y.floor() as i32);
         if let Some(r) = self.wild.roost {
             let (keep_x, keep_y) =
-                if self.terrain_version() == crate::worldforge::watershed::COSMO_RIVER {
+                if self.terrain_version() >= crate::worldforge::watershed::COSMO_RIVER {
                     (56, 44)
                 } else {
                     (12, 8)
@@ -106,7 +106,7 @@ impl VesperWorld {
         };
         // Prepare a bank before it reaches the camera. The interaction
         // window stays small and remains independently reach-checked.
-        let (reach, height) = if self.terrain_version() == crate::worldforge::watershed::COSMO_RIVER
+        let (reach, height) = if self.terrain_version() >= crate::worldforge::watershed::COSMO_RIVER
         {
             (44, 32)
         } else {
@@ -118,7 +118,7 @@ impl VesperWorld {
                 if y.abs_diff(py) > height || !self.wick_site(x, y) {
                     return None;
                 }
-                if self.terrain_version() == crate::worldforge::watershed::COSMO_RIVER
+                if self.terrain_version() >= crate::worldforge::watershed::COSMO_RIVER
                     && self.bank_resident_at(x, y)
                 {
                     return None;

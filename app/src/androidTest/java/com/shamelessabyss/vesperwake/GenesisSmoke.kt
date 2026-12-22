@@ -664,7 +664,7 @@ class GenesisSmoke : Instrumentation() {
                 }
             }
             checkpoint("$trace-disabled-row-remained-in-same-expeditions-window")
-            dialogAction("World 1 · empty"); target("Start World 1")
+            dialogAction("World 1 · empty"); openFixturePlanner(1)
             checkpoint("$trace-seed-editor-opened")
         }
         launch(); button("Jump")
@@ -714,7 +714,7 @@ class GenesisSmoke : Instrumentation() {
         launch(); button("Jump"); waitForStableDock()
         val original=checkNotNull(resumed as? MainActivity)
         worlds()
-        dialogAction("World 1 · empty"); target("Start World 1")
+        dialogAction("World 1 · empty"); openFixturePlanner(1)
         dialogAction("Choose field route · First Light Below")
         val seed=com.shamelessabyss.vesperwake.core.FirstLightRoute.SEED
         val seedEditor=target(seed.toString())
@@ -1080,6 +1080,18 @@ class GenesisSmoke : Instrumentation() {
         waitForVulkanInputWitness()
     }
 
+    private fun openFixturePlanner(number:Int) {
+        target("Start World $number")
+        // The upgrade journey deliberately drives the actual Preview 08
+        // package before installing this APK. That planner predates Nightfall.
+        @Suppress("DEPRECATION")
+        val installed=targetContext.packageManager.getPackageInfo(targetContext.packageName,0).versionCode
+        if(BuildConfig.RIVER_REPORT && installed!=30013) {
+            dialogAction("QA route fixtures")
+            target("Moonfir Grove")
+        }
+    }
+
     private fun startAtTitle(label:String,seed:Long) {
         check(BuildConfig.RIVER_REPORT && resumed==null)
         val intent=checkNotNull(targetContext.packageManager.getLaunchIntentForPackage(targetContext.packageName))
@@ -1100,7 +1112,7 @@ class GenesisSmoke : Instrumentation() {
         target("New expedition")
         capture("create-title.png")
         dialogAction("New expedition")
-        target("Start World 1")
+        openFixturePlanner(1)
         scrollDialogTo(label)
         dialogAction(label)
         target("Overdrive · living expedition")
@@ -1149,7 +1161,7 @@ class GenesisSmoke : Instrumentation() {
             val create=!File(targetContext.filesDir,slots[n].basename).exists()
             dialogAction(if(create)"World $n · empty" else "World $n · Continental")
             if(create) {
-                target("Start World $n")
+                openFixturePlanner(n)
                 enterSignedSeed(if(watershed)samples[n] else seed)
                 if(n!=3 || watershed) {
                     dialogAction("Continental generator")
@@ -1163,6 +1175,10 @@ class GenesisSmoke : Instrumentation() {
                         while(SystemClock.uptimeMillis()<until && find(if(overdrive) "Overdrive · fault" else "Watershed · new")?.isChecked!=true)
                             SystemClock.sleep(25)
                         check(target(if(overdrive) "Overdrive · fault" else "Watershed · new").isChecked)
+                        if(overdrive) {
+                            scrollDialogTo("QA · replay original")
+                            dialogAction("QA · replay original")
+                        }
                         uiAutomation.waitForIdle(150,2000)
                     }
                 }
@@ -1283,7 +1299,7 @@ class GenesisSmoke : Instrumentation() {
         launch(); worlds()
         target("Original world · seed ${baseline.world.seed} · active")
         val old=checkNotNull(resumed)
-        dialogAction("World 1 · empty"); target("Start World 1"); enterSignedSeed(chosen); dialogAction("Create")
+        dialogAction("World 1 · empty"); openFixturePlanner(1); enterSignedSeed(chosen); dialogAction("Create")
         switchObserved(old,"ONE")
         val fresh=awaitSlot(second,"chosen signed world") { it.seed==chosen }
         check(fresh.world.x==Sandbox.begin(chosen).x)

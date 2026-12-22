@@ -869,7 +869,7 @@ class MainActivity : Activity(), MenuSaveOwner {
             throw t
         }
     }
-    private data class SlotSummary(val slot:WorldSlot,val state:SlotState,val seed:Long?,val notice:String?,val terrain:String,val displayName:String)
+    private data class SlotSummary(val slot:WorldSlot,val state:SlotState,val seed:Long?,val notice:String?,val terrain:String,val displayName:String,val discoveries:String)
     private fun slotPrefs()=expeditionPreferences(this)
     private fun replaceDialog(view:AlertDialog) {
         field.setMenuOpen(true)
@@ -886,7 +886,7 @@ class MainActivity : Activity(), MenuSaveOwner {
                 val x=slotDirectory.open(slot)
                 if(x.state==SlotState.VACANT && slotDirectory.files(slot).vacant) HeroWardrobe(this).releaseVacant(slot)
                 SlotSummary(slot,x.state,x.seed,x.notice,x.terrainLabel(),
-                    if(x.state==SlotState.READY)HeroWardrobe(this).displayName(slot) else slot.displayName)
+                    if(x.state==SlotState.READY)HeroWardrobe(this).displayName(slot) else slot.displayName,x.discoveryLabel())
             }
             handler.post {
                 if(isDestroyed || isFinishing || dialog!==loading || !loading.isShowing) return@post
@@ -899,7 +899,7 @@ class MainActivity : Activity(), MenuSaveOwner {
                         SlotState.INTERRUPTED -> "interrupted, preserved"
                     }
                     val generator=entry.terrain
-                    "${entry.displayName}$generator · $status"+(if(entry.slot==currentSlot) " · active" else "")
+                    "${entry.displayName}$generator · $status"+(if(entry.slot==currentSlot) " · active" else "")+entry.discoveries
                 }.toTypedArray()
                 val enabled=entries.map { entry ->
                     expeditionRowActionable(entry.slot==currentSlot,entry.state==SlotState.READ_ONLY,BuildConfig.DEBUG)
@@ -1340,11 +1340,13 @@ class MainActivity : Activity(), MenuSaveOwner {
     }
 
     private fun activate(slot:WorldSlot,plan:ExpeditionPlan?) {
-        val loading=AlertDialog.Builder(this).setTitle(slot.displayName).setMessage("Opening the local expedition…").create()
+        val progress=if(plan?.continentalSize!=null)CreationProgress(this,slot,plan) else null
+        val loading=progress?.dialog ?: AlertDialog.Builder(this).setTitle(slot.displayName).setMessage("Opening the local expedition…").create()
         replaceDialog(loading)
+        if(progress!=null && ownsModal(loading))FieldworkSkin.decorateShown(loading)
         WorldLane.worker.execute {
             val creation=plan?.commit(this,slotDirectory,slot) { stage ->
-                handler.post { if(ownsModal(loading))loading.setMessage(stage) }
+                if(progress!=null)handler.post { if(ownsModal(loading))progress.showStep(stage) }
             }
             val result=creation?.opening ?: slotDirectory.open(slot)
             val ready=if(creation!=null) creation.status==WorldCreationStatus.CREATED
@@ -2317,6 +2319,14 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             put("action_changes",roadAccessibility.changes)
             put("action_repeats",roadAccessibility.repeats)
             put("redraw",buckets(drawTimes))
+            latest?.road?.scenery?.let { sky ->
+                put("region_active",sky.horizon)
+                put("region_switches",sky.skyChanges)
+                put("region_column_reads",sky.skyReads)
+                put("region_sample",sky.sampledRegion)
+                put("region_sample_changes",sky.sampleChanges)
+                put("region_support_pct",sky.regionalShare)
+            }
             put("grove_columns",latest?.road?.scenery?.forest?.size?.div(7) ?: 0)
             put("bg_dropped",vkBgBatch.dropped)
             put("mask_hits",layerReuses)
@@ -2749,7 +2759,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private data class PatternPick(val session:Long,val revision:Int,val id:Int,val selected:Boolean)
     private val pickPattern=AtomicReference<PatternPick?>()
     fun ending()=NightfallEnding.read(latest?.road?.wild)
-    val nightChart=NightChart()
+    val nightChart=NightChart { announceForAccessibility(it) }
     var onPortraitKit:((RootsPanel?)->Unit)?=null
     fun readNightStores(deliver:(NightStores)->Unit) {
         val sid=nativeWorldSessionId
@@ -2800,6 +2810,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val wildBuffer=IntArray(28)
     private var rootsTab=0
     private val rootsScratch=IntArray(28)
+    private val sitePage=SitePage()
     private val groveWindow=com.shamelessabyss.vesperwake.core.GroveWindow()
     private val groveKey=IntArray(28)
     private var warmTerrain=false
@@ -2828,11 +2839,12 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             else->0
         }
         if(!read(96))return null
-        rootsScratch.copyInto(groveKey,0,0,6)
+        rootsScratch.copyInto(groveKey,0,0,12)
         val trees=groveWindow.read(sid,left,cols,groveKey) { id,out,offset ->
             if(!read(id))false else { rootsScratch.copyInto(out,offset); true }
         } ?: return null
-        return RootsPanel(page,p,trees,if(page==2 || p[2]==1)columns(70,4) else IntArray(0),river,worn,RootsPanel.victoryMask(wild))
+        return RootsPanel(page,p,trees,if(page==2 || p[2]==1)columns(70,4) else IntArray(0),river,worn,RootsPanel.victoryMask(wild),
+            groveKey[6],groveKey[7],groveKey[8],groveKey[9],groveKey[10],groveKey[11])
     }
     private var roadTarget:RoadTarget?=null
     private var roadDown:RoadTarget?=null
@@ -2880,7 +2892,12 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 else -> "Buried under sand. Respawn at home."
             }) }
         }
-        val next=WaterRoad(roadBuffer.copyOf(),sid,wild?.copyOf(),panel)
+        val sites=if(BuildConfig.NIGHTFALL && wild!=null) world?.let { g ->
+            sitePage.sample(sid,g.clockTicks) { out ->
+                rt.waterRoad(sid,SitePage.PAGE,0,RootsPanel.QUERY,out)==0
+            }
+        } else null
+        val next=WaterRoad(roadBuffer.copyOf(),sid,wild?.copyOf(),panel,sites)
         world?.let { g -> nightSounds.observe(sid,g.clockTicks,g.x,g.y,previous?.wild,next.wild) }?.let { voice ->
             post { if(active && !menuGate.open && nativeWorldSessionId==sid && hasWindowFocus() && viewportPlaying) {
                 if(isNativeAudioActive()) onNativeSound(voice.nativeId,voice.priority,voice.gain,voice.dx,voice.dy)
@@ -4801,7 +4818,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     val bannerW=(width.toFloat()-rightRailWidthPx-pad*2f).coerceAtLeast(180f*scale)
                     val biomeTitle=if(p.road?.expedition==true) p.road.region else if(p.biome==Biome.LANTERNFEN) "Lanternfen" else "Vitrial Steppe"
                     val weatherLabel=if(p.weather==Weather.RAIN) " · Rain" else ""
-                    val fullTitle="$biomeTitle$weatherLabel"
+                    val regionTitle="$biomeTitle$weatherLabel"
+                    val discovery=nightChart.discovery(nativeWorldSessionId,p.clockTicks)
+                    val fullTitle=discovery?.banner ?: regionTitle
                     val resolveText=if(p.road?.roots?.open==true)"Life "+p.road.roots.p[7] else if(p.road?.duel==true) "Life "+p.road.wild!![16] else "Resolve ${p.resolve}/3"
                     val statusLine=p.saveNotice ?: lastStepHint ?: (if(wispArmed) action
                         else (if(drawMode==Tile.AIR) p.mineNotice ?: miningReceiptCaption(p) else null)
@@ -4817,8 +4836,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     val size=minOf(13f*scale,(room-6*scale).coerceAtLeast(scale)/gAtlas.measureWidth(readout,1f))
                     val rx=readoutX
                     val rw=gAtlas.measureWidth(readout,size)+6*scale
-                    if(fullTitle!=arrival || arrivalTick>p.clockTicks) { arrival=fullTitle; arrivalTick=p.clockTicks }
-                    val age=p.clockTicks-arrivalTick
+                    if(regionTitle!=arrival || arrivalTick>p.clockTicks) { arrival=regionTitle; arrivalTick=p.clockTicks }
+                    val age=p.clockTicks-(discovery?.start ?: arrivalTick)
                     val rwid=minOf(width-2*gap, maxOf(288f*scale,minOf(342f*scale,width*.47f)))
                     val showing=age<250 && !p.exhausted
                     val measure=if(showing)gAtlas.measureWidth(fullTitle,1f).coerceAtLeast(1f) else 1f
@@ -4840,7 +4859,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                             p.road!=null -> minOf(width*.42f,width-rwid-pad-3*gap)
                             else -> width*.83f
                         }
-                        val label=if(stacked && available<measure*9f*scale) biomeTitle else fullTitle
+                        val label=if(stacked && available<measure*9f*scale) discovery?.title ?: biomeTitle else fullTitle
                         val em=minOf((if(stacked)12f else 15f)*scale,
                             available/gAtlas.measureWidth(label,1f).coerceAtLeast(1f))
                         if(em>=7*scale) {

@@ -360,3 +360,9 @@ duel-10	oracle-of-ash	mantle	neutral	0	3	1720
 duel-10	oracle-of-ash	decree	neutral	0	3	1410
 duel-10	oracle-of-ash	recoil	neutral	0	3	1025
 duel-10	oracle-of-ash	spent	neutral	0	3	2005
+market-0	wick-tender	towpath-idle	both	1	6	1220
+market-0	wick-tender	towpath-greeting	both	0	6	1060
+market-0	wick-tender	lift-and-inspect	both	0	6	1180
+market-1	pitch-keeper	cloudpine-wind-listen	both	0	6	1190
+market-1	pitch-keeper	inspect-amber-catch	both	0	6	1170
+market-1	pitch-keeper	cap-and-seal	both	0	6	1100

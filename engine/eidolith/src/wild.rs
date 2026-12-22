@@ -417,7 +417,7 @@ impl VesperWorld {
         if self.watershed_rules()
             && matches!(kind, 18 | 19)
             && (!self.wick_site(x, y)
-                || (self.terrain_version() == COSMO_RIVER && self.roost_at(x, y)))
+                || (self.terrain_version() >= COSMO_RIVER && self.roost_at(x, y)))
         {
             return None;
         }
@@ -452,7 +452,7 @@ impl VesperWorld {
         })
     }
     fn visitor_tick(&mut self) {
-        let river = self.terrain_version() == COSMO_RIVER;
+        let river = self.terrain_version() >= COSMO_RIVER;
         let hidden = self.wild.hunt.is_some() || self.site_actor().is_some_and(|v| v.2 <= 14 * 16);
         if hidden && !river {
             self.wild.visitor = None;
@@ -650,7 +650,7 @@ impl VesperWorld {
             } else {
                 None
             };
-            let escape = if self.terrain_version() == COSMO_RIVER
+            let escape = if self.terrain_version() >= COSMO_RIVER
                 && creature.behavior == Behavior::Graze
                 && !predator
             {
@@ -724,7 +724,7 @@ impl VesperWorld {
                 );
                 // Graze at the real treatment. Walk the whole ledge to
                 // validate support: no "follow me" trail through a wall.
-                let social = if self.terrain_version() == COSMO_RIVER && !flee {
+                let social = if self.terrain_version() >= COSMO_RIVER && !flee {
                     self.social_goal(previous, matches!(weather, Weather::Rain))
                 } else {
                     None
@@ -734,7 +734,7 @@ impl VesperWorld {
                     a.goal = goal;
                 } else if !predator
                     && mode == Travel::Foot
-                    && !(flee && self.terrain_version() == COSMO_RIVER)
+                    && !(flee && self.terrain_version() >= COSMO_RIVER)
                 {
                     'search: for sign in [side, -side] {
                         for step in 0..=4 {
@@ -792,7 +792,7 @@ impl VesperWorld {
         // Leave space for flockmates instead of merging into the same pose.
         if !predator
             && (a.x, a.y) != (previous.actor.x, previous.actor.y)
-            && self.terrain_version() == COSMO_RIVER
+            && self.terrain_version() >= COSMO_RIVER
             && self.crowds_neighbour(v.kind, (a.x, a.y), (previous.actor.x, previous.actor.y))
         {
             a.x = previous.actor.x;
@@ -933,7 +933,7 @@ impl VesperWorld {
         for s in sites.into_iter().flatten() {
             let slot = (s.kind - 1) as usize;
             let mut a = self.wild.animals[slot];
-            let (radius_x, radius_y) = if self.terrain_version() == COSMO_RIVER {
+            let (radius_x, radius_y) = if self.terrain_version() >= COSMO_RIVER {
                 if a.awake {
                     (76., 76.)
                 } else {
@@ -1005,14 +1005,14 @@ impl VesperWorld {
             }
             self.wild.animals[slot] = a;
         }
-        if self.terrain_version() == COSMO_RIVER {
+        if self.terrain_version() >= COSMO_RIVER {
             self.neighbourhood_tick();
         }
         self.visitor_tick();
         self.marsh_tick();
     }
     pub(crate) fn disturb(&mut self, x: i32, y: i32) {
-        let river = self.terrain_version() == COSMO_RIVER;
+        let river = self.terrain_version() >= COSMO_RIVER;
         // A mined root releases the resident onto the terrain. An axe
         // felling a standing tree still uses the original departure rule.
         let excavated = river && self.edits.get(&(x, y)) == Some(&0);

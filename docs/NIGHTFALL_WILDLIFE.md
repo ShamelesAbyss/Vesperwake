@@ -56,7 +56,7 @@ g++ -std=c++17 -Wall -Wextra -Werror -Iapp/src/main/cpp tests/eidolith_lumen_fou
 ./foundry-test
 ```
 
-The compiler samples complete runtime cells at mobile density before trimming transparent margins. It carries each anchor through trimming, includes per-pose lift and keeps frame durations in milliseconds. The generated scene sheet uses straight RGBA, transparent gutters and nearest sampling. The game inflates the packed bytes into the same staging transfer as the original scene. The 1792 × 2016 resident page takes 13.78 MiB including the original scene. No per-biome file access or descriptor changes occur. There are 32 bounded presentation cursors per renderer. Command 8 still draws the native warning and feeding marks. Actor positions and intents come from Rust.
+The compiler samples complete runtime cells at mobile density before trimming transparent margins. It carries each anchor through trimming, includes per-pose lift and keeps frame durations in milliseconds. The generated scene sheet uses straight RGBA, transparent gutters and nearest sampling. The game inflates the packed bytes into the same staging transfer as the original scene. The 1792 × 2048 resident page takes 14 MiB including the original scene and Market shelf. No per-biome file access or descriptor changes occur. There are 32 bounded presentation cursors per renderer. Command 8 still draws the native warning and feeding marks. Actor positions and intents come from Rust.
 
 Try a Tiny expedition with seed −1010 for tuft owls. Pause, resume, walk under them and reverse direction. On a disposable x86 QA emulator, `RiverOwners` records the first authored body emitted for each species on the current renderer as `foundry-body`, followed by memory use and the actor number. This confirms command expansion. A gameplay capture is required to judge the visible result.
 
@@ -68,7 +68,15 @@ The [eleven original ZIP parts](../tools/foundry-bosses.json) supply 60 addition
 
 The host tests exercised 30,000 duel draws across five states and both facings across the simulation clock’s 240-tick wrap, plus 1,100 Kotlin encounter projections. Track and pose tests include both the body and boss tables. On disposable Android test runs the `foundry-boss` trace records the first portrait emission for each encounter. A receipt alone does not verify a visible silhouette or responsive play.
 
-The refreshed [source ledger](https://github.com/ShamelesAbyss/Chimera-Foundry/blob/e3c0edecd41eeb636d62c0dbb94f80b6be7778bf/vesperwake/animation-completion/progress.json) still lists 80 character packs, 766 motions, 3,997 authored frames and 87 scenery modules with 673 states. The 13 regional guardians and 17 resident packs have no matching named live dispatcher here. The 301 visitor and 60 boss tracks are runtime selections, including independently named legacy poses. They are not the number of unique authored clips witnessed on Android.
+### Market attendants
+
+Open Market near the original bank. The Wick Tender turns toward you, greets you in reach and lifts a lantern when the lamp quote appears. At an intact registered home stall, the Pitch Keeper listens, checks the amber when you are hurt and seals the jar when treatment is offered. A gold or mint glint marks the corresponding live quote. Check that it disappears when the quote leaves the four action slots. Changing tabs hides the stall as before.
+
+The [two pinned packs](../tools/foundry-market.json) supply six two-facing tracks and 72 poses. The last 32 rows add 224 KiB to the resident page. Foreground command 15 uses one quad behind the counter. The glint uses two more only if the HUD, fishing line and recovery marker retain their slots. The original procedural attendants remain available when the scene texture is unavailable. Rust supplies the stall coordinates, home flag, reach and quotes (164 or 172) through the existing Market page. The art adds no independent actors, timers for gameplay, inventory or save fields.
+
+`CampChecks` covers the portrait, offers, culling and slot budget. The native test exercises both facings over the clock wrap and checks all six keys of every gesture. Disposable x86 debug runs with `RiverOwners` can log `foundry-keeper` 0 for the bank and 1 for home. Device captures for both roles remain open.
+
+The refreshed [source ledger](https://github.com/ShamelesAbyss/Chimera-Foundry/blob/e3c0edecd41eeb636d62c0dbb94f80b6be7778bf/vesperwake/animation-completion/progress.json) lists 80 character packs, 766 motions, 3,997 authored frames and 87 scenery modules with 673 states. The 13 regional guardians and 15 other resident packs have no matching named live dispatcher here. The 301 visitor, 60 boss and six Market tracks count runtime selections, including independently named legacy poses. Android capture coverage is tracked separately.
 
 ## Previous Foundry cross-check at Afterglow
 

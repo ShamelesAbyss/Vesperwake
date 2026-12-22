@@ -13,9 +13,9 @@ const HIGH: i32 = 0x534b03;
 impl VesperWorld {
     // No planning during generation or for distant travellers. Cache both
     // hits and misses. Use the original geology only, independent of edits.
-    pub(super) fn sky_landing(&self, p: &Plan, here: i32, foot: i32) -> Option<Ruin> {
+    pub(crate) fn sky_landing(&self, p: &Plan, here: i32, foot: i32) -> Option<Ruin> {
         let ridge = p.0[0]?;
-        if self.terrain_version() != COSMO_RIVER
+        if self.terrain_version() < COSMO_RIVER
             || here.abs_diff(ridge.x) > 12
             || here.abs_diff(ridge.x) > 3 && foot > ridge.y - 8
         {
@@ -72,7 +72,7 @@ impl VesperWorld {
     }
 
     pub(super) fn publish_belfry(&self, f: &mut [i32; 28], high: bool, landing: Option<Ruin>) {
-        if self.terrain_version() != COSMO_RIVER {
+        if self.terrain_version() < COSMO_RIVER {
             return;
         }
         let Some(plan) = self.world_plan() else {

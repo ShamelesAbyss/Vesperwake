@@ -182,7 +182,7 @@ impl ContinentalTerrain {
         }
         if !matches!(
             terrain_version,
-            TERRAIN_PROFILE_VERSION | TERRAIN_PROFILE_VERSION_DEEP_COUNTRY | crate::worldforge::watershed::VERSION | crate::worldforge::watershed::COSMO_RIVER
+            TERRAIN_PROFILE_VERSION | TERRAIN_PROFILE_VERSION_DEEP_COUNTRY | crate::worldforge::watershed::VERSION | crate::worldforge::watershed::COSMO_RIVER | crate::worldforge::watershed::UNIFIED
         ) {
             return None;
         }
@@ -190,6 +190,8 @@ impl ContinentalTerrain {
         let (width, height) = key.size.dimensions();
         let plan = if terrain_version == crate::worldforge::watershed::VERSION {
             Some(crate::worldforge::watershed::Watershed::build(key)?)
+        } else if terrain_version == crate::worldforge::watershed::UNIFIED {
+            Some(crate::worldforge::watershed::Watershed::unified(key)?)
         } else if terrain_version == crate::worldforge::watershed::COSMO_RIVER {
             Some(crate::worldforge::watershed::Watershed::overdrive(key)?)
         } else if terrain_version == TERRAIN_PROFILE_VERSION_DEEP_COUNTRY {
@@ -380,7 +382,7 @@ impl VesperWorld {
                 return Some(world);
             }
         }
-        if matches!(terrain_version,3|4) { return None; }
+        if matches!(terrain_version,3..=5) { return None; }
         let mut world=world.find_spawn(); world.hearth_anchor(); Some(world)
     }
 
@@ -541,7 +543,7 @@ impl VesperWorld {
                 }
             }
             let mut source = None;
-            let cell = if terrain.terrain_version == crate::worldforge::watershed::COSMO_RIVER {
+            let cell = if terrain.terrain_version >= crate::worldforge::watershed::COSMO_RIVER {
                 terrain.plan.as_ref().and_then(|plan| {
                     plan.watershed.as_ref()?.classified_cell(plan, x, y.checked_add(terrain.y_offset)?, &mut source)
                 })
@@ -551,7 +553,7 @@ impl VesperWorld {
             let Some(cell) = cell else {
                 return TILE_BEDROCK;
             };
-            if terrain.terrain_version == crate::worldforge::watershed::COSMO_RIVER {
+            if terrain.terrain_version >= crate::worldforge::watershed::COSMO_RIVER {
                 // The first eleven Genesis materials have the same discriminants
                 // in both enums. Neither is a game Tile or an inventory index.
                 *material = source.map_or(cell.matter as u8, |m| m as u8);
@@ -568,7 +570,8 @@ impl VesperWorld {
                 // starter knife charges. Keep legacy profiles and edits intact.
                 Matter::Stone if terrain.plan.as_ref().is_some_and(|p|
                     p.watershed.as_ref().map_or_else(||p.reservation(ReservationKind::EarlyDiscovery).is_some_and(|ed|
-                      ed.anchor_x==x && (p.spawn_y..=p.spawn_y+1).contains(&(y+terrain.y_offset))),|w|w.flint(x,y+terrain.y_offset))) => TILE_STONE,
+                      ed.anchor_x==x && (p.spawn_y..=p.spawn_y+1).contains(&(y+terrain.y_offset))),|w|w.flint(x,y+terrain.y_offset)
+                        || w.atlas.as_deref().is_some_and(|a|a.ore(x,y+terrain.y_offset).is_some()))) => TILE_STONE,
                 Matter::Stone if {
                     let threshold = if cell.habitat == Habitat::CrystalVault { 12 } else { 3 };
                     self.hash(x, y, 41) % 57 < threshold
@@ -633,6 +636,7 @@ impl VesperWorld {
             if let Some(ref plan) = terrain.plan {
                 if let Some(wy) = y.checked_add(terrain.y_offset) {
                     if let Some(land)=&plan.watershed {
+                        if let Some(ore)=land.atlas.as_deref().and_then(|a|a.ore(x,wy)) { return ore; }
                         if land.flint(x,wy) { return CanonicalMaterial::FlintDeposit; }
                     } else if let Some(ed) = plan.reservation(ReservationKind::EarlyDiscovery) {
                         if x == ed.anchor_x && (wy == plan.spawn_y || wy == plan.spawn_y + 1) {
@@ -925,6 +929,7 @@ impl VesperWorld {
         self.wildlife_tick();
         self.battle_tick();
         self.roots_tick();
+        self.discover_sites();
         self.flow_tick();
         if self.clock_ticks % HZ == 0 {
             self.regrow_moss_in_rain();
@@ -1637,7 +1642,7 @@ impl VesperWorld {
             return total;
         }
         if self.river_strip(left, top, cols, rows, &mut out[..total]).is_some() {
-            if self.terrain_version() == crate::worldforge::watershed::COSMO_RIVER {
+            if self.terrain_version() >= crate::worldforge::watershed::COSMO_RIVER {
                 for cell in &mut out[..total] { *cell &= 7; }
             }
             return total;

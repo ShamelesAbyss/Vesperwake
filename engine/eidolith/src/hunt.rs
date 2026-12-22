@@ -123,7 +123,7 @@ fn every_bundle_fits_exactly_or_returns_a_spent_stone() {
 impl VesperWorld {
     fn first_salvage(&mut self, victory: Victory) {
         self.wild.salvage = None;
-        if self.terrain_version() != crate::worldforge::watershed::COSMO_RIVER {
+        if self.terrain_version() < crate::worldforge::watershed::COSMO_RIVER {
             return;
         }
         let boss = match victory {
@@ -192,7 +192,7 @@ impl VesperWorld {
     fn vault(&self, x: i32, y: i32) -> bool {
         self.tile(x, y) != 0 && (-1..=1).all(|i| (1..=2).all(|d| self.tile(x + i, y - d) == 0))
     }
-    fn station(&self, x: i32, y: i32) -> Option<Boss> {
+    pub(crate) fn station(&self, x: i32, y: i32) -> Option<Boss> {
         let h = self.wild.history.as_ref()?;
         let ground = self.is_grounded();
         let cell = self.continental_cell(x, y)?;
@@ -267,7 +267,9 @@ impl VesperWorld {
     fn seam_band(&self, x: i32, y: i32) -> bool {
         // Small, bounded bands. An edited floor or a placed lamp insulates the seam.
         (x.abs() > 8 || y - self.surface(x) > 8)
-            && (i64::from(x.div_euclid(7)) + self.seed.rem_euclid(7)).rem_euclid(7) == 0
+            && ((i64::from(x.div_euclid(7)) + self.seed.rem_euclid(7)).rem_euclid(7) == 0
+                || self.world_plan().and_then(|p|p.watershed.as_ref()?.atlas.as_deref())
+                    .is_some_and(|a|a.places[1].0.abs_diff(x)<=2 && a.places[1].1==self.absolute(y)))
             && self.tile(x, y) == self.natural(x, y)
             && self.tile(x, y) > 0
     }

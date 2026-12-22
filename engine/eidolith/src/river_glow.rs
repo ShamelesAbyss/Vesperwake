@@ -171,7 +171,7 @@ impl VesperWorld {
             return 0;
         }
         colors.fill(0);
-        if self.terrain_version() != crate::worldforge::watershed::COSMO_RIVER {
+        if self.terrain_version() < crate::worldforge::watershed::COSMO_RIVER {
             return n;
         }
         let Ok(mut s) = self.river_glow.0.lock() else {

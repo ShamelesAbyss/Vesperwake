@@ -212,7 +212,7 @@ impl VesperWorld {
         out: &mut [u8],
     ) -> usize {
         let n = cols.saturating_mul(rows).min(out.len());
-        if self.terrain_version() == crate::worldforge::watershed::COSMO_RIVER
+        if self.terrain_version() >= crate::worldforge::watershed::COSMO_RIVER
             && self
                 .river_strip(left, top, cols, rows, &mut out[..n])
                 .is_some()

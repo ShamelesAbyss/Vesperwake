@@ -112,6 +112,17 @@ fn plan(w: &VesperWorld, key: WorldKey) -> Plan {
 // to the Surveyor. Limit deep probes independently of continental area.
 fn watershed_ruins(w:&VesperWorld, plan:&crate::worldforge::world_plan::WorldPlan)->Plan {
     let land=plan.watershed.as_ref().unwrap();
+    if let Some(atlas)=&land.atlas {
+        let offset=plan.y_offset;
+        let (x,y)=atlas.bell;
+        let ridge=Ruin{kind:1,x,y:y-offset,seat:y-1-offset,detail:w.surface(x+5)+offset-y};
+        let (x,y)=atlas.entrance;
+        let seat=atlas.places[7].1;
+        let stair=Ruin{kind:2,x,y:y-offset,seat:seat-offset,detail:seat-y-3};
+        let (x,y)=atlas.beacon;
+        let beacon=Ruin{kind:3,x,y:y-offset,seat:y-1-offset,detail:plan.sea_y-offset};
+        return Plan([Some(ridge),Some(stair),Some(beacon)]);
+    }
     let mut picked=[None;3];
     let mut ranks=[0;3];
     let mut put=|r:Ruin| {
