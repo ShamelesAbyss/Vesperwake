@@ -1932,6 +1932,19 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
             std::min(3u * kHearthBudget, static_cast<unsigned>(kMaxInstances-used)) : 0u;
         for (const auto& q : frame.fg_quads) {
             if (n >= kMaxInstances) break;
+            if (q.flags==15u) {
+                auto keeper=q;
+                if (combined && foundry_clock.keeper(keeper)) {
+                    out[n++]=keeper;
+#ifdef VESPER_RIVER_OWNERS
+                    const unsigned role=unsigned(q.u0);
+                    const uint64_t bit=uint64_t{1}<<(55u+role);
+                    if (!(foundry_seen&bit)) RIVER_AT("foundry-keeper",size_t(role));
+                    foundry_seen|=bit;
+#endif
+                }
+                continue;
+            }
             if (q.flags==14u) {
                 auto portrait=q;
                 if (combined && foundry_clock.duel(portrait)) {
