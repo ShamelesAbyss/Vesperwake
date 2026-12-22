@@ -2,6 +2,7 @@
 
 ## Unreleased · Resonance
 
+- Play three to six minutes of changing harmony, counterpoint and rests in each of the 23 regional scores. Keep phase and fractional timing at the loop. Export listening copies from the game mixer.
 - Add an original 30.16-second score alongside the unchanged opening film and a 192-second menu loop. Follow picture position on replay and resume.
 - Share the existing Android audio focus policy and expose separate cinematic and native creature call levels. Carry forward each player’s previous effects setting for calls.
 - Verify the compressed soundtrack against its cue manifest and require actual score-start markers from Android launch preflight.

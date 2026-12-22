@@ -27,6 +27,10 @@ From the repository root, run `python soundtrack/compose.py` to render both piec
 
 ## Regional music
 
-The manifest lists all 23 TRL1 regions and geological variants. Their entries describe the existing native music parts in [night.rs](../engine/eidolith/src/resonance/night.rs), including base phrase lengths. Tempo, register, rests, accompaniment and combat vary during play. The regional observer governs both the sky and the score. The nine destinations currently inherit their regional music. Separate long-form arrangements, boss themes and additional location cues remain open.
+The Long Crossing brings the opening four notes into 23 regional pieces. [The cue sheet](manifest.json) lists the setting, root, tempo, title and complete daytime and slower durations. A piece lasts three to six minutes. A local figure opens the piece. The four-note theme enters in the second passage and returns in the last. A lower voice answers, the music falls away for three bars, and the final bar lets the local ambience come through.
+
+[The native mixer](../engine/eidolith/src/resonance/night.rs) counts each step in sample frames. The oscillator phases and fractional time carry across the seam. Two banks exchange the score at crossings, and a quick reversal brings back the earlier phrase. The nine destinations use their regional pieces. Their shared instrument palette, separate location cues and more individual boss music remain areas for development.
+
+To hear the daytime forms offline, run `python soundtrack/render_regions.py PATH` with Cargo and imageio-ffmpeg installed and the Rust dependencies cached. Use an empty output folder or specify `--region 7` for a single track. The exporter records the stereo game mixer at 48 kHz, including a quiet weather bed, then adds gain and edge fades for standalone listening. The Android game synthesizes the regions as you travel. Only the opening and menu recordings ship as Vorbis files.
 
 Use **Settings → Sound and music** or the in-game audio editor. The movie has an independent level, the title shares the music level and creature calls have a separate native level. Existing players inherit their prior effects level for calls. None of these preferences changes world data.

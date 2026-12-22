@@ -179,12 +179,19 @@ struct Part {
     phase: [f32; 6],
     meter: f32,
     index: usize,
-    step: f32,
     root: f32,
     melody: f32,
     chord: f32,
     rests: u16,
     shape: usize,
+    cycle: usize,
+    answer: f32,
+    level: f32,
+    target: f32,
+    slew: f32,
+    clock: u32,
+    tempo: u32,
+    minute: u32,
 }
 impl Part {
     fn start(key: u32, rate: f32) -> Self {
@@ -212,7 +219,22 @@ impl Part {
         let mut p = Self {
             key,
             root: root / rate,
-            step: f32::from(tempo) / (60.0 * rate),
+            // Integer sample clock. All supported device rates are integral.
+            // Retain the fraction past every beat, including the final bar.
+            tempo: u32::from(tempo),
+            minute: (60.0 * rate).round() as u32,
+            cycle: if tempo < 96 {
+                7
+            } else if tempo < 100 {
+                8
+            } else if tempo > 192 {
+                12
+            } else {
+                9
+            },
+            level: 1.0,
+            target: 1.0,
+            slew: 1.0 / (rate * 0.23),
             rests,
             shape,
             ..Self::default()
@@ -221,24 +243,85 @@ impl Part {
         p
     }
     fn tune(&mut self) {
-        let i = self.index;
-        let bar = i / 8;
-        self.chord = self.root * [1.0, 1.0, 0.8, 0.75, 1.0, 1.2, 0.8, 0.75][bar % 8];
-        let degree = NOTES[self.shape][if bar % 4 == 3 { 7 - i % 8 } else { i % 8 }];
-        self.melody = if self.rests & (1 << (i % 16)) != 0 {
+        // Each line is eight bars. Chords move beneath a regional figure,
+        // interrupted by a high answer and a bar of air before the reprise.
+        const CHANGES: [[u8; 8]; 9] = [
+            [0, 0, 2, 3, 0, 1, 2, 3],
+            [0, 1, 4, 2, 1, 2, 5, 3],
+            [2, 3, 0, 4, 2, 1, 5, 3],
+            [4, 1, 2, 2, 4, 1, 3, 5],
+            [0, 2, 1, 3, 4, 2, 3, 3],
+            [1, 4, 2, 0, 5, 4, 1, 2],
+            [4, 2, 5, 3, 1, 2, 5, 3],
+            [0, 1, 4, 0, 2, 3, 5, 3],
+            [0, 0, 2, 3, 0, 1, 3, 0],
+        ];
+        const BASS: [f32; 6] = [1., 1.2, 0.8, 0.75, 0.9, 2. / 3.];
+        // E B D F# relative to D. Silence occupies the omitted beats.
+        const THEME: [f32; 8] = [1.125, 0., 0.841, 1., 0., 1.26, 0., 0.];
+        let section = self.index / 64;
+        let phrase = if section + 1 == self.cycle {
+            8
+        } else {
+            section % 8
+        };
+        let bar = (self.index / 8) % 8;
+        let beat = self.index % 8;
+        let region = (self.key & 255) as usize;
+        let tone = CHANGES[phrase][bar] as usize;
+        self.chord = self.root * BASS[tone];
+        let figure = if phrase == 2 || phrase == 6 {
+            (self.shape + region % 5 + 1) % 6
+        } else {
+            self.shape
+        };
+        let reverse = (bar % 4 == 3) ^ matches!(phrase, 3 | 6);
+        let degree = NOTES[figure][if reverse { 7 - beat } else { beat }];
+        let high = bar % 4 == 2 && !matches!(phrase, 3 | 5);
+        let quiet = phrase == 4 && bar >= 5 || phrase == 8 && bar == 7;
+        self.target = if quiet {
+            0.
+        } else if phrase == 3 {
+            0.62
+        } else {
+            1.
+        };
+        self.melody = if matches!(phrase, 1 | 8) && bar == 0 {
+            self.root * 2. * THEME[beat]
+        } else if self.rests.rotate_left((phrase * 2) as u32) & (1 << (self.index % 16)) != 0
+            || phrase == 3 && beat % 2 == 1
+            || quiet
+        {
             0.0
         } else {
-            self.chord * SCALE[degree] * if bar % 4 == 2 { 3.0 } else { 2.0 }
+            self.chord * SCALE[degree] * if high { 3.0 } else { 2.0 }
+        };
+        // A lower countermelody in the second half, voiced once per note.
+        self.answer = if self.key & DUEL == 0
+            && matches!(phrase, 2 | 5 | 6 | 7)
+            && (beat + region) % 3 == 0
+        {
+            self.chord * SCALE[NOTES[(self.shape + 2) % 6][7 - beat]]
+        } else {
+            0.0
         };
     }
     #[inline]
     fn sample(&mut self) -> (f32, f32) {
-        self.meter += self.step;
-        if self.meter >= 1.0 {
-            self.meter -= 1.0;
-            self.index = (self.index + 1) & 63;
+        if self.minute == 0 {
+            return (0.0, 0.0);
+        }
+        self.clock += self.tempo;
+        if self.clock >= self.minute {
+            self.clock -= self.minute;
+            self.index += 1;
+            if self.index == 64 * self.cycle {
+                self.index = 0;
+            }
             self.tune();
         }
+        self.meter = self.clock as f32 / self.minute as f32;
+        self.level += (self.target - self.level).clamp(-self.slew, self.slew);
         let t = self.meter;
         let envelope = (t * 15.0).min(1.0) * (1.0 - t) * (1.0 - t);
         let bass = wave(&mut self.phase[0], self.chord * 0.5);
@@ -266,10 +349,15 @@ impl Part {
         } else {
             0.0
         };
+        let reply = if self.answer > 0.0 {
+            wave(&mut self.phase[5], self.answer) * t * (1.0 - t) * 0.11
+        } else {
+            0.0
+        };
         let bed = bass * 0.037 + root * 0.022 + pulse;
         (
-            bed + fifth * 0.019 + note * 0.073,
-            bed + fifth * 0.026 + note * 0.051,
+            (bed + fifth * 0.019 + note * 0.073 + reply * 0.52) * self.level,
+            (bed + fifth * 0.026 + note * 0.051 + reply) * self.level,
         )
     }
 }
@@ -641,6 +729,102 @@ mod tests {
         assert!(out.iter().any(|v| v.abs() > 0.001));
         assert_eq!(m.sanitized_sample_count(), 0);
         out
+    }
+    // The soundtrack exporter requests one complete performance. A normal
+    // test run checks the first 4096 frames without opening a file.
+    #[test]
+    fn record_one_regional_form() {
+        use std::io::Write;
+        let request = std::env::var_os("VESPER_MUSIC_RECORD");
+        let region = if request.is_some() {
+            std::env::var("VESPER_MUSIC_STEM")
+                .unwrap()
+                .parse::<u8>()
+                .unwrap()
+        } else {
+            3
+        };
+        assert!((1..=23).contains(&region));
+        let c = AudioChannel::<8>::new();
+        c.set_scene(region, false, false, false);
+        c.set_music_state(1, 0.86);
+        let underground = matches!(region,9..=15|21..=23);
+        c.set_biome_ambience(
+            if underground {
+                BiomeId::Cavern
+            } else {
+                BiomeId::Surface
+            },
+            0.26,
+        );
+        c.set_rain_and_depth(
+            if matches!(region, 1 | 3 | 8 | 19) {
+                36
+            } else {
+                0
+            },
+            underground,
+        );
+        let mut m = AudioMixer::new(48000.0);
+        let part = Part::start(u32::from(region) | (1 << 16), 48000.);
+        let frames =
+            (60. * 48000. * part.cycle as f64 * 64. / f64::from(part.tempo)).round() as usize;
+        let mut remaining = if request.is_some() { frames } else { 4096 };
+        let mut output = request.map(|p| {
+            std::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(p)
+                .unwrap()
+        });
+        let mut buffer = [0.0f32; 4096];
+        let mut bytes = [0u8; 16384];
+        let mut peak = 0.0f32;
+        while remaining > 0 {
+            let count = remaining.min(buffer.len() / 2);
+            let slice = &mut buffer[..count * 2];
+            m.render_from_channel(&c, slice);
+            for (sample, dst) in slice.iter().zip(bytes.chunks_exact_mut(4)) {
+                assert!(sample.is_finite());
+                peak = peak.max(sample.abs());
+                dst.copy_from_slice(&sample.to_le_bytes());
+            }
+            if let Some(f) = &mut output {
+                f.write_all(&bytes[..count * 8]).unwrap();
+            }
+            remaining -= count;
+        }
+        assert!(peak > 0.0001 && peak < 0.30);
+        assert_eq!(m.sanitized_sample_count(), 0);
+    }
+
+    #[test]
+    fn regional_forms_keep_time_through_the_final_bar() {
+        for region in 1..=23 {
+            for track in [1, 3] {
+                let mut part = Part::start(region | (track << 16), 48000.);
+                let seconds = part.cycle as f64 * 64. * 60. / f64::from(part.tempo);
+                assert!((180.0..=360.0).contains(&seconds), "{region} {seconds}");
+                let mut answers = 0;
+                let mut air = 0;
+                for i in 0..part.cycle * 64 {
+                    part.index = i;
+                    part.tune();
+                    if part.answer > 0.0 {
+                        answers += 1;
+                    }
+                    if part.target == 0.0 {
+                        air += 1;
+                    }
+                    assert!(part.chord.is_finite() && part.melody.is_finite());
+                }
+                assert!(answers > 0 && air >= 16);
+                part.clock = part.minute - 1;
+                part.sample();
+                assert_eq!(part.index, 0);
+                assert_eq!(part.clock, part.tempo - 1);
+            }
+        }
     }
     #[test]
     fn every_trl_region_and_duel_has_a_distinct_score() {
