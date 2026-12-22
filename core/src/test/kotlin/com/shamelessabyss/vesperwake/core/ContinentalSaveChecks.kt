@@ -125,6 +125,17 @@ private fun checkWaypoints(dir: SlotDirectory) {
     reject(seal(fresh.copyOf().also { it[trailer] = 0 }))
     reject(fresh.copyOf().also { it[trailer + 7] = 1 }) // legal mask, stale CRC
     check(dir.files(WorldSlot.ONE).primary.bytes!!.contentEquals(across))
+    // Seed 142, real Rust writer after placing the test Surveyor at each site
+    // for one tick. Verifies storage interoperability, not route traversal.
+    val stream = checkNotNull(ContinentalSlotSave::class.java.getResourceAsStream("/nightfall_unified_142.hex"))
+    val fixture = stream.bufferedReader().use { it.readLines().joinToString("") }
+        .chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+    check(dir.createContinentalWithReceipt(WorldSlot.THREE, fixture, 5).status == WorldCreationStatus.CREATED)
+    val opened = dir.open(WorldSlot.THREE)
+    val actual = checkNotNull(opened.world)
+    check(opened.mayAutosave && actual.seed == 142L && actual.clockTicks == 9L)
+    check(actual.savedTerrainProfile == 5 && actual.savedDiscoveryCount == 9 && actual.encodeOrNull() == null)
+    check(dir.files(WorldSlot.THREE).primary.bytes!!.contentEquals(fixture))
     println("UNIFIED_WAY1_SAVE_PASS")
 }
 
