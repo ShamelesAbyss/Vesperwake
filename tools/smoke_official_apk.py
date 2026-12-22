@@ -146,7 +146,11 @@ def run(args):
         raise RuntimeError(f"Missing visible app control: {label!r}")
     def tap(label,prefix=False):
         submit=label in ("Create","Create World","Save Hero") and (nightfall or getattr(args,"verify_upgrade",False))
-        if submit:
+        # Hero uses a standard AlertDialog with a pinned positive button.
+        # An IME visibility flag can outlive the keyboard permission sheet.
+        # Back in that interval dismisses the editor, losing the typed name.
+        # Use the two stationary app-owned button readings below instead.
+        if submit and label != "Save Hero":
             close_keyboard(adb)
         action=wait(label,prefix)
         # The first keyboard contacts prompt may steal focus *between* a
