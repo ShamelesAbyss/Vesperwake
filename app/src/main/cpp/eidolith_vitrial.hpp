@@ -28,13 +28,15 @@ template<class Q> struct Sky {
     unsigned seed;
     bool rain,glass;
     unsigned count=0;
+    // Applied while writing. Mapped instance memory never needs to be read back.
+    float opacity=1.f;
     void wash(float l,float top,float r,float bottom,Ink a,Ink b) noexcept {
         if(l>=w || top>=h || r<=0 || bottom<=0 || count>=kVistaBudget)return;
         l=std::floor(l); top=std::floor(top); r=std::floor(r); bottom=std::floor(bottom);
         if(r<=l || bottom<=top || r<=0 || bottom<=0)return;
         dst[count++]={l,top,r,bottom,0,0,0,0,
-            channel(a,16),channel(a,8),channel(a,0),channel(a,24),
-            channel(b,16),channel(b,8),channel(b,0),channel(b,24),0u};
+            channel(a,16),channel(a,8),channel(a,0),channel(a,24)*opacity,
+            channel(b,16),channel(b,8),channel(b,0),channel(b,24)*opacity,0u};
     }
     void bar(float l,float top,float r,float bottom,Ink c) noexcept {
         wash(l,top,r,bottom,c,c);
@@ -522,17 +524,19 @@ template<class Q> struct Sky {
 
 template<class Q> unsigned drawVitrial(const Q& q,Q* dst,unsigned room,float width,float height,
                                       karst::Exposure field={}) noexcept {
-    const float data[]={q.x0,q.y0,q.x1,q.y1,q.u0,q.v0,q.u1,q.v1,q.tr,q.ba,width,height};
+    const float data[]={q.x0,q.y0,q.x1,q.y1,q.u0,q.v0,q.u1,q.v1,q.tr,q.bg,q.ba,width,height};
     for(float f:data) if(!std::isfinite(f)||std::abs(f)>20000000.f)return 0;
     if(!dst||q.flags!=kVistaCommand||q.ba!=1||room<kVistaBudget||
        width<1||height<1||q.x1<1||q.x1>2048||q.y0<=0||q.y1<0||q.y1>=1440||
-       q.u0<0||q.u0>1||(q.v0!=0&&q.v0!=1)||std::floor(q.u1)!=q.u1 ||
+       q.bg<0||q.bg>=1||q.u0<0||q.u0>1||(q.v0!=0&&q.v0!=1)||std::floor(q.u1)!=q.u1 ||
        q.u1<0 || q.u1>20 || q.u1==6 ||
        q.v1<0||q.v1>65535||std::floor(q.v1)!=q.v1)return 0;
     // Keep the parallax plane legible on cover, tablet and unfolded views.
     const float unit=std::min({q.x1,height*.038f,width*.059f});
     vitrial::Sky<Q> view{dst,width,height,q.x0,std::min(q.y0,height*.91f),unit,
         q.y1*.00436332313f,q.u0,unsigned(q.v1),q.v0==1,q.u1==1};
+    // Inverse coverage in the reserved word 13. A legacy command is fully opaque.
+    view.opacity=1.f-q.bg;
     const auto style=unsigned(q.u1);
     if(style>=9 && style<=15) underways::draw(view,style,q.tr);
     else if(style==4) summits::peaks(view);

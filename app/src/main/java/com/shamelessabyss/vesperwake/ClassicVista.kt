@@ -9,11 +9,11 @@ import kotlin.math.*
 internal object ClassicVista {
     fun steppe(b:LumenQuadBatch,w:Int,h:Int,u:Float,cx:Double,cy:Double,datum:Int,
                seed:Long,day:Float,tick:Long,rain:Boolean,glass:Boolean=true) {
-        landscape(b,w,h,u,cx,cy,datum,seed,day,tick,rain,if(glass) 6 else 1)
+        landscape(b,w,h,u,cx,cy,datum.toDouble(),seed,day,tick,rain,if(glass) 6 else 1)
     }
 
     /** TRL1 region values. A sky city hangs well above the ground plane. */
-    fun landscape(b:LumenQuadBatch,w:Int,h:Int,u:Float,cx:Double,cy:Double,datum:Int,
+    fun landscape(b:LumenQuadBatch,w:Int,h:Int,u:Float,cx:Double,cy:Double,datum:Double,
                   seed:Long,day:Float,tick:Long,rain:Boolean,region:Int) {
         if(u<=0f || w<=0 || h<=0) return
         val ground=when(region) {
@@ -145,6 +145,122 @@ internal object ClassicVista {
                     val tip=x+tine*.15f*u
                     val size=u*(if(tine==0) .53f else .28f+key%5*.03f)
                     b.gradient(tip+offset,y-size,tip+offset+.068f*u,y,0xb5b4eeec.toInt(),0x1355919a)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * One companion per Field. Keep the two region keys on a reversible fade,
+ * never the terrain, actors, lights or a retired world. Both distant layers
+ * are sampled at the current camera. The weather and the time-of-day bands
+ * travel with their layer so crossing a threshold doesn't flash the sky.
+ */
+internal class SkyTransit {
+    private var seed=0L
+    private var session=0L
+    private var lastTime=Double.NaN
+    private var lastX=0.0
+    private var lastY=0.0
+    private var lower=0
+    private var upper=0
+    private var weight=0.0
+    private var datum=0.0
+    private var target=0.0
+    private var continental=false
+
+    fun draw(b:LumenQuadBatch,w:Int,h:Int,u:Float,cx:Double,cy:Double,
+             left:Int,top:Int,cols:Int,tiles:IntArray,road:WaterRoad?,world:Long,
+             flume:Int,biome:Biome,classicVisible:Boolean,day:Float,
+             tick:Long,fraction:Double,animate:Boolean,rain:Boolean) {
+        val visit=road?.session ?: 0L
+        val continent=road?.expedition==true
+        val row=if(continent)road!!.surfaceRow.toDouble() else flume.toDouble()
+        val now=tick.toDouble()+fraction.coerceIn(0.0,1.0)
+        val elapsed=now-lastTime
+        val region=when {
+            continent -> road!!.skyRegion(cy)
+            biome==Biome.VITRIAL_STEPPE -> 6
+            classicVisible && b.artReady && biome==Biome.LANTERNFEN -> 1
+            else -> 0
+        }
+        val band=when {
+            continent && region !in 2..20 -> if(day>.6f)1 else 0
+            !continent && region==1 -> if(day<.24f)0 else if(day>.68f)2 else 1
+            else -> if(day<.36f)0 else 1
+        }
+        val key=region+(if(rain)32 else 0)+64*band
+        if(!elapsed.isFinite() || elapsed< -1.01 || elapsed>90 || seed!=world || session!=visit ||
+            continent!=continental || abs(cx-lastX)>12 || abs(cy-lastY)>12) {
+            lower=key
+            upper=key
+            weight=0.0
+            datum=row
+            target=row
+            seed=world
+            session=visit
+            continental=continent
+        } else {
+            val dt=elapsed.coerceIn(0.0,3.0)
+            // The TRL1 datum is a terrain sample at one column. Slew the
+            // distant vanishing line at most 1/8 tile per simulation tick.
+            // The live actor, slopes, and shoreline stay tied to their cells.
+            val delta=(target-datum).coerceIn(-1.0,1.0)
+            datum+=delta*(.125*dt)
+            target=row
+            if(lower==upper && lower!=key) upper=key
+            if(upper!=lower) {
+                // If a third style intervenes, finish toward the nearer
+                // endpoint before reusing its neighbour's slot.
+                val rising=key==upper || (key!=lower && weight>=.5)
+                weight=(weight+(if(rising)dt else -dt)/20).coerceIn(0.0,1.0)
+                if(weight==1.0){lower=upper;weight=0.0}
+                else if(weight==0.0 && !rising)upper=lower
+            }
+        }
+        lastTime=now
+        lastX=cx
+        lastY=cy
+        val time=if(animate)tick else 0L
+        for(layer in 0..1) {
+            if(layer==1 && weight<=0.0) break
+            val style=if(layer==0)lower else upper
+            val id=style and 31
+            val wet=style and 32!=0
+            val sun=if(style/64==band && id==region) day else when {
+                continent && id !in 2..20 -> if(style<64)day.coerceAtMost(.6f) else day.coerceAtLeast(.601f)
+                !continent && id==1 -> when(style/64) {
+                    0 -> day.coerceAtMost(.239f)
+                    1 -> day.coerceIn(.24f,.68f)
+                    else -> day.coerceAtLeast(.681f)
+                }
+                else -> if(style<64)day.coerceAtMost(.359f) else day.coerceAtLeast(.36f)
+            }
+            val start=b.count
+            if(continent) {
+                road!!.distant(b,w,h,cx,cy,u,sun,world,time,wet,id,datum,cols)
+                if(id in 21..23)road.deepSky(b,h*.5f,cx,cy,u,time,id,datum)
+            } else if(id==1) {
+                Lanternfen.vista(b,w,h,u,cx,cy,left,top,cols,tiles,world,flume,sun,tick,animate,wet)
+            } else {
+                ClassicVista.steppe(b,w,h,u,cx,cy,flume,world,sun,time,wet,id==6)
+            }
+            if(layer==1 || weight>.5) {
+                // Taper the old layer where the new sky has transparent
+                // openings, notably at the lip of a vertical shaft. Start
+                // only after the incoming light has half covered it.
+                val f=if(layer==1)weight else (1-weight)*2
+                val cover=(f*f*(3-2*f)).toFloat()
+                for(i in start until b.count) {
+                    val j=i*16
+                    // Native command alpha is a validity sentinel. Reserved
+                    // word 13 is inverse opacity only for these two commands.
+                    if(b.flags[i]==11 || b.flags[i]==7) b.floats[j+13]=1f-cover
+                    else {
+                        b.floats[j+11]*=cover
+                        b.floats[j+15]*=cover
+                    }
                 }
             }
         }

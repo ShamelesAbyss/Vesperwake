@@ -49,7 +49,8 @@ constexpr unsigned kMaxTrees = kMaxColsRows + 2u * 16u + 1u;
 constexpr unsigned kMaxVisitors = 16u;
 constexpr uint32_t kMaxInstances = 1u + kMaxTiles * 2u + kMaxOverlayQuads +
     kTotalOverlayQuadBudget + kMaxTrees * kTreeBudget + kMaxVisitors * kReedBudget +
-    400u + 3u * kHearthBudget + kVistaBudget;
+    400u + 3u * kHearthBudget + 2u * kVistaBudget;
+static_assert(kDeepAllowance <= kVistaBudget);
 constexpr uint64_t kFrameWaitTimeoutNs = 100'000'000ULL;      // 100 ms
 constexpr uint64_t kTeardownWaitTimeoutNs = 250'000'000ULL;   // 250 ms
 constexpr uint32_t kDetachAckTimeoutMs = 20u;
@@ -1720,7 +1721,10 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
                                 tr, tg, tb, 1.0f, hr, hg, hb, 1.0f, 0u};
 
         // 1b. Background painter-ordered quads (stars, moon, skyline, parallax strata, back rain).
-        bool trailDrawn=false, vistaSeen=false;
+        bool trailDrawn=false;
+        // Two adjacent skies can meet, independent of the single live landmark.
+        // The second slot costs 54,400 bytes per preallocated instance buffer.
+        unsigned skySlots=2;
         unsigned treesLeft=kMaxTrees*kTreeBudget;
         unsigned visitorsLeft=kMaxVisitors;
         strata::Clock strataClock{};
@@ -1730,10 +1734,12 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
                 continue;
             }
             if(q.flags==kVistaCommand) {
-                if(!vistaSeen) n+=drawVitrial(q,out+n,kVistaBudget,frame.view_w,frame.view_h,
-                    {frame.light_levels.data(),frame.light_levels.size(),frame.cols,frame.rows,
-                     frame.origin_x,frame.origin_y});
-                vistaSeen=true;
+                if(skySlots) {
+                    --skySlots;
+                    n+=drawVitrial(q,out+n,kVistaBudget,frame.view_w,frame.view_h,
+                        {frame.light_levels.data(),frame.light_levels.size(),frame.cols,frame.rows,
+                         frame.origin_x,frame.origin_y});
+                }
                 continue;
             }
             if(q.flags==kTreeCommand){
@@ -1750,6 +1756,13 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
                 continue;
             }
             if(q.flags==kTrailCommand){
+                if(q.u0>=4.f) {
+                    if(skySlots) {
+                        --skySlots;
+                        n+=drawRuin(q,out+n,kDeepAllowance,frame.view_w,frame.view_h);
+                    }
+                    continue;
+                }
                 if(!trailDrawn)n+=drawRuin(q,out+n,400u,frame.view_w,frame.view_h);
                 trailDrawn=true;
                 continue;

@@ -2194,6 +2194,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val onSaveIoChanged:(Boolean)->Unit = {},
     private val inventoryChanged:(Stock)->Unit) : View(context) {
     private val vkBgBatch=LumenQuadBatch(1024)
+    private val skyTransit=SkyTransit()
     private val vkFgBatch=LumenQuadBatch(1536,reserveForHud=320)
     val lumenOverlay=LumenOverlayMenu()
     private var uiAtlas:LumenUiAtlas?=null
@@ -4469,24 +4470,15 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
 
             // BG layer: moon, stars, parallax skyline, strata cave backing
             if((qaPassMask and 4)!=0) {
-                if(p.road?.expedition==true) {
-                    p.road.distant(vkBgBatch,width,height,cx,cy,u,daylight.toFloat(),p.seed,
-                        if(canAnimateField && !weatherMotionReduced) p.clockTicks else 0L,p.weather==Weather.RAIN)
-                } else if(sceneMatchesRaster && vkBgBatch.artReady && p.biome==Biome.LANTERNFEN) {
-                    Lanternfen.vista(vkBgBatch,width,height,u,cx,cy,p.left,p.top,cols,terrainCells,
-                        p.seed,p.flumeDatum,daylight.toFloat(),p.clockTicks,
-                        canAnimateField && !weatherMotionReduced,p.weather==Weather.RAIN)
-                } else {
-                    ClassicVista.steppe(vkBgBatch,width,height,u,cx,cy,p.flumeDatum,p.seed,
-                        daylight.toFloat(),if(canAnimateField && !weatherMotionReduced) p.clockTicks else 0L,
-                        p.weather==Weather.RAIN,p.biome==Biome.VITRIAL_STEPPE)
-                }
+                skyTransit.draw(vkBgBatch,width,height,u,cx,cy,p.left,p.top,cols,terrainCells,
+                    p.road,p.seed,p.flumeDatum,p.biome,sceneMatchesRaster,daylight.toFloat(),
+                    p.clockTicks,t,canAnimateField && !weatherMotionReduced,p.weather==Weather.RAIN)
                 if(p.road?.expedition!=true && sceneMatchesRaster && vkBgBatch.artReady && strataRef!=null) {
                     ClassicVista.fringe(vkBgBatch,width,height,u,originX,originY,p.left,p.top,
                         cols,terrainCells,strataRef,p.seed,daylight.toFloat(),
                         if(canAnimateField && !weatherMotionReduced) p.clockTicks else 0L)
                 }
-                p.road?.horizon(vkBgBatch,mx,my,cx,cy,u,if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L)
+                p.road?.horizon(vkBgBatch,mx,my,cx,cy,u,if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L,skyDrawn=true)
                 p.road?.verge(vkBgBatch,mx,my,cx,cy,u,p.left,p.top,cols,rows,terrainCells,p.seed,if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L)
                 p.road?.scenery?.canopy(vkBgBatch,mx,my,cx,cy,u,if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L)
                 p.road?.animal(vkBgBatch,mx,my,cx,cy,u,canAnimateField && !weatherMotionReduced,nativeField=true,

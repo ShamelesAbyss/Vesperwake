@@ -189,9 +189,44 @@ internal class LumenQuadBatch(val maxQuads: Int = MAX_QUADS, private val reserve
         }
     }
 
+    // The entire star field shares three opacities. Both sides of a
+    // transition stay warm through direction reversals. No global or
+    // cross-surface resources. A fully populated pair takes 12,672 bytes.
+    private class StarSheet {
+        val words=FloatArray(99*16)
+        var width=0
+        var height=0
+        var pixel=0f
+        var tone=-1
+        fun matches(w:Int,h:Int,s:Float,t:Int)=width==w && height==h && pixel==s && tone==t
+    }
+    private val night=Array(2){StarSheet()}
+    private var nextSheet=0
+    var starHits=0L
+        private set
+    var starBuilds=0L
+        private set
     fun stars(viewW: Int, viewH: Int, scale: Float, visibility: Float) {
         val vis = visibility.coerceIn(0f, 1f)
         if (vis <= 0.01f) return
+        val tone=((255*vis).toInt() shl 16) or ((0x77*vis).toInt() shl 8) or (0x88*vis).toInt()
+        val start=count
+        // Under pressure preserve the exact partial draw and drop accounting.
+        val fit=canFitScene(99)
+        if(fit) {
+            for(i in 0..1) {
+                val sheet=night[i]
+                if(!sheet.matches(viewW,viewH,scale,tone))continue
+                sheet.words.copyInto(floats,start*16)
+                flags.fill(TEX_SOLID,start,start+99)
+                count+=99
+                attempted+=99
+                peak=max(peak,count)
+                nextSheet=1-i
+                starHits++
+                return
+            }
+        }
         for (i in 0 until 85) {
             val a = sample(bits(i, 0, 173))
             val b = sample(bits(i, 7, 947))
@@ -210,6 +245,13 @@ internal class LumenQuadBatch(val maxQuads: Int = MAX_QUADS, private val reserve
                 rect(sx - 2f * scale, sy - 0.5f * scale, sx + 2f * scale, sy + 0.5f * scale, col)
                 rect(sx - 0.5f * scale, sy - 2f * scale, sx + 0.5f * scale, sy + 2f * scale, col)
             }
+        }
+        if(fit) {
+            val sheet=night[nextSheet]
+            floats.copyInto(sheet.words,0,start*16,count*16)
+            sheet.width=viewW;sheet.height=viewH;sheet.pixel=scale;sheet.tone=tone
+            nextSheet=1-nextSheet
+            starBuilds++
         }
     }
 
