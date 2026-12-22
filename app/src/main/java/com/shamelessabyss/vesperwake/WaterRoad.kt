@@ -478,16 +478,30 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         else -> ""
     }
 
+    val surfaceRow get() = a[16]
+    fun skyRegion(cy:Double):Int = when {
+        deepBackdrop(cy) -> a[10]
+        wild!=null && cy>a[16]+9.0 && a[10] !in 7..20 -> 24
+        a[10] in 1..20 -> a[10]
+        else -> 1
+    }
+    private fun deepBackdrop(cy:Double)=expedition && cy>a[16]+1.0 && a[10] in 21..23 &&
+            a[25]==a[10]-20 && a[26]==a[25]
+
     fun distant(b:LumenQuadBatch,width:Int,height:Int,cx:Double,cy:Double,u:Float,day:Float,
-                seed:Long,tick:Long,rain:Boolean){
-        // The trail's surface ID is independent of the WLD1 species and Classic stripe.
-        if(expedition && (a[10] in 2..20 || (a[10]==1 && !b.artReady))) {
-            ClassicVista.landscape(b,width,height,u,cx,cy,a[16],seed,day,tick,rain,a[10])
+                seed:Long,tick:Long,rain:Boolean,region:Int,datum:Double,cols:Int) {
+        if(region==24) {
+            shelves(b,width*.5f,height*.5f,cx,u,cols,seed,tick)
             return
         }
-        val base=height*.5f+((a[16]-cy)*u).toFloat().coerceIn(-height*.65f,height*.4f)
-        val ocean=a[10]==7 || a[10]==8
-        val ice=a[10]==4
+        // The trail's surface ID is independent of the WLD1 species and Classic stripe.
+        if(expedition && (region in 2..20 || (region==1 && !b.artReady))) {
+            ClassicVista.landscape(b,width,height,u,cx,cy,datum,seed,day,tick,rain,region)
+            return
+        }
+        val base=height*.5f+((datum-cy)*u).toFloat().coerceIn(-height*.65f,height*.4f)
+        val ocean=region==7 || region==8
+        val ice=region==4
         val glow=when { ice->0xff85cde0.toInt(); ocean->0xff83bacd.toInt()
             day>.6f->0xfff5ae7c.toInt();else->0xffa66791.toInt() }
         val w=width.toFloat()
@@ -514,36 +528,39 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         }
     }
 
+    private fun shelves(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,u:Float,cols:Int,seed:Long,tick:Long) {
+        val drift=(tick%600)*.01047198f
+        // Receding vertical shelves stay behind the actual terrain.
+        val col=if(!expedition && a[10]==11) 0xff385268.toInt() else 0xff4d3864.toInt()
+        b.gradient(0f,0f,2*mx,2*my,0xff120f23.toInt(),col)
+        val offset=(cx*.26).toFloat()
+        val start=floor(offset-mx/u).toInt()-4
+        for(j in start..start+cols+8 step 1){
+            if(Math.floorMod(j,4)!=1)continue
+            val k=(j*1103515245+seed.toInt()) ushr 18
+            val x=mx+(j-offset)*u
+            val h=(2+k%7)*u
+            b.gradient(x,0f,x+2.2f*u,my+h,0x98262140.toInt(),0x08052b35)
+            b.gradient(x+u*.17f,0f,x+u*.26f,my+h,0x604594ab,0x02163b4a)
+            val tint=when(if(expedition)0 else a[10]){15->0xbfff8844.toInt();12->0xbf9dafff.toInt();else->0x996fb5d8.toInt()}
+            b.fen(FenArt.SPIRE,0,x,my+h*.3f,3*u,7*u,tint)
+            b.fen(FenArt.FRACTURE,if(!expedition && a[10]==15)1 else 0,x,my-.81f*h,4*u,1.6f*h,tint)
+            b.fen(FenArt.MIST,((tick/6+k)%6).toInt(),x,my+h*.2f,5*u,2*u,0xbac3dfff.toInt())
+        }
+    }
+
     // A private LUMEN command, expanded on the native worker before terrain.
     // Frame-local world coordinates only. No calls back into a live session.
     fun verge(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Double,u:Float,
               left:Int,top:Int,cols:Int,rows:Int,tiles:IntArray,seed:Long,tick:Long){
         if(wild==null || u<=0f || cols<=0 || rows<=0 || tiles.size/cols<rows)return
         val surface=a[16]
-        // horizon() has already sent the dedicated native deep command.
+        // SkyTransit has already sent the dedicated native deep command.
         // An opaque fallback gradient here would bury the regional pass.
-        if(expedition && cy>surface+1.0 && a[10] in 21..23 &&
-            a[25]==a[10]-20 && a[26]==a[25])return
+        if(deepBackdrop(cy))return
         val drift=(tick%600)*.01047198f
         if(surface-cy < -9){
-            if(expedition && a[10] in 7..20)return
-            // Receding vertical shelves stay behind the actual terrain.
-            val col=if(a[10]==11) 0xff385268.toInt() else 0xff4d3864.toInt()
-            b.gradient(0f,0f,2*mx,2*my,0xff120f23.toInt(),col)
-            val offset=(cx*.26).toFloat()
-            val start=floor(offset-mx/u).toInt()-4
-            for(j in start..start+cols+8 step 1){
-                if(Math.floorMod(j,4)!=1)continue
-                val k=(j*1103515245+seed.toInt()) ushr 18
-                val x=mx+(j-offset)*u
-                val h=(2+k%7)*u
-                b.gradient(x,0f,x+2.2f*u,my+h,0x98262140.toInt(),0x08052b35)
-                b.gradient(x+u*.17f,0f,x+u*.26f,my+h,0x604594ab,0x02163b4a)
-                val tint=when(a[10]){15->0xbfff8844.toInt();12->0xbf9dafff.toInt();else->0x996fb5d8.toInt()}
-                b.fen(FenArt.SPIRE,0,x,my+h*.3f,3*u,7*u,tint)
-                b.fen(FenArt.FRACTURE,if(a[10]==15)1 else 0,x,my-.81f*h,4*u,1.6f*h,tint)
-                b.fen(FenArt.MIST,((tick/6+k)%6).toInt(),x,my+h*.2f,5*u,2*u,0xbac3dfff.toInt())
-            }
+            if(!expedition)shelves(b,mx,my,cx,u,cols,seed,tick)
             return
         }
         // A thin, uneven veil above the far wood. Do not layer another
@@ -582,7 +599,13 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
             val col=left+i
             val hash=rank(col)
             if(hash%8>1 || occupied(col))continue
-            if((col-2..col+2).any { it!=col && rank(it)%8<=1 && rank(it)<hash })continue
+            var beaten=false
+            for(offset in -2..2) {
+                if(offset==0)continue
+                val neighbour=rank(col+offset)
+                if(neighbour%8<=1 && neighbour<hash) { beaten=true;break }
+            }
+            if(beaten)continue
             val first=maxOf(2,surface-12-top)
             val last=minOf(rows-1,surface+10-top)
             for(j in first..last){
@@ -602,7 +625,7 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
                         b.fen(FenArt.FRACTURE,0,x-h*.42f+dx,ground-h,h*.84f,h,0x8793e0dd.toInt(),hash%2==1)
                     }
                     (a[10]==3||a[10]==4||hash%11==0) && j>=5 &&
-                        (3..5).all { tiles[at-it*cols]==0 }->{
+                        tiles[at-3*cols]==0 && tiles[at-4*cols]==0 && tiles[at-5*cols]==0->{
                         val h=u*(3.25f+hash%4*.49f)
                         b.fen(FenArt.CYPRESS,0,x-h*.4f,ground-h,h*.8f,h,
                             if(a[10]==4)0xff93cdf2.toInt() else 0xffaf92b8.toInt(),hash%2==0)
@@ -974,15 +997,18 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         b.floats[i+7]=p[6].toFloat()
         b.floats[i+15]=1f
     }
-    fun horizon(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Double,u:Float,tick:Long) {
-        if(expedition && cy>a[16]+1.0 && a[10] in 21..23 && a[25]==a[10]-20 && a[26]==a[25]){
-            val start=b.count
-            b.rect((cx%256).toFloat(),(cy%256).toFloat(),u,(tick%240).toFloat(),0,7)
-            if(start!=b.count){
-                b.floats[start*16+4]=(3+a[25]).toFloat()
-                b.floats[start*16+5]=((my+((a[16]-cy)*u).toFloat())/(my*2f).coerceAtLeast(1f)).coerceIn(0f,1f)
-                b.floats[start*16+15]=1f
-            }
+    fun deepSky(b:LumenQuadBatch,my:Float,cx:Double,cy:Double,u:Float,tick:Long,region:Int,datum:Double) {
+        val start=b.count
+        b.rect((cx%256).toFloat(),(cy%256).toFloat(),u,(tick%240).toFloat(),0,7)
+        if(start!=b.count){
+            b.floats[start*16+4]=(3+region-20).toFloat()
+            b.floats[start*16+5]=((my+((datum-cy)*u).toFloat())/(my*2f).coerceAtLeast(1f)).coerceIn(0f,1f)
+            b.floats[start*16+15]=1f
+        }
+    }
+    fun horizon(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Double,u:Float,tick:Long,skyDrawn:Boolean=false) {
+        if(deepBackdrop(cy)){
+            if(!skyDrawn)deepSky(b,my,cx,cy,u,tick,a[10],a[16].toDouble())
             return
         }
         if(!expedition || a[2]==0)return

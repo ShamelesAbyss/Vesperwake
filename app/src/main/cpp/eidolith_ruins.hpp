@@ -11,7 +11,7 @@ constexpr unsigned kTrailCommand=7;
 constexpr unsigned kTrailAllowance=448;
 constexpr unsigned kDeepAllowance=208; // Within the 400 reserved TRL1 quads.
 template<class Q> unsigned drawDeepBackdrop(unsigned backgroundId,Q* dst,unsigned room,
-        float width,float height,float camX,float camY,float unit,float roof=0,float phase=0) noexcept;
+        float width,float height,float camX,float camY,float unit,float roof=0,float phase=0,float opacity=1) noexcept;
 template<class Q> unsigned drawRuin(const Q& q,Q* dst,unsigned room,float width,float height) noexcept {
     const float v[]={q.x0,q.y0,q.x1,q.y1,q.u0,q.v0,q.u1,q.v1,
         q.tr,q.tg,q.tb,q.ta,q.br,q.bg,q.bb,q.ba};
@@ -23,7 +23,7 @@ template<class Q> unsigned drawRuin(const Q& q,Q* dst,unsigned room,float width,
     if(q.u0>=4) {
         if(q.ba!=1.f||q.v0<0.f||q.v0>1.f)return 0;
         return drawDeepBackdrop(unsigned(q.u0)-3,dst,room,width,height,q.x0,q.y0,q.x1,
-                                q.v0*height,q.y1/240.f);
+                                q.v0*height,q.y1/240.f,1.f-q.bg);
     }
     const int kind=int(q.u0),flags=int(q.v1);
     const float u=q.x1,phase=q.y1/240.f, t=phase*6.2831853f;
@@ -214,8 +214,8 @@ template<class Q> unsigned drawRuin(const Q& q,Q* dst,unsigned room,float width,
 // Behind the original tile pass and its deep-air attenuation. This is
 // distant rock only. The gameplay layer owns every pool, loose cap and vein.
 template<class Q> unsigned drawDeepBackdrop(unsigned backgroundId,Q* dst,unsigned room,
-                                            float width,float height,float camX,float camY,float unit,float roof,float phase) noexcept {
-    if(backgroundId<1||backgroundId>3||!dst||!room||
+                                            float width,float height,float camX,float camY,float unit,float roof,float phase,float opacity) noexcept {
+    if(!(opacity>0.f && opacity<=1.f)||backgroundId<1||backgroundId>3||!dst||!room||
        !(width>0&&width<=65536&&height>0&&height<=65536&&unit>=1&&unit<=2048)||
        !(std::abs(camX)<=256&&std::abs(camY)<=256)||
        !(roof>=0 && roof<height && phase>=0 && phase<1))return 0;
@@ -229,8 +229,8 @@ template<class Q> unsigned drawDeepBackdrop(unsigned backgroundId,Q* dst,unsigne
         if(used>=cap||r<=0||b<=0||l>=width||top>=height||r<=l||b<=top)return;
         if(!end)end=c;
         auto ch=[](unsigned a,int n){return float((a>>n)&255)/255.f;};
-        dst[used++]={l,roof+top,r,roof+b,0,0,0,0,ch(c,16),ch(c,8),ch(c,0),ch(c,24),
-            ch(end,16),ch(end,8),ch(end,0),ch(end,24),0u};
+        dst[used++]={l,roof+top,r,roof+b,0,0,0,0,ch(c,16),ch(c,8),ch(c,0),ch(c,24)*opacity,
+            ch(end,16),ch(end,8),ch(end,0),ch(end,24)*opacity,0u};
     };
     const bool clay=backgroundId==1, sand=backgroundId==2;
     box(0,0,width,height,clay?0xff272231:sand?0xff372635:0xff100f23,
