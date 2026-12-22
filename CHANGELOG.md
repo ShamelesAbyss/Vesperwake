@@ -3,6 +3,7 @@
 ## v0.0.6 · [Rainline](release/v0.0.6.md)
 
 - Fix Permanent Death creation in Nightfall and Overdrive. Keep the same one-world binding, retirement and Surveyor succession rules.
+- Test nine arrivals and nine save restores per world with earned tools on four Tiny seeds.
 - Keep a slow cold start from abandoning a just-prepared video. Allow a bounded decoder retry behind the skippable cover. Pin both original score recordings in the package verifier.
 - Fix trees that sampled animal sprites or empty pixels on the combined Foundry page. Map every bark and leaf cut into its original 512-pixel square.
 - Preview broad neighboring landscapes with the existing two skylines. Keep narrow patches local and preserve the blend during reversals. Match the moon’s bearing across the fen, steppe and dunes.
