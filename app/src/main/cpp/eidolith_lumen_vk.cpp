@@ -1871,6 +1871,22 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
             std::min(3u * kHearthBudget, static_cast<unsigned>(kMaxInstances-used)) : 0u;
         for (const auto& q : frame.fg_quads) {
             if (n >= kMaxInstances) break;
+            if (q.flags==14u) {
+                auto portrait=q;
+                if (combined && foundry_clock.duel(portrait)) {
+                    out[n++]=portrait;
+#ifdef VESPER_RIVER_OWNERS
+                    const uint64_t bit=uint64_t{1}<<(unsigned(q.br)+44u);
+                    if (!(foundry_seen&bit)) RIVER_AT("foundry-boss",size_t(q.br));
+                    foundry_seen|=bit;
+#endif
+                } else {
+                    portrait.br=q.tr; portrait.bg=q.tg; portrait.bb=q.tb; portrait.ba=q.ta;
+                    portrait.flags=4u;
+                    out[n++]=combined ? foundry::scene(portrait) : portrait;
+                }
+                continue;
+            }
             if (q.flags == kHearthCommand) {
                 const auto emitted = drawHearth(q, out+n, trim, frame.view_w, frame.view_h);
                 if (emitted) trim -= kHearthBudget;

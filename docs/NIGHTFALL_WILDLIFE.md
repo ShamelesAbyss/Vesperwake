@@ -56,11 +56,19 @@ g++ -std=c++17 -Wall -Wextra -Werror -Iapp/src/main/cpp tests/eidolith_lumen_fou
 ./foundry-test
 ```
 
-The compiler samples complete runtime cells at mobile density before trimming transparent margins. It carries each anchor through trimming, includes per-pose lift and keeps frame durations in milliseconds. The generated scene sheet uses straight RGBA, transparent gutters and nearest sampling. The game inflates the packed bytes into the same staging transfer as the original scene. The 1536 × 1840 resident page takes 10.78 MiB including the original scene. No per-biome file access or descriptor changes occur. There are 32 bounded presentation cursors per renderer. Command 8 still draws the native warning and feeding marks. Actor positions and intents come from Rust.
+The compiler samples complete runtime cells at mobile density before trimming transparent margins. It carries each anchor through trimming, includes per-pose lift and keeps frame durations in milliseconds. The generated scene sheet uses straight RGBA, transparent gutters and nearest sampling. The game inflates the packed bytes into the same staging transfer as the original scene. The 1792 × 2016 resident page takes 13.78 MiB including the original scene. No per-biome file access or descriptor changes occur. There are 32 bounded presentation cursors per renderer. Command 8 still draws the native warning and feeding marks. Actor positions and intents come from Rust.
 
 Try a Tiny expedition with seed −1010 for tuft owls. Pause, resume, walk under them and reverse direction. On a disposable x86 QA emulator, `RiverOwners` records the first authored body emitted for each species on the current renderer as `foundry-body`, followed by memory use and the actor number. This confirms command expansion. A gameplay capture is required to judge the visible result.
 
 The paired reed-bank encounter and three landmark visitors retain their special rigs. The native fallback also remains available until the scene texture is ready. A stationary actor can change motion when its intent changes. Damage and death need an authoritative event to select a distinct clip. These clips are not counted as connected just because the original archive contains them. The host test checks clip bounds, both directions, one-shots, loop boundaries, warnings and 343,200 sampled draws.
+
+### The ten Ascension encounters
+
+The [eleven original ZIP parts](../tools/foundry-bosses.json) supply 60 additional motion tracks across ten named bosses. Command 14 reuses the existing portrait rectangle. The top tint and UV remain intact for fallback. WLD1 supplies the encounter number, telegraph, impact countdown, exposure window and results. The player-facing body changes on those transitions. Motion can stop on accessibility request. Halos, defenses, impact geometry and the claim marker still follow the captured Rust encounter. An interruption like an early player victory can truncate a one-shot. No stage waits on a drawing.
+
+The host tests exercised 30,000 duel draws across five states and both facings across the simulation clock’s 240-tick wrap, plus 1,100 Kotlin encounter projections. Track and pose tests include both the body and boss tables. On disposable Android test runs the `foundry-boss` trace records the first portrait emission for each encounter. A receipt alone does not verify a visible silhouette or responsive play.
+
+The refreshed [source ledger](https://github.com/ShamelesAbyss/Chimera-Foundry/blob/e3c0edecd41eeb636d62c0dbb94f80b6be7778bf/vesperwake/animation-completion/progress.json) still lists 80 character packs, 766 motions, 3,997 authored frames and 87 scenery modules with 673 states. The 13 regional guardians and 17 resident packs have no matching named live dispatcher here. The 301 visitor and 60 boss tracks are runtime selections, including independently named legacy poses. They are not the number of unique authored clips witnessed on Android.
 
 ## Previous Foundry cross-check at Afterglow
 

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 
 // Command 8 revision 3: presentation only. Rust supplies the position, intent,
@@ -70,6 +71,32 @@ class Playback {
     }
 public:
     void begin() noexcept { ++serial; }
+
+    // Command 14 uses the original portrait rectangle, UV and top tint as
+    // a fallback. The four copied bottom floats carry the WLD1 fields.
+    template<class Q> bool duel(Q& q) noexcept {
+        if (!(q.br>=1 && q.br<=10 && q.br==std::floor(q.br) &&
+              q.bg>=1 && q.bg<=5 && q.bg==std::floor(q.bg) &&
+              q.bb>=-2000000 && q.bb<=2000000 &&
+              q.ba>=-240 && q.ba<=240 && q.ba==std::floor(q.ba) &&
+              q.x1>q.x0 && q.y1>q.y0)) return false;
+        const unsigned id=unsigned(q.br), state=unsigned(q.bg);
+        const unsigned act=state==5 ? 5 : state==4 ? 4 : state==3 ? 3 :
+            std::abs(q.bb)<=36.f ? 2 : q.bb<0.f ? 1 : 0;
+        const unsigned track=bosses[id-1][act];
+        const auto& t=tracks[track];
+        const unsigned tick=q.ba==0 ? 0 : unsigned(std::abs(q.ba))-1;
+        const bool west=q.ba<0;
+        const auto& f=pose(t,west,advance(0x400000u+id,track,tick,q.ba!=0));
+        const float size=q.x1-q.x0;
+        const float scale=size*(id==1 || id==5 ? 1.34f : 1.20f)/68.f;
+        const float left=q.x0+.5f*size-scale*f.ox;
+        const float top=q.y0+((id==1 || id==5) ? .96f : .5f)*size-scale*f.oy;
+        q={left,top,left+f.w*scale,top+f.h*scale,
+           f.x/float(width),f.y/float(height),(f.x+f.w)/float(width),(f.y+f.h)/float(height),
+           q.tr,q.tg,q.tb,q.ta,q.tr,q.tg,q.tb,q.ta,4u};
+        return true;
+    }
 
     template<class Q> void body(const Q& q, Q& out) noexcept {
         const unsigned id=unsigned(q.u0);

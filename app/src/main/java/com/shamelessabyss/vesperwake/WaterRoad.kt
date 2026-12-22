@@ -865,9 +865,21 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         }
         val art=when(p[11]){1->FenArt.REGENT;2->FenArt.CARILLON;3->FenArt.WIDOW;4->FenArt.SCRIBE;else->FenArt.MASK}
         val size=if(p[14]==4)2.1f*u else 5f*u
-        if(b.artReady)b.fen(art,if(p[11]>=5)p[11]-5 else 0,x-size/2,y-size/2,size,size,
-            if(p[14]==3)0xff89ffda.toInt() else -1)
-        else b.strokeRect(x-size/2,y-size/2,x+size/2,y+size/2,3f,color,crit)
+        if(b.artReady) {
+            val slot=b.count
+            b.fen(art,if(p[11]>=5)p[11]-5 else 0,x-size/2,y-size/2,size,size,
+                if(p[14]==3)0xff89ffda.toInt() else -1)
+            if(b.count>slot && p[11] in 1..10 && p[14] in 1..5){
+                // LUMEN command 14. The native pass consumes these four words
+                // before submission. The top tint and original Fen UV survive.
+                val i=slot*16
+                b.floats[i+12]=p[11].toFloat()
+                b.floats[i+13]=p[14].toFloat()
+                b.floats[i+14]=abs(p[15].toFloat())*(if(p[13]>=2) -1f else 1f)
+                b.floats[i+15]=if(tick<=0) 0f else ((tick%240)+1).toFloat()*(if(playerX<x) -1f else 1f)
+                b.flags[slot]=14 or crit
+            }
+        } else b.strokeRect(x-size/2,y-size/2,x+size/2,y+size/2,3f,color,crit)
         // Claim and strike both test the real anchor, not the animated head.
         if(p[14]==4 || p[8]==88){
             val center=foot-.5f*u
