@@ -27,6 +27,7 @@ internal class MobileHud(private val zoomChanged:(Float)->Unit,private val lookC
     private var width=0f
     private var height=0f
     private var thumbTop=.58
+    val cameraBoundary get()=(thumbTop*height).toFloat()
     private var inMineMode=true
     private var preferences=ControlProfile()
     private var lastDensity=1f
@@ -99,7 +100,7 @@ internal class MobileHud(private val zoomChanged:(Float)->Unit,private val lookC
                 if(event.actionMasked==MotionEvent.ACTION_DOWN) touchStreamOpen=true
                 // Outside the two lower grip zones, a pinch must never start mining.
                 // Ownership is fixed on down even if either thumb crosses a boundary.
-                val cameraZone=(preferences.pinch || preferences.cameraPeek) && y<height*thumbTop
+                val cameraZone=(BuildConfig.NIGHTFALL || preferences.pinch || preferences.cameraPeek) && y<height*thumbTop
                 if(BuildConfig.NIGHTFALL && cameraZone || !reducer.down(id,x,y) && cameraZone) {
                     val slot=camera.indexOfFirst { it<0 }
                     if(slot>=0 && reducer.downSpare(id,x,y)) {
@@ -206,7 +207,12 @@ internal class MobileHud(private val zoomChanged:(Float)->Unit,private val lookC
             val kx=x+(pose.dx*.68).toFloat()
             val ky=y+(pose.dy*.68).toFloat()
             circle(kx,ky,r*.29f,(a shl 24) or accent,13)
-            circle(kx,ky,r*.17f,((a*2/3) shl 24) or 0x271939,9)
+            circle(kx,ky,r*.25f,(a shl 24) or 0x513b87,11)
+            if(accent==0xffd795) for(row in 0..1)for(i in -3..3){
+                val xx=x+i*.054f*r
+                val yy=y+r*(-.87f+row*.12f+abs(i)*.035f)
+                batch.rect(xx-.031f*r,yy-.027f*r,xx+.031f*r,yy+.027f*r,(a shl 24) or 0x90ffdf,ink)
+            }
         }
         grip(controls.moveStick,fadeMove,moveReleased,controls.moveHeld,0xffd795)
         grip(controls.aimStick,fadeAim,aimReleased,controls.aimHeld,0x8df7da)

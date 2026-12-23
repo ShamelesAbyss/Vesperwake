@@ -31,6 +31,29 @@ internal fun nightButtonPixels(label:String):IntArray? {
         bar(x-1,y,3,1,color);bar(x,y-1,1,3,color)
     }
     when(label) {
+        "Smart Cursor" -> {
+            for(x in intArrayOf(1,10))for(y in intArrayOf(1,10)){
+                bar(x,if(y==1)1 else 13,5,2,gold)
+                bar(if(x==1)1 else 13,y,2,5,gold)
+            }
+            bar(5,5,6,6,jade);bar(6,6,4,4,mint)
+        }
+        "Aim mode" -> {
+            bar(7,1,2,14,mint);bar(1,7,14,2,mint)
+            for(i in 0..3) {bar(3+i,6-i,2,2,cream);bar(9+i,11-i,2,2,cream)}
+            bar(6,6,4,4,gold)
+        }
+        "Target lock" -> {
+            for(i in 0..5){bar(2+i,11-2*i,2,3,gold);bar(12-i,11-2*i,2,3,gold)}
+            bar(2,12,12,2,brass);bar(7,8,2,2,mint)
+        }
+        "Auto select" -> {
+            for(i in 0..8)bar(2+i,12-i,2,2,brass)
+            bar(6,1,7,2,ice);bar(12,3,2,6,mint);spark(4,5,gold);spark(11,12,cream)
+        }
+        "Cycle profile" -> {
+            for(i in 0..2) {bar(2,3+4*i,12,2,if(i==1)mint else gold);bar(4+i*3,2+4*i,2,4,cream)}
+        }
         "Jump" -> {
             for(y in listOf(2,8))for(i in 0..5){
                 bar(7-i,y+i,2,2,if(y==2)cream else mint)
@@ -126,7 +149,8 @@ internal fun styleNightButton(button:Button,label:String) {
     val resources=button.resources
     val density=resources.displayMetrics.density
     val use=label=="Use"
-    val round=use || label in listOf("Guard","Jump","Ward","Interact","Hook","Mount")
+    val aux=label in listOf("Smart Cursor","Aim mode","Target lock","Auto select","Cycle profile")
+    val round=use || aux || label in listOf("Guard","Jump","Ward","Interact","Hook","Mount")
     val icon=if(use) {
         val sprites=NightPackIcons(resources)
         LevelListDrawable().apply {
@@ -154,7 +178,7 @@ internal fun styleNightButton(button:Button,label:String) {
     val shell=GradientDrawable().apply {
         if(round) shape=GradientDrawable.OVAL else cornerRadius=density*10
         setColor(ColorStateList(states,intArrayOf(0x80291f37.toInt(),0xf5534270.toInt(),
-            0xe640325b.toInt(),0xed453351.toInt(),0xee31284d.toInt(),
+            0xe640325b.toInt(),0xed453351.toInt(),0xff16706e.toInt(),
             when(label){
                 "Use"->0xf5372958.toInt()
                 "Ward"->0xf54c2681.toInt()
@@ -165,7 +189,7 @@ internal fun styleNightButton(button:Button,label:String) {
         setStroke((density*(if(use)2f else 1.1f)).toInt().coerceAtLeast(1),
             ColorStateList(states,intArrayOf(0x77413454,focus,0xff98ebde.toInt(),focus,focus,idle)))
     }
-    val content=LayerDrawable(arrayOf(InsetDrawable(shell,.05f),InsetDrawable(icon,if(round).19f else .17f)))
+    val content=LayerDrawable(arrayOf(InsetDrawable(shell,if(aux).12f else .05f),InsetDrawable(icon,if(aux).265f else if(round).19f else .17f)))
     content.paddingMode=LayerDrawable.PADDING_MODE_STACK
     button.backgroundTintList=null
     button.background=RippleDrawable(ColorStateList.valueOf(0x6cefe4ff),content,null)
@@ -180,4 +204,17 @@ internal fun setNightTool(button:Button,mode:Tile) {
     val name=if(tile==Tile.AIR) "Mine" else "Build with "+tile.name.lowercase()
     button.tooltipText="Cycle tool · $name"
     if(Build.VERSION.SDK_INT>=30) button.stateDescription=name
+}
+
+// Move only the icon. The button retains its pointer and hit rectangle.
+internal fun setAimKnob(button:Button,x:Float,y:Float){
+    val ripple=button.background as? RippleDrawable ?: return
+    val layer=ripple.getDrawable(0) as? LayerDrawable ?: return
+    val n=maxOf(1f,kotlin.math.hypot(x,y))
+    val dx=(button.width*.15f*x/n).toInt()
+    val dy=(button.height*.15f*y/n).toInt()
+    layer.setLayerInset(1,dx,dy,-dx,-dy)
+    layer.setBounds(0,0,0,0)
+    layer.setBounds(0,0,button.width,button.height)
+    button.invalidate()
 }

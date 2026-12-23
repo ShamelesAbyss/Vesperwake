@@ -56,11 +56,6 @@ internal fun aureliaField(b:LumenQuadBatch,road:WaterRoad,input:MobileIntent,x:F
     if(!attacking || !input.aimActive)return
     val ax=input.aimX.toFloat()
     val ay=input.aimY.toFloat()
-    val tx=x+ax*2*u;val ty=y+ay*2*u
-    for(i in -1..1 step 2)for(j in -1..1 step 2) {
-        val a=tx+i*.2f*u;val d=ty+j*.2f*u
-        dot(a,d,.045f*u,green);dot(a-i*u*.08f,d,.045f*u,green);dot(a,d-j*u*.08f,.045f*u,green)
-    }
     if(!road.duel)return
     val phase=(tick%18)/18f
     val angle=atan2(ay,ax)

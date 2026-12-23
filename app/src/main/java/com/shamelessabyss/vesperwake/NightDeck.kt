@@ -17,6 +17,7 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
     private val survey:Button,private val pack:Button,private val pause:Button,
     private val jump:Button,private val use:Button,private val guard:Button,
     private val hook:Button, private val mount:Button, private val ward:Button, private val interact:Button,
+    private val tools:List<Button>,private val cursor:AureliaCursor,
     private val changed:(NightLayout)->Unit):ViewGroup(context) {
     private val density=resources.displayMetrics.density
     private val prefs=context.getSharedPreferences("night_hud",0)
@@ -31,6 +32,9 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
     fun editor(activity:Activity)=editAurelia(activity,this,prefs,key,checkNotNull(defaults),
         checkNotNull(deckBounds),opacity)
     fun combat(road:WaterRoad?,resolve:Int) {
+        tools[0].isActivated=cursor.smart
+        tools[1].isActivated=cursor.fire
+        tools[2].isActivated=cursor.locked
         if(health.update(road,resolve))invalidate()
         val state=road?.scenery
         val worn=state?.worn ?: 0
@@ -53,7 +57,7 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
     init {
         setMotionEventSplittingEnabled(true)
         importantForAccessibility=IMPORTANT_FOR_ACCESSIBILITY_NO
-        for(v in listOf(portrait,tray,survey,pack,pause,jump,use,guard,hook,mount,ward,interact)) addView(v)
+        for(v in listOf(portrait,tray,survey,pack,pause,jump,use,guard,hook,mount,ward,interact)+tools) addView(v)
     }
     fun update(mirrored:Boolean) { mirror=mirrored; requestLayout() }
     fun refreshHero(identity:HeroIdentity?) {
@@ -66,12 +70,15 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
         val spec=nightLayout(MeasureSpec.getSize(w),MeasureSpec.getSize(h),density,
             prefs.getBoolean("lower_$suffix",false),mirror,prefs.getInt("scale_$suffix",100))
         defaults=spec
-        key="layout2_${suffix}_${mirror}_${spec.upper}_${spec.width>spec.height}"
+        cursor.pane(suffix)
+        key="layout3_${cursor.profile}_${suffix}_${mirror}_${spec.upper}_${spec.width>spec.height}"
         opacity=prefs.getInt(key+"_opacity",100).coerceIn(35,100)
         val bounds=spec.restore(prefs.getString(key,null),kotlin.math.ceil(48*density).toInt())
+        val hidden=prefs.getInt(key+"_hidden",0)
         deckBounds=bounds
         for(i in 0 until childCount) {
             val box=bounds.boxes[i]
+            if(i>=12)getChildAt(i).visibility=if(box.w==0 || hidden and (1 shl i)!=0) INVISIBLE else VISIBLE
             if(i>=2)getChildAt(i).alpha=opacity/100f
             getChildAt(i).measure(MeasureSpec.makeMeasureSpec(box.w,MeasureSpec.EXACTLY),
                 MeasureSpec.makeMeasureSpec(box.h,MeasureSpec.EXACTLY))

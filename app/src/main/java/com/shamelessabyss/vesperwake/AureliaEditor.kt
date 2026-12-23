@@ -22,13 +22,15 @@ internal fun editAurelia(owner:Activity, deck:NightDeck, prefs:SharedPreferences
     key:String, defaults:NightLayout, start:NightLayout, initialAlpha:Int):AlertDialog {
     val dp=owner.resources.displayMetrics.density
     val minimum=ceil(48*dp).toInt()
-    val labels=listOf("Hero","Belt","Map","Pack","Pause","Jump","Attack","Guard","Hook","Mount","Ward","Interact")
+    val labels=listOf("Hero","Belt","Map","Pack","Pause","Jump","Attack","Guard","Hook","Mount","Ward","Interact",
+        "Smart Cursor","Aim mode","Target lock","Auto select","Profile")
     val title=TextView(owner).apply {
         gravity=Gravity.CENTER
         setTextColor(0xffffde99.toInt())
         textSize=14f
         setPadding(0,(5*dp).toInt(),0,(5*dp).toInt())
     }
+    var hidden=prefs.getInt(key+"_hidden",0)
     var draft=start
     var selected=6
     var alphaPct=initialAlpha
@@ -46,6 +48,7 @@ internal fun editAurelia(owner:Activity, deck:NightDeck, prefs:SharedPreferences
         fun refresh() {
             val size=(draft.boxes[selected].h/dp).roundToInt()
             val hint=when {
+                hidden and (1 shl selected)!=0 -> "Hidden · tap Hide to restore"
                 blocked -> "Move clear of other buttons"
                 over>=0 -> "Swap with "+labels[over]
                 else -> "Drag to move or swap actions"
@@ -87,7 +90,7 @@ internal fun editAurelia(owner:Activity, deck:NightDeck, prefs:SharedPreferences
                 c.translate(a.x.toFloat(),a.y.toFloat())
                 val w=a.w.toFloat()
                 val h=a.h.toFloat()
-                c.saveLayerAlpha(0f,0f,w,h,if(i>=2)alphaPct*255/100 else 255)
+                c.saveLayerAlpha(0f,0f,w,h,if(hidden and (1 shl i)!=0)55 else if(i>=2)alphaPct*255/100 else 255)
                 c.scale(w/view.width.coerceAtLeast(1),h/view.height.coerceAtLeast(1))
                 view.draw(c)
                 c.restore()
@@ -153,8 +156,14 @@ internal fun editAurelia(owner:Activity, deck:NightDeck, prefs:SharedPreferences
     button("Next","Select next control") {
         selected=(selected+1)%labels.size;preview.blocked=false;preview.refresh()
     }
+    button("Hide","Toggle selected auxiliary button") {
+        if(selected>=12) {
+            hidden=hidden xor (1 shl selected)
+            preview.refresh()
+        } else title.text="Select a small targeting control first"
+    }
     button("Reset","Restore this layout") {
-        draft=defaults;alphaPct=100;opacity.text="100%";preview.blocked=false;preview.refresh()
+        draft=defaults;hidden=0;alphaPct=100;opacity.text="100%";preview.blocked=false;preview.refresh()
     }
     preview.refresh()
     val body=LinearLayout(owner).apply {
@@ -167,7 +176,7 @@ internal fun editAurelia(owner:Activity, deck:NightDeck, prefs:SharedPreferences
     return AlertDialog.Builder(owner).setView(body)
         .setNegativeButton("Cancel",null)
         .setPositiveButton("Save") { _,_ ->
-            val edit=prefs.edit().putInt(key+"_opacity",alphaPct)
+            val edit=prefs.edit().putInt(key+"_opacity",alphaPct).putInt(key+"_hidden",hidden)
             if(draft==defaults)edit.remove(key) else edit.putString(key,draft.record())
             edit.apply()
             deck.requestLayout()

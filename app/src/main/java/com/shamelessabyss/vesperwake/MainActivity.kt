@@ -320,6 +320,7 @@ class MainActivity : Activity(), MenuSaveOwner {
                 }
                 sheet.section("Settings")
                 deck?.let { layer -> sheet.row("Edit HUD layout") { replaceDialog(layer.editor(this)) } }
+                if(BuildConfig.NIGHTFALL)sheet.row("Targeting profile") { replaceDialog(field.cursor.settings(this)) }
                 sheet.row("Controls",{ showPanel(Panel.CONTROLS) },"Audio",{ showPanel(Panel.AUDIO) })
                 sheet.section("Expedition")
                 sheet.row("Pack",{ showPanel(Panel.BACKPACK) },"Workshop",{ showPanel(Panel.WORKSHOP) })
@@ -1685,30 +1686,32 @@ class MainActivity : Activity(), MenuSaveOwner {
         var touchUse=false
         val use=nativeControl("Use","⊕") { if(!touchUse && field.gameplayAllowed) field.accessibleUse() }
         use.setOnTouchListener { button,event ->
+            fun settle() {
+                button.isPressed=false
+                button.background.setHotspotBounds(0,0,button.width,button.height)
+                (button as? Button)?.let { setAimKnob(it,0f,0f) }
+            }
             when(event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
-                    if(!field.gameplayAllowed) return@setOnTouchListener true
+                    if(!field.gameplayAllowed)return@setOnTouchListener true
                     button.isPressed=true
-                    if(BuildConfig.NIGHTFALL && field.mode==Tile.AIR)field.aimAttack(0f,0f)
-                    else field.holdUse(true)
+                    if(BuildConfig.NIGHTFALL)field.startAttack() else field.holdUse(true)
                 }
-                MotionEvent.ACTION_MOVE -> if(BuildConfig.NIGHTFALL && field.mode==Tile.AIR && button.isPressed) {
-                    field.aimAttack(event.x/button.width-.5f,event.y/button.height-.5f)
-                } else if(event.x !in 0f..button.width.toFloat() || event.y !in 0f..button.height.toFloat()) {
-                    button.isPressed=false
-                    field.holdUse(false)
+                MotionEvent.ACTION_MOVE -> if(button.isPressed && BuildConfig.NIGHTFALL) {
+                    val x=event.x*2/button.width-1f
+                    val y=event.y*2/button.height-1f
+                    field.aimAttack(x,y)
+                    setAimKnob(use,x,y)
                 }
-                MotionEvent.ACTION_UP -> {
-                    field.stopAttack()
-                    val wasPressed=button.isPressed
-                    button.isPressed=false
-                    field.holdUse(false)
-                    if(wasPressed) {
+                MotionEvent.ACTION_UP,MotionEvent.ACTION_CANCEL -> {
+                    val click=button.isPressed && event.actionMasked==MotionEvent.ACTION_UP
+                    if(BuildConfig.NIGHTFALL)field.endAttack(click) else field.holdUse(false)
+                    settle()
+                    if(click) {
                         touchUse=true
                         try { button.performClick() } finally { touchUse=false }
                     }
                 }
-                MotionEvent.ACTION_CANCEL -> { button.isPressed=false; field.stopAttack();field.holdUse(false) }
             }
             true
         }
@@ -1784,6 +1787,28 @@ class MainActivity : Activity(), MenuSaveOwner {
             }
             hotbar.addCommands(tool,nativeControl("Craft","⚒") { showPanel(Panel.CRAFT) },
                 nativeControl("Journal","▤") { showPanel(Panel.JOURNAL) })
+            val auto=nativeControl("Auto select","") { field.autoTool()?.let { selectTool(it) } }
+            var previous:Tile?=null
+            var downAt=0L
+            auto.setOnTouchListener { v,e ->
+                when(e.actionMasked){
+                    MotionEvent.ACTION_DOWN -> if(field.gameplayAllowed) {
+                        previous=field.mode;downAt=e.eventTime
+                        field.autoTool()?.let { if(it!=field.mode) selectTool(it) }
+                        v.isPressed=true
+                    }
+                    MotionEvent.ACTION_UP,MotionEvent.ACTION_CANCEL -> {
+                        if(e.actionMasked==MotionEvent.ACTION_CANCEL || e.eventTime-downAt>300)
+                            previous?.let { if(it!=field.mode)selectTool(it) }
+                        previous=null;v.isPressed=false
+                    }
+                }
+                true
+            }
+            val aux=listOf(nativeControl("Smart Cursor",""){field.cursor.toggleSmart()},
+                nativeControl("Aim mode",""){field.cursor.toggleFire()},
+                nativeControl("Target lock",""){field.targetLock()},auto,
+                nativeControl("Cycle profile",""){field.cursor.cycle();deck?.requestLayout()})
             val layer=NightDeck(this,face,hotbar,
                 nativeControl("Survey","⌖") { showNightMap() },
                 nativeControl("Pack","▣") { showNightPack() },
@@ -1792,7 +1817,7 @@ class MainActivity : Activity(), MenuSaveOwner {
                 nativeControl("Hook","") { field.skill(259) },
                 nativeControl("Mount","") { field.skill(260) },
                 nativeControl("Ward","") { field.skill(261) },
-                nativeControl("Interact","") { field.interact() }) { field.arrangeDeck(it) }
+                nativeControl("Interact","") { field.interact() },aux,field.cursor) { field.arrangeDeck(it) }
             field.onCombatHud=layer::combat
             deck=layer
             layer.refreshHero(hero)
@@ -2511,7 +2536,23 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     @Volatile private var hardware=ExternalAxes()
     @Volatile private var hardwareUse=false
     @Volatile private var buttonUse=false
-    @Volatile private var attackAim=0
+    val cursor=AureliaCursor(context)
+    private val attackTap=AtomicReference<MobileIntent?>(null)
+    private var presentedBuild:BuildPreview?=null
+    private var weaponLatched=false
+    fun targetLock()=cursor.lock(latest?.road)
+    fun autoTool():Tile? {
+        val frame=latest ?: return null
+        val point=resolvedControls().point
+        if(frame.road?.duel==true || point==null)return Tile.AIR
+        val col=point.column-frame.left;val row=point.row-frame.top
+        if(col !in 0 until frame.area.cols || row !in 0 until frame.area.rows)return null
+        if(frame.cells[row*frame.area.cols+col]!=Tile.AIR.ordinal)return Tile.AIR
+        if(frame.earth>0)return Tile.EARTH
+        if(frame.stone>0)return Tile.STONE
+        if(frame.moss>0)return Tile.MOSS
+        return Tile.AIR
+    }
     private val ability=java.util.concurrent.atomic.AtomicReference<Skill?>()
     private data class Skill(val verb:Int,val vector:Int,val generation:Long,val sid:Long)
     var onCombatHud:((WaterRoad?,Int)->Unit)?=null
@@ -2520,11 +2561,36 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         if(n<.12 || !n.isFinite())return 0
         return ((x*100/n).roundToInt() shl 16) or ((y*100/n).roundToInt() and 65535)
     }
-    fun aimAttack(x:Float,y:Float) {
-        if(!gameplayAllowed)return
-        attackAim=encodeAim(x.toDouble(),y.toDouble()).takeIf {it!=0} ?: Int.MIN_VALUE
+    fun startAttack() {
+        if(!gameplayAllowed || !atPlayerCamera())return
+        if(useSwitchback() || useHeldBuild() || campUse(resolvedControls()))return
+        cursor.press()
     }
-    fun stopAttack(){attackAim=0}
+    fun aimAttack(x:Float,y:Float) {
+        val p=latest ?: return
+        if(gameplayAllowed)cursor.drag(x,y,p.x,p.y)
+    }
+    private fun requestUse(){
+        val p=latest ?: return
+        if(!gameplayAllowed || !atPlayerCamera() || armedCamp!=null || stepLease.blocksOrdinary(aimRise))return
+        val intent=resolvedControls()
+        if(!intent.aimActive)return
+        if(mode==Tile.AIR) {
+            attackTap.set(intent.copy(mineRequested=true))
+        } else {
+            val shown=presentedBuild ?: return
+            if(shown.generation!=controlsGeneration || shown.material!=mode || shown.status!=PlacementStatus.READY ||
+                p.build!=shown || p.heldBuild!=null)return
+            val pin=WorldPoint(shown.cell.x+.5,shown.cell.y+.5)
+            if(!intent.smart && intent.point?.let { it.column!=pin.column || it.row!=pin.row }==true)return
+            edits.offer(Edit(intent.copy(point=pin,smart=false),mode,controlsGeneration,buildModeRevision))
+        }
+    }
+    fun endAttack(commit:Boolean){
+        if(cursor.held && commit && (!cursor.dragging || cursor.fire) &&
+            (mode!=Tile.AIR || !cursor.dragging && (!cursor.fire || cursor.shortPress())))requestUse()
+        cursor.release()
+    }
     fun skill(verb:Int) {
         if(!gameplayAllowed || !atPlayerCamera())return
         if(verb==262 && latest?.road?.duel!=true){guard.set(1);return}
@@ -2798,7 +2864,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private var trailOpenUntil=0L
     private var trailOrigin=0.0
     private data class RoadTarget(val state:WaterRoad,val generation:Long,val left:Float,val top:Float,val w:Float,val h:Float,val compact:Boolean=false) {
-        fun contains(x:Float,y:Float)=x in left..left+w && y in top..top+h*(if(compact)1 else if(state.roots!=null)3 else if(state.extra)2 else 1)
+        fun contains(x:Float,y:Float)=(!state.duel || y>=top+h) && x in left..left+w && y in top..top+h*(if(compact)1 else if(state.roots!=null)3 else if(state.extra)2 else 1)
         fun button(x:Float,y:Float):Int{
             val f=(x-left)/w
             if(compact)return state.shortcut((f*state.shortcutCount).toInt().coerceAtMost(state.shortcutCount-1))
@@ -3032,6 +3098,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         if(!queued) Toast.makeText(context,"Workbench is unavailable or busy",Toast.LENGTH_SHORT).show()
     }
     fun selectMode(newMode:Tile) {
+        cursor.release();attackTap.set(null);presentedBuild=null
         clearSwitchback()
         heldBuildWorker?.invalidate()
         revokeWispInput()
@@ -3700,7 +3767,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             val tap = nudge.getAndSet(0)
             val mineInputGeneration=controlsGeneration
             val mineModeRevision=buildModeRevision
-            val gesture=resolvedControls()
+            val tapUse=attackTap.getAndSet(null)
+            val gesture=tapUse?.copy(moveAxis=mobile.moveAxis,moveVerticalAxis=mobile.moveVerticalAxis) ?: resolvedControls()
+            if(!gesture.mineRequested)weaponLatched=false
             val digital=if(held!=0) held else tap
             val axis=if(gesture.moveAxis!=0.0) gesture.moveAxis else digital.toDouble()
             val currentGeneration=controlsGeneration
@@ -3987,7 +4056,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             // Use the displayed WLD1 revision. The engine checks the window,
             // target, weapon reach and line of sight against the live fight.
             val duel=latest?.road?.takeIf { it.session==nativeWorldSessionId && it.duel }?.wild
-            if(duel!=null && duel[14] in 1..3 && g.clockTicks%3==0L &&
+            if(duel!=null && duel[14] in 1..3 && (tapUse!=null || g.clockTicks%3==0L) && (controlProfile.autoSwing || !weaponLatched) &&
                 camp==null && !treatedStep && armedCamp==null && !stepLease.blocksOrdinary(aimRise) &&
                 gesture.aimActive && gesture.mineRequested && mode==Tile.AIR && atPlayerCamera() &&
                 active && viewportGate===viewport && menuGate===gate && !gate.open &&
@@ -3996,6 +4065,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 val dy=(gesture.aimY*100).roundToInt()
                 val vector=(dx shl 16) or (dy and 65535)
                 if(nativeWorldRuntime?.waterRoad(nativeWorldSessionId,duel[10],258,vector,roadBuffer)==1) {
+                    weaponLatched=true
                     val sound=NightSound.accepted(88,latest?.road?.scenery?.worn ?: 0)
                     post {
                         if(sound!=null && isNativeAudioActive()) onNativeSound(sound,7,.72f,0f,0f)
@@ -4181,7 +4251,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             }
         } else null
         val dig=if(latest?.road?.duel!=true && armedCamp==null && !stepBusy && aimed.aimActive && atPlayerCamera() &&
-            aimed.mineRequested && selected==Tile.AIR)
+            (aimed.mineRequested || aimed.point!=null) && selected==Tile.AIR)
             targeted(aimed,g.x,g.y,true,g::tile) else null
         val holdPreview=if(!stepBusy && controlProfile.holdBuildAim && !encounter.isExhausted) {
             val scope=holdScope()
@@ -4284,7 +4354,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY)
     }
     fun resetControl() {
-        stopAttack(); ability.set(null)
+        cursor.cancel();attackTap.set(null);presentedBuild=null;ability.set(null)
         overlayPointer=-1
         roadDown=null; roadTarget=null; roadPointer=-1; roadTap.set(null)
         clearSwitchback()
@@ -4312,38 +4382,32 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     } ?: .65
     private fun targeted(input:MobileIntent,x:Double,y:Double,mine:Boolean,tile:(Int,Int)->Tile):Dig? {
         if(!input.aimActive) return null
-        val targets=ToolRay.trace(x,y,input.aimX,input.aimY,aimStrength(input),tile)
+        val point=input.point
+        if(point!=null && !input.smart)
+            return ToolRay.exact(x,y,point,mine,tile)?.let { Dig(it.x,it.y) }
+        val range=if(point!=null && input.aimStick==null)
+            ((hypot(point.x-x,point.y-y)-ToolRay.MIN_RANGE)/(ToolRay.MAX_RANGE-ToolRay.MIN_RANGE)).coerceIn(0.0,1.0)
+            else aimStrength(input)
+        if(point!=null && mine && input.smart && abs(input.aimY)<.20 && cursor.profile==3)
+            return ToolRay.passage(x,y,input.aimX,input.aimY,range,tile)?.let { Dig(it.x,it.y) }
+        val targets=ToolRay.trace(x,y,input.aimX,input.aimY,range,tile)
         return (if(mine) targets.mine else targets.build)?.let { Dig(it.x,it.y) }
     }
     private fun resolvedControls():MobileIntent {
         val touch=mobile
         val remote=hardware
-        val attack=attackAim
-        if(attack!=0 && mode==Tile.AIR) {
-            val px=when {
-                attack!=Int.MIN_VALUE->(attack shr 16).toDouble()
-                touch.aimActive->touch.aimX
-                remote.aiming->remote.aimX
-                else->touch.moveAxis
-            }
-            val py=when {
-                attack!=Int.MIN_VALUE->attack.toShort().toDouble()
-                touch.aimActive->touch.aimY
-                remote.aiming->remote.aimY
-                else->touch.moveVerticalAxis
-            }
-            val len=hypot(px,py)
-            return touch.copy(aimActive=true,mineRequested=true,aimStick=null,
-                aimX=if(len<.12)1.0 else px/len,aimY=if(len<.12)0.0 else py/len)
-        }
         val aiming=touch.aimActive||remote.aiming
-        return touch.copy(moveAxis=if(touch.moveAxis!=0.0) touch.moveAxis else remote.move,
+        val base=touch.copy(moveAxis=if(touch.moveAxis!=0.0) touch.moveAxis else remote.move,
             aimX=if(touch.aimActive) touch.aimX else remote.aimX,
             aimY=if(touch.aimActive) touch.aimY else remote.aimY,
             aimActive=aiming,
             // Controllers retain explicit trigger/Use admission; touch auto-mine belongs only to its reducer.
             mineRequested=aiming && (touch.mineRequested || hardwareUse || (buttonUse && remote.aiming)),
             aimStick=if(touch.aimActive) touch.aimStick else null)
+        val f=latest
+        if(!BuildConfig.NIGHTFALL || f==null || remote.aiming || armedCamp!=null ||
+            stepLease.blocksOrdinary(aimRise))return base
+        return cursor.resolve(base,f.x,f.y,f.road)
     }
     fun hardwareAxes(next:ExternalAxes) {
         if(next.aiming && !hardware.aiming) newBuildAim()
@@ -4618,6 +4682,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         sceneRevision++
         val daylight = ((sin(2.0*PI*p.day)+1.0)*.5)
         val t = blend(p)
+        var shownBuild:BuildPreview?=null
         val playerX=p.x0+(p.x-p.x0)*t; val playerY=p.y0+(p.y-p.y0)*t
         val cx=playerX+p.look.x; val cy=playerY+p.look.y
         val u=p.area.unit; val mx=width/2f; val my=height/2f
@@ -4901,11 +4966,12 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 // Placement preview
                 drawnHeldStamp=null
                 building?.let {
+                    shownBuild=it
                     val x=mx+(it.cell.x-cx).toFloat()*u; val y=my+(it.cell.y-cy).toFloat()*u
                     val col=if(it.status==PlacementStatus.READY) 0xff9ee8be.toInt() else 0xfff59082.toInt()
                     vkFgBatch.strokeRect(x+3f,y+3f,x+u-3f,y+u-3f,(2.5f*scale).coerceAtLeast(2f),col)
                     if(it.status==PlacementStatus.READY) {
-                        vkFgBatch.rect(x+5f,y+5f,x+u-5f,y+u-5f,0x496ce7ad)
+                        vkFgBatch.rect(x+5f,y+5f,x+u-5f,y+u-5f,0x78000000 or (colors[it.material.ordinal] and 0xffffff))
                     } else {
                         for(n in 1..5) {
                             val sx=x+u*n/6
@@ -5068,7 +5134,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                             roadTarget=RoadTarget(road,controlsGeneration,gap,rt,row,rh,true)
                         } else {
                             if(road.roots?.open!=true){
-                                road.hud(vkFgBatch,gAtlas,gap,rt,rwid,rh)
+                                if(!road.duel || spec==null)road.hud(vkFgBatch,gAtlas,gap,rt,rwid,rh)
                                 road.wildBar(vkFgBatch,gAtlas,gap,rt+rh,rwid,rh)
                             }
                             road.roots?.bar(vkFgBatch,gAtlas,gap,rt,rwid,rh)
@@ -5076,9 +5142,14 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         }
                     }
                 }
+                if(BuildConfig.NIGHTFALL && !stepBusy && campAction==null && !menuGate.open && atPlayerCamera()) {
+                    val picked=building?.cell ?: p.target
+                    cursor.draw(vkFgBatch,controls,cx,cy,mx,my,u,drawMode,picked?.x,picked?.y,
+                        building?.status==PlacementStatus.READY || p.target!=null || p.road?.duel==true,p.clockTicks)
+                }
                 if(BuildConfig.NIGHTFALL && p.road!=null)
                     aureliaField(vkFgBatch,p.road,resolvedControls(),mx+(playerX-cx).toFloat()*u,
-                        my+(playerY-cy).toFloat()*u,u,playerX,playerY,p.clockTicks,attackAim!=0)
+                        my+(playerY-cy).toFloat()*u,u,playerX,playerY,p.clockTicks,controls.mineRequested)
                 if(hud.touchesReady) hud.drawLumen(vkFgBatch,mobile)
                 else if(gAtlas!=null) vkFgBatch.text(gAtlas,"Unfold or enlarge for thumb controls",10f*scale,120f*scale,13f*scale,0xffe4d9f2.toInt(),LumenQuadBatch.FLAG_CRITICAL)
                 lumenOverlay.encode(vkFgBatch,gAtlas,width,height,scale)
@@ -5097,7 +5168,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         } else false
         nativeWorldRuntime?.vulkanProofSnapshot(vkProofBuf)
         val vulkanPresented=vulkanProvenActive && vkProofBuf[0]==1L && vkProofBuf[3]>0L
+        presentedBuild=if(vulkanPresented)shownBuild else null
         if(vulkanPresented) {
+            cursor.camera(cx,cy,mx,my,u,p.road)
             onPortraitKit?.invoke(p.road?.scenery)
             onCombatHud?.invoke(p.road,p.resolve)
             if(BuildConfig.NIGHTFALL && active && !menuGate.open && viewportPlaying && atPlayerCamera())
@@ -5297,8 +5370,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         if(BuildConfig.DEBUG && (event.actionMasked==MotionEvent.ACTION_POINTER_UP || event.actionMasked==MotionEvent.ACTION_CANCEL))
             android.util.Log.i("VesperInputProof","dispatch " + event.actionMasked + " pointers=" + event.pointerCount +
                 " generation=" + controlsGeneration)
+        val directUse=BuildConfig.NIGHTFALL && !controlProfile.cameraPeek && atPlayerCamera() &&
+            cursor.touch(event,hud.cameraBoundary,controlProfile.offsetCursor)
         val used=hud.handle(event)
         mobile=hud.intent
+        if(directUse)requestUse()
         if(event.actionMasked==MotionEvent.ACTION_CANCEL) {
             clearSwitchback()
             newBuildAim()

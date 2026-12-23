@@ -28,18 +28,41 @@ fun nightLayout(width:Int,height:Int,density:Float,lower:Boolean,mirror:Boolean,
     fun key(x:Float,y:Float,size:Int=side)=NightBox(
         (cx+(if(mirror)-1 else 1)*unit*x-size*.5f).toInt().coerceIn(0,maxOf(0,width-size)),
         (cy+unit*y-size*.5f).toInt().coerceIn(0,maxOf(0,height-size)),size,size)
-    return NightLayout(width,height,unit,bottom,upper,listOf(
+    val boxes=mutableListOf(
         NightBox(gap,gap,unit,unit),NightBox(if(!compact)(width-bw)/2 else if(mirror)width-gap-bw else gap,beltY,bw,unit),
         NightBox(width-gap-3*unit,gap,unit,unit),NightBox(width-gap-2*unit,gap,unit,unit),
         NightBox(width-gap-unit,gap,unit,unit),
         key(.81f,-1.25f),key(0f,0f,unit*14/10),key(-1.45f,0f),
         key(-.81f,-1.25f),key(1.45f,0f),key(-.81f,1.25f),key(.81f,1.25f)
-    ),unit+2*gap,width-3*unit-2*gap)
+    )
+    // Keep the secondary controls against the action side. For short panes
+    // use available sockets beside the cluster, leaving the stick side free.
+    val edge=minimum
+    val count=(width/edge).coerceIn(1,5)
+    val stripY=by-(3.5f*unit).roundToInt()-gap-edge
+    for(i in 0..4) {
+        val col=i%count
+        val x=if(mirror)col*edge else width-edge*(col+1)
+        val y=stripY-i/count*edge
+        val ideal=NightBox(x,y,edge,edge)
+        fun valid(q:NightBox)=q.x>=0 && q.y>=0 && q.x+edge<=width && q.y+edge<=height && boxes.none { it.overlaps(q) }
+        var chosen=ideal.takeIf {valid(it)}
+        if(chosen==null){
+            find@ for(j in 1..height/edge)for(n in 1..width/edge){
+                val q=NightBox(if(mirror)(n-1)*edge else width-n*edge,height-j*edge,edge,edge)
+                if(valid(q)){chosen=q;break@find}
+            }
+        }
+        // If a multi-window pane is too small the editor can still recover
+        // its controls when enlarged. Never stack a button over another.
+        boxes.add(chosen ?: NightBox(0,0,0,0))
+    }
+    return NightLayout(width,height,unit,bottom,upper,boxes,unit+2*gap,width-3*unit-2*gap)
 }
 
 fun NightBox.overlaps(b:NightBox)=x<b.x+b.w && b.x<x+w && y<b.y+b.h && b.y<y+h
 fun NightLayout.adjusted(index:Int,x:Int,y:Int,size:Int,minimum:Int):NightLayout {
-    val before=boxes.getOrNull(index) ?: return this
+    if(index !in boxes.indices)return this
     val h=size.coerceIn(minimum,minimum*2)
     val w=if(index==1) minOf(h*8,width) else h
     if(w>width || h>height)return this
@@ -50,7 +73,7 @@ fun NightLayout.adjusted(index:Int,x:Int,y:Int,size:Int,minimum:Int):NightLayout
 
 // Move the action to another socket, leaving both target sizes in place.
 fun NightLayout.swapActions(a:Int,b:Int):NightLayout {
-    if(a !in 5..11 || b !in 5..11 || a==b)return this
+    if(a !in 5..boxes.lastIndex || b !in 5..boxes.lastIndex || a==b || boxes[a].w==0 || boxes[b].w==0)return this
     return copy(boxes=boxes.toMutableList().apply {set(a,boxes[b]);set(b,boxes[a])})
 }
 
