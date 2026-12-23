@@ -35,6 +35,30 @@ def find(nodes, label, prefix=False, enabled=True):
                 return n
     return None
 
+def enter_hero_name(adb, wait, name):
+    # First IME attachment can interrupt an input stream (observed "Lar").
+    # Wait for app-owned focus, then complete only a stable, exact prefix.
+    def current():
+        field = wait("Hero name")
+        need(field.get("class") == "android.widget.EditText" and field.get("focused") == "true",
+             "New Hero field lost focus")
+        value = field.get("text", "")
+        return "" if value == "Hero name" else value  # Android exposes the empty hint as text
+
+    need(current() == "", "Expected a fresh Hero editor")
+    adb("shell", "input", "text", name)
+    have = current()
+    if have != name:
+        time.sleep(.5)
+        value = current()
+        if value != name:
+            need(have == value and name.startswith(value), "Unexpected Hero entry")
+            adb("shell", "input", "keyevent", "KEYCODE_MOVE_END")
+            adb("shell", "input", "text", name[len(value):])
+    wait(name)
+    need(current() == name, "Incorrect Hero name")
+
+
 def trailmark_coordinate(label, index):
     match=re.fullmatch(fr"Trailmark {index}: (-?\d+), (-?\d+)(?: · following)?",label,re.I)
     need(match is not None,f"Unexpected trailmark row {label!r}")
@@ -311,8 +335,7 @@ def run(args):
                 tap("Heroes")
                 tap("Create Hero")
                 tap_setting("Hero name")
-                adb("shell","input","text","Wren")
-                wait("Wren")
+                enter_hero_name(adb,wait,"Wren")
                 tap("Save Hero")
                 wait("Choose Wren for new worlds")
                 tap("Done")

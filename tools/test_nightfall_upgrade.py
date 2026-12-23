@@ -2,7 +2,7 @@ import unittest
 from unittest.mock import Mock, call, patch
 
 from nightfall_upgrade import mine_behind
-from smoke_official_apk import close_keyboard, verified_discovery_row
+from smoke_official_apk import close_keyboard, enter_hero_name, verified_discovery_row
 
 from verify_nightfall_upgrade import compare, CONVERGENCE, OVERDRIVE, WAYFARER, RAINLINE, PKG, OWNER_CERT, NATIVE_RELEASE_MEMBER
 
@@ -94,6 +94,29 @@ class InventoryProofTests(unittest.TestCase):
             self.assertEqual(adb.call_count, 2)
             with self.assertRaises(RuntimeError):
                 mine_behind(source, adb, Mock(side_effect=[world,dock]), Mock(return_value={"Stone":1}))
+
+
+class HeroEntryTests(unittest.TestCase):
+    def field(self, text, focused="true"):
+        return {"class":"android.widget.EditText", "focused":focused, "text":text}
+
+    @patch("smoke_official_apk.time.sleep")
+    def test_only_stable_missing_suffix_is_typed(self, _sleep):
+        for partial, expected in (("Lar", ["Lark", "k"]), ("Lark", ["Lark"])):
+            adb = Mock()
+            wait = Mock(side_effect=[self.field(x) for x in
+                        (["Hero name", partial] + ([partial] if partial != "Lark" else []) + ["Lark", "Lark"])])
+            enter_hero_name(adb, wait, "Lark")
+            self.assertEqual([args[3] for args, _ in adb.call_args_list if args[2]=="text"], expected)
+            wait.assert_any_call("Lark")
+
+    @patch("smoke_official_apk.time.sleep")
+    def test_refuse_wrong_name_or_focus(self, _sleep):
+        for entry in [self.field("Lark", "false"), self.field("Mark")]:
+            adb = Mock()
+            with self.assertRaises(RuntimeError):
+                enter_hero_name(adb, Mock(side_effect=[self.field(""),entry,entry]), "Lark")
+            adb.assert_called_once_with("shell","input","text","Lark")
 
 
 class ConfirmationControlTests(unittest.TestCase):

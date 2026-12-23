@@ -409,13 +409,13 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         }
         if(duel && p[4]>0 && p[12]>0){
             val health=(p[12].toFloat()/p[4]).coerceIn(.01f,1f)
-            b.rect(x,y-11,x+w,y-6,0xec311d32.toInt(),crit)
-            b.rect(x,y-11,x+w*health,y-6,if(p[13]==3)0xffff614c.toInt() else 0xffe18ead.toInt(),crit)
-            for(i in 1..2)b.rect(x+w*i/3-1,y-11,x+w*i/3+1,y-6,0xff311d32.toInt(),crit)
+            b.rect(x,y-h*.16f,x+w,y-h*.09f,0xec311d32.toInt(),crit)
+            b.rect(x,y-h*.16f,x+w*health,y-h*.09f,if(p[13]==3)0xffff614c.toInt() else 0xffe18ead.toInt(),crit)
+            for(i in 1..2)b.rect(x+w*i/3-1,y-h*.16f,x+w*i/3+1,y-h*.09f,0xff311d32.toInt(),crit)
         }
         val span=if(p[6]>0)p[6].toFloat() else 180f
-        if(p[14] in 1..2)b.rect(x,y-3,x+w*(p[15]/span).coerceIn(.01f,1f),y,0xffffbe7b.toInt(),crit)
-        if(p[14]==3 && p[8]==88)b.rect(x,y-3,x+w*(p[15]/span).coerceIn(.01f,1f),y,0xff87f5ce.toInt(),crit)
+        if(p[14] in 1..2)b.rect(x,y-h*.055f,x+w*(p[15]/span).coerceIn(.01f,1f),y,0xffffbe7b.toInt(),crit)
+        if(p[14]==3 && p[8]==88)b.rect(x,y-h*.055f,x+w*(p[15]/span).coerceIn(.01f,1f),y,0xff87f5ce.toInt(),crit)
     }
     fun prompt():String=wild?.let { wildTitle(it) } ?: trailTitle()
     private fun trailTitle():String=when(verb) {
@@ -1278,7 +1278,9 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
                 else "Fiber "+a[3]+(if(has(1)&&!has(32)) "   Edge" else "")+
                     (if(has(2)&&!has(16)) "   Amber" else "")+(if(has(64)) "   Drive" else "")+
                     (if(has(256)) "   Seal" else "")+"   Life "+a[5]
-            line(info,mid,top+h*.55f,h*.30f,w*.9f,0xff9de4d1.toInt())
+            // Leave the bottom 16% clear for the two combat meters.
+            if(duel) line(info,mid,top+h*.49f,h*.28f,w*.9f,0xff9de4d1.toInt())
+            else line(info,mid,top+h*.55f,h*.30f,w*.9f,0xff9de4d1.toInt())
         }
     }
 }

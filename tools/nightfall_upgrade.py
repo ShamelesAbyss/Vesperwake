@@ -5,7 +5,7 @@ import re
 import subprocess
 import time
 import xml.etree.ElementTree as ET
-from smoke_official_apk import PKG, need, stage, verified_discovery_row, xy
+from smoke_official_apk import PKG, enter_hero_name, need, stage, verified_discovery_row, xy
 
 from verify_nightfall_upgrade import CONVERGENCE as BASELINE, OVERDRIVE, WAYFARER, RAINLINE
 
@@ -123,8 +123,7 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
         tap("Heroes")
         tap("Create Hero")
         tap_setting("Hero name")
-        adb("shell","input","text",hero)
-        wait(hero)
+        enter_hero_name(adb,wait,hero)
         tap("Save Hero")
         wait(f"Choose {hero} for new worlds")
         tap("Done")
