@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/gallery/rainline.svg" width="100%" alt="Vesperwake · Rainline. Rain falls between the arches of a broken aqueduct at moonrise.">
+  <img src="docs/gallery/parallax.gif" width="100%" alt="Vesperwake · Parallax. An eclipsed moon hangs above a violet bay between the Dreadtide beacon and crumbling ruins.">
 </p>
 
 <h1 align="center">Vesperwake</h1>
