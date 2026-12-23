@@ -301,3 +301,19 @@ impl Field {
         (f.encode() == v).then_some(f)
     }
 }
+
+impl Field {
+    /// AURORA visual byte: intensity 0..15, bit 4 Rot, bit 5 Ascension.
+    /// Unknown, unseen, protected and inactive positions stay transparent.
+    pub fn visual(&self, h: &History, x: i32, y: i32, g: Ground, visible: bool) -> u8 {
+        if !visible {
+            return 0;
+        }
+        let Some(m) = self.manifestation(h, x, y, g, false) else {
+            return 0;
+        };
+        m.strength
+            | ((self.kind == Blight::GildedRot) as u8) << 4
+            | ((h.age() == Age::Ascension) as u8) << 5
+    }
+}
