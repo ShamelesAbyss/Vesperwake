@@ -129,11 +129,11 @@ internal class GlassSound(context: Context, private val titleOnly:Boolean=false)
         }
     }
 
-    fun title(clock:(()->Int)?=null) {
+    fun title(resumeMs:Int=0,clock:(()->Int)?=null) {
         assertMain()
         if(closed)return
         settings=readPreferences()
-        score?.choose(clock)
+        score?.choose(clock,resumeMs)
         sync()
     }
 

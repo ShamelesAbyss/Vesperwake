@@ -193,7 +193,7 @@ class GenesisSmoke : Instrumentation() {
                     return null
                 }
                 val surface=find(root,"Vesperwake world")
-                val tray=find(root,if(BuildConfig.RIVER_REPORT)"Ward" else "Vesperwake inventory hotbar")
+                val tray=find(root,inputFloorLabel())
                 lastState="activity=${owner?.javaClass?.simpleName}; windowFocus=${root?.hasWindowFocus()}; "+
                     "world=${surface!=null}; tray=${tray!=null}; insets=${surface?.rootWindowInsets}; "+
                     "size=${surface?.width}x${surface?.height}"
@@ -217,7 +217,14 @@ class GenesisSmoke : Instrumentation() {
     }
     // #166 readiness gate. The main thread may have laid out every toolbar View
     // while the current native surface is still unavailable or the slot failed.
-    private fun inputFloor()=descriptiveView(if(BuildConfig.RIVER_REPORT)"Ward" else "Vesperwake inventory hotbar")
+    @Suppress("DEPRECATION")
+    private fun inputFloorLabel():String {
+        if(!BuildConfig.RIVER_REPORT)return "Vesperwake inventory hotbar"
+        // The retained Preview 08 upgrade fixture predates the radial cluster.
+        return if(targetContext.packageManager.getPackageInfo(targetContext.packageName,0).versionCode==30013)
+            "Jump" else "Ward"
+    }
+    private fun inputFloor()=descriptiveView(inputFloorLabel())
     private fun waitForVulkanInputWitness() {
         val end=SystemClock.uptimeMillis()+20_000
         var failure="World input view not attached"
@@ -283,7 +290,7 @@ class GenesisSmoke : Instrumentation() {
         runOnMainSync { tray.getLocationOnScreen(trayLocation) }
         // The bottom Ward marks the play strip. Jump is now above the radial center.
         // Start on clear field so neither pointer is owned by an action button.
-        val y=if(BuildConfig.RIVER_REPORT)rect.top+.675f*(trayLocation[1]-rect.top)
+        val y=if(BuildConfig.RIVER_REPORT)rect.top+.665f*h
               else minOf(rect.top+.83f*h,trayLocation[1]-14f)
         check(y>=rect.top+.63f*h) { "Not enough room above the hotbar for independent sticks" }
         val move=Thumb(2,rect.left+.16f*w,y)

@@ -23,6 +23,9 @@ internal class TitleScore(
     private var ready=false
     private var running=false
     private var seeking=false
+    private var primeMs=0
+    private var seekRetries=0
+    private var seekStarted=0L
     private var gain=0f
     private var drift=0
     private var rate=1f
@@ -64,11 +67,12 @@ internal class TitleScore(
         }
     }
 
-    fun choose(movieClock:(()->Int)?) {
+    fun choose(movieClock:(()->Int)?,resumeMs:Int=0) {
         val next=if(movieClock==null)"house-at-the-rainline.ogg" else "well-of-stars.ogg"
         if(source!=next || movieClock!=null)release()
         source=next
         clock=movieClock
+        primeMs=if(clock==null)0 else resumeMs.coerceAtLeast(0)
         failed=false
     }
     fun wanted(settings:AudioSettings)=source!=null && !failed && settings.effective(channel)>0f
@@ -94,13 +98,25 @@ internal class TitleScore(
             p.setOnPreparedListener { current ->
                 if(player===current)guarded {
                     ready=true
-                    if(gain>0f)begin(current)
+                    // Seek while the picture decoder is still behind its cover.
+                    // Playback remains gated on the first presented video frame.
+                    if(primeMs>0 && (clock?.invoke() ?: 0)<0)align(current,primeMs)
+                    else if(gain>0f)begin(current)
                 }
             }
             p.setOnSeekCompleteListener { current ->
                 if(player===current && seeking)guarded {
                     seeking=false
-                    if(gain>0f && (clock?.invoke() ?: 0)>=0)play(current)
+                    val picture=clock?.invoke() ?: 0
+                    if(gain>0f && picture>=0){
+                        val lag=picture-current.currentPosition
+                        if(abs(lag)>250 && seekRetries==0 && picture<29_000){
+                            // One bounded correction for a late seek callback.
+                            seekRetries++
+                            val elapsed=android.os.SystemClock.uptimeMillis()-seekStarted
+                            align(current,picture+elapsed.coerceIn(0L,240L).toInt())
+                        } else play(current)
+                    }
                 }
             }
             p.setOnErrorListener { current,what,extra ->
@@ -115,18 +131,21 @@ internal class TitleScore(
         val time=clock?.invoke()
         if(time==null)play(p)
         else if(time>=0) {
-            if(abs(p.currentPosition-time)<=95)play(p) else align(p,time)
+            if(abs(p.currentPosition-time)<=if(primeMs>0)210 else 95)play(p) else align(p,time)
         }
     }
     private fun align(p:MediaPlayer,time:Int){
         handler.removeCallbacks(monitor)
         drift=0
         seeking=true
+        seekStarted=android.os.SystemClock.uptimeMillis()
         p.seekTo(time.coerceIn(0,(p.duration-1).coerceAtLeast(0)).toLong(),MediaPlayer.SEEK_CLOSEST)
     }
     private fun play(p:MediaPlayer){
         p.setVolume(gain,gain)
         p.start()
+        primeMs=0
+        seekRetries=0
         running=true
         Log.i("VesperScore","playing $source at_ms=${p.currentPosition} picture_ms=${clock?.invoke()}")
         if(clock!=null)handler.postDelayed(monitor,480)
@@ -143,6 +162,7 @@ internal class TitleScore(
         player=null
         ready=false
         seeking=false
+        seekRetries=0
         running=false
         drift=0
         gain=0f

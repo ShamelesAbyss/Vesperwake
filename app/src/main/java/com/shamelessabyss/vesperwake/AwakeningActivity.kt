@@ -178,7 +178,7 @@ class AwakeningActivity : Activity() {
     private fun resumeOpening(playback: OpeningPlayback) {
         // Prepare the existing compressed stream under the cover. Only a
         // displayed picture may start it, including on decoder recovery.
-        titleSound().title {
+        titleSound().title(playback.positionMs()) {
             if(active && intro===playback) playback.shownPosition() else -1
         }
         playback.resume()
