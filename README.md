@@ -4,11 +4,11 @@
 
 <h1 align="center">Vesperwake</h1>
 <p align="center"><em>The moon left memories in the stone.</em></p>
-<p align="center"><strong>Offline survival sandbox for Android &nbsp; ✦ &nbsp; v0.0.8 Aurelia &nbsp; ✦ &nbsp; EIDOLITH 0.3.0</strong></p>
+<p align="center"><strong>Offline survival sandbox for Android &nbsp; ✦ &nbsp; v0.0.9 Parallax &nbsp; ✦ &nbsp; EIDOLITH 0.3.0</strong></p>
 
 <p align="center">
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.8/Vesperwake-v0.0.8-android.apk"><strong>Download Aurelia · Signed ARM64 APK</strong></a><br>
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.8">Release notes</a> &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.8/SHA256SUMS.txt">Checksums</a> &nbsp; · &nbsp; <a href="soundtrack/runtime/well-of-stars.ogg">Listen to the opening theme</a>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.9/Vesperwake-v0.0.9-android.apk"><strong>Download Parallax · Signed ARM64 APK</strong></a><br>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.9">Release notes</a> &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.9/SHA256SUMS.txt">Checksums</a> &nbsp; · &nbsp; <a href="soundtrack/runtime/well-of-stars.ogg">Listen to the opening theme</a>
 </p>
 
 On the road to Dreadtide, you can hear the ocean before you see it. Follow the shoreline until you find the drowned beacon. Leave a lamp at the entrance. When you come back at dusk, a Mirror Moth might have found it first.
@@ -16,16 +16,33 @@ On the road to Dreadtide, you can hear the ocean before you see it. Follow the s
 Play as the **Surveyor** or choose a **Hero**. Cut a staircase into a cliff, build a cabin, fish for your supper and ride the wind to a sky island. Your world remembers where you dug, what you built and which way you came home.
 
 <p align="center">
-  <a href="#first-expedition">Start playing</a> &nbsp; · &nbsp; <a href="#gallery">Screenshots</a> &nbsp; · &nbsp; <a href="#the-world-remembers">Nine destinations</a> &nbsp; · &nbsp; <a href="#soundtrack">Music</a> &nbsp; · &nbsp; <a href="#eidolith">Engine</a> &nbsp; · &nbsp; <a href="#build">Build</a> &nbsp; · &nbsp; <a href="#in-memory">In memory</a>
+  <a href="#first-expedition">Start playing</a> &nbsp; · &nbsp; <a href="#gallery">Screenshots</a> &nbsp; · &nbsp; <a href="#the-parallax-chronicle">Combat</a> &nbsp; · &nbsp; <a href="#the-aurelia-deck">Controls</a> &nbsp; · &nbsp; <a href="#the-world-remembers">Nine destinations</a> &nbsp; · &nbsp; <a href="#soundtrack">Music</a> &nbsp; · &nbsp; <a href="#eidolith">Engine</a> &nbsp; · &nbsp; <a href="#build">Build</a> &nbsp; · &nbsp; <a href="#in-memory">In memory</a>
 </p>
 
-**In development · [Parallax v0.0.9](release/v0.0.9.md)** gives each hunt a third attack in its last health band. Break the shell with a maul, halberd or loaded crossbow, then defend to hold the core open. The download above remains the stable build during qualification.
+**[Parallax · v0.0.9](release/v0.0.9.md) is now available as a stable signed release.** Ten hunts gain signature final-phase attacks, precision interrupts, distinct weapon arcs, ward channeling and native combat feedback. [Release and qualification evidence](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.9).
 
 **[Aurelia · v0.0.8](release/v0.0.8.md)** brings an editable radial HUD, targeting profiles, hunt defenses and a full-frame opening. In an expedition, choose **Pause → Edit HUD layout** to adjust this screen’s controls. Drag a control to move it, then adjust its size and opacity. The opening always shows the entire film, even when you fold or unfold the screen.
 
 **[Heartstrike](release/v0.0.7.md)** · Pick in hand, follow the gold mark with the right stick while you move. Jump clear of the Regent’s roots just before they strike. Counter as the crown falls, claim the relic and take two wood and one moss to a Field bench for your first Fen sickle.
 
+<p align="center"><strong>✦ &nbsp; EXPLORE · FORGE · SURVIVE · ASCEND &nbsp; ✦</strong></p>
+
+| Living world | Art of combat | Your expedition |
+| --- | --- | --- |
+| Nine interconnected destinations, seeded terrain, oceans and sky islands | Ten hunts, three health bands, timed defenses and equipment-specific attacks | Multiple Heroes, persistent worlds, five targeting profiles and editable foldable HUDs |
+| 52 registered Foundry actors · 367 actor–motion pairs | 28 crafting patterns as of Heartstrike · ten distinct hunt scores | Offline play · optional one-life expeditions · signed Android upgrades |
+
 ## Gallery
+
+<p align="center">
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.9/v9-play.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.9/v9-play.png" width="49%" alt="Parallax gameplay qualification capture"></a>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.9/v9-reopened.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.9/v9-reopened.png" width="49%" alt="Parallax expedition reopened after upgrade"></a>
+</p>
+
+<p align="center"><sub>PARALLAX · Signed Android 14 emulator evidence · Gameplay and reopened expedition</sub></p>
+
+The [signed upgrade run](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/51304214022) preserved Lark's world, position, inventory and app UID from the exact published Aurelia APK, then reopened Wren's one-life expedition and returned to Lark. These are emulator captures, not physical Fold benchmarks.
+
 
 <p align="center">
   <a href="docs/evidence/v0.0.8/v8-play.png"><img src="docs/evidence/v0.0.8/v8-play.png" width="32%" alt="Lark exploring with the radial controls"></a>
@@ -58,9 +75,64 @@ Lark started in **Starfall** on Wayfarer, mined earth, moss and stone, then reop
 
 </details>
 
+<img src="docs/gallery/afterglow/tide.svg" width="100%" alt="">
+
+## The Parallax Chronicle
+
+*When the crown breaks, the hunt begins again.*
+
+Each hunt has a signature attack in its final third of health. The warning remains anchored where it appeared. Aim for the gold core during the middle fifth of the windup for a precision interrupt with 50% additional damage. Shell strikes cannot finish a hunt; defend, expose the core and follow through.
+
+| Hunt | Final attack | Danger |
+| --- | --- | --- |
+| Reed Regent | Briar Bloom | Spores |
+| Unstruck Bell | Bell Rift | Fracture |
+| Pearl Widow | Coral Lance | Thorns |
+| Tempest Scribe | Star Squall | Meteor |
+| Walking Furnace | Kiln Blast | Gust |
+| Last Sounding | Trench Break | Quake |
+| Hollow Choir | Binding Hymn | Snare |
+| Saint of Wax | Waxfire | Ember |
+| Star Keeper | Sky Needle | Lightning |
+| Oracle of Ash | Final Hush | Silence |
+
+### The arsenal
+
+| Equipment | Combat identity |
+| --- | --- |
+| Spears | Narrow thrusts |
+| Wire swords and mauls | Wider sweeps; mauls can stagger |
+| Hook halberd | Stagger and reach |
+| Twin knives and Fen sickle | Fast recovery for follow-up strikes |
+| Bow and Windlass crossbow | Terrain-aware ranged attacks; blocked shots spend no arrows |
+| Buckler | Guard cooldown reduced from 48 to 36 ticks |
+| Bell staff | Ward-powered interrupt; confirmed hits can spend ward time for stagger and bonus damage |
+
+Gold impact feedback marks critical hits; violet marks charged staff hits. Rust resolves timing, accuracy, damage, terrain clearance and ammunition before the renderer displays the outcome. Traveling projectiles, thrown weapons, elemental ammunition and area spells are not part of this release.
+
+[Heartstrike equipment and wildlife](release/v0.0.7.md) · [Parallax combat specification](release/v0.0.9.md)
+
+## The Aurelia Deck
+
+*Make the expedition fit your hands.*
+
+| System | What it does |
+| --- | --- |
+| Editable radial HUD | Move, swap, resize, hide and adjust opacity; save or reset layouts |
+| Dual touch targeting | Aim with the attack stick or select a world tile directly |
+| Aim Only / Smart Cursor | Separate aiming from action; find reachable tile faces |
+| Five profiles | Exploration, Combat, Building, Mining and Custom |
+| Precision settings | Finger offset up to three tiles, dead zone, sensitivity and grid opacity |
+| Field actions | Timed guard, temporary ward, overhead grapple and earned spectral stag |
+| Foldable presentation | Separate cover and expanded layouts; whole-frame opening film |
+
+Open **Pause → Edit HUD layout** or **Pause → Targeting profile**. Direct touch releases boss lock; Movement Stick Aim can resume after 650 ms of idle manual aim while walking. Lock currently follows one active hunt boss. Auto Select remains limited to mining and common building stock.
+
+[Full mobile controls](docs/MOBILE_CONTROLS.md) · [Aurelia release notes](release/v0.0.8.md)
+
 ## First expedition
 
-**Android 8.0 or newer · ARM64 · Vulkan.** Play offline without an account. Install Aurelia directly over the official v0.0.7 build to keep your saves. **Uninstalling can erase local worlds.** River QA uses a separate app and saves.
+**Android 8.0 or newer · ARM64 · Vulkan.** Play offline without an account. Install Parallax directly over the official v0.0.8 build to keep your saves. **Uninstalling can erase local worlds.** River QA uses a separate app and saves.
 
 1. Open **New expedition** and choose an empty slot. For a short first trip, pick **Nightfall**, **Tiny**, **Medium** difficulty and seed **142**. Leave Permanent Death off.
 2. Walk west to the flint at column **42**. Drag on the left to move and aim on the right. Gather two flint and one stone for a knife.
@@ -121,7 +193,7 @@ The [opening film](assets/cinematics/vesperwake-opening-cinematic.mp4) is silent
 
 ## EIDOLITH
 
-**[EIDOLITH 0.3.0 · INFINITUM](https://github.com/ShamelesAbyss/EIDOLITH/tree/1d0e71641841c39c2efc0eaaed67ca17fe3d1433)** powers Aurelia. Kotlin reads your touch, Rust checks what your tools can reach, and C++ sends the changed terrain to Vulkan. When you reopen the expedition, the hole you cut is still there.
+**[EIDOLITH 0.3.0 · INFINITUM](https://github.com/ShamelesAbyss/EIDOLITH/tree/1d0e71641841c39c2efc0eaaed67ca17fe3d1433)** powers the integrated runtime described here. Kotlin reads your touch, Rust checks what your tools can reach, and C++ sends the changed terrain to Vulkan. When you reopen the expedition, the hole you cut is still there.
 
 | In the field | Under the hood |
 | --- | --- |
@@ -142,6 +214,7 @@ Rainline also fixes a texture error that could put part of an animal in a tree. 
 
 | Version | Milestone |
 | --- | --- |
+| [**0.0.9 · Parallax**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.9) | Ten final-phase attacks, precision interrupts, weapon arcs, ward channeling and impact feedback. |
 | [**0.0.8 · Aurelia**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.8) | Arrange your controls, aim without swinging and parry a hunt attack. The opening fits the entire film to your display. |
 | [**0.0.7 · Heartstrike**](release/v0.0.7.md) | Aim for moving weak points, dodge through openings and forge three new weapons. Each of the ten hunts has its own score. |
 | [**0.0.6 · Rainline**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.6) | INFINITUM, the opening and menu scores, regional scenery transitions and a fix for one-life expeditions. |
@@ -160,6 +233,19 @@ Rainline also fixes a texture error that could put part of an animal in a tree. 
 - **Saves.** Keep Rainline or a newer version installed for new Rainline worlds. Export a copy from **Worlds → Export save copy** before moving devices. Older expeditions keep their original terrain rules.
 
 </details>
+
+## Release qualification
+
+| Evidence | Parallax |
+| --- | --- |
+| Release | Stable, signed ARM64 APK · version code 9 |
+| Source | [c29de06](https://github.com/ShamelesAbyss/Vesperwake/commit/c29de06257d57656b6b0987244a4feef6cb5ce0c) |
+| Review | [PR #193 · 36 passing checks reported in release](https://github.com/ShamelesAbyss/Vesperwake/pull/193) |
+| Production signing | [Signing run](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/51301930848) |
+| Save continuity | [Signed Android 14 upgrade](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/51304214022) |
+| Integrity | [SHA-256 checksums](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.9/SHA256SUMS.txt) · [Qualification manifest](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.9/APK-QUALIFICATION.json) |
+
+**Known boundaries:** sustained 120 FPS, long-session thermals and the complete physical foldable gesture matrix remain unverified. The new crown and impact effects are bounded to 34 quads combined. Host combat tests and emulator save continuity do not establish a full physical-device playthrough of every hunt.
 
 ## Build
 
