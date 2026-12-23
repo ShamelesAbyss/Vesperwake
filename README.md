@@ -4,11 +4,11 @@
 
 <h1 align="center">Vesperwake</h1>
 <p align="center"><em>The moon left memories in the stone.</em></p>
-<p align="center"><strong>Offline survival sandbox for Android &nbsp; ✦ &nbsp; v0.0.7 Heartstrike &nbsp; ✦ &nbsp; EIDOLITH 0.3.0</strong></p>
+<p align="center"><strong>Offline survival sandbox for Android &nbsp; ✦ &nbsp; v0.0.8 Aurelia &nbsp; ✦ &nbsp; EIDOLITH 0.3.0</strong></p>
 
 <p align="center">
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.7/Vesperwake-v0.0.7-android.apk"><strong>Download Heartstrike · Signed ARM64 APK</strong></a><br>
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.7">Release notes</a> &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.7/SHA256SUMS.txt">Checksums</a> &nbsp; · &nbsp; <a href="soundtrack/runtime/well-of-stars.ogg">Listen to the opening theme</a>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.8/Vesperwake-v0.0.8-android.apk"><strong>Download Aurelia · Signed ARM64 APK</strong></a><br>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.8">Release notes</a> &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.8/SHA256SUMS.txt">Checksums</a> &nbsp; · &nbsp; <a href="soundtrack/runtime/well-of-stars.ogg">Listen to the opening theme</a>
 </p>
 
 On the road to Dreadtide, you can hear the ocean before you see it. Follow the shoreline until you find the drowned beacon. Leave a lamp at the entrance. When you come back at dusk, a Mirror Moth might have found it first.
@@ -19,11 +19,19 @@ Play as the **Surveyor** or choose a **Hero**. Cut a staircase into a cliff, bui
   <a href="#first-expedition">Start playing</a> &nbsp; · &nbsp; <a href="#gallery">Screenshots</a> &nbsp; · &nbsp; <a href="#the-world-remembers">Nine destinations</a> &nbsp; · &nbsp; <a href="#soundtrack">Music</a> &nbsp; · &nbsp; <a href="#eidolith">Engine</a> &nbsp; · &nbsp; <a href="#build">Build</a> &nbsp; · &nbsp; <a href="#in-memory">In memory</a>
 </p>
 
-**[Aurelia · v0.0.8](release/v0.0.8.md)** brings an editable radial HUD, targeting profiles, hunt defenses and a full-frame opening. In an expedition, choose **Pause → Edit HUD layout** to adjust this screen’s controls. The download above stays on the verified release until the signed upgrade passes.
+**[Aurelia · v0.0.8](release/v0.0.8.md)** brings an editable radial HUD, targeting profiles, hunt defenses and a full-frame opening. In an expedition, choose **Pause → Edit HUD layout** to adjust this screen’s controls. Drag a control to move it, then adjust its size and opacity. The opening always shows the entire film, even when you fold or unfold the screen.
 
-**New in [Heartstrike](release/v0.0.7.md)** · Pick in hand, follow the gold mark with the right stick while you move. Jump clear of the Regent’s roots just before they strike. Counter as the crown falls, claim the relic and take two wood and one moss to a Field bench for your first Fen sickle.
+**[Heartstrike](release/v0.0.7.md)** · Pick in hand, follow the gold mark with the right stick while you move. Jump clear of the Regent’s roots just before they strike. Counter as the crown falls, claim the relic and take two wood and one moss to a Field bench for your first Fen sickle.
 
 ## Gallery
+
+<p align="center">
+  <a href="docs/evidence/v0.0.8/v8-play.png"><img src="docs/evidence/v0.0.8/v8-play.png" width="32%" alt="Lark exploring with the radial controls"></a>
+  <a href="docs/evidence/v0.0.8/v8-editor.png"><img src="docs/evidence/v0.0.8/v8-editor.png" width="32%" alt="Adjusting controls in the HUD editor"></a>
+  <a href="docs/evidence/v0.0.8/v8-aim-only.png"><img src="docs/evidence/v0.0.8/v8-aim-only.png" width="32%" alt="Aiming without spending a resource"></a>
+</p>
+
+**Aurelia on Android 14** · Gameplay, the HUD editor and Aim Only in the signed build. The [emulator upgrade test](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/51291634074) carried Lark’s world and inventory forward from v0.0.7 and confirmed that the resized attack button survived a cold restart.
 
 <p align="center">
   <a href="docs/evidence/v0.0.6/v6-title.png"><img src="docs/evidence/v0.0.6/v6-title.png" width="32%" alt="Rainline title screen with the moon over the waterfall and New expedition highlighted"></a>
@@ -50,7 +58,7 @@ Lark started in **Starfall** on Wayfarer, mined earth, moss and stone, then reop
 
 ## First expedition
 
-**Android 8.0 or newer · ARM64 · Vulkan.** Play offline without an account. If you have the official Rainline build, install Heartstrike over it. **Uninstalling can erase local worlds.** River QA uses a separate app and saves.
+**Android 8.0 or newer · ARM64 · Vulkan.** Play offline without an account. Install Aurelia directly over the official v0.0.7 build to keep your saves. **Uninstalling can erase local worlds.** River QA uses a separate app and saves.
 
 1. Open **New expedition** and choose an empty slot. For a short first trip, pick **Nightfall**, **Tiny**, **Medium** difficulty and seed **142**. Leave Permanent Death off.
 2. Walk west to the flint at column **42**. Drag on the left to move and aim on the right. Gather two flint and one stone for a knife.
@@ -111,7 +119,7 @@ The [opening film](assets/cinematics/vesperwake-opening-cinematic.mp4) is silent
 
 ## EIDOLITH
 
-**[EIDOLITH 0.3.0 · INFINITUM](https://github.com/ShamelesAbyss/EIDOLITH/tree/1d0e71641841c39c2efc0eaaed67ca17fe3d1433)** powers Heartstrike. Kotlin reads your touch, Rust checks what your tools can reach, and C++ sends the changed terrain to Vulkan. When you reopen the expedition, the hole you cut is still there.
+**[EIDOLITH 0.3.0 · INFINITUM](https://github.com/ShamelesAbyss/EIDOLITH/tree/1d0e71641841c39c2efc0eaaed67ca17fe3d1433)** powers Aurelia. Kotlin reads your touch, Rust checks what your tools can reach, and C++ sends the changed terrain to Vulkan. When you reopen the expedition, the hole you cut is still there.
 
 | In the field | Under the hood |
 | --- | --- |
@@ -132,6 +140,7 @@ Rainline also fixes a texture error that could put part of an animal in a tree. 
 
 | Version | Milestone |
 | --- | --- |
+| [**0.0.8 · Aurelia**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.8) | Arrange your controls, aim without swinging and parry a hunt attack. The opening fits the entire film to your display. |
 | [**0.0.7 · Heartstrike**](release/v0.0.7.md) | Aim for moving weak points, dodge through openings and forge three new weapons. Each of the ten hunts has its own score. |
 | [**0.0.6 · Rainline**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.6) | INFINITUM, the opening and menu scores, regional scenery transitions and a fix for one-life expeditions. |
 | [0.0.5 · Wayfarer](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.5) | Nine destinations in one Nightfall world, with saved discoveries and a guide home. |
