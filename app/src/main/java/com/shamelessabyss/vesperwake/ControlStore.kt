@@ -31,6 +31,8 @@ internal class ControlStore(context:Context) {
             pinch=data.getBoolean("pinch",BuildConfig.NIGHTFALL || defaults.pinch),autoMine=data.getBoolean("auto_mine",defaults.autoMine),
             haptics=data.getBoolean("haptics",true),autoHop=data.getBoolean("auto_hop",false),
             immersive=data.getBoolean("immersive",BuildConfig.NIGHTFALL),compactLandscape=data.getBoolean("landscape",false),cameraPeek=data.getBoolean("camera_peek",false),
+            jumpThreshold=data.getInt("jump_threshold",60), autoSwing=data.getBoolean("auto_swing",true),
+            offsetCursor=data.getBoolean("cursor_offset",false),
             stickJump=data.getBoolean("stick_jump",defaults.stickJump),
             holdBuildAim=data.getBoolean("hold_build_aim",false),
             reduceWeatherMotion=data.getBoolean("reduce_weather_motion",false)
@@ -48,7 +50,8 @@ internal class ControlStore(context:Context) {
             .putBoolean("pinch",v.pinch).putBoolean("auto_mine",v.autoMine)
             .putBoolean("haptics",v.haptics).putBoolean("auto_hop",v.autoHop)
             .putBoolean("immersive",v.immersive).putBoolean("landscape",v.compactLandscape).putBoolean("camera_peek",v.cameraPeek)
-            .putBoolean("stick_jump",v.stickJump)
+            .putInt("jump_threshold",v.jumpThreshold).putBoolean("auto_swing",v.autoSwing)
+            .putBoolean("cursor_offset",v.offsetCursor).putBoolean("stick_jump",v.stickJump)
             .putBoolean("hold_build_aim",v.holdBuildAim)
             .putBoolean("reduce_weather_motion",v.reduceWeatherMotion).apply()
     }
@@ -203,6 +206,9 @@ internal class ControlsEditor(context:Context,start:ControlProfile) {
         check("Upper screen camera peek",profile.cameraPeek) { profile=profile.copy(cameraPeek=it) }
         check("Auto-mine with aim stick (off: aim only; hold Use to mine)",profile.autoMine) { profile=profile.copy(autoMine=it) }
         check("Upward move-stick jump (off: manual Jump button)",profile.stickJump) { profile=profile.copy(stickJump=it) }
+        slider("Upward jump threshold",40,90,profile.jumpThreshold,"%"," percent") { profile=profile.copy(jumpThreshold=it) }
+        check("Repeat attacks while held",profile.autoSwing) { profile=profile.copy(autoSwing=it) }
+        check("Aim one tile above finger",profile.offsetCursor) { profile=profile.copy(offsetCursor=it) }
         check("Hold Tool to keep Earth or Stone aim for one Use",profile.holdBuildAim) { profile=profile.copy(holdBuildAim=it) }
         check("Single-step jump assist",profile.autoHop) { profile=profile.copy(autoHop=it) }
         check("Tactile feedback",profile.haptics) { profile=profile.copy(haptics=it) }

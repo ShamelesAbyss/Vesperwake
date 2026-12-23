@@ -1,0 +1,73 @@
+// SPDX-License-Identifier: Apache-2.0
+package com.shamelessabyss.vesperwake
+
+import com.shamelessabyss.vesperwake.core.MobileIntent
+import kotlin.math.*
+
+/** A read-only overlay on the current native pose. No simulated hits or anchors. */
+internal fun aureliaField(b:LumenQuadBatch,road:WaterRoad,input:MobileIntent,x:Float,y:Float,
+    u:Float,playerX:Double,playerY:Double,tick:Long,attacking:Boolean) {
+    val s=road.scenery ?: return
+    if(!b.canFitScene(172))return
+    val gold=0xffffcd77.toInt()
+    val pearl=0xfffff4d7.toInt()
+    val green=0xff93f9dd.toInt()
+    val violet=0xffd993ff.toInt()
+    fun dot(px:Float,py:Float,r:Float,color:Int)=b.rect(px-r,py-r,px+r,py+r,color)
+    if(s.hooked){
+        val dx=(s.hookX+.5-playerX).toFloat()*u
+        val dy=(s.hookY+.5-playerY).toFloat()*u
+        val segments=(hypot(dx,dy)*5/u).roundToInt().coerceIn(1,64)
+        for(i in 1..segments){
+            val t=i.toFloat()/segments
+            dot(x+dx*t,y+dy*t,u*.095f,if(i%3==0)pearl else gold)
+        }
+        b.strokeRect(x+dx-.2f*u,y+dy-.2f*u,x+dx+.2f*u,y+dy+.2f*u,u*.08f,green)
+    } else if(s.riding) {
+        val q=u/16
+        val direction=if(input.moveAxis<0)-1 else 1
+        val stride=if(abs(input.moveAxis)<.08)0 else if(tick%18<9)2 else -2
+        fun part(l:Int,t:Int,w:Int,h:Int,color:Int) {
+            val a=x+q*(if(direction==1)l else -l-w)
+            b.rect(a,y+t*q,a+w*q,y+(t+h)*q,color)
+        }
+        val hide=0xff448589.toInt()
+        val dark=0xff264356.toInt()
+        for(i in -1..1 step 2){
+            part(i*6-1,7,2,3,dark)
+            part(i*(6+stride)-1,9,2,3,green)
+        }
+        part(-12,2,5,2,green);part(-14,3,3,3,hide)
+        part(-9,3,18,6,dark);part(-9,2,17,5,hide)
+        part(-4,1,8,4,0xff8a4550.toInt());part(-4,4,8,1,gold)
+        part(6,-3,5,9,hide);part(8,-5,6,5,green);part(12,-3,4,3,hide)
+        part(11,-4,1,1,pearl)
+        for(i in 0..4)part(8-i,-6-i,2,2,gold)
+        part(7,-12,1,6,pearl);part(3,-12,1,4,green);part(10,-9,1,5,gold)
+    }
+    if(s.ward>0)for(i in 0..23) {
+        val angle=(i+tick%90/90f)*PI/12
+        dot(x+cos(angle).toFloat()*u*.8f,y+sin(angle).toFloat()*u,u*.045f,if(i%4==0)pearl else violet)
+    }
+    if(s.guarding>0)for(i in 0..19){
+        val angle=i*PI/10
+        dot(x+cos(angle).toFloat()*u*.65f,y+sin(angle).toFloat()*u*.85f,u*.087f,if(s.guarding>12)green else gold)
+    }
+    if(!attacking || !input.aimActive)return
+    val ax=input.aimX.toFloat()
+    val ay=input.aimY.toFloat()
+    val tx=x+ax*2*u;val ty=y+ay*2*u
+    for(i in -1..1 step 2)for(j in -1..1 step 2) {
+        val a=tx+i*.2f*u;val d=ty+j*.2f*u
+        dot(a,d,.045f*u,green);dot(a-i*u*.08f,d,.045f*u,green);dot(a,d-j*u*.08f,.045f*u,green)
+    }
+    if(!road.duel)return
+    val phase=(tick%18)/18f
+    val angle=atan2(ay,ax)
+    val bow=s.worn.hasKit(2) || s.worn.hasKit(23)
+    for(i in 0..14){
+        val turn=angle+(if(bow)0f else (phase-.5f)*2.6f-i*.08f)
+        val r=u*(if(bow).48f+i*.065f else 1.2f-i*.022f)
+        dot(x+cos(turn)*r,y+sin(turn)*r,u*.055f,if(i<4)pearl else gold)
+    }
+}

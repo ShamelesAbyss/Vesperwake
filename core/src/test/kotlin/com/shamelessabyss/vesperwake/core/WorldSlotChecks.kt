@@ -120,12 +120,33 @@ fun checkWorldSlots() {
     checkGroveReturns()
     checkSkyExchange()
     checkGroveWindow()
+    for(unit in listOf(8f,16f,32f,59.5f)) {
+        val q=checkNotNull(WorldPoint.project(470f-2*unit,370f+unit,470f,370f,-.25,7.5,unit))
+        check(q.column == -3 && q.row == 8)
+        check(WorldPoint.project(970f-unit,480f,970f,480f,-1.25,8.5,unit)==q)
+    }
+    val rock={x:Int,y:Int->if(x==2 && y in 0..1)Tile.STONE else Tile.AIR}
+    check(ToolRay.exact(.5,1.0,WorldPoint(2.2,1.3),true,rock)==ToolRay.Cell(2,1))
+    check(ToolRay.exact(.5,1.0,WorldPoint(3.2,1.3),false,rock)==null)
+    check(ToolRay.exact(.5,1.0,WorldPoint(1.2,1.3),false,rock)==ToolRay.Cell(1,1))
+    check(ToolRay.exact(.5,1.0,WorldPoint(7.0,1.0),false,rock)==null)
+    check(ToolRay.passage(.5,1.0,1.0,0.0,1.0,rock)==ToolRay.Cell(2,0))
+    check(ToolRay.passage(.5,1.0,1.0,0.0,1.0){x,y->if(y==0)Tile.AIR else rock(x,y)}==ToolRay.Cell(2,1))
     val absent=SaveCandidate(false,null)
     val noFiles=SlotFiles(absent,absent,false)
     for(w in listOf(240,280,320,360,390,480,600,654,790,980,1250))
         for(d in listOf(1f,1.35f,2.625f,3f)) for(lower in listOf(false,true))
             for(mirror in listOf(false,true)) for(scale in listOf(100,120,135)) {
                 val spec=nightLayout((w*d).toInt(),(680*d).toInt(),d,lower,mirror,scale)
+                val min=kotlin.math.ceil(48*d).toInt()
+                val swap=spec.swapActions(5,6)
+                check(swap.boxes[5]==spec.boxes[6] && swap.swapActions(5,6)==spec)
+                check(spec.restore(swap.record(),min)==swap)
+                check(spec.restore("0,0,garbage",min)==spec)
+                val target=spec.boxes[4]
+                check(spec.adjusted(7,target.x+target.w/2,target.y+target.h/2,min,min)==spec)
+                val custom=swap.adjusted(7,spec.width/2,spec.height*2/5,2*min,min)
+                check(custom.boxes[7].h==min*2 && spec.restore(custom.record(),min)==custom) { "Edit round trip $w $d $scale $mirror $lower $custom" }
                 for((i,a) in spec.boxes.withIndex()) {
                     check(a.x>=0 && a.y>=0 && a.x+a.w<=spec.width && a.y+a.h<=spec.height)
                     check(a.w>=48*d && a.h>=48*d)

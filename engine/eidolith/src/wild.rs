@@ -1,5 +1,6 @@
 //! WLD1 is an opt-in extension to VPC1. No changes to Classic or TRL1.
 mod neighbours;
+mod aurelia;
 use crate::{
     cataclysm::{History, Identity},
     vesper_world::VesperWorld,
@@ -7,6 +8,7 @@ use crate::{
 };
 #[derive(Clone, Debug, Default)]
 pub struct Wild {
+    pub(crate) action: aurelia::Action,
     pub(crate) remedy: Option<(i32, i64)>,
     pub(crate) hunt: Option<crate::hunt::Hunt>,
     pub(crate) serial: i32,
@@ -1092,6 +1094,20 @@ mod grove_visitors {
             42,
         )
         .unwrap()
+    }
+    #[test]
+    fn ward_is_paid_once_and_expires_even_when_still() {
+        let mut w = start(142, Size::Tiny, 2);
+        w.inventory[4] = 2;
+        assert!(w.action_use(261, 0, 0));
+        assert!(!w.action_use(261, 0, 0));
+        assert_eq!(w.inventory[4], 1);
+        for _ in 0..600 {
+            w.action_step(0.);
+        }
+        assert!(w.action_use(261, 0, 0));
+        assert_eq!(w.inventory[4], 0);
+        assert!(!w.action_use(262, 0, 0));
     }
     #[test]
     fn audit_starts_and_air_water_constraints() {

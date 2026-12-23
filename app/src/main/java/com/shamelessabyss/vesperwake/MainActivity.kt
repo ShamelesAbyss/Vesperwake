@@ -319,6 +319,7 @@ class MainActivity : Activity(), MenuSaveOwner {
                     }
                 }
                 sheet.section("Settings")
+                deck?.let { layer -> sheet.row("Edit HUD layout") { replaceDialog(layer.editor(this)) } }
                 sheet.row("Controls",{ showPanel(Panel.CONTROLS) },"Audio",{ showPanel(Panel.AUDIO) })
                 sheet.section("Expedition")
                 sheet.row("Pack",{ showPanel(Panel.BACKPACK) },"Workshop",{ showPanel(Panel.WORKSHOP) })
@@ -1688,13 +1689,17 @@ class MainActivity : Activity(), MenuSaveOwner {
                 MotionEvent.ACTION_DOWN -> {
                     if(!field.gameplayAllowed) return@setOnTouchListener true
                     button.isPressed=true
-                    field.holdUse(true)
+                    if(BuildConfig.NIGHTFALL && field.mode==Tile.AIR)field.aimAttack(0f,0f)
+                    else field.holdUse(true)
                 }
-                MotionEvent.ACTION_MOVE -> if(event.x !in 0f..button.width.toFloat() || event.y !in 0f..button.height.toFloat()) {
+                MotionEvent.ACTION_MOVE -> if(BuildConfig.NIGHTFALL && field.mode==Tile.AIR && button.isPressed) {
+                    field.aimAttack(event.x/button.width-.5f,event.y/button.height-.5f)
+                } else if(event.x !in 0f..button.width.toFloat() || event.y !in 0f..button.height.toFloat()) {
                     button.isPressed=false
                     field.holdUse(false)
                 }
                 MotionEvent.ACTION_UP -> {
+                    field.stopAttack()
                     val wasPressed=button.isPressed
                     button.isPressed=false
                     field.holdUse(false)
@@ -1703,7 +1708,7 @@ class MainActivity : Activity(), MenuSaveOwner {
                         try { button.performClick() } finally { touchUse=false }
                     }
                 }
-                MotionEvent.ACTION_CANCEL -> { button.isPressed=false; field.holdUse(false) }
+                MotionEvent.ACTION_CANCEL -> { button.isPressed=false; field.stopAttack();field.holdUse(false) }
             }
             true
         }
@@ -1746,13 +1751,13 @@ class MainActivity : Activity(), MenuSaveOwner {
         }
         updateHoldTool?.invoke(controls.read().holdBuildAim)
         var touchGuard=false
-        val guardButton=nativeControl("Guard","◇") { if(!touchGuard && field.gameplayAllowed) field.guard.set(1) }
+        val guardButton=nativeControl("Guard","◇") { if(!touchGuard && field.gameplayAllowed) field.skill(262) }
         guardButton.setOnTouchListener { button,event ->
             when(event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     if(!field.gameplayAllowed) return@setOnTouchListener true
                     button.isPressed=true
-                    field.guard.set(1)
+                    field.skill(262)
                     if(BuildConfig.DEBUG) android.util.Log.i("VesperInputProof","native Guard touch down")
                 }
                 MotionEvent.ACTION_MOVE -> if(event.x !in 0f..button.width.toFloat() || event.y !in 0f..button.height.toFloat())
@@ -1783,7 +1788,12 @@ class MainActivity : Activity(), MenuSaveOwner {
                 nativeControl("Survey","⌖") { showNightMap() },
                 nativeControl("Pack","▣") { showNightPack() },
                 nativeControl("Pause","Ⅱ") { showPanel(Panel.PAUSE) },
-                jumpButton,use,guardButton) { field.arrangeDeck(it) }
+                jumpButton,use,guardButton,
+                nativeControl("Hook","") { field.skill(259) },
+                nativeControl("Mount","") { field.skill(260) },
+                nativeControl("Ward","") { field.skill(261) },
+                nativeControl("Interact","") { field.interact() }) { field.arrangeDeck(it) }
+            field.onCombatHud=layer::combat
             deck=layer
             layer.refreshHero(hero)
             field.onPortraitKit={ face.showKit(it,compact=true) }
@@ -2501,6 +2511,46 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     @Volatile private var hardware=ExternalAxes()
     @Volatile private var hardwareUse=false
     @Volatile private var buttonUse=false
+    @Volatile private var attackAim=0
+    private val ability=java.util.concurrent.atomic.AtomicReference<Skill?>()
+    private data class Skill(val verb:Int,val vector:Int,val generation:Long,val sid:Long)
+    var onCombatHud:((WaterRoad?,Int)->Unit)?=null
+    private fun encodeAim(x:Double,y:Double):Int {
+        val n=hypot(x,y)
+        if(n<.12 || !n.isFinite())return 0
+        return ((x*100/n).roundToInt() shl 16) or ((y*100/n).roundToInt() and 65535)
+    }
+    fun aimAttack(x:Float,y:Float) {
+        if(!gameplayAllowed)return
+        attackAim=encodeAim(x.toDouble(),y.toDouble()).takeIf {it!=0} ?: Int.MIN_VALUE
+    }
+    fun stopAttack(){attackAim=0}
+    fun skill(verb:Int) {
+        if(!gameplayAllowed || !atPlayerCamera())return
+        if(verb==262 && latest?.road?.duel!=true){guard.set(1);return}
+        val road=latest?.road ?: return
+        val input=resolvedControls()
+        val v=if(input.aimActive)encodeAim(input.aimX,input.aimY)
+              else encodeAim(input.moveAxis,if(input.moveVerticalAxis< -.12)input.moveVerticalAxis else -1.0)
+        ability.compareAndSet(null,Skill(verb,v,controlsGeneration.toLong(),road.session))
+    }
+    fun interact(){
+        val target=currentRoad()
+        if(target!=null){
+            val s=target.state
+            val id=when {
+                s.duel && s.slot(3) in 89..91 -> 3
+                s.duel -> -1
+                s.slot(3)!=0 -> 3
+                s.actionable -> 1
+                s.slot(4)!=0 -> 4
+                target.compact -> 17
+                else -> -1
+            }
+            if(id>=0 && submitRoad(target,id))return
+        }
+        Toast.makeText(context,"Move closer to an active trail, resource or relic.",Toast.LENGTH_SHORT).show()
+    }
     private var zoom=1f
     private var nightLayout:NightLayout?=null
     private var zoomKey=""
@@ -2844,11 +2894,15 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         }
         if(!read(96))return null
         rootsScratch.copyInto(groveKey,0,0,16)
+        val riding=rootsScratch[16]==1
+        val guarding=rootsScratch[17];val ward=rootsScratch[18];val rest=rootsScratch[19]
+        val hooked=rootsScratch[20]==1;val anchorX=rootsScratch[21];val anchorY=rootsScratch[22]
+        val stag=rootsScratch[23]==1
         val trees=groveWindow.read(sid,left,cols,groveKey) { id,out,offset ->
             if(!read(id))false else { rootsScratch.copyInto(out,offset); true }
         } ?: return null
         return RootsPanel(page,p,trees,if(page==2 || p[2]==1)columns(70,4) else IntArray(0),river,worn,RootsPanel.victoryMask(wild),
-            groveKey[6],groveKey[7],groveKey[8],groveKey[9],groveKey[10],groveKey[11],groveKey[12],groveKey[13],groveKey[14],groveKey[15])
+            groveKey[6],groveKey[7],groveKey[8],groveKey[9],groveKey[10],groveKey[11],groveKey[12],groveKey[13],groveKey[14],groveKey[15],riding,guarding,ward,rest,hooked,anchorX,anchorY,stag)
     }
     private var roadTarget:RoadTarget?=null
     private var roadDown:RoadTarget?=null
@@ -3472,6 +3526,26 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     if(!pick.selected) save()
                 } else post { if(active) Toast.makeText(context,"Open the pack again to refresh patterns.",Toast.LENGTH_SHORT).show() }
             }
+            ability.getAndSet(null)?.let { cmd ->
+                val w=latest?.road?.wild
+                if(w!=null && cmd.sid==nativeWorldSessionId && cmd.generation==controlsGeneration.toLong() &&
+                    atPlayerCamera() && !encounter.isExhausted && rustBellSite==null && allowSave &&
+                    active && menuGate===gate && !gate.open && viewportGate===viewport) {
+                    val ok=nativeWorldRuntime?.waterRoad(cmd.sid,w[10],cmd.verb,cmd.vector,roadBuffer)==1
+                    if(ok) {
+                        changed=true
+                        g.syncFromNativeSnapshot()
+                        if(cmd.verb==261) save()
+                        post { chime(if(cmd.verb==262)GlassCue.GUARD else GlassCue.STEP) }
+                    } else if(cmd.verb!=262) post {
+                        Toast.makeText(context,when(cmd.verb){
+                            259->"Aim up at a solid ledge within ten tiles outside a hunt."
+                            260->"Claim the Reed Regent’s relic, then ride outside a hunt."
+                            else->"A ward costs one Lumen. Only one ward can be active."
+                        },Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
             roadTap.getAndSet(null)?.let { tap ->
                 val action=tap.target.state
                 if(tap.rune in 10..16 || tap.rune==18){
@@ -3633,7 +3707,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             if(observedControls!=currentGeneration) { autoHop.reset(); gestureJump.reset(); observedControls=currentGeneration }
             val directJump=jump.getAndSet(0)!=0
             val manual=gamepadJump.take() || directJump
-            val upward=if(controlProfile.stickJump) gestureJump.request(gesture,g.isGrounded)
+            val upward=if(controlProfile.stickJump) gestureJump.request(gesture,g.isGrounded,controlProfile.jumpThreshold)
                 else { gestureJump.reset(); false }
             usedTool=usedTool || (gesture.aimActive && gesture.mineRequested && mode==Tile.AIR)
             val assisted=if(manual || upward || !controlProfile.autoHop) { autoHop.reset(); false }
@@ -4210,6 +4284,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY)
     }
     fun resetControl() {
+        stopAttack(); ability.set(null)
         overlayPointer=-1
         roadDown=null; roadTarget=null; roadPointer=-1; roadTap.set(null)
         clearSwitchback()
@@ -4243,6 +4318,24 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private fun resolvedControls():MobileIntent {
         val touch=mobile
         val remote=hardware
+        val attack=attackAim
+        if(attack!=0 && mode==Tile.AIR) {
+            val px=when {
+                attack!=Int.MIN_VALUE->(attack shr 16).toDouble()
+                touch.aimActive->touch.aimX
+                remote.aiming->remote.aimX
+                else->touch.moveAxis
+            }
+            val py=when {
+                attack!=Int.MIN_VALUE->attack.toShort().toDouble()
+                touch.aimActive->touch.aimY
+                remote.aiming->remote.aimY
+                else->touch.moveVerticalAxis
+            }
+            val len=hypot(px,py)
+            return touch.copy(aimActive=true,mineRequested=true,aimStick=null,
+                aimX=if(len<.12)1.0 else px/len,aimY=if(len<.12)0.0 else py/len)
+        }
         val aiming=touch.aimActive||remote.aiming
         return touch.copy(moveAxis=if(touch.moveAxis!=0.0) touch.moveAxis else remote.move,
             aimX=if(touch.aimActive) touch.aimX else remote.aimX,
@@ -4879,11 +4972,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     if(regionTitle!=arrival || arrivalTick>p.clockTicks) { arrival=regionTitle; arrivalTick=p.clockTicks }
                     val age=p.clockTicks-(discovery?.start ?: arrivalTick)
                     val rwid=minOf(width-2*gap, maxOf(288f*scale,minOf(342f*scale,width*.47f)))
-                    val showing=age<250 && !p.exhausted
+                    val showing=age<250 && !p.exhausted && p.road?.duel!=true
                     val measure=if(showing)gAtlas.measureWidth(fullTitle,1f).coerceAtLeast(1f) else 1f
                     val stacked=showing && spec!=null && p.road!=null && stackArrival(width,scale,rwid,measure)
                     val y=gap+edge*(if(stacked).30f else .5f)
-                    if(size>=7f*scale) {
+                    if(spec==null && size>=7f*scale) {
                         vkFgBatch.panel(rx,y-size,rx+rw,y+size,0xca18132f.toInt(),0x755d4e7d,scale,crit)
                         vkFgBatch.text(gAtlas,readout,rx+3*scale,y-size*.62f,size,0xffffdfac.toInt(),crit)
                         if(!life) for(n in 0..2) {
@@ -4892,7 +4985,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                                 if(n<p.resolve) 0xffffbe72.toInt() else 0xff695079.toInt(),crit)
                         }
                     }
-                    if(showing) {
+                    if(showing && !(stacked && spec?.upper==true)) {
                         val opacity=if(reduceAmbientMotion)255 else ((250L-age)*5).coerceIn(0L,255L).toInt()
                         val available=when {
                             stacked -> room-2*gap
@@ -4904,8 +4997,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                             available/gAtlas.measureWidth(label,1f).coerceAtLeast(1f))
                         if(em>=7*scale) {
                             val len=gAtlas.measureWidth(label,em)
-                            val ax=if(stacked)rx+gap else if(p.road!=null) width-pad-len else (width-len)/2f
-                            val ay=if(stacked)gap+edge*.73f-em*.5f else edge+gap*3
+                            val ax=if(stacked && spec?.upper==true)(width-len)/2f else if(stacked)rx+gap else if(p.road!=null) width-pad-len else (width-len)/2f
+                            val ay=if(spec?.upper==true)edge*2+gap*3 else if(stacked)gap+edge*.73f-em*.5f else edge+gap*3
                             val inset=if(stacked)scale else gap
                             vkFgBatch.rect(ax-inset,ay-inset,ax+len+inset,ay+em+inset,((opacity*2/3) shl 24) or 0x19132a,crit)
                             vkFgBatch.text(gAtlas,label,ax,ay,em,(opacity shl 24) or 0xffead2,crit)
@@ -4940,14 +5033,14 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                             p.exhausted || wispArmed || committed!=null || lastStepHint!=null }).orEmpty().take(62)
                     if(abs(p.x-trailOrigin)>1.5 || road?.quietTrail!=true)trailOpenUntil=0L
                     val quiet=road?.quietTrail==true && android.os.SystemClock.uptimeMillis()>=trailOpenUntil
-                    val rt=edge+gap*2
+                    val rt=if(spec?.upper==true) edge*2+gap*3 else edge+gap*2
                     if(BuildConfig.NIGHTFALL && age>=250 && !p.exhausted && p.warning==null &&
                         p.bell?.site==null && road?.duel!=true && p.target==null && building==null &&
                         status.isBlank() && motionContextCurrent && atPlayerCamera() && !lumenOverlay.isOpen)
                         nightChart.mini(vkFgBatch,gAtlas,width-gap,rt,scale,
                             if(road==null)width.toFloat() else width-rwid-gap*3,height.toFloat())
 
-                    if(status.isNotBlank()) {
+                    if(status.isNotBlank() && (road?.duel!=true || p.saveNotice!=null)) {
                         val aiming=building!=null || p.target!=null
                         val above=if(aiming) {
                             val tx=building?.cell?.x ?: p.target?.x ?: 0
@@ -4983,6 +5076,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         }
                     }
                 }
+                if(BuildConfig.NIGHTFALL && p.road!=null)
+                    aureliaField(vkFgBatch,p.road,resolvedControls(),mx+(playerX-cx).toFloat()*u,
+                        my+(playerY-cy).toFloat()*u,u,playerX,playerY,p.clockTicks,attackAim!=0)
                 if(hud.touchesReady) hud.drawLumen(vkFgBatch,mobile)
                 else if(gAtlas!=null) vkFgBatch.text(gAtlas,"Unfold or enlarge for thumb controls",10f*scale,120f*scale,13f*scale,0xffe4d9f2.toInt(),LumenQuadBatch.FLAG_CRITICAL)
                 lumenOverlay.encode(vkFgBatch,gAtlas,width,height,scale)
@@ -5003,6 +5099,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val vulkanPresented=vulkanProvenActive && vkProofBuf[0]==1L && vkProofBuf[3]>0L
         if(vulkanPresented) {
             onPortraitKit?.invoke(p.road?.scenery)
+            onCombatHud?.invoke(p.road,p.resolve)
             if(BuildConfig.NIGHTFALL && active && !menuGate.open && viewportPlaying && atPlayerCamera())
                 nightChart.observe(nativeWorldSessionId,p.clockTicks,p.x,p.y,p.rasterEpoch,
                     p.left,p.top,p.area.cols,p.area.rows,terrainCells,p.geology,p.visibility,

@@ -405,7 +405,7 @@ impl EidolithRuntime {
     // the callback. Moonwake and the player's channel controls still own gain.
     pub fn presentation_page(&self,page:i32)->[i32;28] {
         let mut words=self.vesper.roots_frame(page);
-        if page==96 && self.vesper.continental_key().is_some(){self.sky.report(&mut words);}
+        if page==96 && self.vesper.continental_key().is_some(){self.sky.report(&mut words);self.vesper.action_report(&mut words);}
         words
     }
 
@@ -495,7 +495,12 @@ impl EidolithRuntime {
 
     pub fn road_use(&mut self, sid: u64, revision: u32, verb: i32, rune: i32) -> bool {
         self.vesper_authoritative && if self.vesper.continental_key().is_some() {
-            if verb == 258 {
+            if (259..=262).contains(&verb) {
+                let w = &mut self.vesper;
+                sid != 0 && sid == w.world_session_id && !w.qa_force_reject_edits
+                    && w.roots.hearth.hp > 0 && w.wild_frame()[10] as u32 == revision
+                    && w.action_use(verb,rune >> 16,i32::from(rune as i16))
+            } else if verb == 258 {
                 // Signed aim axes share the existing Water Road command envelope.
                 let w = &mut self.vesper;
                 sid != 0 && sid == w.world_session_id && !w.qa_force_reject_edits

@@ -178,7 +178,7 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
     }
     fun permits(side:Int)=if(side==17)quietTrail else if(side>=6) roots?.enabled(side)==true else if(roots?.open==true)false else if(side>=3)slot(side)!=0 else actionable
     fun side(f:Float,lower:Boolean)=if(lower) 3+(f*3).toInt().coerceIn(0,2) else if(f<.5f) 1 else 2
-    private fun boss()=when(wild?.get(11)){
+    fun boss()=when(wild?.get(11)){
         1->"Reed Regent";2->"Unstruck Bell";3->"Pearl Widow";4->"Tempest Scribe"
         5->"Walking Furnace";6->"Last Sounding";7->"Hollow Choir";8->"Saint of Wax"
         9->"Star Keeper";10->"Oracle of Ash";else->""
@@ -196,7 +196,7 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         10->"Oracle Glass / resist embers and pierce harder"
         else->"Take relic"
     }
-    private fun attack()=when(wild?.get(19)){
+    fun attack()=when(wild?.get(19)){
         1->"Snare";2->"Thorns";3->"Quake";4->"Silence";5->"Undertow"
         6->"Lightning";7->"Gust";8->"Ember";9->"Fracture";10->"Spores";11->"Meteor";else->"Listen"
     }

@@ -7,7 +7,21 @@ data class MobileIntent(val moveAxis:Double=0.0,val aimX:Double=0.0,val aimY:Dou
     val aimActive:Boolean=false,val mineRequested:Boolean=false,val pinchScale:Double=1.0,
     val moveStick:StickPose?=null,val aimStick:StickPose?=null,
     /** Normalized touch movement: negative is up, unaffected by movement sensitivity. */
-    val moveVerticalAxis:Double=0.0,val moveHeld:Boolean=false,val aimHeld:Boolean=false)
+    val moveVerticalAxis:Double=0.0,val moveHeld:Boolean=false,val aimHeld:Boolean=false,
+    val point:WorldPoint?=null,val smart:Boolean=true,val locked:Boolean=false)
+
+/** Keep sub-tile precision across camera motion. Quantize at the edit boundary only. */
+data class WorldPoint(val x:Double,val y:Double) {
+    val column get()=kotlin.math.floor(x).toInt()
+    val row get()=kotlin.math.floor(y).toInt()
+    companion object {
+        fun project(px:Float,py:Float,mx:Float,my:Float,cx:Double,cy:Double,unit:Float):WorldPoint? {
+            if(!unit.isFinite() || unit<=0f || !px.isFinite() || !py.isFinite() ||
+                !cx.isFinite() || !cy.isFinite())return null
+            return WorldPoint(cx+(px-mx)/unit,cy+(py-my)/unit)
+        }
+    }
+}
 
 /** Stable touch ownership on the Android UI lane; exchange only snapshots with simulation. */
 class MobileInput {

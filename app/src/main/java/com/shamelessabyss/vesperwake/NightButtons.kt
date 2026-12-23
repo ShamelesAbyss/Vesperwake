@@ -32,12 +32,29 @@ internal fun nightButtonPixels(label:String):IntArray? {
     }
     when(label) {
         "Jump" -> {
-            // Flight boot with a rising chevron and two loose feathers.
-            for(i in 0..3) {bar(6-i,1+i,2,2,cream);bar(7+i,1+i,2,2,cream)}
-            bar(5,6,5,8,brass);bar(5,11,9,3,gold);bar(5,13,9,1,dusk)
-            bar(5,6,5,1,gold);bar(8,7,2,4,gold);bar(6,8,2,3,dark)
-            for(i in 0..2) {bar(1+i,6+i,4,1,mint);bar(2+i,9+i,4,1,jade)}
-            spark(13,7,ice)
+            for(y in listOf(2,8))for(i in 0..5){
+                bar(7-i,y+i,2,2,if(y==2)cream else mint)
+                bar(7+i,y+i,2,2,if(y==2)cream else mint)
+            }
+        }
+        "Hook" -> {
+            for(i in 0..7)bar(4+i,10-i,2,2,ice)
+            bar(8,1,5,2,cream);bar(12,2,2,5,ice);bar(10,5,2,3,jade)
+            bar(2,10,2,4,brass);bar(3,13,8,2,gold);bar(9,11,3,2,brass);bar(6,10,4,1,gold)
+        }
+        "Mount" -> {
+            bar(2,6,12,6,brass);bar(4,8,8,5,dusk)
+            bar(1,3,3,6,gold);bar(12,2,3,7,gold)
+            bar(3,6,10,2,cream);bar(6,9,3,6,gold);bar(7,11,1,3,dark)
+        }
+        "Ward" -> {
+            for(i in 0..5)bar(3+i,10-i,5,3,dusk)
+            bar(2,8,7,6,0xffce66ef.toInt());bar(3,7,5,8,0xffff8df7.toInt())
+            spark(5,11,cream);spark(12,3,ice);spark(4,4,mint)
+        }
+        "Interact" -> {
+            for(i in 0..3)bar(5+2*i,if(i==1)1 else 3,1,9,cream)
+            bar(4,8,9,5,gold);bar(2,6,2,5,brass);bar(6,13,5,2,brass)
         }
         "Guard" -> {
             // Tapered reed shield, split down the spine.
@@ -109,8 +126,14 @@ internal fun styleNightButton(button:Button,label:String) {
     val resources=button.resources
     val density=resources.displayMetrics.density
     val use=label=="Use"
-    val round=use || label=="Guard" || label=="Jump"
-    val icon=if(label=="Cycle tool") {
+    val round=use || label in listOf("Guard","Jump","Ward","Interact","Hook","Mount")
+    val icon=if(use) {
+        val sprites=NightPackIcons(resources)
+        LevelListDrawable().apply {
+            addLevel(0,0,sprites.badge(nightToolArt(Tile.AIR),32))
+            for(id in listOf(1,2,13,14,15,16,23,26,27,28))addLevel(id,id,sprites.badge(id,32))
+        }
+    } else if(label=="Cycle tool") {
         val sprites=NightPackIcons(resources)
         LevelListDrawable().apply {
             for(tile in listOf(Tile.AIR,Tile.EARTH,Tile.MOSS,Tile.STONE,Tile.LUMEN)) {
@@ -127,12 +150,18 @@ internal fun styleNightButton(button:Button,label:String) {
         intArrayOf(android.R.attr.state_focused),intArrayOf(android.R.attr.state_selected),
         intArrayOf(android.R.attr.state_activated),intArrayOf())
     val focus=0xffffd699.toInt()
-    val idle=if(use)0xff7ae3cf.toInt() else 0xbca087bd.toInt()
+    val idle=if(round)0xffffd181.toInt() else 0xffd8a567.toInt()
     val shell=GradientDrawable().apply {
         if(round) shape=GradientDrawable.OVAL else cornerRadius=density*10
         setColor(ColorStateList(states,intArrayOf(0x80291f37.toInt(),0xf5534270.toInt(),
             0xe640325b.toInt(),0xed453351.toInt(),0xee31284d.toInt(),
-            if(use)0xe0203545.toInt() else 0xca211833.toInt())))
+            when(label){
+                "Use"->0xf5372958.toInt()
+                "Ward"->0xf54c2681.toInt()
+                "Mount"->0xed175a4c.toInt()
+                "Guard","Jump","Hook","Interact"->0xf0195964.toInt()
+                else->0xdb1d142d.toInt()
+            })))
         setStroke((density*(if(use)2f else 1.1f)).toInt().coerceAtLeast(1),
             ColorStateList(states,intArrayOf(0x77413454,focus,0xff98ebde.toInt(),focus,focus,idle)))
     }

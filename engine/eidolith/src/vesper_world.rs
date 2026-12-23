@@ -889,7 +889,9 @@ impl VesperWorld {
         };
         let wading = self.pool_depth(self.x.floor() as i32, (self.y+0.65).floor() as i32)
             .is_some_and(|depth|depth >= 250);
-        let next_x = self.x + axis * if wading {0.068} else {0.11};
+        let (drift, pull) = self.action_step(axis);
+        let riding = self.wild.action.riding;
+        let next_x = self.x + drift + axis * if wading {0.068} else if riding {0.155} else {0.11};
         if !self.blocked(next_x, self.y) {
             self.x = next_x;
         } else if !jump && axis != 0.0 {
@@ -900,7 +902,7 @@ impl VesperWorld {
             }
         }
         if jump && !self.jump_held && self.blocked(self.x, self.y + 0.04) {
-            self.vy = -0.30;
+            self.vy = if riding { -0.37 } else { -0.30 };
         }
         self.jump_held = jump;
         // Transient wind assistance uses the ordinary four swept collision steps.
@@ -910,7 +912,10 @@ impl VesperWorld {
             self.vy = -0.30;
             if self.blocked(self.x,self.y-0.31){ self.lift_ticks=0; }
         } else {
-            self.vy = (self.vy + 0.018).min(0.42);
+            self.vy = (self.vy + 0.018 + pull).min(0.42);
+            if pull < 0.0 {
+                self.vy = self.vy.max(-0.42);
+            }
         }
         self.grounded_last_tick = false;
         for _ in 0..4 {

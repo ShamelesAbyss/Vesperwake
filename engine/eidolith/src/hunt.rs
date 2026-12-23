@@ -929,8 +929,9 @@ impl VesperWorld {
                 // The Star Mantle widens the perfect escape interval from
                 // one third to half a second, including on old victories.
                 let window = if self.keeps(Boss::StarWarden) { 30 } else { 20 };
-                let dodge = deep && avoided && a.tactics.last_danger <= window;
-                let safe = avoided
+                let parry = !avoided && self.wild.action.guard >= 13;
+                let dodge = parry || deep && avoided && a.tactics.last_danger <= window;
+                let safe = avoided || self.wild.action.guard > 0 || self.wild.action.ward > 0
                     || silk
                     || lens
                     || glass
@@ -963,6 +964,7 @@ impl VesperWorld {
                     }
                 }
                 let a = self.wild.hunt.as_mut().unwrap();
+                if !avoided && self.wild.action.guard == 0 { self.wild.action.ward = 0; }
                 a.tactics.dodge = dodge;
                 if !safe {
                     a.life -= 1;

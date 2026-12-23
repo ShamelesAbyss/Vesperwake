@@ -9,9 +9,11 @@ data class ControlProfile(
     val stickJump:Boolean=true,
     val holdBuildAim:Boolean=false, val reduceWeatherMotion:Boolean=false,
     val dragAnywhere:Boolean=true, val aimSensitivity:Int=100, val smoothMovement:Boolean=true,
-    val wideStart:Int=0, val wideWidth:Int=0
+    val wideStart:Int=0, val wideWidth:Int=0,
+    val jumpThreshold:Int=60,val autoSwing:Boolean=true,val offsetCursor:Boolean=false
 ) {
     fun normalized()=copy(
+        jumpThreshold=jumpThreshold.coerceIn(40,90),
         sizeDp=sizeDp.coerceIn(34,76), opacity=opacity.coerceIn(35,100),
         deadZonePercent=deadZonePercent.coerceIn(5,50), sensitivity=sensitivity.coerceIn(50,175),
         activationStart=activationStart.coerceIn(42,82), activationWidth=activationWidth.coerceIn(18,48),
