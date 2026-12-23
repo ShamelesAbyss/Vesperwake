@@ -83,7 +83,7 @@ internal class PatternBrowser(context:Context,page:IntArray,onPick:(Int)->Unit):
                 choice.setTextColor(if(i==filter)mint else Color.WHITE)
             }
         }
-        for((id,name) in listOf("All","Packed","Ready","Worn").withIndex()) {
+        for((id,name) in listOf("All","Packed","Ready","Worn","Weapons","Relics").withIndex()) {
             rail.addView(Button(context).apply {
                 text=name
                 isAllCaps=false

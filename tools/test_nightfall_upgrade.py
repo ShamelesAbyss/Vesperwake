@@ -2,9 +2,9 @@ import unittest
 from unittest.mock import Mock, call, patch
 
 from nightfall_upgrade import mine_behind
-from smoke_official_apk import close_keyboard, verified_discovery_row
+from smoke_official_apk import close_keyboard, enter_hero_name, verified_discovery_row
 
-from verify_nightfall_upgrade import compare, CONVERGENCE, OVERDRIVE, WAYFARER, PKG, OWNER_CERT, NATIVE_RELEASE_MEMBER
+from verify_nightfall_upgrade import compare, CONVERGENCE, OVERDRIVE, WAYFARER, RAINLINE, PKG, OWNER_CERT, NATIVE_RELEASE_MEMBER
 
 
 class UpgradeGateTests(unittest.TestCase):
@@ -15,6 +15,18 @@ class UpgradeGateTests(unittest.TestCase):
                         native_library=NATIVE_RELEASE_MEMBER, native_load_alignment_min_bytes=16384)
         self.new = dict(self.old, version_code=4, version_name="0.0.4", sha256=OVERDRIVE)
         self.wayfarer = dict(self.new, version_code=5, version_name="0.0.5", sha256=WAYFARER)
+
+    def test_heartstrike_requires_exact_rainline(self):
+        old = dict(self.wayfarer, version_name="0.0.6", version_code=6, sha256=RAINLINE)
+        current = dict(old, version_name="0.0.7", version_code=7, sha256="c"*64)
+        self.assertTrue(compare(old, current)["package_upgrade_identity_valid"])
+        for change in (dict(version_code=6), dict(version_name="0.0.7-qa"),
+                       dict(sha256=RAINLINE), dict(native_abis=["x86_64"]),
+                       dict(certificate_sha256="e"*64), dict(debuggable=True)):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                compare(old, dict(current, **change))
+        with self.assertRaises(ValueError):
+            compare(dict(old, sha256="b"*64), current)
 
     def test_rainline_requires_exact_wayfarer(self):
         current = dict(self.wayfarer,version_name="0.0.6",version_code=6,sha256="b"*64)
@@ -82,6 +94,29 @@ class InventoryProofTests(unittest.TestCase):
             self.assertEqual(adb.call_count, 2)
             with self.assertRaises(RuntimeError):
                 mine_behind(source, adb, Mock(side_effect=[world,dock]), Mock(return_value={"Stone":1}))
+
+
+class HeroEntryTests(unittest.TestCase):
+    def field(self, text, focused="true"):
+        return {"class":"android.widget.EditText", "focused":focused, "text":text}
+
+    @patch("smoke_official_apk.time.sleep")
+    def test_only_stable_missing_suffix_is_typed(self, _sleep):
+        for partial, expected in (("Lar", ["Lark", "k"]), ("Lark", ["Lark"])):
+            adb = Mock()
+            wait = Mock(side_effect=[self.field(x) for x in
+                        (["Hero name", partial] + ([partial] if partial != "Lark" else []) + ["Lark", "Lark"])])
+            enter_hero_name(adb, wait, "Lark")
+            self.assertEqual([args[3] for args, _ in adb.call_args_list if args[2]=="text"], expected)
+            wait.assert_any_call("Lark")
+
+    @patch("smoke_official_apk.time.sleep")
+    def test_refuse_wrong_name_or_focus(self, _sleep):
+        for entry in [self.field("Lark", "false"), self.field("Mark")]:
+            adb = Mock()
+            with self.assertRaises(RuntimeError):
+                enter_hero_name(adb, Mock(side_effect=[self.field(""),entry,entry]), "Lark")
+            adb.assert_called_once_with("shell","input","text","Lark")
 
 
 class ConfirmationControlTests(unittest.TestCase):

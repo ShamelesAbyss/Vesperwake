@@ -233,6 +233,9 @@ impl Fight {
     pub fn health(&self) -> u32 {
         self.hp
     }
+    pub fn max_health(&self) -> u32 {
+        self.max
+    }
     pub fn hit(&mut self, amount: u32) {
         self.hp = self.hp.saturating_sub(amount);
     }

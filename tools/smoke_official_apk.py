@@ -35,6 +35,30 @@ def find(nodes, label, prefix=False, enabled=True):
                 return n
     return None
 
+def enter_hero_name(adb, wait, name):
+    # First IME attachment can interrupt an input stream (observed "Lar").
+    # Wait for app-owned focus, then complete only a stable, exact prefix.
+    def current():
+        field = wait("Hero name")
+        need(field.get("class") == "android.widget.EditText" and field.get("focused") == "true",
+             "New Hero field lost focus")
+        value = field.get("text", "")
+        return "" if value == "Hero name" else value  # Android exposes the empty hint as text
+
+    need(current() == "", "Expected a fresh Hero editor")
+    adb("shell", "input", "text", name)
+    have = current()
+    if have != name:
+        time.sleep(.5)
+        value = current()
+        if value != name:
+            need(have == value and name.startswith(value), "Unexpected Hero entry")
+            adb("shell", "input", "keyevent", "KEYCODE_MOVE_END")
+            adb("shell", "input", "text", name[len(value):])
+    wait(name)
+    need(current() == name, "Incorrect Hero name")
+
+
 def trailmark_coordinate(label, index):
     match=re.fullmatch(fr"Trailmark {index}: (-?\d+), (-?\d+)(?: · following)?",label,re.I)
     need(match is not None,f"Unexpected trailmark row {label!r}")
@@ -183,8 +207,17 @@ def run(args):
                     adb("shell","input","tap",(l+r)//2,(t+b)//2)
     def tap_setting(label):
         # The world planner may scroll on compact screens and after rotation.
-        for _ in range(5):
-            visible=nodes()
+        # A layout pass while the advanced section expands can invalidate
+        # a UIAutomator dump. Retry only the read, never a checkbox tap.
+        deadline=time.monotonic()+65
+        scrolls=0
+        while time.monotonic()<deadline and scrolls<5:
+            try:
+                visible=nodes()
+            except (RuntimeError,ET.ParseError,subprocess.TimeoutExpired) as error:
+                print(f"Hierarchy retry for setting {label}: {error}",flush=True)
+                time.sleep(.35)
+                continue
             target=find(visible,label)
             if target is not None:
                 l,t,r,b=xy(target)
@@ -194,6 +227,7 @@ def run(args):
             pane=next((n for n in visible if n.get("class")=="android.widget.ScrollView"
                        and n.get("scrollable")=="true"),None)
             if pane is not None:
+                scrolls+=1
                 l,t,r,b=xy(pane)
                 adb("shell","input","swipe",(l+r)//2,b-(b-t)//6,(l+r)//2,t+(b-t)//4,400)
             time.sleep(.35)
@@ -301,8 +335,7 @@ def run(args):
                 tap("Heroes")
                 tap("Create Hero")
                 tap_setting("Hero name")
-                adb("shell","input","text","Wren")
-                wait("Wren")
+                enter_hero_name(adb,wait,"Wren")
                 tap("Save Hero")
                 wait("Choose Wren for new worlds")
                 tap("Done")

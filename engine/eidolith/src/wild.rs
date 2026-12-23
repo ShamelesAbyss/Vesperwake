@@ -73,6 +73,11 @@ impl VesperWorld {
             p[0] = 0x574c4431;
             self.publish_hunt(&mut p);
             p[27] = k.size as i32;
+            // In a duel the sixteenth-tile target occupies the absent
+            // animal slot. Never replace it with a nearby landmark actor.
+            if p[14] > 0 {
+                return p;
+            }
             let local = self.site_actor();
             let visitor = self.wild.visitor.filter(|_| self.wild.hunt.is_none());
             let actor = match (local, visitor) {

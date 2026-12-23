@@ -422,7 +422,7 @@ impl EidolithRuntime {
         }
         self.sky.observe(world,x,y);
         let region = self.sky.region();
-        self.audio_channel.set_landscape(region, night, roof, world.wild.hunt.is_some(),Some(self.sky.approach()));
+        self.audio_channel.set_landscape(region, night, roof, world.wild.hunt.as_ref().map_or(0, |hunt| hunt.score_id()),Some(self.sky.approach()));
     }
 
     /// Advance the authoritative VesperWorld tick (movement, collision, gravity, clock, rain regrowth).
@@ -495,7 +495,14 @@ impl EidolithRuntime {
 
     pub fn road_use(&mut self, sid: u64, revision: u32, verb: i32, rune: i32) -> bool {
         self.vesper_authoritative && if self.vesper.continental_key().is_some() {
-            if verb>=120 { self.vesper.roots_use(sid,revision,verb) }
+            if verb == 258 {
+                // Signed aim axes share the existing Water Road command envelope.
+                let w = &mut self.vesper;
+                sid != 0 && sid == w.world_session_id && !w.qa_force_reject_edits
+                    && w.roots.hearth.hp > 0 && w.wild.hunt.is_some()
+                    && w.wild_frame()[10] as u32 == revision
+                    && w.try_hunt_attack(rune >> 16, i32::from(rune as i16))
+            } else if verb>=120 { self.vesper.roots_use(sid,revision,verb) }
             else if self.vesper.roots.hearth.hp<=0 { false }
             else if verb>=80 { self.vesper.wild_use(sid,revision,verb) } else if self.vesper.wild.hunt.is_some() {false} else {self.vesper.trail_use(sid, revision, verb)}
         } else {

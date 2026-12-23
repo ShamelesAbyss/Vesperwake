@@ -233,3 +233,133 @@ fn retreat_and_claim_range() {
     play(&mut w, 89);
     assert_eq!(w.wild_frame()[23], 1);
 }
+
+#[test]
+fn aimed_regent_from_home_without_guard_or_strike_buttons() {
+    use eidolith::runtime::EidolithRuntime;
+    const AIM: i32 = 258;
+    let pack = |dx: i32, dy: i32| (dx << 16) | (dy & 65535);
+    for seed in [40101, 40202, 40303] {
+        // Reach the intake by walking, mining, crafting and climbing. Resume
+        // this exact world on the same runtime entry points the phone uses.
+        let mut game = EidolithRuntime::new(Default::default()).unwrap();
+        let sid = game.vesper_decode(&home(seed, 81).encode_save()).unwrap();
+        let before = game.vesper().wild_frame();
+        assert!(game.road_use(sid, before[10] as u32, 85, 0));
+        let mut shots = 0;
+        let mut dodges = 0;
+        let mut claimed = false;
+        for _ in 0..1200 {
+            let p = game.vesper().wild_frame();
+            let rev = p[10] as u32;
+            if p[14] > 0 {
+                assert_eq!(p[1], 0);
+                assert_eq!(p[4], 180);
+                assert_eq!(p[16], 3);
+            }
+            match p[14] {
+                1 if p[5] & 1 != 0 => {
+                    let side = (p[2] - p[21] * 16 - 8).signum();
+                    let aim = pack(side * 90, -60);
+                    assert!(!game.road_use(sid + 1, rev, AIM, aim));
+                    assert!(!game.road_use(sid, rev, AIM, 0));
+                    assert!(!game.road_use(sid, rev, AIM, pack(101 * side, -60)));
+                    assert!(!game.road_use(sid, rev, AIM, pack(-90 * side, 60)));
+                    assert!(game.road_use(sid, rev, AIM, aim), "seed {seed} {p:?}");
+                    assert!(!game.road_use(sid, rev, AIM, aim));
+                    let after = game.vesper().wild_frame();
+                    assert_eq!(after[12], p[12] - 15);
+                    assert_eq!(after[5] & 9, 8);
+                    assert!(!game.road_use(sid, after[10] as u32, AIM, aim));
+                    shots += 1;
+                }
+                3 if p[8] == 88 && game.vesper().is_grounded() => {
+                    assert_ne!(p[5] & 2, 0);
+                    assert!(game.road_use(sid, rev, AIM, pack(0, -100)));
+                    assert_eq!(game.vesper().wild_frame()[12], (p[12] - 90).max(0));
+                    dodges += 1;
+                }
+                4 => {
+                    assert_eq!(p[8], 89);
+                    assert!(!game.road_use(sid, rev, AIM, pack(0, -100)));
+                    assert!(game.road_use(sid, rev, 89, 0));
+                    claimed = true;
+                    break;
+                }
+                _ => {}
+            }
+            game.vesper_step_tick(0., p[14] == 1 && p[15] == 12);
+        }
+        assert!(claimed);
+        assert_eq!((shots, dodges), (2, 2));
+        let mut reopened = EidolithRuntime::new(Default::default()).unwrap();
+        reopened.vesper_decode(&game.vesper_encode()).unwrap();
+        let p = reopened.vesper().wild_frame();
+        assert_eq!((p[14], p[12] & 1, p[23]), (0, 1, 1));
+    }
+}
+
+#[test]
+fn a_wall_stops_aimed_attacks_and_survives_the_windup() {
+    use eidolith::runtime::EidolithRuntime;
+    let mut w = home(40101, 81);
+    let x = w.x.floor() as i32 + 1;
+    let floor = (w.y + 0.72).round() as i32;
+    for y in [floor - 1, floor - 2] {
+        idle(&mut w, 1);
+        assert_eq!(
+            w.place(SID, w.clock_ticks as u64, x, y, TILE_EARTH),
+            PLACE_READY
+        );
+    }
+    let mut game = EidolithRuntime::new(Default::default()).unwrap();
+    let sid = game.vesper_decode(&w.encode_save()).unwrap();
+    let rev = game.vesper().wild_frame()[10] as u32;
+    assert!(game.road_use(sid, rev, 85, 0));
+    for _ in 0..200 {
+        game.vesper_step_tick(0., false);
+        let p = game.vesper().wild_frame();
+        if p[14] == 1 && p[5] & 1 != 0 {
+            let aim = (90 << 16) | (-60 & 65535);
+            assert!(!game.road_use(sid, p[10] as u32, 258, aim));
+            assert_eq!(game.vesper().wild_frame(), p);
+            for _ in 0..p[15] {
+                game.vesper_step_tick(0., false);
+            }
+            assert_eq!(game.vesper().wild_frame()[16], 2);
+            for y in [floor - 1, floor - 2] {
+                assert_eq!(game.vesper().tile(x, y), TILE_EARTH);
+            }
+            return;
+        }
+    }
+    panic!("Regent never exposed its first weak point");
+}
+
+#[test]
+fn enraged_regent_keeps_the_gap_between_marks_safe() {
+    let mut w = home(40202, 81);
+    play(&mut w, 85);
+    for _ in 0..1000 {
+        w.step_tick(0., false);
+        let p = w.wild_frame();
+        match p[14] {
+            1 if p[13] == 3 => {
+                assert_eq!(p[7], p[20] + 2);
+                for (offset, life) in [(p[7], 2), (p[7] - 1, 3)] {
+                    let mut route = w.clone();
+                    walk(&mut route, p[17] + offset);
+                    let live = route.wild_frame();
+                    assert_eq!((live[14], live[7], live[17]), (1, p[7], p[17]));
+                    idle(&mut route, live[15]);
+                    assert_eq!(route.wild_frame()[16], life);
+                }
+                return;
+            }
+            1 => play(&mut w, if p[19] % 2 == 1 { 86 } else { 87 }),
+            3 if p[8] == 88 => play(&mut w, 88),
+            _ => {}
+        }
+    }
+    panic!("Regent never reached rage");
+}

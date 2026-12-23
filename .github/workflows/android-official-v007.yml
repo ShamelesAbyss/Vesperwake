@@ -1,16 +1,16 @@
-name: Official Android v0.0.6 candidate
-run-name: Vesperwake v0.0.6 Rainline | owner-approved qualification
+name: Official Android v0.0.7 candidate
+run-name: Vesperwake v0.0.7 Heartstrike | owner-approved qualification
 on:
   pull_request:
     branches: [main]
     paths:
-      - '.github/workflows/android-official-v006.yml'
+      - '.github/workflows/android-official-v007.yml'
       - 'app/**'
       - 'core/**'
       - 'soundtrack/**'
       - 'tests/eidolith_lumen_grove.cpp'
       - 'engine/**'
-      - 'release/v0.0.6.md'
+      - 'release/v0.0.7.md'
       - 'tools/**'
   workflow_dispatch:
     inputs:
@@ -21,7 +21,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: vesperwake-official-0.0.6-${{ github.ref }}
+  group: vesperwake-official-0.0.7-${{ github.ref }}
   cancel-in-progress: false
 jobs:
   unsigned:
@@ -72,7 +72,7 @@ jobs:
           gzip -dc app/src/main/assets/prisma/lanternfen.rgba.gz > "$RUNNER_TEMP/grove.rgba"
           g++ -std=c++17 -O2 -Wall -Wextra -Werror -Iapp/src/main/cpp tests/eidolith_lumen_grove.cpp -o "$RUNNER_TEMP/grove"
           "$RUNNER_TEMP/grove" "$RUNNER_TEMP/grove.rgba"
-          python3 tools/check_release_memorial.py README.md release/v0.0.6.md
+          python3 tools/check_release_memorial.py README.md release/v0.0.7.md
           bash -n tools/sign_official_apk.sh
           python3 tools/test_official_signing_gate.py tools/sign_official_apk.sh
           python3 tools/test_official_publish_gate.py tools/publish_official_release.sh
@@ -84,7 +84,7 @@ jobs:
           done
           grep -Fq "FULL_REVISION = \"$GITHUB_SHA\";" "$config"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging app/build/outputs/apk/release/app-release-unsigned.apk > "$RUNNER_TEMP/badging.txt"
-          grep -Fq "package: name='com.shamelessabyss.vesperwake' versionCode='6' versionName='0.0.6'" "$RUNNER_TEMP/badging.txt"
+          grep -Fq "package: name='com.shamelessabyss.vesperwake' versionCode='7' versionName='0.0.7'" "$RUNNER_TEMP/badging.txt"
           python3 tools/verify_cinematic_apk.py app/build/outputs/apk/release/app-release-unsigned.apk
           python3 tools/verify_soundtrack.py app/build/outputs/apk/release/app-release-unsigned.apk
           python3 -c 'from pathlib import Path; import sys; sys.path.insert(0,"tools"); from verify_apk import inspect_archive; inspect_archive(Path("app/build/outputs/apk/release/app-release-unsigned.apk"), opening=True, native_release=True, soundtrack=True)'
@@ -128,12 +128,12 @@ jobs:
           set -euo pipefail
           mkdir signed
           test "$(git rev-parse HEAD)" = "$(cat unsigned/SOURCE-COMMIT.txt)"
-          bash tools/sign_official_apk.sh unsigned/Vesperwake-unsigned.apk signed 0.0.6
+          bash tools/sign_official_apk.sh unsigned/Vesperwake-unsigned.apk signed 0.0.7
           cp unsigned/SOURCE-COMMIT.txt signed/
           (cd signed; sha256sum SOURCE-COMMIT.txt >> SHA256SUMS.txt; sha256sum --strict --check SHA256SUMS.txt)
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: vesperwake-owner-signed-v0.0.6
+          name: vesperwake-owner-signed-v0.0.7
           path: signed/
           if-no-files-found: error
           retention-days: 7

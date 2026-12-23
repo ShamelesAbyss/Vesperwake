@@ -74,6 +74,28 @@ internal inline fun kitBlocks(worn:Int,busy:Boolean,block:(Int,Int,Int,Int,Int)-
         // Active mining and placement retain the hand. Keep an equipped
         // weapon on the pack instead of dropping its silhouette entirely.
         val mount=when {
+            worn.hasKit(26) -> {
+                block(-19,-21,4,31,ash)
+                block(-18,-21,1,22,silver)
+                block(-26,-15,18,3,brass)
+                block(-26,-13,2,5,jewel)
+                block(-10,-13,2,5,jewel)
+                -19
+            }
+            worn.hasKit(27) -> {
+                block(-18,-10,3,20,ash)
+                block(-24,-14,9,4,jewel)
+                block(-26,-12,3,7,silver)
+                block(-25,-6,4,2,silver)
+                -18
+            }
+            worn.hasKit(28) -> {
+                block(-19,-24,3,37,dusk)
+                block(-22,-30,9,8,brass)
+                block(-24,-24,13,2,silver)
+                block(-19,-22,3,4,jewel)
+                -19
+            }
             worn.hasKit(2) || worn.hasKit(23) -> {
                 val rim=if(worn.hasKit(23)) silver else brass
                 block(-16,-16,1,29,dusk)
@@ -122,13 +144,57 @@ internal inline fun kitBlocks(worn:Int,busy:Boolean,block:(Int,Int,Int,Int,Int)-
         block(-12,2,2,2,silver)
     }
     val bow=worn.hasKit(2) || worn.hasKit(23)
-    if(bow || worn.hasKit(1) || worn.hasKit(13) || worn.hasKit(14) || worn.hasKit(15) || worn.hasKit(16)) {
+    if(bow || worn.hasKit(1) || worn.hasKit(13) || worn.hasKit(14) || worn.hasKit(15) ||
+        worn.hasKit(16) || worn.hasKit(26) || worn.hasKit(27) || worn.hasKit(28)) {
         // Bridge the fixed 32px atlas forearm up to each actual weapon grip.
         val grip=if(bow) 21 else 14
         block(5,-3,grip-3,6,ink)
         block(6,-2,grip-6,3,dusk)
         block(grip-5,-2,2,4,brass)
         if(worn.hasKit(14)) {block(-13,-2,7,4,ink);block(-12,-1,6,2,brass)}
+    }
+    if(worn.hasKit(26)) {
+        block(7,-6,26,5,ink)
+        block(8,-5,24,3,ash)
+        block(14,-3,4,8,brass)
+        block(26,-14,3,21,brass)
+        for(d in -1..1 step 2) {
+            block(22,-5+d*10,6,2,silver)
+            block(20,-5+d*9,3,2,jewel)
+            block(19,-4+minOf(0,d*9),1,10,dusk)
+        }
+        if(worn.hasKit(3)||worn.hasKit(4)||worn.hasKit(5)){
+            block(16,-7,18,2,brass)
+            block(32,-8,4,4,when { worn.hasKit(5)->silver;worn.hasKit(4)->jewel;else->ash })
+        }
+        return true
+    }
+    if(worn.hasKit(27)){
+        block(14,-15,3,23,ash)
+        block(13,-5,5,2,brass)
+        block(13,5,5,2,jewel)
+        block(12,-20,6,8,jewel)
+        block(15,-23,11,5,jewel)
+        block(17,-24,8,2,silver)
+        block(24,-22,5,6,silver)
+        block(28,-19,3,8,silver)
+        block(26,-13,3,5,silver)
+        block(23,-10,4,2,silver)
+        return true
+    }
+    if(worn.hasKit(28)){
+        block(14,-33,3,50,dusk)
+        block(13,-3,5,5,brass)
+        block(13,14,5,3,jewel)
+        block(11,-34,9,10,ash)
+        block(9,-30,13,8,brass)
+        block(7,-24,17,3,silver)
+        block(11,-30,2,6,silver)
+        block(14,-36,3,5,jewel)
+        block(14,-21,3,4,jewel)
+        block(9,-18,2,6,brass)
+        block(20,-18,2,8,brass)
+        return true
     }
     if(bow){
         val limb=if(worn.hasKit(23))silver else brass

@@ -78,7 +78,7 @@ internal class NightArrangement(encoded:String?) {
         if(key in MATERIALS) return true
         if(!key.startsWith("kit.")) return false
         val id=key.substring(4).toIntOrNull() ?: return false
-        return id in 1..25 && key=="kit.$id"
+        return id in 1..KIT_LAST && key=="kit.$id"
     }
     fun rank(key:String)=order.indexOf(key).takeIf { it>=0 } ?: Int.MAX_VALUE
     fun encode()=order.joinToString("|")
@@ -86,7 +86,7 @@ internal class NightArrangement(encoded:String?) {
     /** The supplied order is the actual displayed subset (possibly filtered).
      * Swapping two cards never drops a hidden favorite or duplicates a stack. */
     fun swap(a:String,b:String,visible:List<String>):Boolean {
-        if(a==b || a !in visible || b !in visible || visible.size>30 ||
+        if(a==b || a !in visible || b !in visible || visible.size>KIT_LAST+MATERIALS.size ||
             visible.distinct().size!=visible.size || !visible.all(::valid)) return false
         val moved=visible.map { key -> when(key) { a->b; b->a; else->key } }.iterator()
         for(i in order.indices) if(order[i] in visible) order[i]=moved.next()

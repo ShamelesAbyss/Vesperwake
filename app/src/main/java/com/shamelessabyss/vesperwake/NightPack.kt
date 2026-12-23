@@ -480,6 +480,11 @@ internal class NightPack(
         } else if(tab==Tab.CRAFT) {
             addView(button("Ready",readyOnly) { readyOnly=!readyOnly; rebuild() })
             addView(button("Pinned",pinnedOnly) { pinnedOnly=!pinnedOnly; rebuild() })
+            if(hasBook) addView(button("Relics",query=="relic") {
+                query=if(query=="relic") "" else "relic"
+                hideKeyboard()
+                rebuild()
+            })
             if(query.isNotBlank() || pinnedOnly || readyOnly) addView(button("Clear"){
                 query=""; pinnedOnly=false; readyOnly=false; rebuild()
             })

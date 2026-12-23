@@ -2,6 +2,7 @@
 //! A small resident population for River. The same Visitor moves when it
 //! becomes the WLD1 focus. Only the advertised focus may threaten the player.
 use super::*;
+use crate::genesis::Habitat;
 
 const RESIDENTS: usize = 10;
 const SPAN: i32 = 10;
@@ -261,9 +262,7 @@ impl VesperWorld {
     // position while settling onto a short, dry drop. Recheck the column
     // on each beat because the player can place a block during the fall.
     pub(super) fn settle_on_shelf(&self, mut v: Visitor) -> Option<Visitor> {
-        if self.terrain_version() < COSMO_RIVER
-            || v.variant == -2
-            || travel(v.kind) != Travel::Foot
+        if self.terrain_version() < COSMO_RIVER || v.variant == -2 || travel(v.kind) != Travel::Foot
         {
             return None;
         }
@@ -329,6 +328,53 @@ impl VesperWorld {
         true
     }
 
+    // Prefer separation along the attack axis. A swimmer or flier with a
+    // blocked exit can turn across it. Stop at the last legal cell instead
+    // of pinning a fleeing animal against a wall or over a missing floor.
+    fn break_away(&self, v: Visitor, threat: &Visitor) -> (i32, i32) {
+        let (x, y) = (v.actor.x.div_euclid(16), v.actor.y.div_euclid(16));
+        let dx = x - threat.actor.x.div_euclid(16);
+        let dy = y - threat.actor.y.div_euclid(16);
+        let side = if dx == 0 {
+            if v.root < threat.root {
+                -1
+            } else {
+                1
+            }
+        } else {
+            dx.signum()
+        };
+        let lanes = if dy.abs() > dx.abs() {
+            [(0, dy.signum()), (side, 0), (-side, 0)]
+        } else {
+            [(side, 0), (0, -1), (0, 1)]
+        };
+        let mut best = (v.actor.x, v.actor.y);
+        let mut distance = 0;
+        for (u, w) in lanes {
+            if (w != 0 && travel(v.kind) == Travel::Foot) || u * dx + w * dy < 0 {
+                continue;
+            }
+            for i in 1..=3 {
+                let (col, row) = (x + u * i, y + w * i);
+                if col.abs_diff(v.root.0) > 8
+                    || row.abs_diff(v.root.1) > 8
+                    || !self.visitor_cell(v.kind, col, row)
+                {
+                    break;
+                }
+                if i > distance {
+                    best = (center(col), center(row));
+                    distance = i;
+                    if i == 3 {
+                        return best;
+                    }
+                }
+            }
+        }
+        best
+    }
+
     // One decision per existing AI interval, not a second animal clock.
     // Nearby residents can be sensed on the same ledge or in the same
     // medium. The normal axis-by-axis movement test still owns collision.
@@ -336,9 +382,17 @@ impl VesperWorld {
         let (x, y) = (v.actor.x.div_euclid(16), v.actor.y.div_euclid(16));
         let mode = travel(v.kind);
         let behavior = species(v.kind).behavior;
+        let habitat = COMMUNITIES[((v.kind - RANGE) / 2) as usize].habitat;
         let hunter = v.kind % 2 != 0;
+        let night = matches!(self.clock_ticks.rem_euclid(14_400), 8_700..=13_200);
         let mut nearest = None;
-        let mut range = 11;
+        let mut range = match behavior {
+            Behavior::Guard => 0,
+            Behavior::Ambush => 4,
+            Behavior::Dive if rain => 6,
+            _ if hunter => 11,
+            _ => 6,
+        };
         let mut leader = None;
         let mut gap = 12;
         for r in self
@@ -357,7 +411,16 @@ impl VesperWorld {
                 continue;
             }
             let d = r.distance(x, y);
-            if v.kind % 2 != r.kind % 2 && d < range {
+            // Check sight before accepting a candidate. A closer animal
+            // behind a wall must not mask one on the open side of a ledge.
+            if v.kind % 2 != r.kind % 2
+                && d < range
+                && self.visible_neighbour(
+                    v.kind,
+                    (x, y),
+                    (r.actor.x.div_euclid(16), r.actor.y.div_euclid(16)),
+                )
+            {
                 nearest = Some(r);
                 range = d;
             } else if r.kind == v.kind && r.root < v.root && d < gap {
@@ -366,38 +429,57 @@ impl VesperWorld {
             }
         }
         if let Some(other) = nearest {
-            let target = other.actor.x.div_euclid(16);
-            let toward = if target == x {
-                if other.root < v.root {
-                    -1
-                } else {
-                    1
-                }
-            } else {
-                (target - x).signum()
-            };
-            // Only chase a visible target. A wall, blocked pool or missing
-            // footing breaks the pursuit, even at less than one tile.
-            let sight =
-                || self.visible_neighbour(v.kind, (x, y), (target, other.actor.y.div_euclid(16)));
-            if hunter
-                && behavior != Behavior::Guard
-                && (behavior != Behavior::Ambush || range <= 3)
-                && x.abs_diff(v.root.0) <= 7
-                && sight()
-            {
-                return Some((STALK, (center(target), other.actor.y)));
+            if hunter && x.abs_diff(v.root.0) <= 7 {
+                return Some((STALK, (center(other.actor.x.div_euclid(16)), other.actor.y)));
             }
-            if !hunter && range <= 5 && x.abs_diff(v.root.0) <= 6 && sight() {
-                let escape = x - toward * 3;
-                return Some((3, (center(escape), v.actor.y)));
+            if !hunter && x.abs_diff(v.root.0) <= 6 {
+                return Some((3, self.break_away(v, other)));
             }
         }
         if hunter {
+            // Jackals and wolves travel in file at night until they see
+            // prey. Following only a lower home coordinate prevents cycles.
+            if night && matches!(habitat, Habitat::VitrialSteppe | Habitat::Windgrass) {
+                if let Some(r) = leader {
+                    let lead = r.actor.x.div_euclid(16);
+                    let col = (lead + (x - lead).signum() * 2).clamp(v.root.0 - 7, v.root.0 + 7);
+                    if gap >= 2 && self.visible_neighbour(v.kind, (x, y), (lead, y)) {
+                        return Some((FOLLOW, (center(col), center(y))));
+                    }
+                }
+            }
+            // Guards walk a short beat around their own territory. Test
+            // both sides independently so a mined shelf shortens the route.
+            if behavior == Behavior::Guard && night {
+                let side = if (self.clock_ticks / 90 + i64::from(v.root.0)).rem_euclid(2) == 0 {
+                    1
+                } else {
+                    -1
+                };
+                for offset in [2, 1, 0] {
+                    let col = v.root.0 + side * offset;
+                    if self.visible_neighbour(v.kind, (x, y), (col, y)) {
+                        return Some((1, (center(col), center(y))));
+                    }
+                }
+            }
             return None;
         }
-        let night = matches!(self.clock_ticks.rem_euclid(14_400), 8_700..=13_200);
-        if rain && mode != Travel::Water && y >= self.surface(x) - 6 {
+        // Bats cling to the vault by day and fly at night. Rain at the
+        // surface cannot immobilise cave residents under a rock ceiling.
+        let bat = matches!(habitat, Habitat::CrystalVault | Habitat::HollowDeeps);
+        if bat && !night && v.distance(self.x.floor() as i32, self.y.floor() as i32) > 5 {
+            for rise in 0..=3 {
+                let row = y - rise;
+                if matches!(self.tile(x, row - 1), 1..=3) {
+                    return Some((SHELTER, (center(x), center(row))));
+                }
+                if !self.visitor_cell(v.kind, x, row - 1) {
+                    break;
+                }
+            }
+        }
+        if rain && mode != Travel::Water && (0..=6).contains(&(self.surface(x) - y)) {
             let columns = self.trees_frame(x - self.x.floor() as i32 - 2);
             let under_tree = columns
                 .chunks_exact(7)
@@ -415,6 +497,8 @@ impl VesperWorld {
         }
         if night
             && matches!(behavior, Behavior::Graze | Behavior::Flock)
+            && !bat
+            && habitat != Habitat::Cloudpine
             && v.distance(self.x.floor() as i32, self.y.floor() as i32) > 5
             && (mode == Travel::Foot || self.tile(x, y + 1) != 0)
         {
@@ -469,6 +553,159 @@ mod tests {
                 awake: true,
                 ..Animal::default()
             },
+        }
+    }
+
+    #[test]
+    fn rain_shortens_dives_and_cover_does_not_mask_open_prey() {
+        let mut w = river();
+        let (x, y) = (-31, w.surface(-31) - 18);
+        let hawk = actor(13, x, y);
+        let moth = actor(12, x + 7, y);
+        w.wild.neighbours.slots[0] = Some(actor(12, x - 2, y));
+        w.wild.neighbours.slots[1] = Some(moth);
+        assert!(w.change_tile(x - 1, y, 3));
+        assert_eq!(
+            w.social_goal(hawk, false),
+            Some((STALK, (moth.actor.x, moth.actor.y)))
+        );
+        assert_eq!(w.social_goal(hawk, true), None);
+        assert!(w.change_tile(x - 1, y, 0));
+        assert_eq!(
+            w.social_goal(hawk, true),
+            Some((STALK, (center(x - 2), center(y))))
+        );
+    }
+
+    // Ordinary River starts. No direct positioning, injected residents,
+    // clock changes, or AI calls. Observe only what the field publishes.
+    #[test]
+    fn a_stationary_player_can_watch_night_patrols_and_packs() {
+        for (seed, kind, intent) in [
+            (1963716225, 29, 1), // Briar bear
+            (542, 21, FOLLOW),   // Shard jackal
+            (591, 27, FOLLOW),   // Grass wolf
+            (-11, 27, STALK),
+        ] {
+            let mut w = VesperWorld::begin_continental_versioned(
+                WorldKey {
+                    seed,
+                    size: Size::Tiny,
+                    id: [44; 16],
+                },
+                COSMO_RIVER,
+                1,
+            )
+            .unwrap();
+            let mut first = None;
+            let mut moved = false;
+            for tick in 1..=9300 {
+                w.step_tick(0., false);
+                if tick < 8700 || tick % 3 != 0 {
+                    continue;
+                }
+                for page in 0..5 {
+                    for row in w.wildlife_page(page)[1..].chunks_exact(9) {
+                        if row[0] != kind
+                            || row[4] != intent
+                            || row[1].div_euclid(16).abs_diff(w.x.floor() as i32) > 16
+                            || row[2].div_euclid(16).abs_diff(w.y.floor() as i32) > 9
+                        {
+                            continue;
+                        }
+                        let (home, x) = *first.get_or_insert(((row[7], row[8]), row[1]));
+                        moved |= home == (row[7], row[8]) && x != row[1];
+                    }
+                }
+                if moved {
+                    println!("Tiny {seed}, tick {tick}, kind {kind}, pose {intent}");
+                    break;
+                }
+            }
+            assert!(moved, "seed {seed}, kind {kind}, pose {intent}");
+            assert_eq!(w.roots_frame(1)[7], 100);
+        }
+    }
+
+    #[test]
+    fn a_blocked_flier_turns_and_a_grounded_grazer_stops_at_the_edge() {
+        let mut w = river();
+        let (x, y) = (-31, w.surface(-31) - 18);
+        w.wild.neighbours.slots[0] = Some(actor(13, x - 2, y));
+        assert!(w.change_tile(x + 1, y, 3));
+        let moth = actor(12, x, y);
+        let next = w.advance_range(moth, false).unwrap();
+        assert_eq!(next.actor.intent, 3);
+        assert_eq!((next.actor.x, next.actor.y), (center(x), center(y) - 4));
+        assert!(w.change_tile(x + 1, y, 0));
+        for col in x - 2..=x + 1 {
+            assert!(w.change_tile(col, y + 1, 3));
+        }
+        w.wild.neighbours.slots[0] = Some(actor(27, x - 2, y));
+        let deer = actor(26, x, y);
+        assert_eq!(
+            w.social_goal(deer, false),
+            Some((3, (center(x + 1), center(y))))
+        );
+    }
+
+    #[test]
+    fn wolves_follow_at_night_until_they_see_prey_and_guards_patrol_intact_ground() {
+        let mut w = river();
+        let (x, y) = (-31, w.surface(-31) - 18);
+        for col in x - 6..=x + 3 {
+            assert!(w.change_tile(col, y + 1, 3));
+        }
+        let wolf = actor(27, x, y);
+        w.wild.neighbours.slots[0] = Some(actor(27, x - 6, y));
+        assert_eq!(w.social_goal(wolf, false), None);
+        w.clock_ticks = 9000;
+        assert_eq!(
+            w.social_goal(wolf, false),
+            Some((FOLLOW, (center(x - 4), center(y))))
+        );
+        assert!(w.change_tile(x - 3, y, 3));
+        assert_eq!(w.social_goal(wolf, false), None);
+        assert!(w.change_tile(x - 3, y, 0));
+        w.wild.neighbours.slots[1] = Some(actor(26, x + 3, y));
+        assert_eq!(
+            w.social_goal(wolf, false),
+            Some((STALK, (center(x + 3), center(y))))
+        );
+        let bear = actor(29, x, y);
+        assert_eq!(
+            w.social_goal(bear, false),
+            Some((1, (center(x - 2), center(y))))
+        );
+        w.clock_ticks += 90;
+        assert!(w.change_tile(x + 2, y + 1, 0));
+        assert_eq!(
+            w.social_goal(bear, false),
+            Some((1, (center(x + 1), center(y))))
+        );
+    }
+
+    #[test]
+    fn bats_seek_a_real_ceiling_then_wake_after_dark_despite_surface_rain() {
+        let mut w = river();
+        let (x, y) = (-31, w.surface(-31) + 12);
+        for row in y - 2..=y {
+            if w.tile(x, row) != 0 {
+                assert!(w.change_tile(x, row, 0));
+            }
+        }
+        if w.tile(x, y - 3) == 0 {
+            assert!(w.change_tile(x, y - 3, 3));
+        }
+        for kind in [34, 36] {
+            let bat = actor(kind, x, y);
+            w.clock_ticks = 600;
+            assert_eq!(
+                w.social_goal(bat, true),
+                Some((SHELTER, (center(x), center(y - 2))))
+            );
+            w.clock_ticks = 9000;
+            assert_eq!(w.social_goal(bat, true), None);
         }
     }
 

@@ -10,6 +10,7 @@ use crate::{
 };
 mod oracle;
 mod sanctuary;
+mod tactics;
 #[derive(Clone, Debug)]
 pub struct Hunt {
     fight: Fight,
@@ -30,9 +31,14 @@ pub struct Hunt {
     echo: bool,
     cycle: i32,
     divisor: i32,
+    tactics: tactics::Tactics,
 }
 
 impl Hunt {
+    pub(crate) fn score_id(&self) -> u8 {
+        self.boss as u8 + 1
+    }
+
     // A burrow or surge can outlast the impact. Never offer a strike through
     // that interval or after the aperture closes. The clock is the same fixed
     // tick used for movement. Even the shortest opening allows a held tap.
@@ -367,6 +373,9 @@ impl VesperWorld {
                 .fold(0, |mask, &b| mask | ((h.has(b) as i32) << b as i32));
         }
         if let Some(a) = &self.wild.hunt {
+            if a.state > 0 {
+                a.publish_tactics(p);
+            }
             p[11] = a.boss as i32 + 1;
             p[12] = a.fight.health() as i32;
             p[13] = a.fight.phase() as i32;
@@ -390,6 +399,7 @@ impl VesperWorld {
                     p[9] = 87;
                 }
                 3 if !a.hit
+                    && a.tactics.rearm == 0
                     && a.surface_in == 0
                     && (self.world_plan().is_none() || a.timer > 0)
                     && self.core_in_reach(a, self.roots.kit.reach()) =>
@@ -677,6 +687,7 @@ impl VesperWorld {
                     follow_up: false,
                     echo: false,
                     cycle: 0,
+                    tactics: tactics::Tactics::default(),
                     divisor: match self.wild.history.as_ref().map(History::difficulty) {
                         Some(Difficulty::Easy) => 6,
                         _ => 5,
@@ -697,26 +708,7 @@ impl VesperWorld {
                 a.state = 2;
             }
             88 => {
-                // A placed chime light resonates through the Bell's silent
-                // shell. Otherwise carry the echo across successive safe
-                // openings. A missed guard breaks the echo, not the terrain.
-                let hollow = self.world_plan().is_some()
-                    && self.wild.hunt.as_ref().is_some_and(|a| {
-                        a.boss == Boss::BellEater
-                            && a.fight.phase() == 2
-                            && !a.echo
-                            && !self.nearby_resonator(a.x, a.y)
-                    });
-                let a = self.wild.hunt.as_mut().unwrap();
-                let force = (a.boss.profile().health + 2) / 3;
-                let force = self.roots.kit.strike(force);
-                a.fight.hit(if hollow { (force + 3) / 4 } else { force });
-                a.echo = hollow;
-                a.hit = a.follow_up || !self.roots.kit.paired();
-                a.follow_up = true;
-                if a.fight.health() == 0 {
-                    a.state = 4
-                }
+                self.strike_open_core();
             }
             89 => {
                 let Some(cost) = self.ready_offering(self.wild.hunt.as_ref().unwrap().boss) else {
@@ -839,6 +831,7 @@ impl VesperWorld {
             self.wild.hunt = None;
             return;
         }
+        a.tactics.rearm = (a.tactics.rearm - 1).max(0);
         if a.state >= 4 {
             return;
         }
@@ -846,6 +839,9 @@ impl VesperWorld {
             a.surface_in -= 1;
         } else if a.timer > 0 {
             a.timer -= 1;
+        }
+        if matches!(a.state, 1 | 2) && a.in_danger(x, y) {
+            a.tactics.last_danger = a.timer;
         }
         if self.clock_ticks % i64::from(a.divisor) != 0 {
             return;
@@ -894,6 +890,7 @@ impl VesperWorld {
                 a.answer = 0;
                 a.hit = false;
                 a.follow_up = false;
+                a.begin_windup(deep);
             }
             Step::Impact(_) => {
                 let Some(view) = self.wild.hunt.as_ref() else {
@@ -928,7 +925,11 @@ impl VesperWorld {
                     };
 
                 let a = view;
-                let avoided = (x - a.center).abs() > a.radius || y < a.floor - 1;
+                let avoided = !a.in_danger(x, y);
+                // The Star Mantle widens the perfect escape interval from
+                // one third to half a second, including on old victories.
+                let window = if self.keeps(Boss::StarWarden) { 30 } else { 20 };
+                let dodge = deep && avoided && a.tactics.last_danger <= window;
                 let safe = avoided
                     || silk
                     || lens
@@ -962,6 +963,7 @@ impl VesperWorld {
                     }
                 }
                 let a = self.wild.hunt.as_mut().unwrap();
+                a.tactics.dodge = dodge;
                 if !safe {
                     a.life -= 1;
                     a.echo = false;
@@ -973,6 +975,7 @@ impl VesperWorld {
                 } else {
                     (0, 100)
                 };
+                a.tactics.span = a.timer;
             }
             _ => (),
         }

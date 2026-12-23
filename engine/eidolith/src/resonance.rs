@@ -966,7 +966,7 @@ impl AudioMixer {
         };
         let smooth = (1.0 / (self.sample_rate * 0.015)).clamp(0.0005, 0.1);
         let amb_smooth = (1.0 / (self.sample_rate * 0.08)).clamp(0.0002, 0.05);
-        let regional = self.scene & 255 != 0;
+        let regional = self.scene & night::REGION != 0;
         if !regional || self.sfx_scale <= 0.0 { self.warning = 0.0; }
         let reflect = regional && (self.underground || self.room.audible()) && self.sfx_scale > 0.0;
         if !reflect { self.room.clear(); }

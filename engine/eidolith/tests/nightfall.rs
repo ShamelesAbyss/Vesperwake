@@ -78,7 +78,7 @@ fn dig(w: &mut VesperWorld, x: i32, y: i32) -> bool {
 }
 
 fn make(w: &mut VesperWorld, n: i32) -> bool {
-    for _ in 0..25 {
+    for _ in 0..w.roots_frame(5)[27] {
         if w.roots_frame(5)[15] == n {
             break;
         }
