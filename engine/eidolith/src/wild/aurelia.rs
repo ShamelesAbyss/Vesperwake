@@ -86,7 +86,7 @@ impl VesperWorld {
             }
             262 if self.wild.hunt.is_some() && self.wild.action.rest == 0 => {
                 self.wild.action.guard = 24;
-                self.wild.action.rest = 48;
+                self.wild.action.rest = if self.roots.kit.buckler() { 36 } else { 48 };
                 true
             }
             _ => false,

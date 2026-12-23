@@ -19,6 +19,8 @@ Play as the **Surveyor** or choose a **Hero**. Cut a staircase into a cliff, bui
   <a href="#first-expedition">Start playing</a> &nbsp; · &nbsp; <a href="#gallery">Screenshots</a> &nbsp; · &nbsp; <a href="#the-world-remembers">Nine destinations</a> &nbsp; · &nbsp; <a href="#soundtrack">Music</a> &nbsp; · &nbsp; <a href="#eidolith">Engine</a> &nbsp; · &nbsp; <a href="#build">Build</a> &nbsp; · &nbsp; <a href="#in-memory">In memory</a>
 </p>
 
+**In development · [Parallax v0.0.9](release/v0.0.9.md)** gives each hunt a third attack in its last health band. Break the shell with a maul, halberd or loaded crossbow, then defend to hold the core open. The download above remains the stable build during qualification.
+
 **[Aurelia · v0.0.8](release/v0.0.8.md)** brings an editable radial HUD, targeting profiles, hunt defenses and a full-frame opening. In an expedition, choose **Pause → Edit HUD layout** to adjust this screen’s controls. Drag a control to move it, then adjust its size and opacity. The opening always shows the entire film, even when you fold or unfold the screen.
 
 **[Heartstrike](release/v0.0.7.md)** · Pick in hand, follow the gold mark with the right stick while you move. Jump clear of the Regent’s roots just before they strike. Counter as the crown falls, claim the relic and take two wood and one moss to a Field bench for your first Fen sickle.

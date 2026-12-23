@@ -92,3 +92,48 @@ fn crafting_and_difficulty() {
     assert!(easy.damage(10) < hard.damage(10) && easy.warning_ticks > hard.warning_ticks);
     assert!(easy.submerged(10, true) > hard.submerged(10, true));
 }
+
+#[test]
+fn all_ten_crescendos_warn_freeze_and_rotate() {
+    let mut seen = Vec::new();
+    for blight in [Blight::GildedRot, Blight::Nullbloom] {
+        let mut h = history(blight);
+        for boss in Boss::ALL {
+            if !h.admits(boss) {
+                continue;
+            }
+            let profile = boss.profile();
+            let mut fight = Fight::summon(&h, boss, profile.arena, profile.offering).unwrap();
+            fight.hit(fight.health() - 1);
+            let (effect, radius, extra) = boss.crescendo();
+            assert!(!profile.effects.contains(&effect));
+            if !seen.contains(&effect) {
+                seen.push(effect);
+            }
+            let mut warning = 0;
+            for turn in 0..4 {
+                let Step::Warn(area, ticks) = fight.tick([-1, 0]) else {
+                    panic!("missing warning for {boss:?}")
+                };
+                if turn % 3 == 0 {
+                    assert_eq!((area.effect, area.radius), (effect, radius));
+                    warning = ticks;
+                } else {
+                    assert!(profile.effects.contains(&area.effect));
+                    assert_eq!(ticks + extra, warning);
+                }
+                for _ in 1..ticks {
+                    assert_eq!(fight.tick([12, 0]), Step::Windup);
+                }
+                assert_eq!(fight.tick([12, 0]), Step::Impact(area));
+                assert!(area.hits([-1, 0]) && !area.hits([12, 0]));
+                for _ in 0..20 {
+                    assert_eq!(fight.tick([12, 0]), Step::Recover);
+                }
+            }
+            fight.hit(1);
+            fight.claim(&mut h).unwrap();
+        }
+    }
+    assert_eq!(seen.len(), 10);
+}

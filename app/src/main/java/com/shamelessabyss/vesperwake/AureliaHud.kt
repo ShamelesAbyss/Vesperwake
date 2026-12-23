@@ -31,6 +31,7 @@ internal class AureliaHud {
     private var phase=-1
     private var effect=-1
     private var bossId=-1
+    private var contact=0
 
     fun update(road:WaterRoad?,resolve:Int):Boolean {
         val w=road?.wild?.takeIf { road.duel }
@@ -41,6 +42,9 @@ internal class AureliaHud {
         val total=w?.get(4) ?: 0
         val id=w?.get(11) ?: 0
         val attack=w?.get(19) ?: 0
+        val flags=w?.get(5) ?: 0
+        val damage=if((flags ushr 6 and 31)>0)flags ushr 11 and 4095 else 0
+        val feedback=(damage shl 3) or (flags ushr 3 and 6) or (flags and 1)
         val slots=when {
             w!=null -> maxOf(5,n,if(bossId==id)hearts else 0)
             field!=null -> 5
@@ -48,16 +52,25 @@ internal class AureliaHud {
         }
         val lit=if(field!=null)(n+19)/20 else n
         val label=if(w!=null || field!=null)"Life " else "Resolve "
-        if(phase==next && bossId==id && hp==current && max==total && effect==attack &&
+        if(contact==feedback && phase==next && bossId==id && hp==current && max==total && effect==attack &&
             life==lit && hearts==slots && value.startsWith(label) && value.endsWith(" $n"))return false
         bossId=id;phase=next;hp=current;max=total;effect=attack
         life=lit;hearts=slots;value=label+n
         name=if(w!=null)road.boss() else ""
-        count="$hp / $max"
+        contact=feedback
+        count=when {
+            damage>0 && flags and 32!=0 -> "$hp / $max   Crit -$damage"
+            damage>0 -> "$hp / $max   -$damage"
+            else -> "$hp / $max"
+        }
         cue=when(next) {
-            1 -> (if(attack==2)"Thorn Lash" else road?.attack().orEmpty())+"   |   Block or evade"
+            1 -> (if(attack==2 && id==1)"Thorn Lash" else road?.attack().orEmpty())+"   |   Block or evade"
             2 -> "Guard raised   |   Hold position"
-            3 -> "Opening   |   Aim and strike"
+            3 -> when {
+                flags and 16!=0 && flags and 1!=0 -> "Stagger   |   Strike now"
+                flags and 1!=0 -> "Opening   |   Aim and strike"
+                else -> "Recovering   |   Reposition"
+            }
             4 -> "Victory   |   Approach the relic"
             5 -> "Fallen   |   Regroup"
             else -> ""

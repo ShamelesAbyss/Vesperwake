@@ -26,6 +26,7 @@ internal class AureliaCursor(private val context:Context) {
     @Volatile var opacity=28;private set
     @Volatile var sensitivity=100;private set
     @Volatile var dead=15;private set
+    @Volatile private var lift=0
     @Volatile var point:WorldPoint?=null;private set
     @Volatile private var pinned=false
     @Volatile private var vector:WorldPoint?=null
@@ -53,6 +54,7 @@ internal class AureliaCursor(private val context:Context) {
     }
     private fun load() {
         cancel()
+        lift=prefs.getInt(key+"lift",0).coerceIn(0,4)
         smart=prefs.getBoolean(key+"smart",profile!=2)
         fire=prefs.getBoolean(key+"fire",profile!=2)
         movement=prefs.getBoolean(key+"move",profile==0)
@@ -92,6 +94,12 @@ internal class AureliaCursor(private val context:Context) {
     fun settings(owner:Activity):AlertDialog {
         val form=LinearLayout(owner).apply {orientation=LinearLayout.VERTICAL;setPadding(20,8,20,8)}
         val move=CheckBox(owner).apply { text="Movement Stick Aim";isChecked=movement;form.addView(this) }
+        val contact=Spinner(owner).apply {
+            adapter=ArrayAdapter(owner,android.R.layout.simple_spinner_dropdown_item,listOf(
+                "Touch aim · use global offset","Touch aim · under finger",
+                "Touch aim · 1 tile above","Touch aim · 2 tiles above","Touch aim · 3 tiles above"))
+            setSelection(lift);form.addView(this)
+        }
         val gridChoice=Spinner(owner).apply {
             adapter=ArrayAdapter(owner,android.R.layout.simple_spinner_dropdown_item,grids.map {"Tile grid · $it"})
             setSelection(grid);form.addView(this)
@@ -118,7 +126,7 @@ internal class AureliaCursor(private val context:Context) {
         return AlertDialog.Builder(owner).setTitle(names[profile]+" · targeting")
             .setView(ScrollView(owner).apply {addView(form)})
             .setNegativeButton("Cancel",null).setPositiveButton("Save"){_,_->
-                prefs.edit().putBoolean(id+"move",move.isChecked).putInt(id+"grid",gridChoice.selectedItemPosition)
+                prefs.edit().putInt(id+"lift",contact.selectedItemPosition).putBoolean(id+"move",move.isChecked).putInt(id+"grid",gridChoice.selectedItemPosition)
                     .putInt(id+"alpha",alpha.progress+5).putInt(id+"gain",gain.progress+50)
                     .putInt(id+"dead",zone.progress+5).apply()
                 if(id==key)load()
@@ -140,6 +148,7 @@ internal class AureliaCursor(private val context:Context) {
         if(mag<dead/100f)return
         val distance=(mag*sensitivity/100f).coerceIn(.06f,1f)*ToolRay.MAX_RANGE
         val ray=WorldPoint((x/mag*distance).toDouble(),(y/mag*distance).toDouble())
+        locked=false
         vector=ray
         pinned=false
         point=WorldPoint(heroX+ray.x,heroY+ray.y)
@@ -153,13 +162,16 @@ internal class AureliaCursor(private val context:Context) {
         val id=e.getPointerId(i)
         fun sample(x:Float,y:Float) {
             pinned=true
-            point=WorldPoint.project(x,if(offset)y-unit else y,mx,my,cameraX,cameraY,unit)
+            val tiles=if(lift==0){if(offset)1 else 0}else lift-1
+            val py=if(tiles==0)y else (y-unit*tiles).coerceAtLeast(minOf(y,.5f*unit))
+            point=WorldPoint.project(x,py,mx,my,cameraX,cameraY,unit)
             lastTouch=SystemClock.uptimeMillis()
             moved=moved || hypot(x-startX,y-startY)>.2f*unit
         }
         when(e.actionMasked){
             MotionEvent.ACTION_DOWN,MotionEvent.ACTION_POINTER_DOWN -> if(e.getY(i)<top && unit>0f){
                 if(finger>=0){finger=-1;direct=false;point=null;return false}
+                locked=false
                 finger=id;since=SystemClock.uptimeMillis()
                 startX=e.getX(i);startY=e.getY(i);moved=false
                 sample(startX,startY);direct=true
@@ -184,12 +196,13 @@ internal class AureliaCursor(private val context:Context) {
         val ray=vector
         val saved=if(dragging && ray!=null)WorldPoint(x+ray.x,y+ray.y) else point
         val follow=movement && !direct && !dragging && !base.aimActive && !tracking &&
-            (abs(base.moveAxis)>.1 || abs(base.moveVerticalAxis)>.1) && saved==null
+            (abs(base.moveAxis)>.1 || abs(base.moveVerticalAxis)>.1) &&
+            (saved==null || (!held && SystemClock.uptimeMillis()-lastTouch>=650))
         val manual=direct || dragging
         val target=when {
             tracking -> WorldPoint(w!![2]/16.0,w[3]/16.0)
             manual -> saved
-            base.aimActive -> null
+            base.aimActive || follow -> null
             else -> saved
         }
         val dx=target?.let { it.x-x } ?: if(follow)base.moveAxis else base.aimX

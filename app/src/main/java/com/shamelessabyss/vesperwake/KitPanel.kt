@@ -11,7 +11,7 @@ private val patterns = arrayOf(
     Pattern("Wood arrows", "1 wood", "6 shots / +15%"),
     Pattern("Stone arrows", "1 wood 1 stone", "6 shots / +40%"),
     Pattern("Iron arrows", "1 wood 1 iron", "6 shots / +65%"),
-    Pattern("Buckler", "2 wood 1 stone", "Offhand / +1 hunt life"),
+    Pattern("Buckler", "2 wood 1 stone", "+1 life / faster guard"),
     Pattern("Moss hood", "1 wood 1 moss", "Head / +1 hunt life"),
     Pattern("Bark coat", "2 wood 2 stone", "Chest / +1 hunt life"),
     Pattern("Reed guards", "1 wood 1 moss", "Legs / half push"),
@@ -20,8 +20,8 @@ private val patterns = arrayOf(
     Pattern("Field bench", "2 wood 1 stone", "Weapons 13-16 and 26-28"),
     Pattern("Wire sword", "1 wood 1 copper", "Reach 3 / +50%"),
     Pattern("Twin knives", "1 stone 2 copper", "Reach 2 / two 85% hits"),
-    Pattern("Hook halberd", "1 wood 2 iron", "Reach 4 / +65%"),
-    Pattern("Maul", "2 wood 3 stone", "Reach 2 / +90%"),
+    Pattern("Hook halberd", "1 wood 2 iron", "Reach 4 / +65% / stagger"),
+    Pattern("Maul", "2 wood 3 stone", "Reach 2 / +90% / stagger"),
     Pattern("Prospect", "Copper pick", "Floor or adjacent wall"),
     Pattern("Cut crystal", "1 Lumen", "For Hollow Mail"),
     Pattern("Press amber", "1 moss", "For Marrow Bow"),
@@ -31,7 +31,7 @@ private val patterns = arrayOf(
     Pattern("Marrow Bow", "3 silver 2 slag 5 amber", "+30% shot"),
     Pattern("Star Dial", "2 silver 1 slag", "Longer guard"),
     Pattern("Oracle Key", "1 silver 4 slag", "Blocks embers"),
-    Pattern("Windlass crossbow", "2 wood 1 copper 2 iron", "Reach 10 / fires 2 arrows"),
+    Pattern("Windlass crossbow", "2 wood 1 copper 2 iron", "Reach 10 / twin shot / stagger"),
     Pattern("Fen sickle", "2 wood 1 moss", "Reach 3 / two 80% hits"),
     Pattern("Bell staff", "1 wood 1 Lumen 1 copper", "Reach 6 / +30% / longer guard")
 )
@@ -143,7 +143,7 @@ internal fun RootsPanel.kitStatus(): String {
     }
     if (n == 6) return "Pairs with spear, sword or sickle"
     if (n == 27) return "Follow up quickly   /   Buckler fits"
-    if (n == 28) return "Two hands   /   Reduces push by 1"
+    if (n == 28) return "Ward fuels stagger   /   Less push"
     if (n == 20) return "Forge ready   /   Prospect at 17"
     if (p[6] == 214) return "Hunt life +" + p[26] + "   /   " +
         if (p[23] == 4) "Full set +10% damage" else "Full armor grants +10% damage"

@@ -67,6 +67,24 @@ pub struct Profile {
     pub health: u32,
 }
 impl Boss {
+    /// Effect, footprint radius and extra warning beats for the last health band.
+    /// Each attack uses an existing defense and its existing WLD1 warning shape.
+    pub fn crescendo(self) -> (Effect, u16, u16) {
+        use Effect::*;
+        match self {
+            Self::FenCrown => (Spores, 3, 6),
+            Self::BellEater => (Fracture, 2, 4),
+            Self::PearlWidow => (Thorns, 2, 3),
+            Self::StormKite => (Meteor, 4, 9),
+            Self::KilnHeart => (Gust, 3, 5),
+            Self::TideFather => (Quake, 4, 8),
+            Self::HollowChoir => (Snare, 2, 5),
+            Self::HoneySaint => (Ember, 3, 4),
+            Self::StarWarden => (Lightning, 2, 4),
+            Self::CinderOracle => (Silence, 4, 10),
+        }
+    }
+
     pub fn profile(self) -> Profile {
         use Arena::*;
         match self {
@@ -197,6 +215,7 @@ pub struct Fight {
     cycle: u32,
     remaining: u16,
     pending: Option<Attack>,
+    final_turn: u8,
     claimed: bool,
 }
 impl Fight {
@@ -218,6 +237,7 @@ impl Fight {
             cycle: 0,
             remaining: 0,
             pending: None,
+            final_turn: 0,
             claimed: false,
         })
     }
@@ -297,15 +317,26 @@ impl Fight {
         } else {
             (seed & 1) as usize
         }];
+        // Count actual warnings, not damage thresholds crossed during a windup.
+        // A player who skips the middle band still gets the first crescendo.
+        let special = phase == 3 && self.final_turn == 0;
+        if phase == 3 {
+            self.final_turn = (self.final_turn + 1) % 3;
+        }
+        let (effect, radius, extra) = if special {
+            self.boss.crescendo()
+        } else {
+            (effect, phase + ((seed >> 31) & 1) as u16, 0)
+        };
         let a = Attack {
             center: target,
-            radius: phase + ((seed >> 31) & 1) as u16,
+            radius,
             effect,
             damage: self.tuning.damage(6 + phase * 3),
             duration: 20 + phase * 10,
         };
         self.pending = Some(a);
-        self.remaining = self.tuning.warning_ticks - 4 * (phase - 1);
+        self.remaining = self.tuning.warning_ticks - 4 * (phase - 1) + extra;
         Step::Warn(a, self.remaining)
     }
 }
