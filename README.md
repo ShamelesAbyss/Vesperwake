@@ -19,6 +19,8 @@ Play as the **Surveyor** or choose a **Hero**. Cut a staircase into a cliff, bui
   <a href="#first-expedition">Start playing</a> &nbsp; · &nbsp; <a href="#gallery">Screenshots</a> &nbsp; · &nbsp; <a href="#the-world-remembers">Nine destinations</a> &nbsp; · &nbsp; <a href="#soundtrack">Music</a> &nbsp; · &nbsp; <a href="#eidolith">Engine</a> &nbsp; · &nbsp; <a href="#build">Build</a> &nbsp; · &nbsp; <a href="#in-memory">In memory</a>
 </p>
 
+**[Aurelia · v0.0.8](release/v0.0.8.md)** brings an editable radial HUD, targeting profiles, hunt defenses and a full-frame opening. In an expedition, choose **Pause → Edit HUD layout** to adjust this screen’s controls. The download above stays on the verified release until the signed upgrade passes.
+
 **New in [Heartstrike](release/v0.0.7.md)** · Pick in hand, follow the gold mark with the right stick while you move. Jump clear of the Regent’s roots just before they strike. Counter as the crown falls, claim the relic and take two wood and one moss to a Field bench for your first Fen sickle.
 
 ## Gallery

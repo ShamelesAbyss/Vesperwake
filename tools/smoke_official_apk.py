@@ -364,6 +364,10 @@ def run(args):
         before=position(1)
         l,t,r,b=xy(wait("Vesperwake world",prefix=True))
         _,dock_y,_,_=xy(wait("Jump" if nightfall else "Vesperwake inventory hotbar"))
+        if nightfall:
+            # The first radial row is above the old dock. Use the last row
+            # for the lower movement strip, without touching the cluster.
+            _,dock_y,_,_=xy(wait("Ward"))
         playable=min(b,dock_y)-t
         y=t+int(playable*.78); x=l+int((r-l)*.18); end_x=l+int((r-l)*.36)
         need(playable>0 and t+playable*.61<y<min(b,dock_y) and l<x<end_x<l+(r-l)*.42,

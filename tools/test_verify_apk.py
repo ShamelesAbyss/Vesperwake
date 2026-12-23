@@ -76,9 +76,9 @@ class Qualification(unittest.TestCase):
 
     def test_nightfall_version_requires_arm_release_runtime(self):
         from verify_apk import uses_release_runtime
-        for code in range(1, 8):
+        for code in range(1, 9):
             self.assertEqual(uses_release_runtime(f"0.0.{code}", code), code >= 3)
-        for name, code in [("0.0.4", 3), ("0.0.3", 4), ("0.0.4-qa", 30046), ("0.0.5", 4), ("0.0.4", 5), ("0.0.5-qa", 5), ("0.0.6", 5), ("0.0.5", 6), ("0.0.7", 6), ("0.0.6", 7), ("0.0.8", 8)]:
+        for name, code in [("0.0.4", 3), ("0.0.3", 4), ("0.0.4-qa", 30046), ("0.0.5", 4), ("0.0.4", 5), ("0.0.5-qa", 5), ("0.0.6", 5), ("0.0.5", 6), ("0.0.7", 6), ("0.0.6", 7), ("0.0.8", 7), ("0.0.7", 8), ("0.0.9", 9)]:
             with self.assertRaises(ValueError):
                 uses_release_runtime(name, code)
 

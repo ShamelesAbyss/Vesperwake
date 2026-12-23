@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.0.8 · [Aurelia](release/v0.0.8.md)
+
+- Move, resize or swap actions and save separate arrangements for compact and expanded screens.
+- Aim with the attack stick, switch targeting profiles and inspect exact tiles with the Vulkan grid.
+- Guard, parry, ward, grapple and earn the stag through the Reed Regent encounter.
+- Always fit the complete intro inside the safe pane. Start the score against the first displayed picture and correct small timing errors gradually.
+
 ## v0.0.7 · [Heartstrike](release/v0.0.7.md)
 
 - Added aimed openings, timed dodges, split attacks and individual score arrangements to ten hunts. Preserved button controls.
