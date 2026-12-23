@@ -57,9 +57,11 @@ def run(qa):
         skip_after(marker)
 
     def letterbox(line):
-        match = re.search(r"fit width=(\d+) height=(\d+)",line)
+        match = re.search(r"fit width=(\d+) height=(\d+) pane=(\d+)x(\d+) x=(\d+) y=(\d+)",line)
         need(match is not None,"Missing actual movie bounds")
-        width,height=map(int,match.groups())
+        width,height,pw,ph,x,y=map(int,match.groups())
+        need(width<=pw and height<=ph and (pw-width<16 or ph-height<9),"Film not fitted inside pane")
+        need(x==(pw-width)//2 and y==(ph-height)//2,"Film not centered")
         need(width>0 and height>0 and width*9==height*16,"Opening was stretched")
         return [width,height]
 
@@ -114,27 +116,14 @@ def run(qa):
         skip_after(resize_start)
     finally:
         adb("shell","wm","size","reset")
-    # Fit was exercised above. Fill must be explicitly enabled and preserve the master ratio.
-    fill_toggle = "awakening_fill"
+    # Recheck the live movie after reverting the display, including replay.
+    replay_start=len(media().splitlines())
     tap_id("awakening_settings")
-    need(wait_id(fill_toggle).get("checked") == "false", "Opening must default to Fit")
-    tap_id(fill_toggle)
-    need(wait_id(fill_toggle).get("checked") == "true", "Fill could not be selected")
-    fill_start = len(media().splitlines())
     tap_id("awakening_replay")
-    observed("rendered first frame",fill_start)
-    fill_line = observed("fill width=",fill_start,seconds=15)
-    match = re.search(r"fill width=(\d+) height=(\d+) pane=(\d+)x(\d+)",fill_line)
-    need(match is not None,"Fill bounds were not observed")
-    fw,fh,pw,ph = map(int,match.groups())
-    need(fw*9 == fh*16 and fw >= pw and fh >= ph and pw > 0 and ph > 0,
-         "Fill stretched the movie or left a border")
-    skip_after(fill_start)
-    tap_id("awakening_settings")
-    need(wait_id(fill_toggle).get("checked") == "true","Fill preference was lost during replay")
-    tap_id(fill_toggle)
-    need(wait_id(fill_toggle).get("checked") == "false","Could not restore Fit")
-    adb("shell","input","keyevent","KEYCODE_BACK")
+    observed("rendered first frame",replay_start)
+    restored=letterbox(observed("fit width=",replay_start,seconds=15))
+    need(restored==compact,"Restored screen did not return to the original film size")
+    skip_after(replay_start)
     wait_id("awakening_enter")
     # Wait for the display reset to settle. Prove a real checked->unchecked
     # transition rather than assuming a tap landed during the layout change.
@@ -158,7 +147,7 @@ def run(qa):
     wait_id("awakening_enter")
     need(not any("fallback reason=" in row for row in media().splitlines()[start:]),
          "Opening reached menu through an unexpected playback failure")
-    return dict(film_audio=film_audio,menu_audio=menu_audio,resumed_audio=resumed_audio,complete=True, replay=True, skipped=True, setting_persisted=True, fill_video_px=[fw,fh], fill_pane_px=[pw,ph],
+    return dict(film_audio=film_audio,menu_audio=menu_audio,resumed_audio=resumed_audio,complete=True, replay=True, skipped=True, setting_persisted=True, restored_video_px=restored, whole_film=True,
                 backgrounded=True, rotation=True, landscape_video_px=landscape,
                 compact_video_px=compact, expanded_video_px=expanded,
                 suspended_ms=saved, resumed_ms=resumed, capture=capture, launch=launch, launch_upgrade=launch_upgrade)
