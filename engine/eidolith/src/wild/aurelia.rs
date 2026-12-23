@@ -14,6 +14,7 @@ pub(crate) struct Action {
 
 impl VesperWorld {
     pub(crate) fn action_report(&self, out: &mut [i32; 28]) {
+        self.flight_report(out);
         let a = &self.wild.action;
         out[16] = i32::from(a.riding);
         out[17] = i32::from(a.guard);
@@ -37,6 +38,7 @@ impl VesperWorld {
             return false;
         }
         match verb {
+            263 => self.launch_skill(dx, dy),
             259 => {
                 if self.wild.action.anchor.take().is_some() {
                     return true;
