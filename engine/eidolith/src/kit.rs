@@ -279,6 +279,42 @@ impl Kit {
             self.worn &= !bit(n);
         }
     }
+    /// Squared cosine of the half arc, recovery ticks, heavy impact.
+    /// Unloaded ranged weapons retain the baseline close strike.
+    pub(crate) fn handling(&self) -> (f64, i32, bool) {
+        match self.active(HAND) {
+            1 => (0.88, 10, false),                 // thrust
+            13 => (0.36, 9, false),                // sweep
+            14 => (0.64, 6, false),                // twin knives
+            15 => (0.49, 15, true),                // hooked polearm
+            16 => (0.25, 20, true),                // maul
+            SICKLE => (0.42, 8, false),
+            STAFF => (0.70, 14, false),
+            2 | 23 if self.active(ARROWS) != 0 => (0.90, 11, false),
+            WINDLASS if self.active(ARROWS) != 0 => (0.94, 18, true),
+            _ => (0.75, 12, false),
+        }
+    }
+    // Height of the ballistic path at its midpoint in tiles, capped for
+    // low ceilings. Windlass bolts fly flatter than wooden arrows.
+    pub(crate) fn loft(&self, distance: f64) -> f64 {
+        if self.active(ARROWS) == 0 {
+            return 0.;
+        }
+        let factor = match self.active(HAND) {
+            2 => 0.016,
+            23 => 0.010,
+            WINDLASS => 0.003,
+            _ => 0.,
+        };
+        (distance * factor).min(1.)
+    }
+    pub(crate) fn channeling(&self) -> bool {
+        self.wearing(STAFF)
+    }
+    pub(crate) fn buckler(&self) -> bool {
+        self.wearing(6)
+    }
     pub(crate) fn reach(&self) -> i32 {
         match self.active(HAND) {
             2 | 23 if self.active(ARROWS) != 0 => 8,
@@ -689,6 +725,25 @@ mod tests {
     use super::*;
 
     #[test]
+    fn melee_arcs_trade_width_for_recovery_and_shields_need_a_free_hand() {
+        let mut k = Kit::default();
+        k.equip(6);
+        k.equip(1);
+        let thrust = k.handling();
+        assert!(k.buckler());
+        k.equip(13);
+        let sweep = k.handling();
+        assert!(sweep.0 < thrust.0 && k.buckler());
+        k.equip(14);
+        assert!(k.handling().1 < sweep.1 && !k.buckler());
+        k.equip(16);
+        let smash = k.handling();
+        assert!(smash.0 < sweep.0 && smash.1 > thrust.1 && smash.2);
+        k.equip(WINDLASS);
+        assert!(!k.handling().2);
+    }
+
+    #[test]
     fn windlass_uses_two_arrows_then_fires_a_single_without_underflow() {
         for (grade, damage) in [(3, 155), (4, 180), (5, 205)] {
             let mut k = Kit {
@@ -699,11 +754,17 @@ mod tests {
             k.equip(grade);
             k.equip(WINDLASS);
             assert_eq!(k.reach(), 10);
+            assert!(k.handling().2);
+            let bolt = k.loft(36.);
+            k.equip(2);
+            assert!(bolt > 0. && k.loft(36.) > bolt);
+            k.equip(WINDLASS);
             assert_eq!(k.strike(100), damage);
             assert_eq!(k.ammo[usize::from(grade - 3)], 1);
             let mut k = Kit::read(&k.encode()).unwrap();
             assert_eq!(k.strike(100), damage - 40);
             assert_eq!(k.active(ARROWS), 0);
+            assert_eq!(k.loft(36.), 0.);
             assert_eq!(k.reach(), 5);
             assert_eq!(k.strike(100), 100);
             assert_eq!(Kit::read(&k.encode()).unwrap(), k);

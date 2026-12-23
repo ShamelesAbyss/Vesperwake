@@ -9,6 +9,11 @@ pub(super) struct Tactics {
     pub dodge: bool,
     flank: i32,
     pierced: bool,
+    pub stagger: bool,
+    critical: bool,
+    arcane: bool,
+    dealt: i32,
+    pub(super) flash: i32,
 }
 
 impl Hunt {
@@ -69,11 +74,25 @@ impl Hunt {
             StarWarden => (48 - 2 * t, 64 - t * t / 20, 15..=26),
             CinderOracle => (t - 24, 14 + arc, 4..=16),
         };
+        // On a crescendo the weak point reels back, then dives across
+        // the normal flight path. Markers, lock-on and strikes all use this pose.
+        let (dx, h) = if self.effect == self.boss.crescendo().0 as i32 + 1 {
+            (dx + (16 - t) * arc / 12, h + arc / 2)
+        } else {
+            (dx, h)
+        };
         let open = self.state == 1
             && self.fight.health() > 1
             && !self.tactics.pierced
             && window.contains(&t);
         (base.0 + side * dx, base.1 - h, open)
+    }
+
+    fn impact(&mut self, before: u32, critical: bool, recovery: i32) {
+        self.tactics.dealt = (before - self.fight.health()).min(4095) as i32;
+        self.tactics.critical = critical && self.tactics.dealt > 0;
+        self.tactics.flash = 24;
+        self.tactics.rearm = recovery;
     }
 
     pub(super) fn publish_tactics(&self, p: &mut [i32; 28]) {
@@ -84,7 +103,12 @@ impl Hunt {
         p[5] = i32::from(open && self.tactics.rearm == 0)
             | (i32::from(self.tactics.dodge) << 1)
             | (i32::from(self.tactics.rearm > 0) << 2)
-            | (i32::from(self.tactics.pierced) << 3);
+            | (i32::from(self.tactics.pierced) << 3)
+            | (i32::from(self.tactics.stagger) << 4)
+            | (i32::from(self.tactics.critical) << 5)
+            | (self.tactics.flash << 6)
+            | (self.tactics.dealt << 11)
+            | (i32::from(self.tactics.arcane) << 23);
         p[6] = self.tactics.span;
         p[7] = self.tactics.flank;
     }
@@ -115,20 +139,26 @@ impl VesperWorld {
         let dot = x * f64::from(dx) + y * f64::from(dy);
         let distance = x * x + y * y;
         let reach = self.roots.kit.reach();
-        // A 30 degree cone and a half-tile trace, including the target.
+        let (arc, recovery, heavy) = self.roots.kit.handling();
+        let norm = distance * f64::from(dx * dx + dy * dy);
+        // All arcs still face forward and trace to the target through air.
         if dot <= 0.
-            || dot * dot < 0.75 * distance * f64::from(dx * dx + dy * dy)
+            || dot * dot < arc * norm
             || distance > f64::from(reach * reach)
         {
             return false;
         }
-        let steps = (2. * x.abs().max(y.abs())).ceil() as i32;
+        // Linear gravity in flight. Reject obstructed arcs before spending
+        // ammunition. Checking both paths prevents a shot through a wall.
+        let loft = self.roots.kit.loft(distance);
+        let steps = (4. * (x.abs().max(y.abs()) + 4. * loft)).ceil() as i32;
         for i in 1..=steps {
             let t = f64::from(i) / f64::from(steps);
-            if self.tile(
-                (self.x + t * x).floor() as i32,
-                (self.y + t * y).floor() as i32,
-            ) != TILE_AIR
+            let col = (self.x + t * x).floor() as i32;
+            let line = self.y + t * y;
+            let arc_y = line - 4. * loft * t * (1. - t);
+            if self.tile(col, line.floor() as i32) != TILE_AIR
+                || (loft > 0. && self.tile(col, arc_y.floor() as i32) != TILE_AIR)
             {
                 return false;
             }
@@ -147,10 +177,30 @@ impl VesperWorld {
                 12
             };
             let a = self.wild.hunt.as_mut().unwrap();
-            let damage = self.roots.kit.strike(a.boss.profile().health / cost);
+            // A precise interrupt in the middle fifth of the windup.
+            let critical = dot * dot >= 0.99 * norm
+                && (2 * a.timer - a.tactics.span).abs() * 5 <= a.tactics.span;
+            // The Bell staff spends a fifth of an existing ward only on a
+            // confirmed interrupt. Keep at least one beat of defense.
+            let arcane = self.roots.kit.channeling() && self.wild.action.ward > 120;
+            if arcane {
+                self.wild.action.ward -= 120;
+            }
+            let before = a.fight.health();
+            let mut damage = self.roots.kit.strike(a.boss.profile().health / cost);
+            if critical {
+                damage += damage / 2;
+            }
+            if arcane {
+                damage += damage / 3;
+            }
+            a.tactics.arcane = arcane;
             a.fight.hit(damage.min(a.fight.health() - 1));
             a.tactics.pierced = true;
-            a.tactics.rearm = 12;
+            // Stagger extends the exposed core after a successful defense.
+            // Never silently cancel or move an already warned strike.
+            a.tactics.stagger = heavy || arcane;
+            a.impact(before, critical, recovery);
         }
         self.wild.serial = (self.wild.serial + 1) % 100000;
         true
@@ -166,6 +216,8 @@ impl VesperWorld {
                     && !self.nearby_resonator(a.x, a.y)
             });
         let a = self.wild.hunt.as_mut().unwrap();
+        let before = a.fight.health();
+        let (_, recovery, _) = self.roots.kit.handling();
         let mut force = self.roots.kit.strike((a.boss.profile().health + 2) / 3);
         if a.tactics.dodge {
             force += force / 2;
@@ -174,7 +226,8 @@ impl VesperWorld {
         a.echo = hollow;
         a.hit = a.follow_up || !self.roots.kit.paired();
         a.follow_up = true;
-        a.tactics.rearm = 12;
+        a.tactics.arcane = false;
+        a.impact(before, a.tactics.dodge, recovery);
         if a.fight.health() == 0 {
             a.state = 4;
         }

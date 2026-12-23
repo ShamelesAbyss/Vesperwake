@@ -200,7 +200,7 @@ fn deep_bell() {
     play(&mut guess, 91);
     assert_eq!(guess.inventory, w.inventory);
     play(&mut guess, 85);
-    assert_eq!(middle(&mut guess), [3, 4, 4, 3]);
+    assert_eq!(middle(&mut guess), [3, 4, 4, 9]);
     play(&mut guess, 89);
     let mut reopened = VesperWorld::decode_save(&guess.encode_save(), SID).unwrap();
     play(&mut reopened, 92);
@@ -272,6 +272,8 @@ fn aimed_regent_from_home_without_guard_or_strike_buttons() {
                     let after = game.vesper().wild_frame();
                     assert_eq!(after[12], p[12] - 15);
                     assert_eq!(after[5] & 9, 8);
+                    assert_eq!((after[5] >> 11) & 4095, p[12] - after[12]);
+                    assert_eq!((after[5] >> 6) & 31, 24);
                     assert!(!game.road_use(sid, after[10] as u32, AIM, aim));
                     shots += 1;
                 }

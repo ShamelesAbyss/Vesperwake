@@ -59,10 +59,29 @@ internal fun aureliaField(b:LumenQuadBatch,road:WaterRoad,input:MobileIntent,x:F
     if(!road.duel)return
     val phase=(tick%18)/18f
     val angle=atan2(ay,ax)
-    val bow=s.worn.hasKit(2) || s.worn.hasKit(23)
-    for(i in 0..14){
-        val turn=angle+(if(bow)0f else (phase-.5f)*2.6f-i*.08f)
-        val r=u*(if(bow).48f+i*.065f else 1.2f-i*.022f)
-        dot(x+cos(turn)*r,y+sin(turn)*r,u*.055f,if(i<4)pearl else gold)
+    val kit=s.worn
+    val bow=kit.hasKit(2) || kit.hasKit(23) || kit.hasKit(26)
+    val thrust=kit.hasKit(1) || bow || kit.hasKit(28)
+    val width=when {
+        kit.hasKit(16)->2.1f
+        kit.hasKit(13) || kit.hasKit(27)->1.8f
+        kit.hasKit(15)->1.6f
+        kit.hasKit(14)->1.28f
+        else->1.05f
+    }
+    val trails=if(kit.hasKit(14))2 else 1
+    for(j in 0 until trails)for(i in 0..14){
+        val fraction=i/14f
+        val sweep=(phase*2f-1f-fraction*.72f).coerceIn(-1f,1f)
+        val turn=angle+if(thrust)0f else sweep*width*.5f*(if(j==0)1 else -1)
+        val r=u*if(thrust).45f+fraction*(.8f+sin(phase*PI).toFloat()*.85f)
+            else (if(kit.hasKit(15))1.7f else 1.18f)-fraction*.34f
+        val hue=when {
+            kit.hasKit(28)->violet
+            kit.hasKit(27)->green
+            i<4->pearl
+            else->gold
+        }
+        dot(x+cos(turn)*r,y+sin(turn)*r,u*if(kit.hasKit(16)).09f else .055f,hue)
     }
 }

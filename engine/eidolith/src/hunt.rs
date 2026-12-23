@@ -832,6 +832,7 @@ impl VesperWorld {
             return;
         }
         a.tactics.rearm = (a.tactics.rearm - 1).max(0);
+        a.tactics.flash = (a.tactics.flash - 1).max(0);
         if a.state >= 4 {
             return;
         }
@@ -973,7 +974,7 @@ impl VesperWorld {
                 a.hit = !safe;
                 a.state = if a.life == 0 { 5 } else { 3 };
                 (a.surface_in, a.timer) = if deep && safe {
-                    a.opening(sustained || shelter || cover || silk || lens || glass || avoided)
+                    a.opening(a.tactics.stagger || sustained || shelter || cover || silk || lens || glass || avoided)
                 } else {
                     (0, 100)
                 };

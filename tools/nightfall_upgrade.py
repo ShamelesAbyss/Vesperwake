@@ -1,4 +1,4 @@
-"""Black-box v3 -> v4 or v4 -> v5 or v5 -> v6 or v6 -> v7 or v7 -> v8. Only entered from smoke_official_apk on a clean verified emulator."""
+"""Black-box v3 -> v4 or v4 -> v5 or v5 -> v6 or v6 -> v7 or v7 -> v8 or v8 -> v9. Only entered from smoke_official_apk on a clean verified emulator."""
 import hashlib
 import json
 import re
@@ -7,7 +7,7 @@ import time
 import xml.etree.ElementTree as ET
 from smoke_official_apk import PKG, enter_hero_name, need, stage, verified_discovery_row, xy
 
-from verify_nightfall_upgrade import CONVERGENCE as BASELINE, OVERDRIVE, WAYFARER, RAINLINE, HEARTSTRIKE
+from verify_nightfall_upgrade import CONVERGENCE as BASELINE, OVERDRIVE, WAYFARER, RAINLINE, HEARTSTRIKE, AURELIA
 
 
 def digest(path):
@@ -19,7 +19,7 @@ def mine_behind(baseline, adb, wait, stock, radial=False):
     # Mine a block behind the planned eastward walk. Empty hotbars cannot
     # establish whether inventory was preserved or reset to its defaults.
     l,t,r,b = xy(wait("Vesperwake world",prefix=True))
-    _,dock,_,_ = xy(wait("Jump" if baseline in (OVERDRIVE,WAYFARER,RAINLINE,HEARTSTRIKE) else "Vesperwake inventory hotbar"))
+    _,dock,_,_ = xy(wait("Jump" if baseline in (OVERDRIVE,WAYFARER,RAINLINE,HEARTSTRIKE,AURELIA) else "Vesperwake inventory hotbar"))
     width,height = r-l, min(dock,b)-t
     initial = sum(stock().values())
     if radial:
@@ -43,8 +43,8 @@ def mine_behind(baseline, adb, wait, stock, radial=False):
 def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_setting):
     old = args.previous or args.apk
     baseline=digest(old)
-    first = {BASELINE:3, OVERDRIVE:4, WAYFARER:5, RAINLINE:6, HEARTSTRIKE:7}.get(baseline)
-    need(baseline in (BASELINE,OVERDRIVE,WAYFARER,RAINLINE,HEARTSTRIKE), "Unexpected official baseline artifact")
+    first = {BASELINE:3, OVERDRIVE:4, WAYFARER:5, RAINLINE:6, HEARTSTRIKE:7, AURELIA:8}.get(baseline)
+    need(baseline in (BASELINE,OVERDRIVE,WAYFARER,RAINLINE,HEARTSTRIKE,AURELIA), "Unexpected official baseline artifact")
     if args.previous and baseline == BASELINE:
         need(digest(args.apk) == OVERDRIVE, "Expected the exact published Overdrive update")
     abi = adb("shell", "getprop", "ro.product.cpu.abilist").strip()
@@ -85,7 +85,7 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
 
     def move(number, before):
         left,top,right,bottom = xy(wait("Vesperwake world",prefix=True))
-        _,dock,_,_ = xy(wait("Jump" if baseline in (OVERDRIVE,WAYFARER,RAINLINE,HEARTSTRIKE) or "candidate" in report else "Vesperwake inventory hotbar"))
+        _,dock,_,_ = xy(wait("Jump" if baseline in (OVERDRIVE,WAYFARER,RAINLINE,HEARTSTRIKE,AURELIA) or "candidate" in report else "Vesperwake inventory hotbar"))
         y = top + int((min(bottom,dock)-top)*.76)
         adb("shell","input","touchscreen","swipe",left+int((right-left)*.16),y,
             left+int((right-left)*.35),y,1150,limit=20)
@@ -96,7 +96,7 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
             # Seed 142 has a ledge east of spawn. A player straddling its
             # edge has no markable footing. Take one more real step and
             # require the same missing mark, never infer a coordinate.
-            if baseline not in (OVERDRIVE,WAYFARER,RAINLINE,HEARTSTRIKE) or str(error)!=f"Fresh world never reported trailmark {number}":
+            if baseline not in (OVERDRIVE,WAYFARER,RAINLINE,HEARTSTRIKE,AURELIA) or str(error)!=f"Fresh world never reported trailmark {number}":
                 raise
             png(f"v{first}-step.png")
             adb("shell","input","touchscreen","swipe",left+int((right-left)*.16),y,
@@ -187,7 +187,7 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
         select_hero()
         create_continent(1,"Starfall","Nightfall")
         checkpoint(f"v{first}-landing",hero="Lark",seed=142)
-        mine_behind(baseline,adb,wait,stock)
+        mine_behind(baseline,adb,wait,stock,radial=first>=8)
         start=position(1)
         saved=move(2,start)
         inventory=stock()
@@ -227,7 +227,7 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
         close()
         need(resume()==(saved,inventory),"Update failed to reopen after upgrade")
         wait("Equipment · Lark")
-        if first==7:
+        if first>=7:
             for label in ("Jump","Guard","Ward","Hook","Mount","Interact","Auto select","Aim mode",
                           "Cycle profile","Smart Cursor","Target lock"):
                 wait(label)
@@ -235,7 +235,7 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
             tap("Pause")
             tap_setting("Edit HUD layout")
             wait("Shrink selected control")
-            checkpoint("v8-editor",original=old_box)
+            checkpoint(f"v{first+1}-editor",original=old_box)
             tap("Shrink selected control")
             tap("Save")
             settle()
@@ -248,9 +248,9 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
             adb("shell","input","touchscreen","swipe",cx,cy,cx-(x1-x0),cy+(y1-y0)//2,1200,limit=20)
             time.sleep(.6)
             need(stock()==before_aim,"Aim Only consumed or mined a block")
-            checkpoint("v8-aim-only",inventory=before_aim)
+            checkpoint(f"v{first+1}-aim-only",inventory=before_aim)
             tap("Aim mode")
-        mine_behind(baseline,adb,wait,stock,radial=first==7)
+        mine_behind(baseline,adb,wait,stock,radial=first>=7)
         more=stock()
         need(sum(more.values())>sum(inventory.values()),"No progress after upgrade")
         checkpoint(f"v{first+1}-play",inventory=more)
@@ -258,9 +258,9 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
         need(resume()==(saved,more),"Further progress lost on cold reopen")
         wait("Equipment · Lark")
         checkpoint(f"v{first+1}-reopened",inventory=more,position=saved,hero="Lark")
-        if first==7:
+        if first>=7:
             need(xy(wait("Use"))==resized,"Custom control bounds lost on cold reopen")
-            checkpoint("v8-layout-return",control=resized)
+            checkpoint(f"v{first+1}-layout-return",control=resized)
         # Exercise the same title path as a player who has just created a
         # new Hero. Never rebind the existing Hero to the test expedition.
         close()
@@ -282,7 +282,7 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
         wait("Equipment · Lark")
         need((position(1),stock())==(saved,more),"Binding Wren affected Starfall")
         checkpoint(f"v{first+1}-original-return",hero="Lark",position=saved,inventory=more)
-        stage("SIGNED_AURELIA_UPGRADE_PASS" if first==7 else "SIGNED_HEARTSTRIKE_UPGRADE_PASS" if first==6 else "SIGNED_RAINLINE_UPGRADE_PASS")
+        stage("SIGNED_PARALLAX_UPGRADE_PASS" if first==8 else "SIGNED_AURELIA_UPGRADE_PASS" if first==7 else "SIGNED_HEARTSTRIKE_UPGRADE_PASS" if first==6 else "SIGNED_RAINLINE_UPGRADE_PASS")
 
     def upgrade_overdrive():
         uid=install(old,4)
@@ -334,7 +334,7 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
 
     adb("shell","input","keyevent","KEYCODE_WAKEUP")
     adb("shell","wm","dismiss-keyguard")
-    if baseline in (WAYFARER,RAINLINE,HEARTSTRIKE):
+    if baseline in (WAYFARER,RAINLINE,HEARTSTRIKE,AURELIA):
         return upgrade_nightfall()
     if baseline==OVERDRIVE:
         return upgrade_overdrive()

@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.0.9 · [Parallax](release/v0.0.9.md) · in qualification
+
+- Give each of the ten hunts a distinct third attack, longer warning and moving weak point during its final health band.
+- Reward accurate interrupts and give each weapon a different attack arc or timing. Show actual damage, critical hits and stagger.
+- Check arrow clearance, shorten buckler recovery and allow the Bell staff to channel a ward.
+- Add profile-specific touch offsets and let manual aim release a hunt lock.
+
 ## v0.0.8 · [Aurelia](release/v0.0.8.md)
 
 - Move, resize or swap actions and save separate arrangements for compact and expanded screens.

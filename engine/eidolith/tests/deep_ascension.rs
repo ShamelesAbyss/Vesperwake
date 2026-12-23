@@ -136,6 +136,7 @@ fn claim(w: &mut VesperWorld, id: i32) {
     wild(w, 85);
     let life = w.wild_frame()[16];
     let mut witnessed = 0;
+    let mut final_warnings = 0;
     let mut openings = 0;
     if matches!(id, 3 | 6 | 8) {
         // Let one full windup elapse without guarding. Silk earned in the
@@ -167,6 +168,12 @@ fn claim(w: &mut VesperWorld, id: i32) {
         match p[14] {
             1 => {
                 assert!(p[15] >= 80);
+                if p[13] == 3 {
+                    if final_warnings % 3 == 0 {
+                        assert_eq!(p[19], Boss::ALL[id as usize - 1].crescendo().0 as i32 + 1);
+                    }
+                    final_warnings += 1;
+                }
                 witnessed |= 1 << p[19];
                 wait(w, 30);
                 assert_eq!(&p[17..21], &w.wild_frame()[17..21]);
@@ -198,7 +205,11 @@ fn claim(w: &mut VesperWorld, id: i32) {
                 let effects = Boss::ALL[id as usize - 1].profile().effects;
                 assert_eq!(
                     witnessed,
-                    (1 << (effects[0] as i32 + 1)) | (1 << (effects[1] as i32 + 1))
+                    (1 << (effects[0] as i32 + 1))
+                        | (1 << (effects[1] as i32 + 1))
+                        // Easy can finish the fight during the second band.
+                        | (i32::from(final_warnings > 0)
+                            << (Boss::ALL[id as usize - 1].crescendo().0 as i32 + 1))
                 );
                 let unclaimed = VesperWorld::decode_save(&w.encode_save(), SID).unwrap();
                 assert_eq!(unclaimed.wild_frame()[12], bits);

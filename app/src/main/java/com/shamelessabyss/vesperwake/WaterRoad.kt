@@ -196,7 +196,25 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         10->"Oracle Glass / resist embers and pierce harder"
         else->"Take relic"
     }
-    fun attack()=when(wild?.get(19)){
+    // Indexed by the published WLD1 boss and effect, never by a visual timer.
+    fun crescendoName():String? {
+        val p=wild ?: return null
+        if(p[13]!=3 || p[14] !in 1..2)return null
+        return when(p[11]*100+p[19]){
+            110->"Briar Bloom"
+            209->"Bell Rift"
+            302->"Coral Lance"
+            411->"Star Squall"
+            507->"Kiln Blast"
+            603->"Trench Break"
+            701->"Binding Hymn"
+            808->"Waxfire"
+            906->"Sky Needle"
+            1004->"Final Hush"
+            else->null
+        }
+    }
+    fun attack()=crescendoName() ?: when(wild?.get(19)){
         1->"Snare";2->"Thorns";3->"Quake";4->"Silence";5->"Undertow"
         6->"Lightning";7->"Gust";8->"Ember";9->"Fracture";10->"Spores";11->"Meteor";else->"Listen"
     }
@@ -906,6 +924,30 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
                 b.fen(piece,if(p[11]==8)1 else 0,xx-u,yy-1.1f*u,2*u,2.2f*u,if(p[11]==10)0xffff9966.toInt() else -1,j%2==1)
             }
         }
+        // The crown splits into orbiting shards. Its outer points contract
+        // on the native impact beat. Keep the core and danger line unobscured.
+        if(p[13]==3 && p[14] in 1..3 && b.canFitScene(48)){
+            val burst=crescendoName()!=null
+            val n=5+p[11]%6
+            val radius=if(burst)4.1f-clock*1.5f else 2.65f
+            val turn=if(p[11]%2==0)-1f else 1f
+            val hue=if(burst)0xffffd579.toInt() else 0xffdc97ff.toInt()
+            for(i in 0 until n){
+                val a=i*6.2831853f/n + turn*(t*.52f+if(burst)clock*1.6f else 0f)
+                val dx=cos(a)
+                val dy=sin(a)
+                val reach=radius+.22f*sin(t*3f+i)
+                val px=x+u*dx*reach
+                val py=y+u*dy*reach*.82f
+                val q=u*if(burst).13f else .08f
+                b.rect(px-q,py-q,px+q,py+q,hue)
+                if(burst){
+                    val tx=px+dx*u*.29f
+                    val ty=py+dy*u*.29f
+                    b.rect(tx-q*.52f,ty-q*.52f,tx+q*.52f,ty+q*.52f,0xfffff3d4.toInt())
+                }
+            }
+        }
         val art=when(p[11]){1->FenArt.REGENT;2->FenArt.CARILLON;3->FenArt.WIDOW;4->FenArt.SCRIBE;else->FenArt.MASK}
         val size=if(p[14]==4)2.1f*u else 5f*u
         if(b.artReady) {
@@ -928,6 +970,24 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
                 b.flags[slot]=14 or crit
             }
         } else b.strokeRect(x-size/2,y-size/2,x+size/2,y+size/2,3f,color,crit)
+        val flash=p[5] ushr 6 and 31
+        if(flash>0 && (p[5] ushr 11 and 4095)>0 && b.canFitScene(16)){
+            val critical=p[5] and 32!=0
+            val f=1f-flash/24f
+            val hue=((flash*10) shl 24) or when {
+                p[5] and (1 shl 23)!=0 -> 0xdc97ff
+                critical -> 0xffbc48
+                else -> 0xa0faf1
+            }
+            for(i in 0 until if(critical)14 else 8){
+                val a=i*2.4f
+                val reach=(.25f+f*(1.1f+i%4*.27f))*u
+                val px=x+cos(a)*reach
+                val py=socket+sin(a)*reach+f*f*u
+                val q=(.095f-.06f*f)*u
+                b.rect(px-q,py-q,px+q,py+q,hue)
+            }
+        }
         if(p[14]==4 || p[8]==88 || p[5] and 1!=0){
             val center=socket
             val radius=if(p[14]==4).51f*u else .36f*u
