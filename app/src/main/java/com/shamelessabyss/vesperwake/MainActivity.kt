@@ -4666,8 +4666,25 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 for(moth in p.moths) {
                     val x=mx+(moth.x-cx).toFloat()*u; val y=my+(moth.y-cy).toFloat()*u
                     if(x>=-u && x<=width+u && y>=-u && y<=height+u) {
-                        val flap=if(canAnimateField) ((p.clockTicks/3+moth.lanternX) and 3L).toInt() else 0
-                        vkFgBatch.fen(FenArt.MOTH,flap,x-.42f*u,y-.31f*u,.84f*u,.62f*u)
+                        val rest=moth.behavior==MothBehavior.SHELTER
+                        val beat=if(canAnimateField && !rest) (p.clockTicks%12+moth.lanternX%4*3+24).rem(12L).toInt() else 0
+                        val flap=beat/3
+                        val art=FenArt.MOTH
+                        if(!canAnimateField || !vkFgBatch.artReady || !vkFgBatch.canFitScene(2)) {
+                            vkFgBatch.fen(art,flap,x-.42f*u,y-.31f*u,.84f*u,.62f*u)
+                        } else {
+                            // The original four painted frames carry the full flap.
+                            // Keep their shared body seam fixed as the wing tips bank.
+                            val phase=beat/12f
+                            val left=.42f*u*(.72f+.28f*MirrorMothPose.wingSpread(phase,rest,false))
+                            val right=.42f*u*(.72f+.28f*MirrorMothPose.wingSpread(phase,rest,true))
+                            val s=(art.x+flap*(art.w+4))/512f
+                            val middle=s+art.w/1024f
+                            val top=art.y/512f
+                            val bottom=top+art.h/512f
+                            vkFgBatch.textured(x-left,y-.31f*u,x,y+.31f*u,s,top,middle,bottom,-1,LumenQuadBatch.TEX_SCENE)
+                            vkFgBatch.textured(x,y-.31f*u,x+right,y+.31f*u,middle,top,s+art.w/512f,bottom,-1,LumenQuadBatch.TEX_SCENE)
+                        }
                     }
                 }
                 // Wildlife (Mosskippers & Glassbacks)
