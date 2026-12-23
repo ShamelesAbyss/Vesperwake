@@ -231,6 +231,16 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
             for label in ("Jump","Guard","Ward","Hook","Mount","Interact","Auto select","Aim mode",
                           "Cycle profile","Smart Cursor","Target lock"):
                 wait(label)
+            old_box=xy(wait("Use"))
+            tap("Pause")
+            tap_setting("Edit HUD layout")
+            wait("Shrink selected control")
+            checkpoint("v8-editor",original=old_box)
+            tap("Shrink selected control")
+            tap("Save")
+            settle()
+            resized=xy(wait("Use"))
+            need(resized[2]-resized[0]<old_box[2]-old_box[0],"Attack control did not shrink")
             before_aim=stock()
             tap("Aim mode")
             x0,y0,x1,y1=xy(wait("Use"))
@@ -248,6 +258,9 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
         need(resume()==(saved,more),"Further progress lost on cold reopen")
         wait("Equipment · Lark")
         checkpoint(f"v{first+1}-reopened",inventory=more,position=saved,hero="Lark")
+        if first==7:
+            need(xy(wait("Use"))==resized,"Custom control bounds lost on cold reopen")
+            checkpoint("v8-layout-return",control=resized)
         # Exercise the same title path as a player who has just created a
         # new Hero. Never rebind the existing Hero to the test expedition.
         close()

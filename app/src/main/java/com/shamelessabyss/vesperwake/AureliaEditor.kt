@@ -180,5 +180,8 @@ internal fun editAurelia(owner:Activity, deck:NightDeck, prefs:SharedPreferences
             if(draft==defaults)edit.remove(key) else edit.putString(key,draft.record())
             edit.apply()
             deck.requestLayout()
-        }.create().apply { setOnShowListener { window?.setLayout(-1,-1) } }
+        }.create().apply { setOnShowListener {
+            getButton(AlertDialog.BUTTON_POSITIVE)?.isAllCaps=false
+            window?.setLayout(-1,-1)
+        } }
 }

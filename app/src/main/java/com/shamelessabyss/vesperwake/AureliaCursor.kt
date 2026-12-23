@@ -27,6 +27,8 @@ internal class AureliaCursor(private val context:Context) {
     @Volatile var sensitivity=100;private set
     @Volatile var dead=15;private set
     @Volatile var point:WorldPoint?=null;private set
+    @Volatile private var pinned=false
+    @Volatile private var vector:WorldPoint?=null
     @Volatile var direct=false;private set
     @Volatile var held=false;private set
     @Volatile var dragging=false;private set
@@ -71,7 +73,7 @@ internal class AureliaCursor(private val context:Context) {
         notice=Toast.makeText(context,label,Toast.LENGTH_SHORT).apply { show() }
     }
     fun toggleSmart(){
-        smart=!smart
+        smart=!smart; pinned=false
         prefs.edit().putBoolean(key+"smart",smart).apply()
         message(if(smart)"Smart Cursor" else "Manual Cursor")
     }
@@ -127,7 +129,7 @@ internal class AureliaCursor(private val context:Context) {
         if(locked && (road?.wild?.get(11)!=boss || road?.wild?.get(14) !in 1..3))locked=false
     }
     fun cancel(){
-        finger=-1;direct=false;held=false;dragging=false;point=null;locked=false;unit=0f
+        finger=-1;direct=false;held=false;dragging=false;point=null;locked=false;unit=0f;vector=null;pinned=false
     }
     fun shortPress()=SystemClock.uptimeMillis()-pressed<125
     fun press(){pressed=SystemClock.uptimeMillis();held=true;dragging=false;lastTouch=pressed}
@@ -137,7 +139,10 @@ internal class AureliaCursor(private val context:Context) {
         val mag=hypot(x,y)
         if(mag<dead/100f)return
         val distance=(mag*sensitivity/100f).coerceIn(.06f,1f)*ToolRay.MAX_RANGE
-        point=WorldPoint(heroX+x/mag*distance,heroY+y/mag*distance)
+        val ray=WorldPoint((x/mag*distance).toDouble(),(y/mag*distance).toDouble())
+        vector=ray
+        pinned=false
+        point=WorldPoint(heroX+ray.x,heroY+ray.y)
         dragging=true
         lastTouch=SystemClock.uptimeMillis()
     }
@@ -147,6 +152,7 @@ internal class AureliaCursor(private val context:Context) {
         val i=e.actionIndex
         val id=e.getPointerId(i)
         fun sample(x:Float,y:Float) {
+            pinned=true
             point=WorldPoint.project(x,if(offset)y-unit else y,mx,my,cameraX,cameraY,unit)
             lastTouch=SystemClock.uptimeMillis()
             moved=moved || hypot(x-startX,y-startY)>.2f*unit
@@ -175,7 +181,8 @@ internal class AureliaCursor(private val context:Context) {
     fun resolve(base:MobileIntent,x:Double,y:Double,road:WaterRoad?,trigger:Boolean=false):MobileIntent {
         val w=road?.wild
         val tracking=locked && !direct && !dragging && !base.aimActive && w!=null && w[11]==boss && w[14] in 1..3
-        val saved=point
+        val ray=vector
+        val saved=if(dragging && ray!=null)WorldPoint(x+ray.x,y+ray.y) else point
         val follow=movement && !direct && !dragging && !base.aimActive && !tracking &&
             (abs(base.moveAxis)>.1 || abs(base.moveVerticalAxis)>.1) && saved==null
         val manual=direct || dragging
@@ -197,7 +204,7 @@ internal class AureliaCursor(private val context:Context) {
             (direct && fire && now-since>=160) || (!manual && fire && base.mineRequested)
         val cursor=target ?: WorldPoint(x+ax*ToolRay.MAX_RANGE,y+ay*ToolRay.MAX_RANGE)
         return base.copy(aimX=ax,aimY=ay,aimActive=true,mineRequested=use,point=cursor,
-            smart=smart && !direct,locked=tracking,aimStick=if(manual)null else base.aimStick)
+            smart=smart && !(pinned && target!=null && !tracking),locked=tracking,aimStick=if(manual)null else base.aimStick)
     }
 }
 
