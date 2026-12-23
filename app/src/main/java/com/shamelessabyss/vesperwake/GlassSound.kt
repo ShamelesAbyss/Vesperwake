@@ -137,6 +137,11 @@ internal class GlassSound(context: Context, private val titleOnly:Boolean=false)
         sync()
     }
 
+    fun pictureReady() {
+        assertMain()
+        if(!closed && titleOnly)sync()
+    }
+
     fun clearTitle() {
         score?.clear()
         if(!closed && titleOnly)abandonFocus(resetPolicy=policy.canPlay)

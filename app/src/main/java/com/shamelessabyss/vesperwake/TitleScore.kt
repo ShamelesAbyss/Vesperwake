@@ -24,7 +24,17 @@ internal class TitleScore(
     private var running=false
     private var seeking=false
     private var gain=0f
-    private var drift=false
+    private var drift=0
+    private var rate=1f
+    private var adjustRate=true
+    // Never call setPlaybackParams on a paused player (it starts playback).
+    private fun pace(p:MediaPlayer,target:Float) {
+        if(!adjustRate || !running || abs(rate-target)<.004f)return
+        try {
+            p.playbackParams=p.playbackParams.setPitch(1f).setSpeed(target)
+            rate=target
+        } catch(_:RuntimeException) { adjustRate=false }
+    }
     private var failed=false
     private val channel get()=if(clock==null)AudioChannel.MUSIC else AudioChannel.CINEMATIC
     private val monitor=object:Runnable {
@@ -35,13 +45,20 @@ internal class TitleScore(
             if(time<0) { pause();return }
             guarded {
                 val delta=p.currentPosition-time
-                // A single late display callback must never interrupt the score.
-                if(abs(delta)>155 && drift && time<29_850){
+                // A late frame must not restart Vorbis playback. Slew slowly
+                // at constant pitch. Seek only after a sustained discontinuity.
+                drift=when {
+                    delta>500 -> maxOf(0,drift)+1
+                    delta< -500 -> minOf(0,drift)-1
+                    else -> 0
+                }
+                if(abs(drift)>=3 && time<29_500){
                     Log.i("VesperScore","realign_ms=$delta")
+                    pace(p,1f)
                     align(p,time)
                 } else {
-                    drift=abs(delta)>155
-                    handler.postDelayed(this,480)
+                    pace(p,if(abs(delta)<55)1f else 1f-(delta/4000f).coerceIn(-.035f,.035f))
+                    handler.postDelayed(this,400)
                 }
             }
         }
@@ -65,6 +82,8 @@ internal class TitleScore(
                 if(ready && !running && !seeking)begin(live)
                 return@guarded
             }
+            rate=1f
+            adjustRate=true
             val p=MediaPlayer()
             player=p
             p.setAudioAttributes(attributes)
@@ -81,7 +100,7 @@ internal class TitleScore(
             p.setOnSeekCompleteListener { current ->
                 if(player===current && seeking)guarded {
                     seeking=false
-                    if(gain>0f)play(current)
+                    if(gain>0f && (clock?.invoke() ?: 0)>=0)play(current)
                 }
             }
             p.setOnErrorListener { current,what,extra ->
@@ -95,11 +114,13 @@ internal class TitleScore(
     private fun begin(p:MediaPlayer){
         val time=clock?.invoke()
         if(time==null)play(p)
-        else if(time>=0)align(p,time)
+        else if(time>=0) {
+            if(abs(p.currentPosition-time)<=95)play(p) else align(p,time)
+        }
     }
     private fun align(p:MediaPlayer,time:Int){
         handler.removeCallbacks(monitor)
-        drift=false
+        drift=0
         seeking=true
         p.seekTo(time.coerceIn(0,(p.duration-1).coerceAtLeast(0)).toLong(),MediaPlayer.SEEK_CLOSEST)
     }
@@ -113,7 +134,7 @@ internal class TitleScore(
     fun pause(){
         handler.removeCallbacks(monitor)
         gain=0f
-        if(running)guarded {player?.pause()}
+        if(running)guarded {player?.let { pace(it,1f); it.pause() }}
         running=false
     }
     fun release(){
@@ -123,7 +144,7 @@ internal class TitleScore(
         ready=false
         seeking=false
         running=false
-        drift=false
+        drift=0
         gain=0f
         p?.release()
     }
