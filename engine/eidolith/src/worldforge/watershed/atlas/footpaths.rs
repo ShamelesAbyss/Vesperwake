@@ -11,6 +11,7 @@ struct Hike {
     w: VesperWorld,
     sid: u64,
     event: u64,
+    limit: u32,
     steps: u32,
     jumps: u32,
     dug: u32,
@@ -23,7 +24,7 @@ impl Hike {
         self.steps += 1;
         self.jumps += u32::from(jump);
         assert!(
-            self.steps < 60_000 && !self.w.blocked(self.w.x, self.w.y),
+            self.steps < self.limit && !self.w.blocked(self.w.x, self.w.y),
             "blocked {} {} grounded {} hp {} vy {} stock {:?} steps {}",
             self.w.x,
             self.w.y,
@@ -57,7 +58,7 @@ impl Hike {
         false
     }
     fn rest(&mut self) {
-        for _ in 0..180 {
+        for _ in 0..12_000 {
             if self.w.is_grounded() {
                 return;
             }
@@ -65,32 +66,66 @@ impl Hike {
         }
         panic!("No footing at {},{}", self.w.x, self.w.y);
     }
-    fn climb(&mut self, lip: i32) {
+    fn climb(&mut self, lip: i32) -> bool {
         self.rest();
         let x = self.col();
         let y = self.floor();
         self.step(0., false);
         let up = (y - lip).min(2);
+        if self.w.inventory.iter().sum::<i32>() == 0 {
+            // Take a few loose blocks within reach on either shoulder.
+            for dx in [1, -1, 2, -2, 3, -3, 4, -4] {
+                for dy in [0, -1, -2, 1, -3, 2, -4] {
+                    self.mine(x + dx, y + dy);
+                    if self.w.inventory.iter().sum::<i32>() >= 4 {
+                        break;
+                    }
+                }
+                if self.w.inventory.iter().sum::<i32>() >= 4 {
+                    break;
+                }
+            }
+        }
         self.step(0., true);
         for _ in 0..17 {
             if self.w.y + 0.72 < f64::from(y - up) {
-                assert!(
-                    self.build(x, y - up),
-                    "build {x} {} {:?}",
-                    y - up,
-                    self.w.inventory
-                );
+                // Reuse a temporary foothold when scaling a tall face.
+                // Never mine native rock out from under the landing.
+                if self.w.edits.get(&(x, y)).is_some_and(|&t| t != TILE_AIR)
+                    && self.w.natural(x, y) == TILE_AIR
+                    && !self.w.flowing(x, y - up)
+                {
+                    assert!(self.mine(x, y));
+                }
+                if !self.build(x, y - up) {
+                    assert!(
+                        self.w.flowing(x, y - up),
+                        "no foothold {x} {} edits {} {:?}",
+                        y - up,
+                        self.w.edits.len(),
+                        self.w.inventory
+                    );
+                    self.rest();
+                    return false;
+                }
                 self.rest();
                 assert_eq!(self.floor(), y - up);
-                return;
+                return true;
             }
             self.step(0., false);
         }
         panic!("low roof {x} {y}");
     }
+    fn cut_step(&mut self, next: i32, floor: i32) {
+        for up in 2..=4 {
+            if self.w.tile(next, floor - up) != TILE_AIR {
+                assert!(self.mine(next, floor - up), "wet bank {next} {floor}");
+            }
+        }
+    }
     fn walk(&mut self, x: i32) {
         let target = f64::from(x) + 0.5;
-        for _ in 0..30_000 {
+        for _ in 0..self.limit {
             let delta = target - self.w.x;
             if delta.abs() < 0.07 {
                 self.rest();
@@ -117,7 +152,13 @@ impl Hike {
             }
             // Follow the upper contour at cliffs instead of tunnelling
             // below the landmarks. Use stone from the wall for a foothold.
-            if self.w.tile(next, floor - 3) != TILE_AIR {
+            if (3..=4).any(|up| self.w.tile(next, floor - up) != TILE_AIR) {
+                if self.w.flowing(self.col(), floor - 2) {
+                    // Deep water disallows placing loose dirt. Cut a stair
+                    // into the opposite bank and leave the wet cell open.
+                    self.cut_step(next, floor);
+                    continue;
+                }
                 if self.w.inventory.iter().sum::<i32>() == 0 {
                     let mut got = false;
                     for tx in [next, self.col() - axis as i32] {
@@ -138,7 +179,10 @@ impl Hike {
                         self.w.mineral_at(next, floor - 3)
                     );
                 }
-                self.climb(floor - 2);
+                if !self.climb(floor - 2) {
+                    // Water can arrive while airborne.
+                    self.cut_step(next, floor);
+                }
                 continue;
             }
             self.step(axis, true);
@@ -158,7 +202,7 @@ impl Hike {
         );
     }
     fn descend(&mut self, goal: i32) {
-        for _ in 0..500 {
+        for _ in 0..4096 {
             let x = self.col();
             let y = self.floor();
             if y >= goal {
@@ -197,6 +241,7 @@ impl Hike {
             self.col(),
             self.floor()
         );
+        let binding = self.w.roots_frame(31);
         let pose = (self.w.x, self.w.y, self.w.inventory, self.w.roots_frame(98));
         let saved = self.w.encode_save();
         self.sid += 1;
@@ -206,6 +251,7 @@ impl Hike {
             (self.w.x, self.w.y, self.w.inventory, self.w.roots_frame(98)),
             pose
         );
+        assert_eq!(self.w.roots_frame(31), binding);
         assert_eq!(self.w.tool_tier, 2);
         println!(
             "REOPEN site {i} at {},{} mask {:03x}",
@@ -221,63 +267,115 @@ fn all_nine_from_one_landing() {
     // Exercise the same four worlds on every change, including the
     // holdout. The route uses the atlas to choose goals, never to move.
     for seed in [142_i64, 12, -905, 8] {
-        let key = WorldKey {
-            size: Size::Tiny,
-            seed,
-            id: [73; 16],
-        };
-        let w = VesperWorld::begin_continental_versioned(key, UNIFIED, 1).unwrap();
-        let p = w.world_plan().unwrap();
-        let atlas = p.watershed.as_ref().unwrap().atlas.as_ref().unwrap();
-        let sites = atlas.places.map(|(x, y)| (x, y - p.y_offset));
-        let mut h = Hike {
-            w,
-            sid: 1,
-            event: 0,
-            steps: 0,
-            jumps: 0,
-            dug: 0,
-            placed: 0,
-        };
-        println!("START {seed} {} {sites:?}", h.col());
-        h.walk(sites[7].0);
-        let lip = h.floor();
-        h.descend(sites[7].1);
-        // First Light Below has flint in its cap, then copper on the
-        // west wall. Earn the pick before going down to Honey Saint.
-        use crate::vesper_world::{RECIPE_COPPER_PICK, RECIPE_FLINT_KNIFE};
-        let (bore, depth) = sites[7];
-        assert!(h.w.craft_mineral_tool(RECIPE_FLINT_KNIFE));
-        h.walk(bore - 3);
-        for (dx, dy) in [(-4, -1), (-4, -2), (-5, -1)] {
-            assert!(
-                h.mine(bore + dx, depth + dy),
-                "wall {dx} {dy} at {},{}",
-                h.w.x,
-                h.w.y
-            );
-        }
-        assert!(h.w.craft_mineral_tool(RECIPE_COPPER_PICK));
-        h.walk(bore);
-        h.visit(7);
-        while h.floor() > lip {
-            h.climb(lip);
-        }
-        let mut route = [0, 2, 3, 4, 5, 6, 8];
-        // Start with the closer coast, then traverse the continent.
-        let side = if h.col() < 0 { 1 } else { -1 };
-        route.sort_by_key(|i| side * sites[*i].0);
-        for i in route {
-            h.walk(sites[i].0);
-            h.visit(i);
-        }
-        h.walk(sites[1].0);
-        h.descend(sites[1].1);
-        h.visit(1);
-        assert_eq!(h.w.roots_frame(98)[1], 511);
-        println!(
-            "FULL_ROUTE seed={seed} ticks={} jumps={} dug={} built={} mask=511",
-            h.steps, h.jumps, h.dug, h.placed
+        travel(seed, Size::Tiny, false);
+        travel(seed, Size::Tiny, true);
+    }
+}
+
+#[test]
+#[ignore = "opt-in traversal of 3.5 million fixed ticks from Small through Titanic"]
+fn single_life_across_the_larger_continents() {
+    for (seed, size) in [
+        (142, Size::Small),
+        (12, Size::Medium),
+        (-905, Size::Large),
+        (8, Size::Vast),
+        (1963716225, Size::Colossal),
+        (91, Size::Titanic),
+    ] {
+        travel(seed, size, true);
+    }
+}
+
+fn travel(seed: i64, size: Size, sworn: bool) {
+    let key = WorldKey {
+        size,
+        seed,
+        id: [73; 16],
+    };
+    let w = if sworn {
+        VesperWorld::begin_oath_versioned(key, [45; 16], UNIFIED, 1)
+    } else {
+        VesperWorld::begin_continental_versioned(key, UNIFIED, 1)
+    }
+    .unwrap();
+    assert_eq!(w.roots_frame(31)[1], i32::from(sworn));
+    let p = w.world_plan().unwrap();
+    let atlas = p.watershed.as_ref().unwrap().atlas.as_ref().unwrap();
+    let sites = atlas.places.map(|(x, y)| (x, y - p.y_offset));
+    let mut h = Hike {
+        w,
+        sid: 1,
+        event: 0,
+        steps: 0,
+        limit: size.dimensions().0 as u32 * 60,
+        jumps: 0,
+        dug: 0,
+        placed: 0,
+    };
+    println!("START {size:?} {sworn} {seed} {} {sites:?}", h.col());
+    h.walk(sites[7].0);
+    let lip = h.floor();
+    h.descend(sites[7].1);
+    // First Light Below has flint in its cap, then copper on the
+    // west wall. Earn the pick before going down to Honey Saint.
+    use crate::vesper_world::{RECIPE_COPPER_PICK, RECIPE_FLINT_KNIFE};
+    let (bore, depth) = sites[7];
+    assert!(h.w.craft_mineral_tool(RECIPE_FLINT_KNIFE));
+    h.walk(bore - 3);
+    for (dx, dy) in [(-4, -1), (-4, -2), (-5, -1)] {
+        assert!(
+            h.mine(bore + dx, depth + dy),
+            "wall {dx} {dy} at {},{}",
+            h.w.x,
+            h.w.y
         );
+    }
+    assert!(h.w.craft_mineral_tool(RECIPE_COPPER_PICK));
+    h.walk(bore);
+    h.visit(7);
+    while h.floor() > lip {
+        assert!(h.climb(lip));
+    }
+    let mut route = [0, 2, 3, 4, 5, 6, 8];
+    // Start with the closer coast, then traverse the continent.
+    let side = if h.col() < 0 { 1 } else { -1 };
+    route.sort_by_key(|i| side * sites[*i].0);
+    for i in route {
+        h.walk(sites[i].0);
+        // A deep ravine can approach a bank from below its dry shelf.
+        // Cut headroom and build up to the landing before claiming it.
+        while h.floor() > sites[i].1 {
+            let floor = h.floor();
+            for up in 3..=4 {
+                if h.w.tile(h.col(), floor - up) != TILE_AIR {
+                    assert!(h.mine(h.col(), floor - up), "shelf {} {floor}", h.col());
+                }
+            }
+            assert!(h.climb(sites[i].1));
+        }
+        h.visit(i);
+    }
+    h.walk(sites[1].0);
+    h.descend(sites[1].1);
+    h.visit(1);
+    assert_eq!(h.w.roots_frame(98)[1], 511);
+    println!(
+        "FULL_ROUTE {size:?} {sworn} seed={seed} ticks={} jumps={} dug={} built={} mask=511 edits={}",
+        h.steps, h.jumps, h.dug, h.placed, h.w.edits.len()
+    );
+    if sworn {
+        let before = h.w.roots_frame(98);
+        assert_eq!(h.w.roots_frame(31)[1], 1);
+        h.w.hearth_damage(100);
+        let mut fallen = VesperWorld::decode_save(&h.w.encode_save(), 100).unwrap();
+        assert_eq!(fallen.roots_frame(31)[1], 2);
+        let rev = fallen.roots_frame(3)[1] as u32;
+        assert!(!fallen.roots_use(100, rev, 160));
+        assert!(fallen.roots_use(100, rev, 168));
+        let heir = VesperWorld::decode_save(&fallen.encode_save(), 101).unwrap();
+        assert_eq!(heir.roots_frame(31)[1], 3);
+        assert_eq!(heir.roots_frame(98)[1], before[1]);
+        assert_eq!(heir.tool_tier, 2);
     }
 }
