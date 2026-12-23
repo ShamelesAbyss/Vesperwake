@@ -3,11 +3,11 @@
 set -euo pipefail
 [[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted ]]
 mkdir -p continuity
-old=Vesperwake-v0.0.6-android.apk
+old=Vesperwake-v0.0.7-android.apk
 args=("$old")
 source_sha="$GITHUB_SHA"
 if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
-    args=(signed/Vesperwake-v0.0.7-android.apk --previous "$old")
+    args=(signed/Vesperwake-v0.0.8-android.apk --previous "$old")
     source_sha="$(cat signed/SOURCE-COMMIT.txt)"
 fi
 trap 'adb -s emulator-5554 logcat -d -t 1200 > continuity/log.txt || true' EXIT

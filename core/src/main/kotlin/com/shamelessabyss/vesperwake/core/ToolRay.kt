@@ -9,15 +9,54 @@ object ToolRay {
     const val MAX_RANGE=4.4
     data class Cell(val x:Int,val y:Int)
     data class Targets(val mine:Cell?=null,val build:Cell?=null)
+    /** A direct tap behind a solid never falls through to a nearer cell.
+     * Run the same corner rules for the preview and the eventual worker command. */
+    fun exact(x:Double,y:Double,point:WorldPoint,mine:Boolean,tile:(Int,Int)->Tile):Cell? {
+        if(!point.x.isFinite() || !point.y.isFinite())return null
+        val gx=point.column
+        val gy=point.row
+        val dx=gx+.5-x; val dy=gy+.5-y
+        val length=hypot(dx,dy)
+        if(!length.isFinite() || length>5.0 || length<1e-6)return null
+        val hit=trace(x,y,dx,dy,1.0,tile,length)
+        val candidate=if(mine)hit.mine else hit.build
+        return candidate?.takeIf { it.x==gx && it.y==gy }
+    }
+
+    /** Excavation follows the leading face, clearing head and foot space
+     * before advancing into the next column. Obstructions still win. */
+    fun passage(x:Double,y:Double,ax:Double,ay:Double,strength:Double,tile:(Int,Int)->Tile):Cell? {
+        if(abs(ay)>.24 || abs(ax)<.8)return trace(x,y,ax,ay,strength,tile).mine
+        val sign=if(ax<0)-1 else 1
+        val base=floor(x).toInt()
+        val top=floor(y-.68).toInt();val bottom=floor(y+.68).toInt()
+        val limit=MIN_RANGE+(MAX_RANGE-MIN_RANGE)*strength.coerceIn(0.0,1.0)
+        for(i in 1..5){
+            val tx=base+sign*i
+            if(abs(tx+.5-x)>limit+.5)break
+            for(row in top..bottom) {
+                val ty=if(ay>0)bottom-(row-top) else row
+                if(tile(tx,ty)==Tile.AIR)continue
+                val result=exact(x,y,WorldPoint(tx+.5,ty+.5),true,tile)
+                if(result!=null)return result
+            }
+        }
+        return null
+    }
+
     /** Ordered grid crossings. At a corner, side obstacles block before the diagonal cell. */
-    fun trace(x:Double,y:Double,aimX:Double,aimY:Double,strength:Double,tile:(Int,Int)->Tile):Targets {
+    fun trace(x:Double,y:Double,aimX:Double,aimY:Double,strength:Double,tile:(Int,Int)->Tile):Targets =
+        trace(x,y,aimX,aimY,strength,tile,null)
+
+    private fun trace(x:Double,y:Double,aimX:Double,aimY:Double,strength:Double,
+        tile:(Int,Int)->Tile,distance:Double?):Targets {
         if(!x.isFinite() || !y.isFinite() || abs(x)>1_000_000.0 || abs(y)>1_000_000.0 ||
             !aimX.isFinite() || !aimY.isFinite() || !strength.isFinite()) return Targets()
         val maximum=maxOf(abs(aimX),abs(aimY))
         if(maximum<=1e-12) return Targets()
         val rx=aimX/maximum; val ry=aimY/maximum; val norm=hypot(rx,ry)
         val dx=rx/norm; val dy=ry/norm
-        val length=MIN_RANGE+(MAX_RANGE-MIN_RANGE)*strength.coerceIn(0.0,1.0)
+        val length=distance ?: (MIN_RANGE+(MAX_RANGE-MIN_RANGE)*strength.coerceIn(0.0,1.0))
         var cx=floor(x).toInt(); var cy=floor(y).toInt()
         if(tile(cx,cy)!=Tile.AIR) return Targets()
         val sx=if(dx>0) 1 else if(dx<0) -1 else 0

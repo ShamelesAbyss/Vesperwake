@@ -245,6 +245,8 @@ fn aimed_regent_from_home_without_guard_or_strike_buttons() {
         let mut game = EidolithRuntime::new(Default::default()).unwrap();
         let sid = game.vesper_decode(&home(seed, 81).encode_save()).unwrap();
         let before = game.vesper().wild_frame();
+        assert!(!game.road_use(sid, before[10] as u32, 260, 0));
+        assert!(!game.road_use(sid, before[10] as u32, 259, pack(0, 100)));
         assert!(game.road_use(sid, before[10] as u32, 85, 0));
         let mut shots = 0;
         let mut dodges = 0;
@@ -292,8 +294,16 @@ fn aimed_regent_from_home_without_guard_or_strike_buttons() {
         }
         assert!(claimed);
         assert_eq!((shots, dodges), (2, 2));
+        let rev = game.vesper().wild_frame()[10] as u32;
+        let durable = game.vesper_encode();
+        assert!(!game.road_use(sid + 1, rev, 260, 0));
+        assert!(game.road_use(sid, rev, 260, 0));
+        assert_eq!(game.presentation_page(96)[16], 1);
+        assert_eq!(game.vesper_encode(), durable);
         let mut reopened = EidolithRuntime::new(Default::default()).unwrap();
         reopened.vesper_decode(&game.vesper_encode()).unwrap();
+        assert_eq!(reopened.presentation_page(96)[16], 0);
+        assert_eq!(reopened.presentation_page(96)[23], 1);
         let p = reopened.vesper().wild_frame();
         assert_eq!((p[14], p[12] & 1, p[23]), (0, 1, 1));
     }

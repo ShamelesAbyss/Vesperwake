@@ -175,8 +175,8 @@ internal class NightCoast(
         check(initial.moss == 0 && initial.lumen == 0)
         // The same ray crosses the upper face of the nearest moss and
         // the exposed side of its neighbour. Never cut the standing tile.
-        val x = area.left + .80f * area.width()
-        val y = area.top + .76f * area.height()
+        val x = area.left + .65f * area.width()
+        val y = area.top + .67f * area.height()
         finger(MotionEvent.ACTION_DOWN, x, y)
         try {
             finger(MotionEvent.ACTION_MOVE, x - .83f * radius, y + .62f * radius)

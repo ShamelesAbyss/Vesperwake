@@ -23,8 +23,21 @@ internal class TitleScore(
     private var ready=false
     private var running=false
     private var seeking=false
+    private var primeMs=0
+    private var seekRetries=0
+    private var seekStarted=0L
     private var gain=0f
-    private var drift=false
+    private var drift=0
+    private var rate=1f
+    private var adjustRate=true
+    // Never call setPlaybackParams on a paused player (it starts playback).
+    private fun pace(p:MediaPlayer,target:Float) {
+        if(!adjustRate || !running || abs(rate-target)<.004f)return
+        try {
+            p.playbackParams=p.playbackParams.setPitch(1f).setSpeed(target)
+            rate=target
+        } catch(_:RuntimeException) { adjustRate=false }
+    }
     private var failed=false
     private val channel get()=if(clock==null)AudioChannel.MUSIC else AudioChannel.CINEMATIC
     private val monitor=object:Runnable {
@@ -35,23 +48,31 @@ internal class TitleScore(
             if(time<0) { pause();return }
             guarded {
                 val delta=p.currentPosition-time
-                // A single late display callback must never interrupt the score.
-                if(abs(delta)>155 && drift && time<29_850){
+                // A late frame must not restart Vorbis playback. Slew slowly
+                // at constant pitch. Seek only after a sustained discontinuity.
+                drift=when {
+                    delta>500 -> maxOf(0,drift)+1
+                    delta< -500 -> minOf(0,drift)-1
+                    else -> 0
+                }
+                if(abs(drift)>=3 && time<29_500){
                     Log.i("VesperScore","realign_ms=$delta")
+                    pace(p,1f)
                     align(p,time)
                 } else {
-                    drift=abs(delta)>155
-                    handler.postDelayed(this,480)
+                    pace(p,if(abs(delta)<55)1f else 1f-(delta/4000f).coerceIn(-.035f,.035f))
+                    handler.postDelayed(this,400)
                 }
             }
         }
     }
 
-    fun choose(movieClock:(()->Int)?) {
+    fun choose(movieClock:(()->Int)?,resumeMs:Int=0) {
         val next=if(movieClock==null)"house-at-the-rainline.ogg" else "well-of-stars.ogg"
         if(source!=next || movieClock!=null)release()
         source=next
         clock=movieClock
+        primeMs=if(clock==null)0 else resumeMs.coerceAtLeast(0)
         failed=false
     }
     fun wanted(settings:AudioSettings)=source!=null && !failed && settings.effective(channel)>0f
@@ -65,6 +86,8 @@ internal class TitleScore(
                 if(ready && !running && !seeking)begin(live)
                 return@guarded
             }
+            rate=1f
+            adjustRate=true
             val p=MediaPlayer()
             player=p
             p.setAudioAttributes(attributes)
@@ -75,13 +98,25 @@ internal class TitleScore(
             p.setOnPreparedListener { current ->
                 if(player===current)guarded {
                     ready=true
-                    if(gain>0f)begin(current)
+                    // Seek while the picture decoder is still behind its cover.
+                    // Playback remains gated on the first presented video frame.
+                    if(primeMs>0 && (clock?.invoke() ?: 0)<0)align(current,primeMs)
+                    else if(gain>0f)begin(current)
                 }
             }
             p.setOnSeekCompleteListener { current ->
                 if(player===current && seeking)guarded {
                     seeking=false
-                    if(gain>0f)play(current)
+                    val picture=clock?.invoke() ?: 0
+                    if(gain>0f && picture>=0){
+                        val lag=picture-current.currentPosition
+                        if(abs(lag)>250 && seekRetries==0 && picture<29_000){
+                            // One bounded correction for a late seek callback.
+                            seekRetries++
+                            val elapsed=android.os.SystemClock.uptimeMillis()-seekStarted
+                            align(current,picture+elapsed.coerceIn(0L,240L).toInt())
+                        } else play(current)
+                    }
                 }
             }
             p.setOnErrorListener { current,what,extra ->
@@ -95,17 +130,22 @@ internal class TitleScore(
     private fun begin(p:MediaPlayer){
         val time=clock?.invoke()
         if(time==null)play(p)
-        else if(time>=0)align(p,time)
+        else if(time>=0) {
+            if(abs(p.currentPosition-time)<=if(primeMs>0)210 else 95)play(p) else align(p,time)
+        }
     }
     private fun align(p:MediaPlayer,time:Int){
         handler.removeCallbacks(monitor)
-        drift=false
+        drift=0
         seeking=true
+        seekStarted=android.os.SystemClock.uptimeMillis()
         p.seekTo(time.coerceIn(0,(p.duration-1).coerceAtLeast(0)).toLong(),MediaPlayer.SEEK_CLOSEST)
     }
     private fun play(p:MediaPlayer){
         p.setVolume(gain,gain)
         p.start()
+        primeMs=0
+        seekRetries=0
         running=true
         Log.i("VesperScore","playing $source at_ms=${p.currentPosition} picture_ms=${clock?.invoke()}")
         if(clock!=null)handler.postDelayed(monitor,480)
@@ -113,7 +153,7 @@ internal class TitleScore(
     fun pause(){
         handler.removeCallbacks(monitor)
         gain=0f
-        if(running)guarded {player?.pause()}
+        if(running)guarded {player?.let { pace(it,1f); it.pause() }}
         running=false
     }
     fun release(){
@@ -122,8 +162,9 @@ internal class TitleScore(
         player=null
         ready=false
         seeking=false
+        seekRetries=0
         running=false
-        drift=false
+        drift=0
         gain=0f
         p?.release()
     }

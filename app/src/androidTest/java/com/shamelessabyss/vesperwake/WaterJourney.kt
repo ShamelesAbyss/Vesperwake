@@ -1014,8 +1014,8 @@ internal class WaterJourney(
             val before=frame()
             check(kotlin.math.floor(before.x).toInt()==column && kotlin.math.round(before.y+.72).toInt()==level)
             shot("roof")
-            val x=area.left+area.width()*.80f
-            val y=area.top+area.height()*.80f
+            val x=area.left+area.width()*.65f
+            val y=area.top+area.height()*.67f
             fun stock(p:DrawnPrisma)=p.moss+p.earth+p.stone+p.lumen
             send(MotionEvent.ACTION_DOWN,x,y)
             try {

@@ -13,8 +13,8 @@ network permission. The canonical master has no audio stream; no replacement or
 soundtrack-enhanced derivative is included in this package.
 
 A separate launcher activity owns Android MediaPlayer and the TextureView Surface.
-The default Fit mode centers a full 16:9 picture inside the safe pane. Fill crops the
-edges on request. Both follow the user's rotation preference. Resizing keeps the same
+Every playback route centers the full 16:9 frame inside the current safe pane.
+Any remaining space shows dimmed Moonrise art. Playback follows the user's rotation preference. Resizing keeps the same
 player whenever possible. Backgrounding remembers the position and releases playback.
 Skip and Back also release playback and return to the menu. A valid previously chosen
 slot moves Continue above New expedition without opening a save.
@@ -37,6 +37,6 @@ game's update or rendering loops.
 
 The VesperAwakening log distinguishes preparation, texture and buffer first frames.
 For recovery verification, confirm changing frames on the affected device, skip,
-replay, background and resume, Fit and Fill, and natural completion at 30.16 s.
+replay, background and resume, whole-film fit across pane changes, and natural completion at 30.16 s.
 Host timing and color checks in `tests/OpeningRecoveryChecks.kt` cover conversion and
 seek arithmetic only. Device playback and decoder selection require separate evidence.

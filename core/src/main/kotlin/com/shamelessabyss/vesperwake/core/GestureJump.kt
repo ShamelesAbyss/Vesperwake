@@ -20,7 +20,8 @@ class GestureJump {
     fun reset() { armed=true }
 
     /** Caller gates this with ControlProfile.stickJump; reset while disabled. */
-    fun request(intent:MobileIntent,grounded:Boolean):Boolean = request(grounded,intent.moveVerticalAxis)
+    fun request(intent:MobileIntent,grounded:Boolean,threshold:Int=60):Boolean =
+        request(grounded,intent.moveVerticalAxis,true,threshold/100.0)
 
     /**
      * [grounded] must describe the world's actual footing immediately before tick.
@@ -28,12 +29,12 @@ class GestureJump {
      * A missing movement contact already supplies zero; [active] also allows explicit
      * release/cancellation by the caller. Invalid samples never jump or rearm a hold.
      */
-    fun request(grounded:Boolean,verticalAxis:Double,active:Boolean=true):Boolean {
+    fun request(grounded:Boolean,verticalAxis:Double,active:Boolean=true,threshold:Double=TRIGGER_THRESHOLD):Boolean {
         if(!active) { reset(); return false }
         if(!verticalAxis.isFinite() || verticalAxis !in -1.0..1.0) return false
         val upward=-verticalAxis
         if(upward<=REARM_THRESHOLD) { armed=true; return false }
-        if(upward<TRIGGER_THRESHOLD || !armed) return false
+        if(upward<threshold.coerceIn(.40,.90) || !armed) return false
         armed=false
         return grounded
     }

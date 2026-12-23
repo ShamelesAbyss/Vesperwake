@@ -8,7 +8,7 @@ import java.nio.ByteBuffer
 internal enum class OpeningLimits(val retryMs: Long, val deadlineMs: Long, val firstBufferMs: Long) {
     // On a busy cold boot the first MediaPlayer preparation can take
     // over 1.6 s. Leave room for a surface latch and a full decoder retry.
-    STARTUP(2_500, 5_500, 1_800),
+    STARTUP(3_500, 9_000, 3_500),
     REPLAY(3_500, 12_000, 4_000);
 
     fun stalled(displayed: Boolean, sinceOutputMs: Long) =

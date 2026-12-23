@@ -193,7 +193,7 @@ class GenesisSmoke : Instrumentation() {
                     return null
                 }
                 val surface=find(root,"Vesperwake world")
-                val tray=find(root,if(BuildConfig.RIVER_REPORT)"Jump" else "Vesperwake inventory hotbar")
+                val tray=find(root,inputFloorLabel())
                 lastState="activity=${owner?.javaClass?.simpleName}; windowFocus=${root?.hasWindowFocus()}; "+
                     "world=${surface!=null}; tray=${tray!=null}; insets=${surface?.rootWindowInsets}; "+
                     "size=${surface?.width}x${surface?.height}"
@@ -217,7 +217,14 @@ class GenesisSmoke : Instrumentation() {
     }
     // #166 readiness gate. The main thread may have laid out every toolbar View
     // while the current native surface is still unavailable or the slot failed.
-    private fun inputFloor()=descriptiveView(if(BuildConfig.RIVER_REPORT)"Jump" else "Vesperwake inventory hotbar")
+    @Suppress("DEPRECATION")
+    private fun inputFloorLabel():String {
+        if(!BuildConfig.RIVER_REPORT)return "Vesperwake inventory hotbar"
+        // The retained Preview 08 upgrade fixture predates the radial cluster.
+        return if(targetContext.packageManager.getPackageInfo(targetContext.packageName,0).versionCode==30013)
+            "Jump" else "Ward"
+    }
+    private fun inputFloor()=descriptiveView(inputFloorLabel())
     private fun waitForVulkanInputWitness() {
         val end=SystemClock.uptimeMillis()+20_000
         var failure="World input view not attached"
@@ -281,10 +288,13 @@ class GenesisSmoke : Instrumentation() {
         val tray=inputFloor()
         val trayLocation=IntArray(2)
         runOnMainSync { tray.getLocationOnScreen(trayLocation) }
-        val y=minOf(rect.top+.83f*h,trayLocation[1]-14f)
+        // The bottom Ward marks the play strip. Jump is now above the radial center.
+        // Start on clear field so neither pointer is owned by an action button.
+        val y=if(BuildConfig.RIVER_REPORT)rect.top+.665f*h
+              else minOf(rect.top+.83f*h,trayLocation[1]-14f)
         check(y>=rect.top+.63f*h) { "Not enough room above the hotbar for independent sticks" }
         val move=Thumb(2,rect.left+.16f*w,y)
-        val aim=Thumb(9,rect.left+.84f*w,y)
+        val aim=Thumb(9,rect.left+(if(BuildConfig.RIVER_REPORT).65f else .84f)*w,y)
         val span=minOf(w,h)*.14f
         val stride=move.copy(x=move.x+span)
         val point=aim.copy(y=aim.y+span*.50f,x=aim.x-span*.47f)
@@ -790,8 +800,8 @@ class GenesisSmoke : Instrumentation() {
             val tray=inputFloor()
             val loc=IntArray(2)
             runOnMainSync {tray.getLocationOnScreen(loc)}
-            val x=rect.left+rect.width()*.80f
-            val y=minOf(rect.top+rect.height()*.77f,loc[1]-76f)
+            val x=rect.left+rect.width()*.65f
+            val y=rect.top+(loc[1]-rect.top)*.67f
             val radius=minOf(53*field.resources.displayMetrics.density,rect.width()*.14f,(loc[1]-rect.top)*.17f)
             checkpoint("overdrive-source-$sx-$sy")
             TouchSession { uiAutomation.injectInputEvent(it,true) }.use { fingers ->
@@ -926,8 +936,8 @@ class GenesisSmoke : Instrumentation() {
         val box=Rect()
         runOnMainSync { check(field.getGlobalVisibleRect(box)) }
         val mx=box.left+box.width()*.16f
-        val ax=box.left+box.width()*.84f
-        val y=box.top+(button("Jump").y-32*field.resources.displayMetrics.density-box.top)*.8f
+        val ax=box.left+box.width()*.65f
+        val y=box.top+(button("Ward").y-24*field.resources.displayMetrics.density-box.top)*.67f
         val d=minOf(box.width(),box.height())*.115f
         val lost=AtomicBoolean()
         var runs=0

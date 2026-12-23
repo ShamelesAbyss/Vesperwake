@@ -164,7 +164,7 @@ internal object NightEquipmentChecks {
         check(NightStores.from(market,null,null,null).market.contains("A bite on your line"))
         market.fill(0)
         check(stores.dropped?.x==-12)
-        val actions=listOf("Jump","Guard","Use","Pause","Survey","Pack","Craft","Journal")
+        val actions=listOf("Jump","Guard","Use","Hook","Mount","Ward","Interact","Pause","Survey","Pack","Craft","Journal")
         val sprites=actions.map { checkNotNull(nightButtonPixels(it)) }
         check(sprites.all { it.size==256 && it.count { pixel-> pixel!=0 } in 40..190 })
         check(sprites.distinctBy { it.contentHashCode() }.size==actions.size)

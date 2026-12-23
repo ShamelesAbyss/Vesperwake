@@ -123,7 +123,7 @@ class AwakeningActivity : Activity() {
         active = true
         entering = false
         sound?.resume()
-        intro?.resume()
+        intro?.let(::resumeOpening)
         startMenuMusic()
         if (intro == null) prewarmAtlas()
         applyImmersive()
@@ -175,6 +175,15 @@ class AwakeningActivity : Activity() {
         super.onDestroy()
     }
 
+    private fun resumeOpening(playback: OpeningPlayback) {
+        // Prepare the existing compressed stream under the cover. Only a
+        // displayed picture may start it, including on decoder recovery.
+        titleSound().title(playback.positionMs()) {
+            if(active && intro===playback) playback.shownPosition() else -1
+        }
+        playback.resume()
+    }
+
     private fun showOpening(positionMs: Int, manual: Boolean) {
         sound?.clearTitle()
         heroes?.close()
@@ -189,7 +198,7 @@ class AwakeningActivity : Activity() {
             id = R.id.awakening_intro
             setBackgroundColor(Color.BLACK)
         }
-        val frame = OpeningFrame(this, prefs.getBoolean(KEY_FILL, false))
+        val frame = OpeningFrame(this, moonrise)
         val video = TextureView(this).apply {
             id = R.id.awakening_video
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -225,9 +234,10 @@ class AwakeningActivity : Activity() {
         root.addView(view, FrameLayout.LayoutParams(-1, -1))
         lateinit var playback: OpeningPlayback
         playback = OpeningPlayback(video, recovery, cover, manual, positionMs, {
-            prewarmAtlas()
-            if(active && intro===playback)titleSound().title {
-                if(active && intro===playback)playback.positionMs() else -1
+            if(active && intro===playback) {
+                sound?.pictureReady()
+                // Avoid competing for CPU with the first video and audio buffers.
+                root.postDelayed({ if(active && intro===playback)prewarmAtlas() }, 1200)
             }
         }) { fallback ->
             if (intro === playback && !isDestroyed && !isFinishing) {
@@ -236,7 +246,7 @@ class AwakeningActivity : Activity() {
             }
         }
         intro = playback
-        if (active) playback.resume()
+        if (active) resumeOpening(playback)
         root.requestApplyInsets()
         applyImmersive()
     }
@@ -388,20 +398,6 @@ class AwakeningActivity : Activity() {
             }
         }
         body.addView(autoplay, LinearLayout.LayoutParams(-1,-2))
-        val fill = Switch(this).apply {
-            id = R.id.awakening_fill
-            minHeight = dp(52)
-            switchPadding = dp(12)
-            setTextColor(FieldworkSkin.title)
-            isChecked = prefs.getBoolean(KEY_FILL, false)
-            fun describe() { text = if (isChecked) "Fill · crop the edges" else "Fit · whole film with borders" }
-            describe()
-            setOnCheckedChangeListener { _, enabled ->
-                prefs.edit().putBoolean(KEY_FILL, enabled).apply()
-                describe()
-            }
-        }
-        body.addView(fill, LinearLayout.LayoutParams(-1,-2))
         body.addView(action("Mobile controls").apply {
             setOnClickListener {
                 if(active && !entering && intro==null) {
@@ -552,22 +548,55 @@ class AwakeningActivity : Activity() {
         const val KEY_PLAYING = "vesperwakening.playing"
         const val KEY_REPLAY = "vesperwakening.replay"
         const val KEY_POSITION = "vesperwakening.positionMs"
-        const val KEY_FILL = "opening-fill"
         const val KEY_AUTOPLAY = "opening-autoplay"
     }
 }
 
-private class OpeningFrame(context: android.content.Context, private val fill:Boolean) : FrameLayout(context) {
+private class OpeningFrame(context: android.content.Context,
+    private val backdrop:android.graphics.Bitmap?) : FrameLayout(context) {
+    // Reuse the existing title art on the uncovered sides only. Never copy,
+    // blur or resize live video buffers to paint portrait and foldable margins.
+    private val surround=android.graphics.RectF()
+    private val tint=android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)
+    init { setWillNotDraw(false) }
+    override fun onSizeChanged(w:Int,h:Int,oldw:Int,oldh:Int) {
+        super.onSizeChanged(w,h,oldw,oldh)
+        if(w<=0 || h<=0)return
+        backdrop?.let {
+            val scale=maxOf(w.toFloat()/it.width,h.toFloat()/it.height)
+            val left=(w-it.width*scale)*.72f
+            val top=(h-it.height*scale)*.4f
+            surround.set(left,top,left+it.width*scale,top+it.height*scale)
+        }
+    }
+    override fun onDraw(canvas:android.graphics.Canvas) {
+        super.onDraw(canvas)
+        val movie=getChildAt(0) ?: return
+        if(movie.width<=0 || movie.height<=0)return
+        canvas.save()
+        canvas.clipOutRect(movie.left,movie.top,movie.right,movie.bottom)
+        canvas.drawColor(0xff130e21.toInt())
+        backdrop?.let {
+            tint.style=android.graphics.Paint.Style.FILL
+            tint.alpha=95
+            canvas.drawBitmap(it,null,surround,tint)
+        }
+        tint.color=0x96e6b67c.toInt()
+        tint.style=android.graphics.Paint.Style.STROKE
+        tint.strokeWidth=resources.displayMetrics.density*1.5f
+        canvas.drawRect(movie.left.toFloat(),movie.top.toFloat(),movie.right.toFloat(),movie.bottom.toFloat(),tint)
+        canvas.restore()
+    }
     private var sampledWidth = 0
     private var sampledHeight = 0
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)
         val height = MeasureSpec.getSize(heightMeasureSpec)
-        val movie = PresentationBounds.movie(width, height, fill)
+        val movie = PresentationBounds.movie(width, height)
         // Keep the decoder surface bounded by the safe pane even on tall phones.
         for (i in 0 until childCount) getChildAt(i).measure(
-            MeasureSpec.makeMeasureSpec(if (fill) width else movie.width, MeasureSpec.EXACTLY),
-            MeasureSpec.makeMeasureSpec(if (fill) height else movie.height, MeasureSpec.EXACTLY))
+            MeasureSpec.makeMeasureSpec(movie.width, MeasureSpec.EXACTLY),
+            MeasureSpec.makeMeasureSpec(movie.height, MeasureSpec.EXACTLY))
         setMeasuredDimension(width, height)
     }
 
@@ -577,20 +606,14 @@ private class OpeningFrame(context: android.content.Context, private val fill:Bo
         val top = (height - child.measuredHeight) / 2
         child.layout(left, top, left + child.measuredWidth, top + child.measuredHeight)
         (getChildAt(1) as? ImageView)?.let {
-            it.scaleType = if (fill) ImageView.ScaleType.CENTER_CROP else ImageView.ScaleType.FIT_CENTER
+            it.scaleType = ImageView.ScaleType.FIT_CENTER
             it.layout(left, top, left + child.measuredWidth, top + child.measuredHeight)
         }
         if (child.width > 0 && child.height > 0 &&
-            (child.width != sampledWidth || child.height != sampledHeight)) {
+            (changed || child.width != sampledWidth || child.height != sampledHeight)) {
             sampledWidth = child.width
             sampledHeight = child.height
-            if (fill) {
-                val movie = PresentationBounds.movie(width, height, true)
-                (child as TextureView).setTransform(android.graphics.Matrix().apply {
-                    setScale(movie.width.toFloat()/width, movie.height.toFloat()/height, width/2f, height/2f)
-                })
-                Log.i("VesperAwakening", "fill width=${movie.width} height=${movie.height} pane=${width}x$height")
-            } else Log.i("VesperAwakening", "fit width=$sampledWidth height=$sampledHeight")
+            Log.i("VesperAwakening","fit width=$sampledWidth height=$sampledHeight pane=${width}x$height x=$left y=$top")
         }
     }
 }
@@ -622,6 +645,8 @@ private class OpeningPlayback(
     private val retry = Runnable { if (!rendered) recover("no_first_frame") }
 
     init { view.surfaceTextureListener = this }
+
+    fun shownPosition():Int = if(active && rendered && !closed)positionMs() else -1
 
     fun positionMs(): Int {
         val decoder = player

@@ -8,8 +8,8 @@ internal object OpeningRecoveryChecks {
     @JvmStatic fun main(args: Array<String>) {
         val cold = OpeningLimits.STARTUP
         check(cold.deadlineMs-cold.retryMs >= 2_300)
-        check(cold.deadlineMs <= 3_250 && cold.retryMs + cold.firstBufferMs < cold.deadlineMs)
-        check(!cold.stalled(false,1_199) && cold.stalled(false,1_200))
+        check(cold.deadlineMs <= 9_000 && cold.retryMs + cold.firstBufferMs < cold.deadlineMs)
+        check(!cold.stalled(false,3_499) && cold.stalled(false,3_500))
         check(!cold.stalled(true,3_999) && cold.stalled(true,4_000))
         val manual = OpeningLimits.REPLAY
         check(!manual.stalled(false,3_999) && manual.stalled(false,4_000))

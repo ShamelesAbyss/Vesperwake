@@ -31,13 +31,53 @@ internal fun nightButtonPixels(label:String):IntArray? {
         bar(x-1,y,3,1,color);bar(x,y-1,1,3,color)
     }
     when(label) {
+        "Smart Cursor" -> {
+            for(x in intArrayOf(1,10))for(y in intArrayOf(1,10)){
+                bar(x,if(y==1)1 else 13,5,2,gold)
+                bar(if(x==1)1 else 13,y,2,5,gold)
+            }
+            bar(5,5,6,6,jade);bar(6,6,4,4,mint)
+        }
+        "Aim mode" -> {
+            bar(7,1,2,14,mint);bar(1,7,14,2,mint)
+            for(i in 0..3) {bar(3+i,6-i,2,2,cream);bar(9+i,11-i,2,2,cream)}
+            bar(6,6,4,4,gold)
+        }
+        "Target lock" -> {
+            for(i in 0..5){bar(2+i,11-2*i,2,3,gold);bar(12-i,11-2*i,2,3,gold)}
+            bar(2,12,12,2,brass);bar(7,8,2,2,mint)
+        }
+        "Auto select" -> {
+            for(i in 0..8)bar(2+i,12-i,2,2,brass)
+            bar(6,1,7,2,ice);bar(12,3,2,6,mint);spark(4,5,gold);spark(11,12,cream)
+        }
+        "Cycle profile" -> {
+            for(i in 0..2) {bar(2,3+4*i,12,2,if(i==1)mint else gold);bar(4+i*3,2+4*i,2,4,cream)}
+        }
         "Jump" -> {
-            // Flight boot with a rising chevron and two loose feathers.
-            for(i in 0..3) {bar(6-i,1+i,2,2,cream);bar(7+i,1+i,2,2,cream)}
-            bar(5,6,5,8,brass);bar(5,11,9,3,gold);bar(5,13,9,1,dusk)
-            bar(5,6,5,1,gold);bar(8,7,2,4,gold);bar(6,8,2,3,dark)
-            for(i in 0..2) {bar(1+i,6+i,4,1,mint);bar(2+i,9+i,4,1,jade)}
-            spark(13,7,ice)
+            for(y in listOf(2,8))for(i in 0..5){
+                bar(7-i,y+i,2,2,if(y==2)cream else mint)
+                bar(7+i,y+i,2,2,if(y==2)cream else mint)
+            }
+        }
+        "Hook" -> {
+            for(i in 0..7)bar(4+i,10-i,2,2,ice)
+            bar(8,1,5,2,cream);bar(12,2,2,5,ice);bar(10,5,2,3,jade)
+            bar(2,10,2,4,brass);bar(3,13,8,2,gold);bar(9,11,3,2,brass);bar(6,10,4,1,gold)
+        }
+        "Mount" -> {
+            bar(2,6,12,6,brass);bar(4,8,8,5,dusk)
+            bar(1,3,3,6,gold);bar(12,2,3,7,gold)
+            bar(3,6,10,2,cream);bar(6,9,3,6,gold);bar(7,11,1,3,dark)
+        }
+        "Ward" -> {
+            for(i in 0..5)bar(3+i,10-i,5,3,dusk)
+            bar(2,8,7,6,0xffce66ef.toInt());bar(3,7,5,8,0xffff8df7.toInt())
+            spark(5,11,cream);spark(12,3,ice);spark(4,4,mint)
+        }
+        "Interact" -> {
+            for(i in 0..3)bar(5+2*i,if(i==1)1 else 3,1,9,cream)
+            bar(4,8,9,5,gold);bar(2,6,2,5,brass);bar(6,13,5,2,brass)
         }
         "Guard" -> {
             // Tapered reed shield, split down the spine.
@@ -109,8 +149,15 @@ internal fun styleNightButton(button:Button,label:String) {
     val resources=button.resources
     val density=resources.displayMetrics.density
     val use=label=="Use"
-    val round=use || label=="Guard" || label=="Jump"
-    val icon=if(label=="Cycle tool") {
+    val aux=label in listOf("Smart Cursor","Aim mode","Target lock","Auto select","Cycle profile")
+    val round=use || aux || label in listOf("Guard","Jump","Ward","Interact","Hook","Mount")
+    val icon=if(use) {
+        val sprites=NightPackIcons(resources)
+        LevelListDrawable().apply {
+            addLevel(0,0,sprites.badge(nightToolArt(Tile.AIR),32))
+            for(id in listOf(1,2,13,14,15,16,23,26,27,28))addLevel(id,id,sprites.badge(id,32))
+        }
+    } else if(label=="Cycle tool") {
         val sprites=NightPackIcons(resources)
         LevelListDrawable().apply {
             for(tile in listOf(Tile.AIR,Tile.EARTH,Tile.MOSS,Tile.STONE,Tile.LUMEN)) {
@@ -127,16 +174,22 @@ internal fun styleNightButton(button:Button,label:String) {
         intArrayOf(android.R.attr.state_focused),intArrayOf(android.R.attr.state_selected),
         intArrayOf(android.R.attr.state_activated),intArrayOf())
     val focus=0xffffd699.toInt()
-    val idle=if(use)0xff7ae3cf.toInt() else 0xbca087bd.toInt()
+    val idle=if(round)0xffffd181.toInt() else 0xffd8a567.toInt()
     val shell=GradientDrawable().apply {
         if(round) shape=GradientDrawable.OVAL else cornerRadius=density*10
         setColor(ColorStateList(states,intArrayOf(0x80291f37.toInt(),0xf5534270.toInt(),
-            0xe640325b.toInt(),0xed453351.toInt(),0xee31284d.toInt(),
-            if(use)0xe0203545.toInt() else 0xca211833.toInt())))
+            0xe640325b.toInt(),0xed453351.toInt(),0xff16706e.toInt(),
+            when(label){
+                "Use"->0xf5372958.toInt()
+                "Ward"->0xf54c2681.toInt()
+                "Mount"->0xed175a4c.toInt()
+                "Guard","Jump","Hook","Interact"->0xf0195964.toInt()
+                else->0xdb1d142d.toInt()
+            })))
         setStroke((density*(if(use)2f else 1.1f)).toInt().coerceAtLeast(1),
             ColorStateList(states,intArrayOf(0x77413454,focus,0xff98ebde.toInt(),focus,focus,idle)))
     }
-    val content=LayerDrawable(arrayOf(InsetDrawable(shell,.05f),InsetDrawable(icon,if(round).19f else .17f)))
+    val content=LayerDrawable(arrayOf(InsetDrawable(shell,if(aux).12f else .05f),InsetDrawable(icon,if(aux).265f else if(round).19f else .17f)))
     content.paddingMode=LayerDrawable.PADDING_MODE_STACK
     button.backgroundTintList=null
     button.background=RippleDrawable(ColorStateList.valueOf(0x6cefe4ff),content,null)
@@ -151,4 +204,17 @@ internal fun setNightTool(button:Button,mode:Tile) {
     val name=if(tile==Tile.AIR) "Mine" else "Build with "+tile.name.lowercase()
     button.tooltipText="Cycle tool · $name"
     if(Build.VERSION.SDK_INT>=30) button.stateDescription=name
+}
+
+// Move only the icon. The button retains its pointer and hit rectangle.
+internal fun setAimKnob(button:Button,x:Float,y:Float){
+    val ripple=button.background as? RippleDrawable ?: return
+    val layer=ripple.getDrawable(0) as? LayerDrawable ?: return
+    val n=maxOf(1f,kotlin.math.hypot(x,y))
+    val dx=(button.width*.15f*x/n).toInt()
+    val dy=(button.height*.15f*y/n).toInt()
+    layer.setLayerInset(1,dx,dy,-dx,-dy)
+    layer.setBounds(0,0,0,0)
+    layer.setBounds(0,0,button.width,button.height)
+    button.invalidate()
 }
